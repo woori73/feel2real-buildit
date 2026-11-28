@@ -39,7 +39,13 @@ class ParentNoticeStorage {
           VALUES (?, ?, 'PARENT_NOTICE', ?, ?, 'PARENT_NOTICE_DRAFT', ?, 1, 'CONFIRMED', ?)
           """, UUID.randomUUID().toString(), academyId, source.name(), draftId, draftId,
           LocalDateTime.ofInstant(savedAt, ZoneOffset.UTC).withNano(0));
-    } catch (DuplicateKeyException alreadyCounted) {
+    } catch (DuplicateKeyException duplicate) {
+      // A collision of unrelated task UUIDs must roll back the new draft.
+      var previous = jdbc.queryForList("""
+          SELECT id FROM codi_task_ledger
+          WHERE academy_id = ? AND request_key = ? AND result_id = ? FOR SHARE
+          """, Long.class, academyId, draftId, draftId);
+      if (previous.isEmpty()) throw duplicate;
       return;
     }
     YearMonth month = YearMonth.from(savedAt.atZone(KstTime.ZONE));

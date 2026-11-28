@@ -23,6 +23,7 @@ CREATE TABLE codi_task_ledger (
     qty INT NOT NULL DEFAULT 1,
     status VARCHAR(16) NOT NULL,
     created_at DATETIME NOT NULL,
+    CONSTRAINT uq_codi_ledger_task UNIQUE (task_id),
     CONSTRAINT uq_codi_ledger_request UNIQUE (request_key),
     CONSTRAINT uq_codi_ledger_result UNIQUE (result_id)
 ) ENGINE=InnoDB;

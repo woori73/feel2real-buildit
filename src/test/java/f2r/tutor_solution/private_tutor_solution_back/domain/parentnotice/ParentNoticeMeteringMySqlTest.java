@@ -4,7 +4,9 @@ import static f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice
 import static f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService.Source.MCP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -38,6 +40,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -206,6 +209,21 @@ class ParentNoticeMeteringMySqlTest {
     assertThat(jdbc.queryForObject("SELECT task_id FROM codi_task_ledger", String.class)).isEqualTo(task);
     assertThat(notices.monthlyConfirmed(OWNER)).isOne();
     assertStored(1, 1, 1);
+  }
+
+  @Test void givenExistingTaskId_whenAnotherDraftCollides_thenRollsBackAndCanRetry() {
+    // given: a distinct request whose generated task UUID collides with an existing task.
+    notices.save(OWNER, notice(), MCP);
+    var existing = UUID.fromString(jdbc.queryForObject("SELECT task_id FROM codi_task_ledger", String.class));
+    var second = notice();
+    try (var uuids = mockStatic(UUID.class, CALLS_REAL_METHODS)) {
+      uuids.when(UUID::randomUUID).thenReturn(existing);
+      // when / then
+      assertThatThrownBy(() -> notices.save(OWNER, second, MCP)).isInstanceOf(DuplicateKeyException.class);
+      assertStored(1, 1, 1);
+    }
+    notices.save(OWNER, second, MCP);
+    assertStored(2, 2, 2);
   }
 
   @Test void changedContentReturnsConflictAndLeavesOriginalCounts() {

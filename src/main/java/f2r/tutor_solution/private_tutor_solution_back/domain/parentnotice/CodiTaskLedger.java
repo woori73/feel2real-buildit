@@ -18,6 +18,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "codi_task_ledger", uniqueConstraints = {
+    @UniqueConstraint(name = "uq_codi_ledger_task", columnNames = "task_id"),
     @UniqueConstraint(name = "uq_codi_ledger_request", columnNames = "request_key"),
     @UniqueConstraint(name = "uq_codi_ledger_result", columnNames = "result_id")
 })
