@@ -541,6 +541,7 @@ public class McpGateway {
             Map.entry("lessonDate", string()), Map.entry("lessonRange", string()), Map.entry("homeworkCheck", string()),
             Map.entry("homeworkDoneNote", string()), Map.entry("nextHomework", string()), Map.entry("teacherNote", string()),
             Map.entry("classId", id), Map.entry("gradedOn", string()), Map.entry("subjectArea", string()),
+            Map.entry("examRef", Map.of("type", "string", "maxLength", 128, "description", "같은 날의 시험을 구분하는 고정 식별자. 없으면 수업 날짜로 같은 채점을 찾아 돌려줍니다.")),
             Map.entry("material", string()), Map.entry("totalCount", integer(0, 1000)), Map.entry("correctCount", integer(0, 1000)),
             Map.entry("wrongItems", Map.of("type", "array", "items", Map.of("type", "object", "properties",
                 Map.of("no", string(), "topic", string(), "reason", string())))),
@@ -551,10 +552,10 @@ public class McpGateway {
         Map.of("studentId", id, "businessId", id), List.of()));
     out.add(tool("f2r_grading_photos",
         "채점 기록 하나의 사진(문제지 → 정답지 → 학생 답안 → 채점된 답지 순)을 이미지로 받습니다. 받은 뒤 채점해 틀린 문항을 사용자에게"
-            + " 바로 알려 주고 f2r_grading_save로 저장하세요. 읽을 수 없는 답은 추측하지 마세요.",
+            + " 바로 알려 주고 f2r_grading_save로 저장할 대상을 확인하세요. 읽을 수 없는 답은 추측하지 마세요.",
         Map.of("gradingId", id, "businessId", id), List.of("gradingId")));
     out.add(writeTool("f2r_grading_save",
-        "f2r_grading_photos로 받은 사진을 채점한 결과를 학생부에 바로 저장합니다(채점 전 → 채점 완료). 정답 근거는 정답지 사진 →"
+        "f2r_grading_photos로 받은 사진을 채점한 결과의 저장 초안을 만듭니다. summary의 가린 이름·학년·반·과목·날짜를 보여 주고 사용자가 동의하면 f2r_confirm(jobId, planHash)을 호출하세요. unchanged=true이면 이미 같은 결과입니다. 정답 근거는 정답지 사진 →"
             + " (내신 문제면) f2r_naesin_answer_key·내신 Wiki → (내신 아니면) 사용자에게 정답지 요청 순서. totalCount, correctCount(없으면"
             + " 전체−틀린 수), wrongItems=[{no, topic(유형), reason(틀린 이유)}], feedback(학생에게 줄 피드백), subjectArea."
             + " 정답지 없이 직접 풀어 채점했다면 feedback에 그 사실을 적으세요. 저장 뒤 bookUrl로 고칠 수 있습니다.",
@@ -690,6 +691,15 @@ public class McpGateway {
 
   private Map<String, Object> writeTool(
       String name, String description, Map<String, Object> props, List<String> required) {
+    if (Set.of("f2r_attendance_mark", "f2r_record_change", "f2r_tuition_change").contains(name)) {
+      props = new LinkedHashMap<>(props);
+      props.put("studentRef", string());
+      props.put("studentGrade", integer(0, 12));
+      props.put("studentClass", string());
+      if ("f2r_tuition_change".equals(name)) props.put("businessId", integer(1, Integer.MAX_VALUE));
+      description += " 동명이인이면 사용자가 직접 선택한 후보의 studentRef 또는 studentGrade+studentClass가 필요합니다."
+          + " AMBIGUOUS_STUDENT이면 후보를 보여 주고 답을 기다리세요. 임의로 고르지 마세요.";
+    }
     var tool = new LinkedHashMap<>(tool(name, description, props, required));
     tool.put(
         "annotations",
@@ -804,7 +814,11 @@ public class McpGateway {
                   text(args, "requestId"), bid, args.get("studentId").asLong(),
                   args.hasNonNull("eventType") ? text(args, "eventType") : null,
                   args.hasNonNull("classId") ? args.get("classId").asLong() : null,
-                  args.hasNonNull("occurredAt") ? text(args, "occurredAt") : null),
+                  args.hasNonNull("occurredAt") ? text(args, "occurredAt") : null,
+                  args.path("studentRef").asString(null),
+                  args.path("studentGrade").isIntegralNumber() && args.path("studentGrade").canConvertToInt()
+                      ? args.get("studentGrade").intValue() : null,
+                  args.path("studentClass").asString(null)),
               oauth.base());
           case "f2r_class_list" -> coord.classes(identity.principal(), bid,
               args.hasNonNull("classId") ? args.get("classId").asLong() : null,

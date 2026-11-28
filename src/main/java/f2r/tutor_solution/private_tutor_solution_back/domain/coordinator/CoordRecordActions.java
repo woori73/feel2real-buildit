@@ -43,20 +43,26 @@ public class CoordRecordActions implements CoordActions {
       + " ③ 내신이 아닌 문제(교재·모의고사 등)는 채점 전에 사용자에게 정답지 사진을 문제지와 함께 올려 달라고 요청합니다."
       + " ④ 사용자가 정답지 없이 문제지만으로 하라고 하면 직접 풀어 채점하되, 확실하지 않은 문항은 '확인 필요'로 표시하고"
       + " feedback에 '정답지 없이 Claude가 직접 풀어 채점함'을 적습니다."
-      + " 읽을 수 없는 답은 추측하지 마세요. 틀린 문항을 바로 알려 준 뒤 f2r_grading_save로 저장하고, f2r_weakness_save로 약점 정리를 갱신하세요.";
+      + " 읽을 수 없는 답은 추측하지 마세요. 틀린 문항을 바로 알려 준 뒤 f2r_grading_save의 가린 학생·학년·반·과목·날짜를 보여 주고 사용자 확인 뒤 f2r_confirm으로 저장한 다음, f2r_weakness_save로 약점 정리를 갱신하세요.";
 
   static final Map<String, String> CHECK_LABEL = Map.of("DONE", "다 해 옴", "PARTIAL", "일부 해 옴", "NOT_DONE", "안 해 옴");
 
   private final EasyLessonRecordService records;
+  private final CoordGradingEvents gradingEvents;
+  private final CoordStudentIdentity identities;
   private final EasyStudentRepository students;
   private final Clock clock;
 
   @Autowired
-  public CoordRecordActions(EasyLessonRecordService records, EasyStudentRepository students) {
-    this(records, students, Clock.system(KstTime.ZONE));
+  public CoordRecordActions(EasyLessonRecordService records, EasyStudentRepository students,
+      CoordStudentIdentity identities, CoordGradingEvents gradingEvents) {
+    this(records, students, identities, gradingEvents, Clock.system(KstTime.ZONE));
   }
 
-  CoordRecordActions(EasyLessonRecordService records, EasyStudentRepository students, Clock clock) {
+  CoordRecordActions(EasyLessonRecordService records, EasyStudentRepository students,
+      CoordStudentIdentity identities, CoordGradingEvents gradingEvents, Clock clock) {
+    this.identities = identities;
+    this.gradingEvents = gradingEvents;
     this.records = records;
     this.students = students;
     this.clock = clock;
@@ -132,24 +138,6 @@ public class CoordRecordActions implements CoordActions {
     return new PhotoBundle(meta, labels, images);
   }
 
-  /** Claude 채점 결과 저장(바로 저장 — 사용자 지시 "틀린 부분 바로 알려주고 학생기록에 남김"). */
-  public Map<String, Object> saveResult(Long bid, Long gradingId, JsonNode a) {
-    List<WrongItem> wrong = new ArrayList<>();
-    a.path("wrongItems").forEach(w -> wrong.add(new WrongItem(text(w, "no"), text(w, "topic"), text(w, "reason"))));
-    var v = records.saveResult(bid, gradingId, new EasyLessonRecordService.ResultForm(
-        has(a, "totalCount") ? a.get("totalCount").asInt() : null, has(a, "correctCount") ? a.get("correctCount").asInt() : null,
-        wrong, text(a, "feedback"), text(a, "subjectArea")));
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("saved", true);
-    out.put("gradingId", v.gradingId());
-    out.put("status", v.status());
-    out.put("score", v.totalCount() == null ? null : v.correctCount() + "/" + v.totalCount());
-    out.put("wrongCount", v.wrongItems().size());
-    out.put("bookPath", bookPath(bid, v.studentId()) + "&grading=" + v.gradingId());
-    out.put("message", "학생부에 저장했습니다. 학생부 화면에서 고치거나 지울 수 있습니다.");
-    return out;
-  }
-
   /** 약점 정리 저장(바로 저장, 쌓임). */
   public Map<String, Object> saveWeakness(Long bid, JsonNode a) {
     EasyStudent s = requireStudent(a);
@@ -157,8 +145,11 @@ public class CoordRecordActions implements CoordActions {
     a.path("topics").forEach(t -> topics.add(new EasyLessonRecordService.WeaknessTopic(text(t, "topic"), text(t, "level"),
         text(t, "evidence"))));
     var v = records.saveWeakness(bid, s.getStudentId(), text(a, "summary"), topics, "MCP");
-    return Map.of("saved", true, "noteId", v.noteId(), "topicCount", v.topics().size(),
-        "bookPath", bookPath(bid, s.getStudentId()), "message", "약점 정리를 학생부에 저장했습니다.");
+    Map<String, Object> saved = new LinkedHashMap<>();
+    CoordBinding.student(saved, s);
+    saved.putAll(Map.of("saved", true, "noteId", v.noteId(), "topicCount", v.topics().size(),
+        "bookPath", bookPath(bid, s.getStudentId()), "message", "약점 정리를 학생부에 저장했습니다."));
+    return saved;
   }
 
   /* ---------------- 초안 ---------------- */
@@ -167,10 +158,13 @@ public class CoordRecordActions implements CoordActions {
   public Draft prepare(String area, Long bid, String action, JsonNode a) {
     String act = action == null ? "" : action.strip().toUpperCase();
     EasyStudent s = requireStudent(a);
+    var identity = identities.require(bid, s, a);
     String masked = CoordinatorService.maskName(s.getName());
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("businessId", bid);
     plan.put("studentId", s.getStudentId());
+    plan.put("displayName", masked);
+    plan.put("studentGrade", s.getGrade());
     if ("LESSON".equals(act)) {
       String day = day(a, "lessonDate");
       plan.put("classId", has(a, "classId") ? a.get("classId").asLong() : null);
@@ -195,7 +189,34 @@ public class CoordRecordActions implements CoordActions {
       return new Draft(LESSON_RECORD, plan, s.getName() + tail, masked + tail);
     }
     if ("GRADING".equals(act)) {
-      String day = day(a, "gradedOn");
+      Long lessonId = has(a, "lessonRecordId") ? a.get("lessonRecordId").asLong() : null;
+      var lesson = lessonId == null ? null : records.lesson(bid, lessonId);
+      if (lesson != null && !s.getStudentId().equals(lesson.studentId())) {
+        throw new IllegalArgumentException("선택한 수업 기록의 학생이 일치하지 않습니다.");
+      }
+      String lessonDay = has(a, "lessonDate") ? day(a, "lessonDate") : null;
+      if (lesson != null) {
+        if (lessonDay != null && !lessonDay.equals(lesson.lessonDate())) {
+          throw new IllegalArgumentException("선택한 수업 기록의 날짜가 일치하지 않습니다.");
+        }
+        lessonDay = lesson.lessonDate();
+        if (lesson.classId() != null) plan.put("classId", lesson.classId());
+      }
+      String day = has(a, "gradedOn") || lessonDay == null ? day(a, "gradedOn") : lessonDay;
+      String examRef = text(a, "examRef");
+      if (examRef != null && (!a.path("examRef").isTextual() || examRef.length() > 128)) {
+        throw new IllegalArgumentException("examRef에는 128자 이내 시험 식별자를 입력하세요.");
+      }
+      String eventKey = CoordGradingEvents.key(bid, s.getStudentId(), lessonDay == null ? day : lessonDay, examRef);
+      plan.put("gradingEventKey", eventKey);
+      var existing = gradingEvents.existing(eventKey);
+      if (existing.isPresent()) {
+        var bound = gradingEvents.bound(bid, s.getStudentId(), existing.get());
+        plan.putAll(bound);
+        plan.put("gradingId", existing.get());
+        String summary = bound.get("identitySummary") + " · 기존 채점 #" + existing.get() + " 재사용";
+        return new Draft(GRADING_RECORD, plan, summary, summary);
+      }
       Integer total = has(a, "totalCount") ? a.get("totalCount").asInt() : null;
       Integer correct = has(a, "correctCount") ? a.get("correctCount").asInt() : null;
       List<Map<String, Object>> wrong = new ArrayList<>();
@@ -209,7 +230,7 @@ public class CoordRecordActions implements CoordActions {
         }
       }
       if (total != null && correct == null) correct = Math.max(0, total - wrong.size());
-      plan.put("lessonRecordId", has(a, "lessonRecordId") ? a.get("lessonRecordId").asLong() : null);
+      plan.put("lessonRecordId", lessonId);
       plan.put("gradedOn", day);
       plan.put("subjectArea", text(a, "subjectArea"));
       plan.put("material", text(a, "material"));
@@ -220,10 +241,10 @@ public class CoordRecordActions implements CoordActions {
       String score = total == null ? "" : " · " + correct + "/" + total;
       String nums = wrong.isEmpty() ? "" : " · 틀린 문항 " + String.join(",", wrong.stream()
           .map(w -> w.get("no") == null ? "?" : String.valueOf(w.get("no"))).toList());
-      String area2 = plan.get("subjectArea") == null ? "" : " · " + plan.get("subjectArea");
-      String tail = " · " + day + " 채점 기록" + area2 + score + nums
+      List<String> classes = lesson != null && lesson.className() != null ? List.of(lesson.className()) : identity.classes();
+      String summary = CoordGradingIdentity.describe(s, classes, text(a, "subjectArea"), day) + " 채점 기록" + score + nums
           + (plan.get("feedback") == null ? "" : " · 피드백 있음");
-      return new Draft(GRADING_RECORD, plan, s.getName() + tail, masked + tail);
+      return new Draft(GRADING_RECORD, plan, summary, summary);
     }
     throw new IllegalArgumentException("action은 LESSON(수업 기록)·GRADING(채점 기록) 중 하나입니다.");
   }
@@ -248,13 +269,23 @@ public class CoordRecordActions implements CoordActions {
     if (GRADING_RECORD.equals(kind)) {
       List<WrongItem> wrong = new ArrayList<>();
       p.path("wrongItems").forEach(w -> wrong.add(new WrongItem(str(w, "no"), str(w, "topic"), str(w, "reason"))));
-      var v = records.createGrading(bid, sid, new GradingForm(
+      String key = str(p, "gradingEventKey");
+      if (key == null) { // Pre-migration draft: use the same date rule as the backfill.
+        String eventDate = p.hasNonNull("lessonRecordId")
+            ? records.lesson(bid, p.path("lessonRecordId").asLong()).lessonDate() : str(p, "gradedOn");
+        key = CoordGradingEvents.key(bid, sid, eventDate, null);
+      }
+      var saved = p.hasNonNull("gradingId")
+          ? gradingEvents.reuseReviewed(key, p.get("gradingId").asLong())
+          : gradingEvents.createOnce(key, () -> records.createGrading(bid, sid, new GradingForm(
           p.hasNonNull("lessonRecordId") ? p.get("lessonRecordId").asLong() : null, str(p, "gradedOn"),
           str(p, "subjectArea"), str(p, "material"), p.hasNonNull("totalCount") ? p.get("totalCount").asInt() : null,
-          p.hasNonNull("correctCount") ? p.get("correctCount").asInt() : null, wrong, str(p, "feedback"), "GRADED"), "MCP");
-      r.put("gradingId", v.gradingId());
-      r.put("label", "채점 기록");
-      r.put("linkPath", book + "&grading=" + v.gradingId());
+          p.hasNonNull("correctCount") ? p.get("correctCount").asInt() : null, wrong, str(p, "feedback"), "GRADED"), "MCP").gradingId());
+      if (saved.reused()) r.putAll(gradingEvents.bound(bid, sid, saved.gradingId()));
+      r.put("gradingId", saved.gradingId());
+      r.put("reused", saved.reused());
+      r.put("label", saved.reused() ? "기존 채점 기록" : "채점 기록");
+      r.put("linkPath", book + "&grading=" + saved.gradingId());
       return r;
     }
     throw new IllegalArgumentException("알 수 없는 작업입니다: " + kind);
@@ -268,7 +299,8 @@ public class CoordRecordActions implements CoordActions {
       return;
     }
     if (GRADING_RECORD.equals(kind)) {
-      records.deleteGrading(bid, result.get("gradingId").asLong());
+      // A reused job owns no grading row to delete. Pre-migration jobs did create their own row.
+      if (!result.path("reused").asBoolean(false)) records.deleteGrading(bid, result.get("gradingId").asLong());
       return;
     }
     throw new IllegalArgumentException("알 수 없는 작업입니다: " + kind);

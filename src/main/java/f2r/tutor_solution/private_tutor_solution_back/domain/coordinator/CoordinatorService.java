@@ -60,27 +60,29 @@ public class CoordinatorService {
   private final CoordJobEventRepository events;
   private final EasyAttendanceService attendance;
   private final EasyTutorAccessService access;
+  private final CoordStudentIdentity identities;
   private final List<CoordActions> actions;
   private final Clock clock;
 
   @Autowired
   public CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
-      EasyTutorAccessService access, List<CoordActions> actions) {
-    this(jobs, events, attendance, access, actions,
+      EasyTutorAccessService access, CoordStudentIdentity identities, List<CoordActions> actions) {
+    this(jobs, events, attendance, access, identities, actions,
         Clock.system(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE));
   }
 
   CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
-      EasyTutorAccessService access, Clock clock) {
-    this(jobs, events, attendance, access, List.of(), clock);
+      EasyTutorAccessService access, CoordStudentIdentity identities, Clock clock) {
+    this(jobs, events, attendance, access, identities, List.of(), clock);
   }
 
   CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
-      EasyTutorAccessService access, List<CoordActions> actions, Clock clock) {
+      EasyTutorAccessService access, CoordStudentIdentity identities, List<CoordActions> actions, Clock clock) {
     this.jobs = jobs;
     this.events = events;
     this.attendance = attendance;
     this.access = access;
+    this.identities = identities;
     this.actions = actions;
     this.clock = clock;
   }
@@ -103,8 +105,10 @@ public class CoordinatorService {
     Long bid = business(p, businessId);
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
-    List<StudentOverviewRow> rows = attendance.studentOverview(bid).stream()
+    List<StudentOverviewRow> matching = attendance.studentOverview(bid).stream()
         .filter(r -> r.name() != null && r.name().contains(q)).toList();
+    var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList());
+    var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
     long exact = rows.stream().filter(r -> r.name().equals(q)).count();
     List<Map<String, Object>> matches = new ArrayList<>();
     for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
@@ -112,7 +116,9 @@ public class CoordinatorService {
       m.put("studentId", r.studentId());
       m.put("displayName", maskName(r.name()));
       m.put("grade", r.grade());
-      m.put("classes", r.classes());
+      var candidate = identities.candidate(bid, r.studentId(), r.name(), r.grade(), classes.get(r.studentId()));
+      m.put("classes", candidate.classes());
+      m.put("studentRef", candidate.studentRef());
       m.put("weekdays", r.weekdays());
       m.put("lastCheckIn", r.lastCheckIn() == null ? null : r.lastCheckIn().toString());
       matches.add(m);
@@ -142,7 +148,12 @@ public class CoordinatorService {
   /* ---------------- 초안 ---------------- */
 
   public record AttendanceRequest(String requestId, Long businessId, Long studentId, String eventType, Long classId,
-      String occurredAt) {}
+      String occurredAt, String studentRef, Integer studentGrade, String studentClass) {
+    public AttendanceRequest(String requestId, Long businessId, Long studentId, String eventType, Long classId,
+        String occurredAt) {
+      this(requestId, businessId, studentId, eventType, classId, occurredAt, null, null, null);
+    }
+  }
 
   /**
    * 출결 기록 초안. 기록은 하지 않는다. 같은 requestId면 같은 작업, 그날 같은 구분의 기록이 있으면 ALREADY_RECORDED.
@@ -162,6 +173,7 @@ public class CoordinatorService {
     StudentOverviewRow student = attendance.studentOverview(bid).stream()
         .filter(s -> s.studentId().equals(r.studentId())).findFirst()
         .orElseThrow(() -> new IllegalArgumentException("재원 학생을 찾을 수 없습니다."));
+    identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
     LocalDateTime at = r.occurredAt() == null || r.occurredAt().isBlank() ? now : LocalDateTime.parse(r.occurredAt().strip());
 
@@ -230,17 +242,41 @@ public class CoordinatorService {
     return records().photos(business(p, businessId), gradingId);
   }
 
-  /** Claude 채점 결과 바로 저장. */
+  /** 기존 채점 결과와 같으면 그대로 반환하고, 변경은 귀속 대상을 확인하는 초안을 만든다. */
   @Transactional
   public Map<String, Object> gradingSave(AuthenticatedPrincipal p, Long businessId, Long gradingId, JsonNode args,
       String baseUrl) {
-    return withUrl(records().saveResult(business(p, businessId), gradingId, args), baseUrl);
+    Long bid = business(p, businessId);
+    var handler = (CoordGradingResultActions) forArea(CoordGradingResultActions.KIND);
+    var review = handler.review(bid, gradingId, args);
+    if (review.existing() != null) {
+      var unchanged = withUrl(review.existing(), baseUrl);
+      unchanged.put("summary", Map.of("title", review.draft().aiTitle()));
+      unchanged.put("message", "동일한 채점 결과가 이미 저장돼 있습니다.");
+      return unchanged;
+    }
+    return saveDraft(p, "MCP", null, UUID.randomUUID().toString(), bid, review.draft(), baseUrl);
   }
 
   /** 약점 정리 바로 저장. */
   @Transactional
   public Map<String, Object> weaknessSave(AuthenticatedPrincipal p, Long businessId, JsonNode args, String baseUrl) {
-    return withUrl(records().saveWeakness(business(p, businessId), args), baseUrl);
+    Long bid = business(p, businessId);
+    Map<String, Object> result = records().saveWeakness(bid, args);
+    // This direct write has no approval job. Store only its bound target in the audit job.
+    Map<String, Object> plan = new LinkedHashMap<>();
+    for (String key : List.of("studentId", "displayName", "studentGrade")) plan.put(key, result.get(key));
+    plan.put("aiTitle", "약점 정리 저장");
+    plan.put("title", "약점 정리 저장");
+    String json = JSON.writeValueAsString(plan);
+    String id = UUID.randomUUID().toString();
+    LocalDateTime now = LocalDateTime.now(clock);
+    CoordJob job = new CoordJob(id, p.userId(), bid, "weakness-" + id, "WEAKNESS_SAVE", "MCP", null,
+        json, sha256(json), now, now);
+    job.complete(JSON.writeValueAsString(Map.of("noteId", result.get("noteId"))), now);
+    jobs.save(job);
+    log(job, "MCP", p.loginId(), null, CoordJob.COMPLETED, "약점 정리 저장");
+    return withUrl(result, baseUrl);
   }
 
   private CoordRecordActions records() {
@@ -274,6 +310,11 @@ public class CoordinatorService {
     if (existing.isPresent()) return view(existing.get(), baseUrl, false);
     Long bid = business(p, businessId);
     CoordActions.Draft d = forArea(area).prepare(area, bid, action, args);
+    return saveDraft(p, source, clientName, req, bid, d, baseUrl);
+  }
+
+  private Map<String, Object> saveDraft(AuthenticatedPrincipal p, String source, String clientName, String req,
+      Long bid, CoordActions.Draft d, String baseUrl) {
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("action", d.kind());
     plan.put("businessId", bid);
@@ -336,20 +377,28 @@ public class CoordinatorService {
     execute(p, j, planHash, "CHAT", "대화창 확인", "AI 코디네이터 요청 · 대화 확인 " + p.loginId());
     Map<String, Object> out = view(j, baseUrl, false);
     if (CoordJob.COMPLETED.equals(j.getStatus())) {
-      out.put("message", (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
+      if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && j.getResultJson() != null
+          && JSON.readTree(j.getResultJson()).path("reused").asBoolean(false)) {
+        out.put("message", "이미 저장된 채점 기록입니다.");
+      } else if (CoordGradingResultActions.KIND.equals(j.getKind())) {
+        out.put("message", "채점 결과를 확인했습니다. 학생부 화면에서 결과를 정정할 수 있습니다.");
+      } else {
+        out.put("message", (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
+      }
     }
     return out;
   }
 
   /**
    * 대화창 취소: 이 작업으로 기록한 출결을 기록 뒤 {@value #UNDO_MINUTES}분 안에만 취소한다. 출결 행은 지우지 않고
-   * superseded로 남기며, 취소 사유는 작업 기록(coord_job_events)에 남긴다.
+   * superseded로 남기며, 작업 기록에는 취소 대상과 사유 입력 여부를 남긴다.
    */
   @Transactional
   public Map<String, Object> undoFromChat(AuthenticatedPrincipal p, String jobId, String reason, String baseUrl) {
     CoordJob j = own(p, jobId);
     LocalDateTime now = LocalDateTime.now(clock);
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
+    if ("WEAKNESS_SAVE".equals(j.getKind())) throw new IllegalStateException("약점 정리는 학생부 화면에서 수정해 주세요.");
     if (now.isAfter(j.getUpdatedAt().plusMinutes(UNDO_MINUTES))) {
       throw new IllegalStateException("기록한 지 " + UNDO_MINUTES + "분이 지나 대화창에서 취소할 수 없습니다. 출결부에서 정정해 주세요.");
     }
@@ -363,7 +412,7 @@ public class CoordinatorService {
       forKind(j.getKind()).undo(j.getKind(), JSON.readTree(j.getPlanJson()), result);
       what = j.getKind();
     }
-    String why = reason == null || reason.isBlank() ? "사용자 요청" : clip(reason.strip(), 200);
+    String why = reason == null || reason.isBlank() ? "사용자 요청" : "사용자 사유 입력";
     j.moveTo(CoordJob.CANCELLED, now);
     log(j, "CHAT", p.loginId(), CoordJob.COMPLETED, CoordJob.CANCELLED, "대화창 취소 " + what + " · " + why);
     Map<String, Object> out = view(j, baseUrl, false);
@@ -390,7 +439,7 @@ public class CoordinatorService {
         log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label") + " 완료");
       } catch (RuntimeException e) {
         j.fail(e.getMessage(), now);
-        log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, e.getMessage());
+        log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, "실행 실패");
       }
       return;
     }
@@ -419,7 +468,7 @@ public class CoordinatorService {
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "출결 기록 완료 #" + saved.eventId());
     } catch (RuntimeException e) {
       j.fail(e.getMessage(), now);
-      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, e.getMessage());
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, "실행 실패");
     }
   }
 
@@ -447,8 +496,13 @@ public class CoordinatorService {
     out.put("expiresAt", j.getExpiresAt().format(MINUTE));
     out.put("approvalUrl", (baseUrl == null ? "" : baseUrl) + "/admin/coord/approvals?id=" + j.getJobId());
     Map<String, Object> summary = new LinkedHashMap<>();
+    JsonNode boundResult = j.getResultJson() == null ? null : JSON.readTree(j.getResultJson());
+    summary.put("target", CoordBinding.target(j.getBusinessId(), j.getKind(), plan, boundResult));
     if (!KIND_ATTENDANCE.equals(j.getKind())) {
-      summary.put("title", forHuman ? plan.path("title").asText("") : plan.path("aiTitle").asText(""));
+      boolean reusedGrading = CoordRecordActions.GRADING_RECORD.equals(j.getKind())
+          && boundResult != null && boundResult.path("reused").asBoolean(false);
+      summary.put("title", reusedGrading && boundResult.hasNonNull("identitySummary")
+          ? boundResult.get("identitySummary").asText() : plan.path(forHuman ? "title" : "aiTitle").asText(""));
       if (forHuman) summary.put("businessName", plan.path("businessName").asText(""));
       out.put("summary", summary);
       if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
@@ -459,6 +513,16 @@ public class CoordinatorService {
         brief.put("label", r.path("label").asText(""));
         // 실행 뒤 사람이 이어서 할 일(답지 사진 올리기 등)이 있는 화면 링크.
         if (r.hasNonNull("linkPath")) brief.put("linkUrl", (baseUrl == null ? "" : baseUrl) + r.get("linkPath").asText());
+        if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && r.hasNonNull("gradingId")) {
+          brief.put("gradingId", r.get("gradingId").asLong());
+          brief.put("reused", r.path("reused").asBoolean(false));
+        }
+        if (CoordGradingResultActions.KIND.equals(j.getKind())) {
+          for (String key : List.of("saved", "unchanged", "gradingId", "status", "score", "wrongCount")) {
+            brief.put(key, JSON.convertValue(r.get(key), Object.class));
+          }
+          brief.put("bookUrl", (baseUrl == null ? "" : baseUrl) + r.path("bookPath").asText());
+        }
         out.put("result", brief);
       }
       if (j.getResultJson() != null && forHuman) out.put("result", JSON.readTree(j.getResultJson()));
@@ -525,7 +589,21 @@ public class CoordinatorService {
   }
 
   private void log(CoordJob j, String actor, String loginId, String from, String to, String message) {
-    events.save(new CoordJobEvent(j.getJobId(), LocalDateTime.now(clock), actor, loginId, from, to, message));
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    JsonNode result = j.getResultJson() == null ? null : JSON.readTree(j.getResultJson());
+    var target = CoordBinding.target(j.getBusinessId(), j.getKind(), plan, result);
+    // Drafts created before attribution snapshots existed can still be confirmed or undone.
+    if (!target.containsKey("displayName") && target.get("studentId") instanceof Long studentId) {
+      try {
+        var student = identities.describe(j.getBusinessId(), studentId);
+        target.put("displayName", student.displayName());
+        if (student.grade() != null) target.put("grade", student.grade());
+      } catch (IllegalArgumentException ignored) {
+        // Deleted or no longer in this business. Keep its recorded ID without guessing an identity.
+      }
+    }
+    String entry = CoordBinding.eventMessage(target, message);
+    events.save(new CoordJobEvent(j.getJobId(), LocalDateTime.now(clock), actor, loginId, from, to, entry));
   }
 
   static void requireAdmin(AuthenticatedPrincipal p) {

@@ -43,6 +43,7 @@ class CoordinatorServiceTest {
   EasyTutorAccessService access;
   Map<String, CoordJob> store;
   CoordinatorService service;
+  CoordStudentIdentity identities;
 
   @BeforeEach
   void setUp() {
@@ -58,7 +59,8 @@ class CoordinatorServiceTest {
     when(access.allowedBusinesses(any())).thenReturn(List.of(new EasyBusinessResponse(3L, "ACADEMY", "압구정에듀홀릭")));
     when(attendance.studentOverview(3L)).thenReturn(List.of(
         row(11L, "김민수", 2, List.of("화목 중2")), row(12L, "김민수", 3, List.of("월수 중3")), row(13L, "이수", 1, List.of())));
-    service = new CoordinatorService(jobs, events, attendance, access, clock(NOW));
+    identities = CoordStudentIdentityTest.fixture();
+    service = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW));
   }
 
   static Clock clock(LocalDateTime t) {
@@ -71,7 +73,7 @@ class CoordinatorServiceTest {
 
   Map<String, Object> mark(String type) {
     return service.requestAttendance(ADMIN, "MCP", "grant-1",
-        new CoordinatorService.AttendanceRequest(REQ, null, 11L, type, null, null), "https://f2r.test");
+        new CoordinatorService.AttendanceRequest(REQ, null, 11L, type, null, null, null, 2, "화목 중2"), "https://f2r.test");
   }
 
   @Test
@@ -240,7 +242,7 @@ class CoordinatorServiceTest {
     // given
     when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
     String jobId = (String) mark(null).get("jobId");
-    var later = new CoordinatorService(jobs, events, attendance, access, clock(NOW.plusMinutes(31)));
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(31)));
 
     // when & then
     assertThatThrownBy(() -> later.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
@@ -291,6 +293,20 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  void givenAttendanceDraft_whenConfirmed_thenEveryEventIdentifiesTheMaskedTarget() {
+    // given
+    var captured = org.mockito.ArgumentCaptor.forClass(CoordJobEvent.class);
+    // when
+    confirmedJob(service);
+    // then
+    verify(events, org.mockito.Mockito.times(3)).save(captured.capture());
+    assertThat(captured.getAllValues()).allSatisfy(event -> assertThat(event.getMessage())
+        .contains("\"businessId\":3", "\"studentId\":11", "\"displayName\":\"김○수\"", "\"grade\":2")
+        .doesNotContain("김민수", "가짜중"));
+    assertThat(captured.getAllValues().getLast().getMessage()).contains("\"eventId\":90");
+  }
+
+  @Test
   @DisplayName("given 초안 when 대화창 확인(mark가 준 planHash) then 기록·completed, AI 응답엔 가린 이름과 취소 안내")
   void confirmFromChat_records() {
     // given
@@ -318,7 +334,7 @@ class CoordinatorServiceTest {
     String jobId = confirmedJob(service);
     when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
     Map<String, Object> other = service.requestAttendance(ADMIN, "MCP", "grant-1",
-        new CoordinatorService.AttendanceRequest("aaaaaaaa-0000-0000-0000-000000000002", null, 11L, "CHECK_OUT", null, null), "");
+        new CoordinatorService.AttendanceRequest("aaaaaaaa-0000-0000-0000-000000000002", null, 11L, "CHECK_OUT", null, null, null, 2, "화목 중2"), "");
 
     // when & then
     assertThatThrownBy(() -> service.confirmFromChat(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
@@ -333,7 +349,7 @@ class CoordinatorServiceTest {
   void undoFromChat_withinWindow() {
     // given
     String jobId = confirmedJob(service);
-    var later = new CoordinatorService(jobs, events, attendance, access, clock(NOW.plusMinutes(10)));
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(10)));
 
     // when
     Map<String, Object> out = later.undoFromChat(ADMIN, jobId, "다른 학생이었음", "");
@@ -349,7 +365,7 @@ class CoordinatorServiceTest {
   void undoFromChat_rejectsLateOrRepeat() {
     // given
     String jobId = confirmedJob(service);
-    var late = new CoordinatorService(jobs, events, attendance, access, clock(NOW.plusMinutes(11)));
+    var late = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(11)));
 
     // when & then
     assertThatThrownBy(() -> late.undoFromChat(ADMIN, jobId, null, "")).isInstanceOf(IllegalStateException.class)
@@ -377,7 +393,7 @@ class CoordinatorServiceTest {
     var actions = mock(CoordStudentActions.class);
     when(actions.areas()).thenReturn(java.util.Set.of("STUDENT", "CLASS"));
     when(actions.kinds()).thenReturn(CoordStudentActions.KINDS);
-    var svc = new CoordinatorService(jobs, events, attendance, access, List.of(actions), clock(NOW));
+    var svc = new CoordinatorService(jobs, events, attendance, access, identities, List.of(actions), clock(NOW));
     var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode().put("classId", 5).put("studentId", 11);
     when(actions.prepare(eq("CLASS"), eq(3L), eq("ASSIGN"), any())).thenReturn(new CoordActions.Draft(
         CoordStudentActions.CLASS_ASSIGN, Map.of("classId", 5, "studentId", 11), "김민수 → 화목 중2 반 배정", "김○수 → 화목 중2 반 배정"));
