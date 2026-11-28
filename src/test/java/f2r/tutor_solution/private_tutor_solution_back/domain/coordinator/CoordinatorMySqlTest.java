@@ -325,6 +325,14 @@ class CoordinatorMySqlTest {
     String event = jdbc.queryForObject("SELECT message FROM coord_job_events WHERE job_id=? AND to_status='COMPLETED'",
         String.class, replay.get("jobId"));
     assertThat(event).contains("\"classId\":" + cls[0], "\"lessonRecordId\":" + lesson[0]);
+
+    // A reviewed existing grading cannot silently become a new grading after another user deletes it.
+    var stale = change("RECORD", business, "GRADING", args.deepCopy().put("lessonRecordId", lesson[1]));
+    long savedId = ((Number) ((Map<?, ?>) original.get("result")).get("gradingId")).longValue();
+    records.deleteGrading(business, savedId);
+    entityManager.flush();
+    assertThat(confirm(stale).get("status")).isEqualTo("failed");
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Long.class, sid)).isZero();
   }
 
   @Autowired PlatformTransactionManager transactions;
