@@ -57,3 +57,8 @@
 ## 5. 분담
 - **구현**: Codex. **기획·검수**: 차원연산4.
 - 관련 문서: `docs/codi/` (PHASE1·M1·RESPONSE_MODE·엔진비교 요청서·본 로드맵).
+
+## 6. 기술 후보 (나중 채택 — 지금 아님)
+- **AG-UI**(CopilotKit, MIT, 1.0 2026-09): 에이전트↔앱 UI 통신 표준 프로토콜(스트리밍·툴콜·**사람 승인**·공유상태). 코디의 "초안→원장 승인→기록" human-in-the-loop와 정확히 매핑. **리치 에이전트(인앱 승인·앱 도구·스트리밍) 단계에서 `CodiChatEngine` 어댑터를 감싸 채택 검토.** M1(단순 채팅)엔 과함.
+- **A2UI**: 에이전트가 그릴 화면(설계도). AG-UI(배관)와 짝. 동적 코디 UI 단계 후보.
+- AWS Bedrock AgentCore·MS Agent Framework·Cloudflare Agents가 AG-UI 가이드 제공 → 생태계 성숙 중.
