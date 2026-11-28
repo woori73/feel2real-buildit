@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import java.util.List;
@@ -54,6 +55,50 @@ class McpCoordinatorToolsTest {
     assertThat(tutorGrant).extracting(t -> t.get("name")).doesNotContainAnyElementsOf(McpGateway.COORD_TOOLS);
     assertThat(consenting).extracting(t -> (String) t.get("name"))
         .noneMatch(n -> n.matches(".*(approve|delete|send|execute).*"));
+  }
+
+  @Test
+  void givenStudentWriteTools_whenDiscoveringSchema_thenConditionalSelectionFieldsAreAdvertised() {
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, null);
+    var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
+    var json = JsonMapper.builder().build();
+    var tools = gateway.tools(new McpOAuth.Identity("g1", admin, Set.of(McpOAuth.COORD_DRAFT)));
+    for (String name : List.of("f2r_record_change", "f2r_attendance_mark", "f2r_tuition_change")) {
+      var tool = json.valueToTree(tools.stream().filter(t -> name.equals(t.get("name"))).findFirst().orElseThrow());
+      var schema = tool.path("inputSchema");
+      assertThat(schema.path("properties").has("studentGrade")).isTrue();
+      assertThat(schema.path("properties").has("studentClass")).isTrue();
+      assertThat(schema.path("properties").has("studentRef")).isTrue();
+      assertThat(schema.path("required").toString()).doesNotContain("studentRef", "studentClass", "studentGrade");
+    }
+  }
+
+  @Test
+  void givenAmbiguousStudent_whenToolRejects_thenReturnStructuredConflictAndNoSuccessAudit() throws Exception {
+    var json = JsonMapper.builder().build();
+    var oauth = mock(McpOAuth.class);
+    var gateway = mock(McpGateway.class);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var error = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentIdentity.AmbiguousStudent.class);
+    when(error.details()).thenReturn(Map.of("status", 409, "code", "AMBIGUOUS_STUDENT",
+        "candidates", List.of(Map.of("studentId", 11, "displayName", "김○수", "studentRef", "choice"))));
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    var request = json.readTree("""
+        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_attendance_mark","arguments":{"studentId":11}}}
+        """);
+    when(gateway.execute(identity, "f2r_attendance_mark", request.at("/params/arguments"))).thenThrow(error);
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+    var reply = controller.rpc(request, http);
+    var result = json.valueToTree(reply.getBody()).path("result");
+    assertThat(reply.getStatusCode().value()).isEqualTo(200);
+    assertThat(result.path("isError").asBoolean()).isTrue();
+    assertThat(result.at("/structuredContent/status").asInt()).isEqualTo(409);
+    assertThat(result.at("/structuredContent/candidates/0/studentRef").asString()).isEqualTo("choice");
+    assertThat(json.readTree(result.at("/content/0/text").asString())).isEqualTo(result.path("structuredContent"));
+    verify(oauth).audit(eq(identity), eq("f2r_attendance_mark"),
+        eq(""), eq("DENY"), anyLong());
   }
 
   @Test

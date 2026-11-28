@@ -87,7 +87,7 @@ public class CoordStudentActions implements CoordActions {
     }
     if ("UPDATE".equals(act)) {
       EasyStudent s = requireStudent(a);
-      plan.put("studentId", s.getStudentId());
+      CoordBinding.student(plan, s);
       List<String> changes = new ArrayList<>();
       List<String> aiChanges = new ArrayList<>();
       if (has(a, "name")) {
@@ -134,7 +134,7 @@ public class CoordStudentActions implements CoordActions {
       case "ASSIGN", "RELEASE" -> {
         EasyStudent s = requireStudent(a);
         ClassView c = requireClass(bid, a, "classId");
-        plan.put("studentId", s.getStudentId());
+        CoordBinding.student(plan, s);
         plan.put("classId", c.classId());
         String verb = "ASSIGN".equals(act) ? " 반 배정" : " 반에서 빼기";
         return new Draft("ASSIGN".equals(act) ? CLASS_ASSIGN : CLASS_RELEASE, plan,
@@ -144,7 +144,7 @@ public class CoordStudentActions implements CoordActions {
         EasyStudent s = requireStudent(a);
         ClassView from = requireClass(bid, a, "classId");
         ClassView to = requireClass(bid, a, "targetClassId");
-        plan.put("studentId", s.getStudentId());
+        CoordBinding.student(plan, s);
         plan.put("classId", from.classId());
         plan.put("targetClassId", to.classId());
         String tail = " · " + from.name() + " → " + to.name() + " 반 이동";
@@ -154,7 +154,7 @@ public class CoordStudentActions implements CoordActions {
         EasyStudent s = requireStudent(a);
         List<String> days = weekdays(a);
         if (days == null) throw new IllegalArgumentException("weekdays(MON~SUN 목록)가 필요합니다. 요일 미정은 빈 목록입니다.");
-        plan.put("studentId", s.getStudentId());
+        CoordBinding.student(plan, s);
         plan.put("weekdays", days);
         String tail = " · 수업 요일 → " + (days.isEmpty() ? "미정" : dayText(days));
         return new Draft(WEEKDAYS, plan, s.getName() + tail, CoordinatorService.maskName(s.getName()) + tail);

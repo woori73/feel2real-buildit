@@ -56,7 +56,7 @@ class CoordTuitionActionsTest {
     students = mock(EasyStudentRepository.class);
     financial = mock(EasyFinancialStatementService.class);
     Clock clock = Clock.fixed(LocalDateTime.of(TODAY, java.time.LocalTime.NOON).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
-    actions = new CoordTuitionActions(tuition, payments, students, financial, clock);
+    actions = new CoordTuitionActions(tuition, payments, students, financial, mock(CoordStudentIdentity.class), clock);
     minsu = EasyStudent.builder().name("김민수").grade((byte) 2).status(EasyStudentStatus.ENROLLED).build();
     ReflectionTestUtils.setField(minsu, "studentId", 11L);
     biz = EasyBusiness.builder().code("A").name("학원").active(true).build();
@@ -66,6 +66,7 @@ class CoordTuitionActionsTest {
     ReflectionTestUtils.setField(nov, "paymentId", 70L);
     when(students.findById(11L)).thenReturn(Optional.of(minsu));
     when(payments.findById(70L)).thenReturn(Optional.of(nov));
+    when(payments.findLockedByPaymentId(70L)).thenReturn(Optional.of(nov));
     when(payments.findByStudent_StudentIdOrderByTargetMonthDesc(11L)).thenReturn(List.of(nov));
   }
 
@@ -107,6 +108,35 @@ class CoordTuitionActionsTest {
     assertThat(d.aiTitle()).isEqualTo("김○수 · 2026-11 수강료 납부 200,000원 (누적 300,000원 / 청구 300,000원 → 완납)");
     verify(tuition).update(eq(70L), eq(new EasyPaymentRequest(11L, 3L, "2026-11", 300000L, 300000L, TODAY, "계좌", null)));
     assertThat(r).containsEntry("beforePaid", 100000L).containsEntry("afterPaid", 300000L);
+  }
+
+  @Test
+  void givenReattributedPayment_whenConfirmed_thenRefuseBeforeChangingAmount() {
+    var draft = actions.prepare("TUITION", 3L, "PAY", args().put("paymentId", 70).put("amount", 1000));
+    var plan = JSON.valueToTree(draft.plan());
+    var other = EasyBusiness.builder().code("OTHER").name("다른 사업체").build();
+    ReflectionTestUtils.setField(other, "businessId", 7L);
+    ReflectionTestUtils.setField(nov, "business", other);
+    assertThatThrownBy(() -> actions.execute(draft.kind(), plan))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("사업체 또는 학생");
+    ReflectionTestUtils.setField(nov, "business", biz);
+    var namesake = EasyStudent.builder().name("김민수").build();
+    ReflectionTestUtils.setField(namesake, "studentId", 12L);
+    ReflectionTestUtils.setField(nov, "student", namesake);
+    assertThatThrownBy(() -> actions.execute(draft.kind(), plan))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("사업체 또는 학생");
+    verify(tuition, never()).update(anyLong(), any());
+  }
+
+  @Test
+  void givenPaymentId_whenPrepared_thenAuditUsesTheStudentOnThatPayment() {
+    // given / when
+    var draft = actions.prepare("TUITION", 3L, "PAY", args().put("paymentId", 70).put("amount", 1));
+    // then
+    var bound = CoordBinding.target(3L, draft.kind(), JSON.valueToTree(draft.plan()), null);
+    assertThat(bound).containsEntry("studentId", 11L).containsEntry("paymentId", 70L)
+        .containsEntry("displayName", "김○수").containsEntry("grade", 2);
+    assertThat(bound.toString()).doesNotContain("김민수", "payMethod", "amount");
   }
 
   @Test

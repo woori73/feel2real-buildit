@@ -36,6 +36,7 @@ class CoordRecordActionsTest {
   static final JsonMapper JSON = JsonMapper.builder().build();
   EasyLessonRecordService records;
   CoordRecordActions actions;
+  CoordGradingEvents gradingEvents;
 
   @BeforeEach
   void setUp() {
@@ -45,7 +46,11 @@ class CoordRecordActionsTest {
     ReflectionTestUtils.setField(s, "studentId", 11L);
     when(students.findById(11L)).thenReturn(Optional.of(s));
     Clock clock = Clock.fixed(LocalDateTime.of(2026, 11, 20, 18, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
-    actions = new CoordRecordActions(records, students, clock);
+    var identities = mock(CoordStudentIdentity.class);
+    when(identities.require(eq(3L), eq(s), any())).thenReturn(
+        new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of("가반"), "test-ref"));
+    gradingEvents = mock(CoordGradingEvents.class);
+    actions = new CoordRecordActions(records, students, identities, gradingEvents, clock);
   }
 
   ObjectNode args() {
@@ -78,7 +83,46 @@ class CoordRecordActionsTest {
 
     // then
     assertThat(d.plan()).containsEntry("correctCount", 18);
-    assertThat(d.aiTitle()).isEqualTo("김○수 · 2026-11-20 채점 기록 · 문법 · 18/20 · 틀린 문항 3,7 · 피드백 있음");
+    assertThat(d.aiTitle()).contains("김○수", "학년", "반", "문법", "2026-11-20 채점 기록", "18/20", "틀린 문항 3,7");
+    assertThat(d.title()).isEqualTo(d.aiTitle()).doesNotContain("김민수");
+  }
+
+  @Test
+  @DisplayName("시험 식별자는 날짜가 달라도 같고, 식별자 없는 사건은 학생·사업체·수업 날짜로 구분한다")
+  void gradingEventKeysFollowRealTarget() {
+    // given
+    var one = args().put("examRef", " ENG-12 ").put("gradedOn", "2026-11-19");
+    var next = one.deepCopy().put("gradedOn", "2026-11-20");
+    // when
+    var original = actions.prepare("RECORD", 3L, "GRADING", one).plan();
+    var changedDay = actions.prepare("RECORD", 3L, "GRADING", next).plan();
+    // then
+    assertThat(original).containsEntry("gradingEventKey", changedDay.get("gradingEventKey")).doesNotContainKey("examRef");
+    assertThat(original.get("gradingEventKey")).isNotEqualTo(CoordGradingEvents.key(3, 11, "2026-11-19", "OTHER"));
+    String dateKey = CoordGradingEvents.key(3, 11, "2026-11-19", null);
+    assertThat(dateKey).isNotIn(CoordGradingEvents.key(3, 12, "2026-11-19", null),
+        CoordGradingEvents.key(4, 11, "2026-11-19", null), CoordGradingEvents.key(3, 11, "2026-11-20", null));
+    var dateOnly = actions.prepare("RECORD", 3L, "GRADING", args().put("lessonDate", "2026-11-19")).plan();
+    assertThat(dateOnly).containsEntry("gradedOn", "2026-11-19").containsEntry("gradingEventKey", dateKey);
+  }
+
+  @Test
+  @DisplayName("채점에 연결한 수업 기록은 실제 학생과 날짜가 일치해야 하며 미리보기에는 그 반이 나온다")
+  void gradingPreviewUsesTheLinkedLesson() {
+    // given
+    var lesson = new LessonView(19L, 11L, 72L, "B반", "2026-11-19", null, null, null, null, null, null, "WEB");
+    when(records.lesson(3L, 19L)).thenReturn(lesson);
+    when(records.lesson(3L, 20L)).thenReturn(
+        new LessonView(20L, 99L, 72L, "B반", "2026-11-19", null, null, null, null, null, null, "WEB"));
+    var request = args().put("lessonRecordId", 19L).put("subjectArea", "문법");
+    // when / then
+    var draft = actions.prepare("RECORD", 3L, "GRADING", request);
+    assertThat(draft.plan()).containsEntry("classId", 72L).containsEntry("gradedOn", "2026-11-19");
+    assertThat(draft.title()).contains("김○수", "B반", "과목 문법", "2026-11-19").doesNotContain("김민수");
+    assertThatThrownBy(() -> actions.prepare("RECORD", 3L, "GRADING", request.deepCopy().put("lessonRecordId", 20L)))
+        .hasMessageContaining("학생이 일치");
+    assertThatThrownBy(() -> actions.prepare("RECORD", 3L, "GRADING", request.deepCopy().put("lessonDate", "2026-11-20")))
+        .hasMessageContaining("날짜가 일치");
   }
 
   @Test
@@ -101,6 +145,8 @@ class CoordRecordActionsTest {
     var a = args().put("totalCount", 10).put("correctCount", 9);
     a.putArray("wrongItems").add(JSON.createObjectNode().put("no", "4"));
     var d = actions.prepare("RECORD", 3L, "GRADING", a);
+    when(gradingEvents.createOnce(any(), any())).thenAnswer(call ->
+        new CoordGradingEvents.Saved(call.<java.util.function.LongSupplier>getArgument(1).getAsLong(), false));
     when(records.createGrading(eq(3L), eq(11L), any(), eq("MCP"))).thenReturn(
         new GradingView(55L, 11L, null, "2026-11-20", null, null, 10, 9, List.of(new WrongItem("4", null, null)), null, "GRADED", "MCP", List.of()));
 
@@ -170,27 +216,16 @@ class CoordRecordActionsTest {
   }
 
   @Test
-  @DisplayName("given Claude 채점 결과·약점 정리 when 저장 then 바로 저장되고 학생부 화면 주소를 돌려준다")
-  void saveResultAndWeakness() {
-    // given
-    var a = JSON.createObjectNode().put("totalCount", 10).put("feedback", "what 복습");
-    a.putArray("wrongItems").add(JSON.createObjectNode().put("no", "3").put("topic", "관계대명사"));
-    when(records.saveResult(eq(3L), eq(9L), any())).thenReturn(new GradingView(9L, 11L, null, "2026-11-20", null, null, 10, 9,
-        List.of(new WrongItem("3", "관계대명사", null)), "what 복습", "GRADED", "MCP", List.of()));
+  @DisplayName("given 약점 정리 when 저장 then 기존 학생부 화면 주소를 돌려준다")
+  void saveWeakness() {
     var w = args().put("summary", "관계대명사 약함");
     w.putArray("topics").add(JSON.createObjectNode().put("topic", "관계대명사").put("level", "HIGH"));
     when(records.saveWeakness(eq(3L), eq(11L), eq("관계대명사 약함"), any(), eq("MCP"))).thenReturn(
         new EasyLessonRecordService.WeaknessView(4L, "관계대명사 약함",
             List.of(new EasyLessonRecordService.WeaknessTopic("관계대명사", "HIGH", null)), "MCP", "2026-11-20"));
 
-    // when
-    Map<String, Object> r = actions.saveResult(3L, 9L, a);
     Map<String, Object> n = actions.saveWeakness(3L, w);
 
-    // then
-    assertThat(r).containsEntry("score", "9/10").containsEntry("bookPath", "/easy/records?businessId=3&studentId=11&grading=9");
     assertThat(n).containsEntry("noteId", 4L).containsEntry("bookPath", "/easy/records?businessId=3&studentId=11");
-    verify(records).saveResult(3L, 9L, new EasyLessonRecordService.ResultForm(10, null,
-        List.of(new WrongItem("3", "관계대명사", null)), "what 복습", null));
   }
 }

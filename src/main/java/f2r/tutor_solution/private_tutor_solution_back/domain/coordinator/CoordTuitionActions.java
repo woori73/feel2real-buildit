@@ -48,17 +48,19 @@ public class CoordTuitionActions implements CoordActions {
   private final EasyTuitionService tuition;
   private final EasyTuitionPaymentRepository payments;
   private final EasyStudentRepository students;
+  private final CoordStudentIdentity identities;
   private final EasyFinancialStatementService financial;
   private final Clock clock;
 
   @Autowired
   public CoordTuitionActions(EasyTuitionService tuition, EasyTuitionPaymentRepository payments,
-      EasyStudentRepository students, EasyFinancialStatementService financial) {
-    this(tuition, payments, students, financial, Clock.system(KstTime.ZONE));
+      EasyStudentRepository students, EasyFinancialStatementService financial, CoordStudentIdentity identities) {
+    this(tuition, payments, students, financial, identities, Clock.system(KstTime.ZONE));
   }
 
   CoordTuitionActions(EasyTuitionService tuition, EasyTuitionPaymentRepository payments, EasyStudentRepository students,
-      EasyFinancialStatementService financial, Clock clock) {
+      EasyFinancialStatementService financial, CoordStudentIdentity identities, Clock clock) {
+    this.identities = identities;
     this.tuition = tuition;
     this.payments = payments;
     this.students = students;
@@ -146,13 +148,14 @@ public class CoordTuitionActions implements CoordActions {
     plan.put("businessId", bid);
     if ("BILL".equals(act)) {
       EasyStudent s = requireStudent(a);
+      identities.require(bid, s, a);
       String month = requireMonth(a);
       long billed = amount(a, "billedAmount", true);
       long paidNow = has(a, "paidAmount") ? amount(a, "paidAmount", false) : 0L;
       if (payments.existsByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(s.getStudentId(), bid, month)) {
         throw new IllegalArgumentException(month + " 수납이 이미 있습니다. 납부 기록은 action=PAY로 하세요.");
       }
-      plan.put("studentId", s.getStudentId());
+      CoordBinding.student(plan, s);
       plan.put("month", month);
       plan.put("billedAmount", billed);
       plan.put("paidAmount", paidNow);
@@ -164,9 +167,14 @@ public class CoordTuitionActions implements CoordActions {
     }
     if ("PAY".equals(act)) {
       EasyTuitionPayment p = requirePayment(bid, a);
+      if (has(a, "studentId") && !Objects.equals(p.getStudent().getStudentId(), a.get("studentId").asLong())) {
+        throw new IllegalArgumentException("선택한 학생의 수납이 아닙니다.");
+      }
+      identities.require(bid, p.getStudent(), a);
       long add = amount(a, "amount", true);
       if (add == 0) throw new IllegalArgumentException("이번에 받은 금액(amount)은 0보다 커야 합니다.");
       long total = p.getPaidAmount() + add;
+      CoordBinding.student(plan, p.getStudent());
       plan.put("paymentId", p.getPaymentId());
       plan.put("beforePaid", p.getPaidAmount());
       plan.put("amount", add);
@@ -198,12 +206,17 @@ public class CoordTuitionActions implements CoordActions {
       return r;
     }
     if (TUITION_PAY.equals(kind)) {
-      EasyTuitionPayment p = payments.findById(plan.get("paymentId").asLong())
+      EasyTuitionPayment p = payments.findLockedByPaymentId(plan.get("paymentId").asLong())
           .orElseThrow(() -> new IllegalArgumentException("수납을 찾을 수 없습니다."));
+      if (!Objects.equals(p.getBusiness().getBusinessId(), bid)
+          || (plan.hasNonNull("studentId") && !Objects.equals(p.getStudent().getStudentId(), plan.get("studentId").asLong()))) {
+        throw new IllegalStateException("수납의 사업체 또는 학생이 초안과 달라졌습니다. 다시 확인해 주세요.");
+      }
       if (p.getPaidAmount() != plan.get("beforePaid").asLong()) {
         throw new IllegalStateException("그사이 납부액이 바뀌어 기록하지 않았습니다. 다시 확인해 주세요.");
       }
       r.put("paymentId", p.getPaymentId());
+      CoordBinding.student(r, p.getStudent());
       r.put("beforePaid", p.getPaidAmount());
       r.put("beforePaidOn", p.getPaidOn() == null ? null : p.getPaidOn().toString());
       r.put("beforePayMethod", p.getPayMethod());

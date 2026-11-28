@@ -179,14 +179,28 @@ public class EasyLessonRecordService {
   /** Claude 채점 결과 저장: 채점 기록을 GRADED로 바꾸고 맞은 수·틀린 문항·피드백을 넣는다. 날짜·교재는 그대로. */
   public GradingView saveResult(Long businessId, Long gradingId, ResultForm r) {
     EasyGradingRecord g = ownGrading(businessId, gradingId);
-    Integer correct = r.correctCount() == null && r.totalCount() != null
-        ? Math.max(0, r.totalCount() - (r.wrongItems() == null ? 0 : r.wrongItems().size())) : r.correctCount();
-    GradingForm f = new GradingForm(null, g.getGradedOn().toString(), null, null, r.totalCount(), correct,
-        r.wrongItems(), r.feedback(), "GRADED");
-    counts(f);
-    g.update(g.getLessonRecord(), g.getGradedOn(), r.subjectArea() == null ? g.getSubjectArea() : clip(r.subjectArea(), 100),
-        g.getMaterial(), r.totalCount(), correct, wrongJson(r.wrongItems()), clip(r.feedback(), 2000), "GRADED");
+    ResultForm next = normalizedResult(g, r);
+    if (!"GRADED".equals(g.getStatus()) || !currentResult(g).equals(next)) {
+      g.update(g.getLessonRecord(), g.getGradedOn(), next.subjectArea(), g.getMaterial(), next.totalCount(),
+          next.correctCount(), wrongJson(next.wrongItems()), next.feedback(), "GRADED");
+    }
     return view(g);
+  }
+
+  public static ResultForm currentResult(EasyGradingRecord g) {
+    return new ResultForm(g.getTotalCount(), g.getCorrectCount(), parseWrong(g.getWrongItems()), g.getFeedback(),
+        g.getSubjectArea());
+  }
+
+  public static ResultForm normalizedResult(EasyGradingRecord g, ResultForm r) {
+    Integer correct = r.correctCount();
+    if (correct == null && r.totalCount() != null) {
+      correct = Math.max(0, r.totalCount() - (r.wrongItems() == null ? 0 : r.wrongItems().size()));
+    }
+    counts(new GradingForm(null, g.getGradedOn().toString(), null, null, r.totalCount(), correct,
+        r.wrongItems(), r.feedback(), "GRADED"));
+    return new ResultForm(r.totalCount(), correct, parseWrong(wrongJson(r.wrongItems())), clip(r.feedback(), 2000),
+        r.subjectArea() == null ? g.getSubjectArea() : clip(r.subjectArea(), 100));
   }
 
   /** 채점 전(PENDING) 기록 목록 — Claude가 "채점할 것"을 찾을 때. */

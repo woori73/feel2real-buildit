@@ -8,7 +8,12 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStu
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +22,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** V1123 코디네이터 테이블과 출결 초안 → 승인 → 기록을 실제 MySQL에서 확인한다(롤백). 학생은 가짜 이름. */
 @SpringBootTest
@@ -45,8 +53,12 @@ class CoordinatorMySqlTest {
   }
 
   private Map<String, Object> mark(Long bid, Long sid, String requestId) {
+    return mark(bid, sid, requestId, null);
+  }
+
+  private Map<String, Object> mark(Long bid, Long sid, String requestId, String studentRef) {
     return service.requestAttendance(ADMIN, "MCP", "grant", new CoordinatorService.AttendanceRequest(
-        requestId, bid, sid, "CHECK_IN", null, null), "https://f2r.test");
+        requestId, bid, sid, "CHECK_IN", null, null, studentRef, null, null), "https://f2r.test");
   }
 
   @Test
@@ -59,7 +71,11 @@ class CoordinatorMySqlTest {
 
     // when
     Map<String, Object> found = service.searchStudents(ADMIN, bid, "코디시험민수");
-    Map<String, Object> draft = mark(bid, sid, UUID.randomUUID().toString());
+    var candidates = (List<?>) found.get("matches");
+    var selected = candidates.stream().map(item -> (Map<?,?>) item)
+        .filter(item -> sid.equals(item.get("studentId"))).findFirst().orElseThrow();
+    String ref = (String) selected.get("studentRef");
+    Map<String, Object> draft = mark(bid, sid, UUID.randomUUID().toString(), ref);
     String jobId = (String) draft.get("jobId");
     Integer before = jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, sid);
     String hash = (String) service.get(ADMIN, jobId, "", true).get("planHash");
@@ -76,7 +92,30 @@ class CoordinatorMySqlTest {
     assertThat(jdbc.queryForObject("SELECT status FROM coord_jobs WHERE job_id=?", String.class, jobId)).isEqualTo("completed");
     assertThat(jdbc.queryForList("SELECT to_status FROM coord_job_events WHERE job_id=? ORDER BY event_id", String.class, jobId))
         .containsExactly("review_required", "approved", "completed");
-    assertThat(mark(bid, sid, UUID.randomUUID().toString()).get("status")).isEqualTo("ALREADY_RECORDED");
+    assertThat(mark(bid, sid, UUID.randomUUID().toString(), ref).get("status")).isEqualTo("ALREADY_RECORDED");
+  }
+
+  @Test
+  void givenSharedNamesAcrossBusinesses_whenSearching_thenShowLocalAndUnassignedOnly() {
+    var active = businesses.findAllByActiveTrueOrderBySortOrderAsc();
+    var mine = active.get(0);
+    var other = active.get(1);
+    String name = "사업체귀속가명";
+    Long local = student(name), away = student(name), unassigned = student(name);
+    for (var pair : Map.of(local, mine, away, other).entrySet()) {
+      entityManager.persist(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentWeekdaySchedule(
+          pair.getValue(), students.findById(pair.getKey()).orElseThrow()));
+    }
+    entityManager.flush();
+    var result = service.searchStudents(ADMIN, mine.getBusinessId(), name);
+    var candidates = (List<?>) result.get("matches");
+    assertThat(candidates.stream().map(item -> (Long) ((Map<?,?>) item).get("studentId")).toList())
+        .containsExactlyInAnyOrder(local, unassigned);
+    assertThatThrownBy(() -> mark(mine.getBusinessId(), local, UUID.randomUUID().toString()))
+        .isInstanceOfSatisfying(CoordStudentIdentity.AmbiguousStudent.class, e -> {
+          assertThat(e.getStatusCode().value()).isEqualTo(409);
+          assertThat((List<?>) e.details().get("candidates")).hasSize(2);
+        });
   }
 
   @Test
@@ -253,6 +292,121 @@ class CoordinatorMySqlTest {
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Integer.class, sid)).isZero();
   }
 
+  @Test
+  @DisplayName("같은 시험을 다른 반·수업 기록으로 다시 승인해도 결과와 실행 감사는 실제 첫 채점의 반·수업을 가리킨다")
+  void reusedExamRemainsBoundToOriginalClassAndLesson() {
+    // given
+    long business = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    long sid = student("시연원귀속학생");
+    long[] lesson = new long[2];
+    long[] cls = new long[2];
+    for (int i = 0; i < 2; i++) {
+      jdbc.update("INSERT INTO easy_classes(business_id,name) VALUES (?,?)", business, "시연반" + i);
+      cls[i] = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+      jdbc.update("INSERT INTO easy_lesson_records(business_id,student_id,class_id,lesson_date) VALUES (?,?,?,?)",
+          business, sid, cls[i], i == 0 ? "2026-10-11" : "2026-10-12");
+      lesson[i] = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("studentId", sid).put("examRef", "autumn").put("totalCount", 10);
+    // when
+    var original = confirm(change("RECORD", business, "GRADING", args.deepCopy().put("lessonRecordId", lesson[0]).put("subjectArea", "독해")));
+    var duplicate = change("RECORD", business, "GRADING", args.deepCopy().put("lessonRecordId", lesson[1]).put("subjectArea", "문법"));
+    assertThat(((Map<?, ?>) duplicate.get("summary")).get("title").toString()).contains("기존 채점", "시연반0", "독해")
+        .doesNotContain("시연반1", "문법");
+    var replay = confirm(duplicate);
+    // then
+    assertThat(((Map<?,?>) replay.get("result")).get("gradingId")).isEqualTo(((Map<?,?>) original.get("result")).get("gradingId"));
+    var summary = (Map<?, ?>) replay.get("summary");
+    assertThat(summary.get("title").toString()).contains("시연반0", "독해", "2026-10-11").doesNotContain("시연반1", "문법");
+    var target = (Map<?, ?>) summary.get("target");
+    assertThat(target.get("classId")).isEqualTo(cls[0]);
+    assertThat(target.get("lessonRecordId")).isEqualTo(lesson[0]);
+    String event = jdbc.queryForObject("SELECT message FROM coord_job_events WHERE job_id=? AND to_status='COMPLETED'",
+        String.class, replay.get("jobId"));
+    assertThat(event).contains("\"classId\":" + cls[0], "\"lessonRecordId\":" + lesson[0]);
+  }
+
+  @Autowired PlatformTransactionManager transactions;
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  @DisplayName("서로 다른 두 요청이 같은 시험을 동시에 승인해도 한 채점 ID에 귀속되고 재사용한 요청의 되돌리기는 원본을 보존한다")
+  void concurrentGradingApprovalsShareOneEvent() throws Exception {
+    // given: separate jobs and transactions, one stable exam identifier across different grading dates.
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("검수" + UUID.randomUUID().toString().substring(0, 8));
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("studentId", sid).put("gradedOn", "2026-11-18").put("subjectArea", "독해").put("examRef", "nov-english-03").put("totalCount", 10);
+    var cleanJobs = new java.util.ArrayList<String>();
+    var tx = new TransactionTemplate(transactions);
+    var created = new CountDownLatch(1);
+    var competing = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var first = change("RECORD", bid, "GRADING", args);
+      cleanJobs.add((String) first.get("jobId"));
+      var second = change("RECORD", bid, "GRADING", args.deepCopy().put("gradedOn", "2026-11-19").put("subjectArea", "어휘"));
+      cleanJobs.add((String) second.get("jobId"));
+
+      // when: first insert remains uncommitted while the second transaction has already opened its snapshot.
+      var winner = pool.submit(() -> tx.execute(status -> {
+        var done = confirm(first);
+        created.countDown();
+        awaitLatch(release);
+        return done;
+      }));
+      try {
+        awaitLatch(created);
+        var replay = pool.submit(() -> tx.execute(status -> {
+          assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Long.class, sid)).isZero();
+          competing.countDown();
+          return confirm(second);
+        }));
+        awaitLatch(competing);
+        assertThatThrownBy(() -> replay.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        release.countDown();
+        // then
+        var original = winner.get(15, TimeUnit.SECONDS);
+        var reused = replay.get(15, TimeUnit.SECONDS);
+        assertThat(original.get("status")).isEqualTo("completed");
+        assertThat(reused.get("status")).isEqualTo("completed");
+        assertThat(((Map<?, ?>) reused.get("result")).get("linkUrl"))
+            .isEqualTo(((Map<?, ?>) original.get("result")).get("linkUrl"));
+        var existing = (Map<?, ?>) reused.get("result");
+        assertThat(existing.get("gradingId")).isEqualTo(((Map<?, ?>) original.get("result")).get("gradingId"));
+        assertThat(existing.get("reused")).isEqualTo(true);
+        assertThat(existing.get("label")).isEqualTo("기존 채점 기록");
+        assertThat(((Map<?, ?>) reused.get("summary")).get("title").toString()).contains("독해", "2026-11-18")
+            .doesNotContain("어휘", "2026-11-19");
+        service.undoFromChat(ADMIN, (String) second.get("jobId"), null, "");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Long.class, sid)).isOne();
+        service.undoFromChat(ADMIN, (String) first.get("jobId"), null, "");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coord_grading_events WHERE event_key=?", Long.class,
+            CoordGradingEvents.key(bid, sid, "2026-11-18", "nov-english-03"))).isZero();
+      } finally {
+        release.countDown();
+      }
+    } finally {
+      // This test commits on two threads; usual rollback-based test cleanup cannot reach those transactions.
+      for (String job : cleanJobs) {
+        jdbc.update("DELETE FROM coord_job_events WHERE job_id=?", job);
+        jdbc.update("DELETE FROM coord_jobs WHERE job_id=?", job);
+      }
+      jdbc.update("DELETE FROM easy_grading_records WHERE student_id=?", sid);
+      students.deleteById(sid);
+    }
+  }
+
+  private static void awaitLatch(CountDownLatch latch) {
+    try {
+      assertThat(latch.await(15, TimeUnit.SECONDS)).isTrue();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
+    }
+  }
+
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService records;
 
   @Test
@@ -276,11 +430,32 @@ class CoordinatorMySqlTest {
     var bundle = service.gradingPhotos(ADMIN, bid, g.gradingId());
     var result = json.createObjectNode().put("totalCount", 10).put("feedback", "관계대명사 복습");
     result.putArray("wrongItems").add(json.createObjectNode().put("no", "3").put("topic", "관계대명사").put("reason", "what/that"));
+    var draft = service.gradingSave(ADMIN, bid, g.gradingId(), result, "https://f2r.test");
+    assertThat(draft).containsEntry("status", CoordJob.REVIEW_REQUIRED).doesNotContainKey("saved");
+    assertThat(draft.get("summary").toString()).contains("코○○○○생", "학년", "반", "2026-11-20").doesNotContain("코디채점학생");
+    assertThat(records.grading(bid, g.gradingId()).status()).isEqualTo("PENDING");
+    var confirmed = service.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "https://f2r.test");
+    assertThat(confirmed).containsEntry("status", CoordJob.COMPLETED);
+    assertThat(confirmed.get("result").toString()).contains("score=9/10", "unchanged=false");
+    entityManager.flush();
+    Integer eventCount = jdbc.queryForObject("SELECT COUNT(*) FROM coord_job_events", Integer.class);
     Map<String, Object> saved = service.gradingSave(ADMIN, bid, g.gradingId(), result, "https://f2r.test");
+    entityManager.flush();
+    assertThat(saved).containsEntry("unchanged", true).doesNotContainKey("jobId");
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coord_job_events", Integer.class)).isEqualTo(eventCount);
     var weak = json.createObjectNode().put("studentId", sid).put("summary", "관계대명사 what/that 구분이 약함");
     weak.putArray("topics").add(json.createObjectNode().put("topic", "관계대명사").put("level", "HIGH").put("evidence", "11/20 3번"));
-    service.weaknessSave(ADMIN, bid, weak, "https://f2r.test");
+    var weakResult = service.weaknessSave(ADMIN, bid, weak, "https://f2r.test");
     entityManager.flush();
+    String audit = jdbc.queryForObject("""
+        SELECT e.message FROM coord_job_events e JOIN coord_jobs j ON e.job_id=j.job_id
+        WHERE j.kind='WEAKNESS_SAVE' AND j.business_id=? ORDER BY e.event_id DESC LIMIT 1
+        """, String.class, bid);
+    var target = json.readTree(audit.split(" · ", 2)[0]);
+    assertThat(target.path("studentId").asLong()).isEqualTo(sid);
+    assertThat(target.path("noteId").asLong()).isEqualTo(((Number) weakResult.get("noteId")).longValue());
+    assertThat(target.path("displayName").asText()).isEqualTo("코○○○○생");
+    assertThat(audit).doesNotContain("코디채점학생", "what/that", "11/20 3번");
 
     // then
     assertThat(pending.toString()).contains("코○○○○생", "학생 답안=1", "문제지=1").doesNotContain("코디채점학생");
