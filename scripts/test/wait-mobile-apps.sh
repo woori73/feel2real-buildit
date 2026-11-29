@@ -36,6 +36,7 @@ while (( SECONDS < deadline )); do
   done
   if [[ "$ready" == true ]]; then
     echo 'BuildIt 8080 and AcademyCraft 8082 are healthy'
+    diagnose
     exit 0
   fi
   sleep 2
