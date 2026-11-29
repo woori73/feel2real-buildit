@@ -49,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CoordinatorService {
 
   static final String KIND_ATTENDANCE = "ATTENDANCE";
+  static final String ATTENDANCE_DUPLICATE = "그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.";
   static final Set<String> EVENT_TYPES = Set.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE");
   static final int APPROVAL_MINUTES = 30;
   static final int UNDO_MINUTES = 10;
@@ -102,12 +103,15 @@ public class CoordinatorService {
   /** 재원생 이름 검색(부분 일치). AI에는 가린 이름만 준다. 같은 이름이 둘 이상이면 duplicateName=true. */
   @Transactional(readOnly = true)
   public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
-    Long bid = business(p, businessId);
+    return searchStudents(business(p, businessId), query, false);
+  }
+
+  Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
     List<StudentOverviewRow> matching = attendance.studentOverview(bid).stream()
         .filter(r -> r.name() != null && r.name().contains(q)).toList();
-    var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList());
+    var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList(), linkedOnly);
     var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
     long exact = rows.stream().filter(r -> r.name().equals(q)).count();
     List<Map<String, Object>> matches = new ArrayList<>();
@@ -166,17 +170,40 @@ public class CoordinatorService {
     var existing = jobs.findByUserIdAndRequestId(p.userId(), requestId);
     if (existing.isPresent()) return view(existing.get(), baseUrl, false);
 
-    Long bid = business(p, r.businessId());
+    return attendanceDraft(p, source, clientName, r, baseUrl, business(p, r.businessId()), null);
+  }
+
+  // The dashboard caller checks the live owner, business link, request ID and origin before entering here.
+  Map<String, Object> attendanceDraft(AuthenticatedPrincipal p, String source, String clientName,
+      AttendanceRequest r, String baseUrl, Long bid, CoordJob replay) {
+    String requestId = requireRequestId(r.requestId());
+    boolean dashboard = "DASHBOARD".equals(source);
     if (r.studentId() == null) throw new IllegalArgumentException("studentId가 필요합니다. 먼저 f2r_student_search로 찾으세요.");
     String type = r.eventType() == null || r.eventType().isBlank() ? "CHECK_IN" : r.eventType().strip().toUpperCase();
     if (!EVENT_TYPES.contains(type)) throw new IllegalArgumentException("출결 구분은 CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE 중 하나입니다.");
     StudentOverviewRow student = attendance.studentOverview(bid).stream()
         .filter(s -> s.studentId().equals(r.studentId())).findFirst()
         .orElseThrow(() -> new IllegalArgumentException("재원 학생을 찾을 수 없습니다."));
-    identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
+    if (dashboard && "TUTOR".equals(p.role())) {
+      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass(), true);
+    } else {
+      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
+    }
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
     LocalDateTime at = r.occurredAt() == null || r.occurredAt().isBlank() ? now : LocalDateTime.parse(r.occurredAt().strip());
 
+    if (replay != null) {
+      var saved = JSON.readTree(replay.getPlanJson());
+      Long savedClass = saved.hasNonNull("classId") ? saved.get("classId").asLong() : null;
+      if (!java.util.Objects.equals(savedClass, r.classId())
+          || saved.path("studentId").asLong() != r.studentId() || !type.equals(saved.path("eventType").asText())
+          || saved.path("timeSupplied").asBoolean(false) != (r.occurredAt() != null)
+          || (r.occurredAt() != null && !at.format(MINUTE).equals(saved.path("occurredAt").asText()))) {
+        throw new IllegalStateException("같은 요청 ID에 다른 출결 내용이 있습니다.");
+      }
+      if (replay.isExpired(LocalDateTime.now(clock))) throw new IllegalStateException("초안이 만료되었습니다. 다시 요청해 주세요.");
+      return view(replay, baseUrl, false);
+    }
     var already = attendance.activeEventOn(bid, student.studentId(), type, at.toLocalDate());
     if (already.isPresent()) {
       Map<String, Object> out = new LinkedHashMap<>();
@@ -192,8 +219,13 @@ public class CoordinatorService {
     plan.put("businessId", bid);
     plan.put("businessName", businessName(p, bid));
     plan.put("studentId", student.studentId());
-    plan.put("studentName", student.name());
-    plan.put("school", student.school());
+    if (dashboard) {
+      plan.put("displayName", maskName(student.name()));
+      plan.put("timeSupplied", r.occurredAt() != null);
+    } else {
+      plan.put("studentName", student.name());
+      plan.put("school", student.school());
+    }
     plan.put("grade", student.grade());
     plan.put("classes", student.classes());
     plan.put("classId", r.classId());
@@ -395,7 +427,10 @@ public class CoordinatorService {
    */
   @Transactional
   public Map<String, Object> undoFromChat(AuthenticatedPrincipal p, String jobId, String reason, String baseUrl) {
-    CoordJob j = own(p, jobId);
+    return undo(p, own(p, jobId), reason, baseUrl, "CHAT");
+  }
+
+  Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
     LocalDateTime now = LocalDateTime.now(clock);
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
     if ("WEAKNESS_SAVE".equals(j.getKind())) throw new IllegalStateException("약점 정리는 학생부 화면에서 수정해 주세요.");
@@ -414,10 +449,15 @@ public class CoordinatorService {
     }
     String why = reason == null || reason.isBlank() ? "사용자 요청" : "사용자 사유 입력";
     j.moveTo(CoordJob.CANCELLED, now);
-    log(j, "CHAT", p.loginId(), CoordJob.COMPLETED, CoordJob.CANCELLED, "대화창 취소 " + what + " · " + why);
+    log(j, actor, p.loginId(), CoordJob.COMPLETED, CoordJob.CANCELLED,
+        ("CHAT".equals(actor) ? "대화창 취소 " : "앱 출결 취소 ") + what + " · " + why);
     Map<String, Object> out = view(j, baseUrl, false);
     out.put("message", KIND_ATTENDANCE.equals(j.getKind()) ? "출결 기록을 취소했습니다." : "되돌렸습니다.");
     return out;
+  }
+
+  void confirmDashboardAttendance(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 출결 승인", "코디 앱 출결 승인");
   }
 
   /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
@@ -450,7 +490,7 @@ public class CoordinatorService {
     try {
       var dup = attendance.activeEventOn(j.getBusinessId(), studentId, type, LocalDateTime.parse(occurredAt).toLocalDate());
       if (dup.isPresent()) {
-        j.fail("그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.", now);
+        j.fail(ATTENDANCE_DUPLICATE, now);
         log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, j.getError());
         return;
       }
@@ -534,7 +574,7 @@ public class CoordinatorService {
       return out;
     }
     String name = plan.path("studentName").asText("");
-    summary.put("student", forHuman ? name : maskName(name));
+    summary.put("student", plan.hasNonNull("displayName") ? plan.get("displayName").asText() : forHuman ? name : maskName(name));
     if (forHuman) summary.put("school", plan.path("school").asText(""));
     summary.put("grade", plan.hasNonNull("grade") ? plan.get("grade").asInt() : null);
     summary.put("classes", JSON.convertValue(plan.path("classes"), List.class));

@@ -75,12 +75,41 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiModes { display: flex; flex: none; gap: 8px; margin: 4px 0; }
 #codiModes button { flex: 1; border: 1px solid var(--line); border-radius: 12px; background: white; }
 #codiModes button[aria-pressed=true] { color: white; background: var(--leaf); }
-#codiNotices { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 1px 12px; }
+#codiWorkArea { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 1px 12px; }
 #codiNotices[hidden], #codiStream[hidden], #codiGeneralComposer[hidden] { display: none; }
 #codiNotices label { display: block; margin: 8px 0 4px; }
 #codiNotices :is(textarea,input) { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: white; font: inherit; }
 #codiNotices button { padding: 8px 14px; margin: 8px 4px 8px 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
 #noticePreview { border-top: 1px solid var(--line); margin-top: 12px; }
 #noticeStatus { white-space: pre-wrap; }
-#codiChat.checking #codiNotices { visibility: hidden; }
+#codiChat.checking #codiWorkArea { visibility: hidden; }
 #codiCharacter { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 32px; color: var(--muted); font-size: .875rem; }
+
+#codiChat.work-mode #codiPresence { flex: none; flex-direction: row; justify-content: flex-start; text-align: left; padding: .25rem 0; }
+#codiChat.work-mode #codiAvatar { width: 54px; height: 54px; }
+#codiChat.work-mode .codi-greeting { display: block; }
+#codiChat.work-mode .codi-greeting h2 { font-size: 1.1rem; }
+#codiChat.work-mode .codi-greeting p, #codiChat.work-mode #codiActivity { display: none; }
+#codiWorkTools { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
+#codiWorkTools button { border: 0; padding: 0 14px; background: transparent; color: var(--muted); }
+#codiWorkTools button[aria-pressed=true] { color: var(--leaf); box-shadow: inset 0 -3px currentColor; font-weight: 700; }
+#codiAttendance { overflow-wrap: anywhere; }
+#codiAttendance label, #attendanceChoices legend { display: block; margin: .5rem 0 .25rem; font-weight: 650; }
+#codiAttendance :is(select,input) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); font: inherit; }
+#codiAttendance summary { display: flex; align-items: center; min-height: 44px; color: var(--leaf); cursor: pointer; }
+#codiAttendance summary::before { content: '▸'; margin-right: .35em; }
+#codiAttendance details[open] summary::before { content: '▾'; }
+#codiAttendance button { margin: 4px 4px 4px 0; border: 1px solid var(--line); border-radius: 12px; background: white; padding: 8px 12px; }
+#codiAttendance button:disabled { opacity: .6; }
+#attendanceChoices { min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; }
+#attendanceChoices button { width: 100%; text-align: left; }
+#attendanceStatus { margin: .7em 0; }
+#attendanceStatus:empty { display: none; }
+#attendancePreview, #attendanceRecent li { padding: 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+#codiAttendance h3 { margin: .25rem 0; font-size: 1rem; }
+#attendanceRecent { margin-top: 14px; }
+#attendanceReceipts { list-style: none; margin: 0; padding: 0; }
+#codiAttendance #attendanceApprove { color: white; background: var(--leaf); }
+@media (max-height: 500px) {
+  #codiChat.work-mode #codiPresence, #codiChat.work-mode #codiCharacter { display: none; }
+}
