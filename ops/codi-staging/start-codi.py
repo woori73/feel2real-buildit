@@ -41,6 +41,21 @@ def main():
         env["CODI_CHAT_ENABLED"] = "true"
         env["CODI_CHAT_KEY_FILE"] = str(credential)
 
+    # Only the staging unit's explicitly provisioned gateway credential may enable AcademyCraft.
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if directory:
+        if not Path(directory).is_absolute():
+            sys.exit("Invalid systemd credential directory")
+        gateway_credential = Path(directory) / "academycraft-gateway-secret"
+        if gateway_credential.exists():
+            try:
+                secret = gateway_credential.read_text().strip()
+            except (OSError, UnicodeError):
+                sys.exit("Cannot read AcademyCraft gateway credential")
+            if len(secret.encode("utf-8")) < 32:
+                sys.exit("AcademyCraft gateway credential must be at least 32 bytes")
+            env["ACADEMYCRAFT_GATEWAY_SECRET"] = secret
+
     env.update({
         "PATH": "/usr/bin:/bin",
         "LANG": "C.UTF-8",

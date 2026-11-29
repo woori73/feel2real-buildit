@@ -56,6 +56,31 @@ class StagingLaunchTest(unittest.TestCase):
                 launcher.main()
             launch.assert_not_called()
 
+    def test_gateway_uses_only_the_explicit_systemd_credential(self):
+        with tempfile.TemporaryDirectory() as directory:
+            secret = "gateway-test-" + "x" * 32
+            credential = Path(directory) / "academycraft-gateway-secret"
+            credential.write_text(secret + "\n")
+            incoming = dict(self.required, CREDENTIALS_DIRECTORY=directory,
+                            ACADEMYCRAFT_GATEWAY_SECRET="inherited-production-value")
+            with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
+                launcher.main()
+            env = launch.call_args.args[2]
+            self.assertEqual(env["ACADEMYCRAFT_GATEWAY_SECRET"], secret)
+            self.assertNotIn("inherited-production-value", env.values())
+
+    def test_gateway_stays_disabled_without_credential_and_rejects_short_secret(self):
+        inherited = dict(self.required, ACADEMYCRAFT_GATEWAY_SECRET="inherited-production-value")
+        with patch.dict(os.environ, inherited, clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        self.assertNotIn("ACADEMYCRAFT_GATEWAY_SECRET", launch.call_args.args[2])
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "academycraft-gateway-secret").write_text("short")
+            with patch.dict(os.environ, dict(self.required, CREDENTIALS_DIRECTORY=directory), clear=True), \
+                    patch.object(os, "execve") as launch, self.assertRaises(SystemExit):
+                launcher.main()
+            launch.assert_not_called()
+
     def test_invalid_connection_settings_stop_before_java(self):
         for name, value in (("CODI_DB_HOST", "host/f2r_db?x="), ("CODI_DB_PORT", "0"),
                             ("CODI_DB_PASSWORD", ""), ("CODI_JWT_SECRET", "short")):
