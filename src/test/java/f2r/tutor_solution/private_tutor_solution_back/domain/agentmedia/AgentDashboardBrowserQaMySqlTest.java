@@ -187,6 +187,8 @@ class AgentDashboardBrowserQaMySqlTest {
         assertThat(driver.findElement(By.id("codiAvatar")).getDomAttribute("data-look")).isEqualTo("codi");
         assertThat(Boolean.TRUE.equals(js.executeScript("var image=document.getElementById('codiPortrait');"
             + "return image.currentSrc.includes('/img/agents/codi/') && image.naturalWidth > 0;"))).isTrue();
+        driver.switchTo().activeElement().sendKeys(org.openqa.selenium.Keys.ESCAPE);
+        wait.until(d -> "false".equals(d.findElement(By.id("siMenuBtn")).getDomAttribute("aria-expanded")));
       } else {
         js.executeScript("document.querySelector('[data-agent-pick=\"suni\"]').click();");
         wait.until(d -> "서수니".equals(text(driver, "agentName")));
