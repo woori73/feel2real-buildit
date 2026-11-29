@@ -38,9 +38,13 @@ public class CoordStudentIdentity {
   }
 
   Map<Long,List<String>> classes(Long businessId, Collection<Long> ids) {
+    return classes(businessId, ids, false);
+  }
+
+  Map<Long,List<String>> classes(Long businessId, Collection<Long> ids, boolean linkedOnly) {
     if (ids.isEmpty()) return Map.of();
     Map<Long,List<String>> result = new HashMap<>();
-    for (var row : repo.rows(businessId, ids)) {
+    for (var row : linkedOnly ? repo.rows(businessId, ids, false) : repo.rows(businessId, ids)) {
       var names = result.computeIfAbsent(row.getStudentId(), ignored -> new ArrayList<>());
       if (row.getClassName() != null) names.add(row.getClassName());
     }
@@ -84,8 +88,12 @@ public class CoordStudentIdentity {
   }
 
   Candidate require(Long bid, Long target, String name, String ref, Integer grade, String className) {
+    return require(bid, target, name, ref, grade, className, false);
+  }
+
+  Candidate require(Long bid, Long target, String name, String ref, Integer grade, String className, boolean linkedOnly) {
     var peers = repo.findByNameOrderByStudentIdAsc(name);
-    var classes = classes(bid, peers.stream().map(EasyStudent::getStudentId).toList());
+    var classes = classes(bid, peers.stream().map(EasyStudent::getStudentId).toList(), linkedOnly);
     var candidates = peers.stream().filter(s -> classes.containsKey(s.getStudentId()))
         .map(s -> candidate(bid, s, classes.get(s.getStudentId()))).toList();
     var chosen = candidates.stream().filter(s -> s.studentId().equals(target)).findFirst()

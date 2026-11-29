@@ -42,7 +42,12 @@ interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
       SELECT DISTINCT w.student_id AS studentId, c.name AS className
       FROM wanted w LEFT JOIN active_classes c ON c.student_id=w.student_id
       WHERE EXISTS (SELECT 1 FROM links b WHERE b.student_id=w.student_id AND b.business_id=:businessId)
-         OR NOT EXISTS (SELECT 1 FROM links b WHERE b.student_id=w.student_id)
+         OR (:includeUnassigned = true AND NOT EXISTS (SELECT 1 FROM links b WHERE b.student_id=w.student_id))
       """, nativeQuery = true)
-  List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids);
+  List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
+      @Param("includeUnassigned") boolean includeUnassigned);
+
+  default List<Row> rows(Long businessId, Collection<Long> ids) {
+    return rows(businessId, ids, true);
+  }
 }

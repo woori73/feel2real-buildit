@@ -4,13 +4,14 @@
   const api = '/api/dashboard/parent-notices';
   let principal = null;
   let active = false;
+  let tool = 'notices';
   let pending = null;
   let requestId = null;
   let approvedRequest = null;
   let saved = false;
   let usageVersion = 0;
 
-  function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  function pose(value) { if (active && tool === 'notices') window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function controls() {
     $('noticeGenerate').disabled = !principal || Boolean(pending) || Boolean(approvedRequest && !saved) || !instruction();
     $('noticeSave').disabled = !principal || Boolean(pending) || !requestId || saved;
@@ -80,21 +81,30 @@
     active = work;
     $('codiWorkTab').setAttribute('aria-pressed', String(work));
     $('codiGeneralTab').setAttribute('aria-pressed', String(!work));
-    $('codiNotices').hidden = !work;
+    const notices = tool === 'notices';
+    $('codiWorkArea').hidden = !work;
+    $('codiChat').classList.toggle('work-mode', work);
+    $('codiNotices').hidden = !work || !notices;
+    $('codiAttendance').hidden = !work || notices;
+    $('codiNoticeTab').setAttribute('aria-pressed', String(notices));
+    $('codiAttendanceTab').setAttribute('aria-pressed', String(!notices));
     $('codiStream').hidden = work;
     $('codiGeneralComposer').hidden = work;
     $('codiPresence').setAttribute('aria-label', work ? '코디 학원 업무' : '코디 자유대화');
-    document.querySelector('.codi-greeting h2').textContent = work ? '학부모 안내문을 준비해요' : '무엇이 궁금하세요?';
+    document.querySelector('.codi-greeting h2').textContent = work ? (notices ? '학부모 안내문' : '학생 출결') : '무엇이 궁금하세요?';
     document.querySelector('.codi-greeting p').textContent = work ? '확인하고 승인하면 저장됩니다.' : '코디와 자유롭게 대화하세요.';
-    if (work && principal) void usage();
+    window.dispatchEvent(new CustomEvent('codi-tool', { detail: { active: work, tool } }));
+    if (work && notices && principal) void usage();
   }
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (principal !== next) clear();
     principal = next;
     controls();
-    if (active && principal) void usage();
+    if (active && tool === 'notices' && principal) void usage();
   });
+  $('codiNoticeTab').addEventListener('click', () => { tool = 'notices'; select(true); });
+  $('codiAttendanceTab').addEventListener('click', () => { tool = 'attendance'; select(true); });
   $('codiWorkTab').addEventListener('click', () => select(true));
   $('codiGeneralTab').addEventListener('click', () => select(false));
   $('noticeInstruction').addEventListener('input', controls);

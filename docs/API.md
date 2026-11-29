@@ -5666,6 +5666,17 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - 위 경로는 ADMIN 또는 연결된 AcademyCraft 학원 원장 권한을 요구한다. MCP의 `save_parent_notice_draft`도 동일한 계정 검증을 적용하며 별도 `parent-notice:draft` 동의와 운영 허용 목록을 거쳐 초안 ID와 `shareUrl`(`/dashboard/parent-notices?draft=<id>` — 열면 그 초안이 바로 편집·공유 칸에 뜬다)을 돌려준다(2026-11-19). `list_parent_notice_drafts`(같은 동의·권한)는 최근 10건의 제목·분류·만든 곳·시각·`shareUrl`을 읽는다. **MCP로 공유·발송하는 경로는 없다** — 사람이 링크를 열어 공유 버튼을 누른다.
 - 카카오 Developers 앱의 JavaScript 키는 `APP_KAKAO_SHARE_JAVASCRIPT_KEY`로 지정한다. SDK 도메인과 제품 링크 관리에 운영 HTTPS 주소를 등록한다. 수신자 선택과 전송은 카카오톡 공유 화면에서 처리한다. 키가 비어 있으면 모바일 시스템 공유와 복사를 제공한다.
 
+## 코디 Android M2-b — 출결 승인
+
+`/api/dashboard/attendance`는 ADMIN 또는 연결된 학원의 원장 TUTOR만 사용한다. 모든 POST는 설정된 Origin을 요구하며 응답은 `Cache-Control: no-store`다. TUTOR의 사업체는 기존 공개·게시 학원 연결 권한으로 검사하고, 해당 사업체에 연결된 학생만 조회·선택한다. 공개 설정이나 기존 장부 API 권한을 완화하지 않는다. 모델 호출은 없다.
+
+- `POST /search {query,businessId?}`: 가린 이름·학년·반·`studentId`·서명된 `studentRef` 후보를 반환한다. 여러 사업체가 있는데 선택하지 않았으면 `{status:"BUSINESS_REQUIRED",businesses}`로 사람에게 먼저 사업체 선택을 요구한다.
+- `POST /preview {requestId,businessId,studentId,studentRef?,studentGrade?,studentClass?,eventType,occurredAt?,classId?}`: `eventType`은 CHECK_IN·ABSENT·LATE·EARLY_LEAVE, 시각은 KST이며 생략하면 요청 시각이다. 동명이인 식별 누락·불일치는 `409 {code:"AMBIGUOUS_STUDENT",candidates}`다. 성공 시 `{jobId,status:"review_required",planHash,summary,expiresAt}`를 반환하며 **출결은 기록하지 않는다**. 같은 날 같은 구분의 기존 기록은 `ALREADY_RECORDED`다. 동일 계정의 `requestId`를 다른 사업체·학생·구분·시각에 재사용하면 409다.
+- `POST / {jobId,planHash}`: 본인 소유의 DASHBOARD 출결 초안과 해시·사업체 권한·쓰기 스위치를 확인한 뒤 기존 코디네이터의 승인·중복 확인·기록 후 확인을 실행한다. 응답 유실 시 같은 ID·해시를 다시 보내면 기존 완료 결과를 돌려주며 출결을 추가하지 않는다. 동시 요청은 사용자·작업 잠금으로 직렬화한다.
+- `POST /undo {jobId,planHash}`: 기록 후 10분 안에 기존 취소 처리를 사용한다. 출결행은 삭제하지 않고 superseded로 보존한다. 이미 취소된 동일 요청은 같은 취소 상태를 반환한다.
+
+승인·취소에는 `buildit.unified-assistant.write-enabled=true`가 필요하다(기본 OFF). 다른 계정·업무의 작업은 404, 확인값 불일치·변경된 초안은 409다. 앱은 원문 이름을 브라우저 메모리에만 두고, 출결 초안 스냅샷과 응답에는 가린 이름만 사용한다. 일반 대화 API로 출결 데이터·식별자·선택 후보를 보내지 않는다. 스키마 변경은 없다.
+
 ## AI 코디네이터 1단계 — 출결 초안·승인 (2026-11-19, V1123)
 
 설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
