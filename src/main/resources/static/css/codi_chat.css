@@ -78,3 +78,15 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
   #codiAvatar[data-pose=work] img { animation: codi-think 2.4s ease-in-out infinite; }
   @keyframes codi-think { 50% { transform: translateY(-2px); } }
 }
+
+#codiModes { display: flex; flex: none; gap: 8px; margin: 4px 0; }
+#codiModes button { flex: 1; border: 1px solid var(--line); border-radius: 12px; background: white; }
+#codiModes button[aria-pressed=true] { color: white; background: var(--leaf); }
+#codiNotices { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 1px 12px; }
+#codiNotices[hidden], #codiStream[hidden], #codiGeneralComposer[hidden] { display: none; }
+#codiNotices label { display: block; margin: 8px 0 4px; }
+#codiNotices :is(textarea,input) { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: white; font: inherit; }
+#codiNotices button { padding: 8px 14px; margin: 8px 4px 8px 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
+#noticePreview { border-top: 1px solid var(--line); margin-top: 12px; }
+#noticeStatus { white-space: pre-wrap; }
+#codiChat.checking #codiNotices { visibility: hidden; }

@@ -5658,6 +5658,8 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ## 학부모 카카오톡 초안
 
+- `POST /api/dashboard/parent-notices/preview` (M2-a, ADMIN·원장 TUTOR, 설정된 Origin 필수, no-store): `{message}` 1~2,000자를 받아 공지 초안을 생성한다. 응답은 `{requestId,kind:"NOTICE",title,body}`이다. 학생부 조회나 대화 이력을 전달하지 않으며, 안내문·업무원장·사용량을 기록하지 않는다. 사용자별 기존 모델 호출 예산을 적용한다. 모델 비활성은 503, 불완전한 생성 결과는 502다.
+- M2-a 앱은 초안을 편집·확인한 뒤 원장이 **승인하고 저장**을 눌렀을 때만 기존 안내문 POST를 호출한다. 채널은 DASHBOARD이며 동일 승인 내용·requestId의 저장 재시도는 기존 초안을 반환한다. 완료 응답 후 기존 monthly-confirmed를 다시 읽는다. 자유대화와 입력·전송 경로를 분리하고 개인 업무를 일반 대화에 자동 전달하지 않는다.
 - `GET /api/dashboard/parent-notices`는 본인 계정의 최근 초안 30건과 카카오 JavaScript 공개 키 설정을 반환한다. `Cache-Control: no-store`를 사용한다.
 - `POST /api/dashboard/parent-notices`의 본문은 `{requestId, kind, title, body}`다. 동일 출처에서 호출하며 `requestId`는 UUID다. 제목은 80자, 본문은 200자까지 저장한다. `kind`는 `NOTICE` 또는 `PROMOTION`이며 홍보 본문은 `(광고)`로 시작한다. 같은 요청 ID와 본문은 기존 초안을 반환하고, 내용이 다르면 409를 반환한다.
 - `GET /api/dashboard/parent-notices/monthly-confirmed`는 현재 학원에서 이번 달(한국 시간)에 새로 저장한 안내문 합계를 `{"monthlyConfirmed": 3}` 형식으로 반환한다. 집계 적용 후 처음 저장된 학원 공지와 홍보 초안을 모두 세며 대시보드와 MCP 저장을 포함한다. 같은 요청을 재시도해도 한 번만 센다. 해당 건수가 없으면 0을 반환하고 `Cache-Control: no-store`를 사용한다. ADMIN의 개인 초안은 학원 사용량에 포함하지 않으며 이 조회는 0을 반환한다.

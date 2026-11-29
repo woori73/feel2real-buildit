@@ -123,6 +123,7 @@
 
   function leaveSession(path) {
     authenticated = false;
+    window.dispatchEvent(new CustomEvent("codi-session", { detail: null }));
     principal = null;
     authCheck++;
     clearChat();
@@ -145,6 +146,7 @@
   async function refreshSession() {
     const current = ++authCheck;
     authenticated = false;
+    window.dispatchEvent(new CustomEvent("codi-session", { detail: null }));
     app.classList.add('checking');
     sizeInput();
     try {
@@ -163,6 +165,7 @@
       if (principal !== null && principal !== next) clearChat();
       principal = next;
       authenticated = true;
+      window.dispatchEvent(new CustomEvent("codi-session", { detail: { principal: next } }));
       if (status.querySelector('[data-auth-retry]')) status.replaceChildren();
       app.classList.remove('checking');
     } catch (_) {
@@ -322,6 +325,7 @@
   window.addEventListener('pagehide', () => {
     authCheck++;
     authenticated = false;
+    window.dispatchEvent(new CustomEvent("codi-session", { detail: null }));
     principal = null;
     clearChat();
   });
@@ -330,6 +334,9 @@
     else void refreshSession();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
+  window.addEventListener('codi-work-pose', event => {
+    if (Object.hasOwn(poses, event.detail)) setPose(event.detail);
+  });
   viewport();
   void refreshSession();
 })();

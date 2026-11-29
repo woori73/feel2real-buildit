@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f8f9f5">
   <meta name="robots" content="noindex,nofollow">
-  <title>F2R 코디 · 자유대화</title>
+  <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=m1-1">
-  <script defer src="/js/codi_chat.js?v=m1-1"></script>
+  <link rel="stylesheet" href="/css/codi_chat.css?v=m2-notice-1">
+  <script defer src="/js/codi_chat.js?v=m2-notice-1"></script>
+  <script defer src="/js/codi_notices.js?v=m2-notice-1"></script>
 </head>
 <body>
   <main id="codiChat">
@@ -33,11 +34,35 @@
       <div class="codi-greeting"><h2>무엇이 궁금하세요?</h2><p>코디와 자유롭게 대화하세요.</p></div>
       <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">자유대화</span></p>
     </section>
+    <nav id="codiModes" aria-label="대화 선택">
+      <button type="button" id="codiGeneralTab" aria-pressed="true" aria-controls="codiStream">자유대화</button>
+      <button type="button" id="codiWorkTab" aria-pressed="false" aria-controls="codiNotices">학원 업무</button>
+    </nav>
+    <section id="codiNotices" aria-label="학원 업무 안내문" hidden>
+      <p id="noticeUsage" role="status">이번 달 안내문 사용량 확인 중</p>
+      <form id="noticeRequest">
+        <label for="noticeInstruction">학부모에게 안내할 내용</label>
+        <textarea id="noticeInstruction" rows="3" maxlength="2000" placeholder="예: 금요일 휴원 안내문을 작성해 줘"></textarea>
+        <button id="noticeGenerate" type="submit" disabled>안내문 초안 만들기</button>
+      </form>
+      <form id="noticePreview" hidden>
+        <p>아직 저장 전입니다. 내용을 확인하고 승인해 주세요.</p>
+        <label for="noticeTitle">제목</label>
+        <input id="noticeTitle" maxlength="80" required>
+        <label for="noticeBody">안내문</label>
+        <textarea id="noticeBody" rows="5" maxlength="200" required></textarea>
+        <p id="noticeLength">0 / 200</p>
+        <button id="noticeSave" type="submit">승인하고 저장</button>
+        <button id="noticeDiscard" type="button">초안 취소</button>
+      </form>
+      <p id="noticeStatus" role="status"></p>
+      <a href="/dashboard/parent-notices">저장한 안내문 보기</a>
+    </section>
     <div id="codiStream">
       <div id="codiLog" role="log" aria-label="코디와 나눈 대화" aria-live="polite" aria-relevant="additions"></div>
       <button type="button" id="codiLatest" hidden>최신 메시지 ↓</button>
     </div>
-    <footer>
+    <footer id="codiGeneralComposer">
       <p id="codiStatus" role="status"></p>
       <form id="codiComposer" aria-label="메시지 작성">
         <textarea id="codiCommand" rows="1" maxlength="2000" aria-label="메시지" aria-describedby="codiPrivacy" placeholder="코디에게 메시지" enterkeyhint="enter"></textarea>
