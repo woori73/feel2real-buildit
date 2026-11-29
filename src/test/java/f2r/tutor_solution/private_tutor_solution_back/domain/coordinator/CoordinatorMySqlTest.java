@@ -34,12 +34,15 @@ import org.springframework.transaction.support.TransactionTemplate;
     "app.jwt.secret=12345678901234567890123456789012",
     "app.jwt.expiration-seconds=86400",
     "app.jwt.cookie-name=ACCESS_TOKEN",
-    "app.jwt.secure-cookie=false"
+    "app.jwt.secure-cookie=false",
+    "buildit.unified-assistant.write-enabled=true"
 })
 @DisplayName("AI 코디네이터 MySQL — 출결 초안·승인·중복 방지")
 class CoordinatorMySqlTest {
 
   @Autowired CoordinatorService service;
+  @Autowired DashboardAttendanceService dashboard;
+  @Autowired CoordJobRepository jobs;
   @Autowired EasyStudentRepository students;
   @Autowired EasyBusinessRepository businesses;
   @Autowired JdbcTemplate jdbc;
@@ -59,6 +62,78 @@ class CoordinatorMySqlTest {
   private Map<String, Object> mark(Long bid, Long sid, String requestId, String studentRef) {
     return service.requestAttendance(ADMIN, "MCP", "grant", new CoordinatorService.AttendanceRequest(
         requestId, bid, sid, "CHECK_IN", null, null, studentRef, null, null), "https://f2r.test");
+  }
+
+  @Test
+  void givenDashboardNames_whenSelectedAndApprovedThenRetried_thenOneMaskedRecordAndUndo() {
+    // given
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("가명출결민수");
+    Long other = student("가명출결민수");
+    var found = dashboard.search(ADMIN, new DashboardAttendanceService.Search(bid, "가명출결민수"));
+    var chosen = ((List<?>) found.get("matches")).stream().map(row -> (Map<?, ?>) row)
+        .filter(row -> sid.equals(row.get("studentId"))).findFirst().orElseThrow();
+    String ref = (String) chosen.get("studentRef");
+    String request = UUID.randomUUID().toString();
+    // when
+    var preview = dashboard.preview(ADMIN, new CoordinatorService.AttendanceRequest(request, bid, sid, "ABSENT", null, null, ref, null, null));
+    entityManager.flush();
+    // then: the preview is private, masked and has no attendance write.
+    assertThat(preview.get("status")).isEqualTo("review_required");
+    assertThat(preview.toString()).doesNotContain("가명출결민수");
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id IN (?,?)", Integer.class, sid, other)).isZero();
+    String jobId = (String) preview.get("jobId");
+    String plan = jdbc.queryForObject("SELECT plan_json FROM coord_jobs WHERE job_id=?", String.class, jobId);
+    assertThat(plan).doesNotContain("가명출결민수", "school");
+    var decision = new DashboardAttendanceService.Decision(jobId, (String) preview.get("planHash"));
+    // when: the response can be requested again with the same frozen approval.
+    var saved = dashboard.confirm(ADMIN, decision);
+    var replay = dashboard.confirm(ADMIN, decision);
+    entityManager.flush();
+    // then
+    assertThat(saved.get("status")).isEqualTo("completed");
+    assertThat(replay.get("result")).isEqualTo(saved.get("result"));
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, sid)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, other)).isZero();
+    assertThat(dashboard.preview(ADMIN, new CoordinatorService.AttendanceRequest(UUID.randomUUID().toString(), bid, sid, "ABSENT", null, null, ref, null, null))
+        .get("status")).isEqualTo("ALREADY_RECORDED");
+    assertThat(dashboard.undo(ADMIN, decision).get("status")).isEqualTo("cancelled");
+    assertThat(dashboard.undo(ADMIN, decision).get("status")).isEqualTo("cancelled");
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, sid)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT superseded FROM easy_attendance_events WHERE student_id=?", Boolean.class, sid)).isTrue();
+  }
+
+  @Test
+  void givenDashboardAmbiguity_whenMissingOrWrongEvidence_thenNoDraftOrAttendance() {
+    // given
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("가명동명출결"), other = student("가명동명출결");
+    // when / then
+    for (String ref : java.util.Arrays.asList(null, "wrong-reference")) {
+      assertThatThrownBy(() -> dashboard.preview(ADMIN, new CoordinatorService.AttendanceRequest(
+          UUID.randomUUID().toString(), bid, sid, "ABSENT", null, null, ref, null, null)))
+          .isInstanceOf(CoordStudentIdentity.AmbiguousStudent.class);
+    }
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id IN (?,?)", Integer.class, sid, other)).isZero();
+  }
+
+  @Test
+  void givenDashboardSingleStudent_whenApprovedButPastUndoWindow_thenPreserveAttendance() {
+    // given
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("가명단일출결");
+    var draft = dashboard.preview(ADMIN, new CoordinatorService.AttendanceRequest(
+        UUID.randomUUID().toString(), bid, sid, "CHECK_IN", null, null));
+    var decision = new DashboardAttendanceService.Decision((String) draft.get("jobId"), (String) draft.get("planHash"));
+    // when
+    dashboard.confirm(ADMIN, decision);
+    var job = jobs.findById(decision.jobId()).orElseThrow();
+    org.springframework.test.util.ReflectionTestUtils.setField(job, "updatedAt", job.getUpdatedAt().minusMinutes(11));
+    // then
+    assertThatThrownBy(() -> dashboard.undo(ADMIN, decision)).isInstanceOf(IllegalStateException.class);
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT superseded FROM easy_attendance_events WHERE student_id=?", Boolean.class, sid)).isFalse();
   }
 
   @Test
@@ -111,6 +186,10 @@ class CoordinatorMySqlTest {
     var candidates = (List<?>) result.get("matches");
     assertThat(candidates.stream().map(item -> (Long) ((Map<?,?>) item).get("studentId")).toList())
         .containsExactlyInAnyOrder(local, unassigned);
+    // The dashboard's TUTOR mode must not expose even an unassigned shared-master student.
+    var strict = (List<?>) service.searchStudents(mine.getBusinessId(), name, true).get("matches");
+    assertThat(strict.stream().map(item -> (Long) ((Map<?, ?>) item).get("studentId")).toList())
+        .containsExactly(local);
     assertThatThrownBy(() -> mark(mine.getBusinessId(), local, UUID.randomUUID().toString()))
         .isInstanceOfSatisfying(CoordStudentIdentity.AmbiguousStudent.class, e -> {
           assertThat(e.getStatusCode().value()).isEqualTo(409);
@@ -336,6 +415,37 @@ class CoordinatorMySqlTest {
   }
 
   @Autowired PlatformTransactionManager transactions;
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void givenSameDashboardApproval_whenConcurrentRetries_thenOneAttendanceEvent() throws Exception {
+    // given: a real committed draft, with each request opening a separate transaction.
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("가명동시" + UUID.randomUUID().toString().substring(0, 8));
+    var draft = dashboard.preview(ADMIN, new CoordinatorService.AttendanceRequest(
+        UUID.randomUUID().toString(), bid, sid, "ABSENT", null, null));
+    var decision = new DashboardAttendanceService.Decision((String) draft.get("jobId"), (String) draft.get("planHash"));
+    var start = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      // when
+      var first = pool.submit(() -> { awaitLatch(start); return dashboard.confirm(ADMIN, decision); });
+      var second = pool.submit(() -> { awaitLatch(start); return dashboard.confirm(ADMIN, decision); });
+      start.countDown();
+      var a = first.get(15, TimeUnit.SECONDS);
+      var b = second.get(15, TimeUnit.SECONDS);
+      // then
+      assertThat(a.get("status")).isEqualTo("completed");
+      assertThat(b.get("status")).isEqualTo("completed");
+      assertThat(a.get("result")).isEqualTo(b.get("result"));
+      assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, sid)).isOne();
+      assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coord_job_events WHERE job_id=? AND to_status='completed'", Integer.class, decision.jobId())).isOne();
+    } finally {
+      jdbc.update("DELETE FROM coord_job_events WHERE job_id=?", decision.jobId());
+      jdbc.update("DELETE FROM coord_jobs WHERE job_id=?", decision.jobId());
+      jdbc.update("DELETE FROM easy_attendance_events WHERE student_id=?", sid);
+      students.deleteById(sid);
+    }
+  }
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)

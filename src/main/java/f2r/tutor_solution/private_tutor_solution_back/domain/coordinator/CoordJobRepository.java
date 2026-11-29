@@ -5,6 +5,12 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  Optional<CoordJob> findLockedByJobIdAndUserIdAndKindAndSource(String jobId, Long userId, String kind, String source);
+
+  @org.springframework.data.jpa.repository.Query(value = "SELECT user_id FROM users WHERE user_id=:id FOR UPDATE", nativeQuery = true)
+  Long lockDraftOwner(@org.springframework.data.repository.query.Param("id") Long id);
+
   Optional<CoordJob> findByUserIdAndRequestId(Long userId, String requestId);
   List<CoordJob> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 

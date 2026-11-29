@@ -31,6 +31,8 @@ on:
       - 'src/main/resources/templates/codi_chat.html'
       - 'src/main/resources/static/css/codi_chat.css'
       - 'src/main/resources/static/js/codi_chat.js'
+      - 'src/main/resources/static/js/codi_notices.js'
+      - 'src/main/resources/static/js/codi_attendance.js'
       - 'e2e/unified-assistant/**'
       - '.github/workflows/mobile-assistant-regression.yml'
       - 'scripts/test/dashboard-recovery-browser.cjs'
