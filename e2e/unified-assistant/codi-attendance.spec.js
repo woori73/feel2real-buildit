@@ -1,176 +1,107 @@
-const { test, expect } = require('@playwright/test');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../../src/main/resources');
-const origin = 'http://localhost:8080';
-const base = '/api/dashboard/attendance';
-const matches = [
-  { studentId: 11, displayName: '김○수', grade: 2, classes: ['A반'], studentRef: 'selected-11' },
-  { studentId: 12, displayName: '김○수', grade: 3, classes: ['B반'], studentRef: 'selected-12' }
-];
+const { test } = require('@playwright/test');
+const { open,say,choose,expect } = require('./codi-agent-fixture.cjs');
 
-async function open(page, options = {}) {
-  const calls = [];
-  let rows = 0;
-  let saves = 0;
-  let chosen = 11;
-  let cancelled = false;
-  let release;
-  const held = new Promise(resolve => { release = resolve; });
-  const preview = () => ({ jobId: 'job-attendance', planHash: 'approved-hash', status: 'review_required',
-    summary: { student: '김○수', grade: chosen === 11 ? 2 : 3, classes: [chosen === 11 ? 'A반' : 'B반'],
-      eventType: 'ABSENT', occurredAt: '2026-11-29T15:00' } });
-  await page.setViewportSize({ width: 360, height: 780 });
-  await page.route('**/*', async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/codi') return route.fulfill({ path: path.join(root, 'templates/codi_chat.html') });
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { userId: 7, role: 'TUTOR' } });
-    if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json: { monthlyConfirmed: 0 } });
-    if (url.pathname.startsWith(base)) {
-      const data = request.postDataJSON();
-      calls.push({ path: url.pathname, data });
-      if (options.denied) return route.fulfill({ status: 403, json: {} });
-      if (url.pathname.endsWith('/search')) {
-        if (options.businesses && data.businessId == null) return route.fulfill({ json: { status: 'BUSINESS_REQUIRED',
-          businesses: [{ businessId: 3, name: '가명 A학원' }, { businessId: 4, name: '가명 B학원' }] } });
-        return route.fulfill({ json: { businessId: data.businessId || 3, matches: options.single ? [matches[0]] : matches } });
-      }
-      if (url.pathname.endsWith('/preview')) {
-        chosen = data.studentId;
-        if (options.hold) await held;
-        if (options.conflict && !data.studentRef.endsWith('-fresh')) {
-          return route.fulfill({ status: 409, json: { code: 'AMBIGUOUS_STUDENT',
-            candidates: matches.map(item => ({ ...item, studentRef: item.studentRef + '-fresh' })) } });
-        }
-        if (options.already) return route.fulfill({ json: { status: 'ALREADY_RECORDED', eventId: 88 } });
-        return route.fulfill({ json: preview() });
-      }
-      if (url.pathname.endsWith('/undo')) {
-        cancelled = true;
-        return route.fulfill({ json: { ...preview(), status: 'cancelled' } });
-      }
-      if (url.pathname === base) {
-        if (data.jobId !== 'job-attendance' || data.planHash !== 'approved-hash') return route.fulfill({ status: 409, json: {} });
-        saves++;
-        rows = 1;
-        if (options.lost && saves === 1) return route.fulfill({ status: 502, json: {} });
-        return route.fulfill({ json: { ...preview(), status: 'completed', result: { eventId: 88 } } });
-      }
-    }
-    if (url.pathname.endsWith('/conversation')) {
-      calls.push({ path: 'general', data: request.postDataJSON() });
-      return route.fulfill({ json: { message: '323', data: {} } });
-    }
-    if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: {} });
-    const asset = path.join(root, 'static', url.pathname);
-    try { await fs.access(asset); return route.fulfill({ path: asset }); }
-    catch { return route.fulfill({ status: 404, body: '' }); }
-  });
-  await page.goto(origin + '/codi');
-  await page.waitForFunction(() => !document.getElementById('codiChat').classList.contains('checking'));
-  await page.getByRole('button', { name: '학원 업무', exact: true }).click();
-  await page.getByRole('button', { name: '출결', exact: true }).click();
-  await page.getByLabel('학생 이름 또는 출결 요청').fill('김민수 결석했어');
-  await page.getByRole('button', { name: '학생 찾기', exact: true }).click();
-  return { calls, rows: () => rows, cancelled: () => cancelled, release };
-}
-
-test('given 동명이인 결석 요청 when 사람이 후보를 고르고 승인 then 정확한 학생에 한 번 기록·취소', async ({ page }) => {
-  const state = await open(page);
-  await expect(page.locator('#attendanceChoices')).toBeVisible();
-  expect(state.calls.filter(c => c.path.endsWith('/preview'))).toHaveLength(0);
-  await page.getByRole('button', { name: /김○수 · 3학년 · B반/ }).click();
-  await expect(page.locator('#attendanceSummary')).toContainText('B반');
-  await expect(page.locator('#attendanceStatus')).toContainText('초안입니다');
+test('given 자연어 동명이인 when 후보 선택 승인 취소 then 폼 없이 정확한 카드·10분 취소', async ({ page }) => {
+  // given
+  const state = await open(page); await say(page,'민수 결석했어');
+  // when / then
+  await expect(page.getByRole('button',{ name:'김○수 · 3학년 · B반',exact:true })).toBeVisible();
   expect(state.rows()).toBe(0);
-  const request = state.calls.find(c => c.path.endsWith('/preview')).data;
-  expect(request).toMatchObject({ studentId: 12, studentRef: 'selected-12', eventType: 'ABSENT' });
-  await page.getByRole('button', { name: '승인하고 출결 기록' }).click();
-  await expect(page.locator('#attendanceStatus')).toHaveText('출결을 기록했습니다.');
+  await choose(page);
+  await expect(page.locator('#codiWorkLog')).toContainText('승인 전 · 미기록');
+  await expect(page.locator('.codi-work-card').last()).toContainText('B반');
+  expect(state.rows()).toBe(0);
+  await page.getByRole('button',{ name:'승인하고 기록',exact:true }).click();
+  await expect(page.getByRole('button',{ name:'10분 내 출결 취소' })).toBeVisible();
   expect(state.rows()).toBe(1);
-  await page.getByRole('button', { name: '10분 안에 취소' }).click();
-  await expect(page.locator('#attendanceReceipts')).toContainText('취소됨');
-  expect(state.rows()).toBe(1);
-  expect(state.cancelled()).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button',{ name:'10분 내 출결 취소' }).click();
+  await expect(page.locator('#codiWorkLog')).toContainText('취소됨 · 원본 기록 보존');
+  expect(state.rows()).toBe(1); expect(state.cancelled()).toBe(true);
+  expect(state.calls[0].message).toBe('민수 결석했어');
+  expect(state.calls[1].action).toEqual({ type:'SELECT_STUDENT',cardId:'choose-student',choiceId:'b' });
+  expect(state.calls[2].action).toEqual({ type:'APPROVE',cardId:'draft-one' });
+  expect(state.calls[2]).not.toHaveProperty('planHash');
 });
-
-test('given 단일 학생 when 요청 then 후보 클릭 없이 초안·승인 전에 출결 없음', async ({ page }) => {
-  const state = await open(page, { single: true });
-  await expect(page.locator('#attendancePreview')).toBeVisible();
-  await expect(page.locator('#attendanceChoices')).toBeHidden();
-  expect(state.rows()).toBe(0);
-  expect(state.calls.find(c => c.path.endsWith('/search')).data.query).toBe('김민수');
-  await page.getByRole('button', { name: '초안 취소', exact: true }).click();
-  await expect(page.locator('#attendancePreview')).toBeHidden();
-  expect(state.rows()).toBe(0);
+test('given M3 채팅 화면 when 업무 탭 열기 then 구조화 폼·이름필드·드롭다운·찾기 버튼 0', async ({ page }) => {
+  // given / when
+  await open(page);
+  // then
+  await expect(page.locator('#codiWorkArea input, #codiWorkArea select, #codiWorkArea form')).toHaveCount(0);
+  await expect(page.locator('#attendanceName,#noticeInstruction,#codiNoticeTab,#codiAttendanceTab')).toHaveCount(0);
+  await expect(page.getByRole('button',{ name:/학생 찾기|안내문 초안 만들기/ })).toHaveCount(0);
+  await expect(page.getByRole('textbox',{ name:'학원 업무 메시지',exact:true })).toBeVisible();
 });
-
-test('given 오래된 후보 참조 when 409 then 가린 후보를 다시 보여 주고 사람 선택 필요', async ({ page }) => {
-  const state = await open(page, { single: true, conflict: true });
-  await expect(page.locator('#attendanceChoices')).toBeVisible();
-  await expect(page.locator('#attendancePreview')).toBeHidden();
-  await page.getByRole('button', { name: /김○수 · 2학년 · A반/ }).click();
-  await expect(page.locator('#attendancePreview')).toBeVisible();
-  expect(state.calls.filter(c => c.path.endsWith('/preview')).at(-1).data.studentRef).toBe('selected-11-fresh');
+test('given 단일 후보 when 자연어 요청 then 초안 확인 후 취소까지 출결 0', async ({ page }) => {
+  // given / when
+  const state = await open(page,{ single:true }); await say(page,'민수 결석');
+  await page.getByRole('button',{ name:'초안 취소' }).click();
+  // then
+  await expect(page.locator('#codiWorkLog')).toContainText('기록하지 않았습니다');
   expect(state.rows()).toBe(0);
 });
-
-test('given 같은 날 같은 구분 when 중복 응답 then 승인 버튼 없이 기존 기록 안내', async ({ page }) => {
-  const state = await open(page, { single: true, already: true });
-  await expect(page.locator('#attendanceStatus')).toContainText('이미 있습니다');
-  await expect(page.locator('#attendancePreview')).toBeHidden();
-  expect(state.rows()).toBe(0);
+test('given 여러 사업체 when 업무 요청 then 가명 사업체·학생 버튼으로 차례로 선택', async ({ page }) => {
+  // given / when
+  const state = await open(page,{ businesses:true }); await say(page,'민수 결석');
+  await page.getByRole('button',{ name:'가명 B학원',exact:true }).click(); await choose(page);
+  // then
+  await expect(page.getByRole('button',{ name:'승인하고 기록',exact:true })).toBeVisible();
+  expect(state.calls[1].action).toMatchObject({ type:'SELECT_BUSINESS',choiceId:'biz-b' }); expect(state.rows()).toBe(0);
 });
-
-test('given 승인 결과 유실 when 재시도 then 같은 jobId와 planHash로 단일 기록 확인', async ({ page }) => {
-  const state = await open(page, { single: true, lost: true });
-  await expect(page.locator('#attendancePreview')).toBeVisible();
-  await page.getByRole('button', { name: '승인하고 출결 기록' }).click();
-  await expect(page.locator('#attendanceStatus')).toContainText('다시 확인');
-  await page.getByRole('button', { name: '승인하고 출결 기록' }).click();
-  await expect(page.locator('#attendanceStatus')).toHaveText('출결을 기록했습니다.');
-  const requests = state.calls.filter(c => c.path === base);
-  expect(requests).toHaveLength(2);
-  expect(requests[1].data).toEqual(requests[0].data);
-  expect(state.rows()).toBe(1);
+test('given 승인 응답 유실 when 같은 요청 재확인 then 요청 ID·카드 유지 추가 기록 0', async ({ page }) => {
+  // given
+  const state = await open(page,{ single:true,lost:true }); await say(page,'민수 결석');
+  await page.getByRole('button',{ name:'승인하고 기록',exact:true }).click();
+  // when
+  await page.getByRole('button',{ name:'같은 요청 다시 확인' }).click();
+  // then
+  await expect(page.getByRole('button',{ name:'10분 내 출결 취소' })).toBeVisible();
+  const approvals = state.calls.filter(c => c.action?.type === 'APPROVE');
+  expect(approvals).toHaveLength(2); expect(approvals[0]).toEqual(approvals[1]); expect(state.rows()).toBe(1);
 });
-
-test('given 늦게 오는 초안 when 계정 변경 then 출결 입력·후보·초안 모두 비움', async ({ page }) => {
-  const state = await open(page, { single: true, hold: true });
-  await expect.poll(() => state.calls.filter(c => c.path.endsWith('/preview')).length).toBe(1);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-session', { detail: { principal: 'TUTOR/8' } })));
-  state.release();
-  await expect(page.getByLabel('학생 이름 또는 출결 요청')).toHaveValue('');
-  await expect(page.locator('#attendancePreview')).toBeHidden();
-  await expect(page.locator('#attendanceRetryPreview')).toBeHidden();
-  expect(state.rows()).toBe(0);
+test('given 취소 시간 만료 when undo then 서버 거절을 취소 성공으로 표시하지 않음', async ({ page }) => {
+  // given
+  const state = await open(page,{ single:true,expired:true }); await say(page,'민수 결석');
+  await page.getByRole('button',{ name:'승인하고 기록',exact:true }).click();
+  // when
+  await page.getByRole('button',{ name:'10분 내 출결 취소' }).click();
+  // then
+  await expect(page.locator('#codiWorkStatus')).toContainText('상태가 달라'); expect(state.cancelled()).toBe(false);
+  await expect(page.locator('#codiWorkLog')).not.toContainText('취소됨');
 });
-
-test('given 여러 사업체 when 검색 then 사업체를 먼저 직접 고름', async ({ page }) => {
-  const state = await open(page, { single: true, businesses: true });
-  await page.getByRole('button', { name: '가명 B학원', exact: true }).click();
-  await expect(page.locator('#attendancePreview')).toBeVisible();
-  expect(state.calls.find(c => c.path.endsWith('/preview')).data.businessId).toBe(4);
+test('given 같은 날짜 중복 when 승인 then 추가기록 없음·undo 제공 없음', async ({ page }) => {
+  // given / when
+  await open(page,{ single:true,duplicate:true }); await say(page,'민수 결석');
+  await page.getByRole('button',{ name:'승인하고 기록',exact:true }).click();
+  // then
+  await expect(page.locator('#codiWorkLog')).toContainText('중복 · 추가 기록 없음');
+  await expect(page.getByRole('button',{ name:'10분 내 출결 취소' })).toHaveCount(0);
 });
-
-test('given 출결 초안 when 자유대화로 이동 then 업무 내용·식별자 미전송', async ({ page }) => {
-  const state = await open(page, { single: true });
-  await expect(page.locator('#attendancePreview')).toBeVisible();
-  await page.getByRole('button', { name: '자유대화', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: '메시지', exact: true })).toHaveValue('');
-  await page.getByRole('textbox', { name: '메시지', exact: true }).fill('17 곱하기 19는?');
-  await page.getByRole('button', { name: '메시지 보내기', exact: true }).click();
-  await expect(page.locator('#codiLog')).toContainText('323');
-  expect(state.calls.filter(c => c.path === 'general').map(c => c.data))
-    .toEqual([{ mode: 'general', message: '17 곱하기 19는?', webSearch: false }]);
+test('given 권한 거절 when 업무 요청 then 코디에 남고 자유대화에 업무 전송 0', async ({ page }) => {
+  // given / when
+  const state = await open(page,{ denied:true }); await say(page,'민수 결석');
+  // then
+  await expect(page.locator('#codiWorkStatus')).toContainText('권한'); expect(page.url()).toContain('/codi'); expect(state.general).toHaveLength(0);
+  await page.getByRole('button',{ name:'자유대화',exact:true }).click();
+  await expect(page.locator('#codiCommand')).toHaveValue('');
 });
-
-test('given 권한 거절 when 출결 검색 then 안내하고 다른 대화로 우회하지 않음', async ({ page }) => {
-  const state = await open(page, { denied: true });
-  await expect(page.locator('#attendanceStatus')).toContainText('원장 계정');
-  expect(state.calls.filter(c => c.path === 'general')).toHaveLength(0);
-  expect(state.rows()).toBe(0);
+test('given 업무 대화 when 세션 변경 then 입력·후보·토큰·승인 모두 제거', async ({ page }) => {
+  // given
+  const state = await open(page); await say(page,'민수 결석');
+  await expect(page.getByRole('button',{ name:'김○수 · 3학년 · B반',exact:true })).toBeVisible();
+  // when
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-session',{ detail:null })));
+  // then
+  await expect(page.locator('#codiWorkLog')).toBeEmpty(); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiWorkSend')).toBeDisabled(); expect(state.rows()).toBe(0);
+});
+test('given 한글 조합 입력 when 모바일 Enter then 중복 전송 없이 전송 버튼 1회', async ({ page }) => {
+  // given
+  const state = await open(page,{ single:true }); const input = page.locator('#codiWorkCommand');
+  await input.fill('민수 결석');
+  // when
+  await input.dispatchEvent('compositionstart'); await input.press('Enter'); await input.dispatchEvent('compositionend');
+  // then
+  expect(state.calls).toHaveLength(0);
+  await page.getByRole('button',{ name:'학원 업무 메시지 보내기',exact:true }).click();
+  await expect(page.getByRole('button',{ name:'승인하고 기록',exact:true })).toBeVisible(); expect(state.calls).toHaveLength(1);
 });

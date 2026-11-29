@@ -1,0 +1,339 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Bounded, work-only tool loop. Human capabilities live on the server, never in model-provided arguments. */
+@Service
+public class CodiWorkAgent {
+  public record Action(String type, String cardId, String choiceId) {}
+  public record Request(UUID requestId, UUID conversationId, String message, Action action) {}
+  public record Choice(String id, String label) {}
+  public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
+  private record Scope(Long user, String role, Long academy) {}
+  private record Cached(Request request, Answer answer) {}
+  private record Student(long id, String ref) {}
+  private static final Duration TTL = Duration.ofMinutes(30);
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  // Model prose is not an execution receipt. Conservatively suppress completion claims without a verified tool result.
+  private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
+      "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
+          + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
+  private final ParentNoticeService notices;
+  private final DashboardAttendanceService attendance;
+  private final CodiAgentModel model;
+  private final AssistantModelBudget budget;
+  private final Map<UUID, Context> contexts = new LinkedHashMap<>();
+
+  public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
+      CodiAgentModel model, AssistantModelBudget budget) {
+    this.notices = notices; this.attendance = attendance; this.model = model; this.budget = budget;
+  }
+  private static final class Context {
+    final Scope scope;
+    volatile Instant expires = Instant.now().plus(TTL);
+    final Deque<List<CodiAgentModel.Turn>> history = new ArrayDeque<>();
+    final Map<UUID, Cached> responses = new LinkedHashMap<>();
+    final Map<String, Draft> drafts = new LinkedHashMap<>();
+    ChoiceGate choice;
+    Student selected;
+    Long business;
+    String businessLabel;
+    String pending;
+    Context(Scope scope) { this.scope = scope; }
+  }
+  private record ChoiceGate(String id, String type, Map<String, Object> values, List<Choice> choices) {}
+  private static final class Draft {
+    final String id = UUID.randomUUID().toString();
+    final String kind, summary;
+    final DashboardAttendanceService.Decision decision;
+    final ParentNoticeService.Request notice;
+    Answer receipt;
+    Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
+      this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
+    }
+  }
+  private record Outcome(String message, List<Card> cards, Long usage, Map<String, Object> data, boolean stop) {}
+
+  public Answer send(AuthenticatedPrincipal principal, Request request) {
+    if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
+    if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
+    if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
+        || AssistantIntentAnalyzer.containsContact(request.message())
+        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");
+    // Re-check the live owner and academy for every action, including cache replays and undo.
+    Long academy = notices.ownerAcademyId(principal);
+    Scope scope = new Scope(principal.userId(), principal.role(), academy);
+    UUID token = request.conversationId() == null ? request.requestId() : request.conversationId();
+    Context context = context(token, scope, request.conversationId() == null && request.action() == null);
+    synchronized (context) {
+      Cached previous = context.responses.get(request.requestId());
+      if (previous != null) {
+        if (!previous.request().equals(request)) throw conflict("같은 요청 ID의 내용이 달라졌습니다.");
+        Draft receipt = request.action() == null ? null : context.drafts.get(request.action().cardId());
+        return receipt != null && receipt.receipt != null ? receipt.receipt : previous.answer();
+      }
+      if (context.responses.size() >= 64) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화를 새로 시작해 주세요.");
+      Action action = request.action();
+      String userText = request.message();
+      String forced = null;
+      if (action != null) {
+        if (action.cardId() == null || action.cardId().length() > 100) throw bad("카드를 확인해 주세요.");
+        switch (action.type() == null ? "" : action.type()) {
+          case "SELECT_STUDENT", "SELECT_BUSINESS" -> {
+            ChoiceGate gate = context.choice;
+            if (gate == null || !gate.id().equals(action.cardId()) || !gate.type().equals(action.type())
+                || action.choiceId() == null || !gate.values().containsKey(action.choiceId())) throw conflict("후보가 만료됐습니다. 다시 찾아 주세요.");
+            Object value = gate.values().get(action.choiceId());
+            if (value instanceof Student student) context.selected = student;
+            else context.business = (Long) value;
+            String label = gate.choices().stream().filter(c -> c.id().equals(action.choiceId())).findFirst().orElseThrow().label();
+            if (!(value instanceof Student)) context.businessLabel = label;
+            context.choice = null;
+            userText = "원장이 후보 버튼으로 선택했습니다: " + label
+                + (value instanceof Student student ? ", studentId=" + student.id() : ", businessId=" + ((Long) value));
+          }
+          case "APPROVE", "UNDO" -> {
+            Draft draft = context.drafts.get(action.cardId());
+            if (draft == null) throw conflict("초안을 찾을 수 없습니다. 다시 요청해 주세요.");
+            if ("APPROVE".equals(action.type())) {
+              if (draft.receipt != null) return remember(context, request, draft.receipt);
+              if (!draft.id.equals(context.pending)) throw conflict("새 요청으로 바뀐 초안은 승인할 수 없습니다.");
+              forced = "f2r_confirm";
+            } else {
+              if (!"ATTENDANCE".equals(draft.kind) || draft.receipt == null) throw conflict("취소할 출결 기록이 없습니다.");
+              forced = "f2r_undo";
+            }
+            userText = "서버 확인 원장 버튼 행동: " + action.type() + ", draftId=" + draft.id;
+          }
+          case "DISCARD" -> {
+            if (!Objects.equals(context.pending, action.cardId())) throw conflict("초안이 만료됐습니다.");
+            context.pending = null;
+            return remember(context, request, new Answer(token, "초안을 취소했습니다. 기록하지 않았습니다.", List.of(), null));
+          }
+          default -> throw bad("지원하지 않는 버튼 행동입니다.");
+        }
+      } else {
+        context.pending = null;
+        context.choice = null;
+        context.selected = null;
+        // A new task cannot silently inherit another business from an earlier task.
+        context.business = null;
+        context.businessLabel = null;
+      }
+      List<CodiAgentModel.Turn> messages = new ArrayList<>();
+      context.history.forEach(messages::addAll);
+      int prefix = messages.size() - 1;
+      int start = messages.size();
+      messages.add(CodiAgentModel.Turn.text("user", userText));
+      model.requireAvailable();
+      for (int round = 0; round < 4; round++) {
+        if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
+        List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
+        if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
+        var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
+        if (calls.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "도구는 한 번에 하나씩 확인해야 합니다.");
+        if (calls.isEmpty()) {
+          if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
+          String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
+              .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
+          if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
+          String message = UNVERIFIED_COMPLETION.matcher(text).find()
+              ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
+              : "공식 기록 변경 없음\n" + text;
+          messages.add(CodiAgentModel.Turn.text("assistant", message));
+          return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
+        }
+        var call = calls.getFirst();
+        if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
+        // Ignore free-form model claims around tool calls; display only verified server summaries.
+        messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
+        Outcome outcome;
+        try {
+          outcome = execute(principal, context, token, request, call);
+        } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
+          // Transient upstream failures remain retryable with the same frozen human action.
+          if (error instanceof ResponseStatusException transientError
+              && (transientError.getStatusCode().value() >= 500 || transientError.getStatusCode().value() == 429)) throw transientError;
+          // No provider exception, student query, key, cookie or unmasked roster enters logs/errors.
+          String message = error instanceof AccessDeniedException || error instanceof ResponseStatusException e && e.getStatusCode().value() == 403
+              ? "이 학원 업무에 접근할 수 없습니다. 원장·사업체 권한을 확인해 주세요."
+              : "업무 상태 또는 학생 정보가 달라졌습니다. 다시 요청해 주세요. 승인 없이 기록하지 않습니다.";
+          outcome = new Outcome(message, List.of(), null, Map.of("error", "TOOL_REJECTED"), true);
+          context.selected = null;
+        }
+        messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
+        if (outcome.stop()) {
+          messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
+          return complete(context, request, token, messages, start, outcome);
+        }
+        forced = null;
+      }
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "업무 도구 호출 한도에 도달했습니다. 요청을 나누어 주세요.");
+    }
+  }
+
+  private Outcome execute(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiAgentModel.Part call) {
+    Map<String, Object> args = call.input();
+    return switch (call.name()) {
+      case "f2r_student_search" -> search(p, c, field(args, "query", 100));
+      case "f2r_attendance_mark" -> {
+        long id = number(args.get("studentId"));
+        if (c.choice != null || c.selected == null || c.selected.id() != id || c.business == null) {
+          throw conflict("학생 후보를 먼저 직접 선택해 주세요.");
+        }
+        var result = attendance.preview(p, new CoordinatorService.AttendanceRequest(UUID.randomUUID().toString(), c.business,
+            id, field(args, "eventType", 20), null, optional(args, "occurredAt", 40), c.selected.ref(), null, null));
+        if ("ALREADY_RECORDED".equals(result.get("status"))) {
+          String message = "같은 날짜와 구분의 출결이 이미 있어 추가 기록하지 않았습니다.";
+          yield new Outcome(message, List.of(new Card(UUID.randomUUID().toString(), "ATTENDANCE", message,
+              List.of(), "ALREADY_RECORDED", false)), null, Map.of("status", "ALREADY_RECORDED"), true);
+        }
+        if (!"review_required".equals(result.get("status"))) throw conflict("출결 초안을 다시 확인해 주세요.");
+        Draft draft = new Draft("ATTENDANCE", (c.businessLabel == null ? "" : c.businessLabel + "\n") + attendanceSummary(result.get("summary")),
+            new DashboardAttendanceService.Decision(field(result, "jobId", 100), field(result, "planHash", 200)), null);
+        yield stage(c, draft);
+      }
+      case "save_parent_notice_draft" -> {
+        String title = field(args, "title", 80), body = field(args, "body", 200);
+        if (body.startsWith("(광고)") || AssistantIntentAnalyzer.containsContact(title + " " + body)
+            || (title + body).matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*")) throw bad("공지만 작성하고 개인정보는 제외해 주세요.");
+        yield stage(c, new Draft("NOTICE", title + "\n" + body, null,
+            new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, title, body)));
+      }
+      case "f2r_confirm", "f2r_undo" -> {
+        boolean undo = "f2r_undo".equals(call.name());
+        Action action = request.action();
+        String id = field(args, "draftId", 100);
+        if (action == null || !(undo ? "UNDO" : "APPROVE").equals(action.type()) || !id.equals(action.cardId())) {
+          throw conflict("원장 승인 버튼이 필요합니다.");
+        }
+        Draft draft = c.drafts.get(id);
+        if (draft == null || !undo && !id.equals(c.pending) || undo && draft.receipt == null) throw conflict("승인 대상을 확인해 주세요.");
+        String message, status;
+        Long usage = null;
+        if ("NOTICE".equals(draft.kind)) {
+          if (undo) throw bad("안내문은 출결 취소 대상이 아닙니다.");
+          notices.saveForAcademy(p, draft.notice, ParentNoticeService.Source.DASHBOARD, c.scope.academy());
+          message = "승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.";
+          status = "completed";
+          // Saving is already committed: an unavailable read must not misreport a successful write as failed.
+          try { usage = notices.monthlyConfirmedForAcademy(p, c.scope.academy()); } catch (RuntimeException ignored) { /* receipt stays authoritative */ }
+        } else {
+          Map<String, Object> result = undo ? attendance.undo(p, draft.decision) : attendance.confirm(p, draft.decision);
+          status = String.valueOf(result.get("status"));
+          message = String.valueOf(result.get("message"));
+          if (!Set.of("completed", "cancelled", "ALREADY_RECORDED").contains(status)) throw conflict("출결 상태를 다시 확인해 주세요.");
+        }
+        Card card = new Card(id, draft.kind, draft.summary, List.of(), status, "ATTENDANCE".equals(draft.kind) && "completed".equals(status));
+        draft.receipt = new Answer(token, message, List.of(card), usage);
+        c.pending = null;
+        yield new Outcome(message, List.of(card), usage, Map.of("draftId", id, "status", status, "message", message), true);
+      }
+      default -> throw bad("지원하지 않는 도구입니다.");
+    };
+  }
+
+  private Outcome search(AuthenticatedPrincipal p, Context c, String query) {
+    c.selected = null;
+    c.choice = null;
+    var result = attendance.search(p, new DashboardAttendanceService.Search(c.business, query));
+    Map<String, Object> values = new LinkedHashMap<>();
+    List<Choice> choices = new ArrayList<>();
+    boolean businesses = "BUSINESS_REQUIRED".equals(result.get("status"));
+    if (businesses) {
+      for (Object value : (List<?>) result.get("businesses")) {
+        EasyBusinessResponse business = (EasyBusinessResponse) value;
+        String id = UUID.randomUUID().toString();
+        values.put(id, business.businessId());
+        choices.add(new Choice(id, business.name()));
+      }
+    } else {
+      c.business = number(result.get("businessId"));
+      for (Object value : (List<?>) result.get("matches")) {
+        @SuppressWarnings("unchecked") Map<String, Object> row = (Map<String, Object>) value;
+        Student student = new Student(number(row.get("studentId")), field(row, "studentRef", 2000));
+        String id = UUID.randomUUID().toString();
+        values.put(id, student);
+        choices.add(new Choice(id, String.valueOf(row.get("displayName")) + " · " + row.get("grade") + "학년 · " + row.get("classes")));
+      }
+      if (values.size() == 1) {
+        c.selected = (Student) values.values().iterator().next();
+        return new Outcome("학생을 확인했습니다.", List.of(), null,
+            Map.of("studentId", c.selected.id(), "displayName", choices.getFirst().label(), "businessId", c.business), false);
+      }
+    }
+    if (choices.isEmpty()) return new Outcome("연결된 학생을 찾지 못했습니다. 이름을 다시 확인해 주세요.", List.of(), null, Map.of("matches", List.of()), true);
+    String type = businesses ? "SELECT_BUSINESS" : "SELECT_STUDENT";
+    String message = businesses ? "어느 학원 사업체인가요?" : "같은 이름 또는 비슷한 학생이 여러 명입니다. 학년·반으로 직접 골라 주세요.";
+    c.choice = new ChoiceGate(UUID.randomUUID().toString(), type, Map.copyOf(values), List.copyOf(choices));
+    return new Outcome(message, List.of(new Card(c.choice.id(), type, message, choices, "choice_required", false)), null,
+        Map.of("status", "HUMAN_SELECTION_REQUIRED"), true);
+  }
+
+  private Outcome stage(Context c, Draft draft) {
+    if (c.drafts.size() >= 32) throw conflict("새 학원 업무 대화를 시작해 주세요.");
+    c.drafts.put(draft.id, draft);
+    c.pending = draft.id;
+    String message = "승인 전 · 아직 기록하지 않았습니다. 내용을 확인해 주세요.";
+    return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false)), null,
+        Map.of("draftId", draft.id, "summary", draft.summary, "status", "review_required"), true);
+  }
+  private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, Outcome outcome) {
+    c.history.addLast(List.copyOf(messages.subList(start, messages.size())));
+    while (c.history.size() > 3) c.history.removeFirst(); // Trim whole tool-use/result groups, never orphan blocks.
+    return remember(c, request, new Answer(token, outcome.message(), List.copyOf(outcome.cards()), outcome.usage()));
+  }
+  private Answer remember(Context c, Request request, Answer answer) {
+    c.expires = Instant.now().plus(TTL);
+    c.responses.put(request.requestId(), new Cached(request, answer));
+    return answer;
+  }
+  private synchronized Context context(UUID token, Scope scope, boolean create) {
+    expireConversations();
+    Context c = contexts.get(token);
+    if (c == null && create) {
+      if (contexts.size() >= 256) contexts.remove(contexts.keySet().iterator().next());
+      c = new Context(scope); contexts.put(token, c);
+    }
+    if (c == null || !c.scope.equals(scope)) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화가 만료됐습니다. 새 대화를 시작해 주세요.");
+    return c;
+  }
+  @Scheduled(fixedDelay = 60000)
+  synchronized void expireConversations() { contexts.values().removeIf(c -> !c.expires.isAfter(Instant.now())); }
+  private static String attendanceSummary(Object value) {
+    if (!(value instanceof Map<?, ?> summary)) return String.valueOf(value);
+    String type = switch (String.valueOf(summary.get("eventType"))) {
+      case "CHECK_IN" -> "등원"; case "ABSENT" -> "결석"; case "LATE" -> "지각"; case "EARLY_LEAVE" -> "조퇴";
+      default -> "출결";
+    };
+    return summary.get("student") + " · " + summary.get("grade") + "학년 · " + summary.get("classes")
+        + "\n" + type + " · " + summary.get("occurredAt") + " (한국 시간)";
+  }
+  private static String field(Map<String, Object> args, String key, int max) {
+    Object value = args.get(key);
+    if (!(value instanceof String s) || s.isBlank() || s.length() > max) throw bad("도구 입력을 확인해 주세요.");
+    return s.strip();
+  }
+  private static String optional(Map<String, Object> args, String key, int max) { return args.get(key) == null ? null : field(args, key, max); }
+  private static long number(Object value) {
+    if (!(value instanceof Number n) || n.longValue() <= 0 || n.doubleValue() != n.longValue()) throw bad("식별자를 확인해 주세요.");
+    return n.longValue();
+  }
+  private static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
+  private static ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
+}

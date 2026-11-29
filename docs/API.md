@@ -5658,7 +5658,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ## 학부모 카카오톡 초안
 
-- `POST /api/dashboard/parent-notices/preview` (M2-a, ADMIN·원장 TUTOR, 설정된 Origin 필수, no-store): `{message}` 1~2,000자를 받아 공지 초안을 생성한다. 응답은 `{requestId,kind:"NOTICE",title,body}`이다. 학생부 조회나 대화 이력을 전달하지 않으며, 안내문·업무원장·사용량을 기록하지 않는다. 사용자별 기존 모델 호출 예산을 적용한다. 모델 비활성은 503, 불완전한 생성 결과는 502다.
+- 이전 M2-a `POST /api/dashboard/parent-notices/preview`는 M3-a에서 폐기했다(404). 새 채팅 진입점은 아래 「코디 Android M3-a」 참조.
 - M2-a 앱은 초안을 편집·확인한 뒤 원장이 **승인하고 저장**을 눌렀을 때만 기존 안내문 POST를 호출한다. 채널은 DASHBOARD이며 동일 승인 내용·requestId의 저장 재시도는 기존 초안을 반환한다. 완료 응답 후 기존 monthly-confirmed를 다시 읽는다. 자유대화와 입력·전송 경로를 분리하고 개인 업무를 일반 대화에 자동 전달하지 않는다.
 - `GET /api/dashboard/parent-notices`는 본인 계정의 최근 초안 30건과 카카오 JavaScript 공개 키 설정을 반환한다. `Cache-Control: no-store`를 사용한다.
 - `POST /api/dashboard/parent-notices`의 본문은 `{requestId, kind, title, body}`다. 동일 출처에서 호출하며 `requestId`는 UUID다. 제목은 80자, 본문은 200자까지 저장한다. `kind`는 `NOTICE` 또는 `PROMOTION`이며 홍보 본문은 `(광고)`로 시작한다. 같은 요청 ID와 본문은 기존 초안을 반환하고, 내용이 다르면 409를 반환한다.
@@ -5844,3 +5844,17 @@ MCP(제작·검수 세션, 원장 계정 연결):
 같은 출처에서 `POST /auth/kakao/quick`에 `confirm14=true`를 보내면 카카오 인증으로 이동한다.
 복귀 주소는 `https://feel2real.co.kr/login/oauth2/code/kakao`다. 인증 취소·실패는 `/auth/kakao/retry`에서 다시 시도한다.
 배포 시 Actions 비밀값 `F2R_KAKAO_OAUTH_JSON`의 `client_id`(REST API 키), `client_secret`(카카오 로그인용 코드)을 암호화해 운영 호스트에 설치한다.
+
+## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
+
+`POST /api/dashboard/codi-agent/conversation` (ADMIN·학원 원장 TUTOR, 설정된 동일 Origin 필수, `Cache-Control: no-store`). 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.
+
+- 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
+- 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
+- 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.
+- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
+- 검색에서 여러 사업체·학생이 나오면 루프를 멈추고 사람의 후보 버튼을 요구한다. 모델이 올바른 학생 ID를 알아도 직접 선택할 수 없다. 선택된 학생의 서버 보관 studentRef를 기존 P1-A 검증에 전달한다.
+- 출결 도구는 기존 DashboardAttendanceService의 draft/confirm/undo·권한·쓰기 스위치·planHash·중복 잠금·10분 superseded 취소를 재사용한다. 안내문 도구는 승인 전 메모리에만 초안을 보관한다. APPROVE 행동과 일치하는 카드만 기존 ParentNoticeService DASHBOARD 저장·Phase 1 계량으로 확정한다. 안내문 saveForAcademy·monthlyConfirmedForAcademy는 저장/조회 시점의 기본 학원도 대화 범위와 대조하여 모델 응답 중 학원 변경을 거절한다. 모델이 confirm/undo를 임의 호출하거나 다른 카드 ID를 대입하면 쓰기 없이 거절한다. 승인 후 모델을 다시 호출하지 않고 실제 서버 결과를 표시한다.
+- 새 문장은 이전 미승인 카드·학생·사업체 선택을 무효화한다. 다사업체의 새 출결 업무는 사업체도 다시 직접 선택하며 승인 카드에 그 이름을 표시한다. 모든 행동과 재시도에 현재 사용자·역할·기본 학원 소유를 재확인한다. 다른 계정·학원·일반 대화 토큰은 410이다.
+- 컨텍스트는 이 인스턴스의 메모리에만 30분, 최대 256개·각 64개 요청 결과·32개 초안으로 제한한다. 재시작·만료·상한 초과는 410이며 승인 대상을 자동 복원하거나 다시 쓰지 않는다. 응답 유실 때 같은 요청 ID·행동으로 결과를 확인한다. 410 이후 새 업무를 만들기 전 저장 목록/출결부에서 이전 결과를 확인한다.
+- 기존 `POST /api/dashboard/parent-notices/preview`는 폐기(404). 목록·명시 저장·월 사용량 API와 기존 코디네이터 REST는 다른 화면 및 업무 호환을 위해 유지한다. 앱은 새 에이전트 경로만 사용한다. 스키마·운영 서비스 변경 없음. 실제 Claude·Fold6 검수는 별도다.

@@ -68,6 +68,12 @@ public class ParentNoticeService {
     ownerContext(principal);
   }
 
+  /** Live owner scope for short-lived work-agent contexts; no draft or counter mutation. */
+  public Long ownerAcademyId(AuthenticatedPrincipal principal) {
+    JsonNode context = ownerContext(principal);
+    return context == null ? null : academyId(context);
+  }
+
   private long academyId(JsonNode context) {
     JsonNode id = context.path("academyId");
     if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() <= 0) {
@@ -85,6 +91,16 @@ public class ParentNoticeService {
   }
 
   @Transactional(readOnly = true)
+  public long monthlyConfirmedForAcademy(AuthenticatedPrincipal principal, Long expectedAcademy) {
+    JsonNode context = ownerContext(principal);
+    Long current = context == null ? null : academyId(context);
+    if (!java.util.Objects.equals(current, expectedAcademy)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "학원이 변경됐습니다. 사용량을 다시 확인해 주세요.");
+    }
+    return current == null ? 0L : storage.monthlyConfirmed(current, YearMonth.now(clock.withZone(KstTime.ZONE)));
+  }
+
+  @Transactional(readOnly = true)
   public List<Draft> list(AuthenticatedPrincipal principal) {
     requireOwner(principal);
     return drafts.findTop30ByOwnerIdAndOwnerRoleOrderByCreatedAtDescIdDesc(
@@ -93,7 +109,21 @@ public class ParentNoticeService {
 
   @Transactional
   public Draft save(AuthenticatedPrincipal principal, Request request, Source source) {
+    return saveInContext(principal, request, source, ownerContext(principal));
+  }
+
+  /** An agent approval cannot move to a different default academy while the model is replying. */
+  @Transactional
+  public Draft saveForAcademy(AuthenticatedPrincipal principal, Request request, Source source, Long expectedAcademy) {
     JsonNode context = ownerContext(principal);
+    Long current = context == null ? null : academyId(context);
+    if (!java.util.Objects.equals(current, expectedAcademy)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "학원이 변경됐습니다. 새 대화에서 확인해 주세요.");
+    }
+    return saveInContext(principal, request, source, context);
+  }
+
+  private Draft saveInContext(AuthenticatedPrincipal principal, Request request, Source source, JsonNode context) {
     UUID requestId = requestId(request.requestId());
     if (request.kind() == null) throw bad("공지 또는 홍보 분류를 선택하세요.");
     String title = field(request.title(), 80, "제목");

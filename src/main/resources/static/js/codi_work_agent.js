@@ -1,0 +1,161 @@
+(function () {
+  'use strict';
+  const endpoint = '/api/dashboard/codi-agent/conversation';
+  function payload(requestId, conversationId, message, action) {
+    return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }) };
+  }
+  function failure(status) {
+    return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
+      409: '업무 상태가 달라졌습니다. 새 요청으로 다시 확인해 주세요.', 410: '학원 업무 대화가 만료됐습니다. 새 메시지로 시작해 주세요.',
+      429: '지금은 AI 사용 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',
+      502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
+      503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, failure };
+  if (typeof document === 'undefined') return;
+  const $ = id => document.getElementById(id);
+  const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
+  let principal = null, active = false, conversationId = null, pending = null, failed = null;
+  let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
+  function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  function controls() {
+    input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
+    $('codiWorkSend').disabled = !principal || Boolean(pending) || Boolean(failed?.action) || !input.value.trim();
+    for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
+  }
+  function clear() {
+    if (pending) pending.abort();
+    pending = null; failed = null; conversationId = null; usageEpoch++;
+    input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
+    controls();
+  }
+  function auth(response) {
+    let url = null;
+    if (response.status === 401) url = '/?login=required&returnUrl=%2Fcodi';
+    if (response.status === 403 && response.headers.get('X-Password-Change-Required') === 'true') url = '/account/password-change';
+    if (url) { clear(); location.replace(url); return true; }
+    return false;
+  }
+  function bubble(question, text) {
+    const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
+    const p = document.createElement('p'); p.textContent = text; row.append(p); log.append(row);
+    return row;
+  }
+  function button(card, label, action, box) {
+    const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
+    element.dataset.action = action.type;
+    element.addEventListener('click', () => void send(null, { ...action, cardId: card.id }));
+    box.append(element);
+  }
+  function stalePrompts() {
+    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) { b.dataset.stale = 'true'; b.disabled = true; }
+  }
+  function render(answer) {
+    stalePrompts();
+    const row = bubble(false, answer.message);
+    for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
+      for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
+      const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id;
+      box.setAttribute('aria-label', '코디 업무 확인');
+      const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      if (card.status === 'choice_required') {
+        for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
+      } else if (card.status === 'review_required') {
+        const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
+        button(card, card.type === 'NOTICE' ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        button(card, '초안 취소', { type: 'DISCARD' }, box);
+      } else {
+        const receipt = document.createElement('p');
+        receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
+        box.append(receipt);
+        if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
+      }
+      row.append(box);
+    }
+    if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
+      usageEpoch++; $('codiWorkUsage').textContent = '이번 달 안내문 ' + answer.monthlyConfirmed + '건';
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+  async function send(message, action, retry) {
+    if (!principal || pending || (!action && !retry && !message?.trim())) return;
+    if (failed?.action && !retry) return;
+    const owner = principal, controller = new AbortController();
+    const request = retry || payload(crypto.randomUUID(), conversationId, message, action);
+    pending = controller; failed = null; status.replaceChildren();
+    if (!retry && message) { bubble(true, message); input.value = ''; stalePrompts(); }
+    pose('work'); controls();
+    const timer = setTimeout(() => controller.abort(), 65000);
+    try {
+      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+      if (pending !== controller || principal !== owner) return;
+      if (auth(response)) return;
+      if (!response.ok) {
+        if ([400, 403, 409, 410].includes(response.status)) {
+          if (response.status === 410) { conversationId = null; stalePrompts(); }
+          status.textContent = failure(response.status); pose('error'); return;
+        }
+        throw new Error(failure(response.status));
+      }
+      const answer = await response.json();
+      if (principal !== owner || pending !== controller) return;
+      if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
+      conversationId = answer.conversationId; render(answer);
+      pose(answer.cards?.some(card => ['review_required', 'choice_required'].includes(card.status)) ? 'read' : 'result');
+    } catch (error) {
+      if (pending !== controller || principal !== owner) return;
+      failed = request;
+      status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
+      const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
+      retryButton.addEventListener('click', () => void send(null, null, request)); status.append(retryButton); pose('error');
+    } finally {
+      clearTimeout(timer);
+      if (pending === controller) { pending = null; controls(); }
+    }
+  }
+  async function usage() {
+    const epoch = ++usageEpoch, owner = principal;
+    try {
+      const response = await fetch('/api/dashboard/parent-notices/monthly-confirmed', { credentials: 'same-origin', cache: 'no-store' });
+      if (epoch !== usageEpoch || owner !== principal || !principal || auth(response) || !response.ok) return;
+      const data = await response.json();
+      if (epoch === usageEpoch && owner === principal && Number.isSafeInteger(data.monthlyConfirmed) && data.monthlyConfirmed >= 0) {
+        $('codiWorkUsage').textContent = '이번 달 안내문 ' + data.monthlyConfirmed + '건';
+      }
+    } catch (_) { /* A usage read must not hide a verified write receipt. */ }
+  }
+  function select(work) {
+    active = work; app.classList.toggle('work-mode', work);
+    $('codiWorkTab').setAttribute('aria-pressed', String(work)); $('codiGeneralTab').setAttribute('aria-pressed', String(!work));
+    $('codiWorkArea').hidden = !work; $('codiWorkComposer').hidden = !work;
+    $('codiStream').hidden = work; $('codiGeneralComposer').hidden = work;
+    $('codiPresence').setAttribute('aria-label', work ? '코디 학원 업무' : '코디 자유대화');
+    pose(pending ? 'work' : 'idle'); controls();
+    if (work && principal) void usage();
+  }
+  window.addEventListener('codi-session', event => {
+    const next = event.detail?.principal || null;
+    if (next !== principal) clear();
+    principal = next; controls();
+    if (active && principal) void usage();
+  });
+  $('codiWorkTab').addEventListener('click', () => select(true));
+  $('codiGeneralTab').addEventListener('click', () => select(false));
+  $('codiWorkForm').addEventListener('submit', event => {
+    event.preventDefault();
+    if (composing) { input.blur(); setTimeout(() => void send(input.value.trim()), 0); }
+    else void send(input.value.trim());
+  });
+  input.addEventListener('input', () => { pose(input.value ? 'input' : 'idle'); controls(); });
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; compositionEnded = performance.now(); });
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || composing || event.keyCode === 229 || performance.now() - compositionEnded < 45) return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    event.preventDefault(); void send(input.value.trim());
+  });
+  window.addEventListener('pagehide', clear);
+  window.visualViewport?.addEventListener('resize', controls);
+  select(false);
+})();

@@ -44,4 +44,17 @@ class ParentNoticeOwnershipTest {
             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     verifyNoInteractions(storage);
   }
+  @Test void givenDefaultAcademyChangedDuringModelCall_whenAgentSaves_then409BeforeInsertOrMeter() {
+    // given
+    var owner = new AuthenticatedPrincipal(10L,"test-owner","TUTOR");
+    when(academy.context(owner)).thenReturn(JsonNodeFactory.instance.objectNode().put("role","ACADEMY_OWNER").put("academyId",2L));
+    var request = new ParentNoticeService.Request(java.util.UUID.randomUUID().toString(),ParentNoticeService.Kind.NOTICE,"휴원","금요일 휴원");
+    // when / then
+    assertThatThrownBy(() -> notices.saveForAcademy(owner,request,ParentNoticeService.Source.DASHBOARD,1L))
+        .isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    assertThatThrownBy(() -> notices.monthlyConfirmedForAcademy(owner,1L))
+        .isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    verifyNoInteractions(storage);
+  }
+
 }
