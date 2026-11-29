@@ -47,6 +47,7 @@ public class CodiWorkAgent {
     ChoiceGate choice;
     Student selected;
     Long business;
+    String businessLabel;
     String pending;
     Context(Scope scope) { this.scope = scope; }
   }
@@ -96,6 +97,7 @@ public class CodiWorkAgent {
             if (value instanceof Student student) context.selected = student;
             else context.business = (Long) value;
             String label = gate.choices().stream().filter(c -> c.id().equals(action.choiceId())).findFirst().orElseThrow().label();
+            if (!(value instanceof Student)) context.businessLabel = label;
             context.choice = null;
             userText = "원장이 후보 버튼으로 선택했습니다: " + label
                 + (value instanceof Student student ? ", studentId=" + student.id() : ", businessId=" + ((Long) value));
@@ -124,6 +126,9 @@ public class CodiWorkAgent {
         context.pending = null;
         context.choice = null;
         context.selected = null;
+        // A new task cannot silently inherit another business from an earlier task.
+        context.business = null;
+        context.businessLabel = null;
       }
       List<CodiAgentModel.Turn> messages = new ArrayList<>();
       context.history.forEach(messages::addAll);
@@ -192,7 +197,7 @@ public class CodiWorkAgent {
               List.of(), "ALREADY_RECORDED", false)), null, Map.of("status", "ALREADY_RECORDED"), true);
         }
         if (!"review_required".equals(result.get("status"))) throw conflict("출결 초안을 다시 확인해 주세요.");
-        Draft draft = new Draft("ATTENDANCE", attendanceSummary(result.get("summary")),
+        Draft draft = new Draft("ATTENDANCE", (c.businessLabel == null ? "" : c.businessLabel + "\n") + attendanceSummary(result.get("summary")),
             new DashboardAttendanceService.Decision(field(result, "jobId", 100), field(result, "planHash", 200)), null);
         yield stage(c, draft);
       }

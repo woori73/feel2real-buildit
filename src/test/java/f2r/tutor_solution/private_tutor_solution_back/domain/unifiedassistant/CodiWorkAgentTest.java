@@ -286,4 +286,28 @@ class CodiWorkAgentTest {
     verify(attendance,times(2)).confirm(owner,new DashboardAttendanceService.Decision("job-1","hash-1"));
   }
 
+  @Test void givenPriorBusinessSelection_whenNewTask_thenAskBusinessAgainAndShowChosenBusinessOnApproval() {
+    // given
+    var businesses=List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L,"a","가명 A학원"),
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(9L,"b","가명 B학원"));
+    when(attendance.search(any(),any())).thenAnswer(invocation -> {
+      var query=(DashboardAttendanceService.Search) invocation.getArgument(1);
+      return query.businessId()==null ? Map.of("status","BUSINESS_REQUIRED","businesses",businesses)
+          : Map.of("businessId",query.businessId(),"matches",List.of(student(11,"김○수",2)));
+    });
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    var chooseBusiness=agent.send(owner,message(null,"민수 결석")); var card=chooseBusiness.cards().getFirst();
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")),
+        call("f2r_attendance_mark",Map.of("studentId",11L,"eventType","ABSENT")));
+    when(attendance.preview(any(),any())).thenReturn(Map.of("status","review_required","jobId","j","planHash","h","summary","김○수 결석"));
+    var draft=agent.send(owner,action(chooseBusiness.conversationId(),"SELECT_BUSINESS",card.id(),card.choices().get(1).id()));
+    assertThat(draft.cards().getFirst().summary()).contains("가명 B학원");
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    // when
+    var next=agent.send(owner,message(draft.conversationId(),"다른 학원 민수 지각"));
+    // then: a fresh human business selection is required instead of implicitly retaining B.
+    assertThat(next.cards().getFirst().type()).isEqualTo("SELECT_BUSINESS");
+    verify(attendance,never()).confirm(any(),any());
+  }
+
 }
