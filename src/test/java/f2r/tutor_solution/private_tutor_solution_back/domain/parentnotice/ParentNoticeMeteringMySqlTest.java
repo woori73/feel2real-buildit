@@ -13,6 +13,10 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.UnifiedAssistantService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentModel;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AssistantModelBudget;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -147,29 +151,31 @@ class ParentNoticeMeteringMySqlTest {
     assertThat(number("SELECT COALESCE(SUM(reserved_qty),0) FROM codi_usage_counter")).isZero();
   }
 
-  @Test void givenAppNotice_whenPreviewThenOwnerApprovesAndRetries_thenOneDraftAndOneMonthlyUse() {
-    // given
-    var composer = mock(ParentNoticeComposer.class);
-    when(composer.compose("금요일 휴원 안내")).thenReturn(new ParentNoticeComposer.Content("휴원 안내", "금요일은 휴원합니다."));
-    var budget = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AssistantModelBudget.class);
-    when(budget.tryAcquire(OWNER.userId())).thenReturn(true);
-    var controller = new ParentNoticeController(notices, composer, budget);
-    org.springframework.test.util.ReflectionTestUtils.setField(controller, "allowedOrigins", java.util.List.of("https://codi.example"));
+  @Test void givenAgentNotice_whenOwnerApprovesAndRetries_thenOneDraftAndOneMonthlyUse() {
+    // given: real MySQL save, ledger and counter. Only Claude output is mocked.
+    var model = mock(CodiAgentModel.class);
+    var attendance = mock(DashboardAttendanceService.class);
+    var budget = new AssistantModelBudget(20,20,3);
+    var agent = new CodiWorkAgent(notices,attendance,model,budget);
+    when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.List.of(CodiAgentModel.Part.call(
+            "draft","save_parent_notice_draft",Map.of("title","휴원 안내","body","금요일은 휴원합니다."))));
     // when
-    var preview = controller.preview(OWNER, "https://codi.example",
-        new ParentNoticeController.ComposeRequest("금요일 휴원 안내")).getBody();
-    // then
-    assertThat(number("SELECT COUNT(*) FROM parent_notice_drafts")).isZero();
-    assertThat(notices.monthlyConfirmed(OWNER)).isZero();
-    // when the owner explicitly approves, and retries the same payload
-    var approved = new ParentNoticeService.Request(preview.requestId(), ParentNoticeService.Kind.NOTICE, preview.title(), preview.body());
-    var first = controller.save(OWNER, "https://codi.example", approved).getBody();
-    var retry = controller.save(OWNER, "https://codi.example", approved).getBody();
-    // then
-    assertThat(retry.id()).isEqualTo(first.id());
-    assertThat(number("SELECT COUNT(*) FROM parent_notice_drafts")).isEqualTo(1);
-    assertThat(number("SELECT COUNT(*) FROM codi_task_ledger WHERE channel='DASHBOARD'")).isEqualTo(1);
-    assertThat(controller.monthlyConfirmed(OWNER).getBody().monthlyConfirmed()).isEqualTo(1);
+    var draft = agent.send(OWNER,new CodiWorkAgent.Request(UUID.randomUUID(),null,"금요일 휴원 안내",null));
+    // then: staging never saves or meters.
+    assertStored(0,0,0);
+    String id = draft.cards().getFirst().id();
+    when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.eq("f2r_confirm")))
+        .thenReturn(java.util.List.of(CodiAgentModel.Part.call(
+            "confirm","f2r_confirm",Map.of("draftId",id))));
+    var approved = new CodiWorkAgent.Request(UUID.randomUUID(),draft.conversationId(),null,
+        new CodiWorkAgent.Action("APPROVE",id,null));
+    // when / then
+    var saved = agent.send(OWNER,approved);
+    assertThat(agent.send(OWNER,approved)).isEqualTo(saved);
+    assertThat(saved.monthlyConfirmed()).isOne();
+    assertStored(1,1,1);
+    assertThat(number("SELECT COUNT(*) FROM codi_task_ledger WHERE channel='DASHBOARD'")).isOne();
   }
 
   @Test void repeatedMcpSaveAndListingCountExactlyOneResult() {

@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentModel;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AssistantModelBudget;
+import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
@@ -42,6 +47,7 @@ class CoordinatorMySqlTest {
 
   @Autowired CoordinatorService service;
   @Autowired DashboardAttendanceService dashboard;
+  @Autowired ParentNoticeService notices;
   @Autowired CoordJobRepository jobs;
   @Autowired EasyStudentRepository students;
   @Autowired EasyBusinessRepository businesses;
@@ -62,6 +68,56 @@ class CoordinatorMySqlTest {
   private Map<String, Object> mark(Long bid, Long sid, String requestId, String studentRef) {
     return service.requestAttendance(ADMIN, "MCP", "grant", new CoordinatorService.AttendanceRequest(
         requestId, bid, sid, "CHECK_IN", null, null, studentRef, null, null), "https://f2r.test");
+  }
+
+  @Test
+  void givenWorkAgentAndRealMysql_whenHumanChoosesApprovesRetriesUndoes_thenExactOneRowAndPreservedHistory() {
+    // given: only Claude intent/tool selection is mocked; ownership services and transactional F2R execution are real.
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long first = student("에이전트동명이인"), second = student("에이전트동명이인");
+    var model = org.mockito.Mockito.mock(CodiAgentModel.class);
+    var budget = new AssistantModelBudget(20,20,3);
+    var agent = new CodiWorkAgent(notices,dashboard,model,budget);
+    var firstResponse = dashboard.search(ADMIN,new DashboardAttendanceService.Search(null,"에이전트동명이인"));
+    // Local ADMIN sees multiple businesses: the agent must first require an explicit business choice.
+    org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
+        .thenReturn(List.of(CodiAgentModel.Part.call("search-1","f2r_student_search",Map.of("query","에이전트동명이인"))));
+    var answer = agent.send(ADMIN,new CodiWorkAgent.Request(UUID.randomUUID(),null,"에이전트동명이인 결석",null));
+    UUID token = answer.conversationId();
+    if ("BUSINESS_REQUIRED".equals(firstResponse.get("status"))) {
+      var card = answer.cards().getFirst();
+      int index = ((List<EasyBusinessResponse>) firstResponse.get("businesses"))
+          .stream().map(EasyBusinessResponse::businessId).toList().indexOf(bid);
+      answer = agent.send(ADMIN,new CodiWorkAgent.Request(UUID.randomUUID(),token,null,
+          new CodiWorkAgent.Action("SELECT_BUSINESS",card.id(),card.choices().get(index).id())));
+    }
+    var choice = answer.cards().getFirst();
+    var actual = (List<Map<String,Object>>) dashboard.search(ADMIN,new DashboardAttendanceService.Search(bid,"에이전트동명이인")).get("matches");
+    int studentIndex = actual.stream().map(row -> row.get("studentId")).toList().indexOf(second);
+    org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
+        .thenReturn(List.of(CodiAgentModel.Part.call("mark-1","f2r_attendance_mark",Map.of("studentId",second,"eventType","ABSENT"))));
+    // when: human selects a masked candidate; preview must have zero attendance rows.
+    var draft = agent.send(ADMIN,new CodiWorkAgent.Request(UUID.randomUUID(),token,null,
+        new CodiWorkAgent.Action("SELECT_STUDENT",choice.id(),choice.choices().get(studentIndex).id())));
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id IN (?,?)",Integer.class,first,second)).isZero();
+    String id = draft.cards().getFirst().id();
+    org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.eq("f2r_confirm")))
+        .thenReturn(List.of(CodiAgentModel.Part.call("confirm-1","f2r_confirm",Map.of("draftId",id))));
+    var approve = new CodiWorkAgent.Request(UUID.randomUUID(),token,null,
+        new CodiWorkAgent.Action("APPROVE",id,null));
+    agent.send(ADMIN,approve); agent.send(ADMIN,approve); entityManager.flush();
+    // then: exactly the chosen student, preserving the P1-A signed-ref and planHash path.
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?",Integer.class,second)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?",Integer.class,first)).isZero();
+    org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.eq("f2r_undo")))
+        .thenReturn(List.of(CodiAgentModel.Part.call("undo-1","f2r_undo",Map.of("draftId",id))));
+    var undo = agent.send(ADMIN,new CodiWorkAgent.Request(UUID.randomUUID(),token,null,
+        new CodiWorkAgent.Action("UNDO",id,null)));
+    entityManager.flush();
+    assertThat(undo.cards().getFirst().status()).isEqualTo("cancelled");
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?",Integer.class,second)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT superseded FROM easy_attendance_events WHERE student_id=?",Boolean.class,second)).isTrue();
   }
 
   @Test
