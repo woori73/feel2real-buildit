@@ -301,18 +301,7 @@ body.codi-keyboard-open #codiAvatar { flex-direction: row; gap: 4px; }
 body.codi-keyboard-open #codiAvatar strong { margin-top: 0; }
 
 .codi-menu-section { display: grid; gap: 12px; margin: 0 0 14px; }
-#codiCharacter { display: flex; gap: 8px; padding: 0; margin: 0; border: 0; }
-#codiCharacter legend { margin-bottom: 4px; font-weight: 700; }
-#codiCharacter button {
-  flex: 1;
-  min-height: 44px;
-  padding: 5px 10px;
-  background: #122944;
-  border: 1px solid #36577b;
-  border-radius: 12px;
-  color: #d5e1f0;
-}
-#codiCharacter button[aria-pressed="true"] { background: #d4f1ff; border-color: #d4f1ff; color: #092132; font-weight: 750; }
+#codiCharacter { margin: 0; font-weight: 700; }
 body[data-view="ai"] .si-menu { color: #eaf3ff; }
 body[data-view="ai"] #uaError {
   position: absolute;
@@ -385,8 +374,6 @@ body[data-view="ai"] #uaError {
   overflow-wrap: anywhere;
 }
 #siMenu input[type="file"] { max-width: 100%; }
-#codiCharacter { flex-wrap: wrap; min-inline-size: 0; }
-#codiCharacter button { flex: 1 1 4.5em; }
 #codiMode { flex-wrap: wrap; }
 .ops .ua-chat-stream :is(.ua-hint, .ua-result p, .ua-draft dl, .ua-draft header),
 .ops .ua-choice, #siMenu .ops-btn, #siMenu select, .ops .ua-draft button {

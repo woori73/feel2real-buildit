@@ -175,31 +175,19 @@ test('키보드 높이 변화에 맞춰 입력창을 배치하고 닫은 뒤 학
   await expect(page).toHaveURL(origin + '/dashboard');
 });
 
-test('새싹 코디가 기본으로 표시되고 외형 선택과 자료 첨부가 동작한다', async ({ page }) => {
+test('새싹 코디가 고정으로 표시되고 자료 첨부가 동작한다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('f2r.codi.appearance', 'suni'));
   await openCodi(page, 390);
   const portrait = page.locator('#codiPortrait');
-  const menu = page.locator('#siMenuBtn');
-  async function checkPortrait(key) {
-    await expect(portrait).toBeVisible();
-    await expect(page.locator('#codiAvatar')).toHaveAttribute('data-look', key);
-    if (key === 'codi') {
-      await expect(page.locator('#codiAvatar')).toHaveAttribute('data-pose', 'idle');
-    } else {
-      await expect(portrait).toHaveAttribute('src', `/img/landing/home-agent-${key}.webp`);
-    }
-    await expect.poll(() => portrait.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
-  }
-  await checkPortrait('codi');
-  for (const [key, name] of [['suni', '서수니'], ['seven', '세븐'], ['codi', '새싹 코디']]) {
-    await menu.click();
-    const choice = page.locator('#codiCharacter').getByRole('button', { name });
-    await choice.click();
-    await expect(page.locator(`#codiCharacter [data-codi-look="${key}"]`)).toHaveAttribute('aria-pressed', 'true');
-    await checkPortrait(key);
-    await page.reload();
-    await page.waitForFunction(() => window.unifiedAssistant?.ready());
-    await checkPortrait(key);
-  }
+  await expect(portrait).toBeVisible();
+  await expect(page.locator('#codiAvatar')).toHaveAttribute('data-look', 'codi');
+  await expect(page.locator('#codiAvatar')).toHaveAttribute('data-pose', 'idle');
+  await expect(portrait).toHaveAttribute('src', /\/img\/agents\/codi\/idle.webp/);
+  await expect.poll(() => portrait.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+  await page.locator('#siMenuBtn').click();
+  await expect(page.locator('#codiCharacter')).toHaveText('새싹 코디');
+  await expect(page.locator('[data-codi-look]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '업무 자료 첨부' }).click();
   await expect(page.locator('#uaFile')).toBeFocused();
   await expect(page.locator('#uaUploadForm')).toBeInViewport();
@@ -717,7 +705,7 @@ test('수정 승인 중 정비 동작이 반복되고 동작 줄이기 변경은
   });
   await page.getByRole('button', { name: '승인하고 실행' }).click();
   const portrait = page.locator('#codiPortrait');
-  const selectedFile = () => portrait.evaluate(el => new URL(el.currentSrc).pathname.split('/').pop());
+  const selectedFile = () => portrait.evaluate(el => new URL(el.currentSrc || el.src, document.baseURI).pathname.split('/').pop());
   await expect.poll(selectedFile).toBe('repair-loop.webp');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(selectedFile).toBe('repair.webp');
