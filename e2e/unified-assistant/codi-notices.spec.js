@@ -119,3 +119,29 @@ test('given 오래 걸린 이전 사용량 조회 when 승인 뒤 최신 사용�
   expect(state.count()).toBe(3);
   await expect(page.locator('#noticeUsage')).toHaveText('이번 달 안내문 3건');
 });
+
+test('given 이전 외형 선택 when 앱을 열고 일곱 몸짓을 표시 then 새싹 고정·깨진 자산 없음', async ({ page }) => {
+  // given
+  const failures = [];
+  const images = [];
+  page.on('pageerror', error => failures.push(error.message));
+  page.on('response', response => {
+    if (response.status() >= 400) failures.push(response.url());
+  });
+  page.on('request', request => { if (request.resourceType() === 'image') images.push(request.url()); });
+  await page.addInitScript(() => localStorage.setItem('f2r.codi.appearance', 'seven'));
+  // when
+  await open(page);
+  // then
+  await expect(page.locator('#codiCharacter')).toHaveText('새싹 코디');
+  await expect(page.locator('#codiChat')).not.toContainText(/세븐|서수니/);
+  await expect(page.locator('[data-codi-look], #codiMenuToggle')).toHaveCount(0);
+  for (const pose of ['idle', 'input', 'read', 'work', 'write', 'result', 'error']) {
+    await page.evaluate(value => window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })), pose);
+    await expect(page.locator('#codiAvatar')).toHaveAttribute('data-look', 'codi');
+    await expect(page.locator('#codiAvatar')).toHaveAttribute('data-pose', pose);
+    await expect.poll(() => page.locator('#codiPortrait').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  }
+  expect(images.filter(url => /home-agent-(seven|suni)/.test(url))).toEqual([]);
+  expect(failures).toEqual([]);
+});

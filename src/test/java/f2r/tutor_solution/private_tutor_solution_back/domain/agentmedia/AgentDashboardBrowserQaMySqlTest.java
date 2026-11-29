@@ -178,16 +178,17 @@ class AgentDashboardBrowserQaMySqlTest {
       assertThat(input.getValue().path("grade").asText()).isEqualTo("중2");
       assertThat(input.getValue().has("schoolName")).isFalse();
 
-      // 비서를 바꿔도 대화 기록·업무 상태는 유지된다
+      // 모바일 새싹 고정 및 데스크톱 비서 전환에서 업무 상태가 유지된다
       Object before = js.executeScript("return document.getElementById('uaDrafts').children.length;");
       if (mobile) {
         driver.findElement(By.id("siMenuBtn")).click();
-        By mobileSuni = By.cssSelector("[data-codi-look='suni']");
-        wait.until(d -> d.findElement(mobileSuni).isDisplayed());
-        driver.findElement(mobileSuni).click();
-        wait.until(d -> "suni".equals(d.findElement(By.id("codiAvatar")).getDomAttribute("data-look"))
-            && Boolean.TRUE.equals(js.executeScript("var image=document.getElementById('codiPortrait');"
-                + "return image.currentSrc.endsWith('/home-agent-suni.webp') && image.naturalWidth > 0;")));
+        assertThat(text(driver, "codiCharacter")).isEqualTo("새싹 코디");
+        assertThat(driver.findElements(By.cssSelector("[data-codi-look]"))).isEmpty();
+        assertThat(driver.findElement(By.id("codiAvatar")).getDomAttribute("data-look")).isEqualTo("codi");
+        assertThat(Boolean.TRUE.equals(js.executeScript("var image=document.getElementById('codiPortrait');"
+            + "return image.currentSrc.includes('/img/agents/codi/') && image.naturalWidth > 0;"))).isTrue();
+        driver.switchTo().activeElement().sendKeys(org.openqa.selenium.Keys.ESCAPE);
+        wait.until(d -> "false".equals(d.findElement(By.id("siMenuBtn")).getDomAttribute("aria-expanded")));
       } else {
         js.executeScript("document.querySelector('[data-agent-pick=\"suni\"]').click();");
         wait.until(d -> "서수니".equals(text(driver, "agentName")));

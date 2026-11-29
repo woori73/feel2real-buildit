@@ -9,12 +9,12 @@
   <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
   <link rel="stylesheet" href="/css/unified_assistant.css">
   <link rel="stylesheet" href="/css/f2r_agent_dashboard.css?v=20261127-photos">
-  <link rel="stylesheet" href="/css/codi_mobile.css?v=matte-ui-3" media="(max-width: 1023px)">
+  <link rel="stylesheet" href="/css/codi_mobile.css?v=codi-only-1" media="(max-width: 1023px)">
   <script defer src="/js/hub_view.js?v=20261111-simple"></script>
   <script defer src="/js/codi_grading_photo.js?v=20261127-photos"></script>
-  <script defer src="/js/unified_assistant.js?v=matte-ui-3"></script>
+  <script defer src="/js/unified_assistant.js?v=codi-only-1"></script>
   <script defer src="/js/f2r_agent_clip_switch.js?v=20261025-2"></script>
-  <script defer src="/js/f2r_agent_dashboard.js?v=matte-ui-3"></script>
+  <script defer src="/js/f2r_agent_dashboard.js?v=codi-only-1"></script>
   <script defer src="/js/f2r_agent_flows.js?v=20261126-general"></script>
   <script defer src="/js/service_home_navigation.js?v=20261019-1"></script>
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
@@ -44,12 +44,7 @@
     <div class="si-menu-head"><strong>메뉴</strong><button type="button" id="siMenuClose" aria-label="메뉴 닫기">닫기</button></div>
     <div class="codi-mobile codi-menu-section">
       <a class="ops-btn" href="/dashboard">학원관리 대시보드</a>
-      <fieldset id="codiCharacter">
-        <legend>코디 외형</legend>
-        <button type="button" data-codi-look="codi" aria-pressed="true">새싹 코디</button>
-        <button type="button" data-codi-look="seven" aria-pressed="false">세븐</button>
-        <button type="button" data-codi-look="suni" aria-pressed="false">서수니</button>
-      </fieldset>
+      <p id="codiCharacter">새싹 코디</p>
       <details id="codiPosePreview">
         <summary>코디 동작 미리보기</summary>
         <label for="codiPreviewChoice">작업</label>

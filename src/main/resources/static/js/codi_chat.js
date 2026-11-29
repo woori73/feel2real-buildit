@@ -2,7 +2,6 @@
   'use strict';
 
   const conversationPath = '/api/dashboard/assistant/v1/conversation';
-  const looks = { codi: '새싹 코디', seven: '세븐', suni: '서수니' };
   const poses = {
     idle: '자유대화', input: '듣는 중', read: '메시지 확인 중', work: '답변을 생각하는 중',
     write: '답변 작성 중', result: '답변 완료', error: '연결 확인'
@@ -48,14 +47,10 @@
   const app = $('codiChat');
   const log = $('codiLog');
   const input = $('codiCommand');
-  const menu = $('codiMenu');
-  const toggle = $('codiMenuToggle');
   const status = $('codiStatus');
   const avatar = $('codiAvatar');
   const portrait = $('codiPortrait');
-  const lookKey = 'f2r.codi.appearance';
   const loginPath = '/?login=required&returnUrl=%2Fcodi';
-  let look = 'codi';
   let pose = 'idle';
   let principal = null;
   let authCheck = 0;
@@ -68,28 +63,19 @@
 
   function setPose(next) {
     pose = next;
-    avatar.dataset.look = look;
+    avatar.dataset.look = 'codi';
     avatar.dataset.pose = pose;
-    avatar.setAttribute('aria-label', looks[look] + ', ' + poses[pose]);
+    avatar.setAttribute('aria-label', '새싹 코디, ' + poses[pose]);
     $('codiPoseText').textContent = poses[pose];
-    const src = look === 'codi' ? '/img/agents/codi/' + pose + '.webp?v=matte-2' : '/img/landing/home-agent-' + look + '.webp';
+    const src = '/img/agents/codi/' + pose + '.webp?v=matte-2';
     if (portrait.getAttribute('src') !== src) portrait.src = src;
-    document.querySelectorAll('[data-codi-look]').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.codiLook === look));
-    });
+
   }
 
   function sizeInput() {
     input.style.height = 'auto';
     input.style.height = input.scrollHeight + 'px';
     $('codiSend').disabled = !authenticated || Boolean(pending) || !input.value.trim();
-  }
-
-  function setMenu(open, focusButton) {
-    menu.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    if (open) menu.querySelector('[aria-pressed=true]').focus();
-    else if (focusButton) toggle.focus();
   }
 
   function nearEnd() { return log.scrollHeight - log.clientHeight - log.scrollTop < 42; }
@@ -115,7 +101,6 @@
     log.replaceChildren();
     app.classList.remove('has-chat');
     status.replaceChildren();
-    setMenu(false);
     setPose('idle');
     sizeInput();
     syncLatest();
@@ -267,26 +252,7 @@
     }
   }
 
-  try {
-    const saved = localStorage.getItem(lookKey);
-    if (Object.hasOwn(looks, saved)) look = saved;
-  } catch (_) {}
   setPose('idle');
-  toggle.addEventListener('click', () => setMenu(menu.hidden));
-  menu.addEventListener('click', event => {
-    const choice = event.target.closest('[data-codi-look]');
-    if (!choice || !Object.hasOwn(looks, choice.dataset.codiLook)) return;
-    look = choice.dataset.codiLook;
-    try { localStorage.setItem(lookKey, look); } catch (_) {}
-    setPose(pose);
-    setMenu(false, true);
-  });
-  document.addEventListener('pointerdown', event => {
-    if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) setMenu(false);
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !menu.hidden) setMenu(false, true);
-  });
   $('codiComposer').addEventListener('submit', event => {
     event.preventDefault();
     if (composing) {

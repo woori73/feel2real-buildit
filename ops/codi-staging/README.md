@@ -51,6 +51,17 @@ RDS 장애 조치 등으로 엔드포인트의 IP가 바뀌면 `10-net.conf`의 
 - 타깃 포트는 8083, 헬스 체크는 `/actuator/health`다. 전용 HTTPS 호스트의 루트에서 JAR에 포함된 코디 화면·정적 파일·API를 함께 제공한다. 앱 진입점은 `/codi`다.
 - 8083 인바운드는 ALB 보안그룹으로 제한한다. 앱은 이 경로의 전달 헤더를 이용해 HTTPS 로그인 복귀 주소를 만든다. 스테이징 JWT 쿠키는 `STAGING_ACCESS_TOKEN`이고 Secure·HttpOnly·호스트 전용이다.
 - 서비스는 자체 상태 디렉터리와 임시 디렉터리를 사용한다. 주소 필터의 기본값은 `IPAddressDeny=any`다. 호스트별 systemd drop-in의 `[Service]`에서 ALB 노드가 사용하는 서브넷, 시험 DB 주소 및 필요한 VPC DNS 리졸버 주소만 `IPAddressAllow=`로 추가한다. 이 설정은 송수신 양쪽에 적용된다. 공유 서브넷에서는 타깃 보안그룹의 ALB 소스 제한도 필요하다. EC2의 systemd/cgroup이 해당 필터를 지원하는지 서비스 로그에서 확인한다.
-- `codi-staging` 프로필에서는 예약 작업을 등록하지 않는다. 공용 Claude·결제·MCP·출판 워커는 꺼진다. 공유 AcademyCraft의 8082 포트에는 게이트웨이 비밀을 제공하지 않아 API가 503으로 응답한다. M1 자유대화는 AcademyCraft를 호출하지 않는다.
+- `codi-staging` 프로필에서는 예약 작업을 등록하지 않는다. 공용 Claude·결제·MCP·출판 워커는 꺼진다. AcademyCraft 게이트웨이 비밀을 제공하지 않으면 학원 API는 503으로 응답한다. M1 자유대화는 AcademyCraft를 호출하지 않는다.
 
 개통 검수 시 `https://codi-staging.feel2real.co.kr/codi`에서 로그인, 새싹 마스코트와 자유대화 답변을 확인한다. 로그인 직후 쿠키와 API Origin이 스테이징 호스트 범위인지 확인한다.
+
+
+## M2 학원 업무의 AcademyCraft 연결
+
+M2-a 안내문에서 원장 권한 확인이 503이면 다음 세 조건을 확인한다.
+
+1. 같은 호스트 127.0.0.1:8082의 AcademyCraft 상류가 정상 응답한다.
+2. 상류와 코디에 동일한 32바이트 이상의 시험 게이트웨이 시크릿을 설정한다. 코디에는 전용 파일을 root:root 0600으로 준비하고 `30-academy-gateway.conf.example`을 unit drop-in으로 설치한다. 런처는 해당 systemd credential만 `ACADEMYCRAFT_GATEWAY_SECRET`으로 JVM에 전달한다. 단순히 runtime.env에 임의의 환경변수를 추가하면 허용 목록에서 제거된다.
+3. codi-env-pilot 계정의 학원 소유 연결이 실제 ACADEMY_OWNER 컨텍스트로 반환된다.
+
+이 런처 파일과 drop-in을 적용한 뒤 systemctl daemon-reload 및 codi-staging.service만 재시작한다. 현재 JAR와 APK를 사용한다. 키 원문과 요청 인증 헤더는 출력하지 않는다. 원장 컨텍스트 확인 뒤 실제 안내문 preview→승인→저장→월 사용량을 시험한다.

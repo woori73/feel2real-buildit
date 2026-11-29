@@ -15,8 +15,6 @@
   };
   var DEFAULT_AGENT = 'seven';
   var AGENT_KEY = 'f2r.dashboard.agent';
-  var CODI_LOOK_KEY = 'f2r.codi.appearance';
-  var codiLooks = { codi: '새싹 코디', seven: '세븐', suni: '서수니' };
   var VIEW_KEY = 'f2r.dashboard.view';
   var MEDIA_API = '/api/dashboard/agent-media';
   var MEDIA_BASE = '/dashboard/agent-media/';
@@ -302,15 +300,14 @@
     if (!phoneLayout.matches) return;
     var avatar = liveAvatar;
     var image = avatar.querySelector('img');
-    var isCodi = ui.codiLook === 'codi';
     var codiPose = window.unifiedAssistant?.activityPose?.();
     if (!Object.prototype.hasOwnProperty.call(codiPoseLabels, codiPose)) codiPose = 'idle';
-    avatar.dataset.look = ui.codiLook;
-    avatar.dataset.pose = isCodi ? codiPose : 'idle';
-    avatar.setAttribute('aria-label', 'F2R 코디, ' + (isCodi ? '새싹 마스코트' : codiLooks[ui.codiLook]) + ', ' + codiPoseLabels[codiPose]);
+    avatar.dataset.look = 'codi';
+    avatar.dataset.pose = codiPose;
+    avatar.setAttribute('aria-label', 'F2R 코디, ' + '새싹 마스코트' + ', ' + codiPoseLabels[codiPose]);
     positionCodi();
-    var src = isCodi ? codiPoseUrl(codiPose) : '/img/landing/home-agent-' + ui.codiLook + '.webp';
-    var loop = isCodi && motionAllowed.matches && animatedCodiPoses.has(codiPose) ? codiPoseUrl(codiPose + '-loop') : null;
+    var src = codiPoseUrl(codiPose);
+    var loop = motionAllowed.matches && animatedCodiPoses.has(codiPose) ? codiPoseUrl(codiPose + '-loop') : null;
     if (loop && image.dataset.failedLoop !== loop) {
       if (image.getAttribute('srcset') !== loop) image.setAttribute('srcset', loop);
     } else {
@@ -326,14 +323,11 @@
     var a = AGENTS[ui.agent];
     document.body.dataset.agent = a.key;
     renderMobileCharacter();
-    document.querySelectorAll('[data-codi-look]').forEach(function (button) {
-      button.setAttribute('aria-pressed', String(button.dataset.codiLook === ui.codiLook));
-    });
     $('agentName').textContent = a.name;
     $('agentCode').textContent = a.code;
     $('agentRole').textContent = a.role;
     $('speechName').textContent = a.name;
-    $('statusAgent').textContent = phoneLayout.matches ? codiLooks[ui.codiLook] : a.name + ' (' + a.code + ')';
+    $('statusAgent').textContent = phoneLayout.matches ? '새싹 코디' : a.name + ' (' + a.code + ')';
     // 얼굴 이미지는 서버가 자료가 있다고 알려준 경우에만 요청한다(없는 자료 요청 → 깨진 이미지·콘솔 오류 방지).
     portrait($('agentMiniImg'), a.key, $('agentMini'));
     document.querySelectorAll('[data-agent-pick]').forEach(function (b) {
@@ -573,7 +567,7 @@
     if (scrim) scrim.addEventListener('click', function () { set(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
     menu.addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('[data-view-btn],[data-welcome-again],[data-agent-pick],[data-codi-look],[data-flow],#uaResume')) set(false);
+      if (e.target.closest && e.target.closest('[data-view-btn],[data-welcome-again],[data-agent-pick],[data-flow],#uaResume')) set(false);
     });
   }
 
@@ -636,13 +630,7 @@
       sizeInput();
       scheduleViewport();
     });
-    document.querySelectorAll('[data-codi-look]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        ui.codiLook = button.dataset.codiLook;
-        store.set(CODI_LOOK_KEY, ui.codiLook);
-        renderAgent();
-      });
-    });
+
     var preview = $('codiPosePreview');
     function updatePreview() {
       var img = $('codiPreviewImage');
@@ -666,7 +654,7 @@
         return;
       }
       var idle = codiPoseUrl('idle');
-      if (ui.codiLook === 'codi' && this.getAttribute('src') !== idle) this.src = idle;
+      if (this.getAttribute('src') !== idle) this.src = idle;
       else this.hidden = true;
     });
     $('codiAttach').addEventListener('click', function () {
@@ -719,8 +707,7 @@
   function init() {
     if (!$('agentStage') || typeof MutationObserver === 'undefined') return;
     ui.agent = pickAgent(store.get(AGENT_KEY));
-    var savedLook = store.get(CODI_LOOK_KEY);
-    ui.codiLook = Object.prototype.hasOwnProperty.call(codiLooks, savedLook) ? savedLook : 'codi';
+
     // 해시가 없으면 화면의 기본 보기(AI 업무 비서 화면은 data-default-view="ai")를 연다.
     setView(pickView(location.hash || (document.body.dataset.defaultView ? '#' + document.body.dataset.defaultView : ''), store.get(VIEW_KEY)));
     renderServices();

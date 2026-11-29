@@ -7,25 +7,14 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=m2-notice-1">
-  <script defer src="/js/codi_chat.js?v=m2-notice-1"></script>
-  <script defer src="/js/codi_notices.js?v=m2-notice-1"></script>
+  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-only-1">
+  <script defer src="/js/codi_chat.js?v=codi-only-1"></script>
+  <script defer src="/js/codi_notices.js?v=codi-only-1"></script>
 </head>
 <body>
   <main id="codiChat">
     <header class="codi-bar">
       <h1><span>F2R</span> 코디</h1>
-      <button type="button" id="codiMenuToggle" aria-label="캐릭터 메뉴" aria-expanded="false" aria-controls="codiMenu">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
-      </button>
-      <div id="codiMenu" hidden>
-        <fieldset>
-          <legend>캐릭터 선택</legend>
-          <button type="button" data-codi-look="codi" aria-pressed="true">새싹 코디</button>
-          <button type="button" data-codi-look="seven" aria-pressed="false">세븐</button>
-          <button type="button" data-codi-look="suni" aria-pressed="false">서수니</button>
-        </fieldset>
-      </div>
     </header>
     <section id="codiPresence" aria-label="코디 자유대화">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
@@ -72,6 +61,10 @@
       </form>
       <p id="codiPrivacy">개인정보와 학원 업무 자료는 입력하지 마세요.</p>
     </footer>
+    <div id="codiCharacter" aria-label="앱 캐릭터">
+      <img src="/img/agents/codi/idle.webp?v=matte-2" width="28" height="28" alt="">
+      <span>새싹 코디</span>
+    </div>
   </main>
 </body>
 </html>
