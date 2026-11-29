@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.Parent
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,6 +29,10 @@ public class CodiWorkAgent {
   private record Student(long id, String ref) {}
   private static final Duration TTL = Duration.ofMinutes(30);
   private static final JsonMapper JSON = JsonMapper.builder().build();
+  // Model prose is not an execution receipt. Conservatively suppress completion claims without a verified tool result.
+  private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
+      "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
+          + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
   private final ParentNoticeService notices;
   private final DashboardAttendanceService attendance;
   private final CodiAgentModel model;
@@ -147,7 +152,9 @@ public class CodiWorkAgent {
           String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
               .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
           if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
-          String message = "공식 기록 변경 없음\n" + text;
+          String message = UNVERIFIED_COMPLETION.matcher(text).find()
+              ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
+              : "공식 기록 변경 없음\n" + text;
           messages.add(CodiAgentModel.Turn.text("assistant", message));
           return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
         }

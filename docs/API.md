@@ -5851,7 +5851,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
-- 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다.
+- 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.
 - 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
 - 검색에서 여러 사업체·학생이 나오면 루프를 멈추고 사람의 후보 버튼을 요구한다. 모델이 올바른 학생 ID를 알아도 직접 선택할 수 없다. 선택된 학생의 서버 보관 studentRef를 기존 P1-A 검증에 전달한다.
 - 출결 도구는 기존 DashboardAttendanceService의 draft/confirm/undo·권한·쓰기 스위치·planHash·중복 잠금·10분 superseded 취소를 재사용한다. 안내문 도구는 승인 전 메모리에만 초안을 보관한다. APPROVE 행동과 일치하는 카드만 기존 ParentNoticeService DASHBOARD 저장·Phase 1 계량으로 확정한다. 안내문 saveForAcademy·monthlyConfirmedForAcademy는 저장/조회 시점의 기본 학원도 대화 범위와 대조하여 모델 응답 중 학원 변경을 거절한다. 모델이 confirm/undo를 임의 호출하거나 다른 카드 ID를 대입하면 쓰기 없이 거절한다. 승인 후 모델을 다시 호출하지 않고 실제 서버 결과를 표시한다.

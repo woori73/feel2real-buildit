@@ -310,4 +310,15 @@ class CodiWorkAgentTest {
     verify(attendance,never()).confirm(any(),any());
   }
 
+  @Test void givenModelHallucinatesCompletionWithoutTool_whenReplying_thenNoRecordedClaimOrReceipt() {
+    // given
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("민수 결석을 기록했습니다. 안내문도 저장 완료했습니다.")));
+    // when
+    var answer=agent.send(owner,message(null,"민수 결석"));
+    // then
+    assertThat(answer.message()).contains("확인한 기록 변경이 없습니다").doesNotContain("기록했습니다","저장 완료");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance,never()).confirm(any(),any()); verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+
 }
