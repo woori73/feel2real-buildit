@@ -4,7 +4,6 @@ import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.models.messages.*;
 import tools.jackson.databind.ObjectMapper;
-import f2r.tutor_solution.private_tutor_solution_back.config.DemoFeatureDisabledException;
 import f2r.tutor_solution.private_tutor_solution_back.domain.conversation.dto.ConversationMetadata;
 import f2r.tutor_solution.private_tutor_solution_back.domain.conversation.entity.Conversation;
 import f2r.tutor_solution.private_tutor_solution_back.domain.conversation.entity.ConversationMessage;

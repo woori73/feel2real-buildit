@@ -147,6 +147,31 @@ class ParentNoticeMeteringMySqlTest {
     assertThat(number("SELECT COALESCE(SUM(reserved_qty),0) FROM codi_usage_counter")).isZero();
   }
 
+  @Test void givenAppNotice_whenPreviewThenOwnerApprovesAndRetries_thenOneDraftAndOneMonthlyUse() {
+    // given
+    var composer = mock(ParentNoticeComposer.class);
+    when(composer.compose("금요일 휴원 안내")).thenReturn(new ParentNoticeComposer.Content("휴원 안내", "금요일은 휴원합니다."));
+    var budget = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AssistantModelBudget.class);
+    when(budget.tryAcquire(OWNER.userId())).thenReturn(true);
+    var controller = new ParentNoticeController(notices, composer, budget);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "allowedOrigins", java.util.List.of("https://codi.example"));
+    // when
+    var preview = controller.preview(OWNER, "https://codi.example",
+        new ParentNoticeController.ComposeRequest("금요일 휴원 안내")).getBody();
+    // then
+    assertThat(number("SELECT COUNT(*) FROM parent_notice_drafts")).isZero();
+    assertThat(notices.monthlyConfirmed(OWNER)).isZero();
+    // when the owner explicitly approves, and retries the same payload
+    var approved = new ParentNoticeService.Request(preview.requestId(), ParentNoticeService.Kind.NOTICE, preview.title(), preview.body());
+    var first = controller.save(OWNER, "https://codi.example", approved).getBody();
+    var retry = controller.save(OWNER, "https://codi.example", approved).getBody();
+    // then
+    assertThat(retry.id()).isEqualTo(first.id());
+    assertThat(number("SELECT COUNT(*) FROM parent_notice_drafts")).isEqualTo(1);
+    assertThat(number("SELECT COUNT(*) FROM codi_task_ledger WHERE channel='DASHBOARD'")).isEqualTo(1);
+    assertThat(controller.monthlyConfirmed(OWNER).getBody().monthlyConfirmed()).isEqualTo(1);
+  }
+
   @Test void repeatedMcpSaveAndListingCountExactlyOneResult() {
     // given
     var request = notice();
