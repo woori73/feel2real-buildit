@@ -5,15 +5,16 @@ const root = path.resolve(__dirname, '../../src/main/resources');
 const origin = 'http://localhost:8080';
 async function open(page, options = {}) {
   const calls = [], general = [], cached = new Map();
-  let rows = 0, count = 2, cancelled = false, selected = 'a', lost = false, kind = options.notice ? 'NOTICE' : 'ATTENDANCE';
+  let rows = 0, count = 2, cancelled = false, selected = 'a', lost = false, kind = options.grading ? 'GRADING' : options.notice ? 'NOTICE' : 'ATTENDANCE';
   let release; const held = new Promise(resolve => { release = resolve; });
   const token = '03bfd18c-7d0e-4b91-b8be-4b68d2f694ea';
-  const summary = () => kind === 'NOTICE' ? '금요일 휴원 안내\n금요일은 휴원합니다.' : '김○수 · ' + (selected === 'b' ? '3학년 · B반' : '2학년 · A반') + '\n결석 · 2026-11-29T15:00 (한국 시간)';
+  const summary = () => kind === 'GRADING' ? '김○수 · 3학년 · B반 · 영어\n틀린 문항\n2번 · 문법 · 주어·동사 불일치'
+    : kind === 'NOTICE' ? '금요일 휴원 안내\n금요일은 휴원합니다.' : '김○수 · ' + (selected === 'b' ? '3학년 · B반' : '2학년 · A반') + '\n결석 · 2026-11-29T15:00 (한국 시간)';
   const card = status => ({ id:'draft-one', type:kind, summary:summary(), choices:[], status, undoable:kind === 'ATTENDANCE' && status === 'completed' });
   const choices = business => ({ id:business ? 'choose-business' : 'choose-student', type:business ? 'SELECT_BUSINESS' : 'SELECT_STUDENT',
     summary:business ? '사업체를 골라 주세요.' : '학년과 반으로 골라 주세요.', status:'choice_required',
     choices:business ? [{ id:'biz-a', label:'가명 A학원' },{ id:'biz-b', label:'가명 B학원' }] : [{ id:'a',label:'김○수 · 2학년 · A반' },{ id:'b',label:'김○수 · 3학년 · B반' }] });
-  await page.setViewportSize({ width:360, height:780 });
+  await page.setViewportSize({ width:options.width || 360, height:options.height || 780 });
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
@@ -21,6 +22,10 @@ async function open(page, options = {}) {
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
     if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:'TUTOR' } });
     if (url.pathname === '/api/dashboard/codi-agent/conversation') {
+      if (options.grading && request.headers()['content-type']?.startsWith('multipart/form-data')) {
+        calls.push({ multipart:request.postData() });
+        return route.fulfill({ json:{ conversationId:token, message:'학생을 선택해 주세요.', cards:[choices(false)] } });
+      }
       const data = request.postDataJSON(); calls.push(data);
       if (options.denied) return route.fulfill({ status:403,json:{} });
       if (options.expired && data.action?.type === 'UNDO') return route.fulfill({ status:409,json:{} });
@@ -35,7 +40,7 @@ async function open(page, options = {}) {
       else if (data.action.type === 'SELECT_STUDENT') { selected = data.action.choiceId; answer.cards = [card('review_required')]; }
       else if (data.action.type === 'APPROVE') {
         if (rows === 0) { rows = 1; if (kind === 'NOTICE') count++; }
-        answer.message = options.duplicate ? '같은 날짜 출결이 이미 있어 추가 기록하지 않았습니다.' : kind === 'NOTICE' ? '승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.' : '출결을 기록했습니다.';
+        answer.message = options.duplicate ? '같은 날짜 출결이 이미 있어 추가 기록하지 않았습니다.' : kind === 'NOTICE' ? '승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.' : kind === 'GRADING' ? '승인한 채점을 학생부에 저장했습니다.' : '출결을 기록했습니다.';
         answer.cards = [card(options.duplicate ? 'ALREADY_RECORDED' : 'completed')];
         if (kind === 'NOTICE') answer.monthlyConfirmed = count;
       } else if (data.action.type === 'UNDO') { cancelled = true; answer.message = '출결 기록을 취소했습니다.'; answer.cards = [card('cancelled')]; }

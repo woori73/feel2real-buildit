@@ -47,6 +47,7 @@ class CoordinatorMySqlTest {
 
   @Autowired CoordinatorService service;
   @Autowired DashboardAttendanceService dashboard;
+  @Autowired DashboardGradingService grading;
   @Autowired ParentNoticeService notices;
   @Autowired CoordJobRepository jobs;
   @Autowired EasyStudentRepository students;
@@ -71,13 +72,47 @@ class CoordinatorMySqlTest {
   }
 
   @Test
+  void givenMaskedGradingDraft_whenApprovedTwiceAndSameEventIsSubmitted_thenAttributionAndWeaknessAreWrittenOnce() {
+    // given
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("시연채점김민수");
+    var candidate = (Map<?, ?>) ((List<?>) dashboard.search(ADMIN,
+        new DashboardAttendanceService.Search(bid, "시연채점김민수")).get("matches")).getFirst();
+    String ref = (String) candidate.get("studentRef");
+    Long academy = notices.ownerAcademyId(ADMIN);
+    var analysis = new DashboardGradingService.Analysis("영어", 5, 4,
+        List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem(
+            "2", "주어·동사 일치", "복수 주어에 단수 동사를 사용했습니다.")), "첨부 정답지", null, null);
+
+    // when
+    var plan = grading.preview(ADMIN, academy, bid, sid, ref, UUID.randomUUID(), analysis);
+    assertThat(plan.summary()).contains("영어", "2번").doesNotContain("시연채점김민수");
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Integer.class, sid)).isZero();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_student_weakness_notes WHERE student_id=?", Integer.class, sid)).isZero();
+    var receipt = grading.confirm(ADMIN, plan);
+    var replay = grading.confirm(ADMIN, plan);
+    var duplicate = grading.confirm(ADMIN, grading.preview(ADMIN, academy, bid, sid, ref, UUID.randomUUID(), analysis));
+
+    // then
+    assertThat(replay).isEqualTo(receipt);
+    assertThat(duplicate.gradingId()).isEqualTo(receipt.gradingId());
+    assertThat(duplicate.reused()).isTrue();
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=? AND business_id=? AND source='DASHBOARD'",
+        Integer.class, sid, bid)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_student_weakness_notes WHERE student_id=? AND business_id=?",
+        Integer.class, sid, bid)).isEqualTo(1);
+  }
+
+  @Test
   void givenWorkAgentAndRealMysql_whenHumanChoosesApprovesRetriesUndoes_thenExactOneRowAndPreservedHistory() {
     // given: only Claude intent/tool selection is mocked; ownership services and transactional F2R execution are real.
     Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
     Long first = student("에이전트동명이인"), second = student("에이전트동명이인");
     var model = org.mockito.Mockito.mock(CodiAgentModel.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,dashboard,model,budget);
+    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null);
     var firstResponse = dashboard.search(ADMIN,new DashboardAttendanceService.Search(null,"에이전트동명이인"));
     // Local ADMIN sees multiple businesses: the agent must first require an explicit business choice.
     org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))

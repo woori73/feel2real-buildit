@@ -1,0 +1,146 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardGradingService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.image.ImageSanitizer;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+class CodiPhotoGradingTest {
+  private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(9L, "owner", "TUTOR");
+  private final ParentNoticeService notices = mock(ParentNoticeService.class);
+  private final DashboardAttendanceService students = mock(DashboardAttendanceService.class);
+  private final DashboardGradingService records = mock(DashboardGradingService.class);
+  private final CodiAgentModel model = mock(CodiAgentModel.class);
+  private final CodiGradingVision.Model vision = mock(CodiGradingVision.Model.class);
+  private final CodiWorkAgent agent = new CodiWorkAgent(notices, students, model,
+      new AssistantModelBudget(20, 20, 3), records, vision);
+  private final CodiGradingPhotos photos = new CodiGradingPhotos(
+      List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
+
+  @Test
+  void givenDuplicateNames_whenOwnerSelectsThenApprovesAndRetries_thenOnlySelectedStudentIsSaved() {
+    // given
+    when(notices.ownerAcademyId(owner)).thenReturn(1L);
+    when(students.search(owner, new DashboardAttendanceService.Search(null, "김민수"))).thenReturn(Map.of(
+        "businessId", 2L, "matches", List.of(candidate(10, 2), candidate(11, 3))));
+    when(records.answerKey(owner, 1L, 2L, 11L, "ref-11", null)).thenReturn(Map.of());
+    when(vision.grade(photos, Map.of())).thenReturn(result("DIRECT"));
+    when(records.preview(eq(owner), eq(1L), eq(2L), eq(11L), eq("ref-11"), any(), any()))
+        .thenAnswer(invocation -> new DashboardGradingService.Plan(1L, 2L, 11L, "ref-11",
+            invocation.getArgument(5), LocalDate.of(2026, 12, 1), invocation.getArgument(6), "김○수 · 3학년 · 2번"));
+    when(records.confirm(eq(owner), any())).thenReturn(new DashboardGradingService.Receipt(123L, false));
+
+    // when
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점", null);
+    var choice = agent.send(owner, request, photos).cards().getFirst();
+    assertThat(choice.choices()).extracting(CodiWorkAgent.Choice::label)
+        .allSatisfy(label -> assertThat(label).contains("김○수").doesNotContain("김민수"));
+    verifyNoInteractions(vision, records);
+    assertThatThrownBy(() -> agent.send(owner, request, new CodiGradingPhotos(photos.items(), "different")))
+        .isInstanceOf(ResponseStatusException.class);
+    var selected = agent.send(owner, action(request.requestId(), "SELECT_STUDENT", choice.id(), choice.choices().getLast().id()));
+    var card = selected.cards().getFirst();
+    assertThat(card.status()).isEqualTo("review_required");
+    assertThat(card.summary()).doesNotContain("김민수");
+    verify(records, never()).confirm(any(), any());
+    var approve = action(request.requestId(), "APPROVE", card.id(), null);
+
+    // then
+    var receipt = agent.send(owner, approve);
+    assertThat(receipt.cards().getFirst().status()).isEqualTo("completed");
+    assertThat(agent.send(owner, action(request.requestId(), "APPROVE", card.id(), null))).isEqualTo(receipt);
+    verify(records, times(1)).confirm(eq(owner), argThat(plan -> plan.student().equals(11L)));
+    verify(model, never()).workReply(any(), anyInt(), any());
+  }
+
+  @Test
+  void givenPrintedExamCode_whenNoAnswerSheet_thenUseOnlyTheExistingMatchingWikiKey() {
+    // given
+    when(notices.ownerAcademyId(owner)).thenReturn(1L);
+    when(students.search(owner, new DashboardAttendanceService.Search(null, "김민수"))).thenReturn(Map.of(
+        "businessId", 2L, "matches", List.of(candidate(11, 3))));
+    Map<String,Object> wiki = Map.of("examCode", "exam-1", "questions", List.of(Map.of("no", 2, "answer", "③")));
+    when(records.answerKey(owner, 1L, 2L, 11L, "ref-11", null)).thenReturn(Map.of());
+    when(records.answerKey(owner, 1L, 2L, 11L, "ref-11", "exam-1")).thenReturn(wiki);
+    when(vision.grade(photos, Map.of())).thenReturn(Map.of("source", "INSUFFICIENT", "examCodeCandidate", "exam-1"));
+    when(vision.grade(photos, wiki)).thenReturn(result("WIKI"));
+    when(records.preview(eq(owner), eq(1L), eq(2L), eq(11L), eq("ref-11"), any(), any()))
+        .thenAnswer(invocation -> {
+          DashboardGradingService.Analysis analysis = invocation.getArgument(6);
+          return new DashboardGradingService.Plan(1L, 2L, 11L, "ref-11", invocation.getArgument(5),
+              LocalDate.of(2026, 12, 1), analysis, analysis.evidence());
+        });
+
+    // when / then
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점", null), photos);
+    assertThat(answer.cards().getFirst().summary()).isEqualTo("디지털 내신 Wiki (exam-1)");
+    verify(records, never()).confirm(any(), any());
+  }
+
+  @Test
+  void givenUnreadableAndConflictingItems_whenValidatingAnalysis_thenDiscardUncertainNumbersAndScore() {
+    // given
+    var response = new LinkedHashMap<>(result("KEY"));
+    response.put("reviewNumbers", List.of("2"));
+    response.put("unreadableNumbers", true);
+    response.put("wrong", List.of(Map.of("no", "2", "topic", "어휘", "reason", "확인 필요"),
+        Map.of("no", "3", "topic", "문법", "reason", "김민수 수 일치 오류")));
+
+    // when / then
+    var analysis = CodiGradingVision.analysis(response, true, null, "김민수");
+    assertThat(analysis.total()).isNull();
+    assertThat(analysis.wrong()).singleElement().satisfies(item -> {
+      assertThat(item.no()).isEqualTo("3");
+      assertThat(item.reason()).doesNotContain("김민수");
+    });
+    assertThat(analysis.review()).contains("번호를 읽을 수 없는", "2번");
+    assertThatThrownBy(() -> CodiGradingVision.analysis(result("DIRECT"), true, null, "김민수"))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenPhotoUpload_whenDecoded_thenRealMimeIsReencodedAndFakeImageIsRejected() throws Exception {
+    // given / when
+    var stream = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", stream);
+    var valid = new MockMultipartFile("answer", "private-name.png", "image/png", stream.toByteArray());
+    var sanitized = CodiGradingPhotos.read(new ImageSanitizer(), valid, null, null);
+
+    // then
+    assertThat(sanitized.items().getFirst().jpeg()).startsWith((byte) 0xff, (byte) 0xd8);
+    assertThat(sanitized.toString()).doesNotContain("private-name");
+    assertThatThrownBy(() -> CodiGradingPhotos.read(new ImageSanitizer(),
+        new MockMultipartFile("answer", "fake.jpg", "image/jpeg", "not a real image".getBytes()), null, null))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  private static Map<String, Object> candidate(long id, int grade) {
+    return Map.of("studentId", id, "studentRef", "ref-" + id, "displayName", "김○수", "grade", grade, "classes", List.of("A반"));
+  }
+
+  private static Map<String, Object> result(String source) {
+    return Map.of("source", source, "subject", "영어", "total", 3, "correct", 2, "matchesWiki", true,
+        "wrong", List.of(Map.of("no", "2", "topic", "문법", "reason", "주어와 동사의 수가 맞지 않습니다.")),
+        "reviewNumbers", List.of(), "unreadableNumbers", false);
+  }
+
+  private static CodiWorkAgent.Request action(UUID token, String action, String card, String choice) {
+    return new CodiWorkAgent.Request(UUID.randomUUID(), token, null, new CodiWorkAgent.Action(action, card, choice));
+  }
+}

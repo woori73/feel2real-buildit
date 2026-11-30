@@ -52,4 +52,40 @@ class CodiAgentTransportTest {
       assertThat(request.toString()).doesNotContain("web_search", "API_KEY");
     } finally { client.close(); server.stop(0); }
   }
+
+  @Test void givenGradingImages_whenCallingSdk_thenImagesAreCachedAndNoWriteToolsOrRosterAreSent() throws Exception {
+    // given: the provider is replaced only at the HTTP transport.
+    var mapper = new ObjectMapper();
+    var captured = new AtomicReference<JsonNode>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/v1/messages", exchange -> {
+      captured.set(mapper.readTree(exchange.getRequestBody()));
+      byte[] bytes = """
+          {"id":"msg_grade","type":"message","role":"assistant","model":"claude-sonnet-4-6",
+          "content":[{"type":"tool_use","id":"grade_1","name":"report_grading_analysis","input":{"source":"KEY",
+          "wrong":[],"reviewNumbers":[],"unreadableNumbers":false}}],
+          "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
+          """.getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, bytes.length);
+      try (var output = exchange.getResponseBody()) { output.write(bytes); }
+    });
+    server.start();
+    try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-sonnet-4-6")) {
+      var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[]{1}),
+          new CodiGradingPhotos.Photo("정답지", new byte[]{2})), "digest");
+
+      // when / then
+      assertThat(engine.grade(photos, Map.of())).containsEntry("source", "KEY");
+      var request = captured.get();
+      assertThat(request.at("/messages/0/content/1/source/media_type").asText()).isEqualTo("image/jpeg");
+      assertThat(request.at("/messages/0/content/3/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(request.path("tools").size()).isEqualTo(1);
+      assertThat(request.at("/tool_choice/name").asText()).isEqualTo("report_grading_analysis");
+      assertThat(request.toString()).doesNotContain("studentId", "studentRef", "f2r_confirm", "web_search");
+    } finally {
+      server.stop(0);
+    }
+  }
 }

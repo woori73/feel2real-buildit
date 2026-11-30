@@ -74,6 +74,16 @@ public class CoordStudentIdentity {
     return describe(bid, repo.findById(id).orElseThrow(CoordStudentIdentity::missing));
   }
 
+  Candidate requireCurrentSelection(Long bid, Long studentId, String ref, boolean linkedOnly) {
+    EasyStudent student = repo.findById(studentId).orElseThrow(CoordStudentIdentity::missing);
+    var memberships = classes(bid, List.of(studentId), linkedOnly);
+    if (!memberships.containsKey(studentId)) throw missing();
+    Candidate current = candidate(bid, student, memberships.get(studentId));
+    if (ref == null || !MessageDigest.isEqual(current.studentRef().getBytes(StandardCharsets.UTF_8),
+        ref.getBytes(StandardCharsets.UTF_8))) throw missing();
+    return current;
+  }
+
   public Candidate describe(Long bid, EasyStudent student) {
     var classes = classes(bid, List.of(student.getStudentId()));
     if (!classes.containsKey(student.getStudentId())) throw missing();

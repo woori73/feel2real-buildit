@@ -277,10 +277,7 @@ public class CoordRecordActions implements CoordActions {
       }
       var saved = p.hasNonNull("gradingId")
           ? gradingEvents.reuseReviewed(key, p.get("gradingId").asLong())
-          : gradingEvents.createOnce(key, () -> records.createGrading(bid, sid, new GradingForm(
-          p.hasNonNull("lessonRecordId") ? p.get("lessonRecordId").asLong() : null, str(p, "gradedOn"),
-          str(p, "subjectArea"), str(p, "material"), p.hasNonNull("totalCount") ? p.get("totalCount").asInt() : null,
-          p.hasNonNull("correctCount") ? p.get("correctCount").asInt() : null, wrong, str(p, "feedback"), "GRADED"), "MCP").gradingId());
+          : gradingEvents.createOnce(key, () -> createApprovedGrading(bid, sid, p, wrong));
       if (saved.reused()) r.putAll(gradingEvents.bound(bid, sid, saved.gradingId()));
       r.put("gradingId", saved.gradingId());
       r.put("reused", saved.reused());
@@ -291,6 +288,23 @@ public class CoordRecordActions implements CoordActions {
     throw new IllegalArgumentException("알 수 없는 작업입니다: " + kind);
   }
 
+  private long createApprovedGrading(Long bid, Long sid, JsonNode plan, List<WrongItem> wrong) {
+    boolean dashboard = plan.hasNonNull("dashboardGradingApproval");
+    String source = dashboard ? "DASHBOARD" : "MCP";
+    long gradingId = records.createGrading(bid, sid, new GradingForm(
+        plan.hasNonNull("lessonRecordId") ? plan.get("lessonRecordId").asLong() : null, str(plan, "gradedOn"),
+        str(plan, "subjectArea"), str(plan, "material"), plan.hasNonNull("totalCount") ? plan.get("totalCount").asInt() : null,
+        plan.hasNonNull("correctCount") ? plan.get("correctCount").asInt() : null,
+        wrong, str(plan, "feedback"), "GRADED"), source).gradingId();
+    if (dashboard && !wrong.isEmpty()) {
+      var topics = wrong.stream().map(WrongItem::topic).distinct().limit(30)
+          .map(topic -> new EasyLessonRecordService.WeaknessTopic(topic, "MEDIUM", "채점 #" + gradingId))
+          .toList();
+      records.saveWeakness(bid, sid, "승인한 채점에서 확인한 오답 유형", topics, source);
+    }
+    return gradingId;
+  }
+
   @Override
   public void undo(String kind, JsonNode plan, JsonNode result) {
     Long bid = plan.get("businessId").asLong();
@@ -299,6 +313,9 @@ public class CoordRecordActions implements CoordActions {
       return;
     }
     if (GRADING_RECORD.equals(kind)) {
+      if (plan.hasNonNull("dashboardGradingApproval")) {
+        throw new IllegalStateException("코디에서 승인한 채점은 학생부 화면에서 정정해 주세요.");
+      }
       // A reused job owns no grading row to delete. Pre-migration jobs did create their own row.
       if (!result.path("reused").asBoolean(false)) records.deleteGrading(bid, result.get("gradingId").asLong());
       return;
