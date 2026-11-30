@@ -583,4 +583,14 @@ class UserServiceTest {
     assertThat(service.login(new f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.request.LoginRequest("new-temp", "pw"))
         .passwordChangeRequired()).isTrue();
   }
+  @Test
+  void givenMissingOrMalformedEmail_whenSignup_thenRejectBeforeSaving() {
+    // given / when / then
+    for (String email : new String[] {null, "", "invalid", "a@b.com\r\nBcc:other@b.com"}) {
+      var request = new CreateTutorRequest("newtutor", "password123", "강사", "새강사", email, null);
+      assertThatThrownBy(() -> service.createTutor(request)).hasMessageContaining("이메일");
+    }
+    verify(userRepository, never()).save(org.mockito.ArgumentMatchers.any());
+  }
+
 }

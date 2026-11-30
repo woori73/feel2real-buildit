@@ -123,7 +123,7 @@ app:
     # prefix는 모든 키 앞에 붙는 폴더. 한 버킷을 여러 환경(dev/staging/prd)이 공유할 때 분리용.
     key-prefix: ${S3_KEY_PREFIX:prd}
   password-reset:
-    # SMTP 발송 전까지 운영도 dev/stg와 동일하게 임시 비밀번호 직접 리셋을 사용한다.
+    # 가입 이메일로 임시 비밀번호를 자동 발송한다. SMTP 실패는 기존 비밀번호를 유지한다.
     log-reset-link: ${PASSWORD_RESET_LOG_LINK:false}
     temporary-direct-reset: ${PASSWORD_RESET_TEMPORARY_DIRECT_RESET:true}
   jwt:

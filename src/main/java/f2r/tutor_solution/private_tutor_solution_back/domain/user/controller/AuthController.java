@@ -98,8 +98,8 @@ public class AuthController {
             HttpServletRequest servletRequest) {
         PasswordResetTokenResult result = passwordResetService.requestReset(
                 request.loginId(), request.email(), baseUrl(servletRequest));
-        return ResponseEntity.ok(new PasswordResetRequestResponse(
-                result.email(), result.temporaryPassword()));
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new PasswordResetRequestResponse(result.email(), null));
     }
 
     @PostMapping("/password-reset/confirm")
