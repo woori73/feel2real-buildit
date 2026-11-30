@@ -75,8 +75,9 @@
     </div>
 
     <div class="form-group">
-      <label for="email">이메일</label>
-      <input type="email" id="email" placeholder="example@domain.com">
+      <label for="email">이메일 *</label>
+      <input type="email" id="email" placeholder="example@domain.com" maxlength="100" autocomplete="email" required>
+        <p class="field-note">비밀번호를 잊으면 이 이메일로 자동 발송됩니다.</p>
       <p class="field-hint">선택 — 분석 완료 등 알림 수신</p>
     </div>
 
@@ -148,8 +149,9 @@
         <p class="field-hint">한글/영문/숫자/공백/_/- 2~20자, 중복 가능</p>
       </div>
       <div class="form-group">
-        <label for="t_email">이메일</label>
-        <input type="email" id="t_email" placeholder="example@domain.com">
+        <label for="t_email">이메일 *</label>
+        <input type="email" id="t_email" placeholder="example@domain.com" maxlength="100" autocomplete="email" required>
+        <p class="field-note">비밀번호를 잊으면 이 이메일로 자동 발송됩니다.</p>
       </div>
       <div class="form-group">
         <label for="t_phone">연락처</label>
@@ -278,8 +280,12 @@
       const email = document.getElementById('t_email').value.trim();
       const phone = document.getElementById('t_phone').value.replace(/\D/g, '');
 
-      if (!loginId || !password || !passwordConfirm || !name || !nickname) {
+      if (!loginId || !password || !passwordConfirm || !name || !nickname || !email) {
         showError('필수 항목(*)을 모두 입력해 주세요.');
+        return;
+      }
+      if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('비밀번호를 받을 이메일을 올바르게 입력해 주세요.');
         return;
       }
       if (!isValidNickname(nickname)) {
@@ -363,8 +369,12 @@
       const parentPhone  = document.getElementById('parentPhone').value.replace(/\D/g, '');
 
       // 검증
-      if (!loginId || !password || !passwordConfirm || !name || !nickname || !schoolName || !grade) {
+      if (!loginId || !password || !passwordConfirm || !name || !nickname || !schoolName || !grade || !email) {
         showError('필수 항목(*)을 모두 입력해 주세요.');
+        return;
+      }
+      if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('비밀번호를 받을 이메일을 올바르게 입력해 주세요.');
         return;
       }
       if (!isValidNickname(nickname)) {

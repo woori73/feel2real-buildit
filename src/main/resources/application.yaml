@@ -58,6 +58,14 @@ chart:
   re-research-cron: ${CHART_RE_RESEARCH_CRON:0 15 3 * * *}
 
 app:
+  account-mail:
+    host: ${ACCOUNT_MAIL_HOST:${NEWSTART_SMTP_HOST:}}
+    port: ${ACCOUNT_MAIL_PORT:${NEWSTART_SMTP_PORT:587}}
+    username: ${ACCOUNT_MAIL_USER:${NEWSTART_SMTP_USER:}}
+    password: ${ACCOUNT_MAIL_PASSWORD:${NEWSTART_SMTP_PASSWORD:}}
+    starttls: ${ACCOUNT_MAIL_STARTTLS:true}
+    ssl: ${ACCOUNT_MAIL_SSL:false}
+    from: ${ACCOUNT_MAIL_FROM:${NEWSTART_ALERT_FROM:${ACCOUNT_MAIL_USER:${NEWSTART_SMTP_USER:}}}}
   payment:
     # 수강료 청구 링크·입금 자동 대조(docs/easy/payment/TUITION_PAYMENT_DESIGN.md). 기본 꺼짐 — 운영에서는 켜지 않는다.
     # 꺼져 있으면 /pay/** 와 /api/admin/easy/billing/**(status 제외)는 404다.

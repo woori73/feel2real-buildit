@@ -860,69 +860,32 @@ LMS 주소가 성립하지 않는다(404).
 
 ### ✅ POST /api/auth/password-reset/request
 
-- 목적: 아이디와 가입 이메일을 함께 확인한 뒤 해당 계정 비밀번호를 임시 비밀번호로 재설정한다. SMTP 발송은 현재 우선순위에서 제외되어 있으며, 운영 포함 모든 환경 기본 임시 모드에서는 **회원마다 다른 무작위 임시 비밀번호(10자, 0·O·o·1·l·I 제외)**로 직접 변경한다(V1118, 2026-11-16 — 이전 고정값 `reset1234`는 폐지). 임시 비밀번호는 72시간 유효하고, 로그인하면 `/account/password-change`에서 새 비밀번호를 정해야 한다.
-- 현재 사용처:
-  - `templates/auth/password_reset_request.html`
-- 향후 사용 가능성:
-  - React client
-- 인증/권한: public.
-- Request:
-  - JSON body:
-    ```json
-    {
-      "loginId": "student01",
-      "email": "student@example.com"
-    }
-    ```
-- Response:
-  - 성공: `200 OK`
-    ```json
-    {
-      "email": "student@example.com",
-      "temporaryPassword": "Hk7mPq2xRt"
-    }
-    ```
-  - 실패: `400 text/plain`
-    - `아이디를 입력해 주세요.`
-    - `이메일을 입력해 주세요.`
-    - `이메일 형식이 올바르지 않습니다.`
-    - `아이디와 이메일이 일치하는 계정이 없습니다.`
-- 관련 코드:
-  - `AuthController.requestPasswordReset`
-  - `PasswordResetService.requestReset`
-  - `TemporaryPasswordService.issueForSelfReset`
-  - 운영 기본값도 `temporary-direct-reset=true`로 두어 SMTP 연동 전까지 무작위 임시 비밀번호 직접 리셋을 사용한다. 비밀번호 원문은 응답에만 한 번 나가고 로그에 남기지 않는다.
+- 목적: 아이디와 가입 이메일을 확인한 뒤 이메일로 재설정 안내를 자동 발송한다. 기본 임시 모드는 무작위 10자(0·O·o·1·l·I 제외), 기간 제한 없음, 로그인 후 새 비밀번호 설정 강제다.
+- 사용처: `templates/auth/password_reset_request.html`. public API, ADMIN은 전용 변경 폼 이용.
+- Request: `{"loginId":"student01","email":"student@example.com"}`.
+- 성공: `200 OK`, `Cache-Control: no-store`, `{"email":"student@example.com","temporaryPassword":null}`. 비밀번호·재설정 URL은 응답하지 않는다.
+- 실패: 아이디·이메일 누락/불일치 `400 text/plain`. SMTP 미설정/발송 실패는 `503 text/plain`; 트랜잭션 롤백으로 기존 비밀번호·토큰 보존.
+- `temporary-direct-reset=true`(운영 기본)는 임시 비밀번호 이메일 발송. false인 환경은 기존 1시간·1회성 링크를 등록 이메일로만 발송한다. 링크의 도메인은 `app.account-mail.base-url`(기본 `https://feel2real.co.kr`), 요청 Host를 쓰지 않는다. 링크·비밀번호 로그 없음.
+- 코드: `AuthController`, `PasswordResetService`, `TemporaryPasswordService`, `AccountMailService`.
 
 ### ✅ POST /api/auth/password-change/temporary
 
-- 목적: 임시 비밀번호(관리자 발급·계정 찾기 재설정)로 로그인한 회원이 새 비밀번호를 정한다. 성공하면 임시 상태가 끝나고 일반 로그인 쿠키로 바뀐다.
-- 현재 사용처: `templates/auth/password_change_required.html` (`/account/password-change`)
-- 인증/권한: 로그인 필요(`/api/**` authenticated). 임시 비밀번호 로그인 토큰(`pwc` claim)도 이 API는 쓸 수 있다.
-- 변경 강제: 로그인 응답의 `passwordChangeRequired=true`이면 토큰에 `pwc`가 붙고, `JwtAuthenticationFilter`+`PasswordChangeGate`가 다음만 허용한다 — `GET /account/password-change`, `POST /api/auth/password-change/temporary`, `POST /api/auth/logout`, `GET /api/auth/me`, 정적 파일(`/css/`, `/js/`, `/img/`, `/images/`, `/vendor/`, `/favicon*`). 그 밖의 화면(GET)은 `302 → /account/password-change`, API·쓰기 요청은 `403` + 헤더 `X-Password-Change-Required: true` + `{"code":"PASSWORD_CHANGE_REQUIRED",...}`. `api.js`의 `fetchAuth`는 이 헤더를 보면 설정 화면으로 보낸다.
-- Request: `{"newPassword": "...", "confirmPassword": "..."}`
-- Response:
-  - 성공: `200 OK` + `LoginResponse`(`passwordChangeRequired: false`) + 새 `ACCESS_TOKEN` 쿠키
-  - 실패: `400 text/plain`
-    - `이미 새 비밀번호로 바꾼 계정입니다. 다시 로그인해 주세요.`
-    - `임시 비밀번호 유효기간(72시간)이 지났습니다. 관리자에게 다시 발급을 요청해 주세요.`
-    - `새 비밀번호는 8자 이상이어야 합니다.` / `새 비밀번호 확인이 일치하지 않습니다.` / `임시 비밀번호와 다른 비밀번호를 정해 주세요.`
-- 로그인(`POST /api/auth/login`) 변화: 응답에 `passwordChangeRequired`(boolean)가 추가됐다. 임시 비밀번호 유효기간이 지난 계정은 비밀번호가 맞아도 `400` + `임시 비밀번호 유효기간(72시간)이 지났습니다. …`.
-- 관련 코드: `AuthController.changeTemporaryPassword`, `TemporaryPasswordService.changeTemporaryPassword`, `PasswordChangeGate`
+- 임시 비밀번호 로그인 후 새 비밀번호 설정. 성공하면 임시 상태가 끝나고 일반 로그인 쿠키로 바뀐다.
+- Request: `{"newPassword":"...","confirmPassword":"..."}`. 8자 이상·확인 일치·임시 비밀번호와 달라야 한다.
+- 인증: 로그인 필요. 임시 토큰(`pwc`)은 `GET /account/password-change`, 이 API, logout, me와 정적 파일만 허용한다. 다른 페이지는 `302 → /account/password-change`, API·쓰기는 `403` + `X-Password-Change-Required: true`다.
+- 성공 `200` + `LoginResponse(passwordChangeRequired:false)` + 새 쿠키. 검증 실패 `400`.
+- V1148 이후 새 발급 및 기존 임시 비밀번호는 만료일 없이 쓸 수 있다. 비밀번호 변경·재발급으로 이전 비밀번호가 무효화되는 동작은 동일하다.
 
 ### ✅ POST /api/admin/members/{userId}/temporary-password
 
-- 목적: 이메일 없이 가입해 「계정 찾기」를 쓸 수 없는 회원에게 관리자가 임시 비밀번호를 발급한다(카페 쪽지로 전달 → 회원이 로그인 후 변경).
-- 현재 사용처: `templates/admin/members.html` 각 회원 줄의 「임시 비밀번호 발급」(확인 창: 닉네임·아이디·가입일·구분 → 발급 → 한 번만 보기 + 복사).
-- 인증/권한: `ROLE_ADMIN`(`/api/admin/**`). 대상이 ADMIN 계정이면 `400`(관리자 비밀번호는 `/admin/login`의 변경 폼을 쓴다).
-- Response: `200 OK`, `Cache-Control: no-store`
-    ```json
-    { "userId": 12, "loginId": "jky2013", "displayName": "도도", "temporaryPassword": "Hk7mPq2xRt", "expiresAt": "2026-11-19T14:05:00" }
-    ```
-  - `temporaryPassword`: 회원마다 다른 무작위 10자(0·O·o·1·l·I 제외, 대·소문자·숫자 포함). 해시로만 저장하며 **이 응답에서 한 번만** 나간다. 다시 보기 API는 없다(필요하면 재발급 — 이전 임시 비밀번호는 무효).
-  - `expiresAt`: 한국 시간, 발급 후 72시간.
-- 기록: `temporary_password_issues`에 대상·발급자·발급 시각·만료 시각만 남긴다(비밀번호 없음).
-- 실패: `400 text/plain` — `회원을 찾을 수 없습니다.` / 관리자 계정 대상. 비ADMIN은 `403`.
-- 관련 코드: `AdminMemberController.issueTemporaryPassword`, `TemporaryPasswordService.issueByAdmin`
+- 목적: 가입 이메일로 임시 비밀번호를 자동 발송한다. 관리자 화면의 한 번 보기·복사·카페 수동 전달은 제거했다.
+- 사용처: `/admin/members`의 「임시 비밀번호 이메일 발송」 → 회원 확인 → 발급 → 메일 발송 안내.
+- 인증: ROLE_ADMIN. ADMIN 대상은 400.
+- 성공: `200 OK`, `Cache-Control: no-store`, `{"userId":12,"loginId":"student01","displayName":"예시 회원","emailSent":true}`. 비밀번호 원문·이메일 주소·만료일 없음.
+- 무작위 임시 비밀번호는 해시로 저장, 기간 제한 없이 로그인 후 변경 강제. 재발급 시 이전 비밀번호 무효.
+- 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
+- 실패: 회원 없음·등록 이메일 없음/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
+- 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 기존 회원은 프로필에 먼저 등록해야 한다.
 
 ### ✅ POST /api/auth/password-reset/confirm
 
@@ -5858,3 +5821,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - 새 문장은 이전 미승인 카드·학생·사업체 선택을 무효화한다. 다사업체의 새 출결 업무는 사업체도 다시 직접 선택하며 승인 카드에 그 이름을 표시한다. 모든 행동과 재시도에 현재 사용자·역할·기본 학원 소유를 재확인한다. 다른 계정·학원·일반 대화 토큰은 410이다.
 - 컨텍스트는 이 인스턴스의 메모리에만 30분, 최대 256개·각 64개 요청 결과·32개 초안으로 제한한다. 재시작·만료·상한 초과는 410이며 승인 대상을 자동 복원하거나 다시 쓰지 않는다. 응답 유실 때 같은 요청 ID·행동으로 결과를 확인한다. 410 이후 새 업무를 만들기 전 저장 목록/출결부에서 이전 결과를 확인한다.
 - 기존 `POST /api/dashboard/parent-notices/preview`는 폐기(404). 목록·명시 저장·월 사용량 API와 기존 코디네이터 REST는 다른 화면 및 업무 호환을 위해 유지한다. 앱은 새 에이전트 경로만 사용한다. 스키마·운영 서비스 변경 없음. 실제 Claude·Fold6 검수는 별도다.
+
+### 일반 가입 이메일 필수(2026-11-30)
+
+`POST /api/users/students`, `POST /api/users/tutors`의 email은 필수이며 공백/형식 오류/100자 초과 시 400. trim·소문자로 저장한다. `PUT /api/me`에서 이메일 변경 시 같은 검증을 적용한다(미지정이면 기존 주소 유지). 소셜 가입은 기존 제공자 인증을 유지하며, 이메일 미제공 계정은 프로필에서 등록 후 이메일 복구를 이용한다. 가입할 때 정한 비밀번호를 이메일로 보내지는 않는다.

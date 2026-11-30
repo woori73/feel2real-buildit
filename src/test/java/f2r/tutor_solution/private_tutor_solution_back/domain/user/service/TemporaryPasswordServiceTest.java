@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
@@ -39,6 +40,7 @@ class TemporaryPasswordServiceTest {
   private UserRepository users;
   private TemporaryPasswordIssueRepository issues;
   private PasswordEncoder encoder;
+  private AccountMailService mail;
   private TemporaryPasswordService service;
 
   @BeforeEach
@@ -46,20 +48,21 @@ class TemporaryPasswordServiceTest {
     users = mock(UserRepository.class);
     issues = mock(TemporaryPasswordIssueRepository.class);
     encoder = mock(PasswordEncoder.class);
+    mail = mock(AccountMailService.class);
     when(encoder.encode(anyString())).thenAnswer(inv -> "hash:" + inv.getArgument(0));
     Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-    service = new TemporaryPasswordService(users, issues, encoder, new SecureRandom(), clock);
+    service = new TemporaryPasswordService(users, issues, encoder, mail, new SecureRandom(), clock);
   }
 
   private User user(Long id, Role role) {
-    User u = User.builder().loginId("u" + id).password("old").name("n").nickname("도도").role(role).build();
+    User u = User.builder().loginId("u" + id).password("old").name("n").nickname("도도").email("student@example.com").role(role).build();
     ReflectionTestUtils.setField(u, "userId", id);
     when(users.findById(id)).thenReturn(Optional.of(u));
     return u;
   }
 
   @Test
-  @DisplayName("given 학생 when 관리자가 발급 then 무작위 비밀번호를 해시로 저장·72시간·기록(비밀번호 없음)")
+  @DisplayName("given 학생 when 관리자가 발급 then 무작위 비밀번호를 해시로 저장·기간 제한 없음·메일 발송·기록(비밀번호 없음)")
   void issueByAdmin_success() {
     // given
     User stu = user(10L, Role.STUDENT);
@@ -68,17 +71,20 @@ class TemporaryPasswordServiceTest {
     TemporaryPasswordService.AdminIssueResult r = service.issueByAdmin(ADMIN, 10L);
 
     // then
-    assertThat(r.temporaryPassword()).hasSize(10);
+    ArgumentCaptor<String> raw = ArgumentCaptor.forClass(String.class);
+    verify(mail).sendTemporaryPassword(eq("student@example.com"), eq("u10"), raw.capture());
+    assertThat(raw.getValue()).hasSize(10);
+    assertThat(r.emailSent()).isTrue();
     assertThat(r.loginId()).isEqualTo("u10");
-    assertThat(stu.getPassword()).isEqualTo("hash:" + r.temporaryPassword());
+    assertThat(stu.getPassword()).isEqualTo("hash:" + raw.getValue());
     assertThat(stu.isPasswordChangeRequired()).isTrue();
-    assertThat(stu.getTempPasswordExpiresAt()).isEqualTo(NOW.plusHours(72));
+    assertThat(stu.getTempPasswordExpiresAt()).isNull();
     ArgumentCaptor<TemporaryPasswordIssue> cap = ArgumentCaptor.forClass(TemporaryPasswordIssue.class);
     verify(issues).save(cap.capture());
     assertThat(cap.getValue().getTargetUserId()).isEqualTo(10L);
     assertThat(cap.getValue().getIssuedByLoginId()).isEqualTo("admin");
     assertThat(cap.getValue().getIssuedAt()).isEqualTo(NOW);
-    assertThat(cap.getValue().getExpiresAt()).isEqualTo(NOW.plusHours(72));
+    assertThat(cap.getValue().getExpiresAt()).isNull();
   }
 
   @Test
@@ -88,8 +94,11 @@ class TemporaryPasswordServiceTest {
     user(10L, Role.STUDENT);
 
     // when
-    String a = service.issueByAdmin(ADMIN, 10L).temporaryPassword();
-    String b = service.issueByAdmin(ADMIN, 10L).temporaryPassword();
+    service.issueByAdmin(ADMIN, 10L);
+    service.issueByAdmin(ADMIN, 10L);
+    ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+    verify(mail, times(2)).sendTemporaryPassword(anyString(), anyString(), sent.capture());
+    String a = sent.getAllValues().get(0), b = sent.getAllValues().get(1);
 
     // then
     assertThat(a).isNotEqualTo(b);
@@ -118,12 +127,15 @@ class TemporaryPasswordServiceTest {
     User stu = user(10L, Role.STUDENT);
 
     // when
-    String raw = service.issueForSelfReset(stu);
+    service.issueForSelfReset(stu);
+    ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+    verify(mail).sendTemporaryPassword(eq(stu.getEmail()), eq(stu.getLoginId()), sent.capture());
+    String raw = sent.getValue();
 
     // then
     assertThat(raw).hasSize(10).isNotEqualTo("reset1234");
     assertThat(stu.isPasswordChangeRequired()).isTrue();
-    assertThat(stu.getTempPasswordExpiresAt()).isEqualTo(NOW.plusHours(72));
+    assertThat(stu.getTempPasswordExpiresAt()).isNull();
   }
 
   @Test
@@ -162,4 +174,42 @@ class TemporaryPasswordServiceTest {
     assertThat(stu.isPasswordChangeRequired()).isTrue();
     assertThat(normal.getPassword()).isEqualTo("old");
   }
+  @Test
+  void givenMissingEmail_whenIssue_thenPasswordAndAuditUnchanged() {
+    // given
+    User user = user(10L, Role.STUDENT);
+    user.updateEmail(null);
+    // when / then
+    assertThatThrownBy(() -> service.issueByAdmin(ADMIN, 10L)).isInstanceOf(IllegalArgumentException.class);
+    assertThat(user.getPassword()).isEqualTo("old");
+    verifyNoInteractions(mail, issues);
+  }
+
+  @Test
+  void givenMailFailure_whenIssue_thenPasswordAndAuditUnchanged() {
+    // given
+    User user = user(10L, Role.STUDENT);
+    doThrow(new AccountMailService.DeliveryException("발송 실패")).when(mail)
+        .sendTemporaryPassword(anyString(), anyString(), anyString());
+    // when / then
+    assertThatThrownBy(() -> service.issueByAdmin(ADMIN, 10L)).isInstanceOf(AccountMailService.DeliveryException.class);
+    assertThat(user.getPassword()).isEqualTo("old");
+    assertThat(user.isPasswordChangeRequired()).isFalse();
+    verifyNoInteractions(issues);
+  }
+
+  @Test
+  void givenNoExpiry_whenManyDaysPass_thenTemporaryPasswordCanBeChanged() {
+    // given
+    User user = user(10L, Role.STUDENT);
+    service.issueByAdmin(ADMIN, 10L);
+    assertThat(user.isTemporaryPasswordExpired(NOW.plusYears(10))).isFalse();
+    // when
+    service.changeTemporaryPassword(10L, "newpass12", "newpass12");
+    // then
+    assertThat(user.isPasswordChangeRequired()).isFalse();
+    assertThat(user.getPassword()).isEqualTo("hash:newpass12");
+  }
+
+
 }

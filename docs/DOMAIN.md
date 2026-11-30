@@ -181,7 +181,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | phone | VARCHAR(20) | 전화번호 |
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
-| temp_password_expires_at | DATETIME(6) NULL | 임시 비밀번호 유효기간(서버 시간대, 발급 후 72시간). 지나면 임시 비밀번호로 로그인 불가 |
+| temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -192,7 +192,8 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | issue_id | BIGINT PK | |
 | target_user_id / target_login_id | BIGINT / VARCHAR(50) | 발급 대상 회원 |
 | issued_by_user_id / issued_by_login_id | BIGINT / VARCHAR(50) | 발급한 관리자 |
-| issued_at / expires_at | DATETIME(6) | 발급 시각 / 유효기간(서버 시간대) |
+| issued_at | DATETIME(6) NOT NULL | 발급 시각(서버 시간대) |
+| expires_at | DATETIME(6) NULL | V1148 이후 새 발급은 NULL(기간 제한 없음). 과거 발급의 감사 기록 값은 보존 |
 
 ### 4.2 password_reset_tokens
 
