@@ -43,7 +43,7 @@ public class User extends BaseEntity {
   @Column(name = "password_change_required", nullable = false)
   private boolean passwordChangeRequired;
 
-  /** 임시 비밀번호 유효기간(서버 기본 시간대). 임시 비밀번호 상태가 아니면 null. */
+  /** 이전 임시 비밀번호 만료값(서버 기본 시간대). V1148 이후 기간 제한 없이 null. */
   @Column(name = "temp_password_expires_at")
   private java.time.LocalDateTime tempPasswordExpiresAt;
 

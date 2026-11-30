@@ -41,14 +41,15 @@ public class PasswordResetService {
   private final PasswordResetTokenRepository tokenRepository;
   private final PasswordEncoder passwordEncoder;
   private final TemporaryPasswordService temporaryPasswordService;
+  private final AccountMailService accountMail;
   private final SecureRandom secureRandom = new SecureRandom();
   private final Clock clock = Clock.systemDefaultZone();
 
-  @Value("${app.password-reset.log-reset-link:false}")
-  private boolean logResetLink;
-
   @Value("${app.password-reset.temporary-direct-reset:false}")
   private boolean temporaryDirectReset;
+
+  @Value("${app.account-mail.base-url:https://feel2real.co.kr}")
+  private String mailBaseUrl = "https://feel2real.co.kr";
 
   public LoginIdFindResponse findLoginIds(String email) {
     String normalizedEmail = normalizeEmail(email);
@@ -75,29 +76,29 @@ public class PasswordResetService {
     User user = userRepository.findByLoginIdAndEmail(normalizedLoginId, normalizedEmail)
         .orElseThrow(() -> new IllegalArgumentException("아이디와 이메일이 일치하는 계정이 없습니다."));
 
+    if (user.getRole() == f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role.ADMIN) {
+      throw new IllegalArgumentException("관리자는 전용 비밀번호 변경을 이용해 주세요.");
+    }
     LocalDateTime now = now();
     tokenRepository.markUnusedTokensUsed(user, now);
 
     if (temporaryDirectReset) {
-      // 회원마다 다른 무작위 임시 비밀번호(72시간, 로그인 후 변경 강제). 고정값은 쓰지 않는다. 비밀번호는 로그에 남기지 않는다.
-      String temporaryPassword = temporaryPasswordService.issueForSelfReset(user);
+      // 가입 이메일로만 발송한다. API 응답·화면에 자격 증명을 노출하지 않는다.
+      temporaryPasswordService.issueForSelfReset(user);
       userRepository.save(user);
       log.info("Temporary password reset applied for loginId={}", normalizedLoginId);
-      return new PasswordResetTokenResult(normalizedEmail, null, temporaryPassword);
+      return new PasswordResetTokenResult(normalizedEmail, null, null);
     }
 
     String rawToken = generateToken();
-    String resetUrl = buildResetUrl(baseUrl, rawToken);
+    String resetUrl = buildResetUrl(mailBaseUrl, rawToken);
     tokenRepository.save(new PasswordResetToken(
         user,
         hashToken(rawToken),
         now.plusMinutes(TOKEN_EXPIRY_MINUTES)));
 
-    if (logResetLink) {
-      log.info("Password reset link generated for loginId={} email={} url={}", normalizedLoginId, normalizedEmail, resetUrl);
-    }
-
-    return new PasswordResetTokenResult(normalizedEmail, resetUrl, null);
+    accountMail.sendResetLink(normalizedEmail, resetUrl);
+    return new PasswordResetTokenResult(normalizedEmail, null, null);
   }
 
   @Transactional

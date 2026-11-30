@@ -31,17 +31,18 @@ class PasswordResetServiceTest {
   private PasswordResetTokenRepository tokenRepository;
   private PasswordEncoder passwordEncoder;
   private PasswordResetService service;
+  private AccountMailService mail;
 
   @BeforeEach
   void setUp() {
     userRepository = mock(UserRepository.class);
     tokenRepository = mock(PasswordResetTokenRepository.class);
     passwordEncoder = mock(PasswordEncoder.class);
+    mail = mock(AccountMailService.class);
     TemporaryPasswordService temporaryPasswordService = new TemporaryPasswordService(
         userRepository, mock(f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.TemporaryPasswordIssueRepository.class),
-        passwordEncoder);
-    service = new PasswordResetService(userRepository, tokenRepository, passwordEncoder, temporaryPasswordService);
-    ReflectionTestUtils.setField(service, "logResetLink", false);
+        passwordEncoder, mail);
+    service = new PasswordResetService(userRepository, tokenRepository, passwordEncoder, temporaryPasswordService, mail);
     ReflectionTestUtils.setField(service, "temporaryDirectReset", false);
   }
 
@@ -58,7 +59,11 @@ class PasswordResetServiceTest {
     // then
     assertThat(result.email()).isEqualTo("student@example.com");
     assertThat(result.temporaryPassword()).isNull();
-    String rawToken = UriComponentsBuilder.fromUriString(result.resetUrl())
+    assertThat(result.resetUrl()).isNull();
+    ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
+    verify(mail).sendResetLink(eq("student@example.com"), link.capture());
+    assertThat(link.getValue()).startsWith("https://feel2real.co.kr/");
+    String rawToken = UriComponentsBuilder.fromUriString(link.getValue())
         .build()
         .getQueryParams()
         .getFirst("token");
@@ -74,7 +79,7 @@ class PasswordResetServiceTest {
   }
 
   @Test
-  @DisplayName("requestReset — 임시 리셋 모드이면 고정값이 아닌 무작위 임시 비밀번호로 바꾸고(72시간·변경 강제) 토큰을 만들지 않는다")
+  @DisplayName("requestReset — 임시 리셋 모드이면 고정값이 아닌 무작위 임시 비밀번호를 이메일로 보내고(기간 제한 없음·변경 강제) 토큰을 만들지 않는다")
   void requestResetAppliesRandomTemporaryPassword() {
     // given
     ReflectionTestUtils.setField(service, "temporaryDirectReset", true);
@@ -88,10 +93,13 @@ class PasswordResetServiceTest {
     // then
     assertThat(result.email()).isEqualTo("student@example.com");
     assertThat(result.resetUrl()).isNull();
-    assertThat(result.temporaryPassword()).hasSize(10).isNotEqualTo("reset1234");
-    assertThat(user.getPassword()).isEqualTo("encoded-" + result.temporaryPassword());
+    assertThat(result.temporaryPassword()).isNull();
+    ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+    verify(mail).sendTemporaryPassword(eq("student@example.com"), eq("student"), sent.capture());
+    assertThat(sent.getValue()).hasSize(10).isNotEqualTo("reset1234");
+    assertThat(user.getPassword()).isEqualTo("encoded-" + sent.getValue());
     assertThat(user.isPasswordChangeRequired()).isTrue();
-    assertThat(user.getTempPasswordExpiresAt()).isAfter(LocalDateTime.now().plusHours(71));
+    assertThat(user.getTempPasswordExpiresAt()).isNull();
     verify(tokenRepository).markUnusedTokensUsed(eq(user), any(LocalDateTime.class));
     verify(userRepository).save(user);
     verify(tokenRepository, never()).save(any());

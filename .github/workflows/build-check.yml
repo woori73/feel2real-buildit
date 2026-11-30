@@ -127,6 +127,7 @@ jobs:
           src/test/js/codi_work_agent.test.js
           src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
+          src/test/js/account_password_email.test.js
           src/test/js/naver_login.test.js
           src/test/js/admissions_articles_view.test.js
           src/test/js/assistant_wait.test.js
@@ -279,6 +280,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidatorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.TemporaryPasswordGeneratorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.TemporaryPasswordServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.PasswordResetServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.UserServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.UserTemporaryPasswordTest"
