@@ -112,3 +112,17 @@ test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 
   await page.locator('#codiWorkMic').click(); await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(2);
   await page.locator('#codiWorkMic').click(); await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('given 폴드6 좁은 화면 when 음성 입력 안내 표시 then 고지와 겹치지 않고 가로가 잘리지 않음', async ({ page }) => {
+  // given / when
+  await speech(page);
+  await open(page, { width:320, height:640 });
+  await dictate(page, '민수 채점');
+  // then
+  const privacy = await page.locator('#codiWorkPrivacy').boundingBox();
+  const voice = await page.locator('#codiWorkVoiceStatus').boundingBox();
+  const footer = await page.locator('#codiWorkComposer').boundingBox();
+  expect(voice.y).toBeGreaterThanOrEqual(privacy.y + privacy.height);
+  expect(voice.x + voice.width).toBeLessThanOrEqual(320);
+  expect(footer.y + footer.height).toBeLessThanOrEqual(640);
+});

@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardGradingService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
 import java.time.Duration;
@@ -25,7 +26,7 @@ public class CodiWorkAgent {
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
   public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
   private record Scope(Long user, String role, Long academy) {}
-  private record Cached(Request request, Answer answer) {}
+  private record Cached(Request request, String photoDigest, Answer answer) {}
   private record Student(long id, String ref) {}
   private static final Duration TTL = Duration.ofMinutes(30);
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -33,15 +34,25 @@ public class CodiWorkAgent {
   private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
       "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
           + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
+  private static final Pattern GRADING_COMMAND = Pattern.compile(
+      "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해\\s*줘|해\\s*주세요)?"
+          + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
+  private static final Duration PHOTO_TTL = Duration.ofMinutes(5);
+  private static final int MAX_PENDING_PHOTO_REQUESTS = 16;
   private final ParentNoticeService notices;
   private final DashboardAttendanceService attendance;
   private final CodiAgentModel model;
   private final AssistantModelBudget budget;
+  private final DashboardGradingService grading;
+  private final CodiGradingVision.Model vision;
+  private final Map<Context, PendingGrading> pendingPhotos = new LinkedHashMap<>();
   private final Map<UUID, Context> contexts = new LinkedHashMap<>();
 
   public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
-      CodiAgentModel model, AssistantModelBudget budget) {
+      CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision) {
     this.notices = notices; this.attendance = attendance; this.model = model; this.budget = budget;
+    this.grading = grading;
+    this.vision = vision;
   }
   private static final class Context {
     final Scope scope;
@@ -54,27 +65,47 @@ public class CodiWorkAgent {
     Long business;
     String businessLabel;
     String pending;
+    boolean gradingChoice;
     Context(Scope scope) { this.scope = scope; }
   }
+  private record PendingGrading(CodiGradingPhotos photos, String query, String examCode, UUID requestId, Instant expires) {}
+
   private record ChoiceGate(String id, String type, Map<String, Object> values, List<Choice> choices) {}
   private static final class Draft {
     final String id = UUID.randomUUID().toString();
     final String kind, summary;
     final DashboardAttendanceService.Decision decision;
     final ParentNoticeService.Request notice;
+    final DashboardGradingService.Plan gradingPlan;
     Answer receipt;
     Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
       this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
+      this.gradingPlan = null;
+    }
+    Draft(DashboardGradingService.Plan plan) {
+      this.kind = "GRADING";
+      this.summary = plan.summary();
+      this.decision = null;
+      this.notice = null;
+      this.gradingPlan = plan;
     }
   }
   private record Outcome(String message, List<Card> cards, Long usage, Map<String, Object> data, boolean stop) {}
 
   public Answer send(AuthenticatedPrincipal principal, Request request) {
+    return send(principal, request, null);
+  }
+
+  void requirePhotoOwner(AuthenticatedPrincipal principal) { notices.ownerAcademyId(principal); }
+
+  Answer send(AuthenticatedPrincipal principal, Request request, CodiGradingPhotos photos) {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
         || AssistantIntentAnalyzer.containsContact(request.message())
         || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");
+    if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
+    String photoDigest = photos == null ? null : photos.digest();
     // Re-check the live owner and academy for every action, including cache replays and undo.
     Long academy = notices.ownerAcademyId(principal);
     Scope scope = new Scope(principal.userId(), principal.role(), academy);
@@ -83,12 +114,18 @@ public class CodiWorkAgent {
     synchronized (context) {
       Cached previous = context.responses.get(request.requestId());
       if (previous != null) {
-        if (!previous.request().equals(request)) throw conflict("같은 요청 ID의 내용이 달라졌습니다.");
+        if (!previous.request().equals(request) || !Objects.equals(previous.photoDigest(), photoDigest)) {
+          throw conflict("같은 요청 ID의 내용이 달라졌습니다.");
+        }
         Draft receipt = request.action() == null ? null : context.drafts.get(request.action().cardId());
         return receipt != null && receipt.receipt != null ? receipt.receipt : previous.answer();
       }
       if (context.responses.size() >= 64) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화를 새로 시작해 주세요.");
       Action action = request.action();
+      if (photos != null) return startGrading(principal, context, token, request, photos);
+      if (context.gradingChoice && action != null && ("SELECT_STUDENT".equals(action.type()) || "SELECT_BUSINESS".equals(action.type()))) {
+        return continueGrading(principal, context, token, request);
+      }
       String userText = request.message();
       String forced = null;
       if (action != null) {
@@ -113,6 +150,17 @@ public class CodiWorkAgent {
             if ("APPROVE".equals(action.type())) {
               if (draft.receipt != null) return remember(context, request, draft.receipt);
               if (!draft.id.equals(context.pending)) throw conflict("새 요청으로 바뀐 초안은 승인할 수 없습니다.");
+              if (draft.gradingPlan != null) {
+                var receipt = grading.confirm(principal, draft.gradingPlan);
+                String message = receipt.reused()
+                    ? "같은 채점 사건이 학생부에 이미 있습니다. 새 기록을 만들지 않았습니다."
+                    : "승인한 채점을 학생부에 저장했습니다.";
+                var card = new Card(draft.id, draft.kind, draft.summary, List.of(),
+                    receipt.reused() ? "ALREADY_RECORDED" : "completed", false);
+                draft.receipt = new Answer(token, message, List.of(card), null);
+                context.pending = null;
+                return remember(context, request, draft.receipt);
+              }
               forced = "f2r_confirm";
             } else {
               if (!"ATTENDANCE".equals(draft.kind) || draft.receipt == null) throw conflict("취소할 출결 기록이 없습니다.");
@@ -128,6 +176,7 @@ public class CodiWorkAgent {
           default -> throw bad("지원하지 않는 버튼 행동입니다.");
         }
       } else {
+        clearPhotoChoice(context);
         context.pending = null;
         context.choice = null;
         context.selected = null;
@@ -285,6 +334,111 @@ public class CodiWorkAgent {
         Map.of("status", "HUMAN_SELECTION_REQUIRED"), true);
   }
 
+  private Answer startGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiGradingPhotos photos) {
+    var command = GRADING_COMMAND.matcher(request.message().strip());
+    if (!command.matches()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
+    clearPhotoChoice(c);
+    c.pending = null;
+    c.choice = null;
+    c.selected = null;
+    c.business = null;
+    c.businessLabel = null;
+    var input = new PendingGrading(photos, command.group(1).strip(), command.group(2), request.requestId(),
+        Instant.now().plus(PHOTO_TTL));
+    Outcome outcome = searchForGrading(p, c, input);
+    if (c.choice != null) holdPhotos(c, input);
+    Answer answer = new Answer(token, outcome.message(), outcome.cards(), null);
+    c.expires = Instant.now().plus(TTL);
+    c.responses.put(request.requestId(), new Cached(request, photos.digest(), answer));
+    return answer;
+  }
+
+  private Answer continueGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
+    Action action = request.action();
+    ChoiceGate gate = c.choice;
+    PendingGrading input = photoChoice(c);
+    if (input == null || gate == null || !gate.type().equals(action.type()) || !gate.id().equals(action.cardId())
+        || action.choiceId() == null || !gate.values().containsKey(action.choiceId())) {
+      throw conflict("사진 또는 후보가 만료됐습니다. 새로 첨부해 주세요.");
+    }
+    Object value = gate.values().get(action.choiceId());
+    Long previousBusiness = c.business;
+    try {
+      Outcome outcome;
+      if (value instanceof Student student) {
+        c.selected = student;
+        c.choice = null;
+        outcome = analyzeGrading(p, c, input);
+      } else {
+        c.business = (Long) value;
+        outcome = searchForGrading(p, c, input);
+      }
+      if (c.choice == null) clearPhotoChoice(c);
+      return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null));
+    } catch (RuntimeException error) {
+      c.choice = gate;
+      c.selected = null;
+      c.business = previousBusiness;
+      throw error;
+    }
+  }
+
+  private Outcome searchForGrading(AuthenticatedPrincipal p, Context c, PendingGrading input) {
+    Outcome result = search(p, c, input.query());
+    return c.selected == null ? result : analyzeGrading(p, c, input);
+  }
+
+  private Outcome analyzeGrading(AuthenticatedPrincipal p, Context c, PendingGrading input) {
+    // Identity is checked locally. Neither the typed name nor the selected roster row goes to Vision.
+    String examCode = input.photos().hasKey() ? null : input.examCode();
+    var key = grading.answerKey(p, c.scope.academy(), c.business, c.selected.id(), c.selected.ref(), examCode);
+    model.requireAvailable();
+    var result = gradePhotos(p, input.photos(), key);
+    if (!input.photos().hasKey() && key.isEmpty()) {
+      String candidate = CodiGradingVision.examCodeCandidate(result);
+      if (candidate != null && !candidate.equals(examCode)) {
+        key = grading.answerKey(p, c.scope.academy(), c.business, c.selected.id(), c.selected.ref(), candidate);
+        if (!key.isEmpty()) {
+          examCode = candidate;
+          result = gradePhotos(p, input.photos(), key);
+        }
+      }
+    }
+    var analysis = CodiGradingVision.analysis(result, input.photos().hasKey(),
+        key.isEmpty() ? null : examCode, input.query());
+    if (analysis == null) return new Outcome(
+        "확인 필요: 판독할 수 있는 채점 근거가 부족합니다. 번호가 잘 보이는 학생 답안·문제지·정답지를 다시 첨부해 주세요.",
+        List.of(), null, Map.of(), true);
+    return stage(c, new Draft(grading.preview(p, c.scope.academy(), c.business, c.selected.id(),
+        c.selected.ref(), input.requestId(), analysis)));
+  }
+
+  private Map<String, Object> gradePhotos(AuthenticatedPrincipal p, CodiGradingPhotos photos, Map<String, Object> key) {
+    if (!budget.tryAcquire(p.userId())) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
+    }
+    return vision.grade(photos, key);
+  }
+
+  private synchronized void holdPhotos(Context c, PendingGrading input) {
+    expireConversations();
+    if (pendingPhotos.size() >= MAX_PENDING_PHOTO_REQUESTS) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "사진 채점이 많습니다. 잠시 후 다시 보내 주세요.");
+    }
+    pendingPhotos.put(c, input);
+    c.gradingChoice = true;
+  }
+
+  private synchronized PendingGrading photoChoice(Context c) {
+    expireConversations();
+    return pendingPhotos.get(c);
+  }
+
+  private synchronized void clearPhotoChoice(Context c) {
+    pendingPhotos.remove(c);
+    c.gradingChoice = false;
+  }
+
   private Outcome stage(Context c, Draft draft) {
     if (c.drafts.size() >= 32) throw conflict("새 학원 업무 대화를 시작해 주세요.");
     c.drafts.put(draft.id, draft);
@@ -300,21 +454,25 @@ public class CodiWorkAgent {
   }
   private Answer remember(Context c, Request request, Answer answer) {
     c.expires = Instant.now().plus(TTL);
-    c.responses.put(request.requestId(), new Cached(request, answer));
+    c.responses.put(request.requestId(), new Cached(request, null, answer));
     return answer;
   }
   private synchronized Context context(UUID token, Scope scope, boolean create) {
     expireConversations();
     Context c = contexts.get(token);
     if (c == null && create) {
-      if (contexts.size() >= 256) contexts.remove(contexts.keySet().iterator().next());
+      if (contexts.size() >= 256) pendingPhotos.remove(contexts.remove(contexts.keySet().iterator().next()));
       c = new Context(scope); contexts.put(token, c);
     }
     if (c == null || !c.scope.equals(scope)) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화가 만료됐습니다. 새 대화를 시작해 주세요.");
     return c;
   }
   @Scheduled(fixedDelay = 60000)
-  synchronized void expireConversations() { contexts.values().removeIf(c -> !c.expires.isAfter(Instant.now())); }
+  synchronized void expireConversations() {
+    Instant now = Instant.now();
+    contexts.values().removeIf(c -> !c.expires.isAfter(now));
+    pendingPhotos.entrySet().removeIf(entry -> !entry.getKey().expires.isAfter(now) || !entry.getValue().expires().isAfter(now));
+  }
   private static String attendanceSummary(Object value) {
     if (!(value instanceof Map<?, ?> summary)) return String.valueOf(value);
     String type = switch (String.valueOf(summary.get("eventType"))) {

@@ -36,6 +36,10 @@ public class CoordAnswerKeyService {
   @Transactional(readOnly = true)
   public Map<String, Object> lookup(AuthenticatedPrincipal p, String examCode, String query) {
     CoordinatorService.requireAdmin(p);
+    return published(examCode, query);
+  }
+
+  Map<String, Object> published(String examCode, String query) {
     Map<String, Object> out = new LinkedHashMap<>();
     if (examCode == null || examCode.isBlank()) {
       String q = query == null ? "" : query.strip();

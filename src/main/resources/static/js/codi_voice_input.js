@@ -58,7 +58,7 @@
           message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
         } else {
           writeDraft(value);
-          message('음성 내용을 확인·수정한 뒤 보내기를 눌러 주세요. 자동으로 전송하지 않습니다.');
+          message('음성 입력 확인 후 보내세요. 자동으로 전송하지 않습니다.');
         }
       } catch (_) {
         if (valid()) message(fallback);
@@ -130,7 +130,7 @@
       recording = { mode, controller }; void controller.start();
     });
     // A user pressing send always sends the visible draft, never a later STT result.
-    mode.form.addEventListener('submit', cancel, true);
+    mode.form.addEventListener('submit', () => { cancel(); mode.status.textContent = ''; }, true);
   }
   for (const id of ['codiGeneralTab', 'codiWorkTab']) $(id).addEventListener('click', cancel, true);
   window.addEventListener('codi-session', event => {

@@ -7,10 +7,10 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=voice-1">
-  <script defer src="/js/codi_voice_input.js?v=voice-1"></script>
+  <link rel="stylesheet" href="/css/codi_chat.css?v=grading-1">
+  <script defer src="/js/codi_voice_input.js?v=grading-1"></script>
   <script defer src="/js/codi_chat.js?v=voice-1"></script>
-  <script defer src="/js/codi_work_agent.js?v=m3-agent-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=grading-1"></script>
 </head>
 <body>
   <main id="codiChat">
@@ -47,13 +47,27 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
         </button>
       </form>
-      <p id="codiVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
-      <p id="codiPrivacy">개인정보와 학원 업무 자료는 입력하지 마세요.</p>
+      <div class="codi-composer-notes">
+        <p id="codiPrivacy">개인정보와 학원 업무 자료는 입력하지 마세요.</p>
+        <p id="codiVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
+      </div>
     </footer>
     <footer id="codiWorkComposer" hidden>
       <p id="codiWorkStatus" role="status"></p>
+      <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
+        <p id="codiPhotoHelp">이름과 개인정보를 가린 사진만 사용하세요. 사진은 채점을 위해 Claude로 전송됩니다.</p>
+        <div class="codi-photo-picks">
+          <label>학생 답안 <input id="codiPhotoAnswer" type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <label>문제지 (선택) <input id="codiPhotoQuestion" type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <label>정답지 (선택) <input id="codiPhotoKey" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        </div>
+        <label class="codi-photo-consent"><input id="codiPhotoRedacted" type="checkbox"> 사진에서 이름과 개인정보를 가렸습니다.</label>
+      </section>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" rows="1" maxlength="2000" aria-label="학원 업무 메시지" aria-describedby="codiWorkPrivacy" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
+        <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="채점 사진 첨부" aria-expanded="false" aria-controls="codiGradingPhotos" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>
+        </button>
         <button type="button" id="codiWorkMic" class="codi-mic" aria-label="학원 업무 음성 입력" aria-pressed="false" aria-describedby="codiWorkVoiceStatus" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
         </button>
@@ -61,8 +75,10 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
         </button>
       </form>
-      <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
-      <p id="codiWorkPrivacy">학생 검색은 가린 이름으로 · 원장 승인 후 기록</p>
+      <div class="codi-composer-notes">
+        <p id="codiWorkPrivacy">가린 이름으로 확인 · 원장 승인 후 기록</p>
+        <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
+      </div>
     </footer>
     <div id="codiCharacter" aria-label="앱 캐릭터">
       <img src="/img/agents/codi/idle.webp?v=matte-2" width="28" height="28" alt="">

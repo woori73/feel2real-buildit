@@ -19,7 +19,7 @@ class CodiWorkAgentTest {
   CodiAgentModel model = mock(CodiAgentModel.class);
   AssistantModelBudget budget = mock(AssistantModelBudget.class);
   AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
-  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget);
+  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null);
   @BeforeEach void givenOwnerAndModelBudget() {
     when(notices.ownerAcademyId(any())).thenReturn(3L);
     when(budget.tryAcquire(any())).thenReturn(true);
