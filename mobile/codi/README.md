@@ -35,7 +35,7 @@ Android는 기기의 글자 크기를 WebView의 절대 글자 배율과 맞추�
 
 새 네이티브 플러그인이므로 구 APK에서는 앱 마이크가 동작하지 않습니다. 새 APK와 이 PR의 서버 UI를 함께 시험하세요. iOS는 이번 인수 범위가 아니며 플러그인을 sync/publish하지 않았습니다. 브라우저 Web Speech API나 외부 STT 업로드는 사용하지 않습니다.
 
-`npm ci`는 고정된 speech-recognition 7.0.1에 `patch-package` 패치를 적용합니다. 패치는 온디바이스 우선·오프라인 선호, stop Promise 완료, 앱 pause/destroy 시 취소, 오래된 이벤트 무시 및 앱과 같은 AGP 8.13.0 사용을 보장합니다. 패키지 업그레이드 시 패치를 재검토해야 합니다. `loggingBehavior: none`과 WebView debugging OFF는 전사 포함 브리지 payload의 debug 출력도 막습니다. 앱은 음성/전사 파일·로그를 만들지 않으며, 보내기 이후 텍스트는 기존 채팅 정책을 따릅니다.
+`npm ci`는 고정된 speech-recognition 7.0.1에 `patch-package` 패치를 적용합니다. 패치는 온디바이스 우선·오프라인 선호, stop Promise 완료, 앱 pause/destroy 시 취소, 오래된 이벤트 무시 및 앱과 같은 AGP 8.13.0 사용을 보장합니다. 패키지 업그레이드 시 패치를 재검토해야 합니다. 패치 재생성은 `npx patch-package @capacitor-community/speech-recognition --exclude 'android/build/'`로 수행해 생성된 빌드 산출물이 들어가지 않게 합니다. `loggingBehavior: none`과 WebView debugging OFF는 전사 포함 브리지 payload의 debug 출력도 막습니다. 앱은 음성/전사 파일·로그를 만들지 않으며, 보내기 이후 텍스트는 기존 채팅 정책을 따릅니다.
 
 ```sh
 npm ci
