@@ -4,6 +4,14 @@
   function payload(requestId, conversationId, message, action) {
     return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }) };
   }
+  function requestBody(request, photos) {
+    if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
+    const body = new FormData();
+    body.set('request', new Blob([JSON.stringify(request)], { type: 'application/json' }));
+    body.set('redacted', 'true');
+    for (const [kind, file] of photos) body.set(kind, file, kind);
+    return { body };
+  }
   function failure(status) {
     return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
       409: '업무 상태가 달라졌습니다. 새 요청으로 다시 확인해 주세요.', 410: '학원 업무 대화가 만료됐습니다. 새 메시지로 시작해 주세요.',
@@ -11,22 +19,41 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, failure };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, requestBody, failure };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
+  const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle'), redacted = $('codiPhotoRedacted');
+  const photoFields = [['answer', $('codiPhotoAnswer')], ['question', $('codiPhotoQuestion')], ['key', $('codiPhotoKey')]];
+  const maxPhotoBytes = 6 * 1024 * 1024;
   let principal = null, active = false, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
   function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  function photoFiles() {
+    return photoFields.filter(([, field]) => field.files.length).map(([role, field]) => [role, field.files[0]]);
+  }
+  function resetPhotos() {
+    for (const [, field] of photoFields) field.value = '';
+    redacted.checked = false;
+    photoToggle.setAttribute('aria-expanded', 'false');
+    photoPanel.hidden = true;
+    input.placeholder = '예: 민수 결석했어';
+  }
   function controls() {
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
-    $('codiWorkSend').disabled = !principal || Boolean(pending) || Boolean(failed?.action) || !input.value.trim();
+    const blocked = !principal || Boolean(pending) || Boolean(failed?.request.action);
+    photoToggle.disabled = blocked;
+    redacted.disabled = blocked;
+    for (const [, field] of photoFields) field.disabled = blocked;
+    const photos = photoFiles();
+    $('codiWorkSend').disabled = blocked || !input.value.trim()
+      || (photos.length > 0 && (photos[0][0] !== 'answer' || !redacted.checked));
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
     pending = null; failed = null; conversationId = null; usageEpoch++;
-    input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
+    resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
   function auth(response) {
@@ -62,7 +89,7 @@
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        button(card, card.type === 'NOTICE' ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        button(card, ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
       } else {
         const receipt = document.createElement('p');
@@ -79,36 +106,52 @@
   }
   async function send(message, action, retry) {
     if (!principal || pending || (!action && !retry && !message?.trim())) return;
-    if (failed?.action && !retry) return;
+    if (failed?.request.action && !retry) return;
     const owner = principal, controller = new AbortController();
-    const request = retry || payload(crypto.randomUUID(), conversationId, message, action);
+    const attached = !action && !retry ? photoFiles() : [];
+    if (attached.length && (attached[0][0] !== 'answer' || !redacted.checked)) return;
+    if (attached.some(([, file]) => file.size > maxPhotoBytes)) {
+      status.textContent = '사진은 한 장에 6MB까지 올릴 수 있습니다.'; return;
+    }
+    const submission = retry || { request: payload(crypto.randomUUID(), conversationId, message, action),
+      photos: attached.length ? attached : null };
+    const request = submission.request;
     pending = controller; failed = null; status.replaceChildren();
-    if (!retry && message) { bubble(true, message); input.value = ''; stalePrompts(); }
+    if (!retry && message) {
+      bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);
+      input.value = ''; stalePrompts();
+    }
     pose('work'); controls();
-    const timer = setTimeout(() => controller.abort(), 65000);
+    const canAnalyzePhotos = submission.photos || ['SELECT_STUDENT', 'SELECT_BUSINESS'].includes(request.action?.type);
+    const timer = setTimeout(() => controller.abort(), canAnalyzePhotos ? 100000 : 65000);
     try {
       const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+        signal: controller.signal, ...requestBody(request, submission.photos) });
       if (pending !== controller || principal !== owner) return;
       if (auth(response)) return;
       if (!response.ok) {
-        if ([400, 403, 409, 410].includes(response.status)) {
+        if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
+          if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
-          status.textContent = failure(response.status); pose('error'); return;
+          status.textContent = submission.photos && response.status === 400
+            ? '학생 이름과 채점을 입력하고, 이름을 가린 JPG·PNG·WebP 사진을 확인해 주세요.'
+            : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status);
+          pose('error'); return;
         }
         throw new Error(failure(response.status));
       }
       const answer = await response.json();
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
+      if (submission.photos) resetPhotos();
       conversationId = answer.conversationId; render(answer);
       pose(answer.cards?.some(card => ['review_required', 'choice_required'].includes(card.status)) ? 'read' : 'result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;
-      failed = request;
+      failed = submission;
       status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
       const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
-      retryButton.addEventListener('click', () => void send(null, null, request)); status.append(retryButton); pose('error');
+      retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton); pose('error');
     } finally {
       clearTimeout(timer);
       if (pending === controller) { pending = null; controls(); }
@@ -139,6 +182,21 @@
     if (next !== principal) clear();
     principal = next; controls();
     if (active && principal) void usage();
+  });
+  photoToggle.addEventListener('click', () => {
+    if (photoPanel.hidden) {
+      photoPanel.hidden = false;
+      photoToggle.setAttribute('aria-expanded', 'true');
+      input.placeholder = '예: 민수 채점';
+    } else {
+      resetPhotos();
+    }
+    controls();
+  });
+  redacted.addEventListener('change', controls);
+  for (const [, field] of photoFields) field.addEventListener('change', () => {
+    redacted.checked = false;
+    controls();
   });
   $('codiWorkTab').addEventListener('click', () => select(true));
   $('codiGeneralTab').addEventListener('click', () => select(false));

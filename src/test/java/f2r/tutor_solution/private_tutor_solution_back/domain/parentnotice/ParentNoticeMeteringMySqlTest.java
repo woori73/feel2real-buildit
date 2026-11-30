@@ -156,7 +156,7 @@ class ParentNoticeMeteringMySqlTest {
     var model = mock(CodiAgentModel.class);
     var attendance = mock(DashboardAttendanceService.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,attendance,model,budget);
+    var agent = new CodiWorkAgent(notices,attendance,model,budget, null, null);
     when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.List.of(CodiAgentModel.Part.call(
             "draft","save_parent_notice_draft",Map.of("title","휴원 안내","body","금요일은 휴원합니다."))));

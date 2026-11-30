@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, AutoCloseable {
+public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, CodiGradingVision.Model, AutoCloseable {
   private final AnthropicClient client;
   private final String model;
 
@@ -134,6 +134,23 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Aut
     } catch (RuntimeException exception) {
       // Provider errors can contain user input or credentials. Never echo or log them.
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "학원 업무 AI 연결을 확인하지 못했습니다. 다시 시도해 주세요.");
+    }
+  }
+
+  @Override
+  public java.util.Map<String, Object> grade(CodiGradingPhotos photos, java.util.Map<String, Object> key) {
+    requireAvailable();
+    try {
+      var response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
+          .messages().create(CodiGradingVision.params(model, photos, key));
+      var results = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
+      if (response.stopReason().filter(StopReason.TOOL_USE::equals).isEmpty()
+          || results.size() != 1 || !CodiGradingVision.RESULT_TOOL.equals(results.getFirst().name())) {
+        throw new IllegalStateException();
+      }
+      return results.getFirst()._input().convert(new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+    } catch (RuntimeException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "사진 채점 응답을 확인하지 못했습니다. 다시 시도해 주세요.");
     }
   }
 

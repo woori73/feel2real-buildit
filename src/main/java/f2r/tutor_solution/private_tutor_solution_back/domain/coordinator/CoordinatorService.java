@@ -345,7 +345,7 @@ public class CoordinatorService {
     return saveDraft(p, source, clientName, req, bid, d, baseUrl);
   }
 
-  private Map<String, Object> saveDraft(AuthenticatedPrincipal p, String source, String clientName, String req,
+  Map<String, Object> saveDraft(AuthenticatedPrincipal p, String source, String clientName, String req,
       Long bid, CoordActions.Draft d, String baseUrl) {
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("action", d.kind());
@@ -458,6 +458,10 @@ public class CoordinatorService {
 
   void confirmDashboardAttendance(AuthenticatedPrincipal p, CoordJob job, String hash) {
     execute(p, job, hash, "DASHBOARD", "앱 출결 승인", "코디 앱 출결 승인");
+  }
+
+  void confirmDashboardGrading(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 채점 승인", "코디 앱 채점 승인");
   }
 
   /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
