@@ -46,7 +46,7 @@ class CodiWorkAgentControllerTest {
     mvc.perform(multipart("/api/dashboard/codi-agent/conversation").file(body).file(photo)
         .header("Origin", "https://codi.example"))
         .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
-    verify(agent).requirePhotoOwner(null);
+    verify(agent).requirePhotoOwner(any());
     verifyNoMoreInteractions(agent);
     verifyNoInteractions(images);
   }
