@@ -2,6 +2,23 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
+## Android 음성 연결 수정판 0.3.1(7)
+
+0.3.0(6)은 로컬 `https://localhost` 시작 화면에서 원격 `/codi`로 이동했습니다. Capacitor Android 8.6.3은 `DOCUMENT_START_SCRIPT`를 지원하는 WebView에서 시작 주소의 origin에만 네이티브 브리지를 주입하므로, 탐색 허용 목록만 설정한 원격 화면에는 `window.Capacitor`가 없어 마이크 권한 창 전에 폴백이 표시될 수 있습니다.
+
+0.3.1(7)은 빌드 때 검증한 HTTPS origin을 `server.url`, `/codi`를 `server.appStartPath`로 함께 고정합니다. 진입 화면·네이티브 브리지·재연결 주소가 같은 origin을 사용합니다. HTTP·임의 origin·오디오 전송·전사 로그·자동 보내기는 허용하지 않습니다. 서버 웹 자산 변경 없이 새 APK 업데이트가 필요합니다.
+
+기존 설치와 같은 서명 키를 보유한 빌드 환경에서 실행합니다. `ANDROID_USER_HOME`을 생략하면 다른 debug 키가 생성되어 업데이트 설치가 거부될 수 있습니다.
+
+```sh
+npm ci
+npm test
+ANDROID_USER_HOME=/workspace/work/codi-native-tools/user \
+  F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
+```
+
+배포 전 `apksigner verify --print-certs`로 인증서 SHA-256 전체가 `57381d5f587edc14e0a0ab7346d314f2406a30d9ed6667f2f80f6b5a8f7baa88`인지 대조합니다. 키를 Git·APK·로그에 넣지 않습니다. 폴드6에서 권한 창→듣는 중→입력창 전사→수동 보내기를 확인해야 실제 음성 PASS입니다.
+
 ## 개발 빌드
 
 Node.js 22 이상으로 이 폴더에서 실행합니다.

@@ -7,5 +7,14 @@ module.exports = {
   loggingBehavior: 'none',
   android: { webContentsDebuggingEnabled: false },
   webDir: '.build/www',
-  server: { allowNavigation: [new URL(origin).hostname], errorPath: 'offline.html' }
+  // The document-start native bridge is injected into server.url's origin.
+  // A localhost shell redirect plus allowNavigation alone leaves modern
+  // Android WebViews at /codi without Capacitor or SpeechRecognition.
+  server: {
+    url: origin,
+    appStartPath: '/codi',
+    cleartext: false,
+    allowNavigation: [new URL(origin).hostname],
+    errorPath: 'offline.html'
+  }
 };
