@@ -47,3 +47,12 @@ test('build rejects cleartext URLs, paths, credentials, query parameters and fra
     assert.throws(() => buildWeb.resolveOrigin(value));
   }
 });
+
+
+test('given a native speech build when launching then recognized speech cannot enter bridge debug logs', t => {
+  // given / when
+  const { config } = makeBuild(t, 'https://codi-staging.feel2real.co.kr');
+  // then
+  assert.equal(config.loggingBehavior, 'none');
+  assert.equal(config.android.webContentsDebuggingEnabled, false);
+});

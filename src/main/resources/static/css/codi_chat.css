@@ -99,3 +99,11 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiChat.work-mode #codiAvatar { width: 56px; height: 56px; }
 #codiChat.work-mode .codi-greeting { display: none; }
 #codiChat.work-mode #codiActivity { display: flex; }
+
+/* Speech is a draft input only. Keep its feedback separate from send failures. */
+.codi-mic { flex: 0 0 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--leaf); }
+.codi-mic[aria-pressed=true] { background: #e4ede4; border-color: var(--leaf); }
+.codi-mic:disabled { opacity: .5; }
+.codi-voice-status { margin: 0; max-height: 5em; overflow-y: auto; color: var(--muted); font-size: .875rem; }
+.codi-voice-status:not(:empty) { padding-top: 6px; }
+#codiChat.voice-active #codiActivity { display: flex; }

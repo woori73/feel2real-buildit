@@ -122,6 +122,7 @@ jobs:
           src/test/js/factory_summary.test.js
           src/test/js/wiki_materials.test.js
           src/test/js/exam_security_lens.test.js
+          src/test/js/codi_voice_input.test.js
           src/test/js/codi_chat.test.js
           src/test/js/codi_work_agent.test.js
           src/test/js/parent_notices.test.js

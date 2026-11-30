@@ -1,0 +1,117 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createVoiceInput, insertTranscript, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
+
+function fixture(overrides = {}) {
+  let value = '기존 메모', done, fail, listener, timer, current = true;
+  const history = [], messages = [], writes = [], starts = [];
+  let stops = 0, removed = 0;
+  const plugin = {
+    available: async () => ({ available: true }),
+    checkPermissions: async () => ({ speechRecognition: 'granted' }),
+    requestPermissions: async () => ({ speechRecognition: 'granted' }),
+    addListener: async (_, callback) => { listener = callback; return { remove: async () => { removed++; } }; },
+    start: options => { starts.push(options); return new Promise((resolve, reject) => { done = resolve; fail = reject; }); },
+    stop: async () => { stops++; }, ...overrides
+  };
+  const controller = createVoiceInput({ plugin, current: () => current,
+    readDraft: () => ({ value, start: value.length, end: value.length }),
+    writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
+    schedule: callback => { timer = callback; return 1; }, unschedule: () => {} });
+  return { controller, history, messages, writes, starts, value: () => value, stops: () => stops, removed: () => removed,
+    edit: text => { value = text; }, invalidate: () => { current = false; },
+    result: matches => done({ matches }), fail: () => fail(new Error('not printed')), event: status => listener({ status }), timeout: () => timer() };
+}
+async function started(f) { const promise = f.controller.start(); await new Promise(resolve => setImmediate(resolve)); return { promise }; }
+
+test('given 선택 영역·기존 입력 when 전사 삽입 then 나머지 입력 보존·길이 제한', () => {
+  // given / when / then
+  assert.equal(insertTranscript({ value: '다음 기존 부탁', start: 3, end: 5 }, ['휴원 안내'], 2000), '다음 휴원 안내 부탁');
+  assert.equal(insertTranscript({ value: '', start: 0, end: 0 }, ['  민수 결석했어  '], 2000), '민수 결석했어');
+  assert.equal(insertTranscript({ value: 'a'.repeat(2000), start: 2000, end: 2000 }, ['추가'], 2000), null);
+  assert.equal(insertTranscript({ value: '', start: 0, end: 0 }, [], 2000), null);
+});
+test('given 시스템 인식 when 최종 텍스트 then 입력만 채움·한국어·중간결과 미사용', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.event('stopped'); f.result(['민수 결석했어']); await promise;
+  // then
+  assert.equal(f.value(), '기존 메모 민수 결석했어'); assert.equal(f.writes.length, 1);
+  assert.deepEqual(f.starts, [{ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false }]);
+  assert.ok(f.history.includes('converting')); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
+  assert.match(f.messages[0], /자동으로 전송하지 않습니다/);
+});
+test('given 권한 거부 when 마이크 then 키보드 안내·입력 보존·인식 미시작', async () => {
+  // given
+  const f = fixture({ checkPermissions: async () => ({ speechRecognition: 'denied' }), requestPermissions: async () => ({ speechRecognition: 'denied' }) });
+  // when
+  await f.controller.start();
+  // then
+  assert.equal(f.starts.length, 0); assert.deepEqual(f.messages, [fallback]); assert.equal(f.value(), '기존 메모');
+});
+test('given 최초 권한 when 승인 then 시스템 인식 1회', async () => {
+  // given
+  let requests = 0;
+  const f = fixture({ checkPermissions: async () => ({ speechRecognition: 'prompt' }), requestPermissions: async () => { requests++; return { speechRecognition: 'granted' }; } });
+  // when
+  const { promise } = await started(f); f.result(['확인']); await promise;
+  // then
+  assert.equal(requests, 1); assert.equal(f.starts.length, 1);
+});
+test('given 미지원 when 마이크 then 안내·인식 호출 0', async () => {
+  // given
+  const f = fixture({ available: async () => ({ available: false }) });
+  // when
+  await f.controller.start();
+  // then
+  assert.equal(f.starts.length, 0); assert.equal(f.messages[0], fallback);
+});
+test('given 인식 중 when 취소 후 늦은 결과 then 입력 변경 0·리스너 제거', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.controller.cancel(); f.result(['학원 자료']); await promise;
+  // then
+  assert.deepEqual(f.writes, []); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
+});
+test('given 인식 중 when 세션 무효화 then 늦은 전사 폐기', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.invalidate(); f.result(['학생 이름']); await promise;
+  // then
+  assert.deepEqual(f.writes, []); assert.deepEqual(f.messages, []);
+});
+test('given 인식 중 when 직접 타이핑 then 사용자가 수정한 원문 보존', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.edit('수정한 원문'); f.result(['음성 결과']); await promise;
+  // then
+  assert.equal(f.value(), '수정한 원문'); assert.deepEqual(f.writes, []); assert.match(f.messages[0], /입력 내용이 바뀌어/);
+});
+test('given 인식 오류 when 거절 then 원시 오류·전사 노출 없이 일반 안내', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.fail(); await promise;
+  // then
+  assert.deepEqual(f.messages, [fallback]); assert.equal(f.stops(), 1); assert.equal(f.removed(), 1);
+});
+test('given 응답 없는 인식 when 시간 초과 then 중단·기존 입력 보존', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  f.timeout(); f.result(['늦은 결과']); await promise;
+  // then
+  assert.equal(f.stops(), 1); assert.deepEqual(f.writes, []); assert.match(f.messages[0], /시간이 끝났습니다/);
+});
+test('given 듣는 중 when 마이크 재탭 then 새 인식 없이 취소', async () => {
+  // given
+  const f = fixture(), { promise } = await started(f);
+  // when
+  await f.controller.start(); f.result(['늦은 결과']); await promise;
+  // then
+  assert.equal(f.starts.length, 1); assert.deepEqual(f.writes, []); assert.equal(f.controller.isRunning(), false);
+});

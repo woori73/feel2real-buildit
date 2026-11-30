@@ -1,6 +1,6 @@
 {
   "name": "f2r-codi-mobile",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -11,14 +11,17 @@
     "open:ios": "cap open ios",
     "build:android": "npm run build:web && cap sync android && cd android && ./gradlew assembleDebug",
     "test": "node --test test/*.test.mjs",
-    "build:web": "node scripts/build-web.cjs"
+    "build:web": "node scripts/build-web.cjs",
+    "postinstall": "patch-package"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "7.0.1",
     "@capacitor/android": "8.6.3",
     "@capacitor/core": "8.6.3",
     "@capacitor/ios": "8.6.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.3"
+    "@capacitor/cli": "8.6.3",
+    "patch-package": "8.0.1"
   }
 }
