@@ -30,8 +30,10 @@ on:
       - 'src/main/java/**/landing/**'
       - 'src/main/resources/templates/codi_chat.html'
       - 'src/main/resources/static/css/codi_chat.css'
+      - 'src/main/resources/static/js/codi_voice_input.js'
       - 'src/main/resources/static/js/codi_chat.js'
       - 'src/main/resources/static/js/codi_work_agent.js'
+      - 'mobile/codi/**'
       - 'e2e/unified-assistant/**'
       - '.github/workflows/mobile-assistant-regression.yml'
       - 'scripts/test/dashboard-recovery-browser.cjs'
@@ -57,6 +59,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Codi native launcher and speech patch checks
+        working-directory: mobile/codi
+        run: |
+          npm ci
+          npm test
       - name: Verify readiness wait still fails on dead or unhealthy apps
         run: bash scripts/test/wait-mobile-apps.test.sh
       - name: Install test browser and pinned production font

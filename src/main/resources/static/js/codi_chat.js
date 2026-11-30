@@ -300,6 +300,9 @@
     else void refreshSession();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
+  window.addEventListener('codi-voice-pose', event => {
+    if (!pending && Object.hasOwn(poses, event.detail)) setPose(event.detail);
+  });
   window.addEventListener('codi-work-pose', event => {
     if (Object.hasOwn(poses, event.detail)) setPose(event.detail);
   });
