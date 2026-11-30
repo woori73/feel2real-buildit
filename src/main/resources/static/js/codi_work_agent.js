@@ -11,19 +11,48 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, failure };
+  // Memory only: keep confirmed, masked receipts while identity is rechecked.
+  // Never retain messages, pending approvals, or extend the server's undo window.
+  function createReceiptRecovery(now = Date.now) {
+    let owner = null, token = null;
+    const receipts = new Map();
+    function clear() { owner = null; token = null; receipts.clear(); }
+    function remember(principal, answer) {
+      if (!principal || !answer.conversationId) return;
+      if (owner !== principal || token !== answer.conversationId) clear();
+      owner = principal; token = answer.conversationId;
+      for (const card of answer.cards || []) {
+        if (card.type !== 'ATTENDANCE' || card.status !== 'completed' || card.undoable !== true) {
+          receipts.delete(card.id); continue;
+        }
+        const firstSeen = receipts.get(card.id)?.firstSeen ?? now();
+        receipts.set(card.id, { firstSeen, card: { id: card.id, type: card.type,
+          status: card.status, summary: card.summary, undoable: true } });
+        if (receipts.size > 20) receipts.delete(receipts.keys().next().value);
+      }
+    }
+    function restore(principal) {
+      if (!principal || principal !== owner) { clear(); return null; }
+      for (const [id, receipt] of receipts) if (now() - receipt.firstSeen >= 600000) receipts.delete(id);
+      return receipts.size ? { conversationId: token, cards: [...receipts.values()].map(receipt => ({ ...receipt.card })) } : null;
+    }
+    return { remember, restore, clear };
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, failure, createReceiptRecovery };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
   let principal = null, active = false, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
+  const receiptRecovery = createReceiptRecovery();
   function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function controls() {
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     $('codiWorkSend').disabled = !principal || Boolean(pending) || Boolean(failed?.action) || !input.value.trim();
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
-  function clear() {
+  function clear(preserveReceipt = false) {
+    if (preserveReceipt !== true) receiptRecovery.clear();
     if (pending) pending.abort();
     pending = null; failed = null; conversationId = null; usageEpoch++;
     input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
@@ -51,6 +80,7 @@
     for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) { b.dataset.stale = 'true'; b.disabled = true; }
   }
   function render(answer) {
+    receiptRecovery.remember(principal, answer);
     stalePrompts();
     const row = bubble(false, answer.message);
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
@@ -93,7 +123,7 @@
       if (auth(response)) return;
       if (!response.ok) {
         if ([400, 403, 409, 410].includes(response.status)) {
-          if (response.status === 410) { conversationId = null; stalePrompts(); }
+          if (response.status === 410) { conversationId = null; receiptRecovery.clear(); stalePrompts(); }
           status.textContent = failure(response.status); pose('error'); return;
         }
         throw new Error(failure(response.status));
@@ -135,9 +165,18 @@
     if (work && principal) void usage();
   }
   window.addEventListener('codi-session', event => {
+    if (event.detail?.checking) {
+      clear(true); principal = null; controls(); return;
+    }
     const next = event.detail?.principal || null;
-    if (next !== principal) clear();
+    const receipt = receiptRecovery.restore(next);
+    if (!next || next !== principal) clear(Boolean(receipt));
     principal = next; controls();
+    if (receipt && !log.childElementCount) {
+      conversationId = receipt.conversationId;
+      render({ ...receipt, message: '이전에 확인한 출결 기록입니다. 취소 가능 여부는 서버에서 확인합니다.' });
+      pose('result'); controls();
+    }
     if (active && principal) void usage();
   });
   $('codiWorkTab').addEventListener('click', () => select(true));
@@ -155,7 +194,7 @@
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     event.preventDefault(); void send(input.value.trim());
   });
-  window.addEventListener('pagehide', clear);
+  window.addEventListener('pagehide', () => clear());
   window.visualViewport?.addEventListener('resize', controls);
   select(false);
 })();

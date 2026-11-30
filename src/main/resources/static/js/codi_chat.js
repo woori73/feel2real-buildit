@@ -119,6 +119,7 @@
   }
 
   function showAccountRequired() {
+    window.dispatchEvent(new CustomEvent("codi-session", { detail: null }));
     principal = null;
     clearChat();
     status.textContent = '학원 계정으로 로그인해 주세요. ';
@@ -131,7 +132,7 @@
   async function refreshSession() {
     const current = ++authCheck;
     authenticated = false;
-    window.dispatchEvent(new CustomEvent("codi-session", { detail: null }));
+    window.dispatchEvent(new CustomEvent("codi-session", { detail: { checking: true } }));
     app.classList.add('checking');
     sizeInput();
     try {
@@ -296,7 +297,11 @@
     clearChat();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { app.classList.add('checking'); authenticated = false; authCheck++; sizeInput(); }
+    if (document.hidden) {
+      app.classList.add('checking'); authenticated = false; authCheck++;
+      window.dispatchEvent(new CustomEvent('codi-session', { detail: { checking: true } }));
+      sizeInput();
+    }
     else void refreshSession();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
