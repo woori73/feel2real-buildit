@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-22",
+  "updatedAt": "2026-11-30",
   "nextUpdate": "매주 월요일 새 자료를 찾아 갱신",
   "f2rStatus": [
     "렌즈 찾기: 휴대폰 플래시를 끄고 켠 사진을 비교해 렌즈 의심 위치를 표시합니다(11.21 배포, 원장 휴대폰 시연용). 화면 전체를 가볍게 훑은 뒤 의심 자리만 원본 해상도로 다시 확인합니다.",
@@ -126,6 +126,26 @@
       "title": "② 종이 무늬·AI 방해 — 추적과 교란 연구",
       "lead": "인쇄물에 정보를 숨겨 출처를 되짚는 추적 기술, 그리고 이미지를 바꿔 AI를 헷갈리게 하는 교란 연구입니다. 추적은 실제 운영 사례가 있지만, 사진으로 찍은 시험지를 AI가 못 읽게 하는 확실한 방법은 없습니다. F2R도 종이 시험지 기술을 연구 중입니다(위 개발 현황).",
       "entries": [
+        {
+          "kind": "논문",
+          "title": "AVERT: Anomalous Value Erasure with Response Testing against Visual Prompt Injection",
+          "by": "Newt Hue-Nam K. Nguyen 외 (arXiv 2611.33532)",
+          "date": "2026-11-24",
+          "summary": "이미지에 숨긴 지시(시각 프롬프트 주입)를 AI 쪽에서 지우는 방어 연구입니다. 시험지에 숨은 지시를 넣는 방식은 이런 방어가 붙은 AI에서는 통하지 않을 수 있습니다.",
+          "result": "그 논문의 결과: 공개 AI 4종(Qwen2-VL·Qwen2.5-VL·LLaVA·InternVL2.5), 디지털 이미지 입력, 화이트박스 공격 조건에서 평균 공격 성공률을 86~90%에서 0.6% 이하로 낮췄고, 일반 문제 성능은 방어 전의 96% 이상을 유지했습니다. 인쇄·촬영한 종이는 시험하지 않았습니다.",
+          "url": "https://huggingface.co/papers/2611.33532",
+          "checked": "원문"
+        },
+        {
+          "kind": "논문",
+          "title": "SEOYUN: Refusal-Inducing Exam Documents for AI-Glasses Pipelines",
+          "by": "Dohyeon Kwon (arXiv 2611.26033)",
+          "date": "2026-11-19",
+          "summary": "카메라 안경으로 찍은 시험지를 AI가 풀지 않고 답변을 거절하게 만드는 '시험지' 쪽 방어의 연구 틀입니다. 위협 모형, 분석상 한계, 시험용 평가 절차(디지털·모의·실물 입력 구분)를 제시합니다.",
+          "result": "저자가 이번 판에는 AI 성능 측정, 실물 인쇄·촬영 검증, 사람 대상 결과가 없다고 밝혔습니다. 검증된 방어가 아니며 개인을 부정행위로 지목하는 근거로 쓰면 안 된다고 적었습니다.",
+          "url": "https://huggingface.co/papers/2611.26033",
+          "checked": "원문"
+        },
         {
           "kind": "기술 문서",
           "title": "VOID 판토그래프(복사 방지 숨은 문구)",
