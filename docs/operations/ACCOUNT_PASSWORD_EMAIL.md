@@ -6,7 +6,7 @@
 
 `ACCOUNT_MAIL_HOST`, `ACCOUNT_MAIL_PORT`(기본 587), `ACCOUNT_MAIL_USER`, `ACCOUNT_MAIL_PASSWORD`, `ACCOUNT_MAIL_FROM`을 운영 환경변수로 설정한다. 기존 `NEWSTART_SMTP_HOST/PORT/USER/PASSWORD`, `NEWSTART_ALERT_FROM`이 있으면 fallback으로 사용한다. 실제 설정 여부는 별도 운영 점검이 필요하다. 저장소에 비밀값을 기록하지 않는다.
 
-STARTTLS는 기본 필수. 465 SSL이면 `ACCOUNT_MAIL_SSL=true`, `ACCOUNT_MAIL_STARTTLS=false`를 함께 설정한다. 연결·읽기·쓰기 timeout은 5초. 메일 미설정·실패 시 503이며 비밀번호 변경 성공으로 표시하지 않는다. 재설정 링크 메일은 `app.account-mail.base-url`의 HTTPS 서비스 주소만 사용한다.
+STARTTLS는 기본 필수. 465 SSL이면 `ACCOUNT_MAIL_SSL=true`, `ACCOUNT_MAIL_STARTTLS=false`를 함께 설정한다. 연결·읽기·쓰기 timeout은 5초. 메일 미설정·실패 시 503이며 비밀번호 변경 성공으로 표시하지 않는다. SMTP 접속은 EC2의 앱 상태 검사와 분리한다. 재설정 링크 메일은 `app.account-mail.base-url`의 HTTPS 서비스 주소만 사용한다.
 
 ## 적용·검증
 

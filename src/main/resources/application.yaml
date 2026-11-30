@@ -10,6 +10,7 @@ spring:
       mail.smtp.starttls.enable: ${ACCOUNT_MAIL_STARTTLS:true}
       mail.smtp.starttls.required: ${ACCOUNT_MAIL_STARTTLS:true}
       mail.smtp.ssl.enable: ${ACCOUNT_MAIL_SSL:false}
+      mail.smtp.ssl.checkserveridentity: true
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
@@ -45,6 +46,12 @@ spring:
     # 280s까지 가는 스트리밍(RAG 내보내기 등)은 이 시간 안에 끝나지 않으면 끊긴다(배포 중 알려진 한계).
     # Spring Boot 4.0.6 기본값도 30s이지만 기본값 변경에 휘둘리지 않도록 명시해 고정한다(GracefulShutdownTest).
     timeout-per-shutdown-phase: 30s
+
+management:
+  health:
+    mail:
+      # SMTP 장애는 계정 메일 발송에만 영향을 준다. EC2 상태 검사와 서비스 재시작 기준에서는 제외한다.
+      enabled: false
 
 # 종료 방식을 명시해 고정한다. Spring Boot 4.0.6은 기본값이 이미 graceful이므로 현재 동작은 바뀌지 않는다
 # (옛 jar에서도 "Commencing graceful shutdown" 확인). 기본값이 바뀌어도 진행 중 요청을 끊지 않게 하는 보험이다.
