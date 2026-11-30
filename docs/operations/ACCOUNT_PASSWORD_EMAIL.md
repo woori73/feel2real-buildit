@@ -6,7 +6,7 @@
 
 `ACCOUNT_MAIL_HOST`, `ACCOUNT_MAIL_PORT`(기본 587), `ACCOUNT_MAIL_USER`, `ACCOUNT_MAIL_PASSWORD`, `ACCOUNT_MAIL_FROM`을 운영 환경변수로 설정한다. 기존 `NEWSTART_SMTP_HOST/PORT/USER/PASSWORD`, `NEWSTART_ALERT_FROM`이 있으면 fallback으로 사용한다. 실제 설정 여부는 별도 운영 점검이 필요하다. 저장소에 비밀값을 기록하지 않는다.
 
-STARTTLS는 기본 필수. 465 SSL이면 `ACCOUNT_MAIL_SSL=true`, `ACCOUNT_MAIL_STARTTLS=false`를 함께 설정한다. 연결·읽기·쓰기 timeout은 5초. 메일 미설정·실패 시 503이며 비밀번호 변경 성공으로 표시하지 않는다. SMTP 접속은 EC2의 앱 상태 검사와 분리한다. 재설정 링크 메일은 `app.account-mail.base-url`의 HTTPS 서비스 주소만 사용한다.
+STARTTLS는 기본 필수. 465 SSL이면 `ACCOUNT_MAIL_SSL=true`, `ACCOUNT_MAIL_STARTTLS=false`를 함께 설정한다. 연결·읽기·쓰기 timeout은 5초. 메일 미설정·실패 시 503이며 비밀번호 변경 성공으로 표시하지 않는다. 계정 메일은 독립 SMTP 설정을 사용하며 기존 시험 접수 알림과 EC2의 앱 상태 검사에 영향을 주지 않는다. 재설정 링크 메일은 `app.account-mail.base-url`의 HTTPS 서비스 주소만 사용한다.
 
 ## 적용·검증
 
@@ -18,4 +18,4 @@ V1148은 감사 기록 expires_at만 nullable로 바꾸고 기존 users의 임�
 
 ## 로컬 검증(2026-11-30)
 
-서버 단위 테스트 55개(계정 메일·임시 비밀번호·복구·회원 서비스·임시 상태)와 화면 동작 테스트 9개 통과. 서버 및 전체 테스트 소스 컴파일 통과. 이 환경의 JVM은 실행 중 에이전트 연결을 지원하지 않아 테스트 시에만 기존 ByteBuddy 의존성을 JVM 시작 시 로드했다(저장소 빌드 설정 변경 없음). MySQL 부팅·마이그레이션 실행·실제 SMTP 발송·운영 배포는 미검증.
+서버 단위 테스트 56개(계정 메일·임시 비밀번호·복구·회원 서비스·임시 상태)와 화면 동작 테스트 9개 통과. 서버 및 전체 테스트 소스 컴파일 통과. 이 환경의 JVM은 실행 중 에이전트 연결을 지원하지 않아 테스트 시에만 기존 ByteBuddy 의존성을 JVM 시작 시 로드했다(저장소 빌드 설정 변경 없음). MySQL 부팅·마이그레이션 실행·실제 SMTP 발송·운영 배포는 미검증.

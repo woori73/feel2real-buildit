@@ -5,24 +5,16 @@ import static org.mockito.Mockito.*;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 class AccountMailServiceTest {
-  @SuppressWarnings("unchecked")
-  private ObjectProvider<JavaMailSender> provider(JavaMailSender sender) {
-    var provider = (ObjectProvider<JavaMailSender>) mock(ObjectProvider.class);
-    when(provider.getIfAvailable()).thenReturn(sender);
-    return provider;
-  }
-
   @Test
   void givenRegisteredEmail_whenSend_thenSingleRecipientAndNoExpiry() {
     // given
     var sender = mock(JavaMailSender.class);
-    var service = new AccountMailService(provider(sender), "support@example.com");
+    var service = new AccountMailService(sender, "support@example.com");
     // when
     service.sendTemporaryPassword(" Member@Example.com ", "member", "random-secret");
     // then
@@ -37,8 +29,17 @@ class AccountMailServiceTest {
   @Test
   void givenMissingTransport_whenSend_thenActionableFailure() {
     // given
-    var service = new AccountMailService(provider(null), "support@example.com");
+    var service = new AccountMailService(null, "support@example.com");
     // when / then
+    assertThatThrownBy(() -> service.sendTemporaryPassword("member@example.com", "m", "secret"))
+        .isInstanceOf(AccountMailService.DeliveryException.class).hasMessageContaining("연결");
+  }
+
+  @Test
+  void givenUnencryptedSmtp_whenSend_thenCredentialsCannotLeaveTheApplication() {
+    var service = new AccountMailService("localhost", 2525, "user", "password",
+        false, false, "support@example.com");
+
     assertThatThrownBy(() -> service.sendTemporaryPassword("member@example.com", "m", "secret"))
         .isInstanceOf(AccountMailService.DeliveryException.class).hasMessageContaining("연결");
   }
@@ -49,7 +50,7 @@ class AccountMailServiceTest {
     var sender = mock(JavaMailSender.class);
     doThrow(new MailSendException("secret member@example.com SMTP password"))
         .when(sender).send(any(SimpleMailMessage.class));
-    var service = new AccountMailService(provider(sender), "support@example.com");
+    var service = new AccountMailService(sender, "support@example.com");
     // when / then
     assertThatThrownBy(() -> service.sendTemporaryPassword("member@example.com", "m", "secret"))
         .isInstanceOf(AccountMailService.DeliveryException.class)
@@ -60,7 +61,7 @@ class AccountMailServiceTest {
   void givenHeaderInjectionOrMultipleRecipients_whenSend_thenRejectedBeforeTransport() {
     // given
     var sender = mock(JavaMailSender.class);
-    var service = new AccountMailService(provider(sender), "support@example.com");
+    var service = new AccountMailService(sender, "support@example.com");
     // when / then
     for (String email : new String[] {"a@b.com\r\nBcc:evil@b.com", "a@b.com,b@c.com", "", "x"}) {
       assertThatThrownBy(() -> service.sendTemporaryPassword(email, "m", "secret"))

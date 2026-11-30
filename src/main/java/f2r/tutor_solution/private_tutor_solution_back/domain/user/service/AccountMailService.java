@@ -1,8 +1,9 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
@@ -14,13 +15,50 @@ import org.springframework.stereotype.Service;
 @Service
 public class AccountMailService {
   private static final Pattern EMAIL = Pattern.compile("^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$");
-  private final ObjectProvider<JavaMailSender> senders;
+  private final JavaMailSender sender;
   private final String from;
 
-  public AccountMailService(ObjectProvider<JavaMailSender> senders,
+  @Autowired
+  public AccountMailService(
+      @Value("${app.account-mail.host:}") String host,
+      @Value("${app.account-mail.port:587}") int port,
+      @Value("${app.account-mail.username:}") String username,
+      @Value("${app.account-mail.password:}") String password,
+      @Value("${app.account-mail.starttls:true}") boolean startTls,
+      @Value("${app.account-mail.ssl:false}") boolean ssl,
       @Value("${app.account-mail.from:}") String from) {
-    this.senders = senders;
+    this(configureSender(host, port, username, password, startTls, ssl), from);
+  }
+
+  AccountMailService(JavaMailSender sender, String from) {
+    this.sender = sender;
     this.from = from;
+  }
+
+  // A private transport keeps account credentials and TLS policy separate from exam notifications.
+  private static JavaMailSender configureSender(String host, int port, String username,
+      String password, boolean startTls, boolean ssl) {
+    if (host.isBlank() || username.isBlank() || password.isBlank() || (!startTls && !ssl)) {
+      return null;
+    }
+
+    var sender = new JavaMailSenderImpl();
+    sender.setHost(host);
+    sender.setPort(port);
+    sender.setUsername(username);
+    sender.setPassword(password);
+    sender.setDefaultEncoding("UTF-8");
+
+    var properties = sender.getJavaMailProperties();
+    properties.setProperty("mail.smtp.auth", "true");
+    properties.setProperty("mail.smtp.starttls.enable", String.valueOf(startTls));
+    properties.setProperty("mail.smtp.starttls.required", String.valueOf(startTls));
+    properties.setProperty("mail.smtp.ssl.enable", String.valueOf(ssl));
+    properties.setProperty("mail.smtp.ssl.checkserveridentity", "true");
+    for (String timeout : List.of("connectiontimeout", "timeout", "writetimeout")) {
+      properties.setProperty("mail.smtp." + timeout, "5000");
+    }
+    return sender;
   }
 
   public static String requireEmail(String value) {
@@ -47,9 +85,7 @@ public class AccountMailService {
 
   private void send(String email, String subject, String text) {
     String recipient = requireEmail(email);
-    JavaMailSender sender = senders.getIfAvailable();
-    if (sender == null || from == null || from.isBlank()
-        || (sender instanceof JavaMailSenderImpl smtp && (smtp.getHost() == null || smtp.getHost().isBlank()))) {
+    if (sender == null || from == null || from.isBlank()) {
       throw new DeliveryException("이메일 발송 연결이 준비되지 않았습니다. 관리자에게 문의해 주세요.");
     }
     SimpleMailMessage message = new SimpleMailMessage();
