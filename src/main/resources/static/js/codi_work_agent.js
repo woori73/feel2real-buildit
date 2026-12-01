@@ -8,8 +8,9 @@
     if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
     const body = new FormData();
     body.set('request', new Blob([JSON.stringify(request)], { type: 'application/json' }));
-    body.set('redacted', 'true');
-    for (const [kind, file] of photos) body.set(kind, file, kind);
+    // A generic part name strips the original filename, which can carry a student's name.
+    let index = 0;
+    for (const file of photos) body.append('photos', file, 'photo-' + (++index) + '.jpg');
     return { body };
   }
   function failure(status) {
@@ -23,18 +24,40 @@
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
-  const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle'), redacted = $('codiPhotoRedacted');
-  const photoFields = [['answer', $('codiPhotoAnswer')], ['question', $('codiPhotoQuestion')], ['key', $('codiPhotoKey')]];
-  const maxPhotoBytes = 6 * 1024 * 1024;
+  const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
+  const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
+  const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
+  let attachments = [];
   let principal = null, active = false, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
   function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
-  function photoFiles() {
-    return photoFields.filter(([, field]) => field.files.length).map(([role, field]) => [role, field.files[0]]);
+  function photoFiles() { return attachments; }
+  function renderPhotos() {
+    photoList.replaceChildren();
+    attachments.forEach((file, index) => {
+      const item = document.createElement('li');
+      const name = document.createElement('span'); name.className = 'codi-photo-name';
+      name.textContent = (index + 1) + '. ' + (file.name || '사진');
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'codi-photo-remove';
+      remove.setAttribute('aria-label', '사진 빼기'); remove.textContent = '✕';
+      remove.addEventListener('click', () => { attachments.splice(index, 1); renderPhotos(); controls(); });
+      item.append(name, remove); photoList.append(item);
+    });
+    photoToggle.setAttribute('aria-pressed', attachments.length ? 'true' : 'false');
+  }
+  function addPhotos(fileList) {
+    for (const file of Array.from(fileList || [])) {
+      if (attachments.length >= maxPhotos) { status.textContent = '사진은 한 번에 ' + maxPhotos + '장까지 올릴 수 있습니다.'; break; }
+      if (file.size > maxPhotoBytes) { status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; continue; }
+      attachments.push(file);
+    }
+    renderPhotos();
   }
   function resetPhotos() {
-    for (const [, field] of photoFields) field.value = '';
-    redacted.checked = false;
+    attachments = [];
+    if (photoInput) photoInput.value = '';
+    renderPhotos();
     photoToggle.setAttribute('aria-expanded', 'false');
     photoPanel.hidden = true;
     input.placeholder = '예: 민수 결석했어';
@@ -43,11 +66,8 @@
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || Boolean(pending) || Boolean(failed?.request.action);
     photoToggle.disabled = blocked;
-    redacted.disabled = blocked;
-    for (const [, field] of photoFields) field.disabled = blocked;
-    const photos = photoFiles();
-    $('codiWorkSend').disabled = blocked || !input.value.trim()
-      || (photos.length > 0 && (photos[0][0] !== 'answer' || !redacted.checked));
+    if (photoInput) photoInput.disabled = blocked;
+    $('codiWorkSend').disabled = blocked || !input.value.trim();
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
@@ -108,10 +128,9 @@
     if (!principal || pending || (!action && !retry && !message?.trim())) return;
     if (failed?.request.action && !retry) return;
     const owner = principal, controller = new AbortController();
-    const attached = !action && !retry ? photoFiles() : [];
-    if (attached.length && (attached[0][0] !== 'answer' || !redacted.checked)) return;
-    if (attached.some(([, file]) => file.size > maxPhotoBytes)) {
-      status.textContent = '사진은 한 장에 6MB까지 올릴 수 있습니다.'; return;
+    const attached = !action && !retry ? photoFiles().slice() : [];
+    if (attached.some(file => file.size > maxPhotoBytes)) {
+      status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; return;
     }
     const submission = retry || { request: payload(crypto.randomUUID(), conversationId, message, action),
       photos: attached.length ? attached : null };
@@ -188,14 +207,14 @@
       photoPanel.hidden = false;
       photoToggle.setAttribute('aria-expanded', 'true');
       input.placeholder = '예: 민수 채점';
-    } else {
+    } else if (!attachments.length) {
       resetPhotos();
     }
     controls();
   });
-  redacted.addEventListener('change', controls);
-  for (const [, field] of photoFields) field.addEventListener('change', () => {
-    redacted.checked = false;
+  if (photoInput) photoInput.addEventListener('change', () => {
+    addPhotos(photoInput.files);
+    photoInput.value = '';
     controls();
   });
   $('codiWorkTab').addEventListener('click', () => select(true));
