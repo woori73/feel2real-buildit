@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
@@ -117,13 +119,28 @@ public class McpGateway {
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
-      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
       "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_confirm", "f2r_undo", "f2r_job_status");
+
+  static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
+      "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
+      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary");
+
+  private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
+    var p = identity.principal();
+    return identity.scopes().contains(McpOAuth.COORD_DRAFT)
+        && (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
+            || ONBOARDING_COORD_TOOLS.contains(tool)
+                && CoordinatorMcpPolicy.allowsOnboarding(p));
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService> pcTasks;
@@ -204,13 +221,13 @@ public class McpGateway {
         && "ADMIN".equals(identity.principal().role());
     boolean noticeConsent = identity.scopes().contains(McpOAuth.PARENT_NOTICE_DRAFT)
         && oauth.noticeAllowed(identity.principal());
-    boolean coordConsent = identity.scopes().contains(McpOAuth.COORD_DRAFT)
-        && oauth.coordinatorAllowed(identity.principal());
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     return tools().stream()
-        .filter(t -> !COORD_TOOLS.contains(t.get("name")) || coordConsent
-            && ("ADMIN".equals(identity.principal().role()) || TUTOR_COORD_TOOLS.contains(t.get("name"))))
+        .filter(t -> !COORD_TOOLS.contains(t.get("name")) || canUseCoordTool(identity, (String) t.get("name")))
+        .filter(t -> !EASY_SITE_TOOLS.contains(t.get("name"))
+            || identity.scopes().contains(McpOAuth.EASY_COLLECT_WRITE)
+                && CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
@@ -527,7 +544,7 @@ public class McpGateway {
     var id = integer(1, Integer.MAX_VALUE);
     out.add(tool("f2r_student_search",
         "F2R 출결부 재원생을 이름으로 찾습니다(부분 일치). 이름은 가려서(김○수) 주고 학년·반·수업 요일을 함께 줍니다."
-            + " duplicateName=true면 사용자에게 학년·반을 보여 주고 고르게 하세요. coord:draft 동의·관리자 또는 허용된 시험 원장 필요(자기 학원만).",
+            + " duplicateName=true면 사용자에게 학년·반을 보여 주고 고르게 하세요. coord:draft 동의·관리자 또는 학원 원장(자기 학원만).",
         Map.of("query", string(), "businessId", id), List.of("query")));
     out.add(tool("f2r_attendance_check",
         "학생 한 명의 그날 출결 기록(유효한 것만)을 봅니다. date는 YYYY-MM-DD, 없으면 오늘(한국 시간).",
@@ -546,9 +563,10 @@ public class McpGateway {
     out.add(writeTool("f2r_student_change",
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
+            + " 학원 원장은 자기 학원 학생 등록(CREATE)만 가능합니다. 사업체가 여러 곳이면 businessId를 지정하세요."
             + " 학생·학부모 연락처는 받지 않습니다. 결과 summary.title을 사용자에게 보여 주고 동의하면 f2r_confirm.",
         Map.of("requestId", string(), "action", string(), "studentId", id, "name", string(), "school", string(),
-            "grade", integer(0, 12), "status", string(), "memo", string(), "enrolledOn", string()),
+            "grade", integer(0, 12), "status", string(), "memo", string(), "enrolledOn", string(), "businessId", id),
         List.of("requestId", "action")));
     out.add(writeTool("f2r_class_change",
         "반 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(반 만들기: name 필수, teacherName·weekdays·startTime·endTime·room·capacity)"
@@ -644,7 +662,8 @@ public class McpGateway {
         "문제제작 맡기기: 학습지·예상문제 등 제작 작업을 대기열에 올립니다(바로 실행 안 함 — 클라우드 제작 세션이 순서대로 처리). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER."
             + " school·grade·year·semester·exam(내신 Wiki 시험), count(문항 수), instructions(원장님 지시), modelFrom(모델로 삼을 다른 시험"
             + " {school,grade,year,semester,exam}). preferredWorker 기본은 CLOUD(클라우드가 바로 처리)."
-            + " 「학원 PC에 맡겨줘」면 ACADEMY_PC(집 노트북은 HOME_LAPTOP) — 그 기기가 먼저, waitMinutes(기본 30) 안에 안 가져가면 다른 기기"
+            + " TUTOR의 자기 학원 요청은 F2R 클라우드로 보내며 게시 요청과 OTHER는 지원하지 않습니다."
+            + " 관리자 요청에서 「학원 PC에 맡겨줘」면 ACADEMY_PC(집 노트북은 HOME_LAPTOP) — 그 기기가 먼저, waitMinutes(기본 30) 안에 안 가져가면 다른 기기"
             + "(ANY면 바로 아무 기기). 다른 세션 3회 검수 후 원장님께 알리고 내신 Wiki에 저장됩니다."
             + " publishDigital=true는 원장님이 디지털 모의고사 탑재까지 지시했을 때만."
             + " 제작 공장: track(NAESIN 내신 영어·CSAT 수능·IBT·SAT·TOEIC·KOREAN 국어·MATH 수학·SOCIAL 사회·SCIENCE 과학)을 주면"
@@ -665,9 +684,16 @@ public class McpGateway {
             Map.entry("scopeRef", string()), Map.entry("itemLabels", Map.of("type", "array", "items", string())),
             Map.entry("deliverTo", string())),
         List.of("requestId", "type")));
+    out.add(writeTool("f2r_lecture_usage_record",
+        "F2R 관리자 작업자 전용. 렌더 완료 뒤 작업 UUID와 실제 영상 길이(초)로 사용량을 기록합니다."
+            + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
+        Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
+        List.of("jobId", "actualSeconds")));
+    out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
+        Map.of(), List.of()));
     out.add(tool("f2r_pc_task_list",
         "문제제작 현황(제작 대기열): open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
-            + " includeDone=true면 최근 끝난 작업도.",
+            + " includeDone=true면 최근 끝난 작업도. 학원 원장은 자기 요청만 봅니다.",
         Map.of("worker", string(), "includeDone", Map.of("type", "boolean")), List.of()));
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
@@ -903,8 +929,7 @@ public class McpGateway {
               text(args, "boardKey"), text(args, "title"), text(args, "content"), text(args, "idempotencyKey"), cafeImages(args)));
     }
     if (COORD_TOOLS.contains(name)) {
-      if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || !oauth.coordinatorAllowed(identity.principal())
-          || !"ADMIN".equals(identity.principal().role()) && !TUTOR_COORD_TOOLS.contains(name))
+      if (!canUseCoordTool(identity, name))
         throw McpOAuth.error(403, "coord_admin_consent_required");
       rate.check("coord:" + identity.grantId(), 30);
       var coord = coordinator == null ? null : coordinator.getIfAvailable();
@@ -957,6 +982,14 @@ public class McpGateway {
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
+          case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());
+          case "f2r_lecture_usage_record" -> {
+            String jobId = java.util.UUID.fromString(text(args, "jobId")).toString();
+            productionUsage.getObject().recordLectureCompletion(
+                args.hasNonNull("academyId") ? args.get("academyId").asLong() : 0L,
+                jobId, args.get("actualSeconds").asInt());
+            yield Map.of("recorded", true, "jobId", jobId);
+          }
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
           case "f2r_pc_task_list" -> {
             Map<String, String> stages = new LinkedHashMap<>();
@@ -1061,8 +1094,9 @@ public class McpGateway {
       return roster.mcpRead(identity.principal());
     }
     if (EASY_SITE_TOOLS.contains(name)) {
-      if (!identity.scopes().contains(McpOAuth.EASY_COLLECT_WRITE) || !"ADMIN".equals(identity.principal().role()))
-        throw McpOAuth.error(403,"easy_collect_admin_consent_required");
+      if (!identity.scopes().contains(McpOAuth.EASY_COLLECT_WRITE)
+          || !CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
+        throw McpOAuth.error(403,"easy_collect_consent_required");
       rate.check("easy-collect:"+identity.grantId(),30);
       var sites=easySiteCollection==null?null:easySiteCollection.getIfAvailable();
       if(sites==null) throw McpOAuth.error(503,"easy_collect_unavailable");

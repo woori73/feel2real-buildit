@@ -49,7 +49,7 @@ class CoordPcTaskServiceTest {
     when(events.save(any())).thenAnswer(i -> { history.add(i.getArgument(0)); return i.getArgument(0); });
     when(events.findAllByJobIdOrderByAtAscEventIdAsc(anyString())).thenAnswer(i -> history.stream()
         .filter(e -> e.getJobId().equals(i.getArgument(0))).toList());
-    service = new CoordPcTaskService(jobs, events, clock);
+    service = new CoordPcTaskService(jobs, events, clock, mock(CodiProductionUsage.class));
   }
 
   ObjectNode expected(String requestId) {
@@ -100,13 +100,13 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
-  @DisplayName("given 관리자가 아님·잘못된 type when request then 거절")
+  @DisplayName("given 학생 계정·잘못된 type when request then 거절")
   void requestValidates() {
     // given
-    AuthenticatedPrincipal tutor = new AuthenticatedPrincipal(2L, "t", "TUTOR");
+    AuthenticatedPrincipal student = new AuthenticatedPrincipal(2L, "student", "STUDENT");
 
     // when & then
-    assertThatThrownBy(() -> service.request(tutor, "c", expected("req-pc-0002"))).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.request(student, "c", expected("req-pc-0002"))).isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> service.request(ADMIN, "c", expected("req-pc-0003").put("type", "MOVIE")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> service.request(ADMIN, "c", expected("req-pc-0004").put("preferredWorker", "PHONE")))

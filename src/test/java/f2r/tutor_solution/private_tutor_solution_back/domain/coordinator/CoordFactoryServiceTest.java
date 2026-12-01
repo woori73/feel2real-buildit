@@ -61,7 +61,7 @@ class CoordFactoryServiceTest {
     when(events.findAllByJobIdInOrderByAtAscEventIdAsc(anyCollection())).thenAnswer(i -> history.stream()
         .filter(e -> i.<Collection<String>>getArgument(0).contains(e.getJobId())).toList());
     Clock clock = Clock.fixed(LocalDateTime.of(2026, 11, 22, 10, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
-    pcTasks = new CoordPcTaskService(jobs, events, clock);
+    pcTasks = new CoordPcTaskService(jobs, events, clock, mock(CodiProductionUsage.class));
     FactoryExamPackageRepository packages = mock(FactoryExamPackageRepository.class);
     when(packages.findById(anyString())).thenAnswer(i -> Optional.ofNullable(packageStore.get(i.<String>getArgument(0))));
     when(packages.existsById(anyString())).thenAnswer(i -> packageStore.containsKey(i.<String>getArgument(0)));

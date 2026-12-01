@@ -58,11 +58,11 @@ class McpEasySiteCollectionTest {
   }
 
   @Test
-  @DisplayName("given 동의는 있지만 관리자가 아님 when 목록 then 403")
-  void rejectNonAdmin() {
+  @DisplayName("given 학생 계정의 동의 when 목록 then 403")
+  void givenStudentGrant_whenListing_thenDenied() {
     // given
     var sites = mock(EasySiteCollectionService.class);
-    var identity = new McpOAuth.Identity("grant", new AuthenticatedPrincipal(2L, "tutor", "TUTOR"), Set.of(McpOAuth.EASY_COLLECT_WRITE));
+    var identity = new McpOAuth.Identity("grant", new AuthenticatedPrincipal(2L, "student", "STUDENT"), Set.of(McpOAuth.EASY_COLLECT_WRITE));
 
     // when / then
     assertThrows(ResponseStatusException.class, () -> gateway("", sites).execute(identity, "easy_collection_sites", JSON.createObjectNode()));

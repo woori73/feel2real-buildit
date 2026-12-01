@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.academy.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.AuthenticatedUserResolver;
@@ -80,7 +82,7 @@ class AcademyServiceTest {
         // baseDomain=null → publicUrl 경로형(/academies/{slug}). 서브도메인 형식은 통합/DTO 테스트에서 별도 검증.
         new f2r.tutor_solution.private_tutor_solution_back.config.PublicSiteProperties(null),
         academyVideoDeletionGuard,
-        academyHandleHistoryService);
+        academyHandleHistoryService, mock(EasyAcademyProvisioning.class));
     when(lessonProductRepository.findByAcademy_AcademyIdOrderByCreatedAtAscLessonIdAsc(anyLong()))
         .thenReturn(List.of());
     when(lessonProductRepository.findByAcademy_AcademyIdAndStatusAndVisibleTrueOrderByCreatedAtAscLessonIdAsc(anyLong(), any()))
@@ -487,7 +489,7 @@ class AcademyServiceTest {
         academyRepository, regionRepository, lessonProductRepository, lessonApplicationRepository,
         subjectRepository, userRepository, fileStorage, imageSanitizer, realResolver,
         new f2r.tutor_solution.private_tutor_solution_back.config.PublicSiteProperties(null),
-        academyVideoDeletionGuard, academyHandleHistoryService);
+        academyVideoDeletionGuard, academyHandleHistoryService, mock(EasyAcademyProvisioning.class));
   }
 
   @Test

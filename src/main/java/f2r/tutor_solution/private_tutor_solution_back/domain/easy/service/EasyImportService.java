@@ -302,6 +302,13 @@ public class EasyImportService {
         continue;
       }
       applyHistoricalClassification(businessId, row);
+      if (row.getMatchedAccount() == null && EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness())
+          && EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(run.getAdapterCode())
+          && row.getDirection() == EasyTxnDirection.INCOME && !row.isReversal()
+          && "CREFIA_CARDSALES".equals(extractJsonField(row.getRawData(), "site"))
+          && "CARD_SALES".equals(extractJsonField(row.getRawData(), "dataset"))) {
+        accountService.activeTuitionIncomeAccount().ifPresent(account -> row.markReady(account, 0.9));
+      }
       String identity = identityByRowId == null ? null : identityByRowId.get(row.getRowId());
       String originalKey =
           originalKeyByRowId == null ? null : originalKeyByRowId.get(row.getRowId());

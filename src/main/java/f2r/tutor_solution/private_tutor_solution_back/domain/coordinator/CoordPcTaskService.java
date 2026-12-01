@@ -81,20 +81,23 @@ public class CoordPcTaskService {
   static final List<String> DOWNLOAD_HOSTS = List.of("https://feel2real.co.kr/", "https://www.feel2real.co.kr/");
   static final int MAX_DOWNLOADS = 10;
 
+  private final CodiProductionUsage usage;
+
   @Autowired(required = false)
   void setMailer(FactoryResultMailer mailer) {
     this.mailer = mailer;
   }
 
   @Autowired
-  public CoordPcTaskService(CoordJobRepository jobs, CoordJobEventRepository events) {
-    this(jobs, events, Clock.system(KstTime.ZONE));
+  public CoordPcTaskService(CoordJobRepository jobs, CoordJobEventRepository events, CodiProductionUsage usage) {
+    this(jobs, events, Clock.system(KstTime.ZONE), usage);
   }
 
-  CoordPcTaskService(CoordJobRepository jobs, CoordJobEventRepository events, Clock clock) {
+  CoordPcTaskService(CoordJobRepository jobs, CoordJobEventRepository events, Clock clock, CodiProductionUsage usage) {
     this.jobs = jobs;
     this.events = events;
     this.clock = clock;
+    this.usage = usage;
   }
 
   /** 휴대폰에서 작업 맡기기. 같은 requestId는 같은 작업(중복 방지). */
@@ -106,13 +109,27 @@ public class CoordPcTaskService {
   /** source: 요청이 들어온 곳 — MCP(Claude 대화) 또는 WEB(제작 현황판 화면). */
   @Transactional
   public Map<String, Object> request(AuthenticatedPrincipal p, String source, String clientName, JsonNode a) {
-    CoordinatorService.requireAdmin(p);
+    boolean tutor = p != null && "TUTOR".equals(p.role()) && "MCP".equals(source);
+    if (!tutor) CoordinatorService.requireAdmin(p);
+    var account = tutor ? usage.account(p) : new CodiProductionUsage.Account(
+        CodiProductionUsage.F2R_ACADEMY, CodiProductionUsage.F2R_BUSINESS);
     String req = CoordinatorService.requireRequestId(text(a, "requestId"));
+    jobs.lockDraftOwner(p.userId());
     var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
-    if (existing.isPresent()) return view(existing.get(), true);
+    if (existing.isPresent()) {
+      CoordJob job = existing.get();
+      if (!KIND.equals(job.getKind()) || tutor && !tenantJob(job, account)) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, !tutor);
+    }
     String type = text(a, "type").toUpperCase();
     if (!TYPES.contains(type)) throw new IllegalArgumentException("type은 WORKSHEET(학습지)·EXPECTED·JIKBO·WEEKLY·OTHER 중 하나입니다.");
+    if (tutor && !REVIEWED_TYPES.contains(type)) {
+      throw new IllegalArgumentException("학원 제작 요청은 학습지·예상문제·직보·주간 시험지 중에서 골라 주세요.");
+    }
     Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("academyId", account.academyId());
     plan.put("action", KIND);
     plan.put("type", type);
     Map<String, Object> factory = FactoryPlan.section(a);
@@ -129,7 +146,8 @@ public class CoordPcTaskService {
     String note = clip(text(a, "instructions"), 3000);
     if (note.isEmpty() && "OTHER".equals(type)) throw new IllegalArgumentException("OTHER는 instructions(무엇을 만들지)가 필요합니다.");
     plan.put("instructions", note);
-    String preferred = text(a, "preferredWorker").isEmpty() ? DEFAULT_WORKER : text(a, "preferredWorker").toUpperCase();
+    String preferred = tutor || text(a, "preferredWorker").isEmpty()
+        ? DEFAULT_WORKER : text(a, "preferredWorker").toUpperCase();
     if (!WORKERS.contains(preferred) && !"ANY".equals(preferred)) {
       throw new IllegalArgumentException("preferredWorker는 ACADEMY_PC·HOME_LAPTOP·CLOUD·ANY 중 하나입니다.");
     }
@@ -137,7 +155,7 @@ public class CoordPcTaskService {
     if (wait < 0 || wait > 1440) throw new IllegalArgumentException("waitMinutes는 0~1440분입니다.");
     plan.put("preferredWorker", preferred);
     plan.put("waitMinutes", wait);
-    plan.put("publishDigital", a != null && a.hasNonNull("publishDigital") && a.get("publishDigital").asBoolean());
+    plan.put("publishDigital", !tutor && a != null && a.hasNonNull("publishDigital") && a.get("publishDigital").asBoolean());
     if (!text(a, "deliverTo").isEmpty()) {
       try {
         plan.put("deliverTo", f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService
@@ -156,13 +174,17 @@ public class CoordPcTaskService {
     plan.put("aiTitle", title);
     String planJson = JSON.writeValueAsString(plan);
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
-    CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), 0L, req, KIND, source,
+    CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), account.businessId(), req, KIND, source,
         clientName == null ? null : clip(clientName, 100), planJson, CoordinatorService.sha256(planJson), now,
         now.plusDays(KEEP_DAYS));
     job.moveTo(CoordJob.QUEUED, now);
     jobs.save(job);
     log(job, source, p.loginId(), null, CoordJob.QUEUED, "PC 작업 맡김 · " + TYPE_LABEL.get(type));
     Map<String, Object> out = view(job, false);
+    if (tutor) {
+      out.put("message", "학원 제작 요청을 대기열에 올렸습니다. 진행과 완료 파일은 f2r_pc_task_list에서 확인할 수 있습니다.");
+      return out;
+    }
     out.put("message", "제작 작업 대기열에 올렸습니다. " + WORKER_LABEL.get(preferred) + "가 먼저 처리하고"
         + ("ANY".equals(preferred) ? "" : ", " + wait + "분 안에 가져가지 않으면 다른 기기가 대신 처리할 수 있습니다") + ". "
         + ("ACADEMY_PC".equals(preferred) || "HOME_LAPTOP".equals(preferred)
@@ -182,14 +204,31 @@ public class CoordPcTaskService {
   @Transactional(readOnly = true)
   public Map<String, Object> list(AuthenticatedPrincipal p, boolean includeDone, String worker,
       Map<String, String> cardStages) {
-    CoordinatorService.requireAdmin(p);
+    boolean tutor = p != null && "TUTOR".equals(p.role());
+    if (!tutor) CoordinatorService.requireAdmin(p);
+    var account = tutor ? usage.account(p) : null;
     List<Map<String, Object>> open = new ArrayList<>();
     List<Map<String, Object>> done = new ArrayList<>();
-    for (CoordJob j : jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(p.userId(), KIND)) {
+    var jobsToShow = new LinkedHashMap<String, CoordJob>();
+    if (tutor) {
+      var active = List.of(CoordJob.QUEUED, CoordJob.RUNNING);
+      jobs.findTop50ByUserIdAndKindAndStatusInOrderByCreatedAtAsc(p.userId(), KIND, active)
+          .forEach(j -> jobsToShow.put(j.getJobId(), j));
+      if (includeDone) jobs.findTop10ByUserIdAndKindAndStatusNotInOrderByCreatedAtDesc(p.userId(), KIND, active)
+          .reversed().forEach(j -> jobsToShow.put(j.getJobId(), j));
+    } else {
+      if ("CLOUD".equalsIgnoreCase(worker)) {
+        jobs.findCloudQueue(p.userId()).forEach(j -> jobsToShow.put(j.getJobId(), j));
+      }
+      jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(p.userId(), KIND)
+          .forEach(j -> jobsToShow.putIfAbsent(j.getJobId(), j));
+    }
+    for (CoordJob j : jobsToShow.values()) {
+      if (tutor && !tenantJob(j, account)) continue;
       boolean active = CoordJob.QUEUED.equals(j.getStatus()) || CoordJob.RUNNING.equals(j.getStatus());
       if (active) {
         Map<String, Object> v = view(j, false, cardStages);
-        if (worker != null && !worker.isBlank() && CoordJob.QUEUED.equals(j.getStatus())) {
+        if (!tutor && worker != null && !worker.isBlank() && CoordJob.QUEUED.equals(j.getStatus())) {
           v.put("claimable", waitLeftMinutes(j, worker.strip().toUpperCase()) == 0);
         }
         open.add(v);
@@ -199,7 +238,8 @@ public class CoordPcTaskService {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("open", open);
     if (includeDone) out.put("done", done.size() > 10 ? done.subList(done.size() - 10, done.size()) : done);
-    out.put("note", "PC에서 처리할 때는 open의 맨 앞 작업부터 f2r_pc_task_claim으로 가져가세요.");
+    out.put("note", tutor ? "이 계정으로 맡긴 학원 제작 작업입니다." :
+        "PC에서 처리할 때는 open의 맨 앞 작업부터 f2r_pc_task_claim으로 가져가세요.");
     return out;
   }
 
@@ -357,6 +397,9 @@ public class CoordPcTaskService {
     if (!passed.isEmpty()) result.put("reviewedBy", passed);
     List<Map<String, String>> downloads = downloads(a);
     if (!downloads.isEmpty()) result.put("downloads", downloads);
+    if (ok && REVIEWED_TYPES.contains(type)) {
+      usage.recordExamCompletion(academyId(j), j.getJobId(), j.getSource());
+    }
     if (ok && mailer != null) {
       JsonNode plan = JSON.readTree(j.getPlanJson());
       result.put("delivery", mailer.deliver(j.getUserId(), plan.path("deliverTo").asText(""),
@@ -392,7 +435,10 @@ public class CoordPcTaskService {
   /** 대기 중인 작업 취소(이미 처리 중이면 거절). */
   @Transactional
   public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
-    CoordJob j = own(p, jobId);
+    if (!CoordinatorMcpPolicy.allowsOnboarding(p)) throw new AccessDeniedException("원장 또는 관리자만 쓸 수 있습니다.");
+    CoordJob j = findTask(jobId);
+    if (!j.getUserId().equals(p.userId())
+        || "TUTOR".equals(p.role()) && !tenantJob(j, usage.account(p))) throw new AccessDeniedException("본인 작업만 취소할 수 있습니다.");
     if (!CoordJob.QUEUED.equals(j.getStatus())) throw new IllegalStateException("대기 중인 작업만 취소할 수 있습니다.");
     j.moveTo(CoordJob.CANCELLED, LocalDateTime.now(clock));
     log(j, "MCP", p.loginId(), CoordJob.QUEUED, CoordJob.CANCELLED, "PC 작업 취소");
@@ -688,10 +734,30 @@ public class CoordPcTaskService {
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
     CoordinatorService.requireAdmin(p);
-    CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
-    if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
-    if (!KIND.equals(j.getKind())) throw new IllegalArgumentException("학원 PC 작업이 아닙니다.");
+    CoordJob j = findTask(jobId);
+    if (!j.getUserId().equals(p.userId()) && !tenantJob(j)) {
+      throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
+    }
     return j;
+  }
+
+  private CoordJob findTask(String jobId) {
+    CoordJob job = jobs.findById(jobId == null ? "" : jobId)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    if (!KIND.equals(job.getKind())) throw new IllegalArgumentException("학원 PC 작업이 아닙니다.");
+    return job;
+  }
+
+  private static long academyId(CoordJob job) {
+    return JSON.readTree(job.getPlanJson()).path("academyId").asLong(CodiProductionUsage.F2R_ACADEMY);
+  }
+
+  private static boolean tenantJob(CoordJob job) {
+    return academyId(job) > 0;
+  }
+
+  private static boolean tenantJob(CoordJob job, CodiProductionUsage.Account account) {
+    return academyId(job) == account.academyId();
   }
 
   private void log(CoordJob j, String actor, String loginId, String from, String to, String message) {

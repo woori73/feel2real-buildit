@@ -70,6 +70,10 @@ public class CoordStudentActions implements CoordActions {
   /* ---------------- 초안 ---------------- */
 
   public Draft prepareStudent(String action, JsonNode a) {
+    return prepareStudent(action, a, true);
+  }
+
+  Draft prepareStudent(String action, JsonNode a, boolean checkSharedRoster) {
     String act = upper(action);
     Map<String, Object> plan = new LinkedHashMap<>();
     if ("CREATE".equals(act)) {
@@ -79,7 +83,7 @@ public class CoordStudentActions implements CoordActions {
       plan.put("grade", grade(a));
       plan.put("enrolledOn", date(a, "enrolledOn"));
       plan.put("memo", clip(text(a, "memo"), 500));
-      boolean dup = students.findAllByOrderByNameAsc().stream()
+      boolean dup = checkSharedRoster && students.findAllByOrderByNameAsc().stream()
           .anyMatch(s -> name.equals(s.getName()) && s.getStatus().name().equals("ENROLLED"));
       String tail = describe(plan.get("school"), plan.get("grade")) + (dup ? " (같은 이름의 재원생이 이미 있음)" : "");
       return new Draft(STUDENT_CREATE, plan, "학생 등록 · " + name + tail,
@@ -174,6 +178,11 @@ public class CoordStudentActions implements CoordActions {
         var created = studentService.create(new EasyStudentRequest(plan.get("name").asText(), str(plan, "school"),
             plan.hasNonNull("grade") ? (byte) plan.get("grade").asInt() : null, null, null, "ENROLLED",
             plan.hasNonNull("enrolledOn") ? LocalDate.parse(plan.get("enrolledOn").asText()) : null, str(plan, "memo")));
+        if (plan.path("bindCreatedStudent").asBoolean(false)) {
+          // A null weekday override creates the existing business/student association.
+          attendance.updateStudentWeekdays(plan.path("businessId").asLong(), created.studentId(),
+              new WeekdayForm(null, null));
+        }
         r.put("studentId", created.studentId());
         r.put("label", "학생 등록");
       }

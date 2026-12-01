@@ -213,6 +213,10 @@ public class EasyAccountService {
     }
   }
 
+  Optional<EasyAccount> activeTuitionIncomeAccount() {
+    return accountRepository.findByCode("INCOME_TUITION").filter(EasyAccount::isActive);
+  }
+
   private EasyAccount requireAccount(Long accountId) {
     if (accountId == null) {
       throw new IllegalArgumentException("계정을 선택해 주세요.");

@@ -74,11 +74,17 @@ public class CoordinatorService {
     if (!tutorPolicy.allows(p)) throw new AccessDeniedException("허용된 원장 또는 관리자만 쓸 수 있습니다.");
   }
 
+  private void requireOnboardingOperator(AuthenticatedPrincipal p) {
+    if (!CoordinatorMcpPolicy.allowsOnboarding(p)) throw new AccessDeniedException("원장 또는 관리자만 쓸 수 있습니다.");
+  }
+
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
-      CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY);
+      CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
+      CoordStudentActions.STUDENT_CREATE);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
-    if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())))
+    if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
+        || !CoordStudentActions.STUDENT_CREATE.equals(job.getKind()) && !tutorPolicy.allows(p)))
       throw new AccessDeniedException("허용된 학원 업무 초안만 확인할 수 있습니다.");
   }
 
@@ -120,7 +126,8 @@ public class CoordinatorService {
   /** 재원생 이름 검색(부분 일치). AI에는 가린 이름만 준다. 같은 이름이 둘 이상이면 duplicateName=true. */
   @Transactional(readOnly = true)
   public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
-    return searchStudents(business(p, businessId), query, "TUTOR".equals(p.role()));
+    requireOnboardingOperator(p);
+    return searchStudents(allowedBusiness(p, businessId), query, "TUTOR".equals(p.role()));
   }
 
   Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
@@ -388,21 +395,31 @@ public class CoordinatorService {
   @Transactional
   public Map<String, Object> requestChange(AuthenticatedPrincipal p, String source, String clientName, String area,
       String requestId, Long businessId, String action, JsonNode args, String baseUrl) {
-    requireOperator(p);
-    if ("TUTOR".equals(p.role()) && !("TUITION".equals(area)
+    boolean tutor = p != null && "TUTOR".equals(p.role());
+    boolean tutorRegistration = tutor && "MCP".equals(source)
+        && "STUDENT".equals(area) && "CREATE".equalsIgnoreCase(action);
+    if (tutorRegistration) requireOnboardingOperator(p);
+    else requireOperator(p);
+    if (tutor && !(tutorRegistration || "TUITION".equals(area)
         || "RECORD".equals(area) && "GRADING".equalsIgnoreCase(action)))
-      throw new AccessDeniedException("시험 원장은 채점·수납 초안만 만들 수 있습니다.");
-    Long bid = business(p, businessId);
+      throw new AccessDeniedException("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
+    Long bid = allowedBusiness(p, businessId);
     if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
     String req = requireRequestId(requestId);
     var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
     if (existing.isPresent()) {
       requireTutorJob(p, existing.get());
       access.requireAllowedBusiness(p, existing.get().getBusinessId());
-      if (!bid.equals(existing.get().getBusinessId())) throw new AccessDeniedException("다른 사업체의 요청입니다.");
+      if (!bid.equals(existing.get().getBusinessId())
+          || tutorRegistration && !CoordStudentActions.STUDENT_CREATE.equals(existing.get().getKind())) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
       return view(existing.get(), baseUrl, false);
     }
-    CoordActions.Draft d = forArea(area).prepare(area, bid, action, args);
+    var handler = forArea(area);
+    CoordActions.Draft d = tutorRegistration
+        ? ((CoordStudentActions) handler).prepareStudent(action, args, false)
+        : handler.prepare(area, bid, action, args);
     return saveDraft(p, source, clientName, req, bid, d, baseUrl);
   }
 
@@ -418,8 +435,12 @@ public class CoordinatorService {
     if ("TUTOR".equals(p.role()) && "MCP".equals(source)) {
       if (!TUTOR_KINDS.contains(d.kind()))
         throw new AccessDeniedException("허용된 학원 업무만 초안으로 만들 수 있습니다.");
-      Long studentId = ((Number) plan.get("studentId")).longValue();
-      plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
+      if (CoordStudentActions.STUDENT_CREATE.equals(d.kind())) {
+        plan.put("bindCreatedStudent", true);
+      } else {
+        Long studentId = ((Number) plan.get("studentId")).longValue();
+        plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
+      }
     }
     String planJson = JSON.writeValueAsString(plan);
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
@@ -482,7 +503,9 @@ public class CoordinatorService {
       } else if (CoordGradingResultActions.KIND.equals(j.getKind())) {
         out.put("message", "채점 결과를 확인했습니다. 학생부 화면에서 결과를 정정할 수 있습니다.");
       } else {
-        out.put("message", (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
+        out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
+            ? "학원에 학생을 등록했습니다."
+            : (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
       }
     }
     return out;
@@ -552,7 +575,7 @@ public class CoordinatorService {
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
-    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()))
+    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !CoordStudentActions.STUDENT_CREATE.equals(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
     if (!KIND_ATTENDANCE.equals(j.getKind())) {
@@ -688,7 +711,7 @@ public class CoordinatorService {
   }
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
-    requireOperator(p);
+    requireOnboardingOperator(p);
     if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
     CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("요청을 찾을 수 없습니다."));
     if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 요청만 볼 수 있습니다.");
@@ -699,6 +722,10 @@ public class CoordinatorService {
 
   private Long business(AuthenticatedPrincipal p, Long businessId) {
     requireOperator(p);
+    return allowedBusiness(p, businessId);
+  }
+
+  private Long allowedBusiness(AuthenticatedPrincipal p, Long businessId) {
     if (businessId != null) {
       access.requireAllowedBusiness(p, businessId);
       return businessId;

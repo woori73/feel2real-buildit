@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
@@ -42,8 +43,11 @@ public class McpOAuth {
   private String allowedScopes = "";
 
   @org.springframework.beans.factory.annotation.Autowired
-  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy tutorPolicy =
-      new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("");
+  private CoordinatorMcpPolicy tutorPolicy =
+      new CoordinatorMcpPolicy("");
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning easyProvisioning;
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService academyAccess;
@@ -57,7 +61,8 @@ public class McpOAuth {
   }
 
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!COORD_DRAFT.equals(scope) || coordinatorAllowed(p))
+    return (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
+            || CoordinatorMcpPolicy.allowsOnboarding(p))
         && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
   }
 
@@ -331,9 +336,11 @@ public class McpOAuth {
       throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
-    if (selected.contains(COORD_DRAFT) && "TUTOR".equals(p.role())
-        && (academyAccess == null || academyAccess.allowedBusinesses(p).isEmpty()))
-      throw error(403, "owned_academy_business_required");
+    if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {
+      if (easyProvisioning != null) easyProvisioning.ensureForOwner(p.userId());
+      if (academyAccess == null || academyAccess.allowedBusinesses(p).isEmpty())
+        throw error(403, "owned_academy_business_required");
+    }
     String id = UUID.randomUUID().toString(), code = random();
     db.update(
         "INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at)"

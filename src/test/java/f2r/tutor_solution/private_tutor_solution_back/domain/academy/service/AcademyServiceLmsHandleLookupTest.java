@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.academy.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning;
+
 import f2r.tutor_solution.private_tutor_solution_back.config.PublicSiteProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.AuthenticatedUserResolver;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
@@ -61,7 +63,7 @@ class AcademyServiceLmsHandleLookupTest {
         authResolver,
         new PublicSiteProperties(null),
         mock(AcademyVideoDeletionGuard.class),
-        mock(AcademyHandleHistoryService.class));
+        mock(AcademyHandleHistoryService.class), mock(EasyAcademyProvisioning.class));
   }
 
   @Test

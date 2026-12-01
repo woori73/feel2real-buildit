@@ -33,12 +33,12 @@ public class EasyTutorAccessService {
           .map(EasyBusinessResponse::from)
           .toList();
     }
-    Academy academy = requireActiveOwnedAcademy(principal);
+    Academy academy = requireOwnedAcademy(principal);
     return linkRepository
         .findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(academy.getAcademyId())
         .stream()
         .map(AcademyEasyBusinessLink::getBusiness)
-        .filter(EasyBusiness::isActive)
+        .filter(business -> isAvailable(academy, business))
         .map(EasyBusinessResponse::from)
         .toList();
   }
@@ -60,16 +60,22 @@ public class EasyTutorAccessService {
       }
       return business;
     }
-    Academy academy = requireActiveOwnedAcademy(principal);
+    Academy academy = requireOwnedAcademy(principal);
     AcademyEasyBusinessLink link = linkRepository
         .findByAcademy_AcademyIdAndBusiness_BusinessId(
             academy.getAcademyId(), requestedBusinessId)
         .orElseThrow(() -> new AccessDeniedException("연결되지 않은 사업체입니다."));
     EasyBusiness business = link.getBusiness();
-    if (!business.isActive()) {
+    if (!isAvailable(academy, business)) {
       throw new AccessDeniedException("비활성 사업체에는 접근할 수 없습니다.");
     }
     return business;
+  }
+
+  private static boolean isAvailable(Academy academy, EasyBusiness business) {
+    return business.isActive() && academy.isVisible()
+        && (academy.getStatus() == AcademyStatus.PUBLISHED
+            || EasyAcademyProvisioning.businessCode(academy.getAcademyId()).equals(business.getCode()));
   }
 
   @Transactional
@@ -94,15 +100,12 @@ public class EasyTutorAccessService {
     return principal != null && "ADMIN".equals(principal.role());
   }
 
-  private Academy requireActiveOwnedAcademy(
+  private Academy requireOwnedAcademy(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
     authResolver.requireTutor(principal);
     Academy academy = academyRepository.findByTutor_UserId(principal.userId())
         .orElseThrow(() -> new AccessDeniedException("연결된 Academy가 없습니다."));
     authResolver.verifyOwnsAcademy(academy);
-    if (academy.getStatus() != AcademyStatus.PUBLISHED || !academy.isVisible()) {
-      throw new AccessDeniedException("비활성 Academy에는 Easy 장부 접근이 허용되지 않습니다.");
-    }
     return academy;
   }
 }
