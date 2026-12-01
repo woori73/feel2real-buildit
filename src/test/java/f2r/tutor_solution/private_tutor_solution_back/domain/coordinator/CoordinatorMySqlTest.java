@@ -48,6 +48,7 @@ class CoordinatorMySqlTest {
   @Autowired CoordinatorService service;
   @Autowired DashboardAttendanceService dashboard;
   @Autowired DashboardGradingService grading;
+  @Autowired DashboardLedgerService ledger;
   @Autowired ParentNoticeService notices;
   @Autowired CoordJobRepository jobs;
   @Autowired EasyStudentRepository students;
@@ -112,7 +113,7 @@ class CoordinatorMySqlTest {
     Long first = student("에이전트동명이인"), second = student("에이전트동명이인");
     var model = org.mockito.Mockito.mock(CodiAgentModel.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null);
+    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null, null);
     var firstResponse = dashboard.search(ADMIN,new DashboardAttendanceService.Search(null,"에이전트동명이인"));
     // Local ADMIN sees multiple businesses: the agent must first require an explicit business choice.
     org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
@@ -405,6 +406,90 @@ class CoordinatorMySqlTest {
         .containsEntry("status", "ENROLLED").containsEntry("parent_phone", "010-0000-0000");
     assertThat(((Number) jdbc.queryForObject("SELECT grade FROM easy_students WHERE student_id=?", Integer.class, sid)).intValue()).isEqualTo(2);
   }
+  @Test
+  void givenLedgerDrafts_whenApprovedAndRetried_thenExactAmountsOnlyOnceAndNoAppDeletion() {
+    // given
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    Long sid = student("가명장부민수");
+    Long other = student("가명장부민수");
+    String month = "2032-12";
+    String name = "가명장부민수";
+    var candidate = ((List<?>) dashboard.search(ADMIN, new DashboardAttendanceService.Search(bid, name)).get("matches"))
+        .stream().map(row -> (Map<?, ?>) row).filter(row -> sid.equals(row.get("studentId"))).findFirst().orElseThrow();
+    String ref = (String) candidate.get("studentRef");
+    assertThatThrownBy(() -> ledger.preview(ADMIN, null, bid, other, ref, DashboardLedgerService.Action.BILL,
+        month, 300_000L, null)).isInstanceOf(IllegalArgumentException.class);
+    var draft = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.BILL, month, 300_000L, null);
+    assertThat(draft.summary()).contains(month, "300,000원", "수강료 청구").doesNotContain(name);
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE student_id=?", Integer.class, sid)).isZero();
+
+    // when
+    assertThat(ledger.confirm(ADMIN, draft.plan()).alreadyRecorded()).isFalse();
+    assertThat(ledger.confirm(ADMIN, draft.plan()).alreadyRecorded()).isTrue();
+    var pay = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY, month, 100_000L, "2032-12-03");
+    var stale = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY, month, 200_000L, "2032-12-03");
+    entityManager.flush();
+    assertThat(pay.summary()).contains("100,000원", "2032-12-03").doesNotContain(name);
+    assertThat(jdbc.queryForObject("SELECT paid_amount FROM easy_tuition_payments WHERE student_id=?", Long.class, sid)).isZero();
+    assertThat(ledger.confirm(ADMIN, pay.plan()).alreadyRecorded()).isFalse();
+
+    // then
+    assertThat(ledger.confirm(ADMIN, pay.plan()).alreadyRecorded()).isTrue();
+    assertThat(ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY,
+        month, 100_000L, "2032-12-03").alreadyRecorded()).isTrue();
+    assertThatThrownBy(() -> ledger.confirm(ADMIN, stale.plan())).hasMessageContaining("409");
+    var balance = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY, month, null, "2032-12-04");
+    assertThat(balance.summary()).contains("납부 200,000원");
+    entityManager.flush();
+    assertThat(jdbc.queryForObject("SELECT paid_amount FROM easy_tuition_payments WHERE student_id=?", Long.class, sid)).isEqualTo(100_000L);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE student_id=?", Integer.class, other)).isZero();
+    assertThat(ledger.summary(ADMIN, null, bid, month, true, true))
+        .contains("33%", "미완납 1건", "300,000원", "100,000원", "200,000원", "순손익").doesNotContain(name);
+    var job = jdbc.queryForMap("""
+        SELECT job_id, plan_json FROM coord_jobs
+        WHERE business_id=? AND source='DASHBOARD' AND kind='TUITION_BILL' AND status='completed'
+        ORDER BY created_at DESC LIMIT 1
+        """, bid);
+    assertThat(job.get("plan_json").toString()).doesNotContain(name);
+    assertThatThrownBy(() -> service.undoFromChat(ADMIN, (String) job.get("job_id"), null, ""))
+        .hasMessageContaining("수납 화면");
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void givenSamePartialPaymentInTwoDrafts_whenBothApprovalsRace_thenOnePaymentIsRecorded() throws Exception {
+    // given: a committed bill and two independent previews, using separate approval transactions.
+    Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    String name = "가명장부동시" + UUID.randomUUID().toString().substring(0, 8);
+    Long sid = student(name);
+    String ref = (String) ((Map<?, ?>) ((List<?>) dashboard.search(ADMIN,
+        new DashboardAttendanceService.Search(bid, name)).get("matches")).getFirst()).get("studentRef");
+    var bill = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.BILL, "2032-12", 300_000L, null);
+    try {
+      ledger.confirm(ADMIN, bill.plan());
+      var a = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY, "2032-12", 120_000L, "2032-12-03");
+      var b = ledger.preview(ADMIN, null, bid, sid, ref, DashboardLedgerService.Action.PAY, "2032-12", 120_000L, "2032-12-03");
+      var start = new CountDownLatch(1);
+      // when
+      try (var pool = Executors.newFixedThreadPool(2)) {
+        var first = pool.submit(() -> { awaitLatch(start); return ledger.confirm(ADMIN, a.plan()); });
+        var second = pool.submit(() -> { awaitLatch(start); return ledger.confirm(ADMIN, b.plan()); });
+        start.countDown();
+        // then
+        assertThat(List.of(first.get(15, TimeUnit.SECONDS).alreadyRecorded(), second.get(15, TimeUnit.SECONDS).alreadyRecorded()))
+            .containsExactlyInAnyOrder(true, false);
+      }
+      assertThat(jdbc.queryForObject("SELECT paid_amount FROM easy_tuition_payments WHERE student_id=?", Long.class, sid)).isEqualTo(120_000L);
+    } finally {
+      String criterion = "source='DASHBOARD' AND kind IN ('TUITION_BILL','TUITION_PAY') AND JSON_EXTRACT(plan_json,'$.studentId')=?";
+      jdbc.update("DELETE FROM coord_job_events WHERE job_id IN (SELECT job_id FROM coord_jobs WHERE " + criterion + ")", sid);
+      jdbc.update("DELETE FROM coord_jobs WHERE " + criterion, sid);
+      jdbc.update("DELETE FROM easy_tuition_payments WHERE student_id=?", sid);
+      students.deleteById(sid);
+    }
+  }
+
   @Test
   @DisplayName("given 말 명령 when 수강료 청구·납부 확인 후 납부 되돌리기 then 납부액이 이전으로, 청구 되돌리기는 그 청구 삭제")
   void tuitionBillPayUndo() {

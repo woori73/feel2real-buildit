@@ -40,8 +40,11 @@ class CodiAgentTransportTest {
       var output = engine.workReply(history,3,"f2r_confirm"); var request = captured.get();
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(request.path("tools").size()).isEqualTo(5);
-      assertThat(request.at("/tools/4/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(request.path("tools").size()).isEqualTo(8);
+      assertThat(request.at("/tools/3/name").asText()).isEqualTo("f2r_tuition_status");
+      assertThat(request.at("/tools/4/name").asText()).isEqualTo("f2r_ledger_summary");
+      assertThat(request.at("/tools/5/name").asText()).isEqualTo("f2r_tuition_change");
+      assertThat(request.at("/tools/7/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/3/content/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/4/content/0").has("cache_control")).isFalse();
       assertThat(request.at("/messages/1/content/0/type").asText()).isEqualTo("tool_use");

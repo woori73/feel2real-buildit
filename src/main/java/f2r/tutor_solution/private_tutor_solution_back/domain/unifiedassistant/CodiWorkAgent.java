@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardGradingService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardLedgerService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
 import java.time.Duration;
@@ -45,14 +46,17 @@ public class CodiWorkAgent {
   private final AssistantModelBudget budget;
   private final DashboardGradingService grading;
   private final CodiGradingVision.Model vision;
+  private final DashboardLedgerService ledger;
   private final Map<Context, PendingGrading> pendingPhotos = new LinkedHashMap<>();
   private final Map<UUID, Context> contexts = new LinkedHashMap<>();
 
   public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
-      CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision) {
+      CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision,
+      DashboardLedgerService ledger) {
     this.notices = notices; this.attendance = attendance; this.model = model; this.budget = budget;
     this.grading = grading;
     this.vision = vision;
+    this.ledger = ledger;
   }
   private static final class Context {
     final Scope scope;
@@ -77,10 +81,12 @@ public class CodiWorkAgent {
     final DashboardAttendanceService.Decision decision;
     final ParentNoticeService.Request notice;
     final DashboardGradingService.Plan gradingPlan;
+    final DashboardLedgerService.Plan ledgerPlan;
     Answer receipt;
     Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
       this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
       this.gradingPlan = null;
+      this.ledgerPlan = null;
     }
     Draft(DashboardGradingService.Plan plan) {
       this.kind = "GRADING";
@@ -88,6 +94,15 @@ public class CodiWorkAgent {
       this.decision = null;
       this.notice = null;
       this.gradingPlan = plan;
+      this.ledgerPlan = null;
+    }
+    Draft(DashboardLedgerService.Preview preview) {
+      this.kind = "TUITION";
+      this.summary = preview.summary();
+      this.decision = null;
+      this.notice = null;
+      this.gradingPlan = null;
+      this.ledgerPlan = preview.plan();
     }
   }
   private record Outcome(String message, List<Card> cards, Long usage, Map<String, Object> data, boolean stop) {}
@@ -264,6 +279,34 @@ public class CodiWorkAgent {
         yield stage(c, new Draft("NOTICE", title + "\n" + body, null,
             new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, title, body)));
       }
+      case "f2r_tuition_status", "f2r_ledger_summary" -> {
+        if (c.business == null) {
+          var choices = ledger.businesses(p, c.scope.academy());
+          if (choices.isEmpty()) throw new AccessDeniedException("연결된 사업체가 없습니다.");
+          if (choices.size() > 1) yield chooseBusiness(c, choices);
+          c.business = choices.getFirst().businessId();
+        }
+        boolean tuition = "f2r_tuition_status".equals(call.name());
+        boolean profit = !tuition || Boolean.TRUE.equals(args.get("includeProfit"));
+        String summary = ledger.summary(p, c.scope.academy(), c.business, optional(args, "month", 12), tuition, profit);
+        yield new Outcome("요청하신 장부를 조회했습니다.", List.of(new Card(UUID.randomUUID().toString(), "LEDGER",
+            summary, List.of(), "read", false)), null, Map.of("status", "read"), true);
+      }
+      case "f2r_tuition_change" -> {
+        long id = number(args.get("studentId"));
+        if (c.choice != null || c.selected == null || c.selected.id() != id || c.business == null) {
+          throw conflict("학생 후보를 먼저 직접 선택해 주세요.");
+        }
+        var operation = DashboardLedgerService.Action.valueOf(field(args, "action", 4));
+        Long amount = args.get("amount") == null ? null : number(args.get("amount"));
+        var preview = ledger.preview(p, c.scope.academy(), c.business, id, c.selected.ref(),
+            operation, optional(args, "month", 12), amount, optional(args, "paidOn", 10));
+        if (preview.plan() != null) yield stage(c, new Draft(preview));
+        List<Card> cards = preview.alreadyRecorded() ? List.of(new Card(UUID.randomUUID().toString(), "TUITION",
+            preview.summary(), List.of(), "ALREADY_RECORDED", false)) : List.of();
+        yield new Outcome(preview.summary(), cards, null,
+            Map.of("status", preview.alreadyRecorded() ? "ALREADY_RECORDED" : "detail_required"), true);
+      }
       case "f2r_confirm", "f2r_undo" -> {
         boolean undo = "f2r_undo".equals(call.name());
         Action action = request.action();
@@ -282,6 +325,11 @@ public class CodiWorkAgent {
           status = "completed";
           // Saving is already committed: an unavailable read must not misreport a successful write as failed.
           try { usage = notices.monthlyConfirmedForAcademy(p, c.scope.academy()); } catch (RuntimeException ignored) { /* receipt stays authoritative */ }
+        } else if (draft.ledgerPlan != null) {
+          if (undo) throw bad("수강료는 출결 취소 대상이 아닙니다.");
+          var receipt = ledger.confirm(p, draft.ledgerPlan);
+          status = receipt.alreadyRecorded() ? "ALREADY_RECORDED" : "completed";
+          message = receipt.alreadyRecorded() ? "해당 수강료 기록이 이미 있습니다." : "승인한 수강료 내역을 기록했습니다.";
         } else {
           Map<String, Object> result = undo ? attendance.undo(p, draft.decision) : attendance.confirm(p, draft.decision);
           status = String.valueOf(result.get("status"));
@@ -301,34 +349,43 @@ public class CodiWorkAgent {
     c.selected = null;
     c.choice = null;
     var result = attendance.search(p, new DashboardAttendanceService.Search(c.business, query));
+    if ("BUSINESS_REQUIRED".equals(result.get("status"))) {
+      List<EasyBusinessResponse> businesses = ((List<?>) result.get("businesses")).stream()
+          .map(EasyBusinessResponse.class::cast).toList();
+      return chooseBusiness(c, businesses);
+    }
+    c.business = number(result.get("businessId"));
     Map<String, Object> values = new LinkedHashMap<>();
     List<Choice> choices = new ArrayList<>();
-    boolean businesses = "BUSINESS_REQUIRED".equals(result.get("status"));
-    if (businesses) {
-      for (Object value : (List<?>) result.get("businesses")) {
-        EasyBusinessResponse business = (EasyBusinessResponse) value;
-        String id = UUID.randomUUID().toString();
-        values.put(id, business.businessId());
-        choices.add(new Choice(id, business.name()));
-      }
-    } else {
-      c.business = number(result.get("businessId"));
-      for (Object value : (List<?>) result.get("matches")) {
-        @SuppressWarnings("unchecked") Map<String, Object> row = (Map<String, Object>) value;
-        Student student = new Student(number(row.get("studentId")), field(row, "studentRef", 2000));
-        String id = UUID.randomUUID().toString();
-        values.put(id, student);
-        choices.add(new Choice(id, String.valueOf(row.get("displayName")) + " · " + row.get("grade") + "학년 · " + row.get("classes")));
-      }
-      if (values.size() == 1) {
-        c.selected = (Student) values.values().iterator().next();
-        return new Outcome("학생을 확인했습니다.", List.of(), null,
-            Map.of("studentId", c.selected.id(), "displayName", choices.getFirst().label(), "businessId", c.business), false);
-      }
+    for (Object value : (List<?>) result.get("matches")) {
+      @SuppressWarnings("unchecked") Map<String, Object> row = (Map<String, Object>) value;
+      Student student = new Student(number(row.get("studentId")), field(row, "studentRef", 2000));
+      String id = UUID.randomUUID().toString();
+      values.put(id, student);
+      choices.add(new Choice(id, String.valueOf(row.get("displayName")) + " · " + row.get("grade") + "학년 · " + row.get("classes")));
     }
-    if (choices.isEmpty()) return new Outcome("연결된 학생을 찾지 못했습니다. 이름을 다시 확인해 주세요.", List.of(), null, Map.of("matches", List.of()), true);
-    String type = businesses ? "SELECT_BUSINESS" : "SELECT_STUDENT";
-    String message = businesses ? "어느 학원 사업체인가요?" : "같은 이름 또는 비슷한 학생이 여러 명입니다. 학년·반으로 직접 골라 주세요.";
+    if (values.size() == 1) {
+      c.selected = (Student) values.values().iterator().next();
+      return new Outcome("학생을 확인했습니다.", List.of(), null,
+          Map.of("studentId", c.selected.id(), "displayName", choices.getFirst().label(), "businessId", c.business), false);
+    }
+    if (choices.isEmpty()) return new Outcome("연결된 학생을 찾지 못했습니다. 이름을 다시 확인해 주세요.",
+        List.of(), null, Map.of("matches", List.of()), true);
+    return choose(c, "SELECT_STUDENT", "같은 이름 또는 비슷한 학생이 여러 명입니다. 학년·반으로 직접 골라 주세요.", values, choices);
+  }
+
+  private Outcome chooseBusiness(Context c, List<EasyBusinessResponse> businesses) {
+    Map<String, Object> values = new LinkedHashMap<>();
+    List<Choice> choices = new ArrayList<>();
+    for (EasyBusinessResponse business : businesses) {
+      String id = UUID.randomUUID().toString();
+      values.put(id, business.businessId());
+      choices.add(new Choice(id, business.name()));
+    }
+    return choose(c, "SELECT_BUSINESS", "어느 학원 사업체인가요?", values, choices);
+  }
+
+  private Outcome choose(Context c, String type, String message, Map<String, Object> values, List<Choice> choices) {
     c.choice = new ChoiceGate(UUID.randomUUID().toString(), type, Map.copyOf(values), List.copyOf(choices));
     return new Outcome(message, List.of(new Card(c.choice.id(), type, message, choices, "choice_required", false)), null,
         Map.of("status", "HUMAN_SELECTION_REQUIRED"), true);
