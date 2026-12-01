@@ -68,6 +68,14 @@ spring:
             user-name-attribute: response
 
 app:
+  # 입시상담 답변 LLM (2026-12-01 실험): 에네이 CPU llama.cpp 서버를 1순위로 쓰고, 실패·60초 초과 시 Meta로 한 번 넘긴다.
+  # 되돌리기: ADMISSIONS_LLM_PRIMARY=meta (또는 이 블록 primary를 meta로).
+  admissions:
+    llm:
+      primary: ${ADMISSIONS_LLM_PRIMARY:eney}
+      eney:
+        base-url: ${ADMISSIONS_ENEY_BASE_URL:http://110.44.53.105:8080/v1}
+        timeout-seconds: ${ADMISSIONS_ENEY_TIMEOUT_SECONDS:60}
   kakao:
     share:
       # 카카오 콘솔에서 운영 도메인으로 제한한 브라우저 공개용 JavaScript 키.
