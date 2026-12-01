@@ -10,6 +10,9 @@ import org.springframework.data.jpa.repository.Lock;
 public interface EasyTuitionPaymentRepository extends JpaRepository<EasyTuitionPayment, Long> {
   List<EasyTuitionPayment> findByStudent_StudentIdOrderByTargetMonthDesc(Long studentId);
 
+  Optional<EasyTuitionPayment> findByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(
+      Long studentId, Long businessId, String targetMonth);
+
   List<EasyTuitionPayment> findByBusiness_BusinessId(Long businessId);
 
   boolean existsByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(

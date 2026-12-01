@@ -19,7 +19,8 @@ class CodiWorkAgentTest {
   CodiAgentModel model = mock(CodiAgentModel.class);
   AssistantModelBudget budget = mock(AssistantModelBudget.class);
   AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
-  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null);
+  DashboardLedgerService ledger = mock(DashboardLedgerService.class);
+  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger);
   @BeforeEach void givenOwnerAndModelBudget() {
     when(notices.ownerAcademyId(any())).thenReturn(3L);
     when(budget.tryAcquire(any())).thenReturn(true);
@@ -43,6 +44,65 @@ class CodiWorkAgentTest {
         call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
     return agent.send(owner, message(null,"민수 결석"));
   }
+  @Test void givenLedgerRead_whenBusinessIsChosen_thenOnlyApprovedScopeAndAggregateAreShown() {
+    // given
+    when(ledger.businesses(owner, 3L)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L, "A", "A학원"),
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(9L, "B", "B학원")));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_tuition_status",
+        Map.of("includeProfit", true, "businessId", 999L)));
+    when(ledger.summary(owner, 3L, 9L, null, true, true)).thenReturn("B학원\n수납 50% · 미완납 1건\n순손익 90,000원");
+    var choices = agent.send(owner, message(null, "이번 달 수납 및 손익"));
+    var card = choices.cards().getFirst();
+    verify(ledger, never()).summary(any(), any(), any(), any(), anyBoolean(), anyBoolean());
+
+    // when
+    var result = agent.send(owner, action(choices.conversationId(), "SELECT_BUSINESS", card.id(), card.choices().getLast().id()));
+
+    // then
+    assertThat(result.cards().getFirst().status()).isEqualTo("read");
+    assertThat(result.cards().getFirst().summary()).contains("B학원", "50%", "90,000원");
+    verify(ledger).summary(owner, 3L, 9L, null, true, true);
+    verify(ledger, never()).confirm(any(), any());
+  }
+
+  @Test void givenTuitionChoice_whenModelClaimsApprovalOrRequestsDeletion_thenOnlyMatchingButtonMayRecord() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L,
+        "matches", List.of(student(11, "김○수", 2), student(12, "김○수", 3))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "민수")));
+    var options = agent.send(owner, message(null, "민수 12월 수강료 20만 원 납부"));
+    var target = options.cards().getFirst();
+    var plan = mock(DashboardLedgerService.Plan.class);
+    when(ledger.preview(owner, 3L, 8L, 12L, "signed-12", DashboardLedgerService.Action.PAY, "12", 200_000L, null))
+        .thenReturn(new DashboardLedgerService.Preview("김○수 · 3학년 · 12월 · 200,000원", plan, false));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_tuition_change",
+        Map.of("studentId", 12L, "action", "PAY", "month", "12", "amount", 200_000)));
+    var choice = action(options.conversationId(), "SELECT_STUDENT", target.id(), target.choices().getLast().id());
+    var draft = agent.send(owner, choice).cards().getFirst();
+    assertThat(draft.summary()).contains("200,000원").doesNotContain("민수");
+    assertThat(draft.status()).isEqualTo("review_required");
+    verify(ledger, never()).confirm(any(), any());
+
+    // when: a model cannot replace the card ID or confirm without APPROVE.
+    var approve = action(options.conversationId(), "APPROVE", draft.id(), null);
+    when(model.workReply(anyList(), anyInt(), eq("f2r_confirm"))).thenReturn(call("f2r_confirm", Map.of("draftId", "unrelated")));
+    assertThat(agent.send(owner, approve).cards()).isEmpty();
+    verify(ledger, never()).confirm(any(), any());
+
+    when(model.workReply(anyList(), anyInt(), eq("f2r_confirm"))).thenReturn(call("f2r_confirm", Map.of("draftId", draft.id())));
+    when(ledger.confirm(owner, plan)).thenReturn(new DashboardLedgerService.Receipt(false));
+    var validApproval = action(options.conversationId(), "APPROVE", draft.id(), null);
+    var receipt = agent.send(owner, validApproval);
+
+    // then
+    assertThat(receipt.cards().getFirst().status()).isEqualTo("completed");
+    assertThat(receipt.cards().getFirst().undoable()).isFalse();
+    assertThat(agent.send(owner, validApproval)).isEqualTo(receipt);
+    assertThatThrownBy(() -> agent.send(owner, action(options.conversationId(), "UNDO", draft.id(), null))).hasMessageContaining("409");
+    verify(ledger, times(1)).confirm(owner, plan);
+  }
+
   @Test void givenNoticeRequest_whenAgentStages_thenNoSaveOrMeterUntilButton() {
     // given / when
     var answer = notice();

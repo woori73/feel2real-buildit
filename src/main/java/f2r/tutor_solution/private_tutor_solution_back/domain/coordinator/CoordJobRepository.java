@@ -12,6 +12,9 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
   Long lockDraftOwner(@org.springframework.data.repository.query.Param("id") Long id);
 
   Optional<CoordJob> findByUserIdAndRequestId(Long userId, String requestId);
+  boolean existsByBusinessIdAndRequestIdAndKindAndSourceAndStatus(
+      Long businessId, String requestId, String kind, String source, String status);
+
   List<CoordJob> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 
   List<CoordJob> findTop50ByUserIdAndKindOrderByCreatedAtAsc(Long userId, String kind);
