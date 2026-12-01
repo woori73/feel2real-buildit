@@ -24,4 +24,8 @@ public interface TpQuestionRepository extends JpaRepository<TpQuestion, Long> {
   /** 파트·유형 묶음용 가벼운 조회: [examId, taskType, 해설 앞 80자, orderNo]. 지문·선지는 읽지 않는다. */
   @Query("select q.examId, q.taskType, substring(q.explanation, 1, 80), q.orderNo from TpQuestion q where q.examId in :examIds")
   List<Object[]> findFocusRows(@Param("examIds") Collection<Long> examIds);
+
+  /** 시험·유형별 문항 수: [examId, taskType, count]. 코디 「TESTPREP 현황」용 — 지문·선지는 읽지 않는다. */
+  @Query("select q.examId, q.taskType, count(q) from TpQuestion q group by q.examId, q.taskType")
+  List<Object[]> countByExamAndTaskType();
 }

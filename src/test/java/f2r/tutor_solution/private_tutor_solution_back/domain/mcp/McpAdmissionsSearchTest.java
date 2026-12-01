@@ -98,4 +98,33 @@ class McpAdmissionsSearchTest {
     assertThat(result).containsEntry("message", "합격 가능성은 판단해 드릴 수 없습니다.").doesNotContainKey("evidence");
     assertThat((List<?>) result.get("sources")).isEmpty();
   }
+
+  @Test
+  @DisplayName("given 강사·관리자 when 도구 목록 then TESTPREP 현황은 관리자에게만 보인다")
+  void testprepOverviewAdminOnly() {
+    // given
+    var gateway = new McpGateway(null, oauth("studio:read"), null, null, null, null, null);
+
+    // when
+    var tutor = gateway.tools(new McpOAuth.Identity("g1", new AuthenticatedPrincipal(2L, "t", "TUTOR"), Set.of()));
+    var admin = gateway.tools(new McpOAuth.Identity("g2", new AuthenticatedPrincipal(1L, "o", "ADMIN"), Set.of()));
+
+    // then
+    assertThat(tutor).extracting(t -> t.get("name")).doesNotContain("testprep_overview");
+    assertThat(admin).extracting(t -> t.get("name")).contains("testprep_overview");
+  }
+
+  @Test
+  @DisplayName("given 장부 요약 when 수집 상태 붙이기 then 갱신 안내가 항상 들어간다")
+  void ledgerSummaryCarriesUpdateNote() {
+    // given
+    var gateway = new McpGateway(null, oauth("studio:read"), null, null, null, null, null);
+
+    // when
+    var out = gateway.withLedgerCollection(Map.of("businessId", 1L, "revenue", 100L));
+
+    // then
+    assertThat(out).containsEntry("revenue", 100L);
+    assertThat((String) out.get("updateNote")).contains("직접 로그인").contains("수집");
+  }
 }

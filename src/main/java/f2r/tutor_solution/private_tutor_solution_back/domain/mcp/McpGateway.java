@@ -64,9 +64,24 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService> admissionsChat;
 
+  /** TESTPREP 현황(관리자만, 읽기). 지문·정답은 읽지 않는다. */
+  static final String TESTPREP_OVERVIEW = "testprep_overview";
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepOverviewService> testprepOverview;
+
+  /** 장부 요약에 붙이는 안내 — 장부는 자동으로 바뀌지 않는다(원장 지시 2026-12-01). */
+  static final String LEDGER_UPDATE_NOTE = "장부는 저절로 최신이 되지 않습니다. 은행·카드사·여신금융협회 사이트에 원장님이 직접 로그인한 뒤"
+      + " 「장부 수집해 줘」라고 하시면(easy_collection_sites → save_easy_site_rows) 그때 업데이트됩니다. collection의 마지막 거래일 이후는 아직 반영 전입니다.";
+
   /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
   static final Map<String, String> TOOL_TITLES = Map.ofEntries(
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
+      Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
+      Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
+      Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
+      Map.entry(TESTPREP_OVERVIEW, "TESTPREP 현황(유형별 문항 수·최근 업데이트)"),
+      Map.entry("f2r_ledger_summary", "장부 요약(손익·수집 상태)"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
@@ -92,7 +107,7 @@ public class McpGateway {
 
   /** 내 학원 관리(academy:manage, 학원 원장 계정). LMS 공개·수강은 대화 확인 후, 홈페이지는 작업본만. */
   static final Set<String> ACADEMY_TOOLS = Set.of("academy_lms_overview", "academy_lms_enrollments", "academy_lms_change",
-      "academy_homepage_read", "academy_homepage_draft");
+      "academy_homepage_read", "academy_homepage_draft", "academy_homepage_publish");
 
   /**
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
@@ -197,6 +212,7 @@ public class McpGateway {
         .filter(t -> !COORD_TOOLS.contains(t.get("name")) || coordConsent
             && ("ADMIN".equals(identity.principal().role()) || TUTOR_COORD_TOOLS.contains(t.get("name"))))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
+        .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
         .toList();
@@ -550,7 +566,8 @@ public class McpGateway {
             + " status는 UNPAID(미납)·PARTIAL(일부)·PAID(완납) 중 하나(없으면 전체). 금액 단위는 원.",
         Map.of("month", string(), "status", string(), "businessId", id), List.of()));
     out.add(tool("f2r_ledger_summary",
-        "장부(분개) 기준 손익 요약: 수입·지출·순이익과 큰 항목 5개씩. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘).",
+        "장부(분개) 기준 손익 요약: 수입·지출·순이익과 큰 항목 5개씩. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."
+            + " collection(자료 종류별 마지막 수집일·마지막 거래일·상태)과 updateNote를 함께 줍니다 — 요약을 말할 때 updateNote(직접 로그인 후 수집해야 업데이트됨)도 꼭 전하세요.",
         Map.of("from", string(), "to", string(), "businessId", id), List.of()));
     out.add(writeTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
@@ -619,6 +636,10 @@ public class McpGateway {
             + " 없으면 evidence만 근거로 answerRules를 지켜 답한 뒤 sources를 출처로 밝힙니다. notes가 있으면 함께 반영하세요."
             + " 근거에 없는 숫자·날짜·대학명을 만들지 말고 합격 가능성은 판단하지 않습니다. academicYear(2027·2028)는 질문에 학년도가 없을 때만.",
         Map.of("question", string(), "academicYear", integer(2027, 2028)), List.of("question")));
+    out.add(tool(TESTPREP_OVERVIEW,
+        "TESTPREP(모의고사·디지털 내신) 현황: 시험 종류(kind)별 게시·미게시 시험 수, 문항 수, 유형(taskType)별 문항 수와 최근 days일(기본 14)에"
+            + " 새로 올라간 시험 목록(제목·문항 수·유형). 「테스트프렙에 뭐가 얼마나 올라갔어?」에 씁니다. 관리자만.",
+        Map.of("days", integer(1, 365)), List.of()));
     out.add(writeTool("f2r_pc_task_request",
         "문제제작 맡기기: 학습지·예상문제 등 제작 작업을 대기열에 올립니다(바로 실행 안 함 — 클라우드 제작 세션이 순서대로 처리). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER."
             + " school·grade·year·semester·exam(내신 Wiki 시험), count(문항 수), instructions(원장님 지시), modelFrom(모델로 삼을 다른 시험"
@@ -736,6 +757,12 @@ public class McpGateway {
         Map.of("revision", integer(0, Integer.MAX_VALUE), "intro", string(),
             "texts", Map.of("type", "object", "additionalProperties", string())),
         List.of("revision")));
+    out.add(writeTool("academy_homepage_publish",
+        "홈페이지 작업본을 공개 홈페이지에 게시합니다(원장이 이 대화에서 게시를 지시했을 때만). revision은 academy_homepage_read 값."
+            + " confirm_token 없이 부르면 게시하지 않고 summary·previewUrl·confirm_token을 줍니다 — 미리보기를 보여 주고 원장이 분명히 동의하면"
+            + " 같은 revision + confirm_token으로 다시 부르세요(토큰 30분). 다른 곳에서 공개본이 바뀌었으면 게시하지 않고 편집기로 안내합니다.",
+        Map.of("revision", integer(0, Integer.MAX_VALUE), "confirm_token", string()),
+        List.of("revision")));
   }
 
   private Map<String, Object> writeTool(
@@ -849,6 +876,13 @@ public class McpGateway {
               if (value.isTextual() && value.asText().length() > maximum)
                 throw McpOAuth.error(400, "argument_too_long");
             });
+    if (TESTPREP_OVERVIEW.equals(name)) {
+      if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
+      rate.check("testprep:" + identity.grantId(), 30);
+      var overview = testprepOverview == null ? null : testprepOverview.getIfAvailable();
+      if (overview == null) throw McpOAuth.error(503, "testprep_unavailable");
+      return overview.overview(args.hasNonNull("days") ? args.get("days").asInt() : null);
+    }
     if (ADMISSIONS_SEARCH.equals(name)) {
       rate.check("admissions:" + identity.grantId(), 30);
       var admissions = admissionsChat == null ? null : admissionsChat.getIfAvailable();
@@ -901,8 +935,8 @@ public class McpGateway {
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_tuition_status" -> coord.tuitionStatus(identity.principal(), bid,
               args.hasNonNull("month") ? text(args, "month") : null, args.hasNonNull("status") ? text(args, "status") : null);
-          case "f2r_ledger_summary" -> coord.ledgerSummary(identity.principal(), bid,
-              args.hasNonNull("from") ? text(args, "from") : null, args.hasNonNull("to") ? text(args, "to") : null);
+          case "f2r_ledger_summary" -> withLedgerCollection(coord.ledgerSummary(identity.principal(), bid,
+              args.hasNonNull("from") ? text(args, "from") : null, args.hasNonNull("to") ? text(args, "to") : null));
           case "f2r_tuition_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "TUITION",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_student_book" -> coord.studentBook(identity.principal(), bid,
@@ -960,6 +994,7 @@ public class McpGateway {
           case "academy_lms_enrollments" -> tools.lmsEnrollments(p, args.hasNonNull("lessonId") ? args.get("lessonId").asLong() : null);
           case "academy_lms_change" -> tools.lmsChange(p, identity.grantId(), args);
           case "academy_homepage_read" -> tools.homepageRead(p, oauth.base());
+          case "academy_homepage_publish" -> tools.homepagePublish(p, identity.grantId(), args, oauth.base());
           default -> tools.homepageDraft(p, args, oauth.base());
         };
       } catch (IllegalArgumentException | IllegalStateException
@@ -1316,6 +1351,24 @@ public class McpGateway {
       return m;
     }).toList());
     out.put("answerRules", r.answerRules());
+    return out;
+  }
+
+  /** 장부 요약에 자료 종류별 수집 상태와 「직접 로그인 후 수집해야 업데이트」 안내를 붙인다. */
+  Map<String, Object> withLedgerCollection(Map<String, Object> summary) {
+    var out = new LinkedHashMap<String, Object>(summary);
+    var freshness = easyFreshness == null ? null : easyFreshness.getIfAvailable();
+    if (freshness != null && summary.get("businessId") instanceof Number id) {
+      out.put("collection", freshness.checkToday(id.longValue()).stream().map(r -> {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("label", r.label());
+        m.put("statusText", r.statusText());
+        if (r.collectedOn() != null) m.put("collectedOn", r.collectedOn().toString());
+        if (r.latestTxnDate() != null) m.put("latestTxnDate", r.latestTxnDate().toString());
+        return m;
+      }).toList());
+    }
+    out.put("updateNote", LEDGER_UPDATE_NOTE);
     return out;
   }
 
