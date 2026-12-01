@@ -28,6 +28,14 @@ public class GoogleEnrollment {
         this.users = users; this.accounts = accounts; this.db = db; this.encoder = encoder;
     }
 
+    /** 원장(teacher) 가입 때 학원 이름으로 비공개 학원·장부 사업체를 만든다(PR #1285와 같은 코디 온보딩, 운영 가입은 Google). */
+    private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService> academies;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setAcademies(org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService> academies) {
+        this.academies = academies;
+    }
+
     public Optional<User> linked(String sub) {
         return accounts.findByProviderAndProviderUserId(SocialProvider.GOOGLE, sub).flatMap(a -> users.findById(a.getUserId()));
     }
@@ -81,6 +89,8 @@ public class GoogleEnrollment {
                 .role(f.kind().equals("teacher") ? Role.TUTOR : Role.STUDENT).build());
             db.update("INSERT INTO google_signup_profiles (user_id,kind,school,grade,academy,subject,area,contact,business,notice_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 user.getUserId(),f.kind(),f.school(),f.grade(),f.academy(),f.subject(),f.area(),f.contact(),f.business(),"2026-11-24");
+            var academyService = academies == null ? null : academies.getIfAvailable();
+            if ("teacher".equals(f.kind()) && academyService != null) academyService.registerCodiAcademy(user, f.academy());
         }
         accounts.saveAndFlush(SocialAccount.builder().userId(user.getUserId()).provider(SocialProvider.GOOGLE)
             .providerUserId(id.sub()).providerEmail(id.email()).build());

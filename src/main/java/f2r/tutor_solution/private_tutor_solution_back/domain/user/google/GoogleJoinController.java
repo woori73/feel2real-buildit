@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.google;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
+
 import f2r.tutor_solution.private_tutor_solution_back.config.security.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
@@ -133,7 +135,8 @@ public class GoogleJoinController {
         User user=invite instanceof String code ? approvals.enroll(code,id,form,enrollment) : enrollment.finish(id,form,f.userId());
         issue(user,res);
         req.getSession().invalidate();
-        return "redirect:/";
+        // 원장 가입은 바로 코디(클로드 커넥터) 연결 안내로 보낸다.
+        return "teacher".equals(f.kind()) && user.getRole()==Role.TUTOR ? "redirect:/mcp/connections" : "redirect:/";
     }
 
     void issue(User user,HttpServletResponse res) {
