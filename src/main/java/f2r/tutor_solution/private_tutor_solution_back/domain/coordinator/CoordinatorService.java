@@ -66,6 +66,21 @@ public class CoordinatorService {
   private final Clock clock;
 
   @Autowired
+  private CoordinatorMcpPolicy tutorPolicy = new CoordinatorMcpPolicy("");
+
+  private void requireOperator(AuthenticatedPrincipal p) {
+    if (!tutorPolicy.allows(p)) throw new AccessDeniedException("허용된 원장 또는 관리자만 쓸 수 있습니다.");
+  }
+
+  private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
+      CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY);
+
+  private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
+    if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())))
+      throw new AccessDeniedException("허용된 학원 업무 초안만 확인할 수 있습니다.");
+  }
+
+  @Autowired
   public CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
       EasyTutorAccessService access, CoordStudentIdentity identities, List<CoordActions> actions) {
     this(jobs, events, attendance, access, identities, actions,
@@ -103,7 +118,7 @@ public class CoordinatorService {
   /** 재원생 이름 검색(부분 일치). AI에는 가린 이름만 준다. 같은 이름이 둘 이상이면 duplicateName=true. */
   @Transactional(readOnly = true)
   public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
-    return searchStudents(business(p, businessId), query, false);
+    return searchStudents(business(p, businessId), query, "TUTOR".equals(p.role()));
   }
 
   Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
@@ -165,12 +180,19 @@ public class CoordinatorService {
   @Transactional
   public Map<String, Object> requestAttendance(AuthenticatedPrincipal p, String source, String clientName,
       AttendanceRequest r, String baseUrl) {
-    requireAdmin(p);
+    requireOperator(p);
+    Long bid = business(p, r.businessId());
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
     String requestId = requireRequestId(r.requestId());
     var existing = jobs.findByUserIdAndRequestId(p.userId(), requestId);
-    if (existing.isPresent()) return view(existing.get(), baseUrl, false);
-
-    return attendanceDraft(p, source, clientName, r, baseUrl, business(p, r.businessId()), null);
+    if (existing.isPresent()) {
+      requireTutorJob(p, existing.get());
+      access.requireAllowedBusiness(p, existing.get().getBusinessId());
+      if (!bid.equals(existing.get().getBusinessId()) || !KIND_ATTENDANCE.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return attendanceDraft(p, source, clientName, r, baseUrl, bid, existing.get());
+    }
+    return attendanceDraft(p, source, clientName, r, baseUrl, bid, null);
   }
 
   // The dashboard caller checks the live owner, business link, request ID and origin before entering here.
@@ -184,7 +206,7 @@ public class CoordinatorService {
     StudentOverviewRow student = attendance.studentOverview(bid).stream()
         .filter(s -> s.studentId().equals(r.studentId())).findFirst()
         .orElseThrow(() -> new IllegalArgumentException("재원 학생을 찾을 수 없습니다."));
-    if (dashboard && "TUTOR".equals(p.role())) {
+    if ("TUTOR".equals(p.role())) {
       identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass(), true);
     } else {
       identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
@@ -231,6 +253,8 @@ public class CoordinatorService {
     plan.put("classId", r.classId());
     plan.put("eventType", type);
     plan.put("occurredAt", at.format(MINUTE));
+    if ("TUTOR".equals(p.role()) && "MCP".equals(source))
+      plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, student.studentId()).studentRef());
     String planJson = JSON.writeValueAsString(plan);
     CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), bid, requestId, KIND_ATTENDANCE, source,
         clientName == null ? null : clip(clientName, 100), planJson, sha256(planJson), now, now.plusMinutes(APPROVAL_MINUTES));
@@ -258,7 +282,9 @@ public class CoordinatorService {
   @Transactional(readOnly = true)
   public Map<String, Object> studentBook(AuthenticatedPrincipal p, Long businessId, Long studentId, String baseUrl) {
     if (studentId == null) throw new IllegalArgumentException("studentId가 필요합니다. 먼저 f2r_student_search로 찾으세요.");
-    return withUrl(records().book(business(p, businessId), studentId), baseUrl);
+    Long bid = business(p, businessId);
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
+    return withUrl(records().book(bid, studentId), baseUrl);
   }
 
   /** 채점 전(사진만 올린) 기록 목록. */
@@ -281,6 +307,8 @@ public class CoordinatorService {
     Long bid = business(p, businessId);
     var handler = (CoordGradingResultActions) forArea(CoordGradingResultActions.KIND);
     var review = handler.review(bid, gradingId, args);
+    if ("TUTOR".equals(p.role()))
+      identities.requireLinkedStudent(bid, ((Number) review.draft().plan().get("studentId")).longValue());
     if (review.existing() != null) {
       var unchanged = withUrl(review.existing(), baseUrl);
       unchanged.put("summary", Map.of("title", review.draft().aiTitle()));
@@ -293,6 +321,7 @@ public class CoordinatorService {
   /** 약점 정리 바로 저장. */
   @Transactional
   public Map<String, Object> weaknessSave(AuthenticatedPrincipal p, Long businessId, JsonNode args, String baseUrl) {
+    requireAdmin(p);
     Long bid = business(p, businessId);
     Map<String, Object> result = records().saveWeakness(bid, args);
     // This direct write has no approval job. Store only its bound target in the audit job.
@@ -336,11 +365,20 @@ public class CoordinatorService {
   @Transactional
   public Map<String, Object> requestChange(AuthenticatedPrincipal p, String source, String clientName, String area,
       String requestId, Long businessId, String action, JsonNode args, String baseUrl) {
-    requireAdmin(p);
+    requireOperator(p);
+    if ("TUTOR".equals(p.role()) && !("TUITION".equals(area)
+        || "RECORD".equals(area) && "GRADING".equalsIgnoreCase(action)))
+      throw new AccessDeniedException("시험 원장은 채점·수납 초안만 만들 수 있습니다.");
+    Long bid = business(p, businessId);
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
     String req = requireRequestId(requestId);
     var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
-    if (existing.isPresent()) return view(existing.get(), baseUrl, false);
-    Long bid = business(p, businessId);
+    if (existing.isPresent()) {
+      requireTutorJob(p, existing.get());
+      access.requireAllowedBusiness(p, existing.get().getBusinessId());
+      if (!bid.equals(existing.get().getBusinessId())) throw new AccessDeniedException("다른 사업체의 요청입니다.");
+      return view(existing.get(), baseUrl, false);
+    }
     CoordActions.Draft d = forArea(area).prepare(area, bid, action, args);
     return saveDraft(p, source, clientName, req, bid, d, baseUrl);
   }
@@ -354,6 +392,12 @@ public class CoordinatorService {
     plan.put("title", d.title());
     plan.put("aiTitle", d.aiTitle());
     plan.putAll(d.plan());
+    if ("TUTOR".equals(p.role()) && "MCP".equals(source)) {
+      if (!TUTOR_KINDS.contains(d.kind()))
+        throw new AccessDeniedException("허용된 학원 업무만 초안으로 만들 수 있습니다.");
+      Long studentId = ((Number) plan.get("studentId")).longValue();
+      plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
+    }
     String planJson = JSON.writeValueAsString(plan);
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
     CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), bid, req, d.kind(), source,
@@ -432,6 +476,8 @@ public class CoordinatorService {
 
   Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
     LocalDateTime now = LocalDateTime.now(clock);
+    if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()))
+      throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
     if ("DASHBOARD".equals(j.getSource()) && CoordTuitionActions.KINDS.contains(j.getKind())) {
       throw new IllegalStateException("코디 앱 수강료 기록은 수납 화면에서 확인해 주세요.");
@@ -483,6 +529,9 @@ public class CoordinatorService {
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
+    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()))
+      identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
+          plan.path("mcpStudentRef").asString(null), true);
     if (!KIND_ATTENDANCE.equals(j.getKind())) {
       try {
         Map<String, Object> result = forKind(j.getKind()).execute(j.getKind(), plan);
@@ -616,21 +665,25 @@ public class CoordinatorService {
   }
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
-    requireAdmin(p);
+    requireOperator(p);
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
     CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("요청을 찾을 수 없습니다."));
     if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 요청만 볼 수 있습니다.");
     access.requireAllowedBusiness(p, j.getBusinessId());
+    requireTutorJob(p, j);
     return j;
   }
 
   private Long business(AuthenticatedPrincipal p, Long businessId) {
-    requireAdmin(p);
+    requireOperator(p);
     if (businessId != null) {
       access.requireAllowedBusiness(p, businessId);
       return businessId;
     }
     List<EasyBusinessResponse> list = access.allowedBusinesses(p);
     if (list.isEmpty()) throw new IllegalArgumentException("사업체가 없습니다.");
+    if ("TUTOR".equals(p.role()) && list.size() != 1)
+      throw new IllegalArgumentException("businessId로 사업체를 선택해 주세요.");
     return list.get(0).businessId();
   }
 
