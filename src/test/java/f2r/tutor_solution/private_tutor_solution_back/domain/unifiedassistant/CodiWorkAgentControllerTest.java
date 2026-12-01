@@ -40,7 +40,7 @@ class CodiWorkAgentControllerTest {
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     var body = new MockMultipartFile("request", "request.json", "application/json",
         ("{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"민수 채점\"}").getBytes(StandardCharsets.UTF_8));
-    var photo = new MockMultipartFile("answer", "answer", "image/jpeg", new byte[]{1});
+    var photo = new MockMultipartFile("photos", "photo.jpg", "image/jpeg", new byte[]{1});
 
     // when / then
     mvc.perform(multipart("/api/dashboard/codi-agent/conversation").file(body).file(photo)

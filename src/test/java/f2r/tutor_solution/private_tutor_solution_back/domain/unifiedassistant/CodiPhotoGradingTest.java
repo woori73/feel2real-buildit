@@ -103,14 +103,15 @@ class CodiPhotoGradingTest {
         Map.of("no", "3", "topic", "문법", "reason", "김민수 수 일치 오류")));
 
     // when / then
-    var analysis = CodiGradingVision.analysis(response, true, null, "김민수");
+    var analysis = CodiGradingVision.analysis(response, null, "김민수");
     assertThat(analysis.total()).isNull();
     assertThat(analysis.wrong()).singleElement().satisfies(item -> {
       assertThat(item.no()).isEqualTo("3");
       assertThat(item.reason()).doesNotContain("김민수");
     });
     assertThat(analysis.review()).contains("번호를 읽을 수 없는", "2번");
-    assertThatThrownBy(() -> CodiGradingVision.analysis(result("DIRECT"), true, null, "김민수"))
+    // DIRECT is invalid when a matching Wiki key existed: the model ignored the key it should have used.
+    assertThatThrownBy(() -> CodiGradingVision.analysis(result("DIRECT"), "exam-9", "김민수"))
         .isInstanceOf(ResponseStatusException.class);
   }
 
@@ -119,14 +120,14 @@ class CodiPhotoGradingTest {
     // given / when
     var stream = new ByteArrayOutputStream();
     ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", stream);
-    var valid = new MockMultipartFile("answer", "private-name.png", "image/png", stream.toByteArray());
-    var sanitized = CodiGradingPhotos.read(new ImageSanitizer(), valid, null, null);
+    var valid = new MockMultipartFile("photos", "private-name.png", "image/png", stream.toByteArray());
+    var sanitized = CodiGradingPhotos.read(new ImageSanitizer(), List.of(valid));
 
     // then
     assertThat(sanitized.items().getFirst().jpeg()).startsWith((byte) 0xff, (byte) 0xd8);
     assertThat(sanitized.toString()).doesNotContain("private-name");
     assertThatThrownBy(() -> CodiGradingPhotos.read(new ImageSanitizer(),
-        new MockMultipartFile("answer", "fake.jpg", "image/jpeg", "not a real image".getBytes()), null, null))
+        List.of(new MockMultipartFile("photos", "fake.jpg", "image/jpeg", "not a real image".getBytes()))))
         .isInstanceOf(ResponseStatusException.class);
   }
 

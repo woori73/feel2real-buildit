@@ -106,3 +106,20 @@ GPU 서버: `bash training/admissions/run_gpu.sh trial` → 점수 확인 → �
 - 상용 AI 기준 점수: 운영 입시상담 API로 같은 질문을 보내 잰다(검색까지 포함한 서비스 점수, `--no-citations --subset`). 2026-11-22 14:29 측정 시 운영 AI 호출이 모두 실패해 아직 못 쟀다.
 - 학습 후 모델을 서비스에 넣는 일(라우터 T04)은 이번 범위가 아니다. 점수가 상용 AI와 비슷해진 뒤 따로 정한다.
 - 모범 답변이 코드 조립이라 말투가 단조롭다. 시험 학습 후 답을 읽어 보고, 필요하면 사람이 고친 답 일부를 섞는다.
+
+## 8. 에네이 CPU 실험·홈페이지 연결 (2026-12-01)
+- 서버: 에네이 클라우드 m1.xlarge(4코어·16GB, Ubuntu 22.04) `f2r-admissions-llm`, 공인 IP 110.44.53.105. 모두의 창업 크레딧(158,800원)으로 쓴다. 코디 앱에 붙일 때는 AWS로 옮긴다.
+- 방화벽 `f2r-llm-fw`: 22번은 관리 PC 1곳, 8080번은 홈페이지 서버(43.200.97.162)만 허용.
+- 설치: `curl -fsSL https://raw.githubusercontent.com/woori73/feel2real-buildit/<브랜치>/training/eney/setup.sh | bash` — llama.cpp 빌드, Qwen2.5-7B-Instruct Q4_K_M(공식 GGUF) 내려받기, 속도 측정, 8080번 서버, 2028 평가 앞 5문항 시간 측정.
+- 평가: `python3 -m training.eney.generate_llamacpp --input training/eney/evalsets/eval_2028.jsonl --output pred.jsonl --label base` 뒤 `counsel_eval`로 채점(GPU 실행과 같은 입력·탐욕 디코딩·768토큰). `evalsets/`는 고정 평가 세트 사본(eval 6c72a1d9, eval_2028 d1f20bd2).
+- 홈페이지: 운영은 Meta 그대로 둔다(2026-12-01 결정 — 소넷은 API 지원 전, GPT는 비교 평가 후). 에네이를 쓰려면 `ADMISSIONS_LLM_PRIMARY=eney`, 주소 `ADMISSIONS_ENEY_BASE_URL`, 60초(`ADMISSIONS_ENEY_TIMEOUT_SECONDS`)를 넘기거나 실패하면 Meta로 한 번 넘긴다. 기본값은 meta.
+- 학습 어댑터(학원 PC `training/outputs/admissions_v2/main/adapter`)는 아직 붙이지 않았다. 지금은 학습 전 기본 모델이다.
+
+## 9. 기본 모델을 Kanana-2 3B로 (2026-12-01 결정)
+- 이유: 사업계획서·피칭에서 "자체 학습 모델"로 소개하는데 중국 모델(Qwen)은 부담이 크다. 한국 오픈 모델 중 상업 서비스에 쓸 수 있고 4코어 CPU에서 돌아가는 크기를 골랐다.
+- 후보 비교: LG EXAONE 3.5·4.0·4.5는 라이선스가 상업 이용 금지, K-EXAONE은 236B로 너무 큼. 업스테이지 Solar Pro 2~4는 API 전용이라 추가 학습 불가. 카카오 Kanana 1.5 8B(Apache-2.0)·Kanana-2 3B(Kanana Open License)가 남았고, CPU 속도 때문에 3B로 정했다.
+- Kanana-2 3B: `kakaocorp/kanana-2-3b-instruct` commit `6a5d7889…`. 모델 설명서 기준 카카오가 TPU에서 처음부터 사전학습(구조는 Qwen3 형식, 가중치는 카카오). 카카오 사용자 데이터 미사용.
+- 라이선스 조건(Kanana Open License): 자체 서비스 운영은 별도 허가 없이 가능(4.2). 서비스 화면·소개 자료에 "Powered by Kanana" 표시, 배포 시 라이선스 사본·NOTICE("Kanana is licensed in accordance with the Kanana License Agreement. Copyright © KAKAO Corp. All Rights Reserved."), 학습한 모델을 배포하면 이름 앞에 "Kanana". API·SI·온디바이스로 제3자에게 파는 경우는 카카오 상업 라이선스 필요(4.1).
+- 소개 문구: "카카오가 자체 사전학습한 오픈 모델 Kanana를 입시 자료로 추가 학습한 자체 입시상담 모델". 운영 전환 전에는 "개발·실증 중"으로 쓴다(운영 답변은 Meta).
+- 학습: `bash training/admissions/run_gpu.sh trial|main` 기본값이 Kanana-2 3B(`qlora_config_kanana3b.json`, 결과 `training/outputs/admissions_kanana3b/`). 학습 자료·평가 세트는 Qwen 때와 같다.
+- CPU 비교: `training/eney/setup_compare.sh`가 Qwen 7B·Kanana 1.5 8B·Kanana-2 3B를 같은 조건으로 잰다.

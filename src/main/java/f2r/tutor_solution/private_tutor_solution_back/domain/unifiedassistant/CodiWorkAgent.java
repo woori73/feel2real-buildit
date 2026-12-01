@@ -390,11 +390,11 @@ public class CodiWorkAgent {
 
   private Outcome analyzeGrading(AuthenticatedPrincipal p, Context c, PendingGrading input) {
     // Identity is checked locally. Neither the typed name nor the selected roster row goes to Vision.
-    String examCode = input.photos().hasKey() ? null : input.examCode();
+    String examCode = input.examCode();
     var key = grading.answerKey(p, c.scope.academy(), c.business, c.selected.id(), c.selected.ref(), examCode);
     model.requireAvailable();
     var result = gradePhotos(p, input.photos(), key);
-    if (!input.photos().hasKey() && key.isEmpty()) {
+    if (key.isEmpty()) {
       String candidate = CodiGradingVision.examCodeCandidate(result);
       if (candidate != null && !candidate.equals(examCode)) {
         key = grading.answerKey(p, c.scope.academy(), c.business, c.selected.id(), c.selected.ref(), candidate);
@@ -404,8 +404,7 @@ public class CodiWorkAgent {
         }
       }
     }
-    var analysis = CodiGradingVision.analysis(result, input.photos().hasKey(),
-        key.isEmpty() ? null : examCode, input.query());
+    var analysis = CodiGradingVision.analysis(result, key.isEmpty() ? null : examCode, input.query());
     if (analysis == null) return new Outcome(
         "확인 필요: 판독할 수 있는 채점 근거가 부족합니다. 번호가 잘 보이는 학생 답안·문제지·정답지를 다시 첨부해 주세요.",
         List.of(), null, Map.of(), true);
