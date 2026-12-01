@@ -48,7 +48,7 @@ class McpLedgerAppTest {
   }
 
   @Test
-  void givenTextOnlyClient_whenLedgerToolSucceeds_thenReturnUnchangedTextResult() {
+  void givenTextOnlyClient_whenLedgerToolSucceeds_thenReturnUnchangedTextResult() throws Exception {
     var data = Map.of(
         "revenue", 1200, "expense", 200, "netIncome", 1000,
         "collection", List.of(Map.of("label", "카드", "statusText", "미수집")),
