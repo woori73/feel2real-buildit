@@ -67,7 +67,7 @@ class PublicSeoStructuredDataContractTest {
     JsonNode academy = nodes.get(0).get("@graph").get(0);
     assertThat(academy.get("@type").asText()).isEqualTo("EducationalOrganization");
     assertThat(academy.get("name").asText()).isEqualTo("F2R 영어 교습소");
-    assertThat(academy.get("telephone").asText()).isEqualTo("+82-2-6324-1453");
+    assertThat(academy.get("telephone").asText()).isEqualTo("+82-10-8507-1453");
     assertThat(academy.get("address").get("streetAddress").asText()).isEqualTo("언주로173길 12 압구정빌딩 4층");
     assertThat(academy.get("knowsAbout").toString()).contains("압구정중 영어 내신", "신구중 영어 내신");
   }

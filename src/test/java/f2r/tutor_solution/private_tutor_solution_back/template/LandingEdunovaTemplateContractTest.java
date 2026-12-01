@@ -297,7 +297,7 @@ class LandingEdunovaTemplateContractTest {
         .doesNotContain("/images/ai-agent-hero.jpg")
         .doesNotContain("2주 동안 160문항", "/exam-service", "/exam-request")
         .contains("40문항")
-        .contains("href=\"tel:02-6324-1453\"")
+        .contains("href=\"tel:010-8507-1453\"")
         .contains("mailto:woorinaesin@naver.com")
         .contains("서비스 도입 문의");
   }

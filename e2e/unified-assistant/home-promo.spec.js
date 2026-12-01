@@ -92,7 +92,7 @@ for (const width of [360, 390, 430, 1440]) {
       await expect(page.locator('#contactTitle')).toBeInViewport();
       await expect.poll(() => video.evaluate(v => v.paused)).toBe(true);
       await expect(page.locator('#contact a[href^="mailto:"]').first()).toHaveAttribute('href', 'mailto:woorinaesin@naver.com');
-      await expect(page.locator('#contact a[href="tel:02-6324-1453"]')).toBeVisible();
+      await expect(page.locator('#contact a[href="tel:010-8507-1453"]')).toBeVisible();
       await expect(page.locator('#homeIntakeCta')).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally { await context.close(); }
