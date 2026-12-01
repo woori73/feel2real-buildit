@@ -46,6 +46,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class CoordinatorMySqlTest {
 
   @Autowired CoordinatorService service;
+  @Autowired CoordPcTaskService pcTasks;
+  @Autowired CoordFactoryService factory;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService studioAi;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioController studioController;
   @Autowired DashboardAttendanceService dashboard;
   @Autowired DashboardGradingService grading;
   @Autowired DashboardLedgerService ledger;
@@ -70,6 +74,52 @@ class CoordinatorMySqlTest {
   private Map<String, Object> mark(Long bid, Long sid, String requestId, String studentRef) {
     return service.requestAttendance(ADMIN, "MCP", "grant", new CoordinatorService.AttendanceRequest(
         requestId, bid, sid, "CHECK_IN", null, null, studentRef, null, null), "https://f2r.test");
+  }
+
+  @Test
+  void givenReviewedHwpml_whenWorkerUploadsAndFinishes_thenDownloadsExactBytesAndAwaitsPublishApproval() throws Exception {
+    // given
+    jdbc.update("INSERT IGNORE INTO studio_projects(id,title) VALUES ('ai-agent-part1','가명 시험 Studio')");
+    var json = tools.jackson.databind.json.JsonMapper.builder().build();
+    var request = json.createObjectNode().put("requestId", UUID.randomUUID().toString()).put("type", "EXPECTED")
+        .put("school", "검수중").put("grade", "중2").put("year", 2026).put("semester", "2학기").put("exam", "기말").put("count", 1);
+    String jobId = (String) pcTasks.request(ADMIN, "factory-hml-test", request).get("jobId");
+    pcTasks.claim(ADMIN, jobId, "CLOUD", "MAKER");
+    byte[] bytes = ("\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        + "<HWPML Version=\"2.7\"><HEAD/><BODY><SECTION>가명 시험지 " + jobId + "</SECTION></BODY></HWPML>")
+        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    String briefHash = (String) pcTasks.brief(ADMIN, jobId).get("briefHash");
+    for (String reviewer : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) {
+      var report = json.createObjectNode().put("reviewer", reviewer).put("verdict", "PASS")
+          .put("hmlSha256", sha).put("briefHash", briefHash);
+      var checks = report.putObject("checks");
+      CoordPcTaskService.REVIEW_CHECKS.forEach(check -> checks.put(check, true));
+      pcTasks.review(ADMIN, jobId, report);
+    }
+
+    // when
+    var uploaded = studioAi.uploadAsset(ADMIN, f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService.Connector.HUMAN,
+        "FACTORY-HML-" + jobId, null, sha.substring(0, 12), "exam.hml", new java.io.ByteArrayInputStream(bytes),
+        "가명 시험지", "REVIEW", null, null, "검수한 시험지", null);
+    var done = json.createObjectNode().put("summary", "한글 시험지 저장").put("hmlRevisionId", (String) uploaded.get("revisionId"));
+    var finished = pcTasks.finish(ADMIN, jobId, done);
+    entityManager.flush();
+    var hml = (Map<?, ?>) ((Map<?, ?>) finished.get("result")).get("hml");
+
+    // then
+    assertThat(hml.get("sha256")).isEqualTo(sha);
+    assertThat(hml.get("filename")).isEqualTo("exam.hml");
+    assertThat(hml.get("url").toString()).contains("/api/studio/files/", "?projectId=ai-agent-part1");
+    var response = new org.springframework.mock.web.MockHttpServletResponse();
+    studioController.content(ADMIN, (String) hml.get("fileId"), response);
+    assertThat(response.getContentAsByteArray()).isEqualTo(bytes);
+    assertThat(response.getHeader("Content-Disposition")).startsWith("attachment").contains("exam.hml");
+    var boardJobs = (List<?>) factory.board(ADMIN).get("jobs");
+    var row = boardJobs.stream().map(value -> (Map<?, ?>) value).filter(value -> jobId.equals(value.get("jobId")))
+        .findFirst().orElseThrow();
+    assertThat(row.get("canApprove")).isEqualTo(true);
+    assertThat(((Map<?, ?>) row.get("publish")).get("state")).isEqualTo("READY");
   }
 
   @Test

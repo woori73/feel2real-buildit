@@ -61,7 +61,10 @@ class CoordFactoryServiceTest {
     when(events.findAllByJobIdInOrderByAtAscEventIdAsc(anyCollection())).thenAnswer(i -> history.stream()
         .filter(e -> i.<Collection<String>>getArgument(0).contains(e.getJobId())).toList());
     Clock clock = Clock.fixed(LocalDateTime.of(2026, 11, 22, 10, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
-    pcTasks = new CoordPcTaskService(jobs, events, clock);
+    var studio = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService.class);
+    when(studio.factoryHml(any(), anyString(), anyString())).thenReturn(Map.of(
+        "revisionId", CoordPcTaskServiceTest.HML_REVISION, "sha256", CoordPcTaskServiceTest.HML_SHA));
+    pcTasks = new CoordPcTaskService(jobs, events, studio, clock);
     FactoryExamPackageRepository packages = mock(FactoryExamPackageRepository.class);
     when(packages.findById(anyString())).thenAnswer(i -> Optional.ofNullable(packageStore.get(i.<String>getArgument(0))));
     when(packages.existsById(anyString())).thenAnswer(i -> packageStore.containsKey(i.<String>getArgument(0)));
@@ -97,7 +100,8 @@ class CoordFactoryServiceTest {
 
   void pass(String jobId, String reviewer) {
     ObjectNode a = JSON.createObjectNode().put("briefHash", (String) pcTasks.brief(ADMIN, jobId).get("briefHash"))
-        .put("reviewer", reviewer).put("verdict", "PASS").put("notes", "기출 대조 끝");
+        .put("reviewer", reviewer).put("verdict", "PASS").put("notes", "기출 대조 끝")
+        .put("hmlSha256", CoordPcTaskServiceTest.HML_SHA);
     ObjectNode c = a.putObject("checks");
     for (String k : CoordPcTaskService.REVIEW_CHECKS) c.put(k, true);
     pcTasks.review(ADMIN, jobId, a);
@@ -108,7 +112,8 @@ class CoordFactoryServiceTest {
     String id = created();
     pcTasks.claim(ADMIN, id, "CLOUD", "MAKER-1");
     for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(id, r);
-    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12"));
+    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12")
+        .put("hmlRevisionId", CoordPcTaskServiceTest.HML_REVISION));
     return id;
   }
 
@@ -328,7 +333,8 @@ class CoordFactoryServiceTest {
   }
 
   void finish(String id) {
-    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "13회 40문항 제작·검수 끝").put("wikiRef", "final#13"));
+    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "13회 40문항 제작·검수 끝").put("wikiRef", "final#13")
+        .put("hmlRevisionId", CoordPcTaskServiceTest.HML_REVISION));
   }
 
   @Test
@@ -490,7 +496,8 @@ class CoordFactoryServiceTest {
     String other = (String) service.create(ADMIN, korean).get("jobId");
     pcTasks.claim(ADMIN, other, "CLOUD", "MAKER-1");
     for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(other, r);
-    pcTasks.finish(ADMIN, other, JSON.createObjectNode().put("summary", "저장"));
+    pcTasks.finish(ADMIN, other, JSON.createObjectNode().put("summary", "저장")
+        .put("hmlRevisionId", CoordPcTaskServiceTest.HML_REVISION));
     assertThat(service.approvePublish(ADMIN, other)).containsEntry("canUpload", false).containsEntry("canMarkPublished", true);
 
     // when & then

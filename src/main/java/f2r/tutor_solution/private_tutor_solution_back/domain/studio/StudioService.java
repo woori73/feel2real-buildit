@@ -321,6 +321,7 @@ public class StudioService {
   /** 공통 허용 목록 + 학생명단 프로젝트 전용 doc·docx. 프로젝트 판단은 요청에서 고른 projectId만 쓴다. */
   static boolean allowedExtension(String ext, String project) {
     return EXTENSIONS.contains(ext)
+        || (PROJECT.equals(project) && "hml".equals(ext))
         || (StudentRosterController.PROJECT.equals(project) && ROSTER_WORD_EXTENSIONS.contains(ext));
   }
 
@@ -381,6 +382,7 @@ public class StudioService {
         throw error(400, "UTF-8 텍스트가 필요합니다.");
       }
     }
+    if ("hml".equals(ext)) validateHwpml(path);
     if (ext.equals("json")) {
       // 원본은 바꾸지 않고 문법만 확인한다. 깨진 JSON은 일괄 등록·열람 때 늦게 실패하므로 업로드에서 막는다.
       try (var in = Files.newInputStream(path)) {
@@ -390,6 +392,43 @@ public class StudioService {
         throw error(400, "JSON 문법 오류입니다. 원본을 확인하세요.");
       }
     }
+  }
+
+  private static void validateHwpml(Path path) throws IOException {
+    var factory = javax.xml.stream.XMLInputFactory.newFactory();
+    factory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+    factory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+    boolean head = false, body = false;
+    int depth = 0;
+    try (var input = Files.newInputStream(path)) {
+      var xml = factory.createXMLStreamReader(input, "UTF-8");
+      try {
+        while (xml.hasNext()) {
+          switch (xml.next()) {
+            case javax.xml.stream.XMLStreamConstants.START_ELEMENT -> {
+              depth++;
+              if (depth == 1 && !"HWPML".equals(xml.getName().toString()))
+                throw error(400, "HWPML 시험지가 필요합니다.");
+              if (depth == 2) {
+                head |= "HEAD".equals(xml.getName().toString());
+                body |= "BODY".equals(xml.getName().toString());
+              }
+            }
+            case javax.xml.stream.XMLStreamConstants.END_ELEMENT -> depth--;
+            case javax.xml.stream.XMLStreamConstants.DTD,
+                 javax.xml.stream.XMLStreamConstants.PROCESSING_INSTRUCTION,
+                 javax.xml.stream.XMLStreamConstants.ENTITY_REFERENCE ->
+                throw error(400, "외부 참조가 없는 HWPML 시험지가 필요합니다.");
+            default -> { }
+          }
+        }
+      } finally {
+        xml.close();
+      }
+    } catch (javax.xml.stream.XMLStreamException e) {
+      throw error(400, "HWPML 시험지 형식이 올바르지 않습니다.");
+    }
+    if (!head || !body) throw error(400, "HWPML 시험지의 머리와 본문이 필요합니다.");
   }
 
   private static boolean riff(byte[] b, String form) {

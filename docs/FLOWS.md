@@ -1240,6 +1240,7 @@ ADMIN 대시보드 → 기존 학생 요약 + `/weekly-plan` 병렬 조회 → �
 4. 제작: 내신 Wiki `get_final_context` → 그 학교 최근 기출의 발문·선택지·편집·부호를 그대로, 기존 학습지 HTML을 모델로, 첫 페이지 F2R 로고 → `outputs/<jobId>/`.
 5. 검수: 만든 세션이 아닌 새 세션 3곳(2026-11-22 대표 지시, 그 전 2곳)이 먼저 `f2r_pc_task_brief`로 **제작 지시서(md)**를 끝까지 읽고(briefHash 필수),(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`, `REVIEW-2`, `REVIEW-3`)이 기출 대조·모델 반영·원장 요구·로고를 확인하고 `f2r_pc_task_review`. FIX면 고친 뒤 다시 3곳.
 6. 검수 통과 → 원장님께 알림 → 동의 → 내신 Wiki 저장(confirm_token) → 원장 지시(publishDigital)가 있으면 디지털 모의고사 탑재 자료 준비(실제 탑재는 개발 PR + 배포 승인) → `f2r_pc_task_finish`(DONE은 검수 PASS 3곳이 없으면 거절).
+7. 신규 학교 시험 작업은 검수 세션마다 같은 `config.json`·`units.json`·그림으로 검수용 시험지를 조판하고 SHA-256을 PASS에 남긴다. 세 곳의 검수와 원장 동의 후 제작 워커가 같은 입력으로 최종 `exam.hml`을 만들어 Studio에 올리고, 완료 보고에 버전 ID를 보낸다. 「올린 자료」의 링크에서 원본을 내려받아 한글에서 편집할 수 있다. 학생 페이지 게시 승인은 현황판에서 한다.
 
 ### 제작 공장 — Claude와 함께 문제 제작 (2026-11-22, `/dashboard/factory`)
 

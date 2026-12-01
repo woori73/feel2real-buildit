@@ -635,17 +635,17 @@ public class McpGateway {
         Map.of("jobId", string()), List.of("jobId")));
     out.add(writeTool("f2r_pc_task_review",
         "(검수 세션용) 만든 세션이 아닌 새 세션이 f2r_pc_task_brief로 제작 지시서를 읽은 뒤(briefHash 필수) 결과물을 기출과 대조해 검수 결과를 남깁니다. reviewer는 검수 세션 이름(세션마다 다르게),"
-            + " verdict PASS·FIX, checks{pastExamStyle(기출 발문·선택지·편집·부호), modelHtml(기존 학습지 HTML 반영),"
+            + " verdict PASS·FIX, hmlSha256(한글 시험지 SHA-256, 신규 학교 시험의 PASS에 필수), checks{pastExamStyle(기출 발문·선택지·편집·부호), modelHtml(기존 학습지 HTML 반영),"
             + " operatorRequest(원장님 요구 반영), logo(첫 페이지 F2R 로고), original(지문·보기·선지·해설을 새로 씀 — 다른 회사 지문·문항·그림 없음)} — PASS면 다섯 다 true, notes(고칠 점·확인 내용)."
             + " 학습지·예상문제·직보·주간 시험지는 서로 다른 세션 3곳의 PASS가 있어야 끝낼 수 있고, FIX 뒤에는 다시 3곳이 필요합니다.",
-        Map.of("jobId", string(), "reviewer", string(), "briefHash", string(), "verdict", string(), "notes", string(),
+        Map.of("jobId", string(), "reviewer", string(), "briefHash", string(), "verdict", string(), "notes", string(), "hmlSha256", string(),
             "checks", Map.of("type", "object", "properties", Map.of("pastExamStyle", Map.of("type", "boolean"),
                 "modelHtml", Map.of("type", "boolean"), "operatorRequest", Map.of("type", "boolean"),
                 "logo", Map.of("type", "boolean"), "original", Map.of("type", "boolean")))),
         List.of("jobId", "reviewer", "briefHash", "verdict")));
     out.add(writeTool("f2r_pc_task_finish",
-        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 3곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목).",
-        Map.of("jobId", string(), "outcome", string(), "summary", string(), "wikiRef", string()), List.of("jobId", "summary")));
+        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 3곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목). 신규 학교 시험의 DONE에는 Studio 업로드의 hmlRevisionId가 필요합니다. 검수한 SHA-256과 일치하면 .hml 다운로드 링크를 반환합니다.",
+        Map.of("jobId", string(), "outcome", string(), "summary", string(), "wikiRef", string(), "hmlRevisionId", string()), List.of("jobId", "summary")));
     out.add(writeTool("f2r_pc_task_publish",
         "(원장님 대화용) 완료된 제작 작업을 게시 승인합니다 — 제작 현황판 「게시 승인」과 같습니다. 시험 묶음이 있으면 학생 풀이 페이지에 바로 올라갑니다."
             + " confirm_token 없이 부르면 올리지 않고 summary·confirm_token을 줍니다 — summary를 원장님께 보여 주고 이 대화에서 분명히 동의하면"
