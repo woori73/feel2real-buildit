@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Only the disposable CI MySQL schema; all fixtures and OAuth grants roll back. */
 @SpringBootTest
 @Transactional
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
+    named = "SPRING_DATASOURCE_URL", matches = "jdbc:mysql://localhost:3306/f2r_test\\?.*")
 @TestPropertySource(properties = {
     "app.jwt.secret=12345678901234567890123456789012",
     "app.mcp.enabled=true", "app.mcp.allowed-scopes=coord:draft parent-notice:draft offline_access",

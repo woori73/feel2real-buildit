@@ -18,6 +18,9 @@ class CoordinatorMcpPolicyTest {
     assertThat(policy.allows(new AuthenticatedPrincipal(17L, "pilot2", "TUTOR"))).isTrue();
     assertThat(policy.allows(new AuthenticatedPrincipal(6L, "other", "TUTOR"))).isFalse();
     assertThat(policy.allows(new AuthenticatedPrincipal(5L, "student", "STUDENT"))).isFalse();
+    assertThat(policy.allowsNotice(new AuthenticatedPrincipal(5L, "pilot", "TUTOR"))).isTrue();
+    assertThat(policy.allowsNotice(new AuthenticatedPrincipal(6L, "other", "TUTOR"))).isFalse();
+    assertThat(new CoordinatorMcpPolicy("").allowsNotice(new AuthenticatedPrincipal(6L, "existing-owner", "TUTOR"))).isTrue();
     assertThat(new CoordinatorMcpPolicy("*").allows(new AuthenticatedPrincipal(5L, "pilot", "TUTOR"))).isFalse();
   }
 }
