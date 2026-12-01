@@ -15,14 +15,16 @@ import base64
 import binascii
 import hashlib
 import html
+import io
 import json
 import re
+import zipfile
 from datetime import datetime
 from typing import Callable, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from urllib.parse import quote
 
 import workspace as wiki_workspace
@@ -54,6 +56,11 @@ ARTIFACTS = ('student-paper', 'answer-explanation', 'production-verification')
 HTML_ARTIFACTS = ('student-paper', 'answer-explanation')
 PDF_PREFIX = 'data:application/pdf;base64,'
 MAX_PAPER_BYTES = 30 * 1024 * 1024
+BINARY_FORMATS = {
+    '.pdf': 'application/pdf', '.hwp': 'application/x-hwp',
+    '.hwpx': 'application/hwp+zip', '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+}
 
 _SCRIPT_SUBTREE_RE = re.compile(r'<script\b[^>]*>.*?</script\s*>|<script\b[^>]*/>', re.IGNORECASE | re.DOTALL)
 
@@ -150,18 +157,33 @@ class WeeklyExamReviewRequest(BaseModel):
     year: int
     semester: str
     examType: str
-    round: int = Field(ge=1)
+    round: int = Field(ge=0)
+    materialScope: Literal['round', 'collection'] = 'round'
+    paperLayout: Literal['separate', 'combined'] = 'separate'
     roundLabel: str = Field(default='', max_length=30)
     setType: Literal['STD', '40', '70', '40A', '40B'] = 'STD'
-    questionCount: int = Field(ge=1, le=200)
+    questionCount: int = Field(ge=1, le=10000)
     studentPaper: str = Field(min_length=1)
-    answerExplanation: str = Field(min_length=1)
+    answerExplanation: str = ''
     productionVerification: Optional[str] = None
     studentPaperName: str = 'student-paper.html'
     answerExplanationName: str = 'answer-explanation.html'
     productionVerificationName: str = 'production-verification.md'
     sourceMaterialIds: list[int] = Field(default_factory=list)
     contextStatus: Literal['PARTIAL', 'LIVING', 'COMPLETE'] = 'LIVING'
+
+    @model_validator(mode='after')
+    def validate_material_scope(self):
+        if self.materialScope == 'round':
+            if self.round < 1 or self.questionCount > 200 or self.paperLayout != 'separate':
+                raise ValueError('회차별 자료는 1회 이상, 200문항 이하의 문제지·정답해설로 등록해 주세요.')
+        elif self.round != 0 or self.setType != 'STD':
+            raise ValueError('전체 모음은 round=0, setType=STD로 등록해 주세요.')
+        if self.paperLayout == 'separate' and not self.answerExplanation.strip():
+            raise ValueError('정답·해설 파일을 함께 올려 주세요.')
+        if self.paperLayout == 'combined' and self.answerExplanation:
+            raise ValueError('문제·정답 합본은 파일 하나로 등록해 주세요.')
+        return self
 
 
 class TransitionRequest(BaseModel):
@@ -238,15 +260,52 @@ def _pdf_bytes(value: str) -> bytes:
 
 
 def _clean_paper(value: str, filename: str = '') -> str:
-    if value.startswith('data:') or filename.lower().endswith('.pdf'):
-        data = _pdf_bytes(value)
-        return PDF_PREFIX + base64.b64encode(data).decode('ascii')
+    ext = '.' + filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+    if value.startswith('data:') or ext in BINARY_FORMATS:
+        matched = next(((suffix, mime) for suffix, mime in BINARY_FORMATS.items()
+                        if value.startswith(f'data:{mime};base64,')), None)
+        if not matched or (ext and ext != matched[0]):
+            raise HTTPException(status_code=400, detail='파일 형식과 원본 데이터가 일치하지 않습니다.')
+        suffix, mime = matched
+        data = _binary_bytes(value, suffix, mime)
+        return f'data:{mime};base64,' + base64.b64encode(data).decode('ascii')
+    if ext and ext not in ('.html', '.htm'):
+        raise HTTPException(status_code=400, detail='HTML·PDF·HWP·HWPX·DOC·DOCX 파일을 올려 주세요.')
+    if len(value.encode('utf-8')) > MAX_PAPER_BYTES:
+        raise HTTPException(status_code=400, detail='파일당 30MB 이하로 올려 주세요.')
     return _clean_html(value)
 
 
+def _binary_bytes(value: str, ext: str, mime: str) -> bytes:
+    if ext == '.pdf':
+        return _pdf_bytes(value)
+    prefix = f'data:{mime};base64,'
+    encoded = value[len(prefix):]
+    if not value.startswith(prefix) or len(encoded) > 4 * ((MAX_PAPER_BYTES + 2) // 3):
+        raise HTTPException(status_code=400, detail='파일당 30MB 이하의 원본을 올려 주세요.')
+    try:
+        data = base64.b64decode(encoded, validate=True)
+        valid = bool(data) and len(data) <= MAX_PAPER_BYTES
+        if ext in ('.hwp', '.doc'):
+            valid = valid and data.startswith(bytes.fromhex('d0cf11e0a1b11ae1'))
+        else:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = set(archive.namelist())
+            required = {'[Content_Types].xml', 'word/document.xml'} if ext == '.docx' else {'mimetype', 'Contents/content.hpf'}
+            valid = valid and required.issubset(names)
+        if not valid:
+            raise ValueError('invalid document')
+        return data
+    except (binascii.Error, ValueError, zipfile.BadZipFile):
+        raise HTTPException(status_code=400, detail='올바른 30MB 이하 한글·워드 원본 파일인지 확인해 주세요.')
+
+
 def _paper_content(value: str) -> tuple[bytes | str, str, str]:
-    if value.startswith(PDF_PREFIX):
-        return _pdf_bytes(value), '.pdf', 'application/pdf'
+    if not value:
+        raise HTTPException(status_code=404, detail='등록된 자료가 없습니다.')
+    for ext, mime in BINARY_FORMATS.items():
+        if value.startswith(f'data:{mime};base64,'):
+            return _binary_bytes(value, ext, mime), ext, mime
     return value, '.html', 'text/html; charset=utf-8'
 
 
@@ -270,6 +329,8 @@ def _snapshot(payload: WeeklyExamReviewRequest) -> tuple[str, str]:
         'schemaVersion': 'weekly-context-snapshot-v1',
         'generatedAt': datetime.now().isoformat(),
         'contextStatus': payload.contextStatus,
+        'materialScope': payload.materialScope,
+        'paperLayout': payload.paperLayout,
         'examContext': current.get('exam_context', {}),
         'digitalTwin': {'id': twin.get('id'), 'version': twin.get('version')},
         'sourceMaterials': refs,
@@ -287,6 +348,8 @@ def _row(row) -> dict:
     item = dict(row)
     item['source_material_ids'] = json.loads(item.pop('source_material_ids') or '[]')
     item['context_snapshot'] = json.loads(item['context_snapshot'])
+    item['material_scope'] = 'collection' if item['round'] == 0 else 'round'
+    item['paper_layout'] = item['context_snapshot'].get('paperLayout', 'separate')
     item['round_label'] = item.get('round_label') or ''
     item['round_name'] = round_name(row)
     item['legacy_status'] = item['status']
@@ -301,7 +364,7 @@ def _row(row) -> dict:
 def round_name(row) -> str:
     """화면·파일 이름에 쓰는 회차 이름: 적어 둔 이름(round_label)이 있으면 그것, 없으면 「N회」."""
     label = (row['round_label'] if 'round_label' in row.keys() else '') or ''
-    return label.strip() or f"{row['round']}회"
+    return label.strip() or ('전체 모음' if row['round'] == 0 else f"{row['round']}회")
 
 
 def display_status(stored: str) -> str:
@@ -333,7 +396,8 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
     저장 값은 legacy 호환을 위해 REVIEW 그대로다(삭제·제자리 교체 가능). 보이는지는
     VISIBLE_STATUSES가 정한다."""
     student_html = _clean_paper(payload.studentPaper, payload.studentPaperName)
-    answer_html = _clean_paper(payload.answerExplanation, payload.answerExplanationName)
+    answer_html = (_clean_paper(payload.answerExplanation, payload.answerExplanationName)
+                   if payload.paperLayout == 'separate' else '')
     verification = payload.productionVerification or ''
     if not verification.strip():
         verification = ''
@@ -361,9 +425,9 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
            context_snapshot,context_hash,version,status,created_by,created_at,updated_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'REVIEW',?,?,?)""",
           (payload.school.strip(), payload.grade.strip(), payload.year, payload.semester.strip(),
-           payload.examType.strip(), payload.round, payload.roundLabel.strip(), payload.setType, payload.questionCount,
+           payload.examType.strip(), payload.round, payload.roundLabel.strip() or ('전체 모음' if payload.round == 0 else ''), payload.setType, payload.questionCount,
            payload.studentPaperName[:255], student_html, _sha(student_html),
-           payload.answerExplanationName[:255], answer_html, _sha(answer_html),
+           payload.answerExplanationName[:255] if answer_html else '', answer_html, _sha(answer_html) if answer_html else '',
            verification_name, verification, _sha(verification) if verification else '',
            json.dumps(payload.sourceMaterialIds), snapshot, snapshot_hash, version, creator, now, now))
         exam_id = cursor.lastrowid
@@ -383,7 +447,7 @@ def final_context_items(school: str, grade: str, year: int, semester: str, exam:
         rows = conn.execute("""SELECT id,school,grade,year,semester,exam,round,set_type,
           question_count,version,status,verification_md,verification_hash,context_hash,updated_at
           FROM weekly_exam_sets WHERE school=? AND grade=? AND year=? AND semester=? AND exam=?
-          AND """ + VISIBLE_STATUS_SQL + """
+          AND round > 0 AND """ + VISIBLE_STATUS_SQL + """
           ORDER BY round DESC,set_type,version DESC LIMIT 20""",
           (school, grade, year, semester, exam)).fetchall()
     return [{
@@ -427,7 +491,7 @@ def list_public_weekly_metadata(
     semester: str = '', exam: str = '',
 ):
     """Anonymous-safe projection. 승인 단계 없이 등록된 자료(REJECTED 제외)가 바로 포함된다."""
-    clauses = [VISIBLE_STATUS_SQL]
+    clauses = [VISIBLE_STATUS_SQL, 'round > 0']
     params: list[object] = []
     for column, value in (
         ('school', school), ('grade', grade), ('year', year),
@@ -459,7 +523,7 @@ def view_artifact(exam_id: int, kind: Literal['student-paper', 'answer-explanati
         ascii_name, original = _download_filename(row, kind, ext)
         return Response(body, media_type=media_type, headers={
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-            'Content-Disposition': f'inline; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(original, safe="")}',
+            'Content-Disposition': f'{"inline" if ext in (".html", ".pdf") else "attachment"}; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(original, safe="")}',
         })
     if not row['verification_md'].strip():
         raise HTTPException(status_code=404, detail='등록된 제작·검수 자료가 없습니다.')
@@ -484,6 +548,8 @@ def _download_filename(row, kind: str, ext: str = '.html') -> tuple[str, str]:
     """다운로드 파일명. 한글 원본명은 RFC 5987 filename*로, 구형 클라이언트용으로 ASCII
     대체명을 함께 제공한다. 내용은 저장 canonical과 동일하며 파일명만 파생한다."""
     label = _ARTIFACT_DOWNLOAD_LABELS[kind]
+    if kind == 'student-paper' and json.loads(row['context_snapshot']).get('paperLayout') == 'combined':
+        label = '문제정답합본'
     original = (f"{row['school']}_{row['grade']}_{row['year']}_{row['semester']}_"
                 f"{row['exam']}_{round_name(row)}_{label}{ext}")
     ascii_name = re.sub(r'[^0-9A-Za-z._-]', '_', original)
@@ -601,6 +667,10 @@ def update_metadata(exam_id: int, payload: WeeklyExamMetadataUpdate,
         new_set_type = payload.setType if payload.setType is not None else row['set_type']
         expected_count = (payload.questionCount if payload.questionCount is not None
                           else row['question_count'])
+        if row['round'] == 0 and payload.round is not None:
+            raise HTTPException(status_code=400, detail='전체 모음은 회차별 자료로 변경할 수 없습니다.')
+        if row['round'] == 0 and new_set_type != 'STD':
+            raise HTTPException(status_code=400, detail='전체 모음의 세트 유형은 변경할 수 없습니다.')
         duplicate = conn.execute("""SELECT id FROM weekly_exam_sets
           WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=?
             AND set_type=? AND version=? AND id<>?""",
@@ -660,6 +730,8 @@ def replace_artifacts(exam_id: int, payload: WeeklyExamArtifactsUpdate,
         if not row:
             raise HTTPException(status_code=404, detail='주간 실전 모의고사를 찾지 못했습니다.')
         effective = EFFECTIVE_STATUS.get(row['status'], 'DRAFT')
+        if json.loads(row['context_snapshot']).get('paperLayout') == 'combined' and 'answerExplanation' in cleaned:
+            raise HTTPException(status_code=400, detail='문제·정답 합본은 합본 파일을 교체해 주세요.')
         refs = json.loads(row['source_material_ids'] or '[]')
         if payload.sourceMaterialIds is not None:
             if _context_reader is None:

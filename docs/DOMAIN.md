@@ -1557,6 +1557,8 @@ FINAL Context는 `past_exams`+`ai_work_logs` 본문을 항목당 200,000자·합
 
 
 ## Weekly Exam compatibility
+
+- (2026-12-02) 전체 모음은 기존 SQLite 테이블의 `round=0, set_type=STD`를 예약해 사용하며 스키마 변경은 없다. 1회 이상 기존 자료와 구분한다. `context_snapshot`에 `materialScope`·`paperLayout`을 기록한다(기존 snapshot은 변경하지 않고 기본 separate로 읽음). 합본은 student_paper_*에 한 파일만 저장하고 answer_explanation_*는 빈 값으로 둔다. PDF 외 HWP·HWPX·DOC·DOCX도 기존 *_html TEXT에 MIME별 base64 envelope로 보관해 원본 bytes를 보존한다. 전체 모음 이름은 기존 round_label을 재사용하고 동일 Context의 중복은 기존 unique/version 정책으로 처리한다.
 `weekly_exam_sets`와 `weekly_exam_audit`를 그대로 사용한다. 데이터 migration 없이 legacy 상태를 DRAFT/FINAL로 해석한다. 원문 3종, source IDs, hashes, snapshot과 기존 audit는 변경·삭제하지 않는다. 신규 audit action은 CREATED, FINALIZED, REOPENED다.
 
 - (2026-11-24) `weekly_exam_sets.round_label TEXT NOT NULL DEFAULT ''` 추가(시작 시 `ALTER TABLE`, 기존 행은 빈 값). 화면·다운로드 파일 이름에 쓰는 회차 이름(예 「1-7회」). 비면 「{round}회」. 유일 키·정렬은 숫자 `round` 그대로.

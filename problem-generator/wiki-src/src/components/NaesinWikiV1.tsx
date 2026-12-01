@@ -378,7 +378,7 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
       </li>
     </ol>
 
-    <details className="wiki-secondary-panel"><summary>주간 실전 모의고사 · 회차별 자료</summary>
+    <details className="wiki-secondary-panel"><summary>주간 실전 모의고사 · 회차별 자료 · 전체 모음</summary>
 <WeeklyExamHub
       context={context}
       pastExamCount={pastExams.length}
