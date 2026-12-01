@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { PAPER_ACCEPT, VERIFICATION_ACCEPT, readExamArtifact } from '../lib/examArtifactFile'
+import { PAPER_ACCEPT, PAPER_FORMATS, VERIFICATION_ACCEPT, readExamArtifact } from '../lib/examArtifactFile'
 
 type ExamContext = { school:string; grade:string; year:number; semester:string; exam:string }
 // 1단계 구조조정: 40/70/40A/40B 구분 제거. 신규는 'STD' 단일 유형.
@@ -17,12 +17,12 @@ export function parseRoundInput(text:string,nextRound:number):{round:number;roun
   if(m&&Number(m[1])>=1)return{round:Number(m[1]),roundLabel:''}
   return{round:nextRound,roundLabel:t.slice(0,30)}
 }
-const roundName=(item:{round:number;round_name?:string})=>item.round_name||`${item.round}회`
+const roundName=(item:{round:number;round_name?:string})=>item.round_name||(item.round===0?'전체 모음':`${item.round}회`)
 
 export type FinalFile = { id:number; title:string; original_name:string; created_at:string; has_html?:number }
 type WeeklyExam = {
   id:number; school:string; grade:string; year:number; semester:string; exam:string
-  round:number; round_name?:string; set_type:SetType; question_count:number; status:WeeklyStatus; version:number
+  round:number; round_name?:string; material_scope?:'round'|'collection'; paper_layout?:'separate'|'combined'; set_type:SetType; question_count:number; status:WeeklyStatus; version:number
   created_by:string; created_at:string; context_hash:string
   student_paper_name?:string; answer_explanation_name?:string; verification_name?:string
   context_snapshot?:{contextStatus?:'PARTIAL'|'LIVING'|'COMPLETE'}
@@ -66,7 +66,15 @@ export default function WeeklyExamHub(props:Props){
   const [fileNames,setFileNames]=useState({paper:'',expl:'',verify:''})
   const [reading,setReading]=useState<Partial<Record<MaterialKind,boolean>>>({})
   const [registering,setRegistering]=useState(false)
+  const [materialScope,setMaterialScope]=useState<'round'|'collection'>('round')
+  const [paperLayout,setPaperLayout]=useState<'separate'|'combined'>('separate')
+  const combined=materialScope==='collection'&&paperLayout==='combined'
   const readVersions=useRef<Record<MaterialKind,number>>({paper:0,expl:0,verify:0})
+  const clearFiles=()=>{
+    for(const kind of ['paper','expl','verify'] as const)readVersions.current[kind]+=1
+    setStudentPaper('');setAnswerExplanation('');setVerification('')
+    setFileNames({paper:'',expl:'',verify:''});setReading({})
+  }
   const chooseFile=async(event:ChangeEvent<HTMLInputElement>,kind:MaterialKind)=>{
     const file=event.target.files?.[0];event.target.value='';if(!file)return
     const version=++readVersions.current[kind]
@@ -87,7 +95,7 @@ export default function WeeklyExamHub(props:Props){
     ])
     setItems(Array.isArray(rows)?rows:[]);setCanManage(Boolean((me as {user_id?:number|string}).user_id))
   }
-  useEffect(()=>{setSetType('STD');void load()},[context.school,context.grade,context.year,context.semester,context.exam])
+  useEffect(()=>{setSetType('STD');clearFiles();setRoundText('');setShowRegister(false);void load()},[context.school,context.grade,context.year,context.semester,context.exam])
   const open=(path:string)=>window.open(`/problem-generator/wiki/api/${path}`,'_blank','noopener')
   const register=async()=>{
     if(registering)return
@@ -95,14 +103,15 @@ export default function WeeklyExamHub(props:Props){
     try{
     const response=await api('weekly-exams/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       school:context.school,grade:context.grade,year:context.year,semester:context.semester,examType:context.exam,
-      ...parseRoundInput(roundText,nextRound),setType,questionCount:Number(questionCount)||0,studentPaper,answerExplanation,
+      ...(materialScope==='collection'?{round:0,roundLabel:roundText.trim()||'전체 모음'}:parseRoundInput(roundText,nextRound)),
+      materialScope,paperLayout:combined?'combined':'separate',setType,questionCount:Number(questionCount)||0,studentPaper,answerExplanation:combined?'':answerExplanation,
       studentPaperName:fileNames.paper,answerExplanationName:fileNames.expl,
       ...(verification?{productionVerification:verification,productionVerificationName:fileNames.verify}:{}),
     })})
     const body=await response.json().catch(()=>({}))
     if(!response.ok){setNotice(body.detail||'등록에 실패했습니다.');return}
     setStudentPaper('');setAnswerExplanation('');setVerification('');setFileNames({paper:'',expl:'',verify:''});setRoundText('');setShowRegister(false)
-    setNotice('시험 자료를 등록했습니다. 회차별 자료에서 바로 볼 수 있습니다.');await load()
+    setNotice(materialScope==='collection'?'전체 모음을 등록했습니다. 전체 모음 자료에서 바로 볼 수 있습니다.':'시험 자료를 등록했습니다. 회차별 자료에서 바로 볼 수 있습니다.');await load()
     }catch(error){setNotice(error instanceof Error?`등록하지 못했습니다: ${error.message}`:'등록하지 못했습니다.')}
     finally{setRegistering(false)}
   }
@@ -132,7 +141,7 @@ export default function WeeklyExamHub(props:Props){
     }catch(error){setNotice(error instanceof Error?error.message:'파일을 교체하지 못했습니다.')}
     finally{setReplacing(false);setReplaceTarget(null)}
   }
-  const latestFor=()=>items.slice().sort((a,b)=>b.round-a.round||b.version-a.version)[0]
+  const latestFor=()=>items.filter(item=>item.round>0).slice().sort((a,b)=>b.round-a.round||b.version-a.version)[0]
   // 회차·세트별 최신 버전만 표시 (교체 시 구버전이 보존되는 경우가 있음)
   const visibleItems=(()=>{
     const map=new Map<string,WeeklyExam>()
@@ -152,7 +161,7 @@ export default function WeeklyExamHub(props:Props){
     <div className="repeat-entry-grid">
       <article className="repeat-entry-card weekly">
         <p className="kicker">WEEKLY EXAM</p><h2>주간 실전 모의고사</h2>
-        <p>문제지·해설지·출제검수를 회차별로 보관합니다.</p>
+        <p>회차별 자료와 전체 문제·정답 모음을 보관합니다.</p>
         <div className="next-round-summary"><b>다음 회차 준비 · {nextRound}회</b>
           <span>현재 Context 전체를 다시 계산해 Blueprint를 준비합니다.</span>
           {(()=>{const latest=latestFor();return latest?.verification_name?<button onClick={()=>open(`weekly-exams/${latest.id}/artifacts/production-verification`)}>최근 검수 MD 참조</button>:null})()}
@@ -162,16 +171,17 @@ export default function WeeklyExamHub(props:Props){
             <b>최근</b><small>{item?`${roundName(item)} · ${item.question_count}문항`:finals.length?`완성본 파일 ${finals.length}건`:'준비 전'}</small>
           </span>})()}
         </div>
-        {visibleItems.length>0&&<div className="weekly-rounds">{visibleItems.map(item=><article key={item.id} className="weekly-exam-row simple">
+        {(['collection','round'] as const).map(scope=>{const group=visibleItems.filter(item=>(item.round===0?'collection':'round')===scope);return group.length>0&&<div key={scope} className="weekly-rounds" aria-label={scope==='collection'?'전체 모음 자료':'회차별 자료'}><h3>{scope==='collection'?'전체 모음':'회차별 자료'}</h3>{group.map(item=><article key={item.id} className="weekly-exam-row simple">
           <div className="round-title"><b>{roundName(item)}</b>{item.version>1&&<small className="version-tag">v{item.version}</small>}</div>
           <div className="material-table" role="table" aria-label={`${roundName(item)} 자료`}>
-            {MATERIALS.map(mat=>{
+            {MATERIALS.filter(mat=>item.paper_layout!=='combined'||mat.kind!=='expl').map(baseMat=>{
+              const mat=item.paper_layout==='combined'&&baseMat.kind==='paper'?{...baseMat,label:'문제·정답 합본'}:baseMat
               const exists=hasMaterial(item,mat.kind)
               return <div key={mat.kind} className="material-row" role="row">
-                <span className="material-label" role="cell">{mat.label}</span>
+                <span className="material-label" role="cell" style={{flexShrink:1,minWidth:0,overflowWrap:'anywhere'}}>{mat.label}{exists&&<small className="field-hint" style={{display:'block'}}>{mat.kind==='paper'?item.student_paper_name:mat.kind==='expl'?item.answer_explanation_name:item.verification_name}</small>}</span>
                 <div className="material-actions" role="cell">
                   {exists?<>
-                    <button type="button" onClick={()=>open(`weekly-exams/${item.id}/artifacts/${mat.apiKind}`)}>보기</button>
+                    <button type="button" onClick={()=>open(`weekly-exams/${item.id}/artifacts/${mat.apiKind}`)}>{/\.(hwp|hwpx|doc|docx)$/i.test(mat.kind==='paper'?item.student_paper_name||'':item.answer_explanation_name||'')?'원본 열기':'보기'}</button>
                     <button type="button" onClick={()=>open(`weekly-exams/${item.id}/artifacts/${mat.apiKind}/download`)}>다운로드</button>
                     {canManage&&<button type="button" disabled={replacing} onClick={()=>startReplace(item.id,mat.kind)}>{replacing&&replaceTarget?.id===item.id&&replaceTarget?.kind===mat.kind?'교체 중…':'교체'}</button>}
                   </>:<>
@@ -183,7 +193,7 @@ export default function WeeklyExamHub(props:Props){
               </div>
             })}
           </div>
-        </article>)}</div>}
+        </article>)}</div>})}
         {finals.length>0&&<div className="weekly-rounds" aria-label="완성본 파일"><article className="weekly-exam-row simple">
           <div className="round-title"><b>완성본 파일</b><small className="version-tag">{finals.length}건</small></div>
           <div className="material-table" role="table" aria-label="완성본 파일 목록">
@@ -196,7 +206,8 @@ export default function WeeklyExamHub(props:Props){
             </div>})}
           </div>
         </article></div>}
-        <button type="button" className="primary-action" onClick={()=>setShowRegister(value=>!value)}>시험 자료 등록</button>
+        <button type="button" className="primary-action" onClick={()=>{clearFiles();setMaterialScope('round');setPaperLayout('separate');setQuestionCount(40);setRoundText('');setShowRegister(value=>!value)}}>시험 자료 등록</button>
+        <button type="button" onClick={()=>{clearFiles();setMaterialScope('collection');setPaperLayout('separate');setRoundText('');setShowRegister(true)}}>전체 모음 등록</button>
       </article>
 
 
@@ -205,15 +216,17 @@ export default function WeeklyExamHub(props:Props){
 
     {showRegister&&<section className="work-panel weekly-register" aria-label="주간 실전 모의고사 등록">
       <div className="panel-heading"><div><p className="kicker">EXAM MATERIALS</p><h2>주간 실전 모의고사 등록</h2><p>{context.school} · {context.grade} · {context.year}년 {context.semester} {context.exam}</p></div><button onClick={()=>setShowRegister(false)}>닫기</button></div>
-      <div className="weekly-register-meta"><label>회차<input type="text" maxLength={30} value={roundText} placeholder={`${nextRound} (예: 3, 1-7회)`} onChange={e=>setRoundText(e.target.value)}/></label><label>문항 수<input type="number" min="1" max="200" value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))}/></label></div>
-      <label>학생용 문제지 (HTML·PDF)<input type="file" accept={PAPER_ACCEPT} onChange={e=>void chooseFile(e,'paper')}/></label>
+      <label>자료 구분<select value={materialScope} onChange={e=>{clearFiles();setMaterialScope(e.target.value as 'round'|'collection');setRoundText('');setQuestionCount(40)}}><option value="round">회차별 자료</option><option value="collection">전체 모음</option></select></label>
+      {materialScope==='collection'&&<label>파일 구성<select value={paperLayout} onChange={e=>{clearFiles();setPaperLayout(e.target.value as 'separate'|'combined')}}><option value="separate">전체 문제지와 전체 정답·해설 각각</option><option value="combined">문제와 정답을 한 파일로 합본</option></select></label>}
+      <div className="weekly-register-meta"><label>{materialScope==='collection'?'모음 이름':'회차'}<input type="text" maxLength={30} value={roundText} placeholder={materialScope==='collection'?'전체 모음 (예: 1~10회 전체 모음)':`${nextRound} (예: 3, 1-7회)`} onChange={e=>setRoundText(e.target.value)}/></label><label>문항 수<input type="number" min="1" max={materialScope==='collection'?10000:200} value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))}/></label></div>
+      <label>{combined?'전체 문제·정답 합본':materialScope==='collection'?'전체 문제지':'학생용 문제지'} ({PAPER_FORMATS})<input type="file" accept={PAPER_ACCEPT} onChange={e=>void chooseFile(e,'paper')}/></label>
       {fileNames.paper&&<p className="field-hint">선택한 문제지: {fileNames.paper}</p>}
-      <label>정답·해설 (HTML·PDF)<input type="file" accept={PAPER_ACCEPT} onChange={e=>void chooseFile(e,'expl')}/></label>
-      {fileNames.expl&&<p className="field-hint">선택한 해설지: {fileNames.expl}</p>}
+      {!combined&&<label>{materialScope==='collection'?'전체 정답·해설':'정답·해설'} ({PAPER_FORMATS})<input type="file" accept={PAPER_ACCEPT} onChange={e=>void chooseFile(e,'expl')}/></label>}
+      {!combined&&fileNames.expl&&<p className="field-hint">선택한 해설지: {fileNames.expl}</p>}
       <label>제작·검수 MD (선택)<input type="file" accept={VERIFICATION_ACCEPT} onChange={e=>void chooseFile(e,'verify')}/></label>
       {fileNames.verify&&<p className="field-hint">선택한 제작·검수: {fileNames.verify} <button type="button" onClick={()=>{readVersions.current.verify+=1;setVerification('');setFileNames(names=>({...names,verify:''}));setReading(values=>({...values,verify:false}))}}>선택 취소</button></p>}
-      <p className="field-hint">문제지·해설지는 HTML 또는 PDF로 올릴 수 있습니다(파일당 30MB 이하). 제작·검수 MD는 있으면 함께 올리고, 없으면 생략하세요. 등록하면 바로 회차별 자료에 보입니다.</p>
-      <button className="primary-action" disabled={registering||Object.values(reading).some(Boolean)||!studentPaper||!answerExplanation} onClick={()=>void register()}>{registering?'등록 중…':'등록하기'}</button>
+      <p className="field-hint">지원 형식: {PAPER_FORMATS} (파일당 30MB 이하). 한글·워드는 원본으로 내려받아 열 수 있습니다. 제작·검수 MD는 생략할 수 있습니다. 전체 모음은 회차별 자료와 따로 보관됩니다.</p>
+      <button className="primary-action" disabled={registering||Object.values(reading).some(Boolean)||!studentPaper||(!combined&&!answerExplanation)||questionCount<1||questionCount>(materialScope==='collection'?10000:200)} onClick={()=>void register()}>{registering?'등록 중…':'등록하기'}</button>
     </section>}
     <p className="approval-gate-note">원문은 운영자 전용입니다.</p>
   </section>
