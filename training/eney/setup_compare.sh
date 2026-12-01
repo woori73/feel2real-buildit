@@ -63,7 +63,7 @@ for name in kanana3b kanana8b qwen7b; do
   (cd repo && python3 -m training.eney.generate_llamacpp --input training/eney/evalsets/eval_2028.jsonl \
     --output "$W/results/pred_${name}_2028_first5.jsonl" --label "$name" --limit 5)
 done
-bash repo/training/eney/serve.sh kanana8b
+bash repo/training/eney/serve.sh kanana3b   # 기본 모델(2026-12-01 결정)
 echo
 echo "끝났습니다. 아래 한 줄 결과를 클로드에게 붙여 주세요:"
 echo "cd ~/f2r-eney/results && cat cpu.txt bench_*.txt && for f in pred_*first5.jsonl; do echo \$f; python3 -c \"import json,sys;[print(r['id'],r['latency_seconds'],r['prompt_tokens'],r['completion_tokens'],r['answer'][:150].replace(chr(10),' ')) for r in map(json.loads,open('\$f'))]\"; done"

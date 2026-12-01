@@ -7,7 +7,8 @@ from pathlib import Path
 from training.common import check_split, fingerprint, messages_for, read_jsonl, require_revision, write_json
 
 
-TRAINING_MODELS = {"Qwen/Qwen2.5-7B-Instruct"}
+# Kanana-2 3B: 카카오 자체 사전학습(Kanana Open License — 자체 서비스 사용 가능, "Powered by Kanana" 표시). 2026-12-01 입시상담 기본 모델로 결정.
+TRAINING_MODELS = {"Qwen/Qwen2.5-7B-Instruct", "kakaocorp/kanana-2-3b-instruct"}
 
 
 def load_config(path):
