@@ -35,15 +35,11 @@ public class CodiWorkAgentController {
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public CodiWorkAgent.Answer grade(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestPart("request") CodiWorkAgent.Request body,
-      @RequestPart("answer") MultipartFile answer,
-      @RequestPart(value = "question", required = false) MultipartFile question,
-      @RequestPart(value = "key", required = false) MultipartFile key,
-      @RequestParam(value = "redacted", defaultValue = "false") boolean redacted,
+      @RequestPart("photos") List<MultipartFile> photos,
       HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     agent.requirePhotoOwner(principal);
-    if (!redacted) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진의 이름과 개인정보를 먼저 가려 주세요.");
-    return agent.send(principal, body, CodiGradingPhotos.read(images, answer, question, key));
+    return agent.send(principal, body, CodiGradingPhotos.read(images, photos));
   }
 
   private void requireOrigin(HttpServletRequest request, HttpServletResponse response) {

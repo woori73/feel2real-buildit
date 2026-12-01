@@ -20,7 +20,8 @@ spring:
     multipart:
       resolve-lazily: true
       max-file-size: 20MB
-      max-request-size: 25MB
+      # 채점 사진 배치 업로드(최대 20장)를 수용한다. 컨테이너 multipart 한도(105MB)에 맞춘다.
+      max-request-size: 105MB
   web:
     resources:
       static-locations: classpath:/static/

@@ -117,11 +117,14 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
   margin-bottom: 6px; padding: 8px 12px; max-height: 34vh; overflow: auto;
   font-size: .875rem; overflow-wrap: anywhere;
 }
-#codiPhotoHelp { margin: 0 0 4px; }
-.codi-photo-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 4px 12px; }
-.codi-photo-picks label { min-width: 0; }
-.codi-photo-picks input { display: block; max-width: 100%; font: inherit; min-height: 44px; }
-.codi-photo-picks input::file-selector-button { min-height: 44px; font: inherit; }
-.codi-photo-consent { display: flex; align-items: center; gap: 6px; min-height: 44px; }
-#codiPhotoToggle[aria-expanded=true] { background: #e4ede4; }
+#codiPhotoHelp { margin: 0 0 6px; }
+.codi-photo-add { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: inherit;
+  border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; cursor: pointer; }
+.codi-photo-add input { display: block; max-width: 100%; font: inherit; }
+.codi-photo-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.codi-photo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.codi-photo-name { min-width: 0; overflow-wrap: anywhere; }
+.codi-photo-remove { flex: 0 0 auto; border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; font-size: 1rem; }
+#codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: #e4ede4; }
 #codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }
