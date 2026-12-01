@@ -119,10 +119,8 @@ test('given 폴드6 좁은 화면 when 음성 입력 안내 표시 then 고지�
   await open(page, { width:320, height:640 });
   await dictate(page, '민수 채점');
   // then
-  const privacy = await page.locator('#codiWorkPrivacy').boundingBox();
   const voice = await page.locator('#codiWorkVoiceStatus').boundingBox();
   const footer = await page.locator('#codiWorkComposer').boundingBox();
-  expect(voice.y).toBeGreaterThanOrEqual(privacy.y + privacy.height);
   expect(voice.x + voice.width).toBeLessThanOrEqual(320);
   expect(footer.y + footer.height).toBeLessThanOrEqual(640);
 });

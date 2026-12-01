@@ -120,7 +120,7 @@
       row.append(box);
     }
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
-      usageEpoch++; $('codiWorkUsage').textContent = '이번 달 안내문 ' + answer.monthlyConfirmed + '건';
+      usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
     }
     log.scrollTop = log.scrollHeight;
   }
@@ -153,7 +153,7 @@
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
-            ? '학생 이름과 채점을 입력하고, 이름을 가린 JPG·PNG·WebP 사진을 확인해 주세요.'
+            ? '사진과 함께 ‘민수 채점’처럼 보내 주세요.'
             : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status);
           pose('error'); return;
         }
@@ -183,7 +183,7 @@
       if (epoch !== usageEpoch || owner !== principal || !principal || auth(response) || !response.ok) return;
       const data = await response.json();
       if (epoch === usageEpoch && owner === principal && Number.isSafeInteger(data.monthlyConfirmed) && data.monthlyConfirmed >= 0) {
-        $('codiWorkUsage').textContent = '이번 달 안내문 ' + data.monthlyConfirmed + '건';
+        $('codiWorkUsage').textContent = data.monthlyConfirmed > 0 ? '이번 달 안내문 ' + data.monthlyConfirmed + '건' : '';
       }
     } catch (_) { /* A usage read must not hide a verified write receipt. */ }
   }

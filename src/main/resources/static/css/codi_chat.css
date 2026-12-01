@@ -86,7 +86,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiWorkForm:focus-within { border-color: #508062; box-shadow: 0 0 0 1px #508062; }
 #codiWorkSend { flex: 0 0 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--leaf); color: white; }
 #codiWorkSend:disabled { background: #e6ebe5; color: #6f7f72; }
-#codiWorkStatus { margin: 0; max-height: 6em; overflow-y: auto; color: #7c3324; }
+#codiWorkStatus { margin: 0; max-height: 6em; overflow-y: auto; overflow-wrap: anywhere; color: #7c3324; }
+#codiWorkUsage:empty { display: none; }
 #codiWorkUsage { margin: .3em 0; color: var(--muted); font-size: .875rem; }
 .codi-work-card { margin-top: .6em; padding: .7em; border: 1px solid var(--line); border-radius: 14px; background: white; }
 .codi-work-card button, #codiWorkStatus button { padding: 8px 12px; margin: 6px 6px 0 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
@@ -118,9 +119,11 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
   font-size: .875rem; overflow-wrap: anywhere;
 }
 #codiPhotoHelp { margin: 0 0 6px; }
-.codi-photo-add { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: inherit;
-  border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; cursor: pointer; }
-.codi-photo-add input { display: block; max-width: 100%; font: inherit; }
+.codi-photo-add { display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
+  padding: 8px 16px; font: inherit; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 10px; }
+/* Hide the raw file input (its "파일 선택 / 선택된 파일 없음" text and vertical wrapping); the label is the button. */
+.codi-photo-add input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 .codi-photo-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .codi-photo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
