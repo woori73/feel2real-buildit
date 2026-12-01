@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,6 +33,8 @@ public class AdmissionsEneyLlmTransport implements NewStartLlmTransport {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** 생성자가 둘이라 Spring이 고를 생성자를 명시한다(없으면 기본 생성자를 찾다 NoSuchMethodException). */
+    @Autowired
     public AdmissionsEneyLlmTransport(AdmissionsLlmProperties properties) {
         this(properties.getEney(), HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
     }
