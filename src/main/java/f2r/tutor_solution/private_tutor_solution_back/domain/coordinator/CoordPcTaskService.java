@@ -176,13 +176,19 @@ public class CoordPcTaskService {
   /** 대기·처리 중 작업(오래된 것부터)과 최근 끝난 작업. worker를 주면 그 기기가 지금 가져갈 수 있는지(claimable)도 표시. */
   @Transactional(readOnly = true)
   public Map<String, Object> list(AuthenticatedPrincipal p, boolean includeDone, String worker) {
+    return list(p, includeDone, worker, null);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String, Object> list(AuthenticatedPrincipal p, boolean includeDone, String worker,
+      Map<String, String> cardStages) {
     CoordinatorService.requireAdmin(p);
     List<Map<String, Object>> open = new ArrayList<>();
     List<Map<String, Object>> done = new ArrayList<>();
     for (CoordJob j : jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(p.userId(), KIND)) {
       boolean active = CoordJob.QUEUED.equals(j.getStatus()) || CoordJob.RUNNING.equals(j.getStatus());
       if (active) {
-        Map<String, Object> v = view(j, false);
+        Map<String, Object> v = view(j, false, cardStages);
         if (worker != null && !worker.isBlank() && CoordJob.QUEUED.equals(j.getStatus())) {
           v.put("claimable", waitLeftMinutes(j, worker.strip().toUpperCase()) == 0);
         }
@@ -594,6 +600,10 @@ public class CoordPcTaskService {
   }
 
   Map<String, Object> view(CoordJob j, boolean withPlan) {
+    return view(j, withPlan, null);
+  }
+
+  private Map<String, Object> view(CoordJob j, boolean withPlan, Map<String, String> cardStages) {
     JsonNode plan = JSON.readTree(j.getPlanJson());
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("jobId", j.getJobId());
@@ -603,9 +613,15 @@ public class CoordPcTaskService {
     out.put("preferredWorker", plan.path("preferredWorker").asText("ACADEMY_PC"));
     out.put("requestedAt", j.getCreatedAt().format(MINUTE));
     out.put("updatedAt", j.getUpdatedAt().format(MINUTE));
-    if (CoordJob.RUNNING.equals(j.getStatus()) && REVIEWED_TYPES.contains(plan.path("type").asText())) {
-      out.put("reviewsPassed", passedReviewers(events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId())).size());
-      out.put("reviewsRequired", REQUIRED_REVIEWS);
+    boolean running = CoordJob.RUNNING.equals(j.getStatus());
+    boolean reviewed = REVIEWED_TYPES.contains(plan.path("type").asText());
+    if (running && (reviewed || cardStages != null)) {
+      var history = events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId());
+      if (reviewed) {
+        out.put("reviewsPassed", passedReviewers(history).size());
+        out.put("reviewsRequired", REQUIRED_REVIEWS);
+      }
+      if (cardStages != null) cardStages.put(j.getJobId(), FactoryStage.of(j.getStatus(), reviewed, history).stage());
     }
     out.put("exam", JSON.convertValue(plan.path("exam"), Map.class));
     // 처리 중이면 목록에서도 원장님 원래 요청을 보여 준다 — 검수 세션이 제작 세션 설명 없이 서버 기록만으로 대조하도록.

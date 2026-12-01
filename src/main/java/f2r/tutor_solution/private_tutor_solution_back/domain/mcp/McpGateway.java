@@ -175,7 +175,7 @@ public class McpGateway {
   public List<Map<String, Object>> tools() {
     List<Map<String, Object>> out = new ArrayList<>();
     collectTools(out);
-    out.replaceAll(McpGateway::withTitle);
+    out.replaceAll(tool -> McpCodiApps.withResource(withTitle(tool)));
     // 운영 scope 허용 목록 밖의 서비스 도구는 노출하지 않는다(실행 시에도 grant scope가 걸러진다).
     if (oauth != null)
       out.removeIf(
@@ -565,12 +565,10 @@ public class McpGateway {
         "월별 수강료 수납 현황(가린 이름·청구·납부·잔액·상태)과 합계·미완납 수를 봅니다. month는 YYYY-MM(없으면 이번 달),"
             + " status는 UNPAID(미납)·PARTIAL(일부)·PAID(완납) 중 하나(없으면 전체). 금액 단위는 원.",
         Map.of("month", string(), "status", string(), "businessId", id), List.of()));
-    var ledgerTool = new LinkedHashMap<>(tool("f2r_ledger_summary",
+    out.add(tool("f2r_ledger_summary",
         "장부(분개) 기준 손익 요약: 수입·지출·순이익과 큰 항목 5개씩. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."
             + " collection(자료 종류별 마지막 수집일·마지막 거래일·상태)과 updateNote를 함께 줍니다 — 요약을 말할 때 updateNote(직접 로그인 후 수집해야 업데이트됨)도 꼭 전하세요.",
         Map.of("from", string(), "to", string(), "businessId", id), List.of()));
-    ledgerTool.put("_meta", Map.of("ui", Map.of("resourceUri", McpLedgerApp.URI, "visibility", List.of("model"))));
-    out.add(ledgerTool);
     out.add(writeTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
             + " paidAmount·paidOn·payMethod·memo) · PAY(납부 기록: paymentId 또는 studentId+month, amount=이번에 받은 금액(누적에 더함),"
@@ -949,17 +947,24 @@ public class McpGateway {
             var bundle = coord.gradingPhotos(identity.principal(), bid, args.path("gradingId").asLong());
             yield new MultiImageBlocks(bundle.meta(), bundle.images());
           }
-          case "f2r_grading_save" -> coord.gradingSave(identity.principal(), bid, args.path("gradingId").asLong(), args,
-              oauth.base());
+          case "f2r_grading_save" -> {
+            var grading = coord.gradingSaveWithCard(identity.principal(), bid, args.path("gradingId").asLong(),
+                args, oauth.base());
+            yield new McpCodiApps.Result(grading.text(), grading.card());
+          }
           case "f2r_weakness_save" -> coord.weaknessSave(identity.principal(), bid, args, oauth.base());
           case "f2r_record_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "RECORD",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
-          case "f2r_pc_task_list" -> pcTasks.getObject().list(identity.principal(),
-              args.hasNonNull("includeDone") && args.get("includeDone").asBoolean(),
-              args.hasNonNull("worker") ? text(args, "worker") : null);
+          case "f2r_pc_task_list" -> {
+            Map<String, String> stages = new LinkedHashMap<>();
+            var queue = pcTasks.getObject().list(identity.principal(),
+                args.hasNonNull("includeDone") && args.get("includeDone").asBoolean(),
+                args.hasNonNull("worker") ? text(args, "worker") : null, stages);
+            yield new McpCodiApps.Result(queue, Map.of("stages", stages));
+          }
           case "f2r_pc_task_claim" -> pcTasks.getObject().claim(identity.principal(), text(args, "jobId"), text(args, "worker"),
               text(args, "session"));
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
@@ -995,8 +1000,9 @@ public class McpGateway {
           case "academy_lms_overview" -> tools.lmsOverview(p, oauth.base());
           case "academy_lms_enrollments" -> tools.lmsEnrollments(p, args.hasNonNull("lessonId") ? args.get("lessonId").asLong() : null);
           case "academy_lms_change" -> tools.lmsChange(p, identity.grantId(), args);
-          case "academy_homepage_read" -> tools.homepageRead(p, oauth.base());
-          case "academy_homepage_publish" -> tools.homepagePublish(p, identity.grantId(), args, oauth.base());
+          case "academy_homepage_read" -> tools.withHomepageCard(p, tools.homepageRead(p, oauth.base()));
+          case "academy_homepage_publish" ->
+              tools.withHomepageCard(p, tools.homepagePublish(p, identity.grantId(), args, oauth.base()));
           default -> tools.homepageDraft(p, args, oauth.base());
         };
       } catch (IllegalArgumentException | IllegalStateException

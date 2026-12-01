@@ -95,9 +95,10 @@ public class McpController {
           result = Map.of("resources", List.of());
           break;
         case "resources/read":
-          if (!McpLedgerApp.URI.equals(request.path("params").path("uri").asText()))
-            return ResponseEntity.ok(error(id, -32002, "Resource not found"));
-          result = McpLedgerApp.resource();
+          String uri = request.path("params").path("uri").asText();
+          var resource = McpCodiApps.resource(uri);
+          if (resource == null) return ResponseEntity.ok(error(id, -32002, "Resource not found"));
+          result = resource;
           break;
         case "tools/call":
           String name = request.path("params").path("name").asText("");
@@ -112,9 +113,10 @@ public class McpController {
           try {
             Object value = gateway.execute(identity, name, args);
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
-            result =
-                Map.of(
-                    "content",
+            var card = value instanceof McpCodiApps.Result app ? app : null;
+            if (card != null) value = card.text();
+            var toolResult = new LinkedHashMap<String, Object>();
+            toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi
                         ? multiImageContent(multi)
                         : value instanceof McpGateway.ImageBlocks image
@@ -127,9 +129,10 @@ public class McpController {
                                 "image/jpeg",
                                 "data",
                                 java.util.Base64.getEncoder().encodeToString(image.image())))
-                        : List.of(Map.of("type", "text", "text", json.writeValueAsString(value))),
-                    "isError",
-                    false);
+                        : List.of(Map.of("type", "text", "text", json.writeValueAsString(value))));
+            toolResult.put("isError", false);
+            if (card != null) toolResult.put("_meta", Map.of("f2r/card", card.card()));
+            result = toolResult;
           } catch (f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentIdentity.AmbiguousStudent e) {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
             var details = e.details();
