@@ -28,6 +28,25 @@ class StudioServiceTest {
   }
 
   @Test
+  void givenHwpmlWithUtf8Bom_whenValidatingStudioUpload_thenAllowsOnlyTheExamDocument() throws Exception {
+    // given
+    Path exam = dir.resolve("exam.hml");
+    Files.writeString(exam, "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        + "<HWPML><HEAD/><BODY>한글 시험지</BODY></HWPML>");
+
+    // when and then
+    assertTrue(StudioService.allowedExtension("hml", StudioService.PROJECT));
+    assertFalse(StudioService.allowedExtension("hml", "student-roster"));
+    assertDoesNotThrow(() -> StudioService.validateType(exam, "hml"));
+    for (String invalid : java.util.List.of("<html><HEAD/><BODY/></html>",
+        "<HWPML><HEAD/></HWPML>", "<HWPML><HEAD/><BODY></HWPML>",
+        "<!DOCTYPE HWPML [<!ENTITY x SYSTEM 'file:///unused'>]><HWPML><HEAD/><BODY>&x;</BODY></HWPML>")) {
+      Files.writeString(exam, invalid);
+      assertThrows(ResponseStatusException.class, () -> StudioService.validateType(exam, "hml"));
+    }
+  }
+
+  @Test
   void givenProposal_whenValidated_thenRemainsProposal() {
     var r = revision(1, null, "AI_PROPOSAL");
     assertDoesNotThrow(() -> StudioService.validate(r));

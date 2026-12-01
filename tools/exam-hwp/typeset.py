@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
 import struct
@@ -447,8 +448,10 @@ def main(argv: list[str]) -> int:
     cfg = json.loads(cfg_path.read_text(encoding='utf-8'))
     units = json.loads(units_path.read_text(encoding='utf-8'))
     items = units['items'] if isinstance(units, dict) else units
-    Path(out_path).write_text(typeset(cfg, items, units_path.parent), encoding='utf-8')
+    data = typeset(cfg, items, units_path.parent).encode('utf-8')
+    out_path.write_bytes(data)
     print('written', out_path)
+    print('SHA-256', hashlib.sha256(data).hexdigest())
     return 0
 
 

@@ -361,12 +361,15 @@ public class CoordFactoryService {
     for (CoordJobEvent e : history) {
       String m = e.getMessage() == null ? "" : e.getMessage();
       if (CoordPcTaskService.REVIEW_ACTOR.equals(e.getActor())) {
-        String[] parts = m.split(" · ", 3);
+        String[] parts = m.split(" · ", 4);
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("at", e.getAt().format(MINUTE));
         r.put("verdict", parts[0]);
         r.put("reviewer", parts.length > 1 ? parts[1] : "");
-        r.put("notes", parts.length > 2 ? parts[2] : "");
+        boolean hmlReview = parts.length > 2 && parts[2].matches("HML=[0-9a-f]{64}");
+        if (hmlReview) r.put("hmlSha256", parts[2].substring(4));
+        r.put("notes", hmlReview ? (parts.length > 3 ? parts[3] : "")
+            : parts.length > 2 ? m.split(" · ", 3)[2] : "");
         reviews.add(r);
       } else if (FactoryStage.STAGE_ACTOR.equals(e.getActor())) {
         Map<String, Object> s = new LinkedHashMap<>();
@@ -386,7 +389,7 @@ public class CoordFactoryService {
     // 마지막 FIX보다 앞선 PASS는 세지 않는다(고친 뒤 새로 검수받아야 한다) — 화면에서 흐리게 보인다.
     int lastFix = -1;
     for (int i = 0; i < reviews.size(); i++) if ("FIX".equals(reviews.get(i).get("verdict"))) lastFix = i;
-    for (int i = 0; i < reviews.size(); i++) reviews.get(i).put("counted", i > lastFix && "PASS".equals(reviews.get(i).get("verdict")));
+    for (int i = 0; i < reviews.size(); i++) reviews.get(i).put("counted", i > lastFix && "PASS".equals(reviews.get(i).get("verdict")) && passed.contains(reviews.get(i).get("reviewer")));
     out.put("reviews", reviews);
     out.put("progress", progress);
     out.put("makerSession", maker);
