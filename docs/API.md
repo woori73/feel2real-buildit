@@ -4732,7 +4732,7 @@ ANSWERABLE/PARTIAL/UNKNOWN/CONFLICT)로 ADMIN preview 수준.
 
 ### EASY 자동수집 — 기관 사이트 직접 받기(MCP, 유료 수집 API 대체) (2026-11-10, 마이그레이션 없음)
 
-CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 일 100회), 관리자가 기관 사이트에 **직접 로그인**해 내려받은 거래를 MCP로 연결한 AI가 행으로 정리해 저장하는 경로를 둔다. 저장은 위 절과 같은 수집 경로(원본 보존 → 원본 키 중복 방지 → 장부 fingerprint 중복 제외 → 중앙 장부 저장 → 자동분류 → 예외 검토)를 그대로 쓴다. 상세 설계·기관 목록: [docs/easy/auto-collection/11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md).
+CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 일 100회), 원장 또는 관리자가 기관 사이트에 **직접 로그인**해 내려받은 거래를 MCP로 연결한 AI가 행으로 정리해 저장하는 경로를 둔다. 저장은 위 절과 같은 수집 경로(원본 보존 → 원본 키 중복 방지 → 장부 fingerprint 중복 제외 → 중앙 장부 저장 → 자동분류 → 예외 검토)를 그대로 쓴다. 상세 설계·기관 목록: [docs/easy/auto-collection/11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md).
 
 - `GET /api/admin/easy/collections/sites` (ADMIN) — 은행 18·카드사 9·홈택스·여신금융협회 카드매출 공식 주소(결제선생은 2026-11-23에 이 목록에서 뺐다 — 자동수집 대상 아님, 바로가기는 `/admin/hub`)(`url`, 기업용 `businessUrl`), 저장 가능한 자료(`datasets`: `BANK_ACCOUNT`|`CARD_PURCHASE`|`CARD_SALES`), 사이트 주의(`note`), 범주별 내려받기 순서(`steps`), 안전 규칙(`safetyRules`), 활성 사업체(`businesses[{businessId,name}]`)를 준다. `/easy/connections` 화면의 "기관 사이트에서 직접 받기 (MCP)" 표가 이 응답을 쓴다.
 - `GET /api/admin/easy/collections/freshness?businessId=` (ADMIN, 2026-11-23) — 매일 자료 수집 점검(반자동). 읽기만 한다. 자료 종류 3줄(`BANK_ACCOUNT` 은행 입출금 · `CARD_PURCHASE` 카드 사용 · `CARD_SALES` 카드 매출)마다 `{dataset, label, status(DONE_TODAY|DUE|LATE|NEVER), statusText, collectedOn(마지막으로 넣은 한국 날짜), latestTxnDate(들어온 마지막 거래일), daysSince, siteName, siteUrl, suggestFrom, suggestTo, prompt}`. 직접 로그인 수집(`MCP_SITE`)으로 들어온 연결만 본다. `LATE`는 3일 이상 밀림, `NEVER`는 처음(최근 30일을 권함). `prompt`는 원장이 로그인한 뒤 Claude에게 붙여 넣는 요청 문구다. 화면: `/admin/hub` "오늘 자료 수집". 코드: `EasyCollectionFreshnessService`.
@@ -4743,9 +4743,10 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
   - `accountRef`는 불투명 참조(40자, 6자리 이상 연속 숫자 금지). 적요·거래처의 6자리 이상 숫자는 끝 4자리만 남긴다.
   - 연결 라벨 `MS_`+해시(사이트·자료·accountRef)로 원본 키 범위를 나눈다. `balance` 또는 `approvalNo`가 있으면 외부 ID로 같은 날 같은 금액 거래를 구분하고, 없으면 기존 tuple+순번 규칙을 쓴다.
   - 통장 행은 CODEF 경로와 같은 은행 판정(`primary_disposition`: 카드대금·카드정산·대출·지원금 등)을 붙인다. 카드 정산입금은 매출로, 카드대금 출금은 비용으로 다시 잡지 않는다.
+  - 자동 개설 학원의 여신금융협회 일반 카드매출은 기존 매핑·규칙·해당 학원 거래 이력으로 분류되지 않았을 때 수강료 계정으로 분류한다. 판단이 필요한 거래는 검토 대상으로 장부에 남긴다.
   - 카드 취소(사용 IN·매출 OUT)는 `approvalNo`+`cancelOfDate`(원승인일)가 있으면 원거래와 연결된 역분개 행, 없으면 검토 메모를 단 일반 행으로 저장한다.
   - 같은 `idempotencyKey` 재전송은 이전 run을 그대로 돌려주고, 같은 키에 내용이 다르면 거절한다. 같은 자료를 새 키로 다시 보내면 원본 키 중복으로 장부에 다시 들어가지 않는다. 응답 run의 `adapterCode`는 `MCP_SITE`.
-- 두 도구는 새 동의 항목 `easy-collect:write`와 ADMIN을 모두 요구한다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
+- 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
 
 ### F2R 출결부 — /api/admin/easy/attendance (V1106)
 
@@ -5214,11 +5215,15 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
 
-**학원 업무 MCP 시험 원장(2026-12-01)**: `coord:draft`는 출결·채점·수납의 기존 초안/확정 도구 범위이며, 안내문 초안은 별도 `parent-notice:draft`다. `app.mcp.tutor-user-ids`(기본 빈 값)에 명시된 TUTOR만 `coord:draft`를 새로 동의할 수 있다. 동의 시 현재 소유·활성 학원과 사업체 연결을 확인하고, 매 호출·확정 때 해당 연결을 다시 검사한다. 허용 목록에서 빠지면 기존 grant에서도 해당 scope를 제외한다. ADMIN 역할로 승격하지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
+**코디 신규 학원 연결**: `POST /api/users/tutors`에 선택 필드 `academyName`(최대 100자)을 보내면 계정과 비공개 학원 작업본, 해당 학원의 Easy 사업체와 연결을 같은 트랜잭션으로 만든다. 일반 학원 생성 및 학원 작업본 생성도 사업체를 연결한다. `/mcp/connections`에서 Claude 커넥터 주소를 안내한다. 기존 학원에 연결된 사업체가 없으면 원장이 두 업무 범위 중 하나에 처음 동의할 때 자동으로 만든다.
 
-시험 원장 도구: `f2r_student_search`, `f2r_attendance_check/mark`, `f2r_tuition_status/change`, `f2r_ledger_summary`, `f2r_student_book`, `f2r_record_change`(GRADING만), `f2r_grading_pending/photos/save`, `f2r_confirm/undo/job_status`. 학생·반 변경, 제작 공장·게시, 약점 직접 저장은 원장 MCP에 노출하거나 실행하지 않는다. 반 없는 학생도 자기 사업체에 링크돼 있으면 가린 동명이인 후보로 제공한다. 다른 사업체·다른 사용자 작업은 거부한다. 초안 생성은 기록하지 않으며, 본인 MCP 작업·30분 유효기간·planHash·현재 사업장 권한·학생 선택 스냅샷이 일치해야 `f2r_confirm`으로 기록한다. 출결만 10분 내 취소할 수 있고 수납·학생부 정정은 화면에서 한다. 안내문 도구는 초안만 저장하며 연락처 조회·발송 도구는 없다.
+- 위험 확인을 포함해 `coord:draft`에 동의한 TUTOR 원장은 자기 학원의 학생 검색·등록 초안(`f2r_student_change {action:CREATE,...}`), 초안 확인·상태 조회, 제작 요청·목록·대기 취소 및 사용량 조회를 할 수 있다. 학생 등록은 대화에서 동의한 뒤 `f2r_confirm {jobId, planHash}`으로 실행하며 새 학생을 같은 사업체에 연결한다. 등록·확정 전에는 학원 소유권과 연결을 검사한다.
+- 제작은 TUTOR의 소유 학원에 귀속되고 F2R 클라우드 제작과 검수 작업자가 처리한다. 원장은 자기 요청만 조회하며, 완료된 파일은 `f2r_pc_task_list {includeDone:true}`에서 본다. 작업자용 가져가기·검수·완료와 게시 도구는 관리자 권한을 요구한다.
+- 출결·채점·수납의 기존 초안/확정 도구는 `app.mcp.tutor-user-ids`에 포함된 시험 원장과 관리자가 사용한다. 안내문 초안은 `parent-notice:draft`, 장부 거래 저장은 `easy-collect:write`에 별도로 동의한다. 학생 수정·반 관리·게시·약점 직접 저장은 TUTOR에게 열리지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
+- `f2r_usage_summary {}` → `{month, examSets, lectureMinutes, lectureSeconds, message}`. 학원 선택 인자를 받지 않는다. 완료 월은 한국 시간으로 집계하고, 제작은 검수 통과 완료 시 한 세트를 적립한다. 실패·취소·대기 작업은 합산하지 않는다. F2R 관리자의 실적은 사업체 1용 내부 계정으로 집계한다. 계량은 V1145 `codi_task_ledger`·`codi_usage_counter`를 재사용한다. 사용량은 표시용이다.
+- `f2r_lecture_usage_record {jobId, actualSeconds, academyId?}`는 F2R 관리자 작업자의 렌더 완료 보고 도구다. `jobId`는 작업 UUID, `actualSeconds`는 완성본 길이(1~86400초)이며 `academyId`를 생략하면 F2R 내부 실적으로 기록한다. 동일 작업의 재전송은 한 번만 집계한다. `LECTURE_MINUTE`의 저장 단위는 초이며 응답은 분으로도 표시한다. 렌더 파이프라인에서는 완성된 파일에 대해서만 호출한다.
 
-스테이징의 전용 opt-in 설정과 배포/검증 순서는 [코디 시험 서비스](../ops/codi-staging/README.md)를 따른다. 운영 `APP_MCP_ALLOWED_SCOPES` 및 원장 허용 목록은 보안 승인 후 별도 변경한다. 기존 OAuth 연결의 scope는 자동으로 늘지 않으므로 추가 권한에 다시 동의해야 한다.
+운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 스테이징 설정은 [코디 시험 서비스](../ops/codi-staging/README.md)를 참조한다.
 
 MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·연결 안내와 검증 결과는 [통합 보고서](ai-agent-studio/REPORT.md), 전체 실제 페이지·API는 [서비스 조사](ai-agent-studio/SERVICE_INVENTORY.md)를 참조한다. 동적 페이지의 SSR 본문과 클라이언트 API 원천은 구분한다. 기존 서비스 권한/tenant 검사, 정확한 GET 경로에 15초로 묶은 내부 위임, 읽기 전용/rollback 트랜잭션을 거치며 사용자 role을 ADMIN으로 바꾸지 않는다. Wiki는 기존 workspace SQLite를 읽기 전용으로 열며 공유 관리자 MCP API key를 사용하지 않는다.
 
@@ -5650,8 +5655,8 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
 
-### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인, ADMIN)
-- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있으며 계정이 ADMIN이어야 한다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
+### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
+- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
 - `f2r_attendance_check {studentId, date?, businessId?}` → 그날 유효한 출결 목록(`eventType, label, at, source`).
 - `f2r_attendance_mark {requestId, studentId, eventType?, classId?, occurredAt?, businessId?}` → `{jobId, status:"review_required", approvalUrl, expiresAt, summary(가린 이름)}`. **기록하지 않는다.** 같은 계정·같은 `requestId`(8~64자)는 같은 작업. 그날 같은 구분의 유효한 기록이 있으면 `{status:"ALREADY_RECORDED", eventId, message}`로 초안을 만들지 않는다. `eventType` 기본 `CHECK_IN`(CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE). 시각은 한국 시간, 없으면 요청 시각(분 단위). 승인 유효시간 30분. 확인 대기 중이면 응답에 `planHash`가 들어 있다(대화창 확인용, 실명·학교는 여전히 없음).

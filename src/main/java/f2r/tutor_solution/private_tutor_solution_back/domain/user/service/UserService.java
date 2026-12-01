@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.AuditorContextHolder;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -36,6 +37,8 @@ public class UserService {
   private final UserRepository userRepository;
   private final StudentRepository studentRepository;
   private final PasswordEncoder passwordEncoder;
+
+  private final AcademyService academies;
 
   @PersistenceContext
   private EntityManager entityManager;
@@ -128,6 +131,9 @@ public class UserService {
           .role(Role.TUTOR)
           .build();
       userRepository.save(tutorUser);
+      if (request.academyName() != null && !request.academyName().isBlank()) {
+        academies.registerCodiAcademy(tutorUser, request.academyName());
+      }
 
       return UserResponse.from(tutorUser);
     } finally {

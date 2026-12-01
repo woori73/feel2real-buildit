@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
+
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -44,7 +46,7 @@ class UserServiceTest {
     studentRepository = mock(StudentRepository.class);
     passwordEncoder = mock(PasswordEncoder.class);
     entityManager = mock(EntityManager.class);
-    service = new UserService(userRepository, studentRepository, passwordEncoder);
+    service = new UserService(userRepository, studentRepository, passwordEncoder, mock(AcademyService.class));
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
   }
 

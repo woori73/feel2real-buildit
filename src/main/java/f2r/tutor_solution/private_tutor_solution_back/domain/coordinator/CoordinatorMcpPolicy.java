@@ -23,6 +23,10 @@ public class CoordinatorMcpPolicy {
         && (tutorIds.isEmpty() || tutorIds.contains(String.valueOf(p.userId()))));
   }
 
+  public static boolean allowsOnboarding(AuthenticatedPrincipal p) {
+    return p != null && ("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()));
+  }
+
   public boolean allows(AuthenticatedPrincipal p) {
     return p != null && ("ADMIN".equals(p.role())
         || "TUTOR".equals(p.role()) && tutorIds.contains(String.valueOf(p.userId())));

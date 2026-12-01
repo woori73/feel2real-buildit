@@ -113,9 +113,9 @@ public class McpOAuthController {
                 "AI AGENT 제작소에 검수 의견·수정 작업·새 버전 파일 등록 (승인·삭제·공개 불가, 별도 경고 확인 필요)"),
             Map.entry("academy-move:write", "학원이사 글 등록·AI 정리·대화 읽기 (관리자 전용, 원문 파일 제외)"),
             Map.entry("student-roster:read", "학생명단(시간표) 집계로 학원 발전 방안 논의 (관리자 전용, 실명·원본 파일 제외, 가명 S001…)"),
-            Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (관리자 전용, 이체·삭제 불가)"),
+            Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
             Map.entry("cafe:write", "카페 글 등록: 개인워크아웃 게시판에 새 글 등록·등록 이력 조회 (관리자 전용, 외부 카페에 게시, 수정·삭제 불가)"),
-            Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·출결·채점 사진·수납 (관리자 또는 허용된 시험 원장, 자기 학원만, 이름은 가림·사진은 외부 AI에 제공·초안 확인 후 기록)"),
+            Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
             Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
             Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
             Map.entry("offline_access", "30일 동안 연결 자동 갱신")));
@@ -158,6 +158,7 @@ public class McpOAuthController {
     if (p == null) return "redirect:/?login=required&returnUrl=%2Fmcp%2Fconnections";
     response.setHeader("Cache-Control", "no-store");
     model.addAttribute("connections", oauth.connections(p));
+    model.addAttribute("connectorUrl", oauth.resource());
     return "studio/mcp-connections";
   }
 

@@ -113,13 +113,32 @@ class CoordinatorServiceTest {
   }
 
   @Test
-  @DisplayName("given 관리자 아님 when 검색 then 거절")
-  void search_requiresAdmin() {
+  @DisplayName("given 일반 학원 원장 when 학생 검색 then 자기 학원의 가린 학생만 보이고 미연결 사업체는 거절")
+  void givenTutor_whenSearching_thenOnlyOwnLinkedStudentsAreVisible() {
     // given
     var tutor = new AuthenticatedPrincipal(2L, "t", "TUTOR");
+    var linkedIdentities = mock(CoordStudentIdentity.class);
+    var ownerService = new CoordinatorService(jobs, events, attendance, access, linkedIdentities, clock(NOW));
+    when(linkedIdentities.classes(3L, List.of(11L, 12L), true)).thenReturn(Map.of(11L, List.of("화목 중2")));
+    when(linkedIdentities.candidate(3L, 11L, "김민수", 2, List.of("화목 중2")))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of("화목 중2"), "ref-11"));
+    when(access.requireAllowedBusiness(tutor, 4L))
+        .thenThrow(new AccessDeniedException("연결되지 않은 사업체입니다."));
 
-    // when & then
-    assertThatThrownBy(() -> service.searchStudents(tutor, null, "김")).isInstanceOf(AccessDeniedException.class);
+    // when
+    var result = ownerService.searchStudents(tutor, 3L, "김민수");
+
+    // then
+    assertThat(result.get("businessId")).isEqualTo(3L);
+    @SuppressWarnings("unchecked") var matches = (List<Map<String, Object>>) result.get("matches");
+    assertThat(matches).singleElement().satisfies(student -> {
+      assertThat(student).containsEntry("studentId", 11L).containsEntry("displayName", "김○수");
+      assertThat(student).doesNotContainKeys("name", "school");
+    });
+    verify(access).requireAllowedBusiness(tutor, 3L);
+    assertThatThrownBy(() -> ownerService.searchStudents(tutor, 4L, "김민수"))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("연결되지 않은 사업체입니다.");
+    verify(attendance, never()).studentOverview(4L);
   }
 
   private static final AuthenticatedPrincipal PILOT = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
@@ -200,17 +219,24 @@ class CoordinatorServiceTest {
 
   @Test
   void givenPilot_whenTryingAnotherUsersJobOrAdminWrite_thenDenied() {
+    // given
     allowPilot();
     var adminJob = new CoordJob("admin-job", 1L, 3L, REQ, "ATTENDANCE", "MCP", "g",
         "{}", "hash", NOW, NOW.plusMinutes(30));
-    store.put("admin-job", adminJob);
-    var adminDraft = Map.<String,Object>of("jobId", "admin-job", "planHash", "hash");
-    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) adminDraft.get("jobId"),
-        (String) adminDraft.get("planHash"), "")).isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "STUDENT", REQ, 3L, "CREATE", null, ""))
-        .isInstanceOf(AccessDeniedException.class);
+    store.put(adminJob.getJobId(), adminJob);
+
+    // when / then
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, adminJob.getJobId(), adminJob.getPlanHash(), ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("본인 요청만 볼 수 있습니다.");
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "STUDENT", REQ, 3L, "UPDATE", null, ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "CLASS", REQ, 3L, "CREATE", null, ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, null, ""))
-        .isInstanceOf(AccessDeniedException.class);
+        .isInstanceOf(AccessDeniedException.class).hasMessage("관리자만 쓸 수 있습니다.");
+    assertThat(adminJob.getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
+    verify(jobs, never()).save(any());
+    verify(events, never()).save(any());
     verify(attendance, never()).record(any(), any());
   }
 

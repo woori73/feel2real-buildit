@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.CollectionParsedRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Dataset;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRowsRequest;
@@ -33,8 +33,7 @@ class EasySiteCollectionServiceTest {
   private static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
   private final EasyCollectionIngestService ingest = mock(EasyCollectionIngestService.class);
   private final EasyTutorAccessService access = mock(EasyTutorAccessService.class);
-  private final EasyBusinessRepository businesses = mock(EasyBusinessRepository.class);
-  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access, businesses);
+  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access);
 
   private static SiteRow row(String date, String direction, long amount, String counterparty) {
     return new SiteRow(date, direction, amount, counterparty, "적요", null, null, null);
@@ -46,16 +45,33 @@ class EasySiteCollectionServiceTest {
   }
 
   @Test
-  @DisplayName("given 관리자가 아닌 사용자 when 저장 then 거절하고 저장 경로를 부르지 않는다")
-  void nonAdminIsRejected() {
+  @DisplayName("given 학생 계정 when 저장 then 거절하고 저장 경로를 부르지 않는다")
+  void givenStudent_whenSavingRows_thenRejectBeforeIngest() {
     // given
-    var tutor = new AuthenticatedPrincipal(2L, "tutor", "TUTOR");
+    var student = new AuthenticatedPrincipal(2L, "student", "STUDENT");
     var request = bankRequest(List.of(row("2026-10-02", "IN", 1000, "학부모A")), 1, 1000, "key-00001");
 
     // when / then
-    assertThatThrownBy(() -> service.save(tutor, request)).isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(() -> service.catalog(tutor)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.save(student, request)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.catalog(student)).isInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(ingest);
+  }
+
+  @Test
+  void givenOwnerWithOneBusiness_whenListingAndSaving_thenIngestOnlyThatBusiness() {
+    var owner = new AuthenticatedPrincipal(22L, "owner", "TUTOR");
+    when(access.allowedBusinesses(owner)).thenReturn(List.of(new EasyBusinessResponse(7L, "own", "내 학원")));
+    when(access.requireAllowedBusiness(owner, 8L)).thenThrow(new AccessDeniedException("다른 사업체"));
+    var rows = List.of(row("2026-10-02", "IN", 1000, "거래처"));
+
+    assertThat(service.catalog(owner).get("businesses")).isEqualTo(List.of(Map.of("businessId", 7L, "name", "내 학원")));
+    service.save(owner, bankRequest(rows, 1, 1000, "key-00001"));
+    assertThatThrownBy(() -> service.save(owner, new SiteRowsRequest(8L, "KB_BANK", "BANK_ACCOUNT",
+        "운영통장", "2026-10-01", "2026-10-31", 1, 1000L, "key-00002", rows)))
+        .isInstanceOf(AccessDeniedException.class);
+
+    verify(ingest).ingestSiteRows(eq(7L), anyString(), anyString(), anyString(), any());
+    org.mockito.Mockito.verifyNoMoreInteractions(ingest);
   }
 
   @Test
@@ -260,7 +276,7 @@ class EasySiteCollectionServiceTest {
     // given
     var business = new EasyBusiness("ACADEMY", "테스트학원", true, 1);
     ReflectionTestUtils.setField(business, "businessId", 7L);
-    when(businesses.findAllByActiveTrueOrderBySortOrderAsc()).thenReturn(List.of(business));
+    when(access.allowedBusinesses(ADMIN)).thenReturn(List.of(EasyBusinessResponse.from(business)));
 
     // when
     var out = service.catalog(ADMIN);

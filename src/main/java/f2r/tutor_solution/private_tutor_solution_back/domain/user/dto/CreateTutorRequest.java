@@ -6,6 +6,10 @@ public record CreateTutorRequest(
     String name,
     String nickname,
     String email,
-    String phone
+    String phone,
+    String academyName
 ) {
+  public CreateTutorRequest(String loginId, String password, String name, String nickname, String email, String phone) {
+    this(loginId, password, name, nickname, email, phone, null);
+  }
 }

@@ -546,8 +546,7 @@ class EasyCollectionLedgerSaveTest {
   // ---------------------------------------------------------------- MCP 사이트 직접 받기
 
   private EasySiteCollectionService siteService() {
-    return new EasySiteCollectionService(service, mock(EasyTutorAccessService.class),
-        pipeline.businessRepository);
+    return new EasySiteCollectionService(service, mock(EasyTutorAccessService.class));
   }
 
   private static final f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal

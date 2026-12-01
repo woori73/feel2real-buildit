@@ -19,6 +19,12 @@
         </p>
         <a href="/ai-agent-studio">제작 스튜디오</a> · <a href="/">홈</a>
       </section>
+      <section class="panel">
+        <h2>Claude에 F2R 코디 연결</h2>
+        <p>Claude의 커넥터 설정에서 맞춤 커넥터를 추가하고 아래 주소를 입력하세요.</p>
+        <p><code th:text="${connectorUrl}">https://feel2real.co.kr/mcp</code></p>
+        <p>코디 업무와 장부 파일 저장에 사용할 범위를 선택한 뒤 대화에서 학생 등록이나 문제제작을 요청하세요.</p>
+      </section>
       <p id="connection-message" role="status"></p>
       <section class="panel">
         <article class="card" th:each="connection : ${connections}">

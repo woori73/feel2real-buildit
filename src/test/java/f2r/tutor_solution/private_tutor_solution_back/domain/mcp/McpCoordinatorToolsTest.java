@@ -37,8 +37,8 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  @DisplayName("given 허용 목록에 있음 when 동의한 관리자·동의 안 한 관리자·동의한 강사 then 동의한 관리자만 본다")
-  void visibleOnlyForConsentingAdmin() {
+  @DisplayName("given 동의 범위 when 관리자와 학원 원장이 도구 목록 조회 then 역할에 맞는 도구만 보인다")
+  void givenCoordConsent_whenListingTools_thenLimitOwnerToOnboarding() {
     // given
     var gateway = new McpGateway(null, oauth("studio:read coord:draft"), null, null, null, null, null);
     var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
@@ -52,7 +52,8 @@ class McpCoordinatorToolsTest {
     // then
     assertThat(consenting).extracting(t -> t.get("name")).containsAll(McpGateway.COORD_TOOLS);
     assertThat(noConsent).extracting(t -> t.get("name")).doesNotContainAnyElementsOf(McpGateway.COORD_TOOLS);
-    assertThat(tutorGrant).extracting(t -> t.get("name")).doesNotContainAnyElementsOf(McpGateway.COORD_TOOLS);
+    assertThat(tutorGrant).extracting(t -> (String) t.get("name")).filteredOn(McpGateway.COORD_TOOLS::contains)
+        .containsExactlyInAnyOrderElementsOf(McpGateway.ONBOARDING_COORD_TOOLS);
     assertThat(consenting).extracting(t -> (String) t.get("name"))
         .noneMatch(n -> n.matches(".*(approve|delete|send|execute).*"));
   }
@@ -67,10 +68,11 @@ class McpCoordinatorToolsTest {
     var names = gateway.tools(new McpOAuth.Identity("g", pilot, Set.of(McpOAuth.COORD_DRAFT)))
         .stream().map(t -> (String) t.get("name")).toList();
     assertThat(names).containsAll(McpGateway.TUTOR_COORD_TOOLS)
-        .doesNotContain("f2r_student_change", "f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
+                .containsAll(McpGateway.ONBOARDING_COORD_TOOLS)
+        .doesNotContain("f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
     assertThat(oauth.scopes(pilot)).contains(McpOAuth.COORD_DRAFT);
     assertThat(oauth.scopes(new AuthenticatedPrincipal(6L, "other", "TUTOR")))
-        .doesNotContain(McpOAuth.COORD_DRAFT);
+        .contains(McpOAuth.COORD_DRAFT);
   }
 
   @Test
@@ -81,7 +83,8 @@ class McpCoordinatorToolsTest {
     var gateway = new McpGateway(null, oauth, null, null, null, null, null);
     var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(5L, "pilot", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
     var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
-    assertThatThrownBy(() -> gateway.execute(identity, "f2r_pc_task_list", JsonMapper.builder().build().createObjectNode()))
+    assertThatThrownBy(() -> gateway.execute(identity, "f2r_pc_task_claim",
+        JsonMapper.builder().build().createObjectNode().put("jobId", "example").put("worker", "CLOUD")))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
     assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext()).isSameAs(previous);
   }
