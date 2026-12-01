@@ -48,10 +48,30 @@ public class AdmissionsLlmClient {
             NvidiaNimLlmTransport nvidia,
             MetaMuseSparkLlmTransport metaMuseSpark,
             OpenRouterQwenLlmTransport openRouter,
-      OpenAiLunaLlmTransport luna) {
-        this(selectPrimary(properties == null ? null : properties.getPrimary(), wikiRouter, nvidia, metaMuseSpark, luna),
-                openRouter);
-        log.info("admissions llm primary={} fallback={}", this.primary.name(), openRouter.name());
+      OpenAiLunaLlmTransport luna,
+            AdmissionsEneyLlmTransport eney) {
+        this(eneyOrSelected(properties, wikiRouter, nvidia, metaMuseSpark, luna, eney),
+                usesEney(properties, eney) ? metaMuseSpark : openRouter);
+        log.info("admissions llm primary={} fallback={}", this.primary.name(), this.fallback.name());
+    }
+
+    /** primary=eney이고 서버 주소가 있으면 에네이 → 실패·지연 시 Meta. 아니면 기존 선택 그대로. */
+    static boolean usesEney(AdmissionsLlmProperties properties, AdmissionsEneyLlmTransport eney) {
+        return properties != null && eney != null && eney.configured()
+                && "eney".equalsIgnoreCase(properties.getPrimary() == null ? "" : properties.getPrimary().trim());
+    }
+
+    private static NewStartLlmTransport eneyOrSelected(AdmissionsLlmProperties properties, NewStartLlmTransport wikiRouter,
+            NewStartLlmTransport nvidia, NewStartLlmTransport metaMuseSpark, NewStartLlmTransport luna,
+            AdmissionsEneyLlmTransport eney) {
+        if (usesEney(properties, eney)) {
+            return eney;
+        }
+        String configured = properties == null ? null : properties.getPrimary();
+        if ("eney".equalsIgnoreCase(configured == null ? "" : configured.trim())) {
+            configured = "meta";  // 주소가 없으면 기존 기본값(Meta)으로
+        }
+        return selectPrimary(configured, wikiRouter, nvidia, metaMuseSpark, luna);
     }
 
     static NewStartLlmTransport selectPrimary(String configured, NewStartLlmTransport wikiRouter,
