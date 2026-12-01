@@ -36,6 +36,14 @@ def main():
         ids = os.environ.get("CODI_MCP_TUTOR_USER_IDS", "")
         if not re.fullmatch(r"[1-9][0-9]*(?:,[1-9][0-9]*)*", ids):
             sys.exit("Explicit CODI_MCP_TUTOR_USER_IDS required")
+        proxies = os.environ.get("CODI_MCP_TRUSTED_PROXIES", "")
+        try:
+            networks = [ipaddress.ip_network(value, strict=False) for value in proxies.split(",")]
+        except ValueError:
+            sys.exit("Explicit CODI_MCP_TRUSTED_PROXIES required")
+        if not networks or any(not value.is_private or value.prefixlen == 0 for value in networks):
+            sys.exit("Staging MCP proxies must be explicit private addresses")
+        env["CODI_MCP_TRUSTED_PROXIES"] = proxies
         env["CODI_MCP_ENABLED"] = "true"
         env["CODI_MCP_TUTOR_USER_IDS"] = ids
         # Only the academy pilot scopes; no finance collector, factory, member or raw-read scope.

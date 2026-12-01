@@ -76,9 +76,12 @@ M2-a 안내문에서 원장 권한 확인이 503이면 다음 세 조건을 확�
 ```dotenv
 CODI_MCP_ENABLED=true
 CODI_MCP_TUTOR_USER_IDS=5
+CODI_MCP_TRUSTED_PROXIES=127.0.0.1/32,10.0.1.147/32,10.0.2.225/32
 APP_MCP_ALLOWED_SCOPES="coord:draft parent-notice:draft offline_access"
 CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 ```
+
+프록시 주소 예시는 현재 `20-alb.conf`에 허용된 ALB 노드와 루프백이다. 배포 직전 실제 허용 노드를 대조하고 IP 변경 시 함께 갱신한다. 전역/공인 주소 범위는 런처가 거부하며, framework 전달 헤더를 쓰면서 신뢰 주소가 없으면 MCP는 503으로 차단한다.
 
 `5`는 배포 직전 DB에서 `codi-env-pilot`의 현재 user_id·TUTOR·활성 소유 학원과 business 링크를 확인한 경우에만 쓴다. ChatGPT 시험은 커넥터 관리 화면에 표시된 정확한 callback URI를 위 목록에 쉼표로 추가한다. wildcard나 임의 외부 callback은 허용하지 않는다. issuer/resource는 `https://codi-staging.feel2real.co.kr`와 `/mcp`, 내부 위임 포트는 8083이다. 기존 OAuth 연결의 권한은 자동 확장되지 않으며 시험 원장이 별도로 동의해야 한다.
 

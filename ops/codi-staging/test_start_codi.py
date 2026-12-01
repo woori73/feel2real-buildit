@@ -41,20 +41,31 @@ class StagingLaunchTest(unittest.TestCase):
 
     def test_mcp_forwards_only_explicit_pilot_scopes_and_ids(self):
         incoming = dict(self.required, CODI_MCP_ENABLED="true", CODI_MCP_TUTOR_USER_IDS="5",
+                        CODI_MCP_TRUSTED_PROXIES="127.0.0.1/32,10.0.1.147/32",
                         APP_MCP_ALLOWED_SCOPES="coord:draft parent-notice:draft offline_access")
         with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
             launcher.main()
         env = launch.call_args.args[2]
         self.assertEqual(env["CODI_MCP_TUTOR_USER_IDS"], "5")
         self.assertEqual(env["APP_MCP_ALLOWED_SCOPES"], incoming["APP_MCP_ALLOWED_SCOPES"])
+        self.assertEqual(env["CODI_MCP_TRUSTED_PROXIES"], incoming["CODI_MCP_TRUSTED_PROXIES"])
         self.assertNotIn("APP_MCP_ENABLED", env)
+
+    def test_mcp_rejects_missing_global_and_public_proxy_ranges(self):
+        for proxies in ("", "0.0.0.0/0", "10.0.0.0/0", "8.8.8.8/32", "*"):
+            incoming = dict(self.required, CODI_MCP_ENABLED="true", CODI_MCP_TUTOR_USER_IDS="5",
+                            CODI_MCP_TRUSTED_PROXIES=proxies)
+            with self.subTest(proxies=proxies), patch.dict(os.environ, incoming, clear=True), \
+                    patch.object(os, "execve") as launch, self.assertRaises(SystemExit):
+                launcher.main()
+            launch.assert_not_called()
 
     def test_mcp_rejects_missing_owner_scope_expansion_and_wildcard_redirect(self):
         for values in ({}, {"CODI_MCP_TUTOR_USER_IDS": "*"},
                        {"CODI_MCP_TUTOR_USER_IDS": "5", "APP_MCP_ALLOWED_SCOPES": "members:read"},
                        {"CODI_MCP_TUTOR_USER_IDS": "5", "CODI_MCP_REDIRECT_URIS": "https://chatgpt.com/*"}):
             with self.subTest(values=values), patch.dict(os.environ, {
-                    **self.required, "CODI_MCP_ENABLED": "true", **values}, clear=True), \
+                    **self.required, "CODI_MCP_ENABLED": "true", "CODI_MCP_TRUSTED_PROXIES": "127.0.0.1/32", **values}, clear=True), \
                     patch.object(os, "execve") as launch, self.assertRaises(SystemExit):
                 launcher.main()
             launch.assert_not_called()

@@ -49,6 +49,9 @@ app:
       enabled: false
   payment:
     enabled: false
+  admissions:
+    rate-limit:
+      trusted-proxies: ${CODI_MCP_TRUSTED_PROXIES:}
   mcp:
     # Dedicated pilot only. The production config and scope override are not changed.
     enabled: ${CODI_MCP_ENABLED:false}
