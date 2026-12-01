@@ -243,95 +243,22 @@ public class AdmissionsChatService {
 
     public AdmissionsAnswer ask(String rawQuestion, Integer requestedYear, String sessionToken,
                                 String studentProfile, String retrievalContext) {
-        String question = rawQuestion == null ? "" : rawQuestion.strip();
-        // 화면의 학년도 선택보다 질문에 적은 학년도·'올해' 같은 표현을 앞세운다(기본 화면이 2028이어도 2027 질문에 답하도록).
-        Integer academicYearFilter = effectiveYear(question, requestedYear);
-        if (question.isEmpty()) {
-            return failure("질문을 입력해 주세요.");
+        Prepared prepared = prepare(rawQuestion, requestedYear, retrievalContext);
+        if (prepared.failure() != null) return failure(prepared.failure());
+        String question = prepared.question();
+        Integer academicYearFilter = prepared.academicYear();
+        if (prepared.refusal() != null) {
+            return prepared.youtubePack() == null
+                    ? refuse(prepared.refusal(), sessionToken, question, academicYearFilter, studentProfile)
+                    : refuseWithYoutube(prepared.refusal(), prepared.youtubePack(), sessionToken, question, academicYearFilter, studentProfile);
         }
-        if (question.length() > MAX_QUESTION_CHARS) {
-            return failure("질문이 너무 깁니다. " + MAX_QUESTION_CHARS + "자 이내로 입력해 주세요.");
-        }
-
-        String searchQuestion=question;
-        if (retrievalContext!=null && !retrievalContext.isBlank())
-            searchQuestion += "\n상담 문맥: "+retrievalContext.substring(0,Math.min(retrievalContext.length(),2400));
-        // 1. 질문 분석 + 학과·전형·일정 DB 조회
-        AdmissionsFactSearchService.FactResult facts;
-        try {
-            facts = factSearchService.search(searchQuestion, academicYearFilter);
-        } catch (RuntimeException e) {
-            log.error("admissions fact search failed", e);
-            return failure(MSG_SEARCH_FAILED);
-        }
-        AdmissionsQueryParser.Parsed parsed = facts.parsed();
-
-        // 2. LLM 없이 차단하는 질문: 합격 가능성 판단/추천, 수집하지 않은 자료, 미지원 학년도
-        // 합격 가능성은 판단하지 않는다. 대학을 말했으면 판단 대신 참고할 공식 정보를 정리하고(아래 프롬프트 지시),
-        // 대학이 없으면 무엇을 알려 주면 되는지 안내한다.
-        if (parsed.asksAdmissionChance() && parsed.universities().isEmpty()) {
-            return refuse(MSG_CHANCE_NEED_TARGET, sessionToken, question, academicYearFilter, studentProfile);
-        }
-        boolean hasPrior = facts.evidence().stream().anyMatch(AdmissionsChatService::isPrior);
-        if (parsed.asksNotCollected() && !(parsed.asksPriorResult() && hasPrior && !asksRecommendedCourses(question))) {
-            // 대학을 말한 입시결과 질문인데 그 대학 자료가 없으면 "그 대학은 아직 수집 안 됨"으로 구체적으로 안내한다.
-            String msg = parsed.asksPriorResult() && !parsed.universities().isEmpty() && !asksRecommendedCourses(question)
-                    ? msgPriorNotCollected(parsed.universities()) : MSG_NOT_COLLECTED;
-            return refuse(msg, sessionToken, question, academicYearFilter, studentProfile);
-        }
-        // 2028 전국 모집 규모는 대교협 발표 자료를 지식 항목으로 넣었다. 2028 질문은 근거를 찾아본 뒤 없을 때만 미수집으로 답한다.
-        boolean asks2028 = facts.searchedYears().equals(java.util.Set.of(2028));
-        if (parsed.asksAggregateStats() && parsed.universities().isEmpty() && !asks2028) {
-            return refuse(MSG_AGGREGATE_NOT_COLLECTED, sessionToken, question, academicYearFilter, studentProfile);
-        }
-        if (parsed.mentionsUnsupportedYear() && parsed.years().isEmpty()) {
-            return refuse(MSG_UNSUPPORTED_YEAR, sessionToken, question, academicYearFilter, studentProfile);
-        }
-
-        // 2-1. 질문이 등록되지 않은 대학만 가리키면 다른 대학 자료로 대신 답하지 않는다.
-        if (parsed.onlyUnregisteredUniversities()) {
-            return refuse(msgUniversityNotRegistered(parsed.unknownUniversities()), sessionToken, question,
-                    academicYearFilter, studentProfile);
-        }
-
-        // 3. 조사 사다리 + 사실 근거 병합 (GUIDE는 근거가 아니다)
-        ResearchPack pack;
-        try {
-            pack = researchService.research(searchQuestion, academicYearFilter);
-        } catch (RuntimeException e) {
-            log.error("admissions research failed", e);
-            return failure(MSG_SEARCH_FAILED);
-        }
-        // 대학을 말했거나 전체 대학 일정 질문이면 대학별 근거가 답의 중심이다. 그 밖의 일반 제도 질문은 제도 항목을 앞세운다.
-        boolean universityScoped = !parsed.universities().isEmpty()
-                || (facts.scheduleCoverage() != null && !facts.scheduleCoverage().covered().isEmpty());
-        List<Evidence> usable = mergeUsable(facts.evidence(), usableEvidence(pack), universityScoped);
-
-        // 4. 2028 질문은 2028 근거만 인정한다. 없으면 "미발표"로 답하고 2027 자료로 대신 답하지 않는다.
-        if (asks2028) {
-            usable = usable.stream().filter(e -> Integer.valueOf(2028).equals(e.getAcademicYear())).toList();
-            // 문서 제목만 있는 자료(material:)로는 2028 일정·수치를 답할 수 없다. 학과·전형·일정 행 또는 사실 지식이 있어야 한다.
-            if (usable.stream().noneMatch(e -> isFactRow(e.getRefId()))) {
-                if (parsed.asksAggregateStats() && parsed.universities().isEmpty()) {
-                    return refuse(MSG_AGGREGATE_NOT_COLLECTED, sessionToken, question, academicYearFilter, studentProfile);
-                }
-                return refuseWithYoutube(MSG_UNPUBLISHED_2028, pack, sessionToken, question, academicYearFilter, studentProfile);
-            }
-        }
-
-        // 5. 사실 근거가 하나도 없으면(GUIDE만 검색된 경우 포함) LLM을 호출하지 않는다.
-        if (usable.isEmpty()) {
-            return refuseWithYoutube(parsed.asksAdmissionChance() ? MSG_CHANCE
-                            : parsed.universities().isEmpty() ? MSG_NO_EVIDENCE : msgUniversityInfoMissing(parsed.universities()), pack,
-                    sessionToken, question, academicYearFilter, studentProfile);
-        }
-
-        // 5-1. 문서 제목·발행기관만 있는 공식자료(material:)로는 내용을 알 수 없다. 사실 근거(학과·전형·일정 행 또는
-        //      FACT 지식)가 하나도 없으면 LLM이 제목만 보고 내용을 지어내지 못하도록 호출하지 않는다.
-        if (usable.stream().noneMatch(e -> isFactRow(e.getRefId()))) {
-            return refuseWithYoutube(parsed.universities().isEmpty() ? MSG_TITLE_ONLY : MSG_UNIV_NO_INFO + " " + MSG_TITLE_ONLY, pack,
-                    sessionToken, question, academicYearFilter, studentProfile);
-        }
+        String searchQuestion = prepared.searchQuestion();
+        AdmissionsFactSearchService.FactResult facts = prepared.facts();
+        AdmissionsQueryParser.Parsed parsed = prepared.parsed();
+        ResearchPack pack = prepared.pack();
+        List<Evidence> usable = prepared.usable();
+        boolean universityScoped = prepared.universityScoped();
+        boolean hasPrior = prepared.hasPrior();
 
         // 6. 근거를 프롬프트에 조립
         String evidenceContext = buildEvidenceContext(usable);
@@ -401,6 +328,135 @@ public class AdmissionsChatService {
                 question.length(), usable.size(), answer.length(), completion.model());
         return new AdmissionsAnswer(true, answer, null, completion.model(), sources,
                 academicYearFilter, usable.stream().anyMatch(e -> Boolean.TRUE.equals(e.getYearConfirmed())));
+    }
+
+    /** 근거 검색 결과(LLM 호출 전). failure=입력·검색 오류, refusal=근거 대신 그대로 답할 안내. */
+    record Prepared(String failure, String refusal, ResearchPack youtubePack, String question, Integer academicYear,
+                    String searchQuestion, AdmissionsFactSearchService.FactResult facts,
+                    AdmissionsQueryParser.Parsed parsed, ResearchPack pack, List<Evidence> usable,
+                    boolean universityScoped, boolean hasPrior, boolean asks2028) {
+        static Prepared failed(String message) {
+            return new Prepared(message, null, null, null, null, null, null, null, null, List.of(), false, false, false);
+        }
+
+        static Prepared refused(String message, ResearchPack youtubePack, String question, Integer year) {
+            return new Prepared(null, message, youtubePack, question, year, null, null, null, null, List.of(), false, false, false);
+        }
+    }
+
+    /** 질문 분석 → DB·조사 사다리 검색 → 근거 거르기. LLM은 부르지 않고 상담 기록도 남기지 않는다. */
+    Prepared prepare(String rawQuestion, Integer requestedYear, String retrievalContext) {
+        String question = rawQuestion == null ? "" : rawQuestion.strip();
+        // 화면의 학년도 선택보다 질문에 적은 학년도·'올해' 같은 표현을 앞세운다(기본 화면이 2028이어도 2027 질문에 답하도록).
+        Integer academicYearFilter = effectiveYear(question, requestedYear);
+        if (question.isEmpty()) {
+            return Prepared.failed("질문을 입력해 주세요.");
+        }
+        if (question.length() > MAX_QUESTION_CHARS) {
+            return Prepared.failed("질문이 너무 깁니다. " + MAX_QUESTION_CHARS + "자 이내로 입력해 주세요.");
+        }
+
+        String searchQuestion=question;
+        if (retrievalContext!=null && !retrievalContext.isBlank())
+            searchQuestion += "\n상담 문맥: "+retrievalContext.substring(0,Math.min(retrievalContext.length(),2400));
+        // 1. 질문 분석 + 학과·전형·일정 DB 조회
+        AdmissionsFactSearchService.FactResult facts;
+        try {
+            facts = factSearchService.search(searchQuestion, academicYearFilter);
+        } catch (RuntimeException e) {
+            log.error("admissions fact search failed", e);
+            return Prepared.failed(MSG_SEARCH_FAILED);
+        }
+        AdmissionsQueryParser.Parsed parsed = facts.parsed();
+
+        // 2. LLM 없이 차단하는 질문: 합격 가능성 판단/추천, 수집하지 않은 자료, 미지원 학년도
+        // 합격 가능성은 판단하지 않는다. 대학을 말했으면 판단 대신 참고할 공식 정보를 정리하고(아래 프롬프트 지시),
+        // 대학이 없으면 무엇을 알려 주면 되는지 안내한다.
+        if (parsed.asksAdmissionChance() && parsed.universities().isEmpty()) {
+            return Prepared.refused(MSG_CHANCE_NEED_TARGET, null, question, academicYearFilter);
+        }
+        boolean hasPrior = facts.evidence().stream().anyMatch(AdmissionsChatService::isPrior);
+        if (parsed.asksNotCollected() && !(parsed.asksPriorResult() && hasPrior && !asksRecommendedCourses(question))) {
+            // 대학을 말한 입시결과 질문인데 그 대학 자료가 없으면 "그 대학은 아직 수집 안 됨"으로 구체적으로 안내한다.
+            String msg = parsed.asksPriorResult() && !parsed.universities().isEmpty() && !asksRecommendedCourses(question)
+                    ? msgPriorNotCollected(parsed.universities()) : MSG_NOT_COLLECTED;
+            return Prepared.refused(msg, null, question, academicYearFilter);
+        }
+        // 2028 전국 모집 규모는 대교협 발표 자료를 지식 항목으로 넣었다. 2028 질문은 근거를 찾아본 뒤 없을 때만 미수집으로 답한다.
+        boolean asks2028 = facts.searchedYears().equals(java.util.Set.of(2028));
+        if (parsed.asksAggregateStats() && parsed.universities().isEmpty() && !asks2028) {
+            return Prepared.refused(MSG_AGGREGATE_NOT_COLLECTED, null, question, academicYearFilter);
+        }
+        if (parsed.mentionsUnsupportedYear() && parsed.years().isEmpty()) {
+            return Prepared.refused(MSG_UNSUPPORTED_YEAR, null, question, academicYearFilter);
+        }
+
+        // 2-1. 질문이 등록되지 않은 대학만 가리키면 다른 대학 자료로 대신 답하지 않는다.
+        if (parsed.onlyUnregisteredUniversities()) {
+            return Prepared.refused(msgUniversityNotRegistered(parsed.unknownUniversities()), null, question, academicYearFilter);
+        }
+
+        // 3. 조사 사다리 + 사실 근거 병합 (GUIDE는 근거가 아니다)
+        ResearchPack pack;
+        try {
+            pack = researchService.research(searchQuestion, academicYearFilter);
+        } catch (RuntimeException e) {
+            log.error("admissions research failed", e);
+            return Prepared.failed(MSG_SEARCH_FAILED);
+        }
+        // 대학을 말했거나 전체 대학 일정 질문이면 대학별 근거가 답의 중심이다. 그 밖의 일반 제도 질문은 제도 항목을 앞세운다.
+        boolean universityScoped = !parsed.universities().isEmpty()
+                || (facts.scheduleCoverage() != null && !facts.scheduleCoverage().covered().isEmpty());
+        List<Evidence> usable = mergeUsable(facts.evidence(), usableEvidence(pack), universityScoped);
+
+        // 4. 2028 질문은 2028 근거만 인정한다. 없으면 "미발표"로 답하고 2027 자료로 대신 답하지 않는다.
+        if (asks2028) {
+            usable = usable.stream().filter(e -> Integer.valueOf(2028).equals(e.getAcademicYear())).toList();
+            // 문서 제목만 있는 자료(material:)로는 2028 일정·수치를 답할 수 없다. 학과·전형·일정 행 또는 사실 지식이 있어야 한다.
+            if (usable.stream().noneMatch(e -> isFactRow(e.getRefId()))) {
+                if (parsed.asksAggregateStats() && parsed.universities().isEmpty()) {
+                    return Prepared.refused(MSG_AGGREGATE_NOT_COLLECTED, null, question, academicYearFilter);
+                }
+                return Prepared.refused(MSG_UNPUBLISHED_2028, pack, question, academicYearFilter);
+            }
+        }
+
+        // 5. 사실 근거가 하나도 없으면(GUIDE만 검색된 경우 포함) LLM을 호출하지 않는다.
+        if (usable.isEmpty()) {
+            return Prepared.refused(parsed.asksAdmissionChance() ? MSG_CHANCE
+                            : parsed.universities().isEmpty() ? MSG_NO_EVIDENCE : msgUniversityInfoMissing(parsed.universities()), pack, question, academicYearFilter);
+        }
+
+        // 5-1. 문서 제목·발행기관만 있는 공식자료(material:)로는 내용을 알 수 없다. 사실 근거(학과·전형·일정 행 또는
+        //      FACT 지식)가 하나도 없으면 LLM이 제목만 보고 내용을 지어내지 못하도록 호출하지 않는다.
+        if (usable.stream().noneMatch(e -> isFactRow(e.getRefId()))) {
+            return Prepared.refused(parsed.universities().isEmpty() ? MSG_TITLE_ONLY : MSG_UNIV_NO_INFO + " " + MSG_TITLE_ONLY, pack, question, academicYearFilter);
+        }
+        return new Prepared(null, null, null, question, academicYearFilter, searchQuestion, facts, parsed, pack, usable,
+                universityScoped, hasPrior, asks2028);
+    }
+
+    /** 외부 AI(클로드 앱 등)가 답을 쓰도록 근거만 돌려주는 검색 결과. */
+    public record Retrieval(boolean ok, String message, Integer academicYear, String evidence, String notes,
+                            List<AnswerSource> sources, String answerRules) {}
+
+    /**
+     * 입시 근거만 찾는다(LLM 호출·상담 기록 없음). 홈페이지 상담과 같은 검색·차단 규칙을 쓴다.
+     * message가 있으면 근거 대신 그 안내를 그대로 전하라는 뜻이다(합격 판단 요청·미수집·미발표 등).
+     */
+    public Retrieval retrieve(String rawQuestion, Integer requestedYear) {
+        Prepared p = prepare(rawQuestion, requestedYear, null);
+        if (p.failure() != null) return new Retrieval(false, p.failure(), null, "", "", List.of(), BASE_PROMPT);
+        if (p.refusal() != null) {
+            String message = p.youtubePack() == null || youtubeSources(p.youtubePack()).isEmpty()
+                    ? p.refusal() : p.refusal() + "\n\n" + youtubeReferenceText(p.youtubePack());
+            List<AnswerSource> yt = p.youtubePack() == null ? List.of() : youtubeSources(p.youtubePack());
+            return new Retrieval(true, message, p.academicYear(), "", "", yt, BASE_PROMPT);
+        }
+        String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildYoutubeBlock(p.pack());
+        String notes = reformNotes(p.question(), p.facts().searchedYears().contains(2028));
+        return new Retrieval(true, null, p.academicYear(), evidence, notes,
+                buildSources(p.usable(), p.question(), p.universityScoped()), BASE_PROMPT);
     }
 
     /**

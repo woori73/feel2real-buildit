@@ -187,4 +187,47 @@ class McpAcademyToolsTest {
     assertThat(inside).isEqualTo(OWNER);
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
   }
+
+  @Test
+  @DisplayName("given 바뀐 작업본 when 게시 1차·확인 호출 then 1차는 게시 없이 요약·토큰, 확인하면 게시한다")
+  void homepagePublishNeedsConfirmation() {
+    // given
+    var t = tools(Instant.parse("2026-12-01T10:00:00Z"));
+    var dirty = new AcademyWorkingCopyService.State(5L, "소개", null, true, false);
+    when(workingCopy.open(OWNER)).thenReturn(dirty);
+    when(workingCopy.publish(OWNER, 5L, false)).thenReturn(new AcademyWorkingCopyService.State(6L, "소개", null, false, false));
+
+    // when
+    Map<String, Object> first = t.homepagePublish(OWNER, "g1", args().put("revision", 5), "https://f2r.test");
+
+    // then
+    verify(workingCopy, never()).publish(any(), anyLong(), anyBoolean());
+    assertThat(first).containsEntry("status", "needs_confirmation");
+    assertThat((String) first.get("summary")).contains("게시");
+
+    // when
+    Map<String, Object> done = t.homepagePublish(OWNER, "g1",
+        args().put("revision", 5).put("confirm_token", (String) first.get("confirm_token")), "https://f2r.test");
+
+    // then
+    verify(workingCopy).publish(OWNER, 5L, false);
+    assertThat(done).containsEntry("status", "published");
+  }
+
+  @Test
+  @DisplayName("given 다른 연결의 토큰·바뀐 revision·변경 없는 작업본 when 게시 then 모두 거절한다")
+  void homepagePublishGuards() {
+    // given
+    var t = tools(Instant.parse("2026-12-01T10:00:00Z"));
+    when(workingCopy.open(OWNER)).thenReturn(new AcademyWorkingCopyService.State(5L, "소개", null, true, false));
+    String token = (String) t.homepagePublish(OWNER, "g1", args().put("revision", 5), "").get("confirm_token");
+
+    // when & then
+    assertThatThrownBy(() -> t.homepagePublish(OWNER, "g2", args().put("revision", 5).put("confirm_token", token), ""))
+        .hasMessageContaining("다릅니다");
+    assertThatThrownBy(() -> t.homepagePublish(OWNER, "g1", args().put("revision", 4), "")).hasMessageContaining("바뀌었습니다");
+    when(workingCopy.open(OWNER)).thenReturn(new AcademyWorkingCopyService.State(5L, "소개", null, false, false));
+    assertThatThrownBy(() -> t.homepagePublish(OWNER, "g1", args().put("revision", 5), "")).hasMessageContaining("게시할 것이 없");
+    verify(workingCopy, never()).publish(any(), anyLong(), anyBoolean());
+  }
 }

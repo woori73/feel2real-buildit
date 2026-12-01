@@ -242,9 +242,47 @@ public class McpAcademyTools {
       var settings = patch.isEmpty() ? null
           : new AcademyPageSettingsUpdateRequest(null, null, null, null, null, null, null, patch);
       Map<String, Object> out = state(workingCopy.save(p, revision, intro, settings), base);
-      out.put("message", "작업본에만 저장했습니다. 공개 홈페이지는 그대로입니다. 미리보기(previewUrl)로 확인한 뒤 편집기(editorUrl)에서"
-          + " 원장이 직접 「게시」를 눌러야 공개됩니다. 되돌리려면 이전 값으로 다시 저장하거나 편집기에서 작업본을 버리세요.");
+      out.put("message", "작업본에만 저장했습니다. 공개 홈페이지는 그대로입니다. 미리보기(previewUrl)로 확인한 뒤, 원장이 이 대화에서"
+          + " 직접 게시를 지시하면 academy_homepage_publish(확인 후 실행)로, 또는 편집기(editorUrl)에서 「게시」를 눌러 공개합니다."
+          + " 되돌리려면 이전 값으로 다시 저장하거나 편집기에서 작업본을 버리세요.");
       return out;
+    });
+  }
+
+  /**
+   * 작업본을 공개 홈페이지에 게시한다(원장 지시 2026-12-01: 앱으로 지시해 홈페이지 업데이트). confirm_token 없이 부르면 게시하지 않고
+   * 요약·미리보기·토큰만 준다. 다른 곳(관리자 등)에서 공개본이 바뀌었으면 덮어쓰지 않고 편집기로 안내한다(강제 게시 없음).
+   */
+  public Map<String, Object> homepagePublish(AuthenticatedPrincipal p, String grantId, JsonNode a, String base) {
+    return asUser(p, () -> {
+      long revision = require(num(a, "revision"), "revision");
+      var current = workingCopy.open(p);
+      if (current.revision() != revision) {
+        throw new IllegalStateException("작업본이 그사이 바뀌었습니다(지금 revision " + current.revision()
+            + "). academy_homepage_read로 다시 연 뒤 확인을 받으세요.");
+      }
+      if (!current.dirty()) throw new IllegalStateException("공개 홈페이지와 다른 작업본 변경이 없습니다. 게시할 것이 없어요.");
+      String token = text(a, "confirm_token");
+      String subject = grantId + "|" + p.userId() + "|HOMEPAGE_PUBLISH|" + revision;
+      if (token.isEmpty()) {
+        long expires = clock.instant().getEpochSecond() + CONFIRM_TTL_SECONDS;
+        Map<String, Object> out = state(current, base);
+        out.put("status", "needs_confirmation");
+        out.put("summary", "내 학원 홈페이지 작업본(revision " + revision + ")을 공개 홈페이지에 게시합니다. 게시 전 공개 내용은 버전 기록에 보관돼 편집기에서 복원할 수 있습니다.");
+        out.put("confirm_token", expires + "." + digest(subject, expires));
+        out.put("message", "아직 게시하지 않았습니다. previewUrl로 미리보기를 보여 주고 summary에 원장이 분명히 동의하면 같은 revision에"
+            + " confirm_token만 더해 다시 부르세요. 원장 답 없이 다시 부르지 마세요.");
+        return out;
+      }
+      verify(token, subject);
+      try {
+        Map<String, Object> out = state(workingCopy.publish(p, revision, false), base);
+        out.put("status", "published");
+        out.put("message", "공개 홈페이지에 게시했습니다. 되돌리려면 편집기(editorUrl)의 버전 기록에서 이전 공개본을 복원하세요.");
+        return out;
+      } catch (AcademyWorkingCopyService.WorkingCopyConflictException e) {
+        throw new IllegalStateException(e.getMessage() + " 덮어쓸지 편집기(editorUrl)에서 직접 확인해 주세요.");
+      }
     });
   }
 

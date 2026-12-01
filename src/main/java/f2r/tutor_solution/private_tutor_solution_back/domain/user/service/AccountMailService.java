@@ -83,6 +83,11 @@ public class AccountMailService {
         + "\n\n링크는 1시간 동안 한 번만 사용할 수 있습니다.\n");
   }
 
+  /** 계정 외 F2R 업무 알림(문제제작 완료 등). 같은 발송 연결·같은 안전 규칙(원시 SMTP 오류 비노출)을 쓴다. */
+  public void sendNotice(String email, String subject, String text) {
+    send(email, safe(subject), text);
+  }
+
   private void send(String email, String subject, String text) {
     String recipient = requireEmail(email);
     if (sender == null || from == null || from.isBlank()) {
