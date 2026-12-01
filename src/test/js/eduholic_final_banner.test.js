@@ -66,7 +66,7 @@ test('given eduholic host when script runs then a final-exam banner with three s
   assert.ok(locText.children.some((c) => c.textContent === '11월 25일 새 주소로 이전'));
   assert.ok(locText.children.some((c) => String(c.textContent).startsWith('서울 강남구 언주로173길 12, 압구정빌딩 4층')));
   assert.deepStrictEqual(locText.children.filter((c) => c.tag === 'a').map((a) => a.href.slice(0, 26)),
-    ['tel:02-6324-1453', 'https://map.naver.com/p/se']);
+    ['tel:010-8507-1453', 'https://map.naver.com/p/se']);
   const frame = loc.children.find((c) => c.tag === 'iframe');
   assert.strictEqual(frame.attrs.loading, 'lazy');
   const more = tools.children.find((c) => c.className === 'efb-more');

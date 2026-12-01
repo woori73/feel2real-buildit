@@ -42,7 +42,7 @@ for(const width of sizes) test(`exam ${width}: canonical terms, separate mail co
     await selectHomePane(page, 'contact');
     await expect(page.locator('.si-holo-tile')).toHaveCount(0);
     const contact = page.locator('#contact');
-    await expect(contact.getByRole('link', { name: '전화 02-6324-1453' })).toHaveAttribute('href','tel:02-6324-1453');
+    await expect(contact.getByRole('link', { name: '전화 010-8507-1453' })).toHaveAttribute('href','tel:010-8507-1453');
     const mail = contact.getByRole('link', { name: '이메일 보내기' });
     await expect(mail).toHaveAttribute('href','mailto:woorinaesin@naver.com');
     // Observe the actual native click without launching an external email app in a CI runner.

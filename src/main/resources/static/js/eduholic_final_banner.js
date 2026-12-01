@@ -115,8 +115,8 @@
     locText.appendChild(el('p', 'efb-loc-tag', '11월 25일 새 주소로 이전'));
     locText.appendChild(el('h3', null, 'F2R 영어 교습소 오시는 길'));
     locText.appendChild(el('p', 'efb-loc-addr', NEW_ADDR + ' (신사동 616-4)'));
-    var tel = el('a', 'efb-btn', '전화 02-6324-1453');
-    tel.href = 'tel:02-6324-1453';
+    var tel = el('a', 'efb-btn', '전화 010-8507-1453');
+    tel.href = 'tel:010-8507-1453';
     locText.appendChild(tel);
     var nmap = el('a', 'efb-btn efb-btn-line', '네이버 지도에서 보기 ↗');
     nmap.href = NAVER_MAP;

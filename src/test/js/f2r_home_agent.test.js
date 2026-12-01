@@ -70,7 +70,7 @@ test('given 홈 템플릿 when 읽으면 then 주요 서비스가 위에 있고 
   for (const href of ['/testprep', '/wiki', '/ai-agent-studio', '/builder']) assert.ok(HTML.includes('href="' + href + '"'));
   // 서비스 도입 문의: 전화 걸기와 이메일 쓰기로 바로 연결
   assert.match(contactSection, /서비스 도입 문의/);
-  assert.match(contactSection, /href="tel:02-6324-1453"/);
+  assert.match(contactSection, /href="tel:010-8507-1453"/);
   assert.match(contactSection, /href="mailto:/);
   assert.equal((HTML.match(/<h1[\s>]/g) || []).length, 1);
 });
