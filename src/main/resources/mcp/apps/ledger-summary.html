@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>F2R 코디 · 장부 요약</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface: #f6faff;
+      --text: #142743;
+      --muted: #455b78;
+      --line: #c8d8eb;
+      --track: #dce8f6;
+      --blue: #235bc0;
+      --red: #b13e39;
+      font: 14px/1.5 system-ui, sans-serif;
+    }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    :root[data-theme="light"] { color-scheme: light; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { color-scheme: dark; }
+    }
+    body {
+      margin: 0;
+      color: light-dark(var(--text), #e7efff);
+      background: light-dark(var(--surface), #142139);
+    }
+    main { padding: 16px; overflow-wrap: anywhere; }
+    header, li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    header { align-items: center; }
+    header p, #period { margin: 0; color: light-dark(var(--muted), #b7c9e6); }
+    header p { display: flex; align-items: center; gap: 6px; }
+    h1 { font-size: 1.5rem; margin: 4px 0 0; }
+    h2 { font-size: 1rem; margin: 14px 0 4px; }
+    dl, dd, ul { margin: 0; padding: 0; }
+    .metric { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; font-weight: 650; }
+    .bar-row { grid-column: 1 / -1; }
+    .amount { font-variant-numeric: tabular-nums; text-align: right; }
+    meter { display: block; width: 100%; height: 12px; margin: 2px 0 7px; }
+    meter::-webkit-meter-bar { background: light-dark(var(--track), #30425e); border: 0; }
+    meter::-webkit-meter-optimum-value { background: light-dark(var(--blue), #86b2ff); }
+    meter::-moz-meter-bar { background: light-dark(var(--blue), #86b2ff); }
+    meter.negative::-webkit-meter-optimum-value { background: light-dark(var(--red), #ffa79c); }
+    meter.negative::-moz-meter-bar { background: light-dark(var(--red), #ffa79c); }
+    section { border-top: 1px solid light-dark(var(--line), #354663); margin-top: 12px; }
+    #collection li { display: block; margin: 6px 0; }
+    #collection small { display: block; color: light-dark(var(--muted), #b7c9e6); }
+    #update-note { margin: 12px 0 0; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p><img src="__F2R_LOGO__" alt="" width="24" height="24">F2R 코디</p>
+      <h1>장부 요약</h1>
+      <p id="period"></p>
+    </div>
+    <img src="__CODI_MASCOT__" alt="" width="64" height="64">
+  </header>
+  <p id="status" role="status">장부 요약을 불러오는 중입니다.</p>
+  <div id="summary" hidden>
+    <dl id="totals"></dl>
+    <section aria-labelledby="revenue-label">
+      <h2 id="revenue-label">주요 수입</h2>
+      <ul id="revenue"></ul>
+    </section>
+    <section aria-labelledby="expense-label">
+      <h2 id="expense-label">주요 지출</h2>
+      <ul id="expense"></ul>
+    </section>
+    <section aria-labelledby="collection-label">
+      <h2 id="collection-label">수집 상태</h2>
+      <ul id="collection"></ul>
+      <p id="update-note"></p>
+    </section>
+  </div>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const number = new Intl.NumberFormat("ko-KR");
+  const won = (value) => Number.isFinite(value) ? number.format(value) + "원" : "—";
+  const element = (tag, text, className) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+
+  function render(data) {
+    byId("period").textContent = [data.from, data.to].filter(Boolean).join(" ~ ");
+    const totals = [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]];
+    const max = Math.max(1, ...totals.map(([, value]) => Number.isFinite(value) ? Math.abs(value) : 0));
+    byId("totals").replaceChildren(...totals.map(([label, value]) => {
+      const group = document.createElement("div");
+      group.className = "metric";
+      const row = element("dd", "", "amount");
+      const name = element("dt", label);
+      row.textContent = won(value);
+      const bar = document.createElement("meter");
+      // The figures carry the sign and are exposed as text to assistive technology.
+      bar.setAttribute("aria-hidden", "true");
+      bar.max = max;
+      bar.value = Number.isFinite(value) ? Math.abs(value) : 0;
+      bar.classList.toggle("negative", value < 0);
+      group.append(name, row);
+      const barRow = document.createElement("dd");
+      barRow.className = "bar-row";
+      barRow.append(bar);
+      group.append(barRow);
+      return group;
+    }));
+    for (const [id, accounts] of [["revenue", data.topRevenue], ["expense", data.topExpense]]) {
+      const rows = (accounts ?? []).slice(0, 5).map(({account, amount}) => {
+        const row = element("li", "");
+        row.append(element("span", account), element("span", won(amount), "amount"));
+        return row;
+      });
+      byId(id).replaceChildren(...(rows.length ? rows : [element("li", "해당 항목 없음")]));
+    }
+    const sources = (data.collection ?? []).map((source) => {
+      const row = element("li", source.label + " · " + source.statusText);
+      row.append(element("small", "마지막 수집일 " + (source.collectedOn ?? "—") +
+        " · 마지막 거래일 " + (source.latestTxnDate ?? "—")));
+      return row;
+    });
+    byId("collection").replaceChildren(...(sources.length ? sources : [element("li", "수집 상태 정보 없음")]));
+    byId("update-note").textContent = data.updateNote ?? "";
+    byId("summary").hidden = false;
+    byId("status").hidden = true;
+  }
+
+  function showUnavailable(message) {
+    byId("summary").hidden = true;
+    byId("period").textContent = "";
+    byId("status").hidden = false;
+    byId("status").textContent = message;
+  }
+
+  function setTheme(context) {
+    if (context?.theme === "light" || context?.theme === "dark") {
+      document.documentElement.dataset.theme = context.theme;
+    }
+  }
+
+  const send = (method, params) => window.parent.postMessage({jsonrpc: "2.0", method, params}, "*");
+  let initialized = false;
+  let lastHeight = 0;
+  const observer = new ResizeObserver(() => {
+    const height = Math.ceil(document.querySelector("main").getBoundingClientRect().height);
+    if (height === lastHeight) return;
+    lastHeight = height;
+    send("ui/notifications/size-changed", {height});
+  });
+
+  window.addEventListener("message", ({source, data: message}) => {
+    if (source !== window.parent || message?.jsonrpc !== "2.0") return;
+    if (!initialized && message.id === 1 && message.result) {
+      initialized = true;
+      setTheme(message.result.hostContext);
+      send("ui/notifications/initialized", {});
+      observer.observe(document.querySelector("main"));
+    }
+    if (!initialized) return;
+    if (message.method === "ui/notifications/host-context-changed") setTheme(message.params);
+    if (message.method === "ui/notifications/tool-cancelled") showUnavailable("장부 조회가 취소되었습니다.");
+    if (message.method === "ui/notifications/tool-result") {
+      try {
+        if (message.params?.isError) throw new Error("Ledger query failed");
+        const block = message.params?.content?.find(({type}) => type === "text");
+        render(JSON.parse(block?.text));
+      } catch {
+        showUnavailable("장부 요약을 표시할 수 없습니다. 대화의 조회 결과를 확인해 주세요.");
+      }
+    }
+  });
+
+  window.parent.postMessage({
+    jsonrpc: "2.0", id: 1, method: "ui/initialize",
+    params: {protocolVersion: "2026-01-26", appInfo: {name: "F2R 코디", version: "1.0.0"}, appCapabilities: {}}
+  }, "*");
+</script>
+</body>
+</html>

@@ -28,6 +28,8 @@ public class McpOAuthController {
     return Map.of(
         "resource",
         oauth.resource(),
+        "resource_name",
+        McpController.SERVER_NAME,
         "authorization_servers",
         List.of(oauth.base()),
         "scopes_supported",
@@ -83,6 +85,7 @@ public class McpOAuthController {
         "Content-Security-Policy",
         "frame-ancestors 'none'; form-action 'self' " + origin(details.get("redirect_uri")));
     model.addAttribute("adminAccount", "ADMIN".equals(p.role()));
+    model.addAttribute("serverName", McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute(

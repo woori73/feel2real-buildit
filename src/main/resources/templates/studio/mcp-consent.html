@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Feel2Real · AI 연결 승인</title>
+    <title th:text="${serverName} + ' · 연결 승인'">F2R 코디 · 연결 승인</title>
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css" />
   </head>
@@ -11,7 +11,7 @@
     <main>
       <section class="hero">
         <p class="eyebrow">FEEL2REAL · AI 연결</p>
-        <h1>AI 자료 조회 연결</h1>
+        <h1 th:text="${serverName}">F2R 코디</h1>
         <p>
           <strong th:text="${clientName}"></strong>에서 사용할 자료 범위를
           선택하세요.
