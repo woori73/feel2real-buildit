@@ -35,6 +35,10 @@ class CoordPcTaskServiceTest {
   final Map<String, CoordJob> store = new LinkedHashMap<>();
   final List<CoordJobEvent> history = new ArrayList<>();
   final MutableClock clock = new MutableClock(LocalDateTime.of(2026, 11, 19, 15, 0).atZone(KstTime.ZONE).toInstant());
+  static final String HML_REVISION = "679a4ad1-d22a-42c1-8d4d-807783dbe063";
+  static final String HML_SHA = "a".repeat(64);
+  final f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService studio =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService.class);
   CoordPcTaskService service;
 
   @BeforeEach
@@ -49,7 +53,9 @@ class CoordPcTaskServiceTest {
     when(events.save(any())).thenAnswer(i -> { history.add(i.getArgument(0)); return i.getArgument(0); });
     when(events.findAllByJobIdOrderByAtAscEventIdAsc(anyString())).thenAnswer(i -> history.stream()
         .filter(e -> e.getJobId().equals(i.getArgument(0))).toList());
-    service = new CoordPcTaskService(jobs, events, clock);
+    when(studio.factoryHml(any(), anyString(), anyString())).thenReturn(Map.of(
+        "revisionId", HML_REVISION, "sha256", HML_SHA, "url", "/studio/download/test.hml"));
+    service = new CoordPcTaskService(jobs, events, studio, clock);
   }
 
   ObjectNode expected(String requestId) {
@@ -63,14 +69,42 @@ class CoordPcTaskServiceTest {
 
   ObjectNode review(String jobId, String reviewer, String verdict, boolean allChecks) {
     ObjectNode a = JSON.createObjectNode().put("briefHash", (String) service.brief(ADMIN, jobId).get("briefHash"))
-        .put("reviewer", reviewer).put("verdict", verdict).put("notes", "3번 선택지 부호 확인");
+        .put("reviewer", reviewer).put("verdict", verdict).put("hmlSha256", HML_SHA).put("notes", "3번 선택지 부호 확인");
     ObjectNode c = a.putObject("checks");
     for (String k : CoordPcTaskService.REVIEW_CHECKS) c.put(k, allChecks);
     return a;
   }
 
   ObjectNode done() {
-    return JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12");
+    return JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12").put("hmlRevisionId", HML_REVISION);
+  }
+
+  @Test
+  void givenThreeReviewsForDifferentFiles_whenFinishing_thenOnlyAnExactMatchCanComplete() {
+    // given
+    String id = queued();
+    var claimed = service.claim(ADMIN, id, "CLOUD", "MAKER");
+    assertThat((String) claimed.get("workInstructions")).contains("tools/exam-hwp/typeset.py", "upload_studio_asset", "hmlRevisionId");
+    assertThat((String) service.brief(ADMIN, id).get("reviewInstructions")).contains("hmlSha256", "units.json");
+    ObjectNode missingHash = review(id, "REVIEW-1", "PASS", true);
+    missingHash.remove("hmlSha256");
+    assertThatThrownBy(() -> service.review(ADMIN, id, missingHash)).hasMessageContaining("hmlSha256");
+    service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true));
+    service.review(ADMIN, id, review(id, "REVIEW-2", "PASS", true));
+    service.review(ADMIN, id, review(id, "REVIEW-3", "PASS", true).put("hmlSha256", "b".repeat(64)));
+
+    // when and then
+    assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("2곳");
+    assertThat(store.get(id).getStatus()).isEqualTo(CoordJob.RUNNING);
+    service.review(ADMIN, id, review(id, "REVIEW-3", "PASS", true));
+    ObjectNode missingRevision = done();
+    missingRevision.remove("hmlRevisionId");
+    assertThatThrownBy(() -> service.finish(ADMIN, id, missingRevision)).hasMessageContaining("hmlRevisionId");
+    var result = service.finish(ADMIN, id, done());
+    assertThat(result).containsEntry("status", CoordJob.COMPLETED);
+    assertThat((Map<String, Object>) ((Map<?, ?>) result.get("result")).get("hml"))
+        .containsEntry("revisionId", HML_REVISION).containsEntry("url", "/studio/download/test.hml");
+    assertThat(service.finish(ADMIN, id, done())).isEqualTo(result);
   }
 
   @Test

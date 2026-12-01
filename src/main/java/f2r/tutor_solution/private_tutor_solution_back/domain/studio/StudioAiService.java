@@ -163,6 +163,25 @@ public class StudioAiService {
         + studio.projectId();
   }
 
+  /** Resolve a stored exam from its immutable Studio revision using the normal project/file access checks. */
+  public Map<String, Object> factoryHml(AuthenticatedPrincipal principal, String jobId, String revisionId) {
+    if (!StudioService.PROJECT.equals(studio.projectId())) {
+      throw StudioService.error(400, "AI AGENT 제작소 프로젝트의 시험지 버전을 지정하세요.");
+    }
+    var revision = studio.revision(principal, revisionId);
+    if (!("FACTORY-HML-" + jobId).equals(revision.get("item_key"))
+        || !"REVIEW".equals(revision.get("kind"))
+        || !((revision.get("created_by") instanceof Number owner) && owner.longValue() == principal.userId())
+        || revision.get("archived_at") != null
+        || !(revision.get("file_id") instanceof String fileId)) {
+      throw StudioService.error(400, "이 제작 작업에 올린 시험지 버전을 지정하세요.");
+    }
+    var file = studio.file(principal, fileId);
+    if (!"hml".equals(file.get("extension"))) throw StudioService.error(400, "한글 시험지(.hml) 버전이 필요합니다.");
+    return Map.of("revisionId", revisionId, "fileId", fileId, "filename", file.get("filename"),
+        "sha256", file.get("sha256"), "url", fileUrl(fileId));
+  }
+
   /** APPROVED > 마지막 사람 검수 결정 > 마지막 AI/사람 검수 보고서 > UNREVIEWED. */
   String reviewStatus(String revisionId, String approvedId) {
     if (revisionId.equals(approvedId)) return "APPROVED";

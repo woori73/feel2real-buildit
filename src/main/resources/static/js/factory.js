@@ -43,6 +43,10 @@
     const progress = (j.progress || []).map(p => '<li><b>' + esc(p.stageLabel) + '</b> <span class="pp-muted">' + esc(p.at.replace('T', ' ')) + '</span>' + (p.note ? '<p>' + esc(p.note) + '</p>' : '') + '</li>').join('');
     const prompts = (j.prompts || []).map((p, i) => '<div class="pf-prompt"><span class="pp-label">' + esc(p.label) + '</span><code id="prompt' + i + '">' + esc(p.text) + '</code>'
       + '<button type="button" class="pp-btn small" data-copy="prompt' + i + '">복사</button></div>').join('');
+    const hml = j.result?.hml;
+    const hmlLink = /^[0-9a-f-]{36}$/i.test(hml?.fileId || '')
+      ? '<a href="/api/studio/files/' + hml.fileId + '/content?projectId=ai-agent-part1">한글 시험지 다운로드 (.hml)</a>'
+      : '';
     const pub = j.publish || {};
     let publish = '';
     if (j.stage === 'PUBLISH') {
@@ -65,7 +69,7 @@
       + (prompts ? '<h3>Claude 세션에 붙여 넣기</h3>' + prompts : '')
       + (j.reviewed ? '<h3>검수 ' + j.reviewsPassed + '/' + j.reviewsRequired + '</h3>' + (reviews ? '<ul class="pf-log">' + reviews + '</ul>' : '<p class="pp-muted">아직 검수 기록이 없습니다.</p>') : '')
       + (progress ? '<h3>제작 세션 보고</h3><ul class="pf-log">' + progress + '</ul>' : '')
-      + (j.result ? '<h3>올린 자료</h3><dl class="pf-dl">' + line('결과', esc(j.result.summary)) + line('저장 위치', esc(j.result.wikiRef)) + line('검수한 세션', (j.result.reviewedBy || []).map(esc).join(', ')) + '</dl>' : '')
+      + (j.result ? '<h3>올린 자료</h3><dl class="pf-dl">' + line('결과', esc(j.result.summary)) + line('저장 위치', esc(j.result.wikiRef)) + line('시험지', hmlLink) + line('검수한 세션', (j.result.reviewedBy || []).map(esc).join(', ')) + '</dl>' : '')
       + (j.error ? '<h3>실패 이유</h3><p>' + esc(j.error) + '</p>' : '')
       + PF.examPackage(j.examPackage, j.reviewsRequired)
       + publish
