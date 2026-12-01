@@ -48,6 +48,21 @@ test('build rejects cleartext URLs, paths, credentials, query parameters and fra
   }
 });
 
+test('given document-start bridge injection when opening the remote composer then its origin receives native plugins', t => {
+  // Capacitor Android 8.6.3 Bridge.loadWebView injects into appUrl's origin only.
+  // allowNavigation permits navigation/messaging but does not change that origin.
+  for (const origin of ['https://codi-staging.feel2real.co.kr', 'https://pilot.example.test:8443']) {
+    // given
+    const { config, script } = makeBuild(t, origin);
+    const injectedOrigin = new URL(config.server.url ?? 'https://localhost').origin;
+    const remoteComposer = openPage(script, null)[0];
+    // when / then: a local shell redirect must not leave the remote page without Capacitor.
+    assert.equal(new URL(remoteComposer).origin, injectedOrigin);
+    assert.equal(config.server.url + config.server.appStartPath, remoteComposer);
+    assert.equal(config.server.cleartext, false);
+  }
+});
+
 
 test('given a native speech build when launching then recognized speech cannot enter bridge debug logs', t => {
   // given / when
