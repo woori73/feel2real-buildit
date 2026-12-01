@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import javax.crypto.Mac;
@@ -307,6 +308,30 @@ public class McpAcademyTools {
     out.put("previewUrl", base + "/tutor/academy/preview");
     out.put("editorUrl", base + "/tutor/academy");
     return out;
+  }
+
+  Object withHomepageCard(AuthenticatedPrincipal p, Map<String, Object> result) {
+    if (!Boolean.TRUE.equals(result.get("dirty"))) return result;
+    return academies.findByTutor_UserId(p.userId()).<Object>map(live -> {
+      var settings = live.getPageSettings();
+      Map<String, String> published = settings == null || settings.builderDraft() == null
+          ? Map.of() : settings.builderDraft();
+      List<Map<String, Object>> changes = new ArrayList<>();
+      if (!sameCopy(live.getIntro(), result.get("intro"))) {
+        changes.add(Map.of("label", "학원 소개", "value", Objects.toString(result.get("intro"), "")));
+      }
+      for (Object entry : (List<?>) result.get("texts")) {
+        var field = (Map<?, ?>) entry;
+        if (!sameCopy(published.get(field.get("key")), field.get("value"))) {
+          changes.add(Map.of("label", field.get("label"), "value", field.get("value")));
+        }
+      }
+      return new McpCodiApps.Result(result, Map.of("changes", changes));
+    }).orElse(result);
+  }
+
+  private static boolean sameCopy(Object first, Object second) {
+    return Objects.toString(first, "").equals(Objects.toString(second, ""));
   }
 
   private String handle(AuthenticatedPrincipal p) {

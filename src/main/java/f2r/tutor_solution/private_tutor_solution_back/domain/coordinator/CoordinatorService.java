@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAt
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.StudentOverviewRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.ResultForm;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -17,6 +18,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -304,18 +306,39 @@ public class CoordinatorService {
   @Transactional
   public Map<String, Object> gradingSave(AuthenticatedPrincipal p, Long businessId, Long gradingId, JsonNode args,
       String baseUrl) {
+    return gradingSaveWithCard(p, businessId, gradingId, args, baseUrl).text();
+  }
+
+  public record GradingCardResult(Map<String, Object> text, Map<String, Object> card) {}
+
+  @Transactional
+  public GradingCardResult gradingSaveWithCard(AuthenticatedPrincipal p, Long businessId, Long gradingId,
+      JsonNode args, String baseUrl) {
     Long bid = business(p, businessId);
     var handler = (CoordGradingResultActions) forArea(CoordGradingResultActions.KIND);
     var review = handler.review(bid, gradingId, args);
     if ("TUTOR".equals(p.role()))
       identities.requireLinkedStudent(bid, ((Number) review.draft().plan().get("studentId")).longValue());
+    var plan = review.draft().plan();
+    var proposal = (ResultForm) plan.get("proposal");
+    Map<String, Object> card = new LinkedHashMap<>();
+    card.put("displayName", plan.get("displayName"));
+    card.put("grade", plan.get("studentGrade"));
+    card.put("gradedOn", plan.get("gradedOn"));
+    card.put("correctCount", proposal.correctCount());
+    card.put("totalCount", proposal.totalCount());
+    card.put("wrongItems", proposal.wrongItems().stream().map(item -> Map.of(
+        "no", Objects.toString(item.no(), ""), "topic", Objects.toString(item.topic(), ""))).toList());
+    card.put("bookUrl", (baseUrl == null ? "" : baseUrl)
+        + CoordRecordActions.bookPath(bid, ((Number) plan.get("studentId")).longValue()) + "&grading=" + gradingId);
     if (review.existing() != null) {
       var unchanged = withUrl(review.existing(), baseUrl);
       unchanged.put("summary", Map.of("title", review.draft().aiTitle()));
       unchanged.put("message", "동일한 채점 결과가 이미 저장돼 있습니다.");
-      return unchanged;
+      return new GradingCardResult(unchanged, card);
     }
-    return saveDraft(p, "MCP", null, UUID.randomUUID().toString(), bid, review.draft(), baseUrl);
+    return new GradingCardResult(saveDraft(p, "MCP", null, UUID.randomUUID().toString(), bid,
+        review.draft(), baseUrl), card);
   }
 
   /** 약점 정리 바로 저장. */

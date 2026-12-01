@@ -1,0 +1,111 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class McpLedgerAppTest {
+  private final JsonMapper json = JsonMapper.builder().build();
+  private final McpOAuth oauth = mock(McpOAuth.class);
+  private final McpGateway gateway = mock(McpGateway.class);
+  private final McpOAuth.Identity identity = new McpOAuth.Identity(
+      "grant", new AuthenticatedPrincipal(7L, "owner", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+  private final McpController controller =
+      new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+
+  @Test
+  void givenLedgerTool_whenListedAndResourceRead_thenReturnReadOnlyCard() {
+    var catalogOAuth = new McpOAuth(null, null, null, null);
+    org.springframework.test.util.ReflectionTestUtils.setField(catalogOAuth, "allowedScopes", McpOAuth.COORD_DRAFT);
+    var catalog = new McpGateway(null, catalogOAuth, null, null, null, null, null);
+    when(gateway.tools(identity)).thenReturn(catalog.tools(identity));
+
+    var tools = rpc("tools/list", Map.of()).path("result").path("tools");
+    var ledger = tools.values().stream()
+        .filter(tool -> "f2r_ledger_summary".equals(tool.path("name").asText()))
+        .findFirst().orElseThrow();
+    var uri = ledger.at("/_meta/ui/resourceUri").asText();
+    assertThat(uri).isEqualTo("ui://f2r-codi/ledger-summary");
+    assertThat(ledger.at("/annotations/readOnlyHint").asBoolean()).isTrue();
+
+    var resource = rpc("resources/read", Map.of("uri", uri)).at("/result/contents/0");
+    assertThat(resource.path("uri").asText()).isEqualTo(uri);
+    assertThat(resource.path("mimeType").asText()).isEqualTo("text/html;profile=mcp-app");
+    assertThat(resource.path("text").asText())
+        .contains("data:image/png;base64,", "data:image/webp;base64,", "ui/notifications/tool-result")
+        .doesNotContain("tools/call", "__F2R_LOGO__", "__CODI_MASCOT__");
+    assertThat(rpc("resources/read", Map.of("uri", uri + "/unknown")).at("/error/code").asInt())
+        .isEqualTo(-32002);
+  }
+
+  @Test
+  void givenTextOnlyClient_whenLedgerToolSucceeds_thenReturnUnchangedTextResult() throws Exception {
+    var data = Map.of(
+        "revenue", 1200, "expense", 200, "netIncome", 1000,
+        "collection", List.of(Map.of("label", "카드", "statusText", "미수집")),
+        "updateNote", "직접 로그인해 수집해야 업데이트됩니다.");
+    when(gateway.execute(identity, "f2r_ledger_summary", json.createObjectNode())).thenReturn(data);
+
+    assertThat(rpc("tools/call", Map.of("name", "f2r_ledger_summary")).path("result"))
+        .isEqualTo(json.valueToTree(Map.of(
+            "isError", false, "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(data))))));
+    assertThat(rpc("initialize", Map.of()).at("/result/serverInfo"))
+        .isEqualTo(json.valueToTree(Map.of("name", "F2R 코디", "title", "F2R 코디", "version", "1.1.0")));
+  }
+
+  @Test
+  void givenSupportedTools_whenListed_thenEachCardHasAnInlineResource() {
+    var catalog = new McpGateway(null, null, null, null, null, null, null);
+    var expected = Map.of(
+        "f2r_attendance_mark", "attendance",
+        "f2r_grading_save", "grading",
+        "f2r_student_book", "grading",
+        "testprep_overview", "testprep",
+        "f2r_pc_task_list", "production",
+        "academy_homepage_read", "homepage",
+        "academy_homepage_publish", "homepage");
+    var tools = catalog.tools();
+    for (var entry : expected.entrySet()) {
+      var tool = tools.stream().filter(t -> entry.getKey().equals(t.get("name")))
+          .findFirst().orElseThrow();
+      String uri = "ui://f2r-codi/" + entry.getValue();
+      assertThat(json.valueToTree(tool).at("/_meta/ui/resourceUri").asText()).isEqualTo(uri);
+      assertThat(json.valueToTree(tool).at("/_meta/ui/visibility/0").asText()).isEqualTo("model");
+      var resource = rpc("resources/read", Map.of("uri", uri)).at("/result/contents/0");
+      assertThat(resource.path("mimeType").asText()).isEqualTo("text/html;profile=mcp-app");
+      assertThat(resource.path("text").asText())
+          .contains("data-card=\"" + entry.getValue() + "\"", "2026-01-26", "표시할 수 없음")
+          .doesNotContain("tools/call", "__CARD_SCRIPT__", "__SCRIPT_HASH__");
+    }
+  }
+
+  @Test
+  void givenGradingDraft_whenCalled_thenKeepLegacyTextAndAddOnlyCardMetadata() throws Exception {
+    var legacy = Map.<String, Object>of("status", "REVIEW_REQUIRED", "planHash", "example");
+    var card = Map.of("displayName", "김○수", "correctCount", 8, "totalCount", 10);
+    when(gateway.execute(identity, "f2r_grading_save", json.createObjectNode()))
+        .thenReturn(new McpCodiApps.Result(legacy, card));
+
+    var result = rpc("tools/call", Map.of("name", "f2r_grading_save")).path("result");
+    assertThat(json.readTree(result.at("/content/0/text").asText())).isEqualTo(json.valueToTree(legacy));
+    assertThat(result.at("/_meta/f2r~1card")).isEqualTo(json.valueToTree(card));
+    assertThat(result.at("/_meta/f2r~1card").has("planHash")).isFalse();
+  }
+
+  private JsonNode rpc(String method, Map<String, Object> params) {
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var http = new MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+    return json.valueToTree(controller.rpc(
+        json.valueToTree(Map.of("jsonrpc", "2.0", "id", 1, "method", method, "params", params)), http).getBody());
+  }
+}

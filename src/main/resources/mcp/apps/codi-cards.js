@@ -1,0 +1,314 @@
+const root = document.querySelector("main");
+const summary = document.getElementById("summary");
+const status = document.getElementById("status");
+const linkStatus = document.getElementById("link-status");
+const number = new Intl.NumberFormat("ko-KR");
+const amount = (value, unit) => Number.isFinite(value) ? number.format(value) + unit : "—";
+const text = (value, fallback = "—") => typeof value === "string" && value.trim() ? value : fallback;
+const masked = (value) => typeof value === "string" && value.includes("○") ? value : "—";
+
+function element(tag, value = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+function section(parent, label) {
+  const node = element("section");
+  node.append(element("h2", label));
+  parent.append(node);
+  return node;
+}
+
+function facts(parent, rows) {
+  const list = element("dl");
+  for (const [label, value] of rows) list.append(element("dt", label), element("dd", value));
+  parent.append(list);
+}
+
+function table(parent, columns, rows, empty) {
+  if (!rows.length) {
+    parent.append(element("p", empty, "muted"));
+    return;
+  }
+  const node = element("table");
+  const row = node.createTHead().insertRow();
+  for (const column of columns) {
+    const header = element("th", column);
+    header.scope = "col";
+    row.append(header);
+  }
+  const body = node.createTBody();
+  for (const cells of rows) {
+    const row = body.insertRow();
+    for (const cell of cells) row.insertCell().textContent = cell;
+  }
+  parent.append(node);
+}
+
+function chart(parent, rows, unit) {
+  const max = Math.max(1, ...rows.map(([, value]) => Number.isFinite(value) ? Math.abs(value) : 0));
+  for (const [label, value] of rows) {
+    const metric = element("div", "", "metric");
+    metric.append(element("span", label), element("span", amount(value, unit), "amount"));
+    const bar = element("meter");
+    bar.max = max;
+    bar.value = Number.isFinite(value) ? Math.abs(value) : 0;
+    bar.setAttribute("aria-hidden", "true");
+    bar.classList.toggle("negative", value < 0);
+    parent.append(metric, bar);
+  }
+}
+
+function ledger(data) {
+  const parent = element("div");
+  parent.append(element("p", [data.from, data.to].filter(Boolean).join(" ~ "), "muted"));
+  chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
+  for (const [label, accounts] of [["주요 수입", data.topRevenue], ["주요 지출", data.topExpense]]) {
+    table(section(parent, label), ["항목", "금액"], (accounts ?? []).slice(0, 5)
+      .map((row) => [text(row.account), amount(row.amount, "원")]), "해당 항목 없음");
+  }
+  const collection = section(parent, "수집 상태");
+  for (const source of data.collection ?? []) {
+    collection.append(element("h3", text(source.label) + " · " + text(source.statusText)),
+      element("p", "마지막 수집일 " + text(source.collectedOn) + " · 마지막 거래일 " + text(source.latestTxnDate), "muted"));
+  }
+  if (!data.collection?.length) collection.append(element("p", "수집 상태 정보 없음", "muted"));
+  collection.append(element("p", text(data.updateNote, ""), "notice"));
+  return parent;
+}
+
+function attendance(data) {
+  const parent = element("div");
+  const draft = data.summary;
+  const labels = {CHECK_IN: "등원", CHECK_OUT: "하원", ABSENT: "결석", LATE: "지각", EARLY_LEAVE: "조퇴"};
+  if (draft) {
+    facts(parent, [["학생", masked(draft.student)], ["학년", amount(draft.grade, "학년")],
+      ["구분", labels[draft.eventType] ?? "—"], ["시각", text(draft.occurredAt).replace("T", " ")]]);
+  }
+  if (data.status === "REVIEW_REQUIRED") {
+    parent.append(element("p", "기록할까요? 이 대화에서 답해 주세요.", "notice"));
+  } else if (data.status === "ALREADY_RECORDED" || data.status === "COMPLETED") {
+    parent.append(element("p", "이미 기록된 출결입니다.", "notice"));
+  } else {
+    parent.append(element("p", "현재 상태는 대화의 조회 결과에서 확인해 주세요.", "notice"));
+  }
+  return parent;
+}
+
+function grading(data, extra) {
+  const parent = element("div");
+  const student = extra.displayName ?? data.displayName;
+  const grade = extra.grade ?? data.grade;
+  facts(parent, [["학생", masked(student)], ["학년", amount(grade, "학년")]]);
+  const records = data.gradings ?? (Object.hasOwn(extra, "wrongItems") ? [extra] : []);
+  for (const record of records) {
+    const detail = section(parent, text(record.gradedOn, "채점 결과"));
+    if (record.status === "PENDING") {
+      detail.append(element("p", "채점 대기", "muted"));
+      continue;
+    }
+    facts(detail, [["맞은 수 / 전체", amount(record.correctCount, "") + " / " + amount(record.totalCount, "")]]);
+    table(detail, ["틀린 문항", "유형"], (record.wrongItems ?? [])
+      .map((item) => [text(item.no), text(item.topic, "분류 없음")]), "등록된 오답 없음");
+  }
+  if (!records.length) parent.append(element("p",
+    data.gradings ? "채점 기록이 없습니다." : "채점 상세는 대화의 결과에서 확인해 주세요.", "muted"));
+  if (data.status === "REVIEW_REQUIRED") {
+    parent.append(element("p", "채점 결과를 저장할까요? 이 대화에서 답해 주세요.", "notice"));
+  } else if (data.unchanged) {
+    parent.append(element("p", "동일한 채점 결과가 이미 저장돼 있습니다.", "notice"));
+  }
+  addLink(parent, "학생부 열기", extra.bookUrl ?? data.bookUrl, "/easy/records");
+  return parent;
+}
+
+function testprep(data) {
+  const parent = element("div");
+  const kinds = data.kinds ?? [];
+  facts(parent, [["전체 시험", amount(data.totalExams, "개")], ["전체 문항", amount(data.totalQuestions, "문항")]]);
+  const breakdown = section(parent, "시험 종류별 문항 수");
+  if (!kinds.length) breakdown.append(element("p", "집계된 시험이 없습니다.", "muted"));
+  chart(breakdown, kinds.map((row) => [text(row.kind), row.questions]), "문항");
+  for (const kind of kinds) {
+    const detail = section(parent, text(kind.kind) + " 문항 유형");
+    table(detail, ["유형", "문항 수"], Object.entries(kind.taskTypes ?? {})
+      .map(([type, count]) => [type, amount(count, "문항")]), "등록된 유형 없음");
+  }
+  const recent = section(parent, "최근 " + amount(data.recentDays, "일") + " 등록 시험");
+  table(recent, ["시험", "등록일", "상태"], (data.recent ?? []).map((exam) => [
+    text(exam.title, text(exam.examCode)), text(exam.createdOn), exam.status === "PUBLISHED" ? "게시" : "미게시"
+  ]), "최근 등록 시험 없음");
+  return parent;
+}
+
+function production(data, extra) {
+  const parent = element("div");
+  const jobs = [...(data.open ?? []), ...(data.done ?? [])];
+  if (!jobs.length) parent.append(element("p", "표시할 제작 작업이 없습니다.", "muted"));
+  for (const job of jobs) {
+    const task = element("article", "", "task");
+    task.append(element("h3", text(job.title, "제작 작업")));
+    const stage = extra.stages?.[job.jobId];
+    const inReview = job.reviewsRequired && (["REVIEW", "REVISE", "PUBLISH"].includes(stage) || job.reviewsPassed > 0);
+    const current = {QUEUED: 0, RUNNING: inReview ? 2 : 1, COMPLETED: 3}[job.status];
+    const reviews = job.reviewsRequired ? "검수 " + (job.reviewsPassed ?? 0) + "/" + job.reviewsRequired : "검수";
+    if (current === undefined) {
+      task.append(element("p", job.status === "FAILED" ? "제작 실패" : "종료된 작업", "muted"));
+    } else {
+      const steps = element("ol", "", "stages");
+      ["대기", "제작", reviews, "완료"].forEach((label, index) => {
+        const step = element("li", label);
+        if (index === current) step.setAttribute("aria-current", "step");
+        steps.append(step);
+      });
+      task.append(steps);
+      if (stage === "REVISE") task.append(element("p", "검수 의견 반영 중", "muted"));
+      if (stage === "PUBLISH") task.append(element("p", "검수 통과 · 원장 확인 대기", "muted"));
+    }
+    if (job.status === "COMPLETED") {
+      for (const file of job.result?.downloads ?? []) {
+        addLink(task, "다운로드 · " + text(file.label, "완성 파일"), file.url);
+      }
+    }
+    parent.append(task);
+  }
+  if (!Object.hasOwn(data, "done")) {
+    parent.append(element("p", "완료 작업과 다운로드는 대화에서 함께 요청해 주세요.", "muted"));
+  }
+  return parent;
+}
+
+function homepage(data, extra) {
+  const parent = element("div");
+  if (data.status === "published") {
+    parent.append(element("p", "공개 홈페이지에 게시했습니다.", "notice"));
+    return parent;
+  }
+  const changes = section(parent, "바뀐 문구");
+  if (extra.changes?.length) {
+    facts(changes, extra.changes.map((row) => [text(row.label), text(row.value, "문구 삭제")]));
+  } else {
+    changes.append(element("p", data.dirty && !extra.changes
+      ? "문구 차이는 작업본 미리보기에서 확인해 주세요."
+      : "공개본과 다른 문구가 없습니다.", "muted"));
+  }
+  addLink(parent, "작업본 미리보기", data.previewUrl, "/tutor/academy/preview");
+  if (data.status === "needs_confirmation") {
+    const publish = section(parent, "게시 요약");
+    publish.append(element("p", text(data.summary)),
+      element("p", "게시할까요? 이 대화에서 답해 주세요.", "notice"));
+  }
+  return parent;
+}
+
+const cards = {
+  "ledger-summary": ["장부 요약", ledger],
+  attendance: ["출결", attendance],
+  grading: ["채점·학생부", grading],
+  testprep: ["TESTPREP 현황", testprep],
+  production: ["문제제작 현황", production],
+  homepage: ["홈페이지", homepage]
+};
+const [title, render] = cards[root.dataset.card];
+document.getElementById("title").textContent = title;
+document.title = "F2R 코디 · " + title;
+
+// MCP Apps UI handshake (SEP-1865, protocol 2026-01-26).
+const protocolVersion = "2026-01-26";
+const post = (payload) => window.parent.postMessage({jsonrpc: "2.0", ...payload}, "*");
+const notify = (method, params = {}) => post({method, params});
+let initialized = false;
+let openLinks = false;
+let requestId = 1;
+const pendingLinks = new Set();
+let lastHeight = 0;
+
+function addLink(parent, label, input, path) {
+  if (typeof input !== "string") return;
+  let url;
+  try {
+    url = new URL(input);
+  } catch {
+    return;
+  }
+  if (!["https://feel2real.co.kr", "https://www.feel2real.co.kr"].includes(url.origin)
+      || url.username || url.password || (path && url.pathname !== path)) return;
+  const button = element("button", label);
+  button.type = "button";
+  button.addEventListener("click", () => {
+    if (!openLinks) {
+      linkStatus.textContent = "이 앱에서 링크를 열 수 없습니다. 대화의 링크를 이용해 주세요.";
+      return;
+    }
+    linkStatus.textContent = "";
+    const id = ++requestId;
+    pendingLinks.add(id);
+    post({id, method: "ui/open-link", params: {url: url.href}});
+  });
+  parent.append(button);
+}
+
+function showUnavailable(message = "표시할 수 없음. 대화의 조회 결과를 확인해 주세요.") {
+  summary.hidden = true;
+  summary.replaceChildren();
+  linkStatus.textContent = "";
+  status.hidden = false;
+  status.textContent = message;
+}
+
+function setTheme(context) {
+  if (context?.theme === "light" || context?.theme === "dark") {
+    document.documentElement.dataset.theme = context.theme;
+  }
+}
+
+const observer = new ResizeObserver(() => {
+  const height = Math.ceil(root.getBoundingClientRect().height);
+  if (height === lastHeight) return;
+  lastHeight = height;
+  notify("ui/notifications/size-changed", {height});
+});
+
+window.addEventListener("message", ({source, data: message}) => {
+  if (source !== window.parent || message?.jsonrpc !== "2.0") return;
+  if (!initialized && message.id === 1) {
+    if (message.result?.protocolVersion !== protocolVersion) {
+      showUnavailable();
+      return;
+    }
+    initialized = true;
+    openLinks = Boolean(message.result.hostCapabilities?.openLinks);
+    setTheme(message.result.hostContext);
+    notify("ui/notifications/initialized");
+    observer.observe(root);
+  }
+  if (!initialized) return;
+  if (pendingLinks.delete(message.id) && message.error) {
+    linkStatus.textContent = "링크를 열 수 없습니다. 대화의 링크를 이용해 주세요.";
+  }
+  if (message.method === "ui/notifications/host-context-changed") setTheme(message.params);
+  if (message.method === "ui/notifications/tool-cancelled") showUnavailable("조회가 취소되었습니다.");
+  if (message.method !== "ui/notifications/tool-result") return;
+  try {
+    const result = message.params;
+    if (result.isError || Object.hasOwn(result, "error")) throw new Error("Tool result error");
+    const block = result.content?.find(({type}) => type === "text");
+    const data = JSON.parse(block?.text);
+    if (!data || typeof data !== "object" || Array.isArray(data) || Object.hasOwn(data, "error")) {
+      throw new Error("Invalid card data");
+    }
+    summary.replaceChildren(render(data, result._meta?.["f2r/card"] ?? {}));
+    linkStatus.textContent = "";
+    summary.hidden = false;
+    status.hidden = true;
+  } catch {
+    showUnavailable();
+  }
+});
+
+post({
+  id: 1, method: "ui/initialize",
+  params: {protocolVersion, appInfo: {name: "F2R 코디", version: "1.0.0"}, appCapabilities: {}}
+});

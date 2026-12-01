@@ -175,7 +175,7 @@ public class McpGateway {
   public List<Map<String, Object>> tools() {
     List<Map<String, Object>> out = new ArrayList<>();
     collectTools(out);
-    out.replaceAll(McpGateway::withTitle);
+    out.replaceAll(tool -> McpCodiApps.withResource(withTitle(tool)));
     // 운영 scope 허용 목록 밖의 서비스 도구는 노출하지 않는다(실행 시에도 grant scope가 걸러진다).
     if (oauth != null)
       out.removeIf(
@@ -947,17 +947,24 @@ public class McpGateway {
             var bundle = coord.gradingPhotos(identity.principal(), bid, args.path("gradingId").asLong());
             yield new MultiImageBlocks(bundle.meta(), bundle.images());
           }
-          case "f2r_grading_save" -> coord.gradingSave(identity.principal(), bid, args.path("gradingId").asLong(), args,
-              oauth.base());
+          case "f2r_grading_save" -> {
+            var grading = coord.gradingSaveWithCard(identity.principal(), bid, args.path("gradingId").asLong(),
+                args, oauth.base());
+            yield new McpCodiApps.Result(grading.text(), grading.card());
+          }
           case "f2r_weakness_save" -> coord.weaknessSave(identity.principal(), bid, args, oauth.base());
           case "f2r_record_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "RECORD",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
-          case "f2r_pc_task_list" -> pcTasks.getObject().list(identity.principal(),
-              args.hasNonNull("includeDone") && args.get("includeDone").asBoolean(),
-              args.hasNonNull("worker") ? text(args, "worker") : null);
+          case "f2r_pc_task_list" -> {
+            Map<String, String> stages = new LinkedHashMap<>();
+            var queue = pcTasks.getObject().list(identity.principal(),
+                args.hasNonNull("includeDone") && args.get("includeDone").asBoolean(),
+                args.hasNonNull("worker") ? text(args, "worker") : null, stages);
+            yield new McpCodiApps.Result(queue, Map.of("stages", stages));
+          }
           case "f2r_pc_task_claim" -> pcTasks.getObject().claim(identity.principal(), text(args, "jobId"), text(args, "worker"),
               text(args, "session"));
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
@@ -993,8 +1000,9 @@ public class McpGateway {
           case "academy_lms_overview" -> tools.lmsOverview(p, oauth.base());
           case "academy_lms_enrollments" -> tools.lmsEnrollments(p, args.hasNonNull("lessonId") ? args.get("lessonId").asLong() : null);
           case "academy_lms_change" -> tools.lmsChange(p, identity.grantId(), args);
-          case "academy_homepage_read" -> tools.homepageRead(p, oauth.base());
-          case "academy_homepage_publish" -> tools.homepagePublish(p, identity.grantId(), args, oauth.base());
+          case "academy_homepage_read" -> tools.withHomepageCard(p, tools.homepageRead(p, oauth.base()));
+          case "academy_homepage_publish" ->
+              tools.withHomepageCard(p, tools.homepagePublish(p, identity.grantId(), args, oauth.base()));
           default -> tools.homepageDraft(p, args, oauth.base());
         };
       } catch (IllegalArgumentException | IllegalStateException
