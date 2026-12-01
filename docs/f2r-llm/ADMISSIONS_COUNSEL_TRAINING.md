@@ -112,5 +112,5 @@ GPU 서버: `bash training/admissions/run_gpu.sh trial` → 점수 확인 → �
 - 방화벽 `f2r-llm-fw`: 22번은 관리 PC 1곳, 8080번은 홈페이지 서버(43.200.97.162)만 허용.
 - 설치: `curl -fsSL https://raw.githubusercontent.com/woori73/feel2real-buildit/<브랜치>/training/eney/setup.sh | bash` — llama.cpp 빌드, Qwen2.5-7B-Instruct Q4_K_M(공식 GGUF) 내려받기, 속도 측정, 8080번 서버, 2028 평가 앞 5문항 시간 측정.
 - 평가: `python3 -m training.eney.generate_llamacpp --input training/eney/evalsets/eval_2028.jsonl --output pred.jsonl --label base` 뒤 `counsel_eval`로 채점(GPU 실행과 같은 입력·탐욕 디코딩·768토큰). `evalsets/`는 고정 평가 세트 사본(eval 6c72a1d9, eval_2028 d1f20bd2).
-- 홈페이지: prd에서 `app.admissions.llm.primary=eney`(`ADMISSIONS_LLM_PRIMARY`), 주소 `ADMISSIONS_ENEY_BASE_URL`, 60초(`ADMISSIONS_ENEY_TIMEOUT_SECONDS`)를 넘기거나 실패하면 Meta로 한 번 넘긴다. 되돌리기는 `ADMISSIONS_LLM_PRIMARY=meta`.
+- 홈페이지: 운영은 Meta 그대로 둔다(2026-12-01 결정 — 소넷은 API 지원 전, GPT는 비교 평가 후). 에네이를 쓰려면 `ADMISSIONS_LLM_PRIMARY=eney`, 주소 `ADMISSIONS_ENEY_BASE_URL`, 60초(`ADMISSIONS_ENEY_TIMEOUT_SECONDS`)를 넘기거나 실패하면 Meta로 한 번 넘긴다. 기본값은 meta.
 - 학습 어댑터(학원 PC `training/outputs/admissions_v2/main/adapter`)는 아직 붙이지 않았다. 지금은 학습 전 기본 모델이다.

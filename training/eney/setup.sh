@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 에네이 CPU(4코어·16GB, Ubuntu 22.04)에서 입시상담 모델 속도·정답률을 재는 실험 (2026-12-01). 홈페이지 입시상담도 이 서버를 1순위로 쓰고, 실패·지연 시 Meta로 넘어간다.
+# 에네이 CPU(4코어·16GB, Ubuntu 22.04)에서 입시상담 모델 속도·정답률을 재는 실험 (2026-12-01). 운영 홈페이지는 Meta 그대로이고, ADMISSIONS_LLM_PRIMARY=eney일 때만 이 서버를 쓴다.
 # 사용: curl -fsSL https://raw.githubusercontent.com/woori73/feel2real-buildit/exp/eney-cpu-llm/training/eney/setup.sh | bash
 # 결과: ~/f2r-eney/results/ (속도 측정 bench.txt, 예측 pred_*.jsonl, 채점 *.score.json)
 set -euo pipefail
