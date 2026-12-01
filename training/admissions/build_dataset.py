@@ -105,6 +105,8 @@ def polite(text):
     """자료의 '-다.' 문장 끝을 상담 말투 '-습니다/-ㅂ니다'로 바꾼다. 숫자·고유명사는 건드리지 않는다."""
     def repl(m):
         stem, tail = m.group(1), m.group(2)
+        if stem.endswith("니"):          # 이미 '-니다'(입니다·합니다)면 그대로 — '입닙니다' 방지(2026-12-01)
+            return stem + "다" + tail
         if stem.endswith("는") and len(stem) >= 2 and _jong(stem[-2]) is not None:  # 적는다 → 적습니다
             return stem[:-1] + "습니다" + tail
         last = stem[-1]
@@ -134,7 +136,16 @@ def load(seed_dir):
             "types": [t for t in univ["ipsi_admission_types"] if t.get("academic_year") == 2027 and t["university_code"] in names],
             "official": reform["official_knowledge"],
             "youtube": [y for y in univ.get("youtube_knowledge", []) if str(y.get("academic_year")) == "2028"]
-            + reform.get("youtube_knowledge", [])}
+            + reform.get("youtube_knowledge", []),
+            # 대학별 2028 시행계획(2026-11-24 수집). 학습 행에만 쓰고 평가 세트에는 넣지 않는다(평가 세트 고정).
+            "univ2028": _univ2028(seed_dir)}
+
+
+def _univ2028(seed_dir):
+    path = Path(seed_dir) / "reform_2028/ipsi_seed_univ_2028_plans.json"
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(encoding="utf-8")).get("official_knowledge", [])
 
 
 def schedule_text(s, data):
@@ -555,6 +566,70 @@ def make_official_eval(b, kid, q, facts, rid):
     return row(rid, q, chunks, "K-" + kid, "reform_2028", {"facts": facts, "cite": [gid], "abstain": False})
 
 
+# 학습 행 수(v3, 2026-12-01: Kanana-2 3B 학습을 앞두고 학습 자료를 816쌍에서 늘림. 평가 세트는 그대로).
+TRAIN_SIZES = {"schedule": 300, "trap_date": 80, "count": 150, "trap_count": 80, "guarantee": 80, "minimum": 120,
+               "method": 100, "no_data": 120, "no_data_2028": 120}
+ASKERS = ["", "예비 고1 학부모인데요, ", "중학생인데 궁금해서요. ", "현 고1 학부모입니다. ", "고2 학생인데요, "]
+
+
+def univ_short(title):
+    return re.sub(r"(대학교|대학)\s.*$", r"\1", title).strip()
+
+
+def polite_note(text):
+    """수집 메모체('적용함.', '없음', '바뀜.')를 상담 말투로 바꾼 뒤 '-다.' 문장도 바꾼다."""
+    text = re.sub(r"([가-힣])함(?=[.,)'’]|$)", r"\1합니다", text)
+    text = re.sub(r"됨(?=[.,)'’]|$)", "됩니다", text)
+    text = re.sub(r"바뀜(?=[.,)'’]|$)", "바뀝니다", text)
+    text = re.sub(r"(않|없|있|였|었|했)음(?=[.,)'’]|$)", r"\1습니다", text)
+    keep = "\u0000"
+    return polite(text.replace("니다.", keep)).replace(keep, "니다.")  # 이미 '-니다.'인 문장은 그대로
+
+
+def make_univ2028(b, k, rid, variant):
+    """대학별 2028 시행계획 항목 → 그 대학 질문에 해당 항목만 인용해 답한다(다른 대학 항목 2개를 헷갈리는 자료로 섞음)."""
+    rng, pool = b.rng, b.data["univ2028"]
+    univ = univ_short(k["title"])
+    others = [x for x in pool if univ_short(x["title"]) != univ]
+    texts = [k["title"] + " — " + k["content"]] + [x["title"] + " — " + x["content"] for x in rng.sample(others, 2)]
+    order = list(range(3))
+    rng.shuffle(order)
+    chunks = [{"id": f"s{pos}", "text": texts[idx]} for pos, idx in enumerate(order, start=1)]
+    gid = f"s{order.index(0) + 1}"
+    topic = re.sub(r"^.*?2028학년도\s*", "", k["title"]).strip() or "전형"
+    ga = "이" if _jong(topic[-1]) else "가"
+    q = [f"{univ} 2028학년도 {topic} 알려 주세요.", f"현 고2인데 {short(univ)} {topic}{ga} 어떻게 되나요?",
+         f"{short(univ)} 2028 입시에서 {topic} 정리해 주세요."][variant % 3]
+    sentences = [x.strip() for x in re.split(r"(?<=[.])\s+(?=[^\d\s])", k["content"]) if x.strip()]
+    if len(sentences) > 1 and (sentences[0].endswith("기준.") or "언론 보도 기준" in sentences[0]):
+        sentences = sentences[1:]  # '…시행계획 기준.'은 첫 줄·주의 문장에서 말한다
+    body = polite_note(" ".join(sentences[:3])) + f" [{gid}]"
+    press = "언론 보도 기준" in k["content"]
+    caveat = ("이 내용은 대학 원문이 아니라 언론 보도를 정리한 것이라, 대학 모집요강에서 꼭 확인해 주세요."
+              if press else "시행계획 기준이라 2028학년도 모집요강에서 세부 내용이 바뀔 수 있습니다.")
+    out = "\n\n".join([f"질문하신 내용은 {univ} 2028학년도(현 고2가 치르는 입시) {topic}입니다.", body, caveat,
+                        f"다음에 할 일: {univ} 입학처의 2028학년도 모집요강이 나오면 지원할 전형을 다시 확인해 주세요."])
+    gold = {"facts": [], "cite": [gid], "abstain": False}
+    return row(rid, q, chunks, "U-" + k["id"], "univ_2028", gold, out, "train")
+
+
+def make_univ2028_absent(b, k, rid):
+    """물은 대학의 2028 자료가 검색 결과에 없고 다른 대학 자료만 있을 때 → 다른 대학 내용을 옮기지 않고 없다고 답한다."""
+    rng, pool = b.rng, b.data["univ2028"]
+    univ = univ_short(k["title"])
+    others = [x for x in pool if univ_short(x["title"]) != univ]
+    texts = [x["title"] + " — " + x["content"] for x in rng.sample(others, 3)]
+    chunks = [{"id": f"s{i}", "text": t} for i, t in enumerate(texts, start=1)]
+    topic = re.sub(r"^.*?2028학년도\s*", "", k["title"]).strip() or "전형"
+    q = rng.choice([f"{univ} 2028학년도 {topic} 알려 주세요.", f"{short(univ)} 2028 {topic} 궁금해요."])
+    out = "\n\n".join([f"질문하신 내용은 {univ} 2028학년도 {topic}입니다.",
+                        f"받은 자료에는 다른 대학의 2028학년도 내용만 있고 {univ} 자료는 없습니다. "
+                        "다른 대학 내용을 옮겨 말씀드리면 틀릴 수 있어 추측하지 않겠습니다.",
+                        f"다음에 할 일: {univ} 입학처의 2028학년도 대학입학전형 시행계획이나 모집요강에서 직접 확인해 주세요."])
+    gold = {"facts": [], "cite": [], "abstain": True}
+    return row(rid, q, chunks, "U-" + k["id"], "univ_2028_no_data", gold, out, "train")
+
+
 def build(data, eval_universities=40, seed=SEED, train_qa=TRAIN_QA):
     rng = random.Random(seed)
     b = Builder(data, rng)
@@ -611,26 +686,27 @@ def build(data, eval_universities=40, seed=SEED, train_qa=TRAIN_QA):
     methods = [t for t in data["types"] if t["university_code"] in train_univ and t.get("student_record_method")]
     rng.shuffle(methods)
     # 2028학년도 이후 상담이 중심이므로 올해(2027) 대학별 일정·인원 행은 줄이고 2028 제도 행을 늘린다(2026-11-22 대표).
-    for i, s in enumerate(ts[:175]):
+    for i, s in enumerate(ts[:TRAIN_SIZES["schedule"]]):
         tr.append(make_schedule(b, s, f"tr-sch-{i:04d}", "train"))
-    trap_ts = [s for s in ts[175:] if re.search(r"\d{1,2}\.\s*\d{1,2}\.?\s*\(", s["date"])]
-    for i, s in enumerate(trap_ts[:40]):
+    trap_ts = [s for s in ts[TRAIN_SIZES["schedule"]:] if re.search(r"\d{1,2}\.\s*\d{1,2}\.?\s*\(", s["date"])]
+    for i, s in enumerate(trap_ts[:TRAIN_SIZES["trap_date"]]):
         tr.append(make_schedule(b, s, f"tr-trd-{i:04d}", "train", trap=True))
-    for i, t in enumerate(tc[:80]):
+    nc, ntc, ng = TRAIN_SIZES["count"], TRAIN_SIZES["trap_count"], TRAIN_SIZES["guarantee"]
+    for i, t in enumerate(tc[:nc]):
         tr.append(make_count(b, t, f"tr-cnt-{i:04d}", "train"))
-    for i, t in enumerate(tc[80:120]):
+    for i, t in enumerate(tc[nc:nc + ntc]):
         tr.append(make_count(b, t, f"tr-trc-{i:04d}", "train", trap=True))
-    for i, t in enumerate(tc[120:160]):
+    for i, t in enumerate(tc[nc + ntc:nc + ntc + ng]):
         tr.append(make_guarantee(b, t, f"tr-gua-{i:04d}", "train"))
-    for i, t in enumerate(tm[:60]):
+    for i, t in enumerate(tm[:TRAIN_SIZES["minimum"]]):
         tr.append(make_minimum(b, t, f"tr-min-{i:04d}", "train"))
-    for i, t in enumerate(methods[:50]):
+    for i, t in enumerate(methods[:TRAIN_SIZES["method"]]):
         tr.append(make_method(b, t, f"tr-met-{i:04d}"))
-    for i in range(60):
+    for i in range(TRAIN_SIZES["no_data"]):
         tr.append(make_no_data(b, rng.choice(train_univ), f"tr-nod-{i:04d}", "train"))
     train_items = [k for k in data["official"] if k["id"] not in HELD_OUT_2028]
     if len(train_items) >= 3:
-        for i in range(60):
+        for i in range(TRAIN_SIZES["no_data_2028"]):
             tr.append(make_no_data_2028(b, rng.choice(TRAIN_2028_NO_DATA), train_items, f"tr-n28-{i:04d}", "train"))
     for i, k in enumerate([k for k in data["official"] if k["id"] not in HELD_OUT_2028]):
         tr.append(make_knowledge(b, k, f"tr-kno-{i:04d}"))
@@ -639,12 +715,17 @@ def build(data, eval_universities=40, seed=SEED, train_qa=TRAIN_QA):
         tr.append(make_youtube_analysis(b, k, f"tr-yt-{i:04d}") if structured else make_knowledge(b, k, f"tr-yt-{i:04d}", youtube=True))
     have = {x["id"] for x in data["official"]}
     # 같은 사실을 학부모·학생이 묻는 말투로 세 번씩(질문 그대로, 학부모 상황, 학생 상황) 만든다.
-    asker = ["", "예비 고1 학부모인데요, ", "중학생인데 궁금해서요. "]
+    asker = ASKERS
     n = 0
     for kid, q, facts in [t for t in train_qa if t[0] in have]:
         for prefix in asker:
             tr.append(make_official_train(b, kid, prefix + q, facts, f"tr-kqa-{n:04d}"))
             n += 1
+    # 대학별 2028 시행계획: 항목마다 질문 2개(말투 다르게) + 그 대학 자료가 빠진 검색 결과에서 없다고 답하기 1개.
+    for i, k in enumerate(data.get("univ2028", [])):
+        tr.append(make_univ2028(b, k, f"tr-u28-{2 * i:04d}", i))
+        tr.append(make_univ2028(b, k, f"tr-u28-{2 * i + 1:04d}", i + 1))
+        tr.append(make_univ2028_absent(b, k, f"tr-u28n-{i:04d}"))
     return ev, tr
 
 
