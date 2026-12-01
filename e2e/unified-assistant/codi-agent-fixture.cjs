@@ -5,10 +5,11 @@ const root = path.resolve(__dirname, '../../src/main/resources');
 const origin = 'http://localhost:8080';
 async function open(page, options = {}) {
   const calls = [], general = [], cached = new Map();
-  let rows = 0, count = 2, cancelled = false, selected = 'a', lost = false, kind = options.grading ? 'GRADING' : options.notice ? 'NOTICE' : 'ATTENDANCE';
+  let rows = 0, count = 2, cancelled = false, selected = 'a', lost = false, kind = options.ledger ? 'TUITION' : options.grading ? 'GRADING' : options.notice ? 'NOTICE' : 'ATTENDANCE';
   let release; const held = new Promise(resolve => { release = resolve; });
   const token = '03bfd18c-7d0e-4b91-b8be-4b68d2f694ea';
-  const summary = () => kind === 'GRADING' ? '김○수 · 3학년 · B반 · 영어\n틀린 문항\n2번 · 문법 · 주어·동사 불일치'
+  const summary = () => kind === 'TUITION' ? '가명 B학원\n김○수 · 2026-12 수강료 납부 200,000원\n3학년 · B반\n납부일 2026-12-01'
+    : kind === 'GRADING' ? '김○수 · 3학년 · B반 · 영어\n틀린 문항\n2번 · 문법 · 주어·동사 불일치'
     : kind === 'NOTICE' ? '금요일 휴원 안내\n금요일은 휴원합니다.' : '김○수 · ' + (selected === 'b' ? '3학년 · B반' : '2학년 · A반') + '\n결석 · 2026-11-29T15:00 (한국 시간)';
   const card = status => ({ id:'draft-one', type:kind, summary:summary(), choices:[], status, undoable:kind === 'ATTENDANCE' && status === 'completed' });
   const choices = business => ({ id:business ? 'choose-business' : 'choose-student', type:business ? 'SELECT_BUSINESS' : 'SELECT_STUDENT',
@@ -34,13 +35,17 @@ async function open(page, options = {}) {
       let answer = { conversationId:token, message:'승인 전 · 아직 기록하지 않았습니다.', cards:[] };
       if (data.message) {
         if (options.notice || data.message.includes('안내문')) kind = 'NOTICE';
-        if (kind === 'NOTICE' || options.single) answer.cards = [card('review_required')];
+        if (kind === 'TUITION' && data.message.includes('손익')) {
+          answer.message = '요청하신 장부를 조회했습니다.';
+          answer.cards = [{ id:'ledger-read', type:'LEDGER', summary:'수강료 수납 50% · 미완납 1건\n순손익 90,000원', status:'read' }];
+        } else if (kind === 'NOTICE' || options.single) answer.cards = [card('review_required')];
         else answer.cards = [choices(options.businesses)];
       } else if (data.action.type === 'SELECT_BUSINESS') answer.cards = [choices(false)];
       else if (data.action.type === 'SELECT_STUDENT') { selected = data.action.choiceId; answer.cards = [card('review_required')]; }
       else if (data.action.type === 'APPROVE') {
         if (rows === 0) { rows = 1; if (kind === 'NOTICE') count++; }
-        answer.message = options.duplicate ? '같은 날짜 출결이 이미 있어 추가 기록하지 않았습니다.' : kind === 'NOTICE' ? '승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.' : kind === 'GRADING' ? '승인한 채점을 학생부에 저장했습니다.' : '출결을 기록했습니다.';
+        answer.message = options.duplicate ? '같은 날짜 출결이 이미 있어 추가 기록하지 않았습니다.' : kind === 'NOTICE' ? '승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.' : kind === 'GRADING' ? '승인한 채점을 학생부에 저장했습니다.'
+          : kind === 'TUITION' ? '승인한 수강료 내역을 기록했습니다.' : '출결을 기록했습니다.';
         answer.cards = [card(options.duplicate ? 'ALREADY_RECORDED' : 'completed')];
         if (kind === 'NOTICE') answer.monthlyConfirmed = count;
       } else if (data.action.type === 'UNDO') { cancelled = true; answer.message = '출결 기록을 취소했습니다.'; answer.cards = [card('cancelled')]; }

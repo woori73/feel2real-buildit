@@ -5815,7 +5815,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
 - 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.
-- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
+- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, 장부 도구 3개(아래), `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
 - 검색에서 여러 사업체·학생이 나오면 루프를 멈추고 사람의 후보 버튼을 요구한다. 모델이 올바른 학생 ID를 알아도 직접 선택할 수 없다. 선택된 학생의 서버 보관 studentRef를 기존 P1-A 검증에 전달한다.
 - 출결 도구는 기존 DashboardAttendanceService의 draft/confirm/undo·권한·쓰기 스위치·planHash·중복 잠금·10분 superseded 취소를 재사용한다. 안내문 도구는 승인 전 메모리에만 초안을 보관한다. APPROVE 행동과 일치하는 카드만 기존 ParentNoticeService DASHBOARD 저장·Phase 1 계량으로 확정한다. 안내문 saveForAcademy·monthlyConfirmedForAcademy는 저장/조회 시점의 기본 학원도 대화 범위와 대조하여 모델 응답 중 학원 변경을 거절한다. 모델이 confirm/undo를 임의 호출하거나 다른 카드 ID를 대입하면 쓰기 없이 거절한다. 승인 후 모델을 다시 호출하지 않고 실제 서버 결과를 표시한다.
 - 새 문장은 이전 미승인 카드·학생·사업체 선택을 무효화한다. 다사업체의 새 출결 업무는 사업체도 다시 직접 선택하며 승인 카드에 그 이름을 표시한다. 모든 행동과 재시도에 현재 사용자·역할·기본 학원 소유를 재확인한다. 다른 계정·학원·일반 대화 토큰은 410이다.
@@ -5828,6 +5828,13 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - 원장과 사업체 권한을 확인하고 이름 검색은 F2R 내부에서만 한다. 후보가 여러 개면 기존 선택 카드로 확인한다. 선택 대기 사진은 메모리에서 최대 5분, 서버 전체 16건까지 보관한다. 원본·파일명·사진을 학생부와 업무 도구 이력에 저장하지 않는다. 재시도는 사진 지문도 비교한다.
 - Claude Vision에는 사진 메타데이터를 지운 이미지와 필요한 내신 정답 후보만 전달한다. 정답지 → 정확히 일치하는 공개 디지털 내신 Wiki 정답 → 직접 풀이 순으로 대조한다. 수집한 오답의 번호·유형·이유를 표시하고, 판독이 어려운 번호와 미확정 점수는 확정하지 않는다. 이미지 마지막 블록에 `cache_control: ephemeral`을 적용한다.
 - 응답 카드 `type=GRADING`은 승인 전 미기록이다. 기존 `APPROVE` 버튼으로만 채점과 약점을 저장하며, 그때 학원·사업체·학생 선택을 재확인한다. 같은 채점 사건, 동시 승인 및 동일 요청의 재시도는 기존 사건 유니크 경로를 통해 중복 기록하지 않는다. 새 사진 또는 새 요청은 기존 미승인 카드를 무효화한다. 정정은 학생부 화면에서 한다.
+
+### 코디 학원 업무 수납·장부
+
+- `f2r_tuition_status`는 월별 수납률·미완납 건수·청구/납부/잔액을 조회한다. `f2r_ledger_summary`는 기존 장부의 수입·비용·순손익을 조회한다. 둘 다 요청하면 `f2r_tuition_status`의 `includeProfit=true`를 사용한다. 읽기 결과는 `LEDGER` 카드(`status=read`)로 표시한다. 사업체가 여럿이면 원장이 버튼으로 선택한다.
+- `f2r_tuition_change`의 `BILL`은 금액을 지정한 월 수강료 청구 초안, `PAY`는 이미 받은 납부 초안이다. `month`는 `YYYY-MM` 또는 현재 한국 시간 연도의 `MM`이며 미지정 시 이번 달이다. 납부일 미지정 시 한국 시간의 오늘을 쓰고 금액 미지정 시 해당 청구의 잔액을 표시한다.
+- 학생 검색과 가린 후보 선택을 거쳐 `TUITION` 카드(`status=review_required`)에 월·항목·금액을 표시한다. `APPROVE`에서 학원·사업체·학생·금액을 다시 확인하고 기존 수납 원장에 저장한다. 청구는 사업체·학생·월로 중복을 막는다. 같은 사업체·학생·월·납부일·금액의 코디 납부 재요청은 기존 기록으로 처리한다. 다른 금액이나 날짜로 이미 승인된 카드의 내용을 바꿀 수 없다.
+- 학원 업무 안에서 조회와 승인 후 기록만 제공한다. 결제·송금·수납 삭제 도구를 제공하지 않는다. 수납 내역과 원장 요청을 자유대화로 보내지 않는다.
 
 ### 일반 가입 이메일 필수(2026-11-30)
 

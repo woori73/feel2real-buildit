@@ -433,6 +433,9 @@ public class CoordinatorService {
   Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
     LocalDateTime now = LocalDateTime.now(clock);
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
+    if ("DASHBOARD".equals(j.getSource()) && CoordTuitionActions.KINDS.contains(j.getKind())) {
+      throw new IllegalStateException("코디 앱 수강료 기록은 수납 화면에서 확인해 주세요.");
+    }
     if ("WEAKNESS_SAVE".equals(j.getKind())) throw new IllegalStateException("약점 정리는 학생부 화면에서 수정해 주세요.");
     if (now.isAfter(j.getUpdatedAt().plusMinutes(UNDO_MINUTES))) {
       throw new IllegalStateException("기록한 지 " + UNDO_MINUTES + "분이 지나 대화창에서 취소할 수 없습니다. 출결부에서 정정해 주세요.");
@@ -462,6 +465,10 @@ public class CoordinatorService {
 
   void confirmDashboardGrading(AuthenticatedPrincipal p, CoordJob job, String hash) {
     execute(p, job, hash, "DASHBOARD", "앱 채점 승인", "코디 앱 채점 승인");
+  }
+
+  void confirmDashboardTuition(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 수강료 승인", "코디 앱 수강료 승인");
   }
 
   /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
