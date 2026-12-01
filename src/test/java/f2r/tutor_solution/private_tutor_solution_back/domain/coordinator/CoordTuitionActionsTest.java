@@ -35,6 +35,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+@SuppressWarnings("unchecked")
 @DisplayName("CoordTuitionActions — 수강료 말 명령 조회·청구·납부·되돌리기")
 class CoordTuitionActionsTest {
 
@@ -225,5 +226,43 @@ class CoordTuitionActionsTest {
     // then
     assertThat(out).containsEntry("from", "2026-11-01").containsEntry("netIncome", 300000L);
     assertThat(out.get("topExpense").toString()).startsWith("[{account=급여");
+  }
+
+  @Test
+  @DisplayName("given 관리 화면으로 저장만 하고 분개 안 한 거래 when 요약 then unposted 건수·금액과 손익 미반영 안내")
+  void ledgerSummaryReportsUnposted() {
+    // given
+    var transactions = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
+    actions.setTransactions(transactions);
+    when(financial.incomeStatement(3L, TODAY.withDayOfMonth(1), TODAY)).thenReturn(new EasyFinancialStatementService.IncomeStatement(
+        List.of(), List.of(), 0, 0, 0, true));
+    when(transactions.unpostedSummary(3L, TODAY.withDayOfMonth(1), TODAY,
+        f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalStatus.POSTED))
+        .thenReturn(List.<Object[]>of(new Object[] {45L, 4174256L}));
+
+    // when
+    Map<String, Object> out = actions.ledgerSummary(3L, null, null);
+
+    // then
+    var unposted = (Map<String, Object>) out.get("unposted");
+    assertThat(unposted).containsEntry("count", 45L).containsEntry("total", 4174256L);
+    assertThat((String) unposted.get("message")).contains("45건").contains("4,174,256원").contains("분개");
+  }
+
+  @Test
+  @DisplayName("given 미분개 거래 없음 when 요약 then unposted를 붙이지 않는다")
+  void ledgerSummaryWithoutUnposted() {
+    // given
+    var transactions = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
+    actions.setTransactions(transactions);
+    when(financial.incomeStatement(3L, TODAY.withDayOfMonth(1), TODAY)).thenReturn(new EasyFinancialStatementService.IncomeStatement(
+        List.of(), List.of(), 0, 0, 0, true));
+    when(transactions.unpostedSummary(any(), any(), any(), any())).thenReturn(List.<Object[]>of(new Object[] {0L, 0L}));
+
+    // when
+    Map<String, Object> out = actions.ledgerSummary(3L, null, null);
+
+    // then
+    assertThat(out).doesNotContainKey("unposted");
   }
 }

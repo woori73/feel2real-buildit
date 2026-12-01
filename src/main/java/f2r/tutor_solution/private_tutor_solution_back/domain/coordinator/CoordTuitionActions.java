@@ -6,7 +6,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyPaymen
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyPaymentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTuitionPayment;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyFinancialStatementService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTuitionService;
@@ -51,6 +53,13 @@ public class CoordTuitionActions implements CoordActions {
   private final CoordStudentIdentity identities;
   private final EasyFinancialStatementService financial;
   private final Clock clock;
+  /** 미분개 거래 세기(없으면 생략). 관리 화면으로 넣고 아직 분개하지 않은 거래가 손익에서 빠졌음을 알린다. */
+  private EasyTransactionRepository transactions;
+
+  @Autowired(required = false)
+  void setTransactions(EasyTransactionRepository transactions) {
+    this.transactions = transactions;
+  }
 
   @Autowired
   public CoordTuitionActions(EasyTuitionService tuition, EasyTuitionPaymentRepository payments,
@@ -136,6 +145,16 @@ public class CoordTuitionActions implements CoordActions {
     out.put("topRevenue", top(is.revenueLines()));
     out.put("topExpense", top(is.expenseLines()));
     out.put("note", "장부(분개) 기준 손익입니다. 수강료 수납 원장과 시점이 다를 수 있습니다.");
+    if (transactions != null) {
+      List<Object[]> rows = transactions.unpostedSummary(bid, f, t, EasyJournalStatus.POSTED);
+      long count = rows.isEmpty() || rows.get(0)[0] == null ? 0 : ((Number) rows.get(0)[0]).longValue();
+      if (count > 0) {
+        long total = ((Number) rows.get(0)[1]).longValue();
+        out.put("unposted", Map.of("count", count, "total", total,
+            "message", "저장은 됐지만 아직 장부에 기입(분개)하지 않은 거래 " + count + "건(" + won(total)
+                + ")이 있어 위 손익에 들어가지 않았습니다. 겹치는 직접 입력분을 확인한 뒤 거래 관리 화면에서 분개하면 반영됩니다."));
+      }
+    }
     return out;
   }
 

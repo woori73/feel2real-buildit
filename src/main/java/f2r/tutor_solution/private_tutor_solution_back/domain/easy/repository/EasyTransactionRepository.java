@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalStatus;
 import jakarta.persistence.LockModeType;
 
 public interface EasyTransactionRepository extends JpaRepository<EasyTransaction, Long> {
@@ -37,4 +40,13 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
    */
   List<EasyTransaction> findByBusiness_BusinessIdAndDirectionAndCounterparty(
       Long businessId, EasyTxnDirection direction, String counterparty);
+
+  /**
+   * 기간 안에 저장됐지만 아직 장부에 기입(유효 분개)되지 않은 거래: [건수, 금액 합계]. 손익 요약에 안 잡히는 거래를 알리려고 센다.
+   */
+  @Query("select count(t), coalesce(sum(t.amount), 0) from EasyTransaction t"
+      + " where t.business.businessId = :bid and t.occurredOn between :from and :to"
+      + " and not exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
+  List<Object[]> unpostedSummary(@Param("bid") Long businessId, @Param("from") LocalDate from,
+      @Param("to") LocalDate to, @Param("posted") EasyJournalStatus posted);
 }
