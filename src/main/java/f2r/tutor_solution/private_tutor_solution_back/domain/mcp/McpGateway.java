@@ -58,6 +58,27 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<ParentNoticeService> parentNotices;
 
+  /** 입시상담 근거 검색(읽기 전용, 공개 입시 자료). 답은 연결한 AI가 근거로만 쓴다 — 서버는 LLM을 부르지 않는다. */
+  static final String ADMISSIONS_SEARCH = "admissions_search";
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService> admissionsChat;
+
+  /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
+  static final Map<String, String> TOOL_TITLES = Map.ofEntries(
+      Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
+      Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
+      Map.entry("f2r_pc_task_list", "문제제작 현황"),
+      Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
+      Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
+      Map.entry("f2r_pc_task_stage", "문제제작 — 단계 보고"),
+      Map.entry("f2r_pc_task_exam_submit", "문제제작 — 디지털 시험 묶음 제출"),
+      Map.entry("f2r_pc_task_exam_read", "문제제작 — 시험 묶음 읽기(검수)"),
+      Map.entry("f2r_pc_task_review", "문제제작 — 검수 결과 남기기"),
+      Map.entry("f2r_pc_task_finish", "문제제작 — 완료 처리"),
+      Map.entry("f2r_pc_task_publish", "문제제작 — 게시 승인"),
+      Map.entry("f2r_pc_task_cancel", "문제제작 — 요청 취소"));
+
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
   static final String LIST_PARENT_NOTICE_DRAFTS = "list_parent_notice_drafts";
@@ -139,6 +160,7 @@ public class McpGateway {
   public List<Map<String, Object>> tools() {
     List<Map<String, Object>> out = new ArrayList<>();
     collectTools(out);
+    out.replaceAll(McpGateway::withTitle);
     // 운영 scope 허용 목록 밖의 서비스 도구는 노출하지 않는다(실행 시에도 grant scope가 걸러진다).
     if (oauth != null)
       out.removeIf(
@@ -178,6 +200,14 @@ public class McpGateway {
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
         .toList();
+  }
+
+  static Map<String, Object> withTitle(Map<String, Object> tool) {
+    String title = TOOL_TITLES.get(tool.get("name"));
+    if (title == null) return tool;
+    var titled = new LinkedHashMap<>(tool);
+    titled.put("title", title);
+    return titled;
   }
 
   private void collectTools(List<Map<String, Object>> out) {
@@ -583,8 +613,14 @@ public class McpGateway {
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
             + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없을 때 내신 Wiki 자료와 함께 대조에 씁니다.",
         Map.of("examCode", string(), "query", string()), List.of()));
+    out.add(tool(ADMISSIONS_SEARCH,
+        "입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"
+            + " F2R 입시 DB의 공식 근거를 찾아 줍니다. 답은 이 결과로만 쓰세요: message가 있으면 그 안내를 그대로 전하고(합격 판단 요청·미수집·미발표 등),"
+            + " 없으면 evidence만 근거로 answerRules를 지켜 답한 뒤 sources를 출처로 밝힙니다. notes가 있으면 함께 반영하세요."
+            + " 근거에 없는 숫자·날짜·대학명을 만들지 말고 합격 가능성은 판단하지 않습니다. academicYear(2027·2028)는 질문에 학년도가 없을 때만.",
+        Map.of("question", string(), "academicYear", integer(2027, 2028)), List.of("question")));
     out.add(writeTool("f2r_pc_task_request",
-        "학습지·예상문제 등 제작 작업 맡기기(대기열에 올림, 바로 실행 안 함). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER."
+        "문제제작 맡기기: 학습지·예상문제 등 제작 작업을 대기열에 올립니다(바로 실행 안 함 — 클라우드 제작 세션이 순서대로 처리). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER."
             + " school·grade·year·semester·exam(내신 Wiki 시험), count(문항 수), instructions(원장님 지시), modelFrom(모델로 삼을 다른 시험"
             + " {school,grade,year,semester,exam}). preferredWorker 기본은 CLOUD(클라우드가 바로 처리)."
             + " 「학원 PC에 맡겨줘」면 ACADEMY_PC(집 노트북은 HOME_LAPTOP) — 그 기기가 먼저, waitMinutes(기본 30) 안에 안 가져가면 다른 기기"
@@ -594,7 +630,9 @@ public class McpGateway {
             + " ranges(시험 범위 쪽수 구간 여러 개, 예 [\"12~45\",\"72~83\",\"92~115\"])·pastExamRef(기출 자료 위치)·scopeRef(시험범위 자료 위치)·"
             + "itemLabels(PAST_ELEMENT 기출 평가 요소 기반·SCOPE_LINKED 시험 범위 연계·CONCEPT 개념 연습)를 함께 담습니다."
             + " 수능·공인시험(CSAT·IBT·SAT·TOEIC)은 school·grade·year 없이 맡길 수 있습니다. 기출에서는 평가 요소·사고 과정·오개념만 읽고"
-            + " 지문·보기·선지·해설은 새로 씁니다(다른 회사 지문·문항·그림은 싣지 않음).",
+            + " 지문·보기·선지·해설은 새로 씁니다(다른 회사 지문·문항·그림은 싣지 않음)."
+            + " deliverTo(선택): 완성 파일 링크를 받을 이메일 — 사용자가 말한 주소만, 없으면 계정 이메일로 갑니다."
+            + " 완성되면 f2r_pc_task_list(includeDone=true)의 result.downloads로 폰에서 바로 내려받을 수 있습니다.",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("type", string()), Map.entry("school", string()),
             Map.entry("grade", string()), Map.entry("year", integer(2000, 2100)), Map.entry("semester", string()),
             Map.entry("exam", string()), Map.entry("count", integer(1, 200)), Map.entry("instructions", string()),
@@ -603,10 +641,11 @@ public class McpGateway {
             Map.entry("preferredWorker", string()), Map.entry("waitMinutes", integer(0, 1440)),
             Map.entry("publishDigital", Map.of("type", "boolean")), Map.entry("track", string()),
             Map.entry("ranges", Map.of("type", "array", "items", string())), Map.entry("pastExamRef", string()),
-            Map.entry("scopeRef", string()), Map.entry("itemLabels", Map.of("type", "array", "items", string()))),
+            Map.entry("scopeRef", string()), Map.entry("itemLabels", Map.of("type", "array", "items", string())),
+            Map.entry("deliverTo", string())),
         List.of("requestId", "type")));
     out.add(tool("f2r_pc_task_list",
-        "PC 작업 대기열: open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
+        "문제제작 현황(제작 대기열): open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
             + " includeDone=true면 최근 끝난 작업도.",
         Map.of("worker", string(), "includeDone", Map.of("type", "boolean")), List.of()));
     out.add(writeTool("f2r_pc_task_claim",
@@ -644,8 +683,11 @@ public class McpGateway {
                 "logo", Map.of("type", "boolean"), "original", Map.of("type", "boolean")))),
         List.of("jobId", "reviewer", "briefHash", "verdict")));
     out.add(writeTool("f2r_pc_task_finish",
-        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 3곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목).",
-        Map.of("jobId", string(), "outcome", string(), "summary", string(), "wikiRef", string()), List.of("jobId", "summary")));
+        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 3곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목),"
+            + " downloads=[{label, url}](완성 PDF·HWP의 https://feel2real.co.kr/ 링크, 최대 10개). DONE이면 요청자 이메일로 요약·링크를 보내고 결과 delivery에 발송 여부를 남깁니다.",
+        Map.of("jobId", string(), "outcome", string(), "summary", string(), "wikiRef", string(),
+            "downloads", Map.of("type", "array", "items", Map.of("type", "object", "properties",
+                Map.of("label", string(), "url", string())))), List.of("jobId", "summary")));
     out.add(writeTool("f2r_pc_task_publish",
         "(원장님 대화용) 완료된 제작 작업을 게시 승인합니다 — 제작 현황판 「게시 승인」과 같습니다. 시험 묶음이 있으면 학생 풀이 페이지에 바로 올라갑니다."
             + " confirm_token 없이 부르면 올리지 않고 summary·confirm_token을 줍니다 — summary를 원장님께 보여 주고 이 대화에서 분명히 동의하면"
@@ -807,6 +849,13 @@ public class McpGateway {
               if (value.isTextual() && value.asText().length() > maximum)
                 throw McpOAuth.error(400, "argument_too_long");
             });
+    if (ADMISSIONS_SEARCH.equals(name)) {
+      rate.check("admissions:" + identity.grantId(), 30);
+      var admissions = admissionsChat == null ? null : admissionsChat.getIfAvailable();
+      if (admissions == null) throw McpOAuth.error(503, "admissions_unavailable");
+      return admissionsResult(admissions.retrieve(text(args, "question"),
+          args.hasNonNull("academicYear") ? args.get("academicYear").asInt() : null));
+    }
     if (CAFE_TOOLS.contains(name)) {
       if (!identity.scopes().contains(McpOAuth.CAFE_WRITE) || !"ADMIN".equals(identity.principal().role()))
         throw McpOAuth.error(403, "cafe_admin_consent_required");
@@ -1249,6 +1298,25 @@ public class McpGateway {
       default:
         throw McpOAuth.error(400, "unknown_tool");
     }
+  }
+
+  static Map<String, Object> admissionsResult(
+      f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService.Retrieval r) {
+    var out = new LinkedHashMap<String, Object>();
+    out.put("ok", r.ok());
+    if (r.message() != null) out.put("message", r.message());
+    if (r.academicYear() != null) out.put("academicYear", r.academicYear());
+    if (!r.evidence().isBlank()) out.put("evidence", r.evidence());
+    if (!r.notes().isBlank()) out.put("notes", r.notes());
+    out.put("sources", r.sources().stream().map(src -> {
+      var m = new LinkedHashMap<String, Object>();
+      m.put("kind", src.kind());
+      m.put("title", src.title());
+      if (src.url() != null) m.put("url", src.url());
+      return m;
+    }).toList());
+    out.put("answerRules", r.answerRules());
+    return out;
   }
 
   static final Set<String> EASY_SITE_TOOLS = Set.of("easy_collection_sites", "save_easy_site_rows");

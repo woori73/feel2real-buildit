@@ -463,4 +463,68 @@ class CoordPcTaskServiceTest {
     for (String c : CoordPcTaskService.REVIEW_CHECKS) assertThat(guide).doesNotContain(c);
     assertThat(guide).doesNotContain("REVIEW-1").doesNotContain("3회").doesNotContain("세 번");
   }
+
+  String reviewedThreeTimes(ObjectNode request) {
+    String id = (String) service.request(ADMIN, "Claude", request).get("jobId");
+    service.claim(ADMIN, id, "CLOUD", "MAKER-1");
+    for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) service.review(ADMIN, id, review(id, r, "PASS", true));
+    return id;
+  }
+
+  @Test
+  @DisplayName("given deliverTo를 적은 요청 when 다운로드 링크와 함께 완료 then 그 이메일로 요약·링크를 보내고 결과에 남긴다")
+  void finishDeliversDownloadsToRequestedEmail() {
+    // given
+    FactoryResultMailer mailer = mock(FactoryResultMailer.class);
+    service.setMailer(mailer);
+    when(mailer.deliver(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("teacher@example.com"),
+        anyString(), org.mockito.ArgumentMatchers.eq("Wiki FINAL 저장"), any()))
+        .thenReturn(Map.of("emailed", true, "to", "te***@example.com"));
+    String id = reviewedThreeTimes(expected("req-pc-mail-01").put("deliverTo", " Teacher@Example.com "));
+    ObjectNode finish = done();
+    finish.putArray("downloads").addObject().put("label", "문제지 PDF").put("url", "https://feel2real.co.kr/studio/a/1.pdf");
+
+    // when
+    Map<String, Object> out = service.finish(ADMIN, id, finish);
+
+    // then
+    Map<String, Object> result = (Map<String, Object>) out.get("result");
+    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
+        .satisfies(d -> assertThat(d).containsEntry("label", "문제지 PDF"));
+    assertThat((Map<String, Object>) result.get("delivery")).containsEntry("emailed", true);
+    assertThat(service.list(ADMIN, true, null).toString()).doesNotContain("teacher@example.com");
+  }
+
+  @Test
+  @DisplayName("given F2R 사이트가 아닌 링크·잘못된 이메일 when 완료·요청 then 거절한다")
+  void rejectsForeignLinksAndBadEmail() {
+    // given
+    String id = reviewedThreeTimes(expected("req-pc-mail-02"));
+    ObjectNode finish = done();
+    finish.putArray("downloads").addObject().put("label", "x").put("url", "https://evil.example.com/a.pdf");
+
+    // when & then
+    assertThatThrownBy(() -> service.finish(ADMIN, id, finish)).hasMessageContaining("feel2real.co.kr");
+    assertThatThrownBy(() -> service.request(ADMIN, "Claude", expected("req-pc-mail-03").put("deliverTo", "not-an-email")))
+        .hasMessageContaining("deliverTo");
+  }
+
+  @Test
+  @DisplayName("given 메일 기능이 없는 환경 when 완료 then 메일 없이 완료하고 링크만 남긴다")
+  void finishWithoutMailerStillCompletes() {
+    // given
+    String id = reviewedThreeTimes(expected("req-pc-mail-04"));
+    ObjectNode finish = done();
+    finish.putArray("downloads").addObject().put("url", "https://feel2real.co.kr/wiki/final/12");
+
+    // when
+    Map<String, Object> out = service.finish(ADMIN, id, finish);
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.COMPLETED);
+    Map<String, Object> result = (Map<String, Object>) out.get("result");
+    assertThat(result).doesNotContainKey("delivery");
+    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
+        .satisfies(d -> assertThat(d).containsEntry("label", "파일 1"));
+  }
 }

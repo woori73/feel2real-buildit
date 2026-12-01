@@ -75,6 +75,16 @@ public class CoordPcTaskService {
   private final CoordJobRepository jobs;
   private final CoordJobEventRepository events;
   private final Clock clock;
+  /** 문제제작 완료 메일. 없으면(시험 등) 메일 없이 완료만 한다. */
+  private FactoryResultMailer mailer;
+  /** 다운로드 링크는 F2R 사이트 주소만 받는다(다른 사이트 링크를 메일로 퍼뜨리지 않음). */
+  static final List<String> DOWNLOAD_HOSTS = List.of("https://feel2real.co.kr/", "https://www.feel2real.co.kr/");
+  static final int MAX_DOWNLOADS = 10;
+
+  @Autowired(required = false)
+  void setMailer(FactoryResultMailer mailer) {
+    this.mailer = mailer;
+  }
 
   @Autowired
   public CoordPcTaskService(CoordJobRepository jobs, CoordJobEventRepository events) {
@@ -128,6 +138,14 @@ public class CoordPcTaskService {
     plan.put("preferredWorker", preferred);
     plan.put("waitMinutes", wait);
     plan.put("publishDigital", a != null && a.hasNonNull("publishDigital") && a.get("publishDigital").asBoolean());
+    if (!text(a, "deliverTo").isEmpty()) {
+      try {
+        plan.put("deliverTo", f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService
+            .requireEmail(text(a, "deliverTo")));
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException("deliverTo(결과를 받을 이메일)를 올바르게 적어 주세요.");
+      }
+    }
     String track = factory == null ? FactoryPlan.DEFAULT_TRACK : (String) factory.get("track");
     List<String> head = new ArrayList<>(List.of("제작 작업"));
     if (!FactoryPlan.DEFAULT_TRACK.equals(track)) head.add(FactoryPlan.TRACK_LABEL.get(track));
@@ -149,7 +167,8 @@ public class CoordPcTaskService {
         + ("ANY".equals(preferred) ? "" : ", " + wait + "분 안에 가져가지 않으면 다른 기기가 대신 처리할 수 있습니다") + ". "
         + ("ACADEMY_PC".equals(preferred) || "HOME_LAPTOP".equals(preferred)
             ? "휴대폰 Claude 앱 → Code → " + WORKER_LABEL.get(preferred) + " 세션에서 「대기 작업 처리해줘」라고 하면 됩니다."
-            : "휴대폰 Claude 앱 → Code → 새 세션에서 「F2R 대기 작업 처리해줘(worker=CLOUD)」라고 하면 바로 처리합니다.")
+            : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 3곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
+                + " 바로 시작하려면 Claude 앱 → Code → 새 세션에서 「F2R 대기 작업 처리해줘(worker=CLOUD)」라고 하면 됩니다.")
         + " 진행은 f2r_pc_task_list로 봅니다.");
     return out;
   }
@@ -330,6 +349,13 @@ public class CoordPcTaskService {
     result.put("summary", summary);
     result.put("wikiRef", clip(text(a, "wikiRef"), 300));
     if (!passed.isEmpty()) result.put("reviewedBy", passed);
+    List<Map<String, String>> downloads = downloads(a);
+    if (!downloads.isEmpty()) result.put("downloads", downloads);
+    if (ok && mailer != null) {
+      JsonNode plan = JSON.readTree(j.getPlanJson());
+      result.put("delivery", mailer.deliver(j.getUserId(), plan.path("deliverTo").asText(""),
+          plan.path("title").asText(), summary, downloads));
+    }
     if (ok) {
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "PC", p.loginId(), CoordJob.RUNNING, CoordJob.COMPLETED, clip(summary, 400));
@@ -338,6 +364,23 @@ public class CoordPcTaskService {
       log(j, "PC", p.loginId(), CoordJob.RUNNING, CoordJob.FAILED, clip(summary, 400));
     }
     return view(j, false);
+  }
+
+  /** 완성 파일 링크 [{label, url}] — F2R 사이트 https 주소만, 최대 10개. */
+  static List<Map<String, String>> downloads(JsonNode a) {
+    List<Map<String, String>> out = new ArrayList<>();
+    if (a == null || !a.has("downloads")) return out;
+    if (!a.get("downloads").isArray()) throw new IllegalArgumentException("downloads는 [{label, url}] 목록입니다.");
+    for (JsonNode d : a.get("downloads")) {
+      String url = text(d, "url");
+      if (DOWNLOAD_HOSTS.stream().noneMatch(url::startsWith) || url.length() > 1000 || url.matches(".*\\s.*")) {
+        throw new IllegalArgumentException("downloads의 url은 https://feel2real.co.kr/ 주소만 받습니다.");
+      }
+      String label = clip(text(d, "label"), 60);
+      out.add(Map.of("label", label.isEmpty() ? "파일 " + (out.size() + 1) : label, "url", url));
+      if (out.size() > MAX_DOWNLOADS) throw new IllegalArgumentException("downloads는 최대 " + MAX_DOWNLOADS + "개입니다.");
+    }
+    return out;
   }
 
   /** 대기 중인 작업 취소(이미 처리 중이면 거절). */
@@ -494,7 +537,8 @@ public class CoordPcTaskService {
     } else {
       s.append("   디지털 모의고사 탑재는 원장님이 따로 지시할 때만 한다.\n");
     }
-    s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목).")
+    s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목,"
+        + " downloads=[{label, url}] — 완성 PDF·HWP의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
         .append(" 못 하면 outcome=FAILED와 이유.\n");
     s.append("   게시(학생 풀이 페이지 탑재)는 원장님이 제작 현황판(/dashboard/factory)에서 승인한다 — 세션이 스스로 올리지 않는다.\n");
     if (FactoryPlan.DEFAULT_TRACK.equals(FactoryPlan.track(plan))) {
@@ -571,6 +615,7 @@ public class CoordPcTaskService {
       if (plan.hasNonNull("count")) out.put("count", plan.get("count").asInt());
       out.put("instructions", plan.path("instructions").asText(""));
       if (plan.has("factory")) out.put("factory", JSON.convertValue(plan.path("factory"), Map.class));
+      if (plan.hasNonNull("deliverTo")) out.put("deliverTo", FactoryResultMailer.masked(plan.get("deliverTo").asText()));
     }
     if (j.getResultJson() != null) out.put("result", JSON.convertValue(JSON.readTree(j.getResultJson()), Map.class));
     if (j.getError() != null) out.put("error", j.getError());

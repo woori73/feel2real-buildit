@@ -901,4 +901,59 @@ class AdmissionsChatServicePolicyTest {
         assertThat(answer.answer()).isNotBlank();
         verify(llm, never()).complete(anyString(), anyString(), anyInt());
     }
+
+    @Test
+    @DisplayName("given 근거가 있는 질문 when retrieve then 근거·출처를 주고 LLM 호출·상담 기록 저장은 하지 않는다")
+    void retrieve_returns_evidence_without_llm_or_session() {
+        // given
+        var sessions = mock(AdmissionsCounselingSessionRepository.class);
+        var retrieving = new AdmissionsChatService(llm, research, facts, sessions);
+        String q = "인하대 컴퓨터공학과 몇 명 뽑나요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(pack(List.of(guide())));
+
+        // when
+        var r = retrieving.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isTrue();
+        assertThat(r.message()).isNull();
+        assertThat(r.evidence()).contains("합계 101명").contains("인하대학교 2027학년도 컴퓨터공학과 모집인원");
+        assertThat(r.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("dept:7");
+        assertThat(r.answerRules()).contains("근거에 없는");
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+        verify(sessions, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("given 대학 없는 합격 가능성 질문 when retrieve then 홈페이지 상담과 같은 안내를 message로 주고 근거는 없다")
+    void retrieve_refusal_matches_chat_policy() {
+        // given
+        String q = "합격 가능성 높은 조합으로 6장 추천해 주세요.";
+        givenFacts(q, List.of(), Set.of(2027), false);
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isTrue();
+        assertThat(r.message()).isEqualTo(AdmissionsChatService.MSG_CHANCE_NEED_TARGET);
+        assertThat(r.evidence()).isEmpty();
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("given 빈 질문 when retrieve then ok=false와 입력 안내를 준다")
+    void retrieve_empty_question_fails() {
+        // given
+        String q = "   ";
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isFalse();
+        assertThat(r.message()).isEqualTo("질문을 입력해 주세요.");
+    }
 }
