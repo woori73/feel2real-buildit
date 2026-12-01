@@ -9,7 +9,8 @@
 - **없음**: 클로드 앱 자체 화면(메뉴·입력창·색·글꼴)은 바꿀 수 없다. 새 앱을 만들지 않는다(커스텀 앱은 중단된 방향).
 - **있음 — MCP Apps(공식 MCP 확장)**: 도구 결과를 **F2R 디자인의 작은 화면(HTML 카드)**으로 대화 안에 띄운다. 도구 `_meta.ui.resourceUri` → `ui://` 리소스(`text/html;profile=mcp-app`), 클로드가 샌드박스 iframe으로 그린다.
   - 참고: https://modelcontextprotocol.io/docs/extensions/apps , https://claude.com/docs/connectors/building/mcp-apps/quickstart.md
-- **있음 — 커넥터 이름·아이콘**: 연결 목록에 「F2R 코디」 + 새싹 코디 아이콘(서버 정보·OAuth 클라이언트 표시).
+- **아이콘은 이미 됨(원장 확인 2026-12-01)**: feel2real.co.kr 커넥터에 파란 F2R 로고가 이미 붙어 나온다 → 아이콘 작업 없음.
+- **이름**: 원장은 다시 연결할 때 커넥터 이름을 직접 「F2R 코디」로 입력. 서버 기본 이름(MCP `serverInfo.name`/`title`, OAuth 동의 화면 표시명)도 「F2R 코디」로 바꾼다 — 판매 학원이 추가할 때 기본으로 보이게.
 
 ## 범위 (1차: 매일 쓰는 6장)
 공통 스킨: F2R 로고 + **새싹 코디 마스코트**(기존 자산, 세븐·서수니 제외), F2R 색, 모바일(폴드6) 폭 우선, 다크모드.
@@ -36,4 +37,4 @@
 4. given/when/then: 각 도구가 `_meta.ui.resourceUri`를 달고, 리소스가 `text/html;profile=mcp-app`로 나가며, 카드 없는 클라이언트 결과가 기존과 같음.
 
 ## 순서
-1. 휴대폰 지원 확인용 1장(장부 요약) → 원장 폴드6 확인 → 2. 나머지 5장 → 3. 커넥터 이름·아이콘.
+1. 휴대폰 지원 확인용 1장(장부 요약) → 원장 폴드6 확인 → 2. 나머지 5장 → 3. 서버 기본 이름 「F2R 코디」(serverInfo·OAuth 동의 화면).
