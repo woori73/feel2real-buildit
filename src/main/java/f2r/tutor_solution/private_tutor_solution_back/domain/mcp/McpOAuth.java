@@ -52,8 +52,17 @@ public class McpOAuth {
     return tutorPolicy.allows(p);
   }
 
+  public boolean noticeAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allowsNotice(p);
+  }
+
+  private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
+    return (!COORD_DRAFT.equals(scope) || coordinatorAllowed(p))
+        && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
+  }
+
   public List<String> scopes(AuthenticatedPrincipal p) {
-    return scopes().stream().filter(s -> !COORD_DRAFT.equals(s) || coordinatorAllowed(p)).toList();
+    return scopes().stream().filter(s -> actorScopeAllowed(s, p)).toList();
   }
 
   public boolean scopeAllowed(String scope) {
@@ -479,7 +488,7 @@ public class McpOAuth {
             uid, u.getLoginId(), u.getRole().name(), (String) g.get("credential_stamp")),
         List.of(((String) g.get("scopes")).split(" +")).stream()
             .filter(this::scopeAllowed)
-            .filter(s -> !COORD_DRAFT.equals(s) || coordinatorAllowed(
+            .filter(s -> actorScopeAllowed(s,
                 new AuthenticatedPrincipal(uid, u.getLoginId(), u.getRole().name())))
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }

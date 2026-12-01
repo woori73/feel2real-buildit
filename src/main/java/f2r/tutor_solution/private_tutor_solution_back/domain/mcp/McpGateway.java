@@ -166,7 +166,7 @@ public class McpGateway {
     boolean cafeConsent = identity.scopes().contains(McpOAuth.CAFE_WRITE)
         && "ADMIN".equals(identity.principal().role());
     boolean noticeConsent = identity.scopes().contains(McpOAuth.PARENT_NOTICE_DRAFT)
-        && Set.of("ADMIN", "TUTOR").contains(identity.principal().role());
+        && oauth.noticeAllowed(identity.principal());
     boolean coordConsent = identity.scopes().contains(McpOAuth.COORD_DRAFT)
         && oauth.coordinatorAllowed(identity.principal());
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
@@ -922,7 +922,7 @@ public class McpGateway {
     }
     if (PARENT_NOTICE_TOOLS.contains(name)) {
       if (!identity.scopes().contains(McpOAuth.PARENT_NOTICE_DRAFT)
-          || !Set.of("ADMIN", "TUTOR").contains(identity.principal().role())) {
+          || !oauth.noticeAllowed(identity.principal())) {
         throw McpOAuth.error(403, "parent_notice_consent_required");
       }
       rate.check("parent-notice:" + identity.grantId(), 12);

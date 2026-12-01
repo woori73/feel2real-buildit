@@ -32,6 +32,29 @@ class CoordStudentIdentityTest {
     };
   }
 
+  @Test void givenTutorAndSharedOrphan_whenPreparingChange_thenOnlyOwnLinkedCandidatesAreUsed() {
+    var repo = mock(CoordIdentityRepository.class);
+    var own = student(11L, "김민수", 2);
+    var orphan = student(12L, "김민수", 3);
+    when(repo.findByNameOrderByStudentIdAsc("김민수")).thenReturn(List.of(own, orphan));
+    when(repo.rows(eq(3L), anyCollection(), eq(false))).thenReturn(List.of(row(11L, null)));
+    var guard = new CoordStudentIdentity(repo, "unit-only");
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(5L, "pilot", "TUTOR"), null));
+    org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+    try {
+      assertThat(guard.require(3L, 11L, "김민수", null, null, null).studentId()).isEqualTo(11L);
+      assertThatThrownBy(() -> guard.require(3L, 12L, "김민수", null, null, null))
+          .isInstanceOf(IllegalArgumentException.class);
+      verify(repo, atLeastOnce()).rows(eq(3L), anyCollection(), eq(false));
+      verify(repo, never()).rows(eq(3L), anyCollection());
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+    }
+  }
+
   @Test void givenScopedHomonyms_whenMissingWrongOrStaleEvidence_thenConflictWithoutRawIdentity() {
     var guard = fixture();
     var other = guard.require(3L, 12L, "김민수", null, 3, "월수 중3");

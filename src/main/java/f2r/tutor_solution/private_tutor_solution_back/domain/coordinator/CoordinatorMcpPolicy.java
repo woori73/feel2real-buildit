@@ -17,6 +17,12 @@ public class CoordinatorMcpPolicy {
         .filter(id -> id.matches("[1-9][0-9]*")).collect(Collectors.toUnmodifiableSet());
   }
 
+  /** Preserve existing notice-only owners in production; a configured pilot list narrows them. */
+  public boolean allowsNotice(AuthenticatedPrincipal p) {
+    return p != null && ("ADMIN".equals(p.role()) || "TUTOR".equals(p.role())
+        && (tutorIds.isEmpty() || tutorIds.contains(String.valueOf(p.userId()))));
+  }
+
   public boolean allows(AuthenticatedPrincipal p) {
     return p != null && ("ADMIN".equals(p.role())
         || "TUTOR".equals(p.role()) && tutorIds.contains(String.valueOf(p.userId())));

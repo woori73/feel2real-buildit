@@ -38,7 +38,7 @@ public class CoordStudentIdentity {
   }
 
   Map<Long,List<String>> classes(Long businessId, Collection<Long> ids) {
-    return classes(businessId, ids, false);
+    return classes(businessId, ids, currentTutor());
   }
 
   Map<Long,List<String>> classes(Long businessId, Collection<Long> ids, boolean linkedOnly) {
@@ -105,7 +105,7 @@ public class CoordStudentIdentity {
   }
 
   Candidate require(Long bid, Long target, String name, String ref, Integer grade, String className) {
-    return require(bid, target, name, ref, grade, className, false);
+    return require(bid, target, name, ref, grade, className, currentTutor());
   }
 
   Candidate require(Long bid, Long target, String name, String ref, Integer grade, String className, boolean linkedOnly) {
@@ -129,6 +129,13 @@ public class CoordStudentIdentity {
 
   private Candidate candidate(Long bid, EasyStudent s, List<String> classes) {
     return candidate(bid, s.getStudentId(), s.getName(), s.getGrade() == null ? null : s.getGrade().intValue(), classes);
+  }
+
+  private static boolean currentTutor() {
+    var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+    return auth != null && auth.getPrincipal() instanceof
+        f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal p
+        && "TUTOR".equals(p.role());
   }
 
   private static IllegalArgumentException missing() {

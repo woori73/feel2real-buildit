@@ -171,6 +171,22 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  void givenPilotAndCurrentSelection_whenConfirmed_thenOneWriteAndDuplicateConfirmRejected() {
+    allowPilot();
+    var event = new EventView(101L, "CHECK_IN", "등원", NOW, null, "MCP", null, null);
+    when(attendance.record(eq(3L), any())).thenReturn(event);
+    when(attendance.studentHistory(3L, 11L)).thenReturn(List.of(event));
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "");
+    var result = service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    assertThat(result.get("status")).isEqualTo("completed");
+    verify(identities).requireCurrentSelection(3L, 11L, "ref-11", true);
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), ""))
+        .isInstanceOf(IllegalStateException.class);
+    verify(attendance).record(eq(3L), any());
+  }
+
+  @Test
   void givenOwnerLinkRevokedAfterDraft_whenConfirming_thenNoAttendanceWrite() {
     allowPilot();
     var draft = service.requestAttendance(PILOT, "MCP", "grant",
