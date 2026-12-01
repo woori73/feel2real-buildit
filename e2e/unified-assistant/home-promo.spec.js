@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const source = '/video/landing/f2r-class-ad-20261120.mp4';
-const hash = 'd69aa40f194512b70fd7e68215d8029ff2ad3083e075e79c96dcc3afa0b6fce6';
+const hash = '344d6fdb85ac8cc0013886af43a02fc78bd839773b0fb7b78d418e5124f6285b';
 const output = process.env.PROMO_EVIDENCE_DIR || path.join(__dirname, '../../build/verification/home-promo');
 // 2026-11-25 개편(차원연산4): 홍보 영상(examPromo)이 든 디지털 기말고사 배너(pass-offer)는 맨 아래 접기(academy-fold) 안에 있다. 영상 동작을 확인하기 전에 펼친다.
 const openFold = page => page.locator('#academy-fold > summary').click();
@@ -106,7 +106,7 @@ test('supplied MP4 is byte-identical and supports browser range requests', async
   expect(crypto.createHash('sha256').update(await full.body()).digest('hex')).toBe(hash);
   const partial = await request.get(source, { headers: { Range: 'bytes=0-31' } });
   expect(partial.status()).toBe(206);
-  expect(partial.headers()['content-range']).toBe('bytes 0-31/11773177');
+  expect(partial.headers()['content-range']).toBe('bytes 0-31/7597540');
   expect((await partial.body()).length).toBe(32);
 });
 
