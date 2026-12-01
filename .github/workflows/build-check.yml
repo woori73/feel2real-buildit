@@ -206,6 +206,9 @@ jobs:
           tar -czf /tmp/buildit-wiki-backend.tgz -C /tmp/buildit-wiki-backend-src backend requirements.txt
           echo "wiki frontend baked into static resources; backend tgz ready"
 
+      - name: Codi staging launcher isolation tests
+        run: python3 -m unittest discover -s ops/codi-staging -p 'test_*.py'
+
       - name: Build bootJar only (no deploy)
         run: ./gradlew clean bootJar --no-daemon
 
@@ -289,6 +292,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginSuccessHandlerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.KakaoLoginTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentActionsTest"

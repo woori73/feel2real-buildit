@@ -32,6 +32,33 @@ class StagingLaunchTest(unittest.TestCase):
             "SPRING_CONFIG_LOCATION": "classpath:/config/application-codi-staging.yaml",
         })
 
+    def test_mcp_is_closed_without_dedicated_opt_in(self):
+        incoming = dict(self.required, APP_MCP_ENABLED="true", APP_MCP_TUTOR_USER_IDS="5",
+                        APP_MCP_ALLOWED_SCOPES="easy:read members:read")
+        with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        self.assertFalse(any("MCP" in key for key in launch.call_args.args[2]))
+
+    def test_mcp_forwards_only_explicit_pilot_scopes_and_ids(self):
+        incoming = dict(self.required, CODI_MCP_ENABLED="true", CODI_MCP_TUTOR_USER_IDS="5",
+                        APP_MCP_ALLOWED_SCOPES="coord:draft parent-notice:draft offline_access")
+        with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        env = launch.call_args.args[2]
+        self.assertEqual(env["CODI_MCP_TUTOR_USER_IDS"], "5")
+        self.assertEqual(env["APP_MCP_ALLOWED_SCOPES"], incoming["APP_MCP_ALLOWED_SCOPES"])
+        self.assertNotIn("APP_MCP_ENABLED", env)
+
+    def test_mcp_rejects_missing_owner_scope_expansion_and_wildcard_redirect(self):
+        for values in ({}, {"CODI_MCP_TUTOR_USER_IDS": "*"},
+                       {"CODI_MCP_TUTOR_USER_IDS": "5", "APP_MCP_ALLOWED_SCOPES": "members:read"},
+                       {"CODI_MCP_TUTOR_USER_IDS": "5", "CODI_MCP_REDIRECT_URIS": "https://chatgpt.com/*"}):
+            with self.subTest(values=values), patch.dict(os.environ, {
+                    **self.required, "CODI_MCP_ENABLED": "true", **values}, clear=True), \
+                    patch.object(os, "execve") as launch, self.assertRaises(SystemExit):
+                launcher.main()
+            launch.assert_not_called()
+
     def test_enabled_chat_forwards_only_the_systemd_credential_path(self):
         with tempfile.TemporaryDirectory() as directory:
             credential = Path(directory) / "codi-anthropic-key"

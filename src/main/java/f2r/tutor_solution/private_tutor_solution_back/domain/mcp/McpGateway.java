@@ -83,6 +83,12 @@ public class McpGateway {
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
+  // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
+  static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
+      "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
+      "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
+      "f2r_grading_save", "f2r_confirm", "f2r_undo", "f2r_job_status");
+
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService> pcTasks;
 
@@ -162,11 +168,12 @@ public class McpGateway {
     boolean noticeConsent = identity.scopes().contains(McpOAuth.PARENT_NOTICE_DRAFT)
         && Set.of("ADMIN", "TUTOR").contains(identity.principal().role());
     boolean coordConsent = identity.scopes().contains(McpOAuth.COORD_DRAFT)
-        && "ADMIN".equals(identity.principal().role());
+        && oauth.coordinatorAllowed(identity.principal());
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     return tools().stream()
-        .filter(t -> coordConsent || !COORD_TOOLS.contains(t.get("name")))
+        .filter(t -> !COORD_TOOLS.contains(t.get("name")) || coordConsent
+            && ("ADMIN".equals(identity.principal().role()) || TUTOR_COORD_TOOLS.contains(t.get("name"))))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
@@ -474,7 +481,7 @@ public class McpGateway {
     var id = integer(1, Integer.MAX_VALUE);
     out.add(tool("f2r_student_search",
         "F2R 출결부 재원생을 이름으로 찾습니다(부분 일치). 이름은 가려서(김○수) 주고 학년·반·수업 요일을 함께 줍니다."
-            + " duplicateName=true면 사용자에게 학년·반을 보여 주고 고르게 하세요. coord:draft 동의·관리자 필요.",
+            + " duplicateName=true면 사용자에게 학년·반을 보여 주고 고르게 하세요. coord:draft 동의·관리자 또는 허용된 시험 원장 필요(자기 학원만).",
         Map.of("query", string(), "businessId", id), List.of("query")));
     out.add(tool("f2r_attendance_check",
         "학생 한 명의 그날 출결 기록(유효한 것만)을 봅니다. date는 YYYY-MM-DD, 없으면 오늘(한국 시간).",
@@ -758,6 +765,21 @@ public class McpGateway {
   }
 
   public Object execute(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    // MCP bearer identity, never a simultaneous browser cookie, owns service-layer checks.
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        identity.principal(), null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+            "ROLE_" + identity.principal().role()))));
+    org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+    try {
+      return executeAuthenticated(identity, name, args);
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+    }
+  }
+
+  private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
     var definition =
         tools().stream()
             .filter(t -> t.get("name").equals(name))
@@ -798,7 +820,8 @@ public class McpGateway {
               text(args, "boardKey"), text(args, "title"), text(args, "content"), text(args, "idempotencyKey"), cafeImages(args)));
     }
     if (COORD_TOOLS.contains(name)) {
-      if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || !"ADMIN".equals(identity.principal().role()))
+      if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || !oauth.coordinatorAllowed(identity.principal())
+          || !"ADMIN".equals(identity.principal().role()) && !TUTOR_COORD_TOOLS.contains(name))
         throw McpOAuth.error(403, "coord_admin_consent_required");
       rate.check("coord:" + identity.grantId(), 30);
       var coord = coordinator == null ? null : coordinator.getIfAvailable();

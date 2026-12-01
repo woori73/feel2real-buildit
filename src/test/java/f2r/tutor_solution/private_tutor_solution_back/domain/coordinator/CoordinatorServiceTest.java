@@ -122,6 +122,82 @@ class CoordinatorServiceTest {
     assertThatThrownBy(() -> service.searchStudents(tutor, null, "김")).isInstanceOf(AccessDeniedException.class);
   }
 
+  private static final AuthenticatedPrincipal PILOT = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+
+  private void allowPilot() {
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "tutorPolicy", new CoordinatorMcpPolicy("5"));
+    identities = mock(CoordStudentIdentity.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "identities", identities);
+    when(identities.classes(eq(3L), any(), eq(true))).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
+    when(identities.candidate(eq(3L), eq(11L), anyString(), any(), any()))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+    when(identities.candidate(eq(3L), eq(12L), anyString(), any(), any()))
+        .thenReturn(new CoordStudentIdentity.Candidate(12L, "김○수", 3, List.of(), "ref-12"));
+    when(identities.requireLinkedStudent(3L, 11L))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+  }
+
+  @Test
+  void givenPilotWithoutClasses_whenSearching_thenTwoMaskedLinkedCandidates() {
+    allowPilot();
+    var result = service.searchStudents(PILOT, 3L, "김민수");
+    assertThat((List<?>) result.get("matches")).hasSize(2);
+    assertThat(result.get("duplicateName")).isEqualTo(true);
+    assertThat(result.toString()).doesNotContain("김민수", "가짜중");
+    verify(access).requireAllowedBusiness(PILOT, 3L);
+    verify(identities).classes(eq(3L), any(), eq(true));
+  }
+
+  @Test
+  void givenOtherBusinessOrRevokedOwnership_whenAccessing_thenDeniedBeforeStudentRead() {
+    allowPilot();
+    org.mockito.Mockito.doThrow(new AccessDeniedException("다른 학원"))
+        .when(access).requireAllowedBusiness(PILOT, 99L);
+    assertThatThrownBy(() -> service.searchStudents(PILOT, 99L, "김"))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).studentOverview(99L);
+  }
+
+  @Test
+  void givenPilotDraft_whenUnconfirmedOrWrongHash_thenNoAttendanceWrite() {
+    allowPilot();
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "https://staging.test");
+    assertThat(draft.get("status")).isEqualTo("review_required");
+    verify(attendance, never()).record(any(), any());
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), "wrong", ""))
+        .isInstanceOf(IllegalStateException.class);
+    verify(attendance, never()).record(any(), any());
+  }
+
+  @Test
+  void givenOwnerLinkRevokedAfterDraft_whenConfirming_thenNoAttendanceWrite() {
+    allowPilot();
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "");
+    org.mockito.Mockito.doThrow(new AccessDeniedException("소유권 회수"))
+        .when(access).requireAllowedBusiness(PILOT, 3L);
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).record(any(), any());
+  }
+
+  @Test
+  void givenPilot_whenTryingAnotherUsersJobOrAdminWrite_thenDenied() {
+    allowPilot();
+    var adminJob = new CoordJob("admin-job", 1L, 3L, REQ, "ATTENDANCE", "MCP", "g",
+        "{}", "hash", NOW, NOW.plusMinutes(30));
+    store.put("admin-job", adminJob);
+    var adminDraft = Map.<String,Object>of("jobId", "admin-job", "planHash", "hash");
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) adminDraft.get("jobId"),
+        (String) adminDraft.get("planHash"), "")).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "STUDENT", REQ, 3L, "CREATE", null, ""))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, null, ""))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).record(any(), any());
+  }
+
   @Test
   @DisplayName("given 오늘 등원 기록 없음 when 출결 초안 then review_required·승인 링크·AI에는 가린 이름, 기록은 하지 않는다")
   void mark_createsDraftWithoutRecording() {
