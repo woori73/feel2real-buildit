@@ -53,6 +53,18 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 .ah-parent-notice-copy { display: grid; gap: 2px; min-width: 0; }
 .ah-parent-notice-copy strong { font-size: 18px; }
 .ah-parent-notice-copy span { font-size: 14px; color: #e4edf9; }
+/* 코디로 바로 하기: 클로드를 시작 문구와 함께 여는 바로가기 */
+.ah-codi-quick { margin: 0 0 18px; }
+.ah-codi-quick-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+.ah-codi-quick-head h2 { margin: 0; font-size: 18px; }
+.ah-codi-quick-head .ah-note { margin: 0; }
+.ah-codi-quick-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ah-codi-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 10px; border-radius: 12px; background: #1b2d4f; color: #fff; font-weight: 700; text-decoration: none; text-align: center; }
+.ah-codi-btn:hover { background: #244872; }
+.ah-codi-btn.ah-codi-link { background: #fff; color: #1b2d4f; border: 1px solid #d6dde8; }
+.ah-codi-btn.ah-codi-link:hover { border-color: #1b2d4f; }
+@media (max-width: 640px) { .ah-codi-quick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .ah-parent-notice-action { flex: none; background: #fff; color: var(--ah-ink); padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 700; }
 
 /* 다음 수업 배너 (전폭 녹색) */
