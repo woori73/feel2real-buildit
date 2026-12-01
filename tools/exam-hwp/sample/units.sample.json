@@ -1,0 +1,128 @@
+{
+ "items": [
+  {
+   "no": 1,
+   "stem": "다음 중 영영 풀이가 알맞지 <u><b>않은</b></u> 것은?",
+   "points": "2.1",
+   "source": "(교과서 1과)",
+   "choices": [
+    "① calm: peaceful and quiet",
+    "② borrow: to give something to someone",
+    "③ rare: not happening often",
+    "④ brave: not afraid of danger",
+    "⑤ honest: telling the truth"
+   ]
+  },
+  {
+   "type": "group",
+   "label": "[2-3]",
+   "text": "다음 글을 읽고 물음에 답하시오. (교과서 2과)",
+   "passage": [
+    "Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. ",
+    "Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. "
+   ],
+   "questions": [
+    {
+     "no": 2,
+     "stem": "윗글의 주제로 가장 적절한 것은?",
+     "points": "2.4",
+     "choices": [
+      "① why sleep matters for learning",
+      "② how to choose a quiet place to study",
+      "③ the history of school exams",
+      "④ ways to stay awake at night",
+      "⑤ the cost of private lessons"
+     ]
+    },
+    {
+     "no": 3,
+     "stem": "윗글의 내용과 일치하는 것은?",
+     "points": "2.2",
+     "choices": [
+      "① 잠은 기억과 관계없다.",
+      "② 밤샘 공부가 가장 효과적이다.",
+      "③ 잠은 장기 기억 형성에 중요하다.",
+      "④ 시험 전날에는 잠을 줄여야 한다.",
+      "⑤ 연구는 아직 없다."
+     ]
+    }
+   ]
+  },
+  {
+   "no": 4,
+   "stem": "글의 흐름으로 보아, 주어진 문장이 들어가기에 가장 적절한 곳은?",
+   "points": "2.8",
+   "given": "This is why a short nap can also help.",
+   "passage": [
+    "Our brains keep working while we sleep. ( ① ) They sort the day's events. ( ② ) Useful facts are kept. ( ③ ) Others are thrown away. ( ④ ) Even twenty minutes of rest makes a difference. ( ⑤ )"
+   ],
+   "choices": [
+    "①",
+    "②",
+    "③",
+    "④",
+    "⑤"
+   ]
+  },
+  {
+   "no": 5,
+   "stem": "다음 도표의 내용과 일치하지 <u><b>않는</b></u> 것은?",
+   "points": "2.2",
+   "image": "chart_sample.png",
+   "passage": [
+    "The graph above shows the shares of two kinds of products from 2021 to 2025. ① ... ② ... ③ ... ④ ... ⑤ ..."
+   ]
+  },
+  {
+   "no": 6,
+   "stem": "다음 글의 내용을 한 문장으로 요약하고자 한다. 빈칸 (A), (B)에 들어갈 말로 가장 적절한 것은?",
+   "points": "2.8",
+   "passage": [
+    "Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. Many students believe that studying late at night is the best way to prepare for an exam. However, research shows that sleep plays a key role in turning new information into long-term memory. "
+   ],
+   "summary": [
+    "Sleep helps the brain    (A)    new information, so students should    (B)    rest before exams."
+   ],
+   "choices": {
+    "header": [
+     "",
+     "(A)",
+     "",
+     "(B)"
+    ],
+    "rows": [
+     [
+      "①",
+      "store",
+      "…",
+      "skip"
+     ],
+     [
+      "②",
+      "store",
+      "…",
+      "get"
+     ],
+     [
+      "③",
+      "forget",
+      "…",
+      "get"
+     ],
+     [
+      "④",
+      "forget",
+      "…",
+      "skip"
+     ],
+     [
+      "⑤",
+      "share",
+      "…",
+      "delay"
+     ]
+    ]
+   }
+  }
+ ]
+}
