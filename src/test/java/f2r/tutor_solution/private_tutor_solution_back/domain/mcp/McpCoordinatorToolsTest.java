@@ -58,6 +58,59 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenPilotOwner_whenDiscovering_thenOnlyApprovedAcademyTools() {
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var pilot = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+    var names = gateway.tools(new McpOAuth.Identity("g", pilot, Set.of(McpOAuth.COORD_DRAFT)))
+        .stream().map(t -> (String) t.get("name")).toList();
+    assertThat(names).containsAll(McpGateway.TUTOR_COORD_TOOLS)
+        .doesNotContain("f2r_student_change", "f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
+    assertThat(oauth.scopes(pilot)).contains(McpOAuth.COORD_DRAFT);
+    assertThat(oauth.scopes(new AuthenticatedPrincipal(6L, "other", "TUTOR")))
+        .doesNotContain(McpOAuth.COORD_DRAFT);
+  }
+
+  @Test
+  void givenPilotOwner_whenCallingHiddenAdminTool_thenDeniedBeforeHandlerAndContextRestored() {
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(5L, "pilot", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    assertThatThrownBy(() -> gateway.execute(identity, "f2r_pc_task_list", JsonMapper.builder().build().createObjectNode()))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+    assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext()).isSameAs(previous);
+  }
+
+  @Test
+  void givenPilotBearerAndOtherCookie_whenExecuting_thenServiceChecksBearerOwnerAndRestoresCookie() throws Exception {
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var pilot = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    when(coord.searchStudents(eq(pilot), eq(3L), eq("김"))).thenAnswer(inv -> {
+      assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getPrincipal())
+          .isEqualTo(pilot);
+      return Map.of("matches", List.of());
+    });
+    gateway.execute(new McpOAuth.Identity("g", pilot, Set.of(McpOAuth.COORD_DRAFT)), "f2r_student_search",
+        JsonMapper.builder().build().createObjectNode().put("businessId", 3).put("query", "김"));
+    verify(coord).searchStudents(pilot, 3L, "김");
+    assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext()).isSameAs(previous);
+  }
+
+  @Test
   void givenStudentWriteTools_whenDiscoveringSchema_thenConditionalSelectionFieldsAreAdvertised() {
     var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, null);
     var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");

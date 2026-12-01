@@ -49,8 +49,17 @@ app:
       enabled: false
   payment:
     enabled: false
+  admissions:
+    rate-limit:
+      trusted-proxies: ${CODI_MCP_TRUSTED_PROXIES:}
   mcp:
-    enabled: false
+    # Dedicated pilot only. The production config and scope override are not changed.
+    enabled: ${CODI_MCP_ENABLED:false}
+    public-base-url: https://codi-staging.feel2real.co.kr
+    internal-base-url: http://127.0.0.1:8083
+    allowed-scopes: "${APP_MCP_ALLOWED_SCOPES:coord:draft parent-notice:draft offline_access}"
+    tutor-user-ids: ${CODI_MCP_TUTOR_USER_IDS:}
+    redirect-uris: ${CODI_MCP_REDIRECT_URIS:https://claude.ai/api/mcp/auth_callback}
   wiki:
     base-url: http://127.0.0.1:1
     ai-router:

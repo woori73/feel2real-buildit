@@ -41,6 +41,30 @@ public class McpOAuth {
   @Value("${app.mcp.allowed-scopes:}")
   private String allowedScopes = "";
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy tutorPolicy =
+      new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("");
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService academyAccess;
+
+  public boolean coordinatorAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allows(p);
+  }
+
+  public boolean noticeAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allowsNotice(p);
+  }
+
+  private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
+    return (!COORD_DRAFT.equals(scope) || coordinatorAllowed(p))
+        && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
+  }
+
+  public List<String> scopes(AuthenticatedPrincipal p) {
+    return scopes().stream().filter(s -> actorScopeAllowed(s, p)).toList();
+  }
+
   public boolean scopeAllowed(String scope) {
     String configured = allowedScopes == null ? "" : allowedScopes.trim();
     return configured.isEmpty() || List.of(configured.split("[\\s,]+")).contains(scope);
@@ -77,7 +101,7 @@ public class McpOAuth {
   /** 카페 31312978의 설정된 게시판에 새 글 등록. 관리자 별도 동의, 기존 글 수정·삭제 불가. */
   public static final String CAFE_WRITE = "cafe:write";
   public static final String PARENT_NOTICE_DRAFT = "parent-notice:draft";
-  /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 전용. */
+  /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 또는 명시적으로 허용된 시험 원장, 자기 학원만. */
   public static final String COORD_DRAFT = "coord:draft";
   /** 내 학원 관리(학원 원장 계정): LMS 강의 공개·수강 허용(대화 확인 후), 홈페이지 문구는 작업본에만. 자기 학원만. */
   public static final String ACADEMY_MANAGE = "academy:manage";
@@ -300,13 +324,16 @@ public class McpOAuth {
             Timestamp.from(Instant.now()));
     if (rows.isEmpty()) throw error(400, "consent_expired");
     var q = json.readTree((String) rows.getFirst().get("request_json"));
-    if (selected.isEmpty() || !scopes().containsAll(selected)) throw error(400, "invalid_scope");
+    if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
     String requested = q.get("scope").asText();
     if (!requested.isBlank()
         && !new HashSet<>(List.of(requested.split(" +"))).containsAll(selected))
       throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
+    if (selected.contains(COORD_DRAFT) && "TUTOR".equals(p.role())
+        && (academyAccess == null || academyAccess.allowedBusinesses(p).isEmpty()))
+      throw error(403, "owned_academy_business_required");
     String id = UUID.randomUUID().toString(), code = random();
     db.update(
         "INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at)"
@@ -461,6 +488,8 @@ public class McpOAuth {
             uid, u.getLoginId(), u.getRole().name(), (String) g.get("credential_stamp")),
         List.of(((String) g.get("scopes")).split(" +")).stream()
             .filter(this::scopeAllowed)
+            .filter(s -> actorScopeAllowed(s,
+                new AuthenticatedPrincipal(uid, u.getLoginId(), u.getRole().name())))
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }
 

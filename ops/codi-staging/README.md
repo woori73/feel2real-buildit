@@ -65,3 +65,26 @@ M2-a 안내문에서 원장 권한 확인이 503이면 다음 세 조건을 확�
 3. codi-env-pilot 계정의 학원 소유 연결이 실제 ACADEMY_OWNER 컨텍스트로 반환된다.
 
 이 런처 파일과 drop-in을 적용한 뒤 systemctl daemon-reload 및 codi-staging.service만 재시작한다. 현재 JAR와 APK를 사용한다. 키 원문과 요청 인증 헤더는 출력하지 않는다. 원장 컨텍스트 확인 뒤 실제 안내문 preview→승인→저장→월 사용량을 시험한다.
+
+
+## 외부 MCP 학원 업무 시험 (운영 개방과 별도)
+
+새 JAR와 같은 커밋의 `start-codi.py`를 함께 설치한다. 기본은 MCP OFF다. 전용 시험 DB·REA 시크릿·127.0.0.1:8082 상류·시험 원장의 실제 학원 소유 및 김민수 2명은 보존한다. 운영 `/etc/f2r/env`는 수정하지 않는다.
+
+`runtime.env`의 명시적 시험 설정:
+
+```dotenv
+CODI_MCP_ENABLED=true
+CODI_MCP_TUTOR_USER_IDS=5
+CODI_MCP_TRUSTED_PROXIES=127.0.0.1/32,10.0.1.147/32,10.0.2.225/32
+APP_MCP_ALLOWED_SCOPES="coord:draft parent-notice:draft offline_access"
+CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
+```
+
+프록시 주소 예시는 현재 `20-alb.conf`에 허용된 ALB 노드와 루프백이다. 배포 직전 실제 허용 노드를 대조하고 IP 변경 시 함께 갱신한다. 전역/공인 주소 범위는 런처가 거부하며, framework 전달 헤더를 쓰면서 신뢰 주소가 없으면 MCP는 503으로 차단한다.
+
+`5`는 배포 직전 DB에서 `codi-env-pilot`의 현재 user_id·TUTOR·활성 소유 학원과 business 링크를 확인한 경우에만 쓴다. ChatGPT 시험은 커넥터 관리 화면에 표시된 정확한 callback URI를 위 목록에 쉼표로 추가한다. wildcard나 임의 외부 callback은 허용하지 않는다. issuer/resource는 `https://codi-staging.feel2real.co.kr`와 `/mcp`, 내부 위임 포트는 8083이다. 기존 OAuth 연결의 권한은 자동 확장되지 않으며 시험 원장이 별도로 동의해야 한다.
+
+배포 전 기존 JAR·런처·runtime.env·drop-in을 백업하고 해시를 확인한다. `codi-staging.service`만 재시작한다. 헬스 200, OAuth metadata의 위 세 scope, 동의 없는 도구 호출 거부, 시험 원장 OAuth/PKCE, 반 없는 동명이인 2명 선택, 출결·채점·수납의 초안까지 무기록을 확인한다. 사용자 동의 후 각 confirm의 planHash/만료/소유권 재검사와 1회 기록을 시험 DB에서 검증한다. 다른 원장·사업체·작업 ID와 회수된 소유권은 거부돼야 한다. 안내문은 초안 저장까지만, 외부 발송은 없다. 운영 scope 확장은 보안 승인 후 별도 작업이다.
+
+중단은 `CODI_MCP_ENABLED=false`로 재시작한다. 원장 ID를 허용 목록에서 빼도 기존 grant의 coord:draft가 실행 시 제거된다. 롤백 시 원래 JAR·런처·환경 파일을 함께 복구하고 기존 REA 연결·시험 DB/소유권·학생 링크를 다시 확인한다.

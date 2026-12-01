@@ -5214,6 +5214,12 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
 
+**학원 업무 MCP 시험 원장(2026-12-01)**: `coord:draft`는 출결·채점·수납의 기존 초안/확정 도구 범위이며, 안내문 초안은 별도 `parent-notice:draft`다. `app.mcp.tutor-user-ids`(기본 빈 값)에 명시된 TUTOR만 `coord:draft`를 새로 동의할 수 있다. 동의 시 현재 소유·활성 학원과 사업체 연결을 확인하고, 매 호출·확정 때 해당 연결을 다시 검사한다. 허용 목록에서 빠지면 기존 grant에서도 해당 scope를 제외한다. ADMIN 역할로 승격하지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
+
+시험 원장 도구: `f2r_student_search`, `f2r_attendance_check/mark`, `f2r_tuition_status/change`, `f2r_ledger_summary`, `f2r_student_book`, `f2r_record_change`(GRADING만), `f2r_grading_pending/photos/save`, `f2r_confirm/undo/job_status`. 학생·반 변경, 제작 공장·게시, 약점 직접 저장은 원장 MCP에 노출하거나 실행하지 않는다. 반 없는 학생도 자기 사업체에 링크돼 있으면 가린 동명이인 후보로 제공한다. 다른 사업체·다른 사용자 작업은 거부한다. 초안 생성은 기록하지 않으며, 본인 MCP 작업·30분 유효기간·planHash·현재 사업장 권한·학생 선택 스냅샷이 일치해야 `f2r_confirm`으로 기록한다. 출결만 10분 내 취소할 수 있고 수납·학생부 정정은 화면에서 한다. 안내문 도구는 초안만 저장하며 연락처 조회·발송 도구는 없다.
+
+스테이징의 전용 opt-in 설정과 배포/검증 순서는 [코디 시험 서비스](../ops/codi-staging/README.md)를 따른다. 운영 `APP_MCP_ALLOWED_SCOPES` 및 원장 허용 목록은 보안 승인 후 별도 변경한다. 기존 OAuth 연결의 scope는 자동으로 늘지 않으므로 추가 권한에 다시 동의해야 한다.
+
 MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·연결 안내와 검증 결과는 [통합 보고서](ai-agent-studio/REPORT.md), 전체 실제 페이지·API는 [서비스 조사](ai-agent-studio/SERVICE_INVENTORY.md)를 참조한다. 동적 페이지의 SSR 본문과 클라이언트 API 원천은 구분한다. 기존 서비스 권한/tenant 검사, 정확한 GET 경로에 15초로 묶은 내부 위임, 읽기 전용/rollback 트랜잭션을 거치며 사용자 role을 ADMIN으로 바꾸지 않는다. Wiki는 기존 workspace SQLite를 읽기 전용으로 열며 공유 관리자 MCP API key를 사용하지 않는다.
 
 ## 통합 AI 업무 비서 v1 (작업 A, 로컬 프로토타입)

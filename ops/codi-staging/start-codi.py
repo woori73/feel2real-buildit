@@ -28,6 +28,37 @@ def main():
     if len(env["CODI_JWT_SECRET"].encode()) < 32:
         sys.exit("CODI_JWT_SECRET must be at least 32 bytes")
 
+    # A separate opt-in is required; inherited production MCP variables never enable the pilot.
+    mcp = os.environ.get("CODI_MCP_ENABLED", "false")
+    if mcp not in ("true", "false"):
+        sys.exit("Invalid CODI_MCP_ENABLED")
+    if mcp == "true":
+        ids = os.environ.get("CODI_MCP_TUTOR_USER_IDS", "")
+        if not re.fullmatch(r"[1-9][0-9]*(?:,[1-9][0-9]*)*", ids):
+            sys.exit("Explicit CODI_MCP_TUTOR_USER_IDS required")
+        proxies = os.environ.get("CODI_MCP_TRUSTED_PROXIES", "")
+        try:
+            networks = [ipaddress.ip_network(value, strict=False) for value in proxies.split(",")]
+        except ValueError:
+            sys.exit("Explicit CODI_MCP_TRUSTED_PROXIES required")
+        if not networks or any(not value.is_private or value.prefixlen == 0 for value in networks):
+            sys.exit("Staging MCP proxies must be explicit private addresses")
+        env["CODI_MCP_TRUSTED_PROXIES"] = proxies
+        env["CODI_MCP_ENABLED"] = "true"
+        env["CODI_MCP_TUTOR_USER_IDS"] = ids
+        # Only the academy pilot scopes; no finance collector, factory, member or raw-read scope.
+        scopes = os.environ.get("APP_MCP_ALLOWED_SCOPES", "coord:draft parent-notice:draft offline_access")
+        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access"}:
+            sys.exit("Invalid staging MCP scopes")
+        env["APP_MCP_ALLOWED_SCOPES"] = scopes
+        redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")
+        if not all(uri == "https://claude.ai/api/mcp/auth_callback"
+                   or uri == "https://chatgpt.com/connector_platform_oauth_redirect"
+                   or re.fullmatch(r"https://chatgpt\.com/connector/oauth/[A-Za-z0-9_-]{1,200}", uri)
+                   for uri in redirects.split(",")):
+            sys.exit("Invalid CODI_MCP_REDIRECT_URIS")
+        env["CODI_MCP_REDIRECT_URIS"] = redirects
+
     chat = os.environ.get("CODI_CHAT_ENABLED", "false")
     if chat not in ("true", "false"):
         sys.exit("Invalid CODI_CHAT_ENABLED")
