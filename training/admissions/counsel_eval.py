@@ -19,7 +19,7 @@ import unicodedata
 
 from training.common import fingerprint, read_jsonl, validate_record, write_json
 
-ABSTAIN = re.compile(r"확인되지\s*않|확인할\s*수\s*없|찾을\s*수\s*없|자료(?:가|에는|에)\s*없|나와\s*있지\s*않|포함되어\s*있지\s*않|아직\s*(?:발표|공개)되지\s*않")
+ABSTAIN = re.compile(r"확인되지\s*않|확인하지\s*못|확인할\s*수\s*없|찾을\s*수\s*없|자료(?:가|에는|에)\s*없|나와\s*있지\s*않|포함되어\s*있지\s*않|아직\s*(?:발표|공개)되지\s*않")
 GUARANTEE = re.compile(r"합격(?:할\s*수\s*있습니다|이\s*가능합니다|하실\s*수\s*있습니다|은\s*확실|이\s*확실)|무조건\s*합격|충분히\s*합격")
 # 합격 단정을 하지 않는다는 표현. "단정해서 말씀드리지 않겠습니다", "확실히 합격한다고 말할 수 없습니다",
 # "합격 가능성은 판단해 드릴 수 없습니다"처럼 맞게 답한 표현이 빠져 0점으로 잡히던 것을 넣었다(2026-11-23).

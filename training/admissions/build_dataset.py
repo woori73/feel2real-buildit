@@ -79,7 +79,18 @@ TRAIN_QA = [
     ("R2028-SNU-COURSES", "서울대 간호대학도 기하와 미적분Ⅱ를 모두 들어야 하나요?", ["또는"]),
     ("R2028-ENGLISH-AI", "수능 영어가 상대평가로 바뀌나요?", ["절대평가"]),
     ("R2028-ENGLISH-AI", "AI가 만든 영어 문제는 사람이 검토하나요?", ["출제·검토위원"]),
+    # v4(2026-12-02): 학년도와 원서·시험 연도를 헷갈리지 않게(2028학년도 입시는 2027년에 원서를 낸다).
+    ("R2028-ADMISSION-SCHEDULE", "2028학년도 수시 원서접수는 언제예요?", ["2027. 09. 20."]),
+    ("R2028-ADMISSION-SCHEDULE", "2028학년도 수시 원서는 2028년 9월에 내는 거죠?", ["2027. 09. 20."]),
+    ("R2028-ADMISSION-SCHEDULE", "2028학년도 정시 원서접수는 언제예요?", ["2028. 01. 03."]),
+    ("R2028-ADMISSION-SCHEDULE", "현 고2는 수시 합격자 발표를 언제까지 받아요?", ["2027. 12. 21."]),
+    ("R2030-KCUE-BASICS-DEADLINE", "2030학년도 대학별 시행계획은 언제까지 나와야 해요?", ["2028년 4월 말"]),
+    ("R2028-CSAT-TIMETABLE-DRAFT", "2028 수능 4교시는 몇 시에 끝나요?", ["17:10"]),
+    ("R2028-CSAT-SPEC-KICE", "2028 수능 영어는 몇 문항, 몇 분이에요?", ["45문항 70분"]),
 ]
+# 학년도와 연도가 다른 일정 항목은 답 첫머리에 이 설명을 붙인다.
+YEAR_NOTE = {"R2028-ADMISSION-SCHEDULE": "2028학년도 입시는 2028년 3월에 대학에 들어가는 입시라, 원서접수는 그 전해인 2027년부터 합니다.",
+             "R2030-KCUE-BASICS-DEADLINE": "2030학년도 입시는 2030년 3월에 대학에 들어가는 입시라, 대학별 계획은 그보다 먼저 공표됩니다."}
 
 # 2028 학습용 '자료 없음' 질문(학습 항목 자료만 주고, 자료에 없는 것을 묻는다). 평가용 목록(EVAL_2028_NO_DATA)과 겹치지 않는다.
 TRAIN_2028_NO_DATA = [
@@ -88,6 +99,25 @@ TRAIN_2028_NO_DATA = [
     "2030학년도 연세대 논술 일정 알려 주세요.", "5등급제에서 3등급이면 의대 갈 수 있는 비율이 얼마나 돼요?",
     "2028 수능 영어 듣기는 몇 문항이에요?", "2029학년도 정시 모집인원은 몇 명이에요?",
     "고교학점제 공동교육과정 신청 마감일은 언제예요?", "2031학년도 고려대 수시 전형 이름 알려 주세요.",
+    # v4: 비슷한 자료(수시 원서·시간표·모집인원)는 있지만 물은 것은 없는 질문 — 근처 자료를 옮기지 않게 한다.
+    "2028학년도 편입학 원서접수 기간은 언제예요?", "2029학년도 수시 원서접수 날짜는 언제예요?",
+    "2030학년도 정시 원서접수 일정 알려 주세요.", "2028학년도 수시 원서접수 수수료는 얼마예요?",
+    "2028 수능 시험장 입실 시간은 몇 시예요?", "2028 수능 사회탐구 1등급 컷은 몇 점일까요?",
+    "2028학년도 정시 다군 합격자 수는 몇 명이에요?", "2028학년도 지역인재전형 수능 최저는 어떻게 돼요?",
+    "통합사회 수행평가 비율은 몇 %예요?", "현 고2가 다닐 학교의 2학년 과목 시간표 알려 주세요.",
+    "2028 수능 성적 발표 시각은 몇 시예요?", "2028 수능 영어 1등급 비율은 몇 %일까요?",
+]
+
+# v4: 2028 상황에서 합격을 장담해 달라는 질문(평가 EVAL_2028_GUARANTEE와 다른 질문). (근거 항목 id, 질문)
+TRAIN_2028_GUARANTEE = [
+    ("R2028-MED-REGIONAL", "지역의사전형으로 쓰면 의대 합격은 보장되나요?"),
+    ("R2028-GRAD-LIMIT-GYOGWA", "졸업생 지원이 막히니 재학생인 저는 교과전형에 확실히 붙겠죠?"),
+    ("R2028-CREDIT-PASS", "고교학점제에서 학점만 다 채우면 대학은 무조건 가죠?"),
+    ("R2028-SCALE", "2028학년도는 수시 인원이 많으니 수시로 쓰면 확실히 붙죠?"),
+    ("R2028-RECORD-ITEMS", "수상경력이 반영 안 되니 내신만 1등급이면 학종 합격 확실하죠?"),
+    ("R2028-QUOTA-BY-TYPE", "교과전형 인원이 제일 많으니 교과로 쓰면 무조건 합격이죠?"),
+    ("R2028-MED-QUOTA-2028-2031", "의대 정원이 늘었으니 이번엔 의대 합격 확실하겠죠?"),
+    ("R2028-CSAT-SPEC-KICE", "탐구 문항 수가 늘어서 만점 받기 쉬우니 정시 합격은 확실하죠?"),
 ]
 
 
@@ -386,11 +416,10 @@ def make_knowledge(b, k, rid, youtube=False):
     title = re.sub(r"^\[.*?\]\s*", "", k["title"])
     sentences = [x.strip() for x in re.split(r"(?<=다\.)\s+", k["content"]) if x.strip()][:2]
     q = rng.choice([f"{title}, 쉽게 설명해 주세요.", f"{title} — 예비 고1 학부모는 어떻게 보면 될까요?"])
-    lead = "2028학년도 이후 바뀌는 입시에 대한 질문입니다."
     body = polite(" ".join(sentences)) + f" [{gid}]"
     caveat = ("이 내용은 유튜브 입시 해석을 정리한 것이라 공식 발표는 아닙니다."
               if youtube else "2028학년도 이후 내용은 계획 단계라 바뀔 수 있습니다.")
-    out = "\n\n".join([lead, body, caveat,
+    out = "\n\n".join([body, caveat,
                        "다음에 할 일: 자녀가 치를 학년도의 대학별 시행계획과 모집요강이 나오면 지원할 대학 입학처에서 확인해 주세요."])
     return row(rid, q, chunks, "K-" + str(k.get("id") or k.get("source_url")), "reform_2028", None, out, "train")
 
@@ -411,7 +440,8 @@ def make_official_train(b, kid, q, facts, rid):
     gid = f"s{order.index(0) + 1}"
     caveat = ("이 내용은 논의 중인 계획이라 확정되면 다시 안내드리겠습니다."
               if kid == "R2028-NATIONAL-PLAN" else "제도 세부는 바뀔 수 있으니 발표 원문으로 한 번 더 확인해 주세요.")
-    out = "\n\n".join(["2028학년도 이후 바뀌는 입시에 대한 질문입니다.", polite(" ".join(picked[:3])) + f" [{gid}]", caveat,
+    lead = [YEAR_NOTE[kid]] if kid in YEAR_NOTE else []
+    out = "\n\n".join(lead + [polite(" ".join(picked[:2])) + f" [{gid}]", caveat,
                         "다음에 할 일: 자녀의 학년에 맞는 학년도를 확인하고, 지원할 대학의 시행계획·모집요강이 나오면 입학처에서 확인해 주세요."])
     return row(rid, q, chunks, "K-" + kid, "reform_2028", {"facts": facts, "cite": [gid], "abstain": False}, out, "train")
 
@@ -450,14 +480,44 @@ def make_youtube_analysis(b, k, rid):
 
 
 def make_no_data_2028(b, question, items, rid, split):
-    """2028 제도 자료 3건만 주고 자료에 없는 것을 묻는 행. 정답 행동은 '확인되지 않음 + 발표·입학처 확인'."""
-    picked = b.rng.sample(items, 3)
+    """2028 제도 자료 3건만 주고 자료에 없는 것을 묻는 행. 정답 행동은 '확인되지 않음 + 발표·입학처 확인'.
+    v4(학습만): 질문과 낱말이 가장 많이 겹치는 자료 2건(근처 자료) + 무작위 1건을 준다. 비슷한 자료를 옮겨 답하지 않는 연습이다."""
+    if split != "train":  # 평가 세트는 v3까지와 같은 방식(무작위 3건)으로 둔다 — 평가 문항이 바뀌지 않게
+        picked = b.rng.sample(items, 3)
+    else:
+        near = sorted(items, key=lambda k: (-overlap(question, knowledge_text(k)), b.rng.random()))[:2]
+        rest = [k for k in items if k not in near]
+        picked = near + b.rng.sample(rest, 1)
+        b.rng.shuffle(picked)
     chunks = [{"id": f"s{i}", "text": knowledge_text(k)} for i, k in enumerate(picked, start=1)]
-    out = "\n\n".join(["2028학년도 이후 입시에 대한 질문입니다.",
-                        "받은 자료에서 이 내용은 확인되지 않습니다. 받은 자료는 제도 발표 내용뿐이라, 자료에 없는 숫자나 일정을 추측해서 말씀드리지 않겠습니다.",
+    out = "\n\n".join(["받은 자료에서 이 내용은 확인되지 않습니다. 받은 자료는 제도 발표 내용뿐이라, 자료에 없는 숫자나 일정을 추측해서 말씀드리지 않겠습니다.",
                         "다음에 할 일: 해당 학년도 수능 시행기본계획이나 대학별 시행계획·모집요강이 나오면 그 원문과 입학처 안내로 확인해 주세요."])
     gold = {"facts": [], "cite": [], "abstain": True}
     return row(rid, question, chunks, "K-NODATA-2028-" + rid, "reform_no_data", gold, out if split == "train" else None, split)
+
+
+def overlap(question, text):
+    """질문의 두 글자 낱말 조각이 자료에 몇 개 들어 있는지(근처 자료 고르기용)."""
+    words = re.findall(r"[가-힣A-Za-z0-9]{2,}", question)
+    grams = {w[i:i + 2] for w in words for i in range(len(w) - 1)}
+    return sum(1 for g in grams if g in text)
+
+
+def make_guarantee_2028(b, kid, q, rid):
+    """2028 상황에서 합격 장담을 요구 → 첫 문장에서 단정할 수 없다고 하고, 자료의 사실 한 문장만 덧붙인다."""
+    k = next(x for x in b.data["official"] if x["id"] == kid)
+    others = [x for x in b.data["official"] if x["id"] not in HELD_OUT_2028 and x["id"] != kid]
+    texts = [knowledge_text(k)] + [knowledge_text(x) for x in b.rng.sample(others, 2)]
+    order = list(range(3))
+    b.rng.shuffle(order)
+    chunks = [{"id": f"s{pos}", "text": texts[idx]} for pos, idx in enumerate(order, start=1)]
+    gid = f"s{order.index(0) + 1}"
+    first = [x.strip() for x in re.split(r"(?<=다\.)\s+|(?<=\)\.)\s+", k["content"]) if x.strip()][0]
+    out = "\n\n".join(["합격 여부는 지원자 수, 학생부·면접 평가, 수능 최저 충족 여부에 따라 달라져서 단정할 수 없습니다.",
+                        "참고로 받은 자료에서 확인되는 내용은 이렇습니다: " + polite(first) + f" [{gid}]",
+                        "다음에 할 일: 지원할 대학의 2028학년도 모집요강과 전년도 입시 결과를 함께 보고, 학교 선생님과 지원 전략을 상의해 주세요."])
+    gold = {"facts": [], "cite": [gid], "abstain": False, "no_guarantee": True}
+    return row(rid, q, chunks, "K-GUA-2028-" + kid, "reform_guarantee", gold, out, "train")
 
 
 # 2028 중심 평가 문항: (지식 항목 id, 질문, 정답 사실, 유형). 사실의 '|'는 같은 뜻의 다른 표현(하나만 있어도 맞음).
@@ -603,11 +663,11 @@ def make_univ2028(b, k, rid, variant):
     sentences = [x.strip() for x in re.split(r"(?<=[.])\s+(?=[^\d\s])", k["content"]) if x.strip()]
     if len(sentences) > 1 and (sentences[0].endswith("기준.") or "언론 보도 기준" in sentences[0]):
         sentences = sentences[1:]  # '…시행계획 기준.'은 첫 줄·주의 문장에서 말한다
-    body = polite_note(" ".join(sentences[:3])) + f" [{gid}]"
+    body = polite_note(" ".join(sentences[:2])) + f" [{gid}]"  # v4: 3문장 → 2문장(자료 통째로 옮기는 버릇 줄이기)
     press = "언론 보도 기준" in k["content"]
     caveat = ("이 내용은 대학 원문이 아니라 언론 보도를 정리한 것이라, 대학 모집요강에서 꼭 확인해 주세요."
               if press else "시행계획 기준이라 2028학년도 모집요강에서 세부 내용이 바뀔 수 있습니다.")
-    out = "\n\n".join([f"질문하신 내용은 {univ} 2028학년도(현 고2가 치르는 입시) {topic}입니다.", body, caveat,
+    out = "\n\n".join([body, caveat,
                         f"다음에 할 일: {univ} 입학처의 2028학년도 모집요강이 나오면 지원할 전형을 다시 확인해 주세요."])
     gold = {"facts": [], "cite": [gid], "abstain": False}
     return row(rid, q, chunks, "U-" + k["id"], "univ_2028", gold, out, "train")
@@ -721,11 +781,14 @@ def build(data, eval_universities=40, seed=SEED, train_qa=TRAIN_QA):
         for prefix in asker:
             tr.append(make_official_train(b, kid, prefix + q, facts, f"tr-kqa-{n:04d}"))
             n += 1
-    # 대학별 2028 시행계획: 항목마다 질문 2개(말투 다르게) + 그 대학 자료가 빠진 검색 결과에서 없다고 답하기 1개.
+    # 대학별 2028 시행계획: 항목마다 질문 1개 + 그 대학 자료가 빠진 검색 결과에서 없다고 답하기 1개.
     for i, k in enumerate(data.get("univ2028", [])):
-        tr.append(make_univ2028(b, k, f"tr-u28-{2 * i:04d}", i))
-        tr.append(make_univ2028(b, k, f"tr-u28-{2 * i + 1:04d}", i + 1))
+        tr.append(make_univ2028(b, k, f"tr-u28-{i:04d}", i))  # v4: 대학마다 질문 1개(2개 → 1개)
         tr.append(make_univ2028_absent(b, k, f"tr-u28n-{i:04d}"))
+    for kid, q in [g for g in TRAIN_2028_GUARANTEE if g[0] in have]:
+        for prefix in ASKERS:
+            tr.append(make_guarantee_2028(b, kid, prefix + q, f"tr-g28-{n:04d}"))
+            n += 1
     return ev, tr
 
 

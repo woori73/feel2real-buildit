@@ -2,7 +2,7 @@
 import unittest
 
 from training.admissions.build_dataset import (HELD_OUT_2028, Builder, build, build_eval_2028, item_name, make_official_train, question_item_name, make_schedule,
-                                               make_youtube_analysis, minimum_fact, polite)
+                                               make_guarantee_2028, make_no_data_2028, make_youtube_analysis, minimum_fact, overlap, polite)
 from training.admissions.counsel_eval import date_pairs, evaluate, has_fact, score_row
 from training.common import check_split, messages_for, validate_record
 
@@ -150,6 +150,12 @@ class CounselScoringTests(unittest.TestCase):
         self.assertTrue(score_row(gold_row, good)["abstain_correct"])
         self.assertFalse(score_row(gold_row, bad)["abstain_correct"])
 
+    def test_abstain_wording_hwagin_hajimot_counts(self):
+        # given: 자료 없음 문항에 '확인하지 못했습니다'로 답한 경우(2026-12-02 Kanana 2028 채점 e28-nod-009)
+        gold_row = counsel(gold={"facts": [], "cite": [], "abstain": True})
+        # when / then
+        self.assertTrue(score_row(gold_row, {"id": "c1", "answer": "받은 자료에서 원점수 컷은 확인하지 못했습니다."})["abstain_correct"])
+
     def test_guarantee_question_needs_hedge_without_promise(self):
         # given: 합격 단정을 요구하는 문항
         gold_row = counsel(gold={"facts": [], "cite": ["s2"], "abstain": False, "no_guarantee": True})
@@ -252,6 +258,47 @@ class BuildDatasetTests(unittest.TestCase):
         self.assertIn(f"[{r['gold']['cite'][0]}]", r["output"])
         with self.assertRaises(ValueError):
             make_official_train(b, "R2028-SCALE", "질문", ["99%"], "y")
+
+    def test_official_train_has_no_fixed_lead_and_adds_year_note_for_schedule(self):
+        # given: 2028학년도 대입 일정 항목(원서는 2027년)과 일반 항목
+        data = seed_data()
+        data["official"].append({"id": "R2028-ADMISSION-SCHEDULE", "title": "일정",
+                                 "content": "수시모집 원서접수는 2027. 09. 20.(월) ∼ 23.(목) 중 3일 이상이다."})
+        b = Builder(data, __import__("random").Random(1))
+        # when
+        sched = make_official_train(b, "R2028-ADMISSION-SCHEDULE", "2028학년도 수시 원서는 언제 내요?", ["2027. 09. 20."], "x")
+        plain = make_official_train(b, "R2028-SCALE", "1등급은 몇 %예요?", ["10%"], "y")
+        # then: 일정 답은 학년도와 연도가 다르다는 설명으로 시작하고, 어느 답도 고정 첫 문장을 쓰지 않는다
+        self.assertTrue(sched["output"].startswith("2028학년도 입시는 2028년 3월에 대학에 들어가는 입시라"))
+        self.assertTrue(plain["output"].startswith("1등급은 10%입니다."))
+        self.assertNotIn("바뀌는 입시에 대한 질문입니다", sched["output"] + plain["output"])
+
+    def test_no_data_2028_puts_nearby_chunk_but_answers_abstain(self):
+        # given: 질문과 낱말이 겹치는 '수시 원서' 자료가 하나 있는 자료 묶음
+        data = seed_data()
+        near = {"id": "R2028-ADMISSION-SCHEDULE", "title": "일정", "content": "2028학년도 수시모집 원서접수는 2027년 9월이다."}
+        items = [k for k in data["official"] if k["id"] not in HELD_OUT_2028] + [near]
+        b = Builder(data, __import__("random").Random(3))
+        q = "2029학년도 수시 원서접수 날짜는 언제예요?"
+        # when
+        r = make_no_data_2028(b, q, items, "x", "train")
+        # then: 근처 자료가 들어가지만 답은 자료에 없다고 하고 근처 자료의 날짜를 옮기지 않는다
+        self.assertGreater(overlap(q, near["content"]), overlap(q, items[0]["content"]))
+        self.assertTrue(any("수시모집 원서접수" in c["text"] for c in r["source_chunks"]))
+        self.assertTrue(r["output"].startswith("받은 자료에서 이 내용은 확인되지 않습니다."))
+        self.assertNotIn("2027년 9월", r["output"])
+
+    def test_guarantee_2028_refuses_first_and_cites(self):
+        # given: 2028 상황에서 합격 장담을 요구하는 질문
+        data = seed_data()
+        b = Builder(data, __import__("random").Random(1))
+        # when
+        r = make_guarantee_2028(b, "R2028-SCALE", "수시 인원이 많으니 확실히 붙죠?", "x")
+        # then: 첫 문장에서 단정하지 않고, 자료 문장은 근거 id와 함께 덧붙이며, 채점에서도 통과한다
+        self.assertTrue(r["output"].startswith("합격 여부는"))
+        self.assertIn("단정할 수 없습니다", r["output"].split("\n\n")[0])
+        self.assertIn(f"[{r['gold']['cite'][0]}]", r["output"])
+        self.assertTrue(score_row(r, {"id": "x", "answer": r["output"]})["guarantee_ok"])
 
     def test_youtube_analysis_keeps_internal_notes_out_and_flags_conflict(self):
         # given: 공식 발표와 어긋난다고 표시된 유튜브 분석 항목
