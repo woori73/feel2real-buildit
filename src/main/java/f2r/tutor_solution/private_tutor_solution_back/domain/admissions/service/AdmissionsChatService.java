@@ -673,7 +673,7 @@ public class AdmissionsChatService {
 
     /** 근거 없음 안내 뒤에 붙는 유튜브 해석 참고 목록. */
     static String youtubeReferenceText(ResearchPack pack) {
-        StringBuilder sb = new StringBuilder("참고 — 관련 유튜브 전문가 해석(공식 자료 아님, 영상 설명·챕터를 바탕으로 정리한 요지이며 발언을 직접 확인한 것은 아닙니다):");
+        StringBuilder sb = new StringBuilder("참고 — 관련 유튜브 전문가 해석(공식 자료 아님, 영상 속 발언을 정리한 요지이며 확정 사실이 아닙니다):");
         for (Evidence e : pack.getYoutubeHits()) {
             sb.append("\n- ").append(e.getTitle());
         }
@@ -859,7 +859,7 @@ public class AdmissionsChatService {
         if (!pack.getYoutubeHits().isEmpty()) {
             sb.append("[유튜브 전문가 해석] 시스템의 '참고: 유튜브 전문가 해석' 항목 중 질문과 직접 관련된 것이 있으면, 공식 정보 뒤에 "
                     + "'참고 — 유튜브 전문가 해석(공식 자료 아님)' 단락을 따로 두고 1~3문장으로 요약하라. 채널 이름과 대상 학년도를 밝히고, "
-                    + "영상 설명·챕터를 바탕으로 정리한 내용이라 발언을 직접 확인한 것은 아니라고 덧붙여라. 이 단락에는 숫자를 쓰지 말고 "
+                    + "공식 발표가 아닌 전문가 의견이라고 밝히고, 항목에 [예측]·[개인 의견] 표시가 있으면 '전망'·'한 전문가의 의견'이라고 밝혀라. 이 단락에는 숫자를 쓰지 말고 "
                     + "확정 사실처럼 쓰지 마라. 관련이 없으면 이 단락을 쓰지 마라.\n");
         }
         if (!pack.getConflictHits().isEmpty()) {

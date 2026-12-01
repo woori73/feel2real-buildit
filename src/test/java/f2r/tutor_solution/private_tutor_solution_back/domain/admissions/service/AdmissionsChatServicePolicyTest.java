@@ -956,4 +956,22 @@ class AdmissionsChatServicePolicyTest {
         assertThat(r.ok()).isFalse();
         assertThat(r.message()).isEqualTo("질문을 입력해 주세요.");
     }
+
+    @Test
+    @DisplayName("유튜브 참고 목록은 자막으로 확인한 전문가 의견으로 안내하고 '발언 미확인' 문구를 쓰지 않는다")
+    void youtubeReferenceText_verifiedWording() {
+        // given
+        Evidence yt = Evidence.builder().stepNo(4).sourceClass(SourceClass.YOUTUBE_OPINION).refId("youtube:1")
+                .title("[유튜브 해석 · 2028학년도 대상] 탐구 최저 표기 차이를 확인한다").excerpt("x").build();
+        ResearchPack p = ResearchPack.builder().question("q").confirmedHits(List.of()).plannedHits(List.of())
+                .officialDocHits(List.of()).youtubeHits(List.of(yt)).conflictHits(List.of())
+                .guideHits(List.of()).gapNotes(List.of()).build();
+
+        // when
+        String text = AdmissionsChatService.youtubeReferenceText(p);
+
+        // then
+        assertThat(text).contains("영상 속 발언을 정리한 요지").contains("탐구 최저 표기 차이를 확인한다");
+        assertThat(text).doesNotContain("직접 확인한 것은 아닙니다");
+    }
 }
