@@ -50,6 +50,12 @@ springdoc:
 anthropic:
   enabled: false
 
+# 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
+# 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
+codi:
+  lecture:
+    default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
+
 # BuildIt Chart 전국 Living Archive 조사.
 # re-research-days: RESEARCHED 지역이 며칠 뒤 DUE(재조사 대상)로 돌아오는지. 전국 초기 구축에서는
 #   신규 지역 조사를 우선하도록 기본 90일. re-research-cron: DUE 승격 확인 스케줄(매일 03:15 KST).
