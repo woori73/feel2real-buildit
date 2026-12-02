@@ -194,7 +194,7 @@ class PublicLegalControllerTest {
     // 사업자 정보 문서에 「결제 방법」이 추가됐다(2026-10-30). 다른 문서의 운영자 정보는 본문 밖 별도 영역이다.
     // 2026-10-30 정식 문서로 개편: 개인정보 12개 항목, 약관 12개 조, 환불 5개 항목.
     "privacy, Feel2Real 홈페이지 개인정보 처리방침, 12",
-    "terms, Feel2Real 홈페이지 이용약관, 12",
+    "terms, Feel2Real 홈페이지 이용약관, 13",
     "refunds, 환불·청약철회 정책, 5",
     "business, 사업자 정보, 3"
   })
@@ -217,7 +217,7 @@ class PublicLegalControllerTest {
     assertThat(html).doesNotContain("110-498-250866");
     assertThat(doc.selectFirst(".policy-notice")).isNull();
     if (!section.equals("business")) {
-      assertThat(doc.selectFirst(".policy-effective").text()).isEqualTo("시행일 2026년 10월 30일");
+      assertThat(doc.selectFirst(".policy-effective").text()).startsWith("시행일 2026년 10월 30일");
     }
     if (section.equals("privacy")) {
       assertThat(doc.text())
@@ -231,6 +231,9 @@ class PublicLegalControllerTest {
     }
     if (section.equals("terms")) {
       assertThat(doc.text()).contains("20,000원", "무통장입금", "대한민국 법", "시험 적중을 보장하지 않습니다");
+      // 2026-12-02 제8조의2: F2R로 의뢰한 자료·제작물은 F2R 서버에 저장되고, 원문은 공개·타 회원 제공 안 함, 탈퇴 시 30일 안에 삭제.
+      assertThat(doc.text()).contains("제8조의2 의뢰 자료와 제작물의 저장", "내신 Wiki", "다른 회원에게 제공하지 않으며",
+          "30일 안에 지웁니다", "2027년 1월 1일부터");
     }
     if (section.equals("refunds")) {
       assertThat(doc.select("tbody td:nth-child(2)").eachText())

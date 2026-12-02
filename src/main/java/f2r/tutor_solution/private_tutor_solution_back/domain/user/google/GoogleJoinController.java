@@ -130,6 +130,8 @@ public class GoogleJoinController {
         if(!f.nonce().equals(p.get("nonce")) || !Objects.equals(principal==null?null:principal.userId(),f.userId())
             || !(req.getSession().getAttribute("google.identity") instanceof GoogleEnrollment.Identity id))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        // 원장 가입은 의뢰 자료 저장·이용(이용약관 제8조의2, 2026-12-02) 동의가 필수다.
+        requireMaterialConsent(f.kind(), p);
         var form=new GoogleEnrollment.Form(f.kind(),p.get("school"),p.get("grade"),p.get("academy"),p.get("subject"),p.get("area"),p.get("contact"),p.get("business"));
         Object invite=req.getSession().getAttribute(INVITE);
         User user=invite instanceof String code ? approvals.enroll(code,id,form,enrollment) : enrollment.finish(id,form,f.userId());
@@ -137,6 +139,12 @@ public class GoogleJoinController {
         req.getSession().invalidate();
         // 원장 가입은 바로 코디(클로드 커넥터) 연결 안내로 보낸다.
         return "teacher".equals(f.kind()) && user.getRole()==Role.TUTOR ? "redirect:/mcp/connections" : "redirect:/";
+    }
+
+    /** 원장 가입은 이용약관 제8조의2(의뢰 자료·제작물 저장·이용) 동의가 필수(2026-12-02). */
+    static void requireMaterialConsent(String kind, Map<String,String> params) {
+        if("teacher".equals(kind) && !"true".equals(params.get("materialConsent")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "의뢰 자료 저장·이용 동의가 필요합니다.");
     }
 
     void issue(User user,HttpServletResponse res) {
