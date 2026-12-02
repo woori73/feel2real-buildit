@@ -87,6 +87,11 @@ a { color: #1b5a46; text-underline-offset: .18em; }
 .f2r-short.is-7 { background: linear-gradient(165deg, #23505a, #0c2328); }
 .f2r-short.is-8 { background: linear-gradient(165deg, #3b4a24, #161d0b); }
 .f2r-short.is-10 { background: linear-gradient(165deg, #6a4a12, #2a1c04); }
+.f2r-short.is-11 { background: linear-gradient(165deg, #33373d, #111316); }
+.f2r-short-chat .photo .sheet.lens { background: #2c3138; box-shadow: inset 0 0 0 1px #4a515a; position: relative; }
+.f2r-short-chat .photo .sheet.lens i { background: #4a515a; }
+.f2r-short-chat .photo .sheet.lens::after { content: ""; position: absolute; right: 12%; top: 18%; width: 14px; height: 14px; border: 2px solid #ff5a4a; border-radius: 50%; animation: f2r-dot 1s infinite; }
+.f2r-chain a.is-school { background: #2f343a; color: #fff; }
 .f2r-short.is-9 { background: linear-gradient(165deg, #1f3f70, #0b1830); }
 .f2r-short > header { position: relative; z-index: 2; display: flex; align-items: center; gap: .5rem; padding: 1.1rem .9rem .6rem; font-size: .9rem; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .f2r-short > header b { flex: none; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #fff; color: #173a2d; font-size: .85rem; }
