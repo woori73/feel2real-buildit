@@ -216,7 +216,7 @@ if (openAssignment) {
     event.preventDefault();
     if (!revision) return;
     const start = form.elements.opensAt.value || kst(Date.now());
-    const close = form.elements.closesAt.value || kst(Date.parse(start + '+09:00') + 30 * 86400_000);
+    const close = form.elements.closesAt.value || null;
     const target = mode === 'class' ? { classId: Number(filter.value) }
       : { studentIds: [...selected], groupName: form.elements.groupName.value };
     if (mode === 'class' ? !target.classId : selected.size === 0 || !target.groupName.trim()) {

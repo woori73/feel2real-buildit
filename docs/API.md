@@ -5759,7 +5759,7 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 | 메서드와 경로 (기본 `/api/tutor/easy/exam-assignments`, 모든 요청 `?businessId=`) | 응답·동작 |
 | --- | --- |
 | `GET /options` · `POST /preview` `{examCode}` | 시험·해당 사업체 재원생·활성 반·최근 학생 묶음, 선택한 시험의 최신 버전·해시·문항 수. |
-| `POST /` | `{examCode, classId? 또는 groupName+studentIds, opensAt, closesAt, versionHash}`. 웹 모달에서 확인한 버전의 배정을 확정한다. 버전이 바뀌면 409. |
+| `POST /` | `{examCode, classId? 또는 groupName+studentIds, opensAt, closesAt?, versionHash}`. 웹 모달에서 확인한 버전의 배정을 확정한다. 버전이 바뀌면 409. |
 | `PUT /{assignmentId}/students/{studentId}/visibility` | `{acknowledgeStarted, hide}`. 진행 중은 확인한 뒤 제거할 수 있고, 제출 이후에는 숨길 수 있다. 기존 응시는 보존한다. |
 | `GET /` · `GET /{assignmentId}` | 목록 · 상세. `assignmentId, examCode, examTitle, versionNo, versionHash, cohortName, opensAt, closesAt, targets, notStarted, inProgress, submitted, graded, accuracy, averageScore, maxScore, students[{studentId, name, maskedName, attemptId, status, score, overridden, hidden}]`. `submitted`는 채점 완료도 포함. `accuracy`는 채점 완료 응시의 객관식 정답률이며 해당 응시가 없으면 `null`. |
 | `GET /{assignmentId}/questions.pdf` · `GET /{assignmentId}/answers.pdf` | 배정 버전의 문제지 · 정답/해설 PDF. 모든 페이지 아래에 `versionHash`(SHA-256)를 인쇄한다. |

@@ -128,8 +128,9 @@ class ExamAssignmentMySqlTest {
     var secondAssignment = response(mvc.perform(post(API).cookie(own.cookie())
         .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
         .content(json.writeValueAsString(Map.of("examCode", code, "classId", b.getClassId(), "opensAt", web.opensAt().toString(),
-            "closesAt", web.closesAt().toString(), "versionHash", preview.path("versionHash").asText()))))
+            "versionHash", preview.path("versionHash").asText()))))
         .andExpect(status().isOk()).andReturn());
+    assertThat(secondAssignment.path("closesAt").isNull()).isTrue();
     long bId = secondAssignment.path("assignmentId").asLong();
     Cookie sa = login(issue(own, aId, first.getStudentId()));
     Cookie sb = login(issue(own, bId, second.getStudentId()));

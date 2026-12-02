@@ -1899,7 +1899,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 - `tp_exam_versions`: `version_id` PK, `exam_id` FK, 시험별 증가하는 `version_no`, `content_hash` SHA-256, `snapshot_json`, `created_at`. JSON은 문항 ID·순서·발문·지문·고정 보기 ID·정답·배점·해설과 F2R 문항 그림의 바이트를 고정한다. 제작 공장 두 게시 경로와 관리자의 원본 문항 수정 API에서 저장한다. 이미 게시된 시험 및 DB 마이그레이션으로 반영된 문항 수정은 다음 배정 초안 시 원본을 비교해 기록한다. 같은 내용이면 최신 버전을 재사용한다.
 - `tp_exam_version_questions`: 원본 문항 ID를 참조한다. 배정을 만들기 전부터 기존 답안 FK가 쓸 원본 ID를 보존한다. 원본 문항 내용은 갱신할 수 있고 기존 버전은 보존한다.
-- `tp_exam_assignments`: `assignment_id` PK, `version_id` FK, `business_id` FK, `class_id` FK(NULL이면 학생 묶음), `cohort_name`, 시작·마감·작성자·작성 시각. `tp_exam_assignment_students(assignment_id, student_id)`는 확정한 명단. V1153의 `removed_at`은 배정 철회, `hidden_at`은 제출 후 목록에서 숨기기이며 원본 응시는 보존한다. 원장의 학원↔사업체 연결을 검증한다.
+- `tp_exam_assignments`: `assignment_id` PK, `version_id` FK, `business_id` FK, `class_id` FK(NULL이면 학생 묶음), `cohort_name`, 시작·마감(웹에서 미설정 가능)·작성자·작성 시각. `tp_exam_assignment_students(assignment_id, student_id)`는 확정한 명단. V1153의 `removed_at`은 배정 철회, `hidden_at`은 제출 후 목록에서 숨기기이며 원본 응시는 보존한다. 원장의 학원↔사업체 연결을 검증한다.
 - `tp_attempts`의 nullable `assignment_id`, `exam_version_id`, `teacher_score`: 버전 배정 응시는 학생의 명단 행을 잠그고 생성하므로 중복 시작에도 한 응시를 유지한다. 기존 응시는 세 값이 NULL이다. `tp_attempt_answers`는 기존 문항·응시를 참조하며 버전 응시의 객관식 답안은 보기 ID를 담는다. 제출 때 응시를 잠가 중복 채점을 막는다.
 - `tp_attempt_score_changes`: `change_id` PK, `attempt_id` FK, 이전·새 총점, 변경자·시각(KST), 이유. 이력과 현재 총점 정정을 한 트랜잭션에 기록한다. 객관식 원 채점 결과는 보존한다.
 - `tp_attempt_question_marks`: V1153 문항별 교사 채점 변경 이력. 응시·문항 FK, 이전·새 배점(서술형 미채점이면 NULL), 담당자·시각·이유를 저장한다. 최신 이력을 반영한 점수와 정답률을 배정 현황에 표시한다.

@@ -76,7 +76,7 @@
         </div>
         <div class="exam-fields">
           <label>시작 시각(KST) <input type="datetime-local" name="opensAt"></label>
-          <label>마감 시각(KST) <input type="datetime-local" name="closesAt"></label>
+          <label>마감 시각(KST, 선택) <input type="datetime-local" name="closesAt"></label>
         </div>
         <output id="exam-assign-message" aria-live="polite"></output>
         <div class="exam-toolbar">
@@ -98,7 +98,7 @@
   <section class="easy-card" th:if="${selected != null}" aria-labelledby="exam-status-title"
            th:data-report-id="${selected.assignmentId}" th:data-report-business="${businessId}">
     <h2 id="exam-status-title" th:text="|${selected.cohortName} · ${selected.examTitle}|"></h2>
-    <p th:text="|v${selected.versionNo} · ${#temporals.format(selected.opensAt,'yyyy-MM-dd HH:mm')} ~ ${#temporals.format(selected.closesAt,'yyyy-MM-dd HH:mm')} (KST)|"></p>
+    <p th:text="|v${selected.versionNo} · ${#temporals.format(selected.opensAt,'yyyy-MM-dd HH:mm')} ~ ${selected.closesAt == null ? '마감 없음' : #temporals.format(selected.closesAt,'yyyy-MM-dd HH:mm')} (KST)|"></p>
     <dl class="exam-counts">
       <div><dt>대상</dt><dd th:text="${selected.targets}"></dd></div>
       <div><dt>미응시</dt><dd th:text="${selected.notStarted}"></dd></div>
@@ -162,6 +162,6 @@
     </ul>
   </section>
 </main>
-<script src="/js/exam_assignments.js?v=1" defer></script>
+<script src="/js/exam_assignments.js?v=2" defer></script>
 </body>
 </html>

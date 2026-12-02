@@ -102,6 +102,7 @@ public class CoordinatorService {
   public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
       ExamAssignments.Request request, String baseUrl) {
     requireOnboardingOperator(p);
+    if (request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
     Long bid = allowedBusiness(p, request.businessId());
     String req = requireRequestId(requestId);
     jobs.lockDraftOwner(p.userId());

@@ -1,3 +1,5 @@
+ALTER TABLE tp_exam_assignments MODIFY COLUMN closes_at DATETIME(6) NULL;
+
 ALTER TABLE tp_exam_assignment_students
   ADD COLUMN removed_at DATETIME(6) NULL,
   ADD COLUMN hidden_at DATETIME(6) NULL;

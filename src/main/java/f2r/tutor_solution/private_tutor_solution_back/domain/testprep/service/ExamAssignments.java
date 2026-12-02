@@ -177,7 +177,7 @@ public class ExamAssignments {
       var attempt = history.stream().filter(t -> id.equals(t.getAssignmentId())).findFirst().orElse(null);
       return new StudentAssignment(id, snapshot.examCode(), snapshot.title(), snapshot.questions().size(),
           attempt == null ? null : attempt.getAttemptId(), attempt == null ? null : attempt.getStatus(),
-          !now.isBefore(a.getOpensAt()) && now.isBefore(a.getClosesAt()),
+          isOpen(a, now),
           attempt == null ? null : testPrep.effectiveScore(attempt), snapshot.maxScore(),
           attempt == null ? null : attempt.getSubmittedAt());
     }).toList();
@@ -195,7 +195,7 @@ public class ExamAssignments {
     var started = attempts.findByAssignmentIdAndUserId(assignmentId, -studentId);
     if (started.isPresent()) return started.get().getAttemptId();
     LocalDateTime now = now();
-    if (now.isBefore(row.getOpensAt()) || !now.isBefore(row.getClosesAt())) {
+    if (!isOpen(row, now)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "시험 배정 기간을 확인해 주세요.");
     }
     var version = versions.get(row.getVersionId());
@@ -206,7 +206,7 @@ public class ExamAssignments {
     attempt.setExamId(version.row().getExamId());
     attempt.setStartedAt(now);
     LocalDateTime deadline = now.plusSeconds(version.snapshot().timeLimitSec());
-    attempt.setDeadlineAt(deadline.isBefore(row.getClosesAt()) ? deadline : row.getClosesAt());
+    attempt.setDeadlineAt(row.getClosesAt() != null && row.getClosesAt().isBefore(deadline) ? row.getClosesAt() : deadline);
     attempt.setStatus("IN_PROGRESS");
     attempt.setOvertime(false);
     return attempts.save(attempt).getAttemptId();
@@ -405,10 +405,14 @@ public class ExamAssignments {
   }
 
   private static void validateWindow(Request req) {
-    if (req.examCode() == null || req.examCode().isBlank() || req.opensAt() == null || req.closesAt() == null
-        || !req.closesAt().isAfter(req.opensAt()) || !req.closesAt().isAfter(now())) {
+    if (req.examCode() == null || req.examCode().isBlank() || req.opensAt() == null
+        || req.closesAt() != null && (!req.closesAt().isAfter(req.opensAt()) || !req.closesAt().isAfter(now()))) {
       throw new IllegalArgumentException("시험 코드와 유효한 시작·마감 시각(KST)을 입력해 주세요.");
     }
+  }
+
+  private static boolean isOpen(TpExamAssignment assignment, LocalDateTime now) {
+    return !now.isBefore(assignment.getOpensAt()) && (assignment.getClosesAt() == null || now.isBefore(assignment.getClosesAt()));
   }
 
   private static LocalDateTime now() {
