@@ -65,6 +65,9 @@ public class CoordPcTaskService {
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
       "modelHtml", "기존 학습지 HTML 모델 반영", "operatorRequest", "원장님 요구 반영", "logo", "첫 페이지 F2R 로고",
       "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음)");
+  /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
+  static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
+      + " 지문·보기·선지·해설 문장은 기출과 한 줄씩 대조해 같거나 거의 같은 문장이 없어야 한다(정답이 되는 핵심 내용은 같아도 되고 문장만 달라야 한다).";
   /** 첫 페이지에 넣을 F2R 로고(공개 정적 파일). */
   static final String LOGO_URL = "https://feel2real.co.kr/img/F2R_logo_pure.svg";
   static final String REVIEW_ACTOR = "REVIEW";
@@ -306,6 +309,7 @@ public class CoordPcTaskService {
         .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
     for (String c : REVIEW_CHECKS) s.append("   - ").append(c).append(": ").append(CHECK_LABEL.get(c)).append("\n");
     s.append("   정답은 가리고 직접 풀어 확인한다. 시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
+    s.append("   기출 형식과 새로 쓰기의 경계: ").append(STEM_RULE).append("\n");
     s.append("3. f2r_pc_task_review(jobId, reviewer=<받은 이름>, briefHash, verdict=PASS|FIX, checks{").append(String.join(", ", REVIEW_CHECKS))
         .append("}, notes)로 남긴다. PASS는 ").append(REVIEW_CHECKS.size()).append("개 항목이 모두 true여야 한다.")
         .append(" 하나라도 어긋나면 FIX와 고칠 점(문항 번호 포함)을 남긴다. 파일은 고치지 않는다.\n");
@@ -562,7 +566,8 @@ public class CoordPcTaskService {
       s.append(step++).append(". 자체 점검(검수에 넘기기 전, 이 세션에서): BRIEF.md와 결과물을 대조해 ")
           .append("① 지시서의 유형별 문항 수와 실제 배분이 맞는지(유형마다 지시 수·실제 수·문항 번호 표를 만들어 확인) ")
           .append("② 같은 내용을 묻는 중복 문항이 없는지 ③ 정답표·해설의 번호·부호(㉠·ⓐ 등)가 문항과 일치하는지 ")
-          .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
+          .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 ")
+          .append("⑥ 선지·지문 문장을 기출과 한 줄씩 대조(").append(STEM_RULE).append(") 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
       s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
           .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
           .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")

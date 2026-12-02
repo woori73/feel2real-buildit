@@ -146,6 +146,7 @@ class CoordPcTaskServiceTest {
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
     assertThat(w).contains("자체 점검").contains("유형별 문항 수").contains("중복 문항").contains("첫 쪽 안내 문구");
     assertThat(w.indexOf("자체 점검")).isLessThan(w.indexOf("AUTO-REVIEW-1"));
+    assertThat(w).contains("한 줄씩 대조").contains("FIX 사유가 아니다");
   }
 
   @Test
@@ -440,6 +441,8 @@ class CoordPcTaskServiceTest {
     String r = (String) out.get("reviewInstructions");
     assertThat(r).startsWith("[검수]").contains("get_final_context").contains("확인 항목 5개").contains("검수 세션 3곳").contains("f2r_pc_task_review");
     for (String c : CoordPcTaskService.REVIEW_CHECKS) assertThat(r).contains("- " + c + ": " + CoordPcTaskService.CHECK_LABEL.get(c));
+    assertThat(r).contains(CoordPcTaskService.STEM_RULE);
+    assertThat((String) out.get("briefMarkdown")).doesNotContain(CoordPcTaskService.STEM_RULE);
     assertThat(out.get("briefHash")).isEqualTo(CoordPcTaskService.briefHash((String) out.get("briefMarkdown")));
   }
 
