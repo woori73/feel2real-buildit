@@ -56,7 +56,7 @@ public class StudentAppCodeService {
 
   /** 새 코드를 발급한다. 사용 중인 코드가 있으면 먼저 폐기한다(재발급). */
   public IssuedCode issue(Long businessId, Long studentId, Long issuerUserId) {
-    requireEnrolled(studentId);
+    lockEnrolled(studentId);
     LocalDateTime now = LocalDateTime.now();
     codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).forEach(c -> c.revoke(now));
     String code;
@@ -71,6 +71,7 @@ public class StudentAppCodeService {
 
   /** 사용 중인 코드를 폐기한다. 이미 로그인한 앱도 다음 요청부터 막힌다. */
   public CodeStatus revoke(Long businessId, Long studentId) {
+    students.findLockedByStudentId(studentId);
     LocalDateTime now = LocalDateTime.now();
     codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).forEach(c -> c.revoke(now));
     return CodeStatus.NONE;
@@ -80,6 +81,16 @@ public class StudentAppCodeService {
   public CodeStatus status(Long businessId, Long studentId) {
     return codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).stream()
         .findFirst().map(StudentAppCodeService::status).orElse(CodeStatus.NONE);
+  }
+
+  @Transactional(readOnly = true)
+  Optional<StudentAppCode> activeCode(Long businessId, Long studentId) {
+    return codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).stream().findFirst();
+  }
+
+  public void markFirstUse(Long codeId, Long studentId) {
+    activeSession(codeId, studentId).filter(code -> code.getLastUsedAt() == null)
+        .ifPresent(code -> code.touch(LocalDateTime.now()));
   }
 
   /** 학생이 입력한 코드로 로그인한다. 형식이 틀리거나, 폐기됐거나, 재원생이 아니면 빈 값. */
@@ -136,8 +147,8 @@ public class StudentAppCodeService {
     return t == null ? null : t.withNano(0).toString();
   }
 
-  private EasyStudent requireEnrolled(Long studentId) {
-    EasyStudent s = students.findById(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
+  EasyStudent lockEnrolled(Long studentId) {
+    EasyStudent s = students.findLockedByStudentId(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 코드를 발급합니다.");
     return s;
   }

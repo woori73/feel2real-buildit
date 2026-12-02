@@ -292,6 +292,7 @@ DB_NAME=f2r_db
 DB_USER=<secret>
 DB_PASSWORD=<secret>
 JWT_SECRET=<secret>
+STUDENT_INVITE_ENCRYPTION_KEY=<dedicated-random-secret>
 S3_BUCKET=<private-bucket>
 S3_REGION=ap-northeast-2
 S3_KEY_PREFIX=prd
@@ -302,6 +303,8 @@ APP_VIDEO_FFPROBE_PATH=/usr/local/bin/ffprobe
 ```
 
 권한은 `root:root 0600`으로 유지하고 값은 source control, shell history, CI log에 넣지 않는다.
+
+학생 안내 카드의 AES-GCM 전용 키 `STUDENT_INVITE_ENCRYPTION_KEY`를 운영 `/etc/f2r/env`에 설정한다. 장비 교체·전환 시 같은 키를 사용한다. 키가 비어 있으면 앱은 `JWT_SECRET`에서 초대 전용 키를 파생하고 시작 로그에 WARN을 남긴다. 키 변경으로 열 수 없게 된 카드의 행은 「만료됨」으로 표시되며, 원장은 필요한 링크를 다시 만들 수 있다.
 
 ## 9. 배포 순서와 Flyway
 

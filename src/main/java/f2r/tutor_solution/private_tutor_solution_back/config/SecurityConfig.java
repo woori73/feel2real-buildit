@@ -299,6 +299,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/codi"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/student-invites/*"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-results"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-assignments"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets"),
@@ -348,6 +349,7 @@ public class SecurityConfig {
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
             .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
             .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
@@ -442,6 +444,9 @@ public class SecurityConfig {
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
             .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/s/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/naesintest/app/login", "/api/naesintest/app/logout").permitAll()
             .requestMatchers("/api/naesintest/app/**").hasRole("STUDENT_APP")
             // 문항 그림은 재원생 앱 학생도 연다(회차 잠금은 NaesinImageAccessFilter가 그대로 확인).

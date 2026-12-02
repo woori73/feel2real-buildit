@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
@@ -53,6 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CoordinatorService {
 
   static final String KIND_EXAM_ASSIGNMENT = "EXAM_ASSIGNMENT";
+  static final String KIND_STUDENT_INVITE = "STUDENT_INVITE";
   static final String KIND_ATTENDANCE = "ATTENDANCE";
   static final String ATTENDANCE_DUPLICATE = "그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.";
   static final Set<String> EVENT_TYPES = Set.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE");
@@ -74,6 +76,12 @@ public class CoordinatorService {
   private ExamAssignments examAssignments;
 
   @Autowired
+  private StudentInvites studentInvites;
+
+  @Autowired
+  private CodiSettingsService settings;
+
+  @Autowired
   private CoordinatorMcpPolicy tutorPolicy = new CoordinatorMcpPolicy("");
 
   private void requireOperator(AuthenticatedPrincipal p) {
@@ -86,7 +94,7 @@ public class CoordinatorService {
 
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
-      CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT);
+      CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -95,12 +103,18 @@ public class CoordinatorService {
   }
 
   private static boolean onboardingKind(String kind) {
-    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind);
+    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind) || KIND_STUDENT_INVITE.equals(kind);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
       ExamAssignments.Request request, String baseUrl) {
+    return requestExamAssignment(p, clientName, requestId, request, null, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
+      ExamAssignments.Request request, Boolean inviteStudents, String baseUrl) {
     requireOnboardingOperator(p);
     if (request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
     Long bid = allowedBusiness(p, request.businessId());
@@ -120,8 +134,43 @@ public class CoordinatorService {
     String title = draft.examTitle() + " v" + draft.versionNo() + " · " + draft.studentIds().size()
         + "명 · " + draft.request().opensAt().format(MINUTE) + " ~ " + draft.request().closesAt().format(MINUTE) + " (KST)";
     String target = request.classId() == null ? "학생 묶음" : draft.cohortName();
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("assignmentDraft", draft);
+    boolean include = inviteStudents != null ? inviteStudents : settings.studentInvite(p.userId());
+    if (include) {
+      var counts = studentInvites.estimate(bid, draft.studentIds(), StudentInvites.Mode.MISSING_ONLY);
+      plan.put("inviteCounts", counts);
+      title += " · " + inviteSummary(counts, StudentInvites.Mode.MISSING_ONLY);
+    }
     return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_EXAM_ASSIGNMENT,
-        Map.of("assignmentDraft", draft), draft.cohortName() + " · " + title, target + " · " + title), baseUrl);
+        plan, draft.cohortName() + " · " + title, target + " · " + title), baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestStudentInvite(AuthenticatedPrincipal p, String clientName, String requestId,
+      Long businessId, Long classId, List<Long> studentIds, StudentInvites.Mode mode, String baseUrl) {
+    requireOnboardingOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      if (!bid.equals(job.getBusinessId()) || !KIND_STUDENT_INVITE.equals(job.getKind()) || !"MCP".equals(job.getSource())) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, baseUrl, false);
+    }
+    var draft = studentInvites.prepare(p, bid, classId, studentIds, mode);
+    String summary = inviteSummary(draft.counts(), mode);
+    return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_STUDENT_INVITE,
+        Map.of("studentInviteDraft", draft, "inviteCounts", draft.counts()), summary, summary), baseUrl);
+  }
+
+  private static String inviteSummary(StudentInvites.Counts counts, StudentInvites.Mode mode) {
+    return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
+        + "명 · 앱 사용 중 " + counts.skippedActive() + "명"
+        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 이전 미사용 링크가 만료됩니다." : "");
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -521,7 +570,7 @@ public class CoordinatorService {
         throw new AccessDeniedException("허용된 학원 업무만 초안으로 만들 수 있습니다.");
       if (CoordStudentActions.STUDENT_CREATE.equals(d.kind())) {
         plan.put("bindCreatedStudent", true);
-      } else if (!KIND_EXAM_ASSIGNMENT.equals(d.kind())) {
+      } else if (!onboardingKind(d.kind())) {
         Long studentId = ((Number) plan.get("studentId")).longValue();
         plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
       }
@@ -575,7 +624,7 @@ public class CoordinatorService {
    * 대화창 확인: 사용자가 대화에서 동의한 뒤 AI가 부른다. 승인 화면과 같은 검사(planHash·대기 중·30분·중복 재확인)를 거친다.
    * AI에게는 가린 이름만 돌려준다.
    */
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> confirmFromChat(AuthenticatedPrincipal p, String jobId, String planHash, String baseUrl) {
     requireOnboardingOperator(p);
     if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
@@ -589,7 +638,10 @@ public class CoordinatorService {
       } else if (CoordGradingResultActions.KIND.equals(j.getKind())) {
         out.put("message", "채점 결과를 확인했습니다. 학생부 화면에서 결과를 정정할 수 있습니다.");
       } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
-        out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다.");
+        out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다."
+            + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
+      } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
+        out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
       } else {
         out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
             ? "학원에 학생을 등록했습니다."
@@ -617,6 +669,7 @@ public class CoordinatorService {
       throw new IllegalStateException("코디 앱 수강료 기록은 수납 화면에서 확인해 주세요.");
     }
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) throw new IllegalStateException("확정한 시험 배정은 보존합니다.");
+    if (KIND_STUDENT_INVITE.equals(j.getKind())) throw new IllegalStateException("이전 링크를 복구할 수 없습니다. 새 링크를 만들어 주세요.");
     if ("WEAKNESS_SAVE".equals(j.getKind())) throw new IllegalStateException("약점 정리는 학생부 화면에서 수정해 주세요.");
     if (now.isAfter(j.getUpdatedAt().plusMinutes(UNDO_MINUTES))) {
       throw new IllegalStateException("기록한 지 " + UNDO_MINUTES + "분이 지나 대화창에서 취소할 수 없습니다. 출결부에서 정정해 주세요.");
@@ -664,16 +717,32 @@ public class CoordinatorService {
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && !"CHAT".equals(actor)) {
       throw new IllegalStateException("시험 배정은 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
+    if (KIND_STUDENT_INVITE.equals(j.getKind()) && !"CHAT".equals(actor)) {
+      throw new IllegalStateException("학생 초대는 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
       var draft = JSON.convertValue(plan.get("assignmentDraft"), ExamAssignments.Draft.class);
       var assignment = examAssignments.confirm(p, draft);
-      j.complete(JSON.writeValueAsString(Map.of("label", "시험 배정 완료", "assignmentId", assignment.assignmentId(),
+      Map<String, Object> result = new LinkedHashMap<>(Map.of("label", "시험 배정 완료", "assignmentId", assignment.assignmentId(),
           "versionHash", assignment.versionHash(), "linkPath",
-          "/dashboard/exam-assignments?businessId=" + j.getBusinessId() + "&assignmentId=" + assignment.assignmentId())), now);
+          "/dashboard/exam-assignments?businessId=" + j.getBusinessId() + "&assignmentId=" + assignment.assignmentId()));
+      if (plan.hasNonNull("inviteCounts")) {
+        addInviteReceipt(result, studentInvites.forAssignment(p, j.getBusinessId(), assignment));
+      }
+      j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "시험 배정 완료");
+      return;
+    }
+    if (KIND_STUDENT_INVITE.equals(j.getKind())) {
+      var draft = JSON.convertValue(plan.get("studentInviteDraft"), StudentInvites.Draft.class);
+      Map<String, Object> result = new LinkedHashMap<>();
+      result.put("label", "학생 안내 카드 완료");
+      addInviteReceipt(result, studentInvites.confirm(p, draft));
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "학생 안내 카드 완료");
       return;
     }
     if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
@@ -730,6 +799,13 @@ public class CoordinatorService {
     return view(j, baseUrl, true);
   }
 
+  private static void addInviteReceipt(Map<String, Object> result, StudentInvites.Receipt receipt) {
+    result.put("inviteCardPath", receipt.inviteCardPath());
+    result.put("created", receipt.created());
+    result.put("skippedActive", receipt.skippedActive());
+    result.put("expiresAt", receipt.expiresAt());
+  }
+
   /* ---------------- 내부 ---------------- */
 
   /** forHuman=false(AI 응답)면 실명·학교를 빼고 가린 이름만 넣는다. */
@@ -756,6 +832,7 @@ public class CoordinatorService {
         summary.put("maskedStudents", JSON.convertValue(draft.path("maskedNames"), List.class));
         summary.put("versionHash", draft.path("versionHash").asText(""));
       }
+      if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       out.put("summary", summary);
       if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
       if (forHuman) { out.put("source", j.getSource()); out.put("clientName", j.getClientName()); }
@@ -772,6 +849,12 @@ public class CoordinatorService {
         if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
           brief.put("assignmentId", r.path("assignmentId").asLong());
           brief.put("versionHash", r.path("versionHash").asText());
+        }
+        if (r.hasNonNull("inviteCardPath")) {
+          brief.put("inviteCardUrl", (baseUrl == null ? "" : baseUrl) + r.path("inviteCardPath").asText());
+          brief.put("created", r.path("created").asInt());
+          brief.put("skippedActive", r.path("skippedActive").asInt());
+          brief.put("expiresAt", r.path("expiresAt").asText());
         }
         if (CoordGradingResultActions.KIND.equals(j.getKind())) {
           for (String key : List.of("saved", "unchanged", "gradingId", "status", "score", "wrongCount")) {

@@ -17,27 +17,25 @@ document.querySelectorAll("[data-revoke]").forEach((button) =>
     }
   }),
 );
-const autoSave = document.getElementById("wiki-auto-save");
-if (autoSave) {
-  autoSave.addEventListener("change", async () => {
+document.querySelectorAll("[data-setting]").forEach(setting => {
+  setting.addEventListener("change", async () => {
     const message = document.getElementById("connection-message");
-    autoSave.disabled = true;
+    setting.disabled = true;
     try {
-      const r = await fetch("/api/mcp/settings/wiki-auto-save", {
+      const r = await fetch("/api/mcp/settings/" + setting.dataset.setting, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: autoSave.checked }),
+        body: JSON.stringify({ enabled: setting.checked }),
       });
       if (!r.ok) throw Error("설정 저장 실패 (" + r.status + ")");
-      message.textContent = autoSave.checked
-        ? "내신 Wiki 자동 저장을 켰습니다."
-        : "내신 Wiki 자동 저장을 껐습니다. 저장 전에 묻습니다.";
+      message.textContent = setting.checked
+        ? setting.dataset.enabledText : setting.dataset.disabledText;
     } catch (e) {
-      autoSave.checked = !autoSave.checked;
+      setting.checked = !setting.checked;
       message.textContent = e.message;
     } finally {
-      autoSave.disabled = false;
+      setting.disabled = false;
     }
   });
-}
+});

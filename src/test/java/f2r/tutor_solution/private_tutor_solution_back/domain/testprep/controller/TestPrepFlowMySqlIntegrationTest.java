@@ -557,7 +557,16 @@ class TestPrepFlowMySqlIntegrationTest {
     // given
     String code = "TP-NAESIN-APM2-2602-R01";
     MvcResult list = mockMvc.perform(get(API + "/exams").param("kind", "NAESIN").cookie(auth(OWNER_ID))).andReturn();
-    assertThat(json(list)).hasSize(35); // 압구정중2 16회 + 신구중2 Lesson 7·8 10회(V1120) + 종합 Final 2회(V1121·V1136) + 압구정중1 7회(V1127)
+    // 같은 MySQL에서 다른 시험 흐름 테스트가 임시 시험을 게시할 수 있다.
+    List<String> publishedCodes = new ArrayList<>();
+    json(list).forEach(exam -> publishedCodes.add(exam.path("examCode").asText()));
+    List<String> seededCodes = new ArrayList<>();
+    Map.of("APM2", 16, "SGM2", 12, "APM1", 7).forEach((school, rounds) -> {
+      for (int round = 1; round <= rounds; round++) {
+        seededCodes.add(String.format(java.util.Locale.ROOT, "TP-NAESIN-%s-2602-R%02d", school, round));
+      }
+    });
+    assertThat(publishedCodes).containsAll(seededCodes);
     MvcResult start = mockMvc.perform(post(API + "/attempts").cookie(auth(OWNER_ID))
             .contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsString(Map.of("examCode", code))))

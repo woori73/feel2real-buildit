@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F2R 학생 초대</title>
+  <link rel="stylesheet" href="/css/naesin_app.css">
+</head>
+<body class="na-body">
+  <main class="na-main">
+    <section class="na-card">
+      <h1 th:text="${limited == true ? '잠시 뒤에 다시 시도해 주세요' : '링크가 만료됐습니다'}">링크가 만료됐습니다</h1>
+      <p th:unless="${limited == true}">원장님께 새 링크를 요청하세요.</p>
+      <a class="na-btn is-line" href="/naesintest/app">학생 앱 열기</a>
+    </section>
+  </main>
+</body>
+</html>

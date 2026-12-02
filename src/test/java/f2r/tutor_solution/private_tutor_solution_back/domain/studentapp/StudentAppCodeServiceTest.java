@@ -31,6 +31,7 @@ class StudentAppCodeServiceTest {
     EasyStudent s = EasyStudent.builder().name("가명 학생A").status(status).build();
     ReflectionTestUtils.setField(s, "studentId", id);
     when(students.findById(id)).thenReturn(Optional.of(s));
+    org.mockito.Mockito.lenient().when(students.findLockedByStudentId(id)).thenReturn(Optional.of(s));
     return s;
   }
 

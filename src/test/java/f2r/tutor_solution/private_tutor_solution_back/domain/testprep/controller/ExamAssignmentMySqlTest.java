@@ -16,6 +16,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Acad
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.AcademyStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiSettingsService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClass;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClassMember;
@@ -39,7 +41,12 @@ import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.pdfbox.Loader;
@@ -47,6 +54,14 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.openqa.selenium.By;
+import org.openqa.selenium.Dimension;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,18 +70,21 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Transactional
 @TestPropertySource(properties = {
     "app.jwt.secret=12345678901234567890123456789012",
     "app.jwt.expiration-seconds=86400",
     "app.jwt.cookie-name=ACCESS_TOKEN",
-    "app.jwt.secure-cookie=false"
+    "app.jwt.secure-cookie=false",
+    "app.kakao.share.javascript-key=synthetic-kakao-key"
 })
 class ExamAssignmentMySqlTest {
   private static final String API = "/api/tutor/easy/exam-assignments";
@@ -89,6 +107,272 @@ class ExamAssignmentMySqlTest {
   @Autowired TpQuestionRepository questions;
   @Autowired StudentAppCodeService codes;
   @Autowired CoordinatorService codi;
+  @Autowired CodiSettingsService settings;
+  @Autowired TransactionTemplate tx;
+  @LocalServerPort int port;
+
+  @Test
+  void givenDefaultAssignmentWithNewAndActiveStudents_whenConfirmed_thenSharesAnOpaqueCardAndSkipsActiveUsers() throws Exception {
+    Owner own = owner("invite");
+    Owner foreign = owner("foreign");
+    var fresh = student("초대가나다");
+    var active = student("접속라마바");
+    var group = clazz(own, "초대 반", fresh, active);
+    codes.login(codes.issue(own.id(), active.getStudentId(), own.principal().userId()).code()).orElseThrow();
+    var request = request(own, simpleExam(), group.getClassId(), null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "invite-default", request, ""));
+    assertThat(draft.toString()).contains("학생 링크 만들기", "앱 사용 중 1명");
+    assertThat(currentCount(own)).isZero();
+    assertThat(jdbc.queryForObject("select count(*) from student_invite_batches where business_id=?", Integer.class, own.id())).isZero();
+
+    var confirmed = as(own, () -> confirmResult(own, draft));
+    String card = confirmed.path("inviteCardUrl").asText();
+    assertThat(confirmed.path("created").asInt()).isEqualTo(1);
+    assertThat(confirmed.path("skippedActive").asInt()).isEqualTo(1);
+    assertThat(confirmed.toString()).doesNotContain("/s/", "초대가나다", "접속라마바")
+        .doesNotMatch("(?s).*\\b[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}\\b.*");
+    mvc.perform(get(card).accept(MediaType.TEXT_HTML)).andExpect(status().isFound());
+    mvc.perform(get(card).cookie(foreign.cookie())).andExpect(status().isNotFound());
+    String source = cardHtml(card, own);
+    assertThat(source).contains("초○○○다", "앱에서 새 시험이 보입니다", "카톡으로 보내기", "링크 복사");
+    String invitePath = firstInvitePath(source);
+    // A link preview and third-party form cannot spend the invite.
+    var preview = mvc.perform(get(invitePath)).andExpect(status().isOk()).andReturn().getResponse();
+    assertThat(preview.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
+    assertThat(mvc.perform(post(invitePath).header("Sec-Fetch-Site", "cross-site"))
+        .andReturn().getResponse().getRedirectedUrl()).isEqualTo("/s/expired");
+    var destination = redeem(invitePath, "192.0.2.20");
+    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(destination.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+    assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/s/expired");
+    em.clear(); // The next request reads the consumed link in a fresh persistence context in production.
+    assertThat(cardHtml(card, own)).contains("입장 완료").doesNotContain(invitePath);
+    var cookie = destination.getCookie(StudentAppTokenFilter.COOKIE);
+    assertThat(cookie).isNotNull();
+    assertThat(response(mvc.perform(get(APP + "/me").cookie(cookie)).andExpect(status().isOk()).andReturn())
+        .path("exams").get(0).path("title").asText()).isEqualTo("초대 검증 시험");
+    start(cookie, confirmed.path("assignmentId").asLong());
+    assertThat(cardHtml(card + "?notStarted=true", own)).doesNotContain(invitePath);
+
+    String batchId = card.substring(card.lastIndexOf('/') + 1);
+    jdbc.update("update student_invite_batches set expires_at='2000-01-01' where batch_id=?", batchId);
+    em.clear();
+    assertThat(cardHtml(card, own)).contains("안내 카드 만료됨").doesNotContain(invitePath);
+    assertThat(jdbc.queryForObject("""
+        select count(*) from student_invite_links where batch_id=? and encrypted_token is not null
+        """, Integer.class, batchId)).isZero();
+  }
+
+  @Test
+  void givenDisabledDefaultAndAnOldInvite_whenReissued_thenInvalidatesUnusedInviteAndKeepsAppSession() throws Exception {
+    Owner own = owner("reissue");
+    var student = student("다시초대");
+    var group = clazz(own, "다시 반", student);
+    settings.updateStudentInvite(own.principal().userId(), false);
+    var request = request(own, simpleExam(), group.getClassId(), null);
+    var exam = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "disabled-invites", request, ""));
+    assertThat(exam.toString()).doesNotContain("학생 링크 만들기");
+    assertThat(as(own, () -> confirmResult(own, exam)).has("inviteCardUrl")).isFalse();
+
+    String originalAppCode = codes.issue(own.id(), student.getStudentId(), own.principal().userId()).code();
+    var draft = as(own, () -> codi.requestStudentInvite(own.principal(), "test-grant", "old-invite", own.id(), null,
+        List.of(student.getStudentId()), StudentInvites.Mode.MISSING_ONLY, ""));
+    String oldCard = as(own, () -> confirmResult(own, draft)).path("inviteCardUrl").asText();
+    String oldLink = firstInvitePath(cardHtml(oldCard, own));
+    Cookie existingSession = login(originalAppCode);
+    var renew = as(own, () -> codi.requestStudentInvite(own.principal(), "test-grant", "reissue-invite", own.id(),
+        group.getClassId(), List.of(), StudentInvites.Mode.REISSUE, ""));
+    assertThat(renew.toString()).contains("이전 미사용 링크가 만료됩니다");
+    String newCard = as(own, () -> confirmResult(own, renew)).path("inviteCardUrl").asText();
+    String newLink = firstInvitePath(cardHtml(newCard, own));
+    assertThat(newLink).isNotEqualTo(oldLink);
+    var old = redeem(oldLink, "192.0.2.21");
+    assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
+    assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
+    mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
+    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(login(originalAppCode)).isNotNull();
+    for (int i = 0; i < 5; i++) {
+      assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
+      mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22")
+          .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"invalid\"}"))
+          .andExpect(status().isUnauthorized());
+    }
+    assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/wait");
+    mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22").contentType(MediaType.APPLICATION_JSON)
+        .content("{\"code\":\"invalid\"}")).andExpect(status().isTooManyRequests());
+    mvc.perform(get("/s/wait")).andExpect(status().isTooManyRequests());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void givenTwentyStudentsOnTheSameWifi_whenTheyEnterSimultaneously_thenBothLoginMethodsAcceptAllValidCredentials() throws Exception {
+    // given
+    record Classroom(Owner owner, String card, List<String> appCodes) {}
+    var classroom = tx.execute(status -> {
+      Owner owner = owner("wifi");
+      var roster = new EasyStudent[20];
+      for (int i = 0; i < roster.length; i++) roster[i] = student("와이파이" + i);
+      var group = clazz(owner, "같은 와이파이", roster);
+      List<String> appCodes = new ArrayList<>();
+      for (var student : roster) appCodes.add(codes.issue(owner.id(), student.getStudentId(), owner.principal().userId()).code());
+      var draft = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "classroom-invite",
+          owner.id(), group.getClassId(), List.of(), StudentInvites.Mode.MISSING_ONLY, ""));
+      return new Classroom(owner, as(owner, () -> confirmResult(owner, draft)).path("inviteCardUrl").asText(), appCodes);
+    });
+    var links = org.jsoup.Jsoup.parse(cardHtml(classroom.card(), classroom.owner())).select("[data-invite-url]").stream()
+        .map(row -> java.net.URI.create(row.attr("data-invite-url")).getPath()).toList();
+    assertThat(links).hasSize(20);
+
+    // when / then
+    String wifi = "192.0.2.23";
+    List<Callable<MockHttpServletResponse>> entrances = new ArrayList<>();
+    for (String link : links) entrances.add(() -> redeem(link, wifi));
+    var results = concurrently(entrances);
+    assertThat(results).filteredOn(result -> "/naesintest/app".equals(result.getRedirectedUrl())).hasSize(20)
+        .allSatisfy(result -> assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull());
+    assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/s/expired");
+
+    List<Callable<MockHttpServletResponse>> codeLogins = new ArrayList<>();
+    for (String code : classroom.appCodes()) {
+      codeLogins.add(() -> mvc.perform(fromIp(post(APP + "/login"), wifi).contentType(MediaType.APPLICATION_JSON)
+          .content(json.writeValueAsString(Map.of("code", code))))
+          .andReturn().getResponse());
+    }
+    assertThat(concurrently(codeLogins)).hasSize(20).allSatisfy(result -> {
+      assertThat(result.getStatus()).isEqualTo(200);
+      assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull();
+    });
+  }
+
+  @Test
+  void givenTwoUnopenedLinks_whenCardCiphertextFailsAndOneLinkIsSevenDaysOld_thenOnlyThoseRowsOrLinksFail() throws Exception {
+    // given
+    Owner owner = owner("expiry");
+    var first = student("암호실패");
+    var second = student("정상초대");
+    var group = clazz(owner, "만료 반", first, second);
+    var request = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "expiry-fixture",
+        owner.id(), group.getClassId(), List.of(), StudentInvites.Mode.MISSING_ONLY, ""));
+    String card = as(owner, () -> confirmResult(owner, request)).path("inviteCardUrl").asText();
+    String batch = card.substring(card.lastIndexOf('/') + 1);
+    String validLink = org.jsoup.Jsoup.parse(cardHtml(card, owner)).select("[data-invite-url]").stream()
+        .filter(row -> row.text().contains("암○○패"))
+        .map(row -> java.net.URI.create(row.attr("data-invite-url")).getPath()).findFirst().orElseThrow();
+    // when / then
+    jdbc.update("update student_invite_links set encrypted_token=X'01' where batch_id=? and student_id=?",
+        batch, second.getStudentId());
+    em.clear();
+    assertThat(cardHtml(card, owner)).contains(validLink, "만료됨 — 다시 만들기 필요");
+    jdbc.update("update student_invite_batches set expires_at=utc_timestamp(6) - interval 1 second where batch_id=?", batch);
+    em.clear();
+    assertThat(cardHtml(card, owner)).doesNotContain(validLink);
+    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    var draft = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "expiry-renewed",
+        owner.id(), null, List.of(first.getStudentId()), StudentInvites.Mode.REISSUE, ""));
+    String renewedCard = as(owner, () -> confirmResult(owner, draft)).path("inviteCardUrl").asText();
+    String oldLink = firstInvitePath(cardHtml(renewedCard, owner));
+    jdbc.update("update student_invite_batches set link_expires_at=utc_timestamp(6) where batch_id=?",
+        renewedCard.substring(renewedCard.lastIndexOf('/') + 1));
+    em.clear();
+    assertThat(redeem(oldLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/s/expired");
+  }
+
+  private MockHttpServletResponse redeem(String link, String ip) throws Exception {
+    return mvc.perform(fromIp(post(link), ip).header("Sec-Fetch-Site", "same-origin"))
+        .andExpect(status().isFound()).andReturn().getResponse();
+  }
+
+  private static MockHttpServletRequestBuilder fromIp(MockHttpServletRequestBuilder request, String ip) {
+    return request.with(req -> { req.setRemoteAddr(ip); return req; });
+  }
+
+  private static <T> List<T> concurrently(List<Callable<T>> actions) throws Exception {
+    var start = new CountDownLatch(1);
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var submitted = actions.stream().map(action -> pool.submit(() -> {
+        start.await();
+        return action.call();
+      })).toList();
+      start.countDown();
+      List<T> results = new ArrayList<>();
+      for (var future : submitted) results.add(future.get(30, TimeUnit.SECONDS));
+      return results;
+    }
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void givenMobileOwner_whenSharingAndOpeningInvite_thenKakaoAndCopyUseTheStudentLinkAndExamListOpens() {
+    record BrowserFixture(Owner owner, String card) {}
+    var fixture = tx.execute(status -> {
+      Owner own = owner("mobile-invite");
+      var group = clazz(own, "휴대폰 반", student("모바일초대"));
+      var request = request(own, simpleExam(), group.getClassId(), null);
+      var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "mobile-invite", request, ""));
+      return new BrowserFixture(own, as(own, () -> confirmResult(own, draft)).path("inviteCardUrl").asText());
+    });
+    var options = new ChromeOptions();
+    options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=320,780");
+    var driver = new ChromeDriver(options);
+    try {
+      driver.manage().window().setSize(new Dimension(320, 780));
+      driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
+          "width", 320, "height", 780, "deviceScaleFactor", 1, "mobile", true));
+      driver.executeCdpCommand("Network.enable", Map.of());
+      driver.executeCdpCommand("Network.setBlockedURLs", Map.of("urls", List.of("https://t1.kakaocdn.net/*")));
+      driver.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", """
+          window.Kakao = {isInitialized: () => false, init() {}, Share: {sendDefault(data) { window.sharePayload = data; }}};
+          Object.defineProperty(navigator, 'clipboard', {value: {writeText(text) { window.copied = text; return Promise.resolve(); }}});
+          """));
+      String base = "http://127.0.0.1:" + port;
+      driver.get(base + "/actuator/health");
+      driver.manage().addCookie(new org.openqa.selenium.Cookie("ACCESS_TOKEN", fixture.owner().cookie().getValue()));
+      driver.get(base + fixture.card());
+      var wait = new WebDriverWait(driver, java.time.Duration.ofSeconds(10));
+      var share = wait.until(d -> d.findElement(By.cssSelector("[data-kakao-share]")));
+      assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
+      assertThat(driver.executeScript("return window.sharePayload || null")).isNull();
+      share.click();
+      String shared = (String) driver.executeScript("return window.sharePayload.link.mobileWebUrl");
+      assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "7일 안에 한 번 눌러 주세요");
+      driver.findElement(By.cssSelector("[data-copy-invite]")).click();
+      assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
+      driver.get(base + java.net.URI.create(shared).getPath());
+      wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
+      assertThat(driver.getCurrentUrl()).isEqualTo(base + "/naesintest/app");
+      assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isTrue();
+      driver.navigate().refresh();
+      wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
+      assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isFalse();
+    } finally {
+      driver.quit();
+    }
+  }
+
+  private String simpleExam() {
+    String code = "INVITE-" + UUID.randomUUID().toString().substring(0, 8);
+    var exam = exams.saveAndFlush(TpExam.create(code, "NAESIN", "초대 검증 시험", null, null, 900, "PUBLISHED"));
+    questions.saveAndFlush(TpQuestion.create(exam.getExamId(), "EN", "NAESIN_MC5",
+        "모의 문항", null, "[\"A\",\"B\",\"C\",\"D\",\"E\"]", "B", "모의 해설", 1, 4));
+    return code;
+  }
+
+  private JsonNode confirmResult(Owner owner, Map<String, Object> draft) {
+    var result = codi.confirmFromChat(owner.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    return json.valueToTree(result.get("result"));
+  }
+
+  private String cardHtml(String card, Owner owner) throws Exception {
+    return mvc.perform(get(card).cookie(owner.cookie())).andExpect(status().isOk()).andReturn()
+        .getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private static String firstInvitePath(String html) {
+    String url = org.jsoup.Jsoup.parse(html).selectFirst("[data-invite-url]").attr("data-invite-url");
+    return java.net.URI.create(url).getPath();
+  }
+
 
   @Test
   void givenTwoClasses_whenAssignedAndLiveExamChanges_thenPdfWebAndGradingSharePinnedVersionAndRoster() throws Exception {

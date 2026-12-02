@@ -161,6 +161,7 @@ public class McpOAuthController {
     model.addAttribute("connections", oauth.connections(p));
     model.addAttribute("connectorUrl", oauth.resource());
     model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
+    if (canSetStudentInvite(p)) model.addAttribute("studentInvite", settings.studentInvite(p.userId()));
     return "studio/mcp-connections";
   }
 
@@ -191,6 +192,21 @@ public class McpOAuthController {
     if (p == null) throw McpOAuth.error(401, "login_required");
     if (!(body.get("enabled") instanceof Boolean enabled)) throw McpOAuth.error(400, "enabled_boolean_required");
     return Map.of("wikiAutoSave", settings.updateWikiAutoSave(p.userId(), enabled));
+  }
+
+  @PostMapping("/api/mcp/settings/student-invite")
+  @ResponseBody
+  public Map<String, Object> studentInvite(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody Map<String, Object> body, HttpServletRequest req) {
+    sameOrigin(req);
+    if (p == null) throw McpOAuth.error(401, "login_required");
+    if (!canSetStudentInvite(p)) throw McpOAuth.error(403, "academy_owner_required");
+    if (!(body.get("enabled") instanceof Boolean enabled)) throw McpOAuth.error(400, "enabled_boolean_required");
+    return Map.of("studentInvite", settings.updateStudentInvite(p.userId(), enabled));
+  }
+
+  private static boolean canSetStudentInvite(AuthenticatedPrincipal p) {
+    return "ADMIN".equals(p.role()) || "TUTOR".equals(p.role());
   }
 
   private void sameOrigin(HttpServletRequest req) {

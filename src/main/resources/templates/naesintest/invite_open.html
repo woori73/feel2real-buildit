@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>학생 앱 입장 | F2R</title>
+  <link rel="stylesheet" href="/css/naesin_app.css">
+  <script defer src="/js/student_invite_open.js"></script>
+</head>
+<body class="na-body">
+  <main class="na-main">
+    <section class="na-card">
+      <h1>학생 앱 입장</h1>
+      <form method="post" th:action="@{/s/{code}(code=${code})}" id="student-invite-entry">
+        <button type="submit" class="na-btn">시험 목록 열기</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
