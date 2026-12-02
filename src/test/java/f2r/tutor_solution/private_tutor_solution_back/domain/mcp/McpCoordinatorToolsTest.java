@@ -50,7 +50,8 @@ class McpCoordinatorToolsTest {
     var tutorGrant = gateway.tools(new McpOAuth.Identity("g3", tutor, Set.of(McpOAuth.COORD_DRAFT)));
 
     // then
-    assertThat(consenting).extracting(t -> t.get("name")).containsAll(McpGateway.COORD_TOOLS);
+    assertThat(consenting).extracting(t -> t.get("name")).containsAll(McpGateway.COORD_TOOLS)
+        .contains("f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_finish", "f2r_exam_assign", "f2r_assignment_status");
     assertThat(noConsent).extracting(t -> t.get("name")).doesNotContainAnyElementsOf(McpGateway.COORD_TOOLS);
     assertThat(tutorGrant).extracting(t -> (String) t.get("name")).filteredOn(McpGateway.COORD_TOOLS::contains)
         .containsExactlyInAnyOrderElementsOf(McpGateway.ONBOARDING_COORD_TOOLS);
@@ -69,7 +70,8 @@ class McpCoordinatorToolsTest {
         .stream().map(t -> (String) t.get("name")).toList();
     assertThat(names).containsAll(McpGateway.TUTOR_COORD_TOOLS)
                 .containsAll(McpGateway.ONBOARDING_COORD_TOOLS)
-        .doesNotContain("f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
+        .contains("f2r_lecture_order", "f2r_exam_assign", "f2r_assignment_status")
+        .doesNotContain("f2r_lecture_claim", "f2r_lecture_finish", "f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
     assertThat(oauth.scopes(pilot)).contains(McpOAuth.COORD_DRAFT);
     assertThat(oauth.scopes(new AuthenticatedPrincipal(6L, "other", "TUTOR")))
         .contains(McpOAuth.COORD_DRAFT);

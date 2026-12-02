@@ -119,13 +119,18 @@ public class McpGateway {
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
-      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_exam_assign", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
+      "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
+      "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
+      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_finish",
+      "f2r_lecture_cancel", "f2r_exam_assign", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
       "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_grading_save", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
+      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
@@ -696,7 +701,8 @@ public class McpGateway {
         "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 목소리 id, 없으면 기본),"
             + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
-            + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, 승인·요금 고지·렌더는 다음 단계에서 붙습니다. 지금은 관리자만.",
+            + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, f2r_lecture_order로 요금을 확인·승인하면 렌더 대기열에 오릅니다."
+            + " 관리자·학원 원장이 쓸 수 있습니다(학원 원장은 자기 학원 작업만).",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("concept", string()),
             Map.entry("lengthSec", integer(20, 600)), Map.entry("style", string()), Map.entry("voice", string()),
             Map.entry("source", Map.of("type", "object")), Map.entry("deliverTo", string())),
@@ -714,6 +720,29 @@ public class McpGateway {
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_lecture_status",
         "인강 현황: 상태(conti 등)·콘티 버전·목표 길이·(완료 시) 결과를 조회합니다.",
+        Map.of("jobId", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_order",
+        "인강 콘티 승인: confirm_token 없이 부르면 예상 분량·요금(인강 분)·confirm_token을 돌려줍니다(아직 승인 안 함)."
+            + " 원장이 동의하면 같은 confirm_token으로 다시 불러 승인(approved·렌더 대기)합니다. 승인 뒤 콘티를 고치면 승인이 무효가 되어"
+            + " 다시 승인해야 합니다. 요금 숫자는 예상 원가 표시이며 실제 청구는 원장이 정한 요금제로 합니다.",
+        Map.of("jobId", string(), "confirm_token", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_claim",
+        "(렌더 작업자·F2R 관리자 전용) 승인된 인강을 가져갑니다(approved → running). worker는 이 기기 이름, session은 렌더 세션 이름."
+            + " 결과의 scenes(콘티)대로 렌더한 뒤 f2r_lecture_finish로 완성 링크·실제 길이를 남깁니다.",
+        Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_progress",
+        "(렌더 작업자·F2R 관리자 전용) 렌더 진행률 보고(기록만, 상태 안 바꿈). percent(0~100)·note.",
+        Map.of("jobId", string(), "percent", integer(0, 100), "note", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_finish",
+        "(렌더 작업자·F2R 관리자 전용) 렌더 완료/실패(running → completed/failed). DONE은 downloads(https://feel2real.co.kr/ 링크, 최대 10개)와"
+            + " actualSeconds(완성본 길이 초 1~86400)가 필요합니다. 완료 시 요청자 이메일(deliverTo·없으면 계정)로 링크를 보내고 사용량을 기록합니다."
+            + " outcome=FAILED면 summary에 사유만 남깁니다(요금 차감 없음).",
+        Map.of("jobId", string(), "outcome", string(), "summary", string(), "actualSeconds", integer(1, 86400),
+            "downloads", Map.of("type", "array", "items", Map.of("type", "object", "properties",
+                Map.of("label", string(), "url", string())))),
+        List.of("jobId", "summary")));
+    out.add(writeTool("f2r_lecture_cancel",
+        "인강 취소(소프트): 콘티·승인 상태의 인강만 취소합니다(cancelled). 렌더 중·완료된 인강은 취소하지 않습니다.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
@@ -1036,6 +1065,16 @@ public class McpGateway {
           case "f2r_lecture_conti_save" -> lectures.getObject().contiSave(identity.principal(), text(args, "jobId"), args);
           case "f2r_lecture_conti_read" -> lectures.getObject().contiRead(identity.principal(), text(args, "jobId"));
           case "f2r_lecture_status" -> lectures.getObject().status(identity.principal(), text(args, "jobId"));
+          case "f2r_lecture_order" -> lectures.getObject().approve(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
+          case "f2r_lecture_claim" -> lectures.getObject().claim(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("worker") ? text(args, "worker") : null,
+              args.hasNonNull("session") ? text(args, "session") : null);
+          case "f2r_lecture_progress" -> lectures.getObject().progress(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("percent") ? args.get("percent").asInt() : null,
+              args.hasNonNull("note") ? text(args, "note") : null);
+          case "f2r_lecture_finish" -> lectures.getObject().finish(identity.principal(), text(args, "jobId"), args);
+          case "f2r_lecture_cancel" -> lectures.getObject().cancel(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
           case "f2r_pc_task_list" -> {
             Map<String, String> stages = new LinkedHashMap<>();
