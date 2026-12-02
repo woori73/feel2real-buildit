@@ -41,6 +41,9 @@
 ### ▶ 문제제작 결과 파일 F2R 업로드 (원장 2026-12-02) — Codex
 - 클라우드 제작 세션이 PDF를 F2R에 올릴 방법이 없어 다운로드 링크·메일이 비었다(국어 시범 1호). 1회용 티켓 업로드(begin_studio_upload 패턴) → `/factory/files/{id}`(요청자·같은 학원·관리자만) → finish downloads·메일·현황판 연결. 지시서 [`FACTORY_FILE_UPLOAD_r1.md`](FACTORY_FILE_UPLOAD_r1.md).
 
+### ▶ 학생 초대 링크 + 카톡 공유 (원장 2026-12-02, 기본 설정) — Codex, 홈페이지 개편보다 먼저
+- 코디로 배정하면 기본으로 학생 링크를 만들고, 안내 카드에서 원장이 카톡 버튼으로 직접 보낸다(코디는 발송하지 않음). 학생은 `/s/{code}` 링크를 한 번 누르면 배정 시험 목록이 열린다. 앱을 쓰고 있는 학생은 다시 보낼 필요가 없다. 지시서 [`STUDENT_INVITE_KAKAO_SHARE_r1.md`](STUDENT_INVITE_KAKAO_SHARE_r1.md).
+
 ### ▶ 홈페이지 개편 — 소개·학생 풀이만 공개, 엔진은 로그인 뒤 (원장 2026-12-02) — Codex, 업로드 다음
 - SecurityConfig 기본 permitAll → authenticated + 공개 허용 목록. 원장 웹 화면은 유지하고, 웹 상담 챗봇과 엔진 화면은 ADMIN으로, 랜딩은 코디 소개·학생 풀이 입구·「코디로 상담하기」로 바꾼다. 원장 채점 링크 403 버그도 함께 고친다. 지시서 [`HOMEPAGE_RESTRUCTURE_r1.md`](HOMEPAGE_RESTRUCTURE_r1.md).
 
