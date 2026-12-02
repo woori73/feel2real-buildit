@@ -95,13 +95,15 @@
   // 글 문항의 밑줄(2026-11-23): 이스케이프한 뒤 <u>·</u> 표시만 되살린다(다른 태그는 글자 그대로).
   NT.underline = html => String(html).replace(/&lt;u&gt;/g, '<u>').replace(/&lt;\/u&gt;/g, '</u>');
 
-  NT.sheetHtml = function (markup, alt, cls) {
+  NT.sheetHtml = function (markup, alt, cls, pinnedImages) {
+    const source = p => !pinnedImages ? p
+      : Object.hasOwn(pinnedImages, p) ? 'data:image/webp;base64,' + pinnedImages[p] : null;
     const text = String(markup == null ? '' : markup).trim();
     if (!text) return '';
-    const whole = NT.imgPath(text);
+    const whole = source(NT.imgPath(text));
     if (whole) return '<img class="nt-img' + (cls ? ' ' + cls : '') + '" loading="lazy" src="' + whole + '" alt="' + NT.esc(alt) + '">';
     const html = NT.esc(text).replace(/\[\[img:([^\]]*)\]\]/g, (m, inner) => {
-      const p = NT.imgPath('[[img:' + inner.replace(/&amp;/g, '&') + ']]');
+      const p = source(NT.imgPath('[[img:' + inner.replace(/&amp;/g, '&') + ']]'));
       return p ? '<img class="nt-img" loading="lazy" src="' + p + '" alt="' + NT.esc(alt) + '">' : '';
     });
     const html2 = NT.underline(html).replace(/\n/g, '<br>');
@@ -109,8 +111,13 @@
   };
 
   // 덕명여중은 문항마다 공통 지문을 다시 싣는다. 발문이 가리키는 위치와 밑줄을 맞춘다.
-  NT.questionHtml = function (q, number, examCode, examTitle, emptyPrompt = '') {
+  NT.questionHtml = function (q, number, examCode, examTitle, emptyPrompt = '', pinnedImages) {
     const label = number + '번 문항';
+    if (pinnedImages) {
+      return (NT.sheetHtml(q.prompt, label, 'nt-question-prompt', pinnedImages) || emptyPrompt)
+        + NT.sheetHtml(q.bodyText, label + ' 지문', 'nt-passage', pinnedImages)
+        + NT.choicesHtml(q, pinnedImages);
+    }
     if (NT.deokmyeongOriginal) q = NT.deokmyeongOriginal(q, examCode, examTitle);
     let prompt = String(q.prompt || '');
     let body = String(q.bodyText || '');
@@ -138,10 +145,10 @@
   };
 
   // 선택지 글. 「①」…「⑤」만 있는 그림 문항은 선택지가 그림 안에 있으므로 빈 글.
-  NT.choicesHtml = function (q) {
+  NT.choicesHtml = function (q, pinnedImages) {
     const list = (q && q.choices) || [];
     if (!list.length || list.every((c, i) => String(c).trim() === CIRC[i])) return '';
-    return '<ol class="nt-choices">' + list.map((c, i) => '<li><span>' + CIRC[i] + '</span> ' + NT.underline(NT.esc(c)) + '</li>').join('') + '</ol>';
+    return '<ol class="nt-choices">' + list.map((c, i) => '<li><span>' + CIRC[i] + '</span> ' + (pinnedImages ? NT.sheetHtml(c, CIRC[i] + ' 보기', '', pinnedImages) : NT.underline(NT.esc(c))) + '</li>').join('') + '</ol>';
   };
 
   // 시험지 머리의 과목·학년: 시험 코드 머리로 과목(없으면 영어), 제목의 「N학년」으로 학년(없으면 비움).

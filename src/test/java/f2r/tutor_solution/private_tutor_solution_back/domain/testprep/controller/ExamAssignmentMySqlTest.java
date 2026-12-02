@@ -1,0 +1,366 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.AcademyStatus;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClass;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClassMember;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyClassMemberRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyClassRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpQuestion;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+@TestPropertySource(properties = {
+    "app.jwt.secret=12345678901234567890123456789012",
+    "app.jwt.expiration-seconds=86400",
+    "app.jwt.cookie-name=ACCESS_TOKEN",
+    "app.jwt.secure-cookie=false"
+})
+class ExamAssignmentMySqlTest {
+  private static final String API = "/api/tutor/easy/exam-assignments";
+  private static final String APP = "/api/naesintest/app";
+  private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
+  @Autowired MockMvc mvc;
+  @Autowired ObjectMapper json;
+  @Autowired JwtTokenProvider jwt;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager em;
+  @Autowired EasyBusinessRepository businesses;
+  @Autowired EasyStudentRepository students;
+  @Autowired EasyClassRepository classes;
+  @Autowired EasyClassMemberRepository members;
+  @Autowired UserRepository users;
+  @Autowired AcademyRepository academies;
+  @Autowired EasyTutorAccessService access;
+  @Autowired TpExamRepository exams;
+  @Autowired TpQuestionRepository questions;
+  @Autowired StudentAppCodeService codes;
+  @Autowired CoordinatorService codi;
+
+  @Test
+  void givenTwoClasses_whenAssignedAndLiveExamChanges_thenPdfWebAndGradingSharePinnedVersionAndRoster() throws Exception {
+    // given: two cohorts of one academy, a different academy, and an original exam.
+    Owner own = owner("one");
+    Owner foreign = owner("two");
+    var first = student("테스트하나");
+    var second = student("테스트두리");
+    var absent = student("테스트세나");
+    var a = clazz(own, "A반", first, absent);
+    var b = clazz(own, "B반", second);
+    var otherClass = clazz(foreign, "다른 학원 반", student("테스트네나"));
+    Cookie alternateBusiness = app(foreign, first);
+    String code = "TEST-ASSIGN-" + UUID.randomUUID().toString().substring(0, 8);
+    var exam = exams.saveAndFlush(TpExam.create(code, "NAESIN", "자체 제작 시험", null, null, 900, "PUBLISHED"));
+    var q = questions.saveAndFlush(TpQuestion.create(exam.getExamId(), "EN", "NAESIN_MC5", "기존 <u>발문</u>",
+        null, "[\"첫째 보기\",\"둘째 보기\",\"셋째 보기\",\"넷째 보기\",\"다섯째 보기\"]", "B", "기존 해설", 1, 4));
+    var illustrated = questions.saveAndFlush(TpQuestion.create(exam.getExamId(), "EN", "NAESIN_MC5_MULTI",
+        "그림을 보고 고르세요", "[[img:/naesin/apgujeong-m1-2026-2/r01/q01.webp]]",
+        "[\"가\",\"나\",\"다\",\"라\",\"마\"]", "A,C", "그림 해설", 2, 6));
+
+    // when: the draft creates no assignment. Only the originating user's chat confirmation creates it.
+    var req = request(own, code, a.getClassId(), null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "first-draft", req, ""));
+    assertThat(draft.get("status")).isEqualTo("review_required");
+    assertThat(draft.toString()).contains("A반", "테○○○나").doesNotContain("테스트하나");
+    assertThat(currentCount(own)).isZero();
+    assertThatThrownBy(() -> as(foreign, () -> confirm(foreign, draft))).isInstanceOf(AccessDeniedException.class);
+    long aId = as(own, () -> confirm(own, draft));
+    var options = response(mvc.perform(get(API + "/options").cookie(own.cookie()).param("businessId", own.id().toString()))
+        .andExpect(status().isOk()).andReturn());
+    assertThat(options.path("students").toString()).contains("테스트두리").doesNotContain("테스트네나");
+    var preview = response(mvc.perform(post(API + "/preview").cookie(own.cookie())
+        .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn());
+    var web = request(own, code, b.getClassId(), null);
+    var secondAssignment = response(mvc.perform(post(API).cookie(own.cookie())
+        .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code, "classId", b.getClassId(), "opensAt", web.opensAt().toString(),
+            "closesAt", web.closesAt().toString(), "versionHash", preview.path("versionHash").asText()))))
+        .andExpect(status().isOk()).andReturn());
+    long bId = secondAssignment.path("assignmentId").asLong();
+    Cookie sa = login(issue(own, aId, first.getStudentId()));
+    Cookie sb = login(issue(own, bId, second.getStudentId()));
+    var firstRun = start(sa, aId);
+    var secondRun = start(sb, bId);
+    String hash = firstRun.path("versionHash").asText();
+    long attempt = firstRun.path("attemptId").asLong();
+
+    // then: same snapshot, same PDFs, answer withheld until submission, independent group progress.
+    assertThat(hash).hasSize(64);
+    assertThat(secondRun.path("versionHash").asText()).isEqualTo(hash);
+    assertThat(secondRun.path("questions")).isEqualTo(firstRun.path("questions"));
+    assertThat(firstRun.path("questions").get(0).has("answerKey")).isFalse();
+    assertThat(firstRun.path("images").size()).isEqualTo(1);
+    assertThat(firstRun.path("timeLimitSec").asLong()).isEqualTo(900);
+    assertThat(start(sa, aId).path("attemptId").asLong()).isEqualTo(attempt);
+    assertThat(pdfText(pdf(own, aId, "questions"), hash))
+        .isEqualTo(pdfText(pdf(own, bId, "questions"), hash)).contains("기존 발문", "둘째 보기").doesNotContain("정답 ②");
+    assertThat(pdfText(pdf(own, aId, "answers"), hash))
+        .isEqualTo(pdfText(pdf(own, bId, "answers"), hash)).contains("정답 ②", "정답 ①, ③", "기존 해설");
+    assertThat(readStatus(own, aId).path("notStarted").asInt()).isEqualTo(1);
+    assertThat(readStatus(own, bId).path("notStarted").asInt()).isZero();
+
+    // when: the source changes, and the same student is newly assigned in an explicit group.
+    String editUrl = "/api/admin/naesin/exams/" + code + "/questions/" + q.getQuestionId();
+    String edit = json.writeValueAsString(Map.of("prompt", "새 발문",
+        "choices", List.of("둘째 보기", "첫째 보기", "셋째 보기", "넷째 보기", "다섯째 보기"),
+        "answerKey", "A", "explanation", "새 해설", "points", 4));
+    var admin = new Cookie("ACCESS_TOKEN", jwt.issue(1L, "owner", "ADMIN"));
+    mvc.perform(put(editUrl).cookie(own.cookie()).contentType(MediaType.APPLICATION_JSON).content(edit))
+        .andExpect(status().isForbidden());
+    var revised = response(mvc.perform(put(editUrl).cookie(admin).contentType(MediaType.APPLICATION_JSON).content(edit))
+        .andExpect(status().isOk()).andReturn());
+    assertThat(revised.path("versionNo").asInt()).isEqualTo(2);
+    long newer = assign(own, request(own, code, null, List.of(first.getStudentId())), "newer-draft");
+    var fresh = start(sa, newer);
+    var resumed = response(mvc.perform(get(APP + "/attempts/" + attempt).cookie(sa)).andExpect(status().isOk()).andReturn());
+    assertThat(fresh.path("versionHash").asText()).hasSize(64).isNotEqualTo(hash)
+        .isEqualTo(revised.path("versionHash").asText());
+    assertThat(fresh.path("questions").get(0).path("prompt").asText()).isEqualTo("새 발문");
+    assertThat(resumed.path("questions")).isEqualTo(firstRun.path("questions"));
+
+    // then: reversed multi-choice IDs grade against the previous version and replay returns the same receipt.
+    String answer = firstRun.path("questions").get(0).path("choiceIds").get(1).asText();
+    var multi = firstRun.path("questions").get(1).path("choiceIds");
+    var receipt = submit(sa, attempt, List.of(Map.of("questionId", q.getQuestionId(), "answerText", answer),
+        Map.of("questionId", illustrated.getQuestionId(), "answerText", multi.get(2).asText() + "," + multi.get(0).asText())));
+    assertThat(receipt.path("totalScaled").asInt()).isEqualTo(10);
+    assertThat(receipt.path("versionHash").asText()).isEqualTo(hash);
+    assertThat(submit(sa, attempt, List.of(Map.of("questionId", q.getQuestionId(), "answerText", "wrong"))))
+        .isEqualTo(receipt);
+    var review = review(sa, attempt);
+    assertThat(review.path("versionHash").asText()).isEqualTo(hash);
+    assertThat(review.path("items").get(0).path("correctAnswer").asText()).isEqualTo("B");
+    assertThat(review.path("items").get(1).path("correctAnswer").asText()).isEqualTo("A,C");
+    assertThat(readStatus(own, aId).path("graded").asInt()).isEqualTo(1);
+    assertThat(readStatus(own, aId).path("accuracy").asDouble()).isEqualTo(100);
+    assertThat(readStatus(own, bId).path("inProgress").asInt()).isEqualTo(1);
+    assertThat(readStatus(own, bId).path("accuracy").isNull()).isTrue();
+
+    // when: an authorized tutor overrides the score. Other academies and other students remain out of scope.
+    mvc.perform(put(API + "/" + aId + "/attempts/" + attempt + "/score").cookie(own.cookie())
+        .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"score\":8,\"reason\":\"부분 점수 검토\"}")).andExpect(status().isOk());
+    var audit = response(mvc.perform(get(API + "/" + aId + "/attempts/" + attempt + "/score-changes")
+        .cookie(own.cookie()).param("businessId", own.id().toString())).andExpect(status().isOk()).andReturn());
+    assertThat(audit).hasSize(1);
+    assertThat(audit.get(0).path("changedBy").asLong()).isEqualTo(own.principal().userId());
+    assertThat(audit.get(0).path("previousScore").asInt()).isEqualTo(10);
+    assertThat(audit.get(0).path("newScore").asInt()).isEqualTo(8);
+    assertThat(audit.get(0).path("reason").asText()).isEqualTo("부분 점수 검토");
+    assertThat(audit.get(0).path("changedAt").asText()).isNotBlank();
+    assertThat(review(sa, attempt).path("totalScaled").asInt()).isEqualTo(8);
+    var dashboard = mvc.perform(get("/dashboard/exam-assignments").cookie(own.cookie())
+        .param("businessId", own.id().toString()).param("assignmentId", Long.toString(aId)))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(dashboard).contains("A반", "B반", "채점 완료", "테스트하나", "그룹 채점표").doesNotContain("테스트네나");
+    var cardData = as(own, () -> codi.examAssignmentStatus(own.principal(), own.id(), aId, "https://feel2real.co.kr"));
+    assertThat(cardData.toString()).contains("테○○○나").doesNotContain("테스트하나");
+    var grid = response(mvc.perform(get(API + "/" + aId + "/marks").cookie(own.cookie())
+        .param("businessId", own.id().toString())).andExpect(status().isOk()).andReturn());
+    assertThat(grid.path("columns")).hasSize(1);
+    assertThat(grid.path("columns").get(0).path("cells")).hasSize(2);
+    String markUrl = API + "/" + aId + "/attempts/" + attempt + "/marks";
+    mvc.perform(put(markUrl).cookie(own.cookie()).param("businessId", own.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+            Map.of("questionId", q.getQuestionId(), "points", 0, "reason", "교사 문항 검토"))))
+        .andExpect(status().isNoContent());
+    assertThat(review(sa, attempt).path("items").get(0).path("isCorrect").asBoolean()).isFalse();
+    assertThat(readStatus(own, aId).path("accuracy").asDouble()).isEqualTo(50.0);
+    var markHistory = response(mvc.perform(get(markUrl).cookie(own.cookie()).param("businessId", own.id().toString()))
+        .andExpect(status().isOk()).andReturn());
+    assertThat(markHistory).hasSize(1);
+    assertThat(markHistory.get(0).path("reason").asText()).isEqualTo("교사 문항 검토");
+    mvc.perform(get(API + "/" + aId).cookie(foreign.cookie()).param("businessId", own.id().toString()))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(API + "/" + aId + "/answers.pdf").cookie(foreign.cookie()).param("businessId", foreign.id().toString()))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(APP + "/attempts/" + attempt + "/review").cookie(alternateBusiness)).andExpect(status().isNotFound());
+    mvc.perform(get(APP + "/attempts/" + attempt + "/review").cookie(sb)).andExpect(status().isNotFound());
+    String removal = API + "/" + bId + "/students/" + second.getStudentId() + "/visibility";
+    mvc.perform(put(removal).cookie(own.cookie()).param("businessId", own.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("acknowledgeStarted", false, "hide", false))))
+        .andExpect(status().isConflict());
+    mvc.perform(put(removal).cookie(own.cookie()).param("businessId", own.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("acknowledgeStarted", true, "hide", false))))
+        .andExpect(status().isNoContent());
+    long secondId = secondRun.path("attemptId").asLong();
+    mvc.perform(get(APP + "/attempts/" + secondId).cookie(sb)).andExpect(status().isNotFound());
+    assertThat(jdbc.queryForObject("select count(*) from tp_attempts where attempt_id=?", Integer.class, secondId)).isEqualTo(1);
+    assertThatThrownBy(() -> assign(own, request(own, code, otherClass.getClassId(), null), "foreign-draft"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  }
+
+  private record Owner(AuthenticatedPrincipal principal, EasyBusiness business, Cookie cookie) {
+    Long id() { return business.getBusinessId(); }
+  }
+
+  private Owner owner(String name) {
+    String slug = "assignment-" + name + "-" + UUID.randomUUID().toString().substring(0, 8);
+    var tutor = users.saveAndFlush(User.builder().loginId(slug).password("encoded").name(name).role(Role.TUTOR).build());
+    var academy = academies.saveAndFlush(Academy.builder().tutor(tutor).slug(slug).name(name).logoStorageKey("test-logo")
+        .intro("test").status(AcademyStatus.PUBLISHED).visible(true).build());
+    var business = businesses.saveAndFlush(EasyBusiness.builder().code(slug).name(name).active(true).sortOrder(1).build());
+    access.link(academy.getAcademyId(), business.getBusinessId());
+    em.flush();
+    var p = new AuthenticatedPrincipal(tutor.getUserId(), slug, "TUTOR");
+    return new Owner(p, business, new Cookie("ACCESS_TOKEN", jwt.issue(p.userId(), p.loginId(), p.role())));
+  }
+
+  private EasyStudent student(String name) {
+    return students.saveAndFlush(EasyStudent.builder().name(name).grade((byte) 2).build());
+  }
+
+  private EasyClass clazz(Owner owner, String name, EasyStudent... roster) {
+    var clazz = classes.saveAndFlush(EasyClass.builder().business(owner.business()).name(name).build());
+    for (var student : roster) members.save(new EasyClassMember(clazz, student, LocalDate.now(KST)));
+    em.flush();
+    return clazz;
+  }
+
+  private Cookie app(Owner owner, EasyStudent student) throws Exception {
+    return login(codes.issue(owner.id(), student.getStudentId(), owner.principal().userId()).code());
+  }
+
+  private String issue(Owner owner, long assignmentId, Long studentId) throws Exception {
+    return response(mvc.perform(post(API + "/" + assignmentId + "/students/" + studentId + "/code")
+        .cookie(owner.cookie()).param("businessId", owner.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isOk()).andReturn()).path("code").asText();
+  }
+
+  private Cookie login(String accessCode) throws Exception {
+    return mvc.perform(post(APP + "/login").contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(Map.of("code", accessCode))))
+        .andExpect(status().isOk()).andReturn().getResponse().getCookie(StudentAppTokenFilter.COOKIE);
+  }
+
+  private int currentCount(Owner owner) {
+    return jdbc.queryForObject("select count(*) from tp_exam_assignments where business_id=?", Integer.class, owner.id());
+  }
+
+  private ExamAssignments.Request request(Owner owner, String code, Long clazz, List<Long> group) {
+    LocalDateTime now = LocalDateTime.now(KST);
+    return new ExamAssignments.Request(owner.id(), code, clazz, group == null ? null : "새 학생 묶음", group,
+        now.minusHours(1), now.plusHours(1));
+  }
+
+  private <T> T as(Owner owner, java.util.function.Supplier<T> action) {
+    var context = SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(new UsernamePasswordAuthenticationToken(owner.principal(), null,
+        List.of(new SimpleGrantedAuthority("ROLE_TUTOR"))));
+    SecurityContextHolder.setContext(context);
+    try {
+      return action.get();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  private long assign(Owner owner, ExamAssignments.Request req, String requestId) {
+    return as(owner, () -> confirm(owner, codi.requestExamAssignment(owner.principal(), "test-grant", requestId, req, "")));
+  }
+
+  private long confirm(Owner owner, Map<String, Object> draft) {
+    var result = codi.confirmFromChat(owner.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    return ((Number) ((Map<?, ?>) result.get("result")).get("assignmentId")).longValue();
+  }
+
+  private JsonNode start(Cookie student, long assignmentId) throws Exception {
+    return response(mvc.perform(post(APP + "/attempts").cookie(student)
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("assignmentId", assignmentId))))
+        .andExpect(status().isOk()).andReturn());
+  }
+
+  private JsonNode submit(Cookie student, long id, List<Map<String, Object>> answers) throws Exception {
+    return response(mvc.perform(post(APP + "/attempts/" + id + "/submit").cookie(student)
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("answers", answers))))
+        .andExpect(status().isOk()).andReturn());
+  }
+
+  private JsonNode review(Cookie student, long id) throws Exception {
+    return response(mvc.perform(get(APP + "/attempts/" + id + "/review").cookie(student))
+        .andExpect(status().isOk()).andReturn());
+  }
+
+  private JsonNode readStatus(Owner owner, long assignmentId) throws Exception {
+    return response(mvc.perform(get(API + "/" + assignmentId).cookie(owner.cookie()).param("businessId", owner.id().toString()))
+        .andExpect(status().isOk()).andReturn());
+  }
+
+  private byte[] pdf(Owner owner, long assignmentId, String type) throws Exception {
+    return mvc.perform(get(API + "/" + assignmentId + "/" + type + ".pdf")
+        .cookie(owner.cookie()).param("businessId", owner.id().toString())).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsByteArray();
+  }
+
+  private String pdfText(byte[] pdf, String hash) throws Exception {
+    try (var doc = Loader.loadPDF(pdf)) {
+      assertThat(doc.getDocumentInformation().getCustomMetadataValue("ExamVersionSHA256")).isEqualTo(hash);
+      var stripper = new PDFTextStripper();
+      for (int i = 1; i <= doc.getNumberOfPages(); ++i) {
+        stripper.setStartPage(i);
+        stripper.setEndPage(i);
+        assertThat(stripper.getText(doc)).contains("SHA-256 " + hash);
+      }
+      return new PDFTextStripper().getText(doc);
+    }
+  }
+
+  private JsonNode response(MvcResult result) throws Exception {
+    return json.readTree(result.getResponse().getContentAsByteArray());
+  }
+}

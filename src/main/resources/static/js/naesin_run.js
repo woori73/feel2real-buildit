@@ -36,13 +36,18 @@
     qs = attempt.questions;
     qs.forEach(q => { answers[q.questionId] = attempt.savedAnswers[q.questionId] || null; });
     try { const s = JSON.parse(localStorage.getItem(stateKey()) || '{}'); idx = Math.min(s.idx || 0, qs.length - 1); marked = s.marked || {}; } catch (e) { /* 새로 시작 */ }
-    limitSec = qs.length * SEC_PER_QUESTION;
-    startEpoch = Date.now() - Math.max(0, SERVER_LIMIT_SEC - attempt.remainingSec) * 1000;
+    limitSec = attempt.timeLimitSec ?? qs.length * SEC_PER_QUESTION;
+    const serverLimitSec = attempt.timeLimitSec ?? SERVER_LIMIT_SEC;
+    startEpoch = Date.now() - Math.max(0, serverLimitSec - attempt.remainingSec) * 1000;
     $('nt-title').textContent = attempt.title;
     $('nt-count').textContent = qs.length + '문항';
     $('nt-subject').textContent = NT.subjectLabel(attempt.examCode);
     $('nt-grade').textContent = NT.gradeLabel(attempt.title);
-    $('nt-limit').textContent = (limitSec / 60) + '분';
+    $('nt-limit').textContent = attempt.versionHash ? NT.fmtTime(limitSec) : (limitSec / 60) + '분';
+    if (attempt.versionHash) {
+      $('nt-version').textContent = '시험 버전 ' + attempt.versionHash.slice(0, 8);
+      $('nt-version').hidden = false;
+    }
     document.title = attempt.title + ' · 내신 실전 연습';
     renderOmr(); render();
     wire();
@@ -61,29 +66,36 @@
   }
 
   // 칠한 칸인지: 모두 고르기 문항은 답이 'B,D'처럼 쉼표로 이어진다.
+  const choiceId = (q, i) => q.choiceIds ? q.choiceIds[i] : NT.letter(i);
+
   function isOn(q, letter) { const v = answers[q.questionId]; return !!v && v.split(',').indexOf(letter) >= 0; }
 
   function render() {
     const q = qs[idx];
     const multi = NT.isMulti(q);
+    const number = attempt.versionHash ? q.orderNo : idx + 1;
+    const free = attempt.versionHash && !q.choices.length;
     $('paper').innerHTML =
       '<div class="nt-qbar"><button type="button" class="nt-nav" id="nt-prev"' + (idx === 0 ? ' disabled' : '') + ' aria-label="이전 문항">이전</button>'
       + '<span class="nt-qpos"><b>' + (idx + 1) + '</b> / ' + qs.length + '</span>'
       + '<button type="button" class="nt-nav" id="nt-next"' + (idx === qs.length - 1 ? ' disabled' : '') + ' aria-label="다음 문항">다음</button>'
       + '<label class="nt-mark"><input type="checkbox" id="nt-mark"' + (marked[q.questionId] ? ' checked' : '') + '> 다시 볼 문제</label></div>'
       + '<div class="nt-sheet">'
-      + NT.questionHtml(q, idx + 1, attempt.examCode, attempt.examTitle, '<p class="nt-msg">문항을 불러오지 못했습니다.</p>')
+      + NT.questionHtml(q, number, attempt.examCode, attempt.title, '<p class="nt-msg">문항을 불러오지 못했습니다.</p>', attempt.images)
       + '</div>'
       // 문항 아래 답란: 실제 OMR 카드의 한 줄(번호 칸 + 세로로 긴 타원 ①~⑤)처럼 그린다.
-      + '<div class="nt-pick" role="' + (multi ? 'group' : 'radiogroup') + '" aria-label="' + (idx + 1) + '번 답 고르기' + (multi ? '(모두 고르기)' : '') + '">'
+      + (free ? '<label>답안 <textarea id="nt-free-answer" rows="3" maxlength="20000">'
+        + NT.esc(answers[q.questionId]) + '</textarea></label>'
+        : '<div class="nt-pick" role="' + (multi ? 'group' : 'radiogroup') + '" aria-label="' + (idx + 1) + '번 답 고르기' + (multi ? '(모두 고르기)' : '') + '">'
       + '<div class="nt-pick-head"><span>번호</span><span>답 란</span></div>'
-      + '<div class="nt-pick-row"><span class="nt-pick-no">' + (idx + 1) + '</span>'
-      + q.choices.map((c, i) => '<button type="button" class="nt-ob' + (isOn(q, NT.letter(i)) ? ' is-on' : '') + '" role="' + (multi ? 'checkbox' : 'radio') + '" aria-checked="' + isOn(q, NT.letter(i)) + '" aria-label="' + NT.esc(c) + '" data-pick="' + NT.letter(i) + '">' + (i + 1) + '</button>').join('')
-      + '</div>' + (multi ? '<p class="nt-pick-note">답을 모두 칠하세요. 칠한 칸을 다시 누르면 지워집니다.</p>' : '') + '</div>';
+      + '<div class="nt-pick-row"><span class="nt-pick-no">' + number + '</span>'
+      + q.choices.map((c, i) => '<button type="button" class="nt-ob' + (isOn(q, choiceId(q, i)) ? ' is-on' : '') + '" role="' + (multi ? 'checkbox' : 'radio') + '" aria-checked="' + isOn(q, choiceId(q, i)) + '" aria-label="' + NT.esc(c) + '" data-pick="' + NT.esc(choiceId(q, i)) + '">' + (i + 1) + '</button>').join('')
+      + '</div>' + (multi ? '<p class="nt-pick-note">답을 모두 칠하세요. 칠한 칸을 다시 누르면 지워집니다.</p>' : '') + '</div>');
     $('paper').scrollTop = 0; window.scrollTo({ top: 0 });
     $('nt-prev').addEventListener('click', () => go(idx - 1));
     $('nt-next').addEventListener('click', () => go(idx + 1));
     $('nt-mark').addEventListener('change', e => { if (e.target.checked) marked[q.questionId] = true; else delete marked[q.questionId]; saveLocal(); renderOmr(); });
+    if (free) $('nt-free-answer').addEventListener('input', e => updateAnswer(q, e.target.value || null));
     $('paper').querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => pick(q, b.dataset.pick)));
     document.querySelectorAll('.nt-omr-row').forEach(r => r.classList.toggle('is-current', Number(r.dataset.i) === idx));
     const cur = document.querySelector('.nt-omr-row.is-current');
@@ -93,7 +105,7 @@
   // 실제 OMR처럼 이미 칠한 칸을 다시 눌러도 지워지지 않는다(두 번 눌러 답이 사라지는 일 방지). 바꾸려면 다른 칸을 누른다.
   // 모두 고르기 문항은 칸마다 칠하고 지울 수 있고, 답은 'B,D'처럼 기호 순서대로 저장한다.
   function pick(q, letter) {
-    if (submitting) return;
+    if (submitting || !letter) return;
     if (NT.isMulti(q)) {
       const set = new Set((answers[q.questionId] || '').split(',').filter(Boolean));
       if (set.has(letter)) set.delete(letter); else set.add(letter);
@@ -102,10 +114,15 @@
       if (answers[q.questionId] === letter) return;
       answers[q.questionId] = letter;
     }
-    dirty.add(String(q.questionId));
-    clearTimeout(pick.t); pick.t = setTimeout(flush, 600);
-    renderOmr();
+    updateAnswer(q, answers[q.questionId]);
     if (qs[idx] === q) render();
+  }
+
+  function updateAnswer(q, value) {
+    answers[q.questionId] = value;
+    dirty.add(String(q.questionId));
+    clearTimeout(updateAnswer.t); updateAnswer.t = setTimeout(flush, 600);
+    renderOmr();
   }
 
   function go(i) { if (i < 0 || i >= qs.length) return; idx = i; saveLocal(); render(); }
@@ -114,7 +131,7 @@
     const done = qs.filter(q => answers[q.questionId]).length;
     $('nt-omr-rows').innerHTML = qs.map((q, i) => '<div class="nt-omr-row' + (i === idx ? ' is-current' : '') + (marked[q.questionId] ? ' is-marked' : '') + '" data-i="' + i + '">'
       + '<button type="button" class="nt-omr-no" data-go="' + i + '" aria-label="' + (i + 1) + '번으로">' + (i + 1) + '</button>'
-      + q.choices.map((c, k) => '<button type="button" class="nt-omr-b' + (isOn(q, NT.letter(k)) ? ' is-on' : '') + '" data-q="' + i + '" data-k="' + NT.letter(k) + '" aria-label="' + (i + 1) + '번 ' + c + '">' + (k + 1) + '</button>').join('')
+      + q.choices.map((c, k) => '<button type="button" class="nt-omr-b' + (isOn(q, choiceId(q, k)) ? ' is-on' : '') + '" data-q="' + i + '" data-k="' + NT.esc(choiceId(q, k)) + '" aria-label="' + (i + 1) + '번 ' + NT.esc(c) + '">' + (k + 1) + '</button>').join('')
       + '</div>').join('');
     $('nt-omr-done').textContent = done + ' / ' + qs.length;
     $('nt-omr-left').textContent = qs.length - done;
@@ -165,8 +182,8 @@
     $('nt-omr-close').addEventListener('click', closeOmrSheet);
     $('nt-leave').addEventListener('click', async () => { await flush(); location.href = NT.listUrl(attempt.examCode); });
     document.addEventListener('keydown', e => {
-      if (submitting || !$('nt-confirm').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^[1-5]$/.test(e.key)) { pick(qs[idx], NT.letter(Number(e.key) - 1)); e.preventDefault(); }
+      if (e.target.tagName === 'TEXTAREA' || submitting || !$('nt-confirm').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[1-5]$/.test(e.key)) { pick(qs[idx], choiceId(qs[idx], Number(e.key) - 1)); e.preventDefault(); }
       else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); }
     });

@@ -35,6 +35,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,7 +54,7 @@ class StudentExamAppServiceTest {
   private final EasyLessonRecordService lessonRecords = mock(EasyLessonRecordService.class);
   private final EasyStudentRepository students = mock(EasyStudentRepository.class);
   private final StudentExamAppService service = new StudentExamAppService(codes, assignments, results, testPrep, exams,
-      questions, attempts, lessonRecords, students, new ObjectMapper());
+      questions, attempts, lessonRecords, students, new ObjectMapper(), mock(ExamAssignments.class));
 
   private final StudentAppCode code = code();
   private final AuthenticatedPrincipal p = StudentAppPrincipals.of(code);

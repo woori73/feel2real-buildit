@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>내신 시험 배정 | F2R</title>
+  <th:block th:replace="~{fragments/_admin_topnav :: head}"></th:block>
+  <link rel="stylesheet" href="/css/easy.css">
+  <style>
+    .exam-counts { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+    .exam-counts div { display: flex; gap: .4rem; }
+    .exam-counts dd { font-weight: 700; margin: 0; }
+    .exam-list { padding-inline-start: 1.2rem; }
+    .exam-list li { margin-block: .75rem; }
+    .exam-sheet-links { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .exam-score { margin-block: .5rem; }
+    .exam-score label { display: block; margin-top: .45rem; }
+    .exam-score output { display: block; margin-top: .45rem; }
+    .exam-modal { box-sizing: border-box; width: min(44rem, calc(100% - 1rem)); max-height: 90dvh; border: 1px solid #cbd5e1; border-radius: 12px; padding: 1rem; overflow: auto; }
+    .exam-modal::backdrop { background: #10273db3; }
+    .exam-modal label { display: block; margin: .6rem 0; }
+    .exam-modal :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; }
+    .exam-fields { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .exam-fields > * { flex: 1 1 12rem; min-width: 0; }
+    .exam-picker { max-height: 11rem; overflow: auto; }
+    .exam-picker ul { padding-inline-start: 1.1rem; }
+    .exam-picker button, .exam-toolbar button, [data-grid] button { width: auto; margin: .15rem; }
+    .exam-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .exam-chip { font-size: .9rem; border-radius: 1rem; padding: .25rem .75rem; background: #eff3f9; color: #203853; }
+    .exam-chip[data-level="high"] { background: #d8f0e6; color: #0b4936; }
+    .exam-chip[data-level="mid"] { background: #dceafb; color: #203c66; }
+    .exam-chip[data-level="low"] { background: #f7e1d5; color: #693719; }
+    .exam-chip[data-level="pending"] { border-inline-end: 4px solid #736793; }
+    .exam-grid { overflow: auto; max-height: 65vh; }
+    .exam-grid table { border-spacing: 0; }
+    .exam-grid :is(th, td) { border: 1px solid #dde5ed; padding: .4rem; text-align: center; min-width: 4rem; }
+    .exam-grid tr > :first-child { position: sticky; left: 0; background: #f7fbff; color: #203853; z-index: 1; }
+    .exam-rate { color: #982518; font-weight: 700; }
+    .exam-mobile { display: none; }
+    @media (max-width: 680px) {
+      .exam-desktop { display: none; }
+      .exam-mobile { display: block; }
+    }
+  </style>
+</head>
+<body data-no-assistant-welcome>
+<th:block th:replace="~{fragments/_admin_topnav :: topnav('dashboard')}"></th:block>
+<main class="easy-container">
+  <h1 class="easy-title">내신 시험 배정</h1>
+  <section class="easy-card" aria-labelledby="assignments-title">
+    <h2 id="assignments-title">배정 목록</h2>
+    <form method="get" action="/dashboard/exam-assignments" th:if="${!businesses.isEmpty()}">
+      <label for="exam-business">사업체</label>
+      <select id="exam-business" name="businessId">
+        <option th:each="b : ${businesses}" th:value="${b.businessId}" th:text="${b.name}"
+            th:selected="${b.businessId == businessId}"></option>
+      </select>
+      <button type="submit">조회</button>
+    </form>
+    <p><button type="button" id="exam-new" th:if="${businessId != null}" th:data-business="${businessId}">시험 배정하기</button></p>
+    <dialog id="exam-assign" class="exam-modal" aria-labelledby="exam-modal-title">
+      <form id="exam-assign-form">
+        <h2 id="exam-modal-title">시험 배정</h2>
+        <label>시험 <select name="examCode" required></select></label>
+        <p id="exam-version" role="status"></p>
+        <div class="exam-toolbar" role="group" aria-label="배정 대상">
+          <button type="button" data-mode="group" aria-pressed="true">학생 묶음</button>
+          <button type="button" data-mode="grade" aria-pressed="false">학년</button>
+          <button type="button" data-mode="class" aria-pressed="false">반</button>
+        </div>
+        <label id="exam-filter-label">최근 학생 묶음 <select id="exam-filter"></select></label>
+        <label id="exam-group-label">배정 이름 <input name="groupName" maxlength="60" value="학생 묶음"></label>
+        <div class="exam-fields">
+          <div class="exam-picker"><h3>학생 목록</h3><ul id="exam-targets"></ul></div>
+          <div class="exam-picker"><h3 id="exam-selected-title">선택한 학생 0명</h3><ul id="exam-selected"></ul></div>
+        </div>
+        <div class="exam-fields">
+          <label>시작 시각(KST) <input type="datetime-local" name="opensAt"></label>
+          <label>마감 시각(KST) <input type="datetime-local" name="closesAt"></label>
+        </div>
+        <output id="exam-assign-message" aria-live="polite"></output>
+        <div class="exam-toolbar">
+          <button type="button" id="exam-assign-close">닫기</button>
+          <button type="submit" id="exam-assign-submit" disabled>배정 확정</button>
+        </div>
+      </form>
+    </dialog>
+    <p th:if="${assignments.isEmpty()}">확정된 시험 배정이 없습니다.</p>
+    <ul class="exam-list" th:unless="${assignments.isEmpty()}">
+      <li th:each="assignment : ${assignments}">
+        <a th:href="@{/dashboard/exam-assignments(businessId=${businessId},assignmentId=${assignment.assignmentId})}"
+           th:text="|${assignment.cohortName} · ${assignment.examTitle} · v${assignment.versionNo}|"></a>
+        <span th:text="|제출 ${assignment.submitted}/${assignment.targets}명|"></span>
+      </li>
+    </ul>
+    <p>Claude의 F2R 코디에서 시험 코드, 반 또는 학생 목록, 시작·마감 시각으로 배정을 요청하세요.</p>
+  </section>
+  <section class="easy-card" th:if="${selected != null}" aria-labelledby="exam-status-title"
+           th:data-report-id="${selected.assignmentId}" th:data-report-business="${businessId}">
+    <h2 id="exam-status-title" th:text="|${selected.cohortName} · ${selected.examTitle}|"></h2>
+    <p th:text="|v${selected.versionNo} · ${#temporals.format(selected.opensAt,'yyyy-MM-dd HH:mm')} ~ ${#temporals.format(selected.closesAt,'yyyy-MM-dd HH:mm')} (KST)|"></p>
+    <dl class="exam-counts">
+      <div><dt>대상</dt><dd th:text="${selected.targets}"></dd></div>
+      <div><dt>미응시</dt><dd th:text="${selected.notStarted}"></dd></div>
+      <div><dt>응시 중</dt><dd th:text="${selected.inProgress}"></dd></div>
+      <div><dt>제출</dt><dd th:text="${selected.submitted}"></dd></div>
+      <div><dt>채점 완료</dt><dd th:text="${selected.graded}"></dd></div>
+      <div><dt>정답률</dt><dd th:text="${selected.accuracy == null ? '—' : selected.accuracy + '%'}"></dd></div>
+      <div><dt>평균 점수</dt><dd th:text="${selected.averageScore == null ? '—' : selected.averageScore + '점'}"></dd></div>
+    </dl>
+    <p th:text="|채점 완료 ${selected.graded}명 기준 · 버전 ${#strings.substring(selected.versionHash,0,8)}|"></p>
+    <nav class="exam-chips" aria-label="학생별 응시 현황">
+      <a class="exam-chip" th:each="student : ${selected.students}" th:unless="${student.hidden}"
+         th:href="|#exam-student-${student.studentId}|"
+         th:data-level="${student.status != 'GRADED' ? 'pending' : (student.score == null ? 'pending' : (student.score * 100 >= selected.maxScore * 80 ? 'high' : (student.score * 100 >= selected.maxScore * 60 ? 'mid' : 'low')))}"
+         th:text="${student.name + (student.score == null ? '' : ' · ' + student.score + '점')}"></a>
+    </nav>
+    <p class="exam-sheet-links">
+      <a th:href="@{/api/tutor/easy/exam-assignments/{id}/questions.pdf(id=${selected.assignmentId},businessId=${businessId})}">문제지 PDF</a>
+      <a th:href="@{/api/tutor/easy/exam-assignments/{id}/answers.pdf(id=${selected.assignmentId},businessId=${businessId})}">정답·해설 PDF</a>
+    </p>
+    <details class="exam-desktop" id="exam-grid-panel">
+      <summary>그룹 채점표</summary>
+      <div class="exam-grid" data-grid></div>
+    </details>
+    <h3>배정 내역</h3>
+    <ul class="exam-list">
+      <li th:each="student : ${selected.students}" th:unless="${student.hidden}" th:id="|exam-student-${student.studentId}|">
+        <b th:text="${student.name}"></b>
+        <span th:switch="${student.status}">
+          <span th:case="'NOT_STARTED'">미응시</span>
+          <span th:case="'IN_PROGRESS'">응시 중</span>
+          <span th:case="'SUBMITTED'">제출</span>
+          <span th:case="'GRADED'">채점 완료</span>
+        </span>
+        <span th:if="${student.score != null}" th:text="|${student.score}/${selected.maxScore}점|"></span>
+        <div class="exam-toolbar">
+          <button type="button" th:data-roster="${student.studentId}" th:data-state="${student.status}"
+                  th:text="${student.status == 'SUBMITTED' or student.status == 'GRADED' ? '숨기기' : '빼기'}"></button>
+        </div>
+        <details>
+          <summary>학생 앱 접속 코드</summary>
+          <p>발급하면 기존 코드는 만료됩니다.</p>
+          <button type="button" th:data-code="@{/api/tutor/easy/exam-assignments/{id}/students/{student}/code(id=${selected.assignmentId},student=${student.studentId},businessId=${businessId})}">코드 발급</button>
+          <output aria-live="polite"></output>
+        </details>
+        <details th:if="${student.status == 'SUBMITTED' or student.status == 'GRADED'}"
+                 th:data-attempt="${student.attemptId}">
+          <summary>학생별 채점 및 이력</summary>
+          <div data-grid></div>
+          <form class="exam-score"
+                th:data-score="@{/api/tutor/easy/exam-assignments/{id}/attempts/{attempt}/score(id=${selected.assignmentId},attempt=${student.attemptId},businessId=${businessId})}"
+                th:data-history="@{/api/tutor/easy/exam-assignments/{id}/attempts/{attempt}/score-changes(id=${selected.assignmentId},attempt=${student.attemptId},businessId=${businessId})}">
+            <label>점수 <input name="score" required type="number" min="0" th:max="${selected.maxScore}" th:value="${student.score}"></label>
+            <label>변경 이유 <input name="reason" required maxlength="500"></label>
+            <button type="submit">점수 저장</button>
+            <output aria-live="polite"></output>
+          </form>
+          <ul aria-label="점수 변경 이력"></ul>
+        </details>
+      </li>
+    </ul>
+  </section>
+</main>
+<script src="/js/exam_assignments.js?v=1" defer></script>
+</body>
+</html>

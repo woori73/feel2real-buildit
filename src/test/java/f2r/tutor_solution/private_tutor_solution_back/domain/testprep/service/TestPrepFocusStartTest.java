@@ -47,7 +47,7 @@ class TestPrepFocusStartTest {
     attempts = mock(TpAttemptRepository.class);
     access = mock(NaesinAccessService.class);
     when(access.hasFullAccess(any())).thenReturn(true); // 이 묶음의 기본은 전 세트 이용자(재원생). 일반 회원 규칙은 아래 따로 본다.
-    service = new TestPrepService(exams, questions, attempts, mock(TpAttemptAnswerRepository.class), new ObjectMapper(), access);
+    service = new TestPrepService(exams, questions, attempts, mock(TpAttemptAnswerRepository.class), new ObjectMapper(), access, mock(ExamVersions.class));
     when(attempts.save(any())).thenAnswer(inv -> {
       TpAttempt a = inv.getArgument(0);
       a.setAttemptId(99L);

@@ -303,6 +303,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-results"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-assignments"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets/**"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/factory"),
@@ -339,7 +340,7 @@ public class SecurityConfig {
             .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
-            .requestMatchers("/dashboard/exam-results", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
             // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).
             .requestMatchers("/dashboard/worksheets", "/dashboard/worksheets/**").hasAnyRole("ADMIN", "TUTOR")
             // 제작 공장(Claude와 함께 문제 제작) 화면 — 틀은 원장·관리자, 데이터는 /api/admin/coord/factory(ADMIN, 본인 작업만).

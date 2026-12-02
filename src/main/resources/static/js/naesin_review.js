@@ -9,26 +9,29 @@
 
 
   function itemHtml(it, n) {
-    const state = it.isCorrect ? 'is-right' : 'is-wrong';
-    const mine = it.yourAnswer ? NT.circ(it.yourAnswer) : '안 씀';
+    const number = data.versionHash ? it.orderNo : n;
+    const auto = !data.versionHash || it.autoScore;
+    const state = !auto ? '' : it.isCorrect ? 'is-right' : 'is-wrong';
+    const mine = it.yourAnswer ? (it.choices.length ? NT.circ(it.yourAnswer) : it.yourAnswer) : '안 씀';
     return '<article class="nt-item ' + state + '" id="q' + n + '">'
-      + '<div class="nt-item-head"><span class="nt-qno" aria-label="' + n + '번 ' + (it.isCorrect ? '맞음' : '틀림') + '">' + n + '</span>'
+      + '<div class="nt-item-head"><span class="nt-qno" aria-label="' + number + '번 ' + (!auto ? '교사 채점' : it.isCorrect ? '맞음' : '틀림') + '">' + number + '</span>'
       + '<span class="nt-ans">내 답 <b>' + NT.esc(mine) + '</b></span>'
-      + '<span class="nt-ans">정답 <b class="nt-right">' + NT.esc(NT.circ(it.correctAnswer)) + '</b></span>'
+      + '<span class="nt-ans">정답 <b class="nt-right">' + (auto ? NT.esc(NT.circ(it.correctAnswer)) : '교사 채점') + '</b></span>'
+      + (it.awardedPoints != null ? '<span class="nt-pts">채점 ' + it.awardedPoints + '점</span>' : '')
       + (it.points != null ? '<span class="nt-pts">' + it.points + '점</span>' : '') + '</div>'
       + '<div class="nt-sheet">'
-      + NT.questionHtml(it, n, examCode, data.examTitle)
+      + NT.questionHtml(it, number, examCode, data.examTitle, '', data.images)
       + '</div>'
-      + '<div class="nt-exp">' + NT.expHtml(it.explanation) + '</div></article>';
+      + '<div class="nt-exp">' + (data.images ? NT.sheetHtml(it.explanation, n + '번 해설', '', data.images) : NT.expHtml(it.explanation)) + '</div></article>';
   }
 
   function render() {
     const items = data.items;
     const sec = data.sections && data.sections[0];
     const right = items.filter(i => i.isCorrect).length;
-    const wrong = items.length - right;
-    const blank = items.filter(i => !i.yourAnswer).length;
-    const shown = items.map((it, k) => [it, k + 1]).filter(([it]) => filter === 'all' || !it.isCorrect);
+    const wrong = items.filter(i => (!data.versionHash || i.autoScore) && !i.isCorrect).length;
+    const blank = items.filter(i => (!data.versionHash || i.autoScore) && !i.yourAnswer).length;
+    const shown = items.map((it, k) => [it, k + 1]).filter(([it]) => filter === 'all' || ((!data.versionHash || it.autoScore) && !it.isCorrect));
     $('review').innerHTML =
       '<div class="nt-paperhead"><h1 class="nt-paperhead-title">' + NT.esc(data.examTitle) + '<span class="nt-paperhead-sub">채점 결과</span></h1></div>'
       + '<div class="nt-score">'
@@ -46,6 +49,7 @@
       + '<section class="nt-review-list">'
       + (shown.length ? shown.map(([it, n]) => itemHtml(it, n)).join('') : '<p class="nt-msg">틀린 문제가 없습니다. 전체 문항 해설은 위 “전체”에서 볼 수 있습니다.</p>')
       + '</section>'
+      + (data.versionHash ? '<p class="nt-msg">시험 버전 ' + NT.esc(data.versionHash.slice(0, 8)) + '</p>' : '')
       + '<div class="nt-review-actions"><button type="button" class="nt-btn" id="nt-again">이 회차 다시 풀기</button><a class="nt-btn nt-btn-line" id="nt-list" href="' + NT.pageBase() + '">' + (NT.isApp() ? '내 시험 목록' : '다른 회차 고르기') + '</a></div>';
 
     $('review').querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.filter; render(); }));
@@ -54,7 +58,8 @@
       if (filter === 'wrong' && items[n - 1].isCorrect) { filter = 'all'; render(); }
       const el = $('q' + n); if (el) el.scrollIntoView({ block: 'start' });
     }));
-    $('nt-again').addEventListener('click', again);
+    if (data.versionHash) $('nt-again').remove();
+    else $('nt-again').addEventListener('click', again);
     if (examCode) { $('nt-list').href = NT.listUrl(examCode); const back = $('nt-back'); if (back) back.href = NT.listUrl(examCode); }
   }
 
