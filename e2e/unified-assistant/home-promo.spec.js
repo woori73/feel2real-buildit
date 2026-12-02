@@ -1,4 +1,4 @@
-const { preview, signInForPreview } = require('./home-admin-preview.cjs');
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { selectHomePane } = require('./home-navigation.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
@@ -13,7 +13,7 @@ const openFold = page => page.locator('#academy-fold > summary').click();
 async function isolate(page, failed = false) {
   await page.route('**/*', route => {
     const u = new URL(route.request().url());
-    if (u.origin !== 'http://localhost:8080') return route.abort();
+    if (u.origin !== origin) return route.abort();
     if (u.pathname.startsWith('/api/analytics/')) return route.fulfill({ status: 204 });
     if (u.pathname === '/api/agent-media/public') return route.fulfill({ json: { configured: false, agents: {} } });
     if (failed && u.pathname === source) return route.fulfill({ status: 404 });

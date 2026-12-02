@@ -124,6 +124,8 @@ class HomepageAccessMySqlTest {
     verify("/admissions/guide", admin, 200);
     assertThat(verify("/zz-not-listed", null, 302).getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fzz-not-listed");
     verify("/api/zz-not-listed", null, 401);
+    verify("/api/analyzes?schoolName=test", null, 200);
+    verify("/api/analyzes/1/content", null, 401);
     verify("/admin/login", null, 200);
     assertThat(verify("/exam", null, 302).getRedirectedUrl()).isEqualTo("/#contact");
     verify("/exam-service", null, 302);

@@ -1,4 +1,4 @@
-const { preview, signInForPreview } = require('./home-admin-preview.cjs');
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,10 +26,10 @@ for (const font of ['fallback', 'pretendard']) {
         }
         if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('pretendardvariable-dynamic-subset')) {
           if (font === 'pretendard') return route.fulfill({ contentType: 'text/css', body:
-            '@font-face{font-family:"Pretendard Variable";font-style:normal;font-weight:45 920;font-display:swap;src:url(http://localhost:8080/__test-pretendard.woff2) format("woff2")}' });
+            `@font-face{font-family:"Pretendard Variable";font-style:normal;font-weight:45 920;font-display:swap;src:url(${origin}/__test-pretendard.woff2) format("woff2")}` });
           return route.abort();
         }
-        if (url.origin !== 'http://localhost:8080') { externalRequests.push(request.url()); return route.abort(); }
+        if (url.origin !== origin) { externalRequests.push(request.url()); return route.abort(); }
         if (url.pathname.startsWith('/api/analytics/') && request.method() === 'POST') return route.fulfill({ status: 204 });
         return route.continue();
       });
@@ -130,7 +130,7 @@ for (const font of ['fallback', 'pretendard']) {
 
 test('legacy anchors, browser history, reduced motion and no-JS fallback remain usable',async({browser})=>{
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
-  const localOnly=route=>new URL(route.request().url()).origin==='http://localhost:8080'?route.continue():route.abort();
+  const localOnly=route=>new URL(route.request().url()).origin===origin?route.continue():route.abort();
   await context.route('**/*',localOnly);
   const page=await context.newPage();
   await signInForPreview(page.request); await page.goto(preview + '#contact');

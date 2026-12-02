@@ -328,7 +328,7 @@ public class SecurityConfig {
             .requestMatchers("/conversation/chat", "/conversation/chat.html")
             .hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/tutor/conversation_dashboard", "/tutor/conversation/dashboard", "/tutor/conversation/chat", "/tutor/conversation/chat.html", "/tutor/conversation/materials", "/tutor/conversation/materials.html", "/tutor/conversations/**")
-            .hasAnyRole("ADMIN", "TUTOR")
+            .hasRole("TUTOR")
             // 로그인 폼과 인가 처리기가 직접 forward하는 안내 화면.
             .requestMatchers(HttpMethod.GET, "/admin/login").permitAll()
             .requestMatchers(request -> request.getDispatcherType() == DispatcherType.FORWARD
@@ -425,7 +425,7 @@ public class SecurityConfig {
             .permitAll()
             // TESTPREP 하위 화면 SSR(시험·응시·성적·오답·학습)은 로그인 회원 전용(catch-all permitAll보다 위에서 닫는다).
             // JSON API는 이미 아래 /api/** 인증 규칙으로 막혀 있고, 페이지 정적 자산(/css,/js)은 별도 permitAll.
-            // /home·BuildIt 페이지는 이 규칙과 무관하게 그대로 공개 유지.
+            // /home은 공용 소개 페이지로 이동한다.
             // TOEIC·SAT 문항 그림은 재원생 앱 코드 로그인(STUDENT_APP)도 연다(앱에 TOEIC·SAT 회차 배정, 2026-11-24).
             .requestMatchers("/testprep/img/**")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN", "STUDENT_APP")
@@ -443,7 +443,7 @@ public class SecurityConfig {
             .requestMatchers("/naesintest/**", "/api/naesintest/pre-high/**")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
             // 위 패턴에 걸리지 않는 LMS 하위 신규 경로는 fail-closed(최소 인증).
-            // 이 줄이 없으면 catch-all permitAll로 떨어진다.
+            // LMS 하위 주소는 기존 인증 규칙을 적용한다.
             .requestMatchers("/lms/**").authenticated()
 
             // Wiki 자료·문항·Thread 화면은 로그인 회원 전용이다.
@@ -491,6 +491,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/academies/*/inquiries").permitAll()  // 공개 상담신청 접수(속도 제한·동의 필수)
             .requestMatchers(HttpMethod.GET, "/api/public/academy/*/homepage").permitAll()  // 시각 편집기 공개 홈페이지
             .requestMatchers(HttpMethod.GET, "/api/academy-posts").permitAll()  // 공개 Academy 블로그 포스트 모아보기
+            // 학원 공개 홈페이지의 학교별 출제 분석 카드는 게시된 목록을 사용한다.
+            .requestMatchers(HttpMethod.GET, "/api/analyzes").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/analyzes/**",
                 "/api/chart/**", "/api/lessons/search", "/api/wiki/home-feed",
                 "/api/wiki/popular-downloads").hasRole("ADMIN")
@@ -666,9 +668,7 @@ public class SecurityConfig {
 
     // NewStart 네이버 로그인 STEP 1 (docs/newstart/oauth/NAVER_LOGIN_REBUILD_DESIGN_2026-09-21.md).
     // ClientRegistrationRepository 빈이 없는 환경(local/dev/stg/대부분의 테스트)에서는 oauth2Login을
-    // 아예 구성하지 않는다 — /oauth2/authorization/naver, /login/oauth2/code/naver는 이미 위
-    // OAuth2 필터가 인가 전에 네이버 로그인 시작 경로와 콜백을 처리하므로 별도 인가 규칙 추가가
-    // 필요 없다(광범위 permitAll 확장 없이 기존 catch-all만으로 충분함을 확인했다).
+    // 아예 구성하지 않는다. 활성화한 환경에서는 OAuth2 필터가 인가 전에 네이버 로그인 시작과 콜백을 처리한다.
     ClientRegistrationRepository clientRegistrationRepository =
         clientRegistrationRepositoryProvider.getIfAvailable();
     if (clientRegistrationRepository != null) {

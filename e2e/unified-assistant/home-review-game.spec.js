@@ -1,4 +1,4 @@
-const { preview, signInForPreview } = require('./home-admin-preview.cjs');
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,7 +11,7 @@ const build = ['WebGLBuild.loader.js', 'WebGLBuild.framework.js', 'WebGLBuild.da
 async function isolate(context, external) {
   await context.route('**/*', route => {
     const u = new URL(route.request().url());
-    if (u.origin !== 'http://localhost:8080') { external.push(route.request().url()); return route.abort(); }
+    if (u.origin !== origin) { external.push(route.request().url()); return route.abort(); }
     if (u.pathname.startsWith('/api/analytics/')) return route.fulfill({ status: 204 });
     if (u.pathname === '/api/agent-media/public') return route.fulfill({ json: { configured: false, agents: {} } });
     return route.continue();

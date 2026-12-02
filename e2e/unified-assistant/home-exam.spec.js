@@ -1,4 +1,4 @@
-const { preview, signInForPreview } = require('./home-admin-preview.cjs');
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { selectHomePane } = require('./home-navigation.cjs');
 const {test, expect} = require('@playwright/test');
 const path = require('node:path');
@@ -9,7 +9,7 @@ const output = process.env.EXAM_EVIDENCE_DIR || path.join(__dirname,'../../build
 async function isolate(page, {media=true, brokenVideo=false}={}) {
   await page.route('**/*', route => {
     const u=new URL(route.request().url());
-    if(u.origin!=='http://localhost:8080') return route.abort();
+    if(u.origin!==origin) return route.abort();
     if(u.pathname.startsWith('/api/analytics/')) return route.fulfill({status:204});
     if(u.pathname==='/api/agent-media/public') return route.fulfill({json:{agents:{seven:{files:['poster.jpg','front.webp','idle.mp4','speak.mp4','think.mp4']},suni:{files:['poster.jpg','front.webp','idle.mp4','speak.mp4','think.mp4']}}}});
     if(u.pathname.startsWith('/agent-media/public/')) {

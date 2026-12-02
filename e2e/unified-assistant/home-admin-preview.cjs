@@ -14,4 +14,4 @@ async function signInForPreview(request) {
   expect(response.ok(), 'Local admin account is required for the legacy landing preview').toBeTruthy();
 }
 
-module.exports = { preview, signInForPreview };
+module.exports = { origin, preview, signInForPreview };
