@@ -159,6 +159,30 @@ class McpLedgerAppTest {
   }
 
   @Test
+  void givenAttendanceDraft_whenSerializingCardResponse_thenStayWithinInputImageAndResponseBudgets() throws Exception {
+    var draft = Map.of(
+        "jobId", "00000000-0000-0000-0000-000000000001",
+        "kind", "ATTENDANCE",
+        "status", "review_required",
+        "approvalUrl", "https://f2r.test/admin/coord/approvals?id=00000000-0000-0000-0000-000000000001",
+        "expiresAt", "2026-12-02T17:30",
+        "planHash", "0".repeat(64),
+        "summary", Map.of("student", "김○수", "grade", 2, "classes", List.of("화목 중2"),
+            "eventType", "CHECK_IN", "occurredAt", "2026-12-02T17:00"));
+    when(gateway.execute(identity, "f2r_attendance_mark", json.createObjectNode())).thenReturn(draft);
+
+    var response = rpc("tools/call", Map.of("name", "f2r_attendance_mark"));
+    var image = response.at("/result/_meta/f2r~1mascot/animated").asText();
+    int imageBytes = Base64.getDecoder().decode(image.substring(image.indexOf(',') + 1)).length;
+    int responseBytes = json.writeValueAsBytes(response).length;
+
+    assertThat(imageBytes).as("input animation bytes").isBetween(1, 100_000);
+    // The JSON carries base64 for both the animation and its reduced-motion still.
+    assertThat(responseBytes).as("uncompressed JSON-RPC response bytes").isLessThanOrEqualTo(170_000);
+    System.out.printf("Attendance card response: %,d bytes (input animation: %,d bytes)%n", responseBytes, imageBytes);
+  }
+
+  @Test
   void givenConfirmationTool_whenCalled_thenDoNotAttachCardMetadata() throws Exception {
     var data = Map.of("status", "completed");
     when(gateway.execute(identity, "f2r_confirm", json.createObjectNode())).thenReturn(data);
