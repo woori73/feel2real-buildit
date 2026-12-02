@@ -23,6 +23,8 @@
     main { padding: 16px; overflow-wrap: anywhere; }
     header, .brand, .metric { display: flex; align-items: center; gap: 8px; }
     header, .metric { justify-content: space-between; }
+    #mascot { flex: 0 0 64px; }
+    #mascot img { display: block; object-fit: contain; }
     .brand, .muted { color: var(--muted); }
     h1 { font-size: 1.5rem; margin: 4px 0 0; }
     h2 { font-size: 1rem; margin: 0 0 4px; }
@@ -64,7 +66,10 @@
       <div class="brand"><img src="__F2R_LOGO__" alt="" width="24" height="24">F2R 코디</div>
       <h1 id="title"></h1>
     </div>
-    <img src="__CODI_MASCOT__" alt="" width="64" height="64">
+    <picture id="mascot" hidden>
+      <source media="(prefers-reduced-motion: no-preference)" type="image/webp">
+      <img alt="" width="64" height="64">
+    </picture>
   </header>
   <p id="status" role="status">결과를 불러오는 중입니다.</p>
   <div id="summary" hidden></div>
