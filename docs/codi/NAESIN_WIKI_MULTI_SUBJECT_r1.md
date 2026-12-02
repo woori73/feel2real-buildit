@@ -67,3 +67,35 @@
 - 기존 행이 전부 '영어'가 된다. 이미 국어·수학 자료가 들어 있다면 잘못 분류된다. 착수 전 운영 Wiki에서 제목에 국어·수학·사회·과학이 들어간 행을 세어 보고한다.
 - subject를 빠뜨리는 옛 클라이언트는 조용히 영어를 받는다. 하위 호환을 위해 일부러 이렇게 둔다.
 - 운영 SQLite 파일을 반드시 백업한 뒤 마이그레이션한다.
+
+## 7. r1 보완 — 시험 구분(track)과 기출 원칙 (원장 지시 2026-12-02)
+
+> 원장: 「과목 확장은 타 과목과 iBT·SAT를 동시에?」 → 차원연산4 제안 「설계는 함께, 구현은 두 단계」 → 원장 「반영」.
+> 원장: 「수능·iBT·SAT·TOEIC은 하나의 기출 문제를 보고 그것과 유사하게 만듦. 학교 내신은 학교마다 기출이 달라서 의뢰가 오면 거기에 맞춰 만들어야 함.」
+
+### 7-1. DB 변경은 한 번에
+- §2-1의 `subject`와 함께 **`track TEXT NOT NULL DEFAULT 'SCHOOL'`**을 같은 마이그레이션에 넣는다. 값은 SCHOOL | CSAT | IBT | SAT | TOEIC로, `FactoryPlan.TRACK_LABEL`과 같은 이름을 쓴다.
+- track이 SCHOOL이 아니면 `school`·`grade`·`semester`·`exam`은 빈 값('')을 허용한다. 공인시험 키는 `(track, section, item_type, edition)`이다. 예: SAT / Reading and Writing / Words in Context / 2025-official.
+- 유니크 키 재생성(§2-1)도 track을 포함해서 한 번에 한다. 운영 SQLite 백업과 마이그레이션이 두 번 일어나지 않게 하기 위해서다.
+
+### 7-2. 1단계 PR — 학교 내신 전 과목 (§1~§6 범위 + 아래 게이트)
+- **기출 없으면 만들지 않음(게이트)**:
+  - 제작 공장이 SCHOOL 트랙 요청을 받으면, 대기열에 올리기 전에 Wiki에서 `(school, grade, subject)`의 기출(`past_exams`)이 1건 이상 있는지 확인한다.
+  - 없으면 `f2r_pc_task_request`가 작업을 만들지 않고 `needsPastExam:true`와 안내를 돌려준다. 안내: 「○○중 2학년 국어 지난 시험지(중간·기말)를 먼저 올려 주세요」.
+  - 코디는 원장에게 기출 업로드를 요청한다.
+- 올린 기출은 Wiki에 그 학교 자료로 저장한다. 같은 학교·학년·과목의 다음 의뢰부터는 다시 묻지 않는다.
+- 원장이 「기출 없이 그냥 만들어」라고 분명히 지시하면 `allowWithoutPastExam:true`로 만들 수 있다. 이때 작업 지시서와 완료 보고에 「학교 기출 없음 — 일반 형식」을 표시한다.
+
+### 7-3. 2단계 PR — 공인시험 공용 기준 기출 라이브러리
+- 수능·iBT·SAT·TOEIC은 **F2R 공용 기준 기출**을 한 번 등록하고, 모든 학원 의뢰에 재사용한다. 학교를 묻지 않는다.
+- 새 MCP 도구 `get_test_context(track, section?, item_type?)`:
+  - 대표 기출의 형식(발문 틀·선지 수·지문 길이·평가 요소)과 F2R 완성본 예시를 돌려준다.
+  - `save_test_reference`(관리자, confirm_token 2단계)로 등록·수정한다.
+- 제작 공장은 track이 SCHOOL이 아니면 `get_final_context` 대신 `get_test_context`를 읽도록 workInstructions를 분기한다.
+- 원칙은 그대로다: 기출에서는 형식과 평가 요소만 따르고, 지문·선지·해설은 새로 쓴다. 다른 회사 문항은 싣지 않는다.
+- 대표 기출 원문 저장은 공식 공개 샘플(College Board·ETS·평가원 공개 문항 등)만 한다. 유료 교재 문항은 저장하지 않는다.
+
+### 7-4. 테스트 추가
+- track 기본값: 기존 행은 SCHOOL·영어, 옛 MCP 호출은 그대로 동작한다.
+- SCHOOL 게이트: 기출이 없으면 작업 0건과 needsPastExam, 있으면 작업이 생성된다. `allowWithoutPastExam`이면 생성되고 표시도 붙는다.
+- 2단계: SAT 요청 claim 시 workInstructions에 `get_test_context`가 있고 `get_final_context`가 없다.
