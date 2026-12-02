@@ -250,6 +250,50 @@ class CoordTuitionActionsTest {
   }
 
   @Test
+  @DisplayName("given 장부 화면 11월 수입 7,705,000원·분개 기준 6,325,000원 when 11월 요약 then dashboard에 화면과 같은 숫자를 붙인다")
+  void ledgerSummaryCarriesScreenBasis() {
+    // given
+    var ledger = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerService.class);
+    actions.setLedger(ledger);
+    when(financial.incomeStatement(3L, java.time.LocalDate.parse("2026-11-01"), java.time.LocalDate.parse("2026-11-30")))
+        .thenReturn(new EasyFinancialStatementService.IncomeStatement(List.of(), List.of(), 6325000, 4433838, 1891162, true));
+    when(ledger.summary(3L, java.time.YearMonth.of(2026, 11))).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyDashboardResponse(
+            "2026-11", 3L, "F2R", 7705000, 8010694, -305694, 0, 0, List.of(), List.of()));
+
+    // when
+    Map<String, Object> out = actions.ledgerSummary(3L, "2026-11-01", "2026-11-30");
+
+    // then
+    var screen = (Map<String, Object>) out.get("dashboard");
+    assertThat(screen).containsEntry("months", "2026-11").containsEntry("income", 7705000L)
+        .containsEntry("expense", 8010694L).containsEntry("profit", -305694L);
+    assertThat((String) screen.get("message")).contains("7,705,000원").contains("먼저");
+    assertThat(out).containsEntry("revenue", 6325000L);
+  }
+
+  @Test
+  @DisplayName("given 10~11월 범위 when 요약 then 두 달 화면 합계")
+  void screenBasisSumsMonths() {
+    // given
+    var ledger = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerService.class);
+    actions.setLedger(ledger);
+    when(ledger.summary(3L, java.time.YearMonth.of(2026, 10))).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyDashboardResponse(
+            "2026-10", 3L, "F2R", 100, 40, 60, 0, 0, List.of(), List.of()));
+    when(ledger.summary(3L, java.time.YearMonth.of(2026, 11))).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyDashboardResponse(
+            "2026-11", 3L, "F2R", 200, 50, 150, 0, 0, List.of(), List.of()));
+
+    // when
+    var screen = actions.screenBasis(3L, java.time.LocalDate.parse("2026-10-05"), java.time.LocalDate.parse("2026-11-20"));
+
+    // then
+    assertThat(screen).containsEntry("months", "2026-10~2026-11").containsEntry("income", 300L)
+        .containsEntry("expense", 90L).containsEntry("profit", 210L);
+  }
+
+  @Test
   @DisplayName("given 미분개 거래 없음 when 요약 then unposted를 붙이지 않는다")
   void ledgerSummaryWithoutUnposted() {
     // given
