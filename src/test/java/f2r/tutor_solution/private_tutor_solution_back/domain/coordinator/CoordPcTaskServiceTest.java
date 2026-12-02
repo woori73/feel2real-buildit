@@ -43,6 +43,7 @@ class CoordPcTaskServiceTest {
     CoordJobEventRepository events = mock(CoordJobEventRepository.class);
     when(jobs.save(any())).thenAnswer(i -> { CoordJob j = i.getArgument(0); store.put(j.getJobId(), j); return j; });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getRequestId().equals(i.getArgument(1))).findFirst());
     when(jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(anyLong(), anyString())).thenAnswer(i -> new ArrayList<>(store.values()));
@@ -461,6 +462,9 @@ class CoordPcTaskServiceTest {
     assertThat(w).contains("묻지 않고 바로 내신 Wiki에 저장").contains("confirm_token을 붙여 바로 다시 호출")
         .contains("게시는 원장님이 따로 승인").doesNotContain("원장님 동의 후 내신 Wiki 저장");
     assertThat(w.indexOf("AUTO-REVIEW-1")).isLessThan(w.indexOf("묻지 않고 바로 내신 Wiki에 저장"));
+    assertThat(w).contains("f2r_pc_task_upload_begin", "f2r_pc_task_finish");
+    assertThat(w.indexOf("save_generated_test")).isLessThan(w.indexOf("f2r_pc_task_upload_begin"));
+    assertThat(w.indexOf("f2r_pc_task_upload_begin")).isLessThan(w.indexOf("f2r_pc_task_finish"));
   }
 
   @Test

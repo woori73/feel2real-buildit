@@ -1,0 +1,193 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioService;
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.FileStorage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@RequiredArgsConstructor
+public class FactoryFiles {
+  public static final long MAX_BYTES = 50L * 1024 * 1024;
+  public static final String DOWNLOAD_PATH = "/factory/files/";
+  private static final Map<String, String> TYPES = Map.of(
+      "pdf", "application/pdf", "html", "text/html", "hwpx", "application/hwp+zip", "zip", "application/zip");
+
+  private final JdbcTemplate jdbc;
+  private final CoordJobRepository jobs;
+  private final AcademyRepository academies;
+  private final FileStorage storage;
+
+  public record Upload(String jobId, String claimHash, String filename, String label) {}
+  public record Link(String fileId, String filename, String label) {
+    public String path() { return DOWNLOAD_PATH + fileId; }
+    public String url() { return "https://feel2real.co.kr" + path(); }
+  }
+  record Download(String filename, String contentType, long size, InputStream stream) {}
+
+  public static Upload prepare(String jobId, String claimHash, String original, String label) {
+    String filename = original == null ? "" : original.strip();
+    if (filename.length() > 180 || filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0
+        || filename.codePoints().anyMatch(Character::isISOControl) || filename.lastIndexOf('.') <= 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_filename");
+    }
+    if (!TYPES.containsKey(extension(filename))) throw unsupported();
+    String display = label == null || label.isBlank() ? filename : label.strip();
+    if (display.codePoints().anyMatch(Character::isISOControl)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_label");
+    }
+    return new Upload(jobId, claimHash, filename, display.substring(0, display.offsetByCodePoints(0,
+        Math.min(60, display.codePointCount(0, display.length())))));
+  }
+
+  @Transactional(rollbackFor = IOException.class)
+  public Link store(Upload upload, Path file, long size, byte[] digest) throws IOException {
+    CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), CoordPcTaskService.KIND)
+        .orElseThrow(FactoryFiles::claimClosed);
+    if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash())) {
+      throw claimClosed();
+    }
+    String fileId = UUID.randomUUID().toString();
+    String safe = upload.filename().replaceAll("[^a-zA-Z0-9가-힣._-]", "_");
+    String key;
+    try (var in = Files.newInputStream(file)) {
+      key = storage.saveFactoryFile(job.getJobId(), fileId, safe, in, size);
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override public void afterCompletion(int status) {
+        if (status != STATUS_COMMITTED && !storage.deleteReported(key, "UNKNOWN")) {
+          LoggerFactory.getLogger(FactoryFiles.class).warn("Factory upload rollback cleanup failed; fileId={}", fileId);
+        }
+      }
+    });
+    jdbc.update("""
+        INSERT INTO coord_job_files (file_id, job_id, label, filename, content_type, size_bytes, sha256, storage_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, fileId, job.getJobId(), upload.label(), upload.filename(), TYPES.get(extension(upload.filename())),
+        size, HexFormat.of().formatHex(digest), key);
+    return new Link(fileId, upload.filename(), upload.label());
+  }
+
+  @Transactional(readOnly = true)
+  public Download download(AuthenticatedPrincipal p, String id) throws IOException {
+    if (!validId(id)) throw missing();
+    var rows = jdbc.queryForList("""
+        SELECT job_id, filename, content_type, size_bytes, storage_key
+        FROM coord_job_files WHERE file_id=? AND deleted_at IS NULL
+        """, id);
+    if (rows.isEmpty()) throw missing();
+    var file = rows.getFirst();
+    CoordJob job = jobs.findById((String) file.get("job_id")).orElseThrow(FactoryFiles::missing);
+    boolean allowed = "ADMIN".equals(p.role()) || job.getUserId().equals(p.userId());
+    if (!allowed && "TUTOR".equals(p.role())) {
+      long academy = CoordPcTaskService.academyId(job);
+      allowed = academy > 0 && academies.findByTutor_UserId(p.userId())
+          .filter(a -> a.getAcademyId().equals(academy)).isPresent();
+    }
+    if (!allowed) throw missing();
+    long size = ((Number) file.get("size_bytes")).longValue();
+    return new Download((String) file.get("filename"), (String) file.get("content_type"), size,
+        storage.openRange((String) file.get("storage_key"), 0, size - 1));
+  }
+
+  void requireJobFile(String jobId, String fileId) {
+    if (!validId(fileId) || !Boolean.TRUE.equals(jdbc.queryForObject("""
+        SELECT EXISTS(SELECT 1 FROM coord_job_files WHERE job_id=? AND file_id=? AND deleted_at IS NULL)
+        """, Boolean.class, jobId, fileId))) {
+      throw new IllegalArgumentException("이 작업에 올린 결과 파일만 첨부할 수 있습니다.");
+    }
+  }
+
+  Map<String, List<Map<String, String>>> boardFiles(List<String> jobIds) {
+    if (jobIds.isEmpty()) return Map.of();
+    Map<String, List<Map<String, String>>> byJob = new HashMap<>();
+    String parameters = String.join(",", java.util.Collections.nCopies(jobIds.size(), "?"));
+    jdbc.query("""
+        SELECT file_id, job_id, label, filename FROM coord_job_files
+        WHERE deleted_at IS NULL AND job_id IN (%s) ORDER BY created_at, file_id
+        """.formatted(parameters), rs -> {
+          var link = new Link(rs.getString("file_id"), rs.getString("filename"), rs.getString("label"));
+          byJob.computeIfAbsent(rs.getString("job_id"), key -> new java.util.ArrayList<>())
+              .add(Map.of("label", link.label(), "filename", link.filename(), "path", link.path()));
+        }, jobIds.toArray());
+    return byJob;
+  }
+
+  public static void validateSignature(Path file, String filename) throws IOException {
+    String extension = extension(filename);
+    try {
+      // Studio handles PDF/ZIP signatures and validates the entire HTML file as UTF-8.
+      StudioService.validateType(file, "hwpx".equals(extension) ? "zip" : extension);
+    } catch (ResponseStatusException e) {
+      throw unsupported();
+    }
+    if ("hwpx".equals(extension) || "zip".equals(extension)) {
+      try (var zip = new ZipFile(file.toFile())) {
+        if ("hwpx".equals(extension)) requireHwpxMime(zip);
+      } catch (ZipException e) {
+        throw unsupported();
+      }
+    }
+    if ("html".equals(extension)) {
+      try (var in = Files.newInputStream(file)) {
+        String first = new String(in.readNBytes(4096), StandardCharsets.UTF_8).replaceFirst("^\\uFEFF", "").stripLeading();
+        if (!first.replaceFirst("(?s)^(?:<!--.*?-->\\s*)+", "")
+            .matches("(?is)^(?:<!doctype\\s+html\\b|<(?:html|head|body|meta|title|div|main|section|p|h[1-6]|table)\\b).*")) {
+          throw unsupported();
+        }
+      }
+    }
+  }
+
+  private static void requireHwpxMime(ZipFile zip) throws IOException {
+    var mime = zip.getEntry("mimetype");
+    if (mime == null) throw unsupported();
+    try (var in = zip.getInputStream(mime)) {
+      if (!"application/hwp+zip".equals(new String(in.readNBytes(64), StandardCharsets.US_ASCII))) {
+        throw unsupported();
+      }
+    }
+  }
+
+  private static boolean validId(String id) {
+    return id != null && id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+  }
+
+  private static String extension(String filename) {
+    return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+  }
+
+  private static ResponseStatusException unsupported() {
+    return new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "invalid_factory_file_type");
+  }
+
+  private static ResponseStatusException missing() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND);
+  }
+
+  private static ResponseStatusException claimClosed() {
+    return new ResponseStatusException(HttpStatus.CONFLICT, "factory_claim_closed");
+  }
+}

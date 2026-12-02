@@ -304,6 +304,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordAnswerKeyServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCoordinatorToolsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadTicketsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpLedgerAppTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.csat.CsatEnglishPageControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.CsatEnglishMotionContractTest"

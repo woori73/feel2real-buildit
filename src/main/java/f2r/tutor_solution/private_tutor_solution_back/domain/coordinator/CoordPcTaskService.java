@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -80,6 +82,12 @@ public class CoordPcTaskService {
   private final Clock clock;
   /** 문제제작 완료 메일. 없으면(시험 등) 메일 없이 완료만 한다. */
   private FactoryResultMailer mailer;
+  private FactoryFiles factoryFiles;
+
+  @Autowired
+  void setFactoryFiles(FactoryFiles factoryFiles) {
+    this.factoryFiles = factoryFiles;
+  }
   /** 다운로드 링크는 F2R 사이트 주소만 받는다(다른 사이트 링크를 메일로 퍼뜨리지 않음). */
   static final List<String> DOWNLOAD_HOSTS = List.of("https://feel2real.co.kr/", "https://www.feel2real.co.kr/");
   static final int MAX_DOWNLOADS = 10;
@@ -261,6 +269,11 @@ public class CoordPcTaskService {
    */
   @Transactional
   public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session) {
+    return claim(p, jobId, worker, session, null);
+  }
+
+  @Transactional
+  public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session, String grantId) {
     CoordJob j = own(p, jobId);
     String w = worker == null ? "" : worker.strip().toUpperCase();
     if (!WORKERS.contains(w)) throw new IllegalArgumentException("worker는 ACADEMY_PC·HOME_LAPTOP·CLOUD 중 하나입니다(이 기기의 CLAUDE.md 참고).");
@@ -276,10 +289,32 @@ public class CoordPcTaskService {
     log(j, "PC", p.loginId(), CoordJob.QUEUED, CoordJob.RUNNING, WORKER_LABEL.get(w) + "가 가져감 · " + MAKER_MARK + maker);
     Map<String, Object> out = view(j, true);
     out.put("makerSession", maker);
+    if (grantId != null) {
+      String token = UUID.randomUUID().toString();
+      j.bindFactoryUpload(factoryClaimHash(grantId, token));
+      out.put("upload_session", token);
+    }
     JsonNode plan = JSON.readTree(j.getPlanJson());
     out.put("workInstructions", workInstructions(plan, j.getJobId()));
     out.put("briefMarkdown", brief(plan, j.getJobId()));
     return out;
+  }
+
+  @Transactional(readOnly = true)
+  public String authorizeFactoryUpload(AuthenticatedPrincipal p, String jobId, String grantId, String token) {
+    CoordJob job = own(p, jobId);
+    if (!CoordJob.RUNNING.equals(job.getStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "factory_job_not_running");
+    }
+    if (token == null || !token.matches("[a-f0-9-]{36}")
+        || !factoryClaimHash(grantId, token).equals(job.getFactoryUploadClaimHash())) {
+      throw new AccessDeniedException("이 작업을 가져간 제작 세션만 파일을 올릴 수 있습니다.");
+    }
+    return job.getFactoryUploadClaimHash();
+  }
+
+  private static String factoryClaimHash(String grantId, String token) {
+    return CoordinatorService.sha256(grantId + "/" + token);
   }
 
   /**
@@ -391,7 +426,10 @@ public class CoordPcTaskService {
   /** PC가 결과를 남긴다(running → completed/failed). wikiRef: 저장한 Wiki 자료 id·제목 등. */
   @Transactional
   public Map<String, Object> finish(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordinatorService.requireAdmin(p);
+    CoordJob j = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireWorkerOwns(p, j);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 끝낼 수 있습니다(지금: " + j.getStatus() + ").");
     boolean ok = !"FAILED".equalsIgnoreCase(text(a, "outcome"));
     String summary = clip(text(a, "summary"), 2000);
@@ -409,6 +447,16 @@ public class CoordPcTaskService {
     result.put("wikiRef", clip(text(a, "wikiRef"), 300));
     if (!passed.isEmpty()) result.put("reviewedBy", passed);
     List<Map<String, String>> downloads = downloads(a);
+    for (var file : downloads) {
+      String path = java.net.URI.create(file.get("url")).getPath();
+      if (path == null) continue;
+      // Validate the route Spring will see, including equivalent escaped or normalized paths.
+      String normalized = java.net.URI.create("https://feel2real.co.kr" + path
+          .replaceAll(";[^/]*", "").replaceAll("/{2,}", "/").replace(" ", "%20")).normalize().getPath();
+      if (normalized.startsWith(FactoryFiles.DOWNLOAD_PATH)) {
+        factoryFiles.requireJobFile(j.getJobId(), normalized.substring(FactoryFiles.DOWNLOAD_PATH.length()));
+      }
+    }
     if (!downloads.isEmpty()) result.put("downloads", downloads);
     if (ok && REVIEWED_TYPES.contains(type)) {
       usage.recordExamCompletion(academyId(j), j.getJobId(), j.getSource());
@@ -617,8 +665,12 @@ public class CoordPcTaskService {
     } else {
       s.append("   디지털 모의고사 탑재는 원장님이 따로 지시할 때만 한다.\n");
     }
+    s.append(step++).append(". 완성 파일(문제지·정답 해설 PDF, 필요하면 HTML·HWPX)을 ")
+        .append("f2r_pc_task_upload_begin(jobId, filename, label, upload_session=claim 응답값)으로 파일마다 티켓을 받아 ")
+        .append("curl --data-binary로 F2R에 올린다. 받은 url을 다음 단계의 downloads에 넣는다. ")
+        .append("셸이 없으면 올리기를 건너뛰고 완료 보고에 그 사유를 적는다.\n");
     s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목,"
-        + " downloads=[{label, url}] — 완성 PDF·HWP의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
+        + " downloads=[{label, url}] — 완성 PDF·HWPX의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
         .append(" 못 하면 outcome=FAILED와 이유.\n");
     s.append("   게시(학생 풀이 페이지 탑재)는 원장님이 제작 현황판(/dashboard/factory)에서 승인한다 — 세션이 스스로 올리지 않는다.\n");
     if (FactoryPlan.DEFAULT_TRACK.equals(FactoryPlan.track(plan))) {
@@ -763,10 +815,14 @@ public class CoordPcTaskService {
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
     CoordinatorService.requireAdmin(p);
     CoordJob j = findTask(jobId);
-    if (!j.getUserId().equals(p.userId()) && !tenantJob(j)) {
+    requireWorkerOwns(p, j);
+    return j;
+  }
+
+  private void requireWorkerOwns(AuthenticatedPrincipal p, CoordJob job) {
+    if (!job.getUserId().equals(p.userId()) && !tenantJob(job)) {
       throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
     }
-    return j;
   }
 
   private CoordJob findTask(String jobId) {
@@ -776,7 +832,7 @@ public class CoordPcTaskService {
     return job;
   }
 
-  private static long academyId(CoordJob job) {
+  static long academyId(CoordJob job) {
     return JSON.readTree(job.getPlanJson()).path("academyId").asLong(CodiProductionUsage.F2R_ACADEMY);
   }
 

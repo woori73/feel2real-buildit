@@ -51,6 +51,7 @@ class CoordFactoryServiceTest {
     CoordJobEventRepository events = mock(CoordJobEventRepository.class);
     when(jobs.save(any())).thenAnswer(i -> { CoordJob j = i.getArgument(0); store.put(j.getJobId(), j); return j; });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getRequestId().equals(i.getArgument(1))).findFirst());
     when(jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(anyLong(), anyString())).thenAnswer(i -> new ArrayList<>(store.values()));

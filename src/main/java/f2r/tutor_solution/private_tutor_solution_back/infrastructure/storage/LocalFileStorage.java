@@ -58,6 +58,22 @@ public class LocalFileStorage implements FileStorage {
   }
 
   @Override
+  public String saveFactoryFile(String jobId, String fileId, String filename, InputStream in, long size)
+      throws IOException {
+    Path dest = Path.of(basePath).resolve(FileStorage.factoryKey(jobId, fileId, filename));
+    Files.createDirectories(dest.getParent());
+    // 같은 디렉터리 안에서 완전히 기록한 뒤 최종 경로로 옮긴다.
+    Path temp = Files.createTempFile(dest.getParent(), "upload-", ".tmp");
+    try {
+      Files.copy(in, temp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      Files.move(temp, dest);
+      return dest.toString();
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  @Override
   public String saveRaw(Long userId, String filenameHint, InputStream in, long size) throws IOException {
     Path userDir = userDir(userId);
     String filename = UUID.randomUUID() + "_" + sanitize(filenameHint);

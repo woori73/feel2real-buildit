@@ -479,6 +479,11 @@ public class McpOAuth {
         .orElseThrow(() -> error(401, "invalid_token"));
   }
 
+  Identity refreshTicketIdentity(String grantId) {
+    enabled();
+    return identity(grantId);
+  }
+
   private Identity identity(String id) {
     var g = grant(id);
     if (Boolean.TRUE.equals(g.get("revoked"))
