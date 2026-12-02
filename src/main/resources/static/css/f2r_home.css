@@ -39,3 +39,5 @@ a { color: #1b5a46; text-underline-offset: .18em; }
 /* 첫 화면 소개 영상(2026-12-02 원장 지시: 개편 전 소개 영상 복원) */
 .f2r-intro-video { background: #0d1f1c; }
 .f2r-intro-video video { display: block; width: 100%; max-width: 1080px; margin: 0 auto; aspect-ratio: 16 / 9; height: auto; object-fit: cover; }
+.f2r-engine-note { font-weight: 700; color: #1d5a46; margin: .25rem 0 .75rem; }
+.f2r-engine-note small { display: block; font-weight: 400; color: #5b6b66; font-size: .8rem; margin-top: .15rem; }
