@@ -142,3 +142,4 @@ a { color: #1b5a46; text-underline-offset: .18em; }
   .f2r-flow { grid-template-columns: 1fr; gap: 1.4rem; }
   .f2r-flow li + li::before { left: 50%; top: -1.2rem; transform: translateX(-50%) rotate(90deg); }
 }
+.f2r-vision .f2r-vision-goal { margin-top: .8rem; font-weight: 800; color: #fff; font-size: 1.05rem; }
