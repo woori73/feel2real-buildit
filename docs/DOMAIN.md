@@ -182,6 +182,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
 | temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
+| codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 3곳 PASS 뒤 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
 
 ### 4.1-a temporary_password_issues (V1118)
 

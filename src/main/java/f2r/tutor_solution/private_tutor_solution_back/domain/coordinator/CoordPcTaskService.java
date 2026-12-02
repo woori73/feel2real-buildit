@@ -103,6 +103,14 @@ public class CoordPcTaskService {
     this.usage = usage;
   }
 
+  private CodiSettingsService settings;
+
+  /** 원장 설정(Wiki 자동 저장). 없으면 기본값 켜짐. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setSettings(CodiSettingsService settings) {
+    this.settings = settings;
+  }
+
   /** 휴대폰에서 작업 맡기기. 같은 requestId는 같은 작업(중복 방지). */
   @Transactional
   public Map<String, Object> request(AuthenticatedPrincipal p, String clientName, JsonNode a) {
@@ -158,6 +166,7 @@ public class CoordPcTaskService {
     if (wait < 0 || wait > 1440) throw new IllegalArgumentException("waitMinutes는 0~1440분입니다.");
     plan.put("preferredWorker", preferred);
     plan.put("waitMinutes", wait);
+    plan.put("wikiAutoSave", settings == null || settings.wikiAutoSave(p.userId()));
     plan.put("publishDigital", !tutor && a != null && a.hasNonNull("publishDigital") && a.get("publishDigital").asBoolean());
     if (!text(a, "deliverTo").isEmpty()) {
       try {
@@ -577,17 +586,26 @@ public class CoordPcTaskService {
           .append(" 검수 세션은 검수 전에 반드시 f2r_pc_task_brief(jobId)로 제작 지시서를 받아 끝까지 읽고, 그 briefHash를 넣어야 한다.")
           .append(" FIX가 나오면 고친 뒤 다시 새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개의 PASS를 받는다(자동 반복, 최대 2회 고친 뒤에도 FIX면 원장님께 보고).\n");
     }
-    s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
-        .append("원장님께 알린다: 무엇을 만들었는지·검수 결과·outputs 파일 위치. 원장님이 원격으로 연결돼 있지 않으면 저장하지 말고 기다린다.\n");
+    boolean autoSave = school && plan.path("wikiAutoSave").asBoolean(false);
+    if (autoSave) {
+      s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
+          .append("원장님께 묻지 않고 바로 내신 Wiki에 저장한다(원장님 설정 「제작 완료 후 내신 Wiki 자동 저장」 켜짐): ");
+    } else {
+      s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
+          .append("원장님께 알린다: 무엇을 만들었는지·검수 결과·outputs 파일 위치. 원장님이 원격으로 연결돼 있지 않으면 저장하지 말고 기다린다.\n");
+    }
     if (school) {
-      s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
+      if (!autoSave) s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
       switch (type) {
         case "JIKBO" -> s.append("save_jikbo(").append(ctx).append(", title, html_text)");
         case "WEEKLY" -> s.append("register_weekly_exam_draft(문제지·해설지 canonical A4 HTML, 검토 대기 REVIEW)");
         default -> s.append("save_final(").append(ctx).append(", title='").append(TYPE_LABEL.getOrDefault(type, "자료"))
             .append(" …', html_text)");
       }
-      s.append(" — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
+      s.append(autoSave
+          ? " — 첫 호출이 돌려준 confirm_token을 붙여 바로 다시 호출해 저장한다(원장님이 설정으로 미리 동의함). 생성 문항은 save_generated_test로도 저장한다.\n"
+            + "   저장한 뒤 원장님께 알린다: 무엇을 만들었는지·검수 결과·Wiki에 저장됨·outputs 파일 위치. 학생 풀이 페이지 게시는 원장님이 따로 승인한다.\n"
+          : " — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
     } else {
       s.append(step++).append(". 원장님 동의 후 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳에 저장하고 그 위치를 완료 보고의")
           .append(" wikiRef에 적는다(정해 주지 않았으면 물어본다).\n");

@@ -429,6 +429,41 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given Wiki 자동 저장을 끈 원장 when 작업을 맡기고 claim then 저장 전에 원장님 동의를 받으라고 안내한다")
+  void autoSaveOffAsksBeforeWikiSave() {
+    // given
+    var settings = mock(CodiSettingsService.class);
+    org.mockito.Mockito.when(settings.wikiAutoSave(ADMIN.userId())).thenReturn(false);
+    service.setSettings(settings);
+    String id = queued();
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "MAKER-1").get("workInstructions");
+
+    // then
+    assertThat(w).contains("원장님 동의 후 내신 Wiki 저장").contains("summary를 보여 주고 동의를 받은 뒤 저장")
+        .doesNotContain("묻지 않고 바로 내신 Wiki에 저장");
+  }
+
+  @Test
+  @DisplayName("given 기본(자동 저장 켜짐) 원장 when 작업을 맡기고 claim then 검수 통과 뒤 묻지 않고 Wiki에 저장하고, 게시는 따로 승인")
+  void autoSaveOnSavesWithoutAsking() {
+    // given
+    var settings = mock(CodiSettingsService.class);
+    org.mockito.Mockito.when(settings.wikiAutoSave(ADMIN.userId())).thenReturn(true);
+    service.setSettings(settings);
+    String id = queued();
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "MAKER-1").get("workInstructions");
+
+    // then
+    assertThat(w).contains("묻지 않고 바로 내신 Wiki에 저장").contains("confirm_token을 붙여 바로 다시 호출")
+        .contains("게시는 원장님이 따로 승인").doesNotContain("원장님 동의 후 내신 Wiki 저장");
+    assertThat(w.indexOf("AUTO-REVIEW-1")).isLessThan(w.indexOf("묻지 않고 바로 내신 Wiki에 저장"));
+  }
+
+  @Test
   @DisplayName("given 검수받는 작업 when 지시서를 받음 then 검수 절차(확인 항목 다섯 개·필요한 검수 3곳)가 서버 값으로 함께 내려오고 briefHash는 그대로다")
   void briefCarriesReviewInstructions() {
     // given
