@@ -7,10 +7,10 @@
 | 공개 | `/`, `/codi/consult`, `/study/**`, `/admissions/articles/**`, `/academies/**`, `/academy-posts`, 학생 풀이 입구(`/naesintest`, 학교별 목록, 학생 앱 코드 입장, `/learn`, `/testprep`, `/csat/2027-english`), 약관·가입·로그인 |
 | 로그인과 학생 풀이 권한 | 브라우저 풀이·복습 화면은 STUDENT·TUTOR·ADMIN, 학생 앱 데이터는 STUDENT_APP 코드 로그인 |
 | 원장·관리자 | `/dashboard/**`, `/codi`, `/ledger`, `/admissions/workspace`, `/builder`, 학원 관리와 소유자 미리보기, `/designcraft/**`, `/problem-generator/**`, `/grammar-items`의 기존 세부 인가 |
-| 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/analyzes/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명과 TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
+| 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명·STUDENT·TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
 | 별도 인증 | MCP OAuth·티켓, 학부모 `/pay/{token}/**`, NewStart·Wemade·CHOONGGI 및 Studio의 기존 인가 |
 
-- 학원 공개 홈페이지의 분석 카드는 `GET /api/analyzes`에서 게시 목록을 읽는다. 분석 상세 화면·본문 API는 ADMIN 전용이다.
+- 학원 홈페이지의 시험 분석 목록·상세·본문은 게시된 자료만 익명에게 제공한다. 편집·공개 설정은 관리자 API를 쓴다. `/eduholic-midterm-2026.html`, `/manual/**`는 공개이며 수능 해설 PDF의 비로그인 요청은 네이버 로그인으로 보낸다.
 - `/exam`은 홈 문의 영역으로 이동한다. `/exam-analysis`·`/exam-security` 소개는 공개한다. `/exam-service`와 guardian·privacy·terms에는 기존 로그인·접수 규칙을 적용한다.
 - `GET /easy/records?businessId=&studentId=&grading=`은 원장에게 연결된 사업체의 학생부를 연다. `GET /api/tutor/easy/records/students/{studentId}`, `GET /api/tutor/easy/records/photos/{photoId}`, `POST /api/tutor/easy/records/gradings/{gradingId}/photos`는 사업체와 학생 연결을 모두 확인한다. 사진 업로드 외 편집은 기존 관리자 API에서 한다.
 - 안내문 초안 링크(`/dashboard/parent-notices?draft=`)는 작성 계정, 배정 링크는 배정 사업체, 홈페이지 작업본 링크는 현재 학원의 소유권을 확인한다.

@@ -16,7 +16,7 @@ let _materials = [];     // 최근 로드한 숙제 목록 (피드백 모달 드
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
-  if (!conversationId) { location.href = '/stdt_dashboard'; return; }
+  if (!conversationId) { location.href = '/learn'; return; }
   if (!await ensureCurrentUser()) { location.href = '/'; return; }
 
   wireSidebarLinks();

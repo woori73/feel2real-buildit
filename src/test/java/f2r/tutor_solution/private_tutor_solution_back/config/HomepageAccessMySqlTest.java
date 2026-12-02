@@ -31,6 +31,13 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.core.io.ClassPathResource;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 import org.jsoup.Jsoup;
@@ -72,13 +79,22 @@ class HomepageAccessMySqlTest {
 
   private static final List<String> PUBLIC = List.of("/", "/faq", "/privacy", "/policies/terms", "/register",
       "/naesintest", "/naesintest/app", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
-      "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security");
+      "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes",
+      "/eduholic-midterm-2026.html", "/manual/index.html");
   private static final List<String> OWNER = List.of("/dashboard", "/dashboard/info", "/dashboard/assistant", "/dashboard/parent-notices",
       "/dashboard/exam-assignments", "/dashboard/worksheets", "/dashboard/factory", "/ledger", "/tutor/academy",
       "/tutor/academy/inquiries", "/tutor/academy/posts", "/tutor/academy/videos", "/admissions/workspace");
   private static final List<String> ADMIN = List.of("/admin/hub", "/admin/students", "/admin/members", "/admin/academies",
       "/admin/analyzes", "/admin/lesson-communities", "/admin/account", "/stdt_dashboard", "/tutor_dashboard",
       "/exam_review", "/wiki", "/chart", "/community");
+  // Student start buttons and role-gated JS navigation may deliberately start a login flow.
+  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf",
+      "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
+      "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
+      "/tutor/academy/lessons/editor", "/oauth2/authorization/naver");
+  private static final Pattern STATIC_NAVIGATION = Pattern.compile("""
+      (?:href\\s*=\\s*|(?:LANDING_PATH|MIDTERM_LIVE_URL)\\s*=\\s*|location\\.(?:href\\s*=\\s*|(?:assign|replace)\\s*\\(\\s*))["'](/[^\\s"'<>$`{}+]+)["']
+      """.strip());
   @Autowired MockMvc mvc;
   @Autowired JwtTokenProvider tokens;
   @Autowired UserRepository users;
@@ -117,15 +133,15 @@ class HomepageAccessMySqlTest {
       verify(path, tutor.cookie(), 403);
       verify(path, admin, 200);
     }
-    for (Cookie viewer : new Cookie[] {null, tutor.cookie()}) {
+    for (Cookie viewer : new Cookie[] {null, student, tutor.cookie()}) {
       assertThat(verify("/admissions/guide", viewer, 302).getRedirectedUrl()).isEqualTo("/codi/consult");
     }
-    verify("/admissions/guide", student, 403);
     verify("/admissions/guide", admin, 200);
     assertThat(verify("/zz-not-listed", null, 302).getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fzz-not-listed");
     verify("/api/zz-not-listed", null, 401);
     verify("/api/analyzes?schoolName=test", null, 200);
-    verify("/api/analyzes/1/content", null, 401);
+    assertThat(verify("/csat/2027-english/pdf", null, 302).getRedirectedUrl()).startsWith("/auth/naver/start?");
+    assertThat(verify("/eduholic", null, 301).getRedirectedUrl()).isEqualTo("/");
     verify("/admin/login", null, 200);
     assertThat(verify("/exam", null, 302).getRedirectedUrl()).isEqualTo("/#contact");
     verify("/exam-service", null, 302);
@@ -157,9 +173,14 @@ class HomepageAccessMySqlTest {
         .doesNotContain("https://feel2real.co.kr/wiki");
 
     // when and then
+    Map<String, String> links = new LinkedHashMap<>();
+    Set<String> scripts = new LinkedHashSet<>();
+    Set<String> checked = new LinkedHashSet<>();
     for (String target : paths) {
       String path = URI.create(target).getPath();
       var response = verify(path, null, 200);
+      checked.add(path);
+      collectPublicLinks(path, response.getContentAsString(StandardCharsets.UTF_8), links, scripts);
       if (path.contains("/posts") || path.equals("/academy-posts")) {
         assertThat(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
             .contains("기출 맞춤 예상문제 의뢰 → F2R 코디", "/codi/consult");
@@ -168,6 +189,72 @@ class HomepageAccessMySqlTest {
         assertThat(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains("코디로 상담하기");
       }
     }
+
+    for (String target : PUBLIC) {
+      if (checked.add(target)) {
+        collectPublicLinks(target, verify(target, null, 200).getContentAsString(StandardCharsets.UTF_8), links, scripts);
+      }
+    }
+    for (String script : scripts) {
+      var file = new ClassPathResource("static" + script);
+      if (file.exists()) {
+        try (var input = file.getInputStream()) {
+          collectScriptLinks(script, new String(input.readAllBytes(), StandardCharsets.UTF_8), links);
+        }
+      }
+    }
+    assertThat(links.keySet()).contains("/eduholic-midterm-2026.html", "/analyzes");
+    var failures = new java.util.ArrayList<String>();
+    for (var entry : links.entrySet()) {
+      String destination = entry.getKey();
+      if (checked.contains(destination) || LOGIN_LINKS.contains(destination)) continue;
+      URI uri = URI.create(URI.create(destination).toASCIIString());
+      var response = mvc.perform(get(uri).accept(MediaType.TEXT_HTML)).andReturn().getResponse();
+      if (response.getStatus() >= 400 || response.getRedirectedUrl() != null
+          && response.getRedirectedUrl().contains("login=required")) {
+        failures.add(entry.getValue() + " → " + destination + " (" + response.getStatus() + ")");
+      }
+    }
+    assertThat(failures).as("공개 페이지에서 로그인으로 막히거나 존재하지 않는 내부 링크").isEmpty();
+  }
+
+  private static void collectPublicLinks(String page, String html, Map<String, String> links, Set<String> scripts) {
+    String base = "https://feel2real.co.kr" + page;
+    var document = Jsoup.parse(html, base);
+    for (var anchor : document.select("a[href]")) {
+      if (anchor.closest("[hidden], [data-account-menu]") == null && !anchor.attr("href").startsWith("#")) {
+        addPublicLink(anchor.absUrl("href"), page, links);
+      }
+    }
+    for (var script : document.select("script[src]")) {
+      String url = script.absUrl("src");
+      if (url.startsWith("https://feel2real.co.kr/js/") && !url.contains(".min.js")) {
+        scripts.add(URI.create(url).getPath());
+      }
+    }
+    document.select("script:not([src])").forEach(script -> collectScriptLinks(page, script.data(), links));
+  }
+
+  private static void collectScriptLinks(String source, String script, Map<String, String> links) {
+    var matcher = STATIC_NAVIGATION.matcher(script);
+    while (matcher.find()) addPublicLink(matcher.group(1), source, links);
+  }
+
+  private static void addPublicLink(String raw, String source, Map<String, String> links) {
+    if (raw.isBlank() || raw.startsWith("//")) return;
+    URI uri;
+    try {
+      uri = URI.create(raw);
+    } catch (IllegalArgumentException invalid) {
+      return;
+    }
+    if (uri.getHost() != null && !"feel2real.co.kr".equals(uri.getHost())) return;
+    String path = uri.getRawPath();
+    if (path == null || !path.startsWith("/") || path.contains("$")) return;
+    String query = uri.getRawQuery();
+    // A JS prefix such as "/naesintest/run?attempt=" needs a runtime selection; it is not a literal destination.
+    if (source.startsWith("/js/") && query != null && query.endsWith("=")) return;
+    links.putIfAbsent(path + (query == null ? "" : "?" + query), source);
   }
 
   @Test

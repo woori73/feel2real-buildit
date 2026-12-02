@@ -57,11 +57,11 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 public class SecurityConfig {
 
   private static final String[] PUBLIC_PAGES = {
-      "/", "/home", "/faq", "/privacy", "/policies/**", "/register", "/signin/reset/**",
+      "/", "/home", "/eduholic", "/eduholic-midterm-2026.html", "/manual/**", "/faq", "/privacy", "/policies/**", "/register", "/signin/reset/**",
       "/login", "/login.html", "/account/password-change",
       "/auth/naver/start", "/auth/kakao/retry", "/auth/google/**",
       "/mcp/oauth/authorize", "/mcp/connections",
-      "/learn", "/csat/2027-english", "/codi/consult", "/study/**", "/admissions/articles/**",
+      "/learn", "/csat/2027-english", "/csat/2027-english/pdf", "/analyzes/**", "/codi/consult", "/study/**", "/admissions/articles/**",
       "/academies/**", "/subdomain-home", "/academy-posts",
       "/exam", "/exam-analysis", "/exam-security",
       "/exam-service", "/exam-service/guardian", "/exam-service/privacy", "/exam-service/terms"
@@ -337,7 +337,7 @@ public class SecurityConfig {
                 && ("/program/intro".equals(request.getServletPath())
                     || "/program/notice".equals(request.getServletPath()))).permitAll()
             .requestMatchers("/admin/**", "/old-home", "/tutor_dashboard", "/stdt_dashboard", "/conversation/**", "/exam_review",
-                "/wiki", "/wiki/", "/chart/**", "/community/**", "/analyzes/**", "/lessons",
+                "/wiki", "/wiki/", "/chart/**", "/community/**", "/lessons",
                 "/program/intro", "/program/notice", "/admissions/guide").hasRole("ADMIN")
             .requestMatchers("/builder", "/builder/entry", "/tutor/academy/**", "/tutor/lesson/**", "/tutor/lessons/**",
                 "/academycraft/**", "/academy/enrolled-approvals").hasAnyRole("ADMIN", "TUTOR")
@@ -406,8 +406,10 @@ public class SecurityConfig {
             // ⚠ 반드시 아래 넓은 /problem-generator/** 규칙보다 먼저 와야 한다(좁은 것 우선).
             .requestMatchers("/problem-generator/wiki/api/mcp/**")
             .permitAll()
-            // Wiki 문항 목록은 기존 회원용 읽기 API다.
+            // 학생이 읽는 Wiki 문항과 학생용 변형 문제 제작은 회원 기능이다.
             .requestMatchers(HttpMethod.GET, "/problem-generator/wiki/api/questions")
+            .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
+            .requestMatchers(HttpMethod.POST, "/problem-generator/wiki/api/ai/complete")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
             .requestMatchers("/problem-generator/**").hasAnyRole("TUTOR", "ADMIN")
             // 문법 문제은행 독립 페이지 /grammar-items — 정적 자산(JS/CSS)만 공개하고, 페이지 진입은 로그인 필수로 둔다.
@@ -492,10 +494,9 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/academies/*/inquiries").permitAll()  // 공개 상담신청 접수(속도 제한·동의 필수)
             .requestMatchers(HttpMethod.GET, "/api/public/academy/*/homepage").permitAll()  // 시각 편집기 공개 홈페이지
             .requestMatchers(HttpMethod.GET, "/api/academy-posts").permitAll()  // 공개 Academy 블로그 포스트 모아보기
-            // 학원 공개 홈페이지의 학교별 출제 분석 카드는 게시된 목록을 사용한다.
-            .requestMatchers(HttpMethod.GET, "/api/analyzes").permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/analyzes/**",
-                "/api/chart/**", "/api/lessons/search", "/api/wiki/home-feed",
+            // 학원 공개 카드의 링크는 게시된 시험 분석의 읽기 화면·자료를 연다.
+            .requestMatchers(HttpMethod.GET, "/api/analyzes", "/api/analyzes/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/chart/**", "/api/lessons/search", "/api/wiki/home-feed",
                 "/api/wiki/popular-downloads").hasRole("ADMIN")
             .requestMatchers(HttpMethod.POST, "/api/wiki/visits").hasRole("ADMIN")
             // NewStart 최신 정보·금감원 Agent 안내 API는 회원 전용이다(2026-10-02 정책: 홈만 공개).
@@ -746,7 +747,7 @@ public class SecurityConfig {
     return (request, response, accessDeniedException) -> {
       String path = request.getRequestURI();
       if ("/admissions/guide".equals(path) && HttpMethod.GET.matches(request.getMethod())
-          && request.isUserInRole("TUTOR")) {
+          && (request.isUserInRole("TUTOR") || request.isUserInRole("STUDENT"))) {
         response.sendRedirect("/codi/consult");
         return;
       }
