@@ -27,13 +27,17 @@ public class StudentInviteBatch {
   @Column(name = "expires_at", nullable = false)
   private LocalDateTime expiresAt;
 
+  @Column(name = "link_expires_at", nullable = false)
+  private LocalDateTime linkExpiresAt;
+
   public StudentInviteBatch(String batchId, Long businessId, Long assignmentId, String examTitle,
-      LocalDateTime closesAt, LocalDateTime expiresAt) {
+      LocalDateTime closesAt, LocalDateTime expiresAt, LocalDateTime linkExpiresAt) {
     this.batchId = batchId;
     this.businessId = businessId;
     this.assignmentId = assignmentId;
     this.examTitle = examTitle;
     this.closesAt = closesAt;
     this.expiresAt = expiresAt;
+    this.linkExpiresAt = linkExpiresAt;
   }
 }

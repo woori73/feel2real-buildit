@@ -45,9 +45,9 @@ class WikiPageControllerRenderTest {
   }
 
   @Test
-  @DisplayName("익명 GET /wiki → 두 업로드 버튼 + 모달 + 스크립트가 HTML 에 존재")
-  void anonymous_hub_hasBothUploadButtons() throws Exception {
-    mockMvc.perform(get("/wiki"))
+  @DisplayName("ADMIN GET /wiki → 두 업로드 버튼 + 모달 + 스크립트가 HTML 에 존재")
+  void givenAdmin_whenOpeningWiki_thenShowsBothUploadButtons() throws Exception {
+    mockMvc.perform(get("/wiki").cookie(token("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("id=\"btnUploadOriginal\"")))
         .andExpect(content().string(containsString("id=\"btnUploadAnalysis\"")))
@@ -59,13 +59,11 @@ class WikiPageControllerRenderTest {
   }
 
   @Test
-  @DisplayName("STUDENT / ADMIN GET /wiki → 익명과 동일하게 버튼 존재(렌더가 principal 에 의존하지 않음)")
-  void authenticated_hub_hasSameButtons() throws Exception {
-    for (String role : new String[] {"STUDENT", "ADMIN"}) {
-      mockMvc.perform(get("/wiki").cookie(token(role)))
-          .andExpect(status().isOk())
-          .andExpect(content().string(containsString("id=\"btnUploadOriginal\"")))
-          .andExpect(content().string(containsString("id=\"btnUploadAnalysis\"")));
+  @DisplayName("익명은 로그인으로 이동하고 STUDENT·TUTOR는 관리자 랜딩을 열 수 없다")
+  void givenNonAdmin_whenOpeningWikiLanding_thenEnforcesRole() throws Exception {
+    mockMvc.perform(get("/wiki")).andExpect(status().isFound());
+    for (String role : new String[] {"STUDENT", "TUTOR"}) {
+      mockMvc.perform(get("/wiki").cookie(token(role))).andExpect(status().isForbidden());
     }
   }
 
@@ -101,7 +99,7 @@ class WikiPageControllerRenderTest {
   @Test
   @DisplayName("HTML 에 서버 role 조건부 렌더 흔적이 없다")
   void noServerSideRoleGating() throws Exception {
-    String body = mockMvc.perform(get("/wiki")).andReturn().getResponse().getContentAsString();
+    String body = mockMvc.perform(get("/wiki").cookie(token("ADMIN"))).andReturn().getResponse().getContentAsString();
     org.assertj.core.api.Assertions.assertThat(body)
         .doesNotContain("${wikiAdmin}", "${role");
   }
@@ -109,7 +107,7 @@ class WikiPageControllerRenderTest {
   @Test
   @DisplayName("Cache-Control: no-store (앞단 캐시가 HTML 공유 안 하게)")
   void response_noStore() throws Exception {
-    mockMvc.perform(get("/wiki"))
+    mockMvc.perform(get("/wiki").cookie(token("ADMIN")))
         .andExpect(header().string("Cache-Control", containsString("no-store")));
   }
 }

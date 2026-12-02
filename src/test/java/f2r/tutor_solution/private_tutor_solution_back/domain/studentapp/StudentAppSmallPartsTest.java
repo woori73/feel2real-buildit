@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.QrSvg;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppLoginThrottle;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -37,17 +38,20 @@ class StudentAppSmallPartsTest {
   }
 
   @Test
-  @DisplayName("given 같은 IP when 10분에 11번 로그인하면 then 11번째는 막히고 10분이 지나면 다시 된다")
+  @DisplayName("given 같은 IP when 실패 10건 뒤에 또 시도하면 then 10분간 제한하고 성공한 시도는 세지 않는다")
   void throttle() {
     // given
-    StudentAppLoginThrottle t = new StudentAppLoginThrottle();
-    // when
-    boolean last = true;
-    for (int i = 0; i < 10; i++) assertThat(t.tryAcquire("1.2.3.4", 1000 + i)).isTrue();
-    last = t.tryAcquire("1.2.3.4", 2000);
-    // then
-    assertThat(last).isFalse();
-    assertThat(t.tryAcquire("5.6.7.8", 2000)).isTrue();
-    assertThat(t.tryAcquire("1.2.3.4", 1000 + 10 * 60 * 1000L + 20)).isTrue();
+    var throttle = new StudentAppLoginThrottle();
+    String ip = "192.0.2.1";
+    // when / then
+    for (int i = 0; i < 20; i++) {
+      assertThat(throttle.authenticate(ip, 1000, () -> Optional.of("student")).value()).contains("student");
+    }
+    for (int i = 0; i < 10; i++) {
+      assertThat(throttle.authenticate(ip, 1000 + i, Optional::empty).limited()).isFalse();
+    }
+    assertThat(throttle.authenticate(ip, 2000, () -> { throw new AssertionError("limited"); }).limited()).isTrue();
+    assertThat(throttle.authenticate("192.0.2.2", 2000, Optional::empty).limited()).isFalse();
+    assertThat(throttle.authenticate(ip, 601_010, () -> Optional.of("student")).value()).contains("student");
   }
 }

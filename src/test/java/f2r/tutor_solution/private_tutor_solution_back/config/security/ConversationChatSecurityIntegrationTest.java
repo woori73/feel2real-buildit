@@ -25,7 +25,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.when;
 
@@ -57,27 +56,25 @@ class ConversationChatSecurityIntegrationTest {
   ConversationService conversationService;
 
   @Test
-  @DisplayName("학생이 AI Chat URL에 직접 접근하면 학생 대시보드로 리다이렉트된다")
-  void studentRedirectedFromConversationChat() throws Exception {
+  @DisplayName("학생이 AI Chat URL에 직접 접근하면 403")
+  void givenStudent_whenOpeningConversationChat_thenForbidden() throws Exception {
     // given
     Cookie token = token("STUDENT");
 
     // when & then
     mockMvc.perform(get("/conversation/chat?id=1").cookie(token))
-        .andExpect(status().is3xxRedirection())
-        .andExpect(header().string("Location", "/stdt_dashboard"));
+        .andExpect(status().isForbidden());
   }
 
   @Test
-  @DisplayName("학생이 AI Chat .html URL에 직접 접근해도 학생 대시보드로 리다이렉트된다")
-  void studentRedirectedFromConversationChatHtml() throws Exception {
+  @DisplayName("학생이 AI Chat .html URL에 직접 접근해도 403")
+  void givenStudent_whenOpeningConversationChat_thenForbiddenHtml() throws Exception {
     // given
     Cookie token = token("STUDENT");
 
     // when & then
     mockMvc.perform(get("/conversation/chat.html?id=1").cookie(token))
-        .andExpect(status().is3xxRedirection())
-        .andExpect(header().string("Location", "/stdt_dashboard"));
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -106,15 +103,14 @@ class ConversationChatSecurityIntegrationTest {
 
   @Test
   @DisplayName("대화 대시보드의 AI Chat 메뉴는 STUDENT에게 렌더링되지 않는다")
-  void dashboardHidesAiChatMenuForStudent() throws Exception {
+  void givenStudent_whenOpeningOldConversationDashboard_thenForbidden() throws Exception {
     // given
     Cookie token = token("STUDENT");
     when(conversationService.getDetail(1L)).thenReturn(detail());
 
     // when & then
     mockMvc.perform(get("/conversation/dashboard?id=1").cookie(token))
-        .andExpect(status().isOk())
-        .andExpect(content().string(not(containsString("AI Chat"))));
+        .andExpect(status().isForbidden());
   }
 
   @Test

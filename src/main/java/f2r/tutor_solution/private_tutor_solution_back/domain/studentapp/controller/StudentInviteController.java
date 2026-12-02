@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppLoginThrottle;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.view.RedirectView;
 
@@ -33,17 +35,31 @@ public class StudentInviteController {
   private String kakaoKey;
 
   @GetMapping("/s/{code}")
+  String open(@PathVariable String code, HttpServletResponse response, Model model) {
+    privateHeaders(response);
+    response.setHeader("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self'");
+    model.addAttribute("code", code);
+    return "naesintest/invite_open";
+  }
+
+  @PostMapping("/s/{code}")
   RedirectView redeem(@PathVariable String code, HttpServletRequest request, HttpServletResponse response) {
     privateHeaders(response);
-    // Link checkers may probe via HEAD. Only navigation can create a student session.
-    if ("HEAD".equals(request.getMethod())) return redirect(StudentAppCodeService.APP_PATH);
-    if (!throttle.tryAcquire(request.getRemoteAddr(), System.currentTimeMillis())) {
-      return redirect("/s/wait");
-    }
-    var studentCode = invites.redeem(code);
-    if (studentCode.isEmpty()) return redirect("/s/expired");
-    StudentAppController.startSession(studentCode.get(), tokens, properties, response);
+    if (!sameOrigin(request)) return redirect("/s/expired");
+    var attempt = throttle.authenticate(request.getRemoteAddr(), System.currentTimeMillis(), () -> invites.redeem(code));
+    if (attempt.limited()) return redirect("/s/wait");
+    if (attempt.value().isEmpty()) return redirect("/s/expired");
+    StudentAppController.startSession(attempt.value().orElseThrow(), tokens, properties, response);
     return redirect(StudentAppCodeService.APP_PATH);
+  }
+
+  private boolean sameOrigin(HttpServletRequest request) {
+    String site = request.getHeader("Sec-Fetch-Site");
+    if (site != null) return "same-origin".equals(site);
+    String origin = request.getHeader(HttpHeaders.ORIGIN);
+    if (origin == null) return false;
+    URI url = URI.create(request.getRequestURL().toString());
+    return origin.equals(url.getScheme() + "://" + url.getAuthority()) || origin.equals(oauth.base());
   }
 
   @GetMapping({"/s/expired", "/s/wait"})

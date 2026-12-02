@@ -1,9 +1,9 @@
 ## 학생 초대 (V1159)
 
 - `users.codi_student_invite`가 NULL이면 기본 켜짐이다.
-- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 만료(UTC)를 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
-- AES-GCM 키는 환경변수 `STUDENT_INVITE_ENCRYPTION_KEY`를 쓰며, 생략 시 기존 앱 비밀에서 용도별 키를 파생한다. 매번 다른 nonce를 쓰고 카드·학생을 암호문에 묶는다.
-- 24시간이 지나면 카드 조회 및 1분 주기 정리에서 암호문을 삭제한다. 먼저 발송된 링크의 토큰 해시와 학생 코드 ID는 유효한 학생 코드에 연결된 동안 입장에 사용된다.
+- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 공유 만료(24시간)와 링크 입장 만료(7일)를 UTC 기준으로 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
+- AES-GCM 키는 환경변수 `STUDENT_INVITE_ENCRYPTION_KEY`를 쓰며, 미설정이면 JWT 비밀에서 용도별 키를 파생하고 시작 로그에 경고를 남긴다. 매번 다른 nonce를 쓰고 카드·학생을 암호문에 묶는다.
+- 24시간이 지나면 카드 조회 및 1분 주기 정리에서 암호문을 삭제한다. 첫 성공 입장, 7일 경과, 같은 사업체·학생에게 새 링크 발급 시 토큰 해시와 암호문을 정리한다. 학생 앱 접속 코드의 유효성은 계속 별도로 확인한다.
 
 # 도메인 모델
 
@@ -2130,7 +2130,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 3곳(`CoordPcTaskService.REQUIRED_REVIEWS`). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 
-제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업을 가져간 MCP 연결과 세션 토큰의 해시다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
+제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
 
 ## 바뀌는 입시 해설 글 (admissions_articles, V1111)
 

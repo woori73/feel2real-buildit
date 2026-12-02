@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.config.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,9 +26,9 @@ import org.springframework.test.web.servlet.MockMvc;
  * <p>목적지는 랜딩("/")으로 유지하되(비로그인 목적지 통일), 왜 튕겼는지 알 수 있도록
  * {@code login=required} 마커를 싣는다. 랜딩 스크립트가 이 값을 읽어 로그인 모달을 연다.
  */
-@WebMvcTest(controllers = ProblemGeneratorPageController.class)
+@WebMvcTest(controllers = {ProblemGeneratorPageController.class, ProblemGeneratorSecurityIntegrationTest.WikiAiProbe.class})
 @AutoConfigureMockMvc
-@Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class})
+@Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class, ProblemGeneratorSecurityIntegrationTest.WikiAiProbe.class})
 @TestPropertySource(properties = {
     "app.jwt.secret=12345678901234567890123456789012",
     "app.jwt.expiration-seconds=86400",
@@ -38,16 +39,18 @@ import org.springframework.test.web.servlet.MockMvc;
 class ProblemGeneratorSecurityIntegrationTest {
 
   @Autowired MockMvc mockMvc;
+  @Autowired JwtTokenProvider tokens;
 
   @MockitoBean AcademyRepository academyRepository;
 
   @Test
-  @DisplayName("비로그인 브라우저 요청은 첫 화면(/problem-generator)에서 랜딩으로 튕기지 않고 200 공개 소개를 본다")
-  void anonymousHtmlRequestSeesPublicIntro() throws Exception {
+  @DisplayName("비로그인 브라우저 요청은 첫 화면에서도 원래 경로를 포함한 로그인 안내로 이동")
+  void givenAnonymous_whenOpeningGenerator_thenRedirectsToLogin() throws Exception {
     // given: 로그인하지 않은 사용자의 주소창 top-level GET
-    // when & then: 소개 화면(200)에서 네이버 로그인으로 시작한다
+    // when & then: 홈페이지 로그인 안내가 원래 주소를 보존한다
     mockMvc.perform(get("/problem-generator").header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
-        .andExpect(status().isOk());
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location", "/?login=required&returnUrl=%2Fproblem-generator"));
   }
 
   @Test
@@ -69,5 +72,21 @@ class ProblemGeneratorSecurityIntegrationTest {
     mockMvc.perform(
             get("/problem-generator/questions").header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
         .andExpect(status().isUnauthorized());
+  }
+  @Test
+  void givenStudent_whenUsingWikiAi_thenOnlyTheMemberToolOpens() throws Exception {
+    String path = "/problem-generator/wiki/api/ai/complete";
+    var student = new jakarta.servlet.http.Cookie("ACCESS_TOKEN", tokens.issue(1L, "wiki-student", "STUDENT"));
+    mockMvc.perform(post(path).accept(MediaType.APPLICATION_JSON)).andExpect(status().isUnauthorized());
+    mockMvc.perform(post(path).cookie(student)).andExpect(status().isNoContent());
+    mockMvc.perform(get("/problem-generator").cookie(student)).andExpect(status().isForbidden());
+  }
+
+  @org.springframework.web.bind.annotation.RestController
+  public static class WikiAiProbe {
+    @org.springframework.web.bind.annotation.PostMapping("/problem-generator/wiki/api/ai/complete")
+    public org.springframework.http.ResponseEntity<Void> complete() {
+      return org.springframework.http.ResponseEntity.noContent().build();
+    }
   }
 }

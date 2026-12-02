@@ -8,16 +8,25 @@ import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 final class StudentInviteCipher {
+  private static final Logger log = LoggerFactory.getLogger(StudentInviteCipher.class);
   private static final int NONCE_BYTES = 12;
   private final SecureRandom random = new SecureRandom();
   private final SecretKeySpec key;
 
-  StudentInviteCipher(@Value("${STUDENT_INVITE_ENCRYPTION_KEY:${app.jwt.secret}}") String secret) {
+  StudentInviteCipher(@Value("${STUDENT_INVITE_ENCRYPTION_KEY:}") String dedicated,
+      @Value("${app.jwt.secret}") String jwtSecret) {
+    String secret = dedicated;
+    if (secret.isBlank()) {
+      log.warn("STUDENT_INVITE_ENCRYPTION_KEY is missing. Using a purpose-specific key derived from JWT_SECRET.");
+      secret = jwtSecret;
+    }
     try {
       // Derive a purpose-specific AES key, including when the existing deployment secret is used.
       var derive = Mac.getInstance("HmacSHA256");
@@ -41,6 +50,7 @@ final class StudentInviteCipher {
   }
 
   String decrypt(byte[] encrypted, String batchId, long studentId) {
+    if (encrypted.length < NONCE_BYTES + 16) throw new IllegalStateException("학생 초대 암호문이 잘렸습니다.");
     var data = ByteBuffer.wrap(encrypted);
     byte[] nonce = new byte[NONCE_BYTES];
     data.get(nonce);

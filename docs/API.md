@@ -1,10 +1,28 @@
 ## 학생 초대와 직접 카톡 공유
 
 - `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
-- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 사용 중인 코드를 보존한다. `REISSUE`는 새 코드와 링크를 만들고 기존 코드·링크·세션을 끊는다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
+- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 앱을 이미 사용한 학생을 건너뛴다. `REISSUE`는 링크를 다시 만들고 같은 사업체·학생의 이전 미사용 링크를 만료시킨다. 기존 앱 접속 코드와 세션은 유지한다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
 - 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
-- `GET /s/{code}`의 고유 토큰은 학생 앱 접속 코드와 다르다. 접속 코드가 유효하면 학생 앱 쿠키를 발급하고 `/naesintest/app`으로 이동한다. 잘못되거나 폐기된 링크는 `/s/expired`, 제한 초과는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app`으로 이동한다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
 - `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
+
+## 홈페이지 공개 경로와 역할 (2026-12-02)
+
+목록에 없는 화면을 비로그인 상태에서 열면 공통 로그인 안내가 원래 내부 주소를 보존한다. 미등록 API는 비로그인 요청에 401을 돌려준다.
+
+| 접근 | 화면 및 계약 |
+|---|---|
+| 공개 | `/`, `/codi/consult`, `/study/**`, `/admissions/articles/**`, `/academies/**`, `/academy-posts`, 학생 풀이 입구(`/naesintest`, 학교별 목록, 학생 앱 코드 입장, `/learn`, `/testprep`, `/csat/2027-english`), 약관·가입·로그인 |
+| 로그인과 학생 풀이 권한 | 브라우저 풀이·복습 화면은 STUDENT·TUTOR·ADMIN, 학생 앱 데이터는 STUDENT_APP 코드 로그인 |
+| 원장·관리자 | `/dashboard/**`, `/codi`, `/ledger`, `/admissions/workspace`, `/builder`, 학원 관리와 소유자 미리보기, `/designcraft/**`, `/problem-generator/**`, `/grammar-items`의 기존 세부 인가 |
+| 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명·STUDENT·TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
+| 별도 인증 | MCP OAuth·티켓, 학부모 `/pay/{token}/**`, NewStart·Wemade·CHOONGGI 및 Studio의 기존 인가 |
+
+- 학원 홈페이지의 시험 분석 목록·상세·본문은 게시된 자료만 익명에게 제공한다. 편집·공개 설정은 관리자 API를 쓴다. `/eduholic-midterm-2026.html`, `/manual/**`는 공개이며 수능 해설 PDF의 비로그인 요청은 네이버 로그인으로 보낸다.
+- `/exam`은 홈 문의 영역으로 이동한다. `/exam-analysis`·`/exam-security` 소개는 공개한다. `/exam-service`와 guardian·privacy·terms에는 기존 로그인·접수 규칙을 적용한다.
+- `GET /easy/records?businessId=&studentId=&grading=`은 원장에게 연결된 사업체의 학생부를 연다. `GET /api/tutor/easy/records/students/{studentId}`, `GET /api/tutor/easy/records/photos/{photoId}`, `POST /api/tutor/easy/records/gradings/{gradingId}/photos`는 사업체와 학생 연결을 모두 확인한다. 사진 업로드 외 편집은 기존 관리자 API에서 한다.
+- 안내문 초안 링크(`/dashboard/parent-notices?draft=`)는 작성 계정, 배정 링크는 배정 사업체, 홈페이지 작업본 링크는 현재 학원의 소유권을 확인한다.
+- ADMIN은 `/admin/home-access`와 `GET /api/admin/home-access/redirects`에서 최근 7일(KST)의 익명 로그인 안내 건수를 본다. 서버 메모리에 등록 경로 패턴과 건수만 유지한다. 동적 세그먼트는 MVC 패턴으로 바꿔 집계하고 미등록 경로는 하나로 합산한다. 쿼리·쿠키·토큰은 집계하지 않는다. 애플리케이션 재시작 시 집계가 초기화된다.
 
 ## 합산 등원 기록 분리
 
@@ -72,10 +90,10 @@
 - `/naesin-wiki/published`, `GET /api/naesin-wiki/publications?division=MIDDLE|HIGH&offset=0`, `GET /api/naesin-wiki/publications/{publicationId}/download`: STUDENT/TUTOR/ADMIN에게 게시 승인된 완성본 메타·고정 파일만 제공. 내부 작업·프롬프트·원재료는 이 API에 노출하지 않음. 내신Wiki 기존 화면에 완성본 목록 링크 추가, 기존 자료·동작 보존.
 - 모든 경로 no-store/noindex. 내부 쓰기는 기존 public-base와 일치하는 Origin 필수. 기존 AI AGENT Studio 코드/API/파일·승인본 변경 없음. 기존 MCP의 프로젝트 선택/조회는 공유 엔진을 따르며 HWP 직접 업로드는 새 REST/화면 경로 사용. 실제 구독 앱의 자동 실행·배포·대량 적재 없음.
 
-## Wiki 접근 정책 (2026-09)
+## Wiki 접근 정책 (2026-12-02)
 
-- 공개: `GET /wiki`, `GET /api/wiki/home-feed`(비회원은 최신 자료/인기 자료 메타데이터만), `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
-- 회원 전용: `/wiki/**` 실제 화면, `/api/wiki/**` 자료·문항·Thread·미리보기·파일(위 공개 예외 제외), `/problem-generator/wiki/api/**`.
+- 관리자 전용: `GET /wiki`, `GET /api/wiki/home-feed`, `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
+- 회원 전용: `/wiki/**` 자료 화면, `/api/wiki/**`의 자료·문항·Thread·미리보기·파일, `GET /problem-generator/wiki/api/questions`. Wiki 제작기 작업은 TUTOR·ADMIN, MCP 경로는 기존 Bearer 인증을 적용한다.
 - Wiki가 공유하는 open-community 경로도 `scope=wiki` 목록과 Wiki 게시글 상세를 회원 전용으로 검사한다. 공유 이미지/첨부 원본 endpoint는 Wiki 파일 우회를 막기 위해 로그인 회원 전용이다.
 - 비회원 HTML 직접 접근은 `/?login=required&returnUrl=...`로 이동하고, JSON/API는 401을 반환한다. 로그인 성공 후 안전한 내부 Wiki URL로 복귀한다.
 - ADMIN/TUTOR의 기존 역할 권한과 데이터 모델은 변경하지 않는다.
@@ -3383,7 +3401,7 @@ rg -n 'fetch\(|axios|\.href|form|action=|/api/' src/main/resources/templates src
 ### ✅ GET /sitemap.xml / GET /robots.txt
 - 목적: 공개 Academy/블로그 글의 검색엔진 접근성 제공
 - 인증/권한: public
-- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록·`/wiki`는 공개 유지(`/exam`은 2026-11-23부터 홈 서비스 도입 문의로 보낸다). `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
+- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록과 `/wiki` 랜딩은 ADMIN만 접근한다. `/exam`은 홈 서비스 도입 문의로 보낸다. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
 
 ## 15. Lesson Community / Q&A API
 
@@ -3508,7 +3526,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 모의고사 자료(문제지/정답지/**문제풀이 해설/구문독해**). `exam_analyses`(HTML 분석 리포트)와 목적이 달라 별도 테이블(`wiki_exam_originals`, V956)·도메인(`domain/wikioriginal/*`). 파일은 `FileStorage.saveRaw` 원본 저장. **V1093**부터 자료에 회차(연도·월) 구조(`exam_year`/`exam_month`, 기존 행은 `exam_label`에서 백필)가 생겼고, 회차 메타는 `wiki_exam_rounds`가 담당한다 — 메인 회차 지정 시 그 회차가 `/wiki` 메인이 되고 나머지는 `/wiki/archive?year=&month=` 아카이브에서 열람한다(기존 URL·자료·다운로드 경로는 그대로).
 
-**보안 경계**: `GET /api/wiki/rounds`·`/api/wiki/rounds/current`만 permitAll(메타데이터). 자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: 회차 메타데이터·자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 로그인 회원
 - `GET /api/wiki/originals?grade=&year=&month=&docType=` — deleted=false·visible=true, 학년/회차/종류 필터(미지정 시 무필터와 동일). → `WikiExamOriginalResponse[]`(wikiExamOriginalId, title, grade, examYear, examMonth, examLabel, docType, docTypeLabel, originalFileName, fileExtension, fileSize, isVisible, createdAt, updatedAt, downloadUrl, viewUrl).
@@ -3516,8 +3534,8 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - `GET /api/wiki/originals/{id}/view` — 로그인 회원만. HTML/이미지(html·htm·png·jpg·jpeg·webp)만 인라인 열람 허용, 그 외 400. `Content-Disposition: inline` + `Content-Security-Policy: sandbox allow-scripts allow-modals` + `nosniff`. 해설 HTML의 문항 이동·글자 크기 조절 스크립트와 인쇄가 동작하지만 allow-same-origin이 없어 불투명 출처로 격리된다(사이트 쿠키·스토리지·DOM 접근 불가, 폼 제출·팝업·상위 이동 차단 유지).
 
 ### 회차 (공개 메타 + ADMIN 관리)
-- `GET /api/wiki/rounds` — 공개 회차 목록(최신순, 아카이브 선택용). permitAll.
-- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. permitAll.
+- `GET /api/wiki/rounds` — 회원용 회차 목록(최신순, 아카이브 선택용).
+- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. 로그인 필요.
 - `GET /api/admin/wiki/rounds` — 전체 회차(비공개·메인 여부 포함).
 - `POST /api/admin/wiki/rounds` — params `examYear, examMonth, title, subtitle?, bannerPath?, published(기본 true), current(기본 false)`. 같은 연도·월 중복 시 409. `current=true`면 기존 메인은 해제되고 이 회차만 메인이 된다(공개도 강제).
 - `PUT /api/admin/wiki/rounds/{id}` — 제목·부제·배너·공개 여부 수정(bannerPath가 비면 기존 배너 유지).
@@ -3539,7 +3557,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 분석 자료 **문서 파일**(PDF/HWP/HWPX/DOC/DOCX/XLS/XLSX/PPT/PPTX/ZIP). `exam_analyses`(HTML 분석 콘텐츠, `/analyzes`)와 **완전히 분리** — 별도 테이블(`wiki_analysis_materials`, V957)·도메인(`domain/wikianalysis/*`). `FileStorage.saveRaw` 원본 저장, 다운로드로만 제공.
 
-**보안 경계**: `GET /api/wiki/analysis-materials`·`/analysis-materials/**` 만 permitAll. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: `GET /api/wiki/analysis-materials`와 하위 경로는 로그인 회원 전용이다. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 공개
 - `GET /api/wiki/analysis-materials?grade=` — deleted=false·visible=true, grade(1~3, null=전체), 최신순. → `WikiAnalysisMaterialResponse[]`(wikiAnalysisMaterialId, title, description, schoolName, grade, year, semester, examType, subject, contentType, originalFileName, fileSize, isVisible, createdAt, updatedAt, downloadUrl).
@@ -5026,7 +5044,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 신규 프로그램은 대표 URL을 비회원에게 공개(200)하고, 기능을 시작할 때 네이버 로그인을 요청한다. 등록은 `program/Program.java` enum 한 곳이다(현재: DesignCraft).
 
 - `GET /auth/naver/start?returnUrl=<내부 경로>[&role=tutor]`: 공개. `role=tutor`(회원가입 화면 「강사」 탭의 네이버 간편 가입, 2026-11-17)면 `oauth_signup_role=TUTOR` 쿠키(HttpOnly, 5분, SameSite=Lax)를 심고, 없으면 남은 쿠키를 지운다. 성공 처리가 **새 회원을 만들 때만** 이 쿠키를 읽어 TUTOR로 만든다(이미 연결된 회원의 역할은 바꾸지 않음, STUDENT·TUTOR 외 값은 STUDENT). 아이디 강사 가입(`POST /api/users/tutors`)도 공개라 권한 범위가 넓어지지 않는다. `returnUrl`이 **등록된 프로그램 영역**(예: `/designcraft`, `/designcraft/editor`) 또는 **메인 사이트 일반 화면**(2026-11-17, 공용 로그인 창 「네이버 로그인」 버튼 — `/`, `/wiki…`, `/admissions…` 등. `/admin`·`/api`·`/auth`·`/login`·`/oauth2`·`/account`·`/signin`·`/logout`·`/register`·`/error` 아래는 제외)의 내부 경로일 때만 `oauth_return_url` 쿠키(HttpOnly, 5분, SameSite=Lax, 내부 경로만)를 심고 `302 /oauth2/authorization/naver`로 보낸다. 외부 URL·`//`·`\`·`..`·미등록 경로는 쿠키 없이 기존 네이버 로그인으로만 보낸다(기본 복귀 경로 유지). 복귀 URL은 로그인 성공 시 `NaverOAuth2LoginSuccessHandler`가 다시 검증한다.
-- `GET /designcraft`, `GET /designcraft/editor`: **비회원 공개** 소개 화면(200, `Cache-Control: private, no-store`). TUTOR·ADMIN 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다. 
+- `GET /designcraft`, `GET /designcraft/editor`: TUTOR·ADMIN 로그인 필요. 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다.
 - `/designcraft/**` 그 외 경로(TUTOR·ADMIN)와 `/api/publishing/**`: 기존대로 인증·인가 필요(완화 없음).
 
 ### 이지장부·Easy 장부 공개 소개 (`program` 패키지, PR 4)
@@ -5138,7 +5156,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 
 
 ## 회원 입시상담 대시보드 연결 (2026-10-19)
-- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 공개 `/admissions/guide`와 공개 API 기본 OFF 정책은 유지한다.
+- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 웹 상담 `/admissions/guide`는 ADMIN 전용이며, 원장 업무 API는 대시보드의 인증과 사업체 범위를 적용한다.
 - `POST /api/dashboard/admissions/chat`: 기존 ChatRequest/ChatResponse 재사용. 2027 또는 2028 선택 필수. 질문에 학년도(또는 올해·작년·고3)가 있으면 그 학년도로 찾고, 2027과 2028을 함께 물으면 400(학년도별로 나누어 질문 안내)(2026-11-13, 이전에는 선택과 다른 학년도를 쓰면 400). 기존 검색·수치 검증·안전 거절·Muse Spark transport 재사용(primary 기본 meta), 사용자별 제한 및 기존 전역 일일 상한 공유. 자료가 없으면 안전 안내만 반환한다.
 - `GET /api/dashboard/admissions/history`: 현재 계정·현재 소유 학원에 한정한 최근 20건. userId/academyId/sessionToken은 선택자로 받지 않는다. 현재 DB role과 소유 학원 연결을 재확인하며 ADMIN도 자기 이력만 조회한다. 응답 no-store. 기존 session_token 컬럼에 서버 HMAC namespace를 사용하므로 스키마 변경 없음; 공개 API는 member_ namespace 입력을 차단한다.
 - `GET /api/admin/admissions/materials?academicYear=2027&status=DRAFT&page=0`: ADMIN 전용 공식 원문 자료 목록(페이지 20건).
@@ -5149,6 +5167,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `POST /api/admin/admissions/load/seed`: ADMIN 전용. body `{seedJson}`(buildit-admissions `ipsi_seed_*.json` 형식). 새 행은 DRAFT로 추가한다. **이미 있는 학과(대학·학년도·학과명)·전형(대학·학년도·전형명) 행은 내용이 바뀐 경우에만 갱신하고 DRAFT로 되돌린다**(학과 인원표 `counts_by_type`, 전형 세부내용·분류). 내용이 같으면 그대로 두고 승인 상태도 유지한다. 일정은 제목+일자가 키라 바뀐 일정은 새 행으로 추가된다. 시드 최상위 `archive_schedules`(`[{university_code, academic_year, title, note}]`, title=`항목 (전형)`, note=일자 원문)에 적힌 기존 일정은 원문과 달라 폐기된 행으로 보고 ARCHIVED로 바꾸며, 그 일정으로 만든 지식 항목(dedupKey `schedule:{대학ID}:{학년도}:{일정ID}`)도 ARCHIVED로 바꾼다(행 삭제 없음). 시드 최상위 `authoritative_universities`(대학 코드 목록)에 적힌 대학은 이 시드를 최신본으로 본다: 시드가 다루는 학년도에서 같은 대학(이름이 같거나 괄호 부기를 뺀 이름이 같은 기존 대학, 예: `고려대학교(서울)` ↔ `고려대학교`. 단 캠퍼스 표시가 같은 대학끼리만 — `한양대학교(ERICA)` 시드는 `한양대학교(서울)`을, 본교 시드는 분교를 건드리지 않는다)의 예전 학과·전형·일정 중 시드에 없는 행과 그 지식 항목, 더 이상 근거로 쓰이지 않는 예전 공식자료를 ARCHIVED로 바꾼다. 시드 대학과 다른 캠퍼스 표기(세종·글로벌·다빈치·ERICA·WISE 등)가 있는 행은 남긴다. 공식자료는 **대학+제목**이 같을 때만 같은 자료로 본다(제목만 같은 다른 대학 자료에 연결하지 않는다). 시드가 쓰는 자료가 예전에 ARCHIVED였으면 DRAFT로 되살린다(`materials`에 포함). 기존 학과·전형·일정이 시드와 다른 자료에 연결돼 있으면(출처 없음 포함) 시드의 자료로 다시 연결하고 DRAFT로 되돌린다(`departmentsUpdated`·`typesUpdated`·`schedulesSourced`에 포함). 시드 최상위 `youtube_knowledge`(`[{id, academic_year, title, content, tags, source_url}]`, buildit-admissions `data/youtube` 분석에서 생성)는 지식 항목(sourceClass=YOUTUBE, dedupKey `youtube:{id}`, DRAFT)으로 넣고 같은 id면 제목·본문이 바뀐 경우에만 갱신해 DRAFT로 되돌린다(2027·2028 외 학년도는 넣지 않음). activate-all(학년도)이 그 학년도 유튜브 항목도 승격한다. 시드 최상위 `official_knowledge`(`[{id, academic_year, title, content, tags, category?, source_url}]`, 교육부·평가원·대교협 등 공식 기관의 제도 발표 정리, buildit-admissions `data/seed/reform_2028`)는 지식 항목(sourceClass=OFFICIAL, role=FACT, dedupKey `official:{id}`, 2027은 yearConfirmed=true·2028은 false, DRAFT)으로 넣고 같은 id면 제목·본문·출처가 바뀐 경우에만 갱신해 DRAFT로 되돌린다(2027·2028 외 학년도는 넣지 않음). activate-all(학년도)이 그 학년도 official 항목도 승격한다. 응답 `youtubeKnowledge` 건수에 official 항목도 더한다(2026-11). 시드 최상위 `prior_results`(지난해 입시결과 행, 형식은 DOMAIN.md "지난해 입시결과")는 `admissions_prior_results`에 자연키(대학·결과학년도·트랙·군·전형·모집단위·지표명) 기준으로 넣는다 — 새 행은 DRAFT, 값·출처가 바뀐 행만 갱신해 DRAFT로 되돌리고, 같으면 그대로 둔다(2026-11). 시드 최상위 `jeongsi_formulas`(정시 수능 환산 계산식, 형식은 DOMAIN.md "정시 수능 환산 계산식")는 `admissions_jeongsi_formulas`에 (대학·학년도·formula_key) 기준으로 넣는다 — 새 행 DRAFT, 내용·출처가 바뀐 행만 갱신해 DRAFT, 해석되지 않는 계산식이 있으면 시드 전체 거절(2026-11). 응답 `{universities, materials, departments, types, schedules, skippedUnknownYear, departmentsUpdated, typesUpdated, schedulesArchived, supersededArchived, schedulesSourced, youtubeKnowledge, priorResults, priorResultsUpdated, jeongsiFormulas, jeongsiFormulasUpdated, susiMinimums, susiMinimumsUpdated, status}`(시드 최상위 `susi_minimums`는 `admissions_susi_minimums`에 대학·학년도·rule_key 기준으로 넣는다)(`priorResults`=새로 넣은 입시결과 행, `priorResultsUpdated`=값이 바뀌어 DRAFT로 되돌린 행). 관리자 화면은 시드 파일을 여러 개 골라 이름순으로 하나씩 차례로 적재할 수 있다(파일마다 이 API를 한 번씩 호출, 실패하면 그 파일에서 멈추고 앞 파일 결과를 보여 줌, 2026-11). 입시결과 중복 판정은 그 시드에 나온 대학의 기존 행만 읽는다. 적재는 한 번에 하나만 받는다: 진행 중에 다시 요청하면 `409 {status:"ALREADY_RUNNING"}`(2026-11 — 같은 적재가 겹치면 두 번째가 대학명 중복 키로 실패하던 문제). 관리자 화면은 적재 중 파일 선택·적재 버튼을 잠그고, 적재가 끝나면 파일을 새로 골라야 버튼이 다시 켜진다. 사실 검색은 질문에 캠퍼스가 없으면 서울(본교) 행을 먼저 근거로 쓴다(근거 상한 때문에 다른 캠퍼스 행이 본교 행을 밀어내지 않게). 질문이 캠퍼스를 말했고(예: "한양대 ERICA", "에리카", "중앙대 다빈치") 그 캠퍼스가 별도 대학 항목이면 같은 대학의 다른 캠퍼스 항목은 근거에서 뺀다. 운영 반영 순서: load/seed → activate-all(학년도) → knowledge/build → activate-all(학년도, 새 지식 항목 승격) → knowledge/reindex `{mode:"ALL"}`(본문이 바뀐 항목은 MISSING으로는 다시 임베딩되지 않는다).
 - `POST /api/admin/admissions/knowledge/build`: ADMIN 전용. 구조화 자료(전형·일정) 행을 지식 항목으로 변환한다. 지난해 입시결과는 지식 항목으로 만들지 않는다(2026-11 개정 — 상담은 입시결과 행을 대학 단위로 직접 조회하므로 항목·임베딩이 쓰이지 않음. 이전에 만든 `prior:` 항목은 남아 있어도 재색인 대상·검색 인덱스에서 빠진다). 공식자료(material)는 항목으로 만들지 않는다(제목만으로 FACT가 되는 것을 막기 위함). 전형 항목 본문에는 제출서류가 들어간다. body 없음. 행 1건→항목 1건, dedupKey(`type:{대학ID}:{학년도}:{전형ID}`·`schedule:{대학ID}:{학년도}:{일정ID}`) 기준 멱등 — 새 항목은 DRAFT(자동 승격 없음), 본문이 바뀐 항목만 내용 갱신+version 증가(승격 상태 보존), 같으면 그대로 둔다. **백그라운드 작업**(2026-11): 응답은 즉시 `202 {status:"STARTED", running, lastRun}`, 이미 실행 중이면 `409 {status:"ALREADY_RUNNING"}`. 결과는 `GET /api/admin/admissions/knowledge/build/status` → `{running, lastRun:{result:RUNNING|COMPLETED|ERROR, startedAt, finishedAt, created, updated, unchanged, error}}`(메모리 기준, 재시작 시 사라짐 — 생성은 멱등이라 다시 실행해도 된다). 관리자 화면은 3초마다 상태를 확인해 결과를 보여 준다(이전에는 동기 실행이라 5분을 넘기면 504).
 - `POST /api/admin/admissions/knowledge/reindex`: ADMIN 전용. 지식 항목 임베딩(문서 모드 `task=document`, 768차원, L2 정규화 후 저장). body `{mode?:"MISSING"|"ALL"|"ITEM", knowledgeId?}`. 재색인·진행률·검색 인덱스 모두 `prior:` 항목은 제외한다(2026-11). **MISSING(기본: ACTIVE 중 현재 모델 버전 임베딩이 없는 항목만)·ALL은 백그라운드 잡**으로 실행한다 — 응답은 즉시 `202`(`status:"STARTED"`) + 현재 진행 상태(아래 status 응답과 동일, `mode` 포함), 이미 실행 중이면 `409`(`status:"ALREADY_RUNNING"`, 새로 시작하지 않음), 대상이 없으면 `200`(`NOTHING_TO_DO`). ITEM은 동기 실행(기존 응답 `{mode, requested, embedded, skipped, failed, failures[], vectorIndexSize, status}`, `knowledgeId` 필수·아니면 `400`). mode 값이 잘못되면 `400`. 항목마다 즉시 커밋하고 `(knowledge_id, model_version)` upsert라 재실행·중단·앱 재시작 후에도 완료분은 유지되고 중복 행이 생기지 않는다. 재시도는 MISSING 재실행(실패·미완료 항목만 대상). 일시 장애(503·타임아웃·연결 오류)는 항목당 `app.admissions.embedding.index-retries`회 backoff 재시도하며 질문용 서킷브레이커와는 분리되어 있다(재색인 타임아웃 `index-timeout-ms`, 항목 간 쉼 `index-pause-ms`).
+- `POST /api/admin/admissions/retrieval-check`: ADMIN 전용 근거 검색 시험(2026-12). body `{questions:[질문, …](1~100개), academicYear?}`. 질문마다 코디 `admissions_search`와 같은 `AdmissionsChatService.retrieve`를 불러 `{count, results:[{index, question, ok, message, academicYear, evidence, notes, sources}]}`를 돌려준다. LLM 호출·상담 기록·DB 변경 없음(질문 임베딩 호출은 검색과 같음). 질문이 없거나 100개 초과면 400. 평가 문항(eval_2028 등)으로 자료 적재 전후 검색 품질을 비교할 때 쓴다.
 - `GET /api/admin/admissions/knowledge/reindex/status`: ADMIN 전용. `{total, done, missing, indexSize, indexReady, running, cancelRequested, lastRun}` — total/done/missing은 DB 기준(ACTIVE 항목 vs 현재 모델 버전 임베딩; 앱 재시작 후에도 유지), running/lastRun(`mode,result:RUNNING|COMPLETED|CANCELLED|ERROR,startedAt,finishedAt,total,processed,embedded,failed,currentId,failures:{knowledgeId:사유}`)은 메모리 기준(재시작 시 `lastRun=null`, 실패 사유는 로그 `admissions reindex item failed`에도 남는다).
 - `POST /api/admin/admissions/knowledge/reindex/cancel`: ADMIN 전용. 실행 중인 재색인에 중단을 요청한다(현재 항목까지 마치고 멈춤). 응답 `{cancelRequested:boolean}`.
 - 학과·전형·일정의 연결 원문 및 연결된 지식 원문도 ACTIVE·동일 학년도여야 답변 근거로 검색한다. DRAFT·REVIEW 제외, 테스트 시드 자동 적재 없음.
@@ -5240,9 +5259,10 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
   - `f2r_lecture_conti_read {jobId}` → 최신 `scenes`·`contiVersion`과 버전별 저장 기록 `history[{at, message}]`.
   - `f2r_lecture_status {jobId}` → `{status, contiVersion, lengthSec, (완료 시) result, (실패 시) error}`.
   - `f2r_lecture_order {jobId, confirm_token?}` (쓰기) → `confirm_token` 없이 부르면 `{needsConfirm:true, confirm_token(=현재 콘티 plan_hash), summary{lengthSec, lectureMinutes, estimatedCostWon, note, quota}}`(상태 그대로). `quota`는 이번 달 한도 현황 `{limitMinutes(0이면 무제한), usedMinutes, remainingMinutes, unlimited}`. 같은 토큰으로 다시 부르면 인강 작업 행과 학원의 월 카운터 행을 잠근 뒤, 같은 트랜잭션에서 **학원별 월 한도**를 검사해 통과 시 예상 길이를 예약(`reserved_qty`)하고 `approved`로 넘긴다. 이번 달 확정+예약이 한도를 넘으면 승인을 거절한다(상태 `conti` 유지). 콘티가 그사이 바뀌면 토큰이 달라 거절(재확인). 한도는 `academies.lecture_minute_limit`(분, null이면 설정 `codi.lecture.default-monthly-minute-limit` 기본 60분, 0 이하면 무제한, F2R 내부 academy_id=0은 항상 무제한). 요금(estimatedCostWon)은 예상 원가 표시(분당 약 110원, (가) 칠판형)이며 실제 청구는 요금제로 한다.
-  - `f2r_lecture_claim {jobId, worker?, session?}` (쓰기, F2R 관리자) → `approved` → `running`. 응답에 `scenes`(렌더할 콘티) 포함.
+  - `f2r_lecture_claim {jobId, worker?, session?}` (쓰기, F2R 관리자) → `approved` → `running`. 응답에 `scenes`(렌더할 콘티) 포함. MCP 연결에서 부르면 1회용 `upload_session`도 준다(이 연결·세션만 완성 파일을 올릴 수 있음, `coord_jobs.factory_upload_claim_hash`).
+  - `f2r_lecture_upload_begin {jobId, filename(.mp4), label?, upload_session}` (쓰기, F2R 관리자·렌더 세션 전용) → `running` 인강만. `f2r_pc_task_upload_begin`과 같은 1회용 티켓(10분, `/mcp/factory/uploads`)을 발급하고 응답 형식도 같다. 인강은 `mp4`(`ftyp` 서명 확인, 50 MiB 이하)만 받는다. 올린 파일은 `coord_job_files`에 남고 `https://feel2real.co.kr/factory/files/{fileId}`로 요청자·같은 학원 원장·관리자가 내려받는다(Studio 링크는 학원 원장이 열 수 없어 쓰지 않는다).
   - `f2r_lecture_progress {jobId, percent?(0~100), note?}` (쓰기, F2R 관리자) → 진행률 기록(상태 불변).
-  - `f2r_lecture_finish {jobId, outcome(DONE 기본·FAILED), summary, actualSeconds, downloads[{label,url}]}` (쓰기, F2R 관리자) → `running` → `completed`/`failed`. DONE은 `downloads`(`https://feel2real.co.kr/` 링크, 최대 10개)와 `actualSeconds`(1~86400) 필요. 완료 시 요청자 이메일(`deliverTo`·없으면 계정)로 `FactoryResultMailer`가 링크를 보내고 `CodiProductionUsage.recordLectureCompletion`으로 사용량(LECTURE_MINUTE, 초 단위)을 확정(`confirmed_qty`)하며 승인 때 잡아둔 예약(`reserved_qty`)을 환원한다. FAILED는 `summary`에 사유만(요금 차감 없음)이고 예약을 환원한다.
+  - `f2r_lecture_finish {jobId, outcome(DONE 기본·FAILED), summary, actualSeconds, downloads[{label,url}]}` (쓰기, F2R 관리자) → `running` → `completed`/`failed`. DONE은 `downloads`(`https://feel2real.co.kr/` 링크, 최대 10개) 중 **이 인강에 `f2r_lecture_upload_begin`으로 올린 `/factory/files/{fileId}` 링크가 하나 이상**(다른 작업 파일은 거부)과 `actualSeconds`(1~86400) 필요. 완료 시 요청자 이메일(`deliverTo`·없으면 계정)로 `FactoryResultMailer`가 링크를 보내고 `CodiProductionUsage.recordLectureCompletion`으로 사용량(LECTURE_MINUTE, 초 단위)을 확정(`confirmed_qty`)하며 승인 때 잡아둔 예약(`reserved_qty`)을 환원한다. FAILED는 `summary`에 사유만(요금 차감 없음)이고 예약을 환원한다.
   - `f2r_lecture_cancel {jobId}` (쓰기) → `conti`·`approved`만 `cancelled`로 소프트 취소. `approved`였으면 예약(`reserved_qty`)을 환원한다. 렌더 중·완료는 취소하지 않는다(물리 삭제 없음).
 
 운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 스테이징 설정은 [코디 시험 서비스](../ops/codi-staging/README.md)를 참조한다.
@@ -5706,6 +5726,10 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - **TESTPREP 현황 (2026-12-01)**: `testprep_overview {days?(1~365, 기본 14)}` (읽기, 관리자만) → `{totalExams, totalQuestions, kinds[{kind, publishedExams, otherExams, questions, taskTypes{type:count}}], recentDays, recentCount, recent[{examCode,title,kind,status,questions,taskTypes,createdOn}](최대 30)}`. 지문·선지·정답은 읽지 않는다(`TpQuestionRepository.countByExamAndTaskType`).
 - **장부 요약 수집 상태 (2026-12-01)**: `f2r_ledger_summary` 결과에 `collection[{label, statusText, collectedOn?, latestTxnDate?}]`(사업체 수집 점검)와 `updateNote`(장부는 원장이 사이트에 직접 로그인해 수집해야 업데이트됨)를 붙인다. ADMIN에는 기간 안에 저장됐지만 유효 분개(POSTED)가 없는 거래가 있을 때 `unposted{count, total, message}`도 붙인다(관리 화면으로 넣고 아직 분개하지 않은 거래가 손익에서 빠졌음을 알림, `EasyTransactionRepository.unpostedSummary`).
 - **장부 화면 기준 숫자 (2026-12-02)**: `f2r_ledger_summary`에 `dashboard{months, income, expense, profit, message}`를 붙인다. 학원 장부 대시보드(`/api/admin/easy/workspace/monthly`, `EasyLedgerService.summary`)와 같은 계산이고, from·to가 걸친 달 전체를 더한다(최대 25개월). TUTOR에게는 화면 기준 숫자만 반환하고 ADMIN의 `revenue`·`expense`는 「분개를 마친 금액」으로 구분한다. 원장 지적: 코디 매출이 화면 7,705,000원과 다르게 6백만 원대로 나왔다.
+- **학생 검색 받아쓰기 보정 (2026-12-02)**: `f2r_student_search`에 같은 이름(공백 무시 포함)이 없으면, 글자 수와 성이 같고 한글 자모 차이가 글자당 1개·합계 2개 이하인 학생을 비슷한 순으로 돌려준다. 결과에 `similarName:true`, `heardAs`(받아쓴 이름)와 「○○ 학생 맞나요?」 한 번 확인 안내가 붙는다. 코디는 확인 후 그 studentId로 바로 기록하고, 이름 수정·메모·동일인 처리는 하지 않는다(예: 전동혜→전동해, 김지오→김지호).
+- **채점 정답 자동 찾기 (2026-12-02)**: 서버 안내문과 `f2r_naesin_answer_key` 설명이 바뀌었다. 정답지 사진이 없으면 묻지 않고 먼저 디지털 내신문제 정답과 내신 Wiki에서 정답을 찾아 채점하고 출처를 밝힌다. 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의 후 풀어서 채점한다(「Claude 풀이 기준」, 불확실 문항은 「확인 필요」).
+- **개인지출 전환 시 분개 취소 (2026-12-02)**: 세무구분 지정으로 손익 제외 여부가 바뀌면(예: 분개된 지출을 NOT_EXPENSE 개인지출로) `EasyJournalService.repost`로 기존 분개를 void하고, 손익 제외 거래는 새 분개를 만들지 않는다. 되돌리면 다시 분개한다. REVIEW_REQUIRED로 되돌릴 때는 분개를 건드리지 않는다. 원장 지적: 분개된 11/1 55만 원 개인지출이 분개 손익에 남았다.
+- **장부 거래로 본 수집 상태 (2026-12-02)**: 직접 로그인 수집 기록이 없어도 장부에 들어온 거래로 「카드 사용(비용)」(신용카드 증빙 또는 결제수단에 「카드」)과 「은행 입출금」(결제수단에 「계좌·이체·은행」)을 마지막 저장일·마지막 거래일로 표시한다. 파일로 넣은 경우와 대화로 등록한 경우를 모두 포함한다(`EasyTransactionRepository.latestImportedCardPurchase`·`latestImportedBankAccount`).
 - **수집 상태 보정 (2026-12-02)**: 마지막 수집 실행이 전부 중복이라 원본이 없어도, 그 연결의 가장 최근 원본으로 기관·자료 종류를 읽어 「한 번도 안 넣음」으로 보이지 않게 한다(`EasyCollectionFreshnessService`).
 - **장부 카드 리소스 추가**: `f2r_ledger_summary`의 `_meta.ui.resourceUri`는 `ui://f2r-codi/ledger-summary`를 가리킨다. `resources/read`는 `text/html;profile=mcp-app` 읽기 전용 카드 템플릿을 반환한다. 기존 텍스트 결과를 카드와 일반 클라이언트에서 함께 사용한다.
 - **코디 카드 리소스 추가**: `f2r_attendance_mark` → `attendance`, `f2r_student_change` → `student-registration`, `f2r_grading_save`·`f2r_student_book` → `grading`, `testprep_overview` → `testprep`, `f2r_pc_task_list` → `production`, `academy_homepage_read`·`academy_homepage_publish` → `homepage` (`ui://f2r-codi/` 아래). 카드 전용 표시 정보는 응답 `_meta["f2r/card"]`에 추가한다. `_meta["f2r/mascot"]`은 도구 결과에 맞는 몸짓 한 가지의 반복·정지 WebP를 인라인으로 전달한다. 링크는 사용자 클릭 시 호스트에 열기를 요청하며 기록·게시 도구 호출은 기존 대화에서 처리한다.

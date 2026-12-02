@@ -10,7 +10,7 @@
     return [
       '[' + read('invite-business') + '] ' + intro + ' 아래 링크를 누르면 바로 들어갈 수 있어요.',
       "처음 한 번 '홈 화면에 추가'를 해 두면 다음 시험부터는 아이콘만 누르면 됩니다.",
-      '이 링크는 본인 전용이니 다른 사람과 나누지 마세요.',
+      '7일 안에 한 번 눌러 주세요. 이 링크는 본인 전용입니다.',
       read('invite-exam'),
       read('invite-close')
     ].filter(Boolean).join('\n');

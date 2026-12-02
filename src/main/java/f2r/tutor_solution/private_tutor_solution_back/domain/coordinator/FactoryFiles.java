@@ -35,7 +35,12 @@ public class FactoryFiles {
   public static final long MAX_BYTES = 50L * 1024 * 1024;
   public static final String DOWNLOAD_PATH = "/factory/files/";
   private static final Map<String, String> TYPES = Map.of(
-      "pdf", "application/pdf", "html", "text/html", "hwpx", "application/hwp+zip", "zip", "application/zip");
+      "pdf", "application/pdf", "html", "text/html", "hwpx", "application/hwp+zip", "zip", "application/zip",
+      "mp4", "video/mp4");
+  /** 작업 종류별로 올릴 수 있는 확장자. 인강(LECTURE)은 완성 mp4만, 문제제작(PC_TASK)은 문서·압축만. */
+  private static final Map<String, java.util.Set<String>> KIND_TYPES = Map.of(
+      CoordPcTaskService.KIND, java.util.Set.of("pdf", "html", "hwpx", "zip"),
+      CoordLectureService.KIND, java.util.Set.of("mp4"));
 
   private final JdbcTemplate jdbc;
   private final CoordJobRepository jobs;
@@ -43,7 +48,7 @@ public class FactoryFiles {
   private final FileStorage storage;
   private final PlatformTransactionManager transactions;
 
-  public record Upload(String jobId, String claimHash, String filename, String label) {}
+  public record Upload(String kind, String jobId, String claimHash, String filename, String label) {}
   public record Link(String fileId, String filename, String label) {
     public String path() { return DOWNLOAD_PATH + fileId; }
     public String url() { return "https://feel2real.co.kr" + path(); }
@@ -51,17 +56,21 @@ public class FactoryFiles {
   record Download(String filename, String contentType, long size, InputStream stream) {}
 
   public static Upload prepare(String jobId, String claimHash, String original, String label) {
+    return prepare(CoordPcTaskService.KIND, jobId, claimHash, original, label);
+  }
+
+  public static Upload prepare(String kind, String jobId, String claimHash, String original, String label) {
     String filename = original == null ? "" : original.strip();
     if (filename.length() > 180 || filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0
         || filename.codePoints().anyMatch(Character::isISOControl) || filename.lastIndexOf('.') <= 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_filename");
     }
-    if (!TYPES.containsKey(extension(filename))) throw unsupported();
+    if (!KIND_TYPES.getOrDefault(kind, java.util.Set.of()).contains(extension(filename))) throw unsupported();
     String display = label == null || label.isBlank() ? filename : label.strip();
     if (display.codePoints().anyMatch(Character::isISOControl)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_label");
     }
-    return new Upload(jobId, claimHash, filename, display.substring(0, display.offsetByCodePoints(0,
+    return new Upload(kind, jobId, claimHash, filename, display.substring(0, display.offsetByCodePoints(0,
         Math.min(60, display.codePointCount(0, display.length())))));
   }
 
@@ -82,7 +91,7 @@ public class FactoryFiles {
           }
         });
         cleanupRegistered.set(true);
-        CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), CoordPcTaskService.KIND)
+        CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), upload.kind())
             .orElseThrow(FactoryFiles::claimClosed);
         if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash())) {
           throw claimClosed();
@@ -166,6 +175,14 @@ public class FactoryFiles {
 
   public static void validateSignature(Path file, String filename) throws IOException {
     String extension = extension(filename);
+    if ("mp4".equals(extension)) {
+      // ISO BMFF: 4바이트 크기 뒤에 "ftyp" 상자가 와야 한다.
+      try (var in = Files.newInputStream(file)) {
+        byte[] head = in.readNBytes(8);
+        if (head.length < 8 || !"ftyp".equals(new String(head, 4, 4, StandardCharsets.US_ASCII))) throw unsupported();
+      }
+      return;
+    }
     try {
       // Studio handles PDF/ZIP signatures and validates the entire HTML file as UTF-8.
       StudioService.validateType(file, "hwpx".equals(extension) ? "zip" : extension);

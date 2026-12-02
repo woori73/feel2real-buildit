@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { preview, signInForPreview } = require('./home-admin-preview.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -101,7 +102,8 @@ test.describe('isolated approved Studio trailer — synthetic MP4, never the pro
           return route.continue();
         });
         const page = await context.newPage();
-        await page.goto('/#ai-content');
+        await signInForPreview(page.request);
+        await page.goto(preview + '#ai-content');
         const video = page.locator('#homeAgentTrailer');
         await expect(video).toHaveAttribute('src', bundled);
         await expect(page.locator('#homeAgentTrailerPending')).toHaveCount(0);
@@ -122,11 +124,12 @@ test.describe('isolated approved Studio trailer — synthetic MP4, never the pro
     });
   }
 
-  test('approval revocation denies the Studio alias while the homepage keeps the bundled final trailer', async ({ request }) => {
+  test('approval revocation denies the Studio alias while the admin preview keeps the bundled final trailer', async ({ request }) => {
     try {
       sql(`UPDATE studio_items SET approved_id=NULL WHERE project_id='ai-agent-part1' AND item_key='${item}';`);
       expect((await request.get(url)).status()).toBe(404);
-      const html = await (await request.get('/')).text();
+      await signInForPreview(request);
+      const html = await (await request.get(preview)).text();
       expect(html).toContain(`src="${bundled}"`);
       expect(html).not.toContain(url);
       expect(html).not.toContain('id="homeAgentTrailerPending"');

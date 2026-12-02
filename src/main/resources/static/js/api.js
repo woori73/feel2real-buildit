@@ -27,7 +27,7 @@
   }
 
   function dashboardPathForRole(role) {
-    if (role === 'STUDENT') return '/stdt_dashboard';
+    if (role === 'STUDENT') return '/learn';
     if (role === 'ADMIN') return '/admin/students';
     return '/tutor/academy';
   }

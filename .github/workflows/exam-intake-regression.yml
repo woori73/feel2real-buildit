@@ -15,6 +15,9 @@ on:
       - 'scripts/operations/*exam*'
       - 'scripts/test/prepare-exam-adapters.py'
       - 'src/main/resources/templates/public/landing.html'
+      - 'src/main/resources/templates/public/landing_codi.html'
+      - 'src/main/resources/templates/public/codi_consult.html'
+      - 'e2e/unified-assistant/home-public-access.spec.js'
       - '.github/workflows/exam-intake-regression.yml'
 permissions:
   contents: read
@@ -93,6 +96,13 @@ jobs:
           export CHROMIUM_PATH="$(node -e 'process.stdout.write(require("@playwright/test").chromium.executablePath())')"
           export INTAKE_ADAPTERS_BASE=http://localhost:8094
           e2e/unified-assistant/node_modules/.bin/playwright test --config e2e/exam-intake/playwright.config.cjs
+      - name: Public homepage mobile navigation and login
+        working-directory: e2e/unified-assistant
+        env:
+          F2R_E2E_BASE_URL: http://localhost:8091
+        run: |
+          export CHROMIUM_PATH="$(node -e 'process.stdout.write(require("@playwright/test").chromium.executablePath())')"
+          npx playwright test home-public-access.spec.js --reporter=list
       - name: Preserve synthetic evidence, excluding cookies/tokens/traces/private uploads
         if: always()
         uses: actions/upload-artifact@v4

@@ -399,7 +399,7 @@ class EasyLedgerServiceTest {
   }
 
   @Test
-  @DisplayName("세무구분 지정 — 거래·분개 불변, TAX_CLASS 로그만 남긴다")
+  @DisplayName("세무구분 지정 — 거래 불변, TAX_CLASS 로그, 개인지출(손익 제외)로 바뀌면 재분개로 기존 분개를 취소한다")
   void assignTaxClassification_keepsTxnAndJournal_logsCorrection() {
     EasyTransaction stored = EasyTransaction.builder()
         .business(academy).occurredOn(LocalDate.of(2026, 9, 3))
@@ -429,9 +429,47 @@ class EasyLedgerServiceTest {
         .contains("\"sourceRef\":\"kb-card-202609-upload.csv#run:1#row-3\"")
         .contains("\"amount\":2500");
     assertThat(after.getValue()).contains("\"taxClassification\":\"NOT_EXPENSE\"");
-    // 분개는 다시 쓰지 않는다.
-    verify(journalService, never()).repost(any());
+    // 손익 제외로 바뀌었으므로 재분개(기존 분개 void, 새 분개 없음 — EasyJournalService.repost). 삭제용 voidFor는 쓰지 않는다.
+    verify(journalService).repost(stored);
     verify(journalService, never()).voidFor(any());
+  }
+
+  @Test
+  @DisplayName("given 이미 개인지출인 거래 when 같은 손익 제외 구분으로 다시 지정 then 재분개하지 않는다")
+  void assignTaxClassification_sameExclusion_noRepost() {
+    // given
+    EasyTransaction stored = EasyTransaction.builder()
+        .business(academy).occurredOn(LocalDate.of(2026, 11, 1))
+        .direction(EasyTxnDirection.EXPENSE).amount(550000L).category("미분류")
+        .taxClassification(f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification.NOT_EXPENSE)
+        .build();
+    ReflectionTestUtils.setField(stored, "txnId", 801L);
+    when(txnRepository.findById(801L)).thenReturn(Optional.of(stored));
+
+    // when
+    service.assignTaxClassification(801L, new EasyTaxClassificationRequest("NOT_EXPENSE"));
+
+    // then
+    verify(journalService, never()).repost(any());
+  }
+
+  @Test
+  @DisplayName("given 개인지출 거래 when 필요경비 후보로 되돌림 then 다시 분개한다")
+  void assignTaxClassification_backToExpense_reposts() {
+    // given
+    EasyTransaction stored = EasyTransaction.builder()
+        .business(academy).occurredOn(LocalDate.of(2026, 11, 1))
+        .direction(EasyTxnDirection.EXPENSE).amount(550000L).category("접대비")
+        .taxClassification(f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification.NOT_EXPENSE)
+        .build();
+    ReflectionTestUtils.setField(stored, "txnId", 802L);
+    when(txnRepository.findById(802L)).thenReturn(Optional.of(stored));
+
+    // when
+    service.assignTaxClassification(802L, new EasyTaxClassificationRequest("EXPENSE_DEDUCTIBLE_CANDIDATE"));
+
+    // then
+    verify(journalService).repost(stored);
   }
 
   @Test

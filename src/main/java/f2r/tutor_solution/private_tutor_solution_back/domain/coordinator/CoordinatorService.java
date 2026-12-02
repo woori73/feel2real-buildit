@@ -181,7 +181,7 @@ public class CoordinatorService {
   private static String inviteSummary(StudentInvites.Counts counts, StudentInvites.Mode mode) {
     return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
         + "명 · 앱 사용 중 " + counts.skippedActive() + "명"
-        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 기존 링크와 코드가 끊깁니다." : "");
+        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 이전 미사용 링크가 만료됩니다." : "");
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -261,8 +261,16 @@ public class CoordinatorService {
   Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
-    List<StudentOverviewRow> matching = attendance.studentOverview(bid).stream()
+    List<StudentOverviewRow> all = attendance.studentOverview(bid);
+    List<StudentOverviewRow> matching = all.stream()
         .filter(r -> r.name() != null && compact(r.name()).contains(compact(q))).toList();
+    // 같은 이름이 없으면 말로 할 때 생기는 받아쓰기 오류(전동혜→전동해, 김지오→김지호)를 감안해 비슷한 이름을 찾는다(원장 지시 2026-12-02).
+    boolean similar = false;
+    if (matching.isEmpty()) {
+      matching = all.stream().filter(r -> r.name() != null && soundsAlike(r.name(), q))
+          .sorted(java.util.Comparator.comparingInt(r -> jamoDistance(compact(r.name()), compact(q)))).toList();
+      similar = !matching.isEmpty();
+    }
     var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList(), linkedOnly);
     var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
     long exact = rows.stream().filter(r -> compact(r.name()).equals(compact(q))).count();
@@ -283,7 +291,15 @@ public class CoordinatorService {
     out.put("businessId", bid);
     out.put("matches", matches);
     out.put("duplicateName", exact > 1 || (exact == 0 && rows.size() > 1));
-    out.put("note", "이름은 가려서 보여 줍니다. 여러 명이면 학년·반을 사용자에게 보여 주고 고르게 하세요.");
+    if (similar && !matches.isEmpty()) {
+      out.put("similarName", true);
+      out.put("heardAs", q);
+      out.put("note", "정확히 같은 이름은 없고 비슷한 이름을 찾았습니다(말로 할 때 받아쓰기가 틀렸을 수 있음). 「" + matches.get(0).get("displayName")
+          + " 학생 맞나요?」라고 한 번만 묻고, 맞다고 하면 그 studentId로 바로 기록하세요. 학생 이름을 고치거나 메모·동일인 처리를 하지 마세요."
+          + " 여러 명이면 학년·반을 보여 주고 고르게 하세요.");
+    } else {
+      out.put("note", "이름은 가려서 보여 줍니다. 여러 명이면 학년·반을 사용자에게 보여 주고 고르게 하세요.");
+    }
     return out;
   }
 
@@ -1059,6 +1075,37 @@ public class CoordinatorService {
   }
 
   /** 음성 입력은 이름을 띄어 쓰기 쉽다(「시험 학생」·「정 승원」) — 학생 찾기는 공백을 무시하고 비교한다. */
+  /** 받아쓰기 오류로 볼 만큼 비슷한가: 글자 수가 같고(공백 무시) 한글 자모 차이가 글자당 1개, 합쳐 2개 이하. 성(첫 글자)은 같아야 한다. */
+  static boolean soundsAlike(String name, String heard) {
+    String a = compact(name);
+    String b = compact(heard);
+    if (a.isEmpty() || a.length() != b.length() || a.length() < 2 || a.charAt(0) != b.charAt(0)) return false;
+    int total = 0;
+    for (int i = 0; i < a.length(); i++) {
+      int d = jamoDistance(String.valueOf(a.charAt(i)), String.valueOf(b.charAt(i)));
+      if (d > 1) return false;
+      total += d;
+    }
+    return total >= 1 && total <= 2;
+  }
+
+  /** 한글 음절을 초성·중성·종성으로 나눠 위치별로 다른 개수. 한글이 아닌 글자는 같으면 0, 다르면 3. */
+  static int jamoDistance(String a, String b) {
+    if (a.length() != b.length()) return Integer.MAX_VALUE / 2;
+    int d = 0;
+    for (int i = 0; i < a.length(); i++) {
+      char x = a.charAt(i);
+      char y = b.charAt(i);
+      if (x == y) continue;
+      if (x < 0xAC00 || x > 0xD7A3 || y < 0xAC00 || y > 0xD7A3) { d += 3; continue; }
+      int ox = x - 0xAC00, oy = y - 0xAC00;
+      if (ox / 588 != oy / 588) d++;
+      if (ox % 588 / 28 != oy % 588 / 28) d++;
+      if (ox % 28 != oy % 28) d++;
+    }
+    return d;
+  }
+
   static String compact(String text) {
     return text == null ? "" : text.replaceAll("\\s+", "");
   }

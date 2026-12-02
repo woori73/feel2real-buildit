@@ -112,9 +112,11 @@ public class StudentInvites {
   private Receipt create(AuthenticatedPrincipal principal, Long businessId, List<Long> ids, Mode mode,
       ExamAssignments.Status assignment) {
     String batchId = UUID.randomUUID().toString();
-    LocalDateTime expiresAt = LocalDateTime.now(clock).plusHours(24);
+    LocalDateTime now = LocalDateTime.now(clock);
+    LocalDateTime expiresAt = now.plusHours(24);
     batches.saveAndFlush(new StudentInviteBatch(batchId, businessId, assignment == null ? null : assignment.assignmentId(),
-        assignment == null ? null : assignment.examTitle(), assignment == null ? null : assignment.closesAt(), expiresAt));
+        assignment == null ? null : assignment.examTitle(), assignment == null ? null : assignment.closesAt(),
+        expiresAt, now.plusDays(7)));
     List<StudentInviteLink> issued = new ArrayList<>();
     int skipped = 0;
     for (Long id : ids) {
@@ -126,11 +128,12 @@ public class StudentInvites {
         skipped++;
         continue;
       }
-      if (mode == Mode.REISSUE || active.isEmpty()) {
+      if (active.isEmpty()) {
         codes.issue(businessId, id, principal.userId());
         active = codes.activeCode(businessId, id);
       }
-      // Existing unused codes can be invited without recovering or replacing the original app code.
+      // A new invite replaces only prior unused links for this academy and student.
+      links.expirePrevious(businessId, id, Status.EXPIRED);
       String token = newToken();
       issued.add(new StudentInviteLink(batchId, id, masked, mode == Mode.REISSUE ? Status.REISSUED : Status.NEW,
           active.orElseThrow().getCodeId(), StudentAppCodeService.hash(token), cipher.encrypt(token, batchId, id)));
@@ -141,11 +144,22 @@ public class StudentInvites {
         expiresAt.atOffset(ZoneOffset.UTC).toString());
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Optional<StudentAppCode> redeem(String code) {
     if (code == null || !TOKEN.matcher(code).matches()) return Optional.empty();
-    return links.findByTokenHash(StudentAppCodeService.hash(code))
-        .flatMap(link -> codes.activeSession(link.getCodeId(), link.getStudentId()));
+    String hash = StudentAppCodeService.hash(code);
+    var link = links.findByTokenHash(hash).orElse(null);
+    if (link == null) return Optional.empty();
+
+    // Keep the student → link lock order used by issuance. The conditional update arbitrates concurrent redemptions.
+    Long studentId = link.getStudentId();
+    if (students.findLockedByStudentId(studentId).filter(s -> s.getStatus() == EasyStudentStatus.ENROLLED).isEmpty()) {
+      return Optional.empty();
+    }
+    var active = codes.activeSession(link.getCodeId(), studentId);
+    if (active.isEmpty() || links.consume(hash, Status.USED, LocalDateTime.now(clock)) == 0) return Optional.empty();
+    codes.markFirstUse(link.getCodeId(), studentId);
+    return active;
   }
 
   @Transactional
@@ -173,18 +187,26 @@ public class StudentInvites {
   }
 
   private CardRow cardRow(StudentInviteLink link, boolean expired) {
-    if (link.getStatus() == Status.ACTIVE) return new CardRow(link.getMaskedName(), "ACTIVE", null);
-    if (expired || link.getEncryptedToken() == null || codes.activeSession(link.getCodeId(), link.getStudentId()).isEmpty()) {
-      return new CardRow(link.getMaskedName(), "EXPIRED", null);
+    if (link.getStatus() == Status.ACTIVE || link.getStatus() == Status.USED) {
+      return new CardRow(link.getMaskedName(), link.getStatus().name(), null);
     }
-    String token = cipher.decrypt(link.getEncryptedToken(), link.getBatchId(), link.getStudentId());
-    return new CardRow(link.getMaskedName(), link.getStatus().name(), "/s/" + token);
+    if (!expired && link.getEncryptedToken() != null && codes.activeSession(link.getCodeId(), link.getStudentId()).isPresent()) {
+      try {
+        String token = cipher.decrypt(link.getEncryptedToken(), link.getBatchId(), link.getStudentId());
+        return new CardRow(link.getMaskedName(), link.getStatus().name(), "/s/" + token);
+      } catch (IllegalStateException e) {
+        // Key rotation or damaged ciphertext affects only this row.
+      }
+    }
+    return new CardRow(link.getMaskedName(), "EXPIRED", null);
   }
 
   @Scheduled(fixedDelay = 60_000)
   @Transactional
   public void purgeExpired() {
-    links.clearExpired(LocalDateTime.now(clock));
+    LocalDateTime now = LocalDateTime.now(clock);
+    links.clearExpired(now);
+    links.expireLinks(Status.EXPIRED, now);
   }
 
   private List<Long> targets(Long businessId, Long classId, List<Long> studentIds) {

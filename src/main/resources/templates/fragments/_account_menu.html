@@ -12,13 +12,23 @@
     <a class="auth-action auth-action-signup btn-signup" href="/register" data-auth-signup>회원가입</a>
   </div>
 
-  <div class="account-menu" data-account-menu hidden>
+  <div class="account-menu" data-account-menu th:attr="data-home-account=${homeAccountLinks == true}" hidden>
     <button class="account-menu-trigger" type="button" aria-label="계정 메뉴 열기" aria-haspopup="true" aria-expanded="false" data-account-menu-trigger>
       <span class="account-menu-icon" aria-hidden="true">👤</span>
     </button>
     <div class="account-menu-panel" role="menu" data-account-menu-panel hidden>
       <a class="account-menu-item" role="menuitem" data-account-home
          th:href="${defaultHomeHref}" th:text="${defaultHomeLabel}">내 대시보드</a>
+      <th:block th:if="${homeAccountLinks == true}">
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN TUTOR" href="/dashboard" hidden>학원 대시보드</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN TUTOR" href="/ledger" hidden>장부</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN TUTOR" href="/builder" hidden>홈페이지 편집</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN" href="/admin/hub" hidden>관리자 콘솔</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN" href="/wiki" hidden>Wiki</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN" href="/chart" hidden>BuildIt Chart</a>
+        <a class="account-menu-item" role="menuitem" data-account-roles="ADMIN" href="/admissions/guide" hidden>웹 입시상담</a>
+        <a class="account-menu-item" role="menuitem" data-studio-entry href="/ai-agent-studio" hidden>AI AGENT 제작협업실</a>
+      </th:block>
       <a class="account-menu-item" role="menuitem" href="/my/profile">프로필</a>
       <a th:if="${googleSignup == true}" class="account-menu-item" role="menuitem" href="/auth/google/login">Google 계정 연결</a>
       <button class="account-menu-item account-menu-logout" role="menuitem" type="button" data-account-logout>로그아웃</button>

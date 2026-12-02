@@ -135,8 +135,9 @@ public class McpGateway {
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
       "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
-      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_finish",
-      "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
+      "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
+      "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
@@ -150,6 +151,18 @@ public class McpGateway {
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
+
+  /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
+  private Map<String, Object> uploadTicket(McpOAuth.Identity identity, FactoryFiles.Upload upload) {
+    String ticket = factoryUploadTickets.getObject().issue(identity, upload);
+    String url = oauth.base() + FactoryUploadController.PATH;
+    String header = FactoryUploadController.TICKET_HEADER;
+    return Map.of("upload_url", url, "ticket_header", header, "ticket", ticket,
+        "max_bytes", FactoryFiles.MAX_BYTES,
+        "expires_in_seconds", FactoryUploadTickets.TTL.toSeconds(),
+        "curl", "curl -sS -X POST '" + url + "' -H '" + header + ": " + ticket
+            + "' -H 'Content-Type: application/octet-stream' --data-binary '@LOCAL_FILE'");
+  }
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
@@ -691,7 +704,8 @@ public class McpGateway {
         List.of("studentId", "summary")));
     out.add(tool("f2r_naesin_answer_key",
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
-            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없을 때 내신 Wiki 자료와 함께 대조에 씁니다.",
+            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
+            + " 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의한 뒤 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
         Map.of("examCode", string(), "query", string()), List.of()));
     out.add(tool(ADMISSIONS_SEARCH,
         "입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"
@@ -765,8 +779,14 @@ public class McpGateway {
         Map.of("jobId", string(), "confirm_token", string()), List.of("jobId")));
     out.add(writeTool("f2r_lecture_claim",
         "(렌더 작업자·F2R 관리자 전용) 승인된 인강을 가져갑니다(approved → running). worker는 이 기기 이름, session은 렌더 세션 이름."
-            + " 결과의 scenes(콘티)대로 렌더한 뒤 f2r_lecture_finish로 완성 링크·실제 길이를 남깁니다.",
+            + " 결과의 scenes(콘티)대로 렌더한 뒤 upload_session으로 f2r_lecture_upload_begin → 완성 mp4 업로드 → f2r_lecture_finish로 완성 링크·실제 길이를 남깁니다.",
         Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_upload_begin",
+        "(렌더 작업자·F2R 관리자 전용) 가져간 인강의 완성 mp4(50 MiB 이하)를 F2R에 올릴 1회용 티켓을 발급합니다."
+            + " claim 응답의 upload_session을 쓰고, 티켓으로 올린 응답의 URL(https://feel2real.co.kr/factory/files/…)을 f2r_lecture_finish의 downloads에 넣으세요."
+            + " Studio 링크는 학원 원장이 열 수 없으니 쓰지 마세요.",
+        Map.of("jobId", string(), "filename", string(), "label", string(), "upload_session", string()),
+        List.of("jobId", "filename", "upload_session")));
     out.add(writeTool("f2r_lecture_progress",
         "(렌더 작업자·F2R 관리자 전용) 렌더 진행률 보고(기록만, 상태 안 바꿈). percent(0~100)·note.",
         Map.of("jobId", string(), "percent", integer(0, 100), "note", string()), List.of("jobId")));
@@ -851,7 +871,7 @@ public class McpGateway {
             "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
     out.add(writeTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
-            + " REISSUE는 기존 링크와 접속 코드를 끊습니다. 경고를 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
+            + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
             "studentIds", Map.of("type", "array", "items", positiveId()),
             "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
@@ -1141,7 +1161,15 @@ public class McpGateway {
               args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
           case "f2r_lecture_claim" -> lectures.getObject().claim(identity.principal(), text(args, "jobId"),
               args.hasNonNull("worker") ? text(args, "worker") : null,
-              args.hasNonNull("session") ? text(args, "session") : null);
+              args.hasNonNull("session") ? text(args, "session") : null, identity.grantId());
+          case "f2r_lecture_upload_begin" -> {
+            String jobId = text(args, "jobId");
+            String claim = lectures.getObject().authorizeUpload(identity.principal(), jobId, identity.grantId(),
+                text(args, "upload_session"));
+            yield uploadTicket(identity, FactoryFiles.prepare(
+                f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureService.KIND,
+                jobId, claim, text(args, "filename"), text(args, "label")));
+          }
           case "f2r_lecture_progress" -> lectures.getObject().progress(identity.principal(), text(args, "jobId"),
               args.hasNonNull("percent") ? args.get("percent").asInt() : null,
               args.hasNonNull("note") ? text(args, "note") : null);
@@ -1161,16 +1189,8 @@ public class McpGateway {
             String jobId = text(args, "jobId");
             String claim = pcTasks.getObject().authorizeFactoryUpload(identity.principal(), jobId, identity.grantId(),
                 text(args, "upload_session"));
-            var upload = FactoryFiles.prepare(
-                jobId, claim, text(args, "filename"), text(args, "label"));
-            String ticket = factoryUploadTickets.getObject().issue(identity, upload);
-            String url = oauth.base() + FactoryUploadController.PATH;
-            String header = FactoryUploadController.TICKET_HEADER;
-            yield Map.of("upload_url", url, "ticket_header", header, "ticket", ticket,
-                "max_bytes", FactoryFiles.MAX_BYTES,
-                "expires_in_seconds", FactoryUploadTickets.TTL.toSeconds(),
-                "curl", "curl -sS -X POST '" + url + "' -H '" + header + ": " + ticket
-                    + "' -H 'Content-Type: application/octet-stream' --data-binary '@LOCAL_FILE'");
+            yield uploadTicket(identity, FactoryFiles.prepare(
+                jobId, claim, text(args, "filename"), text(args, "label")));
           }
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_stage" -> pcTasks.getObject().stage(identity.principal(), text(args, "jobId"), args);

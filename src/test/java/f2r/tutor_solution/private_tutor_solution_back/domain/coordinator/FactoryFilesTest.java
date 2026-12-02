@@ -72,6 +72,37 @@ class FactoryFilesTest {
   }
 
   @Test
+  void givenLectureKind_whenPreparing_thenAllowsOnlyMp4() {
+    // given + when
+    var upload = FactoryFiles.prepare(CoordLectureService.KIND, "job", "claim", "관계대명사 인강.mp4", "인강");
+
+    // then
+    assertThat(upload.kind()).isEqualTo(CoordLectureService.KIND);
+    assertThatThrownBy(() -> FactoryFiles.prepare(CoordLectureService.KIND, "job", "claim", "sheet.pdf", null))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(415));
+  }
+
+  @Test
+  void givenPcTaskKind_whenPreparingMp4_thenRejectsIt() {
+    // given + when + then (문제제작 작업에는 영상을 올리지 않는다)
+    assertThatThrownBy(() -> FactoryFiles.prepare("job", "claim", "clip.mp4", null))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(415));
+  }
+
+  @Test
+  void givenMp4Header_whenValidating_thenAcceptsFtypAndRejectsOthers() throws Exception {
+    // given
+    byte[] mp4 = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 2, 0};
+    Path video = Files.write(dir.resolve("lecture.mp4"), mp4);
+    Path text = Files.writeString(dir.resolve("fake.mp4"), "not a video file");
+
+    // when + then
+    FactoryFiles.validateSignature(video, "lecture.mp4");
+    assertThatThrownBy(() -> FactoryFiles.validateSignature(text, "fake.mp4"))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(415));
+  }
+
+  @Test
   void givenEquivalentFactoryRoutes_whenFindingDownloadId_thenValidatesTheSameResource() {
     assertThat(FactoryFiles.downloadFileId(BASE + "/factory/files/" + ID + "?source=mail")).contains(ID);
     assertThat(FactoryFiles.downloadFileId(BASE + "//factory;v=1/%2e/files/" + ID)).contains(ID);
