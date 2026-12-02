@@ -59,21 +59,18 @@ class AdmissionsBrowserQaMySqlTest {
 
     @Test
     @Transactional
-    void anonymousCanChatButCannotReadAdminKnowledge() throws Exception {
-        // given: no authentication cookie; when: public chat and protected admin read.
-        assertChatAllowed(null);
-        // then: anonymous admin requests must fail authentication.
+    void givenAnonymous_whenCallingWebChatAndKnowledge_thenRequiresAuthentication() throws Exception {
+        mvc.perform(webChat()).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/admissions/knowledge").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     @Transactional
-    void ordinaryStudentCanChatButCannotReadAdminKnowledge() throws Exception {
+    void givenStudent_whenCallingWebChatAndKnowledge_thenIsForbidden() throws Exception {
         // given: a real signed STUDENT JWT, processed by the application's security filters.
         Cookie cookie = signedCookie(Role.STUDENT);
-        // when/then: public chat works, but the ADMIN API refuses the ordinary user.
-        assertChatAllowed(cookie);
+        mvc.perform(webChat().cookie(cookie)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/admissions/knowledge").cookie(cookie)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isForbidden());
@@ -83,7 +80,8 @@ class AdmissionsBrowserQaMySqlTest {
     @Transactional
     void adminCanChatAndReadAdminKnowledge() throws Exception {
         Cookie cookie = signedCookie(Role.ADMIN);
-        assertChatAllowed(cookie);
+        mvc.perform(webChat().cookie(cookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
         mvc.perform(get("/api/admin/admissions/knowledge").cookie(cookie)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content").isArray());
@@ -95,15 +93,12 @@ class AdmissionsBrowserQaMySqlTest {
         return new Cookie("ACCESS_TOKEN", tokenProvider.issue(user.getUserId(), user.getLoginId(), role.name()));
     }
 
-    private void assertChatAllowed(Cookie cookie) throws Exception {
-        var request = post("/api/admissions/chat").contentType(MediaType.APPLICATION_JSON)
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder webChat() {
+        return post("/api/admissions/chat").contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"message":"서울대 2027학년도 경영학과 모집 정보를 알려줘",
                          "academicYear":2027,"student":{"grade":"고3"}}
                         """);
-        if (cookie != null) request.cookie(cookie);
-        mvc.perform(request).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ok"));
     }
 
     @BeforeEach
@@ -132,12 +127,11 @@ class AdmissionsBrowserQaMySqlTest {
     }
 
     @Test
-    void pc1440AndMobile390CompleteTwoTurnCounselingWithSourcesAndHistory() throws Exception {
-        runScenario(1440, 1000, "pc-1440.png");
-        runScenario(390, 844, "mobile-390.png");
+    void givenAdmin_whenUsingWebChatOnDesktopAndMobile_thenShowsSourcesAndSavesHistory() throws Exception {
+        var tokens = List.of(runScenario(1440, 1000, "pc-1440.png"), runScenario(390, 844, "mobile-390.png"));
 
         List<AdmissionsCounselingSession> saved = sessions.findAll().stream()
-                .filter(row -> !row.getSessionToken().startsWith("member_")).toList();
+                .filter(row -> tokens.contains(row.getSessionToken())).toList();
         assertThat(saved).hasSizeGreaterThanOrEqualTo(4);
         assertThat(saved).allMatch(row -> row.getStudentProfile() != null
                 && row.getStudentProfile().contains("고3"));
@@ -145,7 +139,8 @@ class AdmissionsBrowserQaMySqlTest {
                 .isEqualTo(2);
     }
 
-    private void runScenario(int width, int height, String screenshotName) throws Exception {
+    private String runScenario(int width, int height, String screenshotName) throws Exception {
+        Cookie admin = signedCookie(Role.ADMIN);
         ChromeOptions options = new ChromeOptions();
         options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
                 "--window-size=" + width + "," + height);
@@ -157,7 +152,10 @@ class AdmissionsBrowserQaMySqlTest {
                         "width", 390, "height", height, "deviceScaleFactor", 1, "mobile", false));
             }
             WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(20));
-            driver.get("http://127.0.0.1:" + port + "/admissions/guide");
+            String baseUrl = "http://127.0.0.1:" + port;
+            driver.get(baseUrl + "/actuator/health");
+            driver.manage().addCookie(new org.openqa.selenium.Cookie("ACCESS_TOKEN", admin.getValue()));
+            driver.get(baseUrl + "/admissions/guide");
 
             exerciseGuidedHome(driver, wait, width);
             exerciseExplorer(driver, wait, width);
@@ -209,6 +207,7 @@ class AdmissionsBrowserQaMySqlTest {
             Path out = Path.of("build/reports/admissions-qa", screenshotName);
             Files.createDirectories(out.getParent());
             Files.write(out, ((TakesScreenshot) driver).getScreenshotAs(OutputType.BYTES));
+            return (String) driver.executeScript("return localStorage.getItem('ag_session_token')");
         } finally {
             driver.quit();
         }
@@ -246,7 +245,7 @@ class AdmissionsBrowserQaMySqlTest {
     }
 
     private void exerciseExplorer(ChromeDriver driver, WebDriverWait wait, int width) throws Exception {
-        // 실제 MySQL fixture -> 공개 탐색 API -> 사용자 화면. 데이터/점수 모킹으로 대체하지 않는다.
+        // 실제 MySQL fixture -> 관리자 탐색 API -> 사용자 화면. 데이터/점수 모킹으로 대체하지 않는다.
         wait.until(d -> new Select(d.findElement(By.id("ae-university"))).getOptions().size() > 1);
         new Select(driver.findElement(By.id("ae-university"))).selectByVisibleText("서울대학교 · 서울");
         driver.findElement(By.id("ae-major")).clear();
@@ -334,7 +333,7 @@ class AdmissionsBrowserQaMySqlTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/admin/admissions/materials").cookie(a)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/admissions/materials?academicYear=2027").cookie(admin)).andExpect(status().isOk());
-        mvc.perform(post("/api/admissions/chat").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/admissions/chat").cookie(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"message\":\"hello\",\"sessionToken\":\"member_forged_user_scope\"}"))
                 .andExpect(status().isBadRequest());
     }
