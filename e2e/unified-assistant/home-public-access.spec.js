@@ -11,9 +11,9 @@ test('given an anonymous mobile visitor when opening the home then student entry
   await page.goto('/');
 
   // then
-  await expect(page.locator('h1')).toContainText('Claude 앱에서 말로');
+  await expect(page.locator('h1')).toContainText('F2R 코디에게 말로');
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
-    .toEqual(['coordinator', 'services', 'students', 'connect', 'contact']);
+    .toEqual(['intro', 'coordinator', 'how', 'proof', 'students', 'contact']);
   await expect(page.locator('[data-account-menu]')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
@@ -22,7 +22,7 @@ test('given an anonymous mobile visitor when opening the home then student entry
   await page.goto('/');
   await page.getByRole('link', { name: '코디로 상담하기' }).click();
   await expect(page).toHaveURL(origin + '/codi/consult');
-  await expect(page.locator('h1')).toContainText('Claude 앱의 F2R 코디');
+  await expect(page.locator('h1')).toContainText('입시·학습 상담은 F2R 코디에게');
   await expect(page.getByRole('link', { name: '바뀌는 입시 글 읽기' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

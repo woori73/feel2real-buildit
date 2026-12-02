@@ -266,7 +266,7 @@ class HomepageAccessMySqlTest {
 
     // when and then
     var publicLinks = document.select("main a[href^=/], footer a[href^=/], header nav a[href^=/]").eachAttr("href").stream().distinct().toList();
-    assertThat(publicLinks).contains("/naesintest", "/naesintest/app", "/testprep", "/register", "/codi/consult",
+    assertThat(publicLinks).contains("/naesintest", "/naesintest/app", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
       verify(path, null, "/mcp/connections".equals(path) ? 302 : 200);
