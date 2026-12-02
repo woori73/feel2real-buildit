@@ -119,7 +119,7 @@ public class McpGateway {
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
-      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
@@ -144,6 +144,9 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService> pcTasks;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureService> lectures;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordAnswerKeyService> answerKeys;
@@ -689,6 +692,29 @@ public class McpGateway {
             + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
         Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
         List.of("jobId", "actualSeconds")));
+    out.add(writeTool("f2r_lecture_request",
+        "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
+            + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 목소리 id, 없으면 기본),"
+            + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
+            + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, 승인·요금 고지·렌더는 다음 단계에서 붙습니다. 지금은 관리자만.",
+        Map.ofEntries(Map.entry("requestId", string()), Map.entry("concept", string()),
+            Map.entry("lengthSec", integer(20, 600)), Map.entry("style", string()), Map.entry("voice", string()),
+            Map.entry("source", Map.of("type", "object")), Map.entry("deliverTo", string())),
+        List.of("requestId", "concept", "lengthSec")));
+    out.add(writeTool("f2r_lecture_conti_save",
+        "인강 콘티 저장(새 버전): jobId와 scenes(장면 목록)를 줍니다. scenes=[{no(장면 번호), sec(길이 초 1~120),"
+            + " screen(화면·슬라이드 설명), narration(내레이션), visual(선택: 영상 연출)}]. 장면 시간 합이 목표 길이에 대략 맞아야"
+            + " 저장됩니다(±30%). 고칠 때마다 버전이 올라가고 기록이 남습니다.",
+        Map.of("jobId", string(), "scenes", Map.of("type", "array", "items", Map.of("type", "object", "properties",
+            Map.of("no", integer(1, 100), "sec", integer(1, 120), "screen", string(), "narration", string(),
+                "visual", string())))),
+        List.of("jobId", "scenes")));
+    out.add(tool("f2r_lecture_conti_read",
+        "인강 콘티 보기: 최신 장면 목록·콘티 버전 수와 버전별 저장 기록(history)을 돌려줍니다.",
+        Map.of("jobId", string()), List.of("jobId")));
+    out.add(tool("f2r_lecture_status",
+        "인강 현황: 상태(conti 등)·콘티 버전·목표 길이·(완료 시) 결과를 조회합니다.",
+        Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
     out.add(tool("f2r_pc_task_list",
@@ -990,6 +1016,10 @@ public class McpGateway {
                 jobId, args.get("actualSeconds").asInt());
             yield Map.of("recorded", true, "jobId", jobId);
           }
+          case "f2r_lecture_request" -> lectures.getObject().request(identity.principal(), identity.grantId(), args);
+          case "f2r_lecture_conti_save" -> lectures.getObject().contiSave(identity.principal(), text(args, "jobId"), args);
+          case "f2r_lecture_conti_read" -> lectures.getObject().contiRead(identity.principal(), text(args, "jobId"));
+          case "f2r_lecture_status" -> lectures.getObject().status(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
           case "f2r_pc_task_list" -> {
             Map<String, String> stages = new LinkedHashMap<>();
