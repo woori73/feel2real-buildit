@@ -181,4 +181,45 @@ class EasyCollectionFreshnessServiceTest {
     assertThat(purchase.collectedOn()).isEqualTo(LocalDate.of(2026, 11, 23));
     assertThat(purchase.latestTxnDate()).isEqualTo(LocalDate.of(2026, 11, 22));
   }
+
+  @Test
+  @DisplayName("given 직접 로그인 수집 기록 없이 카드사 파일로 넣은 카드 사용 거래 when check then 카드 사용이 마지막 저장일로 보인다")
+  void fileImportedCardPurchaseCounts() {
+    // given
+    var connections = mock(EasyCollectionConnectionRepository.class);
+    var runs = mock(EasyCollectionRunRepository.class);
+    var raws = mock(EasyCollectionRawRecordRepository.class);
+    var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
+    when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
+    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {
+        KstTime.fromKst(LocalDateTime.of(2026, 11, 23, 9, 0)), LocalDate.of(2026, 11, 22)}));
+    var service = new EasyCollectionFreshnessService(connections, runs, raws);
+    service.setTransactions(txns);
+
+    // when
+    List<Row> rows = service.check(7L, TODAY);
+
+    // then
+    Row purchase = row(rows, "CARD_PURCHASE");
+    assertThat(purchase.status()).isNotEqualTo(Status.NEVER);
+    assertThat(purchase.collectedOn()).isEqualTo(LocalDate.of(2026, 11, 23));
+    assertThat(purchase.latestTxnDate()).isEqualTo(LocalDate.of(2026, 11, 22));
+    assertThat(row(rows, "BANK_ACCOUNT").status()).isEqualTo(Status.NEVER);
+  }
+
+  @Test
+  @DisplayName("given 파일로 넣은 카드 사용 거래 없음 when check then 기존처럼 한 번도 안 넣음")
+  void noFileImportStaysNever() {
+    // given
+    var connections = mock(EasyCollectionConnectionRepository.class);
+    var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
+    when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
+    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
+    var service = new EasyCollectionFreshnessService(connections, mock(EasyCollectionRunRepository.class),
+        mock(EasyCollectionRawRecordRepository.class));
+    service.setTransactions(txns);
+
+    // when / then
+    assertThat(row(service.check(7L, TODAY), "CARD_PURCHASE").status()).isEqualTo(Status.NEVER);
+  }
 }

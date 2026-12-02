@@ -112,6 +112,26 @@ class EasyJournalServiceTest {
   }
 
   @Test
+  @DisplayName("given 분개된 지출을 개인지출(NOT_EXPENSE)로 바꿈 when 재분개 then 기존 분개는 void되고 새 분개는 없다")
+  void repost_excludedFromProfit_voidsWithoutNewEntry() {
+    // given
+    EasyJournalEntry old = EasyJournalEntry.builder()
+        .business(academy).occurredOn(LocalDate.of(2025, 3, 5)).build();
+    when(entryRepository.findByTxn_TxnIdAndStatusOrderByEntryIdDesc(13L, EasyJournalStatus.POSTED))
+        .thenReturn(List.of(old));
+    EasyTransaction personal = txn(13L, EasyTxnDirection.EXPENSE, 550000L, tuition);
+    personal.assignTaxClassification(
+        f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification.NOT_EXPENSE);
+
+    // when
+    service.repost(personal);
+
+    // then
+    assertThat(old.getStatus()).isEqualTo(EasyJournalStatus.VOIDED);
+    verify(entryRepository, org.mockito.Mockito.never()).save(any());
+  }
+
+  @Test
   @DisplayName("미분류·0원 거래는 분개하지 않음")
   void repost_skipsUnclassifiedAndZero() {
     when(entryRepository.findByTxn_TxnIdAndStatusOrderByEntryIdDesc(11L, EasyJournalStatus.POSTED))
