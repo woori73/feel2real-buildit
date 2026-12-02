@@ -27,6 +27,15 @@ public class TpAttempt extends BaseEntity {
   @Column(name = "exam_id", nullable = false)
   private Long examId;
 
+  @Column(name = "assignment_id")
+  private Long assignmentId;
+
+  @Column(name = "exam_version_id")
+  private Long examVersionId;
+
+  @Column(name = "teacher_score")
+  private Integer teacherScore;
+
   @Column(name = "status", nullable = false, length = 12)
   private String status;
 

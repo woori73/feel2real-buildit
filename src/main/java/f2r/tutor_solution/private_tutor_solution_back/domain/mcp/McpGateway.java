@@ -119,7 +119,7 @@ public class McpGateway {
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
-      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_exam_assign", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
@@ -129,7 +129,7 @@ public class McpGateway {
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
-      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary");
+      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_assignment_status");
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
@@ -769,8 +769,20 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_cancel",
         "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
         Map.of("jobId", string()), List.of("jobId")));
+    out.add(writeTool("f2r_exam_assign",
+        "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
+            + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
+            + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
+            + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
+        Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
+            "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
+            "closesAt", string()), List.of("requestId", "examCode", "opensAt", "closesAt")));
+    out.add(tool("f2r_assignment_status",
+        "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
+            + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
+        Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
+        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
@@ -879,6 +891,10 @@ public class McpGateway {
 
   private Map<String, Object> string() {
     return Map.of("type", "string");
+  }
+
+  private Map<String, Object> positiveId() {
+    return Map.of("type", "integer", "minimum", 1);
   }
 
   private Map<String, Object> integer(int min, int max) {
@@ -1039,12 +1055,31 @@ public class McpGateway {
           case "f2r_pc_task_publish" -> factory.getObject().publishFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
           case "f2r_pc_task_cancel" -> pcTasks.getObject().cancel(identity.principal(), text(args, "jobId"));
+          case "f2r_exam_assign" -> {
+            List<Long> studentIds = new ArrayList<>();
+            args.path("studentIds").forEach(id -> {
+              if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() <= 0) {
+                throw new IllegalArgumentException("학생 ID는 양의 정수로 입력해 주세요.");
+              }
+              studentIds.add(id.asLong());
+            });
+            yield coord.requestExamAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
+                new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+                    bid, text(args, "examCode"), args.hasNonNull("classId") ? args.get("classId").asLong() : null,
+                    args.path("groupName").asString(null), studentIds,
+                    java.time.LocalDateTime.parse(text(args, "opensAt")), java.time.LocalDateTime.parse(text(args, "closesAt"))),
+                oauth.base());
+          }
+          case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
+              args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()));
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("reason") ? text(args, "reason") : null, oauth.base());
           default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
+      } catch (org.springframework.web.server.ResponseStatusException e) {
+        return Map.of("error", e.getReason() == null ? "invalid_request" : e.getReason());
       } catch (IllegalArgumentException | IllegalStateException | java.time.format.DateTimeParseException e) {
         return Map.of("error", e.getMessage() == null ? "invalid_request" : e.getMessage());
       }

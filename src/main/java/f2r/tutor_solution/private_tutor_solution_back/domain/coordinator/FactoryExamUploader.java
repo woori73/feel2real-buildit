@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController.School;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,9 +29,11 @@ public class FactoryExamUploader {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final JdbcTemplate jdbc;
+  private final ExamVersions versions;
 
-  public FactoryExamUploader(JdbcTemplate jdbc) {
+  public FactoryExamUploader(JdbcTemplate jdbc, ExamVersions versions) {
     this.jdbc = jdbc;
+    this.versions = versions;
   }
 
   record Question(String taskType, String prompt, String body, String choicesJson, String answerKey, int points, String explanation) {}
@@ -64,6 +67,7 @@ public class FactoryExamUploader {
           + " auto_score, explanation, order_no, points, created_by) VALUES (?, 'EN', ?, ?, ?, 'NONE', ?, ?, 1, ?, ?, ?, ?)",
           examId, q.taskType(), q.prompt(), q.body(), q.choicesJson(), q.answerKey(), q.explanation(), no++, q.points(), loginId);
     }
+    versions.captureLatest(pack.examCode());
     return pack;
   }
 

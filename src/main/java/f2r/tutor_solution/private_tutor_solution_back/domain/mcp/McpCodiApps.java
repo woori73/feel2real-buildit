@@ -12,16 +12,18 @@ import org.springframework.core.io.ClassPathResource;
 
 final class McpCodiApps {
   private static final String PREFIX = "ui://f2r-codi/";
-  private static final Map<String, String> CARDS = Map.of(
-      "f2r_ledger_summary", "ledger-summary",
-      "f2r_attendance_mark", "attendance",
-      "f2r_student_change", "student-registration",
-      "f2r_grading_save", "grading",
-      "f2r_student_book", "grading",
-      "testprep_overview", "testprep",
-      "f2r_pc_task_list", "production",
-      "academy_homepage_read", "homepage",
-      "academy_homepage_publish", "homepage");
+  private static final Map<String, String> CARDS = Map.ofEntries(
+      Map.entry("f2r_ledger_summary", "ledger-summary"),
+      Map.entry("f2r_attendance_mark", "attendance"),
+      Map.entry("f2r_student_change", "student-registration"),
+      Map.entry("f2r_grading_save", "grading"),
+      Map.entry("f2r_student_book", "grading"),
+      Map.entry("testprep_overview", "testprep"),
+      Map.entry("f2r_pc_task_list", "production"),
+      Map.entry("academy_homepage_read", "homepage"),
+      Map.entry("academy_homepage_publish", "homepage"),
+      Map.entry("f2r_exam_assign", "exam-assign"),
+      Map.entry("f2r_assignment_status", "assignment-status"));
 
   private McpCodiApps() {}
 
@@ -67,16 +69,25 @@ final class McpCodiApps {
     return switch (card) {
       case "ledger-summary", "testprep" -> Pose.RESULT;
       case "grading" -> Pose.READ;
-      case "attendance" -> draft(data) ? Pose.INPUT : Pose.IDLE;
+      case "exam-assign", "attendance" -> draft(data) ? Pose.INPUT : Pose.IDLE;
       case "student-registration" ->
           draft(data) && "STUDENT_CREATE".equals(data.get("kind")) ? Pose.INPUT : Pose.IDLE;
       case "production" -> productionPose(data);
+      case "assignment-status" -> assignmentPose(data);
       default -> Pose.IDLE;
     };
   }
 
   private static boolean draft(Map<?, ?> data) {
     return "review_required".equalsIgnoreCase(String.valueOf(data.get("status")));
+  }
+
+  private static Pose assignmentPose(Map<?, ?> data) {
+    if (!(data.get("assignments") instanceof List<?> rows) || rows.isEmpty()) return Pose.IDLE;
+    boolean completed = rows.stream().allMatch(row -> row instanceof Map<?, ?> a
+        && a.get("targets") instanceof Number targets && targets.intValue() > 0
+        && a.get("graded") instanceof Number graded && graded.intValue() == targets.intValue());
+    return completed ? Pose.RESULT : Pose.WORK;
   }
 
   private static Pose productionPose(Map<?, ?> data) {

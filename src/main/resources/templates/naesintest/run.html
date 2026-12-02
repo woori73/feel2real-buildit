@@ -12,9 +12,9 @@
   <link rel="stylesheet" href="/css/naesin.css">
   <!-- 재원생 앱(/naesintest/app/run·review)에서 열면 학생용 앱 설치 정보(따로 만든 manifest)를 쓴다 -->
   <th:block th:if="${ntApp}"><link rel="manifest" href="/manifest-naesintest.json"><meta name="theme-color" content="#2D6590"><script defer src="/js/pwa.js"></script></th:block>
-  <script defer src="/js/naesin_common.js?v=dmm-original-1"></script>
+  <script defer src="/js/naesin_common.js?v=assignment-1"></script>
   <script defer src="/js/naesin_deokmyeong.js"></script>
-  <script defer src="/js/naesin_run.js"></script>
+  <script defer src="/js/naesin_run.js?v=assignment-2"></script>
 </head>
 <body class="nt-body nt-run" th:attr="data-nt-app=${ntApp} ? 'true' : null">
 <div class="nt-top">
@@ -43,6 +43,7 @@
       </div>
     </aside>
   </div>
+  <p class="nt-msg" id="nt-version" hidden></p>
 </main>
 <button type="button" class="nt-btn nt-omr-toggle" id="nt-omr-toggle" aria-controls="nt-omr-rows">답안지</button>
 <div class="nt-toast" id="nt-notice" role="status" hidden></div>

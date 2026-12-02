@@ -5752,6 +5752,29 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 **새 응시 기록 API** `/api/exam-results`(ADMIN·TUTOR, 원장이 아니면 `student_exam_viewers`에 지정된 사람만 — 아니면 403)
 - `GET /businesses` → 볼 수 있는 사업체. `GET ?businessId=&onlyNew=true|false` → `{newCount, results[ResultView{resultId, studentId, studentName, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, wrongItems[], checkedAt, gradingId}]}`(전체는 최근 200). `POST /{resultId}/check?businessId=` → 점검 표시(기록은 바꾸지 않음, 다른 사업체 번호는 400).
 
+## 학교별 내신 1단계 — 반·학생 묶음 배정 (V1152·V1153·V1155)
+
+원장 화면은 `/dashboard/exam-assignments`이다. 시험과 버전을 확인하고 학생 묶음·학년·반을 골라 배정한다. 확정한 배정에는 반별 집계, 학생별 응시·채점과 문제지·정답 해설 PDF가 있다. 아래 API는 ADMIN 또는 사업체에 연결된 TUTOR만 쓴다.
+
+| 메서드와 경로 (기본 `/api/tutor/easy/exam-assignments`, 모든 요청 `?businessId=`) | 응답·동작 |
+| --- | --- |
+| `GET /options` · `POST /preview` `{examCode}` | 시험·해당 사업체 재원생·활성 반·최근 학생 묶음, 선택한 시험의 최신 버전·해시·문항 수. |
+| `POST /` | `{examCode, classId? 또는 groupName+studentIds, opensAt, closesAt?, versionHash, requestId(UUID)}`. 같은 사업체·사용자·요청 ID로 같은 내용을 다시 보내면 기존 배정을 반환한다. 같은 ID에 다른 내용 또는 새 요청에서 버전이 변경되면 409. |
+| `PUT /{assignmentId}/students/{studentId}/visibility` | `{acknowledgeStarted, hide}`. 진행 중은 확인한 뒤 제거할 수 있고, 제출 이후에는 숨길 수 있다. 기존 응시는 보존한다. |
+| `GET /` · `GET /{assignmentId}` | 목록 · 상세. `assignmentId, examCode, examTitle, versionNo, versionHash, cohortName, opensAt, closesAt, targets, notStarted, inProgress, submitted, graded, accuracy, averageScore, maxScore, students[{studentId, name, maskedName, attemptId, status, score, overridden, hidden}]`. `submitted`는 채점 완료도 포함. `accuracy`는 채점 완료 응시의 객관식 정답률이며 해당 응시가 없으면 `null`. |
+| `GET /{assignmentId}/questions.pdf` · `GET /{assignmentId}/answers.pdf` | 배정 버전의 문제지 · 정답/해설 PDF. 모든 페이지 아래에 `versionHash`(SHA-256)를 인쇄한다. |
+| `POST /{assignmentId}/students/{studentId}/code` (JSON `{}`) | 배정된 재원생의 앱 코드 발급·갱신. `{code, appUrl}`. 이전 코드는 즉시 폐기한다. |
+| `PUT /{assignmentId}/attempts/{attemptId}/score` `{score, reason}` | 제출된 응시의 총점 정정. `score`는 0~만점 정수, `reason`은 1~500자. |
+| `GET /{assignmentId}/attempts/{attemptId}/score-changes` | 이전 점수, 새 점수, 변경자, 변경 시각(KST), 이유의 이력. |
+| `GET /{assignmentId}/marks?attemptId?` | 제출한 학생의 문항별 확정 점수와 만점. `attemptId`가 있으면 해당 학생만. |
+| `PUT /{assignmentId}/attempts/{attemptId}/marks` · `GET /{assignmentId}/attempts/{attemptId}/marks` | 문항 채점 정정 `{questionId, points, reason}` 또는 열 일괄 채점 `{bulk: ALL_CORRECT/ALL_WRONG/RESET, reason}`. GET은 문항 변경 이력. |
+
+`PUT /api/admin/naesin/exams/{examCode}/questions/{questionId}` (ADMIN)으로 게시된 공동 시험의 객관식 문항 원본을 수정한다. JSON `{prompt, bodyText?, choices[5], answerKey, explanation?, points}`를 받아 `{versionNo, versionHash}`를 돌려준다. 새 배정에는 수정한 버전을 쓴다.
+
+코디 카드에는 가린 학생 이름을 최대 12명 표시하고, 현황 카드에서 원장 웹 화면을 연다. 코디 `coord:draft`에서 `f2r_exam_assign {businessId?, requestId, examCode, opensAt, closesAt, classId? | groupName+studentIds}`로 초안을 만든다. 시작·마감은 ISO 현지 시각(KST)으로 보낸다. 다른 반과 같은 시험을 쓸 때는 반별 초안을 만든다. 응답 `summary`에서 버전과 가린 학생 이름을 확인하고, 원장이 대화에서 동의하면 `f2r_confirm {jobId, planHash}`로 확정한다. 확정 응답에는 `result.assignmentId`, `result.versionHash`, `result.linkUrl`이 있다. 배정 명단이 바뀌면 새 초안이 필요하다. `f2r_assignment_status {businessId?, assignmentId?}`로 자기 사업체의 배정별 현황을 조회한다.
+
+학생 앱 `GET /api/naesintest/app/me`의 버전 배정에는 `assignmentId`·`available`이 있다. 기존 시험 코드 대신 `POST /api/naesintest/app/attempts {assignmentId}`로 배정 응시를 시작한다. 한 학생은 배정마다 응시 한 건을 가진다. 풀이 응답은 `versionHash`, `timeLimitSec`, 문항별 `choiceIds`, 버전 그림(`images`, WebP Base64)을 제공한다. 답안의 `answerText`에는 선택한 고정 ID(복수는 쉼표로 연결)를 넣는다. 제출 결과와 해설에 같은 `versionHash`가 있고 정답은 제출된 응시의 해설에서 확인한다. 서버는 응시 제한 시각과 배정 마감 중 먼저 도래하는 시각부터 답안 저장·첫 제출을 410으로 거절한다. 마감 전에 제출한 응시의 재요청은 기존 결과를 반환한다. 배정 없는 연습 시험은 실시간 시험 문항과 기존 초과 제출 정책을 사용한다. 다른 사업체 코드 또는 다른 학생에게는 배정·응시가 공개되지 않는다. 이 배정의 결과는 학생 앱·배정 현황에 표시된다. 위 V1126 개인 회차 배정과 학생부 연동은 기존 흐름을 따른다.
+
 ## MCP `academy:manage` — 내 학원 관리(학원 원장 계정) (2026-11-19)
 
 별도 동의(민감 표시) + 운영 허용 목록(`app.mcp.allowed-scopes`, prd 기본값에 포함) + 계정 역할 TUTOR·ADMIN. 모든 호출은 그 계정이 소유한 학원(`academies.tutor_user_id`)에만 미치고, 기존 서비스의 소유자 검사를 그대로 쓴다(MCP 호출 동안에만 SecurityContext를 연결 사용자로 채움, `McpAcademyTools.asUser`). 동의 없이 실행하면 403 `academy_manage_consent_required`. 요청 제한 동의당 분당 30회. 학생 이름은 가린다(김○수).
