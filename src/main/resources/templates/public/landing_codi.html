@@ -70,12 +70,20 @@
     <div class="f2r-shell f2r-nav">
       <a href="/" aria-label="F2R 홈"><img src="/img/F2R_logo_pure.svg" alt="Feel to Real" width="92" height="36"></a>
       <nav aria-label="주요 메뉴">
-        <a href="#services">서비스</a><a href="#students">학생 풀이</a><a href="#connect">가입·연결</a>
+        <a href="#services">서비스</a><a href="#students">학생 풀이</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
   </header>
   <main id="main">
+    <!-- 첫 화면 소개 영상(원장 지시 2026-12-02: 개편 전 첫 화면의 F2R 사업 소개 영상 그대로). -->
+    <section class="f2r-intro-video" aria-label="F2R 소개 영상">
+      <video controls muted autoplay loop playsinline preload="metadata" poster="/video/gate/promo.jpg">
+        <source src="/video/gate/promo.webm" type="video/webm">
+        <source src="/video/gate/promo.mp4" type="video/mp4">
+      </video>
+    </section>
+
     <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
       <div class="f2r-shell f2r-hero-grid">
         <div>
@@ -111,21 +119,11 @@
       <p class="f2r-inline-links"><a href="/learn">과목별 문제 풀기</a><a href="/csat/2027-english">2027 수능 영어 해설</a></p>
     </section>
 
-    <section class="f2r-shell f2r-section" id="connect" aria-labelledby="connect-title">
-      <h2 id="connect-title">가입하고 코디 연결하기</h2>
-      <ol>
-        <li>Google 계정으로 <a href="/register">F2R에 가입</a>하세요.</li>
-        <li>Claude 앱에서 커넥터에 <strong>F2R 코디</strong>를 추가하세요.</li>
-        <li>F2R 계정으로 연결하고 대화에서 코디에게 업무를 맡기세요.</li>
-      </ol>
-      <p><a href="/mcp/connections">내 커넥터 연결 확인 →</a></p>
-    </section>
-
     <section class="f2r-shell f2r-section" id="contact" aria-labelledby="contact-title">
       <h2 id="contact-title">자료와 문의</h2>
       <p class="f2r-inline-links">
         <a href="/study/">공개 학습 자료</a><a href="/admissions/articles">바뀌는 입시</a>
-        <a href="/academy-posts">학원 블로그</a><a href="/faq">자주 묻는 질문</a>
+        <a href="https://blog.naver.com/apgujungeduholic" target="_blank" rel="noopener">F2R 영어 교습소 블로그</a><a href="/faq">자주 묻는 질문</a>
         <a href="/policies/terms">이용약관</a>
       </p>
       <p>서비스 도입 문의 <a href="tel:010-8507-1453">010-8507-1453</a> · <a href="mailto:woorinaesin@naver.com">이메일</a></p>
