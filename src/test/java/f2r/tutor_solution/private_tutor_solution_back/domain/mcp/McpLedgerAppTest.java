@@ -5,10 +5,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,8 +47,8 @@ class McpLedgerAppTest {
     assertThat(resource.path("uri").asText()).isEqualTo(uri);
     assertThat(resource.path("mimeType").asText()).isEqualTo("text/html;profile=mcp-app");
     assertThat(resource.path("text").asText())
-        .contains("data:image/png;base64,", "data:image/webp;base64,", "ui/notifications/tool-result")
-        .doesNotContain("tools/call", "__F2R_LOGO__", "__CODI_MASCOT__");
+        .contains("data:image/png;base64,", "ui/notifications/tool-result", "(prefers-reduced-motion: no-preference)")
+        .doesNotContain("tools/call", "__F2R_LOGO__");
     assertThat(rpc("resources/read", Map.of("uri", uri + "/unknown")).at("/error/code").asInt())
         .isEqualTo(-32002);
   }
@@ -55,9 +61,10 @@ class McpLedgerAppTest {
         "updateNote", "직접 로그인해 수집해야 업데이트됩니다.");
     when(gateway.execute(identity, "f2r_ledger_summary", json.createObjectNode())).thenReturn(data);
 
-    assertThat(rpc("tools/call", Map.of("name", "f2r_ledger_summary")).path("result"))
-        .isEqualTo(json.valueToTree(Map.of(
-            "isError", false, "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(data))))));
+    var result = rpc("tools/call", Map.of("name", "f2r_ledger_summary")).path("result");
+    assertThat(result.path("isError").asBoolean()).isFalse();
+    assertThat(result.path("content"))
+        .isEqualTo(json.valueToTree(List.of(Map.of("type", "text", "text", json.writeValueAsString(data)))));
     assertThat(rpc("initialize", Map.of()).at("/result/serverInfo"))
         .isEqualTo(json.valueToTree(Map.of("name", "F2R 코디", "title", "F2R 코디", "version", "1.1.0")));
   }
@@ -67,6 +74,7 @@ class McpLedgerAppTest {
     var catalog = new McpGateway(null, null, null, null, null, null, null);
     var expected = Map.of(
         "f2r_attendance_mark", "attendance",
+        "f2r_student_change", "student-registration",
         "f2r_grading_save", "grading",
         "f2r_student_book", "grading",
         "testprep_overview", "testprep",
@@ -99,6 +107,103 @@ class McpLedgerAppTest {
     assertThat(json.readTree(result.at("/content/0/text").asText())).isEqualTo(json.valueToTree(legacy));
     assertThat(result.at("/_meta/f2r~1card")).isEqualTo(json.valueToTree(card));
     assertThat(result.at("/_meta/f2r~1card").has("planHash")).isFalse();
+  }
+
+  @ParameterizedTest
+  @MethodSource("cardOutcomes")
+  void givenCardOutcome_whenToolCalled_thenEmbedOnlyTheSelectedPose(String tool, Map<String, Object> data, String pose)
+      throws Exception {
+    when(gateway.execute(identity, tool, json.createObjectNode())).thenReturn(data);
+
+    var result = rpc("tools/call", Map.of("name", tool)).path("result");
+
+    assertThat(result.path("isError").asBoolean()).isFalse();
+    assertThat(json.readTree(result.at("/content/0/text").asText())).isEqualTo(json.valueToTree(data));
+    assertMascot(result, pose);
+  }
+
+  static Stream<Arguments> cardOutcomes() {
+    return Stream.of(
+        Arguments.of("f2r_ledger_summary", Map.of("revenue", 1200), "result"),
+        Arguments.of("testprep_overview", Map.of("totalQuestions", 1200), "result"),
+        Arguments.of("f2r_pc_task_list", Map.of(
+            "open", List.of(Map.of("status", "running")),
+            "done", List.of(Map.of("status", "completed"))), "work"),
+        Arguments.of("f2r_pc_task_list", Map.of("open", List.of(), "done", List.of(Map.of("status", "completed"))), "result"),
+        Arguments.of("f2r_pc_task_list", Map.of(
+            "open", List.of(Map.of("status", "queued")),
+            "done", List.of(Map.of("status", "completed"))), "idle"),
+        Arguments.of("f2r_pc_task_list", Map.of("open", List.of(), "done", List.of()), "idle"),
+        Arguments.of("f2r_attendance_mark", Map.of("status", "review_required"), "input"),
+        Arguments.of("f2r_attendance_mark", Map.of("status", "ALREADY_RECORDED"), "idle"),
+        Arguments.of("f2r_student_change", Map.of("status", "review_required", "kind", "STUDENT_CREATE"), "input"),
+        Arguments.of("f2r_student_change", Map.of("status", "review_required", "kind", "STUDENT_UPDATE"), "idle"),
+        Arguments.of("f2r_grading_save", Map.of(), "read"),
+        Arguments.of("f2r_student_book", Map.of(), "read"),
+        Arguments.of("academy_homepage_read", Map.of(), "idle"),
+        Arguments.of("academy_homepage_publish", Map.of(), "idle"),
+        Arguments.of("f2r_ledger_summary", Map.of("error", "조회 실패"), "error"));
+  }
+
+  @Test
+  void givenCardToolThrows_whenReturningError_thenKeepTextAndEmbedErrorPose() throws Exception {
+    when(gateway.execute(identity, "f2r_attendance_mark", json.createObjectNode())).thenThrow(
+        new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.FORBIDDEN, "권한 없음"));
+
+    var result = rpc("tools/call", Map.of("name", "f2r_attendance_mark")).path("result");
+
+    assertThat(result.path("isError").asBoolean()).isTrue();
+    assertThat(result.at("/content/0/text").asText()).isEqualTo("권한 없음");
+    assertMascot(result, "error");
+  }
+
+  @Test
+  void givenAttendanceDraft_whenSerializingCardResponse_thenStayWithinInputImageAndResponseBudgets() throws Exception {
+    var draft = Map.of(
+        "jobId", "00000000-0000-0000-0000-000000000001",
+        "kind", "ATTENDANCE",
+        "status", "review_required",
+        "approvalUrl", "https://f2r.test/admin/coord/approvals?id=00000000-0000-0000-0000-000000000001",
+        "expiresAt", "2026-12-02T17:30",
+        "planHash", "0".repeat(64),
+        "summary", Map.of("student", "김○수", "grade", 2, "classes", List.of("화목 중2"),
+            "eventType", "CHECK_IN", "occurredAt", "2026-12-02T17:00"));
+    when(gateway.execute(identity, "f2r_attendance_mark", json.createObjectNode())).thenReturn(draft);
+
+    var response = rpc("tools/call", Map.of("name", "f2r_attendance_mark"));
+    var image = response.at("/result/_meta/f2r~1mascot/animated").asText();
+    int imageBytes = Base64.getDecoder().decode(image.substring(image.indexOf(',') + 1)).length;
+    int responseBytes = json.writeValueAsBytes(response).length;
+
+    assertThat(imageBytes).as("input animation bytes").isBetween(1, 100_000);
+    // The JSON carries base64 for both the animation and its reduced-motion still.
+    assertThat(responseBytes).as("uncompressed JSON-RPC response bytes").isLessThanOrEqualTo(170_000);
+    System.out.printf("Attendance card response: %,d bytes (input animation: %,d bytes)%n", responseBytes, imageBytes);
+  }
+
+  @Test
+  void givenConfirmationTool_whenCalled_thenDoNotAttachCardMetadata() throws Exception {
+    var data = Map.of("status", "completed");
+    when(gateway.execute(identity, "f2r_confirm", json.createObjectNode())).thenReturn(data);
+
+    var result = rpc("tools/call", Map.of("name", "f2r_confirm")).path("result");
+
+    assertThat(result.has("_meta")).isFalse();
+    assertThat(json.readTree(result.at("/content/0/text").asText())).isEqualTo(json.valueToTree(data));
+  }
+
+  private void assertMascot(JsonNode result, String pose) throws Exception {
+    var mascot = result.at("/_meta/f2r~1mascot");
+    assertThat(mascot.propertyNames()).containsExactlyInAnyOrder("pose", "animated", "still");
+    assertThat(mascot.path("pose").asText()).isEqualTo(pose);
+    assertThat(mascot.path("animated").asText()).isEqualTo(mascotImage(pose + "-loop"));
+    assertThat(mascot.path("still").asText()).isEqualTo(mascotImage(pose));
+  }
+
+  private static String mascotImage(String name) throws Exception {
+    var resource = new ClassPathResource("static/img/agents/codi/" + name + ".webp");
+    return "data:image/webp;base64," + Base64.getEncoder().encodeToString(resource.getContentAsByteArray());
   }
 
   private JsonNode rpc(String method, Map<String, Object> params) {

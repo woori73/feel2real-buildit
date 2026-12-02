@@ -113,12 +113,14 @@ public class McpController {
           String endpoint = args.path("endpointId").asText("");
           if (name.length() > 80 || endpoint.length() > 150)
             return ResponseEntity.ok(error(id, -32602, "arguments too long"));
+          Map<String, Object> toolResult;
+          Object value = null;
           try {
-            Object value = gateway.execute(identity, name, args);
+            value = gateway.execute(identity, name, args);
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
-            var toolResult = new LinkedHashMap<String, Object>();
+            toolResult = new LinkedHashMap<>();
             toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi
                         ? multiImageContent(multi)
@@ -135,11 +137,10 @@ public class McpController {
                         : List.of(Map.of("type", "text", "text", json.writeValueAsString(value))));
             toolResult.put("isError", false);
             if (card != null) toolResult.put("_meta", Map.of("f2r/card", card.card()));
-            result = toolResult;
           } catch (f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentIdentity.AmbiguousStudent e) {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
             var details = e.details();
-            result = Map.of("isError", true, "structuredContent", details,
+            toolResult = Map.of("isError", true, "structuredContent", details,
                 "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(details))));
           } catch (Exception e) {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
@@ -147,10 +148,10 @@ public class McpController {
                 e instanceof org.springframework.web.server.ResponseStatusException r
                     ? r.getReason()
                     : "조회 실패: 서비스 연결 상태를 확인하세요.";
-            result =
-                Map.of(
-                    "content", List.of(Map.of("type", "text", "text", message)), "isError", true);
+            toolResult = Map.of(
+                "content", List.of(Map.of("type", "text", "text", message)), "isError", true);
           }
+          result = McpCodiApps.withMascot(name, value, toolResult);
           break;
         default:
           return ResponseEntity.ok(error(id, -32601, "Method not found"));

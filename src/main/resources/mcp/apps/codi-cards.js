@@ -1,5 +1,22 @@
 const root = document.querySelector("main");
 const summary = document.getElementById("summary");
+const mascot = document.getElementById("mascot");
+const dataImage = /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/;
+
+function showMascot(asset, unavailable = false) {
+  const source = mascot.querySelector("source");
+  const image = mascot.querySelector("img");
+  if (!dataImage.test(asset?.animated) || !dataImage.test(asset?.still)
+      || (asset.pose === "error") !== unavailable) {
+    mascot.hidden = true;
+    source.removeAttribute("srcset");
+    image.removeAttribute("src");
+    return;
+  }
+  image.src = asset.still;
+  source.srcset = asset.animated;
+  mascot.hidden = false;
+}
 const status = document.getElementById("status");
 const linkStatus = document.getElementById("link-status");
 const number = new Intl.NumberFormat("ko-KR");
@@ -87,12 +104,25 @@ function attendance(data) {
     facts(parent, [["학생", masked(draft.student)], ["학년", amount(draft.grade, "학년")],
       ["구분", labels[draft.eventType] ?? "—"], ["시각", text(draft.occurredAt).replace("T", " ")]]);
   }
-  if (data.status === "REVIEW_REQUIRED") {
+  const state = String(data.status).toUpperCase();
+  if (state === "REVIEW_REQUIRED") {
     parent.append(element("p", "기록할까요? 이 대화에서 답해 주세요.", "notice"));
-  } else if (data.status === "ALREADY_RECORDED" || data.status === "COMPLETED") {
+  } else if (state === "ALREADY_RECORDED" || state === "COMPLETED") {
     parent.append(element("p", "이미 기록된 출결입니다.", "notice"));
   } else {
     parent.append(element("p", "현재 상태는 대화의 조회 결과에서 확인해 주세요.", "notice"));
+  }
+  return parent;
+}
+
+function studentRegistration(data) {
+  const parent = element("div");
+  if (data.kind === "STUDENT_CREATE" && String(data.status).toUpperCase() === "REVIEW_REQUIRED") {
+    const target = data.summary?.target;
+    facts(parent, [["학생", masked(target?.displayName)], ["학년", amount(target?.grade, "학년")]]);
+    parent.append(element("p", "등록할까요? 이 대화에서 답해 주세요.", "notice"));
+  } else {
+    parent.append(element("p", "학생 변경 결과는 대화에서 확인해 주세요.", "muted"));
   }
   return parent;
 }
@@ -152,10 +182,11 @@ function production(data, extra) {
     task.append(element("h3", text(job.title, "제작 작업")));
     const stage = extra.stages?.[job.jobId];
     const inReview = job.reviewsRequired && (["REVIEW", "REVISE", "PUBLISH"].includes(stage) || job.reviewsPassed > 0);
-    const current = {QUEUED: 0, RUNNING: inReview ? 2 : 1, COMPLETED: 3}[job.status];
+    const state = String(job.status).toUpperCase();
+    const current = {QUEUED: 0, RUNNING: inReview ? 2 : 1, COMPLETED: 3}[state];
     const reviews = job.reviewsRequired ? "검수 " + (job.reviewsPassed ?? 0) + "/" + job.reviewsRequired : "검수";
     if (current === undefined) {
-      task.append(element("p", job.status === "FAILED" ? "제작 실패" : "종료된 작업", "muted"));
+      task.append(element("p", state === "FAILED" ? "제작 실패" : "종료된 작업", "muted"));
     } else {
       const steps = element("ol", "", "stages");
       ["대기", "제작", reviews, "완료"].forEach((label, index) => {
@@ -167,7 +198,7 @@ function production(data, extra) {
       if (stage === "REVISE") task.append(element("p", "검수 의견 반영 중", "muted"));
       if (stage === "PUBLISH") task.append(element("p", "검수 통과 · 원장 확인 대기", "muted"));
     }
-    if (job.status === "COMPLETED") {
+    if (state === "COMPLETED") {
       for (const file of job.result?.downloads ?? []) {
         addLink(task, "다운로드 · " + text(file.label, "완성 파일"), file.url);
       }
@@ -206,6 +237,7 @@ function homepage(data, extra) {
 const cards = {
   "ledger-summary": ["장부 요약", ledger],
   attendance: ["출결", attendance],
+  "student-registration": ["학생 등록", studentRegistration],
   grading: ["채점·학생부", grading],
   testprep: ["TESTPREP 현황", testprep],
   production: ["문제제작 현황", production],
@@ -250,7 +282,8 @@ function addLink(parent, label, input, path) {
   parent.append(button);
 }
 
-function showUnavailable(message = "표시할 수 없음. 대화의 조회 결과를 확인해 주세요.") {
+function showUnavailable(message = "표시할 수 없음. 대화의 조회 결과를 확인해 주세요.", asset) {
+  showMascot(asset, true);
   summary.hidden = true;
   summary.replaceChildren();
   linkStatus.textContent = "";
@@ -291,8 +324,9 @@ window.addEventListener("message", ({source, data: message}) => {
   if (message.method === "ui/notifications/host-context-changed") setTheme(message.params);
   if (message.method === "ui/notifications/tool-cancelled") showUnavailable("조회가 취소되었습니다.");
   if (message.method !== "ui/notifications/tool-result") return;
+  const result = message.params;
+  const asset = result?._meta?.["f2r/mascot"];
   try {
-    const result = message.params;
     if (result.isError || Object.hasOwn(result, "error")) throw new Error("Tool result error");
     const block = result.content?.find(({type}) => type === "text");
     const data = JSON.parse(block?.text);
@@ -300,11 +334,12 @@ window.addEventListener("message", ({source, data: message}) => {
       throw new Error("Invalid card data");
     }
     summary.replaceChildren(render(data, result._meta?.["f2r/card"] ?? {}));
+    showMascot(asset);
     linkStatus.textContent = "";
     summary.hidden = false;
     status.hidden = true;
   } catch {
-    showUnavailable();
+    showUnavailable(undefined, asset);
   }
 });
 
