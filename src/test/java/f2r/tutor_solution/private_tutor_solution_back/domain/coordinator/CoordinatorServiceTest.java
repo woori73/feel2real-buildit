@@ -97,6 +97,19 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 음성 입력처럼 띄어 쓴 이름 when 검색 then 공백을 무시하고 같은 학생을 찾는다")
+  void search_ignoresSpacesInName() {
+    // given & when
+    Map<String, Object> spaced = service.searchStudents(ADMIN, null, "김 민 수");
+    Map<String, Object> plain = service.searchStudents(ADMIN, null, "김민수");
+
+    // then
+    assertThat(spaced.get("matches")).isEqualTo(plain.get("matches"));
+    assertThat(spaced.get("duplicateName")).isEqualTo(true);
+    assertThat(CoordinatorService.compact(" 시험 학생 ")).isEqualTo("시험학생");
+  }
+
+  @Test
   @DisplayName("given 같은 이름 2명 when 검색 then 가린 이름·학년·반과 duplicateName=true, 실명·학교는 없다")
   void search_duplicateNames() {
     // given & when

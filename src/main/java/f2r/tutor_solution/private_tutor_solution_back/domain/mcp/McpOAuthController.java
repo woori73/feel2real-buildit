@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @lombok.extern.slf4j.Slf4j
 public class McpOAuthController {
   private final McpOAuth oauth;
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiSettingsService settings;
 
   @GetMapping({
     "/.well-known/oauth-protected-resource",
@@ -159,6 +160,7 @@ public class McpOAuthController {
     response.setHeader("Cache-Control", "no-store");
     model.addAttribute("connections", oauth.connections(p));
     model.addAttribute("connectorUrl", oauth.resource());
+    model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
     return "studio/mcp-connections";
   }
 
@@ -176,6 +178,19 @@ public class McpOAuthController {
       HttpServletRequest req) {
     sameOrigin(req);
     oauth.disconnect(p, id);
+  }
+
+  /** 코디 설정: 제작 완료 후 내신 Wiki 자동 저장 켜기/끄기. 본인 계정만. */
+  @PostMapping("/api/mcp/settings/wiki-auto-save")
+  @ResponseBody
+  public Map<String, Object> wikiAutoSave(
+      @AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody Map<String, Object> body,
+      HttpServletRequest req) {
+    sameOrigin(req);
+    if (p == null) throw McpOAuth.error(401, "login_required");
+    if (!(body.get("enabled") instanceof Boolean enabled)) throw McpOAuth.error(400, "enabled_boolean_required");
+    return Map.of("wikiAutoSave", settings.updateWikiAutoSave(p.userId(), enabled));
   }
 
   private void sameOrigin(HttpServletRequest req) {

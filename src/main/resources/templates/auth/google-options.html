@@ -14,7 +14,7 @@
   <form method="post" action="/auth/google/choose">
     <input type="hidden" name="nonce" th:value="${nonce}">
     <input type="hidden" name="agree" value="true">
-    <p><label><input type="checkbox" name="age14" value="true" required> 만 14세 이상이며 <a href="/policies/privacy">가입 정보 이용</a>에 동의합니다.</label></p>
+    <p><label><input type="checkbox" name="age14" value="true" required> 만 14세 이상이며 <a href="/policies/terms">이용약관</a>과 <a href="/policies/privacy">가입 정보 이용</a>에 동의합니다.</label></p>
     <button type="submit" class="login-modal-google" name="kind" value="student">학생으로 시작</button>
     <button type="submit" class="login-modal-google" name="kind" value="teacher">강사·원장으로 시작</button>
   </form>

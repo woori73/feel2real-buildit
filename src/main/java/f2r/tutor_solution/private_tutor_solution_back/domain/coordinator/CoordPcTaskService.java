@@ -65,6 +65,9 @@ public class CoordPcTaskService {
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
       "modelHtml", "기존 학습지 HTML 모델 반영", "operatorRequest", "원장님 요구 반영", "logo", "첫 페이지 F2R 로고",
       "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음)");
+  /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
+  static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
+      + " 지문·보기·선지·해설 문장은 기출과 한 줄씩 대조해 같거나 거의 같은 문장이 없어야 한다(정답이 되는 핵심 내용은 같아도 되고 문장만 달라야 한다).";
   /** 첫 페이지에 넣을 F2R 로고(공개 정적 파일). */
   static final String LOGO_URL = "https://feel2real.co.kr/img/F2R_logo_pure.svg";
   static final String REVIEW_ACTOR = "REVIEW";
@@ -98,6 +101,14 @@ public class CoordPcTaskService {
     this.events = events;
     this.clock = clock;
     this.usage = usage;
+  }
+
+  private CodiSettingsService settings;
+
+  /** 원장 설정(Wiki 자동 저장). 없으면 기본값 켜짐. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setSettings(CodiSettingsService settings) {
+    this.settings = settings;
   }
 
   /** 휴대폰에서 작업 맡기기. 같은 requestId는 같은 작업(중복 방지). */
@@ -155,6 +166,7 @@ public class CoordPcTaskService {
     if (wait < 0 || wait > 1440) throw new IllegalArgumentException("waitMinutes는 0~1440분입니다.");
     plan.put("preferredWorker", preferred);
     plan.put("waitMinutes", wait);
+    plan.put("wikiAutoSave", settings == null || settings.wikiAutoSave(p.userId()));
     plan.put("publishDigital", !tutor && a != null && a.hasNonNull("publishDigital") && a.get("publishDigital").asBoolean());
     if (!text(a, "deliverTo").isEmpty()) {
       try {
@@ -306,6 +318,7 @@ public class CoordPcTaskService {
         .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
     for (String c : REVIEW_CHECKS) s.append("   - ").append(c).append(": ").append(CHECK_LABEL.get(c)).append("\n");
     s.append("   정답은 가리고 직접 풀어 확인한다. 시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
+    s.append("   기출 형식과 새로 쓰기의 경계: ").append(STEM_RULE).append("\n");
     s.append("3. f2r_pc_task_review(jobId, reviewer=<받은 이름>, briefHash, verdict=PASS|FIX, checks{").append(String.join(", ", REVIEW_CHECKS))
         .append("}, notes)로 남긴다. PASS는 ").append(REVIEW_CHECKS.size()).append("개 항목이 모두 true여야 한다.")
         .append(" 하나라도 어긋나면 FIX와 고칠 점(문항 번호 포함)을 남긴다. 파일은 고치지 않는다.\n");
@@ -559,25 +572,40 @@ public class CoordPcTaskService {
         .append(school ? " 결과는 반드시 내신 Wiki 저장으로 남긴다).\n" : " 결과는 반드시 원장님이 정한 곳에 저장해 남긴다).\n");
     int step = 7;
     if (reviewed) {
-      s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회): 이 대화가 아닌 새 세션에서 검수한다 — 터미널에서 ")
-          .append("claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\" 처럼 세션마다 다른 reviewer 이름으로 실행")
-          .append("(클라우드에서는 제작 설명 없이 jobId·파일 경로·시험 정보만 준 새 하위 에이전트를 검수마다 따로 띄워도 된다). 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
+      s.append(step++).append(". 자체 점검(검수에 넘기기 전, 이 세션에서): BRIEF.md와 결과물을 대조해 ")
+          .append("① 지시서의 유형별 문항 수와 실제 배분이 맞는지(유형마다 지시 수·실제 수·문항 번호 표를 만들어 확인) ")
+          .append("② 같은 내용을 묻는 중복 문항이 없는지 ③ 정답표·해설의 번호·부호(㉠·ⓐ 등)가 문항과 일치하는지 ")
+          .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 ")
+          .append("⑥ 선지·지문 문장을 기출과 한 줄씩 대조(").append(STEM_RULE).append(") 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
+      s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
+          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
+          .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
+          .append("하위 에이전트를 쓸 수 없는 환경이면 터미널에서 claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\"처럼 새 세션으로 자동 실행한다. 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
           .append(" ② 기존 학습지 HTML 모델 반영 ③ 원장님 요구(f2r_pc_task_list의 이 작업 count·instructions — 원장님께 다시 묻지 않음) 반영 ④ 첫 페이지 F2R 로고 ⑤ 지문·보기·선지·해설을 새로 썼는지(다른 회사 지문·문항·그림 없음)를 확인하고 f2r_pc_task_review")
           .append("(jobId, reviewer, briefHash, verdict PASS·FIX, checks{pastExamStyle, modelHtml, operatorRequest, logo, original}, notes)로 남긴다.")
           .append(" 검수 세션은 검수 전에 반드시 f2r_pc_task_brief(jobId)로 제작 지시서를 받아 끝까지 읽고, 그 briefHash를 넣어야 한다.")
-          .append(" FIX가 나오면 고친 뒤 다시 새 세션 ").append(REQUIRED_REVIEWS).append("곳의 PASS를 받는다.\n");
+          .append(" FIX가 나오면 고친 뒤 다시 새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개의 PASS를 받는다(자동 반복, 최대 2회 고친 뒤에도 FIX면 원장님께 보고).\n");
     }
-    s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
-        .append("원장님께 알린다: 무엇을 만들었는지·검수 결과·outputs 파일 위치. 원장님이 원격으로 연결돼 있지 않으면 저장하지 말고 기다린다.\n");
+    boolean autoSave = school && plan.path("wikiAutoSave").asBoolean(false);
+    if (autoSave) {
+      s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
+          .append("원장님께 묻지 않고 바로 내신 Wiki에 저장한다(원장님 설정 「제작 완료 후 내신 Wiki 자동 저장」 켜짐): ");
+    } else {
+      s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
+          .append("원장님께 알린다: 무엇을 만들었는지·검수 결과·outputs 파일 위치. 원장님이 원격으로 연결돼 있지 않으면 저장하지 말고 기다린다.\n");
+    }
     if (school) {
-      s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
+      if (!autoSave) s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
       switch (type) {
         case "JIKBO" -> s.append("save_jikbo(").append(ctx).append(", title, html_text)");
         case "WEEKLY" -> s.append("register_weekly_exam_draft(문제지·해설지 canonical A4 HTML, 검토 대기 REVIEW)");
         default -> s.append("save_final(").append(ctx).append(", title='").append(TYPE_LABEL.getOrDefault(type, "자료"))
             .append(" …', html_text)");
       }
-      s.append(" — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
+      s.append(autoSave
+          ? " — 첫 호출이 돌려준 confirm_token을 붙여 바로 다시 호출해 저장한다(원장님이 설정으로 미리 동의함). 생성 문항은 save_generated_test로도 저장한다.\n"
+            + "   저장한 뒤 원장님께 알린다: 무엇을 만들었는지·검수 결과·Wiki에 저장됨·outputs 파일 위치. 학생 풀이 페이지 게시는 원장님이 따로 승인한다.\n"
+          : " — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
     } else {
       s.append(step++).append(". 원장님 동의 후 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳에 저장하고 그 위치를 완료 보고의")
           .append(" wikiRef에 적는다(정해 주지 않았으면 물어본다).\n");

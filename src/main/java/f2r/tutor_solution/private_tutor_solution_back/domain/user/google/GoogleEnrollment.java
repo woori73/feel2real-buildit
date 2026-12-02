@@ -19,6 +19,8 @@ public class GoogleEnrollment {
     public record Identity(String sub, String email, String name) implements java.io.Serializable {}
     public record Form(String kind, String school, String grade, String academy, String subject,
                        String area, String contact, String business) implements java.io.Serializable {}
+    /** 원장 가입 동의 문구 버전 — 이용약관 제8조의2(의뢰 자료 저장·이용) 동의 포함. */
+    static final String TEACHER_NOTICE_VERSION = "2026-12-02";
     private final UserRepository users;
     private final SocialAccountRepository accounts;
     private final JdbcTemplate db;
@@ -88,7 +90,8 @@ public class GoogleEnrollment {
                 .name(name.substring(0,Math.min(name.length(),30))).email(id.email())
                 .role(f.kind().equals("teacher") ? Role.TUTOR : Role.STUDENT).build());
             db.update("INSERT INTO google_signup_profiles (user_id,kind,school,grade,academy,subject,area,contact,business,notice_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                user.getUserId(),f.kind(),f.school(),f.grade(),f.academy(),f.subject(),f.area(),f.contact(),f.business(),"2026-11-24");
+                user.getUserId(),f.kind(),f.school(),f.grade(),f.academy(),f.subject(),f.area(),f.contact(),f.business(),
+                "teacher".equals(f.kind()) ? TEACHER_NOTICE_VERSION : "2026-11-24");
             var academyService = academies == null ? null : academies.getIfAvailable();
             if ("teacher".equals(f.kind()) && academyService != null) academyService.registerCodiAcademy(user, f.academy());
         }

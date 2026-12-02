@@ -5052,7 +5052,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - **2028 바뀌는 입시 상담**(2026-11-13):
   - 화면의 학년도 선택(`academicYear`)보다 질문 속 학년도를 먼저 쓴다. 질문에 학년도가 하나면 그 학년도, 둘 이상이면 전체로 찾는다. 학년도가 없고 '올해·금년·이번 입시·작년·지난해·전년도·고3'(예비 고3 제외)이 있으면 2027학년도로 찾는다. 둘 다 없으면 화면 선택을 쓴다. 응답 `academicYear`도 이 값이다.
   - 2029·2030학년도(현 고1·예비 고1)는 같은 제도인 2028학년도 자료로 찾는다(미지원 학년도로 거절하지 않음). 2031학년도부터는 미지원이다. 질문·학생 정보가 현 고1·예비 고1·중학생을 가리키면 프롬프트에 "현재 발표 기준으로 2028학년도와 같은 내신 5등급제·통합형 수능, 대학별 계획은 2029학년도 2027년 4월·2030학년도 2028년 4월 발표" 안내를 붙인다.
-  - 2028학년도 질문에는 프롬프트에 아직 수집하지 않은 자료 목록(대학별 시행계획 세부, 5등급 교과 반영 방법, 정시 영역 반영비율, 권장과목 전체, 2029·2030 대학별 계획)을 붙여 "수집 중"이라고 밝히게 한다. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
+  - 2028학년도 질문에는 프롬프트에 수집 현황을 붙인다: 대학별 시행계획 요약은 서울·수도권 주요 대학 일부만 수집했으므로 근거에 질문한 대학 자료가 있으면 그 자료로 답하고, 없을 때만 "수집 중"이라고 밝히게 한다(아직 수집하지 않은 자료: 그 밖의 대학 시행계획 세부, 권장과목 전체, 2029·2030 대학별 계획). 2026-12-02 변경. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
   - 대학을 말하지 않은 전국 모집 규모·수시/정시 비중 질문은 2028학년도면 거절하지 않고 근거(대교협 발표 official 항목)를 먼저 찾는다. 근거가 없으면 지금처럼 미수집 안내로 답한다.
 - 벡터 유사도 하한(`app.admissions.embedding.min-similarity`)은 0.316 그대로다.
 - **출처 패널(`sources`) 추가 규칙**(2026-11): 주제어는 띄어쓰기를 무시하고 비교한다("원서접수"↔"입학원서 접수"). 일정을 묻는 질문은 일정 근거에 가산점을 줘 같은 대학 전형 행이 일정 행을 밀어내지 않게 한다. 질문이 캠퍼스를 말했고(와이즈·천안 등) 그 캠퍼스 표시가 붙은 근거가 있으면 표시 없는 근거(본교)는 출처에서 뺀다. 질문이 대학을 말하지 않았고 전체 대학 일정 질문도 아니며, 대학 이름이 없는 제도 지식 항목(예: 2028 내신 5등급제)이 관련 근거로 있으면 제목에 특정 대학 이름이 있는 근거는 출처에서 뺀다(2026-11-14).
@@ -5217,6 +5217,7 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
+| `/api/mcp/settings/wiki-auto-save` | POST | 본인 코디 설정 「제작 완료 후 내신 Wiki 자동 저장」 변경. body `{"enabled": true\|false}` → `{"wikiAutoSave": …}`. 같은 출처(Origin)만, 로그인 필요 |
 
 **코디 신규 학원 연결**: `POST /api/users/tutors`에 선택 필드 `academyName`(최대 100자)을 보내면 계정과 비공개 학원 작업본, 해당 학원의 Easy 사업체와 연결을 같은 트랜잭션으로 만든다. 일반 학원 생성 및 학원 작업본 생성도 사업체를 연결한다. `/mcp/connections`에서 Claude 커넥터 주소를 안내한다. 기존 학원에 연결된 사업체가 없으면 원장이 두 업무 범위 중 하나에 처음 동의할 때 자동으로 만든다.
 
@@ -5700,6 +5701,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - **코디 카드 리소스 추가**: `f2r_attendance_mark` → `attendance`, `f2r_student_change` → `student-registration`, `f2r_grading_save`·`f2r_student_book` → `grading`, `testprep_overview` → `testprep`, `f2r_pc_task_list` → `production`, `academy_homepage_read`·`academy_homepage_publish` → `homepage` (`ui://f2r-codi/` 아래). 카드 전용 표시 정보는 응답 `_meta["f2r/card"]`에 추가한다. `_meta["f2r/mascot"]`은 도구 결과에 맞는 몸짓 한 가지의 반복·정지 WebP를 인라인으로 전달한다. 링크는 사용자 클릭 시 호스트에 열기를 요청하며 기록·게시 도구 호출은 기존 대화에서 처리한다.
 - **홈페이지 게시 (2026-12-01)**: `academy_homepage_publish {revision, confirm_token?}` (쓰기, academy:manage) → 토큰 없으면 `needs_confirmation` + summary·previewUrl·confirm_token(30분, grant·사용자·revision에 묶임), 토큰이 맞으면 `AcademyWorkingCopyService.publish(force=false)` → `published`. revision 불일치·변경 없음은 거절, 공개본이 다른 곳에서 바뀌었으면(LIVE_CHANGED) 게시하지 않고 편집기로 안내.
 - **도구 화면 이름 (2026-12-01)**: 도구에 MCP `title`을 붙인다 — `f2r_pc_task_*`는 「문제제작 맡기기」「문제제작 현황」「문제제작 — …」, `admissions_search`는 「입시상담 자료 검색」. 도구 이름(name)은 그대로.
+- **출결 대화 개선 (2026-12-02)**: `f2r_student_search`는 이름 비교에서 공백을 무시한다(음성 입력 「시험 학생」= 「시험학생」). `f2r_attendance_mark` 설명·서버 안내에 「시각을 말하지 않으면 occurredAt을 비우고(지금 KST) 되묻지 말고 바로 초안」을 명시.
 - **채점 정답 근거 (2026-11-19)**: `f2r_naesin_answer_key {examCode?, query?}` (읽기) → examCode 없으면 공개(PUBLISHED)된 디지털 내신(`tp_exams.kind=NAESIN`) 시험 목록(query로 제목 거르기, 문항 수), 있으면 문항별 `{no, answer(①~⑤, 복수는 "②,④"), points, explanation(600자까지)}`. 정답지 사진이 없을 때 순서: 내신 문제 → 이 도구 + 내신 Wiki `get_final_context`(generated_tests·final_deliverables·weekly_exam_finals) / 내신이 아닌 문제 → 사용자에게 정답지 사진을 문제지와 함께 요청 / 사용자가 문제지만으로 하라고 하면 직접 풀고 불확실한 문항은 「확인 필요」, 피드백에 "정답지 없이 Claude가 직접 풀어 채점함".
 - **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → **3곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
   - `f2r_pc_task_request {requestId, type(WORKSHEET·EXPECTED·JIKBO·WEEKLY·OTHER), school, grade(「중2」·「2」·「중학교 2학년」은 내신 Wiki 키 「2학년」으로 맞춤), year, semester?, exam?, count?(1~200), instructions?, modelFrom?{school,grade,year,semester,exam}, preferredWorker?(CLOUD 기본 — 2026-11-19 사용자 지시로 클라우드 바로 처리·ACADEMY_PC·HOME_LAPTOP·ANY), waitMinutes?(0~1440, 기본 30), publishDigital?(기본 false), track?, ranges?[], pastExamRef?, scopeRef?, itemLabels?[], deliverTo?(완성 링크를 받을 이메일, 2026-12-01)}` (쓰기) → `queued`. 같은 requestId는 같은 작업. deliverTo는 형식 검사 후 plan에 저장하고 화면·목록에는 가려서(ab***@도메인) 보인다.
@@ -5755,6 +5757,29 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 
 **새 응시 기록 API** `/api/exam-results`(ADMIN·TUTOR, 원장이 아니면 `student_exam_viewers`에 지정된 사람만 — 아니면 403)
 - `GET /businesses` → 볼 수 있는 사업체. `GET ?businessId=&onlyNew=true|false` → `{newCount, results[ResultView{resultId, studentId, studentName, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, wrongItems[], checkedAt, gradingId}]}`(전체는 최근 200). `POST /{resultId}/check?businessId=` → 점검 표시(기록은 바꾸지 않음, 다른 사업체 번호는 400).
+
+## 학교별 내신 1단계 — 반·학생 묶음 배정 (V1152·V1153·V1155)
+
+원장 화면은 `/dashboard/exam-assignments`이다. 시험과 버전을 확인하고 학생 묶음·학년·반을 골라 배정한다. 확정한 배정에는 반별 집계, 학생별 응시·채점과 문제지·정답 해설 PDF가 있다. 아래 API는 ADMIN 또는 사업체에 연결된 TUTOR만 쓴다.
+
+| 메서드와 경로 (기본 `/api/tutor/easy/exam-assignments`, 모든 요청 `?businessId=`) | 응답·동작 |
+| --- | --- |
+| `GET /options` · `POST /preview` `{examCode}` | 시험·해당 사업체 재원생·활성 반·최근 학생 묶음, 선택한 시험의 최신 버전·해시·문항 수. |
+| `POST /` | `{examCode, classId? 또는 groupName+studentIds, opensAt, closesAt?, versionHash, requestId(UUID)}`. 같은 사업체·사용자·요청 ID로 같은 내용을 다시 보내면 기존 배정을 반환한다. 같은 ID에 다른 내용 또는 새 요청에서 버전이 변경되면 409. |
+| `PUT /{assignmentId}/students/{studentId}/visibility` | `{acknowledgeStarted, hide}`. 진행 중은 확인한 뒤 제거할 수 있고, 제출 이후에는 숨길 수 있다. 기존 응시는 보존한다. |
+| `GET /` · `GET /{assignmentId}` | 목록 · 상세. `assignmentId, examCode, examTitle, versionNo, versionHash, cohortName, opensAt, closesAt, targets, notStarted, inProgress, submitted, graded, accuracy, averageScore, maxScore, students[{studentId, name, maskedName, attemptId, status, score, overridden, hidden}]`. `submitted`는 채점 완료도 포함. `accuracy`는 채점 완료 응시의 객관식 정답률이며 해당 응시가 없으면 `null`. |
+| `GET /{assignmentId}/questions.pdf` · `GET /{assignmentId}/answers.pdf` | 배정 버전의 문제지 · 정답/해설 PDF. 모든 페이지 아래에 `versionHash`(SHA-256)를 인쇄한다. |
+| `POST /{assignmentId}/students/{studentId}/code` (JSON `{}`) | 배정된 재원생의 앱 코드 발급·갱신. `{code, appUrl}`. 이전 코드는 즉시 폐기한다. |
+| `PUT /{assignmentId}/attempts/{attemptId}/score` `{score, reason}` | 제출된 응시의 총점 정정. `score`는 0~만점 정수, `reason`은 1~500자. |
+| `GET /{assignmentId}/attempts/{attemptId}/score-changes` | 이전 점수, 새 점수, 변경자, 변경 시각(KST), 이유의 이력. |
+| `GET /{assignmentId}/marks?attemptId?` | 제출한 학생의 문항별 확정 점수와 만점. `attemptId`가 있으면 해당 학생만. |
+| `PUT /{assignmentId}/attempts/{attemptId}/marks` · `GET /{assignmentId}/attempts/{attemptId}/marks` | 문항 채점 정정 `{questionId, points, reason}` 또는 열 일괄 채점 `{bulk: ALL_CORRECT/ALL_WRONG/RESET, reason}`. GET은 문항 변경 이력. |
+
+`PUT /api/admin/naesin/exams/{examCode}/questions/{questionId}` (ADMIN)으로 게시된 공동 시험의 객관식 문항 원본을 수정한다. JSON `{prompt, bodyText?, choices[5], answerKey, explanation?, points}`를 받아 `{versionNo, versionHash}`를 돌려준다. 새 배정에는 수정한 버전을 쓴다.
+
+코디 카드에는 가린 학생 이름을 최대 12명 표시하고, 현황 카드에서 원장 웹 화면을 연다. 코디 `coord:draft`에서 `f2r_exam_assign {businessId?, requestId, examCode, opensAt, closesAt, classId? | groupName+studentIds}`로 초안을 만든다. 시작·마감은 ISO 현지 시각(KST)으로 보낸다. 다른 반과 같은 시험을 쓸 때는 반별 초안을 만든다. 응답 `summary`에서 버전과 가린 학생 이름을 확인하고, 원장이 대화에서 동의하면 `f2r_confirm {jobId, planHash}`로 확정한다. 확정 응답에는 `result.assignmentId`, `result.versionHash`, `result.linkUrl`이 있다. 배정 명단이 바뀌면 새 초안이 필요하다. `f2r_assignment_status {businessId?, assignmentId?}`로 자기 사업체의 배정별 현황을 조회한다.
+
+학생 앱 `GET /api/naesintest/app/me`의 버전 배정에는 `assignmentId`·`available`이 있다. 기존 시험 코드 대신 `POST /api/naesintest/app/attempts {assignmentId}`로 배정 응시를 시작한다. 한 학생은 배정마다 응시 한 건을 가진다. 풀이 응답은 `versionHash`, `timeLimitSec`, 문항별 `choiceIds`, 버전 그림(`images`, WebP Base64)을 제공한다. 답안의 `answerText`에는 선택한 고정 ID(복수는 쉼표로 연결)를 넣는다. 제출 결과와 해설에 같은 `versionHash`가 있고 정답은 제출된 응시의 해설에서 확인한다. 서버는 응시 제한 시각과 배정 마감 중 먼저 도래하는 시각부터 답안 저장을 410으로 거절한다. 이후 30초 동안 제출할 수 있으며 마감 전에 서버에 저장한 답안으로 채점한다. 유예 후 첫 제출은 410으로 거절되고, 응시·해설·내 시험 또는 배정 현황을 조회하면 여전히 미제출인 응시를 저장 답안으로 자동 채점한다. 이미 채점한 응시의 제출 재요청은 기존 결과를 반환한다. 배정 없는 연습 시험은 실시간 시험 문항과 기존 초과 제출 정책을 사용한다. 다른 사업체 코드 또는 다른 학생에게는 배정·응시가 공개되지 않는다. 이 배정의 결과는 학생 앱·배정 현황에 표시된다. 위 V1126 개인 회차 배정과 학생부 연동은 기존 흐름을 따른다.
 
 ## MCP `academy:manage` — 내 학원 관리(학원 원장 계정) (2026-11-19)
 

@@ -722,6 +722,21 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 수집한 대학의 2028 질문 when 프롬프트를 만들면 then 근거에 그 대학 자료가 있으면 그것으로 답하라고 안내한다")
+    void reform_notes_tell_to_use_collected_university_evidence() {
+        // given: 서울·수도권 주요 대학 시행계획 요약을 수집한 뒤의 2028 대학별 질문
+        String question = "인하대 2028 수능최저 알려줘";
+
+        // when
+        String notes = AdmissionsChatService.reformNotes(question, true);
+
+        // then: 전부 '수집 안 함'으로 단정하지 않고, 근거에 있으면 그 자료로 답하게 한다
+        assertThat(notes).contains("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고")
+                .contains("수집한 서울·수도권 주요 대학 외 대학")
+                .doesNotContain("이 상담에 아직 수집하지 않은 자료: 대학별 2028학년도 시행계획 세부");
+    }
+
+    @Test
     @DisplayName("given 예비 고1·중3 질문 when 프롬프트를 만들면 then 2028과 같은 제도라는 안내를 붙인다")
     void reform_notes_explain_later_cohorts() {
         // given / when
