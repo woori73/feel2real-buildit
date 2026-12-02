@@ -143,3 +143,27 @@ a { color: #1b5a46; text-underline-offset: .18em; }
   .f2r-flow li + li::before { left: 50%; top: -1.2rem; transform: translateX(-50%) rotate(90deg); }
 }
 .f2r-vision .f2r-vision-goal { margin-top: .8rem; font-weight: 800; color: #fff; font-size: 1.05rem; }
+
+/* 2026-12-02 원천기술 — 기술 자료처럼 정돈된 표 형식 */
+.f2r-tech { background: #f4f6f5; border-block: 1px solid #dfe6e2; }
+.f2r-tech h2 { margin: 0 0 1.5rem; font-size: clamp(1.6rem, 4vw, 2.3rem); }
+.f2r-tech h2 span { display: block; margin-top: .35rem; font-size: 1rem; font-weight: 500; color: #4a6157; }
+.f2r-tech h3 { margin: 0 0 .25rem; font-size: 1.1rem; }
+.f2r-tech h3 small { font-size: .75rem; font-weight: 600; color: #6b7f76; letter-spacing: .04em; margin-left: .3rem; }
+.f2r-tech p { margin: 0; color: #3f544a; }
+.f2r-tech-lead { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; padding: 1.5rem; border-radius: 1rem; background: #0f2b22; color: #e7f3ec; margin-bottom: 1rem; }
+.f2r-tech-lead h3 { color: #fff; }
+.f2r-tech-lead h3 small { color: #9fd8b9; }
+.f2r-tech-lead p { color: #cfe6d9; }
+.f2r-formula { margin: 0; font-family: "Times New Roman", "Noto Serif KR", serif; font-style: italic; font-size: clamp(1.7rem, 5vw, 2.8rem); color: #fff; text-align: center; letter-spacing: .02em; padding: 1rem; border: 1px solid rgb(255 255 255 / 18%); border-radius: .8rem; background: radial-gradient(circle at 30% 20%, rgb(111 210 156 / 18%), transparent 60%); }
+.f2r-tech-lead .f2r-tech-effect { margin-top: .6rem; color: #8ff0b8 !important; }
+.f2r-tech-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid #d3ddd8; }
+.f2r-tech-list li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 14rem); gap: 1rem; align-items: baseline; padding: 1rem .25rem; border-bottom: 1px solid #d3ddd8; }
+.f2r-tech-no { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-weight: 700; color: #2a7a58; }
+.f2r-tech-effect { font-weight: 700; color: #1d5a42 !important; font-size: .92rem; }
+.f2r-tech-foot { margin-top: 1.1rem !important; font-size: .92rem; }
+@media (max-width: 720px) {
+  .f2r-tech-lead { grid-template-columns: 1fr; }
+  .f2r-tech-list li { grid-template-columns: 2.4rem minmax(0, 1fr); }
+  .f2r-tech-list li .f2r-tech-effect { grid-column: 2; }
+}
