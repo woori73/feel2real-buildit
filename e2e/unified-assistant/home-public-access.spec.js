@@ -13,7 +13,7 @@ test('given an anonymous mobile visitor when opening the home then student entry
   // then
   await expect(page.locator('h1')).toContainText('F2R 코디에게 말로');
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
-    .toEqual(['intro', 'coordinator', 'services', 'students', 'contact']);
+    .toEqual(['intro', 'coordinator', 'how', 'proof', 'students', 'contact']);
   await expect(page.locator('[data-account-menu]')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
