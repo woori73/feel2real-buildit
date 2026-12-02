@@ -47,7 +47,7 @@ public class User extends BaseEntity {
   @Column(name = "temp_password_expires_at")
   private java.time.LocalDateTime tempPasswordExpiresAt;
 
-  /** 코디 문제제작 결과를 검수 통과 뒤 묻지 않고 내신 Wiki에 저장(V1154, 기본 켜짐). */
+  /** 코디 문제제작 결과를 검수 통과 뒤 묻지 않고 내신 Wiki에 저장(V1156, 기본 켜짐). */
   @Column(name = "codi_wiki_auto_save", nullable = false)
   private boolean codiWikiAutoSave = true;
 
