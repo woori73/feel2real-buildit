@@ -74,6 +74,22 @@ public class AdmissionsChatService {
                     + " 근거는 출처 성격만 자연어로 밝힌다 (예: '서울대학교 2027학년도 수시모집요강에 따르면')."
                     + " 간결하게 답한다. 불필요하게 장황하게 설명하지 않는다.";
 
+    /**
+     * 코디(클로드 앱, admissions_search)에 돌려주는 답변 규칙. 홈페이지 상담(BASE_PROMPT)과 근거·금지 규칙은 같고,
+     * 학생 상황이 담긴 질문에는 여러 근거를 엮어 '상황 정리 → 전형·대학별 비교 → 지금 할 일' 순서로 자세히 답하게 한다(2026-12-02).
+     */
+    static final String CODI_ANSWER_RULES = BASE_PROMPT
+            .replace("이해하기 쉬운 문장으로 간결하게 답한다.", "이해하기 쉬운 문장으로 답한다.")
+            .replace(" 간결하게 답한다. 불필요하게 장황하게 설명하지 않는다.",
+                    " 질문에 학생 상황(학년·계열·내신·모의고사 성적·목표 대학이나 학과)이 담겨 있으면"
+                            + " ① 상황 정리 ② 근거로 본 전형·대학별 비교(반영 방법·수능최저·면접·서류 등)"
+                            + " ③ 지금 할 일 순서로 충분히 자세히 답한다."
+                            + " 여러 근거를 엮어 학생 성적과 비교할 수 있는 것(예: 모의고사 등급이 수능최저를 충족하는지)은"
+                            + " 근거의 숫자로 설명하되, 합격 가능성은 판단하지 않는다."
+                            + " 단순 사실 질문은 짧게 답한다."
+                            + " 유튜브 전문가 의견은 공식 근거와 나눠 '참고: 전문가 의견'으로 채널과 함께 덧붙이고,"
+                            + " [예측]·[개인 의견] 표시가 있으면 '전망'·'한 전문가의 의견'이라고 밝힌다.");
+
     private final AdmissionsLlmClient admissionsLlmClient;
     private final AdmissionsResearchService researchService;
     private final AdmissionsFactSearchService factSearchService;
@@ -446,17 +462,17 @@ public class AdmissionsChatService {
      */
     public Retrieval retrieve(String rawQuestion, Integer requestedYear) {
         Prepared p = prepare(rawQuestion, requestedYear, null);
-        if (p.failure() != null) return new Retrieval(false, p.failure(), null, "", "", List.of(), BASE_PROMPT);
+        if (p.failure() != null) return new Retrieval(false, p.failure(), null, "", "", List.of(), CODI_ANSWER_RULES);
         if (p.refusal() != null) {
             String message = p.youtubePack() == null || youtubeSources(p.youtubePack()).isEmpty()
                     ? p.refusal() : p.refusal() + "\n\n" + youtubeReferenceText(p.youtubePack());
             List<AnswerSource> yt = p.youtubePack() == null ? List.of() : youtubeSources(p.youtubePack());
-            return new Retrieval(true, message, p.academicYear(), "", "", yt, BASE_PROMPT);
+            return new Retrieval(true, message, p.academicYear(), "", "", yt, CODI_ANSWER_RULES);
         }
         String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildYoutubeBlock(p.pack());
         String notes = reformNotes(p.question(), p.facts().searchedYears().contains(2028));
         return new Retrieval(true, null, p.academicYear(), evidence, notes,
-                buildSources(p.usable(), p.question(), p.universityScoped()), BASE_PROMPT);
+                buildSources(p.usable(), p.question(), p.universityScoped()), CODI_ANSWER_RULES);
     }
 
     /**
