@@ -1,3 +1,10 @@
+## 학생 초대 (V1159)
+
+- `users.codi_student_invite`가 NULL이면 기본 켜짐이다.
+- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 만료(UTC)를 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
+- AES-GCM 키는 환경변수 `STUDENT_INVITE_ENCRYPTION_KEY`를 쓰며, 생략 시 기존 앱 비밀에서 용도별 키를 파생한다. 매번 다른 nonce를 쓰고 카드·학생을 암호문에 묶는다.
+- 24시간이 지나면 카드 조회 및 1분 주기 정리에서 암호문을 삭제한다. 먼저 발송된 링크의 토큰 해시와 학생 코드 ID는 유효한 학생 코드에 연결된 동안 입장에 사용된다.
+
 # 도메인 모델
 
 ## 재원생 가입 승인 (V1143)

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFiles;
@@ -128,7 +129,7 @@ public class McpGateway {
       "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_finish",
-      "f2r_lecture_cancel", "f2r_exam_assign", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
@@ -139,7 +140,7 @@ public class McpGateway {
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
-      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_assignment_status");
+      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
@@ -811,17 +812,24 @@ public class McpGateway {
     out.add(writeTool("f2r_exam_assign",
         "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
             + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
+            + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
             + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
             + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
             "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
-            "closesAt", string()), List.of("requestId", "examCode", "opensAt", "closesAt")));
+            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
+    out.add(writeTool("f2r_student_invite",
+        "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
+            + " REISSUE는 기존 링크와 접속 코드를 끊습니다. 경고를 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
+        Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
+            "studentIds", Map.of("type", "array", "items", positiveId()),
+            "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
     out.add(tool("f2r_assignment_status",
         "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
             + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
         Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
+        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign·f2r_student_invite로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
@@ -1119,20 +1127,33 @@ public class McpGateway {
           case "f2r_pc_task_publish" -> factory.getObject().publishFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
           case "f2r_pc_task_cancel" -> pcTasks.getObject().cancel(identity.principal(), text(args, "jobId"));
-          case "f2r_exam_assign" -> {
+          case "f2r_student_invite", "f2r_exam_assign" -> {
             List<Long> studentIds = new ArrayList<>();
+            if (args.hasNonNull("studentIds") && !args.path("studentIds").isArray()) {
+              throw new IllegalArgumentException("학생 ID 목록을 입력해 주세요.");
+            }
             args.path("studentIds").forEach(id -> {
               if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() <= 0) {
                 throw new IllegalArgumentException("학생 ID는 양의 정수로 입력해 주세요.");
               }
               studentIds.add(id.asLong());
             });
+            Long classId = args.hasNonNull("classId") ? args.get("classId").asLong() : null;
+            if ("f2r_student_invite".equals(name)) {
+              var mode = StudentInvites.Mode.valueOf(args.path("mode").asString("MISSING_ONLY"));
+              yield coord.requestStudentInvite(identity.principal(), identity.grantId(), text(args, "requestId"),
+                  bid, classId, studentIds, mode, oauth.base());
+            }
+            var include = args.path("inviteStudents");
+            if (args.hasNonNull("inviteStudents") && !include.isBoolean()) {
+              throw new IllegalArgumentException("학생 링크 만들기는 true 또는 false로 선택해 주세요.");
+            }
             yield coord.requestExamAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
                 new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
-                    bid, text(args, "examCode"), args.hasNonNull("classId") ? args.get("classId").asLong() : null,
+                    bid, text(args, "examCode"), classId,
                     args.path("groupName").asString(null), studentIds,
                     java.time.LocalDateTime.parse(text(args, "opensAt")), java.time.LocalDateTime.parse(text(args, "closesAt"))),
-                oauth.base());
+                include.isBoolean() ? include.asBoolean() : null, oauth.base());
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
               args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()));

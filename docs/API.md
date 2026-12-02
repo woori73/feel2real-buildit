@@ -1,3 +1,11 @@
+## 학생 초대와 직접 카톡 공유
+
+- `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
+- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 사용 중인 코드를 보존한다. `REISSUE`는 새 코드와 링크를 만들고 기존 코드·링크·세션을 끊는다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
+- 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
+- `GET /s/{code}`의 고유 토큰은 학생 앱 접속 코드와 다르다. 접속 코드가 유효하면 학생 앱 쿠키를 발급하고 `/naesintest/app`으로 이동한다. 잘못되거나 폐기된 링크는 `/s/expired`, 제한 초과는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
+
 ## 합산 등원 기록 분리
 
 - 관리자 학생 원장의 퇴원 합산 항목에서 두 재원생을 선택한다. `POST /api/admin/easy/attendance/students/{studentId}/split-check-ins?businessId=...` 는 `firstId`, `secondId`를 받는다. 각 날짜의 기존 등원·지각을 보존하고 누락된 등원을 원래 시각과 메모로 추가한 뒤 합산 원본을 정정 이력으로 보관한다. 결석 충돌이나 여러 합산 등원이 있는 날은 전체 변경을 취소한다. 응답은 날짜 목록과 학생별 추가 건수다.

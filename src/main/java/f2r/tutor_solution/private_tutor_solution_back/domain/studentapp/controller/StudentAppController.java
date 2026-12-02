@@ -68,21 +68,21 @@ public class StudentAppController {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
           .body(Map.of("message", "코드가 맞지 않거나 사용할 수 없는 코드입니다. 원장님께 확인해 주세요."));
     }
-    AuthenticatedPrincipal p = StudentAppPrincipals.of(code.get());
-    String token = tokenProvider.issue(p.userId(), p.loginId(), p.role(), null, false, SESSION_SECONDS);
-    response.addHeader(HttpHeaders.SET_COOKIE, cookie(token, SESSION_SECONDS).toString());
+    startSession(code.get(), tokenProvider, jwtProperties, response);
     return ResponseEntity.ok(Map.of("ok", true));
   }
 
   @PostMapping("/logout")
   public ResponseEntity<Void> logout(HttpServletResponse response) {
-    response.addHeader(HttpHeaders.SET_COOKIE, cookie("", 0).toString());
+    response.addHeader(HttpHeaders.SET_COOKIE, cookie("", 0, jwtProperties.secureCookie()).toString());
     return ResponseEntity.noContent().build();
   }
 
   @GetMapping("/me")
   public AppMe me(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    return app.me(require(p));
+    var me = app.me(require(p));
+    codes.markFirstUse(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p));
+    return me;
   }
 
   public record StartRequest(String examCode, Long assignmentId) {
@@ -128,8 +128,15 @@ public class StudentAppController {
     return p;
   }
 
-  private ResponseCookie cookie(String value, long maxAge) {
-    return ResponseCookie.from(StudentAppTokenFilter.COOKIE, value).httpOnly(true).secure(jwtProperties.secureCookie())
+  static void startSession(StudentAppCode code, JwtTokenProvider tokenProvider, JwtProperties properties,
+      HttpServletResponse response) {
+    var principal = StudentAppPrincipals.of(code);
+    String token = tokenProvider.issue(principal.userId(), principal.loginId(), principal.role(), null, false, SESSION_SECONDS);
+    response.addHeader(HttpHeaders.SET_COOKIE, cookie(token, SESSION_SECONDS, properties.secureCookie()).toString());
+  }
+
+  private static ResponseCookie cookie(String value, long maxAge, boolean secure) {
+    return ResponseCookie.from(StudentAppTokenFilter.COOKIE, value).httpOnly(true).secure(secure)
         .sameSite("Lax").path("/").maxAge(maxAge).build();
   }
 }

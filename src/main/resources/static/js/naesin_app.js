@@ -90,6 +90,7 @@
         : '<li class="na-empty">아직 배정된 시험이 없습니다. 원장님께 말씀해 주세요.</li>';
       $('naResults').innerHTML = me.results.length ? me.results.map(NA.resultItem).join('')
         : '<li class="na-empty">아직 응시 기록이 없습니다.</li>';
+      showInstallOnce();
       $('naExams').querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => start(b)));
     } catch (e) {
       $('naHome').hidden = true; $('naLogin').hidden = false;
@@ -114,6 +115,17 @@
     } catch (e) { btn.disabled = false; status(e.message); }
   }
 
+  let installOffered = false;
+  function showInstallOnce() {
+    if (installOffered || navigator.standalone || window.matchMedia('(display-mode: standalone)').matches) return;
+    installOffered = true;
+    try {
+      if (localStorage.getItem('f2r-student-install-shown')) return;
+      localStorage.setItem('f2r-student-install-shown', '1');
+    } catch (_) { /* Storage restrictions leave the guide available on this visit. */ }
+    $('naInstall').hidden = false;
+  }
+
   function wireInstall() {
     const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
     if (standalone || navigator.standalone) { $('naInstall').hidden = true; return; }
@@ -130,7 +142,7 @@
     $('naLoginForm').addEventListener('submit', e => { e.preventDefault(); login($('naCode').value); });
     $('naLogout').addEventListener('click', async () => {
       try { await call('/api/naesintest/app/logout', { method: 'POST' }); } catch (e) { /* 그래도 로그인 칸을 보인다 */ }
-      $('naHome').hidden = true; $('naLogin').hidden = false; $('naCode').value = '';
+      $('naHome').hidden = true; $('naLogin').hidden = false; $('naCode').value = ''; $('naInstall').hidden = true;
     });
     const fromQr = NA.codeFromHash(location.hash);
     if (location.hash) history.replaceState(null, '', location.pathname + location.search); // 코드를 주소창에 남기지 않는다

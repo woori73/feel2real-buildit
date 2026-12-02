@@ -265,6 +265,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilterTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvitesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.NaesinAccessServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAdminOverviewServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpAdminDashboardTest"

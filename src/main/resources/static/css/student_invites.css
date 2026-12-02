@@ -1,0 +1,6 @@
+.invite-actions, .invite-filters { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.invite-kakao { background: #fee500; border-color: #fee500; color: #211b00; }
+.invite-filters a { min-height: 44px; padding: .55rem; color: inherit; }
+.invite-filters a[aria-current] { font-weight: 700; }
+.invite-list p { margin: .35rem 0 .65rem; }
+#invite-feedback:empty { display: none; }

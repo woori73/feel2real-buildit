@@ -51,6 +51,9 @@ public class User extends BaseEntity {
   @Column(name = "codi_wiki_auto_save", nullable = false)
   private boolean codiWikiAutoSave = true;
 
+  @Column(name = "codi_student_invite")
+  private Boolean codiStudentInvite;
+
   @Builder
   public User(String loginId, String password, String name, String nickname, String email, String phone, Role role) {
     this.loginId = loginId;
@@ -79,6 +82,14 @@ public class User extends BaseEntity {
   /** 임시 비밀번호 상태인데 유효기간이 지났으면 true. */
   public boolean isTemporaryPasswordExpired(java.time.LocalDateTime now) {
     return passwordChangeRequired && tempPasswordExpiresAt != null && !now.isBefore(tempPasswordExpiresAt);
+  }
+
+  public boolean isCodiStudentInviteEnabled() {
+    return !Boolean.FALSE.equals(codiStudentInvite);
+  }
+
+  public void updateCodiStudentInvite(boolean enabled) {
+    this.codiStudentInvite = enabled;
   }
 
   public void updateCodiWikiAutoSave(boolean enabled) {

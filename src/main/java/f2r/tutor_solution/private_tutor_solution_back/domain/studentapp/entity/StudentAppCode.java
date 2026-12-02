@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 /** 재원생 앱 접속 코드(V1126 student_app_codes). 코드 원문은 저장하지 않고 SHA-256만 둔다. */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "student_app_codes")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
