@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,9 +27,12 @@ import tools.jackson.databind.json.JsonMapper;
  * 요금 고지는 2단계에서 붙인다.
  *
  * <p>저장은 기존 {@code coord_jobs}(kind = LECTURE)를 쓴다 — 새 테이블 없음. 콘티 최신본은 {@code plan_json.scenes},
- * 버전 변경 기록은 {@code coord_job_events}(actor = LECTURE). 본인(같은 계정) 작업만 다룬다.
+ * 버전 변경 기록은 {@code coord_job_events}(actor = LECTURE). 본인(같은 계정)·자기 학원 작업만 다룬다.
  *
- * <p>1단계 권한: 관리자(F2R 내부)만. 학원 원장(TUTOR) 개방은 요금 예약·차감이 붙는 2단계와 함께 연다(과금 전 무료 생성 방지).
+ * <p>2단계(2026-12-02): 승인({@code approve}, 요금 고지 + confirm_token = 현재 콘티 해시)·렌더 작업자({@code claim}/
+ * {@code progress}/{@code finish})·완성 메일({@link FactoryResultMailer})·사용량 기록({@link CodiProductionUsage})·소프트 취소를
+ * 더하고, 요청·콘티·승인·현황·취소를 학원 원장(TUTOR)에게 연다. 렌더 작업자 도구(claim/progress/finish)는 F2R 관리자 전용이다.
+ * 승인 뒤 콘티를 고치면 승인이 무효가 되어 다시 승인해야 한다(토큰이 콘티 해시에 묶여 있다).
  */
 @Service
 public class CoordLectureService {
@@ -49,12 +53,21 @@ public class CoordLectureService {
       "CHARACTER", "캐릭터 영상형", "MIX", "혼합형");
   /** 대표 결정 2026-12-02: 초기에는 칠판형((가))만. */
   static final String DEFAULT_STYLE = "CHALK";
+  /** 요금 고지 표시용 예상 원가(2026-12-02 측정: (가) 칠판형 ≈ 분당 110원, 대부분 음성값). 실제 청구가는 원장이 요금제로 정한다. */
+  static final int WON_PER_MINUTE = 110;
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final CoordJobRepository jobs;
   private final CoordJobEventRepository events;
   private final CodiProductionUsage usage;
   private final Clock clock;
+  /** 인강 완료 메일. 없으면(테스트 등) 메일 없이 완료만 한다. */
+  private FactoryResultMailer mailer;
+
+  @Autowired(required = false)
+  void setMailer(FactoryResultMailer mailer) {
+    this.mailer = mailer;
+  }
 
   @Autowired
   public CoordLectureService(CoordJobRepository jobs, CoordJobEventRepository events, CodiProductionUsage usage) {
@@ -71,8 +84,10 @@ public class CoordLectureService {
   /** 인강 맡기기: concept·lengthSec·style?·voice?·source?·deliverTo?. 같은 requestId는 같은 작업(중복 방지). */
   @Transactional
   public Map<String, Object> request(AuthenticatedPrincipal p, String clientName, JsonNode a) {
-    CoordinatorService.requireAdmin(p);
-    var account = new CodiProductionUsage.Account(CodiProductionUsage.F2R_ACADEMY, CodiProductionUsage.F2R_BUSINESS);
+    if (!CoordinatorMcpPolicy.allowsOnboarding(p)) {
+      throw new AccessDeniedException("관리자 또는 학원 원장만 인강을 맡길 수 있습니다.");
+    }
+    var account = usage.account(p);
     String req = CoordinatorService.requireRequestId(text(a, "requestId"));
     jobs.lockDraftOwner(p.userId());
     var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
@@ -98,7 +113,13 @@ public class CoordLectureService {
     plan.put("style", style);
     if (a.hasNonNull("voice")) plan.put("voice", clip(text(a, "voice"), 100));
     if (a.hasNonNull("source")) plan.put("source", JSON.convertValue(a.get("source"), Map.class));
-    if (a.hasNonNull("deliverTo")) plan.put("deliverTo", clip(text(a, "deliverTo"), 200));
+    if (!text(a, "deliverTo").isEmpty()) {
+      try {
+        plan.put("deliverTo", AccountMailService.requireEmail(text(a, "deliverTo")));
+      } catch (RuntimeException e) {
+        throw new IllegalArgumentException("deliverTo(완성 링크를 받을 이메일)를 올바르게 적어 주세요.");
+      }
+    }
     plan.put("academyId", account.academyId());
     plan.put("contiVersion", 0);
     plan.put("scenes", List.of());
@@ -123,7 +144,8 @@ public class CoordLectureService {
   /** 콘티 저장(새 버전). scenes[{no, sec, screen, narration, visual?}]. 장면 시간 합이 목표 길이에 대략 맞아야 한다. */
   @Transactional
   public Map<String, Object> contiSave(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob job = requireContiJob(p, jobId);
+    CoordJob job = requireEditableJob(p, jobId);
+    boolean wasApproved = CoordJob.APPROVED.equals(job.getStatus());
     JsonNode scenesNode = a.get("scenes");
     if (scenesNode == null || !scenesNode.isArray() || scenesNode.isEmpty()) {
       throw new IllegalArgumentException("scenes(장면 목록)를 하나 이상 주세요.");
@@ -162,11 +184,15 @@ public class CoordLectureService {
     plan.put("contiVersion", nextVersion);
     plan.put("scenes", scenes);
     String planJson = JSON.writeValueAsString(plan);
+    String from = job.getStatus();
     job.replacePlan(planJson, CoordinatorService.sha256(planJson), now());
+    if (wasApproved) job.moveTo(CONTI, now()); // 승인 뒤 콘티를 고치면 승인 무효 → 재승인 필요
     jobs.save(job);
-    log(job, p.loginId(), CONTI, CONTI, "콘티 v" + nextVersion + " 저장 · 장면 " + scenes.size() + "개 · " + sumSec + "초");
+    log(job, p.loginId(), from, CONTI, "콘티 v" + nextVersion + " 저장 · 장면 " + scenes.size() + "개 · " + sumSec + "초"
+        + (wasApproved ? " · 승인 무효(재승인 필요)" : ""));
     Map<String, Object> out = view(job, true);
-    out.put("message", "콘티 v" + nextVersion + "를 저장했습니다. 장면 " + scenes.size() + "개, 합계 " + sumSec + "초.");
+    out.put("message", "콘티 v" + nextVersion + "를 저장했습니다. 장면 " + scenes.size() + "개, 합계 " + sumSec + "초."
+        + (wasApproved ? " 이전 승인은 무효가 됐습니다. 다시 승인해 주세요." : ""));
     return out;
   }
 
@@ -193,21 +219,174 @@ public class CoordLectureService {
     return view(requireOwnJob(p, jobId), true);
   }
 
-  // --- 내부 ---
-
-  private CoordJob requireOwnJob(AuthenticatedPrincipal p, String jobId) {
-    CoordinatorService.requireAdmin(p);
-    return jobs.findById(jobId)
-        .filter(j -> KIND.equals(j.getKind()) && j.getUserId().equals(p.userId()))
-        .orElseThrow(() -> new AccessDeniedException("인강 작업을 찾을 수 없습니다."));
-  }
-
-  private CoordJob requireContiJob(AuthenticatedPrincipal p, String jobId) {
+  /**
+   * 콘티 승인. confirm_token 없이 부르면 예상 분량·요금 summary와 confirm_token(현재 콘티 해시)을 돌려준다(상태 그대로).
+   * 같은 토큰으로 다시 부르면 approved(렌더 대기)로 넘어간다. 콘티가 그사이 바뀌면 토큰이 달라져 다시 확인해야 한다.
+   */
+  @Transactional
+  public Map<String, Object> approve(AuthenticatedPrincipal p, String jobId, String confirmToken) {
     CoordJob job = requireOwnJob(p, jobId);
     if (!CONTI.equals(job.getStatus())) {
-      throw new IllegalStateException("콘티를 저장할 수 있는 상태가 아닙니다(현재: " + job.getStatus() + ").");
+      throw new IllegalStateException("콘티 상태의 인강만 승인할 수 있습니다(현재: " + job.getStatus() + ").");
+    }
+    JsonNode plan = JSON.readTree(job.getPlanJson());
+    if (plan.path("contiVersion").asInt(0) < 1 || plan.path("scenes").isEmpty()) {
+      throw new IllegalStateException("먼저 f2r_lecture_conti_save로 콘티를 저장해 주세요.");
+    }
+    int seconds = 0;
+    for (JsonNode s : plan.path("scenes")) seconds += s.path("sec").asInt(0);
+    int minutes = Math.max(1, (int) Math.ceil(seconds / 60.0));
+    Map<String, Object> summary = new LinkedHashMap<>();
+    summary.put("lengthSec", seconds);
+    summary.put("lectureMinutes", minutes);
+    summary.put("estimatedCostWon", minutes * WON_PER_MINUTE);
+    summary.put("note", "예상 원가 기준(분당 약 " + WON_PER_MINUTE + "원, (가) 칠판형). 실제 요금은 원장이 정한 요금제로 청구됩니다.");
+    String token = job.getPlanHash();
+    if (confirmToken == null || confirmToken.isBlank()) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("jobId", job.getJobId());
+      out.put("status", job.getStatus());
+      out.put("needsConfirm", true);
+      out.put("confirm_token", token);
+      out.put("summary", summary);
+      out.put("message", "예상 " + minutes + "분(" + seconds + "초) · 인강 크레딧 " + minutes + "분. 동의하시면 같은 confirm_token으로 다시 승인하세요.");
+      return out;
+    }
+    if (!token.equals(confirmToken)) {
+      throw new IllegalStateException("콘티가 바뀌었습니다. confirm_token 없이 다시 호출해 새 요금을 확인한 뒤 승인해 주세요.");
+    }
+    job.moveTo(CoordJob.APPROVED, now());
+    jobs.save(job);
+    log(job, p.loginId(), CONTI, CoordJob.APPROVED, "승인 · " + minutes + "분(" + seconds + "초) · 렌더 대기");
+    Map<String, Object> out = view(job, false);
+    out.put("summary", summary);
+    out.put("message", "승인했습니다(상태 approved). F2R 작업자가 렌더해 완성 링크를 이메일·앱으로 보냅니다.");
+    return out;
+  }
+
+  /** (렌더 작업자·관리자 전용) 승인된 인강을 가져간다(approved → running). */
+  @Transactional
+  public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session) {
+    CoordJob job = requireWorkerJob(p, jobId);
+    if (!CoordJob.APPROVED.equals(job.getStatus())) {
+      throw new IllegalStateException("승인된(approved) 인강만 가져갈 수 있습니다(현재: " + job.getStatus() + ").");
+    }
+    job.moveTo(CoordJob.RUNNING, now());
+    jobs.save(job);
+    log(job, p.loginId(), CoordJob.APPROVED, CoordJob.RUNNING,
+        "렌더 시작 · " + clip(worker == null ? "" : worker, 40) + (session == null ? "" : " · " + clip(session, 60)));
+    Map<String, Object> out = view(job, true);
+    out.put("message", "렌더를 시작했습니다. 콘티대로 만든 뒤 f2r_lecture_finish로 완성 링크·실제 길이(actualSeconds)를 남기세요."
+        + " 다운로드 링크는 https://feel2real.co.kr/ 주소만 받습니다.");
+    return out;
+  }
+
+  /** (렌더 작업자·관리자 전용) 렌더 진행률 보고. 상태는 바꾸지 않고 기록만 남긴다. */
+  @Transactional
+  public Map<String, Object> progress(AuthenticatedPrincipal p, String jobId, Integer percent, String note) {
+    CoordJob job = requireWorkerJob(p, jobId);
+    if (!CoordJob.RUNNING.equals(job.getStatus())) {
+      throw new IllegalStateException("렌더 중인 인강만 진행률을 남길 수 있습니다(현재: " + job.getStatus() + ").");
+    }
+    int pct = percent == null ? -1 : Math.max(0, Math.min(100, percent));
+    log(job, p.loginId(), CoordJob.RUNNING, CoordJob.RUNNING,
+        "진행 " + (pct < 0 ? "" : pct + "% ") + (note == null ? "" : clip(note, 200)));
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("jobId", job.getJobId());
+    out.put("status", job.getStatus());
+    if (pct >= 0) out.put("percent", pct);
+    return out;
+  }
+
+  /** (렌더 작업자·관리자 전용) 렌더 완료/실패(running → completed/failed). DONE은 downloads·actualSeconds 필요. */
+  @Transactional
+  public Map<String, Object> finish(AuthenticatedPrincipal p, String jobId, JsonNode a) {
+    CoordJob job = requireWorkerJob(p, jobId);
+    if (!CoordJob.RUNNING.equals(job.getStatus())) {
+      throw new IllegalStateException("렌더 중인 인강만 끝낼 수 있습니다(현재: " + job.getStatus() + ").");
+    }
+    boolean ok = !"FAILED".equalsIgnoreCase(text(a, "outcome"));
+    String summary = clip(text(a, "summary"), 2000);
+    if (summary.isEmpty()) throw new IllegalArgumentException("summary(무엇을 만들었는지 또는 실패 사유)가 필요합니다.");
+    LocalDateTime now = now();
+    if (!ok) {
+      job.fail(summary, now);
+      log(job, p.loginId(), CoordJob.RUNNING, CoordJob.FAILED, clip(summary, 400));
+      return view(job, false);
+    }
+    List<Map<String, String>> downloads = CoordPcTaskService.downloads(a);
+    if (downloads.isEmpty()) {
+      throw new IllegalArgumentException("완성 인강의 downloads(https://feel2real.co.kr/ 링크)가 필요합니다.");
+    }
+    int actualSeconds = a.hasNonNull("actualSeconds") ? a.get("actualSeconds").asInt() : 0;
+    if (actualSeconds < 1 || actualSeconds > 86400) {
+      throw new IllegalArgumentException("actualSeconds(완성본 길이, 1~86400초)가 필요합니다.");
+    }
+    JsonNode plan = JSON.readTree(job.getPlanJson());
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("label", "인강");
+    result.put("summary", summary);
+    result.put("downloads", downloads);
+    result.put("actualSeconds", actualSeconds);
+    usage.recordLectureCompletion(academyId(job), job.getJobId(), actualSeconds);
+    if (mailer != null) {
+      result.put("delivery", mailer.deliver(job.getUserId(), plan.path("deliverTo").asText(""),
+          plan.path("title").asText(), summary, downloads, "인강"));
+    }
+    job.complete(JSON.writeValueAsString(result), now);
+    log(job, p.loginId(), CoordJob.RUNNING, CoordJob.COMPLETED, clip(summary, 400) + " · " + actualSeconds + "초");
+    return view(job, false);
+  }
+
+  /** 인강 취소(소프트): 콘티·승인 상태에서만. 렌더 중·완료는 취소하지 않는다. */
+  @Transactional
+  public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
+    CoordJob job = requireOwnJob(p, jobId);
+    if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus())) {
+      throw new IllegalStateException("콘티·승인 상태의 인강만 취소할 수 있습니다(현재: " + job.getStatus() + ").");
+    }
+    String from = job.getStatus();
+    job.moveTo(CoordJob.CANCELLED, now());
+    jobs.save(job);
+    log(job, p.loginId(), from, CoordJob.CANCELLED, "인강 취소");
+    return view(job, false);
+  }
+
+  // --- 내부 ---
+
+  /** 관리자 또는 학원 원장이 자기 인강 작업을 다룰 때. 학원 원장은 자기 학원(academyId) 작업만. */
+  private CoordJob requireOwnJob(AuthenticatedPrincipal p, String jobId) {
+    if (!CoordinatorMcpPolicy.allowsOnboarding(p)) {
+      throw new AccessDeniedException("관리자 또는 학원 원장만 쓸 수 있습니다.");
+    }
+    CoordJob job = jobs.findById(jobId == null ? "" : jobId)
+        .filter(j -> KIND.equals(j.getKind()))
+        .orElseThrow(() -> new AccessDeniedException("인강 작업을 찾을 수 없습니다."));
+    if (!job.getUserId().equals(p.userId()) && academyId(job) != usage.account(p).academyId()) {
+      throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
     }
     return job;
+  }
+
+  /** 렌더 작업자(F2R 관리자) 전용. 승인·렌더·완료는 작업자가 처리한다. */
+  private CoordJob requireWorkerJob(AuthenticatedPrincipal p, String jobId) {
+    CoordinatorService.requireAdmin(p);
+    return jobs.findById(jobId == null ? "" : jobId)
+        .filter(j -> KIND.equals(j.getKind()))
+        .orElseThrow(() -> new IllegalArgumentException("인강 작업을 찾을 수 없습니다."));
+  }
+
+  private CoordJob requireEditableJob(AuthenticatedPrincipal p, String jobId) {
+    CoordJob job = requireOwnJob(p, jobId);
+    if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus())) {
+      throw new IllegalStateException("콘티를 고칠 수 있는 상태가 아닙니다(현재: " + job.getStatus()
+          + "). 렌더 중·완료·취소된 인강은 고칠 수 없습니다.");
+    }
+    return job;
+  }
+
+  private static long academyId(CoordJob job) {
+    return JSON.readTree(job.getPlanJson()).path("academyId").asLong(CodiProductionUsage.F2R_ACADEMY);
   }
 
   private Map<String, Object> view(CoordJob job, boolean withScenes) {
