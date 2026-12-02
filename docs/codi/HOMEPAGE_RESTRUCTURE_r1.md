@@ -30,7 +30,7 @@
 - **학원 공개**: `/academies/**`, `/subdomain-home`, `/academy-posts`, `/lms/*`·`/lms/*/courses/*`(구매·수강은 지금처럼 로그인)
 - **결제 링크**: `/pay/{token}/**`(토큰 기반, 그대로)
 - **정적·기타**: `/sitemap.xml`, `/robots.txt`, `/css/**`, `/js/**`, `/img/**`, `/fonts/**`, PWA 파일, 파비콘, 에러 페이지
-- **별도 브랜드**: `/newstart`, `/wemade`, `/choonggi/**`는 **지금 상태 그대로** 둔다(원장 확인 전까지 변경 없음).
+- **별도 브랜드**: `/newstart`, `/wemade`, `/choonggi/**`는 **지금 상태 그대로** 둔다(원장 확정 2026-12-02: 별도 서비스는 그대로).
 
 ### 2-2. 원장(TUTOR) 로그인 뒤 유지 — 동작 변경 없음
 - `/dashboard` 및 하위 화면: `assistant`, `info`, `parent-notices`, `exam-results`, `exam-assignments`, `worksheets/**`, `factory`
@@ -70,7 +70,7 @@
 
 ## 3. 범위 밖
 - 원장 웹 화면을 코디 카드로 옮기는 일(원장 결정: 유지)
-- 별도 브랜드(newstart·wemade·choonggi) 정리
+- 별도 브랜드(newstart·wemade·choonggi): 원장 확정으로 그대로 둔다. 접근 규칙·화면·사이트맵 모두 변경하지 않는다.
 - `/study/**` 본문 수정(안내 블록 추가만 한다)
 
 ## 4. 테스트 (given/when/then)
