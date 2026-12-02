@@ -460,7 +460,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
                 "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
-                "/sitemap.xml", "/robots.txt", "/css/**", "/js/**", "/img/**", "/fonts/**",
+                "/sitemap.xml", "/robots.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
+                "/vendor/**", "/video/**",
                 "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json",
                 "/sw.js", "/offline.html").permitAll()
 

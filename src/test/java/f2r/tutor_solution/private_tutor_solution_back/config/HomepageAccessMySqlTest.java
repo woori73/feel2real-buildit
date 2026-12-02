@@ -136,6 +136,9 @@ class HomepageAccessMySqlTest {
     verify("/newstart", null, 200);
     assertThat(verify("/wemade", null, 302).getRedirectedUrl()).isEqualTo("/wemade/login");
     verify("/wemade/login", null, 200);
+    verify("/vendor/pdfjs/pdf.min.js", null, 200);
+    verify("/vendor/tesseract/tesseract.min.js", null, 200);
+    verify("/images/wemade/Wemade_Tender_Offer_Comparison_20261117.png", null, 200);
     verify("/choonggi/admin", null, 302);
   }
 
