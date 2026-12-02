@@ -1553,6 +1553,7 @@ public class McpGateway {
     var out = new LinkedHashMap<String, Object>();
     out.put("ok", r.ok());
     if (r.message() != null) out.put("message", r.message());
+    if (r.noEvidence()) out.put("noEvidence", true);
     if (r.academicYear() != null) out.put("academicYear", r.academicYear());
     if (!r.evidence().isBlank()) out.put("evidence", r.evidence());
     if (!r.notes().isBlank()) out.put("notes", r.notes());

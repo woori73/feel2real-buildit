@@ -113,6 +113,26 @@ public class AdmissionsChatService {
             "합격 가능성은 판단해 드릴 수 없습니다. 대신 지원하려는 대학과 전형을 알려 주시면 모집인원·전형방법·수능최저처럼 "
                     + "지원 판단에 참고할 공식 모집요강 정보와 관련 유튜브 전문가 해석을 정리해 드립니다. "
                     + "예: \"성균관대 학생부종합 가능성\", \"아주대 교과전형 합격 가능성\"";
+    /** 9등급제 등급을 5등급제 등급으로 바꿔 달라는 질문. 공식 환산표가 없어 숫자로 답하지 않는다. */
+    static final String MSG_GRADE_CONVERSION =
+            "9등급제 등급을 5등급제 등급으로 바꾸는 공식 환산표는 F2R 자료에 없어, 몇 등급에 해당하는지는 안내할 수 없습니다. "
+                    + "참고로 두 제도는 등급 비율이 다릅니다(9등급제 1등급 상위 4%, 5등급제 1등급 상위 10%, 교육부 2028 대입개편 확정안). "
+                    + "대학이 5등급 내신을 어떻게 점수로 바꾸는지는 대학별 2028학년도 시행계획의 '5등급 내신 반영 방법'을 물어 주세요.";
+    private static final java.util.regex.Pattern GRADE_CONVERSION_ASK =
+            java.util.regex.Pattern.compile("몇\\s*등급|환산|바꾸|바뀌면|변환|해당|맞먹");
+
+    /** 9등급제와 5등급제를 함께 말하며 한쪽 등급을 다른 쪽으로 바꿔 달라는 질문. */
+    static boolean asksGradeConversion(String q) {
+        if (q == null) return false;
+        String t = q.replaceAll("\\s+", "");
+        return t.contains("9등급") && t.contains("5등급") && GRADE_CONVERSION_ASK.matcher(q).find();
+    }
+
+    /** 근거가 질문 주제와 거의 맞지 않을 때(코디 검색). 가까운 자료로 대신 답하지 않게 한다. */
+    static final String MSG_NO_F2R_DATA =
+            "F2R 자료에 아직 없습니다. 이 질문에 맞는 공식 근거를 아직 수집하지 않아 안내할 수 없습니다. "
+                    + "가까운 다른 자료로 대신 답하지 않으니, 각 대학 입학처나 교육부·대교협·평가원 발표를 확인해 주세요.";
+
     /** 지난해 입시결과 근거에 반드시 붙이는 안내. 답변에 없으면 서버가 앞에 붙인다. */
     static final String PRIOR_DISCLAIMER = "아래 수치는 2026학년도(지난해) 결과이며 올해와 다를 수 있습니다.";
 
@@ -388,6 +408,9 @@ public class AdmissionsChatService {
         // 2. LLM 없이 차단하는 질문: 합격 가능성 판단/추천, 수집하지 않은 자료, 미지원 학년도
         // 합격 가능성은 판단하지 않는다. 대학을 말했으면 판단 대신 참고할 공식 정보를 정리하고(아래 프롬프트 지시),
         // 대학이 없으면 무엇을 알려 주면 되는지 안내한다.
+        if (asksGradeConversion(question) && parsed.universities().isEmpty()) {
+            return Prepared.refused(MSG_GRADE_CONVERSION, null, question, academicYearFilter);
+        }
         if (parsed.asksAdmissionChance() && parsed.universities().isEmpty()) {
             return Prepared.refused(MSG_CHANCE_NEED_TARGET, null, question, academicYearFilter);
         }
@@ -454,7 +477,12 @@ public class AdmissionsChatService {
 
     /** 외부 AI(클로드 앱 등)가 답을 쓰도록 근거만 돌려주는 검색 결과. */
     public record Retrieval(boolean ok, String message, Integer academicYear, String evidence, String notes,
-                            List<AnswerSource> sources, String answerRules) {}
+                            List<AnswerSource> sources, String answerRules, boolean noEvidence) {
+        public Retrieval(boolean ok, String message, Integer academicYear, String evidence, String notes,
+                         List<AnswerSource> sources, String answerRules) {
+            this(ok, message, academicYear, evidence, notes, sources, answerRules, false);
+        }
+    }
 
     /**
      * 입시 근거만 찾는다(LLM 호출·상담 기록 없음). 홈페이지 상담과 같은 검색·차단 규칙을 쓴다.
@@ -469,10 +497,49 @@ public class AdmissionsChatService {
             List<AnswerSource> yt = p.youtubePack() == null ? List.of() : youtubeSources(p.youtubePack());
             return new Retrieval(true, message, p.academicYear(), "", "", yt, CODI_ANSWER_RULES);
         }
-        String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildYoutubeBlock(p.pack());
         String notes = reformNotes(p.question(), p.facts().searchedYears().contains(2028));
+        if (weakEvidence(p.question(), researchService.keywordsOf(p.question()), p.usable(), p.parsed().universities())) {
+            return new Retrieval(true, MSG_NO_F2R_DATA, p.academicYear(), "", notes, List.of(), CODI_ANSWER_RULES, true);
+        }
+        String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildYoutubeBlock(p.pack());
         return new Retrieval(true, null, p.academicYear(), evidence, notes,
                 buildSources(p.usable(), p.question(), p.universityScoped()), CODI_ANSWER_RULES);
+    }
+
+    /** 어느 질문에나 나와 주제를 가리지 못하는 말과 질문 말투(주제어에서 뺀다). */
+    private static final java.util.Set<String> GENERIC_TOPIC = java.util.Set.of(
+            "수능", "내신", "수시", "정시", "수시모집", "정시모집", "대학", "대학교", "학년도", "입시", "대입", "등급", "학생", "고등학교",
+            "예전", "보는", "주세", "뭐가", "크게", "바뀌", "바뀌는", "적용되", "적용", "나와", "나오", "나오나", "맞나", "언제", "얼마",
+            "알려", "들어온다던데", "되나", "되는", "하는");
+    private static final java.util.regex.Pattern QUESTION_ENDING = java.util.regex.Pattern.compile(
+            "(이에요|예요|인가요|이죠|나요|까요|되나요|있나요|하나요|이에요|어요|아요|죠|요)$");
+    /** 대학별 계획이 아직 없는 학년도(2029~2031)의 대학 질문. */
+    private static final java.util.regex.Pattern LATER_YEAR = java.util.regex.Pattern.compile("20(29|30|31)\\s*학년도");
+
+    /**
+     * 코디 검색에서 근거가 질문과 거의 맞지 않는지. ① 2029~2031학년도 대학별 질문(대학별 계획 미발표·미수집)
+     * ② 질문 주제어(공통어·말투·숫자 제외)를 하나라도 담은 공식 근거가 없을 때.
+     * 2026-12-02 검색 시험에서 "응시료"처럼 자료에 없는 질문에 근처 자료가 근거로 붙던 문제. 기준을 '하나도 없음'으로 둔 것은
+     * 평가 세트 정답 근거로 재 본 결과 비율 기준(절반)은 정답이 있는 문항 7개를 막았기 때문이다(하나도 없음 기준은 0개).
+     */
+    static boolean weakEvidence(String question, List<String> keywords, List<Evidence> usable, List<String> universities) {
+        if (question == null) return false;
+        if (universities != null && !universities.isEmpty() && LATER_YEAR.matcher(question).find()) return true;
+        java.util.LinkedHashSet<String> topic = new java.util.LinkedHashSet<>();
+        for (String k : keywords == null ? List.<String>of() : keywords) {
+            if (k.matches(".*\\d.*") || GENERIC_TOPIC.contains(k)) continue;
+            String t = QUESTION_ENDING.matcher(k).replaceAll("");
+            if (t.length() >= 2 && !GENERIC_TOPIC.contains(t)) topic.add(t);
+        }
+        if (topic.isEmpty() || usable == null || usable.isEmpty()) return false;
+        int best = 0;
+        for (Evidence e : usable) {
+            String text = (e.getTitle() == null ? "" : e.getTitle()) + " " + (e.getExcerpt() == null ? "" : e.getExcerpt());
+            int hit = 0;
+            for (String t : topic) if (text.contains(t)) hit++;
+            best = Math.max(best, hit);
+        }
+        return best == 0;
     }
 
     /**
