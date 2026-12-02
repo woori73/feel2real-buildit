@@ -84,6 +84,18 @@ class McpLedgerAppTest {
   }
 
   @Test
+  @org.junit.jupiter.api.DisplayName("given 정답지 없이 채점 요청 when 서버 안내 읽기 then 내신 Wiki에서 먼저 정답을 찾고 없을 때만 Claude 풀이 여부를 묻는다")
+  void givenNoAnswerSheet_whenInitialized_thenInstructionsSearchWikiFirstThenAsk() {
+    // given / when
+    String instructions = rpc("initialize", Map.of()).at("/result/instructions").asText();
+
+    // then
+    assertThat(instructions).contains("묻지 말고 먼저 정답을 자동으로 찾습니다", "f2r_naesin_answer_key", "내신 Wiki",
+        "Claude가 직접 풀어서 채점할까요?", "동의한 뒤에만", "Claude 풀이 기준");
+    assertThat(instructions.indexOf("자동으로 찾습니다")).isLessThan(instructions.indexOf("Claude가 직접 풀어서 채점할까요?"));
+  }
+
+  @Test
   void givenSupportedTools_whenListed_thenEachCardHasAnInlineResource() {
     var catalog = new McpGateway(null, null, null, null, null, null, null);
     var expected = Map.ofEntries(
