@@ -41,6 +41,12 @@ public class CoordFactoryService {
   private final FactoryExamPublisher publisher;
   private final FactoryExamUploader uploader;
   private final Clock clock;
+  private FactoryFiles factoryFiles;
+
+  @Autowired
+  void setFactoryFiles(FactoryFiles factoryFiles) {
+    this.factoryFiles = factoryFiles;
+  }
 
   @Autowired
   public CoordFactoryService(CoordPcTaskService pcTasks, CoordJobRepository jobs, CoordJobEventRepository events,
@@ -66,12 +72,15 @@ public class CoordFactoryService {
     Map<String, List<CoordJobEvent>> byJob = list.isEmpty() ? Map.of()
         : events.findAllByJobIdInOrderByAtAscEventIdAsc(list.stream().map(CoordJob::getJobId).toList()).stream()
             .collect(Collectors.groupingBy(CoordJobEvent::getJobId));
+    var filesByJob = factoryFiles == null ? Map.<String, List<Map<String, String>>>of()
+        : factoryFiles.boardFiles(list.stream().map(CoordJob::getJobId).toList());
     List<Map<String, Object>> rows = new ArrayList<>();
     Map<String, Integer> counts = new LinkedHashMap<>();
     for (String s : FactoryStage.LABEL.keySet()) counts.put(s, 0);
     for (CoordJob j : list) {
       Map<String, Object> row = withPackage(row(j, byJob.getOrDefault(j.getJobId(), List.of())), j.getJobId(),
           byJob.getOrDefault(j.getJobId(), List.of()));
+      row.put("files", filesByJob.getOrDefault(j.getJobId(), List.of()));
       rows.add(row);
       if (row.get("stage") != null) counts.merge((String) row.get("stage"), 1, Integer::sum);
     }
@@ -302,7 +311,9 @@ public class CoordFactoryService {
 
   private Map<String, Object> one(AuthenticatedPrincipal p, String jobId) {
     List<CoordJobEvent> history = events.findAllByJobIdOrderByAtAscEventIdAsc(jobId);
-    return withPackage(row(own(p, jobId), history), jobId, history);
+    var row = withPackage(row(own(p, jobId), history), jobId, history);
+    if (factoryFiles != null) row.put("files", factoryFiles.boardFiles(List.of(jobId)).getOrDefault(jobId, List.of()));
+    return row;
   }
 
   /** 시험 묶음이 있으면 요약을 붙이고, 묶음을 낸 뒤의 검수가 모자라면 게시 승인을 막는다. */

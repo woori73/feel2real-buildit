@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFiles;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
@@ -41,6 +42,9 @@ public class McpGateway {
   /** begin_studio_upload가 발급하는 1회용 업로드 티켓(큰 파일을 base64 없이 원본 그대로 받는다). */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<McpStudioUploadTickets> uploadTickets;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<FactoryUploadTickets> factoryUploadTickets;
 
   /** 학생명단 원본(실명)이 있는 Studio 프로젝트. 일반 Studio 도구로는 어떤 scope로도 열지 않고 집계 도구만 허용한다. */
   static final String STUDENT_ROSTER_PROJECT = "student-roster";
@@ -88,6 +92,7 @@ public class McpGateway {
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
       Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
+      Map.entry("f2r_pc_task_upload_begin", "문제제작 — 결과 파일 올리기"),
       Map.entry("f2r_pc_task_stage", "문제제작 — 단계 보고"),
       Map.entry("f2r_pc_task_exam_submit", "문제제작 — 디지털 시험 묶음 제출"),
       Map.entry("f2r_pc_task_exam_read", "문제제작 — 시험 묶음 읽기(검수)"),
@@ -115,7 +120,7 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
@@ -753,8 +758,13 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
             + " session은 이 제작 세션 이름(검수 세션과 달라야 함). 결과의 workInstructions를 그대로 따르세요(기출 형식·F2R 로고·"
-            + "다른 세션 3회 검수 → 원장님 알림 → Wiki 저장 → f2r_pc_task_finish).",
+            + "다른 세션 3회 검수 → Wiki 저장 → 파일 업로드 → f2r_pc_task_finish).",
         Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId", "worker")));
+    out.add(writeTool("f2r_pc_task_upload_begin",
+        "가져간 문제제작 작업의 완성 파일(PDF·HTML·HWPX·ZIP, 50 MiB 이하)을 F2R에 올릴 1회용 티켓을 발급합니다."
+            + " claim 응답의 upload_session을 사용하고, 티켓으로 올린 응답의 URL을 finish의 downloads에 넣으세요.",
+        Map.of("jobId", string(), "filename", string(), "label", string(), "upload_session", string()),
+        List.of("jobId", "filename", "upload_session")));
     out.add(tool("f2r_pc_task_brief",
         "제작 지시서(md)와 briefHash. 원장님 요청으로 서버가 만든 문서(요청·원장님 지시 원문·제작 기준·검수 체크리스트)입니다."
             + " 검수 세션은 검수 전에 반드시 이것을 끝까지 읽고 f2r_pc_task_review에 briefHash를 넣어야 합니다. 결과의 reviewInstructions(확인 항목·남기는 방법)를 그대로 따르세요.",
@@ -1084,7 +1094,22 @@ public class McpGateway {
             yield new McpCodiApps.Result(queue, Map.of("stages", stages));
           }
           case "f2r_pc_task_claim" -> pcTasks.getObject().claim(identity.principal(), text(args, "jobId"), text(args, "worker"),
-              text(args, "session"));
+              text(args, "session"), identity.grantId());
+          case "f2r_pc_task_upload_begin" -> {
+            String jobId = text(args, "jobId");
+            String claim = pcTasks.getObject().authorizeFactoryUpload(identity.principal(), jobId, identity.grantId(),
+                text(args, "upload_session"));
+            var upload = FactoryFiles.prepare(
+                jobId, claim, text(args, "filename"), text(args, "label"));
+            String ticket = factoryUploadTickets.getObject().issue(identity, upload);
+            String url = oauth.base() + FactoryUploadController.PATH;
+            String header = FactoryUploadController.TICKET_HEADER;
+            yield Map.of("upload_url", url, "ticket_header", header, "ticket", ticket,
+                "max_bytes", FactoryFiles.MAX_BYTES,
+                "expires_in_seconds", FactoryUploadTickets.TTL.toSeconds(),
+                "curl", "curl -sS -X POST '" + url + "' -H '" + header + ": " + ticket
+                    + "' -H 'Content-Type: application/octet-stream' --data-binary '@LOCAL_FILE'");
+          }
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_stage" -> pcTasks.getObject().stage(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_exam_submit" -> examPublisher.getObject().submit(identity.principal(), text(args, "jobId"), args);
@@ -1118,6 +1143,7 @@ public class McpGateway {
           default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
       } catch (org.springframework.web.server.ResponseStatusException e) {
+        if ("f2r_pc_task_upload_begin".equals(name)) throw e;
         return Map.of("error", e.getReason() == null ? "invalid_request" : e.getReason());
       } catch (IllegalArgumentException | IllegalStateException | java.time.format.DateTimeParseException e) {
         return Map.of("error", e.getMessage() == null ? "invalid_request" : e.getMessage());
