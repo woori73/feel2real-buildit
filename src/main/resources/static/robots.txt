@@ -1,3 +1,40 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /ledger
+Disallow: /my/
+Disallow: /auth/
+Disallow: /signin/
+Disallow: /register
+Disallow: /builder
+Disallow: /ai-agent-studio
+Disallow: /*?login=required
+
+# 생성형 AI 검색·학습 크롤러 (2026-12 현재 모두 Allow: / 로 열려 있음 — 의사 표명)
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Yeti
+Allow: /
+
+# Google-Extended: 구글의 Gemini 학습·사용 범위 설정. 차단해도 일반 구글 검색 색인에는 영향 없음.
+User-agent: Google-Extended
+Allow: /
+
 Sitemap: https://feel2real.co.kr/sitemap.xml

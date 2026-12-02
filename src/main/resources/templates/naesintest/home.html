@@ -7,6 +7,15 @@
   <title th:text="${school.title()} + ' 2학기 기말 · 디지털 영어 기말고사 · F2R'">압구정중학교 2학년 2학기 기말 · 디지털 영어 기말고사 · F2R</title>
   <meta name="description" th:content="${school.title()} + ' 2학기 기말고사 대비 F2R 예상문제. 시간을 재어 풀고 제출하면 문항별로 채점하고 틀린 문제 해설을 보여 줍니다.'" content="압구정중학교 2학년 2학기 기말고사 대비 F2R 예상문제.">
   <link rel="canonical" th:href="${canonical}" href="https://feel2real.co.kr/naesintest">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="F2R 영어 교습소">
+  <meta property="og:title" th:content="${school.title()} + ' 2학기 기말 · 디지털 영어 기말고사 · F2R'" content="디지털 영어 기말고사 · F2R">
+  <meta property="og:description" th:content="${school.title()} + ' ' + ${school.scope()} + ' 범위 F2R 예상문제 ' + ${roundCount} + '회. 시간을 재어 풀고 제출하면 문항별 채점과 해설.'" content="학교별 기말 예상문제">
+  <meta property="og:url" th:content="${canonical}" content="https://feel2real.co.kr/naesintest">
+  <meta property="og:image" content="https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json" th:if="${jsonLd != null}" th:utext="${jsonLd}"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&amp;family=Noto+Sans+KR:wght@400;500;700&amp;family=Noto+Serif+KR:wght@400;600;700&amp;display=swap">

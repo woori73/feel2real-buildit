@@ -1,4 +1,8 @@
 spring:
+  # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
+  web:
+    locale: ko_KR
+    locale-resolver: fixed
   config:
     import: "optional:file:/var/lib/f2r-kakao/client.properties"
   profiles:
@@ -37,6 +41,11 @@ spring:
 # 효과 범위: "종료 구간"의 요청 유실만 줄인다. 새 JVM이 뜨는 동안의 공백(기동 시간)은 줄이지 못한다.
 server:
   shutdown: graceful
+  # 2026-12-02 SEO 점검: HTML 37KB가 무압축으로 나가던 문제 — 텍스트 응답만 gzip
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,application/javascript,text/javascript,application/json,application/xml,text/plain
+    min-response-size: 2048
 
 # Swagger UI 설정 (Springdoc)
 springdoc:
