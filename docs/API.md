@@ -5225,6 +5225,11 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 - 출결·채점·수납의 기존 초안/확정 도구는 `app.mcp.tutor-user-ids`에 포함된 시험 원장과 관리자가 사용한다. 안내문 초안은 `parent-notice:draft`, 장부 거래 저장은 `easy-collect:write`에 별도로 동의한다. 학생 수정·반 관리·게시·약점 직접 저장은 TUTOR에게 열리지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
 - `f2r_usage_summary {}` → `{month, examSets, lectureMinutes, lectureSeconds, message}`. 학원 선택 인자를 받지 않는다. 완료 월은 한국 시간으로 집계하고, 제작은 검수 통과 완료 시 한 세트를 적립한다. 실패·취소·대기 작업은 합산하지 않는다. F2R 관리자의 실적은 사업체 1용 내부 계정으로 집계한다. 계량은 V1145 `codi_task_ledger`·`codi_usage_counter`를 재사용한다. 사용량은 표시용이다.
 - `f2r_lecture_usage_record {jobId, actualSeconds, academyId?}`는 F2R 관리자 작업자의 렌더 완료 보고 도구다. `jobId`는 작업 UUID, `actualSeconds`는 완성본 길이(1~86400초)이며 `academyId`를 생략하면 F2R 내부 실적으로 기록한다. 동일 작업의 재전송은 한 번만 집계한다. `LECTURE_MINUTE`의 저장 단위는 초이며 응답은 분으로도 표시한다. 렌더 파이프라인에서는 완성된 파일에 대해서만 호출한다.
+- 코디 인강 제작(2026-12-02, 설계 [LECTURE_VIDEO_SPEC_r2](codi/LECTURE_VIDEO_SPEC_r2.md)). 저장은 기존 `coord_jobs`(kind=`LECTURE`)·`coord_job_events`(actor=`LECTURE`)를 재사용한다(새 테이블·마이그레이션 없음). **1단계는 콘티 수명주기만, 관리자 전용**(학원 원장 개방·승인·요금·렌더는 2단계):
+  - `f2r_lecture_request {requestId, concept, lengthSec(20~600), style?(CHALK 기본·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?}` (쓰기) → 인강 작업을 `conti` 상태로 만든다. 같은 `requestId`는 같은 작업(중복 생성 안 함). 응답 `{jobId, status, title, concept, lengthSec, style, voice?, contiVersion, scenes[]}`.
+  - `f2r_lecture_conti_save {jobId, scenes[{no, sec(1~120), screen, narration, visual?}]}` (쓰기) → 장면 시간 합이 목표 길이 ±30% 안이어야 저장된다. 저장할 때마다 `contiVersion`이 1씩 오르고 `coord_job_events`에 기록이 남는다. `conti` 상태에서만 가능.
+  - `f2r_lecture_conti_read {jobId}` → 최신 `scenes`·`contiVersion`과 버전별 저장 기록 `history[{at, message}]`.
+  - `f2r_lecture_status {jobId}` → `{status, contiVersion, lengthSec, (완료 시) result, (실패 시) error}`.
 
 운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 스테이징 설정은 [코디 시험 서비스](../ops/codi-staging/README.md)를 참조한다.
 

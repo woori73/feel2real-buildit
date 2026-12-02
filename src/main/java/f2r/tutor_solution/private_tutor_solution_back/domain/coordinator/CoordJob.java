@@ -106,6 +106,13 @@ public class CoordJob {
     this.updatedAt = now;
   }
 
+  /** 계획(plan_json)을 새 내용으로 교체한다. 인강 콘티처럼 승인 전 여러 번 고쳐 저장할 때 쓴다. */
+  void replacePlan(String planJson, String planHash, LocalDateTime now) {
+    this.planJson = planJson;
+    this.planHash = planHash;
+    this.updatedAt = now;
+  }
+
   void complete(String resultJson, LocalDateTime now) {
     this.resultJson = resultJson;
     moveTo(COMPLETED, now);
