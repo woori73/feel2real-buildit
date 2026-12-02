@@ -67,14 +67,22 @@ class CoordLectureServiceTest {
     when(usage.account(ADMIN)).thenReturn(new CodiProductionUsage.Account(0, 1));
     when(usage.account(TUTOR)).thenReturn(new CodiProductionUsage.Account(100, 50));
     service = new CoordLectureService(jobs, events, usage, clock);
+    files = mock(FactoryFiles.class);
+    service.setFactoryFiles(files);
   }
 
+  static final String FILE_ID = "af430cc2-029c-4086-953a-2c2c6b9f1734";
+  FactoryFiles files;
+
   ObjectNode finishArgs(String outcome, int actualSeconds, boolean withDownload) {
+    return finishArgs(outcome, actualSeconds, withDownload ? "https://feel2real.co.kr/factory/files/" + FILE_ID : null);
+  }
+
+  ObjectNode finishArgs(String outcome, int actualSeconds, String url) {
     ObjectNode a = JSON.createObjectNode().put("outcome", outcome).put("summary", "20초 인강 렌더 완료")
         .put("actualSeconds", actualSeconds);
-    if (withDownload) {
-      a.putArray("downloads").add(JSON.createObjectNode().put("label", "20초 인강 mp4")
-          .put("url", "https://feel2real.co.kr/lecture/lec-0001.mp4"));
+    if (url != null) {
+      a.putArray("downloads").add(JSON.createObjectNode().put("label", "20초 인강 mp4").put("url", url));
     }
     return a;
   }
@@ -251,6 +259,64 @@ class CoordLectureServiceTest {
     org.mockito.Mockito.verify(usage).recordLectureCompletion(0L, jobId, 18);
     Map<?, ?> result = (Map<?, ?>) out.get("result");
     assertThat((List<?>) result.get("downloads")).hasSize(1);
+    verify(files).requireJobFile(jobId, FILE_ID);
+  }
+
+  @Test
+  @DisplayName("given 렌더 중 / when 올린 파일이 아닌 링크(Studio 등)로만 완료 / then 거부한다 — 학원 원장이 열 수 없음")
+  void finish_requiresUploadedFactoryFile() {
+    // given
+    String jobId = approved(20);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "GPU-LECTURE-1");
+
+    // when + then
+    assertThatThrownBy(() -> service.finish(ADMIN, jobId,
+        finishArgs("DONE", 18, "https://feel2real.co.kr/api/studio/files/" + FILE_ID + "/content")))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("f2r_lecture_upload_begin");
+    assertThat(service.status(ADMIN, jobId).get("status")).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 다른 작업에 올린 파일 / when 완료 / then requireJobFile이 막아 완료되지 않는다")
+  void finish_rejectsOtherJobsFile() {
+    // given
+    String jobId = approved(20);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "GPU-LECTURE-1");
+    doThrow(new IllegalArgumentException("이 작업에 올린 결과 파일만")).when(files).requireJobFile(jobId, FILE_ID);
+
+    // when + then
+    assertThatThrownBy(() -> service.finish(ADMIN, jobId, finishArgs("DONE", 18, true)))
+        .isInstanceOf(IllegalArgumentException.class);
+    org.mockito.Mockito.verify(usage, org.mockito.Mockito.never()).recordLectureCompletion(anyLong(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+  }
+
+  @Test
+  @DisplayName("given MCP 연결로 가져감 / when 같은 연결·upload_session으로 업로드 확인 / then 통과하고 다른 값은 거부한다")
+  void claim_bindsUploadSession() {
+    // given
+    String jobId = approved(20);
+
+    // when
+    String token = (String) service.claim(ADMIN, jobId, "ACADEMY_PC", "s", "grant-1").get("upload_session");
+
+    // then
+    assertThat(token).matches("[a-f0-9-]{36}");
+    assertThat(service.authorizeUpload(ADMIN, jobId, "grant-1", token)).isNotBlank();
+    assertThatThrownBy(() -> service.authorizeUpload(ADMIN, jobId, "grant-2", token))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.authorizeUpload(ADMIN, jobId, "grant-1", java.util.UUID.randomUUID().toString()))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("given 승인만 되고 렌더 전 / when 업로드 확인 / then 409로 거부한다")
+  void authorizeUpload_requiresRunning() {
+    // given
+    String jobId = approved(20);
+
+    // when + then
+    assertThatThrownBy(() -> service.authorizeUpload(ADMIN, jobId, "grant-1", java.util.UUID.randomUUID().toString()))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
   }
 
   @Test
