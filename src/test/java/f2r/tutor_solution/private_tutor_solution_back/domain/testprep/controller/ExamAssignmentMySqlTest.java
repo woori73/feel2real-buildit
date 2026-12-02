@@ -125,13 +125,19 @@ class ExamAssignmentMySqlTest {
         .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
         .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn());
     var web = request(own, code, b.getClassId(), null);
-    var secondAssignment = response(mvc.perform(post(API).cookie(own.cookie())
-        .param("businessId", own.id().toString()).contentType(MediaType.APPLICATION_JSON)
-        .content(json.writeValueAsString(Map.of("examCode", code, "classId", b.getClassId(), "opensAt", web.opensAt().toString(),
-            "versionHash", preview.path("versionHash").asText()))))
-        .andExpect(status().isOk()).andReturn());
+    String requestId = UUID.randomUUID().toString();
+    var webPayload = new java.util.HashMap<>(Map.of("examCode", code, "classId", b.getClassId(),
+        "opensAt", web.opensAt().toString(), "versionHash", preview.path("versionHash").asText(), "requestId", requestId));
+    var secondAssignment = webAssignment(own, webPayload);
     assertThat(secondAssignment.path("closesAt").isNull()).isTrue();
     long bId = secondAssignment.path("assignmentId").asLong();
+    // The same click retried reuses the assignment. The same ID cannot be used for another class.
+    assertThat(webAssignment(own, webPayload).path("assignmentId").asLong()).isEqualTo(bId);
+    assertThat(currentCount(own)).isEqualTo(2);
+    webPayload.put("classId", a.getClassId());
+    mvc.perform(post(API).cookie(own.cookie()).param("businessId", own.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(webPayload)))
+        .andExpect(status().isConflict());
     Cookie sa = login(issue(own, aId, first.getStudentId()));
     Cookie sb = login(issue(own, bId, second.getStudentId()));
     var firstRun = start(sa, aId);
@@ -243,6 +249,50 @@ class ExamAssignmentMySqlTest {
     assertThat(jdbc.queryForObject("select count(*) from tp_attempts where attempt_id=?", Integer.class, secondId)).isEqualTo(1);
     assertThatThrownBy(() -> assign(own, request(own, code, otherClass.getClassId(), null), "foreign-draft"))
         .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  }
+
+  @Test
+  void givenAssignedAndStartedExam_whenDeadlinePasses_thenBothWritesFailAndScoresStayOutOfStatistics() throws Exception {
+    // given: the assignment closes before the exam timer would end.
+    Owner own = owner("deadline");
+    var student = student("마감검증");
+    var clazz = clazz(own, "마감 반", student);
+    String code = "TEST-TIMER-" + UUID.randomUUID().toString().substring(0, 8);
+    var exam = exams.saveAndFlush(TpExam.create(code, "NAESIN", "마감 검증", null, null, 7200, "PUBLISHED"));
+    var q = questions.saveAndFlush(TpQuestion.create(exam.getExamId(), "EN", "NAESIN_MC5", "발문",
+        null, "[\"보기\"]", "A", "해설", 1, 4));
+    LocalDateTime now = LocalDateTime.now(KST).withNano(0);
+    var req = new ExamAssignments.Request(own.id(), code, clazz.getClassId(), null, null, now.minusHours(1), now.plusMinutes(20));
+    long assignmentId = assign(own, req, "deadline-draft");
+    Cookie sa = login(issue(own, assignmentId, student.getStudentId()));
+    var run = start(sa, assignmentId);
+    long attempt = run.path("attemptId").asLong();
+    assertThat(run.path("timeLimitSec").asLong()).isBetween(1L, 1_200L);
+
+    // when: move the already-pinned clock into the past so the HTTP requests arrive after the cutoff.
+    jdbc.update("update tp_attempts set deadline_at=? where attempt_id=?", now.minusDays(1), attempt);
+    em.clear();
+    var answer = Map.of("questionId", q.getQuestionId(), "answerText", q.getQuestionId() + "-A");
+    mvc.perform(put(APP + "/attempts/" + attempt + "/answers").cookie(sa)
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(answer)))
+        .andExpect(status().isGone());
+    mvc.perform(post(APP + "/attempts/" + attempt + "/submit").cookie(sa)
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("answers", List.of(answer)))))
+        .andExpect(status().isGone());
+
+    // then
+    var report = readStatus(own, assignmentId);
+    assertThat(report.path("submitted").asInt()).isZero();
+    assertThat(report.path("graded").asInt()).isZero();
+    assertThat(report.path("accuracy").isNull()).isTrue();
+    assertThat(report.path("averageScore").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("select count(*) from tp_attempt_answers where attempt_id=?", Integer.class, attempt)).isZero();
+  }
+
+  private JsonNode webAssignment(Owner owner, Map<String, ?> payload) throws Exception {
+    return response(mvc.perform(post(API).cookie(owner.cookie()).param("businessId", owner.id().toString())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload)))
+        .andExpect(status().isOk()).andReturn());
   }
 
   private record Owner(AuthenticatedPrincipal principal, EasyBusiness business, Cookie cookie) {

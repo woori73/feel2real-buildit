@@ -25,8 +25,15 @@ public class TpExamAssignment {
   private Long createdBy;
   private LocalDateTime createdAt;
 
+  @Column(length = 36)
+  private String webRequestId;
+
+  @Column(length = 64)
+  private String webRequestHash;
+
   public TpExamAssignment(Long versionId, Long businessId, Long classId, String cohortName,
-      LocalDateTime opensAt, LocalDateTime closesAt, Long createdBy, LocalDateTime createdAt) {
+      LocalDateTime opensAt, LocalDateTime closesAt, Long createdBy, LocalDateTime createdAt,
+      String webRequestId, String webRequestHash) {
     this.versionId = versionId;
     this.businessId = businessId;
     this.classId = classId;
@@ -35,5 +42,7 @@ public class TpExamAssignment {
     this.closesAt = closesAt;
     this.createdBy = createdBy;
     this.createdAt = createdAt;
+    this.webRequestId = webRequestId;
+    this.webRequestHash = webRequestHash;
   }
 }

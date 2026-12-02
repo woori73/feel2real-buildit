@@ -159,7 +159,7 @@ public class TestPrepService {
   @Transactional
   public void saveAnswer(AuthenticatedPrincipal principal, Long attemptId, SaveAnswerRequest req) {
     TpAttempt attempt = ownedAttempt(principal, attemptId, true);
-    requireInProgress(attempt);
+    requireWritableAttempt(attempt, now(attempt));
     requireQuestionInAttempt(loadAttemptQuestions(attempt, versionOf(attempt)).stream()
         .map(TpQuestion::getQuestionId).collect(Collectors.toSet()), req.questionId());
     validateAnswerSize(req.answerText());
@@ -169,13 +169,13 @@ public class TestPrepService {
   @Transactional
   public Scorecard submit(AuthenticatedPrincipal principal, Long attemptId, SubmitRequest req) {
     TpAttempt attempt = ownedAttempt(principal, attemptId, true);
+    LocalDateTime now = now(attempt);
+    // A replay of a timely submission returns its receipt even after the deadline.
+    boolean submitted = "SUBMITTED".equals(attempt.getStatus());
+    if (!submitted) requireWritableAttempt(attempt, now);
     var version = versionOf(attempt);
     TpExam exam = examOf(attempt, version);
-    if ("SUBMITTED".equals(attempt.getStatus())) {
-      return toScorecard(attempt, exam, version);
-    }
-    requireInProgress(attempt);
-    LocalDateTime now = now(attempt);
+    if (submitted) return toScorecard(attempt, exam, version);
     List<TpQuestion> questions = loadAttemptQuestions(attempt, version);
     Set<Long> questionIds = questions.stream().map(TpQuestion::getQuestionId).collect(Collectors.toSet());
     Map<Long, ExamVersions.Question> frozen = version == null ? Map.of() : version.snapshot().questions().stream()
@@ -409,9 +409,13 @@ public class TestPrepService {
     return attempt;
   }
 
-  private void requireInProgress(TpAttempt attempt) {
+  private void requireWritableAttempt(TpAttempt attempt, LocalDateTime now) {
     if (!"IN_PROGRESS".equals(attempt.getStatus())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attempt already finished");
+    }
+    // The assigned deadline is pinned at start: min(exam timer, assignment close when present).
+    if (attempt.getAssignmentId() != null && !now.isBefore(attempt.getDeadlineAt())) {
+      throw new ResponseStatusException(HttpStatus.GONE, "시험 시간이 끝나 답안을 저장하거나 제출할 수 없습니다.");
     }
   }
 

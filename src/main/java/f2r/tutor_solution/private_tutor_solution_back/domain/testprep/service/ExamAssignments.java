@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
@@ -16,10 +18,14 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,6 +51,7 @@ public class ExamAssignments {
   private final TestPrepService testPrep;
   private final JdbcTemplate jdbc;
   private final StudentAppCodeService appCodes;
+  private final ObjectMapper json;
 
   public record Request(Long businessId, String examCode, Long classId, String groupName,
       List<Long> studentIds, LocalDateTime opensAt, LocalDateTime closesAt) {}
@@ -68,6 +75,7 @@ public class ExamAssignments {
       Long attemptId, String status, boolean available, Integer score, Integer maxScore, LocalDateTime submittedAt) {}
 
   private record Cohort(String name, List<Long> ids) {}
+  private record WebRequest(Request request, String versionHash) {}
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Draft prepare(AuthenticatedPrincipal principal, Request req) {
@@ -82,6 +90,10 @@ public class ExamAssignments {
 
   @Transactional
   public Status confirm(AuthenticatedPrincipal principal, Draft draft) {
+    return confirm(principal, draft, null, null);
+  }
+
+  private Status confirm(AuthenticatedPrincipal principal, Draft draft, String webRequestId, String webRequestHash) {
     Request req = draft.request();
     access.requireAllowedBusiness(principal, req.businessId());
     validateWindow(req);
@@ -94,7 +106,7 @@ public class ExamAssignments {
       throw new IllegalArgumentException("배정 초안의 시험 버전을 확인해 주세요.");
     }
     var row = assignments.saveAndFlush(new TpExamAssignment(version.id(), req.businessId(), req.classId(), target.name(),
-        req.opensAt(), req.closesAt(), principal.userId(), now()));
+        req.opensAt(), req.closesAt(), principal.userId(), now(), webRequestId, webRequestHash));
     jdbc.batchUpdate("insert into tp_exam_assignment_students(assignment_id, student_id) values (?,?)",
         target.ids().stream().map(id -> new Object[]{row.getAssignmentId(), id}).toList());
     return status(row, version);
@@ -340,12 +352,36 @@ public class ExamAssignments {
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public Status assignFromWeb(AuthenticatedPrincipal principal, Request req, String expectedHash) {
+  public Status assignFromWeb(AuthenticatedPrincipal principal, Request req, String expectedHash, UUID requestId) {
+    if (requestId == null) throw new IllegalArgumentException("배정 요청 ID가 필요합니다.");
+    access.requireAllowedBusiness(principal, req.businessId());
+    String key = requestId.toString();
+    String hash = webRequestHash(req, expectedHash);
+    // Serialize the check and insert even when two requests reach different server instances.
+    jdbc.queryForObject("select business_id from easy_businesses where business_id=? for update", Long.class, req.businessId());
+    var existing = assignments.findByBusinessIdAndCreatedByAndWebRequestId(req.businessId(), principal.userId(), key);
+    if (existing.isPresent()) {
+      var row = existing.get();
+      if (!hash.equals(row.getWebRequestHash())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 요청 ID에 다른 배정 내용이 들어 있습니다.");
+      }
+      return status(row, versions.get(row.getVersionId()));
+    }
+
     var draft = prepare(principal, req);
     if (!draft.versionHash().equals(expectedHash)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "시험이 새 버전으로 바뀌었습니다. 버전을 확인하고 다시 배정해 주세요.");
     }
-    return confirm(principal, draft);
+    return confirm(principal, draft, key, hash);
+  }
+
+  private String webRequestHash(Request request, String versionHash) {
+    try {
+      byte[] serialized = json.writeValueAsBytes(new WebRequest(request, versionHash));
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(serialized));
+    } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+      throw new IllegalStateException("배정 요청을 확인할 수 없습니다.", e);
+    }
   }
 
   @Transactional

@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface TpExamAssignmentRepository extends JpaRepository<TpExamAssignment, Long> {
   Optional<TpExamAssignment> findByAssignmentIdAndBusinessId(Long assignmentId, Long businessId);
   List<TpExamAssignment> findByBusinessIdOrderByAssignmentIdDesc(Long businessId);
+  Optional<TpExamAssignment> findByBusinessIdAndCreatedByAndWebRequestId(Long businessId, Long createdBy, String webRequestId);
 }

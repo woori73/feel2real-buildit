@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.Ex
 import java.time.LocalDateTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -107,7 +108,7 @@ public class ExamAssignmentController {
   }
 
   public record WebAssignmentRequest(String examCode, Long classId, String groupName, List<Long> studentIds,
-      LocalDateTime opensAt, LocalDateTime closesAt, String versionHash) {}
+      LocalDateTime opensAt, LocalDateTime closesAt, String versionHash, UUID requestId) {}
 
   @PostMapping(path = API, consumes = MediaType.APPLICATION_JSON_VALUE)
   @ResponseBody
@@ -115,7 +116,7 @@ public class ExamAssignmentController {
       @RequestBody WebAssignmentRequest req) {
     try {
       return assignments.assignFromWeb(p, new ExamAssignments.Request(businessId, req.examCode(), req.classId(),
-          req.groupName(), req.studentIds(), req.opensAt(), req.closesAt()), req.versionHash());
+          req.groupName(), req.studentIds(), req.opensAt(), req.closesAt()), req.versionHash(), req.requestId());
     } catch (IllegalArgumentException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
     }

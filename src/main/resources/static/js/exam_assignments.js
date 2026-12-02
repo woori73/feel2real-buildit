@@ -114,6 +114,8 @@ if (openAssignment) {
   let mode = 'group';
   let revision;
   let previewSequence = 0;
+  let pendingAssignment;
+  let saving = false;
 
   async function version() {
     const sequence = ++previewSequence;
@@ -214,8 +216,8 @@ if (openAssignment) {
   const kst = (epoch) => new Date(epoch + 9 * 3600_000).toISOString().slice(0, 19);
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!revision) return;
-    const start = form.elements.opensAt.value || kst(Date.now());
+    if (!revision || saving) return;
+    const start = form.elements.opensAt.value || null;
     const close = form.elements.closesAt.value || null;
     const target = mode === 'class' ? { classId: Number(filter.value) }
       : { studentIds: [...selected], groupName: form.elements.groupName.value };
@@ -223,16 +225,25 @@ if (openAssignment) {
       message.textContent = '배정할 학생과 배정 이름 또는 반을 선택해 주세요.';
       return;
     }
+    const details = { ...target, examCode: exam.value, opensAt: start, closesAt: close, versionHash: revision.versionHash };
+    const key = JSON.stringify(details);
+    if (pendingAssignment?.key !== key) {
+      pendingAssignment = {
+        key,
+        payload: { ...details, opensAt: start || kst(Date.now()), requestId: crypto.randomUUID() }
+      };
+    }
     const button = find('exam-assign-submit');
+    saving = true;
     button.disabled = true;
     try {
-      const assignment = await request('', params, 'POST', { ...target, examCode: exam.value, opensAt: start, closesAt: close,
-        versionHash: revision.versionHash });
+      const assignment = await request('', params, 'POST', pendingAssignment.payload);
       location.href = '/dashboard/exam-assignments?' + new URLSearchParams({ ...params, assignmentId: assignment.assignmentId });
     } catch (error) {
       if (error.status === 409) await version();
       message.textContent = error.message;
       button.disabled = !revision;
+      saving = false;
     }
   });
 }
