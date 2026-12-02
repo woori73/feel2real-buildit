@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 /**
  * 입시상담 가이드 화면(/admissions/guide) 렌더링.
  *
- * <p>비회원 이용 — SecurityConfig에서 permitAll.
+ * <p>웹 상담 가이드는 ADMIN 전용, 원장 업무는 /admissions/workspace에서 제공한다.
  * 실제 상담 데이터는 {@code /api/admissions/chat} (IP 기반 rate limit 적용).
  */
 @Controller

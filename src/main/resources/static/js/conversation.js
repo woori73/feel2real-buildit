@@ -21,7 +21,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   conversationId = params.get('id');
   isTutorConversation = window.CONVERSATION_CONTEXT === 'TUTOR' || location.pathname.startsWith('/tutor/conversation/chat');
-  if (!conversationId) { location.href = isTutorConversation ? '/tutor/conversation_dashboard' : '/stdt_dashboard'; return; }
+  if (!conversationId) { location.href = isTutorConversation ? '/tutor/conversation_dashboard' : '/learn'; return; }
 
   // sessionStorage 비어도 JWT 쿠키로 복원 (탭/브라우저 재시작 대응)
   currentUser = await ensureCurrentUser();
@@ -112,7 +112,7 @@ function messageApiUrl() {
 }
 
 function conversationHomeUrl() {
-  return isTutorConversation ? '/tutor/conversation_dashboard' : '/stdt_dashboard';
+  return isTutorConversation ? '/tutor/conversation_dashboard' : '/learn';
 }
 
 function defaultTutorExamMeta() {

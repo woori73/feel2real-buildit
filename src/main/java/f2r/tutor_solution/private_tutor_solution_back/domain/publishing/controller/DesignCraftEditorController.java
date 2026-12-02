@@ -14,8 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  *
  * <p>Qoder 프론트엔드 (publishing_editor) 통합.
  * 실제 출판 API는 {@code /api/publishing/*} REST를 사용한다.
- * 첫 화면({@code /designcraft})과 편집기 주소({@code /designcraft/editor})는 비회원에게도 공개 소개 화면(200)으로 열리고,
- * TUTOR·ADMIN 로그인 사용자에게만 실제 편집기를 렌더한다(그 외 로그인 사용자는 안내 화면).
+ * 첫 화면({@code /designcraft})과 편집기({@code /designcraft/editor})는 TUTOR·ADMIN이 이용한다.
  * 출판 API({@code /api/publishing/**})의 인증·인가는 SecurityConfig·서비스가 그대로 담당한다.
  */
 @Controller
@@ -34,7 +33,7 @@ public class DesignCraftEditorController {
     return ProgramEntry.intro(Program.DESIGNCRAFT, state, model, response);
   }
 
-  /** 공개 첫 화면 — 프로그램 소개와 "시작하기" 버튼(비회원은 네이버 로그인). */
+  /** 프로그램 소개와 편집기 시작 버튼. */
   @GetMapping
   public String intro(Authentication auth, Model model, HttpServletResponse response) {
     return ProgramEntry.intro(

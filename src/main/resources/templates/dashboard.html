@@ -98,7 +98,7 @@
     <th:block th:replace="~{fragments/_factory_summary :: cards}"></th:block>
 
     <section class="ah-panel ah-students" id="ahStudentsPanel" aria-labelledby="ahStudentsTitle" hidden>
-      <div class="ah-section-head"><h2 id="ahStudentsTitle">요일별 학생 현황</h2><a href="/easy/students">학생 정보·수납 원장</a></div>
+      <div class="ah-section-head"><h2 id="ahStudentsTitle">요일별 학생 현황</h2><a href="/easy/students" data-ah-admin hidden>학생 정보·수납 원장</a></div>
       <p class="ah-note" id="ahRosterSource"></p>
       <div class="ah-days" id="ahWeekdays" role="group" aria-label="등원 요일"></div>
       <div class="ah-roster-tools"><label>학생 찾기 <input type="search" id="ahStudentSearch" placeholder="이름·학교·학년 검색"></label><p id="ahRosterCount" role="status"></p></div>
@@ -194,7 +194,7 @@
     <p id="ahStudentDialogMessage" role="status"></p>
     <form id="ahWeekdayForm" hidden><fieldset><legend>정기 등원 요일</legend><div class="ah-days" id="ahWeekdayChecks"></div></fieldset><p class="ah-note">직접 수정한 요일을 우선 표시합니다. 출결 기록은 그대로 보존됩니다.</p><div class="ah-dialog-actions"><button type="submit" id="ahWeekdaySave">저장</button><button type="button" id="ahWeekdayReset">기존 자료 기준으로 되돌리기</button></div></form>
     <div id="ahStudentHistory" hidden></div>
-    <a id="ahStudentOriginal" href="/easy/students">학생 정보·수납 원장 열기</a>
+    <a id="ahStudentOriginal" href="/easy/students" data-ah-admin hidden>학생 정보·수납 원장 열기</a>
   </dialog>
 
   <script src="/js/api.js"></script>

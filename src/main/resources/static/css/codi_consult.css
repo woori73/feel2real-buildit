@@ -1,0 +1,12 @@
+.codi-consult {
+  margin-block: 2rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid #cbded3;
+  border-radius: 1rem;
+  background: #eff7f0;
+  color: #183a30;
+  overflow-wrap: anywhere;
+}
+.codi-consult h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.codi-consult p { margin: .5rem 0; }
+.codi-consult a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 1rem; color: #155743; font-weight: 700; }

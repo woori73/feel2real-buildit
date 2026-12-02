@@ -1,3 +1,4 @@
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,15 +21,15 @@ for (const font of ['fallback', 'pretendard']) {
       const errors = [], externalRequests = [];
       await context.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
-        if (url.pathname === '/__test-pretendard.woff2' && url.hostname === 'localhost') {
+        if (url.pathname === '/__test-pretendard.woff2' && url.origin === origin) {
           return route.fulfill({ path: process.env.HOME_FONT_PATH, contentType: 'font/woff2' });
         }
         if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('pretendardvariable-dynamic-subset')) {
           if (font === 'pretendard') return route.fulfill({ contentType: 'text/css', body:
-            '@font-face{font-family:"Pretendard Variable";font-style:normal;font-weight:45 920;font-display:swap;src:url(http://localhost:8080/__test-pretendard.woff2) format("woff2")}' });
+            `@font-face{font-family:"Pretendard Variable";font-style:normal;font-weight:45 920;font-display:swap;src:url(${origin}/__test-pretendard.woff2) format("woff2")}` });
           return route.abort();
         }
-        if (url.origin !== 'http://localhost:8080') { externalRequests.push(request.url()); return route.abort(); }
+        if (url.origin !== origin) { externalRequests.push(request.url()); return route.abort(); }
         if (url.pathname.startsWith('/api/analytics/') && request.method() === 'POST') return route.fulfill({ status: 204 });
         return route.continue();
       });
@@ -37,7 +38,7 @@ for (const font of ['fallback', 'pretendard']) {
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
         const act = locator => mobile ? locator.tap() : locator.click();
-        await page.goto('/');
+        await signInForPreview(page.request); await page.goto(preview);
         await expect(page.locator('#aiHome')).toHaveCount(0); // 홈 AI 비서는 2026-11-15에 내렸다
         await page.evaluate(() => document.fonts.ready);
         if (font === 'pretendard') expect(await page.evaluate(() => [...document.fonts]
@@ -129,10 +130,10 @@ for (const font of ['fallback', 'pretendard']) {
 
 test('legacy anchors, browser history, reduced motion and no-JS fallback remain usable',async({browser})=>{
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
-  const localOnly=route=>new URL(route.request().url()).origin==='http://localhost:8080'?route.continue():route.abort();
+  const localOnly=route=>new URL(route.request().url()).origin===origin?route.continue():route.abort();
   await context.route('**/*',localOnly);
   const page=await context.newPage();
-  await page.goto('/#contact');
+  await signInForPreview(page.request); await page.goto(preview + '#contact');
   await expect(page.locator('#contact')).toBeInViewport();
   await page.reload();
   await expect(page.locator('#contact')).toBeInViewport();
@@ -142,14 +143,14 @@ test('legacy anchors, browser history, reduced motion and no-JS fallback remain 
   await page.goBack();
   expect(await page.evaluate(()=>location.hash)).toBe('#contact');
   // A link to a closed 적중 사례 item opens it on arrival.
-  await page.goto('/#hitCompare');
+  await page.goto(preview + '#hitCompare');
   await expect(page.locator('#hitCompare')).toHaveAttribute('open','');
   expect(await page.locator('#homeNoticeTrack').evaluate(e=>getComputedStyle(e).animationName)).toBe('none');
   await context.close();
   const fallback=await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}});
   await fallback.route('**/*',localOnly);
   const plain=await fallback.newPage();
-  await plain.goto('/');
+  await signInForPreview(plain.request); await plain.goto(preview);
   // 2026-11-25 개편: 접기(academy-fold) 안의 학생·학부모 섹션은 no-JS에서 닫혀 있으므로, 항상 보이는 코디·신뢰 증거·문의·다른 사업만 확인한다.
   for(const id of ['coordinator','coordinator-work','academy-dashboard','hitCase','exam-security','contact','ai-content','ebook']) await expect(plain.locator('#'+id)).toBeVisible();
   // 접힌 섹션은 summary(요약)만 보이고, anchor로 오면 열린다(JS). DOM에는 그대로 남아 있다.
@@ -163,7 +164,7 @@ test('legacy anchors, browser history, reduced motion and no-JS fallback remain 
 test('rotating hero supports tile selection, pause, service links, equal heights and reduced motion', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   // 2026-11-25 개편: 디지털 기말고사 배너(pass-offer)는 맨 아래 접기(academy-fold) 안에 있으므로 먼저 펼친다.
   await page.locator('#academy-fold > summary').click();
   await expect(page.locator('#pass-offer')).toBeVisible();

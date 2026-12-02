@@ -39,19 +39,18 @@ class ProgramProblemGeneratorEntryMySqlTest {
   }
 
   @Test
-  @DisplayName("given 비회원 when /problem-generator를 열면 then 200 공개 소개와 네이버 시작 링크")
-  void anonymous_sees_public_intro() throws Exception {
+  @DisplayName("given 비회원 when /problem-generator를 열면 then 로그인 화면으로 이동")
+  void givenAnonymous_whenOpeningGenerator_thenRedirectsToLogin() throws Exception {
     MvcResult r = html("/problem-generator", null);
-
-    String body = r.getResponse().getContentAsString();
-    assertThat(r.getResponse().getStatus()).isEqualTo(200);
-    assertThat(body).contains("내신위키", "/auth/naver/start?returnUrl=/problem-generator", "program-id-login");
+    assertThat(r.getResponse().getStatus()).isEqualTo(302);
+    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fproblem-generator");
   }
 
   @Test
-  @DisplayName("given STUDENT·TUTOR·ADMIN 로그인 when 첫 화면을 열면 then 재로그인 없이 기존 제작기로 이동한다")
+  @DisplayName("given TUTOR·ADMIN 로그인 when 첫 화면을 열면 then 재로그인 없이 기존 제작기로 이동한다")
   void allowed_roles_go_to_existing_tool() throws Exception {
-    for (String role : new String[] {"STUDENT", "TUTOR", "ADMIN"}) {
+    assertThat(html("/problem-generator", "STUDENT").getResponse().getStatus()).isEqualTo(403);
+    for (String role : new String[] {"TUTOR", "ADMIN"}) {
       MvcResult r = html("/problem-generator", role);
       assertThat(r.getResponse().getStatus()).as(role).isEqualTo(302);
       assertThat(r.getResponse().getRedirectedUrl()).as(role).startsWith("/problem-generator/wiki/index.html");

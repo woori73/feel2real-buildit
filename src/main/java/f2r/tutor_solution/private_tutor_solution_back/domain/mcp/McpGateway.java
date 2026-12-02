@@ -660,7 +660,8 @@ public class McpGateway {
         List.of("studentId", "summary")));
     out.add(tool("f2r_naesin_answer_key",
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
-            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없을 때 내신 Wiki 자료와 함께 대조에 씁니다.",
+            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
+            + " 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의한 뒤 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
         Map.of("examCode", string(), "query", string()), List.of()));
     out.add(tool(ADMISSIONS_SEARCH,
         "입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"

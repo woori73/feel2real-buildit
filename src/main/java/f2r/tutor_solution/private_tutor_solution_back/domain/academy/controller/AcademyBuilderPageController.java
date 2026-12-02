@@ -41,7 +41,7 @@ public class AcademyBuilderPageController {
 
   /**
    * 빌더 진입 화면: AI 신규 제작 또는 샘플 선택.
-   * 샘플 갤러리는 비회원도 볼 수 있으나, 실제 제작은 /builder (TUTOR/ADMIN) 로 이동한다.
+   * 샘플 갤러리와 실제 제작은 TUTOR/ADMIN이 이용한다.
    */
   @GetMapping("/builder/entry")
   public String builderEntry() {
@@ -54,7 +54,6 @@ public class AcademyBuilderPageController {
       @RequestParam(value = "classic", required = false) String classic,
       Model model,
       HttpServletResponse response) {
-    // 비회원은 공개 소개 화면(200)에서 네이버 로그인으로 시작하고, 권한 없는 로그인 사용자는 안내 화면을 본다.
     ProgramEntry.State entry = ProgramEntry.stateOfRole(
         Program.BUILDER, principal == null ? null : principal.role());
     if (entry != ProgramEntry.State.ALLOWED) {

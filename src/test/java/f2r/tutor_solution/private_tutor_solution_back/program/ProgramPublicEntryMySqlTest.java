@@ -17,8 +17,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 공개 첫 화면 + 네이버 로그인 복귀 흐름(DesignCraft) 통합 테스트.
- * 비회원 200, 권한 부족 로그인은 안내 화면(403 본문), TUTOR만 편집기, API 인가는 완화되지 않는다.
+ * 첫 화면 + 네이버 로그인 복귀 흐름(DesignCraft) 통합 테스트.
+ * 비회원은 공통 로그인, STUDENT는 403 안내, TUTOR·ADMIN은 편집기로 이동한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false"
 })
-@DisplayName("프로그램 공개 첫 화면 — DesignCraft 진입·네이버 로그인 복귀·권한 안내")
+@DisplayName("프로그램 첫 화면 — DesignCraft 진입·네이버 로그인 복귀·권한 안내")
 class ProgramPublicEntryMySqlTest {
 
   @Autowired private MockMvc mockMvc;
@@ -51,40 +51,31 @@ class ProgramPublicEntryMySqlTest {
   }
 
   @Test
-  @DisplayName("given 비회원 when /designcraft/editor를 열면 then 200 공개 소개와 네이버 시작 링크, 편집기 스크립트는 없다")
-  void anonymous_editor_url_shows_public_intro() throws Exception {
-    // when
+  @DisplayName("given 비회원 when /designcraft/editor를 열면 then 공통 로그인 화면으로 이동한다")
+  void givenAnonymous_whenOpeningEditor_thenRedirectsToLogin() throws Exception {
     MvcResult r = html("/designcraft/editor");
 
-    // then
-    String body = r.getResponse().getContentAsString();
-    assertThat(r.getResponse().getStatus()).isEqualTo(200);
-    assertThat(body).contains("DesignCraft", "program-start", "/auth/naver/start?returnUrl=/designcraft/editor");
-    // 아이디 계정 회원은 기존 랜딩 로그인 모달(복귀 URL 유지)로 로그인할 수 있다.
-    assertThat(body).contains("program-id-login", "/?login=required&amp;returnUrl=/designcraft/editor");
-    assertThat(body).doesNotContain("program-forbidden");
+    assertThat(r.getResponse().getStatus()).isEqualTo(302);
+    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fdesigncraft%2Feditor");
     assertThat(r.getResponse().getHeader("Cache-Control")).contains("no-store");
   }
 
   @Test
-  @DisplayName("given 비회원 when /designcraft를 열면 then 같은 공개 첫 화면 200")
-  void anonymous_designcraft_root_is_public() throws Exception {
+  @DisplayName("given 비회원 when /designcraft를 열면 then 공통 로그인 화면으로 이동한다")
+  void givenAnonymous_whenOpeningDesigncraft_thenRedirectsToLogin() throws Exception {
     MvcResult r = html("/designcraft");
-    assertThat(r.getResponse().getStatus()).isEqualTo(200);
-    assertThat(r.getResponse().getContentAsString()).contains("program-start");
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(302);
+    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fdesigncraft");
   }
 
   @Test
-  @DisplayName("given STUDENT 로그인 when /designcraft/editor를 열면 then 기본 403 대신 서비스 안내 화면(403 본문)이다")
-  void student_gets_service_notice_not_editor() throws Exception {
-    // when
+  @DisplayName("given STUDENT when /designcraft/editor를 열면 then 403과 서비스 안내를 받는다")
+  void givenStudent_whenOpeningEditor_thenForwardsToProgramNotice() throws Exception {
     MvcResult r = html("/designcraft/editor", as(900401L, "pe_student", "STUDENT"));
 
-    // then
-    String body = r.getResponse().getContentAsString();
     assertThat(r.getResponse().getStatus()).isEqualTo(403);
-    assertThat(body).contains("program-forbidden", "강사(TUTOR) 또는 관리자(ADMIN) 계정 전용");
-    assertThat(body).doesNotContain("program-start");
+    assertThat(r.getResponse().getForwardedUrl()).isEqualTo("/program/intro");
   }
 
   @Test

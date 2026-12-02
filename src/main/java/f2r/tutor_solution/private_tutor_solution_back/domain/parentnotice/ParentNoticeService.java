@@ -101,6 +101,14 @@ public class ParentNoticeService {
   }
 
   @Transactional(readOnly = true)
+  public void requireOwnDraft(AuthenticatedPrincipal principal, String draftId) {
+    assistant.actor(principal);
+    if (drafts.findByIdAndOwnerIdAndOwnerRole(draftId, principal.userId(), principal.role()).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "안내문 초안을 찾을 수 없습니다.");
+    }
+  }
+
+  @Transactional(readOnly = true)
   public List<Draft> list(AuthenticatedPrincipal principal) {
     requireOwner(principal);
     return drafts.findTop30ByOwnerIdAndOwnerRoleOrderByCreatedAtDescIdDesc(

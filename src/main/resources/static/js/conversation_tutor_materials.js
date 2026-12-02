@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', init);
 document.addEventListener('keydown', lightboxKeyHandler);
 
 async function init() {
-  if (!conversationId) { location.href = '/stdt_dashboard'; return; }
+  if (!conversationId) { location.href = '/learn'; return; }
   if (!await ensureCurrentUser()) { location.href = '/'; return; }
 
   wireSidebarLinks();

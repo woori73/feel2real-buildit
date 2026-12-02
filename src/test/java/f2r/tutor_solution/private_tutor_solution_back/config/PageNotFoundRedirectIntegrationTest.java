@@ -34,7 +34,7 @@ import org.springframework.test.context.TestPropertySource;
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false"
 })
-@DisplayName("404 missing-route handling test")
+@DisplayName("404 missing-route handling for authenticated requests")
 class PageNotFoundRedirectIntegrationTest {
 
   private final HttpClient httpClient = HttpClient.newBuilder()
@@ -50,7 +50,7 @@ class PageNotFoundRedirectIntegrationTest {
   @Test
   @DisplayName("GET missing page route returns 404 (not redirect to /home)")
   void get_missing_page_route_returns_404() throws Exception {
-    HttpResponse<Void> response = request("GET", "/some-missing-page");
+    HttpResponse<Void> response = requestForStudent("GET", "/some-missing-page");
 
     assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
   }
@@ -58,7 +58,7 @@ class PageNotFoundRedirectIntegrationTest {
   @Test
   @DisplayName("HEAD missing page route returns 404 (not redirect to /home)")
   void head_missing_page_route_returns_404() throws Exception {
-    HttpResponse<Void> response = request("HEAD", "/some-missing-page");
+    HttpResponse<Void> response = requestForStudent("HEAD", "/some-missing-page");
 
     assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
   }
@@ -66,11 +66,7 @@ class PageNotFoundRedirectIntegrationTest {
   @Test
   @DisplayName("GET missing API route remains 404")
   void get_missing_api_route_remains_404() throws Exception {
-    HttpResponse<Void> response = request(
-        "GET",
-        "/api/missing",
-        "Cookie",
-        "ACCESS_TOKEN=" + tokenProvider.issue(1L, "test-student", "STUDENT"));
+    HttpResponse<Void> response = requestForStudent("GET", "/api/missing");
 
     assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
   }
@@ -78,19 +74,18 @@ class PageNotFoundRedirectIntegrationTest {
   @Test
   @DisplayName("POST missing page route remains 404")
   void post_missing_page_route_remains_404() throws Exception {
-    HttpResponse<Void> response = request("POST", "/some-missing-page");
+    HttpResponse<Void> response = requestForStudent("POST", "/some-missing-page");
 
     assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
   }
 
-  private HttpResponse<Void> request(String method, String path, String... headers) throws Exception {
-    HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-        .method(method, HttpRequest.BodyPublishers.noBody());
-    if (headers.length > 0) {
-      builder.headers(headers);
-    }
+  private HttpResponse<Void> requestForStudent(String method, String path) throws Exception {
+    HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        .method(method, HttpRequest.BodyPublishers.noBody())
+        .header("Cookie", "ACCESS_TOKEN=" + tokenProvider.issue(1L, "test-student", "STUDENT"))
+        .build();
     return httpClient.send(
-        builder.build(),
+        request,
         HttpResponse.BodyHandlers.discarding());
   }
 

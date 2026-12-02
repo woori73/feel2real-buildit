@@ -76,7 +76,10 @@ class ProgramLmsConversationEntryMySqlTest {
   @Test
   @DisplayName("given 안내 속성 when /program/notice를 렌더하면 then 403 상태의 서비스 안내 본문, 속성 없는 직접 요청은 홈으로")
   void notice_page_renders_message_or_redirects_home() throws Exception {
-    MvcResult r = mockMvc.perform(get("/program/notice").accept(MediaType.TEXT_HTML)
+    MvcResult r = mockMvc.perform(get("/program/notice").servletPath("/program/notice").with(request -> {
+          request.setDispatcherType(jakarta.servlet.DispatcherType.FORWARD);
+          return request;
+        }).accept(MediaType.TEXT_HTML)
         .requestAttr(ProgramIntroController.NOTICE_TITLE_ATTRIBUTE, "강사 전용 화면 안내")
         .requestAttr(ProgramIntroController.NOTICE_MESSAGE_ATTRIBUTE, "이 화면은 강사(TUTOR) 계정 전용입니다.")).andReturn();
     assertThat(r.getResponse().getStatus()).isEqualTo(403);
@@ -84,15 +87,15 @@ class ProgramLmsConversationEntryMySqlTest {
 
     MvcResult direct = mockMvc.perform(get("/program/notice")).andReturn();
     assertThat(direct.getResponse().getStatus()).isEqualTo(302);
-    assertThat(direct.getResponse().getRedirectedUrl()).isEqualTo("/");
+    assertThat(direct.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fprogram%2Fnotice");
   }
 
   @Test
-  @DisplayName("given TUTOR when 강사 전용 대화 화면을 열면 then 재로그인 없이 접근하고, STUDENT의 /conversation/chat은 기존대로 학생 홈으로")
-  void tutor_reaches_page_and_student_chat_redirect_is_unchanged() throws Exception {
+  @DisplayName("given TUTOR when 강사 전용 대화 화면을 열면 then 재로그인 없이 접근하고, STUDENT의 /conversation/chat은 403")
+  void tutor_reaches_page_and_student_chat_is_denied() throws Exception {
     assertThat(page("/tutor/conversation/dashboard", "TUTOR").getResponse().getStatus()).isIn(200, 302);
     assertThat(page("/tutor/conversation/dashboard", "TUTOR").getResponse().getForwardedUrl()).isNull();
-    assertThat(page("/conversation/chat", "STUDENT").getResponse().getRedirectedUrl()).isEqualTo("/stdt_dashboard");
+    assertThat(page("/conversation/chat", "STUDENT").getResponse().getStatus()).isEqualTo(403);
   }
 
   @Test

@@ -45,26 +45,19 @@ class ProgramEasyLedgerEntryMySqlTest {
 
   /** 보안 계층이 넘긴 forward 속성으로 소개 컨트롤러를 호출한다(서블릿 컨테이너의 forward를 대신). */
   private MvcResult intro(Program program, String role) throws Exception {
-    var req = get("/program/intro").accept(MediaType.TEXT_HTML).requestAttr(ProgramIntroController.PROGRAM_ATTRIBUTE, program);
+    var req = get("/program/intro").servletPath("/program/intro").with(request -> {
+      request.setDispatcherType(jakarta.servlet.DispatcherType.FORWARD);
+      return request;
+    }).accept(MediaType.TEXT_HTML).requestAttr(ProgramIntroController.PROGRAM_ATTRIBUTE, program);
     if (role != null) req = req.cookie(as(role));
     return mockMvc.perform(req).andReturn();
   }
 
   @Test
-  @DisplayName("given 비회원 when /ledger·/easy를 열면 then 보안 계층이 소개 화면으로 forward하고 소개는 200으로 네이버 시작 링크를 보여준다")
-  void anonymous_gets_forwarded_to_public_intro() throws Exception {
-    MvcResult ledger = page("/ledger", null);
-    assertThat(ledger.getResponse().getForwardedUrl()).isEqualTo("/program/intro");
-    assertThat(ledger.getRequest().getAttribute(ProgramIntroController.PROGRAM_ATTRIBUTE)).isEqualTo(Program.LEDGER);
-    MvcResult easy = page("/easy", null);
-    assertThat(easy.getResponse().getForwardedUrl()).isEqualTo("/program/intro");
-    assertThat(easy.getRequest().getAttribute(ProgramIntroController.PROGRAM_ATTRIBUTE)).isEqualTo(Program.EASY);
-
-    String ledgerBody = intro(Program.LEDGER, null).getResponse().getContentAsString();
-    assertThat(intro(Program.LEDGER, null).getResponse().getStatus()).isEqualTo(200);
-    assertThat(ledgerBody).contains("F2R 장부", "/auth/naver/start?returnUrl=/ledger", "program-id-login");
-    assertThat(intro(Program.EASY, null).getResponse().getContentAsString())
-        .contains("Easy 회계·학생원장", "/auth/naver/start?returnUrl=/easy");
+  @DisplayName("given 비회원 when 장부를 열면 then 로그인 주소에 원래 경로를 보존한다")
+  void givenGuest_whenOpeningLedgers_thenRedirectsToLogin() throws Exception {
+    assertThat(page("/ledger", null).getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fledger");
+    assertThat(page("/easy", null).getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Feasy");
   }
 
   @Test
@@ -106,7 +99,7 @@ class ProgramEasyLedgerEntryMySqlTest {
   void sub_pages_and_apis_stay_protected() throws Exception {
     assertThat(page("/easy/students", null).getResponse().getRedirectedUrl())
         .isEqualTo("/?login=required&returnUrl=%2Feasy%2Fstudents");
-    assertThat(page("/easy/students", "TUTOR").getResponse().getRedirectedUrl()).isEqualTo("/easy");
+    assertThat(page("/easy/students", "TUTOR").getResponse().getStatus()).isEqualTo(403);
     assertThat(page("/ledger/accounts", "STUDENT").getResponse().getRedirectedUrl()).isEqualTo("/ledger");
     MvcResult api = mockMvc.perform(get("/api/admin/easy/businesses").accept(MediaType.APPLICATION_JSON)).andReturn();
     assertThat(api.getResponse().getStatus()).isEqualTo(401);
@@ -115,11 +108,11 @@ class ProgramEasyLedgerEntryMySqlTest {
   }
 
   @Test
-  @DisplayName("given forward 속성 없는 직접 요청 when /program/intro를 열면 then 홈으로 보낸다")
+  @DisplayName("given 비회원 직접 요청 when /program/intro를 열면 then 로그인 화면으로 보낸다")
   void direct_intro_request_redirects_home() throws Exception {
     MvcResult r = mockMvc.perform(get("/program/intro")).andReturn();
     assertThat(r.getResponse().getStatus()).isEqualTo(302);
-    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/");
+    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fprogram%2Fintro");
   }
 
   @Test

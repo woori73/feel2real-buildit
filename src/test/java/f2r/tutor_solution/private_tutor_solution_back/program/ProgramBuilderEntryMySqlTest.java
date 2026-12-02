@@ -15,7 +15,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-/** BuildIt 홈페이지 제작기(/builder) 공개 첫 화면 + 네이버 로그인 복귀 + 권한 안내. */
+/** BuildIt 홈페이지 제작기(/builder) 첫 화면 + 네이버 로그인 복귀 + 권한 안내. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.MvcResult;
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false"
 })
-@DisplayName("프로그램 공개 첫 화면 — BuildIt /builder")
+@DisplayName("프로그램 첫 화면 — BuildIt /builder")
 class ProgramBuilderEntryMySqlTest {
 
   @Autowired private MockMvc mockMvc;
@@ -39,25 +39,21 @@ class ProgramBuilderEntryMySqlTest {
   }
 
   @Test
-  @DisplayName("given 비회원 when /builder를 열면 then 랜딩으로 튕기지 않고 200 소개 화면과 네이버 시작 링크")
-  void anonymous_builder_shows_public_intro() throws Exception {
+  @DisplayName("given 비회원 when /builder를 열면 then 공통 로그인 화면으로 이동한다")
+  void givenAnonymous_whenOpeningBuilder_thenRedirectsToLogin() throws Exception {
     MvcResult r = html("/builder", null);
 
-    String body = r.getResponse().getContentAsString();
-    assertThat(r.getResponse().getStatus()).isEqualTo(200);
-    assertThat(body).contains("BuildIt 홈페이지 제작", "program-start", "/auth/naver/start?returnUrl=/builder");
-    assertThat(body).doesNotContain("program-forbidden");
+    assertThat(r.getResponse().getStatus()).isEqualTo(302);
+    assertThat(r.getResponse().getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fbuilder");
   }
 
   @Test
-  @DisplayName("given STUDENT 로그인 when /builder를 열면 then 서비스 안내 화면(403 본문)이고 제작기는 렌더되지 않는다")
-  void student_gets_notice() throws Exception {
+  @DisplayName("given STUDENT when /builder를 열면 then 403과 서비스 안내를 받는다")
+  void givenStudent_whenOpeningBuilder_thenForwardsToProgramNotice() throws Exception {
     MvcResult r = html("/builder", "STUDENT");
 
-    String body = r.getResponse().getContentAsString();
     assertThat(r.getResponse().getStatus()).isEqualTo(403);
-    assertThat(body).contains("program-forbidden", "강사(TUTOR) 또는 관리자(ADMIN) 계정 전용");
-    assertThat(body).doesNotContain("program-start");
+    assertThat(r.getResponse().getForwardedUrl()).isEqualTo("/program/intro");
   }
 
   @Test
@@ -71,9 +67,13 @@ class ProgramBuilderEntryMySqlTest {
   }
 
   @Test
-  @DisplayName("given 샘플 갤러리 /builder/entry when 비회원이 열면 then 기존대로 공개 200")
-  void sample_gallery_stays_public() throws Exception {
-    assertThat(html("/builder/entry", null).getResponse().getStatus()).isEqualTo(200);
+  @DisplayName("given 비회원·학생·원장 when 샘플 갤러리를 열면 then 로그인 이동·403·200을 반환한다")
+  void givenThreeRoles_whenOpeningBuilderGallery_thenAppliesBuilderAccessRules() throws Exception {
+    var anon = html("/builder/entry", null).getResponse();
+    assertThat(anon.getStatus()).isEqualTo(302);
+    assertThat(anon.getRedirectedUrl()).isEqualTo("/?login=required&returnUrl=%2Fbuilder%2Fentry");
+    assertThat(html("/builder/entry", "STUDENT").getResponse().getStatus()).isEqualTo(403);
+    assertThat(html("/builder/entry", "TUTOR").getResponse().getStatus()).isEqualTo(200);
   }
 
   @Test

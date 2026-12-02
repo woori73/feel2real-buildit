@@ -49,4 +49,25 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
       + " and not exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
   List<Object[]> unpostedSummary(@Param("bid") Long businessId, @Param("from") LocalDate from,
       @Param("to") LocalDate to, @Param("posted") EasyJournalStatus posted);
+
+  /**
+   * 장부에 들어온 카드 사용(지출) 거래의 마지막 저장 시각과 마지막 거래일. 직접 로그인 수집 기록이 없을 때 수집 상태 점검이 쓴다.
+   * 원장이 카드사 파일을 내려받아 넣거나 대화로 등록한 경우도 「자료가 들어왔다」로 본다(2026-12-02: 12/1 신한·국민 자료가 출처 없이 저장돼 빠졌다).
+   */
+  @org.springframework.data.jpa.repository.Query("""
+      select max(t.createdAt), max(t.occurredOn) from EasyTransaction t
+      where t.business.businessId = :businessId
+        and t.direction = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection.EXPENSE
+        and (t.evidenceType = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType.CREDIT_CARD
+             or t.payMethod like '%카드%')
+      """)
+  List<Object[]> latestImportedCardPurchase(@org.springframework.data.repository.query.Param("businessId") Long businessId);
+
+  /** 장부에 들어온 은행 계좌 거래(입출금)의 마지막 저장 시각과 마지막 거래일. 원장 지시 2026-12-02: 은행 자료도 수집 상태에 반영. */
+  @org.springframework.data.jpa.repository.Query("""
+      select max(t.createdAt), max(t.occurredOn) from EasyTransaction t
+      where t.business.businessId = :businessId
+        and (t.payMethod like '%계좌%' or t.payMethod like '%이체%' or t.payMethod like '%은행%')
+      """)
+  List<Object[]> latestImportedBankAccount(@org.springframework.data.repository.query.Param("businessId") Long businessId);
 }
