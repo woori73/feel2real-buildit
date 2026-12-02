@@ -3398,9 +3398,10 @@ rg -n 'fetch\(|axios|\.href|form|action=|/api/' src/main/resources/templates src
 - 인증/권한: public 글에 연결된 이미지는 public, 미발행/작성 중 이미지는 소유 TUTOR만
 - Response: `image/jpeg` / `image/gif` / `image/webp` (저장 포맷에 따름) bytes. Content-Type은 업로드 시 `academy_blog_sources.content_type`에 저장된 값을 그대로 쓴다.
 
-### ✅ GET /sitemap.xml / GET /robots.txt
+### ✅ GET /sitemap.xml / GET /robots.txt / GET /llms.txt
 - 목적: 공개 Academy/블로그 글의 검색엔진 접근성 제공
 - 인증/권한: public
+- 2026-12-02 SEO·AEO·GEO 점검 반영: sitemap에 `/naesintest`·학교별 `/naesintest/school/{slug}`(NaesinTestPageController.SCHOOLS)·`/naesintest/pre-high`·`/testprep`·`/csat/2027-english` 추가. robots.txt는 관리·로그인 경로 Disallow + AI 크롤러 Allow 명시. `GET /llms.txt`는 `seo/llms.txt`(교습소 기본 정보·주요 페이지·학교별 시험 범위)를 `text/plain;charset=UTF-8`로 반환. 학교별 페이지·`/naesintest`에 OG 태그와 JSON-LD(BreadcrumbList·Course·FAQPage / 화면 FAQ와 같은 FAQPage). 응답 `Content-Language`는 고정 `ko-KR`, 텍스트 응답 gzip.
 - 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록과 `/wiki` 랜딩은 ADMIN만 접근한다. `/exam`은 홈 서비스 도입 문의로 보낸다. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
 
 ## 15. Lesson Community / Q&A API
