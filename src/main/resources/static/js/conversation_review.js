@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   if (!conversationId) {
-    location.href = '/stdt_dashboard';
+    location.href = '/learn';
     return;
   }
   if (!sessionStorage.getItem('currentUser')) {

@@ -30,14 +30,15 @@
     details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
   </style>
 </head>
-<body data-no-assistant-welcome>
-<th:block th:replace="~{fragments/_admin_topnav :: topnav('easy')}"></th:block>
+<body data-no-assistant-welcome th:attr="data-tutor-book=${tutorBook == true}">
+
+<th:block th:unless="${tutorBook == true}"><th:block th:replace="~{fragments/_admin_topnav :: topnav('easy')}"></th:block></th:block>
 <div class="easy-container">
   <div class="easy-title center">학생부</div>
   <p class="easy-sub center">학생별 출결·수업 기록·채점 기록·오답 기록을 한곳에서 봅니다. 휴대폰 Claude에게 말로 기록하거나 여기서 직접 적습니다.</p>
 
   <div class="easy-card">
-    <div class="form-row">
+    <div class="form-row" th:unless="${tutorBook == true}">
       <div class="form-group"><label for="business">사업체</label><select id="business"></select></div>
       <div class="form-group"><label for="student">학생</label><select id="student"></select></div>
     </div>
@@ -47,7 +48,7 @@
   <div class="easy-card" id="summaryCard" hidden>
     <h3 id="studentTitle" style="margin:0 0 6px"></h3>
     <!-- 2026-11-21 재원생 앱: 기존 학생부 위에 더하는 링크(디지털 모의고사 응시 기록은 채점 기록에 source=APP으로 들어온다) -->
-    <p><a href="/easy/student-app">재원생 앱 · 접속 코드·시험 배정 →</a> · <a href="/dashboard/exam-results">새 응시 기록 →</a></p>
+    <p><a th:unless="${tutorBook == true}" href="/easy/student-app">재원생 앱 · 접속 코드·시험 배정 →</a> <a href="/dashboard/exam-results">새 응시 기록 →</a></p>
     <p><strong>오답 기록</strong> <span id="topics" class="muted"></span></p>
     <p><strong>최근 출결</strong></p>
     <div id="attendance"></div>
@@ -58,7 +59,7 @@
     <div id="weakness"></div>
   </div>
 
-  <div class="easy-card" id="addCard" hidden>
+  <div class="easy-card" id="addCard" hidden th:unless="${tutorBook == true}">
     <details id="prepBox" open>
       <summary>채점 준비 — 문제지·정답지·학생 답안 올리기</summary>
       <p class="muted">채점할 범위를 적고 만들면, 아래 채점 기록에서 사진을 종류별로 올릴 수 있습니다. 그다음 휴대폰 Claude에게 「채점해줘」라고 말하면 Claude가 사진을 보고 채점해 바로 알려 주고 학생부에 남깁니다.</p>
@@ -104,6 +105,6 @@
 </div>
 <script src="/js/api.js"></script><script src="/js/easy_api.js"></script>
 <script src="/js/easy_records_view.js?v=20261119"></script>
-<script src="/js/easy_records.js?v=20261119"></script>
+<script src="/js/easy_records.js?v=20261202-owner"></script>
 </body>
 </html>

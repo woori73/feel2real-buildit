@@ -3,7 +3,7 @@
   window.__f2rAccountMenuInitialized = true;
 
   function currentReturnUrl() {
-    return window.safeInternalReturnUrl(location.pathname + location.search + location.hash);
+    return window.safeInternalReturnUrl(window.__f2rLoginReturnUrl || (location.pathname + location.search + location.hash));
   }
 
   function signupUrl() {
@@ -14,7 +14,7 @@
     if (!user || !user.role) return null;
     if (user.role === 'ADMIN') return { href: '/admin/students', label: '어드민 홈' };
     if (user.role === 'TUTOR') return { href: '/tutor/academy', label: '강사 홈' };
-    if (user.role === 'STUDENT') return { href: '/stdt_dashboard', label: '학생 홈' };
+    if (user.role === 'STUDENT') return { href: '/learn', label: '학생 풀이' };
     return null;
   }
 
@@ -28,7 +28,7 @@
 
   async function loadCurrentUser() {
     var cached = readCachedUser();
-    if (cached) return cached;
+    if (cached && !document.body?.hasAttribute?.('data-public-home')) return cached;
     try {
       var res = await fetch('/api/auth/me', { credentials: 'same-origin' });
       if (!res.ok) return null;
@@ -72,6 +72,11 @@
     document.querySelectorAll('[data-account-menu]').forEach(function(menu) {
       menu.hidden = !user;
       if (user) hydrateRoleHome(menu, user);
+      if (menu.dataset?.homeAccount === 'true') {
+        menu.querySelectorAll('[data-account-roles]').forEach(function(link) {
+          link.hidden = !user || !link.dataset.accountRoles.split(' ').includes(user.role);
+        });
+      }
     });
     setSignupLinks();
     showAssistantWelcome(user);

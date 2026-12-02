@@ -48,7 +48,7 @@
         <a href="/community">커뮤니티</a>
         <a onclick="openContactModal()">문의하기</a>
       </div>
-      <div class="nav-auth"><th:block th:replace="~{fragments/_account_menu :: accountMenu('/stdt_dashboard', '학생 홈')}"></th:block></div>
+      <div class="nav-auth"><th:block th:replace="~{fragments/_account_menu :: accountMenu('/learn', '학생 홈')}"></th:block></div>
     </div>
   </nav>
 
@@ -230,7 +230,7 @@
   function escapeAttr(value) { return escapeHtml(value).replace(/`/g, '&#96;'); }
 
   function servicePathForRole(role) {
-    if (role === 'STUDENT') return '/stdt_dashboard';
+    if (role === 'STUDENT') return '/learn';
     if (role === 'TUTOR') return '/tutor/academy';
     if (role === 'ADMIN') return '/admin/students';
     return null;

@@ -36,7 +36,7 @@ function openUploadModal() {
 async function init() {
   if (!conversationId) {
     alert('잘못된 접근입니다. 대화 ID가 없습니다.');
-    location.href = '/stdt_dashboard';
+    location.href = '/learn';
     return;
   }
 

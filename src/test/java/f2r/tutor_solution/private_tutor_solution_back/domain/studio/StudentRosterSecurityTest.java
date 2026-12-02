@@ -54,7 +54,9 @@ class StudentRosterSecurityTest {
     // given
     when(db.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
     // when / then
-    mockMvc.perform(get("/admin/student-roster")).andExpect(status().is4xxClientError());
+    mockMvc.perform(get("/admin/student-roster")).andExpect(status().isFound())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl(
+            "/?login=required&returnUrl=%2Fadmin%2Fstudent-roster"));
     for (String role : List.of("STUDENT", "TUTOR")) {
       mockMvc.perform(get("/admin/student-roster").cookie(cookie(2L, role))).andExpect(status().isForbidden());
       mockMvc.perform(get("/api/admin/student-roster/entries").cookie(cookie(2L, role))).andExpect(status().isForbidden());

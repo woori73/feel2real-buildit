@@ -371,9 +371,11 @@ class AdminAcademyManagementMySqlTest {
       assertThat(call(get("/admin/academies/" + target.academyId() + "/builder").cookie(c)).getResponse().getStatus())
           .isEqualTo(403);
     }
-    assertThat(call(get("/admin/academies/" + target.academyId() + "/builder")).getResponse().getStatus()).isIn(401, 403);
+    assertThat(call(get("/admin/academies/" + target.academyId() + "/builder")).getResponse().getRedirectedUrl())
+        .startsWith("/?login=required&returnUrl=");
     assertThat(call(get(api(target, ""))).getResponse().getStatus()).isIn(401, 403);
-    assertThat(call(get("/admin/academies/" + target.academyId() + "/preview")).getResponse().getStatus()).isIn(401, 403);
+    assertThat(call(get("/admin/academies/" + target.academyId() + "/preview")).getResponse().getRedirectedUrl())
+        .startsWith("/?login=required&returnUrl=");
     // 다른 쪽도 변하지 않았다
     assertThat(count("SELECT COUNT(*) FROM academy_admin_audit WHERE academy_id=?", target.academyId())).isZero();
   }

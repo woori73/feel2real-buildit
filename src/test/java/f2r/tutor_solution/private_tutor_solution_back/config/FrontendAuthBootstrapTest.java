@@ -21,7 +21,7 @@ class FrontendAuthBootstrapTest {
     // then
     assertThat(exposesBootstrapFunction).isTrue();
     assertThat(script).contains("fetch(archiveAwareUrl('/api/auth/me'), { credentials: 'same-origin' })");
-    assertThat(script).contains("if (role === 'STUDENT') return '/stdt_dashboard';");
+    assertThat(script).contains("if (role === 'STUDENT') return '/learn';");
     assertThat(script).contains("if (role === 'ADMIN') return '/admin/students';");
     assertThat(script).contains("return '/tutor/academy';");
     assertThat(script).contains("sessionStorage.setItem('currentUser', JSON.stringify(user));");

@@ -1,6 +1,6 @@
 let currentUser = null;
 let sourceId    = null;
-let returnUrl   = '/stdt_dashboard';
+let returnUrl   = '/learn';
 /** 채점 결과: questionNo → true / false / null */
 const answerState = new Map();
 /** 배점: questionNo → 정수 (0 이상). 0이면 점수 합산에서 제외. */
@@ -245,7 +245,7 @@ function resolveReturnUrl(rawReturnUrl) {
   const fromReferrer = normalizeInternalUrl(document.referrer);
   if (fromReferrer) return fromReferrer;
 
-  return '/stdt_dashboard';
+  return '/learn';
 }
 
 function normalizeInternalUrl(rawUrl) {

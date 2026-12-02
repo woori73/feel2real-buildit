@@ -98,7 +98,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/dashboard/assistant", "dashboard_assistant");
         view(registry, "/codi", "codi_chat");
         view(registry, "/dashboard/info", "dashboard_info");
-        view(registry, "/dashboard/parent-notices", "dashboard_parent_notices");
         // 수업 준비 › 학습지: 목록 / 만들기·고치기(?id=) / 보기·인쇄·배정(?id=)
         view(registry, "/dashboard/worksheets", "dashboard_worksheets");
         view(registry, "/dashboard/worksheets/edit", "dashboard_worksheet_edit");
@@ -134,7 +133,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/easy/accounting", "easy/accounting");
         view(registry, "/easy/connections", "easy/connections");
         view(registry, "/easy/attendance", "easy/attendance");
-        view(registry, "/easy/records", "easy/records");
+        view(registry, "/codi/consult", "public/codi_consult");
         view(registry, "/easy/app", "easy/app");
         // F2R 시험 보안 검사대 시연(렌즈 반사 찾기) — ADMIN 전용(/easy/**). 촬영 화면을 저장·전송하지 않는다.
         view(registry, "/easy/exam-security/lens", "easy/exam_security_lens");

@@ -31,16 +31,21 @@ import org.springframework.test.web.servlet.MvcResult;
 class AdmissionsPublicApiDefaultOffMySqlTest {
 
   @Autowired MockMvc mvc;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider jwt;
+
+  private jakarta.servlet.http.Cookie admin() {
+    return new jakarta.servlet.http.Cookie("ACCESS_TOKEN", jwt.issue(1L, "admin", "ADMIN"));
+  }
   @Autowired AdmissionsCounselingSessionRepository sessions;
 
   @Test
-  @DisplayName("given 설정 기본값 when 비회원이 chat을 호출하면 then 503 + 안내, 상담 이력은 늘지 않는다")
+  @DisplayName("given 설정 기본값 when 관리자가 chat을 호출하면 then 503 + 안내, 상담 이력은 늘지 않는다")
   void chat_isDisabledByDefault() throws Exception {
     // given
     long before = sessions.count();
 
     // when
-    MvcResult result = mvc.perform(post("/api/admissions/chat")
+    MvcResult result = mvc.perform(post("/api/admissions/chat").cookie(admin())
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"message\":\"2027 서울대 일정 알려줘\",\"academicYear\":2027}"))
         .andReturn();
@@ -53,10 +58,13 @@ class AdmissionsPublicApiDefaultOffMySqlTest {
   }
 
   @Test
-  @DisplayName("given 설정 기본값 when 안내 화면(/admissions/guide)을 열면 then 화면은 그대로 200 (API만 막힘)")
+  @DisplayName("given 기능 OFF when 웹 가이드를 열면 then ADMIN은 화면을 보고 비회원은 코디 상담으로 이동")
   void guidePage_stillRenders() throws Exception {
     // given / when
-    MvcResult result = mvc.perform(get("/admissions/guide")).andReturn();
+    MvcResult result = mvc.perform(get("/admissions/guide").cookie(admin())).andReturn();
+    assertThat(mvc.perform(get("/admissions/guide")).andReturn().getResponse().getRedirectedUrl()).isEqualTo("/codi/consult");
+    assertThat(mvc.perform(post("/api/admissions/chat").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andReturn().getResponse().getStatus()).isEqualTo(401);
 
     // then
     assertThat(result.getResponse().getStatus()).isEqualTo(200);

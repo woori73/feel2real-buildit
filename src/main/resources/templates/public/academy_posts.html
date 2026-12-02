@@ -9,6 +9,7 @@
   <title>학원 블로그 글 모아보기</title>
   <link rel="stylesheet" href="/css/tutor_academy.css">
   <link rel="stylesheet" href="/css/academy_blog.css">
+<link rel="stylesheet" href="/css/codi_consult.css">
 </head>
 <body>
 <th:block layout:fragment="content">
@@ -36,6 +37,7 @@
   <section id="academyPostsList" class="academy-posts-list" aria-live="polite">
     <p class="muted">글을 불러오는 중...</p>
   </section>
+<th:block th:replace="~{fragments/_codi_consult :: callout(true)}"></th:block>
 </main>
 <script src="/js/academy_posts.js"></script>
 </th:block>

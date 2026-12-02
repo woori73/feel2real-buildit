@@ -231,6 +231,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyBlogCanonicalInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyblog.controller.SitemapControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.LoginRedirectCountsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.AcademyMoveControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudentRosterAnalyzerTest"
@@ -688,6 +689,7 @@ jobs:
         run: >-
           ./gradlew test --no-daemon --stacktrace
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.PublicPolicyMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAiMySqlIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.VisualEditorMySqlIntegrationTest"
