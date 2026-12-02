@@ -48,6 +48,7 @@ public class TestPrepService {
   public static final String TASK_SAT_SPR = "SAT_MATH_SPR";
   /** 내신 "~을 모두 고르면?" 문항. answerKey는 정답 기호를 쉼표로 잇는다(예: "B,D"). */
   public static final String TASK_NAESIN_MULTI = "NAESIN_MC5_MULTI";
+  static final int ASSIGNED_SUBMISSION_GRACE_SEC = 30;
 
   private static final List<String> PRACTICE_SECTION_ORDER =
       List.of("READING", "LISTENING", "WRITING", "SPEAKING", "RW", "MATH", "EN");
@@ -148,7 +149,8 @@ public class TestPrepService {
     Map<Long, String> saved = answerRepository.findByAttemptId(attemptId).stream()
         .filter(a -> a.getAnswerText() != null)
         .collect(Collectors.toMap(TpAttemptAnswer::getQuestionId, TpAttemptAnswer::getAnswerText, (x, y) -> y));
-    long remaining = Math.max(0, Duration.between(now(attempt), attempt.getDeadlineAt()).getSeconds());
+    Duration timeLeft = Duration.between(now(attempt), attempt.getDeadlineAt());
+    long remaining = Math.max(0, timeLeft.toSeconds() + (version != null && timeLeft.getNano() != 0 ? 1 : 0));
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
         attempt.getStatus(), ISO.format(attempt.getDeadlineAt()), remaining,
         questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
@@ -159,7 +161,10 @@ public class TestPrepService {
   @Transactional
   public void saveAnswer(AuthenticatedPrincipal principal, Long attemptId, SaveAnswerRequest req) {
     TpAttempt attempt = ownedAttempt(principal, attemptId, true);
-    requireWritableAttempt(attempt, now(attempt));
+    requireInProgress(attempt);
+    if (assignedDeadlineReached(attempt, now(attempt))) {
+      throw new ResponseStatusException(HttpStatus.GONE, "시험 시간이 끝나 답안을 저장할 수 없습니다.");
+    }
     requireQuestionInAttempt(loadAttemptQuestions(attempt, versionOf(attempt)).stream()
         .map(TpQuestion::getQuestionId).collect(Collectors.toSet()), req.questionId());
     validateAnswerSize(req.answerText());
@@ -170,12 +175,34 @@ public class TestPrepService {
   public Scorecard submit(AuthenticatedPrincipal principal, Long attemptId, SubmitRequest req) {
     TpAttempt attempt = ownedAttempt(principal, attemptId, true);
     LocalDateTime now = now(attempt);
-    // A replay of a timely submission returns its receipt even after the deadline.
+    // Replays return the stored result, including an attempt already finalized by a reader.
     boolean submitted = "SUBMITTED".equals(attempt.getStatus());
-    if (!submitted) requireWritableAttempt(attempt, now);
+    boolean deadlineReached = assignedDeadlineReached(attempt, now);
+    if (!submitted) {
+      requireInProgress(attempt);
+      if (deadlineReached && !now.isBefore(attempt.getDeadlineAt().plusSeconds(ASSIGNED_SUBMISSION_GRACE_SEC))) {
+        throw new ResponseStatusException(HttpStatus.GONE, "제출 유예 시간이 끝났습니다. 응시 결과에서 확인해 주세요.");
+      }
+    }
     var version = versionOf(attempt);
     TpExam exam = examOf(attempt, version);
-    if (submitted) return toScorecard(attempt, exam, version);
+    if (!submitted) {
+      // The grace period lets a delayed submit finalize saved answers; it does not reopen editing.
+      attempt = grade(attempt, exam, version, deadlineReached ? null : req, now);
+    }
+    return toScorecard(attempt, exam, version);
+  }
+
+  void finalizeExpiredAssignment(Long attemptId, LocalDateTime cutoff) {
+    var attempt = attemptRepository.findForUpdate(attemptId).orElse(null);
+    if (attempt == null || attempt.getAssignmentId() == null || !"IN_PROGRESS".equals(attempt.getStatus())
+        || attempt.getDeadlineAt().isAfter(cutoff)) return;
+    var version = versionOf(attempt);
+    grade(attempt, examOf(attempt, version), version, null, attempt.getDeadlineAt());
+  }
+
+  private TpAttempt grade(TpAttempt attempt, TpExam exam, ExamVersions.Version version, SubmitRequest req, LocalDateTime now) {
+    Long attemptId = attempt.getAttemptId();
     List<TpQuestion> questions = loadAttemptQuestions(attempt, version);
     Set<Long> questionIds = questions.stream().map(TpQuestion::getQuestionId).collect(Collectors.toSet());
     Map<Long, ExamVersions.Question> frozen = version == null ? Map.of() : version.snapshot().questions().stream()
@@ -264,8 +291,7 @@ public class TestPrepService {
     try {
       attempt.setSectionScoresJson(objectMapper.writeValueAsString(sections));
     } catch (Exception ignored) {}
-    attempt = attemptRepository.save(attempt);
-    return toScorecard(attempt, exam, version);
+    return attemptRepository.save(attempt);
   }
 
   @Transactional(readOnly = true)
@@ -409,14 +435,14 @@ public class TestPrepService {
     return attempt;
   }
 
-  private void requireWritableAttempt(TpAttempt attempt, LocalDateTime now) {
+  private void requireInProgress(TpAttempt attempt) {
     if (!"IN_PROGRESS".equals(attempt.getStatus())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attempt already finished");
     }
-    // The assigned deadline is pinned at start: min(exam timer, assignment close when present).
-    if (attempt.getAssignmentId() != null && !now.isBefore(attempt.getDeadlineAt())) {
-      throw new ResponseStatusException(HttpStatus.GONE, "시험 시간이 끝나 답안을 저장하거나 제출할 수 없습니다.");
-    }
+  }
+
+  private static boolean assignedDeadlineReached(TpAttempt attempt, LocalDateTime now) {
+    return attempt.getAssignmentId() != null && !now.isBefore(attempt.getDeadlineAt());
   }
 
   private ExamVersions.Version versionOf(TpAttempt attempt) {

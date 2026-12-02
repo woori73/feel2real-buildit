@@ -252,41 +252,77 @@ class ExamAssignmentMySqlTest {
   }
 
   @Test
-  void givenAssignedAndStartedExam_whenDeadlinePasses_thenBothWritesFailAndScoresStayOutOfStatistics() throws Exception {
-    // given: the assignment closes before the exam timer would end.
+  void givenSavedAnswers_whenGraceOrExpiredReadsFinalize_thenUsePreDeadlineAnswersAndCountResultsOnce() throws Exception {
+    // given: three students start the same assigned exam and save their answers before the cutoff.
     Owner own = owner("deadline");
-    var student = student("마감검증");
-    var clazz = clazz(own, "마감 반", student);
+    var grace = student("제출유예");
+    var inactive = student("현황자동제출");
+    var self = student("조회자동제출");
+    var clazz = clazz(own, "마감 반", grace, inactive, self);
     String code = "TEST-TIMER-" + UUID.randomUUID().toString().substring(0, 8);
     var exam = exams.saveAndFlush(TpExam.create(code, "NAESIN", "마감 검증", null, null, 7200, "PUBLISHED"));
     var q = questions.saveAndFlush(TpQuestion.create(exam.getExamId(), "EN", "NAESIN_MC5", "발문",
-        null, "[\"보기\"]", "A", "해설", 1, 4));
+        null, "[\"가\",\"나\"]", "A", "해설", 1, 4));
     LocalDateTime now = LocalDateTime.now(KST).withNano(0);
     var req = new ExamAssignments.Request(own.id(), code, clazz.getClassId(), null, null, now.minusHours(1), now.plusMinutes(20));
     long assignmentId = assign(own, req, "deadline-draft");
-    Cookie sa = login(issue(own, assignmentId, student.getStudentId()));
-    var run = start(sa, assignmentId);
-    long attempt = run.path("attemptId").asLong();
+    Cookie graceCookie = login(issue(own, assignmentId, grace.getStudentId()));
+    Cookie inactiveCookie = login(issue(own, assignmentId, inactive.getStudentId()));
+    Cookie selfCookie = login(issue(own, assignmentId, self.getStudentId()));
+    var run = start(graceCookie, assignmentId);
+    long graceId = run.path("attemptId").asLong();
+    long inactiveId = start(inactiveCookie, assignmentId).path("attemptId").asLong();
+    long selfId = start(selfCookie, assignmentId).path("attemptId").asLong();
     assertThat(run.path("timeLimitSec").asLong()).isBetween(1L, 1_200L);
+    saveAnswer(graceCookie, graceId, q.getQuestionId(), "A");
+    saveAnswer(inactiveCookie, inactiveId, q.getQuestionId(), "A");
+    saveAnswer(selfCookie, selfId, q.getQuestionId(), "B");
 
-    // when: move the already-pinned clock into the past so the HTTP requests arrive after the cutoff.
-    jdbc.update("update tp_attempts set deadline_at=? where attempt_id=?", now.minusDays(1), attempt);
-    em.clear();
-    var answer = Map.of("questionId", q.getQuestionId(), "answerText", q.getQuestionId() + "-A");
-    mvc.perform(put(APP + "/attempts/" + attempt + "/answers").cookie(sa)
-        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(answer)))
+    // when: reads during the grace window leave the attempt open, but answers cannot change.
+    LocalDateTime graceDeadline = LocalDateTime.now(KST).minusSeconds(1);
+    setDeadline(graceId, graceDeadline);
+    assertThat(readStatus(own, assignmentId).path("submitted").asInt()).isZero();
+    mvc.perform(put(APP + "/attempts/" + graceId + "/answers").cookie(graceCookie)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("questionId", q.getQuestionId(), "answerText", q.getQuestionId() + "-B"))))
         .andExpect(status().isGone());
-    mvc.perform(post(APP + "/attempts/" + attempt + "/submit").cookie(sa)
-        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("answers", List.of(answer)))))
-        .andExpect(status().isGone());
+    var replacement = List.of(Map.<String, Object>of("questionId", q.getQuestionId(), "answerText", q.getQuestionId() + "-B"));
+    assertThat(submit(graceCookie, graceId, replacement).path("totalScaled").asInt()).isEqualTo(4);
 
-    // then
+    // when: the two other attempts pass their grace windows without a submission.
+    LocalDateTime expiredDeadline = LocalDateTime.now(KST).minusMinutes(2).withNano(0);
+    setDeadline(inactiveId, expiredDeadline);
+    setDeadline(selfId, expiredDeadline);
+    mvc.perform(post(APP + "/attempts/" + inactiveId + "/submit").cookie(inactiveCookie)
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("answers", replacement))))
+        .andExpect(status().isGone());
+    assertThat(review(selfCookie, selfId).path("totalScaled").asInt()).isZero();
+
+    // then: the owner report finalizes the abandoned attempt and includes all three results.
     var report = readStatus(own, assignmentId);
-    assertThat(report.path("submitted").asInt()).isZero();
-    assertThat(report.path("graded").asInt()).isZero();
-    assertThat(report.path("accuracy").isNull()).isTrue();
-    assertThat(report.path("averageScore").isNull()).isTrue();
-    assertThat(jdbc.queryForObject("select count(*) from tp_attempt_answers where attempt_id=?", Integer.class, attempt)).isZero();
+    assertThat(report.path("submitted").asInt()).isEqualTo(3);
+    assertThat(report.path("graded").asInt()).isEqualTo(3);
+    assertThat(report.path("averageScore").decimalValue()).isEqualByComparingTo("2.67");
+    assertThat(review(inactiveCookie, inactiveId).path("totalScaled").asInt()).isEqualTo(4);
+    assertThat(submit(inactiveCookie, inactiveId, replacement).path("totalScaled").asInt()).isEqualTo(4);
+    assertThat(readStatus(own, assignmentId).path("graded").asInt()).isEqualTo(3);
+    assertThat(jdbc.queryForObject("select submitted_at from tp_attempts where attempt_id=?", LocalDateTime.class, inactiveId))
+        .isEqualTo(expiredDeadline);
+  }
+
+  private void saveAnswer(Cookie student, long attempt, long question, String choice) throws Exception {
+    mvc.perform(put(APP + "/attempts/" + attempt + "/answers").cookie(student)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("questionId", question, "answerText", question + "-" + choice))))
+        .andExpect(status().isNoContent());
+  }
+
+  private void setDeadline(long attempt, LocalDateTime deadline) {
+    em.flush();
+    jdbc.update("update tp_attempts set started_at=?, deadline_at=? where attempt_id=?", deadline.minusMinutes(10), deadline, attempt);
+    jdbc.update("update tp_attempt_answers set answered_at=?, updated_at=? where attempt_id=?",
+        deadline.minusSeconds(2), deadline.minusSeconds(2), attempt);
+    em.clear();
   }
 
   private JsonNode webAssignment(Owner owner, Map<String, ?> payload) throws Exception {

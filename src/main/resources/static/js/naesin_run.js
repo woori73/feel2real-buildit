@@ -2,7 +2,7 @@
  * 내신 실전 연습 시험 화면(/naesintest/run?attempt=ID)
  * - 실제 시험처럼 풀이 중에는 해설이 없다. 시간은 문항당 30초(40문항 20분, 70문항 35분).
  * - 답은 시험지 아래 ①~⑤ 또는 오른쪽 OMR 답안지에서 고르고, 기존 /api/testprep 응시 API로 저장·제출한다.
- * - 연습 시험은 시간이 끝나면 자동 제출한다. 배정 시험은 마감 전에 제출해야 한다.
+ * - 시간이 끝나면 자동 제출한다. 배정 시험의 마감 후 제출은 서버에 저장된 답안만 채점한다.
  */
 (function () {
   'use strict';
@@ -13,17 +13,19 @@
   let attempt = null, qs = [], answers = {}, marked = {}, idx = 0, limitSec = 0, startEpoch = 0, submitting = false;
   const dirty = new Set();
   let expired = false;
+  let autoRequested = false;
 
   // 답 저장(PUT)과 제출(POST)은 한 줄로 세워 하나씩 보낸다. 같은 문항을 동시에 저장하면 서버에서 중복 오류가 난다.
   const send = NT.serialize(fn => fn());
   const put = (qid, v) => send(() => NT.api(NT.attemptsApi() + '/' + attempt.attemptId + '/answers', { method: 'PUT', body: JSON.stringify({ questionId: qid, answerText: v }) }));
   async function flush(force) {
-    if (expired || submitting && !force) return; // 제출을 시작한 뒤에는 자동 저장을 멈춘다(제출 요청이 모든 답을 함께 보낸다).
+    if (expired || attempt.versionHash && autoRequested || submitting && !force) return; // 제출을 시작한 뒤에는 자동 저장을 멈춘다(제출 요청이 모든 답을 함께 보낸다).
     const ids = [...dirty]; dirty.clear();
     try { await Promise.all(ids.map(id => put(Number(id), answers[id] || null))); }
     catch (e) {
-      if (attempt.versionHash && e.status === 410) finishExpired();
-      else if (!expired) {
+      if (attempt.versionHash && e.status === 410) {
+        if (!autoRequested) submit(true);
+      } else if (!expired) {
         ids.forEach(id => dirty.add(id));
         notice('답안을 저장하지 못했습니다. 인터넷 연결을 확인하세요.');
       }
@@ -45,7 +47,8 @@
     try { const s = JSON.parse(localStorage.getItem(stateKey()) || '{}'); idx = Math.min(s.idx || 0, qs.length - 1); marked = s.marked || {}; } catch (e) { /* 새로 시작 */ }
     limitSec = attempt.timeLimitSec ?? qs.length * SEC_PER_QUESTION;
     const serverLimitSec = attempt.timeLimitSec ?? SERVER_LIMIT_SEC;
-    startEpoch = Date.now() - Math.max(0, serverLimitSec - attempt.remainingSec) * 1000;
+    startEpoch = Date.now() - (attempt.versionHash ? limitSec - attempt.remainingSec
+      : Math.max(0, serverLimitSec - attempt.remainingSec)) * 1000;
     $('nt-title').textContent = attempt.title;
     $('nt-count').textContent = qs.length + '문항';
     $('nt-subject').textContent = NT.subjectLabel(attempt.examCode);
@@ -69,10 +72,7 @@
     const l = left();
     $('nt-timer').textContent = NT.fmtTime(l);
     $('nt-timer-box').classList.toggle('is-low', l <= 120);
-    if (l <= 0) {
-      if (attempt.versionHash) finishExpired();
-      else submit(true);
-    }
+    if (l <= 0 && (!attempt.versionHash || !autoRequested)) submit(true);
   }
 
   function finishExpired() {
@@ -84,7 +84,8 @@
     closeOmrSheet();
     $('nt-timer').textContent = NT.fmtTime(0);
     $('paper').innerHTML = '<p class="nt-msg">시험 시간이 끝났습니다.</p>'
-      + '<p class="nt-msg"><a class="nt-btn" href="/naesintest/app">내 시험 목록</a></p>';
+      + '<p class="nt-msg"><a class="nt-btn" href="/naesintest/app/review?attempt='
+      + encodeURIComponent(attempt.attemptId) + '">채점 결과 보기</a></p>';
   }
 
   // 칠한 칸인지: 모두 고르기 문항은 답이 'B,D'처럼 쉼표로 이어진다.
@@ -127,7 +128,7 @@
   // 실제 OMR처럼 이미 칠한 칸을 다시 눌러도 지워지지 않는다(두 번 눌러 답이 사라지는 일 방지). 바꾸려면 다른 칸을 누른다.
   // 모두 고르기 문항은 칸마다 칠하고 지울 수 있고, 답은 'B,D'처럼 기호 순서대로 저장한다.
   function pick(q, letter) {
-    if (expired || submitting || !letter) return;
+    if (expired || submitting || attempt.versionHash && autoRequested || !letter) return;
     if (NT.isMulti(q)) {
       const set = new Set((answers[q.questionId] || '').split(',').filter(Boolean));
       if (set.has(letter)) set.delete(letter); else set.add(letter);
@@ -147,7 +148,7 @@
     renderOmr();
   }
 
-  function go(i) { if (expired || i < 0 || i >= qs.length) return; idx = i; saveLocal(); render(); }
+  function go(i) { if (expired || attempt.versionHash && autoRequested || i < 0 || i >= qs.length) return; idx = i; saveLocal(); render(); }
 
   function renderOmr() {
     const done = qs.filter(q => answers[q.questionId]).length;
@@ -163,7 +164,7 @@
   }
 
   function confirmSubmit() {
-    if (expired || submitting) return;
+    if (expired || submitting || attempt.versionHash && autoRequested) return;
     const blank = qs.filter(q => !answers[q.questionId]).length;
     const m = $('nt-confirm');
     $('nt-confirm-text').innerHTML = blank
@@ -176,12 +177,15 @@
   async function submit(auto) {
     if (expired || submitting) return;
     submitting = true;
+    if (auto && attempt.versionHash) autoRequested = true;
     $('nt-confirm').hidden = true;
     $('paper').innerHTML = '<p class="nt-msg">' + (auto ? '시험 시간이 끝났습니다. ' : '') + '답안을 제출하고 채점하는 중입니다…</p>';
     try {
       if (!attempt.versionHash) await flush(true);
       const all = qs.map(q => ({ questionId: q.questionId, answerText: answers[q.questionId] }));
-      await send(() => NT.api(NT.attemptsApi() + '/' + attempt.attemptId + '/submit', { method: 'POST', body: JSON.stringify({ answers: all }) }));
+      await send(() => NT.api(NT.attemptsApi() + '/' + attempt.attemptId + '/submit', {
+        method: 'POST', body: JSON.stringify(autoRequested ? {} : { answers: all })
+      }));
       try { localStorage.removeItem(stateKey()); } catch (e) { /* 없음 */ }
       location.replace(NT.pageBase() + '/review?attempt=' + attempt.attemptId);
     } catch (e) {
@@ -191,7 +195,7 @@
         return;
       }
       $('paper').innerHTML = '<p class="nt-msg">제출하지 못했습니다: ' + NT.esc(e.message) + '</p><p class="nt-msg"><button type="button" class="nt-btn" id="nt-retry">다시 제출</button></p>';
-      $('nt-retry').addEventListener('click', () => submit(false));
+      $('nt-retry').addEventListener('click', () => submit(auto));
     }
   }
 

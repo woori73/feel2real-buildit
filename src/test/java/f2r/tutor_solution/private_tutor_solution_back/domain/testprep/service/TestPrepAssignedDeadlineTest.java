@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SaveAnswerRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SubmitRequest;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,6 +39,7 @@ class TestPrepAssignedDeadlineTest {
   @Mock TpAttemptRepository attempts;
   @Mock TpAttemptAnswerRepository answers;
   @Mock ExamVersions versions;
+  @Spy ObjectMapper json = new ObjectMapper();
   @InjectMocks TestPrepService service;
 
   @Test
@@ -56,6 +59,39 @@ class TestPrepAssignedDeadlineTest {
     assertThat(attempt.getStatus()).isEqualTo("IN_PROGRESS");
     assertThat(attempt.getSubmittedAt()).isNull();
     verifyNoInteractions(versions, questions, answers);
+  }
+
+  @Test
+  void givenExpiredAssignmentWithSavedAnswer_whenFinalized_thenGradeOnceAtTheDeadline() {
+    // given
+    var attempt = expired("IN_PROGRESS");
+    attempt.setAttemptId(3L);
+    var row = new TpExamVersion(4L, 1, "cd".repeat(32), "{}", LocalDateTime.now());
+    var question = new ExamVersions.Question(11L, "EN", "NAESIN_MC5", "발문", null, "NONE",
+        List.of("가", "나"), List.of("11-A", "11-B"), "A", true, "", 1, 4, null);
+    var version = new ExamVersions.Version(row, new ExamVersions.Snapshot("TEST", "반 시험", null, 900,
+        List.of(question), Map.of()));
+    var saved = new TpAttemptAnswer();
+    saved.setQuestionId(11L);
+    saved.setAnswerText("11-A");
+    when(attempts.findForUpdate(3L)).thenReturn(Optional.of(attempt));
+    when(versions.get(8L)).thenReturn(version);
+    when(versions.questions(version)).thenReturn(List.of(question.asQuestion(4L, "[\"가\",\"나\"]")));
+    when(answers.findByAttemptId(3L)).thenReturn(List.of(saved));
+
+    // when
+    service.finalizeExpiredAssignment(3L, attempt.getDeadlineAt());
+    service.finalizeExpiredAssignment(3L, attempt.getDeadlineAt().plusSeconds(1));
+
+    // then
+    assertThat(attempt.getStatus()).isEqualTo("SUBMITTED");
+    assertThat(attempt.getSubmittedAt()).isEqualTo(attempt.getDeadlineAt());
+    assertThat(attempt.getOvertime()).isFalse();
+    assertThat(saved.getAnswerText()).isEqualTo("11-A");
+    assertThat(saved.getIsCorrect()).isTrue();
+    assertThat(service.effectiveScore(attempt)).isEqualTo(4);
+    verify(attempts).save(attempt);
+    verify(answers).save(saved);
   }
 
   @Test

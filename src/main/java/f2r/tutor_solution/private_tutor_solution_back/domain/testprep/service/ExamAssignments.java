@@ -20,6 +20,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
@@ -112,14 +113,18 @@ public class ExamAssignments {
     return status(row, version);
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<Status> list(AuthenticatedPrincipal principal, Long businessId) {
     access.requireAllowedBusiness(principal, businessId);
+    finalizeExpired(businessId, null, null, null);
     return assignments.findByBusinessIdOrderByAssignmentIdDesc(businessId).stream()
         .map(row -> status(row, versions.get(row.getVersionId()))).toList();
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Status status(AuthenticatedPrincipal principal, Long businessId, Long assignmentId) {
     var row = owned(principal, businessId, assignmentId);
+    finalizeExpired(businessId, assignmentId, null, null);
     return status(row, versions.get(row.getVersionId()));
   }
 
@@ -174,7 +179,9 @@ public class ExamAssignments {
             rs.getObject(4, LocalDateTime.class), rs.getString(5)), attemptId);
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<StudentAssignment> forStudent(Long businessId, Long studentId) {
+    finalizeExpiredForStudent(businessId, studentId, null);
     var ids = jdbc.queryForList("""
         select a.assignment_id from tp_exam_assignments a
         join tp_exam_assignment_students r on r.assignment_id=a.assignment_id
@@ -246,6 +253,41 @@ public class ExamAssignments {
     }
     if (!businesses.getFirst().equals(businessId)) throw notFound();
     return true;
+  }
+
+  /** Called only after the app verifies the active code and the requested attempt's tenant. */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void finalizeExpiredForStudent(Long businessId, Long studentId, Long attemptId) {
+    finalizeExpired(businessId, null, studentId, attemptId);
+  }
+
+  private void finalizeExpired(Long businessId, Long assignmentId, Long studentId, Long attemptId) {
+    LocalDateTime cutoff = now().minusSeconds(TestPrepService.ASSIGNED_SUBMISSION_GRACE_SEC);
+    StringBuilder query = new StringBuilder("""
+        select t.attempt_id from tp_attempts t
+        join tp_exam_assignments a on a.assignment_id=t.assignment_id
+        join tp_exam_assignment_students r on r.assignment_id=a.assignment_id and r.student_id=-t.user_id
+        where a.business_id=? and t.status='IN_PROGRESS' and t.deadline_at<=?
+          and r.removed_at is null and r.hidden_at is null
+        """);
+    List<Object> params = new ArrayList<>(List.of(businessId, cutoff));
+    if (assignmentId != null) {
+      query.append(" and a.assignment_id=?");
+      params.add(assignmentId);
+    }
+    if (studentId != null) {
+      query.append(" and r.student_id=?");
+      params.add(studentId);
+    }
+    if (attemptId != null) {
+      query.append(" and t.attempt_id=?");
+      params.add(attemptId);
+    }
+    // Lock only the matching attempts. An interactive submit holds the same lock.
+    query.append(" order by t.attempt_id for update of t");
+    var ids = jdbc.queryForList(query.toString(), Long.class, params.toArray());
+    for (Long id : ids) testPrep.finalizeExpiredAssignment(id, cutoff);
+    if (!ids.isEmpty()) attempts.flush(); // JDBC status reports need to see JPA changes in this transaction.
   }
 
   TpExamAssignment owned(AuthenticatedPrincipal principal, Long businessId, Long assignmentId) {

@@ -105,7 +105,7 @@ public class StudentExamAppService {
 
   public record AppMe(String studentName, List<AppExam> exams, List<AppResult> results) {}
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public AppMe me(AuthenticatedPrincipal p) {
     StudentAppCode code = session(p);
     List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId());
@@ -161,15 +161,17 @@ public class StudentExamAppService {
     return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public AttemptView startAssigned(AuthenticatedPrincipal p, Long assignmentId) {
     StudentAppCode code = session(p);
     Long id = versioned.start(code.getBusinessId(), code.getStudentId(), assignmentId);
+    versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), id);
     return testPrep.resume(p, id);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public AttemptView resume(AuthenticatedPrincipal p, Long attemptId) {
-    requireAssignmentTenant(p, attemptId);
+    finalizeExpiredForRead(p, attemptId);
     return testPrep.resume(p, attemptId);
   }
 
@@ -188,18 +190,26 @@ public class StudentExamAppService {
     return card;
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ReviewView review(AuthenticatedPrincipal p, Long attemptId) {
-    requireAssignmentTenant(p, attemptId);
+    finalizeExpiredForRead(p, attemptId);
     return testPrep.review(p, attemptId);
   }
 
   /** 내 응시 목록(해설 화면의 '목록으로' 주소를 찾을 때 쓴다). */
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<AttemptSummary> history(AuthenticatedPrincipal p) {
     StudentAppCode code = session(p);
+    versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), null);
     return testPrep.history(p, a -> a.getAssignmentId() == null
         || versioned.visibleToStudent(a.getAssignmentId(), code.getBusinessId(), code.getStudentId()));
+  }
+
+  private void finalizeExpiredForRead(AuthenticatedPrincipal p, Long attemptId) {
+    StudentAppCode code = session(p);
+    if (versioned.verifyAttemptBusiness(attemptId, p.userId(), code.getBusinessId())) {
+      versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), attemptId);
+    }
   }
 
   private boolean requireAssignmentTenant(AuthenticatedPrincipal p, Long attemptId) {
