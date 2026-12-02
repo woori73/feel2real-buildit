@@ -145,12 +145,6 @@ public class McpController {
                 "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(details))));
           } catch (Exception e) {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
-            if ("f2r_pc_task_upload_begin".equals(name)
-                && e instanceof org.springframework.web.server.ResponseStatusException r
-                && r.getStatusCode().value() == 429) {
-              return ResponseEntity.status(429).cacheControl(CacheControl.noStore())
-                  .body(Map.of("error", r.getReason()));
-            }
             String message =
                 e instanceof org.springframework.web.server.ResponseStatusException r
                     ? r.getReason()

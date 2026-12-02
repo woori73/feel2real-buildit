@@ -85,11 +85,13 @@ class FactoryUploadMySqlTest {
 
   private AuthenticatedPrincipal worker;
   private McpOAuth.Identity connection;
+  private String workerBearer;
 
   @BeforeEach
   void workerAndGrant() {
     worker = account(Role.ADMIN);
-    connection = connect(worker);
+    workerBearer = issueBearer(worker);
+    connection = oauth.authenticate(workerBearer);
   }
 
   @Test
@@ -119,6 +121,8 @@ class FactoryUploadMySqlTest {
     assertThat(row.path("files").path(0).path("path").asText()).isEqualTo(path);
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mcp_audit WHERE tool='factory_ticket_upload' AND endpoint_id=? AND outcome='ALLOW'",
         Integer.class, job)).isEqualTo(1);
+    mvc.perform(get(path).cookie(cookie(account(Role.STUDENT)))).andExpect(status().isNotFound());
+    mvc.perform(get(path).cookie(cookie(account(Role.TUTOR)))).andExpect(status().isNotFound());
     mvc.perform(get(path).cookie(cookie(worker))).andExpect(status().isOk()).andExpect(content().bytes(PDF))
         .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, org.hamcrest.Matchers.containsString("filename*=UTF-8''")))
         .andExpect(header().string("X-Content-Type-Options", "nosniff"))
@@ -181,6 +185,27 @@ class FactoryUploadMySqlTest {
     upload(good, PDF, 401);
   }
 
+  @Test
+  void givenEightPendingTickets_whenTheToolIsCalledAgain_thenReturnsMcpErrorInsteadOfHttp429() throws Exception {
+    // given
+    String job = request(worker);
+    String session = claim(job).path("upload_session").asText();
+    for (int i = 0; i < 8; i++) assertThat(begin(job, session, "문제지.pdf")).isNotBlank();
+
+    // when
+    var call = JSON.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
+    call.putObject("params").put("name", "f2r_pc_task_upload_begin")
+        .set("arguments", uploadArgs(job, session, "문제지.pdf"));
+    var response = mvc.perform(post("/mcp").header(HttpHeaders.AUTHORIZATION, workerBearer)
+        .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(call)))
+        .andExpect(status().isOk()).andReturn().getResponse();
+
+    // then
+    var result = JSON.readTree(response.getContentAsByteArray()).path("result");
+    assertThat(result.path("isError").asBoolean()).isTrue();
+    assertThat(result.path("content").path(0).path("text").asText()).isEqualTo("too_many_pending_upload_tickets");
+  }
+
   private HttpHeaders uploadHeaders(String ticket) {
     var headers = new HttpHeaders();
     headers.set(FactoryUploadController.TICKET_HEADER, ticket);
@@ -229,6 +254,10 @@ class FactoryUploadMySqlTest {
   }
 
   private McpOAuth.Identity connect(AuthenticatedPrincipal p) {
+    return oauth.authenticate(issueBearer(p));
+  }
+
+  private String issueBearer(AuthenticatedPrincipal p) {
     String redirect = "https://claude.ai/api/mcp/auth_callback";
     String client = (String) oauth.register(Map.of("client_name", "Factory CI", "redirect_uris", java.util.List.of(redirect))).get("client_id");
     String verifier = "v".repeat(43);
@@ -239,6 +268,6 @@ class FactoryUploadMySqlTest {
     String code = callback.substring(callback.indexOf("?code=") + 6, callback.indexOf("&state="));
     var token = oauth.token(Map.of("grant_type", "authorization_code", "code", code, "code_verifier", verifier,
         "client_id", client, "redirect_uri", redirect, "resource", oauth.resource()));
-    return oauth.authenticate("Bearer " + token.get("access_token"));
+    return "Bearer " + token.get("access_token");
   }
 }

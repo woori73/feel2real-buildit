@@ -448,14 +448,7 @@ public class CoordPcTaskService {
     if (!passed.isEmpty()) result.put("reviewedBy", passed);
     List<Map<String, String>> downloads = downloads(a);
     for (var file : downloads) {
-      String path = java.net.URI.create(file.get("url")).getPath();
-      if (path == null) continue;
-      // Validate the route Spring will see, including equivalent escaped or normalized paths.
-      String normalized = java.net.URI.create("https://feel2real.co.kr" + path
-          .replaceAll(";[^/]*", "").replaceAll("/{2,}", "/").replace(" ", "%20")).normalize().getPath();
-      if (normalized.startsWith(FactoryFiles.DOWNLOAD_PATH)) {
-        factoryFiles.requireJobFile(j.getJobId(), normalized.substring(FactoryFiles.DOWNLOAD_PATH.length()));
-      }
+      FactoryFiles.downloadFileId(file.get("url")).ifPresent(fileId -> factoryFiles.requireJobFile(j.getJobId(), fileId));
     }
     if (!downloads.isEmpty()) result.put("downloads", downloads);
     if (ok && REVIEWED_TYPES.contains(type)) {

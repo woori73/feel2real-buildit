@@ -22,7 +22,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,6 +41,7 @@ public class FactoryFiles {
   private final CoordJobRepository jobs;
   private final AcademyRepository academies;
   private final FileStorage storage;
+  private final PlatformTransactionManager transactions;
 
   public record Upload(String jobId, String claimHash, String filename, String label) {}
   public record Link(String fileId, String filename, String label) {
@@ -62,32 +65,45 @@ public class FactoryFiles {
         Math.min(60, display.codePointCount(0, display.length())))));
   }
 
-  @Transactional(rollbackFor = IOException.class)
   public Link store(Upload upload, Path file, long size, byte[] digest) throws IOException {
-    CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), CoordPcTaskService.KIND)
-        .orElseThrow(FactoryFiles::claimClosed);
-    if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash())) {
-      throw claimClosed();
-    }
     String fileId = UUID.randomUUID().toString();
-    String safe = upload.filename().replaceAll("[^a-zA-Z0-9가-힣._-]", "_");
+    // Leave room for the UUID prefix under the local filesystem's per-component byte limit.
+    String safe = upload.filename().replaceAll("[^a-zA-Z0-9._-]", "_");
     String key;
     try (var in = Files.newInputStream(file)) {
-      key = storage.saveFactoryFile(job.getJobId(), fileId, safe, in, size);
+      key = storage.saveFactoryFile(upload.jobId(), fileId, safe, in, size);
     }
-    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-      @Override public void afterCompletion(int status) {
-        if (status != STATUS_COMMITTED && !storage.deleteReported(key, "UNKNOWN")) {
-          LoggerFactory.getLogger(FactoryFiles.class).warn("Factory upload rollback cleanup failed; fileId={}", fileId);
+    var cleanupRegistered = new java.util.concurrent.atomic.AtomicBoolean();
+    try {
+      new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+          @Override public void afterCompletion(int outcome) {
+            if (outcome != STATUS_COMMITTED) discardUpload(fileId, key);
+          }
+        });
+        cleanupRegistered.set(true);
+        CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), CoordPcTaskService.KIND)
+            .orElseThrow(FactoryFiles::claimClosed);
+        if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash())) {
+          throw claimClosed();
         }
-      }
-    });
-    jdbc.update("""
-        INSERT INTO coord_job_files (file_id, job_id, label, filename, content_type, size_bytes, sha256, storage_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, fileId, job.getJobId(), upload.label(), upload.filename(), TYPES.get(extension(upload.filename())),
-        size, HexFormat.of().formatHex(digest), key);
+        jdbc.update("""
+            INSERT INTO coord_job_files (file_id, job_id, label, filename, content_type, size_bytes, sha256, storage_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, fileId, job.getJobId(), upload.label(), upload.filename(), TYPES.get(extension(upload.filename())),
+            size, HexFormat.of().formatHex(digest), key);
+      });
+    } catch (RuntimeException | Error failure) {
+      if (!cleanupRegistered.get()) discardUpload(fileId, key);
+      throw failure;
+    }
     return new Link(fileId, upload.filename(), upload.label());
+  }
+
+  private void discardUpload(String fileId, String key) {
+    if (!storage.deleteReported(key, "UNKNOWN")) {
+      LoggerFactory.getLogger(FactoryFiles.class).warn("Factory upload rollback cleanup failed; fileId={}", fileId);
+    }
   }
 
   @Transactional(readOnly = true)
@@ -110,6 +126,19 @@ public class FactoryFiles {
     long size = ((Number) file.get("size_bytes")).longValue();
     return new Download((String) file.get("filename"), (String) file.get("content_type"), size,
         storage.openRange((String) file.get("storage_key"), 0, size - 1));
+  }
+
+  static java.util.Optional<String> downloadFileId(String url) {
+    String path = java.net.URI.create(url).getPath();
+    if (path == null) return java.util.Optional.empty();
+    String cleaned = path.replaceAll(";[^/]*", "").replaceAll("/{2,}", "/");
+    try {
+      String normalized = new java.net.URI(null, null, cleaned, null).normalize().getPath();
+      return normalized.startsWith(DOWNLOAD_PATH)
+          ? java.util.Optional.of(normalized.substring(DOWNLOAD_PATH.length())) : java.util.Optional.empty();
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalArgumentException("완성 파일 링크의 경로가 올바르지 않습니다.", e);
+    }
   }
 
   void requireJobFile(String jobId, String fileId) {
