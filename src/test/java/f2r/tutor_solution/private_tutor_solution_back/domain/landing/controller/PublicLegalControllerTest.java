@@ -233,7 +233,7 @@ class PublicLegalControllerTest {
       assertThat(doc.text()).contains("20,000원", "무통장입금", "대한민국 법", "시험 적중을 보장하지 않습니다");
       // 2026-12-02 제8조의2: F2R로 의뢰한 자료·제작물은 F2R 서버에 저장되고, 원문은 공개·타 회원 제공 안 함, 탈퇴 시 30일 안에 삭제.
       assertThat(doc.text()).contains("제8조의2 의뢰 자료와 제작물의 저장", "내신 Wiki", "다른 회원에게 제공하지 않으며",
-          "30일 안에 지웁니다", "2027년 1월 1일부터");
+          "30일 안에 지웁니다", "제8조의2는 그날부터 시행합니다");
     }
     if (section.equals("refunds")) {
       assertThat(doc.select("tbody td:nth-child(2)").eachText())
