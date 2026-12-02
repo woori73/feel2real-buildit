@@ -122,12 +122,22 @@ function ledgerQuestions(data) {
   for (const row of data.questions ?? []) {
     const block = section(parent, text(row.date) + " · " + text(row.merchant, "거래") + " · " + amount(row.amount, "원"));
     block.append(element("p", text(row.message)));
+    const remember = row.canRemember ? element("input") : null;
+    if (remember) {
+      remember.type = "checkbox";
+      const label = element("label");
+      label.append(remember, " 다음 거래에도 같은 답 사용");
+      const preference = element("p");
+      preference.append(label);
+      block.append(preference);
+    }
     for (const item of row.choices ?? []) {
       const button = element("button", text(item.label));
       button.type = "button";
       button.addEventListener("click", () => {
         const prompt = "거래 " + row.txnId + "에 「" + item.label + "」를 골랐습니다. 사업체 " + data.businessId
-          + "의 f2r_ledger_answer 초안을 만들어 주세요. choice=" + item.choice + ", remember=false. 저장 전에 대화로 물어봐 주세요.";
+          + "의 f2r_ledger_answer 초안을 만들어 주세요. choice=" + item.choice
+          + ", remember=" + Boolean(remember?.checked && item.choice !== "SAME") + ". 저장 전에 대화로 물어봐 주세요.";
         if (!initialized || !canMessage) {
           linkStatus.textContent = prompt;
           return;

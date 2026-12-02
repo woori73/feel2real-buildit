@@ -36,7 +36,7 @@ public class EasyLedgerAutopilot {
   public record Choice(String choice, String label) {}
 
   public record Question(Long txnId, LocalDate date, long amount, String merchant,
-                         boolean duplicate, String message, List<Choice> choices) {}
+                         boolean duplicate, boolean canRemember, String message, List<Choice> choices) {}
 
   public record Answer(Long txnId, String choice, boolean remember) {}
 
@@ -205,7 +205,7 @@ public class EasyLedgerAutopilot {
     if (question(txn).choices().stream().noneMatch(choice -> choice.choice().equals(answer.choice()))) {
       throw new IllegalArgumentException("이 거래에 표시된 답을 골라 주세요.");
     }
-    if (answer.remember() && (SAME.equals(answer.choice()) || txn.getLedgerMerchantKey() == null || txn.isReversal())) {
+    if (answer.remember() && (SAME.equals(answer.choice()) || !canRemember(txn))) {
       throw new IllegalArgumentException("이 답은 다음 거래의 규칙으로 저장할 수 없습니다.");
     }
   }
@@ -221,7 +221,11 @@ public class EasyLedgerAutopilot {
     }
     choices.add(new Choice(PRIVATE, "개인 사용(장부 제외)"));
     return new Question(txn.getTxnId(), txn.getOccurredOn(), txn.getAmount(), txn.getCounterparty(), duplicate,
-        duplicate ? "직접 적어 두신 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices));
+        canRemember(txn), duplicate ? "직접 적어 두신 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices));
+  }
+
+  private static boolean canRemember(EasyTransaction txn) {
+    return txn.getLedgerMerchantKey() != null && !txn.isReversal();
   }
 
   private static Choice choice(EasyAccount account) {

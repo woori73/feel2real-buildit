@@ -63,7 +63,8 @@ class McpLedgerAppTest {
     String card = Base64.getEncoder().encodeToString(resource.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     var question = Map.of("businessId", 7, "month", "2026-11", "count", 1, "questions", List.of(Map.of(
         "txnId", 4, "date", "2026-11-20", "merchant", "준비물점", "amount", 34000,
-        "message", "어떤 거래인가요?", "choices", List.of(Map.of("choice", "EXPENSE_SUPPLIES", "label", "학원 물품")))));
+        "message", "어떤 거래인가요?", "canRemember", true,
+        "choices", List.of(Map.of("choice", "EXPENSE_SUPPLIES", "label", "학원 물품")))));
     String host = """
         <!doctype html><meta charset="utf-8"><iframe id="card" style="width:320px;height:600px;border:0"></iframe>
         <script>
@@ -96,13 +97,15 @@ class McpLedgerAppTest {
       assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
       assertThat(driver.executeScript("return document.documentElement.dataset.theme")).isEqualTo("dark");
       // when
+      driver.findElement(org.openqa.selenium.By.cssSelector("input[type=checkbox]")).click();
       answer.click();
       wait.until(d -> d.findElement(org.openqa.selenium.By.tagName("body")).getText().contains("초안을 확인해 주세요"));
       driver.switchTo().defaultContent();
       // then
       var sent = (List<?>) driver.executeScript("return window.calls");
       assertThat(sent).hasSize(1);
-      assertThat(sent.toString()).contains("ui/message", "f2r_ledger_answer 초안").doesNotContain("f2r_confirm", "tools/call");
+      assertThat(sent.toString()).contains("ui/message", "f2r_ledger_answer 초안", "remember=true")
+          .doesNotContain("f2r_confirm", "tools/call");
     } finally {
       driver.quit();
     }

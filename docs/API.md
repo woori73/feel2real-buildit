@@ -5912,7 +5912,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 ### 코디 장부 자동 정리와 세무 자료
 
 - `f2r_ledger_summary {businessId?, from?, to?}`는 화면 기준 `dashboard`, `questions{count,message}`, KST 지난달의 `lastMonth`, `taxGrade`, 수집 상태를 돌려준다. 분개 손익·상위 계정·미분개(`revenue`, `expense`, `netIncome`, `unposted` 등)는 ADMIN 전용이다.
-- `f2r_ledger_questions {businessId?, month?}`는 달(KST, 생략하면 이번 달)의 확인할 거래 개수 및 최대 100건의 `txnId`, 날짜, 금액, 가맹점, 중복 의심 여부, `choices[{choice,label}]`를 반환한다. `ui://f2r-codi/ledger-questions` 버튼은 대화에 답을 올린다.
+- `f2r_ledger_questions {businessId?, month?}`는 달(KST, 생략하면 이번 달)의 확인할 거래 개수 및 최대 100건의 `txnId`, 날짜, 금액, 가맹점, 중복 의심 여부, 같은 답을 기억할 수 있는지(`canRemember`), `choices[{choice,label}]`를 반환한다. `ui://f2r-codi/ledger-questions` 버튼은 대화에 답을 올린다.
 - `f2r_ledger_answer {businessId?, requestId, answers:[{txnId,choice,remember}]}`와 `f2r_ledger_rule_change {businessId?,requestId,merchant,direction,choice?,remove?}`는 변경 초안이다. 대화 동의 후 `f2r_confirm`으로 적용한다. `SAME`은 중복 의심 거래의 제외 답으로만 쓴다. `PRIVATE`은 개인 사용, 그 밖에는 표시한 계정 코드다. 같은 작업의 완료 확인을 다시 보내면 기존 결과를 반환한다.
 - `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공한다.
 - 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
