@@ -707,6 +707,7 @@ public class SecurityConfig {
     String accept = request.getHeader("Accept");
     return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
         && !path.startsWith("/api/") && !path.startsWith("/mcp/") && !path.startsWith("/actuator/")
+        && !path.startsWith("/dashboard/agent-media/")
         && (accept == null || !accept.contains("json") || accept.contains("text/html"));
   }
 

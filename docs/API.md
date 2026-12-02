@@ -3518,7 +3518,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 모의고사 자료(문제지/정답지/**문제풀이 해설/구문독해**). `exam_analyses`(HTML 분석 리포트)와 목적이 달라 별도 테이블(`wiki_exam_originals`, V956)·도메인(`domain/wikioriginal/*`). 파일은 `FileStorage.saveRaw` 원본 저장. **V1093**부터 자료에 회차(연도·월) 구조(`exam_year`/`exam_month`, 기존 행은 `exam_label`에서 백필)가 생겼고, 회차 메타는 `wiki_exam_rounds`가 담당한다 — 메인 회차 지정 시 그 회차가 `/wiki` 메인이 되고 나머지는 `/wiki/archive?year=&month=` 아카이브에서 열람한다(기존 URL·자료·다운로드 경로는 그대로).
 
-**보안 경계**: `GET /api/wiki/rounds`·`/api/wiki/rounds/current`만 permitAll(메타데이터). 자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: 회차 메타데이터·자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 로그인 회원
 - `GET /api/wiki/originals?grade=&year=&month=&docType=` — deleted=false·visible=true, 학년/회차/종류 필터(미지정 시 무필터와 동일). → `WikiExamOriginalResponse[]`(wikiExamOriginalId, title, grade, examYear, examMonth, examLabel, docType, docTypeLabel, originalFileName, fileExtension, fileSize, isVisible, createdAt, updatedAt, downloadUrl, viewUrl).
@@ -3549,7 +3549,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 분석 자료 **문서 파일**(PDF/HWP/HWPX/DOC/DOCX/XLS/XLSX/PPT/PPTX/ZIP). `exam_analyses`(HTML 분석 콘텐츠, `/analyzes`)와 **완전히 분리** — 별도 테이블(`wiki_analysis_materials`, V957)·도메인(`domain/wikianalysis/*`). `FileStorage.saveRaw` 원본 저장, 다운로드로만 제공.
 
-**보안 경계**: `GET /api/wiki/analysis-materials`·`/analysis-materials/**` 만 permitAll. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: `GET /api/wiki/analysis-materials`와 하위 경로는 로그인 회원 전용이다. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 공개
 - `GET /api/wiki/analysis-materials?grade=` — deleted=false·visible=true, grade(1~3, null=전체), 최신순. → `WikiAnalysisMaterialResponse[]`(wikiAnalysisMaterialId, title, description, schoolName, grade, year, semester, examType, subject, contentType, originalFileName, fileSize, isVisible, createdAt, updatedAt, downloadUrl).
