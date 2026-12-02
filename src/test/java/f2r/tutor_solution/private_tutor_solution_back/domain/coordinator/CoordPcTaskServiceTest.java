@@ -144,6 +144,8 @@ class CoordPcTaskServiceTest {
         .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 3개").contains("AUTO-REVIEW-1")
         .contains("원장님께 검수 세션을 열어 달라고 하지 않는다").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
+    assertThat(w).contains("자체 점검").contains("유형별 문항 수").contains("중복 문항").contains("첫 쪽 안내 문구");
+    assertThat(w.indexOf("자체 점검")).isLessThan(w.indexOf("AUTO-REVIEW-1"));
   }
 
   @Test

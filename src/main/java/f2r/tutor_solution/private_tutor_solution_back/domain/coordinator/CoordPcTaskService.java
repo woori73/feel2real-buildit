@@ -559,6 +559,10 @@ public class CoordPcTaskService {
         .append(school ? " 결과는 반드시 내신 Wiki 저장으로 남긴다).\n" : " 결과는 반드시 원장님이 정한 곳에 저장해 남긴다).\n");
     int step = 7;
     if (reviewed) {
+      s.append(step++).append(". 자체 점검(검수에 넘기기 전, 이 세션에서): BRIEF.md와 결과물을 대조해 ")
+          .append("① 지시서의 유형별 문항 수와 실제 배분이 맞는지(유형마다 지시 수·실제 수·문항 번호 표를 만들어 확인) ")
+          .append("② 같은 내용을 묻는 중복 문항이 없는지 ③ 정답표·해설의 번호·부호(㉠·ⓐ 등)가 문항과 일치하는지 ")
+          .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
       s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
           .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
           .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
