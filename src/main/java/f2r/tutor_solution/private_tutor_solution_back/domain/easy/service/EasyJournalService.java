@@ -145,6 +145,10 @@ public class EasyJournalService {
     if (txn.getAccount() == null || txn.getAmount() <= 0) {
       return;
     }
+    // 세무구분이 손익 제외(개인지출 NOT_EXPENSE·비수입 NOT_INCOME)면 분개하지 않는다 — 장부 화면 합계와 같게(원장 지적 2026-12-02).
+    if (txn.getTaxClassification() != null && txn.getTaxClassification().excludesProfit(txn.getDirection())) {
+      return;
+    }
     EasyAccount settlement = requireSettlement();
     EasyJournalEntry entry = entryRepository.save(EasyJournalEntry.builder()
         .business(txn.getBusiness())
