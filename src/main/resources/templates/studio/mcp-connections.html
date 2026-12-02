@@ -25,6 +25,21 @@
         <p><code th:text="${connectorUrl}">https://feel2real.co.kr/mcp</code></p>
         <p>코디 업무와 장부 파일 저장에 사용할 범위를 선택한 뒤 대화에서 학생 등록이나 문제제작을 요청하세요.</p>
       </section>
+      <section class="panel">
+        <h2>코디 설정</h2>
+        <label>
+          <input
+            type="checkbox"
+            id="wiki-auto-save"
+            th:checked="${wikiAutoSave}"
+          />
+          제작 완료 후 내신 Wiki 자동 저장
+        </label>
+        <p>
+          켜 두면 문제제작 결과가 검수 3곳을 통과한 뒤 묻지 않고 내신 Wiki에
+          저장됩니다. 학생 풀이 페이지 게시는 따로 승인합니다.
+        </p>
+      </section>
       <p id="connection-message" role="status"></p>
       <section class="panel">
         <article class="card" th:each="connection : ${connections}">

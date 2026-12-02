@@ -66,7 +66,9 @@ mcp = MCPServer(
         '구분해서 generation: success / storage: failed 로 보고한다. '
         '중요한 저장(save_final·save_jikbo·register_weekly_exam_draft)은 먼저 confirm_token 없이 부르면 '
         '저장하지 않고 needs_confirmation과 summary·confirm_token을 돌려준다 — summary를 사용자에게 보여 주고 '
-        '분명히 동의하면 같은 값에 confirm_token만 더해 다시 부른다. 사용자 답 없이 다시 부르지 마라.'
+        '분명히 동의하면 같은 값에 confirm_token만 더해 다시 부른다. 사용자 답 없이 다시 부르지 마라. '
+        '예외: F2R 문제제작 작업 지시문(workInstructions)이 원장 설정 「제작 완료 후 내신 Wiki 자동 저장」이 '
+        '켜져 있다고 적었으면, 원장이 미리 동의한 것이므로 검수 통과 뒤 묻지 않고 confirm_token을 붙여 저장한다.'
     ),
 )
 
