@@ -78,4 +78,19 @@ class GoogleTeacherCodiOnboardingTest {
     // then
     verify(academyService, never()).registerCodiAcademy(any(), any());
   }
+
+  @Test
+  @DisplayName("given 원장 가입 when 의뢰 자료 저장 동의 없음·있음 then 없으면 400, 있으면 통과·학생은 동의 불필요")
+  void teacherMustConsentToMaterialStorage() {
+    // given
+    var none = java.util.Map.<String, String>of();
+    var agreed = java.util.Map.of("materialConsent", "true");
+
+    // when & then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> GoogleJoinController.requireMaterialConsent("teacher", none))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    GoogleJoinController.requireMaterialConsent("teacher", agreed);
+    GoogleJoinController.requireMaterialConsent("student", none);
+    assertThat(GoogleEnrollment.TEACHER_NOTICE_VERSION).isEqualTo("2026-12-02");
+  }
 }
