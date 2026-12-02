@@ -150,23 +150,21 @@ public class CodiProductionUsage {
   /** 이번 달 이미 확정+예약된 인강 길이(초). 한도 비교의 분모. */
   long reservedPlusConfirmedSeconds(long academyId) {
     YearMonth month = YearMonth.now(clock.withZone(KstTime.ZONE));
-    Long total = jdbc.queryForObject("""
-        SELECT COALESCE(confirmed_qty, 0) + COALESCE(reserved_qty, 0)
-        FROM codi_usage_counter
-        WHERE academy_id=? AND period_start=? AND task_type=?
+    return jdbc.queryForObject("""
+        SELECT COALESCE((
+          SELECT confirmed_qty + reserved_qty FROM codi_usage_counter
+          WHERE academy_id=? AND period_start=? AND task_type=?
+        ), 0)
         """, Long.class, academyId, month.atDay(1), LECTURE);
-    return total != null ? total : 0;
   }
 
   /**
    * 추가로 {@code addSeconds}초를 만들 때 한도를 넘지 않는지 검사한다. 넘으면 IllegalStateException.
    * 무제한(한도 0 이하, 내부 계정)이면 통과.
    */
-  void ensureLectureQuota(long academyId, int addSeconds) {
-    int limitMinutes = lectureLimitMinutes(academyId);
+  private void ensureLectureQuota(int limitMinutes, long used, int addSeconds) {
     if (limitMinutes <= 0) return; // 무제한
     long limitSeconds = limitMinutes * 60L;
-    long used = reservedPlusConfirmedSeconds(academyId);
     if (used + addSeconds > limitSeconds) {
       BigDecimal usedMin = secondsToMinutes(used);
       BigDecimal addMin = secondsToMinutes(addSeconds);
@@ -191,7 +189,7 @@ public class CodiProductionUsage {
   }
 
   /**
-   * 승인 시 예상 길이를 예약한다. codi_usage_counter.reserved_qty를 더한다.
+   * 이번 달 카운터 행을 잠그고 한도 확인과 예상 길이 예약을 같은 트랜잭션에서 처리한다.
    *
    * @return 예약한 월의 period_start(YYYY-MM-01). 나중에 정확히 같은 달에서 환원하기 위해 job에 저장한다.
    */
@@ -201,10 +199,20 @@ public class CodiProductionUsage {
     YearMonth month = YearMonth.now(clock.withZone(KstTime.ZONE));
     LocalDate periodStart = month.atDay(1);
     jdbc.update("""
-        INSERT INTO codi_usage_counter (academy_id, period_start, period_end, task_type, reserved_qty)
-        VALUES (?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE reserved_qty = reserved_qty + ?
-        """, academyId, periodStart, month.atEndOfMonth(), LECTURE, estimateSeconds, estimateSeconds);
+        INSERT INTO codi_usage_counter (academy_id, period_start, period_end, task_type)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE reserved_qty = reserved_qty
+        """, academyId, periodStart, month.atEndOfMonth(), LECTURE);
+    long used = jdbc.queryForObject("""
+        SELECT confirmed_qty + reserved_qty FROM codi_usage_counter
+        WHERE academy_id=? AND period_start=? AND task_type=?
+        FOR UPDATE
+        """, Long.class, academyId, periodStart, LECTURE);
+    ensureLectureQuota(lectureLimitMinutes(academyId), used, estimateSeconds);
+    jdbc.update("""
+        UPDATE codi_usage_counter SET reserved_qty = reserved_qty + ?
+        WHERE academy_id=? AND period_start=? AND task_type=?
+        """, estimateSeconds, academyId, periodStart, LECTURE);
     return periodStart.toString();
   }
 

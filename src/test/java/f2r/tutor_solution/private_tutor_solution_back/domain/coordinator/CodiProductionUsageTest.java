@@ -3,7 +3,6 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -89,54 +88,62 @@ class CodiProductionUsageTest {
   }
 
   @Test
-  @DisplayName("given 남은 한도 안 / when 한도 검사 / then 통과한다")
-  void ensureLectureQuota_passesWithinLimit() {
+  @DisplayName("given 남은 한도 안 / when 예약 / then 예정 분량을 더한다")
+  void reserveLecture_passesWithinLimit() {
     // given 한도 30분(1800초), 이미 1700초 사용
     Academy academy = academyWithLimit(30);
     when(academies.findById(ACADEMY)).thenReturn(Optional.of(academy));
     usedSeconds(1700);
 
     // when + then (1700 + 50 = 1750 ≤ 1800)
-    usage.ensureLectureQuota(ACADEMY, 50);
+    usage.reserveLecture(ACADEMY, 50);
+    verify(jdbc).update(anyString(), eq(50), eq(ACADEMY), any(LocalDate.class), eq("LECTURE_MINUTE"));
   }
 
   @Test
   @DisplayName("given 한도 초과 / when 한도 검사 / then IllegalStateException")
-  void ensureLectureQuota_throwsWhenOver() {
+  void reserveLecture_throwsWhenOver() {
     // given 한도 30분(1800초), 이미 1700초 사용
     Academy academy = academyWithLimit(30);
     when(academies.findById(ACADEMY)).thenReturn(Optional.of(academy));
     usedSeconds(1700);
 
     // when + then (1700 + 200 = 1900 > 1800)
-    assertThatThrownBy(() -> usage.ensureLectureQuota(ACADEMY, 200))
-        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> usage.reserveLecture(ACADEMY, 200))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("30분");
+    verify(jdbc, never()).update(anyString(), eq(200), eq(ACADEMY), any(LocalDate.class), eq("LECTURE_MINUTE"));
   }
 
   @Test
-  @DisplayName("given 무제한 학원(한도 0) / when 한도 검사 / then 사용량 조회 없이 통과한다")
-  void ensureLectureQuota_unlimitedSkipsLookup() {
+  @DisplayName("given 무제한 학원(한도 0) / when 예약 / then 기본 한도를 넘어도 예약한다")
+  void reserveLecture_unlimitedCanExceedDefault() {
     // given
     Academy academy = academyWithLimit(0);
     when(academies.findById(ACADEMY)).thenReturn(Optional.of(academy));
 
-    // when
-    usage.ensureLectureQuota(ACADEMY, 999999);
+    usedSeconds(3600);
 
-    // then 사용량 쿼리조차 하지 않는다
-    verify(jdbc, never()).queryForObject(anyString(), eq(Long.class), any(), any(), any());
+    // when
+    usage.reserveLecture(ACADEMY, 120);
+
+    // then
+    verify(jdbc).update(anyString(), eq(120), eq(ACADEMY), any(LocalDate.class), eq("LECTURE_MINUTE"));
   }
 
   @Test
   @DisplayName("given 승인 예약 / when reserveLecture / then 이번 달 period_start를 돌려주고 reserved_qty를 더한다")
   void reserveLecture_upsertsAndReturnsPeriod() {
-    // given + when
+    // given
+    usedSeconds(0);
+
+    // when
     String period = usage.reserveLecture(ACADEMY, 120);
 
     // then
     assertThat(period).isEqualTo("2026-12-01");
     verify(jdbc).update(anyString(), eq(ACADEMY), eq(LocalDate.of(2026, 12, 1)),
-        eq(LocalDate.of(2026, 12, 31)), eq("LECTURE_MINUTE"), eq(120), eq(120));
+        eq(LocalDate.of(2026, 12, 31)), eq("LECTURE_MINUTE"));
+    verify(jdbc).update(anyString(), eq(120), eq(ACADEMY), eq(LocalDate.of(2026, 12, 1)), eq("LECTURE_MINUTE"));
   }
 
   @Test

@@ -52,6 +52,8 @@ class CoordLectureServiceTest {
       return j;
     });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), eq(CoordLectureService.KIND)))
+        .thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getUserId().equals(i.<Long>getArgument(0)) && j.getRequestId().equals(i.getArgument(1)))
         .findFirst());
@@ -346,7 +348,6 @@ class CoordLectureServiceTest {
     service.approve(ADMIN, jobId, token);
 
     // then
-    verify(usage).ensureLectureQuota(0L, 20);
     verify(usage).reserveLecture(0L, 20);
   }
 
@@ -357,7 +358,7 @@ class CoordLectureServiceTest {
     String jobId = requested(20);
     service.contiSave(ADMIN, jobId, JSON.createObjectNode().set("scenes", scenes(8, 8, 4)));
     String token = (String) service.approve(ADMIN, jobId, null).get("confirm_token");
-    doThrow(new IllegalStateException("이번 달 인강 한도를 넘습니다.")).when(usage).ensureLectureQuota(0L, 20);
+    doThrow(new IllegalStateException("이번 달 인강 한도를 넘습니다.")).when(usage).reserveLecture(0L, 20);
 
     // when + then
     assertThatThrownBy(() -> service.approve(ADMIN, jobId, token)).isInstanceOf(IllegalStateException.class);

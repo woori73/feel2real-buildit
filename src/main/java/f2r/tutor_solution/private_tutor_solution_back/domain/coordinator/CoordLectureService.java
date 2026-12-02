@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,7 +201,7 @@ public class CoordLectureService {
   /** 콘티 보기: 최신 장면 + 버전 수 + 버전별 저장 기록. */
   @Transactional(readOnly = true)
   public Map<String, Object> contiRead(AuthenticatedPrincipal p, String jobId) {
-    CoordJob job = requireOwnJob(p, jobId);
+    CoordJob job = requireOwnJob(p, jobId, false);
     Map<String, Object> out = view(job, true);
     List<Map<String, Object>> history = new ArrayList<>();
     for (CoordJobEvent e : events.findAllByJobIdOrderByAtAscEventIdAsc(job.getJobId())) {
@@ -217,7 +218,7 @@ public class CoordLectureService {
   /** 인강 현황: 상태·콘티 버전·(완료 시) 결과. */
   @Transactional(readOnly = true)
   public Map<String, Object> status(AuthenticatedPrincipal p, String jobId) {
-    return view(requireOwnJob(p, jobId), true);
+    return view(requireOwnJob(p, jobId, false), true);
   }
 
   /**
@@ -226,7 +227,8 @@ public class CoordLectureService {
    */
   @Transactional
   public Map<String, Object> approve(AuthenticatedPrincipal p, String jobId, String confirmToken) {
-    CoordJob job = requireOwnJob(p, jobId);
+    boolean confirming = confirmToken != null && !confirmToken.isBlank();
+    CoordJob job = requireOwnJob(p, jobId, confirming);
     if (!CONTI.equals(job.getStatus())) {
       throw new IllegalStateException("콘티 상태의 인강만 승인할 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -245,7 +247,7 @@ public class CoordLectureService {
     summary.put("note", "예상 원가 기준(분당 약 " + WON_PER_MINUTE + "원, (가) 칠판형). 실제 요금은 원장이 정한 요금제로 청구됩니다.");
     summary.put("quota", usage.lectureQuotaView(acad)); // 이번 달 한도·사용·남은 분(0이면 무제한)
     String token = job.getPlanHash();
-    if (confirmToken == null || confirmToken.isBlank()) {
+    if (!confirming) {
       Map<String, Object> out = new LinkedHashMap<>();
       out.put("jobId", job.getJobId());
       out.put("status", job.getStatus());
@@ -258,8 +260,7 @@ public class CoordLectureService {
     if (!token.equals(confirmToken)) {
       throw new IllegalStateException("콘티가 바뀌었습니다. confirm_token 없이 다시 호출해 새 요금을 확인한 뒤 승인해 주세요.");
     }
-    usage.ensureLectureQuota(acad, seconds); // 한도 초과면 승인 거절
-    String reservePeriod = usage.reserveLecture(acad, seconds); // 승인 시 예약(완료 시 차감, 취소·재승인 시 환원)
+    String reservePeriod = usage.reserveLecture(acad, seconds); // 월 카운터 잠금 아래 한도 확인과 예약
     Map<String, Object> planMap = JSON.convertValue(plan, Map.class);
     planMap.put("lectureReservedSec", seconds);
     planMap.put("lectureReservedPeriod", reservePeriod);
@@ -277,7 +278,7 @@ public class CoordLectureService {
   /** (렌더 작업자·관리자 전용) 승인된 인강을 가져간다(approved → running). */
   @Transactional
   public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session) {
-    CoordJob job = requireWorkerJob(p, jobId);
+    CoordJob job = requireWorkerJob(p, jobId, true);
     if (!CoordJob.APPROVED.equals(job.getStatus())) {
       throw new IllegalStateException("승인된(approved) 인강만 가져갈 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -294,7 +295,7 @@ public class CoordLectureService {
   /** (렌더 작업자·관리자 전용) 렌더 진행률 보고. 상태는 바꾸지 않고 기록만 남긴다. */
   @Transactional
   public Map<String, Object> progress(AuthenticatedPrincipal p, String jobId, Integer percent, String note) {
-    CoordJob job = requireWorkerJob(p, jobId);
+    CoordJob job = requireWorkerJob(p, jobId, false);
     if (!CoordJob.RUNNING.equals(job.getStatus())) {
       throw new IllegalStateException("렌더 중인 인강만 진행률을 남길 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -311,7 +312,7 @@ public class CoordLectureService {
   /** (렌더 작업자·관리자 전용) 렌더 완료/실패(running → completed/failed). DONE은 downloads·actualSeconds 필요. */
   @Transactional
   public Map<String, Object> finish(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob job = requireWorkerJob(p, jobId);
+    CoordJob job = requireWorkerJob(p, jobId, true);
     if (!CoordJob.RUNNING.equals(job.getStatus())) {
       throw new IllegalStateException("렌더 중인 인강만 끝낼 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -353,7 +354,7 @@ public class CoordLectureService {
   /** 인강 취소(소프트): 콘티·승인 상태에서만. 렌더 중·완료는 취소하지 않는다. */
   @Transactional
   public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
-    CoordJob job = requireOwnJob(p, jobId);
+    CoordJob job = requireOwnJob(p, jobId, true);
     if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus())) {
       throw new IllegalStateException("콘티·승인 상태의 인강만 취소할 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -389,12 +390,11 @@ public class CoordLectureService {
   }
 
   /** 관리자 또는 학원 원장이 자기 인강 작업을 다룰 때. 학원 원장은 자기 학원(academyId) 작업만. */
-  private CoordJob requireOwnJob(AuthenticatedPrincipal p, String jobId) {
+  private CoordJob requireOwnJob(AuthenticatedPrincipal p, String jobId, boolean forUpdate) {
     if (!CoordinatorMcpPolicy.allowsOnboarding(p)) {
       throw new AccessDeniedException("관리자 또는 학원 원장만 쓸 수 있습니다.");
     }
-    CoordJob job = jobs.findById(jobId == null ? "" : jobId)
-        .filter(j -> KIND.equals(j.getKind()))
+    CoordJob job = findLectureJob(jobId, forUpdate)
         .orElseThrow(() -> new AccessDeniedException("인강 작업을 찾을 수 없습니다."));
     if (!job.getUserId().equals(p.userId()) && academyId(job) != usage.account(p).academyId()) {
       throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
@@ -403,15 +403,20 @@ public class CoordLectureService {
   }
 
   /** 렌더 작업자(F2R 관리자) 전용. 승인·렌더·완료는 작업자가 처리한다. */
-  private CoordJob requireWorkerJob(AuthenticatedPrincipal p, String jobId) {
+  private CoordJob requireWorkerJob(AuthenticatedPrincipal p, String jobId, boolean forUpdate) {
     CoordinatorService.requireAdmin(p);
-    return jobs.findById(jobId == null ? "" : jobId)
-        .filter(j -> KIND.equals(j.getKind()))
+    return findLectureJob(jobId, forUpdate)
         .orElseThrow(() -> new IllegalArgumentException("인강 작업을 찾을 수 없습니다."));
   }
 
+  private Optional<CoordJob> findLectureJob(String jobId, boolean forUpdate) {
+    String id = jobId == null ? "" : jobId;
+    if (forUpdate) return jobs.findLockedByJobIdAndKind(id, KIND);
+    return jobs.findById(id).filter(j -> KIND.equals(j.getKind()));
+  }
+
   private CoordJob requireEditableJob(AuthenticatedPrincipal p, String jobId) {
-    CoordJob job = requireOwnJob(p, jobId);
+    CoordJob job = requireOwnJob(p, jobId, true);
     if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus())) {
       throw new IllegalStateException("콘티를 고칠 수 있는 상태가 아닙니다(현재: " + job.getStatus()
           + "). 렌더 중·완료·취소된 인강은 고칠 수 없습니다.");
