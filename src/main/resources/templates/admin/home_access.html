@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로그인 안내 집계 | F2R 관리자</title>
+  <th:block th:replace="~{fragments/_admin_topnav :: head}"></th:block>
+</head>
+<body>
+<th:block th:replace="~{fragments/_admin_topnav :: topnav('')}"></th:block>
+<main>
+  <h1>익명 로그인 안내 집계</h1>
+  <p>최근 7일(KST). 현재 서버가 집계한 경로와 건수입니다.</p>
+  <p th:if="${routes.isEmpty()}">아직 집계된 이동이 없습니다.</p>
+  <table th:unless="${routes.isEmpty()}">
+    <thead><tr><th scope="col">경로</th><th scope="col">건수</th></tr></thead>
+    <tbody><tr th:each="route : ${routes}"><td th:text="${route.key}"></td><td th:text="${route.value}"></td></tr></tbody>
+  </table>
+</main>
+</body>
+</html>

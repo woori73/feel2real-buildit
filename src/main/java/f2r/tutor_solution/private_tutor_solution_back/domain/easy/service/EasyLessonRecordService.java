@@ -298,6 +298,11 @@ public class EasyLessonRecordService {
   }
 
   @Transactional(readOnly = true)
+  public Long photoStudentId(Long businessId, Long photoId) {
+    return ownPhoto(businessId, photoId).getGrading().getStudent().getStudentId();
+  }
+
+  @Transactional(readOnly = true)
   public PhotoFile readPhoto(Long businessId, Long photoId) throws IOException {
     EasyGradingPhoto p = ownPhoto(businessId, photoId);
     return new PhotoFile(storage.readSingleLimited(p.getStorageKey(), "IMAGE", MAX_PHOTO_BYTES), p.getContentType());

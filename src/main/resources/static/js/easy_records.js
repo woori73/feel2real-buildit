@@ -1,10 +1,11 @@
 /**
- * 학생부 화면(/easy/records). 관리자 전용 — 권한은 서버(/api/admin/**)가 최종 결정.
+ * 학생부 화면. 원장은 승인된 학생 링크로 조회하고 채점 사진을 올릴 수 있다.
  * ?businessId=&studentId=&grading= 로 열면(AI가 준 링크) 그 학생·채점 기록을 바로 띄우고 사진 올리기 칸으로 이동한다.
  */
 (function () {
   'use strict';
-  const BASE = '/api/admin/easy/records';
+  const tutorBook = document.body.dataset.tutorBook === 'true';
+  const BASE = tutorBook ? '/api/tutor/easy/records' : '/api/admin/easy/records';
   const V = window.RecordsView;
   const $ = id => document.getElementById(id);
   let focusGrading = '';
@@ -17,8 +18,9 @@
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
-  function bid() { return $('business').value; }
-  function sid() { return $('student').value; }
+  const link = V.deepLink(location.search);
+  function bid() { return tutorBook ? link.businessId : $('business').value; }
+  function sid() { return tutorBook ? link.studentId : $('student').value; }
   function todayKst() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
   function message(text, isError) {
     const n = $('msg');
@@ -79,7 +81,7 @@
       const img = el('img'); img.src = url; img.alt = '채점 답지 사진'; a.appendChild(img);
       fig.appendChild(a);
       fig.appendChild(el('div', null, p.kindLabel));
-      fig.appendChild(button('사진 지우기', async () => {
+      if (!tutorBook) fig.appendChild(button('사진 지우기', async () => {
         if (!confirm('이 사진을 지울까요?')) return;
         await call('DELETE', '/photos/' + p.photoId); await loadBook();
       }));
@@ -103,7 +105,8 @@
     camera.addEventListener('change', () => uploadFiles(g.gradingId, kind.value, camera.files));
     const cameraLabel = el('label', 'btn-primary', '📷 찍어 올리기');
     cameraLabel.htmlFor = camera.id;
-    btns.append(kind, camera, cameraLabel, input, label, button('고치기', async () => startEditGrading(g)), button('기록 지우기', async () => {
+    btns.append(kind, camera, cameraLabel, input, label);
+    if (!tutorBook) btns.append(button('고치기', async () => startEditGrading(g)), button('기록 지우기', async () => {
       if (!confirm('이 채점 기록과 사진을 모두 지울까요? 되돌릴 수 없습니다.')) return;
       await call('DELETE', '/gradings/' + g.gradingId); await loadBook();
     }));
@@ -135,12 +138,13 @@
       if (!confirm('이 수업 기록을 지울까요? 연결된 채점 기록은 남습니다.')) return;
       await call('DELETE', '/lessons/' + l.lessonRecordId); await loadBook();
     }));
-    box.appendChild(btns);
+    if (!tutorBook) box.appendChild(btns);
     return box;
   }
 
   async function loadBook() {
-    if (!sid()) { ['summaryCard', 'weakCard', 'addCard', 'gradingCard', 'lessonCard'].forEach(id => { $(id).hidden = true; }); return; }
+    const cards = ['summaryCard', 'weakCard', 'addCard', 'gradingCard', 'lessonCard'].map($).filter(Boolean);
+    if (!sid()) { cards.forEach(card => { card.hidden = true; }); return; }
     const book = await call('GET', '/students/' + sid());
     $('studentTitle').textContent = book.name + (book.school ? ' · ' + book.school : '') + (book.grade ? ' · ' + book.grade + '학년' : '');
     $('topics').textContent = V.topicsText(book.wrongTopics);
@@ -167,7 +171,7 @@
     const ls = $('lessons'); ls.replaceChildren();
     if (!book.lessons.length) ls.appendChild(el('p', 'muted', '수업 기록이 없습니다.'));
     book.lessons.forEach(l => ls.appendChild(renderLesson(l)));
-    ['summaryCard', 'weakCard', 'addCard', 'gradingCard', 'lessonCard'].forEach(id => { $(id).hidden = false; });
+    cards.forEach(card => { card.hidden = false; });
     if (focusGrading) {
       const target = $('grading-' + focusGrading);
       focusGrading = '';
@@ -247,9 +251,12 @@
   }
 
   async function init() {
-    await Easy.guardAdmin();
-    const link = V.deepLink(location.search);
     focusGrading = link.grading;
+    if (tutorBook) {
+      await loadBook();
+      return;
+    }
+    await Easy.guardAdmin();
     const businesses = await Easy.loadBusinesses();
     businesses.forEach(b => $('business').add(new Option(b.name, String(b.businessId))));
     if (link.businessId && businesses.some(b => String(b.businessId) === link.businessId)) $('business').value = link.businessId;

@@ -33,7 +33,8 @@ public class SitemapController {
     append(xml, "/", null);
     append(xml, "/faq", null);
     append(xml, "/newstart", null);
-    append(xml, "/wiki", null);
+    append(xml, "/codi/consult", null);
+    append(xml, "/admissions/articles", null);
     append(xml, "/learn", null);
     append(xml, "/study/", null);
     append(xml, "/study/archive/", null);

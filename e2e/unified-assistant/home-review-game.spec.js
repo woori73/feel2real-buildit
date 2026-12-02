@@ -1,3 +1,4 @@
+const { preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,6 +19,7 @@ async function isolate(context, external) {
 }
 
 test('game files are precompressed, cached by version and limited to the fixed list', async ({ request }) => {
+  await signInForPreview(request);
   const page = await request.get(page_path);
   expect(page.status()).toBe(200);
   expect(page.headers()['content-security-policy']).toContain("default-src 'self'");
@@ -45,7 +47,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1440, 1050]]) {
       const page = await context.newPage();
       page.on('pageerror', e => errors.push(e.message));
       page.on('request', r => { if (r.url().includes(page_path)) gameRequests.push(r.url()); });
-      await page.goto('/');
+      await signInForPreview(page.request); await page.goto(preview);
       await page.locator('a[href="#review-game"]:visible').first().click();
       await expect(page.locator('#reviewGameTitle')).toBeInViewport();
       expect(gameRequests).toEqual([]); // nothing heavy before the user asks for it

@@ -42,12 +42,13 @@ class ProblemGeneratorSecurityIntegrationTest {
   @MockitoBean AcademyRepository academyRepository;
 
   @Test
-  @DisplayName("비로그인 브라우저 요청은 첫 화면(/problem-generator)에서 랜딩으로 튕기지 않고 200 공개 소개를 본다")
-  void anonymousHtmlRequestSeesPublicIntro() throws Exception {
+  @DisplayName("비로그인 브라우저 요청은 첫 화면에서도 원래 경로를 포함한 로그인 안내로 이동")
+  void givenAnonymous_whenOpeningGenerator_thenRedirectsToLogin() throws Exception {
     // given: 로그인하지 않은 사용자의 주소창 top-level GET
-    // when & then: 소개 화면(200)에서 네이버 로그인으로 시작한다
+    // when & then: 홈페이지 로그인 안내가 원래 주소를 보존한다
     mockMvc.perform(get("/problem-generator").header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
-        .andExpect(status().isOk());
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location", "/?login=required&returnUrl=%2Fproblem-generator"));
   }
 
   @Test

@@ -118,6 +118,9 @@ class ExamAssignmentMySqlTest {
     assertThat(currentCount(own)).isZero();
     assertThatThrownBy(() -> as(foreign, () -> confirm(foreign, draft))).isInstanceOf(AccessDeniedException.class);
     long aId = as(own, () -> confirm(own, draft));
+    String assignmentLink = "/dashboard/exam-assignments?businessId=" + own.id() + "&assignmentId=" + aId;
+    mvc.perform(get(assignmentLink).cookie(own.cookie())).andExpect(status().isOk());
+    mvc.perform(get(assignmentLink).cookie(foreign.cookie())).andExpect(status().isForbidden());
     var options = response(mvc.perform(get(API + "/options").cookie(own.cookie()).param("businessId", own.id().toString()))
         .andExpect(status().isOk()).andReturn());
     assertThat(options.path("students").toString()).contains("테스트두리").doesNotContain("테스트네나");

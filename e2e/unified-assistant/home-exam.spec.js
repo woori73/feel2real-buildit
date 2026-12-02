@@ -1,3 +1,4 @@
+const { preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { selectHomePane } = require('./home-navigation.cjs');
 const {test, expect} = require('@playwright/test');
 const path = require('node:path');
@@ -25,7 +26,7 @@ for(const width of sizes) test(`exam ${width}: canonical terms, separate mail co
     const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await isolate(page);
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new DOMException('Denied','NotAllowedError');}}}));
-    await page.goto('/#contact');
+    await signInForPreview(page.request); await page.goto(preview + '#contact');
     // 2026-11-23 대표 지시: 홈의 맞춤문제 내용(배너 장·이용료·무통장입금·신청)은 모두 삭제하고 「서비스 도입 문의」(전화·이메일)로 잇는다.
     await expect(page.locator('#siHomeTitle, #exam-payment, #request, #examBank')).toHaveCount(0);
     // 홈 AI 비서(서수니·세븐)는 2026-11-15 겨울 톤 개편에서 내렸다.
@@ -62,15 +63,16 @@ for(const width of sizes) test(`exam ${width}: canonical terms, separate mail co
     await page.evaluate(()=>scrollTo(0,0));
     await page.screenshot({path:path.join(output,`${width}-home.png`)});
     await page.screenshot({path:path.join(output,`${width}-full.png`),fullPage:true});
-    // 휴대폰 상단에는 로그인 버튼이 없고(시안) 「전체 메뉴」 안에 있다.
+    // 새 공용 홈에서도 실제 로그인 모달을 열 수 있다.
+    await context.clearCookies();
+    await page.goto('/');
     if (!(await page.locator('[data-auth-login]').first().isVisible())) await page.locator('#enBurger').click();
     await page.locator('[data-auth-login]:visible').first().click();await expect(page.locator('[data-login-modal]')).toBeVisible();
-    await expect(page.locator('#homeMenuPanel')).toBeHidden();
     expect(errors).toEqual([]);
   } finally {await context.close();}
 });
 test('given the winter home when rendering then the digital final exam banner comes first and the assistant is gone',async({page})=>{
-  await isolate(page); await page.goto('/');
+  await isolate(page); await signInForPreview(page.request); await page.goto(preview);
   // 2026-11-25 개편: 디지털 기말고사 배너·도입 안내(pass-offer)는 맨 아래 접기 안에 있으므로 펼친다.
   await page.locator('#academy-fold > summary').click();
   await expect(page.locator('#homeHero')).toHaveAttribute('data-active','0');

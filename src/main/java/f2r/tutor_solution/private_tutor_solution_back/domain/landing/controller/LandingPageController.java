@@ -52,6 +52,12 @@ public class LandingPageController {
   private final ExamSecurityLibraryController examSecurityLibrary = new ExamSecurityLibraryController();
 
   @GetMapping("/")
+  public String home(Model model) {
+    model.addAttribute("homeAccountLinks", true);
+    return "public/landing_codi";
+  }
+
+  @GetMapping("/admin/landing/preview")
   public String landing(Model model) {
     model.addAttribute("examOffer", HomeExamOffer.CURRENT);
     model.addAttribute("examPromoPath", safePromoPath(examPromoPath));

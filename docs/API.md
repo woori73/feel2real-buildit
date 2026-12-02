@@ -1,3 +1,20 @@
+## 홈페이지 공개 경로와 역할 (2026-12-02)
+
+목록에 없는 화면을 비로그인 상태에서 열면 공통 로그인 안내가 원래 내부 주소를 보존한다. 미등록 API는 비로그인 요청에 401을 돌려준다.
+
+| 접근 | 화면 및 계약 |
+|---|---|
+| 공개 | `/`, `/codi/consult`, `/study/**`, `/admissions/articles/**`, `/academies/**`, `/academy-posts`, 학생 풀이 입구(`/naesintest`, 학교별 목록, 학생 앱 코드 입장, `/learn`, `/testprep`, `/csat/2027-english`), 약관·가입·로그인 |
+| 로그인과 학생 풀이 권한 | 브라우저 풀이·복습 화면은 STUDENT·TUTOR·ADMIN, 학생 앱 데이터는 STUDENT_APP 코드 로그인 |
+| 원장·관리자 | `/dashboard/**`, `/codi`, `/ledger`, `/admissions/workspace`, `/builder`, 학원 관리와 소유자 미리보기, `/designcraft/**`, `/problem-generator/**`, `/grammar-items`의 기존 세부 인가 |
+| 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/analyzes/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명과 TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
+| 별도 인증 | MCP OAuth·티켓, 학부모 `/pay/{token}/**`, NewStart·Wemade·CHOONGGI 및 Studio의 기존 인가 |
+
+- `/exam`은 홈 문의 영역으로 이동한다. `/exam-analysis`·`/exam-security` 소개는 공개한다. `/exam-service`와 guardian·privacy·terms에는 기존 로그인·접수 규칙을 적용한다.
+- `GET /easy/records?businessId=&studentId=&grading=`은 원장에게 연결된 사업체의 학생부를 연다. `GET /api/tutor/easy/records/students/{studentId}`, `GET /api/tutor/easy/records/photos/{photoId}`, `POST /api/tutor/easy/records/gradings/{gradingId}/photos`는 사업체와 학생 연결을 모두 확인한다. 사진 업로드 외 편집은 기존 관리자 API에서 한다.
+- 안내문 초안 링크(`/dashboard/parent-notices?draft=`)는 작성 계정, 배정 링크는 배정 사업체, 홈페이지 작업본 링크는 현재 학원의 소유권을 확인한다.
+- ADMIN은 `/admin/home-access`와 `GET /api/admin/home-access/redirects`에서 최근 7일(KST)의 익명 로그인 안내 건수를 본다. 서버 메모리에 등록 경로 패턴과 건수만 유지한다. 동적 세그먼트는 MVC 패턴으로 바꿔 집계하고 미등록 경로는 하나로 합산한다. 쿼리·쿠키·토큰은 집계하지 않는다. 애플리케이션 재시작 시 집계가 초기화된다.
+
 ## 합산 등원 기록 분리
 
 - 관리자 학생 원장의 퇴원 합산 항목에서 두 재원생을 선택한다. `POST /api/admin/easy/attendance/students/{studentId}/split-check-ins?businessId=...` 는 `firstId`, `secondId`를 받는다. 각 날짜의 기존 등원·지각을 보존하고 누락된 등원을 원래 시각과 메모로 추가한 뒤 합산 원본을 정정 이력으로 보관한다. 결석 충돌이나 여러 합산 등원이 있는 날은 전체 변경을 취소한다. 응답은 날짜 목록과 학생별 추가 건수다.
@@ -64,10 +81,10 @@
 - `/naesin-wiki/published`, `GET /api/naesin-wiki/publications?division=MIDDLE|HIGH&offset=0`, `GET /api/naesin-wiki/publications/{publicationId}/download`: STUDENT/TUTOR/ADMIN에게 게시 승인된 완성본 메타·고정 파일만 제공. 내부 작업·프롬프트·원재료는 이 API에 노출하지 않음. 내신Wiki 기존 화면에 완성본 목록 링크 추가, 기존 자료·동작 보존.
 - 모든 경로 no-store/noindex. 내부 쓰기는 기존 public-base와 일치하는 Origin 필수. 기존 AI AGENT Studio 코드/API/파일·승인본 변경 없음. 기존 MCP의 프로젝트 선택/조회는 공유 엔진을 따르며 HWP 직접 업로드는 새 REST/화면 경로 사용. 실제 구독 앱의 자동 실행·배포·대량 적재 없음.
 
-## Wiki 접근 정책 (2026-09)
+## Wiki 접근 정책 (2026-12-02)
 
-- 공개: `GET /wiki`, `GET /api/wiki/home-feed`(비회원은 최신 자료/인기 자료 메타데이터만), `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
-- 회원 전용: `/wiki/**` 실제 화면, `/api/wiki/**` 자료·문항·Thread·미리보기·파일(위 공개 예외 제외), `/problem-generator/wiki/api/**`.
+- 관리자 전용: `GET /wiki`, `GET /api/wiki/home-feed`, `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
+- 회원 전용: `/wiki/**` 자료 화면, `/api/wiki/**`의 자료·문항·Thread·미리보기·파일, `GET /problem-generator/wiki/api/questions`. Wiki 제작기 작업은 TUTOR·ADMIN, MCP 경로는 기존 Bearer 인증을 적용한다.
 - Wiki가 공유하는 open-community 경로도 `scope=wiki` 목록과 Wiki 게시글 상세를 회원 전용으로 검사한다. 공유 이미지/첨부 원본 endpoint는 Wiki 파일 우회를 막기 위해 로그인 회원 전용이다.
 - 비회원 HTML 직접 접근은 `/?login=required&returnUrl=...`로 이동하고, JSON/API는 401을 반환한다. 로그인 성공 후 안전한 내부 Wiki URL로 복귀한다.
 - ADMIN/TUTOR의 기존 역할 권한과 데이터 모델은 변경하지 않는다.
@@ -3375,7 +3392,7 @@ rg -n 'fetch\(|axios|\.href|form|action=|/api/' src/main/resources/templates src
 ### ✅ GET /sitemap.xml / GET /robots.txt
 - 목적: 공개 Academy/블로그 글의 검색엔진 접근성 제공
 - 인증/권한: public
-- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록·`/wiki`는 공개 유지(`/exam`은 2026-11-23부터 홈 서비스 도입 문의로 보낸다). `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
+- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록과 `/wiki` 랜딩은 ADMIN만 접근한다. `/exam`은 홈 서비스 도입 문의로 보낸다. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
 
 ## 15. Lesson Community / Q&A API
 
@@ -3508,8 +3525,8 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - `GET /api/wiki/originals/{id}/view` — 로그인 회원만. HTML/이미지(html·htm·png·jpg·jpeg·webp)만 인라인 열람 허용, 그 외 400. `Content-Disposition: inline` + `Content-Security-Policy: sandbox allow-scripts allow-modals` + `nosniff`. 해설 HTML의 문항 이동·글자 크기 조절 스크립트와 인쇄가 동작하지만 allow-same-origin이 없어 불투명 출처로 격리된다(사이트 쿠키·스토리지·DOM 접근 불가, 폼 제출·팝업·상위 이동 차단 유지).
 
 ### 회차 (공개 메타 + ADMIN 관리)
-- `GET /api/wiki/rounds` — 공개 회차 목록(최신순, 아카이브 선택용). permitAll.
-- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. permitAll.
+- `GET /api/wiki/rounds` — 회원용 회차 목록(최신순, 아카이브 선택용).
+- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. 로그인 필요.
 - `GET /api/admin/wiki/rounds` — 전체 회차(비공개·메인 여부 포함).
 - `POST /api/admin/wiki/rounds` — params `examYear, examMonth, title, subtitle?, bannerPath?, published(기본 true), current(기본 false)`. 같은 연도·월 중복 시 409. `current=true`면 기존 메인은 해제되고 이 회차만 메인이 된다(공개도 강제).
 - `PUT /api/admin/wiki/rounds/{id}` — 제목·부제·배너·공개 여부 수정(bannerPath가 비면 기존 배너 유지).
@@ -5018,7 +5035,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 신규 프로그램은 대표 URL을 비회원에게 공개(200)하고, 기능을 시작할 때 네이버 로그인을 요청한다. 등록은 `program/Program.java` enum 한 곳이다(현재: DesignCraft).
 
 - `GET /auth/naver/start?returnUrl=<내부 경로>[&role=tutor]`: 공개. `role=tutor`(회원가입 화면 「강사」 탭의 네이버 간편 가입, 2026-11-17)면 `oauth_signup_role=TUTOR` 쿠키(HttpOnly, 5분, SameSite=Lax)를 심고, 없으면 남은 쿠키를 지운다. 성공 처리가 **새 회원을 만들 때만** 이 쿠키를 읽어 TUTOR로 만든다(이미 연결된 회원의 역할은 바꾸지 않음, STUDENT·TUTOR 외 값은 STUDENT). 아이디 강사 가입(`POST /api/users/tutors`)도 공개라 권한 범위가 넓어지지 않는다. `returnUrl`이 **등록된 프로그램 영역**(예: `/designcraft`, `/designcraft/editor`) 또는 **메인 사이트 일반 화면**(2026-11-17, 공용 로그인 창 「네이버 로그인」 버튼 — `/`, `/wiki…`, `/admissions…` 등. `/admin`·`/api`·`/auth`·`/login`·`/oauth2`·`/account`·`/signin`·`/logout`·`/register`·`/error` 아래는 제외)의 내부 경로일 때만 `oauth_return_url` 쿠키(HttpOnly, 5분, SameSite=Lax, 내부 경로만)를 심고 `302 /oauth2/authorization/naver`로 보낸다. 외부 URL·`//`·`\`·`..`·미등록 경로는 쿠키 없이 기존 네이버 로그인으로만 보낸다(기본 복귀 경로 유지). 복귀 URL은 로그인 성공 시 `NaverOAuth2LoginSuccessHandler`가 다시 검증한다.
-- `GET /designcraft`, `GET /designcraft/editor`: **비회원 공개** 소개 화면(200, `Cache-Control: private, no-store`). TUTOR·ADMIN 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다. 
+- `GET /designcraft`, `GET /designcraft/editor`: TUTOR·ADMIN 로그인 필요. 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다.
 - `/designcraft/**` 그 외 경로(TUTOR·ADMIN)와 `/api/publishing/**`: 기존대로 인증·인가 필요(완화 없음).
 
 ### 이지장부·Easy 장부 공개 소개 (`program` 패키지, PR 4)
@@ -5130,7 +5147,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 
 
 ## 회원 입시상담 대시보드 연결 (2026-10-19)
-- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 공개 `/admissions/guide`와 공개 API 기본 OFF 정책은 유지한다.
+- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 웹 상담 `/admissions/guide`는 ADMIN 전용이며, 원장 업무 API는 대시보드의 인증과 사업체 범위를 적용한다.
 - `POST /api/dashboard/admissions/chat`: 기존 ChatRequest/ChatResponse 재사용. 2027 또는 2028 선택 필수. 질문에 학년도(또는 올해·작년·고3)가 있으면 그 학년도로 찾고, 2027과 2028을 함께 물으면 400(학년도별로 나누어 질문 안내)(2026-11-13, 이전에는 선택과 다른 학년도를 쓰면 400). 기존 검색·수치 검증·안전 거절·Muse Spark transport 재사용(primary 기본 meta), 사용자별 제한 및 기존 전역 일일 상한 공유. 자료가 없으면 안전 안내만 반환한다.
 - `GET /api/dashboard/admissions/history`: 현재 계정·현재 소유 학원에 한정한 최근 20건. userId/academyId/sessionToken은 선택자로 받지 않는다. 현재 DB role과 소유 학원 연결을 재확인하며 ADMIN도 자기 이력만 조회한다. 응답 no-store. 기존 session_token 컬럼에 서버 HMAC namespace를 사용하므로 스키마 변경 없음; 공개 API는 member_ namespace 입력을 차단한다.
 - `GET /api/admin/admissions/materials?academicYear=2027&status=DRAFT&page=0`: ADMIN 전용 공식 원문 자료 목록(페이지 20건).

@@ -1,3 +1,4 @@
+const { preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { selectHomePane } = require('./home-navigation.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
@@ -29,7 +30,7 @@ for (const width of [360, 390, 430, 1440]) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await isolate(page);
-      await page.goto('/');
+      await signInForPreview(page.request); await page.goto(preview);
       const video = page.locator('#examPromoVideo');
       // 2026-11-25 개편(차원연산4): 대문 바로 아래 F2R AI 코디 블록(소개·하는 일·대시보드)이 주인공. 학생·학부모 섹션(배너·디지털 기말고사 등)은 맨 아래 접기로 내려갔다.
       await expect(page.locator('main > section').first()).toHaveAttribute('id', 'study-entry');
@@ -100,6 +101,7 @@ for (const width of [360, 390, 430, 1440]) {
 }
 
 test('supplied MP4 is byte-identical and supports browser range requests', async ({ request }) => {
+  await signInForPreview(request);
   const full = await request.get(source);
   expect(full.status()).toBe(200);
   expect(full.headers()['content-type']).toContain('video/mp4');
@@ -117,7 +119,7 @@ test('game CTA hands off to the user-provided public URL in an isolated tab (des
   await context.route('https://app.nimblefox.ai/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Navigation fixture — not the live game</title>'
   }));
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   await openFold(page);
   await selectHomePane(page, 'game');
   const opened = page.waitForEvent('popup');
@@ -133,7 +135,7 @@ test('game CTA hands off to the user-provided public URL in an isolated tab (des
 test('reduced motion keeps the promo visible and manually playable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await isolate(page);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   await openFold(page);
   await expect(page.locator('#examPromo')).toBeVisible();
   expect(await page.locator('#examPromoVideo').evaluate(v => v.paused)).toBe(true);
@@ -151,7 +153,7 @@ test('autoplay rejection retains native controls and a user gesture recovers pla
       return play.call(this);
     };
   });
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   await openFold(page);
   await page.locator('#examPromoVideo').scrollIntoViewIfNeeded();
   await expect(page.locator('#examPromoStatus')).toContainText('재생 버튼');
@@ -163,7 +165,7 @@ test('autoplay rejection retains native controls and a user gesture recovers pla
 
 test('failed video keeps the original-frame poster and contact available', async ({ page }) => {
   await isolate(page, true);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   await openFold(page);
   await expect(page.locator('#examPromoFallback')).toBeVisible();
   await expect.poll(() => page.locator('#examPromoFallback').evaluate(i => i.complete && i.naturalWidth > 0), { timeout: 5000 }).toBe(true);
@@ -175,7 +177,7 @@ test('failed video keeps the original-frame poster and contact available', async
 
 test('ended video remains visible for replay', async ({ page }) => {
   await isolate(page);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
   await openFold(page);
   const video = page.locator('#examPromoVideo');
   await video.scrollIntoViewIfNeeded();

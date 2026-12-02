@@ -71,11 +71,11 @@ class WikiMemberOnlySecurityIntegrationTest {
   }
 
   @Test
-  @DisplayName("GUEST /wiki 랜딩과 소개 메타 API만 접근 가능")
-  void guest_canAccessLandingMetadataOnly() throws Exception {
-    mockMvc.perform(get("/wiki")).andExpect(status().isOk()).andExpect(content().string("landing"));
-    mockMvc.perform(get("/api/wiki/home-feed")).andExpect(status().isOk());
-    mockMvc.perform(get("/api/wiki/popular-downloads")).andExpect(status().isOk());
+  @DisplayName("given 비회원 when Wiki 랜딩·소개 API에 접근하면 then 로그인이 필요하다")
+  void givenGuest_whenOpeningTheWikiAndItsMetadata_thenRequiresLogin() throws Exception {
+    mockMvc.perform(get("/wiki")).andExpect(status().isFound());
+    mockMvc.perform(get("/api/wiki/home-feed")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/wiki/popular-downloads")).andExpect(status().isUnauthorized());
   }
 
   @Test
