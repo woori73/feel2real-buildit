@@ -821,7 +821,7 @@ public class McpGateway {
             "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
     out.add(writeTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
-            + " REISSUE는 기존 링크와 접속 코드를 끊습니다. 경고를 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
+            + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
             "studentIds", Map.of("type", "array", "items", positiveId()),
             "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));

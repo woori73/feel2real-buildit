@@ -170,7 +170,7 @@ public class CoordinatorService {
   private static String inviteSummary(StudentInvites.Counts counts, StudentInvites.Mode mode) {
     return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
         + "명 · 앱 사용 중 " + counts.skippedActive() + "명"
-        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 기존 링크와 코드가 끊깁니다." : "");
+        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 이전 미사용 링크가 만료됩니다." : "");
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

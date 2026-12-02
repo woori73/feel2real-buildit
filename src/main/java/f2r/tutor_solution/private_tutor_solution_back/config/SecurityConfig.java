@@ -446,6 +446,7 @@ public class SecurityConfig {
             .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/s/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/naesintest/app/login", "/api/naesintest/app/logout").permitAll()
             .requestMatchers("/api/naesintest/app/**").hasRole("STUDENT_APP")
             // 문항 그림은 재원생 앱 학생도 연다(회차 잠금은 NaesinImageAccessFilter가 그대로 확인).

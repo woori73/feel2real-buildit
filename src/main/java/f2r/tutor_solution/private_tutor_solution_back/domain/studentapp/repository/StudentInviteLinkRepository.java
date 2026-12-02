@@ -13,6 +13,22 @@ public interface StudentInviteLinkRepository extends JpaRepository<StudentInvite
   List<StudentInviteLink> findByBatchIdOrderByMaskedNameAscStudentIdAsc(String batchId);
 
   @Modifying
+  @Query("""
+      update StudentInviteLink l set l.status = :status, l.tokenHash = null, l.encryptedToken = null
+      where l.tokenHash = :tokenHash
+        and l.batchId in (select b.batchId from StudentInviteBatch b where b.linkExpiresAt > :now)
+      """)
+  int consume(String tokenHash, StudentInviteLink.Status status, LocalDateTime now);
+
+  @Modifying
+  @Query("""
+      update StudentInviteLink l set l.status = :status, l.tokenHash = null, l.encryptedToken = null
+      where l.studentId = :studentId and l.tokenHash is not null
+        and l.batchId in (select b.batchId from StudentInviteBatch b where b.businessId = :businessId)
+      """)
+  int expirePrevious(Long businessId, Long studentId, StudentInviteLink.Status status);
+
+  @Modifying
   @Query("update StudentInviteLink l set l.encryptedToken = null where l.batchId = :batchId and l.encryptedToken is not null")
   int clearBatch(String batchId);
 
@@ -22,4 +38,12 @@ public interface StudentInviteLinkRepository extends JpaRepository<StudentInvite
       (select b.batchId from StudentInviteBatch b where b.expiresAt <= :now)
       """)
   int clearExpired(LocalDateTime now);
+
+  @Modifying
+  @Query("""
+      update StudentInviteLink l set l.status = :status, l.tokenHash = null, l.encryptedToken = null
+      where l.tokenHash is not null
+        and l.batchId in (select b.batchId from StudentInviteBatch b where b.linkExpiresAt <= :now)
+      """)
+  int expireLinks(StudentInviteLink.Status status, LocalDateTime now);
 }

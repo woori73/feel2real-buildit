@@ -1,9 +1,9 @@
 ## 학생 초대와 직접 카톡 공유
 
 - `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
-- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 사용 중인 코드를 보존한다. `REISSUE`는 새 코드와 링크를 만들고 기존 코드·링크·세션을 끊는다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
+- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 앱을 이미 사용한 학생을 건너뛴다. `REISSUE`는 링크를 다시 만들고 같은 사업체·학생의 이전 미사용 링크를 만료시킨다. 기존 앱 접속 코드와 세션은 유지한다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
 - 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
-- `GET /s/{code}`의 고유 토큰은 학생 앱 접속 코드와 다르다. 접속 코드가 유효하면 학생 앱 쿠키를 발급하고 `/naesintest/app`으로 이동한다. 잘못되거나 폐기된 링크는 `/s/expired`, 제한 초과는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app`으로 이동한다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
 - `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
 
 ## 홈페이지 공개 경로와 역할 (2026-12-02)

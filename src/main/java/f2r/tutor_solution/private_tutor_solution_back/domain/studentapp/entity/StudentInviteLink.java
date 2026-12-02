@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StudentInviteLink {
-  public enum Status { NEW, ACTIVE, REISSUED }
+  public enum Status { NEW, ACTIVE, REISSUED, USED, EXPIRED }
   public record Key(String batchId, Long studentId) implements Serializable {}
 
   @Id @Column(name = "batch_id", length = 36, columnDefinition = "CHAR(36)")

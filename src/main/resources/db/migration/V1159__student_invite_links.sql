@@ -7,8 +7,10 @@ CREATE TABLE student_invite_batches (
     exam_title VARCHAR(255) NULL,
     closes_at DATETIME NULL,
     expires_at DATETIME(6) NOT NULL,
+    link_expires_at DATETIME(6) NOT NULL,
     PRIMARY KEY (batch_id),
-    INDEX idx_student_invite_expiry (expires_at)
+    INDEX idx_student_invite_expiry (expires_at),
+    INDEX idx_student_invite_link_expiry (link_expires_at)
 );
 
 CREATE TABLE student_invite_links (
@@ -21,5 +23,6 @@ CREATE TABLE student_invite_links (
     encrypted_token VARBINARY(96) NULL,
     PRIMARY KEY (batch_id, student_id),
     UNIQUE KEY uq_student_invite_token_hash (token_hash),
+    INDEX idx_student_invite_student (student_id, batch_id),
     CONSTRAINT fk_student_invite_batch FOREIGN KEY (batch_id) REFERENCES student_invite_batches(batch_id)
 );

@@ -20,7 +20,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -59,11 +58,13 @@ public class StudentAppController {
   @PostMapping("/login")
   public ResponseEntity<Map<String, Object>> login(@RequestBody LoginRequest req, HttpServletRequest request,
       HttpServletResponse response) {
-    if (!throttle.tryAcquire(request.getRemoteAddr(), System.currentTimeMillis())) {
+    var attempt = throttle.authenticate(request.getRemoteAddr(), System.currentTimeMillis(),
+        () -> codes.login(req == null ? null : req.code()));
+    if (attempt.limited()) {
       return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-          .body(Map.of("message", "잠시 뒤에 다시 시도해 주세요(10분에 10번까지)."));
+          .body(Map.of("message", "시도에 여러 번 실패했습니다. 잠시 뒤에 다시 시도해 주세요."));
     }
-    Optional<StudentAppCode> code = codes.login(req == null ? null : req.code());
+    var code = attempt.value();
     if (code.isEmpty()) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
           .body(Map.of("message", "코드가 맞지 않거나 사용할 수 없는 코드입니다. 원장님께 확인해 주세요."));
