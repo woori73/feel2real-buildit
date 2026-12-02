@@ -141,7 +141,8 @@ class CoordPcTaskServiceTest {
     String w = (String) out.get("workInstructions");
     assertThat(out).containsEntry("status", CoordJob.RUNNING).containsEntry("makerSession", "CLOUD-MAKER");
     assertThat(w).contains("past_exams").contains("발문").contains("부호").contains(CoordPcTaskService.LOGO_URL)
-        .contains("claude -p").contains("f2r_pc_task_review").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
+        .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 3개").contains("AUTO-REVIEW-1")
+        .contains("원장님께 검수 세션을 열어 달라고 하지 않는다").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
   }
 

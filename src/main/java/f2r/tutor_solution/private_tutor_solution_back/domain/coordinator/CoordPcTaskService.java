@@ -559,13 +559,14 @@ public class CoordPcTaskService {
         .append(school ? " 결과는 반드시 내신 Wiki 저장으로 남긴다).\n" : " 결과는 반드시 원장님이 정한 곳에 저장해 남긴다).\n");
     int step = 7;
     if (reviewed) {
-      s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회): 이 대화가 아닌 새 세션에서 검수한다 — 터미널에서 ")
-          .append("claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\" 처럼 세션마다 다른 reviewer 이름으로 실행")
-          .append("(클라우드에서는 제작 설명 없이 jobId·파일 경로·시험 정보만 준 새 하위 에이전트를 검수마다 따로 띄워도 된다). 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
+      s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
+          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
+          .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
+          .append("하위 에이전트를 쓸 수 없는 환경이면 터미널에서 claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\"처럼 새 세션으로 자동 실행한다. 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
           .append(" ② 기존 학습지 HTML 모델 반영 ③ 원장님 요구(f2r_pc_task_list의 이 작업 count·instructions — 원장님께 다시 묻지 않음) 반영 ④ 첫 페이지 F2R 로고 ⑤ 지문·보기·선지·해설을 새로 썼는지(다른 회사 지문·문항·그림 없음)를 확인하고 f2r_pc_task_review")
           .append("(jobId, reviewer, briefHash, verdict PASS·FIX, checks{pastExamStyle, modelHtml, operatorRequest, logo, original}, notes)로 남긴다.")
           .append(" 검수 세션은 검수 전에 반드시 f2r_pc_task_brief(jobId)로 제작 지시서를 받아 끝까지 읽고, 그 briefHash를 넣어야 한다.")
-          .append(" FIX가 나오면 고친 뒤 다시 새 세션 ").append(REQUIRED_REVIEWS).append("곳의 PASS를 받는다.\n");
+          .append(" FIX가 나오면 고친 뒤 다시 새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개의 PASS를 받는다(자동 반복, 최대 2회 고친 뒤에도 FIX면 원장님께 보고).\n");
     }
     s.append(step++).append(". ").append(reviewed ? "검수를 통과하면 " : "")
         .append("원장님께 알린다: 무엇을 만들었는지·검수 결과·outputs 파일 위치. 원장님이 원격으로 연결돼 있지 않으면 저장하지 말고 기다린다.\n");
