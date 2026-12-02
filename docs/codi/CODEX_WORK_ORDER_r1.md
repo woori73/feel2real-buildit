@@ -41,6 +41,9 @@
 ### ▶ 문제제작 결과 파일 F2R 업로드 (원장 2026-12-02) — Codex
 - 클라우드 제작 세션이 PDF를 F2R에 올릴 방법이 없어 다운로드 링크·메일이 비었다(국어 시범 1호). 1회용 티켓 업로드(begin_studio_upload 패턴) → `/factory/files/{id}`(요청자·같은 학원·관리자만) → finish downloads·메일·현황판 연결. 지시서 [`FACTORY_FILE_UPLOAD_r1.md`](FACTORY_FILE_UPLOAD_r1.md).
 
+### ▶ 홈페이지 개편 — 소개·학생 풀이만 공개, 엔진은 로그인 뒤 (원장 2026-12-02) — Codex, 업로드 다음
+- SecurityConfig 기본 permitAll → authenticated + 공개 허용 목록. 원장 웹 화면은 유지하고, 웹 상담 챗봇과 엔진 화면은 ADMIN으로, 랜딩은 코디 소개·학생 풀이 입구·「코디로 상담하기」로 바꾼다. 원장 채점 링크 403 버그도 함께 고친다. 지시서 [`HOMEPAGE_RESTRUCTURE_r1.md`](HOMEPAGE_RESTRUCTURE_r1.md).
+
 ### ▶ 내신 Wiki 전 학교·전 과목 확장 (원장 2026-12-02) — Codex, 플랫폼 1단계보다 먼저
 - Wiki에 과목 칸이 없어 국어·수학 작업이 같은 학교의 영어 기출·완성본을 받는다. subject 키 추가(기존 = 영어), 유니크 키 3개 재생성, 새 학교 추가 화면·API, MCP 도구 subject 인자(v11), 코디 track→subject 전달. 지시서 [`NAESIN_WIKI_MULTI_SUBJECT_r1.md`](NAESIN_WIKI_MULTI_SUBJECT_r1.md).
 - 국어 시범 1호 결과(2026-12-02): 제작 5분 + 검수·수정 12분, 검수 5회 끝에 3곳 PASS, Wiki 완성본 id 85. 문항별 저장(save_generated_test)은 사유 없이 실패해 원인 확인이 필요하다.
