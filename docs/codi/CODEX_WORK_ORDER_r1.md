@@ -51,7 +51,7 @@
 - SecurityConfig 기본 permitAll → authenticated + 공개 허용 목록. 원장 웹 화면은 유지하고, 웹 상담 챗봇과 엔진 화면은 ADMIN으로, 랜딩은 코디 소개·학생 풀이 입구·「코디로 상담하기」로 바꾼다. 원장 채점 링크 403 버그도 함께 고친다. 지시서 [`HOMEPAGE_RESTRUCTURE_r1.md`](HOMEPAGE_RESTRUCTURE_r1.md).
 
 ### ▶ 내신 Wiki 전 학교·전 과목 확장 (원장 2026-12-02) — Codex, 플랫폼 1단계보다 먼저
-- Wiki에 과목 칸이 없어 국어·수학 작업이 같은 학교의 영어 기출·완성본을 받는다. subject 키 추가(기존 = 영어), 유니크 키 3개 재생성, 새 학교 추가 화면·API, MCP 도구 subject 인자(v11), 코디 track→subject 전달. 지시서 [`NAESIN_WIKI_MULTI_SUBJECT_r1.md`](NAESIN_WIKI_MULTI_SUBJECT_r1.md).
+- Wiki에 과목 칸이 없어 국어·수학 작업이 같은 학교의 영어 기출·완성본을 받는다. subject 키 추가(기존 = 영어), 유니크 키 3개 재생성, 새 학교 추가 화면·API, MCP 도구 subject 인자(v11), 코디 track→subject 전달. §7: track 칸을 같은 마이그레이션에 넣고, 1단계는 학교 내신 + 「기출 없으면 만들지 않음」 게이트, 2단계는 공인시험(수능·iBT·SAT·TOEIC) 공용 기준 기출 라이브러리. 지시서 [`NAESIN_WIKI_MULTI_SUBJECT_r1.md`](NAESIN_WIKI_MULTI_SUBJECT_r1.md).
 - 국어 시범 1호 결과(2026-12-02): 제작 5분 + 검수·수정 12분, 검수 5회 끝에 3곳 PASS, Wiki 완성본 id 85. 문항별 저장(save_generated_test)은 사유 없이 실패해 원인 확인이 필요하다.
 
 ### 🎯 피칭 준비 (원장 2026-11-30 — 피칭 1~2달 내, "미리 만들어 준비")
