@@ -13,9 +13,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -65,9 +67,17 @@ public class CoordLectureService {
   /** 인강 완료 메일. 없으면(테스트 등) 메일 없이 완료만 한다. */
   private FactoryResultMailer mailer;
 
+  /** 완성 mp4(coord_job_files). finish의 다운로드 링크가 이 작업에 올린 파일인지 확인한다. */
+  private FactoryFiles factoryFiles;
+
   @Autowired(required = false)
   void setMailer(FactoryResultMailer mailer) {
     this.mailer = mailer;
+  }
+
+  @Autowired
+  void setFactoryFiles(FactoryFiles factoryFiles) {
+    this.factoryFiles = factoryFiles;
   }
 
   @Autowired
@@ -278,6 +288,15 @@ public class CoordLectureService {
   /** (렌더 작업자·관리자 전용) 승인된 인강을 가져간다(approved → running). */
   @Transactional
   public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session) {
+    return claim(p, jobId, worker, session, null);
+  }
+
+  /**
+   * grantId(MCP 연결)가 있으면 1회용 upload_session을 묶어 준다 — 이 렌더 세션만 완성 mp4를 F2R(/factory/files)에 올릴 수 있다.
+   * Studio 링크는 학원 원장이 열 수 없으므로 완성본은 반드시 이 경로로 올린다(차원연산4 검수 2026-12-02).
+   */
+  @Transactional
+  public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session, String grantId) {
     CoordJob job = requireWorkerJob(p, jobId, true);
     if (!CoordJob.APPROVED.equals(job.getStatus())) {
       throw new IllegalStateException("승인된(approved) 인강만 가져갈 수 있습니다(현재: " + job.getStatus() + ").");
@@ -287,9 +306,32 @@ public class CoordLectureService {
     log(job, p.loginId(), CoordJob.APPROVED, CoordJob.RUNNING,
         "렌더 시작 · " + clip(worker == null ? "" : worker, 40) + (session == null ? "" : " · " + clip(session, 60)));
     Map<String, Object> out = view(job, true);
-    out.put("message", "렌더를 시작했습니다. 콘티대로 만든 뒤 f2r_lecture_finish로 완성 링크·실제 길이(actualSeconds)를 남기세요."
-        + " 다운로드 링크는 https://feel2real.co.kr/ 주소만 받습니다.");
+    if (grantId != null) {
+      String token = UUID.randomUUID().toString();
+      job.bindFactoryUpload(uploadClaimHash(grantId, token));
+      out.put("upload_session", token);
+    }
+    out.put("message", "렌더를 시작했습니다. 콘티대로 만든 뒤 f2r_lecture_upload_begin(upload_session=이 값)으로 받은 티켓으로 완성 mp4를 올리고,"
+        + " 그 응답의 URL(https://feel2real.co.kr/factory/files/…)을 f2r_lecture_finish의 downloads에 실제 길이(actualSeconds)와 함께 남기세요.");
     return out;
+  }
+
+  /** 완성 mp4 업로드 티켓 발급 전 확인: 렌더 중이고, 이 작업을 가져간 세션(grant + upload_session)인지. */
+  @Transactional(readOnly = true)
+  public String authorizeUpload(AuthenticatedPrincipal p, String jobId, String grantId, String token) {
+    CoordJob job = requireWorkerJob(p, jobId, false);
+    if (!CoordJob.RUNNING.equals(job.getStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "factory_job_not_running");
+    }
+    if (token == null || !token.matches("[a-f0-9-]{36}") || job.getFactoryUploadClaimHash() == null
+        || !uploadClaimHash(grantId, token).equals(job.getFactoryUploadClaimHash())) {
+      throw new AccessDeniedException("이 인강을 가져간 렌더 세션만 파일을 올릴 수 있습니다.");
+    }
+    return job.getFactoryUploadClaimHash();
+  }
+
+  private static String uploadClaimHash(String grantId, String token) {
+    return CoordinatorService.sha256(grantId + "/" + token);
   }
 
   /** (렌더 작업자·관리자 전용) 렌더 진행률 보고. 상태는 바꾸지 않고 기록만 남긴다. */
@@ -327,8 +369,17 @@ public class CoordLectureService {
       return view(job, false);
     }
     List<Map<String, String>> downloads = CoordPcTaskService.downloads(a);
-    if (downloads.isEmpty()) {
-      throw new IllegalArgumentException("완성 인강의 downloads(https://feel2real.co.kr/ 링크)가 필요합니다.");
+    boolean uploaded = false;
+    for (var file : downloads) {
+      var fileId = FactoryFiles.downloadFileId(file.get("url"));
+      if (fileId.isPresent()) {
+        factoryFiles.requireJobFile(job.getJobId(), fileId.get());
+        uploaded = true;
+      }
+    }
+    if (!uploaded) {
+      throw new IllegalArgumentException("완성 인강은 f2r_lecture_upload_begin으로 올린 파일 링크(https://feel2real.co.kr/factory/files/…)가"
+          + " downloads에 있어야 합니다. Studio 링크는 학원 원장이 열 수 없습니다.");
     }
     int actualSeconds = a.hasNonNull("actualSeconds") ? a.get("actualSeconds").asInt() : 0;
     if (actualSeconds < 1 || actualSeconds > 86400) {

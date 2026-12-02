@@ -32,14 +32,48 @@ CHALK = (238, 244, 238)
 HILITE = (248, 236, 120)  # 강조 분필(노랑)
 
 
-def find_font(size):
-    for c in ("C:/Windows/Fonts/malgunbd.ttf", "C:/Windows/Fonts/malgun.ttf",
-              "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf",
-              "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
-              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
-        if os.path.exists(c):
-            return ImageFont.truetype(c, size)
-    return ImageFont.load_default()
+# 한글 글꼴만 둔다. 한글이 없는 글꼴(DejaVu·기본 글꼴)로 그리면 칠판 글씨가 □로 깨진다(차원연산4 검수 2026-12-02).
+HANGUL_FONTS = (
+    "C:/Windows/Fonts/malgunbd.ttf", "C:/Windows/Fonts/malgun.ttf",
+    "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf",
+    "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+)
+LENGTH_WARN_RATIO = 1.2  # 실제 길이가 계획보다 20% 넘게 길면 경고(한도 예약보다 많이 확정될 수 있음)
+
+
+def has_hangul(font):
+    """글꼴에 한글 글자가 있는지: '가'가 없는 글자(사용자 영역 U+F0000)와 같은 모양(□)이면 한글 없음."""
+    probe = font.getmask("가")
+    missing = font.getmask("\U000F0000")
+    if probe.getbbox() is None:
+        return False
+    return probe.size != missing.size or bytes(probe) != bytes(missing)
+
+
+def find_font_path(candidates=HANGUL_FONTS, explicit=None):
+    """한글을 그릴 수 있는 글꼴 경로. 못 찾으면 렌더를 멈춘다(□ 글씨 영상을 만들지 않음)."""
+    paths = [explicit] if explicit else list(candidates)
+    for c in paths:
+        if c and os.path.exists(c):
+            try:
+                if has_hangul(ImageFont.truetype(c, 32)):
+                    return c
+            except OSError:
+                continue
+    sys.exit("한글 글꼴을 찾지 못해 렌더를 멈춥니다(글씨가 □로 깨짐). 맑은 고딕·나눔고딕·Noto Sans CJK를 설치하거나"
+             " --font로 한글 글꼴(.ttf/.ttc) 경로를 주세요.")
+
+
+def length_warning(planned, actual, ratio=LENGTH_WARN_RATIO):
+    """실제 길이가 계획(장면 합)보다 ratio배 넘게 길면 경고 문구, 아니면 None."""
+    if planned > 0 and actual > planned * ratio:
+        return (f"실제 길이 {actual:.1f}초가 계획 {planned}초보다 {round((actual / planned - 1) * 100)}% 깁니다"
+                f"(기준 {round((ratio - 1) * 100)}%). 내레이션을 줄이거나 콘티 길이를 다시 승인받으세요.")
+    return None
 
 
 def load_mascot(mascot_dir, name, size):
@@ -86,10 +120,11 @@ def board(size, border_font):
     return im
 
 
-def render(conti, narration, out, mascot_dir, fps, size):
+def render(conti, narration, out, mascot_dir, fps, size, font_path=None):
     w, h = size
-    title_font = find_font(max(28, h // 11))
-    body_font = find_font(max(22, h // 18))
+    font_path = font_path or find_font_path()
+    title_font = ImageFont.truetype(font_path, max(28, h // 11))
+    body_font = ImageFont.truetype(font_path, max(22, h // 18))
     scenes = conti.get("scenes") or []
     if not scenes:
         sys.exit("conti.scenes가 비어 있습니다.")
@@ -154,7 +189,13 @@ def render(conti, narration, out, mascot_dir, fps, size):
     for f in os.listdir(frames_dir):
         os.remove(os.path.join(frames_dir, f))
     os.rmdir(frames_dir)
-    return {"out": out, "actualSeconds": round(dur(out), 2), "plannedSec": planned, "scenes": len(scenes)}
+    actual = round(dur(out), 2)
+    info = {"out": out, "actualSeconds": actual, "plannedSec": planned, "scenes": len(scenes)}
+    warning = length_warning(planned, actual)
+    if warning:
+        info["warning"] = warning
+        print("경고: " + warning, file=sys.stderr)
+    return info
 
 
 def main():
@@ -165,11 +206,13 @@ def main():
     ap.add_argument("--mascot-dir", default=DEFAULT_MASCOT, help="마스코트 webp 폴더(기본: 저장소 static)")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--size", default="1280x720")
+    ap.add_argument("--font", help="한글 글꼴 경로(.ttf/.ttc). 없으면 자동 탐색, 한글 글꼴이 없으면 중단")
     a = ap.parse_args()
+    font_path = find_font_path(explicit=a.font)  # 프레임을 그리기 전에 먼저 확인
     with open(a.conti, encoding="utf-8") as f:
         conti = json.load(f)
     w, h = (int(x) for x in a.size.lower().split("x"))
-    info = render(conti, a.narration, a.out, a.mascot_dir, a.fps, (w, h))
+    info = render(conti, a.narration, a.out, a.mascot_dir, a.fps, (w, h), font_path)
     print(json.dumps(info, ensure_ascii=False))
 
 
