@@ -38,6 +38,10 @@
 - 문항 버전·배정·채점 기록: 같은 시험을 두 반(또는 학생 묶음)에 배정 → PDF·웹 같은 버전, 반별 현황 분리. 지시서 [`PLATFORM_STEP1_VERSIONED_ASSIGNMENT_r1.md`](PLATFORM_STEP1_VERSIONED_ASSIGNMENT_r1.md).
 - 국어 시범 제작 1호: 미래엔(민) 중2-2 「글과 자료 평가하며 읽기」 20문항(기출과 같은 형식) — 제작 공장 jobId `b36bf3c3-2f81-4653-8fad-ef35fb9bcecd`.
 
+### ▶ 내신 Wiki 전 학교·전 과목 확장 (원장 2026-12-02) — Codex, 플랫폼 1단계보다 먼저
+- Wiki에 과목 칸이 없어 국어·수학 작업이 같은 학교의 영어 기출·완성본을 받는다. subject 키 추가(기존 = 영어), 유니크 키 3개 재생성, 새 학교 추가 화면·API, MCP 도구 subject 인자(v11), 코디 track→subject 전달. 지시서 [`NAESIN_WIKI_MULTI_SUBJECT_r1.md`](NAESIN_WIKI_MULTI_SUBJECT_r1.md).
+- 국어 시범 1호 결과(2026-12-02): 제작 5분 + 검수·수정 12분, 검수 5회 끝에 3곳 PASS, Wiki 완성본 id 85. 문항별 저장(save_generated_test)은 사유 없이 실패해 원인 확인이 필요하다.
+
 ### 🎯 피칭 준비 (원장 2026-11-30 — 피칭 1~2달 내, "미리 만들어 준비")
 - **피칭 2대 시연 장면**(미리 제작·캐시·백업까지 완비):
   1. **전화 3자 입시상담** — (A)패턴+보조형. 학부모 전화→원장 합류→"코디, 찾아줘"→입시DB 즉석 음성 답변. 스펙 `CODI_CALL_INBOUND_SPEC_r1.md`.
