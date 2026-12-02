@@ -60,7 +60,7 @@ import tools.jackson.databind.json.JsonMapper;
     "app.mcp.enabled=true",
     "app.mcp.allowed-scopes=coord:draft"
 })
-class McpFactoryUploadMySqlTest {
+class FactoryUploadMySqlTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final byte[] PDF = "%PDF-1.7\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
   @TempDir static Path uploads;
