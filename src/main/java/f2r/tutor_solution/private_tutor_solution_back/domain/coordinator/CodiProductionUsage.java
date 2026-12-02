@@ -2,12 +2,14 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,6 +36,13 @@ public class CodiProductionUsage {
   private final JdbcTemplate jdbc;
   private final Clock clock;
 
+  /**
+   * 학원이 lecture_minute_limit을 안 정했을 때 쓰는 월 기본 한도(분). 0 이하면 기본값도 무제한.
+   * 데모 단계라 작게 둔다(application.yaml codi.lecture.default-monthly-minute-limit).
+   */
+  @Value("${codi.lecture.default-monthly-minute-limit:60}")
+  private int defaultLectureLimitMinutes = 60;
+
   @Autowired
   public CodiProductionUsage(AcademyRepository academies, EasyTutorAccessService access, JdbcTemplate jdbc) {
     this(academies, access, jdbc, Clock.systemUTC());
@@ -43,6 +53,11 @@ public class CodiProductionUsage {
     this.access = access;
     this.jdbc = jdbc;
     this.clock = clock;
+  }
+
+  /** 테스트에서 기본 한도를 지정하기 위한 패키지 전용 setter. @Value가 런타임에 덮어쓴다. */
+  void setDefaultLectureLimitMinutes(int minutes) {
+    this.defaultLectureLimitMinutes = minutes;
   }
 
   record Account(long academyId, long businessId) {}
@@ -116,5 +131,97 @@ public class CodiProductionUsage {
     var minutes = BigDecimal.valueOf(seconds).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP).stripTrailingZeros();
     return Map.of("month", month.toString(), "examSets", exams, "lectureMinutes", minutes, "lectureSeconds", seconds,
         "message", "이번 달 기출 세트 " + exams + "개, 인강 " + minutes.toPlainString() + "분 사용했습니다.");
+  }
+
+  // ── 학원별 월 인강 한도 (승인 시 예약 → 완료 시 차감 → 실패/취소 시 환원) ──────────────
+
+  /**
+   * 학원의 월 인강 한도(분). 0 이하면 무제한.
+   *
+   * <p>academy_id=0(F2R 내부)은 항상 무제한. 학원이 lecture_minute_limit을 정했으면 그 값을,
+   * null이면 설정 기본값(defaultLectureLimitMinutes)을 쓴다.
+   */
+  int lectureLimitMinutes(long academyId) {
+    if (academyId == F2R_ACADEMY) return 0; // 내부 계정 무제한
+    Integer own = academies.findById(academyId).map(Academy::getLectureMinuteLimit).orElse(null);
+    return own != null ? own : defaultLectureLimitMinutes;
+  }
+
+  /** 이번 달 이미 확정+예약된 인강 길이(초). 한도 비교의 분모. */
+  long reservedPlusConfirmedSeconds(long academyId) {
+    YearMonth month = YearMonth.now(clock.withZone(KstTime.ZONE));
+    Long total = jdbc.queryForObject("""
+        SELECT COALESCE(confirmed_qty, 0) + COALESCE(reserved_qty, 0)
+        FROM codi_usage_counter
+        WHERE academy_id=? AND period_start=? AND task_type=?
+        """, Long.class, academyId, month.atDay(1), LECTURE);
+    return total != null ? total : 0;
+  }
+
+  /**
+   * 추가로 {@code addSeconds}초를 만들 때 한도를 넘지 않는지 검사한다. 넘으면 IllegalStateException.
+   * 무제한(한도 0 이하, 내부 계정)이면 통과.
+   */
+  void ensureLectureQuota(long academyId, int addSeconds) {
+    int limitMinutes = lectureLimitMinutes(academyId);
+    if (limitMinutes <= 0) return; // 무제한
+    long limitSeconds = limitMinutes * 60L;
+    long used = reservedPlusConfirmedSeconds(academyId);
+    if (used + addSeconds > limitSeconds) {
+      BigDecimal usedMin = secondsToMinutes(used);
+      BigDecimal addMin = secondsToMinutes(addSeconds);
+      throw new IllegalStateException(
+          "이번 달 인강 한도(" + limitMinutes + "분)를 넘습니다. 이미 " + usedMin.toPlainString()
+              + "분을 쓰고 있어 이번 요청 " + addMin.toPlainString() + "분을 더할 수 없습니다.");
+    }
+  }
+
+  /** 한도 현황(승인 요약용). limitMinutes=0이면 무제한. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> lectureQuotaView(long academyId) {
+    int limitMinutes = lectureLimitMinutes(academyId);
+    long usedSeconds = reservedPlusConfirmedSeconds(academyId);
+    BigDecimal usedMin = secondsToMinutes(usedSeconds);
+    if (limitMinutes <= 0) {
+      return Map.of("limitMinutes", 0, "usedMinutes", usedMin, "remainingMinutes", "무제한", "unlimited", true);
+    }
+    long remainingSeconds = Math.max(0, limitMinutes * 60L - usedSeconds);
+    return Map.of("limitMinutes", limitMinutes, "usedMinutes", usedMin,
+        "remainingMinutes", secondsToMinutes(remainingSeconds), "unlimited", false);
+  }
+
+  /**
+   * 승인 시 예상 길이를 예약한다. codi_usage_counter.reserved_qty를 더한다.
+   *
+   * @return 예약한 월의 period_start(YYYY-MM-01). 나중에 정확히 같은 달에서 환원하기 위해 job에 저장한다.
+   */
+  @Transactional
+  public String reserveLecture(long academyId, int estimateSeconds) {
+    if (estimateSeconds < 1) throw new IllegalArgumentException("예상 길이는 양수여야 합니다.");
+    YearMonth month = YearMonth.now(clock.withZone(KstTime.ZONE));
+    LocalDate periodStart = month.atDay(1);
+    jdbc.update("""
+        INSERT INTO codi_usage_counter (academy_id, period_start, period_end, task_type, reserved_qty)
+        VALUES (?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE reserved_qty = reserved_qty + ?
+        """, academyId, periodStart, month.atEndOfMonth(), LECTURE, estimateSeconds, estimateSeconds);
+    return periodStart.toString();
+  }
+
+  /**
+   * 예약을 환원한다(취소·실패·재승인). 예약했던 달(periodStart)에서 reserved_qty를 깎되 음수로는 안 간다.
+   * periodStart가 비어 있으면(예약 기록 없음) 아무것도 하지 않는다.
+   */
+  @Transactional
+  public void releaseLectureReservation(long academyId, String periodStart, int seconds) {
+    if (periodStart == null || periodStart.isBlank() || seconds < 1) return;
+    jdbc.update("""
+        UPDATE codi_usage_counter SET reserved_qty = GREATEST(reserved_qty - ?, 0)
+        WHERE academy_id=? AND period_start=? AND task_type=?
+        """, seconds, academyId, LocalDate.parse(periodStart), LECTURE);
+  }
+
+  private BigDecimal secondsToMinutes(long seconds) {
+    return BigDecimal.valueOf(seconds).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP).stripTrailingZeros();
   }
 }

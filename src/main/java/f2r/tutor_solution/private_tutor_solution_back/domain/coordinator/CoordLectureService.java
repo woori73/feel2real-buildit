@@ -183,6 +183,7 @@ public class CoordLectureService {
     int nextVersion = ((Number) plan.getOrDefault("contiVersion", 0)).intValue() + 1;
     plan.put("contiVersion", nextVersion);
     plan.put("scenes", scenes);
+    if (wasApproved) releaseReservation(academyId(job), plan); // 승인 무효 → 예약 환원 + 표시 제거
     String planJson = JSON.writeValueAsString(plan);
     String from = job.getStatus();
     job.replacePlan(planJson, CoordinatorService.sha256(planJson), now());
@@ -236,11 +237,13 @@ public class CoordLectureService {
     int seconds = 0;
     for (JsonNode s : plan.path("scenes")) seconds += s.path("sec").asInt(0);
     int minutes = Math.max(1, (int) Math.ceil(seconds / 60.0));
+    long acad = academyId(job);
     Map<String, Object> summary = new LinkedHashMap<>();
     summary.put("lengthSec", seconds);
     summary.put("lectureMinutes", minutes);
     summary.put("estimatedCostWon", minutes * WON_PER_MINUTE);
     summary.put("note", "예상 원가 기준(분당 약 " + WON_PER_MINUTE + "원, (가) 칠판형). 실제 요금은 원장이 정한 요금제로 청구됩니다.");
+    summary.put("quota", usage.lectureQuotaView(acad)); // 이번 달 한도·사용·남은 분(0이면 무제한)
     String token = job.getPlanHash();
     if (confirmToken == null || confirmToken.isBlank()) {
       Map<String, Object> out = new LinkedHashMap<>();
@@ -255,6 +258,13 @@ public class CoordLectureService {
     if (!token.equals(confirmToken)) {
       throw new IllegalStateException("콘티가 바뀌었습니다. confirm_token 없이 다시 호출해 새 요금을 확인한 뒤 승인해 주세요.");
     }
+    usage.ensureLectureQuota(acad, seconds); // 한도 초과면 승인 거절
+    String reservePeriod = usage.reserveLecture(acad, seconds); // 승인 시 예약(완료 시 차감, 취소·재승인 시 환원)
+    Map<String, Object> planMap = JSON.convertValue(plan, Map.class);
+    planMap.put("lectureReservedSec", seconds);
+    planMap.put("lectureReservedPeriod", reservePeriod);
+    String planJson = JSON.writeValueAsString(planMap);
+    job.replacePlan(planJson, CoordinatorService.sha256(planJson), now());
     job.moveTo(CoordJob.APPROVED, now());
     jobs.save(job);
     log(job, p.loginId(), CONTI, CoordJob.APPROVED, "승인 · " + minutes + "분(" + seconds + "초) · 렌더 대기");
@@ -310,6 +320,7 @@ public class CoordLectureService {
     if (summary.isEmpty()) throw new IllegalArgumentException("summary(무엇을 만들었는지 또는 실패 사유)가 필요합니다.");
     LocalDateTime now = now();
     if (!ok) {
+      releaseReservationForJob(job, now); // 렌더 실패 → 예약 환원
       job.fail(summary, now);
       log(job, p.loginId(), CoordJob.RUNNING, CoordJob.FAILED, clip(summary, 400));
       return view(job, false);
@@ -329,6 +340,7 @@ public class CoordLectureService {
     result.put("downloads", downloads);
     result.put("actualSeconds", actualSeconds);
     usage.recordLectureCompletion(academyId(job), job.getJobId(), actualSeconds);
+    releaseReservationForJob(job, now); // 완료분은 confirmed로 기록됨 → 예약 환원
     if (mailer != null) {
       result.put("delivery", mailer.deliver(job.getUserId(), plan.path("deliverTo").asText(""),
           plan.path("title").asText(), summary, downloads, "인강"));
@@ -346,13 +358,35 @@ public class CoordLectureService {
       throw new IllegalStateException("콘티·승인 상태의 인강만 취소할 수 있습니다(현재: " + job.getStatus() + ").");
     }
     String from = job.getStatus();
-    job.moveTo(CoordJob.CANCELLED, now());
+    LocalDateTime now = now();
+    releaseReservationForJob(job, now); // 승인 상태였으면 예약 환원(콘티 상태면 예약 없음 → 무동작)
+    job.moveTo(CoordJob.CANCELLED, now);
     jobs.save(job);
     log(job, p.loginId(), from, CoordJob.CANCELLED, "인강 취소");
     return view(job, false);
   }
 
   // --- 내부 ---
+
+  /** job의 plan_json에 걸린 인강 예약을 환원하고(있으면) 예약 표시를 지운 plan으로 교체한다. */
+  private void releaseReservationForJob(CoordJob job, LocalDateTime now) {
+    Map<String, Object> plan = JSON.convertValue(JSON.readTree(job.getPlanJson()), Map.class);
+    if (releaseReservation(academyId(job), plan)) {
+      String planJson = JSON.writeValueAsString(plan);
+      job.replacePlan(planJson, CoordinatorService.sha256(planJson), now);
+    }
+  }
+
+  /** plan Map에 걸린 예약을 환원하고 표시를 지운다. 환원했으면 true(plan이 바뀜). */
+  private boolean releaseReservation(long academyId, Map<String, Object> plan) {
+    Object secObj = plan.get("lectureReservedSec");
+    if (!(secObj instanceof Number sec)) return false;
+    Object periodObj = plan.get("lectureReservedPeriod");
+    usage.releaseLectureReservation(academyId, periodObj == null ? null : periodObj.toString(), sec.intValue());
+    plan.remove("lectureReservedSec");
+    plan.remove("lectureReservedPeriod");
+    return true;
+  }
 
   /** 관리자 또는 학원 원장이 자기 인강 작업을 다룰 때. 학원 원장은 자기 학원(academyId) 작업만. */
   private CoordJob requireOwnJob(AuthenticatedPrincipal p, String jobId) {
