@@ -70,6 +70,20 @@ class McpLedgerAppTest {
   }
 
   @Test
+  @org.junit.jupiter.api.DisplayName("given 장부 카드 when 리소스 읽기 then 장부 화면 기준 숫자를 먼저, 분개 마친 금액은 따로 보여 주는 스크립트가 들어 있다")
+  void givenLedgerCard_whenRead_thenShowsScreenBasisFirst() {
+    // given
+    String uri = "ui://f2r-codi/ledger-summary";
+
+    // when
+    var text = rpc("resources/read", Map.of("uri", uri)).at("/result/contents/0/text").asText();
+
+    // then
+    assertThat(text).contains("장부 화면 기준", "data.dashboard", "분개 마친 금액");
+    assertThat(text.indexOf("장부 화면 기준")).isLessThan(text.indexOf("분개 마친 금액"));
+  }
+
+  @Test
   void givenSupportedTools_whenListed_thenEachCardHasAnInlineResource() {
     var catalog = new McpGateway(null, null, null, null, null, null, null);
     var expected = Map.ofEntries(

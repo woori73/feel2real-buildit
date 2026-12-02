@@ -81,7 +81,18 @@ function chart(parent, rows, unit) {
 function ledger(data) {
   const parent = element("div");
   parent.append(element("p", [data.from, data.to].filter(Boolean).join(" ~ "), "muted"));
-  chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
+  const screen = data.dashboard;
+  if (screen) {
+    // 장부 화면(학원 장부 대시보드)과 같은 숫자를 먼저 보여 준다(원장 지적 2026-12-02).
+    parent.append(element("p", "장부 화면 기준 · " + text(screen.months), "muted"));
+    chart(parent, [["수입", screen.income], ["지출", screen.expense], ["손익", screen.profit]], "원");
+    const posted = section(parent, "분개 마친 금액");
+    facts(posted, [["수입", amount(data.revenue, "원")], ["지출", amount(data.expense, "원")],
+      ["순이익", amount(data.netIncome, "원")]]);
+    if (data.unposted?.message) posted.append(element("p", text(data.unposted.message), "notice"));
+  } else {
+    chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
+  }
   for (const [label, accounts] of [["주요 수입", data.topRevenue], ["주요 지출", data.topExpense]]) {
     table(section(parent, label), ["항목", "금액"], (accounts ?? []).slice(0, 5)
       .map((row) => [text(row.account), amount(row.amount, "원")]), "해당 항목 없음");
