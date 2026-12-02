@@ -141,8 +141,12 @@ class CoordPcTaskServiceTest {
     String w = (String) out.get("workInstructions");
     assertThat(out).containsEntry("status", CoordJob.RUNNING).containsEntry("makerSession", "CLOUD-MAKER");
     assertThat(w).contains("past_exams").contains("발문").contains("부호").contains(CoordPcTaskService.LOGO_URL)
-        .contains("claude -p").contains("f2r_pc_task_review").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
+        .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 3개").contains("AUTO-REVIEW-1")
+        .contains("원장님께 검수 세션을 열어 달라고 하지 않는다").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
+    assertThat(w).contains("자체 점검").contains("유형별 문항 수").contains("중복 문항").contains("첫 쪽 안내 문구");
+    assertThat(w.indexOf("자체 점검")).isLessThan(w.indexOf("AUTO-REVIEW-1"));
+    assertThat(w).contains("한 줄씩 대조").contains("FIX 사유가 아니다");
   }
 
   @Test
@@ -437,6 +441,8 @@ class CoordPcTaskServiceTest {
     String r = (String) out.get("reviewInstructions");
     assertThat(r).startsWith("[검수]").contains("get_final_context").contains("확인 항목 5개").contains("검수 세션 3곳").contains("f2r_pc_task_review");
     for (String c : CoordPcTaskService.REVIEW_CHECKS) assertThat(r).contains("- " + c + ": " + CoordPcTaskService.CHECK_LABEL.get(c));
+    assertThat(r).contains(CoordPcTaskService.STEM_RULE);
+    assertThat((String) out.get("briefMarkdown")).doesNotContain(CoordPcTaskService.STEM_RULE);
     assertThat(out.get("briefHash")).isEqualTo(CoordPcTaskService.briefHash((String) out.get("briefMarkdown")));
   }
 

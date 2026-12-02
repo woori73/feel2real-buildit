@@ -130,8 +130,8 @@ public class AdmissionsChatService {
                     + "해당 정보는 각 대학 입학처 발표를 확인해 주세요.";
     /** 2028 이후 입시 중 아직 이 상담에 수집하지 않은 자료. 2028 질문의 프롬프트와 미발표 안내에 함께 쓴다. */
     static final String RESEARCH_STATUS_2028 =
-            "대학별 2028학년도 시행계획 세부(전형별 모집인원·평가요소·수능최저), 대학별 5등급 교과 반영 방법"
-                    + "(등급 점수표·성취도 반영), 정시 영역 반영비율, 대학별 권장과목 전체 목록, 2029·2030학년도 대학별 계획";
+            "수집한 서울·수도권 주요 대학 외 대학의 2028학년도 시행계획 세부(전형별 모집인원·평가요소·수능최저, 5등급 교과 반영 방법"
+                    + "(등급 점수표·성취도 반영), 정시 영역 반영비율), 대학별 권장과목 전체 목록, 2029·2030학년도 대학별 계획";
 
     /** 미발표: 대학별 2028학년도 모집요강이 아직 나오지 않았다(수집 여부와 무관). */
     static final String MSG_UNPUBLISHED_2028 =
@@ -773,8 +773,10 @@ public class AdmissionsChatService {
     static String reformNotes(String question, boolean asks2028) {
         StringBuilder sb = new StringBuilder();
         if (asks2028) {
-            sb.append("[2028 수집 현황] 이 상담에 아직 수집하지 않은 자료: ").append(RESEARCH_STATUS_2028)
-                    .append(". 질문이 이 내용을 물으면 근거를 지어내지 말고 '아직 수집 중'이라고 밝혀라.\n");
+            sb.append("[2028 수집 현황] 대학별 2028학년도 시행계획 요약은 서울·수도권 주요 대학 일부만 수집했다. ")
+                    .append("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고, 근거에 없을 때만 '아직 수집 중'이라고 밝혀라. ")
+                    .append("아직 수집하지 않은 자료: ").append(RESEARCH_STATUS_2028)
+                    .append(". 이 내용을 물으면 근거를 지어내지 말라.\n");
         }
         if (mentionsLaterCohort(question)) {
             sb.append("[뒤 학년도 안내] ").append(LATER_COHORT_NOTE)
