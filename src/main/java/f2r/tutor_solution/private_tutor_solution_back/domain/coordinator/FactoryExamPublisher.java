@@ -10,6 +10,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,16 +49,18 @@ public class FactoryExamPublisher {
   private final TpQuestionRepository questions;
   private final Predicate<String> imageExists;
   private final Clock clock;
+  private final ExamVersions versions;
 
   @Autowired
   public FactoryExamPublisher(CoordJobRepository jobs, CoordJobEventRepository events, FactoryExamPackageRepository packages,
-      TpExamRepository exams, TpQuestionRepository questions) {
+      TpExamRepository exams, TpQuestionRepository questions, ExamVersions versions) {
     this(jobs, events, packages, exams, questions, path -> new ClassPathResource("static" + path).exists(),
-        Clock.system(KstTime.ZONE));
+        Clock.system(KstTime.ZONE), versions);
   }
 
   FactoryExamPublisher(CoordJobRepository jobs, CoordJobEventRepository events, FactoryExamPackageRepository packages,
-      TpExamRepository exams, TpQuestionRepository questions, Predicate<String> imageExists, Clock clock) {
+      TpExamRepository exams, TpQuestionRepository questions, Predicate<String> imageExists, Clock clock,
+      ExamVersions versions) {
     this.jobs = jobs;
     this.events = events;
     this.packages = packages;
@@ -65,6 +68,7 @@ public class FactoryExamPublisher {
     this.questions = questions;
     this.imageExists = imageExists;
     this.clock = clock;
+    this.versions = versions;
   }
 
   /** (제작 세션) 처리 중 작업에 시험 묶음을 제출한다. 다시 내면 바뀌고, 그 앞의 검수 PASS는 게시에 세지 않는다. */
@@ -150,6 +154,7 @@ public class FactoryExamPublisher {
           JSON.writeValueAsString(q.choices()), q.answerKey(), q.explanation(), q.no(), q.points()));
     }
     questions.saveAll(rows);
+    versions.captureLatest(e.examCode());
     pkg.published(row.getExamId(), LocalDateTime.now(clock));
     return FactoryExamContract.studentUrl(pkg.getTrack());
   }

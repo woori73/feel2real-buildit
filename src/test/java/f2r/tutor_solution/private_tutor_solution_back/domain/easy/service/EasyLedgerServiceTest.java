@@ -50,6 +50,7 @@ class EasyLedgerServiceTest {
   @Mock EasyStudentRepository studentRepository;
   @Mock EasyJournalService journalService;
   @Mock EasyCorrectionService correctionService;
+  @Mock EasyImportService importService;
 
   private EasyLedgerService service;
   private EasyBusiness academy;
@@ -59,7 +60,7 @@ class EasyLedgerServiceTest {
   void setUp() {
     service = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository, studentRepository,
-        journalService, correctionService);
+        journalService, correctionService, importService);
     academy = EasyBusiness.builder().code("ACADEMY").name("학원").active(true).sortOrder(1).build();
     publishing = EasyBusiness.builder().code("PUBLISHING").name("출판사").active(true).sortOrder(2).build();
   }
@@ -170,6 +171,49 @@ class EasyLedgerServiceTest {
 
     service.deleteTxn(7L);
     verify(txnRepository).delete(stored);
+  }
+
+  @Test
+  @DisplayName("거래 수정은 기존 카드 수집 출처와 중복 방지 키를 유지한다")
+  void update_preservesCollectedSource() {
+    LocalDate day = LocalDate.of(2026, 10, 5);
+    EasyTransaction stored = EasyTransaction.builder().business(academy).occurredOn(day)
+        .direction(EasyTxnDirection.INCOME).amount(500000L).sourceKind("MCP_SITE")
+        .sourceRef("card-sales#row-3").fingerprint("original-key").build();
+    when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
+    when(txnRepository.findById(7L)).thenReturn(Optional.of(stored));
+
+    var updated = service.updateTxn(7L, new EasyTxnRequest(
+        1L, day, "INCOME", 500000L, "수강료", "카드사", "카드매출", "카드", null, null));
+
+    assertThat(updated.sourceKind()).isEqualTo("MCP_SITE");
+    assertThat(updated.sourceRef()).isEqualTo("card-sales#row-3");
+    assertThat(updated.fingerprint()).isEqualTo("original-key");
+    verify(importService, never()).findImportedSource(any());
+  }
+
+  @Test
+  @DisplayName("누락된 출처를 연결된 가져오기 행으로 복원해 같은 거래를 유지한다")
+  void update_restoresLinkedImportSource() {
+    LocalDate day = LocalDate.of(2026, 10, 5);
+    EasyTransaction stored = EasyTransaction.builder().business(academy).occurredOn(day)
+        .direction(EasyTxnDirection.INCOME).amount(500000L).category("수강료").build();
+    ReflectionTestUtils.setField(stored, "txnId", 7L);
+    when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
+    when(txnRepository.findById(7L)).thenReturn(Optional.of(stored));
+    when(importService.findImportedSource(stored)).thenReturn(Optional.of(
+        new EasyImportService.ImportedSource("MCP_SITE", "card-sales#row-3", "original-key")));
+
+    var updated = service.updateTxn(7L, new EasyTxnRequest(
+        1L, day, "INCOME", 500000L, "수강료", "카드사", "카드매출", "카드", null, null));
+
+    assertThat(updated.txnId()).isEqualTo(7L);
+    assertThat(updated.amount()).isEqualTo(500000L);
+    assertThat(updated.sourceKind()).isEqualTo("MCP_SITE");
+    assertThat(updated.sourceRef()).isEqualTo("card-sales#row-3");
+    assertThat(updated.fingerprint()).isEqualTo("original-key");
+    verify(txnRepository, never()).save(any(EasyTransaction.class));
+    verify(journalService).repost(stored);
   }
 
   @Test
@@ -355,7 +399,7 @@ class EasyLedgerServiceTest {
   }
 
   @Test
-  @DisplayName("세무구분 지정 — 거래·분개 불변, TAX_CLASS 로그만 남긴다")
+  @DisplayName("세무구분 지정 — 거래 불변, TAX_CLASS 로그, 개인지출(손익 제외)로 바뀌면 재분개로 기존 분개를 취소한다")
   void assignTaxClassification_keepsTxnAndJournal_logsCorrection() {
     EasyTransaction stored = EasyTransaction.builder()
         .business(academy).occurredOn(LocalDate.of(2026, 9, 3))
@@ -385,9 +429,47 @@ class EasyLedgerServiceTest {
         .contains("\"sourceRef\":\"kb-card-202609-upload.csv#run:1#row-3\"")
         .contains("\"amount\":2500");
     assertThat(after.getValue()).contains("\"taxClassification\":\"NOT_EXPENSE\"");
-    // 분개는 다시 쓰지 않는다.
-    verify(journalService, never()).repost(any());
+    // 손익 제외로 바뀌었으므로 재분개(기존 분개 void, 새 분개 없음 — EasyJournalService.repost). 삭제용 voidFor는 쓰지 않는다.
+    verify(journalService).repost(stored);
     verify(journalService, never()).voidFor(any());
+  }
+
+  @Test
+  @DisplayName("given 이미 개인지출인 거래 when 같은 손익 제외 구분으로 다시 지정 then 재분개하지 않는다")
+  void assignTaxClassification_sameExclusion_noRepost() {
+    // given
+    EasyTransaction stored = EasyTransaction.builder()
+        .business(academy).occurredOn(LocalDate.of(2026, 11, 1))
+        .direction(EasyTxnDirection.EXPENSE).amount(550000L).category("미분류")
+        .taxClassification(f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification.NOT_EXPENSE)
+        .build();
+    ReflectionTestUtils.setField(stored, "txnId", 801L);
+    when(txnRepository.findById(801L)).thenReturn(Optional.of(stored));
+
+    // when
+    service.assignTaxClassification(801L, new EasyTaxClassificationRequest("NOT_EXPENSE"));
+
+    // then
+    verify(journalService, never()).repost(any());
+  }
+
+  @Test
+  @DisplayName("given 개인지출 거래 when 필요경비 후보로 되돌림 then 다시 분개한다")
+  void assignTaxClassification_backToExpense_reposts() {
+    // given
+    EasyTransaction stored = EasyTransaction.builder()
+        .business(academy).occurredOn(LocalDate.of(2026, 11, 1))
+        .direction(EasyTxnDirection.EXPENSE).amount(550000L).category("접대비")
+        .taxClassification(f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification.NOT_EXPENSE)
+        .build();
+    ReflectionTestUtils.setField(stored, "txnId", 802L);
+    when(txnRepository.findById(802L)).thenReturn(Optional.of(stored));
+
+    // when
+    service.assignTaxClassification(802L, new EasyTaxClassificationRequest("EXPENSE_DEDUCTIBLE_CANDIDATE"));
+
+    // then
+    verify(journalService).repost(stored);
   }
 
   @Test

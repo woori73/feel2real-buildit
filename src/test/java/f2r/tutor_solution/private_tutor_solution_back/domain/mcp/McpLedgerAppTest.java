@@ -70,17 +70,45 @@ class McpLedgerAppTest {
   }
 
   @Test
+  @org.junit.jupiter.api.DisplayName("given 장부 카드 when 리소스 읽기 then 장부 화면 기준 숫자를 먼저, 분개 마친 금액은 따로 보여 주는 스크립트가 들어 있다")
+  void givenLedgerCard_whenRead_thenShowsScreenBasisFirst() {
+    // given
+    String uri = "ui://f2r-codi/ledger-summary";
+
+    // when
+    var text = rpc("resources/read", Map.of("uri", uri)).at("/result/contents/0/text").asText();
+
+    // then
+    assertThat(text).contains("장부 화면 기준", "data.dashboard", "분개 마친 금액");
+    assertThat(text.indexOf("장부 화면 기준")).isLessThan(text.indexOf("분개 마친 금액"));
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 정답지 없이 채점 요청 when 서버 안내 읽기 then 내신 Wiki에서 먼저 정답을 찾고 없을 때만 Claude 풀이 여부를 묻는다")
+  void givenNoAnswerSheet_whenInitialized_thenInstructionsSearchWikiFirstThenAsk() {
+    // given / when
+    String instructions = rpc("initialize", Map.of()).at("/result/instructions").asText();
+
+    // then
+    assertThat(instructions).contains("묻지 말고 먼저 정답을 자동으로 찾습니다", "f2r_naesin_answer_key", "내신 Wiki",
+        "Claude가 직접 풀어서 채점할까요?", "동의한 뒤에만", "Claude 풀이 기준");
+    assertThat(instructions.indexOf("자동으로 찾습니다")).isLessThan(instructions.indexOf("Claude가 직접 풀어서 채점할까요?"));
+  }
+
+  @Test
   void givenSupportedTools_whenListed_thenEachCardHasAnInlineResource() {
     var catalog = new McpGateway(null, null, null, null, null, null, null);
-    var expected = Map.of(
-        "f2r_attendance_mark", "attendance",
-        "f2r_student_change", "student-registration",
-        "f2r_grading_save", "grading",
-        "f2r_student_book", "grading",
-        "testprep_overview", "testprep",
-        "f2r_pc_task_list", "production",
-        "academy_homepage_read", "homepage",
-        "academy_homepage_publish", "homepage");
+    var expected = Map.ofEntries(
+        Map.entry("f2r_attendance_mark", "attendance"),
+        Map.entry("f2r_student_change", "student-registration"),
+        Map.entry("f2r_grading_save", "grading"),
+        Map.entry("f2r_student_book", "grading"),
+        Map.entry("testprep_overview", "testprep"),
+        Map.entry("f2r_pc_task_list", "production"),
+        Map.entry("academy_homepage_read", "homepage"),
+        Map.entry("academy_homepage_publish", "homepage"),
+        Map.entry("f2r_exam_assign", "exam-assign"),
+        Map.entry("f2r_assignment_status", "assignment-status"));
     var tools = catalog.tools();
     for (var entry : expected.entrySet()) {
       var tool = tools.stream().filter(t -> entry.getKey().equals(t.get("name")))
@@ -135,6 +163,9 @@ class McpLedgerAppTest {
             "done", List.of(Map.of("status", "completed"))), "idle"),
         Arguments.of("f2r_pc_task_list", Map.of("open", List.of(), "done", List.of()), "idle"),
         Arguments.of("f2r_attendance_mark", Map.of("status", "review_required"), "input"),
+        Arguments.of("f2r_exam_assign", Map.of("status", "review_required"), "input"),
+        Arguments.of("f2r_assignment_status", Map.of("assignments", List.of(Map.of("targets", 3, "graded", 1))), "work"),
+        Arguments.of("f2r_assignment_status", Map.of("assignments", List.of(Map.of("targets", 3, "graded", 3))), "result"),
         Arguments.of("f2r_attendance_mark", Map.of("status", "ALREADY_RECORDED"), "idle"),
         Arguments.of("f2r_student_change", Map.of("status", "review_required", "kind", "STUDENT_CREATE"), "input"),
         Arguments.of("f2r_student_change", Map.of("status", "review_required", "kind", "STUDENT_UPDATE"), "idle"),

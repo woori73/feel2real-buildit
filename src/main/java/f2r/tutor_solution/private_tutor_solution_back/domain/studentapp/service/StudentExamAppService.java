@@ -24,6 +24,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
+import org.springframework.transaction.annotation.Isolation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -70,9 +72,12 @@ public class StudentExamAppService {
   private final EasyStudentRepository students;
   private final ObjectMapper objectMapper;
 
+  private final ExamAssignments versioned;
+
   public StudentExamAppService(StudentAppCodeService codes, StudentExamAssignmentRepository assignments,
       StudentExamResultRepository results, TestPrepService testPrep, TpExamRepository exams, TpQuestionRepository questions,
-      TpAttemptRepository attempts, EasyLessonRecordService lessonRecords, EasyStudentRepository students, ObjectMapper objectMapper) {
+      TpAttemptRepository attempts, EasyLessonRecordService lessonRecords, EasyStudentRepository students,
+      ObjectMapper objectMapper, ExamAssignments versioned) {
     this.codes = codes;
     this.assignments = assignments;
     this.results = results;
@@ -83,18 +88,24 @@ public class StudentExamAppService {
     this.lessonRecords = lessonRecords;
     this.students = students;
     this.objectMapper = objectMapper;
+    this.versioned = versioned;
   }
 
   /** kind: 시험 종류(NAESIN·TOEIC·PRACTICE·VOCAB·SAT). 앱이 종류에 맞는 시험·해설 화면을 고르는 데 쓴다. */
   public record AppExam(String examCode, String title, long questionCount, long attempts, Integer lastScore, Integer lastMax,
-      String lastSubmittedAt, Long inProgressAttemptId, String kind) {}
+      String lastSubmittedAt, Long inProgressAttemptId, String kind, Long assignmentId, boolean available) {
+    public AppExam(String examCode, String title, long questionCount, long attempts, Integer lastScore, Integer lastMax,
+        String lastSubmittedAt, Long inProgressAttemptId, String kind) {
+      this(examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind, null, true);
+    }
+  }
 
   public record AppResult(Long attemptId, String examCode, String examTitle, int attemptNo, String submittedAt,
       int durationSec, Integer score, Integer maxScore, int totalCount, int correctCount, String kind) {}
 
   public record AppMe(String studentName, List<AppExam> exams, List<AppResult> results) {}
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public AppMe me(AuthenticatedPrincipal p) {
     StudentAppCode code = session(p);
     List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId());
@@ -112,12 +123,29 @@ public class StudentExamAppService {
           last == null ? null : last.getScore(), last == null ? null : last.getMaxScore(),
           last == null ? null : str(last.getSubmittedAt()), inProgress, exam.get().getKind()));
     }
+    var pinned = versioned.forStudent(code.getBusinessId(), code.getStudentId());
+    for (var a : pinned) {
+      boolean done = "SUBMITTED".equals(a.status());
+      list.add(new AppExam(a.examCode(), a.title(), a.questionCount(), done ? 1 : 0, a.score(), a.maxScore(),
+          str(a.submittedAt()), "IN_PROGRESS".equals(a.status()) ? a.attemptId() : null, TestPrepService.KIND_NAESIN,
+          a.assignmentId(), a.available() && !done));
+    }
     String name = students.findById(code.getStudentId()).map(s -> s.getName()).orElse("");
     Map<String, String> kinds = new HashMap<>();
     for (StudentExamResult r : mine) {
       kinds.computeIfAbsent(r.getExamCode(), c -> exams.findByExamCode(c).map(TpExam::getKind).orElse(TestPrepService.KIND_NAESIN));
     }
-    return new AppMe(name, list, mine.stream().map(r -> view(r, kinds.get(r.getExamCode()))).toList());
+    List<AppResult> appResults = new ArrayList<>(mine.stream().map(r -> view(r, kinds.get(r.getExamCode()))).toList());
+    if (!pinned.isEmpty()) {
+      var pinnedIds = pinned.stream().map(ExamAssignments.StudentAssignment::assignmentId)
+          .collect(java.util.stream.Collectors.toSet());
+      testPrep.history(p, a -> pinnedIds.contains(a.getAssignmentId()) && "SUBMITTED".equals(a.getStatus()))
+          .forEach(a -> appResults.add(new AppResult(a.attemptId(), a.examCode(), a.examTitle(), 1, a.submittedAt(),
+              (int) Math.max(0, Duration.between(parseDate(a.startedAt()), parseDate(a.submittedAt())).getSeconds()),
+              a.totalScaled(), a.totalMax(), a.questionCount(), a.correctCount(), a.kind())));
+      appResults.sort(java.util.Comparator.comparing(r -> parseDate(r.submittedAt()), java.util.Comparator.reverseOrder()));
+    }
+    return new AppMe(name, list, appResults);
   }
 
   /** 배정된 시험만 시작한다. 풀던 응시가 있으면 이어서 푼다. */
@@ -133,36 +161,64 @@ public class StudentExamAppService {
     return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public AttemptView startAssigned(AuthenticatedPrincipal p, Long assignmentId) {
+    StudentAppCode code = session(p);
+    Long id = versioned.start(code.getBusinessId(), code.getStudentId(), assignmentId);
+    versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), id);
+    return testPrep.resume(p, id);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public AttemptView resume(AuthenticatedPrincipal p, Long attemptId) {
-    session(p);
+    finalizeExpiredForRead(p, attemptId);
     return testPrep.resume(p, attemptId);
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void saveAnswer(AuthenticatedPrincipal p, Long attemptId, SaveAnswerRequest req) {
-    session(p);
+    requireAssignmentTenant(p, attemptId);
     testPrep.saveAnswer(p, attemptId, req);
   }
 
   /** 채점하고 바로 응시 기록·학생부 채점 기록을 남긴다(같은 응시를 두 번 제출해도 기록은 한 번). */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Scorecard submit(AuthenticatedPrincipal p, Long attemptId, SubmitRequest req) {
-    session(p);
+    boolean assigned = requireAssignmentTenant(p, attemptId);
     Scorecard card = testPrep.submit(p, attemptId, req);
-    record(p, attemptId);
+    if (!assigned) record(p, attemptId);
     return card;
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ReviewView review(AuthenticatedPrincipal p, Long attemptId) {
-    session(p);
+    finalizeExpiredForRead(p, attemptId);
     return testPrep.review(p, attemptId);
   }
 
   /** 내 응시 목록(해설 화면의 '목록으로' 주소를 찾을 때 쓴다). */
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<AttemptSummary> history(AuthenticatedPrincipal p) {
-    session(p);
-    return testPrep.history(p);
+    StudentAppCode code = session(p);
+    versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), null);
+    return testPrep.history(p, a -> a.getAssignmentId() == null
+        || versioned.visibleToStudent(a.getAssignmentId(), code.getBusinessId(), code.getStudentId()));
+  }
+
+  private void finalizeExpiredForRead(AuthenticatedPrincipal p, Long attemptId) {
+    StudentAppCode code = session(p);
+    if (versioned.verifyAttemptBusiness(attemptId, p.userId(), code.getBusinessId())) {
+      versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), attemptId);
+    }
+  }
+
+  private boolean requireAssignmentTenant(AuthenticatedPrincipal p, Long attemptId) {
+    StudentAppCode code = session(p);
+    return versioned.verifyAttemptBusiness(attemptId, p.userId(), code.getBusinessId());
+  }
+
+  private static LocalDateTime parseDate(String value) {
+    return LocalDateTime.parse(value.replace(' ', 'T'));
   }
 
   StudentExamResult record(AuthenticatedPrincipal p, Long attemptId) {

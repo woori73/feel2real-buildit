@@ -45,6 +45,17 @@ public interface FileStorage {
   /** PDF 페이지들(page_01부터 순서대로) 저장. 반환값은 페이지 묶음의 식별자(local: 디렉터리 경로, s3: 객체 prefix). */
   String savePdfPages(Long userId, List<byte[]> pageJpegBytes) throws IOException;
 
+  /** 제작공장 결과 파일을 factory/{jobId}/{fileId}-{filename}에 보관한다. */
+  String saveFactoryFile(String jobId, String fileId, String filename, InputStream in, long size) throws IOException;
+
+  static String factoryKey(String jobId, String fileId, String filename) {
+    if (!jobId.matches("[a-f0-9-]{36}") || !fileId.matches("[a-f0-9-]{36}")
+        || !filename.matches("[a-zA-Z0-9가-힣._-]{1,180}")) {
+      throw new IllegalArgumentException("invalid factory file key");
+    }
+    return "factory/" + jobId + "/" + fileId + "-" + filename;
+  }
+
   /** UNKNOWN 타입 원본 그대로 저장 (재인코딩 안 함). */
   String saveRaw(Long userId, String filenameHint, InputStream in, long size) throws IOException;
 

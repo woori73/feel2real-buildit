@@ -43,7 +43,7 @@ class EasyRecoveryProfitExclusionTest {
     ledgerService = new EasyLedgerService(
         harness.txnRepository, harness.businessRepository, harness.accountRepository,
         harness.paymentRepository, harness.studentRepository,
-        harness.journalService, harness.correctionService);
+        harness.journalService, harness.correctionService, harness.importService);
   }
 
   private EasyImportRowInput bankRow(String date, String direction, Long amount,

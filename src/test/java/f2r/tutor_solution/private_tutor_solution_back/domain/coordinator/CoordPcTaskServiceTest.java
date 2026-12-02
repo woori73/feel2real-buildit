@@ -43,6 +43,7 @@ class CoordPcTaskServiceTest {
     CoordJobEventRepository events = mock(CoordJobEventRepository.class);
     when(jobs.save(any())).thenAnswer(i -> { CoordJob j = i.getArgument(0); store.put(j.getJobId(), j); return j; });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getRequestId().equals(i.getArgument(1))).findFirst());
     when(jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(anyLong(), anyString())).thenAnswer(i -> new ArrayList<>(store.values()));
@@ -144,6 +145,9 @@ class CoordPcTaskServiceTest {
         .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 3개").contains("AUTO-REVIEW-1")
         .contains("원장님께 검수 세션을 열어 달라고 하지 않는다").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
+    assertThat(w).contains("자체 점검").contains("유형별 문항 수").contains("중복 문항").contains("첫 쪽 안내 문구");
+    assertThat(w.indexOf("자체 점검")).isLessThan(w.indexOf("AUTO-REVIEW-1"));
+    assertThat(w).contains("한 줄씩 대조").contains("FIX 사유가 아니다");
   }
 
   @Test
@@ -426,6 +430,44 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given Wiki 자동 저장을 끈 원장 when 작업을 맡기고 claim then 저장 전에 원장님 동의를 받으라고 안내한다")
+  void autoSaveOffAsksBeforeWikiSave() {
+    // given
+    var settings = mock(CodiSettingsService.class);
+    org.mockito.Mockito.when(settings.wikiAutoSave(ADMIN.userId())).thenReturn(false);
+    service.setSettings(settings);
+    String id = queued();
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "MAKER-1").get("workInstructions");
+
+    // then
+    assertThat(w).contains("원장님 동의 후 내신 Wiki 저장").contains("summary를 보여 주고 동의를 받은 뒤 저장")
+        .doesNotContain("묻지 않고 바로 내신 Wiki에 저장");
+  }
+
+  @Test
+  @DisplayName("given 기본(자동 저장 켜짐) 원장 when 작업을 맡기고 claim then 검수 통과 뒤 묻지 않고 Wiki에 저장하고, 게시는 따로 승인")
+  void autoSaveOnSavesWithoutAsking() {
+    // given
+    var settings = mock(CodiSettingsService.class);
+    org.mockito.Mockito.when(settings.wikiAutoSave(ADMIN.userId())).thenReturn(true);
+    service.setSettings(settings);
+    String id = queued();
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "MAKER-1").get("workInstructions");
+
+    // then
+    assertThat(w).contains("묻지 않고 바로 내신 Wiki에 저장").contains("confirm_token을 붙여 바로 다시 호출")
+        .contains("게시는 원장님이 따로 승인").doesNotContain("원장님 동의 후 내신 Wiki 저장");
+    assertThat(w.indexOf("AUTO-REVIEW-1")).isLessThan(w.indexOf("묻지 않고 바로 내신 Wiki에 저장"));
+    assertThat(w).contains("f2r_pc_task_upload_begin", "f2r_pc_task_finish");
+    assertThat(w.indexOf("save_generated_test")).isLessThan(w.indexOf("f2r_pc_task_upload_begin"));
+    assertThat(w.indexOf("f2r_pc_task_upload_begin")).isLessThan(w.indexOf("f2r_pc_task_finish"));
+  }
+
+  @Test
   @DisplayName("given 검수받는 작업 when 지시서를 받음 then 검수 절차(확인 항목 다섯 개·필요한 검수 3곳)가 서버 값으로 함께 내려오고 briefHash는 그대로다")
   void briefCarriesReviewInstructions() {
     // given
@@ -438,6 +480,8 @@ class CoordPcTaskServiceTest {
     String r = (String) out.get("reviewInstructions");
     assertThat(r).startsWith("[검수]").contains("get_final_context").contains("확인 항목 5개").contains("검수 세션 3곳").contains("f2r_pc_task_review");
     for (String c : CoordPcTaskService.REVIEW_CHECKS) assertThat(r).contains("- " + c + ": " + CoordPcTaskService.CHECK_LABEL.get(c));
+    assertThat(r).contains(CoordPcTaskService.STEM_RULE);
+    assertThat((String) out.get("briefMarkdown")).doesNotContain(CoordPcTaskService.STEM_RULE);
     assertThat(out.get("briefHash")).isEqualTo(CoordPcTaskService.briefHash((String) out.get("briefMarkdown")));
   }
 

@@ -23,7 +23,7 @@ UI는 클로드 앱 그대로(새 화면 없음). 서버는 Claude API를 부르
 | `f2r_lecture_request` (인강 맡기기) | concept, lengthSec(20~600), style(슬라이드+내레이션 / 캐릭터 등), source(문제제작 jobId·내신 Wiki 자료 선택), voice, deliverTo? → 인강 작업 생성(`CONTI`) |
 | `f2r_lecture_conti_save` (콘티 저장) | jobId, scenes[{no, sec, screen(화면·슬라이드), narration, visual(영상 연출·프롬프트), asset?}] → 새 버전 저장. 합계 시간·장면 수 검사 |
 | `f2r_lecture_conti_read` (콘티 보기) | 최신·이전 버전, 버전 간 차이 |
-| `f2r_lecture_approve` (콘티 승인·렌더 맡기기) | 1차 호출: **예상 요금·크레딧·예상 소요시간 summary + confirm_token** → 원장 동의 → 같은 값+토큰으로 `APPROVED`(대기열) |
+| `f2r_lecture_order` (콘티 승인·렌더 맡기기) | 1차 호출: **예상 요금·크레딧·예상 소요시간 summary + confirm_token** → 원장 동의 → 같은 값+토큰으로 `APPROVED`(대기열) |
 | `f2r_lecture_status` (인강 현황) | 상태·진행률·완성 링크 |
 | (GPU 작업자용) `f2r_lecture_claim` / `f2r_lecture_progress` / `f2r_lecture_finish` | 승인된 콘티 버전만 가져감 → 진행률 → 완성 파일 링크(`downloads`, feel2real 링크만)로 끝냄 → 메일 |
 

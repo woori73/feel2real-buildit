@@ -48,6 +48,7 @@ public class TestPrepService {
   public static final String TASK_SAT_SPR = "SAT_MATH_SPR";
   /** 내신 "~을 모두 고르면?" 문항. answerKey는 정답 기호를 쉼표로 잇는다(예: "B,D"). */
   public static final String TASK_NAESIN_MULTI = "NAESIN_MC5_MULTI";
+  static final int ASSIGNED_SUBMISSION_GRACE_SEC = 30;
 
   private static final List<String> PRACTICE_SECTION_ORDER =
       List.of("READING", "LISTENING", "WRITING", "SPEAKING", "RW", "MATH", "EN");
@@ -62,6 +63,8 @@ public class TestPrepService {
   private final TpAttemptAnswerRepository answerRepository;
   private final ObjectMapper objectMapper;
   private final NaesinAccessService naesinAccessService;
+
+  private final ExamVersions versions;
 
   @Transactional(readOnly = true)
   public List<ExamListItem> listExams(String kind) {
@@ -136,46 +139,84 @@ public class TestPrepService {
   @Transactional(readOnly = true)
   public AttemptView resume(AuthenticatedPrincipal principal, Long attemptId) {
     TpAttempt attempt = ownedAttempt(principal, attemptId);
-    TpExam exam = examRepository.findById(attempt.getExamId())
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
-    List<TpQuestion> questions = loadAttemptQuestions(attempt);
+    var version = versionOf(attempt);
+    TpExam exam = examOf(attempt, version);
+    List<RunQuestion> questions = version == null
+        ? loadAttemptQuestions(attempt, null).stream().map(this::toRunQuestion).toList()
+        : version.snapshot().questions().stream().map(q -> new RunQuestion(q.id(), q.section(), q.taskType(),
+            q.prompt(), q.body(), q.audioMode(), q.choices(), q.order(), Boolean.TRUE.equals(q.autoScore()),
+            null, q.choiceIds())).toList();
     Map<Long, String> saved = answerRepository.findByAttemptId(attemptId).stream()
         .filter(a -> a.getAnswerText() != null)
         .collect(Collectors.toMap(TpAttemptAnswer::getQuestionId, TpAttemptAnswer::getAnswerText, (x, y) -> y));
-    long remaining = Math.max(0, Duration.between(LocalDateTime.now(), attempt.getDeadlineAt()).getSeconds());
+    Duration timeLeft = Duration.between(now(attempt), attempt.getDeadlineAt());
+    long remaining = Math.max(0, timeLeft.toSeconds() + (version != null && timeLeft.getNano() != 0 ? 1 : 0));
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
         attempt.getStatus(), ISO.format(attempt.getDeadlineAt()), remaining,
-        questions.stream().map(this::toRunQuestion).toList(), saved, disclaimerFor(exam.getKind()));
+        questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
+        version == null ? null : runImages(version),
+        version == null ? null : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
   }
 
   @Transactional
   public void saveAnswer(AuthenticatedPrincipal principal, Long attemptId, SaveAnswerRequest req) {
-    TpAttempt attempt = ownedAttempt(principal, attemptId);
+    TpAttempt attempt = ownedAttempt(principal, attemptId, true);
     requireInProgress(attempt);
-    requireQuestionInAttempt(attempt, req.questionId());
+    if (assignedDeadlineReached(attempt, now(attempt))) {
+      throw new ResponseStatusException(HttpStatus.GONE, "시험 시간이 끝나 답안을 저장할 수 없습니다.");
+    }
+    requireQuestionInAttempt(loadAttemptQuestions(attempt, versionOf(attempt)).stream()
+        .map(TpQuestion::getQuestionId).collect(Collectors.toSet()), req.questionId());
     validateAnswerSize(req.answerText());
     upsertAnswer(attemptId, req.questionId(), req.answerText(), null);
   }
 
   @Transactional
   public Scorecard submit(AuthenticatedPrincipal principal, Long attemptId, SubmitRequest req) {
-    TpAttempt attempt = ownedAttempt(principal, attemptId);
-    if ("SUBMITTED".equals(attempt.getStatus())) {
-      return toScorecard(attempt, examOf(attempt));
+    TpAttempt attempt = ownedAttempt(principal, attemptId, true);
+    LocalDateTime now = now(attempt);
+    // Replays return the stored result, including an attempt already finalized by a reader.
+    boolean submitted = "SUBMITTED".equals(attempt.getStatus());
+    boolean deadlineReached = assignedDeadlineReached(attempt, now);
+    if (!submitted) {
+      requireInProgress(attempt);
+      if (deadlineReached && !now.isBefore(attempt.getDeadlineAt().plusSeconds(ASSIGNED_SUBMISSION_GRACE_SEC))) {
+        throw new ResponseStatusException(HttpStatus.GONE, "제출 유예 시간이 끝났습니다. 응시 결과에서 확인해 주세요.");
+      }
     }
-    requireInProgress(attempt);
-    LocalDateTime now = LocalDateTime.now();
+    var version = versionOf(attempt);
+    TpExam exam = examOf(attempt, version);
+    if (!submitted) {
+      // The grace period lets a delayed submit finalize saved answers; it does not reopen editing.
+      attempt = grade(attempt, exam, version, deadlineReached ? null : req, now);
+    }
+    return toScorecard(attempt, exam, version);
+  }
+
+  void finalizeExpiredAssignment(Long attemptId, LocalDateTime cutoff) {
+    var attempt = attemptRepository.findForUpdate(attemptId).orElse(null);
+    if (attempt == null || attempt.getAssignmentId() == null || !"IN_PROGRESS".equals(attempt.getStatus())
+        || attempt.getDeadlineAt().isAfter(cutoff)) return;
+    var version = versionOf(attempt);
+    grade(attempt, examOf(attempt, version), version, null, attempt.getDeadlineAt());
+  }
+
+  private TpAttempt grade(TpAttempt attempt, TpExam exam, ExamVersions.Version version, SubmitRequest req, LocalDateTime now) {
+    Long attemptId = attempt.getAttemptId();
+    List<TpQuestion> questions = loadAttemptQuestions(attempt, version);
+    Set<Long> questionIds = questions.stream().map(TpQuestion::getQuestionId).collect(Collectors.toSet());
+    Map<Long, ExamVersions.Question> frozen = version == null ? Map.of() : version.snapshot().questions().stream()
+        .collect(Collectors.toMap(ExamVersions.Question::id, q -> q));
 
     if (req != null && req.answers() != null) {
       for (SaveAnswerRequest a : req.answers()) {
         if (a.questionId() == null) continue;
-        requireQuestionInAttempt(attempt, a.questionId());
+        requireQuestionInAttempt(questionIds, a.questionId());
         validateAnswerSize(a.answerText());
         upsertAnswer(attemptId, a.questionId(), a.answerText(), null);
       }
     }
 
-    List<TpQuestion> questions = loadAttemptQuestions(attempt);
     Map<Long, TpAttemptAnswer> answers = answerRepository.findByAttemptId(attemptId).stream()
         .collect(Collectors.toMap(TpAttemptAnswer::getQuestionId, x -> x, (a, b) -> b));
 
@@ -188,7 +229,9 @@ public class TestPrepService {
       agg[4] += pts;
       TpAttemptAnswer ans = answers.get(q.getQuestionId());
       if (Boolean.TRUE.equals(q.getAutoScore())) {
-        boolean correct = ans != null && isCorrect(q, ans.getAnswerText());
+        String answer = ans == null ? null : ans.getAnswerText();
+        if (frozen.containsKey(q.getQuestionId())) answer = frozen.get(q.getQuestionId()).answerLetters(answer);
+        boolean correct = isCorrect(q, answer);
         if (ans == null) {
           upsertAnswer(attemptId, q.getQuestionId(), null, false);
         } else {
@@ -204,7 +247,7 @@ public class TestPrepService {
       }
     }
 
-    String kind = examOf(attempt).getKind();
+    String kind = exam.getKind();
     boolean sat = KIND_SAT.equals(kind);
     boolean naesin = KIND_NAESIN.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
@@ -248,8 +291,7 @@ public class TestPrepService {
     try {
       attempt.setSectionScoresJson(objectMapper.writeValueAsString(sections));
     } catch (Exception ignored) {}
-    attempt = attemptRepository.save(attempt);
-    return toScorecard(attempt, examOf(attempt));
+    return attemptRepository.save(attempt);
   }
 
   @Transactional(readOnly = true)
@@ -258,33 +300,48 @@ public class TestPrepService {
     if (!"SUBMITTED".equals(attempt.getStatus())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attempt is not submitted yet");
     }
-    TpExam exam = examOf(attempt);
-    List<TpQuestion> questions = loadAttemptQuestions(attempt);
+    var version = versionOf(attempt);
+    TpExam exam = examOf(attempt, version);
+    List<TpQuestion> questions = loadAttemptQuestions(attempt, version);
+    Map<Long, ExamVersions.Question> frozen = version == null ? Map.of() : version.snapshot().questions().stream()
+        .collect(Collectors.toMap(ExamVersions.Question::id, q -> q));
     Map<Long, TpAttemptAnswer> answers = answerRepository.findByAttemptId(attemptId).stream()
         .collect(Collectors.toMap(TpAttemptAnswer::getQuestionId, x -> x, (a, b) -> b));
+    Map<Long, Integer> marks = version == null ? Map.of() : versions.marks(attemptId);
     List<ReviewItem> items = questions.stream().map(q -> {
       TpAttemptAnswer ans = answers.get(q.getQuestionId());
       String your = ans == null ? null : displayableAnswer(q, ans.getAnswerText());
+      if (frozen.containsKey(q.getQuestionId())) your = frozen.get(q.getQuestionId()).answerLetters(your);
+      Integer awarded = marks.get(q.getQuestionId());
+      Boolean correct = ans == null ? null : ans.getIsCorrect();
+      if (awarded != null && Boolean.TRUE.equals(q.getAutoScore())) correct = awarded > 0;
       return new ReviewItem(q.getQuestionId(), q.getSection(), q.getTaskType(), q.getPrompt(), q.getBodyText(),
           q.getAudioMode(), parseChoices(q.getChoicesJson()), your,
           Boolean.TRUE.equals(q.getAutoScore()) ? q.getAnswerKey() : null,
-          ans == null ? null : ans.getIsCorrect(), Boolean.TRUE.equals(q.getAutoScore()),
-          q.getExplanation(), q.getOrderNo(), q.getKoHelpJson(), q.getPoints());
+          correct, Boolean.TRUE.equals(q.getAutoScore()),
+          q.getExplanation(), q.getOrderNo(), q.getKoHelpJson(), q.getPoints(), awarded);
     }).toList();
     return new ReviewView(attempt.getAttemptId(), exam.getTitle(), exam.getKind(),
         attempt.getSubmittedAt() == null ? null : ISO.format(attempt.getSubmittedAt()),
         Boolean.TRUE.equals(attempt.getOvertime()),
         attempt.getOverallBand() == null ? null : attempt.getOverallBand().doubleValue(),
         attempt.getAutoAccuracy() == null ? null : attempt.getAutoAccuracy().doubleValue(),
-        readSectionScores(attempt), items, disclaimerFor(exam.getKind()), totalScaled(readSectionScores(attempt)),
-        totalMax(readSectionScores(attempt)));
+        readSectionScores(attempt), items, disclaimerFor(exam.getKind()), effectiveScore(attempt),
+        totalMax(readSectionScores(attempt)), version == null ? null : version.hash(),
+        version == null ? null : version.snapshot().images());
   }
 
   @Transactional(readOnly = true)
   public List<AttemptSummary> history(AuthenticatedPrincipal principal) {
-    return attemptRepository.findByUserIdOrderByStartedAtDesc(principal.userId()).stream().map(a -> {
-      TpExam exam = examRepository.findById(a.getExamId()).orElse(null);
-      int count = a.getQuestionIdsJson() == null && exam != null
+    return history(principal, a -> a.getAssignmentId() == null);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AttemptSummary> history(AuthenticatedPrincipal principal, java.util.function.Predicate<TpAttempt> filter) {
+    return attemptRepository.findByUserIdOrderByStartedAtDesc(principal.userId()).stream().filter(filter).map(a -> {
+      var version = versionOf(a);
+      TpExam exam = version == null ? examRepository.findById(a.getExamId()).orElse(null) : examOf(a, version);
+      int count = version != null ? version.snapshot().questions().size() : a.getQuestionIdsJson() == null && exam != null
           ? (int) questionRepository.countByExamId(a.getExamId())
           : loadAttemptQuestionIds(a).size();
       List<SectionScore> sections = readSectionScores(a);
@@ -296,7 +353,7 @@ public class TestPrepService {
           a.getSubmittedAt() == null ? null : ISO.format(a.getSubmittedAt()),
           a.getOverallBand() == null ? null : a.getOverallBand().doubleValue(),
           a.getAutoAccuracy() == null ? null : a.getAutoAccuracy().doubleValue(),
-          count, totalScaled(sections), totalMax(sections), correctCount(sections), autoCount(sections));
+          count, effectiveScore(a), totalMax(sections), correctCount(sections), autoCount(sections));
     }).toList();
   }
 
@@ -360,11 +417,18 @@ public class TestPrepService {
   }
 
   private TpAttempt ownedAttempt(AuthenticatedPrincipal principal, Long attemptId) {
-    TpAttempt attempt = attemptRepository.findById(attemptId)
+    return ownedAttempt(principal, attemptId, false);
+  }
+
+  private TpAttempt ownedAttempt(AuthenticatedPrincipal principal, Long attemptId, boolean write) {
+    // Assigned attempts are written under a current-read lock. No read-before-lock may
+    // populate Hibernate's first-level cache with a stale status.
+    boolean app = "STUDENT_APP".equals(principal.role());
+    TpAttempt attempt = (write && app ? attemptRepository.findForUpdate(attemptId) : attemptRepository.findById(attemptId))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "attempt not found"));
     boolean owner = attempt.getUserId().equals(principal.userId());
     boolean admin = "ADMIN".equals(principal.role());
-    if (!owner && !admin) {
+    if ((!owner && !admin) || (attempt.getAssignmentId() != null && (!app || !owner))) {
       // 타인의 attempt는 존재 자체를 노출하지 않는다.
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "attempt not found");
     }
@@ -377,7 +441,34 @@ public class TestPrepService {
     }
   }
 
-  private TpExam examOf(TpAttempt attempt) {
+  private static boolean assignedDeadlineReached(TpAttempt attempt, LocalDateTime now) {
+    return attempt.getAssignmentId() != null && !now.isBefore(attempt.getDeadlineAt());
+  }
+
+  private ExamVersions.Version versionOf(TpAttempt attempt) {
+    return attempt.getExamVersionId() == null ? null : versions.get(attempt.getExamVersionId());
+  }
+
+  private static Map<String, String> runImages(ExamVersions.Version version) {
+    Map<String, String> images = new HashMap<>();
+    for (ExamVersions.Question q : version.snapshot().questions()) {
+      var fields = new ArrayList<>(q.choices());
+      fields.add(q.prompt());
+      fields.add(q.body());
+      for (String field : fields) {
+        if (field != null) ExamVersions.IMAGE.matcher(field).results()
+            .forEach(m -> images.put(m.group(1), version.snapshot().images().get(m.group(1))));
+      }
+    }
+    return images;
+  }
+
+  private static LocalDateTime now(TpAttempt attempt) {
+    return attempt.getAssignmentId() == null ? LocalDateTime.now() : LocalDateTime.now(ExamVersions.KST);
+  }
+
+  private TpExam examOf(TpAttempt attempt, ExamVersions.Version version) {
+    if (version != null) return version.snapshot().asExam(attempt.getExamId());
     return examRepository.findById(attempt.getExamId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
   }
@@ -394,15 +485,16 @@ public class TestPrepService {
     }
   }
 
-  private List<TpQuestion> loadAttemptQuestions(TpAttempt attempt) {
+  private List<TpQuestion> loadAttemptQuestions(TpAttempt attempt, ExamVersions.Version version) {
+    if (version != null) return versions.questions(version);
     List<TpQuestion> all = questionRepository.findByExamIdOrderByOrderNoAsc(attempt.getExamId());
     if (attempt.getQuestionIdsJson() == null) return all;
     Set<Long> ids = new HashSet<>(loadAttemptQuestionIds(attempt));
     return all.stream().filter(q -> ids.contains(q.getQuestionId())).toList();
   }
 
-  private void requireQuestionInAttempt(TpAttempt attempt, Long questionId) {
-    if (questionId == null || !loadAttemptQuestionIds(attempt).contains(questionId)) {
+  private void requireQuestionInAttempt(Set<Long> ids, Long questionId) {
+    if (questionId == null || !ids.contains(questionId)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question is not part of this attempt");
     }
   }
@@ -472,22 +564,34 @@ public class TestPrepService {
   }
 
   private List<SectionScore> readSectionScores(TpAttempt attempt) {
-    if (attempt.getSectionScoresJson() == null) return List.of();
+    return readSectionScores(attempt.getSectionScoresJson());
+  }
+
+  Integer scoreFromSections(String json) {
+    return totalScaled(readSectionScores(json));
+  }
+
+  private List<SectionScore> readSectionScores(String json) {
+    if (json == null) return List.of();
     try {
-      return objectMapper.readValue(attempt.getSectionScoresJson(), new TypeReference<List<SectionScore>>() {});
+      return objectMapper.readValue(json, new TypeReference<List<SectionScore>>() {});
     } catch (Exception e) {
       return List.of();
     }
   }
 
-  private Scorecard toScorecard(TpAttempt attempt, TpExam exam) {
+  Integer effectiveScore(TpAttempt attempt) {
+    return attempt.getTeacherScore() == null ? totalScaled(readSectionScores(attempt)) : attempt.getTeacherScore();
+  }
+
+  private Scorecard toScorecard(TpAttempt attempt, TpExam exam, ExamVersions.Version version) {
     return new Scorecard(attempt.getAttemptId(), exam.getTitle(),
         attempt.getSubmittedAt() == null ? null : ISO.format(attempt.getSubmittedAt()),
         Boolean.TRUE.equals(attempt.getOvertime()),
         attempt.getOverallBand() == null ? null : attempt.getOverallBand().doubleValue(),
         attempt.getAutoAccuracy() == null ? null : attempt.getAutoAccuracy().doubleValue(),
         readSectionScores(attempt), disclaimerFor(exam.getKind()), exam.getKind(),
-        totalScaled(readSectionScores(attempt)), totalMax(readSectionScores(attempt)));
+        effectiveScore(attempt), totalMax(readSectionScores(attempt)), version == null ? null : version.hash());
   }
 
   private Set<Long> wrongQuestionIds(Long userId) {

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -81,7 +82,7 @@ class FactoryExamUploaderTest {
     when(jdbc.queryForObject(contains("SELECT exam_id"), eq(Long.class), any(Object[].class))).thenReturn(77L);
 
     // when
-    FactoryExamUploader.Pack pack = new FactoryExamUploader(jdbc).upload(file(), "admin");
+    FactoryExamUploader.Pack pack = new FactoryExamUploader(jdbc, mock(ExamVersions.class)).upload(file(), "admin");
 
     // then
     assertThat(pack.questions()).hasSize(2);
@@ -95,7 +96,7 @@ class FactoryExamUploaderTest {
     // given
     JdbcTemplate jdbc = mock(JdbcTemplate.class);
     when(jdbc.queryForObject(contains("COUNT"), eq(Integer.class), any(Object[].class))).thenReturn(1);
-    FactoryExamUploader uploader = new FactoryExamUploader(jdbc);
+    FactoryExamUploader uploader = new FactoryExamUploader(jdbc, mock(ExamVersions.class));
 
     // when & then
     assertThatThrownBy(() -> uploader.upload(file(), "admin")).isInstanceOf(IllegalStateException.class).hasMessageContaining("이미");

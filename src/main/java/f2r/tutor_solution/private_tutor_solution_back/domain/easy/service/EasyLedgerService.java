@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +49,7 @@ public class EasyLedgerService {
   private final EasyStudentRepository studentRepository;
   private final EasyJournalService journalService;
   private final EasyCorrectionService correctionService;
+  private final EasyImportService importService;
 
   /** 월 대시보드 — businessId null이면 전체 합산. */
   public EasyDashboardResponse summary(Long businessId, YearMonth month) {
@@ -226,6 +228,28 @@ public class EasyLedgerService {
     EasyTxnDirection direction = requireDirection(request.direction());
     long amount = requireNonNegative(request.amount(), "금액");
     String before = EasyTxnSnapshot.of(txn);
+    String sourceKind = normalizeSourceKind(request.sourceKind());
+    String sourceRef = request.sourceRef();
+    String fingerprint = EasyFingerprint.of(business.getBusinessId(), occurredOn, direction.name(),
+        amount, request.counterparty(), request.description(), request.payMethod());
+    if (sourceKind == null && sourceRef == null) {
+      sourceKind = txn.getSourceKind();
+      sourceRef = txn.getSourceRef();
+      if (Objects.equals(business.getBusinessId(), txn.getBusiness().getBusinessId())) {
+        if (hasText(sourceKind) && !"MANUAL".equalsIgnoreCase(sourceKind) && hasText(sourceRef)) {
+          if (hasText(txn.getFingerprint())) {
+            fingerprint = txn.getFingerprint();
+          }
+        } else {
+          var original = importService.findImportedSource(txn).orElse(null);
+          if (original != null) {
+            sourceKind = original.kind();
+            sourceRef = original.reference();
+            fingerprint = original.fingerprint();
+          }
+        }
+      }
+    }
     txn.update(
         business,
         occurredOn,
@@ -241,11 +265,9 @@ public class EasyLedgerService {
         optionalNonNegative(request.supplyAmount(), "공급가액"),
         optionalNonNegative(request.vatAmount(), "부가세"),
         parseEvidence(request.evidenceType()),
-        normalizeSourceKind(request.sourceKind()),
-        request.sourceRef(),
-        EasyFingerprint.of(
-            business.getBusinessId(), occurredOn, direction.name(), amount,
-            request.counterparty(), request.description(), request.payMethod()),
+        sourceKind,
+        sourceRef,
+        fingerprint,
         parseEvidenceReview(request.evidenceReview()),
         parseWithholdingReview(request.withholdingReview()),
         txn.isReversal() ? Boolean.TRUE : null);
@@ -271,10 +293,21 @@ public class EasyLedgerService {
           + " 거래에는 " + tax + "을(를) 지정할 수 없습니다.");
     }
     String before = EasyTxnSnapshot.of(txn);
+    boolean wasExcluded = excludesProfit(txn.getTaxClassification(), txn);
     txn.assignTaxClassification(tax);
     correctionService.record(txn.getBusiness(), txn, "TAX_CLASS", before,
         EasyTxnSnapshot.of(txn), "admin");
+    // 손익 제외 여부가 바뀌면 분개도 따라간다: 개인지출로 바꾸면 기존 분개를 취소(void), 되돌리면 다시 분개.
+    // 금액·출처는 그대로라 그 밖의 세무구분 변경은 재분개하지 않는다. 원장 지적 2026-12-02(분개된 11/1 55만 원 개인지출이 손익에 남음).
+    // REVIEW_REQUIRED(미확정)로 되돌릴 때는 자동 분개 금지 원칙에 따라 분개를 건드리지 않는다.
+    if (wasExcluded != excludesProfit(tax, txn) && tax != EasyTaxClassification.REVIEW_REQUIRED) {
+      journalService.repost(txn);
+    }
     return EasyTxnResponse.from(txn);
+  }
+
+  private static boolean excludesProfit(EasyTaxClassification tax, EasyTransaction txn) {
+    return tax != null && tax.excludesProfit(txn.getDirection());
   }
 
   private EasyTaxClassification parseTaxClassification(String value) {

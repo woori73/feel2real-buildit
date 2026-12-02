@@ -49,4 +49,17 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
       + " and not exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
   List<Object[]> unpostedSummary(@Param("bid") Long businessId, @Param("from") LocalDate from,
       @Param("to") LocalDate to, @Param("posted") EasyJournalStatus posted);
+
+  /**
+   * 파일·자료 가져오기로 넣은 카드 사용(지출) 거래의 마지막 저장 시각과 마지막 거래일.
+   * 수집 상태 점검이 「직접 로그인 수집」 기록이 없을 때 쓴다(원장이 카드사 파일을 내려받아 넣는 경우).
+   */
+  @org.springframework.data.jpa.repository.Query("""
+      select max(t.createdAt), max(t.occurredOn) from EasyTransaction t
+      where t.business.businessId = :businessId
+        and t.direction = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection.EXPENSE
+        and t.evidenceType = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType.CREDIT_CARD
+        and t.sourceKind is not null and upper(t.sourceKind) <> 'MANUAL'
+      """)
+  List<Object[]> latestImportedCardPurchase(@org.springframework.data.repository.query.Param("businessId") Long businessId);
 }

@@ -25,6 +25,12 @@ public class FactoryResultMailer {
 
   public Map<String, Object> deliver(Long userId, String deliverTo, String title, String summary,
       List<Map<String, String>> downloads) {
+    return deliver(userId, deliverTo, title, summary, downloads, "문제제작");
+  }
+
+  /** kindLabel: 메일 제목·본문에 쓸 종류(문제제작·인강 등). 2026-12-02 인강 완료 메일을 위해 추가. */
+  public Map<String, Object> deliver(Long userId, String deliverTo, String title, String summary,
+      List<Map<String, String>> downloads, String kindLabel) {
     Map<String, Object> out = new LinkedHashMap<>();
     String to = deliverTo == null || deliverTo.isBlank()
         ? users.findById(userId).map(u -> u.getEmail()).orElse(null) : deliverTo;
@@ -33,15 +39,18 @@ public class FactoryResultMailer {
       out.put("reason", "받을 이메일이 없습니다(계정 이메일 미등록).");
       return out;
     }
-    StringBuilder text = new StringBuilder("요청하신 문제제작이 끝났습니다.\n\n").append(title).append("\n\n")
+    StringBuilder text = new StringBuilder("요청하신 " + kindLabel + "이 끝났습니다.\n\n").append(title).append("\n\n")
         .append(summary).append("\n");
     if (!downloads.isEmpty()) {
       text.append("\n내려받기:\n");
       for (var d : downloads) text.append("- ").append(d.get("label")).append(": ").append(d.get("url")).append("\n");
     }
-    text.append("\n제작 현황판: https://feel2real.co.kr/dashboard/factory\n");
+    // 제작 현황판 링크는 문제제작 메일에만(인강 등 다른 종류 메일에는 넣지 않는다 — 차원연산4 검수 2026-12-02).
+    if (!"인강".equals(kindLabel)) {
+      text.append("\n제작 현황판: https://feel2real.co.kr/dashboard/factory\n");
+    }
     try {
-      mail.sendNotice(to, "[F2R] 문제제작 완료 — " + title, text.toString());
+      mail.sendNotice(to, "[F2R] " + kindLabel + " 완료 — " + title, text.toString());
       out.put("emailed", true);
       out.put("to", masked(to));
     } catch (RuntimeException e) {

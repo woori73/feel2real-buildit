@@ -56,8 +56,12 @@
     if (e.attempts) meta.push(e.attempts + '번 응시');
     if (e.lastScore != null) meta.push('최근 ' + NA.score(e.lastScore, e.lastMax));
     const label = e.inProgressAttemptId ? '이어서 풀기' : (e.attempts ? '다시 풀기' : '시험 보기');
+    const action = e.assignmentId && !e.available && !e.inProgressAttemptId
+      ? '<span class="na-meta">' + (e.attempts ? '제출 완료' : '응시 기간 외') + '</span>'
+      : '<button type="button" class="na-btn" data-start="' + NA.esc(e.examCode) + '" data-kind="' + NA.esc(e.kind || '')
+        + '" data-assignment="' + NA.esc(e.assignmentId || '') + '">' + label + '</button>';
     return '<li><b>' + NA.esc(e.title) + '</b><div class="na-row"><span class="na-meta">' + NA.esc(meta.join(' · ')) + '</span>'
-      + '<button type="button" class="na-btn" data-start="' + NA.esc(e.examCode) + '" data-kind="' + NA.esc(e.kind || '') + '">' + label + '</button></div></li>';
+      + action + '</div></li>';
   };
 
   NA.resultItem = function (r) {
@@ -104,7 +108,8 @@
   async function start(btn) {
     btn.disabled = true;
     try {
-      const a = await call('/api/naesintest/app/attempts', { method: 'POST', body: JSON.stringify({ examCode: btn.dataset.start }) });
+      const params = btn.dataset.assignment ? { assignmentId: Number(btn.dataset.assignment) } : { examCode: btn.dataset.start };
+      const a = await call('/api/naesintest/app/attempts', { method: 'POST', body: JSON.stringify(params) });
       location.href = NA.runUrl(a.kind || btn.dataset.kind, a.attemptId);
     } catch (e) { btn.disabled = false; status(e.message); }
   }

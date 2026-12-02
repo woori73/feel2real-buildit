@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
+public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   java.util.Optional<EasyStudent> findById(Long id);
   List<EasyStudent> findByNameOrderByStudentIdAsc(String name);
 

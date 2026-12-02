@@ -81,7 +81,18 @@ function chart(parent, rows, unit) {
 function ledger(data) {
   const parent = element("div");
   parent.append(element("p", [data.from, data.to].filter(Boolean).join(" ~ "), "muted"));
-  chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
+  const screen = data.dashboard;
+  if (screen) {
+    // 장부 화면(학원 장부 대시보드)과 같은 숫자를 먼저 보여 준다(원장 지적 2026-12-02).
+    parent.append(element("p", "장부 화면 기준 · " + text(screen.months), "muted"));
+    chart(parent, [["수입", screen.income], ["지출", screen.expense], ["손익", screen.profit]], "원");
+    const posted = section(parent, "분개 마친 금액");
+    facts(posted, [["수입", amount(data.revenue, "원")], ["지출", amount(data.expense, "원")],
+      ["순이익", amount(data.netIncome, "원")]]);
+    if (data.unposted?.message) posted.append(element("p", text(data.unposted.message), "notice"));
+  } else {
+    chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
+  }
   for (const [label, accounts] of [["주요 수입", data.topRevenue], ["주요 지출", data.topExpense]]) {
     table(section(parent, label), ["항목", "금액"], (accounts ?? []).slice(0, 5)
       .map((row) => [text(row.account), amount(row.amount, "원")]), "해당 항목 없음");
@@ -234,7 +245,49 @@ function homepage(data, extra) {
   return parent;
 }
 
+function assignmentDraft(data) {
+  const body = element("div");
+  const draft = data.summary || {};
+  body.append(element("p", text(draft.title)));
+  const students = Array.isArray(draft.maskedStudents) ? draft.maskedStudents.slice(0, 12).map(masked) : [];
+  if (students.length) body.append(element("p", students.join(" · "), "muted"));
+  if (draft.versionHash) body.append(element("p", "버전 " + text(draft.versionHash).slice(0, 8), "muted"));
+  if (data.status === "review_required") body.append(element("p", "배정할까요? 대화에서 확인해 주세요.", "notice"));
+  return body;
+}
+
+function assignmentStatus(data) {
+  const body = element("div");
+  if (!Array.isArray(data.assignments) || !data.assignments.length) {
+    body.append(element("p", "확정된 배정이 없습니다.", "muted"));
+    return body;
+  }
+  for (const row of data.assignments) {
+    const part = section(body, text(row.cohortLabel) + " · " + text(row.examTitle) + " v" + row.versionNo + " · #" + row.assignmentId);
+    facts(part, [
+      ["대상", amount(row.targets, "명")],
+      ["미응시", amount(row.notStarted, "명")],
+      ["응시 중", amount(row.inProgress, "명")],
+      ["제출", amount(row.submitted, "명")],
+      ["채점 완료", amount(row.graded, "명")],
+      ["정답률", amount(row.accuracy, "%")],
+      ["평균 점수", amount(row.averageScore, "점")]
+    ]);
+    if (Array.isArray(row.students)) {
+      const chips = element("ul", "", "assignment-chips");
+      for (const student of row.students.slice(0, 12)) {
+        chips.append(element("li", masked(student.maskedName) + " · " + amount(student.score, "점")));
+      }
+      part.append(chips);
+    }
+    addLink(part, "웹에서 자세히", row.linkUrl, "/dashboard/exam-assignments");
+  }
+  return body;
+}
+
 const cards = {
+  "exam-assign": ["시험 배정 초안", assignmentDraft],
+  "assignment-status": ["배정 현황", assignmentStatus],
   "ledger-summary": ["장부 요약", ledger],
   attendance: ["출결", attendance],
   "student-registration": ["학생 등록", studentRegistration],

@@ -87,6 +87,16 @@ public class S3FileStorage implements FileStorage {
   }
 
   @Override
+  public String saveFactoryFile(String jobId, String fileId, String filename, InputStream in, long size) {
+    String prefix = keyPrefix == null || keyPrefix.isBlank() ? "" : keyPrefix + "/";
+    String key = prefix + FileStorage.factoryKey(jobId, fileId, filename);
+    PutObjectRequest request = PutObjectRequest.builder().bucket(bucket).key(key)
+        .contentType("application/octet-stream").contentDisposition("attachment").build();
+    s3.putObject(request, RequestBody.fromInputStream(in, size));
+    return key;
+  }
+
+  @Override
   public String saveRaw(Long userId, String filenameHint, InputStream in, long size) throws IOException {
     String key = userPrefix(userId) + UUID.randomUUID() + "_" + sanitize(filenameHint);
     // S3 SDK는 InputStream + 길이 형태 RequestBody를 제공. 길이를 명시해야 chunked transfer가 안 일어난다.

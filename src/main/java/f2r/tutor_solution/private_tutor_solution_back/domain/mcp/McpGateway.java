@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFiles;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
@@ -41,6 +42,9 @@ public class McpGateway {
   /** begin_studio_upload가 발급하는 1회용 업로드 티켓(큰 파일을 base64 없이 원본 그대로 받는다). */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<McpStudioUploadTickets> uploadTickets;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<FactoryUploadTickets> factoryUploadTickets;
 
   /** 학생명단 원본(실명)이 있는 Studio 프로젝트. 일반 Studio 도구로는 어떤 scope로도 열지 않고 집계 도구만 허용한다. */
   static final String STUDENT_ROSTER_PROJECT = "student-roster";
@@ -88,6 +92,7 @@ public class McpGateway {
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
       Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
+      Map.entry("f2r_pc_task_upload_begin", "문제제작 — 결과 파일 올리기"),
       Map.entry("f2r_pc_task_stage", "문제제작 — 단계 보고"),
       Map.entry("f2r_pc_task_exam_submit", "문제제작 — 디지털 시험 묶음 제출"),
       Map.entry("f2r_pc_task_exam_read", "문제제작 — 시험 묶음 읽기(검수)"),
@@ -115,21 +120,26 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
-      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
+      "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
+      "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
+      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_finish",
+      "f2r_lecture_cancel", "f2r_exam_assign", "f2r_assignment_status", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
       "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_grading_save", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
+      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
-      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary");
+      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_assignment_status");
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
@@ -649,7 +659,8 @@ public class McpGateway {
         List.of("studentId", "summary")));
     out.add(tool("f2r_naesin_answer_key",
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
-            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없을 때 내신 Wiki 자료와 함께 대조에 씁니다.",
+            + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
+            + " 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의한 뒤 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
         Map.of("examCode", string(), "query", string()), List.of()));
     out.add(tool(ADMISSIONS_SEARCH,
         "입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"
@@ -696,7 +707,8 @@ public class McpGateway {
         "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 목소리 id, 없으면 기본),"
             + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
-            + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, 승인·요금 고지·렌더는 다음 단계에서 붙습니다. 지금은 관리자만.",
+            + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, f2r_lecture_order로 요금을 확인·승인하면 렌더 대기열에 오릅니다."
+            + " 관리자·학원 원장이 쓸 수 있습니다(학원 원장은 자기 학원 작업만).",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("concept", string()),
             Map.entry("lengthSec", integer(20, 600)), Map.entry("style", string()), Map.entry("voice", string()),
             Map.entry("source", Map.of("type", "object")), Map.entry("deliverTo", string())),
@@ -715,6 +727,29 @@ public class McpGateway {
     out.add(tool("f2r_lecture_status",
         "인강 현황: 상태(conti 등)·콘티 버전·목표 길이·(완료 시) 결과를 조회합니다.",
         Map.of("jobId", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_order",
+        "인강 콘티 승인: confirm_token 없이 부르면 예상 분량·요금(인강 분)·confirm_token을 돌려줍니다(아직 승인 안 함)."
+            + " 원장이 동의하면 같은 confirm_token으로 다시 불러 승인(approved·렌더 대기)합니다. 승인 뒤 콘티를 고치면 승인이 무효가 되어"
+            + " 다시 승인해야 합니다. 요금 숫자는 예상 원가 표시이며 실제 청구는 원장이 정한 요금제로 합니다.",
+        Map.of("jobId", string(), "confirm_token", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_claim",
+        "(렌더 작업자·F2R 관리자 전용) 승인된 인강을 가져갑니다(approved → running). worker는 이 기기 이름, session은 렌더 세션 이름."
+            + " 결과의 scenes(콘티)대로 렌더한 뒤 f2r_lecture_finish로 완성 링크·실제 길이를 남깁니다.",
+        Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_progress",
+        "(렌더 작업자·F2R 관리자 전용) 렌더 진행률 보고(기록만, 상태 안 바꿈). percent(0~100)·note.",
+        Map.of("jobId", string(), "percent", integer(0, 100), "note", string()), List.of("jobId")));
+    out.add(writeTool("f2r_lecture_finish",
+        "(렌더 작업자·F2R 관리자 전용) 렌더 완료/실패(running → completed/failed). DONE은 downloads(https://feel2real.co.kr/ 링크, 최대 10개)와"
+            + " actualSeconds(완성본 길이 초 1~86400)가 필요합니다. 완료 시 요청자 이메일(deliverTo·없으면 계정)로 링크를 보내고 사용량을 기록합니다."
+            + " outcome=FAILED면 summary에 사유만 남깁니다(요금 차감 없음).",
+        Map.of("jobId", string(), "outcome", string(), "summary", string(), "actualSeconds", integer(1, 86400),
+            "downloads", Map.of("type", "array", "items", Map.of("type", "object", "properties",
+                Map.of("label", string(), "url", string())))),
+        List.of("jobId", "summary")));
+    out.add(writeTool("f2r_lecture_cancel",
+        "인강 취소(소프트): 콘티·승인 상태의 인강만 취소합니다(cancelled). 렌더 중·완료된 인강은 취소하지 않습니다.",
+        Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
     out.add(tool("f2r_pc_task_list",
@@ -724,8 +759,13 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
             + " session은 이 제작 세션 이름(검수 세션과 달라야 함). 결과의 workInstructions를 그대로 따르세요(기출 형식·F2R 로고·"
-            + "다른 세션 3회 검수 → 원장님 알림 → Wiki 저장 → f2r_pc_task_finish).",
+            + "다른 세션 3회 검수 → Wiki 저장 → 파일 업로드 → f2r_pc_task_finish).",
         Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId", "worker")));
+    out.add(writeTool("f2r_pc_task_upload_begin",
+        "가져간 문제제작 작업의 완성 파일(PDF·HTML·HWPX·ZIP, 50 MiB 이하)을 F2R에 올릴 1회용 티켓을 발급합니다."
+            + " claim 응답의 upload_session을 사용하고, 티켓으로 올린 응답의 URL을 finish의 downloads에 넣으세요.",
+        Map.of("jobId", string(), "filename", string(), "label", string(), "upload_session", string()),
+        List.of("jobId", "filename", "upload_session")));
     out.add(tool("f2r_pc_task_brief",
         "제작 지시서(md)와 briefHash. 원장님 요청으로 서버가 만든 문서(요청·원장님 지시 원문·제작 기준·검수 체크리스트)입니다."
             + " 검수 세션은 검수 전에 반드시 이것을 끝까지 읽고 f2r_pc_task_review에 briefHash를 넣어야 합니다. 결과의 reviewInstructions(확인 항목·남기는 방법)를 그대로 따르세요.",
@@ -769,8 +809,20 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_cancel",
         "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
         Map.of("jobId", string()), List.of("jobId")));
+    out.add(writeTool("f2r_exam_assign",
+        "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
+            + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
+            + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
+            + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
+        Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
+            "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
+            "closesAt", string()), List.of("requestId", "examCode", "opensAt", "closesAt")));
+    out.add(tool("f2r_assignment_status",
+        "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
+            + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
+        Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
+        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
@@ -879,6 +931,10 @@ public class McpGateway {
 
   private Map<String, Object> string() {
     return Map.of("type", "string");
+  }
+
+  private Map<String, Object> positiveId() {
+    return Map.of("type", "integer", "minimum", 1);
   }
 
   private Map<String, Object> integer(int min, int max) {
@@ -1020,6 +1076,16 @@ public class McpGateway {
           case "f2r_lecture_conti_save" -> lectures.getObject().contiSave(identity.principal(), text(args, "jobId"), args);
           case "f2r_lecture_conti_read" -> lectures.getObject().contiRead(identity.principal(), text(args, "jobId"));
           case "f2r_lecture_status" -> lectures.getObject().status(identity.principal(), text(args, "jobId"));
+          case "f2r_lecture_order" -> lectures.getObject().approve(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
+          case "f2r_lecture_claim" -> lectures.getObject().claim(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("worker") ? text(args, "worker") : null,
+              args.hasNonNull("session") ? text(args, "session") : null);
+          case "f2r_lecture_progress" -> lectures.getObject().progress(identity.principal(), text(args, "jobId"),
+              args.hasNonNull("percent") ? args.get("percent").asInt() : null,
+              args.hasNonNull("note") ? text(args, "note") : null);
+          case "f2r_lecture_finish" -> lectures.getObject().finish(identity.principal(), text(args, "jobId"), args);
+          case "f2r_lecture_cancel" -> lectures.getObject().cancel(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_request" -> pcTasks.getObject().request(identity.principal(), identity.grantId(), args);
           case "f2r_pc_task_list" -> {
             Map<String, String> stages = new LinkedHashMap<>();
@@ -1029,7 +1095,22 @@ public class McpGateway {
             yield new McpCodiApps.Result(queue, Map.of("stages", stages));
           }
           case "f2r_pc_task_claim" -> pcTasks.getObject().claim(identity.principal(), text(args, "jobId"), text(args, "worker"),
-              text(args, "session"));
+              text(args, "session"), identity.grantId());
+          case "f2r_pc_task_upload_begin" -> {
+            String jobId = text(args, "jobId");
+            String claim = pcTasks.getObject().authorizeFactoryUpload(identity.principal(), jobId, identity.grantId(),
+                text(args, "upload_session"));
+            var upload = FactoryFiles.prepare(
+                jobId, claim, text(args, "filename"), text(args, "label"));
+            String ticket = factoryUploadTickets.getObject().issue(identity, upload);
+            String url = oauth.base() + FactoryUploadController.PATH;
+            String header = FactoryUploadController.TICKET_HEADER;
+            yield Map.of("upload_url", url, "ticket_header", header, "ticket", ticket,
+                "max_bytes", FactoryFiles.MAX_BYTES,
+                "expires_in_seconds", FactoryUploadTickets.TTL.toSeconds(),
+                "curl", "curl -sS -X POST '" + url + "' -H '" + header + ": " + ticket
+                    + "' -H 'Content-Type: application/octet-stream' --data-binary '@LOCAL_FILE'");
+          }
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_stage" -> pcTasks.getObject().stage(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_exam_submit" -> examPublisher.getObject().submit(identity.principal(), text(args, "jobId"), args);
@@ -1039,12 +1120,32 @@ public class McpGateway {
           case "f2r_pc_task_publish" -> factory.getObject().publishFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
           case "f2r_pc_task_cancel" -> pcTasks.getObject().cancel(identity.principal(), text(args, "jobId"));
+          case "f2r_exam_assign" -> {
+            List<Long> studentIds = new ArrayList<>();
+            args.path("studentIds").forEach(id -> {
+              if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() <= 0) {
+                throw new IllegalArgumentException("학생 ID는 양의 정수로 입력해 주세요.");
+              }
+              studentIds.add(id.asLong());
+            });
+            yield coord.requestExamAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
+                new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+                    bid, text(args, "examCode"), args.hasNonNull("classId") ? args.get("classId").asLong() : null,
+                    args.path("groupName").asString(null), studentIds,
+                    java.time.LocalDateTime.parse(text(args, "opensAt")), java.time.LocalDateTime.parse(text(args, "closesAt"))),
+                oauth.base());
+          }
+          case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
+              args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()));
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("reason") ? text(args, "reason") : null, oauth.base());
           default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
+      } catch (org.springframework.web.server.ResponseStatusException e) {
+        if ("f2r_pc_task_upload_begin".equals(name)) throw e;
+        return Map.of("error", e.getReason() == null ? "invalid_request" : e.getReason());
       } catch (IllegalArgumentException | IllegalStateException | java.time.format.DateTimeParseException e) {
         return Map.of("error", e.getMessage() == null ? "invalid_request" : e.getMessage());
       }

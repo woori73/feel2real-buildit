@@ -43,6 +43,9 @@
     const progress = (j.progress || []).map(p => '<li><b>' + esc(p.stageLabel) + '</b> <span class="pp-muted">' + esc(p.at.replace('T', ' ')) + '</span>' + (p.note ? '<p>' + esc(p.note) + '</p>' : '') + '</li>').join('');
     const prompts = (j.prompts || []).map((p, i) => '<div class="pf-prompt"><span class="pp-label">' + esc(p.label) + '</span><code id="prompt' + i + '">' + esc(p.text) + '</code>'
       + '<button type="button" class="pp-btn small" data-copy="prompt' + i + '">복사</button></div>').join('');
+    const files = (j.files || []).filter(file => /^\/factory\/files\/[a-f0-9-]{36}$/.test(file.path))
+      .map(file => '<li><a href="' + esc(file.path) + '" download>' + esc(file.label) + '</a>'
+        + (file.label === file.filename ? '' : ' <span class="pp-muted">' + esc(file.filename) + '</span>') + '</li>').join('');
     const pub = j.publish || {};
     let publish = '';
     if (j.stage === 'PUBLISH') {
@@ -66,6 +69,7 @@
       + (j.reviewed ? '<h3>검수 ' + j.reviewsPassed + '/' + j.reviewsRequired + '</h3>' + (reviews ? '<ul class="pf-log">' + reviews + '</ul>' : '<p class="pp-muted">아직 검수 기록이 없습니다.</p>') : '')
       + (progress ? '<h3>제작 세션 보고</h3><ul class="pf-log">' + progress + '</ul>' : '')
       + (j.result ? '<h3>올린 자료</h3><dl class="pf-dl">' + line('결과', esc(j.result.summary)) + line('저장 위치', esc(j.result.wikiRef)) + line('검수한 세션', (j.result.reviewedBy || []).map(esc).join(', ')) + '</dl>' : '')
+      + (files ? '<h3>다운로드</h3><ul class="pf-log">' + files + '</ul>' : '')
       + (j.error ? '<h3>실패 이유</h3><p>' + esc(j.error) + '</p>' : '')
       + PF.examPackage(j.examPackage, j.reviewsRequired)
       + publish

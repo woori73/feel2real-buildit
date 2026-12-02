@@ -8,8 +8,10 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCol
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionConnectionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionRawRecordRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionRunRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Site;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,7 +79,30 @@ public class EasyCollectionFreshnessService {
         : connectionRepository.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(businessId)) {
       snapshotOf(connection).ifPresent(snapshots::add);
     }
+    fileCardPurchase(businessId).ifPresent(snapshots::add);
     return evaluate(snapshots, today);
+  }
+
+  /** 파일로 넣은 카드 사용 거래(없으면 생략). 직접 로그인 수집 기록이 없어도 「한 번도 안 넣음」으로 보이지 않게 한다. */
+  private EasyTransactionRepository transactions;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setTransactions(EasyTransactionRepository transactions) {
+    this.transactions = transactions;
+  }
+
+  Optional<Snapshot> fileCardPurchase(Long businessId) {
+    if (transactions == null) {
+      return Optional.empty();
+    }
+    List<Object[]> rows = transactions.latestImportedCardPurchase(businessId);
+    if (rows.isEmpty() || rows.get(0) == null || rows.get(0)[0] == null) {
+      return Optional.empty();
+    }
+    LocalDateTime saved = (LocalDateTime) rows.get(0)[0];
+    LocalDate latest = (LocalDate) rows.get(0)[1];
+    // 연결의 lastSuccessAt과 같은 시계(서버 now)로 저장되므로 같은 방식으로 한국 날짜로 바꾼다.
+    return Optional.of(new Snapshot(Kind.CARD_PURCHASE.name(), "CARD_FILE", KstTime.toKst(saved).toLocalDate(), latest));
   }
 
   /** 오늘 한국 날짜 기준 점검. */
@@ -92,7 +117,10 @@ public class EasyCollectionFreshnessService {
         || !EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(latest.get().getAdapterCode())) {
       return Optional.empty();
     }
+    // 마지막 실행이 전부 중복(이미 넣은 자료를 다시 보냄)이면 그 실행에는 원본이 없다. 그래도 수집은 한 것이므로
+    // 연결의 가장 최근 원본에서 기관·자료 종류를 읽는다(원장 지적 2026-12-02: 신한·KB 카드를 넣었는데 「한 번도 안 넣음」).
     return rawRepository.findFirstByRun_RunIdOrderByRawIdAsc(latest.get().getRunId())
+        .or(() -> rawRepository.findFirstByConnection_ConnectionIdOrderByRawIdDesc(connection.getConnectionId()))
         .flatMap(raw -> readSiteAndDataset(raw.getRawPayload()))
         .map(pair -> new Snapshot(pair[1], pair[0],
             connection.getLastSuccessAt() == null ? null

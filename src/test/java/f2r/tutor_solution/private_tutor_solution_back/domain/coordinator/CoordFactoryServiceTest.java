@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,6 +51,7 @@ class CoordFactoryServiceTest {
     CoordJobEventRepository events = mock(CoordJobEventRepository.class);
     when(jobs.save(any())).thenAnswer(i -> { CoordJob j = i.getArgument(0); store.put(j.getJobId(), j); return j; });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getRequestId().equals(i.getArgument(1))).findFirst());
     when(jobs.findTop50ByUserIdAndKindOrderByCreatedAtAsc(anyLong(), anyString())).thenAnswer(i -> new ArrayList<>(store.values()));
@@ -77,7 +79,7 @@ class CoordFactoryServiceTest {
     });
     var questions = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository.class);
     when(questions.saveAll(any())).thenAnswer(i -> { i.<Iterable<f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpQuestion>>getArgument(0).forEach(questionStore::add); return List.of(); });
-    publisher = new FactoryExamPublisher(jobs, events, packages, exams, questions, "/naesin/singu-m2-2026-2/r01/q01.webp"::equals, clock);
+    publisher = new FactoryExamPublisher(jobs, events, packages, exams, questions, "/naesin/singu-m2-2026-2/r01/q01.webp"::equals, clock, mock(ExamVersions.class));
     uploader = mock(FactoryExamUploader.class);
     service = new CoordFactoryService(pcTasks, jobs, events, publisher, uploader, clock);
   }

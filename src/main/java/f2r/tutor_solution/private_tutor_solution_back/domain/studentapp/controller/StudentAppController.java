@@ -85,10 +85,13 @@ public class StudentAppController {
     return app.me(require(p));
   }
 
-  public record StartRequest(String examCode) {}
+  public record StartRequest(String examCode, Long assignmentId) {
+    public StartRequest(String examCode) { this(examCode, null); }
+  }
 
   @PostMapping("/attempts")
   public AttemptView start(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody StartRequest req) {
+    if (req != null && req.assignmentId() != null) return app.startAssigned(require(p), req.assignmentId());
     return app.start(require(p), req == null ? null : req.examCode());
   }
 

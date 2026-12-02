@@ -60,6 +60,13 @@ public class CoordJob {
   @Column(name = "plan_hash", nullable = false, length = 64)
   private String planHash;
 
+  @Column(name = "factory_upload_claim_hash", length = 64)
+  private String factoryUploadClaimHash;
+
+  void bindFactoryUpload(String claimHash) {
+    this.factoryUploadClaimHash = claimHash;
+  }
+
   @Column(name = "result_json", columnDefinition = "TEXT")
   private String resultJson;
 
