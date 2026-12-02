@@ -80,10 +80,11 @@ public class EasyCollectionFreshnessService {
       snapshotOf(connection).ifPresent(snapshots::add);
     }
     fileCardPurchase(businessId).ifPresent(snapshots::add);
+    fileBankAccount(businessId).ifPresent(snapshots::add);
     return evaluate(snapshots, today);
   }
 
-  /** 파일로 넣은 카드 사용 거래(없으면 생략). 직접 로그인 수집 기록이 없어도 「한 번도 안 넣음」으로 보이지 않게 한다. */
+  /** 장부에 들어온 카드·은행 거래(없으면 생략). 직접 로그인 수집 기록이 없어도 「한 번도 안 넣음」으로 보이지 않게 한다. */
   private EasyTransactionRepository transactions;
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -92,17 +93,24 @@ public class EasyCollectionFreshnessService {
   }
 
   Optional<Snapshot> fileCardPurchase(Long businessId) {
-    if (transactions == null) {
-      return Optional.empty();
-    }
-    List<Object[]> rows = transactions.latestImportedCardPurchase(businessId);
+    return transactions == null ? Optional.empty()
+        : ledgerSnapshot(Kind.CARD_PURCHASE, "CARD_FILE", transactions.latestImportedCardPurchase(businessId));
+  }
+
+  /** 장부에 들어온 은행 계좌 거래(파일·대화 입력 포함). */
+  Optional<Snapshot> fileBankAccount(Long businessId) {
+    return transactions == null ? Optional.empty()
+        : ledgerSnapshot(Kind.BANK_ACCOUNT, "BANK_FILE", transactions.latestImportedBankAccount(businessId));
+  }
+
+  private static Optional<Snapshot> ledgerSnapshot(Kind kind, String siteCode, List<Object[]> rows) {
     if (rows.isEmpty() || rows.get(0) == null || rows.get(0)[0] == null) {
       return Optional.empty();
     }
     LocalDateTime saved = (LocalDateTime) rows.get(0)[0];
     LocalDate latest = (LocalDate) rows.get(0)[1];
     // 연결의 lastSuccessAt과 같은 시계(서버 now)로 저장되므로 같은 방식으로 한국 날짜로 바꾼다.
-    return Optional.of(new Snapshot(Kind.CARD_PURCHASE.name(), "CARD_FILE", KstTime.toKst(saved).toLocalDate(), latest));
+    return Optional.of(new Snapshot(kind.name(), siteCode, KstTime.toKst(saved).toLocalDate(), latest));
   }
 
   /** 오늘 한국 날짜 기준 점검. */

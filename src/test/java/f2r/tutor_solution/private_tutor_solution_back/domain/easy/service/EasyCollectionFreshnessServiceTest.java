@@ -208,6 +208,30 @@ class EasyCollectionFreshnessServiceTest {
   }
 
   @Test
+  @DisplayName("given 은행 계좌에서 나간 이사 비용을 장부에 넣음 when check then 은행 입출금이 마지막 저장일로 보인다")
+  void ledgerBankAccountCounts() {
+    // given
+    var connections = mock(EasyCollectionConnectionRepository.class);
+    var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
+    when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
+    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
+    when(txns.latestImportedBankAccount(7L)).thenReturn(List.<Object[]>of(new Object[] {
+        KstTime.fromKst(LocalDateTime.of(2026, 11, 24, 18, 0)), LocalDate.of(2026, 11, 24)}));
+    var service = new EasyCollectionFreshnessService(connections, mock(EasyCollectionRunRepository.class),
+        mock(EasyCollectionRawRecordRepository.class));
+    service.setTransactions(txns);
+
+    // when
+    List<Row> rows = service.check(7L, TODAY);
+
+    // then
+    Row bank = row(rows, "BANK_ACCOUNT");
+    assertThat(bank.status()).isNotEqualTo(Status.NEVER);
+    assertThat(bank.collectedOn()).isEqualTo(LocalDate.of(2026, 11, 24));
+    assertThat(row(rows, "CARD_PURCHASE").status()).isEqualTo(Status.NEVER);
+  }
+
+  @Test
   @DisplayName("given 파일로 넣은 카드 사용 거래 없음 when check then 기존처럼 한 번도 안 넣음")
   void noFileImportStaysNever() {
     // given
