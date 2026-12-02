@@ -1318,7 +1318,7 @@ ADMIN 대시보드 → 기존 학생 요약 + `/weekly-plan` 병렬 조회 → �
 
 1. 원장(또는 학원 원장)이 클로드 앱 코디에서 "덕명중 L5 관계대명사 20초 인강 만들어줘" → `f2r_lecture_request`(상태 `conti`).
 2. 코디와 장면별 콘티(시간·화면·내레이션)를 정하며 `f2r_lecture_conti_save`로 버전을 쌓는다(합계 시간 ±30% 검사).
-3. `f2r_lecture_approve`(토큰 없이) → 예상 분량·요금(인강 분) 고지 + confirm_token → 원장 동의 → 같은 토큰으로 다시 승인 → `approved`(렌더 대기). 승인 전에는 GPU·요금 없음. 승인 뒤 콘티를 고치면 승인 무효(재승인).
+3. `f2r_lecture_order`(토큰 없이) → 예상 분량·요금(인강 분) 고지 + confirm_token → 원장 동의 → 같은 토큰으로 다시 승인 → `approved`(렌더 대기). 승인 전에는 GPU·요금 없음. 승인 뒤 콘티를 고치면 승인 무효(재승인).
 4. F2R 렌더 작업자(관리자)가 `f2r_lecture_claim`(→`running`) → 콘티대로 렌더((가) 칠판형: 칠판·분필·내레이션·마스코트) → `f2r_lecture_finish`(DONE, `https://feel2real.co.kr/` 링크 + 실제 길이).
 5. 완료 시 요청자 이메일·앱으로 링크가 가고(문제제작과 같은 전달), 사용량(인강 분)이 기록된다. 실패는 요금 차감 없이 사유만. 콘티·승인 상태는 `f2r_lecture_cancel`로 취소.
 
