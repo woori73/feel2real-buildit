@@ -216,6 +216,25 @@ class WeeklyExamPdfTest(unittest.TestCase):
         self.assertEqual(400, self.client.put(f"/api/weekly-exams/{collection['id']}/artifacts", json={
             'answerExplanation': PDF_DATA, 'answerExplanationName': 'answer.pdf'}).status_code)
 
+    def test_given_different_collection_names_when_registered_then_both_remain_and_same_name_is_rejected(self):
+        first = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='직보 문제와 정답'))
+        second = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='교재와 예상문제 1-9회 정답'))
+        self.assertEqual(201, first.status_code, first.text)
+        self.assertEqual(201, second.status_code, second.text)
+        duplicate = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='  직보 문제와 정답  '))
+        self.assertEqual(409, duplicate.status_code)
+        self.assertIn('같은 이름', duplicate.json()['detail'])
+        for row in (first.json(), second.json()):
+            self.assertEqual(PDF, self.client.get(
+                f"/api/weekly-exams/{row['id']}/artifacts/student-paper").content)
+        # Deleting one collection must preserve the other collection's files.
+        self.assertEqual(200, self.client.delete(f"/api/weekly-exams/{first.json()['id']}").status_code)
+        self.assertEqual(PDF, self.client.get(
+            f"/api/weekly-exams/{second.json()['id']}/artifacts/student-paper").content)
+
     def test_given_separate_collection_when_saved_then_both_originals_remain_available(self):
         created = self.client.post('/api/weekly-exams/draft', json=self.payload(
             round=0, materialScope='collection', questionCount=400))

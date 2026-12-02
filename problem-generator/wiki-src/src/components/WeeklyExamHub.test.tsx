@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import WeeklyExamHub, { finalFileLabel, finalFileOpenPath, parseRoundInput, type FinalFile } from './WeeklyExamHub'
 
@@ -175,5 +175,125 @@ describe('parseRoundInput — 회차 칸 자유 이름(2026-11-24)', () => {
   it('given 빈 칸 when 등록 값 then 다음 회차', () => {
     // given / when / then
     expect(parseRoundInput('  ', 8)).toEqual({ round: 8, roundLabel: '' })
+  })
+})
+
+
+describe('WeeklyExamHub 자료 삭제', () => {
+  const deletionApi = (items: ReturnType<typeof weeklyItem>[], failedId?: number) => {
+    const deleted: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(url).split('/api/')[1]
+      if (init?.method === 'DELETE') {
+        deleted.push(path)
+        if (path === `weekly-exams/${failedId}`) return new Response(JSON.stringify({detail:'확정 자료는 삭제할 수 없습니다.'}), {status:409})
+        return new Response(null, {status:204})
+      }
+      return new Response(JSON.stringify(path.startsWith('weekly-exams?') ? items : {user_id:'t'}))
+    }))
+    return deleted
+  }
+
+  it('given 삭제를 취소하면 when 확인창을 닫으면 then DELETE를 보내지 않는다', async () => {
+    const deleted=deletionApi([weeklyItem(7,'REVIEW')])
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+    render(<WeeklyExamHub {...baseProps} />)
+    fireEvent.click(await screen.findByRole('button',{name:'5회 자료 삭제'}))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('복구할 수 없습니다'))
+    expect(deleted).toEqual([])
+    expect(screen.getByRole('table',{name:'5회 자료'})).toBeInTheDocument()
+  })
+
+  it('given 회차와 완성본을 선택하면 when 일괄 삭제하면 then 전체 모음은 보존한다', async () => {
+    const older={...weeklyItem(6,'REVIEW'),version:1}
+    const latest={...weeklyItem(7,'REVIEW'),version:2}
+    const collection={...weeklyItem(9,'REVIEW'),round:0,round_name:'새 전체 모음'}
+    const deleted=deletionApi([older,latest,collection])
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    const changed=vi.fn()
+    render(<WeeklyExamHub {...baseProps} finals={[pdfFinal(7,5)]} onMaterialsChanged={changed} />)
+    fireEvent.click(await screen.findByRole('checkbox',{name:'회차별 자료 전체 선택'}))
+    fireEvent.click(screen.getByRole('checkbox',{name:'완성본 파일 전체 선택'}))
+    fireEvent.click(screen.getByRole('button',{name:'선택 자료 삭제 (2)'}))
+    await waitFor(()=>expect(changed).toHaveBeenCalledOnce())
+    expect(deleted).toEqual(['weekly-exams/6','weekly-exams/7','final-deliverables/7'])
+    expect(screen.queryByRole('table',{name:'5회 자료'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('table',{name:'완성본 파일 목록'})).not.toBeInTheDocument()
+    expect(screen.getByRole('table',{name:'새 전체 모음 자료'})).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'선택 자료 삭제 (0)'})).toBeDisabled()
+  })
+
+  it('given 일부 삭제가 거부되면 when 삭제를 마치면 then 해당 자료는 남기고 오류를 알린다', async () => {
+    const deleted=deletionApi([weeklyItem(7,'FINAL')],7)
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    render(<WeeklyExamHub {...baseProps} finals={[pdfFinal(31,5)]} />)
+    fireEvent.click(await screen.findByRole('checkbox',{name:'회차별 자료 전체 선택'}))
+    fireEvent.click(screen.getByRole('checkbox',{name:'완성본 파일 전체 선택'}))
+    fireEvent.click(screen.getByRole('button',{name:'선택 자료 삭제 (2)'}))
+    await screen.findByText(/확정 자료는 삭제할 수 없습니다/)
+    expect(deleted).toEqual(['weekly-exams/7','final-deliverables/31'])
+    expect(screen.getByRole('table',{name:'5회 자료'})).toBeInTheDocument()
+    expect(screen.queryByRole('table',{name:'완성본 파일 목록'})).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox',{name:'5회 선택'})).toBeChecked()
+  })
+
+  it('given 선택한 시험을 바꾸면 when 새 시험을 열면 then 이전 삭제 선택을 비운다', async () => {
+    deletionApi([weeklyItem(7,'REVIEW')])
+    const {rerender}=render(<WeeklyExamHub {...baseProps} />)
+    fireEvent.click(await screen.findByRole('checkbox',{name:'5회 선택'}))
+    rerender(<WeeklyExamHub {...baseProps} context={{...context,school:'압구정중',grade:'1학년'}} />)
+    await waitFor(()=>expect(screen.getByRole('button',{name:'선택 자료 삭제 (0)'})).toBeDisabled())
+  })
+
+  it('given 이름이 다른 전체 모음 두 개면 when 하나를 삭제하면 then 다른 모음은 남긴다', async () => {
+    const first={...weeklyItem(41,'REVIEW'),round:0,round_name:'직보',version:1}
+    const second={...weeklyItem(42,'REVIEW'),round:0,round_name:'교재와 1-9회',version:2}
+    const deleted=deletionApi([first,second])
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    render(<WeeklyExamHub {...baseProps} />)
+    fireEvent.click(await screen.findByRole('button',{name:'직보 자료 삭제'}))
+    await waitFor(()=>expect(screen.queryByRole('table',{name:'직보 자료'})).not.toBeInTheDocument())
+    expect(deleted).toEqual(['weekly-exams/41'])
+    expect(screen.getByRole('table',{name:'교재와 1-9회 자료'})).toBeInTheDocument()
+  })
+
+  it('given 다른 시험의 완성본이 늦게 도착하면 when 새 시험을 열면 then 삭제 대상으로 표시하지 않는다', async () => {
+    deletionApi([])
+    render(<WeeklyExamHub {...baseProps} finals={[{...pdfFinal(31,5),...context,school:'압구정중',grade:'1학년'}]} />)
+    await screen.findByRole('button',{name:'선택 자료 삭제 (0)'})
+    expect(screen.queryByRole('table',{name:'완성본 파일 목록'})).not.toBeInTheDocument()
+  })
+
+  it('given 삭제 중 Workspace가 바뀌면 when 첫 요청이 끝나면 then 다음 자료는 삭제하지 않는다', async () => {
+    let workspace='legacy'
+    vi.spyOn(Storage.prototype,'getItem').mockImplementation(key=>key==='buildit_admin_wiki_workspace'?workspace:null)
+    let finish:()=>void=()=>undefined
+    const deleted:string[]=[]
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?:RequestInit)=>{
+      const path=String(url).split('/api/')[1]
+      if(init?.method==='DELETE'){
+        deleted.push(path)
+        await new Promise<void>(resolve=>{finish=resolve})
+        return new Response(null,{status:204})
+      }
+      return new Response(JSON.stringify(path.startsWith('weekly-exams?')?[weeklyItem(7,'REVIEW')]:{user_id:'t'}))
+    }))
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    render(<WeeklyExamHub {...baseProps} finals={[pdfFinal(31,5)]} />)
+    fireEvent.click(await screen.findByRole('checkbox',{name:'회차별 자료 전체 선택'}))
+    fireEvent.click(screen.getByRole('checkbox',{name:'완성본 파일 전체 선택'}))
+    fireEvent.click(screen.getByRole('button',{name:'선택 자료 삭제 (2)'}))
+    await waitFor(()=>expect(deleted).toEqual(['weekly-exams/7']))
+    workspace='other';finish()
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'삭제 중…'})).not.toBeInTheDocument())
+    expect(deleted).toEqual(['weekly-exams/7'])
+  })
+
+  it('given 운영자 권한이 없으면 when 목록을 열면 then 삭제와 선택 버튼은 보이지 않는다', async () => {
+    vi.stubGlobal('fetch',vi.fn(async (url:RequestInfo|URL)=>new Response(JSON.stringify(String(url).includes('weekly-exams?')?[weeklyItem(7,'REVIEW')]:{}))))
+    render(<WeeklyExamHub {...baseProps} finals={[pdfFinal(31,5)]} />)
+    await screen.findByRole('table',{name:'5회 자료'})
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:/삭제/})).not.toBeInTheDocument()
   })
 })

@@ -387,6 +387,7 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
       aiWorkLogCount={aiWorkLogs.length}
       hasDigitalTwin={Boolean(twinProfile)}
       finals={finals}
+      onMaterialsChanged={()=>void load(context)}
       lastContextUpdate={lastContextUpdate}
       onOpenStudentWrongAnswers={()=>onNavigate('wronghub')}
       onOpenContext={()=>{setWorkspace('final');window.setTimeout(()=>document.querySelector('.admin-final-view')?.scrollIntoView({behavior:'auto',block:'start'}),0)}}

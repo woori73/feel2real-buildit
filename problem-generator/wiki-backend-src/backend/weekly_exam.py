@@ -405,13 +405,19 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
                          if verification else '')
     snapshot, snapshot_hash = _snapshot(payload)
     now, creator = datetime.now().isoformat(), actor or _actor()
+    collection_name = payload.roundLabel.strip() or '전체 모음'
     with _db() as conn:
+        # Numbered rounds remain unique; named collections can coexist at round=0.
+        collection_clause = " AND COALESCE(NULLIF(TRIM(round_label), ''), '전체 모음')=?" if payload.round == 0 else ''
+        identity = (payload.school.strip(), payload.grade.strip(), payload.year,
+                    payload.semester.strip(), payload.examType.strip(), payload.round, payload.setType)
         active = conn.execute("""SELECT id,status FROM weekly_exam_sets
           WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?
-            AND status <> 'REJECTED' ORDER BY version DESC LIMIT 1""",
-          (payload.school.strip(), payload.grade.strip(), payload.year, payload.semester.strip(),
-           payload.examType.strip(), payload.round, payload.setType)).fetchone()
+            AND status <> 'REJECTED'""" + collection_clause + ' ORDER BY version DESC LIMIT 1',
+          identity + ((collection_name,) if payload.round == 0 else ())).fetchone()
         if active:
+            if payload.round == 0:
+                raise HTTPException(status_code=409, detail='같은 이름의 전체 모음이 이미 있습니다. 다른 모음 이름으로 등록하거나 기존 모음의 파일을 교체해 주세요.')
             raise HTTPException(status_code=409, detail=f"동일 회차·세트가 이미 {active['status']} 상태로 존재합니다.")
         version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 v FROM weekly_exam_sets
           WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?""",
