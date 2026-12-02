@@ -110,6 +110,42 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 받아쓰기로 틀린 이름(전동혜→전동해, 김지오→김지호) when 비교 then 비슷한 이름으로 본다")
+  void soundsAlike_sttMistakes() {
+    // given & when & then
+    assertThat(CoordinatorService.soundsAlike("전동혜", "전동해")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지호")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "김 지 호")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "박지오")).isFalse();   // 성이 다르면 아님
+    assertThat(CoordinatorService.soundsAlike("김지오", "김민수")).isFalse();   // 많이 다르면 아님
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지오")).isFalse();   // 같으면 비슷함이 아니라 일치
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지")).isFalse();     // 글자 수 다름
+  }
+
+  @Test
+  @DisplayName("given 김민수만 있고 「김민서」로 받아씀 when 검색 then 비슷한 이름으로 김민수를 돌려주고 한 번만 확인하라고 안내")
+  void search_similarNameWhenNoExactMatch() {
+    // given & when
+    Map<String, Object> out = service.searchStudents(ADMIN, null, "김민서");
+
+    // then
+    @SuppressWarnings("unchecked") var matches = (List<Map<String, Object>>) out.get("matches");
+    assertThat(matches).isNotEmpty().allSatisfy(m -> assertThat(m.get("displayName")).isEqualTo("김○수"));
+    assertThat(out).containsEntry("similarName", true).containsEntry("heardAs", "김민서");
+    assertThat((String) out.get("note")).contains("맞나요?").contains("이름을 고치거나");
+  }
+
+  @Test
+  @DisplayName("given 정확히 같은 이름이 있음 when 검색 then 비슷한 이름 표시를 붙이지 않는다")
+  void search_exactMatchHasNoSimilarFlag() {
+    // given & when
+    Map<String, Object> out = service.searchStudents(ADMIN, null, "김민수");
+
+    // then
+    assertThat(out).doesNotContainKey("similarName");
+  }
+
+  @Test
   @DisplayName("given 같은 이름 2명 when 검색 then 가린 이름·학년·반과 duplicateName=true, 실명·학교는 없다")
   void search_duplicateNames() {
     // given & when
