@@ -124,7 +124,7 @@ public class CoordinatorService {
         Map.of("assignmentDraft", draft), draft.cohortName() + " · " + title, target + " · " + title), baseUrl);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<Map<String, Object>> examAssignmentStatus(AuthenticatedPrincipal p, Long businessId, Long assignmentId,
       String baseUrl) {
     requireOnboardingOperator(p);

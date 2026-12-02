@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -32,6 +33,7 @@ public class ExamAssignmentMarks {
   public record Edit(Long questionId, Integer points, String bulk, String reason) {}
   private record Answer(Boolean correct, boolean overridden, Integer points) {}
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Grid grid(AuthenticatedPrincipal p, Long businessId, Long assignmentId, Long attemptId) {
     var row = assignments.owned(p, businessId, assignmentId);
     var report = assignments.status(p, businessId, assignmentId);
