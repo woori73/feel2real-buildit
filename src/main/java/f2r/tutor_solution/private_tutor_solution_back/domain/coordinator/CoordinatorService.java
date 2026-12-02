@@ -134,10 +134,10 @@ public class CoordinatorService {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
     List<StudentOverviewRow> matching = attendance.studentOverview(bid).stream()
-        .filter(r -> r.name() != null && r.name().contains(q)).toList();
+        .filter(r -> r.name() != null && compact(r.name()).contains(compact(q))).toList();
     var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList(), linkedOnly);
     var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
-    long exact = rows.stream().filter(r -> r.name().equals(q)).count();
+    long exact = rows.stream().filter(r -> compact(r.name()).equals(compact(q))).count();
     List<Map<String, Object>> matches = new ArrayList<>();
     for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
       Map<String, Object> m = new LinkedHashMap<>();
@@ -792,5 +792,10 @@ public class CoordinatorService {
 
   private static String clip(String s, int max) {
     return s.length() > max ? s.substring(0, max) : s;
+  }
+
+  /** 음성 입력은 이름을 띄어 쓰기 쉽다(「시험 학생」·「정 승원」) — 학생 찾기는 공백을 무시하고 비교한다. */
+  static String compact(String text) {
+    return text == null ? "" : text.replaceAll("\\s+", "");
   }
 }

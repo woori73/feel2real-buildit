@@ -553,7 +553,7 @@ public class McpGateway {
         "학생 한 명의 그날 출결 기록(유효한 것만)을 봅니다. date는 YYYY-MM-DD, 없으면 오늘(한국 시간).",
         Map.of("studentId", id, "date", string(), "businessId", id), List.of("studentId")));
     out.add(writeTool("f2r_attendance_mark",
-        "출결 기록 초안을 만듭니다. 아직 기록하지 않습니다 — 돌려받은 summary를 사용자에게 보여 주고 '기록할까요?'라고"
+        "출결 기록 초안을 만듭니다. 시각(occurredAt)을 말하지 않았으면 비워 두세요 — 지금 시각(한국 시간)으로 만듭니다. 시각을 되묻지 말고 바로 초안을 만드세요. 아직 기록하지 않습니다 — 돌려받은 summary를 사용자에게 보여 주고 '기록할까요?'라고"
             + " 물은 뒤, 동의하면 f2r_confirm으로 기록하세요."
             + " eventType: CHECK_IN(등원)·CHECK_OUT(하원)·ABSENT(결석)·LATE(지각)·EARLY_LEAVE(조퇴), 없으면 CHECK_IN."
             + " 그날 같은 구분 기록이 있으면 ALREADY_RECORDED. 재시도에는 같은 requestId(UUID)를 쓰세요.",
