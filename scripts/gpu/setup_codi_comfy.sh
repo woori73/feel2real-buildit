@@ -13,6 +13,14 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 [ -d ComfyUI ] || git clone -q https://github.com/comfyanonymous/ComfyUI
 cd ComfyUI
 git checkout -q e9afbcc   # 2026-11-26 codi 포드에서 동작 확인한 커밋
+
+# Blackwell(5090, compute_cap 12.0 이상)은 컨테이너 torch 2.6 cu124에 sm_120 커널이 없어
+# "no kernel image" 오류 → cu128 최신 torch로 올린다. 4080S/4090(8.x·8.9)은 그대로 둔다.
+CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | tr -d '. ')
+if [ "${CAP:-0}" -ge 100 ]; then
+  echo "Blackwell GPU (cap=$CAP) → torch cu128 업그레이드"
+  pip install -q --upgrade torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+fi
 pip install -q -r requirements.txt
 [ -d custom_nodes/ComfyUI-VideoHelperSuite ] || git clone -q --depth 1 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite custom_nodes/ComfyUI-VideoHelperSuite
 pip install -q -r custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt
