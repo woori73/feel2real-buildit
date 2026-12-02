@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react'
-import { api } from '../lib/api'
+import { api, selectedWorkspace } from '../lib/api'
 import { PAPER_ACCEPT, PAPER_FORMATS, VERIFICATION_ACCEPT, readExamArtifact } from '../lib/examArtifactFile'
 
 type ExamContext = { school:string; grade:string; year:number; semester:string; exam:string }
@@ -18,8 +18,9 @@ export function parseRoundInput(text:string,nextRound:number):{round:number;roun
   return{round:nextRound,roundLabel:t.slice(0,30)}
 }
 const roundName=(item:{round:number;round_name?:string})=>item.round_name||(item.round===0?'전체 모음':`${item.round}회`)
+const materialKey=(item:{round:number;round_name?:string;set_type:SetType})=>`${item.round}|${item.set_type}|${item.round===0?roundName(item):''}`
 
-export type FinalFile = { id:number; title:string; original_name:string; created_at:string; has_html?:number }
+export type FinalFile = { id:number; title:string; original_name:string; created_at:string; has_html?:number } & Partial<ExamContext>
 type WeeklyExam = {
   id:number; school:string; grade:string; year:number; semester:string; exam:string
   round:number; round_name?:string; material_scope?:'round'|'collection'; paper_layout?:'separate'|'combined'; set_type:SetType; question_count:number; status:WeeklyStatus; version:number
@@ -33,6 +34,7 @@ type Props = {
   onOpenContext:()=>void; onOpenWeeklyWorkspace:()=>void; onOpenWrongReview:()=>void
   studentTotalWrongCount?:number|null; onOpenStudentWrongAnswers?:()=>void
   finals?:FinalFile[]
+  onMaterialsChanged?:()=>void
 }
 
 const query=(context:ExamContext)=>new URLSearchParams({...context,year:String(context.year)}).toString()
@@ -66,6 +68,22 @@ export default function WeeklyExamHub(props:Props){
   const [fileNames,setFileNames]=useState({paper:'',expl:'',verify:''})
   const [reading,setReading]=useState<Partial<Record<MaterialKind,boolean>>>({})
   const [registering,setRegistering]=useState(false)
+  const [selected,setSelected]=useState<Set<string>>(new Set())
+  const [deleting,setDeleting]=useState(false)
+  const deleteInProgress=useRef(false)
+  const mounted=useRef(true)
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
+  const [removedFinals,setRemovedFinals]=useState<Set<number>>(new Set())
+  const contextKey=query(context)
+  const activeContext=useRef(contextKey)
+  activeContext.current=contextKey
+  const availableFinals=finals.filter(item=>!removedFinals.has(item.id)&&(Object.keys(context) as (keyof ExamContext)[]).every(key=>item[key]===undefined||item[key]===context[key]))
+  const toggleSelected=(key:string,checked:boolean)=>setSelected(previous=>{
+    const next=new Set(previous);if(checked)next.add(key);else next.delete(key);return next
+  })
+  const selectGroup=(keys:string[],checked:boolean)=>setSelected(previous=>{
+    const next=new Set(previous);for(const key of keys){if(checked)next.add(key);else next.delete(key)}return next
+  })
   const [materialScope,setMaterialScope]=useState<'round'|'collection'>('round')
   const [paperLayout,setPaperLayout]=useState<'separate'|'combined'>('separate')
   const combined=materialScope==='collection'&&paperLayout==='combined'
@@ -89,13 +107,16 @@ export default function WeeklyExamHub(props:Props){
   }
   const load=async()=>{
     if(!context.school||!context.grade)return
+    const requestedContext=query(context)
+    const requestedWorkspace=selectedWorkspace()
     const [rows,me]=await Promise.all([
       api(`weekly-exams?${query(context)}`).then(r=>r.ok?r.json():[]),
       api('workspace/me').then(r=>r.ok?r.json():{}),
     ])
+    if(activeContext.current!==requestedContext||selectedWorkspace()!==requestedWorkspace)return
     setItems(Array.isArray(rows)?rows:[]);setCanManage(Boolean((me as {user_id?:number|string}).user_id))
   }
-  useEffect(()=>{setSetType('STD');clearFiles();setRoundText('');setShowRegister(false);void load()},[context.school,context.grade,context.year,context.semester,context.exam])
+  useEffect(()=>{setSetType('STD');clearFiles();setRoundText('');setShowRegister(false);setSelected(new Set());setRemovedFinals(new Set());setItems([]);setNotice('');void load()},[context.school,context.grade,context.year,context.semester,context.exam])
   const open=(path:string)=>window.open(`/problem-generator/wiki/api/${path}`,'_blank','noopener')
   const register=async()=>{
     if(registering)return
@@ -146,7 +167,7 @@ export default function WeeklyExamHub(props:Props){
   const visibleItems=(()=>{
     const map=new Map<string,WeeklyExam>()
     for(const item of items){
-      const key=`${item.round}|${item.set_type}`
+      const key=materialKey(item)
       const cur=map.get(key)
       if(!cur||item.version>cur.version)map.set(key,item)
     }
@@ -154,6 +175,43 @@ export default function WeeklyExamHub(props:Props){
   })()
   const currentStatus=items.slice().sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0]?.context_snapshot?.contextStatus||'PARTIAL'
   const nextRound=Math.max(0,...items.map(item=>item.round))+1
+  const deleteMaterials=async(keys:string[])=>{
+    if(deleteInProgress.current||replacing||registering)return
+    // Delete all versions of a selected round, so older papers cannot reappear.
+    const weekly=items.filter(item=>visibleItems.some(visible=>keys.includes(`weekly:${visible.id}`)&&materialKey(visible)===materialKey(item)))
+    const files=availableFinals.filter(item=>keys.includes(`final:${item.id}`))
+    const targets=[...weekly.map(item=>({path:`weekly-exams/${item.id}`,label:`${roundName(item)}${item.version>1?` v${item.version}`:''}`,id:item.id,source:'weekly'})),
+      ...files.map(item=>({path:`final-deliverables/${item.id}`,label:finalFileLabel(item),id:item.id,source:'final'}))]
+    if(!targets.length)return
+    const title=`${context.school} ${context.grade} ${context.year}년 ${context.semester} ${context.exam}`
+    if(!window.confirm(`${title}\n선택한 회차 ${weekly.length}건·완성본 파일 ${files.length}건을 영구 삭제합니다.\n회차의 문제지·정답해설·검수 자료와 모든 버전이 함께 삭제되며 복구할 수 없습니다.\n\n${targets.map(target=>target.label).join('\n')}\n\n삭제하시겠습니까?`))return
+    deleteInProgress.current=true;setDeleting(true)
+    const startedContext=contextKey
+    const startedWorkspace=selectedWorkspace()
+    const deletedWeekly=new Set<number>(),deletedFiles=new Set<number>(),failures:string[]=[]
+    try{
+      for(const target of targets){
+        if(!mounted.current||activeContext.current!==startedContext||selectedWorkspace()!==startedWorkspace)break
+        try{
+          const response=await api(target.path,{method:'DELETE'})
+          if(!response.ok){
+            const body=await response.json().catch(()=>({}))
+            failures.push(`${target.label}: ${typeof body.detail==='string'?body.detail:'삭제하지 못했습니다.'}`)
+            continue
+          }
+          ;(target.source==='weekly'?deletedWeekly:deletedFiles).add(target.id)
+        }catch{failures.push(`${target.label}: 연결 오류로 결과를 확인하지 못했습니다. 목록을 새로 확인해 주세요.`);break}
+      }
+      if(!mounted.current||activeContext.current!==startedContext||selectedWorkspace()!==startedWorkspace)return
+      setItems(previous=>previous.filter(item=>!deletedWeekly.has(item.id)))
+      setRemovedFinals(previous=>new Set([...previous,...deletedFiles]))
+      setSelected(previous=>new Set([...previous].filter(key=>{
+        const [source,id]=key.split(':');return !(source==='weekly'?deletedWeekly:deletedFiles).has(Number(id))
+      })))
+      setNotice(`회차 ${deletedWeekly.size}건·완성본 파일 ${deletedFiles.size}건을 삭제했습니다.${failures.length?` 삭제되지 않은 자료: ${failures.join(' / ')}`:''}`)
+      if(deletedWeekly.size||deletedFiles.size)props.onMaterialsChanged?.()
+    }finally{deleteInProgress.current=false;setDeleting(false)}
+  }
 
   return <section className="naesin-repeat-hub" aria-label="반복 제작 허브">
     {notice&&<div className="tool-notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
@@ -167,12 +225,13 @@ export default function WeeklyExamHub(props:Props){
           {(()=>{const latest=latestFor();return latest?.verification_name?<button onClick={()=>open(`weekly-exams/${latest.id}/artifacts/production-verification`)}>최근 검수 MD 참조</button>:null})()}
         </div>
         <div className="weekly-set-list" aria-label="주간 실전 모의고사 상태">
-          {(()=>{const item=latestFor();return <span className={item||finals.length?'weekly-status final':''}>
-            <b>최근</b><small>{item?`${roundName(item)} · ${item.question_count}문항`:finals.length?`완성본 파일 ${finals.length}건`:'준비 전'}</small>
+          {(()=>{const item=latestFor();return <span className={item||availableFinals.length?'weekly-status final':''}>
+            <b>최근</b><small>{item?`${roundName(item)} · ${item.question_count}문항`:availableFinals.length?`완성본 파일 ${availableFinals.length}건`:'준비 전'}</small>
           </span>})()}
         </div>
-        {(['collection','round'] as const).map(scope=>{const group=visibleItems.filter(item=>(item.round===0?'collection':'round')===scope);return group.length>0&&<div key={scope} className="weekly-rounds" aria-label={scope==='collection'?'전체 모음 자료':'회차별 자료'}><h3>{scope==='collection'?'전체 모음':'회차별 자료'}</h3>{group.map(item=><article key={item.id} className="weekly-exam-row simple">
-          <div className="round-title"><b>{roundName(item)}</b>{item.version>1&&<small className="version-tag">v{item.version}</small>}</div>
+        {canManage&&<div className="material-actions" aria-label="자료 삭제 관리"><button type="button" disabled={deleting||!selected.size} onClick={()=>void deleteMaterials([...selected])}>{deleting?'삭제 중…':`선택 자료 삭제 (${selected.size})`}</button><span className="field-hint">삭제한 자료는 복구할 수 없습니다.</span></div>}
+        {(['collection','round'] as const).map(scope=>{const group=visibleItems.filter(item=>(item.round===0?'collection':'round')===scope);return group.length>0&&<div key={scope} className="weekly-rounds" aria-label={scope==='collection'?'전체 모음 자료':'회차별 자료'}><h3>{scope==='collection'?'전체 모음':'회차별 자료'}</h3>{canManage&&<label><input type="checkbox" disabled={deleting} checked={group.every(item=>selected.has(`weekly:${item.id}`))} onChange={event=>selectGroup(group.map(item=>`weekly:${item.id}`),event.target.checked)}/>{scope==='collection'?'전체 모음 전체 선택':'회차별 자료 전체 선택'}</label>}{group.map(item=><article key={item.id} className="weekly-exam-row simple">
+          <div className="round-title"><b>{roundName(item)}</b>{item.version>1&&<small className="version-tag">v{item.version}</small>}{canManage&&<><label><input type="checkbox" disabled={deleting} checked={selected.has(`weekly:${item.id}`)} onChange={event=>toggleSelected(`weekly:${item.id}`,event.target.checked)}/>{roundName(item)} 선택</label><button type="button" disabled={deleting} onClick={()=>void deleteMaterials([`weekly:${item.id}`])}>{roundName(item)} 자료 삭제</button></>}</div>
           <div className="material-table" role="table" aria-label={`${roundName(item)} 자료`}>
             {MATERIALS.filter(mat=>item.paper_layout!=='combined'||mat.kind!=='expl').map(baseMat=>{
               const mat=item.paper_layout==='combined'&&baseMat.kind==='paper'?{...baseMat,label:'문제·정답 합본'}:baseMat
@@ -194,14 +253,15 @@ export default function WeeklyExamHub(props:Props){
             })}
           </div>
         </article>)}</div>})}
-        {finals.length>0&&<div className="weekly-rounds" aria-label="완성본 파일"><article className="weekly-exam-row simple">
-          <div className="round-title"><b>완성본 파일</b><small className="version-tag">{finals.length}건</small></div>
+        {availableFinals.length>0&&<div className="weekly-rounds" aria-label="완성본 파일"><article className="weekly-exam-row simple">
+          <div className="round-title"><b>완성본 파일</b><small className="version-tag">{availableFinals.length}건</small>{canManage&&<label><input type="checkbox" disabled={deleting} checked={availableFinals.every(item=>selected.has(`final:${item.id}`))} onChange={event=>selectGroup(availableFinals.map(item=>`final:${item.id}`),event.target.checked)}/>완성본 파일 전체 선택</label>}</div>
           <div className="material-table" role="table" aria-label="완성본 파일 목록">
-            {finals.map(item=>{const path=finalFileOpenPath(item);return <div key={item.id} className="material-row" role="row">
+            {availableFinals.map(item=>{const path=finalFileOpenPath(item);return <div key={item.id} className="material-row" role="row">
               <span className="material-label" role="cell" style={{flexShrink:1,minWidth:0,overflowWrap:'anywhere'}}>{finalFileLabel(item)}</span>
               <div className="material-actions" role="cell">
                 {path?<button type="button" onClick={()=>open(path)}>{item.has_html?'HTML 보기':'원본 열기'}</button>:<span className="material-missing">파일 없음</span>}
                 {Boolean(item.has_html)&&Boolean(item.original_name)&&<button type="button" onClick={()=>open(`final-deliverables/${item.id}/original`)}>원본 열기</button>}
+                {canManage&&<><label><input type="checkbox" aria-label={`${finalFileLabel(item)} 선택`} disabled={deleting} checked={selected.has(`final:${item.id}`)} onChange={event=>toggleSelected(`final:${item.id}`,event.target.checked)}/>선택</label><button type="button" disabled={deleting} onClick={()=>void deleteMaterials([`final:${item.id}`])}>삭제</button></>}
               </div>
             </div>})}
           </div>
