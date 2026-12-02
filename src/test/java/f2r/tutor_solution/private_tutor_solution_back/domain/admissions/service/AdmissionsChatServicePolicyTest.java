@@ -722,6 +722,19 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("코디 답변 규칙은 학생 상황 질문에 '상황 정리 → 비교 → 할 일' 순서로 자세히 답하게 하고, 근거·금지 규칙은 그대로 둔다")
+    void codiAnswerRules_detailedButGrounded() {
+        // given / when
+        String rules = AdmissionsChatService.CODI_ANSWER_RULES;
+
+        // then: 간결 지시 대신 상담 구조를 쓰고, 합격 판단 금지·근거 외 수치 금지는 남는다
+        assertThat(rules).contains("① 상황 정리").contains("③ 지금 할 일").contains("합격 가능성은 판단하지 않는다")
+                .contains("합격선·합격 확률·전년도 입시결과를 만들어내지 않는다")
+                .contains("근거에 없는 대학명·전형명·날짜·인원·비율을 만들어내지 않는다")
+                .doesNotContain("불필요하게 장황하게 설명하지 않는다");
+    }
+
+    @Test
     @DisplayName("given 수집한 대학의 2028 질문 when 프롬프트를 만들면 then 근거에 그 대학 자료가 있으면 그것으로 답하라고 안내한다")
     void reform_notes_tell_to_use_collected_university_evidence() {
         // given: 서울·수도권 주요 대학 시행계획 요약을 수집한 뒤의 2028 대학별 질문
