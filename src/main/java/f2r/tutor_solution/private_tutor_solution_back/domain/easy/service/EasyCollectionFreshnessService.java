@@ -92,7 +92,10 @@ public class EasyCollectionFreshnessService {
         || !EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(latest.get().getAdapterCode())) {
       return Optional.empty();
     }
+    // 마지막 실행이 전부 중복(이미 넣은 자료를 다시 보냄)이면 그 실행에는 원본이 없다. 그래도 수집은 한 것이므로
+    // 연결의 가장 최근 원본에서 기관·자료 종류를 읽는다(원장 지적 2026-12-02: 신한·KB 카드를 넣었는데 「한 번도 안 넣음」).
     return rawRepository.findFirstByRun_RunIdOrderByRawIdAsc(latest.get().getRunId())
+        .or(() -> rawRepository.findFirstByConnection_ConnectionIdOrderByRawIdDesc(connection.getConnectionId()))
         .flatMap(raw -> readSiteAndDataset(raw.getRawPayload()))
         .map(pair -> new Snapshot(pair[1], pair[0],
             connection.getLastSuccessAt() == null ? null
