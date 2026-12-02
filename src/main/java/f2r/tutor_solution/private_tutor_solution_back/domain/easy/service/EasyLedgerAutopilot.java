@@ -51,7 +51,7 @@ public class EasyLedgerAutopilot {
 
   // Called after preserving the original transaction and while holding its business write lock.
   @Transactional
-  public void saved(EasyTransaction txn, boolean imported, boolean explicit, boolean unresolvedSource) {
+  public void saved(EasyTransaction txn, boolean imported, boolean explicit, boolean unresolvedSource, String sourceBasis) {
     Long bid = txn.getBusiness().getBusinessId();
     if (!txn.getBusiness().isAutoLedger()) {
       journal.repost(txn);
@@ -76,8 +76,8 @@ public class EasyLedgerAutopilot {
       return;
     }
     if (excluded(txn)) return;
-    if (explicit && eligible(txn, txn.getAccount())) {
-      post(txn, txn.getAccount(), null);
+    if ((explicit || sourceBasis != null) && eligible(txn, txn.getAccount())) {
+      post(txn, txn.getAccount(), sourceBasis);
       return;
     }
     if (key != null && !txn.isReversal()) {

@@ -12,6 +12,9 @@ ALTER TABLE easy_transactions
     ADD INDEX ix_easy_ledger_history (business_id, direction, ledger_merchant_key),
     ADD INDEX ix_easy_ledger_fingerprint (business_id, fingerprint);
 
+ALTER TABLE easy_journal_entries
+    ADD COLUMN auto_basis VARCHAR(100) NULL;
+
 CREATE TABLE easy_ledger_merchant_rules (
     rule_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     business_id BIGINT NOT NULL,

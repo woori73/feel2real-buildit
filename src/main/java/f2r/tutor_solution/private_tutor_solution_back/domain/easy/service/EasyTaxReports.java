@@ -42,6 +42,7 @@ public class EasyTaxReports {
   private final EasyLedgerInquiryService inquiry;
   private final EasyFinancialStatementService financial;
   private final EasyTransactionRepository transactions;
+  private final EasyJournalEntryRepository entries;
   private final EasyLedgerAutopilot autopilot;
   private final EasyTaxGrade grade;
 
@@ -61,11 +62,14 @@ public class EasyTaxReports {
       csv(trial, row.accountCode(), row.accountName(), row.totalDebit(), row.totalCredit(), row.endingBalance());
     data.put("trial-balance.csv", bytes(trial));
     StringBuilder evidence = header("거래번호", "날짜", "출처", "원본참조", "증빙", "원거래번호", "거래 확인");
-    StringBuilder basis = header("거래번호", "자동", "근거");
+    StringBuilder basis = header("분개번호", "거래번호", "날짜", "상태", "자동", "근거");
     for (var txn : transactions.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(bid, from, to)) {
       csv(evidence, txn.getTxnId(), txn.getOccurredOn(), txn.getSourceKind(), txn.getSourceRef(),
           txn.getReceiptRef(), txn.getOriginalTxnId(), txn.getLedgerQuestion());
-      if (txn.getLedgerAutoBasis() != null) csv(basis, txn.getTxnId(), true, txn.getLedgerAutoBasis());
+    }
+    for (var entry : entries.findByBusiness_BusinessIdAndOccurredOnBetweenAndAutoBasisIsNotNullOrderByEntryIdAsc(bid, from, to)) {
+      csv(basis, entry.getEntryId(), entry.getTxn() == null ? null : entry.getTxn().getTxnId(),
+          entry.getOccurredOn(), entry.getStatus(), entry.isAutomatic(), entry.getAutoBasis());
     }
     data.put("evidence-references.csv", bytes(evidence));
     data.put("automatic-basis.csv", bytes(basis));

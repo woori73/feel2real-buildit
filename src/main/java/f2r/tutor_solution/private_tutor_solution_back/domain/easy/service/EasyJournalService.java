@@ -152,6 +152,7 @@ public class EasyJournalService {
         .txn(txn)
         .memo(txn.getDescription())
         .reversedEntry(superseded)
+        .autoBasis(txn.getLedgerAutoBasis())
         .build());
     if (txn.getDirection() == EasyTxnDirection.INCOME) {
       line(entry, settlement, txn.getAmount(), 0L, 0);

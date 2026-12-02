@@ -83,12 +83,12 @@ class McpLedgerAppTest {
         frame.srcdoc = new TextDecoder().decode(Uint8Array.from(atob('%s'), x => x.charCodeAt(0)));
         </script>
         """.formatted(json.writeValueAsString(question), card);
-    String page = Base64.getEncoder().encodeToString(host.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     var options = new org.openqa.selenium.chrome.ChromeOptions();
     options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage");
     var driver = new org.openqa.selenium.chrome.ChromeDriver(options);
     try {
-      driver.get("data:text/html;charset=utf-8;base64," + page);
+      driver.get("about:blank");
+      driver.executeScript("document.open(); document.write(arguments[0]); document.close();", host);
       var wait = new org.openqa.selenium.support.ui.WebDriverWait(driver, java.time.Duration.ofSeconds(10));
       wait.until(org.openqa.selenium.support.ui.ExpectedConditions.frameToBeAvailableAndSwitchToIt(
           org.openqa.selenium.By.id("card")));

@@ -231,7 +231,7 @@ public class EasyLedgerService {
     if (autopilot != null) autopilot.lockBusiness(business.getBusinessId());
     EasyTransaction saved = txnRepository.save(txn);
     if (autopilot == null) journalService.repost(saved);
-    else autopilot.saved(saved, false, request.accountId() != null, false);
+    else autopilot.saved(saved, false, request.accountId() != null, false, null);
     return EasyTxnResponse.from(saved);
   }
 
