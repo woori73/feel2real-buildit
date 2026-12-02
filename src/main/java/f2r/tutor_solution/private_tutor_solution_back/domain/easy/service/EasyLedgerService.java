@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +49,7 @@ public class EasyLedgerService {
   private final EasyStudentRepository studentRepository;
   private final EasyJournalService journalService;
   private final EasyCorrectionService correctionService;
+  private final EasyImportService importService;
 
   /** 월 대시보드 — businessId null이면 전체 합산. */
   public EasyDashboardResponse summary(Long businessId, YearMonth month) {
@@ -226,6 +228,28 @@ public class EasyLedgerService {
     EasyTxnDirection direction = requireDirection(request.direction());
     long amount = requireNonNegative(request.amount(), "금액");
     String before = EasyTxnSnapshot.of(txn);
+    String sourceKind = normalizeSourceKind(request.sourceKind());
+    String sourceRef = request.sourceRef();
+    String fingerprint = EasyFingerprint.of(business.getBusinessId(), occurredOn, direction.name(),
+        amount, request.counterparty(), request.description(), request.payMethod());
+    if (sourceKind == null && sourceRef == null) {
+      sourceKind = txn.getSourceKind();
+      sourceRef = txn.getSourceRef();
+      if (Objects.equals(business.getBusinessId(), txn.getBusiness().getBusinessId())) {
+        if (hasText(sourceKind) && !"MANUAL".equalsIgnoreCase(sourceKind) && hasText(sourceRef)) {
+          if (hasText(txn.getFingerprint())) {
+            fingerprint = txn.getFingerprint();
+          }
+        } else {
+          var original = importService.findImportedSource(txn).orElse(null);
+          if (original != null) {
+            sourceKind = original.kind();
+            sourceRef = original.reference();
+            fingerprint = original.fingerprint();
+          }
+        }
+      }
+    }
     txn.update(
         business,
         occurredOn,
@@ -241,11 +265,9 @@ public class EasyLedgerService {
         optionalNonNegative(request.supplyAmount(), "공급가액"),
         optionalNonNegative(request.vatAmount(), "부가세"),
         parseEvidence(request.evidenceType()),
-        normalizeSourceKind(request.sourceKind()),
-        request.sourceRef(),
-        EasyFingerprint.of(
-            business.getBusinessId(), occurredOn, direction.name(), amount,
-            request.counterparty(), request.description(), request.payMethod()),
+        sourceKind,
+        sourceRef,
+        fingerprint,
         parseEvidenceReview(request.evidenceReview()),
         parseWithholdingReview(request.withholdingReview()),
         txn.isReversal() ? Boolean.TRUE : null);

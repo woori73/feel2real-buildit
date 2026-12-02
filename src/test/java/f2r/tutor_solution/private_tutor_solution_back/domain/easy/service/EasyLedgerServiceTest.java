@@ -50,6 +50,7 @@ class EasyLedgerServiceTest {
   @Mock EasyStudentRepository studentRepository;
   @Mock EasyJournalService journalService;
   @Mock EasyCorrectionService correctionService;
+  @Mock EasyImportService importService;
 
   private EasyLedgerService service;
   private EasyBusiness academy;
@@ -59,7 +60,7 @@ class EasyLedgerServiceTest {
   void setUp() {
     service = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository, studentRepository,
-        journalService, correctionService);
+        journalService, correctionService, importService);
     academy = EasyBusiness.builder().code("ACADEMY").name("학원").active(true).sortOrder(1).build();
     publishing = EasyBusiness.builder().code("PUBLISHING").name("출판사").active(true).sortOrder(2).build();
   }
@@ -170,6 +171,49 @@ class EasyLedgerServiceTest {
 
     service.deleteTxn(7L);
     verify(txnRepository).delete(stored);
+  }
+
+  @Test
+  @DisplayName("거래 수정은 기존 카드 수집 출처와 중복 방지 키를 유지한다")
+  void update_preservesCollectedSource() {
+    LocalDate day = LocalDate.of(2026, 10, 5);
+    EasyTransaction stored = EasyTransaction.builder().business(academy).occurredOn(day)
+        .direction(EasyTxnDirection.INCOME).amount(500000L).sourceKind("MCP_SITE")
+        .sourceRef("card-sales#row-3").fingerprint("original-key").build();
+    when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
+    when(txnRepository.findById(7L)).thenReturn(Optional.of(stored));
+
+    var updated = service.updateTxn(7L, new EasyTxnRequest(
+        1L, day, "INCOME", 500000L, "수강료", "카드사", "카드매출", "카드", null, null));
+
+    assertThat(updated.sourceKind()).isEqualTo("MCP_SITE");
+    assertThat(updated.sourceRef()).isEqualTo("card-sales#row-3");
+    assertThat(updated.fingerprint()).isEqualTo("original-key");
+    verify(importService, never()).findImportedSource(any());
+  }
+
+  @Test
+  @DisplayName("누락된 출처를 연결된 가져오기 행으로 복원해 같은 거래를 유지한다")
+  void update_restoresLinkedImportSource() {
+    LocalDate day = LocalDate.of(2026, 10, 5);
+    EasyTransaction stored = EasyTransaction.builder().business(academy).occurredOn(day)
+        .direction(EasyTxnDirection.INCOME).amount(500000L).category("수강료").build();
+    ReflectionTestUtils.setField(stored, "txnId", 7L);
+    when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
+    when(txnRepository.findById(7L)).thenReturn(Optional.of(stored));
+    when(importService.findImportedSource(stored)).thenReturn(Optional.of(
+        new EasyImportService.ImportedSource("MCP_SITE", "card-sales#row-3", "original-key")));
+
+    var updated = service.updateTxn(7L, new EasyTxnRequest(
+        1L, day, "INCOME", 500000L, "수강료", "카드사", "카드매출", "카드", null, null));
+
+    assertThat(updated.txnId()).isEqualTo(7L);
+    assertThat(updated.amount()).isEqualTo(500000L);
+    assertThat(updated.sourceKind()).isEqualTo("MCP_SITE");
+    assertThat(updated.sourceRef()).isEqualTo("card-sales#row-3");
+    assertThat(updated.fingerprint()).isEqualTo("original-key");
+    verify(txnRepository, never()).save(any(EasyTransaction.class));
+    verify(journalService).repost(stored);
   }
 
   @Test

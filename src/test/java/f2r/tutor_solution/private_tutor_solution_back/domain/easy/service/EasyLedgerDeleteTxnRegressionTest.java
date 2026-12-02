@@ -66,6 +66,8 @@ class EasyLedgerDeleteTxnRegressionTest {
   @Autowired EasyAnnualClosingRepository closingRepository;
   @Autowired EntityManager entityManager;
 
+  @Mock EasyImportService importService;
+
   private EasyLedgerService ledgerService;
 
   @BeforeEach
@@ -77,7 +79,7 @@ class EasyLedgerDeleteTxnRegressionTest {
             closingRepository);
     ledgerService = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository,
-        studentRepository, journalService, correctionService);
+        studentRepository, journalService, correctionService, importService);
   }
 
   @Test
