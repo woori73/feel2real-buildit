@@ -11,6 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyFinancialStatementService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTuitionService;
 import java.text.NumberFormat;
 import java.time.Clock;
@@ -59,6 +60,14 @@ public class CoordTuitionActions implements CoordActions {
   @Autowired(required = false)
   void setTransactions(EasyTransactionRepository transactions) {
     this.transactions = transactions;
+  }
+
+  /** 장부 화면(학원 장부 대시보드)과 같은 월 단위 수입·지출(원장 지시 2026-12-02: 코디 매출이 화면과 달랐음). 없으면 생략. */
+  private EasyLedgerService ledger;
+
+  @Autowired(required = false)
+  void setLedger(EasyLedgerService ledger) {
+    this.ledger = ledger;
   }
 
   @Autowired
@@ -144,7 +153,9 @@ public class CoordTuitionActions implements CoordActions {
     out.put("trialBalanced", is.trialBalanced());
     out.put("topRevenue", top(is.revenueLines()));
     out.put("topExpense", top(is.expenseLines()));
-    out.put("note", "장부(분개) 기준 손익입니다. 수강료 수납 원장과 시점이 다를 수 있습니다.");
+    out.put("note", "revenue·expense·netIncome은 분개(장부 기입)를 마친 거래만 센 손익입니다. 수강료 수납 원장과 시점이 다를 수 있습니다.");
+    Map<String, Object> screen = screenBasis(bid, f, t);
+    if (screen != null) out.put("dashboard", screen);
     if (transactions != null) {
       List<Object[]> rows = transactions.unpostedSummary(bid, f, t, EasyJournalStatus.POSTED);
       long count = rows.isEmpty() || rows.get(0)[0] == null ? 0 : ((Number) rows.get(0)[0]).longValue();
@@ -155,6 +166,31 @@ public class CoordTuitionActions implements CoordActions {
                 + ")이 있어 위 손익에 들어가지 않았습니다. 겹치는 직접 입력분을 확인한 뒤 거래 관리 화면에서 분개하면 반영됩니다."));
       }
     }
+    return out;
+  }
+
+  /**
+   * 장부 화면 기준(저장된 거래 전체, 세무 구분·비용 환불 규칙 적용)의 월 합계. 화면이 월 단위라 from·to가 걸친 달 전체를 더한다.
+   * 원장님께는 이 숫자를 먼저 말한다 — 화면과 같아야 혼동이 없다.
+   */
+  Map<String, Object> screenBasis(Long bid, LocalDate f, LocalDate t) {
+    if (ledger == null || t.isBefore(f)) return null;
+    YearMonth first = YearMonth.from(f);
+    YearMonth last = YearMonth.from(t);
+    if (first.plusMonths(24).isBefore(last)) return null;
+    long income = 0, expense = 0;
+    for (YearMonth m = first; !m.isAfter(last); m = m.plusMonths(1)) {
+      var month = ledger.summary(bid, m);
+      income += month.income();
+      expense += month.expense();
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("months", first.equals(last) ? first.toString() : first + "~" + last);
+    out.put("income", income);
+    out.put("expense", expense);
+    out.put("profit", income - expense);
+    out.put("message", "장부 화면(학원 장부 대시보드) 기준 " + out.get("months") + " 수입 " + won(income) + ", 지출 " + won(expense)
+        + ". 원장님께는 이 숫자를 먼저 말하고, 분개 기준 revenue는 「분개를 마친 금액」이라고 구분해서 말하세요.");
     return out;
   }
 

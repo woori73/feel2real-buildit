@@ -149,4 +149,36 @@ class EasyCollectionFreshnessServiceTest {
     assertThat(row(rows, "CARD_PURCHASE").status()).isEqualTo(Status.NEVER);
     assertThatThrownBy(() -> service.check(null, TODAY)).isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @DisplayName("given 카드 사용 자료를 넣은 뒤 같은 자료를 다시 보내 마지막 실행이 전부 중복 when check then 「한 번도 안 넣음」이 아니라 수집일로 보인다")
+  void allDuplicateLatestRunStillCounts() {
+    // given
+    var connections = mock(EasyCollectionConnectionRepository.class);
+    var runs = mock(EasyCollectionRunRepository.class);
+    var raws = mock(EasyCollectionRawRecordRepository.class);
+    var card = mock(EasyCollectionConnection.class);
+    when(card.getConnectionId()).thenReturn(3L);
+    when(card.getLastSuccessAt()).thenReturn(KstTime.fromKst(LocalDateTime.of(2026, 11, 23, 10, 0)));
+    when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of(card));
+    var dupRun = mock(EasyCollectionRun.class);
+    when(dupRun.getAdapterCode()).thenReturn(EasyCollectionIngestService.SITE_ADAPTER_CODE);
+    when(dupRun.getRunId()).thenReturn(31L);
+    when(runs.findFirstByConnection_ConnectionIdOrderByRunIdDesc(3L)).thenReturn(Optional.of(dupRun));
+    when(raws.findFirstByRun_RunIdOrderByRawIdAsc(31L)).thenReturn(Optional.empty());
+    var earlier = mock(EasyCollectionRawRecord.class);
+    when(earlier.getRawPayload()).thenReturn("{\"site\":\"SHINHAN_CARD\",\"dataset\":\"CARD_PURCHASE\"}");
+    when(raws.findFirstByConnection_ConnectionIdOrderByRawIdDesc(3L)).thenReturn(Optional.of(earlier));
+    when(raws.findLatestOccurredOn(3L)).thenReturn(LocalDate.of(2026, 11, 22));
+    var service = new EasyCollectionFreshnessService(connections, runs, raws);
+
+    // when
+    List<Row> rows = service.check(7L, TODAY);
+
+    // then
+    Row purchase = row(rows, "CARD_PURCHASE");
+    assertThat(purchase.status()).isNotEqualTo(Status.NEVER);
+    assertThat(purchase.collectedOn()).isEqualTo(LocalDate.of(2026, 11, 23));
+    assertThat(purchase.latestTxnDate()).isEqualTo(LocalDate.of(2026, 11, 22));
+  }
 }
