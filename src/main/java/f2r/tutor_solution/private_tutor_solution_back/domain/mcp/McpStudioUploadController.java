@@ -153,7 +153,7 @@ public class McpStudioUploadController {
 
     @Override
     public int read(byte[] buf, int off, int len) throws IOException {
-      int n = super.read(buf, off, len);
+      int n = super.read(buf, off, (int) Math.min(len, max + 1 - total));
       if (n > 0 && (total += n) > max) throw new TooLarge();
       return n;
     }

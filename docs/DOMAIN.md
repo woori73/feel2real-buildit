@@ -2123,6 +2123,8 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 3곳(`CoordPcTaskService.REQUIRED_REVIEWS`). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 
+제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업을 가져간 MCP 연결과 세션 토큰의 해시다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
+
 ## 바뀌는 입시 해설 글 (admissions_articles, V1111)
 
 입시상담 AI 화면의 「바뀌는 입시」 같은 해설 글. **상담 AI 근거(공식자료·지식 항목·검색 인덱스)와 연결하지 않는다**(해설이며 기사·영상 출처가 섞임). 다른 입시 테이블과 외래키 없음.

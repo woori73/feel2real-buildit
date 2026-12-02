@@ -181,6 +181,8 @@ public class SecurityConfig {
             .addHeaderWriter(new PrivatePageRobotsHeaderWriter()))
         .logout(AbstractHttpConfigurer::disable)
         .exceptionHandling(e -> e
+            .defaultAuthenticationEntryPointFor((request, response, ex) -> redirectToLogin(request, response),
+                PathPatternRequestMatcher.withDefaults().matcher("/factory/files/{fileId}"))
             // LMS SSR 화면(/lms/{handle}/**)의 익명 브라우저 요청만 랜딩("/")으로 302한다.
             // 주소창 top-level GET에 빈 401을 주면 사용자가 흰 에러 페이지를 보기 때문이다.
             // 목적지가 "/"인 이유: LMS 보호 화면은 로그인 상태에서만 쓰는 화면이고,
@@ -353,6 +355,8 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/worksheets", "/dashboard/worksheets/**").hasAnyRole("ADMIN", "TUTOR")
             // 제작 공장(Claude와 함께 문제 제작) 화면 — 틀은 원장·관리자, 데이터는 /api/admin/coord/factory(ADMIN, 본인 작업만).
             .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
+            .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.
             // 자료 묶음 설치는 ADMIN만(같은 출처 확인은 컨트롤러). 읽기 규칙보다 위에 둔다(first-match-wins).
             .requestMatchers(HttpMethod.POST, "/api/dashboard/agent-media/package").hasRole("ADMIN")
@@ -709,7 +713,7 @@ public class SecurityConfig {
     return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
         && !path.startsWith("/api/") && !path.startsWith("/mcp/") && !path.startsWith("/actuator/")
         && !path.startsWith("/dashboard/agent-media/") && !path.startsWith("/naesin/")
-        && !path.startsWith("/testprep/img/")
+        && !path.startsWith("/testprep/img/") && !path.startsWith("/factory/files/")
         && (accept == null || accept.equals("*/*") || accept.contains("text/html")
             || accept.contains("application/xhtml+xml"));
   }
