@@ -105,7 +105,7 @@ class ChartPublicControllerWebMvcTest {
         .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "no"));
     mockMvc.perform(adminGet("/chart/educators/999999"))
         .andExpect(status().is3xxRedirection())
-        .andExpect(redirectedUrl("/chart"));
+        .andExpect(redirectedUrl("/chart?role=ADMIN"));
   }
 
   @Test

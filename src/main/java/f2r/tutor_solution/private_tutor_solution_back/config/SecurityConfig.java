@@ -707,8 +707,10 @@ public class SecurityConfig {
     String accept = request.getHeader("Accept");
     return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
         && !path.startsWith("/api/") && !path.startsWith("/mcp/") && !path.startsWith("/actuator/")
-        && !path.startsWith("/dashboard/agent-media/")
-        && (accept == null || !accept.contains("json") || accept.contains("text/html"));
+        && !path.startsWith("/dashboard/agent-media/") && !path.startsWith("/naesin/")
+        && !path.startsWith("/testprep/img/")
+        && (accept == null || accept.equals("*/*") || accept.contains("text/html")
+            || accept.contains("application/xhtml+xml"));
   }
 
   private void redirectToLogin(

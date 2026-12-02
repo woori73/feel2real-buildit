@@ -113,7 +113,7 @@ class TemporaryPasswordMySqlTest {
     Cookie tempSession = tempLogin.getResponse().getCookie("ACCESS_TOKEN");
 
     // then: 화면은 설정 화면으로, API는 403(안내 헤더), 설정 화면·me는 열린다
-    MvcResult page = mockMvc.perform(get("/stdt_dashboard").cookie(tempSession)).andReturn();
+    MvcResult page = mockMvc.perform(get("/my/profile").cookie(tempSession)).andReturn();
     assertThat(page.getResponse().getStatus()).isEqualTo(302);
     assertThat(page.getResponse().getRedirectedUrl()).isEqualTo("/account/password-change");
     MvcResult api = mockMvc.perform(get("/api/me").cookie(tempSession)).andReturn();
@@ -131,7 +131,7 @@ class TemporaryPasswordMySqlTest {
     // then: 일반 쿠키로 바뀌어 다른 화면을 쓸 수 있고, 임시 비밀번호는 끝나고 새 비밀번호로 로그인된다
     assertThat(changed.getResponse().getStatus()).isEqualTo(200);
     Cookie normal = changed.getResponse().getCookie("ACCESS_TOKEN");
-    assertThat(mockMvc.perform(get("/stdt_dashboard").cookie(normal)).andReturn().getResponse().getStatus()).isEqualTo(200);
+    assertThat(mockMvc.perform(get("/my/profile").cookie(normal)).andReturn().getResponse().getStatus()).isEqualTo(200);
     assertThat(loginResult(studentId, temp).getResponse().getStatus()).isEqualTo(400);
     MvcResult relogin = loginResult(studentId, newStudentPw);
     assertThat(relogin.getResponse().getStatus()).isEqualTo(200);

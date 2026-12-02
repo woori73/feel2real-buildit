@@ -71,7 +71,9 @@ class SnsControllersSecurityTest {
   @DisplayName("given 비로그인·학생·강사 when /admin/sns then 막힘, ADMIN만 200")
   void adminPage_onlyAdmin() throws Exception {
     // given / when / then
-    mockMvc.perform(get("/admin/sns")).andExpect(status().is4xxClientError());
+    mockMvc.perform(get("/admin/sns")).andExpect(status().isFound())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl(
+            "/?login=required&returnUrl=%2Fadmin%2Fsns"));
     mockMvc.perform(get("/admin/sns/rules").cookie(cookie(2L, "STUDENT"))).andExpect(status().isForbidden());
     mockMvc.perform(get("/admin/sns/posts").cookie(cookie(3L, "TUTOR"))).andExpect(status().isForbidden());
     mockMvc.perform(get("/admin/sns/rules").cookie(cookie(1L, "ADMIN"))).andExpect(status().isOk())
