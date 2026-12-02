@@ -85,6 +85,10 @@ public class Academy extends BaseEntity {
   @Column(name = "is_visible", nullable = false)
   private boolean visible = true;
 
+  /** 월별 코디 인강 한도(분). null이면 설정값(codi.lecture.default-monthly-minute-limit)을 쓴다. 0 이하면 무제한. 2026-12-02. */
+  @Column(name = "lecture_minute_limit")
+  private Integer lectureMinuteLimit;
+
   @ManyToMany
   @JoinTable(
       name = "academy_subjects",

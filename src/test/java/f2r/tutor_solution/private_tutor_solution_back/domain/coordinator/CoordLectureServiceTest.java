@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
@@ -49,6 +52,8 @@ class CoordLectureServiceTest {
       return j;
     });
     when(jobs.findById(anyString())).thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
+    when(jobs.findLockedByJobIdAndKind(anyString(), eq(CoordLectureService.KIND)))
+        .thenAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(i -> store.values().stream()
         .filter(j -> j.getUserId().equals(i.<Long>getArgument(0)) && j.getRequestId().equals(i.getArgument(1)))
         .findFirst());
@@ -329,6 +334,90 @@ class CoordLectureServiceTest {
     assertThat(out.get("contiVersion")).isEqualTo(2);
     assertThat((List<?>) out.get("scenes")).hasSize(3);
     assertThat((List<?>) out.get("history")).hasSize(3); // 요청 + 저장 2회
+  }
+
+  @Test
+  @DisplayName("given 콘티 승인 확정 / when 같은 토큰으로 승인 / then 한도 검사 뒤 예상 길이(20초)를 예약한다")
+  void approve_checksQuotaAndReservesOnConfirm() {
+    // given
+    String jobId = requested(20);
+    service.contiSave(ADMIN, jobId, JSON.createObjectNode().set("scenes", scenes(8, 8, 4)));
+    String token = (String) service.approve(ADMIN, jobId, null).get("confirm_token");
+
+    // when
+    service.approve(ADMIN, jobId, token);
+
+    // then
+    verify(usage).reserveLecture(0L, 20);
+  }
+
+  @Test
+  @DisplayName("given 이번 달 한도 초과 / when 승인 확정 / then 승인이 거부되고 상태는 conti 그대로다")
+  void approve_rejectedWhenOverQuota() {
+    // given
+    String jobId = requested(20);
+    service.contiSave(ADMIN, jobId, JSON.createObjectNode().set("scenes", scenes(8, 8, 4)));
+    String token = (String) service.approve(ADMIN, jobId, null).get("confirm_token");
+    doThrow(new IllegalStateException("이번 달 인강 한도를 넘습니다.")).when(usage).reserveLecture(0L, 20);
+
+    // when + then
+    assertThatThrownBy(() -> service.approve(ADMIN, jobId, token)).isInstanceOf(IllegalStateException.class);
+    assertThat(service.status(ADMIN, jobId).get("status")).isEqualTo(CoordLectureService.CONTI);
+  }
+
+  @Test
+  @DisplayName("given 승인된 인강 / when 취소 / then 예약을 환원한다")
+  void cancel_releasesReservation() {
+    // given
+    String jobId = approved(20);
+
+    // when
+    service.cancel(ADMIN, jobId);
+
+    // then
+    verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
+  }
+
+  @Test
+  @DisplayName("given 승인된 인강 / when 콘티를 고쳐 승인 무효 / then 예약을 환원한다")
+  void contiSave_afterApprovalReleasesReservation() {
+    // given
+    String jobId = approved(20);
+
+    // when
+    service.contiSave(ADMIN, jobId, JSON.createObjectNode().set("scenes", scenes(10, 10)));
+
+    // then
+    verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
+  }
+
+  @Test
+  @DisplayName("given 렌더 실패 / when finish FAILED / then 예약을 환원한다")
+  void finish_failedReleasesReservation() {
+    // given
+    String jobId = approved(20);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "s");
+
+    // when
+    service.finish(ADMIN, jobId, finishArgs("FAILED", 1, false));
+
+    // then
+    verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
+  }
+
+  @Test
+  @DisplayName("given 완료 / when finish DONE / then 완료분(18초)을 기록하고 예약(20초)을 환원한다")
+  void finish_doneRecordsAndReleasesReservation() {
+    // given
+    String jobId = approved(20);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "s");
+
+    // when
+    service.finish(ADMIN, jobId, finishArgs("DONE", 18, true));
+
+    // then
+    verify(usage).recordLectureCompletion(0L, jobId, 18);
+    verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
   }
 
   @Test
