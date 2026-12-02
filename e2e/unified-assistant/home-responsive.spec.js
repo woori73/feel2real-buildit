@@ -21,7 +21,7 @@ for (const font of ['fallback', 'pretendard']) {
       const errors = [], externalRequests = [];
       await context.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
-        if (url.pathname === '/__test-pretendard.woff2' && url.hostname === 'localhost') {
+        if (url.pathname === '/__test-pretendard.woff2' && url.origin === origin) {
           return route.fulfill({ path: process.env.HOME_FONT_PATH, contentType: 'font/woff2' });
         }
         if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('pretendardvariable-dynamic-subset')) {
