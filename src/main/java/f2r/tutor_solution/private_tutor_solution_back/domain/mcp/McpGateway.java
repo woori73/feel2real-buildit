@@ -89,6 +89,12 @@ public class McpGateway {
       Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
       Map.entry(TESTPREP_OVERVIEW, "TESTPREP 현황(유형별 문항 수·최근 업데이트)"),
       Map.entry("f2r_ledger_summary", "장부 요약(손익·수집 상태)"),
+      Map.entry("f2r_ledger_questions", "확인할 장부 거래"),
+      Map.entry("f2r_ledger_answer", "거래 확인 답안 초안"),
+      Map.entry("f2r_ledger_rule_change", "장부 자동 정리 규칙 초안"),
+      Map.entry("f2r_ledger_export", "장부 원장 내보내기"),
+      Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
+      Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
@@ -121,7 +127,8 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_ledger_questions", "f2r_ledger_answer",
+      "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
@@ -140,6 +147,8 @@ public class McpGateway {
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
+      "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
+      "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
@@ -152,6 +161,12 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxReports taxReports;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxFiles taxFiles;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService> pcTasks;
@@ -598,9 +613,25 @@ public class McpGateway {
             + " status는 UNPAID(미납)·PARTIAL(일부)·PAID(완납) 중 하나(없으면 전체). 금액 단위는 원.",
         Map.of("month", string(), "status", string(), "businessId", id), List.of()));
     out.add(tool("f2r_ledger_summary",
-        "장부(분개) 기준 손익 요약: 수입·지출·순이익과 큰 항목 5개씩. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."
+        "장부 화면 기준 수입·지출·손익과 확인할 거래를 확인합니다. 지난달 확인할 거래가 있으면 먼저 묻습니다. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."
             + " collection(자료 종류별 마지막 수집일·마지막 거래일·상태)과 updateNote를 함께 줍니다 — 요약을 말할 때 updateNote(직접 로그인 후 수집해야 업데이트됨)도 꼭 전하세요.",
         Map.of("from", string(), "to", string(), "businessId", id), List.of()));
+    out.add(tool("f2r_ledger_questions", "학원 장부에서 확인할 거래와 고를 답을 봅니다. month는 YYYY-MM입니다.",
+        Map.of("month", string(), "businessId", id), List.of()));
+    out.add(writeTool("f2r_ledger_answer", "확인할 거래 답의 초안입니다. 표시된 choice를 골라 remember로 이후에도 적용할지 정합니다. 사용자 동의를 받은 뒤 f2r_confirm으로 확정합니다.",
+        Map.of("businessId", id, "requestId", string(), "answers", Map.of("type", "array", "minItems", 1,
+            "maxItems", 50, "items", Map.of("type", "object", "properties", Map.of("txnId", id, "choice", string(),
+                "remember", Map.of("type", "boolean")), "required", List.of("txnId", "choice", "remember")))),
+        List.of("requestId", "answers")));
+    out.add(writeTool("f2r_ledger_rule_change", "같은 거래처에 쓸 규칙을 바꾸거나 없애는 초안입니다. direction은 INCOME 또는 EXPENSE, choice는 계정 코드나 PRIVATE입니다. remove=true면 규칙을 없앱니다. 동의 뒤 f2r_confirm.",
+        Map.of("businessId", id, "requestId", string(), "merchant", string(), "direction", string(),
+            "choice", string(), "remove", Map.of("type", "boolean")), List.of("requestId", "merchant", "direction")));
+    out.add(tool("f2r_ledger_export", "기간 분개장·계정별 원장 CSV를 내려받는 원장용 링크를 준비합니다.",
+        Map.of("businessId", id, "from", string(), "to", string()), List.of("from", "to")));
+    out.add(tool("f2r_tax_filing_pack", "종합소득세 신고 참고용 표준 항목 합계와 홈택스 안내를 준비합니다. 사업자가 직접 신고합니다.",
+        Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
+    out.add(tool("f2r_tax_accountant_pack", "세무사용 분개장·원장·시산표·증빙·자동 정리 근거 ZIP을 준비합니다.",
+        Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
     out.add(writeTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
             + " paidAmount·paidOn·payMethod·memo) · PAY(납부 기록: paymentId 또는 studentId+month, amount=이번에 받은 금액(누적에 더함),"
@@ -829,7 +860,7 @@ public class McpGateway {
             + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
         Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign·f2r_student_invite로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
+        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
@@ -1051,6 +1082,29 @@ public class McpGateway {
               args.hasNonNull("month") ? text(args, "month") : null, args.hasNonNull("status") ? text(args, "status") : null);
           case "f2r_ledger_summary" -> withLedgerCollection(coord.ledgerSummary(identity.principal(), bid,
               args.hasNonNull("from") ? text(args, "from") : null, args.hasNonNull("to") ? text(args, "to") : null));
+          case "f2r_ledger_questions" -> coord.ledgerQuestions(identity.principal(), bid, args.path("month").asString(null));
+          case "f2r_ledger_answer", "f2r_ledger_rule_change" -> coord.requestLedgerChange(identity.principal(),
+              identity.grantId(), "f2r_ledger_answer".equals(name) ? "LEDGER_ANSWER" : "LEDGER_RULE",
+              text(args, "requestId"), bid, args, oauth.base());
+          case "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack" -> {
+            Long business = coord.ledgerBusiness(identity.principal(), bid);
+            int year = args.path("year").asInt(0);
+            if (!"f2r_ledger_export".equals(name) && (year < 2000 || year > 2100 || !args.path("year").isIntegralNumber()))
+              throw new IllegalArgumentException("귀속연도를 입력해 주세요.");
+            var report = switch (name) {
+              case "f2r_ledger_export" -> taxReports.export(business, java.time.LocalDate.parse(text(args, "from")),
+                  java.time.LocalDate.parse(text(args, "to")));
+              case "f2r_tax_filing_pack" -> taxReports.filing(business, year);
+              default -> taxReports.accountant(business, year);
+            };
+            String path = taxFiles.save(business, report.filename(), report.bytes());
+            String message = switch (name) {
+              case "f2r_tax_filing_pack" -> f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxReports.DISCLAIMER;
+              case "f2r_tax_accountant_pack" -> "세무사님께 이 묶음을 전달하세요. F2R 제휴 세무사 연결은 준비 중입니다.";
+              default -> "로그인한 원장이 내려받을 수 있습니다.";
+            };
+            yield Map.of("downloadUrl", oauth.base() + path, "message", message);
+          }
           case "f2r_tuition_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "TUITION",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_student_book" -> coord.studentBook(identity.principal(), bid,

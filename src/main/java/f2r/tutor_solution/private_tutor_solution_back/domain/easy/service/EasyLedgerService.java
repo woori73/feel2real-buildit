@@ -51,41 +51,18 @@ public class EasyLedgerService {
   private final EasyCorrectionService correctionService;
   private final EasyImportService importService;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private EasyLedgerAutopilot autopilot;
+
   /** 월 대시보드 — businessId null이면 전체 합산. */
   public EasyDashboardResponse summary(Long businessId, YearMonth month) {
     YearMonth target = month == null ? YearMonth.now() : month;
     LocalDate from = target.atDay(1);
     LocalDate to = target.atEndOfMonth();
 
-    List<EasyTransaction> txns = businessId == null
-        ? txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(from, to)
-        : txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-            businessId, from, to);
-
-    long income = 0L;
-    long expense = 0L;
-    for (EasyTransaction txn : txns) {
-      // 차입금·계좌이체 등 세무상 P&L이 아닌 흐름(NOT_INCOME/NOT_EXPENSE)은
-      // 손익에 합산하지 않는다 (대출 입금의 수익 왜곡 방지 — 목록에는 보인다).
-      if (txn.getTaxClassification() != null
-          && txn.getTaxClassification().excludesProfit(txn.getDirection())) {
-        continue;
-      }
-      // 역분개(INCOME + expenseReversal)는 매출이 아니라 비용 차감이다
-      // (EasyReportService/EasyExecutiveService와 동일 원칙).
-      if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
-        income += txn.getAmount();
-      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
-        expense += txn.getAmount();
-      } else if (txn.isReversal()) {
-        if (txn.getAccount() != null
-            && txn.getAccount().getDirection() == EasyAccountDirection.INCOME) {
-          income -= txn.getAmount();
-        } else {
-          expense -= txn.getAmount();
-        }
-      }
-    }
+    Profit profit = profit(businessId, from, to);
+    long income = profit.income();
+    long expense = profit.expense();
 
     List<EasyTuitionPayment> payments = businessId == null
         ? paymentRepository.findAll()
@@ -152,6 +129,43 @@ public class EasyLedgerService {
         overdue);
   }
 
+  public record Profit(long income, long expense) {}
+
+  public Profit profit(Long businessId, LocalDate from, LocalDate to) {
+    List<EasyTransaction> txns = businessId == null
+        ? txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(from, to)
+        : txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
+            businessId, from, to);
+
+    long income = 0L;
+    long expense = 0L;
+    for (EasyTransaction txn : txns) {
+      if (EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())) continue;
+      // 차입금·계좌이체 등 세무상 P&L이 아닌 흐름(NOT_INCOME/NOT_EXPENSE)은
+      // 손익에 합산하지 않는다 (대출 입금의 수익 왜곡 방지 — 목록에는 보인다).
+      if (txn.getTaxClassification() != null
+          && txn.getTaxClassification().excludesProfit(txn.getDirection())) {
+        continue;
+      }
+      // 역분개(INCOME + expenseReversal)는 매출이 아니라 비용 차감이다
+      // (EasyReportService/EasyExecutiveService와 동일 원칙).
+      if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
+        income += txn.getAmount();
+      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
+        expense += txn.getAmount();
+      } else if (txn.isReversal()) {
+        if (txn.getAccount() != null
+            && txn.getAccount().getDirection() == EasyAccountDirection.INCOME) {
+          income -= txn.getAmount();
+        } else {
+          expense -= txn.getAmount();
+        }
+      }
+    }
+
+    return new Profit(income, expense);
+  }
+
   /** 거래 목록 — 기간/사업체/방향/분류 필터. null 필터는 전체. */
   public List<EasyTxnResponse> listTxns(Long businessId, LocalDate from, LocalDate to,
       EasyTxnDirection direction, String category) {
@@ -214,8 +228,10 @@ public class EasyLedgerService {
         .withholdingReview(parseWithholdingReview(request.withholdingReview()))
         .expenseReversal(null)
         .build();
+    if (autopilot != null) autopilot.lockBusiness(business.getBusinessId());
     EasyTransaction saved = txnRepository.save(txn);
-    journalService.repost(saved);
+    if (autopilot == null) journalService.repost(saved);
+    else autopilot.saved(saved, false, request.accountId() != null, false);
     return EasyTxnResponse.from(saved);
   }
 
@@ -272,7 +288,8 @@ public class EasyLedgerService {
         parseWithholdingReview(request.withholdingReview()),
         txn.isReversal() ? Boolean.TRUE : null);
     correctionService.record(business, txn, "UPDATE", before, EasyTxnSnapshot.of(txn), "admin");
-    journalService.repost(txn);
+    if (autopilot != null) autopilot.edited(txn);
+    else journalService.repost(txn);
     return EasyTxnResponse.from(txn);
   }
 

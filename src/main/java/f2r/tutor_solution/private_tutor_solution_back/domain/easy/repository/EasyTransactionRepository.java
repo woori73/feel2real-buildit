@@ -34,6 +34,37 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
 
   List<EasyTransaction> findByFingerprintIsNotNull();
 
+  @Query(value = "select txn_id from easy_transactions where business_id = :bid and fingerprint = :fingerprint for update",
+      nativeQuery = true)
+  List<Long> lockFingerprint(@Param("bid") Long businessId, @Param("fingerprint") String fingerprint);
+
+  @Query("select t from EasyTransaction t where t.business.businessId = :bid and t.direction = :direction"
+      + " and t.txnId <> :id and (t.ledgerMerchantKey = :merchant or (t.ledgerMerchantKey is null and t.counterparty = :label))"
+      + " and ((t.ledgerAccountSelected = true and t.ledgerQuestion is null)"
+      + " or (t.ledgerMerchantKey is null and (t.sourceKind is null or upper(t.sourceKind) = 'MANUAL')))"
+      + " and exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
+  List<EasyTransaction> ledgerHistory(@Param("bid") Long businessId, @Param("direction") EasyTxnDirection direction,
+      @Param("id") Long txnId, @Param("merchant") String merchant, @Param("label") String label,
+      @Param("posted") EasyJournalStatus posted);
+
+  @Query("select distinct e.txn.txnId from EasyJournalEntry e where e.business.businessId = :bid and e.status = :posted"
+      + " and (e.txn.sourceKind is null or upper(e.txn.sourceKind) = 'MANUAL')")
+  List<Long> postedManualTxnIds(@Param("bid") Long businessId, @Param("posted") EasyJournalStatus posted);
+
+  @Query("select t from EasyTransaction t where t.business.businessId = :bid and t.occurredOn = :day"
+      + " and t.direction = :direction and t.amount = :amount and t.txnId <> :id"
+      + " and (t.sourceKind is null or upper(t.sourceKind) = 'MANUAL')"
+      + " and exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
+  List<EasyTransaction> postedDirectMatches(@Param("bid") Long businessId, @Param("day") LocalDate day,
+      @Param("direction") EasyTxnDirection direction, @Param("amount") long amount, @Param("id") Long txnId,
+      @Param("posted") EasyJournalStatus posted);
+
+  List<EasyTransaction> findByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetweenOrderByOccurredOnAscTxnIdAsc(
+      Long businessId, LocalDate from, LocalDate to, org.springframework.data.domain.Pageable limit);
+
+  long countByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetween(
+      Long businessId, LocalDate from, LocalDate to);
+
   /**
    * Phase 5A.2: Find posted transactions for historical exact match recommendation.
    * Used to find consistent account usage for same merchant within a business.

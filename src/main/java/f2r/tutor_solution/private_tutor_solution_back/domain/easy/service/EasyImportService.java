@@ -48,6 +48,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class EasyImportService {
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private EasyLedgerAutopilot autopilot;
+
   private final EasyImportBatchRepository batchRepository;
   private final EasyImportRowRepository rowRepository;
   private final EasyBusinessRepository businessRepository;
@@ -512,8 +515,10 @@ public class EasyImportService {
     EasyBusiness business = collectionIdentity != null
         ? batch.getBusiness() : resolvePostingBusiness(batch, row);
     String fingerprint = importFingerprint(business, row, collectionIdentity);
-    boolean duplicate =
-        txnRepository
+    if (autopilot != null) autopilot.lockBusiness(business.getBusinessId());
+    boolean duplicate = autopilot != null
+        ? !txnRepository.lockFingerprint(business.getBusinessId(), fingerprint).isEmpty()
+        : txnRepository
             .findByBusiness_BusinessIdAndFingerprintIsNotNull(business.getBusinessId())
             .stream()
             .anyMatch(txn -> fingerprint.equals(txn.getFingerprint()));
@@ -550,7 +555,14 @@ public class EasyImportService {
             .build();
     EasyTransaction saved = txnRepository.save(txn);
     row.markImported(saved);
-    journalService.repost(saved);
+    if (autopilot == null) journalService.repost(saved);
+    else {
+      boolean explicit = collectionIdentity == null && row.getConfidence() != null && row.getConfidence() >= 1.0;
+      boolean sourceReview = extraReviewNote != null
+          || "GOV_SUBSIDY".equalsIgnoreCase(extractJsonField(row.getRawData(), "primary_disposition"))
+          || tax == EasyTaxClassification.REVIEW_REQUIRED && mentionsLoan(row.getCounterparty(), row.getDescription());
+      autopilot.saved(saved, true, explicit, sourceReview);
+    }
   }
 
   /**

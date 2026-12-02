@@ -54,6 +54,61 @@ class McpLedgerAppTest {
   }
 
   @Test
+  void givenA320PixelQuestionCard_whenOwnerChooses_thenHostReceivesOnlyADraftRequest() throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("SE_BROWSER_PATH") != null
+        || System.getenv("F2R_TEST_CHROMIUM") != null, "Chromium test environment");
+    // given
+    String resource = rpc("resources/read", Map.of("uri", "ui://f2r-codi/ledger-questions"))
+        .at("/result/contents/0/text").asText();
+    String card = Base64.getEncoder().encodeToString(resource.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var question = Map.of("businessId", 7, "month", "2026-11", "count", 1, "questions", List.of(Map.of(
+        "txnId", 4, "date", "2026-11-20", "merchant", "준비물점", "amount", 34000,
+        "message", "어떤 거래인가요?", "choices", List.of(Map.of("choice", "EXPENSE_SUPPLIES", "label", "학원 물품")))));
+    String host = """
+        <!doctype html><meta charset="utf-8"><iframe id="card" style="width:320px;height:600px;border:0"></iframe>
+        <script>
+        const frame = document.getElementById('card');
+        window.calls = [];
+        const send = m => frame.contentWindow.postMessage({jsonrpc:'2.0', ...m}, '*');
+        window.addEventListener('message', ({data}) => {
+          if (data.method === 'ui/initialize') send({id:data.id, result:{
+            protocolVersion:data.params.protocolVersion, hostCapabilities:{message:{}}, hostContext:{theme:'dark'}}});
+          if (data.method === 'ui/notifications/initialized') send({
+            method:'ui/notifications/tool-result', params:{content:[{type:'text',text:JSON.stringify(%s)}]}});
+          if (data.method === 'ui/message') {
+            window.calls.push(data);
+            send({id:data.id, result:{}});
+          }
+        });
+        frame.srcdoc = new TextDecoder().decode(Uint8Array.from(atob('%s'), x => x.charCodeAt(0)));
+        </script>
+        """.formatted(json.writeValueAsString(question), card);
+    String page = Base64.getEncoder().encodeToString(host.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var options = new org.openqa.selenium.chrome.ChromeOptions();
+    options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage");
+    var driver = new org.openqa.selenium.chrome.ChromeDriver(options);
+    try {
+      driver.get("data:text/html;charset=utf-8;base64," + page);
+      var wait = new org.openqa.selenium.support.ui.WebDriverWait(driver, java.time.Duration.ofSeconds(10));
+      wait.until(org.openqa.selenium.support.ui.ExpectedConditions.frameToBeAvailableAndSwitchToIt(
+          org.openqa.selenium.By.id("card")));
+      var answer = wait.until(d -> d.findElement(org.openqa.selenium.By.xpath("//button[text()='학원 물품']")));
+      assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
+      assertThat(driver.executeScript("return document.documentElement.dataset.theme")).isEqualTo("dark");
+      // when
+      answer.click();
+      wait.until(d -> d.findElement(org.openqa.selenium.By.tagName("body")).getText().contains("초안을 확인해 주세요"));
+      driver.switchTo().defaultContent();
+      // then
+      var sent = (List<?>) driver.executeScript("return window.calls");
+      assertThat(sent).hasSize(1);
+      assertThat(sent.toString()).contains("ui/message", "f2r_ledger_answer 초안").doesNotContain("f2r_confirm", "tools/call");
+    } finally {
+      driver.quit();
+    }
+  }
+
+  @Test
   void givenTextOnlyClient_whenLedgerToolSucceeds_thenReturnUnchangedTextResult() throws Exception {
     var data = Map.of(
         "revenue", 1200, "expense", 200, "netIncome", 1000,
@@ -87,6 +142,7 @@ class McpLedgerAppTest {
   void givenSupportedTools_whenListed_thenEachCardHasAnInlineResource() {
     var catalog = new McpGateway(null, null, null, null, null, null, null);
     var expected = Map.ofEntries(
+        Map.entry("f2r_ledger_questions", "ledger-questions"),
         Map.entry("f2r_attendance_mark", "attendance"),
         Map.entry("f2r_student_change", "student-registration"),
         Map.entry("f2r_grading_save", "grading"),

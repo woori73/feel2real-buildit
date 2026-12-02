@@ -23,6 +23,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionRunRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionSourceRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -94,10 +95,18 @@ public class EasyCollectionIngestService {
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionCheckpointRepository
       checkpointRepository;
 
+  @Autowired
+  private EasyLedgerAutopilot autopilot;
+
+  private void lockLedger(Long businessId) {
+    if (autopilot != null) autopilot.lockBusiness(businessId);
+  }
+
   /** CSV 파일을 수집해 기존 import staging에 인계한다. 같은 파일 재업로드해도 중복 행이 생기지 않는다. */
   @Transactional
   public EasyCollectionIngestResponse ingestCsv(Long businessId, String label, String filename,
       byte[] content) {
+    lockLedger(businessId);
     EasyBusiness business = requireActiveBusiness(businessId);
     EasyCollectionSource source = sourceRepository.findByCode(SOURCE_CODE)
         .orElseThrow(() -> new IllegalArgumentException("수집원을 찾을 수 없습니다: " + SOURCE_CODE));
@@ -168,6 +177,7 @@ public class EasyCollectionIngestService {
 
   private AdapterFetchContext startAdapterRun(Long businessId, String label,
       EasyCollectionAdapter adapter, EasyCollectionTriggerType triggerType) {
+    lockLedger(businessId);
     EasyBusiness business = requireActiveBusiness(businessId);
     EasyCollectionSource source = sourceRepository.findByCode(adapter.adapterCode())
         .orElseThrow(() -> new IllegalArgumentException(
@@ -212,6 +222,7 @@ public class EasyCollectionIngestService {
 
   private EasyCollectionIngestResponse completeAdapterRun(AdapterFetchContext context,
       List<CollectionParsedRow> parsed) {
+    lockLedger(context.businessId());
     if (executionGate != null) {
       executionGate.requireOwnedRunning(context.runId(), context.connectionId(), context.leaseToken());
     }
@@ -367,6 +378,7 @@ public class EasyCollectionIngestService {
 
   private List<String> saveWindow(AdapterFetchContext context, List<CollectionParsedRow> rows,
       LocalDate windowEnd, LocalDateTime receivedAt) {
+    lockLedger(context.businessId());
     if (executionGate != null) {
       executionGate.requireOwnedRunning(context.runId(), context.connectionId(),
           context.leaseToken());
@@ -488,9 +500,11 @@ public class EasyCollectionIngestService {
       List<CollectionParsedRow> parsed) {
     Long businessId = business.getBusinessId();
     Map<String, Integer> ledgerFingerprints = new HashMap<>();
-    for (EasyTransaction txn : txnRepository
-        .findByBusiness_BusinessIdAndFingerprintIsNotNull(businessId)) {
-      ledgerFingerprints.merge(txn.getFingerprint(), 1, Integer::sum);
+    Set<Long> postedDirect = business.isAutoLedger() && autopilot != null
+        ? new HashSet<>(txnRepository.postedManualTxnIds(businessId, EasyJournalStatus.POSTED)) : Set.of();
+    for (EasyTransaction txn : txnRepository.findByBusiness_BusinessIdAndFingerprintIsNotNull(businessId)) {
+      // 직접 입력과 겹치는 자료는 동일 원본으로 단정하지 않고, 장부에 남겨 원장에게 묻는다.
+      if (!postedDirect.contains(txn.getTxnId())) ledgerFingerprints.merge(txn.getFingerprint(), 1, Integer::sum);
     }
 
     Map<String, Integer> seqByTuple = new HashMap<>();
@@ -604,7 +618,7 @@ public class EasyCollectionIngestService {
   @Transactional
   public EasyCollectionIngestResponse ingestFinancialDraft(Long businessId, String collectionId,
       String scopeCode, List<CollectionParsedRow> parsed) {
-    requireActiveBusiness(businessId);
+    lockLedger(businessId);
     String filename = "financial-" + java.util.UUID.fromString(collectionId);
     var prior = runRepository.findAllByBusiness_BusinessIdOrderByRunIdDesc(businessId).stream()
         .filter(run -> "FINANCIAL_FILE".equals(run.getAdapterCode())
@@ -633,6 +647,7 @@ public class EasyCollectionIngestService {
   @Transactional
   public EasyCollectionIngestResponse ingestSiteRows(Long businessId, String connectionLabel,
       String idempotencyPrefix, String sourceFilename, List<CollectionParsedRow> parsed) {
+    lockLedger(businessId);
     var prior = runRepository.findAllByBusiness_BusinessIdOrderByRunIdDesc(businessId).stream()
         .filter(run -> SITE_ADAPTER_CODE.equals(run.getAdapterCode())
             && run.getSourceFilename().startsWith(idempotencyPrefix)).findFirst();

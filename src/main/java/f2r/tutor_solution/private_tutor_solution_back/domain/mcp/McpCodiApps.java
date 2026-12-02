@@ -14,6 +14,7 @@ final class McpCodiApps {
   private static final String PREFIX = "ui://f2r-codi/";
   private static final Map<String, String> CARDS = Map.ofEntries(
       Map.entry("f2r_ledger_summary", "ledger-summary"),
+      Map.entry("f2r_ledger_questions", "ledger-questions"),
       Map.entry("f2r_attendance_mark", "attendance"),
       Map.entry("f2r_student_change", "student-registration"),
       Map.entry("f2r_grading_save", "grading"),
@@ -69,6 +70,7 @@ final class McpCodiApps {
     return switch (card) {
       case "ledger-summary", "testprep" -> Pose.RESULT;
       case "grading" -> Pose.READ;
+      case "ledger-questions" -> data.get("count") instanceof Number n && n.longValue() > 0 ? Pose.INPUT : Pose.RESULT;
       case "exam-assign", "attendance" -> draft(data) ? Pose.INPUT : Pose.IDLE;
       case "student-registration" ->
           draft(data) && "STUDENT_CREATE".equals(data.get("kind")) ? Pose.INPUT : Pose.IDLE;

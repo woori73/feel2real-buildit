@@ -84,6 +84,7 @@
     });
     document.querySelectorAll('.ledger-view').forEach(view => view.classList.toggle('active', view.id === 'view-' + name));
     if (name === 'transactions') loadTransactions().catch(showFatal);
+    document.querySelector('[data-view="advanced"]').hidden = !['journal', 'advanced'].includes(name);
     if (name === 'journal') loadJournal().catch(showFatal);
     if (name === 'advanced') loadTrialBalance().catch(showFatal);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -117,10 +118,10 @@
     el('dashboardError').hidden = true;
 
     try {
-      const [monthly, rows, reviews] = await Promise.all([
+      const [monthly, rows, ledgerStatus] = await Promise.all([
         json(api('/workspace/monthly?' + query({ businessId, month: range.month }))),
         json(api('/workspace/transactions?' + query({ businessId, from: range.from, to: range.to }))),
-        json(api('/workspace/reviews?' + query({ businessId, status: 'OPEN' })))
+        json(api('/ledger-status?' + query({ businessId, month: range.month })))
       ]);
       if (request !== dashboardRequest) return;
       const transactions = rows.map(txnOf);
@@ -132,7 +133,9 @@
       renderBreakdown('incomeBreakdown', summarize(transactions, 'INCOME'), 'INCOME');
       renderBreakdown('expenseBreakdown', summarize(transactions, 'EXPENSE'), 'EXPENSE');
       renderReceivables(monthly.overdueStudents || []);
-      renderAttention(reviews);
+      const reviews = ledgerStatus.autoLedger ? [] : await json(api('/workspace/reviews?' + query({ businessId, status: 'OPEN' })));
+      if (request !== dashboardRequest) return;
+      renderLedgerStatus(ledgerStatus, reviews);
       renderRecent(monthly.recentTransactions || rows);
       el('dashboardData').hidden = false;
     } catch (error) {
@@ -163,19 +166,52 @@
         <strong>${esc(won(student.balance))}</strong>
       </li>`).join('') : '<li class="empty-state">미수 수강료가 없습니다.</li>';
   }
-  function renderAttention(reviews) {
-    const target = el('attentionList');
-    el('reviewCount').textContent = reviews.length.toLocaleString('ko-KR') + '건';
-    if (!reviews.length) { target.innerHTML = '<p class="empty-state">확인할 항목이 없습니다.</p>'; return; }
-    target.innerHTML = reviews.map(review => {
-      const content = `<span class="attention-copy"><strong>${esc(review.title || review.kindLabel)}</strong>
-        <small>${esc([review.kindLabel, review.occurredOn, review.detail].filter(Boolean).join(' · '))}</small></span>
-        ${review.amount == null ? '' : `<span class="breakdown-amount">${esc(won(review.amount))}</span>`}`;
-      if (review.txnId) return `<button class="attention-row" type="button" data-txn-id="${esc(review.txnId)}">${content}</button>`;
-      if (review.batchId) return `<button class="attention-row" type="button" data-review-batch="${esc(review.batchId)}">${content}</button>`;
-      return `<div class="attention-row">${content}</div>`;
-    }).join('');
+  function renderLedgerStatus(status, reviews) {
+    const count = Number(status.questions || 0);
+    el('reviewCount').textContent = count.toLocaleString('ko-KR') + '건';
+    el('ledgerQuestionsMessage').textContent = count ? '코디의 질문에 답하면 장부가 정리됩니다.' : '확인할 거래가 없습니다.';
+    const attention = el('attentionList');
+    attention.replaceChildren();
+    if (count) {
+      const link = document.createElement('a');
+      link.href = '/codi/consult';
+      link.textContent = '코디에게 확인할 거래 묻기';
+      attention.append(link);
+    }
+    for (const review of reviews) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'attention-row';
+      button.textContent = [review.title || review.kindLabel, review.occurredOn, review.detail].filter(Boolean).join(' · ');
+      if (review.txnId) button.dataset.txnId = review.txnId;
+      else if (review.batchId) button.dataset.reviewBatch = review.batchId;
+      else button.disabled = true;
+      attention.append(button);
+    }
+    if (!status.autoLedger) {
+      el('reviewCount').textContent = (count + reviews.length).toLocaleString('ko-KR') + '건';
+      if (reviews.length) el('ledgerQuestionsMessage').textContent = '선택한 사업체에서 확인이 필요한 항목입니다.';
+    }
+    el('ledgerTaxGrade').textContent = status.taxGrade + (status.accountantRequired ? ' · 세무사 확인 필요' : '');
+    el('taxPartnerInfo').hidden = !status.accountantRequired;
+    el('taxPartnerInterest').disabled = status.partnerInterest;
+    el('taxPartnerResult').textContent = status.partnerInterest ? '연결 희망을 기록했습니다.' : '';
   }
+
+  el('taxPartnerInterest').addEventListener('click', async () => {
+    const businessId = state.businessId;
+    el('taxPartnerInterest').disabled = true;
+    try {
+      await json(api('/tax-partner-interest?' + query({ businessId })), { method: 'POST' });
+      if (state.businessId === businessId) el('taxPartnerResult').textContent = '연결 희망을 기록했습니다.';
+    } catch (error) {
+      if (state.businessId === businessId) {
+        el('taxPartnerInterest').disabled = false;
+        el('taxPartnerResult').textContent = error.message;
+      }
+    }
+  });
+
   function renderRecent(rows) {
     const target = el('recentTransactions');
     const txns = rows.map(txnOf).filter(Boolean).slice(0, 8);

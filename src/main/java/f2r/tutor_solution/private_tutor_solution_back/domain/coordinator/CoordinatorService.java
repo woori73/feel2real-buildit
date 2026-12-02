@@ -79,6 +79,12 @@ public class CoordinatorService {
   private StudentInvites studentInvites;
 
   @Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot autopilot;
+
+  @Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxGrade taxGrade;
+
+  @Autowired
   private CodiSettingsService settings;
 
   @Autowired
@@ -94,7 +100,8 @@ public class CoordinatorService {
 
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
-      CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE);
+      CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
+      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -103,7 +110,11 @@ public class CoordinatorService {
   }
 
   private static boolean onboardingKind(String kind) {
-    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind) || KIND_STUDENT_INVITE.equals(kind);
+    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind) || KIND_STUDENT_INVITE.equals(kind) || ledgerChange(kind);
+  }
+
+  private static boolean ledgerChange(String kind) {
+    return CoordLedgerActions.ANSWER.equals(kind) || CoordLedgerActions.RULE.equals(kind);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -502,7 +513,68 @@ public class CoordinatorService {
   /** 장부 손익 요약. */
   @Transactional(readOnly = true)
   public Map<String, Object> ledgerSummary(AuthenticatedPrincipal p, Long businessId, String from, String to) {
-    return ((CoordTuitionActions) forArea("TUITION")).ledgerSummary(business(p, businessId), from, to);
+    Long bid = ledgerBusiness(p, businessId);
+    var tuition = (CoordTuitionActions) forArea("TUITION");
+    LocalDate today = LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")));
+    LocalDate start = from == null || from.isBlank() ? today.withDayOfMonth(1) : LocalDate.parse(from);
+    LocalDate end = to == null || to.isBlank() ? today : LocalDate.parse(to);
+    if (start.isAfter(end) || end.isAfter(start.plusYears(2))) throw new IllegalArgumentException("장부 기간을 확인해 주세요.");
+    boolean admin = "ADMIN".equals(p.role());
+    Map<String, Object> out = admin
+        ? new LinkedHashMap<>(tuition.ledgerSummary(bid, start.toString(), end.toString()))
+        : new LinkedHashMap<>(Map.of("businessId", bid, "from", start.toString(), "to", end.toString()));
+    if (!admin) {
+      var screen = tuition.screenBasis(bid, start, end);
+      if (screen != null) {
+        screen.remove("message");
+        out.put("dashboard", screen);
+      }
+    }
+    if (autopilot != null) {
+      var last = java.time.YearMonth.from(today).minusMonths(1);
+      long lastCount = autopilot.count(bid, last.atDay(1), last.atEndOfMonth());
+      out.put("lastMonth", Map.of("month", last.toString(), "count", lastCount, "message", lastCount == 0
+          ? "지난달 장부 정리 끝" : "지난달 확인할 거래 " + lastCount + "건을 먼저 정리해 주세요."));
+      long count = autopilot.count(bid, start, end);
+      out.put("questions", Map.of("count", count, "message", count == 0 ? "확인할 거래가 없습니다."
+          : "확인할 거래 " + count + "건 — 답하면 장부가 정리됩니다."));
+    }
+    if (taxGrade != null) out.put("taxGrade", taxGrade.assess(bid, today));
+    return out;
+  }
+
+  public Long ledgerBusiness(AuthenticatedPrincipal p, Long businessId) {
+    requireOnboardingOperator(p);
+    return allowedBusiness(p, businessId);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String, Object> ledgerQuestions(AuthenticatedPrincipal p, Long businessId, String month) {
+    Long bid = ledgerBusiness(p, businessId);
+    var target = month == null || month.isBlank() ? java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")))
+        : java.time.YearMonth.parse(month);
+    LocalDate from = target.atDay(1);
+    LocalDate to = target.atEndOfMonth();
+    return Map.of("businessId", bid, "month", target.toString(), "count", autopilot.count(bid, from, to),
+        "questions", autopilot.questions(bid, from, to));
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestLedgerChange(AuthenticatedPrincipal p, String clientName, String action,
+      String requestId, Long businessId, JsonNode args, String baseUrl) {
+    Long bid = ledgerBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      requireTutorJob(p, job);
+      if (!bid.equals(job.getBusinessId()) || !action.equals(job.getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(job, baseUrl, false);
+    }
+    var draft = forArea("LEDGER").prepare("LEDGER", bid, action, args);
+    return saveDraft(p, "MCP", clientName, req, bid, draft, baseUrl);
   }
 
   /**
@@ -613,6 +685,9 @@ public class CoordinatorService {
     requireOnboardingOperator(p);
     if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
     CoordJob j = own(p, jobId);
+    if (ledgerChange(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus()) && j.getPlanHash().equals(planHash)) {
+      return view(j, baseUrl, false);
+    }
     execute(p, j, planHash, "CHAT", "대화창 확인", "AI 코디네이터 요청 · 대화 확인 " + p.loginId());
     Map<String, Object> out = view(j, baseUrl, false);
     if (CoordJob.COMPLETED.equals(j.getStatus())) {
@@ -626,6 +701,8 @@ public class CoordinatorService {
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
       } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
         out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
+      } else if (ledgerChange(j.getKind())) {
+        out.put("message", JSON.readTree(j.getResultJson()).path("label").asText());
       } else {
         out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
             ? "학원에 학생을 등록했습니다."
@@ -704,6 +781,9 @@ public class CoordinatorService {
     if (KIND_STUDENT_INVITE.equals(j.getKind()) && !"CHAT".equals(actor)) {
       throw new IllegalStateException("학생 초대는 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
+    if (ledgerChange(j.getKind()) && !"CHAT".equals(actor)) {
+      throw new IllegalStateException("장부 변경은 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
@@ -732,6 +812,12 @@ public class CoordinatorService {
     if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
+    if (ledgerChange(j.getKind())) {
+      var result = forKind(j.getKind()).execute(j.getKind(), plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
+      return;
+    }
     if (!KIND_ATTENDANCE.equals(j.getKind())) {
       try {
         Map<String, Object> result = forKind(j.getKind()).execute(j.getKind(), plan);
@@ -817,6 +903,7 @@ public class CoordinatorService {
         summary.put("versionHash", draft.path("versionHash").asText(""));
       }
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
+      if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
       out.put("summary", summary);
       if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
       if (forHuman) { out.put("source", j.getSource()); out.put("clientName", j.getClientName()); }

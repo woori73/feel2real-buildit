@@ -127,6 +127,36 @@ public class EasyTransaction extends BaseEntity {
   @Column(name = "original_txn_id")
   private Long originalTxnId;
 
+  @Column(name = "ledger_question", length = 32)
+  private String ledgerQuestion;
+
+  @Column(name = "ledger_auto_basis", length = 100)
+  private String ledgerAutoBasis;
+
+  @Column(name = "ledger_account_selected", nullable = false)
+  private boolean ledgerAccountSelected;
+
+  @Column(name = "ledger_merchant_key", length = 64)
+  private String ledgerMerchantKey;
+
+  public void setLedgerMerchantKey(String merchantKey) {
+    this.ledgerMerchantKey = merchantKey;
+  }
+
+  public void askLedgerQuestion(String reason) {
+    this.ledgerQuestion = reason;
+    this.evidenceReview = EasyEvidenceReview.NEEDS_REVIEW;
+  }
+
+  public void settleLedgerQuestion(EasyAccount selected, String automaticBasis) {
+    this.account = selected;
+    if (selected != null) this.category = selected.getName();
+    this.ledgerQuestion = null;
+    this.ledgerAutoBasis = automaticBasis;
+    this.ledgerAccountSelected = automaticBasis == null && selected != null;
+    if (this.evidenceReview == EasyEvidenceReview.NEEDS_REVIEW) this.evidenceReview = null;
+  }
+
   @Builder
   public EasyTransaction(EasyBusiness business, LocalDate occurredOn, EasyTxnDirection direction,
       long amount, String category, String counterparty, String description,

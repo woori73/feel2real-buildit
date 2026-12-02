@@ -6,7 +6,7 @@
     <title>Feel2Real · AI 연결 관리</title>
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css" />
-    <script src="/js/mcp_connections.js?v=student-invite" defer></script>
+    <script src="/js/mcp_connections.js?v=ledger-auto" defer></script>
   </head>
   <body>
     <main>
@@ -49,6 +49,15 @@
                  th:checked="${studentInvite}" />
           배정할 때 학생 링크 자동 만들기
         </label>
+        <div th:if="${ledgerSettings != null and !#lists.isEmpty(ledgerSettings)}">
+          <h3>장부 자동 정리</h3>
+          <label th:each="business : ${ledgerSettings}">
+            <input type="checkbox" data-setting="ledger-auto" th:attr="data-business-id=${business.businessId}"
+                   th:checked="${business.enabled}" data-enabled-text="이 사업체의 장부 자동 정리를 켰습니다."
+                   data-disabled-text="이 사업체의 장부 자동 정리를 껐습니다." />
+            <span th:text="${business.name}"></span>
+          </label>
+        </div>
       </section>
       <p id="connection-message" role="status"></p>
       <section class="panel">

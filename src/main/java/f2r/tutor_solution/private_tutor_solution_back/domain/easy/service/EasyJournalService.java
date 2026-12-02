@@ -215,12 +215,15 @@ public class EasyJournalService {
       return;
     }
     int fiscalYear = occurredOn.getYear();
-    boolean closed = closingRepository
-        .findByBusiness_BusinessIdAndFiscalYear(business.getBusinessId(), fiscalYear)
-        .map(closing -> closing.getStatus() == EasyClosingStatus.CLOSED)
-        .orElse(false);
-    if (closed) {
+    if (periodClosed(business.getBusinessId(), occurredOn)) {
       throw new EasyAccountingPeriodClosedException(business.getBusinessId(), fiscalYear);
     }
+  }
+
+  boolean periodClosed(Long businessId, LocalDate occurredOn) {
+    return closingRepository
+        .findByBusiness_BusinessIdAndFiscalYear(businessId, occurredOn.getYear())
+        .map(closing -> closing.getStatus() == EasyClosingStatus.CLOSED)
+        .orElse(false);
   }
 }

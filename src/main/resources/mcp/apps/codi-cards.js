@@ -86,17 +86,25 @@ function ledger(data) {
     // 장부 화면(학원 장부 대시보드)과 같은 숫자를 먼저 보여 준다(원장 지적 2026-12-02).
     parent.append(element("p", "장부 화면 기준 · " + text(screen.months), "muted"));
     chart(parent, [["수입", screen.income], ["지출", screen.expense], ["손익", screen.profit]], "원");
-    const posted = section(parent, "분개 마친 금액");
-    facts(posted, [["수입", amount(data.revenue, "원")], ["지출", amount(data.expense, "원")],
-      ["순이익", amount(data.netIncome, "원")]]);
-    if (data.unposted?.message) posted.append(element("p", text(data.unposted.message), "notice"));
+    if (Object.hasOwn(data, "revenue")) {
+      const posted = section(parent, "분개 마친 금액");
+      facts(posted, [["수입", amount(data.revenue, "원")], ["지출", amount(data.expense, "원")],
+        ["순이익", amount(data.netIncome, "원")]]);
+      if (data.unposted?.message) posted.append(element("p", text(data.unposted.message), "notice"));
+    }
   } else {
     chart(parent, [["수입", data.revenue], ["지출", data.expense], ["순이익", data.netIncome]], "원");
   }
   for (const [label, accounts] of [["주요 수입", data.topRevenue], ["주요 지출", data.topExpense]]) {
-    table(section(parent, label), ["항목", "금액"], (accounts ?? []).slice(0, 5)
+    if (!Array.isArray(accounts)) continue;
+    table(section(parent, label), ["항목", "금액"], accounts.slice(0, 5)
       .map((row) => [text(row.account), amount(row.amount, "원")]), "해당 항목 없음");
   }
+  if (data.lastMonth?.message) parent.append(element("p", data.lastMonth.message, "notice"));
+  if (Number(data.questions?.count) > 0) parent.append(element("p", text(data.questions.message), "notice"));
+  if (data.taxGrade?.label) parent.append(element("p", "세무 등급 · " + data.taxGrade.label
+    + (data.taxGrade.accountantRequired ? " · 세무사 확인 필요" : "")));
+  if (data.taxGrade?.warning) parent.append(element("p", data.taxGrade.warning, "notice"));
   const collection = section(parent, "수집 상태");
   for (const source of data.collection ?? []) {
     collection.append(element("h3", text(source.label) + " · " + text(source.statusText)),
@@ -104,6 +112,34 @@ function ledger(data) {
   }
   if (!data.collection?.length) collection.append(element("p", "수집 상태 정보 없음", "muted"));
   collection.append(element("p", text(data.updateNote, ""), "notice"));
+  return parent;
+}
+
+function ledgerQuestions(data) {
+  const parent = element("div");
+  parent.append(element("p", text(data.month) + " · " + amount(data.count, "건"), "muted"));
+  if (!data.questions?.length) parent.append(element("p", "확인할 거래가 없습니다."));
+  for (const row of data.questions ?? []) {
+    const block = section(parent, text(row.date) + " · " + text(row.merchant, "거래") + " · " + amount(row.amount, "원"));
+    block.append(element("p", text(row.message)));
+    for (const item of row.choices ?? []) {
+      const button = element("button", text(item.label));
+      button.type = "button";
+      button.addEventListener("click", () => {
+        const prompt = "거래 " + row.txnId + "에 「" + item.label + "」를 골랐습니다. 사업체 " + data.businessId
+          + "의 f2r_ledger_answer 초안을 만들어 주세요. choice=" + item.choice + ", remember=false. 저장 전에 대화로 물어봐 주세요.";
+        if (!initialized || !canMessage) {
+          linkStatus.textContent = prompt;
+          return;
+        }
+        const id = ++requestId;
+        pendingAnswers.set(id, {button, prompt});
+        button.disabled = true;
+        post({id, method: "ui/message", params: {role: "user", content: [{type: "text", text: prompt}]}});
+      });
+      block.append(button);
+    }
+  }
   return parent;
 }
 
@@ -289,6 +325,7 @@ const cards = {
   "exam-assign": ["시험 배정 초안", assignmentDraft],
   "assignment-status": ["배정 현황", assignmentStatus],
   "ledger-summary": ["장부 요약", ledger],
+  "ledger-questions": ["확인할 거래", ledgerQuestions],
   attendance: ["출결", attendance],
   "student-registration": ["학생 등록", studentRegistration],
   grading: ["채점·학생부", grading],
@@ -306,6 +343,8 @@ const post = (payload) => window.parent.postMessage({jsonrpc: "2.0", ...payload}
 const notify = (method, params = {}) => post({method, params});
 let initialized = false;
 let openLinks = false;
+let canMessage = false;
+const pendingAnswers = new Map();
 let requestId = 1;
 const pendingLinks = new Set();
 let lastHeight = 0;
@@ -366,11 +405,20 @@ window.addEventListener("message", ({source, data: message}) => {
     }
     initialized = true;
     openLinks = Boolean(message.result.hostCapabilities?.openLinks);
+    canMessage = Boolean(message.result.hostCapabilities?.message);
     setTheme(message.result.hostContext);
     notify("ui/notifications/initialized");
     observer.observe(root);
   }
   if (!initialized) return;
+  const answer = pendingAnswers.get(message.id);
+  if (answer) {
+    pendingAnswers.delete(message.id);
+    const failed = message.error || message.result?.isError;
+    answer.button.disabled = false;
+    linkStatus.textContent = failed ? answer.prompt : "답을 대화에 보냈습니다. 초안을 확인해 주세요.";
+    return;
+  }
   if (pendingLinks.delete(message.id) && message.error) {
     linkStatus.textContent = "링크를 열 수 없습니다. 대화의 링크를 이용해 주세요.";
   }
