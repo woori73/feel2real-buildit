@@ -118,7 +118,8 @@ class ExamAssignmentMySqlTest {
     var fresh = student("초대가나다");
     var active = student("접속라마바");
     var group = clazz(own, "초대 반", fresh, active);
-    codes.login(codes.issue(own.id(), active.getStudentId(), own.principal().userId()).code()).orElseThrow();
+    String activeAppCode = codes.issue(own.id(), active.getStudentId(), own.principal().userId()).code();
+    codes.login(activeAppCode).orElseThrow();
     var request = request(own, simpleExam(), group.getClassId(), null);
     var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "invite-default", request, ""));
     assertThat(draft.toString()).contains("학생 링크 만들기", "앱 사용 중 1명");
@@ -129,13 +130,13 @@ class ExamAssignmentMySqlTest {
     String card = confirmed.path("inviteCardUrl").asText();
     assertThat(confirmed.path("created").asInt()).isEqualTo(1);
     assertThat(confirmed.path("skippedActive").asInt()).isEqualTo(1);
-    assertThat(confirmed.toString()).doesNotContain("/s/", "초대가나다", "접속라마바")
-        .doesNotMatch("(?s).*\\b[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}\\b.*");
     mvc.perform(get(card).accept(MediaType.TEXT_HTML)).andExpect(status().isFound());
     mvc.perform(get(card).cookie(foreign.cookie())).andExpect(status().isNotFound());
     String source = cardHtml(card, own);
     assertThat(source).contains("초○○○다", "앱에서 새 시험이 보입니다", "카톡으로 보내기", "링크 복사");
     String invitePath = firstInvitePath(source);
+    String inviteToken = invitePath.substring(invitePath.lastIndexOf('/') + 1);
+    assertThat(confirmed.toString()).doesNotContain("/s/", "초대가나다", "접속라마바", activeAppCode, inviteToken);
     // A link preview and third-party form cannot spend the invite.
     var preview = mvc.perform(get(invitePath)).andExpect(status().isOk()).andReturn().getResponse();
     assertThat(preview.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
