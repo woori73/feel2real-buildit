@@ -62,7 +62,7 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/f2r_home.css?v=20261203-c4">
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261203-c5">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -95,6 +95,8 @@
          home_gate.js 플레이리스트는 그대로, 영상 ended만 받아서 전환(f2r_home_codi_app.js). 원장 지시: 밝은 바탕, 장면 표시 배지 없음. -->
     <section class="f2r-intro" id="intro" aria-label="F2R 코디 소개 영상과 코디 앱" data-codi-gate>
       <div class="f2r-hero-seven" aria-hidden="true"><img src="/img/agents/seven/seven-holo-home.webp" alt="" width="209" height="320"></div>
+      <!-- 2026-12-03 원장 지시: 첫 화면에 움직이는 코디 마스코트도 세븐과 함께(세븐 왼쪽·코디 오른쪽) -->
+      <div class="f2r-intro-codi" aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128"></div>
       <div class="f2r-shell" id="study-entry" data-gate-video="promo">
         <figure class="f2r-gate-promo" data-gate-promo hidden>
           <video muted loop playsinline preload="none" data-poster="/video/gate/codi.jpg" data-gate-playlist="/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo" aria-label="F2R 코디 소개 영상">
