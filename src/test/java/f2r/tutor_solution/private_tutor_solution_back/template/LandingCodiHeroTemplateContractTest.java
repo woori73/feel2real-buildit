@@ -56,7 +56,7 @@ class LandingCodiHeroTemplateContractTest {
           .doesNotContain("data-scene");
       assertThat(getClass().getResource("/static/video/shorts/" + v[1] + ".mp4")).as(v[1]).isNotNull();
     }
-    assertThat(html).contains("<span>퀘스트 1 · 출결</span>", "<span>퀘스트 13 · ");
+    assertThat(html).contains("<span>퀘스트 1 · 출결코디</span>", "<span>퀘스트 13 · 학교코디</span>");
   }
 
   @Test
