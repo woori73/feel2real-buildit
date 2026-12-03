@@ -392,3 +392,8 @@ h1, h2, h3, .f2r-nav a, .f2r-button, .f2r-more > summary, .f2r-chain a, .f2r-lab
 h1, h2, h3, .f2r-hero h1 { font-weight: 800; letter-spacing: -.02em; }
 .f2r-nav a, .f2r-button, .f2r-more > summary, .f2r-chain a, .f2r-kicker, .f2r-stats dd, .f2r-timeline time, .f2r-short > header, .f2r-short > footer,
 .codi-status-top, .codi-hello-say, .codi-chips button, .codi-mic, .codi-app-yn button, .codi-app-card b, .codi-app-done span, .codi-levelup b, .codi-gate-skip, .codi-back, .codi-player-skip { font-weight: 700; }
+/* 코디 사용 설명서 칩: 휴대폰에서 너무 커 보임 — 작게, 한 줄로 */
+.f2r-chain { font-size: 14px; gap: 6px 0; margin: .75rem 0 1rem; }
+.f2r-chain a { padding: 4px 10px; font-size: 14px; line-height: 1.4; white-space: nowrap; }
+.f2r-chain li + li::before { width: .7rem; margin: 0 .2rem; }
+@media (max-width: 480px) { .f2r-chain, .f2r-chain a { font-size: 13px; } .f2r-chain a { padding: 3px 9px; } .f2r-chain a.is-school { white-space: normal; } }
