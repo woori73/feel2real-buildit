@@ -400,3 +400,17 @@ h1, h2, h3, .f2r-hero h1 { font-weight: 800; letter-spacing: -.02em; }
 /* 2026-12-03 세븐 = 쇼츠 장면의 청록 홀로그램(배경을 지운 그림). 휴대폰 틀 뒤 왼쪽 위, 코디보다 앞에 나오지 않게 흐리게. */
 .f2r-hero-seven img { left: calc(50% - 480px); right: auto; top: 20px; transform: none; width: 300px; height: auto; opacity: .55; mix-blend-mode: normal; filter: none; -webkit-mask-image: none; mask-image: none; }
 @media (max-width: 860px) { .f2r-hero-seven img { left: auto; right: -30px; top: 0; width: 150px; opacity: .28; } }
+
+/* 2026-12-03 원장 지시: 쇼츠를 누르면 크게 보기 + 소리 켜기 */
+.f2r-short video.is-zoomable, [data-codi-player] video.is-zoomable { cursor: zoom-in; }
+.f2r-short video.is-zoomable:focus-visible, [data-codi-player] video.is-zoomable:focus-visible { outline: 3px solid var(--paper-holo); outline-offset: -3px; }
+.codi-viewer { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(11, 20, 24, .82); }
+.codi-viewer[hidden] { display: none; }
+.codi-viewer-frame { display: grid; gap: 12px; justify-items: center; }
+.codi-viewer video { display: block; max-width: calc(100vw - 32px); border-radius: 22px; background: #000; object-fit: contain; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.codi-viewer-bar { display: flex; gap: 10px; }
+.codi-viewer-bar button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; font: 700 17px/1 var(--font-round); cursor: pointer; }
+.codi-viewer-sound { background: var(--action); color: #fff; }
+.codi-viewer-close { background: #fff; color: var(--paper-ink); }
+.codi-viewer-bar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+html.codi-viewer-open { overflow: hidden; }

@@ -181,9 +181,76 @@
     return { toApp: toApp, toVideo: toVideo };
   }
 
-  function boot(doc) { initGate(doc); init(doc); }
+  /** 크게 보기 창 크기: 화면 안에 세로 9:16으로 꽉 차게(여백 포함). */
+  function viewerSize(vw, vh) {
+    var maxH = Math.max(200, Math.min(vh - 120, 900));
+    var maxW = Math.max(160, vw - 32);
+    var h = Math.min(maxH, maxW * 16 / 9);
+    return { width: Math.round(h * 9 / 16), height: Math.round(h) };
+  }
 
-  var api = { POSE: POSE, QUESTS: QUESTS, SCENES: SCENES, progress: progress, poses: poses, poseSrc: poseSrc, init: init, initGate: initGate, firstLoopDone: firstLoopDone };
+  /** 쇼츠를 누르면 크게 보기 — 소리 켜기/끄기, 닫기(Esc·바깥 누르기). 2026-12-03 원장 지시 */
+  function initViewer(doc) {
+    var win = doc.defaultView || {};
+    var box = doc.createElement('div');
+    box.className = 'codi-viewer';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', '쇼츠 크게 보기');
+    box.innerHTML = '<div class="codi-viewer-frame"><video playsinline loop></video>' +
+      '<div class="codi-viewer-bar"><button type="button" class="codi-viewer-sound" aria-pressed="false">소리 켜기</button>' +
+      '<button type="button" class="codi-viewer-close">닫기</button></div></div>';
+    doc.body.appendChild(box);
+    var big = box.querySelector('video'), sound = box.querySelector('.codi-viewer-sound'), close = box.querySelector('.codi-viewer-close');
+    var from = null, lastFocus = null;
+    function fit() { var sz = viewerSize(win.innerWidth || 390, win.innerHeight || 844); big.style.width = sz.width + 'px'; big.style.height = sz.height + 'px'; }
+    function setSound(on) { big.muted = !on; sound.setAttribute('aria-pressed', String(on)); sound.textContent = on ? '소리 끄기' : '소리 켜기'; }
+    function open(src) {
+      from = src; lastFocus = doc.activeElement;
+      var url = src.currentSrc || src.getAttribute('src') || (src.querySelector('source') && src.querySelector('source').getAttribute('src'));
+      if (!url) return;
+      big.poster = src.getAttribute('poster') || '';
+      big.src = url;
+      try { big.currentTime = src.currentTime || 0; } catch (e) { /* 처음부터 */ }
+      if (src.pause) src.pause();
+      fit(); setSound(false);
+      box.hidden = false;
+      doc.documentElement.classList.add('codi-viewer-open');
+      var pr = big.play && big.play(); if (pr && pr.catch) pr.catch(function () {});
+      close.focus({ preventScroll: true });
+    }
+    function shut() {
+      if (box.hidden) return;
+      if (big.pause) big.pause();
+      box.hidden = true;
+      doc.documentElement.classList.remove('codi-viewer-open');
+      if (from && from.play && !from.closest('[hidden]')) { var pr = from.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    }
+    sound.addEventListener('click', function () {
+      setSound(big.muted);
+      if (big.paused) { var pr = big.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    });
+    close.addEventListener('click', shut);
+    box.addEventListener('click', function (e) { if (e.target === box) shut(); });
+    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+    if (win.addEventListener) win.addEventListener('resize', function () { if (!box.hidden) fit(); });
+    var videos = doc.querySelectorAll('.f2r-short [data-short-video], [data-codi-player] video');
+    Array.prototype.forEach.call(videos, function (v) {
+      v.setAttribute('tabindex', '0');
+      v.setAttribute('role', 'button');
+      v.setAttribute('aria-label', (v.getAttribute('aria-label') || '쇼츠') + ' — 크게 보기');
+      v.classList.add('is-zoomable');
+      v.addEventListener('click', function () { open(v); });
+      v.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(v); } });
+    });
+    return { open: open, close: shut };
+  }
+
+  function boot(doc) { initGate(doc); init(doc); initViewer(doc); }
+
+  var api = { POSE: POSE, QUESTS: QUESTS, SCENES: SCENES, progress: progress, poses: poses, poseSrc: poseSrc, init: init, initGate: initGate, firstLoopDone: firstLoopDone, viewerSize: viewerSize, initViewer: initViewer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { boot(root.document); });
