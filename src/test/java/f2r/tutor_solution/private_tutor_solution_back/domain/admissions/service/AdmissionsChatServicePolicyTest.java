@@ -722,6 +722,18 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 35개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
+    void reform_notes_list_collected_universities() {
+        // given / when
+        String notes = AdmissionsChatService.reformNotes("단국대 2028 수능최저 알려줘", true);
+
+        // then
+        assertThat(notes).contains("수집한 대학(35곳)").contains("단국대").contains("숭실대").contains("포스텍")
+                .doesNotContain("일부만");
+        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(35).doesNotHaveDuplicates();
+    }
+
+    @Test
     @DisplayName("코디 답변 규칙은 학생 상황 질문에 '상황 정리 → 비교 → 할 일' 순서로 자세히 답하게 하고, 근거·금지 규칙은 그대로 둔다")
     void codiAnswerRules_detailedButGrounded() {
         // given / when
