@@ -386,7 +386,7 @@ class EasyLedgerAutopilotMySqlTest {
   private void runLegacyBackfill() throws Exception {
     entities.flush();
     entities.clear();
-    String migration = new org.springframework.core.io.ClassPathResource("db/migration/V1160__easy_ledger_autopilot.sql")
+    String migration = new org.springframework.core.io.ClassPathResource("db/migration/V1161__easy_ledger_autopilot.sql")
         .getContentAsString(StandardCharsets.UTF_8);
     String backfill = migration.substring(migration.indexOf("UPDATE easy_transactions"));
     db.update(backfill);
