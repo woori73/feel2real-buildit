@@ -214,7 +214,6 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
 .f2r-stage-talk .me { justify-self: end; background: #fff; border-bottom-right-radius: 4px; }
 .f2r-stage-talk .codi { background: var(--bubble-codi); border-bottom-left-radius: 4px; }
 .f2r-stage-talk .codi b { display: block; font-size: 12px; color: var(--action); }
-.f2r-example { justify-self: start; padding: 2px 8px; border-radius: 6px; background: var(--lamp); color: var(--bubble-ink); font-size: 12px; font-weight: 700; }
 .f2r-status { padding: 14px 16px; border-radius: 16px; background: var(--status-surface); box-shadow: var(--shadow-holo); }
 .f2r-status-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--holo); }
 .f2r-status dl { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 14px; margin: 0; }
@@ -246,5 +245,58 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
 .f2r-timeline li::before { background: var(--holo); }
 .f2r-timeline time { color: var(--holo); }
 @media (prefers-reduced-motion: reduce) { .f2r-hero .f2r-stage-codi { filter: none; } }
+
+/* 2026-12-03 원장 지시: 개인비서 서비스처럼 밝은 바탕 — 디자인 시스템의 낮 종이(paper) 테마로 첫 화면·머리말·실증을 바꾼다.
+   배치(C2: 코디 한가운데, 세븐 뒤 배경, 말풍선·상태창 양옆)는 그대로. */
+.f2r-header { background: #fff; border-bottom: 1px solid var(--paper-line); }
+.f2r-nav a { color: var(--paper-ink); }
+.f2r-nav > a:first-child img { background: transparent; padding: 0; }
+.f2r-header .auth-action-login { color: var(--paper-ink) !important; border-color: rgba(15, 110, 102, .45) !important; }
+.f2r-hero { background: radial-gradient(60% 70% at 50% 35%, #ffffff 0%, var(--paper-000) 55%, var(--paper-200) 100%); color: var(--paper-ink); }
+.f2r-stage::before { background: radial-gradient(closest-side, rgba(242, 184, 102, .28), transparent); }
+.f2r-hero-seven img { opacity: .10; mix-blend-mode: multiply; filter: grayscale(1) sepia(1) hue-rotate(125deg) saturate(2.2) brightness(1.15) blur(.6px); }
+.f2r-hero .f2r-label, .f2r-hero .f2r-engine-note small { color: #4a5f58; }
+.f2r-hero .f2r-engine-note { color: var(--paper-ink); }
+.f2r-hero .f2r-button.secondary { color: var(--paper-ink); background: #fff; border-color: rgba(15, 110, 102, .45); }
+.f2r-hero .f2r-stage-codi { filter: drop-shadow(0 22px 30px rgba(25, 43, 38, .22)); }
+.f2r-stage-talk .me { box-shadow: 0 0 0 1px var(--paper-line); }
+.f2r-status { background: #fff; box-shadow: 0 0 0 1px rgba(15, 110, 102, .45), 0 12px 28px rgba(15, 110, 102, .12); }
+.f2r-status-title, .f2r-status dd { color: var(--paper-holo); }
+.f2r-status dt { color: #4a5f58; }
+.f2r-proof { background: var(--paper-200); color: var(--paper-ink); }
+.f2r-proof h2, .f2r-proof .f2r-vision h3, .f2r-proof .f2r-flow strong, .f2r-proof .f2r-vision-goal { color: var(--paper-ink); }
+.f2r-proof .f2r-kicker { color: #9a5b12; }
+.f2r-proof a { color: var(--paper-holo); }
+.f2r-stats div { background: #fff; box-shadow: 0 0 0 1px rgba(15, 110, 102, .45); }
+.f2r-stats dt, .f2r-stats p { color: #4a5f58; }
+.f2r-stats dd { color: var(--paper-holo); }
+.f2r-timeline { border-left-color: rgba(15, 110, 102, .3); }
+.f2r-timeline li { color: var(--paper-ink); }
+.f2r-timeline li::before { background: var(--paper-holo); }
+.f2r-timeline time { color: var(--paper-holo); }
+.f2r-vision { background: #fff; border-color: var(--paper-line); }
+.f2r-vision p, .f2r-flow span { color: #3f544a; }
+.f2r-flow li { background: var(--paper-200); }
+.f2r-flow li + li::before { color: var(--paper-holo); }
+
+
+/* 2026-12-03 원장 지시: 코디를 열어 쓰는 앱 화면처럼 밝게 — 영상 띠·쇼츠 카드·원천기술 상자도 흰 바탕 */
+.f2r-intro { background: var(--paper-200); }
+.f2r-gate-promo { box-shadow: 0 16px 40px rgba(25, 43, 38, .16); }
+.f2r-short:not(.is-6) { background: #f6f8f6; color: var(--paper-ink); box-shadow: 0 0 0 1px var(--paper-line), 0 10px 26px rgba(25, 43, 38, .10); }
+.f2r-short:not(.is-6) > header { text-shadow: none; color: var(--paper-ink); }
+.f2r-short:not(.is-6) > header b { background: var(--action); color: #fff; }
+.f2r-short:not(.is-6) > footer { background: #fff; color: var(--paper-ink); border-top: 1px solid var(--paper-line); }
+.f2r-short:not(.is-6) .f2r-short-progress { background: var(--action); }
+.f2r-short:not(.is-6) .f2r-short-chat .me { box-shadow: 0 0 0 1px var(--paper-line); }
+.f2r-short:not(.is-6) .f2r-short-chat .ok { background: #fff; border-color: rgba(15, 110, 102, .45); color: var(--paper-ink); }
+.f2r-short:not(.is-6) .f2r-short-chat .ok::before { color: var(--action); }
+.f2r-tech-lead { background: #fff; color: var(--paper-ink); box-shadow: 0 0 0 1px rgba(15, 110, 102, .45); }
+.f2r-tech-lead h3 { color: var(--paper-ink); }
+.f2r-tech-lead h3 small { color: var(--paper-holo); }
+.f2r-tech-lead p { color: #3f544a; }
+.f2r-formula { color: var(--paper-ink); border-color: var(--paper-line); }
+.f2r-tech-lead .f2r-tech-effect { color: var(--paper-holo) !important; }
+
 /* 320px 휴대폰: 바닥글 사업자 정보 줄이 화면 밖으로 7px 나가던 것(기존 문제)을 홈에서 줄바꿈 */
 @media (max-width: 360px) { .public-footer .footer-biz-item { white-space: normal; margin-right: 12px; } }
