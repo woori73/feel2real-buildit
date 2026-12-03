@@ -275,4 +275,22 @@ class AdmissionsResearchServiceLogicTest {
         // given / when / then
         assertEquals("짧은 본문이다.", AdmissionsResearchService.relevantExcerpt("짧은 본문이다.", List.of("본문"), 400));
     }
+
+    @Test
+    @DisplayName("given 대학 원문 자료 when 대학을 말하지 않은 질문이면 then 근거에서 빼고, 그 대학을 말하면 넣는다")
+    void materialAllowed_universityMaterialOnlyWhenNamed() {
+        // given
+        var yonsei = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsUniversity.builder()
+                .universityId(7L).build();
+        var plan = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsOfficialMaterial.builder()
+                .title("2028학년도 연세대학교 서울캠퍼스 입학전형 시행계획").university(yonsei).build();
+        var national = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsOfficialMaterial.builder()
+                .title("2028학년도 대학입학전형 시행계획(대교협)").build();
+
+        // when / then
+        assertFalse(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of()), "대학 없는 질문엔 대학 원문 제외");
+        assertTrue(AdmissionsResearchService.materialAllowed(national, java.util.Set.of()), "대학에 묶이지 않은 자료는 유지");
+        assertTrue(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(7L)), "연세대를 말하면 연세대 원문 포함");
+        assertFalse(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(9L)), "다른 대학을 말하면 제외");
+    }
 }

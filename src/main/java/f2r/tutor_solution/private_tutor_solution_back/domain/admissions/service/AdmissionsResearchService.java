@@ -493,11 +493,21 @@ public class AdmissionsResearchService {
         };
         java.util.Set<Long> mentioned = mentionedUniversityIds(questionText);
         return materialRepository.findAll(spec).stream()
-                .filter(m -> mentioned.isEmpty()
-                        || (m.getUniversity() != null && mentioned.contains(m.getUniversity().getUniversityId())))
+                .filter(m -> materialAllowed(m, mentioned))
                 .limit(PER_STEP_LIMIT)
                 .map(AdmissionsResearchService::materialEvidence)
                 .toList();
+    }
+
+    /**
+     * 대학 원문 자료는 그 대학을 말한 질문에만 근거로 쓴다. 대학을 말하지 않은 질문에는 대학에 묶이지 않은 자료(교육부·대교협 등)만 쓴다.
+     * 원문 자료 근거는 제목·발행처뿐이라, 질문의 "2028" 같은 낱말이 제목에 걸리면 상관없는 대학 원문이 붙었다
+     * (2026-12-03 "2028 수능 국어 1등급 원점수 컷" 질문에 "2028학년도 연세대학교 … 시행계획"이 근거로 붙음).
+     * 자료와 거기에 딸린 전형 항목은 그대로 두고 검색 조건만 바꾼다.
+     */
+    static boolean materialAllowed(AdmissionsOfficialMaterial m, java.util.Set<Long> mentionedUniversityIds) {
+        if (mentionedUniversityIds == null || mentionedUniversityIds.isEmpty()) return m.getUniversity() == null;
+        return m.getUniversity() != null && mentionedUniversityIds.contains(m.getUniversity().getUniversityId());
     }
 
     /** 제목·발행처만 있는 공식자료 근거. 사설 미러본은 공식 자료로 표시하지 않는다. */
