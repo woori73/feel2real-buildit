@@ -19,9 +19,8 @@ test('given an anonymous mobile visitor when opening the home then student entry
 
   await page.getByRole('link', { name: /내신 디지털 시험/ }).click();
   await expect(page).toHaveURL(origin + '/naesintest');
-  await page.goto('/');
-  await page.getByRole('link', { name: '상담하기', exact: true }).click();
-  await expect(page).toHaveURL(origin + '/codi/consult');
+  await expect(page.getByRole('link', { name: '상담하기', exact: true })).toHaveCount(0);
+  await page.goto('/codi/consult');
   await expect(page.locator('h1')).toContainText('입시·학습 상담은 F2R 코디에게');
   await expect(page.getByRole('link', { name: '바뀌는 입시 글 읽기' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);

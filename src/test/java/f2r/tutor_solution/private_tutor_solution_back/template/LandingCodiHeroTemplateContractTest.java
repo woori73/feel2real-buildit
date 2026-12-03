@@ -77,14 +77,15 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 슬로건 「내 일을 해주는 AI 코디」 한 줄과 「상담하기」 버튼만 있고 '학원 전용'이라는 말은 없다(원장 지시: 첫 화면 글 최소)")
+  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 슬로건 「내 일을 해주는 AI 코디」 한 줄만 있고(상담하기 버튼 없음) '학원 전용'이라는 말은 없다(원장 지시: 첫 화면 글 최소)")
   void givenBizPlanPositioning_whenHeroRead_thenCodiIsNotAcademyOnly() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
     String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
     // then
-    assertThat(hero).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>", "href=\"/codi/consult\">상담하기</a>")
-        .doesNotContain("학원 전용", "뮤즈", "피클");
+    String top = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"intro\""));
+    assertThat(top).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>").doesNotContain("상담하기", "<a ");
+    assertThat(hero).doesNotContain("학원 전용", "뮤즈", "피클");
   }
 }
