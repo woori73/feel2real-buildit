@@ -304,3 +304,11 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
 .f2r-hero .f2r-hero-lead { margin: 14px auto 22px; max-width: 36ch; font-size: clamp(1.05rem, 2.2vw, 1.25rem); line-height: 1.6; color: #3f544a; word-break: keep-all; }
 .f2r-tech .f2r-engine-note { margin: 0 0 1.25rem; color: var(--paper-ink); }
 .f2r-tech .f2r-engine-note small { color: #4a5f58; }
+/* 2026-12-03 원장 지시: 처음 보는 사람에게 글이 부담 — 긴 설명은 접어 두고 「자세히 보기」로 연다(내용은 지우지 않음) */
+.f2r-more { margin-top: 1rem; }
+.f2r-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(15, 110, 102, .45); background: #fff; color: var(--paper-ink); font-weight: 700; cursor: pointer; list-style: none; }
+.f2r-more > summary::-webkit-details-marker { display: none; }
+.f2r-more > summary::after { content: "＋"; margin-left: 8px; color: var(--paper-holo); }
+.f2r-more[open] > summary::after { content: "－"; }
+.f2r-more > summary:focus-visible { outline: 3px solid var(--paper-holo); outline-offset: 2px; }
+.f2r-more[open] > summary { margin-bottom: 1rem; }
