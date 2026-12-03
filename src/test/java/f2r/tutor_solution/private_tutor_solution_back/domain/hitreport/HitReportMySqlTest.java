@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.hitreport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
@@ -26,6 +27,9 @@ import java.util.UUID;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -36,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = "anthropic.enabled=false")
 @AutoConfigureMockMvc
@@ -79,12 +84,16 @@ class HitReportMySqlTest {
         .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("초안 — 확인 중 1문항")));
   }
 
-  @Test
-  void approvalPublishesOnlyDecisionsAndEditsRevokeTheLink() throws Exception {
+  @ParameterizedTest
+  @EnumSource(value = Role.class, names = {"ADMIN", "TUTOR"})
+  void approvalPublishesOnlyDecisionsAndEditsRevokeTheLink(Role role) throws Exception {
     // given
-    var admin = actor(Role.ADMIN);
-    var identity = new McpOAuth.Identity(UUID.randomUUID().toString(), admin, Set.of(McpOAuth.COORD_DRAFT));
-    var created = tool(identity, "f2r_hit_report_draft", JSON.valueToTree(request(business())));
+    var business = business();
+    var owner = role == Role.TUTOR ? tutor(business) : actor(role);
+    var identity = new McpOAuth.Identity(UUID.randomUUID().toString(), owner, Set.of(McpOAuth.COORD_DRAFT));
+    var draftRequest = (ObjectNode) JSON.valueToTree(request(business));
+    draftRequest.remove(List.of("basisType", "basisNote", "excludedQuestions"));
+    var created = tool(identity, "f2r_hit_report_draft", draftRequest);
     long id = created.path("reportId").asLong();
     assertThat(created.path("summary").path("suggestedHits").asLong()).isEqualTo(1);
     assertThat(created.path("summary").path("confirmedHits").asLong()).isZero();
@@ -107,9 +116,15 @@ class HitReportMySqlTest {
         .andExpect(header().string("Referrer-Policy", "no-referrer"))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("1/2 · 50.0%")))
         .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("매칭 제안"))));
-    mvc.perform(get("/api/dashboard/hit-reports/{id}/pdf", id).cookie(cookie(admin)))
+    assertThat(jdbc.queryForObject("select confirmed_by from hit_reports where id = ?", Long.class, id))
+        .isEqualTo(owner.userId());
+    mvc.perform(get("/api/dashboard/hit-reports/{id}/pdf", id).cookie(cookie(owner)))
         .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"));
-    assertThat(reports.decide(admin, id, 1, miss()).report().heading().status()).isEqualTo(HitReports.Status.DRAFT);
+    var correction = JSON.createObjectNode().put("reportId", id).put("questionNo", 1);
+    correction.set("decision", JSON.valueToTree(miss()));
+    assertThat(tool(identity, "f2r_hit_report_decide", correction).has("error")).isFalse();
+    mvc.perform(get("/api/dashboard/hit-reports/{id}", id).cookie(cookie(owner)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.report.heading.status").value("DRAFT"));
     mvc.perform(get(link)).andExpect(status().isNotFound());
     assertThat(jdbc.queryForObject("select count(*) from hit_report_events where report_id = ? and action = 'DECISION'",
         Integer.class, id)).isEqualTo(3);
@@ -128,6 +143,13 @@ class HitReportMySqlTest {
     mvc.perform(get("/api/dashboard/hit-reports/{id}", id).cookie(cookie(ownTutor))).andExpect(status().isOk());
     mvc.perform(get("/api/dashboard/hit-reports/{id}", id).cookie(cookie(away))).andExpect(status().isNotFound());
     reports.revoke(admin, id);
+    mvc.perform(get(confirmed.sharePath())).andExpect(status().isNotFound());
+    var revoked = reports.get(admin, id);
+    assertThat(reports.confirm(admin, id, revoked.revision()).sharePath()).isNull();
+    var revised = reports.decide(admin, id, 2, miss());
+    var reissued = reports.confirm(admin, id, revised.revision());
+    assertThat(reissued.sharePath()).isNotNull().isNotEqualTo(confirmed.sharePath());
+    mvc.perform(get(reissued.sharePath())).andExpect(status().isOk());
     mvc.perform(get(confirmed.sharePath())).andExpect(status().isNotFound());
 
     var second = confirm(admin, mine);
@@ -151,6 +173,62 @@ class HitReportMySqlTest {
         second.report().heading().id())).isInstanceOf(DataIntegrityViolationException.class);
   }
 
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2})
+  void smallStudentScoreGroupsCannotBeStored(int count) throws Exception {
+    // given
+    var admin = actor(Role.ADMIN);
+    var business = business();
+    var request = JSON.valueToTree(request(business));
+    ((ObjectNode) request.path("studentSummary")).put("count", count);
+    // when
+    mvc.perform(post("/api/dashboard/hit-reports").cookie(cookie(admin))
+        .header("Origin", "http://localhost:8080").contentType("application/json").content(request.toString()))
+        .andExpect(status().isBadRequest());
+    // then
+    assertThat(jdbc.queryForObject("select count(*) from hit_reports where business_id = ?", Integer.class,
+        business.getBusinessId())).isZero();
+  }
+
+  @Test
+  void draftToolAcceptsRangeAndAdvertisesSummaryLimits() throws Exception {
+    // given
+    var admin = actor(Role.ADMIN);
+    var identity = new McpOAuth.Identity(UUID.randomUUID().toString(), admin, Set.of(McpOAuth.COORD_DRAFT));
+    var schema = JSON.valueToTree(mcp.tools(identity));
+    var draftTool = schema.valueStream().filter(node -> node.path("name").asText().equals("f2r_hit_report_draft"))
+        .findFirst().orElseThrow();
+    var decideTool = schema.valueStream().filter(node -> node.path("name").asText().equals("f2r_hit_report_decide"))
+        .findFirst().orElseThrow();
+    var confirmTool = schema.valueStream().filter(node -> node.path("name").asText().equals("f2r_confirm"))
+        .findFirst().orElseThrow();
+    var draftFields = draftTool.at("/inputSchema/properties");
+    assertSummaryField(draftFields.path("trendSummary"), 360);
+    assertSummaryField(draftFields.path("preparedSummary"), 280);
+    assertSummaryField(draftFields.path("basisNote"), 160);
+    var itemFields = draftFields.at("/items/items/properties");
+    assertSummaryField(itemFields.path("questionType"), 32);
+    assertSummaryField(itemFields.path("note"), 80);
+    var decisionFields = decideTool.at("/inputSchema/properties/decision/properties");
+    assertSummaryField(decisionFields.path("questionType"), 32);
+    assertSummaryField(decisionFields.path("note"), 80);
+    assertThat(draftFields.at("/studentSummary/properties/count/minimum").asInt()).isEqualTo(3);
+    assertThat(confirmTool.path("description").asText()).contains("f2r_hit_report_prepare_confirmation");
+
+    // when
+    var request = (ObjectNode) JSON.valueToTree(request(business()));
+    request.put("basisType", "RANGE").put("basisNote", "대화문 제외").putArray("excludedQuestions").add(2);
+    var created = tool(identity, "f2r_hit_report_draft", request);
+    // then
+    assertThat(created.at("/summary/basis").asText()).isEqualTo("대화문 제외");
+    assertThat(created.at("/summary/basisQuestions").asInt()).isEqualTo(1);
+  }
+
+  private void assertSummaryField(JsonNode field, int length) {
+    assertThat(field.path("maxLength").asInt()).isEqualTo(length);
+    assertThat(field.path("description").asText()).contains("원문 금지, 요약만");
+  }
+
   private HitReports.Workspace confirm(AuthenticatedPrincipal admin, EasyBusiness business) {
     long id = draft(admin, business).report().heading().id();
     reports.decide(admin, id, 1, hit());
@@ -166,7 +244,7 @@ class HitReportMySqlTest {
     return new HitReports.Create(business.getBusinessId(), "시험중", 3, 2026, 2,
         HitReports.ExamType.FINAL, "영어", 2, "기출 문법 비중", "관계대명사", 1, 30,
         new HitReports.StudentSummary(3, BigDecimal.valueOf(90), BigDecimal.valueOf(99)),
-        List.of(new HitReports.Proposal(1, "문법", "관계대명사", HitReports.Verdict.SAME, new HitReports.Evidence(1, 3, "문법"))));
+        List.of(new HitReports.Proposal(1, "문법", "관계대명사", HitReports.Verdict.SAME, new HitReports.Evidence(1, 3, "문법"))), null, null, null);
   }
 
   private HitReports.Decision hit() {

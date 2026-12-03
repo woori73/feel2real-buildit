@@ -890,39 +890,47 @@ public class McpGateway {
         Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     var verdict = Map.of("type", "string", "enum", List.of("SAME", "SIMILAR", "MISS", "UNVERIFIED"));
     var evidence = Map.of("type", "object", "additionalProperties", false, "required", List.of("round", "question"),
-        "properties", Map.of("round", integer(1, 999), "question", integer(1, 999), "type", string()));
+        "properties", Map.of("round", integer(1, 999), "question", integer(1, 999), "type", hitReportSummaryField(HitReports.QUESTION_TYPE_MAX)));
     var proposal = Map.of("type", "object", "additionalProperties", false, "required", List.of("questionNo"),
-        "properties", Map.of("questionNo", integer(1, 100), "questionType", string(), "note", string(),
-            "suggestedVerdict", verdict, "suggestedEvidence", evidence));
+        "properties", Map.of("questionNo", integer(1, 100), "questionType", hitReportSummaryField(HitReports.QUESTION_TYPE_MAX),
+            "note", hitReportSummaryField(HitReports.QUESTION_NOTE_MAX), "suggestedVerdict", verdict, "suggestedEvidence", evidence));
     var studentSummary = Map.of("type", "object", "additionalProperties", false,
         "required", List.of("count", "average", "highest"), "properties",
-        Map.of("count", integer(1, Integer.MAX_VALUE), "average", Map.of("type", "number"),
+        Map.of("count", integer(HitReports.MIN_STUDENT_COUNT, Integer.MAX_VALUE), "average", Map.of("type", "number"),
             "highest", Map.of("type", "number")));
     out.add(writeTool("f2r_hit_report_draft",
         "실제 시험과 내신 Wiki 완성본·제작 공장 결과를 대화에서 대조한 후 번호·유형·평가 요소 요약과 예상문제 회차·번호만 제출해 초안을 만듭니다."
-            + " 원문·선지·학생 이름·연락처·개별 점수·원가를 제출하지 마세요. 수강생 집계는 원장이 명시한 경우만 넣으세요."
+            + " 원문 금지, 요약만. 학생 이름·연락처·개별 점수·원가를 제출하지 마세요. 수강생 집계는 원장이 명시하고 인원이 3명 이상일 때만 넣으세요."
+            + " 범위 기준이면 basisType=RANGE와 basisNote, excludedQuestions를 함께 넣으세요."
             + " 비교하지 못한 문항은 제안을 비워 두세요. 제안은 적중 수에 포함되지 않습니다.",
         Map.ofEntries(Map.entry("businessId", integer(1, Integer.MAX_VALUE)), Map.entry("school", string()),
             Map.entry("grade", integer(1, 6)), Map.entry("examYear", integer(1900, 2200)),
             Map.entry("semester", integer(1, 2)), Map.entry("examType", Map.of("type", "string", "enum", List.of("MIDTERM", "FINAL"))),
             Map.entry("subject", string()), Map.entry("totalQuestions", integer(0, 100)),
-            Map.entry("trendSummary", string()), Map.entry("preparedSummary", string()),
+            Map.entry("trendSummary", hitReportSummaryField(HitReports.TREND_SUMMARY_MAX)),
+            Map.entry("preparedSummary", hitReportSummaryField(HitReports.PREPARED_SUMMARY_MAX)),
+            Map.entry("basisType", Map.of("type", "string", "enum", List.of("ALL", "RANGE"))),
+            Map.entry("basisNote", hitReportSummaryField(HitReports.BASIS_NOTE_MAX)),
+            Map.entry("excludedQuestions", Map.of("type", "array", "items", integer(1, 100), "uniqueItems", true)),
             Map.entry("preparedRounds", integer(0, Integer.MAX_VALUE)), Map.entry("preparedQuestions", integer(0, Integer.MAX_VALUE)),
             Map.entry("studentSummary", studentSummary), Map.entry("items", Map.of("type", "array", "items", proposal))),
         List.of("school", "grade", "examYear", "semester", "examType", "subject", "totalQuestions")));
     out.add(writeTool("f2r_hit_report_decide",
         "원장이 실제 시험지와 대조해 대화에서 해당 문항의 판정과 근거를 명시적으로 확정한 경우에만 저장합니다."
-            + " 제안을 승인으로 간주하지 마세요. 적중에는 근거 회차·번호가 필요합니다.",
+            + " 원문 금지, 요약만. 제안을 승인으로 간주하지 마세요. 적중에는 근거 회차·번호가 필요합니다.",
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "questionNo", integer(1, 100),
             "decision", Map.of("type", "object", "additionalProperties", false, "required", List.of("verdict"),
-                "properties", Map.of("verdict", verdict, "evidence", evidence, "questionType", string(), "note", string()))),
+                "properties", Map.of("verdict", verdict, "evidence", evidence, "questionType", hitReportSummaryField(HitReports.QUESTION_TYPE_MAX),
+                    "note", hitReportSummaryField(HitReports.QUESTION_NOTE_MAX)))),
         List.of("reportId", "questionNo", "decision")));
     out.add(writeTool("f2r_hit_report_prepare_confirmation",
         "확인 중 문항이 0인 리포트의 확정 요청을 준비합니다. summary와 화면 링크를 원장에게 확인시킨 뒤"
             + " 공유와 PDF 발행에 명시적으로 동의하면 f2r_confirm(jobId, planHash)을 쓰세요.",
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
+        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
+            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change"
+            + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
@@ -1037,6 +1045,10 @@ public class McpGateway {
   /** 학부모 안내 화면에서 그 초안을 바로 띄우는 링크. */
   String parentNoticeShareUrl(String draftId) {
     return oauth.base() + "/dashboard/parent-notices?draft=" + draftId;
+  }
+
+  private Map<String, Object> hitReportSummaryField(int maxLength) {
+    return Map.of("type", "string", "maxLength", maxLength, "description", "원문 금지, 요약만");
   }
 
   private Map<String, Object> string() {

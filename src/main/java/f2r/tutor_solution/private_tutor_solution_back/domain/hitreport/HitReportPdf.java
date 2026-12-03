@@ -14,7 +14,12 @@ import org.springframework.core.io.ClassPathResource;
 
 final class HitReportPdf {
   static final String LOGO = "static/img/F2R_logo_pure.png";
-  private static final int FIRST_PAGE_ROWS = 34;
+  // The footer logo ends at 58 pt. Leave a 20 pt gap below the report body.
+  private static final float CONTENT_BOTTOM = 78;
+  private static final float PARAGRAPH_LINE_HEIGHT = 11;
+  private static final float PARAGRAPH_GAP = 12;
+  private static final float REPORT_SUMMARY_GAP = 18;
+  private static final float STUDENT_SUMMARY_GAP = 5;
   private static final String FONT = "pre-high-english/fonts/NotoSansKR-Regular.ttf";
 
   private HitReportPdf() {}
@@ -25,8 +30,20 @@ final class HitReportPdf {
       var font = PDType0Font.load(doc, fontSource);
       var logo = PDImageXObject.createFromByteArray(doc, logoSource.readAllBytes(), "F2R");
       var rows = report.items();
-      int pages = rows.size() <= FIRST_PAGE_ROWS ? 1 : 2;
-      for (int index = 0; index < pages; index++) {
+      String basis = report.basisType() == HitReports.BasisType.ALL ? "시험 전체" : report.basisNote();
+      String rate = report.rate().display() == null ? "" : report.rate().display() + " · ";
+      String overall = report.basisType() == HitReports.BasisType.RANGE && report.overall().display() != null
+          ? " · 시험 전체 " + report.overall().display() : "";
+      var rateLines = paragraphLines(font, rate + basis + overall);
+      var students = report.studentSummary();
+      var studentLines = students == null ? List.<String>of() : paragraphLines(font,
+          students.count() + "명 · 평균 " + students.average().toPlainString()
+              + "점 · 최고 " + students.highest().toPlainString() + "점");
+      float summaryHeight = REPORT_SUMMARY_GAP + paragraphHeight(rateLines)
+          + (studentLines.isEmpty() ? 0 : STUDENT_SUMMARY_GAP + paragraphHeight(studentLines));
+
+      int start = 0;
+      for (int index = 0; ; index++) {
         var page = new PDPage(PDRectangle.A4);
         doc.addPage(page);
         try (var canvas = new PDPageContentStream(doc, page)) {
@@ -40,9 +57,9 @@ final class HitReportPdf {
             line(canvas, font, "학교별 적중 리포트", 19, 38, y, 515);
             line(canvas, font, report.heading().title() + " · 실제 시험 " + report.heading().totalQuestions() + "문항",
                 11, 38, y -= 23, 515);
-            y = paragraph(canvas, font, "출제 경향 분석", report.trendSummary(), y - 21);
-            y = paragraph(canvas, font, "준비 범위", report.preparedRounds() + "회 · " + report.preparedQuestions()
-                + "문항 · " + report.preparedSummary(), y - 5);
+            y = paragraph(canvas, font, "출제 경향 분석", paragraphLines(font, report.trendSummary()), y - 21);
+            y = paragraph(canvas, font, "준비 범위", paragraphLines(font,
+                report.preparedRounds() + "회 · " + report.preparedQuestions() + "문항 · " + report.preparedSummary()), y - 5);
             line(canvas, font, "적중 비교", 10, 38, y - 5, 515);
             y -= 20;
           }
@@ -50,26 +67,25 @@ final class HitReportPdf {
           line(canvas, font, "유형 · 평가 요소", 9, 86, y, 252);
           line(canvas, font, "판정", 9, 352, y, 95);
           line(canvas, font, "예상문제 근거", 9, 454, y, 103);
-          int start = index == 0 ? 0 : FIRST_PAGE_ROWS;
-          int end = index == 0 ? Math.min(FIRST_PAGE_ROWS, rows.size()) : rows.size();
+          float rowHeight = index == 0 ? 12 : 10;
+          int remaining = rows.size() - start;
+          boolean last = index > 0 || remaining * rowHeight + summaryHeight <= y - CONTENT_BOTTOM;
+          int end = last ? rows.size() : Math.min(rows.size() - 1, start + (int) ((y - CONTENT_BOTTOM) / rowHeight));
+          if (index > 0) {
+            rowHeight = Math.min(rowHeight, (y - CONTENT_BOTTOM - summaryHeight) / remaining);
+          }
           for (var row : rows.subList(start, end)) {
-            y -= index == 0 ? 12 : 10;
+            y -= rowHeight;
             line(canvas, font, row.questionNo() + (row.inBasis() ? "" : " (제외)"), 8, 38, y, 45);
             String note = row.note() == null || row.note().isBlank() ? "" : " · " + row.note();
             line(canvas, font, row.questionType() + note, 8, 86, y, 252);
             line(canvas, font, row.verdict().label(), 8, 352, y, 95);
             line(canvas, font, row.evidence() == null ? "" : row.evidence().label(), 8, 454, y, 103);
           }
-          if (index == pages - 1) {
-            String basis = report.basisType() == HitReports.BasisType.ALL ? "시험 전체" : report.basisNote();
-            String rate = report.rate().display() == null ? "" : report.rate().display() + " · ";
-            String overall = report.basisType() == HitReports.BasisType.RANGE && report.overall().display() != null
-                ? " · 시험 전체 " + report.overall().display() : "";
-            y = paragraph(canvas, font, "적중률", rate + basis + overall, y - 18);
-            if (report.studentSummary() != null) {
-              var students = report.studentSummary();
-              paragraph(canvas, font, "수강생 결과", students.count() + "명 · 평균 " + students.average().toPlainString()
-                  + "점 · 최고 " + students.highest().toPlainString() + "점", y - 5);
+          if (last) {
+            y = paragraph(canvas, font, "적중률", rateLines, y - REPORT_SUMMARY_GAP);
+            if (!studentLines.isEmpty()) {
+              paragraph(canvas, font, "수강생 결과", studentLines, y - STUDENT_SUMMARY_GAP);
             }
           }
           float logoHeight = 20;
@@ -77,6 +93,8 @@ final class HitReportPdf {
           line(canvas, font, report.academyName() + " · F2R 코디 · " + report.createdAt().toLocalDate(),
               9, 124, 49, 425);
           line(canvas, font, "적중 판정은 실제 시험지와 문항별로 대조한 결과입니다", 8, 124, 36, 425);
+          if (last) break;
+          start = end;
         }
       }
       doc.save(out);
@@ -84,13 +102,21 @@ final class HitReportPdf {
     }
   }
 
-  private static float paragraph(PDPageContentStream canvas, PDType0Font font, String title, String text, float y)
+  private static List<String> paragraphLines(PDType0Font font, String text) throws IOException {
+    return wrap(font, printable(font, text), 9, 515);
+  }
+
+  private static float paragraphHeight(List<String> rows) {
+    return rows.size() * PARAGRAPH_LINE_HEIGHT + PARAGRAPH_GAP;
+  }
+
+  private static float paragraph(PDPageContentStream canvas, PDType0Font font, String title, List<String> rows, float y)
       throws IOException {
     line(canvas, font, title, 10, 38, y, 515);
-    for (String row : wrap(font, printable(font, text), 9, 515)) {
-      line(canvas, font, row, 9, 38, y -= 11, 515);
+    for (String row : rows) {
+      line(canvas, font, row, 9, 38, y -= PARAGRAPH_LINE_HEIGHT, 515);
     }
-    return y - 12;
+    return y - PARAGRAPH_GAP;
   }
 
   private static List<String> wrap(PDType0Font font, String text, float size, int width) throws IOException {

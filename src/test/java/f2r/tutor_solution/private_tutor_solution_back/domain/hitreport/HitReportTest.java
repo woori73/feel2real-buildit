@@ -4,13 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSNumber;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -85,6 +94,68 @@ class HitReportTest {
         hasLogo |= resources.getXObject(name) instanceof PDImageXObject;
       }
       assertThat(hasLogo).isTrue();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2})
+  void legacySmallStudentScoreGroupsAreOmittedFromTheReport(int count) {
+    // given
+    var report = report(0);
+    report.studentSummary = new HitReports.StudentSummary(count, BigDecimal.valueOf(97), BigDecimal.valueOf(98));
+    // when / then
+    assertThat(HitReports.view(report, "시험 학원", List.of()).studentSummary()).isNull();
+  }
+
+  @ParameterizedTest
+  @EnumSource(HitReports.Status.class)
+  void hundredQuestionsAndLongSummaryLeaveClearanceAboveTheSecondPageLogo(HitReports.Status status) throws Exception {
+    // given
+    var report = report(100);
+    report.status = status;
+    report.trendSummary = "가".repeat(HitReports.TREND_SUMMARY_MAX);
+    report.preparedSummary = "나".repeat(HitReports.PREPARED_SUMMARY_MAX);
+    report.basisType = HitReports.BasisType.RANGE;
+    report.basisNote = "다".repeat(HitReports.BASIS_NOTE_MAX);
+    report.studentSummary = new HitReports.StudentSummary(3, new BigDecimal("91.25"), new BigDecimal("98.50"));
+    var rows = IntStream.rangeClosed(1, 100).mapToObj(number -> {
+      var row = new HitReportItem();
+      row.questionNo = number;
+      row.questionType = "문법";
+      row.note = "문장 구조 평가";
+      row.verdict = number == 100 && status == HitReports.Status.DRAFT
+          ? HitReports.Verdict.UNVERIFIED : HitReports.Verdict.SAME;
+      row.inBasis = number < 100;
+      return row;
+    }).toList();
+
+    // when
+    try (var pdf = Loader.loadPDF(HitReportPdf.render(HitReports.view(report, "시험 학원", rows)))) {
+      // then
+      assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+      var secondPage = pdf.getPage(1);
+      var instructions = new PDFStreamParser(secondPage).parse();
+      var bodyBaselines = new ArrayList<Float>();
+      float imageTop = 0;
+      for (int i = 0; i < instructions.size(); i++) {
+        if (instructions.get(i) instanceof Operator operator) {
+          if (operator.getName().equals("Td")) {
+            bodyBaselines.add(((COSNumber) instructions.get(i - 1)).floatValue());
+          } else if (operator.getName().equals("cm")) {
+            imageTop = ((COSNumber) instructions.get(i - 3)).floatValue()
+                + ((COSNumber) instructions.get(i - 1)).floatValue();
+          } else if (operator.getName().equals("Do")) {
+            break;
+          }
+        }
+      }
+      assertThat(imageTop).isPositive();
+      float clearance = imageTop + 20;
+      assertThat(bodyBaselines).isNotEmpty().allSatisfy(y -> assertThat(y).isGreaterThanOrEqualTo(clearance));
+      var text = new PDFTextStripper();
+      text.setStartPage(2);
+      assertThat(text.getText(pdf)).contains("100 (제외)", "적중률", "시험 전체", "수강생 결과",
+          "3명 · 평균 91.25점 · 최고 98.50점", "시험 학원 · F2R 코디");
     }
   }
 

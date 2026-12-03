@@ -5961,7 +5961,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 | GET | `/{id}/preview.pdf` | 원장용 인라인 PDF, 초안이면 모든 페이지에 초안 표시 |
 | GET | `/{id}/pdf` | 확정 PDF 첨부 다운로드. 초안은 409 |
 
-초안 필드에는 `businessId`, `school`, `grade`, `examYear`, `semester`, `examType`(`MIDTERM`/`FINAL`), `subject`, `totalQuestions`(0~100), `trendSummary`, `preparedSummary`, `preparedRounds`, `preparedQuestions`가 있다. 원장이 선택하면 `studentSummary`에 `count`, `average`, `highest`만 남긴다. `items`의 선택 제안은 `questionNo`, `questionType`, 평가 요소 요약 `note`, `suggestedVerdict`, `suggestedEvidence`를 받는다. 근거 객체는 회차·번호 숫자 `round`·`question`과 선택 유형 `type`을 받는다. 판정은 `SAME`, `SIMILAR`, `MISS`, `UNVERIFIED` 중 하나다. 지원하지 않는 입력 필드는 거부된다. 시험·예상문제·외부 자료의 원문이나 학생 개인정보는 요약 칸에도 넣지 않는다.
+초안 필드에는 `businessId`, `school`, `grade`, `examYear`, `semester`, `examType`(`MIDTERM`/`FINAL`), `subject`, `totalQuestions`(0~100), `trendSummary`, `preparedSummary`, `preparedRounds`, `preparedQuestions`가 있다. 초안에서 범위를 지정할 때는 `basisType: RANGE`와 기준 요약 `basisNote`, 제외 문항 배열 `excludedQuestions`를 함께 보낸다. 원장이 선택하면 3명 이상일 때만 `studentSummary`에 `count`, `average`, `highest`를 남긴다. 1~2명으로 집계 제출 시 400을 반환한다. `items`의 선택 제안은 `questionNo`, `questionType`, 평가 요소 요약 `note`, `suggestedVerdict`, `suggestedEvidence`를 받는다. 근거 객체는 회차·번호 숫자 `round`·`question`과 선택 유형 `type`을 받는다. 판정은 `SAME`, `SIMILAR`, `MISS`, `UNVERIFIED` 중 하나다. 지원하지 않는 입력 필드는 거부된다. 시험·예상문제·외부 자료의 원문이나 학생 개인정보는 요약 칸에도 넣지 않는다.
 
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 

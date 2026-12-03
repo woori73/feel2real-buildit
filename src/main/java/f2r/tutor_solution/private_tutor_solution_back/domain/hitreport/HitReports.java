@@ -32,6 +32,13 @@ public class HitReports {
   private static final JsonMapper JSON = JsonMapper.builder()
       .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
+  public static final int MIN_STUDENT_COUNT = 3;
+  public static final int TREND_SUMMARY_MAX = 360;
+  public static final int PREPARED_SUMMARY_MAX = 280;
+  public static final int BASIS_NOTE_MAX = 160;
+  public static final int QUESTION_NOTE_MAX = 80;
+  public static final int QUESTION_TYPE_MAX = 32;
+
   public enum ExamType { MIDTERM, FINAL }
   public enum BasisType { ALL, RANGE }
   public enum Status { DRAFT, CONFIRMED }
@@ -56,7 +63,7 @@ public class HitReports {
   public record Create(Long businessId, String school, int grade, int examYear, int semester, ExamType examType,
                        String subject, Integer totalQuestions, String trendSummary, String preparedSummary,
                        int preparedRounds, int preparedQuestions, StudentSummary studentSummary,
-                       List<Proposal> items) {}
+                       List<Proposal> items, BasisType basisType, String basisNote, Set<Integer> excludedQuestions) {}
   public record Decision(Verdict verdict, Evidence evidence, String questionType, String note) {}
   public record Basis(BasisType type, String note, Set<Integer> excludedQuestions) {}
   public record Rate(long hits, long total, String display) {
@@ -128,11 +135,13 @@ public class HitReports {
     report.examType = request.examType();
     report.subject = text(request.subject(), 40, true);
     report.totalQuestions = request.totalQuestions();
-    report.trendSummary = text(request.trendSummary(), 360, false);
-    report.preparedSummary = text(request.preparedSummary(), 280, false);
+    report.trendSummary = text(request.trendSummary(), TREND_SUMMARY_MAX, false);
+    report.preparedSummary = text(request.preparedSummary(), PREPARED_SUMMARY_MAX, false);
     report.preparedRounds = request.preparedRounds();
     report.preparedQuestions = request.preparedQuestions();
     report.studentSummary = request.studentSummary();
+    var excluded = applyBasis(report, new Basis(request.basisType() == null ? BasisType.ALL : request.basisType(),
+        request.basisNote(), request.excludedQuestions()));
     report.createdAt = report.updatedAt = now();
     reports.save(report);
     for (int number = 1; number <= report.totalQuestions; number++) {
@@ -140,15 +149,16 @@ public class HitReports {
       row.reportId = report.id;
       row.questionNo = number;
       row.questionType = "";
+      row.inBasis = !excluded.contains(number);
       var proposal = proposals.get(number);
       if (proposal != null) {
-        row.questionType = text(proposal.questionType(), 32, false);
-        row.note = text(proposal.note(), 80, false);
+        row.questionType = text(proposal.questionType(), QUESTION_TYPE_MAX, false);
+        row.note = text(proposal.note(), QUESTION_NOTE_MAX, false);
         row.suggestedVerdict = proposal.suggestedVerdict();
         if (proposal.suggestedEvidence() != null) {
           row.suggestedRound = proposal.suggestedEvidence().round();
           row.suggestedQuestion = proposal.suggestedEvidence().question();
-          row.suggestedType = text(proposal.suggestedEvidence().type(), 32, false);
+          row.suggestedType = text(proposal.suggestedEvidence().type(), QUESTION_TYPE_MAX, false);
         }
       }
       items.save(row);
@@ -175,12 +185,12 @@ public class HitReports {
     previous.put("decidedBy", row.decidedBy);
     previous.put("decidedAt", row.decidedAt == null ? null : row.decidedAt.toString());
     audit(report, actor, "DECISION", previous);
-    if (decision.questionType() != null) row.questionType = text(decision.questionType(), 32, false);
-    if (decision.note() != null) row.note = text(decision.note(), 80, false);
+    if (decision.questionType() != null) row.questionType = text(decision.questionType(), QUESTION_TYPE_MAX, false);
+    if (decision.note() != null) row.note = text(decision.note(), QUESTION_NOTE_MAX, false);
     row.verdict = decision.verdict();
     row.evidenceRound = decision.evidence() == null ? null : decision.evidence().round();
     row.evidenceQuestion = decision.evidence() == null ? null : decision.evidence().question();
-    row.evidenceType = decision.evidence() == null ? null : text(decision.evidence().type(), 32, false);
+    row.evidenceType = decision.evidence() == null ? null : text(decision.evidence().type(), QUESTION_TYPE_MAX, false);
     row.decidedBy = decision.verdict() == Verdict.UNVERIFIED ? null : actor.userId();
     row.decidedAt = decision.verdict() == Verdict.UNVERIFIED ? null : now();
     invalidate(report);
@@ -191,18 +201,24 @@ public class HitReports {
   public Workspace basis(AuthenticatedPrincipal actor, Long id, Basis basis) {
     var report = lock(actor, id);
     var rows = rows(report);
+    var previous = Map.of("basis", report.basisType, "note", report.basisNote == null ? "" : report.basisNote,
+        "excluded", rows.stream().filter(row -> !row.inBasis).map(row -> row.questionNo).toList());
+    var excluded = applyBasis(report, basis);
+    audit(report, actor, "BASIS", previous);
+    rows.forEach(row -> row.inBasis = !excluded.contains(row.questionNo));
+    invalidate(report);
+    return savedWorkspace(actor, report);
+  }
+
+  private static Set<Integer> applyBasis(HitReport report, Basis basis) {
     require(basis.type() != null, "기준 문항을 선택해 주세요.");
     Set<Integer> excluded = basis.excludedQuestions() == null ? Set.of() : basis.excludedQuestions();
     require(excluded.stream().allMatch(n -> n != null && n >= 1 && n <= report.totalQuestions), "제외 문항을 확인해 주세요.");
     require(basis.type() == BasisType.ALL ? excluded.isEmpty() : !excluded.isEmpty(), "범위기준의 제외 문항을 확인해 주세요.");
-    String note = text(basis.note(), 160, basis.type() == BasisType.RANGE);
-    audit(report, actor, "BASIS", Map.of("basis", report.basisType, "note", report.basisNote == null ? "" : report.basisNote,
-        "excluded", rows.stream().filter(row -> !row.inBasis).map(row -> row.questionNo).toList()));
+    String note = text(basis.note(), BASIS_NOTE_MAX, basis.type() == BasisType.RANGE);
     report.basisType = basis.type();
     report.basisNote = basis.type() == BasisType.RANGE ? note : null;
-    rows.forEach(row -> row.inBasis = !excluded.contains(row.questionNo));
-    invalidate(report);
-    return savedWorkspace(actor, report);
+    return excluded;
   }
 
   public Workspace ready(AuthenticatedPrincipal actor, Long id) {
@@ -282,8 +298,10 @@ public class HitReports {
     long hits = rows.stream().filter(row -> row.inBasis && row.verdict.hit()).count();
     long overallHits = rows.stream().filter(row -> row.verdict.hit()).count();
     long remaining = rows.stream().filter(row -> row.verdict == Verdict.UNVERIFIED).count();
+    var students = report.studentSummary;
+    if (students != null && students.count() < MIN_STUDENT_COUNT) students = null;
     return new Report(heading(report), academyName, report.trendSummary, report.preparedSummary,
-        report.preparedRounds, report.preparedQuestions, report.studentSummary, report.basisType, report.basisNote,
+        report.preparedRounds, report.preparedQuestions, students, report.basisType, report.basisNote,
         Rate.of(hits, basis), Rate.of(overallHits, report.totalQuestions), remaining,
         rows.stream().map(HitReports::item).toList(), report.createdAt);
   }
@@ -354,7 +372,8 @@ public class HitReports {
 
   private static void validateStudents(StudentSummary summary) {
     if (summary == null) return;
-    require(summary.count() > 0 && summary.average() != null && summary.highest() != null
+    require(summary.count() >= MIN_STUDENT_COUNT, "수강생 결과는 3명 이상일 때만 저장할 수 있습니다.");
+    require(summary.average() != null && summary.highest() != null
         && summary.average().signum() >= 0 && summary.highest().compareTo(BigDecimal.valueOf(100)) <= 0
         && summary.average().scale() >= 0 && summary.average().scale() <= 2
         && summary.highest().scale() >= 0 && summary.highest().scale() <= 2
@@ -362,8 +381,9 @@ public class HitReports {
   }
 
   private static String text(String value, int max, boolean required) {
-    String result = value == null ? "" : value.strip();
-    require((!required || !result.isEmpty()) && result.length() <= max
+    String supplied = value == null ? "" : value;
+    String result = supplied.strip();
+    require((!required || !result.isEmpty()) && supplied.codePointCount(0, supplied.length()) <= max
         && result.codePoints().noneMatch(Character::isISOControl), "요약 입력과 길이를 확인해 주세요.");
     return result;
   }
