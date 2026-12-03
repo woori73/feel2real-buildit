@@ -38,7 +38,8 @@ class LandingCodiHeroTemplateContractTest {
         "원장님, 오늘 퀘스트 3개 있어요", "data-codi-say=\"attend\">김민수 출석", "data-codi-say=\"grade\">채점해 줘",
         "data-codi-say=\"tuition\">12월 수강료 안 낸 학생?", "data-codi-player", "data-codi-next hidden>다음 퀘스트",
         "<b>레벨업! 학원장 Lv.2</b>", "href=\"/codi/consult\"", "alt=\"F2R 코디\"",
-        "<div class=\"f2r-hero-seven\" aria-hidden=\"true\">");
+        "<div class=\"f2r-hero-seven\" aria-hidden=\"true\">",
+        "<div class=\"f2r-intro-codi\" aria-hidden=\"true\"><img src=\"/img/agents/codi/idle-loop.webp\"");
     assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd>93~97<small>%</small></dd>", "<dd>5<small>분</small></dd>");
     assertThat(html).doesNotContain("예시");
   }
