@@ -51,7 +51,21 @@
       </ol>
     </section>
 
-    <!-- 직보 AI 인강(2026-11-16): 지금은 압구정중2만 있다. 다른 학교는 영상이 나오면 같은 모양으로 추가한다. -->
+    <!-- 직보 AI 인강: 압구정중2(2026-11-16)·신구중2(2026-12-03). 다른 학교는 영상이 나오면 같은 모양으로 추가한다. -->
+    <section class="nt-shorts" id="shorts" th:if="${school.slug == 'singu-m2'}" aria-labelledby="nt-shorts-title">
+      <h2 id="nt-shorts-title">직보 AI 인강</h2>
+      <p class="nt-shorts-lead">7과·8과 시험에 나오는 문법을 1분 남짓 세로 영상으로 정리했습니다. 문제를 풀기 전에 먼저 보세요.</p>
+      <div class="nt-shorts-grid is-two">
+        <figure class="nt-short">
+          <video src="/video/naesin-sgm2-l7-call-ab-r1.mp4" poster="/video/naesin-sgm2-l7-call-ab-r1.jpg" controls playsinline preload="none" aria-label="신구중2 영어 7과 call A B 직보 AI 인강, 62초"></video>
+          <figcaption><small>7과 · 62초</small>call A B (A를 B라고 부르다)</figcaption>
+        </figure>
+        <figure class="nt-short">
+          <video src="/video/naesin-sgm2-l8-present-perfect-r1.mp4" poster="/video/naesin-sgm2-l8-present-perfect-r1.jpg" controls playsinline preload="none" aria-label="신구중2 영어 8과 현재완료 직보 AI 인강, 70초"></video>
+          <figcaption><small>8과 · 70초</small>현재완료 have / has + p.p.</figcaption>
+        </figure>
+      </div>
+    </section>
     <section class="nt-shorts" id="shorts" th:if="${school.slug == 'apgujeong-m2'}" aria-labelledby="nt-shorts-title">
       <h2 id="nt-shorts-title">직보 AI 인강</h2>
       <p class="nt-shorts-lead">7과·8과 시험에 나오는 문법을 1분 안쪽 세로 영상으로 정리했습니다. 문제를 풀기 전에 먼저 보세요.</p>
