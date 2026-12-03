@@ -167,3 +167,84 @@ a { color: #1b5a46; text-underline-offset: .18em; }
   .f2r-tech-list li { grid-template-columns: 2.4rem minmax(0, 1fr); }
   .f2r-tech-list li .f2r-tech-effect { grid-column: 2; }
 }
+
+/* ===== 2026-12-03 F2R 코디 디자인 시스템 적용(원장 선택 시안 C2) =====
+   토큰은 디자인 시스템 tokens.json 값 그대로. 머리말·첫 화면·실증은 밤 학원(night), 설명 구역은 낮 종이(paper).
+   첫 화면 주인공은 새싹 코디(가운데, 가장 크게, 가려지지 않게). 세븐은 뒤 배경, 말풍선·상태창은 양옆 보조. */
+:root {
+  --bg-000: #0b1418; --bg-100: #0d1f1c; --bg-200: #123a2f;
+  --ink-000: #e8f3ef; --ink-100: #a9c4bc;
+  --holo: #3fe0d0; --holo-line: rgba(63, 224, 208, .55); --status-surface: rgba(10, 40, 44, .78);
+  --action: #1a7a6a; --action-hover: #15665a; --lamp: #f2b866;
+  --bubble-codi: #d9f2e4; --bubble-ink: #192b26; --line: rgba(169, 196, 188, .18);
+  --paper-000: #fafbf7; --paper-200: #eef3ec; --paper-ink: #192b26; --paper-holo: #0f6e66; --paper-line: rgba(25, 43, 38, .12);
+  --shadow-lamp: 0 18px 48px rgba(0, 0, 0, .45);
+  --shadow-holo: 0 0 0 1px rgba(63, 224, 208, .55), 0 0 24px rgba(63, 224, 208, .18);
+}
+body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+.f2r-button { background: var(--action); border-radius: 10px; font-weight: 700; }
+.f2r-button:hover { background: var(--action-hover); }
+.f2r-button:focus-visible { outline: 3px solid var(--holo); outline-offset: 2px; }
+
+/* 머리말(밤) */
+.f2r-header { background: var(--bg-000); border-bottom: 1px solid var(--line); }
+.f2r-nav a { color: var(--ink-000); }
+.f2r-nav > a:first-child img { background: #fff; border-radius: 8px; padding: 3px 8px; box-sizing: content-box; }
+.f2r-header .auth-action-signup { background: var(--action) !important; border-color: var(--action) !important; color: #fff !important; }
+.f2r-header .auth-action-login { background: transparent !important; color: var(--ink-000) !important; border: 1px solid var(--holo-line) !important; }
+
+/* 첫 화면(밤): 코디 한가운데 */
+.f2r-hero { position: relative; overflow: hidden; overflow: clip; background: var(--bg-000); color: var(--ink-000); }
+.f2r-hero-seven { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.f2r-hero-seven img { position: absolute; left: 50%; top: -20px; width: min(520px, 90vw); height: auto; transform: translateX(-50%); opacity: .12; mix-blend-mode: screen; filter: grayscale(1) sepia(1) hue-rotate(125deg) saturate(3) brightness(.95) blur(.6px); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); }
+.f2r-hero-grid { position: relative; z-index: 1; grid-template-columns: 1fr; justify-items: center; text-align: center; }
+.f2r-hero-copy p { margin-inline: auto; }
+.f2r-hero .f2r-actions { justify-content: center; }
+.f2r-hero .f2r-label { color: var(--ink-100); font-weight: 600; }
+.f2r-hero h1 { font-weight: 800; letter-spacing: -.02em; line-height: 1.2; font-size: clamp(2rem, 4.6vw, 3.6rem); word-break: keep-all; }
+.f2r-hero .f2r-engine-note { color: var(--ink-000); }
+.f2r-hero .f2r-engine-note small { color: var(--ink-100); }
+.f2r-hero .f2r-button.secondary { background: transparent; color: var(--ink-000); border: 1px solid var(--holo-line); }
+.f2r-stage { position: relative; display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 380px) minmax(0, 260px); align-items: center; gap: 20px; width: 100%; justify-content: center; text-align: left; }
+.f2r-stage::before { content: ""; position: absolute; left: 50%; top: 50%; z-index: 0; width: 560px; height: 560px; max-width: 100%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(242, 184, 102, .22), transparent); pointer-events: none; }
+.f2r-stage > * { position: relative; z-index: 1; }
+.f2r-hero .f2r-stage-codi { z-index: 2; width: 100%; max-width: 380px; align-self: center; height: auto; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .55)); }
+.f2r-stage-talk { display: grid; gap: 10px; }
+.f2r-stage-talk p { margin: 0; word-break: keep-all; padding: 10px 12px; border-radius: 16px; font-size: 14px; line-height: 1.45; color: var(--bubble-ink); }
+.f2r-stage-talk .me { justify-self: end; background: #fff; border-bottom-right-radius: 4px; }
+.f2r-stage-talk .codi { background: var(--bubble-codi); border-bottom-left-radius: 4px; }
+.f2r-stage-talk .codi b { display: block; font-size: 12px; color: var(--action); }
+.f2r-example { justify-self: start; padding: 2px 8px; border-radius: 6px; background: var(--lamp); color: var(--bubble-ink); font-size: 12px; font-weight: 700; }
+.f2r-status { padding: 14px 16px; border-radius: 16px; background: var(--status-surface); box-shadow: var(--shadow-holo); }
+.f2r-status-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--holo); }
+.f2r-status dl { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 14px; margin: 0; }
+.f2r-status dt { font-size: 12px; color: var(--ink-100); }
+.f2r-status dd { margin: 0; font-size: 22px; font-weight: 800; color: var(--holo); }
+.f2r-status dd small { font-size: .55em; }
+@media (max-width: 860px) {
+  .f2r-stage { grid-template-columns: 1fr; justify-items: center; }
+  .f2r-hero .f2r-stage-codi { grid-row: 1; width: min(78vw, 320px); max-width: none; }
+  .f2r-stage-talk, .f2r-status { width: 100%; max-width: 360px; }
+  .f2r-hero-seven img { width: min(340px, 90vw); }
+}
+@media (max-width: 360px) { .f2r-hero h1 { font-size: 28px; } .f2r-status dl { gap: 6px 10px; } .f2r-status dd { font-size: 20px; } }
+
+/* 설명 구역(낮 종이) */
+.f2r-section { border-bottom: 1px solid var(--paper-line); }
+.f2r-chain a { background: var(--paper-200); color: var(--paper-ink); }
+.f2r-kicker, .f2r-tech-no { color: var(--paper-holo); }
+.f2r-tech { background: var(--paper-200); }
+.f2r-tech-lead { background: var(--bg-000); box-shadow: var(--shadow-holo); }
+.f2r-grid article, .f2r-student-grid a { border-radius: 22px; border: 1px solid var(--paper-line); background: #fff; }
+
+/* 실증(밤): 숫자는 상태창 */
+.f2r-proof { background: var(--bg-200); }
+.f2r-proof .f2r-kicker { color: var(--lamp); }
+.f2r-stats div { background: var(--status-surface); border: 0; border-radius: 16px; box-shadow: var(--shadow-holo); }
+.f2r-stats dt, .f2r-stats p { color: var(--ink-100); }
+.f2r-stats dd { color: var(--holo); }
+.f2r-timeline li::before { background: var(--holo); }
+.f2r-timeline time { color: var(--holo); }
+@media (prefers-reduced-motion: reduce) { .f2r-hero .f2r-stage-codi { filter: none; } }
+/* 320px 휴대폰: 바닥글 사업자 정보 줄이 화면 밖으로 7px 나가던 것(기존 문제)을 홈에서 줄바꿈 */
+@media (max-width: 360px) { .public-footer .footer-biz-item { white-space: normal; margin-right: 12px; } }

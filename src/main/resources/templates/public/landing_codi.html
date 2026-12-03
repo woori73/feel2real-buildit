@@ -60,7 +60,9 @@
   }
   </script>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
-  <link rel="stylesheet" href="/css/f2r_home.css">
+  <!-- F2R 코디 디자인 시스템 글꼴(Pretendard 하나, 2026-12-03 원장 선택 시안 C2) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261203-c2">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/home_gate.js?v=20261125-3"></script>
@@ -94,9 +96,28 @@
       </div>
     </section>
 
+    <!-- 2026-12-03 원장 선택 시안 C2(F2R 코디 디자인 시스템): 첫 화면 주인공은 새싹 코디. 한가운데 크게, 어떤 요소에도 가려지지 않게.
+         세븐(청록 홀로그램)은 뒤 배경으로만, 말풍선·상태창은 코디 양옆 보조. 상태창 숫자는 아래 실증 구역의 실제 기록과 같다. -->
     <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
+      <div class="f2r-hero-seven" aria-hidden="true"><img src="/img/agents/seven/portrait-20261029.png" alt="" width="280" height="346"></div>
       <div class="f2r-shell f2r-hero-grid">
-        <div>
+        <div class="f2r-stage">
+          <div class="f2r-stage-talk" aria-label="코디에게 말하는 예시 장면">
+            <span class="f2r-example">예시</span>
+            <p class="me">오늘 중2 채점한 거 정리해 줘</p>
+            <p class="codi"><b>F2R 코디</b>20쪽 135문항 채점 끝났어요. 학생부에 넣을까요?</p>
+          </div>
+          <img class="f2r-stage-codi" src="/img/agents/codi/phone-loop.webp" alt="F2R 코디" width="256" height="256">
+          <div class="f2r-status" aria-label="코디 상태창, 실제 기록">
+            <p class="f2r-status-title">코디 상태창 · 실제 기록</p>
+            <dl>
+              <div><dt>사진 채점</dt><dd>2<small>분</small></dd></div>
+              <div><dt>예상문제 적중</dt><dd>93~97<small>%</small></dd></div>
+              <div><dt>맞춤 문제지</dt><dd>5<small>분</small></dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="f2r-hero-copy">
           <p class="f2r-label">F2R AI 코디 · 학원 전용 AI 비서</p>
           <h1 id="hero-title">학원 업무는<br>F2R 코디에게 말로</h1>
           <p class="f2r-engine-note">한 가지 기능만 하는 프로그램이 아닙니다.<br>「리만 가설」 증명을 내놓은 최고 수준의 AI 클로드가 진화할 때마다 함께 진화하는, 학원의 맥락을 아는 비서 F2R 코디<small>클로드 + AWS(아마존 클라우드)로 운영 · 학생부·기출·장부를 이어서 기억하고 일합니다 · 리만 가설 증명: 2026년 11월 발표, 수학계 검증 진행 중</small></p>
@@ -106,7 +127,6 @@
             <a class="f2r-button secondary" href="#proof">실증 보기</a>
           </div>
         </div>
-        <img src="/img/agents/codi/phone-loop.webp" alt="" width="256" height="256">
       </div>
     </section>
 
