@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>학교별 적중 리포트</title>
+  <link rel="stylesheet" href="/css/hit-reports.css">
+  <script defer src="/js/api.js"></script>
+  <script defer src="/js/hit-reports.js"></script>
+</head>
+<body>
+<main>
+  <nav><a href="/dashboard">업무 대시보드</a></nav>
+  <h1>학교별 적중 리포트</h1>
+  <p id="hit-message" role="status"></p>
+  <section aria-labelledby="list-title">
+    <h2 id="list-title">저장한 리포트</h2>
+    <p th:if="${#lists.isEmpty(reports)}">저장한 리포트가 없습니다.</p>
+    <ul class="report-list">
+      <li th:each="report : ${reports}">
+        <a th:href="@{/dashboard/hit-reports/{id}(id=${report.id})}" th:text="${report.title()}"></a>
+        <span th:text="${report.status.name() == 'DRAFT' ? '초안' : '확정'}"></span>
+      </li>
+    </ul>
+  </section>
+  <section aria-labelledby="create-title" th:unless="${#lists.isEmpty(businesses)}">
+    <h2 id="create-title">새 초안</h2>
+    <form data-create>
+      <div class="fields">
+        <label>학원<select name="businessId" required>
+          <option th:each="business : ${businesses}" th:value="${business.businessId}" th:text="${business.name}"></option>
+        </select></label>
+        <label>학교<input name="school" maxlength="80" required></label>
+        <label>학년<input name="grade" type="number" min="1" max="6" required></label>
+        <label>연도<input name="examYear" type="number" min="1900" max="2200" required></label>
+        <label>학기<select name="semester"><option value="1">1학기</option><option value="2">2학기</option></select></label>
+        <label>시험<select name="examType"><option value="MIDTERM">중간</option><option value="FINAL">기말</option></select></label>
+        <label>과목<input name="subject" maxlength="40" required></label>
+        <label>실제 시험 문항 수<input name="totalQuestions" type="number" min="0" max="100" required></label>
+        <label>예상문제 회차 수<input name="preparedRounds" type="number" min="0" value="0" required></label>
+        <label>예상문제 문항 수<input name="preparedQuestions" type="number" min="0" value="0" required></label>
+      </div>
+      <label>출제 경향 요약<input name="trendSummary" maxlength="360" aria-describedby="summary-help"></label>
+      <label>준비한 단원·문법 요약<input name="preparedSummary" maxlength="280" aria-describedby="summary-help"></label>
+      <p class="muted" id="summary-help">원문·선지·학생 정보 대신 평가 요소, 유형, 단원과 문법을 요약하세요.</p>
+      <details>
+        <summary>수강생 결과 추가 (선택)</summary>
+        <div class="fields">
+          <label>인원<input name="studentCount" type="number" min="1"></label>
+          <label>평균 점수<input name="studentAverage" type="number" min="0" max="100" step="0.01"></label>
+          <label>최고 점수<input name="studentHighest" type="number" min="0" max="100" step="0.01"></label>
+        </div>
+      </details>
+      <button>초안 만들기</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

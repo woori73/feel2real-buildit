@@ -228,6 +228,7 @@ jobs:
           ./gradlew test --no-daemon
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyPathRedirectInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.KstTimeTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyBlogCanonicalInterceptorTest"
@@ -739,6 +740,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.AcademyEasyBusinessSchemaIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyTutorCsvWorkflowMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLedgerAutopilotMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.google.EnrolledApprovalMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAgentFlowMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyDashboardWidgetMySqlTest"

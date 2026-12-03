@@ -1,0 +1,209 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.hitreport;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.AcademyEasyBusinessLink;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpGateway;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(properties = "anthropic.enabled=false")
+@AutoConfigureMockMvc
+@Transactional
+class HitReportMySqlTest {
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  @Autowired HitReports reports;
+  @Autowired McpGateway mcp;
+  @Autowired CoordinatorService coordinator;
+  @Autowired EasyBusinessRepository businesses;
+  @Autowired UserRepository users;
+  @Autowired EntityManager entities;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired JwtTokenProvider jwt;
+  @Autowired MockMvc mvc;
+
+  @Test
+  void unverifiedItemsBlockConfirmationSharingAndPdfEvenOutsideBasis() throws Exception {
+    // given: one proposed hit, one excluded question
+    var admin = actor(Role.ADMIN);
+    long id = draft(admin, business()).report().heading().id();
+    reports.decide(admin, id, 1, hit());
+    var draft = reports.basis(admin, id, new HitReports.Basis(HitReports.BasisType.RANGE, "대화문 제외", Set.of(2)));
+    // when / then
+    assertThat(draft.report().rate().display()).isEqualTo("1/1 · 100.0%");
+    assertThat(draft.report().unverified()).isEqualTo(1);
+    assertThat(draft.sharePath()).isNull();
+    assertThatThrownBy(() -> reports.confirm(admin, id, draft.revision()))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+    assertThatThrownBy(() -> coordinator.requestHitReportConfirmation(admin, "test", UUID.randomUUID().toString(), id, ""))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+    mvc.perform(get("/api/dashboard/hit-reports/{id}/pdf", id).cookie(cookie(admin))).andExpect(status().isConflict());
+    byte[] preview = mvc.perform(get("/api/dashboard/hit-reports/{id}/preview.pdf", id).cookie(cookie(admin)))
+        .andExpect(status().isOk()).andExpect(header().string("Content-Disposition", "inline"))
+        .andReturn().getResponse().getContentAsByteArray();
+    try (var pdf = Loader.loadPDF(preview)) {
+      assertThat(new PDFTextStripper().getText(pdf)).contains("초안", "확인 중 1문항");
+    }
+    mvc.perform(get("/dashboard/hit-reports/{id}", id).cookie(cookie(admin)))
+        .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("초안 — 확인 중 1문항")));
+  }
+
+  @Test
+  void approvalPublishesOnlyDecisionsAndEditsRevokeTheLink() throws Exception {
+    // given
+    var admin = actor(Role.ADMIN);
+    var identity = new McpOAuth.Identity(UUID.randomUUID().toString(), admin, Set.of(McpOAuth.COORD_DRAFT));
+    var created = tool(identity, "f2r_hit_report_draft", JSON.valueToTree(request(business())));
+    long id = created.path("reportId").asLong();
+    assertThat(created.path("summary").path("suggestedHits").asLong()).isEqualTo(1);
+    assertThat(created.path("summary").path("confirmedHits").asLong()).isZero();
+
+    // when
+    for (int number = 1; number <= 2; number++) {
+      var decision = JSON.createObjectNode().put("reportId", id).put("questionNo", number);
+      decision.set("decision", JSON.valueToTree(number == 1 ? hit() : miss()));
+      assertThat(tool(identity, "f2r_hit_report_decide", decision).has("error")).isFalse();
+    }
+    var job = tool(identity, "f2r_hit_report_prepare_confirmation",
+        JSON.createObjectNode().put("reportId", id).put("requestId", UUID.randomUUID().toString()));
+    var run = tool(identity, "f2r_confirm", JSON.createObjectNode()
+        .put("jobId", job.path("jobId").asText()).put("planHash", job.path("planHash").asText()));
+    var link = run.path("shareUrl").asText().replaceFirst("^https?://[^/]+", "");
+    // then
+    assertThat(link).startsWith("/hit-reports/share/");
+    mvc.perform(get(link)).andExpect(status().isOk())
+        .andExpect(header().string("X-Robots-Tag", "noindex"))
+        .andExpect(header().string("Referrer-Policy", "no-referrer"))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("1/2 · 50.0%")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("매칭 제안"))));
+    mvc.perform(get("/api/dashboard/hit-reports/{id}/pdf", id).cookie(cookie(admin)))
+        .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"));
+    assertThat(reports.decide(admin, id, 1, miss()).report().heading().status()).isEqualTo(HitReports.Status.DRAFT);
+    mvc.perform(get(link)).andExpect(status().isNotFound());
+    assertThat(jdbc.queryForObject("select count(*) from hit_report_events where report_id = ? and action = 'DECISION'",
+        Integer.class, id)).isEqualTo(3);
+  }
+
+  @Test
+  void foreignOwnerGetsNotFoundAndRevokedOrDeletedLinksStopResolving() throws Exception {
+    // given
+    var admin = actor(Role.ADMIN);
+    var mine = business();
+    var ownTutor = tutor(mine);
+    var away = tutor(business());
+    var confirmed = confirm(admin, mine);
+    long id = confirmed.report().heading().id();
+    // when / then
+    mvc.perform(get("/api/dashboard/hit-reports/{id}", id).cookie(cookie(ownTutor))).andExpect(status().isOk());
+    mvc.perform(get("/api/dashboard/hit-reports/{id}", id).cookie(cookie(away))).andExpect(status().isNotFound());
+    reports.revoke(admin, id);
+    mvc.perform(get(confirmed.sharePath())).andExpect(status().isNotFound());
+
+    var second = confirm(admin, mine);
+    reports.delete(admin, second.report().heading().id());
+    mvc.perform(get(second.sharePath())).andExpect(status().isNotFound());
+    assertThat(reports.list(admin)).extracting(HitReports.Heading::id).doesNotContain(second.report().heading().id());
+    assertThat(jdbc.queryForObject("select deleted from hit_reports where id = ?", Boolean.class,
+        second.report().heading().id())).isTrue();
+  }
+
+  @Test
+  void mysqlRejectsDuplicateShareToken() {
+    // given
+    var admin = actor(Role.ADMIN);
+    var business = business();
+    var first = confirm(admin, business);
+    var second = confirm(admin, business);
+    var token = first.sharePath().substring("/hit-reports/share/".length());
+    // when / then
+    assertThatThrownBy(() -> jdbc.update("update hit_reports set share_token = ? where id = ?", token,
+        second.report().heading().id())).isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private HitReports.Workspace confirm(AuthenticatedPrincipal admin, EasyBusiness business) {
+    long id = draft(admin, business).report().heading().id();
+    reports.decide(admin, id, 1, hit());
+    var decided = reports.decide(admin, id, 2, miss());
+    return reports.confirm(admin, id, decided.revision());
+  }
+
+  private HitReports.Workspace draft(AuthenticatedPrincipal admin, EasyBusiness business) {
+    return reports.create(admin, request(business));
+  }
+
+  private HitReports.Create request(EasyBusiness business) {
+    return new HitReports.Create(business.getBusinessId(), "시험중", 3, 2026, 2,
+        HitReports.ExamType.FINAL, "영어", 2, "기출 문법 비중", "관계대명사", 1, 30,
+        new HitReports.StudentSummary(3, BigDecimal.valueOf(90), BigDecimal.valueOf(99)),
+        List.of(new HitReports.Proposal(1, "문법", "관계대명사", HitReports.Verdict.SAME, new HitReports.Evidence(1, 3, "문법"))));
+  }
+
+  private HitReports.Decision hit() {
+    return new HitReports.Decision(HitReports.Verdict.SAME, new HitReports.Evidence(1, 3, "문법"), null, null);
+  }
+
+  private HitReports.Decision miss() {
+    return new HitReports.Decision(HitReports.Verdict.MISS, null, null, null);
+  }
+
+  private EasyBusiness business() {
+    return businesses.saveAndFlush(EasyBusiness.builder().code("HIT-" + UUID.randomUUID().toString().substring(0, 12))
+        .name("합성 학원").active(true).sortOrder(100).build());
+  }
+
+  private AuthenticatedPrincipal actor(Role role) {
+    String login = "hit-" + UUID.randomUUID().toString().substring(0, 12);
+    var user = users.saveAndFlush(User.builder().loginId(login).name("테스트").email(login + "@example.invalid")
+        .password("test").role(role).build());
+    return new AuthenticatedPrincipal(user.getUserId(), login, role.name());
+  }
+
+  private AuthenticatedPrincipal tutor(EasyBusiness business) {
+    var owner = actor(Role.TUTOR);
+    var academy = Academy.builder().tutor(entities.find(User.class, owner.userId())).slug(owner.loginId())
+        .name("시험 학원").logoStorageKey("test-only").intro("시험").build();
+    entities.persist(academy);
+    entities.persist(new AcademyEasyBusinessLink(academy, business));
+    entities.flush();
+    return owner;
+  }
+
+  private JsonNode tool(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    return JSON.valueToTree(mcp.execute(identity, name, args));
+  }
+
+  private Cookie cookie(AuthenticatedPrincipal actor) {
+    return new Cookie("ACCESS_TOKEN", jwt.issue(actor.userId(), actor.loginId(), actor.role()));
+  }
+}

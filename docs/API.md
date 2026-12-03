@@ -5943,3 +5943,26 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공하며 해당 연도의 확인할 거래를 모두 처리한 후 생성한다.
 - 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
 - `POST /api/mcp/settings/ledger-auto {businessId,enabled}`는 같은 출처의 원장/관리자가 사업체 자동 정리를 바꾼다. `GET /api/tutor/easy/ledger-status?businessId=&month=`는 건수와 쉬운 세무 등급을 제공한다. `POST /api/tutor/easy/tax-partner-interest?businessId=`는 같은 출처에서 사업체의 관심만 표시한다.
+
+## 학교별 적중 리포트
+
+원장 계정(TUTOR)은 자기 학원에 연결된 사업체만, ADMIN은 활성 사업체에 접근한다. 다른 학원이나 삭제된 리포트 ID는 404다. 원장 화면은 `/dashboard/hit-reports`와 `/dashboard/hit-reports/{id}`다. API 기준 경로는 `/api/dashboard/hit-reports`다. 브라우저 쓰기는 허용된 동일 출처의 `Origin`을 요구한다.
+
+| 메서드 | 상대 경로 | 입력 및 결과 |
+|---|---|---|
+| GET | `/` | 접근 가능한 리포트 목록 |
+| POST | `/` | 시험 정보와 요약, 선택 제안으로 초안 생성, 201 |
+| GET | `/{id}` | 리포트, 리비전, 제안 목록과 건수, 확정 뒤 유효한 공유 경로 |
+| PUT | `/{id}/items/{number}` | `verdict`, `evidence`, 선택 `questionType`·`note`. 근거는 적중 판정에 필수 |
+| PUT | `/{id}/basis` | `type` = `ALL` 또는 `RANGE`, 제외 문항 번호 배열 `excludedQuestions`, 범위 기준·제외 사유 `note` |
+| POST | `/{id}/confirm` | 조회한 `revision`을 보내 최종 확정. 확인 중 문항이 있으면 409 |
+| DELETE | `/{id}/share` | 공유 링크 회수, 204 |
+| DELETE | `/{id}` | 소프트 삭제 및 공유 링크 회수, 204 |
+| GET | `/{id}/preview.pdf` | 원장용 인라인 PDF, 초안이면 모든 페이지에 초안 표시 |
+| GET | `/{id}/pdf` | 확정 PDF 첨부 다운로드. 초안은 409 |
+
+초안 필드에는 `businessId`, `school`, `grade`, `examYear`, `semester`, `examType`(`MIDTERM`/`FINAL`), `subject`, `totalQuestions`(0~100), `trendSummary`, `preparedSummary`, `preparedRounds`, `preparedQuestions`가 있다. 원장이 선택하면 `studentSummary`에 `count`, `average`, `highest`만 남긴다. `items`의 선택 제안은 `questionNo`, `questionType`, 평가 요소 요약 `note`, `suggestedVerdict`, `suggestedEvidence`를 받는다. 근거 객체는 회차·번호 숫자 `round`·`question`과 선택 유형 `type`을 받는다. 판정은 `SAME`, `SIMILAR`, `MISS`, `UNVERIFIED` 중 하나다. 지원하지 않는 입력 필드는 거부된다. 시험·예상문제·외부 자료의 원문이나 학생 개인정보는 요약 칸에도 넣지 않는다.
+
+`GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
+
+MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.

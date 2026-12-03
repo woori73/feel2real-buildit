@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
@@ -29,6 +30,9 @@ public class McpGateway {
   private final ObjectMapper json;
   private final f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService
       studioAi;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private HitReports hitReports;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.studio.AcademyMoveController> academyMove;
@@ -95,6 +99,9 @@ public class McpGateway {
       Map.entry("f2r_ledger_export", "장부 원장 내보내기"),
       Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
       Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
+      Map.entry("f2r_hit_report_draft", "학교별 적중 리포트 초안"),
+      Map.entry("f2r_hit_report_decide", "적중 리포트 문항 판정"),
+      Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
@@ -127,7 +134,8 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_ledger_questions", "f2r_ledger_answer",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
+      "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
@@ -147,6 +155,7 @@ public class McpGateway {
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
+      "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
@@ -879,6 +888,39 @@ public class McpGateway {
         "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
             + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
         Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
+    var verdict = Map.of("type", "string", "enum", List.of("SAME", "SIMILAR", "MISS", "UNVERIFIED"));
+    var evidence = Map.of("type", "object", "additionalProperties", false, "required", List.of("round", "question"),
+        "properties", Map.of("round", integer(1, 999), "question", integer(1, 999), "type", string()));
+    var proposal = Map.of("type", "object", "additionalProperties", false, "required", List.of("questionNo"),
+        "properties", Map.of("questionNo", integer(1, 100), "questionType", string(), "note", string(),
+            "suggestedVerdict", verdict, "suggestedEvidence", evidence));
+    var studentSummary = Map.of("type", "object", "additionalProperties", false,
+        "required", List.of("count", "average", "highest"), "properties",
+        Map.of("count", integer(1, Integer.MAX_VALUE), "average", Map.of("type", "number"),
+            "highest", Map.of("type", "number")));
+    out.add(writeTool("f2r_hit_report_draft",
+        "실제 시험과 내신 Wiki 완성본·제작 공장 결과를 대화에서 대조한 후 번호·유형·평가 요소 요약과 예상문제 회차·번호만 제출해 초안을 만듭니다."
+            + " 원문·선지·학생 이름·연락처·개별 점수·원가를 제출하지 마세요. 수강생 집계는 원장이 명시한 경우만 넣으세요."
+            + " 비교하지 못한 문항은 제안을 비워 두세요. 제안은 적중 수에 포함되지 않습니다.",
+        Map.ofEntries(Map.entry("businessId", integer(1, Integer.MAX_VALUE)), Map.entry("school", string()),
+            Map.entry("grade", integer(1, 6)), Map.entry("examYear", integer(1900, 2200)),
+            Map.entry("semester", integer(1, 2)), Map.entry("examType", Map.of("type", "string", "enum", List.of("MIDTERM", "FINAL"))),
+            Map.entry("subject", string()), Map.entry("totalQuestions", integer(0, 100)),
+            Map.entry("trendSummary", string()), Map.entry("preparedSummary", string()),
+            Map.entry("preparedRounds", integer(0, Integer.MAX_VALUE)), Map.entry("preparedQuestions", integer(0, Integer.MAX_VALUE)),
+            Map.entry("studentSummary", studentSummary), Map.entry("items", Map.of("type", "array", "items", proposal))),
+        List.of("school", "grade", "examYear", "semester", "examType", "subject", "totalQuestions")));
+    out.add(writeTool("f2r_hit_report_decide",
+        "원장이 실제 시험지와 대조해 대화에서 해당 문항의 판정과 근거를 명시적으로 확정한 경우에만 저장합니다."
+            + " 제안을 승인으로 간주하지 마세요. 적중에는 근거 회차·번호가 필요합니다.",
+        Map.of("reportId", integer(1, Integer.MAX_VALUE), "questionNo", integer(1, 100),
+            "decision", Map.of("type", "object", "additionalProperties", false, "required", List.of("verdict"),
+                "properties", Map.of("verdict", verdict, "evidence", evidence, "questionType", string(), "note", string()))),
+        List.of("reportId", "questionNo", "decision")));
+    out.add(writeTool("f2r_hit_report_prepare_confirmation",
+        "확인 중 문항이 0인 리포트의 확정 요청을 준비합니다. summary와 화면 링크를 원장에게 확인시킨 뒤"
+            + " 공유와 PDF 발행에 명시적으로 동의하면 f2r_confirm(jobId, planHash)을 쓰세요.",
+        Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
@@ -925,6 +967,16 @@ public class McpGateway {
             + " 같은 revision + confirm_token으로 다시 부르세요(토큰 30분). 다른 곳에서 공개본이 바뀌었으면 게시하지 않고 편집기로 안내합니다.",
         Map.of("revision", integer(0, Integer.MAX_VALUE), "confirm_token", string()),
         List.of("revision")));
+  }
+
+  private Map<String, Object> hitReportSummary(HitReports.Workspace workspace) {
+    var report = workspace.report();
+    return Map.of("reportId", report.heading().id(),
+        "screenUrl", oauth.base() + "/dashboard/hit-reports/" + report.heading().id(),
+        "summary", Map.of("exam", report.heading().title(), "basisQuestions", report.rate().total(),
+            "basis", report.basisNote() == null ? "시험 전체" : report.basisNote(),
+            "confirmedHits", report.rate().hits(), "suggestedHits", workspace.suggestedHits(),
+            "unverified", report.unverified()));
   }
 
   private Map<String, Object> writeTool(
@@ -1231,6 +1283,13 @@ public class McpGateway {
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
               args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()));
+          case "f2r_hit_report_draft" -> hitReportSummary(hitReports.create(identity.principal(),
+              HitReports.decode(args, HitReports.Create.class)));
+          case "f2r_hit_report_decide" -> hitReportSummary(hitReports.decide(identity.principal(),
+              args.path("reportId").asLong(), args.path("questionNo").asInt(),
+              HitReports.decode(args.path("decision"), HitReports.Decision.class)));
+          case "f2r_hit_report_prepare_confirmation" -> coord.requestHitReportConfirmation(identity.principal(),
+              identity.grantId(), text(args, "requestId"), args.path("reportId").asLong(), oauth.base());
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),

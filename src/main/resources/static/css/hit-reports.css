@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  color: #192938;
+  background: #eef3f5;
+  line-height: 1.55;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100% - 24px, 820px); margin: 20px auto 48px; overflow-wrap: anywhere; }
+header, section, footer {
+  background: #fff;
+  border: 1px solid #dbe5e7;
+  border-radius: 12px;
+  margin-block: 12px;
+  padding: clamp(12px, 4vw, 28px);
+}
+h1, h2, h3, p { margin: 0 0 .55em; }
+h1 { font-size: clamp(1.45rem, 5vw, 2.3rem); }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+a { color: #135e60; }
+.academy, .rate { color: #135e60; font-weight: 700; }
+.rate { font-size: 1.6rem; }
+.muted, small { color: #4e6071; }
+small { display: block; }
+.draft { display: inline-block; color: #704008; background: #fff1d3; padding: 5px 9px; border-radius: 6px; }
+.table-wrap { margin-block: 12px 20px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { padding: 7px 5px; text-align: left; vertical-align: top; border-bottom: 1px solid #dbe5e7; }
+th { background: #f3f7f7; }
+th:first-child { width: 14%; }
+th:nth-child(3), th:last-child { width: 23%; }
+footer { display: flex; align-items: center; gap: 12px; color: #4e6071; font-size: .82rem; }
+footer img { flex: 0 0 auto; }
+footer p { margin: 0; }
+form { margin: 14px 0; padding-block: 12px; border-top: 1px solid #dbe5e7; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 12px; }
+label { display: block; margin-bottom: 8px; font-size: .92rem; }
+input, select, button { font: inherit; }
+input, select { width: 100%; padding: 7px; border: 1px solid #aebec3; border-radius: 6px; }
+button { padding: 6px 10px; border: 1px solid #135e60; border-radius: 6px; background: #135e60; color: #fff; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.report-list { margin: 0; padding-inline-start: 18px; }
+.report-list li { margin-block: 6px; }
+.report-list span { color: #4e6071; margin-inline-start: 5px; }
