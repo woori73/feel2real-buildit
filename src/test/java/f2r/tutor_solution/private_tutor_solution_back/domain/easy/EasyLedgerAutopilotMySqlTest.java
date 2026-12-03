@@ -10,7 +10,9 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.CollectionParsedRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTxnRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAnnualClosing;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTransaction;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyAccountRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
@@ -314,13 +316,7 @@ class EasyLedgerAutopilotMySqlTest {
     saved(bid, NOVEMBER, "분개 완료", 660, "EXPENSE", SUPPLIES);
     long excluded = saved(bid, NOVEMBER, "개인", 770, "EXPENSE", SUPPLIES);
     ledger.assignTaxClassification(excluded, new EasyTaxClassificationRequest("NOT_EXPENSE"));
-    entities.flush();
-    entities.clear();
-    String migration = new org.springframework.core.io.ClassPathResource("db/migration/V1160__easy_ledger_autopilot.sql")
-        .getContentAsString(StandardCharsets.UTF_8);
-    String backfill = migration.substring(migration.indexOf("UPDATE easy_transactions"));
-    db.update(backfill);
-    assertThat(db.update(backfill)).isZero();
+    runLegacyBackfill();
     assertThat(autopilot.questions(bid, NOVEMBER, NOVEMBER)).extracting(EasyLedgerAutopilot.Question::txnId)
         .containsExactly(pending);
     assertThatThrownBy(() -> reports.filing(bid, 2026)).hasMessageContaining("확인할 거래 1건");
@@ -328,6 +324,73 @@ class EasyLedgerAutopilotMySqlTest {
     autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(pending, SUPPLIES, false)));
     assertThat(reports.accountant(bid, 2026).bytes()).isNotEmpty();
     assertThat(reports.filing(bid, 2026).bytes()).isNotEmpty();
+  }
+
+  @Test
+  @Transactional
+  void migrationQueuesPublisherIncomeUntilItAppearsInPostedProfit() throws Exception {
+    var publisher = businesses.saveAndFlush(EasyBusiness.builder().code("TEST-PRESS").name("출판사").active(true).build());
+    long bid = publisher.getBusinessId();
+    var books = accounts.findByCode("INCOME_BOOKS").orElseThrow();
+    long sale = transactions.save(EasyTransaction.builder().business(publisher).occurredOn(NOVEMBER)
+        .direction(EasyTxnDirection.INCOME).account(books).amount(48_000L).build()).getTxnId();
+
+    runLegacyBackfill();
+
+    assertThat(autopilot.questions(bid, NOVEMBER, NOVEMBER)).singleElement().satisfies(question -> {
+      assertThat(question.txnId()).isEqualTo(sale);
+      assertThat(question.amount()).isEqualTo(48_000L);
+      assertThat(question.choices()).extracting(EasyLedgerAutopilot.Choice::choice).contains("INCOME_BOOKS");
+    });
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).income()).isZero();
+    assertThatThrownBy(() -> reports.accountant(bid, NOVEMBER.getYear())).hasMessageContaining("확인할 거래 1건");
+    autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(sale, "INCOME_BOOKS", false)));
+    assertThat(autopilot.count(bid, NOVEMBER, NOVEMBER)).isZero();
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).income()).isEqualTo(48_000L);
+    assertThat(financial.incomeStatement(bid, NOVEMBER, NOVEMBER).revenue()).isEqualTo(48_000L);
+  }
+
+  @Test
+  @Transactional
+  void migrationSkipsOnlyTheClosedBusinessYear() throws Exception {
+    var academy = businesses.saveAndFlush(EasyBusiness.builder().code("ACADEMY-876543213").name("마감 학원").active(true).build());
+    var other = business();
+    var nextYear = NOVEMBER.plusYears(1);
+    var closed = EasyAnnualClosing.builder().business(academy).fiscalYear(NOVEMBER.getYear()).build();
+    closed.close("{}", "연도 마감");
+    entities.persist(closed);
+    var review = EasyAnnualClosing.builder().business(academy).fiscalYear(nextYear.getYear()).build();
+    review.markReview();
+    entities.persist(review);
+    long closedTxn = legacyExpense(academy, NOVEMBER);
+    long reviewTxn = legacyExpense(academy, nextYear);
+    long otherTxn = legacyExpense(other, NOVEMBER);
+
+    runLegacyBackfill();
+
+    long bid = academy.getBusinessId();
+    assertThat(transactions.findById(closedTxn).orElseThrow().getLedgerQuestion()).isNull();
+    assertThat(autopilot.count(bid, NOVEMBER, NOVEMBER)).isZero();
+    assertThat(reports.accountant(bid, NOVEMBER.getYear()).bytes()).isNotEmpty();
+    assertThat(autopilot.questions(bid, nextYear, nextYear)).extracting(EasyLedgerAutopilot.Question::txnId)
+        .containsExactly(reviewTxn);
+    assertThat(autopilot.questions(other.getBusinessId(), NOVEMBER, NOVEMBER)).extracting(EasyLedgerAutopilot.Question::txnId)
+        .containsExactly(otherTxn);
+  }
+
+  private long legacyExpense(EasyBusiness business, LocalDate day) {
+    return transactions.save(EasyTransaction.builder().business(business).occurredOn(day)
+        .direction(EasyTxnDirection.EXPENSE).amount(500L).build()).getTxnId();
+  }
+
+  private void runLegacyBackfill() throws Exception {
+    entities.flush();
+    entities.clear();
+    String migration = new org.springframework.core.io.ClassPathResource("db/migration/V1160__easy_ledger_autopilot.sql")
+        .getContentAsString(StandardCharsets.UTF_8);
+    String backfill = migration.substring(migration.indexOf("UPDATE easy_transactions"));
+    db.update(backfill);
+    assertThat(db.update(backfill)).isZero();
   }
 
   private EasyBusiness business() {

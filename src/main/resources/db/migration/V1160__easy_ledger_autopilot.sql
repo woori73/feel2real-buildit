@@ -37,15 +37,18 @@ CREATE TABLE easy_tax_files (
     CONSTRAINT fk_easy_tax_files_business FOREIGN KEY (business_id) REFERENCES easy_businesses(business_id)
 );
 
--- Surface legacy academy transactions without a live posting. Preserve originals and closed journals.
+-- Queue unposted transactions in open fiscal years for every business using automatic ledger review.
 UPDATE easy_transactions t
 JOIN easy_businesses b ON b.business_id = t.business_id
 SET t.ledger_question = CASE WHEN t.account_id IS NULL THEN 'LOW' ELSE 'MEDIUM' END
-WHERE (b.code = 'ACADEMY' OR b.code REGEXP '^ACADEMY-[1-9][0-9]*$'
-       OR EXISTS (SELECT 1 FROM academy_easy_business_links a WHERE a.business_id = b.business_id))
+WHERE b.auto_ledger = TRUE
   AND t.ledger_question IS NULL
   AND t.amount > 0
   AND COALESCE(t.source_kind, '') <> 'EASYSHOP_FUNDS'
   AND NOT (t.direction = 'INCOME' AND COALESCE(t.tax_class, '') = 'NOT_INCOME')
   AND NOT (t.direction = 'EXPENSE' AND COALESCE(t.tax_class, '') = 'NOT_EXPENSE')
+  AND NOT EXISTS (
+      SELECT 1 FROM easy_annual_closings c
+      WHERE c.business_id = t.business_id AND c.fiscal_year = YEAR(t.occurred_on) AND c.status = 'CLOSED'
+  )
   AND NOT EXISTS (SELECT 1 FROM easy_journal_entries e WHERE e.txn_id = t.txn_id AND e.status = 'POSTED');
