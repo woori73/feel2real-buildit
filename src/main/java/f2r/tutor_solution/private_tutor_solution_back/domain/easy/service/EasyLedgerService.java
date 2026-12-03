@@ -6,7 +6,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTaxCla
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTxnRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTxnResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccountDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType;
@@ -50,6 +49,7 @@ public class EasyLedgerService {
   private final EasyJournalService journalService;
   private final EasyCorrectionService correctionService;
   private final EasyImportService importService;
+  private final EasyFinancialStatementService financial;
 
   @org.springframework.beans.factory.annotation.Autowired
   private EasyLedgerAutopilot autopilot;
@@ -132,38 +132,8 @@ public class EasyLedgerService {
   public record Profit(long income, long expense) {}
 
   public Profit profit(Long businessId, LocalDate from, LocalDate to) {
-    List<EasyTransaction> txns = businessId == null
-        ? txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(from, to)
-        : txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-            businessId, from, to);
-
-    long income = 0L;
-    long expense = 0L;
-    for (EasyTransaction txn : txns) {
-      if (EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())) continue;
-      // 차입금·계좌이체 등 세무상 P&L이 아닌 흐름(NOT_INCOME/NOT_EXPENSE)은
-      // 손익에 합산하지 않는다 (대출 입금의 수익 왜곡 방지 — 목록에는 보인다).
-      if (txn.getTaxClassification() != null
-          && txn.getTaxClassification().excludesProfit(txn.getDirection())) {
-        continue;
-      }
-      // 역분개(INCOME + expenseReversal)는 매출이 아니라 비용 차감이다
-      // (EasyReportService/EasyExecutiveService와 동일 원칙).
-      if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
-        income += txn.getAmount();
-      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
-        expense += txn.getAmount();
-      } else if (txn.isReversal()) {
-        if (txn.getAccount() != null
-            && txn.getAccount().getDirection() == EasyAccountDirection.INCOME) {
-          income -= txn.getAmount();
-        } else {
-          expense -= txn.getAmount();
-        }
-      }
-    }
-
-    return new Profit(income, expense);
+    var statement = financial.incomeStatement(businessId, from, to);
+    return new Profit(statement.revenue(), statement.expense());
   }
 
   /** 거래 목록 — 기간/사업체/방향/분류 필터. null 필터는 전체. */
@@ -266,6 +236,14 @@ public class EasyLedgerService {
         }
       }
     }
+    Long previousAccount = txn.getAccount() == null ? null : txn.getAccount().getAccountId();
+    if (!Objects.equals(txn.getCounterparty(), request.counterparty())) {
+      txn.setLedgerMerchantKey(EasyLedgerAutopilot.merchantKey(request.counterparty()));
+    }
+    boolean postingChanged = !Objects.equals(txn.getBusiness().getBusinessId(), business.getBusinessId())
+        || !occurredOn.equals(txn.getOccurredOn()) || direction != txn.getDirection()
+        || amount != txn.getAmount() || !Objects.equals(request.description(), txn.getDescription())
+        || !Objects.equals(sourceKind, txn.getSourceKind());
     txn.update(
         business,
         occurredOn,
@@ -288,14 +266,15 @@ public class EasyLedgerService {
         parseWithholdingReview(request.withholdingReview()),
         txn.isReversal() ? Boolean.TRUE : null);
     correctionService.record(business, txn, "UPDATE", before, EasyTxnSnapshot.of(txn), "admin");
-    if (autopilot != null) autopilot.edited(txn);
-    else journalService.repost(txn);
+    boolean accountChanged = !Objects.equals(previousAccount, request.accountId());
+    if (autopilot != null && accountChanged) autopilot.edited(txn);
+    else if ((accountChanged || postingChanged) && txn.getLedgerQuestion() == null) journalService.repost(txn);
     return EasyTxnResponse.from(txn);
   }
 
   /**
    * 세무구분 지정 — 손익 반영 여부만 확정한다.
-   * 거래 금액·출처(sourceRef)·분개는 바꾸지 않으므로 재분개하지 않는다.
+   * 거래 금액·출처를 보존하며 확정된 손익 구분에 맞춰 분개를 갱신한다.
    * 확정된 거래를 삭제하거나 원본을 다시 쓰지 않는 정정 경로다.
    */
   @Transactional
@@ -312,12 +291,17 @@ public class EasyLedgerService {
     String before = EasyTxnSnapshot.of(txn);
     boolean wasExcluded = excludesProfit(txn.getTaxClassification(), txn);
     txn.assignTaxClassification(tax);
+    boolean resolved = txn.getLedgerQuestion() != null && tax != EasyTaxClassification.REVIEW_REQUIRED
+        && (excludesProfit(tax, txn) || (!EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())
+            && EasyLedgerAutopilot.eligible(txn, txn.getAccount())));
+    if (resolved) txn.clearLedgerQuestion();
+    if (wasExcluded && !excludesProfit(tax, txn) && txn.getAccount() == null && txn.getBusiness().isAutoLedger()) {
+      txn.askLedgerQuestion("LOW");
+    }
     correctionService.record(txn.getBusiness(), txn, "TAX_CLASS", before,
         EasyTxnSnapshot.of(txn), "admin");
-    // 손익 제외 여부가 바뀌면 분개도 따라간다: 개인지출로 바꾸면 기존 분개를 취소(void), 되돌리면 다시 분개.
-    // 금액·출처는 그대로라 그 밖의 세무구분 변경은 재분개하지 않는다. 원장 지적 2026-12-02(분개된 11/1 55만 원 개인지출이 손익에 남음).
-    // REVIEW_REQUIRED(미확정)로 되돌릴 때는 자동 분개 금지 원칙에 따라 분개를 건드리지 않는다.
-    if (wasExcluded != excludesProfit(tax, txn) && tax != EasyTaxClassification.REVIEW_REQUIRED) {
+    // 확인을 마치거나 손익 포함 여부가 바뀐 경우에만 활성 분개를 갱신한다.
+    if ((resolved || wasExcluded != excludesProfit(tax, txn)) && tax != EasyTaxClassification.REVIEW_REQUIRED) {
       journalService.repost(txn);
     }
     return EasyTxnResponse.from(txn);

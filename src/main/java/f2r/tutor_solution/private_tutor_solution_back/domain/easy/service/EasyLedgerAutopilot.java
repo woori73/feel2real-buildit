@@ -32,6 +32,7 @@ public class EasyLedgerAutopilot {
   private final EasyAccountRepository accounts;
   private final EasyLedgerMerchantRuleRepository rules;
   private final EasyJournalService journal;
+  private final EasyCorrectionService correctionService;
 
   public record Choice(String choice, String label) {}
 
@@ -61,8 +62,8 @@ public class EasyLedgerAutopilot {
     String key = merchantKey(txn.getCounterparty());
     txn.setLedgerMerchantKey(key);
 
-    if (imported && key != null && txns.postedDirectMatches(bid, txn.getOccurredOn(),
-        txn.getDirection(), txn.getAmount(), txn.getTxnId(), EasyJournalStatus.POSTED).stream()
+    if (key != null && txns.duplicateCandidates(bid, txn.getOccurredOn(),
+        txn.getDirection(), txn.getAmount(), txn.getTxnId(), imported, EasyJournalStatus.POSTED).stream()
         .anyMatch(direct -> key.equals(merchantKey(direct.getCounterparty())))) {
       txn.askLedgerQuestion(DUPLICATE);
       return;
@@ -85,6 +86,10 @@ public class EasyLedgerAutopilot {
       if (rule.isPresent()) {
         EasyLedgerMerchantRule match = rule.get();
         if (match.isPrivateUse()) {
+          if (txn.getDirection() != EasyTxnDirection.EXPENSE) {
+            txn.askLedgerQuestion("SOURCE_REVIEW");
+            return;
+          }
           exclude(txn, "RULE:" + match.getRuleId());
           return;
         }
@@ -109,10 +114,15 @@ public class EasyLedgerAutopilot {
 
   @Transactional
   public void edited(EasyTransaction txn) {
-    if (txn.getLedgerQuestion() != null && !eligible(txn, txn.getAccount())) return;
-    if (txn.getAccount() != null) {
+    if (DUPLICATE.equals(txn.getLedgerQuestion())) return;
+    if (eligible(txn, txn.getAccount())) {
       txn.setLedgerMerchantKey(merchantKey(txn.getCounterparty()));
-      txn.settleLedgerQuestion(txn.getAccount(), null);
+      post(txn, txn.getAccount(), null);
+      return;
+    }
+    txn.resetLedgerSelection();
+    if (txn.getBusiness().isAutoLedger() && !excluded(txn)) {
+      txn.askLedgerQuestion(txn.getAccount() == null ? "LOW" : "MEDIUM");
     }
     journal.repost(txn);
   }
@@ -170,6 +180,9 @@ public class EasyLedgerAutopilot {
 
   public void validateRule(EasyTxnDirection direction, String merchant, String choice, boolean remove) {
     if (merchantKey(merchant) == null || merchant.length() > 100) throw new IllegalArgumentException("거래처 이름을 입력해 주세요.");
+    if (!remove && PRIVATE.equals(choice) && direction != EasyTxnDirection.EXPENSE) {
+      throw new IllegalArgumentException("개인 사용은 지출에만 적용할 수 있습니다.");
+    }
     if (!remove && !PRIVATE.equals(choice)) {
       accounts.findByCode(choice == null ? "" : choice)
           .filter(account -> account.isActive() && account.getDirection().name().equals(direction.name()))
@@ -219,9 +232,9 @@ public class EasyLedgerAutopilot {
       if (choices.size() >= 3) break;
       if (account.getCode().endsWith("_OTHER") || LABELS.containsKey(account.getCode())) choices.add(choice(account));
     }
-    choices.add(new Choice(PRIVATE, "개인 사용(장부 제외)"));
+    if (txn.getDirection() == EasyTxnDirection.EXPENSE) choices.add(new Choice(PRIVATE, "개인 사용(장부 제외)"));
     return new Question(txn.getTxnId(), txn.getOccurredOn(), txn.getAmount(), txn.getCounterparty(), duplicate,
-        canRemember(txn), duplicate ? "직접 적어 두신 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices));
+        canRemember(txn), duplicate ? "이미 장부에 적힌 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices));
   }
 
   private static boolean canRemember(EasyTransaction txn) {
@@ -240,24 +253,31 @@ public class EasyLedgerAutopilot {
   }
 
   private void post(EasyTransaction txn, EasyAccount account, String basis) {
-    if (txn.getTaxClassification() == EasyTaxClassification.REVIEW_REQUIRED) {
-      txn.assignTaxClassification(null);
-    }
+    String before = txn.getTaxClassification() == EasyTaxClassification.REVIEW_REQUIRED ? EasyTxnSnapshot.of(txn) : null;
+    if (before != null) txn.assignTaxClassification(null);
     txn.settleLedgerQuestion(account, basis);
+    if (before != null) {
+      correctionService.record(txn.getBusiness(), txn, "TAX_CLASS", before, EasyTxnSnapshot.of(txn),
+          basis == null ? "owner" : "autopilot");
+    }
     journal.repost(txn);
   }
 
   private void exclude(EasyTransaction txn, String basis) {
+    String before = EasyTxnSnapshot.of(txn);
     txn.assignTaxClassification(txn.getDirection() == EasyTxnDirection.INCOME
         ? EasyTaxClassification.NOT_INCOME : EasyTaxClassification.NOT_EXPENSE);
     txn.settleLedgerQuestion(null, basis);
+    correctionService.record(txn.getBusiness(), txn, "TAX_CLASS", before, EasyTxnSnapshot.of(txn),
+        basis == null ? "owner" : "autopilot");
+    journal.repost(txn);
   }
 
   private static boolean excluded(EasyTransaction txn) {
     return txn.getTaxClassification() != null && txn.getTaxClassification().excludesProfit(txn.getDirection());
   }
 
-  private static boolean eligible(EasyTransaction txn, EasyAccount account) {
+  static boolean eligible(EasyTransaction txn, EasyAccount account) {
     return account != null && account.isActive() && account.getDirection() == direction(txn);
   }
 

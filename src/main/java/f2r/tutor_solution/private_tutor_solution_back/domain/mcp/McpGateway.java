@@ -636,7 +636,7 @@ public class McpGateway {
             "maxItems", 50, "items", Map.of("type", "object", "properties", Map.of("txnId", id, "choice", string(),
                 "remember", Map.of("type", "boolean")), "required", List.of("txnId", "choice", "remember")))),
         List.of("requestId", "answers")));
-    out.add(writeTool("f2r_ledger_rule_change", "같은 거래처에 쓸 규칙을 바꾸거나 없애는 초안입니다. direction은 INCOME 또는 EXPENSE, choice는 계정 코드나 PRIVATE입니다. remove=true면 규칙을 없앱니다. 동의 뒤 f2r_confirm.",
+    out.add(writeTool("f2r_ledger_rule_change", "같은 거래처에 쓸 규칙을 바꾸거나 없애는 초안입니다. direction은 INCOME 또는 EXPENSE, choice는 계정 코드이며 지출은 PRIVATE(개인 사용)도 가능합니다. remove=true면 규칙을 없앱니다. 동의 뒤 f2r_confirm.",
         Map.of("businessId", id, "requestId", string(), "merchant", string(), "direction", string(),
             "choice", string(), "remove", Map.of("type", "boolean")), List.of("requestId", "merchant", "direction")));
     out.add(tool("f2r_ledger_export", "기간 분개장·계정별 원장 CSV를 내려받는 원장용 링크를 준비합니다.",

@@ -77,6 +77,9 @@ public class EasyJournalService {
     if (occurredOn == null) {
       throw new IllegalArgumentException("거래일을 입력해 주세요.");
     }
+    if (txn != null && EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())) {
+      throw new IllegalArgumentException("중복 여부를 먼저 확인해 주세요.");
+    }
     requirePeriodOpen(business, occurredOn);
     if (legs == null || legs.size() < 2) {
       throw new IllegalArgumentException("분개 행은 2개 이상이어야 합니다.");
@@ -142,7 +145,7 @@ public class EasyJournalService {
     if (EasyShopImportService.SOURCE_KIND_FUNDS.equals(txn.getSourceKind())) {
       return;
     }
-    if (txn.getAccount() == null || txn.getAmount() <= 0) {
+    if (txn.getLedgerQuestion() != null || txn.getAccount() == null || txn.getAmount() <= 0) {
       return;
     }
     // 세무구분이 손익 제외(개인지출 NOT_EXPENSE·비수입 NOT_INCOME)면 분개하지 않는다 — 장부 화면 합계와 같게(원장 지적 2026-12-02).

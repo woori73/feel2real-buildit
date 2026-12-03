@@ -20,6 +20,12 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyReviewResolveRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTaxClassificationRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyLedgerMerchantRule;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCorrectionLogRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyLedgerMerchantRuleRepository;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +52,11 @@ class EasyLedgerAutopilotMySqlTest {
 
   private static final LocalDate NOVEMBER = LocalDate.of(2026, 11, 20);
   private static final String SUPPLIES = "EXPENSE_SUPPLIES";
+  @Autowired EasyAuditService audit;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+  @Autowired jakarta.persistence.EntityManager entities;
+  @Autowired EasyCorrectionLogRepository corrections;
+  @Autowired EasyLedgerMerchantRuleRepository rules;
   @Autowired EasyBusinessRepository businesses;
   @Autowired EasyAccountRepository accounts;
   @Autowired EasyTransactionRepository transactions;
@@ -191,6 +202,132 @@ class EasyLedgerAutopilotMySqlTest {
     // then
     assertThat(rows(bid)).hasSize(1);
     assertThat(journalExpense(bid)).isEqualTo(5_000);
+  }
+
+  @Test
+  @Transactional
+  void excludingPostedTransactionVoidsItsJournalAndLegacyResolutionsClearQuestions() {
+    long bid = business().getBusinessId();
+    long id = saved(bid, NOVEMBER, "검토", 4200, "EXPENSE", SUPPLIES);
+    var txn = transactions.findById(id).orElseThrow();
+    txn.askLedgerQuestion("MEDIUM"); // A legacy review can coexist with an active posting.
+    autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(id, "PRIVATE", false)));
+    assertThat(journalExpense(bid)).isZero();
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).expense()).isZero();
+
+    long next = saved(bid, NOVEMBER, "교재점", 4300, "EXPENSE", null);
+    long review = audit.flagBusinessCheck(next, "확인").reviewId();
+    long account = accounts.findByCode(SUPPLIES).orElseThrow().getAccountId();
+    audit.resolve(review, new EasyReviewResolveRequest("학원 물품", bid, account, null, null, false), "owner");
+    assertThat(autopilot.count(bid, NOVEMBER, NOVEMBER)).isZero();
+    assertThat(journalExpense(bid)).isEqualTo(4300);
+
+    transactions.findById(next).orElseThrow().askLedgerQuestion("MEDIUM");
+    ledger.assignTaxClassification(next, new EasyTaxClassificationRequest("NOT_EXPENSE"));
+    assertThat(autopilot.count(bid, NOVEMBER, NOVEMBER)).isZero();
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).expense()).isEqualTo(journalExpense(bid)).isZero();
+    ledger.assignTaxClassification(next, new EasyTaxClassificationRequest("EXPENSE_DEDUCTIBLE_CANDIDATE"));
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).expense()).isEqualTo(journalExpense(bid)).isEqualTo(4300);
+  }
+
+  @Test
+  @Transactional
+  void memoKeepsRuleBasisAndManualDuplicateWaitsEvenAfterAccountEdit() {
+    long bid = business().getBusinessId();
+    autopilot.applyRule(bid, EasyTxnDirection.EXPENSE, "문구점", SUPPLIES, false);
+    ingest.ingestSiteRows(bid, "test-card", "edit-", "edit.csv", List.of(row(NOVEMBER, "문구점", 880, "edit1", "원본")));
+    var original = rows(bid).getFirst();
+    String basis = original.getLedgerAutoBasis();
+    Long account = original.getAccount().getAccountId();
+    ledger.updateTxn(original.getTxnId(), new EasyTxnRequest(bid, NOVEMBER, "EXPENSE", 880L, original.getCategory(),
+        "문구점", original.getDescription(), original.getPayMethod(), "메모만 변경", null, account, null, null, "CREDIT_CARD"));
+    assertThat(original.getLedgerAutoBasis()).isEqualTo(basis).startsWith("RULE:");
+    assertThat(original.isLedgerAccountSelected()).isFalse();
+    assertThat(db.queryForObject("select count(*) from easy_journal_entries where txn_id=?", Long.class, original.getTxnId()))
+        .isEqualTo(1);
+    long copy = saved(bid, NOVEMBER, "문구점", 880, "EXPENSE", SUPPLIES);
+    Long changed = accounts.findByCode("EXPENSE_FEE").orElseThrow().getAccountId();
+    ledger.updateTxn(copy, new EasyTxnRequest(bid, NOVEMBER, "EXPENSE", 880L, null,
+        "문구점", "설명", "CARD", null, null, changed, null, null, "CREDIT_CARD"));
+    assertThat(transactions.findById(copy).orElseThrow().getLedgerQuestion()).isEqualTo("DUPLICATE");
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER).expense()).isEqualTo(journalExpense(bid)).isEqualTo(880);
+    autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(copy, "EXPENSE_FEE", false)));
+    assertThat(journalExpense(bid)).isEqualTo(1760);
+    ledger.updateTxn(original.getTxnId(), new EasyTxnRequest(bid, NOVEMBER, "EXPENSE", 880L, null,
+        "문구점", original.getDescription(), "CARD", "계정 변경", null, changed, null, null, "CREDIT_CARD"));
+    assertThat(original.isLedgerAccountSelected()).isTrue();
+    assertThat(original.getLedgerAutoBasis()).isNull();
+    assertThat(journalExpense(bid)).isEqualTo(1760);
+  }
+
+  @Test
+  @Transactional
+  void automaticRuleRecordsReviewChangeAndAcademyCardSalesPostToTuition() {
+    long bid = businesses.saveAndFlush(EasyBusiness.builder().code("ACADEMY-876543211").name("테스트 학원")
+        .active(true).build()).getBusinessId();
+    autopilot.applyRule(bid, EasyTxnDirection.EXPENSE, "가게", SUPPLIES, false);
+    ingest.ingestSiteRows(bid, "test-card", "log-", "log.csv", List.of(row(NOVEMBER, "가게", 330, "log1", "구입")));
+    var expense = rows(bid).getFirst();
+    assertThat(corrections.findByTxn_TxnIdOrderByLogIdDesc(expense.getTxnId())).singleElement().satisfies(log -> {
+      assertThat(log.getBeforeJson()).contains("\"taxClassification\":\"REVIEW_REQUIRED\"");
+      assertThat(log.getAfterJson()).contains("\"taxClassification\":null");
+      assertThat(log.getRequestedBy()).isEqualTo("autopilot");
+    });
+    String rawSale = "{\"site\":\"CREFIA_CARDSALES\",\"dataset\":\"CARD_SALES\"}";
+    ingest.ingestSiteRows(bid, "crefia-sale", "sale-", "sale.csv", List.of(new CollectionParsedRow(1, Map.of(),
+        rawSale, NOVEMBER, "INCOME", 900L, "학생", "카드매출", "CARD", null, null, "CREDIT_CARD", null, "sale1", null)));
+    var sale = rows(bid).stream().filter(t -> t.getDirection() == EasyTxnDirection.INCOME).findFirst().orElseThrow();
+    assertThat(sale.getAccount().getCode()).isEqualTo("INCOME_TUITION");
+    assertThat(sale.getLedgerAutoBasis()).isEqualTo("SOURCE:CREFIA_CARDSALES");
+    assertThat(financial.incomeStatement(bid, NOVEMBER, NOVEMBER).revenue()).isEqualTo(900);
+  }
+
+  @Test
+  @Transactional
+  void incomePrivateRuleAndAnswerAreRejectedAndExistingBadRuleRequiresReview() {
+    long bid = business().getBusinessId();
+    long first = saved(bid, NOVEMBER, "수입처", 100, "INCOME", null);
+    assertThat(autopilot.questions(bid, NOVEMBER, NOVEMBER).getFirst().choices())
+        .extracting(EasyLedgerAutopilot.Choice::choice).doesNotContain("PRIVATE");
+    var bad = new EasyLedgerMerchantRule(bid, EasyTxnDirection.INCOME,
+        transactions.findById(first).orElseThrow().getLedgerMerchantKey());
+    bad.select(null, true);
+    rules.save(bad);
+    long next = saved(bid, NOVEMBER, "수입처", 200, "INCOME", null);
+    var txn = transactions.findById(next).orElseThrow();
+    assertThat(txn.getLedgerQuestion()).isNotNull();
+    assertThat(txn.getTaxClassification()).isNotEqualTo(EasyTaxClassification.NOT_INCOME);
+    assertThatThrownBy(() -> autopilot.validateRule(EasyTxnDirection.INCOME, "수입처", "PRIVATE", false))
+        .isInstanceOf(IllegalArgumentException.class);
+    var answers = List.of(new EasyLedgerAutopilot.Answer(next, "PRIVATE", true));
+    assertThatThrownBy(() -> autopilot.validateAnswers(bid, answers)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> autopilot.applyAnswers(bid, answers)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @Transactional
+  void migrationQueuesUnpostedAcademyRowsAndBlocksBothAnnualPacks() throws Exception {
+    var business = businesses.saveAndFlush(EasyBusiness.builder().code("ACADEMY-876543212").name("기존 학원").active(true).build());
+    long bid = business.getBusinessId();
+    long pending = saved(bid, NOVEMBER, "미분개", 550, "EXPENSE", null);
+    transactions.findById(pending).orElseThrow().clearLedgerQuestion();
+    saved(bid, NOVEMBER, "분개 완료", 660, "EXPENSE", SUPPLIES);
+    long excluded = saved(bid, NOVEMBER, "개인", 770, "EXPENSE", SUPPLIES);
+    ledger.assignTaxClassification(excluded, new EasyTaxClassificationRequest("NOT_EXPENSE"));
+    entities.flush();
+    entities.clear();
+    String migration = new org.springframework.core.io.ClassPathResource("db/migration/V1160__easy_ledger_autopilot.sql")
+        .getContentAsString(StandardCharsets.UTF_8);
+    String backfill = migration.substring(migration.indexOf("UPDATE easy_transactions"));
+    db.update(backfill);
+    assertThat(db.update(backfill)).isZero();
+    assertThat(autopilot.questions(bid, NOVEMBER, NOVEMBER)).extracting(EasyLedgerAutopilot.Question::txnId)
+        .containsExactly(pending);
+    assertThatThrownBy(() -> reports.filing(bid, 2026)).hasMessageContaining("확인할 거래 1건");
+    assertThatThrownBy(() -> reports.accountant(bid, 2026)).hasMessageContaining("확인할 거래 1건");
+    autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(pending, SUPPLIES, false)));
+    assertThat(reports.accountant(bid, 2026).bytes()).isNotEmpty();
+    assertThat(reports.filing(bid, 2026).bytes()).isNotEmpty();
   }
 
   private EasyBusiness business() {

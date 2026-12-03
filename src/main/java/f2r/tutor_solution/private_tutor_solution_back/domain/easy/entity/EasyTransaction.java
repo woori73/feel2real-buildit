@@ -148,6 +148,15 @@ public class EasyTransaction extends BaseEntity {
     this.evidenceReview = EasyEvidenceReview.NEEDS_REVIEW;
   }
 
+  public void resetLedgerSelection() {
+    this.ledgerAutoBasis = null;
+    this.ledgerAccountSelected = false;
+  }
+
+  public void clearLedgerQuestion() {
+    this.ledgerQuestion = null;
+  }
+
   public void settleLedgerQuestion(EasyAccount selected, String automaticBasis) {
     this.account = selected;
     if (selected != null) this.category = selected.getName();

@@ -56,6 +56,7 @@ public class EasyTaxReports {
   public Pack accountant(Long bid, int year) {
     LocalDate from = LocalDate.of(year, 1, 1);
     LocalDate to = LocalDate.of(year, 12, 31);
+    requireReviewed(bid, from, to);
     Map<String, byte[]> data = ledgerCsv(bid, from, to);
     StringBuilder trial = header("계정코드", "계정", "차변", "대변", "잔액");
     for (var row : inquiry.trialBalance(bid, from, to).rows())
@@ -76,11 +77,15 @@ public class EasyTaxReports {
     return pack("accountant-" + year + ".zip", data);
   }
 
+  private void requireReviewed(Long bid, LocalDate from, LocalDate to) {
+    long pending = autopilot.count(bid, from, to);
+    if (pending != 0) throw new IllegalArgumentException("확인할 거래 " + pending + "건을 먼저 정리해 주세요.");
+  }
+
   public Pack filing(Long bid, int year) {
     LocalDate from = LocalDate.of(year, 1, 1);
     LocalDate to = LocalDate.of(year, 12, 31);
-    long pending = autopilot.count(bid, from, to);
-    if (pending != 0) throw new IllegalArgumentException("확인할 거래 " + pending + "건을 먼저 정리해 주세요.");
+    requireReviewed(bid, from, to);
     var filingGrade = grade.forFiling(bid, year);
     if (filingGrade == EasyTaxGrade.Grade.EXTERNAL_ADJUST || filingGrade == EasyTaxGrade.Grade.SINCERE_CHECK) {
       throw new IllegalArgumentException("세무사 확인이 필요한 사업장입니다. 세무사용 묶음을 준비해 주세요.");

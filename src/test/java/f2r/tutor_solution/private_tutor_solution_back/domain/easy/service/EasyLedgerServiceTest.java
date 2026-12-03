@@ -24,6 +24,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccountDirection;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -53,16 +54,31 @@ class EasyLedgerServiceTest {
   @Mock EasyImportService importService;
 
   private EasyLedgerService service;
+  private EasyShopPipelineHarness journal;
   private EasyBusiness academy;
   private EasyBusiness publishing;
 
   @BeforeEach
   void setUp() {
+    journal = new EasyShopPipelineHarness();
+    journal.seedAccount(1L, "INCOME_TUITION", "수강료", EasyAccountDirection.INCOME);
+    journal.seedAccount(2L, "EXPENSE_SUPPLIES", "소모품", EasyAccountDirection.EXPENSE);
+    journal.seedAccount(3L, "SETTLEMENT", "정산", EasyAccountDirection.ASSET);
     service = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository, studentRepository,
-        journalService, correctionService, importService);
+        journalService, correctionService, importService, journal.financialStatements());
     academy = EasyBusiness.builder().code("ACADEMY").name("학원").active(true).sortOrder(1).build();
     publishing = EasyBusiness.builder().code("PUBLISHING").name("출판사").active(true).sortOrder(2).build();
+  }
+
+  private void post(EasyTransaction... txns) {
+    for (var txn : txns) {
+      ReflectionTestUtils.setField(txn.getBusiness(), "businessId", txn.getBusiness() == academy ? 1L : 2L);
+      if (txn.getTxnId() == null) ReflectionTestUtils.setField(txn, "txnId", journal.ids.incrementAndGet());
+      boolean revenue = txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal();
+      if (txn.getAccount() == null) ReflectionTestUtils.setField(txn, "account", journal.accounts.get(revenue ? 1L : 2L));
+      journal.journalService.repost(txn);
+    }
   }
 
   private EasyTransaction txn(EasyBusiness business, EasyTxnDirection direction, long amount) {
@@ -76,11 +92,8 @@ class EasyLedgerServiceTest {
   void summary_perBusiness_separated() {
     Long academyId = 1L;
     when(businessRepository.findById(academyId)).thenReturn(Optional.of(academy));
-    when(txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        academyId, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
-        .thenReturn(List.of(
-            txn(academy, EasyTxnDirection.INCOME, 500000L),
-            txn(academy, EasyTxnDirection.EXPENSE, 200000L)));
+    post(txn(academy, EasyTxnDirection.INCOME, 500000L),
+        txn(academy, EasyTxnDirection.EXPENSE, 200000L));
     when(paymentRepository.findByBusiness_BusinessId(academyId)).thenReturn(List.of());
 
     EasyDashboardResponse summary = service.summary(academyId, YearMonth.of(2026, 9));
@@ -94,12 +107,9 @@ class EasyLedgerServiceTest {
   @Test
   @DisplayName("전체 요약 — 두 사업체 합산")
   void summary_all_summed() {
-    when(txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
-        .thenReturn(List.of(
-            txn(academy, EasyTxnDirection.INCOME, 500000L),
-            txn(publishing, EasyTxnDirection.INCOME, 300000L),
-            txn(academy, EasyTxnDirection.EXPENSE, 100000L)));
+    post(txn(academy, EasyTxnDirection.INCOME, 500000L),
+        txn(publishing, EasyTxnDirection.INCOME, 300000L),
+        txn(academy, EasyTxnDirection.EXPENSE, 100000L));
     when(paymentRepository.findAll()).thenReturn(List.of());
     when(txnRepository.findTop10ByOrderByOccurredOnDescTxnIdDesc()).thenReturn(List.of());
 
@@ -114,8 +124,6 @@ class EasyLedgerServiceTest {
   @DisplayName("미수금 — 잔액 합산 + 학생별 집계")
   void summary_receivable() {
     EasyStudent student = EasyStudent.builder().name("김OO").school("압구정중").grade((byte) 2).build();
-    when(txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))).thenReturn(List.of());
     when(paymentRepository.findAll()).thenReturn(List.of(
         EasyTuitionPayment.builder().student(student).business(academy)
             .targetMonth("2026-09").billedAmount(300000L).paidAmount(100000L).build(),
@@ -274,8 +282,6 @@ class EasyLedgerServiceTest {
   @Test
   @DisplayName("학생 수는 같은 scope로 — 전체면 재원 수, 사업체면 수납 이력 학생 수")
   void summary_studentCount_scoped() {
-    when(txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))).thenReturn(List.of());
     when(txnRepository.findTop10ByOrderByOccurredOnDescTxnIdDesc()).thenReturn(List.of());
     when(paymentRepository.findAll()).thenReturn(List.of());
     when(studentRepository.countByStatus(EasyStudentStatus.ENROLLED)).thenReturn(12L);
@@ -287,8 +293,6 @@ class EasyLedgerServiceTest {
     ReflectionTestUtils.setField(s1, "studentId", 101L);
     ReflectionTestUtils.setField(s2, "studentId", 102L);
     when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
-    when(txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        1L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))).thenReturn(List.of());
     when(txnRepository.findTop10ByBusiness_BusinessIdInOrderByOccurredOnDescTxnIdDesc(List.of(1L)))
         .thenReturn(List.of());
     when(paymentRepository.findByBusiness_BusinessId(1L)).thenReturn(List.of(
@@ -314,8 +318,6 @@ class EasyLedgerServiceTest {
   void summary_receivable_businessScoped() {
     EasyStudent student = EasyStudent.builder().name("김OO").build();
     when(businessRepository.findById(2L)).thenReturn(Optional.of(publishing));
-    when(txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        2L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))).thenReturn(List.of());
     when(txnRepository.findTop10ByBusiness_BusinessIdInOrderByOccurredOnDescTxnIdDesc(List.of(2L)))
         .thenReturn(List.of());
     // 출판사 scope 조회는 출판사 수납만 본다 — 학원 미수금이 섞이지 않음
@@ -334,12 +336,7 @@ class EasyLedgerServiceTest {
   @Test
   @DisplayName("비용 환불 역분개는 매출이 아니라 비용 차감 (summary 회귀)")
   void summary_reversalOffsetsExpense() {
-    f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount supplies =
-        f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount.builder()
-            .code("EXPENSE_SUPPLIES").name("소모품")
-            .direction(f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity
-                .EasyAccountDirection.EXPENSE)
-            .sortOrder(16).active(true).build();
+    var supplies = journal.accounts.get(2L);
     EasyTransaction income = txn(academy, EasyTxnDirection.INCOME, 1000000L);
     EasyTransaction expense = txn(academy, EasyTxnDirection.EXPENSE, 500000L);
     EasyTransaction reversal = EasyTransaction.builder()
@@ -347,9 +344,7 @@ class EasyLedgerServiceTest {
         .direction(EasyTxnDirection.INCOME).amount(100000L)
         .category("소모품").account(supplies).expenseReversal(Boolean.TRUE).build();
     when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
-    when(txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        1L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
-        .thenReturn(List.of(income, expense, reversal));
+    post(income, expense, reversal);
     when(paymentRepository.findByBusiness_BusinessId(1L)).thenReturn(List.of());
     when(txnRepository.findTop10ByBusiness_BusinessIdInOrderByOccurredOnDescTxnIdDesc(List.of(1L)))
         .thenReturn(List.of());
@@ -483,9 +478,11 @@ class EasyLedgerServiceTest {
     EasyTransaction income = txn(academy, EasyTxnDirection.INCOME, 500000L);
     when(txnRepository.findById(700L)).thenReturn(Optional.of(personal));
     when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
-    when(txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-        1L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
-        .thenReturn(List.of(income, personal, businessExpense));
+    post(income, personal, businessExpense);
+    org.mockito.Mockito.doAnswer(call -> {
+      journal.journalService.repost(call.getArgument(0));
+      return null;
+    }).when(journalService).repost(personal);
     when(paymentRepository.findByBusiness_BusinessId(1L)).thenReturn(List.of());
     when(txnRepository.findTop10ByBusiness_BusinessIdInOrderByOccurredOnDescTxnIdDesc(List.of(1L)))
         .thenReturn(List.of());

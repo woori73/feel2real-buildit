@@ -53,10 +53,11 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
 
   @Query("select t from EasyTransaction t where t.business.businessId = :bid and t.occurredOn = :day"
       + " and t.direction = :direction and t.amount = :amount and t.txnId <> :id"
-      + " and (t.sourceKind is null or upper(t.sourceKind) = 'MANUAL')"
-      + " and exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
-  List<EasyTransaction> postedDirectMatches(@Param("bid") Long businessId, @Param("day") LocalDate day,
-      @Param("direction") EasyTxnDirection direction, @Param("amount") long amount, @Param("id") Long txnId,
+      + " and (:imported = false or t.sourceKind is null or upper(t.sourceKind) = 'MANUAL')"
+      + " and (t.ledgerQuestion is not null or exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted))")
+  @Lock(LockModeType.PESSIMISTIC_READ)
+  List<EasyTransaction> duplicateCandidates(@Param("bid") Long businessId, @Param("day") LocalDate day,
+      @Param("direction") EasyTxnDirection direction, @Param("amount") long amount, @Param("id") Long txnId, @Param("imported") boolean imported,
       @Param("posted") EasyJournalStatus posted);
 
   List<EasyTransaction> findByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetweenOrderByOccurredOnAscTxnIdAsc(

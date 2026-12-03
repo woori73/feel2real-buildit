@@ -127,6 +127,10 @@ class EasyShopPipelineHarness {
     wire();
   }
 
+  EasyFinancialStatementService financialStatements() {
+    return new EasyFinancialStatementService(new EasyLedgerInquiryService(entryRepository, lineRepository, accountRepository));
+  }
+
   void seedBusiness(Long id, String code, String name) {
     EasyBusiness business = EasyBusiness.builder()
         .code(code).name(name).active(true).sortOrder(id.intValue()).build();

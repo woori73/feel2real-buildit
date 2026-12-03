@@ -55,8 +55,10 @@ class McpLedgerAppTest {
 
   @Test
   void givenA320PixelQuestionCard_whenOwnerChooses_thenHostReceivesOnlyADraftRequest() throws Exception {
-    org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("SE_BROWSER_PATH") != null
-        || System.getenv("F2R_TEST_CHROMIUM") != null, "Chromium test environment");
+    String browser = System.getenv("F2R_TEST_CHROMIUM");
+    if (browser == null) browser = System.getenv("SE_BROWSER_PATH");
+    if ("true".equals(System.getenv("CI"))) assertThat(browser).as("320px CI browser").isNotBlank();
+    org.junit.jupiter.api.Assumptions.assumeTrue(browser != null, "Chromium test environment");
     // given
     String resource = rpc("resources/read", Map.of("uri", "ui://f2r-codi/ledger-questions"))
         .at("/result/contents/0/text").asText();
@@ -85,6 +87,7 @@ class McpLedgerAppTest {
         </script>
         """.formatted(json.writeValueAsString(question), card);
     var options = new org.openqa.selenium.chrome.ChromeOptions();
+    options.setBinary(browser);
     options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage");
     var driver = new org.openqa.selenium.chrome.ChromeDriver(options);
     try {
@@ -94,6 +97,7 @@ class McpLedgerAppTest {
       wait.until(org.openqa.selenium.support.ui.ExpectedConditions.frameToBeAvailableAndSwitchToIt(
           org.openqa.selenium.By.id("card")));
       var answer = wait.until(d -> d.findElement(org.openqa.selenium.By.xpath("//button[text()='학원 물품']")));
+      assertThat(driver.executeScript("return innerWidth")).isEqualTo(320L);
       assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
       assertThat(driver.executeScript("return document.documentElement.dataset.theme")).isEqualTo("dark");
       // when

@@ -307,7 +307,8 @@ public class EasyImportService {
       }
       applyHistoricalClassification(businessId, row);
       String sourceBasis = null;
-      if (row.getMatchedAccount() == null && EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness())
+      if (row.getMatchedAccount() == null && ("ACADEMY".equals(batch.getBusiness().getCode())
+          || EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness()))
           && EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(run.getAdapterCode())
           && row.getDirection() == EasyTxnDirection.INCOME && !row.isReversal()
           && "CREFIA_CARDSALES".equals(extractJsonField(row.getRawData(), "site"))
