@@ -1,0 +1,4 @@
+나눔스퀘어라운드(NanumSquareRound) — © NAVER Corporation.
+SIL Open Font License, Version 1.1 (https://openfontlicense.org/open-font-license-official-text/).
+글꼴 파일은 웹에 넣어 쓰는 것과 재배포가 허용되며, 글꼴 자체를 단독으로 판매할 수 없습니다.
+출처 패키지: npm typeface-nanum-square-round@1.0.2 (license: OFL-1.1).

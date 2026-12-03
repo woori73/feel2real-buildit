@@ -154,6 +154,7 @@ jobs:
           src/test/js/f2r_agent_dashboard.test.js
           src/test/js/f2r_agent_flows.test.js
           src/test/js/f2r_home_agent.test.js
+          src/test/js/f2r_home_codi_app.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
@@ -347,6 +348,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.ChartPublicPageContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingV3TemplateContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingEdunovaTemplateContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingCodiHeroTemplateContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.LandingPageControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.ExamSecurityLibraryTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.chart.service.ChartDiscoveryServiceTest"
