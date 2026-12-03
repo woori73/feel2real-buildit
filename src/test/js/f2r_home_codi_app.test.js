@@ -65,3 +65,13 @@ test('Given 홈 템플릿, When 말 칩을 보면, Then 장면 세 개와 같은
   assert.match(html, /\/js\/f2r_home_codi_app\.js/);
   assert.doesNotMatch(html, /f2r_home_codi_live/);
 });
+
+test('Given 여러 화면 크기, When 크게 보기 창 크기를 계산하면, Then 세로 9:16이고 화면 안에 들어간다', () => {
+  for (const [w, h] of [[320, 568], [390, 844], [1280, 800], [1920, 1080]]) {
+    // given / when
+    const sz = app.viewerSize(w, h);
+    // then
+    assert.ok(Math.abs(sz.width / sz.height - 9 / 16) < 0.01, `${w}x${h}`);
+    assert.ok(sz.width <= w - 32 + 1 && sz.height <= h - 120 + 1, `${w}x${h} fits`);
+  }
+});
