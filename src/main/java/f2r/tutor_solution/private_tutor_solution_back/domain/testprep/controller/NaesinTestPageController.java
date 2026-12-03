@@ -128,7 +128,8 @@ public class NaesinTestPageController {
    */
   static String schoolJsonLd(School school, int rounds, List<Group> groups) {
     String url = SITE + "/naesintest/school/" + school.slug();
-    String breakdown = groups.stream().map(g -> g.name() + " " + g.rows().size() + "회")
+    // 묶음이 하나뿐이면(예: 덕명여중 「…기말 · Lesson 5~7 7회」) 총 회차와 같은 말이라 덧붙이지 않는다.
+    String breakdown = groups.size() < 2 ? "" : groups.stream().map(g -> g.name() + " " + g.rows().size() + "회")
         .collect(java.util.stream.Collectors.joining(", "));
     List<Map<String, Object>> faq = List.of(
         qa(school.name() + " " + school.grade() + " 2학기 기말 영어 시험 범위는 어디까지인가요?",

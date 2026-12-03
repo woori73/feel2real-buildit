@@ -121,4 +121,15 @@ class NaesinTestPageControllerTest {
   private static NaesinTestPageController.Row row() {
     return new NaesinTestPageController.Row("C", "1회", "S", "G", "Lesson 7", 40, 20, 100, false);
   }
+
+  @Test
+  void givenSingleGroup_whenJsonLdBuilt_thenOnlyTotalRoundsWithoutRepeatingGroupName() {
+    // given: 회차 이름이 학교 이름을 그대로 담은 한 묶음뿐인 학교
+    var school = NaesinTestPageController.SCHOOLS.get(3);
+    var groups = java.util.List.of(new NaesinTestPageController.Group("덕명여중 2학년 2학기 기말 · Lesson 5~7", java.util.List.of(row(), row())));
+    // when
+    String json = NaesinTestPageController.schoolJsonLd(school, 2, groups);
+    // then
+    org.assertj.core.api.Assertions.assertThat(json).contains("\"총 2회입니다.\"").doesNotContain("기말 · Lesson 5~7 2회");
+  }
 }
