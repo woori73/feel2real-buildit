@@ -15,6 +15,9 @@ public interface EasyJournalEntryRepository extends JpaRepository<EasyJournalEnt
   List<EasyJournalEntry> findByBusiness_BusinessIdAndOccurredOnBetweenAndStatusOrderByEntryIdAsc(
       Long businessId, LocalDate from, LocalDate to, EasyJournalStatus status);
 
+  List<EasyJournalEntry> findByBusiness_BusinessIdAndOccurredOnBetweenAndAutoBasisIsNotNullOrderByEntryIdAsc(
+      Long businessId, LocalDate from, LocalDate to);
+
   List<EasyJournalEntry> findByOccurredOnBetweenAndStatusOrderByEntryIdAsc(
       LocalDate from, LocalDate to, EasyJournalStatus status);
 }

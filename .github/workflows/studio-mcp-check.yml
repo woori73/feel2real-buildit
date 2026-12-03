@@ -37,6 +37,7 @@ jobs:
           --health-interval=5s --health-timeout=3s --health-retries=20
     env:
       F2R_STUDIO_MYSQL_TEST: 'true'
+      F2R_TEST_CHROMIUM: /usr/bin/google-chrome
       F2R_PRODUCTION_SOURCE: /tmp/f2r-production-source
     steps:
       - uses: actions/checkout@v4

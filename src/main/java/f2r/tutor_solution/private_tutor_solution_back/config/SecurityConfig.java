@@ -182,7 +182,9 @@ public class SecurityConfig {
         .logout(AbstractHttpConfigurer::disable)
         .exceptionHandling(e -> e
             .defaultAuthenticationEntryPointFor((request, response, ex) -> redirectToLogin(request, response),
-                PathPatternRequestMatcher.withDefaults().matcher("/factory/files/{fileId}"))
+                new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                    PathPatternRequestMatcher.withDefaults().matcher("/factory/files/{fileId}"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/ledger/files/{fileId}")))
             // LMS SSR 화면(/lms/{handle}/**)의 익명 브라우저 요청만 랜딩("/")으로 302한다.
             // 주소창 top-level GET에 빈 401을 주면 사용자가 흰 에러 페이지를 보기 때문이다.
             // 목적지가 "/"인 이유: LMS 보호 화면은 로그인 상태에서만 쓰는 화면이고,
@@ -346,6 +348,8 @@ public class SecurityConfig {
                 "/academycraft/**", "/academy/enrolled-approvals").hasAnyRole("ADMIN", "TUTOR")
             // 원장용 Easy 대화 장부 SSR. /tutor/easy는 /ledger 호환 리다이렉트이며,
             // API도 /api/tutor/easy/**에서 별도 TUTOR·사업체 권한을 검증한다.
+            .requestMatchers(HttpMethod.GET, "/ledger/files/{fileId}").authenticated()
+            .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
             .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")

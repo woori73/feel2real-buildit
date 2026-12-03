@@ -26,7 +26,10 @@ document.querySelectorAll("[data-setting]").forEach(setting => {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: setting.checked }),
+        body: JSON.stringify({
+          enabled: setting.checked,
+          ...(setting.dataset.businessId ? { businessId: Number(setting.dataset.businessId) } : {}),
+        }),
       });
       if (!r.ok) throw Error("설정 저장 실패 (" + r.status + ")");
       message.textContent = setting.checked

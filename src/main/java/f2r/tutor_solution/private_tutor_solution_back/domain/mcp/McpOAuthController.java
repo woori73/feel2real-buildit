@@ -150,6 +150,14 @@ public class McpOAuthController {
     return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService ledgerAccess;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot ledger;
+
+  record LedgerSetting(Long businessId, String name, boolean enabled) {}
+
   @GetMapping("/mcp/connections")
   public String connections(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -161,7 +169,18 @@ public class McpOAuthController {
     model.addAttribute("connections", oauth.connections(p));
     model.addAttribute("connectorUrl", oauth.resource());
     model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
-    if (canSetStudentInvite(p)) model.addAttribute("studentInvite", settings.studentInvite(p.userId()));
+    if (canSetStudentInvite(p)) {
+      model.addAttribute("studentInvite", settings.studentInvite(p.userId()));
+      try {
+        model.addAttribute("ledgerSettings", ledgerAccess.allowedBusinesses(p).stream()
+            .map(row -> {
+              var business = ledgerAccess.requireAllowedBusiness(p, row.businessId());
+              return new LedgerSetting(row.businessId(), row.name(), business.isAutoLedger());
+            }).toList());
+      } catch (org.springframework.security.access.AccessDeniedException ex) {
+        model.addAttribute("ledgerSettings", java.util.List.of());
+      }
+    }
     return "studio/mcp-connections";
   }
 
@@ -203,6 +222,22 @@ public class McpOAuthController {
     if (!canSetStudentInvite(p)) throw McpOAuth.error(403, "academy_owner_required");
     if (!(body.get("enabled") instanceof Boolean enabled)) throw McpOAuth.error(400, "enabled_boolean_required");
     return Map.of("studentInvite", settings.updateStudentInvite(p.userId(), enabled));
+  }
+
+  @PostMapping("/api/mcp/settings/ledger-auto")
+  @ResponseBody
+  public Map<String, Object> ledgerAuto(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody Map<String, Object> body, HttpServletRequest req) {
+    sameOrigin(req);
+    if (p == null) throw McpOAuth.error(401, "login_required");
+    if (!canSetStudentInvite(p)) throw McpOAuth.error(403, "academy_owner_required");
+    if (!(body.get("enabled") instanceof Boolean enabled)
+        || !(body.get("businessId") instanceof Integer || body.get("businessId") instanceof Long))
+      throw McpOAuth.error(400, "business_and_enabled_required");
+    long businessId = ((Number) body.get("businessId")).longValue();
+    ledgerAccess.requireAllowedBusiness(p, businessId);
+    ledger.configure(businessId, enabled);
+    return Map.of("businessId", businessId, "enabled", enabled);
   }
 
   private static boolean canSetStudentInvite(AuthenticatedPrincipal p) {

@@ -78,7 +78,8 @@ class EasyLedgerDeleteTxnRegressionTest {
             closingRepository);
     ledgerService = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository,
-        studentRepository, journalService, correctionService, mock(EasyImportService.class));
+        studentRepository, journalService, correctionService, mock(EasyImportService.class),
+        mock(EasyFinancialStatementService.class));
   }
 
   @Test

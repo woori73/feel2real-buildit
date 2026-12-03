@@ -219,6 +219,7 @@ jobs:
       - name: Run non-MySQL unit & contract tests
         env:
           NAESIN_BROWSER_TEST: 'true'
+          F2R_TEST_CHROMIUM: /usr/bin/google-chrome
         # 테스트 그룹: 지피지기 Agent V1 (NewStart 운영 보조) 무DB 단위/계약 테스트,
         # V1005 답변 세션 자동 축적 + RAG 재사용 (H2 MySQL 모드 DB 테스트) 포함.
         # 주의: run 블록 내부에 # 셸 주석을 넣으면 그 뒤의 --tests 필터가 모두
@@ -550,6 +551,18 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.grammarbank.service.GrammarBankImportServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.grammarbank.service.GrammarDesignCraftServiceTest"
 
+      - name: Verify 320px ledger card ran in Chrome
+        run: |
+          python3 - <<'CHECK'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          report, = Path("build/test-results/test").glob("TEST-*McpLedgerAppTest.xml")
+          case, = [t for t in ElementTree.parse(report).iter("testcase") if t.get("name", "").startswith("givenA320PixelQuestionCard_")]
+          if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+              raise SystemExit("320px browser test did not pass")
+          print("320px ledger card passed in Chrome")
+          CHECK
+
       - name: Verify editor tests executed
         # 셸 주석(#)으로 --tests 필터가 잘리는 사고 방지: XML 리포트 존재를 강제한다.
         run: |
@@ -725,6 +738,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.FlywayProdHistoryMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.AcademyEasyBusinessSchemaIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyTutorCsvWorkflowMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLedgerAutopilotMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.google.EnrolledApprovalMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAgentFlowMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyDashboardWidgetMySqlTest"
