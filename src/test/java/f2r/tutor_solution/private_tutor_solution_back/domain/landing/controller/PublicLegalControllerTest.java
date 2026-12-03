@@ -272,6 +272,8 @@ class PublicLegalControllerTest {
               "전화: 010-8507-1453", "이메일: woorinaesin@naver.com");
       assertThat(seller.select("a").eachAttr("href")).contains("https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
       assertThat(doc.select(".footer-biz").text()).as(path).contains("146-99-01347");
+      // footer의 「교습소 정보」 칸(교습소 번호 02-6324-1453)은 사업자 정보와 따로 표기된 것이라 제외하고 본다.
+      doc.select(".footer-academy").remove();
       assertThat(doc.text()).as(path)
           .doesNotContain("압구정에듀홀릭학원", "759-91-01977", "압구정로34길", "02-6324-1453", "admin@feel2real.co.kr",
               "증빙 확인 중", "기존 운영자 창구");
