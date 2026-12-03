@@ -175,6 +175,9 @@
       if (video && video.play) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
     }
     if (video) video.addEventListener('ended', function () { ended += 1; if (firstLoopDone(ended, clips)) on.hidden = false; });
+    // 세로 영상(쇼츠)이 나오면 영상 틀도 세로(9:16)로 바꾼다
+    var frame = video && video.closest && video.closest('[data-gate-promo]');
+    if (frame) video.addEventListener('loadedmetadata', function () { frame.toggleAttribute('data-portrait', video.videoHeight > video.videoWidth); });
     on.addEventListener('click', function (e) { e.preventDefault(); toApp(); });
     skip.addEventListener('click', function (e) { e.preventDefault(); toApp(); });
     back.addEventListener('click', toVideo);

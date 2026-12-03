@@ -32,7 +32,8 @@ class LandingCodiHeroTemplateContractTest {
     String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"students\""));
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
-    assertThat(intro).contains("data-gate-playlist=\"codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
+    assertThat(intro).contains(
+        "data-gate-playlist=\"/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
         "data-codi-on hidden>코디 켜기</a>", "data-codi-back>소개 영상 다시 보기</button>", "상태창 · 원장님", "학원장 Lv.1",
         "원장님, 오늘 퀘스트 3개 있어요", "data-codi-say=\"attend\">김민수 출석", "data-codi-say=\"grade\">채점해 줘",
         "data-codi-say=\"tuition\">12월 수강료 안 낸 학생?", "data-codi-player", "data-codi-next hidden>다음 퀘스트",

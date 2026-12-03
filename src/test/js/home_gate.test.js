@@ -157,7 +157,7 @@ test('given 홈 템플릿 when 대문을 보면 then 영상 칸은 꺼진 채(hi
 function playlistVideo(list) {
   const attrs = { 'data-poster': '/video/gate/promo.jpg', 'data-gate-playlist': list };
   const sources = ['/video/gate/promo.webm', '/video/gate/promo.mp4']
-    .map(ds => ({ a: { 'data-src': ds }, setAttribute(k, v) { this.a[k] = v; }, getAttribute(k) { return this.a[k]; } }));
+    .map(ds => ({ a: { 'data-src': ds }, setAttribute(k, v) { this.a[k] = v; }, getAttribute(k) { return this.a[k]; }, removeAttribute(k) { delete this.a[k]; } }));
   const handlers = {};
   return {
     attrs, sources, loop: true, loaded: 0, played: 0,
@@ -232,4 +232,20 @@ test('given data-gate-video="promo" when init then 전체 영상만 켜고 4칸 
   assert.equal(mediaSlot.hidden, true);
   assert.equal(promoVideo.attrs.poster !== undefined, true);
   assert.equal(mediaVideo.attrs.poster, undefined);
+});
+
+test('given 다른 폴더 쇼츠(/로 시작) when swapClip then mp4·jpg만 그 경로로 바꾸고 webm 주소는 비운다', () => {
+  // given
+  const v = playlistVideo('/video/shorts/ep01-attend,codi');
+  prepareVideo(v, false);
+  // when
+  swapClip(v, '/video/shorts/ep01-attend');
+  // then
+  assert.deepEqual(v.sources.map(s => s.a.src), [undefined, '/video/shorts/ep01-attend.mp4']);
+  assert.equal(v.attrs.poster, '/video/shorts/ep01-attend.jpg');
+  // when: 다시 대문 영상으로
+  swapClip(v, 'codi');
+  // then
+  assert.deepEqual(v.sources.map(s => s.a.src), ['/video/gate/codi.webm', '/video/gate/codi.mp4']);
+  assert.equal(v.attrs.poster, '/video/gate/codi.jpg');
 });
