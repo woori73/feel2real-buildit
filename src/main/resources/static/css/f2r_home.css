@@ -414,3 +414,7 @@ h1, h2, h3, .f2r-hero h1 { font-weight: 800; letter-spacing: -.02em; }
 .codi-viewer-close { background: #fff; color: var(--paper-ink); }
 .codi-viewer-bar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 html.codi-viewer-open { overflow: hidden; }
+
+/* 2026-12-03 원장 지시: 첫 화면에 오늘 올린 쇼츠(세로)를 소개 영상보다 먼저. 쇼츠가 나올 땐 틀을 세로로 */
+.f2r-gate-promo[data-portrait] { aspect-ratio: 9 / 16; width: min(360px, 100%); }
+.f2r-gate-promo[data-portrait] video { object-fit: contain; }
