@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>학교별 적중 리포트</title>
+  <link rel="stylesheet" href="/css/hit-reports.css">
+  <th:block th:if="${workspace != null}">
+    <script defer src="/js/api.js"></script>
+    <script defer src="/js/hit-reports.js"></script>
+  </th:block>
+</head>
+<body>
+<main th:attr="data-report-id=${workspace == null ? null : report.heading.id},data-revision=${workspace == null ? null : workspace.revision}">
+  <nav th:if="${workspace != null}"><a href="/dashboard/hit-reports">리포트 목록</a></nav>
+  <header>
+    <p class="academy" th:text="${report.academyName}"></p>
+    <h1>학교별 적중 리포트</h1>
+    <p th:text="${report.heading.title()}"></p>
+    <p class="muted" th:text="|실제 시험 ${report.heading.totalQuestions}문항|"></p>
+    <p class="draft" th:if="${report.heading.status.name() == 'DRAFT'}"
+       th:text="${report.unverified > 0 ? '초안 — 확인 중 ' + report.unverified + '문항' : '초안 — 최종 확정 대기'}"></p>
+  </header>
+  <section>
+    <h2>출제 경향 분석</h2>
+    <p th:text="${report.trendSummary}"></p>
+    <h2>우리가 준비한 범위</h2>
+    <p th:text="|${report.preparedRounds}회 · ${report.preparedQuestions}문항|"></p>
+    <p th:text="${report.preparedSummary}"></p>
+  </section>
+  <section>
+    <h2>적중 비교</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="문항별 적중 비교">
+      <table>
+        <thead><tr><th>번호</th><th>유형 · 평가 요소</th><th>판정</th><th>예상문제 근거</th></tr></thead>
+        <tbody>
+        <tr th:each="item : ${report.items}">
+          <td><span th:text="${item.questionNo}"></span><small th:unless="${item.inBasis}">제외</small></td>
+          <td><span th:text="${item.questionType}"></span><small th:text="${item.note}"></small></td>
+          <td th:text="${item.verdict.label()}"></td>
+          <td th:text="${item.evidence == null ? '—' : item.evidence.label()}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <h2>적중률</h2>
+    <p class="rate" th:if="${report.rate.display != null}" th:text="${report.rate.display}"></p>
+    <p th:text="${report.basisType.name() == 'ALL' ? '시험 전체' : report.basisNote}"></p>
+    <p th:if="${report.basisType.name() == 'RANGE' and report.overall.display != null}"
+       th:text="|시험 전체 ${report.overall.display}|"></p>
+  </section>
+  <section th:if="${report.studentSummary != null}">
+    <h2>수강생 결과</h2>
+    <p th:text="|${report.studentSummary.count}명 · 평균 ${report.studentSummary.average}점 · 최고 ${report.studentSummary.highest}점|"></p>
+  </section>
+  <footer>
+    <img src="/img/F2R_logo_pure.png" alt="F2R" width="72">
+    <div><span th:text="|${report.academyName} · F2R 코디|"></span><br>
+      <time th:text="${report.createdAt.toLocalDate()}"></time>
+      <p>적중 판정은 실제 시험지와 문항별로 대조한 결과입니다.</p>
+    </div>
+  </footer>
+  <section th:if="${workspace != null}" aria-labelledby="manage-title">
+    <h2 id="manage-title">원장 확인 및 공유</h2>
+    <p id="hit-message" role="status"></p>
+    <details th:unless="${#lists.isEmpty(workspace.suggestions)}">
+      <summary th:text="|매칭 제안 보기 · 기준 범위 제안 적중 ${workspace.suggestedHits}문항|"></summary>
+      <ul class="report-list">
+        <li th:each="suggestion : ${workspace.suggestions}"
+            th:text="|${suggestion.questionNo}번 · ${suggestion.verdict.label()} ${suggestion.evidence == null ? '' : suggestion.evidence.label()}|"></li>
+      </ul>
+    </details>
+    <form data-decision th:unless="${#lists.isEmpty(report.items)}">
+      <h3>문항 판정</h3>
+      <div class="fields">
+        <label>시험 번호<select name="questionNo">
+          <option th:each="item : ${report.items}" th:value="${item.questionNo}"
+                  th:attr="data-type=${item.questionType},data-note=${item.note},data-verdict=${item.verdict.name()},data-round=${item.evidence == null ? null : item.evidence.round},data-question=${item.evidence == null ? null : item.evidence.question},data-evidence-type=${item.evidence == null ? null : item.evidence.type}"
+                  th:text="|${item.questionNo}번|"></option>
+        </select></label>
+        <label>문항 유형<input name="questionType" maxlength="32"></label>
+        <label>평가 요소 요약<input name="note" maxlength="80"></label>
+        <label>판정<select name="verdict">
+          <option value="UNVERIFIED">확인 중</option><option value="SAME">같음</option>
+          <option value="SIMILAR">비슷함</option><option value="MISS">안 나옴</option>
+        </select></label>
+        <label>예상문제 회차<input name="round" type="number" min="1" max="999"></label>
+        <label>예상문제 번호<input name="question" type="number" min="1" max="999"></label>
+        <label>예상문제 유형<input name="evidenceType" maxlength="32"></label>
+      </div>
+      <button>판정 저장</button>
+    </form>
+    <form data-basis>
+      <h3>기준 문항</h3>
+      <div class="fields">
+        <label>범위<select name="type">
+          <option value="ALL" th:selected="${report.basisType.name() == 'ALL'}">시험 전체</option>
+          <option value="RANGE" th:selected="${report.basisType.name() == 'RANGE'}">예상문제 범위</option>
+        </select></label>
+        <label>제외 문항 번호 (쉼표 구분)<input name="excluded"
+          th:value="${#strings.listJoin(report.items.?[!inBasis].![questionNo], ', ')}"></label>
+      </div>
+      <label>기준 설명 및 제외 사유<input name="note" maxlength="160" th:value="${report.basisNote}"></label>
+      <button>기준 저장</button>
+    </form>
+    <div class="actions">
+      <button type="button" data-action="confirm"
+        th:if="${report.heading.status.name() == 'DRAFT'}" th:disabled="${report.unverified != 0}">리포트 확정</button>
+      <a th:if="${report.heading.status.name() == 'DRAFT'}"
+         th:href="@{/api/dashboard/hit-reports/{id}/preview.pdf(id=${report.heading.id})}">초안 PDF 미리보기</a>
+      <a th:if="${report.heading.status.name() == 'CONFIRMED' and report.unverified == 0}"
+         th:href="@{/api/dashboard/hit-reports/{id}/pdf(id=${report.heading.id})}">확정 PDF 다운로드</a>
+      <th:block th:if="${workspace.sharePath != null}">
+        <a th:href="${workspace.sharePath}" data-share-link>학부모 공유 화면</a>
+        <button type="button" data-copy>링크 복사</button>
+        <button type="button" data-kakao th:attr="data-key=${kakaoKey}" hidden>카카오톡 공유</button>
+        <button type="button" data-action="revoke">공유 링크 회수</button>
+      </th:block>
+      <button type="button" data-action="delete">리포트 삭제</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>

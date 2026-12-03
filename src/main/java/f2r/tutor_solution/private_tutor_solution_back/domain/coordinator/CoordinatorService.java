@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
@@ -55,6 +56,7 @@ public class CoordinatorService {
 
   static final String KIND_EXAM_ASSIGNMENT = "EXAM_ASSIGNMENT";
   static final String KIND_STUDENT_INVITE = "STUDENT_INVITE";
+  static final String KIND_HIT_REPORT = "HIT_REPORT_CONFIRM";
   static final String KIND_ATTENDANCE = "ATTENDANCE";
   static final String ATTENDANCE_DUPLICATE = "그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.";
   static final Set<String> EVENT_TYPES = Set.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE");
@@ -85,6 +87,9 @@ public class CoordinatorService {
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxGrade taxGrade;
 
   @Autowired
+  private HitReports hitReports;
+
+  @Autowired
   private CodiSettingsService settings;
 
   @Autowired
@@ -101,7 +106,7 @@ public class CoordinatorService {
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
       CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
-      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE);
+      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -110,7 +115,8 @@ public class CoordinatorService {
   }
 
   private static boolean onboardingKind(String kind) {
-    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind) || KIND_STUDENT_INVITE.equals(kind) || ledgerChange(kind);
+    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
+        || KIND_STUDENT_INVITE.equals(kind) || KIND_HIT_REPORT.equals(kind) || ledgerChange(kind);
   }
 
   private static boolean ledgerChange(String kind) {
@@ -576,6 +582,34 @@ public class CoordinatorService {
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestHitReportConfirmation(AuthenticatedPrincipal p, String clientName,
+      String requestId, Long reportId, String baseUrl) {
+    requireOnboardingOperator(p);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var workspace = hitReports.ready(p, reportId);
+    var report = workspace.report();
+    var heading = report.heading();
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      requireTutorJob(p, job);
+      if (!KIND_HIT_REPORT.equals(job.getKind())
+          || JSON.readTree(job.getPlanJson()).path("reportId").asLong() != reportId) {
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, baseUrl, false);
+    }
+    String title = heading.title() + " · " + (report.basisNote() == null ? "시험 전체" : report.basisNote());
+    if (report.rate().display() != null) title += " · " + report.rate().display();
+    if (report.basisType() == HitReports.BasisType.RANGE
+        && report.overall().display() != null) title += " · 시험 전체 " + report.overall().display();
+    var draft = new CoordActions.Draft(KIND_HIT_REPORT,
+        Map.of("reportId", reportId, "revision", workspace.revision()), title, title);
+    return saveDraft(p, "MCP", clientName, req, heading.businessId(), draft, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> requestLedgerChange(AuthenticatedPrincipal p, String clientName, String action,
       String requestId, Long businessId, JsonNode args, String baseUrl) {
     Long bid = ledgerBusiness(p, businessId);
@@ -704,8 +738,19 @@ public class CoordinatorService {
     if (ledgerChange(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus()) && j.getPlanHash().equals(planHash)) {
       return view(j, baseUrl, false);
     }
-    execute(p, j, planHash, "CHAT", "대화창 확인", "AI 코디네이터 요청 · 대화 확인 " + p.loginId());
+    boolean completedHitReport = KIND_HIT_REPORT.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())
+        && MessageDigest.isEqual(j.getPlanHash().getBytes(StandardCharsets.UTF_8),
+            (planHash == null ? "" : planHash).getBytes(StandardCharsets.UTF_8));
+    if (!completedHitReport) execute(p, j, planHash, "CHAT", "대화창 확인", "AI 코디네이터 요청 · 대화 확인 " + p.loginId());
     Map<String, Object> out = view(j, baseUrl, false);
+    if (KIND_HIT_REPORT.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())) {
+      long reportId = JSON.readTree(j.getPlanJson()).path("reportId").asLong();
+      var workspace = hitReports.get(p, reportId);
+      if (workspace.sharePath() != null) out.put("shareUrl", baseUrl + workspace.sharePath());
+      if (workspace.report().heading().status() == HitReports.Status.CONFIRMED) {
+        out.put("pdfUrl", baseUrl + "/api/dashboard/hit-reports/" + reportId + "/pdf");
+      }
+    }
     if (CoordJob.COMPLETED.equals(j.getStatus())) {
       if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && j.getResultJson() != null
           && JSON.readTree(j.getResultJson()).path("reused").asBoolean(false)) {
@@ -739,6 +784,9 @@ public class CoordinatorService {
 
   Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
     LocalDateTime now = LocalDateTime.now(clock);
+    if (KIND_HIT_REPORT.equals(j.getKind())) {
+      throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
+    }
     if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()))
       throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
@@ -803,6 +851,16 @@ public class CoordinatorService {
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (KIND_HIT_REPORT.equals(j.getKind())) {
+      long reportId = plan.path("reportId").asLong();
+      hitReports.confirm(p, reportId, plan.path("revision").asLong());
+      Map<String, Object> result = new LinkedHashMap<>();
+      result.put("label", "적중 리포트 확정");
+      result.put("linkPath", "/dashboard/hit-reports/" + reportId);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "적중 리포트 확정");
+      return;
+    }
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
       var draft = JSON.convertValue(plan.get("assignmentDraft"), ExamAssignments.Draft.class);
       var assignment = examAssignments.confirm(p, draft);
@@ -917,6 +975,9 @@ public class CoordinatorService {
         var draft = plan.path("assignmentDraft");
         summary.put("maskedStudents", JSON.convertValue(draft.path("maskedNames"), List.class));
         summary.put("versionHash", draft.path("versionHash").asText(""));
+      }
+      if (KIND_HIT_REPORT.equals(j.getKind())) {
+        out.put("screenUrl", (baseUrl == null ? "" : baseUrl) + "/dashboard/hit-reports/" + plan.path("reportId").asLong());
       }
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
