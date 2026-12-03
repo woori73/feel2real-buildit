@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_generate_video",
+      "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_generate_in_flow",
+      "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_run_flow_nodes",
+      "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_run_app"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__creative_(generate_video|generate_in_flow|run_flow_nodes|run_app)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"ElevenLabs is voice-only (creative_generate_speech). Video, lip-sync and avatar generation are blocked by project settings. Lectures: render_chalk.py on CPU; face video: MuseTalk on our GPU; voice: CosyVoice2 first. See docs/codi/LECTURE_RENDER_WORKER.md\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}
