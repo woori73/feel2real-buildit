@@ -6,7 +6,7 @@ const path = require('node:path');
 const phase = process.env.MOBILE_EVIDENCE_PHASE || 'after';
 if (!['before', 'after'].includes(phase)) throw new Error('MOBILE_EVIDENCE_PHASE must be before or after');
 const output = path.resolve(__dirname, '../../build/verification/home-responsive', phase);
-const tel = 'tel:010-8507-1453';
+const tel = 'tel:02-6324-1453';
 const email = 'mailto:woorinaesin@naver.com';
 const questions = ['기말고사 이용권 신청', '시험 범위 제출 방법', '학부모 신청 문의'];
 const sizes = [[360, 800], [390, 844], [430, 932], [768, 1024], [1440, 1050]];
