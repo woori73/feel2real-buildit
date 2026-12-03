@@ -53,4 +53,40 @@ class AdmissionsFactSearchSummaryTest {
         // then
         assertThat(shown).hasSize(2);
     }
+
+    @Test
+    @DisplayName("given 한양대 에리카 질문 when 캠퍼스로 거르면 then ERICA 요약만 남고 서울 한양대 요약은 빠진다")
+    void erica_question_keeps_only_erica_rows() {
+        // given
+        String question = "한양대 에리카 2028 한국사 반영 어떻게 해?";
+
+        // when / then
+        assertThat(AdmissionsFactSearchService.campusOf(question)).isEqualTo("ERICA");
+        assertThat(AdmissionsFactSearchService.campusOf("한양대학교 erica 정시")).isEqualTo("ERICA");
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교(ERICA) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 캠퍼스를 말하지 않은 한양대 질문 when 캠퍼스로 거르면 then 서울·ERICA 요약을 모두 남긴다")
+    void hanyang_question_without_campus_keeps_both() {
+        // given
+        String question = "한양대 2028 정시 반영비율";
+
+        // when / then
+        assertThat(AdmissionsFactSearchService.campusOf(question)).isNull();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교(ERICA) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 한양대 서울캠퍼스 질문 when 캠퍼스로 거르면 then ERICA 요약은 빠진다")
+    void seoul_question_drops_erica_rows() {
+        // given
+        String question = "한양대 서울캠퍼스 2028 정시";
+
+        // when / then
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교(ERICA) 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+    }
 }
