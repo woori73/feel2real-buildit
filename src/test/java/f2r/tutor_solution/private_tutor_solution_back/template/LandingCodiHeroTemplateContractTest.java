@@ -27,7 +27,8 @@ class LandingCodiHeroTemplateContractTest {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
-    String intro = html.substring(html.indexOf("id=\"intro\""), html.indexOf("id=\"coordinator\""));
+    String intro = html.substring(html.indexOf("id=\"intro\""), html.indexOf("id=\"how\""));
+    assertThat(html.indexOf("id=\"coordinator\"")).isLessThan(html.indexOf("id=\"intro\""));
     String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"students\""));
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
@@ -58,7 +59,7 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 홈 CSS when 디자인 시스템 적용분을 보면 then 토큰 값과 코디 우선 규칙(z-index), 밝은 종이 바탕, 둥근 글꼴(주아·고운돋움)이 있다")
+  @DisplayName("given 홈 CSS when 디자인 시스템 적용분을 보면 then 토큰 값과 코디 우선 규칙(z-index), 밝은 종이 바탕, 원장 선택 글꼴(나눔스퀘어라운드, 우리 서버)이 있다")
   void givenHomeCss_whenRead_thenDesignSystemTokensAndCodiRulesExist() throws IOException {
     // given
     String css = read("static/css/f2r_home.css");
@@ -68,19 +69,22 @@ class LandingCodiHeroTemplateContractTest {
         ".f2r-hero-seven { position: absolute; inset: 0; z-index: 0;",
         "--paper-000: #fafbf7", ".f2r-header { background: #fff;", ".f2r-proof { background: var(--paper-200);",
         "[data-codi-gate][data-codi-mode=\"video\"] .codi-phone { display: none; }");
-    assertThat(html).contains("https://fonts.googleapis.com/css2?family=Jua&amp;family=Gowun+Dodum&amp;display=swap");
-    assertThat(css).contains("--font-round: \"Jua\"", "--font-soft: \"Gowun Dodum\"");
+    assertThat(html).contains("/fonts/nanum-square-round/NanumSquareRoundEB.woff2").doesNotContain("fonts.googleapis.com/css2?family=Jua");
+    assertThat(css).contains("--font-round: \"NanumSquareRound\"", "font-family: \"NanumSquareRound\"; src: url(\"/fonts/nanum-square-round/NanumSquareRoundR.woff2\")");
+    for (String w : new String[] {"R", "B", "EB"}) {
+      assertThat(getClass().getResource("/static/fonts/nanum-square-round/NanumSquareRound" + w + ".woff2")).as(w).isNotNull();
+    }
   }
 
   @Test
-  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 「내 일을 아는 AI 비서」이고 학원은 첫 시작이며 '학원 전용'이라는 말은 없다")
+  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 슬로건 「내 일을 해주는 AI 코디」 한 줄과 「상담하기」 버튼만 있고 '학원 전용'이라는 말은 없다(원장 지시: 첫 화면 글 최소)")
   void givenBizPlanPositioning_whenHeroRead_thenCodiIsNotAcademyOnly() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
     String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
     // then
-    assertThat(hero).contains("내 일을 아는 AI 비서", "클로드·AWS와 함께 진화하며, 여러 업종의 맥락에서 일을 돕는 비서", "첫 시작은 학원·교습소·공부방입니다")
+    assertThat(hero).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>", "href=\"/codi/consult\">상담하기</a>")
         .doesNotContain("학원 전용", "뮤즈", "피클");
   }
 }
