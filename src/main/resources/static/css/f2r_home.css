@@ -397,3 +397,6 @@ h1, h2, h3, .f2r-hero h1 { font-weight: 800; letter-spacing: -.02em; }
 .f2r-chain a { padding: 4px 10px; font-size: 14px; line-height: 1.4; white-space: nowrap; }
 .f2r-chain li + li::before { width: .7rem; margin: 0 .2rem; }
 @media (max-width: 480px) { .f2r-chain, .f2r-chain a { font-size: 13px; } .f2r-chain a { padding: 3px 9px; } .f2r-chain a.is-school { white-space: normal; } }
+/* 2026-12-03 세븐 = 쇼츠 장면의 청록 홀로그램(배경을 지운 그림). 휴대폰 틀 뒤 왼쪽 위, 코디보다 앞에 나오지 않게 흐리게. */
+.f2r-hero-seven img { left: calc(50% - 480px); right: auto; top: 20px; transform: none; width: 300px; height: auto; opacity: .55; mix-blend-mode: normal; filter: none; -webkit-mask-image: none; mask-image: none; }
+@media (max-width: 860px) { .f2r-hero-seven img { left: auto; right: -30px; top: 0; width: 150px; opacity: .28; } }
