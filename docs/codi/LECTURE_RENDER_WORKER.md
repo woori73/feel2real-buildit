@@ -8,10 +8,12 @@
 > - 칠판·분필·마스코트·합성은 이 런북의 `render_chalk.py`(CPU, 0원)로만 만든다.
 > - 서수니 얼굴이 나오는 인강은 **우리 GPU(gcube)에서 MuseTalk 립싱크**로 만든다. GPU를 켜기 전에 예상 사용 시간·금액을 원장께 알리고 승인을 받는다.
 > - ElevenLabs를 부르기 전에 남은 크레딧을 확인하고, 예상 사용량(글자 수 → 크레딧)을 원장께 알린다. 예상이 남은 크레딧을 넘으면 멈추고 보고한다.
+> - **설정으로 막음:** 저장소 `.claude/settings.json`이 ElevenLabs 커넥터의 영상·흐름 실행 도구(`creative_generate_video`·`creative_generate_in_flow`·`creative_run_flow_nodes`·`creative_run_app`)를 거부한다. 목소리는 `creative_generate_speech`만 쓴다.
+> - **목소리 기본값 = CosyVoice2**(2026-12-03 원장 결정, 무료). 빌린 GPU(Runyour T4 등)에서 `FunAudioLLM/CosyVoice2-0.5B` zero-shot으로, 목소리 샘플(서수니 = 홈 대문 영상 내레이션, 인강 = Mina 샘플)과 그 대사를 넣어 만든다. ElevenLabs는 CosyVoice2를 쓸 수 없을 때만, 금액 승인 뒤에.
 
 ## 흐름
 1. **가져가기** — `f2r_lecture_claim {jobId, worker, session}` → 상태 `running`. 응답의 `scenes`(장면별 `sec`·`screen`·`narration`·`voice`)가 렌더 대상. 승인본만 넘어온다. 응답의 **`upload_session`을 저장**해 둔다(5단계에 필요, 이 연결에서만 유효).
-2. **내레이션(TTS)** — 각 장면 `narration`을 이어 붙여 한 음성으로 만든다(목소리 = 콘티 `voice`, 없으면 기본 한국어 여성). ElevenLabs 등으로 만들고 `narration.mp3`로 저장한다. **글자 수를 기록**(원가). 키·원본 URL은 로그에 남기지 않는다.
+2. **내레이션(TTS)** — 각 장면 `narration`을 이어 붙여 한 음성으로 만든다(목소리 = 콘티 `voice`, 없으면 기본 한국어 여성). 기본은 CosyVoice2(GPU, 무료), 안 되면 ElevenLabs TTS(금액 승인 뒤)로 만들고 `narration.mp3`로 저장한다. 영어 단어가 섞인 문장은 받아쓰기(whisper)와 귀로 확인한다. **글자 수를 기록**(원가). 키·원본 URL은 로그에 남기지 않는다.
 3. **렌더** — 콘티를 `conti.json`(아래 형식)으로 저장하고:
    ```
    python scripts/lecture/render_chalk.py --conti conti.json --narration narration.mp3 --out lecture.mp4
