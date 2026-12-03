@@ -125,7 +125,7 @@
       } catch (e) {
         btn.disabled = false;
         if (e.status === 401) { me = null; openLogin(); return; }
-        toast(e.status === 403 ? (btn.dataset.run === 'NAESIN' ? '내신 1회는 로그인한 회원 누구나, 2회부터는 압구정에듀홀릭 재원생만 풀 수 있습니다.' : '첫 세트는 로그인한 회원 누구나, 다른 세트는 압구정에듀홀릭 재원생만 풀 수 있습니다.') : '시작하지 못했습니다: ' + e.message);
+        toast(e.status === 403 ? (btn.dataset.run === 'NAESIN' ? '내신 1회는 로그인한 회원 누구나, 2회부터는 F2R영어 재원생만 풀 수 있습니다.' : '첫 세트는 로그인한 회원 누구나, 다른 세트는 F2R영어 재원생만 풀 수 있습니다.') : '시작하지 못했습니다: ' + e.message);
       }
     }
 

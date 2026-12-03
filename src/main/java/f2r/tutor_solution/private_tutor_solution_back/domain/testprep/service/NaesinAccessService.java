@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
  * 내신 실전 연습(디지털 영어 기말고사) 이용 범위.
  * <ul>
  *   <li>로그인한 일반 회원: 학교마다 1회(시험 코드 끝이 -R01)만 풀고 해설을 볼 수 있다.</li>
- *   <li>관리자(ADMIN)와 압구정에듀홀릭 재원생: 전 회차. 재원생은 대시보드 출결 학생부(easy_students)의
+ *   <li>관리자(ADMIN)와 F2R영어 재원생: 전 회차. 재원생은 대시보드 출결 학생부(easy_students)의
  *       재원(ENROLLED) 학생과 회원 이름이 같거나, 회원 휴대전화가 학생·학부모 번호와 같으면 재원생으로 본다.</li>
  * </ul>
  */
@@ -27,7 +27,7 @@ public class NaesinAccessService {
 
   public static final String OPEN_ROUND_SUFFIX = "-R01";
   public static final String LOCKED_MESSAGE =
-      "1회는 로그인한 회원 누구나 무료로 응시할 수 있습니다. 2회부터는 압구정에듀홀릭 재원생과 관리자만 풀 수 있습니다.";
+      "1회는 로그인한 회원 누구나 무료로 응시할 수 있습니다. 2회부터는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
 
   private final UserRepository userRepository;
   private final EasyStudentRepository easyStudentRepository;

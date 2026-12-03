@@ -11,7 +11,7 @@
       const a = await NT.api('/api/testprep/attempts', { method: 'POST', body: JSON.stringify({ examCode }) });
       location.href = '/naesintest/run?attempt=' + a.attemptId;
     } catch (e) {
-      if (NT.user) alertBox(e.status === 403 ? '1회는 누구나, 2회부터는 압구정에듀홀릭 재원생만 풀 수 있습니다.' : '시험을 시작하지 못했습니다: ' + e.message);
+      if (NT.user) alertBox(e.status === 403 ? '1회는 누구나, 2회부터는 F2R영어 재원생만 풀 수 있습니다.' : '시험을 시작하지 못했습니다: ' + e.message);
     }
   }
 

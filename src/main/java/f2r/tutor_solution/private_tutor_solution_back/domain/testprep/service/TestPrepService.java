@@ -42,7 +42,7 @@ public class TestPrepService {
   public static final String NAESIN_DISCLAIMER =
       "F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.";
   public static final String FIRST_SET_ONLY_MESSAGE =
-      "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 압구정에듀홀릭 재원생과 관리자만 풀 수 있습니다.";
+      "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
   public static final List<String> FIRST_SET_KINDS = List.of("PRACTICE", "VOCAB", KIND_SAT, KIND_TOEIC);
   public static final String TASK_SAT_SPR = "SAT_MATH_SPR";
