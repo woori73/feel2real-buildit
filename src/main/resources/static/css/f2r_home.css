@@ -312,3 +312,67 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
 .f2r-more[open] > summary::after { content: "－"; }
 .f2r-more > summary:focus-visible { outline: 3px solid var(--paper-holo); outline-offset: 2px; }
 .f2r-more[open] > summary { margin-bottom: 1rem; }
+
+/* ===== 2026-12-03 글꼴·첫 화면 다시 짜기(디자인 검토 반영) =====
+   코디의 둥근 몸과 새싹에 맞춰: 제목·숫자·버튼은 둥근 「주아」, 본문은 부드러운 「고운돋움」.
+   세븐은 코디 뒤 얼룩이 되지 않도록 오른쪽 위 구석에 아주 흐리게. */
+:root { --font-round: "Jua", "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --font-soft: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+body { font-family: var(--font-soft); }
+h1, h2, h3, .f2r-nav a, .f2r-button, .f2r-more > summary, .f2r-chain a, .f2r-label, .f2r-kicker,
+.f2r-status-title, .f2r-status dd, .f2r-stats dd, .f2r-timeline time, .f2r-stage-talk .codi b, .f2r-short > header, .f2r-short > footer { font-family: var(--font-round); font-weight: 400; }
+.f2r-hero h1 { font-weight: 400; letter-spacing: -.01em; line-height: 1.18; font-size: clamp(2.3rem, 5.6vw, 4.2rem); }
+.f2r-section h2, .f2r-proof h2, .f2r-tech h2, .f2r-manual h2 { letter-spacing: -.01em; }
+.f2r-hero .f2r-hero-lead { font-size: clamp(1.1rem, 2.3vw, 1.3rem); }
+.f2r-stage-talk p { font-size: 15px; }
+.f2r-stage-talk .codi b { font-size: 13px; }
+.f2r-status dd { font-size: 30px; line-height: 1.1; }
+.f2r-status dt { font-size: 13px; }
+.f2r-hero-seven img { left: auto; right: -40px; top: -30px; transform: none; width: min(300px, 40vw); opacity: .07; }
+.f2r-stage::before { width: 440px; height: 440px; background: radial-gradient(closest-side, rgba(242, 184, 102, .22), rgba(217, 242, 228, .35) 60%, transparent); }
+@media (max-width: 860px) { .f2r-hero-seven img { width: 200px; right: -50px; top: -20px; } }
+
+/* ===== 2026-12-03 첫 화면 「살아 있는 코디」: 코디 앱을 연 화면 그대로, 코디가 몸짓을 바꾸며 일한다 ===== */
+.f2r-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); align-items: center; justify-items: stretch; text-align: left; gap: clamp(1.5rem, 4vw, 4rem); padding-block: clamp(1.5rem, 5vw, 4rem); }
+.f2r-hero-copy { order: 0; }
+.f2r-hero-copy p { margin-inline: 0; }
+.f2r-hero .f2r-actions { justify-content: flex-start; }
+.codi-live { order: 1; display: grid; gap: 12px; }
+.codi-live-tasks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.codi-live-tasks button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--paper-line); background: #fff; color: var(--paper-ink); font: 400 16px/1 var(--font-round); cursor: pointer; }
+.codi-live-tasks button[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: #fff; }
+.codi-live-tasks button:focus-visible, .codi-live-approve:focus-visible { outline: 3px solid var(--paper-holo); outline-offset: 2px; }
+.codi-live-app { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; min-height: 560px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px var(--paper-line), 0 24px 60px rgba(25, 43, 38, .12); overflow: hidden; }
+.codi-live-bar { display: flex; align-items: center; height: 48px; padding: 0 20px; border-bottom: 1px solid var(--paper-line); font-family: var(--font-round); }
+.codi-live-bar b { font-weight: 400; }
+.codi-live-stage { display: grid; justify-items: center; padding: 16px 16px 4px; }
+.f2r-hero .codi-live-pose { width: min(240px, 60vw); max-width: none; height: auto; filter: none; transition: transform .25s ease; }
+.codi-live[data-pose="result"] .codi-live-pose { transform: translateY(-6px); }
+.codi-live-state { margin: 6px 0 0; }
+.codi-live-state span { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--bubble-codi); color: var(--action); font: 400 15px/1.4 var(--font-round); }
+.codi-live[data-pose="result"] .codi-live-state span { background: var(--action); color: #fff; }
+.codi-live-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 8px 16px 12px; min-height: 150px; }
+.codi-live-say { align-self: flex-end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: var(--paper-200); color: var(--paper-ink); font-size: 15px; line-height: 1.45; animation: codi-pop .3s ease both; }
+.codi-live-say.is-voice span::before { content: ""; display: inline-block; width: 22px; height: 10px; margin-right: 6px; vertical-align: -1px; background: repeating-linear-gradient(90deg, var(--action) 0 2px, transparent 2px 4px); }
+.codi-live-say.is-photo span::before { content: ""; display: inline-block; width: 16px; height: 20px; margin-right: 8px; vertical-align: -4px; border-radius: 3px; background: linear-gradient(#cfc6ae 0 0) 3px 5px / 10px 2px no-repeat, linear-gradient(#cfc6ae 0 0) 3px 10px / 8px 2px no-repeat, #f6f2e8; box-shadow: inset 0 0 0 1px #e1d9c4; }
+.codi-live-draft { align-self: flex-start; max-width: 92%; padding: 12px 14px; border-radius: 18px 18px 18px 4px; background: var(--bubble-codi); color: var(--bubble-ink); animation: codi-pop .3s ease both; }
+.codi-live-draft b { display: block; font: 400 13px/1.4 var(--font-round); color: var(--action); }
+.codi-live-draft p { margin: 2px 0 0; font-size: 15px; line-height: 1.45; word-break: keep-all; }
+.codi-live-ask { color: #3f544a; }
+.codi-live-approve { margin-top: 10px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--action); color: #fff; font: 400 16px/1 var(--font-round); cursor: pointer; }
+.codi-live-approve:hover { background: var(--action-hover); }
+.codi-live-done { color: var(--action) !important; font-family: var(--font-round); }
+.codi-live-done::before { content: "✓ "; }
+.codi-live-input { display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 0 14px; height: 48px; border-radius: 999px; background: var(--paper-000); box-shadow: inset 0 0 0 1px var(--paper-line); color: #6b7c75; font-size: 15px; }
+.codi-live-input i { font-style: normal; color: var(--paper-ink); }
+.codi-live-input span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codi-live-input .mic { width: 12px; height: 18px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--action); }
+@keyframes codi-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .codi-live-say, .codi-live-draft { animation: none; } .f2r-hero .codi-live-pose { transition: none; } }
+@media (max-width: 860px) {
+  .f2r-hero-grid { grid-template-columns: 1fr; text-align: center; }
+  .f2r-hero-copy p { margin-inline: auto; }
+  .f2r-hero .f2r-actions { justify-content: center; }
+  .codi-live { width: 100%; max-width: 440px; justify-self: center; }
+  .codi-live-app { min-height: 520px; }
+}
+@media (max-width: 360px) { .codi-live-tasks button { padding: 0 12px; font-size: 15px; } .f2r-hero .codi-live-pose { width: 200px; } }

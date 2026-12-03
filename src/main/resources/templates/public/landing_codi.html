@@ -60,11 +60,14 @@
   }
   </script>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
-  <!-- F2R 코디 디자인 시스템 글꼴(Pretendard 하나, 2026-12-03 원장 선택 시안 C2) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <!-- 2026-12-03 원장 지시(글꼴이 식상하고 코디와 안 맞음): 제목·숫자는 둥근 주아, 본문은 부드러운 고운돋움 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&amp;family=Gowun+Dodum&amp;display=swap">
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261203-c2">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
+  <script defer src="/js/f2r_home_codi_live.js?v=20261203-1"></script>
   <script defer src="/js/home_gate.js?v=20261125-3"></script>
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
 </head>
@@ -96,30 +99,43 @@
       </div>
     </section>
 
-    <!-- 2026-12-03 원장 선택 시안 C2(F2R 코디 디자인 시스템): 첫 화면 주인공은 새싹 코디. 한가운데 크게, 어떤 요소에도 가려지지 않게.
+    <!-- 2026-12-03 사업계획서 기준 문구: 코디는 「내 일을 아는 AI 비서」(업종을 배우는 엔진), 첫 제품이 학원·교습소·공부방. 학원 전용이 아님.
+         2026-12-03 원장 선택 시안 C2(F2R 코디 디자인 시스템): 첫 화면 주인공은 새싹 코디. 한가운데 크게, 어떤 요소에도 가려지지 않게.
          세븐(청록 홀로그램)은 뒤 배경으로만, 말풍선·상태창은 코디 양옆 보조. 상태창 숫자는 아래 실증 구역의 실제 기록과 같다. -->
     <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
       <div class="f2r-hero-seven" aria-hidden="true"><img src="/img/agents/seven/portrait-20261029.png" alt="" width="280" height="346"></div>
       <div class="f2r-shell f2r-hero-grid">
-        <div class="f2r-stage">
-          <div class="f2r-stage-talk" aria-label="코디에게 말하는 장면">
-            <p class="me">오늘 중2 채점한 거 정리해 줘</p>
-            <p class="codi"><b>F2R 코디</b>20쪽 135문항 채점 끝났어요. 학생부에 넣을까요?</p>
+        <!-- 2026-12-03 원장 지시: 이미지+글이 아니라 「코디를 열어 쓰는 느낌」. 일을 고르면 코디가 몸짓을 바꾸며 일하고 초안을 띄운다(f2r_home_codi_live.js). -->
+        <div class="codi-live" data-codi-live data-pose="idle">
+          <div class="codi-live-tasks" role="group" aria-label="코디에게 맡길 일 고르기">
+            <button type="button" data-codi-scene="attend" aria-pressed="true">출결</button>
+            <button type="button" data-codi-scene="grade" aria-pressed="false">사진 채점</button>
+            <button type="button" data-codi-scene="notice" aria-pressed="false">학부모 안내</button>
+            <button type="button" data-codi-scene="ledger" aria-pressed="false">장부</button>
           </div>
-          <img class="f2r-stage-codi" src="/img/agents/codi/phone-loop.webp" alt="F2R 코디" width="256" height="256">
-          <div class="f2r-status" aria-label="코디 상태창, 실제 기록">
-            <p class="f2r-status-title">코디 상태창 · 실제 기록</p>
-            <dl>
-              <div><dt>사진 채점</dt><dd>2<small>분</small></dd></div>
-              <div><dt>예상문제 적중</dt><dd>93~97<small>%</small></dd></div>
-              <div><dt>맞춤 문제지</dt><dd>5<small>분</small></dd></div>
-            </dl>
+          <div class="codi-live-app">
+            <div class="codi-live-bar"><b>F2R 코디</b></div>
+            <div class="codi-live-stage">
+              <img class="f2r-stage-codi codi-live-pose" data-codi-pose src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="512" height="512">
+              <p class="codi-live-state" aria-live="polite"><span data-codi-state>대기</span></p>
+            </div>
+            <div class="codi-live-chat">
+              <p class="codi-live-say" data-codi-say hidden><span></span></p>
+              <div class="codi-live-draft" data-codi-draft hidden>
+                <b>F2R 코디</b>
+                <p data-codi-draft-text></p>
+                <p class="codi-live-ask" data-codi-ask></p>
+                <button type="button" class="codi-live-approve" data-codi-approve>승인</button>
+                <p class="codi-live-done" data-codi-done hidden></p>
+              </div>
+            </div>
+            <div class="codi-live-input" aria-hidden="true"><i>＋</i><span data-codi-input>메시지</span><i class="mic"></i></div>
           </div>
         </div>
         <div class="f2r-hero-copy">
-          <p class="f2r-label">F2R AI 코디 · 학원 전용 AI 비서</p>
-          <h1 id="hero-title">학원 업무는<br>F2R 코디에게 말로</h1>
-          <p class="f2r-hero-lead">휴대폰에 말하고 사진만 찍으세요.<br>코디가 처리하고, 원장님은 승인만 하면 됩니다.</p>
+          <p class="f2r-label">내 일을 아는 AI 비서</p>
+          <h1 id="hero-title">말 한마디면<br>F2R 코디가 합니다</h1>
+          <p class="f2r-hero-lead">흩어진 업무를 코디가 처리하고, 나는 승인만.<br>첫 시작은 학원·교습소·공부방입니다.</p>
           <div class="f2r-actions">
             <a class="f2r-button" href="/codi/consult">코디로 상담하기</a>
             <a class="f2r-button secondary" href="#proof">실증 보기</a>
