@@ -22,19 +22,39 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 홈 템플릿 when 첫 화면을 보면 then 코디 앱 화면(일 고르기·코디 몸짓·초안·승인)이 제목보다 먼저 있고, 세븐은 장식(aria-hidden) 배경이며 「예시」라는 말이 없다")
-  void givenHome_whenHeroRead_thenLiveCodiComesFirst() throws IOException {
+  @DisplayName("given 홈 템플릿 when 첫 칸을 보면 then 소개 영상이 먼저 있고(지우지 않음) 같은 칸에 코디 켜기·코디 앱(상태창·퀘스트·코디·말 칩·쇼츠 칸)이 있으며, 세븐은 장식(aria-hidden) 배경이다")
+  void givenHome_whenIntroRead_thenVideoThenCodiApp() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
-    String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
+    String intro = html.substring(html.indexOf("id=\"intro\""), html.indexOf("id=\"coordinator\""));
     String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"students\""));
     // then
-    assertThat(hero.indexOf("data-codi-live")).isPositive().isLessThan(hero.indexOf("id=\"hero-title\""));
-    assertThat(hero).contains("data-codi-pose", "alt=\"F2R 코디\"", "data-codi-draft", "data-codi-approve>승인</button>",
+    assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
+    assertThat(intro).contains("data-gate-playlist=\"codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
+        "data-codi-on hidden>코디 켜기</a>", "data-codi-back>소개 영상 다시 보기</button>", "상태창 · 원장님", "학원장 Lv.1",
+        "원장님, 오늘 퀘스트 3개 있어요", "data-codi-say=\"attend\">김민수 출석", "data-codi-say=\"grade\">채점해 줘",
+        "data-codi-say=\"tuition\">12월 수강료 안 낸 학생?", "data-codi-player", "data-codi-next hidden>다음 퀘스트",
+        "<b>레벨업! 학원장 Lv.2</b>", "href=\"/codi/consult\"", "alt=\"F2R 코디\"",
         "<div class=\"f2r-hero-seven\" aria-hidden=\"true\">");
     assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd>93~97<small>%</small></dd>", "<dd>5<small>분</small></dd>");
     assertThat(html).doesNotContain("예시");
+  }
+
+  @Test
+  @DisplayName("given 쇼츠 1·2·4·8편 when 홈 템플릿을 보면 then 영상(poster·mp4, preload none)으로 연결되고 모든 칸 머리는 「퀘스트 N · 기능」이다")
+  void givenShorts_whenRead_thenQuestHeadersAndVideos() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when / then
+    for (String[] v : new String[][] {{"1", "ep01-attend"}, {"2", "ep02-photo-grading"}, {"4", "ep04-naesin-jikbo"}, {"8", "ep08-tuition"}}) {
+      String card = html.substring(html.indexOf("id=\"short-" + v[0] + "\""));
+      card = card.substring(0, card.indexOf("</article>"));
+      assertThat(card).contains("preload=\"none\" poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
+          .doesNotContain("data-scene");
+      assertThat(getClass().getResource("/static/video/shorts/" + v[1] + ".mp4")).as(v[1]).isNotNull();
+    }
+    assertThat(html).contains("<span>퀘스트 1 · 출결</span>", "<span>퀘스트 13 · ");
   }
 
   @Test
@@ -46,7 +66,8 @@ class LandingCodiHeroTemplateContractTest {
     // when / then
     assertThat(css).contains("--bg-000: #0b1418", "--holo: #3fe0d0", "--action: #1a7a6a", "--lamp: #f2b866",
         ".f2r-hero-seven { position: absolute; inset: 0; z-index: 0;",
-        "--paper-000: #fafbf7", ".f2r-header { background: #fff;", ".f2r-proof { background: var(--paper-200);");
+        "--paper-000: #fafbf7", ".f2r-header { background: #fff;", ".f2r-proof { background: var(--paper-200);",
+        "[data-codi-gate][data-codi-mode=\"video\"] .codi-phone { display: none; }");
     assertThat(html).contains("https://fonts.googleapis.com/css2?family=Jua&amp;family=Gowun+Dodum&amp;display=swap");
     assertThat(css).contains("--font-round: \"Jua\"", "--font-soft: \"Gowun Dodum\"");
   }
@@ -59,6 +80,7 @@ class LandingCodiHeroTemplateContractTest {
     // when
     String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
     // then
-    assertThat(hero).contains("내 일을 아는 AI 비서", "첫 시작은 학원·교습소·공부방입니다").doesNotContain("학원 전용");
+    assertThat(hero).contains("내 일을 아는 AI 비서", "클로드·AWS와 함께 진화하며, 여러 업종의 맥락에서 일을 돕는 비서", "첫 시작은 학원·교습소·공부방입니다")
+        .doesNotContain("학원 전용", "뮤즈", "피클");
   }
 }
