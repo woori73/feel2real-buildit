@@ -757,7 +757,7 @@ class AdmissionsChatServicePolicyTest {
 
         // then: 전부 '수집 안 함'으로 단정하지 않고, 근거에 있으면 그 자료로 답하게 한다
         assertThat(notes).contains("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고")
-                .contains("수집한 서울·수도권 주요 대학 외 대학")
+                .contains("위 35개 대학 외 대학")
                 .doesNotContain("이 상담에 아직 수집하지 않은 자료: 대학별 2028학년도 시행계획 세부");
     }
 
