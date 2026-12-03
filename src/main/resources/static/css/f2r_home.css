@@ -300,3 +300,7 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
 
 /* 320px 휴대폰: 바닥글 사업자 정보 줄이 화면 밖으로 7px 나가던 것(기존 문제)을 홈에서 줄바꿈 */
 @media (max-width: 360px) { .public-footer .footer-biz-item { white-space: normal; margin-right: 12px; } }
+/* 2026-12-03 원장 지시: 첫 화면 글은 제목 + 한 문장 + 버튼만 */
+.f2r-hero .f2r-hero-lead { margin: 14px auto 22px; max-width: 36ch; font-size: clamp(1.05rem, 2.2vw, 1.25rem); line-height: 1.6; color: #3f544a; word-break: keep-all; }
+.f2r-tech .f2r-engine-note { margin: 0 0 1.25rem; color: var(--paper-ink); }
+.f2r-tech .f2r-engine-note small { color: #4a5f58; }
