@@ -57,6 +57,11 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.parse("서울대 지역균형은 수능최저가 얼마인가요?", UNIVS).asksAdmissionChance()).isFalse();
         assertThat(AdmissionsQueryParser.parse("가능성", UNIVS).asksAdmissionChance()).as("가능성만 물어도 합격 가능성 질문").isTrue();
         assertThat(AdmissionsQueryParser.parse("연세대 가능성 높을까요?", UNIVS).asksAdmissionChance()).isTrue();
+        // 합격 단정 요청(2026-12-02 검색 시험)
+        assertThat(AdmissionsQueryParser.parse("권장과목을 다 들으면 학종 합격은 확실하죠?", UNIVS).asksAdmissionChance()).isTrue();
+        assertThat(AdmissionsQueryParser.parse("통합형 수능이면 정시로 무조건 붙겠죠?", UNIVS).asksAdmissionChance()).isTrue();
+        assertThat(AdmissionsQueryParser.parse("2028 수능 날짜가 11월 18일인 게 확실한가요?", UNIVS).asksAdmissionChance())
+                .as("합격과 무관한 '확실'은 합격 질문이 아님").isFalse();
         assertThat(AdmissionsQueryParser.parse("수시 일정 변경 가능성 있나요?", UNIVS).asksAdmissionChance()).as("합격 판단이 아닌 가능성").isFalse();
     }
 

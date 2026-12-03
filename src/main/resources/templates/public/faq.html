@@ -53,6 +53,14 @@
     },
     {
       "@type": "Question",
+      "name": "수강료는 얼마인가요?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "중등 월 55만원(주 2회), 고등 월 58만원(주 2회)입니다. 반 구성과 수업 요일·시간은 010-8507-1453으로 문의해 주세요."
+      }
+    },
+    {
+      "@type": "Question",
       "name": "학원 운영 대시보드는 무엇인가요?",
       "acceptedAnswer": {
         "@type": "Answer",
@@ -136,6 +144,13 @@
   </details>
 
   <details class="faq-item">
+    <summary>수강료는 얼마인가요?</summary>
+    <div class="faq-answer">
+      <p>중등 월 55만원(주 2회), 고등 월 58만원(주 2회)입니다. 반 구성과 수업 요일·시간은 010-8507-1453으로 문의해 주세요.</p>
+    </div>
+  </details>
+
+  <details class="faq-item">
     <summary>학원 운영 대시보드는 무엇인가요?</summary>
     <div class="faq-answer">
       <p>학생·출결·상담 관리, 장부, 학원 홈페이지를 한곳에서 운영하는 학원용 대시보드입니다. 원장과 강사가 함께 사용할 수 있습니다.</p>
@@ -164,6 +179,7 @@
   </details>
 </div>
 <style>.seller-details .seller-row{display:flex;flex-wrap:wrap;gap:0 14px}</style>
+<div style="max-width:900px;margin:24px auto 8px;padding:0 20px;font-size:13px;line-height:1.8;color:#5b6472"><th:block th:replace="~{fragments/_public_footer :: academyInfo}"></th:block></div>
 <footer style="max-width:900px;margin:0 auto 32px;padding:0 20px;font-size:13px;line-height:1.8;color:#5b6472" th:insert="~{fragments/_public_footer :: examSellerDetails}"></footer>
 </th:block>
 </body>

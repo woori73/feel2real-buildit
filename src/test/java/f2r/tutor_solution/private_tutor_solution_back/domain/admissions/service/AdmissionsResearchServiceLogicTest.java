@@ -223,4 +223,74 @@ class AdmissionsResearchServiceLogicTest {
         // then
         assertEquals(1L, out.get(0).getKnowledgeId());
     }
+
+    @Test
+    @DisplayName("given 숫자가 든 낱말 when 조사를 떼면 then 한글 뒤 조사만 떼고 학년도의 '도'는 남긴다")
+    void stripParticle_digitTokens() {
+        // given / when / then
+        assertEquals("5등급제", AdmissionsResearchService.stripParticle("5등급제는"));
+        assertEquals("2027학년도", AdmissionsResearchService.stripParticle("2027학년도"));
+        assertEquals("고3은", AdmissionsResearchService.stripParticle("고3은"), "숫자 바로 뒤 글자는 조사로 보지 않음");
+    }
+
+    @Test
+    @DisplayName("given 대학별 2028 시행계획(official:U…) when 대학 없는 제도 질문 then 제도 항목(official:R…)만 앞으로 온다")
+    void universityPlanItemsAreNotNationalPolicy() {
+        // given: 대학별 5등급 반영 방법 2건이 먼저, 교육부 5등급제 항목이 셋째
+        List<AdmissionsKnowledgeItem> ranked = List.of(
+                item(1, "가천대학교 2028학년도 5등급 내신 반영 방법", "official:U2028-GACHON-GRADE-CONVERSION"),
+                item(2, "경기대학교 2028학년도 5등급 내신 반영 방법", "official:U2028-KGU-GRADE-CONVERSION"),
+                item(3, "2028학년도 대입 개편 — 고교 내신 5등급제", "official:R2028-NAESIN"));
+        Map<Long, Double> like = Map.of(1L, 3.0, 2L, 3.0, 3L, 2.0);
+
+        // when
+        List<AdmissionsKnowledgeItem> out = AdmissionsResearchService.policyFirst(ranked, like, false, 8);
+
+        // then
+        assertEquals(3L, out.get(0).getKnowledgeId());
+        assertFalse(AdmissionsResearchService.isNationalPolicy(ranked.get(0)));
+        assertTrue(AdmissionsResearchService.isNationalPolicy(ranked.get(2)));
+    }
+
+    @Test
+    @DisplayName("given 400자 밖에 질문과 맞는 문장 when 발췌하면 then 첫 문장과 그 문장이 들어간다")
+    void relevantExcerpt_keepsMatchingSentence() {
+        // given: 앞에 긴 통계 문장들, 맨 끝에 '지원자격' 문장
+        String filler = "전체 1,030개 모집단위 중 567개가 권장과목을 내놓았다. ".repeat(10);
+        String content = "메가스터디교육이 분석한 결과 상위 20개 대학 가운데 15곳이 권장과목을 발표했다. " + filler
+                + "권장과목은 지원자격이 아니지만 학생부 평가에서 쓰인다.";
+
+        // when
+        String ex = AdmissionsResearchService.relevantExcerpt(content, List.of("권장과목", "지원자격", "학과"), 400);
+
+        // then
+        assertTrue(ex.startsWith("메가스터디교육이 분석한 결과"));
+        assertTrue(ex.contains("지원자격이 아니지만"));
+        assertTrue(ex.length() <= 420);
+    }
+
+    @Test
+    @DisplayName("given 400자 이하 본문 when 발췌하면 then 그대로 둔다")
+    void relevantExcerpt_shortContentUnchanged() {
+        // given / when / then
+        assertEquals("짧은 본문이다.", AdmissionsResearchService.relevantExcerpt("짧은 본문이다.", List.of("본문"), 400));
+    }
+
+    @Test
+    @DisplayName("given 대학 원문 자료 when 대학을 말하지 않은 질문이면 then 근거에서 빼고, 그 대학을 말하면 넣는다")
+    void materialAllowed_universityMaterialOnlyWhenNamed() {
+        // given
+        var yonsei = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsUniversity.builder()
+                .universityId(7L).build();
+        var plan = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsOfficialMaterial.builder()
+                .title("2028학년도 연세대학교 서울캠퍼스 입학전형 시행계획").university(yonsei).build();
+        var national = f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsOfficialMaterial.builder()
+                .title("2028학년도 대학입학전형 시행계획(대교협)").build();
+
+        // when / then
+        assertFalse(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of()), "대학 없는 질문엔 대학 원문 제외");
+        assertTrue(AdmissionsResearchService.materialAllowed(national, java.util.Set.of()), "대학에 묶이지 않은 자료는 유지");
+        assertTrue(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(7L)), "연세대를 말하면 연세대 원문 포함");
+        assertFalse(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(9L)), "다른 대학을 말하면 제외");
+    }
 }

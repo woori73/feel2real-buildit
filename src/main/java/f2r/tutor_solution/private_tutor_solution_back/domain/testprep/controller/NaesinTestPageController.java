@@ -77,7 +77,9 @@ public class NaesinTestPageController {
     model.addAttribute("canonical", "https://feel2real.co.kr/naesintest/school/" + slug);
     model.addAttribute("school", school);
     model.addAttribute("roundCount", mine.size());
-    model.addAttribute("groups", group(mine));
+    List<Group> groups = group(mine);
+    model.addAttribute("groups", groups);
+    model.addAttribute("jsonLd", schoolJsonLd(school, mine.size(), groups));
     return "naesintest/home";
   }
 
@@ -115,6 +117,54 @@ public class NaesinTestPageController {
     int minutes = (int) (e.questionCount() * SEC_PER_QUESTION / 60);
     return new Row(e.examCode(), round, setName, group, scope, e.questionCount(), minutes, maxPoints,
         NaesinAccessService.isOpenRound(e.examCode(), e.title()));
+  }
+
+  private static final String SITE = "https://feel2real.co.kr";
+  private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+  /**
+   * 학교별 페이지 구조화 데이터(경로·과정·자주 묻는 질문). 화면에 보이는 값(학교·학년·범위·회차·시험 시간·무료 1회)만 쓴다.
+   * 2026-12-02 SEO·AEO·GEO 점검: 학교 페이지에 스키마가 없어 검색·AI가 구조로 읽지 못하던 문제.
+   */
+  static String schoolJsonLd(School school, int rounds, List<Group> groups) {
+    String url = SITE + "/naesintest/school/" + school.slug();
+    // 묶음이 하나뿐이면(예: 덕명여중 「…기말 · Lesson 5~7 7회」) 총 회차와 같은 말이라 덧붙이지 않는다.
+    String breakdown = groups.size() < 2 ? "" : groups.stream().map(g -> g.name() + " " + g.rows().size() + "회")
+        .collect(java.util.stream.Collectors.joining(", "));
+    List<Map<String, Object>> faq = List.of(
+        qa(school.name() + " " + school.grade() + " 2학기 기말 영어 시험 범위는 어디까지인가요?",
+            "F2R 예상문제 기준으로 " + school.title() + " 2학기 기말 영어 범위는 " + school.scope()
+                + "입니다. 실제 범위는 학교 공지로 확인하세요."),
+        qa("예상문제는 몇 회분 있나요?", "총 " + rounds + "회입니다." + (breakdown.isEmpty() ? "" : " " + breakdown + "로 구성됩니다.")),
+        qa("무료로 풀 수 있나요?", "1회는 로그인한 회원 누구나 무료로 응시할 수 있습니다. 2회부터는 재원생에게 열립니다."),
+        qa("시험 시간은 얼마나 되나요?", "문항당 30초로 계산합니다. 40문항은 20분, 70문항은 35분입니다. 실제 시험처럼 풀이 중에는 해설을 볼 수 없습니다."),
+        qa("채점과 해설은 어떻게 확인하나요?", "답을 OMR 답안지나 문제 아래 번호에 표시하면 자동 저장되고, 시간이 끝나면 자동 제출됩니다. 제출하면 문항별 채점 결과와 틀린 문제 해설을 볼 수 있습니다."));
+    Map<String, Object> graph = new LinkedHashMap<>();
+    graph.put("@context", "https://schema.org");
+    graph.put("@graph", List.of(
+        Map.of("@type", "BreadcrumbList", "itemListElement", List.of(
+            crumb(1, "홈", SITE + "/"), crumb(2, "디지털 영어 기말고사", SITE + "/naesintest"), crumb(3, school.title(), url))),
+        Map.of("@type", "Course", "@id", url + "#course",
+            "name", school.title() + " 2학기 기말 영어 대비 예상문제",
+            "description", school.title() + " 2학기 기말고사 대비 영어 예상문제 " + rounds + "회. " + school.scope()
+                + " 범위. 제출하면 문항별 채점과 오답 해설을 제공합니다.",
+            "inLanguage", "ko-KR", "educationalLevel", "중학교 " + school.grade(),
+            "provider", Map.of("@type", "EducationalOrganization", "name", "F2R 영어 교습소", "url", SITE + "/"),
+            "hasCourseInstance", Map.of("@type", "CourseInstance", "courseMode", "online", "isAccessibleForFree", true)),
+        Map.of("@type", "FAQPage", "@id", url + "#faq", "mainEntity", faq)));
+    try {
+      return JSON.writeValueAsString(graph).replace("</", "<\\/");
+    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static Map<String, Object> qa(String q, String a) {
+    return Map.of("@type", "Question", "name", q, "acceptedAnswer", Map.of("@type", "Answer", "text", a));
+  }
+
+  private static Map<String, Object> crumb(int position, String name, String item) {
+    return Map.of("@type", "ListItem", "position", position, "name", name, "item", item);
   }
 
   public static List<Group> group(List<ExamListItem> exams) {

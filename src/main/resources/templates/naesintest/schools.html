@@ -7,6 +7,16 @@
   <title>디지털 영어 기말고사 · 학교 고르기 · F2R</title>
   <meta name="description" content="학교별 2학기 기말고사 대비 F2R 예상문제를 실제 시험처럼 시간을 재어 풀고, 제출하면 문항별로 채점하고 틀린 문제 해설을 보여 줍니다.">
   <link rel="canonical" th:href="${canonical}" href="https://feel2real.co.kr/naesintest">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="F2R 영어 교습소">
+  <meta property="og:title" content="디지털 영어 기말고사 · 학교 고르기 · F2R">
+  <meta property="og:description" content="학교별 2학기 기말고사 대비 F2R 예상문제를 실제 시험처럼 풀고, 제출하면 문항별 채점과 틀린 문제 해설을 봅니다.">
+  <meta property="og:url" content="https://feel2real.co.kr/naesintest">
+  <meta property="og:image" content="https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- 화면의 「자주 묻는 질문」과 같은 문항만(바꿀 때 함께 고칠 것) -->
+  <script type="application/ld+json" th:inline="none">{"@context": "https://schema.org", "@type": "FAQPage", "@id": "https://feel2real.co.kr/naesintest#faq", "mainEntity": [{"@type": "Question", "name": "시간이 끝나면 어떻게 되나요?", "acceptedAnswer": {"@type": "Answer", "text": "표시한 답으로 자동 제출되고 채점 화면으로 넘어갑니다. 답하지 않은 문항은 틀린 것으로 채점합니다."}}, {"@type": "Question", "name": "풀다가 창을 닫으면 답이 없어지나요?", "acceptedAnswer": {"@type": "Answer", "text": "표시한 답은 바로 저장됩니다. 같은 회차의 이어 풀기를 누르면 이어서 풀 수 있습니다. 시험 시간은 창을 닫아도 계속 흐릅니다."}}, {"@type": "Question", "name": "휴대폰에서도 볼 수 있나요?", "acceptedAnswer": {"@type": "Answer", "text": "됩니다. 휴대폰에서는 화면 아래 답안지 단추를 누르면 OMR 답안지가 올라옵니다."}}, {"@type": "Question", "name": "점수는 실제 학교 점수와 같나요?", "acceptedAnswer": {"@type": "Answer", "text": "아닙니다. F2R 예상문제로 연습한 점수이며, 학교 시험 배점 방식에 맞춰 매긴 참고 점수입니다."}}, {"@type": "Question", "name": "다른 학교 문제도 나오나요?", "acceptedAnswer": {"@type": "Answer", "text": "학교별 예상문제는 만드는 대로 올립니다. 준비 중인 학교는 위 표에 준비 중으로 보입니다."}}]}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&amp;family=Noto+Sans+KR:wght@400;500;700&amp;family=Noto+Serif+KR:wght@400;600;700&amp;display=swap">
@@ -89,7 +99,7 @@
         <tbody>
           <tr><td class="nt-round">로그인 전</td><td class="nt-left">학교별 회차 목록과 안내 보기</td></tr>
           <tr><td class="nt-round">로그인 회원</td><td class="nt-left">학교마다 1회를 풀고 채점 결과와 해설 보기</td></tr>
-          <tr><td class="nt-round">압구정에듀홀릭 재원생</td><td class="nt-left">전 회차 풀기·채점·해설 복습</td></tr>
+          <tr><td class="nt-round">F2R영어 재원생</td><td class="nt-left">전 회차 풀기·채점·해설 복습</td></tr>
         </tbody>
       </table>
       <p class="nt-home-foot">재원생은 학원 학생부에 등록된 이름 또는 휴대전화 번호가 네이버 로그인 정보와 같으면 전 회차가 열립니다. 열리지 않으면 학원에 알려 주세요.</p>
@@ -105,6 +115,7 @@
     </section>
 
     <p class="nt-home-foot">F2R 예상문제 연습 점수이며 실제 학교 시험 점수가 아닙니다.</p>
+    <div class="nt-home-foot" style="font-size:13px;line-height:1.8"><th:block th:replace="~{fragments/_public_footer :: academyInfo}"></th:block></div>
   </div>
 </main>
 </body>

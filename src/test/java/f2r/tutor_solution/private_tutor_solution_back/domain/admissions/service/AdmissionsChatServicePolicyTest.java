@@ -972,6 +972,77 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 9등급제를 5등급제로 바꿔 달라는 질문 when retrieve then 환산 전용 안내를 주고 합격 안내는 쓰지 않는다")
+    void retrieve_gradeConversion_dedicatedMessage() {
+        // given
+        String q = "9등급제 2.5등급이면 5등급제로는 몇 등급이에요?";
+        givenFacts(q, List.of(), Set.of(2028), false);
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.message()).isEqualTo(AdmissionsChatService.MSG_GRADE_CONVERSION).doesNotContain("합격 가능성");
+        assertThat(r.evidence()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 9등급·5등급을 함께 말해도 바꿔 달라는 말이 없으면 when 판별 then 환산 질문이 아니다")
+    void asksGradeConversion_needsConversionWord() {
+        // given / when / then
+        assertThat(AdmissionsChatService.asksGradeConversion("9등급제 2.5등급이면 5등급제로는 몇 등급이에요?")).isTrue();
+        assertThat(AdmissionsChatService.asksGradeConversion("5등급제는 고1만 적용되고 고2·고3은 9등급인가요?")).isFalse();
+        assertThat(AdmissionsChatService.asksGradeConversion("예전 9등급제에서는 1등급이 몇 %였나요?")).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 질문 주제어가 근거에 거의 없을 때 when 판별 then 근거 없음, 주제어가 맞으면 근거 있음")
+    void weakEvidence_byTopicCoverage() {
+        // given
+        Evidence schedule = fact("knowledge:1", "2028 대입 일정 — 수시 원서 2027.9.20~23", "수시 원서접수는 9월 중순이다.", 2028, null);
+        Evidence credit = fact("knowledge:2", "고교학점제 과목 구조", "공통과목·일반선택·진로선택·융합선택으로 나뉜다.", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("2028 수능 응시료는 얼마예요?", List.of("2028", "수능", "응시료"),
+                List.of(schedule), List.of())).as("응시료 자료 없음").isTrue();
+        assertThat(AdmissionsChatService.weakEvidence("2028학년도 수시 원서접수는 언제로 바뀌나요?",
+                List.of("2028학년도", "수시", "원서접수", "바뀌나요"), List.of(schedule), List.of())).isFalse();
+        assertThat(AdmissionsChatService.weakEvidence("고교학점제 과목 구조가 어떻게 돼요?", List.of("고교학점제", "과목", "구조"),
+                List.of(credit), List.of())).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 2029~2031학년도 대학별 질문 when 판별 then 근거 없음(대학별 계획 미발표)")
+    void weakEvidence_laterYearUniversity() {
+        // given
+        Evidence snu = fact("knowledge:3", "서울대학교 2028학년도 전형과 모집인원", "정시 모집인원 안내", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("2030학년도 서울대 정시 모집인원은 몇 명이에요?",
+                List.of("2030학년도", "서울대", "정시", "모집인원"), List.of(snu), List.of("서울대학교"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 근거가 질문 주제와 맞지 않을 때 when retrieve then noEvidence=true, 「F2R 자료에 아직 없습니다」, 근거 비움")
+    void retrieve_weakEvidence_returnsNoEvidence() {
+        // given
+        String q = "2028 수능 응시료는 얼마예요?";
+        Evidence e = fact("knowledge:1", "2028 대입 일정 — 수시 원서 2027.9.20~23", "수시 원서접수는 9월 중순이다.", 2028, null);
+        givenFacts(q, List.of(e), Set.of(2028), false);
+        when(research.research(eq(q), any())).thenReturn(pack(List.of()));
+        when(research.keywordsOf(q)).thenReturn(List.of("2028", "수능", "응시료"));
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.noEvidence()).isTrue();
+        assertThat(r.message()).startsWith("F2R 자료에 아직 없습니다");
+        assertThat(r.evidence()).isEmpty();
+        assertThat(r.sources()).isEmpty();
+    }
+
+    @Test
     @DisplayName("given 빈 질문 when retrieve then ok=false와 입력 안내를 준다")
     void retrieve_empty_question_fails() {
         // given

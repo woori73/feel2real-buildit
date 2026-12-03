@@ -29,7 +29,7 @@ public class AdmissionsRetrievalCheckController {
 
     public record CheckRequest(List<String> questions, Integer academicYear) {}
 
-    public record CheckResult(int index, String question, boolean ok, String message, Integer academicYear,
+    public record CheckResult(int index, String question, boolean ok, String message, boolean noEvidence, Integer academicYear,
                               String evidence, String notes, List<AdmissionsChatService.AnswerSource> sources) {}
 
     @PostMapping("/retrieval-check")
@@ -42,7 +42,7 @@ public class AdmissionsRetrievalCheckController {
         for (int i = 0; i < questions.size(); i++) {
             String q = questions.get(i);
             AdmissionsChatService.Retrieval r = chatService.retrieve(q, request.academicYear());
-            results.add(new CheckResult(i, q, r.ok(), r.message(), r.academicYear(), r.evidence(), r.notes(), r.sources()));
+            results.add(new CheckResult(i, q, r.ok(), r.message(), r.noEvidence(), r.academicYear(), r.evidence(), r.notes(), r.sources()));
         }
         return ResponseEntity.ok(Map.of("count", results.size(), "results", results));
     }

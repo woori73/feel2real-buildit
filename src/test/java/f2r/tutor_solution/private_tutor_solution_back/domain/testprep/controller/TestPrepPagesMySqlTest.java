@@ -158,7 +158,13 @@ class TestPrepPagesMySqlTest {
     assertThat(s.getResponse().getStatus()).isEqualTo(200);
     String singu = s.getResponse().getContentAsString();
     assertThat(singu.split("data-exam=\"TP-NAESIN-SGM2-2602-R", -1)).hasSize(13); // 신구중2 Lesson 7 1~5회 · Lesson 8 6~10회(V1120) · 종합 Final 11회(V1121)·12회(V1136)
-    assertThat(singu).contains("신구중학교", "Lesson 7", "Lesson 8", "Lesson 7·8 종합 Final").doesNotContain("준비하고 있습니다", "id=\"shorts\"");
+    assertThat(singu).contains("신구중학교", "Lesson 7", "Lesson 8", "Lesson 7·8 종합 Final").doesNotContain("준비하고 있습니다", "/video/naesin-apm2-");
+    // 신구중2 직보 AI 인강 2편(2026-12-03): 7과 call A B · 8과 현재완료
+    assertThat(singu).contains("id=\"shorts\"", "/video/naesin-sgm2-l7-call-ab-r1.mp4", "/video/naesin-sgm2-l8-present-perfect-r1.mp4");
+    for (String file : new String[] {"l7-call-ab-r1", "l8-present-perfect-r1"}) {
+      assertThat(getClass().getResource("/static/video/naesin-sgm2-" + file + ".mp4")).as(file).isNotNull();
+      assertThat(getClass().getResource("/static/video/naesin-sgm2-" + file + ".jpg")).as(file).isNotNull();
+    }
     MvcResult m1 = mockMvc.perform(get("/naesintest/school/apgujeong-m1").accept(MediaType.TEXT_HTML)).andReturn();
     assertThat(m1.getResponse().getStatus()).isEqualTo(200);
     String apm1 = m1.getResponse().getContentAsString();

@@ -86,6 +86,20 @@ class McpAdmissionsSearchTest {
   }
 
   @Test
+  @DisplayName("given 근거 없음 검색 결과 when 결과 변환 then noEvidence=true와 안내만 있다")
+  void noEvidenceFlagIsExposed() {
+    // given
+    var retrieval = new Retrieval(true, "F2R 자료에 아직 없습니다.", 2028, "", "", List.of(), "규칙", true);
+
+    // when
+    var result = McpGateway.admissionsResult(retrieval);
+
+    // then
+    assertThat(result).containsEntry("noEvidence", true).containsEntry("message", "F2R 자료에 아직 없습니다.")
+        .doesNotContainKey("evidence");
+  }
+
+  @Test
   @DisplayName("given 합격 판단 요청처럼 안내로 답할 질문 when 결과 변환 then message만 있고 근거는 없다")
   void refusalBecomesMessage() {
     // given
