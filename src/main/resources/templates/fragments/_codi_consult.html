@@ -4,9 +4,8 @@
 <aside class="codi-consult" th:fragment="callout(requestExam)">
   <h2 th:text="${requestExam ? '기출 맞춤 예상문제 의뢰 → F2R 코디' : '코디로 상담하기'}">코디로 상담하기</h2>
   <p th:if="${requestExam}">학교, 학년, 시험 범위를 말하면 F2R 코디가 필요한 자료와 제작 절차를 안내합니다.</p>
-  <p>Claude 앱의 커넥터에서 <strong>F2R 코디</strong>를 추가하고 F2R 계정으로 연결하세요.</p>
+  <p>Claude 앱의 커넥터에서 <strong>F2R 코디</strong>를 추가하고 F2R 계정으로 연결하세요. 커넥터 주소: <code>https://feel2real.co.kr/mcp</code></p>
   <a th:unless="${consultPage == true}" href="/codi/consult">코디로 상담하기</a>
-  <a href="/mcp/connections">내 커넥터 연결 확인</a>
 </aside>
 </body>
 </html>
