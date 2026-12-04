@@ -33,7 +33,7 @@ class LandingCodiHeroTemplateContractTest {
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
     assertThat(intro).contains(
-        "data-gate-playlist=\"/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
+        "data-gate-playlist=\"/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
         "data-codi-on hidden>코디 켜기</a>", "data-codi-back>소개 영상 다시 보기</button>", "상태창 · 원장님", "학원장 Lv.1",
         "원장님, 오늘 퀘스트 3개 있어요", "data-codi-say=\"attend\">김민수 출석", "data-codi-say=\"grade\">채점해 줘",
         "data-codi-say=\"tuition\">12월 수강료 안 낸 학생?", "data-codi-player", "data-codi-next hidden>다음 퀘스트",
@@ -45,12 +45,15 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 쇼츠 1·2·4·8편 when 홈 템플릿을 보면 then 영상(poster·mp4, preload none)으로 연결되고 모든 칸 머리는 「퀘스트 N · 기능」이다")
+  @DisplayName("given 쇼츠 1~13편 when 홈 템플릿을 보면 then 모두 영상(poster·mp4, preload none)으로 연결되고(대화 장면 없음) 모든 칸 머리는 「퀘스트 N · 기능」이다")
   void givenShorts_whenRead_thenQuestHeadersAndVideos() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when / then
-    for (String[] v : new String[][] {{"1", "ep01-attend"}, {"2", "ep02-photo-grading"}, {"4", "ep04-naesin-jikbo"}, {"8", "ep08-tuition"}}) {
+    for (String[] v : new String[][] {{"1", "ep01-attend"}, {"2", "ep02-photo-grading"}, {"3", "ep03-student-record"},
+        {"4", "ep04-naesin-jikbo"}, {"5", "ep05-testprep"}, {"6", "ep06-hit-report"}, {"7", "ep07-phone-lecture"},
+        {"8", "ep08-tuition"}, {"9", "ep09-ledger"}, {"10", "ep10-admissions"}, {"11", "ep11-parent-notice"},
+        {"12", "ep12-school-exam"}, {"13", "ep13-school-teacher"}}) {
       String card = html.substring(html.indexOf("id=\"short-" + v[0] + "\""));
       card = card.substring(0, card.indexOf("</article>"));
       assertThat(card).contains("preload=\"none\" poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
@@ -58,6 +61,26 @@ class LandingCodiHeroTemplateContractTest {
       assertThat(getClass().getResource("/static/video/shorts/" + v[1] + ".mp4")).as(v[1]).isNotNull();
     }
     assertThat(html).contains("<span>퀘스트 1 · 출결코디</span>", "<span>퀘스트 13 · 학교코디</span>");
+  }
+
+  @Test
+  @DisplayName("given 원천기술 쇼츠 7편(t0~t6) when 홈 원천기술 구역을 보면 then 쇼츠 묶음(data-codi-shorts) 안에 영상으로 순서대로 연결되고 파일이 있다")
+  void givenTechShorts_whenTechSectionRead_thenVideosInOrder() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    String[] files = {"t0-summary", "t1-dynamic-density", "t2-dimension-compute", "t3-axis-recovery", "t4-five-roles", "t5-two-channels", "t6-blueprint"};
+    // when
+    String tech = html.substring(html.indexOf("id=\"tech\""), html.indexOf("id=\"proof\""));
+    // then
+    assertThat(tech).contains("data-codi-shorts");
+    int last = -1;
+    for (String f : files) {
+      int at = tech.indexOf("poster=\"/video/shorts/" + f + ".jpg\"");
+      assertThat(at).as(f).isGreaterThan(last);
+      assertThat(tech).contains("src=\"/video/shorts/" + f + ".mp4\"");
+      assertThat(getClass().getResource("/static/video/shorts/" + f + ".mp4")).as(f).isNotNull();
+      last = at;
+    }
   }
 
   @Test

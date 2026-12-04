@@ -1,8 +1,9 @@
 // 홈 「코디 사용 설명서」 쇼츠 칸: 화면에 보이는 칸만 대화 장면을 한 줄씩 재생하고 반복한다.
 // 영상 칸(data-short-video)은 보일 때만 재생. 움직임 줄이기 설정이면 장면을 한 번에 다 보여 준다.
 (function () {
-  var root = document.querySelector('[data-codi-shorts]');
-  if (!root) return;
+  // 쇼츠 묶음이 여러 개(사용 설명서·원천기술)여도 모든 칸을 같은 규칙으로 돌린다
+  var cards = document.querySelectorAll('[data-codi-shorts] .f2r-short');
+  if (!cards.length) return;
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -66,7 +67,6 @@
     };
   }
 
-  var cards = root.querySelectorAll('.f2r-short');
   var handlers = new Map();
   cards.forEach(function (card) {
     handlers.set(card, card.hasAttribute('data-scene') ? setupScene(card) : setupVideo(card));
