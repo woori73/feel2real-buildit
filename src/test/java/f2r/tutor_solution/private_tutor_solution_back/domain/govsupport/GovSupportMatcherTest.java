@@ -24,10 +24,10 @@ class GovSupportMatcherTest {
 
     // then
     assertThat(academy).containsExactly("소상공인", "자영업", "교육서비스", "학원", "교습소", "경영안정", "바우처", "판로",
-        "디지털 전환", "스마트상점", "고용", "서울");
+        "디지털 전환", "스마트상점", "고용", "서울", "혁신 소상공인", "스마트서비스");
     assertThat(startup).containsExactly("창업", "예비창업", "초기창업", "스타트업", "AI", "인공지능", "에듀테크", "SW", "데이터",
         "바우처", "R&D", "클라우드", "AI바우처", "AI 바우처", "데이터바우처", "데이터 바우처", "클라우드 바우처",
-        "AI 통합 바우처", "AX", "원스톱 바우처", "모두의 창업", "공급기업");
+        "AI 통합 바우처", "AX", "원스톱 바우처", "모두의 창업", "공급기업", "희망리턴", "재기사업화", "재창업", "TIPS", "POOL");
     assertThat(GovSupportMatcher.EXCLUDE).contains("농업", "어업");
   }
 
@@ -158,5 +158,49 @@ class GovSupportMatcherTest {
 
     // then
     assertThat(match.profiles()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 희망리턴패키지 재기사업화 공고 when 매칭 then STARTUP이고 희망리턴·재기사업화·재창업 키워드가 잡힌다")
+  void givenHopeReturnRestart_whenMatch_thenStartup() {
+    // given
+    var n = notice("2027년 희망리턴패키지 재기사업화(재창업) 지원사업 공고", "중소벤처기업부", "폐업(예정) 소상공인", null, null);
+
+    // when
+    var match = GovSupportMatcher.match(n);
+
+    // then
+    assertThat(match.profiles()).contains(GovSupportMatcher.STARTUP, GovSupportMatcher.ACADEMY);
+    assertThat(match.keywords()).contains("희망리턴", "재기사업화", "재창업", "소상공인");
+  }
+
+  @Test
+  @DisplayName("given 혁신 소상공인 AI 활용·스마트서비스 공고 when 매칭 then ACADEMY 키워드로 잡힌다")
+  void givenInnovativeSmallBizAi_whenMatch_thenAcademy() {
+    // given
+    var n = notice("혁신 소상공인 AI 활용 지원 및 스마트서비스 보급", "소상공인시장진흥공단", null, null, null);
+
+    // when
+    var match = GovSupportMatcher.match(n);
+
+    // then
+    assertThat(match.profiles()).contains(GovSupportMatcher.ACADEMY);
+    assertThat(match.keywords()).contains("혁신 소상공인", "스마트서비스");
+  }
+
+  @Test
+  @DisplayName("given TIPS·기술창업 POOL 공고 when 매칭 then STARTUP이고 영문 키워드는 단어 단위로만 잡힌다")
+  void givenTipsPool_whenMatch_thenStartupWordBoundary() {
+    // given
+    var hit = notice("TIPS 운영사 추천 기술창업 POOL 등록 안내", "중소벤처기업부", null, null, null);
+    var miss = notice("SPOOLER 장비 TIPSY 안내", "중소벤처기업부", null, null, null);
+
+    // when
+    var hitMatch = GovSupportMatcher.match(hit);
+    var missMatch = GovSupportMatcher.match(miss);
+
+    // then
+    assertThat(hitMatch.keywords()).contains("TIPS", "POOL");
+    assertThat(missMatch.keywords()).doesNotContain("TIPS", "POOL");
   }
 }

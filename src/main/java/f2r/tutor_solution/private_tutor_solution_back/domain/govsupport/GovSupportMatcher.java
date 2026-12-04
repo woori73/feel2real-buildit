@@ -41,10 +41,10 @@ public final class GovSupportMatcher {
   private static Map<String, List<String>> includeKeywords() {
     Map<String, List<String>> map = new LinkedHashMap<>();
     map.put(ACADEMY, List.of("소상공인", "자영업", "교육서비스", "학원", "교습소", "경영안정", "바우처", "판로",
-        "디지털 전환", "스마트상점", "고용", "서울"));
+        "디지털 전환", "스마트상점", "고용", "서울", "혁신 소상공인", "스마트서비스"));
     map.put(STARTUP, List.of("창업", "예비창업", "초기창업", "스타트업", "AI", "인공지능", "에듀테크", "SW", "데이터",
         "바우처", "R&D", "클라우드", "AI바우처", "AI 바우처", "데이터바우처", "데이터 바우처", "클라우드 바우처",
-        "AI 통합 바우처", "AX", "원스톱 바우처", "모두의 창업", "공급기업"));
+        "AI 통합 바우처", "AX", "원스톱 바우처", "모두의 창업", "공급기업", "희망리턴", "재기사업화", "재창업", "TIPS", "POOL"));
     return java.util.Collections.unmodifiableMap(map);
   }
 
