@@ -36,6 +36,13 @@ class ParseVoiceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             tf.parse_voice("Mina")
 
+    def test_given_removed_voice_when_parsed_then_error(self):
+        # given 원장이 삭제한 목소리(F2·F5·M4·M5)
+        for removed in ("F2", "F5", "M4", "M5", "F1+F5"):
+            # when / then
+            with self.assertRaises(ValueError):
+                tf.parse_voice(removed)
+
     def test_given_three_voices_when_parsed_then_error(self):
         # given 세 개 섞기
         # when / then

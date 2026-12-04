@@ -9,7 +9,7 @@
   python tts_free.py --conti conti.json --out narration.mp3 [--voice F1] [--model supertonic-2]
 
 목소리 id (콘티 `voice`):
-  - 기본 목소리: F1~F5(여성), M1~M5(남성)
+  - 기본 목소리: F1·F3·F4(여성), M1·M2·M3(남성)  ※ F2·F5·M4·M5는 원장 결정으로 삭제
   - 섞은 목소리: "F1+F3"처럼 같은 모델의 목소리 두 개를 반씩 섞는다(새 샘플 목소리)
   - 비우면 DEFAULT_VOICE
 출력: 음성 파일 + stdout에 {"out","seconds","chars","voice","model"} JSON(chars는 원가 기록용 글자 수).
@@ -22,7 +22,8 @@ import sys
 
 DEFAULT_MODEL = "supertonic-2"
 DEFAULT_VOICE = "F1"
-BASE_VOICES = tuple(f"{g}{n}" for g in "FM" for n in range(1, 6))
+# 2026-12-04 원장 결정: F2·F5·M4·M5는 쓰지 않는다(샘플 비교 후 삭제).
+BASE_VOICES = ("F1", "F3", "F4", "M1", "M2", "M3")
 MODELS = ("supertonic-2", "supertonic-3")
 
 
