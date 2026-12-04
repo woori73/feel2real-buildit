@@ -96,6 +96,32 @@ class TextbookMaterialTest(unittest.TestCase):
         self.assertNotIn('workspace_id', columns)
         self.assertIn('workspace_id', after)
 
+    def test_library_original_round_trip_and_retry(self):
+        original = b'%PDF-1.4\noriginal unit file'
+        fields = dict(
+            grade='고2', publisher='대수 · 천재', lesson='Ⅱ. 수열',
+            title='수열 단원별 문제', tags='내신위키:수학:단원별 문제',
+            content_html='<p>not part of the original</p>', page_total=1)
+        created = _create(**fields, file=_pdf('수열.pdf', original))
+        retry = _create(**fields, file=_pdf('수열 사본.pdf', original))
+        other_unit = _create(**{**fields, 'lesson': 'Ⅲ. 지수함수'}, file=_pdf('수열.pdf', original))
+
+        self.assertEqual(created['id'], retry['id'])
+        self.assertNotEqual(created['id'], other_unit['id'])
+        self.assertEqual(0, created['has_content'])
+        self.assertEqual({created['id'], other_unit['id']}, {
+            row['id'] for row in main.list_textbook_materials(grade='고2')})
+        download = main.open_textbook_material_original(created['id'])
+        self.assertEqual(original, download.body)
+        self.assertIn("filename*=UTF-8''%EC%88%98%EC%97%B4.pdf", download.headers['content-disposition'])
+
+    def test_library_rejects_an_invalid_original(self):
+        with self.assertRaises(HTTPException) as raised:
+            _create(grade='중1', publisher='천재', lesson='1단원', tags='내신위키:수학:교과서 원문',
+                    file=_pdf('invalid.pdf', b'not a PDF'))
+        self.assertEqual(400, raised.exception.status_code)
+        self.assertEqual([], main.list_textbook_materials())
+
 
 if __name__ == '__main__':
     unittest.main()

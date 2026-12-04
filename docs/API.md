@@ -3844,6 +3844,12 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - Wiki FastAPI 문제 생성은 선택된 Digital Twin의 유형 ID를 서버 카탈로그의 한글명·세부 지침으로 변환한다. `grammar`는 화면의 `시험 범위 주요 문법 사항` 전용 입력값이며 문법·서답형 우선 지시로 전달되고 각 문항 `raw_json.grammarFocus`에 추적 저장된다. 응답은 밑줄/선택지/순서형 구조와 서답형 완결성·단어 수 조건을 검증하며 1회 자동 보정 재요청 후에도 실패하면 `502`로 거부하고 저장하지 않는다.
 
 
+### 내신위키 원문 자료실
+
+- 기존 인증 경로 `/problem-generator/wiki/api/textbook-materials`의 GET·POST와 `/{id}/original` 다운로드를 사용한다. 자료는 해당 Wiki Workspace의 교과서 DB에 저장한다.
+- 원문 등록은 multipart의 `grade`(중1~고3), `publisher`(교과서·출판사·저자 또는 시험명), `lesson`(단원 또는 시행 연도·월), `title`, `tags`, `file`을 사용한다. `tags`는 `내신위키:영어:교과서 원문`, `내신위키:수학:교과서 원문`, 과목별 `모의고사 원본` 또는 `내신위키:수학:단원별 문제`다.
+- HTML·PDF·HWP·HWPX·DOC·DOCX 파일은 최대 60MB까지 원본 바이트로 보관한다. 등록과 동일 위치에서의 동일 바이트 재시도에는 저장된 행을 반환한다. 등록 위치나 파일 형식이 올바르지 않으면 400이다.
+
 ### ✅ POST /api/problem-generator/gemini/generate
 
 - 목적: 브라우저에서 입력한 BYO Gemini API 키로 중등 영어 내신 문제를 생성한다. 브라우저 CORS 회피를 위해 서버가 Google Gemini `generateContent` 호출을 프록시한다.
