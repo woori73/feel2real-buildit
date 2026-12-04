@@ -774,7 +774,10 @@ public class McpGateway {
         List.of("requestId", "concept", "lengthSec")));
     out.add(writeTool("f2r_lecture_conti_save",
         "인강 콘티 저장(새 버전): jobId와 scenes(장면 목록)를 줍니다. scenes=[{no(장면 번호), sec(길이 초 1~120),"
-            + " screen(화면·슬라이드 설명), narration(내레이션), visual(선택: 영상 연출)}]. 장면 시간 합이 목표 길이에 대략 맞아야"
+            + " screen(화면·슬라이드 설명), narration(내레이션), visual(선택: 영상 연출)}]."
+            + " narration은 문장을 통째로 쓰고, 한국어와 영어가 바뀌는 곳에만 '|'를 넣습니다. 영어 문장은 앞에 '@'를 붙이고,"
+            + " 강조 문장은 앞에 '*'를 붙이되 1분에 1~2곳만 씁니다. 한국어 문장 속 짧은 영어 단어는 한글로 적습니다(메이드가)."
+            + " 1분 분량 대본은 빠르게 읽혀 약 50초가 됩니다. 장면 시간 합이 목표 길이에 대략 맞아야"
             + " 저장됩니다(±30%). 고칠 때마다 버전이 올라가고 기록이 남습니다.",
         Map.of("jobId", string(), "scenes", Map.of("type", "array", "items", Map.of("type", "object", "properties",
             Map.of("no", integer(1, 100), "sec", integer(1, 120), "screen", string(), "narration", string(),
