@@ -302,7 +302,23 @@ public final class AdmissionsQueryParser {
             Map.entry("한국교원대학교", List.of("교원대")),
             Map.entry("대구가톨릭대학교", List.of("대가대")),
             Map.entry("국립한경대학교", List.of("한경국립대")),
-            Map.entry("한국공학대학교", List.of("한국공대")));
+            Map.entry("한국공학대학교", List.of("한국공대")),
+            // 2026-12-04 묶음 O~S(교대·지역 국립·과학기술원) 줄임말
+            Map.entry("춘천교육대학교", List.of("춘천교대")),
+            Map.entry("청주교육대학교", List.of("청주교대")),
+            Map.entry("공주교육대학교", List.of("공주교대")),
+            Map.entry("전주교육대학교", List.of("전주교대")),
+            Map.entry("광주교육대학교", List.of("광주교대")),
+            Map.entry("대구교육대학교", List.of("대구교대")),
+            Map.entry("부산교육대학교", List.of("부산교대")),
+            Map.entry("진주교육대학교", List.of("진주교대")),
+            Map.entry("국립금오공과대학교", List.of("금오공대")),
+            Map.entry("국립한국교통대학교", List.of("교통대")),
+            Map.entry("한국과학기술원", List.of("카이스트", "KAIST")),
+            Map.entry("울산과학기술원", List.of("유니스트", "UNIST")),
+            Map.entry("광주과학기술원", List.of("지스트", "GIST")),
+            Map.entry("대구경북과학기술원", List.of("디지스트", "DGIST")),
+            Map.entry("한국에너지공과대학교", List.of("한국에너지공대", "켄텍", "KENTECH")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")
@@ -371,7 +387,12 @@ public final class AdmissionsQueryParser {
             out.add(name);
         }
         Matcher en = ENGLISH_UNIVERSITY.matcher(question);
-        while (en.find()) out.add(en.group(1).toUpperCase(java.util.Locale.ROOT));
+        while (en.find()) {
+            String english = en.group(1).toUpperCase(java.util.Locale.ROOT);
+            // 2028 요약이 있는 과학기술원(KAIST 등)은 등록 대학으로 본다(2026-12-04).
+            if (registered.stream().anyMatch(r -> aliasesOf(r).contains(english))) continue;
+            out.add(english);
+        }
         Matcher full = FULL_UNIVERSITY_NAME.matcher(question);
         while (full.find()) {
             String found = full.group();

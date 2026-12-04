@@ -522,4 +522,21 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.unknownUniversities("서울교대 수능최저", java.util.List.of())).containsExactly("서울교대");
         assertThat(AdmissionsQueryParser.unknownUniversities("춘천교육대학교 2028 정시", registered)).containsExactly("춘천교육대학교");
     }
+
+    @Test
+    @DisplayName("given 요약이 있는 교대·과학기술원 when 줄임말·영문으로 물으면 then 그 대학으로 보고 미등록으로 막지 않는다")
+    void education_and_science_institute_aliases() {
+        // given
+        java.util.List<String> registered = java.util.List.of("춘천교육대학교", "부산교육대학교", "국립금오공과대학교", "한국과학기술원", "울산과학기술원");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("춘천교대 2028 수능최저", "춘천교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산교대 정시", "부산교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산교대 정시", "부산대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("금오공대 2028 수시", "국립금오공과대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("카이스트 2028 학사과정", "한국과학기술원")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("KAIST 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("카이스트 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", registered)).containsExactly("POSTECH");
+    }
 }
