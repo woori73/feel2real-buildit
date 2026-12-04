@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -1292,8 +1293,8 @@ def _check_upload_signature(suffix: str, data: bytes) -> None:
     """확장자와 실제 파일 형식이 맞는지 확인한다(기출시험지·학습자료·기출 분석 공통)."""
     if suffix == '.pdf' and not data.startswith(b'%PDF-'):
         raise HTTPException(status_code=400, detail='올바른 PDF 파일인지 확인해 주세요.')
-    if suffix == '.hwp' and not data.startswith(bytes.fromhex('D0CF11E0A1B11AE1')):
-        raise HTTPException(status_code=400, detail='올바른 HWP 파일인지 확인해 주세요.')
+    if suffix in ('.hwp', '.doc') and not data.startswith(bytes.fromhex('D0CF11E0A1B11AE1')):
+        raise HTTPException(status_code=400, detail=f'올바른 {suffix[1:].upper()} 파일인지 확인해 주세요.')
     if suffix == '.hwpx':
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -1601,6 +1602,15 @@ def reprocess_exam_material_body(material_id: int, request: Request):
 # ==================================================================================
 
 _TEXTBOOK_MAX_BYTES = 60 * 1024 * 1024
+_TEXTBOOK_LIBRARY_TAGS = {
+    f'내신위키:{subject}:{kind}'
+    for subject in ('영어', '수학')
+    for kind in ('교과서 원문', '모의고사 원본')
+} | {'내신위키:수학:단원별 문제'}
+_TEXTBOOK_LIBRARY_EXTENSIONS = {'.html', '.htm', '.pdf', '.hwp', '.hwpx', '.doc', '.docx'}
+_TEXTBOOK_MATERIAL_FIELDS = '''id, grade, publisher, lesson, title, tags, author, original_name, original_type,
+    page_total, page_extracted, created_at, updated_at,
+    (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content'''
 
 
 @app.post('/api/textbook-materials', status_code=201)
@@ -1610,26 +1620,45 @@ def create_textbook_material(grade: str = Form(''), publisher: str = Form(''), l
                              content_html: str = Form(''), file: UploadFile = File(...)):
     if not (file and file.filename):
         raise HTTPException(status_code=400, detail='원본 파일을 올려 주세요.')
-    data = file.file.read()
+    data = file.file.read(_TEXTBOOK_MAX_BYTES + 1)
     if not data:
         raise HTTPException(status_code=400, detail='빈 파일입니다.')
     if len(data) > _TEXTBOOK_MAX_BYTES:
         raise HTTPException(status_code=400, detail=f'원본은 {_TEXTBOOK_MAX_BYTES // (1024 * 1024)}MB 이하여야 합니다.')
+    grade, publisher, lesson, tags = grade.strip(), publisher.strip(), lesson.strip(), tags.strip()
+    library_original = tags.startswith('내신위키:')
+    if library_original:
+        if tags not in _TEXTBOOK_LIBRARY_TAGS or not re.fullmatch('[중고][1-3]', grade):
+            raise HTTPException(status_code=400, detail='과목, 학년, 자료 종류를 확인해 주세요.')
+        if not publisher or len(publisher) > 180 or not lesson or len(lesson) > 120:
+            raise HTTPException(status_code=400, detail='교과서 또는 시험 이름과 단원 또는 시행 연도·월을 확인해 주세요.')
+        suffix = Path(file.filename).suffix.lower()
+        if suffix not in _TEXTBOOK_LIBRARY_EXTENSIONS:
+            raise HTTPException(status_code=400, detail='HTML, PDF, HWP, HWPX, DOC, DOCX 파일을 올려 주세요.')
+        _check_upload_signature(suffix, data)
+        content_html, page_total, page_extracted = '', 0, 0
     now = datetime.now().isoformat()
     with get_db() as conn:
+        if library_original:
+            conn.execute('BEGIN IMMEDIATE')
+            existing = conn.execute(
+                f'''SELECT {_TEXTBOOK_MATERIAL_FIELDS} FROM textbook_materials
+                    WHERE grade=? AND publisher=? AND lesson=? AND tags=? AND original_blob=?
+                    ORDER BY id LIMIT 1''',
+                (grade, publisher, lesson, tags, data)).fetchone()
+            if existing:
+                return dict(existing)
         cursor = conn.execute(
             '''INSERT INTO textbook_materials
                (grade, publisher, lesson, title, tags, author, original_name, original_type,
                 original_blob, content_html, page_total, page_extracted, created_at, updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (grade.strip(), publisher.strip(), lesson.strip(), title.strip()[:200], tags.strip()[:300],
+            (grade, publisher, lesson, title.strip()[:200], tags[:300],
              author.strip()[:100], file.filename[:255], file.content_type or 'application/octet-stream',
              data, content_html, max(0, page_total), max(0, page_extracted), now, now))
         return dict(conn.execute(
-            '''SELECT id, grade, publisher, lesson, title, tags, author, original_name, original_type,
-               page_total, page_extracted, created_at, updated_at,
-               (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content
-               FROM textbook_materials WHERE id=?''', (cursor.lastrowid,)).fetchone())
+            f'SELECT {_TEXTBOOK_MATERIAL_FIELDS} FROM textbook_materials WHERE id=?',
+            (cursor.lastrowid,)).fetchone())
 
 
 @app.get('/api/textbook-materials')
@@ -1640,9 +1669,7 @@ def list_textbook_materials(grade: Optional[str] = None, publisher: Optional[str
             clauses.append(f'{column}=?'); values.append(value)
     with get_db() as conn:
         rows = conn.execute(
-            f'''SELECT id, grade, publisher, lesson, title, tags, author, original_name, original_type,
-                page_total, page_extracted, created_at, updated_at,
-                (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content
+            f'''SELECT {_TEXTBOOK_MATERIAL_FIELDS}
                 FROM textbook_materials WHERE {' AND '.join(clauses)} ORDER BY id DESC''', values).fetchall()
         return [dict(row) for row in rows]
 
@@ -1654,8 +1681,9 @@ def open_textbook_material_original(material_id: int):
     if not row:
         raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
     safe_name = re.sub(r'[^0-9A-Za-z._-]', '_', row['original_name']) or 'textbook'
+    encoded_name = quote(row['original_name'], safe='')
     return Response(row['original_blob'], media_type=row['original_type'],
-                    headers={'Content-Disposition': f'attachment; filename="{safe_name}"'})
+                    headers={'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'})
 
 
 @app.get('/api/textbook-materials/{material_id}/content')

@@ -1,0 +1,163 @@
+.original-library {
+  max-width: 1140px;
+  margin: 12px auto 48px;
+  padding: 0 12px;
+  color: #23384d;
+}
+
+.original-library-header,
+.original-shelf,
+.original-upload {
+  padding: 16px 20px;
+  margin-bottom: 12px;
+  border: 1px solid #dce5ed;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.original-library h2, .original-library h3, .original-library h4 {
+  margin: 0 0 12px;
+}
+
+.original-filters,
+.original-filters fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.original-filters {
+  gap: 12px 24px;
+}
+
+.original-library fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.original-filters legend {
+  margin-bottom: 5px;
+  color: #536478;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.original-library button {
+  padding: 7px 11px;
+  border: 1px solid #cddae6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.original-library button[aria-pressed="true"] {
+  border-color: #3478c8;
+  background: #eaf3ff;
+  color: #174374;
+  font-weight: 700;
+}
+
+.original-library button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.original-books, .original-units {
+  display: grid;
+  gap: 10px;
+}
+
+.original-books {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+
+.original-books button {
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+  text-align: left;
+}
+
+.original-books span {
+  color: #536478;
+  font-size: 13px;
+}
+
+.original-unit {
+  padding: 12px;
+  border: 1px solid #e3eaf0;
+  border-radius: 8px;
+}
+
+.original-unit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.original-unit li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.original-unit button {
+  flex-shrink: 0;
+}
+
+.original-back {
+  margin-bottom: 10px;
+}
+
+.original-upload summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.original-upload fieldset {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.original-upload label {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 440px);
+}
+
+.original-upload input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #cddae6;
+  border-radius: 7px;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.original-upload button[type="submit"] {
+  border-color: #285e98;
+  background: #285e98;
+  color: white;
+}
+
+.original-notice {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .original-library {
+    padding: 0 6px;
+  }
+
+  .original-library-header, .original-shelf, .original-upload {
+    padding: 12px;
+  }
+}
