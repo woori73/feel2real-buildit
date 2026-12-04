@@ -13,6 +13,8 @@
   SA.when = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || ''); return m ? m[1] + '.' + m[2] + '.' + m[3] + ' ' + m[4] + ':' + m[5] : ''; };
   SA.codeLabel = c => c && c.active ? '사용 중(…' + c.tail + ')' + (c.lastUsedAt ? ' · 최근 ' + SA.when(c.lastUsedAt) : ' · 아직 안 씀') : '없음';
   SA.score = r => r.score == null ? r.correctCount + '/' + r.totalCount : r.score + '/' + r.maxScore + '점';
+  /** 휴대폰에서는 학생 칸·오류 문구가 목록 아래·위로 화면 밖에 열린다 → 그 자리로 화면을 옮긴다(2026-12-04, 「관리 눌러도 반응 없음」). */
+  SA.reveal = el => { if (el && typeof el.scrollIntoView === 'function') { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; } return false; };
   SA.duration = sec => Math.floor((sec || 0) / 60) + '분 ' + ((sec || 0) % 60) + '초';
 
   /** 배정 목록: 종류(내신·TOEIC·iBT·어휘·SAT)마다 묶음(optgroup)으로, 서버가 준 순서 그대로(2026-11-24). */
@@ -36,7 +38,7 @@
     if (!res.ok) throw new Error(text || '요청을 처리하지 못했습니다.');
     return text ? JSON.parse(text) : null;
   }
-  function msg(t) { const m = $('msg'); m.textContent = t || ''; m.className = 'msg err'; m.style.display = t ? 'block' : 'none'; }
+  function msg(t) { const m = $('msg'); m.textContent = t || ''; m.className = 'msg err'; m.style.display = t ? 'block' : 'none'; if (t) SA.reveal(m); }
 
   async function loadStudents() {
     const rows = await api('/students');
@@ -64,9 +66,9 @@
       || '<li class="muted">아직 응시 기록이 없습니다.</li>';
   }
 
-  async function open(studentId) {
+  async function open(studentId, reveal) {
     $('issued').hidden = true;
-    try { renderPanel(await api('/students/' + studentId)); } catch (e) { msg(e.message); }
+    try { renderPanel(await api('/students/' + studentId)); if (reveal !== false) SA.reveal($('panel')); } catch (e) { msg(e.message); }
   }
 
   async function issue() {

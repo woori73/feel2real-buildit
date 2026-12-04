@@ -47,3 +47,18 @@ test('given 내신·TOEIC·SAT 배정 후보 when 시험 고르기 목록을 그
   assert.equal(SA.examOptionsHtml([]), '');
 });
 
+
+test('given 화면 밖에 열린 학생 칸 when reveal하면 then 그 칸 위쪽으로 부드럽게 화면을 옮기고, 없거나 옮길 수 없으면 false', () => {
+  // given
+  const calls = [];
+  const panel = { scrollIntoView: opts => calls.push(opts) };
+  // when
+  const moved = SA.reveal(panel);
+  const none = SA.reveal(null);
+  const plain = SA.reveal({});
+  // then
+  assert.equal(moved, true);
+  assert.deepEqual(calls, [{ behavior: 'smooth', block: 'start' }]);
+  assert.equal(none, false);
+  assert.equal(plain, false);
+});
