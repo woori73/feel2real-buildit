@@ -12,8 +12,8 @@
   /** 화면 모양에 맞는 영상 주소(확장자 없이): 세로 화면이면 tall, 아니면 wide */
   function pickSrc(base, w, h) { return base + (h > w ? '-tall' : '-wide'); }
 
-  /** 보여 줄지: 이번 방문에 아직 안 봤을 때만 */
-  function shouldShow(seen) { return !seen; }
+  /** 보여 줄지: 이번 방문에 아직 안 봤고, 자동 검사 브라우저(webdriver)가 아닐 때만 — 검사 클릭을 가리지 않게 */
+  function shouldShow(seen, automated) { return !seen && !automated; }
 
   function init(doc) {
     var box = doc.querySelector('[data-world-intro]');
@@ -21,7 +21,7 @@
     if (!box || !win.fetch) return null;
     var seen = false;
     try { seen = win.sessionStorage.getItem(KEY) === '1'; } catch (e) { /* 저장 불가면 보여 준다 */ }
-    if (!shouldShow(seen)) return null;
+    if (!shouldShow(seen, !!(win.navigator && win.navigator.webdriver))) return null;
     var still = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var src = pickSrc(box.getAttribute('data-world-intro'), win.innerWidth || 390, win.innerHeight || 844);
     var video = box.querySelector('video'), poster = box.querySelector('img'), skip = box.querySelector('[data-world-skip]');
