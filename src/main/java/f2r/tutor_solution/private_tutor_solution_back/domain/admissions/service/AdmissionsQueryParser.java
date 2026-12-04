@@ -295,7 +295,14 @@ public final class AdmissionsQueryParser {
             Map.entry("추계예술대학교", List.of("추계예대")),
             Map.entry("장로회신학대학교", List.of("장신대")),
             Map.entry("감리교신학대학교", List.of("감신대")),
-            Map.entry("한국항공대학교", List.of("항공대")));
+            Map.entry("한국항공대학교", List.of("항공대")),
+            // 2026-12-04 대학별 2028 요약 추가 대학의 흔한 줄임말
+            Map.entry("서울교육대학교", List.of("서울교대")),
+            Map.entry("경인교육대학교", List.of("경인교대")),
+            Map.entry("한국교원대학교", List.of("교원대")),
+            Map.entry("대구가톨릭대학교", List.of("대가대")),
+            Map.entry("국립한경대학교", List.of("한경국립대")),
+            Map.entry("한국공학대학교", List.of("한국공대")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")

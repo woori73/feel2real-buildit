@@ -24,4 +24,8 @@ public interface AdmissionsKnowledgeItemRepository extends JpaRepository<Admissi
     @Query("select k.knowledgeId from AdmissionsKnowledgeItem k"
             + " where k.dedupKey is null or k.dedupKey not like 'prior:%' order by k.knowledgeId")
     List<Long> findAllIds();
+
+    /** 대학별 시행계획 요약(dedupKey "official:U…")의 제목. 제목은 "고려대학교(세종) 2028학년도 …"처럼 대학 정식명으로 시작한다. */
+    @Query("select distinct k.title from AdmissionsKnowledgeItem k where k.status = :status and k.dedupKey like 'official:U%'")
+    List<String> findUniversitySummaryTitles(@Param("status") AdmissionsKnowledgeItem.KnowledgeStatus status);
 }

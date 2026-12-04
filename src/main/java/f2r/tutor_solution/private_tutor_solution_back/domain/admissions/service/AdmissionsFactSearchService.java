@@ -11,6 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.A
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsType;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsUniversity;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsDepartmentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsKnowledgeItemRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsPriorResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsScheduleRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsSusiMinimumRepository;
@@ -70,6 +71,7 @@ public class AdmissionsFactSearchService {
     private final AdmissionsScheduleRepository scheduleRepository;
     private final AdmissionsPriorResultRepository priorResultRepository;
     private final AdmissionsSusiMinimumRepository susiMinimumRepository;
+    private final AdmissionsKnowledgeItemRepository knowledgeRepository;
 
     /**
      * @param evidence 근거(없으면 빈 목록)
@@ -100,8 +102,15 @@ public class AdmissionsFactSearchService {
     }
 
     public FactResult search(String question, Integer yearOverride) {
-        List<String> univNames = universityRepository.findAll().stream()
-                .map(AdmissionsUniversity::getName).toList();
+        // 대학 행이 없어도 2028 시행계획 요약이 있는 대학(예: 서울교대·경인교대)은 등록 대학으로 본다.
+        // 대학으로 인식되지 않으면 "등록되지 않은 대학" 안내로 막히거나, 제도 자료가 근거 상한을 채워 그 대학 요약이 빠졌다(2026-12-04).
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        universityRepository.findAll().forEach(u -> names.add(u.getName()));
+        knowledgeRepository.findUniversitySummaryTitles(KnowledgeStatus.ACTIVE).forEach(title -> {
+            String n = summaryUniversityName(title);
+            if (n != null) names.add(n);
+        });
+        List<String> univNames = new ArrayList<>(names);
         AdmissionsQueryParser.Parsed parsed = AdmissionsQueryParser.parse(question, univNames);
 
         Set<Integer> years = new LinkedHashSet<>();
@@ -704,6 +713,15 @@ public class AdmissionsFactSearchService {
         boolean titleJeongsi = title.contains("정시");
         if (titleSusi == titleJeongsi) return true;
         return susi ? titleSusi : titleJeongsi;
+    }
+
+    private static final java.util.regex.Pattern SUMMARY_TITLE = java.util.regex.Pattern.compile("^(\\S+)\\s+20\\d\\d학년도\\s");
+
+    /** 대학별 시행계획 요약 제목("경인교육대학교 2028학년도 전형과 모집인원")에서 대학 정식명. 형식이 다르면 null. */
+    static String summaryUniversityName(String title) {
+        if (title == null) return null;
+        java.util.regex.Matcher m = SUMMARY_TITLE.matcher(title);
+        return m.find() ? m.group(1) : null;
     }
 
     private static final java.util.regex.Pattern SEJONG_BRANCH = java.util.regex.Pattern.compile("(고려대|고대|홍익대|홍대)(학교)?\\(?세종");
