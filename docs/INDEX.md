@@ -86,3 +86,4 @@
 - 코디 Android 음성 입력(STT → 입력창 검토 → 수동 보내기): [스펙](codi/M3_VOICE_INPUT_SPEC_r1.md), [구현·검증](verification/codi-voice-20261130/README.md).
 - **코디 운영 전제(먼저 읽기)**: [F2R_OPERATING_FACTS](codi/F2R_OPERATING_FACTS.md) — 1:1 수업·반 없음, 코디 = 클로드 앱 + F2R Studio 커넥터, 시험학생 46번, 장부 자료 역할.
 - 코디 작업 큐·지시서: [CODEX_WORK_ORDER](codi/CODEX_WORK_ORDER_r1.md) · 클로드 앱 전환 [TRANSITION](codi/CODI_TO_CLAUDE_MCP_TRANSITION_r1.md) · 스킨(MCP Apps) [CODI_SKIN](codi/CODI_SKIN_MCP_APPS_r1.md) · 문제제작 [FACTORY](codi/M3B_PROBLEM_FACTORY_SPEC_r1.md) · 인강 [LECTURE r2](codi/LECTURE_VIDEO_SPEC_r2.md) · 판매 패키지 [SALES](codi/CODI_SALES_PACKAGE_r1.md) · 장부 수집 [AUTO_COLLECT](codi/F2R_AUTO_COLLECT_AWS_SPEC_r1.md).
+- 정부지원코디(기업마당 공고 주 2회 수집 + `f2r_gov_support_list`): [지시서 r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).

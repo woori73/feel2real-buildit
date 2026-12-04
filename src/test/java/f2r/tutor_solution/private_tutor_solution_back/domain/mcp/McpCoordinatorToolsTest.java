@@ -260,4 +260,82 @@ class McpCoordinatorToolsTest {
         JsonMapper.builder().build().createObjectNode().put("action", "PUBLISH").put("contentId", 1)))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("academy_manage_consent_required");
   }
+
+  @Test
+  @DisplayName("given coord:draft when 관리자·학원 원장·파일럿 원장이 도구 목록 조회 then 정부 지원 공고 도구는 관리자에게만 보인다")
+  void givenGovSupportTool_whenListing_thenAdminOnly() {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
+    var pilot = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+    var tutor = new AuthenticatedPrincipal(6L, "t", "TUTOR");
+
+    // when
+    var adminTools = gateway.tools(new McpOAuth.Identity("g1", admin, Set.of(McpOAuth.COORD_DRAFT)));
+    var pilotNames = gateway.tools(new McpOAuth.Identity("g2", pilot, Set.of(McpOAuth.COORD_DRAFT)))
+        .stream().map(t -> (String) t.get("name")).toList();
+    var tutorNames = gateway.tools(new McpOAuth.Identity("g3", tutor, Set.of(McpOAuth.COORD_DRAFT)))
+        .stream().map(t -> (String) t.get("name")).toList();
+
+    // then
+    assertThat(McpGateway.COORD_TOOLS).contains("f2r_gov_support_list");
+    assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_gov_support_list");
+    assertThat(McpGateway.ONBOARDING_COORD_TOOLS).doesNotContain("f2r_gov_support_list");
+    var tool = adminTools.stream().filter(t -> "f2r_gov_support_list".equals(t.get("name"))).findFirst().orElseThrow();
+    assertThat((String) tool.get("description"))
+        .contains("매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다.")
+        .contains("모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.");
+    assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(true);
+    assertThat(pilotNames).doesNotContain("f2r_gov_support_list");
+    assertThat(tutorNames).doesNotContain("f2r_gov_support_list");
+  }
+
+  @Test
+  @DisplayName("given 학원 원장 when 정부 지원 공고 도구 실행 then 서비스 호출 전 403")
+  void givenTutor_whenCallingGovSupport_thenDenied() {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(5L, "pilot", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, "f2r_gov_support_list",
+        JsonMapper.builder().build().createObjectNode()))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @DisplayName("given 관리자 when 정부 지원 공고 도구를 인자와 함께 실행 then profile·since·includeClosed·limit를 그대로 서비스에 넘긴다")
+  void givenAdmin_whenCallingGovSupport_thenArgsPassedThrough() throws Exception {
+    // given
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var coordProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(coordProvider.getIfAvailable()).thenReturn(
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class));
+    ReflectionTestUtils.setField(gateway, "coordinator", coordProvider);
+    var service = mock(f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService.class);
+    var govProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(govProvider.getObject()).thenReturn(service);
+    ReflectionTestUtils.setField(gateway, "govSupport", govProvider);
+    when(service.list("STARTUP", "2026-12-01", true, 100)).thenReturn(Map.of("items", List.of()));
+    when(service.list(null, null, null, null)).thenThrow(new IllegalArgumentException("profile 오류"));
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(1L, "owner", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+
+    // when
+    var result = gateway.execute(identity, "f2r_gov_support_list", json.createObjectNode()
+        .put("profile", "STARTUP").put("since", "2026-12-01").put("includeClosed", true).put("limit", 100));
+    var rejected = gateway.execute(identity, "f2r_gov_support_list", json.createObjectNode());
+
+    // then
+    assertThat(result).isEqualTo(Map.of("items", List.of()));
+    verify(service).list("STARTUP", "2026-12-01", true, 100);
+    assertThat(rejected).isEqualTo(Map.of("error", "profile 오류"));
+  }
 }

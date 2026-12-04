@@ -113,7 +113,8 @@ public class McpGateway {
       Map.entry("f2r_pc_task_review", "문제제작 — 검수 결과 남기기"),
       Map.entry("f2r_pc_task_finish", "문제제작 — 완료 처리"),
       Map.entry("f2r_pc_task_publish", "문제제작 — 게시 승인"),
-      Map.entry("f2r_pc_task_cancel", "문제제작 — 요청 취소"));
+      Map.entry("f2r_pc_task_cancel", "문제제작 — 요청 취소"),
+      Map.entry("f2r_gov_support_list", "정부 지원 공고(기업마당)"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -145,7 +146,7 @@ public class McpGateway {
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
@@ -183,6 +184,10 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
+
+  /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자만). */
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService> govSupport;
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxReports taxReports;
@@ -812,6 +817,15 @@ public class McpGateway {
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
+    out.add(tool("f2r_gov_support_list",
+        "정부 지원 공고: 서버가 기업마당 공식 API로 월·목 07:10(KST)에 받아 규칙으로 거른 후보입니다."
+            + " profile(ACADEMY=교습소·소상공인, STARTUP=AI 에듀테크 창업, ALL 기본), since(ISO 날짜, 이 날 이후 처음 본 공고, 기본 최근 7일),"
+            + " includeClosed(마감 지난 공고 포함, 기본 false), limit(기본 30, 최대 100). items에 matchedProfiles·matchKeywords·dDay(마감까지 남은 일수),"
+            + " lastRun(최근 수집 시각·결과·새 건수)이 옵니다. 매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다."
+            + " 모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.",
+        Map.of("profile", Map.of("type", "string", "enum", List.of("ACADEMY", "STARTUP", "ALL")),
+            "since", string(), "includeClosed", Map.of("type", "boolean"), "limit", integer(1, 100)),
+        List.of()));
     out.add(tool("f2r_pc_task_list",
         "문제제작 현황(제작 대기열): open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
             + " includeDone=true면 최근 끝난 작업도. 학원 원장은 자기 요청만 봅니다.",
@@ -1210,6 +1224,11 @@ public class McpGateway {
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());
+          case "f2r_gov_support_list" -> govSupport.getObject().list(
+              args.hasNonNull("profile") ? text(args, "profile") : null,
+              args.hasNonNull("since") ? text(args, "since") : null,
+              args.hasNonNull("includeClosed") ? args.get("includeClosed").asBoolean() : null,
+              args.hasNonNull("limit") ? args.get("limit").asInt() : null);
           case "f2r_lecture_usage_record" -> {
             String jobId = java.util.UUID.fromString(text(args, "jobId")).toString();
             productionUsage.getObject().recordLectureCompletion(

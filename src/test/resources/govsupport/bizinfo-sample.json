@@ -1,0 +1,36 @@
+{
+  "jsonArray": [
+    {
+      "pblancId": "PBLN_000000000110001",
+      "pblancNm": "2027년 소상공인 경영안정 바우처 지원사업 공고",
+      "pblancUrl": "/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_000000000110001",
+      "jrsdInsttNm": "중소벤처기업부",
+      "excInsttNm": "소상공인시장진흥공단",
+      "reqstBeginEndDe": "2026-12-01 ~ 2026-12-18",
+      "trgetNm": "소상공인(교습소·학원 포함)",
+      "bsnsSumryCn": "<p>경영안정 <b>바우처</b>를 지원합니다.</p><br/>공과금·보험료 사용",
+      "pldirSportRealmLclasCodeNm": "경영",
+      "hashtags": "소상공인,경영안정,전국",
+      "creatPnttm": "2026-11-28 10:22:33",
+      "totCnt": 1234,
+      "inqireCo": "57",
+      "printFileNm": "공고문.hwp"
+    },
+    {
+      "pblancId": "PBLN_000000000110002",
+      "pblancNm": "AI 바우처 지원사업 수요기업 모집",
+      "pblancUrl": "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_000000000110002",
+      "jrsdInsttNm": "과학기술정보통신부",
+      "excInsttNm": "정보통신산업진흥원",
+      "reqstBeginEndDe": "상시",
+      "trgetNm": "초기창업기업",
+      "bsnsSumryCn": "AI 솔루션 도입 비용 지원",
+      "pldirSportRealmLclasCodeNm": "기술",
+      "hashtags": "AI,바우처",
+      "creatPnttm": "2026-11-27"
+    },
+    {
+      "pblancNm": "식별자 없는 항목은 건너뜀"
+    }
+  ]
+}
