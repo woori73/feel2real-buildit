@@ -2202,3 +2202,10 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `hit_report_items`는 리포트 내 문항 번호가 유일하다. 문항 유형, 평가 요소 요약, 기준 포함 여부, 원장이 확정한 판정·근거 및 판정자·시각을 저장한다. 제안 판정·회차·번호·유형은 별도 칼럼으로 저장한다. 시험·예상문제의 원문을 저장하는 칼럼은 없다.
 - `hit_report_events`는 판정·기준 변경 전의 값과 수정자 및 시각, 공유 회수 및 삭제 기록을 보존한다. 문항·기준 변경은 리포트 행 잠금 안에서 상태와 공유 토큰을 함께 갱신한다.
 - 기준 적중률은 기준 문항 중 확정된 `SAME` 및 `SIMILAR`만 분자로 삼는다. `RANGE`에는 시험 전체 대비 적중률을 추가한다. 분모가 0인 비율은 표시하지 않는다. 범위 밖 문항을 포함해 `UNVERIFIED`가 하나라도 남으면 발행할 수 없다.
+
+## 정부 지원 공고 (V1163)
+
+- `gov_support_announcements`는 기업마당 공식 API(`source=BIZINFO`)에서 받은 공고다. `(source, external_id)`가 유일하다(`external_id`=`pblancId`). 제목, 절대 주소 `url`, 소관·수행 기관, 신청 기간 원문과 파싱된 `apply_end_date`(상시·예산 소진 시는 NULL), 대상, HTML을 지운 2,000자 이하 요약, 분야, 해시태그, 등록 시각을 저장한다.
+- `matched_profiles`(`ACADEMY`·`STARTUP` 쉼표 목록)와 `match_keywords`는 서버 규칙 매칭 결과다(LLM 없음, 키워드는 `GovSupportMatcher` 상수가 단일 출처). 매칭되지 않거나 제외된 공고는 NULL이며 코디 도구에 나오지 않는다. 매칭은 후보일 뿐 자격 판정이 아니다.
+- 같은 공고가 다시 오면 본문 필드·매칭과 `last_seen_at`만 갱신하고 `first_seen_at`은 유지한다(upsert). 사용자가 만들거나 고치는 객체가 아니며, 마감 후 180일이 지난 공고는 수집 스케줄(월·목 07:10 KST)에서 물리 삭제한다.
+- `gov_support_collection_runs`는 수집 1회의 시작·종료 시각, 받은 건수, 새 건수, 결과(`OK`/`FAILED`/`SKIPPED`)와 실패 사유를 남긴다. 키(`BIZINFO_API_KEY`)가 없으면 `SKIPPED`·`skipped: no key`다. 인증키와 키가 든 요청 주소는 저장하지 않는다(사유의 `crtfcKey`는 가린다).
