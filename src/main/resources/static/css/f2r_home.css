@@ -505,3 +505,15 @@ html.codi-viewer-open { overflow: hidden; }
 .f2r-orbit-key small { color: #5b6b66; font-size: 13px; }
 @media (max-width: 600px) { .f2r-orbit-panel { grid-template-columns: minmax(0, 1fr); } .f2r-orbit-slot { width: min(260px, 78vw); margin: 0 auto; } .f2r-orbit-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .f2r-orbit-key button { width: 100%; height: 100%; } }
 @media (prefers-reduced-motion: reduce) { .f2r-orbit-flow { animation: none; stroke-dasharray: none; } }
+
+/* 2026-12-04 원장 지시: 세계관 영상 틀 — 처음 한 번 화면 가득, 끝나면 밝은 홈으로 스르르(f2r_home_world.js) */
+.f2r-world { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #0b0f0e; transition: opacity .6s; }
+.f2r-world[hidden] { display: none; }
+.f2r-world.is-leaving { opacity: 0; }
+.f2r-world video, .f2r-world img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.f2r-world img { display: none; }
+.f2r-world.is-still img { display: block; }
+.f2r-world.is-still video { display: none; }
+.f2r-world-skip { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .45); color: #fff; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
+.f2r-world-skip:focus-visible { outline: 3px solid #f2b866; outline-offset: 3px; }
+html.world-intro-open { overflow: hidden; }

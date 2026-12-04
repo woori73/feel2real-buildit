@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const world = require('../../main/resources/static/js/f2r_home_world.js');
+
+const root = path.resolve(__dirname, '../../..');
+
+test('Given 화면 모양, When 세계관 영상을 고르면, Then 세로 화면은 9:16(tall), 가로 화면은 16:9(wide)', () => {
+  // given
+  const base = '/video/world/world-intro';
+  // when / then
+  assert.equal(world.pickSrc(base, 390, 844), '/video/world/world-intro-tall');
+  assert.equal(world.pickSrc(base, 1280, 800), '/video/world/world-intro-wide');
+  assert.equal(world.pickSrc(base, 800, 800), '/video/world/world-intro-wide');
+});
+
+test('Given 이번 방문 기록, When 보여 줄지 정하면, Then 처음 한 번만 보여 준다', () => {
+  // given / when / then
+  assert.equal(world.shouldShow(false), true);
+  assert.equal(world.shouldShow(true), false);
+});
+
+test('Given 홈 템플릿, When 세계관 영상 틀을 보면, Then 처음엔 숨겨져 있고 건너뛰기 버튼과 영상 주소가 있다', () => {
+  // given
+  const html = fs.readFileSync(path.join(root, 'src/main/resources/templates/public/landing_codi.html'), 'utf8');
+  // when
+  const at = html.indexOf('data-world-intro=');
+  const box = html.slice(at, html.indexOf('</div>', at));
+  // then
+  assert.ok(at > 0 && at < html.indexOf('id="main"'), '본문보다 앞');
+  assert.match(box, /data-world-intro="\/video\/world\/world-intro"/);
+  assert.match(html.slice(at - 200, at), /hidden/);
+  assert.match(box, /data-world-skip/);
+  assert.match(html, /\/js\/f2r_home_world\.js/);
+});
