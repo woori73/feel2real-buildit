@@ -62,7 +62,7 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/f2r_home.css?v=20261204-o2">
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261204-r1">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -70,7 +70,7 @@
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
   <script defer src="/js/f2r_home_orbit.js?v=20261204-2"></script>
-  <script defer src="/js/f2r_home_world.js?v=20261204-2"></script>
+  <script defer src="/js/f2r_home_world.js?v=20261204-3"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
 <th:block layout:fragment="content">
@@ -116,6 +116,7 @@
         </figure>
         <noscript><img class="f2r-intro-poster" src="/video/gate/codi.jpg" alt="F2R 코디 소개 영상 첫 장면"></noscript>
         <div class="codi-gate-actions">
+          <button type="button" class="codi-gate-skip codi-gate-replay" data-world-replay hidden>세계관 영상 다시 보기</button>
           <a class="codi-gate-skip" href="#codi-app" data-codi-skip-intro>건너뛰고 코디 켜기</a>
           <a class="f2r-button codi-gate-on" href="#codi-app" data-codi-on hidden>코디 켜기</a>
         </div>
