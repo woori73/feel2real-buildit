@@ -155,6 +155,7 @@ jobs:
           src/test/js/f2r_agent_flows.test.js
           src/test/js/f2r_home_agent.test.js
           src/test/js/f2r_home_codi_app.test.js
+          src/test/js/f2r_home_gather.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
