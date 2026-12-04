@@ -9,11 +9,19 @@
 > - 서수니 얼굴이 나오는 인강은 **우리 GPU(gcube)에서 MuseTalk 립싱크**로 만든다. GPU를 켜기 전에 예상 사용 시간·금액을 원장께 알리고 승인을 받는다.
 > - ElevenLabs를 부르기 전에 남은 크레딧을 확인하고, 예상 사용량(글자 수 → 크레딧)을 원장께 알린다. 예상이 남은 크레딧을 넘으면 멈추고 보고한다.
 > - **설정으로 막음:** 저장소 `.claude/settings.json`이 ElevenLabs 커넥터의 영상·흐름 실행 도구(`creative_generate_video`·`creative_generate_in_flow`·`creative_run_flow_nodes`·`creative_run_app`)를 거부한다. 목소리는 `creative_generate_speech`만 쓴다.
-> - **목소리 기본값 = CosyVoice2**(2026-12-03 원장 결정, 무료). 빌린 GPU(Runyour T4 등)에서 `FunAudioLLM/CosyVoice2-0.5B` zero-shot으로, 목소리 샘플(서수니 = 홈 대문 영상 내레이션, 인강 = Mina 샘플)과 그 대사를 넣어 만든다. ElevenLabs는 CosyVoice2를 쓸 수 없을 때만, 금액 승인 뒤에.
+> - **목소리 기본값 = 무료 CPU 모델 Supertonic**(2026-12-04 원장 결정: 「인강과 전화상담 받는 목소리 모두 무료 cpu 모델로」). `scripts/lecture/tts_free.py`로 만든다. 가입·키·GPU가 필요 없고 원가는 0원이다. 목소리 id는 F1~F5(여성)·M1~M5(남성), 섞은 목소리는 `F1+F3` 형식이고, 비우면 F1이다. 모델 라이선스는 OpenRAIL-M이다. 상업적으로 쓸 수 있지만, 실제 사람을 흉내 내거나 속이는 용도로는 쓰지 않는다.
+> - CosyVoice2(GPU)·ElevenLabs는 쓰지 않는다. 무료 모델로 만들 수 없는 경우에만 원장께 보고하고 승인을 받은 뒤 쓴다.
 
 ## 흐름
 1. **가져가기** — `f2r_lecture_claim {jobId, worker, session}` → 상태 `running`. 응답의 `scenes`(장면별 `sec`·`screen`·`narration`·`voice`)가 렌더 대상. 승인본만 넘어온다. 응답의 **`upload_session`을 저장**해 둔다(5단계에 필요, 이 연결에서만 유효).
-2. **내레이션(TTS)** — 각 장면 `narration`을 이어 붙여 한 음성으로 만든다(목소리 = 콘티 `voice`, 없으면 기본 한국어 여성). 기본은 CosyVoice2(GPU, 무료), 안 되면 ElevenLabs TTS(금액 승인 뒤)로 만들고 `narration.mp3`로 저장한다. 영어 단어가 섞인 문장은 받아쓰기(whisper)와 귀로 확인한다. **글자 수를 기록**(원가). 키·원본 URL은 로그에 남기지 않는다.
+2. **내레이션(TTS)** — 각 장면 `narration`을 이어 붙여 한 음성으로 만든다. 목소리는 콘티 `voice`를 쓰고, 없으면 F1이다.
+   ```
+   pip install supertonic==1.3.1   # 처음 한 번만
+   python scripts/lecture/tts_free.py --conti conti.json --out narration.mp3
+   ```
+   - CPU에서 돌고, 1분짜리 음성을 몇 초 안에 만든다. stdout에 나오는 `chars`(글자 수)를 원가 기록으로 남긴다.
+   - 영어 단어가 섞인 문장은 받아쓰기(whisper)와 직접 들어서 발음을 확인한다. 영어 문장이 어색하면 `--model supertonic-3`로 다시 만들어 비교한다.
+   - 콘티 `voice`가 F1~M5나 `F1+F3` 형식이 아니면(ElevenLabs 이름 등) 스크립트가 멈춘다. 이때는 원장께 목소리를 확인받는다.
 3. **렌더** — 콘티를 `conti.json`(아래 형식)으로 저장하고:
    ```
    python scripts/lecture/render_chalk.py --conti conti.json --narration narration.mp3 --out lecture.mp4
@@ -31,11 +39,12 @@
 - 녹색 칠판 + 나무 테두리, 제목은 밑줄, 장면 내용은 앞 60%에 걸쳐 분필로 써진다. 마스코트는 오른쪽 아래(마지막 2초는 완료 몸짓).
 - **저작권:** 콘티 내용만 칠판에 쓴다. 다른 회사 지문·문항·그림·캐릭터 금지. F2R 로고·새싹 코디 마스코트만 얹는다.
 - **개인정보·비밀:** 학생 실명·연락처를 넣지 않는다. API 키·음성 원본 URL을 로그·결과에 남기지 않는다.
-- 원가: GPU 사용 시각·초(이 형식은 0에 가까움)와 TTS 글자 수를 결과 summary에 적는다.
+- 원가: GPU 사용 시각·초(이 형식은 0에 가까움)와 TTS 글자 수를 결과 summary에 적는다. 무료 목소리라 TTS 금액은 0원이다.
 
 ## 원가(2026-12-02 실측, (가))
 음성(TTS)이 비용의 대부분 ≈ **분당 약 110원**, 칠판·마스코트는 CPU(≈0원). 20초 1편 ≈ 42원. 승인 요금 고지(`estimatedCostWon`)의 근거.
+- 2026-12-04부터 무료 CPU 목소리를 쓰므로 실제 원가는 거의 0원이다. 요금 고지 금액(`WON_PER_MINUTE`=110)을 바꿀지는 원장님이 요금제로 정한다(이번 변경에서 그대로 둠).
 
 ## 의존성
-`python`(Pillow), `ffmpeg`/`ffprobe`. 한글 글꼴은 맑은 고딕(Windows)·나눔고딕/Noto Sans CJK(리눅스)·Apple SD 고딕 Neo(macOS)를 자동 탐색하고, 한글 글꼴이 없으면 멈춘다. 렌더 자체는 네트워크·GPU 불필요(올리기만 네트워크).
-단위 테스트: `python -m unittest scripts/lecture/test_render_chalk.py`.
+`python`(Pillow, `supertonic==1.3.1`), `ffmpeg`/`ffprobe`. 한글 글꼴은 맑은 고딕(Windows)·나눔고딕/Noto Sans CJK(리눅스)·Apple SD 고딕 Neo(macOS)를 자동 탐색하고, 한글 글꼴이 없으면 멈춘다. 렌더 자체는 네트워크·GPU 불필요(올리기만 네트워크).
+단위 테스트: `python -m unittest scripts/lecture/test_render_chalk.py scripts/lecture/test_tts_free.py`.
