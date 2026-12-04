@@ -26,14 +26,20 @@ type Original = {
 
 const collectionTag = (shelf: Shelf) => `내신위키:${shelf.subject}:${shelf.kind}`
 
+function displayBook(subject: Subject, kind: Kind, book: string) {
+  if (subject === '수학' && kind === '단원별 문제' && book === '공통수학1 · EXAM4YOU') return '공통수학1'
+  return book
+}
+
 function readShelf(): Shelf {
   const query = new URLSearchParams(window.location.search)
   const subject = subjects.find(subject => subject === query.get('subject')) ?? '영어'
+  const kind = kinds.find(kind => kind === query.get('kind') && (subject === '수학' || kind !== '단원별 문제')) ?? '교과서 원문'
   return {
     grade: grades.find(grade => grade === query.get('grade')) ?? '중1',
     subject,
-    kind: kinds.find(kind => kind === query.get('kind') && (subject === '수학' || kind !== '단원별 문제')) ?? '교과서 원문',
-    book: query.get('book') ?? '',
+    kind,
+    book: displayBook(subject, kind, query.get('book') ?? ''),
   }
 }
 
@@ -89,7 +95,11 @@ export default function OriginalLibrary() {
   const bookLabel = isBook ? '교과서·출판사(저자)' : '시험명'
   const unitLabel = isBook ? '단원' : '시행 연도·월'
   const bookLabels = isBook ? textbookShelves[`${shelf.subject}:${shelf.grade}`] : undefined
-  const groups = groupBy(rows.filter(row => matchesShelf(row, shelf)), 'publisher', bookLabels)
+  const shelfRows = rows.filter(row => matchesShelf(row, shelf)).map(row => ({
+    ...row,
+    publisher: displayBook(shelf.subject, shelf.kind, row.publisher),
+  }))
+  const groups = groupBy(shelfRows, 'publisher', bookLabels)
   const activeBook = groups.find(([name]) => name === shelf.book)
   const units = groupBy(activeBook?.[1] ?? [], 'lesson')
 
@@ -136,7 +146,7 @@ export default function OriginalLibrary() {
     if (submitting.current) return
     const form = event.currentTarget
     const values = new FormData(form)
-    const book = shelf.book || String(values.get('book') ?? '').trim()
+    const book = displayBook(shelf.subject, shelf.kind, shelf.book || String(values.get('book') ?? '').trim())
     const unit = String(values.get('unit') ?? '').trim()
     const files = values.getAll('files').filter((file): file is File => file instanceof File && !!file.name)
     const queue = files.length ? files : failedFiles
