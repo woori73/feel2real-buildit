@@ -314,4 +314,21 @@ class AdmissionsResearchServiceLogicTest {
         org.assertj.core.api.Assertions.assertThat(
                 AdmissionsResearchService.summaryUniversitiesMentioned("5등급제는 고1만 적용되나요?", titles)).isEmpty();
     }
+
+    @Test
+    @DisplayName("given 분교를 말한 질문 when 원문 자료를 거르면 then 본교(서울캠퍼스) 자료는 빠지고, 캠퍼스 없는 질문은 본교 자료만 남는다")
+    void material_campus_rule_follows_question() {
+        // given
+        String seoulPlan = "2028학년도 연세대학교 서울캠퍼스 입학전형 시행계획";
+        String plainPlan = "2028학년도 연세대학교 입학전형 시행계획";
+        String miraePlan = "2028학년도 연세대학교 미래캠퍼스 입학전형 시행계획";
+
+        // when / then
+        assertFalse(AdmissionsResearchService.materialCampusAllowed("연세대 원주 2028 의예과 정시", seoulPlan, "연세대학교"));
+        assertFalse(AdmissionsResearchService.materialCampusAllowed("연세대 원주 2028 의예과 정시", plainPlan, "연세대학교"));
+        assertTrue(AdmissionsResearchService.materialCampusAllowed("연세대 원주 2028 의예과 정시", miraePlan, "연세대학교"));
+        assertTrue(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", seoulPlan, "연세대학교"));
+        assertTrue(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", plainPlan, "연세대학교"));
+        assertFalse(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", miraePlan, "연세대학교"));
+    }
 }

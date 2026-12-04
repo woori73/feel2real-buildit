@@ -515,6 +515,8 @@ public class AdmissionsResearchService {
         java.util.Set<Long> mentioned = mentionedUniversityIds(questionText);
         return materialRepository.findAll(spec).stream()
                 .filter(m -> materialAllowed(m, mentioned))
+                .filter(m -> materialCampusAllowed(questionText, m.getTitle(),
+                        m.getUniversity() == null ? null : m.getUniversity().getName()))
                 .limit(PER_STEP_LIMIT)
                 .map(AdmissionsResearchService::materialEvidence)
                 .toList();
@@ -529,6 +531,17 @@ public class AdmissionsResearchService {
     static boolean materialAllowed(AdmissionsOfficialMaterial m, java.util.Set<Long> mentionedUniversityIds) {
         if (mentionedUniversityIds == null || mentionedUniversityIds.isEmpty()) return m.getUniversity() == null;
         return m.getUniversity() != null && mentionedUniversityIds.contains(m.getUniversity().getUniversityId());
+    }
+
+    /**
+     * 원문 자료도 지식 항목과 같은 캠퍼스 규칙을 쓴다. "연세대 원주 의예과"에 "2028학년도 연세대학교 서울캠퍼스 입학전형
+     * 시행계획"이 근거로 붙던 문제(2026-12-04): 질문이 분교를 말하면 그 분교 표기가 있는 자료만, 캠퍼스를 말하지 않으면
+     * 분교 표기 자료는 뺀다(본교가 기본).
+     */
+    static boolean materialCampusAllowed(String questionText, String title, String universityName) {
+        String label = (universityName == null ? "" : universityName) + " " + (title == null ? "" : title);
+        return AdmissionsFactSearchService.campusAllowed(questionText, null, label)
+                && !AdmissionsFactSearchService.branchNotAsked(questionText, label);
     }
 
     /** 제목·발행처만 있는 공식자료 근거. 사설 미러본은 공식 자료로 표시하지 않는다. */
