@@ -94,6 +94,7 @@
         var q = QUESTS[k + 1], v = quests[k].querySelector('video');
         var poster = v && v.getAttribute('poster');
         if (poster) b.style.backgroundImage = 'url("' + poster + '")';
+        else b.appendChild(el(doc, 'i', '', q.t)); // 영상이 아직 없는 칸은 짧은 이름
         if (SCHOOL.indexOf(k + 1) >= 0) b.classList.add('is-school');
         b.setAttribute('aria-label', (quests[k].querySelector('header span') || {}).textContent || ('퀘스트 ' + (k + 1)));
         b.appendChild(el(doc, 'b', '', String(k + 1)));

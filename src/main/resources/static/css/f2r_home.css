@@ -475,7 +475,7 @@ html.codi-viewer-open { overflow: hidden; }
 .f2r-orbit-node.is-school > b { background: #2f4a8a; }
 .f2r-orbit-node > span { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; color: #1c2b27; text-shadow: 0 0 3px #fafbf7, 0 0 3px #fafbf7; }
 .f2r-orbit-node.is-ghost { background: transparent; border: 2px dashed #5b6b66; box-shadow: none; color: #5b6b66; font-size: 20px; }
-.f2r-orbit-node.is-ghost > i { font-style: normal; }
+.f2r-orbit-node > i { font-style: normal; }
 .f2r-orbit-node.is-ghost > span { font-size: 13px; }
 .f2r-orbit-node.is-on { border-color: #e9a94a; box-shadow: 0 0 0 4px rgba(233, 169, 74, .45); }
 .f2r-orbit-node:focus-visible, .f2r-orbit-codi:focus-visible { outline: 3px solid #1a7a6a; outline-offset: 3px; }
