@@ -122,6 +122,40 @@ class TextbookMaterialTest(unittest.TestCase):
         self.assertEqual(400, raised.exception.status_code)
         self.assertEqual([], main.list_textbook_materials())
 
+    def test_high_school_mock_listening_mp3_round_trip_and_retry(self):
+        # A Layer III frame follows an empty ID3v2.4 header.
+        audio = bytes.fromhex('49443304000000000000fffb9064') + b'\x00' * 413
+        def upload():
+            return UploadFile(filename='영어 듣기.mp3', file=io.BytesIO(audio),
+                              headers={'content-type': 'application/octet-stream'})
+
+        fields = dict(grade='고3', publisher='수능 모의평가', lesson='2018년 6월',
+                      tags='내신위키:영어:모의고사 원본', title='듣기')
+        created = _create(**fields, file=upload())
+        self.assertEqual(created['id'], _create(**fields, file=upload())['id'])
+        self.assertEqual('audio/mpeg', created['original_type'])
+        saved = main.open_textbook_material_original(created['id'])
+        self.assertEqual(audio, saved.body)
+        self.assertEqual('audio/mpeg', saved.headers['content-type'])
+
+    def test_listening_mp3_rejects_wrong_archive_location_or_invalid_bytes(self):
+        fields = dict(grade='고1', publisher='전국연합학력평가', lesson='2026년 10월',
+                      tags='내신위키:영어:모의고사 원본', title='듣기')
+        valid_mp3 = bytes.fromhex('fffb9064') + b'\x00' * 413
+        for changes, data in [
+            ({'grade': '중2'}, valid_mp3),
+            ({'tags': '내신위키:수학:모의고사 원본'}, valid_mp3),
+            ({'lesson': '2017년 10월'}, valid_mp3),
+            ({'lesson': '2026년 13월'}, valid_mp3),
+            ({}, b'ID3' + b'not an MP3'),
+        ]:
+            with self.subTest(changes=changes, bytes=len(data)):
+                file = UploadFile(filename='듣기.mp3', file=io.BytesIO(data))
+                with self.assertRaises(HTTPException) as raised:
+                    _create(**{**fields, **changes}, file=file)
+                self.assertEqual(400, raised.exception.status_code)
+        self.assertEqual([], main.list_textbook_materials())
+
 
 if __name__ == '__main__':
     unittest.main()
