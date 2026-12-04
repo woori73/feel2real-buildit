@@ -133,13 +133,43 @@
   width: min(100%, 440px);
 }
 
-.original-upload input {
+.original-upload input,
+.original-upload select,
+.original-exam-years select {
   width: 100%;
   padding: 8px;
   border: 1px solid #cddae6;
   border-radius: 7px;
   box-sizing: border-box;
   font: inherit;
+}
+
+.original-exam-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+
+.original-exam-years select {
+  width: auto;
+  margin-left: 6px;
+}
+
+.original-exam-years a {
+  color: #174374;
+}
+
+.original-exam-files {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.original-exam-files h5 {
+  margin: 0 0 4px;
+  font-size: 14px;
 }
 
 .original-upload button[type="submit"] {
