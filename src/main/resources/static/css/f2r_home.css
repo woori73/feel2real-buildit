@@ -448,3 +448,72 @@ html.codi-viewer-open { overflow: hidden; }
 .f2r-gather-go { position: absolute; z-index: 3; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: inline-flex; align-items: center; min-height: 52px; padding: 0 34px; border-radius: 999px; background: var(--paper-ink); color: #fff; font: 800 17px/1 var(--font-round); text-decoration: none; box-shadow: 0 10px 24px -10px rgba(28, 43, 39, .6); }
 .f2r-gather-go:hover, .f2r-gather-go:focus-visible { background: var(--action); }
 @media (prefers-reduced-motion: reduce) { .f2r-gather.is-live { height: auto; } }
+
+/* 2026-12-04 원장 지시: 원천기술 궤도 — 코디를 가운데 두고 퀘스트 번호가 원을 그리며 돈다(f2r_home_orbit.js).
+   JS가 켜지면(html.has-codi-orbit) 옆으로 긴 쇼츠 줄 대신 궤도 + 설명 칸. JS가 없으면 예전 가로 줄 그대로. */
+.f2r-orbit { display: none; }
+.has-codi-orbit .f2r-orbit { display: grid; gap: 24px; align-items: start; max-width: 1180px; margin: 0 auto; padding: 0 max(16px, 4vw) 1rem; }
+.has-codi-orbit .f2r-manual .f2r-chain, .has-codi-orbit .f2r-shorts { display: none; }
+@media (min-width: 900px) { .has-codi-orbit .f2r-orbit { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .f2r-orbit-key { grid-column: 1 / -1; } }
+.f2r-orbit-ring { position: relative; width: min(100%, 600px); aspect-ratio: 1; margin: 0 auto; }
+.f2r-orbit-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; cursor: pointer; }
+.f2r-orbit-ring::before { content: ""; position: absolute; left: 50%; top: 50%; width: 36%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #d9f2e4 0, transparent 70%); transition: width .4s; }
+.f2r-orbit-ring.is-glow::before { width: 46%; }
+.f2r-orbit-path { fill: none; stroke: #dfe3dc; stroke-width: 1.5; stroke-dasharray: 3 7; }
+.f2r-orbit-role path { fill: none; stroke: #d9f2e4; stroke-width: 14; stroke-linecap: round; transition: stroke .3s; }
+.f2r-orbit-role.is-on path { stroke: #1a7a6a; }
+.f2r-orbit-role text { font: 400 13px var(--font-round, sans-serif); fill: #5b6b66; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: #fafbf7; stroke-width: 5px; }
+.f2r-orbit-role.is-on text { fill: #1a7a6a; }
+.f2r-orbit-flow { fill: none; stroke-width: 3; stroke-dasharray: 2 10; stroke-linecap: round; animation: f2r-orbit-run 1.1s linear infinite; }
+.f2r-orbit-flow.is-in { stroke: #1a7a6a; }
+.f2r-orbit-flow.is-out { stroke: #e9a94a; }
+@keyframes f2r-orbit-run { to { stroke-dashoffset: -24; } }
+.f2r-orbit-codi { position: absolute; left: 50%; top: 50%; width: 24%; transform: translate(-50%, -56%); padding: 0; border: 0; background: none; cursor: pointer; }
+.f2r-orbit-codi img { display: block; width: 100%; height: auto; }
+.f2r-orbit-node { position: absolute; left: 0; top: 0; width: var(--node, 64px); height: var(--node, 64px); margin: calc(var(--node, 64px) / -2) 0 0 calc(var(--node, 64px) / -2); padding: 0; border-radius: 50%; border: 2px solid #fff; background: #d9f2e4 center / cover; box-shadow: 0 2px 6px rgba(0, 0, 0, .14); cursor: pointer; font: 400 13px/1 var(--font-round, sans-serif); color: #1a7a6a; }
+.f2r-orbit-node > b { position: absolute; right: -4px; top: -4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #1a7a6a; color: #fff; font-size: 12px; line-height: 22px; }
+.f2r-orbit-node.is-school > b { background: #2f4a8a; }
+.f2r-orbit-node > span { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; color: #1c2b27; text-shadow: 0 0 3px #fafbf7, 0 0 3px #fafbf7; }
+.f2r-orbit-node.is-ghost { background: transparent; border: 2px dashed #5b6b66; box-shadow: none; color: #5b6b66; font-size: 20px; }
+.f2r-orbit-node > i { font-style: normal; }
+.f2r-orbit-node.is-ghost > span { font-size: 13px; }
+.f2r-orbit-node.is-on { border-color: #e9a94a; box-shadow: 0 0 0 4px rgba(233, 169, 74, .45); }
+.f2r-orbit-node:focus-visible, .f2r-orbit-codi:focus-visible { outline: 3px solid #1a7a6a; outline-offset: 3px; }
+.f2r-orbit-ring.is-small .f2r-orbit-node > span { display: none; }
+.f2r-orbit-ring.is-small .f2r-orbit-node.is-on > span { display: block; }
+.f2r-orbit-ctrl { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.f2r-orbit-ctrl button, .f2r-orbit-key button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #1a7a6a; background: #fff; color: #1a7a6a; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
+.f2r-orbit-ctrl button:hover, .f2r-orbit-key button:hover { background: #d9f2e4; }
+.f2r-orbit-panel { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid #dfe3dc; border-radius: 22px; background: #fff; }
+.f2r-orbit-slot .f2r-short { width: 100%; scroll-margin: 0; }
+.f2r-orbit-info h3 { margin: 0 0 4px; font-size: 1.3rem; line-height: 1.2; }
+.f2r-orbit-info h4 { margin: 14px 0 6px; font-size: .95rem; }
+.f2r-orbit-info p { margin: 0 0 8px; }
+.f2r-orbit-foot { color: #5b6b66; }
+.f2r-orbit-roles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.f2r-orbit-roles li { padding: 4px 10px; border-radius: 999px; border: 1px solid #dfe3dc; color: #5b6b66; font-size: .9rem; }
+.f2r-orbit-roles li.is-on { background: #1a7a6a; border-color: #1a7a6a; color: #fff; }
+.f2r-orbit-ways { display: grid; gap: 6px; margin: 14px 0 0; }
+.f2r-orbit-ways div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.f2r-orbit-ways dt { white-space: nowrap; font-weight: 700; font-size: .9rem; color: #5b6b66; }
+.f2r-orbit-ways dd { margin: 0; }
+.f2r-orbit-ways .is-in dt { color: #1a7a6a; }
+.f2r-orbit-ways .is-out dt { color: #c98a2a; }
+.f2r-orbit-next { margin-top: 12px; min-height: 40px; padding: 0; border: 0; background: none; color: #1a7a6a; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; text-align: left; }
+.f2r-orbit-key { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.f2r-orbit-key button { display: grid; justify-items: start; min-height: 52px; padding: 6px 16px; border-radius: 16px; text-align: left; }
+.f2r-orbit-key small { color: #5b6b66; font-size: 13px; }
+@media (max-width: 600px) { .f2r-orbit-panel { grid-template-columns: minmax(0, 1fr); } .f2r-orbit-slot { width: min(260px, 78vw); margin: 0 auto; } .f2r-orbit-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .f2r-orbit-key button { width: 100%; height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .f2r-orbit-flow { animation: none; stroke-dasharray: none; } }
+
+/* 2026-12-04 원장 지시: 세계관 영상 틀 — 처음 한 번 화면 가득, 끝나면 밝은 홈으로 스르르(f2r_home_world.js) */
+.f2r-world { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #0b0f0e; transition: opacity .6s; }
+.f2r-world[hidden] { display: none; }
+.f2r-world.is-leaving { opacity: 0; }
+.f2r-world video, .f2r-world img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.f2r-world img { display: none; }
+.f2r-world.is-still img { display: block; }
+.f2r-world.is-still video { display: none; }
+.f2r-world-skip { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .45); color: #fff; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
+.f2r-world-skip:focus-visible { outline: 3px solid #f2b866; outline-offset: 3px; }
+html.world-intro-open { overflow: hidden; }

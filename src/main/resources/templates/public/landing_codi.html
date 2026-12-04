@@ -62,17 +62,24 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/f2r_home.css?v=20261204-g1">
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261204-w1">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
   <script defer src="/js/home_gate.js?v=20261203-1"></script>
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
+  <script defer src="/js/f2r_home_orbit.js?v=20261204-1"></script>
+  <script defer src="/js/f2r_home_world.js?v=20261204-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
 <th:block layout:fragment="content">
   <a class="f2r-skip" href="#main">본문으로 건너뛰기</a>
+  <!-- 2026-12-04 원장 지시: 세계관 영상(차원연산2 GPU 제작) 틀. 방문마다 처음 한 번, 파일이 있을 때만 열린다(f2r_home_world.js). -->
+  <div class="f2r-world" hidden role="dialog" aria-modal="true" aria-label="F2R 코디 세계관 영상" data-world-intro="/video/world/world-intro">
+    <video muted playsinline preload="none" aria-hidden="true"></video><img alt="" aria-hidden="true">
+    <button type="button" class="f2r-world-skip" data-world-skip>건너뛰기</button>
+  </div>
   <header class="f2r-header" data-public-home data-no-assistant-welcome>
     <div class="f2r-shell f2r-nav">
       <a href="/" aria-label="F2R 홈"><img src="/img/F2R_logo_pure.svg" alt="Feel to Real" width="92" height="36"></a>
@@ -171,6 +178,8 @@
           <li><a href="#short-8">결제코디</a></li><li><a href="#short-9">장부코디</a></li><li><a href="#short-10">입시코디</a></li><li><a href="#short-11">공지코디</a></li><li><a href="#short-12" class="is-school">시험장코디</a></li><li><a href="#short-13" class="is-school">학교코디</a></li><li><a href="#short-14">정부지원코디</a></li><li><a href="#short-15">모의고사코디</a></li>
         </ol>
       </div>
+      <!-- 2026-12-04 원장 지시: 원천기술 궤도(f2r_home_orbit.js가 채움). JS가 없으면 아래 가로 쇼츠 줄이 그대로 보인다. -->
+      <div class="f2r-orbit" data-codi-orbit></div>
       <div class="f2r-shorts" data-codi-shorts>
         <article class="f2r-short is-6 is-quest" id="short-1">
           <header><b>1</b><span>퀘스트 1 · 출결코디</span></header>
