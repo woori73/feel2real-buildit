@@ -64,6 +64,25 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
+  @DisplayName("given 정부지원코디·모의고사코디 when 홈 사용 설명서를 보면 then 14·15편 칸이 13편 뒤에 있고 목차에서 이어지며, 신청·발송은 원장이 직접이라고 적혀 있다")
+  void givenGovAndMockExamCards_whenRead_thenCards14And15AfterSchool() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when
+    int c13 = html.indexOf("id=\"short-13\"");
+    int c14 = html.indexOf("id=\"short-14\"");
+    int c15 = html.indexOf("id=\"short-15\"");
+    String card14 = html.substring(c14, html.indexOf("</article>", c14));
+    String card15 = html.substring(c15, html.indexOf("</article>", c15));
+    // then
+    assertThat(c13).isLessThan(c14);
+    assertThat(c14).isLessThan(c15);
+    assertThat(html).contains("<a href=\"#short-14\">정부지원코디</a>", "<a href=\"#short-15\">모의고사코디</a>");
+    assertThat(card14).contains("<span>퀘스트 14 · 정부지원코디</span>", "신청은 원장님이 직접");
+    assertThat(card15).contains("<span>퀘스트 15 · 모의고사코디</span>", "카카오톡 공유", "학생부에 자동 기록");
+  }
+
+  @Test
   @DisplayName("given 원천기술 쇼츠 7편(t0~t6) when 홈 원천기술 구역을 보면 then 쇼츠 묶음(data-codi-shorts) 안에 영상으로 순서대로 연결되고 파일이 있다")
   void givenTechShorts_whenTechSectionRead_thenVideosInOrder() throws IOException {
     // given
