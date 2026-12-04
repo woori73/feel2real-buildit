@@ -764,7 +764,7 @@ public class McpGateway {
         List.of("jobId", "actualSeconds")));
     out.add(writeTool("f2r_lecture_request",
         "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
-            + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, 섞은 목소리는 'F1+F3', 없으면 F1),"
+            + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, 없으면 M1),"
             + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
             + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, f2r_lecture_order로 요금을 확인·승인하면 렌더 대기열에 오릅니다."
             + " 관리자·학원 원장이 쓸 수 있습니다(학원 원장은 자기 학원 작업만).",

@@ -14,21 +14,20 @@ class ParseVoiceTest(unittest.TestCase):
         # when
         parts = tf.parse_voice(None)
         # then
-        self.assertEqual([tf.DEFAULT_VOICE], parts)
+        self.assertEqual("M1", parts)
 
     def test_given_lowercase_base_voice_when_parsed_then_normalized(self):
         # given 소문자·공백
         # when
         parts = tf.parse_voice(" m3 ")
         # then
-        self.assertEqual(["M3"], parts)
+        self.assertEqual("M3", parts)
 
-    def test_given_mixed_voice_when_parsed_then_two_parts(self):
-        # given 섞은 목소리
-        # when
-        parts = tf.parse_voice("F1 + F3")
-        # then
-        self.assertEqual(["F1", "F3"], parts)
+    def test_given_mixed_voice_when_parsed_then_error(self):
+        # given 섞은 목소리(기계음이 나서 금지)
+        # when / then
+        with self.assertRaises(ValueError):
+            tf.parse_voice("F1+F3")
 
     def test_given_unknown_voice_when_parsed_then_error(self):
         # given 없는 목소리(ElevenLabs 이름 등)
