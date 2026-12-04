@@ -39,3 +39,16 @@ test('Given 홈 템플릿, When 세계관 영상 틀을 보면, Then 처음엔 �
   assert.match(box, /data-world-skip/);
   assert.match(html, /\/js\/f2r_home_world\.js/);
 });
+
+test('Given 홈 첫 화면, When 다시 보기 버튼을 보면, Then 처음엔 숨겨져 있고(영상 파일 확인 뒤 보임) 코디 켜기 버튼 옆에 있다', () => {
+  // given
+  const html = fs.readFileSync(path.join(root, 'src/main/resources/templates/public/landing_codi.html'), 'utf8');
+  // when
+  const at = html.indexOf('data-world-replay');
+  const tag = html.slice(html.lastIndexOf('<button', at), html.indexOf('</button>', at));
+  // then
+  assert.ok(at > 0, '다시 보기 버튼');
+  assert.match(tag, /hidden/);
+  assert.match(tag, /세계관 영상 다시 보기/);
+  assert.ok(Math.abs(at - html.indexOf('data-codi-skip-intro')) < 300, '건너뛰고 코디 켜기 옆');
+});

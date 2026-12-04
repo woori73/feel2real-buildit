@@ -3,7 +3,7 @@
  *   1인칭 구름 돌파 → 카오스 차원(학원 문제 빌런) → 코디·세븐 → 평온한 차원. 끝나면 지금 첫 화면(쇼츠)으로 이어진다.
  * - 영상은 차원연산2가 GPU로 만든다. 파일이 아직 없으면 아무것도 보이지 않는다(주소를 먼저 확인).
  *   /video/world/world-intro-wide.mp4·.jpg (16:9, PC), /video/world/world-intro-tall.mp4·.jpg (9:16, 휴대폰)
- * - 「건너뛰기」로 바로 홈. 움직임 줄이기 설정이면 영상 대신 표지 한 장 + 「홈으로」. */
+ * - 「건너뛰기」로 바로 홈. 첫 화면의 「세계관 영상 다시 보기」(data-world-replay)로 언제든 다시 본다. 움직임 줄이기 설정이면 영상 대신 표지 한 장 + 「홈으로」. */
 (function (root) {
   'use strict';
 
@@ -21,7 +21,8 @@
     if (!box || !win.fetch) return null;
     var seen = false;
     try { seen = win.sessionStorage.getItem(KEY) === '1'; } catch (e) { /* 저장 불가면 보여 준다 */ }
-    if (!shouldShow(seen, !!(win.navigator && win.navigator.webdriver))) return null;
+    var auto = shouldShow(seen, !!(win.navigator && win.navigator.webdriver));
+    var replays = doc.querySelectorAll('[data-world-replay]');
     var still = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var src = pickSrc(box.getAttribute('data-world-intro'), win.innerWidth || 390, win.innerHeight || 844);
     var video = box.querySelector('video'), poster = box.querySelector('img'), skip = box.querySelector('[data-world-skip]');
@@ -47,6 +48,7 @@
       } else {
         video.poster = src + '.jpg';
         video.src = src + '.mp4';
+        try { video.currentTime = 0; } catch (e) { /* 처음부터 */ }
         var pr = video.play && video.play();
         if (pr && pr.catch) pr.catch(function () { box.classList.add('is-still'); skip.textContent = '홈으로'; });
       }
@@ -57,9 +59,15 @@
     video.addEventListener('ended', close);
     video.addEventListener('error', close);
     doc.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-    // 파일이 있을 때만 연다(아직 영상이 없으면 홈이 그대로)
+    // 「세계관 영상 다시 보기」 버튼: 누르면 언제든 다시 연다 (2026-12-04 원장 지시)
+    Array.prototype.forEach.call(replays, function (b) { b.addEventListener('click', function (e) { e.preventDefault(); open(); }); });
+    // 파일이 있을 때만 다시 보기 버튼을 보이고, 처음 방문이면 연다(아직 영상이 없으면 홈이 그대로)
     win.fetch(src + (still ? '.jpg' : '.mp4'), { method: 'HEAD' })
-      .then(function (r) { if (r.ok) open(); })
+      .then(function (r) {
+        if (!r.ok) return;
+        Array.prototype.forEach.call(replays, function (b) { b.hidden = false; });
+        if (auto) open();
+      })
       .catch(function () { /* 없음 */ });
     return { open: open, close: close, src: src };
   }
