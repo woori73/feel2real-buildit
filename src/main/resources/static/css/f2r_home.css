@@ -293,8 +293,8 @@ body { background: var(--paper-000); color: var(--paper-ink); font-family: "Pret
    세븐은 코디 뒤 얼룩이 되지 않도록 오른쪽 위 구석에 아주 흐리게. */
 :root { --font-round: "Jua", "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --font-soft: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
 body { font-family: var(--font-soft); }
-h1, h2, h3, .f2r-nav a, .f2r-button, .f2r-more > summary, .f2r-chain a, .f2r-label, .f2r-kicker,
-.f2r-hero h1 { font-weight: 400; letter-spacing: -.01em; line-height: 1.18; font-size: clamp(2.3rem, 5.6vw, 4.2rem); }
+h1, h2, h3, .f2r-nav a, .f2r-button, .f2r-more > summary, .f2r-chain a, .f2r-label, .f2r-kicker { font-family: var(--font-round); font-weight: 400; letter-spacing: -.01em; }
+.f2r-hero h1 { line-height: 1.18; font-size: clamp(2.3rem, 5.6vw, 4.2rem); }
 .f2r-section h2, .f2r-proof h2, .f2r-tech h2, .f2r-manual h2 { letter-spacing: -.01em; }
 .f2r-hero .f2r-hero-lead { font-size: clamp(1.1rem, 2.3vw, 1.3rem); }
 .f2r-hero-seven img { left: auto; right: -40px; top: -30px; transform: none; width: min(300px, 40vw); opacity: .07; }
