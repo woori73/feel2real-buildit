@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- 코디 인강 모션 그래픽 예시(사역동사). 렌더 작업자는 이 파일을 본떠 콘티마다 칠판 HTML을 새로 쓴다.
+     규칙: docs/codi/LECTURE_RENDER_WORKER.md (나) 모션 그래픽형. 모든 움직임은 Web Animations로 만들고 window.seek(t)로 멈춰 찍는다. -->
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0f1f18}
+#stage{position:absolute;inset:0;transform-origin:50% 45%}
+.board{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#2a4a3b 0%,#1d3529 55%,#13241c 100%)}
+.board::after{content:"";position:absolute;inset:0;opacity:.13;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='400' height='400' filter='url(%23n)'/></svg>")}
+.smear{position:absolute;border-radius:50%;background:rgba(255,255,255,.035);filter:blur(30px)}
+.scene{position:absolute;left:0;top:0;width:1920px;height:930px}
+.chalk{font-family:'Gaegu',cursive;color:#f2f5ef;text-shadow:0 0 2px rgba(255,255,255,.55),0 0 14px rgba(255,255,255,.12)}
+.title{font-family:'Black Han Sans',sans-serif;color:#fff}
+.ui{font-family:'Noto Sans KR',sans-serif}
+.abs{position:absolute}
+.center{left:0;right:0;text-align:center}
+.y{color:#ffe36e}.p{color:#ff9fc4}.b{color:#8fd3ff}.g{color:#9df0a8}.r{color:#ff6b6b}
+.chip{position:absolute;padding:26px 46px;border-radius:28px;background:#fffdf5;color:#1d3529;box-shadow:0 18px 40px rgba(0,0,0,.35);text-align:center}
+.chip .en{font-family:'Gaegu';font-size:92px;line-height:1}
+.chip .ko{font-family:'Noto Sans KR';font-weight:800;font-size:34px;margin-top:6px;opacity:.75}
+.blk{position:absolute;top:430px;height:170px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-family:'Noto Sans KR';font-weight:800;font-size:52px;color:#13241c;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+.plus{position:absolute;top:470px;font-family:'Black Han Sans';font-size:80px;color:#fff}
+.label{position:absolute;padding:10px 26px;border-radius:999px;font-family:'Noto Sans KR';font-weight:800;font-size:34px;color:#13241c;white-space:nowrap}
+svg.ov{position:absolute;left:0;top:0;width:1920px;height:930px;overflow:visible}
+#cap{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(transparent,rgba(0,0,0,.55) 35%)}
+.capt{position:absolute;left:160px;right:160px;bottom:38px;text-align:center;font-family:'Noto Sans KR';font-weight:500;font-size:40px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+#logo{position:absolute;left:44px;top:34px;height:62px}
+#chapter{position:absolute;right:48px;top:40px;height:56px;min-width:160px;padding:0 28px;border-radius:999px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25)}
+.chap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Noto Sans KR';font-weight:800;font-size:28px;color:#fff;white-space:nowrap}
+#prog{position:absolute;left:0;top:0;height:8px;width:1920px;background:#ffe36e;transform-origin:0 50%}
+#mascot{position:absolute;right:40px;bottom:120px;width:230px}
+.btn{position:absolute;top:560px;width:380px;height:150px;border-radius:32px;background:#fffdf5;display:flex;align-items:center;justify-content:center;font-family:'Gaegu';font-size:100px;color:#1d3529;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+</style></head>
+<body>
+<div id="stage">
+  <div class="board"></div>
+  <div class="smear" style="left:200px;top:120px;width:600px;height:220px"></div>
+  <div class="smear" style="left:1150px;top:560px;width:700px;height:260px"></div>
+  <div id="dust"></div>
+
+  <!-- A 제목 -->
+  <div class="scene" id="A">
+    <div class="abs center title" id="t1" style="top:250px;font-size:190px"></div>
+    <div class="abs center title" id="t2" style="top:470px;font-size:120px"><span class="y">+</span> 목적격 보어</div>
+    <svg class="ov"><path id="t_ul" d="M560 650 C 800 630, 1100 668, 1360 640" stroke="#ffe36e" stroke-width="12" fill="none" stroke-linecap="round" pathLength="1"/></svg>
+    <div class="abs center ui" id="t3" style="top:690px;font-size:40px;color:#cfe3d6;font-weight:500;letter-spacing:6px">CAUSATIVE VERBS · 코디 영어</div>
+  </div>
+
+  <!-- B 개념 -->
+  <div class="scene" id="B">
+    <div class="abs center chalk" id="b_h" style="top:170px;font-size:130px"><span>사역동사 = </span><span class="y">시키는</span><span> 동사</span></div>
+    <div class="chip" id="c1" style="left:330px;top:470px;width:360px"><div class="en">make</div><div class="ko">억지로 시키다</div></div>
+    <div class="chip" id="c2" style="left:780px;top:470px;width:360px"><div class="en">have</div><div class="ko">하게 하다</div></div>
+    <div class="chip" id="c3" style="left:1230px;top:470px;width:360px"><div class="en">let</div><div class="ko">하도록 허락하다</div></div>
+  </div>
+
+  <!-- C 공식 -->
+  <div class="scene" id="C">
+    <div class="abs center chalk" id="c_h" style="top:180px;font-size:130px">공식</div>
+    <div class="blk" id="f1" style="left:110px;width:300px;background:#8fd3ff">주어</div>
+    <div class="plus" id="p1" style="left:432px">+</div>
+    <div class="blk" id="f2" style="left:510px;width:380px;background:#ffe36e">사역동사</div>
+    <div class="plus" id="p2" style="left:912px">+</div>
+    <div class="blk" id="f3" style="left:990px;width:330px;background:#ff9fc4">목적어</div>
+    <div class="plus" id="p3" style="left:1342px">+</div>
+    <div class="blk" id="f4" style="left:1420px;width:390px;background:#9df0a8">동사원형</div>
+  </div>
+
+  <!-- D 예문 -->
+  <div class="scene" id="D">
+    <div class="label" id="d_tag" style="left:860px;top:140px;background:#ffe36e;font-size:40px">예문</div>
+    <div class="abs center chalk" id="d_en" style="top:300px;font-size:104px;word-spacing:28px;white-space:nowrap"></div>
+    <div class="abs center chalk" id="d_ko" style="top:480px;font-size:72px;color:#cfe3d6">엄마가 나에게 방을 청소하게 했다.</div>
+    <svg class="ov" id="d_svg"></svg>
+  </div>
+
+  <!-- E 주의 -->
+  <div class="scene" id="E">
+    <div class="label" id="e_tag" style="left:820px;top:140px;background:#ff6b6b;color:#fff;font-size:40px">⚠ 주의</div>
+    <div class="abs center chalk" id="e_en" style="top:300px;font-size:120px;word-spacing:14px">made me <span id="e_to">to</span> clean</div>
+    <svg class="ov" id="e_svg"></svg>
+    <div class="abs center" id="e_x" style="top:250px;font-family:'Black Han Sans';font-size:260px;color:#ff6b6b;opacity:0">✕</div>
+    <div class="abs ui" id="e_ok" style="left:600px;top:560px;width:720px;padding:30px;border:8px solid #9df0a8;border-radius:30px;text-align:center;font-weight:800;font-size:64px;color:#9df0a8">to 없이 <span style="color:#fff">동사원형</span> ✓</div>
+  </div>
+
+  <!-- F 퀴즈 -->
+  <div class="scene" id="F">
+    <div class="label" id="q_tag" style="left:830px;top:110px;background:#8fd3ff;font-size:44px">QUIZ</div>
+    <div class="abs center chalk" id="q_ko" style="top:210px;font-size:80px;color:#cfe3d6">그녀는 내가 가게 해 줬다.</div>
+    <div class="abs center chalk" id="q_en" style="top:350px;font-size:120px">She let me <span id="q_blank" style="display:inline-block;width:260px;border-bottom:8px solid #ffe36e;text-align:center"><span id="q_fill" class="y">go</span></span> .</div>
+    <div class="btn" id="o1" style="left:520px">go</div>
+    <div class="btn" id="o2" style="left:1020px">to go</div>
+    <svg class="ov" id="q_svg">
+      <circle id="ring_bg" cx="960" cy="820" r="0" fill="none"/>
+    </svg>
+  </div>
+
+  <!-- G 정리 -->
+  <div class="scene" id="G">
+    <div class="label" id="g_tag" style="left:800px;top:120px;background:#ffe36e;font-size:40px">오늘의 정리</div>
+    <div class="abs center chalk" id="g_1" style="top:250px;font-size:104px"><span class="y">사역동사</span> + <span class="p">목적어</span> + <span class="g">동사원형</span></div>
+    <div class="abs center chalk" id="g_2" style="top:420px;font-size:72px;color:#cfe3d6">make · have · let</div>
+    <div class="abs center title" id="g_3" style="top:580px;font-size:110px">다음 시간에 만나요!</div>
+  </div>
+
+  <img id="mascot" src="../../../src/main/resources/static/img/agents/codi/idle.webp">
+</div>
+<div id="prog"></div>
+<img id="logo" src="../../../src/main/resources/static/img/F2R_logo_pure.svg">
+<div id="chapter"></div>
+<div id="cap"></div>
+
+<script>
+// 시각표(tts_free.py --timeline)는 record.js가 window.TL로 넣는다. 장면 번호 n → SEG['s'+n]
+const TL = window.TL; const SEG = {}; TL.segs.forEach(s => SEG['s' + s.id] = s);
+const end = id => SEG[id].start + SEG[id].dur;
+const at = (id, word, k = 0) => { const s = SEG[id]; const i = s.text.indexOf(word); return s.start + s.dur * (Math.max(i, 0) / s.text.length) + k; };
+const $ = id => document.getElementById(id);
+window.SFX = [];
+const sfx = (t, type) => window.SFX.push({ t: +t.toFixed(3), type });
+const SPRING = 'cubic-bezier(.34,1.56,.64,1)', OUT = 'cubic-bezier(.22,1,.36,1)';
+function A(el, kf, t, dur, o = {}) { return el.animate(kf, { delay: t * 1000, duration: dur * 1000, fill: o.fill || 'both', easing: o.ease || OUT, iterations: o.it || 1 }); }
+function scene(el, tin, tout, kind = 'up') {
+  const from = { up: 'translateY(60px) scale(.97)', zoom: 'scale(.85)', left: 'translateX(140px)' }[kind];
+  A(el, [{ opacity: 0, transform: from, filter: 'blur(8px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], tin, .6);
+  if (tout) { A(el, [{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-50px) scale(1.03)', filter: 'blur(10px)' }], tout, .45, { fill: 'forwards', ease: 'ease-in' }); sfx(tout, 'whoosh'); }
+}
+const pop = (el, t, s = 'pop') => { A(el, [{ opacity: 0, transform: 'scale(.3) rotate(-6deg)' }, { opacity: 1, transform: 'scale(1) rotate(0)' }], t, .55, { ease: SPRING }); sfx(t, s); };
+const write = (el, t, dur) => { A(el, [{ clipPath: 'inset(-20% 100% -20% 0)' }, { clipPath: 'inset(-20% 0% -20% 0)' }], t, dur, { ease: 'linear' }); };
+const draw = (el, t, dur) => { el.setAttribute('stroke-dasharray', '1'); A(el, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], t, dur, { ease: 'ease-in-out' }); };
+const svgEl = (svg, tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.appendChild(e); return e; };
+const rel = (el, scn) => { const a = el.getBoundingClientRect(), b = scn.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
+
+async function build() {
+  await document.fonts.ready;
+  // ---- 레이아웃(측정 먼저) ----
+  $('t1').innerHTML = [...'사역동사'].map(c => `<span style="display:inline-block">${c}</span>`).join('');
+  $('d_en').innerHTML = 'My mom made me clean my room.'.split(' ').map((w, i) => `<span id="w${i}" style="display:inline-block">${w}</span>`).join(' ');
+  const D = $('D'), E = $('E');
+  const wMade = rel($('w2'), D), wMe = rel($('w3'), D), wClean = rel($('w4'), D), eTo = rel($('e_to'), E);
+  // 오버레이 도형
+  const ds = $('d_svg');
+  const box = svgEl(ds, 'rect', { x: wMade.x - 18, y: wMade.y + 6, width: wMade.w + 36, height: wMade.h - 4, rx: 22, fill: 'none', stroke: '#ffe36e', 'stroke-width': 9, pathLength: 1 });
+  const cir = svgEl(ds, 'ellipse', { cx: wMe.x + wMe.w / 2, cy: wMe.y + wMe.h / 2 + 6, rx: wMe.w / 2 + 34, ry: wMe.h / 2 + 4, fill: 'none', stroke: '#ff9fc4', 'stroke-width': 9, pathLength: 1 });
+  const ul = svgEl(ds, 'path', { d: `M${wClean.x - 6} ${wClean.y + wClean.h + 2} q ${wClean.w / 2} 14 ${wClean.w + 12} -4`, fill: 'none', stroke: '#9df0a8', 'stroke-width': 10, 'stroke-linecap': 'round', pathLength: 1 });
+  const ax = wMe.x + wMe.w / 2, cx2 = wClean.x + wClean.w / 2, ay = wMe.y - 6;
+  const arr = svgEl(ds, 'path', { d: `M${ax} ${ay} C ${ax + 40} ${ay - 120}, ${cx2 - 40} ${ay - 120}, ${cx2} ${ay}`, fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', pathLength: 1 });
+  const head = svgEl(ds, 'path', { d: `M${cx2 - 22} ${ay - 26} L${cx2} ${ay} L${cx2 + 8} ${ay - 32}`, fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1 });
+  const mkLabel = (txt, color, x, y) => { const l = document.createElement('div'); l.className = 'label'; l.textContent = txt; l.style.background = color; l.style.left = x + 'px'; l.style.top = y + 'px'; D.appendChild(l); l.style.left = (x - l.offsetWidth / 2) + 'px'; return l; };
+  const lMade = mkLabel('사역동사', '#ffe36e', wMade.x + wMade.w / 2, 600), lMe = mkLabel('목적어', '#ff9fc4', wMe.x + wMe.w / 2, 600), lClean = mkLabel('목적격 보어', '#9df0a8', wClean.x + wClean.w / 2, 600);
+  const es = $('e_svg');
+  const strike = svgEl(es, 'path', { d: `M${eTo.x - 14} ${eTo.y + eTo.h * .58} L${eTo.x + eTo.w + 14} ${eTo.y + eTo.h * .48}`, stroke: '#ff6b6b', 'stroke-width': 14, 'stroke-linecap': 'round', fill: 'none', pathLength: 1 });
+  const qs = $('q_svg');
+  const ringBg = svgEl(qs, 'circle', { cx: 960, cy: 830, r: 62, fill: 'rgba(0,0,0,.25)', stroke: 'rgba(255,255,255,.2)', 'stroke-width': 12 });
+  const ring = svgEl(qs, 'circle', { cx: 960, cy: 830, r: 62, fill: 'none', stroke: '#ffe36e', 'stroke-width': 12, 'stroke-linecap': 'round', pathLength: 1, transform: 'rotate(-90 960 830)' });
+  const nums = [3, 2, 1].map(n => { const t = svgEl(qs, 'text', { x: 960, y: 852, 'text-anchor': 'middle', 'font-family': 'Black Han Sans', 'font-size': 64, fill: '#fff' }); t.textContent = n; return t; });
+  const check = svgEl(qs, 'path', { d: 'M 600 600 l 40 44 l 80 -96', transform: 'translate(220,-10)', stroke: '#1d8a3a', 'stroke-width': 16, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1 });
+  // 분필 가루
+  for (let i = 0; i < 26; i++) { const d = document.createElement('div'); const s = 3 + (i * 7) % 6; d.style.cssText = `position:absolute;width:${s}px;height:${s}px;border-radius:50%;background:rgba(255,255,255,.18);left:${(i * 337) % 1920}px;top:${(i * 211) % 930}px`; $('dust').appendChild(d); A(d, [{ transform: 'translate(0,0)' }, { transform: `translate(${(i % 2 ? 1 : -1) * 60}px,-140px)` }], -(i % 7), 9 + i % 5, { it: Infinity, ease: 'linear' }); }
+
+  // ---- 타임라인 ----
+  const T = TL.total;
+  A($('prog'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 0, T, { ease: 'linear' });
+  A($('mascot'), [{ transform: 'translateY(0) rotate(-2deg)' }, { transform: 'translateY(-16px) rotate(2deg)' }, { transform: 'translateY(0) rotate(-2deg)' }], 0, 2.2, { it: Infinity, ease: 'ease-in-out' });
+  A($('logo'), [{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], .2, .6);
+  // 장 표시
+  const chapters = [['인트로', 0], ['개념', SEG.s2.start - .2], ['공식', SEG.s4.start - .2], ['예문', SEG.s5.start - .2], ['주의', SEG.s9.start - .2], ['퀴즈', SEG.s10.start - .2], ['정리', SEG.s12.start - .2]];
+  chapters.forEach(([name, t], i) => { const c = document.createElement('div'); c.className = 'chap'; c.textContent = (i ? i + '. ' : '') + name; $('chapter').appendChild(c); A(c, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], t, .4); if (i < chapters.length - 1) A(c, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-20px)' }], chapters[i + 1][1], .3, { fill: 'forwards' }); });
+  // 자막
+  TL.segs.forEach((s, i) => { const c = document.createElement('div'); c.className = 'capt'; c.textContent = s.cap; $('cap').appendChild(c); A(c, [{ opacity: 0 }, { opacity: 1 }], s.start - .05, .2); A(c, [{ opacity: 1 }, { opacity: 0 }], (TL.segs[i + 1] ? TL.segs[i + 1].start - .15 : T - .5), .15, { fill: 'forwards' }); });
+
+  // A 제목
+  scene($('A'), 0, SEG.s2.start - .35, 'zoom');
+  [...$('t1').children].forEach((c, i) => { A(c, [{ opacity: 0, transform: 'translateY(-160px) rotate(-12deg)' }, { opacity: 1, transform: 'none' }], .7 + i * .12, .6, { ease: SPRING }); sfx(.7 + i * .12, 'pop'); });
+  A($('t2'), [{ opacity: 0, transform: 'translateX(300px)' }, { opacity: 1, transform: 'none' }], at('s1', '목적격', -.3), .6, { ease: SPRING }); sfx(at('s1', '목적격', -.3), 'whoosh');
+  draw($('t_ul'), at('s1', '목적격', .3), .7);
+  A($('t3'), [{ opacity: 0, letterSpacing: '30px' }, { opacity: 1, letterSpacing: '6px' }], at('s1', '배워'), .9);
+  // B 개념
+  scene($('B'), SEG.s2.start - .2, SEG.s4.start - .35);
+  write($('b_h'), SEG.s2.start, SEG.s2.dur * .85);
+  A($('b_h').children[1], [{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], at('s2', '시키는'), .5);
+  pop($('c1'), at('s3', 'make', -.1)); pop($('c2'), at('s3', 'have', -.1)); pop($('c3'), at('s3', 'let', -.1));
+  // C 공식
+  scene($('C'), SEG.s4.start - .2, SEG.s5.start - .35, 'left');
+  write($('c_h'), SEG.s4.start, .7);
+  [['f1', '주어'], ['f2', '사역동사'], ['f3', '목적어'], ['f4', '동사원형']].forEach(([id, w], i) => {
+    const t = at('s4', w, -.15);
+    A($(id), [{ opacity: 0, transform: 'translateY(120px) scale(.8)' }, { opacity: 1, transform: 'none' }], t, .55, { ease: SPRING }); sfx(t, 'pop');
+    if (i) A($('p' + i), [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1)' }], t - .12, .3, { ease: SPRING });
+  });
+  A($('f4'), [{ boxShadow: '0 16px 36px rgba(0,0,0,.35)' }, { boxShadow: '0 0 0 14px rgba(157,240,168,.45), 0 16px 36px rgba(0,0,0,.35)' }, { boxShadow: '0 16px 36px rgba(0,0,0,.35)' }], end('s4') - .2, .9, { fill: 'forwards' });
+  // D 예문
+  scene($('D'), SEG.s5.start - .2, SEG.s9.start - .35);
+  pop($('d_tag'), SEG.s5.start);
+  const words = [...$('d_en').children]; const wd = SEG.s6.dur / words.length;
+  words.forEach((w, i) => write(w, SEG.s6.start + i * wd, wd * .9));
+  write($('d_ko'), SEG.s7.start, SEG.s7.dur * .85);
+  draw(box, at('s8', '메이드', -.1), .5); sfx(at('s8', '메이드', -.1), 'tick'); pop(lMade, at('s8', '메이드', .2));
+  draw(cir, at('s8', '미가', -.1), .5); sfx(at('s8', '미가', -.1), 'tick'); pop(lMe, at('s8', '미가', .2));
+  draw(ul, at('s8', '클린', -.1), .5); sfx(at('s8', '클린', -.1), 'tick'); pop(lClean, at('s8', '목적격', 0), 'ding');
+  draw(arr, at('s8', '목적격', -.3), .6); draw(head, at('s8', '목적격', .3), .2);
+  A($('stage'), [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }], SEG.s8.start, 1.2, { ease: 'ease-in-out' });
+  A($('stage'), [{ transform: 'scale(1.05)' }, { transform: 'scale(1)' }], SEG.s9.start - .5, .8, { fill: 'forwards', ease: 'ease-in-out' });
+  // E 주의
+  scene($('E'), SEG.s9.start - .2, SEG.s10.start - .35);
+  pop($('e_tag'), SEG.s9.start, 'buzz');
+  A($('e_en'), [{ opacity: 0 }, { opacity: 1 }], SEG.s9.start, .4);
+  draw(strike, at('s9', '투를', -.1), .35);
+  A($('e_x'), [{ opacity: 0, transform: 'scale(2)' }, { opacity: .95, transform: 'scale(1) translateX(0)', offset: .5 }, { opacity: .95, transform: 'translateX(-24px)', offset: .62 }, { opacity: .95, transform: 'translateX(24px)', offset: .75 }, { opacity: .95, transform: 'translateX(0)', offset: .87 }, { opacity: 0, transform: 'scale(1)' }], at('s9', '투를', .1), 1.3);
+  sfx(at('s9', '투를', .1), 'buzz');
+  A($('e_to'), [{ opacity: 1, color: '#f2f5ef' }, { opacity: .35, color: '#ff6b6b' }], at('s9', '투를', .2), .4);
+  A($('e_ok'), [{ opacity: 0, transform: 'scale(1.6) rotate(-8deg)' }, { opacity: 1, transform: 'scale(1) rotate(-3deg)' }], at('s9', '동사원형', -.1), .45, { ease: SPRING }); sfx(at('s9', '동사원형', -.1), 'ding');
+  // F 퀴즈
+  scene($('F'), SEG.s10.start - .2, SEG.s12.start - .35, 'zoom');
+  pop($('q_tag'), SEG.s10.start);
+  write($('q_ko'), at('s10', '그녀는'), 1.6);
+  A($('q_en'), [{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], at('s10', '그녀는', 1), .5);
+  A($('q_fill'), [{ opacity: 0 }, { opacity: 0 }], 0, .01);
+  A($('o1'), [{ opacity: 0, transform: 'translateX(-200px)' }, { opacity: 1, transform: 'none' }], at('s10', 'Go,', -.1), .5, { ease: SPRING }); sfx(at('s10', 'Go,', -.1), 'pop');
+  A($('o2'), [{ opacity: 0, transform: 'translateX(200px)' }, { opacity: 1, transform: 'none' }], at('s10', 'or to go', -.1), .5, { ease: SPRING }); sfx(at('s10', 'or to go', -.1), 'pop');
+  const c0 = end('s10') + .1;
+  [ringBg, ring].forEach(e => A(e, [{ opacity: 0 }, { opacity: 1 }], c0 - .2, .2));
+  draw(ring, c0, 2.1); A(ring, [{ opacity: 1 }, { opacity: 0 }], c0 + 2.1, .2, { fill: 'forwards' }); A(ringBg, [{ opacity: 1 }, { opacity: 0 }], c0 + 2.1, .2, { fill: 'forwards' });
+  nums.forEach((n, i) => { A(n, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)' }], c0 + i * .7, .2); A(n, [{ opacity: 1 }, { opacity: 0 }], c0 + i * .7 + .62, .08, { fill: 'forwards' }); n.style.transformOrigin = '960px 830px'; n.style.transformBox = 'view-box'; sfx(c0 + i * .7, 'tick'); });
+  const ans = SEG.s11.start;
+  A($('o1'), [{ background: '#fffdf5', transform: 'scale(1)' }, { background: '#9df0a8', transform: 'scale(1.12)' }, { background: '#9df0a8', transform: 'scale(1.05)' }], ans, .5, { fill: 'forwards', ease: SPRING }); sfx(ans, 'ding');
+  draw(check, ans + .2, .4);
+  A($('o2'), [{ opacity: 1, filter: 'grayscale(0)' }, { opacity: .35, filter: 'grayscale(1)' }], ans, .4, { fill: 'forwards' });
+  A($('q_fill'), [{ opacity: 0, transform: 'translateY(-40px)' }, { opacity: 1, transform: 'none' }], ans + .3, .5, { fill: 'forwards', ease: SPRING });
+  // G 정리
+  scene($('G'), SEG.s12.start - .2, null, 'up');
+  pop($('g_tag'), SEG.s12.start);
+  write($('g_1'), at('s12', '사역동사'), SEG.s12.dur * .45);
+  A($('g_2'), [{ opacity: 0 }, { opacity: 1 }], at('s12', '동사원형'), .5);
+  A($('g_3'), [{ opacity: 0, transform: 'scale(.5)' }, { opacity: 1, transform: 'scale(1)' }], at('s12', '다음', -.1), .6, { ease: SPRING }); sfx(at('s12', '다음', -.1), 'ding');
+  A($('mascot'), [{ rotate: '0deg' }, { rotate: '12deg' }, { rotate: '-8deg' }, { rotate: '10deg' }, { rotate: '0deg' }], at('s12', '다음'), 1.4);
+
+  document.getAnimations().forEach(a => a.pause());
+  window.seek = t => { const ms = t * 1000; document.getAnimations().forEach(a => a.currentTime = ms); };
+  window.seek(0);
+  window.READY = true;
+}
+build();
+</script>
+</body></html>
