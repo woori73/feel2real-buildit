@@ -518,7 +518,10 @@ html.codi-viewer-open { overflow: hidden; }
 .f2r-world.is-still img { display: block; }
 .f2r-world.is-still video { display: none; }
 .f2r-world-skip { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .45); color: #fff; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
-.f2r-world-skip:focus-visible { outline: 3px solid #f2b866; outline-offset: 3px; }
+/* 2026-12-05 원장 「세계관 영상에 배경음과 소리」: 자동 재생은 음소거(브라우저 정책) → 왼쪽 아래 「소리 켜기」 */
+.f2r-world-sound { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .45); color: #fff; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
+.f2r-world.is-still .f2r-world-sound { display: none; }
+.f2r-world-sound:focus-visible, .f2r-world-skip:focus-visible { outline: 3px solid #f2b866; outline-offset: 3px; }
 html.world-intro-open { overflow: hidden; }
 /* 세계관 영상 다시 보기 버튼(건너뛰고 코디 켜기와 같은 모양) */
 button.codi-gate-replay { border: 0; cursor: pointer; font-size: inherit; }

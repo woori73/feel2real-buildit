@@ -53,7 +53,7 @@ class LandingCodiHeroTemplateContractTest {
     for (String[] v : new String[][] {{"1", "ep01-attend"}, {"2", "ep02-photo-grading"}, {"3", "ep03-student-record"},
         {"4", "ep04-naesin-jikbo"}, {"5", "ep05-testprep"}, {"6", "ep06-hit-report"}, {"7", "ep07-phone-lecture"},
         {"8", "ep08-tuition"}, {"9", "ep09-ledger"}, {"10", "ep10-admissions"}, {"11", "ep11-parent-notice"},
-        {"12", "ep12-school-exam"}, {"13", "ep13-school-teacher"}}) {
+        {"12", "ep12-school-exam"}, {"13", "ep13-school-teacher"}, {"14", "ep14-gov-support"}, {"15", "ep15-mock-exam"}}) {
       String card = html.substring(html.indexOf("id=\"short-" + v[0] + "\""));
       card = card.substring(0, card.indexOf("</article>"));
       assertThat(card).contains("preload=\"none\" poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")

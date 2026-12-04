@@ -52,3 +52,20 @@ test('Given 홈 첫 화면, When 다시 보기 버튼을 보면, Then 처음엔 
   assert.match(tag, /세계관 영상 다시 보기/);
   assert.ok(Math.abs(at - html.indexOf('data-codi-skip-intro')) < 300, '건너뛰고 코디 켜기 옆');
 });
+
+test('Given 음소거 여부, When 소리 버튼 글자를 정하면, Then 음소거면 소리 켜기, 아니면 소리 끄기', () => {
+  // given / when / then
+  assert.equal(world.soundLabel(true), '소리 켜기');
+  assert.equal(world.soundLabel(false), '소리 끄기');
+});
+
+test('Given 홈 템플릿, When 세계관 영상 틀을 보면, Then 음소거로 시작하고 소리 켜기 버튼이 있다', () => {
+  // given
+  const html = fs.readFileSync(path.join(root, 'src/main/resources/templates/public/landing_codi.html'), 'utf8');
+  // when
+  const at = html.indexOf('data-world-intro=');
+  const box = html.slice(at, html.indexOf('</div>', at));
+  // then
+  assert.match(box, /<video muted/);
+  assert.match(box, /data-world-sound[^>]*aria-pressed="false"[^>]*>소리 켜기</);
+});
