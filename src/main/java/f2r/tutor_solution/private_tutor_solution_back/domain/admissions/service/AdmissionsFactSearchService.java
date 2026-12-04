@@ -706,15 +706,38 @@ public class AdmissionsFactSearchService {
         return susi ? titleSusi : titleJeongsi;
     }
 
-    /** 텍스트에 표기된 캠퍼스("서울캠퍼스"/"세종캠퍼스", 공백 무시). 표기가 없으면 null. */
+    private static final java.util.regex.Pattern SEJONG_BRANCH = java.util.regex.Pattern.compile("(고려대|고대|홍익대|홍대)(학교)?\\(?세종");
+    private static final java.util.regex.Pattern MIRAE_BRANCH = java.util.regex.Pattern.compile("연세대(학교)?\\(?(미래|원주)");
+    private static final java.util.regex.Pattern GLOCAL_BRANCH = java.util.regex.Pattern.compile("건국대(학교)?\\(?(글로컬|충주)");
+    private static final java.util.regex.Pattern WISE_BRANCH = java.util.regex.Pattern.compile("동국대(학교)?\\(?(WISE|와이즈|경주)");
+
+    /**
+     * 텍스트에 표기된 캠퍼스(공백 무시). 표기가 없으면 null.
+     * 대학별 2028 요약은 분교를 "고려대학교(세종)"·"연세대학교(미래)"·"건국대학교(글로컬)"·"동국대학교(WISE)"·"한양대학교(ERICA)"로
+     * 적는다(2026-12-04). "세종대"처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않도록 대학명+캠퍼스 꼴만 인정한다.
+     */
     static String campusOf(String text) {
         if (text == null) return null;
         String t = text.replace(" ", "");
-        if (t.contains("세종캠퍼스")) return "세종";
-        // 한양대 ERICA(안산)는 "ERICA"·"에리카"로 부른다. 대학별 2028 요약 제목은 "한양대학교(ERICA)"다(2026-12-03).
-        if (t.toUpperCase(java.util.Locale.ROOT).contains("ERICA") || t.contains("에리카")) return "ERICA";
+        String u = t.toUpperCase(java.util.Locale.ROOT);
+        if (t.contains("세종캠퍼스") || t.contains("(세종)") || SEJONG_BRANCH.matcher(t).find()) return "세종";
+        // 한양대 ERICA(안산)는 "ERICA"·"에리카"로 부른다(2026-12-03).
+        if (u.contains("ERICA") || t.contains("에리카")) return "ERICA";
+        if (t.contains("미래캠퍼스") || t.contains("(미래)") || MIRAE_BRANCH.matcher(t).find()) return "미래";
+        if (t.contains("글로컬캠퍼스") || t.contains("(글로컬)") || GLOCAL_BRANCH.matcher(t).find()) return "글로컬";
+        if (u.contains("WISE캠퍼스") || u.contains("(WISE)") || WISE_BRANCH.matcher(u.replace("와이즈", "WISE")).find()) return "WISE";
         if (t.contains("서울캠퍼스")) return "서울";
         return null;
+    }
+
+    /**
+     * 질문이 캠퍼스를 말하지 않았는데 근거 제목이 분교(세종·ERICA·미래·글로컬·WISE)를 가리키면 true.
+     * 대학별 2028 요약 검색에서 "고려대 수능최저"에 고려대학교(세종) 요약이 섞이지 않게 쓴다(본교가 기본).
+     */
+    static boolean branchNotAsked(String question, String rowTitle) {
+        if (campusOf(question) != null) return false;
+        String rowCampus = campusOf(rowTitle);
+        return rowCampus != null && !"서울".equals(rowCampus);
     }
 
     /**
