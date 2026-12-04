@@ -7,7 +7,8 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=grading-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=start-1">
+  <script defer src="/js/codi_start.js"></script>
   <script defer src="/js/codi_voice_input.js?v=grading-1"></script>
   <script defer src="/js/codi_chat.js?v=voice-1"></script>
   <script defer src="/js/codi_work_agent.js?v=grading-1"></script>
@@ -16,7 +17,30 @@
   <main id="codiChat">
     <header class="codi-bar">
       <h1><span>F2R</span> 코디</h1>
+      <button type="button" id="codiStart" class="codi-primary">F2R 코디 시작</button>
     </header>
+    <div class="codi-connection">
+      <p>F2R 코디는 Claude 앱 안에서 일합니다.</p>
+      <a href="/mcp/connections">연결 상태 확인</a>
+    </div>
+    <p id="codiLaunchStatus" role="status"></p>
+    <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
+      <button id="codiGuideClose" type="button" aria-label="연결 안내 닫기">닫기</button>
+      <h2 id="codiGuideTitle">F2R 코디 연결하기</h2>
+      <p>처음 한 번, 약 3분이면 됩니다.</p>
+      <ol>
+        <li>Claude 앱의 설정에서 <strong>커넥터 → 맞춤 커넥터 추가</strong>를 선택하세요.
+          <img src="/img/agents/codi/connect/settings.png" alt=""></li>
+        <li>아래 주소를 복사해 커넥터 주소 칸에 붙여넣으세요.
+          <code>https://feel2real.co.kr/mcp</code>
+          <button id="codiCopyAddress" type="button">주소 복사</button>
+          <img src="/img/agents/codi/connect/address.png" alt=""></li>
+        <li>F2R 계정으로 로그인하고 연결에 동의하세요. 대화에서 <strong>“오늘 출석 확인해 줘”</strong>라고 말해 보세요.
+          <img src="/img/agents/codi/connect/consent.png" alt=""></li>
+      </ol>
+      <button id="codiContinue" class="codi-primary" type="button">Claude 앱 열기</button>
+      <p id="codiGuideStatus" role="status"></p>
+    </dialog>
     <section id="codiPresence" aria-label="코디 자유대화">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
         <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=matte-2" width="512" height="512" alt="">

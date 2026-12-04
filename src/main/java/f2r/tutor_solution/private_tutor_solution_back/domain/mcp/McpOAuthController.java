@@ -184,6 +184,11 @@ public class McpOAuthController {
     return "studio/mcp-connections";
   }
 
+  @GetMapping(value = "/api/mcp/connections/active", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<Boolean> activeConnection(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(oauth.hasActiveConnection(p));
+  }
+
   @GetMapping("/api/mcp/connections")
   @ResponseBody
   public Object list(@AuthenticationPrincipal AuthenticatedPrincipal p) {

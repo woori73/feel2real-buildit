@@ -2,6 +2,14 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
+## 앱 시작 0.4.0 (7)
+
+첫 화면의 **F2R 코디 시작**은 이미 연결한 원장의 Claude 앱을 바로 연다. 처음 연결하는 원장은 안내에서 주소를 복사한 뒤 앱을 연다. Android는 Claude 패키지의 실행 액티비티, iOS는 `claude://`를 시도한다. 실패하면 시스템으로 스토어를 열고, 웹에서는 안내 후 다운로드 페이지로 이동한다.
+
+`npm ci`는 음성 인식 패치와 AppLauncher 8.0.1의 Android 패치를 적용한다. 후자는 지정된 패키지 전용 intent URI를 Claude의 실행 액티비티로 해석한다. iOS에는 AppLauncher와 Clipboard만 동기화한다. 새 네이티브 플러그인을 쓰려면 이 버전의 앱과 서버 화면이 함께 필요하다.
+
+안내 그림은 `src/main/resources/static/img/agents/codi/connect/`의 `settings.png`(맞춤 커넥터 추가), `address.png`(주소 입력), `consent.png`(F2R 연결 동의)를 교체한다. 현재 회색 틀이며, 실명을 가린 F2R 직접 캡처를 사용한다.
+
 ## 개발 빌드
 
 Node.js 22 이상으로 이 폴더에서 실행합니다.

@@ -526,6 +526,14 @@ public class McpOAuth {
         hash(token));
   }
 
+  public boolean hasActiveConnection(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    return Boolean.TRUE.equals(db.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM mcp_grants WHERE user_id=? AND revoked=FALSE"
+            + " AND expires_at>? AND user_role=? AND credential_stamp=?)",
+        Boolean.class, p.userId(), Timestamp.from(Instant.now()), p.role(), stamps.stampFor(p.userId())));
+  }
+
   public List<Map<String, Object>> connections(AuthenticatedPrincipal p) {
     if (p == null) throw error(401, "login_required");
     return db.queryForList(
