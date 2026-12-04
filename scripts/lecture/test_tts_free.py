@@ -23,6 +23,13 @@ class ParseVoiceTest(unittest.TestCase):
         # then
         self.assertEqual("M3", voice)
 
+    def test_given_gender_words_when_parsed_then_default_voices(self):
+        # given 「여성」「female」「남성」
+        # when
+        voices = [tf.parse_voice(x) for x in ("여성", "female", "남성")]
+        # then 여성 = 경쾌하고 분명한 F1, 남성 = M1
+        self.assertEqual(["F1", "F1", "M1"], voices)
+
     def test_given_mixed_voice_when_parsed_then_error(self):
         # given 섞은 목소리(기계음이 나서 금지)
         # when / then

@@ -9,7 +9,7 @@
 > - 서수니 얼굴이 나오는 인강은 **우리 GPU(gcube)에서 MuseTalk 립싱크**로 만든다. GPU를 켜기 전에 예상 사용 시간·금액을 원장께 알리고 승인을 받는다.
 > - ElevenLabs를 부르기 전에 남은 크레딧을 확인하고, 예상 사용량(글자 수 → 크레딧)을 원장께 알린다. 예상이 남은 크레딧을 넘으면 멈추고 보고한다.
 > - **설정으로 막음:** 저장소 `.claude/settings.json`이 ElevenLabs 커넥터의 영상·흐름 실행 도구(`creative_generate_video`·`creative_generate_in_flow`·`creative_run_flow_nodes`·`creative_run_app`)를 거부한다. 목소리는 `creative_generate_speech`만 쓴다.
-> - **목소리 기본값 = 무료 CPU 모델 Supertonic**(2026-12-04 원장 결정: 「인강과 전화상담 받는 목소리 모두 무료 cpu 모델로」). `scripts/lecture/tts_free.py`로 만든다. 가입·키·GPU가 필요 없고 원가는 0원이다. 목소리 id는 F1·F3·F4(여성)·M1·M2·M3(남성)(F2·F5·M4·M5는 원장 결정으로 삭제), 목소리 섞기는 기계음이 나서 쓰지 않는다. 비우면 M1(남성, 원장 선택)이다. 모델 라이선스는 OpenRAIL-M이다. 상업적으로 쓸 수 있지만, 실제 사람을 흉내 내거나 속이는 용도로는 쓰지 않는다.
+> - **목소리 기본값 = 무료 CPU 모델 Supertonic**(2026-12-04 원장 결정: 「인강과 전화상담 받는 목소리 모두 무료 cpu 모델로」). `scripts/lecture/tts_free.py`로 만든다. 가입·키·GPU가 필요 없고 원가는 0원이다. 목소리 id는 F1·F3·F4(여성)·M1·M2·M3(남성)(F2·F5·M4·M5는 원장 결정으로 삭제), 목소리 섞기는 기계음이 나서 쓰지 않는다. 비우면 M1(남성, 원장 선택)이다. 원장이 여성 목소리를 원하면 경쾌하고 분명한 F1을 쓴다(콘티 `voice`에 「여성」이라고만 적어도 F1). 모델 라이선스는 OpenRAIL-M이다. 상업적으로 쓸 수 있지만, 실제 사람을 흉내 내거나 속이는 용도로는 쓰지 않는다.
 > - CosyVoice2(GPU)·ElevenLabs는 쓰지 않는다. 무료 모델로 만들 수 없는 경우에만 원장께 보고하고 승인을 받은 뒤 쓴다.
 
 ## 흐름

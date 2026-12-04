@@ -19,6 +19,7 @@
   예: "대표적으로, | @make, have, and let. | 이렇게 세 개예요."   "*주의하세요! | 사역동사 뒤에는 투를 붙이지 않아요."
 
 목소리 id (콘티 `voice`): F1·F3·F4(여성), M1·M2·M3(남성). 비우면 M1.
+  「여성」이라고만 하면 경쾌하고 분명한 F1, 「남성」이면 M1.
   ※ F2·F5·M4·M5 삭제, 목소리 섞기 금지(기계음) — 2026-12-04 원장 결정.
 출력: 음성 파일 + 장면별 시각(timeline.json, 칠판 글씨를 목소리에 맞출 때 씀)
      + stdout에 {"out","seconds","chars","voice","model","lowScores"} JSON(chars는 원가 기록용 글자 수).
@@ -36,6 +37,10 @@ DEFAULT_VOICE = "M1"  # 2026-12-04 원장 결정: 첫 샘플의 남성 M1
 # 2026-12-04 원장 결정: F2·F5·M4·M5는 쓰지 않는다(샘플 비교 후 삭제). 목소리 섞기도 쓰지 않는다(기계음).
 BASE_VOICES = ("F1", "F3", "F4", "M1", "M2", "M3")
 MODELS = ("supertonic-2", "supertonic-3")
+# 「여성」·「남성」으로만 말하면 쓰는 목소리. 여성 = 경쾌하고 분명한 F1(2026-12-04 원장 지시,
+# 같은 강의 문장 측정: 받아쓰기 일치 F1 0.94 > F3 0.88 > F4 0.82, 소리 밝기도 F1이 가장 높음).
+VOICE_ALIASES = {"여성": "F1", "여자": "F1", "FEMALE": "F1", "WOMAN": "F1",
+                 "남성": "M1", "남자": "M1", "MALE": "M1", "MAN": "M1"}
 
 FAST_SPEEDS = (1.24, 1.32)   # 일반 문장: 번갈아 써서 일률적이지 않게
 EMPH_SPEED = 1.05            # 강조 문장
@@ -51,8 +56,9 @@ PASS_SCORE = {"ko": 0.88, "en": 1.0}
 
 
 def parse_voice(voice):
-    """목소리 id 확인. 'm1' → 'M1'. 모르는 id·섞은 목소리('F1+F3')는 ValueError."""
+    """목소리 id 확인. 'm1' → 'M1', '여성' → 'F1', '남성' → 'M1'. 모르는 id·섞은 목소리('F1+F3')는 ValueError."""
     v = (voice or DEFAULT_VOICE).strip().upper().replace(" ", "")
+    v = VOICE_ALIASES.get(v, v)
     if v not in BASE_VOICES:
         raise ValueError(f"모르는 목소리: {voice!r}. 사용 가능: {', '.join(BASE_VOICES)}")
     return v
