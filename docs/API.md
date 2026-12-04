@@ -3848,7 +3848,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 - 기존 인증 경로 `/problem-generator/wiki/api/textbook-materials`의 GET·POST와 `/{id}/original` 다운로드를 사용한다. 자료는 해당 Wiki Workspace의 교과서 DB에 저장한다.
 - 원문 등록은 multipart의 `grade`(중1~고3), `publisher`(교과서·출판사·저자 또는 시험명), `lesson`(단원 또는 시행 연도·월), `title`, `tags`, `file`을 사용한다. `tags`는 `내신위키:영어:교과서 원문`, `내신위키:수학:교과서 원문`, 과목별 `모의고사 원본` 또는 `내신위키:수학:단원별 문제`다.
-- HTML·PDF·HWP·HWPX·DOC·DOCX 파일은 최대 60MB까지 원본 바이트로 보관한다. 등록과 동일 위치에서의 동일 바이트 재시도에는 저장된 행을 반환한다. 등록 위치나 파일 형식이 올바르지 않으면 400이다.
+- HTML·PDF·HWP·HWPX·DOC·DOCX 파일은 최대 60MB까지 원본 바이트로 보관한다. 영어 모의고사 원본의 고1~고3에 한해 MP3도 같은 회차에 등록할 수 있다. MP3는 시행일을 `2018년 6월` 형식(2018~2026년, 1~12월)으로 보내며, 파일 시그니처를 확인한 뒤 `audio/mpeg`로 저장한다. 같은 위치에서 동일 바이트를 재시도하면 저장된 행을 반환한다. 등록 위치나 파일 형식이 올바르지 않으면 400이다.
 
 ### ✅ POST /api/problem-generator/gemini/generate
 
