@@ -104,8 +104,12 @@
 ## 6. 원장님이 하실 일 (코드 밖)
 
 1. 기업마당에서 「정책정보 개방 → API 활용 신청」으로 인증키를 받는다.
-2. 운영 EC2 `/etc/f2r/env`에 `BIZINFO_API_KEY=...`를 넣고 서비스를 재시작한다.
-   - 채팅·MCP에 키를 붙여 넣지 않는다.
+2. GitHub 저장소 Settings → Secrets and variables → Actions에 Repository secret `BIZINFO_API_KEY`로 키를 등록한다.
+   - 주소: https://github.com/woori73/feel2real-buildit/settings/secrets/actions/new
+   - 채팅·MCP·코드에 키를 붙여 넣지 않는다.
+3. 다음 운영 배포(`Deploy to EC2`) 때 배포가 이 키를 EC2 `/etc/f2r/env`에 넣고 앱을 재시작한다(값은 로그에 남지 않음).
+   - 바로 반영하려면 Actions → Deploy to EC2 → Run workflow(main)로 수동 실행한다.
+   - 시크릿이 없으면 배포는 경고만 남기고 env를 건드리지 않는다(수집은 SKIPPED로 기록).
 
 ## 7. PR
 
