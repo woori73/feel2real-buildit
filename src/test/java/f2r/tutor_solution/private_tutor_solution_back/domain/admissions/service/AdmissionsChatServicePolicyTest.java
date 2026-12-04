@@ -1027,6 +1027,23 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 대학 줄임말 말고 주제어가 없는 질문 when 판별 then 그 대학 근거가 있으면 근거 없음으로 막지 않는다")
+    void weakEvidence_ignoresUniversityAlias() {
+        // given
+        Evidence busanEdu = fact("knowledge:4", "부산교육대학교 2028학년도 정시 영역별 반영비율·학생부 반영", "정시 나군 수능(일반전형) 120명", 2028, null);
+        Evidence postech = fact("knowledge:5", "포항공과대학교 2028학년도 전형과 모집인원", "수시 학생부종합", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("부산교대 2028 정시", List.of("부산교대", "2028", "정시"),
+                List.of(busanEdu), List.of("부산교육대학교"))).isFalse();
+        assertThat(AdmissionsChatService.weakEvidence("포스텍 2028 수시", List.of("포스텍", "2028", "수시"),
+                List.of(postech), List.of("포항공과대학교"))).isFalse();
+        // 대학 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
+        assertThat(AdmissionsChatService.weakEvidence("부산교대 2028 응시료", List.of("부산교대", "2028", "응시료"),
+                List.of(busanEdu), List.of("부산교육대학교"))).isTrue();
+    }
+
+    @Test
     @DisplayName("given 2029~2031학년도 대학별 질문 when 판별 then 근거 없음(대학별 계획 미발표)")
     void weakEvidence_laterYearUniversity() {
         // given

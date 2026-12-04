@@ -550,6 +550,9 @@ public class AdmissionsChatService {
         java.util.LinkedHashSet<String> topic = new java.util.LinkedHashSet<>();
         for (String k : keywords == null ? List.<String>of() : keywords) {
             if (k.matches(".*\\d.*") || GENERIC_TOPIC.contains(k)) continue;
+            // 질문이 가리킨 대학의 이름·줄임말("부산교대", "포스텍")은 주제어가 아니다. 근거 제목은 정식명이라 줄임말이 들어 있지 않아
+            // "부산교대 2028 정시"처럼 대학 이름 말고 주제어가 없는 질문이 근거 없음으로 막혔다(2026-12-04).
+            if (universities != null && universities.stream().anyMatch(u -> AdmissionsQueryParser.mentionsUniversity(k, u))) continue;
             String t = QUESTION_ENDING.matcher(k).replaceAll("");
             if (t.length() >= 2 && !GENERIC_TOPIC.contains(t)) topic.add(t);
         }
