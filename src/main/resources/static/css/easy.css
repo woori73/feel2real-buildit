@@ -373,3 +373,18 @@ body {
   .filter-grid { grid-template-columns: repeat(4, 1fr); }
   .review-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* 수강료 맨 위 요약·상태 탭 — 결제선생 「발송·수납내역」 참고(2026-12-04) */
+.pay-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 10px; }
+.pay-tile { border: 1px solid #e3e8ee; border-radius: 12px; padding: 10px 12px; background: #fff; display: grid; gap: 2px; }
+.pay-tile .l { font-size: 13px; color: #555; }
+.pay-tile .l em { font-style: normal; font-weight: 700; margin-left: 4px; }
+.pay-tile b { font-size: 20px; }
+.pay-tile .a { font-size: 14px; color: #333; }
+.pay-tile.paid .l em { color: #12a06b; }
+.pay-tile.partial .l em { color: #c98a10; }
+.pay-tile.unpaid .l em { color: #d64545; }
+.pay-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.pay-tabs button { border: 1px solid #d5dbe2; background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 14px; cursor: pointer; }
+.pay-tabs button.on { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+@media (max-width: 600px) { .pay-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -3,6 +3,34 @@
  */
 (function () {
   let editingId = null;
+  let lastPayments = [];
+
+  /** 결제선생 「발송·수납내역」처럼 맨 위 요약(2026-12-04 원장 지시): 청구·수납(완납)·일부납·미납의 건수·금액·비율. */
+  const PAY = {};
+  PAY.summarize = function (payments) {
+    const sum = { billed: { count: 0, amount: 0 }, paid: { count: 0, amount: 0 }, partial: { count: 0, amount: 0 }, unpaid: { count: 0, amount: 0 } };
+    (payments || []).forEach(p => {
+      const billed = Number(p.billedAmount) || 0, paid = Number(p.paidAmount) || 0;
+      sum.billed.count++; sum.billed.amount += billed;
+      if (p.status === 'PAID') { sum.paid.count++; sum.paid.amount += paid; }
+      else if (p.status === 'PARTIAL') { sum.partial.count++; sum.partial.amount += paid; sum.unpaid.amount += Math.max(0, billed - paid); }
+      else { sum.unpaid.count++; sum.unpaid.amount += Math.max(0, billed - paid); }
+    });
+    const pct = n => sum.billed.count ? Math.round(n * 100 / sum.billed.count) : 0;
+    sum.paid.pct = pct(sum.paid.count); sum.partial.pct = pct(sum.partial.count); sum.unpaid.pct = pct(sum.unpaid.count);
+    return sum;
+  };
+  /** 탭(전체·완납·일부납·미납): 같은 목록을 상태로만 거른다. */
+  PAY.filterByStatus = (payments, status) => status ? (payments || []).filter(p => p.status === status) : (payments || []).slice();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = PAY; return; }
+
+  function renderSummary(payments) {
+    const s = PAY.summarize(payments);
+    const tile = (label, c, pct, cls) => '<div class="pay-tile ' + cls + '"><span class="l">' + label + (pct == null ? '' : ' <em>' + pct + '%</em>') + '</span>'
+      + '<b>' + c.count + '건</b><span class="a">' + Easy.fmtWon(c.amount) + '</span></div>';
+    document.getElementById('paySummary').innerHTML = tile('청구', s.billed, null, '')
+      + tile('수납(완납)', s.paid, s.paid.pct, 'paid') + tile('일부납', s.partial, s.partial.pct, 'partial') + tile('미납', s.unpaid, s.unpaid.pct, 'unpaid');
+  }
 
   async function init() {
     await Easy.guardAdmin();
@@ -23,6 +51,12 @@
       d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     document.getElementById('btnSave').addEventListener('click', save);
     document.getElementById('btnSearch').addEventListener('click', search);
+    document.getElementById('qMonth').value = document.getElementById('fMonth').value;
+    document.querySelectorAll('[data-pay-tab]').forEach(b => b.addEventListener('click', () => {
+      document.getElementById('qStatus').value = b.getAttribute('data-pay-tab');
+      showList();
+    }));
+    document.getElementById('qStatus').addEventListener('change', showList);
     document.getElementById('toggleForm').addEventListener('click', toggleForm);
     const sid = new URLSearchParams(location.search).get('studentId');
     if (sid) document.getElementById('qStudent').value = sid;
@@ -112,13 +146,20 @@
     const params = new URLSearchParams();
     const sid = document.getElementById('qStudent').value;
     const month = document.getElementById('qMonth').value;
-    const status = document.getElementById('qStatus').value;
     if (sid) params.set('studentId', sid);
     if (month) params.set('month', month);
-    if (status) params.set('status', status);
     const res = await fetchAuth('/api/admin/easy/payments?' + params.toString());
     if (!res.ok) throw new Error('목록 조회 실패');
-    render(await res.json());
+    lastPayments = await res.json();
+    renderSummary(lastPayments);
+    showList();
+  }
+
+  // 요약은 늘 전체 기준, 목록만 상태 탭으로 거른다.
+  function showList() {
+    const status = document.getElementById('qStatus').value;
+    document.querySelectorAll('[data-pay-tab]').forEach(b => b.classList.toggle('on', b.getAttribute('data-pay-tab') === status));
+    render(PAY.filterByStatus(lastPayments, status));
   }
 
   function render(payments) {
