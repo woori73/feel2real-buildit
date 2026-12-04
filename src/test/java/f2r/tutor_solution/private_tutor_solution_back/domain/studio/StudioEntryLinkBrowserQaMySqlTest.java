@@ -99,7 +99,19 @@ class StudioEntryLinkBrowserQaMySqlTest {
   }
 
   private static void openAccountMenu(ChromeDriver driver, WebDriverWait wait) {
+    skipWorldIntro(driver, wait);
     clickVisible(driver, wait, By.cssSelector("[data-account-menu-trigger]"));
+  }
+
+  /**
+   * 홈 세계관 영상(f2r_home_world.js, #1387·#1392)은 방문 첫 화면을 덮는다(영상 주소 확인 뒤 비동기로 열림).
+   * 이 테스트는 계정 메뉴만 보므로, 「이번 방문에 이미 봄」 표시를 넣고 다시 불러 영상이 열리지 않게 한다.
+   */
+  private static void skipWorldIntro(ChromeDriver driver, WebDriverWait wait) {
+    if (driver.findElements(By.cssSelector("[data-world-intro]")).isEmpty()) return;
+    ((JavascriptExecutor) driver).executeScript("sessionStorage.setItem('f2r.worldIntroSeen','1');");
+    driver.navigate().refresh();
+    wait.until(d -> "complete".equals(((JavascriptExecutor) d).executeScript("return document.readyState;")));
   }
 
   private static void clickVisible(ChromeDriver driver, WebDriverWait wait, By by) {
