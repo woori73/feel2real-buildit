@@ -711,6 +711,8 @@ public class AdmissionsFactSearchService {
         if (text == null) return null;
         String t = text.replace(" ", "");
         if (t.contains("세종캠퍼스")) return "세종";
+        // 한양대 ERICA(안산)는 "ERICA"·"에리카"로 부른다. 대학별 2028 요약 제목은 "한양대학교(ERICA)"다(2026-12-03).
+        if (t.toUpperCase(java.util.Locale.ROOT).contains("ERICA") || t.contains("에리카")) return "ERICA";
         if (t.contains("서울캠퍼스")) return "서울";
         return null;
     }
