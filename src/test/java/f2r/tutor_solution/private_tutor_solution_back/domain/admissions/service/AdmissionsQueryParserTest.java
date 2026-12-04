@@ -538,5 +538,10 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.unknownUniversities("KAIST 2028 수시", registered)).isEmpty();
         assertThat(AdmissionsQueryParser.unknownUniversities("카이스트 2028 수시", registered)).isEmpty();
         assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", registered)).containsExactly("POSTECH");
+        // 포항공과대학교 요약이 있으면 포스텍·포항공대·POSTECH 모두 등록 대학으로 본다
+        java.util.List<String> withPostech = java.util.List.of("포항공과대학교");
+        assertThat(AdmissionsQueryParser.unknownUniversities("포스텍 2028 수시", withPostech)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", withPostech)).isEmpty();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("포항공대 2028 정시", "포항공과대학교")).isTrue();
     }
 }

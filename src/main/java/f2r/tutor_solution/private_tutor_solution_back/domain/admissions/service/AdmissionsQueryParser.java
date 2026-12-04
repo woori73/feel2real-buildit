@@ -318,7 +318,8 @@ public final class AdmissionsQueryParser {
             Map.entry("울산과학기술원", List.of("유니스트", "UNIST")),
             Map.entry("광주과학기술원", List.of("지스트", "GIST")),
             Map.entry("대구경북과학기술원", List.of("디지스트", "DGIST")),
-            Map.entry("한국에너지공과대학교", List.of("한국에너지공대", "켄텍", "KENTECH")));
+            Map.entry("한국에너지공과대학교", List.of("한국에너지공대", "켄텍", "KENTECH")),
+            Map.entry("포항공과대학교", List.of("포스텍", "포항공대", "POSTECH")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")
