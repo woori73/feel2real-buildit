@@ -17,8 +17,13 @@ test('Given 화면 모양, When 세계관 영상을 고르면, Then 세로 화�
 
 test('Given 이번 방문 기록, When 보여 줄지 정하면, Then 처음 한 번만 보여 준다', () => {
   // given / when / then
-  assert.equal(world.shouldShow(false), true);
-  assert.equal(world.shouldShow(true), false);
+  assert.equal(world.shouldShow(false, false), true);
+  assert.equal(world.shouldShow(true, false), false);
+});
+
+test('Given 자동 검사 브라우저(webdriver), When 보여 줄지 정하면, Then 영상으로 홈을 가리지 않는다', () => {
+  // given / when / then
+  assert.equal(world.shouldShow(false, true), false);
 });
 
 test('Given 홈 템플릿, When 세계관 영상 틀을 보면, Then 처음엔 숨겨져 있고 건너뛰기 버튼과 영상 주소가 있다', () => {
