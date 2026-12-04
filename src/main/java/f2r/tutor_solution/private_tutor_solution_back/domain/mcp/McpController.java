@@ -139,6 +139,12 @@ public class McpController {
                                 "data",
                                 java.util.Base64.getEncoder().encodeToString(image.image())))
                         : List.of(Map.of("type", "text", "text", json.writeValueAsString(value))));
+            String notice = oauth.renewalNotice(identity.grantId());
+            if (notice != null) {
+              var content = new ArrayList<Object>((List<?>) toolResult.get("content"));
+              content.add(Map.of("type", "text", "text", notice));
+              toolResult.put("content", content);
+            }
             toolResult.put("isError", false);
             if (card != null) toolResult.put("_meta", Map.of("f2r/card", card.card()));
           } catch (f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentIdentity.AmbiguousStudent e) {
