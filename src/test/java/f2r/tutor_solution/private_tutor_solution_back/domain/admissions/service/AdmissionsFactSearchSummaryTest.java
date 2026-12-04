@@ -89,4 +89,46 @@ class AdmissionsFactSearchSummaryTest {
         assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교(ERICA) 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
         assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "한양대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
     }
+
+    @Test
+    @DisplayName("given 분교 이름이 붙은 질문·제목 when 캠퍼스를 판별하면 then 세종·미래·글로컬·WISE로 읽고 세종대는 분교로 보지 않는다")
+    void branch_campus_names_are_detected() {
+        // given / when / then
+        assertThat(AdmissionsFactSearchService.campusOf("고려대 세종 2028 수능최저")).isEqualTo("세종");
+        assertThat(AdmissionsFactSearchService.campusOf("고려대학교(세종) 2028학년도 전형과 모집인원")).isEqualTo("세종");
+        assertThat(AdmissionsFactSearchService.campusOf("홍익대 세종캠퍼스 정시")).isEqualTo("세종");
+        assertThat(AdmissionsFactSearchService.campusOf("연세대 원주 의예과")).isEqualTo("미래");
+        assertThat(AdmissionsFactSearchService.campusOf("연세대학교(미래) 2028학년도 정시")).isEqualTo("미래");
+        assertThat(AdmissionsFactSearchService.campusOf("건국대 글로컬 수능최저")).isEqualTo("글로컬");
+        assertThat(AdmissionsFactSearchService.campusOf("동국대 와이즈 한의예과")).isEqualTo("WISE");
+        assertThat(AdmissionsFactSearchService.campusOf("동국대학교(WISE) 2028학년도 변경")).isEqualTo("WISE");
+        assertThat(AdmissionsFactSearchService.campusOf("세종대 2028 수능최저")).isNull();
+        assertThat(AdmissionsFactSearchService.campusOf("고려대 2028 수능최저")).isNull();
+    }
+
+    @Test
+    @DisplayName("given 캠퍼스를 말하지 않은 본교 질문 when 대학별 요약을 거르면 then 분교 요약은 빼고 본교 요약은 남긴다")
+    void main_campus_question_hides_branch_summaries() {
+        // given
+        String question = "고려대 2028 수능최저 알려줘";
+
+        // when / then
+        assertThat(AdmissionsFactSearchService.branchNotAsked(question, "고려대학교(세종) 2028학년도 수시 수능최저학력기준")).isTrue();
+        assertThat(AdmissionsFactSearchService.branchNotAsked(question, "고려대학교 2028학년도 수시 수능최저학력기준")).isFalse();
+        assertThat(AdmissionsFactSearchService.branchNotAsked("한양대 2028 정시", "한양대학교(ERICA) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.branchNotAsked("세종대 2028 정시", "세종대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 분교를 말한 질문 when 대학별 요약을 거르면 then 그 분교 요약만 남는다")
+    void branch_question_keeps_only_that_branch() {
+        // given
+        String question = "고려대 세종 2028 정시 반영비율";
+
+        // when / then
+        assertThat(AdmissionsFactSearchService.branchNotAsked(question, "고려대학교(세종) 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "고려대학교(세종) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "고려대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+        assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "홍익대학교(세종) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+    }
 }

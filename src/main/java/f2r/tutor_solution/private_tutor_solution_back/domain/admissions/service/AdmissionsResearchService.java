@@ -379,6 +379,7 @@ public class AdmissionsResearchService {
                         || policyNamesUniversity(k, mentionedNames))
                 .filter(k -> AdmissionsFactSearchService.trackAllowed(questionText, k.getSource()))
                 .filter(k -> AdmissionsFactSearchService.campusAllowed(questionText, k.getSource(), k.getTitle()))
+                .filter(k -> !AdmissionsFactSearchService.branchNotAsked(questionText, k.getTitle()))
                 .toList();
     }
 
