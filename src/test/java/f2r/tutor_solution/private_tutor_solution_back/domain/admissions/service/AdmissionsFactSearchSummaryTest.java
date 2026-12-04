@@ -131,4 +131,14 @@ class AdmissionsFactSearchSummaryTest {
         assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "고려대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
         assertThat(AdmissionsFactSearchService.campusAllowed(question, null, "홍익대학교(세종) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
     }
+
+    @Test
+    @DisplayName("given 대학별 2028 요약 제목 when 대학명을 뽑으면 then 정식명(분교 표기 포함)을 돌려주고 형식이 다르면 null")
+    void summary_title_gives_university_name() {
+        // given / when / then
+        assertThat(AdmissionsFactSearchService.summaryUniversityName("경인교육대학교 2028학년도 전형과 모집인원")).isEqualTo("경인교육대학교");
+        assertThat(AdmissionsFactSearchService.summaryUniversityName("고려대학교(세종) 2028학년도 수시 수능최저학력기준")).isEqualTo("고려대학교(세종)");
+        assertThat(AdmissionsFactSearchService.summaryUniversityName("2028 대입 일정 — 수시 원서 2027.9.20~23")).isNull();
+        assertThat(AdmissionsFactSearchService.summaryUniversityName(null)).isNull();
+    }
 }

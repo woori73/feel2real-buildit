@@ -497,4 +497,29 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.parse("서울대 충원율 알려 주세요", UNIVS).asksPriorResult()).isTrue();
         assertThat(AdmissionsQueryParser.parse("충원 몇 명 돌았어요?", UNIVS).asksPriorResult()).isTrue();
     }
+
+    @Test
+    @DisplayName("given 요약이 있는 교육대학 when 줄임말로 물으면 then 그 대학으로 보고 미등록 대학으로 막지 않는다")
+    void education_university_short_names_are_recognized() {
+        // given
+        java.util.List<String> registered = java.util.List.of("서울교육대학교", "경인교육대학교", "한국교원대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경인교대 2028 수능최저", "경인교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("서울교대 정시 반영비율", "서울교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("교원대 2028 정시", "한국교원대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("서울교대 2028 수능최저", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("경인교육대학교 2028 정시", registered)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 요약이 없는 대학 when 정식명으로 물으면 then 지금처럼 미등록 대학으로 본다")
+    void unregistered_university_still_reported() {
+        // given
+        java.util.List<String> registered = java.util.List.of("서울교육대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.unknownUniversities("서울교대 수능최저", java.util.List.of())).containsExactly("서울교대");
+        assertThat(AdmissionsQueryParser.unknownUniversities("춘천교육대학교 2028 정시", registered)).containsExactly("춘천교육대학교");
+    }
 }
