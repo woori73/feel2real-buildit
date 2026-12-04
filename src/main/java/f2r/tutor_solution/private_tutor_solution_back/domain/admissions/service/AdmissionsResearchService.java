@@ -298,7 +298,9 @@ public class AdmissionsResearchService {
                     return likeW * likeNorm + vecW * vecNorm;
                 }).reversed())
                 .toList();
-        return policyFirst(ranked, likeScores, !mentionedUniversityIds(questionText).isEmpty(), PER_STEP_LIMIT);
+        boolean universityMentioned = !mentionedUniversityIds(questionText).isEmpty()
+                || !mentionedUniversityNames(questionText).isEmpty();
+        return policyFirst(ranked, likeScores, universityMentioned, PER_STEP_LIMIT);
     }
 
     /**
@@ -374,7 +376,8 @@ public class AdmissionsResearchService {
         java.util.Set<Long> mentioned = mentionedUniversityIds(questionText);
         java.util.List<String> mentionedNames = mentionedUniversityNames(questionText);
         return approved.stream()
-                .filter(k -> mentioned.isEmpty() || (k.getSource() != null && k.getSource().getUniversity() != null
+                .filter(k -> (mentioned.isEmpty() && mentionedNames.isEmpty())
+                        || (k.getSource() != null && k.getSource().getUniversity() != null
                         && mentioned.contains(k.getSource().getUniversity().getUniversityId()))
                         || policyNamesUniversity(k, mentionedNames))
                 .filter(k -> AdmissionsFactSearchService.trackAllowed(questionText, k.getSource()))
@@ -452,6 +455,23 @@ public class AdmissionsResearchService {
         for (AdmissionsOfficialMaterial m : materialRepository.findAll()) {
             var univ = m.getUniversity();
             if (univ != null && AdmissionsQueryParser.mentionsUniversity(questionText, univ.getName())) out.add(univ.getName());
+        }
+        out.addAll(summaryUniversitiesMentioned(questionText,
+                knowledgeRepository.findUniversitySummaryTitles(AdmissionsKnowledgeItem.KnowledgeStatus.ACTIVE)));
+        return new java.util.ArrayList<>(out);
+    }
+
+    /**
+     * 질문이 가리킨, 대학별 2028 요약(dedupKey "official:U…")만 있는 대학의 정식명. 원문 자료(material)가 없는 대학은
+     * 대학 id로 거를 수 없어 "서울교대 수능최저"가 79개 대학 수능최저 요약 사이에 묻히던 문제(2026-12-04) — 이 이름으로
+     * 그 대학 요약만 남긴다. 줄임말("서울교대")은 {@link AdmissionsQueryParser#mentionsUniversity}의 별칭으로 맞춘다.
+     */
+    static java.util.List<String> summaryUniversitiesMentioned(String questionText, java.util.Collection<String> summaryTitles) {
+        if (questionText == null || summaryTitles == null) return java.util.List.of();
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (String title : summaryTitles) {
+            String name = AdmissionsFactSearchService.summaryUniversityName(title);
+            if (name != null && AdmissionsQueryParser.mentionsUniversity(questionText, name)) out.add(name);
         }
         return new java.util.ArrayList<>(out);
     }

@@ -293,4 +293,25 @@ class AdmissionsResearchServiceLogicTest {
         assertTrue(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(7L)), "연세대를 말하면 연세대 원문 포함");
         assertFalse(AdmissionsResearchService.materialAllowed(plan, java.util.Set.of(9L)), "다른 대학을 말하면 제외");
     }
+
+    @Test
+    @DisplayName("given 원문 자료 없이 2028 요약만 있는 교육대학 when 줄임말로 물으면 then 그 대학 정식명을 찾아 요약만 남기게 한다")
+    void summary_only_university_is_found_by_short_name() {
+        // given
+        java.util.List<String> titles = java.util.List.of(
+                "서울교육대학교 2028학년도 수시 수능최저학력기준",
+                "경인교육대학교 2028학년도 정시 영역별 반영비율·학생부 반영",
+                "계명대학교 2028학년도 수시 수능최저학력기준",
+                "2028 대입 일정 — 수시 원서 2027.9.20~23");
+
+        // when / then
+        org.assertj.core.api.Assertions.assertThat(
+                AdmissionsResearchService.summaryUniversitiesMentioned("서울교대 2028 수능최저 알려줘", titles))
+                .containsExactly("서울교육대학교");
+        org.assertj.core.api.Assertions.assertThat(
+                AdmissionsResearchService.summaryUniversitiesMentioned("경인교대 정시 반영비율", titles))
+                .containsExactly("경인교육대학교");
+        org.assertj.core.api.Assertions.assertThat(
+                AdmissionsResearchService.summaryUniversitiesMentioned("5등급제는 고1만 적용되나요?", titles)).isEmpty();
+    }
 }
