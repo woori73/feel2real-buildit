@@ -1607,10 +1607,26 @@ _TEXTBOOK_LIBRARY_TAGS = {
     for subject in ('영어', '수학')
     for kind in ('교과서 원문', '모의고사 원본')
 } | {'내신위키:수학:단원별 문제'}
+_TEXTBOOK_ENGLISH_MOCK_TAG = '내신위키:영어:모의고사 원본'
 _TEXTBOOK_LIBRARY_EXTENSIONS = {'.html', '.htm', '.pdf', '.hwp', '.hwpx', '.doc', '.docx'}
 _TEXTBOOK_MATERIAL_FIELDS = '''id, grade, publisher, lesson, title, tags, author, original_name, original_type,
     page_total, page_extracted, created_at, updated_at,
     (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content'''
+
+
+def _check_listening_mp3(data: bytes) -> None:
+    offset = 0
+    if data.startswith(b'ID3'):
+        if len(data) < 10 or data[3] not in (2, 3, 4) or any(byte & 0x80 for byte in data[6:10]):
+            raise HTTPException(status_code=400, detail='올바른 MP3 파일인지 확인해 주세요.')
+        offset = 10 + sum(byte << shift for byte, shift in zip(data[6:10], (21, 14, 7, 0)))
+        if data[3] == 4 and data[5] & 0x10:
+            offset += 10
+    frame = data[offset:offset + 4]
+    if (len(frame) != 4 or frame[0] != 0xFF or frame[1] & 0xE0 != 0xE0
+            or frame[1] & 0x18 == 0x08 or frame[1] & 0x06 != 0x02
+            or frame[2] & 0xF0 == 0xF0 or frame[2] & 0x0C == 0x0C):
+        raise HTTPException(status_code=400, detail='올바른 MP3 파일인지 확인해 주세요.')
 
 
 @app.post('/api/textbook-materials', status_code=201)
@@ -1627,15 +1643,23 @@ def create_textbook_material(grade: str = Form(''), publisher: str = Form(''), l
         raise HTTPException(status_code=400, detail=f'원본은 {_TEXTBOOK_MAX_BYTES // (1024 * 1024)}MB 이하여야 합니다.')
     grade, publisher, lesson, tags = grade.strip(), publisher.strip(), lesson.strip(), tags.strip()
     library_original = tags.startswith('내신위키:')
+    original_type = file.content_type or 'application/octet-stream'
     if library_original:
         if tags not in _TEXTBOOK_LIBRARY_TAGS or not re.fullmatch('[중고][1-3]', grade):
             raise HTTPException(status_code=400, detail='과목, 학년, 자료 종류를 확인해 주세요.')
         if not publisher or len(publisher) > 180 or not lesson or len(lesson) > 120:
             raise HTTPException(status_code=400, detail='교과서 또는 시험 이름과 단원 또는 시행 연도·월을 확인해 주세요.')
         suffix = Path(file.filename).suffix.lower()
-        if suffix not in _TEXTBOOK_LIBRARY_EXTENSIONS:
-            raise HTTPException(status_code=400, detail='HTML, PDF, HWP, HWPX, DOC, DOCX 파일을 올려 주세요.')
-        _check_upload_signature(suffix, data)
+        if suffix == '.mp3':
+            if (tags != _TEXTBOOK_ENGLISH_MOCK_TAG or not re.fullmatch(r'고[1-3]', grade)
+                    or not re.fullmatch(r'20(?:1[89]|2[0-6])년 (?:[1-9]|1[0-2])월', lesson)):
+                raise HTTPException(status_code=400, detail='듣기 MP3는 2018~2026년 고등학교 영어 모의고사에 등록해 주세요.')
+            _check_listening_mp3(data)
+            original_type = 'audio/mpeg'
+        elif suffix in _TEXTBOOK_LIBRARY_EXTENSIONS:
+            _check_upload_signature(suffix, data)
+        else:
+            raise HTTPException(status_code=400, detail='HTML, PDF, HWP, HWPX, DOC, DOCX 또는 고등학교 영어 모의고사 MP3를 올려 주세요.')
         content_html, page_total, page_extracted = '', 0, 0
     now = datetime.now().isoformat()
     with get_db() as conn:
@@ -1654,7 +1678,7 @@ def create_textbook_material(grade: str = Form(''), publisher: str = Form(''), l
                 original_blob, content_html, page_total, page_extracted, created_at, updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (grade, publisher, lesson, title.strip()[:200], tags[:300],
-             author.strip()[:100], file.filename[:255], file.content_type or 'application/octet-stream',
+             author.strip()[:100], file.filename[:255], original_type,
              data, content_html, max(0, page_total), max(0, page_extracted), now, now))
         return dict(conn.execute(
             f'SELECT {_TEXTBOOK_MATERIAL_FIELDS} FROM textbook_materials WHERE id=?',
