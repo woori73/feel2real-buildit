@@ -1,5 +1,5 @@
 /* F2R 홈 「원천기술 궤도」 (2026-12-04 원장 지시: 옆으로 긴 쇼츠 줄 대신 코디를 가운데 두고 번호가 원을 그리며 도는 구성).
- * - 바깥 궤도: 사용 설명서 퀘스트 1~13 + 빈자리 「다음 일터」(차원연산).
+ * - 바깥 궤도: 사용 설명서 퀘스트(템플릿에 있는 short-1, short-2 … 차례로, 13편 이상) + 빈자리 「다음 일터」(차원연산).
  * - 안쪽 고리: 테두리 5역할. 고른 퀘스트가 거치는 역할만 켜진다.
  * - 가운데 코디(동태밀도). 초록 선 = 사실이 기록으로 들어오는 통로, 노란 선 = 결과가 다음 일로 나가는 통로.
  * - 고르면 그 일이 맨 위로 돌아오고(기준축), 오른쪽(휴대폰은 아래) 칸에서 그 쇼츠가 재생된다.
@@ -22,8 +22,11 @@
     10: { t: '입시', r: [1, 4], dd: '공식 자료의 해당 부분만', i: '교육부 발표 · 모집요강', o: '학부모 상담 설명', nx: 11 },
     11: { t: '공지', r: [2, 4], dd: '날짜와 내용만', i: '휴원·보강 일정', o: '공지 문구 → 원장님이 전달', nx: 1 },
     12: { t: '시험장', r: [0, 1, 2], dd: '두 사진의 차이만', i: '사진 2장', o: '의심 위치 → 감독관이 판단', nx: 13 },
-    13: { t: '학교', r: [1, 4, 3], dd: '형식과 범위만', i: '우리 학교 기출 형식', o: '문제지 초안 · 학생 기록', nx: 12 }
+    13: { t: '학교', r: [1, 4, 3], dd: '형식과 범위만', i: '우리 학교 기출 형식', o: '문제지 초안 · 학생 기록', nx: 12 },
+    14: { t: '지원', r: [0, 1, 4], dd: '업종·지역·자격 조건만', i: '기업마당 공식 공고', o: '준비 서류 정리 → 신청은 원장님이', nx: 9 },
+    15: { t: '모의', r: [2, 0, 3, 4], dd: '학생·시험·마감일만', i: '제출 점수·틀린 문항 → 학생부', o: '약점 → 다음 할 일', nx: 5 }
   };
+  var SCHOOL = [12, 13];
   // 원천기술 쇼츠(tech-short-0~6)와 궤도 그림의 자리
   var TECH = [
     { id: 0, name: '원천기술 한눈에', part: '궤도 전체', text: '코디가 일을 모으고, 기록하고, 다음 일로 돌려보내는 구조입니다.' },
@@ -34,21 +37,22 @@
     { id: 5, name: '두 통로', part: '초록 선 · 노란 선', text: '사실은 기록으로 남기고, 결과와 가능성은 다시 돌아와 다음 일에 쓰입니다.' },
     { id: 6, name: '설계도 A · B · C', part: '새 일터를 붙이는 순서', text: '이상적인 설계(A)와 현실의 기준(B)을 비교해 하나로 통합(C)합니다.' }
   ];
-  var SLOTS = 14; // 퀘스트 13 + 다음 일터
-
-  /** k번째 자리의 각도(도). 0번이 맨 위, 시계 방향. rot = 궤도 회전 */
-  function slotAngle(k, rot) { return k * 360 / SLOTS + rot; }
+  /** k번째 자리의 각도(도). 0번이 맨 위, 시계 방향. rot = 궤도 회전, slots = 자리 수(퀘스트 + 다음 일터) */
+  function slotAngle(k, rot, slots) { return k * 360 / slots + rot; }
 
   /** k번째 자리를 맨 위로 올리는 회전값 — 지금 회전(cur)에서 가장 짧게 도는 쪽 */
-  function turnTo(k, cur) {
-    var t = -k * 360 / SLOTS;
+  function turnTo(k, cur, slots) {
+    var t = -k * 360 / slots;
     while (t - cur > 180) t -= 360;
     while (t - cur < -180) t += 360;
     return t;
   }
 
-  /** 데이터 점검용: 모든 퀘스트의 다음 일이 있는 퀘스트인지 */
-  function nextOf(n) { return QUESTS[QUESTS[n].nx] ? QUESTS[n].nx : null; }
+  /** n번 퀘스트의 다음 일 — 화면에 있는 퀘스트(count편)를 벗어나면 1편 */
+  function nextOf(n, count) { var nx = QUESTS[n].nx; return QUESTS[nx] && nx <= (count || 99) && nx !== n ? nx : 1; }
+
+  /** 노드 크기: 기본(휴대폰 46 · PC 64)에서 자리끼리 겹치지 않게 줄인다 */
+  function nodeSize(W, slots) { return Math.round(Math.min(W < 520 ? 46 : 64, 2 * Math.PI * W * 0.41 / slots * 0.82)); }
 
   function el(doc, tag, cls, text) {
     var e = doc.createElement(tag);
@@ -63,11 +67,9 @@
     var win = doc.defaultView || {};
     var section = host.closest('section') || doc;
     var quests = [];
-    for (var n = 1; n <= 13; n++) {
-      var a = doc.getElementById('short-' + n);
-      if (!a || !QUESTS[n]) return null;
-      quests.push(a);
-    }
+    for (var n = 1; QUESTS[n] && doc.getElementById('short-' + n); n++) quests.push(doc.getElementById('short-' + n));
+    var Q = quests.length, SLOTS = Q + 1; // 퀘스트 + 다음 일터
+    if (Q < 13) return null;
     var techs = TECH.map(function (t) { return doc.getElementById('tech-short-' + t.id); });
     var still = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     doc.documentElement.classList.add('has-codi-orbit');
@@ -88,11 +90,11 @@
     for (var k = 0; k < SLOTS; k++) {
       var b = el(doc, 'button', 'f2r-orbit-node');
       b.type = 'button';
-      if (k < 13) {
+      if (k < Q) {
         var q = QUESTS[k + 1], v = quests[k].querySelector('video');
         var poster = v && v.getAttribute('poster');
         if (poster) b.style.backgroundImage = 'url("' + poster + '")';
-        if (k >= 11) b.classList.add('is-school');
+        if (SCHOOL.indexOf(k + 1) >= 0) b.classList.add('is-school');
         b.setAttribute('aria-label', (quests[k].querySelector('header span') || {}).textContent || ('퀘스트 ' + (k + 1)));
         b.appendChild(el(doc, 'b', '', String(k + 1)));
         b.appendChild(el(doc, 'span', '', q.t));
@@ -155,29 +157,29 @@
       function p(a) { var t = (a - 90) * Math.PI / 180; return (c + Math.cos(t) * r).toFixed(1) + ' ' + (c + Math.sin(t) * r).toFixed(1); }
       return 'M' + p(a0) + ' A' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 0 1 ' + p(a1);
     }
-    function pos(k, r) { var t = (slotAngle(k, rot) - 90) * Math.PI / 180; return [W / 2 + Math.cos(t) * r, W / 2 + Math.sin(t) * r]; }
+    function pos(k, r) { var t = (slotAngle(k, rot, SLOTS) - 90) * Math.PI / 180; return [W / 2 + Math.cos(t) * r, W / 2 + Math.sin(t) * r]; }
 
     function draw() {
       W = ring.clientWidth;
       if (!W) return;
-      var s = W < 520 ? 46 : 64, c = W / 2, r2 = W * 0.25;
+      var s = nodeSize(W, SLOTS), c = W / 2, r2 = W * 0.25;
       R = W * 0.41;
       ring.style.setProperty('--node', s + 'px');
       ring.classList.toggle('is-small', W < 520);
       nodes.forEach(function (b, k) {
         var p = pos(k, R);
         b.style.transform = 'translate(' + p[0].toFixed(1) + 'px,' + p[1].toFixed(1) + 'px)';
-        b.classList.toggle('is-on', tech < 0 ? k === sel : (tech === 2 && k === 13));
+        b.classList.toggle('is-on', tech < 0 ? k === sel : (tech === 2 && k === Q));
       });
-      var on = tech < 0 && sel < 13 ? QUESTS[sel + 1].r : (tech === 4 ? [0, 1, 2, 3, 4] : []);
+      var on = tech < 0 && sel < Q ? QUESTS[sel + 1].r : (tech === 4 ? [0, 1, 2, 3, 4] : []);
       var h = '<circle class="f2r-orbit-path" cx="' + c + '" cy="' + c + '" r="' + R.toFixed(1) + '"/>';
       ROLES.forEach(function (name, i) {
         var m = (i * 72 + 36 - 90) * Math.PI / 180;
         h += '<g class="f2r-orbit-role' + (on.indexOf(i) >= 0 ? ' is-on' : '') + '"><path d="' + arc(r2, i * 72 + 6, i * 72 + 66, c) + '"/>' +
           '<text x="' + (c + Math.cos(m) * r2).toFixed(1) + '" y="' + (c + Math.sin(m) * r2).toFixed(1) + '">' + name + '</text></g>';
       });
-      if (tech < 0 && sel < 13 || tech === 5) {
-        var k0 = tech === 5 ? 1 : sel, nk = nextOf(k0 + 1) - 1;
+      if (tech < 0 && sel < Q || tech === 5) {
+        var k0 = tech === 5 ? 1 : sel, nk = nextOf(k0 + 1, Q) - 1;
         var a = pos(k0, R - s / 2 - 4), b2 = pos(nk, R - s / 2 - 4);
         h += '<path class="f2r-orbit-flow is-in" d="M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' L' + c + ' ' + (c - W * 0.12).toFixed(1) + '"/>';
         h += '<path class="f2r-orbit-flow is-out" d="M' + c + ' ' + (c + W * 0.12).toFixed(1) + ' Q' + c + ' ' + (c + W * 0.3).toFixed(1) + ' ' + b2[0].toFixed(1) + ' ' + b2[1].toFixed(1) + '"/>';
@@ -203,9 +205,9 @@
     }
 
     function pick(k) {
-      if (k === 13) { showTech(2, true); return; }
-      sel = (k + 13) % 13; tech = -1;
-      target = turnTo(sel, rot);
+      if (k === Q) { showTech(2, true); return; }
+      sel = (k + Q) % Q; tech = -1;
+      target = turnTo(sel, rot, SLOTS);
       var q = QUESTS[sel + 1], card = quests[sel];
       place(card);
       info.textContent = '';
@@ -221,9 +223,10 @@
       dl.appendChild(row('사실 →', q.i, 'is-in'));
       dl.appendChild(row('결과 →', q.o, 'is-out'));
       info.appendChild(dl);
-      var go = el(doc, 'button', 'f2r-orbit-next', '다음 일: ' + ((quests[q.nx - 1].querySelector('header span') || {}).textContent || ''));
+      var nx = nextOf(sel + 1, Q);
+      var go = el(doc, 'button', 'f2r-orbit-next', '다음 일: ' + ((quests[nx - 1].querySelector('header span') || {}).textContent || ''));
       go.type = 'button';
-      go.addEventListener('click', function () { stop(); pick(q.nx - 1); });
+      go.addEventListener('click', function () { stop(); pick(nx - 1); });
       info.appendChild(go);
       spin();
     }
@@ -231,7 +234,7 @@
     function showTech(id, fromGhost) {
       var t = TECH[id];
       tech = id;
-      if (fromGhost || id === 2) target = turnTo(13, rot);
+      if (fromGhost || id === 2) target = turnTo(Q, rot, SLOTS);
       place(techs[id]);
       info.textContent = '';
       info.appendChild(el(doc, 'h3', '', '원천기술 · ' + t.name));
@@ -272,7 +275,7 @@
     // 예전 순서 목록·주소(#short-5 등)로 들어오면 그 퀘스트를 고른다
     function fromHash() {
       var m = /^#short-(\d+)$/.exec(win.location ? win.location.hash : '');
-      if (m && QUESTS[m[1]]) { stop(); pick(+m[1] - 1); }
+      if (m && +m[1] >= 1 && +m[1] <= Q) { stop(); pick(+m[1] - 1); }
     }
     if (win.addEventListener) {
       win.addEventListener('hashchange', fromHash);
@@ -287,7 +290,7 @@
     return { pick: pick, showTech: showTech, state: function () { return { sel: sel, tech: tech, target: target, shown: shown }; } };
   }
 
-  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SLOTS: SLOTS, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, init: init };
+  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SCHOOL: SCHOOL, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, nodeSize: nodeSize, init: init };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });
