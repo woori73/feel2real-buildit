@@ -73,7 +73,11 @@
 
     <div class="easy-card">
       <h2>수납 목록</h2>
-      <p class="desc">학생·대상월·상태로 필터링할 수 있습니다.</p>
+      <p class="desc">대상 월을 고르면 그달 청구·수납·미납을 한눈에 봅니다. 학생·상태로 좁힐 수 있습니다.</p>
+      <div class="pay-summary" id="paySummary" aria-live="polite"></div>
+      <div class="pay-tabs" role="group" aria-label="상태">
+        <button type="button" data-pay-tab="">전체</button><button type="button" data-pay-tab="PAID">수납</button><button type="button" data-pay-tab="PARTIAL">일부납</button><button type="button" data-pay-tab="UNPAID">미납</button>
+      </div>
       <div class="filter-grid">
         <div class="form-group">
           <label for="qStudent">학생</label>
@@ -100,6 +104,6 @@
 
   <script src="/js/api.js"></script>
   <script src="/js/easy_api.js"></script>
-  <script src="/js/easy_payments.js"></script>
+  <script src="/js/easy_payments.js?v=20261204-summary"></script>
 </body>
 </html>
