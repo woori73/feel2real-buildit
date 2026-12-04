@@ -682,6 +682,23 @@ jobs:
             unset STUDIO_AGENT_VALUE
           fi
 
+          # 기업마당 공고 API 키(docs/gov-support/GOV_SUPPORT_CODI_SPEC_r1.md): 스테이징 파일이 있을 때만 동기화한다(soft-fail). 값은 출력하지 않는다.
+          if aws s3 cp s3://feel2real-buildit-deploy/bizinfo-api-key /tmp/bizinfo-api-key 2>/dev/null; then
+            BIZINFO_VALUE=$(cat /tmp/bizinfo-api-key)
+            shred -u /tmp/bizinfo-api-key 2>/dev/null || rm -f /tmp/bizinfo-api-key
+            if [ -n "$BIZINFO_VALUE" ]; then
+              install -d -m 755 /etc/f2r
+              touch /etc/f2r/env
+              chmod 600 /etc/f2r/env
+              grep -vE '^BIZINFO_API_KEY=' /etc/f2r/env > /etc/f2r/env.tmp || true
+              printf 'BIZINFO_API_KEY=%s\n' "$BIZINFO_VALUE" >> /etc/f2r/env.tmp
+              mv /etc/f2r/env.tmp /etc/f2r/env
+              chmod 600 /etc/f2r/env
+              echo '[DEPLOY] synced BIZINFO_API_KEY into f2r-app env (value hidden)'
+            fi
+            unset BIZINFO_VALUE
+          fi
+
           # 인스타 자동 피드 비밀값(docs/sns/OPERATIONS.md): 없을 때만 EC2 안에서 한 번 만들어 둔다.
           # 이미 있으면 절대 바꾸지 않는다(암호화 키를 바꾸면 연결된 계정 토큰을 못 푼다). 값은 출력하지 않는다.
           # GPU 작업자에는 운영자가 EC2에서 SNS_WORKER_TOKEN 값을 직접 옮긴다.
@@ -1094,6 +1111,23 @@ jobs:
           unset STUDIO_AGENT_TOKEN
           echo "STUDIO_AGENT_TOKEN staged in S3 (transient, value hidden)"
 
+      - name: Stage bizinfo API key in S3 (transient)
+        shell: bash
+        env:
+          BIZINFO_API_KEY: ${{ secrets.BIZINFO_API_KEY }}
+        run: |
+          set -euo pipefail
+          # 기업마당 공고 API 키(정부지원코디). soft-fail: 시크릿이 없으면 EC2 env를 건드리지 않는다(앱은 수집을 SKIPPED로 기록).
+          if [ -z "${BIZINFO_API_KEY:-}" ]; then
+            echo "::warning::BIZINFO_API_KEY secret not set; skipping bizinfo key staging"
+            exit 0
+          fi
+          printf '%s' "$BIZINFO_API_KEY" > /tmp/bizinfo-api-key.staging
+          aws s3 cp /tmp/bizinfo-api-key.staging s3://${DEPLOY_BUCKET}/bizinfo-api-key --sse AES256 >/dev/null
+          shred -u /tmp/bizinfo-api-key.staging 2>/dev/null || rm -f /tmp/bizinfo-api-key.staging
+          unset BIZINFO_API_KEY
+          echo "BIZINFO_API_KEY staged in S3 (transient, value hidden)"
+
       - name: Stage assistant switch mode in S3 (transient)
         shell: bash
         env:
@@ -1412,6 +1446,7 @@ jobs:
         shell: bash
         run: |
           aws s3 rm s3://${DEPLOY_BUCKET}/studio-agent-token 2>/dev/null || true
+          aws s3 rm s3://${DEPLOY_BUCKET}/bizinfo-api-key 2>/dev/null || true
           echo "Staging file cleaned up"
 
       - name: Cleanup assistant switch staging file
