@@ -7,7 +7,7 @@
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css" />
     <style>
-      .codi-quick p { margin: 0 0 1rem; font-size: 1.05rem; line-height: 1.6; }
+      .codi-quick-terms { margin: .7rem 0 0; font-size: .85rem; text-align: center; opacity: .75; }
       .codi-quick-go { width: 100%; min-height: 56px; border-radius: 999px; font-size: 1.15rem; font-weight: 800; }
       details.panel > summary { cursor: pointer; font-weight: 700; }
     </style>
@@ -26,11 +26,11 @@
           <input type="hidden" name="nonce" th:value="${nonce}" />
           <input type="hidden" name="scopes" th:each="codiScope : ${codiScopes}" th:value="${codiScope}" />
           <input type="hidden" name="sensitiveAcknowledged" value="true" />
-          <p>Claude는 <strong>초안만</strong> 만들고, 기록은 원장님이 대화에서 「네」라고 할 때만 됩니다. 연결 관리에서 언제든 끊을 수 있습니다.</p>
           <button class="codi-quick-go">코디 연결하기</button>
+          <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
         </form>
       </section>
-      <details class="panel" th:attr="open=${codiScopes == null or #lists.isEmpty(codiScopes) ? 'open' : null}">
+      <details id="codiScopeDetail" class="panel" th:attr="open=${codiScopes == null or #lists.isEmpty(codiScopes) ? 'open' : null}">
       <summary>직접 고르기</summary>
       <section>
         <p>

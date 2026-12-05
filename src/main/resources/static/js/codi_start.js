@@ -33,7 +33,7 @@ const CODI_ADDRESS = 'https://feel2real.co.kr/mcp';
 // 2026-12-05 원장 지시: 설명 없이 버튼만 누르면 한 단계씩. 한 화면 = 동그라미 하나 + 짧은 제목 + 버튼 하나.
 const SETUP_STEPS = [
   { key: 'claude', dot: 'Claude', title: 'Claude 앱', go: 'Claude 받기', act: 'store' },
-  { key: 'connect', dot: '연결', title: '코디 연결', go: '주소 복사 · Claude 열기', act: 'connect', chips: ['커넥터 추가', '붙여넣기', '코디 연결하기'] },
+  { key: 'connect', dot: '연결', title: '코디 연결', go: '주소 복사 · Claude 열기', act: 'connect' },
   { key: 'academy', dot: '학원', title: '학원 확인', go: 'Claude로 확인', say: '우리 학원 세팅 점검해 줘' },
   { key: 'students', dot: '학생', title: '학생 명단', go: '명단 사진 보내기', say: '출석부 사진으로 학생 명단 등록해 줘' },
   { key: 'ledger', dot: '장부', title: '통장 장부', go: '거래내역 보내기', say: '통장 거래내역 장부에 넣어 줘' }

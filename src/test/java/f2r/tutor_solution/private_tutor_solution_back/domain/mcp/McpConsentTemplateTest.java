@@ -59,6 +59,8 @@ class McpConsentTemplateTest {
     assertThat(quick.selectFirst("input[name=sensitiveAcknowledged]").val()).isEqualTo("true");
     assertThat(quick.selectFirst("button").text()).isEqualTo("코디 연결하기");
     assertThat(page.selectFirst("details.panel").hasAttr("open")).isFalse();
+    assertThat(page.selectFirst(".codi-quick-terms a").attr("href")).isEqualTo("#codiScopeDetail");
+    assertThat(page.getElementById("codiScopeDetail")).isNotNull();
   }
 
   @Test
