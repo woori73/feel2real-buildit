@@ -150,4 +150,16 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(top).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>").doesNotContain("상담하기", "<a ");
     assertThat(hero).doesNotContain("학원 전용", "뮤즈", "피클");
   }
+
+  @Test
+  @DisplayName("given 홈 템플릿 when 연결 안내를 보면 then 사용 설명서 앞에 앱과 같은 5단계 연결 조각과 복사 스크립트가 있다")
+  void givenHome_whenConnectSectionRead_thenSharedFiveStepGuideBeforeManual() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when
+    int connect = html.indexOf("id=\"connect\"");
+    // then
+    assertThat(connect).isPositive().isLessThan(html.indexOf("id=\"how\""));
+    assertThat(html).contains("fragments/codi_connection_guide :: steps", "/js/codi_guide.js");
+  }
 }
