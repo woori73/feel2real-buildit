@@ -12,9 +12,13 @@ public record McpConnectionStatus(String id, String name, boolean revoked, Insta
 
   public record Display(String label, String detail, boolean reconnect) {}
 
+  public boolean activeAt(Instant now) {
+    return !revoked && expires_at.isAfter(now) && created_at.plus(180, ChronoUnit.DAYS).isAfter(now);
+  }
+
   public Display displayAt(Instant now) {
     var maximum = created_at.plus(180, ChronoUnit.DAYS);
-    if (revoked || !expires_at.isAfter(now) || !maximum.isAfter(now))
+    if (!activeAt(now))
       return new Display("끊김", "", true);
     if (!maximum.isAfter(now.plus(7, ChronoUnit.DAYS))) {
       var days = Duration.between(now, maximum);

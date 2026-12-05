@@ -321,13 +321,13 @@ test('given a tapped circle when focusing then the player grows from that circle
   assert.equal(video.played, 1);
 });
 
-function setupPage(stored = '[]', state = 'first') {
+function setupPage(stored = '[]', state = 'first', fetch) {
   const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
   const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
   const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
     '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
   const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
-  const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
+  const win = { fetch, localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
   const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
   const io = {
     copy: async text => { copies.push(text); return true; },
@@ -337,7 +337,7 @@ function setupPage(stored = '[]', state = 'first') {
     onReady: () => calls.push(['ready'])
   };
   const setup = startPage.bindCodiSetup(win, doc, io);
-  return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
+  return { setup, parts, dialog, calls, copies, store, listeners, setState: s => { state = s; } };
 }
 
 test('given finished steps when finding the next step then return the first unfinished one', () => {
@@ -416,4 +416,40 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+const stepsFromServer = done => Object.fromEntries(
+  startPage.SETUP_STEPS.map(({ key }) => [key, { done: done.includes(key) }]));
+
+test('given server students done when opening setup then replace local steps including stale completions', async () => {
+  const state = stepsFromServer(['claude', 'connect', 'academy', 'students']);
+  const requests = [];
+  const { setup, parts, store } = setupPage('["ledger"]', 'active', async url => {
+    requests.push(url);
+    return { ok: true, json: async () => state };
+  });
+  await setup.open();
+  assert.ok(requests.every(url => url === '/api/codi/setup-status'));
+  assert.deepEqual(JSON.parse(store['codi-setup']), ['claude', 'connect', 'academy', 'students']);
+  assert.match(parts['[data-setup-dots]'].innerHTML, /class="is-done"><i>✓<.i><span>학생/);
+  assert.equal(parts['[data-setup-title]'].textContent, '통장 장부');
+});
+
+test('given updated server flags when returning without a pending action then refresh completed dots', async () => {
+  let state = stepsFromServer(['claude', 'connect', 'academy', 'students']);
+  const { setup, parts, listeners } = setupPage('[]', 'active', async () => ({ ok: true, json: async () => state }));
+  await setup.open();
+  state = stepsFromServer(['claude', 'connect', 'academy']);
+  await listeners.focus();
+  assert.equal(parts['[data-setup-title]'].textContent, '학생 명단');
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  assert.equal(parts['[data-setup-title]'].textContent, '학생 명단');
+});
+
+test('given an incomplete server response when opening then preserve stored progress', async () => {
+  const { setup, parts, store } = setupPage('["claude"]', 'first', async () => ({ ok: true, json: async () => ({}) }));
+  await setup.open();
+  assert.equal(parts['[data-setup-title]'].textContent, '코디 연결');
+  assert.deepEqual(JSON.parse(store['codi-setup']), ['claude']);
 });

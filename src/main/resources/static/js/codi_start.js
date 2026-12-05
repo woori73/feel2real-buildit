@@ -57,7 +57,9 @@ function bindCodiSetup(win, doc, io) {
   const chips = q('[data-setup-chips]'), go = q('[data-setup-go]'), status = q('[data-setup-status]');
   let done = [];
   try { done = JSON.parse(win.localStorage?.getItem('codi-setup') || '[]'); } catch { done = []; }
+  if (!Array.isArray(done)) done = [];
   let now = nextSetupStep(done), pending = false;
+  let refreshId = 0, serverKnown = false;
   const save = () => { try { win.localStorage?.setItem('codi-setup', JSON.stringify(done)); } catch { /* per-device convenience only */ } };
   const mark = key => { if (!done.includes(key)) done.push(key); save(); };
 
@@ -81,6 +83,7 @@ function bindCodiSetup(win, doc, io) {
     if (now >= SETUP_STEPS.length) now = 0;
     render();
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+    return refresh(at);
   }
   function close() { if (dialog.close) dialog.close(); else dialog.removeAttribute('open'); }
 
@@ -96,11 +99,48 @@ function bindCodiSetup(win, doc, io) {
     await io.copy(step.say);
     return io.openClaude(step.say);
   }
+  async function refresh(at) {
+    const id = ++refreshId;
+    try {
+      const params = new URLSearchParams(win.location?.search);
+      const business = params.get('businessId');
+      const url = '/api/codi/setup-status' + (business ? '?businessId=' + encodeURIComponent(business) : '');
+      const response = await win.fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store',
+        signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+      const steps = await response.json();
+      if (!SETUP_STEPS.every(step => typeof steps?.[step.key]?.done === 'boolean')) throw new Error();
+      if (id !== refreshId) return 'superseded';
+      done = SETUP_STEPS.filter(step => steps[step.key].done).map(step => step.key);
+      save();
+      serverKnown = true;
+      const first = nextSetupStep(done);
+      io.onProgress?.(first === SETUP_STEPS.length);
+      if (dialog.open) {
+        if (first === SETUP_STEPS.length) close();
+        else {
+          now = at != null && !done.includes(SETUP_STEPS[at]?.key) ? at : first;
+          render();
+        }
+      }
+      return 'server';
+    } catch {
+      if (id !== refreshId) return 'superseded';
+      serverKnown = false;
+      return 'offline';
+    }
+  }
+
   async function back() {
-    if (!pending) return;
+    const result = await refresh();
+    if (result === 'server') pending = false;
+    if (result !== 'offline' || !pending) return;
     const key = pending;
+    const id = refreshId;
+    const active = key !== 'connect' || (await io.connectionState()) === 'active';
+    if (id !== refreshId || key !== pending) return;
     pending = false;
-    if (key === 'connect' && (await io.connectionState()) !== 'active') {
+    if (!active) {
       status.textContent = '아직 연결 전이에요. 한 번 더 눌러 주세요.';
       return;
     }
@@ -109,15 +149,22 @@ function bindCodiSetup(win, doc, io) {
   }
 
   go.addEventListener('click', act);
-  q('[data-setup-next]').addEventListener('click', () => { mark(SETUP_STEPS[now].key); finishOrNext(); });
+  q('[data-setup-next]').addEventListener('click', () => {
+    if (!serverKnown) { mark(SETUP_STEPS[now].key); finishOrNext(); return; }
+    // Allow browsing later steps without recording an unverified completion.
+    if (now + 1 === SETUP_STEPS.length) close();
+    else { now++; render(); }
+  });
   q('[data-setup-close]').addEventListener('click', close);
   doc.addEventListener?.('visibilitychange', () => { if (doc.visibilityState === 'visible') back(); });
   win.addEventListener?.('focus', back);
+  win.addEventListener?.('pageshow', back);
+  refresh();
 
   return {
-    open, back,
+    open, back, refresh,
     ready: () => nextSetupStep(done) >= SETUP_STEPS.length,
-    connected() { mark('claude'); mark('connect'); }
+    connected() { if (!serverKnown) { mark('claude'); mark('connect'); } }
   };
 }
 
@@ -180,6 +227,7 @@ function bindCodiStart(win, doc) {
     connectionState,
     openClaude,
     openStore: () => (shell ? openFromShell() : native ? openCodiApp(platform, plugins?.AppLauncher) : win.location.assign('https://claude.ai/download')),
+    onProgress: ready => { start.textContent = ready ? '코디에게 직접 말하기' : '시작하기'; },
     onReady: () => { start.textContent = '코디에게 직접 말하기'; }
   });
   if (setup && !setup.ready()) start.textContent = '시작하기';
@@ -225,7 +273,10 @@ function bindCodiStart(win, doc) {
     }
   }
 
-  start.addEventListener('click', () => (setup && !setup.ready() ? setup.open() : run(start, '')));
+  start.addEventListener('click', async () => {
+    if (setup?.ready()) await setup.refresh();
+    return setup && !setup.ready() ? setup.open() : run(start, '');
+  });
   // Feature cards: watch the homepage short first, then hand the task to Claude in one tap.
   const player = doc.getElementById('codiPlayer');
   let picked = null;
