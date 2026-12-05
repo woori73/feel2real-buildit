@@ -52,6 +52,30 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
 
+  interface SetupCounts {
+    long getEnrolled();
+    long getUnassigned();
+    long getNoFee();
+    long getClasses();
+    long getBills();
+  }
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      """ + BUSINESS_LINKS + """
+      , assigned AS (
+        SELECT DISTINCT m.student_id FROM easy_class_members m JOIN easy_classes c ON c.class_id=m.class_id
+        WHERE c.business_id=:bid AND c.status='ACTIVE' AND m.released_on IS NULL
+      )
+      SELECT COUNT(*) AS enrolled, COUNT(*)-COUNT(a.student_id) AS unassigned,
+             COUNT(*)-COUNT(s.monthly_fee) AS noFee,
+             (SELECT COUNT(*) FROM easy_classes WHERE business_id=:bid AND status='ACTIVE') AS classes,
+             (SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=:bid AND target_month=:month) AS bills
+      FROM (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
+      JOIN easy_students s ON s.student_id=b.student_id LEFT JOIN assigned a ON a.student_id=b.student_id
+      """, nativeQuery = true)
+  SetupCounts setupCounts(@Param("bid") long businessId, @Param("month") String month);
+
   interface MonthlyRow {
     Long getStudentId();
     String getName();

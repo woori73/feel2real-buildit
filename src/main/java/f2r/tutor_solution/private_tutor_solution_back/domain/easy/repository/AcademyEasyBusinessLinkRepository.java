@@ -14,6 +14,12 @@ public interface AcademyEasyBusinessLinkRepository
   Optional<AcademyEasyBusinessLink> findByAcademy_AcademyIdAndBusiness_BusinessId(
       Long academyId, Long businessId);
 
+  @org.springframework.data.jpa.repository.Query("""
+      select l.academy.name from AcademyEasyBusinessLink l where l.business.businessId=:businessId
+      order by l.academy.academyId
+      """)
+  List<String> academyNamesForBusiness(Long businessId);
+
   boolean existsByAcademy_AcademyIdAndBusiness_BusinessId(Long academyId, Long businessId);
 
   long deleteByAcademy_AcademyIdAndBusiness_BusinessId(Long academyId, Long businessId);

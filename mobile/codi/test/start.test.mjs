@@ -28,17 +28,25 @@ for (const [platform, app, store] of [['android', androidApp, playStore], ['ios'
   }
 }
 
-function page(platform, connected, userAgent = '') {
+function page(platform, connected, userAgent = '', setupState) {
   const nodes = {}, launches = [], copies = [], requests = [], timers = new Map();
   const ids = ['codiStart', 'codiConnectGuide', 'codiGuideClose', 'codiCopyAddress', 'codiContinue',
     'codiLaunchStatus', 'codiGuideStatus', 'copyStatus', 'codiGuideTitle', 'codiGuideIntro'];
+  if (setupState) ids.push('codiSetup', 'codiRemainingSetup');
   for (const id of ids) nodes[id] = {
     open: false, textContent: '', addEventListener(type, callback) { this[type] = callback; },
     showModal() { this.open = true; }, close() { this.open = false; }, focus() { this.focused = true; }
   };
+  const controls = new Map();
+  if (setupState) nodes.codiSetup.querySelector = key => {
+    if (!controls.has(key)) controls.set(key, { addEventListener(type, callback) { this[type] = callback; } });
+    return controls.get(key);
+  };
   const win = {
+    localStorage: { getItem: () => setupState?.stored || '[]', setItem() {} },
     async fetch(url) {
       requests.push(url);
+      if (url === '/api/codi/setup-status') return { ok: !!setupState.flags, json: async () => setupState.flags };
       if (connected instanceof Error) throw connected;
       return { ok: true, json: async () => connected };
     },
@@ -321,13 +329,13 @@ test('given a tapped circle when focusing then the player grows from that circle
   assert.equal(video.played, 1);
 });
 
-function setupPage(stored = '[]', state = 'first') {
+function setupPage(stored = '[]', state = 'first', fetch) {
   const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
   const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
   const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
     '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
   const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
-  const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
+  const win = { fetch, localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
   const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
   const io = {
     copy: async text => { copies.push(text); return true; },
@@ -337,7 +345,7 @@ function setupPage(stored = '[]', state = 'first') {
     onReady: () => calls.push(['ready'])
   };
   const setup = startPage.bindCodiSetup(win, doc, io);
-  return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
+  return { setup, parts, dialog, calls, copies, store, listeners, setState: s => { state = s; } };
 }
 
 test('given finished steps when finding the next step then return the first unfinished one', () => {
@@ -416,4 +424,73 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+const stepsFromServer = done => Object.fromEntries(
+  startPage.SETUP_STEPS.map(({ key }) => [key, { done: done.includes(key) }]));
+
+test('given server students done when opening setup then replace local steps including stale completions', async () => {
+  const state = stepsFromServer(['claude', 'connect', 'academy', 'students']);
+  const requests = [];
+  const { setup, parts, store } = setupPage('["ledger"]', 'active', async url => {
+    requests.push(url);
+    return { ok: true, json: async () => state };
+  });
+  await setup.open();
+  assert.ok(requests.every(url => url === '/api/codi/setup-status'));
+  assert.deepEqual(JSON.parse(store['codi-setup']), ['claude', 'connect', 'academy', 'students']);
+  assert.match(parts['[data-setup-dots]'].innerHTML, /class="is-done"><i>✓<.i><span>학생/);
+  assert.equal(parts['[data-setup-title]'].textContent, '통장 장부');
+});
+
+test('given updated server flags when returning without a pending action then refresh completed dots', async () => {
+  let state = stepsFromServer(['claude', 'connect', 'academy', 'students']);
+  const { setup, parts, listeners } = setupPage('[]', 'active', async () => ({ ok: true, json: async () => state }));
+  await setup.open();
+  state = stepsFromServer(['claude', 'connect', 'academy']);
+  await listeners.focus();
+  assert.equal(parts['[data-setup-title]'].textContent, '학생 명단');
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  assert.equal(parts['[data-setup-title]'].textContent, '학생 명단');
+});
+
+test('given an incomplete server response when opening then preserve stored progress', async () => {
+  const { setup, parts, store } = setupPage('["claude"]', 'first', async () => ({ ok: true, json: async () => ({}) }));
+  await setup.open();
+  assert.equal(parts['[data-setup-title]'].textContent, '코디 연결');
+  assert.deepEqual(JSON.parse(store['codi-setup']), ['claude']);
+});
+
+test('given only Claude and connect complete when starting then launch and keep the optional steps accessible', async () => {
+  const flags = stepsFromServer(['claude', 'connect']);
+  const { setup } = setupPage('[]', 'active', async () => ({ ok: true, json: async () => flags }));
+  await setup.refresh();
+  assert.equal(setup.ready(), true);
+  const { nodes, launches } = page('android', [], '', { flags });
+  await nodes.codiStart.click();
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(nodes.codiStart.textContent, '코디에게 직접 말하기');
+  assert.equal(nodes.codiSetup.open, false);
+  assert.equal(nodes.codiRemainingSetup.hidden, false);
+  await nodes.codiRemainingSetup.click();
+  assert.equal(nodes.codiSetup.open, true);
+  assert.equal(nodes.codiSetup.querySelector('[data-setup-title]').textContent, '학원 확인');
+});
+
+test('given server connect false despite cached completion when starting then open the connection step', async () => {
+  const flags = stepsFromServer(['claude', 'academy', 'students', 'ledger']);
+  const { nodes, launches } = page('android', [], '', { flags, stored: '["claude","connect"]' });
+  await nodes.codiStart.click();
+  assert.deepEqual(launches, []);
+  assert.equal(nodes.codiStart.textContent, '시작하기');
+  assert.equal(nodes.codiSetup.open, true);
+  assert.equal(nodes.codiSetup.querySelector('[data-setup-title]').textContent, '코디 연결');
+});
+
+test('given offline status and cached connection when starting then use local progress and native fallback', async () => {
+  const { nodes, launches } = page('android', new Error('offline'), '', { stored: '["claude","connect"]' });
+  await nodes.codiStart.click();
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(nodes.codiRemainingSetup.hidden, false);
 });

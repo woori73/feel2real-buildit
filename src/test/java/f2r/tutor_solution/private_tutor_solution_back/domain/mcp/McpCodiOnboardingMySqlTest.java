@@ -295,6 +295,89 @@ class McpCodiOnboardingMySqlTest {
     assertThat(studentCount("백행학습자0")).isZero();
   }
 
+  @Test
+  void givenEmptyThenPreparedAcademy_whenCheckingSetup_thenReturnOrderedPrivateCountsAndServerSteps() throws Exception {
+    var owner = signup("세팅 검증 학원");
+    var actor = consent(owner);
+    long bid = business(owner);
+    var request = JSON.createObjectNode();
+    var empty = call(actor, "f2r_setup_status", request);
+    assertThat(empty.at("/enrolledStudents/done").asBoolean()).isFalse();
+    assertThat(empty.at("/enrolledStudents/next").asText()).isEqualTo("출석부 사진으로 학생 명단 등록해 줘");
+    assertThat(empty.at("/ledgerLastCollectedOn/done").asBoolean()).isFalse();
+    assertThat(empty.at("/next/0").asText()).isEqualTo(empty.at("/enrolledStudents/next").asText());
+    assertThat(empty.at("/claudeConnected/value").asBoolean()).isTrue();
+    assertThat(empty.at("/academyName/value").asText()).isEqualTo("세팅 검증 학원");
+
+    String name = "검증전용학생";
+    long student = billingStudent(bid, name, null, "ENROLLED");
+    billingStudent(bid, "퇴원상태검증", null, "WITHDRAWN");
+    var other = signup("분리 검증 학원");
+    billingStudent(business(other), "다른학원학생", null, "ENROLLED");
+    jdbc.update("UPDATE easy_students SET phone='010-1234-5678' WHERE student_id=?", student);
+    String month = java.time.YearMonth.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE).toString();
+    jdbc.update("INSERT INTO easy_tuition_payments(student_id,business_id,target_month,billed_amount) VALUES (?,?,?,?)",
+        student, bid, month, 100);
+    var status = call(actor, "f2r_setup_status", request);
+    assertThat(status.at("/enrolledStudents/value").asInt()).isOne();
+    assertThat(status.at("/noFeeStudents/value").asInt()).isOne();
+    assertThat(status.at("/noFeeStudents/next").asText()).contains("수강료");
+    assertThat(status.at("/unassignedStudents/value").asInt()).isOne();
+    assertThat(status.at("/billedThisMonth/done").asBoolean()).isTrue();
+    assertThat(status.at("/ledgerLastCollectedOn/next").asText()).contains("통장 거래내역");
+    assertThat(status.toString()).doesNotContain(name, "다른학원학생").doesNotContainPattern("01[0-9]-?[0-9]{3,4}-?[0-9]{4}");
+    var web = checkSetup(owner, null).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(JSON.readTree(web)).isEqualTo(JSON.readTree("""
+        {"claude":{"done":true},"connect":{"done":true},"academy":{"done":true},"students":{"done":true},"ledger":{"done":false}}
+        """));
+    assertThat(web).doesNotContain(name).doesNotContainPattern("01[0-9]-?[0-9]{3,4}-?[0-9]{4}");
+
+    jdbc.update("UPDATE easy_students SET monthly_fee=0 WHERE student_id=?",student);
+    jdbc.update("INSERT INTO easy_classes(business_id,name) VALUES (?,'점검반')",bid);
+    jdbc.update("""
+        INSERT INTO easy_class_members(class_id,student_id,assigned_on)
+        SELECT class_id,?,CURRENT_DATE FROM easy_classes WHERE business_id=?
+        """,student,bid);
+    jdbc.update("INSERT INTO easy_transactions(business_id,occurred_on,direction,amount,pay_method) VALUES (?,CURRENT_DATE,'INCOME',100,'계좌')",bid);
+    var ready = call(actor, "f2r_setup_status", request);
+    assertThat(ready.at("/classes/value").asInt()).isOne();
+    assertThat(ready.at("/unassignedStudents/value").asInt()).isZero();
+    assertThat(ready.at("/ledgerLastCollectedOn/value").asText()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    for (String key : List.of("academyName", "businessConnected", "enrolledStudents", "classes",
+        "unassignedStudents", "noFeeStudents", "billedThisMonth", "ledgerLastCollectedOn", "claudeConnected")) {
+      assertThat(ready.at("/" + key + "/next").textValue()).isNotBlank();
+    }
+    assertThat(ready.get("next").size()).as(ready.toString()).isZero();
+  }
+
+  private org.springframework.test.web.servlet.ResultActions checkSetup(AuthenticatedPrincipal user, Long bid) throws Exception {
+    var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/codi/setup-status");
+    if (bid != null) request.param("businessId",bid.toString());
+    if (user != null) request.cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN",jwt.issue(user.userId(),user.loginId(),user.role())));
+    return mvc.perform(request);
+  }
+
+  @Test
+  @Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void givenForeignBusinessOrAnonymousUser_whenReadingSetup_thenEnforceAuthorityBeforeReturningCounts() throws Exception {
+    var owner = signup("접근 검증 학원");
+    long away = business(signup("다른 접근 검증 학원"));
+    var actor = consent(owner);
+    assertThatThrownBy(() -> call(actor,"f2r_setup_status", JSON.createObjectNode().put("businessId",away)))
+        .isInstanceOf(AccessDeniedException.class);
+    var http = org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+    checkSetup(owner, away).andExpect(http.isForbidden());
+    checkSetup(null, null).andExpect(http.isUnauthorized());
+    var admin = new AuthenticatedPrincipal(1L, "worker", "ADMIN");
+    var adminGrant = new McpOAuth.Identity("worker",admin,Set.of(McpOAuth.COORD_DRAFT));
+    assertThat(call(adminGrant,"f2r_setup_status", JSON.createObjectNode()).toString()).contains("사업체");
+    assertThat(call(adminGrant,"f2r_setup_status", JSON.createObjectNode().put("businessId",away)).at("/businessConnected/done").asBoolean()).isTrue();
+    var tool = gateway.tools().stream().filter(t -> "f2r_setup_status".equals(t.get("name"))).findFirst().orElseThrow();
+    assertThat(tool.get("title")).isEqualTo("세팅 점검");
+    assertThat(JSON.valueToTree(tool).at("/annotations/readOnlyHint").asBoolean()).isTrue();
+  }
+
   private long billingStudent(long business, String name, Long fee, String status) {
     jdbc.update(
         "INSERT INTO easy_students(name,school,grade,status,monthly_fee) VALUES (?,'',1,?,?)",

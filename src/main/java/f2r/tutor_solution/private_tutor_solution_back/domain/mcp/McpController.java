@@ -83,6 +83,7 @@ public class McpController {
                       + " 카페는 cafe:write 별도 동의 후 cafe_status로 게시판 연결을 확인하고 publish_cafe_article로 사용자가 요청한 익명화 자료만 게시합니다. PENDING/UNKNOWN은 자동 재게시하지 마세요."
                       + " 학부모 안내는 parent-notice:draft 동의 후 save_parent_notice_draft로 문구 초안만 저장합니다(출결·수납 사실은 f2r_attendance_check·f2r_tuition_status로 확인하되 문구에 학생 실명·연락처는 넣지 않음). 저장 결과의 shareUrl을 사용자에게 주면 열어서 카카오톡 공유 버튼으로 직접 보냅니다. 지난 초안은 list_parent_notice_drafts. 학부모 연락처를 요구하지 마세요."
                       + "\n\n학교별 적중 리포트는 실제 시험 사진과 내신 Wiki get_final_context·제작 공장 완성본을 대화에서 대조해 f2r_hit_report_draft에 요약과 제안만 넘깁니다. 실제 시험과 예상문제의 원문, 학생 개인정보와 원가를 넘기지 마세요. 확인하지 못한 문항은 확인 중입니다. 원장이 직접 확인한 판정만 화면 또는 f2r_hit_report_decide에서 기록합니다. 확인 중이 0이면 f2r_hit_report_prepare_confirmation의 요약을 보여 주고 원장의 명시적 동의 후 f2r_confirm을 호출하세요. 원장이 공유 링크를 직접 보냅니다.\n\n"
+                      + " 원장이 '뭐부터 해?'·'처음인데'라고 하면 f2r_setup_status부터 부른다."
                       + " 학원 원장은 자기 학원만 사용합니다. 학생 명단은 f2r_student_import로 행별 상태와 합계를 보여 주고 동의 후 확정하세요. 학생 한 명 등록은 f2r_student_change(CREATE)의 가린 이름과 학년을 보여 주고 대화 동의를 받은 뒤 f2r_confirm으로 기록하세요."
                       + " 장부 파일은 원장이 내려받은 파일과 건수·합계를 확인하고 저장을 요청할 때만 save_easy_site_rows를 쓰세요."
                       + " 완성 파일은 f2r_pc_task_upload_begin으로 F2R에 올리고, 받은 링크를 f2r_pc_task_finish로 전달하세요."

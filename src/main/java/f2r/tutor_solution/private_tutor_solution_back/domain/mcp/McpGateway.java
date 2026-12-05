@@ -35,6 +35,9 @@ public class McpGateway {
   private HitReports hitReports;
 
   @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiSetupStatusService setupStatus;
+
+  @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.studio.AcademyMoveController> academyMove;
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -87,6 +90,7 @@ public class McpGateway {
 
   /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
   static final Map<String, String> TOOL_TITLES = Map.ofEntries(
+      Map.entry("f2r_setup_status", "세팅 점검"),
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
@@ -135,7 +139,7 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_setup_status", "f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
@@ -156,7 +160,7 @@ public class McpGateway {
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
-      "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
+      "f2r_setup_status", "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
@@ -626,6 +630,9 @@ public class McpGateway {
     out.add(writeTool("f2r_tuition_deposit_decide",
         "확인 필요 입금의 납부 기록 또는 제외 초안입니다. 가린 이름·금액·사유를 보여 주고 원장의 동의 뒤 f2r_confirm하세요.",
         Map.of("matchId",id,"decision",Map.of("type","string","enum",List.of("CONFIRM","DISMISS"))),List.of("matchId","decision")));
+    out.add(tool("f2r_setup_status",
+        "자기 학원의 세팅 완료 여부와 다음에 할 일을 조회합니다. 관리자는 businessId가 필요합니다.",
+        Map.of("businessId", id), List.of()));
     out.add(writeTool("f2r_student_import",
         "자기 학원 학생 명단(1~100행)의 초안입니다. 읽기 어려운 이름은 추측하지 말고 빈 name으로 보내 CHECK 처리하세요."
             + " 연락처는 받지 않습니다. summary.rows와 합계를 보여 주고 동의 뒤 f2r_confirm으로 NEW만 저장하세요.",
@@ -1182,6 +1189,7 @@ public class McpGateway {
       Long bid = args.hasNonNull("businessId") ? args.get("businessId").asLong() : null;
       try {
         return switch (name) {
+          case "f2r_setup_status" -> setupStatus.status(identity.principal(), bid);
           case "f2r_student_search" -> coord.searchStudents(identity.principal(), bid, text(args, "query"));
           case "f2r_attendance_check" -> coord.checkAttendance(identity.principal(), bid,
               args.get("studentId").asLong(), args.hasNonNull("date") ? text(args, "date") : null);
