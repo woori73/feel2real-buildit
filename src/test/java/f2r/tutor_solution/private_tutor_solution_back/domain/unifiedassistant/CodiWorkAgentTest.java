@@ -405,4 +405,10 @@ class CodiWorkAgentTest {
     assertThat(answer.cards().getFirst().status()).isEqualTo("completed");
     verifyNoInteractions(model, budget);
   }
+
+  @Test void givenOffTopicMessage_whenSent_thenDeclineWithoutModelOrWrites() {
+    var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
+    assertThat(reply.message()).isEqualTo("학원 업무만 도와드려요.");
+    verifyNoInteractions(model, budget, attendance, ledger);
+  }
 }
