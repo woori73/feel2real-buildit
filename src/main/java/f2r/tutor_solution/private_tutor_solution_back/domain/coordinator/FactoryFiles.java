@@ -75,13 +75,34 @@ public class FactoryFiles {
   }
 
   public Link store(Upload upload, Path file, long size, byte[] digest) throws IOException {
-    String fileId = UUID.randomUUID().toString();
-    // Leave room for the UUID prefix under the local filesystem's per-component byte limit.
-    String safe = upload.filename().replaceAll("[^a-zA-Z0-9._-]", "_");
-    String key;
     try (var in = Files.newInputStream(file)) {
-      key = storage.saveFactoryFile(upload.jobId(), fileId, safe, in, size);
+      return storeStream(upload, in, size, digest, () -> {
+        CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), upload.kind()).orElseThrow(FactoryFiles::claimClosed);
+        if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash()))
+          throw claimClosed();
+      });
     }
+  }
+
+  /** Called only by the typesetter after locking and authorizing the job, inside its bundle transaction. */
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+  public Link storeGenerated(String jobId, String filename, String label, byte[] bytes) {
+    if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("완성 파일이 50 MiB를 넘습니다.");
+    var upload = prepare(jobId, null, filename, label);
+    try {
+      byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+      return storeStream(upload, new java.io.ByteArrayInputStream(bytes), bytes.length, digest, () -> {});
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private Link storeStream(Upload upload, InputStream in, long size, byte[] digest, Runnable authorize) throws IOException {
+    String fileId = UUID.randomUUID().toString();
+    String safe = upload.filename().replaceAll("[^a-zA-Z0-9._-]", "_");
+    String key = storage.saveFactoryFile(upload.jobId(), fileId, safe, in, size);
     var cleanupRegistered = new java.util.concurrent.atomic.AtomicBoolean();
     try {
       new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -91,15 +112,11 @@ public class FactoryFiles {
           }
         });
         cleanupRegistered.set(true);
-        CoordJob job = jobs.findLockedByJobIdAndKind(upload.jobId(), upload.kind())
-            .orElseThrow(FactoryFiles::claimClosed);
-        if (!CoordJob.RUNNING.equals(job.getStatus()) || !upload.claimHash().equals(job.getFactoryUploadClaimHash())) {
-          throw claimClosed();
-        }
+        authorize.run();
         jdbc.update("""
             INSERT INTO coord_job_files (file_id, job_id, label, filename, content_type, size_bytes, sha256, storage_key)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, fileId, job.getJobId(), upload.label(), upload.filename(), TYPES.get(extension(upload.filename())),
+            """, fileId, upload.jobId(), upload.label(), upload.filename(), TYPES.get(extension(upload.filename())),
             size, HexFormat.of().formatHex(digest), key);
       });
     } catch (RuntimeException | Error failure) {

@@ -206,7 +206,7 @@ public class ExamVersions {
     }
   }
 
-  private static void captureImages(String text, Map<String, String> images) {
+  public static void captureImages(String text, Map<String, String> images) {
     if (text == null) return;
     IMAGE.matcher(text).results().forEach(match -> images.computeIfAbsent(match.group(1), ExamVersions::readImage));
   }

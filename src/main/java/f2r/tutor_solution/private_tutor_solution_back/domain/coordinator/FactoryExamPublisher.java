@@ -50,17 +50,18 @@ public class FactoryExamPublisher {
   private final Predicate<String> imageExists;
   private final Clock clock;
   private final ExamVersions versions;
+  private final CoordPcTaskService tasks;
 
   @Autowired
   public FactoryExamPublisher(CoordJobRepository jobs, CoordJobEventRepository events, FactoryExamPackageRepository packages,
-      TpExamRepository exams, TpQuestionRepository questions, ExamVersions versions) {
+      TpExamRepository exams, TpQuestionRepository questions, ExamVersions versions, CoordPcTaskService tasks) {
     this(jobs, events, packages, exams, questions, path -> new ClassPathResource("static" + path).exists(),
-        Clock.system(KstTime.ZONE), versions);
+        Clock.system(KstTime.ZONE), versions, tasks);
   }
 
   FactoryExamPublisher(CoordJobRepository jobs, CoordJobEventRepository events, FactoryExamPackageRepository packages,
       TpExamRepository exams, TpQuestionRepository questions, Predicate<String> imageExists, Clock clock,
-      ExamVersions versions) {
+      ExamVersions versions, CoordPcTaskService tasks) {
     this.jobs = jobs;
     this.events = events;
     this.packages = packages;
@@ -69,12 +70,24 @@ public class FactoryExamPublisher {
     this.imageExists = imageExists;
     this.clock = clock;
     this.versions = versions;
+    this.tasks = tasks;
   }
 
   /** (제작 세션) 처리 중 작업에 시험 묶음을 제출한다. 다시 내면 바뀌고, 그 앞의 검수 PASS는 게시에 세지 않는다. */
   @Transactional
   public Map<String, Object> submit(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    return submitOwned(p, own(p, jobId), a);
+  }
+
+  /** A worker claimed another owner's academy job using this grant and its claim token. */
+  @Transactional
+  public Map<String, Object> submitClaimed(AuthenticatedPrincipal p, String jobId, JsonNode a, String grantId) {
+    var claimed = jobs.findLockedByJobIdAndKind(jobId, CoordPcTaskService.KIND).orElseThrow();
+    tasks.authorizeFactoryUpload(p, jobId, grantId, a.path("upload_session").asText(""));
+    return submitOwned(p, claimed, a);
+  }
+
+  private Map<String, Object> submitOwned(AuthenticatedPrincipal p, CoordJob j, JsonNode a) {
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업에만 시험 묶음을 낼 수 있습니다(지금: " + j.getStatus() + ").");
     String track = track(j);
     JsonNode exam = a == null ? null : a.get("exam");
@@ -101,10 +114,14 @@ public class FactoryExamPublisher {
   /** (검수 세션·원장) 제출된 묶음 전체를 읽는다. */
   @Transactional(readOnly = true)
   public Map<String, Object> read(AuthenticatedPrincipal p, String jobId) {
-    CoordJob j = own(p, jobId);
+    CoordJob j = tasks.own(p, jobId);
     FactoryExamPackage pkg = packages.findById(j.getJobId())
         .orElseThrow(() -> new IllegalArgumentException("이 작업에는 제출된 시험 묶음이 없습니다."));
     Map<String, Object> out = summary(pkg, exam(pkg));
+    if (pkg.getTypesetResults() != null) {
+      var cached = JSON.readTree(pkg.getTypesetResults()).get(pkg.getPackageHash());
+      if (cached != null) out.put("downloads", cached.get("downloads"));
+    }
     out.put("exam", JSON.readTree(pkg.getPackageJson()));
     return out;
   }
@@ -150,7 +167,8 @@ public class FactoryExamPublisher {
     exams.save(row);
     List<TpQuestion> rows = new ArrayList<>();
     for (Question q : e.questions()) {
-      rows.add(TpQuestion.create(row.getExamId(), q.section(), q.taskType(), q.prompt(), q.bodyText(),
+      rows.add(TpQuestion.create(row.getExamId(), q.section(), q.taskType(),
+          q.commonPassage() == null ? q.prompt() : q.commonPassage() + "\n" + q.prompt(), q.bodyText(),
           JSON.writeValueAsString(q.choices()), q.answerKey(), q.explanation(), q.no(), q.points()));
     }
     questions.saveAll(rows);
@@ -163,6 +181,8 @@ public class FactoryExamPublisher {
   @Transactional(readOnly = true)
   public void requirePublishable(String jobId, List<CoordJobEvent> history) {
     FactoryExamPackage pkg = packages.findById(jobId).orElseThrow(() -> new IllegalStateException("제출된 시험 묶음이 없습니다."));
+    if (exam(pkg).questions().stream().anyMatch(q -> "WRITTEN".equals(q.taskType())))
+      throw new IllegalStateException("서술형은 인쇄용입니다. 디지털 게시에는 객관식 묶음이 필요합니다.");
     if (pkg.isPublished()) return;
     int passed = passesAfterLastSubmit(history);
     if (passed < CoordPcTaskService.REQUIRED_REVIEWS) {
