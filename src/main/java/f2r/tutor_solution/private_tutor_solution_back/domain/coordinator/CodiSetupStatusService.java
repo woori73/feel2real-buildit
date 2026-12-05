@@ -35,11 +35,7 @@ public class CodiSetupStatusService {
   private final EasyCollectionFreshnessService freshness;
   private final McpOAuth oauth;
 
-  public record Item<T>(T value, boolean done, String next) {
-    static <T> Item<T> of(T value, boolean done, String prompt) {
-      return new Item<>(value, done, done ? null : prompt);
-    }
-  }
+  public record Item<T>(T value, boolean done, String next) {}
 
   public record Step(boolean done) {}
 
@@ -99,14 +95,15 @@ public class CodiSetupStatusService {
     long noFee = counts == null ? 0 : counts.getNoFee();
     boolean billed = counts != null && counts.getBills() > 0;
     return new Status(
-        Item.of(name, name != null && !name.isBlank(), "우리 학원 이름 확인해 줘"),
-        Item.of(businessId != null, businessId != null, "우리 학원 사업체 연결을 확인해 줘"),
-        Item.of(enrolled, enrolled > 0, "출석부 사진으로 학생 명단 등록해 줘"),
-        Item.of(classes, classes > 0, "우리 학원 반 목록을 확인해 줘"),
-        Item.of(unassigned, enrolled > 0 && unassigned == 0, "반 배정이 필요한 학생을 확인해 줘"),
-        Item.of(noFee, enrolled > 0 && noFee == 0, "학생별 수강료 알려 줄게"),
-        Item.of(billed, billed, "이번 달 수강료 청구해 줘"),
-        Item.of(collected == null ? null : collected.toString(), collected != null, "통장 거래내역 장부에 넣어 줘"),
-        Item.of(connected, connected, "F2R 코디 연결 상태를 확인해 줘"));
+        new Item<>(name, name != null && !name.isBlank(), "우리 학원 이름 확인해 줘"),
+        new Item<>(businessId != null, businessId != null, "우리 학원 사업체 연결을 확인해 줘"),
+        new Item<>(enrolled, enrolled > 0, enrolled > 0 ? "학생 명단 확인해 줘" : "출석부 사진으로 학생 명단 등록해 줘"),
+        new Item<>(classes, classes > 0, "우리 학원 반 목록을 확인해 줘"),
+        new Item<>(unassigned, enrolled > 0 && unassigned == 0, "반 배정이 필요한 학생을 확인해 줘"),
+        new Item<>(noFee, enrolled > 0 && noFee == 0, enrolled > 0 && noFee == 0 ? "기본 수강료 확인해 줘" : "학생별 수강료 알려 줄게"),
+        new Item<>(billed, billed, billed ? "이번 달 청구 내역 확인해 줘" : "이번 달 수강료 청구해 줘"),
+        new Item<>(collected == null ? null : collected.toString(), collected != null,
+            collected != null ? "최근 장부 수집일 확인해 줘" : "통장 거래내역 장부에 넣어 줘"),
+        new Item<>(connected, connected, "F2R 코디 연결 상태를 확인해 줘"));
   }
 }

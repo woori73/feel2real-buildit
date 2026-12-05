@@ -344,6 +344,10 @@ class McpCodiOnboardingMySqlTest {
     assertThat(ready.at("/classes/value").asInt()).isOne();
     assertThat(ready.at("/unassignedStudents/value").asInt()).isZero();
     assertThat(ready.at("/ledgerLastCollectedOn/value").asText()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    for (String key : List.of("academyName", "businessConnected", "enrolledStudents", "classes",
+        "unassignedStudents", "noFeeStudents", "billedThisMonth", "ledgerLastCollectedOn", "claudeConnected")) {
+      assertThat(ready.at("/" + key + "/next").textValue()).isNotBlank();
+    }
     assertThat(ready.get("next").size()).as(ready.toString()).isZero();
   }
 

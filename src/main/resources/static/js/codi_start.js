@@ -47,7 +47,7 @@ function nextSetupStep(done) {
 
 /**
  * Step-by-step setup dialog (#codiSetup). io: { openStore, openClaude(sentence, url), copy(text), connectionState() }.
- * A step counts as done when the user comes back to the app after its button (connect: only when the server says active).
+ * Server flags drive the dots. When unavailable, keep the on-device progress and connection check.
  */
 function bindCodiSetup(win, doc, io) {
   const dialog = doc.getElementById('codiSetup');
@@ -106,7 +106,7 @@ function bindCodiSetup(win, doc, io) {
       const business = params.get('businessId');
       const url = '/api/codi/setup-status' + (business ? '?businessId=' + encodeURIComponent(business) : '');
       const response = await win.fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store',
-        signal: AbortSignal.timeout(5000) });
+        signal: globalThis.AbortSignal?.timeout?.(5000) });
       if (!response.ok) throw new Error();
       const steps = await response.json();
       if (!SETUP_STEPS.every(step => typeof steps?.[step.key]?.done === 'boolean')) throw new Error();
