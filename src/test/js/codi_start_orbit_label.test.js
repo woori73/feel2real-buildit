@@ -1,19 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { orbitLabel } = require('../../main/resources/static/js/codi_start.js');
+const { readFileSync } = require('node:fs');
 
-test('Given 사업계획서코디 카드, When 동그라미 이름을 만들면, Then 46px 동그라미에 맞는 「계획서」가 된다', () => {
-  // given
-  const name = '사업계획서코디';
-  // when
-  const label = orbitLabel(name);
-  // then
-  assert.equal(label, '계획서');
+test('Given 준비 중인 학원, When 시작 화면을 보면, Then 기능 동그라미 대신 로그인·문의만 표시한다', () => {
+  const html = readFileSync('src/main/resources/templates/codi_preparing.html', 'utf8');
+  assert.doesNotMatch(html, /codiOrbit|data-say/);
+  assert.match(html, />로그인</);
+  assert.match(html, />문의</);
 });
 
-test('Given 기존 카드 이름, When 동그라미 이름을 만들면, Then 뒤의 「코디」만 빠지거나 정해진 짧은 이름이 된다', () => {
-  // given / when / then
-  assert.equal(orbitLabel('출결코디'), '출결');
-  assert.equal(orbitLabel('정부지원코디'), '지원');
-  assert.equal(orbitLabel('모의고사코디'), '모의');
+test('Given 허용된 원장, When 업무 화면을 보면, Then 출결 등을 바로 입력할 수 있다', () => {
+  const html = readFileSync('src/main/resources/templates/codi_chat.html', 'utf8');
+  assert.match(html, /id="codiWorkCommand"/);
+  assert.match(html, /id="codiWorkSend"/);
 });

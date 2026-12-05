@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <queries>
-        <package android:name="com.anthropic.claude" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
     </queries>
 

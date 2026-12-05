@@ -1,21 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { handoffSteps } = require('../../main/resources/static/js/codi_start.js');
+const { readFileSync } = require('node:fs');
 
-test('Given 설치 앱에서 복사 성공, When 붙여넣기 안내를 만들면, Then Play 스토어 열기 → 길게 눌러 붙여넣기 → 보내기 3단계다', () => {
-  // given
-  const shell = true, copied = true;
-  // when
-  const steps = handoffSteps(shell, copied);
-  // then
-  assert.deepEqual(steps, ['Play 스토어에서 「열기」', '입력창을 길게 눌러 「붙여넣기」', '보내기 ↑']);
+test('Given Android 앱, When 패키지 가시성 설정을 읽으면, Then 카메라는 조회하고 Claude 패키지는 조회하지 않는다', () => {
+  const manifest = readFileSync('mobile/codi/android/app/src/main/AndroidManifest.xml', 'utf8');
+  assert.match(manifest, /android.media.action.IMAGE_CAPTURE/);
+  assert.doesNotMatch(manifest, /com.anthropic.claude/);
 });
 
-test('Given 네이티브 앱에서 복사 실패, When 붙여넣기 안내를 만들면, Then Claude 열기 → 위 말을 그대로 쓰기 → 보내기다', () => {
-  // given
-  const shell = false, copied = false;
-  // when
-  const steps = handoffSteps(shell, copied);
-  // then
-  assert.deepEqual(steps, ['Claude 열기', '위 말을 입력창에 그대로 쓰기', '보내기 ↑']);
+test('Given 네이티브 앱, When 플러그인을 빌드하면, Then 음성 입력을 유지하고 앱 열기와 복사 플러그인은 제외한다', () => {
+  const { dependencies } = require('../../../mobile/codi/package.json');
+  assert.ok(dependencies['@capacitor-community/speech-recognition']);
+  assert.equal(dependencies['@capacitor/app-launcher'], undefined);
+  assert.equal(dependencies['@capacitor/clipboard'], undefined);
 });

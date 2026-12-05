@@ -19,13 +19,13 @@ class CodiAppAccessTest {
   private final AuthenticatedPrincipal tutor = new AuthenticatedPrincipal(54L, "owner", "TUTOR");
   private final CodiAppAccess access = new CodiAppAccess(academy, Set.of(12L, 24L));
 
-  @Test void givenEmptyListOrAdmin_whenOpeningApp_thenOriginalStartWithoutAcademyLookup() {
+  @Test void givenEmptyListOrAdmin_whenOpeningApp_thenPreparingPageWithoutAcademyLookup() {
     // given
     var closed = new CodiAppAccess(academy, Set.of());
     var admin = new AuthenticatedPrincipal(2L, "admin", "ADMIN");
     // when / then
-    assertThat(new CodiAppPageController(closed).page(tutor, new MockHttpServletResponse())).isEqualTo("codi_start");
-    assertThat(new CodiAppPageController(closed).page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
+    assertThat(new CodiAppPageController(closed).page(tutor, new MockHttpServletResponse())).isEqualTo("codi_preparing");
+    assertThat(new CodiAppPageController(closed).page(admin, new MockHttpServletResponse())).isEqualTo("codi_preparing");
     verifyNoInteractions(academy);
   }
 
@@ -58,7 +58,7 @@ class CodiAppAccessTest {
     when(gateway.exchange(eq(admin), eq("GET"), eq("/api/rea/integration/context"), any()))
         .thenReturn(ResponseEntity.ok("{\"academyId\":12,\"role\":\"ACADEMY_OWNER\"}".getBytes(StandardCharsets.UTF_8)));
     // when / then
-    assertThat(new CodiAppPageController(pilot).page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
+    assertThat(new CodiAppPageController(pilot).page(admin, new MockHttpServletResponse())).isEqualTo("codi_preparing");
     assertThatThrownBy(() -> pilot.requireAcademy(admin)).isInstanceOf(CodiAppAccess.NotReady.class);
   }
 
@@ -71,7 +71,7 @@ class CodiAppAccessTest {
     assertThat(page.page(admin, new MockHttpServletResponse())).isEqualTo("codi_chat");
     assertThat(access.requireAcademy(admin)).isEqualTo(12L);
     assertThatThrownBy(() -> access.requireAcademy(admin)).isInstanceOf(CodiAppAccess.NotReady.class);
-    assertThat(page.page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
+    assertThat(page.page(admin, new MockHttpServletResponse())).isEqualTo("codi_preparing");
   }
 
   @Test void givenOwnerMovesOutsideList_whenSendingAgain_thenAccessRevoked() {
@@ -86,13 +86,13 @@ class CodiAppAccessTest {
         .hasMessage(CodiAppAccess.PREPARING);
   }
 
-  @Test void givenNonOwnerOrMissingAcademy_whenOpeningApp_thenOriginalStart() {
+  @Test void givenNonOwnerOrMissingAcademy_whenOpeningApp_thenPreparingPage() {
     // given
     when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
         .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
     var page = new CodiAppPageController(access);
     // when / then
-    assertThat(page.page(tutor, new MockHttpServletResponse())).isEqualTo("codi_start");
-    assertThat(page.page(tutor, new MockHttpServletResponse())).isEqualTo("codi_start");
+    assertThat(page.page(tutor, new MockHttpServletResponse())).isEqualTo("codi_preparing");
+    assertThat(page.page(tutor, new MockHttpServletResponse())).isEqualTo("codi_preparing");
   }
 }

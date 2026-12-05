@@ -1,437 +1,164 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-import startPage from '../../../src/main/resources/static/js/codi_start.js';
-
 import guidePage from '../../../src/main/resources/static/js/codi_guide.js';
+import workAgent from '../../../src/main/resources/static/js/codi_work_agent.js';
+import buildWeb from '../scripts/build-web.cjs';
 
-const androidApp = 'intent://#Intent;package=com.anthropic.claude;end';
-const playStore = 'https://play.google.com/store/apps/details?id=com.anthropic.claude';
-const iosApp = 'claude://';
-const appStore = 'https://apps.apple.com/app/id6473753684';
+const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+const template = name => read('../../../src/main/resources/templates/' + name + '.html');
+const work = template('codi_chat');
+const waiting = template('codi_preparing');
+const launch = read('../www/launch.js');
+const entry = buildWeb.resolveOrigin() + '/codi';
 const address = 'https://feel2real.co.kr/mcp';
+const external = /claude\.ai|claude:\/\/|com\.anthropic\.claude|intent:\/\/|apps\.apple\.com|play\.google\.com/i;
 
-for (const [platform, app, store] of [['android', androidApp, playStore], ['ios', iosApp, appStore]]) {
-  for (const outcome of ['installed', 'absent', 'rejected']) {
-    test(`given ${platform} app ${outcome} when opened then system receives the correct destination`, async () => {
+// Execute the installed shell's real bootstrap. Only the server can choose an academy or a view.
+function visit(device = {}, retry = false) {
+  const visits = [];
+  let click;
+  const button = { addEventListener(event, handler) { assert.equal(event, 'click'); click = handler; } };
+  runInNewContext(launch, {
+    codiEntry: entry, document: { getElementById: () => retry ? button : null },
+    window: { ...device, location: { replace: url => visits.push(url) } }
+  });
+  return { visits, click };
+}
+
+for (const platform of ['android', 'ios']) {
+  for (const installed of ['installed', 'absent', 'launcher error']) {
+    test(`given ${platform} and external app ${installed} when opening Codi then only the F2R entry is visited`, () => {
       // given
       const calls = [];
-      const launcher = { async openUrl({ url }) {
+      const device = { Capacitor: { getPlatform: () => platform, Plugins: { AppLauncher: { openUrl(url) {
         calls.push(url);
-        if (outcome === 'rejected' && url === app) throw new Error();
-        return { completed: outcome === 'installed' || url === store };
-      } };
-      // when
-      await startPage.openCodiApp(platform, launcher);
-      // then
-      assert.deepEqual(calls, outcome === 'installed' ? [app] : [app, store]);
+        if (installed === 'launcher error') throw Error();
+        return { completed: installed === 'installed' };
+      } } } } };
+      // when / then
+      assert.deepEqual(visit(device).visits, [entry]);
+      assert.deepEqual(calls, []);
     });
   }
 }
 
-function page(platform, connected, userAgent = '') {
-  const nodes = {}, launches = [], copies = [], requests = [], timers = new Map();
-  const ids = ['codiStart', 'codiConnectGuide', 'codiGuideClose', 'codiCopyAddress', 'codiContinue',
-    'codiLaunchStatus', 'codiGuideStatus', 'copyStatus', 'codiGuideTitle', 'codiGuideIntro'];
-  for (const id of ids) nodes[id] = {
-    open: false, textContent: '', addEventListener(type, callback) { this[type] = callback; },
-    showModal() { this.open = true; }, close() { this.open = false; }, focus() { this.focused = true; }
-  };
-  const win = {
-    async fetch(url) {
-      requests.push(url);
-      if (connected instanceof Error) throw connected;
-      return { ok: true, json: async () => connected };
-    },
-    setTimeout(fn) { timers.set(fn, fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    location: { assign: url => launches.push(url) },
-    navigator: { userAgent, clipboard: { writeText: async value => copies.push(value) } }
-  };
-  if (platform !== 'web') win.Capacitor = {
-    getPlatform: () => platform,
-    Plugins: {
-      AppLauncher: { async openUrl({ url }) { launches.push(url); return { completed: true }; } },
-      Clipboard: { write: async ({ string }) => copies.push(string) }
-    }
-  };
-  const elements = { '[data-copy-value="url"]': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
-    '[data-copy-connector]': nodes.codiCopyAddress };
-  guidePage.bindConnectorCopy(win, { querySelector: selector => elements[selector] });
-  startPage.bindCodiStart(win, { getElementById: id => nodes[id] });
-  return { nodes, launches, copies, requests, timers, win };
-}
-
-test('given an active grant when starting twice then skip guide and recheck each time', async () => {
-  // given
-  const { nodes, launches, requests } = page('android', [{ revoked: true, expires_at: '2099-01-01' }, { revoked: false, expires_at: '2099-01-01' }]);
-  // when
-  await nodes.codiStart.click();
-  await nodes.codiStart.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, false);
-  assert.deepEqual(launches, [androidApp, androidApp]);
-  assert.deepEqual(requests, Array(2).fill('/api/mcp/connections?view=status'));
+test('given an active connection when opening twice then both entries go to the server for authorization', () => {
+  const device = { localStorage: { getItem: () => 'active' } };
+  assert.deepEqual([...visit(device).visits, ...visit(device).visits], [entry, entry]);
 });
 
 for (const platform of ['android', 'ios', 'web']) {
-  test(`given ${platform} first connection when starting and copying then guide precedes handoff`, async () => {
-    // given
-    const { nodes, launches, copies, requests, timers } = page(platform, []);
-    // when
-    await nodes.codiStart.click();
-    // then
-    assert.equal(nodes.codiConnectGuide.open, true);
-    assert.deepEqual(launches, platform === 'web' ? [] : [{ android: androidApp, ios: iosApp }[platform]]);
-    assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
-    assert.equal(requests.length, 1);
-    // when
-    await nodes.codiCopyAddress.click();
-    // then
-    assert.deepEqual(copies, [address]);
-    assert.equal(nodes.copyStatus.textContent, '주소를 복사했습니다');
-    for (const fn of timers.values()) fn();
-    assert.equal(nodes.copyStatus.textContent, '');
-    // when
-    await nodes.codiContinue.click();
-    // then
-    assert.deepEqual(launches.at(-1), { android: androidApp, ios: iosApp, web: 'https://claude.ai/download' }[platform]);
+  test(`given ${platform} first visit when starting then there is no connector setup step`, () => {
+    assert.deepEqual(visit({ Capacitor: { getPlatform: () => platform } }).visits, [entry]);
+    assert.doesNotMatch(waiting, /data-copy-connector|codiSetup/);
   });
 }
 
-test('given expired and revoked history when starting then offer reconnection before handoff', async () => {
-  // given
-  const { nodes, launches } = page('ios', [{ revoked: false, expires_at: '2000-01-01' },
-    { revoked: true, expires_at: '2099-01-01' }]);
-  // when
-  await nodes.codiStart.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, true);
-  assert.equal(nodes.codiGuideTitle.textContent, '연결이 끊겼어요');
-  assert.match(nodes.codiGuideIntro.textContent, /30일 동안 쓰지 않았거나 비밀번호/);
-  assert.deepEqual(launches, [iosApp]);
-  nodes.codiGuideClose.click();
-  assert.equal(nodes.codiConnectGuide.open, false);
-  assert.equal(nodes.codiStart.focused, true);
+test('given expired or revoked connections when entering then no reconnection handoff runs', () => {
+  const device = { fetch() { assert.fail('shell must not query connection history'); } };
+  assert.deepEqual(visit(device).visits, [entry]);
+  assert.doesNotMatch(work, /mcp\/connections/);
 });
 
-test('given an unavailable status service when starting then open the native app immediately', async () => {
-  // given
-  const { nodes, launches } = page('ios', new Error());
-  // when
-  await nodes.codiStart.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, false);
-  assert.deepEqual(launches, [iosApp]);
+test('given an unavailable status service when starting then the work entry remains reachable', () => {
+  assert.deepEqual(visit({ fetch: () => Promise.reject(Error()) }).visits, [entry]);
 });
 
-test('given a connection expiring at this instant when classifying then it is disconnected', () => {
-  // given
-  const expiry = '2030-05-01T00:00:00Z';
-  // when / then
-  assert.equal(startPage.connectionHistory([{ revoked: false, expires_at: expiry }], Date.parse(expiry)), 'disconnected');
+test('given an expired grant when opening a work message then the browser sends no connection timestamp', () => {
+  assert.deepEqual(workAgent.payload('request', null, '출석 확인'), { requestId: 'request', message: '출석 확인' });
 });
 
-test('given unavailable native handlers when using guide then failed operations remain retryable', async () => {
-  // given
-  const { nodes, win } = page('android', []);
-  delete win.Capacitor.Plugins.Clipboard;
-  win.Capacitor.Plugins.AppLauncher.openUrl = async () => ({ completed: false });
-  // when
-  await nodes.codiStart.click();
-  await nodes.codiCopyAddress.click();
-  // then
-  assert.match(nodes.copyStatus.textContent, /길게 눌러/);
-  // when
-  await nodes.codiContinue.click();
-  // then
-  assert.match(nodes.codiGuideStatus.textContent, /열 수 없습니다/);
-  assert.equal(nodes.codiConnectGuide.open, true);
-  assert.equal(nodes.codiContinue.disabled, false);
+test('given missing native handlers when retrying offline then reopen the same F2R entry', () => {
+  const { visits, click } = visit({ Capacitor: { Plugins: {} } }, true);
+  assert.deepEqual(visits, []);
+  click();
+  assert.deepEqual(visits, [entry]);
 });
 
-const appShellAgent = 'Mozilla/5.0 (Linux; Android 15; SM-F956N Build/AP3A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
-
-test('given the installed app without native bridge and an active grant when starting then hand Claude to Android directly', async () => {
-  // given
-  const { nodes, launches } = page('web', [{ revoked: false, expires_at: '2099-01-01' }], appShellAgent);
-  // when
-  await nodes.codiStart.click();
-  await nodes.codiStart.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, false);
-  assert.deepEqual(launches, [playStore, playStore]);
-  assert.equal(nodes.codiContinue.textContent, '');
+test('given a WebView without a native bridge when opening then stay on F2R', () => {
+  assert.deepEqual(visit({ navigator: { userAgent: 'Android; wv)' } }).visits, [entry]);
 });
 
-test('given the installed app without native bridge and no grant when continuing then open Claude instead of the download page', async () => {
-  // given
-  const { nodes, launches } = page('web', [], appShellAgent);
-  // when
-  await nodes.codiStart.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, true);
-  assert.deepEqual(launches, [playStore]);
-  // when
-  await nodes.codiContinue.click();
-  // then
-  assert.deepEqual(launches, [playStore, playStore]);
-  assert.equal(nodes.codiConnectGuide.open, false);
+test('given an unconnected WebView when retrying then no app store can open', () => {
+  const { visits, click } = visit({ navigator: { userAgent: 'Android; wv)' } }, true);
+  click();
+  assert.deepEqual(visits, [entry]);
+  assert.doesNotMatch(read('../www/offline.html'), external);
 });
 
-test('given user agents when detecting the app shell then only Android WebView without bridge qualifies', () => {
-  // given / when / then
-  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent } }), true);
-  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile' } }), false);
-  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent }, Capacitor: { getPlatform: () => 'android' } }), false);
+test('given native and browser entrypoints when rendering then neither shell document links to a third party', () => {
+  for (const file of ['../www/index.html', '../www/offline.html']) {
+    assert.doesNotMatch(read(file), /href="(?:https?:|intent:|claude:)/);
+  }
 });
 
-function withTasks(platform, connected, userAgent) {
-  const task = { dataset: { say: '오늘 출석 확인해 줘' }, addEventListener(type, cb) { this[type] = cb; } };
-  const built = page(platform, connected, userAgent);
-  const parts = Object.fromEntries(['say', 'copied', 'steps', 'go', 'status', 'close'].map(key =>
-    [`[data-handoff-${key}]`, { textContent: '', addEventListener(type, cb) { this[type] = cb; } }]));
-  const steps = [];
-  parts['[data-handoff-steps]'].appendChild = li => steps.push(li);
-  built.nodes.codiHandoff = {
-    open: false, querySelector: selector => parts[selector],
-    showModal() { this.open = true; }, close() { this.open = false; }
-  };
-  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task], createElement: () => ({}) };
-  startPage.bindCodiStart(built.win, doc);
-  return { ...built, task, parts, steps };
-}
-
-test('given a connected app when tapping a task then show paste instructions before opening Claude', async () => {
-  // given
-  const { nodes, launches, copies, task, parts, steps } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
-  // when
-  await task.click();
-  // then
-  assert.deepEqual(copies, ['오늘 출석 확인해 줘']);
-  assert.equal(nodes.codiConnectGuide.open, false);
-  assert.equal(nodes.codiHandoff.open, true);
-  assert.equal(parts['[data-handoff-copied]'].textContent, '복사했어요');
-  assert.equal(parts['[data-handoff-say]'].textContent, '「오늘 출석 확인해 줘」');
-  assert.deepEqual(steps.map(li => li.textContent), ['Claude 열기', '입력창을 길게 눌러 「붙여넣기」', '보내기 ↑']);
-  assert.deepEqual(launches, []);
-  // when
-  await parts['[data-handoff-go]'].click();
-  // then
-  assert.deepEqual(launches, [androidApp]);
-  assert.equal(nodes.codiHandoff.open, false);
+test('given an allowed academy when starting work then render the local composer without a paste dialog', () => {
+  assert.match(work, /id="codiWorkForm"/);
+  assert.doesNotMatch(work, /codiHandoff|data-handoff|data-copy-connector/);
 });
 
-test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
-  // given
-  const { launches, task } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
-  // when
-  await task.click();
-  // then
-  assert.deepEqual(launches, ['https://claude.ai/new?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
+test('given a connected web browser when submitting a task then use the work request body and no external URL', () => {
+  const sentence = '오늘 출석 확인해 줘';
+  const request = workAgent.requestBody(workAgent.payload('request', null, sentence));
+  assert.equal(JSON.parse(request.body).message, sentence);
+  assert.doesNotMatch(work, external);
 });
 
-test('given no connection when tapping a task then open Claude and keep the connector guide waiting', async () => {
-  // given
-  const { nodes, launches, task } = withTasks('android', []);
-  // when
-  await task.click();
-  // then
-  assert.equal(nodes.codiConnectGuide.open, true);
-  assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
-  assert.deepEqual(launches, [androidApp]);
+test('given an unavailable academy when entering then only login and inquiry are offered', () => {
+  const links = [...waiting.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(links, [['/?login=required&amp;returnUrl=%2Fcodi', '로그인'], ['/#contact', '문의']]);
 });
 
-test('given a feature card with a short when tapped then play it first and hand the task over from the player', async () => {
-  // given
-  const video = { src: '', poster: '', pause() { this.paused = true; }, play() { this.playing = true; return Promise.resolve(); } };
-  const go = { addEventListener(type, cb) { this[type] = cb; } };
-  const close = { addEventListener(type, cb) { this[type] = cb; } };
-  const title = { textContent: '' };
-  const player = { open: false, showModal() { this.open = true; }, close() { this.open = false; },
-    querySelector: sel => ({ video, '[data-player-go]': go, '[data-player-close]': close, '.codi-player-title': title })[sel] };
-  const card = { dataset: { say: '오늘 출석 확인해 줘', video: '/video/shorts/ep01-attend' },
-    querySelector: () => ({ textContent: '출결코디' }), addEventListener(type, cb) { this[type] = cb; } };
-  const built = page('android', [{ revoked: false, expires_at: '2099-01-01' }]);
-  built.nodes.codiPlayer = player;
-  startPage.bindCodiStart(built.win, { getElementById: id => built.nodes[id], querySelectorAll: () => [card] });
-  // when
-  card.click();
-  // then
-  assert.equal(player.open, true);
-  assert.equal(video.src, '/video/shorts/ep01-attend.mp4');
-  assert.equal(title.textContent, '출결코디');
-  assert.deepEqual(built.launches, []);
-  // when
-  await go.click({ currentTarget: go });
-  // then
-  assert.equal(player.open, false);
-  assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
-  assert.deepEqual(built.launches, [androidApp]);
+test('given a work task when entering then the work form is available without a promo video', () => {
+  assert.match(work, /id="codiWorkArea"/);
+  assert.doesNotMatch(work, /data-video|codiPlayer/);
 });
 
-test('given card names when shortening for the orbit then drop 코디 and fit long names', () => {
-  // given
-  const names = ['출결코디', '정부지원코디', '모의고사코디', '시험장코디'];
-  // when
-  const labels = names.map(startPage.orbitLabel);
-  // then
-  assert.deepEqual(labels, ['출결', '지원', '모의', '시험장']);
+test('given a pending academy when reading its title then show the academy preparation message', () => {
+  assert.match(waiting, /<h1>이 학원의 코디는 준비 중입니다<\/h1>/);
 });
 
-test('given feature cards when building the orbit then each circle taps its card around Codi', () => {
-  // given
-  const made = [], classes = new Set(), clicked = [];
-  const element = tag => {
-    const e = { tag, style: { setProperty(k, v) { this[k] = v; } }, attrs: {}, children: [], dataset: {},
-      setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); }, append(...c) { this.children.push(...c); },
-      addEventListener(t, fn) { this[t] = fn; } };
-    made.push(e);
-    return e;
-  };
-  const cards = ['출결코디', '채점코디', '정부지원코디'].map(name => ({
-    querySelector: s => (s === 'b' ? { textContent: name } : { getAttribute: () => `/video/${name}.jpg` }),
-    click() { clicked.push(name); }
-  }));
-  const host = element('div');
-  host.dataset.codiPose = '/img/codi.webp';
-  const doc = { getElementById: id => (id === 'codiOrbit' ? host : null), querySelectorAll: () => cards,
-    createElement: element, documentElement: { classList: { add: c => classes.add(c) } } };
-  // when
-  const count = startPage.buildCodiOrbit(doc);
-  const nodes = host.children[0].children;
-  nodes[2].click();
-  // then
-  assert.equal(count, 3);
-  assert.deepEqual(nodes.map(n => n.style['--a']), ['0deg', '120deg', '240deg']);
-  assert.match(nodes[2].innerHTML, /<span>지원<\/span>/);
-  assert.equal(nodes[0].attrs['aria-label'], '출결코디');
-  assert.deepEqual(clicked, ['정부지원코디']);
-  assert.equal(host.children[1].src, '/img/codi.webp');
-  assert.ok(classes.has('has-codi-orbit'));
+test('given a work academy when viewing the main controls then use message and photo input', () => {
+  assert.match(work, /id="codiWorkCommand"/);
+  assert.match(work, /id="codiPhotoInput"/);
 });
 
-test('given no orbit host when building then leave the card grid alone', () => {
-  // given
-  const classes = new Set();
-  const doc = { getElementById: () => null, querySelectorAll: () => [], documentElement: { classList: { add: c => classes.add(c) } } };
-  // when
-  const count = startPage.buildCodiOrbit(doc);
-  // then
-  assert.equal(count, 0);
-  assert.equal(classes.size, 0);
+test('given no academy assignment when displaying the page then no task shortcuts are exposed', () => {
+  assert.doesNotMatch(waiting, /<form|<textarea|data-say|codiOrbit/);
 });
 
-test('given a tapped circle when focusing then the player grows from that circle and the video toggles on tap', () => {
-  // given
-  const props = {}, classes = new Set();
-  const video = { controls: true, paused: true, played: 0, play() { this.played++; }, pause() {} };
-  const player = { classList: { add: c => classes.add(c) }, style: { setProperty: (k, v) => { props[k] = v; } }, querySelector: () => video };
-  const doc = { getElementById: () => player, defaultView: { innerWidth: 360, innerHeight: 800 } };
-  const node = { getBoundingClientRect: () => ({ left: 300, top: 100, width: 40, height: 40 }) };
-  // when
-  startPage.focusFrom(doc, node);
-  video.onclick();
-  // then
-  assert.ok(classes.has('is-focus'));
-  assert.deepEqual(props, { '--from-x': '140px', '--from-y': '-280px' });
-  assert.equal(video.controls, false);
-  assert.equal(video.played, 1);
+test('given an academy work screen when starting a task then the default view is work mode', () => {
+  assert.match(work, /id="codiChat" class="work-mode"/);
 });
 
-function setupPage(stored = '[]', state = 'first') {
-  const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
-  const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
-  const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
-    '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
-  const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
-  const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
-  const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
-  const io = {
-    copy: async text => { copies.push(text); return true; },
-    connectionState: async () => state,
-    openClaude: async (sentence, url) => calls.push(['claude', sentence, url]),
-    openStore: async () => calls.push(['store']),
-    onReady: () => calls.push(['ready'])
-  };
-  const setup = startPage.bindCodiSetup(win, doc, io);
-  return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
-}
-
-test('given finished steps when finding the next step then return the first unfinished one', () => {
-  // given
-  const done = ['claude', 'connect'];
-  // when
-  const next = startPage.nextSetupStep(done);
-  const all = startPage.nextSetupStep(startPage.SETUP_STEPS.map(s => s.key));
-  // then
-  assert.equal(next, 2);
-  assert.equal(all, startPage.SETUP_STEPS.length);
+test('given old device setup progress when opening then local storage cannot select the initial step', () => {
+  assert.deepEqual(visit({ localStorage: { getItem() { assert.fail('unexpected setup read'); } } }).visits, [entry]);
 });
 
-test('given a new user when opening setup and getting Claude then coming back moves to connect', async () => {
-  // given
-  const { setup, parts, dialog, calls } = setupPage();
-  // when
-  setup.open();
-  await parts['[data-setup-go]'].click();
-  await setup.back();
-  // then
-  assert.ok(dialog.open);
-  assert.deepEqual(calls, [['store']]);
-  assert.equal(parts['[data-setup-title]'].textContent, '코디 연결');
-  assert.match(parts['[data-setup-dots]'].innerHTML, /is-done/);
+test('given a new owner when choosing login then return to the F2R work entry', () => {
+  const href = waiting.match(/href="([^"]+)">로그인/)[1].replace('&amp;', '&');
+  assert.equal(new URL(href, entry).searchParams.get('returnUrl'), '/codi');
 });
 
-test('given the connect step when returning before the connector is active then stay and retry until active', async () => {
-  // given
-  const { setup, parts, calls, copies, setState } = setupPage('["claude"]');
-  setup.open();
-  // when
-  await parts['[data-setup-go]'].click();
-  await setup.back();
-  const stayed = parts['[data-setup-title]'].textContent;
-  await parts['[data-setup-go]'].click();
-  setState('active');
-  await setup.back();
-  // then
-  assert.equal(stayed, '코디 연결');
-  assert.equal(copies[0], 'https://feel2real.co.kr/mcp');
-  assert.deepEqual(calls[0], ['claude', '', 'https://claude.ai/settings/connectors']);
-  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+test('given a missing connection when returning then the pending page contains no connector action', () => {
+  assert.doesNotMatch(waiting, /mcp\/connections|clipboard|Claude|<script/i);
 });
 
-test('given the last step when Claude gets the sentence and the user returns then setup closes as ready', async () => {
-  // given
-  const { setup, parts, dialog, calls, copies, store } = setupPage('["claude","connect","academy","students"]');
-  setup.open();
-  // when
-  await parts['[data-setup-go]'].click();
-  await setup.back();
-  // then
-  assert.equal(copies[0], '통장 거래내역 장부에 넣어 줘');
-  assert.deepEqual(calls, [['claude', '통장 거래내역 장부에 넣어 줘', undefined], ['ready']]);
-  assert.equal(dialog.open, false);
-  assert.ok(setup.ready());
-  assert.equal(JSON.parse(store['codi-setup']).length, 5);
+test('given an offline owner when retrying twice then only the same work entry is requested', () => {
+  const { visits, click } = visit({}, true);
+  click();
+  click();
+  assert.deepEqual(visits, [entry, entry]);
 });
 
-test('given broken saved progress when binding setup then start from the first step', () => {
-  // given
-  const { setup, parts } = setupPage('{not json');
-  // when
-  setup.open();
-  // then
-  assert.equal(parts['[data-setup-title]'].textContent, 'Claude 앱');
-  assert.equal(setup.ready(), false);
+test('given broken saved setup data when entering then the shell still opens the server route', () => {
+  assert.deepEqual(visit({ localStorage: { getItem: () => '{broken' } }).visits, [entry]);
 });
 
-test('given an already connected user when the server says active then Claude and connect steps are skipped', () => {
-  // given
-  const { setup, parts } = setupPage();
-  // when
-  setup.connected();
-  setup.open();
-  // then
-  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+test('given a connected user when access is revoked then the work client explains the academy restriction', () => {
+  assert.match(workAgent.failure(403, 'CODI_APP_NOT_READY'), /학원.*준비 중/);
 });
 
 test('given connection guide when name and address copy pressed then each value is copied with its own message', async () => {
