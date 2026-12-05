@@ -85,6 +85,7 @@
 - 코디 M3-a 학원 업무 에이전트(폼 폐기·사람 선택·승인 게이트): [스펙](codi/M3_CODI_AGENT_REBUILD_r1.md), [구현·검증](verification/codi-m3-agent-20261129/README.md).
 
 - 코디 Android 음성 입력(STT → 입력창 검토 → 수동 보내기): [스펙](codi/M3_VOICE_INPUT_SPEC_r1.md), [구현·검증](verification/codi-voice-20261130/README.md).
+- **코디 사업 모델 단계별 운영 기준(먼저 읽기, 원장 확정 12.5)**: [BUSINESS_MODEL_STAGES_r1](codi/BUSINESS_MODEL_STAGES_r1.md) — 지금은 무료 커넥터 파일럿으로 사용자 수 우선(문제제작만 160문항 2만원) → 투자 후 휴대폰 F2R 코디 앱 월 구독 → 업종 확장. 1R 사업계획서 「엔진 + 작업실」 구조·8주 검증표 기준. Claude 가입 앱 버전업·커넥터 요금제·원장 전용 기능 개발 금지.
 - **코디 운영 전제(먼저 읽기)**: [F2R_OPERATING_FACTS](codi/F2R_OPERATING_FACTS.md) — 1:1 수업·반 없음, 코디 = 클로드 앱 + F2R Studio 커넥터, 시험학생 46번, 장부 자료 역할.
 - 코디 앱 시작·설치 및 커넥터 연결 안내 (#1335) [작업 지시서](codi/APP_OPEN_CLAUDE_r1.md).
 - 첫날 세팅 코디 — 학생 명단 일괄 등록·학생별 기본 수강료·세팅 점검 [작업 지시서](codi/ONBOARDING_SETUP_CODI_r1.md).
