@@ -1,5 +1,6 @@
 buildit:
   codi-app:
+    engine: ${CODI_APP_ENGINE:muse}
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
 
 spring:
