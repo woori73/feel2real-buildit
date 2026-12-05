@@ -62,3 +62,10 @@
 .codi-why-engine { margin: 0; font-size: .9em; }
 .codi-why-engine b { color: #fff; }
 .codi-why .codi-hero-trust { margin-top: .7rem; }
+.codi-player { box-sizing: border-box; width: min(94vw, 24rem); max-height: 94vh; padding: .7rem; border: 0; border-radius: 18px; background: #10241c; color: #fff; }
+.codi-player::backdrop { background: rgb(5 12 9 / 80%); }
+.codi-player:not([open]) { display: none; }
+.codi-player[open] { position: fixed; inset: 0; margin: auto; height: fit-content; display: grid; gap: .5rem; z-index: 4; }
+.codi-player video { width: 100%; max-height: 66vh; border-radius: 12px; background: #000; object-fit: contain; }
+.codi-player-title { margin: 0; font-weight: 800; font-size: 1.1em; }
+.codi-player-close { border: 1px solid rgb(255 255 255 / 30%); border-radius: 12px; background: transparent; color: #fff; }

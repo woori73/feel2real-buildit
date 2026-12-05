@@ -223,3 +223,31 @@ test('given no connection when tapping a task then open Claude and keep the conn
   assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
   assert.deepEqual(launches, [androidApp]);
 });
+
+test('given a feature card with a short when tapped then play it first and hand the task over from the player', async () => {
+  // given
+  const video = { src: '', poster: '', pause() { this.paused = true; }, play() { this.playing = true; return Promise.resolve(); } };
+  const go = { addEventListener(type, cb) { this[type] = cb; } };
+  const close = { addEventListener(type, cb) { this[type] = cb; } };
+  const title = { textContent: '' };
+  const player = { open: false, showModal() { this.open = true; }, close() { this.open = false; },
+    querySelector: sel => ({ video, '[data-player-go]': go, '[data-player-close]': close, '.codi-player-title': title })[sel] };
+  const card = { dataset: { say: '오늘 출석 확인해 줘', video: '/video/shorts/ep01-attend' },
+    querySelector: () => ({ textContent: '출결코디' }), addEventListener(type, cb) { this[type] = cb; } };
+  const built = page('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  built.nodes.codiPlayer = player;
+  startPage.bindCodiStart(built.win, { getElementById: id => built.nodes[id], querySelectorAll: () => [card] });
+  // when
+  card.click();
+  // then
+  assert.equal(player.open, true);
+  assert.equal(video.src, '/video/shorts/ep01-attend.mp4');
+  assert.equal(title.textContent, '출결코디');
+  assert.deepEqual(built.launches, []);
+  // when
+  await go.click({ currentTarget: go });
+  // then
+  assert.equal(player.open, false);
+  assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
+  assert.deepEqual(built.launches, [androidApp]);
+});

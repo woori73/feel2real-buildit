@@ -112,8 +112,30 @@ function bindCodiStart(win, doc) {
   }
 
   start.addEventListener('click', () => run(start, ''));
+  // Feature cards: watch the homepage short first, then hand the task to Claude in one tap.
+  const player = doc.getElementById('codiPlayer');
+  let picked = null;
+  if (player) {
+    const video = player.querySelector('video');
+    const stop = () => { video.pause(); if (player.close) player.close(); else player.removeAttribute('open'); };
+    player.querySelector('[data-player-close]').addEventListener('click', stop);
+    player.querySelector('[data-player-go]').addEventListener('click', async event => {
+      const card = picked;
+      stop();
+      if (card) await run(event.currentTarget, card.dataset.say);
+    });
+  }
   for (const task of doc.querySelectorAll?.('[data-say]') ?? []) {
-    task.addEventListener('click', () => run(task, task.dataset.say));
+    task.addEventListener('click', () => {
+      if (!player || !task.dataset.video) return run(task, task.dataset.say);
+      picked = task;
+      const video = player.querySelector('video');
+      video.poster = task.dataset.video + '.jpg';
+      video.src = task.dataset.video + '.mp4';
+      player.querySelector('.codi-player-title').textContent = task.querySelector('b')?.textContent || '';
+      if (player.showModal) player.showModal(); else player.setAttribute('open', '');
+      video.play?.()?.catch?.(() => {});
+    });
   }
 
   proceed.addEventListener('click', async () => {
