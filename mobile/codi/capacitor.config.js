@@ -2,7 +2,7 @@
 const { origin } = require('./.build/target.json');
 module.exports = {
   appId: 'kr.co.feel2real.codi',
-  appName: 'F2R 코디',
+  appName: '코디',
   // Native bridge debug payloads can contain recognized speech. Never log them.
   loggingBehavior: 'none',
   ios: { includePlugins: ['@capacitor/app-launcher', '@capacitor/clipboard'] },
