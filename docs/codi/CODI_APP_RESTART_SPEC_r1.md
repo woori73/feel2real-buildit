@@ -13,7 +13,7 @@
 | 결정 | 내용 |
 |---|---|
 | 올인 | 현재 학원운영 프로그램을 코디 앱으로 |
-| AI 원칙 | 응대는 Muse Spark(가린 참조만, 4절), 만들기는 Claude(원장 구독) |
+| AI 원칙 | 응대는 Muse Spark **Standard**(학습 미사용, 4절), 만들기는 Claude(원장 구독) |
 | 문제제작 | Claude Opus, 대기열. **유료 160문항(4세트) 2만원** |
 | 사업계획서 등 문서 쓰기 | Claude, 대기열 |
 | 커넥터 | 남긴다(Claude 쓰는 원장용). 주력 아님 |
@@ -48,7 +48,7 @@
 - `Part`(text·tool_use·tool_result) ↔ OpenAI 호환 `messages`·`tools`·`tool_calls` 변환.
 - 도구 목록은 `CodiWorkAgent`가 쓰는 것과 같은 허용 목록만 보낸다. 모델이 목록 밖 함수를 부르면 버린다(`MuseSparkToolsService`와 같은 방식).
 - 설정: `buildit.codi-app.engine=muse|claude`(기본 `muse`). Muse Spark는 reasoning 모델이라 `max-tokens` 8000 이상(낮으면 content null — 운영 기록).
-- 키는 기존 `META_JIPJIGI_*` 환경변수를 재사용한다. 새 키 없음.
+- 주소·키는 기존 Meta 설정을 쓰되 **모델은 Standard**(`buildit.codi-app.muse-model`, 4절). Contributor 모델로 보내지 않는다.
 - 실패·시간 초과·한도 초과: 규칙 분석으로 처리했다고 알린다(기존 `AssistantModelBudget` 원칙). 기록은 하지 않는다.
 
 ### P3. 규칙 먼저 — 출결은 AI 없이
@@ -75,13 +75,21 @@
 - `mobile/codi` 시작 주소는 그대로 `/codi`(P1이 화면을 바꿈). Claude 열기 단계·복사 안내는 업무 화면 대상 학원에서 보이지 않는다.
 - woori73/feel2real-buildit#1431(Claude 열기 개선)은 머지하지 않는다. 그 PR이 고치던 앱 시작 테스트 18번은 이 작업에서 업무 화면 기준으로 다시 쓴다.
 
-## 4. 개인정보
+## 4. 개인정보와 Muse Spark 요금제
 
-- **확인된 사실(원장 12.5)**: Muse Spark Contributor 요금제는 **보낸 자료를 Meta가 학습에 쓴다.**
-- 원장 판단(12.5): 입시상담, 이름 없는 채점 사진, 가린 참조만 담은 업무 대화는 Muse Spark로 보내도 된다. 학생 실명·연락처·이름이 보이는 사진은 보내지 않는다.
-- **P4 사진 채점은 Muse Spark로 확정(원장 12.5)**: 채점하는 것은 학원에서 푼 학습지이고 이름이 없다. 서버는 사진·정답·문항 번호만 보내고 학생 정보는 보내지 않는다. 업로드 안내에 「이름 부분은 빼고 찍어 주세요」를 넣고, 모델이 사진에서 이름·수험번호를 발견하면 채점을 멈추고 「이름이 보입니다」로 돌려준다.
-- **P2 업무 대화도 Muse Spark로 확정(원장 12.5)**: 모델에는 학생 실명·연락처를 보내지 않고 서버의 가린 참조(`Student.ref`)와 업무에 필요한 값만 보낸다. 실명과 참조의 연결은 서버에만 둔다.
+| 요금제 | 모델 | 가격(100만 토큰, 입력/출력) | 학습 사용 | 속도 제한 |
+|---|---|---|---|---|
+| Standard | `muse-spark-1.3` | $1.25 / $4.25 | **쓰지 않음** | 3,000 RPM |
+| Contributor | `muse-spark-1.3-contributor` | $0.10 / $0.20 | Meta가 학습에 씀 | 150 RPM |
+
+(원장 전달 12.5. 가격·조건은 계약 화면 기준으로 다시 확인)
+
+- **코디 앱(P2 업무 대화·P4 사진 채점)은 Standard로 보낸다.** 학원 고객 자료가 들어가는 상용 응대이기 때문이다. 같은 모델이라 코드는 같고 모델 이름만 다르다.
+  - 설정을 따로 둔다: `buildit.codi-app.muse-model`(기본 `muse-spark-1.3`). 기존 `META_JIPJIGI_MODEL`(Contributor)을 재사용하지 않는다. 키는 같은 Meta 계정 키를 쓰되 환경변수로만 주입한다.
+- 그래도 지킨다: 모델에는 학생 실명·연락처를 보내지 않고 가린 참조(`Student.ref`)만 보낸다. 채점 사진은 이름 없는 학습지만, 이름·수험번호가 보이면 채점을 멈추고 「이름이 보입니다」로 돌려준다.
+- Contributor는 고객 자료가 없는 일(공개 홍보 문구 등)과 원장이 허용한 입시상담에만 쓴다.
 - **품질은 시험으로 정한다**: 엔진은 설정(`buildit.codi-app.engine=muse|claude`)으로 바꿀 수 있게 만든다. Muse Spark가 5절 시험 세트를 통과하지 못하면 그 기능만 Claude(기존 `ClaudeCodiChatEngine`·Claude 채점 구현, 비용은 AWS 크레딧 또는 전용 키)로 돌린다.
+- 원가 기록: 기능별 호출 수·입출력 토큰을 사용량에 남긴다(reasoning 모델이라 출력 토큰이 많다). 파일럿 원가표 검증에 쓴다.
 - 학부모 연락처는 받지 않는다(기존 입력 검사 유지).
 
 ## 5. 시험 세트 (켜기 전 통과 기준)
