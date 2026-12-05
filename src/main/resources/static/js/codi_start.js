@@ -50,8 +50,20 @@ function bindCodiStart(win, doc) {
   }
   doc.getElementById('codiGuideClose').addEventListener('click', closeGuide);
 
-  start.addEventListener('click', async () => {
-    start.disabled = true;
+  async function copySentence(sentence) {
+    if (!sentence) return false;
+    try {
+      if (native) await plugins.Clipboard.write({ string: sentence });
+      else await win.navigator.clipboard.writeText(sentence);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // One tap: copy the task sentence, then hand over to Claude. Setup appears only when not connected.
+  async function run(button, sentence) {
+    button.disabled = true;
     launchStatus.textContent = '';
     guideStatus.textContent = '';
     try {
@@ -68,15 +80,22 @@ function bindCodiStart(win, doc) {
       } finally {
         win.clearTimeout(timeout);
       }
-      if ((native || shell) && (state === 'active' || !state)) {
+      if (state === 'active' || (!state && (native || shell))) {
+        const copied = await copySentence(sentence);
+        if (sentence) {
+          launchStatus.textContent = copied
+            ? `「${sentence}」를 복사했어요. Claude 입력창을 길게 눌러 붙여넣으세요.`
+            : `Claude에서 「${sentence}」라고 말해 주세요.`;
+        }
         if (shell) openFromShell();
-        else await openCodiApp(platform, plugins?.AppLauncher);
+        else if (native) await openCodiApp(platform, plugins?.AppLauncher);
+        else win.location.assign(sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new');
         return;
       }
-      title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : 'F2R 코디 연결하기';
+      title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : '처음 한 번 연결하기';
       intro.textContent = state === 'disconnected'
         ? 'F2R 코디 연결이 끊겼어요. 30일 동안 쓰지 않았거나 비밀번호를 바꾸면 끊깁니다. 아래 순서로 다시 연결해 주세요.'
-        : '처음 한 번, 약 3분이면 됩니다.';
+        : '코디는 원장님의 Claude에서 일합니다. 처음 한 번만 연결하면 다음부터는 버튼만 누르면 됩니다. 연결은 PC의 claude.ai에서 하는 것이 가장 쉽습니다.';
       if (guide.showModal) guide.showModal();
       else {
         guide.setAttribute('open', '');
@@ -85,9 +104,25 @@ function bindCodiStart(win, doc) {
     } catch {
       launchStatus.textContent = '앱을 열 수 없습니다. 코디 앱 버전과 스토어를 확인하세요.';
     } finally {
-      start.disabled = false;
+      button.disabled = false;
     }
+  }
+
+  start.addEventListener('click', () => run(start, ''));
+  const firstTime = doc.getElementById('codiFirstTime');
+  const setup = doc.getElementById('codiSetup');
+  if (setup) setup.addEventListener('click', () => {
+    title.textContent = '처음 한 번 연결하기';
+    if (guide.showModal) guide.showModal(); else guide.setAttribute('open', '');
   });
+  // Connected directors do not need the first-time card.
+  if (firstTime) win.fetch('/api/mcp/connections?view=status', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(rows => { if (rows && connectionHistory(rows, Date.now()) === 'active') firstTime.hidden = true; })
+    .catch(() => {});
+  for (const task of doc.querySelectorAll?.('[data-say]') ?? []) {
+    task.addEventListener('click', () => run(task, task.dataset.say));
+  }
 
   proceed.addEventListener('click', async () => {
     if (shell) {

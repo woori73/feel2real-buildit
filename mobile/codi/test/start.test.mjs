@@ -81,7 +81,7 @@ for (const platform of ['android', 'ios', 'web']) {
     // then
     assert.equal(nodes.codiConnectGuide.open, true);
     assert.equal(launches.length, 0);
-    assert.equal(nodes.codiGuideTitle.textContent, 'F2R 코디 연결하기');
+    assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
     assert.equal(requests.length, 1);
     // when
     await nodes.codiCopyAddress.click();
@@ -182,4 +182,44 @@ test('given user agents when detecting the app shell then only Android WebView w
   assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent } }), true);
   assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile' } }), false);
   assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent }, Capacitor: { getPlatform: () => 'android' } }), false);
+});
+
+function withTasks(platform, connected, userAgent) {
+  const task = { dataset: { say: '오늘 출석 확인해 줘' }, addEventListener(type, cb) { this[type] = cb; } };
+  const built = page(platform, connected, userAgent);
+  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task] };
+  startPage.bindCodiStart(built.win, doc);
+  return { ...built, task };
+}
+
+test('given a connected app when tapping a task then copy its sentence and open Claude without the guide', async () => {
+  // given
+  const { nodes, launches, copies, task } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  // when
+  await task.click();
+  // then
+  assert.deepEqual(copies, ['오늘 출석 확인해 줘']);
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(nodes.codiConnectGuide.open, false);
+  assert.match(nodes.codiLaunchStatus.textContent, /붙여넣으세요/);
+});
+
+test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
+  // given
+  const { launches, task } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
+  // when
+  await task.click();
+  // then
+  assert.deepEqual(launches, ['https://claude.ai/new?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
+});
+
+test('given no connection when tapping a task then show the one-time setup instead of launching', async () => {
+  // given
+  const { nodes, launches, task } = withTasks('android', []);
+  // when
+  await task.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, true);
+  assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
+  assert.deepEqual(launches, []);
 });

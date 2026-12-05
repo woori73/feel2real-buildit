@@ -7,26 +7,49 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_start.css">
+  <link rel="stylesheet" href="/css/codi_start.css?v=home">
   <script defer src="/js/codi_guide.js"></script>
   <script defer src="/js/codi_start.js?v=shell"></script>
 </head>
 <body class="codi-entry">
   <main>
-    <img src="/img/agents/codi/idle.webp?v=matte-2" width="144" height="144" alt="">
-    <h1>F2R 코디</h1>
-    <p>F2R 코디는 Claude 앱 안에서 일합니다.</p>
-    <button type="button" id="codiStart" class="codi-primary">F2R 코디 시작</button>
+    <header class="codi-hello">
+      <img src="/img/agents/codi/idle.webp?v=matte-2" width="88" height="88" alt="">
+      <div>
+        <h1>코디</h1>
+        <p>원장님, 오늘 무엇을 할까요?</p>
+      </div>
+    </header>
+    <p class="codi-about">코디는 원장님의 <b>학원 업무 AI 비서</b>입니다. 출결·수납·학생부·장부·내신 문제를 코디가 F2R 학원 자료로 처리합니다. 아래 버튼을 누르면 코디가 그 일을 시작합니다.</p>
+    <section id="codiFirstTime" class="codi-first" aria-label="처음 쓰는 방법">
+      <h2>처음이신가요? 한 번만 준비하면 됩니다</h2>
+      <ol>
+        <li><b>Claude 앱 설치</b> — 코디의 AI 대화 엔진입니다. <a href="https://play.google.com/store/apps/details?id=com.anthropic.claude">Play 스토어에서 받기</a></li>
+        <li><b>F2R 연결</b> — PC의 claude.ai에서 F2R 커넥터를 한 번 추가합니다. <button type="button" id="codiSetup" class="codi-link">연결 방법 보기</button></li>
+        <li><b>버튼 누르기</b> — 이후로는 아래 버튼만 누르면 됩니다.</li>
+      </ol>
+    </section>
+    <section class="codi-tasks" aria-label="오늘 할 일">
+      <button type="button" class="codi-task" data-say="오늘 출석 확인해 줘"><b>오늘 출석 확인</b><span>누가 왔고 누가 안 왔는지</span></button>
+      <button type="button" class="codi-task" data-say="학생 출석 체크해 줘"><b>출석 체크</b><span>「○○ 왔어」 한마디로 기록</span></button>
+      <button type="button" class="codi-task" data-say="이번 달 수강료 미납 학생 알려 줘"><b>이번 달 미납</b><span>수납 현황 한눈에</span></button>
+      <button type="button" class="codi-task" data-say="채점할 답지 사진 올릴게"><b>채점 사진</b><span>틀린 문제·약점 정리</span></button>
+      <button type="button" class="codi-task" data-say="학생 기록 보여 줘"><b>학생 기록</b><span>수업·숙제·채점 학생부</span></button>
+      <button type="button" class="codi-task" data-say="내신 예상문제 제작 맡길게"><b>내신 문제 맡기기</b><span>학교별 예상문제·학습지</span></button>
+      <button type="button" class="codi-task" data-say="이번 달 장부 요약해 줘"><b>장부 요약</b><span>수입·지출 정리</span></button>
+      <button type="button" class="codi-task" data-say="학원 정부지원 공고 알려 줘"><b>정부지원 공고</b><span>마감 임박 순</span></button>
+    </section>
+    <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>
     <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
       <button type="button" id="codiGuideClose" aria-label="연결 안내 닫기">닫기</button>
-      <h2 id="codiGuideTitle">F2R 코디 연결하기</h2>
-      <p id="codiGuideIntro">처음 한 번, 약 3분이면 됩니다.</p>
+      <h2 id="codiGuideTitle">처음 한 번 연결하기</h2>
+      <p id="codiGuideIntro">코디는 원장님의 Claude에서 일합니다. 처음 한 번만 연결하면 다음부터는 버튼만 누르면 됩니다.</p>
       <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
       <button type="button" id="codiContinue" class="codi-primary">Claude 앱 열기</button>
       <p id="codiGuideStatus" role="status"></p>
     </dialog>
   </main>
-  <footer><a href="/mcp/connections">연결 상태 확인</a><small>F2R 코디 0.4.0</small></footer>
+  <footer><a href="/mcp/connections">⚙ 연결 설정·상태</a><small>F2R 코디 0.4.0</small></footer>
 </body>
 </html>
