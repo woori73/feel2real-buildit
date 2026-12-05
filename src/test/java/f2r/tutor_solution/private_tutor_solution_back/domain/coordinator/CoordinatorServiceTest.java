@@ -190,6 +190,25 @@ class CoordinatorServiceTest {
     verify(attendance, never()).studentOverview(4L);
   }
 
+  @Test
+  @DisplayName("given 시범 목록에 없는 일반 원장 when 다른 학원 학생 출결 조회 then 학생 연결 확인에서 거절되고 출결을 읽지 않는다")
+  void givenOrdinaryOwner_whenCheckingUnlinkedStudent_thenDeniedBeforeHistoryRead() {
+    // given
+    var owner = new AuthenticatedPrincipal(8L, "owner", "TUTOR");
+    var linked = mock(CoordStudentIdentity.class);
+    var ownerService = new CoordinatorService(jobs, events, attendance, access, linked, clock(NOW));
+    when(linked.requireLinkedStudent(3L, 77L)).thenThrow(new AccessDeniedException("이 학원 학생이 아닙니다."));
+    when(linked.requireLinkedStudent(3L, 11L))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+
+    // when / then
+    assertThatThrownBy(() -> ownerService.checkAttendance(owner, 3L, 77L, null))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).studentHistory(3L, 77L);
+    ownerService.checkAttendance(owner, 3L, 11L, null);
+    verify(attendance).studentHistory(3L, 11L);
+  }
+
   private static final AuthenticatedPrincipal PILOT = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
 
   private void allowPilot() {

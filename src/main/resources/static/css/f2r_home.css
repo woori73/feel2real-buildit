@@ -522,3 +522,12 @@ html.world-intro-open { overflow: hidden; }
 /* 세계관 영상 다시 보기 버튼(건너뛰고 코디 켜기와 같은 모양) */
 button.codi-gate-replay { border: 0; cursor: pointer; font-size: inherit; }
 @media (max-width: 860px) { .codi-gate-actions { flex-wrap: wrap; padding-left: 84px; } }
+
+/* 2026-12-05 코디 연결하기(#connect): 휴대폰 Claude 앱 맞춤 커넥터 5단계 */
+.f2r-connect .codi-steps ol { padding-inline-start: 1.4rem; display: grid; gap: 1.2rem; max-width: 40rem; }
+.f2r-connect .codi-steps li { line-height: 1.6; }
+.f2r-connect .codi-steps img { display: block; width: min(100%, 22rem); height: auto; margin-top: .5rem; border-radius: 12px; border: 1px solid rgba(0,0,0,.08); }
+.f2r-connect .codi-steps-field { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .4rem; }
+.f2r-connect .codi-steps code { overflow-wrap: anywhere; }
+.f2r-connect .codi-steps button { font: inherit; min-height: 44px; padding: 0 .9rem; border-radius: 999px; border: 1px solid currentColor; background: transparent; cursor: pointer; }
+.f2r-connect .codi-steps small { display: block; margin-top: .3rem; opacity: .75; }

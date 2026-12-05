@@ -39,8 +39,11 @@ class McpConnectionGuideTemplateTest {
     assertTrue(page.select("#codiWorkTab, #codiGeneralTab, textarea, script[src*=codi_work_agent]").isEmpty());
     assertTrue(page.select("footer a[href=/mcp/connections]").hasText());
     assertTrue(page.select("footer").text().contains("0.4.0"));
-    assertEquals(3, page.select(".codi-steps li").size());
-    assertEquals("https://feel2real.co.kr/mcp", page.selectFirst(".codi-steps code").text());
+    assertEquals(5, page.select(".codi-steps li").size());
+    assertEquals("https://feel2real.co.kr/mcp", page.selectFirst(".codi-steps [data-copy-value=url]").text());
+    assertEquals("F2R 코디", page.selectFirst(".codi-steps [data-copy-value=name]").text());
+    assertTrue(page.text().contains("맞춤 커넥터 추가"));
+    assertEquals(4, page.select(".codi-steps img[src^=/img/agents/codi/connect/step]").size());
     assertTrue(page.text().contains("비밀번호를 바꾸면 커넥터를 다시 연결하세요."));
     assertTrue(page.text().contains("코디 연결하기를 누르세요"));
   }

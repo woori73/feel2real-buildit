@@ -13,7 +13,7 @@ test('given an anonymous mobile visitor when opening the home then student entry
   // then
   await expect(page.locator('h1')).toHaveText('내 일을 해주는 AI 코디');
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
-    .toEqual(['coordinator', 'intro', 'gather', 'how', 'tech', 'proof', 'students', 'contact']);
+    .toEqual(['coordinator', 'intro', 'gather', 'connect', 'how', 'tech', 'proof', 'students', 'contact']);
   await expect(page.locator('[data-account-menu]')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
