@@ -5,7 +5,6 @@ import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.UnifiedAssistantService;
-import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -38,17 +37,15 @@ public class ParentNoticeService {
 
   private final ParentNoticeStorage storage;
   private final Clock clock;
-  private final AcademyRepository academies;
 
   @Autowired
   public ParentNoticeService(ParentNoticeDraftRepository drafts, UnifiedAssistantService assistant,
-      AcademyAssistantAdapter academy, ParentNoticeStorage storage, AcademyRepository academies) {
-    this(drafts, assistant, academy, storage, academies, Clock.systemUTC());
+      AcademyAssistantAdapter academy, ParentNoticeStorage storage) {
+    this(drafts, assistant, academy, storage, Clock.systemUTC());
   }
 
   ParentNoticeService(ParentNoticeDraftRepository drafts, UnifiedAssistantService assistant,
-      AcademyAssistantAdapter academy, ParentNoticeStorage storage, AcademyRepository academies, Clock clock) {
-    this.academies = academies;
+      AcademyAssistantAdapter academy, ParentNoticeStorage storage, Clock clock) {
     this.drafts = drafts;
     this.assistant = assistant;
     this.academy = academy;
@@ -56,21 +53,15 @@ public class ParentNoticeService {
     this.clock = clock;
   }
 
-  public Long appOwnerAcademyId(AuthenticatedPrincipal principal) {
-    if (!"ADMIN".equals(principal.role())) return ownerAcademyId(principal);
-    assistant.actor(principal);
-    return academies.findByTutor_UserId(principal.userId()).map(a -> a.getAcademyId()).orElse(null);
-  }
-
   private JsonNode ownerContext(AuthenticatedPrincipal principal) {
-    if ("ADMIN".equals(principal.role()) && principal.codiAcademyId() != null) {
-      if (!principal.codiAcademyId().equals(appOwnerAcademyId(principal))) {
+    assistant.actor(principal);
+    if (principal.codiAcademyId() != null) {
+      if (principal.codiAcademyId() != academy.codiOwnerAcademyId(principal)) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연결된 학원이 변경됐습니다.");
       }
       return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
           .put("academyId", principal.codiAcademyId().longValue());
     }
-    assistant.actor(principal);
     // An administrator can manage personal drafts without representing a billable academy.
     if ("ADMIN".equals(principal.role())) return null;
     JsonNode context = academy.context(principal);

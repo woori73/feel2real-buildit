@@ -10,6 +10,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.Academy
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.AcademyEasyBusinessLinkRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +26,7 @@ public class EasyTutorAccessService {
   private final AcademyRepository academyRepository;
   private final EasyBusinessRepository businessRepository;
   private final AcademyEasyBusinessLinkRepository linkRepository;
+  private final AcademyAssistantAdapter academyCraft;
 
   public List<EasyBusinessResponse> allowedBusinesses(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
@@ -103,11 +105,12 @@ public class EasyTutorAccessService {
   private Academy requireOwnedAcademy(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
     if (principal != null && principal.codiAcademyId() != null) {
-      var owned = academyRepository.findByTutor_UserId(principal.userId())
-          .filter(a -> principal.codiAcademyId().equals(a.getAcademyId()))
+      Long linkedAcademyId = academyCraft.codiOwnerAcademyId(principal);
+      if (!linkedAcademyId.equals(principal.codiAcademyId())) {
+        throw new AccessDeniedException("코디 업무 학원에 대한 권한이 없습니다.");
+      }
+      return academyRepository.findById(linkedAcademyId)
           .orElseThrow(() -> new AccessDeniedException("코디 업무 학원에 대한 권한이 없습니다."));
-      authResolver.verifyOwnsAcademyForBuilder(owned);
-      return owned;
     }
     authResolver.requireTutor(principal);
     Academy academy = academyRepository.findByTutor_UserId(principal.userId())

@@ -29,6 +29,19 @@ public class AcademyAssistantAdapter {
     catch(Exception e) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"학원 API 연결 결과를 확인할 수 없습니다."); }
   }
   public JsonNode context(AuthenticatedPrincipal p) { return request(p,"GET","/api/rea/integration/context",null); }
+
+  /** Resolve the F2R ID for the same default academy the dashboard loads from AcademyCraft. */
+  public long codiOwnerAcademyId(AuthenticatedPrincipal principal) {
+    JsonNode context = context(principal);
+    if (!"ACADEMY_OWNER".equals(context.path("role").asText())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 원장만 이용할 수 있습니다.");
+    }
+    JsonNode id = context.path("builditAcademyId");
+    if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() <= 0) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "연결된 F2R 학원을 확인할 수 없습니다.");
+    }
+    return id.longValue();
+  }
   public JsonNode context(AuthenticatedPrincipal p,Long academyId) {
     return academyId==null?context(p):request(p,"GET","/api/rea/integration/context?academyId="+academyId,null);
   }
