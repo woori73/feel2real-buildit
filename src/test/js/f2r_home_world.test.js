@@ -68,6 +68,8 @@ test('Given 홈 템플릿, When 세계관 영상 틀을 보면, Then 음소거�
   // then
   assert.match(box, /<video muted/);
   assert.match(box, /data-world-sound[^>]*aria-pressed="false"[^>]*>소리 켜기</);
+});
+
 test('Given 홈 템플릿, When 영상 주소를 모두 모으면, Then 세계관 영상과 코디 설명 쇼츠만 있고 예전 F2R 영상(gate/codi·promo)은 없다', () => {
   // given
   const html = fs.readFileSync(path.join(root, 'src/main/resources/templates/public/landing_codi.html'), 'utf8');
