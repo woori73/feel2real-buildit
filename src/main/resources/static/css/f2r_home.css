@@ -474,16 +474,12 @@ html.codi-viewer-open { overflow: hidden; }
 .f2r-orbit-node > b { position: absolute; right: -4px; top: -4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #1a7a6a; color: #fff; font-size: 12px; line-height: 22px; }
 .f2r-orbit-node.is-school > b { background: #2f4a8a; }
 .f2r-orbit-node > span { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; color: #1c2b27; text-shadow: 0 0 3px #fafbf7, 0 0 3px #fafbf7; }
-.f2r-orbit-node.is-ghost { background: transparent; border: 2px dashed #5b6b66; box-shadow: none; color: #5b6b66; font-size: 20px; }
 .f2r-orbit-node > i { font-style: normal; }
-.f2r-orbit-node.is-ghost > span { font-size: 13px; }
+.f2r-orbit-node.is-new { border-style: dashed; } /* 차원연산으로 붙은 「새 업종」 자리 — 2026-12-05 원장 지시 */
 .f2r-orbit-node.is-on { border-color: #e9a94a; box-shadow: 0 0 0 4px rgba(233, 169, 74, .45); }
 .f2r-orbit-node:focus-visible, .f2r-orbit-codi:focus-visible { outline: 3px solid #1a7a6a; outline-offset: 3px; }
 .f2r-orbit-ring.is-small .f2r-orbit-node > span { display: none; }
 .f2r-orbit-ring.is-small .f2r-orbit-node.is-on > span { display: block; }
-/* 휴대폰: 「새 업종」(차원연산 빈자리)는 이름을 동그라미 안에 늘 보인다 — 2026-12-04 원장 지시 */
-.f2r-orbit-ring.is-small .f2r-orbit-node.is-ghost > i { display: none; }
-.f2r-orbit-ring.is-small .f2r-orbit-node.is-ghost > span { display: block; position: static; transform: none; width: 2.4em; margin: 0 auto; white-space: normal; line-height: 1.15; font-size: 13px; color: #5b6b66; text-shadow: none; }
 .f2r-orbit-ctrl { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
 .f2r-orbit-ctrl button, .f2r-orbit-key button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #1a7a6a; background: #fff; color: #1a7a6a; font: 400 15px var(--font-round, sans-serif); cursor: pointer; }
 .f2r-orbit-ctrl button:hover, .f2r-orbit-key button:hover { background: #d9f2e4; }

@@ -85,6 +85,22 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
+  @DisplayName("given 사업계획서코디 when 홈 사용 설명서를 보면 then 16편 칸이 15편 뒤에 있고 목차에서 이어지며, 포스터가 있고 제출은 원장이 직접이라고 적혀 있다")
+  void givenBizplanCard_whenRead_thenCard16AfterMockExam() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when
+    int c15 = html.indexOf("id=\"short-15\"");
+    int c16 = html.indexOf("id=\"short-16\"");
+    String card16 = html.substring(c16, html.indexOf("</article>", c16));
+    // then
+    assertThat(c15).isLessThan(c16);
+    assertThat(html).contains("<a href=\"#short-16\">사업계획서코디</a>");
+    assertThat(card16).contains("<span>퀘스트 16 · 사업계획서코디</span>", "poster=\"/video/shorts/ep16-bizplan.jpg\"", "제출은 원장님이 직접");
+    assertThat(getClass().getResource("/static/video/shorts/ep16-bizplan.jpg")).isNotNull();
+  }
+
+  @Test
   @DisplayName("given 원천기술 쇼츠 7편(t0~t6) when 홈 원천기술 구역을 보면 then 쇼츠 묶음(data-codi-shorts) 안에 영상으로 순서대로 연결되고 파일이 있다")
   void givenTechShorts_whenTechSectionRead_thenVideosInOrder() throws IOException {
     // given

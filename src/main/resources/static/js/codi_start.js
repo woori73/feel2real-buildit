@@ -274,10 +274,10 @@ function bindCodiStart(win, doc) {
   });
 }
 
-/** Short orbit label: card name without the trailing 「코디」 (정부지원 → 지원, 모의고사 → 모의 to fit a 46px circle). */
+/** Short orbit label: card name without the trailing 「코디」 (정부지원 → 지원, 모의고사 → 모의, 사업계획서 → 계획서 to fit a 46px circle). */
 function orbitLabel(name) {
   const short = String(name || '').replace(/코디$/, '');
-  return { 정부지원: '지원', 모의고사: '모의' }[short] || short;
+  return { 정부지원: '지원', 모의고사: '모의', 사업계획서: '계획서' }[short] || short;
 }
 
 /** Grow the player out of the tapped circle: remember where the circle sits relative to the screen centre. */
