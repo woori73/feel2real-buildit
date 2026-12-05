@@ -340,6 +340,17 @@ function setupPage(stored = '[]', state = 'first') {
   return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
 }
 
+test('given a completed student step when reopened then show its parent phone link only there', async () => {
+  const { setup, parts } = setupPage('["students"]');
+  await setup.open(3);
+  assert.equal(parts['[data-setup-phones]'].hidden, false);
+  await setup.open(4);
+  assert.equal(parts['[data-setup-phones]'].hidden, true);
+  const fresh = setupPage();
+  await fresh.setup.open(3);
+  assert.equal(fresh.parts['[data-setup-phones]'].hidden, true);
+});
+
 test('given finished steps when finding the next step then return the first unfinished one', () => {
   // given
   const done = ['claude', 'connect'];
@@ -416,15 +427,4 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
-});
-
-test('given a completed student step when reopened then show its parent phone link only there', () => {
-  const { setup, parts } = setupPage('["students"]');
-  setup.open(3);
-  assert.equal(parts['[data-setup-phones]'].hidden, false);
-  setup.open(4);
-  assert.equal(parts['[data-setup-phones]'].hidden, true);
-  const fresh = setupPage();
-  fresh.setup.open(3);
-  assert.equal(fresh.parts['[data-setup-phones]'].hidden, true);
 });
