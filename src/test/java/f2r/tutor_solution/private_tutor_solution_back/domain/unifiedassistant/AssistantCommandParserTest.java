@@ -62,4 +62,20 @@ class AssistantCommandParserTest {
   @Test void givenFinanceStatusQuestion_whenParsed_thenStillOverview() {
     assertThat(parser.parse("이번 달 지출 현황 알려줘").operation()).isEqualTo("OVERVIEW");
   }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+      "가명 출석,CHECK_IN", "가 명 등원했어,CHECK_IN", "가명 왔어,CHECK_IN",
+      "가명 결석해 줘,ABSENT", "가명 지각했어요,LATE"})
+  void givenSpokenCommand_whenParsed_thenReturnStudentAndEvent(String text, String event) {
+    var command = AssistantCommandParser.spokenAttendance(text);
+    org.assertj.core.api.Assertions.assertThat(command.query()).isEqualTo("가명");
+    org.assertj.core.api.Assertions.assertThat(command.eventType()).isEqualTo(event);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"가명 결석 정정", "가명 등원 안 했어", "가명 결석했어?", "결석 알려 줘"})
+  void givenCorrectionNegationOrQuestion_whenParsed_thenNoAttendanceCommand(String text) {
+    org.assertj.core.api.Assertions.assertThat(AssistantCommandParser.spokenAttendance(text)).isNull();
+  }
 }
