@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionIngestResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionRunResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService;
 import java.util.*;
 import org.junit.jupiter.api.DisplayName;
@@ -76,10 +78,16 @@ class McpEasySiteCollectionTest {
     var sites = mock(EasySiteCollectionService.class);
     var identity = new McpOAuth.Identity("grant", ADMIN, Set.of(McpOAuth.EASY_COLLECT_WRITE));
 
+    var run = mock(EasyCollectionRunResponse.class);
+    when(sites.save(eq(ADMIN), any())).thenReturn(new EasyCollectionIngestResponse(run, List.of()));
+
     // when
-    gateway("", sites).execute(identity, "save_easy_site_rows", JSON.readTree(ARGS));
+    var result = (Map<?, ?>) gateway("", sites).execute(identity, "save_easy_site_rows", JSON.readTree(ARGS));
 
     // then
+    assertSame(run, result.get("run"));
+    assertEquals(List.of(), result.get("rowErrors"));
+    assertEquals("입금 확인도 할까요? → f2r_tuition_deposit_check", result.get("next"));
     verify(sites).save(eq(ADMIN), argThat(r -> r.businessId() == 7L && r.siteCode().equals("KB_BANK")
         && r.expectedTotal() == 300_000L && r.rows().size() == 1 && r.rows().get(0).balance() == 1_300_000L
         && r.rows().get(0).direction().equals("IN")));
