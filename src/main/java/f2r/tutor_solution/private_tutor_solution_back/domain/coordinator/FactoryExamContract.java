@@ -53,7 +53,9 @@ final class FactoryExamContract {
   }
 
   record Question(int no, String section, String taskType, String prompt, String bodyText, List<String> choices,
-      String answerKey, int points, String explanation) {}
+      String answerKey, int points, String explanation,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String commonPassage,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer answerLines) {}
 
   record Exam(String examCode, String title, String subtitle, int timeLimitSec, List<Question> questions) {
     int maxScore() {
@@ -117,7 +119,8 @@ final class FactoryExamContract {
     if (given != no) errors.add(at + "no는 1부터 차례대로입니다(" + given + ").");
     String type = text(q, "taskType");
     if (type.isEmpty()) type = "NAESIN_MC5";
-    if (!"NAESIN_MC5".equals(type) && !"NAESIN_MC5_MULTI".equals(type)) errors.add(at + "taskType은 NAESIN_MC5·NAESIN_MC5_MULTI입니다.");
+    boolean written = "WRITTEN".equals(type);
+    if (!written && !"NAESIN_MC5".equals(type) && !"NAESIN_MC5_MULTI".equals(type)) errors.add(at + "taskType은 NAESIN_MC5·NAESIN_MC5_MULTI입니다.");
     String prompt = text(q, "prompt");
     if (prompt.isEmpty()) errors.add(at + "prompt(발문)가 비었습니다.");
     String body = text(q, "bodyText");
@@ -125,7 +128,9 @@ final class FactoryExamContract {
     images(body, at, imageExists, errors);
     List<String> choices = new ArrayList<>();
     JsonNode c = q.get("choices");
-    if (c == null || !c.isArray() || c.size() != 5) {
+    if (written && (c == null || (c.isArray() && c.isEmpty()))) {
+      // Printed written-response questions have no choices.
+    } else if (written || c == null || !c.isArray() || c.size() != 5) {
       errors.add(at + "choices는 5개입니다.");
     } else {
       for (JsonNode n : c) {
@@ -134,16 +139,23 @@ final class FactoryExamContract {
         choices.add(v);
       }
     }
-    String key = text(q, "answerKey").toUpperCase().replace(" ", "");
+    String key = text(q, "answerKey");
+    if (!written) key = key.toUpperCase(java.util.Locale.ROOT).replace(" ", "");
     boolean multi = "NAESIN_MC5_MULTI".equals(type);
-    if (!(multi ? MULTI.matcher(key).matches() || SINGLE.matcher(key).matches() : SINGLE.matcher(key).matches())) {
+    if (key.isEmpty() || !written && !(multi ? MULTI.matcher(key).matches() || SINGLE.matcher(key).matches() : SINGLE.matcher(key).matches())) {
       errors.add(at + (multi ? "answerKey는 A~E를 쉼표로(예: B,D)" : "answerKey는 A~E 중 하나") + "입니다.");
     }
     int points = q.hasNonNull("points") ? q.get("points").asInt(0) : 0;
     if (points < 1 || points > 20) errors.add(at + "points(배점)는 1~20입니다.");
     String explanation = text(q, "explanation");
     if (!explanation.startsWith("정답")) errors.add(at + "explanation 첫 줄은 「정답 ③ · 유형 (배점)」 형식입니다.");
-    return new Question(no, section, type, prompt, body.isEmpty() ? null : body, List.copyOf(choices), key, points, explanation);
+    String passage = text(q, "commonPassage");
+    images(passage, at, imageExists, errors);
+    int lines = q.path("answerLines").asInt(0);
+    if (q.hasNonNull("answerLines") && (!q.get("answerLines").isIntegralNumber() || !q.get("answerLines").canConvertToInt()
+        || lines < 0 || lines > 100)) errors.add(at + "answerLines는 0~100 정수입니다.");
+    return new Question(no, section, type, prompt, body.isEmpty() ? null : body, List.copyOf(choices), key, points, explanation,
+        passage.isEmpty() ? null : passage, lines == 0 ? null : lines);
   }
 
   private static void images(String text, String at, Predicate<String> imageExists, List<String> errors) {

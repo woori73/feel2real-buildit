@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 
 /** 제작 작업 하나의 디지털 모의고사 시험 묶음(V1139 coord_factory_exam_packages). 작업마다 하나, 다시 제출하면 바뀐다. */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "coord_factory_exam_packages")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -31,6 +32,12 @@ public class FactoryExamPackage {
 
   @Column(name = "package_hash", nullable = false, length = 64)
   private String packageHash;
+
+  // Cached downloads by full submitted package hash; survives resubmission of an earlier revision.
+  @Column(name = "typeset_results", columnDefinition = "MEDIUMTEXT")
+  private String typesetResults;
+
+  void rememberTypeset(String results) { this.typesetResults = results; }
 
   @Column(name = "question_count", nullable = false)
   private int questionCount;
