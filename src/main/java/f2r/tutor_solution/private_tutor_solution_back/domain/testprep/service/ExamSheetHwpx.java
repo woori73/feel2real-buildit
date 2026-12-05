@@ -307,6 +307,7 @@ public final class ExamSheetHwpx {
 
   private byte[] archive() throws Exception {
     var transformer = TransformerFactory.newInstance().newTransformer();
+    transformer.setOutputProperty(OutputKeys.STANDALONE, "yes");
     for (var entry : Map.of(SECTION, section, HEADER, header, MANIFEST, manifest).entrySet()) {
       var bytes = new ByteArrayOutputStream();
       transformer.transform(new DOMSource(entry.getValue()), new StreamResult(bytes));

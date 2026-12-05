@@ -44,6 +44,8 @@ class ExamSheetHwpxTest {
     }
     var section = xml(entries.get("Contents/section0.xml"));
     var header = xml(entries.get("Contents/header.xml"));
+    assertThat(section.getXmlStandalone()).isTrue();
+    assertThat(header.getXmlStandalone()).isTrue();
     var text = section.getDocumentElement().getTextContent();
     assertThat(text)
         .contains("국어", "테스트 작업", "공통 지문 & 확인")
