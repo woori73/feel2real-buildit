@@ -63,3 +63,17 @@ test('Given 홈 템플릿, When 궤도 칸을 보면, Then 사용 설명서 안�
   for (let n = 0; n <= 6; n++) assert.match(html, new RegExp('id="tech-short-' + n + '"'));
   assert.match(html, /\/js\/f2r_home_orbit\.js/);
 });
+
+test('Given 소리를 켜고 보던 편, When 다른 편으로 넘어가면, Then 이전 편 영상은 멈추고 소리가 꺼진다', () => {
+  // given
+  const v = { paused: false, muted: false, pause() { this.paused = true; } };
+  const b = { attrs: {}, textContent: '소리 끄기', setAttribute(k, val) { this.attrs[k] = val; } };
+  const card = { querySelectorAll: () => [v], querySelector: () => b };
+  // when
+  orbit.stopVideos(card);
+  // then
+  assert.equal(v.paused, true);
+  assert.equal(v.muted, true);
+  assert.equal(b.textContent, '소리 켜기');
+  assert.equal(b.attrs['aria-pressed'], 'false');
+});

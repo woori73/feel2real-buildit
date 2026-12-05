@@ -69,8 +69,9 @@
   <script defer src="/js/home_gate.js?v=20261203-1"></script>
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
-  <script defer src="/js/f2r_home_orbit.js?v=20261204-2"></script>
+  <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
   <script defer src="/js/f2r_home_world.js?v=20261205-1"></script>
+  <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
 <th:block layout:fragment="content">
@@ -91,7 +92,7 @@
     </div>
   </header>
   <main id="main">
-    <!-- 첫 화면 코디 영상(원장 지시 2026-12-02: 개편 전 첫 화면 영상 그대로 — 코디 → 사업 소개 순서, 소리 켜기). home_gate.js가 켠다. -->
+    <!-- 첫 화면 코디 영상: 코디 설명 쇼츠만 이어서 재생(2026-12-05 원장 지시: 예전 F2R 영상 codi·promo는 홈에서 뺌, 소리 켜기). home_gate.js가 켠다. -->
     <!-- 2026-12-03 원장 지시: 첫 화면 글은 슬로건 한 줄만(사람들은 글이 많으면 안 봄, 상담 버튼은 레벨업 배너에만). 슬로건이 영상·앱보다 먼저. -->
     <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
       <div class="f2r-shell f2r-hero-grid">
@@ -108,14 +109,13 @@
       <div class="f2r-intro-codi" aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128"></div>
       <div class="f2r-shell" id="study-entry" data-gate-video="promo">
         <figure class="f2r-gate-promo" data-gate-promo hidden>
-          <video muted loop playsinline preload="none" data-poster="/video/gate/codi.jpg" data-gate-playlist="/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo" aria-label="F2R 코디 소개 영상">
-            <source data-src="/video/gate/codi.webm" type="video/webm">
-            <source data-src="/video/gate/codi.mp4" type="video/mp4">
+          <video muted loop playsinline preload="none" data-poster="/video/shorts/p1-prologue-park.jpg" data-gate-playlist="/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition" aria-label="F2R 코디 소개 영상">
+            <source data-src="/video/shorts/p1-prologue-park.mp4" type="video/mp4">
           </video>
           <div class="f2r-gate-cc" data-gate-cc aria-live="off"></div>
           <button type="button" class="f2r-gate-sound" data-gate-sound aria-pressed="false">소리 켜기</button>
         </figure>
-        <noscript><img class="f2r-intro-poster" src="/video/gate/codi.jpg" alt="F2R 코디 소개 영상 첫 장면"></noscript>
+        <noscript><img class="f2r-intro-poster" src="/video/shorts/p1-prologue-park.jpg" alt="F2R 코디 소개 영상 첫 장면"></noscript>
         <div class="codi-gate-actions">
           <button type="button" class="codi-gate-skip codi-gate-replay" data-world-replay hidden>세계관 영상 다시 보기</button>
           <a class="codi-gate-skip" href="#codi-app" data-codi-skip-intro>건너뛰고 코디 켜기</a>

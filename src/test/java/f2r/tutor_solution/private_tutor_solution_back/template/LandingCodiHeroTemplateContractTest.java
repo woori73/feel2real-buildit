@@ -33,7 +33,7 @@ class LandingCodiHeroTemplateContractTest {
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
     assertThat(intro).contains(
-        "data-gate-playlist=\"/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition,codi,promo\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
+        "data-gate-playlist=\"/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition\"", "data-codi-gate", "data-codi-skip-intro>건너뛰고 코디 켜기</a>",
         "data-codi-on hidden>코디 켜기</a>", "data-codi-back>소개 영상 다시 보기</button>", "상태창 · 원장님", "학원장 Lv.1",
         "원장님, 오늘 퀘스트 3개 있어요", "data-codi-say=\"attend\">김민수 출석", "data-codi-say=\"grade\">채점해 줘",
         "data-codi-say=\"tuition\">12월 수강료 안 낸 학생?", "data-codi-player", "data-codi-next hidden>다음 퀘스트",
@@ -42,6 +42,8 @@ class LandingCodiHeroTemplateContractTest {
         "<div class=\"f2r-intro-codi\" aria-hidden=\"true\"><img src=\"/img/agents/codi/idle-loop.webp\"");
     assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd>93~97<small>%</small></dd>", "<dd>5<small>분</small></dd>");
     assertThat(html).doesNotContain("예시");
+    // 2026-12-05 원장 지시: 예전 F2R 영상(gate/codi·promo)은 홈에서 뺀다 — 세계관 영상과 코디 설명 쇼츠만
+    assertThat(html).doesNotContain("/video/gate/codi", "/video/gate/promo", ",codi,promo");
   }
 
   @Test

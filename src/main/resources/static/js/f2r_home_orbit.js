@@ -52,6 +52,16 @@
   function nextOf(n, count) { var nx = QUESTS[n].nx; return QUESTS[nx] && nx <= (count || 99) && nx !== n ? nx : 1; }
 
   /** 노드 크기: 기본(휴대폰 46 · PC 64)에서 자리끼리 겹치지 않게 줄인다 */
+  /** 카드 안 영상을 모두 멈추고 소리를 끈다(다른 편으로 넘어갈 때) */
+  function stopVideos(card) {
+    Array.prototype.forEach.call(card.querySelectorAll('video'), function (v) {
+      if (v.pause) v.pause();
+      v.muted = true;
+    });
+    var b = card.querySelector('[data-short-sound]');
+    if (b) { b.setAttribute('aria-pressed', 'false'); b.textContent = '소리 켜기'; }
+  }
+
   function nodeSize(W, slots) { return Math.round(Math.min(W < 520 ? 46 : 64, 2 * Math.PI * W * 0.41 / slots * 0.82)); }
 
   function el(doc, tag, cls, text) {
@@ -144,6 +154,8 @@
 
     function place(card) {
       if (shown === card) return;
+      // 이전 편은 제자리로 돌려보내면서 멈춘다 — DOM을 옮기기만 하면 재생·소리가 계속된다(2026-12-04 원장 제보 버그)
+      if (shown) stopVideos(shown);
       if (shown && homeMark) homeMark.parentNode.insertBefore(shown, homeMark.nextSibling);
       if (homeMark && homeMark.parentNode) homeMark.parentNode.removeChild(homeMark);
       homeMark = null; shown = null;
@@ -291,7 +303,7 @@
     return { pick: pick, showTech: showTech, state: function () { return { sel: sel, tech: tech, target: target, shown: shown }; } };
   }
 
-  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SCHOOL: SCHOOL, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, nodeSize: nodeSize, init: init };
+  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SCHOOL: SCHOOL, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, nodeSize: nodeSize, stopVideos: stopVideos, init: init };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });
