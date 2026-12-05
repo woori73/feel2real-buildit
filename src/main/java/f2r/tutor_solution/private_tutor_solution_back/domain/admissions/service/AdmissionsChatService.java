@@ -558,6 +558,9 @@ public class AdmissionsChatService {
             // 질문이 가리킨 대학의 이름·줄임말("부산교대", "포스텍")은 주제어가 아니다. 근거 제목은 정식명이라 줄임말이 들어 있지 않아
             // "부산교대 2028 정시"처럼 대학 이름 말고 주제어가 없는 질문이 근거 없음으로 막혔다(2026-12-04).
             if (universities != null && universities.stream().anyMatch(u -> AdmissionsQueryParser.mentionsUniversity(k, u))) continue;
+            // 대학을 말한 질문의 "글로벌캠퍼스"·"메디컬캠퍼스" 같은 캠퍼스 이름도 주제어가 아니다. 근거 본문에 캠퍼스 이름이 없어
+            // "가천대 글로벌캠퍼스 2028 수시"가 근거 없음으로 막혔다(2026-12-05).
+            if (universities != null && !universities.isEmpty() && (k.endsWith("캠퍼스") || k.endsWith("캠"))) continue;
             String t = QUESTION_ENDING.matcher(k).replaceAll("");
             if (t.length() >= 2 && !GENERIC_TOPIC.contains(t)) topic.add(t);
         }
