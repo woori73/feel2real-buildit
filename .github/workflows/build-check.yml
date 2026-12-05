@@ -587,6 +587,7 @@ jobs:
         with:
           name: build-test-report
           path: |
+            build/reports/exam-typeset
             build/reports/tests/test
             build/reports/naesin-browser-failure
           if-no-files-found: ignore

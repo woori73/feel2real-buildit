@@ -15,6 +15,7 @@ import org.w3c.dom.*;
 
 /** Fill the replaceable two-column HWPX form. All content is inserted as XML text nodes. */
 public final class ExamSheetHwpx {
+  private static final int ANSWER_LEFT_MARGIN = 1000; // 10 pt, applies to wrapped lines as well.
   private static final String HP = "http://www.hancom.co.kr/hwpml/2011/paragraph";
   private static final String SECTION = "Contents/section0.xml",
       HEADER = "Contents/header.xml",
@@ -39,9 +40,11 @@ public final class ExamSheetHwpx {
     manifest = xml(parts.get(MANIFEST));
     body = section.getDocumentElement();
     picture = first(body, "pic");
-    keep = style("paraPr", true);
-    last = style("paraPr", false);
-    underline = style("charPr", false);
+    keep = protectedParagraph(true).getAttribute("id");
+    last = protectedParagraph(false).getAttribute("id");
+    var markedText = copyProperty("charPr");
+    first(markedText, "underline").setAttribute("type", "BOTTOM");
+    underline = markedText.getAttribute("id");
   }
 
   public static byte[] render(
@@ -69,13 +72,16 @@ public final class ExamSheetHwpx {
     for (int i = 0; i < texts.getLength(); i++) {
       var t = (Element) texts.item(i);
       switch (t.getTextContent()) {
-        case "{{course}}" -> t.setTextContent(heading.course());
-        case "{{examName}}" -> t.setTextContent(heading.title(exam.title()));
+        case "{{course}}" -> replaceHeading(t, heading.course());
+        case "{{examName}}" -> replaceHeading(t, heading.title(exam.title()));
         case "{{body}}" -> anchor = t.getParentNode().getParentNode();
       }
     }
     if (anchor == null || anchor.getParentNode() != body)
       throw new IllegalStateException("본문 자리 {{body}}가 필요합니다.");
+    String answerTab = rightEdgeTab(anchor);
+    String answerKeep = answerStyle(answerTab, true);
+    String answerLast = answerStyle(answerTab, false);
     int previous = 0;
     for (int i = 0; i < exam.questions().size(); i++) {
       var q = exam.questions().get(i);
@@ -93,17 +99,72 @@ public final class ExamSheetHwpx {
       text.addAll(ExamPdfLayout.printedChoices(q));
       appendContent(p, String.join("\n", text), exam.images());
       for (int n = 0; n < print.answerLines(); n++) {
-        Element space =
-            child(
-                run(
-                    paragraph(anchor, false, n + 1 == print.answerLines() ? last : keep),
-                    underline),
-                "t");
-        space.setTextContent("\u00a0".repeat(34));
+        Element answer =
+            paragraph(anchor, false, n + 1 == print.answerLines() ? answerLast : answerKeep);
+        Element textRun = child(run(answer, "0"), "t");
+        Element tab = child(textRun, "tab");
+        tab.setAttribute("type", "RIGHT");
+        tab.setAttribute("leader", "SOLID");
+        textRun.appendChild(section.createTextNode(" ."));
       }
       previous = 2 * (block.lastPage() - 1) + block.lastColumn();
     }
     body.removeChild(anchor);
+  }
+
+  // A Hangul-saved form can cache line lengths in the edited cell and the outer table paragraph.
+  static void replaceHeading(Element text, String value) {
+    text.setTextContent(value);
+    for (Node parent = text.getParentNode();
+        parent instanceof Element p;
+        parent = parent.getParentNode()) {
+      if (!HP.equals(p.getNamespaceURI()) || !"p".equals(p.getLocalName())) continue;
+      for (Node n = p.getFirstChild(); n != null; ) {
+        Node next = n.getNextSibling();
+        if (HP.equals(n.getNamespaceURI()) && "linesegarray".equals(n.getLocalName()))
+          p.removeChild(n);
+        n = next;
+      }
+    }
+  }
+
+  private String rightEdgeTab(Node anchor) {
+    Node boundary = anchor.getPreviousSibling();
+    while (boundary != null && !(boundary instanceof Element))
+      boundary = boundary.getPreviousSibling();
+    Element columns = boundary instanceof Element p ? first(p, "colPr") : null;
+    if (columns == null || !"2".equals(columns.getAttribute("colCount")))
+      throw new IllegalStateException("본문 자리 바로 앞 문단에 2단 설정이 필요합니다.");
+    Element page = first(body, "pagePr"), margin = first(page, "margin");
+    int usable =
+        Integer.parseInt(page.getAttribute("width"))
+            - Integer.parseInt(margin.getAttribute("left"))
+            - Integer.parseInt(margin.getAttribute("right"))
+            - Integer.parseInt(margin.getAttribute("gutter"));
+    int columnWidth = (usable - Integer.parseInt(columns.getAttribute("sameGap"))) / 2;
+    Element tab = copyProperty("tabPr");
+    while (tab.hasChildNodes()) tab.removeChild(tab.getFirstChild());
+    tab.setAttribute("autoTabLeft", "0");
+    tab.setAttribute("autoTabRight", "0");
+    var stop = header.createElementNS(tab.getNamespaceURI(), "hh:tabItem");
+    stop.setAttribute("pos", Integer.toString(columnWidth));
+    stop.setAttribute("type", "RIGHT");
+    stop.setAttribute("leader", "SOLID");
+    tab.appendChild(stop);
+    return tab.getAttribute("id");
+  }
+
+  private String answerStyle(String tab, boolean withNext) {
+    var style = protectedParagraph(withNext);
+    style.setAttribute("tabPrIDRef", tab);
+    // Apply to both the HWPUNIT case and its fallback in the template.
+    var margins = style.getElementsByTagNameNS("*", "left");
+    for (int i = 0; i < margins.getLength(); i++) {
+      var left = (Element) margins.item(i);
+      left.setAttribute("value", String.valueOf(ANSWER_LEFT_MARGIN));
+      left.setAttribute("unit", "HWPUNIT");
+    }
+    return style.getAttribute("id");
   }
 
   private Element paragraph(Node anchor, boolean columnBreak, String paraStyle) {
@@ -183,7 +244,15 @@ public final class ExamSheetHwpx {
   }
 
   /** Derive protected paragraph and underlined character properties from this particular form. */
-  private String style(String type, boolean withNext) {
+  private Element protectedParagraph(boolean withNext) {
+    var style = copyProperty("paraPr");
+    var wrap = first(style, "breakSetting");
+    wrap.setAttribute("keepLines", "1");
+    wrap.setAttribute("keepWithNext", withNext ? "1" : "0");
+    return style;
+  }
+
+  private Element copyProperty(String type) {
     var original = first(header.getDocumentElement(), type);
     var list = (Element) original.getParentNode();
     var props = list.getElementsByTagNameNS(original.getNamespaceURI(), type);
@@ -193,15 +262,9 @@ public final class ExamSheetHwpx {
     String id = String.valueOf(max + 1);
     var copy = (Element) original.cloneNode(true);
     copy.setAttribute("id", id);
-    if (type.equals("charPr")) first(copy, "underline").setAttribute("type", "BOTTOM");
-    else {
-      var wrap = first(copy, "breakSetting");
-      wrap.setAttribute("keepLines", "1");
-      wrap.setAttribute("keepWithNext", withNext ? "1" : "0");
-    }
     list.appendChild(copy);
     list.setAttribute("itemCnt", String.valueOf(props.getLength()));
-    return id;
+    return copy;
   }
 
   private static Element run(Element p, String style) {

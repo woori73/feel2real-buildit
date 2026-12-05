@@ -29,7 +29,8 @@ class ExamSheetHwpxTest {
       throws Exception {
     var exam = ExamSheetPdfTest.exam(6, 29);
     var print = Map.of(2, new ExamSheetPdf.Print("공통 <u>지문</u> & 확인", 3));
-    var layout = ExamSheetPdf.render(exam, ExamSheetPdfTest.HEADER, print).paper();
+    var sheets = ExamSheetPdf.render(exam, ExamSheetPdfTest.HEADER, print);
+    var layout = sheets.paper();
     byte[] bytes = ExamSheetHwpx.render(exam, ExamSheetPdfTest.HEADER, print, layout.blocks());
     Map<String, byte[]> entries = new HashMap<>();
     try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
@@ -56,7 +57,73 @@ class ExamSheetHwpxTest {
     assertThat(count(section, "//*[local-name()='autoNum'][@numType='PAGE']")).isPositive();
     assertThat(count(header, "//*[@keepWithNext='1'][@keepLines='1']")).isPositive();
     assertThat(count(header, "//*[local-name()='underline'][@type='BOTTOM']")).isPositive();
-    assertThat(count(section, "/*/*[local-name()='p'][contains(.,'\u00a0\u00a0')]")).isEqualTo(3);
+    var xpath = XPathFactory.newInstance().newXPath();
+    String answerParagraphs = "/*/*[local-name()='p'][.//*[local-name()='tab']]";
+    assertThat(count(section, answerParagraphs)).isEqualTo(3);
+    assertThat(count(section, answerParagraphs + "[.=' .']")).isEqualTo(3);
+    assertThat(
+            count(
+                section,
+                answerParagraphs + "//*[local-name()='tab'][@type='RIGHT' and @leader='SOLID']"))
+        .isEqualTo(3);
+    assertThat(count(section, answerParagraphs + "/*[local-name()='run'][@charPrIDRef!='0']"))
+        .isZero();
+    for (int i = 1; i <= 3; i++) {
+      String id = xpath.evaluate("(" + answerParagraphs + ")[" + i + "]/@paraPrIDRef", section);
+      String style = "//*[local-name()='paraPr'][@id='" + id + "']";
+      assertThat(count(header, style + "//*[local-name()='left'][number(@value)>0]")).isPositive();
+      String tab = xpath.evaluate(style + "/@tabPrIDRef", header);
+      assertThat(
+              count(
+                  header,
+                  "//*[local-name()='tabPr'][@id='"
+                      + tab
+                      + "']/*[@type='RIGHT' and @leader='SOLID' and @pos='24464']"))
+          .isOne();
+    }
+    assertThat(count(section, "/*/*[1]//*[local-name()='colPr'][@colCount='1']")).isOne();
+    String firstQuestion = "/*/*[local-name()='p'][contains(.,'창작 발문')][1]";
+    assertThat(
+            count(
+                section,
+                firstQuestion + "/preceding-sibling::*[1]//*[local-name()='colPr'][@colCount='2']"))
+        .isOne();
+    assertThat(
+            count(section, "/*/*[contains(.,'창작 발문') or .=' .']//*[local-name()='linesegarray']"))
+        .isZero();
+    for (var block : layout.blocks()) {
+      String question = "/*/*[local-name()='p'][contains(.,'창작 발문 " + block.number() + "')]";
+      String br = xpath.evaluate(question + "/@columnBreak", section);
+      var prev = block.number() == 1 ? null : layout.blocks().get(block.number() - 2);
+      boolean moved =
+          prev != null
+              && (block.firstColumn() != prev.lastColumn() || block.firstPage() != prev.lastPage());
+      assertThat(br).isEqualTo(moved ? "1" : "0");
+    }
+    // The director can open this synthetic fixture in Hangul from the CI test-report artifact.
+    var samples = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/reports/exam-typeset"));
+    java.nio.file.Files.write(samples.resolve("exam.hwpx"), bytes);
+    java.nio.file.Files.write(samples.resolve("exam.pdf"), layout.pdf());
+    java.nio.file.Files.write(samples.resolve("answers.pdf"), sheets.key().pdf());
+  }
+
+  @Test
+  void givenCachedTemplateParagraphs_whenReplacingCellText_thenDropCellAndTableLineSegmentsOnly()
+      throws Exception {
+    var doc =
+        xml(
+            """
+<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+  <hp:p><hp:run><hp:tbl><hp:p><hp:run><hp:t>{{course}}</hp:t></hp:run><hp:linesegarray/></hp:p></hp:tbl></hp:run><hp:linesegarray/></hp:p>
+  <hp:p><hp:linesegarray/></hp:p>
+</hs:sec>
+"""
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    ExamSheetHwpx.replaceHeading(
+        (org.w3c.dom.Element) doc.getElementsByTagNameNS("*", "t").item(0), "국어");
+    assertThat(count(doc, "/*/*[1]//*[local-name()='linesegarray']")).isZero();
+    assertThat(count(doc, "/*/*[2]/*[local-name()='linesegarray']")).isOne();
+    assertThat(doc.getDocumentElement().getTextContent()).contains("국어");
   }
 
   @Test
