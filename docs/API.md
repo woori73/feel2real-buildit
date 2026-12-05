@@ -5924,9 +5924,9 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
-`GET /codi`는 현재 원장의 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
+`GET /codi`는 현재 원장(TUTOR·ADMIN)의 기본 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
 
-`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.
+`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. ADMIN의 기본 학원은 서버의 소유자 연결로 결정한다. 앱에서는 연결된 사업체만 조회·처리하며, 소유 학원이 없거나 목록 밖이면 사용할 수 없다. 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.

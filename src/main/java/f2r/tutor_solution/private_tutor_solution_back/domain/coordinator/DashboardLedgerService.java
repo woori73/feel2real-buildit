@@ -116,7 +116,7 @@ public class DashboardLedgerService {
     requireOwner(p, academy);
     requireWrites();
     String businessName = access.requireAllowedBusiness(p, business).getName();
-    var target = identities.requireCurrentSelection(business, student, studentRef, "TUTOR".equals(p.role()));
+    var target = identities.requireCurrentSelection(business, student, studentRef, p.requiresLinkedStudent());
     LocalDate today = LocalDate.now(KstTime.ZONE);
     YearMonth targetMonth = month(month, today);
     var payment = payments.findByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(
@@ -159,7 +159,7 @@ public class DashboardLedgerService {
     access.requireAllowedBusiness(p, plan.business);
     // Serialize app approvals for the same student, including approvals from different accounts.
     students.findLockedByStudentId(plan.student).orElseThrow(() -> conflict("학생을 다시 확인해 주세요."));
-    identities.requireCurrentSelection(plan.business, plan.student, plan.studentRef, "TUTOR".equals(p.role()));
+    identities.requireCurrentSelection(plan.business, plan.student, plan.studentRef, p.requiresLinkedStudent());
     if (alreadyRecorded(plan.business, plan.requestKey, plan.draft.kind())) return new Receipt(true);
     if (plan.action == Action.BILL) {
       if (payments.existsByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(

@@ -123,7 +123,21 @@ public class JwtTokenProvider {
   }
 
   /** 필터/컨트롤러가 공유하는 인증 주체. SecurityContext의 principal로 들어간다. */
-  public record AuthenticatedPrincipal(Long userId, String loginId, String role, String credentialStamp) {
+  public record AuthenticatedPrincipal(Long userId, String loginId, String role, String credentialStamp,
+      @com.fasterxml.jackson.annotation.JsonIgnore Long codiAcademyId) {
+    public AuthenticatedPrincipal(Long userId, String loginId, String role, String credentialStamp) {
+      this(userId, loginId, role, credentialStamp, null);
+    }
+
+    /** Server-selected restriction for the app request only. Never sourced from a JWT or request body. */
+    public AuthenticatedPrincipal forCodiAcademy(long academyId) {
+      return new AuthenticatedPrincipal(userId, loginId, role, credentialStamp, academyId);
+    }
+
+    public boolean requiresLinkedStudent() {
+      return codiAcademyId != null || "TUTOR".equals(role);
+    }
+
     public AuthenticatedPrincipal(Long userId, String loginId, String role) {
       this(userId, loginId, role, null);
     }

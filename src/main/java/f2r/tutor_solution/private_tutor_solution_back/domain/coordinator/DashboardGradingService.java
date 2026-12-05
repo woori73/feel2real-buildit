@@ -125,6 +125,6 @@ public class DashboardGradingService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "현재 학원에서 채점 기록을 사용할 수 없습니다.");
     }
     access.requireAllowedBusiness(p, business);
-    return identities.requireCurrentSelection(business, student, studentRef, "TUTOR".equals(p.role()));
+    return identities.requireCurrentSelection(business, student, studentRef, p.requiresLinkedStudent());
   }
 }

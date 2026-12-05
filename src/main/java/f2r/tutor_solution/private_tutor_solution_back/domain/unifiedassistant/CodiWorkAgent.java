@@ -116,7 +116,9 @@ public class CodiWorkAgent {
     return sendInAcademy(principal, notices.ownerAcademyId(principal), request, photos);
   }
 
-  Answer sendInAcademy(AuthenticatedPrincipal principal, Long academy, Request request, CodiGradingPhotos photos) {
+  Answer sendInAcademy(AuthenticatedPrincipal actor, Long academy, Request request, CodiGradingPhotos photos) {
+    AuthenticatedPrincipal principal = "ADMIN".equals(actor.role()) && academy != null
+        ? actor.forCodiAcademy(academy) : actor;
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000

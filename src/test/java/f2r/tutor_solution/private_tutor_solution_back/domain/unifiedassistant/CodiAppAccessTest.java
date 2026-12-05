@@ -22,13 +22,25 @@ class CodiAppAccessTest {
     var admin = new AuthenticatedPrincipal(2L, "admin", "ADMIN");
     // when / then
     assertThat(new CodiAppPageController(closed).page(tutor, new MockHttpServletResponse())).isEqualTo("codi_start");
-    assertThat(new CodiAppPageController(access).page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
+    assertThat(new CodiAppPageController(closed).page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
     verifyNoInteractions(owners);
+  }
+
+  @Test void givenAdminWithListedDefaultAcademy_whenEnteringOrSubmitting_thenOnlyOwnedDefaultPasses() {
+    // given
+    var admin = new AuthenticatedPrincipal(2L, "admin", "ADMIN");
+    when(owners.appOwnerAcademyId(admin)).thenReturn(12L, 12L, 77L, null);
+    var page = new CodiAppPageController(access);
+    // when / then
+    assertThat(page.page(admin, new MockHttpServletResponse())).isEqualTo("codi_chat");
+    assertThat(access.requireAcademy(admin)).isEqualTo(12L);
+    assertThatThrownBy(() -> access.requireAcademy(admin)).isInstanceOf(CodiAppAccess.NotReady.class);
+    assertThat(page.page(admin, new MockHttpServletResponse())).isEqualTo("codi_start");
   }
 
   @Test void givenOwnerMovesOutsideList_whenSendingAgain_thenAccessRevoked() {
     // given
-    when(owners.ownerAcademyId(tutor)).thenReturn(24L, 24L, 30L);
+    when(owners.appOwnerAcademyId(tutor)).thenReturn(24L, 24L, 30L);
     var response = new MockHttpServletResponse();
     // when / then
     assertThat(new CodiAppPageController(access).page(tutor, response)).isEqualTo("codi_chat");
@@ -40,7 +52,7 @@ class CodiAppAccessTest {
 
   @Test void givenNonOwnerOrMissingAcademy_whenOpeningApp_thenOriginalStart() {
     // given
-    when(owners.ownerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
+    when(owners.appOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
         .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
     var page = new CodiAppPageController(access);
     // when / then

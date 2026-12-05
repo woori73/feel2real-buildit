@@ -22,9 +22,9 @@ class CodiAppAccess {
   }
 
   Long enabledAcademy(AuthenticatedPrincipal principal) {
-    if (academyIds.isEmpty() || principal == null || !"TUTOR".equals(principal.role())) return null;
+    if (academyIds.isEmpty() || principal == null || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
     try {
-      Long id = owners.ownerAcademyId(principal);
+      Long id = owners.appOwnerAcademyId(principal);
       return id != null && academyIds.contains(id) ? id : null;
     } catch (ResponseStatusException e) {
       if (e.getStatusCode() == HttpStatus.FORBIDDEN || e.getStatusCode() == HttpStatus.NOT_FOUND) return null;

@@ -97,11 +97,18 @@ public class EasyTutorAccessService {
   }
 
   private boolean isAdmin(JwtTokenProvider.AuthenticatedPrincipal principal) {
-    return principal != null && "ADMIN".equals(principal.role());
+    return principal != null && principal.codiAcademyId() == null && "ADMIN".equals(principal.role());
   }
 
   private Academy requireOwnedAcademy(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
+    if (principal != null && principal.codiAcademyId() != null) {
+      var owned = academyRepository.findByTutor_UserId(principal.userId())
+          .filter(a -> principal.codiAcademyId().equals(a.getAcademyId()))
+          .orElseThrow(() -> new AccessDeniedException("코디 업무 학원에 대한 권한이 없습니다."));
+      authResolver.verifyOwnsAcademyForBuilder(owned);
+      return owned;
+    }
     authResolver.requireTutor(principal);
     Academy academy = academyRepository.findByTutor_UserId(principal.userId())
         .orElseThrow(() -> new AccessDeniedException("연결된 Academy가 없습니다."));
