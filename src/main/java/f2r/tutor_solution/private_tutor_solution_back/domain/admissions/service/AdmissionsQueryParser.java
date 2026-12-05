@@ -324,7 +324,14 @@ public final class AdmissionsQueryParser {
             Map.entry("한국기술교육대학교", List.of("한기대", "코리아텍", "KOREATECH")),
             Map.entry("부산외국어대학교", List.of("부산외대")),
             Map.entry("광주여자대학교", List.of("광주여대")),
-            Map.entry("차의과학대학교", List.of("차의과대")));
+            Map.entry("차의과학대학교", List.of("차의과대")),
+            // 2026-12-05 묶음 Y~ZB 줄임말
+            Map.entry("서울신학대학교", List.of("서울신대")),
+            Map.entry("한국성서대학교", List.of("성서대")),
+            Map.entry("추계예술대학교", List.of("추계예대")),
+            Map.entry("가톨릭꽃동네대학교", List.of("꽃동네대")),
+            Map.entry("대구예술대학교", List.of("대구예대")),
+            Map.entry("예원예술대학교", List.of("예원예대")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")
