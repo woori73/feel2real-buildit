@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneStore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyPaymentResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyStudentDetailResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyStudentRequest;
@@ -24,6 +25,8 @@ public class EasyStudentService {
 
   private final EasyStudentRepository studentRepository;
   private final EasyTuitionPaymentRepository paymentRepository;
+
+  private final ParentPhoneStore phones;
 
   public List<EasyStudentResponse> list() {
     return studentRepository.findAllByOrderByNameAsc().stream()
@@ -51,26 +54,29 @@ public class EasyStudentService {
         .school(request.school())
         .grade(request.grade() == null ? Byte.valueOf((byte) 0) : request.grade())
         .phone(request.phone())
-        .parentPhone(request.parentPhone())
         .status(parseStatus(request.status()))
         .enrolledOn(request.enrolledOn())
         .memo(request.memo())
         .build();
-    return withTotals(studentRepository.save(student));
+    student = studentRepository.save(student);
+    phones.applyAdmin(student, request.parentPhone());
+    return withTotals(student);
   }
 
   @Transactional
   public EasyStudentResponse update(Long studentId, EasyStudentRequest request) {
-    EasyStudent student = requireStudent(studentId);
+    EasyStudent student = studentRepository.findLockedByStudentId(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
     student.update(
         requireName(request.name()),
         request.school(),
         request.grade() == null ? Byte.valueOf((byte) 0) : request.grade(),
         request.phone(),
-        request.parentPhone(),
         parseStatus(request.status()),
         request.enrolledOn(),
         request.memo());
+    // Another writer may have stored a number since a coordinator draft loaded this entity.
+    if (student.getStatus() == EasyStudentStatus.WITHDRAWN) studentRepository.eraseWithdrawnPhone(studentId);
+    phones.applyAdmin(student, request.parentPhone());
     return withTotals(student);
   }
 

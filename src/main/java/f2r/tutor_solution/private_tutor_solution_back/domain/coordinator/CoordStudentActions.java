@@ -209,7 +209,7 @@ public class CoordStudentActions implements CoordActions {
             plan.has("name") ? plan.get("name").asText() : s.getName(),
             plan.has("school") ? str(plan, "school") : s.getSchool(),
             plan.has("grade") ? (plan.hasNonNull("grade") ? (byte) plan.get("grade").asInt() : null) : s.getGrade(),
-            s.getPhone(), s.getParentPhone(),
+            s.getPhone(), null,
             plan.has("status") ? plan.get("status").asText() : s.getStatus().name(),
             s.getEnrolledOn(),
             plan.has("memo") ? str(plan, "memo") : s.getMemo()));
@@ -258,7 +258,7 @@ public class CoordStudentActions implements CoordActions {
         EasyStudent s = students.findById(result.get("studentId").asLong())
             .orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
         studentService.update(s.getStudentId(), new EasyStudentRequest(s.getName(), s.getSchool(), s.getGrade(),
-            s.getPhone(), s.getParentPhone(), "WITHDRAWN", s.getEnrolledOn(),
+            s.getPhone(), null, "WITHDRAWN", s.getEnrolledOn(),
             ((s.getMemo() == null || s.getMemo().isBlank()) ? "" : s.getMemo() + " ") + "(AI 등록 취소)"));
       }
       case STUDENT_UPDATE, STUDENT_FEE -> {
@@ -272,7 +272,7 @@ public class CoordStudentActions implements CoordActions {
         JsonNode b = result.get("before");
         if (plan.has("monthlyFee")) s.changeMonthlyFee(b.hasNonNull("monthlyFee") ? b.get("monthlyFee").longValue() : null);
         studentService.update(s.getStudentId(), new EasyStudentRequest(b.get("name").asText(), str(b, "school"),
-            b.hasNonNull("grade") ? (byte) b.get("grade").asInt() : null, s.getPhone(), s.getParentPhone(),
+            b.hasNonNull("grade") ? (byte) b.get("grade").asInt() : null, s.getPhone(), null,
             b.get("status").asText(), s.getEnrolledOn(), str(b, "memo")));
       }
       case CLASS_CREATE -> {

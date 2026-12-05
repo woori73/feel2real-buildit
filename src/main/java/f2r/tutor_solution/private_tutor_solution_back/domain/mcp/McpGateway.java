@@ -1116,6 +1116,16 @@ public class McpGateway {
     }
   }
 
+  private static final java.util.regex.Pattern STUDENT_MOBILE =
+      java.util.regex.Pattern.compile("(?<![0-9])(?:0|[+]82[- .]?)1[016789][- .]?[0-9]{3,4}[- .]?[0-9]{4}(?![0-9])");
+
+  private static void rejectContactInStudentText(JsonNode row) {
+    for (String field : List.of("name", "memo", "school", "className")) {
+      if (STUDENT_MOBILE.matcher(row.path(field).asText("")).find())
+        throw McpOAuth.error(400, "학부모 번호는 F2R 화면에서 입력해 주세요.");
+    }
+  }
+
   private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
     var definition =
         tools().stream()
@@ -1147,6 +1157,8 @@ public class McpGateway {
               if (value.isTextual() && value.asText().length() > maximum)
                 throw McpOAuth.error(400, "argument_too_long");
             });
+    if ("f2r_student_change".equals(name)) rejectContactInStudentText(args);
+    if ("f2r_student_import".equals(name)) args.path("rows").forEach(McpGateway::rejectContactInStudentText);
     if (TESTPREP_OVERVIEW.equals(name)) {
       if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
       rate.check("testprep:" + identity.grantId(), 30);

@@ -24,6 +24,22 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenStudentTools_whenListingSchemasOrSubmittingPhone_thenNoContactFieldOrEcho() {
+    var gateway=new McpGateway(null,oauth("coord:draft"),null,null,null,null,null);
+    var who=new McpOAuth.Identity("g",new AuthenticatedPrincipal(1L,"owner","ADMIN"),Set.of(McpOAuth.COORD_DRAFT));
+    var json=JsonMapper.builder().build();
+    for (var name : List.of("f2r_student_change","f2r_student_import")) {
+      var schema=json.valueToTree(gateway.tools(who).stream().filter(t->name.equals(t.get("name"))).findFirst().orElseThrow().get("inputSchema"));
+      assertThat(schema.path("additionalProperties").asBoolean(true)).isFalse();
+      assertThat(schema.toString().toLowerCase()).doesNotContain("phone");
+      var args=json.createObjectNode().put("requestId","test-parent-phone");
+      if(name.endsWith("change")) args.put("action","UPDATE").put("studentId",46).put("memo","010-1234-5678");
+      else args.putArray("rows").addObject().put("name","가상학생").put("memo","010-1234-5678");
+      assertThatThrownBy(()->gateway.execute(who,name,args)).hasMessageContaining("400").hasMessageNotContaining("010-1234-5678");
+    }
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given

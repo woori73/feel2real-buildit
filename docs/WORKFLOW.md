@@ -165,3 +165,7 @@ EC2/systemd, IAM, S3 CORS/lifecycle, ALB 180초 inactivity gate, `/var/tmp` 용�
 
 [PR914 최초 설치 및 운영 안내](operations/pr914/README.md)의 CloudFormation/OIDC 경로를 추가한다.
 `PR914 automated release`의 명시적 workflow_dispatch가 백업·복구 사전검사·운영 공개 UI 검사를 통과한 경우에만 승인 head의 #914를 병합한다. GITHUB_TOKEN 병합으로 push CI가 자동 발화하지 않는 경우를 위해 병합 SHA의 Build Check를 workflow_dispatch로 실행하고 성공을 기다린다. 기존 범용 배포는 그대로 유지하며 이 경로는 Java·DB migration·미디어를 변경하지 않는 승인된 HTML/CSS/JS 3개에만 한정한다. 자세한 설치·복구·증거·미검증 상태는 위 안내를 따른다.
+
+### 학부모 번호 암호화 키 (원장 운영 절차)
+
+원장이 EC2의 보호된 셸에서 난수 32바이트를 생성해 Base64 한 줄을 `PARENT_PHONE_ENCRYPTION_KEY`로 `/etc/f2r/env`에 직접 등록하고 서비스에 반영한다. 값이 터미널·로그·채팅·Git에 남지 않도록 파일에 직접 기록한다. 기존 설정과 키 백업을 확인한 뒤 최초 한 번만 생성한다. 재시작 시 같은 키를 유지한다. 키가 없거나 형식이 틀리면 번호 기능은 503이고 기존 평문 이전은 대기한다.

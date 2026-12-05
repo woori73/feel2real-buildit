@@ -85,7 +85,7 @@
       grade: document.getElementById('fGrade').value === ''
         ? 0 : Number(document.getElementById('fGrade').value),
       phone: document.getElementById('fPhone').value.trim() || null,
-      parentPhone: document.getElementById('fParentPhone').value.trim() || null,
+      parentPhone: document.getElementById('fParentPhone').value.trim(),
       enrolledOn: document.getElementById('fEnrolledOn').value || null,
       memo: document.getElementById('fMemo').value.trim() || null
     };

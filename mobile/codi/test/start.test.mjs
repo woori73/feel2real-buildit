@@ -325,7 +325,7 @@ function setupPage(stored = '[]', state = 'first') {
   const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
   const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
   const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
-    '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
+    '[data-setup-go]', '[data-setup-phones]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
   const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
   const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
   const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
@@ -416,4 +416,15 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+test('given a completed student step when reopened then show its parent phone link only there', () => {
+  const { setup, parts } = setupPage('["students"]');
+  setup.open(3);
+  assert.equal(parts['[data-setup-phones]'].hidden, false);
+  setup.open(4);
+  assert.equal(parts['[data-setup-phones]'].hidden, true);
+  const fresh = setupPage();
+  fresh.setup.open(3);
+  assert.equal(fresh.parts['[data-setup-phones]'].hidden, true);
 });

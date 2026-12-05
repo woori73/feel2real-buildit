@@ -67,6 +67,8 @@ function bindCodiSetup(win, doc, io) {
       `<li class="${done.includes(s.key) ? 'is-done' : ''}${k === now ? ' is-now' : ''}"><i>${done.includes(s.key) ? '✓' : k + 1}</i><span>${s.dot}</span></li>`).join('');
     face.textContent = String(now + 1);
     title.textContent = step.title;
+    const phones = q('[data-setup-phones]');
+    if (phones) phones.hidden = !(step.key === 'students' && done.includes('students'));
     go.textContent = step.go;
     chips.innerHTML = (step.chips || []).map(c => `<li>${c}</li>`).join('');
     status.textContent = '';

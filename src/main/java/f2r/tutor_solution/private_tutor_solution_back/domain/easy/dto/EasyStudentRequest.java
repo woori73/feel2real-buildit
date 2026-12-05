@@ -12,4 +12,5 @@ public record EasyStudentRequest(
     LocalDate enrolledOn,
     String memo
 ) {
+  @Override public String toString() { return "EasyStudentRequest"; }
 }

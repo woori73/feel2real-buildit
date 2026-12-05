@@ -24,7 +24,7 @@ public record EasyStudentResponse(
         student.getSchool(),
         student.getGrade(),
         student.getPhone(),
-        student.getParentPhone(),
+        student.maskedParentPhone(),
         student.getStatus().name(),
         student.getEnrolledOn(),
         student.getMemo(),

@@ -387,7 +387,7 @@ class CoordinatorMySqlTest {
     var json = tools.jackson.databind.json.JsonMapper.builder().build();
     Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().get(0).getBusinessId();
     Long sid = students.save(EasyStudent.builder().name("코디수정학생").school("가짜중").grade((byte) 2)
-        .parentPhone("010-0000-0000").status(EasyStudentStatus.ENROLLED).build()).getStudentId();
+        .status(EasyStudentStatus.ENROLLED).build()).getStudentId();
 
     // when
     Map<String, Object> created = confirm(change("STUDENT", bid, "CREATE", json.createObjectNode().put("name", "코디새학생").put("grade", 1)));

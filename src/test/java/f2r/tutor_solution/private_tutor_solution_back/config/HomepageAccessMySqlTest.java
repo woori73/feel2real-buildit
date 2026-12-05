@@ -297,7 +297,7 @@ class HomepageAccessMySqlTest {
         """, draft, own.academy().getTutor().getUserId(), LocalDateTime.now());
     String bill = TuitionBillTokens.newToken();
     when(billLinks.publicView(eq(bill), any())).thenReturn(Optional.of(new TuitionBillLinkService.PublicBill(
-        "테스트 학원", "가◯다", "2026-12", 30000, 30000, false, "은행", "000", "학원", "1234", LocalDate.now().plusDays(1))));
+        "테스트 학원", "가◯다", "2026-12", 30000, 30000, false, "은행", "000", "학원", "1234", LocalDate.now().plusDays(1),null)));
 
     // when and then
     var share = "/dashboard/parent-notices?draft=" + draft;
