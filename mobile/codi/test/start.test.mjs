@@ -303,3 +303,20 @@ test('given no orbit host when building then leave the card grid alone', () => {
   assert.equal(count, 0);
   assert.equal(classes.size, 0);
 });
+
+test('given a tapped circle when focusing then the player grows from that circle and the video toggles on tap', () => {
+  // given
+  const props = {}, classes = new Set();
+  const video = { controls: true, paused: true, played: 0, play() { this.played++; }, pause() {} };
+  const player = { classList: { add: c => classes.add(c) }, style: { setProperty: (k, v) => { props[k] = v; } }, querySelector: () => video };
+  const doc = { getElementById: () => player, defaultView: { innerWidth: 360, innerHeight: 800 } };
+  const node = { getBoundingClientRect: () => ({ left: 300, top: 100, width: 40, height: 40 }) };
+  // when
+  startPage.focusFrom(doc, node);
+  video.onclick();
+  // then
+  assert.ok(classes.has('is-focus'));
+  assert.deepEqual(props, { '--from-x': '140px', '--from-y': '-280px' });
+  assert.equal(video.controls, false);
+  assert.equal(video.played, 1);
+});

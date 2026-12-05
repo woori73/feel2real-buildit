@@ -166,6 +166,22 @@ function orbitLabel(name) {
   return { 정부지원: '지원', 모의고사: '모의' }[short] || short;
 }
 
+/** Grow the player out of the tapped circle: remember where the circle sits relative to the screen centre. */
+function focusFrom(doc, node) {
+  const player = doc.getElementById('codiPlayer');
+  const win = doc.defaultView;
+  if (!player || !node.getBoundingClientRect || !win) return;
+  const box = node.getBoundingClientRect();
+  player.classList.add('is-focus');
+  player.style.setProperty('--from-x', `${Math.round(box.left + box.width / 2 - win.innerWidth / 2)}px`);
+  player.style.setProperty('--from-y', `${Math.round(box.top + box.height / 2 - win.innerHeight / 2)}px`);
+  const video = player.querySelector('video');
+  if (video) {
+    video.controls = false;
+    video.onclick = () => (video.paused ? video.play?.() : video.pause());
+  }
+}
+
 /** Homepage-style orbit: Codi in the middle, every feature card as a circle on one ring. Tapping a circle taps its card. */
 function buildCodiOrbit(doc) {
   const host = doc.getElementById('codiOrbit');
@@ -183,7 +199,10 @@ function buildCodiOrbit(doc) {
     const poster = card.querySelector('img')?.getAttribute('src');
     if (poster) node.style.setProperty('--poster', `url("${poster}")`);
     node.innerHTML = `<i><span>${orbitLabel(name)}</span></i>`;
-    node.addEventListener('click', () => card.click());
+    node.addEventListener('click', () => {
+      focusFrom(doc, node);
+      card.click();
+    });
     spin.appendChild(node);
   });
   const codi = doc.createElement('img');
@@ -195,5 +214,5 @@ function buildCodiOrbit(doc) {
   return cards.length;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel, focusFrom };
 if (typeof document !== 'undefined') { bindCodiStart(window, document); buildCodiOrbit(document); }

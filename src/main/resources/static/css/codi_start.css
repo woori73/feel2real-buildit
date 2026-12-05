@@ -104,3 +104,15 @@
 .codi-orbit:active .codi-orbit-spin, .codi-orbit:active .codi-orbit-node > i { animation-play-state: paused; }
 @keyframes codi-orbit-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .codi-orbit-spin, .codi-orbit-node > i { animation: none; } }
+
+/* 2026-12-05 원장 지시: 동그라미를 누르면 그 동그라미가 화면 가운데로 커지며 영상이 그 안에서 재생 — 한 가지 일에 집중 */
+.codi-player.is-focus { width: min(92vw, 23rem); padding: 0; background: transparent; justify-items: center; text-align: center; gap: .7rem; overflow: visible; }
+.codi-player.is-focus[open] { animation: codi-focus-in .38s cubic-bezier(.2, .9, .3, 1.15); }
+.codi-player.is-focus::backdrop { background: radial-gradient(circle at 50% 42%, rgb(16 60 50 / 88%), rgb(5 12 9 / 94%)); }
+.codi-player.is-focus video { width: min(80vw, 19rem); height: auto; max-height: none; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: center 30%;
+  border: 4px solid #fff; box-shadow: 0 0 0 8px rgb(63 224 208 / 25%), 0 20px 50px rgb(0 0 0 / 50%); cursor: pointer; }
+.codi-player.is-focus .codi-player-title { font-size: 1.6em; color: #fff; }
+.codi-player.is-focus [data-player-go] { width: 100%; min-height: 54px; font-size: 1.1em; border-radius: 999px; background: #1a7a6a; }
+.codi-player.is-focus .codi-player-close { width: 100%; border-radius: 999px; }
+@keyframes codi-focus-in { from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(.18); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .codi-player.is-focus[open] { animation: none; } }
