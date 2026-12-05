@@ -90,7 +90,7 @@
 | 문제제작·사업계획서 | Claude 대기열 | — | 원장 구독 |
 | 예비(Haiku로 옮긴 뒤) | Muse Spark Standard (`muse-spark-1.3`) | 안 함 | Meta 사용료 |
 
-- Muse Spark **Contributor**(`muse-spark-1.3-contributor`)는 보낸 자료를 Meta가 학습에 쓴다. 원장 12.5 결정으로 Bedrock이 열릴 때까지 코디 앱에도 쓴다. 그래서 아래 가림 규칙을 반드시 지키고, 파일럿 학원에는 「업무 문장이 해외 AI(Meta)에서 처리되고 학습에 쓰일 수 있음」을 개인정보처리방침과 시작 동의에 적는다. Haiku로 옮기면 이 문구를 AWS 처리 위탁으로 바꾼다.
+- Muse Spark **Contributor**(`muse-spark-1.3-contributor`)는 보낸 자료를 Meta가 학습에 쓴다. 원장 12.5 결정으로 Bedrock(Haiku)이 열릴 때까지 **잠깐** 코디 앱에도 쓴다. 이 기간에는 허용 목록(`buildit.codi-app.academy-ids`)을 **F2R 교습소 한 곳**으로 유지하고, 다른 파일럿 학원은 Haiku로 옮긴 뒤 연다(다른 학원 자료가 Meta 학습에 들어가지 않게). 아래 가림 규칙은 그대로 지킨다.
 - 그래도 지킨다: 모델에는 학생 실명·연락처를 보내지 않고 가린 참조(`Student.ref`)만 보낸다. 채점 사진은 이름 없는 학습지만, 이름·수험번호가 보이면 채점을 멈추고 「이름이 보입니다」로 돌려준다. 업로드 안내에 「이름 부분은 빼고 찍어 주세요」.
 - **AWS 확인 결과(12.5)**: Activate Founders 크레딧이 Bedrock의 Anthropic 모델 사용료에 적용(잔액 약 $897, 만료 2028-10-31). 운영 EC2는 서울 리전, 역할 `f2r-ec2-ssm-role`.
   - 서울에서 Haiku·Sonnet 최신은 **Global 추론 프로필**로만 호출된다(처리 위치가 해외 AWS 리전일 수 있음) → 개인정보처리방침에 「AWS(해외 리전 포함)에 처리 위탁」을 추가한다.
