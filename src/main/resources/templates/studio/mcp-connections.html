@@ -6,6 +6,8 @@
     <title>Feel2Real · AI 연결 관리</title>
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css" />
+    <link rel="stylesheet" href="/css/codi_start.css" />
+    <script defer src="/js/codi_guide.js"></script>
     <script src="/js/mcp_connections.js?v=ledger-auto" defer></script>
   </head>
   <body>
@@ -14,16 +16,28 @@
         <p class="eyebrow">FEEL2REAL · CONNECTED AI</p>
         <h1>AI 연결 관리</h1>
         <p>
-          계정별로 승인한 읽기 범위와 만료일입니다. 폐기하면 해당 연결의
-          access·refresh token이 즉시 무효가 됩니다.
+          연결 상태와 다시 연결할 날짜를 확인하세요. 연결을 해제하면 그 앱에서 F2R 업무를 할 수 없습니다.
         </p>
         <a href="/ai-agent-studio">제작 스튜디오</a> · <a href="/">홈</a>
       </section>
       <section class="panel">
-        <h2>Claude에 F2R 코디 연결</h2>
-        <p>Claude의 커넥터 설정에서 맞춤 커넥터를 추가하고 아래 주소를 입력하세요.</p>
-        <p><code th:text="${connectorUrl}">https://feel2real.co.kr/mcp</code></p>
-        <p>코디 업무와 장부 파일 저장에 사용할 범위를 선택한 뒤 대화에서 학생 등록이나 문제제작을 요청하세요.</p>
+        <h2>내 연결 상태</h2>
+        <p th:if="${#lists.isEmpty(connections)}">아직 연결한 앱이 없습니다.</p>
+        <div th:if="${#lists.isEmpty(connections)}">
+          <h3>처음 연결하는 방법</h3>
+          <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
+        </div>
+        <article class="card" th:each="connection : ${connections}"
+                 th:with="state=${connection.displayAt(checkedAt)}">
+          <h3 th:text="${connection.name}"></h3>
+          <strong th:text="${state.label}"></strong>
+          <p th:if="${!state.detail.isEmpty()}" th:text="${state.detail}"></p>
+          <div th:if="${state.reconnect}">
+            <h4>다시 연결 방법</h4>
+            <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
+          </div>
+          <button th:if="${!connection.revoked}" th:attr="data-revoke=${connection.id}">연결 해제</button>
+        </article>
       </section>
       <section class="panel">
         <h2>코디 설정</h2>
@@ -60,23 +74,6 @@
         </div>
       </section>
       <p id="connection-message" role="status"></p>
-      <section class="panel">
-        <article class="card" th:each="connection : ${connections}">
-          <h2 th:text="${connection.name}"></h2>
-          <p th:text="${connection.scopes}"></p>
-          <p>
-            만료 <span th:text="${connection.expires_at}"></span> · 폐기
-            <span th:text="${connection.revoked}"></span>
-          </p>
-          <button
-            th:if="${!connection.revoked}"
-            th:attr="data-revoke=${connection.id}"
-          >
-            연결 폐기
-          </button>
-        </article>
-        <p th:if="${#lists.isEmpty(connections)}">승인한 AI 연결이 없습니다.</p>
-      </section>
     </main>
   </body>
 </html>

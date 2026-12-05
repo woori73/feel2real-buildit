@@ -166,7 +166,8 @@ public class McpOAuthController {
     oauth.enabled();
     if (p == null) return "redirect:/?login=required&returnUrl=%2Fmcp%2Fconnections";
     response.setHeader("Cache-Control", "no-store");
-    model.addAttribute("connections", oauth.connections(p));
+    model.addAttribute("connections", oauth.connectionStatus(p));
+    model.addAttribute("checkedAt", java.time.Instant.now());
     model.addAttribute("connectorUrl", oauth.resource());
     model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
     if (canSetStudentInvite(p)) {
@@ -184,9 +185,9 @@ public class McpOAuthController {
     return "studio/mcp-connections";
   }
 
-  @GetMapping(value = "/api/mcp/connections/active", produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Boolean> activeConnection(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(oauth.hasActiveConnection(p));
+  @GetMapping(value = "/api/mcp/connections", params = "view=status", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<List<McpConnectionStatus>> connectionStatus(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(oauth.connectionStatus(p));
   }
 
   @GetMapping("/api/mcp/connections")

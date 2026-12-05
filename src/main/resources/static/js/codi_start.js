@@ -1,6 +1,5 @@
 'use strict';
 
-const codiConnectorAddress = 'https://feel2real.co.kr/mcp';
 const codiLaunchTargets = {
   android: ['intent://#Intent;package=com.anthropic.claude;end',
     'https://play.google.com/store/apps/details?id=com.anthropic.claude'],
@@ -17,17 +16,23 @@ async function openCodiApp(platform, launcher) {
   if (!(await launcher.openUrl({ url: store })).completed) throw new Error('store_unavailable');
 }
 
+function connectionHistory(rows, now) {
+  if (!Array.isArray(rows)) throw new Error('invalid_status');
+  if (rows.some(row => row.revoked === false && Date.parse(row.expires_at) > now)) return 'active';
+  return rows.length ? 'disconnected' : 'first';
+}
+
 function bindCodiStart(win, doc) {
   const platform = win.Capacitor?.getPlatform?.() ?? 'web';
   const native = platform === 'android' || platform === 'ios';
   const plugins = win.Capacitor?.Plugins;
   const start = doc.getElementById('codiStart');
   const guide = doc.getElementById('codiConnectGuide');
-  const copy = doc.getElementById('codiCopyAddress');
+  const title = doc.getElementById('codiGuideTitle');
+  const intro = doc.getElementById('codiGuideIntro');
   const proceed = doc.getElementById('codiContinue');
   const launchStatus = doc.getElementById('codiLaunchStatus');
   const guideStatus = doc.getElementById('codiGuideStatus');
-  let toastTimer;
   if (!native) proceed.textContent = 'Claude 다운로드 페이지 열기';
 
   function closeGuide() {
@@ -42,25 +47,27 @@ function bindCodiStart(win, doc) {
     launchStatus.textContent = '';
     guideStatus.textContent = '';
     try {
-      if (native) {
-        const controller = new AbortController();
-        const timeout = win.setTimeout(() => controller.abort(), 5000);
-        let connected = false;
-        try {
-          const response = await win.fetch('/api/mcp/connections/active', {
-            headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal
-          });
-          connected = response.ok && (await response.json()) === true;
-        } catch {
-          // The setup guide is still usable without the status service.
-        } finally {
-          win.clearTimeout(timeout);
-        }
-        if (connected) {
-          await openCodiApp(platform, plugins?.AppLauncher);
-          return;
-        }
+      let state;
+      const controller = new AbortController();
+      const timeout = win.setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await win.fetch('/api/mcp/connections?view=status', {
+          headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal
+        });
+        if (response.ok) state = connectionHistory(await response.json(), Date.now());
+      } catch {
+        // Without status the native launcher remains available.
+      } finally {
+        win.clearTimeout(timeout);
       }
+      if (native && (state === 'active' || !state)) {
+        await openCodiApp(platform, plugins?.AppLauncher);
+        return;
+      }
+      title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : 'F2R 코디 연결하기';
+      intro.textContent = state === 'disconnected'
+        ? 'F2R 코디 연결이 끊겼어요. 30일 동안 쓰지 않았거나 비밀번호를 바꾸면 끊깁니다. 아래 순서로 다시 연결해 주세요.'
+        : '처음 한 번, 약 3분이면 됩니다.';
       if (guide.showModal) guide.showModal();
       else {
         guide.setAttribute('open', '');
@@ -70,18 +77,6 @@ function bindCodiStart(win, doc) {
       launchStatus.textContent = '앱을 열 수 없습니다. 코디 앱 버전과 스토어를 확인하세요.';
     } finally {
       start.disabled = false;
-    }
-  });
-
-  copy.addEventListener('click', async () => {
-    win.clearTimeout(toastTimer);
-    try {
-      if (native) await plugins.Clipboard.write({ string: codiConnectorAddress });
-      else await win.navigator.clipboard.writeText(codiConnectorAddress);
-      guideStatus.textContent = '주소를 복사했습니다';
-      toastTimer = win.setTimeout(() => { guideStatus.textContent = ''; }, 2500);
-    } catch {
-      guideStatus.textContent = '위 주소를 길게 눌러 복사하세요.';
     }
   });
 
@@ -102,5 +97,5 @@ function bindCodiStart(win, doc) {
   });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory };
 if (typeof document !== 'undefined') bindCodiStart(window, document);

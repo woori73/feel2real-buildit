@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f9f5">
+  <meta name="robots" content="noindex,nofollow">
+  <title>F2R 코디</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/codi_start.css">
+  <script defer src="/js/codi_guide.js"></script>
+  <script defer src="/js/codi_start.js?v=reconnect"></script>
+</head>
+<body class="codi-entry">
+  <main>
+    <img src="/img/agents/codi/idle.webp?v=matte-2" width="144" height="144" alt="">
+    <h1>F2R 코디</h1>
+    <p>F2R 코디는 Claude 앱 안에서 일합니다.</p>
+    <button type="button" id="codiStart" class="codi-primary">F2R 코디 시작</button>
+    <p id="codiLaunchStatus" role="status"></p>
+    <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
+      <button type="button" id="codiGuideClose" aria-label="연결 안내 닫기">닫기</button>
+      <h2 id="codiGuideTitle">F2R 코디 연결하기</h2>
+      <p id="codiGuideIntro">처음 한 번, 약 3분이면 됩니다.</p>
+      <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
+      <button type="button" id="codiContinue" class="codi-primary">Claude 앱 열기</button>
+      <p id="codiGuideStatus" role="status"></p>
+    </dialog>
+  </main>
+  <footer><a href="/mcp/connections">연결 상태 확인</a><small>F2R 코디 0.4.0</small></footer>
+</body>
+</html>

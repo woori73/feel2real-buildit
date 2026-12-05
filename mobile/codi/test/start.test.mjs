@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import startPage from '../../../src/main/resources/static/js/codi_start.js';
 
+import guidePage from '../../../src/main/resources/static/js/codi_guide.js';
+
 const androidApp = 'intent://#Intent;package=com.anthropic.claude;end';
 const playStore = 'https://play.google.com/store/apps/details?id=com.anthropic.claude';
 const iosApp = 'claude://';
@@ -29,7 +31,7 @@ for (const [platform, app, store] of [['android', androidApp, playStore], ['ios'
 function page(platform, connected) {
   const nodes = {}, launches = [], copies = [], requests = [], timers = new Map();
   const ids = ['codiStart', 'codiConnectGuide', 'codiGuideClose', 'codiCopyAddress', 'codiContinue',
-    'codiLaunchStatus', 'codiGuideStatus'];
+    'codiLaunchStatus', 'codiGuideStatus', 'copyStatus', 'codiGuideTitle', 'codiGuideIntro'];
   for (const id of ids) nodes[id] = {
     open: false, textContent: '', addEventListener(type, callback) { this[type] = callback; },
     showModal() { this.open = true; }, close() { this.open = false; }, focus() { this.focused = true; }
@@ -51,39 +53,43 @@ function page(platform, connected) {
       Clipboard: { write: async ({ string }) => copies.push(string) }
     }
   };
+  const elements = { 'code': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
+    '[data-copy-connector]': nodes.codiCopyAddress };
+  guidePage.bindConnectorCopy(win, { querySelector: selector => elements[selector] });
   startPage.bindCodiStart(win, { getElementById: id => nodes[id] });
   return { nodes, launches, copies, requests, timers, win };
 }
 
 test('given an active grant when starting twice then skip guide and recheck each time', async () => {
   // given
-  const { nodes, launches, requests } = page('android', true);
+  const { nodes, launches, requests } = page('android', [{ revoked: true, expires_at: '2099-01-01' }, { revoked: false, expires_at: '2099-01-01' }]);
   // when
   await nodes.codiStart.click();
   await nodes.codiStart.click();
   // then
   assert.equal(nodes.codiConnectGuide.open, false);
   assert.deepEqual(launches, [androidApp, androidApp]);
-  assert.deepEqual(requests, Array(2).fill('/api/mcp/connections/active'));
+  assert.deepEqual(requests, Array(2).fill('/api/mcp/connections?view=status'));
 });
 
 for (const platform of ['android', 'ios', 'web']) {
   test(`given ${platform} first connection when starting and copying then guide precedes handoff`, async () => {
     // given
-    const { nodes, launches, copies, requests, timers } = page(platform, false);
+    const { nodes, launches, copies, requests, timers } = page(platform, []);
     // when
     await nodes.codiStart.click();
     // then
     assert.equal(nodes.codiConnectGuide.open, true);
     assert.equal(launches.length, 0);
-    assert.equal(requests.length, platform === 'web' ? 0 : 1);
+    assert.equal(nodes.codiGuideTitle.textContent, 'F2R 코디 연결하기');
+    assert.equal(requests.length, 1);
     // when
     await nodes.codiCopyAddress.click();
     // then
     assert.deepEqual(copies, [address]);
-    assert.equal(nodes.codiGuideStatus.textContent, '주소를 복사했습니다');
+    assert.equal(nodes.copyStatus.textContent, '주소를 복사했습니다');
     for (const fn of timers.values()) fn();
-    assert.equal(nodes.codiGuideStatus.textContent, '');
+    assert.equal(nodes.copyStatus.textContent, '');
     // when
     await nodes.codiContinue.click();
     // then
@@ -91,29 +97,49 @@ for (const platform of ['android', 'ios', 'web']) {
   });
 }
 
-test('given unavailable connection status when guide is dismissed then no external app opens', async () => {
+test('given expired and revoked history when starting then offer reconnection before handoff', async () => {
+  // given
+  const { nodes, launches } = page('ios', [{ revoked: false, expires_at: '2000-01-01' },
+    { revoked: true, expires_at: '2099-01-01' }]);
+  // when
+  await nodes.codiStart.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, true);
+  assert.equal(nodes.codiGuideTitle.textContent, '연결이 끊겼어요');
+  assert.match(nodes.codiGuideIntro.textContent, /30일 동안 쓰지 않았거나 비밀번호/);
+  assert.deepEqual(launches, []);
+  nodes.codiGuideClose.click();
+  assert.equal(nodes.codiConnectGuide.open, false);
+  assert.equal(nodes.codiStart.focused, true);
+});
+
+test('given an unavailable status service when starting then open the native app immediately', async () => {
   // given
   const { nodes, launches } = page('ios', new Error());
   // when
   await nodes.codiStart.click();
-  assert.equal(nodes.codiConnectGuide.open, true);
-  nodes.codiGuideClose.click();
   // then
   assert.equal(nodes.codiConnectGuide.open, false);
-  assert.equal(nodes.codiStart.focused, true);
-  assert.deepEqual(launches, []);
+  assert.deepEqual(launches, [iosApp]);
+});
+
+test('given a connection expiring at this instant when classifying then it is disconnected', () => {
+  // given
+  const expiry = '2030-05-01T00:00:00Z';
+  // when / then
+  assert.equal(startPage.connectionHistory([{ revoked: false, expires_at: expiry }], Date.parse(expiry)), 'disconnected');
 });
 
 test('given unavailable native handlers when using guide then failed operations remain retryable', async () => {
   // given
-  const { nodes, win } = page('android', false);
+  const { nodes, win } = page('android', []);
   delete win.Capacitor.Plugins.Clipboard;
   win.Capacitor.Plugins.AppLauncher.openUrl = async () => ({ completed: false });
   // when
   await nodes.codiStart.click();
   await nodes.codiCopyAddress.click();
   // then
-  assert.match(nodes.codiGuideStatus.textContent, /길게 눌러/);
+  assert.match(nodes.copyStatus.textContent, /길게 눌러/);
   // when
   await nodes.codiContinue.click();
   // then

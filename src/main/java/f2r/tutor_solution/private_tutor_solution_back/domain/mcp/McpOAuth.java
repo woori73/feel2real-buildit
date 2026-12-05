@@ -526,12 +526,17 @@ public class McpOAuth {
         hash(token));
   }
 
-  public boolean hasActiveConnection(AuthenticatedPrincipal p) {
+  public List<McpConnectionStatus> connectionStatus(AuthenticatedPrincipal p) {
     if (p == null) throw error(401, "login_required");
-    return Boolean.TRUE.equals(db.queryForObject(
-        "SELECT EXISTS (SELECT 1 FROM mcp_grants WHERE user_id=? AND revoked=FALSE"
-            + " AND expires_at>? AND user_role=? AND credential_stamp=?)",
-        Boolean.class, p.userId(), Timestamp.from(Instant.now()), p.role(), stamps.stampFor(p.userId())));
+    return db.query("""
+        SELECT g.id, c.name, g.created_at, g.expires_at,
+            CASE WHEN g.revoked=FALSE AND g.user_role=u.role AND g.user_role=?
+                AND g.credential_stamp=? THEN FALSE ELSE TRUE END AS disconnected
+        FROM mcp_grants g JOIN mcp_clients c ON c.id=g.client_id JOIN users u ON u.user_id=g.user_id
+        WHERE g.user_id=? ORDER BY g.created_at DESC
+        """, (row, index) -> new McpConnectionStatus(row.getString("id"), row.getString("name"),
+            row.getBoolean("disconnected"), row.getTimestamp("created_at").toInstant(),
+            row.getTimestamp("expires_at").toInstant()), p.role(), stamps.stampFor(p.userId()), p.userId());
   }
 
   public List<Map<String, Object>> connections(AuthenticatedPrincipal p) {
