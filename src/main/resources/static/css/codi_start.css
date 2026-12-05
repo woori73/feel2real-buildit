@@ -116,3 +116,27 @@
 .codi-player.is-focus .codi-player-close { width: 100%; border-radius: 999px; }
 @keyframes codi-focus-in { from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(.18); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .codi-player.is-focus[open] { animation: none; } }
+
+/* 2026-12-05 원장 지시: 「시작하기」 → 한 화면에 한 단계(동그라미 + 짧은 제목 + 버튼 하나). 설명 글 없음. */
+.codi-setup:not([open]) { display: none; }
+.codi-setup[open] { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 1.4rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom));
+  border: 0; display: grid; grid-template-rows: auto 1fr auto auto auto auto auto; justify-items: center; gap: .8rem; background: #0b1418; color: #e8f3ef; text-align: center; }
+.codi-setup-dots { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; width: min(100%, 22rem); }
+.codi-setup-dots li { position: relative; flex: 1; display: grid; justify-items: center; gap: .25rem; font-size: 12px; color: #a9c4bc; }
+.codi-setup-dots li + li::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; background: #2c4a44; z-index: 0; }
+.codi-setup-dots li.is-done + li::before, .codi-setup-dots li.is-done::before { background: #3fe0d0; }
+.codi-setup-dots i { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; background: #13302a; border: 2px solid #2c4a44; }
+.codi-setup-dots .is-done i { background: #1a7a6a; border-color: #3fe0d0; color: #fff; }
+.codi-setup-dots .is-now i { background: #fff; color: #0b1418; border-color: #3fe0d0; box-shadow: 0 0 0 5px rgb(63 224 208 / 25%); }
+.codi-setup-dots .is-now span { color: #fff; font-weight: 800; }
+.codi-setup-face { align-self: center; width: min(52vw, 13rem); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: clamp(4rem, 22vw, 6rem); font-weight: 800;
+  background: radial-gradient(circle at 35% 30%, #2a8f7c, #0f4a40); color: #fff; box-shadow: 0 0 0 10px rgb(63 224 208 / 14%), 0 0 60px rgb(63 224 208 / 30%); animation: codi-focus-in .35s ease-out; }
+.codi-setup h2 { margin: 0; font-size: 1.9em; font-weight: 800; color: #fff; }
+.codi-setup-chips { display: flex; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.codi-setup-chips:empty { display: none; }
+.codi-setup-chips li { padding: .3em .8em; border-radius: 999px; background: rgb(255 255 255 / 12%); font-weight: 700; }
+.codi-setup-chips li + li::before { content: "› "; color: #3fe0d0; }
+.codi-setup [data-setup-go] { width: min(100%, 22rem); min-height: 58px; border-radius: 999px; font-size: 1.15em; background: #1a7a6a; }
+.codi-setup-status { margin: 0; min-height: 1.4em; color: #bfe7cf; }
+.codi-setup-more { display: flex; justify-content: space-between; width: min(100%, 22rem); }
+.codi-setup-more button { border: 0; background: none; color: #a9c4bc; font-weight: 700; padding: .6em .4em; }

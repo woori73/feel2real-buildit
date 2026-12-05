@@ -320,3 +320,100 @@ test('given a tapped circle when focusing then the player grows from that circle
   assert.equal(video.controls, false);
   assert.equal(video.played, 1);
 });
+
+function setupPage(stored = '[]', state = 'first') {
+  const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
+  const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
+  const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
+    '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
+  const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
+  const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
+  const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
+  const io = {
+    copy: async text => { copies.push(text); return true; },
+    connectionState: async () => state,
+    openClaude: async (sentence, url) => calls.push(['claude', sentence, url]),
+    openStore: async () => calls.push(['store']),
+    onReady: () => calls.push(['ready'])
+  };
+  const setup = startPage.bindCodiSetup(win, doc, io);
+  return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
+}
+
+test('given finished steps when finding the next step then return the first unfinished one', () => {
+  // given
+  const done = ['claude', 'connect'];
+  // when
+  const next = startPage.nextSetupStep(done);
+  const all = startPage.nextSetupStep(startPage.SETUP_STEPS.map(s => s.key));
+  // then
+  assert.equal(next, 2);
+  assert.equal(all, startPage.SETUP_STEPS.length);
+});
+
+test('given a new user when opening setup and getting Claude then coming back moves to connect', async () => {
+  // given
+  const { setup, parts, dialog, calls } = setupPage();
+  // when
+  setup.open();
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  // then
+  assert.ok(dialog.open);
+  assert.deepEqual(calls, [['store']]);
+  assert.equal(parts['[data-setup-title]'].textContent, '코디 연결');
+  assert.match(parts['[data-setup-dots]'].innerHTML, /is-done/);
+});
+
+test('given the connect step when returning before the connector is active then stay and retry until active', async () => {
+  // given
+  const { setup, parts, calls, copies, setState } = setupPage('["claude"]');
+  setup.open();
+  // when
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  const stayed = parts['[data-setup-title]'].textContent;
+  await parts['[data-setup-go]'].click();
+  setState('active');
+  await setup.back();
+  // then
+  assert.equal(stayed, '코디 연결');
+  assert.equal(copies[0], 'https://feel2real.co.kr/mcp');
+  assert.deepEqual(calls[0], ['claude', '', 'https://claude.ai/settings/connectors']);
+  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+test('given the last step when Claude gets the sentence and the user returns then setup closes as ready', async () => {
+  // given
+  const { setup, parts, dialog, calls, copies, store } = setupPage('["claude","connect","academy","students"]');
+  setup.open();
+  // when
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  // then
+  assert.equal(copies[0], '통장 거래내역 장부에 넣어 줘');
+  assert.deepEqual(calls, [['claude', '통장 거래내역 장부에 넣어 줘', undefined], ['ready']]);
+  assert.equal(dialog.open, false);
+  assert.ok(setup.ready());
+  assert.equal(JSON.parse(store['codi-setup']).length, 5);
+});
+
+test('given broken saved progress when binding setup then start from the first step', () => {
+  // given
+  const { setup, parts } = setupPage('{not json');
+  // when
+  setup.open();
+  // then
+  assert.equal(parts['[data-setup-title]'].textContent, 'Claude 앱');
+  assert.equal(setup.ready(), false);
+});
+
+test('given an already connected user when the server says active then Claude and connect steps are skipped', () => {
+  // given
+  const { setup, parts } = setupPage();
+  // when
+  setup.connected();
+  setup.open();
+  // then
+  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});

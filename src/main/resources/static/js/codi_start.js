@@ -28,6 +28,99 @@ function connectionHistory(rows, now) {
   return rows.length ? 'disconnected' : 'first';
 }
 
+
+const CODI_ADDRESS = 'https://feel2real.co.kr/mcp';
+// 2026-12-05 원장 지시: 설명 없이 버튼만 누르면 한 단계씩. 한 화면 = 동그라미 하나 + 짧은 제목 + 버튼 하나.
+const SETUP_STEPS = [
+  { key: 'claude', dot: 'Claude', title: 'Claude 앱', go: 'Claude 받기', act: 'store' },
+  { key: 'connect', dot: '연결', title: '코디 연결', go: '주소 복사 · Claude 열기', act: 'connect', chips: ['설정', '커넥터', '붙여넣기'] },
+  { key: 'academy', dot: '학원', title: '학원 확인', go: 'Claude로 확인', say: '우리 학원 세팅 점검해 줘' },
+  { key: 'students', dot: '학생', title: '학생 명단', go: '명단 사진 보내기', say: '출석부 사진으로 학생 명단 등록해 줘' },
+  { key: 'ledger', dot: '장부', title: '통장 장부', go: '거래내역 보내기', say: '통장 거래내역 장부에 넣어 줘' }
+];
+
+/** First step not finished yet; SETUP_STEPS.length when everything is done. */
+function nextSetupStep(done) {
+  const k = SETUP_STEPS.findIndex(step => !done.includes(step.key));
+  return k < 0 ? SETUP_STEPS.length : k;
+}
+
+/**
+ * Step-by-step setup dialog (#codiSetup). io: { openStore, openClaude(sentence, url), copy(text), connectionState() }.
+ * A step counts as done when the user comes back to the app after its button (connect: only when the server says active).
+ */
+function bindCodiSetup(win, doc, io) {
+  const dialog = doc.getElementById('codiSetup');
+  if (!dialog) return null;
+  const q = selector => dialog.querySelector(selector);
+  const dots = q('[data-setup-dots]'), face = q('[data-setup-face]'), title = q('[data-setup-title]');
+  const chips = q('[data-setup-chips]'), go = q('[data-setup-go]'), status = q('[data-setup-status]');
+  let done = [];
+  try { done = JSON.parse(win.localStorage?.getItem('codi-setup') || '[]'); } catch { done = []; }
+  let now = nextSetupStep(done), pending = false;
+  const save = () => { try { win.localStorage?.setItem('codi-setup', JSON.stringify(done)); } catch { /* per-device convenience only */ } };
+  const mark = key => { if (!done.includes(key)) done.push(key); save(); };
+
+  function render() {
+    const step = SETUP_STEPS[now];
+    dots.innerHTML = SETUP_STEPS.map((s, k) =>
+      `<li class="${done.includes(s.key) ? 'is-done' : ''}${k === now ? ' is-now' : ''}"><i>${done.includes(s.key) ? '✓' : k + 1}</i><span>${s.dot}</span></li>`).join('');
+    face.textContent = String(now + 1);
+    title.textContent = step.title;
+    go.textContent = step.go;
+    chips.innerHTML = (step.chips || []).map(c => `<li>${c}</li>`).join('');
+    status.textContent = '';
+  }
+  function finishOrNext() {
+    now = nextSetupStep(done);
+    if (now >= SETUP_STEPS.length) { close(); io.onReady?.(); return; }
+    render();
+  }
+  function open(at) {
+    now = at ?? nextSetupStep(done);
+    if (now >= SETUP_STEPS.length) now = 0;
+    render();
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  }
+  function close() { if (dialog.close) dialog.close(); else dialog.removeAttribute('open'); }
+
+  async function act() {
+    const step = SETUP_STEPS[now];
+    pending = step.key;
+    if (step.act === 'store') return io.openStore();
+    if (step.act === 'connect') {
+      const copied = await io.copy(CODI_ADDRESS);
+      status.textContent = copied ? '주소를 복사했어요.' : CODI_ADDRESS;
+      return io.openClaude('', 'https://claude.ai/settings/connectors');
+    }
+    await io.copy(step.say);
+    return io.openClaude(step.say);
+  }
+  async function back() {
+    if (!pending) return;
+    const key = pending;
+    pending = false;
+    if (key === 'connect' && (await io.connectionState()) !== 'active') {
+      status.textContent = '아직 연결 전이에요. 한 번 더 눌러 주세요.';
+      return;
+    }
+    mark(key);
+    finishOrNext();
+  }
+
+  go.addEventListener('click', act);
+  q('[data-setup-next]').addEventListener('click', () => { mark(SETUP_STEPS[now].key); finishOrNext(); });
+  q('[data-setup-close]').addEventListener('click', close);
+  doc.addEventListener?.('visibilitychange', () => { if (doc.visibilityState === 'visible') back(); });
+  win.addEventListener?.('focus', back);
+
+  return {
+    open, back,
+    ready: () => nextSetupStep(done) >= SETUP_STEPS.length,
+    connected() { mark('claude'); mark('connect'); }
+  };
+}
+
 function bindCodiStart(win, doc) {
   const platform = win.Capacitor?.getPlatform?.() ?? 'web';
   const native = platform === 'android' || platform === 'ios';
@@ -61,25 +154,44 @@ function bindCodiStart(win, doc) {
     }
   }
 
+  async function connectionState() {
+    const controller = new AbortController();
+    const timeout = win.setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await win.fetch('/api/mcp/connections?view=status', {
+        headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal
+      });
+      return response.ok ? connectionHistory(await response.json(), Date.now()) : undefined;
+    } catch {
+      return undefined; // Without status the native launcher remains available.
+    } finally {
+      win.clearTimeout(timeout);
+    }
+  }
+
+  async function openClaude(sentence, webUrl) {
+    if (shell) openFromShell();
+    else if (native) await openCodiApp(platform, plugins?.AppLauncher);
+    else win.location.assign(webUrl || (sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new'));
+  }
+
+  const setup = bindCodiSetup(win, doc, {
+    copy: copySentence,
+    connectionState,
+    openClaude,
+    openStore: () => (shell ? openFromShell() : native ? openCodiApp(platform, plugins?.AppLauncher) : win.location.assign('https://claude.ai/download')),
+    onReady: () => { start.textContent = '코디에게 직접 말하기'; }
+  });
+  if (setup && !setup.ready()) start.textContent = '시작하기';
+
   // One tap: copy the task sentence, then hand over to Claude. Setup appears only when not connected.
   async function run(button, sentence) {
     button.disabled = true;
     launchStatus.textContent = '';
     guideStatus.textContent = '';
     try {
-      let state;
-      const controller = new AbortController();
-      const timeout = win.setTimeout(() => controller.abort(), 5000);
-      try {
-        const response = await win.fetch('/api/mcp/connections?view=status', {
-          headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal
-        });
-        if (response.ok) state = connectionHistory(await response.json(), Date.now());
-      } catch {
-        // Without status the native launcher remains available.
-      } finally {
-        win.clearTimeout(timeout);
-      }
+      const state = await connectionState();
+      if (state === 'active') setup?.connected();
       if (state === 'active' || (!state && (native || shell))) {
         const copied = await copySentence(sentence);
         if (sentence) {
@@ -87,9 +199,11 @@ function bindCodiStart(win, doc) {
             ? `「${sentence}」를 복사했어요. Claude 입력창을 길게 눌러 붙여넣으세요.`
             : `Claude에서 「${sentence}」라고 말해 주세요.`;
         }
-        if (shell) openFromShell();
-        else if (native) await openCodiApp(platform, plugins?.AppLauncher);
-        else win.location.assign(sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new');
+        await openClaude(sentence);
+        return;
+      }
+      if (setup) {
+        setup.open(1);
         return;
       }
       title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : '처음 한 번 연결하기';
@@ -111,7 +225,7 @@ function bindCodiStart(win, doc) {
     }
   }
 
-  start.addEventListener('click', () => run(start, ''));
+  start.addEventListener('click', () => (setup && !setup.ready() ? setup.open() : run(start, '')));
   // Feature cards: watch the homepage short first, then hand the task to Claude in one tap.
   const player = doc.getElementById('codiPlayer');
   let picked = null;
@@ -214,5 +328,5 @@ function buildCodiOrbit(doc) {
   return cards.length;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel, focusFrom };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel, focusFrom, bindCodiSetup, nextSetupStep, SETUP_STEPS };
 if (typeof document !== 'undefined') { bindCodiStart(window, document); buildCodiOrbit(document); }

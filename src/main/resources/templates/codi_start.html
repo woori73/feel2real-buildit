@@ -7,9 +7,9 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_start.css?v=brand">
+  <link rel="stylesheet" href="/css/codi_start.css?v=setup">
   <script defer src="/js/codi_guide.js"></script>
-  <script defer src="/js/codi_start.js?v=orbit"></script>
+  <script defer src="/js/codi_start.js?v=setup"></script>
 </head>
 <body class="codi-entry">
   <main>
@@ -41,6 +41,18 @@
       <p class="codi-player-title"></p>
       <button type="button" class="codi-primary" data-player-go>이 일 코디에게 맡기기</button>
       <button type="button" class="codi-player-close" data-player-close>닫기</button>
+    </dialog>
+    <dialog id="codiSetup" class="codi-setup" aria-label="코디 시작하기">
+      <ol class="codi-setup-dots" data-setup-dots></ol>
+      <div class="codi-setup-face" data-setup-face aria-hidden="true">1</div>
+      <h2 data-setup-title></h2>
+      <ul class="codi-setup-chips" data-setup-chips></ul>
+      <button type="button" class="codi-primary" data-setup-go></button>
+      <p class="codi-setup-status" role="status" data-setup-status></p>
+      <div class="codi-setup-more">
+        <button type="button" data-setup-close>나중에</button>
+        <button type="button" data-setup-next>다음 ›</button>
+      </div>
     </dialog>
     <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>
