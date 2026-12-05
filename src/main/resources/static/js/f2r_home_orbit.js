@@ -1,5 +1,6 @@
 /* F2R 홈 「원천기술 궤도」 (2026-12-04 원장 지시: 옆으로 긴 쇼츠 줄 대신 코디를 가운데 두고 번호가 원을 그리며 도는 구성).
- * - 바깥 궤도: 사용 설명서 퀘스트(템플릿에 있는 short-1, short-2 … 차례로, 13편 이상) + 빈자리 「새 업종」(차원연산).
+ * - 바깥 궤도: 사용 설명서 퀘스트(템플릿에 있는 short-1, short-2 … 차례로, 13편 이상). 마지막 자리 = 차원연산으로 붙은 「새 업종」
+ *   (2026-12-05 원장 지시: 비어 있던 「새 업종」 자리에 16 사업계획서코디를 넣음).
  * - 안쪽 고리: 테두리 5역할. 고른 퀘스트가 거치는 역할만 켜진다.
  * - 가운데 코디(동태밀도). 초록 선 = 사실이 기록으로 들어오는 통로, 노란 선 = 결과가 다음 일로 나가는 통로.
  * - 고르면 그 일이 맨 위로 돌아오고(기준축), 오른쪽(휴대폰은 아래) 칸에서 그 쇼츠가 재생된다.
@@ -32,7 +33,7 @@
   var TECH = [
     { id: 0, name: '원천기술 한눈에', part: '궤도 전체', text: '코디가 일을 모으고, 기록하고, 다음 일로 돌려보내는 구조입니다.' },
     { id: 1, name: '동태밀도', part: '코디 둘레의 빛', text: '정보량과 변화율이 크고 잡음이 적은 자료만 골라 AI에 넘깁니다.' },
-    { id: 2, name: '차원연산', part: '빈자리 「새 업종」', text: '7,000개 이상 차원으로 업종의 맥락을 학습해, 재개발 없이 새 업종을 궤도에 붙입니다.' },
+    { id: 2, name: '차원연산', part: '마지막 자리 「새 업종」 · 사업계획서', text: '7,000개 이상 차원으로 업종의 맥락을 학습해, 재개발 없이 새 업종을 궤도에 붙입니다. 학원 밖 일로 처음 붙은 자리가 사업계획서코디입니다.' },
     { id: 3, name: '기준축 · 복구축', part: '맨 위 자리', text: '궤도가 돌아도 고른 일은 늘 맨 위에서 시작합니다. 끊겨도 기록을 따라 제자리로 돌아옵니다.' },
     { id: 4, name: '테두리 5역할', part: '안쪽 고리', text: '감지 · 관계 파악 · 조율 · 보존 · 재구성의 다섯 역할로 일을 나눕니다.' },
     { id: 5, name: '두 통로', part: '초록 선 · 노란 선', text: '사실은 기록으로 남기고, 결과와 가능성은 다시 돌아와 다음 일에 쓰입니다.' },
@@ -79,7 +80,7 @@
     var section = host.closest('section') || doc;
     var quests = [];
     for (var n = 1; QUESTS[n] && doc.getElementById('short-' + n); n++) quests.push(doc.getElementById('short-' + n));
-    var Q = quests.length, SLOTS = Q + 1; // 퀘스트 + 새 업종
+    var Q = quests.length, SLOTS = Q, NEW = Q - 1; // 마지막 퀘스트 자리 = 차원연산 「새 업종」
     if (Q < 13) return null;
     var techs = TECH.map(function (t) { return doc.getElementById('tech-short-' + t.id); });
     var still = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -101,21 +102,15 @@
     for (var k = 0; k < SLOTS; k++) {
       var b = el(doc, 'button', 'f2r-orbit-node');
       b.type = 'button';
-      if (k < Q) {
-        var q = QUESTS[k + 1], v = quests[k].querySelector('video');
+      var q = QUESTS[k + 1], v = quests[k].querySelector('video');
         var poster = v && v.getAttribute('poster');
-        if (poster) b.style.backgroundImage = 'url("' + poster + '")';
-        else b.appendChild(el(doc, 'i', '', q.t)); // 영상이 아직 없는 칸은 짧은 이름
-        if (SCHOOL.indexOf(k + 1) >= 0) b.classList.add('is-school');
-        b.setAttribute('aria-label', (quests[k].querySelector('header span') || {}).textContent || ('퀘스트 ' + (k + 1)));
-        b.appendChild(el(doc, 'b', '', String(k + 1)));
-        b.appendChild(el(doc, 'span', '', q.t));
-      } else {
-        b.classList.add('is-ghost');
-        b.setAttribute('aria-label', '새 업종 · 차원연산');
-        b.appendChild(el(doc, 'i', '', '+'));
-        b.appendChild(el(doc, 'span', '', '새 업종'));
-      }
+      if (poster) b.style.backgroundImage = 'url("' + poster + '")';
+      else b.appendChild(el(doc, 'i', '', q.t)); // 영상이 아직 없는 칸은 짧은 이름
+      if (SCHOOL.indexOf(k + 1) >= 0) b.classList.add('is-school');
+      if (k === NEW) b.classList.add('is-new');
+      b.setAttribute('aria-label', (quests[k].querySelector('header span') || {}).textContent || ('퀘스트 ' + (k + 1)));
+      b.appendChild(el(doc, 'b', '', String(k + 1)));
+      b.appendChild(el(doc, 'span', '', q.t));
       ring.appendChild(b);
       nodes.push(b);
     }
@@ -183,7 +178,7 @@
       nodes.forEach(function (b, k) {
         var p = pos(k, R);
         b.style.transform = 'translate(' + p[0].toFixed(1) + 'px,' + p[1].toFixed(1) + 'px)';
-        b.classList.toggle('is-on', tech < 0 ? k === sel : (tech === 2 && k === Q));
+        b.classList.toggle('is-on', tech < 0 ? k === sel : (tech === 2 && k === NEW));
       });
       var on = tech < 0 && sel < Q ? QUESTS[sel + 1].r : (tech === 4 ? [0, 1, 2, 3, 4] : []);
       var h = '<circle class="f2r-orbit-path" cx="' + c + '" cy="' + c + '" r="' + R.toFixed(1) + '"/>';
@@ -219,7 +214,6 @@
     }
 
     function pick(k) {
-      if (k === Q) { showTech(2, true); return; }
       sel = (k + Q) % Q; tech = -1;
       target = turnTo(sel, rot, SLOTS);
       var q = QUESTS[sel + 1], card = quests[sel];
@@ -245,10 +239,10 @@
       spin();
     }
 
-    function showTech(id, fromGhost) {
+    function showTech(id) {
       var t = TECH[id];
       tech = id;
-      if (fromGhost || id === 2) target = turnTo(Q, rot, SLOTS);
+      if (id === 2) target = turnTo(NEW, rot, SLOTS);
       place(techs[id]);
       info.textContent = '';
       info.appendChild(el(doc, 'h3', '', '원천기술 · ' + t.name));

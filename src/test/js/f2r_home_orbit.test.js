@@ -47,8 +47,10 @@ test('Given 원천기술 7편, When 범례를 보면, Then 0~6편이 순서대�
   const ids = orbit.TECH.map(t => t.id);
   // then
   assert.deepEqual(ids, [0, 1, 2, 3, 4, 5, 6]);
-  // 차원연산 자리는 원장이 고른 이름 「새 업종」
+  // 차원연산 자리는 원장이 고른 이름 「새 업종」, 2026-12-05부터 그 자리에 사업계획서코디
   assert.match(orbit.TECH[2].part, /새 업종/);
+  assert.match(orbit.TECH[2].part, /사업계획서/);
+  assert.equal(orbit.QUESTS[16].t, '계획서');
   assert.doesNotMatch(JSON.stringify([orbit.QUESTS, orbit.TECH]), /예시|뮤즈|피클/);
 });
 
