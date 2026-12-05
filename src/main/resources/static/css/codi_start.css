@@ -23,7 +23,7 @@
 .codi-steps code { display: block; overflow-wrap: anywhere; }
 .codi-steps [data-copy-status]:not(:empty) { background: #25352d; color: white; border-radius: 6px; padding: .4em; }
 
-/* 코디 홈 (2026-12-05 원장 지시: 시작이 약함 → 홈페이지와 같은 코디 + 15가지 일) */
+/* 코디 홈 (2026-12-05 원장 지시: 시작이 약함 → 홈페이지와 같은 코디 + 16가지 일) */
 .codi-entry main { width: min(100%, 30rem); margin-block: 0 auto; }
 .codi-hero { position: relative; margin: 0 -1rem .8rem; padding: .9rem 1.1rem .9rem; color: #fff; text-align: start;
   background: radial-gradient(120% 90% at 85% 0%, #3f8f6a 0%, #1f4a37 55%, #15342a 100%); border-radius: 0 0 26px 26px;
@@ -84,7 +84,7 @@
 .codi-hero-pose { position: relative; float: none; width: 5.6rem; margin: 0; filter: drop-shadow(0 0 18px rgb(63 224 208 / 35%)); }
 .codi-hero h1 { position: relative; margin: 0; font-size: clamp(1.55rem, 7.4vw, 2.1rem); line-height: 1.15; letter-spacing: -.05em; color: #e8f3ef; }
 
-/* 2026-12-05 원장 지시: 홈페이지처럼 코디를 가운데 두고 15가지 일이 동그라미로 이어져 천천히 돈다. 누르면 그 일 영상. */
+/* 2026-12-05 원장 지시: 홈페이지처럼 코디를 가운데 두고 16가지 일이 동그라미로 이어져 천천히 돈다. 누르면 그 일 영상. */
 .codi-orbit { display: none; }
 .has-codi-orbit .codi-orbit { position: relative; display: block; width: min(100%, 22rem); aspect-ratio: 1; margin: .2rem auto 1.2rem; }
 .has-codi-orbit .codi-cards { display: none; }

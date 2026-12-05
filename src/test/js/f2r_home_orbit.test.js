@@ -18,16 +18,16 @@ test('Given 궤도 자리, When 맨 위로 돌리면, Then 가장 짧은 쪽으�
   assert.equal(((orbit.slotAngle(15, t15, 16) % 360) + 360) % 360, 0);
 });
 
-test('Given 퀘스트 15편, When 원천기술 자료를 보면, Then 모두 역할·통로·다음 일이 있고 다음 일은 화면에 있는 퀘스트다', () => {
+test('Given 퀘스트 16편, When 원천기술 자료를 보면, Then 모두 역할·통로·다음 일이 있고 다음 일은 화면에 있는 퀘스트다', () => {
   // given / when
   const ns = Object.keys(orbit.QUESTS).map(Number);
   // then
-  assert.deepEqual(ns, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.deepEqual(ns, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   ns.forEach(n => {
     const q = orbit.QUESTS[n];
     assert.ok(q.r.length > 0 && q.r.every(i => i >= 0 && i < orbit.ROLES.length), n + ' 역할');
     assert.ok(q.t && q.dd && q.i && q.o, n + ' 글');
-    assert.notEqual(orbit.nextOf(n, 15), n, n + ' 다음 일');
+    assert.notEqual(orbit.nextOf(n, 16), n, n + ' 다음 일');
   });
   // 화면에 13편만 있으면 14·15편으로 가지 않는다
   assert.ok(ns.filter(n => n <= 13).every(n => orbit.nextOf(n, 13) <= 13));
