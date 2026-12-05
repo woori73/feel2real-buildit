@@ -317,6 +317,7 @@ public class CoordinatorService {
   @Transactional(readOnly = true)
   public Map<String, Object> checkAttendance(AuthenticatedPrincipal p, Long businessId, Long studentId, String date) {
     Long bid = business(p, businessId);
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
     LocalDate day = date == null || date.isBlank() ? LocalDate.now(clock) : LocalDate.parse(date.strip());
     List<Map<String, Object>> list = new ArrayList<>();
     for (EventView e : attendance.studentHistory(bid, studentId)) {
