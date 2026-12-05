@@ -38,7 +38,7 @@ class McpConnectionGuideTemplateTest {
     assertEquals(3, page.select(".codi-steps li").size());
     assertEquals("https://feel2real.co.kr/mcp", page.selectFirst(".codi-steps code").text());
     assertTrue(page.text().contains("비밀번호를 바꾸면 커넥터를 다시 연결하세요."));
-    assertTrue(page.text().contains("offline_access(연결 유지)에 꼭 체크"));
+    assertTrue(page.text().contains("코디 연결하기를 누르세요"));
   }
 
   @Test
