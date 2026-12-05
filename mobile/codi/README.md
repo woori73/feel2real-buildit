@@ -35,6 +35,21 @@ bash scripts/release-apk.sh verify "$OLD_APK" "$APK" && adb install -r "$APK"
 
 저장소 기준 설치 파일은 `mobile/codi/android/app/build/outputs/apk/release/app-release.apk`다. 새 화면 실기기 검수에는 같은 PR의 서버 화면이 필요하다.
 
+## 아이콘과 폴드6 검수
+
+홈 화면 이름은 **코디**다. 아이콘은 `src/main/resources/static/img/agents/codi/result.webp`와 `src/main/resources/static/favicon.svg`를 사용한다. 스플래시는 같은 마스코트와 연녹색 배경을 사용한다. Android 5개 밀도와 iOS 에셋을 다시 만들려면 Pillow 12.3.0과 Inkscape 1.4 CLI가 설치된 환경에서 다음을 실행한다.
+
+```sh
+cd mobile/codi
+python3 scripts/generate-assets.py
+python3 test/test_assets.py
+npm test
+```
+
+1. 기존 0.3.0 APK와 인증서가 일치하는지 확인하고, 폴드6에서 구버전을 삭제한 뒤 0.4.0(7)을 설치한다.
+2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
+3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
+
 ## 개발 빌드
 
 Node.js 22 이상으로 이 폴더에서 실행합니다.
