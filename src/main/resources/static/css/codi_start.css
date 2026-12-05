@@ -149,3 +149,5 @@
 .codi-handoff-steps { width: min(100%, 22rem); margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: .5rem; text-align: left; }
 .codi-handoff-steps li { counter-increment: step; display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border-radius: 14px; background: rgb(255 255 255 / 8%); font-size: 1.1em; font-weight: 700; }
 .codi-handoff-steps li::before { content: counter(step); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #1a7a6a; color: #fff; }
+.codi-steps-field { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; margin-top: .3em; }
+.codi-steps small { display: block; opacity: .75; }

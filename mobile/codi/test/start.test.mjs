@@ -53,7 +53,7 @@ function page(platform, connected, userAgent = '') {
       Clipboard: { write: async ({ string }) => copies.push(string) }
     }
   };
-  const elements = { 'code': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
+  const elements = { '[data-copy-value="url"]': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
     '[data-copy-connector]': nodes.codiCopyAddress };
   guidePage.bindConnectorCopy(win, { querySelector: selector => elements[selector] });
   startPage.bindCodiStart(win, { getElementById: id => nodes[id] });
@@ -416,4 +416,25 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+test('given connection guide when name and address copy pressed then each value is copied with its own message', async () => {
+  // given
+  const copies = [];
+  const status = { textContent: '' };
+  const buttons = {};
+  const button = () => ({ addEventListener(_, fn) { this.click = fn; } });
+  buttons.url = button(); buttons.name = button();
+  const win = { clearTimeout() {}, setTimeout() {}, navigator: { clipboard: { async writeText(t) { copies.push(t); } } } };
+  const elements = { '[data-copy-value="url"]': { textContent: address }, '[data-copy-value="name"]': { textContent: ' F2R 코디 ' },
+    '[data-copy-status]': status, '[data-copy-connector]': buttons.url, '[data-copy-name]': buttons.name };
+  guidePage.bindConnectorCopy(win, { querySelector: s => elements[s] });
+  // when
+  await buttons.name.click();
+  const afterName = status.textContent;
+  await buttons.url.click();
+  // then
+  assert.deepEqual(copies, ['F2R 코디', address]);
+  assert.equal(afterName, '이름을 복사했습니다');
+  assert.equal(status.textContent, '주소를 복사했습니다');
 });
