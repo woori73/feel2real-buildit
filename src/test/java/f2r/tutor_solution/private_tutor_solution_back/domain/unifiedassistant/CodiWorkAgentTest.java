@@ -44,6 +44,63 @@ class CodiWorkAgentTest {
         call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
     return agent.send(owner, message(null,"민수 결석"));
   }
+  @Test void givenNoUsableBusiness_whenOwnerRequestsAttendance_thenExplainLinkAndOfferNoCard() {
+    // given
+    var admin = new AuthenticatedPrincipal(7L, "owner", "ADMIN");
+    when(attendance.search(eq(admin.forCodiAcademy(12)), any()))
+        .thenThrow(new DashboardAttendanceService.NoAvailableBusiness());
+    var request = message(null, "시험학생 출석");
+    // when
+    var answer = agent.sendInAcademy(admin, 12, request, null);
+    // then
+    assertThat(answer.message()).contains("학원과 사업체의 연결 상태").doesNotContain("시험학생");
+    assertThat(answer.cards()).isEmpty();
+    assertThat(agent.sendInAcademy(admin, 12, request, null)).isEqualTo(answer);
+    verify(attendance).search(any(), any());
+    verifyNoMoreInteractions(attendance);
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenBusinessPermissionRevoked_whenPreparingRuleDraft_thenExplainPermissionAndDoNotConfirm() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "가○", 2))));
+    when(attendance.preview(any(), any())).thenThrow(new org.springframework.security.access.AccessDeniedException("private-detail"));
+    // when
+    var answer = agent.send(owner, message(null, "시험학생 출석"));
+    // then
+    assertThat(answer.message()).contains("원장 계정", "접근 권한").doesNotContain("private-detail", "시험학생");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenOwnerForbidden_whenRuleSearchRuns_thenExplainPermissionWithoutEchoingReason() {
+    // given
+    when(attendance.search(any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "private-detail"));
+    // when
+    var answer = agent.send(owner, message(null, "시험학생 출석"));
+    // then
+    assertThat(answer.message()).contains("접근 권한").doesNotContain("private-detail");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenTemporarySearchFailure_whenRetryingSameRequest_thenSearchAgainAndReportWriteSwitch() {
+    // given
+    var request = message(null, "시험학생 출석");
+    when(attendance.search(any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE))
+        .thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "가○", 2))));
+    when(attendance.preview(any(), any())).thenThrow(new DashboardAttendanceService.WritesDisabled());
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner, request)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    var answer = agent.send(owner, request);
+    assertThat(answer.message()).contains("출결 기록 기능이 꺼져");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
   @Test void givenLedgerRead_whenBusinessIsChosen_thenOnlyApprovedScopeAndAggregateAreShown() {
     // given
     when(ledger.businesses(owner, 3L)).thenReturn(List.of(
