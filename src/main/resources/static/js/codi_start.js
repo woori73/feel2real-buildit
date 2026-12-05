@@ -160,5 +160,40 @@ function bindCodiStart(win, doc) {
   });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell };
-if (typeof document !== 'undefined') bindCodiStart(window, document);
+/** Short orbit label: card name without the trailing 「코디」 (정부지원 → 지원, 모의고사 → 모의 to fit a 46px circle). */
+function orbitLabel(name) {
+  const short = String(name || '').replace(/코디$/, '');
+  return { 정부지원: '지원', 모의고사: '모의' }[short] || short;
+}
+
+/** Homepage-style orbit: Codi in the middle, every feature card as a circle on one ring. Tapping a circle taps its card. */
+function buildCodiOrbit(doc) {
+  const host = doc.getElementById('codiOrbit');
+  const cards = [...(doc.querySelectorAll?.('.codi-cards [data-say]') ?? [])];
+  if (!host || cards.length === 0) return 0;
+  const spin = doc.createElement('div');
+  spin.className = 'codi-orbit-spin';
+  cards.forEach((card, k) => {
+    const node = doc.createElement('button');
+    node.type = 'button';
+    node.className = 'codi-orbit-node';
+    node.style.setProperty('--a', `${(k * 360) / cards.length}deg`);
+    const name = card.querySelector('b')?.textContent || '';
+    node.setAttribute('aria-label', name);
+    const poster = card.querySelector('img')?.getAttribute('src');
+    if (poster) node.style.setProperty('--poster', `url("${poster}")`);
+    node.innerHTML = `<i><span>${orbitLabel(name)}</span></i>`;
+    node.addEventListener('click', () => card.click());
+    spin.appendChild(node);
+  });
+  const codi = doc.createElement('img');
+  codi.className = 'codi-orbit-codi';
+  codi.src = host.dataset.codiPose;
+  codi.alt = 'F2R 코디';
+  host.append(spin, codi);
+  doc.documentElement.classList.add('has-codi-orbit');
+  return cards.length;
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel };
+if (typeof document !== 'undefined') { bindCodiStart(window, document); buildCodiOrbit(document); }

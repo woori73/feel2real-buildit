@@ -251,3 +251,55 @@ test('given a feature card with a short when tapped then play it first and hand 
   assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
   assert.deepEqual(built.launches, [androidApp]);
 });
+
+test('given card names when shortening for the orbit then drop 코디 and fit long names', () => {
+  // given
+  const names = ['출결코디', '정부지원코디', '모의고사코디', '시험장코디'];
+  // when
+  const labels = names.map(startPage.orbitLabel);
+  // then
+  assert.deepEqual(labels, ['출결', '지원', '모의', '시험장']);
+});
+
+test('given feature cards when building the orbit then each circle taps its card around Codi', () => {
+  // given
+  const made = [], classes = new Set(), clicked = [];
+  const element = tag => {
+    const e = { tag, style: { setProperty(k, v) { this[k] = v; } }, attrs: {}, children: [], dataset: {},
+      setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); }, append(...c) { this.children.push(...c); },
+      addEventListener(t, fn) { this[t] = fn; } };
+    made.push(e);
+    return e;
+  };
+  const cards = ['출결코디', '채점코디', '정부지원코디'].map(name => ({
+    querySelector: s => (s === 'b' ? { textContent: name } : { getAttribute: () => `/video/${name}.jpg` }),
+    click() { clicked.push(name); }
+  }));
+  const host = element('div');
+  host.dataset.codiPose = '/img/codi.webp';
+  const doc = { getElementById: id => (id === 'codiOrbit' ? host : null), querySelectorAll: () => cards,
+    createElement: element, documentElement: { classList: { add: c => classes.add(c) } } };
+  // when
+  const count = startPage.buildCodiOrbit(doc);
+  const nodes = host.children[0].children;
+  nodes[2].click();
+  // then
+  assert.equal(count, 3);
+  assert.deepEqual(nodes.map(n => n.style['--a']), ['0deg', '120deg', '240deg']);
+  assert.match(nodes[2].innerHTML, /<span>지원<\/span>/);
+  assert.equal(nodes[0].attrs['aria-label'], '출결코디');
+  assert.deepEqual(clicked, ['정부지원코디']);
+  assert.equal(host.children[1].src, '/img/codi.webp');
+  assert.ok(classes.has('has-codi-orbit'));
+});
+
+test('given no orbit host when building then leave the card grid alone', () => {
+  // given
+  const classes = new Set();
+  const doc = { getElementById: () => null, querySelectorAll: () => [], documentElement: { classList: { add: c => classes.add(c) } } };
+  // when
+  const count = startPage.buildCodiOrbit(doc);
+  // then
+  assert.equal(count, 0);
+  assert.equal(classes.size, 0);
+});
