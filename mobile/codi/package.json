@@ -1,6 +1,6 @@
 {
   "name": "f2r-codi-mobile",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -17,6 +17,8 @@
   "dependencies": {
     "@capacitor-community/speech-recognition": "7.0.1",
     "@capacitor/android": "8.6.3",
+    "@capacitor/app-launcher": "8.0.1",
+    "@capacitor/clipboard": "8.0.1",
     "@capacitor/core": "8.6.3",
     "@capacitor/ios": "8.6.3"
   },

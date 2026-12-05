@@ -5912,6 +5912,10 @@ MCP(제작·검수 세션, 원장 계정 연결):
 복귀 주소는 `https://feel2real.co.kr/login/oauth2/code/kakao`다. 인증 취소·실패는 `/auth/kakao/retry`에서 다시 시도한다.
 배포 시 Actions 비밀값 `F2R_KAKAO_OAUTH_JSON`의 `client_id`(REST API 키), `client_secret`(카카오 로그인용 코드)을 암호화해 운영 호스트에 설치한다.
 
+## 코디 시작 화면의 연결 확인
+
+`GET /api/mcp/connections?view=status`는 본인 연결 이력을 최신순 JSON 배열로 반환한다. 각 항목은 `id`, `name`, `created_at`, `expires_at`(ISO 8601), `revoked`만 포함한다. 해제 또는 자격 증명·역할 변경 시 `revoked=true`로 표시한다. 응답은 `Cache-Control: no-store`이며 비로그인은 401이다. 앱은 `revoked=false`이고 `expires_at`이 현재보다 뒤인 연결이 하나라도 있으면 바로 앱을 연다. 빈 배열은 첫 연결, 나머지는 재연결 안내를 표시한다. 조회 실패 시에도 앱을 연다. 관리 화면의 7일 안내 기준은 #1403의 `created_at + 180일`이다.
+
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
 `POST /api/dashboard/codi-agent/conversation` (ADMIN·학원 원장 TUTOR, 설정된 동일 Origin 필수, `Cache-Control: no-store`). 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.

@@ -2,6 +2,39 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
+## 앱 시작 0.4.0 (7)
+
+첫 화면의 **F2R 코디 시작**은 이미 연결한 원장의 Claude 앱을 바로 연다. 처음 연결하는 원장은 안내에서 주소를 복사한 뒤 앱을 연다. Android는 Claude 패키지의 실행 액티비티, iOS는 `claude://`를 시도한다. 실패하면 시스템으로 스토어를 열고, 웹에서는 안내 후 다운로드 페이지로 이동한다.
+
+`npm ci`는 음성 인식 패치와 AppLauncher 8.0.1의 Android 패치를 적용한다. 후자는 지정된 패키지 전용 intent URI를 Claude의 실행 액티비티로 해석한다. iOS에는 AppLauncher와 Clipboard만 동기화한다. 새 네이티브 플러그인을 쓰려면 이 버전의 앱과 서버 화면이 함께 필요하다.
+
+안내 그림은 `src/main/resources/static/img/agents/codi/connect/`의 `settings.png`(맞춤 커넥터 추가), `address.png`(주소 입력), `consent.png`(F2R 연결 동의)를 교체한다. 현재 회색 틀이며, 실명을 가린 F2R 직접 캡처를 사용한다.
+
+## 기존 0.3.0 서명 PC에서 릴리스 APK 만들기
+
+Bash(Windows는 Git Bash), Node.js 22 이상, JDK 21, Android SDK 36과 Build Tools 35.0.0을 사용한다. `ANDROID_HOME`은 SDK 경로다. 배포했던 **0.3.0 APK 원본**과 그때 사용한 **리포 밖의 keystore**를 준비한다. 아래는 저장소에서 별도 작업 폴더로 PR #1402를 받아 빌드하는 순서다.
+
+```bash
+git fetch origin refs/pull/1402/head
+git worktree add --detach ../codi-1402-release FETCH_HEAD
+cd ../codi-1402-release/mobile/codi
+npm ci
+npm test
+unset F2R_CODI_ORIGIN
+read -r -p '기존 0.3.0 APK 절대경로: ' OLD_APK
+read -r -p '기존 keystore 절대경로: ' KEYSTORE
+bash scripts/release-apk.sh build "$OLD_APK" "$KEYSTORE"
+```
+
+키가 여러 개인 keystore는 `build` 명령의 마지막 인수로 기존 alias를 추가한다. 화면에 표시되지 않는 프롬프트에서 비밀번호를 입력한다. 같은 키 비밀번호는 Enter로 재사용한다. 스크립트가 두 APK의 서명 유효성과 SHA-256 서명 인증서 목록 일치를 확인한 뒤 설치용 파일을 출력한다.
+
+```bash
+APK=android/app/build/outputs/apk/release/app-release.apk
+bash scripts/release-apk.sh verify "$OLD_APK" "$APK" && adb install -r "$APK"
+```
+
+저장소 기준 설치 파일은 `mobile/codi/android/app/build/outputs/apk/release/app-release.apk`다. 새 화면 실기기 검수에는 같은 PR의 서버 화면이 필요하다.
+
 ## 개발 빌드
 
 Node.js 22 이상으로 이 폴더에서 실행합니다.
@@ -19,6 +52,8 @@ F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
 F2R_CODI_ORIGIN=https://pilot.example.org npm run sync
 npm run open:ios
 ```
+
+배포용은 F2R_CODI_ORIGIN 지정하지 않음.
 
 빌드가 대상 주소를 앱에 저장하며 동일한 호스트만 WebView 내부 탐색에 추가합니다. 테스트 계정으로 해당 호스트에 로그인하면 같은 WebView 세션으로 코디에 돌아옵니다. 브라우저에서 받은 로그인 상태는 기기의 앱 WebView와 별개입니다. 소셜 로그인 공급자별 복귀는 기기에서 별도 검증해야 합니다.
 

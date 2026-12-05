@@ -1,0 +1,18 @@
+diff --git a/node_modules/@capacitor/app-launcher/android/src/main/java/com/capacitorjs/plugins/applauncher/AppLauncherPlugin.java b/node_modules/@capacitor/app-launcher/android/src/main/java/com/capacitorjs/plugins/applauncher/AppLauncherPlugin.java
+index 95cf2ea..2c14a5f 100644
+--- a/node_modules/@capacitor/app-launcher/android/src/main/java/com/capacitorjs/plugins/applauncher/AppLauncherPlugin.java
++++ b/node_modules/@capacitor/app-launcher/android/src/main/java/com/capacitorjs/plugins/applauncher/AppLauncherPlugin.java
+@@ -58,6 +58,13 @@ public class AppLauncherPlugin extends Plugin {
+         }
+         JSObject ret = new JSObject();
+         final PackageManager manager = getContext().getPackageManager();
++        // A package-only intent URI needs the installed app's launcher activity.
++        if ("intent://#Intent;package=com.anthropic.claude;end".equals(url)) {
++            Intent claude = manager.getLaunchIntentForPackage("com.anthropic.claude");
++            ret.put("completed", claude != null && canLaunchIntent(claude));
++            call.resolve(ret);
++            return;
++        }
+         Intent launchIntent = new Intent(Intent.ACTION_VIEW);
+         launchIntent.setData(Uri.parse(url));
+         if (!canLaunchIntent(launchIntent)) {
