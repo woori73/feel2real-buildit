@@ -30,7 +30,10 @@ jobs:
       - name: Build production release
         run: |
           unset F2R_CODI_ORIGIN
-          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          # ubuntu 러너는 sdkmanager를 PATH에 두지 않는다 → SDK 안의 cmdline-tools 경로로 실행
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
           npm ci
           npm test
           npm run build:web
