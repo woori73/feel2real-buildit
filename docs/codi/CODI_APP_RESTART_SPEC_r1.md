@@ -13,7 +13,7 @@
 | 결정 | 내용 |
 |---|---|
 | 올인 | 현재 학원운영 프로그램을 코디 앱으로 |
-| AI 원칙 | 일상 업무와 사진 채점은 Muse Spark Contributor로 시작한다. 일상 업무는 AWS Bedrock에서 Haiku 호출을 검증하고 연결을 추가한 뒤 전환한다. 문제제작·사업계획서는 Claude 대기열(원장 구독)에 맡긴다. |
+| AI 원칙 | 일상 업무와 사진 채점은 Muse Spark Contributor로 시작한다. AWS Bedrock이 열리면 일상 업무는 Claude Haiku로, 사진 채점은 5절 시험 세트로 Muse·Haiku·Sonnet을 비교해 통과한 쪽으로 옮긴다(원장 12.5). 문제제작·사업계획서는 Claude 대기열(원장 구독)에 맡긴다. |
 | 문제제작 | Claude Opus, 대기열. **유료 160문항(4세트) 2만원** |
 | 사업계획서 등 문서 쓰기 | Claude, 대기열 |
 | 커넥터 | 남긴다(Claude 쓰는 원장용). 주력 아님 |
@@ -83,13 +83,13 @@
 | 일 | 엔진 | 학습 사용 | 비용 출처 |
 |---|---|---|---|
 | 일상 업무(출결 외 대화·안내문·수납 등) | Muse Spark Contributor → Bedrock Haiku 호출 검증 후 전환 | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
-| 사진 채점 | 우선 Muse Spark Contributor. 5절 시험 통과 후 앱에 공개 | Contributor 학습 사용 | Meta 사용료 |
-| 입시상담(앱, 원장 업무) | 당분간 Muse Spark Standard → Claude Haiku (Bedrock), 질이 낮으면 Sonnet | 안 함 | Meta 사용료 → AWS 크레딧 |
+| 사진 채점 | 우선 Muse Spark Contributor(5절 시험 통과 후 앱에 공개) → Bedrock 열리면 Haiku·Sonnet과 같은 시험 세트로 비교 | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
+| 입시상담(앱, 원장 업무) | 당분간 Muse Spark Contributor → Claude Haiku (Bedrock), 질이 낮으면 Sonnet. Haiku 조건 A 측정: 사실 정확도 1.0·지어낸 숫자 0(#1441) | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
 | 출결·학생 찾기 | 서버 규칙 | — | 0 |
 | 문제제작·사업계획서 | Claude 대기열 | — | 원장 구독 |
 | 일상 업무 예비(Haiku로 옮긴 뒤) | Muse Spark Contributor | Contributor 학습 사용 | Meta 사용료 |
 
-- 원장의 12월 5일 결정에 따라 P2 일상 업무와 P4 사진 채점에 Contributor를 사용한다. Meta가 입력을 학습에 사용할 수 있으므로 다음 전송 조건을 두 경로에 적용한다.
+- 원장의 12월 5일 결정에 따라 P2 일상 업무와 P4 사진 채점에 Contributor를 사용한다. Meta가 입력을 학습에 사용할 수 있으므로 다음 전송 조건을 두 경로에 적용한다. Contributor 기간에는 허용 목록(`buildit.codi-app.academy-ids`)을 **F2R 교습소 한 곳**으로 유지하고, 다른 파일럿 학원은 Bedrock으로 옮긴 뒤 연다.
 - 그래도 지킨다: 모델에는 학생 실명·연락처를 보내지 않고 가린 참조(`Student.ref`)만 보낸다. 채점 사진은 이름 없는 학습지만, 이름·수험번호가 보이면 채점을 멈추고 「이름이 보입니다」로 돌려준다. 업로드 안내에 「이름 부분은 빼고 찍어 주세요」.
 - **AWS 확인 결과(12.5)**: Activate Founders 크레딧이 Bedrock의 Anthropic 모델 사용료에 적용(잔액 약 $897, 만료 2028-10-31). 운영 EC2는 서울 리전, 역할 `f2r-ec2-ssm-role`.
   - 서울에서 Haiku·Sonnet 최신은 **Global 추론 프로필**로만 호출된다(처리 위치가 해외 AWS 리전일 수 있음) → 개인정보처리방침에 「AWS(해외 리전 포함)에 처리 위탁」을 추가한다.
@@ -136,10 +136,10 @@
 
 | 순서 | 코디 | 앱에서 하는 일 | AI |
 |---|---|---|---|
-| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 출결은 규칙, 일상 업무·채점은 우선 Muse Spark Contributor |
+| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 출결은 규칙, 일상 업무·채점은 우선 Muse Spark Contributor → Bedrock(Haiku, 채점은 시험 세트로 선택) |
 | 2 | **정부지원코디** | 「우리 학원이 받을 수 있는 지원 찾아 줘」 → 기존 공고 목록(`f2r_gov_support_list`와 같은 서버 자료)을 마감 순 카드로 | 목록은 서버, 설명은 Haiku |
 | 2 | **사업계획서코디** | 정부지원 카드에서 「이 공고 계획서 맡기기」 → 양식 첨부 → 대기열 → 완성본 카드 | Claude (대기열, 3절 P5) |
-| 2 | **입시상담** (원장 12.5: 중요 기능) | 원장의 업무로: 「○○ 학생 2028 수시 상담 준비해 줘」 → 학생부 기록 + 입시 DB(기존 입시자료 검색과 같은 서버 자료) → 상담 준비 카드. 학생·학부모와의 자유대화는 하지 않는다 | **Claude Haiku**(Bedrock)로 시작. 입시 평가 세트(171·2028 69문항) 결과가 낮으면 Sonnet으로 교체(설정만 변경) |
+| 2 | **입시상담** (원장 12.5: 중요 기능) | 원장의 업무로: 「○○ 학생 2028 수시 상담 준비해 줘」 → 학생부 기록 + 입시 DB(기존 입시자료 검색과 같은 서버 자료) → 상담 준비 카드. 학생·학부모와의 자유대화는 하지 않는다 | 당분간 Muse Spark Contributor → **Claude Haiku**(Bedrock). 입시 평가 세트(171·2028 69문항) 결과가 낮으면 Sonnet으로 교체(설정만 변경) |
 | 3 | 다음 업종 | 학원에서 쓴 같은 틀(맥락 기록 → 초안 → 확인 → 기록)로 | 같은 원칙 |
 
 - 정부지원코디는 **알아보기**, 사업계획서코디는 **서류 쓰기**다(역할 구분, [CONTI_G_r1](shorts/CONTI_G_r1.md) 원장 12.5).
