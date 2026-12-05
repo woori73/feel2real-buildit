@@ -50,6 +50,26 @@ class CodiWorkAgentControllerTest {
     verifyNoInteractions(images);
   }
 
+  @Test void givenClientSuppliedAcademy_whenSubmitting_thenOnlyTheServerSelectedAcademyReachesAgent() throws Exception {
+    // given
+    var agent = mock(CodiWorkAgent.class);
+    var access = mock(CodiAppAccess.class);
+    when(access.requireAcademy(any())).thenReturn(12L);
+    when(agent.sendInAcademy(any(), eq(12L), any(), isNull()))
+        .thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(), "승인 전", List.of(), null));
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), access);
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    String body = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"출석 확인\",\"academyId\":20}";
+
+    // when / then
+    mvc.perform(post("/api/dashboard/codi-agent/conversation").param("academyId","20")
+        .header("Origin","https://codi.example").contentType("application/json").content(body))
+        .andExpect(status().isOk());
+    verify(agent).sendInAcademy(any(), eq(12L), any(), isNull());
+    verifyNoMoreInteractions(agent);
+  }
+
   @Test void givenExcludedAcademy_whenTextOrPhotoSubmitted_thenPreparingBeforeAgentOrDecode() throws Exception {
     // given
     var agent = mock(CodiWorkAgent.class);

@@ -722,19 +722,20 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
-    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 154개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
+    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 183개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
     void reform_notes_list_collected_universities() {
         // given / when
         String notes = AdmissionsChatService.reformNotes("단국대 2028 수능최저 알려줘", true);
 
         // then
-        assertThat(notes).contains("수집한 대학(154곳)").contains("단국대").contains("숭실대").contains("포스텍")
+        assertThat(notes).contains("수집한 대학(183곳)").contains("단국대").contains("숭실대").contains("포스텍")
                 .contains("부산대").contains("한양대 ERICA").contains("한국항공대")
                 .contains("고려대 세종").contains("계명대").contains("경인교대")
                 .contains("KAIST").contains("춘천교대").contains("우석대")
                 .contains("단국대 천안").contains("코리아텍").contains("광주여대")
+                .contains("경동대 메디컬").contains("부산가톨릭대").contains("제주국제대")
                 .doesNotContain("일부만");
-        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(154).doesNotHaveDuplicates();
+        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(183).doesNotHaveDuplicates();
     }
 
     @Test
@@ -761,7 +762,7 @@ class AdmissionsChatServicePolicyTest {
 
         // then: 전부 '수집 안 함'으로 단정하지 않고, 근거에 있으면 그 자료로 답하게 한다
         assertThat(notes).contains("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고")
-                .contains("위 154개 대학 외 대학")
+                .contains("위 183개 대학 외 대학")
                 .doesNotContain("이 상담에 아직 수집하지 않은 자료: 대학별 2028학년도 시행계획 세부");
     }
 
@@ -1042,6 +1043,23 @@ class AdmissionsChatServicePolicyTest {
         // 대학 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
         assertThat(AdmissionsChatService.weakEvidence("부산교대 2028 응시료", List.of("부산교대", "2028", "응시료"),
                 List.of(busanEdu), List.of("부산교육대학교"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 대학과 캠퍼스 이름만 있는 질문 when 판별 then 캠퍼스 이름은 주제어로 세지 않아 근거 없음으로 막지 않는다")
+    void weakEvidence_ignoresCampusWord() {
+        // given: 가천대 요약 근거(본문에 「글로벌캠퍼스」라는 말이 없음)
+        Evidence gachon = fact("knowledge:6", "가천대학교 2028학년도 전형과 모집인원", "수시 학생부교과(지역균형) 모집", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 2028 수시", List.of("가천대", "글로벌캠퍼스", "2028", "수시"),
+                List.of(gachon), List.of("가천대학교"))).isFalse();
+        // 캠퍼스 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 응시료", List.of("가천대", "글로벌캠퍼스", "응시료"),
+                List.of(gachon), List.of("가천대학교"))).isTrue();
+        // 대학을 말하지 않은 질문은 그대로(캠퍼스 이름도 주제어)
+        assertThat(AdmissionsChatService.weakEvidence("글로벌캠퍼스 셔틀", List.of("글로벌캠퍼스", "셔틀"),
+                List.of(gachon), List.of())).isTrue();
     }
 
     @Test

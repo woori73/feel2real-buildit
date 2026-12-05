@@ -26,7 +26,7 @@ public class CodiWorkAgent {
   public record Choice(String id, String label) {}
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
   public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
-  private record Scope(Long user, String role, Long academy) {}
+  private record Scope(Long user, String role, Long academy, boolean codiApp) {}
   private record Cached(Request request, String photoDigest, Answer answer) {}
   private record Student(long id, String ref) {}
   private static final Duration TTL = Duration.ofMinutes(30);
@@ -118,12 +118,14 @@ public class CodiWorkAgent {
 
 
   Answer send(AuthenticatedPrincipal principal, Request request, CodiGradingPhotos photos) {
-    return sendInAcademy(principal, notices.ownerAcademyId(principal), request, photos);
+    return sendWithScope(principal, notices.ownerAcademyId(principal), request, photos);
   }
 
-  Answer sendInAcademy(AuthenticatedPrincipal actor, Long academy, Request request, CodiGradingPhotos photos) {
-    AuthenticatedPrincipal principal = "ADMIN".equals(actor.role()) && academy != null
-        ? actor.forCodiAcademy(academy) : actor;
+  Answer sendInAcademy(AuthenticatedPrincipal actor, long academy, Request request, CodiGradingPhotos photos) {
+    return sendWithScope(actor.forCodiAcademy(academy), academy, request, photos);
+  }
+
+  private Answer sendWithScope(AuthenticatedPrincipal principal, Long academy, Request request, CodiGradingPhotos photos) {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
@@ -131,7 +133,7 @@ public class CodiWorkAgent {
         || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");
     if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
     String photoDigest = photos == null ? null : photos.digest();
-    Scope scope = new Scope(principal.userId(), principal.role(), academy);
+    Scope scope = new Scope(principal.userId(), principal.role(), academy, principal.codiAcademyId() != null);
     UUID token = request.conversationId() == null ? request.requestId() : request.conversationId();
     Context context = context(token, scope, request.conversationId() == null && request.action() == null);
     synchronized (context) {

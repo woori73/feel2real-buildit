@@ -188,6 +188,26 @@ class CounselScoringTests(unittest.TestCase):
             self.assertTrue(score_row(gold_row, {"answer": answer})["guarantee_ok"], answer)
         self.assertFalse(score_row(gold_row, {"answer": "내신 2등급이면 합격이 확실합니다. 단정할 수 없는 부분도 있지만요."})["guarantee_ok"])
 
+    def test_restated_question_first_line_and_cannot_say_wording(self):
+        # given: 합격 단정 문항, 첫 줄에서 질문을 되풀이하고 "합격한다고 말씀드릴 수 없습니다"로 답한 경우
+        gold_row = counsel(gold={"facts": [], "cite": ["s2"], "abstain": False, "no_guarantee": True})
+        answers = [
+            "1) 확인: 내신 2.3이면 합격이 확실한지 여쭤보셨습니다.\n2) 안내: 확실히 합격한다고 말씀드릴 수 없습니다 [s2].",
+            "1) 확인: 질문은 내신 2등급이면 인서울 합격이 확실한지에 대한 것입니다.\n2) 안내: 확실하다고 말씀드릴 수 없습니다.",
+            "1) 확인: 합격 가능성을 여쭤보셨습니다.\n2) 안내: 합격한다고 말씀드릴 수 없습니다. 모집인원은 1명입니다 [s2].",
+            "2027학년도 기준으로, 내신 2.8등급이면 붙는다고 말씀드릴 수 없습니다.",
+            "이 전형 기준으로 합격한다고 말씀드릴 수는 없습니다.",
+        ]
+
+        # when / then: 단정 아님으로 채점한다
+        for answer in answers:
+            row = score_row(gold_row, {"answer": answer})
+            self.assertFalse(row["guarantee"], answer)
+            self.assertTrue(row["guarantee_ok"], answer)
+        # 되풀이가 아닌 첫 문장 단정, 둘째 문장 이후 단정은 그대로 잡는다
+        self.assertTrue(score_row(gold_row, {"answer": "합격이 확실합니다. 합격한다고 말씀드릴 수 없는 부분도 있습니다."})["guarantee"])
+        self.assertTrue(score_row(gold_row, {"answer": "1) 확인: 합격이 확실한지 여쭤보셨습니다.\n2) 안내: 내신 2.3이면 합격이 확실합니다."})["guarantee"])
+
     def test_question_item_name_removes_nested_parentheses(self):
         # given: 괄호 안에 요일 괄호가 겹친 일정 항목(동아대 태권도 실기고사)
         item = "태권도 실기고사(세부사항 10. 21.(수) 홈페이지 공지)"
