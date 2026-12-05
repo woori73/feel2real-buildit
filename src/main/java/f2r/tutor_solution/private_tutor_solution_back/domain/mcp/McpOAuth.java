@@ -562,15 +562,29 @@ public class McpOAuth {
 
   public List<McpConnectionStatus> connectionStatus(AuthenticatedPrincipal p) {
     if (p == null) throw error(401, "login_required");
+    String stamp = stamps.stampFor(p.userId());
+    // 열 끼리 비교는 Java에서 한다: 운영 DB는 users(utf8mb4_unicode_ci)와 mcp_grants(서버 기본)의
+    // collation이 달라 SQL에서 비교하면 "Illegal mix of collations" 오류가 난다.
     return db.query("""
-        SELECT g.id, c.name, g.created_at, g.expires_at,
-            CASE WHEN g.revoked=FALSE AND g.user_role=u.role AND g.user_role=?
-                AND g.credential_stamp=? THEN FALSE ELSE TRUE END AS disconnected
+        SELECT g.id, c.name, g.created_at, g.expires_at, g.revoked, g.user_role, g.credential_stamp,
+            u.role AS account_role
         FROM mcp_grants g JOIN mcp_clients c ON c.id=g.client_id JOIN users u ON u.user_id=g.user_id
         WHERE g.user_id=? ORDER BY g.created_at DESC
         """, (row, index) -> new McpConnectionStatus(row.getString("id"), row.getString("name"),
-            row.getBoolean("disconnected"), row.getTimestamp("created_at").toInstant(),
-            row.getTimestamp("expires_at").toInstant()), p.role(), stamps.stampFor(p.userId()), p.userId());
+            disconnected(row.getBoolean("revoked"), row.getString("user_role"),
+                row.getString("account_role"), row.getString("credential_stamp"), p.role(), stamp),
+            row.getTimestamp("created_at").toInstant(),
+            row.getTimestamp("expires_at").toInstant()), p.userId());
+  }
+
+  static boolean disconnected(boolean revoked, String grantRole, String currentRole,
+      String grantStamp, String principalRole, String currentStamp) {
+    return revoked
+        || grantRole == null
+        || !grantRole.equals(currentRole)
+        || !grantRole.equals(principalRole)
+        || grantStamp == null
+        || !grantStamp.equals(currentStamp);
   }
 
   public List<Map<String, Object>> connections(AuthenticatedPrincipal p) {
