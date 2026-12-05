@@ -55,6 +55,15 @@
         <button type="button" data-setup-next>다음 ›</button>
       </div>
     </dialog>
+    <!-- 2026-12-05 원장 지시: 동그라미를 누르면 Claude만 열려 뭘 할지 몰랐음 → 열기 전에 복사한 말과 붙여넣기 순서를 한 화면으로 -->
+    <dialog id="codiHandoff" class="codi-setup codi-handoff" aria-label="Claude에 붙여넣기">
+      <p class="codi-handoff-copied" data-handoff-copied></p>
+      <h2 data-handoff-say></h2>
+      <ol class="codi-handoff-steps" data-handoff-steps></ol>
+      <button type="button" class="codi-primary" data-handoff-go>Claude 열기</button>
+      <p class="codi-setup-status" role="status" data-handoff-status></p>
+      <div class="codi-setup-more"><button type="button" data-handoff-close>닫기</button></div>
+    </dialog>
     <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>
     <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
