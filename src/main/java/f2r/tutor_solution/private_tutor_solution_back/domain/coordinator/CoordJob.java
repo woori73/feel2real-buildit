@@ -54,7 +54,7 @@ public class CoordJob {
   @Column(name = "client_name", length = 100)
   private String clientName;
 
-  @Column(name = "plan_json", nullable = false, columnDefinition = "TEXT")
+  @Column(name = "plan_json", nullable = false, columnDefinition = "MEDIUMTEXT")
   private String planJson;
 
   @Column(name = "plan_hash", nullable = false, length = 64)

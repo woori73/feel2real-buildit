@@ -138,7 +138,7 @@ public class McpGateway {
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
-      "f2r_class_list", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
+      "f2r_class_list", "f2r_student_import", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
@@ -157,7 +157,7 @@ public class McpGateway {
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
-      "f2r_student_search", "f2r_student_change", "f2r_confirm", "f2r_job_status",
+      "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
@@ -616,6 +616,15 @@ public class McpGateway {
     out.add(tool("f2r_class_list",
         "F2R 출결부의 반 목록(반 이름·선생님·요일·시간·정원·인원)을 봅니다. classId를 주면 그 반 학생(가린 이름·학년)도 줍니다.",
         Map.of("classId", id, "includeEnded", Map.of("type", "boolean"), "businessId", id), List.of()));
+    out.add(writeTool("f2r_student_import",
+        "자기 학원 학생 명단(1~100행)의 초안입니다. 읽기 어려운 이름은 추측하지 말고 빈 name으로 보내 CHECK 처리하세요."
+            + " 연락처는 받지 않습니다. summary.rows와 합계를 보여 주고 동의 뒤 f2r_confirm으로 NEW만 저장하세요.",
+        Map.of("requestId", string(), "businessId", id, "rows", Map.of("type", "array", "minItems", 1,
+            "maxItems", 100, "items", Map.of("type", "object", "additionalProperties", false,
+                "required", List.of("name"), "properties", Map.of("name", string(), "school", string(),
+                    "grade", Map.of("type", "integer"), "enrolledOn", string(), "className", string(),
+                    "monthlyFee", Map.of("type", "integer", "minimum", 0), "memo", string())))),
+        List.of("requestId", "rows")));
     out.add(writeTool("f2r_student_change",
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
@@ -945,7 +954,7 @@ public class McpGateway {
             + " 공유와 PDF 발행에 명시적으로 동의하면 f2r_confirm(jobId, planHash)을 쓰세요.",
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
-        "f2r_attendance_mark·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
+        "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
             + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change"
             + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
@@ -953,7 +962,7 @@ public class McpGateway {
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
     out.add(writeTool("f2r_undo",
         "f2r_confirm으로 실행한 작업(출결·학생·반)을 되돌립니다. 실행 뒤 10분 안에만, 그사이 다른 곳에서 바뀌지 않았을 때만 됩니다."
-            + " 출결은 취소(정정됨으로 남음), 학생 등록은 퇴원 처리, 반 만들기는 반 종료, 수강료 청구는 그 청구 삭제,"
+            + " 학생 명단 일괄 등록은 만든 행 전체를 삭제합니다. 출결은 취소(정정됨으로 남음), 단일 학생 등록은 퇴원 처리, 반 만들기는 반 종료, 수강료 청구는 그 청구 삭제,"
             + " 납부 기록은 이전 납부액으로, 학생부 수업·채점 기록은 삭제(사진 포함)로 되돌립니다."
             + " 사용자가 취소를 요청했을 때만 부르세요. reason에 사용자가 말한 이유를 짧게 적습니다.",
         Map.of("jobId", string(), "reason", string()), List.of("jobId")));
@@ -1175,6 +1184,8 @@ public class McpGateway {
           case "f2r_class_list" -> coord.classes(identity.principal(), bid,
               args.hasNonNull("classId") ? args.get("classId").asLong() : null,
               args.hasNonNull("includeEnded") && args.get("includeEnded").asBoolean());
+          case "f2r_student_import" -> coord.requestStudentImport(identity.principal(), identity.grantId(),
+              text(args, "requestId"), bid, args, oauth.base());
           case "f2r_student_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "STUDENT",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_class_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "CLASS",

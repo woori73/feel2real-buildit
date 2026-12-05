@@ -5716,10 +5716,13 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - `f2r_confirm {jobId, planHash}` (쓰기 도구) → 사용자가 대화에서 분명히 동의한 뒤에만 부른다. 승인 화면 `approve`와 같은 검사(대기 중·30분·`planHash` 일치·실행 직전 중복 재확인·기록 후 재확인)를 거쳐 `completed`. 응답은 가린 이름만. 출결 메모 `AI 코디네이터 요청 · 대화 확인 <loginId>`. 이미 처리됨·시간 초과·`planHash` 불일치 = `{error}`.
 - **학생·반 말 명령 (2026-11-19 추가, 같은 초안 → `f2r_confirm` → `f2r_undo` 흐름)**
   - `f2r_class_list {classId?, includeEnded?, businessId?}` → 반 목록(이름·선생님·요일·시간·정원·인원). `classId`를 주면 그 반 학생(가린 이름·학년·배정일).
+  - `f2r_student_import {requestId, businessId?, rows}`는 `coord:draft`에 동의한 ADMIN 또는 자기 학원 TUTOR가 사용한다. 각 행은 `{name, school?, grade?, enrolledOn?, className?, monthlyFee?, memo?}`이고 한 번에 1~100행이다. 여러 사업체의 원장은 businessId를 지정한다. 등록일은 YYYY-MM-DD, 학년은 0~12(미입력 시 원장 저장값 0), 기본 수강료는 0 이상의 정수 원(미입력 시 NULL)이다. 연락처 등 추가 열은 거부한다.
+  - 초안의 `summary.rows`에 행 번호, 가린 이름, 학년, 반, 수강료와 상태를 반환한다. 같은 학원에 이름·학년이 있으면 `EXISTS`, 빈 이름·입력 오류·명단 안 이름 중복은 `CHECK`와 사유, 나머지는 `NEW`다. `summary.counts`의 `newStudents/assignments/monthlyFees`는 NEW만 센다. 같은 요청 ID로 같은 초안을 다시 볼 수 있다.
+  - 표를 확인하고 동의하면 `f2r_confirm {jobId, planHash}` 한 번으로 NEW 학생·반 배정·기본 수강료를 저장한다. 없는 반은 수업 요일 없이 만든다. 같은 승인 재시도는 이미 기록됨을 반환한다. 10분 이내 `f2r_undo {jobId}`는 이번에 만든 학생과 배정·신설 반을 함께 삭제한다. 다른 기록이 붙었거나 상태가 달라지면 묶음 전체를 보존하고 사유를 반환한다.
   - `f2r_student_change {requestId, action, …}` (쓰기 도구, 초안만) — `CREATE`(name 필수, school·grade·enrolledOn·memo) / `UPDATE`(studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원 `status=WITHDRAWN`, 졸업 `GRADUATED`). **학생·학부모 연락처는 받지 않고 수정 때도 기존 값 유지.** 같은 이름의 재원생이 있으면 제목에 경고.
   - `f2r_class_change {requestId, action, …}` (쓰기 도구, 초안만) — `CREATE`(name 필수, teacherName·weekdays·startTime·endTime·room·capacity) / `ASSIGN`(classId·studentId) / `MOVE`(classId→targetClassId, studentId) / `RELEASE`(classId·studentId) / `WEEKDAYS`(studentId·weekdays, 빈 목록=미정). 반 수정·종료는 말 명령에 없다(출결부 화면).
-  - 초안 응답: `{jobId, kind, status:"review_required", planHash, summary:{title(가린 이름)}, message}`. 실행은 기존 `EasyStudentService`·`EasyAttendanceService`만 부른다.
-  - 되돌리기(10분 안): 학생 등록 → 퇴원 처리+메모 `(AI 등록 취소)` / 학생 수정 → 이전 값(그사이 다른 곳에서 바뀌었으면 거절) / 반 만들기 → 반 종료(그사이 학생이 배정됐으면 거절) / 배정 ↔ 빼기 / 이동 → 원래 반으로 이동 / 수업 요일 → 이전 요일(그사이 바뀌었으면 거절).
+  - 초안 응답: `{jobId, kind, status:"review_required", planHash, summary:{title(가린 이름)}, message}`. 단건 학생·반 변경은 기존 `EasyStudentService`·`EasyAttendanceService`를 사용한다.
+  - 단건 변경 되돌리기(10분 안): 학생 등록 → 퇴원 처리+메모 `(AI 등록 취소)` / 학생 수정 → 이전 값(그사이 다른 곳에서 바뀌었으면 거절) / 반 만들기 → 반 종료(그사이 학생이 배정됐으면 거절) / 배정 ↔ 빼기 / 이동 → 원래 반으로 이동 / 수업 요일 → 이전 요일(그사이 바뀌었으면 거절).
 - **수강료·장부 말 명령 (2026-11-19 추가)**
   - `f2r_tuition_status {month?, status?, businessId?}` → 그 사업체의 월별 수납(가린 이름·청구·납부·잔액·상태·paymentId)과 합계·미완납 수. `month` 기본 이번 달, `status` UNPAID·PARTIAL·PAID.
   - `f2r_ledger_summary {from?, to?, businessId?}` → 기존 손익계산서(`EasyFinancialStatementService.incomeStatement`) 요약: 수입·지출·순이익·시산표 균형·큰 항목 5개씩. 기본 이번 달 1일~오늘.
