@@ -1045,6 +1045,23 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 대학과 캠퍼스 이름만 있는 질문 when 판별 then 캠퍼스 이름은 주제어로 세지 않아 근거 없음으로 막지 않는다")
+    void weakEvidence_ignoresCampusWord() {
+        // given: 가천대 요약 근거(본문에 「글로벌캠퍼스」라는 말이 없음)
+        Evidence gachon = fact("knowledge:6", "가천대학교 2028학년도 전형과 모집인원", "수시 학생부교과(지역균형) 모집", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 2028 수시", List.of("가천대", "글로벌캠퍼스", "2028", "수시"),
+                List.of(gachon), List.of("가천대학교"))).isFalse();
+        // 캠퍼스 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 응시료", List.of("가천대", "글로벌캠퍼스", "응시료"),
+                List.of(gachon), List.of("가천대학교"))).isTrue();
+        // 대학을 말하지 않은 질문은 그대로(캠퍼스 이름도 주제어)
+        assertThat(AdmissionsChatService.weakEvidence("글로벌캠퍼스 셔틀", List.of("글로벌캠퍼스", "셔틀"),
+                List.of(gachon), List.of())).isTrue();
+    }
+
+    @Test
     @DisplayName("given 2029~2031학년도 대학별 질문 when 판별 then 근거 없음(대학별 계획 미발표)")
     void weakEvidence_laterYearUniversity() {
         // given
