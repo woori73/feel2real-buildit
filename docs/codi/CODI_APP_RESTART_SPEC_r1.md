@@ -13,7 +13,7 @@
 | 결정 | 내용 |
 |---|---|
 | 올인 | 현재 학원운영 프로그램을 코디 앱으로 |
-| AI 원칙 | **일상 업무 = Claude Haiku, 사진 채점 = Claude Sonnet** (AWS Bedrock, 크레딧). 만들기(문제제작·사업계획서) = Claude 대기열(원장 구독). **원장 12.5: Bedrock이 열릴 때까지 당분간 Muse Spark Standard로 시작하고, 열리면 설정만 바꿔 Haiku로 옮긴다** |
+| AI 원칙 | 일상 업무와 사진 채점은 Muse Spark Contributor로 시작한다. 일상 업무는 AWS Bedrock에서 Haiku 호출을 검증하고 연결을 추가한 뒤 전환한다. 문제제작·사업계획서는 Claude 대기열(원장 구독)에 맡긴다. |
 | 문제제작 | Claude Opus, 대기열. **유료 160문항(4세트) 2만원** |
 | 사업계획서 등 문서 쓰기 | Claude, 대기열 |
 | 커넥터 | 남긴다(Claude 쓰는 원장용). 주력 아님 |
@@ -35,7 +35,7 @@
 | 앱 껍데기 | `mobile/codi` (Capacitor, 시작 주소 `/codi`), Android 음성 입력(#1259) | 있음 |
 | 맡기기 대기열 | `f2r_pc_task_request` 등 PC 작업 대기열, 제작 횟수 카운터 | 있음 |
 
-→ **새로 만드는 것은 「Claude 엔진의 Bedrock 연결 + 주소 전환 + 학원 단위 스위치 + 맡기기 버튼」이 거의 전부다.** 화면은 새로 만들지 않는다(멈춘 이유를 되풀이하지 않음).
+기존 화면과 도구를 학원 단위 스위치에 연결하고, 업무·채점 엔진과 맡기기 버튼을 추가한다.
 
 ## 3. 바꿀 것
 
@@ -44,22 +44,21 @@
 - `POST /api/dashboard/codi-agent/conversation`도 같은 목록으로 막는다(목록 밖 403 + 「준비 중」 안내).
 - 처음 목록: F2R 교습소 한 곳. 전역 스위치(`anthropic.enabled`)는 건드리지 않는다.
 
-### P2. 일상 업무 엔진 — Muse Spark Standard로 시작 → Claude Haiku (AWS Bedrock)
-- **순서(원장 12.5)**: ① 먼저 `MuseSparkCodiAgentModel`(Muse Spark **Standard** `muse-spark-1.3`)을 만들어 앱을 연다. ② AWS Bedrock 접근이 열리면(현재 AccessDenied·한도 0, AWS Support 문의 예정) 아래 Bedrock 연결을 붙이고 `buildit.codi-app.engine`만 `bedrock`으로 바꾼다. 화면·도구·확인 카드는 엔진과 무관하게 같다.
+### P2. 일상 업무 엔진 — Muse Spark Contributor로 시작
+- 먼저 `MuseSparkCodiAgentModel`을 연결하고 운영 설정을 `buildit.codi-app.engine=muse`로 둔다. AWS Bedrock Haiku 호출이 통과하면 Bedrock 연결을 추가하고 `bedrock`으로 전환한다.
 - 기존 `ClaudeCodiChatEngine`(= `CodiAgentModel` 구현)을 그대로 쓰고, 연결만 **AWS Bedrock**으로 한다(Anthropic Java SDK의 Bedrock 백엔드. 정확한 의존성·클래스 이름은 SDK 공식 문서로 확인, 추측 금지).
 - 인증은 EC2 인스턴스 역할(IAM, Bedrock 모델 호출 권한)로 한다. 키를 YAML·코드에 두지 않는다.
 - 설정: `buildit.codi-app.engine=bedrock|muse`(당분간 운영값 `muse`), 모델 이름은 설정값(Haiku 최신). 전역 `anthropic.enabled`는 건드리지 않고 이 설정으로만 켠다.
 - **Prompt Caching 필수**(CLAUDE.md): 시스템 프롬프트·도구 목록에 캐시를 건다. 기존 구현의 캐시 지점을 유지한다.
 - 실패·시간 초과·한도 초과: 규칙 분석으로 처리했다고 알린다. 기록은 하지 않는다.
-- `muse` 엔진: Muse Spark **Standard**만 쓴다(Contributor 금지, 4절). 기존 `MuseSparkToolsService`의 도구 호출 형식을 재사용하고, 추론 모델이라 max-tokens는 8000 이상. Bedrock으로 옮긴 뒤에도 예비로 남긴다.
+- Muse Spark Contributor는 기존 `META_JIPJIGI_*` 설정과 도구 호출 형식을 재사용한다. 응답 최대 토큰 수는 8000 이상으로 설정한다.
 
 ### P3. 규칙 먼저 — 출결은 AI 없이
 - 「○○ 출석·등원·왔어·결석·지각」 문장은 모델을 부르지 않고 규칙으로 학생 찾기 → 출결 초안 카드까지 만든다(즉시, 비용 0). 같은 이름이 여럿이면 기존 선택 카드.
 - 모델은 안내문처럼 글을 써야 하거나 규칙이 못 알아들을 때만 부른다.
 
-### P4. 사진 채점 — Claude Sonnet (AWS Bedrock)
-- 기존 Claude 채점 구현(`CodiGradingVision`)을 그대로 쓰고 연결만 Bedrock, 모델은 Sonnet 최신(설정값).
-- Bedrock이 열리기 전까지 앱의 사진 채점은 열지 않는다. 그동안 채점은 지금처럼 원장 휴대폰 Claude 앱 + 커넥터로 한다.
+### P4. 사진 채점 — Muse Spark Contributor로 시작
+- `MuseSparkGradingVision`을 기존 `CodiGradingVision.Model`에 연결한다. 4절에 따라 식별정보가 없는 답안 사진만 전송한다.
 - 입력·출력 모양은 지금과 같다(문항별 학생 답·정오·확인 필요). 사진 캐시 지점 유지.
 - **5절 시험 세트를 통과하기 전에는 켜지 않는다.** 통과 전 사진 채점은 「채점은 준비 중」 안내.
 
@@ -83,14 +82,14 @@
 
 | 일 | 엔진 | 학습 사용 | 비용 출처 |
 |---|---|---|---|
-| 일상 업무(출결 외 대화·안내문·수납 등) | 당분간 Muse Spark Standard → Bedrock 열리면 Claude Haiku | 안 함 | Meta 사용료 → AWS 크레딧(약 $900) |
-| 사진 채점 | Claude Sonnet (Bedrock). 시험 세트에서 Haiku도 함께 돌려 통과하면 Haiku | 안 함 | AWS 크레딧 |
+| 일상 업무(출결 외 대화·안내문·수납 등) | Muse Spark Contributor → Bedrock Haiku 호출 검증 후 전환 | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
+| 사진 채점 | 우선 Muse Spark Contributor. 5절 시험 통과 후 앱에 공개 | Contributor 학습 사용 | Meta 사용료 |
 | 입시상담(앱, 원장 업무) | 당분간 Muse Spark Standard → Claude Haiku (Bedrock), 질이 낮으면 Sonnet | 안 함 | Meta 사용료 → AWS 크레딧 |
 | 출결·학생 찾기 | 서버 규칙 | — | 0 |
 | 문제제작·사업계획서 | Claude 대기열 | — | 원장 구독 |
-| 예비(Haiku로 옮긴 뒤) | Muse Spark Standard (`muse-spark-1.3`) | 안 함 | Meta 사용료 |
+| 일상 업무 예비(Haiku로 옮긴 뒤) | Muse Spark Contributor | Contributor 학습 사용 | Meta 사용료 |
 
-- Muse Spark **Contributor**(`muse-spark-1.3-contributor`)는 보낸 자료를 Meta가 학습에 쓴다. 코디 앱에는 쓰지 않는다(원장이 허용한 입시상담·공개 글만).
+- 원장의 12월 5일 결정에 따라 P2 일상 업무와 P4 사진 채점에 Contributor를 사용한다. Meta가 입력을 학습에 사용할 수 있으므로 다음 전송 조건을 두 경로에 적용한다.
 - 그래도 지킨다: 모델에는 학생 실명·연락처를 보내지 않고 가린 참조(`Student.ref`)만 보낸다. 채점 사진은 이름 없는 학습지만, 이름·수험번호가 보이면 채점을 멈추고 「이름이 보입니다」로 돌려준다. 업로드 안내에 「이름 부분은 빼고 찍어 주세요」.
 - **AWS 확인 결과(12.5)**: Activate Founders 크레딧이 Bedrock의 Anthropic 모델 사용료에 적용(잔액 약 $897, 만료 2028-10-31). 운영 EC2는 서울 리전, 역할 `f2r-ec2-ssm-role`.
   - 서울에서 Haiku·Sonnet 최신은 **Global 추론 프로필**로만 호출된다(처리 위치가 해외 AWS 리전일 수 있음) → 개인정보처리방침에 「AWS(해외 리전 포함)에 처리 위탁」을 추가한다.
@@ -115,13 +114,13 @@
 | 날 | 할 일 | 확인 |
 |---|---|---|
 | 1 | P1 주소·스위치 | 목록 학원만 업무 화면, 나머지 그대로 |
-| 2~3 | P2 Bedrock 연결(Haiku) + P3 규칙 출결 | 단위 테스트(given/when/then), 출결 시험 세트 |
+| 2~3 | P2 Muse Spark 연결 + P3 규칙 출결 | 단위 테스트(given/when/then), 출결 시험 세트 |
 | 4 | P5 맡기기 | 대기열에 올라가고 결제 확인 전 제작 안 됨 |
 | 5 | P4 사진 채점 연결 + 시험 세트 실행 | 통과 시에만 켬 |
 | 6~7 | 교습소 실제 사용, P6 앱 정리 | 하루 업무를 앱만으로 끝내는지 |
 
 ## 7. 검증
-- 함수마다 단위 테스트(given/when/then). 모델은 `mock` 대역으로 시험하고, 실제 Bedrock 호출은 `*IntegrationTest`로 분리.
+- 함수마다 단위 테스트(given/when/then). 모델은 `mock` 대역으로 시험하고, 실제 Muse Spark·Bedrock 호출은 `*IntegrationTest`로 분리.
 - 운영 배포 뒤 교습소에서 출결 1건·안내문 1건 실제 확인(테스트 쓰기는 studentId 46만).
 - 문서 동기화: 엔드포인트 동작이 바뀌면 [API.md](../API.md), 상태 추가 시 [DOMAIN.md](../DOMAIN.md).
 
@@ -137,7 +136,7 @@
 
 | 순서 | 코디 | 앱에서 하는 일 | AI |
 |---|---|---|---|
-| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 규칙 + Haiku, 채점 Sonnet |
+| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 출결은 규칙, 일상 업무·채점은 우선 Muse Spark Contributor |
 | 2 | **정부지원코디** | 「우리 학원이 받을 수 있는 지원 찾아 줘」 → 기존 공고 목록(`f2r_gov_support_list`와 같은 서버 자료)을 마감 순 카드로 | 목록은 서버, 설명은 Haiku |
 | 2 | **사업계획서코디** | 정부지원 카드에서 「이 공고 계획서 맡기기」 → 양식 첨부 → 대기열 → 완성본 카드 | Claude (대기열, 3절 P5) |
 | 2 | **입시상담** (원장 12.5: 중요 기능) | 원장의 업무로: 「○○ 학생 2028 수시 상담 준비해 줘」 → 학생부 기록 + 입시 DB(기존 입시자료 검색과 같은 서버 자료) → 상담 준비 카드. 학생·학부모와의 자유대화는 하지 않는다 | **Claude Haiku**(Bedrock)로 시작. 입시 평가 세트(171·2028 69문항) 결과가 낮으면 Sonnet으로 교체(설정만 변경) |
