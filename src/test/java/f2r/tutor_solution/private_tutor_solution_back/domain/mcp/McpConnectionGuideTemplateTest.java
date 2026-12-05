@@ -31,6 +31,10 @@ class McpConnectionGuideTemplateTest {
     assertEquals("내 일을 해주는 AI 코디", page.selectFirst(".codi-hero h1").text());
     assertTrue(page.select(".codi-hero p").isEmpty(), "슬로건 외 머리 문구 없음(홈페이지와 동일)");
     assertNotNull(page.getElementById("codiOrbit"));
+    // 2026-12-05 원장 지시: Claude를 열기 전 복사한 말·붙여넣기 순서 한 화면
+    assertNotNull(page.getElementById("codiHandoff"));
+    assertEquals(1, page.select("#codiHandoff [data-handoff-go]").size());
+    assertEquals(1, page.select("#codiHandoff [data-handoff-steps]").size());
     assertEquals(1, page.select("#codiSetup [data-setup-go]").size());
     assertTrue(page.select("#codiWorkTab, #codiGeneralTab, textarea, script[src*=codi_work_agent]").isEmpty());
     assertTrue(page.select("footer a[href=/mcp/connections]").hasText());

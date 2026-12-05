@@ -140,3 +140,12 @@
 .codi-setup-status { margin: 0; min-height: 1.4em; color: #bfe7cf; }
 .codi-setup-more { display: flex; justify-content: space-between; width: min(100%, 22rem); }
 .codi-setup-more button { border: 0; background: none; color: #a9c4bc; font-weight: 700; padding: .6em .4em; }
+
+/* 2026-12-05 원장 지시: Claude를 열기 전 「복사한 말 → 붙여넣기 → 보내기」 한 화면 */
+.codi-handoff[open] { grid-template-rows: 1fr auto auto auto auto auto auto; }
+.codi-handoff [data-handoff-go] { width: min(100%, 22rem); min-height: 58px; border-radius: 999px; font-size: 1.15em; background: #1a7a6a; }
+.codi-handoff-copied { align-self: end; margin: 0; color: #3fe0d0; font-weight: 800; }
+.codi-handoff h2 { font-size: 1.6em; line-height: 1.3; word-break: keep-all; }
+.codi-handoff-steps { width: min(100%, 22rem); margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: .5rem; text-align: left; }
+.codi-handoff-steps li { counter-increment: step; display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border-radius: 14px; background: rgb(255 255 255 / 8%); font-size: 1.1em; font-weight: 700; }
+.codi-handoff-steps li::before { content: counter(step); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #1a7a6a; color: #fff; }
