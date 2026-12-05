@@ -79,7 +79,7 @@ class HomepageAccessMySqlTest {
 
   private static final List<String> PUBLIC = List.of("/", "/faq", "/privacy", "/policies/terms", "/register",
       "/naesintest", "/naesintest/app", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
-      "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes",
+      "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes", "/codi",
       "/eduholic-midterm-2026.html", "/manual/index.html");
   private static final List<String> OWNER = List.of("/dashboard", "/dashboard/info", "/dashboard/assistant", "/dashboard/parent-notices",
       "/dashboard/exam-assignments", "/dashboard/worksheets", "/dashboard/factory", "/ledger", "/tutor/academy",

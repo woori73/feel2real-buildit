@@ -15,6 +15,6 @@ class CodiAppPageController {
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
-    return access.enabledAcademy(principal) == null ? "codi_start" : "codi_chat";
+    return access.enabledAcademy(principal) == null ? "codi_preparing" : "codi_chat";
   }
 }

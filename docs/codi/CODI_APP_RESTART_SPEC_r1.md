@@ -40,7 +40,7 @@
 ## 3. 바꿀 것
 
 ### P1. 주소 전환과 학원 단위 스위치
-- 설정 `buildit.codi-app.academy-ids`(쉼표 목록, 기본 빈 값). **목록에 있는 학원의 원장**이 `/codi`를 열면 학원 업무 화면(`codi_chat`)을, 그 밖은 지금 화면(`codi_start`)을 보여 준다.
+- 설정 `buildit.codi-app.academy-ids`(쉼표 목록, 기본 빈 값). **목록에 있는 학원의 원장**이 `/codi`를 열면 학원 업무 화면(`codi_chat`)을, 그 밖은 「이 학원의 코디는 준비 중입니다」와 로그인·문의만 보여 준다(12.6 정정). 모바일 셸도 같은 주소를 열며, 커넥터 안내는 홈페이지 `/#connect`에 둔다.
 - `POST /api/dashboard/codi-agent/conversation`도 같은 목록으로 막는다(목록 밖 403 + 「준비 중」 안내).
 - 처음 목록: F2R 교습소 한 곳. 전역 스위치(`anthropic.enabled`)는 건드리지 않는다.
 
