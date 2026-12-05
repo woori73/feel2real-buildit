@@ -26,13 +26,8 @@ test('given 가명 답안 사진 when 학원 업무에서 첨부·후보 선택�
   expect(multipart).not.toContain('private-student.png');
   expect(state.rows()).toBe(0);
   await expect(page.locator('#codiWorkLog')).not.toContainText('김민수');
-  await page.locator('#codiGeneralTab').click();
-  await expect(page.locator('#codiPhotoToggle')).toBeHidden();
-  await page.locator('#codiCommand').fill('일반 질문');
-  await page.locator('#codiSend').click();
-  await expect.poll(() => state.general.length).toBe(1);
-  expect(JSON.stringify(state.general[0])).not.toMatch(/채점|김민수|image/);
-  await page.locator('#codiWorkTab').click();
+  await expect(page.locator('#codiGeneralComposer')).toBeHidden();
+  expect(state.general).toHaveLength(0);
   await page.getByRole('button', { name:'승인하고 저장' }).click();
   await expect(page.locator('#codiWorkLog')).toContainText('학생부에 저장했습니다');
   expect(state.rows()).toBe(1);

@@ -104,7 +104,7 @@ class ParentNoticeMeteringMySqlTest {
     @Bean ParentNoticeService notices(ParentNoticeDraftRepository drafts, AcademyAssistantAdapter academy,
         JdbcTemplate jdbc, Clock clock) {
       return new ParentNoticeService(drafts, mock(UnifiedAssistantService.class), academy,
-          new ParentNoticeStorage(jdbc), clock);
+          new ParentNoticeStorage(jdbc), mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class), clock);
     }
   }
 

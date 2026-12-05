@@ -125,4 +125,19 @@ class EasyTutorAccessServiceTest {
     assertThatThrownBy(() -> service.requireAllowedBusiness(principal, 3000L))
         .isInstanceOf(AccessDeniedException.class);
   }
+
+  @Test void givenAdminInCodi_whenListingAndSelectingBusinesses_thenOnlyOwnedAcademyLinksPass() {
+    // given
+    var admin = new JwtTokenProvider.AuthenticatedPrincipal(10L, "admin", "ADMIN").forCodiAcademy(100L);
+    var link = new AcademyEasyBusinessLink(academy, academyBusiness);
+    when(linkRepository.findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(100L))
+        .thenReturn(java.util.List.of(link));
+    when(linkRepository.findByAcademy_AcademyIdAndBusiness_BusinessId(100L, 1000L)).thenReturn(Optional.of(link));
+    // when / then
+    assertThat(service.allowedBusinesses(admin)).extracting("businessId").containsExactly(1000L);
+    assertThat(service.requireAllowedBusiness(admin, 1000L)).isSameAs(academyBusiness);
+    assertThatThrownBy(() -> service.requireAllowedBusiness(admin, 2000L)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.allowedBusinesses(admin.forCodiAcademy(200L))).isInstanceOf(AccessDeniedException.class);
+    org.mockito.Mockito.verifyNoInteractions(businessRepository);
+  }
 }

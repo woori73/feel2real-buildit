@@ -15,3 +15,7 @@ test('given errors when describing failure then no success or unsafe automatic r
   assert.match(failure(403),/권한/); assert.match(failure(409),/새 요청/); assert.match(failure(410),/만료/);
   assert.match(failure(502),/같은 요청/); assert.match(failure(429),/한도/);
 });
+
+test('given a removed academy when sending a work request then show the preparing notice', () => {
+  assert.equal(failure(403, 'CODI_APP_NOT_READY'), '이 학원의 코디 업무는 준비 중입니다.');
+});

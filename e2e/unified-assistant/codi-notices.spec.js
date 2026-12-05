@@ -22,21 +22,17 @@ test('given 안내문 저장 응답 유실 when 재시도 then 승인 내용 동
   await expect(page.locator('#codiWorkUsage')).toHaveText('이번 달 안내문 3건');
   expect(state.calls[1]).toEqual(state.calls[2]); expect(state.count()).toBe(3);
 });
-test('given 업무 초안 when 자유대화 후 업무로 복귀 then 대화·입력·엔드포인트 격리', async ({ page }) => {
+test('given 업무 화면 when 초안 작성 then 자유대화에 입력·이력 전송 0', async ({ page }) => {
   // given
   const state = await open(page,{ notice:true }); await say(page,'금요일 휴원 안내문');
   await expect(page.getByRole('button',{ name:'승인하고 저장',exact:true })).toBeVisible();
   await page.locator('#codiWorkCommand').fill('업무에만 남길 가명 요청');
   // when
-  await page.getByRole('button',{ name:'자유대화',exact:true }).click();
-  await expect(page.locator('#codiCommand')).toHaveValue(''); await expect(page.locator('#codiLog')).not.toContainText('휴원');
-  await page.locator('#codiCommand').fill('17 곱하기 19는?'); await page.getByRole('button',{ name:'메시지 보내기',exact:true }).click();
-  await expect(page.locator('#codiLog')).toContainText('323');
-  await page.getByRole('button',{ name:'학원 업무',exact:true }).click();
+  await expect(page.locator('#codiGeneralComposer')).toBeHidden();
   // then
   await expect(page.locator('#codiWorkCommand')).toHaveValue('업무에만 남길 가명 요청');
   await expect(page.locator('#codiWorkLog')).not.toContainText('323');
-  expect(state.general).toEqual([{ mode:'general',message:'17 곱하기 19는?',webSearch:false }]);
+  expect(state.general).toHaveLength(0);
   expect(state.rows()).toBe(0);
 });
 test('given 이전 외형 선택 when 일곱 몸짓 then 새싹만·깨진 자산 및 콘솔 오류 0', async ({ page }) => {

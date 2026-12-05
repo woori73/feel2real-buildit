@@ -13,7 +13,8 @@
     for (const file of photos) body.append('photos', file, 'photo-' + (++index) + '.jpg');
     return { body };
   }
-  function failure(status) {
+  function failure(status, code) {
+    if (status === 403 && code === 'CODI_APP_NOT_READY') return '이 학원의 코디 업무는 준비 중입니다.';
     return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
       409: '업무 상태가 달라졌습니다. 새 요청으로 다시 확인해 주세요.', 410: '학원 업무 대화가 만료됐습니다. 새 메시지로 시작해 주세요.',
       429: '지금은 AI 사용 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',
@@ -150,11 +151,13 @@
       if (auth(response)) return;
       if (!response.ok) {
         if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
+          const denial = response.status === 403 ? await response.json().catch(() => null) : null;
+          if (pending !== controller || principal !== owner) return;
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
             ? '사진과 함께 ‘민수 채점’처럼 보내 주세요.'
-            : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status);
+            : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status, denial?.code);
           pose('error'); return;
         }
         throw new Error(failure(response.status));
@@ -234,5 +237,5 @@
   });
   window.addEventListener('pagehide', clear);
   window.visualViewport?.addEventListener('resize', controls);
-  select(false);
+  select(true);
 })();

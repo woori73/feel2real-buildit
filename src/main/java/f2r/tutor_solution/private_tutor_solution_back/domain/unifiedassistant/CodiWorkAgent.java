@@ -111,9 +111,14 @@ public class CodiWorkAgent {
     return send(principal, request, null);
   }
 
-  void requirePhotoOwner(AuthenticatedPrincipal principal) { notices.ownerAcademyId(principal); }
 
   Answer send(AuthenticatedPrincipal principal, Request request, CodiGradingPhotos photos) {
+    return sendInAcademy(principal, notices.ownerAcademyId(principal), request, photos);
+  }
+
+  Answer sendInAcademy(AuthenticatedPrincipal actor, Long academy, Request request, CodiGradingPhotos photos) {
+    AuthenticatedPrincipal principal = "ADMIN".equals(actor.role()) && academy != null
+        ? actor.forCodiAcademy(academy) : actor;
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
@@ -121,8 +126,6 @@ public class CodiWorkAgent {
         || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");
     if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
     String photoDigest = photos == null ? null : photos.digest();
-    // Re-check the live owner and academy for every action, including cache replays and undo.
-    Long academy = notices.ownerAcademyId(principal);
     Scope scope = new Scope(principal.userId(), principal.role(), academy);
     UUID token = request.conversationId() == null ? request.requestId() : request.conversationId();
     Context context = context(token, scope, request.conversationId() == null && request.action() == null);

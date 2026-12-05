@@ -1,3 +1,7 @@
+buildit:
+  codi-app:
+    academy-ids: ${CODI_APP_ACADEMY_IDS:}
+
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
   web:

@@ -47,7 +47,7 @@ public class DashboardAttendanceService {
       return Map.of("status", "BUSINESS_REQUIRED", "businesses", businesses);
     }
     Long businessId = business(principal, request.businessId(), businesses);
-    return coordinator.searchStudents(businessId, query, "TUTOR".equals(principal.role()));
+    return coordinator.searchStudents(businessId, query, principal.requiresLinkedStudent());
   }
 
   @Transactional

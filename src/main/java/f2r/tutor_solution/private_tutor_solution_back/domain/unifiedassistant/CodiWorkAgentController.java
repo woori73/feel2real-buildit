@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.infrastructure.image.Image
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CodiWorkAgentController {
   private final CodiWorkAgent agent;
   private final ImageSanitizer images;
+  private final CodiAppAccess access;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
@@ -29,7 +31,7 @@ public class CodiWorkAgentController {
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    return agent.send(principal, body);
+    return agent.sendInAcademy(principal, access.requireAcademy(principal), body, null);
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -38,8 +40,14 @@ public class CodiWorkAgentController {
       @RequestPart("photos") List<MultipartFile> photos,
       HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    agent.requirePhotoOwner(principal);
-    return agent.send(principal, body, CodiGradingPhotos.read(images, photos));
+    long academy = access.requireAcademy(principal);
+    return agent.sendInAcademy(principal, academy, body, CodiGradingPhotos.read(images, photos));
+  }
+
+  @ExceptionHandler(CodiAppAccess.NotReady.class)
+  @ResponseStatus(HttpStatus.FORBIDDEN)
+  public Map<String, String> preparing() {
+    return Map.of("code", "CODI_APP_NOT_READY", "message", CodiAppAccess.PREPARING);
   }
 
   private void requireOrigin(HttpServletRequest request, HttpServletResponse response) {
