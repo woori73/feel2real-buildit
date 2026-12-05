@@ -7,44 +7,52 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_start.css?v=home">
+  <link rel="stylesheet" href="/css/codi_start.css?v=hero">
   <script defer src="/js/codi_guide.js"></script>
   <script defer src="/js/codi_start.js?v=shell"></script>
 </head>
 <body class="codi-entry">
   <main>
-    <header class="codi-hello">
-      <img src="/img/agents/codi/idle.webp?v=matte-2" width="88" height="88" alt="">
-      <div>
-        <h1>코디</h1>
-        <p>원장님, 오늘 무엇을 할까요?</p>
-      </div>
+    <header class="codi-hero">
+      <img class="codi-hero-pose" src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="128" height="128">
+      <p class="codi-hero-kicker">F2R 코디 · Claude 연결</p>
+      <h1>내 일을 해주는 AI 코디</h1>
+      <p class="codi-hero-sub">출결·채점·학생부·문제 제작·수납·장부·공지까지 <b>15가지 일을 Claude 하나에서 말 한마디로</b>.</p>
+      <p class="codi-hero-engine">세계 최고 수준의 AI <b>Claude</b>가 매일 더 똑똑해지고, 코디는 그 위에서 원장님 일의 맥락으로 일합니다. 별도 AI 개발비 없이 늘 최신 AI를 씁니다.</p>
+      <ul class="codi-hero-trust"><li>승인한 것만 기록</li><li>10분 안 되돌리기</li><li>학생 이름 가림</li></ul>
     </header>
-    <p class="codi-about">코디는 원장님의 <b>학원 업무 AI 비서</b>입니다. 출결·수납·학생부·장부·내신 문제를 코디가 F2R 학원 자료로 처리합니다. 아래 버튼을 누르면 코디가 그 일을 시작합니다.</p>
     <section id="codiFirstTime" class="codi-first" aria-label="처음 쓰는 방법">
-      <h2>처음이신가요? 한 번만 준비하면 됩니다</h2>
+      <h2>처음 한 번만 준비하세요</h2>
       <ol>
-        <li><b>Claude 앱 설치</b> — 코디의 AI 대화 엔진입니다. <a href="https://play.google.com/store/apps/details?id=com.anthropic.claude">Play 스토어에서 받기</a></li>
+        <li><b>Claude 앱 설치</b> — 코디가 일하는 AI입니다. <a href="https://play.google.com/store/apps/details?id=com.anthropic.claude">Play 스토어에서 받기</a></li>
         <li><b>F2R 연결</b> — PC의 claude.ai에서 F2R 커넥터를 한 번 추가합니다. <button type="button" id="codiSetup" class="codi-link">연결 방법 보기</button></li>
-        <li><b>버튼 누르기</b> — 이후로는 아래 버튼만 누르면 됩니다.</li>
+        <li><b>아래 코디를 누르기</b> — 그 일이 Claude에서 바로 시작됩니다.</li>
       </ol>
     </section>
-    <section class="codi-tasks" aria-label="오늘 할 일">
-      <button type="button" class="codi-task" data-say="오늘 출석 확인해 줘"><b>오늘 출석 확인</b><span>누가 왔고 누가 안 왔는지</span></button>
-      <button type="button" class="codi-task" data-say="학생 출석 체크해 줘"><b>출석 체크</b><span>「○○ 왔어」 한마디로 기록</span></button>
-      <button type="button" class="codi-task" data-say="이번 달 수강료 미납 학생 알려 줘"><b>이번 달 미납</b><span>수납 현황 한눈에</span></button>
-      <button type="button" class="codi-task" data-say="채점할 답지 사진 올릴게"><b>채점 사진</b><span>틀린 문제·약점 정리</span></button>
-      <button type="button" class="codi-task" data-say="학생 기록 보여 줘"><b>학생 기록</b><span>수업·숙제·채점 학생부</span></button>
-      <button type="button" class="codi-task" data-say="내신 예상문제 제작 맡길게"><b>내신 문제 맡기기</b><span>학교별 예상문제·학습지</span></button>
-      <button type="button" class="codi-task" data-say="이번 달 장부 요약해 줘"><b>장부 요약</b><span>수입·지출 정리</span></button>
-      <button type="button" class="codi-task" data-say="학원 정부지원 공고 알려 줘"><b>정부지원 공고</b><span>마감 임박 순</span></button>
+    <h2 class="codi-cards-title">무엇을 맡길까요?</h2>
+    <section class="codi-cards" aria-label="코디가 하는 일">
+      <button type="button" class="codi-card" data-say="오늘 출석 확인해 줘"><img src="/video/shorts/ep01-attend.jpg" alt="" loading="lazy" width="720" height="1280"><b>출결코디</b><span>말 한마디로 등원·결석</span></button>
+      <button type="button" class="codi-card" data-say="답안지 사진 채점해 줘"><img src="/video/shorts/ep02-photo-grading.jpg" alt="" loading="lazy" width="720" height="1280"><b>채점코디</b><span>사진 한 장으로 채점·오답</span></button>
+      <button type="button" class="codi-card" data-say="학생 이번 달 기록 요약해 줘"><img src="/video/shorts/ep03-student-record.jpg" alt="" loading="lazy" width="720" height="1280"><b>기록코디</b><span>수업·숙제·채점 학생부</span></button>
+      <button type="button" class="codi-card" data-say="내신 직보 만들어 줘"><img src="/video/shorts/ep04-naesin-jikbo.jpg" alt="" loading="lazy" width="720" height="1280"><b>문제코디</b><span>기출 형식 예상문제·직보</span></button>
+      <button type="button" class="codi-card" data-say="공인시험 약점 문항 더 만들어 줘"><img src="/video/shorts/ep05-testprep.jpg" alt="" loading="lazy" width="720" height="1280"><b>약점코디</b><span>SAT·TOEIC·수능 약점 문항</span></button>
+      <button type="button" class="codi-card" data-say="이번 시험 적중 리포트 만들어 줘"><img src="/video/shorts/ep06-hit-report.jpg" alt="" loading="lazy" width="720" height="1280"><b>적중코디</b><span>실제 시험지 대조 적중률</span></button>
+      <button type="button" class="codi-card" data-say="10분 인강 만들어 줘"><img src="/video/shorts/ep07-phone-lecture.jpg" alt="" loading="lazy" width="720" height="1280"><b>인강코디</b><span>휴대폰으로 주문하는 인강</span></button>
+      <button type="button" class="codi-card" data-say="이번 달 미납 학생 알려 줘"><img src="/video/shorts/ep08-tuition.jpg" alt="" loading="lazy" width="720" height="1280"><b>결제코디</b><span>미납 확인·납부 기록</span></button>
+      <button type="button" class="codi-card" data-say="이번 달 장부 정리해 줘"><img src="/video/shorts/ep09-ledger.jpg" alt="" loading="lazy" width="720" height="1280"><b>장부코디</b><span>몰라도 되는 복식장부</span></button>
+      <button type="button" class="codi-card" data-say="입시 상담 자료 찾아 줘"><img src="/video/shorts/ep10-admissions.jpg" alt="" loading="lazy" width="720" height="1280"><b>입시코디</b><span>공식 자료로만 답하는 상담</span></button>
+      <button type="button" class="codi-card" data-say="학부모 공지 문구 만들어 줘"><img src="/video/shorts/ep11-parent-notice.jpg" alt="" loading="lazy" width="720" height="1280"><b>공지코디</b><span>말하면 공지 → 카톡 공유</span></button>
+      <button type="button" class="codi-card" data-say="시험장 점검 도와줘"><img src="/video/shorts/ep12-school-exam.jpg" alt="" loading="lazy" width="720" height="1280"><b>시험장코디</b><span>휴대폰으로 렌즈 찾기</span></button>
+      <button type="button" class="codi-card" data-say="기출 형식대로 시험 문제 만들어 줘"><img src="/video/shorts/ep13-school-teacher.jpg" alt="" loading="lazy" width="720" height="1280"><b>학교코디</b><span>중간·기말·수행평가 제작</span></button>
+      <button type="button" class="codi-card" data-say="정부지원 공고 알려 줘"><img src="/video/shorts/ep14-gov-support.jpg" alt="" loading="lazy" width="720" height="1280"><b>정부지원코디</b><span>마감 임박 순 정리</span></button>
+      <button type="button" class="codi-card" data-say="학교별 모의고사 만들어 줘"><img src="/video/shorts/ep15-mock-exam.jpg" alt="" loading="lazy" width="720" height="1280"><b>모의고사코디</b><span>디지털 모의고사</span></button>
     </section>
     <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>
     <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
       <button type="button" id="codiGuideClose" aria-label="연결 안내 닫기">닫기</button>
       <h2 id="codiGuideTitle">처음 한 번 연결하기</h2>
-      <p id="codiGuideIntro">코디는 원장님의 Claude에서 일합니다. 처음 한 번만 연결하면 다음부터는 버튼만 누르면 됩니다.</p>
+      <p id="codiGuideIntro">코디는 Claude 안에서 일합니다. 처음 한 번만 연결하면 다음부터는 코디만 누르면 됩니다.</p>
       <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
       <button type="button" id="codiContinue" class="codi-primary">Claude 앱 열기</button>
       <p id="codiGuideStatus" role="status"></p>

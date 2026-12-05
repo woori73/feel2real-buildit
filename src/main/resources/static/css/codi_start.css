@@ -23,23 +23,37 @@
 .codi-steps code { display: block; overflow-wrap: anywhere; }
 .codi-steps [data-copy-status]:not(:empty) { background: #25352d; color: white; border-radius: 6px; padding: .4em; }
 
-/* 코디 홈: 할 일 버튼이 먼저, 연결 설정은 아래 */
-.codi-hello { display: flex; align-items: center; gap: .8rem; text-align: start; margin-bottom: 1rem; }
-.codi-hello img { flex: none; width: 4.5rem; height: auto; }
-.codi-hello p { margin: .1em 0 0; color: #4a5d52; word-break: keep-all; }
-.codi-tasks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-bottom: .9rem; }
-.codi-task { display: grid; gap: .2em; align-content: start; min-height: 5.2em; padding: .8em; text-align: start;
-  border: 1px solid #d6ded4; border-radius: 14px; background: #fff; color: #25352d; word-break: keep-all; overflow-wrap: anywhere; }
-.codi-task b { font-size: 1.02em; }
-.codi-task span { font-size: .82em; color: #5b6d62; }
-.codi-task:active { background: #eef4ef; }
-.codi-task:disabled { opacity: .6; }
-#codiLaunchStatus:not(:empty) { margin-top: .7rem; padding: .6em .8em; border-radius: 10px; background: #25352d; color: #fff; text-align: start; }
-@media (max-width: 300px) { .codi-tasks { grid-template-columns: minmax(0, 1fr); } }
-.codi-about { margin: 0 0 .9rem; text-align: start; word-break: keep-all; color: #33463b; }
+/* 코디 홈 (2026-12-05 원장 지시: 시작이 약함 → 홈페이지와 같은 코디 + 15가지 일) */
+.codi-entry main { width: min(100%, 30rem); margin-block: 0 auto; }
+.codi-hero { position: relative; margin: 0 -1rem 1rem; padding: 1.4rem 1.2rem 1.3rem; color: #fff; text-align: start;
+  background: radial-gradient(120% 90% at 85% 0%, #3f8f6a 0%, #1f4a37 55%, #15342a 100%); border-radius: 0 0 26px 26px;
+  word-break: keep-all; overflow: hidden; }
+.codi-hero-pose { float: right; width: 6.2rem; height: auto; margin: -.3rem -.3rem .2rem .6rem; filter: drop-shadow(0 10px 18px rgb(0 0 0 / 35%)); }
+.codi-hero-kicker { margin: 0; font-size: .78em; letter-spacing: .08em; color: #bfe7cf; font-weight: 700; }
+.codi-hero h1 { margin: .25em 0 .3em; font-size: clamp(1.6rem, 7.4vw, 2.1rem); line-height: 1.18; }
+.codi-hero-sub { margin: 0; color: #e3f3e9; }
+.codi-hero-sub b { color: #fff; }
+.codi-hero-trust { clear: both; display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.codi-hero-trust li { padding: .25em .7em; border-radius: 999px; background: rgb(255 255 255 / 14%); font-size: .8em; font-weight: 700; }
 .codi-first { margin: 0 0 1rem; padding: .9em 1em; border-radius: 14px; background: #e8f6ee; text-align: start; word-break: keep-all; }
 .codi-first[hidden] { display: none; }
 .codi-first h2 { margin: 0 0 .4em; font-size: 1.02em; }
 .codi-first ol { margin: 0; padding-inline-start: 1.3em; }
 .codi-first li { margin: .35em 0; }
 .codi-first a, .codi-link { color: #1f5a3f; font: inherit; font-weight: 700; text-decoration: underline; background: none; border: 0; padding: 0; min-height: 0 !important; cursor: pointer; }
+.codi-cards-title { margin: .2rem 0 .6rem; font-size: 1.1em; text-align: start; }
+.codi-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin-bottom: 1rem; }
+.codi-card { position: relative; display: grid; align-content: end; aspect-ratio: 9 / 14; padding: .5em; overflow: hidden;
+  border: 0; border-radius: 14px; background: #1f4a37; color: #fff; text-align: start; word-break: keep-all; overflow-wrap: anywhere;
+  box-shadow: 0 6px 16px -8px rgb(20 52 42 / 60%); }
+.codi-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.codi-card::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgb(10 25 20 / 88%)); }
+.codi-card b, .codi-card span { position: relative; z-index: 1; }
+.codi-card b { font-size: clamp(.74rem, 3.6vw, .92rem); white-space: nowrap; }
+.codi-card span { font-size: .7em; color: #d7ece0; line-height: 1.3; }
+.codi-card:active { transform: scale(.97); }
+.codi-card:disabled { opacity: .6; }
+#codiLaunchStatus:not(:empty) { position: sticky; bottom: .6rem; margin-top: .7rem; padding: .6em .8em; border-radius: 10px; background: #25352d; color: #fff; text-align: start; }
+@media (max-width: 330px) { .codi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.codi-hero-engine { clear: both; margin: .8rem 0 0; padding: .6em .8em; border-radius: 12px; background: rgb(0 0 0 / 22%); font-size: .86em; color: #e3f3e9; }
+.codi-hero-engine b { color: #fff; }

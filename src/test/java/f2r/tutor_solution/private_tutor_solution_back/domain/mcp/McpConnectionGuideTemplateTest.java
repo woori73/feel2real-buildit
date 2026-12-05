@@ -27,8 +27,8 @@ class McpConnectionGuideTemplateTest {
     var page = Jsoup.parse(engine.process("codi_start", new Context()));
     // then
     assertEquals("코디에게 직접 말하기", page.selectFirst("#codiStart").text());
-    assertEquals(8, page.select(".codi-tasks button[data-say]").size());
-    assertTrue(page.selectFirst(".codi-about").text().contains("학원 업무 AI 비서"));
+    assertEquals(15, page.select(".codi-cards button[data-say]").size());
+    assertEquals("내 일을 해주는 AI 코디", page.selectFirst(".codi-hero h1").text());
     assertEquals(3, page.select("#codiFirstTime li").size());
     assertTrue(page.select("#codiWorkTab, #codiGeneralTab, textarea, script[src*=codi_work_agent]").isEmpty());
     assertTrue(page.select("footer a[href=/mcp/connections]").hasText());
