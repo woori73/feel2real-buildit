@@ -30,6 +30,7 @@ function connectionHistory(rows, now) {
 
 
 const CODI_ADDRESS = 'https://feel2real.co.kr/mcp';
+const CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 // 2026-12-05 원장 지시: 설명 없이 버튼만 누르면 한 단계씩. 한 화면 = 동그라미 하나 + 짧은 제목 + 버튼 하나.
 const SETUP_STEPS = [
   { key: 'claude', dot: 'Claude', title: 'Claude 앱', go: 'Claude 받기', act: 'store' },
@@ -91,7 +92,7 @@ function bindCodiSetup(win, doc, io) {
     if (step.act === 'connect') {
       const copied = await io.copy(CODI_ADDRESS);
       status.textContent = copied ? '주소를 복사했어요.' : CODI_ADDRESS;
-      return io.openClaude('', 'https://claude.ai/settings/connectors');
+      return io.openClaude('', CONNECTORS_URL);
     }
     await io.copy(step.say);
     return io.openClaude(step.say);
@@ -119,6 +120,28 @@ function bindCodiSetup(win, doc, io) {
     ready: () => nextSetupStep(done) >= SETUP_STEPS.length,
     connected() { mark('claude'); mark('connect'); }
   };
+}
+
+/**
+ * 2026-12-05 원장 지시: 동그라미를 누르면 Claude만 열리고 뭘 해야 할지 몰랐다.
+ * Claude 앱은 말을 미리 채워 열 수 없으므로, 열기 전에 한 화면으로 「복사한 말 → 붙여넣기 → 보내기」를 보여 준다.
+ * copied = 클립보드 복사 성공.
+ */
+function handoffSteps(copied) {
+  return [
+    'Claude 열기',
+    copied ? '입력창이 비어 있으면 길게 눌러 「붙여넣기」' : '입력창이 비어 있으면 위 말을 그대로 쓰기',
+    '보내기 ↑'
+  ];
+}
+
+/**
+ * 2026-12-05 원장 확인: 설치 앱에서 「맡기기」를 누르면 Claude가 있어도 Play 스토어 다운로드 화면으로 갔다.
+ * 설치 앱(WebView, 네이티브 연결 없음)은 밖으로 나가는 https 주소를 Android에 넘긴다 →
+ * claude.ai 주소를 넘기면 Claude 앱(있으면) 또는 브라우저의 Claude가 열리고, 브라우저는 말까지 채워진다.
+ */
+function claudeWebUrl(sentence) {
+  return sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new';
 }
 
 function bindCodiStart(win, doc) {
@@ -170,9 +193,8 @@ function bindCodiStart(win, doc) {
   }
 
   async function openClaude(sentence, webUrl) {
-    if (shell) openFromShell();
-    else if (native) await openCodiApp(platform, plugins?.AppLauncher);
-    else win.location.assign(webUrl || (sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new'));
+    if (native) await openCodiApp(platform, plugins?.AppLauncher);
+    else win.location.assign(webUrl || claudeWebUrl(sentence));
   }
 
   const setup = bindCodiSetup(win, doc, {
@@ -184,6 +206,36 @@ function bindCodiStart(win, doc) {
   });
   if (setup && !setup.ready()) start.textContent = '시작하기';
 
+  // Paste guide shown before Claude opens (app only — the web opens claude.ai/new?q= with the sentence filled in).
+  const handoff = doc.getElementById('codiHandoff');
+  let handoffSay = '';
+  function showHandoff(sentence, copied) {
+    handoffSay = sentence;
+    handoff.querySelector('[data-handoff-say]').textContent = `「${sentence}」`;
+    handoff.querySelector('[data-handoff-copied]').textContent = copied ? '복사했어요' : '이렇게 말해 주세요';
+    const steps = handoff.querySelector('[data-handoff-steps]');
+    steps.textContent = '';
+    for (const text of handoffSteps(copied)) {
+      const li = doc.createElement('li');
+      li.textContent = text;
+      steps.appendChild(li);
+    }
+    handoff.querySelector('[data-handoff-status]').textContent = '';
+    if (handoff.showModal) handoff.showModal(); else handoff.setAttribute('open', '');
+  }
+  if (handoff) {
+    const closeHandoff = () => (handoff.close ? handoff.close() : handoff.removeAttribute('open'));
+    handoff.querySelector('[data-handoff-close]').addEventListener('click', closeHandoff);
+    handoff.querySelector('[data-handoff-go]').addEventListener('click', async () => {
+      try {
+        await openClaude(handoffSay);
+        closeHandoff();
+      } catch {
+        handoff.querySelector('[data-handoff-status]').textContent = '앱을 열 수 없습니다. 코디 앱 버전과 스토어를 확인하세요.';
+      }
+    });
+  }
+
   // One tap: copy the task sentence, then hand over to Claude. Setup appears only when not connected.
   async function run(button, sentence) {
     button.disabled = true;
@@ -194,10 +246,9 @@ function bindCodiStart(win, doc) {
       if (state === 'active') setup?.connected();
       if (state === 'active' || (!state && (native || shell))) {
         const copied = await copySentence(sentence);
-        if (sentence) {
-          launchStatus.textContent = copied
-            ? `「${sentence}」를 복사했어요. Claude 입력창을 길게 눌러 붙여넣으세요.`
-            : `Claude에서 「${sentence}」라고 말해 주세요.`;
+        if (sentence && handoff && (native || shell)) {
+          showHandoff(sentence, copied);
+          return;
         }
         await openClaude(sentence);
         return;
@@ -215,8 +266,8 @@ function bindCodiStart(win, doc) {
         guide.setAttribute('open', '');
         doc.getElementById('codiGuideClose').focus();
       }
-      // Not connected yet: open Claude right away (Play Store installs it when absent); the guide waits here for the connector step.
-      if (shell) openFromShell();
+      // Not connected yet: open Claude right away (the installed app opens Claude's connector settings); the guide waits here for the connector step.
+      if (shell) win.location.assign(CONNECTORS_URL);
       else if (native) await openCodiApp(platform, plugins?.AppLauncher);
     } catch {
       launchStatus.textContent = '앱을 열 수 없습니다. 코디 앱 버전과 스토어를 확인하세요.';
@@ -254,7 +305,7 @@ function bindCodiStart(win, doc) {
 
   proceed.addEventListener('click', async () => {
     if (shell) {
-      openFromShell();
+      win.location.assign(CONNECTORS_URL);
       closeGuide();
       return;
     }
@@ -328,5 +379,5 @@ function buildCodiOrbit(doc) {
   return cards.length;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel, focusFrom, bindCodiSetup, nextSetupStep, SETUP_STEPS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell, buildCodiOrbit, orbitLabel, focusFrom, bindCodiSetup, nextSetupStep, SETUP_STEPS, handoffSteps, claudeWebUrl };
 if (typeof document !== 'undefined') { bindCodiStart(window, document); buildCodiOrbit(document); }

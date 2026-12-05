@@ -9,6 +9,8 @@ const playStore = 'https://play.google.com/store/apps/details?id=com.anthropic.c
 const iosApp = 'claude://';
 const appStore = 'https://apps.apple.com/app/id6473753684';
 const address = 'https://feel2real.co.kr/mcp';
+const claudeNew = 'https://claude.ai/new';
+const connectors = 'https://claude.ai/settings/connectors';
 
 for (const [platform, app, store] of [['android', androidApp, playStore], ['ios', iosApp, appStore]]) {
   for (const outcome of ['installed', 'absent', 'rejected']) {
@@ -150,7 +152,8 @@ test('given unavailable native handlers when using guide then failed operations 
 
 const appShellAgent = 'Mozilla/5.0 (Linux; Android 15; SM-F956N Build/AP3A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
 
-test('given the installed app without native bridge and an active grant when starting then hand Claude to Android directly', async () => {
+// 2026-12-05 원장 확인: 설치 앱에서 Play 스토어(다운로드 화면)로 가던 것을 claude.ai 주소로 바꿈 → Android가 Claude 앱 또는 브라우저로 연다.
+test('given the installed app without native bridge and an active grant when starting then open Claude, not the Play Store', async () => {
   // given
   const { nodes, launches } = page('web', [{ revoked: false, expires_at: '2099-01-01' }], appShellAgent);
   // when
@@ -158,7 +161,7 @@ test('given the installed app without native bridge and an active grant when sta
   await nodes.codiStart.click();
   // then
   assert.equal(nodes.codiConnectGuide.open, false);
-  assert.deepEqual(launches, [playStore, playStore]);
+  assert.deepEqual(launches, [claudeNew, claudeNew]);
   assert.equal(nodes.codiContinue.textContent, '');
 });
 
@@ -169,11 +172,11 @@ test('given the installed app without native bridge and no grant when continuing
   await nodes.codiStart.click();
   // then
   assert.equal(nodes.codiConnectGuide.open, true);
-  assert.deepEqual(launches, [playStore]);
+  assert.deepEqual(launches, [connectors]);
   // when
   await nodes.codiContinue.click();
   // then
-  assert.deepEqual(launches, [playStore, playStore]);
+  assert.deepEqual(launches, [connectors, connectors]);
   assert.equal(nodes.codiConnectGuide.open, false);
 });
 
@@ -184,24 +187,51 @@ test('given user agents when detecting the app shell then only Android WebView w
   assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent }, Capacitor: { getPlatform: () => 'android' } }), false);
 });
 
-function withTasks(platform, connected, userAgent) {
+function handoffDialog() {
+  const part = () => ({ textContent: '', items: [], appendChild(li) { this.items.push(li.textContent); }, addEventListener(type, cb) { this[type] = cb; } });
+  const parts = { '[data-handoff-say]': part(), '[data-handoff-copied]': part(), '[data-handoff-steps]': part(),
+    '[data-handoff-status]': part(), '[data-handoff-go]': part(), '[data-handoff-close]': part() };
+  return { open: false, parts, querySelector: selector => parts[selector], showModal() { this.open = true; }, close() { this.open = false; } };
+}
+
+function withTasks(platform, connected, userAgent, handoff) {
   const task = { dataset: { say: '오늘 출석 확인해 줘' }, addEventListener(type, cb) { this[type] = cb; } };
   const built = page(platform, connected, userAgent);
-  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task] };
+  if (handoff) built.nodes.codiHandoff = handoff;
+  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task], createElement: () => ({ textContent: '' }) };
   startPage.bindCodiStart(built.win, doc);
   return { ...built, task };
 }
 
-test('given a connected app when tapping a task then copy its sentence and open Claude without the guide', async () => {
+test('given a connected app when tapping a task then copy its sentence, show the paste guide, and open Claude from the guide', async () => {
   // given
-  const { nodes, launches, copies, task } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  const handoff = handoffDialog();
+  const { nodes, launches, copies, task } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }], '', handoff);
   // when
   await task.click();
   // then
   assert.deepEqual(copies, ['오늘 출석 확인해 줘']);
-  assert.deepEqual(launches, [androidApp]);
+  assert.equal(handoff.open, true);
+  assert.equal(handoff.parts['[data-handoff-say]'].textContent, '「오늘 출석 확인해 줘」');
+  assert.equal(handoff.parts['[data-handoff-steps]'].items.length, 3);
+  assert.deepEqual(launches, []);
   assert.equal(nodes.codiConnectGuide.open, false);
-  assert.match(nodes.codiLaunchStatus.textContent, /붙여넣으세요/);
+  // when
+  await handoff.parts['[data-handoff-go]'].click();
+  // then
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(handoff.open, false);
+});
+
+test('given the installed app when a task goes through the paste guide then Claude opens with the sentence, not the Play Store', async () => {
+  // given
+  const handoff = handoffDialog();
+  const { launches, task } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }], appShellAgent, handoff);
+  // when
+  await task.click();
+  await handoff.parts['[data-handoff-go]'].click();
+  // then
+  assert.deepEqual(launches, [claudeNew + '?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
 });
 
 test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
