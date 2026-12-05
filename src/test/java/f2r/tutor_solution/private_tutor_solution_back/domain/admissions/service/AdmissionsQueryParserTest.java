@@ -564,4 +564,16 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.unknownUniversities("부산외대 2028 수시", registered)).isEmpty();
         assertThat(AdmissionsQueryParser.unknownUniversities("대구한의대 2028 정시", registered)).isEmpty();
     }
+
+    @Test
+    @DisplayName("given 묶음 Y~ZB 대학 요약 when 줄임말로 물으면 then 그 대학으로 본다")
+    void group_y_to_zb_aliases() {
+        // given / when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("서울신대 2028 수시", "서울신학대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("추계예대 정시", "추계예술대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("꽃동네대 수시", "가톨릭꽃동네대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산가톨릭대 2028 수시", "부산가톨릭대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("대구예대 실기", "대구예술대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경동대 메디컬 2028 수시", "경동대학교(메디컬)")).isTrue();
+    }
 }
