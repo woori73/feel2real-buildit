@@ -19,9 +19,8 @@ class ParentNoticeOwnershipTest {
   private final AcademyAssistantAdapter academy = mock(AcademyAssistantAdapter.class);
   private final UnifiedAssistantService assistant = mock(UnifiedAssistantService.class);
   private final ParentNoticeStorage storage = mock(ParentNoticeStorage.class);
-  private final f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository academies = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
   private final ParentNoticeService notices = new ParentNoticeService(
-      mock(ParentNoticeDraftRepository.class), assistant, academy, storage, academies);
+      mock(ParentNoticeDraftRepository.class), assistant, academy, storage);
 
   @Test
   void givenAdminWithoutAnOwnerAcademy_whenReadingUsage_thenNoAcademyIsChargedOrDisclosed() {
@@ -62,9 +61,7 @@ class ParentNoticeOwnershipTest {
   @Test void givenAdminOwner_whenUsingCodi_thenBoundAcademyIsRecheckedBeforeUsingIt() {
     // given
     var principal = new AuthenticatedPrincipal(9L, "admin", "ADMIN").forCodiAcademy(12L);
-    var owned = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy.class);
-    when(owned.getAcademyId()).thenReturn(12L);
-    when(academies.findByTutor_UserId(9L)).thenReturn(java.util.Optional.of(owned), java.util.Optional.empty());
+    when(academy.codiOwnerAcademyId(principal)).thenReturn(12L, 20L);
     // when / then
     assertThat(notices.ownerAcademyId(principal)).isEqualTo(12L);
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> notices.ownerAcademyId(principal))
