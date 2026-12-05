@@ -178,6 +178,7 @@ public class McpGateway {
     var p = identity.principal();
     return identity.scopes().contains(McpOAuth.COORD_DRAFT)
         && (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
+                && (!tool.startsWith("f2r_lecture_") || oauth.pilotAllowed(p))
             || ONBOARDING_COORD_TOOLS.contains(tool)
                 && CoordinatorMcpPolicy.allowsOnboarding(p));
   }

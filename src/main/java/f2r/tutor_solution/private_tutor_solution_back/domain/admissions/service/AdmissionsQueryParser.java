@@ -319,7 +319,12 @@ public final class AdmissionsQueryParser {
             Map.entry("광주과학기술원", List.of("지스트", "GIST")),
             Map.entry("대구경북과학기술원", List.of("디지스트", "DGIST")),
             Map.entry("한국에너지공과대학교", List.of("한국에너지공대", "켄텍", "KENTECH")),
-            Map.entry("포항공과대학교", List.of("포스텍", "포항공대", "POSTECH")));
+            Map.entry("포항공과대학교", List.of("포스텍", "포항공대", "POSTECH")),
+            // 2026-12-05 묶음 T~X 줄임말
+            Map.entry("한국기술교육대학교", List.of("한기대", "코리아텍", "KOREATECH")),
+            Map.entry("부산외국어대학교", List.of("부산외대")),
+            Map.entry("광주여자대학교", List.of("광주여대")),
+            Map.entry("차의과학대학교", List.of("차의과대")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")

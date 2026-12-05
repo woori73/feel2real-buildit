@@ -53,7 +53,7 @@ function page(platform, connected, userAgent = '') {
       Clipboard: { write: async ({ string }) => copies.push(string) }
     }
   };
-  const elements = { 'code': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
+  const elements = { '[data-copy-value="url"]': { textContent: address }, '[data-copy-status]': nodes.copyStatus,
     '[data-copy-connector]': nodes.codiCopyAddress };
   guidePage.bindConnectorCopy(win, { querySelector: selector => elements[selector] });
   startPage.bindCodiStart(win, { getElementById: id => nodes[id] });
@@ -187,21 +187,37 @@ test('given user agents when detecting the app shell then only Android WebView w
 function withTasks(platform, connected, userAgent) {
   const task = { dataset: { say: '오늘 출석 확인해 줘' }, addEventListener(type, cb) { this[type] = cb; } };
   const built = page(platform, connected, userAgent);
-  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task] };
+  const parts = Object.fromEntries(['say', 'copied', 'steps', 'go', 'status', 'close'].map(key =>
+    [`[data-handoff-${key}]`, { textContent: '', addEventListener(type, cb) { this[type] = cb; } }]));
+  const steps = [];
+  parts['[data-handoff-steps]'].appendChild = li => steps.push(li);
+  built.nodes.codiHandoff = {
+    open: false, querySelector: selector => parts[selector],
+    showModal() { this.open = true; }, close() { this.open = false; }
+  };
+  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task], createElement: () => ({}) };
   startPage.bindCodiStart(built.win, doc);
-  return { ...built, task };
+  return { ...built, task, parts, steps };
 }
 
-test('given a connected app when tapping a task then copy its sentence and open Claude without the guide', async () => {
+test('given a connected app when tapping a task then show paste instructions before opening Claude', async () => {
   // given
-  const { nodes, launches, copies, task } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  const { nodes, launches, copies, task, parts, steps } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
   // when
   await task.click();
   // then
   assert.deepEqual(copies, ['오늘 출석 확인해 줘']);
-  assert.deepEqual(launches, [androidApp]);
   assert.equal(nodes.codiConnectGuide.open, false);
-  assert.match(nodes.codiLaunchStatus.textContent, /붙여넣으세요/);
+  assert.equal(nodes.codiHandoff.open, true);
+  assert.equal(parts['[data-handoff-copied]'].textContent, '복사했어요');
+  assert.equal(parts['[data-handoff-say]'].textContent, '「오늘 출석 확인해 줘」');
+  assert.deepEqual(steps.map(li => li.textContent), ['Claude 열기', '입력창을 길게 눌러 「붙여넣기」', '보내기 ↑']);
+  assert.deepEqual(launches, []);
+  // when
+  await parts['[data-handoff-go]'].click();
+  // then
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(nodes.codiHandoff.open, false);
 });
 
 test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
@@ -416,4 +432,25 @@ test('given an already connected user when the server says active then Claude an
   setup.open();
   // then
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+test('given connection guide when name and address copy pressed then each value is copied with its own message', async () => {
+  // given
+  const copies = [];
+  const status = { textContent: '' };
+  const buttons = {};
+  const button = () => ({ addEventListener(_, fn) { this.click = fn; } });
+  buttons.url = button(); buttons.name = button();
+  const win = { clearTimeout() {}, setTimeout() {}, navigator: { clipboard: { async writeText(t) { copies.push(t); } } } };
+  const elements = { '[data-copy-value="url"]': { textContent: address }, '[data-copy-value="name"]': { textContent: ' F2R 코디 ' },
+    '[data-copy-status]': status, '[data-copy-connector]': buttons.url, '[data-copy-name]': buttons.name };
+  guidePage.bindConnectorCopy(win, { querySelector: s => elements[s] });
+  // when
+  await buttons.name.click();
+  const afterName = status.textContent;
+  await buttons.url.click();
+  // then
+  assert.deepEqual(copies, ['F2R 코디', address]);
+  assert.equal(afterName, '이름을 복사했습니다');
+  assert.equal(status.textContent, '주소를 복사했습니다');
 });
