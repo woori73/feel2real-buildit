@@ -91,6 +91,13 @@ class Config:
     font_size: float = 10.0         # 본문 글자 크기(pt)
     passage_line: int = 170         # 지문 줄 간격(%)
     question_gap: float = 1.5       # 문항 사이 빈 줄(줄 수)
+    # 학교 형식 선택(기본값은 처음 만든 고등학교 형식)
+    page_header: str = ''           # 쪽마다 맨 위 가운데 굵은 시험명 줄(머리말). 비우면 없음
+    footer_style: str = 'total'     # 'total' = '문구 전체 N쪽 가운데 n쪽' / 'page_of' = '[ 현재쪽 n / 총쪽수 N ]'
+    first_block: str = 'head_table' # 'head_table' = 머리 표+안내 상자 / 'name_line' = 왼쪽 로고 + 오른쪽 반·번호·이름 줄
+    name_line: str = ''             # first_block='name_line' 일 때 오른쪽 글('2학년 (  )반 (  )번  이름 (      )')
+    logo_width_mm: float = 30.0     # first_block='name_line' 일 때 로고 너비(mm)
+    column_line: str = 'dash'       # 가운데 단 구분선: 'dash'(점선) / 'solid'(실선)
 
     @staticmethod
     def load(d: dict[str, Any]) -> 'Config':
@@ -115,6 +122,9 @@ class Writer:
     def __init__(self, cfg: Config, base_dir: Path):
         self.cfg = cfg
         self.base = base_dir
+        # 머리말 줄이 있으면 위 여백을 머리말(시험명 줄) 자리와 본문 자리로 나눈다
+        self.MH = int(9 * MM) if cfg.page_header else 0
+        self.MT = int(9 * MM) if cfg.page_header else self.MT
         self.text_w = self.PAGE_W - self.ML - self.MR
         self.col_w = (self.text_w - self.GAP) // 2
         self.sz = int(cfg.font_size * 100)
@@ -127,8 +137,10 @@ class Writer:
         tw = self.col_w - 250
         # 한글의 탭 위치 값은 화면 길이의 절반 단위로 들어간다(한글 2007에서 확인)
         self.tabdefs = [
-            [tw * k // 10 for k in range(1, 5)],   # 1: 한 줄 5개
-            [tw // 4],                             # 2: 한 줄 2개
+            [(tw * k // 10, 'Left', 'None') for k in range(1, 5)],   # 1: 한 줄 5개
+            [(tw // 4, 'Left', 'None')],                             # 2: 한 줄 2개
+            [((self.col_w - 300) // 2, 'Right', 'Solid')],          # 3: 서술형 답 줄(단 끝까지 밑줄)
+            [((self.col_w - 900) // 2, 'Right', 'Solid')],          # 4: 서술형 답 줄(끝에 . ? 를 둘 자리)
         ]
 
     # -- registries --------------------------------------------------------
@@ -212,9 +224,10 @@ class Writer:
             self.iid(), h, w, 188069380 + self.iid(), h, w, w // 2, h // 2, w, w, h, h, ph * 75, pw * 75, item)
 
     # -- 조판 단위 -------------------------------------------------------------
-    def gap_before_item(self) -> str:
-        """문항·지시문 앞 빈 줄(기출: 약 한 줄 반)."""
-        return self.para(self.text('', self.cs()), self.ps('Left', int(100 * self.cfg.question_gap)))
+    def gap_before_item(self, lines: float | None = None) -> str:
+        """문항·지시문 앞 빈 줄(기출: 약 한 줄 반). 항목에 'gap'(줄 수)을 주면 그 값으로 바꾼다(빈 단 채우기용)."""
+        g = self.cfg.question_gap if lines is None else lines
+        return self.para(self.text('', self.cs()), self.ps('Left', max(int(100 * g), 1)))
 
     def stem(self, q: dict) -> str:
         s = '%d. %s' % (q['no'], q['stem'])
@@ -235,6 +248,13 @@ class Writer:
                 png = (self.base / p['image']).read_bytes()
                 out.append(self.para(self.picture(png, self.col_w - 2000),
                                      self.ps('Center', 100, 700, 0, 0, 0, keep, True, 700)))
+                continue
+            if plain(p).strip() == '<조건>':
+                out.append(self.para(self.runs(p.strip()), self.ps('Center', self.cfg.passage_line, 700, 0, 0, 0, keep, True, 700)))
+                continue
+            if plain(p).lstrip()[:1] in '○◦·•':   # 조건 항목: 둘째 줄을 글머리 뒤에 맞춘다
+                out.append(self.para(self.runs(p.strip()),
+                                     self.ps('Justify', self.cfg.passage_line, 1700, -1000, 0, 0, keep, True, 700)))
                 continue
             ind = 1000 if indent_first and len(plain(p)) > 120 and not re.match(r'^\s*(\(|[A-Z][a-z]+:)', plain(p)) else 0
             out.append(self.para(self.runs(p.lstrip() if ind else p),
@@ -283,7 +303,7 @@ class Writer:
 
     def question(self, q: dict) -> str:
         """발문 → (그림) → (주어진 문장) → (지문) → (요약문 ↓) → 선택지. 전부 한 단에 묶는다."""
-        out = [self.gap_before_item(), self.stem(q)]
+        out = [self.gap_before_item(q.get('gap')), self.stem(q)]
         if q.get('image'):
             png = (self.base / q['image']).read_bytes()
             out.append(self.para(self.picture(png, self.col_w - 300), self.ps('Center', 100, 0, 0, 100, 100, keep=True)))
@@ -292,9 +312,14 @@ class Writer:
         if q.get('passage'):
             out.append(self.box(q['passage'], keep=True))
         if q.get('summary'):
-            out.append(self.box(q['summary'], keep=True, indent_first=False))
-            out.append(self.para(self.text('↓', self.cs(self.sz + 100, K_B, L_T, True)),
-                                 self.ps('Center', 120, 0, 0, 60, 60, keep=True)))
+            arrow = self.para(self.text('↓', self.cs(self.sz + 100, K_B, L_T, True)),
+                              self.ps('Center', 120, 0, 0, 60, 60, keep=True))
+            if q.get('passage'):
+                out.append(self.box(q['summary'], keep=True, indent_first=False))
+                out.append(arrow)
+            else:   # 공통 지문 뒤 요약문: 발문 → ↓ → 요약문 상자 → 선택지 (기출 모양)
+                out.append(arrow)
+                out.append(self.box(q['summary'], keep=True, indent_first=False))
         if isinstance(q.get('choices'), list):
             out.append(self.choices(q['choices']))
         elif isinstance(q.get('choices'), dict):
@@ -304,15 +329,64 @@ class Writer:
     def group(self, g: dict) -> str:
         """[2-4] 지시문 + 공통 지문(단을 넘어가도 됨) + 문항들."""
         label = g['label']
-        out = [self.gap_before_item(),
+        out = [self.gap_before_item(g.get('gap')),
                self.para(self.text(label + ' ', self.cs(None, K_D, L_T, True)) + self.runs(g['text'], K_D, L_T),
                          self.ps('Justify', 155, 0, 0, 0, 250, keep=True))]
         out.append(self.box(g['passage'], keep=False))
         for q in g['questions']:
-            out.append(self.question(q))
+            out.append(self.essay(q) if q.get('type') == 'essay' else self.question(q))
+        return ''.join(out)
+
+    def answer_line(self, line: str, keep: bool) -> str:
+        """서술형 답 줄: '(1) My uncle told us ____ .' → 앞 글 + 단 끝까지 밑줄(탭) + 끝 문장부호.
+        밑줄을 글자(____)로 쓰지 않으므로 줄이 넘어가 글과 밑줄이 떨어지는 일이 없다."""
+        m = re.match(r'^(.*?)_{3,}\s*(.*)$', line.strip(), re.S)
+        if not m:
+            return self.para(self.runs(line), self.ps('Left', 160, 300, 0, 300, 0, keep=keep))
+        head, tail = m.group(1), m.group(2).strip()
+        inner = (self.runs(head) if head else '') + '<TEXT CharShape="%d"><CHAR><TAB/></CHAR></TEXT>' % self.cs()
+        if tail:
+            inner += self.runs(' ' + tail)
+        return self.para(inner, self.ps('Left', 160, 300, 0, 500, 0, keep=keep, tab=4 if tail else 3))
+
+    def essay(self, e: dict) -> str:
+        """서술형: 【서술형N】 발문 [점수] → 상자들(질문·주어진 문장·<조건>) → 답 줄. 한 단에 묶는다."""
+        stem = e['stem'] + (' [%s]' % e['points'] if e.get('points') else '')
+        out = [self.gap_before_item(e.get('gap')),
+               self.para(self.text(e['label'] + ' ', self.cs(None, K_D, L_T, True)) + self.runs(stem, K_D, L_T),
+                         self.ps('Justify', 155, 0, 0, 0, 0, keep=True))]
+        for b in e.get('boxes', []):
+            out.append(self.box(b, keep=True, indent_first=False))
+        lines = e.get('lines', [])
+        for k, ln in enumerate(lines):
+            out.append(self.answer_line(ln, keep=k < len(lines) - 1))
         return ''.join(out)
 
     # -- 머리·꼬리 -----------------------------------------------------------
+    def name_block(self) -> str:
+        """1쪽 맨 위: 왼쪽 로고, 오른쪽 '2학년 (  )반 (  )번  이름 (   )' (테두리 없는 표 한 줄)."""
+        c = self.cfg
+        lw = int(c.logo_width_mm * MM) + 600
+        rw = self.text_w - lw
+        left = [self.para(self.text('', self.cs()), self.ps('Left', 100))]
+        h = 3200
+        if c.logo_png:
+            png = (self.base / c.logo_png).read_bytes()
+            pw, ph = png_size(png)
+            h = max(h, int((lw - 600) * ph / pw) + 400)
+            left = [self.para(self.picture(png, lw - 600), self.ps('Left', 100))]
+        right = [self.para(self.text(c.name_line, self.cs(None, K_D, K_D, True)), self.ps('Right', 130))]
+        row = (self.cell(0, 0, lw, h, left, bf=1, m=(0, 0, 100, 100)) +
+               self.cell(0, 1, rw, h, right, bf=1, m=(0, 200, 100, 100)))
+        return self.table([row], 2, self.text_w, h, bf=1, om=(0, 0, 0, 0))
+
+    def page_header(self) -> str:
+        inner = self.runs(self.cfg.page_header, K_D, K_D, 1050)
+        inner = inner.replace('CharShape="%d"' % self.cs(1050, K_D, K_D), 'CharShape="%d"' % self.cs(1050, K_D, K_D, True))
+        return ('<HEADER ApplyPageType="Both"><PARALIST HasNumRef="false" HasTextRef="false" LineWrap="Break" '
+                'LinkListID="0" LinkListIDNext="0" TextDirection="0" TextHeight="%d" TextWidth="%d" VertAlign="Bottom">'
+                '%s</PARALIST></HEADER>') % (self.MH, self.text_w, self.para(inner, self.ps('Center', 100)))
+
     def header_table(self) -> str:
         c = self.cfg
         hb = lambda t, sz=1000, b=False: self.para(self.text(t, self.cs(sz, K_D, K_D, b)), self.ps('Center', 130))
@@ -351,8 +425,16 @@ class Writer:
         c9 = self.cs(900, K_D, K_D, True)
         num = lambda kind: ('<TEXT CharShape="%d"><AUTONUM Number="1" NumberType="%s"><AUTONUMFORMAT Superscript="false" '
                             'Type="Digit"/></AUTONUM></TEXT>') % (c9, kind)
-        inner = (self.text('%s  전체 ' % self.cfg.footer, c9) + num('TotalPage') + self.text('쪽 가운데 ', c9) +
-                 num('Page') + self.text('쪽', c9))
+        if self.cfg.footer_style == 'page_of':
+            c9 = self.cs(1000, K_D, K_D, True)
+            inner = (self.text('[ 현재쪽 ', c9) + num('Page').replace('CharShape="%d"' % self.cs(900, K_D, K_D, True),
+                                                                  'CharShape="%d"' % c9) +
+                     self.text(' / 총쪽수 ', c9) +
+                     num('TotalPage').replace('CharShape="%d"' % self.cs(900, K_D, K_D, True), 'CharShape="%d"' % c9) +
+                     self.text(' ]', c9))
+        else:
+            inner = (self.text('%s  전체 ' % self.cfg.footer, c9) + num('TotalPage') + self.text('쪽 가운데 ', c9) +
+                     num('Page') + self.text('쪽', c9))
         return ('<FOOTER ApplyPageType="Both"><PARALIST HasNumRef="false" HasTextRef="false" LineWrap="Break" '
                 'LinkListID="0" LinkListIDNext="0" TextDirection="0" TextHeight="%d" TextWidth="%d" VertAlign="Bottom">'
                 '%s</PARALIST></FOOTER>') % (self.MF, self.text_w, self.para(inner, self.ps('Center', 100)))
@@ -365,8 +447,8 @@ class Writer:
                 'TabStop="8000" TextDirection="0" TextVerticalWidthHead="0"><STARTNUMBER Equation="0" Figure="0" Page="0" '
                 'PageStartsOn="Both" Table="0"/><HIDE Border="false" EmptyLine="false" Fill="false" Footer="false" '
                 'Header="false" MasterPage="false" PageNumPos="false"/><PAGEDEF GutterType="LeftOnly" Height="%d" '
-                'Landscape="0" Width="%d"><PAGEMARGIN Bottom="%d" Footer="%d" Gutter="0" Header="0" Left="%d" Right="%d" '
-                'Top="%d"/></PAGEDEF>%s</SECDEF>') % (self.GAP, self.PAGE_H, self.PAGE_W, self.MB, self.MF, self.ML,
+                'Landscape="0" Width="%d"><PAGEMARGIN Bottom="%d" Footer="%d" Gutter="0" Header="%d" Left="%d" Right="%d" '
+                'Top="%d"/></PAGEDEF>%s</SECDEF>') % (self.GAP, self.PAGE_H, self.PAGE_W, self.MB, self.MF, self.MH, self.ML,
                                                     self.MR, self.MT, pbf)
 
     # -- head ------------------------------------------------------------
@@ -404,7 +486,7 @@ class Writer:
             for i, t, w in ((1, 'None', '0.1mm'), (2, 'Solid', '0.12mm'), (3, 'Solid', '0.4mm')))
         tabs = '<TABDEF AutoTabLeft="false" AutoTabRight="false" Id="0"/>' + ''.join(
             '<TABDEF AutoTabLeft="false" AutoTabRight="false" Id="%d">%s</TABDEF>' % (
-                k + 1, ''.join('<TABITEM Leader="None" Pos="%d" Type="Left"/>' % p for p in pos))
+                k + 1, ''.join('<TABITEM Leader="%s" Pos="%d" Type="%s"/>' % (ld, p, ty) for p, ty, ld in pos))
             for k, pos in enumerate(self.tabdefs))
         bins = ''.join('<BINITEM BinData="%d" Format="png" Type="Embedding"/>' % (k + 1) for k in range(len(self.bins)))
         return ('<HEAD SecCnt="1"><DOCSUMMARY><AUTHOR>F2R</AUTHOR></DOCSUMMARY><DOCSETTING><BEGINNUMBER Endnote="1" '
@@ -418,15 +500,23 @@ class Writer:
 
     # -- 전체 -------------------------------------------------------------
     def build(self, items: list[dict]) -> str:
+        name_line = self.cfg.first_block == 'name_line'
+        heads = (self.page_header() if self.cfg.page_header else '') + self.footer()
         first = self.para('<TEXT CharShape="0">%s<COLDEF Count="1" Layout="Left" SameGap="%d" SameSize="true" '
-                          'Type="Newspaper"/>%s</TEXT>' % (self.secdef(), self.GAP, self.footer()) + self.header_table(),
-                          self.ps('Left', 100, 0, 0, 0, 250))
+                          'Type="Newspaper"/>%s</TEXT>' % (self.secdef(), self.GAP, heads) +
+                          (self.name_block() if name_line else self.header_table()),
+                          self.ps('Left', 100, 0, 0, 0, 120 if name_line else 250))
+        line_type = 1 if self.cfg.column_line == 'solid' else 2
         col2 = self.para('<TEXT CharShape="%d"><COLDEF Count="2" Layout="Left" SameGap="%d" SameSize="true" '
-                         'Type="Newspaper"><COLUMNLINE Type="2" Width="1"/></COLDEF><CHAR/></TEXT>' % (
-                             self.cs(200), self.GAP), self.ps('Left', 100))
-        body = [first, col2, self.instruction_box()]
+                         'Type="Newspaper"><COLUMNLINE Type="%d" Width="1"/></COLDEF><CHAR/></TEXT>' % (
+                             self.cs(200), self.GAP, line_type), self.ps('Left', 100))
+        body = [first, col2] + ([] if name_line else [self.instruction_box()])
         for it in items:
-            body.append(self.group(it) if it.get('type') == 'group' else self.question(it))
+            kind = it.get('type')
+            if kind == 'note':   # 끝맺음 문구 등 가운데 한 줄
+                body.append(self.gap_before_item() + self.para(self.runs(it['text'], K_D, L_T), self.ps('Center', 160)))
+                continue
+            body.append(self.group(it) if kind == 'group' else self.essay(it) if kind == 'essay' else self.question(it))
         head = self.head()   # 본문을 다 만든 뒤 (글자·문단 모양 목록 확정)
         store = ''.join('<BINDATA Encoding="Base64" Id="%d" Size="%d">%s</BINDATA>' % (
             k + 1, len(b), base64.encodebytes(b).decode().strip()) for k, b in enumerate(self.bins))
