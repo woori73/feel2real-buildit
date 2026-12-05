@@ -141,4 +141,31 @@ class AdmissionsFactSearchSummaryTest {
         assertThat(AdmissionsFactSearchService.summaryUniversityName("2028 대입 일정 — 수시 원서 2027.9.20~23")).isNull();
         assertThat(AdmissionsFactSearchService.summaryUniversityName(null)).isNull();
     }
+
+    @Test
+    @DisplayName("given 천안·글로벌·다빈치·국제 캠퍼스를 말한 질문 when 캠퍼스를 판별하고 요약을 거르면 then 그 캠퍼스 요약만 남고, 학과명·다른 대학은 캠퍼스로 보지 않는다")
+    void new_branch_campuses_are_detected_and_filtered() {
+        // given / when / then: 질문과 요약 제목 모두 같은 캠퍼스로 읽는다
+        assertThat(AdmissionsFactSearchService.campusOf("단국대 천안 2028 정시")).isEqualTo("천안");
+        assertThat(AdmissionsFactSearchService.campusOf("단국대학교(천안) 2028학년도 전형과 모집인원")).isEqualTo("천안");
+        assertThat(AdmissionsFactSearchService.campusOf("상명대 천안캠퍼스 수시")).isEqualTo("천안");
+        assertThat(AdmissionsFactSearchService.campusOf("한국외대 글로벌 2028 수능최저")).isEqualTo("글로벌");
+        assertThat(AdmissionsFactSearchService.campusOf("한국외국어대학교(글로벌) 2028학년도 수시 수능최저학력기준")).isEqualTo("글로벌");
+        assertThat(AdmissionsFactSearchService.campusOf("중앙대 안성 정시")).isEqualTo("다빈치");
+        assertThat(AdmissionsFactSearchService.campusOf("중앙대학교(다빈치) 2028학년도 전형과 모집인원")).isEqualTo("다빈치");
+        assertThat(AdmissionsFactSearchService.campusOf("경희대 국제캠퍼스 정시")).isEqualTo("국제");
+        assertThat(AdmissionsFactSearchService.campusOf("경희대학교(국제) 2028학년도 정시 영역별 반영비율·학생부 반영")).isEqualTo("국제");
+        // 학과명이나 같은 말을 쓰는 다른 대학은 분교로 보지 않는다
+        assertThat(AdmissionsFactSearchService.campusOf("경희대 국제학과 2028 수시")).isNull();
+        assertThat(AdmissionsFactSearchService.campusOf("한국외대 글로벌비즈니스 수시")).isNull();
+        assertThat(AdmissionsFactSearchService.campusOf("가천대 글로벌캠퍼스 수시")).isNull();
+        assertThat(AdmissionsFactSearchService.campusOf("호서대 천안캠퍼스 정시")).isNull();
+
+        // 캠퍼스를 말하지 않으면 본교 요약만, 말하면 그 캠퍼스 요약만
+        assertThat(AdmissionsFactSearchService.branchNotAsked("단국대 2028 정시", "단국대학교(천안) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.branchNotAsked("단국대 2028 정시", "단국대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+        assertThat(AdmissionsFactSearchService.campusAllowed("단국대 천안 2028 정시", null, "단국대학교(천안) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+        assertThat(AdmissionsFactSearchService.campusAllowed("단국대 천안 2028 정시", null, "단국대학교 2028학년도 정시 영역별 반영비율·학생부 반영")).isFalse();
+        assertThat(AdmissionsFactSearchService.branchNotAsked("경희대 2028 정시", "경희대학교(국제) 2028학년도 정시 영역별 반영비율·학생부 반영")).isTrue();
+    }
 }
