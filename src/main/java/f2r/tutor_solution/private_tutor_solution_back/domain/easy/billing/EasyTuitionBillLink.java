@@ -22,7 +22,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 수강료 청구 링크 — 수납 1건을 학부모가 로그인 없이 볼 수 있게 하는 일회용 주소.
- * 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 삭제 대신 회수(REVOKED)한다.
+ * 조회용 SHA-256 해시와 코디 묶음 공유용 24시간 암호문을 둔다. 삭제 대신 회수(REVOKED)한다.
  */
 @Entity
 @Table(name = "easy_tuition_bill_links")
@@ -66,6 +66,17 @@ public class EasyTuitionBillLink extends BaseEntity {
   @Column(name = "revoked_at")
   private LocalDateTime revokedAt;
 
+  @Column(name = "share_token_enc", columnDefinition = "VARBINARY(256)")
+  private byte[] shareTokenEnc;
+
+  @Column(name = "share_until")
+  private LocalDateTime shareUntil;
+
+  public void keepForSharing(byte[] encrypted, LocalDateTime until) {
+    this.shareTokenEnc = encrypted;
+    this.shareUntil = until;
+  }
+
   @Builder
   public EasyTuitionBillLink(EasyTuitionPayment payment, String tokenHash, String depositorCode,
       String bankName, String bankAccountNo, String bankAccountHolder, LocalDateTime expiresAt) {
@@ -81,6 +92,7 @@ public class EasyTuitionBillLink extends BaseEntity {
 
   public void revoke(LocalDateTime now) {
     if (status == Status.ACTIVE) {
+      keepForSharing(null, null);
       this.status = Status.REVOKED;
       this.revokedAt = now;
     }

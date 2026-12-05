@@ -30,14 +30,15 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Transactional
 @EnabledIfEnvironmentVariable(named = "F2R_STUDIO_MYSQL_TEST", matches = "true")
 @TestPropertySource(properties = {
-    "spring.datasource.url=jdbc:mysql://127.0.0.1:3318/f2r_studio_test?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci",
-    "spring.datasource.username=f2r_test", "spring.datasource.password=isolated_test_password",
+    "spring.datasource.url=${CODI_ONBOARDING_TEST_URL:jdbc:mysql://127.0.0.1:3318/f2r_studio_test?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci}",
+    "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}", "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
     "spring.flyway.locations=classpath:db/migration",
     "app.jwt.secret=12345678901234567890123456789012", "app.mcp.enabled=true",
-    "app.mcp.allowed-scopes=coord:draft easy-collect:write", "app.mcp.tutor-user-ids="
+    "app.payment.enabled=true", "app.mcp.allowed-scopes=coord:draft easy-collect:write", "app.mcp.tutor-user-ids="
 })
 class McpCodiOnboardingMySqlTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -48,6 +49,16 @@ class McpCodiOnboardingMySqlTest {
   @Autowired McpGateway gateway;
   @Autowired CoordPcTaskService tasks;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider jwt;
+
+  private org.springframework.test.web.servlet.ResultActions sendPage(AuthenticatedPrincipal owner,String batch) throws Exception {
+    var cookie = new jakarta.servlet.http.Cookie("ACCESS_TOKEN",jwt.issue(owner.userId(),owner.loginId(),owner.role()));
+    return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/easy/billing/send/"+batch).cookie(cookie));
+  }
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionSharePage sharePage;
+  @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+  f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInviteCipher shareCipher;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryResultMailer mailer;
 
   @Test
@@ -282,6 +293,279 @@ class McpCodiOnboardingMySqlTest {
     assertThat(jdbc.queryForObject("SELECT OCTET_LENGTH(plan_json) FROM coord_jobs WHERE job_id=?", Integer.class,
         draft.path("jobId").asText())).isGreaterThan(65535);
     assertThat(studentCount("백행학습자0")).isZero();
+  }
+
+  private long billingStudent(long business, String name, Long fee, String status) {
+    jdbc.update(
+        "INSERT INTO easy_students(name,school,grade,status,monthly_fee) VALUES (?,'',1,?,?)",
+        name,
+        status,
+        fee);
+    long id =
+        jdbc.queryForObject(
+            "SELECT MAX(student_id) FROM easy_students WHERE name=?", Long.class, name);
+    jdbc.update(
+        "INSERT INTO easy_student_weekday_schedules(student_id,business_id) VALUES (?,?)",
+        id,
+        business);
+    return id;
+  }
+
+  private ObjectNode billRequest(long bid, String month) {
+    return JSON.createObjectNode()
+        .put("requestId", requestId())
+        .put("businessId", bid)
+        .put("month", month);
+  }
+
+  private ObjectNode withBank(ObjectNode request) {
+    return request
+        .put("bankName", "테스트은행")
+        .put("bankAccountNo", "123-45678")
+        .put("bankAccountHolder", "수납계좌");
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void givenMixedFeesAndExistingBill_whenApproved_thenOnlyNewAmountsAndMissingLinksAreCreated()
+      throws Exception {
+    var owner = signup("월 청구 검증");
+    long bid = business(owner);
+    var actor = consent(owner);
+    var other = signup("다른 청구 학원");
+    billingStudent(business(other), "다른원생", 900L, "ENROLLED");
+    long first = billingStudent(bid, "기본학생", 30000L, "ENROLLED");
+    long existing = billingStudent(bid, "기존청구학생", 50000L, "ENROLLED");
+    billingStudent(bid, "미정학생", null, "ENROLLED");
+    billingStudent(bid, "퇴원학생", 1000L, "WITHDRAWN");
+    String month = "2026-12";
+    jdbc.update(
+        "INSERT INTO easy_tuition_payments(student_id,business_id,target_month,billed_amount,paid_amount) VALUES (?,?,?,?,?)",
+        existing,
+        bid,
+        month,
+        24000,
+        4000);
+    assertThat(
+            call(actor, "f2r_tuition_bill_month", billRequest(bid, month).put("dueDays", 61))
+                .path("error")
+                .asText())
+        .contains("60");
+    var noLinks =
+        call(actor, "f2r_tuition_bill_month", billRequest(bid, month).put("withLinks", false));
+    assertThat(noLinks.path("needsBankAccount").asBoolean(true)).isFalse();
+    assertThat(noLinks.at("/summary/counts/links").asInt()).isZero();
+    var req = billRequest(bid, month);
+    var incomplete = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(incomplete.path("needsBankAccount").asBoolean()).isTrue();
+    assertThat(incomplete.has("jobId")).isFalse();
+    var draft = call(actor, "f2r_tuition_bill_month", withBank(req));
+    assertThat(draft.at("/summary/counts/newBills").asInt()).as(draft.toString()).isOne();
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(30000);
+    assertThat(draft.at("/summary/counts/existing").asInt()).isOne();
+    assertThat(draft.at("/summary/counts/noFee").asInt()).isOne();
+    assertThat(draft.at("/summary/counts/links").asInt()).isEqualTo(2);
+    assertThat(draft.toString()).doesNotContain("123-45678", "퇴원학생", "기본학생", "다른원생");
+    var done = call(actor, "f2r_confirm", approval(draft));
+    assertThat(done.path("sendPageUrl").asText())
+        .as(done.toString())
+        .endsWith("/easy/billing/send/" + draft.get("jobId").asText());
+    assertThat(call(actor, "f2r_confirm", approval(draft)).path("sendPageUrl"))
+        .isEqualTo(done.get("sendPageUrl"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT billed_amount FROM easy_tuition_payments WHERE business_id=? AND student_id=?",
+                Long.class,
+                bid,
+                existing))
+        .isEqualTo(24000);
+    var repeated = call(actor, "f2r_tuition_bill_month", billRequest(bid, month));
+    assertThat(repeated.at("/summary/counts/links").asInt()).isZero();
+    var next = call(actor, "f2r_tuition_bill_month", billRequest(bid, "2027-01"));
+    assertThat(next.at("/summary/title").asText()).contains("테스트은행 ****5678");
+
+    String job = draft.get("jobId").asText();
+    var status = org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+    var response = sendPage(owner, job).andExpect(status.isOk()).andReturn();
+    @SuppressWarnings("unchecked")
+    var page =
+        (List<
+                f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionSharePage
+                    .Row>)
+            response.getModelAndView().getModel().get("rows");
+    assertThat(page).hasSize(2);
+    var row = page.getFirst();
+    String token = row.path().substring("/pay/".length());
+    assertThat(row.code()).matches("[0-9]{4}");
+    assertThat(row.maskedName()).contains("*");
+    byte[] enc =
+        jdbc.queryForObject(
+            "SELECT share_token_enc FROM easy_tuition_bill_links WHERE link_id=?",
+            byte[].class,
+            row.id());
+    assertThat(enc).isNotEmpty();
+    assertThat(new String(enc, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(token);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT CONCAT(plan_json,result_json) FROM coord_jobs WHERE job_id=?",
+                String.class,
+                job))
+        .doesNotContain(token);
+    var html = response.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(html)
+        .contains("카톡으로 보내기", row.maskedName(), row.code(), row.path())
+        .doesNotContain("기본학생", "카드 결제");
+    sendPage(other, job).andExpect(status.isForbidden());
+    assertThatThrownBy(() -> sharePage.rows(other, job)).isInstanceOf(AccessDeniedException.class);
+    jdbc.update(
+        "UPDATE coord_jobs SET result_json=JSON_SET(result_json,'$.shareUntil','2020-01-01T00:00:00') WHERE job_id=?",
+        job);
+    sendPage(owner, job).andExpect(status.isGone());
+    jdbc.update(
+        "UPDATE easy_tuition_bill_links SET share_until=NOW()-INTERVAL 1 SECOND WHERE link_id=?",
+        row.id());
+    sharePage.clearExpired();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT share_token_enc IS NULL AND share_until IS NULL FROM easy_tuition_bill_links WHERE link_id=?",
+                Boolean.class,
+                row.id()))
+        .isTrue();
+
+    var fee =
+        JSON.createObjectNode()
+            .put("requestId", requestId())
+            .put("businessId", bid)
+            .put("studentId", first)
+            .put("action", "UPDATE")
+            .put("monthlyFee", 123);
+    var change = call(actor, "f2r_student_change", fee);
+    assertThat(call(actor, "f2r_confirm", approval(change)).path("status").asText())
+        .isEqualTo("completed");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT monthly_fee FROM easy_students WHERE student_id=?", Long.class, first))
+        .isEqualTo(123);
+    fee.put("requestId", requestId()).putNull("monthlyFee");
+    assertThat(
+            call(actor, "f2r_confirm", approval(call(actor, "f2r_student_change", fee)))
+                .path("status")
+                .asText())
+        .isEqualTo("completed");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT monthly_fee FROM easy_students WHERE student_id=?", Long.class, first))
+        .isNull();
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void givenTwoBills_whenSecondShareFails_thenAllPaymentsAndLinksRollBack() throws Exception {
+    var owner = signup("링크 원자성 검증");
+    var actor = consent(owner);
+    long bid = business(owner);
+    billingStudent(bid, "검증첫째", 100L, "ENROLLED");
+    billingStudent(bid, "검증둘째", 200L, "ENROLLED");
+    var draft = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, "2026-12")));
+    org.mockito.Mockito.doCallRealMethod()
+        .doThrow(new IllegalStateException("암호화 실패 검증"))
+        .when(shareCipher)
+        .encrypt(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.startsWith("tuition/"),
+            org.mockito.ArgumentMatchers.anyLong());
+    assertThat(call(actor, "f2r_confirm", approval(draft)).path("error").asText())
+        .contains("암호화 실패");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=?", Long.class, bid))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM coord_jobs WHERE job_id=?",
+                String.class,
+                draft.get("jobId").asText()))
+        .isEqualTo("review_required");
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void givenDeposits_whenCheckedAndDecided_thenUniqueMatchesApplyOnceAndReviewsNeedConfirmation()
+      throws Exception {
+    var owner = signup("입금 대조 검증");
+    var actor = consent(owner);
+    long bid = business(owner);
+    for (int i = 1; i <= 3; i++) billingStudent(bid, "수납학생" + i, (long) i * 100, "ENROLLED");
+    var today = java.time.LocalDate.now();
+    String month = java.time.YearMonth.from(today).toString();
+    var bill = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, month)));
+    assertThat(call(actor, "f2r_confirm", approval(bill)).path("status").asText())
+        .isEqualTo("completed");
+    var req =
+        JSON.createObjectNode()
+            .put("businessId", bid)
+            .put("siteCode", "KB_BANK")
+            .put("dataset", "BANK_ACCOUNT")
+            .put("accountRef", "테스트")
+            .put("from", today.toString())
+            .put("to", today.toString())
+            .put("expectedCount", 3)
+            .put("expectedTotal", 600)
+            .put("idempotencyKey", requestId());
+    var rows = req.putArray("rows");
+    for (int i = 1; i <= 3; i++)
+      rows.addObject()
+          .put("date", today.toString())
+          .put("direction", "IN")
+          .put("amount", 100 * i)
+          .put("counterparty", i == 1 ? "수납학생1" : "입금자");
+    var saved = call(actor, "save_easy_site_rows", req);
+    assertThat(saved.path("next").asText()).as(saved.toString()).contains("입금 확인도 할까요?");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT SUM(paid_amount) FROM easy_tuition_payments WHERE business_id=?",
+                Long.class,
+                bid))
+        .isZero();
+    var checkReq = billRequest(bid, month);
+    var response = call(actor, "f2r_tuition_deposit_check", checkReq);
+    var receipt = response.path("depositSummary");
+    assertThat(receipt.path("autoRecorded").size()).as(response.toString()).isOne();
+    assertThat(receipt.toString()).doesNotContain("수납학생1", "입금자");
+    assertThat(receipt.path("review").size()).isEqualTo(2);
+    assertThat(receipt.path("review").get(0).path("reason").asText()).isEqualTo("AMOUNT_ONLY");
+    assertThat(receipt.path("unpaidCount").asInt()).isEqualTo(2);
+    assertThat(call(actor, "f2r_tuition_deposit_check", checkReq).get("depositSummary"))
+        .isEqualTo(receipt);
+    assertThat(
+            call(actor, "f2r_tuition_deposit_check", billRequest(bid, month))
+                .at("/depositSummary/autoRecorded")
+                .size())
+        .isZero();
+    int i = 0;
+    for (var match : receipt.get("review")) {
+      String action = i++ == 0 ? "CONFIRM" : "DISMISS";
+      var decision =
+          JSON.createObjectNode()
+              .put("matchId", match.get("matchId").longValue())
+              .put("decision", action);
+      var draft = call(actor, "f2r_tuition_deposit_decide", decision);
+      assertThat(draft.path("status").asText()).as(draft.toString()).isEqualTo("review_required");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT status FROM easy_tuition_deposit_matches WHERE match_id=?",
+                  String.class,
+                  match.get("matchId").longValue()))
+          .isEqualTo("REVIEW");
+      assertThat(call(actor, "f2r_confirm", approval(draft)).path("status").asText())
+          .isEqualTo("completed");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT status FROM easy_tuition_deposit_matches WHERE match_id=?",
+                  String.class,
+                  match.get("matchId").longValue()))
+          .isEqualTo(action.equals("CONFIRM") ? "CONFIRMED" : "DISMISSED");
+    }
   }
 
   private ObjectNode approval(JsonNode draft) {

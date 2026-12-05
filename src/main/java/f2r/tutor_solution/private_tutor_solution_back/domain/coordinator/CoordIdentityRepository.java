@@ -16,9 +16,7 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
     String getClassName();
   }
 
-  // EASY keeps a shared student master. A student with no business record can still receive a first record.
-  @Query(value = """
-      WITH wanted AS (SELECT student_id FROM easy_students WHERE student_id IN (:ids)),
+  String BUSINESS_LINKS = """
       links AS (
         SELECT m.student_id, c.business_id FROM easy_class_members m
           JOIN wanted w ON w.student_id=m.student_id JOIN easy_classes c ON c.class_id=m.class_id
@@ -33,7 +31,14 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
         UNION ALL SELECT a.student_id,a.business_id FROM student_app_codes a JOIN wanted w ON w.student_id=a.student_id
         UNION ALL SELECT a.student_id,a.business_id FROM student_exam_assignments a JOIN wanted w ON w.student_id=a.student_id
         UNION ALL SELECT r.student_id,r.business_id FROM student_exam_results r JOIN wanted w ON w.student_id=r.student_id
-      ),
+      )
+      """;
+
+  // EASY keeps a shared student master. A student with no business record can still receive a first record.
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE student_id IN (:ids)),
+      """ + BUSINESS_LINKS + """
+      ,
       active_classes AS (
         SELECT m.student_id,c.name FROM easy_class_members m JOIN wanted w ON w.student_id=m.student_id
           JOIN easy_classes c ON c.class_id=m.class_id
@@ -46,6 +51,30 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
       """, nativeQuery = true)
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
+
+  interface MonthlyRow {
+    Long getStudentId();
+    String getName();
+    Long getFee();
+    Long getPaymentId();
+    Long getBalance();
+    Number getHasLink();
+  }
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      """ + BUSINESS_LINKS + """
+      SELECT s.student_id AS studentId,s.name,s.monthly_fee AS fee,p.payment_id AS paymentId,
+             GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
+             EXISTS(SELECT 1 FROM easy_tuition_bill_links l WHERE l.payment_id=p.payment_id
+                    AND l.status='ACTIVE' AND l.expires_at>:now) AS hasLink
+      FROM easy_students s JOIN (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
+        ON s.student_id=b.student_id
+      LEFT JOIN easy_tuition_payments p ON p.business_id=:bid AND p.student_id=s.student_id AND p.target_month=:month
+      ORDER BY s.student_id LIMIT 301
+      """, nativeQuery = true)
+  List<MonthlyRow> monthlyRoster(@Param("bid") long bid, @Param("month") String month,
+      @Param("now") java.time.LocalDateTime now);
 
   default List<Row> rows(Long businessId, Collection<Long> ids) {
     return rows(businessId, ids, true);

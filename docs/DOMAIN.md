@@ -1389,6 +1389,8 @@ ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하�
 | `easy_tuition_deposit_matches` (V1141) | `match_id` PK, `txn_id` UNIQUE(`easy_transactions` 입금 1건당 1행 = 중복 기록 방지, 장부 거래는 읽기만), `payment_id?` FK CASCADE, `amount`, `occurred_on`, `status`(REVIEW/AUTO_CONFIRMED/CONFIRMED/DISMISSED), `reason`(CODE_AMOUNT/NAME_AMOUNT/AMOUNT_MISMATCH/AMOUNT_ONLY/MULTIPLE_BILLS/MULTIPLE_DEPOSITS), `decided_at?` |
 | `easy_tuition_pg_orders` (V1141, 시험) | `order_pk` PK, `order_id` UNIQUE(서버 생성), `link_id` FK CASCADE, `payment_id` FK CASCADE, `amount` CHECK>0(주문 시점 서버 청구 잔액), `gateway`(FAKE), `status`(READY/PAID/FAILED), `payment_key?` UNIQUE, `paid_at?`. 카드 정보 컬럼 없음 |
 
+V1165는 `easy_tuition_bill_links`에 `share_token_enc VARBINARY(256) NULL`과 `share_until DATETIME(6) NULL`을 추가한다. 월 청구로 새로 만든 링크만 기존 초대 암호키로 AES-GCM 암호화하고 청구 묶음 ID·링크 ID에 묶는다. 24시간이 지나면 공유 조회를 차단하고 매분 만료 암호문과 기한을 지운다. 회수 시에도 즉시 지운다. 기존 학부모 링크는 토큰 해시로 검증한다. `coord_jobs`에는 발급한 링크 ID와 화면 기한을 보관한다.
+
 수강료 청구 링크·입금 대조(V1141, 스위치 `app.payment.enabled` 기본 OFF)는 [easy/payment/TUITION_PAYMENT_DESIGN.md](easy/payment/TUITION_PAYMENT_DESIGN.md) 참조. 확실한 입금·시험 결제 확인분은 `easy_tuition_payments.paid_amount`에 더한다(`applyDeposit`), 취소는 뺀다(`revertDeposit`).
 
 미수금 = `SUM(billed - paid)` (잔액>0만). 대시보드 `businessId` null이면 전체 합산. 복식부기 확장 시 분개 테이블을 추가하되 v1 단식 구조는 유지한다.

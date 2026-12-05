@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-final class StudentInviteCipher {
+public final class StudentInviteCipher {
   private static final Logger log = LoggerFactory.getLogger(StudentInviteCipher.class);
   private static final int NONCE_BYTES = 12;
   private final SecureRandom random = new SecureRandom();
@@ -37,7 +37,7 @@ final class StudentInviteCipher {
     }
   }
 
-  byte[] encrypt(String token, String batchId, long studentId) {
+  public byte[] encrypt(String token, String batchId, long studentId) {
     byte[] nonce = new byte[NONCE_BYTES];
     random.nextBytes(nonce);
     try {
@@ -49,7 +49,7 @@ final class StudentInviteCipher {
     }
   }
 
-  String decrypt(byte[] encrypted, String batchId, long studentId) {
+  public String decrypt(byte[] encrypted, String batchId, long studentId) {
     if (encrypted.length < NONCE_BYTES + 16) throw new IllegalStateException("학생 초대 암호문이 잘렸습니다.");
     var data = ByteBuffer.wrap(encrypted);
     byte[] nonce = new byte[NONCE_BYTES];

@@ -55,7 +55,7 @@ class TuitionDepositMatchServiceTest {
         .amount(amount).occurredOn(FROM).status(status)
         .reason(TuitionDepositMatcher.Reason.AMOUNT_ONLY).build();
     ReflectionTestUtils.setField(match, "matchId", 7L);
-    when(matches.findById(7L)).thenReturn(Optional.of(match));
+    when(matches.findLockedByMatchId(7L)).thenReturn(Optional.of(match));
     return match;
   }
 

@@ -27,13 +27,14 @@ import tools.jackson.databind.JsonNode;
 public class CoordStudentActions implements CoordActions {
 
   public static final String STUDENT_CREATE = "STUDENT_CREATE";
+  public static final String STUDENT_FEE = "STUDENT_FEE";
   public static final String STUDENT_UPDATE = "STUDENT_UPDATE";
   public static final String CLASS_CREATE = "CLASS_CREATE";
   public static final String CLASS_ASSIGN = "CLASS_ASSIGN";
   public static final String CLASS_MOVE = "CLASS_MOVE";
   public static final String CLASS_RELEASE = "CLASS_RELEASE";
   public static final String WEEKDAYS = "WEEKDAYS";
-  static final Set<String> KINDS = Set.of(STUDENT_CREATE, STUDENT_UPDATE, CLASS_CREATE, CLASS_ASSIGN, CLASS_MOVE,
+  static final Set<String> KINDS = Set.of(STUDENT_CREATE, STUDENT_UPDATE, STUDENT_FEE, CLASS_CREATE, CLASS_ASSIGN, CLASS_MOVE,
       CLASS_RELEASE, WEEKDAYS);
   static final Set<String> STATUSES = Set.of("ENROLLED", "WITHDRAWN", "GRADUATED");
   static final Map<String, String> STATUS_LABEL = Map.of("ENROLLED", "재원", "WITHDRAWN", "퇴원", "GRADUATED", "졸업");
@@ -110,8 +111,17 @@ public class CoordStudentActions implements CoordActions {
         aiChanges.add("상태 → " + STATUS_LABEL.get(st));
       }
       if (has(a, "memo")) { plan.put("memo", clip(text(a, "memo"), 500)); changes.add("메모 변경"); aiChanges.add("메모 변경"); }
+      if (a.has("monthlyFee")) {
+        var fee = a.get("monthlyFee");
+        if (!fee.isNull() && (!fee.isIntegralNumber() || !fee.canConvertToLong() || fee.longValue() < 0))
+          throw new IllegalArgumentException("기본 수강료는 0 이상의 원 단위 정수 또는 null입니다.");
+        plan.put("monthlyFee", fee.isNull() ? null : fee.longValue());
+        String change = fee.isNull() ? "기본 수강료 해제" : "기본 수강료 → " + fee.longValue() + "원";
+        changes.add(change);
+        aiChanges.add(change);
+      }
       if (changes.isEmpty()) throw new IllegalArgumentException("바꿀 내용(name·school·grade·status·memo)을 하나 이상 주세요.");
-      return new Draft(STUDENT_UPDATE, plan, "학생 정보 수정 · " + s.getName() + " · " + String.join(", ", changes),
+      return new Draft(a.has("monthlyFee") ? STUDENT_FEE : STUDENT_UPDATE, plan, "학생 정보 수정 · " + s.getName() + " · " + String.join(", ", changes),
           "학생 정보 수정 · " + CoordinatorService.maskName(s.getName()) + " · " + String.join(", ", aiChanges));
     }
     throw new IllegalArgumentException("action은 CREATE(등록)·UPDATE(수정·퇴원) 중 하나입니다.");
@@ -186,10 +196,15 @@ public class CoordStudentActions implements CoordActions {
         r.put("studentId", created.studentId());
         r.put("label", "학생 등록");
       }
-      case STUDENT_UPDATE -> {
+      case STUDENT_UPDATE, STUDENT_FEE -> {
         EasyStudent s = students.findById(plan.get("studentId").asLong())
             .orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
-        r.put("before", snapshot(s));
+        Map<String,Object> before = snapshot(s);
+        if (plan.has("monthlyFee")) {
+          before.put("monthlyFee", s.getMonthlyFee());
+          s.changeMonthlyFee(plan.hasNonNull("monthlyFee") ? plan.get("monthlyFee").longValue() : null);
+        }
+        r.put("before", before);
         studentService.update(s.getStudentId(), new EasyStudentRequest(
             plan.has("name") ? plan.get("name").asText() : s.getName(),
             plan.has("school") ? str(plan, "school") : s.getSchool(),
@@ -198,7 +213,9 @@ public class CoordStudentActions implements CoordActions {
             plan.has("status") ? plan.get("status").asText() : s.getStatus().name(),
             s.getEnrolledOn(),
             plan.has("memo") ? str(plan, "memo") : s.getMemo()));
-        r.put("after", snapshot(students.findById(s.getStudentId()).orElseThrow()));
+        var after = snapshot(students.findById(s.getStudentId()).orElseThrow());
+        if (plan.has("monthlyFee")) after.put("monthlyFee", s.getMonthlyFee());
+        r.put("after", after);
         r.put("label", "학생 정보 수정");
       }
       case CLASS_CREATE -> {
@@ -244,13 +261,16 @@ public class CoordStudentActions implements CoordActions {
             s.getPhone(), s.getParentPhone(), "WITHDRAWN", s.getEnrolledOn(),
             ((s.getMemo() == null || s.getMemo().isBlank()) ? "" : s.getMemo() + " ") + "(AI 등록 취소)"));
       }
-      case STUDENT_UPDATE -> {
+      case STUDENT_UPDATE, STUDENT_FEE -> {
         EasyStudent s = students.findById(plan.get("studentId").asLong())
             .orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
-        if (!snapshot(s).equals(toMap(result.get("after")))) {
+        if (!snapshot(s).equals(toMap(result.get("after"))) || plan.has("monthlyFee")
+            && !Objects.equals(s.getMonthlyFee(), result.get("after").hasNonNull("monthlyFee")
+                ? result.get("after").get("monthlyFee").longValue() : null)) {
           throw new IllegalStateException("그사이 학생 정보가 다시 바뀌어 되돌릴 수 없습니다. 학생 원장에서 직접 고쳐 주세요.");
         }
         JsonNode b = result.get("before");
+        if (plan.has("monthlyFee")) s.changeMonthlyFee(b.hasNonNull("monthlyFee") ? b.get("monthlyFee").longValue() : null);
         studentService.update(s.getStudentId(), new EasyStudentRequest(b.get("name").asText(), str(b, "school"),
             b.hasNonNull("grade") ? (byte) b.get("grade").asInt() : null, s.getPhone(), s.getParentPhone(),
             b.get("status").asText(), s.getEnrolledOn(), str(b, "memo")));
