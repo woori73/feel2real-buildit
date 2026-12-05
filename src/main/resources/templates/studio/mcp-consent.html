@@ -6,6 +6,11 @@
     <title th:text="${serverName} + ' · 연결 승인'">F2R 코디 · 연결 승인</title>
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css" />
+    <style>
+      .codi-quick-terms { margin: .7rem 0 0; font-size: .85rem; text-align: center; opacity: .75; }
+      .codi-quick-go { width: 100%; min-height: 56px; border-radius: 999px; font-size: 1.15rem; font-weight: 800; }
+      details.panel > summary { cursor: pointer; font-weight: 700; }
+    </style>
   </head>
   <body>
     <main>
@@ -13,11 +18,21 @@
         <p class="eyebrow">FEEL2REAL · AI 연결</p>
         <h1 th:text="${serverName}">F2R 코디</h1>
         <p>
-          <strong th:text="${clientName}"></strong>에서 사용할 자료 범위를
-          선택하세요.
+          <strong th:text="${clientName}"></strong>에 코디를 연결합니다.
         </p>
       </section>
-      <section class="panel">
+      <section class="panel codi-quick" th:if="${codiScopes != null and !#lists.isEmpty(codiScopes)}">
+        <form action="/mcp/oauth/authorize" method="post">
+          <input type="hidden" name="nonce" th:value="${nonce}" />
+          <input type="hidden" name="scopes" th:each="codiScope : ${codiScopes}" th:value="${codiScope}" />
+          <input type="hidden" name="sensitiveAcknowledged" value="true" />
+          <button class="codi-quick-go">코디 연결하기</button>
+          <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
+        </form>
+      </section>
+      <details id="codiScopeDetail" class="panel" th:attr="open=${codiScopes == null or #lists.isEmpty(codiScopes) ? 'open' : null}">
+      <summary>직접 고르기</summary>
+      <section>
         <p>
           연결된 AI는 현재 계정이 조회할 수 있는 자료만 읽습니다.
           학생·회원·금융·상담 자료는 필요한 목적의 범위만 선택하세요. 연결을
@@ -50,6 +65,7 @@
           <button>선택한 범위 연결</button> <button type="submit" name="deny" value="true" formnovalidate>연결하지 않음</button>
         </form>
       </section>
+      </details>
     </main>
   </body>
 </html>

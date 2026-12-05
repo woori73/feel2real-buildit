@@ -29,13 +29,16 @@ class McpConnectionGuideTemplateTest {
     assertEquals("코디에게 직접 말하기", page.selectFirst("#codiStart").text());
     assertEquals(15, page.select(".codi-cards button[data-say]").size());
     assertEquals("내 일을 해주는 AI 코디", page.selectFirst(".codi-hero h1").text());
+    assertTrue(page.select(".codi-hero p").isEmpty(), "슬로건 외 머리 문구 없음(홈페이지와 동일)");
+    assertNotNull(page.getElementById("codiOrbit"));
+    assertEquals(1, page.select("#codiSetup [data-setup-go]").size());
     assertTrue(page.select("#codiWorkTab, #codiGeneralTab, textarea, script[src*=codi_work_agent]").isEmpty());
     assertTrue(page.select("footer a[href=/mcp/connections]").hasText());
     assertTrue(page.select("footer").text().contains("0.4.0"));
     assertEquals(3, page.select(".codi-steps li").size());
     assertEquals("https://feel2real.co.kr/mcp", page.selectFirst(".codi-steps code").text());
     assertTrue(page.text().contains("비밀번호를 바꾸면 커넥터를 다시 연결하세요."));
-    assertTrue(page.text().contains("offline_access(연결 유지)에 꼭 체크"));
+    assertTrue(page.text().contains("코디 연결하기를 누르세요"));
   }
 
   @Test

@@ -3,23 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f9f5">
+  <meta name="theme-color" content="#0b1418">
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_start.css?v=hero">
+  <link rel="stylesheet" href="/css/codi_start.css?v=setup">
   <script defer src="/js/codi_guide.js"></script>
-  <script defer src="/js/codi_start.js?v=shell"></script>
+  <script defer src="/js/codi_start.js?v=setup"></script>
 </head>
 <body class="codi-entry">
   <main>
     <header class="codi-hero">
-      <img class="codi-hero-pose" src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="128" height="128">
-      <p class="codi-hero-kicker">F2R 코디 · Claude 연결</p>
+      <img class="codi-hero-seven" src="/img/agents/seven/seven-holo-home.webp" alt="" width="209" height="320">
       <h1>내 일을 해주는 AI 코디</h1>
-      <p class="codi-hero-sub"><b>15가지 일을 Claude 하나에서 말 한마디로</b></p>
     </header>
-    <h2 class="codi-cards-title">무엇을 맡길까요? <small>누르면 영상으로 보고 바로 시작</small></h2>
+    <h2 class="codi-cards-title">무엇을 맡길까요?</h2>
+    <div class="codi-orbit" id="codiOrbit" data-codi-pose="/img/agents/codi/idle-loop.webp"></div>
     <section class="codi-cards" aria-label="코디가 하는 일">
       <button type="button" class="codi-card" data-say="오늘 출석 확인해 줘" data-video="/video/shorts/ep01-attend"><img src="/video/shorts/ep01-attend.jpg" alt="" loading="lazy" width="720" height="1280"><b>출결코디</b><span>말 한마디로 등원·결석</span></button>
       <button type="button" class="codi-card" data-say="답안지 사진 채점해 줘" data-video="/video/shorts/ep02-photo-grading"><img src="/video/shorts/ep02-photo-grading.jpg" alt="" loading="lazy" width="720" height="1280"><b>채점코디</b><span>사진 한 장으로 채점·오답</span></button>
@@ -42,6 +41,18 @@
       <p class="codi-player-title"></p>
       <button type="button" class="codi-primary" data-player-go>이 일 코디에게 맡기기</button>
       <button type="button" class="codi-player-close" data-player-close>닫기</button>
+    </dialog>
+    <dialog id="codiSetup" class="codi-setup" aria-label="코디 시작하기">
+      <ol class="codi-setup-dots" data-setup-dots></ol>
+      <div class="codi-setup-face" data-setup-face aria-hidden="true">1</div>
+      <h2 data-setup-title></h2>
+      <ul class="codi-setup-chips" data-setup-chips></ul>
+      <button type="button" class="codi-primary" data-setup-go></button>
+      <p class="codi-setup-status" role="status" data-setup-status></p>
+      <div class="codi-setup-more">
+        <button type="button" data-setup-close>나중에</button>
+        <button type="button" data-setup-next>다음 ›</button>
+      </div>
     </dialog>
     <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>

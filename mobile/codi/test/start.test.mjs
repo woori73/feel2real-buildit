@@ -251,3 +251,169 @@ test('given a feature card with a short when tapped then play it first and hand 
   assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
   assert.deepEqual(built.launches, [androidApp]);
 });
+
+test('given card names when shortening for the orbit then drop 코디 and fit long names', () => {
+  // given
+  const names = ['출결코디', '정부지원코디', '모의고사코디', '시험장코디'];
+  // when
+  const labels = names.map(startPage.orbitLabel);
+  // then
+  assert.deepEqual(labels, ['출결', '지원', '모의', '시험장']);
+});
+
+test('given feature cards when building the orbit then each circle taps its card around Codi', () => {
+  // given
+  const made = [], classes = new Set(), clicked = [];
+  const element = tag => {
+    const e = { tag, style: { setProperty(k, v) { this[k] = v; } }, attrs: {}, children: [], dataset: {},
+      setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); }, append(...c) { this.children.push(...c); },
+      addEventListener(t, fn) { this[t] = fn; } };
+    made.push(e);
+    return e;
+  };
+  const cards = ['출결코디', '채점코디', '정부지원코디'].map(name => ({
+    querySelector: s => (s === 'b' ? { textContent: name } : { getAttribute: () => `/video/${name}.jpg` }),
+    click() { clicked.push(name); }
+  }));
+  const host = element('div');
+  host.dataset.codiPose = '/img/codi.webp';
+  const doc = { getElementById: id => (id === 'codiOrbit' ? host : null), querySelectorAll: () => cards,
+    createElement: element, documentElement: { classList: { add: c => classes.add(c) } } };
+  // when
+  const count = startPage.buildCodiOrbit(doc);
+  const nodes = host.children[0].children;
+  nodes[2].click();
+  // then
+  assert.equal(count, 3);
+  assert.deepEqual(nodes.map(n => n.style['--a']), ['0deg', '120deg', '240deg']);
+  assert.match(nodes[2].innerHTML, /<span>지원<\/span>/);
+  assert.equal(nodes[0].attrs['aria-label'], '출결코디');
+  assert.deepEqual(clicked, ['정부지원코디']);
+  assert.equal(host.children[1].src, '/img/codi.webp');
+  assert.ok(classes.has('has-codi-orbit'));
+});
+
+test('given no orbit host when building then leave the card grid alone', () => {
+  // given
+  const classes = new Set();
+  const doc = { getElementById: () => null, querySelectorAll: () => [], documentElement: { classList: { add: c => classes.add(c) } } };
+  // when
+  const count = startPage.buildCodiOrbit(doc);
+  // then
+  assert.equal(count, 0);
+  assert.equal(classes.size, 0);
+});
+
+test('given a tapped circle when focusing then the player grows from that circle and the video toggles on tap', () => {
+  // given
+  const props = {}, classes = new Set();
+  const video = { controls: true, paused: true, played: 0, play() { this.played++; }, pause() {} };
+  const player = { classList: { add: c => classes.add(c) }, style: { setProperty: (k, v) => { props[k] = v; } }, querySelector: () => video };
+  const doc = { getElementById: () => player, defaultView: { innerWidth: 360, innerHeight: 800 } };
+  const node = { getBoundingClientRect: () => ({ left: 300, top: 100, width: 40, height: 40 }) };
+  // when
+  startPage.focusFrom(doc, node);
+  video.onclick();
+  // then
+  assert.ok(classes.has('is-focus'));
+  assert.deepEqual(props, { '--from-x': '140px', '--from-y': '-280px' });
+  assert.equal(video.controls, false);
+  assert.equal(video.played, 1);
+});
+
+function setupPage(stored = '[]', state = 'first') {
+  const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
+  const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
+  const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
+    '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
+  const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
+  const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
+  const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
+  const io = {
+    copy: async text => { copies.push(text); return true; },
+    connectionState: async () => state,
+    openClaude: async (sentence, url) => calls.push(['claude', sentence, url]),
+    openStore: async () => calls.push(['store']),
+    onReady: () => calls.push(['ready'])
+  };
+  const setup = startPage.bindCodiSetup(win, doc, io);
+  return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
+}
+
+test('given finished steps when finding the next step then return the first unfinished one', () => {
+  // given
+  const done = ['claude', 'connect'];
+  // when
+  const next = startPage.nextSetupStep(done);
+  const all = startPage.nextSetupStep(startPage.SETUP_STEPS.map(s => s.key));
+  // then
+  assert.equal(next, 2);
+  assert.equal(all, startPage.SETUP_STEPS.length);
+});
+
+test('given a new user when opening setup and getting Claude then coming back moves to connect', async () => {
+  // given
+  const { setup, parts, dialog, calls } = setupPage();
+  // when
+  setup.open();
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  // then
+  assert.ok(dialog.open);
+  assert.deepEqual(calls, [['store']]);
+  assert.equal(parts['[data-setup-title]'].textContent, '코디 연결');
+  assert.match(parts['[data-setup-dots]'].innerHTML, /is-done/);
+});
+
+test('given the connect step when returning before the connector is active then stay and retry until active', async () => {
+  // given
+  const { setup, parts, calls, copies, setState } = setupPage('["claude"]');
+  setup.open();
+  // when
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  const stayed = parts['[data-setup-title]'].textContent;
+  await parts['[data-setup-go]'].click();
+  setState('active');
+  await setup.back();
+  // then
+  assert.equal(stayed, '코디 연결');
+  assert.equal(copies[0], 'https://feel2real.co.kr/mcp');
+  assert.deepEqual(calls[0], ['claude', '', 'https://claude.ai/settings/connectors']);
+  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});
+
+test('given the last step when Claude gets the sentence and the user returns then setup closes as ready', async () => {
+  // given
+  const { setup, parts, dialog, calls, copies, store } = setupPage('["claude","connect","academy","students"]');
+  setup.open();
+  // when
+  await parts['[data-setup-go]'].click();
+  await setup.back();
+  // then
+  assert.equal(copies[0], '통장 거래내역 장부에 넣어 줘');
+  assert.deepEqual(calls, [['claude', '통장 거래내역 장부에 넣어 줘', undefined], ['ready']]);
+  assert.equal(dialog.open, false);
+  assert.ok(setup.ready());
+  assert.equal(JSON.parse(store['codi-setup']).length, 5);
+});
+
+test('given broken saved progress when binding setup then start from the first step', () => {
+  // given
+  const { setup, parts } = setupPage('{not json');
+  // when
+  setup.open();
+  // then
+  assert.equal(parts['[data-setup-title]'].textContent, 'Claude 앱');
+  assert.equal(setup.ready(), false);
+});
+
+test('given an already connected user when the server says active then Claude and connect steps are skipped', () => {
+  // given
+  const { setup, parts } = setupPage();
+  // when
+  setup.connected();
+  setup.open();
+  // then
+  assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
+});

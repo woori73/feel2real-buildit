@@ -120,11 +120,12 @@ public class McpOAuthController {
             Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
             Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
             Map.entry("offline_access", "30일 동안 연결 자동 갱신")));
-    model.addAttribute(
-        "scopes",
+    List<String> scopes =
         details.get("scope").isBlank()
             ? oauth.scopes(p)
-            : List.of(details.get("scope").split(" +")).stream().filter(oauth.scopes(p)::contains).toList());
+            : List.of(details.get("scope").split(" +")).stream().filter(oauth.scopes(p)::contains).toList();
+    model.addAttribute("scopes", scopes);
+    model.addAttribute("codiScopes", codiScopes(scopes));
     return "studio/mcp-consent";
   }
 
@@ -142,6 +143,27 @@ public class McpOAuthController {
             ? oauth.deny(p, nonce)
             : oauth.authorize(p, nonce, scopes == null ? Set.of() : scopes, sensitiveAcknowledged);
     return ResponseEntity.status(303).location(URI.create(location)).build();
+  }
+
+  /**
+   * 「코디 연결하기」 한 번에 함께 허용하는 범위(2026-12-05 원장 지시: 체크칸 없이 버튼 하나).
+   * 코디 15가지 일에 필요한 것만. 원본 파일·제작소 등록·카페·학원이사·학생명단 집계·관리자 원자료 읽기는 넣지 않는다.
+   */
+  static final List<String> CODI_PRESET =
+      List.of(
+          "catalog:read",
+          "wiki:read",
+          "learning:read",
+          "admissions:read",
+          McpOAuth.COORD_DRAFT,
+          McpOAuth.EASY_COLLECT_WRITE,
+          McpOAuth.PARENT_NOTICE_DRAFT,
+          McpOAuth.ACADEMY_MANAGE,
+          "offline_access");
+
+  /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
+  static List<String> codiScopes(List<String> allowed) {
+    return CODI_PRESET.stream().filter(allowed::contains).toList();
   }
 
   /** 검증된 callback의 scheme://host[:port]. */

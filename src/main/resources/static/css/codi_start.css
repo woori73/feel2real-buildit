@@ -69,3 +69,74 @@
 .codi-player video { width: 100%; max-height: 66vh; border-radius: 12px; background: #000; object-fit: contain; }
 .codi-player-title { margin: 0; font-weight: 800; font-size: 1.1em; }
 .codi-player-close { border: 1px solid rgb(255 255 255 / 30%); border-radius: 12px; background: transparent; color: #fff; }
+
+/* 2026-12-05 원장 지시: 홈페이지와 같은 글꼴(나눔스퀘어라운드)·같은 슬로건·같은 밤 학원 첫 화면 */
+@font-face { font-family: "NanumSquareRound"; src: url("/fonts/nanum-square-round/NanumSquareRoundR.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "NanumSquareRound"; src: url("/fonts/nanum-square-round/NanumSquareRoundB.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "NanumSquareRound"; src: url("/fonts/nanum-square-round/NanumSquareRoundEB.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+.codi-entry { font-family: "NanumSquareRound", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+.codi-entry h1, .codi-entry h2, .codi-card b, .codi-player-title { font-weight: 800; letter-spacing: -.02em; }
+.codi-entry button { font-weight: 700; }
+.codi-hero { overflow: hidden; display: grid; justify-items: center; gap: .2rem; padding: 1.4rem 1rem 1.3rem; text-align: center;
+  background: #0b1418; color: #e8f3ef; }
+.codi-hero-seven { position: absolute; left: 50%; top: -24px; width: min(300px, 80vw); height: auto; transform: translateX(-50%);
+  opacity: .14; mix-blend-mode: screen; filter: grayscale(1) sepia(1) hue-rotate(125deg) saturate(3); pointer-events: none; }
+.codi-hero-pose { position: relative; float: none; width: 5.6rem; margin: 0; filter: drop-shadow(0 0 18px rgb(63 224 208 / 35%)); }
+.codi-hero h1 { position: relative; margin: 0; font-size: clamp(1.55rem, 7.4vw, 2.1rem); line-height: 1.15; letter-spacing: -.05em; color: #e8f3ef; }
+
+/* 2026-12-05 원장 지시: 홈페이지처럼 코디를 가운데 두고 15가지 일이 동그라미로 이어져 천천히 돈다. 누르면 그 일 영상. */
+.codi-orbit { display: none; }
+.has-codi-orbit .codi-orbit { position: relative; display: block; width: min(100%, 22rem); aspect-ratio: 1; margin: .2rem auto 1.2rem; }
+.has-codi-orbit .codi-cards { display: none; }
+.codi-orbit::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; border: 1.5px dashed #bcd3c8; }
+.codi-orbit::after { content: ""; position: absolute; left: 50%; top: 50%; width: 46%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #d9f2e4 0, transparent 70%); }
+.codi-orbit-codi { position: absolute; left: 50%; top: 50%; z-index: 1; width: 30%; height: auto; transform: translate(-50%, -54%); pointer-events: none; }
+.codi-orbit-spin { position: absolute; inset: 0; z-index: 2; animation: codi-orbit-turn 90s linear infinite; }
+.codi-orbit-node { --n: min(54px, 15cqw); position: absolute; left: 50%; top: 50%; width: var(--n); height: var(--n); margin: calc(var(--n) / -2); padding: 0; border: 0; background: none;
+  transform: rotate(var(--a)) translateY(calc(-41cqw)) rotate(calc(-1 * var(--a))); min-height: 0 !important; }
+.has-codi-orbit .codi-orbit { container-type: inline-size; }
+.codi-orbit-node > i { display: block; width: 100%; height: 100%; border-radius: 50%; border: 2px solid #fff; font-style: normal;
+  background: #d9f2e4 var(--poster) center 30% / cover; box-shadow: 0 4px 12px rgb(15 60 50 / 28%); animation: codi-orbit-turn 90s linear infinite reverse; }
+.codi-orbit-node > i { position: relative; overflow: hidden; }
+.codi-orbit-node > i::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgb(8 30 26 / 92%)); }
+.codi-orbit-node span { position: absolute; left: 0; right: 0; bottom: 14%; z-index: 1; white-space: nowrap; font-size: 11.5px; font-weight: 800; letter-spacing: -.04em; color: #fff; }
+.codi-orbit-node:active > i { box-shadow: 0 0 0 4px rgb(233 169 74 / 55%); }
+.codi-orbit:active .codi-orbit-spin, .codi-orbit:active .codi-orbit-node > i { animation-play-state: paused; }
+@keyframes codi-orbit-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .codi-orbit-spin, .codi-orbit-node > i { animation: none; } }
+
+/* 2026-12-05 원장 지시: 동그라미를 누르면 그 동그라미가 화면 가운데로 커지며 영상이 그 안에서 재생 — 한 가지 일에 집중 */
+.codi-player.is-focus { width: min(92vw, 23rem); padding: 0; background: transparent; justify-items: center; text-align: center; gap: .7rem; overflow: visible; }
+.codi-player.is-focus[open] { animation: codi-focus-in .38s cubic-bezier(.2, .9, .3, 1.15); }
+.codi-player.is-focus::backdrop { background: radial-gradient(circle at 50% 42%, rgb(16 60 50 / 88%), rgb(5 12 9 / 94%)); }
+.codi-player.is-focus video { width: min(80vw, 19rem); height: auto; max-height: none; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: center 30%;
+  border: 4px solid #fff; box-shadow: 0 0 0 8px rgb(63 224 208 / 25%), 0 20px 50px rgb(0 0 0 / 50%); cursor: pointer; }
+.codi-player.is-focus .codi-player-title { font-size: 1.6em; color: #fff; }
+.codi-player.is-focus [data-player-go] { width: 100%; min-height: 54px; font-size: 1.1em; border-radius: 999px; background: #1a7a6a; }
+.codi-player.is-focus .codi-player-close { width: 100%; border-radius: 999px; }
+@keyframes codi-focus-in { from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(.18); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .codi-player.is-focus[open] { animation: none; } }
+
+/* 2026-12-05 원장 지시: 「시작하기」 → 한 화면에 한 단계(동그라미 + 짧은 제목 + 버튼 하나). 설명 글 없음. */
+.codi-setup:not([open]) { display: none; }
+.codi-setup[open] { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 1.4rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom));
+  border: 0; display: grid; grid-template-rows: auto 1fr auto auto auto auto auto; justify-items: center; gap: .8rem; background: #0b1418; color: #e8f3ef; text-align: center; }
+.codi-setup-dots { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; width: min(100%, 22rem); }
+.codi-setup-dots li { position: relative; flex: 1; display: grid; justify-items: center; gap: .25rem; font-size: 12px; color: #a9c4bc; }
+.codi-setup-dots li + li::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; background: #2c4a44; z-index: 0; }
+.codi-setup-dots li.is-done + li::before, .codi-setup-dots li.is-done::before { background: #3fe0d0; }
+.codi-setup-dots i { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; background: #13302a; border: 2px solid #2c4a44; }
+.codi-setup-dots .is-done i { background: #1a7a6a; border-color: #3fe0d0; color: #fff; }
+.codi-setup-dots .is-now i { background: #fff; color: #0b1418; border-color: #3fe0d0; box-shadow: 0 0 0 5px rgb(63 224 208 / 25%); }
+.codi-setup-dots .is-now span { color: #fff; font-weight: 800; }
+.codi-setup-face { align-self: center; width: min(52vw, 13rem); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: clamp(4rem, 22vw, 6rem); font-weight: 800;
+  background: radial-gradient(circle at 35% 30%, #2a8f7c, #0f4a40); color: #fff; box-shadow: 0 0 0 10px rgb(63 224 208 / 14%), 0 0 60px rgb(63 224 208 / 30%); animation: codi-focus-in .35s ease-out; }
+.codi-setup h2 { margin: 0; font-size: 1.9em; font-weight: 800; color: #fff; }
+.codi-setup-chips { display: flex; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.codi-setup-chips:empty { display: none; }
+.codi-setup-chips li { padding: .3em .8em; border-radius: 999px; background: rgb(255 255 255 / 12%); font-weight: 700; }
+.codi-setup-chips li + li::before { content: "› "; color: #3fe0d0; }
+.codi-setup [data-setup-go] { width: min(100%, 22rem); min-height: 58px; border-radius: 999px; font-size: 1.15em; background: #1a7a6a; }
+.codi-setup-status { margin: 0; min-height: 1.4em; color: #bfe7cf; }
+.codi-setup-more { display: flex; justify-content: space-between; width: min(100%, 22rem); }
+.codi-setup-more button { border: 0; background: none; color: #a9c4bc; font-weight: 700; padding: .6em .4em; }
