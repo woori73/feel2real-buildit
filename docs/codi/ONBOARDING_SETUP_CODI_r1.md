@@ -77,6 +77,6 @@
 - `docs/API.md`(새 MCP 도구 5개 `f2r_student_import`·`f2r_tuition_bill_month`·`f2r_tuition_deposit_check`·`f2r_tuition_deposit_decide`·`f2r_setup_status`, 보내기 화면), `docs/DOMAIN.md`(`monthly_fee`, 링크 `share_token_enc`·`share_until`), `docs/FLOWS.md`(첫날 세팅 + 말로 청구 → 카톡 공유 → 입금 확인 흐름), `docs/easy/payment/TUITION_PAYMENT_DESIGN.md` §6(MCP 연결 완료로 갱신), `docs/INDEX.md`(이 지시서 링크).
 
 ## 5. 범위 밖
-- 학부모 연락처 수집, 알림톡·문자 발송, PG 결제(수수료 문제로 제외), 카드 직가맹 연동(D, 제휴 후 별도) — 하지 않음.
+- 학부모 연락처 수집(2026-12-05 원장 결정으로 [E 지시서](PARENT_PHONE_CODI_r1.md)에서 받기로 바뀜), 알림톡·문자 발송, PG 결제(수수료 문제로 제외), 카드 직가맹 연동(D, 제휴 후 별도) — 하지 않음.
 - 입금 대조 자동 실행(통장 저장 시 안내만), 현금영수증 발급.
 - 반별 수강료, 할인·형제 할인 규칙 — 필요해지면 별도.
