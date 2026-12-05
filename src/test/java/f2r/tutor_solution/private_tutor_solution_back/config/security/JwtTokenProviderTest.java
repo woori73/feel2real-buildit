@@ -43,6 +43,25 @@ class JwtTokenProviderTest {
   }
 
   @Test
+  void givenAcademyClaim_whenParsingJwt_thenCodiAcademyIsStillUnset() {
+    // given
+    JwtTokenProvider provider = providerWith(EXP_SECONDS);
+    SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+    String token = Jwts.builder().subject("4")
+        .claim("loginId", "test-admin").claim("role", "ADMIN")
+        .claim("codiAcademyId", 20L)
+        .expiration(Date.from(Instant.now().plusSeconds(EXP_SECONDS)))
+        .signWith(key, Jwts.SIG.HS256).compact();
+
+    // when
+    var principal = provider.parse(token);
+
+    // then
+    assertThat(principal.userId()).isEqualTo(4L);
+    assertThat(principal.codiAcademyId()).isNull();
+  }
+
+  @Test
   @DisplayName("secret이 32byte 미만이면 생성 자체가 실패한다")
   void rejectsShortSecret() {
     // given
