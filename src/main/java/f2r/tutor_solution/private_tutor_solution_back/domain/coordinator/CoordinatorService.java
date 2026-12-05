@@ -300,6 +300,7 @@ public class CoordinatorService {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("businessId", bid);
     out.put("matches", matches);
+    out.put("exactNameMatch", exact == 1);
     out.put("duplicateName", exact > 1 || (exact == 0 && rows.size() > 1));
     if (similar && !matches.isEmpty()) {
       out.put("similarName", true);

@@ -69,6 +69,7 @@ public class CodiWorkAgent {
     Long business;
     String businessLabel;
     String pending;
+    AssistantCommandParser.AttendanceCommand attendanceCommand;
     boolean gradingChoice;
     Context(Scope scope) { this.scope = scope; }
   }
@@ -153,6 +154,29 @@ public class CodiWorkAgent {
             ChoiceGate gate = context.choice;
             if (gate == null || !gate.id().equals(action.cardId()) || !gate.type().equals(action.type())
                 || action.choiceId() == null || !gate.values().containsKey(action.choiceId())) throw conflict("후보가 만료됐습니다. 다시 찾아 주세요.");
+            if (context.attendanceCommand != null) {
+              Student previousStudent = context.selected;
+              Long previousBusiness = context.business;
+              String previousLabel = context.businessLabel;
+              Object choice = gate.values().get(action.choiceId());
+              context.choice = null;
+              try {
+                if (choice instanceof Student student) {
+                  context.selected = student;
+                } else {
+                  context.business = (Long) choice;
+                  context.businessLabel = gate.choices().stream().filter(c -> c.id().equals(action.choiceId()))
+                      .findFirst().orElseThrow().label();
+                }
+                return ruleAttendance(principal, context, token, request);
+              } catch (RuntimeException failure) {
+                context.selected = previousStudent;
+                context.business = previousBusiness;
+                context.businessLabel = previousLabel;
+                context.choice = gate;
+                throw failure;
+              }
+            }
             Object value = gate.values().get(action.choiceId());
             if (value instanceof Student student) context.selected = student;
             else context.business = (Long) value;
@@ -184,6 +208,11 @@ public class CodiWorkAgent {
               if (!"ATTENDANCE".equals(draft.kind) || draft.receipt == null) throw conflict("취소할 출결 기록이 없습니다.");
               forced = "f2r_undo";
             }
+            if ("ATTENDANCE".equals(draft.kind)) {
+              var result = execute(principal, context, token, request,
+                  CodiAgentModel.Part.call("button", forced, Map.of("draftId", draft.id)));
+              return remember(context, request, new Answer(token, result.message(), result.cards(), result.usage()));
+            }
             userText = "서버 확인 원장 버튼 행동: " + action.type() + ", draftId=" + draft.id;
           }
           case "DISCARD" -> {
@@ -201,6 +230,8 @@ public class CodiWorkAgent {
         // A new task cannot silently inherit another business from an earlier task.
         context.business = null;
         context.businessLabel = null;
+        context.attendanceCommand = AssistantCommandParser.spokenAttendance(userText);
+        if (context.attendanceCommand != null) return ruleAttendance(principal, context, token, request);
       }
       List<CodiAgentModel.Turn> messages = new ArrayList<>();
       context.history.forEach(messages::addAll);
@@ -348,6 +379,17 @@ public class CodiWorkAgent {
     };
   }
 
+  private Answer ruleAttendance(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
+    var command = c.attendanceCommand;
+    Outcome outcome = c.selected == null ? search(p, c, command.query()) : null;
+    if (c.selected != null) {
+      outcome = execute(p, c, token, request, CodiAgentModel.Part.call("rule", "f2r_attendance_mark",
+          Map.of("studentId", c.selected.id(), "eventType", command.eventType())));
+    }
+    if (c.choice == null) c.attendanceCommand = null;
+    return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), outcome.usage()));
+  }
+
   private Outcome search(AuthenticatedPrincipal p, Context c, String query) {
     c.selected = null;
     c.choice = null;
@@ -366,6 +408,10 @@ public class CodiWorkAgent {
       String id = UUID.randomUUID().toString();
       values.put(id, student);
       choices.add(new Choice(id, String.valueOf(row.get("displayName")) + " · " + row.get("grade") + "학년 · " + row.get("classes")));
+    }
+    if (values.size() == 1 && c.attendanceCommand != null
+        && (Boolean.TRUE.equals(result.get("similarName")) || Boolean.FALSE.equals(result.get("exactNameMatch")))) {
+      return choose(c, "SELECT_STUDENT", "비슷한 이름의 학생입니다. 맞는지 확인해 주세요.", values, choices);
     }
     if (values.size() == 1) {
       c.selected = (Student) values.values().iterator().next();
@@ -395,6 +441,7 @@ public class CodiWorkAgent {
   }
 
   private Answer startGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiGradingPhotos photos) {
+    c.attendanceCommand = null;
     var command = GRADING_COMMAND.matcher(request.message().strip());
     if (!command.matches()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
     clearPhotoChoice(c);
