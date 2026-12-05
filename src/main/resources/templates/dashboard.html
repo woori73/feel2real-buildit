@@ -20,7 +20,9 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/academy_home.css?v=20261201-codi-quick">
-  <script defer src="/js/codi_quick.js?v=20261201-1"></script>
+  <link rel="stylesheet" href="/css/codi_start.css?v=paste1">
+  <script defer src="/js/codi_handoff.js"></script>
+  <script defer src="/js/codi_quick.js?v=paste1"></script>
   <th:block th:replace="~{fragments/_factory_summary :: head}"></th:block>
   <script defer src="/js/academy_home_view.js?v=20261126-individual"></script>
   <script defer src="/js/academy_home.js?v=20261128-codi-individual"></script>
@@ -100,7 +102,7 @@
         <a class="ah-codi-btn ah-codi-link" href="/admissions/workspace">입시상담</a>
         <a class="ah-codi-btn ah-codi-link" href="https://manager.payssam.kr/" target="_blank" rel="noopener noreferrer">결제선생 ↗</a>
       </div>
-      <p class="ah-note" id="ahCodiQuickStatus" role="status"></p>
+      <th:block th:replace="~{codi_start :: handoff}"></th:block>
     </section>
 
     <th:block th:replace="~{fragments/_factory_summary :: cards}"></th:block>

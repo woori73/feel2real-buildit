@@ -220,13 +220,35 @@ test('given a connected app when tapping a task then show paste instructions bef
   assert.equal(nodes.codiHandoff.open, false);
 });
 
-test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
+test('given a connected web browser when tapping a task then copy the exact sentence and show the guide before opening a clean Claude URL', async () => {
   // given
-  const { launches, task } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
+  const { nodes, copies, launches, task, parts } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
+  const sentence = '출석 & 수강료? #확인';
+  task.dataset.say = sentence;
   // when
   await task.click();
   // then
-  assert.deepEqual(launches, ['https://claude.ai/new?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
+  assert.deepEqual(copies, [sentence]);
+  assert.equal(nodes.codiHandoff.open, true);
+  assert.deepEqual(launches, []);
+  await parts['[data-handoff-go]'].click();
+  assert.deepEqual(launches, ['https://claude.ai/new']);
+  assert.equal(nodes.codiHandoff.open, false);
+});
+
+test('given clipboard denial when a web task is selected then offer the exact sentence for manual copying', async () => {
+  // given
+  const { win, nodes, steps, task, parts, launches } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
+  win.navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+  // when
+  await task.click();
+  // then
+  assert.equal(nodes.codiHandoff.open, true);
+  assert.equal(parts['[data-handoff-say]'].textContent, task.dataset.say);
+  assert.match(steps[0].textContent, /직접 길게 눌러 복사/);
+  assert.deepEqual(launches, []);
+  await parts['[data-handoff-go]'].click();
+  assert.deepEqual(launches, ['https://claude.ai/new']);
 });
 
 test('given no connection when tapping a task then open Claude and keep the connector guide waiting', async () => {
@@ -250,9 +272,9 @@ test('given a feature card with a short when tapped then play it first and hand 
     querySelector: sel => ({ video, '[data-player-go]': go, '[data-player-close]': close, '.codi-player-title': title })[sel] };
   const card = { dataset: { say: '오늘 출석 확인해 줘', video: '/video/shorts/ep01-attend' },
     querySelector: () => ({ textContent: '출결코디' }), addEventListener(type, cb) { this[type] = cb; } };
-  const built = page('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  const built = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
   built.nodes.codiPlayer = player;
-  startPage.bindCodiStart(built.win, { getElementById: id => built.nodes[id], querySelectorAll: () => [card] });
+  startPage.bindCodiStart(built.win, { getElementById: id => built.nodes[id], querySelectorAll: () => [card], createElement: () => ({}) });
   // when
   card.click();
   // then
@@ -265,6 +287,9 @@ test('given a feature card with a short when tapped then play it first and hand 
   // then
   assert.equal(player.open, false);
   assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
+  assert.equal(built.nodes.codiHandoff.open, true);
+  assert.deepEqual(built.launches, []);
+  await built.parts['[data-handoff-go]'].click();
   assert.deepEqual(built.launches, [androidApp]);
 });
 
@@ -348,7 +373,8 @@ function setupPage(stored = '[]', state = 'first') {
   const io = {
     copy: async text => { copies.push(text); return true; },
     connectionState: async () => state,
-    openClaude: async (sentence, url) => calls.push(['claude', sentence, url]),
+    openConnectors: async () => calls.push(['connectors']),
+    handoff: async (sentence, onLaunch) => calls.push(['handoff', sentence, onLaunch]),
     openStore: async () => calls.push(['store']),
     onReady: () => calls.push(['ready'])
   };
@@ -395,20 +421,23 @@ test('given the connect step when returning before the connector is active then 
   // then
   assert.equal(stayed, '코디 연결');
   assert.equal(copies[0], 'https://feel2real.co.kr/mcp');
-  assert.deepEqual(calls[0], ['claude', '', 'https://claude.ai/settings/connectors']);
+  assert.deepEqual(calls[0], ['connectors']);
   assert.equal(parts['[data-setup-title]'].textContent, '학원 확인');
 });
 
-test('given the last step when Claude gets the sentence and the user returns then setup closes as ready', async () => {
+test('given the last setup task when the guide opens then only returning after Claude opens completes the step', async () => {
   // given
-  const { setup, parts, dialog, calls, copies, store } = setupPage('["claude","connect","academy","students"]');
+  const { setup, parts, dialog, calls, store } = setupPage('["claude","connect","academy","students"]');
   setup.open();
   // when
   await parts['[data-setup-go]'].click();
   await setup.back();
   // then
-  assert.equal(copies[0], '통장 거래내역 장부에 넣어 줘');
-  assert.deepEqual(calls, [['claude', '통장 거래내역 장부에 넣어 줘', undefined], ['ready']]);
+  assert.deepEqual(calls[0].slice(0, 2), ['handoff', '통장 거래내역 장부에 넣어 줘']);
+  assert.equal(setup.ready(), false);
+  calls[0][2]();
+  await setup.back();
+  assert.deepEqual(calls[1], ['ready']);
   assert.equal(dialog.open, false);
   assert.ok(setup.ready());
   assert.equal(JSON.parse(store['codi-setup']).length, 5);
