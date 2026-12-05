@@ -28,7 +28,7 @@ for (const [platform, app, store] of [['android', androidApp, playStore], ['ios'
   }
 }
 
-function page(platform, connected) {
+function page(platform, connected, userAgent = '') {
   const nodes = {}, launches = [], copies = [], requests = [], timers = new Map();
   const ids = ['codiStart', 'codiConnectGuide', 'codiGuideClose', 'codiCopyAddress', 'codiContinue',
     'codiLaunchStatus', 'codiGuideStatus', 'copyStatus', 'codiGuideTitle', 'codiGuideIntro'];
@@ -44,7 +44,7 @@ function page(platform, connected) {
     },
     setTimeout(fn) { timers.set(fn, fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     location: { assign: url => launches.push(url) },
-    navigator: { clipboard: { writeText: async value => copies.push(value) } }
+    navigator: { userAgent, clipboard: { writeText: async value => copies.push(value) } }
   };
   if (platform !== 'web') win.Capacitor = {
     getPlatform: () => platform,
@@ -146,4 +146,40 @@ test('given unavailable native handlers when using guide then failed operations 
   assert.match(nodes.codiGuideStatus.textContent, /열 수 없습니다/);
   assert.equal(nodes.codiConnectGuide.open, true);
   assert.equal(nodes.codiContinue.disabled, false);
+});
+
+const appShellAgent = 'Mozilla/5.0 (Linux; Android 15; SM-F956N Build/AP3A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
+
+test('given the installed app without native bridge and an active grant when starting then hand Claude to Android directly', async () => {
+  // given
+  const { nodes, launches } = page('web', [{ revoked: false, expires_at: '2099-01-01' }], appShellAgent);
+  // when
+  await nodes.codiStart.click();
+  await nodes.codiStart.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, false);
+  assert.deepEqual(launches, [playStore, playStore]);
+  assert.equal(nodes.codiContinue.textContent, '');
+});
+
+test('given the installed app without native bridge and no grant when continuing then open Claude instead of the download page', async () => {
+  // given
+  const { nodes, launches } = page('web', [], appShellAgent);
+  // when
+  await nodes.codiStart.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, true);
+  assert.deepEqual(launches, []);
+  // when
+  await nodes.codiContinue.click();
+  // then
+  assert.deepEqual(launches, [playStore]);
+  assert.equal(nodes.codiConnectGuide.open, false);
+});
+
+test('given user agents when detecting the app shell then only Android WebView without bridge qualifies', () => {
+  // given / when / then
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent } }), true);
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile' } }), false);
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent }, Capacitor: { getPlatform: () => 'android' } }), false);
 });

@@ -16,6 +16,12 @@ async function openCodiApp(platform, launcher) {
   if (!(await launcher.openUrl({ url: store })).completed) throw new Error('store_unavailable');
 }
 
+// The installed Android app loads F2R in a WebView without the native bridge, so it looks like 'web'.
+// There, opening an outside https link hands it to Android: the Play Store page shows 「열기」 when Claude is installed.
+function inAndroidAppShell(win) {
+  return !win.Capacitor?.getPlatform && /Android.*; wv\)/.test(win.navigator?.userAgent || '');
+}
+
 function connectionHistory(rows, now) {
   if (!Array.isArray(rows)) throw new Error('invalid_status');
   if (rows.some(row => row.revoked === false && Date.parse(row.expires_at) > now)) return 'active';
@@ -25,6 +31,7 @@ function connectionHistory(rows, now) {
 function bindCodiStart(win, doc) {
   const platform = win.Capacitor?.getPlatform?.() ?? 'web';
   const native = platform === 'android' || platform === 'ios';
+  const shell = !native && inAndroidAppShell(win);
   const plugins = win.Capacitor?.Plugins;
   const start = doc.getElementById('codiStart');
   const guide = doc.getElementById('codiConnectGuide');
@@ -33,7 +40,8 @@ function bindCodiStart(win, doc) {
   const proceed = doc.getElementById('codiContinue');
   const launchStatus = doc.getElementById('codiLaunchStatus');
   const guideStatus = doc.getElementById('codiGuideStatus');
-  if (!native) proceed.textContent = 'Claude 다운로드 페이지 열기';
+  if (!native && !shell) proceed.textContent = 'Claude 다운로드 페이지 열기';
+  const openFromShell = () => win.location.assign(codiLaunchTargets.android[1]);
 
   function closeGuide() {
     if (guide.close) guide.close();
@@ -60,8 +68,9 @@ function bindCodiStart(win, doc) {
       } finally {
         win.clearTimeout(timeout);
       }
-      if (native && (state === 'active' || !state)) {
-        await openCodiApp(platform, plugins?.AppLauncher);
+      if ((native || shell) && (state === 'active' || !state)) {
+        if (shell) openFromShell();
+        else await openCodiApp(platform, plugins?.AppLauncher);
         return;
       }
       title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : 'F2R 코디 연결하기';
@@ -81,6 +90,11 @@ function bindCodiStart(win, doc) {
   });
 
   proceed.addEventListener('click', async () => {
+    if (shell) {
+      openFromShell();
+      closeGuide();
+      return;
+    }
     if (!native) {
       win.location.assign('https://claude.ai/download');
       return;
@@ -97,5 +111,5 @@ function bindCodiStart(win, doc) {
   });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bindCodiStart, openCodiApp, connectionHistory, inAndroidAppShell };
 if (typeof document !== 'undefined') bindCodiStart(window, document);
