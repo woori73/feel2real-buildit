@@ -48,6 +48,10 @@ class ExamSheetHwpxTest {
     assertThat(text)
         .contains("국어", "테스트 작업", "공통 지문 & 확인")
         .doesNotContain("{{body}}", "_", "창작 해설");
+    assertThat(text).contains("총쪽수 " + layout.blocks().getLast().lastPage()).doesNotContain("○학년");
+    try (var logo = new org.springframework.core.io.ClassPathResource("static/img/F2R_logo_pure.png").getInputStream()) {
+      assertThat(entries.get("BinData/image1.png")).isEqualTo(logo.readAllBytes());
+    }
     assertThat(count(section, "/*/*[local-name()='p'][contains(.,'창작 발문')]"))
         .isEqualTo(exam.questions().size());
     var end = layout.blocks().getLast();
@@ -78,7 +82,7 @@ class ExamSheetHwpxTest {
                   header,
                   "//*[local-name()='tabPr'][@id='"
                       + tab
-                      + "']/*[@type='RIGHT' and @leader='SOLID' and @pos='24464']"))
+                      + "']/*[@type='RIGHT' and @leader='SOLID' and @pos='24661']"))
           .isOne();
     }
     assertThat(count(section, "/*/*[1]//*[local-name()='colPr'][@colCount='1']")).isOne();

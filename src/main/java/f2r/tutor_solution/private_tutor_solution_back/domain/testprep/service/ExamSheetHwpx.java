@@ -71,14 +71,27 @@ public final class ExamSheetHwpx {
     var texts = body.getElementsByTagNameNS(HP, "t");
     for (int i = 0; i < texts.getLength(); i++) {
       var t = (Element) texts.item(i);
-      switch (t.getTextContent()) {
-        case "{{course}}" -> replaceHeading(t, heading.course());
-        case "{{examName}}" -> replaceHeading(t, heading.title(exam.title()));
-        case "{{body}}" -> anchor = t.getParentNode().getParentNode();
+      String text = t.getTextContent();
+      if (text.startsWith("20○○학년도")) {
+        replaceHeading(t, String.join("  ", heading.course(), heading.title(exam.title())).strip());
+      } else if (text.startsWith("○학년 (")) {
+        replaceHeading(t, text.replace("○학년", heading.grade() == null ? "학년" : heading.grade()));
+      } else if (text.contains("총쪽수 1")) {
+        replaceHeading(t, text.replace("총쪽수 1", "총쪽수 " + blocks.getLast().lastPage()));
       }
     }
-    if (anchor == null || anchor.getParentNode() != body)
-      throw new IllegalStateException("본문 자리 {{body}}가 필요합니다.");
+    for (Node n = body.getFirstChild(); n != null; n = n.getNextSibling()) {
+      if (!(n instanceof Element p)) continue;
+      Element cols = first(p, "colPr");
+      if (cols == null || !"2".equals(cols.getAttribute("colCount"))) continue;
+      anchor = n.getNextSibling();
+      while (anchor != null && !(anchor instanceof Element)) anchor = anchor.getNextSibling();
+      break;
+    }
+    if (anchor == null || !anchor.getTextContent().isBlank()) throw new IllegalStateException("2단 첫 빈 문단을 확인해 주세요.");
+    try (var logo = new ClassPathResource("static/img/F2R_logo_pure.png").getInputStream()) {
+      parts.put("BinData/image1.png", logo.readAllBytes());
+    }
     String answerTab = rightEdgeTab(anchor);
     String answerKeep = answerStyle(answerTab, true);
     String answerLast = answerStyle(answerTab, false);
