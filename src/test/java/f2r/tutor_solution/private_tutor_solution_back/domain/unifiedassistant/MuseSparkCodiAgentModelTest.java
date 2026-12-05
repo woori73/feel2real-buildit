@@ -54,7 +54,7 @@ class MuseSparkCodiAgentModelTest {
     var receipt = controller.send(owner, approve, request, response);
     assertThat(receipt.cards().getFirst().status()).isEqualTo("completed");
     assertThat(controller.send(owner, approve, request, response)).isEqualTo(receipt);
-    verify(notices).saveForAcademy(eq(owner), any(), eq(ParentNoticeService.Source.DASHBOARD), eq(3L));
+    verify(notices).saveForAcademy(eq(owner.forCodiAcademy(3L)), any(), eq(ParentNoticeService.Source.DASHBOARD), eq(3L));
     verify(client).draftNotice(MuseSparkCodiClient.Topic.휴원, null, null, DayOfWeek.FRIDAY);
     verifyNoMoreInteractions(client);
   }
