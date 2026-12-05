@@ -61,7 +61,9 @@ function bindCodiSetup(win, doc, io) {
   let now = nextSetupStep(done), pending = false;
   let refreshId = 0, serverKnown = false;
   const save = () => { try { win.localStorage?.setItem('codi-setup', JSON.stringify(done)); } catch { /* per-device convenience only */ } };
-  const mark = key => { if (!done.includes(key)) done.push(key); save(); };
+  const ready = () => done.includes('claude') && done.includes('connect');
+  const updateProgress = () => io.onProgress?.(ready(), nextSetupStep(done) < SETUP_STEPS.length);
+  const mark = key => { if (!done.includes(key)) done.push(key); save(); updateProgress(); };
 
   function render() {
     const step = SETUP_STEPS[now];
@@ -78,12 +80,12 @@ function bindCodiSetup(win, doc, io) {
     if (now >= SETUP_STEPS.length) { close(); io.onReady?.(); return; }
     render();
   }
-  function open(at) {
+  function open(at, reload = true) {
     now = at ?? nextSetupStep(done);
     if (now >= SETUP_STEPS.length) now = 0;
     render();
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
-    return refresh(at);
+    if (reload) return refresh(at);
   }
   function close() { if (dialog.close) dialog.close(); else dialog.removeAttribute('open'); }
 
@@ -115,7 +117,7 @@ function bindCodiSetup(win, doc, io) {
       save();
       serverKnown = true;
       const first = nextSetupStep(done);
-      io.onProgress?.(first === SETUP_STEPS.length);
+      updateProgress();
       if (dialog.open) {
         if (first === SETUP_STEPS.length) close();
         else {
@@ -159,11 +161,12 @@ function bindCodiSetup(win, doc, io) {
   doc.addEventListener?.('visibilitychange', () => { if (doc.visibilityState === 'visible') back(); });
   win.addEventListener?.('focus', back);
   win.addEventListener?.('pageshow', back);
+  updateProgress();
   refresh();
 
   return {
     open, back, refresh,
-    ready: () => nextSetupStep(done) >= SETUP_STEPS.length,
+    ready,
     connected() { if (!serverKnown) { mark('claude'); mark('connect'); } }
   };
 }
@@ -222,23 +225,27 @@ function bindCodiStart(win, doc) {
     else win.location.assign(webUrl || (sentence ? `https://claude.ai/new?q=${encodeURIComponent(sentence)}` : 'https://claude.ai/new'));
   }
 
+  const remaining = doc.getElementById('codiRemainingSetup');
   const setup = bindCodiSetup(win, doc, {
     copy: copySentence,
     connectionState,
     openClaude,
     openStore: () => (shell ? openFromShell() : native ? openCodiApp(platform, plugins?.AppLauncher) : win.location.assign('https://claude.ai/download')),
-    onProgress: ready => { start.textContent = ready ? '코디에게 직접 말하기' : '시작하기'; },
+    onProgress: (ready, unfinished) => {
+      start.textContent = ready ? '코디에게 직접 말하기' : '시작하기';
+      if (remaining) remaining.hidden = !(ready && unfinished);
+    },
     onReady: () => { start.textContent = '코디에게 직접 말하기'; }
   });
-  if (setup && !setup.ready()) start.textContent = '시작하기';
+  remaining?.addEventListener('click', () => setup?.open());
 
   // One tap: copy the task sentence, then hand over to Claude. Setup appears only when not connected.
-  async function run(button, sentence) {
+  async function run(button, sentence, verifiedState) {
     button.disabled = true;
     launchStatus.textContent = '';
     guideStatus.textContent = '';
     try {
-      const state = await connectionState();
+      const state = verifiedState ?? await connectionState();
       if (state === 'active') setup?.connected();
       if (state === 'active' || (!state && (native || shell))) {
         const copied = await copySentence(sentence);
@@ -274,8 +281,9 @@ function bindCodiStart(win, doc) {
   }
 
   start.addEventListener('click', async () => {
-    if (setup?.ready()) await setup.refresh();
-    return setup && !setup.ready() ? setup.open() : run(start, '');
+    const source = await setup?.refresh();
+    if (setup && !setup.ready()) return setup.open(undefined, source !== 'server');
+    return run(start, '', source === 'server' ? 'active' : undefined);
   });
   // Feature cards: watch the homepage short first, then hand the task to Claude in one tap.
   const player = doc.getElementById('codiPlayer');
