@@ -12,12 +12,12 @@ Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F
 
 ## 기존 0.3.0 서명 PC에서 릴리스 APK 만들기
 
-Bash(Windows는 Git Bash), Node.js 22 이상, JDK 21, Android SDK 36과 Build Tools 35.0.0을 사용한다. `ANDROID_HOME`은 SDK 경로다. 배포했던 **0.3.0 APK 원본**과 그때 사용한 **리포 밖의 keystore**를 준비한다. 아래는 저장소에서 별도 작업 폴더로 PR #1402를 받아 빌드하는 순서다.
+Bash(Windows는 Git Bash), Node.js 22 이상, JDK 21, Android SDK 36과 Build Tools 35.0.0을 사용한다. `ANDROID_HOME`은 SDK 경로다. 배포했던 **0.3.0 APK 원본**과 그때 사용한 **리포 밖의 keystore**를 준비한다. 아이콘·이름 변경 PR이 머지된 뒤 저장소에서 다음 순서로 배포판을 만든다.
 
 ```bash
-git fetch origin refs/pull/1402/head
-git worktree add --detach ../codi-1402-release FETCH_HEAD
-cd ../codi-1402-release/mobile/codi
+git fetch origin main
+git worktree add --detach ../codi-0.4.0-release FETCH_HEAD
+cd ../codi-0.4.0-release/mobile/codi
 npm ci
 npm test
 unset F2R_CODI_ORIGIN
@@ -46,7 +46,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. 기존 0.3.0 APK와 인증서가 일치하는지 확인하고, 폴드6에서 구버전을 삭제한 뒤 0.4.0(7)을 설치한다.
+1. 기존 0.3.0 APK와 인증서가 일치하는지 확인하고 폴드6에 0.4.0(7)을 업데이트 설치한다. 폰의 기존 앱 서명이 달라 업데이트가 거부되면 **기존 앱 삭제 후 설치**한다. 삭제하면 앱의 로그인 정보도 지워진다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
@@ -68,7 +68,7 @@ F2R_CODI_ORIGIN=https://pilot.example.org npm run sync
 npm run open:ios
 ```
 
-배포용은 F2R_CODI_ORIGIN 지정하지 않음.
+원장 배포용은 F2R_CODI_ORIGIN 지정 금지.
 
 빌드가 대상 주소를 앱에 저장하며 동일한 호스트만 WebView 내부 탐색에 추가합니다. 테스트 계정으로 해당 호스트에 로그인하면 같은 WebView 세션으로 코디에 돌아옵니다. 브라우저에서 받은 로그인 상태는 기기의 앱 WebView와 별개입니다. 소셜 로그인 공급자별 복귀는 기기에서 별도 검증해야 합니다.
 
@@ -92,5 +92,7 @@ npm ci
 npm test
 F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
 ```
+
+원장 배포용은 F2R_CODI_ORIGIN 지정 금지.
 
 실기기 검수: 마이크 허용/거부, 한국어 인식, 재탭 취소, 앱 전환 시 녹음 종료, 재로그인/탭 전환 시 늦은 결과 폐기, 입력 보존, 수동 보내기, 동명이인 선택·원장 승인·10분 취소를 확인합니다. 브라우저의 모의 플러그인 검사는 Android 마이크 인식 성공 증빙이 아닙니다.
