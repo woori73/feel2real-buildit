@@ -53,7 +53,7 @@ for (const role of ['ADMIN', 'TUTOR']) {
     expect(desktop.includes('/admin/hub')).toBe(role === 'ADMIN');
     await page.setViewportSize({ width: 390, height: 780 });
     expect(await destinations()).toEqual(desktop);
-    const codiLink = page.locator('.ah-nav a[href="/dashboard/assistant"]');
+    const codiLink = page.locator('.ah-nav a[href="/codi"]');
     await expect(codiLink).toBeVisible();
     const bounds = await codiLink.boundingBox();
     expect(bounds.width).toBeGreaterThanOrEqual(44);
