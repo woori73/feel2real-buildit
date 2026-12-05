@@ -19,11 +19,22 @@ public class McpController {
   static final String SERVER_NAME = "F2R 코디";
   private static final Set<String> VERSIONS = Set.of("2025-03-26", "2025-06-18", "2025-11-25");
 
+  /** Keep raw RPC arguments out of Spring MVC request-body diagnostics. */
+  public record RpcBody(JsonNode value) {
+    @com.fasterxml.jackson.annotation.JsonCreator(mode = com.fasterxml.jackson.annotation.JsonCreator.Mode.DELEGATING)
+    public RpcBody {}
+    @Override public String toString() { return "McpRequest"; }
+  }
+
   @PostMapping(
       value = "/mcp",
       consumes = MediaType.APPLICATION_JSON_VALUE,
       produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<?> rpc(@RequestBody JsonNode request, HttpServletRequest http) {
+  public ResponseEntity<?> handle(@RequestBody RpcBody body, HttpServletRequest http) {
+    return rpc(body.value(), http);
+  }
+
+  public ResponseEntity<?> rpc(JsonNode request, HttpServletRequest http) {
     McpOAuth.Identity identity;
     try {
       identity = oauth.authenticate(http.getHeader("Authorization"));

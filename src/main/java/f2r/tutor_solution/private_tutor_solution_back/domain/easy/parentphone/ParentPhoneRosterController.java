@@ -10,7 +10,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-import tools.jackson.databind.JsonNode;
 
 @Controller
 @RequiredArgsConstructor
@@ -19,6 +18,20 @@ public class ParentPhoneRosterController {
   private final ParentPhoneRoster roster;
   private final EasyTutorAccessService access;
   private final ParentPhoneStore phones;
+
+  public record Change(String action, String phone) {
+    @Override
+    public String toString() {
+      return "ParentPhoneChange";
+    }
+  }
+
+  public record Paste(String lines, List<Long> ids) {
+    @Override
+    public String toString() {
+      return "ParentPhonePaste";
+    }
+  }
 
   @GetMapping
   public String page(
@@ -45,11 +58,10 @@ public class ParentPhoneRosterController {
       @AuthenticationPrincipal AuthenticatedPrincipal principal,
       @PathVariable long id,
       @RequestParam long businessId,
-      @RequestBody JsonNode body,
+      @RequestBody Change body,
       HttpServletRequest request) {
     ParentPhoneCsrf.check(request);
-    roster.change(
-        principal, businessId, id, body.path("action").asText(""), body.path("phone").asText(""));
+    roster.change(principal, businessId, id, Objects.toString(body.action(), ""), body.phone());
   }
 
   @PostMapping(value = "/preview", consumes = "application/json")
@@ -57,12 +69,12 @@ public class ParentPhoneRosterController {
   public List<ParentPhoneRoster.Preview> preview(
       @AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam long businessId,
-      @RequestBody JsonNode body,
+      @RequestBody Paste body,
       HttpServletRequest request,
       HttpServletResponse response) {
     ParentPhoneCsrf.check(request);
     response.setHeader("Cache-Control", "no-store");
-    return roster.preview(principal, businessId, body.path("lines").asText(""));
+    return roster.preview(principal, businessId, body.lines());
   }
 
   @PostMapping(value = "/save", consumes = "application/json")
@@ -70,11 +82,9 @@ public class ParentPhoneRosterController {
   public Map<String, Integer> save(
       @AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam long businessId,
-      @RequestBody JsonNode body,
+      @RequestBody Paste body,
       HttpServletRequest request) {
     ParentPhoneCsrf.check(request);
-    var ids = new ArrayList<Long>();
-    for (var id : body.path("ids")) ids.add(id.isIntegralNumber() ? id.longValue() : null);
-    return Map.of("saved", roster.save(principal, businessId, body.path("lines").asText(""), ids));
+    return Map.of("saved", roster.save(principal, businessId, body.lines(), body.ids()));
   }
 }

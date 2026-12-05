@@ -28,6 +28,9 @@ class McpCoordinatorToolsTest {
     var gateway=new McpGateway(null,oauth("coord:draft"),null,null,null,null,null);
     var who=new McpOAuth.Identity("g",new AuthenticatedPrincipal(1L,"owner","ADMIN"),Set.of(McpOAuth.COORD_DRAFT));
     var json=JsonMapper.builder().build();
+    var wireBody=json.readValue("{\"params\":{\"arguments\":{\"phone\":\"01012345678\"}}}", McpController.RpcBody.class);
+    assertThat(wireBody.value().at("/params/arguments/phone").asText()).isEqualTo("01012345678");
+    assertThat(wireBody.toString()).doesNotContain("01012345678");
     for (var name : List.of("f2r_student_change","f2r_student_import")) {
       var schema=json.valueToTree(gateway.tools(who).stream().filter(t->name.equals(t.get("name"))).findFirst().orElseThrow().get("inputSchema"));
       assertThat(schema.path("additionalProperties").asBoolean(true)).isFalse();

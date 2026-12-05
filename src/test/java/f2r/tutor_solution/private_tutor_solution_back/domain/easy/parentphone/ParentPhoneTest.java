@@ -35,6 +35,18 @@ class ParentPhoneTest {
   }
 
   @Test
+  void givenSubmittedNumbers_whenFrameworkFormatsBodies_thenNoContactDigits() {
+    for (Object body :
+        List.of(
+            new ParentPhoneRosterController.Change("SAVE", PHONE),
+            new ParentPhoneRosterController.Paste("가상학생 " + PHONE, List.of(46L)),
+            new TuitionPayPageController.PhoneConsent(PHONE, true),
+            new EasyStudentRequest("가상학생", "", (byte) 2, null, PHONE, "ENROLLED", null, null))) {
+      assertThat(body.toString()).doesNotContain(PHONE);
+    }
+  }
+
+  @Test
   void givenSameNumber_whenEncryptedTwice_thenDifferentCiphertextsBoundToStudent() {
     var cipher = testCipher();
     var a = cipher.encrypt(46, PHONE);

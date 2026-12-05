@@ -31,7 +31,9 @@ public final class ParentPhoneCipher {
   }
 
   static final class Unavailable extends ResponseStatusException {
-    Unavailable() { super(HttpStatus.SERVICE_UNAVAILABLE, "학부모 번호 기능 준비 중"); }
+    Unavailable() {
+      super(HttpStatus.SERVICE_UNAVAILABLE, "학부모 번호 기능 준비 중");
+    }
   }
 
   public boolean available() {
@@ -39,8 +41,7 @@ public final class ParentPhoneCipher {
   }
 
   public void requireAvailable() {
-    if (!available())
-      throw new Unavailable();
+    if (!available()) throw new Unavailable();
   }
 
   public static String normalize(String input) {

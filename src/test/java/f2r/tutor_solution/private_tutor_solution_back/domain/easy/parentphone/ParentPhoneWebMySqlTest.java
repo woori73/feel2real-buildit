@@ -19,7 +19,12 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = {"app.payment.enabled=true", "PARENT_PHONE_ENCRYPTION_KEY="})
+@SpringBootTest(
+    properties = {
+      "app.payment.enabled=true",
+      "PARENT_PHONE_ENCRYPTION_KEY=",
+      "logging.level.org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor=DEBUG"
+    })
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class ParentPhoneWebMySqlTest {
@@ -67,10 +72,7 @@ class ParentPhoneWebMySqlTest {
         .andExpect(status().isNoContent())
         .andExpect(content().string(""));
     verify(pay).update(token, ParentPhoneTest.PHONE, true, false);
-    web.perform(
-            post(path + "/parent-phone/delete")
-                .session(session)
-                .header("X-F2R-CSRF", csrf))
+    web.perform(post(path + "/parent-phone/delete").session(session).header("X-F2R-CSRF", csrf))
         .andExpect(status().isNoContent());
     verify(pay).update(token, "", false, true);
     web.perform(

@@ -1,6 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing;
 
-import tools.jackson.databind.JsonNode;
+
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneCsrf;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneCipher;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsRateLimiter;
@@ -71,13 +71,16 @@ public class TuitionPayPageController {
     return "pay/bill";
   }
 
+  public record PhoneConsent(String phone, Object consent) {
+    @Override public String toString() { return "ParentPhoneConsent"; }
+  }
+
   @PostMapping(value = "/pay/{token}/parent-phone", consumes = "application/json")
   @ResponseBody
-  public ResponseEntity<Void> parentPhone(@PathVariable String token, @RequestBody JsonNode body,
+  public ResponseEntity<Void> parentPhone(@PathVariable String token, @RequestBody PhoneConsent body,
       HttpServletRequest request, HttpServletResponse response) {
     guardPhone(request, response);
-    parentPhones.update(token, body.path("phone").asText(""),
-        body.path("consent").isBoolean() && body.path("consent").asBoolean(), false);
+    parentPhones.update(token, body.phone(), Boolean.TRUE.equals(body.consent()), false);
     return ResponseEntity.noContent().build();
   }
 
