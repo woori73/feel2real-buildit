@@ -348,13 +348,15 @@ test('일반 대화가 학원 업무 초안과 분리되고 조합 중 입력·�
   await expect(input).toHaveValue('');
 });
 
-test('학원관리의 코디 링크로 진입하고 메뉴에서 학원관리로 돌아간다', async ({ page }) => {
+test('학원관리의 코디 링크로 코디 시작 화면에 진입하고 업무 비서 메뉴에서 학원관리로 돌아간다', async ({ page }) => {
   await openCodi(page, 360);
+  await page.route(origin + '/codi', route => route.fulfill({ path: path.join(resources, 'templates/codi_start.html') }));
   await page.goto(origin + '/dashboard');
   const homeLink = page.getByRole('link', { name: 'F2R 코디', exact: true });
   await expect(homeLink).toBeInViewport();
   await homeLink.tap();
-  await expect(page).toHaveURL(origin + '/dashboard/assistant');
+  await expect(page).toHaveURL(origin + '/codi');
+  await page.goto(origin + '/dashboard/assistant');
   await page.getByRole('button', { name: '메뉴 열기' }).tap();
   await page.getByRole('link', { name: '학원관리 대시보드' }).tap();
   await expect(page).toHaveURL(origin + '/dashboard');
