@@ -66,7 +66,7 @@
     avatar.dataset.look = 'codi';
     avatar.dataset.pose = pose;
     avatar.setAttribute('aria-label', '새싹 코디, ' + poses[pose]);
-    $('codiPoseText').textContent = poses[pose];
+    $('codiPoseText').textContent = pose === 'idle' && app.classList.contains('work-mode') ? '학원 업무' : poses[pose];
     const src = '/img/agents/codi/' + pose + '.webp?v=matte-2';
     if (portrait.getAttribute('src') !== src) portrait.src = src;
 

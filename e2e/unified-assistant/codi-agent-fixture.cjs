@@ -64,7 +64,7 @@ async function open(page, options = {}) {
   });
   await page.goto(origin+'/codi');
   await page.waitForFunction(() => !document.getElementById('codiChat').classList.contains('checking'));
-  await page.getByRole('button',{ name:'학원 업무',exact:true }).click();
+  await expect(page.locator('#codiWorkCommand')).toBeVisible();
   return { calls,general,release, rows:() => rows, count:() => count, cancelled:() => cancelled };
 }
 async function say(page,text) {

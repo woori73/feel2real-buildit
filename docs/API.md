@@ -5291,7 +5291,7 @@ MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·�
 | `GET /overview?academyId=&businessId=` | 선택한 허용 학원의 context/stats와 선택한 허용 사업체의 월 요약. 학원 연결 실패는 `academyUnavailable:true`, 재무 권한 실패는 403 |
 | `GET /catalog/{kind}?academyId=` | `students/classes/consultations/teachers`만. 기존 학원 API 조회 |
 | `POST /conversation` | `{academyId?,businessId?,message}`. 기존 Muse Spark(설정 시) 또는 명시적으로 표시된 규칙 분석 → 필수 값이 충분하면 서버 초안 생성, 부족하면 보완 제안. `{message,analysis,suggestion,drafts,issues,overview}`. 실제 업무 실행 없음 |
-| `POST /conversation` 일반 대화 | `{mode:"general",academyId?,message,conversationId?,webSearch?}`. 매 요청에서 현재 DB 역할(ADMIN/TUTOR)을 확인한다. M1 앱의 `/codi`는 학원 ID를 생략하고 개인 자유대화를 연다. 학원 조회와 웹 검색 없이 같은 계정의 최근 일반 대화 3턴까지만 전달한다. 학원 ID를 지정한 기존 웹 호출은 해당 학원의 원장 권한도 확인하고 같은 사용자·학원 대화로 제한한다. 이 경우 웹 검색은 기본 허용되며 모델이 필요할 때 최대 3회 사용한다. false면 검색 도구를 제공하지 않는다. 응답은 기존 turn 형식과 `data:{conversationId,sources:[{title,url}]}`. 링크는 제공자가 반환한 웹 인용에서 얻는다. 업무 참조·업무 도구·첨부는 연결하지 않는다. |
+| `POST /conversation` 일반 대화 | `{mode:"general",academyId?,message,conversationId?,webSearch?}`. 매 요청에서 현재 DB 역할(ADMIN/TUTOR)을 확인한다. 학원 ID를 생략하면 개인 일반 대화로 처리한다. 학원 조회와 웹 검색 없이 같은 계정의 최근 일반 대화 3턴까지만 전달한다. 학원 ID를 지정한 기존 웹 호출은 해당 학원의 원장 권한도 확인하고 같은 사용자·학원 대화로 제한한다. 이 경우 웹 검색은 기본 허용되며 모델이 필요할 때 최대 3회 사용한다. false면 검색 도구를 제공하지 않는다. 응답은 기존 turn 형식과 `data:{conversationId,sources:[{title,url}]}`. 링크는 제공자가 반환한 웹 인용에서 얻는다. 업무 참조·업무 도구·첨부는 연결하지 않는다. |
 | `GET /grading-photo-targets?businessId=&before=` | 활성 사업체에서 이미 생성한 채점기록만 최신 ID순 50개씩 반환한다. `{targets:[{gradingId,studentId,studentName,gradedOn,subjectArea,material,status,photoCount}],nextBefore}`. 다음 페이지는 `before=nextBefore`. null이면 마지막이다. 학생 명부·점수·오답·연락처·사진은 포함하지 않는다. |
 | `POST /grading-photo-targets/{gradingId}/photos?businessId=&studentId=&kind=` | 학생과 채점기록, 사진 종류를 확인한 후 multipart `file` 1장. `kind=QUESTION/ANSWER_KEY/STUDENT/GRADED`. 10MiB, JPEG/PNG/WebP, 채점기록당 최대 10장. 기존 EASY 방식으로 JPEG 재인코딩 후 저장한다. `{photoId,kind,kindLabel,contentType,sizeBytes}`. 채점기록 생성, 점수 변경, AI 전송은 수행하지 않는다. |
 | `POST /materials?academyId=&businessId=` | multipart `file`. CSV/TXT는 1바이트~256KiB. 학생 명단 CSV/업무 지시 TXT 최대 20행, 거래 CSV는 기존 import 분석. 초안 배열·행별 확인 사항 반환. HTML/HTM/PDF는 1바이트~5MiB, 서버에서 본문 읽기 전용. 아래 문서 응답 참조. 모든 경로에 기존 역할·동일 출처 검사가 적용된다. |
@@ -5924,7 +5924,9 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
-`POST /api/dashboard/codi-agent/conversation` (ADMIN·학원 원장 TUTOR, 설정된 동일 Origin 필수, `Cache-Control: no-store`). 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.
+`GET /codi`는 현재 원장의 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
+
+`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다.
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.

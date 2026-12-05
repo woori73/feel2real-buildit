@@ -17,9 +17,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class CodiWorkAgentControllerTest {
   @Test void givenApprovedOrigin_whenPost_thenNoStoreAndForeignOriginNeverReachesAgent() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class));
+    var agent = mock(CodiWorkAgent.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), mock(CodiAppAccess.class));
     ReflectionTestUtils.setField(controller,"origins",List.of("https://codi.example"));
-    when(agent.send(any(),any())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
+    when(agent.sendInAcademy(any(), anyLong(), any(), isNull())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     String body = "{\"requestId\":\""+UUID.randomUUID()+"\",\"message\":\"민수 결석\"}";
     // when / then
@@ -35,7 +35,7 @@ class CodiWorkAgentControllerTest {
     // given
     var agent = mock(CodiWorkAgent.class);
     var images = mock(ImageSanitizer.class);
-    var controller = new CodiWorkAgentController(agent, images);
+    var controller = new CodiWorkAgentController(agent, images, mock(CodiAppAccess.class));
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     var body = new MockMultipartFile("request", "request.json", "application/json",
@@ -46,8 +46,29 @@ class CodiWorkAgentControllerTest {
     mvc.perform(multipart("/api/dashboard/codi-agent/conversation").file(body).file(photo)
         .header("Origin", "https://codi.example"))
         .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
-    verify(agent).requirePhotoOwner(any());
     verifyNoMoreInteractions(agent);
     verifyNoInteractions(images);
+  }
+
+  @Test void givenExcludedAcademy_whenTextOrPhotoSubmitted_thenPreparingBeforeAgentOrDecode() throws Exception {
+    // given
+    var agent = mock(CodiWorkAgent.class);
+    var images = mock(ImageSanitizer.class);
+    var access = mock(CodiAppAccess.class);
+    when(access.requireAcademy(any())).thenThrow(new CodiAppAccess.NotReady());
+    var controller = new CodiWorkAgentController(agent, images, access);
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    String body = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"업무\"}";
+
+    // when / then
+    for (var request : List.of(post("/api/dashboard/codi-agent/conversation").contentType("application/json").content(body),
+        multipart("/api/dashboard/codi-agent/conversation")
+            .file(new MockMultipartFile("request", "", "application/json", body.getBytes(StandardCharsets.UTF_8)))
+            .file(new MockMultipartFile("photos", "photo.jpg", "image/jpeg", new byte[]{1})))) {
+      mvc.perform(request.header("Origin", "https://codi.example")).andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.message").value(CodiAppAccess.PREPARING));
+    }
+    verifyNoInteractions(agent, images);
   }
 }

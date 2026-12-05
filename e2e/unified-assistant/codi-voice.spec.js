@@ -46,18 +46,17 @@ test('given 안내문 음성 when 검토 후 전송 then 승인 전 계량 불�
   await page.getByRole('button', { name: '승인하고 저장' }).click();
   await expect(page.locator('#codiWorkUsage')).toHaveText('이번 달 안내문 3건'); expect(state.rows()).toBe(1);
 });
-test('given 자유대화 음성 when 전송 then 일반 요청만·업무 이력 미전송', async ({ page }) => {
+test('given 업무 화면 when 음성을 입력 then 업무 입력만 바뀌고 모델 요청은 전송하지 않는다', async ({ page }) => {
   // given
-  await speech(page); const state = await open(page); await page.locator('#codiWorkCommand').fill('업무 전용 메모');
-  await page.locator('#codiGeneralTab').click();
+  await speech(page);
+  const state = await open(page);
   // when
-  await dictate(page, '17 곱하기 19는?', false);
+  await dictate(page, '휴원 안내문');
   // then
-  expect(state.general).toHaveLength(0); expect(state.calls).toHaveLength(0);
-  await expect(page.locator('#codiPrivacy')).toContainText('개인정보');
-  await page.locator('#codiSend').click(); await expect.poll(() => state.general.length).toBe(1);
-  expect(state.general[0]).toEqual({ mode: 'general', message: '17 곱하기 19는?', webSearch: false });
-  await page.locator('#codiWorkTab').click(); await expect(page.locator('#codiWorkCommand')).toHaveValue('업무 전용 메모');
+  await expect(page.locator('#codiMic')).toBeHidden();
+  await expect(page.locator('#codiCommand')).toHaveValue('');
+  expect(state.general).toHaveLength(0);
+  expect(state.calls).toHaveLength(0);
 });
 for (const option of ['denied', 'unsupported', 'oldApk']) {
   test(`given ${option} when 마이크 then 키보드 폴백·입력 보존·전송 0`, async ({ page }) => {
@@ -72,12 +71,12 @@ for (const option of ['denied', 'unsupported', 'oldApk']) {
     await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
   });
 }
-test('given 업무 음성 인식 중 when 탭 전환 then 늦은 결과 양쪽 입력 미반영', async ({ page }) => {
+test('given 업무 음성 인식 중 when 화면 이탈 then 늦은 결과 양쪽 입력 미반영', async ({ page }) => {
   // given
   await speech(page); const state = await open(page); await page.locator('#codiWorkMic').click();
   await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(1);
   // when
-  await page.locator('#codiGeneralTab').click(); await page.evaluate(() => window.voiceMock.result('업무 자료'));
+  await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); window.voiceMock.result('업무 자료'); });
   // then
   await expect(page.locator('#codiCommand')).toHaveValue(''); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   expect(state.calls).toHaveLength(0); expect(state.general).toHaveLength(0);

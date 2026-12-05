@@ -9,34 +9,34 @@
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=grading-1">
   <script defer src="/js/codi_voice_input.js?v=grading-1"></script>
-  <script defer src="/js/codi_chat.js?v=voice-1"></script>
-  <script defer src="/js/codi_work_agent.js?v=grading-1"></script>
+  <script defer src="/js/codi_chat.js?v=academy-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=academy-1"></script>
 </head>
 <body>
-  <main id="codiChat">
+  <main id="codiChat" class="work-mode">
     <header class="codi-bar">
       <h1><span>F2R</span> 코디</h1>
     </header>
-    <section id="codiPresence" aria-label="코디 자유대화">
+    <section id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
         <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=matte-2" width="512" height="512" alt="">
       </div>
       <div class="codi-greeting"><h2>무엇이 궁금하세요?</h2><p>코디와 자유롭게 대화하세요.</p></div>
-      <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">자유대화</span></p>
+      <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">학원 업무</span></p>
     </section>
-    <nav id="codiModes" aria-label="대화 선택">
-      <button type="button" id="codiGeneralTab" aria-pressed="true" aria-controls="codiStream">자유대화</button>
-      <button type="button" id="codiWorkTab" aria-pressed="false" aria-controls="codiWorkArea">학원 업무</button>
+    <nav hidden id="codiModes" aria-label="대화 선택">
+      <button type="button" id="codiGeneralTab" aria-pressed="false" aria-controls="codiStream">자유대화</button>
+      <button type="button" id="codiWorkTab" aria-pressed="true" aria-controls="codiWorkArea">학원 업무</button>
     </nav>
-    <section id="codiWorkArea" aria-label="학원 업무 대화" hidden>
+    <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
     </section>
-    <div id="codiStream">
+    <div hidden id="codiStream">
       <div id="codiLog" role="log" aria-label="코디와 나눈 대화" aria-live="polite" aria-relevant="additions"></div>
       <button type="button" id="codiLatest" hidden>최신 메시지 ↓</button>
     </div>
-    <footer id="codiGeneralComposer">
+    <footer hidden id="codiGeneralComposer">
       <p id="codiStatus" role="status"></p>
       <form id="codiComposer" aria-label="메시지 작성">
         <textarea id="codiCommand" rows="1" maxlength="2000" aria-label="메시지" aria-describedby="codiPrivacy" placeholder="코디에게 메시지" enterkeyhint="enter"></textarea>
@@ -52,7 +52,7 @@
         <p id="codiVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
       </div>
     </footer>
-    <footer id="codiWorkComposer" hidden>
+    <footer id="codiWorkComposer">
       <p id="codiWorkStatus" role="status"></p>
       <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
         <label class="codi-photo-add">사진 추가 (최대 20장)
