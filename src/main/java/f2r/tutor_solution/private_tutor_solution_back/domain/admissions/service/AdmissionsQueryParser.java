@@ -328,7 +328,6 @@ public final class AdmissionsQueryParser {
             // 2026-12-05 묶음 Y~ZB 줄임말
             Map.entry("서울신학대학교", List.of("서울신대")),
             Map.entry("한국성서대학교", List.of("성서대")),
-            Map.entry("추계예술대학교", List.of("추계예대")),
             Map.entry("가톨릭꽃동네대학교", List.of("꽃동네대")),
             Map.entry("대구예술대학교", List.of("대구예대")),
             Map.entry("예원예술대학교", List.of("예원예대")));
