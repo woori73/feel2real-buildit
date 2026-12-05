@@ -10,30 +10,24 @@ Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F
 
 안내 그림은 `src/main/resources/static/img/agents/codi/connect/`의 `settings.png`(맞춤 커넥터 추가), `address.png`(주소 입력), `consent.png`(F2R 연결 동의)를 교체한다. 현재 회색 틀이며, 실명을 가린 F2R 직접 캡처를 사용한다.
 
-## 기존 0.3.0 서명 PC에서 릴리스 APK 만들기
+## 원장 배포용 정식 서명과 APK
 
-Bash(Windows는 Git Bash), Node.js 22 이상, JDK 21, Android SDK 36과 Build Tools 35.0.0을 사용한다. `ANDROID_HOME`은 SDK 경로다. 배포했던 **0.3.0 APK 원본**과 그때 사용한 **리포 밖의 keystore**를 준비한다. 아이콘·이름 변경 PR이 머지된 뒤 저장소에서 다음 순서로 배포판을 만든다.
+최초 1회, 원장 Windows PC에 설치한 JDK 21의 PowerShell에서 다음 두 줄을 실행한다. 첫 줄은 사용자 폴더에 PKCS12 형식의 정식 키를 만들고 비밀번호를 화면에 표시하지 않고 입력받는다. 두 번째 줄은 키의 Base64를 클립보드에 복사한다. 키 파일과 비밀번호는 원장이 별도로 백업해 이후 업데이트에도 재사용한다.
 
-```bash
-git fetch origin main
-git worktree add --detach ../codi-0.4.0-release FETCH_HEAD
-cd ../codi-0.4.0-release/mobile/codi
-npm ci
-npm test
-unset F2R_CODI_ORIGIN
-read -r -p '기존 0.3.0 APK 절대경로: ' OLD_APK
-read -r -p '기존 keystore 절대경로: ' KEYSTORE
-bash scripts/release-apk.sh build "$OLD_APK" "$KEYSTORE"
+```powershell
+keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p12" -alias codi-release -keyalg RSA -keysize 3072 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\codi-release.p12")) | Set-Clipboard
 ```
 
-키가 여러 개인 keystore는 `build` 명령의 마지막 인수로 기존 alias를 추가한다. 화면에 표시되지 않는 프롬프트에서 비밀번호를 입력한다. 같은 키 비밀번호는 Enter로 재사용한다. 스크립트가 두 APK의 서명 유효성과 SHA-256 서명 인증서 목록 일치를 확인한 뒤 설치용 파일을 출력한다.
+저장소의 **Settings → Secrets and variables → Actions → Secrets → New repository secret**에서 아래 세 항목을 각각 등록한다. Base64는 키 원본과 같은 비밀이다. 첫 번째 항목에 붙여넣은 뒤 PowerShell에서 `Set-Clipboard -Value ' '`로 클립보드를 지운다.
 
-```bash
-APK=android/app/build/outputs/apk/release/app-release.apk
-bash scripts/release-apk.sh verify "$OLD_APK" "$APK" && adb install -r "$APK"
-```
+| Name | Secret에 입력할 값 |
+| --- | --- |
+| `CODI_KEYSTORE_BASE64` | 클립보드에 복사한 Base64 전체 |
+| `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
+| `CODI_KEY_ALIAS` | `codi-release` |
 
-저장소 기준 설치 파일은 `mobile/codi/android/app/build/outputs/apk/release/app-release.apk`다. 새 화면 실기기 검수에는 같은 PR의 서버 화면이 필요하다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.0-7**을 다운로드해 ZIP 안의 `codi-0.4.0-7.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 
@@ -46,7 +40,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. 기존 0.3.0 APK와 인증서가 일치하는지 확인하고 폴드6에 0.4.0(7)을 업데이트 설치한다. 폰의 기존 앱 서명이 달라 업데이트가 거부되면 **기존 앱 삭제 후 설치**한다. 삭제하면 앱의 로그인 정보도 지워진다.
+1. **기존 앱 삭제 → 새 APK 설치** 순서로 폴드6에 0.4.0(7)을 설치한다. 기존 로그인 정보가 지워지므로 설치 뒤 다시 로그인한다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
