@@ -144,6 +144,7 @@
       options.hidden = false;
     }
     setLoginMessage('', false);
+    document.documentElement.classList.toggle('codi-login-open', node.classList.contains('codi-login'));
     node.hidden = false;
     node.setAttribute('aria-hidden', 'false');
     setSignupLinks();
@@ -155,6 +156,7 @@
   function closeLoginModal() {
     var node = modal();
     if (!node) return;
+    document.documentElement.classList.remove('codi-login-open');
     node.hidden = true;
     node.setAttribute('aria-hidden', 'true');
   }
