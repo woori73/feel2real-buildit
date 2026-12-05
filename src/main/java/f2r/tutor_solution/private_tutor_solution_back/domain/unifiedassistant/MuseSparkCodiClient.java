@@ -8,6 +8,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.DayOfWeek;
+import java.time.format.TextStyle;
+import java.util.Locale;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.LinkedHashMap;
@@ -39,10 +42,15 @@ final class MuseSparkCodiClient {
   }
 
   CodiAgentModel.Part draftNotice(Topic topic, LocalDate date, LocalTime time) {
+    return draftNotice(topic, date, time, null);
+  }
+
+  CodiAgentModel.Part draftNotice(Topic topic, LocalDate date, LocalTime time, DayOfWeek weekday) {
     if (config.getApiKey() == null || config.getApiKey().isBlank()) throw unavailable();
     Map<String, String> facts = new LinkedHashMap<>();
     facts.put("주제", topic.name());
     if (date != null) facts.put("날짜", date.toString());
+    if (weekday != null) facts.put("요일", weekday.getDisplayName(TextStyle.FULL, Locale.KOREAN));
     if (time != null) facts.put("시각", time.toString());
     try {
       var messages = List.of(Map.of("role", "system", "content", SYSTEM),
