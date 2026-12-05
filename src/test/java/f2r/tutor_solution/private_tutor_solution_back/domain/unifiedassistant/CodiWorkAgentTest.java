@@ -183,7 +183,7 @@ class CodiWorkAgentTest {
     when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2))));
     when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")),call("f2r_attendance_mark",Map.of("studentId",99L,"eventType","ABSENT")));
     // when
-    agent.send(owner,message(null,"민수 결석"));
+    agent.send(owner,message(null,"출결 업무를 검토해 줘"));
     // then
     verify(attendance,never()).preview(any(),any());
   }
@@ -374,11 +374,35 @@ class CodiWorkAgentTest {
     // given
     when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("민수 결석을 기록했습니다. 안내문도 저장 완료했습니다.")));
     // when
-    var answer=agent.send(owner,message(null,"민수 결석"));
+    var answer=agent.send(owner,message(null,"출결 업무를 검토해 줘"));
     // then
     assertThat(answer.message()).contains("확인한 기록 변경이 없습니다").doesNotContain("기록했습니다","저장 완료");
     assertThat(answer.cards()).isEmpty();
     verify(attendance,never()).confirm(any(),any()); verify(notices,never()).saveForAcademy(any(),any(),any(),any());
   }
 
+
+  @Test void givenOneSimilarName_whenSpokenAttendance_thenRequireSelectionWithoutCallingModel() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "similarName", true,
+        "matches", List.of(student(46, "가○명", 2))));
+    // when
+    var answer = agent.send(owner, message(null, "가 나 명 등원했어"));
+    // then
+    assertThat(answer.cards().getFirst().type()).isEqualTo("SELECT_STUDENT");
+    verify(attendance).search(owner, new DashboardAttendanceService.Search(null, "가나명"));
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenExactStudent_whenDraftingAndApproving_thenNoModelOrBudgetUsed() {
+    // given
+    var draft = attendanceDraft();
+    when(attendance.confirm(any(), any())).thenReturn(Map.of("status", "completed", "message", "기록했습니다."));
+    // when
+    var answer = agent.send(owner, action(draft.conversationId(), "APPROVE", draft.cards().getFirst().id(), null));
+    // then
+    assertThat(answer.cards().getFirst().status()).isEqualTo("completed");
+    verifyNoInteractions(model, budget);
+  }
 }
