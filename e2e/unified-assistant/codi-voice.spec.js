@@ -54,7 +54,7 @@ test('given 업무 화면 when 음성을 입력 then 업무 입력만 바뀌고 
   await dictate(page, '휴원 안내문');
   // then
   await expect(page.locator('#codiMic')).toBeHidden();
-  await expect(page.locator('#codiCommand')).toHaveValue('');
+  await expect(page.locator('#codiCommand')).toHaveCount(0);
   expect(state.general).toHaveLength(0);
   expect(state.calls).toHaveLength(0);
 });
@@ -78,7 +78,7 @@ test('given 업무 음성 인식 중 when 화면 이탈 then 늦은 결과 양�
   // when
   await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); window.voiceMock.result('업무 자료'); });
   // then
-  await expect(page.locator('#codiCommand')).toHaveValue(''); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiCommand')).toHaveCount(0); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   expect(state.calls).toHaveLength(0); expect(state.general).toHaveLength(0);
   expect(await page.evaluate(() => window.voiceMock.stops)).toBe(1);
 });
@@ -90,7 +90,7 @@ test('given 음성 인식 중 when 세션 해제 then 전사 폐기·마이크 �
   await page.evaluate(() => { window.dispatchEvent(new CustomEvent('codi-session', { detail: null })); window.voiceMock.result('학생 정보'); });
   // then
   await expect(page.locator('#codiWorkCommand')).toHaveValue(''); await expect(page.locator('#codiWorkMic')).toBeDisabled();
-  await expect(page.locator('#codiMic')).toBeDisabled(); await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
+  await expect(page.locator('#codiMic')).toHaveCount(0); await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
 });
 test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 재시도·취소', async ({ page }) => {
   // given
