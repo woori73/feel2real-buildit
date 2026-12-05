@@ -50,7 +50,7 @@ public class TuitionBillLinkService {
     if (request == null || request.paymentId() == null) {
       throw new IllegalArgumentException("청구할 수납을 선택해 주세요.");
     }
-    EasyTuitionPayment payment = paymentRepository.findById(request.paymentId())
+    EasyTuitionPayment payment = paymentRepository.findLockedByPaymentId(request.paymentId())
         .orElseThrow(() -> new IllegalArgumentException("수납을 찾을 수 없습니다."));
     if (payment.getBalance() <= 0) {
       throw new IllegalArgumentException("남은 청구 금액이 없어 링크를 만들 수 없습니다.");

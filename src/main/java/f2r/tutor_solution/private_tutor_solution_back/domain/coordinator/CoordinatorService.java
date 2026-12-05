@@ -1,14 +1,14 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
-import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.StudentOverviewRow;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.ResultForm;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -75,6 +75,9 @@ public class CoordinatorService {
   private final Clock clock;
 
   @Autowired
+  private CoordMonthlyBilling billing;
+
+  @Autowired
   private ExamAssignments examAssignments;
 
   @Autowired
@@ -105,6 +108,7 @@ public class CoordinatorService {
 
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
+      CoordMonthlyBilling.BILL, CoordMonthlyBilling.CHECK, CoordMonthlyBilling.DECIDE, CoordStudentActions.STUDENT_FEE,
       CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
       CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT);
 
@@ -115,7 +119,7 @@ public class CoordinatorService {
   }
 
   private static boolean onboardingKind(String kind) {
-    return CoordStudentImport.KIND.equals(kind) || CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
+    return CoordMonthlyBilling.isKind(kind) || CoordStudentActions.STUDENT_FEE.equals(kind) || CoordStudentImport.KIND.equals(kind) || CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
         || KIND_STUDENT_INVITE.equals(kind) || KIND_HIT_REPORT.equals(kind) || ledgerChange(kind);
   }
 
@@ -637,9 +641,13 @@ public class CoordinatorService {
     boolean tutor = p != null && "TUTOR".equals(p.role());
     boolean tutorRegistration = tutor && "MCP".equals(source)
         && "STUDENT".equals(area) && "CREATE".equalsIgnoreCase(action);
-    if (tutorRegistration) requireOnboardingOperator(p);
+    boolean feeUpdate = "STUDENT".equals(area) && "UPDATE".equalsIgnoreCase(action) && args != null && args.has("monthlyFee");
+    if (feeUpdate) billing.requireEnabled();
+    if (tutor && feeUpdate && (!"MCP".equals(source) || !Set.of("businessId","requestId","action","studentId","monthlyFee").containsAll(args.propertyNames())))
+      throw new AccessDeniedException("원장은 기본 수강료만 바꿀 수 있습니다.");
+    if (tutorRegistration || tutor && feeUpdate) requireOnboardingOperator(p);
     else requireOperator(p);
-    if (tutor && !(tutorRegistration || "TUITION".equals(area)
+    if (tutor && !(tutorRegistration || feeUpdate || "TUITION".equals(area)
         || "RECORD".equals(area) && "GRADING".equalsIgnoreCase(action)))
       throw new AccessDeniedException("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     Long bid = allowedBusiness(p, businessId);
@@ -650,11 +658,13 @@ public class CoordinatorService {
       requireTutorJob(p, existing.get());
       access.requireAllowedBusiness(p, existing.get().getBusinessId());
       if (!bid.equals(existing.get().getBusinessId())
+          || feeUpdate && !CoordStudentActions.STUDENT_FEE.equals(existing.get().getKind())
           || tutorRegistration && !CoordStudentActions.STUDENT_CREATE.equals(existing.get().getKind())) {
         throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
       }
       return view(existing.get(), baseUrl, false);
     }
+    if (feeUpdate) identities.requireLinkedStudent(bid,args.path("studentId").asLong());
     var handler = forArea(area);
     CoordActions.Draft d = tutorRegistration
         ? ((CoordStudentActions) handler).prepareStudent(action, args, false)
@@ -678,6 +688,67 @@ public class CoordinatorService {
       return view(job, baseUrl, false);
     }
     var draft = forArea(CoordStudentImport.KIND).prepare(CoordStudentImport.KIND, bid, null, args);
+    return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestBilling(
+      AuthenticatedPrincipal p,
+      String grant,
+      String kind,
+      Long businessId,
+      JsonNode args,
+      String baseUrl) {
+    requireOnboardingOperator(p);
+    billing.requireEnabled();
+    boolean decision = CoordMonthlyBilling.DECIDE.equals(kind);
+    long matchId = args.path("matchId").asLong();
+    Long bid = allowedBusiness(p, decision ? billing.businessForMatch(matchId) : businessId);
+    String req =
+        decision
+            ? UUID.randomUUID().toString()
+            : requireRequestId(args.path("requestId").asString(null));
+    jobs.lockDraftOwner(p.userId());
+    var previous = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (previous.isPresent()) {
+      var j = previous.get();
+      if (!bid.equals(j.getBusinessId()) || !kind.equals(j.getKind()))
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      return view(j, baseUrl, false);
+    }
+    if (CoordMonthlyBilling.CHECK.equals(kind)) {
+      var month =
+          args.has("month")
+              ? CoordMonthlyBilling.month(args.get("month").asString(null))
+              : java.time.YearMonth.now(clock);
+      var receipt = billing.check(bid, month);
+      String label = (String) receipt.get("label");
+      var draft = new CoordActions.Draft(kind, Map.of("depositSummary", receipt), label, label);
+      var saved = saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+      var j = jobs.findById((String) saved.get("jobId")).orElseThrow();
+      j.complete(JSON.writeValueAsString(Map.of("label", label)), LocalDateTime.now(clock));
+      log(j, "SERVER", null, CoordJob.REVIEW_REQUIRED, CoordJob.COMPLETED, "입금 대조 완료");
+      return view(j, baseUrl, false);
+    }
+    var draft =
+        decision
+            ? billing.decision(bid, matchId, args.path("decision").asString(""))
+            : billing.draft(bid, args);
+    if (Boolean.TRUE.equals(draft.plan().get("needsBankAccount"))) {
+      return Map.of(
+          "needsBankAccount",
+          true,
+          "summary",
+          Map.of(
+              "title",
+              draft.aiTitle(),
+              "rows",
+              draft.plan().get("preview"),
+              "counts",
+              draft.plan().get("counts")),
+          "message",
+          "은행·계좌번호·예금주를 확인한 뒤 같은 요청으로 다시 불러 주세요.");
+    }
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }
 
@@ -754,7 +825,7 @@ public class CoordinatorService {
     requireOnboardingOperator(p);
     if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
     CoordJob j = own(p, jobId);
-    if (CoordStudentImport.KIND.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())
+    if ((CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) && CoordJob.COMPLETED.equals(j.getStatus())
         && j.getPlanHash().equals(planHash)) {
       var recorded = view(j, baseUrl, false);
       recorded.put("message", "이미 기록됐습니다.");
@@ -787,7 +858,7 @@ public class CoordinatorService {
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
       } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
         out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
-      } else if (ledgerChange(j.getKind())) {
+      } else if (ledgerChange(j.getKind()) || CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
         out.put("message", JSON.readTree(j.getResultJson()).path("label").asText());
       } else {
         out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
@@ -814,6 +885,7 @@ public class CoordinatorService {
     if (KIND_HIT_REPORT.equals(j.getKind())) {
       throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
     }
+    if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
     if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()) && !CoordStudentImport.KIND.equals(j.getKind()))
       throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
@@ -872,6 +944,8 @@ public class CoordinatorService {
     if (KIND_STUDENT_INVITE.equals(j.getKind()) && !"CHAT".equals(actor)) {
       throw new IllegalStateException("학생 초대는 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
+    if (CoordMonthlyBilling.isKind(j.getKind()) && !"CHAT".equals(actor))
+      throw new IllegalStateException("코디 대화에서 청구·입금 초안을 확인해 주세요.");
     if (ledgerChange(j.getKind()) && !"CHAT".equals(actor)) {
       throw new IllegalStateException("장부 변경은 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
@@ -913,7 +987,18 @@ public class CoordinatorService {
     if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
-    if (ledgerChange(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
+    if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordMonthlyBilling.DECIDE.equals(j.getKind())) {
+      var result = CoordMonthlyBilling.BILL.equals(j.getKind()) ? billing.bill(j.getBusinessId(),j.getJobId(),plan)
+          : billing.decide(j.getBusinessId(),plan);
+      j.complete(JSON.writeValueAsString(result),now);
+      log(j,"SERVER",null,CoordJob.APPROVED,CoordJob.COMPLETED,result.get("label").toString());
+      return;
+    }
+    if (CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
+      billing.requireEnabled();
+      identities.requireLinkedStudent(j.getBusinessId(),plan.path("studentId").longValue());
+    }
+    if (ledgerChange(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
       var result = forKind(j.getKind()).execute(j.getKind(), plan);
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
@@ -1006,7 +1091,13 @@ public class CoordinatorService {
       if (KIND_HIT_REPORT.equals(j.getKind())) {
         out.put("screenUrl", (baseUrl == null ? "" : baseUrl) + "/dashboard/hit-reports/" + plan.path("reportId").asLong());
       }
-      if (CoordStudentImport.KIND.equals(j.getKind())) {
+      if (CoordMonthlyBilling.CHECK.equals(j.getKind())) out.put("depositSummary",plan.get("depositSummary"));
+      if (CoordMonthlyBilling.BILL.equals(j.getKind())) {
+        out.put("needsBankAccount",false);
+        if (CoordJob.COMPLETED.equals(j.getStatus()))
+          out.put("sendPageUrl",(baseUrl == null ? "" : baseUrl) + CoordMonthlyBilling.SEND_PATH + j.getJobId());
+      }
+      if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
         summary.put("rows", plan.get("preview"));
         summary.put("counts", plan.get("counts"));
       }
@@ -1046,7 +1137,9 @@ public class CoordinatorService {
       if (j.getResultJson() != null && forHuman) out.put("result", JSON.readTree(j.getResultJson()));
       if (j.getError() != null) out.put("error", j.getError());
       if (!forHuman && CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) {
-        if (CoordStudentImport.KIND.equals(j.getKind())) {
+        if (CoordMonthlyBilling.isKind(j.getKind())) {
+          out.put("message","원장에게 초안 요약과 금액을 보여 주세요. 동의하면 f2r_confirm(jobId, planHash)을 호출하세요.");
+        } else if (CoordStudentImport.KIND.equals(j.getKind())) {
           out.put("message", "아직 등록하지 않았습니다. 행별 상태와 합계를 보여 주고 동의한 뒤 f2r_confirm을 호출하세요.");
         } else out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
             + " 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 사용자 답 없이 부르지 마세요.");

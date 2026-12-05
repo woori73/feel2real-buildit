@@ -36,7 +36,7 @@ class TuitionBillLinkServiceTest {
     // given
     EasyTuitionPayment payment = payment(1L, "가나다", 300_000, 0);
     EasyTuitionBillLink old = link(5L, payment, TuitionBillTokens.newToken(), "1111");
-    when(payments.findById(1L)).thenReturn(Optional.of(payment));
+    when(payments.findLockedByPaymentId(1L)).thenReturn(Optional.of(payment));
     when(links.findByPayment_PaymentIdAndStatus(1L, EasyTuitionBillLink.Status.ACTIVE))
         .thenReturn(List.of(old));
     when(links.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -57,8 +57,8 @@ class TuitionBillLinkServiceTest {
   @DisplayName("given 완납 수납·잘못된 계좌·기한 when 링크 만들기 then 거절하고 저장하지 않는다")
   void createRejectsInvalid() {
     // given
-    when(payments.findById(1L)).thenReturn(Optional.of(payment(1L, "가나다", 300_000, 300_000)));
-    when(payments.findById(2L)).thenReturn(Optional.of(payment(2L, "가나다", 300_000, 0)));
+    when(payments.findLockedByPaymentId(1L)).thenReturn(Optional.of(payment(1L, "가나다", 300_000, 300_000)));
+    when(payments.findLockedByPaymentId(2L)).thenReturn(Optional.of(payment(2L, "가나다", 300_000, 0)));
     // when / then
     assertThatThrownBy(() -> service.create(request(null), NOW))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("남은 청구 금액");

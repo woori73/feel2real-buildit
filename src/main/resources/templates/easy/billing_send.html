@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수강료 청구서 보내기 | F2R 코디</title>
+  <link rel="stylesheet" href="/css/naesin_app.css"><link rel="stylesheet" href="/css/student_invites.css">
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/tuition_share.js"></script>
+</head>
+<body class="na-body" th:data-kakao-key="${kakaoKey}">
+  <main class="na-main"><section class="na-card">
+    <h1>수강료 청구서 보내기</h1>
+    <p>학생별로 카카오톡에서 학부모를 직접 선택해 주세요. 이 화면은 확정 후 24시간 동안 열 수 있습니다.</p>
+    <p id="share-feedback" role="status" aria-live="polite"></p>
+    <p th:if="${#lists.isEmpty(rows)}">이번 청구에서 새로 만든 공유 가능한 링크가 없습니다.</p>
+    <ul class="na-list invite-list"><li th:each="row : ${rows}" th:data-id="${row.id}" th:data-url="${baseUrl + row.path}">
+      <b th:text="${row.maskedName}"></b> · <span th:text="${#numbers.formatInteger(row.amount,1,'COMMA') + '원'}"></span>
+      · 확인번호 <span th:text="${row.code}"></span>
+      <div class="invite-actions"><button class="na-btn invite-kakao" type="button">카톡으로 보내기</button>
+      <span data-sent></span></div>
+    </li></ul>
+  </section></main>
+</body></html>

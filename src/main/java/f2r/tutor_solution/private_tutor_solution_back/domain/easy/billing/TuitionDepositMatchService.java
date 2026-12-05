@@ -43,6 +43,9 @@ public class TuitionDepositMatchService {
 
   public record RunSummary(int scanned, int alreadyHandled, int autoRecorded, int review) {}
 
+  public record RecordedDeposit(String displayName, long amount) {}
+  public record RunDetails(RunSummary summary, List<RecordedDeposit> recorded) {}
+
   /** 원장 화면용 한 줄(관리자 전용). */
   public record MatchRow(Long matchId, Long txnId, LocalDate occurredOn, long amount,
       String counterparty, String description, String status, String reason, Long paymentId,
@@ -50,6 +53,12 @@ public class TuitionDepositMatchService {
 
   @Transactional
   public RunSummary run(Long businessId, LocalDate from, LocalDate to, LocalDateTime now) {
+    return runWithDetails(businessId, from, to, now).summary();
+  }
+
+  /** 대화 영수증은 이번 대조에서 실제로 납부 반영한 행만 수집한다. */
+  @Transactional
+  public RunDetails runWithDetails(Long businessId, LocalDate from, LocalDate to, LocalDateTime now) {
     if (businessId == null || from == null || to == null) {
       throw new IllegalArgumentException("사업체와 기간을 정해 주세요.");
     }
@@ -91,7 +100,7 @@ public class TuitionDepositMatchService {
           link.getCreatedAt() == null ? from : link.getCreatedAt().toLocalDate(),
           link.getExpiresAt().toLocalDate()));
     }
-    int auto = 0;
+    List<RecordedDeposit> recorded = new ArrayList<>();
     int review = 0;
     for (Decision decision : TuitionDepositMatcher.decide(bills, inputs)) {
       EasyTransaction txn = fresh.get(decision.txnId());
@@ -102,7 +111,7 @@ public class TuitionDepositMatchService {
           && payment.getBalance() == txn.getAmount();
       if (apply) {
         payment.applyDeposit(txn.getAmount(), txn.getOccurredOn(), PAY_METHOD);
-        auto++;
+        recorded.add(new RecordedDeposit(TuitionNameMasker.mask(payment.getStudent().getName()), txn.getAmount()));
       } else {
         review++;
       }
@@ -117,7 +126,7 @@ public class TuitionDepositMatchService {
           .decidedAt(apply ? now : null)
           .build());
     }
-    return new RunSummary(deposits.size(), handled.size(), auto, review);
+    return new RunDetails(new RunSummary(deposits.size(), handled.size(), recorded.size(), review), List.copyOf(recorded));
   }
 
   /** applied=false면 원장 확인 목록, true면 납부 기록에 반영된 목록. */
@@ -195,7 +204,7 @@ public class TuitionDepositMatchService {
   }
 
   private EasyTuitionDepositMatch requireMatch(Long matchId) {
-    return matchRepository.findById(matchId)
+    return matchRepository.findLockedByMatchId(matchId)
         .orElseThrow(() -> new IllegalArgumentException("입금 대조 기록을 찾을 수 없습니다."));
   }
 }

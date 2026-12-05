@@ -31,6 +31,18 @@ class TuitionBillingDisabledMySqlTest {
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider tokenProvider;
 
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService coordinator;
+
+  @Test
+  void givenDisabledBilling_whenMakingAnyMcpBillingRequest_thenRefuseBeforeReadingOrWriting() {
+    var principal = new JwtTokenProvider.AuthenticatedPrincipal(2L,"admin","ADMIN");
+    for (String kind : java.util.List.of("TUITION_BILL_MONTH","TUITION_DEPOSIT_CHECK","TUITION_DEPOSIT_DECIDE")) {
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> coordinator.requestBilling(principal,"grant",kind,null,
+          tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode(),""))
+          .isInstanceOf(IllegalStateException.class).hasMessage("청구 링크 기능이 꺼져 있습니다.");
+    }
+  }
+
   @Test
   @DisplayName("given 기본 설정 when 공개 주소·관리 API 호출 then 모두 404이고 status만 꺼짐을 알려 준다")
   void everythingIsClosedByDefault() throws Exception {

@@ -74,6 +74,10 @@ public class EasyStudent extends BaseEntity {
     this.memo = memo;
   }
 
+  public void changeMonthlyFee(Long fee) {
+    this.monthlyFee = fee;
+  }
+
   public void update(String name, String school, Byte grade, String phone,
       String parentPhone, EasyStudentStatus status, LocalDate enrolledOn, String memo) {
     this.name = name;

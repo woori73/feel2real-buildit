@@ -138,7 +138,7 @@ public class McpGateway {
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
-      "f2r_class_list", "f2r_student_import", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
+      "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
@@ -157,7 +157,7 @@ public class McpGateway {
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
-      "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_undo", "f2r_confirm", "f2r_job_status",
+      "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
@@ -616,6 +616,16 @@ public class McpGateway {
     out.add(tool("f2r_class_list",
         "F2R 출결부의 반 목록(반 이름·선생님·요일·시간·정원·인원)을 봅니다. classId를 주면 그 반 학생(가린 이름·학년)도 줍니다.",
         Map.of("classId", id, "includeEnded", Map.of("type", "boolean"), "businessId", id), List.of()));
+    out.add(writeTool("f2r_tuition_bill_month",
+        "재원생 월 청구와 학부모 안내 링크 초안입니다. needsBankAccount면 받는 은행·계좌·예금주를 받아 다시 요청하세요. 합계를 보여 주고 동의 후 f2r_confirm, sendPageUrl은 원장이 직접 엽니다.",
+        Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
+            "dueDays",integer(1,60),"bankName",string(),"bankAccountNo",string(),"bankAccountHolder",string()),List.of("requestId","month")));
+    out.add(writeTool("f2r_tuition_deposit_check",
+        "원장이 요청하면 해당 월(기본 이번 달) 장부 입금을 대조합니다. 확실한 입금은 즉시 납부 기록에 반영하고, 나머지는 확인 필요 사유와 미납 인원을 돌려줍니다.",
+        Map.of("requestId",string(),"businessId",id,"month",string()),List.of("requestId")));
+    out.add(writeTool("f2r_tuition_deposit_decide",
+        "확인 필요 입금의 납부 기록 또는 제외 초안입니다. 가린 이름·금액·사유를 보여 주고 원장의 동의 뒤 f2r_confirm하세요.",
+        Map.of("matchId",id,"decision",Map.of("type","string","enum",List.of("CONFIRM","DISMISS"))),List.of("matchId","decision")));
     out.add(writeTool("f2r_student_import",
         "자기 학원 학생 명단(1~100행)의 초안입니다. 읽기 어려운 이름은 추측하지 말고 빈 name으로 보내 CHECK 처리하세요."
             + " 연락처는 받지 않습니다. summary.rows와 합계를 보여 주고 동의 뒤 f2r_confirm으로 NEW만 저장하세요.",
@@ -628,10 +638,12 @@ public class McpGateway {
     out.add(writeTool("f2r_student_change",
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
-            + " 학원 원장은 자기 학원 학생 등록(CREATE)만 가능합니다. 사업체가 여러 곳이면 businessId를 지정하세요."
+            + " 학원 원장은 자기 학원 학생 등록 및 UPDATE의 기본 수강료 변경·해제(monthlyFee 원 단위 정수, 해제는 null)가 가능합니다. 사업체가 여러 곳이면 businessId를 지정하세요."
             + " 학생·학부모 연락처는 받지 않습니다. 결과 summary.title을 사용자에게 보여 주고 동의하면 f2r_confirm.",
-        Map.of("requestId", string(), "action", string(), "studentId", id, "name", string(), "school", string(),
-            "grade", integer(0, 12), "status", string(), "memo", string(), "enrolledOn", string(), "businessId", id),
+        Map.ofEntries(Map.entry("requestId",string()),Map.entry("action",string()),Map.entry("studentId",id),
+            Map.entry("name",string()),Map.entry("school",string()),Map.entry("grade",integer(0,12)),
+            Map.entry("status",string()),Map.entry("memo",string()),Map.entry("enrolledOn",string()),Map.entry("businessId",id),
+            Map.entry("monthlyFee", Map.of("type",List.of("integer","null"),"minimum",0))),
         List.of("requestId", "action")));
     out.add(writeTool("f2r_class_change",
         "반 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(반 만들기: name 필수, teacherName·weekdays·startTime·endTime·room·capacity)"
@@ -1119,9 +1131,12 @@ public class McpGateway {
             entry -> {
               if (!properties.containsKey(entry.getKey()))
                 throw McpOAuth.error(400, "unknown_argument");
-              String type =
-                  (String) ((Map<String, Object>) properties.get(entry.getKey())).get("type");
+              Object type = ((Map<String, Object>) properties.get(entry.getKey())).get("type");
               var value = entry.getValue();
+              if (type instanceof List<?> allowed) {
+                if (value.isNull() && allowed.contains("null")) return;
+                type = allowed.getFirst();
+              }
               if ((type.equals("string") && !value.isTextual())
                   || (type.equals("object") && !value.isObject())
                   || (type.equals("array") && !value.isArray())
@@ -1184,6 +1199,8 @@ public class McpGateway {
           case "f2r_class_list" -> coord.classes(identity.principal(), bid,
               args.hasNonNull("classId") ? args.get("classId").asLong() : null,
               args.hasNonNull("includeEnded") && args.get("includeEnded").asBoolean());
+          case "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide" ->
+              coord.requestBilling(identity.principal(),identity.grantId(),name.substring(4).toUpperCase(java.util.Locale.ROOT),bid,args,oauth.base());
           case "f2r_student_import" -> coord.requestStudentImport(identity.principal(), identity.grantId(),
               text(args, "requestId"), bid, args, oauth.base());
           case "f2r_student_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "STUDENT",
@@ -1431,7 +1448,11 @@ public class McpGateway {
       if(sites==null) throw McpOAuth.error(503,"easy_collect_unavailable");
       if(name.equals("easy_collection_sites")) return withFreshness(sites.catalog(identity.principal()));
       try {
-        return sites.save(identity.principal(),siteRowsRequest(args));
+        var request = siteRowsRequest(args);
+        var saved = sites.save(identity.principal(), request);
+        if (!"BANK_ACCOUNT".equalsIgnoreCase(request.dataset())) return saved;
+        return Map.of("run", saved.run(), "rowErrors",saved.rowErrors(),
+            "next","입금 확인도 할까요? → f2r_tuition_deposit_check");
       } catch (IllegalArgumentException | IllegalStateException e) {
         // 검증 실패 사유(건수·합계 불일치 등)는 AI가 고쳐 다시 보낼 수 있게 그대로 돌려준다. 아무것도 저장되지 않았다.
         return Map.of("saved",false,"reason",e.getMessage());
