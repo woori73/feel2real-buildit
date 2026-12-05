@@ -43,7 +43,7 @@ public class TuitionBillLinkService {
   /** 학부모 공개 화면용. 학생 실명·연락처를 담지 않는다. */
   public record PublicBill(String academyName, String maskedStudentName, String targetMonth,
       long billedAmount, long balance, boolean paid, String bankName, String bankAccountNo,
-      String bankAccountHolder, String depositorCode, LocalDate expiresOn) {}
+      String bankAccountHolder, String depositorCode, LocalDate expiresOn, String parentPhoneLast4) {}
 
   @Transactional
   public CreatedLink create(CreateRequest request, LocalDateTime now) {
@@ -126,7 +126,7 @@ public class TuitionBillLinkService {
           TuitionNameMasker.mask(payment.getStudent().getName()), payment.getTargetMonth(),
           payment.getBilledAmount(), payment.getBalance(), payment.getBalance() <= 0,
           link.getBankName(), link.getBankAccountNo(), link.getBankAccountHolder(),
-          link.getDepositorCode(), link.getExpiresAt().toLocalDate());
+          link.getDepositorCode(), link.getExpiresAt().toLocalDate(), payment.getStudent().getParentPhoneLast4());
     });
   }
 

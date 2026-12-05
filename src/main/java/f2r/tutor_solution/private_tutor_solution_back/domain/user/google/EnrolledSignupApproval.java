@@ -77,7 +77,7 @@ public class EnrolledSignupApproval {
             db.queryForList("SELECT s.student_id "+ACTIVE_ROSTER+" AND s.student_id=?",Long.class,business,student).isEmpty())
             throw invalid();
         if ("phone".equals(method) && !Boolean.TRUE.equals(db.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM easy_students WHERE student_id=? AND NULLIF(TRIM(parent_phone),'') IS NOT NULL)",Boolean.class,student)))
+            "SELECT EXISTS(SELECT 1 FROM easy_students WHERE student_id=? AND (parent_phone_last4 IS NOT NULL OR NULLIF(TRIM(parent_phone),'') IS NOT NULL))",Boolean.class,student)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"등록된 보호자 번호가 있어야 전화 확인을 선택할 수 있습니다.");
         if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM enrolled_signup_approvals WHERE student_id=? AND used_at IS NOT NULL)",Boolean.class,student)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 사용된 가입 승인입니다.");

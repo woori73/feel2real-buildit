@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,6 +75,19 @@ class CoordinatorServiceTest {
   Map<String, Object> mark(String type) {
     return service.requestAttendance(ADMIN, "MCP", "grant-1",
         new CoordinatorService.AttendanceRequest(REQ, null, 11L, type, null, null, null, 2, "화목 중2"), "https://f2r.test");
+  }
+
+  @Test
+  void givenTestStudent46_whenMcpSearches_thenNoPhoneOrSevenDigitSequenceInResult() {
+    var memberships=mock(CoordIdentityRepository.class);
+    var member=mock(CoordIdentityRepository.Row.class);
+    when(member.getStudentId()).thenReturn(46L);
+    when(memberships.rows(eq(3L),anyCollection())).thenReturn(List.of(member));
+    var search=new CoordinatorService(jobs,events,attendance,access,new CoordStudentIdentity(memberships,"fixture"),clock(NOW));
+    when(attendance.studentOverview(3L)).thenReturn(List.of(row(46L,"가상학생",2,List.of())));
+    var result=tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(search.searchStudents(ADMIN,3L,"가상학생"));
+    assertThat(result.at("/matches/0/studentId").asLong()).isEqualTo(46L);
+    assertThat(result.toString()).doesNotContain("phone","Phone","가상학생").doesNotContainPattern("[0-9]{7,}");
   }
 
   @Test

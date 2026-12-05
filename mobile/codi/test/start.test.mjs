@@ -325,7 +325,7 @@ function setupPage(stored = '[]', state = 'first') {
   const calls = [], copies = [], listeners = {}, store = { 'codi-setup': stored };
   const el = () => ({ textContent: '', innerHTML: '', addEventListener(t, fn) { this[t] = fn; } });
   const parts = Object.fromEntries(['[data-setup-dots]', '[data-setup-face]', '[data-setup-title]', '[data-setup-chips]',
-    '[data-setup-go]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
+    '[data-setup-go]', '[data-setup-phones]', '[data-setup-status]', '[data-setup-next]', '[data-setup-close]'].map(k => [k, el()]));
   const dialog = { open: false, querySelector: k => parts[k], showModal() { this.open = true; }, close() { this.open = false; } };
   const win = { localStorage: { getItem: k => store[k], setItem: (k, v) => { store[k] = v; } }, addEventListener: (t, fn) => { listeners[t] = fn; } };
   const doc = { getElementById: id => (id === 'codiSetup' ? dialog : null), addEventListener() {} };
@@ -339,6 +339,17 @@ function setupPage(stored = '[]', state = 'first') {
   const setup = startPage.bindCodiSetup(win, doc, io);
   return { setup, parts, dialog, calls, copies, store, setState: s => { state = s; } };
 }
+
+test('given a completed student step when reopened then show its parent phone link only there', async () => {
+  const { setup, parts } = setupPage('["students"]');
+  await setup.open(3);
+  assert.equal(parts['[data-setup-phones]'].hidden, false);
+  await setup.open(4);
+  assert.equal(parts['[data-setup-phones]'].hidden, true);
+  const fresh = setupPage();
+  await fresh.setup.open(3);
+  assert.equal(fresh.parts['[data-setup-phones]'].hidden, true);
+});
 
 test('given finished steps when finding the next step then return the first unfinished one', () => {
   // given

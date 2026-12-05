@@ -387,7 +387,14 @@ class CoordinatorMySqlTest {
     var json = tools.jackson.databind.json.JsonMapper.builder().build();
     Long bid = businesses.findAllByActiveTrueOrderBySortOrderAsc().get(0).getBusinessId();
     Long sid = students.save(EasyStudent.builder().name("코디수정학생").school("가짜중").grade((byte) 2)
-        .parentPhone("010-0000-0000").status(EasyStudentStatus.ENROLLED).build()).getStudentId();
+        .status(EasyStudentStatus.ENROLLED).build()).getStudentId();
+
+    // The withdrawal removes all billing contact fields, including any not-yet-migrated value.
+    jdbc.update("""
+        UPDATE easy_students SET parent_phone='legacy-fixture',parent_phone_enc=X'0102',
+          parent_phone_last4='5678',parent_phone_source='PARENT',parent_phone_consent_at=NOW(),
+          parent_phone_updated_at=NOW() WHERE student_id=?
+        """, sid);
 
     // when
     Map<String, Object> created = confirm(change("STUDENT", bid, "CREATE", json.createObjectNode().put("name", "코디새학생").put("grade", 1)));
@@ -402,8 +409,12 @@ class CoordinatorMySqlTest {
     assertThat(statusAfterUpdate).isEqualTo("WITHDRAWN");
     assertThat(jdbc.queryForObject("SELECT status FROM easy_students WHERE name='코디새학생'", String.class)).isEqualTo("WITHDRAWN");
     assertThat(jdbc.queryForObject("SELECT memo FROM easy_students WHERE name='코디새학생'", String.class)).contains("AI 등록 취소");
-    assertThat(jdbc.queryForMap("SELECT status, grade, parent_phone FROM easy_students WHERE student_id=?", sid))
-        .containsEntry("status", "ENROLLED").containsEntry("parent_phone", "010-0000-0000");
+    assertThat(jdbc.queryForObject("""
+        SELECT status='ENROLLED' AND parent_phone IS NULL AND parent_phone_enc IS NULL
+          AND parent_phone_last4 IS NULL AND parent_phone_source IS NULL
+          AND parent_phone_consent_at IS NULL AND parent_phone_updated_at IS NULL
+        FROM easy_students WHERE student_id=?
+        """, Boolean.class, sid)).isTrue();
     assertThat(((Number) jdbc.queryForObject("SELECT grade FROM easy_students WHERE student_id=?", Integer.class, sid)).intValue()).isEqualTo(2);
   }
   @Test

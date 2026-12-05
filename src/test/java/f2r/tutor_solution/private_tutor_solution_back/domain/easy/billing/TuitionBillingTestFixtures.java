@@ -20,7 +20,7 @@ final class TuitionBillingTestFixtures {
     EasyBusiness business = EasyBusiness.builder().code("ACADEMY").name("시험학원").active(true).build();
     ReflectionTestUtils.setField(business, "businessId", 1L);
     EasyStudent student = EasyStudent.builder().name(studentName).grade((byte) 1)
-        .parentPhone("010-0000-0000").build();
+        .build();
     EasyTuitionPayment payment = EasyTuitionPayment.builder().student(student).business(business)
         .targetMonth("2026-11").billedAmount(billed).paidAmount(paid).build();
     ReflectionTestUtils.setField(payment, "paymentId", id);

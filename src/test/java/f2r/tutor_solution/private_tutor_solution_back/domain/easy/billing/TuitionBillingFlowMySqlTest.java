@@ -75,7 +75,7 @@ class TuitionBillingFlowMySqlTest {
 
   private EasyTuitionPayment bill(String studentName, long billed) {
     EasyStudent student = students.save(EasyStudent.builder().name(studentName).grade((byte) 1)
-        .parentPhone("010-0000-0000").status(EasyStudentStatus.ENROLLED).build());
+        .status(EasyStudentStatus.ENROLLED).build());
     return payments.save(EasyTuitionPayment.builder().student(student).business(business())
         .targetMonth("2026-11").billedAmount(billed).paidAmount(0).build());
   }

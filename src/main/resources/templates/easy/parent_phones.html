@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>학부모 번호 관리</title><link rel="stylesheet" href="/css/easy.css">
+<script defer src="/js/parent_phone_roster.js"></script></head>
+<body><main class="easy-container" id="roster" th:attr="data-business=${selected},data-csrf=${csrf}">
+<h1>학부모 번호 관리</h1>
+<p>학부모에게 청구 안내 목적을 알리고 받은 번호만 넣어 주세요.</p>
+<form method="get" th:if="${businesses.size() > 1}"><label>사업체 <select name="businessId">
+<option th:each="b : ${businesses}" th:value="${b.businessId}" th:text="${b.name}" th:selected="${b.businessId == selected}"></option>
+</select></label> <button>선택</button></form>
+<p th:if="${rows.empty}">등록할 재원생이 없습니다.</p>
+<section th:unless="${rows.empty}" class="easy-card">
+<h2>재원생</h2>
+<div th:each="s : ${rows}" th:attr="data-id=${s.studentId}">
+<strong th:text="${s.maskedName}"></strong> <span th:text="|${s.grade}학년|"></span>
+<span th:text="${s.last4 == null ? '번호 없음' : '번호 있음 ****' + s.last4}"></span>
+<label>새 번호 <input type="tel" autocomplete="off" maxlength="20"></label>
+<button type="button" data-action="SAVE">저장</button> <button th:if="${s.last4 != null}" type="button" data-action="DELETE">지우기</button>
+<button type="button" th:if="${s.legacy}" data-action="CONFIRM">이전 번호 확인</button></div>
+</section>
+<section class="easy-card" th:if="${selected != null}"><h2>한 번에 넣기</h2>
+<label for="lines">한 줄에 이름과 번호 하나씩 (최대 300줄)</label>
+<textarea id="lines" rows="5" autocomplete="off"></textarea>
+<button type="button" id="preview">미리보기</button><ol id="result"></ol>
+<button type="button" id="save" disabled>저장</button></section>
+<p role="status" id="message"></p></main></body></html>

@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing;
 
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneCsrf;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneCipher;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsRateLimiter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionPgOrderService.Outcome;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,11 +39,15 @@ public class TuitionPayPageController {
   private final TuitionPayRateLimiter rateLimiter;
   private final AdmissionsRateLimiter clientIpResolver;
   private final String webhookSecret;
+  private final ParentPhonePayService parentPhones;
+  private final ParentPhoneCipher phoneCipher;
 
   public TuitionPayPageController(TuitionBillingSwitch billingSwitch,
       TuitionBillLinkService linkService, TuitionPgOrderService orderService,
       TuitionPayRateLimiter rateLimiter, AdmissionsRateLimiter clientIpResolver,
-      @Value("${app.payment.webhook-secret:}") String webhookSecret) {
+      @Value("${app.payment.webhook-secret:}") String webhookSecret, ParentPhonePayService parentPhones,
+      ParentPhoneCipher phoneCipher) {
+    this.parentPhones=parentPhones; this.phoneCipher=phoneCipher;
     this.billingSwitch = billingSwitch;
     this.linkService = linkService;
     this.orderService = orderService;
@@ -59,8 +66,37 @@ public class TuitionPayPageController {
     model.addAttribute("bill", linkService.publicView(token, LocalDateTime.now())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
     model.addAttribute("token", token);
+    if (phoneCipher.available()) model.addAttribute("phoneCsrf",ParentPhoneCsrf.token(request));
     model.addAttribute("cardTest", billingSwitch.isCardTestEnabled());
     return "pay/bill";
+  }
+
+  public record PhoneConsent(String phone, Object consent) {
+    @Override public String toString() { return "ParentPhoneConsent"; }
+  }
+
+  @PostMapping(value = "/pay/{token}/parent-phone", consumes = "application/json")
+  @ResponseBody
+  public ResponseEntity<Void> parentPhone(@PathVariable String token, @RequestBody PhoneConsent body,
+      HttpServletRequest request, HttpServletResponse response) {
+    guardPhone(request, response);
+    parentPhones.update(token, body.phone(), Boolean.TRUE.equals(body.consent()), false);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/pay/{token}/parent-phone/delete")
+  @ResponseBody
+  public ResponseEntity<Void> deleteParentPhone(@PathVariable String token,
+      HttpServletRequest request, HttpServletResponse response) {
+    guardPhone(request, response);
+    parentPhones.update(token, "", false, true);
+    return ResponseEntity.noContent().build();
+  }
+
+  private void guardPhone(HttpServletRequest request, HttpServletResponse response) {
+    guard(request, response);
+    billingSwitch.requireEnabled();
+    ParentPhoneCsrf.check(request);
   }
 
   /** 결제창(시험)으로 보낸다. 금액은 받지 않는다 — 서버의 청구 잔액으로 주문을 만든다. */

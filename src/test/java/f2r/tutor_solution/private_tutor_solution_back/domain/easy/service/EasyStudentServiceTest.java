@@ -36,7 +36,7 @@ class EasyStudentServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new EasyStudentService(studentRepository, paymentRepository);
+    service = new EasyStudentService(studentRepository, paymentRepository, org.mockito.Mockito.mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.parentphone.ParentPhoneStore.class));
   }
 
   @Test
@@ -68,6 +68,7 @@ class EasyStudentServiceTest {
         EasyTuitionPayment.builder().student(student).business(academy)
             .targetMonth("2026-09").billedAmount(300000L).paidAmount(200000L).build());
     when(studentRepository.findById(3L)).thenReturn(Optional.of(student));
+    when(studentRepository.findLockedByStudentId(3L)).thenReturn(Optional.of(student));
     // 목이 반환하는 엔티티는 영속 ID가 없어 withTotals 조회가 null 키로 들어간다 — 둘 다 스텁한다.
     when(paymentRepository.findByStudent_StudentIdOrderByTargetMonthDesc(3L)).thenReturn(payments);
     when(paymentRepository.findByStudent_StudentIdOrderByTargetMonthDesc(null)).thenReturn(payments);

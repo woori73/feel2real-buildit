@@ -608,8 +608,8 @@ public class McpOAuth {
             + " (?,?,?,?,?,?)",
         i == null ? null : i.grantId(),
         i == null ? null : i.principal().userId(),
-        tool,
-        endpoint,
+        McpRedaction.text(tool),
+        McpRedaction.text(endpoint),
         outcome,
         ms);
   }

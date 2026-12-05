@@ -46,7 +46,7 @@ class CoordStudentActionsTest {
     studentService = mock(EasyStudentService.class);
     attendance = mock(EasyAttendanceService.class);
     actions = new CoordStudentActions(students, studentService, attendance);
-    minsu = EasyStudent.builder().name("김민수").school("가짜중").grade((byte) 2).phone("010-1").parentPhone("010-2")
+    minsu = EasyStudent.builder().name("김민수").school("가짜중").grade((byte) 2).phone("010-1")
         .status(EasyStudentStatus.ENROLLED).build();
     ReflectionTestUtils.setField(minsu, "studentId", 11L);
     when(students.findById(11L)).thenReturn(Optional.of(minsu));
@@ -115,7 +115,7 @@ class CoordStudentActionsTest {
     Map<String, Object> r = actions.execute(d.kind(), plan);
 
     // then
-    verify(studentService).update(eq(11L), eq(new EasyStudentRequest("김민수", "가짜중", (byte) 2, "010-1", "010-2",
+    verify(studentService).update(eq(11L), eq(new EasyStudentRequest("김민수", "가짜중", (byte) 2, "010-1", null,
         "WITHDRAWN", null, null)));
     // 그사이 다른 곳에서 학년이 바뀌면(after와 다름) 되돌리기 거절
     ReflectionTestUtils.setField(minsu, "grade", (byte) 5);
