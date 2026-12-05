@@ -95,12 +95,15 @@ function bindCodiStart(win, doc) {
       title.textContent = state === 'disconnected' ? '연결이 끊겼어요' : '처음 한 번 연결하기';
       intro.textContent = state === 'disconnected'
         ? 'F2R 코디 연결이 끊겼어요. 30일 동안 쓰지 않았거나 비밀번호를 바꾸면 끊깁니다. 아래 순서로 다시 연결해 주세요.'
-        : '코디는 원장님의 Claude에서 일합니다. 처음 한 번만 연결하면 다음부터는 버튼만 누르면 됩니다. 연결은 PC의 claude.ai에서 하는 것이 가장 쉽습니다.';
+        : 'Claude가 열리면 아래 순서로 F2R 커넥터를 한 번만 연결하세요. 다음부터는 코디만 누르면 됩니다.';
       if (guide.showModal) guide.showModal();
       else {
         guide.setAttribute('open', '');
         doc.getElementById('codiGuideClose').focus();
       }
+      // Not connected yet: open Claude right away (Play Store installs it when absent); the guide waits here for the connector step.
+      if (shell) openFromShell();
+      else if (native) await openCodiApp(platform, plugins?.AppLauncher);
     } catch {
       launchStatus.textContent = '앱을 열 수 없습니다. 코디 앱 버전과 스토어를 확인하세요.';
     } finally {
@@ -109,17 +112,6 @@ function bindCodiStart(win, doc) {
   }
 
   start.addEventListener('click', () => run(start, ''));
-  const firstTime = doc.getElementById('codiFirstTime');
-  const setup = doc.getElementById('codiSetup');
-  if (setup) setup.addEventListener('click', () => {
-    title.textContent = '처음 한 번 연결하기';
-    if (guide.showModal) guide.showModal(); else guide.setAttribute('open', '');
-  });
-  // Connected directors do not need the first-time card.
-  if (firstTime) win.fetch('/api/mcp/connections?view=status', { headers: { Accept: 'application/json' }, cache: 'no-store' })
-    .then(r => (r.ok ? r.json() : null))
-    .then(rows => { if (rows && connectionHistory(rows, Date.now()) === 'active') firstTime.hidden = true; })
-    .catch(() => {});
   for (const task of doc.querySelectorAll?.('[data-say]') ?? []) {
     task.addEventListener('click', () => run(task, task.dataset.say));
   }

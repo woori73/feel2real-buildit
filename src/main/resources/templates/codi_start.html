@@ -17,19 +17,9 @@
       <img class="codi-hero-pose" src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="128" height="128">
       <p class="codi-hero-kicker">F2R 코디 · Claude 연결</p>
       <h1>내 일을 해주는 AI 코디</h1>
-      <p class="codi-hero-sub">출결·채점·학생부·문제 제작·수납·장부·공지까지 <b>15가지 일을 Claude 하나에서 말 한마디로</b>.</p>
-      <p class="codi-hero-engine">세계 최고 수준의 AI <b>Claude</b>가 매일 더 똑똑해지고, 코디는 그 위에서 원장님 일의 맥락으로 일합니다. 별도 AI 개발비 없이 늘 최신 AI를 씁니다.</p>
-      <ul class="codi-hero-trust"><li>승인한 것만 기록</li><li>10분 안 되돌리기</li><li>학생 이름 가림</li></ul>
+      <p class="codi-hero-sub"><b>15가지 일을 Claude 하나에서 말 한마디로</b></p>
     </header>
-    <section id="codiFirstTime" class="codi-first" aria-label="처음 쓰는 방법">
-      <h2>처음 한 번만 준비하세요</h2>
-      <ol>
-        <li><b>Claude 앱 설치</b> — 코디가 일하는 AI입니다. <a href="https://play.google.com/store/apps/details?id=com.anthropic.claude">Play 스토어에서 받기</a></li>
-        <li><b>F2R 연결</b> — PC의 claude.ai에서 F2R 커넥터를 한 번 추가합니다. <button type="button" id="codiSetup" class="codi-link">연결 방법 보기</button></li>
-        <li><b>아래 코디를 누르기</b> — 그 일이 Claude에서 바로 시작됩니다.</li>
-      </ol>
-    </section>
-    <h2 class="codi-cards-title">무엇을 맡길까요?</h2>
+    <h2 class="codi-cards-title">무엇을 맡길까요? <small>누르면 바로 시작</small></h2>
     <section class="codi-cards" aria-label="코디가 하는 일">
       <button type="button" class="codi-card" data-say="오늘 출석 확인해 줘"><img src="/video/shorts/ep01-attend.jpg" alt="" loading="lazy" width="720" height="1280"><b>출결코디</b><span>말 한마디로 등원·결석</span></button>
       <button type="button" class="codi-card" data-say="답안지 사진 채점해 줘"><img src="/video/shorts/ep02-photo-grading.jpg" alt="" loading="lazy" width="720" height="1280"><b>채점코디</b><span>사진 한 장으로 채점·오답</span></button>
@@ -52,7 +42,7 @@
     <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
       <button type="button" id="codiGuideClose" aria-label="연결 안내 닫기">닫기</button>
       <h2 id="codiGuideTitle">처음 한 번 연결하기</h2>
-      <p id="codiGuideIntro">코디는 Claude 안에서 일합니다. 처음 한 번만 연결하면 다음부터는 코디만 누르면 됩니다.</p>
+      <p id="codiGuideIntro">Claude가 열리면 아래 순서로 F2R 커넥터를 한 번만 연결하세요. 다음부터는 코디만 누르면 됩니다.</p>
       <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
       <button type="button" id="codiContinue" class="codi-primary">Claude 앱 열기</button>
       <p id="codiGuideStatus" role="status"></p>

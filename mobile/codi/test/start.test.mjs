@@ -80,7 +80,7 @@ for (const platform of ['android', 'ios', 'web']) {
     await nodes.codiStart.click();
     // then
     assert.equal(nodes.codiConnectGuide.open, true);
-    assert.equal(launches.length, 0);
+    assert.deepEqual(launches, platform === 'web' ? [] : [{ android: androidApp, ios: iosApp }[platform]]);
     assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
     assert.equal(requests.length, 1);
     // when
@@ -93,7 +93,7 @@ for (const platform of ['android', 'ios', 'web']) {
     // when
     await nodes.codiContinue.click();
     // then
-    assert.deepEqual(launches, [{ android: androidApp, ios: iosApp, web: 'https://claude.ai/download' }[platform]]);
+    assert.deepEqual(launches.at(-1), { android: androidApp, ios: iosApp, web: 'https://claude.ai/download' }[platform]);
   });
 }
 
@@ -107,7 +107,7 @@ test('given expired and revoked history when starting then offer reconnection be
   assert.equal(nodes.codiConnectGuide.open, true);
   assert.equal(nodes.codiGuideTitle.textContent, '연결이 끊겼어요');
   assert.match(nodes.codiGuideIntro.textContent, /30일 동안 쓰지 않았거나 비밀번호/);
-  assert.deepEqual(launches, []);
+  assert.deepEqual(launches, [iosApp]);
   nodes.codiGuideClose.click();
   assert.equal(nodes.codiConnectGuide.open, false);
   assert.equal(nodes.codiStart.focused, true);
@@ -169,11 +169,11 @@ test('given the installed app without native bridge and no grant when continuing
   await nodes.codiStart.click();
   // then
   assert.equal(nodes.codiConnectGuide.open, true);
-  assert.deepEqual(launches, []);
+  assert.deepEqual(launches, [playStore]);
   // when
   await nodes.codiContinue.click();
   // then
-  assert.deepEqual(launches, [playStore]);
+  assert.deepEqual(launches, [playStore, playStore]);
   assert.equal(nodes.codiConnectGuide.open, false);
 });
 
@@ -213,7 +213,7 @@ test('given a connected web browser when tapping a task then open Claude web wit
   assert.deepEqual(launches, ['https://claude.ai/new?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
 });
 
-test('given no connection when tapping a task then show the one-time setup instead of launching', async () => {
+test('given no connection when tapping a task then open Claude and keep the connector guide waiting', async () => {
   // given
   const { nodes, launches, task } = withTasks('android', []);
   // when
@@ -221,5 +221,5 @@ test('given no connection when tapping a task then show the one-time setup inste
   // then
   assert.equal(nodes.codiConnectGuide.open, true);
   assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
-  assert.deepEqual(launches, []);
+  assert.deepEqual(launches, [androidApp]);
 });
