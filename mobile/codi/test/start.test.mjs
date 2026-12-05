@@ -28,7 +28,7 @@ for (const [platform, app, store] of [['android', androidApp, playStore], ['ios'
   }
 }
 
-function page(platform, connected) {
+function page(platform, connected, userAgent = '') {
   const nodes = {}, launches = [], copies = [], requests = [], timers = new Map();
   const ids = ['codiStart', 'codiConnectGuide', 'codiGuideClose', 'codiCopyAddress', 'codiContinue',
     'codiLaunchStatus', 'codiGuideStatus', 'copyStatus', 'codiGuideTitle', 'codiGuideIntro'];
@@ -44,7 +44,7 @@ function page(platform, connected) {
     },
     setTimeout(fn) { timers.set(fn, fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     location: { assign: url => launches.push(url) },
-    navigator: { clipboard: { writeText: async value => copies.push(value) } }
+    navigator: { userAgent, clipboard: { writeText: async value => copies.push(value) } }
   };
   if (platform !== 'web') win.Capacitor = {
     getPlatform: () => platform,
@@ -80,8 +80,8 @@ for (const platform of ['android', 'ios', 'web']) {
     await nodes.codiStart.click();
     // then
     assert.equal(nodes.codiConnectGuide.open, true);
-    assert.equal(launches.length, 0);
-    assert.equal(nodes.codiGuideTitle.textContent, 'F2R 코디 연결하기');
+    assert.deepEqual(launches, platform === 'web' ? [] : [{ android: androidApp, ios: iosApp }[platform]]);
+    assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
     assert.equal(requests.length, 1);
     // when
     await nodes.codiCopyAddress.click();
@@ -93,7 +93,7 @@ for (const platform of ['android', 'ios', 'web']) {
     // when
     await nodes.codiContinue.click();
     // then
-    assert.deepEqual(launches, [{ android: androidApp, ios: iosApp, web: 'https://claude.ai/download' }[platform]]);
+    assert.deepEqual(launches.at(-1), { android: androidApp, ios: iosApp, web: 'https://claude.ai/download' }[platform]);
   });
 }
 
@@ -107,7 +107,7 @@ test('given expired and revoked history when starting then offer reconnection be
   assert.equal(nodes.codiConnectGuide.open, true);
   assert.equal(nodes.codiGuideTitle.textContent, '연결이 끊겼어요');
   assert.match(nodes.codiGuideIntro.textContent, /30일 동안 쓰지 않았거나 비밀번호/);
-  assert.deepEqual(launches, []);
+  assert.deepEqual(launches, [iosApp]);
   nodes.codiGuideClose.click();
   assert.equal(nodes.codiConnectGuide.open, false);
   assert.equal(nodes.codiStart.focused, true);
@@ -146,4 +146,108 @@ test('given unavailable native handlers when using guide then failed operations 
   assert.match(nodes.codiGuideStatus.textContent, /열 수 없습니다/);
   assert.equal(nodes.codiConnectGuide.open, true);
   assert.equal(nodes.codiContinue.disabled, false);
+});
+
+const appShellAgent = 'Mozilla/5.0 (Linux; Android 15; SM-F956N Build/AP3A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
+
+test('given the installed app without native bridge and an active grant when starting then hand Claude to Android directly', async () => {
+  // given
+  const { nodes, launches } = page('web', [{ revoked: false, expires_at: '2099-01-01' }], appShellAgent);
+  // when
+  await nodes.codiStart.click();
+  await nodes.codiStart.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, false);
+  assert.deepEqual(launches, [playStore, playStore]);
+  assert.equal(nodes.codiContinue.textContent, '');
+});
+
+test('given the installed app without native bridge and no grant when continuing then open Claude instead of the download page', async () => {
+  // given
+  const { nodes, launches } = page('web', [], appShellAgent);
+  // when
+  await nodes.codiStart.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, true);
+  assert.deepEqual(launches, [playStore]);
+  // when
+  await nodes.codiContinue.click();
+  // then
+  assert.deepEqual(launches, [playStore, playStore]);
+  assert.equal(nodes.codiConnectGuide.open, false);
+});
+
+test('given user agents when detecting the app shell then only Android WebView without bridge qualifies', () => {
+  // given / when / then
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent } }), true);
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile' } }), false);
+  assert.equal(startPage.inAndroidAppShell({ navigator: { userAgent: appShellAgent }, Capacitor: { getPlatform: () => 'android' } }), false);
+});
+
+function withTasks(platform, connected, userAgent) {
+  const task = { dataset: { say: '오늘 출석 확인해 줘' }, addEventListener(type, cb) { this[type] = cb; } };
+  const built = page(platform, connected, userAgent);
+  const doc = { getElementById: id => built.nodes[id], querySelectorAll: () => [task] };
+  startPage.bindCodiStart(built.win, doc);
+  return { ...built, task };
+}
+
+test('given a connected app when tapping a task then copy its sentence and open Claude without the guide', async () => {
+  // given
+  const { nodes, launches, copies, task } = withTasks('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  // when
+  await task.click();
+  // then
+  assert.deepEqual(copies, ['오늘 출석 확인해 줘']);
+  assert.deepEqual(launches, [androidApp]);
+  assert.equal(nodes.codiConnectGuide.open, false);
+  assert.match(nodes.codiLaunchStatus.textContent, /붙여넣으세요/);
+});
+
+test('given a connected web browser when tapping a task then open Claude web with the sentence filled in', async () => {
+  // given
+  const { launches, task } = withTasks('web', [{ revoked: false, expires_at: '2099-01-01' }]);
+  // when
+  await task.click();
+  // then
+  assert.deepEqual(launches, ['https://claude.ai/new?q=' + encodeURIComponent('오늘 출석 확인해 줘')]);
+});
+
+test('given no connection when tapping a task then open Claude and keep the connector guide waiting', async () => {
+  // given
+  const { nodes, launches, task } = withTasks('android', []);
+  // when
+  await task.click();
+  // then
+  assert.equal(nodes.codiConnectGuide.open, true);
+  assert.equal(nodes.codiGuideTitle.textContent, '처음 한 번 연결하기');
+  assert.deepEqual(launches, [androidApp]);
+});
+
+test('given a feature card with a short when tapped then play it first and hand the task over from the player', async () => {
+  // given
+  const video = { src: '', poster: '', pause() { this.paused = true; }, play() { this.playing = true; return Promise.resolve(); } };
+  const go = { addEventListener(type, cb) { this[type] = cb; } };
+  const close = { addEventListener(type, cb) { this[type] = cb; } };
+  const title = { textContent: '' };
+  const player = { open: false, showModal() { this.open = true; }, close() { this.open = false; },
+    querySelector: sel => ({ video, '[data-player-go]': go, '[data-player-close]': close, '.codi-player-title': title })[sel] };
+  const card = { dataset: { say: '오늘 출석 확인해 줘', video: '/video/shorts/ep01-attend' },
+    querySelector: () => ({ textContent: '출결코디' }), addEventListener(type, cb) { this[type] = cb; } };
+  const built = page('android', [{ revoked: false, expires_at: '2099-01-01' }]);
+  built.nodes.codiPlayer = player;
+  startPage.bindCodiStart(built.win, { getElementById: id => built.nodes[id], querySelectorAll: () => [card] });
+  // when
+  card.click();
+  // then
+  assert.equal(player.open, true);
+  assert.equal(video.src, '/video/shorts/ep01-attend.mp4');
+  assert.equal(title.textContent, '출결코디');
+  assert.deepEqual(built.launches, []);
+  // when
+  await go.click({ currentTarget: go });
+  // then
+  assert.equal(player.open, false);
+  assert.deepEqual(built.copies, ['오늘 출석 확인해 줘']);
+  assert.deepEqual(built.launches, [androidApp]);
 });

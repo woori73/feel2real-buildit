@@ -22,3 +22,50 @@
 .codi-steps img { display: block; width: min(100%, 24rem); max-height: 13rem; object-fit: contain; margin-top: .4em; }
 .codi-steps code { display: block; overflow-wrap: anywhere; }
 .codi-steps [data-copy-status]:not(:empty) { background: #25352d; color: white; border-radius: 6px; padding: .4em; }
+
+/* 코디 홈 (2026-12-05 원장 지시: 시작이 약함 → 홈페이지와 같은 코디 + 15가지 일) */
+.codi-entry main { width: min(100%, 30rem); margin-block: 0 auto; }
+.codi-hero { position: relative; margin: 0 -1rem .8rem; padding: .9rem 1.1rem .9rem; color: #fff; text-align: start;
+  background: radial-gradient(120% 90% at 85% 0%, #3f8f6a 0%, #1f4a37 55%, #15342a 100%); border-radius: 0 0 26px 26px;
+  word-break: keep-all; overflow: hidden; }
+.codi-hero-pose { float: right; width: 4.6rem; height: auto; margin: -.3rem -.3rem .2rem .6rem; filter: drop-shadow(0 10px 18px rgb(0 0 0 / 35%)); }
+.codi-hero-kicker { margin: 0; font-size: .78em; letter-spacing: .08em; color: #bfe7cf; font-weight: 700; }
+.codi-hero h1 { margin: .15em 0 .2em; font-size: clamp(1.35rem, 6.4vw, 1.8rem); line-height: 1.18; }
+.codi-hero-sub { margin: 0; color: #e3f3e9; }
+.codi-hero-sub b { color: #fff; }
+.codi-hero-trust { clear: both; display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.codi-hero-trust li { padding: .25em .7em; border-radius: 999px; background: rgb(255 255 255 / 14%); font-size: .8em; font-weight: 700; }
+.codi-first { margin: 0 0 1rem; padding: .9em 1em; border-radius: 14px; background: #e8f6ee; text-align: start; word-break: keep-all; }
+.codi-first[hidden] { display: none; }
+.codi-first h2 { margin: 0 0 .4em; font-size: 1.02em; }
+.codi-first ol { margin: 0; padding-inline-start: 1.3em; }
+.codi-first li { margin: .35em 0; }
+.codi-first a, .codi-link { color: #1f5a3f; font: inherit; font-weight: 700; text-decoration: underline; background: none; border: 0; padding: 0; min-height: 0 !important; cursor: pointer; }
+.codi-cards-title { margin: .2rem 0 .6rem; font-size: 1.1em; text-align: start; }
+.codi-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin-bottom: 1rem; }
+.codi-card { position: relative; display: grid; align-content: end; aspect-ratio: 9 / 14; padding: .5em; overflow: hidden;
+  border: 0; border-radius: 14px; background: #1f4a37; color: #fff; text-align: start; word-break: keep-all; overflow-wrap: anywhere;
+  box-shadow: 0 6px 16px -8px rgb(20 52 42 / 60%); }
+.codi-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.codi-card::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgb(10 25 20 / 88%)); }
+.codi-card b, .codi-card span { position: relative; z-index: 1; }
+.codi-card b { font-size: clamp(.74rem, 3.6vw, .92rem); white-space: nowrap; }
+.codi-card span { font-size: .7em; color: #d7ece0; line-height: 1.3; }
+.codi-card:active { transform: scale(.97); }
+.codi-card:disabled { opacity: .6; }
+#codiLaunchStatus:not(:empty) { position: sticky; bottom: .6rem; margin-top: .7rem; padding: .6em .8em; border-radius: 10px; background: #25352d; color: #fff; text-align: start; }
+@media (max-width: 330px) { .codi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.codi-hero-engine { clear: both; margin: .8rem 0 0; padding: .6em .8em; border-radius: 12px; background: rgb(0 0 0 / 22%); font-size: .86em; color: #e3f3e9; }
+.codi-hero-engine b { color: #fff; }
+.codi-cards-title small { font-size: .72em; color: #5b6d62; font-weight: 600; margin-left: .3em; }
+.codi-why { margin: 0 0 1rem; padding: .9em 1em; border-radius: 14px; background: #1f4a37; color: #e3f3e9; text-align: start; word-break: keep-all; }
+.codi-why-engine { margin: 0; font-size: .9em; }
+.codi-why-engine b { color: #fff; }
+.codi-why .codi-hero-trust { margin-top: .7rem; }
+.codi-player { box-sizing: border-box; width: min(94vw, 24rem); max-height: 94vh; padding: .7rem; border: 0; border-radius: 18px; background: #10241c; color: #fff; }
+.codi-player::backdrop { background: rgb(5 12 9 / 80%); }
+.codi-player:not([open]) { display: none; }
+.codi-player[open] { position: fixed; inset: 0; margin: auto; height: fit-content; display: grid; gap: .5rem; z-index: 4; }
+.codi-player video { width: 100%; max-height: 66vh; border-radius: 12px; background: #000; object-fit: contain; }
+.codi-player-title { margin: 0; font-weight: 800; font-size: 1.1em; }
+.codi-player-close { border: 1px solid rgb(255 255 255 / 30%); border-radius: 12px; background: transparent; color: #fff; }

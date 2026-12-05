@@ -7,26 +7,53 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_start.css">
+  <link rel="stylesheet" href="/css/codi_start.css?v=hero">
   <script defer src="/js/codi_guide.js"></script>
-  <script defer src="/js/codi_start.js?v=reconnect"></script>
+  <script defer src="/js/codi_start.js?v=shell"></script>
 </head>
 <body class="codi-entry">
   <main>
-    <img src="/img/agents/codi/idle.webp?v=matte-2" width="144" height="144" alt="">
-    <h1>F2R 코디</h1>
-    <p>F2R 코디는 Claude 앱 안에서 일합니다.</p>
-    <button type="button" id="codiStart" class="codi-primary">F2R 코디 시작</button>
+    <header class="codi-hero">
+      <img class="codi-hero-pose" src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="128" height="128">
+      <p class="codi-hero-kicker">F2R 코디 · Claude 연결</p>
+      <h1>내 일을 해주는 AI 코디</h1>
+      <p class="codi-hero-sub"><b>15가지 일을 Claude 하나에서 말 한마디로</b></p>
+    </header>
+    <h2 class="codi-cards-title">무엇을 맡길까요? <small>누르면 영상으로 보고 바로 시작</small></h2>
+    <section class="codi-cards" aria-label="코디가 하는 일">
+      <button type="button" class="codi-card" data-say="오늘 출석 확인해 줘" data-video="/video/shorts/ep01-attend"><img src="/video/shorts/ep01-attend.jpg" alt="" loading="lazy" width="720" height="1280"><b>출결코디</b><span>말 한마디로 등원·결석</span></button>
+      <button type="button" class="codi-card" data-say="답안지 사진 채점해 줘" data-video="/video/shorts/ep02-photo-grading"><img src="/video/shorts/ep02-photo-grading.jpg" alt="" loading="lazy" width="720" height="1280"><b>채점코디</b><span>사진 한 장으로 채점·오답</span></button>
+      <button type="button" class="codi-card" data-say="학생 이번 달 기록 요약해 줘" data-video="/video/shorts/ep03-student-record"><img src="/video/shorts/ep03-student-record.jpg" alt="" loading="lazy" width="720" height="1280"><b>기록코디</b><span>수업·숙제·채점 학생부</span></button>
+      <button type="button" class="codi-card" data-say="내신 직보 만들어 줘" data-video="/video/shorts/ep04-naesin-jikbo"><img src="/video/shorts/ep04-naesin-jikbo.jpg" alt="" loading="lazy" width="720" height="1280"><b>문제코디</b><span>기출 형식 예상문제·직보</span></button>
+      <button type="button" class="codi-card" data-say="공인시험 약점 문항 더 만들어 줘" data-video="/video/shorts/ep05-testprep"><img src="/video/shorts/ep05-testprep.jpg" alt="" loading="lazy" width="720" height="1280"><b>약점코디</b><span>SAT·TOEIC·수능 약점 문항</span></button>
+      <button type="button" class="codi-card" data-say="이번 시험 적중 리포트 만들어 줘" data-video="/video/shorts/ep06-hit-report"><img src="/video/shorts/ep06-hit-report.jpg" alt="" loading="lazy" width="720" height="1280"><b>적중코디</b><span>실제 시험지 대조 적중률</span></button>
+      <button type="button" class="codi-card" data-say="10분 인강 만들어 줘" data-video="/video/shorts/ep07-phone-lecture"><img src="/video/shorts/ep07-phone-lecture.jpg" alt="" loading="lazy" width="720" height="1280"><b>인강코디</b><span>휴대폰으로 주문하는 인강</span></button>
+      <button type="button" class="codi-card" data-say="이번 달 미납 학생 알려 줘" data-video="/video/shorts/ep08-tuition"><img src="/video/shorts/ep08-tuition.jpg" alt="" loading="lazy" width="720" height="1280"><b>결제코디</b><span>미납 확인·납부 기록</span></button>
+      <button type="button" class="codi-card" data-say="이번 달 장부 정리해 줘" data-video="/video/shorts/ep09-ledger"><img src="/video/shorts/ep09-ledger.jpg" alt="" loading="lazy" width="720" height="1280"><b>장부코디</b><span>몰라도 되는 복식장부</span></button>
+      <button type="button" class="codi-card" data-say="입시 상담 자료 찾아 줘" data-video="/video/shorts/ep10-admissions"><img src="/video/shorts/ep10-admissions.jpg" alt="" loading="lazy" width="720" height="1280"><b>입시코디</b><span>공식 자료로만 답하는 상담</span></button>
+      <button type="button" class="codi-card" data-say="학부모 공지 문구 만들어 줘" data-video="/video/shorts/ep11-parent-notice"><img src="/video/shorts/ep11-parent-notice.jpg" alt="" loading="lazy" width="720" height="1280"><b>공지코디</b><span>말하면 공지 → 카톡 공유</span></button>
+      <button type="button" class="codi-card" data-say="시험장 점검 도와줘" data-video="/video/shorts/ep12-school-exam"><img src="/video/shorts/ep12-school-exam.jpg" alt="" loading="lazy" width="720" height="1280"><b>시험장코디</b><span>휴대폰으로 렌즈 찾기</span></button>
+      <button type="button" class="codi-card" data-say="기출 형식대로 시험 문제 만들어 줘" data-video="/video/shorts/ep13-school-teacher"><img src="/video/shorts/ep13-school-teacher.jpg" alt="" loading="lazy" width="720" height="1280"><b>학교코디</b><span>중간·기말·수행평가 제작</span></button>
+      <button type="button" class="codi-card" data-say="정부지원 공고 알려 줘" data-video="/video/shorts/ep14-gov-support"><img src="/video/shorts/ep14-gov-support.jpg" alt="" loading="lazy" width="720" height="1280"><b>정부지원코디</b><span>마감 임박 순 정리</span></button>
+      <button type="button" class="codi-card" data-say="학교별 모의고사 만들어 줘" data-video="/video/shorts/ep15-mock-exam"><img src="/video/shorts/ep15-mock-exam.jpg" alt="" loading="lazy" width="720" height="1280"><b>모의고사코디</b><span>디지털 모의고사</span></button>
+    </section>
+    <dialog id="codiPlayer" class="codi-player" aria-label="코디 기능 영상">
+      <video playsinline controls preload="none"></video>
+      <p class="codi-player-title"></p>
+      <button type="button" class="codi-primary" data-player-go>이 일 코디에게 맡기기</button>
+      <button type="button" class="codi-player-close" data-player-close>닫기</button>
+    </dialog>
+    <button type="button" id="codiStart" class="codi-primary">코디에게 직접 말하기</button>
     <p id="codiLaunchStatus" role="status"></p>
     <dialog id="codiConnectGuide" aria-labelledby="codiGuideTitle">
       <button type="button" id="codiGuideClose" aria-label="연결 안내 닫기">닫기</button>
-      <h2 id="codiGuideTitle">F2R 코디 연결하기</h2>
-      <p id="codiGuideIntro">처음 한 번, 약 3분이면 됩니다.</p>
+      <h2 id="codiGuideTitle">처음 한 번 연결하기</h2>
+      <p id="codiGuideIntro">Claude가 열리면 아래 순서로 F2R 커넥터를 한 번만 연결하세요. 다음부터는 코디만 누르면 됩니다.</p>
       <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
       <button type="button" id="codiContinue" class="codi-primary">Claude 앱 열기</button>
       <p id="codiGuideStatus" role="status"></p>
     </dialog>
   </main>
-  <footer><a href="/mcp/connections">연결 상태 확인</a><small>F2R 코디 0.4.0</small></footer>
+  <footer><a href="/mcp/connections">⚙ 연결 설정·상태</a><small>F2R 코디 0.4.0</small></footer>
 </body>
 </html>
