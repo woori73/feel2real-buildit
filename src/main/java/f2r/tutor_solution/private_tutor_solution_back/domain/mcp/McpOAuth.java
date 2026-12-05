@@ -56,6 +56,10 @@ public class McpOAuth {
     return tutorPolicy.allows(p);
   }
 
+  public boolean pilotAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allowsPilot(p);
+  }
+
   public boolean noticeAllowed(AuthenticatedPrincipal p) {
     return tutorPolicy.allowsNotice(p);
   }

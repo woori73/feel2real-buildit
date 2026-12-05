@@ -37,8 +37,8 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  @DisplayName("given 동의 범위 when 관리자와 학원 원장이 도구 목록 조회 then 역할에 맞는 도구만 보인다")
-  void givenCoordConsent_whenListingTools_thenLimitOwnerToOnboarding() {
+  @DisplayName("given 동의 범위 when 관리자와 일반 학원 원장이 도구 목록 조회 then 원장은 출결·채점·수납까지 보이고 인강·관리자 도구는 안 보인다")
+  void givenCoordConsent_whenListingTools_thenEveryOwnerGetsAcademyWorkButNotPaidOrAdminTools() {
     // given
     var gateway = new McpGateway(null, oauth("studio:read coord:draft"), null, null, null, null, null);
     var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
@@ -53,8 +53,12 @@ class McpCoordinatorToolsTest {
     assertThat(consenting).extracting(t -> t.get("name")).containsAll(McpGateway.COORD_TOOLS)
         .contains("f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_finish", "f2r_exam_assign", "f2r_assignment_status");
     assertThat(noConsent).extracting(t -> t.get("name")).doesNotContainAnyElementsOf(McpGateway.COORD_TOOLS);
+    var everyOwner = new java.util.HashSet<>(McpGateway.ONBOARDING_COORD_TOOLS);
+    McpGateway.TUTOR_COORD_TOOLS.stream().filter(n -> !n.startsWith("f2r_lecture_")).forEach(everyOwner::add);
     assertThat(tutorGrant).extracting(t -> (String) t.get("name")).filteredOn(McpGateway.COORD_TOOLS::contains)
-        .containsExactlyInAnyOrderElementsOf(McpGateway.ONBOARDING_COORD_TOOLS);
+        .containsExactlyInAnyOrderElementsOf(everyOwner)
+        .contains("f2r_attendance_mark", "f2r_grading_save", "f2r_tuition_status")
+        .doesNotContain("f2r_lecture_order", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_publish");
     assertThat(consenting).extracting(t -> (String) t.get("name"))
         .noneMatch(n -> n.matches(".*(approve|delete|send|execute).*"));
   }
