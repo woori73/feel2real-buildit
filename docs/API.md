@@ -1123,6 +1123,13 @@ LMS 주소가 성립하지 않는다(404).
 - 등록 body: `{ studentId, businessId, targetMonth(YYYY-MM), billedAmount, paidAmount, paidOn?, payMethod, memo? }`. 동일 (학생, 사업체, 월) 중복 시 `400`.
 - 관련 코드: `EasyTuitionController`, `EasyTuitionService`.
 
+### 학부모 번호 관리
+
+- 열린 청구서에서 `POST /pay/{token}/parent-phone`에 JSON `{phone, consent:true}`를 보낸다. 같은 토큰으로 `POST /pay/{token}/parent-phone/delete`에 요청하면 지운다. 성공 204, 동의·형식 오류 400, 닫힌 링크 404, 10분에 5회 초과 시 429.
+- `GET /codi/parent-phones?businessId=…`는 ADMIN·TUTOR의 권한 있는 사업체 재원생을 가린 이름·학년·번호 끝 4자리로 표시한다. 여러 사업체가 공유하는 학생은 제외한다.
+- 원장 화면의 JSON POST는 같은 사업체를 쿼리로 지정한다. `/{studentId}`에서 `action=SAVE|DELETE|CONFIRM`(SAVE만 phone), `/preview`에서 `lines`(이름과 번호, 최대 300줄), `/save`에서 같은 `lines`와 미리보기의 `ids`(확인 필요 행은 null)를 보낸다. 세 경로 모두 `/codi/parent-phones` 아래에 있다. 저장 시 명단을 다시 대조한다.
+- 두 화면의 쓰기 요청에는 화면 세션의 `X-F2R-CSRF` 헤더가 필요하다. 권한·세션 검증 실패는 403, 전용 키 미설정은 503이다.
+
 ### 🧪 수강료 청구 링크 · 입금 대조 · 결제창 뼈대 (시험 모드, 기본 OFF)
 
 - 스위치: `app.payment.enabled`(환경변수 `F2R_PAYMENT_ENABLED`, 기본 `false`), 결제창 시험은 `app.payment.card-test`(`F2R_PAYMENT_CARD_TEST`)까지 켜야 한다. 꺼져 있으면 아래 주소는 `status`만 빼고 모두 `404`. 운영에서는 켜지 않는다. 설계: [easy/payment/TUITION_PAYMENT_DESIGN.md](easy/payment/TUITION_PAYMENT_DESIGN.md).
@@ -5986,10 +5993,3 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
-
-### 학부모 번호 관리
-
-- 열린 청구서에서 `POST /pay/{token}/parent-phone`에 JSON `{phone, consent:true}`를 보낸다. 같은 토큰으로 `POST /pay/{token}/parent-phone/delete`에 요청하면 지운다. 성공 204, 동의·형식 오류 400, 닫힌 링크 404, 10분에 5회 초과 시 429.
-- `GET /codi/parent-phones?businessId=…`는 ADMIN·TUTOR의 권한 있는 사업체 재원생을 가린 이름·학년·번호 끝 4자리로 표시한다. 여러 사업체가 공유하는 학생은 제외한다.
-- 원장 화면의 JSON POST는 같은 사업체를 쿼리로 지정한다. `/{studentId}`에서 `action=SAVE|DELETE|CONFIRM`(SAVE만 phone), `/preview`에서 `lines`(이름과 번호, 최대 300줄), `/save`에서 같은 `lines`와 미리보기의 `ids`(확인 필요 행은 null)를 보낸다. 세 경로 모두 `/codi/parent-phones` 아래에 있다. 저장 시 명단을 다시 대조한다.
-- 두 화면의 쓰기 요청에는 화면 세션의 `X-F2R-CSRF` 헤더가 필요하다. 권한·세션 검증 실패는 403, 전용 키 미설정은 503이다.
