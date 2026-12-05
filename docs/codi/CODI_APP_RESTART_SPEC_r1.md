@@ -13,7 +13,7 @@
 | 결정 | 내용 |
 |---|---|
 | 올인 | 현재 학원운영 프로그램을 코디 앱으로 |
-| AI 원칙 | **일상 업무 = Claude Haiku, 사진 채점 = Claude Sonnet** (AWS Bedrock, 크레딧). 만들기(문제제작·사업계획서) = Claude 대기열(원장 구독). **원장 12.5: Bedrock이 열릴 때까지 당분간 Muse Spark Standard로 시작하고, 열리면 설정만 바꿔 Haiku로 옮긴다** |
+| AI 원칙 | **일상 업무 = Claude Haiku, 사진 채점 = Claude Sonnet** (AWS Bedrock, 크레딧). 만들기(문제제작·사업계획서) = Claude 대기열(원장 구독). **원장 12.5: Bedrock이 열릴 때까지 당분간 지금 운영 중인 Muse Spark **Contributor** 설정 그대로 시작하고, 열리면 설정만 바꿔 Haiku로 옮긴다** |
 | 문제제작 | Claude Opus, 대기열. **유료 160문항(4세트) 2만원** |
 | 사업계획서 등 문서 쓰기 | Claude, 대기열 |
 | 커넥터 | 남긴다(Claude 쓰는 원장용). 주력 아님 |
@@ -44,14 +44,14 @@
 - `POST /api/dashboard/codi-agent/conversation`도 같은 목록으로 막는다(목록 밖 403 + 「준비 중」 안내).
 - 처음 목록: F2R 교습소 한 곳. 전역 스위치(`anthropic.enabled`)는 건드리지 않는다.
 
-### P2. 일상 업무 엔진 — Muse Spark Standard로 시작 → Claude Haiku (AWS Bedrock)
-- **순서(원장 12.5)**: ① 먼저 `MuseSparkCodiAgentModel`(Muse Spark **Standard** `muse-spark-1.3`)을 만들어 앱을 연다. ② AWS Bedrock 접근이 열리면(현재 AccessDenied·한도 0, AWS Support 문의 예정) 아래 Bedrock 연결을 붙이고 `buildit.codi-app.engine`만 `bedrock`으로 바꾼다. 화면·도구·확인 카드는 엔진과 무관하게 같다.
+### P2. 일상 업무 엔진 — Muse Spark Contributor로 시작 → Claude Haiku (AWS Bedrock)
+- **순서(원장 12.5)**: ① 먼저 `MuseSparkCodiAgentModel`(지금 운영 설정 `app.newstart.llm.meta`의 Muse Spark **Contributor** `muse-spark-1.3-contributor`)을 만들어 앱을 연다. ② AWS Bedrock 접근이 열리면(현재 AccessDenied·한도 0, AWS Support 문의 예정) 아래 Bedrock 연결을 붙이고 `buildit.codi-app.engine`만 `bedrock`으로 바꾼다. 화면·도구·확인 카드는 엔진과 무관하게 같다.
 - 기존 `ClaudeCodiChatEngine`(= `CodiAgentModel` 구현)을 그대로 쓰고, 연결만 **AWS Bedrock**으로 한다(Anthropic Java SDK의 Bedrock 백엔드. 정확한 의존성·클래스 이름은 SDK 공식 문서로 확인, 추측 금지).
 - 인증은 EC2 인스턴스 역할(IAM, Bedrock 모델 호출 권한)로 한다. 키를 YAML·코드에 두지 않는다.
 - 설정: `buildit.codi-app.engine=bedrock|muse`(당분간 운영값 `muse`), 모델 이름은 설정값(Haiku 최신). 전역 `anthropic.enabled`는 건드리지 않고 이 설정으로만 켠다.
 - **Prompt Caching 필수**(CLAUDE.md): 시스템 프롬프트·도구 목록에 캐시를 건다. 기존 구현의 캐시 지점을 유지한다.
 - 실패·시간 초과·한도 초과: 규칙 분석으로 처리했다고 알린다. 기록은 하지 않는다.
-- `muse` 엔진: Muse Spark **Standard**만 쓴다(Contributor 금지, 4절). 기존 `MuseSparkToolsService`의 도구 호출 형식을 재사용하고, 추론 모델이라 max-tokens는 8000 이상. Bedrock으로 옮긴 뒤에도 예비로 남긴다.
+- `muse` 엔진: 원장 12.5 결정으로 현재 운영 설정(Contributor)을 그대로 쓴다. 모델 이름은 설정값이라 Standard로 바꿀 때 코드 수정이 없게 한다(4절). 기존 `MuseSparkToolsService`의 도구 호출 형식을 재사용하고, 추론 모델이라 max-tokens는 8000 이상. Bedrock으로 옮긴 뒤에도 예비로 남긴다.
 
 ### P3. 규칙 먼저 — 출결은 AI 없이
 - 「○○ 출석·등원·왔어·결석·지각」 문장은 모델을 부르지 않고 규칙으로 학생 찾기 → 출결 초안 카드까지 만든다(즉시, 비용 0). 같은 이름이 여럿이면 기존 선택 카드.
@@ -83,14 +83,14 @@
 
 | 일 | 엔진 | 학습 사용 | 비용 출처 |
 |---|---|---|---|
-| 일상 업무(출결 외 대화·안내문·수납 등) | 당분간 Muse Spark Standard → Bedrock 열리면 Claude Haiku | 안 함 | Meta 사용료 → AWS 크레딧(약 $900) |
+| 일상 업무(출결 외 대화·안내문·수납 등) | 당분간 Muse Spark Contributor → Bedrock 열리면 Claude Haiku | **Contributor 기간에는 Meta가 학습에 씀** → Haiku는 안 함 | Meta 사용료 → AWS 크레딧(약 $900) |
 | 사진 채점 | Claude Sonnet (Bedrock). 시험 세트에서 Haiku도 함께 돌려 통과하면 Haiku | 안 함 | AWS 크레딧 |
-| 입시상담(앱, 원장 업무) | 당분간 Muse Spark Standard → Claude Haiku (Bedrock), 질이 낮으면 Sonnet | 안 함 | Meta 사용료 → AWS 크레딧 |
+| 입시상담(앱, 원장 업무) | 당분간 Muse Spark Contributor → Claude Haiku (Bedrock), 질이 낮으면 Sonnet | Contributor 기간에는 씀 → Haiku는 안 함 | Meta 사용료 → AWS 크레딧 |
 | 출결·학생 찾기 | 서버 규칙 | — | 0 |
 | 문제제작·사업계획서 | Claude 대기열 | — | 원장 구독 |
 | 예비(Haiku로 옮긴 뒤) | Muse Spark Standard (`muse-spark-1.3`) | 안 함 | Meta 사용료 |
 
-- Muse Spark **Contributor**(`muse-spark-1.3-contributor`)는 보낸 자료를 Meta가 학습에 쓴다. 코디 앱에는 쓰지 않는다(원장이 허용한 입시상담·공개 글만).
+- Muse Spark **Contributor**(`muse-spark-1.3-contributor`)는 보낸 자료를 Meta가 학습에 쓴다. 원장 12.5 결정으로 Bedrock이 열릴 때까지 코디 앱에도 쓴다. 그래서 아래 가림 규칙을 반드시 지키고, 파일럿 학원에는 「업무 문장이 해외 AI(Meta)에서 처리되고 학습에 쓰일 수 있음」을 개인정보처리방침과 시작 동의에 적는다. Haiku로 옮기면 이 문구를 AWS 처리 위탁으로 바꾼다.
 - 그래도 지킨다: 모델에는 학생 실명·연락처를 보내지 않고 가린 참조(`Student.ref`)만 보낸다. 채점 사진은 이름 없는 학습지만, 이름·수험번호가 보이면 채점을 멈추고 「이름이 보입니다」로 돌려준다. 업로드 안내에 「이름 부분은 빼고 찍어 주세요」.
 - **AWS 확인 결과(12.5)**: Activate Founders 크레딧이 Bedrock의 Anthropic 모델 사용료에 적용(잔액 약 $897, 만료 2028-10-31). 운영 EC2는 서울 리전, 역할 `f2r-ec2-ssm-role`.
   - 서울에서 Haiku·Sonnet 최신은 **Global 추론 프로필**로만 호출된다(처리 위치가 해외 AWS 리전일 수 있음) → 개인정보처리방침에 「AWS(해외 리전 포함)에 처리 위탁」을 추가한다.
