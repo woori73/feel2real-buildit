@@ -85,7 +85,7 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 사업계획서코디 when 홈 사용 설명서를 보면 then 16편 칸이 15편 뒤에 있고 목차에서 이어지며, 포스터가 있고 제출은 원장이 직접이라고 적혀 있다")
+  @DisplayName("given 사업계획서코디 when 홈 사용 설명서를 보면 then 16편 칸이 15편 뒤에 있고 목차에서 이어지며, 포스터·영상이 있고 제출은 원장이 직접이라고 적혀 있다")
   void givenBizplanCard_whenRead_thenCard16AfterMockExam() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
@@ -98,6 +98,8 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(html).contains("<a href=\"#short-16\">사업계획서코디</a>");
     assertThat(card16).contains("<span>퀘스트 16 · 사업계획서코디</span>", "poster=\"/video/shorts/ep16-bizplan.jpg\"", "제출은 원장님이 직접");
     assertThat(getClass().getResource("/static/video/shorts/ep16-bizplan.jpg")).isNotNull();
+    assertThat(card16).contains("<source src=\"/video/shorts/ep16-bizplan.mp4\" type=\"video/mp4\">", "data-short-sound");
+    assertThat(getClass().getResource("/static/video/shorts/ep16-bizplan.mp4")).isNotNull();
   }
 
   @Test
