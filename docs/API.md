@@ -5254,6 +5254,8 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
 | `/api/mcp/settings/wiki-auto-save` | POST | 본인 코디 설정 「제작 완료 후 내신 Wiki 자동 저장」 변경. body `{"enabled": true\|false}` → `{"wikiAutoSave": …}`. 같은 출처(Origin)만, 로그인 필요 |
 
+MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 refresh로 자동 갱신하며, refresh 성공마다 연결(`mcp_grants.expires_at`)을 `min(지금+30일, created_at+180일)`로 연장한다(쓰는 동안 유지·30일 미사용 시 만료·최대 180일). 최대 180일 7일 전부터 `tools/call` 성공 결과 `content` 끝에 다시 연결 안내 텍스트 블록을 붙인다. 비밀번호·권한 변경, 연결 해제, refresh 재사용 감지 시 즉시 끊는 규칙은 그대로다.
+
 **코디 신규 학원 연결**: `POST /api/users/tutors`에 선택 필드 `academyName`(최대 100자)을 보내면 계정과 비공개 학원 작업본, 해당 학원의 Easy 사업체와 연결을 같은 트랜잭션으로 만든다. 일반 학원 생성 및 학원 작업본 생성도 사업체를 연결한다. `/mcp/connections`에서 Claude 커넥터 주소를 안내한다. 기존 학원에 연결된 사업체가 없으면 원장이 두 업무 범위 중 하나에 처음 동의할 때 자동으로 만든다.
 
 - 위험 확인을 포함해 `coord:draft`에 동의한 TUTOR 원장은 자기 학원의 학생 검색·등록 초안(`f2r_student_change {action:CREATE,...}`), 초안 확인·상태 조회, 제작 요청·목록·대기 취소 및 사용량 조회를 할 수 있다. 학생 등록은 대화에서 동의한 뒤 `f2r_confirm {jobId, planHash}`으로 실행하며 새 학생을 같은 사업체에 연결한다. 등록·확정 전에는 학원 소유권과 연결을 검사한다.

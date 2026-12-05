@@ -113,6 +113,35 @@ public class McpOAuth {
 
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
 
+  /** 쓰는 동안 연결 유지: 마지막 갱신 뒤 이 기간 동안 안 쓰면 끊긴다. */
+  static final java.time.Duration IDLE_LIMIT = java.time.Duration.ofDays(30);
+  /** 보안상 처음 연결한 날부터 이 기간이 지나면 한 번 다시 연결한다. */
+  static final java.time.Duration MAX_LIFETIME = java.time.Duration.ofDays(180);
+  /** 최대 기간 만료 이만큼 전부터 도구 결과에 다시 연결 안내를 붙인다. */
+  static final java.time.Duration NOTICE_BEFORE = java.time.Duration.ofDays(7);
+
+  static Instant slidingExpiry(Instant createdAt, Instant now) {
+    Instant idle = now.plus(IDLE_LIMIT), max = createdAt.plus(MAX_LIFETIME);
+    return idle.isBefore(max) ? idle : max;
+  }
+
+  static String renewalNotice(Instant createdAt, Instant now) {
+    Instant max = createdAt.plus(MAX_LIFETIME);
+    if (!now.isBefore(max) || now.isBefore(max.minus(NOTICE_BEFORE))) return null;
+    long days = Math.max(1, (java.time.Duration.between(now, max).toHours() + 23) / 24);
+    return "[F2R 코디 연결 안내 — 사용자에게 그대로 전해 주세요] F2R 코디 연결이 "
+        + days
+        + "일 뒤 끝납니다. 보안을 위해 처음 연결한 날부터 180일마다 한 번 다시 연결합니다."
+        + " Claude 앱 설정 → 커넥터 → F2R 코디에서 「연결 해제」 후 다시 연결해 주세요.";
+  }
+
+  /** 이 연결이 곧 최대 기간에 닿으면 안내 문구, 아니면 null. */
+  public String renewalNotice(String grantId) {
+    var rows = db.queryForList("SELECT created_at FROM mcp_grants WHERE id=?", grantId);
+    if (rows.isEmpty() || !(rows.getFirst().get("created_at") instanceof Timestamp c)) return null;
+    return renewalNotice(c.toInstant(), Instant.now());
+  }
+
   public void enabled() {
     if (!enabled) throw error(503, "MCP_DISABLED");
   }
@@ -440,6 +469,11 @@ public class McpOAuth {
           || ((Timestamp) t.get("expires_at")).toInstant().isBefore(Instant.now()))
         throw error(400, "invalid_grant");
       db.update("UPDATE mcp_tokens SET kind='USED' WHERE hash=?", t.get("hash"));
+      db.update(
+          "UPDATE mcp_grants SET expires_at=? WHERE id=?",
+          Timestamp.from(
+              slidingExpiry(((Timestamp) g.get("created_at")).toInstant(), Instant.now())),
+          grant);
     } else throw error(400, "unsupported_grant_type");
     Identity identity = identity(grant);
     String access = random();
