@@ -544,4 +544,24 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", withPostech)).isEmpty();
         assertThat(AdmissionsQueryParser.mentionsUniversity("포항공대 2028 정시", "포항공과대학교")).isTrue();
     }
+
+    @Test
+    @DisplayName("given 묶음 T~X 대학 요약 when 줄임말로 물으면 then 그 대학으로 보고 미등록으로 막지 않는다")
+    void group_t_to_x_aliases() {
+        // given
+        java.util.List<String> registered = java.util.List.of("한국기술교육대학교", "부산외국어대학교", "광주여자대학교",
+                "차의과학대학교", "국립경국대학교", "국립목포해양대학교", "대구한의대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("코리아텍 2028 수시", "한국기술교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("한기대 정시", "한국기술교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산외대 2028 수능최저", "부산외국어대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("광주여대 수시", "광주여자대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("차의과대 2028 정시", "차의과학대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경국대 2028 수시", "국립경국대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("목포해양대 정시", "국립목포해양대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("KOREATECH 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("부산외대 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("대구한의대 2028 정시", registered)).isEmpty();
+    }
 }

@@ -62,7 +62,7 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r1">
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -165,6 +165,14 @@
         </div>
         <div class="f2r-gather-codi" data-gather-codi aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128" loading="lazy"></div>
         <a class="f2r-gather-go" href="#intro" data-gather-go>코디 켜기</a>
+      </div>
+    </section>
+
+    <!-- 2026-12-05 원장 지시: 연결 안내문을 홈페이지와 앱 모두에. 앱(/codi)과 같은 조각(fragments/codi_connection_guide). -->
+    <section class="f2r-section f2r-connect" id="connect" aria-labelledby="connect-title">
+      <div class="f2r-shell">
+        <h2 id="connect-title">코디 연결하기<span>휴대폰 Claude 앱에서 처음 한 번, 5단계면 끝납니다</span></h2>
+        <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
       </div>
     </section>
 
@@ -456,5 +464,6 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
   <th:block th:replace="~{fragments/_account_menu :: loginModal}"></th:block>
 </th:block>
+  <script defer src="/js/codi_guide.js"></script>
 </body>
 </html>

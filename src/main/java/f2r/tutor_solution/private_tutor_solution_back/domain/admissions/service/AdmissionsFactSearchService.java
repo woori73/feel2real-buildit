@@ -728,11 +728,17 @@ public class AdmissionsFactSearchService {
     private static final java.util.regex.Pattern MIRAE_BRANCH = java.util.regex.Pattern.compile("연세대(학교)?\\(?(미래|원주)");
     private static final java.util.regex.Pattern GLOCAL_BRANCH = java.util.regex.Pattern.compile("건국대(학교)?\\(?(글로컬|충주)");
     private static final java.util.regex.Pattern WISE_BRANCH = java.util.regex.Pattern.compile("동국대(학교)?\\(?(WISE|와이즈|경주)");
+    // 2026-12-05 묶음 T: 다른 캠퍼스도 대학별 요약에 따로 들어간다. 다른 대학에도 쓰이는 말(천안·글로벌·국제)은 대학명과 붙은 꼴만 인정한다.
+    private static final java.util.regex.Pattern CHEONAN_BRANCH = java.util.regex.Pattern.compile("(단국대|상명대)(학교)?\\(?천안");
+    private static final java.util.regex.Pattern GLOBAL_BRANCH = java.util.regex.Pattern.compile("(한국외대|한국외국어대|외대)(학교)?\\(?글로벌(?![가-힣])|(한국외대|한국외국어대|외대)(학교)?\\(?글로벌캠");
+    private static final java.util.regex.Pattern DAVINCI_BRANCH = java.util.regex.Pattern.compile("중앙대(학교)?\\(?(다빈치|안성)");
+    private static final java.util.regex.Pattern KHU_GLOBAL_BRANCH = java.util.regex.Pattern.compile("경희대(학교)?\\(?국제(?![가-힣])|경희대(학교)?\\(?국제캠");
 
     /**
      * 텍스트에 표기된 캠퍼스(공백 무시). 표기가 없으면 null.
      * 대학별 2028 요약은 분교를 "고려대학교(세종)"·"연세대학교(미래)"·"건국대학교(글로컬)"·"동국대학교(WISE)"·"한양대학교(ERICA)"로
-     * 적는다(2026-12-04). "세종대"처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않도록 대학명+캠퍼스 꼴만 인정한다.
+     * 적는다(2026-12-04). 2026-12-05부터 "단국대학교(천안)"·"상명대학교(천안)"·"한국외국어대학교(글로벌)"·"중앙대학교(다빈치)"·
+     * "경희대학교(국제)"도 있다. "세종대"처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않도록 대학명+캠퍼스 꼴만 인정한다.
      */
     static String campusOf(String text) {
         if (text == null) return null;
@@ -744,12 +750,16 @@ public class AdmissionsFactSearchService {
         if (t.contains("미래캠퍼스") || t.contains("(미래)") || MIRAE_BRANCH.matcher(t).find()) return "미래";
         if (t.contains("글로컬캠퍼스") || t.contains("(글로컬)") || GLOCAL_BRANCH.matcher(t).find()) return "글로컬";
         if (u.contains("WISE캠퍼스") || u.contains("(WISE)") || WISE_BRANCH.matcher(u.replace("와이즈", "WISE")).find()) return "WISE";
+        if (CHEONAN_BRANCH.matcher(t).find()) return "천안";
+        if (GLOBAL_BRANCH.matcher(t).find()) return "글로벌";
+        if (t.contains("다빈치캠퍼스") || t.contains("(다빈치)") || DAVINCI_BRANCH.matcher(t).find()) return "다빈치";
+        if (KHU_GLOBAL_BRANCH.matcher(t).find()) return "국제";
         if (t.contains("서울캠퍼스")) return "서울";
         return null;
     }
 
     /**
-     * 질문이 캠퍼스를 말하지 않았는데 근거 제목이 분교(세종·ERICA·미래·글로컬·WISE)를 가리키면 true.
+     * 질문이 캠퍼스를 말하지 않았는데 근거 제목이 분교(세종·ERICA·미래·글로컬·WISE·천안·글로벌·다빈치·국제)를 가리키면 true.
      * 대학별 2028 요약 검색에서 "고려대 수능최저"에 고려대학교(세종) 요약이 섞이지 않게 쓴다(본교가 기본).
      */
     static boolean branchNotAsked(String question, String rowTitle) {
