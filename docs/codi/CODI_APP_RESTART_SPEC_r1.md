@@ -13,7 +13,7 @@
 | 결정 | 내용 |
 |---|---|
 | 올인 | 현재 학원운영 프로그램을 코디 앱으로 |
-| AI 원칙 | 일상 업무와 사진 채점은 Muse Spark Contributor로 시작한다. AWS Bedrock이 열리면 일상 업무는 Claude Haiku로, 사진 채점은 5절 시험 세트로 Muse·Haiku·Sonnet을 비교해 통과한 쪽으로 옮긴다(원장 12.5). 문제제작·사업계획서는 Claude 대기열(원장 구독)에 맡긴다. |
+| AI 원칙 | 일상 업무와 사진 채점은 Muse Spark Contributor로 시작한다. AWS Bedrock이 열리면 일상 업무는 Claude Haiku로, 사진 채점은 Claude Sonnet으로 교체한다(원장 12.5). 교체 전 5절 시험 세트를 Sonnet으로 한 번 돌려 통과를 확인한다. 문제제작·사업계획서는 Claude 대기열(원장 구독)에 맡긴다. |
 | 문제제작 | Claude Opus, 대기열. **유료 160문항(4세트) 2만원** |
 | 사업계획서 등 문서 쓰기 | Claude, 대기열 |
 | 커넥터 | 남긴다(Claude 쓰는 원장용). 주력 아님 |
@@ -83,7 +83,7 @@
 | 일 | 엔진 | 학습 사용 | 비용 출처 |
 |---|---|---|---|
 | 일상 업무(출결 외 대화·안내문·수납 등) | Muse Spark Contributor → Bedrock Haiku 호출 검증 후 전환 | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
-| 사진 채점 | 우선 Muse Spark Contributor(5절 시험 통과 후 앱에 공개) → Bedrock 열리면 Haiku·Sonnet과 같은 시험 세트로 비교 | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
+| 사진 채점 | 우선 Muse Spark Contributor(5절 시험 통과 후 앱에 공개) → Bedrock 열리면 **Claude Sonnet으로 교체**(5절 시험 세트 통과 확인 후) | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
 | 입시상담(앱, 원장 업무) | 당분간 Muse Spark Contributor → Claude Haiku (Bedrock), 질이 낮으면 Sonnet. Haiku 조건 A 측정: 사실 정확도 1.0·지어낸 숫자 0(#1441) | Contributor 학습 사용 / Bedrock 학습 미사용 | Meta 사용료 → AWS 크레딧 |
 | 출결·학생 찾기 | 서버 규칙 | — | 0 |
 | 문제제작·사업계획서 | Claude 대기열 | — | 원장 구독 |
@@ -136,7 +136,7 @@
 
 | 순서 | 코디 | 앱에서 하는 일 | AI |
 |---|---|---|---|
-| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 출결은 규칙, 일상 업무·채점은 우선 Muse Spark Contributor → Bedrock(Haiku, 채점은 시험 세트로 선택) |
+| 1 | 학원운영 | 출결·채점·수납·학생부·안내문 (3절 P1~P4) | 출결은 규칙, 일상 업무·채점은 우선 Muse Spark Contributor → Bedrock(업무 Haiku, 채점 Sonnet) |
 | 2 | **정부지원코디** | 「우리 학원이 받을 수 있는 지원 찾아 줘」 → 기존 공고 목록(`f2r_gov_support_list`와 같은 서버 자료)을 마감 순 카드로 | 목록은 서버, 설명은 Haiku |
 | 2 | **사업계획서코디** | 정부지원 카드에서 「이 공고 계획서 맡기기」 → 양식 첨부 → 대기열 → 완성본 카드 | Claude (대기열, 3절 P5) |
 | 2 | **입시상담** (원장 12.5: 중요 기능) | 원장의 업무로: 「○○ 학생 2028 수시 상담 준비해 줘」 → 학생부 기록 + 입시 DB(기존 입시자료 검색과 같은 서버 자료) → 상담 준비 카드. 학생·학부모와의 자유대화는 하지 않는다 | 당분간 Muse Spark Contributor → **Claude Haiku**(Bedrock). 입시 평가 세트(171·2028 69문항) 결과가 낮으면 Sonnet으로 교체(설정만 변경) |
