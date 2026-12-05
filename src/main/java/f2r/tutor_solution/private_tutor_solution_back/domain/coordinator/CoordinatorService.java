@@ -105,7 +105,7 @@ public class CoordinatorService {
 
   private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
-      CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
+      CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
       CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
@@ -115,7 +115,7 @@ public class CoordinatorService {
   }
 
   private static boolean onboardingKind(String kind) {
-    return CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
+    return CoordStudentImport.KIND.equals(kind) || CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
         || KIND_STUDENT_INVITE.equals(kind) || KIND_HIT_REPORT.equals(kind) || ledgerChange(kind);
   }
 
@@ -662,6 +662,25 @@ public class CoordinatorService {
     return saveDraft(p, source, clientName, req, bid, d, baseUrl);
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestStudentImport(AuthenticatedPrincipal p, String grant, String requestId,
+      Long businessId, JsonNode args, String baseUrl) {
+    requireOnboardingOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var previous = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (previous.isPresent()) {
+      var job = previous.get();
+      if (!bid.equals(job.getBusinessId()) || !CoordStudentImport.KIND.equals(job.getKind()))
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      CoordStudentImport.checkedRows(args);
+      return view(job, baseUrl, false);
+    }
+    var draft = forArea(CoordStudentImport.KIND).prepare(CoordStudentImport.KIND, bid, null, args);
+    return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+  }
+
   Map<String, Object> saveDraft(AuthenticatedPrincipal p, String source, String clientName, String req,
       Long bid, CoordActions.Draft d, String baseUrl) {
     Map<String, Object> plan = new LinkedHashMap<>();
@@ -735,6 +754,12 @@ public class CoordinatorService {
     requireOnboardingOperator(p);
     if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
     CoordJob j = own(p, jobId);
+    if (CoordStudentImport.KIND.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())
+        && j.getPlanHash().equals(planHash)) {
+      var recorded = view(j, baseUrl, false);
+      recorded.put("message", "이미 기록됐습니다.");
+      return recorded;
+    }
     if (ledgerChange(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus()) && j.getPlanHash().equals(planHash)) {
       return view(j, baseUrl, false);
     }
@@ -777,8 +802,10 @@ public class CoordinatorService {
    * 대화창 취소: 이 작업으로 기록한 출결을 기록 뒤 {@value #UNDO_MINUTES}분 안에만 취소한다. 출결 행은 지우지 않고
    * superseded로 남기며, 작업 기록에는 취소 대상과 사유 입력 여부를 남긴다.
    */
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> undoFromChat(AuthenticatedPrincipal p, String jobId, String reason, String baseUrl) {
+    requireOnboardingOperator(p);
+    if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
     return undo(p, own(p, jobId), reason, baseUrl, "CHAT");
   }
 
@@ -787,7 +814,7 @@ public class CoordinatorService {
     if (KIND_HIT_REPORT.equals(j.getKind())) {
       throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
     }
-    if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()))
+    if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()) && !CoordStudentImport.KIND.equals(j.getKind()))
       throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
     if ("DASHBOARD".equals(j.getSource()) && CoordTuitionActions.KINDS.contains(j.getKind())) {
@@ -886,7 +913,7 @@ public class CoordinatorService {
     if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
-    if (ledgerChange(j.getKind())) {
+    if (ledgerChange(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
       var result = forKind(j.getKind()).execute(j.getKind(), plan);
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
@@ -979,6 +1006,10 @@ public class CoordinatorService {
       if (KIND_HIT_REPORT.equals(j.getKind())) {
         out.put("screenUrl", (baseUrl == null ? "" : baseUrl) + "/dashboard/hit-reports/" + plan.path("reportId").asLong());
       }
+      if (CoordStudentImport.KIND.equals(j.getKind())) {
+        summary.put("rows", plan.get("preview"));
+        summary.put("counts", plan.get("counts"));
+      }
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
       out.put("summary", summary);
@@ -1015,7 +1046,9 @@ public class CoordinatorService {
       if (j.getResultJson() != null && forHuman) out.put("result", JSON.readTree(j.getResultJson()));
       if (j.getError() != null) out.put("error", j.getError());
       if (!forHuman && CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) {
-        out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
+        if (CoordStudentImport.KIND.equals(j.getKind())) {
+          out.put("message", "아직 등록하지 않았습니다. 행별 상태와 합계를 보여 주고 동의한 뒤 f2r_confirm을 호출하세요.");
+        } else out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
             + " 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 사용자 답 없이 부르지 마세요.");
       }
       return out;

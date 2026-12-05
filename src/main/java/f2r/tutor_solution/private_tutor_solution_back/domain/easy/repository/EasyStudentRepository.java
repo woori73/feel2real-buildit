@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,6 +18,8 @@ public interface EasyStudentRepository extends JpaRepository<EasyStudent, Long> 
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<EasyStudent> findLockedByStudentId(Long studentId);
+
+  List<EasyStudent> findByNameIn(Collection<String> names);
 
   List<EasyStudent> findAllByOrderByNameAsc();
 

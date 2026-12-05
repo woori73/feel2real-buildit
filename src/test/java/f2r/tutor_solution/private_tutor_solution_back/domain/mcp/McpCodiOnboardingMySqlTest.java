@@ -139,6 +139,156 @@ class McpCodiOnboardingMySqlTest {
         .isInstanceOf(AccessDeniedException.class);
   }
 
+  @Test
+  void givenMixedRoster_whenConfirmedTwiceAndUndone_thenOnlyNewRowsAndOwnedClassAreReversed() throws Exception {
+    var owner = signup("명단 검증 학원");
+    var actor = consent(owner);
+    long bid = business(owner);
+    var initial = JSON.createObjectNode().put("requestId", requestId()).put("businessId", bid);
+    initial.putArray("rows").addObject().put("name", "기존학생").put("grade", 4).put("className", "기존반");
+    var first = call(actor, "f2r_student_import", initial);
+    assertThat(call(actor, "f2r_confirm", approval(first)).path("status").asText()).isEqualTo("completed");
+
+    var request = JSON.createObjectNode().put("requestId", requestId());
+    var rows = request.putArray("rows");
+    rows.addObject().put("name", "기존학생").put("grade", 4).put("monthlyFee", 5);
+    rows.addObject().put("name", "한새별").put("grade", 4).put("school", "시험학교").put("memo", "시험메모")
+        .put("enrolledOn", "2026-12-01").put("className", "새반").put("monthlyFee", 300000);
+    rows.addObject().put("name", "두새별").put("className", "새반").put("monthlyFee", 0);
+    rows.addObject().put("name", "반없는학생");
+    rows.addObject().put("name", "배정학생").put("className", "기존반");
+    rows.addObject().put("name", "중복학생").put("grade", 1);
+    rows.addObject().put("name", "중복학생").put("grade", 2);
+    rows.addObject().put("name", "범위오류").put("grade", 13);
+    rows.addObject().put("name", "");
+    var draft = call(actor, "f2r_student_import", request);
+    assertThat(draft.toString()).doesNotContain("한새별", "시험학교", "시험메모");
+    assertThat(draft.at("/summary/rows/1/displayName").asText()).isEqualTo("한○별");
+    assertThat(draft.at("/summary/rows").valueStream().map(r -> r.path("status").asText()))
+        .containsExactly("EXISTS", "NEW", "NEW", "NEW", "NEW", "CHECK", "CHECK", "CHECK", "CHECK");
+    assertThat(draft.at("/summary/counts")).isEqualTo(JSON.readTree("{\"newStudents\":4,\"assignments\":3,\"monthlyFees\":2}"));
+    assertThat(studentCount("한새별")).isZero();
+    assertThat(call(actor, "f2r_student_import", request).get("jobId")).isEqualTo(draft.get("jobId"));
+
+    var confirm = approval(draft);
+    assertThat(call(actor, "f2r_confirm", confirm).path("status").asText()).isEqualTo("completed");
+    assertThat(call(actor, "f2r_confirm", confirm).path("message").asText()).contains("이미");
+    assertThat(studentCount("한새별")).isOne();
+    assertThat(jdbc.queryForObject("SELECT monthly_fee FROM easy_students WHERE name='한새별'", Long.class)).isEqualTo(300000);
+    assertThat(jdbc.queryForObject("SELECT monthly_fee FROM easy_students WHERE name='두새별'", Long.class)).isZero();
+    assertThat(jdbc.queryForObject("SELECT monthly_fee FROM easy_students WHERE name='기존학생'", Long.class)).isNull();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_class_members m JOIN easy_classes c USING(class_id) WHERE c.business_id=? AND c.name='새반' AND weekdays IS NULL", Integer.class, bid)).isEqualTo(2);
+    assertThat(jdbc.queryForList("SELECT message FROM coord_job_events WHERE job_id=?", String.class, draft.get("jobId").asText()).toString())
+        .doesNotContain("한새별", "시험메모", "시험학교");
+
+    var undo = JSON.createObjectNode().put("jobId", draft.get("jobId").asText());
+    assertThat(call(actor, "f2r_undo", undo).path("status").asText()).isEqualTo("cancelled");
+    assertThat(studentCount("한새별") + studentCount("반없는학생") + studentCount("배정학생") + studentCount("두새별")).isZero();
+    assertThat(studentCount("기존학생")).isOne();
+    assertThat(jdbc.queryForList("SELECT name FROM easy_classes WHERE business_id=?", String.class, bid)).containsExactly("기존반");
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void givenFullClassOrLaterDependentRecord_whenApplyingOrUndoing_thenWholeTransactionRollsBack() throws Exception {
+    var owner = signup("트랜잭션 검증");
+    var actor = consent(owner);
+    long bid = business(owner);
+    String suffix = requestId().substring(0, 8);
+    String first = "검증가" + suffix, last = "검증나" + suffix;
+    jdbc.update("INSERT INTO easy_classes (business_id,name,capacity) VALUES (?,'한자리반',1)", bid);
+    var request = JSON.createObjectNode().put("requestId", requestId());
+    var rows = request.putArray("rows");
+    rows.addObject().put("name", first).put("className", "한자리반");
+    rows.addObject().put("name", last).put("className", "한자리반");
+    var draft = call(actor, "f2r_student_import", request);
+    var approve = approval(draft);
+    assertThat(call(actor, "f2r_confirm", approve).path("error").asText()).contains("정원");
+    assertThat(studentCount(first) + studentCount(last)).isZero();
+    jdbc.update("UPDATE easy_classes SET capacity=2 WHERE business_id=? AND name='한자리반'", bid);
+    assertThat(call(actor, "f2r_confirm", approve).path("status").asText()).isEqualTo("completed");
+    jdbc.update("""
+        INSERT INTO easy_attendance_events(business_id, student_id, occurred_on, occurred_at, event_type)
+        SELECT ?,student_id,CURRENT_DATE,CURRENT_TIMESTAMP,'CHECK_IN' FROM easy_students WHERE name=?
+        """, bid, last);
+    var undo = JSON.createObjectNode().put("jobId", draft.get("jobId").asText());
+    assertThat(call(actor, "f2r_undo", undo).path("error").asText()).contains("다른 기록");
+    assertThat(studentCount(first) + studentCount(last)).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_class_members m JOIN easy_classes c USING(class_id) WHERE c.business_id=?", Integer.class, bid)).isEqualTo(2);
+    // A tuition payment cascades on student deletion, so an FK rejection alone is insufficient.
+    jdbc.update("DELETE FROM easy_attendance_events WHERE business_id=?", bid);
+    jdbc.update("""
+        INSERT INTO easy_tuition_payments(student_id,business_id,target_month,billed_amount)
+        SELECT student_id,?,'2026-12',1 FROM easy_students WHERE name=?
+        """, bid, last);
+    assertThat(call(actor, "f2r_undo", undo).path("error").asText()).contains("다른 기록");
+    assertThat(studentCount(first) + studentCount(last)).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=?", Integer.class, bid)).isOne();
+    jdbc.update("UPDATE coord_jobs SET updated_at=DATE_SUB(NOW(),INTERVAL 11 MINUTE) WHERE job_id=?", draft.get("jobId").asText());
+    assertThat(call(actor, "f2r_undo", undo).path("error").asText()).contains("10분");
+  }
+
+  @Test
+  void givenAnotherBusinessOrOversizedRoster_whenDrafting_thenRejectBeforeSaving() throws Exception {
+    var owner = signup("범위 검증");
+    var other = signup("다른 범위 검증");
+    var actor = consent(owner);
+    var request = JSON.createObjectNode().put("requestId", requestId()).put("businessId", business(other));
+    var rows = request.putArray("rows");
+    for (int i = 0; i < 101; i++) rows.addObject().put("name", "학생" + i);
+    assertThatThrownBy(() -> call(actor, "f2r_student_import", request)).isInstanceOf(AccessDeniedException.class);
+    request.put("businessId", business(owner));
+    assertThat(call(actor, "f2r_student_import", request).path("error").asText()).contains("100행");
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coord_jobs WHERE request_id=?", Integer.class,
+        request.get("requestId").asText())).isZero();
+  }
+
+  @Test
+  void givenAStudentLinkedOnlyToAnotherAcademy_whenImportingSameNameAndGrade_thenNewHere() throws Exception {
+    var other = consent(signup("기존 학원"));
+    var request = JSON.createObjectNode().put("requestId", requestId());
+    request.putArray("rows").addObject().put("name", "다른학원학생").put("grade", 5);
+    var initial = call(other, "f2r_student_import", request);
+    assertThat(call(other, "f2r_confirm", approval(initial)).path("status").asText()).isEqualTo("completed");
+
+    var mine = consent(signup("신규 학원"));
+    var draft = call(mine, "f2r_student_import", request);
+    assertThat(draft.at("/summary/rows/0/status").asText()).isEqualTo("NEW");
+    assertThatThrownBy(() -> call(mine, "f2r_confirm", approval(initial))).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenConcurrentDrafts_whenAnotherImportConfirmsFirst_thenRequireFreshApproval() throws Exception {
+    var actor = consent(signup("중복 방지 학원"));
+    var request = JSON.createObjectNode().put("requestId", requestId());
+    request.putArray("rows").addObject().put("name", "새초안학생");
+    var first = call(actor, "f2r_student_import", request);
+    var second = call(actor, "f2r_student_import", request.put("requestId", requestId()));
+    assertThat(call(actor, "f2r_confirm", approval(first)).path("status").asText()).isEqualTo("completed");
+    assertThat(call(actor, "f2r_confirm", approval(second)).path("error").asText()).contains("새 요청");
+    assertThat(studentCount("새초안학생")).isOne();
+  }
+
+  @Test
+  void givenFullSizePrivateMemos_whenDraftingOneHundredRows_thenStoreCompleteApprovalPlanOnly() throws Exception {
+    var actor = consent(signup("백행 검증 학원"));
+    var request = JSON.createObjectNode().put("requestId", requestId());
+    var rows = request.putArray("rows");
+    for (int i = 0; i < 100; i++)
+      rows.addObject().put("name", "백행학습자" + i).put("memo", "가".repeat(500));
+    var draft = call(actor, "f2r_student_import", request);
+    assertThat(draft.at("/summary/rows").size()).isEqualTo(100);
+    assertThat(draft.toString()).doesNotContain("가가", "백행학습자");
+    assertThat(jdbc.queryForObject("SELECT OCTET_LENGTH(plan_json) FROM coord_jobs WHERE job_id=?", Integer.class,
+        draft.path("jobId").asText())).isGreaterThan(65535);
+    assertThat(studentCount("백행학습자0")).isZero();
+  }
+
+  private ObjectNode approval(JsonNode draft) {
+    return JSON.createObjectNode().put("jobId", draft.path("jobId").asText())
+        .put("planHash", draft.path("planHash").asText());
+  }
+
   private AuthenticatedPrincipal signup(String academyName) {
     String login = "codi" + requestId().substring(0, 8);
     var user = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "검증원장", login,
