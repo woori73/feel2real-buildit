@@ -12,6 +12,7 @@
 | **내신 예상문제 / 학교별 시험지 / 인쇄용 문제지 HTML 제작·수정** | **[exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) — 작업 전 필독 + 완성 후 체크리스트 검수 필수** |
 | **학교별 Wiki Context / Digital Twin / 기출·프린트 기반 내신 문제 제작** | **[exam/WIKI_TUTOR_BROWSER_CONTEXT.md](exam/WIKI_TUTOR_BROWSER_CONTEXT.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) — MCP empty 시 TUTOR 브라우저 확인, Context Pack·정답 독립검증 필수** |
 | **Claude 코드 세션에서 내신·수능 한 줄 지시 / 출제 검수 스크립트** | [exam/NAESIN_CODE_SESSION.md](exam/NAESIN_CODE_SESSION.md) + `scripts/naesin/exam_check.py`·`exam_build.py` |
+| **출제 기준(기출 형식·난이도·오답 선지·지문 변형·정답 유일성·검수·원장 반려 사유) / 수능 변형 수치 기준** | [exam/EXAM_CRITERIA_DETAIL.md](exam/EXAM_CRITERIA_DETAIL.md) |
 | **DB 스키마 / 마이그레이션 / Entity** | [WORKFLOW.md](WORKFLOW.md) §4 번호정책 + [DOMAIN.md](DOMAIN.md) |
 | **로컬 실행 / DB 자동 생성 / PR / 배포** | [WORKFLOW.md](WORKFLOW.md) |
 | **ChatGPT Work / Codex 세션에서 repo 열기 (stale checkout·`origin/main` 오판 방지)** | [WORK_GIT_WORKSPACE_WORKFLOW.md](WORK_GIT_WORKSPACE_WORKFLOW.md) |
@@ -46,7 +47,7 @@
 | **선택적 worktree / 과거 dev·stg 정책 확인** | [WORKFLOW.md](WORKFLOW.md) §6 |
 | **내신 시험지 한글(hwp) 조판 / 기출 형식 자동 편집** | [tools/exam-hwp/README.md](../tools/exam-hwp/README.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) §10 |
 | **GitHub 이슈 / PR 작성** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) |
+| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) · 오픈소스 출제 모델 훈련: [f2r-llm/QGEN_TRAINING_PLAN.md](f2r-llm/QGEN_TRAINING_PLAN.md) |
 
 ## 문서 동기화 규칙 (어느 하나만 수정 금지)
 

@@ -2,7 +2,7 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
-## 앱 시작 0.4.0 (7)
+## Android 앱 시작 0.4.1 (8)
 
 첫 화면의 **F2R 코디 시작**은 이미 연결한 원장의 Claude 앱을 바로 연다. 처음 연결하는 원장은 안내에서 주소를 복사한 뒤 앱을 연다. Android는 Claude 패키지의 실행 액티비티, iOS는 `claude://`를 시도한다. 실패하면 시스템으로 스토어를 열고, 웹에서는 안내 후 다운로드 페이지로 이동한다.
 
@@ -27,7 +27,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p
 | `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
 | `CODI_KEY_ALIAS` | `codi-release` |
 
-이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.0-7**을 다운로드해 ZIP 안의 `codi-0.4.0-7.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.1-8**을 다운로드해 ZIP 안의 `codi-0.4.1-8.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 
@@ -40,7 +40,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. **기존 앱 삭제 → 새 APK 설치** 순서로 폴드6에 0.4.0(7)을 설치한다. 기존 로그인 정보가 지워지므로 설치 뒤 다시 로그인한다.
+1. 폴드6에서 같은 정식 키로 서명된 0.4.1(8) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
@@ -72,6 +72,12 @@ npm run open:ios
 
 Android는 기기의 글자 크기를 WebView의 절대 글자 배율과 맞추며 같은 배율을 두 번 적용하지 않습니다. iOS는 본문에 사용하는 시스템 글꼴 스타일(`-apple-system-body`)로 Dynamic Type을 따릅니다.
 
+
+## Android 음성 입력 확인
+
+허용 학원으로 로그인한 뒤 업무 화면의 🎤를 누른다. 처음에는 마이크를 허용하고, 말한 문장이 입력창에만 들어오는지 확인한다. 앱 정보에서 마이크를 거부하면 권한 설정 안내가 나타난다.
+
+0.4.1의 Capacitor Android 패치는 로컬 시작 페이지와 허용된 정확한 HTTPS 출처에 웹뷰 시작 시 브리지를 넣는다. 운영 빌드의 원격 호스트는 feel2real.co.kr 하나다. 음성 서비스 조회와 녹음 권한 선언은 SpeechRecognition 라이브러리의 매니페스트에서 병합된다.
 
 ## 음성 입력 개발판 0.3.0(6)
 

@@ -29,9 +29,9 @@
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
   let attachments = [];
-  let principal = null, active = false, conversationId = null, pending = null, failed = null;
+  let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
-  function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function photoFiles() { return attachments; }
   function renderPhotos() {
     photoList.replaceChildren();
@@ -217,20 +217,11 @@
       }
     } catch (_) { /* A usage read must not hide a verified write receipt. */ }
   }
-  function select(work) {
-    active = work; app.classList.toggle('work-mode', work);
-    $('codiWorkTab').setAttribute('aria-pressed', String(work)); $('codiGeneralTab').setAttribute('aria-pressed', String(!work));
-    $('codiWorkArea').hidden = !work; $('codiWorkComposer').hidden = !work;
-    $('codiStream').hidden = work; $('codiGeneralComposer').hidden = work;
-    $('codiPresence').setAttribute('aria-label', work ? '코디 학원 업무' : '코디 자유대화');
-    pose(pending ? 'work' : 'idle'); controls();
-    if (work && principal) void usage();
-  }
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) clear();
     principal = next; controls();
-    if (principal) { void restoreSession(); if (active) void usage(); }
+    if (principal) { void restoreSession(); void usage(); }
   });
   photoToggle.addEventListener('click', () => {
     if (photoPanel.hidden) {
@@ -247,8 +238,6 @@
     photoInput.value = '';
     controls();
   });
-  $('codiWorkTab').addEventListener('click', () => select(true));
-  $('codiGeneralTab').addEventListener('click', () => select(false));
   $('codiWorkForm').addEventListener('submit', event => {
     event.preventDefault();
     if (composing) { input.blur(); setTimeout(() => void send(input.value.trim()), 0); }
@@ -264,5 +253,5 @@
   });
   window.addEventListener('pagehide', clear);
   window.visualViewport?.addEventListener('resize', controls);
-  select(true);
+  controls();
 })();

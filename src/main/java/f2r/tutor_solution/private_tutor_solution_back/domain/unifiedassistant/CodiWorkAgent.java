@@ -40,6 +40,10 @@ public class CodiWorkAgent {
   private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
       "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
           + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
+  private static final Pattern WORK_TOPIC = Pattern.compile(
+      "출결|출석|등원|하원|결석|지각|채점|학생부|장부|수납|수강료|손익|안내문|공지|휴원|보강|문제제작|사업계획서");
+  private static final Pattern NOTICE_REVISION = Pattern.compile(
+      "(?:월|화|수|목|금|토|일)요일 대신 (?:월|화|수|목|금|토|일)요일");
   private static final Pattern GRADING_COMMAND = Pattern.compile(
       "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해\\s*줘|해\\s*주세요)?"
           + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
@@ -273,6 +277,11 @@ public class CodiWorkAgent {
           default -> throw bad("지원하지 않는 버튼 행동입니다.");
         }
       } else {
+        if (AssistantCommandParser.spokenAttendance(userText) == null && !WORK_TOPIC.matcher(userText).find()
+            && !(context.pending != null && "NOTICE".equals(context.drafts.get(context.pending).kind)
+                && NOTICE_REVISION.matcher(userText.strip()).matches())) {
+          return remember(context, request, new Answer(token, "학원 업무만 도와드려요.", List.of(), null));
+        }
         clearPhotoChoice(context);
         context.pending = null;
         context.choice = null;

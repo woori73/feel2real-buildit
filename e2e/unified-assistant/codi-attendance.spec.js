@@ -82,7 +82,7 @@ test('given 권한 거절 when 업무 요청 then 코디에 남고 자유대화�
   // then
   await expect(page.locator('#codiWorkStatus')).toContainText('권한'); expect(page.url()).toContain('/codi'); expect(state.general).toHaveLength(0);
   await expect(page.getByRole('button',{ name:'자유대화',exact:true })).toHaveCount(0);
-  await expect(page.locator('#codiCommand')).toHaveValue('');
+  await expect(page.locator('#codiCommand')).toHaveCount(0);
 });
 test('given 업무 대화 when 세션 변경 then 입력·후보·토큰·승인 모두 제거', async ({ page }) => {
   // given

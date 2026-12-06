@@ -2,6 +2,10 @@
   'use strict';
   const fallback = '음성 입력을 사용할 수 없습니다. 입력창을 누른 뒤 휴대폰 키보드의 마이크를 이용하거나 직접 입력해 주세요.';
 
+  const reinstall = '앱을 최신 버전으로 다시 설치해 주세요';
+  const unavailable = '이 휴대폰에서 음성 인식을 찾지 못했습니다. 키보드 마이크를 써 주세요';
+  const permissionDenied = '설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요';
+
   function insertTranscript(draft, matches, maxLength) {
     const text = Array.isArray(matches) && typeof matches[0] === 'string' ? matches[0].trim() : '';
     if (!text) return null;
@@ -32,13 +36,15 @@
       const valid = () => running && turn === generation && current();
       running = true; state('requesting');
       try {
-        if (!plugin || !(await plugin.available()).available) throw new Error();
+        if (!plugin) { message(reinstall); return; }
+        const availability = await plugin.available();
         if (!valid()) return;
+        if (availability.available === false) { message(unavailable); return; }
         const permission = await plugin.checkPermissions();
         if (!valid()) return;
         const granted = permission.speechRecognition === 'granted' ? permission : await plugin.requestPermissions();
         if (!valid()) return;
-        if (granted.speechRecognition !== 'granted') throw new Error();
+        if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
         const handle = await plugin.addListener('listeningState', event => {
           if (valid()) state(event.status === 'stopped' ? 'converting' : 'listening');
         });
@@ -60,8 +66,12 @@
           writeDraft(value);
           message('음성 입력 확인 후 보내세요. 자동으로 전송하지 않습니다.');
         }
-      } catch (_) {
-        if (valid()) message(fallback);
+      } catch (error) {
+        if (valid()) {
+          // The Android permission may change between checkPermissions and start.
+          const denied = error?.message === 'Missing permission' || error?.message === 'Insufficient permissions';
+          message(denied ? permissionDenied : fallback);
+        }
       } finally {
         if (turn === generation) {
           running = false; cleanup(); state('idle');
@@ -77,11 +87,8 @@
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
   let principal = null, recording = null;
-  const modes = ['codi', 'codiWork'].map(prefix => ({
-    prefix, input: $(prefix + 'Command'), mic: $(prefix + 'Mic'), status: $(prefix + 'VoiceStatus'),
-    form: $(prefix === 'codi' ? 'codiComposer' : 'codiWorkForm'),
-    footer: $(prefix === 'codi' ? 'codiGeneralComposer' : 'codiWorkComposer')
-  }));
+  const modes = [{ input: $('codiWorkCommand'), mic: $('codiWorkMic'), status: $('codiWorkVoiceStatus'),
+    form: $('codiWorkForm'), footer: $('codiWorkComposer') }];
   function available(mode) { return Boolean(principal) && !app.classList.contains('checking') && !mode.footer.hidden; }
   function controls() {
     for (const mode of modes) {
@@ -97,7 +104,7 @@
   function setState(mode, value) {
     const busy = value !== 'idle';
     mode.mic.setAttribute('aria-pressed', String(busy));
-    mode.mic.setAttribute('aria-label', (mode.prefix === 'codi' ? '자유대화 ' : '학원 업무 ') + (busy ? '음성 입력 취소' : '음성 입력'));
+    mode.mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 취소' : '음성 입력'));
     if (busy) {
       app.classList.add('voice-active');
       mode.status.textContent = value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 취소합니다.';
@@ -132,7 +139,6 @@
     // A user pressing send always sends the visible draft, never a later STT result.
     mode.form.addEventListener('submit', () => { cancel(); mode.status.textContent = ''; }, true);
   }
-  for (const id of ['codiGeneralTab', 'codiWorkTab']) $(id).addEventListener('click', cancel, true);
   window.addEventListener('codi-session', event => {
     cancel(); principal = event.detail?.principal || null;
     for (const mode of modes) mode.status.textContent = '';
