@@ -38,7 +38,7 @@ class McpConnectionGuideTemplateTest {
     assertEquals(1, page.select("#codiSetup [data-setup-go]").size());
     assertTrue(page.select("#codiWorkTab, #codiGeneralTab, textarea, script[src*=codi_work_agent]").isEmpty());
     assertTrue(page.select("footer a[href=/mcp/connections]").hasText());
-    assertTrue(page.select("footer").text().contains("0.4.0"));
+    assertTrue(page.select("footer").text().contains("0.4.1"));
     assertEquals(5, page.select(".codi-steps li").size());
     assertEquals("https://feel2real.co.kr/mcp", page.selectFirst(".codi-steps [data-copy-value=url]").text());
     assertEquals("F2R 코디", page.selectFirst(".codi-steps [data-copy-value=name]").text());
