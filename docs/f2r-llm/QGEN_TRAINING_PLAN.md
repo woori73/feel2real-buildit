@@ -1,6 +1,6 @@
 # 오픈소스 출제 모델 훈련 계획 (기출 + 시험범위 → 문제)
 
-> **상태: 다음 과제로 연기(2026-12-06 원장 결정) — 지금은 착수하지 않음.** 아래 원장 결정 D1~D3도 연기 상태로 둔다. 다시 시작할 때 원장 지시를 받고 이 줄을 고친다.
+> **상태: 다음 과제로 연기(2026-12-06 원장 결정) — 지금은 착수하지 않음.** **재개 조건: 코디 상용화 + 투자금 확보 후 자체 모델 실험 과제로 착수**(원장 결정 「코디 상용화가 되고 투자금을 받으면 자체 모델 과제로 실험」). 아래 원장 결정 D1~D3도 연기 상태로 둔다. 다시 시작할 때 원장 지시를 받고 이 줄을 고친다.
 
 작성 2026-12-06 · 요청: 원장 「문제 출제 오픈소스 훈련을 오퍼스가 시키면서 품질 연습」 · 작업 T16 ([TASKS.md](TASKS.md))
 출제 기준(보상의 출처): [../exam/EXAM_CRITERIA_DETAIL.md](../exam/EXAM_CRITERIA_DETAIL.md) · 파일 계약: [../../training/DATA_CONTRACT.md](../../training/DATA_CONTRACT.md) · 앞선 학습 기록: [ADMISSIONS_COUNSEL_TRAINING.md](ADMISSIONS_COUNSEL_TRAINING.md), [EVAL_RESULTS.md](EVAL_RESULTS.md)
