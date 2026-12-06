@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { createVoiceInput, insertTranscript, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}) {
-  let value = '기존 메모', done, fail, listener, timer, current = true;
+  let value = '기존 메모', done, fail, listener, current = true;
+  const timers = new Map();
   const history = [], messages = [], writes = [], starts = [];
   let stops = 0, removed = 0;
   const plugin = {
@@ -17,11 +18,12 @@ function fixture(overrides = {}) {
   const controller = createVoiceInput({ plugin, current: () => current,
     readDraft: () => ({ value, start: value.length, end: value.length }),
     writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
-    schedule: callback => { timer = callback; return 1; }, unschedule: () => {} });
+    schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
   return { controller, history, messages, writes, starts, value: () => value, stops: () => stops, removed: () => removed,
     edit: text => { value = text; }, invalidate: () => { current = false; },
-    result: matches => done({ matches }), fail: () => fail(new Error('not printed')), event: status => listener({ status }), timeout: () => timer() };
+    result: matches => done({ matches }), fail: (error = 'not printed') => fail(new Error(error)), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
 }
+const tick = () => new Promise(resolve => setImmediate(resolve));
 async function started(f) { const promise = f.controller.start(); await new Promise(resolve => setImmediate(resolve)); return { promise }; }
 
 test('given 선택 영역·기존 입력 when 전사 삽입 then 나머지 입력 보존·길이 제한', () => {
@@ -35,12 +37,15 @@ test('given 시스템 인식 when 최종 텍스트 then 입력만 채움·한국
   // given
   const f = fixture(), { promise } = await started(f);
   // when
-  f.event('stopped'); f.result(['민수 결석했어']); await promise;
+  f.event('stopped'); f.result(['민수 결석했어']); await tick();
+  f.result(['아직 기록하지 말고']); await tick();
+  f.controller.cancel(); f.result(['늦은 문장']); await promise;
   // then
-  assert.equal(f.value(), '기존 메모 민수 결석했어'); assert.equal(f.writes.length, 1);
-  assert.deepEqual(f.starts, [{ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false }]);
+  assert.equal(f.value(), '기존 메모 민수 결석했어 아직 기록하지 말고'); assert.equal(f.writes.length, 2);
+  assert.equal(f.starts.length, 3);
+  for (const options of f.starts) assert.deepEqual(options, { language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
   assert.ok(f.history.includes('converting')); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
-  assert.match(f.messages[0], /자동으로 전송하지 않습니다/);
+  assert.equal(f.controller.isRunning(), false);
 });
 test('given 권한 거부 when 마이크 then 앱 권한 안내·입력 보존·인식 미시작', async () => {
   // given
@@ -50,14 +55,14 @@ test('given 권한 거부 when 마이크 then 앱 권한 안내·입력 보존·
   // then
   assert.equal(f.starts.length, 0); assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']); assert.equal(f.value(), '기존 메모');
 });
-test('given 최초 권한 when 승인 then 시스템 인식 1회', async () => {
+test('given 최초 권한 when 인식을 재시작하면 then 권한 요청은 1회', async () => {
   // given
   let requests = 0;
   const f = fixture({ checkPermissions: async () => ({ speechRecognition: 'prompt' }), requestPermissions: async () => { requests++; return { speechRecognition: 'granted' }; } });
   // when
-  const { promise } = await started(f); f.result(['확인']); await promise;
+  const { promise } = await started(f); f.result(['확인']); await tick(); f.controller.cancel(); f.result([]); await promise;
   // then
-  assert.equal(requests, 1); assert.equal(f.starts.length, 1);
+  assert.equal(requests, 1); assert.equal(f.starts.length, 2);
 });
 test('given 미지원 when 마이크 then 안내·인식 호출 0', async () => {
   // given
@@ -95,7 +100,7 @@ test('given 인식 오류 when 거절 then 원시 오류·전사 노출 없이 �
   // given
   const f = fixture(), { promise } = await started(f);
   // when
-  f.fail(); await promise;
+  f.fail(); await tick(); f.fail(); await promise;
   // then
   assert.deepEqual(f.messages, [fallback]); assert.equal(f.stops(), 1); assert.equal(f.removed(), 1);
 });
@@ -129,4 +134,26 @@ test('given 권한 허용 후 회수 when 인식 시작이 거절되면 then 권
   await f.controller.start();
   assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']);
   assert.deepEqual(f.writes, []);
+});
+
+test('given 첫 실패 뒤 확정 문장 when 다시 두 번 연속 실패 then 문장을 보존하고 정지', async () => {
+  const f = fixture(), { promise } = await started(f);
+  f.fail('No match'); await tick(); f.result(['첫 문장']); await tick();
+  f.result([]); await tick(); f.fail('No speech input'); await promise;
+  assert.equal(f.value(), '기존 메모 첫 문장');
+  assert.equal(f.starts.length, 4);
+  assert.equal(f.controller.isRunning(), false);
+  assert.match(f.messages.at(-1), /두 번 연속/);
+});
+test('given 한 문장 확정 후 when 2분 상한 then 뒤늦은 결과를 버린다', async () => {
+  const f = fixture(), { promise } = await started(f);
+  f.result(['받은 문장']); await tick(); f.timeout(120000); f.result(['추가 문장']); await promise;
+  assert.deepEqual(f.writes, ['기존 메모 받은 문장']);
+  assert.equal(f.controller.isRunning(), false);
+});
+test('given 첫 문장 확정 후 when 다음 문장이 2000자를 초과 then 앞 문장만 유지', async () => {
+  const f = fixture(), { promise } = await started(f);
+  f.result(['첫 문장']); await tick(); f.result(['가'.repeat(2000)]); await promise;
+  assert.deepEqual(f.writes, ['기존 메모 첫 문장']);
+  assert.equal(f.controller.isRunning(), false);
 });
