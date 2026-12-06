@@ -371,11 +371,8 @@ public class CoordinatorService {
     StudentOverviewRow student = attendance.studentOverview(bid).stream()
         .filter(s -> s.studentId().equals(r.studentId())).findFirst()
         .orElseThrow(() -> new IllegalArgumentException("재원 학생을 찾을 수 없습니다."));
-    if (p.requiresLinkedStudent()) {
-      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass(), true);
-    } else {
-      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
-    }
+    identities.requireAttendance(bid, student.studentId(), student.name(), r.studentRef(),
+        r.studentGrade(), r.studentClass(), p.requiresLinkedStudent());
     LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
     LocalDateTime at = r.occurredAt() == null || r.occurredAt().isBlank() ? now : LocalDateTime.parse(r.occurredAt().strip());
 
