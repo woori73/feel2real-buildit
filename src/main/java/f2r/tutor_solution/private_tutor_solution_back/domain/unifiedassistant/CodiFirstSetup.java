@@ -60,13 +60,13 @@ class CodiFirstSetup {
   record Account(String bank, String number, String holder) {}
   record Profile(String name, Account account) {}
   record Student(long id, String name, String school, int grade, Long monthlyFee, String memo, List<Long> classes) {}
-  record Details(Profile profile, List<EasyAttendanceService.ClassView> classes, List<Student> students) {}
+  record Details(Profile profile, List<EasyAttendanceService.ClassView> classes, List<Student> students, String recentImportId) {}
 
   @Transactional(readOnly = true)
   public Details details(AuthenticatedPrincipal owner) {
     String name = academies.findById(owner.codiAcademyId()).orElseThrow(CodiFirstSetup::denied).getName();
     Long bid = business(owner);
-    if (bid == null) return new Details(new Profile(name, null), List.of(), List.of());
+    if (bid == null) return new Details(new Profile(name, null), List.of(), List.of(), null);
     var b = businesses.findById(bid).orElseThrow(CodiFirstSetup::denied);
     var account = b.getBillingAccountNo() == null ? null : new Account(b.getBillingBankName(), b.getBillingAccountNo(), b.getBillingAccountHolder());
     var classList = attendance.listClasses(bid, false);
@@ -78,7 +78,10 @@ class CodiFirstSetup {
     var roster = students.findAllById(identities.enrolledIds(bid)).stream().sorted(Comparator.comparing(EasyStudent::getName))
         .map(s -> new Student(s.getStudentId(), s.getName(), s.getSchool(), s.getGrade(), s.getMonthlyFee(), s.getMemo(),
             assigned.getOrDefault(s.getStudentId(), List.of()))).toList();
-    return new Details(new Profile(name, account), classList, roster);
+    var cutoff = java.time.LocalDateTime.now(KstTime.ZONE).minusMinutes(CoordinatorService.UNDO_MINUTES);
+    var recent = jobs.findFirstByUserIdAndBusinessIdAndKindAndStatusAndUpdatedAtGreaterThanEqualOrderByUpdatedAtDesc(
+        owner.userId(), bid, "STUDENT_IMPORT", CoordJob.COMPLETED, cutoff);
+    return new Details(new Profile(name, account), classList, roster, recent.map(job -> job.getJobId()).orElse(null));
   }
 
   public void saveProfile(AuthenticatedPrincipal owner, Profile profile) {

@@ -133,6 +133,8 @@
   }
   async function refresh() {
     data = await api();
+    lastImport = data.recentImportId;
+    $('undo').hidden = !lastImport;
     $('profile').elements.name.value = data.profile.name || '';
     for (const key of ['bank','number','holder']) $('profile').elements[key].value = data.profile.account?.[key] || '';
     $('classList').replaceChildren();
@@ -223,7 +225,7 @@
   $('confirm').onclick=() => run(async () => {
     if (!draft) return;
     await api('/imports/'+draft.jobId+'/confirm','POST',{planHash:draft.planHash});
-    lastImport=draft.jobId; $('undo').hidden=false; $('rows').replaceChildren(); row();
+    $('rows').replaceChildren(); row();
     await refresh(); $('notice').textContent='새 학생을 등록했습니다. 10분 안에 되돌릴 수 있습니다.';
   });
   $('undo').onclick=() => run(async () => {

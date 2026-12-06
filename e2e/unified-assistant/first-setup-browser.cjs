@@ -37,6 +37,7 @@ const folder = process.env.SETUP_EVIDENCE;
     await filePreview();
     await expect(page.locator('#totals')).toHaveText('새 학생 0명 · 이미 등록 2명 · 확인 필요 1명');
     const info = await (await context.request.get(root+'/api/dashboard/codi-setup')).json();
+    expect(info.recentImportId).toBeTruthy();
     const cid=info.classes[0].classId, sid=info.students[0].id;
     const deletion = await context.request.delete(root+'/api/dashboard/codi-setup/classes/'+cid,{headers:{Origin:root}});
     expect(deletion.status()).toBe(409); expect(await deletion.text()).toContain('학생을 먼저 옮겨 주세요');
