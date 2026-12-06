@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DashboardAttendanceService {
@@ -30,8 +32,12 @@ public class DashboardAttendanceService {
   @org.springframework.beans.factory.annotation.Value("${buildit.unified-assistant.write-enabled:false}")
   private boolean writeEnabled;
 
+  public static final class WritesDisabled extends ResponseStatusException {
+    public WritesDisabled() { super(HttpStatus.FORBIDDEN, "학원 업무 쓰기가 비활성 상태입니다."); }
+  }
+
   private void requireWrites() {
-    if (!writeEnabled) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 업무 쓰기가 비활성 상태입니다.");
+    if (!writeEnabled) throw new WritesDisabled();
   }
 
   public record Search(Long businessId, String query) {}
@@ -39,15 +45,28 @@ public class DashboardAttendanceService {
 
   @Transactional(readOnly = true)
   public Map<String, Object> search(AuthenticatedPrincipal principal, Search request) {
-    owners.requireOwner(principal);
-    String query = request.query() == null ? "" : request.query().strip();
-    if (query.isEmpty() || query.length() > 100) throw new IllegalArgumentException("학생 이름을 100자 이내로 입력하세요.");
-    List<EasyBusinessResponse> businesses = access.allowedBusinesses(principal);
-    if (request.businessId() == null && businesses.size() > 1) {
-      return Map.of("status", "BUSINESS_REQUIRED", "businesses", businesses);
+    String stage = "OWNER";
+    try {
+      owners.requireOwner(principal);
+      String query = request.query() == null ? "" : request.query().strip();
+      if (query.isEmpty() || query.length() > 100) throw new IllegalArgumentException("학생 이름을 100자 이내로 입력하세요.");
+      stage = "ALLOWED_BUSINESSES";
+      List<EasyBusinessResponse> businesses = access.allowedBusinesses(principal);
+      if (request.businessId() == null && businesses.size() > 1) {
+        return Map.of("status", "BUSINESS_REQUIRED", "businesses", businesses);
+      }
+      stage = "SELECT_BUSINESS";
+      Long businessId = business(principal, request.businessId(), businesses);
+      stage = "STUDENT_SEARCH";
+      return coordinator.searchStudents(businessId, query, principal.requiresLinkedStudent());
+    } catch (AccessDeniedException | ResponseStatusException denial) {
+      if (principal != null && principal.codiAcademyId() != null
+          && (!(denial instanceof ResponseStatusException status) || status.getStatusCode().value() == 403)) {
+        log.warn("codi_attendance_search_denied academy={} stage={} reason={}", principal.codiAcademyId(),
+            stage, denial instanceof NoAvailableBusiness ? "NO_AVAILABLE_BUSINESS" : "FORBIDDEN");
+      }
+      throw denial;
     }
-    Long businessId = business(principal, request.businessId(), businesses);
-    return coordinator.searchStudents(businessId, query, principal.requiresLinkedStudent());
   }
 
   @Transactional
@@ -106,12 +125,16 @@ public class DashboardAttendanceService {
     }
   }
 
+  public static final class NoAvailableBusiness extends AccessDeniedException {
+    public NoAvailableBusiness() { super("연결된 사업체가 없습니다."); }
+  }
+
   private Long business(AuthenticatedPrincipal principal, Long requested, List<EasyBusinessResponse> choices) {
     if (requested != null) {
       access.requireAllowedBusiness(principal, requested);
       return requested;
     }
-    if (choices.isEmpty()) throw new AccessDeniedException("연결된 사업체가 없습니다.");
+    if (choices.isEmpty()) throw new NoAvailableBusiness();
     if (choices.size() != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "사업체를 선택해 주세요.");
     return choices.getFirst().businessId();
   }

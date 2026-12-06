@@ -13,6 +13,9 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,6 +29,38 @@ class DashboardAttendanceServiceTest {
   private final AuthenticatedPrincipal tutor = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
 
   @BeforeEach void setup() { ReflectionTestUtils.setField(service, "writeEnabled", true); }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void givenEmptyAcademyBusinesses_whenScopedAdminSearches_thenLogStageOnlyAndStopBeforeRoster(CapturedOutput output) {
+    // given
+    var admin = new AuthenticatedPrincipal(7L, "owner", "ADMIN").forCodiAcademy(12);
+    when(access.allowedBusinesses(admin)).thenReturn(List.of());
+    // when / then
+    assertThatThrownBy(() -> service.search(admin, new DashboardAttendanceService.Search(null, "private-query")))
+        .isInstanceOf(DashboardAttendanceService.NoAvailableBusiness.class);
+    assertThat(output.getAll()).contains("academy=12 stage=SELECT_BUSINESS reason=NO_AVAILABLE_BUSINESS")
+        .doesNotContain("private-query");
+    verify(owners).requireOwner(admin);
+    verifyNoInteractions(coordinator, jobs);
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void givenRevokedOwnerOrBusinessAccess_whenSearching_thenLogOnlyFailedCheck(CapturedOutput output) {
+    // given
+    var admin = new AuthenticatedPrincipal(7L, "owner", "ADMIN").forCodiAcademy(12);
+    var query = new DashboardAttendanceService.Search(null, "private-query");
+    var denied = new AccessDeniedException("private-detail");
+    doThrow(denied).doNothing().when(owners).requireOwner(admin);
+    when(access.allowedBusinesses(admin)).thenThrow(denied);
+    // when / then
+    assertThatThrownBy(() -> service.search(admin, query)).isSameAs(denied);
+    assertThatThrownBy(() -> service.search(admin, query)).isSameAs(denied);
+    assertThat(output.getAll()).contains("academy=12 stage=OWNER reason=FORBIDDEN",
+        "academy=12 stage=ALLOWED_BUSINESSES reason=FORBIDDEN").doesNotContain("private-detail", "private-query");
+    verifyNoInteractions(coordinator, jobs);
+  }
 
   @Test void givenSeveralBusinesses_whenSearchWithoutScope_thenRequireHumanSelection() {
     // given

@@ -275,15 +275,7 @@ public class CodiWorkAgent {
         try {
           outcome = execute(principal, context, token, request, call);
         } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
-          // Transient upstream failures remain retryable with the same frozen human action.
-          if (error instanceof ResponseStatusException transientError
-              && (transientError.getStatusCode().value() >= 500 || transientError.getStatusCode().value() == 429)) throw transientError;
-          // No provider exception, student query, key, cookie or unmasked roster enters logs/errors.
-          String message = error instanceof AccessDeniedException || error instanceof ResponseStatusException e && e.getStatusCode().value() == 403
-              ? "이 학원 업무에 접근할 수 없습니다. 원장·사업체 권한을 확인해 주세요."
-              : "업무 상태 또는 학생 정보가 달라졌습니다. 다시 요청해 주세요. 승인 없이 기록하지 않습니다.";
-          outcome = new Outcome(message, List.of(), null, Map.of("error", "TOOL_REJECTED"), true);
-          context.selected = null;
+          outcome = rejectedTool(context, error);
         }
         messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
         if (outcome.stop()) {
@@ -390,12 +382,37 @@ public class CodiWorkAgent {
     };
   }
 
+  private Outcome rejectedTool(Context context, RuntimeException error) {
+    if (error instanceof ResponseStatusException status
+        && (status.getStatusCode().is5xxServerError() || status.getStatusCode().value() == 429)) throw status;
+    String message;
+    if (error instanceof DashboardAttendanceService.NoAvailableBusiness) {
+      message = "이 학원에서 출결에 사용할 사업체가 없습니다. 관리자에게 학원과 사업체의 연결 상태를 확인해 달라고 해 주세요.";
+    } else if (error instanceof DashboardAttendanceService.WritesDisabled) {
+      message = "지금은 출결 기록 기능이 꺼져 있습니다. 관리자에게 사용 설정을 확인해 주세요.";
+    } else if (error instanceof AccessDeniedException
+        || error instanceof ResponseStatusException status && status.getStatusCode().value() == 403) {
+      message = "이 업무를 처리할 권한이 없습니다. 로그인한 원장 계정과 해당 사업체의 접근 권한을 확인해 주세요.";
+    } else {
+      message = "업무 상태 또는 학생 정보가 달라졌습니다. 다시 요청해 주세요. 승인 없이 기록하지 않습니다.";
+    }
+    context.selected = null;
+    return new Outcome(message, List.of(), null, Map.of("error", "TOOL_REJECTED"), true);
+  }
+
   private Answer ruleAttendance(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
     var command = c.attendanceCommand;
-    Outcome outcome = c.selected == null ? search(p, c, command.query()) : null;
-    if (c.selected != null) {
-      outcome = execute(p, c, token, request, CodiAgentModel.Part.call("rule", "f2r_attendance_mark",
-          Map.of("studentId", c.selected.id(), "eventType", command.eventType())));
+    Outcome outcome;
+    try {
+      outcome = c.selected == null ? search(p, c, command.query()) : null;
+      if (c.selected != null) {
+        outcome = execute(p, c, token, request, CodiAgentModel.Part.call("rule", "f2r_attendance_mark",
+            Map.of("studentId", c.selected.id(), "eventType", command.eventType())));
+      }
+    } catch (AccessDeniedException | ResponseStatusException error) {
+      if (error instanceof ResponseStatusException status && status.getStatusCode().value() != 403) throw error;
+      outcome = rejectedTool(c, error);
+      c.choice = null;
     }
     if (c.choice == null) c.attendanceCommand = null;
     return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), outcome.usage()));
