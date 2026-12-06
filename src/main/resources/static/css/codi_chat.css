@@ -137,3 +137,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }
 
 .codi-setup-badge { color: #215641; font-size: .82rem; white-space: nowrap; }
+
+.codi-attendance-table { width: 100%; border-collapse: collapse; margin-block: .5rem; text-align: left; }
+.codi-attendance-table :is(th, td) { padding: .35em .2em; border-bottom: 1px solid #d5dfd9; }
+.codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }

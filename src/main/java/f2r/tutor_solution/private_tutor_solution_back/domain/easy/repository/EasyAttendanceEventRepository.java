@@ -25,6 +25,10 @@ public interface EasyAttendanceEventRepository extends JpaRepository<EasyAttenda
 
   List<EasyAttendanceEvent> findAllByStudent_StudentIdOrderByOccurredAtDesc(Long studentId);
 
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  Optional<EasyAttendanceEvent> findFirstByBusiness_BusinessIdAndStudent_StudentIdAndOccurredOnAndEventTypeAndSupersededFalse(
+      Long businessId, Long studentId, LocalDate day, EasyAttendanceEvent.Type eventType);
+
   boolean existsBySourceKey(String sourceKey);
 
   List<EasyAttendanceEvent> findAllBySourceKeyIn(Collection<String> sourceKeys);

@@ -94,8 +94,43 @@
   function button(card, label, action, box) {
     const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
     element.dataset.action = action.type;
-    element.addEventListener('click', () => void send(null, { ...action, cardId: card.id }, null, box.dataset.conversation));
+    element.addEventListener('click', () => {
+      const decision = { ...action, cardId: card.id };
+      if (action.type === 'APPROVE' && card.type === 'ATTENDANCE_BATCH') {
+        decision.excluded = Array.from(box.querySelectorAll('input[data-student]:not(:checked)'), input => Number(input.dataset.student));
+      }
+      void send(null, decision, null, box.dataset.conversation);
+    });
     box.append(element);
+    return element;
+  }
+  function attendanceTable(card) {
+    const table = document.createElement('table');
+    table.className = 'codi-attendance-table';
+    table.setAttribute('aria-label', '학생별 출결');
+    const header = table.createTHead().insertRow();
+    for (const title of ['학생', '학년', '구분', '시각']) {
+      const th = document.createElement('th'); th.scope = 'col'; th.textContent = title; header.append(th);
+    }
+    const body = table.createTBody();
+    const types = { CHECK_IN: '출석', ABSENT: '결석', LATE: '지각', EARLY_LEAVE: '조퇴' };
+    for (const row of card.rows || []) {
+      const tr = body.insertRow();
+      const student = tr.insertCell();
+      if (card.status === 'review_required' && !row.recorded) {
+        const input = document.createElement('input'); input.type = 'checkbox'; input.checked = true;
+        input.dataset.student = row.studentId;
+        input.setAttribute('aria-label', row.displayName + ' 기록에 포함'); student.append(input);
+      }
+      student.append(row.displayName);
+      tr.insertCell().textContent = row.grade > 0 ? row.grade : '—';
+      tr.insertCell().textContent = types[row.eventType] + (row.recorded ? ' · 이미 기록됨' : '');
+      const time = document.createElement('time');
+      time.dateTime = row.occurredAt;
+      time.textContent = row.occurredAt.slice(5, 10).replace('-', '/') + ' ' + row.occurredAt.slice(11, 16);
+      tr.insertCell().append(time);
+    }
+    return table;
   }
   function stalePrompts(token = conversationId) {
     for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) {
@@ -110,17 +145,35 @@
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
       const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      const batch = card.type === 'ATTENDANCE_BATCH';
+      if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        button(card, ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        button(card, batch ? '모두 기록 승인' : ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
       } else {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
         box.append(receipt);
-        if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
+        if (card.undoable && batch) {
+          const select = document.createElement('select');
+          select.setAttribute('aria-label', '출결 취소 대상');
+          select.add(new Option('기록한 학생 전체', ''));
+          for (const row of card.rows) {
+            const label = row.displayName + (row.grade > 0 ? ' · ' + row.grade + '학년' : '');
+            select.add(new Option(label, String(row.studentId)));
+          }
+          box.append(select);
+          const action = { type: 'UNDO' };
+          const undo = button(card, '모두 취소', action, box);
+          select.addEventListener('change', () => {
+            if (select.value) action.choiceId = select.value;
+            else delete action.choiceId;
+            undo.textContent = select.value ? '이 학생 취소' : '모두 취소';
+          });
+        } else if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
       }
       row.append(box);
     }

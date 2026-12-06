@@ -881,6 +881,7 @@ public class CoordinatorService {
 
   Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
     LocalDateTime now = LocalDateTime.now(clock);
+    if (CodiBatchAttendance.KIND.equals(j.getKind())) throw new IllegalStateException("코디 묶음 출결 카드에서 확인해 주세요.");
     if (KIND_HIT_REPORT.equals(j.getKind())) {
       throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
     }
@@ -931,6 +932,7 @@ public class CoordinatorService {
   /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
   private void execute(AuthenticatedPrincipal p, CoordJob j, String planHash, String actor, String label, String note) {
     LocalDateTime now = LocalDateTime.now(clock);
+    if (CodiBatchAttendance.KIND.equals(j.getKind())) throw new IllegalStateException("코디 묶음 출결 카드에서 확인해 주세요.");
     if (expireIfNeeded(j, now)) throw new IllegalStateException("승인 시간(30분)이 지났습니다. 다시 요청해 주세요.");
     if (!CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) throw new IllegalStateException("이미 처리된 요청입니다.");
     if (planHash == null || !MessageDigest.isEqual(planHash.getBytes(StandardCharsets.UTF_8),
@@ -1019,8 +1021,7 @@ public class CoordinatorService {
     String occurredAt = plan.get("occurredAt").asText();
     Long classId = plan.hasNonNull("classId") ? plan.get("classId").asLong() : null;
     try {
-      var dup = attendance.activeEventOn(j.getBusinessId(), studentId, type, LocalDateTime.parse(occurredAt).toLocalDate());
-      if (dup.isPresent()) {
+      if (attendance.alreadyRecordedForApproval(j.getBusinessId(), studentId, type, LocalDateTime.parse(occurredAt).toLocalDate())) {
         j.fail(ATTENDANCE_DUPLICATE, now);
         log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, j.getError());
         return;

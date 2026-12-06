@@ -14,7 +14,7 @@ public class AssistantCommandParser {
 
   static AttendanceCommand spokenAttendance(String text) {
     var match = SPOKEN_ATTENDANCE.matcher(text.strip());
-    if (!match.matches() || match.group(1).strip().matches("(?:.*\\s)?누가")) return null;
+    if (SpokenAttendanceBatch.parse(text) != null || !match.matches() || match.group(1).strip().matches("(?:.*\\s)?누가")) return null;
     String event = switch (match.group(2)) {
       case "결석" -> "ABSENT";
       case "지각" -> "LATE";
