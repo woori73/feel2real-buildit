@@ -75,6 +75,7 @@
     if (pending) pending.abort();
     pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     $('codiAcademyName').textContent = '';
+    pose('idle');
     resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
@@ -274,7 +275,10 @@
     if (composing) { input.blur(); setTimeout(() => void send(input.value.trim()), 0); }
     else void send(input.value.trim());
   });
-  input.addEventListener('input', () => { pose(input.value ? 'input' : 'idle'); controls(); });
+  input.addEventListener('input', () => {
+    if (!pending) pose(input.value ? 'input' : 'idle');
+    controls();
+  });
   input.addEventListener('compositionstart', () => { composing = true; });
   input.addEventListener('compositionend', () => { composing = false; compositionEnded = performance.now(); });
   input.addEventListener('keydown', event => {

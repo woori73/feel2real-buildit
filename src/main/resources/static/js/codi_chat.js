@@ -16,22 +16,25 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
-  const app = $('codiChat'), avatar = $('codiAvatar'), portrait = $('codiPortrait');
+  const app = $('codiChat'), avatar = $('codiAvatar');
+  const poseImages = app.querySelectorAll('.codi-pose-image');
   const status = $('codiWorkStatus');
   const loginPath = '/?login=required&returnUrl=%2Fcodi';
   let authCheck = 0;
   function session(principal) {
     window.dispatchEvent(new CustomEvent('codi-session', { detail: principal ? { principal } : null }));
   }
-  function setPose(next) {
-    const pose = next;
+  function setPose(pose) {
+    if (avatar.dataset.pose === pose) return;
     avatar.dataset.look = 'codi';
     avatar.dataset.pose = pose;
     avatar.setAttribute('aria-label', '새싹 코디, ' + poses[pose]);
     $('codiPoseText').textContent = poses[pose];
-    const src = '/img/agents/codi/' + pose + '.webp?v=matte-2';
-    if (portrait.getAttribute('src') !== src) portrait.src = src;
-
+    const base = '/img/agents/codi/' + pose;
+    for (const picture of poseImages) {
+      picture.querySelector('source').srcset = base + '-loop.webp';
+      picture.querySelector('img').src = base + '.webp?v=matte-2';
+    }
   }
 
   function viewport() {
