@@ -198,3 +198,18 @@ test('given 후보 카드 when 원장이 맞다고 입력 then 보이는 카드 
   // then
   await expect.poll(() => state.calls.at(-1)).toMatchObject({ message: '맞다', replyToCardId: id });
 });
+
+test('given 조회 답변에 별표와 태그가 있을 때 when 표시 then 별표는 제거하고 태그는 글자로 유지', async ({ page }) => {
+  // given
+  await open(page);
+  await page.route('**/api/dashboard/codi-agent/conversation', route => route.fulfill({
+    json: { conversationId: 'f9cce18d-71cd-42c3-993a-67d3366c9ea9', cards: [],
+      message: '**김○우** 학생의 마지막 출석은 **12월 4일(금요일)**입니다. <b>등원</b>' }
+  }));
+  // when
+  await say(page, '진우 마지막으로 출석한 요일이 언제인지 확인');
+  // then
+  const bubble = page.locator('#codiWorkLog .codi-answer').last();
+  await expect(bubble).toHaveText('김○우 학생의 마지막 출석은 12월 4일(금요일)입니다. <b>등원</b>');
+  await expect(bubble.locator('b')).toHaveCount(0);
+});

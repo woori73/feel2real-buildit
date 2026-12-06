@@ -41,11 +41,22 @@ class CodiAgentTransportTest {
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(request.path("tools").size()).isEqualTo(8);
+      assertThat(request.path("tools").size()).isEqualTo(12);
       assertThat(request.at("/tools/3/name").asText()).isEqualTo("f2r_tuition_status");
       assertThat(request.at("/tools/4/name").asText()).isEqualTo("f2r_ledger_summary");
       assertThat(request.at("/tools/5/name").asText()).isEqualTo("f2r_tuition_change");
-      assertThat(request.at("/tools/7/cache_control/type").asText()).isEqualTo("ephemeral");
+      var reads = List.of("f2r_attendance_check", "f2r_student_book", "f2r_class_list", "f2r_grading_pending");
+      for (int i = 0; i < reads.size(); i++) {
+        var tool = request.path("tools").get(6 + i);
+        assertThat(tool.path("name").asText()).isEqualTo(reads.get(i));
+        assertThat(tool.at("/input_schema/properties").has("businessId")).isFalse();
+      }
+      assertThat(request.at("/tools/6/input_schema/properties/period/enum").toString())
+          .contains("TODAY", "THIS_WEEK", "RANGE", "LAST_CHECK_IN");
+      assertThat(request.at("/tools/7/input_schema/required/0").asText()).isEqualTo("studentId");
+      assertThat(request.at("/system/0/text").asText()).contains("오늘 누가 결석했어?", "민수 이번 주 출결 보여줘",
+          "출결 취소는 어떻게 해?", "결석 학생 학부모에게 뭐라고 안내하면 좋을까?", "LAST_CHECK_IN", "마크다운");
+      assertThat(request.at("/tools/11/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/3/content/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/4/content/0").has("cache_control")).isFalse();
       assertThat(request.at("/messages/1/content/0/type").asText()).isEqualTo("tool_use");

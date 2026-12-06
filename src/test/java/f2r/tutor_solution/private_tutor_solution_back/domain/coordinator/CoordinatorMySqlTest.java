@@ -13,6 +13,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStu
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAttendanceEvent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyAttendanceEventRepository;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -46,6 +49,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class CoordinatorMySqlTest {
 
   @Autowired CoordinatorService service;
+  @Autowired CodiWorkReads reads;
+  @Autowired EasyAttendanceEventRepository attendanceEvents;
+  @Autowired CoordIdentityRepository roster;
   @Autowired DashboardAttendanceService dashboard;
   @Autowired DashboardGradingService grading;
   @Autowired DashboardLedgerService ledger;
@@ -70,6 +76,33 @@ class CoordinatorMySqlTest {
   private Map<String, Object> mark(Long bid, Long sid, String requestId, String studentRef) {
     return service.requestAttendance(ADMIN, "MCP", "grant", new CoordinatorService.AttendanceRequest(
         requestId, bid, sid, "CHECK_IN", null, null, studentRef, null, null), "https://f2r.test");
+  }
+
+  @Test
+  void givenNewerCancelledAbsentAndOtherBusinessEvents_whenAskingLastAttendance_thenUseOnlyCurrentCheckInAtSelectedAcademy() {
+    // given
+    var active = businesses.findAllByActiveTrueOrderBySortOrderAsc();
+    var business = active.getFirst();
+    var other = active.get(1);
+    var student = students.findById(student("시연검증학생")).orElseThrow();
+    var day = LocalDate.of(2026, 12, 4);
+    attendanceEvents.save(EasyAttendanceEvent.builder().business(business).student(student)
+        .occurredAt(day.atTime(13, 0)).eventType(EasyAttendanceEvent.Type.CHECK_IN).build());
+    var cancelled = EasyAttendanceEvent.builder().business(business).student(student)
+        .occurredAt(day.plusDays(1).atTime(14, 0)).eventType(EasyAttendanceEvent.Type.CHECK_IN).build();
+    cancelled.supersede();
+    attendanceEvents.save(cancelled);
+    attendanceEvents.save(EasyAttendanceEvent.builder().business(business).student(student)
+        .occurredAt(day.plusDays(2).atTime(14, 0)).eventType(EasyAttendanceEvent.Type.ABSENT).build());
+    attendanceEvents.save(EasyAttendanceEvent.builder().business(other).student(student)
+        .occurredAt(day.plusDays(3).atTime(14, 0)).eventType(EasyAttendanceEvent.Type.CHECK_IN).build());
+    entityManager.flush();
+    var selected = new CoordStudentIdentity.Candidate(student.getStudentId(), "시○○○○생", null, List.of(), "test-ref");
+    // when
+    var last = reads.attendance(business.getBusinessId(), selected, Map.of("period", "LAST_CHECK_IN"), day.plusDays(4));
+    // then
+    assertThat(last.answer()).isEqualTo("시○○○○생 학생의 마지막 출석은 12월 4일(금요일)입니다.");
+    assertThat(roster.linkedNames(business.getBusinessId())).contains(student.getName());
   }
 
   @Test
@@ -113,7 +146,7 @@ class CoordinatorMySqlTest {
     Long first = student("에이전트동명이인"), second = student("에이전트동명이인");
     var model = org.mockito.Mockito.mock(CodiAgentModel.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null, null);
+    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null, null, null);
     var firstResponse = dashboard.search(ADMIN,new DashboardAttendanceService.Search(null,"에이전트동명이인"));
     // Local ADMIN sees multiple businesses: the agent must first require an explicit business choice.
     org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))

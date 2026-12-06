@@ -88,7 +88,7 @@
   }
   function bubble(question, text) {
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
-    const p = document.createElement('p'); p.textContent = text; row.append(p); log.append(row);
+    const p = document.createElement('p'); p.textContent = question ? text : text.replaceAll('**', ''); row.append(p); log.append(row);
     return row;
   }
   function button(card, label, action, box) {

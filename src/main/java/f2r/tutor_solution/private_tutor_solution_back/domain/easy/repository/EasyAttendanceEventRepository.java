@@ -4,9 +4,22 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAtt
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyAttendanceEventRepository extends JpaRepository<EasyAttendanceEvent, Long> {
+  @EntityGraph(attributePaths = "student")
+  List<EasyAttendanceEvent> findByBusiness_BusinessIdAndOccurredOnAndSupersededFalseOrderByOccurredAtDesc(
+      Long businessId, LocalDate day);
+
+  @EntityGraph(attributePaths = "student")
+  List<EasyAttendanceEvent> findByBusiness_BusinessIdAndStudent_StudentIdAndOccurredOnBetweenAndSupersededFalseOrderByOccurredAtDesc(
+      Long businessId, Long studentId, LocalDate from, LocalDate to);
+
+  Optional<EasyAttendanceEvent> findFirstByBusiness_BusinessIdAndStudent_StudentIdAndEventTypeAndSupersededFalseOrderByOccurredAtDesc(
+      Long businessId, Long studentId, EasyAttendanceEvent.Type eventType);
+
   List<EasyAttendanceEvent> findAllByStudent_StudentIdInAndOccurredOnBetweenOrderByOccurredAtAsc(
       Collection<Long> studentIds, LocalDate from, LocalDate to);
 

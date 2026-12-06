@@ -289,6 +289,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticePreviewTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiNoticeCompositionTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiGeneralConversationTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReadsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"

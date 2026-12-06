@@ -52,6 +52,13 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
 
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT s.name FROM easy_students s JOIN links l ON l.student_id=s.student_id WHERE l.business_id=:bid
+      """, nativeQuery = true)
+  List<String> linkedNames(@Param("bid") long businessId);
+
   interface SetupCounts {
     long getEnrolled();
     long getUnassigned();
