@@ -27,7 +27,7 @@
 | 부품 | 위치 | 상태 |
 |---|---|---|
 | 학원 업무 화면(말·사진·카드 승인) | `templates/codi_chat.html` + `static/js/codi_work_agent.js` | **연결된 주소 없음**(`/codi`가 `codi_start`로 바뀜) |
-| 업무 도구 루프 | `CodiWorkAgent` (`POST /api/dashboard/codi-agent/conversation`, JSON·사진 multipart) | 있음. 도구: 학생 찾기, 출결 초안, 안내문 초안, 수납·손익 보기, 수납 초안, 확정·되돌리기, 사진 채점 |
+| 업무 도구 루프 | `CodiWorkAgent` (`POST /api/dashboard/codi-agent/conversation`, JSON·사진 multipart) | 있음. 도구: 학생 찾기, 출결 이력·마지막 출석일, 학생부 요약, 반·학생 배정 조회, 채점 대기 목록, 출결 초안, 안내문 초안, 수납·손익 보기, 수납 초안, 확정·되돌리기, 사진 채점 |
 | 모델 연결 자리 | `CodiAgentModel`(대화+도구), `CodiGradingVision.Model`(사진) | 구현은 Claude(`ClaudeCodiChatEngine`)뿐, 전역 OFF(`anthropic.enabled:false`) |
 | Muse Spark 도구 호출 | `newstart/llm/MuseSparkToolsService` (OpenAI 호환 `tools`) | 운영 사용 중(지피지기). 코디 도구 목록과는 별개 |
 | Muse Spark 사진 | `app.newstart.vision` (`META_VISION_*`) | 운영 사용 중(채무 이미지 추출, 12.2초) |

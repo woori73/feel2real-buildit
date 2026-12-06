@@ -20,7 +20,8 @@ class CodiWorkAgentTest {
   AssistantModelBudget budget = mock(AssistantModelBudget.class);
   AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
   DashboardLedgerService ledger = mock(DashboardLedgerService.class);
-  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger);
+  CodiWorkReads reads = mock(CodiWorkReads.class);
+  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger, reads);
   @BeforeEach void givenOwnerAndModelBudget() {
     when(notices.ownerAcademyId(any())).thenReturn(3L);
     when(budget.tryAcquire(any())).thenReturn(true);
@@ -44,6 +45,89 @@ class CodiWorkAgentTest {
         call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
     return agent.send(owner, message(null,"민수 결석"));
   }
+  @Test void givenTwoStudentsNamedJinwoo_whenAskingLastAttendance_thenWaitForChoiceAndReadOnlyThatStudent() {
+    // given
+    var scoped = owner.forCodiAcademy(12);
+    when(attendance.search(eq(scoped), any())).thenReturn(Map.of("businessId", 8L,
+        "matches", List.of(student(45, "김○우", 2), student(46, "김○우", 3))));
+    var args = Map.<String, Object>of("studentId", 46L, "period", "LAST_CHECK_IN");
+    var answer = "김○우 학생의 마지막 출석은 12월 4일(금요일)입니다.";
+    when(reads.read(scoped, 8L, "f2r_attendance_check", 46L, "signed-46", args))
+        .thenReturn(new CodiWorkReads.Result(Map.of("answer", answer), answer));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "진우")),
+        call("f2r_attendance_check", args));
+    // when
+    var first = agent.sendInAcademy(owner, 12, message(null, "진우 마지막으로 출석한 요일이 언제인지 확인"), null);
+    verifyNoInteractions(reads);
+    var choice = first.cards().getFirst();
+    var result = agent.sendInAcademy(owner, 12, action(first.conversationId(), "SELECT_STUDENT", choice.id(),
+        choice.choices().getLast().id()), null);
+    // then
+    assertThat(choice.type()).isEqualTo("SELECT_STUDENT");
+    assertThat(result.message()).isEqualTo(answer);
+    assertThat(result.cards()).isEmpty();
+    verify(reads).read(scoped, 8L, "f2r_attendance_check", 46L, "signed-46", args);
+    verify(attendance, never()).preview(any(), any());
+    verify(attendance, never()).confirm(any(), any());
+  }
+
+  @Test void givenOneStudent_whenAskingThisWeeksHistory_thenSearchReadAndAnswerWithoutApproval() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "matches", List.of(student(46,"김○수",2))));
+    var args = Map.<String, Object>of("studentId", 46L, "period", "THIS_WEEK");
+    var events = Map.<String, Object>of("events", List.of(Map.of("date", "2026-12-04", "label", "등원")));
+    when(reads.read(owner.forCodiAcademy(12), 8L, "f2r_attendance_check", 46L, "signed-46", args))
+        .thenReturn(new CodiWorkReads.Result(events, null));
+    String answer = "김○수 학생은 12월 4일에 등원했어요.";
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "민수")),
+        call("f2r_attendance_check", args), List.of(CodiAgentModel.Part.text(answer)));
+    // when
+    var result = agent.sendInAcademy(owner, 12, message(null, "민수 이번 주 출결 보여줘"), null);
+    // then
+    assertThat(result.message()).isEqualTo(answer);
+    assertThat(result.cards()).isEmpty();
+    verify(attendance, never()).preview(any(), any());
+  }
+
+  @Test void givenSpokenQuestionWithoutPunctuation_whenAskingWhoWasAbsent_thenReadTodayWithoutCreatingDraft() {
+    // given
+    var scoped = owner.forCodiAcademy(12);
+    var business = new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L,"test","시험 학원");
+    when(ledger.businesses(scoped, 12L)).thenReturn(List.of(business));
+    var args = Map.<String, Object>of("period", "TODAY", "eventType", "ABSENT");
+    when(reads.read(scoped, 8L, "f2r_attendance_check", null, null, args))
+        .thenReturn(new CodiWorkReads.Result(Map.of("total", 0, "events", List.of()), null));
+    String answer = "오늘 결석으로 기록된 학생은 없어요.";
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_attendance_check", args),
+        List.of(CodiAgentModel.Part.text(answer)));
+    // when
+    var result = agent.sendInAcademy(owner, 12, message(null, "오늘 누가 결석했어"), null);
+    // then
+    assertThat(result.message()).isEqualTo(answer);
+    verifyNoInteractions(attendance);
+  }
+
+  @Test void givenAdviceQuestions_whenExplainingUndoAndParentNotice_thenReplyWithoutSavingOrSending() {
+    // given
+    var questions = Map.of("출결 취소는 어떻게 해?", "승인한 출결 카드에서 10분 내 출결 취소를 누르세요.",
+        "결석 학생 학부모에게 뭐라고 안내하면 좋을까?", "오늘 수업에서 뵙지 못해 연락드려요. 학생은 괜찮은가요?");
+    for (var row : questions.entrySet()) {
+      when(model.workReply(anyList(), anyInt(), any())).thenReturn(List.of(CodiAgentModel.Part.text(row.getValue())));
+      // when / then
+      assertThat(agent.sendInAcademy(owner, 12, message(null, row.getKey()), null).message()).isEqualTo(row.getValue());
+    }
+    verifyNoInteractions(reads, attendance);
+    verify(notices, never()).saveForAcademy(any(), any(), any(), any());
+  }
+
+  @Test void givenModelGuessesStudentId_whenReadingBook_thenNeverFetchThatStudent() {
+    // given
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_book", Map.of("studentId", 46L)));
+    // when / then
+    assertThat(agent.sendInAcademy(owner, 12, message(null,"학생부 보여줘"), null).cards()).isEmpty();
+    verifyNoInteractions(reads);
+  }
+
   @Test void givenPendingRuleAttendance_whenReopeningSameAcademy_thenRestoreSameApprovableCardOnlyForOwner() {
     // given
     when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "시○", 0))));
@@ -626,7 +710,7 @@ class CodiWorkAgentTest {
     // when
     var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
     // then
-    assertThat(CodiAgentPrompt.SYSTEM).contains("학원 업무와 무관한 요청에는 도구를 호출하지 말고");
+    assertThat(CodiAgentPrompt.SYSTEM).contains("학원과 전혀 무관한 요청에만 도구를 호출하지 말고");
     assertThat(reply.message()).endsWith("학원 업무만 도와드려요.");
     assertThat(reply.cards()).isEmpty();
     verify(model).workReply(anyList(), anyInt(), isNull());

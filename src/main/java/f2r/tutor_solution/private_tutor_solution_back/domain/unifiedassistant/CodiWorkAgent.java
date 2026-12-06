@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardGradingService;
@@ -56,16 +57,18 @@ public class CodiWorkAgent {
   private final DashboardGradingService grading;
   private final CodiGradingVision.Model vision;
   private final DashboardLedgerService ledger;
+  private final CodiWorkReads reads;
   private final Map<Context, PendingGrading> pendingPhotos = new LinkedHashMap<>();
   private final Map<UUID, Context> contexts = new LinkedHashMap<>();
 
   public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
       CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision,
-      DashboardLedgerService ledger) {
+      DashboardLedgerService ledger, CodiWorkReads reads) {
     this.notices = notices; this.attendance = attendance; this.model = model; this.budget = budget;
     this.grading = grading;
     this.vision = vision;
     this.ledger = ledger;
+    this.reads = reads;
   }
   private static final class Context {
     final Scope scope;
@@ -330,7 +333,7 @@ public class CodiWorkAgent {
           if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
           String message = UNVERIFIED_COMPLETION.matcher(text).find()
               ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
-              : "공식 기록 변경 없음\n" + text;
+              : text;
           messages.add(CodiAgentModel.Turn.text("assistant", message));
           return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
         }
@@ -380,6 +383,23 @@ public class CodiWorkAgent {
     Map<String, Object> args = call.input();
     return switch (call.name()) {
       case "f2r_student_search" -> search(p, c, field(args, "query", 100));
+      case "f2r_attendance_check", "f2r_student_book", "f2r_class_list", "f2r_grading_pending" -> {
+        if (c.scope.academy() == null) throw new AccessDeniedException("학원 연결을 확인해 주세요.");
+        var scoped = p.forCodiAcademy(c.scope.academy());
+        Long studentId = args.containsKey("studentId") ? number(args.get("studentId")) : null;
+        if (c.choice != null || (studentId != null && (c.selected == null || c.selected.id() != studentId))) {
+          throw conflict("학생 후보를 먼저 직접 선택해 주세요.");
+        }
+        if (c.business == null) {
+          var choices = ledger.businesses(scoped, c.scope.academy());
+          if (choices.isEmpty()) throw new AccessDeniedException("연결된 사업체가 없습니다.");
+          if (choices.size() > 1) yield chooseBusiness(c, choices);
+          c.business = choices.getFirst().businessId();
+        }
+        var result = reads.read(scoped, c.business, call.name(), studentId,
+            studentId == null ? null : c.selected.ref(), args);
+        yield new Outcome(result.answer(), List.of(), null, result.data(), result.answer() != null);
+      }
       case "f2r_attendance_mark" -> {
         long id = number(args.get("studentId"));
         if (c.choice != null || c.selected == null || c.selected.id() != id || c.business == null) {
