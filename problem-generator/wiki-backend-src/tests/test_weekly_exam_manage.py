@@ -131,15 +131,25 @@ class WeeklyExamManageTest(unittest.TestCase):
         md = weekly_exam.view_artifact(saved['id'], 'production-verification').body.decode()
         self.assertIn('v2', md)
 
-    def test_final_replace_is_rejected(self):
+    def test_full_replacement_of_final_preserves_original_and_versions_files(self):
+        # given
         saved = weekly_exam.register_draft(self.payload(), actor='mcp-agent')
-        weekly_exam.transition_weekly_exam(
-            saved['id'], weekly_exam.TransitionRequest(action='finalize'), None)
-        with self.assertRaises(HTTPException) as denied:
-            weekly_exam.replace_weekly_exam_artifacts(saved['id'], self.update_payload())
-        self.assertEqual(409, denied.exception.status_code)
-        body = weekly_exam.view_artifact(saved['id'], 'student-paper').body.decode()
-        self.assertIn('Q1</p>', body)
+        exam_id = saved['id']
+        weekly_exam.transition_weekly_exam(exam_id, weekly_exam.TransitionRequest(action='finalize'), None)
+        original = self.hashes(exam_id)
+        snapshot = weekly_exam.view_context_snapshot(exam_id)['contextHash']
+
+        # when
+        update = self.update_payload()
+        revised = weekly_exam.replace_weekly_exam_artifacts(exam_id, update)
+
+        # then
+        self.assertNotEqual(exam_id, revised['id'])
+        self.assertEqual(saved['version'] + 1, revised['version'])
+        self.assertEqual(original, self.hashes(exam_id))
+        self.assertEqual(snapshot, weekly_exam.view_context_snapshot(revised['id'])['contextHash'])
+        expected = (_sha(update.studentPaper), _sha(update.answerExplanation), _sha(update.productionVerification))
+        self.assertEqual(expected, self.hashes(revised['id']))
 
     def test_replace_with_unknown_source_ref_is_rejected_without_change(self):
         saved = weekly_exam.register_draft(self.payload(), actor='mcp-agent')
@@ -193,15 +203,25 @@ class WeeklyExamManageTest(unittest.TestCase):
         self.assertEqual(400, bad.exception.status_code)
         self.assertEqual(before, self.hashes(saved['id']))
 
-    def test_final_partial_replace_is_rejected(self):
+    def test_partial_replacement_of_final_preserves_original_and_versions_files(self):
+        # given
         saved = weekly_exam.register_draft(self.payload(), actor='mcp-agent')
-        weekly_exam.transition_weekly_exam(
-            saved['id'], weekly_exam.TransitionRequest(action='finalize'), None)
-        with self.assertRaises(HTTPException) as denied:
-            weekly_exam.replace_weekly_exam_artifacts(
-                saved['id'], weekly_exam.WeeklyExamArtifactsUpdate(
-                    studentPaper='<h1>문제지</h1><p>Q1 v2</p>'))
-        self.assertEqual(409, denied.exception.status_code)
+        exam_id = saved['id']
+        weekly_exam.transition_weekly_exam(exam_id, weekly_exam.TransitionRequest(action='finalize'), None)
+        original = self.hashes(exam_id)
+        snapshot = weekly_exam.view_context_snapshot(exam_id)['contextHash']
+
+        # when
+        update = weekly_exam.WeeklyExamArtifactsUpdate(studentPaper='<p>새 문제</p>')
+        revised = weekly_exam.replace_weekly_exam_artifacts(exam_id, update)
+
+        # then
+        self.assertNotEqual(exam_id, revised['id'])
+        self.assertEqual(saved['version'] + 1, revised['version'])
+        self.assertEqual(original, self.hashes(exam_id))
+        self.assertEqual(snapshot, weekly_exam.view_context_snapshot(revised['id'])['contextHash'])
+        expected = (_sha('<p>새 문제</p>'), *original[1:])
+        self.assertEqual(expected, self.hashes(revised['id']))
 
     def test_view_artifact_is_no_store(self):
         saved = weekly_exam.register_draft(self.payload(), actor='mcp-agent')
