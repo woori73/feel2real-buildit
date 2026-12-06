@@ -108,6 +108,7 @@ public class McpGateway {
       Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
       Map.entry("f2r_pc_task_upload_begin", "문제제작 — 결과 파일 올리기"),
       Map.entry("f2r_pc_task_stage", "문제제작 — 단계 보고"),
+      Map.entry("f2r_exam_typeset", "시험지 서버 조판"),
       Map.entry("f2r_pc_task_exam_submit", "문제제작 — 디지털 시험 묶음 제출"),
       Map.entry("f2r_pc_task_exam_read", "문제제작 — 시험 묶음 읽기(검수)"),
       Map.entry("f2r_pc_task_review", "문제제작 — 검수 결과 남기기"),
@@ -135,7 +136,7 @@ public class McpGateway {
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
-  static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
+  static final Set<String> COORD_TOOLS = Set.of("f2r_exam_typeset", "f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
@@ -149,13 +150,13 @@ public class McpGateway {
       "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list");
 
   // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
-  static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
+  static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_exam_typeset", "f2r_student_search", "f2r_attendance_check",
       "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
 
-  static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
+  static final Set<String> ONBOARDING_COORD_TOOLS = Set.of("f2r_exam_typeset",
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
@@ -207,6 +208,9 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryExamPublisher> examPublisher;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryExamTypesetter> typesetter;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordFactoryService> factory;
@@ -873,14 +877,20 @@ public class McpGateway {
         "(제작 세션용) 공정 단계 보고 — 원장님 제작 현황판에 보입니다. stage: SCOPE(기출 분석을 마치고 시험범위 자료로)·DRAFT(문항 제작 시작)·"
             + "REVIEW(제작을 마쳐 검수를 맡김, FIX를 고친 뒤 다시 맡길 때도). note(한 줄 메모). 처리 중 작업만, 작업 상태는 바뀌지 않습니다.",
         Map.of("jobId", string(), "stage", string(), "note", string()), List.of("jobId", "stage")));
+    out.add(writeTool("f2r_exam_typeset",
+        "최신 제출 묶음으로 문제지와 정답·해설 파일을 만듭니다. 원장은 jobId만, 제작자는 claim의 upload_session도 넣으세요.",
+        Map.of("jobId", string(), "upload_session", string(), "layout", Map.of("type","object",
+            "properties",Map.of("school",string(),"grade",string(),"subject",string(),"examName",string()),
+            "additionalProperties",false)), List.of("jobId")));
     out.add(writeTool("f2r_pc_task_exam_submit",
         "(제작 세션용) 학생 풀이 페이지에 디지털 모의고사로 올릴 시험 묶음을 냅니다 — 내신(영어)·국어·수학·사회·과학 작업만."
             + " exam{examCode(TP-NAESIN-<학교>-…-R01 / 국어 TP-NAESIN-KOR- / 수학 TP-NAESIN-MATH- / 사회 TP-NAESIN-SOC- / 과학 TP-NAESIN-SCI-),"
             + " title, subtitle(시험 범위 쪽수 구간·문항 수·만점), timeLimitSec, questions[{no, taskType NAESIN_MC5|NAESIN_MC5_MULTI,"
-            + " prompt, bodyText, choices(5개), answerKey A~E(모두 고르기는 B,D), points, explanation(첫 줄 「정답 ③ · 유형 (배점)」)}]}."
+            + " prompt, commonPassage(공통지문 첫 문항), answerLines(0~100), bodyText, choices(5개), answerKey A~E(모두 고르기는 B,D), points, explanation(첫 줄 「정답 ③ · 유형 (배점)」)}]}."
+            + " 인쇄 서술형은 taskType=WRITTEN, choices=[], answerKey=모범 답입니다. 학원 작업 제작자는 claim의 upload_session을 넣으세요."
             + " 그림은 사이트에 이미 있는 [[img:/naesin/….webp]]만. 검수를 맡기기 전에 내고, 다시 내면 검수를 다시 받아야 게시됩니다."
             + " 게시는 원장님이 제작 현황판에서 승인할 때 서버가 합니다.",
-        Map.of("jobId", string(), "exam", Map.of("type", "object")), List.of("jobId", "exam")));
+        Map.of("jobId", string(), "upload_session", string(), "exam", Map.of("type", "object")), List.of("jobId", "exam")));
     out.add(tool("f2r_pc_task_exam_read",
         "(검수 세션용) 제작 세션이 낸 시험 묶음 전체(문항·정답·해설)와 packageHash. 검수할 때 결과물과 이 묶음이 같은지, 정답을 직접 풀어 맞는지 대조하세요.",
         Map.of("jobId", string()), List.of("jobId")));
@@ -1309,7 +1319,10 @@ public class McpGateway {
           }
           case "f2r_pc_task_brief" -> pcTasks.getObject().brief(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_stage" -> pcTasks.getObject().stage(identity.principal(), text(args, "jobId"), args);
-          case "f2r_pc_task_exam_submit" -> examPublisher.getObject().submit(identity.principal(), text(args, "jobId"), args);
+          case "f2r_exam_typeset" -> typesetter.getObject().typeset(identity.principal(),identity.grantId(),args);
+          case "f2r_pc_task_exam_submit" -> args.hasNonNull("upload_session")
+              ? examPublisher.getObject().submitClaimed(identity.principal(), text(args,"jobId"), args, identity.grantId())
+              : examPublisher.getObject().submit(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_exam_read" -> examPublisher.getObject().read(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_review" -> pcTasks.getObject().review(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_finish" -> pcTasks.getObject().finish(identity.principal(), text(args, "jobId"), args);

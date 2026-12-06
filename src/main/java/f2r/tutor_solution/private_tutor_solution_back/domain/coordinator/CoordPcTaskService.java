@@ -350,7 +350,7 @@ public class CoordPcTaskService {
     s.append("1. briefMarkdown을 끝까지 읽는다. 함께 받은 briefHash는 3번에 그대로 넣는다.\n");
     s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
         : "지시서의 「기출 자료 위치」·「시험범위 자료 위치」에 적힌 자료를 읽고")
-        .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
+        .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 조판 PDF의 로고·문항 갈라짐도 확인한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
     for (String c : REVIEW_CHECKS) s.append("   - ").append(c).append(": ").append(CHECK_LABEL.get(c)).append("\n");
     s.append("   정답은 가리고 직접 풀어 확인한다. 시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
     s.append("   기출 형식과 새로 쓰기의 경계: ").append(STEM_RULE).append("\n");
@@ -618,7 +618,7 @@ public class CoordPcTaskService {
           .append("② 같은 내용을 묻는 중복 문항이 없는지 ③ 정답표·해설의 번호·부호(㉠·ⓐ 등)가 문항과 일치하는지 ")
           .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 ")
           .append("⑥ 선지·지문 문장을 기출과 한 줄씩 대조(").append(STEM_RULE).append(") 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
-      s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
+      s.append(step++).append(". 제출 가능한 시험 묶음은 먼저 f2r_pc_task_exam_submit → f2r_exam_typeset으로 조판하고 PDF 링크를 검수자에게 준다. 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
           .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
           .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
           .append("하위 에이전트를 쓸 수 없는 환경이면 터미널에서 claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\"처럼 새 세션으로 자동 실행한다. 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
@@ -658,10 +658,10 @@ public class CoordPcTaskService {
     } else {
       s.append("   디지털 모의고사 탑재는 원장님이 따로 지시할 때만 한다.\n");
     }
-    s.append(step++).append(". 완성 파일(문제지·정답 해설 PDF, 필요하면 HTML·HWPX)을 ")
-        .append("f2r_pc_task_upload_begin(jobId, filename, label, upload_session=claim 응답값)으로 파일마다 티켓을 받아 ")
-        .append("curl --data-binary로 F2R에 올린다. 받은 url을 다음 단계의 downloads에 넣는다. ")
-        .append("셸이 없으면 올리기를 건너뛰고 완료 보고에 그 사유를 적는다.\n");
+    s.append(step++).append(". 시험 묶음은 f2r_pc_task_exam_submit → f2r_exam_typeset 순서로 서버에서 조판한다. ")
+        .append("검수받은 묶음은 다시 제출하지 말고 f2r_exam_typeset으로 기존 링크를 받는다. 제작자는 claim의 upload_session을 넣는다. 셸이 있어도 같은 방식을 쓴다. ")
+        .append("검수 세션은 PDF에서 F2R 로고와 문항 갈라짐을 확인한다. 받은 링크를 다음 단계 downloads에 넣는다. ")
+        .append("시험 묶음을 지원하지 않는 작업의 PDF·HWPX나 별도 HTML·ZIP 파일은 f2r_pc_task_upload_begin → curl로 올린다.\n");
     s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목,"
         + " downloads=[{label, url}] — 완성 PDF·HWPX의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
         .append(" 못 하면 outcome=FAILED와 이유.\n");
@@ -805,7 +805,7 @@ public class CoordPcTaskService {
         + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'";
   }
 
-  private CoordJob own(AuthenticatedPrincipal p, String jobId) {
+  CoordJob own(AuthenticatedPrincipal p, String jobId) {
     CoordinatorService.requireAdmin(p);
     CoordJob j = findTask(jobId);
     requireWorkerOwns(p, j);

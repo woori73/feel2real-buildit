@@ -463,6 +463,9 @@ class CoordPcTaskServiceTest {
         .contains("게시는 원장님이 따로 승인").doesNotContain("원장님 동의 후 내신 Wiki 저장");
     assertThat(w.indexOf("AUTO-REVIEW-1")).isLessThan(w.indexOf("묻지 않고 바로 내신 Wiki에 저장"));
     assertThat(w).contains("f2r_pc_task_upload_begin", "f2r_pc_task_finish");
+    assertThat(w).contains("f2r_pc_task_exam_submit → f2r_exam_typeset");
+    assertThat(w.indexOf("f2r_exam_typeset")).isLessThan(w.indexOf("f2r_pc_task_finish"));
+    assertThat(w).contains("PDF 링크를 검수자에게");
     assertThat(w.indexOf("save_generated_test")).isLessThan(w.indexOf("f2r_pc_task_upload_begin"));
     assertThat(w.indexOf("f2r_pc_task_upload_begin")).isLessThan(w.indexOf("f2r_pc_task_finish"));
   }

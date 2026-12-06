@@ -5987,3 +5987,9 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+
+### 제작 시험 서버 조판
+
+`f2r_exam_typeset {jobId, layout?, upload_session?}`은 최신 제출 묶음을 읽고 검사한 뒤 문제지 PDF, 정답·해설 PDF, 문제지 HWPX의 F2R 링크를 반환한다. 같은 작업·묶음 해시는 처음 확정한 머리글과 파일을 재사용한다. 선택 머리글은 `{school, grade, subject, examName}`이며 시험명 기본값은 묶음 제목이다. 자기 학원 원장은 jobId로, 작업을 가져간 제작자는 claim에서 받은 upload_session으로 호출한다. 권한 범위는 coord:draft다.
+
+`f2r_pc_task_exam_submit`의 문항은 `commonPassage`(공통 지문 첫 문항에만), `answerLines`(0~100, 기본 0)를 받는다. 인쇄 전용 서술형은 `taskType=WRITTEN`, 빈 choices와 모범 답 answerKey로 제출한다. 제작자가 학원 요청을 처리할 때는 submit에도 upload_session을 넣는다. 응답은 성공 시 `{ok:true, downloads:[{label,url}], warnings:[]}`, 검사 실패 시 `{ok:false, problems:[...]}`다. 큰 문항과 대체 글자는 경고로 전달한다. 링크는 기존 다운로드 권한을 따르며 검수 후 finish의 downloads에 넣는다.

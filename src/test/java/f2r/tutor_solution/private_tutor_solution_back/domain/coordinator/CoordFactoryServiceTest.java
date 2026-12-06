@@ -79,7 +79,7 @@ class CoordFactoryServiceTest {
     });
     var questions = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository.class);
     when(questions.saveAll(any())).thenAnswer(i -> { i.<Iterable<f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpQuestion>>getArgument(0).forEach(questionStore::add); return List.of(); });
-    publisher = new FactoryExamPublisher(jobs, events, packages, exams, questions, "/naesin/singu-m2-2026-2/r01/q01.webp"::equals, clock, mock(ExamVersions.class));
+    publisher = new FactoryExamPublisher(jobs, events, packages, exams, questions, "/naesin/singu-m2-2026-2/r01/q01.webp"::equals, clock, mock(ExamVersions.class), pcTasks);
     uploader = mock(FactoryExamUploader.class);
     service = new CoordFactoryService(pcTasks, jobs, events, publisher, uploader, clock);
   }

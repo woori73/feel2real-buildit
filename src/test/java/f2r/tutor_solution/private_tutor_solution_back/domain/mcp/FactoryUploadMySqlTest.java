@@ -206,6 +206,50 @@ class FactoryUploadMySqlTest {
     assertThat(result.path("content").path(0).path("text").asText()).isEqualTo("too_many_pending_upload_tickets");
   }
 
+  @Test
+  void givenClaimedAcademyTestJob_whenWorkerTypesetsAndOwnerRetries_thenThreeDownloadableFilesAndOneBundle() throws Exception {
+    // given: isolated test job, original questions, no student account or real exam.
+    String job = request(worker);
+    String session = claim(job).path("upload_session").asText();
+    var owner = account(Role.TUTOR);
+    long academyId = academy(owner);
+    em.flush();
+    jdbc.update("UPDATE coord_jobs SET user_id=?, plan_json=JSON_SET(plan_json,'$.academyId',?) WHERE job_id=?",
+        owner.userId(),academyId,job);
+    em.clear();
+    var args = JSON.createObjectNode().put("jobId",job).put("upload_session",session);
+    var exam = args.putObject("exam").put("title","테스트 작업").put("examCode","TP-NAESIN-TEST46-R01");
+    exam.putArray("questions").addObject().put("no",1).put("taskType","WRITTEN").put("prompt","새 문장을 지으세요.")
+        .put("commonPassage","[1] 창작 지문").put("answerLines",3).put("answerKey","창작 답").put("points",3)
+        .put("explanation","정답 창작 답");
+    gateway.execute(connection,"f2r_pc_task_exam_submit",args);
+    args.remove("exam");
+
+    // when: the academy requests the same hash through a new persistence context.
+    var result = JSON.valueToTree(gateway.execute(connection,"f2r_exam_typeset",args));
+    assertThat(result.path("ok").asBoolean()).as(result.toString()).isTrue();
+    em.flush();
+    em.clear();
+    var selector = JSON.createObjectNode().put("jobId",job);
+    var retry = JSON.valueToTree(gateway.execute(connect(owner),"f2r_exam_typeset",selector));
+
+    // then: owner, reviewer and finishing worker use the very same authorized downloads.
+    assertThat(retry).isEqualTo(result);
+    var links = result.path("downloads");
+    assertThat(links.size()).isEqualTo(3);
+    assertThat(JSON.valueToTree(gateway.execute(connection,"f2r_pc_task_exam_read",selector)).path("downloads")).isEqualTo(links);
+    for (var link : links) {
+      var path = java.net.URI.create(link.path("url").asText()).getPath();
+      mvc.perform(get(path).cookie(cookie(owner))).andExpect(status().isOk());
+    }
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coord_job_files WHERE job_id=?",Integer.class,job)).isEqualTo(3);
+    var otherTutor = account(Role.TUTOR);
+    academy(otherTutor);
+    var other = connect(otherTutor);
+    assertThatThrownBy(() -> gateway.execute(other,"f2r_exam_typeset",selector))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
   private HttpHeaders uploadHeaders(String ticket) {
     var headers = new HttpHeaders();
     headers.set(FactoryUploadController.TICKET_HEADER, ticket);
@@ -254,7 +298,15 @@ class FactoryUploadMySqlTest {
   }
 
   private McpOAuth.Identity connect(AuthenticatedPrincipal p) {
-    return oauth.authenticate(issueBearer(p));
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(p,null));
+    org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+    try {
+      return oauth.authenticate(issueBearer(p));
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+    }
   }
 
   private String issueBearer(AuthenticatedPrincipal p) {
