@@ -132,6 +132,11 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim())) return;
     if (failed?.request.action && !retry) return;
+    if (window.codiChatPrivacy.hasMobileNumber(message)) {
+      input.value = '';
+      status.textContent = window.codiChatPrivacy.notice;
+      pose('result'); controls(); return;
+    }
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {
@@ -161,8 +166,12 @@
       if (auth(response)) return;
       if (!response.ok) {
         if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
-          const denial = response.status === 403 ? await response.json().catch(() => null) : null;
+          const denial = [400, 403].includes(response.status) ? await response.json().catch(() => null) : null;
           if (pending !== controller || principal !== owner) return;
+          if (denial?.message === window.codiChatPrivacy.notice) {
+            status.textContent = window.codiChatPrivacy.notice;
+            pose('result'); return;
+          }
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400

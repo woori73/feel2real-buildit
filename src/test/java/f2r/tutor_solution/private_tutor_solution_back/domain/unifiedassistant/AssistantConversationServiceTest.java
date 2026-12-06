@@ -15,6 +15,18 @@ class AssistantConversationServiceTest {
   final AssistantConversationService chat=new AssistantConversationService(service,intents,new AssistantMaterialAnalyzer(intents));
   final AuthenticatedPrincipal p=new AuthenticatedPrincipal(1L,"owner","TUTOR");
   final AssistantDraft draft=new AssistantDraft(1L,"TUTOR",7L,null,"STUDENT_CREATE","{}","{}","snapshot");
+  @Test void givenPhoneInDashboardWorkChat_whenSent_thenStopBeforeIntentAnalysisAndDraft() {
+    // given
+    var analyzer = mock(AssistantIntentAnalyzer.class);
+    var guarded = new AssistantConversationService(service, analyzer, mock(AssistantMaterialAnalyzer.class));
+    // when / then
+    assertThatThrownBy(() -> guarded.send(p, 7L, 1L, "번호 010.0000.1234"))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getReason()).isEqualTo(CodiChatPrivacy.NOTICE));
+    verifyNoInteractions(analyzer);
+    verify(service).actor(p);
+    verifyNoMoreInteractions(service);
+  }
+
   @Test void givenCompleteInstruction_whenSent_thenCreatesDraftWithoutExecuting() {
     when(service.draft(eq(p),eq(7L),eq(1L),eq("STUDENT_CREATE"),any())).thenReturn(draft);
     var r=chat.send(p,7L,1L,"학생 하늘 등록, 학년: 중2");

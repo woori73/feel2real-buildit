@@ -26,6 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId) {}
   public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
+    // Spring MVC can format request bodies for diagnostics before the privacy check runs.
+    @Override public String toString() { return "CodiWorkAgent.Request"; }
     public Request(UUID requestId, UUID conversationId, String message, Action action) {
       this(requestId, conversationId, message, action, null);
     }
@@ -179,6 +181,7 @@ public class CodiWorkAgent {
   private Answer sendWithScope(AuthenticatedPrincipal principal, Long academy, Request request, CodiGradingPhotos photos) {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
+    CodiChatPrivacy.rejectMobileNumber(request.message());
     if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
         || AssistantIntentAnalyzer.containsContact(request.message())
         || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");

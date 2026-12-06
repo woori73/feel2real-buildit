@@ -309,6 +309,10 @@
     setBusy(true);
     const general = opts.mode === 'general';
     const log = $(general ? 'codiGeneralLog' : 'uaDrafts');
+    if (window.codiChatPrivacy.hasMobileNumber(message)) {
+      bubble('assistant', window.codiChatPrivacy.notice, log);
+      activity('result'); setBusy(false); return true;
+    }
     if (!opts.silent) bubble('user', message, log);
     try {
       let payload;

@@ -167,8 +167,6 @@ class AgentDashboardBrowserQaMySqlTest {
       clickChoice(driver, "건너뛰기");
       wait.until(d -> lastBubble(driver).contains("학부모 이름"));
       clickChoice(driver, "건너뛰기");
-      wait.until(d -> lastBubble(driver).contains("학부모 연락처"));
-      clickChoice(driver, "건너뛰기");
       wait.until(d -> lastBubble(driver).contains("이름: 최유나"));
       clickChoice(driver, "초안 만들기");
       wait.until(d -> "1건".equals(text(driver, "statusPending")));
@@ -177,6 +175,7 @@ class AgentDashboardBrowserQaMySqlTest {
       assertThat(input.getValue().path("name").asText()).isEqualTo("최유나");
       assertThat(input.getValue().path("grade").asText()).isEqualTo("중2");
       assertThat(input.getValue().has("schoolName")).isFalse();
+      assertThat(input.getValue().has("parentPhone")).isFalse();
 
       // 모바일 새싹 고정 및 데스크톱 비서 전환에서 업무 상태가 유지된다
       Object before = js.executeScript("return document.getElementById('uaDrafts').children.length;");

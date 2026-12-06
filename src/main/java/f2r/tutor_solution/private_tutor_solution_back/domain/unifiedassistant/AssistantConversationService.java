@@ -27,6 +27,7 @@ public class AssistantConversationService {
 
   public Turn send(AuthenticatedPrincipal p, Long academyId, Long businessId, String message) {
     service.actor(p);
+    CodiChatPrivacy.rejectMobileNumber(message);
     var analysis=intents.analyze(p.userId(),message,null);var s=analysis.suggestion();
     if(s.operation().equals("OVERVIEW")) return new Turn("허용된 학원과 사업체의 현황을 재조회했습니다.",analysis.method(),s,List.of(),List.of(),service.overview(p,businessId,academyId));
     if(s.operation().equals("NOTICE_DRAFT")) return new Turn("공지 문안 초안입니다. 저장·발송하지 않았으니 필요하면 복사해 기존 공지 화면에서 사용하세요.",analysis.method(),s,List.of(),List.of(),null,Map.of("notice",noticeText(message,s)));

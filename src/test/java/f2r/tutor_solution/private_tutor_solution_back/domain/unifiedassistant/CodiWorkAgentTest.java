@@ -45,6 +45,36 @@ class CodiWorkAgentTest {
         call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
     return agent.send(owner, message(null,"민수 결석"));
   }
+  @Test
+  @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void givenMobileInWorkMessage_whenSubmitted_thenNoModelUsageHistoryOrPhoneInDiagnostics(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    // given
+    var values = List.of("010-0000-1234", "011 000 1234", "012.0000.1234", "01900001234", "018 00-00.1234");
+    for (String phone : values) {
+      var request = message(null, "안내를 " + phone + "로 보내줘");
+      // when / then
+      assertThatThrownBy(() -> agent.sendInAcademy(owner, 12, request, null))
+          .isInstanceOfSatisfying(ResponseStatusException.class,
+              e -> assertThat(e.getReason()).isEqualTo(CodiChatPrivacy.NOTICE));
+      assertThat(request.toString()).doesNotContain(phone).doesNotMatch(".*[0-9]{7}.*");
+      assertThat(output.getAll()).doesNotContain(phone);
+    }
+    assertThat(agent.resume(owner, 12)).isEmpty();
+    verifyNoInteractions(model, budget, notices, attendance, reads, ledger);
+  }
+
+  @Test void givenAmountsDateTimeAndQuestionNumber_whenWorkMessage_thenProceedToModel() {
+    // given
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(List.of(CodiAgentModel.Part.text("확인해 볼게요.")));
+    // when
+    var result = agent.sendInAcademy(owner, 12, message(null,
+        "300000원과 30만원, 12/6과 2026-12-06 10:30, 2학년 3반 문제 17번"), null);
+    // then
+    assertThat(result.message()).isEqualTo("확인해 볼게요.");
+    verify(model).workReply(anyList(), anyInt(), any());
+  }
+
   @Test void givenTwoStudentsNamedJinwoo_whenAskingLastAttendance_thenWaitForChoiceAndReadOnlyThatStudent() {
     // given
     var scoped = owner.forCodiAcademy(12);

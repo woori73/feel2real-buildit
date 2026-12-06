@@ -16,8 +16,7 @@
         { key: 'name', ask: '등록할 학생의 이름을 알려 주세요.', placeholder: '예: 김하늘', max: 20 },
         { key: 'grade', ask: '학년을 골라 주세요.', choices: GRADES.map(function (g) { return [g, g]; }), optional: true },
         { key: 'schoolName', ask: '학교 이름을 알려 주세요. 모르면 건너뛰어도 됩니다.', placeholder: '예: 새봄중', optional: true, max: 40 },
-        { key: 'parentName', ask: '학부모 이름을 알려 주세요. 건너뛸 수 있습니다.', placeholder: '예: 김민정', optional: true, max: 20 },
-        { key: 'parentPhone', ask: '학부모 연락처를 알려 주세요. 건너뛸 수 있습니다.', placeholder: '예: 010-1234-5678', optional: true, phone: true }
+        { key: 'parentName', ask: '학부모 이름을 알려 주세요. 건너뛸 수 있습니다.', placeholder: '예: 김민정', optional: true, max: 20 }
       ]
     },
     attendance: {
@@ -53,7 +52,7 @@
     overview: { title: '운영 현황', steps: [] }
   };
 
-  var LABELS = { name: '이름', grade: '학년', schoolName: '학교', parentName: '학부모', parentPhone: '학부모 연락처', studentId: '학생', eventType: '출결', note: '메모', title: '제목', content: '내용', mode: '할 일', kind: '자료' };
+  var LABELS = { name: '이름', grade: '학년', schoolName: '학교', parentName: '학부모', studentId: '학생', eventType: '출결', note: '메모', title: '제목', content: '내용', mode: '할 일', kind: '자료' };
 
   // ---- 순수 규칙 (단위 테스트 대상) ----
 
@@ -100,12 +99,6 @@
       return { ok: false, error: '아래 선택지 중에서 골라 주세요.' };
     }
     if (step.max && v.length > step.max) return { ok: false, error: step.max + '자 이하로 입력해 주세요.' };
-    if (step.phone) {
-      var digits = v.replace(/[\s.-]/g, '');
-      if (!/^0\d{8,10}$/.test(digits)) return { ok: false, error: '연락처는 숫자로 입력해 주세요. 예: 010-1234-5678' };
-      var phone = digits.replace(/^(\d{2,3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
-      return { ok: true, value: phone, label: phone };
-    }
     return { ok: true, value: v, label: v };
   }
 
@@ -128,7 +121,7 @@
     switch (flowId) {
       case 'student': {
         var input = { name: a.name };
-        ['grade', 'schoolName', 'parentName', 'parentPhone'].forEach(function (k) { if (a[k]) input[k] = a[k]; });
+        ['grade', 'schoolName', 'parentName'].forEach(function (k) { if (a[k]) input[k] = a[k]; });
         return { kind: 'draft', operation: 'STUDENT_CREATE', input: input };
       }
       case 'attendance':
@@ -389,7 +382,8 @@
         e.preventDefault(); e.stopImmediatePropagation();
         return;
       }
-      if (!text.trim()) return;
+      // Let the conversation composer show the privacy notice before a flow echoes or consumes input.
+      if (!text.trim() || window.codiChatPrivacy.hasMobileNumber(text)) return;
       if (flow) {
         e.preventDefault(); e.stopImmediatePropagation();
         input.value = '';

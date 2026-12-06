@@ -184,3 +184,18 @@ test('given 받아쓴 뒤 when 직접 글자를 바꿨다가 복구하면 then �
   await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
   expect(state.calls).toHaveLength(0);
 });
+
+test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시하고 요청과 대화 기록 생략', async ({ page }) => {
+  // given
+  await speech(page);
+  const state = await open(page);
+  await dictate(page, '학부모 번호 010.0000.1234');
+  // when
+  await page.locator('#codiWorkSend').click();
+  // then
+  await expect(page.locator('#codiWorkStatus')).toHaveText('전화번호는 코디에 입력하지 않아요. 안내문은 초안을 만든 뒤 [카톡으로 보내기]로 학부모님께 직접 보내 주세요.');
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiWorkLog')).not.toContainText('010.0000.1234');
+  expect(state.calls).toHaveLength(0);
+  expect(state.general).toHaveLength(0);
+});
