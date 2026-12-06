@@ -20,7 +20,7 @@ class CodiAgentTransportTest {
     server.createContext("/v1/messages", exchange -> {
       captured.set(mapper.readTree(exchange.getRequestBody()));
       byte[] bytes = """
-          {"id":"msg_work","type":"message","role":"assistant","model":"claude-sonnet-4-6",
+          {"id":"msg_work","type":"message","role":"assistant","model":"claude-haiku-5-5",
           "content":[{"type":"tool_use","id":"call_notice","name":"save_parent_notice_draft","input":{"title":"휴원","body":"금요일 휴원"}}],
           "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
@@ -31,7 +31,7 @@ class CodiAgentTransportTest {
     var client = AnthropicOkHttpClient.builder().apiKey("local-test-key")
         .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).build();
     try {
-      var engine = new ClaudeCodiChatEngine(client,"claude-sonnet-4-6");
+      var engine = new ClaudeCodiChatEngine(client,"claude-haiku-5-5","claude-sonnet-4-6");
       var history = List.of(CodiAgentModel.Turn.text("user","휴원 안내"),
           new CodiAgentModel.Turn("assistant",List.of(CodiAgentModel.Part.call("call_1","save_parent_notice_draft",Map.of("title","휴원","body","금요일 휴원")))),
           new CodiAgentModel.Turn("user",List.of(CodiAgentModel.Part.result("call_1","{\"draftId\":\"draft-1\"}",false))),
@@ -39,6 +39,7 @@ class CodiAgentTransportTest {
       // when
       var output = engine.workReply(history,3,"f2r_confirm"); var request = captured.get();
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
+      assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.path("tools").size()).isEqualTo(8);
       assertThat(request.at("/tools/3/name").asText()).isEqualTo("f2r_tuition_status");
@@ -75,13 +76,14 @@ class CodiAgentTransportTest {
     });
     server.start();
     try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
-        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-sonnet-4-6")) {
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-haiku-5-5", "claude-sonnet-4-6")) {
       var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[]{1}),
           new CodiGradingPhotos.Photo("정답지", new byte[]{2})), "digest");
 
       // when / then
       assertThat(engine.grade(photos, Map.of())).containsEntry("source", "KEY");
       var request = captured.get();
+      assertThat(request.path("model").asText()).isEqualTo("claude-sonnet-4-6");
       assertThat(request.at("/messages/0/content/1/source/media_type").asText()).isEqualTo("image/jpeg");
       assertThat(request.at("/messages/0/content/3/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.path("tools").size()).isEqualTo(1);

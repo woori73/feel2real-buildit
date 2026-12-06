@@ -21,24 +21,23 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, CodiGradingVision.Model, AutoCloseable {
   private final AnthropicClient client;
-  private final String model;
+  private final String chatModel;
+  private final String gradingModel;
 
   @Autowired
   public ClaudeCodiChatEngine(@Value("${anthropic.enabled:false}") boolean globalEnabled,
       @Value("${buildit.codi-chat.dedicated:false}") boolean dedicated,
       @Value("${buildit.codi-chat.key-file:}") String keyFile,
-      @Value("${anthropic.model:claude-sonnet-4-6}") String model) {
-    this.model = model;
-    if (dedicated) {
-      this.client = dedicatedClient(keyFile);
-    } else {
-      this.client = globalEnabled ? AnthropicOkHttpClient.fromEnv() : null;
-    }
+      @Value("${buildit.codi-chat.model:claude-haiku-5-5}") String chatModel,
+      @Value("${buildit.codi-chat.grading-model:claude-sonnet-4-6}") String gradingModel) {
+    this(dedicated ? dedicatedClient(keyFile) : (globalEnabled ? AnthropicOkHttpClient.fromEnv() : null),
+        chatModel, gradingModel);
   }
 
-  ClaudeCodiChatEngine(AnthropicClient client, String model) {
+  ClaudeCodiChatEngine(AnthropicClient client, String chatModel, String gradingModel) {
     this.client = client;
-    this.model = model;
+    this.chatModel = chatModel;
+    this.gradingModel = gradingModel;
   }
 
   private static AnthropicClient dedicatedClient(String keyFile) {
@@ -64,7 +63,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   @Override
   public PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch) {
     requireAvailable();
-    var params = MessageCreateParams.builder().model(model).maxTokens(1600L).system("""
+    var params = MessageCreateParams.builder().model(chatModel).maxTokens(1600L).system("""
         당신은 F2R 원장의 한국어 대화 비서 코디입니다. 교육·수업·기획 등의 질문에 자연스럽게 답하세요.
         학원 데이터와 업무 실행 권한은 없습니다. 실제 기록 확인·변경을 요청받으면 이 대화에서 처리할 수 없다고 안내하세요.
         최신 사실 또는 출처가 필요하고 검색 도구가 있을 때만 공개 웹을 검색하세요.
@@ -116,7 +115,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   @Override
   public List<CodiAgentModel.Part> workReply(List<CodiAgentModel.Turn> messages, int cachePrefix, String forcedTool) {
     requireAvailable();
-    MessageCreateParams params = CodiAgentPrompt.params(model, messages, cachePrefix, forcedTool);
+    MessageCreateParams params = CodiAgentPrompt.params(chatModel, messages, cachePrefix, forcedTool);
     try {
       Message response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
           .messages().create(params);
@@ -142,7 +141,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     requireAvailable();
     try {
       var response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
-          .messages().create(CodiGradingVision.params(model, photos, key));
+          .messages().create(CodiGradingVision.params(gradingModel, photos, key));
       var results = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
       if (response.stopReason().filter(StopReason.TOOL_USE::equals).isEmpty()
           || results.size() != 1 || !CodiGradingVision.RESULT_TOOL.equals(results.getFirst().name())) {
