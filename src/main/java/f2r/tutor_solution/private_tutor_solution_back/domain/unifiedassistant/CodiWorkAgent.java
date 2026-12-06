@@ -9,6 +9,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -26,6 +28,9 @@ public class CodiWorkAgent {
   public record Choice(String id, String label) {}
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
   public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
+  public record RestoredTurn(String question, String reply, List<Card> cards) {}
+  public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
+  private static final DateTimeFormatter CARD_TIME = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}
   private record Cached(Request request, String photoDigest, Answer answer) {}
   private record Student(long id, String ref) {}
@@ -119,6 +124,49 @@ public class CodiWorkAgent {
 
   Answer sendInAcademy(AuthenticatedPrincipal actor, long academy, Request request, CodiGradingPhotos photos) {
     return sendWithScope(actor.forCodiAcademy(academy), academy, request, photos);
+  }
+
+  private record RecentConversation(UUID token, Context context, Instant expires) {}
+
+  /** Snapshot the index before taking conversation locks (send may take them in the other order). */
+  List<RestoredConversation> resume(AuthenticatedPrincipal actor, long academy) {
+    var owner = actor.forCodiAcademy(academy);
+    var scope = new Scope(actor.userId(), actor.role(), academy, true);
+    var entries = new ArrayList<RecentConversation>();
+    synchronized (this) {
+      expireConversations();
+      contexts.forEach((id, c) -> {
+        if (scope.equals(c.scope)) entries.add(new RecentConversation(id, c, c.expires));
+      });
+    }
+    var conversations = new ArrayList<RestoredConversation>();
+    // Older conversations contribute actionable cards only. Continue typing in the most recent one.
+    entries.sort(Comparator.comparing(RecentConversation::expires));
+    for (var entry : entries) {
+      var c = entry.context();
+      synchronized (c) {
+        if (!c.expires.isAfter(Instant.now())) continue;
+        var draft = c.pending == null ? null : c.drafts.get(c.pending);
+        boolean live = draft != null && draft.receipt == null
+            && (draft.decision == null || attendance.awaitingApproval(owner, draft.decision));
+        var turns = new ArrayList<RestoredTurn>();
+        for (var cached : c.responses.values()) {
+          var answer = cached.answer();
+          var cards = answer.cards().stream().filter(card ->
+              live && card.id().equals(c.pending) && "review_required".equals(card.status())
+              || c.choice != null && card.id().equals(c.choice.id()) && "choice_required".equals(card.status())).toList();
+          if (cards.isEmpty() && entry != entries.getLast()) continue;
+          // A previous preview must never reappear as an approval prompt after discard or completion.
+          boolean oldPrompt = cards.isEmpty() && answer.cards().stream().anyMatch(card ->
+              "review_required".equals(card.status()) || "choice_required".equals(card.status()));
+          var reply = oldPrompt ? null : answer.message();
+          var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards));
+        }
+        if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
+      }
+    }
+    return conversations;
   }
 
   private Answer sendWithScope(AuthenticatedPrincipal principal, Long academy, Request request, CodiGradingPhotos photos) {
@@ -426,7 +474,7 @@ public class CodiWorkAgent {
       Student student = new Student(number(row.get("studentId")), field(row, "studentRef", 2000));
       String id = UUID.randomUUID().toString();
       values.put(id, student);
-      choices.add(new Choice(id, String.valueOf(row.get("displayName")) + " · " + row.get("grade") + "학년 · " + row.get("classes")));
+      choices.add(new Choice(id, studentLabel(row.get("displayName"), row.get("grade"), row.get("classes"))));
     }
     if (values.size() == 1 && c.attendanceCommand != null
         && (Boolean.TRUE.equals(result.get("similarName")) || Boolean.FALSE.equals(result.get("exactNameMatch")))) {
@@ -604,8 +652,20 @@ public class CodiWorkAgent {
       case "CHECK_IN" -> "등원"; case "ABSENT" -> "결석"; case "LATE" -> "지각"; case "EARLY_LEAVE" -> "조퇴";
       default -> "출결";
     };
-    return summary.get("student") + " · " + summary.get("grade") + "학년 · " + summary.get("classes")
-        + "\n" + type + " · " + summary.get("occurredAt") + " (한국 시간)";
+    String time = CARD_TIME.format(LocalDateTime.parse(String.valueOf(summary.get("occurredAt"))));
+    return studentLabel(summary.get("student"), summary.get("grade"), summary.get("classes"))
+        + "\n" + type + " · " + time;
+  }
+
+  private static String studentLabel(Object name, Object grade, Object classes) {
+    var fields = new StringJoiner(" · ").add(String.valueOf(name));
+    if (grade instanceof Number number && number.intValue() > 0) fields.add(number.intValue() + "학년");
+    if (classes instanceof List<?> names) {
+      names.stream().filter(String.class::isInstance).map(String.class::cast).map(String::strip)
+          .filter(label -> !label.isBlank() && !label.matches("\\[?\\d{4}\\s+진행표\\s+전체\\]?"))
+          .distinct().forEach(fields::add);
+    }
+    return fields.toString();
   }
   private static String field(Map<String, Object> args, String key, int max) {
     Object value = args.get(key);

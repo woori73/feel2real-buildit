@@ -1,0 +1,31 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+class CodiWorkResumeController {
+  private final CodiAppAccess access;
+  private final AcademyRepository academies;
+  private final CodiWorkAgent agent;
+
+  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations) {}
+
+  @GetMapping("/api/dashboard/codi-agent/session")
+  @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+  public Session session(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    long academy = access.requireAcademy(principal);
+    String name = academies.findById(academy).map(Academy::getName).orElseThrow(CodiAppAccess.NotReady::new);
+    return new Session(name, agent.resume(principal, academy));
+  }
+}

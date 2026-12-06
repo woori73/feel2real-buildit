@@ -105,3 +105,49 @@ test('given 한글 조합 입력 when 모바일 Enter then 중복 전송 없이 
   await page.getByRole('button',{ name:'학원 업무 메시지 보내기',exact:true }).click();
   await expect(page.getByRole('button',{ name:'승인하고 기록',exact:true })).toBeVisible(); expect(state.calls).toHaveLength(1);
 });
+
+test('given 승인 전 출결 when 화면 재진입 then 서버 카드와 대화를 복원하고 한 번만 기록', async ({ page }) => {
+  // given
+  const state = await open(page, { single:true });
+  await say(page, '시험학생 출석');
+  const approve = page.getByRole('button', { name:'승인하고 기록', exact:true });
+  await expect(approve).toBeVisible();
+  await expect(page.locator('#codiPoseText')).toHaveText('답변 완료');
+  // when
+  await page.reload();
+  // then
+  await expect(page.locator('#codiAcademyName')).toHaveText('원장님의 학원');
+  await expect(page.locator('#codiWorkLog')).toContainText('시험학생 출석');
+  await expect(approve).toHaveCount(1);
+  await expect(approve).toBeEnabled();
+  expect(state.rows()).toBe(0);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('시험학생');
+  await approve.click();
+  await expect(page.locator('#codiPoseText')).toHaveText('답변 완료');
+  await expect(page.getByText('서버 확인 완료', { exact:true })).toBeVisible();
+  expect(state.rows()).toBe(1);
+  await page.reload();
+  await expect(page.locator('#codiWorkLog')).toContainText('시험학생 출석');
+  await expect(approve).toHaveCount(0);
+});
+
+test('given 미승인 카드 when 다른 앱에서 돌아오면 then 재인증하고 서버 카드를 한 장만 표시', async ({ page }) => {
+  const state = await open(page, { single:true });
+  await say(page, '시험학생 출석');
+  const card = page.getByRole('button', { name:'승인하고 기록', exact:true });
+  await expect(card).toBeVisible();
+  const restored = page.waitForResponse(r => r.url().endsWith('/codi-agent/session'));
+  // when
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable:true, value:true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable:true, value:false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  await restored;
+  // then
+  await expect(card).toHaveCount(1);
+  await expect(card).toBeEnabled();
+  expect(state.rows()).toBe(0);
+});
