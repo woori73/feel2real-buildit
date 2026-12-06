@@ -586,7 +586,7 @@ public class CoordPcTaskService {
   private static String subjectInstructions(JsonNode plan) {
     String track = FactoryPlan.track(plan);
     if (!Set.of("MATH", "SCIENCE", "OTHER").contains(track)) return "";
-    String layout = "bash ops/math/install.sh 실행 후 수식은 KaTeX(또는 MathJax)로 조판하고 PDF에서 수식 깨짐 0을 확인한다. "
+    String layout = "Sonnet 5.5로 제작·검수한다. bash ops/math/install.sh 실행 후 수식은 KaTeX(또는 MathJax)로 조판하고 PDF에서 수식 깨짐 0을 확인한다. "
         + "그래프·도형·실험 그림은 SVG로 직접 그리고 다른 회사 그림은 쓰지 않는다.\n";
     return Set.of("MATH", "SCIENCE").contains(track) ? layout + "정답을 가린 채 다른 풀이로 한 번 더 검산한다.\n" : layout;
   }

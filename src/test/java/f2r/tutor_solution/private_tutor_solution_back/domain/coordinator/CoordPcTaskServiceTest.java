@@ -578,7 +578,7 @@ class CoordPcTaskServiceTest {
     String id = (String) service.request(ADMIN, "c", request).get("jobId");
 
     var brief = service.brief(ADMIN, id);
-    assertThat((String) brief.get("briefMarkdown")).contains("물리학Ⅰ", "KaTeX", "SVG", "PDF에서 수식 깨짐 0");
+    assertThat((String) brief.get("briefMarkdown")).contains("물리학Ⅰ", "Sonnet 5.5", "KaTeX", "SVG", "PDF에서 수식 깨짐 0");
     assertThat((String) brief.get("reviewInstructions")).contains("subject=\"물리학Ⅰ\"", "수식·그림 깨짐 없음");
     assertThatThrownBy(() -> service.request(ADMIN, "c", expected("req-empty-01").put("track", "OTHER")))
         .hasMessageContaining("과목 이름");
