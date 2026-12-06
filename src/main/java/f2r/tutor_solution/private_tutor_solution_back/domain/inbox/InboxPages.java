@@ -83,7 +83,7 @@ class InboxPages {
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'");
     if ("pdf".equals(InboxFiles.ext(file.name())))
-      return response.contentType(MediaType.APPLICATION_PDF).body(file.bytes());
+      return response.contentType(MediaType.IMAGE_PNG).body(InboxPdfPreview.firstPage(file.bytes()));
     return response
         .contentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
         .body(InboxOfficePreview.excerpt(file.name(), file.bytes()));
