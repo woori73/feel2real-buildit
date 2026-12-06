@@ -36,6 +36,7 @@ public class CodiGeneralConversation {
     permissions.actor(p);
     // The public app uses a principal-only context. Legacy academy threads retain their owner check.
     if (academyId != null) academy.owner(p, academyId);
+    CodiChatPrivacy.rejectMobileNumber(message);
     if (message == null || message.isBlank() || message.length() > 2000) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "일반 대화는 1~2000자로 입력해 주세요.");
     }

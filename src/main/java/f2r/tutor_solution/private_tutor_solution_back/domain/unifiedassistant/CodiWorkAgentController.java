@@ -41,6 +41,7 @@ public class CodiWorkAgentController {
       HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     long academy = access.requireAcademy(principal);
+    CodiChatPrivacy.rejectMobileNumber(body.message());
     return agent.sendInAcademy(principal, academy, body, CodiGradingPhotos.read(images, photos));
   }
 

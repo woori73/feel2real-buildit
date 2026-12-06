@@ -25,6 +25,30 @@ class CodiGeneralConversationTest {
     return UUID.fromString((String) ((Map<?,?>) result.data()).get("conversationId"));
   }
 
+  @Test void givenActiveGeneralThread_whenMobileNumberIsRejected_thenNextTurnKeepsOnlySafeHistory() {
+    // given
+    var budget = mock(AssistantModelBudget.class);
+    when(budget.tryAcquire(owner.userId())).thenReturn(true);
+    var guarded = new CodiGeneralConversation(permissions, academy, budget, engine);
+    when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
+    String allowed = "300000원, 30만원, 12/6, 2026-12-06 10:30, 2학년 3반 17번";
+    var first = guarded.send(owner, null, allowed, null, false);
+    var id = UUID.fromString((String) ((Map<?,?>) first.data()).get("conversationId"));
+    clearInvocations(engine, budget);
+    // when
+    for (String phone : List.of("010-0000-1234", "011 000 1234", "012.0000.1234", "01900001234")) {
+      assertThatThrownBy(() -> guarded.send(owner, null, phone, id, true))
+          .isInstanceOfSatisfying(ResponseStatusException.class,
+              e -> assertThat(e.getReason()).isEqualTo(CodiChatPrivacy.NOTICE));
+      assertThat(new UnifiedAssistantController.ConversationRequest(null, null, phone, "general", id, true).toString())
+          .doesNotContain(phone);
+    }
+    // then
+    verifyNoInteractions(engine, budget);
+    guarded.send(owner, null, "계속", id, false);
+    verify(engine).reply(List.of(new PublicExchange(allowed, "답")), "계속", false);
+  }
+
   @Test void givenPublicConversation_whenContinuing_thenOnlyThreeRecentGeneralTurnsReachClaude() {
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     UUID id = null;

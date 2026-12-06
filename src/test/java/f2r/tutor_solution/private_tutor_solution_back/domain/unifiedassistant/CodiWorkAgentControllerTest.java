@@ -15,6 +15,24 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CodiWorkAgentControllerTest {
+  @Test void givenPhoneInMultipartChat_whenSubmitted_thenReturnOnlyGuidanceBeforeImageProcessing() throws Exception {
+    // given
+    var agent = mock(CodiWorkAgent.class);
+    var images = mock(ImageSanitizer.class);
+    var controller = new CodiWorkAgentController(agent, images, mock(CodiAppAccess.class));
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new CodiChatPrivacy()).build();
+    var body = new MockMultipartFile("request", "request.json", "application/json",
+        "{\"message\":\"010.0000.1234\"}".getBytes(StandardCharsets.UTF_8));
+    // when / then
+    mvc.perform(multipart("/api/dashboard/codi-agent/conversation").file(body)
+        .file(new MockMultipartFile("photos", "test.jpg", "image/jpeg", new byte[]{1}))
+        .header("Origin","https://codi.example"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(CodiChatPrivacy.NOTICE))
+        .andExpect(jsonPath("$.length()").value(1));
+    verifyNoInteractions(images, agent);
+  }
+
   @Test void givenOwnerDefaultAcademy_whenLoadingSession_thenReturnServerNameAndForbidUnlistedAcademy() {
     // given
     var access = mock(CodiAppAccess.class);
