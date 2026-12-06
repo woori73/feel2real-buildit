@@ -134,8 +134,11 @@ def init_schema(conn) -> None:
         reviewed_at TEXT NOT NULL DEFAULT '', published_by TEXT NOT NULL DEFAULT '',
         published_at TEXT NOT NULL DEFAULT ''
     )""")
+    if 'subject' not in {row[1] for row in conn.execute('PRAGMA table_info(weekly_exam_sets)')}:
+        conn.execute("ALTER TABLE weekly_exam_sets ADD COLUMN subject TEXT NOT NULL DEFAULT '영어'")
+        conn.execute('DROP INDEX IF EXISTS uk_weekly_exam_version')
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS uk_weekly_exam_version
-        ON weekly_exam_sets(school,grade,year,semester,exam,round,set_type,version)""")
+        ON weekly_exam_sets(subject,school,grade,year,semester,exam,round,set_type,version)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_weekly_exam_context
         ON weekly_exam_sets(school,grade,year,semester,exam,round,set_type,status)""")
     # 회차 이름(원장 지시 2026-11-24): 「1-7회」「예상 3회」처럼 자유롭게 적는 표시용 이름. 비어 있으면 「{round}회」.
@@ -152,6 +155,7 @@ def init_schema(conn) -> None:
 
 
 class WeeklyExamReviewRequest(BaseModel):
+    subject: str = '영어'
     school: str
     grade: str
     year: int
@@ -322,7 +326,7 @@ def _source_refs(context: dict, requested_ids: list[int]) -> dict:
 def _snapshot(payload: WeeklyExamReviewRequest) -> tuple[str, str]:
     if _context_reader is None:
         raise RuntimeError('weekly exam context reader is not configured')
-    current = _context_reader(payload.school, payload.grade, payload.year, payload.semester, payload.examType)
+    current = _context_reader(payload.school, payload.grade, payload.year, payload.semester, payload.examType, subject=payload.subject)
     refs = _source_refs(current, payload.sourceMaterialIds)
     twin = current.get('digital_twin') or {}
     snapshot = {
@@ -409,10 +413,10 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
     with _db() as conn:
         # Numbered rounds remain unique; named collections can coexist at round=0.
         collection_clause = " AND COALESCE(NULLIF(TRIM(round_label), ''), '전체 모음')=?" if payload.round == 0 else ''
-        identity = (payload.school.strip(), payload.grade.strip(), payload.year,
+        identity = (payload.subject, payload.school.strip(), payload.grade.strip(), payload.year,
                     payload.semester.strip(), payload.examType.strip(), payload.round, payload.setType)
         active = conn.execute("""SELECT id,status FROM weekly_exam_sets
-          WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?
+          WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?
             AND status <> 'REJECTED'""" + collection_clause + ' ORDER BY version DESC LIMIT 1',
           identity + ((collection_name,) if payload.round == 0 else ())).fetchone()
         if active:
@@ -420,17 +424,16 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
                 raise HTTPException(status_code=409, detail='같은 이름의 전체 모음이 이미 있습니다. 다른 모음 이름으로 등록하거나 기존 모음의 파일을 교체해 주세요.')
             raise HTTPException(status_code=409, detail=f"동일 회차·세트가 이미 {active['status']} 상태로 존재합니다.")
         version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 v FROM weekly_exam_sets
-          WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?""",
-          (payload.school.strip(), payload.grade.strip(), payload.year, payload.semester.strip(),
-           payload.examType.strip(), payload.round, payload.setType)).fetchone()['v']
+          WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?""",
+          identity).fetchone()['v']
         cursor = conn.execute("""INSERT INTO weekly_exam_sets
-          (school,grade,year,semester,exam,round,round_label,set_type,question_count,
+          (subject,school,grade,year,semester,exam,round,round_label,set_type,question_count,
            student_paper_name,student_paper_html,student_paper_hash,
            answer_explanation_name,answer_explanation_html,answer_explanation_hash,
            verification_name,verification_md,verification_hash,source_material_ids,
            context_snapshot,context_hash,version,status,created_by,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'REVIEW',?,?,?)""",
-          (payload.school.strip(), payload.grade.strip(), payload.year, payload.semester.strip(),
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'REVIEW',?,?,?)""",
+          (payload.subject, payload.school.strip(), payload.grade.strip(), payload.year, payload.semester.strip(),
            payload.examType.strip(), payload.round, payload.roundLabel.strip() or ('전체 모음' if payload.round == 0 else ''), payload.setType, payload.questionCount,
            payload.studentPaperName[:255], student_html, _sha(student_html),
            payload.answerExplanationName[:255] if answer_html else '', answer_html, _sha(answer_html) if answer_html else '',
@@ -447,15 +450,15 @@ def register_draft(payload: WeeklyExamReviewRequest, *, actor: Optional[str] = N
 register_review = register_draft
 
 
-def final_context_items(school: str, grade: str, year: int, semester: str, exam: str) -> list[dict]:
+def final_context_items(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> list[dict]:
     """Private, bounded production history for Living Context and the next-round blueprint."""
     with _db() as conn:
         rows = conn.execute("""SELECT id,school,grade,year,semester,exam,round,set_type,
           question_count,version,status,verification_md,verification_hash,context_hash,updated_at
-          FROM weekly_exam_sets WHERE school=? AND grade=? AND year=? AND semester=? AND exam=?
+          FROM weekly_exam_sets WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=?
           AND round > 0 AND """ + VISIBLE_STATUS_SQL + """
           ORDER BY round DESC,set_type,version DESC LIMIT 20""",
-          (school, grade, year, semester, exam)).fetchall()
+          (subject, school, grade, year, semester, exam)).fetchall()
     return [{
         'id': row['id'], 'school': row['school'], 'grade': row['grade'], 'year': row['year'],
         'semester': row['semester'], 'exam': row['exam'], 'round': row['round'],
@@ -480,13 +483,13 @@ def create_review_compat(payload: WeeklyExamReviewRequest):
 
 
 @router.get('')
-def list_weekly_exams(school: str, grade: str, year: int, semester: str, exam: str):
+def list_weekly_exams(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
     _require_operator()
     with _db() as conn:
         rows = conn.execute("""SELECT * FROM weekly_exam_sets
-          WHERE school=? AND grade=? AND year=? AND semester=? AND exam=?
+          WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=?
           ORDER BY round DESC,set_type,version DESC""",
-          (school, grade, year, semester, exam)).fetchall()
+          (subject, school, grade, year, semester, exam)).fetchall()
         return [_row(row) for row in rows]
 
 
@@ -678,9 +681,9 @@ def update_metadata(exam_id: int, payload: WeeklyExamMetadataUpdate,
         if row['round'] == 0 and new_set_type != 'STD':
             raise HTTPException(status_code=400, detail='전체 모음의 세트 유형은 변경할 수 없습니다.')
         duplicate = conn.execute("""SELECT id FROM weekly_exam_sets
-          WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=?
+          WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=?
             AND set_type=? AND version=? AND id<>?""",
-          (row['school'], row['grade'], row['year'], row['semester'], row['exam'],
+          (row['subject'], row['school'], row['grade'], row['year'], row['semester'], row['exam'],
            new_round, new_set_type, row['version'], exam_id)).fetchone()
         if duplicate:
             raise HTTPException(status_code=409, detail='동일 회차·세트·버전이 이미 존재합니다.')
@@ -743,7 +746,7 @@ def replace_artifacts(exam_id: int, payload: WeeklyExamArtifactsUpdate,
             if _context_reader is None:
                 raise RuntimeError('weekly exam context reader is not configured')
             current = _context_reader(row['school'], row['grade'], row['year'],
-                                      row['semester'], row['exam'])
+                                      row['semester'], row['exam'], subject=row['subject'])
             refs = [item['id'] for item in
                     _source_refs(current, payload.sourceMaterialIds)['requested']]
         now, who = datetime.now().isoformat(), actor or _actor()
@@ -771,17 +774,17 @@ def replace_artifacts(exam_id: int, payload: WeeklyExamArtifactsUpdate,
             return _row(conn.execute('SELECT * FROM weekly_exam_sets WHERE id=?', (exam_id,)).fetchone())
         # FINAL: 기존 버전 보존 + 새 버전(DRAFT) 생성
         new_version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 v FROM weekly_exam_sets
-          WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?""",
-          (row['school'], row['grade'], row['year'], row['semester'],
+          WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=? AND round=? AND set_type=?""",
+          (row['subject'], row['school'], row['grade'], row['year'], row['semester'],
            row['exam'], row['round'], row['set_type'])).fetchone()['v']
         cursor = conn.execute("""INSERT INTO weekly_exam_sets
-          (school,grade,year,semester,exam,round,round_label,set_type,question_count,
+          (subject,school,grade,year,semester,exam,round,round_label,set_type,question_count,
            student_paper_name,student_paper_html,student_paper_hash,
            answer_explanation_name,answer_explanation_html,answer_explanation_hash,
            verification_name,verification_md,verification_hash,source_material_ids,
            context_snapshot,context_hash,version,status,created_by,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-          (row['school'], row['grade'], row['year'], row['semester'], row['exam'],
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+          (row['subject'], row['school'], row['grade'], row['year'], row['semester'], row['exam'],
            row['round'], row['round_label'], row['set_type'], row['question_count'],
            student_name, student_html, _sha(student_html),
            answer_name, answer_html, _sha(answer_html),
