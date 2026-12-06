@@ -2217,3 +2217,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 ### 내신 Wiki의 학교 시험 과목
 
 작업공간별 SQLite에서 학교 자료·완성본·Digital Twin·수업 인사이트·생성 문항·생성 시험·원자료·주간 시험에 `subject`를 보관한다. 이전 행의 기본값은 영어다. 원자료 식별 키, 생성 시험 external_id 및 주간 회차의 버전 키에 과목을 포함한다.
+
+### 코디 첫 세팅의 수납 계좌
+
+V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. 월 청구 초안은 명시한 계좌, 해당 사업체의 설정 계좌, 최근 청구 링크의 계좌 순서로 확인한다.

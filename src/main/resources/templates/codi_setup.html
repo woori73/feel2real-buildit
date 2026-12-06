@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>첫 세팅 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css">
+  <script defer src="/vendor/read-excel-file-5.8.8/read-excel-file.min.js"></script>
+  <script defer src="/js/codi_setup.js"></script>
+</head>
+<body>
+<header><strong>F2R 코디</strong><button id="later" type="button">나중에</button></header>
+<main>
+  <nav aria-label="세팅 단계"><button data-step="1">학원 정보</button><button data-step="2">반</button><button data-step="3">학생 명단</button></nav>
+  <section id="step1">
+    <p class="kicker">첫 세팅 · 1 / 3</p><h1>학원 정보</h1>
+    <form id="profile"><fieldset><label>학원 이름<input name="name" required maxlength="100" autocomplete="organization"></label></fieldset>
+      <fieldset><legend>수납 계좌 <small>선택</small></legend><p>학부모 청구서에 표시할 계좌입니다. 첫 청구 전에 입력해 주세요.</p>
+        <label>은행<input name="bank" maxlength="40"></label><label>계좌번호<input name="number" maxlength="40" inputmode="numeric"></label>
+        <label>예금주<input name="holder" maxlength="40"></label>
+      </fieldset><button class="primary">저장하고 다음</button>
+    </form>
+  </section>
+  <section id="step2" hidden>
+    <p class="kicker">첫 세팅 · 2 / 3</p><h1>반 <small>선택</small></h1>
+    <div id="classList"></div>
+    <form id="classForm"><fieldset><legend id="classTitle">반 만들기</legend>
+      <label>반 이름<input name="name" required maxlength="60"></label><div id="weekdays" aria-label="수업 요일"></div>
+      <div class="pair"><label>시작 시각<input name="start" type="time"></label><label>종료 시각<input name="end" type="time"></label></div>
+      <button>반 저장</button><button type="reset">입력 지우기</button></fieldset>
+    </form><button class="primary" id="toStudents">학생 명단으로</button>
+  </section>
+  <section id="step3" hidden>
+    <p class="kicker">첫 세팅 · 3 / 3</p><h1>학생 명단</h1>
+    <fieldset><legend>학생 등록</legend>
+      <label>파일로 불러오기<input type="file" id="file" accept=".xlsx,.csv"></label>
+      <p>첫 줄에 열 이름이 있는 엑셀 또는 CSV를 올리거나 아래 표에 직접 입력하세요. 한 번에 100명까지 등록할 수 있습니다.</p>
+      <div id="mapping" hidden></div>
+      <div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+      <div class="actions"><button id="add">행 추가</button><button id="preview">미리보기</button></div>
+      <div id="previewBox" hidden><h2>등록 미리보기</h2><p id="totals"></p><ul id="previewRows"></ul><button id="confirm" class="primary">등록</button></div>
+      <button id="undo" hidden>이번 등록 되돌리기</button>
+    </fieldset>
+    <fieldset><legend>재원생 <span id="studentCount"></span></legend><div id="roster"></div></fieldset>
+    <button id="finish" class="primary">세팅 완료</button>
+  </section>
+  <section id="step4" class="finish" hidden>
+    <img src="/img/agents/codi/result.webp" alt="" width="100" height="100">
+    <h1>첫 세팅을 마쳤어요</h1><p>호준 출석처럼 말해 보세요.</p><a class="primary" href="/codi">업무 화면으로</a>
+  </section>
+  <p id="notice" role="status" aria-live="polite"></p>
+</main></body></html>

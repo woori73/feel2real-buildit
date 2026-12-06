@@ -132,3 +132,5 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-photo-remove { flex: 0 0 auto; border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; font-size: 1rem; }
 #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: #e4ede4; }
 #codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }
+
+.codi-setup-badge { margin-left: auto; color: #215641; font-size: .82rem; white-space: nowrap; }

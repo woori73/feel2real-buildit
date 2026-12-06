@@ -52,6 +52,19 @@ public class EasyBusiness extends BaseEntity {
   @Column(name = "tax_partner_interest", nullable = false)
   private boolean taxPartnerInterest;
 
+  @Column(length = 40) private String billingBankName;
+  @Column(length = 40) private String billingAccountNo;
+  @Column(length = 40) private String billingAccountHolder;
+
+  public void configureBillingAccount(String bank, String account, String holder) {
+    if (bank == null || bank.isBlank() || bank.length() > 40 || holder == null || holder.isBlank() || holder.length() > 40
+        || account == null || !account.matches("[0-9-]{6,40}") || account.replace("-", "").length() < 4)
+      throw new IllegalArgumentException("은행·계좌번호·예금주를 확인해 주세요.");
+    billingBankName = bank.strip();
+    billingAccountNo = account;
+    billingAccountHolder = holder.strip();
+  }
+
   public void configureAutoLedger(boolean enabled) {
     this.autoLedger = enabled;
   }

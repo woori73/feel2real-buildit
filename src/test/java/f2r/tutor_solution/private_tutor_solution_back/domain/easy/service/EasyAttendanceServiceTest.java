@@ -85,6 +85,7 @@ class EasyAttendanceServiceTest {
       return c;
     });
     when(classRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(classes.get(i.getArgument(0))));
+    when(classRepository.findLockedByClassId(any())).thenAnswer(i -> Optional.ofNullable(classes.get(i.getArgument(0))));
     when(classRepository.findAllByBusiness_BusinessIdOrderByStatusAscNameAsc(any())).thenAnswer(i ->
         classes.values().stream().filter(c -> c.getBusiness().getBusinessId().equals(i.getArgument(0))).toList());
     when(memberRepository.save(any(EasyClassMember.class))).thenAnswer(i -> {

@@ -82,6 +82,11 @@ public class CoordMonthlyBilling {
         throw new IllegalArgumentException("은행·계좌번호·예금주를 모두 확인해 주세요.");
       return new Bank(name, account, holder);
     }
+    List<Bank> configured = db.query("""
+        SELECT billing_bank_name,billing_account_no,billing_account_holder FROM easy_businesses
+        WHERE business_id=? AND billing_account_no IS NOT NULL
+        """, (rs, index) -> new Bank(rs.getString(1), rs.getString(2), rs.getString(3)), bid);
+    if (!configured.isEmpty()) return configured.getFirst();
     return links
         .findFirstByPayment_Business_BusinessIdOrderByLinkIdDesc(bid)
         .map(l -> new Bank(l.getBankName(), l.getBankAccountNo(), l.getBankAccountHolder()))
