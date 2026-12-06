@@ -63,6 +63,11 @@ public class CodiProductionUsage {
   record Account(long academyId, long businessId) {}
 
   Account account(AuthenticatedPrincipal p) {
+    if (p.codiAcademyId() != null) {
+      var linked = access.allowedBusinesses(p);
+      if (linked.isEmpty()) throw new AccessDeniedException("학원에 연결된 사업체가 없습니다.");
+      return new Account(p.codiAcademyId(), linked.getFirst().businessId());
+    }
     if ("ADMIN".equals(p.role())) return new Account(F2R_ACADEMY, F2R_BUSINESS);
     if (!"TUTOR".equals(p.role())) throw new AccessDeniedException("학원 원장만 쓸 수 있습니다.");
     long academyId = academies.findByTutor_UserId(p.userId())

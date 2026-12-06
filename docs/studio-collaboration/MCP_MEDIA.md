@@ -10,3 +10,7 @@
 공식 [MCP 2025-11-25 Tools 규격](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)의 image 콘텐츠를 따른다. [OpenAI 커스텀 MCP 연결 안내](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)는 계정/워크스페이스 권한 및 HTTPS/지원 터널을 요구한다(2026-10-22 확인). 규격 적합성은 제품에서 모델이 이미지를 직접 판독한다는 보장이 아니다. 기존 base64 텍스트 청크 성공도 이미지 판독 증거가 아니다.
 
 사용자가 격리 HTTPS·두 제품 계정 미준비를 확인했으므로 **ChatGPT 실제 판독 NOT TESTED, Claude 실제 판독 NOT TESTED**다. 외부 모델 API 호출 0이다. 로컬 Java/공식 SDK 검증은 이와 별개로 기록한다. 실제 연결 후 같은 문서의 본문 내용과 원본 SHA, 동일 이미지에서 메타데이터에 없는 세부를 각각 판독하고 두 제품별 결과/클라이언트 버전을 기록해야 한다. 이미지가 도착하지 않거나 텍스트만 보이면 실패로 기록하고 운영 활성화하지 않는다. 비인증 공개 원본 URL을 대안으로 만들지 않는다.
+
+### 개인 AI에서 코디 자료함으로 보내기
+
+`f2r_inbox_upload_begin`은 파일을 대기로 보관하고 `f2r_inbox_list`는 내 자료의 처리 상태를 조회한다. 두 도구 모두 별도 inbox:write 동의가 필요하다. [도구 인자·권한·한도](../API.md#코디-받은-자료함)
