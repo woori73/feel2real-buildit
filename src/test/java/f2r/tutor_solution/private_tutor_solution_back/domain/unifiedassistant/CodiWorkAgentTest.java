@@ -513,9 +513,123 @@ class CodiWorkAgentTest {
     verifyNoInteractions(model, budget);
   }
 
-  @Test void givenOffTopicMessage_whenSent_thenDeclineWithoutModelOrWrites() {
+  @Test void givenOnePendingCandidate_whenOwnerSaysYes_thenPreviewOnlyThatStudentOnce() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "similarName", true,
+        "matches", List.of(student(46, "가○명", 2))));
+    var candidate = agent.send(owner, message(null, "가 나 명 등원했어"));
+    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job",
+        "planHash", "hash", "summary", "가○명 등원"));
+    var yes = message(candidate.conversationId(), "맞다");
+    // when
+    var draft = agent.send(owner, yes);
+    // then
+    assertThat(draft.cards().getFirst().status()).isEqualTo("review_required");
+    assertThat(agent.send(owner, yes)).isEqualTo(draft);
+    verify(attendance).preview(eq(owner), argThat(r -> r.studentId() == 46 && r.studentRef().equals("signed-46")));
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenPendingCandidate_whenOwnerSaysNo_thenCancelAndExpireChoice() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "exactNameMatch", false,
+        "matches", List.of(student(46, "가○명", 2))));
+    var candidate = agent.send(owner, message(null, "가나명 등원"));
+    var card = candidate.cards().getFirst();
+    // when
+    var reply = agent.send(owner, message(candidate.conversationId(), "아니"));
+    // then
+    assertThat(reply.message()).contains("선택을 취소");
+    assertThat(reply.cards()).isEmpty();
+    assertThatThrownBy(() -> agent.send(owner, action(candidate.conversationId(), card.type(), card.id(),
+        card.choices().getFirst().id()))).hasMessageContaining("409");
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenMultipleCandidates_whenOwnerSaysYes_thenKeepChoicesWithoutGuessing() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "matches",
+        List.of(student(46, "가○명", 2), student(47, "가○명", 3))));
+    var candidates = agent.send(owner, message(null, "가나명 지각"));
+    // when
+    var card = agent.send(owner, message(candidates.conversationId(), "맞아")).cards().getFirst();
+    // then
+    assertThat(card.id()).isEqualTo(candidates.cards().getFirst().id());
+    assertThat(card.choices()).isEqualTo(candidates.cards().getFirst().choices());
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenPendingDraft_whenOwnerConfirmsByText_thenRecordExactlyOnce() {
+    // given
+    var draft = attendanceDraft();
+    when(attendance.confirm(any(), any())).thenReturn(Map.of("status", "completed", "message", "기록했습니다."));
+    var yes = message(draft.conversationId(), "네.");
+    // when
+    var saved = agent.send(owner, yes);
+    // then
+    assertThat(saved.cards().getFirst().status()).isEqualTo("completed");
+    assertThat(agent.send(owner, yes)).isEqualTo(saved);
+    when(attendance.undo(any(), any())).thenReturn(Map.of("status", "cancelled", "message", "취소했습니다."));
+    var undone = agent.send(owner, action(saved.conversationId(), "UNDO", saved.cards().getFirst().id(), null));
+    assertThat(agent.send(owner, yes)).isEqualTo(undone);
+    verify(attendance).confirm(owner, new DashboardAttendanceService.Decision("job-1", "hash-1"));
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenPendingDraft_whenOwnerSaysCancel_thenRejectLaterApproval() {
+    // given
+    var draft = attendanceDraft();
+    // when
+    var reply = agent.send(owner, message(draft.conversationId(), "취소"));
+    // then
+    assertThat(reply.cards()).isEmpty();
+    assertThatThrownBy(() -> agent.send(owner, action(draft.conversationId(), "APPROVE",
+        draft.cards().getFirst().id(), null))).hasMessageContaining("409");
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenReplacedDraft_whenAnotherScreenRepliesToOldCard_thenRejectWithoutRecording() {
+    // given
+    var old = attendanceDraft();
+    var replacement = agent.send(owner, message(old.conversationId(), "민수 결석"));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(),
+        replacement.conversationId(), "네", null, old.cards().getFirst().id()))).hasMessageContaining("409");
+    verify(attendance, never()).confirm(any(), any());
+  }
+
+  @Test void givenSelectedStudentAndFollowUpQuestion_whenOwnerAgrees_thenKeepSelectionForDraft() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "matches", List.of(student(46, "가○명", 2))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "가나명")),
+        List.of(CodiAgentModel.Part.text("이 학생의 출결 초안을 만들까요?")),
+        call("f2r_attendance_mark", Map.of("studentId", 46L, "eventType", "CHECK_IN")));
+    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job",
+        "planHash", "hash", "summary", "가○명 등원"));
+    var question = agent.send(owner, message(null, "가나명 왔는지 봐 줄래"));
+    // when
+    var answer = agent.send(owner, message(question.conversationId(), "그래"));
+    // then
+    assertThat(answer.cards().getFirst().status()).isEqualTo("review_required");
+    verify(attendance).preview(eq(owner), argThat(r -> r.studentId() == 46));
+    verify(attendance, never()).confirm(any(), any());
+  }
+
+  @Test void givenOffTopicMessage_whenSent_thenModelDeclinesWithoutWrites() {
+    // given
+    when(model.workReply(anyList(), anyInt(), isNull()))
+        .thenReturn(List.of(CodiAgentModel.Part.text("학원 업무만 도와드려요.")));
+    // when
     var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
-    assertThat(reply.message()).isEqualTo("학원 업무만 도와드려요.");
-    verifyNoInteractions(model, budget, attendance, ledger);
+    // then
+    assertThat(CodiAgentPrompt.SYSTEM).contains("학원 업무와 무관한 요청에는 도구를 호출하지 말고");
+    assertThat(reply.message()).endsWith("학원 업무만 도와드려요.");
+    assertThat(reply.cards()).isEmpty();
+    verify(model).workReply(anyList(), anyInt(), isNull());
+    verifyNoInteractions(attendance, ledger);
   }
 }

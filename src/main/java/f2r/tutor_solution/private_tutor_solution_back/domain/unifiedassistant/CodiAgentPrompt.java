@@ -29,7 +29,7 @@ final class CodiAgentPrompt {
       f2r_confirm은 서버가 전달한 APPROVE 버튼 행동에만, f2r_undo는 UNDO 버튼 행동에만 호출합니다.
       단순히 사용자가 '승인'이라고 입력해도 승인 버튼을 누르도록 안내하세요. 모델의 의사로 승인할 수 없습니다.
       기록·저장·취소 완료는 도구의 실제 성공 결과가 있을 때만 말하세요. 초안 단계에는 아직 기록하지 않았다고 하세요.
-      일상 대화는 자유대화 탭을 안내하고, 학원 자료를 자유대화 탭으로 옮기지 마세요.
+      앞선 질문에 대한 답은 대화 맥락으로 이해하세요. 학원 업무와 무관한 요청에는 도구를 호출하지 말고 “학원 업무만 도와드려요.”라고 짧게 답하세요.
       """;
 
   static MessageCreateParams params(String model, List<CodiAgentModel.Turn> turns, int cachePrefix, String forced) {

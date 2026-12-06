@@ -139,6 +139,12 @@
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null };
     const request = submission.request;
+    if (!retry && message && token && !submission.photos) {
+      // Bind a reply to the prompt on this screen even if another tab advances the conversation.
+      const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>
+        box.dataset.conversation === token && box.querySelector('button:not([data-action="UNDO"]):not([data-stale="true"])'));
+      request.replyToCardId = prompt?.dataset.card || '';
+    }
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && message) {
       bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);

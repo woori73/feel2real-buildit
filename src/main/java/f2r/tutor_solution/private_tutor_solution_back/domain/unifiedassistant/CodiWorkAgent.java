@@ -24,7 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId) {}
-  public record Request(UUID requestId, UUID conversationId, String message, Action action) {}
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action) {
+      this(requestId, conversationId, message, action, null);
+    }
+  }
   public record Choice(String id, String label) {}
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
   public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
@@ -40,10 +44,6 @@ public class CodiWorkAgent {
   private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
       "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
           + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
-  private static final Pattern WORK_TOPIC = Pattern.compile(
-      "출결|출석|등원|하원|결석|지각|채점|학생부|장부|수납|수강료|손익|안내문|공지|휴원|보강|문제제작|사업계획서");
-  private static final Pattern NOTICE_REVISION = Pattern.compile(
-      "(?:월|화|수|목|금|토|일)요일 대신 (?:월|화|수|목|금|토|일)요일");
   private static final Pattern GRADING_COMMAND = Pattern.compile(
       "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해\\s*줘|해\\s*주세요)?"
           + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
@@ -190,16 +190,39 @@ public class CodiWorkAgent {
         if (!previous.request().equals(request) || !Objects.equals(previous.photoDigest(), photoDigest)) {
           throw conflict("같은 요청 ID의 내용이 달라졌습니다.");
         }
-        Draft receipt = request.action() == null ? null : context.drafts.get(request.action().cardId());
+        String receiptId = request.action() == null ? null : request.action().cardId();
+        if (receiptId == null && previous.answer().cards().size() == 1 && previous.answer().cards().getFirst().undoable()) {
+          receiptId = previous.answer().cards().getFirst().id();
+        }
+        Draft receipt = context.drafts.get(receiptId);
         return receipt != null && receipt.receipt != null ? receipt.receipt : previous.answer();
       }
       if (context.responses.size() >= 64) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화를 새로 시작해 주세요.");
-      Action action = request.action();
       if (photos != null) return startGrading(principal, context, token, request, photos);
-      if (context.gradingChoice && action != null && ("SELECT_STUDENT".equals(action.type()) || "SELECT_BUSINESS".equals(action.type()))) {
-        return continueGrading(principal, context, token, request);
-      }
       String userText = request.message();
+      Action action = request.action();
+      ShortReply reply = ShortReply.from(userText);
+      if (reply != null && request.replyToCardId() != null) {
+        String current = context.choice != null ? context.choice.id() : Objects.toString(context.pending, "");
+        if (!current.equals(request.replyToCardId())) throw conflict("확인할 카드가 바뀌었습니다. 대화를 다시 열어 주세요.");
+      }
+      if (reply != null && context.choice != null) {
+        var gate = context.choice;
+        if (reply == ShortReply.NO) return cancelSelection(context, token, request);
+        if (gate.choices().size() > 1) {
+          String message = "아래 후보 중 하나를 골라 주세요.";
+          var card = new Card(gate.id(), gate.type(), message, gate.choices(), "choice_required", false);
+          return remember(context, request, new Answer(token, message, List.of(card), null));
+        }
+        action = new Action(gate.type(), gate.id(), gate.choices().getFirst().id());
+      } else if (reply != null && context.pending != null) {
+        action = new Action(reply == ShortReply.YES ? "APPROVE" : "DISCARD", context.pending, null);
+      } else if (reply == ShortReply.NO && context.selected != null) {
+        return cancelSelection(context, token, request);
+      }
+      if (context.gradingChoice && action != null && ("SELECT_STUDENT".equals(action.type()) || "SELECT_BUSINESS".equals(action.type()))) {
+        return continueGrading(principal, context, token, request, action);
+      }
       String forced = null;
       if (action != null) {
         if (action.cardId() == null || action.cardId().length() > 100) throw bad("카드를 확인해 주세요.");
@@ -208,6 +231,7 @@ public class CodiWorkAgent {
             ChoiceGate gate = context.choice;
             if (gate == null || !gate.id().equals(action.cardId()) || !gate.type().equals(action.type())
                 || action.choiceId() == null || !gate.values().containsKey(action.choiceId())) throw conflict("후보가 만료됐습니다. 다시 찾아 주세요.");
+            String choiceId = action.choiceId();
             if (context.attendanceCommand != null) {
               Student previousStudent = context.selected;
               Long previousBusiness = context.business;
@@ -219,7 +243,7 @@ public class CodiWorkAgent {
                   context.selected = student;
                 } else {
                   context.business = (Long) choice;
-                  context.businessLabel = gate.choices().stream().filter(c -> c.id().equals(action.choiceId()))
+                  context.businessLabel = gate.choices().stream().filter(c -> c.id().equals(choiceId))
                       .findFirst().orElseThrow().label();
                 }
                 return ruleAttendance(principal, context, token, request);
@@ -234,7 +258,7 @@ public class CodiWorkAgent {
             Object value = gate.values().get(action.choiceId());
             if (value instanceof Student student) context.selected = student;
             else context.business = (Long) value;
-            String label = gate.choices().stream().filter(c -> c.id().equals(action.choiceId())).findFirst().orElseThrow().label();
+            String label = gate.choices().stream().filter(c -> c.id().equals(choiceId)).findFirst().orElseThrow().label();
             if (!(value instanceof Student)) context.businessLabel = label;
             context.choice = null;
             userText = "원장이 후보 버튼으로 선택했습니다: " + label
@@ -263,7 +287,7 @@ public class CodiWorkAgent {
               forced = "f2r_undo";
             }
             if ("ATTENDANCE".equals(draft.kind)) {
-              var result = execute(principal, context, token, request,
+              var result = execute(principal, context, token, action,
                   CodiAgentModel.Part.call("button", forced, Map.of("draftId", draft.id)));
               return remember(context, request, new Answer(token, result.message(), result.cards(), result.usage()));
             }
@@ -276,12 +300,7 @@ public class CodiWorkAgent {
           }
           default -> throw bad("지원하지 않는 버튼 행동입니다.");
         }
-      } else {
-        if (AssistantCommandParser.spokenAttendance(userText) == null && !WORK_TOPIC.matcher(userText).find()
-            && !(context.pending != null && "NOTICE".equals(context.drafts.get(context.pending).kind)
-                && NOTICE_REVISION.matcher(userText.strip()).matches())) {
-          return remember(context, request, new Answer(token, "학원 업무만 도와드려요.", List.of(), null));
-        }
+      } else if (reply != ShortReply.YES || context.selected == null) {
         clearPhotoChoice(context);
         context.pending = null;
         context.choice = null;
@@ -321,7 +340,7 @@ public class CodiWorkAgent {
         messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
         Outcome outcome;
         try {
-          outcome = execute(principal, context, token, request, call);
+          outcome = execute(principal, context, token, action, call);
         } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
           outcome = rejectedTool(context, error);
         }
@@ -336,7 +355,28 @@ public class CodiWorkAgent {
     }
   }
 
-  private Outcome execute(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiAgentModel.Part call) {
+  private enum ShortReply {
+    YES, NO;
+
+    static ShortReply from(String message) {
+      if (message == null) return null;
+      return switch (message.strip().replaceFirst("[.!。！]+$", "")) {
+        case "맞다", "맞아", "맞아요", "네", "응", "예", "그래" -> YES;
+        case "아니", "아니요", "아니오", "아냐", "취소" -> NO;
+        default -> null;
+      };
+    }
+  }
+
+  private Answer cancelSelection(Context context, UUID token, Request request) {
+    clearPhotoChoice(context);
+    context.choice = null;
+    context.selected = null;
+    context.attendanceCommand = null;
+    return remember(context, request, new Answer(token, "선택을 취소했습니다. 다시 요청해 주세요.", List.of(), null));
+  }
+
+  private Outcome execute(AuthenticatedPrincipal p, Context c, UUID token, Action action, CodiAgentModel.Part call) {
     Map<String, Object> args = call.input();
     return switch (call.name()) {
       case "f2r_student_search" -> search(p, c, field(args, "query", 100));
@@ -394,7 +434,6 @@ public class CodiWorkAgent {
       }
       case "f2r_confirm", "f2r_undo" -> {
         boolean undo = "f2r_undo".equals(call.name());
-        Action action = request.action();
         String id = field(args, "draftId", 100);
         if (action == null || !(undo ? "UNDO" : "APPROVE").equals(action.type()) || !id.equals(action.cardId())) {
           throw conflict("원장 승인 버튼이 필요합니다.");
@@ -454,7 +493,7 @@ public class CodiWorkAgent {
     try {
       outcome = c.selected == null ? search(p, c, command.query()) : null;
       if (c.selected != null) {
-        outcome = execute(p, c, token, request, CodiAgentModel.Part.call("rule", "f2r_attendance_mark",
+        outcome = execute(p, c, token, null, CodiAgentModel.Part.call("rule", "f2r_attendance_mark",
             Map.of("studentId", c.selected.id(), "eventType", command.eventType())));
       }
     } catch (AccessDeniedException | ResponseStatusException error) {
@@ -462,7 +501,10 @@ public class CodiWorkAgent {
       outcome = rejectedTool(c, error);
       c.choice = null;
     }
-    if (c.choice == null) c.attendanceCommand = null;
+    if (c.choice == null) {
+      c.attendanceCommand = null;
+      c.selected = null;
+    }
     return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), outcome.usage()));
   }
 
@@ -536,8 +578,7 @@ public class CodiWorkAgent {
     return answer;
   }
 
-  private Answer continueGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
-    Action action = request.action();
+  private Answer continueGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, Action action) {
     ChoiceGate gate = c.choice;
     PendingGrading input = photoChoice(c);
     if (input == null || gate == null || !gate.type().equals(action.type()) || !gate.id().equals(action.cardId())
@@ -624,6 +665,7 @@ public class CodiWorkAgent {
   private Outcome stage(Context c, Draft draft) {
     if (c.drafts.size() >= 32) throw conflict("새 학원 업무 대화를 시작해 주세요.");
     c.drafts.put(draft.id, draft);
+    c.selected = null;
     c.pending = draft.id;
     String message = "승인 전 · 아직 기록하지 않았습니다. 내용을 확인해 주세요.";
     return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false)), null,
