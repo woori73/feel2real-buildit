@@ -55,3 +55,28 @@ test('given consenting test student 46, when a lesson ends, then complete WebM p
   await expect(page.getByLabel('숙제')).toHaveValue('연습 문제 두 개 풀기');
   await expect(page.getByRole('button',{name:'학부모에게 공유'})).toBeVisible();
 });
+
+test('given continuous recording, when segments rotate, then each numbered upload is independently playable WebM', async ({page}) => {
+  await page.route('https://lesson.test/recorder', route => route.fulfill({contentType:'text/html',body:'<!doctype html><title>시험 녹음</title>'}));
+  await page.goto('https://lesson.test/recorder');
+  await page.addScriptTag({path:path.join(resources,'static/js/codi_lesson_capture.js')});
+  const segments = await page.evaluate(async()=>{
+    const parts = [];
+    let closed;
+    const done = new Promise(resolve=>{closed=resolve;});
+    const recorder = window.CodiLessonCapture({partMs:550,tick:()=>{},finished:closed,
+      async upload(n,blob){
+        const header=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+        parts.push({n,header:Array.from(header),size:blob.size});
+        if(n===1) recorder.stop();
+      }
+    });
+    await recorder.start();await done;return parts;
+  });
+  expect(segments.length).toBeGreaterThanOrEqual(2);
+  segments.forEach((part,n)=>{
+    expect(part.n).toBe(n);
+    expect(part.size).toBeGreaterThan(4);
+    expect(part.header).toEqual([26,69,223,163]);
+  });
+});

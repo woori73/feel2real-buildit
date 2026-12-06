@@ -36,7 +36,7 @@
     el('matches').replaceChildren();
   }
   function consent(info) {
-    el('consentState').textContent = info.granted ? '녹음 동의가 등록되어 있습니다.' : '녹음 전에 동의를 받아 주세요.';
+    el('consentState').textContent = info.granted ? '동의가 등록됐습니다. 학생에게 녹음을 시작한다고 알려 주세요.' : '녹음 전에 동의를 받아 주세요.';
     el('consentForm').hidden = info.granted || !enabled;
     el('start').hidden = !info.granted || !enabled;
     el('revoke').hidden = !info.granted;

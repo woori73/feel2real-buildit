@@ -33,7 +33,8 @@ class LessonRecordingTest {
           mock(EasyAttendanceService.class),
           mock(CoordJobRepository.class));
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(3L, "test", "TUTOR");
-  final LessonProcessing worker = new LessonProcessing(service);
+  final LessonProcessing worker =
+      new LessonProcessing(service, service.sessions, service.chunks, provider);
   final LessonSession s = new LessonSession();
   final LessonConsent consent = new LessonConsent();
   final LessonChunk c = new LessonChunk();
@@ -175,5 +176,53 @@ class LessonRecordingTest {
   void givenOtherStudents_whenPreparingModelInput_thenNamesMasked() {
     assertThat(LessonPolicy.mask("가나다와 나다가 공부했다", List.of("가나다", "나다")))
         .isEqualTo("[학생]와 [학생]가 공부했다");
+  }
+
+  @Test
+  void givenExternalStudentMention_whenGroundingSummary_thenMaskNameAndRejectInventedContent() {
+    String speech = "김가상과 함께 일차방정식을 공부했다";
+    var response = LessonPolicy.JSON.createObjectNode();
+    for (String key : LessonPolicy.FIELDS) response.put(key, "");
+    response.put("scope", speech);
+    response.putArray("names").add("김가상");
+    assertThat(AwsLessonCloud.groundedFields(speech, response).get("scope"))
+        .isEqualTo("[학생]과 함께 일차방정식을 공부했다");
+    response.put("homework", "시험 준비");
+    assertThatThrownBy(() -> AwsLessonCloud.groundedFields(speech, response))
+        .hasMessage("요약 근거를 확인할 수 없습니다.");
+  }
+
+  @Test
+  void givenAcknowledgedChunk_whenUploadRetried_thenIdempotentAndConflictOnDifferentBytes()
+      throws Exception {
+    granted();
+    byte[] bytes = {0x1a, 0x45, (byte) 0xdf, (byte) 0xa3, 1};
+    var stored = org.mockito.ArgumentCaptor.forClass(LessonChunk.class);
+    service.upload(owner, s.id, 0, bytes);
+    verify(service.chunks).save(stored.capture());
+    when(service.chunks.findById(s.id + "-0")).thenReturn(Optional.of(stored.getValue()));
+    service.upload(owner, s.id, 0, bytes);
+    verify(aws).upload(s.id + "-0", bytes);
+    byte[] different = bytes.clone();
+    different[4] = 2;
+    assertThatThrownBy(() -> service.upload(owner, s.id, 0, different)).hasMessageContaining("409");
+    assertThatThrownBy(() -> service.upload(owner, s.id, 24, bytes)).hasMessageContaining("400");
+  }
+
+  @Test
+  void givenPendingSession_whenConsentWithdrawn_thenRawTextAndDraftDiscarded() {
+    granted();
+    s.state = "DRAFT";
+    s.draft = "{}";
+    c.transcript = "합성 발화";
+    when(service.sessions.findByAcademyIdAndStudentIdAndStateIn(12L, 46L, LessonPolicy.ACTIVE))
+        .thenReturn(List.of(s));
+    service.consent(owner, 1, 46, false, null, false);
+    assertThat(s.state).isEqualTo("REVOKED");
+    assertThat(s.draft).isNull();
+    assertThat(c.transcript).isNull();
+    worker.chunk(c.id);
+    verify(aws).erase(c.id);
+    verifyNoInteractions(service.records);
   }
 }

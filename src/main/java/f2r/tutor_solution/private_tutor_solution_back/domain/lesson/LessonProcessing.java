@@ -13,17 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class LessonProcessing {
   final LessonService service;
+  final Sessions sessions;
+  final Chunks chunks;
+  final org.springframework.beans.factory.ObjectProvider<LessonCloud> provider;
 
   @Transactional
   public void chunk(String id) {
-    var chunks = service.chunks;
     var sessionId = chunks.sessionFor(id).orElse(null);
     if (sessionId == null) return;
-    var s = service.sessions.locked(sessionId).orElseThrow();
+    var s = sessions.locked(sessionId).orElseThrow();
     // Refresh chunk after the session lock to serialize workers, finish, and revocation.
     var c = chunks.locked(id).orElseThrow();
     if (Set.of("CLEAN", "PURGED").contains(c.stage)) return;
-    var cloud = service.cloud.getIfAvailable();
+    var cloud = provider.getIfAvailable();
     if (cloud == null) return;
     if (c.stage.equals("COPIED") || c.stage.equals("DISCARD")) {
       cloud.erase(c.id);
@@ -35,7 +37,7 @@ class LessonProcessing {
       fail(s);
       return;
     }
-    if (!service.enabled) return;
+    if (!service.isEnabled()) return;
     if (!service.hasConsent(s)) {
       c.stage = "DISCARD";
       fail(s);
@@ -64,8 +66,8 @@ class LessonProcessing {
 
   @Transactional
   public void session(String id) {
-    var s = service.sessions.locked(id).orElseThrow();
-    var parts = service.chunks.findBySessionIdOrderBySeqNo(id);
+    var s = sessions.locked(id).orElseThrow();
+    var parts = chunks.findBySessionIdOrderBySeqNo(id);
     Instant now = Instant.now();
     if (s.state.equals("RECORDING")
         && (s.startedAt.plusSeconds(7260).isBefore(now)
@@ -81,7 +83,12 @@ class LessonProcessing {
       }
       return;
     }
-    if (!service.enabled || !s.state.equals("PROCESSING")) return;
+    if (!s.state.equals("PROCESSING")) return;
+    if (s.finishedAt.plus(Duration.ofHours(24)).isBefore(now)) {
+      fail(s);
+      return;
+    }
+    if (!service.isEnabled()) return;
     if (!service.hasConsent(s)) {
       s.state = "REVOKED";
       for (var c : parts) {
@@ -92,12 +99,12 @@ class LessonProcessing {
     }
     if (parts.isEmpty() || parts.stream().anyMatch(c -> !"CLEAN".equals(c.stage))) return;
     String text = String.join("\n", parts.stream().map(c -> c.transcript).toList());
-    if (text.isBlank() || s.finishedAt.plus(Duration.ofHours(24)).isBefore(now)) {
+    if (text.isBlank()) {
       fail(s);
       return;
     }
     String masked = mask(text, service.names(s.businessId));
-    var result = service.cloud.getObject().summarize(masked);
+    var result = provider.getObject().summarize(masked);
     s.draft = JSON.writeValueAsString(result);
     s.state = "DRAFT";
   }

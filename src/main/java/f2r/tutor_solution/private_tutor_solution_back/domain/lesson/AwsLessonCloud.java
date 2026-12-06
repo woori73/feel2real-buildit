@@ -4,7 +4,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -17,7 +17,9 @@ import software.amazon.awssdk.services.transcribe.TranscribeClient;
 import software.amazon.awssdk.services.transcribe.model.*;
 
 @Component
-@ConditionalOnProperty(name = "buildit.lesson-summary.enabled", havingValue = "true")
+// Keep the deletion client available if recording is paused after a deployment.
+@ConditionalOnExpression(
+    "${buildit.lesson-summary.enabled:false} or !'${buildit.lesson-summary.bucket:}'.isEmpty()")
 class AwsLessonCloud implements LessonCloud {
   private final String bucket, kms, model;
   private final S3Client s3;
@@ -151,6 +153,11 @@ class AwsLessonCloud implements LessonCloud {
                 .path(0)
                 .path("text")
                 .asText());
+    return groundedFields(transcript, result);
+  }
+
+  static Map<String, String> groundedFields(
+      String transcript, tools.jackson.databind.JsonNode result) {
     var names = result.path("names");
     if (!names.isArray()) throw new IllegalStateException("요약 형식을 확인할 수 없습니다.");
     List<String> redact = new ArrayList<>();

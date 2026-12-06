@@ -38,6 +38,10 @@ class LessonService {
   @Value("${buildit.lesson-summary.enabled:false}")
   boolean enabled;
 
+  boolean isEnabled() {
+    return enabled;
+  }
+
   void requireOn() {
     if (!enabled)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "수업 기록 준비 중입니다.");
@@ -79,7 +83,7 @@ class LessonService {
         : new ConsentInfo(c.granted, c.signer, c.recordedAt);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public ConsentInfo consent(
       AuthenticatedPrincipal p,
       long bid,
@@ -95,7 +99,7 @@ class LessonService {
       LessonPolicy.consent(signer, verified14);
     }
     var old = latest(owner.codiAcademyId(), sid);
-    if (grant && old != null && old.granted && old.signer.equals(signer))
+    if (grant && old != null && old.granted)
       return new ConsentInfo(true, old.signer, old.recordedAt);
     if (!grant && (old == null || !old.granted)) return new ConsentInfo(false, "", null);
     var c = new LessonConsent();
@@ -124,7 +128,7 @@ class LessonService {
     return new ConsentInfo(grant, c.signer, c.recordedAt);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public Object start(AuthenticatedPrincipal p, long bid, long sid) {
     requireOn();
     var owner = actor(p);
@@ -160,7 +164,7 @@ class LessonService {
     return c != null && c.granted && c.id.equals(s.consentId);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public void upload(AuthenticatedPrincipal p, String id, int sequence, byte[] bytes)
       throws Exception {
     requireOn();
@@ -196,7 +200,7 @@ class LessonService {
     s.chunkCount++;
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public Object finish(AuthenticatedPrincipal p, String id) {
     var s = owned(p, id);
     if ("RECORDING".equals(s.state)) seal(s);
@@ -258,7 +262,7 @@ class LessonService {
         .toList();
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public Object confirm(AuthenticatedPrincipal p, String id, JsonNode body) {
     requireOn();
     var s = owned(p, id);
@@ -291,7 +295,7 @@ class LessonService {
     return view(s);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public Object undo(AuthenticatedPrincipal p, String id) {
     var s = owned(p, id);
     if ("UNDONE".equals(s.state)) return view(s);

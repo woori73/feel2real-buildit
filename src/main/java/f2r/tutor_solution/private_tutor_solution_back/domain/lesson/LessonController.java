@@ -41,7 +41,7 @@ class LessonController {
 
   @GetMapping
   String page(Model model) {
-    model.addAttribute("enabled", service.enabled);
+    model.addAttribute("enabled", service.isEnabled());
     model.addAttribute("kakaoKey", kakao);
     return "codi_lesson";
   }
