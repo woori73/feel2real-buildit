@@ -31,7 +31,6 @@
 | T13 | 다이내믹 덴서티를 시험 보안 렌즈 찾기에 적용(2단계 정밀 확인) — [DYNAMIC_DENSITY.md](DYNAMIC_DENSITY.md) 4장 | 클로드 | GPT | 검토 | `src/main/resources/static/js/exam_security_lens.js`, `docs/exam-security/` |
 | T14 | 서버 연산 분담·전송 경량화 D 적용 설계 — [DYNAMIC_DENSITY.md](DYNAMIC_DENSITY.md) 5-3·5-4 (측정 계획만, 코드 없음) | 클로드 | GPT | 예정 | `docs/f2r-llm/` |
 | T15 | 입시상담 AI 학습: 평가 세트 171문항 + 2028 중심 67문항·학습 데이터 804쌍(2028 32.8%)·생성/채점 도구·GPU 실행 스크립트 — [ADMISSIONS_COUNSEL_TRAINING.md](ADMISSIONS_COUNSEL_TRAINING.md) | 클로드 | GPT | 진행 | `training/admissions/`, `training/common.py`, `training/tests/test_admissions.py` |
-| T16 | 오픈소스 출제 모델(기출 + 범위 → 문항) 훈련 계획: 데이터 짝·보상 R1~R5·평가 세트·SFT→RL·GPU 비용 — [QGEN_TRAINING_PLAN.md](QGEN_TRAINING_PLAN.md). 원장 결정 D1~D3 대기 | 클로드 | GPT | 예정 | `docs/f2r-llm/`, `training/qgen/`(예정) |
 
 ## 진행 순서 (협업환경 문서 5장)
 1. T00 병합.
