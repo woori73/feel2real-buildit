@@ -65,7 +65,7 @@ public class CoordPcTaskService {
   /** 검수 체크 항목 — PASS면 모두 true여야 한다. original은 대표 결정(2026-11-22)으로 더한 다섯째 항목. */
   static final List<String> REVIEW_CHECKS = List.of("pastExamStyle", "modelHtml", "operatorRequest", "logo", "original");
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
-      "modelHtml", "기존 학습지 HTML 모델 반영 및 수식·그림 깨짐 없음", "operatorRequest", "원장님 요구 반영", "logo", "첫 페이지 F2R 로고",
+      "modelHtml", "기존 학습지 HTML 모델 반영 및 수식·그림 깨짐 없음", "operatorRequest", "원장님 요구 반영. 요청자에 맞는 형식이 모두 있다.", "logo", "첫 페이지 F2R 로고",
       "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음)");
   /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
   static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
@@ -151,6 +151,9 @@ public class CoordPcTaskService {
     plan.put("academyId", account.academyId());
     plan.put("action", KIND);
     plan.put("type", type);
+    if (REVIEWED_TYPES.contains(type)) {
+      plan.put("requesterType", FactoryAudience.parse(text(a, "requesterType")).name());
+    }
     Map<String, Object> factory = FactoryPlan.section(a);
     boolean school = factory == null || FactoryPlan.SCHOOL_TRACKS.contains(factory.get("track"));
     Map<String, Object> exam = examContext(a, type, school);
@@ -456,12 +459,27 @@ public class CoordPcTaskService {
     for (var file : downloads) {
       FactoryFiles.downloadFileId(file.get("url")).ifPresent(fileId -> factoryFiles.requireJobFile(j.getJobId(), fileId));
     }
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (ok && plan.has("requesterType")) {
+      Map<String, String> filenames = new LinkedHashMap<>();
+      if (factoryFiles != null) {
+        for (var file : factoryFiles.boardFiles(List.of(jobId)).getOrDefault(jobId, List.of())) {
+          filenames.put(file.get("path"), file.get("filename"));
+        }
+      }
+      FactoryAudience.parse(plan.get("requesterType").asText()).verifyDownloads(downloads, filenames);
+    }
     if (!downloads.isEmpty()) result.put("downloads", downloads);
     if (ok && REVIEWED_TYPES.contains(type)) {
       usage.recordExamCompletion(academyId(j), j.getJobId(), j.getSource());
     }
+    if (ok && plan.has("requesterType")) {
+      var formats = FactoryAudience.parse(plan.path("requesterType").asText()).formats;
+      result.put("formats", formats);
+      summary += "\n제공 형식: " + String.join(", ", formats);
+      result.put("summary", summary);
+    }
     if (ok && mailer != null) {
-      JsonNode plan = JSON.readTree(j.getPlanJson());
       result.put("delivery", mailer.deliver(j.getUserId(), plan.path("deliverTo").asText(""),
           plan.path("title").asText(), summary, downloads));
     }
@@ -545,6 +563,9 @@ public class CoordPcTaskService {
     String note = plan.path("instructions").asText("");
     s.append(note.isBlank() ? "> (따로 지시 없음)" : "> " + note.replace("\n", "\n> ")).append("\n\n");
     s.append("## 제작 기준 (모두 지킬 것)\n\n");
+    if (plan.has("requesterType")) {
+      s.append(FactoryAudience.parse(plan.path("requesterType").asText()).instructions()).append("\n");
+    }
     s.append("1. **기출 형식**: ").append(school ? "내신 Wiki `past_exams`에서 이 학교의 가장 최근 기출부터 보고"
             : "이 시험의 가장 최근 기출부터 보고(공인시험은 출제 방식이 바뀌었는지 먼저 확인)")
         .append(" 발문 문구·선택지(①~⑤)·문항 배치·편집·")
@@ -565,7 +586,8 @@ public class CoordPcTaskService {
       s.append("- [ ] pastExamStyle — 발문·선택지·편집·부호가 ").append(school ? "이 학교" : "이 시험").append(" 최근 기출과 같다\n");
       s.append("- [ ] modelHtml — 기존 학습지 HTML의 레이아웃·머리글·번호·교사용 답안을 따랐다\n");
       s.append("- [ ] operatorRequest — 문항 수").append(plan.hasNonNull("count") ? "(" + plan.get("count").asInt() + ")" : "")
-          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다\n");
+          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다")
+          .append(plan.has("requesterType") ? " 요청자에 맞는 형식이 모두 있다." : "").append("\n");
       s.append("- [ ] logo — 첫 페이지에 F2R 로고가 있다\n");
       s.append("- [ ] original — 지문·보기·선지·해설이 모두 새로 쓴 것이다(기출·교재·다른 회사 자료의 지문·문항·그림을 옮기지 않았다)\n\n");
       s.append("시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
@@ -678,12 +700,16 @@ public class CoordPcTaskService {
     } else {
       s.append("   디지털 모의고사 탑재는 원장님이 따로 지시할 때만 한다.\n");
     }
-    s.append(step++).append(". 완성 파일(문제지·정답 해설 PDF, 필요하면 HTML·HWPX)을 ")
+    if (reviewed) {
+      var audience = FactoryAudience.parse(plan.path("requesterType").asText(""));
+      s.append(audience.instructions()).append(" 각 파일 이름과 다운로드 표시 이름에 형식을 적는다.\n");
+    }
+    s.append(step++).append(". 요청자용 완성 파일을 ")
         .append("f2r_pc_task_upload_begin(jobId, filename, label, upload_session=claim 응답값)으로 파일마다 티켓을 받아 ")
         .append("curl --data-binary로 F2R에 올린다. 받은 url을 다음 단계의 downloads에 넣는다. ")
         .append("셸이 없으면 올리기를 건너뛰고 완료 보고에 그 사유를 적는다.\n");
     s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목,"
-        + " downloads=[{label, url}] — 완성 PDF·HWPX의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
+        + " downloads=[{label, url}] — 위 형식별 다운로드 이름과 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
         .append(" 못 하면 outcome=FAILED와 이유.\n");
     s.append("   게시(학생 풀이 페이지 탑재)는 원장님이 제작 현황판(/dashboard/factory)에서 승인한다 — 세션이 스스로 올리지 않는다.\n");
     if (FactoryPlan.DEFAULT_TRACK.equals(FactoryPlan.track(plan))) {

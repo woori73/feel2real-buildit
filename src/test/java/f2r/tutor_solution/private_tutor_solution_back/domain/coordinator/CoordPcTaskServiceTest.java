@@ -71,7 +71,7 @@ class CoordPcTaskServiceTest {
   }
 
   ObjectNode done() {
-    return JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12");
+    return FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12"));
   }
 
   @Test
@@ -523,19 +523,18 @@ class CoordPcTaskServiceTest {
     FactoryResultMailer mailer = mock(FactoryResultMailer.class);
     service.setMailer(mailer);
     when(mailer.deliver(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("teacher@example.com"),
-        anyString(), org.mockito.ArgumentMatchers.eq("Wiki FINAL 저장"), any()))
+        anyString(), org.mockito.ArgumentMatchers.contains("한글 시험지 HWPX, 인쇄용 PDF"), any()))
         .thenReturn(Map.of("emailed", true, "to", "te***@example.com"));
     String id = reviewedThreeTimes(expected("req-pc-mail-01").put("deliverTo", " Teacher@Example.com "));
     ObjectNode finish = done();
-    finish.putArray("downloads").addObject().put("label", "문제지 PDF").put("url", "https://feel2real.co.kr/studio/a/1.pdf");
+
 
     // when
     Map<String, Object> out = service.finish(ADMIN, id, finish);
 
     // then
     Map<String, Object> result = (Map<String, Object>) out.get("result");
-    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
-        .satisfies(d -> assertThat(d).containsEntry("label", "문제지 PDF"));
+    assertThat((List<Map<String, String>>) result.get("downloads")).anySatisfy(d -> assertThat(d).containsEntry("label", "문제지 PDF"));
     assertThat((Map<String, Object>) result.get("delivery")).containsEntry("emailed", true);
     assertThat(service.list(ADMIN, true, null).toString()).doesNotContain("teacher@example.com");
   }
@@ -560,7 +559,7 @@ class CoordPcTaskServiceTest {
     // given
     String id = reviewedThreeTimes(expected("req-pc-mail-04"));
     ObjectNode finish = done();
-    finish.putArray("downloads").addObject().put("url", "https://feel2real.co.kr/wiki/final/12");
+    finish.withArray("downloads").addObject().put("url", "https://feel2real.co.kr/wiki/final/12");
 
     // when
     Map<String, Object> out = service.finish(ADMIN, id, finish);
@@ -569,8 +568,7 @@ class CoordPcTaskServiceTest {
     assertThat(out).containsEntry("status", CoordJob.COMPLETED);
     Map<String, Object> result = (Map<String, Object>) out.get("result");
     assertThat(result).doesNotContainKey("delivery");
-    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
-        .satisfies(d -> assertThat(d).containsEntry("label", "파일 1"));
+    assertThat((List<Map<String, String>>) result.get("downloads")).anySatisfy(d -> assertThat(d).containsEntry("label", "파일 3"));
   }
   @Test
   void givenCustomSchoolSubject_whenRequested_thenWorkerAndReviewerUseTheSameWikiSubject() {
@@ -592,6 +590,29 @@ class CoordPcTaskServiceTest {
       assertThat(CoordPcTaskService.workInstructions(plan, "test")).contains("정답을 가린 채 다른 풀이로 한 번 더 검산",
           "수식은 KaTeX", "SVG로 직접", "다른 회사 그림은 쓰지 않는다");
     }
+  }
+
+  @Test
+  void givenRequesterTypes_whenPreparingTheBrief_thenUseTheRequestedFormats() {
+    for (FactoryAudience audience : FactoryAudience.values()) {
+      var request = expected("formats-" + audience.name()).put("requesterType", audience.name());
+      String job = (String) service.request(ADMIN, "c", request).get("jobId");
+      var brief = service.brief(ADMIN, job);
+      assertThat((String) brief.get("briefMarkdown")).contains(audience.instructions(), "요청자에 맞는 형식이 모두 있다");
+      assertThat(audience.formats).containsExactlyElementsOf(audience == FactoryAudience.ACADEMY
+          ? List.of("한글 시험지 HWPX", "인쇄용 PDF") : List.of("문제지 PDF", "정답·해설 PDF", "휴대폰용 HTML"));
+    }
+  }
+
+  @Test
+  void givenStudentDownloads_whenMissingAnAnswerFileOrIncludingHwpx_thenRefuseCompletion() {
+    var paper = Map.of("label", "문제지 PDF", "url", "https://feel2real.co.kr/work/q.pdf");
+    var answers = Map.of("label", "정답·해설 PDF", "url", "https://feel2real.co.kr/work/a.pdf");
+    var mobile = Map.of("label", "휴대폰용 HTML", "url", "https://feel2real.co.kr/work/m.html");
+    var hwpx = Map.of("label", "한글 시험지 HWPX", "url", "https://feel2real.co.kr/work/q.hwpx");
+    assertThatThrownBy(() -> FactoryAudience.STUDENT.verifyDownloads(List.of(paper, mobile), Map.of())).hasMessageContaining("정답·해설 PDF");
+    assertThatThrownBy(() -> FactoryAudience.PARENT.verifyDownloads(List.of(paper, answers, mobile, hwpx), Map.of())).hasMessageContaining("HWPX");
+    FactoryAudience.STUDENT.verifyDownloads(List.of(paper, answers, mobile), Map.of());
   }
 
 }

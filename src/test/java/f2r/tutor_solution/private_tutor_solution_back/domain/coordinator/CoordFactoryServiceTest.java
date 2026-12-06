@@ -110,7 +110,7 @@ class CoordFactoryServiceTest {
     String id = created();
     pcTasks.claim(ADMIN, id, "CLOUD", "MAKER-1");
     for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(id, r);
-    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12"));
+    pcTasks.finish(ADMIN, id, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12")));
     return id;
   }
 
@@ -330,7 +330,7 @@ class CoordFactoryServiceTest {
   }
 
   void finish(String id) {
-    pcTasks.finish(ADMIN, id, JSON.createObjectNode().put("summary", "13회 40문항 제작·검수 끝").put("wikiRef", "final#13"));
+    pcTasks.finish(ADMIN, id, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "13회 40문항 제작·검수 끝").put("wikiRef", "final#13")));
   }
 
   @Test
@@ -492,7 +492,7 @@ class CoordFactoryServiceTest {
     String other = (String) service.create(ADMIN, korean).get("jobId");
     pcTasks.claim(ADMIN, other, "CLOUD", "MAKER-1");
     for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(other, r);
-    pcTasks.finish(ADMIN, other, JSON.createObjectNode().put("summary", "저장"));
+    pcTasks.finish(ADMIN, other, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "저장")));
     assertThat(service.approvePublish(ADMIN, other)).containsEntry("canUpload", false).containsEntry("canMarkPublished", true);
 
     // when & then

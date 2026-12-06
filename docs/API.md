@@ -5995,3 +5995,5 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `f2r_pc_task_request`와 제작 요청 화면은 학교 시험에서 `track=OTHER`와 한 줄의 `subject`(1~80자)를 받는다. 예를 들어 물리학Ⅰ을 직접 입력하면 내신 Wiki에서도 그 이름으로 기출·시험 범위·완성본을 구분한다. 작업 종류인 `type=OTHER`는 별도의 값이다.
 
 내신 Wiki의 FINAL·직보 Context 조회, 자료 등록·목록, 완성본 저장, 생성 시험 저장 및 주간 시험 등록은 선택 인자 `subject`를 사용한다. 생략하면 영어다. 확인 토큰은 해당 과목의 요청에서만 유효하다.
+
+`f2r_pc_task_request.requesterType`은 결과물을 받을 사람에 따라 ACADEMY(원장·기본값), STUDENT, PARENT를 받는다. 기존 요청 권한을 그대로 검사한다. 원장용은 HWPX·PDF, 학생·학부모용은 문제지 PDF·정답 해설 PDF·휴대폰 HTML이다. 완료 응답의 `result.formats`와 다운로드 안내에 형식을 표시한다.
