@@ -7,6 +7,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -15,11 +18,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.READ_COMMITTED)
 class CodiFirstSetup {
+  private static final JsonMapper JSON = JsonMapper.builder().build();
   private final AcademyRepository academies;
   private final EasyTutorAccessService access;
   private final EasyAcademyProvisioning provision;
@@ -115,7 +120,7 @@ class CodiFirstSetup {
   public void removeClass(AuthenticatedPrincipal owner, long id) {
     long bid = requireBusiness(owner);
     ownedClass(bid, id);
-    if (!members.findAllByEasyClass_ClassIdAndReleasedOnIsNull(id).isEmpty())
+    if (!attendance.members(bid, id).isEmpty())
       throw new IllegalStateException("학생을 먼저 옮겨 주세요.");
     attendance.endClass(bid, id);
   }
@@ -130,6 +135,48 @@ class CodiFirstSetup {
     if (!"STUDENT_IMPORT".equals(job.getKind()) || !job.getUserId().equals(owner.userId()) || !job.getBusinessId().equals(bid))
       throw denied();
     return undo ? coordinator.undoFromChat(owner, id, null, "") : coordinator.confirmFromChat(owner, id, hash, "");
+  }
+
+  record WithdrawnStudent(long studentId, String name, List<String> classes) {}
+  record WithdrawnPreview(String planHash, List<WithdrawnStudent> students, int assignmentCount) {}
+
+  @Transactional(readOnly = true)
+  public WithdrawnPreview previewWithdrawnCleanup(AuthenticatedPrincipal owner) {
+    long bid = requireBusiness(owner);
+    var assignments = members.withdrawnAssignments(bid);
+    var grouped = new LinkedHashMap<Long, List<EasyClassMemberRepository.WithdrawnAssignment>>();
+    for (var assignment : assignments) {
+      grouped.computeIfAbsent(assignment.getStudentId(), id -> new ArrayList<>()).add(assignment);
+    }
+    var preview = grouped.values().stream().map(rows -> new WithdrawnStudent(rows.getFirst().getStudentId(),
+        rows.getFirst().getStudentName(), rows.stream().map(EasyClassMemberRepository.WithdrawnAssignment::getClassName)
+            .distinct().sorted().toList()))
+        .sorted(Comparator.comparing(WithdrawnStudent::name).thenComparingLong(WithdrawnStudent::studentId))
+        .toList();
+    return new WithdrawnPreview(cleanupHash(bid, assignments), preview, assignments.size());
+  }
+
+  public int confirmWithdrawnCleanup(AuthenticatedPrincipal owner, String planHash) {
+    long bid = requireBusiness(owner);
+    var assignments = members.withdrawnAssignments(bid);
+    String changed = "퇴원생 정리 대상이 변경됐습니다. 미리보기를 다시 확인해 주세요.";
+    if (!cleanupHash(bid, assignments).equals(planHash)) throw new IllegalStateException(changed);
+    if (assignments.isEmpty()) return 0;
+    var memberIds = assignments.stream().map(EasyClassMemberRepository.WithdrawnAssignment::getMemberId).toList();
+    int released = members.releaseWithdrawnAssignments(bid, memberIds, LocalDate.now(KstTime.ZONE), owner.loginId());
+    if (released != memberIds.size()) throw new IllegalStateException(changed);
+    return released;
+  }
+
+  private static String cleanupHash(long bid, List<EasyClassMemberRepository.WithdrawnAssignment> assignments) {
+    var snapshot = assignments.stream().map(a -> List.of(a.getMemberId(), a.getStudentId(),
+        a.getStudentName(), a.getClassName())).toList();
+    try {
+      byte[] input = JSON.writeValueAsBytes(List.of(bid, snapshot));
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   record StudentEdit(String school, Integer grade, Long monthlyFee, String memo, List<Long> classes) {}

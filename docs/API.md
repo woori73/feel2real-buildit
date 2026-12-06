@@ -4789,12 +4789,12 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
 
 ADMIN 전용 + `EasyTutorAccessService.requireAllowedBusiness`. 모든 요청에 `businessId`(쿼리, 가져오기 적용은 본문). 화면 `/easy/attendance`(탭: 출결부·월별 현황·반 관리·진행표 가져오기). **삭제 API 없음**(CRUD 정책: 출결은 이력이라 정정만, 반은 종료, 배정은 해제 — 기록 보존). 검증 오류 400(본문 = 안내 문장), 상태 충돌(이미 정정됨·종료된 반·명단 변경) 409 `{message}`.
 
-- `GET /classes?includeEnded=false` — 반 목록 `[{classId,name,teacherName,description,weekdays[],startTime,endTime,room,capacity,status,memberCount}]`.
+- `GET /classes?includeEnded=false` — 반 목록 `[{classId,name,teacherName,description,weekdays[],startTime,endTime,room,capacity,status,memberCount}]`. `memberCount`는 해제된 배정과 퇴원(WITHDRAWN) 학생을 제외한다.
 - `POST /classes` · `PUT /classes/{id}` body `{name(1~60),teacherName?,description?,weekdays?[MON..SUN],startTime?"15:00",endTime?,room?,capacity?(1~500)}`. 정원은 현재 배정 수보다 작게 바꿀 수 없다.
 - `POST /classes/{id}/end` — 반 종료(되돌리기 없음). 배정 전부 해제, 출결 보존.
-- `GET /classes/{id}/members` · `POST /classes/{id}/members` `{studentId}`(정원·중복·퇴원 학생 거절) · `POST /classes/{id}/members/{studentId}/release` · `POST /classes/{id}/members/{studentId}/move` `{targetClassId}`.
-- `GET /sheet?classId=&date=YYYY-MM-DD` — 그날 배정 학생별 현재 기록 `[{studentId,name,school,grade,events[{eventId,eventType,label,occurredAt,note,source,correctsEventId,correctionReason}]}]`.
-- `POST /events` `{classId?,studentId,eventType,occurredAt?"YYYY-MM-DDTHH:mm",note?}` — 시각을 비우면 지금(KST). 반을 주면 그날 그 반 배정 학생만.
+- `GET /classes/{id}/members`(퇴원생 제외) · `POST /classes/{id}/members` `{studentId}`(정원·중복·퇴원 학생 거절) · `POST /classes/{id}/members/{studentId}/release` · `POST /classes/{id}/members/{studentId}/move` `{targetClassId}`.
+- `GET /sheet?classId=&date=YYYY-MM-DD` — 그날 배정 학생별 현재 기록 `[{studentId,name,school,grade,events[{eventId,eventType,label,occurredAt,note,source,correctsEventId,correctionReason}],canRecord}]`. 현재 명단에서 퇴원생을 제외하고, 이미 기록이 있는 퇴원생은 정정 가능한 이력 행으로 보여 준다.
+- `POST /events` `{classId?,studentId,eventType,occurredAt?"YYYY-MM-DDTHH:mm",note?}` — 시각을 비우면 지금(KST). 반을 주면 그날 그 반 배정 학생만 기록한다. 퇴원생의 기존 기록은 정정 API로 수정한다.
 - `POST /events/{id}/correct` `{eventType,reason(필수 1~200),note?}` — 새 행 + 이전 행 superseded.
 - `GET /students/{studentId}/events` — 학생 출결 이력(정정 이력 포함).
 - `GET /monthly?classId=&month=YYYY-MM` — `{classId,className,month,daysInMonth,students[{studentId,name,days{일:[구분]},counts{구분:횟수}}]}`.
@@ -6003,3 +6003,5 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | POST | /imports | requestId와 최대 100행으로 STUDENT_IMPORT 초안과 분류 합계 생성 |
 | POST | /imports/{id}/confirm, /imports/{id}/undo | planHash로 NEW만 확정, 10분 이내 기존 규칙에 따라 되돌리기 |
 | PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |
+| GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
+| POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |

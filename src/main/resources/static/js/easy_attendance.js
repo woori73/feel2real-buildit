@@ -92,7 +92,8 @@
     const date = $('sheetDate').value || todayKst();
     const rows = await call('GET', '/sheet?classId=' + classId + '&date=' + date);
     const c = classes.find(x => String(x.classId) === classId);
-    $('sheetInfo').textContent = (c ? c.name + ' · ' : '') + date + ' · 학생 ' + rows.length + '명' + (c && V.classLine(c) ? ' · ' + V.classLine(c) : '');
+    const currentCount = rows.filter(r => r.canRecord !== false).length;
+    $('sheetInfo').textContent = (c ? c.name + ' · ' : '') + date + ' · 학생 ' + currentCount + '명' + (c && V.classLine(c) ? ' · ' + V.classLine(c) : '');
     const head = el('tr');
     ['학생', '오늘 기록', '기록하기'].forEach(h => head.appendChild(el('th', null, h)));
     table.appendChild(head);
@@ -120,7 +121,8 @@
       tr.appendChild(evTd);
       const actions = el('td');
       const box = el('div', 'att-btns');
-      V.TYPES.forEach(([type, label]) => box.appendChild(button(label, () => record(r, type, date))));
+      if (r.canRecord === false) box.appendChild(el('span', 'muted', '퇴원'));
+      else V.TYPES.forEach(([type, label]) => box.appendChild(button(label, () => record(r, type, date))));
       actions.appendChild(box);
       tr.appendChild(actions);
       table.appendChild(tr);

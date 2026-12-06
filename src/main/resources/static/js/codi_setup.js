@@ -5,6 +5,7 @@
   const days = {MON:'월', TUE:'화', WED:'수', THU:'목', FRI:'금', SAT:'토', SUN:'일'};
   let data, draft, lastImport, requestId, editClassId, fileRows;
   let busy = false;
+  let withdrawnPreview;
   function el(tag, text) {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
@@ -131,7 +132,13 @@
     $('weekdays').querySelectorAll('input').forEach(i => i.checked = c?.weekdays?.includes(i.value) || false);
     $('classTitle').textContent = c ? '반 수정' : '반 만들기';
   }
+  function closeWithdrawnPreview() {
+    withdrawnPreview = null;
+    $('withdrawnPreview').hidden = true;
+    $('withdrawnRows').replaceChildren();
+  }
   async function refresh() {
+    closeWithdrawnPreview();
     data = await api();
     lastImport = data.recentImportId;
     $('undo').hidden = !lastImport;
@@ -232,6 +239,33 @@
     if (!confirm('이번에 등록한 학생 묶음을 되돌릴까요?')) return;
     await api('/imports/'+lastImport+'/undo','POST'); $('undo').hidden=true; lastImport=null; await refresh();
     $('notice').textContent='이번 등록을 되돌렸습니다.';
+  });
+  $('previewWithdrawn').onclick = () => run(async () => {
+    closeWithdrawnPreview();
+    withdrawnPreview = await api('/students/withdrawn-cleanup');
+    const {students, assignmentCount} = withdrawnPreview;
+    $('withdrawnTotals').textContent = assignmentCount
+      ? students.length + '명의 배정 ' + assignmentCount + '건을 해제합니다. 기존 출결과 수납 기록은 보관합니다.'
+      : '묶음에서 제외할 퇴원생이 없습니다.';
+    for (const student of students) {
+      $('withdrawnRows').append(el('li', student.name + ' · ' + student.classes.join(', ')));
+    }
+    $('confirmWithdrawn').hidden = assignmentCount === 0;
+    $('withdrawnPreview').hidden = false;
+    $('withdrawnTitle').focus();
+  });
+  $('cancelWithdrawn').onclick = () => {
+    closeWithdrawnPreview();
+    $('previewWithdrawn').focus();
+  };
+  $('confirmWithdrawn').onclick = () => run(async () => {
+    if (!withdrawnPreview?.assignmentCount) return;
+    const {planHash} = withdrawnPreview;
+    closeWithdrawnPreview();
+    $('previewWithdrawn').focus();
+    const result = await api('/students/withdrawn-cleanup', 'POST', {planHash});
+    await refresh();
+    $('notice').textContent = '묶음에서 퇴원생 배정 ' + result.releasedAssignments + '건을 해제했습니다.';
   });
   $('finish').onclick=() => run(async () => { await refresh(); if (data.students.length) step(4); });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

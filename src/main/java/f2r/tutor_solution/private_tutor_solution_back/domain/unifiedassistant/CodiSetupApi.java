@@ -68,6 +68,15 @@ class CodiSetupApi {
   Map<String,Object> undo(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable String id) {
     return setup.confirm(owner, id, null, true);
   }
+  @GetMapping("/students/withdrawn-cleanup")
+  CodiFirstSetup.WithdrawnPreview previewWithdrawnCleanup(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) {
+    return setup.previewWithdrawnCleanup(owner);
+  }
+  @PostMapping("/students/withdrawn-cleanup")
+  Map<String,Integer> confirmWithdrawnCleanup(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner,
+      @RequestBody Confirmation body) {
+    return Map.of("releasedAssignments", setup.confirmWithdrawnCleanup(owner, body.planHash()));
+  }
   @PutMapping("/students/{id}")
   void edit(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id, @RequestBody CodiFirstSetup.StudentEdit edit) {
     setup.editStudent(owner, id, edit, false);
