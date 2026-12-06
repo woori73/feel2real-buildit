@@ -123,7 +123,11 @@ class McpCodiOnboardingMySqlTest {
           .forEach(check -> checks.put(check, true));
       tasks.review(actor, job, review);
     }
-    tasks.finish(actor, job, JSON.createObjectNode().put("outcome", "DONE").put("summary", "검수 완료"));
+    var completed = JSON.createObjectNode().put("outcome", "DONE").put("summary", "검수 완료");
+    var downloads = completed.putArray("downloads");
+    downloads.addObject().put("label", "한글 시험지 HWPX").put("url", "https://feel2real.co.kr/test/exam.hwpx");
+    downloads.addObject().put("label", "인쇄용 PDF").put("url", "https://feel2real.co.kr/test/exam.pdf");
+    tasks.finish(actor, job, completed);
     var cancelled = call(identity, "f2r_pc_task_request", taskRequest.deepCopy().put("requestId", requestId()));
     call(identity, "f2r_pc_task_cancel", JSON.createObjectNode().put("jobId", cancelled.path("jobId").asText()));
     var failed = call(identity, "f2r_pc_task_request", taskRequest.deepCopy().put("requestId", requestId()));
