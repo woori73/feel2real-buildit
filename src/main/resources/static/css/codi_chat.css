@@ -27,7 +27,7 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
   display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
 }
 .codi-bar { position: relative; flex: none; display: flex; align-items: center; gap: .25rem .75rem; padding-block: 2px; }
-.codi-bar h1 { flex-shrink: 0; margin: 0; font-size: 1.14rem; font-weight: 730; letter-spacing: -.04em; }
+.codi-bar h1 { flex-shrink: 0; margin: 0; }
 #codiAcademyName { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .codi-bar nav { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; }
 .codi-bar nav a { white-space: nowrap; }
@@ -35,7 +35,8 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
   .codi-bar { flex-wrap: wrap; }
   .codi-bar nav { flex-basis: 100%; }
 }
-.codi-bar h1 span { display: inline-block; margin-right: .12em; color: var(--leaf); font-weight: 850; }
+.codi-bar h1 img, .codi-pose-image, .codi-pose-image img { display: block; }
+#codiAvatar .codi-pose-image { height: 100%; }
 #codiPresence { display: flex; align-items: center; justify-content: center; flex-direction: column; flex: 1; min-height: 0; text-align: center; gap: 8px; }
 #codiAvatar { position: relative; width: clamp(104px, min(46vw, 27vh), 215px); aspect-ratio: 1; flex-shrink: 1; min-height: 0; }
 #codiPortrait { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -73,11 +74,6 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiChat.compact #codiPresence { padding: 0 0 4px; }
 #codiChat.compact #codiAvatar { height: 36px; width: 36px; }
 @media (min-width: 640px) { #codiChat { padding-inline: 30px; } }
-@media (prefers-reduced-motion: no-preference) {
-  #codiAvatar[data-pose=work] img { animation: codi-think 2.4s ease-in-out infinite; }
-  @keyframes codi-think { 50% { transform: translateY(-2px); } }
-}
-
 #codiModes { display: flex; flex: none; gap: 8px; margin: 4px 0; }
 #codiModes button { flex: 1; border: 1px solid var(--line); border-radius: 12px; background: white; }
 #codiModes button[aria-pressed=true] { color: white; background: var(--leaf); }
