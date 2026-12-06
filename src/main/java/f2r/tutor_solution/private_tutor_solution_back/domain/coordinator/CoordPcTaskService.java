@@ -64,9 +64,17 @@ public class CoordPcTaskService {
   static final int REQUIRED_REVIEWS = 3;
   /** 검수 체크 항목 — PASS면 모두 true여야 한다. original은 대표 결정(2026-11-22)으로 더한 다섯째 항목. */
   static final List<String> REVIEW_CHECKS = List.of("pastExamStyle", "modelHtml", "operatorRequest", "logo", "original");
+  private static final int EXAM_BRIEF_VERSION = 2;
+  private static final String SESSION_MODEL = "제작·검수 세션 모델: Sonnet 5.5. 제작 세션과 독립 검수 세션 3곳 모두 같은 모델을 선택한다.";
+  private static final String LESSON_SCOPE = "시험 범위 레슨의 문법·어휘만 쓴다.";
+  private static final String SOURCE_RULE = "학습지·교재의 영영풀이·예문·해설도 그대로 옮기지 않는다.";
+  private static final String FONT_SETUP = "조판 전에 F2R 저장소 루트에서 `bash ops/fonts/ko/install.sh`를 실행한다."
+      + " 저장소가 없으면 woori73/feel2real-buildit을 받아 실행한다. 지문은 나눔명조 또는 고운바탕, 발문·표는 Pretendard를 우선한다.";
+  private static final String PDF_CHECK = "PDF에 사용한 글꼴이 포함됐는지 확인하고 모든 쪽을 열어 한글 깨짐 없음(□ 0개)을 확인한다.";
+  private static final String EXAM_INSTRUCTIONS = SESSION_MODEL + "\n" + LESSON_SCOPE + " " + SOURCE_RULE + "\n" + FONT_SETUP + " " + PDF_CHECK;
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
-      "modelHtml", "기존 학습지 HTML 모델 반영", "operatorRequest", "원장님 요구 반영", "logo", "첫 페이지 F2R 로고",
-      "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음)");
+      "modelHtml", "기존 학습지 HTML 모델 반영. " + PDF_CHECK, "operatorRequest", "원장님 요구 반영. " + LESSON_SCOPE, "logo", "첫 페이지 F2R 로고",
+      "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음). " + SOURCE_RULE);
   /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
   static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
       + " 지문·보기·선지·해설 문장은 기출과 한 줄씩 대조해 같거나 거의 같은 문장이 없어야 한다(정답이 되는 핵심 내용은 같아도 되고 문장만 달라야 한다).";
@@ -151,6 +159,7 @@ public class CoordPcTaskService {
     plan.put("academyId", account.academyId());
     plan.put("action", KIND);
     plan.put("type", type);
+    if (REVIEWED_TYPES.contains(type)) plan.put("briefVersion", EXAM_BRIEF_VERSION);
     Map<String, Object> factory = FactoryPlan.section(a);
     boolean school = factory == null || FactoryPlan.SCHOOL_TRACKS.contains(factory.get("track"));
     Map<String, Object> exam = examContext(a, type, school);
@@ -346,7 +355,8 @@ public class CoordPcTaskService {
     boolean school = FactoryPlan.isSchool(plan);
     StringBuilder s = new StringBuilder();
     s.append("[검수] ").append(plan.path("title").asText()).append(" (jobId ").append(jobId).append(")\n");
-    s.append("새로 띄운 세션이다. 만든 세션의 설명을 믿지 말고 파일과 기출만 보고 판단한다. 판단 기준은 briefMarkdown(제작 지시서)뿐이다.\n");
+    s.append(SESSION_MODEL).append("\n");
+    s.append("새로 띄운 세션이다. 만든 세션의 설명을 믿지 말고 파일과 기출만 보고 판단한다. 원장님 요청은 briefMarkdown(제작 지시서)에서 읽고, 아래 체크리스트에 따라 검수한다.\n");
     s.append("1. briefMarkdown을 끝까지 읽는다. 함께 받은 briefHash는 3번에 그대로 넣는다.\n");
     s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
         : "지시서의 「기출 자료 위치」·「시험범위 자료 위치」에 적힌 자료를 읽고")
@@ -535,6 +545,11 @@ public class CoordPcTaskService {
     String note = plan.path("instructions").asText("");
     s.append(note.isBlank() ? "> (따로 지시 없음)" : "> " + note.replace("\n", "\n> ")).append("\n\n");
     s.append("## 제작 기준 (모두 지킬 것)\n\n");
+    // 배포 전 생성된 작업은 검수자가 이미 받은 Markdown과 해시를 그대로 재현한다.
+    boolean revisedBrief = plan.path("briefVersion").asInt(1) == EXAM_BRIEF_VERSION;
+    if (revisedBrief) {
+      s.append(EXAM_INSTRUCTIONS).append("\n\n");
+    }
     s.append("1. **기출 형식**: ").append(school ? "내신 Wiki `past_exams`에서 이 학교의 가장 최근 기출부터 보고"
             : "이 시험의 가장 최근 기출부터 보고(공인시험은 출제 방식이 바뀌었는지 먼저 확인)")
         .append(" 발문 문구·선택지(①~⑤)·문항 배치·편집·")
@@ -553,11 +568,12 @@ public class CoordPcTaskService {
     if (REVIEWED_TYPES.contains(type)) {
       s.append("## 검수 체크리스트 (검수 세션은 문항마다 확인)\n\n");
       s.append("- [ ] pastExamStyle — 발문·선택지·편집·부호가 ").append(school ? "이 학교" : "이 시험").append(" 최근 기출과 같다\n");
-      s.append("- [ ] modelHtml — 기존 학습지 HTML의 레이아웃·머리글·번호·교사용 답안을 따랐다\n");
+      s.append("- [ ] modelHtml — 기존 학습지 HTML의 레이아웃·머리글·번호·교사용 답안을 따랐다").append(revisedBrief ? ". " + PDF_CHECK : "").append("\n");
       s.append("- [ ] operatorRequest — 문항 수").append(plan.hasNonNull("count") ? "(" + plan.get("count").asInt() + ")" : "")
-          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다\n");
+          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다").append(revisedBrief ? ". " + LESSON_SCOPE : "").append("\n");
       s.append("- [ ] logo — 첫 페이지에 F2R 로고가 있다\n");
-      s.append("- [ ] original — 지문·보기·선지·해설이 모두 새로 쓴 것이다(기출·교재·다른 회사 자료의 지문·문항·그림을 옮기지 않았다)\n\n");
+      s.append("- [ ] original — 지문·보기·선지·해설이 모두 새로 쓴 것이다(기출·교재·다른 회사 자료의 지문·문항·그림을 옮기지 않았다)")
+          .append(revisedBrief ? ". " + SOURCE_RULE : "").append("\n\n");
       s.append("시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
       s.append("하나라도 어긋나면 FIX와 고칠 점(문항 번호 포함)을 남긴다. 검수 세션은 파일을 고치지 않는다.\n\n");
       s.append("## 순서\n\n① 기출 분석 → ② 시험범위 자료 → ③ 변형·유사 문제 제작 → ④ 다른 세션 ").append(REQUIRED_REVIEWS)
@@ -581,6 +597,9 @@ public class CoordPcTaskService {
     boolean school = FactoryPlan.isSchool(plan);
     StringBuilder s = new StringBuilder();
     s.append("[제작 작업] ").append(plan.path("title").asText()).append(" (jobId ").append(jobId).append(")\n");
+    if (reviewed) {
+      s.append(EXAM_INSTRUCTIONS).append("\n");
+    }
     s.append("0. 먼저 이 결과의 briefMarkdown(제작 지시서)을 outputs/").append(jobId).append("/BRIEF.md로 저장하고 끝까지 읽는다.")
         .append(" 아래 모든 단계는 이 지시서를 기준으로 한다.\n");
     s.append("   공정 보고(원장님 제작 현황판에 보인다): 기출 분석을 마치면 f2r_pc_task_stage(jobId, stage=SCOPE, note), 시험범위 자료를 확인하고")

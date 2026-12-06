@@ -75,6 +75,58 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given 새 예상문제 when 제작·검수 지시를 받으면 then Sonnet과 범위·원문·PDF 조판 기준이 전달된다")
+  void examSessionsReceiveTheProductionAndReviewRules() {
+    // given
+    String id = queued();
+
+    // when
+    var claim = service.claim(ADMIN, id, "CLOUD", "MAKER-1");
+    var brief = service.brief(ADMIN, id);
+
+    // then
+    String markdown = (String) brief.get("briefMarkdown");
+    assertThat(claim.get("briefMarkdown")).isEqualTo(markdown);
+    for (String instructions : List.of(markdown, (String) claim.get("workInstructions"))) {
+      assertThat(instructions).contains("제작·검수 세션 모델: Sonnet 5.5", "독립 검수 세션 3곳",
+          "bash ops/fonts/ko/install.sh", "저장소가 없으면", "woori73/feel2real-buildit",
+          "나눔명조 또는 고운바탕", "발문·표는 Pretendard", "PDF에 사용한 글꼴이 포함",
+          "시험 범위 레슨의 문법·어휘만", "학습지·교재의 영영풀이·예문·해설도 그대로 옮기지",
+          "한글 깨짐 없음(□ 0개)");
+    }
+    String checklist = markdown.substring(markdown.indexOf("## 검수 체크리스트"));
+    for (String instructions : List.of(checklist, (String) brief.get("reviewInstructions"))) {
+      assertThat(instructions).contains("시험 범위 레슨의 문법·어휘만", "학습지·교재의 영영풀이·예문·해설",
+          "PDF에 사용한 글꼴이 포함", "한글 깨짐 없음");
+    }
+    assertThat((String) brief.get("reviewInstructions")).contains("제작·검수 세션 모델: Sonnet 5.5");
+  }
+
+  @Test
+  @DisplayName("given 배포 전 RUNNING 작업 when 기존 지시서 해시로 검수 then 같은 작업에 PASS가 남는다")
+  void runningTaskKeepsItsBriefHash() {
+    // given
+    String id = "legacy-running";
+    String plan = """
+        {"type":"EXPECTED","title":"시험","exam":{}}
+        """;
+    LocalDateTime now = LocalDateTime.now(clock);
+    CoordJob job = new CoordJob(id, ADMIN.userId(), 1L, "legacy-request", CoordPcTaskService.KIND, "MCP",
+        "maker", plan, CoordinatorService.sha256(plan), now, now.plusDays(1));
+    job.moveTo(CoordJob.RUNNING, now);
+    store.put(id, job);
+
+    // when
+    var brief = service.brief(ADMIN, id);
+    String previousHash = "d0c439856356"; // 같은 작업에 대해 변경 전 main이 발급한 값
+
+    // then
+    assertThat(brief.get("briefHash")).isEqualTo(previousHash);
+    assertThat(service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true).put("briefHash", previousHash)))
+        .containsEntry("reviewsPassed", 1);
+  }
+
+  @Test
   @DisplayName("given 맡길 기기 없이 예상문제 요청 when request then 대기 중, 기본 클라우드, 같은 requestId는 같은 작업")
   void requestQueuesIdempotently() {
     // given & when
