@@ -43,7 +43,7 @@ class EasyRecoveryProfitExclusionTest {
     ledgerService = new EasyLedgerService(
         harness.txnRepository, harness.businessRepository, harness.accountRepository,
         harness.paymentRepository, harness.studentRepository,
-        harness.journalService, harness.correctionService);
+        harness.journalService, harness.correctionService, harness.importService, harness.financialStatements());
   }
 
   private EasyImportRowInput bankRow(String date, String direction, Long amount,
@@ -78,15 +78,15 @@ class EasyRecoveryProfitExclusionTest {
     assertThat(confirmed.rows()).allMatch(row -> "IMPORTED".equals(row.status()));
     assertThat(harness.txnCount()).isEqualTo(6);
 
-    // then 2: 학원 9월 손익 — 대출 3000만 제외, 이체 50만 제외, REVIEW 포함
+    // then 2: 장부 화면 손익은 학원의 활성 분개만 집계한다.
     var summary = ledgerService.summary(1L, YearMonth.of(2026, 9));
-    assertThat(summary.income()).isEqualTo(29000L);
-    assertThat(summary.expense()).isEqualTo(100000L + 3300000L);
+    assertThat(summary.income()).isZero();
+    assertThat(summary.expense()).isEqualTo(3300000L);
 
     // then 3: 출판사 분리 — 출판사 99만만, 학원 목록에 출판사 행 없음
     var publishing = ledgerService.summary(2L, YearMonth.of(2026, 9));
     assertThat(publishing.income()).isZero();
-    assertThat(publishing.expense()).isEqualTo(990000L);
+    assertThat(publishing.expense()).isZero(); // 계정 미지정이므로 분개 전이다.
 
     List<EasyTxnResponse> academyTxns = ledgerService.listTxns(
         1L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null, null);
@@ -95,6 +95,7 @@ class EasyRecoveryProfitExclusionTest {
     List<EasyTxnResponse> publishingTxns = ledgerService.listTxns(
         2L, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null, null);
     assertThat(publishingTxns).hasSize(1);
+    assertThat(publishingTxns.getFirst().amount()).isEqualTo(990000L);
     assertThat(publishingTxns.get(0).businessName()).isEqualTo("출판사");
 
     // then 4: 연 리포트도 같은 규칙 (대출 제외·REVIEW 포함·분개 균형)

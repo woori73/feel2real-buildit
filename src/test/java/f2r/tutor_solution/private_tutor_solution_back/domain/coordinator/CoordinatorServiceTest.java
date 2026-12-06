@@ -1,0 +1,601 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.StudentOverviewRow;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+
+@DisplayName("CoordinatorService — 학생 검색·출결 초안·승인")
+class CoordinatorServiceTest {
+
+  static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 19, 16, 5);
+  static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
+  static final String REQ = "8e4b5f07-7704-4d36-b7af-8347498a93d3";
+
+  CoordJobRepository jobs;
+  CoordJobEventRepository events;
+  EasyAttendanceService attendance;
+  EasyTutorAccessService access;
+  Map<String, CoordJob> store;
+  CoordinatorService service;
+  CoordStudentIdentity identities;
+
+  @BeforeEach
+  void setUp() {
+    jobs = mock(CoordJobRepository.class);
+    events = mock(CoordJobEventRepository.class);
+    attendance = mock(EasyAttendanceService.class);
+    access = mock(EasyTutorAccessService.class);
+    store = new HashMap<>();
+    when(jobs.save(any())).thenAnswer(inv -> { CoordJob j = inv.getArgument(0); store.put(j.getJobId(), j); return j; });
+    when(jobs.findById(anyString())).thenAnswer(inv -> Optional.ofNullable(store.get(inv.<String>getArgument(0))));
+    when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(inv -> store.values().stream()
+        .filter(j -> j.getUserId().equals(inv.getArgument(0)) && j.getRequestId().equals(inv.getArgument(1))).findFirst());
+    when(access.allowedBusinesses(any())).thenReturn(List.of(new EasyBusinessResponse(3L, "ACADEMY", "압구정에듀홀릭")));
+    when(attendance.studentOverview(3L)).thenReturn(List.of(
+        row(11L, "김민수", 2, List.of("화목 중2")), row(12L, "김민수", 3, List.of("월수 중3")), row(13L, "이수", 1, List.of())));
+    identities = CoordStudentIdentityTest.fixture();
+    service = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW));
+  }
+
+  static Clock clock(LocalDateTime t) {
+    return Clock.fixed(t.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
+  }
+
+  static StudentOverviewRow row(Long id, String name, int grade, List<String> classes) {
+    return new StudentOverviewRow(id, name, "가짜중", grade, classes, List.of("TUE"), "CLASS", 0, null);
+  }
+
+  Map<String, Object> mark(String type) {
+    return service.requestAttendance(ADMIN, "MCP", "grant-1",
+        new CoordinatorService.AttendanceRequest(REQ, null, 11L, type, null, null, null, 2, "화목 중2"), "https://f2r.test");
+  }
+
+  @Test
+  @DisplayName("given 이름 when maskName then 첫·끝 글자만 남긴다")
+  void maskName() {
+    // given & when & then
+    assertThat(CoordinatorService.maskName("김민수")).isEqualTo("김○수");
+    assertThat(CoordinatorService.maskName("이수")).isEqualTo("이○");
+    assertThat(CoordinatorService.maskName("남궁민수")).isEqualTo("남○○수");
+    assertThat(CoordinatorService.maskName("민")).isEqualTo("○");
+    assertThat(CoordinatorService.maskName(null)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 짧거나 이상한 requestId when 확인 then 거절")
+  void requireRequestId() {
+    // given & when & then
+    assertThat(CoordinatorService.requireRequestId(" " + REQ + " ")).isEqualTo(REQ);
+    assertThatThrownBy(() -> CoordinatorService.requireRequestId("abc")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> CoordinatorService.requireRequestId("a b c d e f g h")).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("given 음성 입력처럼 띄어 쓴 이름 when 검색 then 공백을 무시하고 같은 학생을 찾는다")
+  void search_ignoresSpacesInName() {
+    // given & when
+    Map<String, Object> spaced = service.searchStudents(ADMIN, null, "김 민 수");
+    Map<String, Object> plain = service.searchStudents(ADMIN, null, "김민수");
+
+    // then
+    assertThat(spaced.get("matches")).isEqualTo(plain.get("matches"));
+    assertThat(spaced.get("duplicateName")).isEqualTo(true);
+    assertThat(CoordinatorService.compact(" 시험 학생 ")).isEqualTo("시험학생");
+  }
+
+  @Test
+  @DisplayName("given 받아쓰기로 틀린 이름(전동혜→전동해, 김지오→김지호) when 비교 then 비슷한 이름으로 본다")
+  void soundsAlike_sttMistakes() {
+    // given & when & then
+    assertThat(CoordinatorService.soundsAlike("전동혜", "전동해")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지호")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "김 지 호")).isTrue();
+    assertThat(CoordinatorService.soundsAlike("김지오", "박지오")).isFalse();   // 성이 다르면 아님
+    assertThat(CoordinatorService.soundsAlike("김지오", "김민수")).isFalse();   // 많이 다르면 아님
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지오")).isFalse();   // 같으면 비슷함이 아니라 일치
+    assertThat(CoordinatorService.soundsAlike("김지오", "김지")).isFalse();     // 글자 수 다름
+  }
+
+  @Test
+  @DisplayName("given 김민수만 있고 「김민서」로 받아씀 when 검색 then 비슷한 이름으로 김민수를 돌려주고 한 번만 확인하라고 안내")
+  void search_similarNameWhenNoExactMatch() {
+    // given & when
+    Map<String, Object> out = service.searchStudents(ADMIN, null, "김민서");
+
+    // then
+    @SuppressWarnings("unchecked") var matches = (List<Map<String, Object>>) out.get("matches");
+    assertThat(matches).isNotEmpty().allSatisfy(m -> assertThat(m.get("displayName")).isEqualTo("김○수"));
+    assertThat(out).containsEntry("similarName", true).containsEntry("heardAs", "김민서");
+    assertThat((String) out.get("note")).contains("맞나요?").contains("이름을 고치거나");
+  }
+
+  @Test
+  @DisplayName("given 정확히 같은 이름이 있음 when 검색 then 비슷한 이름 표시를 붙이지 않는다")
+  void search_exactMatchHasNoSimilarFlag() {
+    // given & when
+    Map<String, Object> out = service.searchStudents(ADMIN, null, "김민수");
+
+    // then
+    assertThat(out).doesNotContainKey("similarName");
+  }
+
+  @Test
+  @DisplayName("given 같은 이름 2명 when 검색 then 가린 이름·학년·반과 duplicateName=true, 실명·학교는 없다")
+  void search_duplicateNames() {
+    // given & when
+    Map<String, Object> out = service.searchStudents(ADMIN, null, "김민수");
+
+    // then
+    assertThat(out.get("duplicateName")).isEqualTo(true);
+    @SuppressWarnings("unchecked") var matches = (List<Map<String, Object>>) out.get("matches");
+    assertThat(matches).hasSize(2).allSatisfy(m -> {
+      assertThat(m.get("displayName")).isEqualTo("김○수");
+      assertThat(m).doesNotContainKeys("name", "school");
+    });
+    assertThat(out.toString()).doesNotContain("김민수", "가짜중");
+  }
+
+  @Test
+  @DisplayName("given 일반 학원 원장 when 학생 검색 then 자기 학원의 가린 학생만 보이고 미연결 사업체는 거절")
+  void givenTutor_whenSearching_thenOnlyOwnLinkedStudentsAreVisible() {
+    // given
+    var tutor = new AuthenticatedPrincipal(2L, "t", "TUTOR");
+    var linkedIdentities = mock(CoordStudentIdentity.class);
+    var ownerService = new CoordinatorService(jobs, events, attendance, access, linkedIdentities, clock(NOW));
+    when(linkedIdentities.classes(3L, List.of(11L, 12L), true)).thenReturn(Map.of(11L, List.of("화목 중2")));
+    when(linkedIdentities.candidate(3L, 11L, "김민수", 2, List.of("화목 중2")))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of("화목 중2"), "ref-11"));
+    when(access.requireAllowedBusiness(tutor, 4L))
+        .thenThrow(new AccessDeniedException("연결되지 않은 사업체입니다."));
+
+    // when
+    var result = ownerService.searchStudents(tutor, 3L, "김민수");
+
+    // then
+    assertThat(result.get("businessId")).isEqualTo(3L);
+    @SuppressWarnings("unchecked") var matches = (List<Map<String, Object>>) result.get("matches");
+    assertThat(matches).singleElement().satisfies(student -> {
+      assertThat(student).containsEntry("studentId", 11L).containsEntry("displayName", "김○수");
+      assertThat(student).doesNotContainKeys("name", "school");
+    });
+    verify(access).requireAllowedBusiness(tutor, 3L);
+    assertThatThrownBy(() -> ownerService.searchStudents(tutor, 4L, "김민수"))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("연결되지 않은 사업체입니다.");
+    verify(attendance, never()).studentOverview(4L);
+  }
+
+  @Test
+  @DisplayName("given 시범 목록에 없는 일반 원장 when 다른 학원 학생 출결 조회 then 학생 연결 확인에서 거절되고 출결을 읽지 않는다")
+  void givenOrdinaryOwner_whenCheckingUnlinkedStudent_thenDeniedBeforeHistoryRead() {
+    // given
+    var owner = new AuthenticatedPrincipal(8L, "owner", "TUTOR");
+    var linked = mock(CoordStudentIdentity.class);
+    var ownerService = new CoordinatorService(jobs, events, attendance, access, linked, clock(NOW));
+    when(linked.requireLinkedStudent(3L, 77L)).thenThrow(new AccessDeniedException("이 학원 학생이 아닙니다."));
+    when(linked.requireLinkedStudent(3L, 11L))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+
+    // when / then
+    assertThatThrownBy(() -> ownerService.checkAttendance(owner, 3L, 77L, null))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).studentHistory(3L, 77L);
+    ownerService.checkAttendance(owner, 3L, 11L, null);
+    verify(attendance).studentHistory(3L, 11L);
+  }
+
+  private static final AuthenticatedPrincipal PILOT = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+
+  private void allowPilot() {
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "tutorPolicy", new CoordinatorMcpPolicy("5"));
+    identities = mock(CoordStudentIdentity.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "identities", identities);
+    when(identities.classes(eq(3L), any(), eq(true))).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
+    when(identities.candidate(eq(3L), eq(11L), anyString(), any(), any()))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+    when(identities.candidate(eq(3L), eq(12L), anyString(), any(), any()))
+        .thenReturn(new CoordStudentIdentity.Candidate(12L, "김○수", 3, List.of(), "ref-12"));
+    when(identities.requireLinkedStudent(3L, 11L))
+        .thenReturn(new CoordStudentIdentity.Candidate(11L, "김○수", 2, List.of(), "ref-11"));
+  }
+
+  @Test
+  void givenPilotWithoutClasses_whenSearching_thenTwoMaskedLinkedCandidates() {
+    allowPilot();
+    var result = service.searchStudents(PILOT, 3L, "김민수");
+    assertThat((List<?>) result.get("matches")).hasSize(2);
+    assertThat(result.get("duplicateName")).isEqualTo(true);
+    assertThat(result.toString()).doesNotContain("김민수", "가짜중");
+    verify(access).requireAllowedBusiness(PILOT, 3L);
+    verify(identities).classes(eq(3L), any(), eq(true));
+  }
+
+  @Test
+  void givenOtherBusinessOrRevokedOwnership_whenAccessing_thenDeniedBeforeStudentRead() {
+    allowPilot();
+    org.mockito.Mockito.doThrow(new AccessDeniedException("다른 학원"))
+        .when(access).requireAllowedBusiness(PILOT, 99L);
+    assertThatThrownBy(() -> service.searchStudents(PILOT, 99L, "김"))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).studentOverview(99L);
+  }
+
+  @Test
+  void givenPilotDraft_whenUnconfirmedOrWrongHash_thenNoAttendanceWrite() {
+    allowPilot();
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "https://staging.test");
+    assertThat(draft.get("status")).isEqualTo("review_required");
+    verify(attendance, never()).record(any(), any());
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), "wrong", ""))
+        .isInstanceOf(IllegalStateException.class);
+    verify(attendance, never()).record(any(), any());
+  }
+
+  @Test
+  void givenPilotAndCurrentSelection_whenConfirmed_thenOneWriteAndDuplicateConfirmRejected() {
+    allowPilot();
+    var event = new EventView(101L, "CHECK_IN", "등원", NOW, null, "MCP", null, null);
+    when(attendance.record(eq(3L), any())).thenReturn(event);
+    when(attendance.studentHistory(3L, 11L)).thenReturn(List.of(event));
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "");
+    var result = service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    assertThat(result.get("status")).isEqualTo("completed");
+    verify(identities).requireCurrentSelection(3L, 11L, "ref-11", true);
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), ""))
+        .isInstanceOf(IllegalStateException.class);
+    verify(attendance).record(eq(3L), any());
+  }
+
+  @Test
+  void givenOwnerLinkRevokedAfterDraft_whenConfirming_thenNoAttendanceWrite() {
+    allowPilot();
+    var draft = service.requestAttendance(PILOT, "MCP", "grant",
+        new CoordinatorService.AttendanceRequest(REQ, 3L, 11L, "CHECK_IN", null, null, "ref-11", null, null), "");
+    org.mockito.Mockito.doThrow(new AccessDeniedException("소유권 회수"))
+        .when(access).requireAllowedBusiness(PILOT, 3L);
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, (String) draft.get("jobId"), (String) draft.get("planHash"), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(attendance, never()).record(any(), any());
+  }
+
+  @Test
+  void givenPilot_whenTryingAnotherUsersJobOrAdminWrite_thenDenied() {
+    // given
+    allowPilot();
+    var adminJob = new CoordJob("admin-job", 1L, 3L, REQ, "ATTENDANCE", "MCP", "g",
+        "{}", "hash", NOW, NOW.plusMinutes(30));
+    store.put(adminJob.getJobId(), adminJob);
+
+    // when / then
+    assertThatThrownBy(() -> service.confirmFromChat(PILOT, adminJob.getJobId(), adminJob.getPlanHash(), ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("본인 요청만 볼 수 있습니다.");
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "STUDENT", REQ, 3L, "UPDATE", null, ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "CLASS", REQ, 3L, "CREATE", null, ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, null, ""))
+        .isInstanceOf(AccessDeniedException.class).hasMessage("관리자만 쓸 수 있습니다.");
+    assertThat(adminJob.getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
+    verify(jobs, never()).save(any());
+    verify(events, never()).save(any());
+    verify(attendance, never()).record(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 오늘 등원 기록 없음 when 출결 초안 then review_required·승인 링크·AI에는 가린 이름, 기록은 하지 않는다")
+  void mark_createsDraftWithoutRecording() {
+    // given
+    when(attendance.activeEventOn(3L, 11L, "CHECK_IN", NOW.toLocalDate())).thenReturn(Optional.empty());
+
+    // when
+    Map<String, Object> out = mark(null);
+
+    // then
+    assertThat(out.get("status")).isEqualTo("review_required");
+    assertThat((String) out.get("approvalUrl")).startsWith("https://f2r.test/admin/coord/approvals?id=");
+    assertThat(out.toString()).doesNotContain("김민수", "가짜중").contains("김○수");
+    verify(attendance, never()).record(anyLong(), any());
+    CoordJob job = store.values().iterator().next();
+    assertThat(job.getPlanJson()).contains("김민수", "CHECK_IN", "2026-11-19T16:05");
+    assertThat(job.getPlanHash()).isEqualTo(CoordinatorService.sha256(job.getPlanJson()));
+    assertThat(job.getExpiresAt()).isEqualTo(NOW.plusMinutes(30));
+  }
+
+  @Test
+  @DisplayName("given 같은 requestId when 두 번 요청 then 같은 작업 하나만")
+  void mark_sameRequestIdIsIdempotent() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+
+    // when
+    Object first = mark(null).get("jobId");
+    Object second = mark(null).get("jobId");
+
+    // then
+    assertThat(second).isEqualTo(first);
+    assertThat(store).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("given 오늘 이미 등원 when 출결 초안 then ALREADY_RECORDED, 초안을 만들지 않는다")
+  void mark_alreadyRecorded() {
+    // given
+    when(attendance.activeEventOn(3L, 11L, "CHECK_IN", NOW.toLocalDate())).thenReturn(Optional.of(
+        new EventView(77L, "CHECK_IN", "등원", NOW.minusHours(1), null, "MANUAL", null, null)));
+
+    // when
+    Map<String, Object> out = mark("CHECK_IN");
+
+    // then
+    assertThat(out.get("status")).isEqualTo("ALREADY_RECORDED");
+    assertThat(out.get("eventId")).isEqualTo(77L);
+    assertThat(store).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 잘못된 구분·재원생 아님 when 출결 초안 then 안내와 함께 거절")
+  void mark_rejectsInvalid() {
+    // given & when & then
+    assertThatThrownBy(() -> mark("SLEEP")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.requestAttendance(ADMIN, "MCP", null,
+        new CoordinatorService.AttendanceRequest(REQ, null, 999L, null, null, null), ""))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("재원");
+  }
+
+  @Test
+  @DisplayName("given 초안 when 같은 planHash로 승인 then 기록·재확인 후 completed")
+  void approve_records() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    String hash = store.get(jobId).getPlanHash();
+    var saved = new EventView(90L, "CHECK_IN", "등원", NOW, "AI", "MANUAL", null, null);
+    when(attendance.record(eq(3L), any())).thenReturn(saved);
+    when(attendance.studentHistory(3L, 11L)).thenReturn(List.of(saved));
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, hash, "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo("completed");
+    assertThat(out.toString()).contains("\"eventId\":90");
+    verify(attendance).record(eq(3L), eq(new EasyAttendanceService.RecordForm(null, 11L, "CHECK_IN", "2026-11-19T16:05",
+        "AI 코디네이터 요청 · 승인 owner")));
+  }
+
+  @Test
+  @DisplayName("given 초안 when 다른 planHash·두 번째 승인 then 409용 IllegalState, 기록하지 않는다")
+  void approve_rejectsStaleOrRepeated() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+
+    // when & then
+    assertThatThrownBy(() -> service.approve(ADMIN, jobId, "deadbeef", "")).isInstanceOf(IllegalStateException.class);
+    service.reject(ADMIN, jobId, "");
+    assertThatThrownBy(() -> service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("이미 처리");
+    verify(attendance, never()).record(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("given 승인 사이에 같은 기록이 생김 when 승인 then failed, 다시 기록하지 않는다")
+  void approve_duplicateAtApproval() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.of(
+        new EventView(5L, "CHECK_IN", "등원", NOW, null, "MANUAL", null, null)));
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo("failed");
+    verify(attendance, never()).record(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("given 30분 지난 초안 when 승인 then expired, 기록하지 않는다")
+  void approve_expired() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(31)));
+
+    // when & then
+    assertThatThrownBy(() -> later.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("30분");
+    assertThat(store.get(jobId).getStatus()).isEqualTo("expired");
+    verify(attendance, never()).record(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("given 다른 관리자의 초안 when 조회·승인 then 거절")
+  void own_onlyOwner() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    var other = new AuthenticatedPrincipal(9L, "other", "ADMIN");
+
+    // when & then
+    assertThatThrownBy(() -> service.get(other, jobId, "", true)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.approve(other, jobId, "x", "")).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("given 초안 when 사람용·AI용 조회 then 실명·학교는 사람용에만, planHash는 확인 대기 중이면 둘 다(대화창 확인용)")
+  void view_humanVsAi() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+
+    // when
+    Map<String, Object> human = service.get(ADMIN, jobId, "", true);
+    Map<String, Object> ai = service.get(ADMIN, jobId, "", false);
+
+    // then
+    assertThat(human.toString()).contains("김민수", "가짜중", "planHash");
+    assertThat(ai.toString()).doesNotContain("김민수", "가짜중").contains("f2r_confirm");
+    assertThat(ai.get("planHash")).isEqualTo(store.get(jobId).getPlanHash());
+  }
+
+  /** 초안을 만들고 대화창 확인으로 기록까지 끝낸 jobId. */
+  String confirmedJob(CoordinatorService svc) {
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    Map<String, Object> draft = mark(null);
+    var saved = new EventView(90L, "CHECK_IN", "등원", NOW, "AI", "MANUAL", null, null);
+    when(attendance.record(eq(3L), any())).thenReturn(saved);
+    when(attendance.studentHistory(3L, 11L)).thenReturn(List.of(saved));
+    svc.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    return (String) draft.get("jobId");
+  }
+
+  @Test
+  void givenAttendanceDraft_whenConfirmed_thenEveryEventIdentifiesTheMaskedTarget() {
+    // given
+    var captured = org.mockito.ArgumentCaptor.forClass(CoordJobEvent.class);
+    // when
+    confirmedJob(service);
+    // then
+    verify(events, org.mockito.Mockito.times(3)).save(captured.capture());
+    assertThat(captured.getAllValues()).allSatisfy(event -> assertThat(event.getMessage())
+        .contains("\"businessId\":3", "\"studentId\":11", "\"displayName\":\"김○수\"", "\"grade\":2")
+        .doesNotContain("김민수", "가짜중"));
+    assertThat(captured.getAllValues().getLast().getMessage()).contains("\"eventId\":90");
+  }
+
+  @Test
+  @DisplayName("given 초안 when 대화창 확인(mark가 준 planHash) then 기록·completed, AI 응답엔 가린 이름과 취소 안내")
+  void confirmFromChat_records() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    Map<String, Object> draft = mark(null);
+    var saved = new EventView(90L, "CHECK_IN", "등원", NOW, "AI", "MANUAL", null, null);
+    when(attendance.record(eq(3L), any())).thenReturn(saved);
+    when(attendance.studentHistory(3L, 11L)).thenReturn(List.of(saved));
+
+    // when
+    Map<String, Object> out = service.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo("completed");
+    assertThat(out.toString()).doesNotContain("김민수", "가짜중").contains("김○수", "f2r_undo");
+    assertThat(out).doesNotContainKey("planHash");
+    verify(attendance).record(eq(3L), eq(new EasyAttendanceService.RecordForm(null, 11L, "CHECK_IN", "2026-11-19T16:05",
+        "AI 코디네이터 요청 · 대화 확인 owner")));
+  }
+
+  @Test
+  @DisplayName("given 초안 when 틀린 planHash 또는 두 번째 확인 then 거절하고 다시 기록하지 않는다")
+  void confirmFromChat_rejectsWrongHashOrRepeat() {
+    // given
+    String jobId = confirmedJob(service);
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    Map<String, Object> other = service.requestAttendance(ADMIN, "MCP", "grant-1",
+        new CoordinatorService.AttendanceRequest("aaaaaaaa-0000-0000-0000-000000000002", null, 11L, "CHECK_OUT", null, null, null, 2, "화목 중2"), "");
+
+    // when & then
+    assertThatThrownBy(() -> service.confirmFromChat(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> service.confirmFromChat(ADMIN, (String) other.get("jobId"), "0".repeat(64), ""))
+        .isInstanceOf(IllegalStateException.class);
+    verify(attendance).record(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("given 대화창으로 기록 when 10분 안에 취소 then 출결을 취소(superseded)하고 cancelled")
+  void undoFromChat_withinWindow() {
+    // given
+    String jobId = confirmedJob(service);
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(10)));
+
+    // when
+    Map<String, Object> out = later.undoFromChat(ADMIN, jobId, "다른 학생이었음", "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo("cancelled");
+    verify(attendance).cancel(3L, 90L);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.CANCELLED);
+  }
+
+  @Test
+  @DisplayName("given 대화창으로 기록 when 10분이 지나 취소 또는 이미 취소한 건 then 거절하고 출결을 건드리지 않는다")
+  void undoFromChat_rejectsLateOrRepeat() {
+    // given
+    String jobId = confirmedJob(service);
+    var late = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(11)));
+
+    // when & then
+    assertThatThrownBy(() -> late.undoFromChat(ADMIN, jobId, null, "")).isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("10분");
+    verify(attendance, never()).cancel(anyLong(), anyLong());
+    service.undoFromChat(ADMIN, jobId, null, "");
+    assertThatThrownBy(() -> service.undoFromChat(ADMIN, jobId, null, "")).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("given 확인 대기 중인 초안 when 취소 then 기록 전이라 거절")
+  void undoFromChat_rejectsUnrecorded() {
+    // given
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+
+    // when & then
+    assertThatThrownBy(() -> service.undoFromChat(ADMIN, jobId, null, "")).isInstanceOf(IllegalStateException.class);
+    verify(attendance, never()).cancel(anyLong(), anyLong());
+  }
+  @Test
+  @DisplayName("given 반 배정 말 명령 when 초안·대화창 확인·되돌리기 then AI에는 가린 제목만, 실행·되돌리기는 학생·반 작업으로 위임")
+  void requestChange_delegatesToStudentActions() {
+    // given
+    var actions = mock(CoordStudentActions.class);
+    when(actions.areas()).thenReturn(java.util.Set.of("STUDENT", "CLASS"));
+    when(actions.kinds()).thenReturn(CoordStudentActions.KINDS);
+    var svc = new CoordinatorService(jobs, events, attendance, access, identities, List.of(actions), clock(NOW));
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode().put("classId", 5).put("studentId", 11);
+    when(actions.prepare(eq("CLASS"), eq(3L), eq("ASSIGN"), any())).thenReturn(new CoordActions.Draft(
+        CoordStudentActions.CLASS_ASSIGN, Map.of("classId", 5, "studentId", 11), "김민수 → 화목 중2 반 배정", "김○수 → 화목 중2 반 배정"));
+    when(actions.execute(eq(CoordStudentActions.CLASS_ASSIGN), any())).thenReturn(Map.of("label", "반 배정"));
+
+    // when
+    Map<String, Object> draft = svc.requestChange(ADMIN, "MCP", "g", "CLASS", REQ, null, "ASSIGN", args, "");
+    Map<String, Object> done = svc.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+    Map<String, Object> undone = svc.undoFromChat(ADMIN, (String) draft.get("jobId"), null, "");
+
+    // then
+    assertThat(draft.get("status")).isEqualTo("review_required");
+    assertThat(draft.toString()).contains("김○수 → 화목 중2 반 배정", "f2r_confirm").doesNotContain("김민수");
+    assertThat(done.get("status")).isEqualTo("completed");
+    assertThat(undone.get("status")).isEqualTo("cancelled");
+    verify(actions).undo(eq(CoordStudentActions.CLASS_ASSIGN), any(), any());
+    assertThat(store.get(draft.get("jobId")).getKind()).isEqualTo(CoordStudentActions.CLASS_ASSIGN);
+  }
+}

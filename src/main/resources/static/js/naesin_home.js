@@ -11,7 +11,7 @@
       const a = await NT.api('/api/testprep/attempts', { method: 'POST', body: JSON.stringify({ examCode }) });
       location.href = '/naesintest/run?attempt=' + a.attemptId;
     } catch (e) {
-      if (NT.user) alertBox(e.status === 403 ? '1회는 누구나, 2회부터는 압구정에듀홀릭 재원생만 풀 수 있습니다.' : '시험을 시작하지 못했습니다: ' + e.message);
+      if (NT.user) alertBox(e.status === 403 ? '1회는 누구나, 2회부터는 F2R영어 재원생만 풀 수 있습니다.' : '시험을 시작하지 못했습니다: ' + e.message);
     }
   }
 
@@ -57,7 +57,7 @@
         const access = await NT.api('/api/naesintest/access');
         if (!access.full) {
           document.querySelectorAll('tr[data-exam]').forEach(tr => {
-            if (/-R01$/.test(tr.dataset.exam)) return;
+            if (tr.dataset.freeRound === 'true') return;
             const b = tr.querySelector('[data-start]');
             if (b) b.outerHTML = '<span class="nt-locked" title="' + NT.esc(access.message) + '">재원생 전용</span>';
           });

@@ -27,6 +27,10 @@
 <!-- hideAddress: 화면 표기만 숨긴다. hideBiz: 사업자 정보 블록 전체를 NewStart 렌더에서 제외.
      사업자 정보 데이터 자체는 어떤 경로에서도 삭제하지 않는다. -->
 <th:block th:fragment="publicFooterBranded(buildIt, hideAddress, hideBiz)">
+  <th:block th:replace="~{fragments/_public_footer :: publicFooterLayout(${buildIt}, ${hideAddress}, ${hideBiz}, false)}"></th:block>
+</th:block>
+
+<th:block th:fragment="publicFooterLayout(buildIt, hideAddress, hideBiz, businessBelowContact)">
   <footer class="public-footer">
     <div class="footer-top">
       <div class="footer-brand">
@@ -48,19 +52,45 @@
         <a href="/policies/privacy">개인정보처리방침</a>
         <a href="/policies/terms">이용약관</a>
         <a href="/policies/refunds">환불·청약철회 정책</a>
-        <a href="/policies/business">사업자 정보</a>
+        <a th:unless="${businessBelowContact}" href="/policies/business">사업자 정보</a>
         <a href="#contactModal" role="button" class="footer-contact" onclick="openContactModal(); return false;">문의하기</a>
       </div>
     </div>
+    <!-- 2026-12-02 원장 지시: 화면 하단에 교습소 정보(주소·전화·수강료). 아래 출판사 사업자 정보(통신판매 표시)와 따로 보인다. -->
+    <th:block th:unless="${buildIt}">
+      <hr class="footer-divider"/>
+      <th:block th:replace="~{fragments/_public_footer :: academyInfo}"></th:block>
+    </th:block>
     <th:block th:unless="${hideBiz}">
       <hr class="footer-divider"/>
       <div class="footer-biz">
+        <div class="footer-biz-row" th:if="${businessBelowContact}">
+          <a href="/policies/business">사업자 정보</a>
+        </div>
         <th:block th:replace="~{fragments/_public_footer :: sellerRows(${hideAddress})}"></th:block>
       </div>
     </th:block>
     <div class="footer-copyright"
          th:text="${buildIt} ? '© 2026 Feel 2 Real. All rights reserved.' : '© 2026 Feel to Real. All rights reserved.'">© 2026 Feel to Real. All rights reserved.</div>
   </footer>
+</th:block>
+
+<!-- 교습소 정보 한 덩어리(공통 하단·FAQ·내신 시험 페이지가 함께 쓴다). 값은 여기서만 고친다. 수업 대상은 적지 않는다(원장 지시 2026-12-02). -->
+<th:block th:fragment="academyInfo">
+      <div class="footer-biz footer-academy" aria-label="교습소 정보">
+        <div class="footer-biz-row">
+          <strong class="footer-biz-item">F2R 영어 교습소</strong>
+          <span class="footer-biz-item">교육청 등록명: 에프투알(F2R)영어교습소</span>
+        </div>
+        <div class="footer-biz-row">
+          <span class="footer-biz-item">주소: 서울특별시 강남구 언주로173길 12 압구정빌딩 4층</span>
+          <span class="footer-biz-item">전화: <a href="tel:02-6324-1453">02-6324-1453</a></span>
+        </div>
+        <div class="footer-biz-row">
+          <span class="footer-biz-item">수강료: 중등 월 55만원(주 2회), 고등 월 58만원(주 2회)</span>
+          <span class="footer-biz-item">상품: F2R 코디(학원·학교 AI 비서)</span>
+        </div>
+      </div>
 </th:block>
 
 <!-- 사업자 정보의 유일한 출처(2026-10-28 확정, 압구정에듀홀릭출판사). 학원 사업자 정보와 섞지 않는다.

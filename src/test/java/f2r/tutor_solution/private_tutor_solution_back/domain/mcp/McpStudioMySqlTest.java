@@ -246,6 +246,14 @@ class McpStudioMySqlTest {
     assertThrows(Exception.class, () -> oauth.token(tokenArgs));
     if (scopes.contains("offline_access")) {
       String refresh = (String) result.get("refresh_token");
+      // given: 연결이 하루 뒤 끊길 상태(오래 안 씀)
+      String grantId =
+          db.queryForObject(
+              "SELECT grant_id FROM mcp_tokens WHERE hash=?", String.class, McpOAuth.hash(refresh));
+      db.update(
+          "UPDATE mcp_grants SET expires_at=? WHERE id=?",
+          java.sql.Timestamp.from(java.time.Instant.now().plus(java.time.Duration.ofDays(1))),
+          grantId);
       var refreshed =
           oauth.token(
               Map.of(
@@ -258,6 +266,12 @@ class McpStudioMySqlTest {
                   "resource",
                   base + "/mcp"));
       assertNotEquals(result.get("access_token"), refreshed.get("access_token"));
+      // then: 쓰는 순간(갱신) 연결 기한이 다시 30일 가까이로 늘어난다
+      var extended =
+          db.queryForObject(
+              "SELECT expires_at FROM mcp_grants WHERE id=?", java.sql.Timestamp.class, grantId);
+      assertTrue(
+          extended.toInstant().isAfter(java.time.Instant.now().plus(java.time.Duration.ofDays(29))));
     }
     return (String) result.get("access_token");
   }

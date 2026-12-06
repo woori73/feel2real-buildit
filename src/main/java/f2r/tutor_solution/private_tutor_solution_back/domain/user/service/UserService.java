@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.AuditorContextHolder;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -37,6 +38,8 @@ public class UserService {
   private final StudentRepository studentRepository;
   private final PasswordEncoder passwordEncoder;
 
+  private final AcademyService academies;
+
   @PersistenceContext
   private EntityManager entityManager;
 
@@ -47,7 +50,7 @@ public class UserService {
       throw new IllegalArgumentException("아이디 또는 비밀번호가 올바르지 않습니다.");
     }
     if (user.isTemporaryPasswordExpired(java.time.LocalDateTime.now())) {
-      throw new IllegalArgumentException("임시 비밀번호 유효기간(72시간)이 지났습니다. 관리자에게 다시 발급을 요청해 주세요.");
+      throw new IllegalArgumentException("임시 비밀번호 유효기간이 지났습니다. 관리자에게 다시 발급을 요청해 주세요.");
     }
     return LoginResponse.from(user);
   }
@@ -75,6 +78,7 @@ public class UserService {
       throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
     }
     String nickname = requireValidNickname(request.nickname());
+    String email = AccountMailService.requireEmail(request.email());
     try {
       AuditorContextHolder.set(request.loginId());
 
@@ -83,7 +87,7 @@ public class UserService {
           .password(passwordEncoder.encode(request.password()))
           .name(request.name())
           .nickname(nickname)
-          .email(request.email())
+          .email(email)
           .phone(request.phone())
           .role(Role.STUDENT)
           .build();
@@ -113,6 +117,7 @@ public class UserService {
       throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
     }
     String nickname = requireValidNickname(request.nickname());
+    String email = AccountMailService.requireEmail(request.email());
     try {
       AuditorContextHolder.set(request.loginId());
 
@@ -121,11 +126,14 @@ public class UserService {
           .password(passwordEncoder.encode(request.password()))
           .name(request.name())
           .nickname(nickname)
-          .email(request.email())
+          .email(email)
           .phone(request.phone())
           .role(Role.TUTOR)
           .build();
       userRepository.save(tutorUser);
+      if (request.academyName() != null && !request.academyName().isBlank()) {
+        academies.registerCodiAcademy(tutorUser, request.academyName());
+      }
 
       return UserResponse.from(tutorUser);
     } finally {
@@ -174,7 +182,7 @@ public class UserService {
       user.updateNickname(requireValidNickname(request.nickname()));
     }
     if (request.email() != null) {
-      user.updateEmail(request.email());
+      user.updateEmail(AccountMailService.requireEmail(request.email()));
     }
     if (request.phone() != null) {
       user.updatePhone(request.phone());

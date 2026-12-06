@@ -27,7 +27,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@DisplayName("Wiki 통계 API — 방문 비컨은 공개, 운영 현황은 ADMIN")
+@DisplayName("Wiki 통계 API — 방문 비컨과 운영 현황은 관리자 전용")
 @WebMvcTest(controllers = {WikiVisitController.class, WikiOpsOverviewController.class})
 @AutoConfigureMockMvc
 @Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class})
@@ -53,9 +53,11 @@ class WikiStatsControllerWebMvcTest {
   }
 
   @Test
-  @DisplayName("POST /api/wiki/visits — 익명 허용(204)")
-  void visitBeacon_anonymous_ok() throws Exception {
-    mockMvc.perform(post("/api/wiki/visits")).andExpect(status().isNoContent());
+  @DisplayName("given 익명·학생·관리자 when 방문 비컨을 보내면 then 관리자만 204")
+  void givenThreeRoles_whenRecordingVisit_thenOnlyAdminCanRecord() throws Exception {
+    mockMvc.perform(post("/api/wiki/visits")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/wiki/visits").cookie(token("STUDENT"))).andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/wiki/visits").cookie(token("ADMIN"))).andExpect(status().isNoContent());
   }
 
   @Test

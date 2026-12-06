@@ -1,5 +1,7 @@
 """Binary preservation and HTML compatibility for weekly paper uploads."""
 import base64
+import io
+import zipfile
 import sqlite3
 import sys
 import tempfile
@@ -55,7 +57,7 @@ class WeeklyExamPdfTest(unittest.TestCase):
         created = self.client.post('/api/weekly-exams/draft', json=self.payload())
         self.assertEqual(201, created.status_code, created.text)
         row = created.json()
-        self.assertEqual('DRAFT', row['status'])
+        self.assertEqual('FINAL', row['status'])
         for kind in ('student-paper', 'answer-explanation'):
             for suffix in ('', '/download'):
                 response = self.client.get(f"/api/weekly-exams/{row['id']}/artifacts/{kind}{suffix}")
@@ -98,7 +100,7 @@ class WeeklyExamPdfTest(unittest.TestCase):
         data = weekly_exam.PDF_PREFIX + base64.b64encode(replacement).decode('ascii')
         new = weekly_exam.replace_artifacts(row['id'], weekly_exam.WeeklyExamArtifactsUpdate(
             studentPaper=data, studentPaperName='revision.pdf'))
-        self.assertEqual('DRAFT', new['status'])
+        self.assertEqual('FINAL', new['status'])
         self.assertEqual(2, new['version'])
         self.assertEqual(PDF, weekly_exam.view_artifact(row['id'], 'student-paper').body)
         self.assertEqual(replacement, weekly_exam.view_artifact(new['id'], 'student-paper').body)
@@ -156,6 +158,102 @@ class WeeklyExamPdfTest(unittest.TestCase):
         self.assertEqual('출제검수.md', row['verification_name'])
         response = self.client.get(f"/api/weekly-exams/{row['id']}/artifacts/production-verification/download")
         self.assertEqual(verification.encode('utf-8'), response.content)
+
+    def document(self, ext):
+        if ext in ('.doc', '.hwp'):
+            return bytes.fromhex('d0cf11e0a1b11ae1') + bytes(range(256)) * 2
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as archive:
+            names = ('[Content_Types].xml', 'word/document.xml') if ext == '.docx' else ('mimetype', 'Contents/content.hpf')
+            for name in names:
+                archive.writestr(name, 'original content')
+        return output.getvalue()
+
+    def test_given_office_originals_when_registered_replaced_and_downloaded_then_preserve_bytes(self):
+        for round_, ext in enumerate(('.hwp', '.hwpx', '.doc', '.docx'), 1):
+            with self.subTest(ext=ext):
+                data = self.document(ext)
+                mime = weekly_exam.BINARY_FORMATS[ext]
+                envelope = f'data:{mime};base64,' + base64.b64encode(data).decode()
+                created = self.client.post('/api/weekly-exams/draft', json=self.payload(
+                    round=round_, studentPaper=envelope, studentPaperName='문제'+ext.upper(),
+                    answerExplanation=envelope, answerExplanationName='정답'+ext))
+                self.assertEqual(201, created.status_code, created.text)
+                row = created.json()
+                for kind in ('student-paper', 'answer-explanation'):
+                    for suffix in ('', '/download'):
+                        response = self.client.get(f"/api/weekly-exams/{row['id']}/artifacts/{kind}{suffix}")
+                        self.assertEqual(data, response.content)
+                        self.assertEqual(mime, response.headers['content-type'])
+                        self.assertTrue(response.headers['content-disposition'].startswith('attachment;'))
+                        self.assertIn(ext, response.headers['content-disposition'])
+                updated = self.client.put(f"/api/weekly-exams/{row['id']}/artifacts", json={
+                    'studentPaper': PDF_DATA, 'studentPaperName': 'replacement.pdf'})
+                self.assertEqual(200, updated.status_code, updated.text)
+                self.assertEqual(data, self.client.get(f"/api/weekly-exams/{row['id']}/artifacts/answer-explanation/download").content)
+
+    def test_given_collection_when_saved_then_keep_numbered_rounds_and_context_separate(self):
+        numbered = self.client.post('/api/weekly-exams/draft', json=self.payload()).json()
+        created = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', paperLayout='combined', questionCount=400,
+            answerExplanation='', roundLabel='1~10회 전체 모음'))
+        self.assertEqual(201, created.status_code, created.text)
+        collection = created.json()
+        self.assertEqual('collection', collection['material_scope'])
+        self.assertEqual('combined', collection['paper_layout'])
+        self.assertEqual('', collection['answer_explanation_name'])
+        self.assertEqual(PDF, self.client.get(f"/api/weekly-exams/{collection['id']}/artifacts/student-paper/download").content)
+        self.assertEqual(404, self.client.get(f"/api/weekly-exams/{collection['id']}/artifacts/answer-explanation").status_code)
+        args = ('압구정중', '2학년', 2026, '2학기', '기말고사')
+        self.assertEqual(2, len(weekly_exam.list_weekly_exams(*args)))
+        self.assertEqual([numbered['id']], [row['id'] for row in weekly_exam.final_context_items(*args)])
+        self.assertEqual([1], [row['round'] for row in weekly_exam.list_public_weekly_metadata(*args)])
+        # Existing artifact replacement also works for a combined collection.
+        updated = self.client.put(f"/api/weekly-exams/{collection['id']}/artifacts", json={
+            'studentPaper': PDF_DATA, 'studentPaperName': 'updated.pdf'})
+        self.assertEqual(200, updated.status_code, updated.text)
+        self.assertEqual('combined', updated.json()['paper_layout'])
+        self.assertEqual(400, self.client.put(f"/api/weekly-exams/{collection['id']}/artifacts", json={
+            'answerExplanation': PDF_DATA, 'answerExplanationName': 'answer.pdf'}).status_code)
+
+    def test_given_different_collection_names_when_registered_then_both_remain_and_same_name_is_rejected(self):
+        first = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='직보 문제와 정답'))
+        second = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='교재와 예상문제 1-9회 정답'))
+        self.assertEqual(201, first.status_code, first.text)
+        self.assertEqual(201, second.status_code, second.text)
+        duplicate = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', roundLabel='  직보 문제와 정답  '))
+        self.assertEqual(409, duplicate.status_code)
+        self.assertIn('같은 이름', duplicate.json()['detail'])
+        for row in (first.json(), second.json()):
+            self.assertEqual(PDF, self.client.get(
+                f"/api/weekly-exams/{row['id']}/artifacts/student-paper").content)
+        # Deleting one collection must preserve the other collection's files.
+        self.assertEqual(200, self.client.delete(f"/api/weekly-exams/{first.json()['id']}").status_code)
+        self.assertEqual(PDF, self.client.get(
+            f"/api/weekly-exams/{second.json()['id']}/artifacts/student-paper").content)
+
+    def test_given_separate_collection_when_saved_then_both_originals_remain_available(self):
+        created = self.client.post('/api/weekly-exams/draft', json=self.payload(
+            round=0, materialScope='collection', questionCount=400))
+        self.assertEqual(201, created.status_code, created.text)
+        self.assertEqual('전체 모음', created.json()['round_name'])
+        for kind in ('student-paper', 'answer-explanation'):
+            self.assertEqual(PDF, self.client.get(f"/api/weekly-exams/{created.json()['id']}/artifacts/{kind}/download").content)
+
+    def test_given_invalid_document_or_scope_then_reject_without_saving(self):
+        for ext, mime in weekly_exam.BINARY_FORMATS.items():
+            fake = f'data:{mime};base64,' + base64.b64encode(b'<html>not a document</html>').decode()
+            response = self.client.post('/api/weekly-exams/draft', json=self.payload(studentPaper=fake, studentPaperName='bad'+ext))
+            self.assertEqual(400, response.status_code, response.text)
+        for fields in ({'round': 0}, {'round': 1, 'materialScope': 'collection'},
+                       {'questionCount': 201}, {'answerExplanation': ''},
+                       {'paperLayout': 'combined', 'answerExplanation': ''}):
+            self.assertEqual(422, self.client.post('/api/weekly-exams/draft', json=self.payload(**fields)).status_code)
+        with self.db() as conn:
+            self.assertEqual(0, conn.execute('SELECT COUNT(*) FROM weekly_exam_sets').fetchone()[0])
 
 
 if __name__ == '__main__':

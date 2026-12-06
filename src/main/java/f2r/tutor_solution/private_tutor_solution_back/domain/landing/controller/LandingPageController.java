@@ -28,8 +28,8 @@ public class LandingPageController {
   private final LandingVideoService landingVideoService;
   private final HomeAgentTrailerService homeAgentTrailerService;
 
-  // User-supplied approved video (2026-10-29). An explicit empty setting still disables it.
-  public static final String DEFAULT_PROMO_PATH = "/video/landing/f2r-exam-remotion-v3-20261029.mp4";
+  // User-approved class ad (2026-11-20, replaces the 2026-10-29 exam ad). An explicit empty setting still disables it.
+  public static final String DEFAULT_PROMO_PATH = "/video/landing/f2r-class-ad-20261120.mp4";
   @Value("${app.home.exam-promo-path:" + DEFAULT_PROMO_PATH + "}")
   private String examPromoPath = DEFAULT_PROMO_PATH;
 
@@ -47,7 +47,17 @@ public class LandingPageController {
   @Value("${app.home.bank-transfer-public:false}")
   private boolean bankTransferPublic;
 
+  // 홈 '부정행위 방지 기술' 영역의 최근 기사 3건. /exam-security와 같은 자료 파일을 읽어 매주 갱신이 홈에도 그대로 반영된다.
+  static final int HOME_SECURITY_NEWS = 3;
+  private final ExamSecurityLibraryController examSecurityLibrary = new ExamSecurityLibraryController();
+
   @GetMapping("/")
+  public String home(Model model) {
+    model.addAttribute("homeAccountLinks", true);
+    return "public/landing_codi";
+  }
+
+  @GetMapping("/admin/landing/preview")
   public String landing(Model model) {
     model.addAttribute("examOffer", HomeExamOffer.CURRENT);
     model.addAttribute("examPromoPath", safePromoPath(examPromoPath));
@@ -56,6 +66,7 @@ public class LandingPageController {
     model.addAttribute("homeReviewGamePath", HomeReviewGameController.PAGE_PATH);
     model.addAttribute("homeAgentTrailerPath", trailerPath());
     model.addAttribute("homeBankTransfer", bankTransferPublic ? HomeBankTransfer.CURRENT : null);
+    model.addAttribute("examSecurityNews", examSecurityLibrary.latestNewsOrEmpty(HOME_SECURITY_NEWS));
     Map<LandingVideoSlotKey, LandingVideoRenderItem> videos =
         new EnumMap<>(LandingVideoSlotKey.class);
     landingVideoService.resolveRenderItems().forEach(item -> videos.put(item.slot(), item));

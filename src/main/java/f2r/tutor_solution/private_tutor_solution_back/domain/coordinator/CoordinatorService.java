@@ -1,0 +1,1301 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.StudentOverviewRow;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.ResultForm;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * F2R AI Coordinator 1단계: AI(MCP)가 학생을 찾고 출결 기록 <b>초안</b>을 만든다. 사용자가 확인해야 기존
+ * {@link EasyAttendanceService#record}로 기록한다. 확인은 두 가지 중 하나다.
+ *
+ * <ul>
+ *   <li>대화창 확인: AI가 대화에서 "기록할까요?"라고 묻고 사용자가 동의하면 {@link #confirmFromChat}(MCP 도구).
+ *   <li>승인 화면: /admin/coord/approvals에서 [승인] — {@link #approve}.
+ * </ul>
+ *
+ * <p>대화창으로 기록한 출결은 {@value #UNDO_MINUTES}분 안에 {@link #undoFromChat}으로 취소할 수 있다(기록은 지우지 않고
+ * superseded로 남긴다).
+ *
+ * <ul>
+ *   <li>AI 응답에는 실명 대신 가린 이름(김○수)·학년·반만 준다. 실명·학교는 승인 화면에서만 보인다.
+ *   <li>같은 계정·같은 requestId는 같은 작업을 돌려준다(중복 방지). 그날 같은 구분의 기록이 있으면 초안을 만들지 않는다.
+ *   <li>승인은 화면이 받은 planHash가 저장된 계획과 같을 때만 실행하고, 실행 직전에 중복을 다시 확인한다.
+ *   <li>관리자(ADMIN) 전용. 출결 API(/api/admin/easy/attendance)와 같은 권한이다.
+ * </ul>
+ */
+@Service
+public class CoordinatorService {
+
+  static final String KIND_EXAM_ASSIGNMENT = "EXAM_ASSIGNMENT";
+  static final String KIND_STUDENT_INVITE = "STUDENT_INVITE";
+  static final String KIND_HIT_REPORT = "HIT_REPORT_CONFIRM";
+  static final String KIND_ATTENDANCE = "ATTENDANCE";
+  static final String ATTENDANCE_DUPLICATE = "그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.";
+  static final Set<String> EVENT_TYPES = Set.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE");
+  static final int APPROVAL_MINUTES = 30;
+  static final int UNDO_MINUTES = 10;
+  static final int MAX_MATCHES = 10;
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+
+  private final CoordJobRepository jobs;
+  private final CoordJobEventRepository events;
+  private final EasyAttendanceService attendance;
+  private final EasyTutorAccessService access;
+  private final CoordStudentIdentity identities;
+  private final List<CoordActions> actions;
+  private final Clock clock;
+
+  @Autowired
+  private CoordMonthlyBilling billing;
+
+  @Autowired
+  private ExamAssignments examAssignments;
+
+  @Autowired
+  private StudentInvites studentInvites;
+
+  @Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot autopilot;
+
+  @Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxGrade taxGrade;
+
+  @Autowired
+  private HitReports hitReports;
+
+  @Autowired
+  private CodiSettingsService settings;
+
+  @Autowired
+  private CoordinatorMcpPolicy tutorPolicy = new CoordinatorMcpPolicy("");
+
+  private void requireOperator(AuthenticatedPrincipal p) {
+    if (!tutorPolicy.allows(p)) throw new AccessDeniedException("허용된 원장 또는 관리자만 쓸 수 있습니다.");
+  }
+
+  private void requireOnboardingOperator(AuthenticatedPrincipal p) {
+    if (!CoordinatorMcpPolicy.allowsOnboarding(p)) throw new AccessDeniedException("원장 또는 관리자만 쓸 수 있습니다.");
+  }
+
+  private static final Set<String> TUTOR_KINDS = Set.of(KIND_ATTENDANCE, CoordRecordActions.GRADING_RECORD,
+      CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
+      CoordMonthlyBilling.BILL, CoordMonthlyBilling.CHECK, CoordMonthlyBilling.DECIDE, CoordStudentActions.STUDENT_FEE,
+      CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
+      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT);
+
+  private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
+    if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
+        || !onboardingKind(job.getKind()) && !tutorPolicy.allows(p)))
+      throw new AccessDeniedException("허용된 학원 업무 초안만 확인할 수 있습니다.");
+  }
+
+  private static boolean onboardingKind(String kind) {
+    return CoordMonthlyBilling.isKind(kind) || CoordStudentActions.STUDENT_FEE.equals(kind) || CoordStudentImport.KIND.equals(kind) || CoordStudentActions.STUDENT_CREATE.equals(kind) || KIND_EXAM_ASSIGNMENT.equals(kind)
+        || KIND_STUDENT_INVITE.equals(kind) || KIND_HIT_REPORT.equals(kind) || ledgerChange(kind);
+  }
+
+  private static boolean ledgerChange(String kind) {
+    return CoordLedgerActions.ANSWER.equals(kind) || CoordLedgerActions.RULE.equals(kind);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
+      ExamAssignments.Request request, String baseUrl) {
+    return requestExamAssignment(p, clientName, requestId, request, null, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
+      ExamAssignments.Request request, Boolean inviteStudents, String baseUrl) {
+    requireOnboardingOperator(p);
+    if (request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
+    Long bid = allowedBusiness(p, request.businessId());
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      if (!bid.equals(job.getBusinessId()) || !KIND_EXAM_ASSIGNMENT.equals(job.getKind())
+          || !"MCP".equals(job.getSource())) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, baseUrl, false);
+    }
+    var draft = examAssignments.prepare(p, new ExamAssignments.Request(bid, request.examCode(), request.classId(),
+        request.groupName(), request.studentIds(), request.opensAt(), request.closesAt()));
+    String title = draft.examTitle() + " v" + draft.versionNo() + " · " + draft.studentIds().size()
+        + "명 · " + draft.request().opensAt().format(MINUTE) + " ~ " + draft.request().closesAt().format(MINUTE) + " (KST)";
+    String target = request.classId() == null ? "학생 묶음" : draft.cohortName();
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("assignmentDraft", draft);
+    boolean include = inviteStudents != null ? inviteStudents : settings.studentInvite(p.userId());
+    if (include) {
+      var counts = studentInvites.estimate(bid, draft.studentIds(), StudentInvites.Mode.MISSING_ONLY);
+      plan.put("inviteCounts", counts);
+      title += " · " + inviteSummary(counts, StudentInvites.Mode.MISSING_ONLY);
+    }
+    return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_EXAM_ASSIGNMENT,
+        plan, draft.cohortName() + " · " + title, target + " · " + title), baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestStudentInvite(AuthenticatedPrincipal p, String clientName, String requestId,
+      Long businessId, Long classId, List<Long> studentIds, StudentInvites.Mode mode, String baseUrl) {
+    requireOnboardingOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      if (!bid.equals(job.getBusinessId()) || !KIND_STUDENT_INVITE.equals(job.getKind()) || !"MCP".equals(job.getSource())) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, baseUrl, false);
+    }
+    var draft = studentInvites.prepare(p, bid, classId, studentIds, mode);
+    String summary = inviteSummary(draft.counts(), mode);
+    return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_STUDENT_INVITE,
+        Map.of("studentInviteDraft", draft, "inviteCounts", draft.counts()), summary, summary), baseUrl);
+  }
+
+  private static String inviteSummary(StudentInvites.Counts counts, StudentInvites.Mode mode) {
+    return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
+        + "명 · 앱 사용 중 " + counts.skippedActive() + "명"
+        + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 이전 미사용 링크가 만료됩니다." : "");
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public List<Map<String, Object>> examAssignmentStatus(AuthenticatedPrincipal p, Long businessId, Long assignmentId,
+      String baseUrl) {
+    requireOnboardingOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    var statuses = assignmentId == null ? examAssignments.list(p, bid) : List.of(examAssignments.status(p, bid, assignmentId));
+    return statuses.stream().map(row -> {
+      Map<String, Object> data = new LinkedHashMap<>();
+      data.put("assignmentId", row.assignmentId());
+      data.put("examTitle", row.examTitle());
+      data.put("cohortLabel", row.classId() == null ? "학생 묶음" : row.cohortName());
+      data.put("versionNo", row.versionNo());
+      data.put("versionHash", row.versionHash());
+      data.put("targets", row.targets());
+      data.put("notStarted", row.notStarted());
+      data.put("inProgress", row.inProgress());
+      data.put("submitted", row.submitted());
+      data.put("graded", row.graded());
+      data.put("accuracy", row.accuracy());
+      data.put("averageScore", row.averageScore());
+      data.put("students", row.students().stream().filter(s -> !s.hidden()).map(s -> {
+        Map<String, Object> student = new LinkedHashMap<>();
+        student.put("maskedName", s.maskedName());
+        student.put("score", s.score());
+        student.put("status", s.status());
+        return student;
+      }).toList());
+      data.put("linkUrl", baseUrl + "/dashboard/exam-assignments?businessId=" + bid + "&assignmentId=" + row.assignmentId());
+      return data;
+    }).toList();
+  }
+
+  @Autowired
+  public CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
+      EasyTutorAccessService access, CoordStudentIdentity identities, List<CoordActions> actions) {
+    this(jobs, events, attendance, access, identities, actions,
+        Clock.system(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE));
+  }
+
+  CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
+      EasyTutorAccessService access, CoordStudentIdentity identities, Clock clock) {
+    this(jobs, events, attendance, access, identities, List.of(), clock);
+  }
+
+  CoordinatorService(CoordJobRepository jobs, CoordJobEventRepository events, EasyAttendanceService attendance,
+      EasyTutorAccessService access, CoordStudentIdentity identities, List<CoordActions> actions, Clock clock) {
+    this.jobs = jobs;
+    this.events = events;
+    this.attendance = attendance;
+    this.access = access;
+    this.identities = identities;
+    this.actions = actions;
+    this.clock = clock;
+  }
+
+  private CoordActions forArea(String area) {
+    return actions.stream().filter(a -> a.areas().contains(area)).findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("지원하지 않는 작업 묶음입니다: " + area));
+  }
+
+  private CoordActions forKind(String kind) {
+    return actions.stream().filter(a -> a.kinds().contains(kind)).findFirst()
+        .orElseThrow(() -> new IllegalStateException("지원하지 않는 작업입니다: " + kind));
+  }
+
+  /* ---------------- 조회 ---------------- */
+
+  /** 재원생 이름 검색(부분 일치). AI에는 가린 이름만 준다. 같은 이름이 둘 이상이면 duplicateName=true. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
+    requireOnboardingOperator(p);
+    return searchStudents(allowedBusiness(p, businessId), query, "TUTOR".equals(p.role()));
+  }
+
+  Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
+    String q = query == null ? "" : query.strip();
+    if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
+    List<StudentOverviewRow> all = attendance.studentOverview(bid);
+    List<StudentOverviewRow> matching = all.stream()
+        .filter(r -> r.name() != null && compact(r.name()).contains(compact(q))).toList();
+    // 같은 이름이 없으면 말로 할 때 생기는 받아쓰기 오류(전동혜→전동해, 김지오→김지호)를 감안해 비슷한 이름을 찾는다(원장 지시 2026-12-02).
+    boolean similar = false;
+    if (matching.isEmpty()) {
+      matching = all.stream().filter(r -> r.name() != null && soundsAlike(r.name(), q))
+          .sorted(java.util.Comparator.comparingInt(r -> jamoDistance(compact(r.name()), compact(q)))).toList();
+      similar = !matching.isEmpty();
+    }
+    var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList(), linkedOnly);
+    var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
+    long exact = rows.stream().filter(r -> compact(r.name()).equals(compact(q))).count();
+    List<Map<String, Object>> matches = new ArrayList<>();
+    for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("studentId", r.studentId());
+      m.put("displayName", maskName(r.name()));
+      m.put("grade", r.grade());
+      var candidate = identities.candidate(bid, r.studentId(), r.name(), r.grade(), classes.get(r.studentId()));
+      m.put("classes", candidate.classes());
+      m.put("studentRef", candidate.studentRef());
+      m.put("weekdays", r.weekdays());
+      m.put("lastCheckIn", r.lastCheckIn() == null ? null : r.lastCheckIn().toString());
+      matches.add(m);
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("businessId", bid);
+    out.put("matches", matches);
+    out.put("exactNameMatch", exact == 1);
+    out.put("duplicateName", exact > 1 || (exact == 0 && rows.size() > 1));
+    if (similar && !matches.isEmpty()) {
+      out.put("similarName", true);
+      out.put("heardAs", q);
+      out.put("note", "정확히 같은 이름은 없고 비슷한 이름을 찾았습니다(말로 할 때 받아쓰기가 틀렸을 수 있음). 「" + matches.get(0).get("displayName")
+          + " 학생 맞나요?」라고 한 번만 묻고, 맞다고 하면 그 studentId로 바로 기록하세요. 학생 이름을 고치거나 메모·동일인 처리를 하지 마세요."
+          + " 여러 명이면 학년·반을 보여 주고 고르게 하세요.");
+    } else {
+      out.put("note", "이름은 가려서 보여 줍니다. 여러 명이면 학년·반을 사용자에게 보여 주고 고르게 하세요.");
+    }
+    return out;
+  }
+
+  /** 그날 출결 기록(유효한 것만, 최신순). */
+  @Transactional(readOnly = true)
+  public Map<String, Object> checkAttendance(AuthenticatedPrincipal p, Long businessId, Long studentId, String date) {
+    Long bid = business(p, businessId);
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
+    LocalDate day = date == null || date.isBlank() ? LocalDate.now(clock) : LocalDate.parse(date.strip());
+    List<Map<String, Object>> list = new ArrayList<>();
+    for (EventView e : attendance.studentHistory(bid, studentId)) {
+      if (!e.occurredAt().toLocalDate().equals(day)) continue;
+      list.add(Map.of("eventId", e.eventId(), "eventType", e.eventType(), "label", e.label(),
+          "at", e.occurredAt().format(MINUTE), "source", e.source()));
+    }
+    return Map.of("businessId", bid, "studentId", studentId, "date", day.toString(), "events", list);
+  }
+
+  /* ---------------- 초안 ---------------- */
+
+  public record AttendanceRequest(String requestId, Long businessId, Long studentId, String eventType, Long classId,
+      String occurredAt, String studentRef, Integer studentGrade, String studentClass) {
+    public AttendanceRequest(String requestId, Long businessId, Long studentId, String eventType, Long classId,
+        String occurredAt) {
+      this(requestId, businessId, studentId, eventType, classId, occurredAt, null, null, null);
+    }
+  }
+
+  /**
+   * 출결 기록 초안. 기록은 하지 않는다. 같은 requestId면 같은 작업, 그날 같은 구분의 기록이 있으면 ALREADY_RECORDED.
+   */
+  @Transactional
+  public Map<String, Object> requestAttendance(AuthenticatedPrincipal p, String source, String clientName,
+      AttendanceRequest r, String baseUrl) {
+    requireOperator(p);
+    Long bid = business(p, r.businessId());
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    String requestId = requireRequestId(r.requestId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), requestId);
+    if (existing.isPresent()) {
+      requireTutorJob(p, existing.get());
+      access.requireAllowedBusiness(p, existing.get().getBusinessId());
+      if (!bid.equals(existing.get().getBusinessId()) || !KIND_ATTENDANCE.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return attendanceDraft(p, source, clientName, r, baseUrl, bid, existing.get());
+    }
+    return attendanceDraft(p, source, clientName, r, baseUrl, bid, null);
+  }
+
+  // The dashboard caller checks the live owner, business link, request ID and origin before entering here.
+  Map<String, Object> attendanceDraft(AuthenticatedPrincipal p, String source, String clientName,
+      AttendanceRequest r, String baseUrl, Long bid, CoordJob replay) {
+    String requestId = requireRequestId(r.requestId());
+    boolean dashboard = "DASHBOARD".equals(source);
+    if (r.studentId() == null) throw new IllegalArgumentException("studentId가 필요합니다. 먼저 f2r_student_search로 찾으세요.");
+    String type = r.eventType() == null || r.eventType().isBlank() ? "CHECK_IN" : r.eventType().strip().toUpperCase();
+    if (!EVENT_TYPES.contains(type)) throw new IllegalArgumentException("출결 구분은 CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE 중 하나입니다.");
+    StudentOverviewRow student = attendance.studentOverview(bid).stream()
+        .filter(s -> s.studentId().equals(r.studentId())).findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("재원 학생을 찾을 수 없습니다."));
+    if (p.requiresLinkedStudent()) {
+      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass(), true);
+    } else {
+      identities.require(bid, student.studentId(), student.name(), r.studentRef(), r.studentGrade(), r.studentClass());
+    }
+    LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
+    LocalDateTime at = r.occurredAt() == null || r.occurredAt().isBlank() ? now : LocalDateTime.parse(r.occurredAt().strip());
+
+    if (replay != null) {
+      var saved = JSON.readTree(replay.getPlanJson());
+      Long savedClass = saved.hasNonNull("classId") ? saved.get("classId").asLong() : null;
+      if (!java.util.Objects.equals(savedClass, r.classId())
+          || saved.path("studentId").asLong() != r.studentId() || !type.equals(saved.path("eventType").asText())
+          || saved.path("timeSupplied").asBoolean(false) != (r.occurredAt() != null)
+          || (r.occurredAt() != null && !at.format(MINUTE).equals(saved.path("occurredAt").asText()))) {
+        throw new IllegalStateException("같은 요청 ID에 다른 출결 내용이 있습니다.");
+      }
+      if (replay.isExpired(LocalDateTime.now(clock))) throw new IllegalStateException("초안이 만료되었습니다. 다시 요청해 주세요.");
+      return view(replay, baseUrl, false);
+    }
+    var already = attendance.activeEventOn(bid, student.studentId(), type, at.toLocalDate());
+    if (already.isPresent()) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("status", "ALREADY_RECORDED");
+      out.put("message", maskName(student.name()) + " 학생은 " + already.get().occurredAt().format(MINUTE).replace('T', ' ')
+          + "에 이미 " + already.get().label() + " 기록이 있어 새로 만들지 않았습니다.");
+      out.put("eventId", already.get().eventId());
+      return out;
+    }
+
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("action", "ATTENDANCE_RECORD");
+    plan.put("businessId", bid);
+    plan.put("businessName", businessName(p, bid));
+    plan.put("studentId", student.studentId());
+    if (dashboard) {
+      plan.put("displayName", maskName(student.name()));
+      plan.put("timeSupplied", r.occurredAt() != null);
+    } else {
+      plan.put("studentName", student.name());
+      plan.put("school", student.school());
+    }
+    plan.put("grade", student.grade());
+    plan.put("classes", student.classes());
+    plan.put("classId", r.classId());
+    plan.put("eventType", type);
+    plan.put("occurredAt", at.format(MINUTE));
+    if ("TUTOR".equals(p.role()) && "MCP".equals(source))
+      plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, student.studentId()).studentRef());
+    String planJson = JSON.writeValueAsString(plan);
+    CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), bid, requestId, KIND_ATTENDANCE, source,
+        clientName == null ? null : clip(clientName, 100), planJson, sha256(planJson), now, now.plusMinutes(APPROVAL_MINUTES));
+    jobs.save(job);
+    log(job, source, p.loginId(), null, CoordJob.REVIEW_REQUIRED, "출결 초안 생성");
+    return view(job, baseUrl, false);
+  }
+
+  /* ---------------- 학생·반 관리 초안 ---------------- */
+
+  /** 반 목록(가린 이름). classId를 주면 그 반 학생도. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> classes(AuthenticatedPrincipal p, Long businessId, Long classId, boolean includeEnded) {
+    CoordActions a = forArea("CLASS");
+    return ((CoordStudentActions) a).classes(business(p, businessId), classId, includeEnded);
+  }
+
+  /** 월별 수강료 수납 현황(가린 이름). */
+  @Transactional(readOnly = true)
+  public Map<String, Object> tuitionStatus(AuthenticatedPrincipal p, Long businessId, String month, String status) {
+    return ((CoordTuitionActions) forArea("TUITION")).status(business(p, businessId), month, status);
+  }
+
+  /** 학생부(최근 출결·수업 기록·채점 기록·오답 기록). AI용으로 이름을 가린다. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> studentBook(AuthenticatedPrincipal p, Long businessId, Long studentId, String baseUrl) {
+    if (studentId == null) throw new IllegalArgumentException("studentId가 필요합니다. 먼저 f2r_student_search로 찾으세요.");
+    Long bid = business(p, businessId);
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
+    return withUrl(records().book(bid, studentId), baseUrl);
+  }
+
+  /** 채점 전(사진만 올린) 기록 목록. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> gradingPending(AuthenticatedPrincipal p, Long businessId, Long studentId) {
+    return records().pending(business(p, businessId), studentId);
+  }
+
+  /** 채점 사진(문제지·정답지·학생 답안)을 AI에게 이미지로 준다. */
+  @Transactional(readOnly = true)
+  public CoordRecordActions.PhotoBundle gradingPhotos(AuthenticatedPrincipal p, Long businessId, Long gradingId)
+      throws java.io.IOException {
+    return records().photos(business(p, businessId), gradingId);
+  }
+
+  /** 기존 채점 결과와 같으면 그대로 반환하고, 변경은 귀속 대상을 확인하는 초안을 만든다. */
+  @Transactional
+  public Map<String, Object> gradingSave(AuthenticatedPrincipal p, Long businessId, Long gradingId, JsonNode args,
+      String baseUrl) {
+    return gradingSaveWithCard(p, businessId, gradingId, args, baseUrl).text();
+  }
+
+  public record GradingCardResult(Map<String, Object> text, Map<String, Object> card) {}
+
+  @Transactional
+  public GradingCardResult gradingSaveWithCard(AuthenticatedPrincipal p, Long businessId, Long gradingId,
+      JsonNode args, String baseUrl) {
+    Long bid = business(p, businessId);
+    var handler = (CoordGradingResultActions) forArea(CoordGradingResultActions.KIND);
+    var review = handler.review(bid, gradingId, args);
+    if ("TUTOR".equals(p.role()))
+      identities.requireLinkedStudent(bid, ((Number) review.draft().plan().get("studentId")).longValue());
+    var plan = review.draft().plan();
+    var proposal = (ResultForm) plan.get("proposal");
+    Map<String, Object> card = new LinkedHashMap<>();
+    card.put("displayName", plan.get("displayName"));
+    card.put("grade", plan.get("studentGrade"));
+    card.put("gradedOn", plan.get("gradedOn"));
+    card.put("correctCount", proposal.correctCount());
+    card.put("totalCount", proposal.totalCount());
+    card.put("wrongItems", proposal.wrongItems().stream().map(item -> Map.of(
+        "no", Objects.toString(item.no(), ""), "topic", Objects.toString(item.topic(), ""))).toList());
+    card.put("bookUrl", (baseUrl == null ? "" : baseUrl)
+        + CoordRecordActions.bookPath(bid, ((Number) plan.get("studentId")).longValue()) + "&grading=" + gradingId);
+    if (review.existing() != null) {
+      var unchanged = withUrl(review.existing(), baseUrl);
+      unchanged.put("summary", Map.of("title", review.draft().aiTitle()));
+      unchanged.put("message", "동일한 채점 결과가 이미 저장돼 있습니다.");
+      return new GradingCardResult(unchanged, card);
+    }
+    return new GradingCardResult(saveDraft(p, "MCP", null, UUID.randomUUID().toString(), bid,
+        review.draft(), baseUrl), card);
+  }
+
+  /** 약점 정리 바로 저장. */
+  @Transactional
+  public Map<String, Object> weaknessSave(AuthenticatedPrincipal p, Long businessId, JsonNode args, String baseUrl) {
+    requireAdmin(p);
+    Long bid = business(p, businessId);
+    Map<String, Object> result = records().saveWeakness(bid, args);
+    // This direct write has no approval job. Store only its bound target in the audit job.
+    Map<String, Object> plan = new LinkedHashMap<>();
+    for (String key : List.of("studentId", "displayName", "studentGrade")) plan.put(key, result.get(key));
+    plan.put("aiTitle", "약점 정리 저장");
+    plan.put("title", "약점 정리 저장");
+    String json = JSON.writeValueAsString(plan);
+    String id = UUID.randomUUID().toString();
+    LocalDateTime now = LocalDateTime.now(clock);
+    CoordJob job = new CoordJob(id, p.userId(), bid, "weakness-" + id, "WEAKNESS_SAVE", "MCP", null,
+        json, sha256(json), now, now);
+    job.complete(JSON.writeValueAsString(Map.of("noteId", result.get("noteId"))), now);
+    jobs.save(job);
+    log(job, "MCP", p.loginId(), null, CoordJob.COMPLETED, "약점 정리 저장");
+    return withUrl(result, baseUrl);
+  }
+
+  private CoordRecordActions records() {
+    return (CoordRecordActions) forArea("RECORD");
+  }
+
+  /** bookPath → bookUrl(사이트 주소 포함). */
+  private static Map<String, Object> withUrl(Map<String, Object> m, String baseUrl) {
+    Map<String, Object> out = new LinkedHashMap<>(m);
+    Object path = out.remove("bookPath");
+    if (path != null) out.put("bookUrl", (baseUrl == null ? "" : baseUrl) + path);
+    return out;
+  }
+
+  /** 장부 손익 요약. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> ledgerSummary(AuthenticatedPrincipal p, Long businessId, String from, String to) {
+    Long bid = ledgerBusiness(p, businessId);
+    var tuition = (CoordTuitionActions) forArea("TUITION");
+    LocalDate today = LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")));
+    LocalDate start = from == null || from.isBlank() ? today.withDayOfMonth(1) : LocalDate.parse(from);
+    LocalDate end = to == null || to.isBlank() ? today : LocalDate.parse(to);
+    if (start.isAfter(end) || end.isAfter(start.plusYears(2))) throw new IllegalArgumentException("장부 기간을 확인해 주세요.");
+    boolean admin = "ADMIN".equals(p.role());
+    Map<String, Object> out = admin
+        ? new LinkedHashMap<>(tuition.ledgerSummary(bid, start.toString(), end.toString()))
+        : new LinkedHashMap<>(Map.of("businessId", bid, "from", start.toString(), "to", end.toString()));
+    if (!admin) {
+      var screen = tuition.screenBasis(bid, start, end);
+      if (screen != null) {
+        screen.remove("message");
+        out.put("dashboard", screen);
+      }
+    }
+    if (autopilot != null) {
+      var last = java.time.YearMonth.from(today).minusMonths(1);
+      long lastCount = autopilot.count(bid, last.atDay(1), last.atEndOfMonth());
+      out.put("lastMonth", Map.of("month", last.toString(), "count", lastCount, "message", lastCount == 0
+          ? "지난달 장부 정리 끝" : "지난달 확인할 거래 " + lastCount + "건을 먼저 정리해 주세요."));
+      long count = autopilot.count(bid, start, end);
+      out.put("questions", Map.of("count", count, "message", count == 0 ? "확인할 거래가 없습니다."
+          : "확인할 거래 " + count + "건 — 답하면 장부가 정리됩니다."));
+    }
+    if (taxGrade != null) out.put("taxGrade", taxGrade.assess(bid, today));
+    return out;
+  }
+
+  public Long ledgerBusiness(AuthenticatedPrincipal p, Long businessId) {
+    requireOnboardingOperator(p);
+    return allowedBusiness(p, businessId);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String, Object> ledgerQuestions(AuthenticatedPrincipal p, Long businessId, String month) {
+    Long bid = ledgerBusiness(p, businessId);
+    var target = month == null || month.isBlank() ? java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")))
+        : java.time.YearMonth.parse(month);
+    LocalDate from = target.atDay(1);
+    LocalDate to = target.atEndOfMonth();
+    return Map.of("businessId", bid, "month", target.toString(), "count", autopilot.count(bid, from, to),
+        "questions", autopilot.questions(bid, from, to));
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestHitReportConfirmation(AuthenticatedPrincipal p, String clientName,
+      String requestId, Long reportId, String baseUrl) {
+    requireOnboardingOperator(p);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var workspace = hitReports.ready(p, reportId);
+    var report = workspace.report();
+    var heading = report.heading();
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      requireTutorJob(p, job);
+      if (!KIND_HIT_REPORT.equals(job.getKind())
+          || JSON.readTree(job.getPlanJson()).path("reportId").asLong() != reportId) {
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(job, baseUrl, false);
+    }
+    String title = heading.title() + " · " + (report.basisNote() == null ? "시험 전체" : report.basisNote());
+    if (report.rate().display() != null) title += " · " + report.rate().display();
+    if (report.basisType() == HitReports.BasisType.RANGE
+        && report.overall().display() != null) title += " · 시험 전체 " + report.overall().display();
+    var draft = new CoordActions.Draft(KIND_HIT_REPORT,
+        Map.of("reportId", reportId, "revision", workspace.revision()), title, title);
+    return saveDraft(p, "MCP", clientName, req, heading.businessId(), draft, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestLedgerChange(AuthenticatedPrincipal p, String clientName, String action,
+      String requestId, Long businessId, JsonNode args, String baseUrl) {
+    Long bid = ledgerBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      var job = existing.get();
+      requireTutorJob(p, job);
+      if (!bid.equals(job.getBusinessId()) || !action.equals(job.getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(job, baseUrl, false);
+    }
+    var draft = forArea("LEDGER").prepare("LEDGER", bid, action, args);
+    return saveDraft(p, "MCP", clientName, req, bid, draft, baseUrl);
+  }
+
+  /**
+   * 학생(area=STUDENT)·반(area=CLASS)·수강료(area=TUITION) 변경 초안. 기록하지 않는다 — 출결과 같이 대화창 확인(f2r_confirm) 또는 승인 화면에서 실행.
+   * 같은 계정·같은 requestId는 같은 작업.
+   */
+  @Transactional
+  public Map<String, Object> requestChange(AuthenticatedPrincipal p, String source, String clientName, String area,
+      String requestId, Long businessId, String action, JsonNode args, String baseUrl) {
+    boolean tutor = p != null && "TUTOR".equals(p.role());
+    boolean tutorRegistration = tutor && "MCP".equals(source)
+        && "STUDENT".equals(area) && "CREATE".equalsIgnoreCase(action);
+    boolean feeUpdate = "STUDENT".equals(area) && "UPDATE".equalsIgnoreCase(action) && args != null && args.has("monthlyFee");
+    if (feeUpdate) billing.requireEnabled();
+    if (tutor && feeUpdate && (!"MCP".equals(source) || !Set.of("businessId","requestId","action","studentId","monthlyFee").containsAll(args.propertyNames())))
+      throw new AccessDeniedException("원장은 기본 수강료만 바꿀 수 있습니다.");
+    if (tutorRegistration || tutor && feeUpdate) requireOnboardingOperator(p);
+    else requireOperator(p);
+    if (tutor && !(tutorRegistration || feeUpdate || "TUITION".equals(area)
+        || "RECORD".equals(area) && "GRADING".equalsIgnoreCase(action)))
+      throw new AccessDeniedException("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
+    Long bid = allowedBusiness(p, businessId);
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    String req = requireRequestId(requestId);
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      requireTutorJob(p, existing.get());
+      access.requireAllowedBusiness(p, existing.get().getBusinessId());
+      if (!bid.equals(existing.get().getBusinessId())
+          || feeUpdate && !CoordStudentActions.STUDENT_FEE.equals(existing.get().getKind())
+          || tutorRegistration && !CoordStudentActions.STUDENT_CREATE.equals(existing.get().getKind())) {
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      }
+      return view(existing.get(), baseUrl, false);
+    }
+    if (feeUpdate) identities.requireLinkedStudent(bid,args.path("studentId").asLong());
+    var handler = forArea(area);
+    CoordActions.Draft d = tutorRegistration
+        ? ((CoordStudentActions) handler).prepareStudent(action, args, false)
+        : handler.prepare(area, bid, action, args);
+    return saveDraft(p, source, clientName, req, bid, d, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestStudentImport(AuthenticatedPrincipal p, String grant, String requestId,
+      Long businessId, JsonNode args, String baseUrl) {
+    requireOnboardingOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var previous = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (previous.isPresent()) {
+      var job = previous.get();
+      if (!bid.equals(job.getBusinessId()) || !CoordStudentImport.KIND.equals(job.getKind()))
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      CoordStudentImport.checkedRows(args);
+      return view(job, baseUrl, false);
+    }
+    var draft = forArea(CoordStudentImport.KIND).prepare(CoordStudentImport.KIND, bid, null, args);
+    return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestBilling(
+      AuthenticatedPrincipal p,
+      String grant,
+      String kind,
+      Long businessId,
+      JsonNode args,
+      String baseUrl) {
+    requireOnboardingOperator(p);
+    billing.requireEnabled();
+    boolean decision = CoordMonthlyBilling.DECIDE.equals(kind);
+    long matchId = args.path("matchId").asLong();
+    Long bid = allowedBusiness(p, decision ? billing.businessForMatch(matchId) : businessId);
+    String req =
+        decision
+            ? UUID.randomUUID().toString()
+            : requireRequestId(args.path("requestId").asString(null));
+    jobs.lockDraftOwner(p.userId());
+    var previous = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (previous.isPresent()) {
+      var j = previous.get();
+      if (!bid.equals(j.getBusinessId()) || !kind.equals(j.getKind()))
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      return view(j, baseUrl, false);
+    }
+    if (CoordMonthlyBilling.CHECK.equals(kind)) {
+      var month =
+          args.has("month")
+              ? CoordMonthlyBilling.month(args.get("month").asString(null))
+              : java.time.YearMonth.now(clock);
+      var receipt = billing.check(bid, month);
+      String label = (String) receipt.get("label");
+      var draft = new CoordActions.Draft(kind, Map.of("depositSummary", receipt), label, label);
+      var saved = saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+      var j = jobs.findById((String) saved.get("jobId")).orElseThrow();
+      j.complete(JSON.writeValueAsString(Map.of("label", label)), LocalDateTime.now(clock));
+      log(j, "SERVER", null, CoordJob.REVIEW_REQUIRED, CoordJob.COMPLETED, "입금 대조 완료");
+      return view(j, baseUrl, false);
+    }
+    var draft =
+        decision
+            ? billing.decision(bid, matchId, args.path("decision").asString(""))
+            : billing.draft(bid, args);
+    if (Boolean.TRUE.equals(draft.plan().get("needsBankAccount"))) {
+      return Map.of(
+          "needsBankAccount",
+          true,
+          "summary",
+          Map.of(
+              "title",
+              draft.aiTitle(),
+              "rows",
+              draft.plan().get("preview"),
+              "counts",
+              draft.plan().get("counts")),
+          "message",
+          "은행·계좌번호·예금주를 확인한 뒤 같은 요청으로 다시 불러 주세요.");
+    }
+    return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+  }
+
+  Map<String, Object> saveDraft(AuthenticatedPrincipal p, String source, String clientName, String req,
+      Long bid, CoordActions.Draft d, String baseUrl) {
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("action", d.kind());
+    plan.put("businessId", bid);
+    plan.put("businessName", businessName(p, bid));
+    plan.put("title", d.title());
+    plan.put("aiTitle", d.aiTitle());
+    plan.putAll(d.plan());
+    if ("TUTOR".equals(p.role()) && "MCP".equals(source)) {
+      if (!TUTOR_KINDS.contains(d.kind()))
+        throw new AccessDeniedException("허용된 학원 업무만 초안으로 만들 수 있습니다.");
+      if (CoordStudentActions.STUDENT_CREATE.equals(d.kind())) {
+        plan.put("bindCreatedStudent", true);
+      } else if (!onboardingKind(d.kind())) {
+        Long studentId = ((Number) plan.get("studentId")).longValue();
+        plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
+      }
+    }
+    String planJson = JSON.writeValueAsString(plan);
+    LocalDateTime now = LocalDateTime.now(clock).withSecond(0).withNano(0);
+    CoordJob job = new CoordJob(UUID.randomUUID().toString(), p.userId(), bid, req, d.kind(), source,
+        clientName == null ? null : clip(clientName, 100), planJson, sha256(planJson), now, now.plusMinutes(APPROVAL_MINUTES));
+    jobs.save(job);
+    log(job, source, p.loginId(), null, CoordJob.REVIEW_REQUIRED, "초안 생성 · " + d.kind());
+    return view(job, baseUrl, false);
+  }
+
+  /* ---------------- 승인 화면 ---------------- */
+
+  @Transactional
+  public List<Map<String, Object>> list(AuthenticatedPrincipal p, String baseUrl) {
+    requireAdmin(p);
+    LocalDateTime now = LocalDateTime.now(clock);
+    List<Map<String, Object>> out = new ArrayList<>();
+    for (CoordJob j : jobs.findTop50ByUserIdOrderByCreatedAtDesc(p.userId())) {
+      expireIfNeeded(j, now);
+      out.add(view(j, baseUrl, true));
+    }
+    return out;
+  }
+
+  @Transactional
+  public Map<String, Object> get(AuthenticatedPrincipal p, String jobId, String baseUrl, boolean forHuman) {
+    CoordJob j = own(p, jobId);
+    expireIfNeeded(j, LocalDateTime.now(clock));
+    Map<String, Object> out = view(j, baseUrl, forHuman);
+    if (forHuman) {
+      out.put("events", events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId()).stream()
+          .map(e -> Map.of("at", e.getAt().format(MINUTE), "actor", e.getActor(), "to", e.getToStatus(),
+              "message", e.getMessage() == null ? "" : e.getMessage()))
+          .toList());
+    }
+    return out;
+  }
+
+  /** 승인 화면의 [승인]. planHash가 같고 대기 중일 때만 실행한다. 응답에는 실명이 들어간다(사람용). */
+  @Transactional
+  public Map<String, Object> approve(AuthenticatedPrincipal p, String jobId, String planHash, String baseUrl) {
+    CoordJob j = own(p, jobId);
+    execute(p, j, planHash, "USER", "승인", "AI 코디네이터 요청 · 승인 " + p.loginId());
+    return view(j, baseUrl, true);
+  }
+
+  /**
+   * 대화창 확인: 사용자가 대화에서 동의한 뒤 AI가 부른다. 승인 화면과 같은 검사(planHash·대기 중·30분·중복 재확인)를 거친다.
+   * AI에게는 가린 이름만 돌려준다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> confirmFromChat(AuthenticatedPrincipal p, String jobId, String planHash, String baseUrl) {
+    requireOnboardingOperator(p);
+    if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    CoordJob j = own(p, jobId);
+    if ((CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) && CoordJob.COMPLETED.equals(j.getStatus())
+        && j.getPlanHash().equals(planHash)) {
+      var recorded = view(j, baseUrl, false);
+      recorded.put("message", "이미 기록됐습니다.");
+      return recorded;
+    }
+    if (ledgerChange(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus()) && j.getPlanHash().equals(planHash)) {
+      return view(j, baseUrl, false);
+    }
+    boolean completedHitReport = KIND_HIT_REPORT.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())
+        && MessageDigest.isEqual(j.getPlanHash().getBytes(StandardCharsets.UTF_8),
+            (planHash == null ? "" : planHash).getBytes(StandardCharsets.UTF_8));
+    if (!completedHitReport) execute(p, j, planHash, "CHAT", "대화창 확인", "AI 코디네이터 요청 · 대화 확인 " + p.loginId());
+    Map<String, Object> out = view(j, baseUrl, false);
+    if (KIND_HIT_REPORT.equals(j.getKind()) && CoordJob.COMPLETED.equals(j.getStatus())) {
+      long reportId = JSON.readTree(j.getPlanJson()).path("reportId").asLong();
+      var workspace = hitReports.get(p, reportId);
+      if (workspace.sharePath() != null) out.put("shareUrl", baseUrl + workspace.sharePath());
+      if (workspace.report().heading().status() == HitReports.Status.CONFIRMED) {
+        out.put("pdfUrl", baseUrl + "/api/dashboard/hit-reports/" + reportId + "/pdf");
+      }
+    }
+    if (CoordJob.COMPLETED.equals(j.getStatus())) {
+      if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && j.getResultJson() != null
+          && JSON.readTree(j.getResultJson()).path("reused").asBoolean(false)) {
+        out.put("message", "이미 저장된 채점 기록입니다.");
+      } else if (CoordGradingResultActions.KIND.equals(j.getKind())) {
+        out.put("message", "채점 결과를 확인했습니다. 학생부 화면에서 결과를 정정할 수 있습니다.");
+      } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+        out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다."
+            + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
+      } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
+        out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
+      } else if (ledgerChange(j.getKind()) || CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
+        out.put("message", JSON.readTree(j.getResultJson()).path("label").asText());
+      } else {
+        out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
+            ? "학원에 학생을 등록했습니다."
+            : (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 대화창 취소: 이 작업으로 기록한 출결을 기록 뒤 {@value #UNDO_MINUTES}분 안에만 취소한다. 출결 행은 지우지 않고
+   * superseded로 남기며, 작업 기록에는 취소 대상과 사유 입력 여부를 남긴다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> undoFromChat(AuthenticatedPrincipal p, String jobId, String reason, String baseUrl) {
+    requireOnboardingOperator(p);
+    if ("ADMIN".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    return undo(p, own(p, jobId), reason, baseUrl, "CHAT");
+  }
+
+  Map<String, Object> undo(AuthenticatedPrincipal p, CoordJob j, String reason, String baseUrl, String actor) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (KIND_HIT_REPORT.equals(j.getKind())) {
+      throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
+    }
+    if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
+    if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()) && !CoordStudentImport.KIND.equals(j.getKind()))
+      throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
+    if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
+    if ("DASHBOARD".equals(j.getSource()) && CoordTuitionActions.KINDS.contains(j.getKind())) {
+      throw new IllegalStateException("코디 앱 수강료 기록은 수납 화면에서 확인해 주세요.");
+    }
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) throw new IllegalStateException("확정한 시험 배정은 보존합니다.");
+    if (KIND_STUDENT_INVITE.equals(j.getKind())) throw new IllegalStateException("이전 링크를 복구할 수 없습니다. 새 링크를 만들어 주세요.");
+    if ("WEAKNESS_SAVE".equals(j.getKind())) throw new IllegalStateException("약점 정리는 학생부 화면에서 수정해 주세요.");
+    if (now.isAfter(j.getUpdatedAt().plusMinutes(UNDO_MINUTES))) {
+      throw new IllegalStateException("기록한 지 " + UNDO_MINUTES + "분이 지나 대화창에서 취소할 수 없습니다. 출결부에서 정정해 주세요.");
+    }
+    JsonNode result = JSON.readTree(j.getResultJson());
+    String what;
+    if (KIND_ATTENDANCE.equals(j.getKind())) {
+      long eventId = result.get("eventId").asLong();
+      attendance.cancel(j.getBusinessId(), eventId);
+      what = "출결 #" + eventId;
+    } else {
+      forKind(j.getKind()).undo(j.getKind(), JSON.readTree(j.getPlanJson()), result);
+      what = j.getKind();
+    }
+    String why = reason == null || reason.isBlank() ? "사용자 요청" : "사용자 사유 입력";
+    j.moveTo(CoordJob.CANCELLED, now);
+    log(j, actor, p.loginId(), CoordJob.COMPLETED, CoordJob.CANCELLED,
+        ("CHAT".equals(actor) ? "대화창 취소 " : "앱 출결 취소 ") + what + " · " + why);
+    Map<String, Object> out = view(j, baseUrl, false);
+    out.put("message", KIND_ATTENDANCE.equals(j.getKind()) ? "출결 기록을 취소했습니다." : "되돌렸습니다.");
+    return out;
+  }
+
+  void confirmDashboardAttendance(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 출결 승인", "코디 앱 출결 승인");
+  }
+
+  void confirmDashboardGrading(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 채점 승인", "코디 앱 채점 승인");
+  }
+
+  void confirmDashboardTuition(AuthenticatedPrincipal p, CoordJob job, String hash) {
+    execute(p, job, hash, "DASHBOARD", "앱 수강료 승인", "코디 앱 수강료 승인");
+  }
+
+  /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
+  private void execute(AuthenticatedPrincipal p, CoordJob j, String planHash, String actor, String label, String note) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (expireIfNeeded(j, now)) throw new IllegalStateException("승인 시간(30분)이 지났습니다. 다시 요청해 주세요.");
+    if (!CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) throw new IllegalStateException("이미 처리된 요청입니다.");
+    if (planHash == null || !MessageDigest.isEqual(planHash.getBytes(StandardCharsets.UTF_8),
+        j.getPlanHash().getBytes(StandardCharsets.UTF_8))) {
+      throw new IllegalStateException("화면의 내용이 최신이 아닙니다. 새로고침 후 다시 확인해 주세요.");
+    }
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && !"CHAT".equals(actor)) {
+      throw new IllegalStateException("시험 배정은 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
+    if (KIND_STUDENT_INVITE.equals(j.getKind()) && !"CHAT".equals(actor)) {
+      throw new IllegalStateException("학생 초대는 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
+    if (CoordMonthlyBilling.isKind(j.getKind()) && !"CHAT".equals(actor))
+      throw new IllegalStateException("코디 대화에서 청구·입금 초안을 확인해 주세요.");
+    if (ledgerChange(j.getKind()) && !"CHAT".equals(actor)) {
+      throw new IllegalStateException("장부 변경은 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
+    j.moveTo(CoordJob.APPROVED, now);
+    log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (KIND_HIT_REPORT.equals(j.getKind())) {
+      long reportId = plan.path("reportId").asLong();
+      hitReports.confirm(p, reportId, plan.path("revision").asLong());
+      Map<String, Object> result = new LinkedHashMap<>();
+      result.put("label", "적중 리포트 확정");
+      result.put("linkPath", "/dashboard/hit-reports/" + reportId);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "적중 리포트 확정");
+      return;
+    }
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+      var draft = JSON.convertValue(plan.get("assignmentDraft"), ExamAssignments.Draft.class);
+      var assignment = examAssignments.confirm(p, draft);
+      Map<String, Object> result = new LinkedHashMap<>(Map.of("label", "시험 배정 완료", "assignmentId", assignment.assignmentId(),
+          "versionHash", assignment.versionHash(), "linkPath",
+          "/dashboard/exam-assignments?businessId=" + j.getBusinessId() + "&assignmentId=" + assignment.assignmentId()));
+      if (plan.hasNonNull("inviteCounts")) {
+        addInviteReceipt(result, studentInvites.forAssignment(p, j.getBusinessId(), assignment));
+      }
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "시험 배정 완료");
+      return;
+    }
+    if (KIND_STUDENT_INVITE.equals(j.getKind())) {
+      var draft = JSON.convertValue(plan.get("studentInviteDraft"), StudentInvites.Draft.class);
+      Map<String, Object> result = new LinkedHashMap<>();
+      result.put("label", "학생 안내 카드 완료");
+      addInviteReceipt(result, studentInvites.confirm(p, draft));
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "학생 안내 카드 완료");
+      return;
+    }
+    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
+      identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
+          plan.path("mcpStudentRef").asString(null), true);
+    if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordMonthlyBilling.DECIDE.equals(j.getKind())) {
+      var result = CoordMonthlyBilling.BILL.equals(j.getKind()) ? billing.bill(j.getBusinessId(),j.getJobId(),plan)
+          : billing.decide(j.getBusinessId(),plan);
+      j.complete(JSON.writeValueAsString(result),now);
+      log(j,"SERVER",null,CoordJob.APPROVED,CoordJob.COMPLETED,result.get("label").toString());
+      return;
+    }
+    if (CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
+      billing.requireEnabled();
+      identities.requireLinkedStudent(j.getBusinessId(),plan.path("studentId").longValue());
+    }
+    if (ledgerChange(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
+      var result = forKind(j.getKind()).execute(j.getKind(), plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
+      return;
+    }
+    if (!KIND_ATTENDANCE.equals(j.getKind())) {
+      try {
+        Map<String, Object> result = forKind(j.getKind()).execute(j.getKind(), plan);
+        j.complete(JSON.writeValueAsString(result), now);
+        log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label") + " 완료");
+      } catch (RuntimeException e) {
+        j.fail(e.getMessage(), now);
+        log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, "실행 실패");
+      }
+      return;
+    }
+    Long studentId = plan.get("studentId").asLong();
+    String type = plan.get("eventType").asText();
+    String occurredAt = plan.get("occurredAt").asText();
+    Long classId = plan.hasNonNull("classId") ? plan.get("classId").asLong() : null;
+    try {
+      var dup = attendance.activeEventOn(j.getBusinessId(), studentId, type, LocalDateTime.parse(occurredAt).toLocalDate());
+      if (dup.isPresent()) {
+        j.fail(ATTENDANCE_DUPLICATE, now);
+        log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, j.getError());
+        return;
+      }
+      EventView saved = attendance.record(j.getBusinessId(), new EasyAttendanceService.RecordForm(classId, studentId, type,
+          occurredAt, note));
+      boolean verified = attendance.studentHistory(j.getBusinessId(), studentId).stream()
+          .anyMatch(e -> e.eventId().equals(saved.eventId()));
+      if (!verified) throw new IllegalStateException("기록 후 확인에 실패했습니다.");
+      Map<String, Object> result = new LinkedHashMap<>();
+      result.put("eventId", saved.eventId());
+      result.put("eventType", saved.eventType());
+      result.put("label", saved.label());
+      result.put("at", saved.occurredAt().format(MINUTE));
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "출결 기록 완료 #" + saved.eventId());
+    } catch (RuntimeException e) {
+      j.fail(e.getMessage(), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.FAILED, "실행 실패");
+    }
+  }
+
+  @Transactional
+  public Map<String, Object> reject(AuthenticatedPrincipal p, String jobId, String baseUrl) {
+    CoordJob j = own(p, jobId);
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (expireIfNeeded(j, now)) return view(j, baseUrl, true);
+    if (!CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) throw new IllegalStateException("이미 처리된 요청입니다.");
+    j.moveTo(CoordJob.REJECTED, now);
+    log(j, "USER", p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.REJECTED, "거절");
+    return view(j, baseUrl, true);
+  }
+
+  private static void addInviteReceipt(Map<String, Object> result, StudentInvites.Receipt receipt) {
+    result.put("inviteCardPath", receipt.inviteCardPath());
+    result.put("created", receipt.created());
+    result.put("skippedActive", receipt.skippedActive());
+    result.put("expiresAt", receipt.expiresAt());
+  }
+
+  /* ---------------- 내부 ---------------- */
+
+  /** forHuman=false(AI 응답)면 실명·학교를 빼고 가린 이름만 넣는다. */
+  Map<String, Object> view(CoordJob j, String baseUrl, boolean forHuman) {
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("jobId", j.getJobId());
+    out.put("kind", j.getKind());
+    out.put("status", j.getStatus());
+    out.put("createdAt", j.getCreatedAt().format(MINUTE));
+    out.put("expiresAt", j.getExpiresAt().format(MINUTE));
+    out.put("approvalUrl", (baseUrl == null ? "" : baseUrl) + "/admin/coord/approvals?id=" + j.getJobId());
+    Map<String, Object> summary = new LinkedHashMap<>();
+    JsonNode boundResult = j.getResultJson() == null ? null : JSON.readTree(j.getResultJson());
+    summary.put("target", CoordBinding.target(j.getBusinessId(), j.getKind(), plan, boundResult));
+    if (!KIND_ATTENDANCE.equals(j.getKind())) {
+      boolean reusedGrading = CoordRecordActions.GRADING_RECORD.equals(j.getKind())
+          && boundResult != null && boundResult.path("reused").asBoolean(false);
+      summary.put("title", reusedGrading && boundResult.hasNonNull("identitySummary")
+          ? boundResult.get("identitySummary").asText() : plan.path(forHuman ? "title" : "aiTitle").asText(""));
+      if (forHuman) summary.put("businessName", plan.path("businessName").asText(""));
+      if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+        var draft = plan.path("assignmentDraft");
+        summary.put("maskedStudents", JSON.convertValue(draft.path("maskedNames"), List.class));
+        summary.put("versionHash", draft.path("versionHash").asText(""));
+      }
+      if (KIND_HIT_REPORT.equals(j.getKind())) {
+        out.put("screenUrl", (baseUrl == null ? "" : baseUrl) + "/dashboard/hit-reports/" + plan.path("reportId").asLong());
+      }
+      if (CoordMonthlyBilling.CHECK.equals(j.getKind())) out.put("depositSummary",plan.get("depositSummary"));
+      if (CoordMonthlyBilling.BILL.equals(j.getKind())) {
+        out.put("needsBankAccount",false);
+        if (CoordJob.COMPLETED.equals(j.getStatus()))
+          out.put("sendPageUrl",(baseUrl == null ? "" : baseUrl) + CoordMonthlyBilling.SEND_PATH + j.getJobId());
+      }
+      if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
+        summary.put("rows", plan.get("preview"));
+        summary.put("counts", plan.get("counts"));
+      }
+      if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
+      if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
+      out.put("summary", summary);
+      if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
+      if (forHuman) { out.put("source", j.getSource()); out.put("clientName", j.getClientName()); }
+      if (j.getResultJson() != null && !forHuman) {
+        JsonNode r = JSON.readTree(j.getResultJson());
+        Map<String, Object> brief = new LinkedHashMap<>();
+        brief.put("label", r.path("label").asText(""));
+        // 실행 뒤 사람이 이어서 할 일(답지 사진 올리기 등)이 있는 화면 링크.
+        if (r.hasNonNull("linkPath")) brief.put("linkUrl", (baseUrl == null ? "" : baseUrl) + r.get("linkPath").asText());
+        if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && r.hasNonNull("gradingId")) {
+          brief.put("gradingId", r.get("gradingId").asLong());
+          brief.put("reused", r.path("reused").asBoolean(false));
+        }
+        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+          brief.put("assignmentId", r.path("assignmentId").asLong());
+          brief.put("versionHash", r.path("versionHash").asText());
+        }
+        if (r.hasNonNull("inviteCardPath")) {
+          brief.put("inviteCardUrl", (baseUrl == null ? "" : baseUrl) + r.path("inviteCardPath").asText());
+          brief.put("created", r.path("created").asInt());
+          brief.put("skippedActive", r.path("skippedActive").asInt());
+          brief.put("expiresAt", r.path("expiresAt").asText());
+        }
+        if (CoordGradingResultActions.KIND.equals(j.getKind())) {
+          for (String key : List.of("saved", "unchanged", "gradingId", "status", "score", "wrongCount")) {
+            brief.put(key, JSON.convertValue(r.get(key), Object.class));
+          }
+          brief.put("bookUrl", (baseUrl == null ? "" : baseUrl) + r.path("bookPath").asText());
+        }
+        out.put("result", brief);
+      }
+      if (j.getResultJson() != null && forHuman) out.put("result", JSON.readTree(j.getResultJson()));
+      if (j.getError() != null) out.put("error", j.getError());
+      if (!forHuman && CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) {
+        if (CoordMonthlyBilling.isKind(j.getKind())) {
+          out.put("message","원장에게 초안 요약과 금액을 보여 주세요. 동의하면 f2r_confirm(jobId, planHash)을 호출하세요.");
+        } else if (CoordStudentImport.KIND.equals(j.getKind())) {
+          out.put("message", "아직 등록하지 않았습니다. 행별 상태와 합계를 보여 주고 동의한 뒤 f2r_confirm을 호출하세요.");
+        } else out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
+            + " 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 사용자 답 없이 부르지 마세요.");
+      }
+      return out;
+    }
+    String name = plan.path("studentName").asText("");
+    summary.put("student", plan.hasNonNull("displayName") ? plan.get("displayName").asText() : forHuman ? name : maskName(name));
+    if (forHuman) summary.put("school", plan.path("school").asText(""));
+    summary.put("grade", plan.hasNonNull("grade") ? plan.get("grade").asInt() : null);
+    summary.put("classes", JSON.convertValue(plan.path("classes"), List.class));
+    summary.put("eventType", plan.path("eventType").asText());
+    summary.put("occurredAt", plan.path("occurredAt").asText());
+    if (forHuman) summary.put("businessName", plan.path("businessName").asText(""));
+    out.put("summary", summary);
+    if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
+    if (forHuman) {
+      out.put("source", j.getSource());
+      out.put("clientName", j.getClientName());
+    }
+    if (j.getResultJson() != null) out.put("result", JSON.readTree(j.getResultJson()));
+    if (j.getError() != null) out.put("error", j.getError());
+    if (!forHuman && CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) {
+      out.put("message", "아직 기록하지 않았습니다. 대화에서 사용자에게 summary(가린 이름·학년·구분·시각)를 보여 주고"
+          + " '기록할까요?'라고 물으세요. 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요."
+          + " 사용자 답 없이 부르지 마세요. 승인 화면(approvalUrl)에서 승인해도 됩니다.");
+    }
+    return out;
+  }
+
+  private boolean expireIfNeeded(CoordJob j, LocalDateTime now) {
+    if (!j.isExpired(now)) return false;
+    j.moveTo(CoordJob.EXPIRED, now);
+    log(j, "SERVER", null, CoordJob.REVIEW_REQUIRED, CoordJob.EXPIRED, "승인 시간 초과");
+    return true;
+  }
+
+  private CoordJob own(AuthenticatedPrincipal p, String jobId) {
+    requireOnboardingOperator(p);
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("요청을 찾을 수 없습니다."));
+    if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 요청만 볼 수 있습니다.");
+    access.requireAllowedBusiness(p, j.getBusinessId());
+    requireTutorJob(p, j);
+    return j;
+  }
+
+  private Long business(AuthenticatedPrincipal p, Long businessId) {
+    requireOperator(p);
+    return allowedBusiness(p, businessId);
+  }
+
+  private Long allowedBusiness(AuthenticatedPrincipal p, Long businessId) {
+    if (businessId != null) {
+      access.requireAllowedBusiness(p, businessId);
+      return businessId;
+    }
+    List<EasyBusinessResponse> list = access.allowedBusinesses(p);
+    if (list.isEmpty()) throw new IllegalArgumentException("사업체가 없습니다.");
+    if ("TUTOR".equals(p.role()) && list.size() != 1)
+      throw new IllegalArgumentException("businessId로 사업체를 선택해 주세요.");
+    return list.get(0).businessId();
+  }
+
+  private String businessName(AuthenticatedPrincipal p, Long bid) {
+    return access.allowedBusinesses(p).stream().filter(b -> b.businessId().equals(bid)).map(EasyBusinessResponse::name)
+        .findFirst().orElse("");
+  }
+
+  private void log(CoordJob j, String actor, String loginId, String from, String to, String message) {
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    JsonNode result = j.getResultJson() == null ? null : JSON.readTree(j.getResultJson());
+    var target = CoordBinding.target(j.getBusinessId(), j.getKind(), plan, result);
+    // Drafts created before attribution snapshots existed can still be confirmed or undone.
+    if (!target.containsKey("displayName") && target.get("studentId") instanceof Long studentId) {
+      try {
+        var student = identities.describe(j.getBusinessId(), studentId);
+        target.put("displayName", student.displayName());
+        if (student.grade() != null) target.put("grade", student.grade());
+      } catch (IllegalArgumentException ignored) {
+        // Deleted or no longer in this business. Keep its recorded ID without guessing an identity.
+      }
+    }
+    String entry = CoordBinding.eventMessage(target, message);
+    events.save(new CoordJobEvent(j.getJobId(), LocalDateTime.now(clock), actor, loginId, from, to, entry));
+  }
+
+  static void requireAdmin(AuthenticatedPrincipal p) {
+    if (p == null || !"ADMIN".equals(p.role())) throw new AccessDeniedException("관리자만 쓸 수 있습니다.");
+  }
+
+  static String requireRequestId(String requestId) {
+    String v = requestId == null ? "" : requestId.strip();
+    if (!v.matches("[A-Za-z0-9-]{8,64}")) throw new IllegalArgumentException("requestId(8~64자 영문·숫자·-)가 필요합니다.");
+    return v;
+  }
+
+  /** 김민수 → 김○수, 이수 → 이○, 남궁민수 → 남○○수. 한 글자는 ○. */
+  public static String maskName(String name) {
+    if (name == null || name.isBlank()) return "";
+    String n = name.strip();
+    int len = n.codePointCount(0, n.length());
+    if (len == 1) return "○";
+    if (len == 2) return n.substring(0, n.offsetByCodePoints(0, 1)) + "○";
+    int firstEnd = n.offsetByCodePoints(0, 1);
+    int lastStart = n.offsetByCodePoints(0, len - 1);
+    return n.substring(0, firstEnd) + "○".repeat(len - 2) + n.substring(lastStart);
+  }
+
+  static String sha256(String s) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static String clip(String s, int max) {
+    return s.length() > max ? s.substring(0, max) : s;
+  }
+
+  /** 음성 입력은 이름을 띄어 쓰기 쉽다(「시험 학생」·「정 승원」) — 학생 찾기는 공백을 무시하고 비교한다. */
+  /** 받아쓰기 오류로 볼 만큼 비슷한가: 글자 수가 같고(공백 무시) 한글 자모 차이가 글자당 1개, 합쳐 2개 이하. 성(첫 글자)은 같아야 한다. */
+  static boolean soundsAlike(String name, String heard) {
+    String a = compact(name);
+    String b = compact(heard);
+    if (a.isEmpty() || a.length() != b.length() || a.length() < 2 || a.charAt(0) != b.charAt(0)) return false;
+    int total = 0;
+    for (int i = 0; i < a.length(); i++) {
+      int d = jamoDistance(String.valueOf(a.charAt(i)), String.valueOf(b.charAt(i)));
+      if (d > 1) return false;
+      total += d;
+    }
+    return total >= 1 && total <= 2;
+  }
+
+  /** 한글 음절을 초성·중성·종성으로 나눠 위치별로 다른 개수. 한글이 아닌 글자는 같으면 0, 다르면 3. */
+  static int jamoDistance(String a, String b) {
+    if (a.length() != b.length()) return Integer.MAX_VALUE / 2;
+    int d = 0;
+    for (int i = 0; i < a.length(); i++) {
+      char x = a.charAt(i);
+      char y = b.charAt(i);
+      if (x == y) continue;
+      if (x < 0xAC00 || x > 0xD7A3 || y < 0xAC00 || y > 0xD7A3) { d += 3; continue; }
+      int ox = x - 0xAC00, oy = y - 0xAC00;
+      if (ox / 588 != oy / 588) d++;
+      if (ox % 588 / 28 != oy % 588 / 28) d++;
+      if (ox % 28 != oy % 28) d++;
+    }
+    return d;
+  }
+
+  static String compact(String text) {
+    return text == null ? "" : text.replaceAll("\\s+", "");
+  }
+}

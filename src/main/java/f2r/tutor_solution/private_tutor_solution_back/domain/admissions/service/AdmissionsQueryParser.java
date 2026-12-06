@@ -47,7 +47,9 @@ public final class AdmissionsQueryParser {
     /** 합격 가능성·합격선·지원 조합 추천 등 판단/예측성 질문 — 답변하지 않는다. */
     private static final Pattern CHANCE = Pattern.compile(
             "합격\\s*(가능|확률|선|컷|권)|지원\\s*가능할까|어디쯤|추천해|소신|안정\\s*지원|상향\\s*지원|하향\\s*지원|붙을까|될까요"
-                    + "|^\\s*가능성\\s*[?？]*\\s*$|가능성\\s*(높|낮|어때|얼마)");
+                    + "|^\\s*가능성\\s*[?？]*\\s*$|가능성\\s*(높|낮|어때|얼마)"
+                    // 합격을 단정해 달라는 표현(2026-12-02 검색 시험: "학종 합격은 확실하죠?", "정시로 무조건 붙겠죠?")
+                    + "|(합격|붙|인서울|들어가|갈\\s*수).{0,15}(확실|무조건|보장)|(확실|무조건|보장).{0,15}(합격|붙|인서울|들어가|갈\\s*수)|붙겠");
 
     /** 성적을 적고 "가능/이면/인데/정도면"으로 묻는 질문도 합격 가능성 질문으로 본다(예: "수능 백분위 85인데 … 가능성"). */
     private static final Pattern STUDENT_SCORE_CHANCE = Pattern.compile("가능|이면|인데|정도면|으로\\s*(될|갈)");
@@ -55,16 +57,20 @@ public final class AdmissionsQueryParser {
     /** 수능최저 기준을 묻는 문장의 등급("2개 영역 등급 합 5 이내")은 학생 성적이 아니다. */
     private static final Pattern MIN_STANDARD = Pattern.compile("최저|이내|등급\\s*합|합\\s*[0-9]");
 
-    /** 아직 수집하지 않은 자료(경쟁률·입시결과·권장이수 등) — 만들어 답하지 않는다. */
+    /**
+     * 아직 수집하지 않은 자료(경쟁률·입시결과 등) — 만들어 답하지 않는다.
+     * 권장과목은 2028 공식 지식(권장과목 발표 현황·서울대 안내)을 수집했으므로 여기서 막지 않고 근거를 찾아본다(2026-11-22).
+     */
     private static final Pattern NOT_COLLECTED = Pattern.compile(
-            "경쟁률|입시\\s*결과|입결|충원|등급\\s*컷|평균\\s*등급|권장\\s*이수|권장\\s*과목");
+            "경쟁률|입시\\s*결과|입결|충원(?!\\s*(?:\\d+\\s*차\\s*)?합격자?\\s*(?:발표|통보|조회|등록))|등급\\s*컷|평균\\s*등급");
 
     /**
      * 지난해 입시결과(경쟁률·입결·충원·등급컷) 질문. 영문 'cut'(예: "70% cut 등급")과 "지난해 ○○전형 결과"처럼 사이에 말이 낀 표현도 본다. 대학 입학처 공식 입시결과를 수집한 대학이면 그 자료로 답하고,
      * 없으면 "수집되지 않음"으로 안내한다. 권장 이수 과목은 여기에 들지 않는다(여전히 미수집).
      */
+    /** 지난해 입시결과 질문. '충원합격자 발표'처럼 일정을 묻는 말의 '충원'은 넣지 않는다(2026-11-22). */
     private static final Pattern PRIOR_RESULT = Pattern.compile(
-            "경쟁률|입시\\s*결과|입결|충원|지원자\\s*(수|몇)|지원\\s*인원|추가\\s*합격\\s*(인원|몇)|등급\\s*컷|평균\\s*등급|[0-9]{2}\\s*%\\s*(컷|[cC][uU][tT])|등급\\s*[cC][uU][tT]|[cC][uU][tT]\\s*등급|커트\\s*라인|(지난해|작년|전년도)[^?.!\\n]{0,20}결과");
+            "경쟁률|입시\\s*결과|입결|충원(?!\\s*(?:\\d+\\s*차\\s*)?합격자?\\s*(?:발표|통보|조회|등록))|지원자\\s*(수|몇)|지원\\s*인원|추가\\s*합격\\s*(인원|몇)|등급\\s*컷|평균\\s*등급|[0-9]{2}\\s*%\\s*(컷|[cC][uU][tT])|등급\\s*[cC][uU][tT]|[cC][uU][tT]\\s*등급|커트\\s*라인|(지난해|작년|전년도)[^?.!\\n]{0,20}결과");
 
     /** 질문 속 2026학년도 표기(입시결과 질문에서는 지원하지 않는 학년도로 보지 않는다). */
     private static final Pattern PRIOR_YEAR_MENTION = Pattern.compile("(?<![\\d.])(?:20)?26(?!\\d)\\s*(?:학년도|년도|년)?");
@@ -289,7 +295,42 @@ public final class AdmissionsQueryParser {
             Map.entry("추계예술대학교", List.of("추계예대")),
             Map.entry("장로회신학대학교", List.of("장신대")),
             Map.entry("감리교신학대학교", List.of("감신대")),
-            Map.entry("한국항공대학교", List.of("항공대")));
+            Map.entry("한국항공대학교", List.of("항공대")),
+            // 2026-12-04 대학별 2028 요약 추가 대학의 흔한 줄임말
+            Map.entry("서울교육대학교", List.of("서울교대")),
+            Map.entry("경인교육대학교", List.of("경인교대")),
+            Map.entry("한국교원대학교", List.of("교원대")),
+            Map.entry("대구가톨릭대학교", List.of("대가대")),
+            Map.entry("국립한경대학교", List.of("한경국립대")),
+            Map.entry("한국공학대학교", List.of("한국공대")),
+            // 2026-12-04 묶음 O~S(교대·지역 국립·과학기술원) 줄임말
+            Map.entry("춘천교육대학교", List.of("춘천교대")),
+            Map.entry("청주교육대학교", List.of("청주교대")),
+            Map.entry("공주교육대학교", List.of("공주교대")),
+            Map.entry("전주교육대학교", List.of("전주교대")),
+            Map.entry("광주교육대학교", List.of("광주교대")),
+            Map.entry("대구교육대학교", List.of("대구교대")),
+            Map.entry("부산교육대학교", List.of("부산교대")),
+            Map.entry("진주교육대학교", List.of("진주교대")),
+            Map.entry("국립금오공과대학교", List.of("금오공대")),
+            Map.entry("국립한국교통대학교", List.of("교통대")),
+            Map.entry("한국과학기술원", List.of("카이스트", "KAIST")),
+            Map.entry("울산과학기술원", List.of("유니스트", "UNIST")),
+            Map.entry("광주과학기술원", List.of("지스트", "GIST")),
+            Map.entry("대구경북과학기술원", List.of("디지스트", "DGIST")),
+            Map.entry("한국에너지공과대학교", List.of("한국에너지공대", "켄텍", "KENTECH")),
+            Map.entry("포항공과대학교", List.of("포스텍", "포항공대", "POSTECH")),
+            // 2026-12-05 묶음 T~X 줄임말
+            Map.entry("한국기술교육대학교", List.of("한기대", "코리아텍", "KOREATECH")),
+            Map.entry("부산외국어대학교", List.of("부산외대")),
+            Map.entry("광주여자대학교", List.of("광주여대")),
+            Map.entry("차의과학대학교", List.of("차의과대")),
+            // 2026-12-05 묶음 Y~ZB 줄임말
+            Map.entry("서울신학대학교", List.of("서울신대")),
+            Map.entry("한국성서대학교", List.of("성서대")),
+            Map.entry("가톨릭꽃동네대학교", List.of("꽃동네대")),
+            Map.entry("대구예술대학교", List.of("대구예대")),
+            Map.entry("예원예술대학교", List.of("예원예대")));
 
     /**
      * 학생들이 쓰는 한 글자 줄임말. 일반 단어와 겹치므로("연대 책임", "고대 그리스", "성대 결절", "중대 사안", "이대로")
@@ -358,7 +399,12 @@ public final class AdmissionsQueryParser {
             out.add(name);
         }
         Matcher en = ENGLISH_UNIVERSITY.matcher(question);
-        while (en.find()) out.add(en.group(1).toUpperCase(java.util.Locale.ROOT));
+        while (en.find()) {
+            String english = en.group(1).toUpperCase(java.util.Locale.ROOT);
+            // 2028 요약이 있는 과학기술원(KAIST 등)은 등록 대학으로 본다(2026-12-04).
+            if (registered.stream().anyMatch(r -> aliasesOf(r).contains(english))) continue;
+            out.add(english);
+        }
         Matcher full = FULL_UNIVERSITY_NAME.matcher(question);
         while (full.find()) {
             String found = full.group();

@@ -12,6 +12,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCol
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyImportBatch;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionRawStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyImportRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyImportRowStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyImportStatus;
@@ -46,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EasyImportService {
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private EasyLedgerAutopilot autopilot;
 
   private final EasyImportBatchRepository batchRepository;
   private final EasyImportRowRepository rowRepository;
@@ -302,6 +306,19 @@ public class EasyImportService {
         continue;
       }
       applyHistoricalClassification(businessId, row);
+      String sourceBasis = null;
+      if (row.getMatchedAccount() == null && ("ACADEMY".equals(batch.getBusiness().getCode())
+          || EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness()))
+          && EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(run.getAdapterCode())
+          && row.getDirection() == EasyTxnDirection.INCOME && !row.isReversal()
+          && "CREFIA_CARDSALES".equals(extractJsonField(row.getRawData(), "site"))
+          && "CARD_SALES".equals(extractJsonField(row.getRawData(), "dataset"))) {
+        var tuitionAccount = accountService.activeTuitionIncomeAccount();
+        if (tuitionAccount.isPresent()) {
+          row.markReady(tuitionAccount.get(), 0.9);
+          sourceBasis = "SOURCE:CREFIA_CARDSALES";
+        }
+      }
       String identity = identityByRowId == null ? null : identityByRowId.get(row.getRowId());
       String originalKey =
           originalKeyByRowId == null ? null : originalKeyByRowId.get(row.getRowId());
@@ -312,7 +329,7 @@ public class EasyImportService {
       if (row.isReversal() && originalTxnId == null) {
         note = appendNote(note, "[검토] 취소 원거래를 아직 찾지 못했습니다. 원거래 수집 후 연결하세요.");
       }
-      postRow(batch, row, identity, originalTxnId, note);
+      postRow(batch, row, identity, originalTxnId, note, sourceBasis);
       if (row.getStatus() == EasyImportRowStatus.DUPLICATE) {
         duplicate++;
         continue;
@@ -489,7 +506,7 @@ public class EasyImportService {
 
   /** 단일 행 장부 적재 — 분류 확정 여부와 무관하게 실제 거래를 장부에 남긴다. 중복 의심은 DUPLICATE로 확정 제외한다 (자동합치기 없음). */
   private void postRow(EasyImportBatch batch, EasyImportRow row) {
-    postRow(batch, row, null, null, null);
+    postRow(batch, row, null, null, null, null);
   }
 
   /**
@@ -499,24 +516,15 @@ public class EasyImportService {
    * @param extraReviewNote 저장은 하되 검토가 필요한 사유(원거래 미확인 등)
    */
   private void postRow(EasyImportBatch batch, EasyImportRow row, String collectionIdentity,
-      Long originalTxnId, String extraReviewNote) {
+      Long originalTxnId, String extraReviewNote, String sourceBasis) {
     // 수집 거래는 연결이 속한 사업체 장부에만 저장한다 — 원문 마커로 다른 사업체(출판사 등)로 옮기지 않는다.
     EasyBusiness business = collectionIdentity != null
         ? batch.getBusiness() : resolvePostingBusiness(batch, row);
-    String fingerprintPay = collectionIdentity == null
-        ? fingerprintPayMethod(row)
-        : fingerprintPayMethod(row) + "|COLLECTED:" + collectionIdentity;
-    String fingerprint =
-        EasyFingerprint.of(
-            business.getBusinessId(),
-            row.getOccurredOn(),
-            row.getDirection().name(),
-            row.getAmount(),
-            row.getCounterparty(),
-            row.getDescription(),
-            fingerprintPay);
-    boolean duplicate =
-        txnRepository
+    String fingerprint = importFingerprint(business, row, collectionIdentity);
+    if (autopilot != null) autopilot.lockBusiness(business.getBusinessId());
+    boolean duplicate = autopilot != null
+        ? !txnRepository.lockFingerprint(business.getBusinessId(), fingerprint).isEmpty()
+        : txnRepository
             .findByBusiness_BusinessIdAndFingerprintIsNotNull(business.getBusinessId())
             .stream()
             .anyMatch(txn -> fingerprint.equals(txn.getFingerprint()));
@@ -553,13 +561,51 @@ public class EasyImportService {
             .build();
     EasyTransaction saved = txnRepository.save(txn);
     row.markImported(saved);
-    journalService.repost(saved);
+    if (autopilot == null) journalService.repost(saved);
+    else {
+      boolean explicit = collectionIdentity == null && row.getConfidence() != null && row.getConfidence() >= 1.0;
+      boolean sourceReview = extraReviewNote != null
+          || "GOV_SUBSIDY".equalsIgnoreCase(extractJsonField(row.getRawData(), "primary_disposition"))
+          || tax == EasyTaxClassification.REVIEW_REQUIRED && mentionsLoan(row.getCounterparty(), row.getDescription());
+      autopilot.saved(saved, true, explicit, sourceReview, sourceBasis);
+    }
   }
 
   /**
    * 장부 귀속 — 원천에서 출판사로 확정된 행은 배치 사업장과 달라도 출판사 장부에 적재한다. 출판사 사업체가 없으면 배치 사업체에 두고 검토 표시한다 (귀속 추측 배정
    * 없음).
    */
+  record ImportedSource(String kind, String reference, String fingerprint) {}
+
+  Optional<ImportedSource> findImportedSource(EasyTransaction transaction) {
+    List<EasyImportRow> matches = rowRepository.findByCreatedTxn_TxnIdAndStatus(
+        transaction.getTxnId(), EasyImportRowStatus.IMPORTED);
+    if (matches.size() != 1) {
+      return Optional.empty();
+    }
+    EasyImportRow row = matches.getFirst();
+    List<String> keys = rowRepository.findCollectionDedupeKeys(
+        row.getRowId(), EasyCollectionRawStatus.LEDGER_SAVED);
+    if (keys.size() > 1) {
+      return Optional.empty();
+    }
+    String key = keys.isEmpty() ? null : keys.getFirst();
+    EasyImportBatch batch = row.getBatch();
+    return Optional.of(new ImportedSource(batch.getSourceKind(),
+        batch.getSourceName() + sourceRefSuffix(row),
+        importFingerprint(transaction.getBusiness(), row, key)));
+  }
+
+  private String importFingerprint(EasyBusiness business, EasyImportRow row,
+      String collectionIdentity) {
+    String fingerprintPay = fingerprintPayMethod(row);
+    if (collectionIdentity != null) {
+      fingerprintPay += "|COLLECTED:" + collectionIdentity;
+    }
+    return EasyFingerprint.of(business.getBusinessId(), row.getOccurredOn(), row.getDirection().name(),
+        row.getAmount(), row.getCounterparty(), row.getDescription(), fingerprintPay);
+  }
+
   private EasyBusiness resolvePostingBusiness(EasyImportBatch batch, EasyImportRow row) {
     // Collection approval grants access to exactly its business; raw content cannot reroute it.
     if (collectionRuns.existsByImportBatchId(batch.getBatchId())) return batch.getBusiness();

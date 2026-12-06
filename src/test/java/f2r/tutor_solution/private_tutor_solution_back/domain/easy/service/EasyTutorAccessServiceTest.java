@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.AuthenticatedUserResolver;
@@ -13,6 +14,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.Academy
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.AcademyEasyBusinessLinkRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import java.util.Optional;
@@ -32,6 +34,7 @@ class EasyTutorAccessServiceTest {
   @Mock AcademyRepository academyRepository;
   @Mock EasyBusinessRepository businessRepository;
   @Mock AcademyEasyBusinessLinkRepository linkRepository;
+  @Mock AcademyAssistantAdapter academyCraft;
 
   private EasyTutorAccessService service;
   private JwtTokenProvider.AuthenticatedPrincipal principal;
@@ -42,7 +45,7 @@ class EasyTutorAccessServiceTest {
   @BeforeEach
   void setUp() {
     service = new EasyTutorAccessService(
-        authResolver, academyRepository, businessRepository, linkRepository);
+        authResolver, academyRepository, businessRepository, linkRepository, academyCraft);
     User tutor = User.builder()
         .loginId("owner-a")
         .password("encoded")
@@ -67,7 +70,7 @@ class EasyTutorAccessServiceTest {
         .code("ACADEMY_B").name("B 학원 장부").active(true).sortOrder(2).build();
     ReflectionTestUtils.setField(otherBusiness, "businessId", 2000L);
     principal = new JwtTokenProvider.AuthenticatedPrincipal(10L, "owner-a", "TUTOR");
-    when(academyRepository.findByTutor_UserId(10L)).thenReturn(Optional.of(academy));
+    lenient().when(academyRepository.findByTutor_UserId(10L)).thenReturn(Optional.of(academy));
   }
 
   @Test
@@ -124,5 +127,24 @@ class EasyTutorAccessServiceTest {
 
     assertThatThrownBy(() -> service.requireAllowedBusiness(principal, 3000L))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test void givenAdminInCodi_whenListingAndSelectingBusinesses_thenOnlyDashboardAcademyLinksPass() {
+    // given
+    var admin = new JwtTokenProvider.AuthenticatedPrincipal(4L, "admin", "ADMIN").forCodiAcademy(100L);
+    var anotherScope = admin.forCodiAcademy(200L);
+    when(academyCraft.codiOwnerAcademyId(admin)).thenReturn(100L);
+    when(academyCraft.codiOwnerAcademyId(anotherScope)).thenReturn(100L);
+    when(academyRepository.findById(100L)).thenReturn(Optional.of(academy));
+    var link = new AcademyEasyBusinessLink(academy, academyBusiness);
+    when(linkRepository.findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(100L))
+        .thenReturn(java.util.List.of(link));
+    when(linkRepository.findByAcademy_AcademyIdAndBusiness_BusinessId(100L, 1000L)).thenReturn(Optional.of(link));
+    // when / then
+    assertThat(service.allowedBusinesses(admin)).extracting("businessId").containsExactly(1000L);
+    assertThat(service.requireAllowedBusiness(admin, 1000L)).isSameAs(academyBusiness);
+    assertThatThrownBy(() -> service.requireAllowedBusiness(admin, 2000L)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.allowedBusinesses(anotherScope)).isInstanceOf(AccessDeniedException.class);
+    org.mockito.Mockito.verifyNoInteractions(businessRepository);
   }
 }

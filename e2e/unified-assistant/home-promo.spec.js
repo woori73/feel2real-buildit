@@ -1,16 +1,19 @@
+const { origin, preview, signInForPreview } = require('./home-admin-preview.cjs');
 const { selectHomePane } = require('./home-navigation.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const source = '/video/landing/f2r-exam-remotion-v3-20261029.mp4';
-const hash = '09a62f5696459dc8df79b5468a4ec2f0c6a5a276340fd35a9427042327d8e0af';
+const source = '/video/landing/f2r-class-ad-20261120.mp4';
+const hash = 'd69aa40f194512b70fd7e68215d8029ff2ad3083e075e79c96dcc3afa0b6fce6';
 const output = process.env.PROMO_EVIDENCE_DIR || path.join(__dirname, '../../build/verification/home-promo');
+// 2026-11-25 개편(차원연산4): 홍보 영상(examPromo)이 든 디지털 기말고사 배너(pass-offer)는 맨 아래 접기(academy-fold) 안에 있다. 영상 동작을 확인하기 전에 펼친다.
+const openFold = page => page.locator('#academy-fold > summary').click();
 
 async function isolate(page, failed = false) {
   await page.route('**/*', route => {
     const u = new URL(route.request().url());
-    if (u.origin !== 'http://localhost:8080') return route.abort();
+    if (u.origin !== origin) return route.abort();
     if (u.pathname.startsWith('/api/analytics/')) return route.fulfill({ status: 204 });
     if (u.pathname === '/api/agent-media/public') return route.fulfill({ json: { configured: false, agents: {} } });
     if (failed && u.pathname === source) return route.fulfill({ status: 404 });
@@ -27,13 +30,18 @@ for (const width of [360, 390, 430, 1440]) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await isolate(page);
-      await page.goto('/');
+      await signInForPreview(page.request); await page.goto(preview);
       const video = page.locator('#examPromoVideo');
-      await expect(page.locator('main > section').first()).toHaveAttribute('id', 'pass-offer');
+      // 2026-11-25 개편(차원연산4): 대문 바로 아래 F2R AI 코디 블록(소개·하는 일·대시보드)이 주인공. 학생·학부모 섹션(배너·디지털 기말고사 등)은 맨 아래 접기로 내려갔다.
+      await expect(page.locator('main > section').first()).toHaveAttribute('id', 'study-entry');
       expect(await page.locator('main > section').evaluateAll(sections => sections.slice(0, 4).map(s => s.id)))
-        .toEqual(['pass-offer', 'digital-exam', 'dexam-guide', 'counsel']); // 서비스 지도는 첫 화면 오른쪽 칸(#pass-offer 안)
-      await expect(page.locator('#service > section').first()).toHaveAttribute('id', 'request');
-      // The promo sits on the first screen next to the banners (below them on phones) and starts muted once half visible.
+        .toEqual(['study-entry', 'coordinator', 'coordinator-work', 'academy-dashboard']);
+      // 2026-11-23: 맞춤문제 영역(#service)은 지우고 서비스 도입 문의(#contact)만 둔다.
+      await expect(page.locator('#service')).toHaveCount(0);
+      await expect(page.locator('main > section#contact')).toHaveCount(1);
+      // 배너·홍보 영상(pass-offer)은 맨 아래 접기 안에 있다. 펼친 뒤 영상 동작을 확인한다.
+      await expect(page.locator('#academy-fold #pass-offer')).toHaveCount(1);
+      await openFold(page);
       await expect(page.locator('#homeHero')).toBeVisible();
       fs.mkdirSync(output, { recursive: true });
       await page.screenshot({ path: path.join(output, `${width}-request-first.png`) });
@@ -80,25 +88,27 @@ for (const width of [360, 390, 430, 1440]) {
       await video.scrollIntoViewIfNeeded();
       fs.writeFileSync(path.join(output, `${width}.json`), JSON.stringify(initial, null, 2));
       await video.evaluate(v => v.play());
-      await page.locator('[data-hero-go="0"]').click();
-      await page.locator('#homeIntakeCta').click(); // 영상 아래 중복 버튼은 2026-10-30에 정리
-      await expect(page.locator('#examContactTitle')).toBeInViewport();
+      // 2026-11-23: 맞춤문제 신청 버튼(#homeIntakeCta)은 지우고, 따라오는 「서비스 도입 문의」 버튼으로 문의 칸(전화·이메일)에 간다.
+      await page.locator('.hl-fab-cta').click();
+      await expect(page.locator('#contactTitle')).toBeInViewport();
       await expect.poll(() => video.evaluate(v => v.paused)).toBe(true);
-      await expect(page.locator('#enExamMail')).toHaveAttribute('href', 'mailto:woorinaesin@naver.com');
-      await expect(page.locator('#homeIntakeCta')).toHaveAttribute('href', '#exam-contact'); // 사이트 접수 꺼짐
+      await expect(page.locator('#contact a[href^="mailto:"]').first()).toHaveAttribute('href', 'mailto:woorinaesin@naver.com');
+      await expect(page.locator('#contact a[href="tel:02-6324-1453"]')).toBeVisible();
+      await expect(page.locator('#homeIntakeCta')).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally { await context.close(); }
   });
 }
 
 test('supplied MP4 is byte-identical and supports browser range requests', async ({ request }) => {
+  await signInForPreview(request);
   const full = await request.get(source);
   expect(full.status()).toBe(200);
   expect(full.headers()['content-type']).toContain('video/mp4');
   expect(crypto.createHash('sha256').update(await full.body()).digest('hex')).toBe(hash);
   const partial = await request.get(source, { headers: { Range: 'bytes=0-31' } });
   expect(partial.status()).toBe(206);
-  expect(partial.headers()['content-range']).toBe('bytes 0-31/14649213');
+  expect(partial.headers()['content-range']).toBe('bytes 0-31/11773177');
   expect((await partial.body()).length).toBe(32);
 });
 
@@ -109,7 +119,8 @@ test('game CTA hands off to the user-provided public URL in an isolated tab (des
   await context.route('https://app.nimblefox.ai/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Navigation fixture — not the live game</title>'
   }));
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
+  await openFold(page);
   await selectHomePane(page, 'game');
   const opened = page.waitForEvent('popup');
   await page.locator('#homeReviewGame').click();
@@ -124,7 +135,8 @@ test('game CTA hands off to the user-provided public URL in an isolated tab (des
 test('reduced motion keeps the promo visible and manually playable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await isolate(page);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
+  await openFold(page);
   await expect(page.locator('#examPromo')).toBeVisible();
   expect(await page.locator('#examPromoVideo').evaluate(v => v.paused)).toBe(true);
   await page.locator('#examPromoSound').click();
@@ -141,7 +153,8 @@ test('autoplay rejection retains native controls and a user gesture recovers pla
       return play.call(this);
     };
   });
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
+  await openFold(page);
   await page.locator('#examPromoVideo').scrollIntoViewIfNeeded();
   await expect(page.locator('#examPromoStatus')).toContainText('재생 버튼');
   await expect(page.locator('#examPromoVideo')).toBeVisible();
@@ -152,19 +165,20 @@ test('autoplay rejection retains native controls and a user gesture recovers pla
 
 test('failed video keeps the original-frame poster and contact available', async ({ page }) => {
   await isolate(page, true);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
+  await openFold(page);
   await expect(page.locator('#examPromoFallback')).toBeVisible();
   await expect.poll(() => page.locator('#examPromoFallback').evaluate(i => i.complete && i.naturalWidth > 0), { timeout: 5000 }).toBe(true);
   await expect(page.locator('#examPromoStatus')).toContainText('영상을 불러오지 못했습니다');
   await expect(page.locator('#examPromoSound')).toBeHidden();
-  await page.locator('[data-hero-go="0"]').click();
-      await page.locator('#homeIntakeCta').click(); // 영상 아래 중복 버튼은 2026-10-30에 정리
-  await expect(page.locator('#examContactTitle')).toBeInViewport();
+  await page.locator('.hl-fab-cta').click(); // 2026-11-23: 「서비스 도입 문의」로 연락처 칸에 간다
+  await expect(page.locator('#contactTitle')).toBeInViewport();
 });
 
 test('ended video remains visible for replay', async ({ page }) => {
   await isolate(page);
-  await page.goto('/');
+  await signInForPreview(page.request); await page.goto(preview);
+  await openFold(page);
   const video = page.locator('#examPromoVideo');
   await video.scrollIntoViewIfNeeded();
   await expect.poll(() => video.evaluate(v => !v.paused && v.readyState >= 2), { timeout: 5000 }).toBe(true);

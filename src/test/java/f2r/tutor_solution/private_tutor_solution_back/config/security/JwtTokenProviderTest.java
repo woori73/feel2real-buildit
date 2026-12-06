@@ -43,6 +43,25 @@ class JwtTokenProviderTest {
   }
 
   @Test
+  void givenAcademyClaim_whenParsingJwt_thenCodiAcademyIsStillUnset() {
+    // given
+    JwtTokenProvider provider = providerWith(EXP_SECONDS);
+    SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+    String token = Jwts.builder().subject("4")
+        .claim("loginId", "test-admin").claim("role", "ADMIN")
+        .claim("codiAcademyId", 20L)
+        .expiration(Date.from(Instant.now().plusSeconds(EXP_SECONDS)))
+        .signWith(key, Jwts.SIG.HS256).compact();
+
+    // when
+    var principal = provider.parse(token);
+
+    // then
+    assertThat(principal.userId()).isEqualTo(4L);
+    assertThat(principal.codiAcademyId()).isNull();
+  }
+
+  @Test
   @DisplayName("secret이 32byte 미만이면 생성 자체가 실패한다")
   void rejectsShortSecret() {
     // given
@@ -114,5 +133,23 @@ class JwtTokenProviderTest {
     assertThat(provider.passwordChangeRequired(temp)).isTrue();
     assertThat(provider.passwordChangeRequired(normal)).isFalse();
     assertThat(provider.parse(temp).userId()).isEqualTo(7L);
+  }
+
+  @Test
+  @DisplayName("ttlSeconds를 넘기면 그 기간만큼 유효한 토큰을 발급한다")
+  void issueWithTtl_usesGivenTtl() {
+    // given
+    JwtTokenProvider provider = providerWith(EXP_SECONDS);
+    long ttl = 2_592_000L;
+
+    // when
+    String token = provider.issue(42L, "alice", "ADMIN", null, false, ttl);
+
+    // then
+    SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+    var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+    long seconds = (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000;
+    assertThat(seconds).isEqualTo(ttl);
+    assertThat(provider.parse(token).loginId()).isEqualTo("alice");
   }
 }

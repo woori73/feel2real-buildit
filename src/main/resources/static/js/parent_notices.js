@@ -13,6 +13,9 @@
   let sdkLoaded = false;
   let savedRequest = null;
   let saving = false;
+  let focusDraftId = null;
+  let pendingFocus = null;
+  let monthlyRead = 0;
 
   function report(text) { $('pnStatus').textContent = text; }
 
@@ -67,7 +70,22 @@
     document.head.appendChild(script);
   }
 
+  async function refreshMonthlyConfirmed() {
+    const read = ++monthlyRead;
+    const counter = $('pnMonthlyConfirmed');
+    try {
+      const response = await fetchAuth(api + '/monthly-confirmed', { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const { monthlyConfirmed } = await response.json();
+      if (!Number.isSafeInteger(monthlyConfirmed) || monthlyConfirmed < 0) throw new Error();
+      if (read === monthlyRead) counter.textContent = monthlyConfirmed.toLocaleString('ko-KR') + '건';
+    } catch (_) {
+      if (read === monthlyRead) counter.textContent = '조회할 수 없습니다';
+    }
+  }
+
   async function getDrafts() {
+    void refreshMonthlyConfirmed();
     const response = await fetchAuth(api, { cache: 'no-store' });
     if (!response.ok) {
       throw new Error(response.status === 403 ? '학원 원장만 이용할 수 있습니다.' : '초안을 불러오지 못했습니다.');
@@ -80,6 +98,14 @@
     }
     $('pnWorkspace').hidden = false;
     report('');
+    // AI(MCP)가 알려 준 링크(?draft=…)로 들어오면 그 초안을 바로 편집·공유 칸에 띄운다. 보내기는 사람이 공유 버튼을 눌러야 한다.
+    if (pendingFocus) {
+      const load = pendingFocus;
+      pendingFocus = null;
+      focusDraftId = null;
+      load();
+      report('AI가 만든 초안을 불러왔습니다. 문구를 확인하고 공유 버튼을 눌러 보낼 학부모를 고르세요.');
+    }
   }
 
   function renderDrafts(drafts) {
@@ -102,7 +128,7 @@
         + ' · ' + (draft.source === 'MCP' ? '외부 AI' : '대시보드')
         + ' · ' + dateFormat.format(new Date(draft.createdAt));
       button.append(title, meta);
-      button.addEventListener('click', () => {
+      const load = () => {
         $('pnKind').value = draft.kind;
         $('pnTitle').value = draft.title;
         $('pnBody').value = draft.body;
@@ -110,9 +136,11 @@
         savedRequest = null;
         renderPreview();
         $('pnBody').focus();
-      });
+      };
+      button.addEventListener('click', load);
       row.append(button);
       rows.append(row);
+      if (focusDraftId && draft.id === focusDraftId) pendingFocus = load;
     }
   }
 
@@ -209,6 +237,10 @@
   }
 
   function init() {
+    if (typeof location !== 'undefined') {
+      const id = new URLSearchParams(location.search || '').get('draft');
+      if (id && /^[0-9a-f-]{36}$/.test(id)) focusDraftId = id;
+    }
     $('pnForm').addEventListener('submit', saveDraft);
     $('pnReload').addEventListener('click', () => getDrafts().catch(error => report(error.message)));
     $('pnKind').addEventListener('change', () => { $('pnConsent').checked = false; renderPreview(); });

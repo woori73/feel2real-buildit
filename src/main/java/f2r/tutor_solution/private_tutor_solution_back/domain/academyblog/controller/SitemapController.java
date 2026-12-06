@@ -24,6 +24,8 @@ public class SitemapController {
   private final PublicSiteProperties publicSite;
   private final AcademyBlogService academyBlogService;
 
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyCatalog studyCatalog;
+
   @GetMapping(value = "/sitemap.xml", produces = MediaType.APPLICATION_XML_VALUE)
   public String sitemap() {
     StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -31,8 +33,20 @@ public class SitemapController {
     append(xml, "/", null);
     append(xml, "/faq", null);
     append(xml, "/newstart", null);
-    append(xml, "/exam", null);
-    append(xml, "/wiki", null);
+    append(xml, "/codi/consult", null);
+    append(xml, "/admissions/articles", null);
+    append(xml, "/learn", null);
+    // 2026-12-02 SEO 점검: 검색 2위인 학교별 시험범위 페이지가 사이트맵에 없던 문제
+    append(xml, "/naesintest", null);
+    for (var school : f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController.SCHOOLS) {
+      append(xml, "/naesintest/school/" + school.slug(), null);
+    }
+    append(xml, "/naesintest/pre-high", null);
+    append(xml, "/testprep", null);
+    append(xml, "/csat/2027-english", null);
+    append(xml, "/study/", null);
+    append(xml, "/study/archive/", null);
+    studyCatalog.canonicalDates().forEach((path, date) -> append(xml, path, date.atStartOfDay()));
     append(xml, "/privacy", null);
     append(xml, "/academies", null);
     append(xml, "/academy-posts", null);
@@ -55,6 +69,14 @@ public class SitemapController {
     }
     xml.append("</urlset>\n");
     return xml.toString();
+  }
+
+  /** AI용 사이트 안내(llms.txt). 정적 파일 대신 UTF-8 text/plain으로 고정해 보낸다. */
+  @GetMapping(value = "/llms.txt", produces = "text/plain;charset=UTF-8")
+  public String llms() throws java.io.IOException {
+    try (var in = new org.springframework.core.io.ClassPathResource("seo/llms.txt").getInputStream()) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
   }
 
   private void append(StringBuilder xml, String path, LocalDateTime updatedAt) {

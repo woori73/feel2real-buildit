@@ -13,7 +13,10 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.lessonapplication.e
 import f2r.tutor_solution.private_tutor_solution_back.domain.lessonapplication.repository.LessonApplicationRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.subject.entity.Subject;
 import f2r.tutor_solution.private_tutor_solution_back.domain.subject.repository.SubjectRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
+import org.springframework.security.access.AccessDeniedException;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.image.ImageSanitizer;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.FileStorage;
@@ -220,6 +223,22 @@ public class AcademyService {
   private final AcademyVideoDeletionGuard academyVideoDeletionGuard;
   private final AcademyHandleHistoryService academyHandleHistoryService;
 
+  private final EasyAcademyProvisioning easyProvisioning;
+
+  /** Named Codi signup provisions a private Academy without publishing a website. */
+  @Transactional
+  public void registerCodiAcademy(User tutor, String academyName) {
+    String name = academyName.strip();
+    if (name.isEmpty() || name.length() > 100) throw new IllegalArgumentException("학원 이름은 1~100자로 입력해 주세요.");
+    if (!Role.TUTOR.equals(tutor.getRole())) throw new AccessDeniedException("강사 권한이 필요합니다.");
+    String handle = resolveCreateHandle(null, tutor.getUserId());
+    Academy academy = academyRepository.save(Academy.builder()
+        .tutor(tutor).slug(generateUniqueSlug("codi-" + handle)).handle(handle).name(name).intro("")
+        .logoStorageKey(resolveLogoStorageKey(tutor.getUserId(), null)).status(AcademyStatus.DRAFT).build());
+    academyHandleHistoryService.recordCreated(academy);
+    easyProvisioning.ensureForOwner(tutor.getUserId());
+  }
+
   @Transactional
   public AcademyResponse create(
       JwtTokenProvider.AuthenticatedPrincipal principal,
@@ -260,6 +279,7 @@ public class AcademyService {
       Academy saved = academyRepository.save(academy);
       academyHandleHistoryService.recordCreated(saved);
       saveRegions(saved, request.regions());
+      if (Role.TUTOR.equals(tutor.getRole())) easyProvisioning.ensureForOwner(tutor.getUserId());
       return toResponse(saved, false);
     } finally {
       AuditorContextHolder.clear();
@@ -315,6 +335,7 @@ public class AcademyService {
       Academy saved = academyRepository.save(academy);
       academyHandleHistoryService.recordCreated(saved);
       saveRegions(saved, request.regions());
+      if (Role.TUTOR.equals(tutor.getRole())) easyProvisioning.ensureForOwner(tutor.getUserId());
       return toResponse(saved, false);
     } finally {
       AuditorContextHolder.clear();

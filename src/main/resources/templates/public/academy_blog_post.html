@@ -11,12 +11,14 @@
   <link rel="stylesheet" href="/css/tutor_academy.css">
   <link rel="stylesheet" href="/css/academy_blog.css">
   <link rel="stylesheet" href="/css/academy_business_footer.css?v=20260728-1">
+<link rel="stylesheet" href="/css/codi_consult.css">
 </head>
 <body>
 <th:block layout:fragment="content">
-  <main class="page"><article id="blogPostView" class="card blog-public-post"><p class="muted">글을 불러오는 중...</p></article></main>
+  <main class="page"><article id="blogPostView" class="card blog-public-post"><p class="muted">글을 불러오는 중...</p></article><th:block th:replace="~{fragments/_codi_consult :: callout(true)}"></th:block>
+</main>
   <div id="academyBusinessFooter"></div>
-  <script src="/js/academy_business_info.js"></script>
+  <script src="/js/academy_business_info.js?v=20261125-mo"></script>
   <script src="/js/academy_blog_public.js"></script>
 </th:block>
 </body>

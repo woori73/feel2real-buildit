@@ -11,6 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.A
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsType;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsUniversity;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsDepartmentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsKnowledgeItemRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsPriorResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsScheduleRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.repository.AdmissionsSusiMinimumRepository;
@@ -60,7 +61,8 @@ public class AdmissionsFactSearchService {
     static final int MAX_MINIMUM_RULES = 8;
     /** 대학을 지정하지 않은 전체 일정 질문: 대학당 근거 수와 전체 상한. */
     static final int MAX_SCHEDULES_PER_UNIVERSITY = 2;
-    static final int MAX_ALL_UNIVERSITY_SCHEDULES = 14;
+    /** 대학을 정하지 않은 일정 질문에서 예로 들 대학 수(요청: 3~5곳). */
+    static final int MAX_SUMMARY_UNIVERSITIES = 4;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AdmissionsUniversityRepository universityRepository;
@@ -69,6 +71,7 @@ public class AdmissionsFactSearchService {
     private final AdmissionsScheduleRepository scheduleRepository;
     private final AdmissionsPriorResultRepository priorResultRepository;
     private final AdmissionsSusiMinimumRepository susiMinimumRepository;
+    private final AdmissionsKnowledgeItemRepository knowledgeRepository;
 
     /**
      * @param evidence 근거(없으면 빈 목록)
@@ -87,11 +90,27 @@ public class AdmissionsFactSearchService {
     }
 
     /** 전체 일정 질문의 대학별 근거 현황. */
-    public record ScheduleCoverage(List<String> covered, List<String> missing) {}
+    public record ScheduleCoverage(List<String> covered, List<String> missing, List<String> shown) {
+        public ScheduleCoverage(List<String> covered, List<String> missing) {
+            this(covered, missing, covered);
+        }
+
+        /** 일정이 있는 대학 중 일부만 근거로 넘겼는가(대학을 정하지 않은 질문의 요약 답변). */
+        public boolean summarized() {
+            return shown != null && covered != null && shown.size() < covered.size();
+        }
+    }
 
     public FactResult search(String question, Integer yearOverride) {
-        List<String> univNames = universityRepository.findAll().stream()
-                .map(AdmissionsUniversity::getName).toList();
+        // 대학 행이 없어도 2028 시행계획 요약이 있는 대학(예: 서울교대·경인교대)은 등록 대학으로 본다.
+        // 대학으로 인식되지 않으면 "등록되지 않은 대학" 안내로 막히거나, 제도 자료가 근거 상한을 채워 그 대학 요약이 빠졌다(2026-12-04).
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        universityRepository.findAll().forEach(u -> names.add(u.getName()));
+        knowledgeRepository.findUniversitySummaryTitles(KnowledgeStatus.ACTIVE).forEach(title -> {
+            String n = summaryUniversityName(title);
+            if (n != null) names.add(n);
+        });
+        List<String> univNames = new ArrayList<>(names);
         AdmissionsQueryParser.Parsed parsed = AdmissionsQueryParser.parse(question, univNames);
 
         Set<Integer> years = new LinkedHashSet<>();
@@ -108,8 +127,18 @@ public class AdmissionsFactSearchService {
         ScheduleCoverage coverage = null;
         if (parsed.universities().isEmpty() && parsed.wantsSchedule()) {
             List<Evidence> all = searchAllUniversitySchedules(question, parsed, years);
-            out.addAll(all);
-            coverage = coverageOf(all, univNames);
+            // 대학을 정하지 않은 질문은 대학 몇 곳만 예로 든다(11곳 나열·47초 응답 문제, 2026-11-22). 현황은 전체 기준으로 센다.
+            ScheduleCoverage full = coverageOf(all, univNames);
+            java.util.Map<String, List<Evidence>> byName = new java.util.LinkedHashMap<>();
+            for (String name : full.covered()) {
+                byName.put(name, all.stream().filter(e -> e.getTitle() != null && e.getTitle().startsWith(name + " ")).toList());
+            }
+            List<Evidence> shownRows = firstUniversities(byName, MAX_SUMMARY_UNIVERSITIES);
+            out.addAll(shownRows);
+            List<String> shown = new ArrayList<>(byName.keySet()).subList(0, Math.min(MAX_SUMMARY_UNIVERSITIES, byName.size()));
+            coverage = shown.size() < full.covered().size()
+                    ? new ScheduleCoverage(full.covered(), List.of(), shown)
+                    : full;
         } else {
             out.addAll(searchSchedules(question, parsed, years));
         }
@@ -140,8 +169,12 @@ public class AdmissionsFactSearchService {
                 .filter(r -> campusAllowed(question, r.getSource(), r.getLabel()))
                 .toList();
         List<AdmissionsSusiMinimum> mentioned = usable.stream().filter(r -> minimumMentioned(question, r)).toList();
-        return (mentioned.isEmpty() ? usable : mentioned).stream()
+        List<AdmissionsSusiMinimum> ordered = (mentioned.isEmpty() ? usable : mentioned).stream()
                 .sorted(java.util.Comparator.comparing(AdmissionsSusiMinimum::getMinimumId))
+                .toList();
+        return mostSpecificFirst(question, ordered,
+                r -> r.getLabel() + " " + String.join(" ", jsonStrings(r.getTypeNames())) + " " + String.join(" ", jsonStrings(r.getDepartmentNames())),
+                r -> (r.getSource() == null ? "" : r.getSource().getTitle()) + " " + r.getLabel()).stream()
                 .limit(MAX_MINIMUM_RULES)
                 .map(AdmissionsFactSearchService::minimumEvidence)
                 .toList();
@@ -301,6 +334,9 @@ public class AdmissionsFactSearchService {
         for (String piece : name.split("[\\[\\]()/\\s·,_]+")) {
             String p = piece.replaceAll("전형$", "").trim();
             if (p.length() < 2 || p.equals("학생부") || p.equals("수시") || p.equals("정시")) continue;
+            // '정원내'·'정원외'는 거의 모든 전형에 붙는 표시라 전형을 가르지 못한다. 이것만 맞아 다른 전형 결과 12건이
+            // 근거로 붙던 문제(2026-11-23 극동대 기회균형 질문 답 3,329자) 방지.
+            if (p.equals("정원내") || p.equals("정원외")) continue;
             if (q.contains(p)) return true;
             // "학생부교과" ↔ 질문의 "교과", "학생부종합" ↔ "학종"/"종합"
             if (p.equals("학생부교과") && q.contains("교과")) return true;
@@ -480,9 +516,10 @@ public class AdmissionsFactSearchService {
         List<AdmissionsType> matched = candidates.stream()
                 .filter(t -> AdmissionsQueryParser.typePieces(t.getName()).stream().anyMatch(question::contains))
                 .toList();
-        List<AdmissionsType> chosen = mainCampusFirst(question,
+        List<AdmissionsType> chosen = mostSpecificFirst(question,
                 // 합격 가능성 질문은 판단 대신 참고할 전형 정보(모집인원·전형방법·수능최저)를 근거로 쓴다.
                 !matched.isEmpty() ? matched : (p.wantsType() || p.asksAdmissionChance() ? candidates : List.of()),
+                AdmissionsType::getName,
                 t -> (t.getSource() == null ? "" : t.getSource().getTitle()) + " " + t.getName());
         List<Evidence> out = new ArrayList<>();
         for (AdmissionsType t : chosen) {
@@ -519,7 +556,7 @@ public class AdmissionsFactSearchService {
             rows.add(s);
         }
         List<Evidence> out = new ArrayList<>();
-        for (AdmissionsSchedule s : mainCampusFirst(question, rows,
+        for (AdmissionsSchedule s : mostSpecificFirst(question, rows, AdmissionsSchedule::getTitle,
                 x -> (x.getSource() == null ? "" : x.getSource().getTitle()) + " " + x.getTitle())) {
             out.add(evidence("sched", s.getScheduleId(), s.getAcademicYear(),
                     s.getUniversity().getName() + " " + s.getAcademicYear() + "학년도 " + s.getTitle(),
@@ -562,6 +599,38 @@ public class AdmissionsFactSearchService {
         return main;
     }
 
+    private static final java.util.regex.Pattern ROUND_NO = java.util.regex.Pattern.compile("(\\d+)\\s*차");
+
+    /**
+     * 행 이름이 질문과 얼마나 구체적으로 맞는지. 질문에 들어 있는 이름 조각(2자 이상)의 글자 수를 더한다.
+     * 질문이 "5차"처럼 차수를 말했으면 같은 차수 행에 더하고 다른 차수 행은 뺀다.
+     */
+    static int specificity(String question, String label) {
+        if (question == null || label == null) return 0;
+        String q = question.replaceAll("\\s+", "");
+        int score = 0;
+        for (String piece : label.split("[\\[\\]()/\\s·,—\\-_:~]+")) {
+            String p = piece.replaceAll("전형$", "").trim();
+            if (p.length() >= 2 && q.contains(p)) score += p.length();
+        }
+        java.util.regex.Matcher asked = ROUND_NO.matcher(question);
+        java.util.regex.Matcher row = ROUND_NO.matcher(label);
+        if (asked.find() && row.find()) score += asked.group(1).equals(row.group(1)) ? 10 : -10;
+        return score;
+    }
+
+    /**
+     * 질문과 더 구체적으로 맞는 행을 앞에 둔다. 점수가 같으면 본교 행을 앞에 두고, 그다음은 원래 순서를 지킨다.
+     * 맞는 행이 상한(일정·전형·수능최저 각 8건)보다 많을 때 DB 순서대로 잘려 정작 물은 행이 빠지던 문제
+     * (2026-11-23: 국립한밭대 정시 5차 충원합격자 발표, 극동대 만화·애니메이션학과 실기고사, 동아대 지역의사제 통영권 수능최저) 방지.
+     */
+    static <T> List<T> mostSpecificFirst(String question, List<T> rows, java.util.function.Function<T, String> label,
+                                         java.util.function.Function<T, String> campusLabel) {
+        List<T> out = new ArrayList<>(mainCampusFirst(question, rows, campusLabel));
+        out.sort(java.util.Comparator.comparingInt((T r) -> specificity(question, label.apply(r))).reversed());
+        return out;
+    }
+
     /**
      * 대학명 없이 "수시 원서접수 일정 알려줘"처럼 전체 일정을 물은 경우: 승인된 일정 행을 대학별로 모은다.
      * 자료가 없는 대학이 있어도 있는 대학의 근거는 그대로 쓴다(전체 질문을 포기하지 않는다).
@@ -590,7 +659,18 @@ public class AdmissionsFactSearchService {
         }
         List<Evidence> out = new ArrayList<>();
         for (List<Evidence> rows : byUniversity.values()) out.addAll(rows);
-        return out.size() > MAX_ALL_UNIVERSITY_SCHEDULES ? out.subList(0, MAX_ALL_UNIVERSITY_SCHEDULES) : out;
+        return out; // 대학 수 줄이기는 search()에서 한다(현황은 전체 대학 기준).
+    }
+
+    /** 대학별로 묶인 근거에서 앞의 {@code max}개 대학 행만 남긴다(대학 순서 유지). */
+    static <K> List<Evidence> firstUniversities(java.util.Map<K, List<Evidence>> byUniversity, int max) {
+        List<Evidence> out = new ArrayList<>();
+        int n = 0;
+        for (List<Evidence> rows : byUniversity.values()) {
+            if (n++ >= max) break;
+            out.addAll(rows);
+        }
+        return out;
     }
 
     /** 근거 제목이 "{대학명} {학년도}학년도 ..." 형태이므로 대학명 접두로 대학별 현황을 계산한다. */
@@ -635,13 +715,57 @@ public class AdmissionsFactSearchService {
         return susi ? titleSusi : titleJeongsi;
     }
 
-    /** 텍스트에 표기된 캠퍼스("서울캠퍼스"/"세종캠퍼스", 공백 무시). 표기가 없으면 null. */
+    private static final java.util.regex.Pattern SUMMARY_TITLE = java.util.regex.Pattern.compile("^(\\S+)\\s+20\\d\\d학년도\\s");
+
+    /** 대학별 시행계획 요약 제목("경인교육대학교 2028학년도 전형과 모집인원")에서 대학 정식명. 형식이 다르면 null. */
+    static String summaryUniversityName(String title) {
+        if (title == null) return null;
+        java.util.regex.Matcher m = SUMMARY_TITLE.matcher(title);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static final java.util.regex.Pattern SEJONG_BRANCH = java.util.regex.Pattern.compile("(고려대|고대|홍익대|홍대)(학교)?\\(?세종");
+    private static final java.util.regex.Pattern MIRAE_BRANCH = java.util.regex.Pattern.compile("연세대(학교)?\\(?(미래|원주)");
+    private static final java.util.regex.Pattern GLOCAL_BRANCH = java.util.regex.Pattern.compile("건국대(학교)?\\(?(글로컬|충주)");
+    private static final java.util.regex.Pattern WISE_BRANCH = java.util.regex.Pattern.compile("동국대(학교)?\\(?(WISE|와이즈|경주)");
+    // 2026-12-05 묶음 T: 다른 캠퍼스도 대학별 요약에 따로 들어간다. 다른 대학에도 쓰이는 말(천안·글로벌·국제)은 대학명과 붙은 꼴만 인정한다.
+    private static final java.util.regex.Pattern CHEONAN_BRANCH = java.util.regex.Pattern.compile("(단국대|상명대)(학교)?\\(?천안");
+    private static final java.util.regex.Pattern GLOBAL_BRANCH = java.util.regex.Pattern.compile("(한국외대|한국외국어대|외대)(학교)?\\(?글로벌(?![가-힣])|(한국외대|한국외국어대|외대)(학교)?\\(?글로벌캠");
+    private static final java.util.regex.Pattern DAVINCI_BRANCH = java.util.regex.Pattern.compile("중앙대(학교)?\\(?(다빈치|안성)");
+    private static final java.util.regex.Pattern KHU_GLOBAL_BRANCH = java.util.regex.Pattern.compile("경희대(학교)?\\(?국제(?![가-힣])|경희대(학교)?\\(?국제캠");
+
+    /**
+     * 텍스트에 표기된 캠퍼스(공백 무시). 표기가 없으면 null.
+     * 대학별 2028 요약은 분교를 "고려대학교(세종)"·"연세대학교(미래)"·"건국대학교(글로컬)"·"동국대학교(WISE)"·"한양대학교(ERICA)"로
+     * 적는다(2026-12-04). 2026-12-05부터 "단국대학교(천안)"·"상명대학교(천안)"·"한국외국어대학교(글로벌)"·"중앙대학교(다빈치)"·
+     * "경희대학교(국제)"도 있다. "세종대"처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않도록 대학명+캠퍼스 꼴만 인정한다.
+     */
     static String campusOf(String text) {
         if (text == null) return null;
         String t = text.replace(" ", "");
-        if (t.contains("세종캠퍼스")) return "세종";
+        String u = t.toUpperCase(java.util.Locale.ROOT);
+        if (t.contains("세종캠퍼스") || t.contains("(세종)") || SEJONG_BRANCH.matcher(t).find()) return "세종";
+        // 한양대 ERICA(안산)는 "ERICA"·"에리카"로 부른다(2026-12-03).
+        if (u.contains("ERICA") || t.contains("에리카")) return "ERICA";
+        if (t.contains("미래캠퍼스") || t.contains("(미래)") || MIRAE_BRANCH.matcher(t).find()) return "미래";
+        if (t.contains("글로컬캠퍼스") || t.contains("(글로컬)") || GLOCAL_BRANCH.matcher(t).find()) return "글로컬";
+        if (u.contains("WISE캠퍼스") || u.contains("(WISE)") || WISE_BRANCH.matcher(u.replace("와이즈", "WISE")).find()) return "WISE";
+        if (CHEONAN_BRANCH.matcher(t).find()) return "천안";
+        if (GLOBAL_BRANCH.matcher(t).find()) return "글로벌";
+        if (t.contains("다빈치캠퍼스") || t.contains("(다빈치)") || DAVINCI_BRANCH.matcher(t).find()) return "다빈치";
+        if (KHU_GLOBAL_BRANCH.matcher(t).find()) return "국제";
         if (t.contains("서울캠퍼스")) return "서울";
         return null;
+    }
+
+    /**
+     * 질문이 캠퍼스를 말하지 않았는데 근거 제목이 분교(세종·ERICA·미래·글로컬·WISE·천안·글로벌·다빈치·국제)를 가리키면 true.
+     * 대학별 2028 요약 검색에서 "고려대 수능최저"에 고려대학교(세종) 요약이 섞이지 않게 쓴다(본교가 기본).
+     */
+    static boolean branchNotAsked(String question, String rowTitle) {
+        if (campusOf(question) != null) return false;
+        String rowCampus = campusOf(rowTitle);
+        return rowCampus != null && !"서울".equals(rowCampus);
     }
 
     /**

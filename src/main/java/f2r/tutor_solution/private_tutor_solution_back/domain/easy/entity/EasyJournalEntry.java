@@ -58,9 +58,16 @@ public class EasyJournalEntry extends BaseEntity {
   @JoinColumn(name = "reversed_entry_id")
   private EasyJournalEntry reversedEntry;
 
+  @Column(name = "auto_basis", length = 100)
+  private String autoBasis;
+
+  public boolean isAutomatic() {
+    return autoBasis != null;
+  }
+
   @Builder
   public EasyJournalEntry(EasyBusiness business, LocalDate occurredOn, EasyTransaction txn,
-      String memo, EasyJournalEntry reversedEntry) {
+      String memo, EasyJournalEntry reversedEntry, String autoBasis) {
     if (business == null) {
       throw new IllegalArgumentException("사업체를 선택해 주세요.");
     }
@@ -72,6 +79,7 @@ public class EasyJournalEntry extends BaseEntity {
     this.txn = txn;
     this.memo = memo;
     this.reversedEntry = reversedEntry;
+    this.autoBasis = autoBasis;
   }
 
   public void voidEntry() {

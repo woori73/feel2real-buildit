@@ -43,6 +43,8 @@ dependencies {
 	implementation 'org.commonmark:commonmark:0.24.0'
 	implementation 'org.commonmark:commonmark-ext-gfm-tables:0.24.0'
 	implementation 'com.anthropic:anthropic-java:2.27.0'
+	// 재원생 앱 접속 코드 QR(SVG로 그림, 외부 서비스 호출 없음)
+	implementation 'com.google.zxing:core:3.5.3'
 
 	// ImageIO 추가 포맷 지원 (WebP read, JPEG metadata 보강)
 	// 업로드된 webp/png/jpeg를 JPEG으로 재인코딩(악성 메타 무력화) 하기 위해 필요
@@ -112,4 +114,13 @@ tasks.named('test') {
 	// 기존 테스트가 임의 사용자 ID로 ADMIN 토큰을 발급해도 되도록 ADMIN 세션 stamp 검사를 끈다(운영 기본값은 켜짐).
 	// 이 검사 자체는 @TestPropertySource로 켠 전용 테스트(AdminSessionBinding*)가 검증한다.
 	systemProperty 'app.security.admin-session-binding.enabled', 'false'
+}
+
+
+// Reuse the Korean font shipped with the A4 workbook template for question PDFs.
+tasks.named('processResources') {
+    from('ops/designcraft/templates/ko-textbook-a4/Document Fonts') {
+        include 'NotoSansKR-Regular.ttf', 'OFL-1.1.txt'
+        into 'pre-high-english/fonts'
+    }
 }

@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.JpaConfig;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount;
@@ -77,7 +78,8 @@ class EasyLedgerDeleteTxnRegressionTest {
             closingRepository);
     ledgerService = new EasyLedgerService(
         txnRepository, businessRepository, accountRepository, paymentRepository,
-        studentRepository, journalService, correctionService);
+        studentRepository, journalService, correctionService, mock(EasyImportService.class),
+        mock(EasyFinancialStatementService.class));
   }
 
   @Test

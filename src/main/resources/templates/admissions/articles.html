@@ -4,14 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>바뀌는 입시 | 입시상담 AI · Feel2Real</title>
+  <link rel="canonical" href="https://feel2real.co.kr/admissions/articles">
   <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
   <meta name="description" content="내신 5등급제, 통합형 수능 등 바뀌는 입시를 예비 고1 눈높이로 정리한 글">
   <meta property="og:title" content="바뀌는 입시 | Feel2Real 입시상담">
   <link rel="stylesheet" href="/css/admissions-articles.css?v=20261114-1">
+<link rel="stylesheet" href="/css/codi_consult.css">
 </head>
 <body>
 <div class="ar-wrap">
-  <div class="ar-top"><a href="/admissions/guide">← 입시상담 AI</a></div>
+  <div class="ar-top"><a href="/codi/consult">← 코디로 상담하기</a></div>
   <p class="ar-eyebrow">입시상담 AI</p>
   <h1 class="ar-h1">바뀌는 입시</h1>
   <p class="ar-lead">달라지는 내신·수능 제도를 차례로 정리합니다. 상담 AI의 답변 근거가 아닌 해설 글입니다.</p>
@@ -26,5 +28,6 @@
   </ul>
   <p class="ar-empty" th:if="${#lists.isEmpty(articles)}">아직 올라온 글이 없습니다.</p>
 </div>
+<th:block th:replace="~{fragments/_codi_consult :: callout(false)}"></th:block>
 </body>
 </html>

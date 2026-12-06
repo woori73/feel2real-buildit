@@ -1,4 +1,14 @@
+buildit:
+  codi-app:
+    academy-ids: ${CODI_APP_ACADEMY_IDS:}
+
 spring:
+  # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
+  web:
+    locale: ko_KR
+    locale-resolver: fixed
+  config:
+    import: "optional:file:/var/lib/f2r-kakao/client.properties"
   profiles:
     # main은 "local" 유지. (stg 브랜치만 "local,stg" — config/application-stg.yaml로 3310/f2r_stg.)
     # 브랜치별로 main은 "local", stg는 "stg". dev는 "dev". 머지 시 이 줄 오염되면 브랜치에 맞춰 복구.
@@ -35,6 +45,11 @@ spring:
 # 효과 범위: "종료 구간"의 요청 유실만 줄인다. 새 JVM이 뜨는 동안의 공백(기동 시간)은 줄이지 못한다.
 server:
   shutdown: graceful
+  # 2026-12-02 SEO 점검: HTML 37KB가 무압축으로 나가던 문제 — 텍스트 응답만 gzip
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,application/javascript,text/javascript,application/json,application/xml,text/plain
+    min-response-size: 2048
 
 # Swagger UI 설정 (Springdoc)
 springdoc:
@@ -48,6 +63,12 @@ springdoc:
 anthropic:
   enabled: false
 
+# 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
+# 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
+codi:
+  lecture:
+    default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
+
 # BuildIt Chart 전국 Living Archive 조사.
 # re-research-days: RESEARCHED 지역이 며칠 뒤 DUE(재조사 대상)로 돌아오는지. 전국 초기 구축에서는
 #   신규 지역 조사를 우선하도록 기본 90일. re-research-cron: DUE 승격 확인 스케줄(매일 03:15 KST).
@@ -56,6 +77,22 @@ chart:
   re-research-cron: ${CHART_RE_RESEARCH_CRON:0 15 3 * * *}
 
 app:
+  account-mail:
+    host: ${ACCOUNT_MAIL_HOST:${NEWSTART_SMTP_HOST:}}
+    port: ${ACCOUNT_MAIL_PORT:${NEWSTART_SMTP_PORT:587}}
+    username: ${ACCOUNT_MAIL_USER:${NEWSTART_SMTP_USER:}}
+    password: ${ACCOUNT_MAIL_PASSWORD:${NEWSTART_SMTP_PASSWORD:}}
+    starttls: ${ACCOUNT_MAIL_STARTTLS:true}
+    ssl: ${ACCOUNT_MAIL_SSL:false}
+    from: ${ACCOUNT_MAIL_FROM:${NEWSTART_ALERT_FROM:${ACCOUNT_MAIL_USER:${NEWSTART_SMTP_USER:}}}}
+  payment:
+    # 수강료 청구 링크·입금 자동 대조(docs/easy/payment/TUITION_PAYMENT_DESIGN.md). 기본 꺼짐 — 운영에서는 켜지 않는다.
+    # 꺼져 있으면 /pay/** 와 /api/admin/easy/billing/**(status 제외)는 404다.
+    enabled: ${F2R_PAYMENT_ENABLED:false}
+    # 결제창 시험 흐름(돈이 움직이지 않는 가짜 대행 구현). enabled와 함께 켜야 보인다.
+    card-test: ${F2R_PAYMENT_CARD_TEST:false}
+    # 대행사 결제 알림 확인값. 비어 있으면 알림 주소는 닫혀 있다. 값은 환경변수로만 넣는다.
+    webhook-secret: ${F2R_PAYMENT_WEBHOOK_SECRET:}
   sns:
     # 인스타 자동 피드(docs/handoff/instagram-auto-feed/HANDOFF.md). 기본은 모두 꺼짐:
     # 월 상한(SNS_MONTHLY_BUDGET_KRW)이 비었거나 0이면 문구·이미지를 만들지 않는다. 운영 상한은 application-prd.yaml.
@@ -284,3 +321,12 @@ publishing:
   maintenance:
     # gate OPEN 최대 시간(초). 만료되면 ADMIN drain과 동일하게 닫힌다. 0=무제한은 명시 설정 시에만(빈 값·음수·비숫자는 1800).
     open-ttl-seconds: ${PUBLISHING_MAINTENANCE_OPEN_TTL_SECONDS:1800}
+
+# 교육서비스업 기본 가정. 운영 적용 전 기준연도와 업종별 금액을 세무사와 확인한다.
+easy:
+  tax:
+    thresholds:
+      education:
+        double-book: ${EASY_TAX_EDUCATION_DOUBLE_BOOK:75000000}
+        external-adjust: ${EASY_TAX_EDUCATION_EXTERNAL_ADJUST:150000000}
+        sincere-check: ${EASY_TAX_EDUCATION_SINCERE_CHECK:500000000}

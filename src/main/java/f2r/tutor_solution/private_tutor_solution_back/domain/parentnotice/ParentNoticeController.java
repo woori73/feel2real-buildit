@@ -38,15 +38,27 @@ public class ParentNoticeController {
         .body(new Workspace(javascriptKey.strip(), notices.list(principal)));
   }
 
+  public record MonthlyConfirmed(long monthlyConfirmed) {}
+
+  @GetMapping("/monthly-confirmed")
+  public ResponseEntity<MonthlyConfirmed> monthlyConfirmed(
+      @AuthenticationPrincipal AuthenticatedPrincipal principal) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(new MonthlyConfirmed(notices.monthlyConfirmed(principal)));
+  }
+
   @PostMapping
   public ResponseEntity<ParentNoticeService.Draft> save(
       @AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestHeader(name = "Origin", required = false) String origin,
       @RequestBody ParentNoticeService.Request request) {
+    requireOrigin(origin);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(notices.save(principal, request, ParentNoticeService.Source.DASHBOARD));
+  }
+  private void requireOrigin(String origin) {
     if (origin == null || !allowedOrigins.contains(origin)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
     }
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(notices.save(principal, request, ParentNoticeService.Source.DASHBOARD));
   }
 }

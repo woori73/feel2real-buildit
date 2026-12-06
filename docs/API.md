@@ -1,3 +1,38 @@
+## 학생 초대와 직접 카톡 공유
+
+- `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
+- `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 앱을 이미 사용한 학생을 건너뛴다. `REISSUE`는 링크를 다시 만들고 같은 사업체·학생의 이전 미사용 링크를 만료시킨다. 기존 앱 접속 코드와 세션은 유지한다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
+- 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
+- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app`으로 이동한다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
+
+## 홈페이지 공개 경로와 역할 (2026-12-02)
+
+목록에 없는 화면을 비로그인 상태에서 열면 공통 로그인 안내가 원래 내부 주소를 보존한다. 미등록 API는 비로그인 요청에 401을 돌려준다.
+
+| 접근 | 화면 및 계약 |
+|---|---|
+| 공개 | `/`, `/codi/consult`, `/study/**`, `/admissions/articles/**`, `/academies/**`, `/academy-posts`, 학생 풀이 입구(`/naesintest`, 학교별 목록, 학생 앱 코드 입장, `/learn`, `/testprep`, `/csat/2027-english`), 약관·가입·로그인 |
+| 로그인과 학생 풀이 권한 | 브라우저 풀이·복습 화면은 STUDENT·TUTOR·ADMIN, 학생 앱 데이터는 STUDENT_APP 코드 로그인 |
+| 원장·관리자 | `/dashboard/**`, `/codi`, `/ledger`, `/admissions/workspace`, `/builder`, 학원 관리와 소유자 미리보기, `/designcraft/**`, `/problem-generator/**`, `/grammar-items`의 기존 세부 인가 |
+| 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명·STUDENT·TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
+| 별도 인증 | MCP OAuth·티켓, 학부모 `/pay/{token}/**`, NewStart·Wemade·CHOONGGI 및 Studio의 기존 인가 |
+
+- 학원 홈페이지의 시험 분석 목록·상세·본문은 게시된 자료만 익명에게 제공한다. 편집·공개 설정은 관리자 API를 쓴다. `/eduholic-midterm-2026.html`, `/manual/**`는 공개이며 수능 해설 PDF의 비로그인 요청은 네이버 로그인으로 보낸다.
+- `/exam`은 홈 문의 영역으로 이동한다. `/exam-analysis`·`/exam-security` 소개는 공개한다. `/exam-service`와 guardian·privacy·terms에는 기존 로그인·접수 규칙을 적용한다.
+- `GET /easy/records?businessId=&studentId=&grading=`은 원장에게 연결된 사업체의 학생부를 연다. `GET /api/tutor/easy/records/students/{studentId}`, `GET /api/tutor/easy/records/photos/{photoId}`, `POST /api/tutor/easy/records/gradings/{gradingId}/photos`는 사업체와 학생 연결을 모두 확인한다. 사진 업로드 외 편집은 기존 관리자 API에서 한다.
+- 안내문 초안 링크(`/dashboard/parent-notices?draft=`)는 작성 계정, 배정 링크는 배정 사업체, 홈페이지 작업본 링크는 현재 학원의 소유권을 확인한다.
+- ADMIN은 `/admin/home-access`와 `GET /api/admin/home-access/redirects`에서 최근 7일(KST)의 익명 로그인 안내 건수를 본다. 서버 메모리에 등록 경로 패턴과 건수만 유지한다. 동적 세그먼트는 MVC 패턴으로 바꿔 집계하고 미등록 경로는 하나로 합산한다. 쿼리·쿠키·토큰은 집계하지 않는다. 애플리케이션 재시작 시 집계가 초기화된다.
+
+## 합산 등원 기록 분리
+
+- 관리자 학생 원장의 퇴원 합산 항목에서 두 재원생을 선택한다. `POST /api/admin/easy/attendance/students/{studentId}/split-check-ins?businessId=...` 는 `firstId`, `secondId`를 받는다. 각 날짜의 기존 등원·지각을 보존하고 누락된 등원을 원래 시각과 메모로 추가한 뒤 합산 원본을 정정 이력으로 보관한다. 결석 충돌이나 여러 합산 등원이 있는 날은 전체 변경을 취소한다. 응답은 날짜 목록과 학생별 추가 건수다.
+
+## 학교·학원 공개 학습관과 Google 가입 (2026-11-24 검토본)
+
+- 공개 GET `/study/`는 질문 50편, `/study/archive/`는 기존 자료 300개를 제공한다. `/study/{slug}/`와 날짜별 자료는 로그인 없이 열린다.
+- `google-accounts`에서 로그인 버튼은 POST `/auth/google/quick`으로 만 14세 이상 신규 가입 및 정보 이용 확인을 전달하고 즉시 Google 인증을 시작한다. 인증된 Google 식별자로 로그인하거나 일반 회원을 생성하고 홈페이지로 돌아온다. 같은 이메일의 기존 회원은 기존 방식으로 로그인한 뒤 GET `/auth/google/login`으로 연결을 시작하고 POST `/auth/google/complete`로 확인한다. GET `/auth/google`은 직접 방문·재시도 안내다. 강사·학생 전용 가입은 GET `/auth/google/options`, POST `/auth/google/choose`, Google 인증, GET/POST `/auth/google/complete` 순서다. 원장은 GET/POST `/academy/enrolled-approvals`에서 재원 여부·법정대리인 동의 확인 후 학생별 코드 발급·미사용 코드 취소를 한다. GET/POST `/auth/google/enrolled`로만 예외 코드를 사용한다. 기존 아이디·네이버 로그인은 유지한다.
+
 ## 개인워크아웃 카페 글쓰기 (2026-11-12)
 
 - `GET /admin/newstart/cafe`: ADMIN 전용 네이버 연결·7개 게시판 번호·등록 이력 화면. `/admin/newstart`에서 진입한다.
@@ -21,6 +56,13 @@
 - 바꾸지 않는 값: 사용자가 입력한 시각(수강 만료 `expiresAt`, SNS 예약 `scheduledAt` 등), 외부 자료의 시각(카페 작성 시각, 공식 발표일, 카드 이벤트 시각, 공시·기사 날짜), 처음부터 한국 시간으로 기록하는 값(SNS 전체, 방문·다운로드 통계), 화면에 쓰지 않는 값(학원 영상 업로드 세션의 `serverNow`·`deadlineAt`).
 
 ## 내신 문제 제작소 (2026-10-26)
+
+## 2027 수능 영어 모션 해설 (2026-11-19)
+
+- `GET /csat/2027-english` (공개, SSR) → 45문항 모션 해설 화면. 문항마다 문제 → 노란 근거 → 정답(3D 카드) → 해설·선택지별 이유·핵심 단어·문장별 해석 순서. `#q33`으로 바로 연다. 로그인 뒤 `?download=1`로 돌아오면 PDF를 한 번 내려받는다.
+- `GET /csat/2027-english/pdf` → **로그인 사용자만** 필기본 PDF(`classpath:private/csat/2027-english-odd-f2r.pdf`, 정적 경로 아님)를 `attachment`(한글 파일명, `Cache-Control: private, no-store`)로 준다. 로그인 안 했으면 `302 /auth/naver/start?returnUrl=/csat/2027-english?download=1`. 파일이 없으면 404.
+- 자료: 정적 `GET /img/csat/2027-en/data.json`(+ 문항 그림 webp). `scripts/csat/build_csat_2027_english.py <필기본.pdf>`가 만든다 — 문제 그림의 노란 형광을 지우고 비율 좌표(`highlights[{x,y,w,h}]`)로 따로 저장, 해설 칸을 소제목·선택지 이유로 나눔, 1쪽 빠른 정답과 문항 쪽 「가답안 N번」이 하나라도 다르면 멈춤. 띄어쓰기 검토본은 `scripts/csat/spacing_fixes_2027_english.json`(공백만 다른 경우에만 적용).
+- 홈(`/`) 오른쪽 홍보 영상 아래 카드(`#csatHome`)가 독해 문항을 자동 재생한다(화면에 보일 때만 자료를 읽음, 멈춤 버튼, 움직임 줄이기 설정이면 결과만 표시).
 
 ## 홈페이지 승인 트레일러 (2026-10-29)
 
@@ -48,10 +90,10 @@
 - `/naesin-wiki/published`, `GET /api/naesin-wiki/publications?division=MIDDLE|HIGH&offset=0`, `GET /api/naesin-wiki/publications/{publicationId}/download`: STUDENT/TUTOR/ADMIN에게 게시 승인된 완성본 메타·고정 파일만 제공. 내부 작업·프롬프트·원재료는 이 API에 노출하지 않음. 내신Wiki 기존 화면에 완성본 목록 링크 추가, 기존 자료·동작 보존.
 - 모든 경로 no-store/noindex. 내부 쓰기는 기존 public-base와 일치하는 Origin 필수. 기존 AI AGENT Studio 코드/API/파일·승인본 변경 없음. 기존 MCP의 프로젝트 선택/조회는 공유 엔진을 따르며 HWP 직접 업로드는 새 REST/화면 경로 사용. 실제 구독 앱의 자동 실행·배포·대량 적재 없음.
 
-## Wiki 접근 정책 (2026-09)
+## Wiki 접근 정책 (2026-12-02)
 
-- 공개: `GET /wiki`, `GET /api/wiki/home-feed`(비회원은 최신 자료/인기 자료 메타데이터만), `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
-- 회원 전용: `/wiki/**` 실제 화면, `/api/wiki/**` 자료·문항·Thread·미리보기·파일(위 공개 예외 제외), `/problem-generator/wiki/api/**`.
+- 관리자 전용: `GET /wiki`, `GET /api/wiki/home-feed`, `GET /api/wiki/popular-downloads`, `POST /api/wiki/visits`.
+- 회원 전용: `/wiki/**` 자료 화면, `/api/wiki/**`의 자료·문항·Thread·미리보기·파일, `GET /problem-generator/wiki/api/questions`. Wiki 제작기 작업은 TUTOR·ADMIN, MCP 경로는 기존 Bearer 인증을 적용한다.
 - Wiki가 공유하는 open-community 경로도 `scope=wiki` 목록과 Wiki 게시글 상세를 회원 전용으로 검사한다. 공유 이미지/첨부 원본 endpoint는 Wiki 파일 우회를 막기 위해 로그인 회원 전용이다.
 - 비회원 HTML 직접 접근은 `/?login=required&returnUrl=...`로 이동하고, JSON/API는 401을 반환한다. 로그인 성공 후 안전한 내부 Wiki URL로 복귀한다.
 - ADMIN/TUTOR의 기존 역할 권한과 데이터 모델은 변경하지 않는다.
@@ -411,6 +453,7 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 ### PDF 원본 업로드 (2026-11-11)
 
 - 제작·검수 MD는 선택이다. Weekly 등록 시 `productionVerification`을 생략하거나 null/빈 문자열/공백만 보내면 문제지·해설지만 저장한다. 이 경우 검수 파일명·본문·hash는 빈 값이며 검수 보기/다운로드는 404로 처리한다. 내용이 있는 MD는 원래 파일명과 본문을 보존한다. MCP `register_weekly_exam_draft`의 `production_verification_md`도 생략할 수 있다.
+- **중요한 Wiki 저장은 사용자 확인 뒤에만 (2026-11-19, MCP server version 9)**: `save_final`·`save_jikbo`·`register_weekly_exam_draft`는 `confirm_token` 없이 부르면 **저장하지 않고** `{saved:false, status:"needs_confirmation", summary, confirm_token, message}`를 돌려준다. AI는 summary(학교·학년·연도·학기·시험·종류·제목·분량)를 사용자에게 보여 주고, 동의하면 **같은 입력값 + `confirm_token`**으로 다시 부른다. 토큰은 서버에 저장하지 않는 HMAC(도구 이름·입력 전체·만료, 키 = `BUILDIT_MCP_API_KEY`)이며 30분 유효, 입력이 하나라도 바뀌거나 다른 도구에 쓰면 거절한다. `save_generated_test`(생성 문항 자동 저장)·`save_generated_questions`·`save_class_insights`(사용자가 저장을 명시적으로 요청할 때만 호출)는 그대로다.
 
 - 학교 프린트 `POST /problem-generator/wiki/api/exam-materials`: `core_type=school_print`, `material_type=SCHOOL_PRINT`와 PDF `original`만으로 저장한다. `html_text`·JSON은 선택이다. 30MB 제한과 `%PDF-` signature를 검사하고, MIME이 생략된 PDF도 `application/pdf`로 원본 바이트를 반환한다. HTML/HTM 원본 업로드도 유지한다.
 - 주간 실전 모의고사의 `POST …/weekly-exams/draft` 및 `PUT …/weekly-exams/{id}/artifacts`: `studentPaper`·`answerExplanation`은 기존 HTML 문자열 또는 `data:application/pdf;base64,` 원본 envelope를 받는다. PDF는 바이너리로 검증하며 파일당 30MB 이하만 허용한다. 파일명은 기존 `studentPaperName`·`answerExplanationName`으로 전달한다. `productionVerification`은 기존 MD/TXT를 유지한다.
@@ -792,9 +835,11 @@ LMS 주소가 성립하지 않는다(404).
     ```json
     {
       "loginId": "student01",
-      "password": "plain-password"
+      "password": "plain-password",
+      "rememberMe": true
     }
     ```
+  - `rememberMe`(선택, 기본 false): "로그인 상태 유지" 체크. `true`면 토큰 만료와 쿠키 `Max-Age`를 30일로 발급한다. 없거나 `false`면 기존 기본값(`app.jwt.expiration-seconds`, 24시간). 임시 비밀번호 로그인(`passwordChangeRequired=true`)은 체크해도 기본값으로 발급한다.
 - Response:
   - 성공: `200 OK`, `Set-Cookie`로 access token 저장, body:
     ```json
@@ -841,69 +886,32 @@ LMS 주소가 성립하지 않는다(404).
 
 ### ✅ POST /api/auth/password-reset/request
 
-- 목적: 아이디와 가입 이메일을 함께 확인한 뒤 해당 계정 비밀번호를 임시 비밀번호로 재설정한다. SMTP 발송은 현재 우선순위에서 제외되어 있으며, 운영 포함 모든 환경 기본 임시 모드에서는 **회원마다 다른 무작위 임시 비밀번호(10자, 0·O·o·1·l·I 제외)**로 직접 변경한다(V1118, 2026-11-16 — 이전 고정값 `reset1234`는 폐지). 임시 비밀번호는 72시간 유효하고, 로그인하면 `/account/password-change`에서 새 비밀번호를 정해야 한다.
-- 현재 사용처:
-  - `templates/auth/password_reset_request.html`
-- 향후 사용 가능성:
-  - React client
-- 인증/권한: public.
-- Request:
-  - JSON body:
-    ```json
-    {
-      "loginId": "student01",
-      "email": "student@example.com"
-    }
-    ```
-- Response:
-  - 성공: `200 OK`
-    ```json
-    {
-      "email": "student@example.com",
-      "temporaryPassword": "Hk7mPq2xRt"
-    }
-    ```
-  - 실패: `400 text/plain`
-    - `아이디를 입력해 주세요.`
-    - `이메일을 입력해 주세요.`
-    - `이메일 형식이 올바르지 않습니다.`
-    - `아이디와 이메일이 일치하는 계정이 없습니다.`
-- 관련 코드:
-  - `AuthController.requestPasswordReset`
-  - `PasswordResetService.requestReset`
-  - `TemporaryPasswordService.issueForSelfReset`
-  - 운영 기본값도 `temporary-direct-reset=true`로 두어 SMTP 연동 전까지 무작위 임시 비밀번호 직접 리셋을 사용한다. 비밀번호 원문은 응답에만 한 번 나가고 로그에 남기지 않는다.
+- 목적: 아이디와 가입 이메일을 확인한 뒤 이메일로 재설정 안내를 자동 발송한다. 기본 임시 모드는 무작위 10자(0·O·o·1·l·I 제외), 기간 제한 없음, 로그인 후 새 비밀번호 설정 강제다.
+- 사용처: `templates/auth/password_reset_request.html`. public API, ADMIN은 전용 변경 폼 이용.
+- Request: `{"loginId":"student01","email":"student@example.com"}`.
+- 성공: `200 OK`, `Cache-Control: no-store`, `{"email":"student@example.com","temporaryPassword":null}`. 비밀번호·재설정 URL은 응답하지 않는다.
+- 실패: 아이디·이메일 누락/불일치 `400 text/plain`. SMTP 미설정/발송 실패는 `503 text/plain`; 트랜잭션 롤백으로 기존 비밀번호·토큰 보존.
+- `temporary-direct-reset=true`(운영 기본)는 임시 비밀번호 이메일 발송. false인 환경은 기존 1시간·1회성 링크를 등록 이메일로만 발송한다. 링크의 도메인은 `app.account-mail.base-url`(기본 `https://feel2real.co.kr`), 요청 Host를 쓰지 않는다. 링크·비밀번호 로그 없음.
+- 코드: `AuthController`, `PasswordResetService`, `TemporaryPasswordService`, `AccountMailService`.
 
 ### ✅ POST /api/auth/password-change/temporary
 
-- 목적: 임시 비밀번호(관리자 발급·계정 찾기 재설정)로 로그인한 회원이 새 비밀번호를 정한다. 성공하면 임시 상태가 끝나고 일반 로그인 쿠키로 바뀐다.
-- 현재 사용처: `templates/auth/password_change_required.html` (`/account/password-change`)
-- 인증/권한: 로그인 필요(`/api/**` authenticated). 임시 비밀번호 로그인 토큰(`pwc` claim)도 이 API는 쓸 수 있다.
-- 변경 강제: 로그인 응답의 `passwordChangeRequired=true`이면 토큰에 `pwc`가 붙고, `JwtAuthenticationFilter`+`PasswordChangeGate`가 다음만 허용한다 — `GET /account/password-change`, `POST /api/auth/password-change/temporary`, `POST /api/auth/logout`, `GET /api/auth/me`, 정적 파일(`/css/`, `/js/`, `/img/`, `/images/`, `/vendor/`, `/favicon*`). 그 밖의 화면(GET)은 `302 → /account/password-change`, API·쓰기 요청은 `403` + 헤더 `X-Password-Change-Required: true` + `{"code":"PASSWORD_CHANGE_REQUIRED",...}`. `api.js`의 `fetchAuth`는 이 헤더를 보면 설정 화면으로 보낸다.
-- Request: `{"newPassword": "...", "confirmPassword": "..."}`
-- Response:
-  - 성공: `200 OK` + `LoginResponse`(`passwordChangeRequired: false`) + 새 `ACCESS_TOKEN` 쿠키
-  - 실패: `400 text/plain`
-    - `이미 새 비밀번호로 바꾼 계정입니다. 다시 로그인해 주세요.`
-    - `임시 비밀번호 유효기간(72시간)이 지났습니다. 관리자에게 다시 발급을 요청해 주세요.`
-    - `새 비밀번호는 8자 이상이어야 합니다.` / `새 비밀번호 확인이 일치하지 않습니다.` / `임시 비밀번호와 다른 비밀번호를 정해 주세요.`
-- 로그인(`POST /api/auth/login`) 변화: 응답에 `passwordChangeRequired`(boolean)가 추가됐다. 임시 비밀번호 유효기간이 지난 계정은 비밀번호가 맞아도 `400` + `임시 비밀번호 유효기간(72시간)이 지났습니다. …`.
-- 관련 코드: `AuthController.changeTemporaryPassword`, `TemporaryPasswordService.changeTemporaryPassword`, `PasswordChangeGate`
+- 임시 비밀번호 로그인 후 새 비밀번호 설정. 성공하면 임시 상태가 끝나고 일반 로그인 쿠키로 바뀐다.
+- Request: `{"newPassword":"...","confirmPassword":"..."}`. 8자 이상·확인 일치·임시 비밀번호와 달라야 한다.
+- 인증: 로그인 필요. 임시 토큰(`pwc`)은 `GET /account/password-change`, 이 API, logout, me와 정적 파일만 허용한다. 다른 페이지는 `302 → /account/password-change`, API·쓰기는 `403` + `X-Password-Change-Required: true`다.
+- 성공 `200` + `LoginResponse(passwordChangeRequired:false)` + 새 쿠키. 검증 실패 `400`.
+- V1148 이후 새 발급 및 기존 임시 비밀번호는 만료일 없이 쓸 수 있다. 비밀번호 변경·재발급으로 이전 비밀번호가 무효화되는 동작은 동일하다.
 
 ### ✅ POST /api/admin/members/{userId}/temporary-password
 
-- 목적: 이메일 없이 가입해 「계정 찾기」를 쓸 수 없는 회원에게 관리자가 임시 비밀번호를 발급한다(카페 쪽지로 전달 → 회원이 로그인 후 변경).
-- 현재 사용처: `templates/admin/members.html` 각 회원 줄의 「임시 비밀번호 발급」(확인 창: 닉네임·아이디·가입일·구분 → 발급 → 한 번만 보기 + 복사).
-- 인증/권한: `ROLE_ADMIN`(`/api/admin/**`). 대상이 ADMIN 계정이면 `400`(관리자 비밀번호는 `/admin/login`의 변경 폼을 쓴다).
-- Response: `200 OK`, `Cache-Control: no-store`
-    ```json
-    { "userId": 12, "loginId": "jky2013", "displayName": "도도", "temporaryPassword": "Hk7mPq2xRt", "expiresAt": "2026-11-19T14:05:00" }
-    ```
-  - `temporaryPassword`: 회원마다 다른 무작위 10자(0·O·o·1·l·I 제외, 대·소문자·숫자 포함). 해시로만 저장하며 **이 응답에서 한 번만** 나간다. 다시 보기 API는 없다(필요하면 재발급 — 이전 임시 비밀번호는 무효).
-  - `expiresAt`: 한국 시간, 발급 후 72시간.
-- 기록: `temporary_password_issues`에 대상·발급자·발급 시각·만료 시각만 남긴다(비밀번호 없음).
-- 실패: `400 text/plain` — `회원을 찾을 수 없습니다.` / 관리자 계정 대상. 비ADMIN은 `403`.
-- 관련 코드: `AdminMemberController.issueTemporaryPassword`, `TemporaryPasswordService.issueByAdmin`
+- 목적: 가입 이메일로 임시 비밀번호를 자동 발송한다. 관리자 화면의 한 번 보기·복사·카페 수동 전달은 제거했다.
+- 사용처: `/admin/members`의 「임시 비밀번호 이메일 발송」 → 회원 확인 → 발급 → 메일 발송 안내.
+- 인증: ROLE_ADMIN. ADMIN 대상은 400.
+- 성공: `200 OK`, `Cache-Control: no-store`, `{"userId":12,"loginId":"student01","displayName":"예시 회원","emailSent":true}`. 비밀번호 원문·이메일 주소·만료일 없음.
+- 무작위 임시 비밀번호는 해시로 저장, 기간 제한 없이 로그인 후 변경 강제. 재발급 시 이전 비밀번호 무효.
+- 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
+- 실패: 회원 없음·등록 이메일 없음/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
+- 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 기존 회원은 프로필에 먼저 등록해야 한다.
 
 ### ✅ POST /api/auth/password-reset/confirm
 
@@ -1113,6 +1121,29 @@ LMS 주소가 성립하지 않는다(404).
 - 목록 필터(Query, 모두 선택): `studentId`, `month`(YYYY-MM), `status`(UNPAID/PARTIAL/PAID).
 - 등록 body: `{ studentId, businessId, targetMonth(YYYY-MM), billedAmount, paidAmount, paidOn?, payMethod, memo? }`. 동일 (학생, 사업체, 월) 중복 시 `400`.
 - 관련 코드: `EasyTuitionController`, `EasyTuitionService`.
+
+### 🧪 수강료 청구 링크 · 입금 대조 · 결제창 뼈대 (시험 모드, 기본 OFF)
+
+- 스위치: `app.payment.enabled`(환경변수 `F2R_PAYMENT_ENABLED`, 기본 `false`), 결제창 시험은 `app.payment.card-test`(`F2R_PAYMENT_CARD_TEST`)까지 켜야 한다. 꺼져 있으면 아래 주소는 `status`만 빼고 모두 `404`. 운영에서는 켜지 않는다. 설계: [easy/payment/TUITION_PAYMENT_DESIGN.md](easy/payment/TUITION_PAYMENT_DESIGN.md).
+- 실제 결제·송금 없음. 카드 정보를 받거나 저장하지 않는다.
+- 관리 API(ROLE_ADMIN, `/api/admin/**` 기존 규칙) — `TuitionBillingAdminController`
+  - `GET /api/admin/easy/billing/status` → `{ enabled, cardTest }` (스위치와 무관하게 응답)
+  - `GET /api/admin/easy/billing/links?month=YYYY-MM` → 그 달 수납과 최근 링크 상태(`NONE/ACTIVE/EXPIRED/REVOKED`)
+  - `POST /api/admin/easy/billing/links` body `{ paymentId, bankName, bankAccountNo(숫자·-), bankAccountHolder, ttlDays?(1~60, 기본 14) }` → `{ linkId, url("/pay/{token}"), depositorCode, expiresAt }`. `url`은 이 응답에서만 볼 수 있다(서버는 해시만 저장). 같은 수납의 이전 링크는 회수된다. 남은 청구액이 없으면 `400`.
+  - `POST /api/admin/easy/billing/links/{linkId}/revoke` → `204` (행은 남고 상태만 REVOKED)
+  - `POST /api/admin/easy/billing/matches/run` body `{ businessId, from, to }`(최대 92일) → `{ scanned, alreadyHandled, autoRecorded, review }`. 같은 입금은 한 번만 처리된다.
+  - `GET /api/admin/easy/billing/matches?applied=false|true` → 확인 필요 목록 / 납부로 기록된 목록
+  - `POST /api/admin/easy/billing/matches/{matchId}/confirm` body `{ paymentId? }` → `204`. 남은 청구액보다 큰 입금·이미 처리된 입금은 `400`.
+  - `POST /api/admin/easy/billing/matches/{matchId}/dismiss` → `204` (수강료 아님)
+  - `POST /api/admin/easy/billing/matches/{matchId}/cancel` → `204` (납부 기록에서 빼고 확인 목록으로)
+- 공개 화면(로그인 없음, IP당 분당 30회, `Cache-Control: no-store`·`Referrer-Policy: no-referrer`·`X-Robots-Tag: noindex`) — `TuitionPayPageController`. 없는·회수·만료 토큰은 구분 없이 `404`. 응답에 학생 실명·연락처 없음.
+  - `GET /pay/{token}` 청구 안내(SSR)
+  - `POST /pay/{token}/checkout` 주문 생성 후 결제창으로 이동(금액은 서버의 남은 청구액, 요청 금액을 받지 않음)
+  - `GET /pay/{token}/test-checkout?orderId=` 시험 결제창
+  - `GET /pay/{token}/success?orderId=&paymentKey=&amount=` 서버 금액 확인·승인 후 결과 화면. 금액이 주문과 다르면 승인하지 않는다. 이미 결제된 주문이면 다시 기록하지 않는다.
+  - `GET /pay/{token}/fail` 실패 안내
+  - `POST /pay/notify` 대행사 알림 자리. 헤더 `X-F2R-Webhook-Secret`이 환경변수 `F2R_PAYMENT_WEBHOOK_SECRET` 값과 같아야 하며, 값이 없으면 닫혀 있다(`404`). body `{ orderId, paymentKey, amount }` → `{ result }`.
+- 관리 화면: `/easy/billing`(ADMIN, `/easy/**` 기존 규칙).
 
 ### ✅ GET/POST /api/admin/easy/accounts, PUT /api/admin/easy/accounts/{accountId}
 
@@ -3367,10 +3398,12 @@ rg -n 'fetch\(|axios|\.href|form|action=|/api/' src/main/resources/templates src
 - 인증/권한: public 글에 연결된 이미지는 public, 미발행/작성 중 이미지는 소유 TUTOR만
 - Response: `image/jpeg` / `image/gif` / `image/webp` (저장 포맷에 따름) bytes. Content-Type은 업로드 시 `academy_blog_sources.content_type`에 저장된 값을 그대로 쓴다.
 
-### ✅ GET /sitemap.xml / GET /robots.txt
+### ✅ GET /sitemap.xml / GET /robots.txt / GET /llms.txt
 - 목적: 공개 Academy/블로그 글의 검색엔진 접근성 제공
 - 인증/권한: public
-- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록·`/exam`·`/wiki`는 공개 유지. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
+- 2026-12-02 SEO·AEO·GEO 점검 반영: sitemap에 `/naesintest`·학교별 `/naesintest/school/{slug}`(NaesinTestPageController.SCHOOLS)·`/naesintest/pre-high`·`/testprep`·`/csat/2027-english` 추가. robots.txt는 관리·로그인 경로 Disallow + AI 크롤러 Allow 명시. `GET /llms.txt`는 `seo/llms.txt`(교습소 기본 정보·주요 페이지·학교별 시험 범위)를 `text/plain;charset=UTF-8`로 반환. 학교별 페이지·`/naesintest`에 OG 태그와 JSON-LD(BreadcrumbList·Course·FAQPage / 화면 FAQ와 같은 FAQPage). 응답 `Content-Language`는 고정 `ko-KR`, 텍스트 응답 gzip.
+- 2026-12-03: 홈(`landing.html`·`landing_codi.html`) EducationalOrganization JSON-LD에 `sameAs`(네이버 플레이스) 추가, llms.txt 기본 정보에 네이버 플레이스 줄 추가. 구글 비즈니스 프로필은 인증 완료 후 추가.
+- 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록과 `/wiki` 랜딩은 ADMIN만 접근한다. `/exam`은 홈 서비스 도입 문의로 보낸다. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.
 
 ## 15. Lesson Community / Q&A API
 
@@ -3495,7 +3528,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 모의고사 자료(문제지/정답지/**문제풀이 해설/구문독해**). `exam_analyses`(HTML 분석 리포트)와 목적이 달라 별도 테이블(`wiki_exam_originals`, V956)·도메인(`domain/wikioriginal/*`). 파일은 `FileStorage.saveRaw` 원본 저장. **V1093**부터 자료에 회차(연도·월) 구조(`exam_year`/`exam_month`, 기존 행은 `exam_label`에서 백필)가 생겼고, 회차 메타는 `wiki_exam_rounds`가 담당한다 — 메인 회차 지정 시 그 회차가 `/wiki` 메인이 되고 나머지는 `/wiki/archive?year=&month=` 아카이브에서 열람한다(기존 URL·자료·다운로드 경로는 그대로).
 
-**보안 경계**: `GET /api/wiki/rounds`·`/api/wiki/rounds/current`만 permitAll(메타데이터). 자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: 회차 메타데이터·자료 목록·다운로드·열람은 로그인 회원, `/api/admin/wiki/**` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 로그인 회원
 - `GET /api/wiki/originals?grade=&year=&month=&docType=` — deleted=false·visible=true, 학년/회차/종류 필터(미지정 시 무필터와 동일). → `WikiExamOriginalResponse[]`(wikiExamOriginalId, title, grade, examYear, examMonth, examLabel, docType, docTypeLabel, originalFileName, fileExtension, fileSize, isVisible, createdAt, updatedAt, downloadUrl, viewUrl).
@@ -3503,8 +3536,8 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - `GET /api/wiki/originals/{id}/view` — 로그인 회원만. HTML/이미지(html·htm·png·jpg·jpeg·webp)만 인라인 열람 허용, 그 외 400. `Content-Disposition: inline` + `Content-Security-Policy: sandbox allow-scripts allow-modals` + `nosniff`. 해설 HTML의 문항 이동·글자 크기 조절 스크립트와 인쇄가 동작하지만 allow-same-origin이 없어 불투명 출처로 격리된다(사이트 쿠키·스토리지·DOM 접근 불가, 폼 제출·팝업·상위 이동 차단 유지).
 
 ### 회차 (공개 메타 + ADMIN 관리)
-- `GET /api/wiki/rounds` — 공개 회차 목록(최신순, 아카이브 선택용). permitAll.
-- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. permitAll.
+- `GET /api/wiki/rounds` — 회원용 회차 목록(최신순, 아카이브 선택용).
+- `GET /api/wiki/rounds/current` — 현재 메인 회차. `is_current` 지정이 없으면 최신 공개 회차로 폴백, 공개 회차가 없으면 404. 로그인 필요.
 - `GET /api/admin/wiki/rounds` — 전체 회차(비공개·메인 여부 포함).
 - `POST /api/admin/wiki/rounds` — params `examYear, examMonth, title, subtitle?, bannerPath?, published(기본 true), current(기본 false)`. 같은 연도·월 중복 시 409. `current=true`면 기존 메인은 해제되고 이 회차만 메인이 된다(공개도 강제).
 - `PUT /api/admin/wiki/rounds/{id}` — 제목·부제·배너·공개 여부 수정(bannerPath가 비면 기존 배너 유지).
@@ -3526,7 +3559,7 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 공개 `/wiki` 의 분석 자료 **문서 파일**(PDF/HWP/HWPX/DOC/DOCX/XLS/XLSX/PPT/PPTX/ZIP). `exam_analyses`(HTML 분석 콘텐츠, `/analyzes`)와 **완전히 분리** — 별도 테이블(`wiki_analysis_materials`, V957)·도메인(`domain/wikianalysis/*`). `FileStorage.saveRaw` 원본 저장, 다운로드로만 제공.
 
-**보안 경계**: `GET /api/wiki/analysis-materials`·`/analysis-materials/**` 만 permitAll. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
+**보안 경계**: `GET /api/wiki/analysis-materials`와 하위 경로는 로그인 회원 전용이다. `/api/admin/wiki/analysis-materials*` 는 `/api/admin/**` → ROLE_ADMIN.
 
 ### 공개
 - `GET /api/wiki/analysis-materials?grade=` — deleted=false·visible=true, grade(1~3, null=전체), 최신순. → `WikiAnalysisMaterialResponse[]`(wikiAnalysisMaterialId, title, description, schoolName, grade, year, semester, examType, subject, contentType, originalFileName, fileSize, isVisible, createdAt, updatedAt, downloadUrl).
@@ -3811,6 +3844,12 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - Wiki FastAPI 문제 생성은 선택된 Digital Twin의 유형 ID를 서버 카탈로그의 한글명·세부 지침으로 변환한다. `grammar`는 화면의 `시험 범위 주요 문법 사항` 전용 입력값이며 문법·서답형 우선 지시로 전달되고 각 문항 `raw_json.grammarFocus`에 추적 저장된다. 응답은 밑줄/선택지/순서형 구조와 서답형 완결성·단어 수 조건을 검증하며 1회 자동 보정 재요청 후에도 실패하면 `502`로 거부하고 저장하지 않는다.
 
 
+### 내신위키 원문 자료실
+
+- 기존 인증 경로 `/problem-generator/wiki/api/textbook-materials`의 GET·POST와 `/{id}/original` 다운로드를 사용한다. 자료는 해당 Wiki Workspace의 교과서 DB에 저장한다.
+- 원문 등록은 multipart의 `grade`(중1~고3), `publisher`(교과서·출판사·저자 또는 시험명), `lesson`(단원 또는 시행 연도·월), `title`, `tags`, `file`을 사용한다. `tags`는 `내신위키:영어:교과서 원문`, `내신위키:수학:교과서 원문`, 과목별 `모의고사 원본` 또는 `내신위키:수학:단원별 문제`다.
+- HTML·PDF·HWP·HWPX·DOC·DOCX 파일은 최대 60MB까지 원본 바이트로 보관한다. 영어 모의고사 원본의 고1~고3에 한해 MP3도 같은 회차에 등록할 수 있다. MP3는 시행일을 `2018년 6월` 형식(2018~2026년, 1~12월)으로 보내며, 파일 시그니처를 확인한 뒤 `audio/mpeg`로 저장한다. 같은 위치에서 동일 바이트를 재시도하면 저장된 행을 반환한다. 등록 위치나 파일 형식이 올바르지 않으면 400이다.
+
 ### ✅ POST /api/problem-generator/gemini/generate
 
 - 목적: 브라우저에서 입력한 BYO Gemini API 키로 중등 영어 내신 문제를 생성한다. 브라우저 CORS 회피를 위해 서버가 Google Gemini `generateContent` 호출을 프록시한다.
@@ -3971,12 +4010,28 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 - 데이터 원천: `digital_twin_profiles`의 active row와 기존 `generated_questions`, `students`의 학교·학년·시험 값을 합친다. 기존 row를 이동하거나 새 DB로 복사하지 않는다.
 - Response: `[{ school, grades: [{ grade, exams: [{ exam, twinId, version, updatedAt, hasDigitalTwin }] }] }]`. 기존 학교 기록만 있고 Twin이 없으면 `twinId/version=null`, `hasDigitalTwin=false`다.
 
+### ✅ POST /problem-generator/wiki/api/schools/rename
+
+- 목적: 관리자가 학교명을 한 번에 바꾼다(예: `덕명중` → `덕명여중`). 내신위키 화면의 학교 선택 옆 「학교명 변경」 버튼이 쓴다.
+- 권한: 서명 identity의 ADMIN만(`_require_workspace_admin`). 그 밖은 `403`.
+- Request(JSON): `{ from_school, to_school, dry_run }`. `dry_run` 기본값은 `true`(바뀔 건수만 계산, DB 변경 없음).
+- 동작: 현재 workspace SQLite에서 `school` 컬럼이 있는 모든 테이블(학교 프린트·기출·FINAL 완성본·생성 문항·Digital Twin·학생·인사이트 등)의 `school = from_school` 행을 `to_school`로 바꾼다. Digital Twin은 `profile_json.school`도 함께 바꾼다. 테이블 목록은 `sqlite_master`에서 찾는다.
+- Response: `200 { from_school, to_school, dry_run, counts: { 테이블명: 건수 }, total }`. 빈 이름이나 같은 이름은 `400`.
+- 화면 흐름: 새 이름 입력 → 미리보기(`dry_run=true`) 건수 확인창 → 확인 시 `dry_run=false` 실행 → 학교 목록을 다시 불러와 새 이름으로 선택.
+
+### ✅ PATCH /problem-generator/wiki/api/exam-materials/{id}/title
+
+- 목적: 자료(학교 프린트·기출·분석·작업기록) 1건의 제목만 바꾼다. 원본·본문·JSON은 그대로 둔다. 학교명을 바꾼 뒤 제목에 남은 옛 이름을 고칠 때 쓴다.
+- Request(JSON): `{ title }`(앞뒤 공백 제거). Response: `200 { id, title }`. 빈 제목 `400`, 없는 자료 `404`.
+
 ### ✅ Generated Question Store (MCP 생성문항 자동저장)
 
 - 목적: Claude MCP가 Wiki 학습자료로 생성한 시험문항을 `Source Material → Generated Test → Questions` 관계를 유지한 채 영구 저장한다. 새 저장 로직을 만들지 않고 기존 `question_contract.validate_transform` + `_save_generated`(mode='mcp')를 재사용한다.
 - 스키마: `source_materials`((school,grade,title) unique upsert), `generated_tests`(external_id idempotency, source_material_id FK, source_page, twin_id/twin_label/twin_pattern, difficulty, target_vocabulary/target_grammar JSON, generation_source, question_count), `generated_questions.test_id`(nullable, 기존 row는 NULL).
 - MCP tool: `save_generated_test(school, grade, source_material, questions[, source_page, test_type, title, digital_twin, twin_pattern, difficulty, target_vocabulary, target_grammar, target_passage, year, semester, exam, publisher, lesson, material_type, external_id])`. 문항 계약 검증을 어떤 쓰기보다 먼저 하고(all-or-nothing), 저장 성공 시에만 `{saved:true, test_id, question_count, source_material, source_page, duplicate}`를 반환한다. 저장 실패는 `storage: failed —` 접두 오류로 생성 성공과 구분한다. `external_id` 미지정 시 요청 내용으로 파생해 같은 요청 재시도가 중복 저장되지 않는다. Wiki 문제 생성 workflow의 기본 마지막 단계다.
 - `POST /problem-generator/wiki/api/generated-tests`: MCP tool과 동일 입력(JSON)을 받는 REST 경로. Response `200`(dup 포함) / `422`(문항 검증 실패, 아무 것도 저장 안 함) / `500`(저장 중 실패).
+- (2026-11) `DELETE /problem-generator/wiki/api/generated-tests/{id}`: 생성 시험 1건과 그 문항(`generated_questions.test_id`)을 함께 지운다. Response `200 {ok, test_id, deleted_questions}` / `404`. 같은 `external_id`로 고친 시험을 다시 저장하려면 먼저 지운다.
+- (2026-11) 문항 그림 표시: 문항 글(stem·sourceText·선택지)에 `[[img:/naesin/…/파일.webp]]`를 넣으면 Wiki 문항 카드(`QuestionCard`)가 같은 사이트 그림으로 보여 준다. `/naesin/` 아래 webp·png·jpg만 허용하고, 다른 주소·`..`는 그리지 않는다. 저장값·MCP context에는 표시 그대로 남는다.
 - `GET /problem-generator/wiki/api/source-materials?school=&grade=`: `source_materials` 목록 + `test_count`.
 - `GET /problem-generator/wiki/api/source-materials/{id}/generated-tests`: 해당 학습자료의 생성 시험 목록.
 - `GET /problem-generator/wiki/api/generated-tests/{id}`: `{ test: {...메타, target_vocabulary/grammar 파싱}, questions: [list_questions 형태, test_id로 필터·id 오름차순] }`.
@@ -4316,6 +4371,8 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
   선택 학생(`student_wrong_note`일 때), `original`, `json_file` 또는 `json_text`를 받아 원본+JSON 한 세트로 저장한다.
 - `GET /problem-generator/wiki/api/exam-materials`: `school`, `grade`, `year`, `semester`, `exam`이 모두 같은 세트만 조회한다.
 - `GET /problem-generator/wiki/api/exam-materials/{id}/original`: 원본을 inline으로 연다.
+- `DELETE /problem-generator/wiki/api/final-deliverables/{id}` (2026-11-24): FINAL·직보 완성본 1건 삭제 → 204, 없으면 404. 행을 지운다(되돌릴 수 없음, 기출·학교 프린트 삭제와 같은 정책). 권한은 다른 Wiki 삭제와 같이 로그인 + 현재 workspace. 내신 Wiki FINAL 작업 화면의 완성본 목록에 「삭제」 단추(확인창)가 있다. MCP 도구는 없다.
+- `GET /problem-generator/wiki/api/material-contexts` (2026-11-23): 이 작업공간에 자료가 있는 시험 Context 목록 `[{school, grade, year, semester, exam, past_exam, exam_analysis, school_print, ai_work_log, final, weekly, updated_at}]`(학교·학년 순, 연도 최신 순). `exam_material_sets`(core_type=school_print)·`final_deliverables`·보이는 `weekly_exam_sets`를 합친다. 학습지 자료실 「내신위키 자료」 탭과 제작 공장 자료 고르기가 쓴다.
 - `GET /problem-generator/wiki/api/exam-materials/{id}/json`: canonical JSON을 연다.
 - `POST /problem-generator/wiki/api/students/wrong-restore` (JSON): 오답 사진 AI 복원. 브라우저 OCR(tesseract.js/pdfjs-dist)로 1차 추출한 `pages[{filename, ocrText}]`와 선택 학생 정보를 받아 school-print reconstruct와 동일한 멀티모달 패턴(ai_router, 이미지 있으면 image_data_url 포함)로 **원래 시험 문제 구조**를 복원한 편집 가능 `html`과 `canonicalJson`을 반환한다. 응답은 `reviewMarkCount`/`reviewMarkText`(판독 불확실 표시 개수·안내)와 실제 `provider`/`model`을 포함한다. AI는 새 문제를 만들지 않으며 지문·발문·보기·선택지·밑줄·빈칸을 그대로 복원하고, 불확실 부분은 `<mark class="review-required">검토 필요</mark>`로 남긴다. 이 엔드포인트는 저장하지 않는다(순수 변환). 누적 저장은 승인 후 기존 계약(`POST /exam-materials` `core_type=student_wrong_note` 원본+JSON, `POST /students/{student_id}/wrong-notes` 누적)으로만 수행한다.
 - `GET /problem-generator/wiki/api/students/{student_id}/wrong-materials`: 학생별 보관 원본 조회(읽기 전용, 신규 DDL 없음). 오답 사진 AI 복원 승인 저장분이 `exam_material_sets`(`core_type=student_wrong_note`, 사진별 1행)로 보관된 것을 `{id, title, original_name, original_type, created_at}` 목록으로 반환한다. blob 응답은 없고, 원본 열기는 기존 `GET /exam-materials/{id}/original` 계약을 그대로 쓰는다.
@@ -4531,6 +4588,7 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 - `POST /problem-generator/wiki/api/exam-materials/{id}/reprocess-body`(admin 전용): `body_text` 저장 계약 이전에 등록된 legacy PAST_EXAM row의 `original_blob`을 현재 업로드와 동일한 extraction(`_extract_uploaded_body` + `_sanitize_exam_html`, HTML 최소구조 검증 포함)으로 다시 처리해 `body_text`/`body_format` 두 컬럼만 in-place UPDATE한다. id·`original_blob`·메타데이터는 불변. 실패 시 기존 body를 훼손하지 않는다. 응답 `{id, material_type, body_format, body_chars, has_body}`.
 - IMAGE PAST_EXAM(JPG/JPEG/PNG)도 동일 endpoint에서 처리한다. 원본 magic bytes(JPEG/PNG 구분 검증, 10MB 상한)로 data URL을 만들어 기존 `ai_router.generate_multimodal` 1회 호출로 구조화 HTML(문항/발문/선택지/보기/밑줄/빈칸/서답형 조건·배점, `[판독 필요]` 표시)을 추출한 뒤 동일 `_sanitize_exam_html`로 저장한다(`body_format=html`). 업로드 시점에는 동기 vision을 하지 않고 원본만 안전 저장한다(timeout/latency/비용/실패 처리상 명시적 admin reprocess 방식). frontend/backend 모두 JPG/JPEG/PNG 허용이 이미 일치하므로 계약 변경 없음.
 - `GET /problem-generator/wiki/api/workspaces/final/context`와 MCP `get_final_context`는 `past_exams`·`exam_analyses`·`ai_work_logs`에 material_type, exam_year, original_api_path, body_api_path, has_body, body_format, uploaded_by/uploaded_at, provenance를 반환하고, 각 항목에 `body_included`/`body_truncated`/`body_length`(원문 전체)/`body_chars`(실린 길이)를 붙인다. 본문은 항목당 `_CONTEXT_BODY_MAX_CHARS`(200,000자), `past_exams`+`ai_work_logs` 합산 `_CONTEXT_BODY_TOTAL_BUDGET`(600,000자)로 제한하며, 저장 순서(year DESC, id DESC → past_exams 다음 ai_work_logs)대로 deterministic 하게 배분한다. 응답 최상위 `context_budget`에 `body_char_limit_per_item`/`body_char_budget_total`/`body_chars_used`/`truncated_items`/`omitted_items`를 담아 budget 때문에 잘리거나 빠진 자료를 명시한다(silent omission 금지). 원본 BLOB 전체는 Context에 넣지 않는다.
+- (2026-11-23) MCP `get_material_pages(material_id, start_page=1, page_count=4)` (읽기 전용): Context가 `original_api_path`만 준 PDF·이미지 원본(기출·학교 프린트 등 `exam_material_sets`)을 쪽 그림(JPEG, 긴 쪽 1600px)과 쪽 글로 돌려준다. 결과 첫 블록은 JSON 글 `{id, title, material_type, core_type, school, grade, year, semester, exam, original_name, kind(pdf·image·text), total_pages, first_page, last_page, next_start_page, pages[{page, text}]}`, 뒤에 쪽 그림 블록. 한 번에 4쪽까지, `next_start_page`가 있으면 이어서 부른다. HTML·MD·TXT는 글만(`text`), HWP 등은 오류. 렌더링은 pypdfium2(Apache-2.0/BSD-3)·Pillow. 로그인한 사용자의 작업공간 자료만 읽는다. MCP 서버 버전 10.
 - JPG/JPEG/PNG와 PDF는 기존 원본 endpoint에서 inline 확인할 수 있고, 사용자 HTML은 script 실행 방지를 위해 attachment 다운로드로만 제공한다.
 
 
@@ -4551,14 +4609,19 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 
 
 ## Weekly Exam private workflow
-- `POST /problem-generator/wiki/api/weekly-exams/draft`: signed operator only; effective state DRAFT.
+- **2026-12-02 전체 모음**: `POST …/weekly-exams/draft`에 `materialScope=round|collection`(기본 round), `paperLayout=separate|combined`(기본 separate)를 추가한다. 회차별 자료는 `round>=1`, `questionCount=1~200`, 문제지와 정답해설 필수다. 전체 모음은 `materialScope=collection, round=0, setType=STD, questionCount=1~10000`이다. separate는 두 파일, combined는 `studentPaper` 한 파일만 받고 `answerExplanation`은 비운다. `roundLabel`은 모음 이름(생략 시 전체 모음)이다. 같은 Context에서 서로 다른 `roundLabel`의 전체 모음을 여러 개 등록할 수 있다. 같은 이름(앞뒤 공백 제거, 빈 이름은 전체 모음)은 409와 이름 변경/파일 교체 안내를 반환한다. round=0의 내부 version은 기존 unique index 호환을 위해 전 모음에 걸쳐 증가하고 화면의 버전 그룹·삭제 범위는 모음 이름으로 구분한다. 같은 모음의 재업로드는 기존 자료별 교체 API를 쓴다. 응답에 `material_scope`·`paper_layout`을 추가한다. 전체 모음은 운영자 목록에서 별도 표시하고 다음 회차 Context·공개 회차 metadata·LIVE 알림에서 제외한다. 기존 회차·파일은 변경하지 않는다.
+- **원본 형식 확장**: 문제지·정답해설 등록/교체는 HTML/HTM, PDF, HWP, HWPX, DOC, DOCX를 파일당 30MB까지 받는다. HTML은 기존 canonical 저장, 나머지는 `data:<mime>;base64,<original bytes>`로 보관한다. MIME은 PDF=`application/pdf`, HWP=`application/x-hwp`, HWPX=`application/hwp+zip`, DOC=`application/msword`, DOCX=`application/vnd.openxmlformats-officedocument.wordprocessingml.document`다. 확장자·envelope 일치, 크기·base64·PDF/OLE/문서 ZIP 구조를 검증한다. 보기/다운로드는 원본 bytes·MIME·확장자를 유지한다. PDF·HTML은 inline, 한글·워드는 attachment로 내려받아 해당 프로그램에서 연다. 합본의 정답해설 URL은 404이며 교체는 student-paper로 한다. 검수 MD 선택·권한·교체 시 버전 보존 정책은 유지한다.
+- **2026-11-22 승인 단계 제거 — 올리면 바로 보임**: 주간 실전 모의고사는 등록(`POST …/weekly-exams/draft`, MCP `register_weekly_exam_draft`)하면 승인·반려·수정요청·확정 없이 곧바로 완성본으로 보인다. 저장 값(`legacy_status`)은 예전처럼 `REVIEW`이고(그래서 삭제·제자리 교체 규칙은 그대로), 응답의 `status`는 표시용으로 `FINAL`이다(예전에 반려된 `REJECTED`만 `DRAFT`). 다음 회차 Context(`weekly_exam_finals`)·`public-metadata`·`/api/live-update-metadata`는 `REJECTED`를 뺀 모든 상태(REVIEW·CHANGES_REQUESTED·APPROVED·FINAL·PUBLISHED)를 포함한다 — 예전에 REVIEW로 남아 있던 자료도 함께 보인다. 상태 값·테이블·`transition` API는 지우지 않았고 화면은 더 이상 쓰지 않는다. MCP의 `confirm_token` 사용자 확인 절차는 그대로다. 내신 Wiki의 "주간 실전 모의고사 · 회차별 자료" 칸은 같은 시험 Context의 `GET /api/final-deliverables?kind=final` 완성본 파일도 함께 보여 준다(HTML이 있으면 `/html`, 원본이 있으면 `/original`).
+- `POST /problem-generator/wiki/api/weekly-exams/draft`: signed operator only; 등록 즉시 보임(표시 상태 FINAL, 저장 값 REVIEW).
+- (2026-11-24) 회차 이름: 요청에 선택 값 `roundLabel`(최대 30자, 예 「1-7회」「예상 3회」)을 받아 `round_label`로 저장한다. 응답(목록·등록)에 `round_label`과 `round_name`(이름이 있으면 그것, 없으면 「{round}회」)을 싣고, 문제지·정답해설 다운로드 파일 이름에도 `round_name`을 쓴다. 정렬·중복 확인·다음 회차 계산은 지금처럼 숫자 `round`로 한다. 화면 「시험 자료 등록」의 회차 칸은 글 입력: 숫자(「3」「3회」)면 그 회차, 그 밖의 글이면 이름으로 쓰고 `round`는 다음 회차. `public-metadata`에는 싣지 않는다(공개 항목 고정). MCP `register_weekly_exam_draft`는 바꾸지 않았다(이름 없이 「N회」).
 - `GET /problem-generator/wiki/api/weekly-exams`: current signed workspace only.
 - artifact/context-snapshot URLs: signed operator workspace only; HTML download endpoint included (operator only, no public exposure).
 - `POST .../{id}/transition`: `finalize|reopen` only.
+- **2026-12-02 삭제 UI**: 주간 실전 허브의 회차·전체 모음 및 `final_deliverables` 파일에 개별/선택 일괄 삭제를 연결한다. 기존 DELETE API와 권한·영구 삭제 정책은 유지한다. 회차 선택 시 해당 회차·세트의 모든 버전을 요청하며 회차 전체 선택에서 전체 모음은 제외한다. 확인창 취소 시 요청하지 않고, 부분 실패 시 성공한 항목만 목록에서 제거한다. Workspace/시험 Context 변경 시 후속 요청을 중단한다.
 - `DELETE .../{id}`: signed operator only; effective DRAFT(REVIEW/CHANGES_REQUESTED/REJECTED)만 삭제, FINAL 계열은 409 거부. 자식 audit 행을 먼저 지우는 단일 트랜잭션.
 - `PUT .../{id}/artifacts`: signed operator only; DRAFT 한정 파일별 교체(문제지·정답해설·출제근거 중 제공된 것만 교체, 나머지 유지, identity·회차·세트·status·version 유지, filename/hash 재계산, sourceMaterialIds 지정 시 기존 `_source_refs` 검증 재사용, 교체 파일 0건이면 400). 교체 후 보기·다운로드는 `Cache-Control: no-store`라 즉시 새 파일이 보인다.
-- `GET .../public-metadata`: FINAL public-safe projection only. Bodies, identifiers, source IDs, hashes, snapshot and locators are excluded.
-- `PATCH .../{id}/metadata`: signed workspace ADMIN only. `round`·`setType`(40|70|40A|40B)만 수정하고 artifact 본문·status·version은 유지한다. `setType`이 문항 수의 source of truth다: 70은 `question_count=70`, 40·40A·40B는 40으로 정규화하며, `questionCount` 입력이 정규화 값과 어긋나면 400, 수정 결과가 동일 identity·회차·세트·version의 기존 행과 겹치면 409. 수정은 `METADATA_UPDATED` audit 행으로 기록한다.
+- `GET .../public-metadata`: 등록된 자료(REJECTED 제외)의 public-safe projection only. Bodies, identifiers, source IDs, hashes, snapshot and locators are excluded.
+- `PATCH .../{id}/metadata`: signed workspace ADMIN only. `round`·`roundLabel`(2026-11-24, 회차 이름)·`setType`(STD|40|70|40A|40B)·`questionCount`(1~200)만 수정하고 artifact 본문·status·version은 유지한다. 2026-11-23부터 40/70 구분이 없어 `questionCount`는 세트 유형과 상관없이 지정한 값을 그대로 저장한다(예: 45문항). 지정하지 않은 값은 기존 값을 유지하고, 셋 다 비면 400, 수정 결과가 동일 identity·회차·세트·version의 기존 행과 겹치면 409. 수정은 `METADATA_UPDATED` audit 행으로 기록한다.
 Legacy REVIEW/CHANGES_REQUESTED/REJECTED is read as DRAFT; APPROVED/FINAL/PUBLISHED is read as FINAL without destructive migration.
 
 
@@ -4706,18 +4769,21 @@ ANSWERABLE/PARTIAL/UNKNOWN/CONFLICT)로 ADMIN preview 수준.
 
 ### EASY 자동수집 — 기관 사이트 직접 받기(MCP, 유료 수집 API 대체) (2026-11-10, 마이그레이션 없음)
 
-CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 일 100회), 관리자가 기관 사이트에 **직접 로그인**해 내려받은 거래를 MCP로 연결한 AI가 행으로 정리해 저장하는 경로를 둔다. 저장은 위 절과 같은 수집 경로(원본 보존 → 원본 키 중복 방지 → 장부 fingerprint 중복 제외 → 중앙 장부 저장 → 자동분류 → 예외 검토)를 그대로 쓴다. 상세 설계·기관 목록: [docs/easy/auto-collection/11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md).
+CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 일 100회), 원장 또는 관리자가 기관 사이트에 **직접 로그인**해 내려받은 거래를 MCP로 연결한 AI가 행으로 정리해 저장하는 경로를 둔다. 저장은 위 절과 같은 수집 경로(원본 보존 → 원본 키 중복 방지 → 장부 fingerprint 중복 제외 → 중앙 장부 저장 → 자동분류 → 예외 검토)를 그대로 쓴다. 상세 설계·기관 목록: [docs/easy/auto-collection/11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md).
 
-- `GET /api/admin/easy/collections/sites` (ADMIN) — 은행 18·카드사 9·홈택스·여신금융협회 카드매출 공식 주소, 결제선생 매니저(링크만 — `datasets` 빈 배열, 저장 불가, 2026-11-10 추가)(`url`, 기업용 `businessUrl`), 저장 가능한 자료(`datasets`: `BANK_ACCOUNT`|`CARD_PURCHASE`|`CARD_SALES`), 사이트 주의(`note`), 범주별 내려받기 순서(`steps`), 안전 규칙(`safetyRules`), 활성 사업체(`businesses[{businessId,name}]`)를 준다. `/easy/connections` 화면의 "기관 사이트에서 직접 받기 (MCP)" 표가 이 응답을 쓴다.
+- `GET /api/admin/easy/collections/sites` (ADMIN) — 은행 18·카드사 9·홈택스·여신금융협회 카드매출 공식 주소(결제선생은 2026-11-23에 이 목록에서 뺐다 — 자동수집 대상 아님, 바로가기는 `/admin/hub`)(`url`, 기업용 `businessUrl`), 저장 가능한 자료(`datasets`: `BANK_ACCOUNT`|`CARD_PURCHASE`|`CARD_SALES`), 사이트 주의(`note`), 범주별 내려받기 순서(`steps`), 안전 규칙(`safetyRules`), 활성 사업체(`businesses[{businessId,name}]`)를 준다. `/easy/connections` 화면의 "기관 사이트에서 직접 받기 (MCP)" 표가 이 응답을 쓴다.
+- `GET /api/admin/easy/collections/freshness?businessId=` (ADMIN, 2026-11-23) — 매일 자료 수집 점검(반자동). 읽기만 한다. 자료 종류 3줄(`BANK_ACCOUNT` 은행 입출금 · `CARD_PURCHASE` 카드 사용 · `CARD_SALES` 카드 매출)마다 `{dataset, label, status(DONE_TODAY|DUE|LATE|NEVER), statusText, collectedOn(마지막으로 넣은 한국 날짜), latestTxnDate(들어온 마지막 거래일), daysSince, siteName, siteUrl, suggestFrom, suggestTo, prompt}`. 직접 로그인 수집(`MCP_SITE`)으로 들어온 연결만 본다. `LATE`는 3일 이상 밀림, `NEVER`는 처음(최근 30일을 권함). `prompt`는 원장이 로그인한 뒤 Claude에게 붙여 넣는 요청 문구다. 화면: `/admin/hub` "오늘 자료 수집". 코드: `EasyCollectionFreshnessService`.
+- MCP `easy_collection_sites` 응답에 `collectionStatus[{businessId, rows}]`(위와 같은 행)와 `collectionStatusGuide`가 붙는다(2026-11-23). "어제 자료 수집해 줘"라고 하면 Claude가 밀린 자료·기간을 바로 안다.
 - MCP `easy_collection_sites` — 위와 같은 내용. 인자 없음.
 - MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
   - 행 수와 금액 합계(입출금을 상계하지 않은 합)가 `expectedCount`·`expectedTotal`(사이트 표시값)과 다르면, 날짜가 `from~to`(최대 1년) 밖이면, 사이트가 다루지 않는 dataset이면 **아무것도 저장하지 않고** `{saved:false, reason}`을 돌려준다. rows는 1~2,000행, 알 수 없는 행 칸(예: password)은 400.
   - `accountRef`는 불투명 참조(40자, 6자리 이상 연속 숫자 금지). 적요·거래처의 6자리 이상 숫자는 끝 4자리만 남긴다.
   - 연결 라벨 `MS_`+해시(사이트·자료·accountRef)로 원본 키 범위를 나눈다. `balance` 또는 `approvalNo`가 있으면 외부 ID로 같은 날 같은 금액 거래를 구분하고, 없으면 기존 tuple+순번 규칙을 쓴다.
   - 통장 행은 CODEF 경로와 같은 은행 판정(`primary_disposition`: 카드대금·카드정산·대출·지원금 등)을 붙인다. 카드 정산입금은 매출로, 카드대금 출금은 비용으로 다시 잡지 않는다.
+  - 자동 개설 학원의 여신금융협회 일반 카드매출은 기존 매핑·규칙·해당 학원 거래 이력으로 분류되지 않았을 때 수강료 계정으로 분류한다. 판단이 필요한 거래는 검토 대상으로 장부에 남긴다.
   - 카드 취소(사용 IN·매출 OUT)는 `approvalNo`+`cancelOfDate`(원승인일)가 있으면 원거래와 연결된 역분개 행, 없으면 검토 메모를 단 일반 행으로 저장한다.
   - 같은 `idempotencyKey` 재전송은 이전 run을 그대로 돌려주고, 같은 키에 내용이 다르면 거절한다. 같은 자료를 새 키로 다시 보내면 원본 키 중복으로 장부에 다시 들어가지 않는다. 응답 run의 `adapterCode`는 `MCP_SITE`.
-- 두 도구는 새 동의 항목 `easy-collect:write`와 ADMIN을 모두 요구한다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
+- 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
 
 ### F2R 출결부 — /api/admin/easy/attendance (V1106)
 
@@ -4914,7 +4980,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 ## TESTPREP 접근 정책 (`/testprep`)
 
 - `GET /testprep`: **비회원 공개** 첫 페이지(서비스 소개). 로그인 화면으로 자동 이동하지 않는다.
-- `GET /testprep/{practice,vocab,guide,run,review,scores,learning}`: STUDENT/TUTOR/ADMIN 전용 SSR. 비회원 브라우저 요청은 `302 /testprep?login=required&returnUrl=<원래 경로>`로 보내 첫 페이지에서 로그인 안내를 띄운다.
+- `GET /testprep/{practice,vocab,guide,run,review,scores,learning,sat,toeic}`: STUDENT/TUTOR/ADMIN 전용 SSR. 비회원 브라우저 요청은 `302 /testprep?login=required&returnUrl=<원래 경로>`로 보내 첫 페이지에서 로그인 안내를 띄운다.
 - `GET /testprep/guide`: 영역별 문제 유형과 TestPrep 채점 기준 안내(정적 화면, DB 조회 없음). 설명문은 TestPrep 자체 작성 문장이며 ETS 채점표 원문을 싣지 않는다.
 - `/api/testprep/**`(시험 목록·응시·답안·제출·성적·오답·학습 이력): 인증 필수, 비회원은 `401`. 화면 숨김과 무관하게 서버가 검증한다.
 - 로그인: 기존 네이버 로그인(`/oauth2/authorization/naver`) 재사용. 클릭 시 `oauth_return_url` 쿠키(내부 `/testprep` 경로만)를 저장해 로그인 후 이용하려던 화면으로 복귀한다. 네이버 자기가입 회원의 role은 STUDENT라 TESTPREP을 이용할 수 있다.
@@ -4927,14 +4993,32 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - 제출·복습·이력 응답 추가 필드(기존 필드 유지):
   - `sections[].scaled`: SAT 영역 추정 점수 200~800(`200 + round(정답비율×60)×10`). SAT이 아니면 `null`. SAT은 `band`/`overallBand`가 `null`.
   - `Scorecard.kind`, `Scorecard.totalScaled`, `ReviewView.totalScaled`, `AttemptSummary.totalScaled`: SAT 합계 400~1600(영역 점수가 없으면 `null`).
+  - 오답만 다시 풀기(응시 시작 때 `questionIds`를 보낸 부분 응시)는 SAT도 추정 점수를 내지 않는다(TOEIC과 같다): `sections[].scaled`·`scaleMax`, `totalScaled`·`totalMax`가 모두 `null`이고 `correct`·`autoCount`·`accuracy`만 채운다.
+  - `AttemptSummary.correctCount`, `AttemptSummary.autoCount`(`GET /api/testprep/attempts`, 모든 종류): 영역별 맞힌 문항 수·자동 채점 문항 수의 합계. 제출 전(채점 기록 없음)에는 `null`. 내 점수 화면이 SAT 부분 응시에 `3 / 3 correct`로 쓴다(필드 추가, 기존 필드는 그대로).
   - `bandDisclaimer`: SAT은 `F2R internal score estimate — not an official College Board SAT score.`, 그 밖은 기존 ETS 문구.
   - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
 
+### TOEIC 연습 (`/testprep/toeic`) — 설계 [docs/design/testprep-toeic.md](design/testprep-toeic.md)
+
+- `GET /testprep/toeic`(세트 목록): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API·새 시험 화면은 없고 기존 `/api/testprep/**`를 `kind=TOEIC`으로, 시험 화면은 기존 `/testprep/run`을 쓴다.
+- `GET /api/testprep/exams?kind=TOEIC`: TOEIC 세트 목록(`TP-TOEIC-FULL-01`, `TP-TOEIC-RC-01`, `TP-TOEIC-RC-02`).
+- TOEIC 문항: `section` = `LISTENING`/`READING`, `taskType` = `TOEIC_P2`~`TOEIC_P7`, `orderNo` = 실제 TOEIC 문항 번호(7~200). 듣기는 `audioMode='TTS'`(화면이 `bodyText` 대본을 브라우저 음성으로 읽음), Part 2는 `choices`가 빈 문자열 3개(응답은 대본에만 있음). `koHelpJson`은 `null`, 해설은 `explanation`(한국어).
+  - 응답 모양은 그대로이고 화면이 `bodyText`를 읽는 방식만 더했다(2026-11-22): `taskType`에 `TOEIC_P1`(사진 묘사, `orderNo` 1~6, `choices` 빈 문자열 4개)을 쓸 수 있다. `bodyText`의 `[[show]]` 줄 뒤는 듣기 문항에서도 화면에 보여 주고 앞만 읽는다. `|`로 시작하는 줄은 표, `[[img:/testprep/img/<파일>.svg|webp|png]]` 한 줄은 그림(정적 파일 `GET /testprep/img/**`, `/testprep/**` 규칙대로 로그인 필요). 이웃한 문항의 `bodyText`가 완전히 같으면 응시·복습 화면이 한 묶음으로 보여 준다(iBT 포함). TOEIC 듣기는 화면에서 묶음당 한 번만 재생한다(브라우저 `sessionStorage`, 서버 기록 없음).
+- 제출·복습·이력 응답(기존 필드 그대로):
+  - `sections[].scaled`: TOEIC 영역 추정 점수 5~495(`5 + round(정답비율×98)×5`), `sections[].scaleMax` = 495. `band`/`overallBand`는 `null`.
+  - `totalScaled` / `totalMax`: 영역 합계와 만점(1회분 990, 독해 세트 495).
+  - `sections[]` 순서: 듣기(`LISTENING`) → 읽기(`READING`).
+  - 오답만 다시 풀기(응시 시작 때 `questionIds`를 보낸 부분 응시)는 추정 점수를 내지 않는다: `sections[].scaled`·`scaleMax`, `totalScaled`·`totalMax`가 모두 `null`이고 `correct`·`autoCount`·`accuracy`만 채운다.
+- `GET /api/testprep/learning`의 `wrongItems[].orderNo`: 문항 번호(`tp_questions.order_no`). 내 학습 화면은 TOEIC 문항에만 `No. 131`처럼 붙인다. 모든 종류의 오답에 값이 들어간다(필드 추가, 기존 필드는 그대로).
+  - `bandDisclaimer`: `F2R internal score estimate — not an official ETS TOEIC score.`
+- `tp_exams.time_limit_sec`: 1회분 7200초, 독해 세트 4500초. 시간이 끝나면 화면이 자동 제출한다(기존 iBT 화면 동작).
+
 ### 내신 실전 연습 (`/naesintest`) — 설계 [docs/design/naesintest.md](design/naesintest.md)
 
 - `GET /naesintest`: 공개. 학교 고르기(압구정중2·신구중2·압구정중1, 학교별 올라온 회차 수)와 서비스 안내(특징·이용 방법·화면 미리보기·이용 대상·자주 묻는 질문). `?login=required&returnUrl=/naesintest…`이면 로그인 안내를 띄운다.
-- `GET /naesintest/school/{slug}`: 공개. 학교별 회차 목록(서버 렌더, 시험 코드 앞부분으로 고름: `apgujeong-m2`=`TP-NAESIN-APM2-`, `singu-m2`=`TP-NAESIN-SGM2-`, `apgujeong-m1`=`TP-NAESIN-APM1-`). 회차가 없으면 준비 중 안내, 없는 학교는 404.
+- `GET /naesintest/school/{slug}`: 공개. 학교별 회차 목록(서버 렌더, 시험 코드 앞부분으로 고름: `apgujeong-m2`=`TP-NAESIN-APM2-`, `singu-m2`=`TP-NAESIN-SGM2-`, `apgujeong-m1`=`TP-NAESIN-APM1-`, `deokmyeong-m2`=`TP-NAESIN-DMM2-`(2026-11-23 추가, Lesson 5~7)). 회차가 없으면 준비 중 안내, 없는 학교는 404.
+- 타과목 디지털 모의고사(시험 코드 머리 `TP-NAESIN-KOR-`/`MATH-`/`SOC-`/`SCI-`)는 로그인한 회원 누구나 전 회차를 풀고, 그림 폴더 이름이 `kor-`/`math-`/`soc-`/`sci-`로 시작하는 문항 그림도 회차와 상관없이 본다(2026-11-22).
 - 이용 범위: 로그인 일반 회원은 학교마다 1회(시험 코드 끝 `-R01`)만, 관리자(ADMIN)와 압구정에듀홀릭 재원생은 전 회차. 재원생 = 출결 학생부(`easy_students`) 재원(ENROLLED) 학생과 회원 이름이 같거나 회원 휴대전화가 학생·학부모 번호와 같은 회원. `POST /api/testprep/attempts`로 그 밖의 내신 회차를 시작하면 `403`, 2회부터의 문항 그림(`/naesin/{세트}/rNN/…`, NN≠01)도 `403`.
 - `GET /api/naesintest/access`: 로그인 필요. `{full: boolean, message}` — full=false면 1회만.
 - `GET /naesintest/run?attempt={id}`(시험 화면), `GET /naesintest/review?attempt={id}`(채점·복습 화면): STUDENT/TUTOR/ADMIN. 비회원 브라우저 요청은 `302 /naesintest?login=required&returnUrl=…`.
@@ -4947,12 +5031,28 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - `items[].points`(복습): 문항 배점 또는 `null`.
   - `bandDisclaimer`: 내신은 `F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.`
 
+### 예비고1 디지털 수능 영어 모의고사 (`/naesintest/pre-high`)
+
+- `GET /naesintest/pre-high`는 공개 1~7부 선택 화면을 반환한다. `part=1`은 기출·어휘 회차, `part=2`는 실전 독해 회차, `part=3`은 어법 단원·마무리 종합 목록, `part=4`는 수능 대비 어휘 50회 목록을 표시한다. `GET /naesintest/pre-high/{round}`는 로그인한 STUDENT/TUTOR/ADMIN이 연다.
+- `POST /api/naesintest/pre-high/{round}`에는 같은 출처의 `{action, attempt?, number?, choice?}`를 보낸다. `start`는 해당 브라우저 세션에서 회차를 시작하거나 기존 진행 상태를 되돌려 준다. `read-answer`, `reading-done`, `words-start`, `word-answer`, `state`, `restart`는 서버가 반환한 응시 ID가 필요하다.
+- 독해 제한은 총 540초이며 어휘는 각 문항마다 새로 5초를 부여한다. 진행 중 `remainingMillis`는 현재 영역 또는 어휘 문항에서 남은 시간이다. `elapsedMillis`는 끝난 독해와 어휘 문항의 실제 풀이 시간을 합산하며, 어휘 시작 전 대기 시간은 제외한다. `REVIEW` 상태에서만 정답과 해설을 반환한다. 응시나 결과는 브라우저 세션에 귀속된다. 독해 결과의 선택 필드 `marks`는 `part`(`question` 또는 `passage`), `kind`(`evidence` 또는 `answer`), 이미지의 가로·세로를 10,000으로 나눈 좌표 `x, y, width, height`를 담는다.
+- `GET /api/naesintest/pre-high/{round}/image/{number}/{part}`는 응시 중인 사용자에게 독해 문항(`question`) 또는 공통 지문(`passage`) WebP를 반환한다.
+- `GET /api/admin/pre-high-english/{series}/{round}/{kind}/{number}.pdf`는 관리자용 단일 문항 문제지를 `application/pdf` 첨부로 반환한다. `series`는 1부 `rounds`, 2부 `part2`, 5부 `part5` 또는 6부 `part6`이고, `kind`는 `reading` 또는 `vocabulary`다. 2부·6부 독해 번호는 18~45다. 독해의 공통 지문은 PDF 첫 페이지에 포함된다.
+- **2부 고1 실전 독해 모의고사(22회)**: `GET /naesintest/pre-high/part2/{round}`(로그인, 응시 화면), `POST /api/naesintest/pre-high/part2/{round}`(1부와 같은 action), `GET /api/naesintest/pre-high/part2/{round}/image/{number}/{part}`(응시 중 문항·공통 지문 WebP), `GET /api/admin/pre-high-english/part2/{round}/paper.pdf`(**ADMIN 전용**, 전체 문제지 PDF 내려받기, `Content-Disposition: attachment`, 그 밖에는 403). 독해 18~45번 28문항 2700초, 이어서 어휘 50문항(문항당 5초). `number`는 1~28(화면은 18~45로 표시). 자료는 웹 루트 밖 classpath `prehigh-part2/rNN/`(round.json·문항 그림·paper.pdf)에서 읽는다. 2부 결과의 `marks`는 공통 지문(`passage`)에도 `answer`(밑줄 낱말 정답 표시)를 둘 수 있다.
+- **6부 고2 실전 독해 모의고사(20회)**: 2부와 같은 계약에 `part2`만 `part6`으로 바꾼다. `GET /naesintest/pre-high?part=6`(공개 회차 목록), `GET /naesintest/pre-high/part6/{round}`(로그인, 응시 화면), `POST /api/naesintest/pre-high/part6/{round}`(같은 action), `GET /api/naesintest/pre-high/part6/{round}/image/{number}/{part}`, `GET /api/admin/pre-high-english/part6/{round}/paper.pdf`(**ADMIN 전용**, 그 밖에는 403). 독해 18~45번 28문항 2700초 + 어휘 50문항(문항당 5초), `number`는 1~28. 실리지 않은 회차는 404. 자료는 classpath `prehigh-part6/rNN/`에서 읽고, 응시 상태는 2부와 따로(세션 키 `pre-high-6:`) 둔다. 새 표·마이그레이션은 없다.
+- `POST /api/admin/pre-high-english/rounds`는 ADMIN 전용이며 같은 출처의 JSON(최대 32 MiB)을 받아 35회 자료 전체를 검증한 후 한 번에 등록한다. 기존 25회 묶음도 읽을 수 있다. 웹 루트 밖의 `app.pre-high-english.dir`에 저장한다. 기본 저장 경로는 실행 계정 홈의 `pre-high-english`다.
+- `GET /naesintest/pre-high/grammar/{exam}`는 로그인한 학생·강사·관리자가 여는 20문항 시험이다. `{exam}`은 단원과 부를 잇는 `1-1`~`10-2` 또는 마무리 종합 `final-1`~`final-10`이다. 기존 단원 숫자 경로는 해당 단원의 1부로 이동한다.
+- `POST /api/naesintest/pre-high/grammar/{exam}`는 같은 출처에서 `{action, attempt?, number?, choice?}`를 받는다. 동작은 `start`, `state`, `answer`, `restart`다. `start` 외에는 응시 ID가 필요하며 `answer`에는 현재 문항 번호와 1~5의 선택지를 보낸다. 문항당 제한 시간은 20초다. 응시 중에는 현재 문항만 반환한다. 채점 후 정답·해설·최종 답안을 반환하며 `restart`로 다시 응시할 수 있다. 예전 단원 숫자 API는 40문항 응시 세션과의 호환을 위해 유지한다.
+- `GET /api/admin/pre-high-english/grammar/{exam}/questions/{number}/pdf`는 ADMIN 전용이다. 해당 시험의 문항 번호와 발문, 본문, 5개 선택지를 A4 PDF로 내려 준다.
+- **4부 고1 수능 대비 어휘 모의고사(50회)**. `GET /naesintest/pre-high/part4/{round}`는 로그인 후 1~50회 응시 화면을 표시한다. `POST /api/naesintest/pre-high/part4/{round}`는 같은 출처에서 `{action, attempt?, number?, choice?}`를 받는다. `start`로 시작하거나 이어 풀고, 이후에는 응시 ID와 함께 `answer`, `state`, `restart`를 보낸다. 현재 문항 번호와 1~5의 선택지를 보낸 답만 기한 내에 채점한다. 1~30번은 뜻 고르기 각 5초, 31~50번은 문장 빈칸 각 10초다. 답을 선택하면 즉시 다음 문항으로 넘어간다. 시간 초과 시 미응답으로 기록된다. 응시 중에는 현재 문항만 내려 주며 완료 후에 100점 만점 점수와 정답, 뜻, 완성 문장, 번역을 반환한다.
+- **7부 고2 어휘 모의고사(40회)**. 화면 경로는 `/naesintest/pre-high/part7/{round}`, 응시 API는 `POST /api/naesintest/pre-high/part7/{round}`이다. 1~30번은 각 5초, 31~50번은 각 10초다. `answer`로 답을 고르면 그 자리에서 제출되어 다음 문항이 열린다. 마지막 답을 고르면 채점 결과를 반환한다. 제한시간 안에 답을 고르지 않으면 미응답으로 넘어간다. 완료 후 점수·뜻·완성 문장과 번역이 제공된다. 4부 응시 기록과 별개로 관리한다.
+
 ## 프로그램 공개 첫 화면 + 네이버 로그인 공통 진입 (`program` 패키지)
 
 신규 프로그램은 대표 URL을 비회원에게 공개(200)하고, 기능을 시작할 때 네이버 로그인을 요청한다. 등록은 `program/Program.java` enum 한 곳이다(현재: DesignCraft).
 
-- `GET /auth/naver/start?returnUrl=<내부 경로>`: 공개. `returnUrl`이 **등록된 프로그램 영역**(예: `/designcraft`, `/designcraft/editor`) 또는 **메인 사이트 일반 화면**(2026-11-17, 공용 로그인 창 「네이버 로그인」 버튼 — `/`, `/wiki…`, `/admissions…` 등. `/admin`·`/api`·`/auth`·`/login`·`/oauth2`·`/account`·`/signin`·`/logout`·`/register`·`/error` 아래는 제외)의 내부 경로일 때만 `oauth_return_url` 쿠키(HttpOnly, 5분, SameSite=Lax, 내부 경로만)를 심고 `302 /oauth2/authorization/naver`로 보낸다. 외부 URL·`//`·`\`·`..`·미등록 경로는 쿠키 없이 기존 네이버 로그인으로만 보낸다(기본 복귀 경로 유지). 복귀 URL은 로그인 성공 시 `NaverOAuth2LoginSuccessHandler`가 다시 검증한다.
-- `GET /designcraft`, `GET /designcraft/editor`: **비회원 공개** 소개 화면(200, `Cache-Control: private, no-store`). TUTOR·ADMIN 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다. 
+- `GET /auth/naver/start?returnUrl=<내부 경로>[&role=tutor]`: 공개. `role=tutor`(회원가입 화면 「강사」 탭의 네이버 간편 가입, 2026-11-17)면 `oauth_signup_role=TUTOR` 쿠키(HttpOnly, 5분, SameSite=Lax)를 심고, 없으면 남은 쿠키를 지운다. 성공 처리가 **새 회원을 만들 때만** 이 쿠키를 읽어 TUTOR로 만든다(이미 연결된 회원의 역할은 바꾸지 않음, STUDENT·TUTOR 외 값은 STUDENT). 아이디 강사 가입(`POST /api/users/tutors`)도 공개라 권한 범위가 넓어지지 않는다. `returnUrl`이 **등록된 프로그램 영역**(예: `/designcraft`, `/designcraft/editor`) 또는 **메인 사이트 일반 화면**(2026-11-17, 공용 로그인 창 「네이버 로그인」 버튼 — `/`, `/wiki…`, `/admissions…` 등. `/admin`·`/api`·`/auth`·`/login`·`/oauth2`·`/account`·`/signin`·`/logout`·`/register`·`/error` 아래는 제외)의 내부 경로일 때만 `oauth_return_url` 쿠키(HttpOnly, 5분, SameSite=Lax, 내부 경로만)를 심고 `302 /oauth2/authorization/naver`로 보낸다. 외부 URL·`//`·`\`·`..`·미등록 경로는 쿠키 없이 기존 네이버 로그인으로만 보낸다(기본 복귀 경로 유지). 복귀 URL은 로그인 성공 시 `NaverOAuth2LoginSuccessHandler`가 다시 검증한다.
+- `GET /designcraft`, `GET /designcraft/editor`: TUTOR·ADMIN 로그인 필요. 로그인 시 `/designcraft/editor`는 실제 편집기를 렌더한다(관리자는 모든 화면을 열람한다는 정책). 출판 작업 데이터(`/api/publishing/**`)의 소유자 격리는 이 PR에서 바꾸지 않았다. TUTOR·ADMIN이 아닌 로그인 사용자(STUDENT 등)는 브라우저 기본 403 대신 서비스 안내 화면(상태 403, 본문 안내)을 받는다.
 - `/designcraft/**` 그 외 경로(TUTOR·ADMIN)와 `/api/publishing/**`: 기존대로 인증·인가 필요(완화 없음).
 
 ### 이지장부·Easy 장부 공개 소개 (`program` 패키지, PR 4)
@@ -4979,17 +5079,17 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - **등록 대학이지만 요청한 전형·일정만 없음**(예: 중앙대 수시 — 사설 미러본만 있고 정시 일정은 수시로 쓰지 않음): 같은 첫 문장 뒤에 "다른 전형·일정은 등록되어 있을 수 있으니 …"를 붙인다. 사설 미러본은 공식 원본으로 표시하지 않는다.
 - **합격 가능성 질문**(2026-11): 합격 가능성·합격선은 여전히 판단하지 않는다. 대학을 말하지 않았으면 LLM 없이 "대학과 전형을 알려 주시면 참고할 공식 정보와 유튜브 전문가 해석을 정리해 드립니다"로 안내한다("가능성"만 물어도 해당). 대학을 말했으면 그 대학의 전형 행을 근거로 LLM이 "판단할 수 없다"고 먼저 밝힌 뒤 모집인원·전형방법·수능최저·제출서류를 정리한다(성적 비교·유불리 언급 금지). 공식 근거가 없으면 기존 합격 가능성 안내 문구.
 - **유튜브 전문가 해석**(2026-11): 승인(ACTIVE)된 YOUTUBE 지식 항목 중 질문 키워드와 많이 겹치는 상위 3건(제목·태그 일치 2점, 본문 1점, 2점 미만 제외)을 찾는다. 대부분 2028 대상이라 학년도로 거르지 않고 제목에 "[유튜브 해석 · N학년도 대상]"을 붙인다. 공식 근거가 있으면 시스템 프롬프트에 "공식 자료 아님" 블록으로 넣고, 답변은 공식 정보 뒤 "참고 — 유튜브 전문가 해석(공식 자료 아님)" 단락(숫자 금지)으로만 쓰며, 답변이 유튜브를 언급했을 때만 `sources`에 `kind="유튜브 전문가 해석 (참고, 공식 아님)"`으로 붙는다. 공식 근거가 없어 안내 문구로 끝나는 경우(2028 미발표·자료 없음·제목만)에는 LLM 없이 안내 문구 뒤에 해석 목록(저장된 요지 그대로)과 영상 링크를 붙인다. 답변 수치 사후 검증에는 유튜브 내용을 넣지 않는다.
-- **지난해 입시결과 질문**(2026-11, V1099): 경쟁률·입시결과·입결·충원·등급컷·"N% 컷"·커트라인·작년 결과를 물으면 "지난해 입시결과 질문"으로 본다(질문 속 "2026학년도"는 미지원 학년도로 거절하지 않는다). 대학을 말했고 그 대학의 승인된(ACTIVE, 출처 자료도 ACTIVE) 입시결과가 있으면 전형·모집단위 묶음 최대 8건을 근거로 쓴다(학과·전형을 말했으면 그 단위 우선, 수시/정시 한쪽만 말하면 그 트랙만). 학과를 말했으면 그 학과의 세부모집·전형(예: 연기과 / 연기(여)·연기(남)·통합 정원)이 잘리지 않게 최대 12건까지 쓰고(답변 근거 전체 상한 20 중 나머지는 올해 학과·전형 자료 몫. 올해 원서접수 경쟁률과 지난해 결과가 함께 있으면 학년도마다 최대 8건씩, 2026-11-13), 같은 전형 단위끼리 붙여 둔다(2026-11-10). 없으면 LLM 없이 "{대학}의 2026학년도(지난해) 공식 입시결과(경쟁률·입결·충원)는 아직 수집되지 않아…"로, 대학 없이 물으면 기존 "수집된 공식 자료가 없어" 문구로 안내한다. 권장 이수 과목은 여전히 미수집이다. 출처 문서 제목 괄호에 '반영방법'·'모집단위 기준' 단서가 있으면(예: 2026 결과를 2027학년도 반영방법으로 다시 산출한 표) 근거 내용 맨 앞에 '산출 기준(원문): …'을 붙이고, 답변에 그 문장이 없으면 서버가 끝에 '※ {대학} 지난해 결과의 산출 기준(원문): …'을 덧붙인다(2026-11-11).
+- **지난해 입시결과 질문**(2026-11, V1099): 경쟁률·입시결과·입결·충원·등급컷·"N% 컷"·커트라인·작년 결과를 물으면 "지난해 입시결과 질문"으로 본다(질문 속 "2026학년도"는 미지원 학년도로 거절하지 않는다). 대학을 말했고 그 대학의 승인된(ACTIVE, 출처 자료도 ACTIVE) 입시결과가 있으면 전형·모집단위 묶음 최대 8건을 근거로 쓴다(학과·전형을 말했으면 그 단위 우선, 수시/정시 한쪽만 말하면 그 트랙만). 학과를 말했으면 그 학과의 세부모집·전형(예: 연기과 / 연기(여)·연기(남)·통합 정원)이 잘리지 않게 최대 12건까지 쓰고(답변 근거 전체 상한 20 중 나머지는 올해 학과·전형 자료 몫. 올해 원서접수 경쟁률과 지난해 결과가 함께 있으면 학년도마다 최대 8건씩, 2026-11-13), 같은 전형 단위끼리 붙여 둔다(2026-11-10). 없으면 LLM 없이 "{대학}의 2026학년도(지난해) 공식 입시결과(경쟁률·입결·충원)는 아직 수집되지 않아…"로, 대학 없이 물으면 기존 "수집된 공식 자료가 없어" 문구로 안내한다. 권장과목만 묻는 질문은 미수집으로 먼저 막지 않는다. 2028 공식 지식(권장과목 발표 현황·서울대 전공 연계 과목 안내)을 찾아 근거가 있으면 그 근거로 답하고, 없으면 미발표 안내로 답한다. 권장과목과 경쟁률을 함께 물으면 대학별 권장과목 목록이 없으므로 기존처럼 "수집된 공식 자료가 없어" 문구로 안내한다(2026-11-22). 출처 문서 제목 괄호에 '반영방법'·'모집단위 기준' 단서가 있으면(예: 2026 결과를 2027학년도 반영방법으로 다시 산출한 표) 근거 내용 맨 앞에 '산출 기준(원문): …'을 붙이고, 답변에 그 문장이 없으면 서버가 끝에 '※ {대학} 지난해 결과의 산출 기준(원문): …'을 덧붙인다(2026-11-11).
   - 답변 첫머리에 "아래 수치는 2026학년도(지난해) 결과이며 올해와 다를 수 있습니다."를 밝힌다(LLM이 빠뜨리면 서버가 붙인다). 지표명은 원문 그대로, 서로 다른 지표·대학의 지표를 합치거나 환산하지 않는다. `sources`에 `kind="공식 입시결과 (지난해)"` 출처가 최소 1건 붙는다(원문 파일 URL). 결과 학년도가 상담 학년도와 같은 행(올해 원서접수 최종 경쟁률)은 지난해 안내 대신 "아래 경쟁률은 2027학년도(올해) 원서접수 최종 경쟁률이며, 합격·등록 결과가 아닙니다."를 밝히고 출처 종류는 `"공식 경쟁률 (올해 원서접수)"`다(둘 다 쓰면 두 학년도 함께 안내 하나 — "아래에는 2027학년도(올해) 원서접수 최종 경쟁률(합격·등록 결과 아님)과 2026학년도(지난해) 결과가 함께 있습니다. 수치마다 학년도를 확인해 주세요."; 질문이 작년/올해 한쪽만 가리키면 다른 학년도 근거는 빼고 검색, 2026-11). 입학처 원문이 아닌 입시결과(대행사·대학어디가·사설·언론)는 출처 종류에 그 이름을 붙이고(예: `"경쟁률 (올해 원서접수, 유웨이 경쟁률 서비스)"`, `"입시결과 (지난해, 대학어디가)"`) 답변에서 입학처 공식 자료라고 부르지 않으며, 사설 추정치를 쓰면 "아래 일부 수치는 대학이 공개한 결과가 아니라 사설 기관의 추정치입니다."를 앞에 붙인다(2026-11-13). 답변 수치 사후 검증에는 입시결과 숫자도 근거로 포함된다. 사후 검증은 천 단위 쉼표를 뗀 숫자로 비교한다(근거 "3558명"과 답변 "3,558명"은 같은 수). '지원자 수'·'지원자 몇'·'지원 인원' 질문도 지난해 입시결과 질문으로 본다('지원자격'은 아님).
   - **수시 수능최저 원문 근거**(2026-11-10): 질문에 '최저'와 대학이 있으면 그 대학의 승인(ACTIVE)된 수능최저 규칙(`admissions_susi_minimums`, 출처 자료도 ACTIVE·같은 학년도)을 원문 문장(`raw_text`)·응시 조건 원문·요강 근거 쪽과 함께 근거로 넣는다(`refId=susimin:{id}`, 최대 8개). 세부 전형명(예: '학교추천', '추천형')이 질문에 있으면 그 규칙만 쓰고, '학생부종합'처럼 큰 분류만 맞는 것으로는 고르지 않는다. 최저 없는 전형은 '수능최저학력기준 없음', 확인 필요 규칙은 사유와 '충족 여부를 판정하지 않음'을 함께 적는다.
   - **합격 가능성 + 성적**: 대학을 말한 가능성 질문에 성적(등급 1~9, 백분위 0~100)이 있으면 서버가 같은 체계의 지난해 지표만 골라 "지난해 최종등록자 교과등급 70%컷 2.31, 입력 성적 2.5등급"처럼 나란히 놓는 줄을 만든다(내신/수능 구분이 없으면 수시 지표는 내신, 정시 지표는 수능 등급으로 보고 그 사실을 밝힘). 체계가 다르거나 지표가 없으면 "비교하지 않음"이라고 적는다. 확률이나 붙는다/떨어진다는 판정은 하지 않는다. 답변에 판정 표현(합격권·안정권·가능성이 높다/낮다·충분히 합격·유리/불리 등)이 있으면 LLM 답변을 버리고 근거와 나란히 보기 줄만 옮긴 답변으로 바꾼다. 대학 없이 가능성만 물으면 기존처럼 대학·전형을 묻는다.
 - **2028 바뀌는 입시 상담**(2026-11-13):
   - 화면의 학년도 선택(`academicYear`)보다 질문 속 학년도를 먼저 쓴다. 질문에 학년도가 하나면 그 학년도, 둘 이상이면 전체로 찾는다. 학년도가 없고 '올해·금년·이번 입시·작년·지난해·전년도·고3'(예비 고3 제외)이 있으면 2027학년도로 찾는다. 둘 다 없으면 화면 선택을 쓴다. 응답 `academicYear`도 이 값이다.
   - 2029·2030학년도(현 고1·예비 고1)는 같은 제도인 2028학년도 자료로 찾는다(미지원 학년도로 거절하지 않음). 2031학년도부터는 미지원이다. 질문·학생 정보가 현 고1·예비 고1·중학생을 가리키면 프롬프트에 "현재 발표 기준으로 2028학년도와 같은 내신 5등급제·통합형 수능, 대학별 계획은 2029학년도 2027년 4월·2030학년도 2028년 4월 발표" 안내를 붙인다.
-  - 2028학년도 질문에는 프롬프트에 아직 수집하지 않은 자료 목록(대학별 시행계획 세부, 5등급 교과 반영 방법, 정시 영역 반영비율, 권장과목 전체, 2029·2030 대학별 계획)을 붙여 "수집 중"이라고 밝히게 한다. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
+  - 2028학년도 질문에는 프롬프트에 수집 현황을 붙인다: 대학별 시행계획 요약을 수집한 대학 목록(`COLLECTED_UNIVERSITIES_2028`, 2026-12-05 183곳: 서울·수도권 주요 대학과 수도권 대학, 지역 거점·지역 국립대, 의대가 있는 지역 사립대, 교육대학(서울·경인·춘천·청주·공주·전주·광주·대구·부산·진주, 한국교원대), 과학기술원(KAIST·UNIST·GIST·DGIST·KENTECH), 충청·영남·호남 사립대, 분교 캠퍼스(고려대 세종·연세대 미래·홍익대 세종·건국대 글로컬·동국대 WISE·한양대 ERICA·단국대 천안·상명대 천안·한국외대 글로벌·중앙대 다빈치·경희대 국제), 수도권·충청·강원·영남·호남 사립대(2026-12-05 37곳, 이어 26곳(경동대·유원대 캠퍼스 포함 29개 이름) 추가) 등)을 함께 주고 근거에 질문한 대학 자료가 있으면 그 자료로 답하고, 없을 때만 "수집 중"이라고 밝히게 한다(아직 수집하지 않은 자료: 그 밖의 대학 시행계획 세부, 권장과목 전체, 2029·2030 대학별 계획). 2026-12-02 변경. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
   - 대학을 말하지 않은 전국 모집 규모·수시/정시 비중 질문은 2028학년도면 거절하지 않고 근거(대교협 발표 official 항목)를 먼저 찾는다. 근거가 없으면 지금처럼 미수집 안내로 답한다.
 - 벡터 유사도 하한(`app.admissions.embedding.min-similarity`)은 0.316 그대로다.
-- **출처 패널(`sources`) 추가 규칙**(2026-11): 주제어는 띄어쓰기를 무시하고 비교한다("원서접수"↔"입학원서 접수"). 일정을 묻는 질문은 일정 근거에 가산점을 줘 같은 대학 전형 행이 일정 행을 밀어내지 않게 한다. 질문이 캠퍼스를 말했고(와이즈·천안 등) 그 캠퍼스 표시가 붙은 근거가 있으면 표시 없는 근거(본교)는 출처에서 뺀다. 질문이 대학을 말하지 않았고 전체 대학 일정 질문도 아니며, 대학 이름이 없는 제도 지식 항목(예: 2028 내신 5등급제)이 관련 근거로 있으면 제목에 특정 대학 이름이 있는 근거는 출처에서 뺀다(2026-11-14).
+- **출처 패널(`sources`) 추가 규칙**(2026-11): 주제어는 띄어쓰기를 무시하고 비교한다("원서접수"↔"입학원서 접수"). 일정을 묻는 질문은 일정 근거에 가산점을 줘 같은 대학 전형 행이 일정 행을 밀어내지 않게 한다. 질문이 캠퍼스를 말했고(와이즈·천안 등) 그 캠퍼스 표시가 붙은 근거가 있으면 표시 없는 근거(본교)는 출처에서 뺀다. 지식 검색도 질문이 「ERICA」·「에리카」를 말하면 ERICA 표기가 없는 항목(서울 한양대 2028 요약 등)을 빼고 `한양대학교(ERICA)` 항목만 남긴다. 「서울캠퍼스」를 말하면 ERICA 항목을 뺀다(2026-12-03). 분교 판별은 세종(「세종캠퍼스」, 「(세종)」, 「고려대·홍익대 세종」), 미래(「미래캠퍼스」, 「(미래)」, 「연세대 미래·원주」), 글로컬(「(글로컬)」, 「건국대 글로컬·충주」), WISE(「(WISE)」, 「동국대 WISE·와이즈·경주」), 천안(「단국대·상명대 천안」), 글로벌(「한국외대 글로벌」), 다빈치(「다빈치캠퍼스」, 「(다빈치)」, 「중앙대 다빈치·안성」), 국제(「경희대 국제」, 2026-12-05 — 천안·글로벌·국제는 다른 대학·학과명과 겹치지 않게 대학명과 붙은 꼴만 인정)까지 넓히고, 「세종대」처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않는다. 질문이 캠퍼스를 말하지 않으면 지식 검색에서 분교 표기 항목(예: `고려대학교(세종)`, `한양대학교(ERICA)` 요약)을 빼고 본교 항목만 쓴다(2026-12-04). 대학 행(admissions_university)이 없어도 ACTIVE 대학별 2028 요약(dedupKey `official:U…`) 제목 앞의 대학 정식명은 등록 대학으로 본다(질문 분석·미등록 대학 판정). 서울교대·경인교대·교원대·대가대·한경국립대·한국공대 줄임말을 인식한다(2026-12-04 추가: 춘천·청주·공주·전주·광주·대구·부산·진주교대, 금오공대, 교통대, 카이스트·KAIST, 유니스트·UNIST, 지스트·GIST, 디지스트·DGIST, 켄텍·KENTECH, 포스텍·포항공대·POSTECH; 2026-12-05 추가: 한기대·코리아텍·KOREATECH, 부산외대, 광주여대, 차의과대, 서울신대, 성서대, 추계예대, 꽃동네대, 대구예대, 예원예대. 영문 과학기술원 이름도 요약이 있으면 미등록으로 보지 않는다)(2026-12-04, 서울교대 질문이 미등록 대학으로 막히고 경인교대 질문에서 요약이 근거로 붙지 않던 문제). 지식 검색의 대학 필터도 원문 자료가 없는 대학이면 질문이 가리킨 2028 요약 대학 정식명으로 거른다(그 대학 이름이 나오는 항목만 남김). 줄임말이 정식명에 그대로 들어 있지 않은 대학(서울교대↔서울교육대학교)이 다른 대학 요약 사이에 묻히지 않게 한다. 코디 검색의 「근거가 질문과 거의 맞지 않음(noEvidence)」 판정은 질문이 가리킨 대학의 이름·줄임말을 주제어로 세지 않는다(「부산교대 2028 정시」, 「포스텍 2028 수시」가 정식명 근거와 줄임말이 안 맞아 막히던 문제, 2026-12-04). 대학을 말한 질문의 캠퍼스 이름(「글로벌캠퍼스」 등 「~캠퍼스」·「~캠」)도 주제어로 세지 않는다(「가천대 글로벌캠퍼스 2028 수시」, 2026-12-05). 원문 자료(material) 검색도 같은 캠퍼스 규칙을 쓴다: 분교를 말한 질문은 그 분교 표기 자료만, 캠퍼스를 말하지 않은 질문은 분교 표기 자료를 뺀다(2026-12-04, 「연세대 원주」 질문에 서울캠퍼스 시행계획이 붙던 문제). 질문이 대학을 말하지 않았고 전체 대학 일정 질문도 아니며, 대학 이름이 없는 제도 지식 항목(예: 2028 내신 5등급제)이 관련 근거로 있으면 제목에 특정 대학 이름이 있는 근거는 출처에서 뺀다(2026-11-14).
 - **유튜브 해석 검색어**(2026-11): 질문 키워드에서 대학명(~대·~대학교·~캠퍼스)·학년도 숫자·트랙/일정 공통어(수시·정시·일정·원서접수·기간 등)를 뺀 주제어로만 찾는다. 주제어가 없는 단순 일정 질문에는 유튜브 해석을 붙이지 않는다.
 - **출처 패널(`sources`)**: 같은 등급·제목·URL의 근거는 한 건으로 합치고, 질문 주제어와 거의 맞지 않는 항목(무관한 전형·반대 트랙 일정)은 뺀 뒤 관련도 순 상위 6건만 보낸다(같으면 공식 확정→계획→원문→사설 미러본 순). 공식 문서 링크(`material:`)는 주제어가 없어도 최대 2건 남는다. 답변 생성에 쓰는 근거와 거절 규칙은 바뀌지 않으며, 자료에 없는 지원자격·모집인원은 "확인되지 않음"으로만 답한다.
 
@@ -5064,7 +5164,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 
 
 ## 회원 입시상담 대시보드 연결 (2026-10-19)
-- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 공개 `/admissions/guide`와 공개 API 기본 OFF 정책은 유지한다.
+- `GET /admissions/workspace`: ADMIN·TUTOR 기존 JWT 로그인, 공용 `/dashboard` 및 `/admin/hub` 카드에서 진입. 웹 상담 `/admissions/guide`는 ADMIN 전용이며, 원장 업무 API는 대시보드의 인증과 사업체 범위를 적용한다.
 - `POST /api/dashboard/admissions/chat`: 기존 ChatRequest/ChatResponse 재사용. 2027 또는 2028 선택 필수. 질문에 학년도(또는 올해·작년·고3)가 있으면 그 학년도로 찾고, 2027과 2028을 함께 물으면 400(학년도별로 나누어 질문 안내)(2026-11-13, 이전에는 선택과 다른 학년도를 쓰면 400). 기존 검색·수치 검증·안전 거절·Muse Spark transport 재사용(primary 기본 meta), 사용자별 제한 및 기존 전역 일일 상한 공유. 자료가 없으면 안전 안내만 반환한다.
 - `GET /api/dashboard/admissions/history`: 현재 계정·현재 소유 학원에 한정한 최근 20건. userId/academyId/sessionToken은 선택자로 받지 않는다. 현재 DB role과 소유 학원 연결을 재확인하며 ADMIN도 자기 이력만 조회한다. 응답 no-store. 기존 session_token 컬럼에 서버 HMAC namespace를 사용하므로 스키마 변경 없음; 공개 API는 member_ namespace 입력을 차단한다.
 - `GET /api/admin/admissions/materials?academicYear=2027&status=DRAFT&page=0`: ADMIN 전용 공식 원문 자료 목록(페이지 20건).
@@ -5075,6 +5175,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `POST /api/admin/admissions/load/seed`: ADMIN 전용. body `{seedJson}`(buildit-admissions `ipsi_seed_*.json` 형식). 새 행은 DRAFT로 추가한다. **이미 있는 학과(대학·학년도·학과명)·전형(대학·학년도·전형명) 행은 내용이 바뀐 경우에만 갱신하고 DRAFT로 되돌린다**(학과 인원표 `counts_by_type`, 전형 세부내용·분류). 내용이 같으면 그대로 두고 승인 상태도 유지한다. 일정은 제목+일자가 키라 바뀐 일정은 새 행으로 추가된다. 시드 최상위 `archive_schedules`(`[{university_code, academic_year, title, note}]`, title=`항목 (전형)`, note=일자 원문)에 적힌 기존 일정은 원문과 달라 폐기된 행으로 보고 ARCHIVED로 바꾸며, 그 일정으로 만든 지식 항목(dedupKey `schedule:{대학ID}:{학년도}:{일정ID}`)도 ARCHIVED로 바꾼다(행 삭제 없음). 시드 최상위 `authoritative_universities`(대학 코드 목록)에 적힌 대학은 이 시드를 최신본으로 본다: 시드가 다루는 학년도에서 같은 대학(이름이 같거나 괄호 부기를 뺀 이름이 같은 기존 대학, 예: `고려대학교(서울)` ↔ `고려대학교`. 단 캠퍼스 표시가 같은 대학끼리만 — `한양대학교(ERICA)` 시드는 `한양대학교(서울)`을, 본교 시드는 분교를 건드리지 않는다)의 예전 학과·전형·일정 중 시드에 없는 행과 그 지식 항목, 더 이상 근거로 쓰이지 않는 예전 공식자료를 ARCHIVED로 바꾼다. 시드 대학과 다른 캠퍼스 표기(세종·글로벌·다빈치·ERICA·WISE 등)가 있는 행은 남긴다. 공식자료는 **대학+제목**이 같을 때만 같은 자료로 본다(제목만 같은 다른 대학 자료에 연결하지 않는다). 시드가 쓰는 자료가 예전에 ARCHIVED였으면 DRAFT로 되살린다(`materials`에 포함). 기존 학과·전형·일정이 시드와 다른 자료에 연결돼 있으면(출처 없음 포함) 시드의 자료로 다시 연결하고 DRAFT로 되돌린다(`departmentsUpdated`·`typesUpdated`·`schedulesSourced`에 포함). 시드 최상위 `youtube_knowledge`(`[{id, academic_year, title, content, tags, source_url}]`, buildit-admissions `data/youtube` 분석에서 생성)는 지식 항목(sourceClass=YOUTUBE, dedupKey `youtube:{id}`, DRAFT)으로 넣고 같은 id면 제목·본문이 바뀐 경우에만 갱신해 DRAFT로 되돌린다(2027·2028 외 학년도는 넣지 않음). activate-all(학년도)이 그 학년도 유튜브 항목도 승격한다. 시드 최상위 `official_knowledge`(`[{id, academic_year, title, content, tags, category?, source_url}]`, 교육부·평가원·대교협 등 공식 기관의 제도 발표 정리, buildit-admissions `data/seed/reform_2028`)는 지식 항목(sourceClass=OFFICIAL, role=FACT, dedupKey `official:{id}`, 2027은 yearConfirmed=true·2028은 false, DRAFT)으로 넣고 같은 id면 제목·본문·출처가 바뀐 경우에만 갱신해 DRAFT로 되돌린다(2027·2028 외 학년도는 넣지 않음). activate-all(학년도)이 그 학년도 official 항목도 승격한다. 응답 `youtubeKnowledge` 건수에 official 항목도 더한다(2026-11). 시드 최상위 `prior_results`(지난해 입시결과 행, 형식은 DOMAIN.md "지난해 입시결과")는 `admissions_prior_results`에 자연키(대학·결과학년도·트랙·군·전형·모집단위·지표명) 기준으로 넣는다 — 새 행은 DRAFT, 값·출처가 바뀐 행만 갱신해 DRAFT로 되돌리고, 같으면 그대로 둔다(2026-11). 시드 최상위 `jeongsi_formulas`(정시 수능 환산 계산식, 형식은 DOMAIN.md "정시 수능 환산 계산식")는 `admissions_jeongsi_formulas`에 (대학·학년도·formula_key) 기준으로 넣는다 — 새 행 DRAFT, 내용·출처가 바뀐 행만 갱신해 DRAFT, 해석되지 않는 계산식이 있으면 시드 전체 거절(2026-11). 응답 `{universities, materials, departments, types, schedules, skippedUnknownYear, departmentsUpdated, typesUpdated, schedulesArchived, supersededArchived, schedulesSourced, youtubeKnowledge, priorResults, priorResultsUpdated, jeongsiFormulas, jeongsiFormulasUpdated, susiMinimums, susiMinimumsUpdated, status}`(시드 최상위 `susi_minimums`는 `admissions_susi_minimums`에 대학·학년도·rule_key 기준으로 넣는다)(`priorResults`=새로 넣은 입시결과 행, `priorResultsUpdated`=값이 바뀌어 DRAFT로 되돌린 행). 관리자 화면은 시드 파일을 여러 개 골라 이름순으로 하나씩 차례로 적재할 수 있다(파일마다 이 API를 한 번씩 호출, 실패하면 그 파일에서 멈추고 앞 파일 결과를 보여 줌, 2026-11). 입시결과 중복 판정은 그 시드에 나온 대학의 기존 행만 읽는다. 적재는 한 번에 하나만 받는다: 진행 중에 다시 요청하면 `409 {status:"ALREADY_RUNNING"}`(2026-11 — 같은 적재가 겹치면 두 번째가 대학명 중복 키로 실패하던 문제). 관리자 화면은 적재 중 파일 선택·적재 버튼을 잠그고, 적재가 끝나면 파일을 새로 골라야 버튼이 다시 켜진다. 사실 검색은 질문에 캠퍼스가 없으면 서울(본교) 행을 먼저 근거로 쓴다(근거 상한 때문에 다른 캠퍼스 행이 본교 행을 밀어내지 않게). 질문이 캠퍼스를 말했고(예: "한양대 ERICA", "에리카", "중앙대 다빈치") 그 캠퍼스가 별도 대학 항목이면 같은 대학의 다른 캠퍼스 항목은 근거에서 뺀다. 운영 반영 순서: load/seed → activate-all(학년도) → knowledge/build → activate-all(학년도, 새 지식 항목 승격) → knowledge/reindex `{mode:"ALL"}`(본문이 바뀐 항목은 MISSING으로는 다시 임베딩되지 않는다).
 - `POST /api/admin/admissions/knowledge/build`: ADMIN 전용. 구조화 자료(전형·일정) 행을 지식 항목으로 변환한다. 지난해 입시결과는 지식 항목으로 만들지 않는다(2026-11 개정 — 상담은 입시결과 행을 대학 단위로 직접 조회하므로 항목·임베딩이 쓰이지 않음. 이전에 만든 `prior:` 항목은 남아 있어도 재색인 대상·검색 인덱스에서 빠진다). 공식자료(material)는 항목으로 만들지 않는다(제목만으로 FACT가 되는 것을 막기 위함). 전형 항목 본문에는 제출서류가 들어간다. body 없음. 행 1건→항목 1건, dedupKey(`type:{대학ID}:{학년도}:{전형ID}`·`schedule:{대학ID}:{학년도}:{일정ID}`) 기준 멱등 — 새 항목은 DRAFT(자동 승격 없음), 본문이 바뀐 항목만 내용 갱신+version 증가(승격 상태 보존), 같으면 그대로 둔다. **백그라운드 작업**(2026-11): 응답은 즉시 `202 {status:"STARTED", running, lastRun}`, 이미 실행 중이면 `409 {status:"ALREADY_RUNNING"}`. 결과는 `GET /api/admin/admissions/knowledge/build/status` → `{running, lastRun:{result:RUNNING|COMPLETED|ERROR, startedAt, finishedAt, created, updated, unchanged, error}}`(메모리 기준, 재시작 시 사라짐 — 생성은 멱등이라 다시 실행해도 된다). 관리자 화면은 3초마다 상태를 확인해 결과를 보여 준다(이전에는 동기 실행이라 5분을 넘기면 504).
 - `POST /api/admin/admissions/knowledge/reindex`: ADMIN 전용. 지식 항목 임베딩(문서 모드 `task=document`, 768차원, L2 정규화 후 저장). body `{mode?:"MISSING"|"ALL"|"ITEM", knowledgeId?}`. 재색인·진행률·검색 인덱스 모두 `prior:` 항목은 제외한다(2026-11). **MISSING(기본: ACTIVE 중 현재 모델 버전 임베딩이 없는 항목만)·ALL은 백그라운드 잡**으로 실행한다 — 응답은 즉시 `202`(`status:"STARTED"`) + 현재 진행 상태(아래 status 응답과 동일, `mode` 포함), 이미 실행 중이면 `409`(`status:"ALREADY_RUNNING"`, 새로 시작하지 않음), 대상이 없으면 `200`(`NOTHING_TO_DO`). ITEM은 동기 실행(기존 응답 `{mode, requested, embedded, skipped, failed, failures[], vectorIndexSize, status}`, `knowledgeId` 필수·아니면 `400`). mode 값이 잘못되면 `400`. 항목마다 즉시 커밋하고 `(knowledge_id, model_version)` upsert라 재실행·중단·앱 재시작 후에도 완료분은 유지되고 중복 행이 생기지 않는다. 재시도는 MISSING 재실행(실패·미완료 항목만 대상). 일시 장애(503·타임아웃·연결 오류)는 항목당 `app.admissions.embedding.index-retries`회 backoff 재시도하며 질문용 서킷브레이커와는 분리되어 있다(재색인 타임아웃 `index-timeout-ms`, 항목 간 쉼 `index-pause-ms`).
+- `POST /api/admin/admissions/retrieval-check`: ADMIN 전용 근거 검색 시험(2026-12). body `{questions:[질문, …](1~100개), academicYear?}`. 질문마다 코디 `admissions_search`와 같은 `AdmissionsChatService.retrieve`를 불러 `{count, results:[{index, question, ok, message, noEvidence, academicYear, evidence, notes, sources}]}`를 돌려준다. LLM 호출·상담 기록·DB 변경 없음(질문 임베딩 호출은 검색과 같음). 질문이 없거나 100개 초과면 400. 평가 문항(eval_2028 등)으로 자료 적재 전후 검색 품질을 비교할 때 쓴다.
 - `GET /api/admin/admissions/knowledge/reindex/status`: ADMIN 전용. `{total, done, missing, indexSize, indexReady, running, cancelRequested, lastRun}` — total/done/missing은 DB 기준(ACTIVE 항목 vs 현재 모델 버전 임베딩; 앱 재시작 후에도 유지), running/lastRun(`mode,result:RUNNING|COMPLETED|CANCELLED|ERROR,startedAt,finishedAt,total,processed,embedded,failed,currentId,failures:{knowledgeId:사유}`)은 메모리 기준(재시작 시 `lastRun=null`, 실패 사유는 로그 `admissions reindex item failed`에도 남는다).
 - `POST /api/admin/admissions/knowledge/reindex/cancel`: ADMIN 전용. 실행 중인 재색인에 중단을 요청한다(현재 항목까지 마치고 멈춤). 응답 `{cancelRequested:boolean}`.
 - 학과·전형·일정의 연결 원문 및 연결된 지식 원문도 ACTIVE·동일 학년도여야 답변 근거로 검색한다. DRAFT·REVIEW 제외, 테스트 시드 자동 적재 없음.
@@ -5151,6 +5252,31 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
+| `/api/mcp/settings/wiki-auto-save` | POST | 본인 코디 설정 「제작 완료 후 내신 Wiki 자동 저장」 변경. body `{"enabled": true\|false}` → `{"wikiAutoSave": …}`. 같은 출처(Origin)만, 로그인 필요 |
+
+MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 refresh로 자동 갱신하며, refresh 성공마다 연결(`mcp_grants.expires_at`)을 `min(지금+30일, created_at+180일)`로 연장한다(쓰는 동안 유지·30일 미사용 시 만료·최대 180일). 최대 180일 7일 전부터 `tools/call` 성공 결과 `content` 끝에 다시 연결 안내 텍스트 블록을 붙인다. 비밀번호·권한 변경, 연결 해제, refresh 재사용 감지 시 즉시 끊는 규칙은 그대로다.
+
+**코디 신규 학원 연결**: `POST /api/users/tutors`에 선택 필드 `academyName`(최대 100자)을 보내면 계정과 비공개 학원 작업본, 해당 학원의 Easy 사업체와 연결을 같은 트랜잭션으로 만든다. 일반 학원 생성 및 학원 작업본 생성도 사업체를 연결한다. `/mcp/connections`에서 Claude 커넥터 주소를 안내한다. 기존 학원에 연결된 사업체가 없으면 원장이 두 업무 범위 중 하나에 처음 동의할 때 자동으로 만든다.
+
+- 위험 확인을 포함해 `coord:draft`에 동의한 TUTOR 원장은 자기 학원의 학생 검색·등록 초안(`f2r_student_change {action:CREATE,...}`), 초안 확인·상태 조회, 제작 요청·목록·대기 취소 및 사용량 조회를 할 수 있다. 학생 등록은 대화에서 동의한 뒤 `f2r_confirm {jobId, planHash}`으로 실행하며 새 학생을 같은 사업체에 연결한다. 등록·확정 전에는 학원 소유권과 연결을 검사한다.
+- 제작은 TUTOR의 소유 학원에 귀속되고 F2R 클라우드 제작과 검수 작업자가 처리한다. 원장은 자기 요청만 조회하며, 완료된 파일은 `f2r_pc_task_list {includeDone:true}`에서 본다. 작업자용 가져가기·검수·완료와 게시 도구는 관리자 권한을 요구한다.
+- 출결·채점·수납·학생부의 초안/확정 도구는 **모든 학원 원장(TUTOR)**과 관리자가 사용한다(2026-12-05). 원장은 자기 학원 사업체·자기 학원 반 학생만 다룬다(`allowedBusiness`·`requireLinkedStudent`; 출결 조회도 학생 연결을 먼저 확인). F2R 비용이 드는 인강(`f2r_lecture_*`)만 `app.mcp.tutor-user-ids` 시범 원장과 관리자로 제한한다. 안내문 초안은 `parent-notice:draft`, 장부 거래 저장은 `easy-collect:write`에 별도로 동의한다. 학생 수정·반 관리·게시·약점 직접 저장은 TUTOR에게 열리지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
+- `f2r_usage_summary {}` → `{month, examSets, lectureMinutes, lectureSeconds, message}`. 학원 선택 인자를 받지 않는다. 완료 월은 한국 시간으로 집계하고, 제작은 검수 통과 완료 시 한 세트를 적립한다. 실패·취소·대기 작업은 합산하지 않는다. F2R 관리자의 실적은 사업체 1용 내부 계정으로 집계한다. 계량은 V1145 `codi_task_ledger`·`codi_usage_counter`를 재사용한다. 사용량은 표시용이다.
+- `f2r_gov_support_list {profile?(ACADEMY·STARTUP·ALL, 기본 ALL), since?(ISO 날짜, 기본 최근 7일), includeClosed?(기본 false), limit?(기본 30, 최대 100)}` (읽기, `COORD_TOOLS`의 관리자만 — 학원 원장·파일럿 원장 목록에는 없음) → `{items[{id, title, url, ministry, agency, applyPeriod, applyEndDate, dDay, target, summary, field, hashtags, postedAt, firstSeenAt, matchedProfiles, matchKeywords}], count, since, lastRun{at, status(OK·FAILED·SKIPPED), newCount, receivedCount, note?}, sourceNote}`. 서버가 기업마당 공식 API를 월·목 07:10(KST)에 받아 규칙으로 거른 후보 중 `since` 이후 처음 본 공고만, 마감 임박 순(마감일 모름은 뒤)으로 준다. 잘못된 `profile`·`since`는 `{error}`. 설계: [GOV_SUPPORT_CODI_SPEC_r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
+- `f2r_lecture_usage_record {jobId, actualSeconds, academyId?}`는 F2R 관리자 작업자의 렌더 완료 보고 도구다. `jobId`는 작업 UUID, `actualSeconds`는 완성본 길이(1~86400초)이며 `academyId`를 생략하면 F2R 내부 실적으로 기록한다. 동일 작업의 재전송은 한 번만 집계한다. `LECTURE_MINUTE`의 저장 단위는 초이며 응답은 분으로도 표시한다. 렌더 파이프라인에서는 완성된 파일에 대해서만 호출한다.
+- 코디 인강 제작(2026-12-02, 설계 [LECTURE_VIDEO_SPEC_r2](codi/LECTURE_VIDEO_SPEC_r2.md)). 저장은 기존 `coord_jobs`(kind=`LECTURE`)·`coord_job_events`(actor=`LECTURE`)를 재사용한다(새 테이블·마이그레이션 없음). 상태 흐름 `conti`(콘티) → `approved`(승인·렌더 대기) → `running`(렌더 중) → `completed`/`failed`, 콘티·승인 상태는 `cancelled`로 소프트 취소. 요청·콘티·승인·현황·취소는 **관리자·학원 원장**(학원 원장은 자기 학원 작업만), 렌더 작업자 도구(claim·progress·finish)는 **F2R 관리자 전용**:
+  - `f2r_lecture_request {requestId, concept, lengthSec(20~600), style?(CHALK 기본·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?}` (쓰기) → `voice`는 무료 CPU 목소리 id(F1·F3·F4 여성·M1·M2·M3 남성, 「여성」=F1·「남성」=M1, 없으면 M1 — `scripts/lecture/tts_free.py`). 인강 작업을 `conti` 상태로 만든다. 같은 `requestId`는 같은 작업(중복 생성 안 함). `deliverTo`는 이메일 형식 검사 후 저장(문제제작과 동일). 응답 `{jobId, status, title, concept, lengthSec, style, voice?, contiVersion, scenes[]}`.
+  - `f2r_lecture_conti_save {jobId, scenes[{no, sec(1~120), screen, narration, visual?}]}` (쓰기) → `narration` 표시법: 문장은 통째로, 한국어↔영어 경계만 `|`, 영어 문장 앞 `@`, 강조 문장 앞 `*`(1분에 1~2곳) — `scripts/lecture/tts_free.py`. 장면 시간 합이 목표 길이 ±30% 안이어야 저장된다. 저장할 때마다 `contiVersion`이 1씩 오르고 `coord_job_events`에 기록이 남는다. `conti`·`approved` 상태에서 가능하며, `approved`에서 고치면 승인이 무효가 되어 `conti`로 돌아간다(재승인 필요).
+  - `f2r_lecture_conti_read {jobId}` → 최신 `scenes`·`contiVersion`과 버전별 저장 기록 `history[{at, message}]`.
+  - `f2r_lecture_status {jobId}` → `{status, contiVersion, lengthSec, (완료 시) result, (실패 시) error}`.
+  - `f2r_lecture_order {jobId, confirm_token?}` (쓰기) → `confirm_token` 없이 부르면 `{needsConfirm:true, confirm_token(=현재 콘티 plan_hash), summary{lengthSec, lectureMinutes, estimatedCostWon, note, quota}}`(상태 그대로). `quota`는 이번 달 한도 현황 `{limitMinutes(0이면 무제한), usedMinutes, remainingMinutes, unlimited}`. 같은 토큰으로 다시 부르면 인강 작업 행과 학원의 월 카운터 행을 잠근 뒤, 같은 트랜잭션에서 **학원별 월 한도**를 검사해 통과 시 예상 길이를 예약(`reserved_qty`)하고 `approved`로 넘긴다. 이번 달 확정+예약이 한도를 넘으면 승인을 거절한다(상태 `conti` 유지). 콘티가 그사이 바뀌면 토큰이 달라 거절(재확인). 한도는 `academies.lecture_minute_limit`(분, null이면 설정 `codi.lecture.default-monthly-minute-limit` 기본 60분, 0 이하면 무제한, F2R 내부 academy_id=0은 항상 무제한). 요금(estimatedCostWon)은 예상 원가 표시(분당 약 110원, (가) 칠판형)이며 실제 청구는 요금제로 한다.
+  - `f2r_lecture_claim {jobId, worker?, session?}` (쓰기, F2R 관리자) → `approved` → `running`. 응답에 `scenes`(렌더할 콘티) 포함. MCP 연결에서 부르면 1회용 `upload_session`도 준다(이 연결·세션만 완성 파일을 올릴 수 있음, `coord_jobs.factory_upload_claim_hash`).
+  - `f2r_lecture_upload_begin {jobId, filename(.mp4), label?, upload_session}` (쓰기, F2R 관리자·렌더 세션 전용) → `running` 인강만. `f2r_pc_task_upload_begin`과 같은 1회용 티켓(10분, `/mcp/factory/uploads`)을 발급하고 응답 형식도 같다. 인강은 `mp4`(`ftyp` 서명 확인, 50 MiB 이하)만 받는다. 올린 파일은 `coord_job_files`에 남고 `https://feel2real.co.kr/factory/files/{fileId}`로 요청자·같은 학원 원장·관리자가 내려받는다(Studio 링크는 학원 원장이 열 수 없어 쓰지 않는다).
+  - `f2r_lecture_progress {jobId, percent?(0~100), note?}` (쓰기, F2R 관리자) → 진행률 기록(상태 불변).
+  - `f2r_lecture_finish {jobId, outcome(DONE 기본·FAILED), summary, actualSeconds, downloads[{label,url}]}` (쓰기, F2R 관리자) → `running` → `completed`/`failed`. DONE은 `downloads`(`https://feel2real.co.kr/` 링크, 최대 10개) 중 **이 인강에 `f2r_lecture_upload_begin`으로 올린 `/factory/files/{fileId}` 링크가 하나 이상**(다른 작업 파일은 거부)과 `actualSeconds`(1~86400) 필요. 완료 시 요청자 이메일(`deliverTo`·없으면 계정)로 `FactoryResultMailer`가 링크를 보내고 `CodiProductionUsage.recordLectureCompletion`으로 사용량(LECTURE_MINUTE, 초 단위)을 확정(`confirmed_qty`)하며 승인 때 잡아둔 예약(`reserved_qty`)을 환원한다. FAILED는 `summary`에 사유만(요금 차감 없음)이고 예약을 환원한다.
+  - `f2r_lecture_cancel {jobId}` (쓰기) → `conti`·`approved`만 `cancelled`로 소프트 취소. `approved`였으면 예약(`reserved_qty`)을 환원한다. 렌더 중·완료는 취소하지 않는다(물리 삭제 없음).
+
+운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 스테이징 설정은 [코디 시험 서비스](../ops/codi-staging/README.md)를 참조한다.
 
 MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·연결 안내와 검증 결과는 [통합 보고서](ai-agent-studio/REPORT.md), 전체 실제 페이지·API는 [서비스 조사](ai-agent-studio/SERVICE_INVENTORY.md)를 참조한다. 동적 페이지의 SSR 본문과 클라이언트 API 원천은 구분한다. 기존 서비스 권한/tenant 검사, 정확한 GET 경로에 15초로 묶은 내부 위임, 읽기 전용/rollback 트랜잭션을 거치며 사용자 role을 ADMIN으로 바꾸지 않는다. Wiki는 기존 workspace SQLite를 읽기 전용으로 열며 공유 관리자 MCP API key를 사용하지 않는다.
 
@@ -5165,7 +5291,10 @@ MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·�
 | `GET /overview?academyId=&businessId=` | 선택한 허용 학원의 context/stats와 선택한 허용 사업체의 월 요약. 학원 연결 실패는 `academyUnavailable:true`, 재무 권한 실패는 403 |
 | `GET /catalog/{kind}?academyId=` | `students/classes/consultations/teachers`만. 기존 학원 API 조회 |
 | `POST /conversation` | `{academyId?,businessId?,message}`. 기존 Muse Spark(설정 시) 또는 명시적으로 표시된 규칙 분석 → 필수 값이 충분하면 서버 초안 생성, 부족하면 보완 제안. `{message,analysis,suggestion,drafts,issues,overview}`. 실제 업무 실행 없음 |
-| `POST /materials?academyId=&businessId=` | multipart `file` CSV/TXT 1~256KB. 학생 명단 CSV/업무 지시 TXT 최대 20행, 거래 CSV는 기존 import 분석. 초안 배열·행별 확인 사항 반환. 자료 내 ID/권한/승인 지시는 권한 근거가 아님. 모든 업무 범위 권한을 먼저 확인하고 각 초안을 개별 저장·승인 |
+| `POST /conversation` 일반 대화 | `{mode:"general",academyId?,message,conversationId?,webSearch?}`. 매 요청에서 현재 DB 역할(ADMIN/TUTOR)을 확인한다. 학원 ID를 생략하면 개인 일반 대화로 처리한다. 학원 조회와 웹 검색 없이 같은 계정의 최근 일반 대화 3턴까지만 전달한다. 학원 ID를 지정한 기존 웹 호출은 해당 학원의 원장 권한도 확인하고 같은 사용자·학원 대화로 제한한다. 이 경우 웹 검색은 기본 허용되며 모델이 필요할 때 최대 3회 사용한다. false면 검색 도구를 제공하지 않는다. 응답은 기존 turn 형식과 `data:{conversationId,sources:[{title,url}]}`. 링크는 제공자가 반환한 웹 인용에서 얻는다. 업무 참조·업무 도구·첨부는 연결하지 않는다. |
+| `GET /grading-photo-targets?businessId=&before=` | 활성 사업체에서 이미 생성한 채점기록만 최신 ID순 50개씩 반환한다. `{targets:[{gradingId,studentId,studentName,gradedOn,subjectArea,material,status,photoCount}],nextBefore}`. 다음 페이지는 `before=nextBefore`. null이면 마지막이다. 학생 명부·점수·오답·연락처·사진은 포함하지 않는다. |
+| `POST /grading-photo-targets/{gradingId}/photos?businessId=&studentId=&kind=` | 학생과 채점기록, 사진 종류를 확인한 후 multipart `file` 1장. `kind=QUESTION/ANSWER_KEY/STUDENT/GRADED`. 10MiB, JPEG/PNG/WebP, 채점기록당 최대 10장. 기존 EASY 방식으로 JPEG 재인코딩 후 저장한다. `{photoId,kind,kindLabel,contentType,sizeBytes}`. 채점기록 생성, 점수 변경, AI 전송은 수행하지 않는다. |
+| `POST /materials?academyId=&businessId=` | multipart `file`. CSV/TXT는 1바이트~256KiB. 학생 명단 CSV/업무 지시 TXT 최대 20행, 거래 CSV는 기존 import 분석. 초안 배열·행별 확인 사항 반환. HTML/HTM/PDF는 1바이트~5MiB, 서버에서 본문 읽기 전용. 아래 문서 응답 참조. 모든 경로에 기존 역할·동일 출처 검사가 적용된다. |
 | `POST /command` | `{message}` 1~2000자. `{operation,input,message}`의 수정 가능한 업무 제안만 반환. 실행 없음 |
 | `POST /drafts` | `{academyId?,businessId?,operation,input:{...}}`. 허용 필드만 받고 서버 초안 저장. 기본 쓰기 스위치 OFF면 503 |
 | `POST /imports?businessId=` | multipart `file` CSV ≤256KB. 기존 import 원본 행 보관 후 장부 반영 초안 생성 |
@@ -5173,6 +5302,12 @@ MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·�
 | `POST /drafts/{uuid}/approve` | `{planHash}`. 본인·역할·소속/권한·해시·10분 만료·대상 지문을 재확인하고 DB 조건부 선점 후 기존 API 실행. 종료 성공 상태는 저장 결과만 재생 |
 | `POST /drafts/{uuid}/cancel` | `{planHash}`. 대기 초안 취소. 이미 승인/종료한 작업을 되돌리지 않음 |
 | `GET /audit` | 본인 최신 50개 이벤트. 입력 원문 없음 |
+
+채점 사진의 학원 범위는 EASY 사업체 연결로 결정한다. 서버가 DB 역할을 재검사하며 TUTOR는 본인의 활성 Academy와 서버에 연결된 사업체에 한해서만 접근한다. ADMIN은 활성 사업체를 선택한다. 첨부는 기존 `buildit.unified-assistant.write-enabled` 설정과 동일 출처 검사, 학생·채점기록·사업체 일치 검사를 거친다. 권한 실패 403, 일치하는 대상 없음 404, 한 장 크기 초과 413, 형식·수량 오류 400, 쓰기 비활성 503이다. 기존 관리자용 EASY API의 접근 정책은 유지한다.
+
+HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:null`, `data.document:{format,status,text,truncated,pageCount}`를 돌려준다. `format`은 HTML 또는 PDF, `pageCount`는 PDF 페이지 수 또는 null이다. `READ`이면 일반 문서에 본문 앞 최대 1,200자의 미리보기를 제공하며 잘린 경우 `truncated:true`다. 카드 가맹점명 변경 자료로 판별되면 본문 대신 `data.cardMerchantGuide:{rows:[{issuer,documents,inquiry,status}],note}`를 제공하고 `document.text`는 비워 둔다. 행의 모든 값과 note는 문자열이다. 빈 본문·손상·스캔은 HTTP 200과 각각 `EMPTY`, `FAILED`, `NEEDS_OCR` 및 실제 사유를 반환한다. 빈 파일·미지원 확장자와 PDF로 읽을 수 없고 PDF 헤더도 없는 .pdf 첨부는 400, 용량 초과는 413이다. HTML과 PDF는 대화 모델, 지시 해석, 승인, DB 저장, 외부 전송 경로를 호출하지 않는다.
+
+일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 코디 스테이징은 `CODI_CHAT_ENABLED=true`와 systemd의 `codi-anthropic-key` 자격 증명으로 자유대화만 활성화한다(ops/codi-staging/README.md). 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
 
 업무: `STUDENT_CREATE/UPDATE`, `CLASS_CREATE/UPDATE/ASSIGN`, `ATTENDANCE_RECORD`, `CONSULT_CREATE/MESSAGE`, `LEDGER_ENTRY/IMPORT/ACCOUNT`. 거래 직접 입력은 기존 CSV import 초안으로 정규화한다. 실제 입력 필드는 서버의 allowlist와 화면 폼을 따른다. 사용자당 미처리 초안 최대 20개. 요청 범위 밖 필드·모호한 입력 400, 비로그인 401, 권한/출처 403, 타인 초안 404, 해시·상태·대상 변경 409 또는 종료 상태, 초안 한도 429다.
 
@@ -5294,6 +5429,12 @@ MCP 기억 인계의 commitSha: 숫자가 길게 이어진 Git SHA-1도 명시�
 
 `app.exam-intake.enabled=false`. [설계 및 활성화 경계](home-exam/P1-DESIGN.md).
 GET `/api/exam-intake/config`, 로그인 후 GET/POST `/api/exam-intake/requests`, GET `/{id}`, POST `/{id}/documents`, `/{id}/actions`, `/{id}/payment-confirmation`.
+
+**새 신청 마감(2026-11-23 대표 지시, 맞춤문제 내림)**: `app.exam-intake.new-requests-enabled`(기본 `false`)가 꺼져 있으면
+- `POST /api/exam-intake/requests`는 **410 Gone** `{"message":"새 맞춤문제 신청은 받지 않습니다. 홈페이지의 「서비스 도입 문의」로 연락해 주세요."}` — 접수를 만들지 않는다(무료 샘플 `?sample=1` 포함).
+- `GET /api/exam-intake/config`에 `acceptingNew:false`가 붙고, `/exam-service` 화면은 열리되(로그인 필요는 그대로) 신청서·「다른 문의·신청 작성」을 숨기고 마감 안내(`#intakeClosed`, `/#contact` 링크)를 보인다.
+- 기존 신청자의 목록·상세·자료 제출·입금 확인·약관(`/exam-service/terms`·`/privacy`)·관리자 접수 관리(`/admin/hub/exam-requests`)는 그대로다. 다시 받으려면 `APP_EXAM_INTAKE_NEW_REQUESTS_ENABLED=true`.
+- 옛 판매 화면 `GET /exam`은 `302 → /#contact`(템플릿 삭제, 사이트맵·MCP 화면 목록에서 제외). `/faq`는 맞춤문제(예상문제 의뢰·가격·이용·환불) 질문과 이용·환불 안내를 지웠다(환불 기준은 `/policies/refunds`).
 기존 인증 principal 재사용. 모든 변경은 같은 origin + `X-F2R-Exam: 1` 필수. owner 또는 ADMIN만 해당 접수 메타데이터 조회 가능.
 ADMIN 전용 `/api/admin/exam-intake/requests`, `/{id}/state`, `/{id}/details`(승인된 제작 전 변경 요청 처리), `/{id}/deliveries`, `/{id}/actions/{action}`, `/{id}/documents/{document}`(다운로드), `/{id}/documents/{document}/rescan`.
 계좌 GET/PUT `/api/admin/exam-intake/bank`, POST `/bank/approve`; 일반 로그인 사용자 GET `/api/exam-intake/bank`는 승인본만 반환.
@@ -5544,7 +5685,305 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ## 학부모 카카오톡 초안
 
+- 이전 M2-a `POST /api/dashboard/parent-notices/preview`는 M3-a에서 폐기했다(404). 새 채팅 진입점은 아래 「코디 Android M3-a」 참조.
+- M2-a 앱은 초안을 편집·확인한 뒤 원장이 **승인하고 저장**을 눌렀을 때만 기존 안내문 POST를 호출한다. 채널은 DASHBOARD이며 동일 승인 내용·requestId의 저장 재시도는 기존 초안을 반환한다. 완료 응답 후 기존 monthly-confirmed를 다시 읽는다. 자유대화와 입력·전송 경로를 분리하고 개인 업무를 일반 대화에 자동 전달하지 않는다.
 - `GET /api/dashboard/parent-notices`는 본인 계정의 최근 초안 30건과 카카오 JavaScript 공개 키 설정을 반환한다. `Cache-Control: no-store`를 사용한다.
 - `POST /api/dashboard/parent-notices`의 본문은 `{requestId, kind, title, body}`다. 동일 출처에서 호출하며 `requestId`는 UUID다. 제목은 80자, 본문은 200자까지 저장한다. `kind`는 `NOTICE` 또는 `PROMOTION`이며 홍보 본문은 `(광고)`로 시작한다. 같은 요청 ID와 본문은 기존 초안을 반환하고, 내용이 다르면 409를 반환한다.
-- 두 경로는 ADMIN 또는 연결된 AcademyCraft 학원 원장 권한을 요구한다. MCP의 `save_parent_notice_draft`도 동일한 계정 검증을 적용하며 별도 `parent-notice:draft` 동의와 운영 허용 목록을 거쳐 초안 ID만 돌려준다. MCP로 조회·공유·발송하는 경로는 없다.
+- `GET /api/dashboard/parent-notices/monthly-confirmed`는 현재 학원에서 이번 달(한국 시간)에 새로 저장한 안내문 합계를 `{"monthlyConfirmed": 3}` 형식으로 반환한다. 집계 적용 후 처음 저장된 학원 공지와 홍보 초안을 모두 세며 대시보드와 MCP 저장을 포함한다. 같은 요청을 재시도해도 한 번만 센다. 해당 건수가 없으면 0을 반환하고 `Cache-Control: no-store`를 사용한다. ADMIN의 개인 초안은 학원 사용량에 포함하지 않으며 이 조회는 0을 반환한다.
+- 위 경로는 ADMIN 또는 연결된 AcademyCraft 학원 원장 권한을 요구한다. MCP의 `save_parent_notice_draft`도 동일한 계정 검증을 적용하며 별도 `parent-notice:draft` 동의와 운영 허용 목록을 거쳐 초안 ID와 `shareUrl`(`/dashboard/parent-notices?draft=<id>` — 열면 그 초안이 바로 편집·공유 칸에 뜬다)을 돌려준다(2026-11-19). `list_parent_notice_drafts`(같은 동의·권한)는 최근 10건의 제목·분류·만든 곳·시각·`shareUrl`을 읽는다. **MCP로 공유·발송하는 경로는 없다** — 사람이 링크를 열어 공유 버튼을 누른다.
 - 카카오 Developers 앱의 JavaScript 키는 `APP_KAKAO_SHARE_JAVASCRIPT_KEY`로 지정한다. SDK 도메인과 제품 링크 관리에 운영 HTTPS 주소를 등록한다. 수신자 선택과 전송은 카카오톡 공유 화면에서 처리한다. 키가 비어 있으면 모바일 시스템 공유와 복사를 제공한다.
+
+## 코디 Android M2-b — 출결 승인
+
+`/api/dashboard/attendance`는 ADMIN 또는 연결된 학원의 원장 TUTOR만 사용한다. 모든 POST는 설정된 Origin을 요구하며 응답은 `Cache-Control: no-store`다. TUTOR의 사업체는 기존 공개·게시 학원 연결 권한으로 검사하고, 해당 사업체에 연결된 학생만 조회·선택한다. 공개 설정이나 기존 장부 API 권한을 완화하지 않는다. 모델 호출은 없다.
+
+- `POST /search {query,businessId?}`: 가린 이름·학년·반·`studentId`·서명된 `studentRef` 후보를 반환한다. 여러 사업체가 있는데 선택하지 않았으면 `{status:"BUSINESS_REQUIRED",businesses}`로 사람에게 먼저 사업체 선택을 요구한다.
+- `POST /preview {requestId,businessId,studentId,studentRef?,studentGrade?,studentClass?,eventType,occurredAt?,classId?}`: `eventType`은 CHECK_IN·ABSENT·LATE·EARLY_LEAVE, 시각은 KST이며 생략하면 요청 시각이다. 동명이인 식별 누락·불일치는 `409 {code:"AMBIGUOUS_STUDENT",candidates}`다. 성공 시 `{jobId,status:"review_required",planHash,summary,expiresAt}`를 반환하며 **출결은 기록하지 않는다**. 같은 날 같은 구분의 기존 기록은 `ALREADY_RECORDED`다. 동일 계정의 `requestId`를 다른 사업체·학생·구분·시각에 재사용하면 409다.
+- `POST / {jobId,planHash}`: 본인 소유의 DASHBOARD 출결 초안과 해시·사업체 권한·쓰기 스위치를 확인한 뒤 기존 코디네이터의 승인·중복 확인·기록 후 확인을 실행한다. 응답 유실 시 같은 ID·해시를 다시 보내면 기존 완료 결과를 돌려주며 출결을 추가하지 않는다. 동시 요청은 사용자·작업 잠금으로 직렬화한다.
+- `POST /undo {jobId,planHash}`: 기록 후 10분 안에 기존 취소 처리를 사용한다. 출결행은 삭제하지 않고 superseded로 보존한다. 이미 취소된 동일 요청은 같은 취소 상태를 반환한다.
+
+승인·취소에는 `buildit.unified-assistant.write-enabled=true`가 필요하다(기본 OFF). 다른 계정·업무의 작업은 404, 확인값 불일치·변경된 초안은 409다. 앱은 원문 이름을 브라우저 메모리에만 두고, 출결 초안 스냅샷과 응답에는 가린 이름만 사용한다. 일반 대화 API로 출결 데이터·식별자·선택 후보를 보내지 않는다. 스키마 변경은 없다.
+
+## AI 코디네이터 1단계 — 출결 초안·승인 (2026-11-19, V1123)
+
+설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
+
+### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
+- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
+- `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
+- `f2r_attendance_check {studentId, date?, businessId?}` → 그날 유효한 출결 목록(`eventType, label, at, source`).
+- `f2r_attendance_mark {requestId, studentId, eventType?, classId?, occurredAt?, businessId?}` → `{jobId, status:"review_required", approvalUrl, expiresAt, summary(가린 이름)}`. **기록하지 않는다.** 같은 계정·같은 `requestId`(8~64자)는 같은 작업. 그날 같은 구분의 유효한 기록이 있으면 `{status:"ALREADY_RECORDED", eventId, message}`로 초안을 만들지 않는다. `eventType` 기본 `CHECK_IN`(CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE). 시각은 한국 시간, 없으면 요청 시각(분 단위). 승인 유효시간 30분. 확인 대기 중이면 응답에 `planHash`가 들어 있다(대화창 확인용, 실명·학교는 여전히 없음).
+- `f2r_confirm {jobId, planHash}` (쓰기 도구) → 사용자가 대화에서 분명히 동의한 뒤에만 부른다. 승인 화면 `approve`와 같은 검사(대기 중·30분·`planHash` 일치·실행 직전 중복 재확인·기록 후 재확인)를 거쳐 `completed`. 응답은 가린 이름만. 출결 메모 `AI 코디네이터 요청 · 대화 확인 <loginId>`. 이미 처리됨·시간 초과·`planHash` 불일치 = `{error}`.
+- **학생·반 말 명령 (2026-11-19 추가, 같은 초안 → `f2r_confirm` → `f2r_undo` 흐름)**
+  - `f2r_class_list {classId?, includeEnded?, businessId?}` → 반 목록(이름·선생님·요일·시간·정원·인원). `classId`를 주면 그 반 학생(가린 이름·학년·배정일).
+  - `f2r_student_import {requestId, businessId?, rows}`는 `coord:draft`에 동의한 ADMIN 또는 자기 학원 TUTOR가 사용한다. 각 행은 `{name, school?, grade?, enrolledOn?, className?, monthlyFee?, memo?}`이고 한 번에 1~100행이다. 여러 사업체의 원장은 businessId를 지정한다. 등록일은 YYYY-MM-DD, 학년은 0~12(미입력 시 원장 저장값 0), 기본 수강료는 0 이상의 정수 원(미입력 시 NULL)이다. 연락처 등 추가 열은 거부한다.
+  - 초안의 `summary.rows`에 행 번호, 가린 이름, 학년, 반, 수강료와 상태를 반환한다. 같은 학원에 이름·학년이 있으면 `EXISTS`, 빈 이름·입력 오류·명단 안 이름 중복은 `CHECK`와 사유, 나머지는 `NEW`다. `summary.counts`의 `newStudents/assignments/monthlyFees`는 NEW만 센다. 같은 요청 ID로 같은 초안을 다시 볼 수 있다.
+  - 표를 확인하고 동의하면 `f2r_confirm {jobId, planHash}` 한 번으로 NEW 학생·반 배정·기본 수강료를 저장한다. 없는 반은 수업 요일 없이 만든다. 같은 승인 재시도는 이미 기록됨을 반환한다. 10분 이내 `f2r_undo {jobId}`는 이번에 만든 학생과 배정·신설 반을 함께 삭제한다. 다른 기록이 붙었거나 상태가 달라지면 묶음 전체를 보존하고 사유를 반환한다.
+  - `f2r_tuition_bill_month {requestId, businessId?, month, withLinks?, dueDays?, bankName?, bankAccountNo?, bankAccountHolder?}`는 `coord:draft`로 자기 학원 재원생 최대 300명의 월 청구 초안을 만든다. month는 YYYY-MM, 링크 기본값은 true, 기한은 기본 14일(1~60일)이다. `summary.rows`에 NEW·EXISTS·NO_FEE, `summary.counts`에 신규 청구 수·합계와 링크·기존·미설정 수를 반환한다. 잔액이 남은 기존 청구에는 유효 링크가 없을 때만 링크를 만든다. 수납 계좌는 같은 사업체의 최근 링크를 사용하고 끝 네 자리만 보여 준다. 처음이면 `needsBankAccount=true`를 반환하므로 같은 요청에 은행·계좌번호·예금주를 추가한다.
+  - 월 청구 확정은 청구·링크를 한 트랜잭션에 저장하고 `sendPageUrl`을 반환한다. `GET /easy/billing/send/{batchId}`는 로그인 후 해당 묶음을 확정한 원장이 24시간 동안 연다. 다른 계정은 403, 만료는 410이다. 학생별 가린 이름·미납 금액·확인번호·카카오 공유 버튼을 표시한다. 「보냄」은 해당 브라우저에만 저장한다.
+  - `f2r_tuition_deposit_check {requestId,businessId?,month?}`는 대상 월(기본 이번 달)의 수입·계좌 거래에 기존 대조를 즉시 적용한다. `depositSummary.autoRecorded`는 이번 요청의 자동 기록(가린 이름·금액), `review`는 확인이 필요한 입금(matchId·사유), `unpaidCount`는 그 달 미납 학생 수다. 같은 요청은 저장된 결과를 반환한다. `f2r_tuition_deposit_decide {matchId,decision}`은 CONFIRM 또는 DISMISS 초안을 반환하고 원장이 동의한 뒤 `f2r_confirm`으로 실행한다. 후보 수납을 특정하지 못하면 수납 화면에서 고른다. 통장 거래를 저장한 `save_easy_site_rows` 응답은 입금 확인을 제안한다. 청구 링크 스위치가 꺼져 있으면 코디 청구·입금 요청을 거절한다.
+  - `f2r_student_change {requestId, action, …}` (쓰기 도구, 초안만) — `CREATE`(name 필수, school·grade·enrolledOn·memo) / `UPDATE`(studentId 필수, 바꿀 것만 name·school·grade·status·memo·monthlyFee(0 이상 정수 원, null로 해제, 생략 시 유지). 원장의 UPDATE는 자기 학원 기본 수강료 변경·해제에 사용한다; 퇴원 `status=WITHDRAWN`, 졸업 `GRADUATED`). **학생·학부모 연락처는 받지 않고 수정 때도 기존 값 유지.** 같은 이름의 재원생이 있으면 제목에 경고.
+  - `f2r_class_change {requestId, action, …}` (쓰기 도구, 초안만) — `CREATE`(name 필수, teacherName·weekdays·startTime·endTime·room·capacity) / `ASSIGN`(classId·studentId) / `MOVE`(classId→targetClassId, studentId) / `RELEASE`(classId·studentId) / `WEEKDAYS`(studentId·weekdays, 빈 목록=미정). 반 수정·종료는 말 명령에 없다(출결부 화면).
+  - 초안 응답: `{jobId, kind, status:"review_required", planHash, summary:{title(가린 이름)}, message}`. 단건 학생·반 변경은 기존 `EasyStudentService`·`EasyAttendanceService`를 사용한다.
+  - 단건 변경 되돌리기(10분 안): 학생 등록 → 퇴원 처리+메모 `(AI 등록 취소)` / 학생 수정 → 이전 값(그사이 다른 곳에서 바뀌었으면 거절) / 반 만들기 → 반 종료(그사이 학생이 배정됐으면 거절) / 배정 ↔ 빼기 / 이동 → 원래 반으로 이동 / 수업 요일 → 이전 요일(그사이 바뀌었으면 거절).
+- **수강료·장부 말 명령 (2026-11-19 추가)**
+  - `f2r_tuition_status {month?, status?, businessId?}` → 그 사업체의 월별 수납(가린 이름·청구·납부·잔액·상태·paymentId)과 합계·미완납 수. `month` 기본 이번 달, `status` UNPAID·PARTIAL·PAID.
+  - `f2r_ledger_summary {from?, to?, businessId?}` → 기존 손익계산서(`EasyFinancialStatementService.incomeStatement`) 요약: 수입·지출·순이익·시산표 균형·큰 항목 5개씩. 기본 이번 달 1일~오늘.
+  - `f2r_tuition_change {requestId, action, …}` (쓰기 도구, 초안만) — `BILL`(청구 등록: studentId·month·billedAmount, paidAmount·paidOn·payMethod·memo; 같은 달 청구가 있으면 거절) / `PAY`(납부 기록: paymentId 또는 studentId+month, `amount`=이번에 받은 금액을 누적 납부액에 더함, paidOn 기본 오늘·payMethod). 금액 0~1억 원. 제목에 금액·누적·완납/잔액을 적는다. 실행은 기존 `EasyTuitionService.create/update`만. **실제 결제·송금·수납 삭제·분개 작성은 없다.**
+  - 되돌리기(10분 안, 그사이 납부액이 바뀌지 않았을 때만): 청구 → 그 청구 삭제 / 납부 → 이전 납부액·납부일·방법. 납부 실행 직전에도 초안 때 납부액과 같은지 다시 확인한다.
+- 동명이인 선택(P1-A). `f2r_student_search`의 후보에는 `studentId`, 가린 이름, 학년, 현재 반, `studentRef`가 있다. 같은 사업체에 같은 이름이 둘 이상이면 출결·수강료·수업/채점 초안에서 사용자가 고른 후보의 `studentRef` 또는 다른 동명 학생과 구별되는 `studentGrade`(정수)·`studentClass`(반 이름)를 함께 보낸다. 학년·반까지 같으면 사용자가 학생 번호를 확인한 뒤 해당 후보의 참조를 사용한다. 단일 학생은 기존 입력을 그대로 쓴다. 누락·불일치 시 JSON-RPC 응답은 `result.isError=true`, `result.structuredContent={status:409,code:"AMBIGUOUS_STUDENT",message,candidates}`이며 같은 내용을 `content`의 JSON 텍스트로도 제공한다. 초안은 생성되지 않는다. 수납 ID(paymentId)를 지정한 납부에는 실제 청구 대상 학생의 선택값이 적용된다.
+- 채점 사건(P1-A). `f2r_record_change`의 `GRADING`은 같은 사업체·학생·출처에서 `examRef`가 같으면 기존 `gradingId`와 `reused=true`를 반환한다. 시험 참조가 없으면 연결 수업일 또는 `lessonDate`를 쓰고, 둘 다 없으면 `gradedOn`을 사용한다. 한 학생이 같은 날 여러 시험을 치르면 각 시험에 서로 다른 `examRef`를 사용한다.
+- 귀속 확인(P1-A): 일반 초안·실행 결과의 `summary.target`에서 사업체와 해당 학생·반·수납·기록 ID를 확인할 수 있다. 생성된 ID는 실행 후에 표시한다. 감사 이벤트는 같은 대상 ID와 가린 이름·학년을 기록한다.
+- **학생부 말 명령 (2026-11-19 추가, V1124)**
+  - `f2r_student_book {studentId, businessId?}` → 최근 출결 30건·수업 기록·채점 기록(사진 수)·오답 기록(유형별 횟수). `displayName`(가린 이름), 학교 없음.
+  - **채점 전 업로드 → Claude 채점**: `f2r_grading_pending {studentId?}` → 채점 전(PENDING) 목록(가린 이름·사진 종류별 수) / `f2r_grading_photos {gradingId}` → 결과 `content`에 텍스트(메타·이미지 라벨·채점 안내) 1개 + **JPEG 이미지 블록 여러 개**(문제지 → 정답지 → 학생 답안 → 채점된 답지 순, `McpGateway.MultiImageBlocks`) / `f2r_grading_save {gradingId, totalCount, correctCount?, wrongItems, feedback, subjectArea?}` → 변경이 있으면 `status:review_required`와 가린 이름·학년·반·과목·날짜가 담긴 `summary`를 반환한다. 원장 확인 후 `f2r_confirm(jobId, planHash)`을 호출하면 기존 행을 갱신하고 `result.bookUrl`을 돌려준다. 같은 결과는 `saved:true, unchanged:true, status:GRADED, bookUrl`을 반환하며 기록과 감사 이벤트를 추가하지 않는다 / `f2r_weakness_save {studentId, summary, topics[{topic, level, evidence}]}` (쓰기, 바로 저장, 쌓임).
+  - `f2r_student_book` 결과에 `bookUrl`(학생부 화면)과 `weakness`(최신)·`weaknessHistory`. 원장이 "그동안 기록 보여줘"라고 하면 AI가 요약과 함께 이 링크를 준다.
+  - `f2r_record_change {requestId, action, studentId, …}` (쓰기 도구, 초안만) — `LESSON`(lessonDate 기본 오늘, lessonRange·homeworkCheck DONE/PARTIAL/NOT_DONE·homeworkDoneNote·nextHomework·teacherNote·classId) / `GRADING`(gradedOn·subjectArea·material·totalCount·correctCount(없으면 전체−틀린 수)·`wrongItems[{no, topic, reason}]`·feedback·lessonRecordId). 이미 채점된 답지 사진은 AI가 대화에서 읽고(사진은 이 도구로 받지 않음), 실행 뒤 `result.linkUrl`(`/easy/records?businessId=&studentId=&grading=`)에서 사용자가 사진을 올린다. 되돌리기(10분 안) = 그 기록 삭제(사진 포함).
+- **입시상담 근거 검색 (2026-12-01)**: `admissions_search {question, academicYear?(2027·2028)}` (읽기, 별도 동의 없음 — 공개 입시 자료) → `{ok, message?, academicYear?, evidence?, notes?, sources[{kind,title,url?}], answerRules}`. 홈페이지 입시상담(`/api/admissions/chat`)과 같은 검색·차단 규칙(`AdmissionsChatService.prepare`)을 쓰되 **서버는 LLM을 부르지 않고 상담 기록도 남기지 않는다** — 답은 연결한 AI(클로드 앱)가 evidence만 근거로 쓴다. answerRules는 홈페이지와 같은 근거·금지 규칙에, 학생 상황 질문이면 ① 상황 정리 ② 전형·대학별 비교 ③ 지금 할 일 순서로 자세히 답하라는 지시를 더한 코디 전용 규칙이다(`CODI_ANSWER_RULES`, 2026-12-02). 홈페이지 상담은 기존 간결 규칙 그대로. message가 있으면(합격 판단 요청·미수집·2028 미발표 등) 그 안내를 그대로 전한다. 연결(grant)당 분당 30회. **2026-12-02 보완(코디 검색 시험 후속)**: ① 근거가 질문과 맞지 않으면 `noEvidence:true`와 message 「F2R 자료에 아직 없습니다…」를 주고 evidence·sources는 비운다(2029~2031학년도 대학별 질문, 또는 질문 주제어(공통어·말투·숫자 제외)를 하나도 담지 않은 근거만 있을 때 — 평가 세트 정답 근거로 재 정답 문항 오차단 0건). 홈페이지 상담은 이 판정을 쓰지 않는다. ② 9등급제↔5등급제 등급 환산 질문은 환산 전용 안내(`MSG_GRADE_CONVERSION`). ③ "합격은 확실하죠", "무조건 붙겠죠"처럼 합격 단정을 요구하는 표현도 합격 판단 질문으로 막는다. ④ 대학을 말하지 않은 제도 질문은 교육부·평가원·대교협 제도 항목(`official:R…`)을 대학별 2028 시행계획 요약(`official:U…`)보다 앞에 둔다. ⑥ (2026-12-03) 대학 원문 자료(공식자료 원문, 제목·발행처만 있는 근거)는 그 대학을 말한 질문에만 쓴다. 대학을 말하지 않은 질문에는 대학에 묶이지 않은 원문만 쓴다(홈페이지 상담도 같음). 자료와 딸린 전형 항목은 그대로 둔다. ⑤ 근거 발췌는 본문 앞 400자 대신 첫 문장 + 질문 키워드가 든 문장을 본문 순서로 400자 안에서 고른다(건너뛴 자리 "…"). 홈페이지 상담 근거도 같은 발췌를 쓴다.
+- **TESTPREP 현황 (2026-12-01)**: `testprep_overview {days?(1~365, 기본 14)}` (읽기, 관리자만) → `{totalExams, totalQuestions, kinds[{kind, publishedExams, otherExams, questions, taskTypes{type:count}}], recentDays, recentCount, recent[{examCode,title,kind,status,questions,taskTypes,createdOn}](최대 30)}`. 지문·선지·정답은 읽지 않는다(`TpQuestionRepository.countByExamAndTaskType`).
+- **장부 요약 수집 상태 (2026-12-01)**: `f2r_ledger_summary` 결과에 `collection[{label, statusText, collectedOn?, latestTxnDate?}]`(사업체 수집 점검)와 `updateNote`(장부는 원장이 사이트에 직접 로그인해 수집해야 업데이트됨)를 붙인다. ADMIN에는 기간 안에 저장됐지만 유효 분개(POSTED)가 없는 거래가 있을 때 `unposted{count, total, message}`도 붙인다(관리 화면으로 넣고 아직 분개하지 않은 거래가 손익에서 빠졌음을 알림, `EasyTransactionRepository.unpostedSummary`).
+- **장부 화면 기준 숫자 (2026-12-02)**: `f2r_ledger_summary`에 `dashboard{months, income, expense, profit, message}`를 붙인다. 학원 장부 대시보드(`/api/admin/easy/workspace/monthly`, `EasyLedgerService.summary`)와 같은 계산이고, from·to가 걸친 달 전체를 더한다(최대 25개월). TUTOR에게는 화면 기준 숫자만 반환하고 ADMIN의 `revenue`·`expense`는 「분개를 마친 금액」으로 구분한다. 원장 지적: 코디 매출이 화면 7,705,000원과 다르게 6백만 원대로 나왔다.
+- **학생 검색 받아쓰기 보정 (2026-12-02)**: `f2r_student_search`에 같은 이름(공백 무시 포함)이 없으면, 글자 수와 성이 같고 한글 자모 차이가 글자당 1개·합계 2개 이하인 학생을 비슷한 순으로 돌려준다. 결과에 `similarName:true`, `heardAs`(받아쓴 이름)와 「○○ 학생 맞나요?」 한 번 확인 안내가 붙는다. 코디는 확인 후 그 studentId로 바로 기록하고, 이름 수정·메모·동일인 처리는 하지 않는다(예: 전동혜→전동해, 김지오→김지호).
+- **채점 정답 자동 찾기 (2026-12-02)**: 서버 안내문과 `f2r_naesin_answer_key` 설명이 바뀌었다. 정답지 사진이 없으면 묻지 않고 먼저 디지털 내신문제 정답과 내신 Wiki에서 정답을 찾아 채점하고 출처를 밝힌다. 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의 후 풀어서 채점한다(「Claude 풀이 기준」, 불확실 문항은 「확인 필요」).
+- **개인지출 전환 시 분개 취소 (2026-12-02)**: 세무구분 지정으로 손익 제외 여부가 바뀌면(예: 분개된 지출을 NOT_EXPENSE 개인지출로) `EasyJournalService.repost`로 기존 분개를 void하고, 손익 제외 거래는 새 분개를 만들지 않는다. 되돌리면 다시 분개한다. REVIEW_REQUIRED로 되돌릴 때는 분개를 건드리지 않는다. 원장 지적: 분개된 11/1 55만 원 개인지출이 분개 손익에 남았다.
+- **장부 거래로 본 수집 상태 (2026-12-02)**: 직접 로그인 수집 기록이 없어도 장부에 들어온 거래로 「카드 사용(비용)」(신용카드 증빙 또는 결제수단에 「카드」)과 「은행 입출금」(결제수단에 「계좌·이체·은행」)을 마지막 저장일·마지막 거래일로 표시한다. 파일로 넣은 경우와 대화로 등록한 경우를 모두 포함한다(`EasyTransactionRepository.latestImportedCardPurchase`·`latestImportedBankAccount`).
+- **수집 상태 보정 (2026-12-02)**: 마지막 수집 실행이 전부 중복이라 원본이 없어도, 그 연결의 가장 최근 원본으로 기관·자료 종류를 읽어 「한 번도 안 넣음」으로 보이지 않게 한다(`EasyCollectionFreshnessService`).
+- **장부 카드 리소스 추가**: `f2r_ledger_summary`의 `_meta.ui.resourceUri`는 `ui://f2r-codi/ledger-summary`를 가리킨다. `resources/read`는 `text/html;profile=mcp-app` 읽기 전용 카드 템플릿을 반환한다. 기존 텍스트 결과를 카드와 일반 클라이언트에서 함께 사용한다.
+- **코디 카드 리소스 추가**: `f2r_attendance_mark` → `attendance`, `f2r_student_change` → `student-registration`, `f2r_grading_save`·`f2r_student_book` → `grading`, `testprep_overview` → `testprep`, `f2r_pc_task_list` → `production`, `academy_homepage_read`·`academy_homepage_publish` → `homepage` (`ui://f2r-codi/` 아래). 카드 전용 표시 정보는 응답 `_meta["f2r/card"]`에 추가한다. `_meta["f2r/mascot"]`은 도구 결과에 맞는 몸짓 한 가지의 반복·정지 WebP를 인라인으로 전달한다. 링크는 사용자 클릭 시 호스트에 열기를 요청하며 기록·게시 도구 호출은 기존 대화에서 처리한다.
+- **홈페이지 게시 (2026-12-01)**: `academy_homepage_publish {revision, confirm_token?}` (쓰기, academy:manage) → 토큰 없으면 `needs_confirmation` + summary·previewUrl·confirm_token(30분, grant·사용자·revision에 묶임), 토큰이 맞으면 `AcademyWorkingCopyService.publish(force=false)` → `published`. revision 불일치·변경 없음은 거절, 공개본이 다른 곳에서 바뀌었으면(LIVE_CHANGED) 게시하지 않고 편집기로 안내.
+- **도구 화면 이름 (2026-12-01)**: 도구에 MCP `title`을 붙인다 — `f2r_pc_task_*`는 「문제제작 맡기기」「문제제작 현황」「문제제작 — …」, `admissions_search`는 「입시상담 자료 검색」. 도구 이름(name)은 그대로.
+- **출결 대화 개선 (2026-12-02)**: `f2r_student_search`는 이름 비교에서 공백을 무시한다(음성 입력 「시험 학생」= 「시험학생」). `f2r_attendance_mark` 설명·서버 안내에 「시각을 말하지 않으면 occurredAt을 비우고(지금 KST) 되묻지 말고 바로 초안」을 명시.
+- **채점 정답 근거 (2026-11-19)**: `f2r_naesin_answer_key {examCode?, query?}` (읽기) → examCode 없으면 공개(PUBLISHED)된 디지털 내신(`tp_exams.kind=NAESIN`) 시험 목록(query로 제목 거르기, 문항 수), 있으면 문항별 `{no, answer(①~⑤, 복수는 "②,④"), points, explanation(600자까지)}`. 정답지 사진이 없을 때 순서: 내신 문제 → 이 도구 + 내신 Wiki `get_final_context`(generated_tests·final_deliverables·weekly_exam_finals) / 내신이 아닌 문제 → 사용자에게 정답지 사진을 문제지와 함께 요청 / 사용자가 문제지만으로 하라고 하면 직접 풀고 불확실한 문항은 「확인 필요」, 피드백에 "정답지 없이 Claude가 직접 풀어 채점함".
+- **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → **3곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
+  - `f2r_pc_task_request {requestId, type(WORKSHEET·EXPECTED·JIKBO·WEEKLY·OTHER), school, grade(「중2」·「2」·「중학교 2학년」은 내신 Wiki 키 「2학년」으로 맞춤), year, semester?, exam?, count?(1~200), instructions?, modelFrom?{school,grade,year,semester,exam}, preferredWorker?(CLOUD 기본 — 2026-11-19 사용자 지시로 클라우드 바로 처리·ACADEMY_PC·HOME_LAPTOP·ANY), waitMinutes?(0~1440, 기본 30), publishDigital?(기본 false), track?, ranges?[], pastExamRef?, scopeRef?, itemLabels?[], deliverTo?(완성 링크를 받을 이메일, 2026-12-01)}` (쓰기) → `queued`. 같은 requestId는 같은 작업. deliverTo는 형식 검사 후 plan에 저장하고 화면·목록에는 가려서(ab***@도메인) 보인다.
+    - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 9종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
+    - `coord_jobs.source`: Claude 대화로 맡기면 `MCP`, 제작 현황판 화면에서 올리면 `WEB`.
+  - `f2r_pc_task_list {worker?, includeDone?}` (읽기) → `open`(대기·처리 중, 오래된 순, `exam`·처리 중이면 `reviewsPassed`/`reviewsRequired`), worker를 주면 `claimable`.
+  - `f2r_pc_task_claim {jobId, worker(ACADEMY_PC·HOME_LAPTOP·CLOUD), session?}` (쓰기) → `running` + `makerSession` + `workInstructions`. preferredWorker가 아닌 기기는 맡긴 뒤 waitMinutes가 지나야 가져갈 수 있다(아니면 `{error: "… N분 뒤부터 …"}`).
+  - `f2r_pc_task_brief {jobId}` (읽기) → `{briefMarkdown, briefHash(SHA-256 앞 12자), reviewInstructions?}`. `reviewInstructions`(2026-11-22, 검수받는 종류만): 검수 세션이 따를 절차 — 확인 항목과 필요한 검수 수를 서버 값에서 만들어 내려 준다(briefHash에는 들어가지 않음). 기기에 복사해 둔 `tools/f2r-pc/CLAUDE.md`는 기준을 적지 않고 `workInstructions`·`reviewInstructions`를 따르라고만 하므로, 기준이 바뀌어도 기기의 파일을 고치지 않는다. **제작 지시서**: 서버가 plan(원장님 요청)만으로 만든 md — 요청(종류·과목·시험 구분·시험·시험 범위 쪽수 구간·기출/시험범위 자료 위치·문항 표시·문항 수·모델 시험·디지털 탑재)·원장님 지시 원문·제작 기준(기출 형식·모델 HTML·F2R 로고·정답 검증·**새로 쓰기**: 기출에서는 평가 요소·사고 과정·오개념만 읽고 지문·보기·선지·해설은 새로 쓰며 다른 회사의 지문·문항·그림은 싣지 않는다)·검수 체크리스트·순서(① 기출 분석 → … → ⑥ 게시). 2026-11-22에 지시서 글이 바뀌어, 그 전에 받은 briefHash로는 검수를 남길 수 없다(지시서를 다시 받으면 된다). 제작 세션 설명은 들어가지 않는다. plan이 불변이라 같은 작업은 항상 같은 지시서·해시. `f2r_pc_task_claim` 결과에도 `briefMarkdown`(제작 세션은 `outputs/<jobId>/BRIEF.md`로 저장).
+  - `f2r_pc_task_stage {jobId, stage(SCOPE·DRAFT·REVIEW), note?}` (쓰기, 2026-11-22) → 제작 세션의 공정 단계 보고. 처리 중 작업만, 작업 상태는 그대로 두고 `coord_job_events`(actor `STAGE`, message `DRAFT · 메모`)에만 남긴다. SCOPE = 기출 분석을 마치고 시험범위 자료로, DRAFT = 문항 제작 시작, REVIEW = 제작을 마쳐 검수를 맡김(FIX를 고친 뒤 다시 맡길 때도). 결과 `{…, stage, stageLabel}`. 제작 현황판이 이 기록으로 단계를 보여 준다.
+  - `f2r_pc_task_review {jobId, reviewer, briefHash, verdict(PASS·FIX), checks{pastExamStyle, modelHtml, operatorRequest, logo, original}, notes?}` (쓰기) → 처리 중 작업만. **briefHash가 지시서와 다르면 거절**(검수 전에 지시서를 읽었다는 증거). 제작 세션 이름과 같은 reviewer는 거절, PASS는 다섯 항목 모두 true(2026-11-22 대표 결정으로 `original` — 지문·보기·선지·해설을 새로 썼고 다른 회사 지문·문항·그림이 없다 — 추가. 네 항목만 보내면 거절), FIX는 notes 필수. `coord_job_events`(actor `REVIEW`, message `PASS · REVIEW-1 · …`)에 남는다.
+  - `f2r_pc_task_upload_begin {jobId, filename, label?, upload_session}` (제작 세션 전용) → 작업을 가져간 MCP 연결에서 `f2r_pc_task_claim` 응답의 `upload_session`을 보내면 1회용 티켓을 발급한다. 처리 중 작업만 가능하며, 같은 작업의 미사용 티켓이 8개면 MCP 도구 결과에 `isError: true`와 사유 `too_many_pending_upload_tickets`를 돌려준다. 응답 `{upload_url, ticket_header, ticket, max_bytes, expires_in_seconds, curl}`. 티켓은 10분 안에 한 번만 쓸 수 있다.
+  - `POST /mcp/factory/uploads` → `X-Factory-Upload-Ticket`과 `Content-Type: application/octet-stream`으로 원본 bytes를 보낸다. 결과 `{fileId, url}`. PDF·HTML·HWPX·ZIP의 확장자와 서명을 검사한다. 티켓이 없거나 만료·재사용이면 401, 허용되지 않은 파일 형식은 415, 50 MiB 초과는 413. 연결 권한이 해제되거나 작업이 끝난 티켓도 거절한다. 감사 기록은 `mcp_audit`의 `factory_ticket_upload`.
+  - `GET /factory/files/{fileId}` → 로그인한 작업 요청자·같은 학원 원장·F2R 관리자만 내려받을 수 있다. 비로그인 요청은 로그인 후 같은 URL로 돌아오며 그 밖의 계정에는 404. HTML도 첨부 파일로 내려받는다. 작업 링크는 완료 메일과 제작 현황판 상세의 다운로드 목록에 표시된다.
+  - `f2r_pc_task_finish {jobId, outcome(DONE 기본·FAILED), summary, wikiRef?, downloads?}` (쓰기) → WORKSHEET·EXPECTED·JIKBO·WEEKLY의 DONE은 **마지막 FIX 이후 서로 다른 검수 세션 3곳의 PASS**가 있어야 한다(2026-11-22 대표 지시, 그 전에는 2곳). 결과 `result{label, summary, wikiRef, reviewedBy[], downloads?[{label,url}], delivery?{emailed, to(가림)|reason}}`. 2026-12-01: `downloads`(최대 10개, `https://feel2real.co.kr/` 링크만)를 받으면 DONE 때 deliverTo(없으면 계정 이메일)로 제목·요약·링크 메일을 보낸다. 메일이 실패해도 완료는 유지하고 `delivery.reason`만 남긴다. `/factory/files/{fileId}`는 해당 작업에 올린 파일만 첨부할 수 있다.
+  - `f2r_pc_task_cancel {jobId}` (쓰기) → 대기 중만 `cancelled`.
+  - workInstructions 순서: get_final_context → 그 학교 최근 기출(past_exams·exam_analyses)의 발문·선택지·편집·부호 그대로 → 기존 학습지 HTML(final_deliverables[].html_text) 모델 → 첫 페이지 F2R 로고(`https://feel2real.co.kr/img/F2R_logo_pure.svg`) → outputs/<jobId>/ 저장 → 새 세션 3회 검수(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`) → 원장님 알림·동의 → Wiki 저장(save_final·save_jikbo·register_weekly_exam_draft, confirm_token) + save_generated_test → (publishDigital이면) 디지털 모의고사 탑재 자료 준비(탑재는 개발 PR + 배포 승인) → finish. 단계마다 `f2r_pc_task_stage`로 보고. 수능·공인시험 구분은 get_final_context 대신 지시서의 자료 위치를 읽고, 저장은 원장님이 정한 곳(위치를 wikiRef에). 학생 풀이 페이지 게시는 세션이 하지 않고 원장이 제작 현황판에서 승인한다.
+- `f2r_undo {jobId, reason?}` (쓰기 도구) → 대화창으로 기록한(`completed`) 작업을 **기록 뒤 10분 안에만** 취소. 출결 행은 지우지 않고 `superseded`로 남기며(새 행 없음) 작업은 `cancelled`, 감사 이벤트에는 귀속 대상과 사유 입력 여부를 남긴다. 10분이 지나면 `{error}` — 출결부 정정을 쓴다.
+- `f2r_job_status {jobId}` → 상태(`review_required`·`approved`·`completed`·`rejected`·`expired`·`failed`)와 가린 요약·결과.
+- 입력 오류(학생 없음·구분 오류 등)는 MCP 결과 `{error: "<안내 문장>"}`로 돌려준다.
+
+### 승인 화면·API (ADMIN, 본인 요청만)
+- 화면 `GET /admin/coord/approvals[?id=<jobId>]` — 휴대폰용. 비로그인은 `/?login=required&returnUrl=…`로 보내고 로그인 후 같은 화면으로 돌아온다. `id`의 요청을 위에 크게 보여 주고 실명·학교·학년·반·사업체·마감 시각과 [승인하고 기록]/[거절]을 둔다.
+- `GET /api/admin/coord/jobs` — 최근 50건(본인). 만료된 대기 건은 조회 시 `expired`로 바뀐다.
+- `GET /api/admin/coord/jobs/{jobId}` — 상세(실명·`planHash`·상태 이력 포함). 다른 계정의 요청은 403.
+- `POST /api/admin/coord/jobs/{jobId}/approve {planHash}` — 저장된 계획과 `planHash`가 같고 대기 중일 때만. 실행 직전 같은 날·같은 구분 중복을 다시 확인(있으면 `failed`, 기록 안 함) → `record` → 다시 읽어 확인 → `completed`(`result.eventId`). 이미 처리됨·시간 초과·화면이 최신이 아님 = **409** `{message}`.
+- `POST /api/admin/coord/jobs/{jobId}/reject` — `rejected`. 기록하지 않는다.
+- 출결 기록의 메모: `AI 코디네이터 요청 · 승인 <loginId>`, 출처 `MANUAL`.
+
+
+## 학생부 — 수업 기록·채점 기록·답지 사진 (2026-11-19, V1124)
+
+ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`. 모든 요청에 `?businessId=`. 화면 `/easy/records[?businessId=&studentId=&grading=]`(ADMIN, 출결부의 학생 이름에서 연결).
+
+- `GET /api/admin/easy/records/students/{studentId}` → `{studentId, name, school, grade, attendance[최근 30], lessons[], gradings[{…, wrongItems[], photos[{photoId, contentType, sizeBytes}]}], wrongTopics[{topic, count, lastDate}]}`
+- `POST /api/admin/easy/records/students/{studentId}/lessons` `{classId?, lessonDate, lessonRange?, homeworkCheck?, homeworkDoneNote?, nextHomework?, teacherNote?}` — 날짜 필수, 내용 중 하나 이상. `PUT·DELETE /api/admin/easy/records/lessons/{id}`(삭제 시 연결된 채점 기록은 남김).
+- `POST /api/admin/easy/records/students/{studentId}/gradings` `{lessonRecordId?, gradedOn, subjectArea?, material?, totalCount?, correctCount?, wrongItems?[{no, topic, reason}], feedback?, status?}` — `status: "PENDING"`이면 채점 준비(결과 없이 만들고 사진을 먼저 올림). 기본 GRADED: 맞은 수 ≤ 전체, 전체·틀린 문항·피드백 중 하나 이상. `PUT·DELETE /api/admin/easy/records/gradings/{id}`(삭제 시 사진도).
+- `POST /api/admin/easy/records/gradings/{id}/photos?kind=QUESTION|ANSWER_KEY|STUDENT|GRADED` multipart `file` — JPEG·PNG·WebP(앞 바이트 판별), 10MB, 1건당 10장. 긴 변 1600px JPEG로 다시 저장(메타데이터 제거). 응답 `{photoId, kind, kindLabel, contentType, sizeBytes}`.
+- `POST /api/admin/easy/records/students/{studentId}/weakness` `{summary, topics?[{topic, level HIGH|MEDIUM|LOW, evidence}]}` · `DELETE /api/admin/easy/records/weakness/{noteId}`. `GET /api/admin/easy/records/photos/{photoId}`(Cache-Control: no-store, nosniff) · `DELETE`.
+- 오류: 잘못된 값·다른 사업체 = 400 문장.
+
+
+## 재원생 앱(디지털 모의고사) (2026-11-21, V1126)
+
+화면: `/naesintest/app`(학생 앱 첫 화면 — 코드 로그인·배정 시험·내 기록·설치 안내, 공개 빈 틀), `/naesintest/app/run?attempt=`·`/naesintest/app/review?attempt=`(기존 내신 시험·해설 화면을 앱 모드로), `/naesintest/app/tp-run?attempt=`(TOEIC·iBT·어휘)·`/naesintest/app/sat-run?attempt=`(SAT)·`/naesintest/app/tp-review?attempt=`(둘의 해설) — 기존 TestPrep 화면을 앱 모드(`<body data-tp-app>`: 응시 API를 앱 API로, 돌아갈 곳을 `/naesintest/app`으로, 회원 메뉴 숨김)로 (2026-11-24), `/easy/student-app`(원장, ADMIN), `/dashboard/exam-results`(원장·지정 강사, ADMIN/TUTOR). 설치 정보 `GET /manifest-naesintest.json`(id·start_url `/naesintest/app`, scope `/naesintest/`).
+
+**학생 앱 API** `/api/naesintest/app` — 쿠키 `F2R_STUDENT_APP`(HttpOnly, SameSite=Lax, 180일, JWT role `STUDENT_APP`, subject = -학생번호, loginId = `app:{codeId}`). `StudentAppTokenFilter`가 이 경로와 문항 그림(`/naesin/**`·TOEIC·SAT 그림 `/testprep/img/**`, 다른 로그인이 없을 때)에서만 인증하고, 요청마다 코드가 아직 쓰이는지(폐기·재발급·퇴원) 확인한다. 그 밖의 경로에는 아무 권한도 주지 않는다.
+- `POST /login` `{code}` → 200 `{ok}` + 쿠키 / 401 `{message}`(틀림·폐기·퇴원) / 429(같은 IP 10분 10번 초과). 공개. `POST /logout` → 204(쿠키 지움). 공개.
+- `GET /me` → `{studentName, exams[{examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind}], results[{attemptId, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, kind}]}` — 배정된 시험과 내 기록만. `kind`(NAESIN·TOEIC·PRACTICE·VOCAB·SAT)로 앱이 응시·해설 화면을 고른다.
+- `POST /attempts` `{examCode}` → `AttemptView`(배정 안 된 시험 403, 풀던 응시가 있으면 이어서). `GET /attempts` → 내 응시 목록. `GET /attempts/{id}` · `PUT /attempts/{id}/answers` · `POST /attempts/{id}/submit` → `/api/testprep/attempts`와 같은 모양. 제출하면 응시 기록·학생부 채점 기록(source=APP)을 남긴다(같은 응시 다시 제출해도 한 번). `GET /attempts/{id}/review` → 내 응시만(남의 응시 404).
+
+**원장 API** `/api/admin/easy/student-app`(ADMIN + `requireAllowedBusiness`, 모든 요청 `?businessId=`)
+- `GET /students` → 재원생 `[{studentId, name, school, grade, code{active, tail, issuedAt, lastUsedAt}, assignedCount}]`. `GET /students/{id}` → `{studentId, name, status, code, assignments[{examCode, title, assignedAt}], results[ResultView]}`.
+- `POST /students/{id}/code` → `{code(4-4 표시), appUrl(…/naesintest/app#code=…), qrSvg, status}` — 발급·재발급(이전 코드 바로 폐기). 코드 원문·QR은 이 응답에서만. 재원생만. `DELETE /students/{id}/code` → 폐기.
+- `GET /exams` → 배정할 수 있는 시험(PUBLISHED, 2026-11-24부터 내신만이 아니라 디지털 회차 전부) `[{examCode, title, questionCount, kind, kindLabel}]` — 내신 → TOEIC → iBT(PRACTICE) → 어휘(VOCAB) → SAT 순, 종류 안에서는 올라온 순서. 화면은 종류별 묶음(optgroup)으로 보인다. 회차 단위 배정만(파트만 골라 배정하지 않음). 배정한 회차는 코드 로그인 학생이 일반 회원의 「첫 세트만」 제한 없이 푼다. `POST /students/{id}/assignments` `{examCode}` · `DELETE /students/{id}/assignments?examCode=` → 패널.
+- `GET /viewers` · `POST /viewers` `{loginId}`(TUTOR·ADMIN 계정만) · `DELETE /viewers/{userId}` → `[{userId, loginId, name, role, grantedAt}]`.
+
+**새 응시 기록 API** `/api/exam-results`(ADMIN·TUTOR, 원장이 아니면 `student_exam_viewers`에 지정된 사람만 — 아니면 403)
+- `GET /businesses` → 볼 수 있는 사업체. `GET ?businessId=&onlyNew=true|false` → `{newCount, results[ResultView{resultId, studentId, studentName, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, wrongItems[], checkedAt, gradingId}]}`(전체는 최근 200). `POST /{resultId}/check?businessId=` → 점검 표시(기록은 바꾸지 않음, 다른 사업체 번호는 400).
+
+## 학교별 내신 1단계 — 반·학생 묶음 배정 (V1152·V1153·V1155)
+
+원장 화면은 `/dashboard/exam-assignments`이다. 시험과 버전을 확인하고 학생 묶음·학년·반을 골라 배정한다. 확정한 배정에는 반별 집계, 학생별 응시·채점과 문제지·정답 해설 PDF가 있다. 아래 API는 ADMIN 또는 사업체에 연결된 TUTOR만 쓴다.
+
+| 메서드와 경로 (기본 `/api/tutor/easy/exam-assignments`, 모든 요청 `?businessId=`) | 응답·동작 |
+| --- | --- |
+| `GET /options` · `POST /preview` `{examCode}` | 시험·해당 사업체 재원생·활성 반·최근 학생 묶음, 선택한 시험의 최신 버전·해시·문항 수. |
+| `POST /` | `{examCode, classId? 또는 groupName+studentIds, opensAt, closesAt?, versionHash, requestId(UUID)}`. 같은 사업체·사용자·요청 ID로 같은 내용을 다시 보내면 기존 배정을 반환한다. 같은 ID에 다른 내용 또는 새 요청에서 버전이 변경되면 409. |
+| `PUT /{assignmentId}/students/{studentId}/visibility` | `{acknowledgeStarted, hide}`. 진행 중은 확인한 뒤 제거할 수 있고, 제출 이후에는 숨길 수 있다. 기존 응시는 보존한다. |
+| `GET /` · `GET /{assignmentId}` | 목록 · 상세. `assignmentId, examCode, examTitle, versionNo, versionHash, cohortName, opensAt, closesAt, targets, notStarted, inProgress, submitted, graded, accuracy, averageScore, maxScore, students[{studentId, name, maskedName, attemptId, status, score, overridden, hidden}]`. `submitted`는 채점 완료도 포함. `accuracy`는 채점 완료 응시의 객관식 정답률이며 해당 응시가 없으면 `null`. |
+| `GET /{assignmentId}/questions.pdf` · `GET /{assignmentId}/answers.pdf` | 배정 버전의 문제지 · 정답/해설 PDF. 모든 페이지 아래에 `versionHash`(SHA-256)를 인쇄한다. |
+| `POST /{assignmentId}/students/{studentId}/code` (JSON `{}`) | 배정된 재원생의 앱 코드 발급·갱신. `{code, appUrl}`. 이전 코드는 즉시 폐기한다. |
+| `PUT /{assignmentId}/attempts/{attemptId}/score` `{score, reason}` | 제출된 응시의 총점 정정. `score`는 0~만점 정수, `reason`은 1~500자. |
+| `GET /{assignmentId}/attempts/{attemptId}/score-changes` | 이전 점수, 새 점수, 변경자, 변경 시각(KST), 이유의 이력. |
+| `GET /{assignmentId}/marks?attemptId?` | 제출한 학생의 문항별 확정 점수와 만점. `attemptId`가 있으면 해당 학생만. |
+| `PUT /{assignmentId}/attempts/{attemptId}/marks` · `GET /{assignmentId}/attempts/{attemptId}/marks` | 문항 채점 정정 `{questionId, points, reason}` 또는 열 일괄 채점 `{bulk: ALL_CORRECT/ALL_WRONG/RESET, reason}`. GET은 문항 변경 이력. |
+
+`PUT /api/admin/naesin/exams/{examCode}/questions/{questionId}` (ADMIN)으로 게시된 공동 시험의 객관식 문항 원본을 수정한다. JSON `{prompt, bodyText?, choices[5], answerKey, explanation?, points}`를 받아 `{versionNo, versionHash}`를 돌려준다. 새 배정에는 수정한 버전을 쓴다.
+
+코디 카드에는 가린 학생 이름을 최대 12명 표시하고, 현황 카드에서 원장 웹 화면을 연다. 코디 `coord:draft`에서 `f2r_exam_assign {businessId?, requestId, examCode, opensAt, closesAt, classId? | groupName+studentIds}`로 초안을 만든다. 시작·마감은 ISO 현지 시각(KST)으로 보낸다. 다른 반과 같은 시험을 쓸 때는 반별 초안을 만든다. 응답 `summary`에서 버전과 가린 학생 이름을 확인하고, 원장이 대화에서 동의하면 `f2r_confirm {jobId, planHash}`로 확정한다. 확정 응답에는 `result.assignmentId`, `result.versionHash`, `result.linkUrl`이 있다. 배정 명단이 바뀌면 새 초안이 필요하다. `f2r_assignment_status {businessId?, assignmentId?}`로 자기 사업체의 배정별 현황을 조회한다.
+
+학생 앱 `GET /api/naesintest/app/me`의 버전 배정에는 `assignmentId`·`available`이 있다. 기존 시험 코드 대신 `POST /api/naesintest/app/attempts {assignmentId}`로 배정 응시를 시작한다. 한 학생은 배정마다 응시 한 건을 가진다. 풀이 응답은 `versionHash`, `timeLimitSec`, 문항별 `choiceIds`, 버전 그림(`images`, WebP Base64)을 제공한다. 답안의 `answerText`에는 선택한 고정 ID(복수는 쉼표로 연결)를 넣는다. 제출 결과와 해설에 같은 `versionHash`가 있고 정답은 제출된 응시의 해설에서 확인한다. 서버는 응시 제한 시각과 배정 마감 중 먼저 도래하는 시각부터 답안 저장을 410으로 거절한다. 이후 30초 동안 제출할 수 있으며 마감 전에 서버에 저장한 답안으로 채점한다. 유예 후 첫 제출은 410으로 거절되고, 응시·해설·내 시험 또는 배정 현황을 조회하면 여전히 미제출인 응시를 저장 답안으로 자동 채점한다. 이미 채점한 응시의 제출 재요청은 기존 결과를 반환한다. 배정 없는 연습 시험은 실시간 시험 문항과 기존 초과 제출 정책을 사용한다. 다른 사업체 코드 또는 다른 학생에게는 배정·응시가 공개되지 않는다. 이 배정의 결과는 학생 앱·배정 현황에 표시된다. 위 V1126 개인 회차 배정과 학생부 연동은 기존 흐름을 따른다.
+
+## MCP `academy:manage` — 내 학원 관리(학원 원장 계정) (2026-11-19)
+
+별도 동의(민감 표시) + 운영 허용 목록(`app.mcp.allowed-scopes`, prd 기본값에 포함) + 계정 역할 TUTOR·ADMIN. 모든 호출은 그 계정이 소유한 학원(`academies.tutor_user_id`)에만 미치고, 기존 서비스의 소유자 검사를 그대로 쓴다(MCP 호출 동안에만 SecurityContext를 연결 사용자로 채움, `McpAcademyTools.asUser`). 동의 없이 실행하면 403 `academy_manage_consent_required`. 요청 제한 동의당 분당 30회. 학생 이름은 가린다(김○수).
+
+- `academy_lms_overview` → `{academyHandle, lessons[{lessonId, name, schoolName, gradeLabel}], contents[{contentId, lessonId, lessonName, title, status, publishedAt}], manageUrl}`
+- `academy_lms_enrollments {lessonId}` → 수강 중(`enrollmentId, studentId, displayName, status`)·수강 가능 학생(`studentId, displayName, gradeLabel`)
+- `academy_lms_change {action, contentId?|lessonId?, studentId?, enrollmentId?, confirm_token?}` (쓰기) — `PUBLISH`·`UNPUBLISH`(contentId) / `GRANT`(lessonId, studentId) / `REVOKE`(lessonId, enrollmentId). **`confirm_token` 없이 부르면 실행하지 않고** `{status:"needs_confirmation", summary, confirm_token}`. 같은 값 + 토큰으로 다시 불러야 실행. 토큰 = HMAC(연결 id·사용자·action·대상, 만료, 서버 시작 때 만든 임의 키), 30분. 대상·연결이 다르거나 만료되면 거절. 되돌리기는 반대 action(UNPUBLISH↔PUBLISH, REVOKE↔GRANT)을 같은 방식으로. 콘텐츠 올리기·수정·삭제는 없음(LMS 화면).
+- `academy_homepage_read` → 작업본 `{revision, intro, texts[{key, label, value}], dirty, previewUrl:/tutor/academy/preview, editorUrl:/tutor/academy}`. texts는 말로 바꿀 수 있는 문구 24개(상단 학원 이름·첫 화면 강조 문구·소개·교육 철학·커리큘럼·원장 소개·추천 수업·상담 안내 문구). 색·레이아웃·영상·JSON 설정은 제외.
+- `academy_homepage_draft {revision, intro?, texts?{key: 값}}` (쓰기) → 기존 `AcademyWorkingCopyService.save`로 **작업본에만** 저장(builderDraft 부분 변경, 공개본 불변, revision 충돌 시 오류). 공개 게시(`/publish`)는 MCP에 없다 — 원장이 편집기에서 직접 게시.
+
+고2 기출 5부는 `/naesintest/pre-high?part=5`에서 회차를 선택한다. 1부 경로에 `part5`를 붙이며 기존 응시 상태 및 문항 PDF 계약을 사용한다. 응시 API의 `start`·`restart` 응답에는 현재 시험의 독해 WebP 이미지(Base64 `{question, passage}` 배열)도 담긴다. 이후 답안 요청에는 이미지를 반복 전송하지 않는다. 관리자는 `POST /api/admin/pre-high-english/part5`로 고2 기출 21~24번·29~42번의 독해 6문항과 어휘 15문항으로 구성한 36회 자료를 등록한다.
+
+## 수업 준비 › 학습지 (2026-11-22, V1138)
+
+화면(ADMIN·TUTOR, 비회원은 로그인 안내): `/dashboard/worksheets`(목록 표: 우리 학원·내 학습지·즐겨찾기·휴지통), `/dashboard/worksheets/library`(자료실), `/dashboard/worksheets/edit?businessId=[&id=][&set=]`(만들기·고치기 3단계), `/dashboard/worksheets/view?businessId=&id=`(보기·인쇄·배정). 설계: [lesson-prep/README.md](lesson-prep/README.md).
+
+**학습지 API** `/api/tutor/easy/worksheets`(ADMIN·TUTOR + `EasyTutorAccessService.requireAllowedBusiness`, `/businesses`를 뺀 모든 요청에 `?businessId=`)
+- `GET /businesses` → 쓸 수 있는 사업체 `[{businessId, code, name}]`.
+- `GET ?tab=ACADEMY|MINE|FAVORITE|TRASH` → `[Row{worksheetId, title, description, status DRAFT|ACTIVE|HIDDEN, questionCount, kind, grade, scope, columns, ownerName, mine, canEdit, favorite, assigned{notStarted, inProgress, done}, createdAt, updatedAt, deletedAt}]`. 숨김은 만든 사람·ADMIN에게만, 휴지통은 고칠 수 있는 것만. 배정은 수만 준다(학생 이름 없음).
+- `GET /bank/sets` → 문항 묶음 `[{setKey, source NAESIN|GRAMMAR|CSAT|IBT|SAT|TOEIC, group, title, questionCount}]`(내신 회차 = `NAESIN:{exam_code}`, 어법 = `GRAMMAR:{시험 키}`, iBT·SAT·TOEIC 회차 = `{SOURCE}:{exam_code}`(`tp_exams` kind PRACTICE·VOCAB=iBT, SAT, TOEIC · PUBLISHED), 수능 = `CSAT:{내신위키 수능 시험 id}`).
+  - iBT·SAT·TOEIC은 종이에 풀 수 있는 유형만 싣는다(듣기·말하기·쓰기·문장 만들기 제외). 문항 주소 `IBT|SAT|TOEIC:{question_id}`.
+  - 수능 영어는 내신위키 수능 자료(`GET /api/csat/exams`, `/api/csat/exams/{id}/questions`)를 로그인한 사람의 서명으로 읽는다(`WikiCsatGateway`, `app.wiki.base-url`). 문항 주소 `CSAT:{시험 id}-{번호}`. 위키가 꺼져 있거나 오류면 수능 묶음만 빈다.
+  - 학습지 행의 `kind`는 출처 한 곳이면 내신·어법·수능·iBT·SAT·TOEIC, 여러 곳이면 「혼합」.
+- `GET /bank/questions?sets=..&sets=..[&types=..][&levels=하|중|상]` → `{typeCounts{유형: 수}, questions[Question{ref, source, setKey, setTitle, no, type, topic, level, preview, stem, body, choices[], answer, explanation}]}`. typeCounts는 고른 묶음 전체 기준, questions는 조건에 맞는 것만. 난이도 조건을 걸면 난이도 없는 문항(어법)은 빠진다.
+- `GET /{id}` → `{worksheet Row, questions[Question], missingCount}`. `POST` `{title, description?, status?, refs[], columns?(1|2)}` → 201 Row. `PUT /{id}` 같은 본문(문항 통째로 바꿈). 이름 필수(120자), 설명 500자, 문항 1~100개, 없는 문항 주소가 있으면 400.
+- `DELETE /{id}` → 204 휴지통으로. `POST /{id}/restore` → 204. `DELETE /{id}/purge` → 204 영구 삭제(휴지통에 있고 배정 중인 학생이 없을 때만, 아니면 400). `PUT /{id}/favorite?on=true|false` → `{favorite}`.
+- 오류: 잘못된 값·다른 사업체의 학습지 번호 = 400 문장, 만든 사람·ADMIN이 아닌데 고치기·지우기 = 403.
+
+**배정 API** `/api/admin/easy/worksheets`(ADMIN 전용 — 학생 이름이 나오므로 학생부와 같은 기준, 모든 요청 `?businessId=`)
+- `GET /{id}/assignments` → `{worksheetId, title, assigned[{assignmentId, studentId, studentName, school, grade, className, status, assignedAt}], students[{studentId, name, school, grade}](아직 배정 안 한 재원생), classes[{classId, name, studentCount}](진행 중인 반)}`.
+- `POST /{id}/assignments` `{studentIds?[], classId?}` → `{assignedCount, panel}`. 반을 주면 지금 그 반에 있는 학생 모두. 이미 배정된 학생은 그대로, 뺐던 학생은 시작 전으로 다시. 재원생만·휴지통 학습지 불가(400).
+- `PUT /assignments/{assignmentId}?status=NOT_STARTED|IN_PROGRESS|DONE` → 204. `DELETE /assignments/{assignmentId}` → 204(빼기, 행은 남김).
+
+## 제작 공장 — Claude와 함께 문제 제작 (2026-11-22, 스키마 변경 없음)
+
+화면(ADMIN·TUTOR가 열 수 있고, 비회원은 로그인 안내): `/dashboard/factory`. 데이터 API는 **ADMIN 전용**(`/api/admin/**`) + 본인 작업만 — 제작 작업 대기열(`coord_jobs.kind=PC_TASK`)이 원장 계정의 Claude 연결(MCP `f2r_pc_task_*`)로 움직이기 때문이다. TUTOR가 열면 화면에 「원장 계정에서만 쓸 수 있습니다」 안내만 보인다. 설계·단계 판정·게시 절차: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+
+| 메서드 · 주소 | 하는 일 |
+|---|---|
+| `GET /api/admin/coord/factory` | 현황판. `{stages[{no, code, label, count}], jobs[…], options{tracks, schoolTracks, types, itemLabels, workers, reviewsRequired}, principle}`. jobs는 최근에 맡긴 것부터 100건 |
+| `POST /api/admin/coord/factory` | 제작 요청 → 기존 대기열에 `queued`(201, 만든 작업 한 줄). 본문은 `f2r_pc_task_request`와 같다(`requestId` 필수 — 같은 번호는 같은 작업). `track` 필수, `type`은 `EXPECTED`·`WORKSHEET`·`JIKBO`·`WEEKLY`만(검수 없는 `OTHER`는 400) |
+| `GET /api/admin/coord/factory/{jobId}/brief` | 제작 지시서 `{briefMarkdown, briefHash}` — `f2r_pc_task_brief`와 같은 글 |
+| `POST /api/admin/coord/factory/{jobId}/cancel` | 대기 중인 요청 취소(누가 가져간 뒤에는 409) |
+| `POST /api/admin/coord/factory/{jobId}/publish/approve` | 원장 게시 승인. 완료(`completed`) + 검수 통과 3곳인 작업만(아니면 409) → 「탑재 대기」 |
+| `POST /api/admin/coord/factory/{jobId}/publish/done` `{url}` | 학생 풀이 페이지에 올린 뒤 「게시됨」 표시. 승인된 작업만(409), `url`은 `/`로 시작하는 우리 사이트 주소만(400) |
+| `POST /api/admin/coord/factory/{jobId}/publish/upload` (본문 = 게시용 파일 JSON) | **화면에서 바로 탑재**. 승인된 내신(영어) 작업만(409). `{examCode(TP-NAESIN-<학교>-<연도학기>-R<회차>, 학생 페이지에 있는 학교만), title, subtitle?, description?, timeLimitSec?(기본 7200), questions[{prompt, body?, choices[5], answer(A~E, 복수는 "B,D"), points(1~20), explanation}](1~100)}` → `tp_exams`(kind NAESIN, PUBLISHED)·`tp_questions`에 넣고 바로 「게시됨」. 결과에 `uploaded{examCode, questionCount, totalPoints}`. 형식 오류는 400(문항 번호와 함께 모아서), 그림 문항(`[[img:`)·이미 있는 시험 코드는 거절 |
+| `POST /api/admin/coord/factory/{jobId}/publish/withdraw` `{reason?}` | 승인·게시 표시를 되돌려 「게시 대기」로. 화면에서 올린 회차는 `tp_exams.status=ARCHIVED`로 학생 페이지에서도 내린다(행은 남김) |
+
+작업 한 줄(`jobs[]`): `jobId, title, status, track, trackLabel, type, typeLabel, exam, ranges("12~45쪽, 72~83쪽"), pastExamRef, scopeRef, itemLabels[], count?, instructions, stage(ANALYSIS·SCOPE·DRAFT·REVIEW·REVISE·PUBLISH, 취소·실패는 null), stageNo(1~6, 0), stageLabel, state(WAITING·WORKING·OWNER_CONFIRM·READY·APPROVED·PUBLISHED·CLOSED), stateLabel, reviewed, reviewsPassed, reviewsRequired(3), reviews[{at, verdict, reviewer, notes, counted}], progress[{at, stageLabel, note}], makerSession, worker, preferredWorker, requestedAt, updatedAt, result?{summary, wikiRef, reviewedBy[]}, error?, publish{state, at?, url?, examCode(화면에서 올린 회차만)}, publishBlock?, prompts[{label, text}], canCancel, canApprove, canMarkPublished, canUpload(승인됨 + 내신 영어), canWithdraw`.
+
+- `prompts`: Claude 세션에 붙여 넣을 문장. 대기 중이면 제작 세션용 한 줄(`F2R 대기 작업 처리해줘(worker=…, jobId=…)`), 검수 단계면 남은 검수 수만큼 검수 세션용(`F2R 검수 jobId=… reviewer=REVIEW-n …`).
+- 오류: 400(입력 — 서버 문장 그대로), 403(ADMIN 아님·남의 작업), 409(지금 상태에서 할 수 없음 — 문장 그대로).
+- 게시 기록은 `coord_job_events`(actor `PUBLISH`, message `APPROVED` / `PUBLISHED · /주소` / `PUBLISHED · /주소 · 시험 코드`(화면 탑재) / `WITHDRAWN · 사유`)에 쌓는다. 탑재는 화면(`publish/upload`)과 개발 PR 두 가지 — [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md) §5.
+
+## 제작 공장 → 학생 풀이 페이지 게시 (2026-11-22, V1139)
+
+MCP(제작·검수 세션, 원장 계정 연결):
+- `f2r_pc_task_exam_submit {jobId, exam{examCode, title, subtitle?, questions[{no?, taskType?, prompt, bodyText?, choices[5], answerKey, points, explanation}]}}` (쓰기) — 처리 중 작업만, 내신(영어)·국어·수학·사회·과학만. 계약에 어긋나면 문항 번호를 붙인 오류 목록. 응답 `{examCode, title, questionCount, maxScore, packageHash, studentUrl, firstQuestions[], …}`.
+- `f2r_pc_task_exam_read {jobId}` → 위 요약 + `exam`(묶음 전체).
+
+화면 API `/api/admin/coord/factory`(ADMIN, 본인 작업):
+- 현황판·자세히의 작업에 `examPackage{examCode, title, subtitle, questionCount, maxScore, timeLimitSec(학생 화면 시간 = 문항 수 × 30초), packageHash, submittedAt, published, studentUrl, firstQuestions[], passesAfterSubmit}`가 붙는다(묶음이 있을 때).
+- `POST /{jobId}/publish/approve` — 묶음이 있으면 마지막 제출 뒤 검수 PASS 3곳을 확인하고 `tp_exams`·`tp_questions`에 PUBLISHED로 넣은 뒤 「게시됨」(`publish.url` = 학생 페이지). 모자라면 400 문장이고 승인 기록도 남기지 않는다. 묶음이 없으면 예전처럼 APPROVED(탑재 대기).
+- `tp_exams.time_limit_sec`는 두 경로 모두 **7200**으로 넣는다(내신 풀이 화면이 이 값을 가정하고 경과 시간을 계산함 — 다른 값이면 시작하자마자 제출됨). 학생 화면 시간은 문항당 30초.
+- `POST /{jobId}/publish/withdraw` — 이 화면에서 올린 시험(검수받은 묶음·게시용 파일 모두)은 `tp_exams.status=ARCHIVED`로 내린다.
+- 검수받은 묶음이 있는 작업은 `publish/upload`(게시용 파일)를 받지 않는다(`canUpload=false`) — 검수하지 않은 다른 파일이 올라가지 않게.
+
+## 학생 풀이 첫 화면 `/learn` (2026-11-22)
+
+- `GET /learn?tab={naesin|csat|ibt|sat|toeic|korean|math|social|science}` → `public/learn`(SSR, 누구나. 모르는 `tab`은 `naesin`). 모델: `tabs[{key, label, lead, access, loginNeeded, sections[{key, title, note, school, grade, focus, rows[{title, sub, volume, badge, actions[], more[]}], emptyText}]}]`, `activeTab`, `grades[]`, `schools[]`. 단추(`actions`·`more`) = `{label, run(NAESIN|TP|SAT|LINK), examCode, href, parts, focusTag}`. 새 표·새 풀이 화면 없음. 「풀기」는 아래 `POST /api/testprep/attempts`로 응시를 만들고 `run`에 따라 `/naesintest/run`·`/testprep/run`·`/testprep/sat/run`으로 간다. 분량은 게시된 `tp_exams`·`tp_questions`와 예비고1 자료에서 센다. 사이트맵에 포함. 화면·TOEIC 묶음·타과목 게시 계약: [learn-hub/README.md](learn-hub/README.md).
+- `POST /api/testprep/attempts` 이용 범위(2026-11-22): 일반 회원은 iBT(`PRACTICE`)·어휘(`VOCAB`)·SAT·TOEIC 종류마다 첫 세트(게시된 세트 가운데 `exam_id`가 가장 작은 것)만 시작할 수 있고, 다른 세트는 `403`(안내 문구 포함). 관리자와 재원생은 모든 세트. 이어 풀기·결과 조회는 그대로다.
+- `POST /api/testprep/attempts` 요청에 선택 값을 더했다(TOEIC 세트 전용): `taskTypes`(예: `["TOEIC_P5","TOEIC_P6"]`), `focusTag`(해설 맨 앞 꼬리표의 유형 이름, 예: `"문법-품사"`), `fromNo`·`toNo`(실제 문항 번호 구간, 예: 176~200 = Part 7 끝의 이중·삼중 지문). 맞는 문항만으로 부분 응시를 만들고(`question_ids_json`), 마감은 읽기 문항당 45초(실제 Reading 75분 ÷ 100문항), 듣기 문항당 27초와 세트의 문항당 시간 가운데 긴 쪽을 더해 분 단위로 올린 값(최소 1분). 결과는 오답 다시 풀기와 같이 추정 점수 없이 정답 수만 나온다. 맞는 문항이 없거나 TOEIC이 아닌 세트면 `400`. 두 값을 보내지 않는 기존 요청은 그대로다.
+
+### Google 로그인 최초 운영 설정
+
+`GET /admin/google-login-setup`에서 운영 관리자만 등록 상태와 양식을 볼 수 있다. 같은 주소에 `POST multipart/form-data`로 `file`과 세션 `nonce`를 보낸다. 운영 사이트 Origin, 유효한 운영 관리자 세션, 두 공식 콜백이 필요하다. 저장 완료 후 재등록은 차단되며 systemd가 한 번 재시작한다.
+
+### 카카오 간편 로그인
+운영용 REST 키와 클라이언트 시크릿이 있으면 로그인 창과 가입 화면에 카카오 버튼이 표시된다.
+같은 출처에서 `POST /auth/kakao/quick`에 `confirm14=true`를 보내면 카카오 인증으로 이동한다.
+복귀 주소는 `https://feel2real.co.kr/login/oauth2/code/kakao`다. 인증 취소·실패는 `/auth/kakao/retry`에서 다시 시도한다.
+배포 시 Actions 비밀값 `F2R_KAKAO_OAUTH_JSON`의 `client_id`(REST API 키), `client_secret`(카카오 로그인용 코드)을 암호화해 운영 호스트에 설치한다.
+
+## 코디 시작 화면의 연결 확인
+
+`GET /api/mcp/connections?view=status`는 본인 연결 이력을 최신순 JSON 배열로 반환한다. 각 항목은 `id`, `name`, `created_at`, `expires_at`(ISO 8601), `revoked`만 포함한다. 해제 또는 자격 증명·역할 변경 시 `revoked=true`로 표시한다. 응답은 `Cache-Control: no-store`이며 비로그인은 401이다. 앱은 `revoked=false`이고 `expires_at`이 현재보다 뒤인 연결이 하나라도 있으면 바로 앱을 연다. 빈 배열은 첫 연결, 나머지는 재연결 안내를 표시한다. 조회 실패 시에도 앱을 연다. 관리 화면의 7일 안내 기준은 #1403의 `created_at + 180일`이다.
+
+## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
+
+`GET /codi`는 현재 원장(TUTOR·ADMIN)의 기본 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
+
+`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 업무 외 입력에는 모델 호출 없이 「학원 업무만 도와드려요.」를 반환한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거치며 승인·취소 버튼까지 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
+
+- 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
+- 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
+- 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.
+- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, 장부 도구 3개(아래), `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
+- 검색에서 여러 사업체·학생이 나오면 루프를 멈추고 사람의 후보 버튼을 요구한다. 모델이 올바른 학생 ID를 알아도 직접 선택할 수 없다. 선택된 학생의 서버 보관 studentRef를 기존 P1-A 검증에 전달한다.
+- 출결 도구는 기존 DashboardAttendanceService의 draft/confirm/undo·권한·쓰기 스위치·planHash·중복 잠금·10분 superseded 취소를 재사용한다. 안내문 도구는 승인 전 메모리에만 초안을 보관한다. APPROVE 행동과 일치하는 카드만 기존 ParentNoticeService DASHBOARD 저장·Phase 1 계량으로 확정한다. 안내문 saveForAcademy·monthlyConfirmedForAcademy는 저장/조회 시점의 기본 학원도 대화 범위와 대조하여 모델 응답 중 학원 변경을 거절한다. 모델이 confirm/undo를 임의 호출하거나 다른 카드 ID를 대입하면 쓰기 없이 거절한다. 승인 후 모델을 다시 호출하지 않고 실제 서버 결과를 표시한다.
+- 새 문장은 이전 미승인 카드·학생·사업체 선택을 무효화한다. 다사업체의 새 출결 업무는 사업체도 다시 직접 선택하며 승인 카드에 그 이름을 표시한다. 모든 행동과 재시도에 현재 사용자·역할·기본 학원 소유를 재확인한다. 다른 계정·학원·일반 대화 토큰은 410이다.
+- 컨텍스트는 이 인스턴스의 메모리에만 30분, 최대 256개·각 64개 요청 결과·32개 초안으로 제한한다. 재시작·만료·상한 초과는 410이며 승인 대상을 자동 복원하거나 다시 쓰지 않는다. 응답 유실 때 같은 요청 ID·행동으로 결과를 확인한다. 410 이후 새 업무를 만들기 전 저장 목록/출결부에서 이전 결과를 확인한다.
+- 기존 `POST /api/dashboard/parent-notices/preview`는 폐기(404). 목록·명시 저장·월 사용량 API와 기존 코디네이터 REST는 다른 화면 및 업무 호환을 위해 유지한다. 앱은 새 에이전트 경로만 사용한다. 스키마·운영 서비스 변경 없음. 실제 Claude·Fold6 검수는 별도다.
+
+### 코디 학원 업무 사진 채점
+
+- 같은 대화 API에 `multipart/form-data`로 `request`(기존 JSON 메시지)와 `photos`(채점 사진, 1~20장 배치)를 보낸다. 사진은 JPEG·PNG·WebP 12MB 이하. **역할 구분·가림 토글 없음** — 무엇이 답안·문제·정답지인지 Claude Vision이 판단한다(사진에 정답지가 있으면 그것, 없으면 내신 Wiki, 그래도 없으면 직접 풀이). 전송 시 원본 파일명은 일반 이름으로 바꾼다(학생 이름 유출 방지). codi-staging multipart `max-request-size`는 20장 수용을 위해 105MB. `민수 채점` 또는 `민수 채점 시험코드 EXAM_CODE`로 요청한다. 상담 중 첨부는 자유대화로 보내지 않는다.
+- 원장과 사업체 권한을 확인하고 이름 검색은 F2R 내부에서만 한다. 후보가 여러 개면 기존 선택 카드로 확인한다. 선택 대기 사진은 메모리에서 최대 5분, 서버 전체 16건까지 보관한다. 원본·파일명·사진을 학생부와 업무 도구 이력에 저장하지 않는다. 재시도는 사진 지문도 비교한다.
+- Claude Vision에는 사진 메타데이터를 지운 이미지와 필요한 내신 정답 후보만 전달한다. 정답지 → 정확히 일치하는 공개 디지털 내신 Wiki 정답 → 직접 풀이 순으로 대조한다. 수집한 오답의 번호·유형·이유를 표시하고, 판독이 어려운 번호와 미확정 점수는 확정하지 않는다. 이미지 마지막 블록에 `cache_control: ephemeral`을 적용한다.
+- 응답 카드 `type=GRADING`은 승인 전 미기록이다. 기존 `APPROVE` 버튼으로만 채점과 약점을 저장하며, 그때 학원·사업체·학생 선택을 재확인한다. 같은 채점 사건, 동시 승인 및 동일 요청의 재시도는 기존 사건 유니크 경로를 통해 중복 기록하지 않는다. 새 사진 또는 새 요청은 기존 미승인 카드를 무효화한다. 정정은 학생부 화면에서 한다.
+
+### 코디 학원 업무 수납·장부
+
+- `f2r_tuition_status`는 월별 수납률·미완납 건수·청구/납부/잔액을 조회한다. `f2r_ledger_summary`는 기존 장부의 수입·비용·순손익을 조회한다. 둘 다 요청하면 `f2r_tuition_status`의 `includeProfit=true`를 사용한다. 읽기 결과는 `LEDGER` 카드(`status=read`)로 표시한다. 사업체가 여럿이면 원장이 버튼으로 선택한다.
+- `f2r_tuition_change`의 `BILL`은 금액을 지정한 월 수강료 청구 초안, `PAY`는 이미 받은 납부 초안이다. `month`는 `YYYY-MM` 또는 현재 한국 시간 연도의 `MM`이며 미지정 시 이번 달이다. 납부일 미지정 시 한국 시간의 오늘을 쓰고 금액 미지정 시 해당 청구의 잔액을 표시한다.
+- 학생 검색과 가린 후보 선택을 거쳐 `TUITION` 카드(`status=review_required`)에 월·항목·금액을 표시한다. `APPROVE`에서 학원·사업체·학생·금액을 다시 확인하고 기존 수납 원장에 저장한다. 청구는 사업체·학생·월로 중복을 막는다. 같은 사업체·학생·월·납부일·금액의 코디 납부 재요청은 기존 기록으로 처리한다. 다른 금액이나 날짜로 이미 승인된 카드의 내용을 바꿀 수 없다.
+- 학원 업무 안에서 조회와 승인 후 기록만 제공한다. 결제·송금·수납 삭제 도구를 제공하지 않는다. 수납 내역과 원장 요청을 자유대화로 보내지 않는다.
+
+### 일반 가입 이메일 필수(2026-11-30)
+
+`POST /api/users/students`, `POST /api/users/tutors`의 email은 필수이며 공백/형식 오류/100자 초과 시 400. trim·소문자로 저장한다. `PUT /api/me`에서 이메일 변경 시 같은 검증을 적용한다(미지정이면 기존 주소 유지). 소셜 가입은 기존 제공자 인증을 유지하며, 이메일 미제공 계정은 프로필에서 등록 후 이메일 복구를 이용한다. 가입할 때 정한 비밀번호를 이메일로 보내지는 않는다.
+
+### 코디 장부 자동 정리와 세무 자료
+
+- `f2r_ledger_summary {businessId?, from?, to?}`는 화면 기준 `dashboard`, `questions{count,message}`, KST 지난달의 `lastMonth`, `taxGrade`, 수집 상태를 돌려준다. 분개 손익·상위 계정·미분개(`revenue`, `expense`, `netIncome`, `unposted` 등)는 ADMIN 전용이다.
+- `f2r_ledger_questions {businessId?, month?}`는 달(KST, 생략하면 이번 달)의 확인할 거래 개수 및 최대 100건의 `txnId`, 날짜, 금액, 가맹점, 중복 의심 여부, 같은 답을 기억할 수 있는지(`canRemember`), `choices[{choice,label}]`를 반환한다. `ui://f2r-codi/ledger-questions` 버튼은 대화에 답을 올린다.
+- `f2r_ledger_answer {businessId?, requestId, answers:[{txnId,choice,remember}]}`와 `f2r_ledger_rule_change {businessId?,requestId,merchant,direction,choice?,remove?}`는 변경 초안이다. 대화 동의 후 `f2r_confirm`으로 적용한다. `SAME`은 중복 의심 거래의 제외 답으로만 쓴다. 지출은 개인 사용(`PRIVATE`)을 선택할 수 있으며 수입은 표시된 계정 코드로 분류한다. 같은 작업의 완료 확인을 다시 보내면 기존 결과를 반환한다.
+- `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공하며 해당 연도의 확인할 거래를 모두 처리한 후 생성한다.
+- 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
+- `POST /api/mcp/settings/ledger-auto {businessId,enabled}`는 같은 출처의 원장/관리자가 사업체 자동 정리를 바꾼다. `GET /api/tutor/easy/ledger-status?businessId=&month=`는 건수와 쉬운 세무 등급을 제공한다. `POST /api/tutor/easy/tax-partner-interest?businessId=`는 같은 출처에서 사업체의 관심만 표시한다.
+
+## 학교별 적중 리포트
+
+원장 계정(TUTOR)은 자기 학원에 연결된 사업체만, ADMIN은 활성 사업체에 접근한다. 다른 학원이나 삭제된 리포트 ID는 404다. 원장 화면은 `/dashboard/hit-reports`와 `/dashboard/hit-reports/{id}`다. API 기준 경로는 `/api/dashboard/hit-reports`다. 브라우저 쓰기는 허용된 동일 출처의 `Origin`을 요구한다.
+
+| 메서드 | 상대 경로 | 입력 및 결과 |
+|---|---|---|
+| GET | `/` | 접근 가능한 리포트 목록 |
+| POST | `/` | 시험 정보와 요약, 선택 제안으로 초안 생성, 201 |
+| GET | `/{id}` | 리포트, 리비전, 제안 목록과 건수, 확정 뒤 유효한 공유 경로 |
+| PUT | `/{id}/items/{number}` | `verdict`, `evidence`, 선택 `questionType`·`note`. 근거는 적중 판정에 필수 |
+| PUT | `/{id}/basis` | `type` = `ALL` 또는 `RANGE`, 제외 문항 번호 배열 `excludedQuestions`, 범위 기준·제외 사유 `note` |
+| POST | `/{id}/confirm` | 조회한 `revision`을 보내 최종 확정. 확인 중 문항이 있으면 409 |
+| DELETE | `/{id}/share` | 공유 링크 회수, 204 |
+| DELETE | `/{id}` | 소프트 삭제 및 공유 링크 회수, 204 |
+| GET | `/{id}/preview.pdf` | 원장용 인라인 PDF, 초안이면 모든 페이지에 초안 표시 |
+| GET | `/{id}/pdf` | 확정 PDF 첨부 다운로드. 초안은 409 |
+
+초안 필드에는 `businessId`, `school`, `grade`, `examYear`, `semester`, `examType`(`MIDTERM`/`FINAL`), `subject`, `totalQuestions`(0~100), `trendSummary`, `preparedSummary`, `preparedRounds`, `preparedQuestions`가 있다. 초안에서 범위를 지정할 때는 `basisType: RANGE`와 기준 요약 `basisNote`, 제외 문항 배열 `excludedQuestions`를 함께 보낸다. 원장이 선택하면 3명 이상일 때만 `studentSummary`에 `count`, `average`, `highest`를 남긴다. 1~2명으로 집계 제출 시 400을 반환한다. `items`의 선택 제안은 `questionNo`, `questionType`, 평가 요소 요약 `note`, `suggestedVerdict`, `suggestedEvidence`를 받는다. 근거 객체는 회차·번호 숫자 `round`·`question`과 선택 유형 `type`을 받는다. 판정은 `SAME`, `SIMILAR`, `MISS`, `UNVERIFIED` 중 하나다. 지원하지 않는 입력 필드는 거부된다. 시험·예상문제·외부 자료의 원문이나 학생 개인정보는 요약 칸에도 넣지 않는다.
+
+`GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
+
+MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.

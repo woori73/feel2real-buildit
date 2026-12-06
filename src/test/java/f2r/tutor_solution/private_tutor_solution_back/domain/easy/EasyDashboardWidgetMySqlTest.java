@@ -12,6 +12,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTra
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyAccountRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyJournalService;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +52,8 @@ class EasyDashboardWidgetMySqlTest {
   @Autowired JwtTokenProvider tokenProvider;
   @Autowired EasyBusinessRepository businesses;
   @Autowired EasyTransactionRepository transactions;
+  @Autowired EasyAccountRepository accounts;
+  @Autowired EasyJournalService journal;
 
   private Cookie cookie(String role) {
     return new Cookie("ACCESS_TOKEN", tokenProvider.issue(1L, "widget-" + role, role));
@@ -60,10 +64,12 @@ class EasyDashboardWidgetMySqlTest {
         .code(tag + System.nanoTime() % 1_000_000_000L).name(tag).active(active).sortOrder(99).build());
   }
 
-  private void txn(EasyBusiness business, EasyTxnDirection direction, long amount, String description) {
-    transactions.save(EasyTransaction.builder()
+  private void post(EasyBusiness business, EasyTxnDirection direction, long amount, String description) {
+    String code = direction == EasyTxnDirection.INCOME ? "INCOME_TUITION" : "EXPENSE_SUPPLIES";
+    var txn = transactions.save(EasyTransaction.builder().account(accounts.findByCode(code).orElseThrow())
         .business(business).occurredOn(LocalDate.of(2099, 10, 5)).direction(direction)
         .amount(amount).description(description).build());
+    journal.repost(txn);
   }
 
   private JsonNode widgets(long businessId, Cookie cookie) throws Exception {
@@ -96,9 +102,12 @@ class EasyDashboardWidgetMySqlTest {
     // given: 서로 다른 거래를 가진 두 사업체
     EasyBusiness a = business("WIDGET_A", true);
     EasyBusiness b = business("WIDGET_B", true);
-    txn(a, EasyTxnDirection.INCOME, 1_000_000L, "A-수납");
-    txn(b, EasyTxnDirection.INCOME, 250_000L, "B-수납");
-    txn(b, EasyTxnDirection.EXPENSE, 40_000L, "B-지출");
+    post(a, EasyTxnDirection.INCOME, 1_000_000L, "A-수납");
+    post(b, EasyTxnDirection.INCOME, 250_000L, "B-수납");
+    post(b, EasyTxnDirection.EXPENSE, 40_000L, "B-지출");
+
+    transactions.save(EasyTransaction.builder().business(a).occurredOn(LocalDate.of(2099, 10, 6))
+        .direction(EasyTxnDirection.INCOME).amount(90_000L).description("A-미분개").build());
 
     // when
     JsonNode forA = widgets(a.getBusinessId(), cookie("ADMIN"));
@@ -108,7 +117,7 @@ class EasyDashboardWidgetMySqlTest {
     // then: 사업체별 수치가 분리되고, 캐시 적중이어도 다른 사업체 값으로 바뀌지 않는다
     assertThat(card(forA, "수납")).isEqualTo(1_000_000L);
     assertThat(card(forA, "지출")).isZero();
-    assertThat(titles(forA)).contains("A-수납").doesNotContain("B-");
+    assertThat(titles(forA)).contains("A-수납", "A-미분개").doesNotContain("B-");
     assertThat(card(forB, "수납")).isEqualTo(250_000L);
     assertThat(card(forB, "지출")).isEqualTo(40_000L);
     assertThat(titles(forB)).contains("B-수납", "B-지출").doesNotContain("A-");
@@ -121,7 +130,7 @@ class EasyDashboardWidgetMySqlTest {
   void inactiveOrMissingBusiness_returnsErrorWidgetsOnly() throws Exception {
     // given
     EasyBusiness inactive = business("WIDGET_OFF", false);
-    txn(inactive, EasyTxnDirection.INCOME, 777_000L, "OFF-수납");
+    post(inactive, EasyTxnDirection.INCOME, 777_000L, "OFF-수납");
 
     // when
     JsonNode off = widgets(inactive.getBusinessId(), cookie("ADMIN"));

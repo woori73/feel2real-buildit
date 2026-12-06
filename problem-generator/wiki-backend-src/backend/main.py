@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -1292,8 +1293,8 @@ def _check_upload_signature(suffix: str, data: bytes) -> None:
     """확장자와 실제 파일 형식이 맞는지 확인한다(기출시험지·학습자료·기출 분석 공통)."""
     if suffix == '.pdf' and not data.startswith(b'%PDF-'):
         raise HTTPException(status_code=400, detail='올바른 PDF 파일인지 확인해 주세요.')
-    if suffix == '.hwp' and not data.startswith(bytes.fromhex('D0CF11E0A1B11AE1')):
-        raise HTTPException(status_code=400, detail='올바른 HWP 파일인지 확인해 주세요.')
+    if suffix in ('.hwp', '.doc') and not data.startswith(bytes.fromhex('D0CF11E0A1B11AE1')):
+        raise HTTPException(status_code=400, detail=f'올바른 {suffix[1:].upper()} 파일인지 확인해 주세요.')
     if suffix == '.hwpx':
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -1482,6 +1483,23 @@ def delete_exam_material(material_id: int):
     return Response(status_code=204)
 
 
+class MaterialTitleRequest(BaseModel):
+    title: str
+
+
+@app.patch('/api/exam-materials/{material_id}/title')
+def rename_exam_material_title(material_id: int, payload: MaterialTitleRequest):
+    """자료 1건의 제목만 바꾼다(원본·본문·JSON은 그대로). 학교명이 바뀐 뒤 제목에 남은 옛 이름을 고칠 때 쓴다."""
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail='새 제목을 입력해 주세요.')
+    with get_db() as conn:
+        if not conn.execute('SELECT 1 FROM exam_material_sets WHERE id=?', (material_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        conn.execute('UPDATE exam_material_sets SET title=? WHERE id=?', (title, material_id))
+    return {'id': material_id, 'title': title}
+
+
 # ---- IMAGE PAST_EXAM 본문 추출 -----------------------------------------------------
 # JPG/JPEG/PNG 기출은 _extract_uploaded_body가 본문을 만들지 않으므로(원본만 보관),
 # 명시적 admin reprocess에서만 1회 vision 추출→저장→이후 Context/MCP 재사용 원칙으로
@@ -1584,6 +1602,31 @@ def reprocess_exam_material_body(material_id: int, request: Request):
 # ==================================================================================
 
 _TEXTBOOK_MAX_BYTES = 60 * 1024 * 1024
+_TEXTBOOK_LIBRARY_TAGS = {
+    f'내신위키:{subject}:{kind}'
+    for subject in ('영어', '수학')
+    for kind in ('교과서 원문', '모의고사 원본')
+} | {'내신위키:수학:단원별 문제'}
+_TEXTBOOK_ENGLISH_MOCK_TAG = '내신위키:영어:모의고사 원본'
+_TEXTBOOK_LIBRARY_EXTENSIONS = {'.html', '.htm', '.pdf', '.hwp', '.hwpx', '.doc', '.docx'}
+_TEXTBOOK_MATERIAL_FIELDS = '''id, grade, publisher, lesson, title, tags, author, original_name, original_type,
+    page_total, page_extracted, created_at, updated_at,
+    (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content'''
+
+
+def _check_listening_mp3(data: bytes) -> None:
+    offset = 0
+    if data.startswith(b'ID3'):
+        if len(data) < 10 or data[3] not in (2, 3, 4) or any(byte & 0x80 for byte in data[6:10]):
+            raise HTTPException(status_code=400, detail='올바른 MP3 파일인지 확인해 주세요.')
+        offset = 10 + sum(byte << shift for byte, shift in zip(data[6:10], (21, 14, 7, 0)))
+        if data[3] == 4 and data[5] & 0x10:
+            offset += 10
+    frame = data[offset:offset + 4]
+    if (len(frame) != 4 or frame[0] != 0xFF or frame[1] & 0xE0 != 0xE0
+            or frame[1] & 0x18 == 0x08 or frame[1] & 0x06 != 0x02
+            or frame[2] & 0xF0 == 0xF0 or frame[2] & 0x0C == 0x0C):
+        raise HTTPException(status_code=400, detail='올바른 MP3 파일인지 확인해 주세요.')
 
 
 @app.post('/api/textbook-materials', status_code=201)
@@ -1593,26 +1636,53 @@ def create_textbook_material(grade: str = Form(''), publisher: str = Form(''), l
                              content_html: str = Form(''), file: UploadFile = File(...)):
     if not (file and file.filename):
         raise HTTPException(status_code=400, detail='원본 파일을 올려 주세요.')
-    data = file.file.read()
+    data = file.file.read(_TEXTBOOK_MAX_BYTES + 1)
     if not data:
         raise HTTPException(status_code=400, detail='빈 파일입니다.')
     if len(data) > _TEXTBOOK_MAX_BYTES:
         raise HTTPException(status_code=400, detail=f'원본은 {_TEXTBOOK_MAX_BYTES // (1024 * 1024)}MB 이하여야 합니다.')
+    grade, publisher, lesson, tags = grade.strip(), publisher.strip(), lesson.strip(), tags.strip()
+    library_original = tags.startswith('내신위키:')
+    original_type = file.content_type or 'application/octet-stream'
+    if library_original:
+        if tags not in _TEXTBOOK_LIBRARY_TAGS or not re.fullmatch('[중고][1-3]', grade):
+            raise HTTPException(status_code=400, detail='과목, 학년, 자료 종류를 확인해 주세요.')
+        if not publisher or len(publisher) > 180 or not lesson or len(lesson) > 120:
+            raise HTTPException(status_code=400, detail='교과서 또는 시험 이름과 단원 또는 시행 연도·월을 확인해 주세요.')
+        suffix = Path(file.filename).suffix.lower()
+        if suffix == '.mp3':
+            if (tags != _TEXTBOOK_ENGLISH_MOCK_TAG or not re.fullmatch(r'고[1-3]', grade)
+                    or not re.fullmatch(r'20(?:1[89]|2[0-6])년 (?:[1-9]|1[0-2])월', lesson)):
+                raise HTTPException(status_code=400, detail='듣기 MP3는 2018~2026년 고등학교 영어 모의고사에 등록해 주세요.')
+            _check_listening_mp3(data)
+            original_type = 'audio/mpeg'
+        elif suffix in _TEXTBOOK_LIBRARY_EXTENSIONS:
+            _check_upload_signature(suffix, data)
+        else:
+            raise HTTPException(status_code=400, detail='HTML, PDF, HWP, HWPX, DOC, DOCX 또는 고등학교 영어 모의고사 MP3를 올려 주세요.')
+        content_html, page_total, page_extracted = '', 0, 0
     now = datetime.now().isoformat()
     with get_db() as conn:
+        if library_original:
+            conn.execute('BEGIN IMMEDIATE')
+            existing = conn.execute(
+                f'''SELECT {_TEXTBOOK_MATERIAL_FIELDS} FROM textbook_materials
+                    WHERE grade=? AND publisher=? AND lesson=? AND tags=? AND original_blob=?
+                    ORDER BY id LIMIT 1''',
+                (grade, publisher, lesson, tags, data)).fetchone()
+            if existing:
+                return dict(existing)
         cursor = conn.execute(
             '''INSERT INTO textbook_materials
                (grade, publisher, lesson, title, tags, author, original_name, original_type,
                 original_blob, content_html, page_total, page_extracted, created_at, updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (grade.strip(), publisher.strip(), lesson.strip(), title.strip()[:200], tags.strip()[:300],
-             author.strip()[:100], file.filename[:255], file.content_type or 'application/octet-stream',
+            (grade, publisher, lesson, title.strip()[:200], tags[:300],
+             author.strip()[:100], file.filename[:255], original_type,
              data, content_html, max(0, page_total), max(0, page_extracted), now, now))
         return dict(conn.execute(
-            '''SELECT id, grade, publisher, lesson, title, tags, author, original_name, original_type,
-               page_total, page_extracted, created_at, updated_at,
-               (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content
-               FROM textbook_materials WHERE id=?''', (cursor.lastrowid,)).fetchone())
+            f'SELECT {_TEXTBOOK_MATERIAL_FIELDS} FROM textbook_materials WHERE id=?',
+            (cursor.lastrowid,)).fetchone())
 
 
 @app.get('/api/textbook-materials')
@@ -1623,9 +1693,7 @@ def list_textbook_materials(grade: Optional[str] = None, publisher: Optional[str
             clauses.append(f'{column}=?'); values.append(value)
     with get_db() as conn:
         rows = conn.execute(
-            f'''SELECT id, grade, publisher, lesson, title, tags, author, original_name, original_type,
-                page_total, page_extracted, created_at, updated_at,
-                (CASE WHEN content_html <> '' THEN 1 ELSE 0 END) AS has_content
+            f'''SELECT {_TEXTBOOK_MATERIAL_FIELDS}
                 FROM textbook_materials WHERE {' AND '.join(clauses)} ORDER BY id DESC''', values).fetchall()
         return [dict(row) for row in rows]
 
@@ -1637,8 +1705,9 @@ def open_textbook_material_original(material_id: int):
     if not row:
         raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
     safe_name = re.sub(r'[^0-9A-Za-z._-]', '_', row['original_name']) or 'textbook'
+    encoded_name = quote(row['original_name'], safe='')
     return Response(row['original_blob'], media_type=row['original_type'],
-                    headers={'Content-Disposition': f'attachment; filename="{safe_name}"'})
+                    headers={'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'})
 
 
 @app.get('/api/textbook-materials/{material_id}/content')
@@ -1909,6 +1978,45 @@ def list_final_deliverables(school: str, grade: str, year: int, semester: str, e
         return [dict(row) for row in rows]
 
 
+@app.get('/api/material-contexts')
+def list_material_contexts():
+    """자료가 올라와 있는 시험 Context(학교/학년/연도/학기/시험) 목록과 종류별 건수.
+
+    F2R 수업 준비 자료실·제작 공장이 "어느 시험에 기출·학교 프린트·완성본이 있는지"를 한 번에 보려고 쓴다.
+    본문·원본·학생 정보는 싣지 않고 건수만 돌려준다. 학생 오답(student_wrong_note)은 세지 않는다.
+    """
+    contexts: dict[tuple, dict] = {}
+
+    def bucket(row):
+        key = (row['school'], row['grade'], row['year'], row['semester'], row['exam'])
+        if key not in contexts:
+            contexts[key] = {'school': row['school'], 'grade': row['grade'], 'year': row['year'],
+                             'semester': row['semester'], 'exam': row['exam'], 'past_exam': 0, 'exam_analysis': 0,
+                             'school_print': 0, 'ai_work_log': 0, 'final': 0, 'weekly': 0, 'updated_at': ''}
+        return contexts[key]
+
+    with get_db() as conn:
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,UPPER(material_type) AS t,COUNT(*) AS n,
+                MAX(created_at) AS at FROM exam_material_sets WHERE core_type='school_print'
+                GROUP BY school,grade,year,semester,exam,UPPER(material_type)""").fetchall():
+            item = bucket(row)
+            field = {'PAST_EXAM': 'past_exam', 'EXAM_ANALYSIS': 'exam_analysis', 'AI_WORK_LOG': 'ai_work_log'}.get(row['t'], 'school_print')
+            item[field] += row['n']
+            item['updated_at'] = max(item['updated_at'], row['at'] or '')
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,COUNT(*) AS n,MAX(created_at) AS at
+                FROM final_deliverables GROUP BY school,grade,year,semester,exam""").fetchall():
+            item = bucket(row)
+            item['final'] += row['n']
+            item['updated_at'] = max(item['updated_at'], row['at'] or '')
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,COUNT(*) AS n,MAX(updated_at) AS at
+                FROM weekly_exam_sets WHERE """ + weekly_exam.VISIBLE_STATUS_SQL + """
+                GROUP BY school,grade,year,semester,exam""").fetchall():
+            item = bucket(row)
+            item['weekly'] += row['n']
+            item['updated_at'] = max(item['updated_at'], row['at'] or '')
+    return sorted(contexts.values(), key=lambda c: (c['school'], c['grade'], -int(c['year'] or 0), c['semester'], c['exam']))
+
+
 @app.get('/api/live-material-candidates')
 def list_live_material_candidates(year: int, semester: str, exam: str):
     """현재 signed tutor workspace에서 campaign exact scope의 공개 후보 metadata만 반환한다.
@@ -1955,7 +2063,7 @@ def list_live_update_metadata(year: int, semester: str, exam: str):
             (year, semester, exam)).fetchall()
         exams = conn.execute("""SELECT school,grade,year,semester,exam,round,set_type,
               question_count,updated_at FROM weekly_exam_sets
-            WHERE year=? AND semester=? AND exam=? AND status IN ('APPROVED','FINAL','PUBLISHED')
+            WHERE year=? AND semester=? AND exam=? AND round > 0 AND """ + weekly_exam.VISIBLE_STATUS_SQL + """
             ORDER BY updated_at DESC""", (year, semester, exam)).fetchall()
     updates = []
     for row in materials:
@@ -1991,6 +2099,17 @@ def open_final_deliverable_original(deliverable_id: int):
         if not row or not row['original_name']: raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
         safe_name = re.sub(r'[^0-9A-Za-z._-]', '_', row['original_name'])
         return Response(row['original_blob'], media_type=row['original_type'], headers={'Content-Disposition': f'inline; filename="{safe_name}"'})
+
+
+@app.delete('/api/final-deliverables/{deliverable_id}', status_code=204)
+def delete_final_deliverable(deliverable_id: int):
+    """FINAL·직보 완성본 1건 삭제(원장 지시 2026-11-24). 기출·학교 프린트 삭제(exam-materials)와 같이 행을 지운다(되돌릴 수 없음).
+    get_db()가 현재 workspace DB로 라우팅되므로 다른 workspace 자료는 이 id로 조회되지 않는다."""
+    with get_db() as conn:
+        if not conn.execute('SELECT 1 FROM final_deliverables WHERE id=?', (deliverable_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        conn.execute('DELETE FROM final_deliverables WHERE id=?', (deliverable_id,))
+    return Response(status_code=204)
 
 
 @app.get('/api/final-deliverables/{deliverable_id}/html')
@@ -2154,6 +2273,57 @@ def school_hierarchy():
             grade_list.append({'grade': grade, 'exams': exam_list})
         result.append({'school': school, 'grades': grade_list})
     return result
+
+
+class SchoolRenameRequest(BaseModel):
+    from_school: str
+    to_school: str
+    dry_run: bool = True
+
+
+def rename_school_rows(conn: sqlite3.Connection, from_school: str, to_school: str, dry_run: bool) -> dict[str, int]:
+    """school 컬럼이 있는 모든 테이블에서 학교명이 from_school인 행을 to_school로 바꾼다.
+    테이블 목록을 고정하지 않고 sqlite_master에서 찾는다 — 새 자료 테이블이 생겨도 빠지지 않게 하기 위해서다.
+    Digital Twin은 profile_json 안에도 학교명이 있어 함께 바꾼다. 반환값은 테이블별로 바뀐(바뀔) 행 수다."""
+    counts: dict[str, int] = {}
+    tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    for table in sorted(tables):
+        columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
+        if 'school' not in columns:
+            continue
+        count = conn.execute(f'SELECT COUNT(*) FROM "{table}" WHERE school = ?', (from_school,)).fetchone()[0]
+        if not count:
+            continue
+        counts[table] = count
+        if dry_run:
+            continue
+        if table == 'digital_twin_profiles' and 'profile_json' in columns:
+            for twin_id, profile_json in conn.execute('SELECT id, profile_json FROM digital_twin_profiles WHERE school = ?', (from_school,)).fetchall():
+                try:
+                    profile = json.loads(profile_json or '{}')
+                except ValueError:
+                    continue
+                if isinstance(profile, dict) and profile.get('school') == from_school:
+                    profile['school'] = to_school
+                    conn.execute('UPDATE digital_twin_profiles SET profile_json = ? WHERE id = ?', (json.dumps(profile, ensure_ascii=False), twin_id))
+        conn.execute(f'UPDATE "{table}" SET school = ? WHERE school = ?', (to_school, from_school))
+    return counts
+
+
+@app.post('/api/schools/rename')
+def rename_school(payload: SchoolRenameRequest, request: Request):
+    """관리자가 학교명을 한 번에 바꾼다(예: '덕명중' → '덕명여중'). dry_run=True면 바뀔 건수만 돌려준다."""
+    _require_workspace_admin(request)
+    from_school = sanitize_profile_text(payload.from_school)
+    to_school = sanitize_profile_text(payload.to_school)
+    if not from_school or not to_school:
+        raise HTTPException(status_code=400, detail='바꿀 학교명과 새 학교명을 모두 입력해 주세요.')
+    if from_school == to_school:
+        raise HTTPException(status_code=400, detail='새 학교명이 지금 학교명과 같습니다.')
+    with get_db() as conn:
+        counts = rename_school_rows(conn, from_school, to_school, payload.dry_run)
+    return {'from_school': from_school, 'to_school': to_school, 'dry_run': payload.dry_run,
+            'counts': counts, 'total': sum(counts.values())}
 
 
 # ==================================================================================
@@ -3123,6 +3293,18 @@ def get_generated_test(test_id: int):
         raise HTTPException(status_code=404, detail='생성 시험을 찾지 못했습니다.')
     questions = sorted(list_questions(test_id=test_id, limit=1000), key=lambda q: q['id'])
     return {'test': _generated_test_row(row), 'questions': questions}
+
+
+@app.delete('/api/generated-tests/{test_id}')
+def delete_generated_test(test_id: int):
+    """생성 시험 1건과 그 문항(test_id로 연결된 generated_questions)을 함께 지운다.
+    같은 external_id로 고친 시험을 다시 저장하려면 먼저 이전 시험을 지워야 한다(저장은 idempotent)."""
+    with get_db() as conn:
+        if not conn.execute('SELECT 1 FROM generated_tests WHERE id=?', (test_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='생성 시험을 찾지 못했습니다.')
+        deleted = conn.execute('DELETE FROM generated_questions WHERE test_id=?', (test_id,)).rowcount
+        conn.execute('DELETE FROM generated_tests WHERE id=?', (test_id,))
+    return {'ok': True, 'test_id': test_id, 'deleted_questions': deleted}
 
 
 @app.get('/api/source-materials')

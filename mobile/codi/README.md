@@ -1,0 +1,98 @@
+# F2R 코디 모바일
+
+Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
+
+## Android 앱 시작 0.4.1 (8)
+
+첫 화면의 **F2R 코디 시작**은 이미 연결한 원장의 Claude 앱을 바로 연다. 처음 연결하는 원장은 안내에서 주소를 복사한 뒤 앱을 연다. Android는 Claude 패키지의 실행 액티비티, iOS는 `claude://`를 시도한다. 실패하면 시스템으로 스토어를 열고, 웹에서는 안내 후 다운로드 페이지로 이동한다.
+
+`npm ci`는 음성 인식 패치와 AppLauncher 8.0.1의 Android 패치를 적용한다. 후자는 지정된 패키지 전용 intent URI를 Claude의 실행 액티비티로 해석한다. iOS에는 AppLauncher와 Clipboard만 동기화한다. 새 네이티브 플러그인을 쓰려면 이 버전의 앱과 서버 화면이 함께 필요하다.
+
+안내 그림은 `src/main/resources/static/img/agents/codi/connect/`의 `settings.png`(맞춤 커넥터 추가), `address.png`(주소 입력), `consent.png`(F2R 연결 동의)를 교체한다. 현재 회색 틀이며, 실명을 가린 F2R 직접 캡처를 사용한다.
+
+## 원장 배포용 정식 서명과 APK
+
+최초 1회, 원장 Windows PC에 설치한 JDK 21의 PowerShell에서 다음 두 줄을 실행한다. 첫 줄은 사용자 폴더에 PKCS12 형식의 정식 키를 만들고 비밀번호를 화면에 표시하지 않고 입력받는다. 두 번째 줄은 키의 Base64를 클립보드에 복사한다. 키 파일과 비밀번호는 원장이 별도로 백업해 이후 업데이트에도 재사용한다.
+
+```powershell
+keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p12" -alias codi-release -keyalg RSA -keysize 3072 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\codi-release.p12")) | Set-Clipboard
+```
+
+저장소의 **Settings → Secrets and variables → Actions → Secrets → New repository secret**에서 아래 세 항목을 각각 등록한다. Base64는 키 원본과 같은 비밀이다. 첫 번째 항목에 붙여넣은 뒤 PowerShell에서 `Set-Clipboard -Value ' '`로 클립보드를 지운다.
+
+| Name | Secret에 입력할 값 |
+| --- | --- |
+| `CODI_KEYSTORE_BASE64` | 클립보드에 복사한 Base64 전체 |
+| `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
+| `CODI_KEY_ALIAS` | `codi-release` |
+
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.1-8**을 다운로드해 ZIP 안의 `codi-0.4.1-8.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+
+## 아이콘과 폴드6 검수
+
+홈 화면 이름은 **코디**다. 아이콘은 `src/main/resources/static/img/agents/codi/result.webp`와 `src/main/resources/static/favicon.svg`를 사용한다. 스플래시는 같은 마스코트와 연녹색 배경을 사용한다. Android 5개 밀도와 iOS 에셋을 다시 만들려면 Pillow 12.3.0과 Inkscape 1.4 CLI가 설치된 환경에서 다음을 실행한다.
+
+```sh
+cd mobile/codi
+python3 scripts/generate-assets.py
+python3 test/test_assets.py
+npm test
+```
+
+1. 폴드6에서 같은 정식 키로 서명된 0.4.1(8) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
+2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
+3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
+
+## 개발 빌드
+
+Node.js 22 이상으로 이 폴더에서 실행합니다.
+
+```sh
+npm ci
+npm test
+npm run sync
+```
+
+기본 빌드는 `https://feel2real.co.kr`을 엽니다. M2-a Android 개발판 0.2.1(5)는 아래 명령으로 스테이징 주소를 지정해 빌드합니다. 학원 Wi-Fi에서 앱을 열면 해당 서버의 로그인과 `/codi`를 사용합니다. M1 대화 화면과 실제 AI 응답을 확인하려면 스테이징에 M1 서버 코드와 대화 엔진 설정이 반영되어 있어야 합니다.
+
+```sh
+F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
+F2R_CODI_ORIGIN=https://pilot.example.org npm run sync
+npm run open:ios
+```
+
+원장 배포용은 F2R_CODI_ORIGIN 지정 금지.
+
+빌드가 대상 주소를 앱에 저장하며 동일한 호스트만 WebView 내부 탐색에 추가합니다. 테스트 계정으로 해당 호스트에 로그인하면 같은 WebView 세션으로 코디에 돌아옵니다. 브라우저에서 받은 로그인 상태는 기기의 앱 WebView와 별개입니다. 소셜 로그인 공급자별 복귀는 기기에서 별도 검증해야 합니다.
+
+- Android는 JDK 21, Android SDK 36 및 Build Tools를 사용합니다. 기본 호스트의 디버그 APK는 `npm run build:android`로 만들며 결과는 `android/app/build/outputs/apk/debug/app-debug.apk`입니다. 앱 ID는 `kr.co.feel2real.codi`, 최소 Android는 7.0(API 24)입니다.
+- iOS는 macOS에서 `npm run open:ios`로 Xcode 프로젝트를 엽니다. iOS 15 이상이 대상이며 기기 설치 시 팀 서명을 지정합니다.
+- 촬영은 시스템 카메라, 기존 사진은 시스템 선택기를 사용합니다. 파일 요청과 채점은 F2R 화면에서 처리합니다. 파일 선택과 취소, 권한 거부, 키보드, 외부 로그인 제공자 복귀는 양쪽 실기기의 인수 시험 항목입니다.
+
+Android는 기기의 글자 크기를 WebView의 절대 글자 배율과 맞추며 같은 배율을 두 번 적용하지 않습니다. iOS는 본문에 사용하는 시스템 글꼴 스타일(`-apple-system-body`)로 Dynamic Type을 따릅니다.
+
+
+## Android 음성 입력 확인
+
+허용 학원으로 로그인한 뒤 업무 화면의 🎤를 누른다. 처음에는 마이크를 허용하고, 말한 문장이 입력창에만 들어오는지 확인한다. 앱 정보에서 마이크를 거부하면 권한 설정 안내가 나타난다.
+
+0.4.1의 Capacitor Android 패치는 로컬 시작 페이지와 허용된 정확한 HTTPS 출처에 웹뷰 시작 시 브리지를 넣는다. 운영 빌드의 원격 호스트는 feel2real.co.kr 하나다. 음성 서비스 조회와 녹음 권한 선언은 SpeechRecognition 라이브러리의 매니페스트에서 병합된다.
+
+## 음성 입력 개발판 0.3.0(6)
+
+두 대화 입력창의 마이크는 한국어 STT 결과를 입력창에만 넣습니다. 보내기와 학원 업무 승인은 사용자가 직접 눌러야 합니다. RECORD_AUDIO는 첫 마이크 탭 때 요청합니다. 거부·미지원이면 키보드 마이크 안내를 표시합니다. Android 12 이상은 지원되는 온디바이스 인식기를 우선 사용하며 시스템 폴백의 오프라인 선호는 제공자가 보장하지 않을 수 있습니다.
+
+새 네이티브 플러그인이므로 구 APK에서는 앱 마이크가 동작하지 않습니다. 새 APK와 이 PR의 서버 UI를 함께 시험하세요. iOS는 이번 인수 범위가 아니며 플러그인을 sync/publish하지 않았습니다. 브라우저 Web Speech API나 외부 STT 업로드는 사용하지 않습니다.
+
+`npm ci`는 고정된 speech-recognition 7.0.1에 `patch-package` 패치를 적용합니다. 패치는 온디바이스 우선·오프라인 선호, stop Promise 완료, 앱 pause/destroy 시 취소, 오래된 이벤트 무시 및 앱과 같은 AGP 8.13.0 사용을 보장합니다. 패키지 업그레이드 시 패치를 재검토해야 합니다. 패치 재생성은 `npx patch-package @capacitor-community/speech-recognition --exclude 'android/build/'`로 수행해 생성된 빌드 산출물이 들어가지 않게 합니다. `loggingBehavior: none`과 WebView debugging OFF는 전사 포함 브리지 payload의 debug 출력도 막습니다. 앱은 음성/전사 파일·로그를 만들지 않으며, 보내기 이후 텍스트는 기존 채팅 정책을 따릅니다.
+
+```sh
+npm ci
+npm test
+F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
+```
+
+원장 배포용은 F2R_CODI_ORIGIN 지정 금지.
+
+실기기 검수: 마이크 허용/거부, 한국어 인식, 재탭 취소, 앱 전환 시 녹음 종료, 재로그인/탭 전환 시 늦은 결과 폐기, 입력 보존, 수동 보내기, 동명이인 선택·원장 승인·10분 취소를 확인합니다. 브라우저의 모의 플러그인 검사는 Android 마이크 인식 성공 증빙이 아닙니다.

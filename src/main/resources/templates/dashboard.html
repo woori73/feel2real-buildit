@@ -19,10 +19,12 @@
       window.addEventListener('hashchange', move);
     })();
   </script>
-  <link rel="stylesheet" href="/css/academy_home.css?v=20261118-parent-notice">
-  <script defer src="/js/academy_home_view.js?v=20261112-plan"></script>
-  <script defer src="/js/academy_home.js?v=20261112-plan"></script>
-  <script defer src="/js/academy_students.js?v=20261112-plan"></script>
+  <link rel="stylesheet" href="/css/academy_home.css?v=20261201-codi-quick">
+  <script defer src="/js/codi_quick.js?v=20261201-1"></script>
+  <th:block th:replace="~{fragments/_factory_summary :: head}"></th:block>
+  <script defer src="/js/academy_home_view.js?v=20261126-individual"></script>
+  <script defer src="/js/academy_home.js?v=20261128-codi-individual"></script>
+  <script defer src="/js/academy_students.js?v=20261126-individual"></script>
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
 </head>
 <body>
@@ -39,10 +41,13 @@
       </div>
       <nav class="ah-nav" aria-label="학원 업무">
         <a href="/dashboard" aria-current="page">대시보드</a>
+        <a href="/codi">F2R 코디</a>
         <a id="ahNavStudents" href="/academycraft/screens/MBR-01-student-list.html">학생</a>
         <a id="ahNavClasses" href="/academycraft/screens/CLS-01-class-list.html">반/수업</a>
         <a id="ahNavAttendance" href="/academycraft/screens/ATT-03-attendance-roster.html">출결</a>
         <a href="/academycraft/screens/CNS-03-inquiry-inbox.html">상담</a>
+        <a href="/dashboard/factory">문제 제작</a>
+        <a href="/dashboard/worksheets">학습지</a>
         <a href="/dashboard/info">자료</a>
         <a id="ahNavLedger" href="/ledger">장부</a>
         <a href="/admin/hub/exam-requests" data-ah-admin hidden>접수관리</a>
@@ -66,15 +71,46 @@
       <span class="ah-parent-notice-action" aria-hidden="true">열기 ›</span>
     </a>
 
+    <a class="ah-parent-notice" href="/dashboard/hit-reports">
+      <span class="ah-parent-notice-copy">
+        <strong>학교별 적중 리포트</strong>
+        <span>문항별 판정 확인 · 학부모 공유</span>
+      </span>
+      <span class="ah-parent-notice-action" aria-hidden="true">열기 ›</span>
+    </a>
+
+    <section class="ah-codi-quick" aria-labelledby="ahCodiQuickTitle">
+      <div class="ah-codi-quick-head">
+        <h2 id="ahCodiQuickTitle">코디로 바로 하기</h2>
+        <p class="ah-note">클로드가 열리고 F2R 도구로 처리합니다. 기록은 원장 승인 후에만 됩니다.</p>
+      </div>
+      <div class="ah-codi-quick-row">
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 출결 기록을 도와줘. 학생 이름과 출석·결석·지각을 물어보고, 초안을 보여준 뒤 내가 '응'이라고 하면 기록해줘.">출결</a>
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 채점을 도와줘. 답안 사진을 올릴게. 학생 이름을 확인하고 채점해서 틀린 문항과 이유를 정리한 뒤, 내가 승인하면 학생부에 저장해줘.">채점</a>
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 이번 달 수강료 수납 현황을 보여줘. 청구나 납부 기록이 필요하면 금액이 보이는 초안을 만들고, 내가 승인하면 기록해줘.">수강료</a>
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 장부 자료 수집 상태를 확인하고 밀린 자료와 받을 기간·사이트를 알려줘. 로그인은 내가 직접 할게. 파일을 올리면 조회 건수와 합계를 맞춰 저장해줘.">장부 수집</a>
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 학부모 카카오톡 안내문을 쓰려고 해. 무슨 내용인지 물어보고, 학생 실명 없이 초안을 저장한 뒤 공유 링크를 줘.">학부모 공지</a>
+        <a class="ah-codi-btn" href="https://claude.ai/new" target="_blank" rel="noopener"
+           data-codi-prompt="F2R 문제 제작을 요청하려고 해. 학교·학년·시험 범위·문항 수를 물어보고, 기출과 시험 자료를 올리면 제작 공장에 요청해줘.">문제 제작</a>
+        <a class="ah-codi-btn ah-codi-link" href="/admissions/workspace">입시상담</a>
+        <a class="ah-codi-btn ah-codi-link" href="https://manager.payssam.kr/" target="_blank" rel="noopener noreferrer">결제선생 ↗</a>
+      </div>
+      <p class="ah-note" id="ahCodiQuickStatus" role="status"></p>
+    </section>
+
+    <th:block th:replace="~{fragments/_factory_summary :: cards}"></th:block>
+
     <section class="ah-panel ah-students" id="ahStudentsPanel" aria-labelledby="ahStudentsTitle" hidden>
-      <div class="ah-section-head"><h2 id="ahStudentsTitle">요일별 학생·반 현황</h2><a href="/easy/students">학생 정보·수납 원장</a></div>
+      <div class="ah-section-head"><h2 id="ahStudentsTitle">요일별 학생 현황</h2><a href="/easy/students" data-ah-admin hidden>학생 정보·수납 원장</a></div>
       <p class="ah-note" id="ahRosterSource"></p>
       <div class="ah-days" id="ahWeekdays" role="group" aria-label="등원 요일"></div>
-      <div class="ah-roster-tools"><label>학생 찾기 <input type="search" id="ahStudentSearch" placeholder="이름·학교·반 검색"></label><p id="ahRosterCount" role="status"></p></div>
-      <div class="ah-roster-layout">
-        <div class="ah-roster-wrap"><table class="ah-roster"><thead><tr><th scope="col">학생</th><th scope="col">소속 반</th><th scope="col">등원 요일</th><th scope="col">등원 기록</th><th scope="col">관리</th></tr></thead><tbody id="ahRosterRows"></tbody></table></div>
-        <div class="ah-class-overview"><h3>반 현황</h3><div id="ahClassRows"></div><button type="button" id="ahClearClass" hidden>전체 반 학생 보기</button></div>
-      </div>
+      <div class="ah-roster-tools"><label>학생 찾기 <input type="search" id="ahStudentSearch" placeholder="이름·학교·학년 검색"></label><p id="ahRosterCount" role="status"></p></div>
+      <div class="ah-roster-wrap"><table class="ah-roster"><thead><tr><th scope="col">학생</th><th scope="col">학교·학년</th><th scope="col">등원 요일</th><th scope="col">등원 기록</th><th scope="col">관리</th></tr></thead><tbody id="ahRosterRows"></tbody></table></div>
     </section>
 
     <section class="ah-finance ah-panel" id="ahFinance" aria-labelledby="ahFinanceTitle" hidden>
@@ -124,9 +160,14 @@
           <a id="ahWorkClasses" href="/academycraft/screens/CLS-01-class-list.html"><strong>반·수업 관리</strong><span>반 편성·학생 배정·수업 시간</span></a>
           <a id="ahWorkAttendance" href="/academycraft/screens/ATT-03-attendance-roster.html"><strong>출결 기록</strong><span>등원·결석·지각·월별 현황</span></a>
           <a href="/academycraft/screens/CNS-03-inquiry-inbox.html"><strong>상담</strong><span>학부모 문의·답변</span></a>
+          <!-- 2026-11-21 재원생 앱: 기존 메뉴 위에 더함. 원장과 원장이 지정한 강사만 열린다(서버 확인). -->
+          <a href="/dashboard/exam-assignments"><strong>내신 시험 배정</strong><span>반별 응시 현황·문제지·채점</span></a>
+          <a href="/dashboard/exam-results"><strong>새 응시 기록</strong><span>재원생 앱 디지털 모의고사 결과 점검</span></a>
         </nav>
         <nav class="ah-work-group" aria-label="자료·문제 제작">
           <h3>자료·문제 제작</h3>
+          <a href="/dashboard/worksheets"><strong>학습지</strong><span>F2R 문항으로 학습지 만들기·학생 배정</span></a>
+          <a href="/dashboard/factory"><strong>제작 공장</strong><span>Claude와 함께 문제 제작 — 요청·검수 3곳·게시 현황</span></a>
           <a href="/dashboard/info"><strong>올린 자료 읽기</strong><span>학생명단·업무 자료의 본문 확인</span></a>
           <a href="/problem-generator"><strong>내신위키 · 문제 제작</strong><span>학교별 자료·문법은행·내신 제작소</span></a>
           <a href="/testprep"><strong>TESTPREP</strong><span>모의고사·응시·성적</span></a>
@@ -134,7 +175,9 @@
         </nav>
         <nav class="ah-work-group" aria-label="장부·운영 관리">
           <h3>장부·운영</h3>
+          <a href="/easy/app" data-ah-admin hidden><strong>학원 관리 홈</strong><span>원장 휴대폰 앱 · 학생부·채점·출결·수강료</span></a>
           <a id="ahWorkLedger" href="/ledger"><strong>장부 · 수납 관리</strong><span>수입·지출·미수금·증빙</span></a>
+          <a href="https://manager.payssam.kr/" target="_blank" rel="noopener noreferrer"><strong>결제선생 열기 ↗</strong><span>카드 청구서 보내기 (외부 사이트)</span></a>
           <a href="/admin/student-roster" data-ah-admin hidden><strong>학생명단(시간표)</strong><span>연도별 진행표·출결 자료</span></a>
           <a href="/admin/academy-move" data-ah-admin hidden><strong>학원이사 · 사업 준비</strong><span>문서·사진·일정·업무 노트</span></a>
           <a href="/builder"><strong>홈페이지 관리</strong><span>학원 홈페이지 편집·발행</span></a>
@@ -147,7 +190,6 @@
         <a href="/ledger" data-ah-admin hidden>F2R 범용 장부</a>
         <a href="/ai-agent-studio" data-studio-entry hidden>AI AGENT 제작협업실</a>
         <a href="/dashboard/assistant#all">기존 전체 업무 도구 · 직접 입력·자료 분석</a>
-        <a href="/dashboard/assistant">AI 업무 비서</a>
       </nav>
     </section>
 
@@ -160,7 +202,7 @@
     <p id="ahStudentDialogMessage" role="status"></p>
     <form id="ahWeekdayForm" hidden><fieldset><legend>정기 등원 요일</legend><div class="ah-days" id="ahWeekdayChecks"></div></fieldset><p class="ah-note">직접 수정한 요일을 우선 표시합니다. 출결 기록은 그대로 보존됩니다.</p><div class="ah-dialog-actions"><button type="submit" id="ahWeekdaySave">저장</button><button type="button" id="ahWeekdayReset">기존 자료 기준으로 되돌리기</button></div></form>
     <div id="ahStudentHistory" hidden></div>
-    <a id="ahStudentOriginal" href="/easy/students">학생 정보·수납 원장 열기</a>
+    <a id="ahStudentOriginal" href="/easy/students" data-ah-admin hidden>학생 정보·수납 원장 열기</a>
   </dialog>
 
   <script src="/js/api.js"></script>

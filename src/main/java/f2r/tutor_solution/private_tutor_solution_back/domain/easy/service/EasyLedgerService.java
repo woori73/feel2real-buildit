@@ -6,7 +6,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTaxCla
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTxnRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTxnResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccountDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType;
@@ -28,6 +27,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +48,11 @@ public class EasyLedgerService {
   private final EasyStudentRepository studentRepository;
   private final EasyJournalService journalService;
   private final EasyCorrectionService correctionService;
+  private final EasyImportService importService;
+  private final EasyFinancialStatementService financial;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private EasyLedgerAutopilot autopilot;
 
   /** 월 대시보드 — businessId null이면 전체 합산. */
   public EasyDashboardResponse summary(Long businessId, YearMonth month) {
@@ -55,35 +60,9 @@ public class EasyLedgerService {
     LocalDate from = target.atDay(1);
     LocalDate to = target.atEndOfMonth();
 
-    List<EasyTransaction> txns = businessId == null
-        ? txnRepository.findByOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(from, to)
-        : txnRepository.findByBusiness_BusinessIdAndOccurredOnBetweenOrderByOccurredOnDescTxnIdDesc(
-            businessId, from, to);
-
-    long income = 0L;
-    long expense = 0L;
-    for (EasyTransaction txn : txns) {
-      // 차입금·계좌이체 등 세무상 P&L이 아닌 흐름(NOT_INCOME/NOT_EXPENSE)은
-      // 손익에 합산하지 않는다 (대출 입금의 수익 왜곡 방지 — 목록에는 보인다).
-      if (txn.getTaxClassification() != null
-          && txn.getTaxClassification().excludesProfit(txn.getDirection())) {
-        continue;
-      }
-      // 역분개(INCOME + expenseReversal)는 매출이 아니라 비용 차감이다
-      // (EasyReportService/EasyExecutiveService와 동일 원칙).
-      if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
-        income += txn.getAmount();
-      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
-        expense += txn.getAmount();
-      } else if (txn.isReversal()) {
-        if (txn.getAccount() != null
-            && txn.getAccount().getDirection() == EasyAccountDirection.INCOME) {
-          income -= txn.getAmount();
-        } else {
-          expense -= txn.getAmount();
-        }
-      }
-    }
+    Profit profit = profit(businessId, from, to);
+    long income = profit.income();
+    long expense = profit.expense();
 
     List<EasyTuitionPayment> payments = businessId == null
         ? paymentRepository.findAll()
@@ -150,6 +129,13 @@ public class EasyLedgerService {
         overdue);
   }
 
+  public record Profit(long income, long expense) {}
+
+  public Profit profit(Long businessId, LocalDate from, LocalDate to) {
+    var statement = financial.incomeStatement(businessId, from, to);
+    return new Profit(statement.revenue(), statement.expense());
+  }
+
   /** 거래 목록 — 기간/사업체/방향/분류 필터. null 필터는 전체. */
   public List<EasyTxnResponse> listTxns(Long businessId, LocalDate from, LocalDate to,
       EasyTxnDirection direction, String category) {
@@ -212,8 +198,10 @@ public class EasyLedgerService {
         .withholdingReview(parseWithholdingReview(request.withholdingReview()))
         .expenseReversal(null)
         .build();
+    if (autopilot != null) autopilot.lockBusiness(business.getBusinessId());
     EasyTransaction saved = txnRepository.save(txn);
-    journalService.repost(saved);
+    if (autopilot == null) journalService.repost(saved);
+    else autopilot.saved(saved, false, request.accountId() != null, false, null);
     return EasyTxnResponse.from(saved);
   }
 
@@ -226,6 +214,36 @@ public class EasyLedgerService {
     EasyTxnDirection direction = requireDirection(request.direction());
     long amount = requireNonNegative(request.amount(), "금액");
     String before = EasyTxnSnapshot.of(txn);
+    String sourceKind = normalizeSourceKind(request.sourceKind());
+    String sourceRef = request.sourceRef();
+    String fingerprint = EasyFingerprint.of(business.getBusinessId(), occurredOn, direction.name(),
+        amount, request.counterparty(), request.description(), request.payMethod());
+    if (sourceKind == null && sourceRef == null) {
+      sourceKind = txn.getSourceKind();
+      sourceRef = txn.getSourceRef();
+      if (Objects.equals(business.getBusinessId(), txn.getBusiness().getBusinessId())) {
+        if (hasText(sourceKind) && !"MANUAL".equalsIgnoreCase(sourceKind) && hasText(sourceRef)) {
+          if (hasText(txn.getFingerprint())) {
+            fingerprint = txn.getFingerprint();
+          }
+        } else {
+          var original = importService.findImportedSource(txn).orElse(null);
+          if (original != null) {
+            sourceKind = original.kind();
+            sourceRef = original.reference();
+            fingerprint = original.fingerprint();
+          }
+        }
+      }
+    }
+    Long previousAccount = txn.getAccount() == null ? null : txn.getAccount().getAccountId();
+    if (!Objects.equals(txn.getCounterparty(), request.counterparty())) {
+      txn.setLedgerMerchantKey(EasyLedgerAutopilot.merchantKey(request.counterparty()));
+    }
+    boolean postingChanged = !Objects.equals(txn.getBusiness().getBusinessId(), business.getBusinessId())
+        || !occurredOn.equals(txn.getOccurredOn()) || direction != txn.getDirection()
+        || amount != txn.getAmount() || !Objects.equals(request.description(), txn.getDescription())
+        || !Objects.equals(sourceKind, txn.getSourceKind());
     txn.update(
         business,
         occurredOn,
@@ -241,22 +259,22 @@ public class EasyLedgerService {
         optionalNonNegative(request.supplyAmount(), "공급가액"),
         optionalNonNegative(request.vatAmount(), "부가세"),
         parseEvidence(request.evidenceType()),
-        normalizeSourceKind(request.sourceKind()),
-        request.sourceRef(),
-        EasyFingerprint.of(
-            business.getBusinessId(), occurredOn, direction.name(), amount,
-            request.counterparty(), request.description(), request.payMethod()),
+        sourceKind,
+        sourceRef,
+        fingerprint,
         parseEvidenceReview(request.evidenceReview()),
         parseWithholdingReview(request.withholdingReview()),
         txn.isReversal() ? Boolean.TRUE : null);
     correctionService.record(business, txn, "UPDATE", before, EasyTxnSnapshot.of(txn), "admin");
-    journalService.repost(txn);
+    boolean accountChanged = !Objects.equals(previousAccount, request.accountId());
+    if (autopilot != null && accountChanged) autopilot.edited(txn);
+    else if ((accountChanged || postingChanged) && txn.getLedgerQuestion() == null) journalService.repost(txn);
     return EasyTxnResponse.from(txn);
   }
 
   /**
    * 세무구분 지정 — 손익 반영 여부만 확정한다.
-   * 거래 금액·출처(sourceRef)·분개는 바꾸지 않으므로 재분개하지 않는다.
+   * 거래 금액·출처를 보존하며 확정된 손익 구분에 맞춰 분개를 갱신한다.
    * 확정된 거래를 삭제하거나 원본을 다시 쓰지 않는 정정 경로다.
    */
   @Transactional
@@ -271,10 +289,26 @@ public class EasyLedgerService {
           + " 거래에는 " + tax + "을(를) 지정할 수 없습니다.");
     }
     String before = EasyTxnSnapshot.of(txn);
+    boolean wasExcluded = excludesProfit(txn.getTaxClassification(), txn);
     txn.assignTaxClassification(tax);
+    boolean resolved = txn.getLedgerQuestion() != null && tax != EasyTaxClassification.REVIEW_REQUIRED
+        && (excludesProfit(tax, txn) || (!EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())
+            && EasyLedgerAutopilot.eligible(txn, txn.getAccount())));
+    if (resolved) txn.clearLedgerQuestion();
+    if (wasExcluded && !excludesProfit(tax, txn) && txn.getAccount() == null && txn.getBusiness().isAutoLedger()) {
+      txn.askLedgerQuestion("LOW");
+    }
     correctionService.record(txn.getBusiness(), txn, "TAX_CLASS", before,
         EasyTxnSnapshot.of(txn), "admin");
+    // 확인을 마치거나 손익 포함 여부가 바뀐 경우에만 활성 분개를 갱신한다.
+    if ((resolved || wasExcluded != excludesProfit(tax, txn)) && tax != EasyTaxClassification.REVIEW_REQUIRED) {
+      journalService.repost(txn);
+    }
     return EasyTxnResponse.from(txn);
+  }
+
+  private static boolean excludesProfit(EasyTaxClassification tax, EasyTransaction txn) {
+    return tax != null && tax.excludesProfit(txn.getDirection());
   }
 
   private EasyTaxClassification parseTaxClassification(String value) {

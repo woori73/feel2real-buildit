@@ -7,6 +7,22 @@ import org.springframework.stereotype.Component;
 /** Small, explicit Korean command vocabulary. Unknown/missing fields require user correction. */
 @Component
 public class AssistantCommandParser {
+  record AttendanceCommand(String query, String eventType) {}
+  private static final Pattern SPOKEN_ATTENDANCE = Pattern.compile(
+      "^([가-힣](?:\\s*[가-힣]){1,4}?)\\s*(?:학생\\s*)?(출석|등원|결석|지각|왔어)"
+          + "(?:했어(?:요)?|했습니다|해\\s*(?:줘|주세요)|처리해\\s*(?:줘|주세요)|요)?[.!]?$");
+
+  static AttendanceCommand spokenAttendance(String text) {
+    var match = SPOKEN_ATTENDANCE.matcher(text.strip());
+    if (!match.matches()) return null;
+    String event = switch (match.group(2)) {
+      case "결석" -> "ABSENT";
+      case "지각" -> "LATE";
+      default -> "CHECK_IN";
+    };
+    return new AttendanceCommand(match.group(1).replaceAll("\\s+", ""), event);
+  }
+
   public record Suggestion(String operation,Map<String,Object> input,String message) {}
   /** 정정 API의 요청 규격이 이 저장소에 없어 추측 호출하지 않는다. 새 출결 이벤트를 만드는 오분류도 막는다. */
   static final String CORRECTION_BLOCKED="출결 정정은 사유 입력이 필요한 기존 출결 화면(출결 메뉴)에서 처리하세요. 비서는 새 출결 기록을 만들어 정정을 대신하지 않습니다.";

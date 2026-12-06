@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layouts/public}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신</title>
+  <meta name="description" content="새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무(출결·채점·자료 제작·학부모 안내)를 AI에게, 원장 승인 후 기록. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.">
+  <th:block th:replace="~{fragments/_seo :: seo (
+    keywords='F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
+    canonical='https://feel2real.co.kr/',
+    ogTitle='F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신',
+    ogDescription='새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무를 AI에게. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.',
+    ogImage='https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg')}"></th:block>
+  <!-- 2026-11-24 검색 노출: 교습소 정보(구조화 데이터). 주소는 11월 25일 이전한 새 위치. -->
+  <script type="application/ld+json" th:inline="none">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "EducationalOrganization",
+        "@id": "https://feel2real.co.kr/#academy",
+        "name": "F2R 영어 교습소",
+        "alternateName": ["F2R 영어", "Feel2Real 영어"],
+        "url": "https://feel2real.co.kr/",
+        "telephone": "+82-2-6324-1453",
+        "sameAs": ["https://naver.me/x7js3WS3"],
+        "image": "https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "언주로173길 12 압구정빌딩 4층",
+          "addressLocality": "강남구",
+          "addressRegion": "서울특별시",
+          "addressCountry": "KR"
+        },
+        "areaServed": ["압구정동", "신사동", "강남구"],
+        "knowsAbout": ["압구정중 영어 내신", "신구중 영어 내신", "중학교 영어 기말고사", "디지털 모의고사"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://feel2real.co.kr/#ai-coordinator",
+        "name": "F2R AI 코디",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web, Android, iOS",
+        "url": "https://feel2real.co.kr/#coordinator",
+        "description": "휴대폰 하나로 학원 업무를 AI에게 맡기는 학원용 AI 코디. 말·사진 지시로 출결·채점·자료 제작·학부모 안내 초안을 만들고, 원장이 승인한 것만 학생부·장부에 기록합니다.",
+        "inLanguage": "ko-KR",
+        "provider": {"@id": "https://feel2real.co.kr/#academy"}
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://feel2real.co.kr/#website",
+        "name": "Feel2Real",
+        "url": "https://feel2real.co.kr/",
+        "inLanguage": "ko-KR",
+        "publisher": {"@id": "https://feel2real.co.kr/#academy"}
+      }
+    ]
+  }
+  </script>
+  <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
+  <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
+  <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
+  <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
+  <script defer src="/js/f2r_home.js"></script>
+  <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
+  <script defer src="/js/home_gate.js?v=20261203-1"></script>
+  <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
+  <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
+  <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
+  <script defer src="/js/f2r_home_world.js?v=20261205-1"></script>
+  <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
+</head>
+<body data-track-page="home" data-public-home data-no-assistant-welcome>
+<th:block layout:fragment="content">
+  <a class="f2r-skip" href="#main">본문으로 건너뛰기</a>
+  <!-- 2026-12-04 원장 지시: 세계관 영상(차원연산2 GPU 제작) 틀. 방문마다 처음 한 번, 파일이 있을 때만 열린다(f2r_home_world.js). -->
+  <div class="f2r-world" hidden role="dialog" aria-modal="true" aria-label="F2R 코디 세계관 영상" data-world-intro="/video/world/world-intro">
+    <video muted playsinline preload="none" aria-hidden="true"></video><img alt="" aria-hidden="true">
+    <button type="button" class="f2r-world-sound" data-world-sound aria-pressed="false">소리 켜기</button>
+    <button type="button" class="f2r-world-skip" data-world-skip>건너뛰기</button>
+  </div>
+  <header class="f2r-header" data-public-home data-no-assistant-welcome>
+    <div class="f2r-shell f2r-nav">
+      <a href="/" aria-label="F2R 홈"><img src="/img/F2R_logo_pure.svg" alt="Feel to Real" width="92" height="36"></a>
+      <nav aria-label="주요 메뉴">
+        <a href="#how">코디가 하는 일</a><a href="#tech">원천기술</a><a href="#proof">실증</a><a href="#students">학생 풀이</a>
+      </nav>
+      <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
+    </div>
+  </header>
+  <main id="main">
+    <!-- 첫 화면 코디 영상: 코디 설명 쇼츠만 이어서 재생(2026-12-05 원장 지시: 예전 F2R 영상 codi·promo는 홈에서 뺌, 소리 켜기). home_gate.js가 켠다. -->
+    <!-- 2026-12-03 원장 지시: 첫 화면 글은 슬로건 한 줄만(사람들은 글이 많으면 안 봄, 상담 버튼은 레벨업 배너에만). 슬로건이 영상·앱보다 먼저. -->
+    <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
+      <div class="f2r-shell f2r-hero-grid">
+        <div class="f2r-hero-copy">
+          <h1 id="hero-title">내 일을 해주는 AI 코디</h1>
+        </div>
+      </div>
+    </section>
+    <!-- 2026-12-03 HOME_APP_FEEL_SPEC_r1 2장 5번(A안): 소개 영상을 먼저 그대로 재생 → 첫 바퀴가 끝나면(또는 「건너뛰고 코디 켜기」) 같은 칸이 코디 앱 화면으로 바뀐다.
+         home_gate.js 플레이리스트는 그대로, 영상 ended만 받아서 전환(f2r_home_codi_app.js). 원장 지시: 밝은 바탕, 장면 표시 배지 없음. -->
+    <section class="f2r-intro" id="intro" aria-label="F2R 코디 소개 영상과 코디 앱" data-codi-gate>
+      <div class="f2r-hero-seven" aria-hidden="true"><img src="/img/agents/seven/seven-holo-home.webp" alt="" width="209" height="320"></div>
+      <!-- 2026-12-03 원장 지시: 첫 화면에 움직이는 코디 마스코트도 세븐과 함께(세븐 왼쪽·코디 오른쪽) -->
+      <div class="f2r-intro-codi" aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128"></div>
+      <div class="f2r-shell" id="study-entry" data-gate-video="promo">
+        <figure class="f2r-gate-promo" data-gate-promo hidden>
+          <video muted loop playsinline preload="none" data-poster="/video/shorts/p1-prologue-park.jpg" data-gate-playlist="/video/shorts/p1-prologue-park,/video/shorts/p2-prologue-suni,/video/shorts/ep01-attend,/video/shorts/ep02-photo-grading,/video/shorts/ep04-naesin-jikbo,/video/shorts/ep08-tuition" aria-label="F2R 코디 소개 영상">
+            <source data-src="/video/shorts/p1-prologue-park.mp4" type="video/mp4">
+          </video>
+          <div class="f2r-gate-cc" data-gate-cc aria-live="off"></div>
+          <button type="button" class="f2r-gate-sound" data-gate-sound aria-pressed="false">소리 켜기</button>
+        </figure>
+        <noscript><img class="f2r-intro-poster" src="/video/shorts/p1-prologue-park.jpg" alt="F2R 코디 소개 영상 첫 장면"></noscript>
+        <div class="codi-gate-actions">
+          <button type="button" class="codi-gate-skip codi-gate-replay" data-world-replay hidden>세계관 영상 다시 보기</button>
+          <a class="codi-gate-skip" href="#codi-app" data-codi-skip-intro>건너뛰고 코디 켜기</a>
+          <a class="f2r-button codi-gate-on" href="#codi-app" data-codi-on hidden>코디 켜기</a>
+        </div>
+        <div class="codi-phone" id="codi-app" data-codi-app data-pose="idle">
+          <button type="button" class="codi-back" data-codi-back>소개 영상 다시 보기</button>
+          <div class="codi-status" aria-label="상태창">
+            <p class="codi-status-top"><b>상태창 · 원장님</b><span data-codi-level>학원장 Lv.1</span></p>
+            <p class="codi-status-q">오늘의 퀘스트</p>
+            <ul data-codi-quests><li>등원 기록 0/1</li><li>사진 채점 0/1</li><li>12월 수납 확인 0/1</li></ul>
+          </div>
+          <div class="codi-levelup" data-codi-levelup hidden>
+            <b>레벨업! 학원장 Lv.2</b>
+            <a class="f2r-button" href="/codi/consult">코디로 상담하기</a>
+          </div>
+          <div class="codi-hello">
+            <img class="codi-hello-pose" data-codi-pose src="/img/agents/codi/idle-loop.webp" alt="F2R 코디" width="512" height="512">
+            <p class="codi-hello-say">원장님, 오늘 퀘스트 3개 있어요</p>
+            <p class="codi-hello-state" aria-live="polite"><span data-codi-state>대기</span></p>
+          </div>
+          <div class="codi-chat" data-codi-chat aria-live="polite"></div>
+          <div class="codi-player" data-codi-player hidden>
+            <video muted playsinline preload="none" aria-label="방금 한 일을 보여 주는 코디 쇼츠"></video>
+            <button type="button" class="codi-player-skip" data-codi-skip>닫기</button>
+            <button type="button" class="f2r-button codi-player-next" data-codi-next hidden>다음 퀘스트</button>
+          </div>
+          <div class="codi-talk">
+            <div class="codi-chips" role="group" aria-label="코디에게 말하기">
+              <button type="button" data-codi-say="attend">김민수 출석</button>
+              <button type="button" data-codi-say="grade">채점해 줘</button>
+              <button type="button" data-codi-say="tuition">12월 수강료 안 낸 학생?</button>
+            </div>
+            <button type="button" class="codi-mic" data-codi-mic><i aria-hidden="true"></i>코디에게 말하기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2026-12-04 원장 지시(시도): 「흩어진 일이 코디 하나로」. 아래로 내리면 학원 서류가 모여 코디가 된다(f2r_home_gather.js).
+         JS가 없거나 움직임 줄이기면 마지막 장면만. -->
+    <section class="f2r-gather" id="gather" aria-labelledby="gather-title" data-gather>
+      <div class="f2r-gather-stage" data-gather-stage>
+        <div class="f2r-gather-say">
+          <h2 id="gather-title" data-gather-title>이제 코디에게 말하세요</h2>
+          <p data-gather-sub>학원에서 시작해 여러 일터로</p>
+        </div>
+        <div class="f2r-gather-codi" data-gather-codi aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128" loading="lazy"></div>
+        <a class="f2r-gather-go" href="#intro" data-gather-go>코디 켜기</a>
+      </div>
+    </section>
+
+    <!-- 2026-12-05 원장 지시: 연결 안내문을 홈페이지와 앱 모두에. 앱(/codi)과 같은 조각(fragments/codi_connection_guide). -->
+    <section class="f2r-section f2r-connect" id="connect" aria-labelledby="connect-title">
+      <div class="f2r-shell">
+        <h2 id="connect-title">코디 연결하기<span>휴대폰 Claude 앱에서 처음 한 번, 5단계면 끝납니다</span></h2>
+        <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
+      </div>
+    </section>
+
+    <!-- 2026-12-02 원장 지시: 홈페이지 = 코디 신제품 설명서. 글보다 「실제 돌아가는 모습」을 쇼츠(세로 영상)로.
+         한 학생의 한 달(출결→채점→학생부→오답·직보→적중·성적→인강→수납→장부)이 코디 안에서 이어지는 순서.
+         각 칸은 지금은 모션 장면(codi_shorts.js), GPU 쇼츠가 완성되면 같은 칸의 <video data-short-video>로 바꾼다. -->
+    <section class="f2r-section f2r-manual" id="how" aria-labelledby="how-title">
+      <div class="f2r-shell">
+        <h2 id="how-title">코디 사용 설명서<span>기능마다 학원과 학교에서 실제로 쓰는 장면을 쇼츠로 담았습니다</span></h2>
+        <ol class="f2r-chain" aria-label="쇼츠 순서">
+          <li><a href="#short-1">출결코디</a></li><li><a href="#short-2">채점코디</a></li><li><a href="#short-3">기록코디</a></li>
+          <li><a href="#short-4">문제코디</a></li><li><a href="#short-5">문제코디(약점)</a></li><li><a href="#short-6">적중코디</a></li><li><a href="#short-7">인강코디</a></li>
+          <li><a href="#short-8">결제코디</a></li><li><a href="#short-9">장부코디</a></li><li><a href="#short-10">입시코디</a></li><li><a href="#short-11">공지코디</a></li><li><a href="#short-12" class="is-school">시험장코디</a></li><li><a href="#short-13" class="is-school">학교코디</a></li><li><a href="#short-14">정부지원코디</a></li><li><a href="#short-15">모의고사코디</a></li><li><a href="#short-16">사업계획서코디</a></li>
+        </ol>
+      </div>
+      <!-- 2026-12-04 원장 지시: 원천기술 궤도(f2r_home_orbit.js가 채움). JS가 없으면 아래 가로 쇼츠 줄이 그대로 보인다. -->
+      <div class="f2r-orbit" data-codi-orbit></div>
+      <div class="f2r-shorts" data-codi-shorts>
+        <article class="f2r-short is-6 is-quest" id="short-1">
+          <header><b>1</b><span>퀘스트 1 · 출결코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep01-attend.jpg" aria-label="코디 쇼츠 1편 · 출결">
+            <source src="/video/shorts/ep01-attend.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>휴대폰에 말 한마디로 출결</footer>
+        </article>
+        <article class="f2r-short is-6 is-quest" id="short-2">
+          <header><b>2</b><span>퀘스트 2 · 채점코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep02-photo-grading.jpg" aria-label="코디 쇼츠 2편 · 사진 채점">
+            <source src="/video/shorts/ep02-photo-grading.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>사진 한 장으로 채점·오답 분석</footer>
+        </article>
+        <article class="f2r-short is-3" id="short-3">
+          <header><b>3</b><span>퀘스트 3 · 기록코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep03-student-record.jpg" aria-label="코디 쇼츠 3편 · 기록">
+            <source src="/video/shorts/ep03-student-record.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>출결·채점·수업이 학생부에 쌓임</footer>
+        </article>
+        <article class="f2r-short is-6 is-quest" id="short-4">
+          <header><b>4</b><span>퀘스트 4 · 문제코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep04-naesin-jikbo.jpg" aria-label="코디 쇼츠 4편 · 내신 직보">
+            <source src="/video/shorts/ep04-naesin-jikbo.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>내신: 기출 + 시험범위 자료만 주면 직보 제작</footer>
+        </article>
+        <article class="f2r-short is-13" id="short-5">
+          <header><b>5</b><span>퀘스트 5 · 문제코디(약점)</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep05-testprep.jpg" aria-label="코디 쇼츠 5편 · 공인시험 약점 문제">
+            <source src="/video/shorts/ep05-testprep.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>공인시험·수능: 기출은 이미 F2R에, 약점만 더 만들기</footer>
+        </article>
+        <article class="f2r-short is-5" id="short-6">
+          <header><b>6</b><span>퀘스트 6 · 적중코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep06-hit-report.jpg" aria-label="코디 쇼츠 6편 · 적중 리포트">
+            <source src="/video/shorts/ep06-hit-report.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>적중률은 블로그 리포트 그대로</footer>
+        </article>
+        <article class="f2r-short is-6" id="short-7">
+          <header><b>7</b><span>퀘스트 7 · 인강코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep07-phone-lecture.jpg" aria-label="코디 쇼츠 7편 · 휴대폰 인강 주문">
+            <source src="/video/shorts/ep07-phone-lecture.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>「관계대명사 10분 인강」 말하면 콘티 → 승인 → 영상</footer>
+        </article>
+        <article class="f2r-short is-6 is-quest" id="short-8">
+          <header><b>8</b><span>퀘스트 8 · 결제코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep08-tuition.jpg" aria-label="코디 쇼츠 8편 · 결제선생 수납">
+            <source src="/video/shorts/ep08-tuition.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>수납은 결제선생, 확인·기록은 코디</footer>
+        </article>
+        <article class="f2r-short is-8" id="short-9">
+          <header><b>9</b><span>퀘스트 9 · 장부코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep09-ledger.jpg" aria-label="코디 쇼츠 9편 · 장부">
+            <source src="/video/shorts/ep09-ledger.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>몰라도 되는 장부</footer>
+        </article>
+        <article class="f2r-short is-9" id="short-10">
+          <header><b>10</b><span>퀘스트 10 · 입시코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep10-admissions.jpg" aria-label="코디 쇼츠 10편 · 입시상담">
+            <source src="/video/shorts/ep10-admissions.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>공식 자료로만 답하는 입시상담</footer>
+        </article>
+        <article class="f2r-short is-10" id="short-11">
+          <header><b>11</b><span>퀘스트 11 · 공지코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep11-parent-notice.jpg" aria-label="코디 쇼츠 11편 · 학부모 공지">
+            <source src="/video/shorts/ep11-parent-notice.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>말하면 공지 문구 → 카카오톡으로 전달</footer>
+        </article>
+        <article class="f2r-short is-11" id="short-12">
+          <header><b>12</b><span>퀘스트 12 · 시험장코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep12-school-exam.jpg" aria-label="코디 쇼츠 12편 · 시험장 점검">
+            <source src="/video/shorts/ep12-school-exam.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>학교: 휴대폰 한 대로 시험장 렌즈 찾기</footer>
+        </article>
+        <article class="f2r-short is-12" id="short-13">
+          <header><b>13</b><span>퀘스트 13 · 학교코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep13-school-teacher.jpg" aria-label="코디 쇼츠 13편 · 학교 선생님">
+            <source src="/video/shorts/ep13-school-teacher.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>학교 선생님: 학생 기록·성적·중간·기말·수행평가 제작</footer>
+        </article>
+        <!-- 2026-12-04 원장 지시: 정부지원코디·모의고사코디(재원생 앱)도 코디 기능으로 홈에. 2026-12-05 쇼츠 영상으로 교체(콘티: docs/codi/shorts/CONTI_E_r1.md · CONTI_F_r1.md). -->
+        <article class="f2r-short is-2" id="short-14">
+          <header><b>14</b><span>퀘스트 14 · 정부지원코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep14-gov-support.jpg" aria-label="코디 쇼츠 14편 · 정부지원코디">
+            <source src="/video/shorts/ep14-gov-support.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>내 사업에 맞는 정부 지원 공고·서류는 코디가 정리, 신청은 원장님이 직접</footer>
+        </article>
+        <article class="f2r-short is-7" id="short-15">
+          <header><b>15</b><span>퀘스트 15 · 모의고사코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep15-mock-exam.jpg" aria-label="코디 쇼츠 15편 · 모의고사코디">
+            <source src="/video/shorts/ep15-mock-exam.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>말 한마디로 모의고사 배정 → 카카오톡 공유는 원장님이 → 점수는 학생부에 자동 기록</footer>
+        </article>
+        <!-- 2026-12-05 원장 지시: 사업계획서코디 16편(콘티 docs/codi/shorts/CONTI_G_r1.md). -->
+        <article class="f2r-short is-2" id="short-16">
+          <header><b>16</b><span>퀘스트 16 · 사업계획서코디</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep16-bizplan.jpg" aria-label="코디 쇼츠 16편 · 사업계획서코디">
+            <source src="/video/shorts/ep16-bizplan.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+          <footer>공고 양식만 주면 내 기록으로 칸을 채우고 검사까지, 제출은 원장님이 직접</footer>
+        </article>
+      </div>
+      <p class="f2r-shell f2r-short-note">이름은 가렸습니다. 학교용 부정행위 방지 기술은 <a href="/exam-security">기술·기사 정리</a>에서 볼 수 있고, 시연은 아래 문의로 신청합니다.</p>
+    </section>
+
+    <!-- 2026-12-02 원장 지시: 코디 설명과 함께 AI 원천기술 — 제출한 사업계획서(docs/codi/BIZPLAN_1R_FULL.md 「코디의 원천기술」)와 같은 내용 -->
+    <section class="f2r-section f2r-tech" id="tech" aria-labelledby="tech-title">
+      <div class="f2r-shell">
+        <h2 id="tech-title">코디를 움직이는 F2R 원천기술<span>클로드의 지능 위에, 학원·학교의 맥락을 다루는 F2R 기술을 얹었습니다</span></h2>
+        <div class="f2r-tech-lead">
+          <p class="f2r-formula" aria-label="동태밀도 공식">D = I × Ψ′ ÷ (V + ε)</p>
+          <div>
+            <h3>동태밀도 <small>Dynamic Density</small></h3>
+            <p>정보량(I)과 변화율(Ψ′)이 크고 잡음(V)이 적은 자료만 골라 AI에 넘깁니다. 필요한 맥락만 보내니 빠르고 쌉니다.</p>
+            <p class="f2r-tech-effect">사진 채점 135문항 약 2분 · 1건 약 150원</p>
+          </div>
+        </div>
+      </div>
+      <!-- 2026-12-04 #1382 원천기술 쇼츠 7편(t0~t6) 연결 -->
+      <div class="f2r-shorts f2r-tech-shorts" data-codi-shorts aria-label="원천기술 쇼츠">
+        <article class="f2r-short is-13" id="tech-short-0">
+          <header><b>0</b><span>원천기술 한눈에</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t0-summary.jpg" aria-label="코디 원천기술 쇼츠 0편 · 원천기술 한눈에">
+            <source src="/video/shorts/t0-summary.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-1">
+          <header><b>1</b><span>원천기술 · 동태밀도</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t1-dynamic-density.jpg" aria-label="코디 원천기술 쇼츠 1편 · 동태밀도">
+            <source src="/video/shorts/t1-dynamic-density.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-2">
+          <header><b>2</b><span>원천기술 · 차원연산</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t2-dimension-compute.jpg" aria-label="코디 원천기술 쇼츠 2편 · 차원연산">
+            <source src="/video/shorts/t2-dimension-compute.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-3">
+          <header><b>3</b><span>원천기술 · 기준축 · 복구축</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t3-axis-recovery.jpg" aria-label="코디 원천기술 쇼츠 3편 · 기준축 · 복구축">
+            <source src="/video/shorts/t3-axis-recovery.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-4">
+          <header><b>4</b><span>원천기술 · 테두리 5역할</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t4-five-roles.jpg" aria-label="코디 원천기술 쇼츠 4편 · 테두리 5역할">
+            <source src="/video/shorts/t4-five-roles.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-5">
+          <header><b>5</b><span>원천기술 · 두 통로</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t5-two-channels.jpg" aria-label="코디 원천기술 쇼츠 5편 · 두 통로">
+            <source src="/video/shorts/t5-two-channels.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+        <article class="f2r-short is-9" id="tech-short-6">
+          <header><b>6</b><span>원천기술 · 설계도 A · B · C</span></header>
+          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t6-blueprint.jpg" aria-label="코디 원천기술 쇼츠 6편 · 설계도 A · B · C">
+            <source src="/video/shorts/t6-blueprint.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
+        </article>
+      </div>
+      <div class="f2r-shell">
+        <details class="f2r-more">
+          <summary>원천기술 자세히 보기</summary>
+        <!-- 2026-12-03 원장 지시(첫 화면 글 줄이기): 첫 화면에 있던 엔진 설명을 원천기술 구역으로 옮김 -->
+        <p class="f2r-engine-note">한 가지 기능만 하는 프로그램이 아닙니다.<br>「리만 가설」 증명을 내놓은 최고 수준의 AI 클로드가 진화할 때마다 함께 진화하는, 학원의 맥락을 아는 비서 F2R 코디<small>클로드 + AWS(아마존 클라우드)로 운영 · 학생부·기출·장부를 이어서 기억하고 일합니다 · 리만 가설 증명: 2026년 11월 발표, 수학계 검증 진행 중</small></p>
+        <ol class="f2r-tech-list">
+          <li><span class="f2r-tech-no">02</span><div><h3>차원연산</h3><p>7,000개 이상 차원으로 업종의 맥락을 학습합니다.</p></div><p class="f2r-tech-effect">재개발 없이 업종 확장</p></li>
+          <li><span class="f2r-tech-no">03</span><div><h3>기준축 · 복구축</h3><p>작업 기준을 지키고, 작업이 끊기면 기록을 따라 제자리로 돌아옵니다.</p></div><p class="f2r-tech-effect">끊겨도 같은 기준으로 이어서</p></li>
+          <li><span class="f2r-tech-no">04</span><div><h3>테두리 5역할</h3><p>감지 · 관계 파악 · 조율 · 보존 · 재구성의 다섯 역할로 일을 나눕니다.</p></div><p class="f2r-tech-effect">업종이 바뀌어도 같은 구조</p></li>
+          <li><span class="f2r-tech-no">05</span><div><h3>두 통로</h3><p>사실은 기록으로 남기고, 결과와 가능성은 다시 돌아와 다음 일에 쓰입니다.</p></div><p class="f2r-tech-effect">채점 기록 → 예상문제 · 약점 정리</p></li>
+          <li><span class="f2r-tech-no">06</span><div><h3>설계도 A · B · C</h3><p>이상적인 설계(A)와 현실의 기준(B)을 비교해 하나로 통합(C)합니다.</p></div><p class="f2r-tech-effect">새 업종을 설계하는 순서</p></li>
+        </ol>
+        <p class="f2r-tech-foot"><strong>교육 도메인 AI 특허 5건 출원</strong>(2026년 봄) · 학원에서 쌓인 학생부·기출·승인 기록은 현장에서만 생깁니다.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="f2r-proof" id="proof" aria-labelledby="proof-title">
+      <div class="f2r-shell">
+        <p class="f2r-kicker">실증 · F2R 영어 교습소 실제 운영(2026.11.19~)</p>
+        <h2 id="proof-title">말이 아니라, 매일 쓰고 있는 숫자</h2>
+        <dl class="f2r-stats">
+          <div><dt>예상문제 적중</dt><dd>93~97<small>%</small></dd><p>3개교 4개 시험 자체 대조</p></div>
+          <div><dt>사진 채점</dt><dd>2<small>분</small></dd><p>135문항 · 시험지 20쪽</p></div>
+          <div><dt>기출 맞춤 문제지</dt><dd>5<small>분</small></dd><p>제작 후 독립 검수 3곳</p></div>
+          <div><dt>교습소 실운영</dt><dd>매일</dd><p>출결·채점·장부·제작</p></div>
+        </dl>
+        <ol class="f2r-timeline" aria-label="실제 운영 기록">
+          <li><time datetime="2026-11-19">11.19</time>휴대폰 사진 채점 첫 기록 — 40문항 약 40초</li>
+          <li><time datetime="2026-11-23">11.23</time>중2 135문항(20쪽) 채점 2분, 하루 학생 6명 등원·채점 6건</li>
+          <li><time datetime="2026-11-24">11.24</time>문제제작 공정 새벽 자동 가동 — 제작·검수까지 사람 없이</li>
+          <li><time datetime="2026-11-29">11.29</time>블로그를 본 외부 학원의 기말 예상문제 첫 구매·납품</li>
+          <li><time datetime="2026-12-02">12.02</time>국어 기출 맞춤 시범 제작, 11월 장부 자동 정리 완료</li>
+        </ol>
+        <p class="f2r-inline-links"><a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener">신구중3 적중률 96.8% 리포트</a><a href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener">언북중3 적중률 95.2% 리포트</a><a href="/naesintest">학교별 예상문제 직접 풀어 보기</a></p>
+        <div class="f2r-vision">
+          <h3>학원·학교에서 시작해, 더 많은 일상으로</h3>
+          <ol class="f2r-flow" aria-label="코디가 일하는 구조">
+            <li><strong>클로드</strong><span>최고 수준의 지능</span></li>
+            <li><strong>F2R 서버 (AWS)</strong><span>학생부·기출·장부 — 학원·학교의 맥락</span></li>
+            <li><strong>원장님·선생님·학부모</strong><span>휴대폰 하나로 간편하게 연결</span></li>
+          </ol>
+          <details class="f2r-more">
+            <summary>코디가 일하는 구조 자세히 보기</summary>
+          <p>클로드가 여러 분야에서 놀라운 능력을 보이듯, 코디는 F2R 서버의 맥락을 클로드에 이어 주어 더 간편하고 전문적인 서비스를 더 낮은 가격에 드립니다. 사용자가 늘수록 위키에 맥락이 쌓이고, 클로드의 지능과 합쳐져 코디는 분야마다 더 똑똑한 비서로 진화합니다.</p>
+          <p>제품과 고객 사이를 찾아가 잇는 「코디」처럼, F2R 코디는 LLM·서버·사람을 맥락으로 잇습니다. 출결 앱, 채점 프로그램, 장부 프로그램, 문제 제작 사이트처럼 여기저기 흩어져 있던 서비스를 코디 하나로 묶습니다.</p>
+          </details>
+          <p class="f2r-vision-goal">코디는 AI 비서로서 LLM·서버·사람을 잇는 중간 매개자 — 슈퍼 인텔리전스를 우리 일상에서 실현해 갑니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="f2r-shell f2r-section" id="students" aria-labelledby="students-title">
+      <h2 id="students-title">학생 풀이</h2>
+      <div class="f2r-grid f2r-student-grid">
+        <a href="/naesintest"><strong>내신 디지털 시험</strong><span>학교별 모의고사 →</span></a>
+        <a href="/naesintest/app"><strong>학생 앱 코드 입장</strong><span>학원에서 받은 코드 입력 →</span></a>
+        <a href="/testprep"><strong>테스트프렙</strong><span>TOEFL · SAT · TOEIC →</span></a>
+      </div>
+      <p class="f2r-inline-links"><a href="/learn">과목별 문제 풀기</a><a href="/csat/2027-english">2027 수능 영어 해설</a></p>
+    </section>
+
+    <section class="f2r-shell f2r-section" id="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">자료와 문의</h2>
+      <p class="f2r-inline-links">
+        <a href="/study/">공개 학습 자료</a><a href="/admissions/articles">바뀌는 입시</a>
+        <a href="https://blog.naver.com/apgujungeduholic" target="_blank" rel="noopener">F2R 영어 교습소 블로그</a><a href="/faq">자주 묻는 질문</a>
+        <a href="/policies/terms">이용약관</a>
+      </p>
+      <p>서비스 도입 문의 <a href="tel:02-6324-1453">02-6324-1453</a> · <a href="mailto:woorinaesin@naver.com">이메일</a></p>
+    </section>
+  </main>
+  <th:block th:replace="~{fragments/_public_footer :: publicFooterLayout(false, false, false, true)}"></th:block>
+  <th:block th:replace="~{fragments/_public_footer :: publicContactModalFor(false, 'woorinaesin@naver.com')}"></th:block>
+  <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
+  <th:block th:replace="~{fragments/_account_menu :: loginModal}"></th:block>
+</th:block>
+  <script defer src="/js/codi_guide.js"></script>
+</body>
+</html>

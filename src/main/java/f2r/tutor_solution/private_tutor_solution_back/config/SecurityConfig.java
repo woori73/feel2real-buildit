@@ -56,6 +56,17 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 })
 public class SecurityConfig {
 
+  private static final String[] PUBLIC_PAGES = {
+      "/", "/home", "/eduholic", "/eduholic-midterm-2026.html", "/manual/**", "/faq", "/privacy", "/policies/**", "/register", "/signin/reset/**",
+      "/login", "/login.html", "/account/password-change",
+      "/auth/naver/start", "/auth/kakao/retry", "/auth/google/**",
+      "/mcp/oauth/authorize", "/mcp/connections",
+      "/learn", "/csat/2027-english", "/csat/2027-english/pdf", "/analyzes/**", "/codi/consult", "/study/**", "/admissions/articles/**",
+      "/academies/**", "/subdomain-home", "/academy-posts",
+      "/exam", "/exam-analysis", "/exam-security",
+      "/exam-service", "/exam-service/guardian", "/exam-service/privacy", "/exam-service/terms"
+  };
+
   private static final Pattern LANDING_VIDEO_ASYNC_PATH =
       Pattern.compile(
           "^/api/admin/landing/videos/[^/]+/(?:stream|thumbnail)$"
@@ -66,7 +77,7 @@ public class SecurityConfig {
    * <ul>
    *   <li>세션 STATELESS — JWT 쿠키 기반이므로 서버 세션 사용 안 함.
    *   <li>CSRF disable — 동일 출처 + SameSite=Lax 쿠키로 충분.
-   *   <li>SSR 뷰 경로는 대부분 public — AI Chat 화면만 ADMIN/TUTOR 전용.
+   *   <li>공개 목록 외의 모든 화면은 인증이 필요하다.
    *   <li>API 중 회원가입/로그인/공개 lookup만 public, 나머지는 인증 필요.
    *   <li>{@code /api/admin/**}는 ROLE_ADMIN 필수.
    * </ul>
@@ -75,6 +86,7 @@ public class SecurityConfig {
   public SecurityFilterChain filterChain(
       HttpSecurity http,
       JwtTokenProvider tokenProvider,
+      org.springframework.beans.factory.ObjectProvider<LoginRedirectCounts> loginRedirectCounts,
       CookieUtil cookieUtil,
       org.springframework.core.env.Environment environment,
       org.springframework.beans.factory.ObjectProvider<
@@ -111,7 +123,11 @@ public class SecurityConfig {
               f2r.tutor_solution.private_tutor_solution_back.domain.academy.proposal.AgentTokenService>
           veAgentTokenServiceProvider,
       // AI AGENT 제작소 진입 가드(UserRepository 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
-      org.springframework.beans.factory.ObjectProvider<StudioAccessGuard> studioAccessGuardProvider) throws Exception {
+      org.springframework.beans.factory.ObjectProvider<StudioAccessGuard> studioAccessGuardProvider,
+      // 재원생 앱(/naesintest/app) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      org.springframework.beans.factory.ObjectProvider<
+              f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService>
+          studentAppCodeServiceProvider) throws Exception {
 
     // Filter 빈은 서블릿 컨테이너에 자동 등록돼 이중 실행되므로, 필터체인 안에서만 돌도록 여기서 직접 생성한다.
     // AcademyRepository는 ObjectProvider 지연 주입: @WebMvcTest 슬라이스(JPA 레포 없음)에서도 이 설정이 뜨게.
@@ -137,6 +153,10 @@ public class SecurityConfig {
     // 시각 편집기 AI Agent 전용 Bearer 토큰 필터. 학원 1개에 바인딩된 토큰(SHA-256 해시만 DB 저장), 좁은 allowlist.
     VisualEditorAgentTokenFilter veAgentTokenFilter =
         new VisualEditorAgentTokenFilter(veAgentTokenServiceProvider);
+    // 재원생 앱 로그인 쿠키 필터: 학생 앱 API와 문항 그림에서만 통한다(요청마다 코드가 아직 쓰이는지 DB 확인).
+    f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter studentAppTokenFilter =
+        new f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter(
+            tokenProvider, studentAppCodeServiceProvider);
     ArchivedRouteAccessFilter archivedRouteAccessFilter =
         new ArchivedRouteAccessFilter(archivedRoutesProperties);
     OriginWhitelistFilter originWhitelistFilter =
@@ -148,6 +168,9 @@ public class SecurityConfig {
         new UsernamePasswordAuthenticationFilter();
     usernamePasswordAuthenticationFilter.setRequiresAuthenticationRequestMatcher(request -> false);
     SiteVisitFilter siteVisitFilter = new SiteVisitFilter(siteVisitRecordingService);
+    loginRedirectCounts.ifAvailable(counts -> http.addFilterAfter(
+        new LoginRedirectCountFilter(counts),
+        org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class));
 
     http
         .csrf(AbstractHttpConfigurer::disable)
@@ -158,6 +181,10 @@ public class SecurityConfig {
             .addHeaderWriter(new PrivatePageRobotsHeaderWriter()))
         .logout(AbstractHttpConfigurer::disable)
         .exceptionHandling(e -> e
+            .defaultAuthenticationEntryPointFor((request, response, ex) -> redirectToLogin(request, response),
+                new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                    PathPatternRequestMatcher.withDefaults().matcher("/factory/files/{fileId}"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/ledger/files/{fileId}")))
             // LMS SSR 화면(/lms/{handle}/**)의 익명 브라우저 요청만 랜딩("/")으로 302한다.
             // 주소창 top-level GET에 빈 401을 주면 사용자가 흰 에러 페이지를 보기 때문이다.
             // 목적지가 "/"인 이유: LMS 보호 화면은 로그인 상태에서만 쓰는 화면이고,
@@ -177,6 +204,13 @@ public class SecurityConfig {
                 new AndRequestMatcher(
                     PathPatternRequestMatcher.withDefaults().matcher("/admin/hub/exam-requests"),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+            // AI가 알려 준 승인 링크도 로그인 후 같은 승인 화면으로 복귀한다.
+            .defaultAuthenticationEntryPointFor(
+                (request, response, ex) -> redirectToLogin(request, response),
+                new AndRequestMatcher(
+                    new OrRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher("/admin/coord/approvals"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/admin/google-login-setup")),
+                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
             // 대화형 학습의 강사 전용 화면도 raw 401 대신 같은 로그인 안내(원래 경로 복귀)로 보낸다. API(/api/**)는 영향 없음.
             .defaultAuthenticationEntryPointFor(
                 (request, response, ex) -> redirectToLogin(request, response),
@@ -187,7 +221,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/tutor/conversation/**"),
                         PathPatternRequestMatcher.withDefaults().matcher("/tutor/conversations/**")),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-            // Wiki 랜딩(/wiki)은 공개하지만 실제 자료 화면(/wiki/**)은 회원 전용이다.
+            // Wiki 자료 화면은 기존 회원 정책을 유지한다.
             // 원래 내부 경로를 안전하게 URL-encode해 랜딩 로그인 모달로 전달한다.
             .defaultAuthenticationEntryPointFor(
                 (request, response, ex) -> {
@@ -233,7 +267,9 @@ public class SecurityConfig {
                 (request, response, ex) -> {
                   String target = request.getRequestURI();
                   if (request.getQueryString() != null) target += "?" + request.getQueryString();
-                  response.sendRedirect("/naesintest?login=required&returnUrl="
+                  String listPath = request.getRequestURI().startsWith("/naesintest/pre-high/")
+                      ? "/naesintest/pre-high" : "/naesintest";
+                  response.sendRedirect(listPath + "?login=required&returnUrl="
                       + java.net.URLEncoder.encode(target, java.nio.charset.StandardCharsets.UTF_8));
                 },
                 new AndRequestMatcher(
@@ -254,26 +290,6 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/choonggi/admin"),
                         PathPatternRequestMatcher.withDefaults().matcher("/choonggi/admin/**")),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-            // F2R 장부(/ledger)·Easy 장부(/easy)의 대표 URL은 비회원에게 공개 소개 화면(200)을 보이고,
-            // 하위 화면은 원래 경로를 싣고 공통 로그인 안내로 보낸다. API(/api/tutor/easy/**, /api/admin/easy/**)는
-            // 이 규칙의 대상이 아니므로 기존 401/403과 사업체 권한 검증을 그대로 유지한다.
-            .defaultAuthenticationEntryPointFor(
-                (request, response, ex) -> forwardToProgramIntro(request, response, Program.LEDGER),
-                new AndRequestMatcher(
-                    PathPatternRequestMatcher.withDefaults().matcher("/ledger"),
-                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-            .defaultAuthenticationEntryPointFor(
-                (request, response, ex) -> forwardToProgramIntro(request, response, Program.EASY),
-                new AndRequestMatcher(
-                    PathPatternRequestMatcher.withDefaults().matcher("/easy"),
-                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-            .defaultAuthenticationEntryPointFor(
-                (request, response, ex) -> redirectToLogin(request, response),
-                new AndRequestMatcher(
-                    new OrRequestMatcher(
-                        PathPatternRequestMatcher.withDefaults().matcher("/ledger/**"),
-                        PathPatternRequestMatcher.withDefaults().matcher("/easy/**")),
-                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
             // BuildIt 대시보드(/dashboard)·입시상담 작업 화면은 비회원 브라우저에 raw 401을 주지 않고
             // 원래 경로를 싣고 로그인 안내로 보낸다. JSON API(/api/dashboard/**)는 TEXT_HTML이 아니므로 401 계약 유지.
             .defaultAuthenticationEntryPointFor(
@@ -282,8 +298,17 @@ public class SecurityConfig {
                     new OrRequestMatcher(
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/assistant"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/codi"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/hit-reports"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/hit-reports/*"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/student-invites/*"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-results"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-assignments"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets/**"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/factory"),
                         PathPatternRequestMatcher.withDefaults().matcher("/admissions/workspace"),
                         PathPatternRequestMatcher.withDefaults().matcher("/help/academycraft/**"),
                         PathPatternRequestMatcher.withDefaults().matcher("/help/academycraft"),
@@ -292,7 +317,12 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/naesin-production-studio"),
                         PathPatternRequestMatcher.withDefaults().matcher("/naesin-wiki/published")),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-            // 그 외 전부 기존 계약 유지 — 인증 실패 시 401. 프론트가 401 받으면 /home으로 이동.
+            .defaultAuthenticationEntryPointFor(
+                (request, response, ex) -> response.sendRedirect("/codi/consult"),
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/admissions/guide"))
+            .defaultAuthenticationEntryPointFor(
+                (request, response, ex) -> redirectToLogin(request, response), SecurityConfig::isPageNavigation)
+            // API와 브라우저 페이지 이동 이외의 요청은 401을 유지한다.
             .defaultAuthenticationEntryPointFor(
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), AnyRequestMatcher.INSTANCE)
             .accessDeniedHandler(conversationChatAccessDeniedHandler()))
@@ -306,16 +336,37 @@ public class SecurityConfig {
             .hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/tutor/conversation_dashboard", "/tutor/conversation/dashboard", "/tutor/conversation/chat", "/tutor/conversation/chat.html", "/tutor/conversation/materials", "/tutor/conversation/materials.html", "/tutor/conversations/**")
             .hasRole("TUTOR")
-            // 랜딩 편집 화면은 기존 public admin view 그룹보다 먼저 차단한다.
-            .requestMatchers("/admin/landing", "/admin/chart").hasRole("ADMIN")
-            // 관리자 개별 학원 미리보기 — catch-all이 permitAll이므로 ADMIN 매처를 명시한다.
-            .requestMatchers("/admin/academies/*/preview", "/admin/academies/*/builder").hasRole("ADMIN")
+            // 로그인 폼과 인가 처리기가 직접 forward하는 안내 화면.
+            .requestMatchers(HttpMethod.GET, "/admin/login").permitAll()
+            .requestMatchers(request -> request.getDispatcherType() == DispatcherType.FORWARD
+                && (request.getAttribute(ProgramIntroController.PROGRAM_ATTRIBUTE) != null
+                    || request.getAttribute(ProgramIntroController.NOTICE_MESSAGE_ATTRIBUTE) != null)
+                && ("/program/intro".equals(request.getServletPath())
+                    || "/program/notice".equals(request.getServletPath()))).permitAll()
+            .requestMatchers("/admin/**", "/old-home", "/tutor_dashboard", "/stdt_dashboard", "/conversation/**", "/exam_review",
+                "/wiki", "/wiki/", "/chart/**", "/community/**", "/lessons",
+                "/program/intro", "/program/notice", "/admissions/guide").hasRole("ADMIN")
+            .requestMatchers("/builder", "/builder/entry", "/tutor/academy/**", "/tutor/lesson/**", "/tutor/lessons/**",
+                "/academycraft/**", "/academy/enrolled-approvals").hasAnyRole("ADMIN", "TUTOR")
             // 원장용 Easy 대화 장부 SSR. /tutor/easy는 /ledger 호환 리다이렉트이며,
             // API도 /api/tutor/easy/**에서 별도 TUTOR·사업체 권한을 검증한다.
+            .requestMatchers(HttpMethod.GET, "/ledger/files/{fileId}").authenticated()
+            .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*").permitAll()
+            // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
+            .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
+            // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).
+            .requestMatchers("/dashboard/worksheets", "/dashboard/worksheets/**").hasAnyRole("ADMIN", "TUTOR")
+            // 제작 공장(Claude와 함께 문제 제작) 화면 — 틀은 원장·관리자, 데이터는 /api/admin/coord/factory(ADMIN, 본인 작업만).
+            .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
+            .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.
             // 자료 묶음 설치는 ADMIN만(같은 출처 확인은 컨트롤러). 읽기 규칙보다 위에 둔다(first-match-wins).
             .requestMatchers(HttpMethod.POST, "/api/dashboard/agent-media/package").hasRole("ADMIN")
@@ -324,36 +375,22 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/agent-media/public", "/agent-media/public/**").permitAll()
             // AcademyCraft 도움말(SSR)·도움말 AI 비서(읽기 전용) — ADMIN·TUTOR 전용.
             .requestMatchers("/help/academycraft", "/help/academycraft/**", "/api/help/academycraft/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/easy/records").hasAnyRole("ADMIN", "TUTOR")
             // Easy 회계·학생원장 SSR 화면 — ADMIN 전용. 데이터는 /api/admin/easy/** (ROLE_ADMIN).
+            .requestMatchers("/easy/billing/send/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR
             // screen and /api/admin/choonggi/** (matched separately below, before the generic
             // /api/admin/** ADMIN-only catch-all — first-match-wins per this file's convention).
             .requestMatchers("/choonggi/admin", "/choonggi/admin/**").hasAnyRole("ADMIN", "CREATOR")
-            // NewStart 운영자 화면 — ADMIN 전용. 메뉴 숨김이 아니라 서버 규칙으로 차단한다.
-            // 반드시 아래 catch-all permitAll의 /admin/** 나열보다 위에 둔다(first-match-wins).
-            .requestMatchers("/admin/newstart", "/admin/newstart/**").hasRole("ADMIN")
-            // 인스타 자동 피드 관리자 화면 — ADMIN 전용(API는 /api/admin/sns/** → 아래 /api/admin/** ADMIN 규칙).
-            .requestMatchers("/admin/sns", "/admin/sns/**", "/admin/academy-move", "/admin/student-roster", "/admin/admissions/articles").hasRole("ADMIN")
-            .requestMatchers("/admin/hub/exam-requests").hasRole("ADMIN")
             // GPU 작업자 API는 로그인 대신 Bearer 작업자 토큰(SNS_WORKER_TOKEN)을 컨트롤러에서 검사한다.
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
-            // DesignCraft 첫 화면·편집기 주소는 비회원 공개(200). 실제 편집기는 DesignCraftEditorController가
-            // TUTOR 권한을 검사해 렌더하고, 권한 없는 로그인 사용자에게는 안내 화면을 준다. API는 아래에서 그대로 보호된다.
-            .requestMatchers(HttpMethod.GET, "/designcraft", "/designcraft/editor").permitAll()
-            // DesignCraft 그 외 경로 — TUTOR·ADMIN(관리자는 모든 화면 열람). API는 /api/publishing/**에서 소유자 격리.
             .requestMatchers("/designcraft", "/designcraft/**").hasAnyRole("TUTOR", "ADMIN")
-            // 프로그램 공개 첫 화면의 공통 네이버 로그인 시작점(복귀 쿠키 설정 후 기존 네이버 로그인으로 이동).
-            .requestMatchers(HttpMethod.GET, "/auth/naver/start").permitAll()
-            // 인증 진입점·접근 거부 처리기가 forward하는 프로그램 소개/안내 화면(forward 속성이 없으면 홈으로 이동).
-            .requestMatchers(HttpMethod.GET, "/program/intro", "/program/notice").permitAll()
 
             // ── 학원 LMS SSR 화면 ──────────────────────────────────────────
-            // ⚠ 이 블록은 반드시 아래 .anyRequest().permitAll()보다 위에 있어야 한다.
-            //   catch-all이 permitAll이라, 매처가 없으면 운영자 화면까지 전부 공개된다.
             // ⚠ 패턴은 "정규화된 로컬 형태"(/lms/{handle}/...) 한 벌만 쓴다.
             //   prd의 {handle}.{base-domain}/lms/... 는 SubdomainAcademyFilter가 인가 이전에
             //   이 형태로 rewrite하므로, prd 형태를 중복 등록하면 죽은 줄이 된다.
@@ -384,17 +421,17 @@ public class SecurityConfig {
             // ⚠ 반드시 아래 넓은 /problem-generator/** 규칙보다 먼저 와야 한다(좁은 것 우선).
             .requestMatchers("/problem-generator/wiki/api/mcp/**")
             .permitAll()
-            // 문제지 제작기 첫 화면은 비회원 공개(소개). 실제 기능(하위 화면)은 아래 규칙으로 로그인 필수.
-            .requestMatchers(HttpMethod.GET, "/problem-generator")
-            .permitAll()
-            // catch-all permitAll보다 위에서 닫는다. 화면은 로그인한 STUDENT/TUTOR/ADMIN 전용이다.
-            .requestMatchers("/problem-generator/**")
+            // 학생이 읽는 Wiki 문항과 학생용 변형 문제 제작은 회원 기능이다.
+            .requestMatchers(HttpMethod.GET, "/problem-generator/wiki/api/questions")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
+            .requestMatchers(HttpMethod.POST, "/problem-generator/wiki/api/ai/complete")
+            .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
+            .requestMatchers("/problem-generator/**").hasAnyRole("TUTOR", "ADMIN")
             // 문법 문제은행 독립 페이지 /grammar-items — 정적 자산(JS/CSS)만 공개하고, 페이지 진입은 로그인 필수로 둔다.
             // 어떤 역할이 접근 가능한지는 SecurityConfig의 role 매처로 표현할 수 없다(ADMIN + 특정 운영 계정 modu).
             // 실제 인가는 GrammarItemsPageController·GrammarBankAccessGuard가 서버에서 판정해 권한 없으면 403, API도 동일 가드.
             .requestMatchers("/grammar-items/assets/**").permitAll()
-            .requestMatchers("/grammar-items", "/grammar-items/", "/grammar-items/**").authenticated()
+            .requestMatchers("/grammar-items", "/grammar-items/", "/grammar-items/**").hasAnyRole("ADMIN", "TUTOR")
             // 기출분석: 소개 화면은 공개, 분석 API는 로그인한 STUDENT/TUTOR/ADMIN 전용.
             .requestMatchers(HttpMethod.GET, "/exam-analysis")
             .permitAll()
@@ -405,87 +442,48 @@ public class SecurityConfig {
             .permitAll()
             // TESTPREP 하위 화면 SSR(시험·응시·성적·오답·학습)은 로그인 회원 전용(catch-all permitAll보다 위에서 닫는다).
             // JSON API는 이미 아래 /api/** 인증 규칙으로 막혀 있고, 페이지 정적 자산(/css,/js)은 별도 permitAll.
-            // /home·BuildIt 페이지는 이 규칙과 무관하게 그대로 공개 유지.
+            // /home은 공용 소개 페이지로 이동한다.
+            // TOEIC·SAT 문항 그림은 재원생 앱 코드 로그인(STUDENT_APP)도 연다(앱에 TOEIC·SAT 회차 배정, 2026-11-24).
+            .requestMatchers("/testprep/img/**")
+            .hasAnyRole("STUDENT", "TUTOR", "ADMIN", "STUDENT_APP")
             .requestMatchers("/testprep/**")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
             // 내신 실전 연습: 학교 고르기·학교별 회차 목록은 공개, 응시·결과 화면과 문항 그림(/naesin/**)은 로그인 회원 전용.
-            .requestMatchers("/naesintest", "/naesintest/school/**")
+            .requestMatchers("/naesintest", "/naesintest/school/**", "/naesintest/pre-high")
             .permitAll()
-            .requestMatchers("/naesintest/**", "/naesin/**")
+            // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
+            .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/s/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/naesintest/app/login", "/api/naesintest/app/logout").permitAll()
+            .requestMatchers("/api/naesintest/app/**").hasRole("STUDENT_APP")
+            // 문항 그림은 재원생 앱 학생도 연다(회차 잠금은 NaesinImageAccessFilter가 그대로 확인).
+            .requestMatchers("/naesin/**").hasAnyRole("STUDENT", "TUTOR", "ADMIN", "STUDENT_APP")
+            .requestMatchers("/naesintest/**", "/api/naesintest/pre-high/**")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
             // 위 패턴에 걸리지 않는 LMS 하위 신규 경로는 fail-closed(최소 인증).
-            // 이 줄이 없으면 catch-all permitAll로 떨어진다.
+            // LMS 하위 주소는 기존 인증 규칙을 적용한다.
             .requestMatchers("/lms/**").authenticated()
 
-            // Wiki 랜딩만 공개한다. 자료·문항·Thread 화면은 로그인 회원 전용이다.
+            // Wiki 자료·문항·Thread 화면은 로그인 회원 전용이다.
             .requestMatchers(request -> request.getRequestURI().startsWith("/wiki/"))
             .authenticated()
 
-            // 정적 리소스 + SSR 뷰 모두 public
-            .requestMatchers(
-                "/", "/home", "/old-home",
-                "/eduholic",
-                "/login",
-                "/login.html",
-                "/register",
-                "/signin/reset/password",
-                "/signin/reset/password/confirm",
-                "/tutor/academy",
-                "/tutor/academy/setup",
-                // 뷰 자체에는 SSR 데이터가 없다. 영상 목록/업로드/삭제는 전부 /api/tutor/** (TUTOR role)라
-                // 비인증 접근은 빈 셸만 보고 API에서 막힌다. 기존 tutor 뷰 경로들과 동일한 취급.
-                "/tutor/academy/videos",
-                "/tutor/academy/inquiries",  // 빈 셸. 접수 목록·상태 변경은 /api/tutor/academy/inquiries (TUTOR/ADMIN)
-                "/tutor/academy/posts",
-                "/tutor/academy/posts/**",
-                // JWT principal + TUTOR role redirect guard는 AcademyBuilderPageController가 담당한다.
-                // permitAll을 유지해야 비인증 요청도 컨트롤러에서 랜딩("/")으로 리다이렉트할 수 있다.
-                "/builder",
-                "/tutor/lesson/**",
-                "/tutor/lessons/**",
-                "/academies",
-                "/academies/**",
-                "/academy-posts",
-                "/community",
-                "/community/posts/**",
-                "/analyzes",
-                "/analyzes/**",
-                "/wiki",
-                "/admin/wiki-originals",
-                "/admin/wiki-analysis",
-                "/chart",
-                "/chart/educators/**",
-                "/newstart",  // 홈만 공개. 하위 화면은 NewStartMembersOnlyInterceptor가 비회원을 로그인으로 보낸다.
-                "/wemade",  // 위메이드 개인주주 분석 (별도 도메인, 공개)
-                "/wemade/login",  // 위메이드 ID/PW 로그인 페이지 (2026-10-06, OAuth 미사용)
-                "/lessons",
-                "/stdt_dashboard",
-                "/tutor_dashboard",
-                "/conversation/dashboard",
-                "/conversation/materials",
-                "/conversation/exam-materials",
-                "/conversation/study-materials",
-                "/conversation/tutor-materials",
-                "/conversation/homework",
-                "/conversation/report",
-                "/conversation/review",
-                "/exam_review",
-                "/admin/login",
-                "/admin/dashboard",
-                "/admin/hub",
-                "/admin/students",
-                "/admin/members",
-                "/admin/academies",
-                "/admin/analyzes",
-                "/admin/lesson-communities",
-                "/css/**", "/js/**", "/img/**", "/favicon.ico",
-                "/error",
-                // Swagger / OpenAPI
-                "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
-                // Actuator health (배포 헬스체크용)
-                "/actuator/health",
-                "/robots.txt", "/sitemap.xml"
-            ).permitAll()
+            // NewStart의 회원 전용 화면과 Wemade·CHOONGGI 화면은 각 서비스의 기존 가드를 따른다.
+            .requestMatchers("/newstart/**", "/wemade", "/wemade/login",
+                "/wemade/china/disclosures/*", "/wemade/china/news/*", "/choonggi/**").permitAll()
+
+            // 이름을 지정한 공개 화면만 열어 둔다. 시험 접수의 로그인·활성 여부는 기존 컨트롤러가 처리한다.
+            .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
+            .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
+            .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
+                "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+            .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
+                "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
+                "/vendor/**", "/video/**",
+                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json",
+                "/sw.js", "/offline.html").permitAll()
 
             // 인증 관련 public API
             .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
@@ -514,34 +512,14 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/academies/*/inquiries").permitAll()  // 공개 상담신청 접수(속도 제한·동의 필수)
             .requestMatchers(HttpMethod.GET, "/api/public/academy/*/homepage").permitAll()  // 시각 편집기 공개 홈페이지
             .requestMatchers(HttpMethod.GET, "/api/academy-posts").permitAll()  // 공개 Academy 블로그 포스트 모아보기
-            // 일반 공개 커뮤니티 read는 유지하되 Wiki scope 목록은 회원 전용으로 먼저 닫는다.
-            // Wiki 게시글 상세는 데이터의 boardType을 알아야 하므로 CommunityController가 2차 방어한다.
-            .requestMatchers(request ->
-                HttpMethod.GET.matches(request.getMethod())
-                    && "/api/open-community/posts".equals(request.getRequestURI())
-                    && "wiki".equalsIgnoreCase(request.getParameter("scope")))
-            .authenticated()
-            .requestMatchers(HttpMethod.GET, "/api/open-community/posts", "/api/open-community/posts/**").permitAll()
-            // Wiki 게시글과 일반 커뮤니티가 파일 저장 endpoint를 공유하며 URL만으로 소유 scope를 판별할 수 없다.
-            // 보호 자료 우회 노출을 막기 위해 이미지/첨부 원본 serve는 로그인 회원에게 통일한다.
-            .requestMatchers(HttpMethod.GET,
-                "/api/open-community/images/**",
-                "/api/open-community/attachments/*/file").authenticated()
-            .requestMatchers(HttpMethod.GET, "/api/analyzes", "/api/analyzes/**").permitAll()  // 공개 시험 분석 조회
-            // /api/wiki/** 실제 자료·문항·Thread·미리보기·다운로드는 아래
-            // /api/** catch-all에서 모두 인증한다. 종류별 GUEST 예외를 두지 않는다.
-            .requestMatchers(HttpMethod.POST, "/api/wiki/visits").permitAll()  // /wiki 방문 비컨(익명 포함)
-            // 공개 /wiki 소개에 필요한 메타 aggregate만 허용한다.
-            // home-feed는 controller에서 익명 응답의 Thread/LIVE/회원 활동을 제거한다.
-            .requestMatchers(HttpMethod.GET, "/api/wiki/home-feed").permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/wiki/popular-downloads").permitAll()
-            // 모의고사 회차(연도·월) 메타 — 제목·배너 경로만이라 익명 허용한다(자료 자체는 기존대로 회원 전용).
-            .requestMatchers(HttpMethod.GET, "/api/wiki/rounds", "/api/wiki/rounds/current").permitAll()
+            // 학원 공개 카드의 링크는 게시된 시험 분석의 읽기 화면·자료를 연다.
+            .requestMatchers(HttpMethod.GET, "/api/analyzes", "/api/analyzes/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/chart/**", "/api/lessons/search", "/api/wiki/home-feed",
+                "/api/wiki/popular-downloads").hasRole("ADMIN")
+            .requestMatchers(HttpMethod.POST, "/api/wiki/visits").hasRole("ADMIN")
             // NewStart 최신 정보·금감원 Agent 안내 API는 회원 전용이다(2026-10-02 정책: 홈만 공개).
             // 별도 permitAll을 두지 않으므로 아래 /api/** catch-all이 비회원 요청을 401로 거부한다.
             .requestMatchers(HttpMethod.GET, "/api/choonggi/media/**").permitAll()  // published vlog media
-            .requestMatchers(HttpMethod.GET, "/api/chart/**").permitAll()  // 공개 BUILD IT CHART 조회
-            .requestMatchers(HttpMethod.GET, "/api/lessons/search").permitAll()  // 공개 수업 검색
             // 공개 랜딩 managed stream은 GET만 익명 허용한다. 같은 prefix의 write는 열지 않는다.
             .requestMatchers(HttpMethod.GET, "/api/landing/videos/*/stream").permitAll()
             // Muse 1:1 상담 신청 감지용 공개 ping — 개인정보 없음(최신 ID·미확인 건수·접수 시각만). 토큰 세그먼트로 남용 방지.
@@ -623,16 +601,16 @@ public class SecurityConfig {
             // 시각 편집기 AI Agent: 토큰으로만 접근. 사용자 쿠키(TUTOR/ADMIN 포함)로는 이 경로를 쓸 수 없다.
             .requestMatchers("/api/agent/academy/visual-editor/**").hasRole("VE_AGENT")
 
-            // 입시상담 공개 채팅 API. 관리자 API는 아래 /api/admin/** 규칙을 유지한다.
-            .requestMatchers(HttpMethod.POST, "/api/admissions/chat").permitAll()
+            // 웹 상담 챗봇과 직접 호출도 관리자 전용. 원장 업무 API는 /api/dashboard/admissions/**에 있다.
+            .requestMatchers(HttpMethod.POST, "/api/admissions/chat").hasRole("ADMIN")
             // 「바뀌는 입시」 공개 글 목록. 추가·수정·숨김은 /api/admin/admissions/articles(ADMIN).
             .requestMatchers(HttpMethod.GET, "/api/admissions/articles").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/admissions/explore/universities",
-                "/api/admissions/explore/departments", "/api/admissions/explore/departments/{id}").permitAll()
+                "/api/admissions/explore/departments", "/api/admissions/explore/departments/{id}").hasRole("ADMIN")
             // 정시 수능 환산점수 계산(AI 호출 없음). 공개 API 스위치·IP rate limit은 컨트롤러가 적용한다.
-            .requestMatchers(HttpMethod.POST, "/api/admissions/jeongsi/score").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/admissions/jeongsi/score").hasRole("ADMIN")
             // 수시 수능최저 충족 확인(AI 호출 없음). 공개 API 스위치·IP rate limit은 컨트롤러가 적용한다.
-            .requestMatchers(HttpMethod.POST, "/api/admissions/susi/minimum-check").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/admissions/susi/minimum-check").hasAnyRole("ADMIN", "TUTOR")
 
             // Admin 전용
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -689,7 +667,7 @@ public class SecurityConfig {
             // 그 외 모든 /api/**는 인증 필요
             .requestMatchers("/api/**").authenticated()
 
-            .anyRequest().permitAll()
+            .anyRequest().authenticated()
         )
         // Each custom filter is ordered relative to the previous one so registration order cannot
         // silently change the security contract.
@@ -702,6 +680,7 @@ public class SecurityConfig {
         .addFilterAfter(newstartAgentTokenFilter, ChartAgentTokenFilter.class)
         .addFilterAfter(easyCollectorAgentTokenFilter, NewstartAgentTokenFilter.class)
         .addFilterAfter(veAgentTokenFilter, EasyCollectorAgentTokenFilter.class)
+        .addFilterAfter(studentAppTokenFilter, VisualEditorAgentTokenFilter.class)
         .addFilterAfter(archivedRouteAccessFilter, JwtAuthenticationFilter.class)
         .addFilterAfter(originWhitelistFilter, ArchivedRouteAccessFilter.class)
         .addFilterAfter(usernamePasswordAuthenticationFilter, OriginWhitelistFilter.class)
@@ -709,9 +688,7 @@ public class SecurityConfig {
 
     // NewStart 네이버 로그인 STEP 1 (docs/newstart/oauth/NAVER_LOGIN_REBUILD_DESIGN_2026-09-21.md).
     // ClientRegistrationRepository 빈이 없는 환경(local/dev/stg/대부분의 테스트)에서는 oauth2Login을
-    // 아예 구성하지 않는다 — /oauth2/authorization/naver, /login/oauth2/code/naver는 이미 위
-    // authorizeHttpRequests의 anyRequest().permitAll() catch-all에 걸리므로 별도 인가 규칙 추가가
-    // 필요 없다(광범위 permitAll 확장 없이 기존 catch-all만으로 충분함을 확인했다).
+    // 아예 구성하지 않는다. 활성화한 환경에서는 OAuth2 필터가 인가 전에 네이버 로그인 시작과 콜백을 처리한다.
     ClientRegistrationRepository clientRegistrationRepository =
         clientRegistrationRepositoryProvider.getIfAvailable();
     if (clientRegistrationRepository != null) {
@@ -742,6 +719,19 @@ public class SecurityConfig {
     return new BCryptPasswordEncoder();
   }
 
+  private static boolean isPageNavigation(jakarta.servlet.http.HttpServletRequest request) {
+    String method = request.getMethod();
+    String path = request.getServletPath();
+    if (path.isEmpty()) path = request.getRequestURI().substring(request.getContextPath().length());
+    String accept = request.getHeader("Accept");
+    return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
+        && !path.startsWith("/api/") && !path.startsWith("/mcp/") && !path.startsWith("/actuator/")
+        && !path.startsWith("/dashboard/agent-media/") && !path.startsWith("/naesin/")
+        && !path.startsWith("/testprep/img/") && !path.startsWith("/factory/files/")
+        && (accept == null || accept.equals("*/*") || accept.contains("text/html")
+            || accept.contains("application/xhtml+xml"));
+  }
+
   private void redirectToLogin(
       jakarta.servlet.http.HttpServletRequest request,
       jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
@@ -755,6 +745,7 @@ public class SecurityConfig {
       jakarta.servlet.http.HttpServletRequest request,
       jakarta.servlet.http.HttpServletResponse response,
       Program program) throws java.io.IOException, jakarta.servlet.ServletException {
+    response.setStatus(HttpStatus.FORBIDDEN.value());
     request.setAttribute(ProgramIntroController.PROGRAM_ATTRIBUTE, program);
     request.getRequestDispatcher("/program/intro").forward(request, response);
   }
@@ -773,11 +764,24 @@ public class SecurityConfig {
   private AccessDeniedHandler conversationChatAccessDeniedHandler() {
     return (request, response, accessDeniedException) -> {
       String path = request.getRequestURI();
+      if ("/admissions/guide".equals(path) && HttpMethod.GET.matches(request.getMethod())
+          && (request.isUserInRole("TUTOR") || request.isUserInRole("STUDENT"))) {
+        response.sendRedirect("/codi/consult");
+        return;
+      }
       if ("/conversation/chat".equals(path) || "/conversation/chat.html".equals(path)) {
-        response.sendRedirect("/stdt_dashboard");
+        response.sendError(HttpStatus.FORBIDDEN.value());
         return;
       }
       // 로그인했지만 권한이 없는 사용자: 기본 403 대신 프로그램 안내 화면(소개 경로, 상태 403)으로 보낸다.
+      if (("/builder".equals(path) || "/builder/entry".equals(path)) && isPageNavigation(request)) {
+        forwardToProgramIntro(request, response, Program.BUILDER);
+        return;
+      }
+      if (("/designcraft".equals(path) || "/designcraft/editor".equals(path)) && isPageNavigation(request)) {
+        forwardToProgramIntro(request, response, Program.DESIGNCRAFT);
+        return;
+      }
       if ("/ledger".equals(path)) {
         forwardToProgramIntro(request, response, Program.LEDGER);
         return;
@@ -799,10 +803,6 @@ public class SecurityConfig {
       if (path.equals("/tutor/conversation_dashboard") || path.startsWith("/tutor/conversation/")
           || path.startsWith("/tutor/conversations/")) {
         forwardToNotice(request, response, "강사 전용 화면 안내", "이 화면은 강사(TUTOR) 계정 전용입니다.");
-        return;
-      }
-      if (path.startsWith("/easy/")) {
-        response.sendRedirect("/easy");
         return;
       }
       if (path.equals("/ai-agent-studio") || path.equals("/studio-projects")) {

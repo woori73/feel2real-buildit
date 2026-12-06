@@ -10,6 +10,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.Academy
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.AcademyEasyBusinessLinkRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +26,7 @@ public class EasyTutorAccessService {
   private final AcademyRepository academyRepository;
   private final EasyBusinessRepository businessRepository;
   private final AcademyEasyBusinessLinkRepository linkRepository;
+  private final AcademyAssistantAdapter academyCraft;
 
   public List<EasyBusinessResponse> allowedBusinesses(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
@@ -33,12 +35,12 @@ public class EasyTutorAccessService {
           .map(EasyBusinessResponse::from)
           .toList();
     }
-    Academy academy = requireActiveOwnedAcademy(principal);
+    Academy academy = requireOwnedAcademy(principal);
     return linkRepository
         .findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(academy.getAcademyId())
         .stream()
         .map(AcademyEasyBusinessLink::getBusiness)
-        .filter(EasyBusiness::isActive)
+        .filter(business -> isAvailable(academy, business))
         .map(EasyBusinessResponse::from)
         .toList();
   }
@@ -60,16 +62,22 @@ public class EasyTutorAccessService {
       }
       return business;
     }
-    Academy academy = requireActiveOwnedAcademy(principal);
+    Academy academy = requireOwnedAcademy(principal);
     AcademyEasyBusinessLink link = linkRepository
         .findByAcademy_AcademyIdAndBusiness_BusinessId(
             academy.getAcademyId(), requestedBusinessId)
         .orElseThrow(() -> new AccessDeniedException("연결되지 않은 사업체입니다."));
     EasyBusiness business = link.getBusiness();
-    if (!business.isActive()) {
+    if (!isAvailable(academy, business)) {
       throw new AccessDeniedException("비활성 사업체에는 접근할 수 없습니다.");
     }
     return business;
+  }
+
+  private static boolean isAvailable(Academy academy, EasyBusiness business) {
+    return business.isActive() && academy.isVisible()
+        && (academy.getStatus() == AcademyStatus.PUBLISHED
+            || EasyAcademyProvisioning.businessCode(academy.getAcademyId()).equals(business.getCode()));
   }
 
   @Transactional
@@ -91,18 +99,23 @@ public class EasyTutorAccessService {
   }
 
   private boolean isAdmin(JwtTokenProvider.AuthenticatedPrincipal principal) {
-    return principal != null && "ADMIN".equals(principal.role());
+    return principal != null && principal.codiAcademyId() == null && "ADMIN".equals(principal.role());
   }
 
-  private Academy requireActiveOwnedAcademy(
+  private Academy requireOwnedAcademy(
       JwtTokenProvider.AuthenticatedPrincipal principal) {
+    if (principal != null && principal.codiAcademyId() != null) {
+      Long linkedAcademyId = academyCraft.codiOwnerAcademyId(principal);
+      if (!linkedAcademyId.equals(principal.codiAcademyId())) {
+        throw new AccessDeniedException("코디 업무 학원에 대한 권한이 없습니다.");
+      }
+      return academyRepository.findById(linkedAcademyId)
+          .orElseThrow(() -> new AccessDeniedException("코디 업무 학원에 대한 권한이 없습니다."));
+    }
     authResolver.requireTutor(principal);
     Academy academy = academyRepository.findByTutor_UserId(principal.userId())
         .orElseThrow(() -> new AccessDeniedException("연결된 Academy가 없습니다."));
     authResolver.verifyOwnsAcademy(academy);
-    if (academy.getStatus() != AcademyStatus.PUBLISHED || !academy.isVisible()) {
-      throw new AccessDeniedException("비활성 Academy에는 Easy 장부 접근이 허용되지 않습니다.");
-    }
     return academy;
   }
 }

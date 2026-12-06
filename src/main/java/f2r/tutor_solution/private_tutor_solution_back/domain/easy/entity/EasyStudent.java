@@ -54,12 +54,16 @@ public class EasyStudent extends BaseEntity {
   @Column(name = "enrolled_on")
   private LocalDate enrolledOn;
 
+  @Column(name = "monthly_fee")
+  private Long monthlyFee;
+
   @Column(name = "memo", length = 500)
   private String memo;
 
   @Builder
   public EasyStudent(String name, String school, Byte grade, String phone,
-      String parentPhone, EasyStudentStatus status, LocalDate enrolledOn, String memo) {
+      String parentPhone, EasyStudentStatus status, LocalDate enrolledOn, String memo, Long monthlyFee) {
+    this.monthlyFee = monthlyFee;
     this.name = name;
     this.school = school == null ? "" : school;
     this.grade = grade;
@@ -68,6 +72,10 @@ public class EasyStudent extends BaseEntity {
     this.status = status == null ? EasyStudentStatus.ENROLLED : status;
     this.enrolledOn = enrolledOn;
     this.memo = memo;
+  }
+
+  public void changeMonthlyFee(Long fee) {
+    this.monthlyFee = fee;
   }
 
   public void update(String name, String school, Byte grade, String phone,

@@ -1,4 +1,19 @@
+## 학생 초대 (V1159)
+
+- `users.codi_student_invite`가 NULL이면 기본 켜짐이다.
+- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 공유 만료(24시간)와 링크 입장 만료(7일)를 UTC 기준으로 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
+- AES-GCM 키는 환경변수 `STUDENT_INVITE_ENCRYPTION_KEY`를 쓰며, 미설정이면 JWT 비밀에서 용도별 키를 파생하고 시작 로그에 경고를 남긴다. 매번 다른 nonce를 쓰고 카드·학생을 암호문에 묶는다.
+- 24시간이 지나면 카드 조회 및 1분 주기 정리에서 암호문을 삭제한다. 첫 성공 입장, 7일 경과, 같은 사업체·학생에게 새 링크 발급 시 토큰 해시와 암호문을 정리한다. 학생 앱 접속 코드의 유효성은 계속 별도로 확인한다.
+
 # 도메인 모델
+
+## 재원생 가입 승인 (V1143)
+
+`enrolled_signup_approvals`는 재원생·사업체·승인자·확인 방식·안내 버전·승인 시각을 기록한다. 단회 코드와 승인 이메일은 검증용 해시로 보관하고 사용 시 지운다. 미사용 승인은 48시간 유효하고 철회·재발급·자동 만료를 지원한다. 사용 시 가입한 회원을 연결해 탈퇴 시 승인 기록도 삭제한다.
+
+## Google 가입 프로필 (V1142)
+
+`google_signup_profiles`는 회원 ID별 1행이고 탈퇴 시 함께 삭제한다. 학생은 학교·학년, 강사·원장은 학원명·과목·지역·연락처·사업자 여부, 학부모·일반은 유형과 안내 버전만 기록한다. Google 계정 식별자와 이메일 연결은 기존 `user_social_accounts`에 기록한다.
 
 ## TESTPREP 문항 배점 · 내신 실전 연습 (V1115·V1116)
 
@@ -6,15 +21,35 @@
 - V1116: 압구정중 2학년 2026학년도 2학기 기말 대비 F2R 예상문제 16회분. `tp_exams` 16행(`TP-NAESIN-APM2-2602-R01`~`R16`, `kind='NAESIN'`, `time_limit_sec=7200`) + `tp_questions` 730행(1~10회·14~16회 40문항, 종합 11~13회 70문항, `section='EN'`, `task_type='NAESIN_MC5'`, ①~⑤ → `answer_key` A~E). 문항은 원본 문제지 PDF를 문항 단위로 자른 그림(`static/naesin/apgujeong-m2-2026-2/rNN/qNN.webp`, 공통 지문은 `pAA-BB.webp`)을 `prompt`/`body_text`에 `[[img:경로]]`로 담는다. 회차별 배점 합계 = 문제지 표지 총점.
 - V1120: 신구중 2학년 2026학년도 2학기 기말 대비 F2R 예상문제 Lesson 7 1~5회·Lesson 8 6~10회. `tp_exams` 10행(`TP-NAESIN-SGM2-2602-R01`~`R10`) + `tp_questions` 400행(회당 40문항·100점). "모두 고르면" 문항은 `task_type='NAESIN_MC5_MULTI'`, `answer_key`는 `B,D`처럼 쉼표로 잇는다. 그림은 `static/naesin/singu-m2-2026-2/rNN/`.
 - V1121: 신구중 2학년 2학기 기말 대비 F2R 예상문제 11회(Lesson 7·8 종합 Final). `tp_exams` 1행(`TP-NAESIN-SGM2-2602-R11`) + `tp_questions` 40행(100점, 모두 고르기 5문항). 그림은 `static/naesin/singu-m2-2026-2/r11/`.
+- V1136: 신구중 2학년 2학기 기말 대비 F2R 예상문제 12회(Lesson 7·8 종합 Final 2회). `tp_exams` 1행(`TP-NAESIN-SGM2-2602-R12`) + `tp_questions` 40행(100점: 5점×3·4점×4·3점×3·2점×30, 모두 고르기 4문항 7·10·21·37번). 열 구성·시험 행 설정은 V1121과 같다. 그림은 `static/naesin/singu-m2-2026-2/r12/`(`q01`~`q40`, 공통 지문 9장). 스키마 변경 없음.
+- V1137: 압구정중 2학년 16회 40번 해설 정리. V1116에서 해설 뒤에 함께 들어간 「기말고사 총정리 · 교사용」 글(약 3만 7천 자)을 잘라 내고 해설 본문만 남긴다(`tp_questions.explanation` 1행 UPDATE). 정답·배점·그림·스키마 변경 없음.
+- V1127: 압구정중 1학년 2026학년도 2학기 기말 대비 F2R 예상문제 1~7회. `tp_exams` 7행(`TP-NAESIN-APM1-2602-R01`~`R07`) + `tp_questions` 280행(회당 40문항·100점, 2점×25·3점×10·4점×5, 모두 `NAESIN_MC5`). 그림은 `static/naesin/apgujeong-m1-2026-2/rNN/`.
+- V1128: 압구정중1 2학기 기말 예상문제 2회 12번 해설 첫 줄의 발문을 다른 회와 같은 「밑줄 친 곳이 ⓐ와 같은 쓰임으로 사용된 것은?」으로 고침(문항 그림도 다시 만듦, 정답·배점 그대로). 스키마 변경 없음.
 - V1117: 발음부호 문항 24개 해설 수정(정답 보기를 강세가 아닌 발음부호 오류로 바꿈, 정답·배점 그대로). 스키마 변경 없음.
 - 내신 이용 범위: 일반 회원은 학교마다 1회만, 관리자·재원생(출결 학생부 `easy_students` ENROLLED와 이름 또는 휴대전화가 같은 회원)은 전 회차. 스키마 변경 없음(`NaesinAccessService`).
 - 내신 채점: 섹션 `scaled` = 맞힌 문항 배점 합, `scaleMax` = 배점 합계. 화면 `/naesintest`는 [design/naesintest.md](design/naesintest.md).
+
+## TESTPREP TOEIC 세트 (V1131~V1133)
+
+- 스키마 변경 없음. 기존 `tp_exams`/`tp_questions`에 `kind='TOEIC'` 행만 추가한다. 설계: [design/testprep-toeic.md](design/testprep-toeic.md)
+- 타과목 디지털 모의고사(국어·수학·사회·과학)의 시험 코드 규칙(2026-11-22, 스키마 변경 없음): `tp_exams.kind='NAESIN'` + `exam_code` 머리 `TP-NAESIN-KOR-` / `TP-NAESIN-MATH-` / `TP-NAESIN-SOC-` / `TP-NAESIN-SCI-`. `PUBLISHED`면 `/learn`의 그 과목 탭에 나온다. 문항·채점은 내신과 같고, 이용 범위는 로그인한 회원 누구나 전 회차다(그림 폴더는 `kor-`/`math-`/`soc-`/`sci-`로 시작). 게시 계약: [learn-hub/README.md](learn-hub/README.md) 4장.
+- TOEIC 파트·유형 묶음(2026-11-22, 스키마 변경 없음): 파트 = `tp_questions.task_type`, 유형 = `explanation` 맨 앞 `[…]` 꼬리표(괄호 안과 `PartN-` 머리를 뗀 이름). `/learn` TOEIC 탭과 `POST /api/testprep/attempts`의 `taskTypes`·`focusTag`가 이 값을 쓴다(`ToeicFocus`). 문항 번호 구간(`fromNo`·`toNo`)은 `order_no`(실제 TOEIC 번호)로 가른다 — Part 7 끝부분 = 176~200.
+- V1131: `TP-TOEIC-FULL-01` 기출 유사 1회분 — `tp_exams` 1행(`time_limit_sec=7200`) + `tp_questions` 194행(듣기 Part 2 25·Part 3 39·Part 4 30, 읽기 Part 5 30·Part 6 16·Part 7 54). Part 1(사진 묘사)은 없다.
+- V1135: 그림·표 문항(스키마 변경 없음) — `TP-TOEIC-FULL-01`에 Part 1 6행 INSERT(`TOEIC_P1`, `order_no` 1~6, 선 그림 SVG)와 그래픽 묶음 15행(62~70·95~100번) UPDATE, `tp_exams` subtitle·description UPDATE → 200행. `TP-SAT-PRAC-01`의 12·29·33·39번 UPDATE(그림 문항). 그림 파일은 `static/testprep/img/`.
+- V1140: `TP-TOEIC-FULL-01` Part 1(1~6번)의 그림 줄을 선 그림 `toeic_full01_p1_0N.svg`에서 F2R이 AI로 만든 사진 `toeic_full01_p1_0N.webp`로 바꾸고, 해설의 '그림'을 '사진'으로, 세트 설명 문장을 고쳤다. 스키마 변경 없음.
+- V1132·V1133: `TP-TOEIC-RC-01`, `TP-TOEIC-RC-02` 독해 추가 세트 — 각 `tp_exams` 1행(`time_limit_sec=4500`) + `tp_questions` 100행(Part 5 30·Part 6 16·Part 7 54).
+- `section` = `LISTENING`/`READING`, `task_type` = `TOEIC_P1`~`TOEIC_P7`, `order_no` = 실제 TOEIC 문항 번호(1~200), 듣기는 `audio_mode='TTS'`(대본을 브라우저 음성으로 읽음), `choices_json` 4개(Part 1은 빈 문자열 4개, Part 2는 빈 문자열 3개), `explanation` = 한국어 해설(`[유형] 정답 … 오답 …`), `ko_help_json`·`points`는 `NULL`.
+- TOEIC 채점: 섹션 `scaled` = `5 + round(정답비율×98)×5`(5~495, F2R 내부 추정치), `scaleMax` = 495. `overall_band`는 `NULL`. `section_scores_json`의 영역 순서는 듣기 → 읽기.
+- TOEIC 부분 응시(오답만 다시 풀기, `tp_attempts.question_ids_json`이 `NULL`이 아닌 응시): `section_scores_json`의 `scaled`·`scaleMax`를 비운다(`null`). 정답 수·정답률만 남는다.
 
 ## TESTPREP 문항 해설란 · Digital SAT 세트 (V1112·V1113)
 
 - `tp_questions.ko_help_json` MEDIUMTEXT NULL(V1112): 해설란 한글 도움 자료 JSON `{translation, vocab: [[영어, 뜻]], solution, strategy}`. Entity `TpQuestion.koHelpJson`. 응시·복습 응답의 `koHelpJson`으로 내려가며, SAT 시험 화면은 "해설"을 누를 때만 보여 준다(여는 동안 모듈 시간 정지).
 - V1113: `tp_exams` 1행(`TP-SAT-MINI-01`, `kind='SAT'`, `time_limit_sec=7200`) + `tp_questions` 18행(`section` RW 10·MATH 8, `task_type` `SAT_RW_MC`/`SAT_MATH_MC`/`SAT_MATH_SPR`). 스키마 변경 없음.
 - V1114: Practice Test Player에서 옮긴 SAT 세트 2개 — `TP-SAT-MINI-02`(영어 21문항), `TP-SAT-KO-01`(한국어 21문항, 해설란 첫 칸 `translationTitle: "영어 원문"`). 스키마 변경 없음.
+- V1129: SAT 연습 세트 `TP-SAT-PRAC-01` — `tp_exams` 1행 + `tp_questions` 49행(RW 27·MATH 22, 실제 모듈 1개 길이). 공개 SAT 기출 9~11회의 유형·길이·난이도에 맞춰 F2R이 새로 쓴 문항. 스키마 변경 없음.
+- V1130: iBT 연습 세트 `TP-PRACTICE-2026-SET09` — `tp_questions` 120행(기존 세트 02~08과 같은 줄 수). `COMPLETE_THE_WORDS`는 `body_text`에 문단, `READ_DAILY_LIFE`는 같은 글을 문항마다 되풀이하고 `prompt`에 질문, `BUILD_SENTENCE`는 고정 부분을 `prompt`에 둔다. 스키마 변경 없음.
+- V1134(`V1134__testprep_sets_01_08_fixes.sql`): iBT 연습 세트 01~08(`TP-PRACTICE-2026-MINI`, `TP-PRACTICE-2026-SET02`~`SET08`)과 어휘 퀴즈 3세트(`TP-VOCAB-EASY/MEDIUM/HARD`) 문항 보정 — `tp_questions` 520행 `UPDATE`. ① 발문 보정 342행: 일반 지시문만 있던 `READ_DAILY_LIFE`·`LISTEN_CONVERSATION`·`LISTEN_ANNOUNCEMENT`·`LISTEN_TALK` 287문항의 `prompt`에 실제 질문을 넣고(세트 09와 같은 꼴), 다른 어순도 성립하던 `BUILD_SENTENCE` 55문항의 `prompt`에 시작·끝 낱말 조건을 더했다. ② 전 문항 재풀이 점검의 결함 193문항: 빈칸 자리가 틀렸던 `COMPLETE_THE_WORDS` 28문항의 `prompt`, 세트 01의 질문·지문 누락, 정답 표기 오류·복수 정답·정답과 지문 불일치(`choices_json`), 대본·지문의 내부 모순과 영어·사실 오류(`body_text`, 같은 지문을 쓰는 묶음 전체), 그에 맞춘 `explanation`, 새로 쓴 SET08 48~50 지문, 들려주는 말과 맞지 않던 `LISTEN_RESPONSE` 발문 5문항. ③ 정답 위치 재배치 94문항: 선택지 문구는 그대로 두고 순서만 바꿔(`choices_json` 재배열 + `answer_key` + 해설의 선택지 글자 언급) 유형 묶음에서 한 글자 40% 이하·같은 글자 4연속 없음·시험 전체 글자별 20~30%로 맞췄다. 열별 행 수: `prompt` 393 · `choices_json` 146 · `body_text` 113 · `answer_key` 95 · `explanation` 46. 재배치 문항의 기존 응시 답 글자를 함께 옮김: 같은 파일에서 문항마다 `tp_attempt_answers.answer_text`의 두 글자를 맞바꾸는 `UPDATE` 94행(`is_correct`·`updated_at`은 그대로) — 지난 결과의 "내 답"과 풀던 중인 응시의 채점이 새 순서와 맞는다. 스키마 변경 없음.
 - 기존 `tp_*` 스키마·TOEFL 세트(kind PRACTICE/VOCAB)는 바꾸지 않는다. 설계: [design/testprep-digital-sat.md](design/testprep-digital-sat.md)
 
 ## 개인워크아웃 카페 글쓰기 (V1109)
@@ -153,7 +188,8 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | phone | VARCHAR(20) | 전화번호 |
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
-| temp_password_expires_at | DATETIME(6) NULL | 임시 비밀번호 유효기간(서버 시간대, 발급 후 72시간). 지나면 임시 비밀번호로 로그인 불가 |
+| temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
+| codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 3곳 PASS 뒤 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -164,7 +200,8 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | issue_id | BIGINT PK | |
 | target_user_id / target_login_id | BIGINT / VARCHAR(50) | 발급 대상 회원 |
 | issued_by_user_id / issued_by_login_id | BIGINT / VARCHAR(50) | 발급한 관리자 |
-| issued_at / expires_at | DATETIME(6) | 발급 시각 / 유효기간(서버 시간대) |
+| issued_at | DATETIME(6) NOT NULL | 발급 시각(서버 시간대) |
+| expires_at | DATETIME(6) NULL | V1148 이후 새 발급은 NULL(기간 제한 없음). 과거 발급의 감사 기록 값은 보존 |
 
 ### 4.2 password_reset_tokens
 
@@ -441,6 +478,7 @@ TUTOR가 소유하는 공개 강사/학원 페이지. 한 TUTOR는 Academy를 1�
 | textbook_cover1~3_storage_key | VARCHAR(500) NULL | 히어로 대표 교재 표지 3장 저장 key(V940). 시안이 3장 고정 배치라 가변 테이블 대신 슬롯 컬럼 3개. API 응답에는 노출하지 않음 |
 | schedule_image_storage_key | VARCHAR(500) NULL | 개설 시간표(`sec-lessons` 하단 `.lesson-schedule-inner`) 달력 이미지 저장 key(V948). **이 섹션의 유일한 본문**이라 값이 없으면 공개 페이지에서 시간표 섹션이 렌더되지 않는다. 수업상품에서 파생하던 행 목록(`.schedule-list`)이 달력형으로 보이지 않아 걷어내고 이 이미지로 대체했다. 히어로는 아니지만 단일 이미지 슬롯이라 업로드/서빙 경로를 공유한다(`HeroMediaSlot.SCHEDULE`). API 응답에는 노출하지 않음 |
 | intro | TEXT | 소개문 |
+| lecture_minute_limit | INT NULL | 코디 인강 월 한도(분). null이면 설정 `codi.lecture.default-monthly-minute-limit`(기본 60분)을 쓰고, 0 이하면 무제한. F2R 내부 academy_id=0은 코드에서 항상 무제한. 사용/예약은 `codi_usage_counter`(LECTURE_MINUTE)로 집계(V1157) |
 | status | ENUM | DRAFT / PUBLISHED. 현재 생성 시 PUBLISHED |
 | page_settings | JSON NULL | 공개페이지 표시전용 설정(blogUrl/storeUrl/naverMapUrl/heroYoutubeUrl/sectionVisibility/sectionOrder/builderDraft/businessInfo). 쿼리 대상 아님(V924). `sectionOrder`는 공개 섹션 전체 순서 배열이며 canonical default는 `sec-hero`, `sec-featured`, `sec-intro`, `sec-principal`, `sec-philosophy`, `sec-videos`, `sec-reviews`, `sec-lessons`, `sec-curriculum`, `sec-effect`, `sec-digitaltwin`, `sec-market`, `sec-payment`, `sec-social`. hero는 항상 index 0. 저장 시 빠진 관리 섹션은 canonical 위치로 채워 완전한 순서로 정규화한다(옛/캐시된 클라이언트 호환 — 예전 size-lock 400 제거). `sec-featured`(시즌/Featured 프로그램)·`sec-digitaltwin`(AI Native 교육 과정)은 opt-in 섹션이라 `sectionVisibility[id] === true`일 때만 렌더되고(기본 OFF, 기존 사이트 불변), 나머지 데이터 섹션은 명시적 `false`일 때만 숨는다. builderDraft는 허용 key 기반 Builder 상세 소개/커리큘럼 문구와 히어로 지표(`monthlyTuition`, `scoreImprovement`, `operationYears`), Education Storefront 문구(`featured*`, `aiProcess*` — 재사용 가능한 generic key, 학교명·연도·학원명 하드코딩 없음), 섹션별 독립 제목(`videosSectionTitle`·`socialSectionTitle` — 미설정 시 학원명 파생값/고정 문구 fallback) key-value이며 홈페이지 업로드 영상 참조는 양의 정수 문자열 `heroVideoId`/`principalVideoId`로 저장한다. 가변 리스트(원장 약력 `principalCareer`, 학원 특징 `introFeatures`)는 개행 결합 문자열 1개 key로 저장하며 long key 상한은 2000자다. `businessInfo`의 직접 저장값은 상호명·대표·주소·사업자등록번호·통신판매업신고번호·전화·이메일 7개다. `businessInfoUrl` record field는 legacy JSON 호환용이며 server가 사업자등록번호 숫자 10자리에서 canonical FTC URL로 파생한다. Null/blank raw는 공개 홈·블로그 목록·상세에서 필드별 마스킹 dummy로 표시하되 저장값으로 역유입하지 않는다. Footer는 `sectionOrder`/`sectionVisibility` 밖 fixed page chrome이라 항상 ordered sections 다음에 존재한다. |
 
@@ -1344,9 +1382,16 @@ ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하�
 | table | key columns |
 |---|---|
 | `easy_businesses` | `business_id` PK, `code` UNIQUE(ACADEMY/PUBLISHING 시드 — 추가 확장 가능), `name`, `active`, `sort_order` |
-| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone?`, `status`(ENROLLED/WITHDRAWN/GRADUATED), `enrolled_on?`, `memo?` |
+| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone?`, `status`(ENROLLED/WITHDRAWN/GRADUATED), `enrolled_on?`, `memo?`, `monthly_fee BIGINT NULL`(학생별 기본 수강료, 0 이상 원 단위, NULL은 미설정) |
 | `easy_transactions` | `txn_id` PK, `business_id` FK NOT NULL(반드시 사업체 연결), `occurred_on`, `direction`(INCOME/EXPENSE), `amount` BIGINT CHECK≥0, `category`, `counterparty`, `description`, `pay_method`, `memo?`, `receipt_ref?`(증빙 참조 텍스트만) |
 | `easy_tuition_payments` | `payment_id` PK, `student_id` FK CASCADE, `business_id` FK, `target_month` CHAR(7) YYYY-MM, `billed_amount`/`paid_amount` BIGINT CHECK≥0, `paid_on?`, `pay_method`, UNIQUE(`student_id`,`business_id`,`target_month`) |
+| `easy_tuition_bill_links` (V1141) | `link_id` PK, `payment_id` FK CASCADE, `token_hash` UNIQUE(토큰 원문의 SHA-256, 원문 미저장), `depositor_code`(입금자명 확인 숫자 4자리), `bank_name`/`bank_account_no`/`bank_account_holder`(학원 수납 계좌 안내용), `status`(ACTIVE/REVOKED — 만료는 `expires_at`으로 계산), `expires_at`, `revoked_at?`. 수정 없음·삭제 대신 회수 |
+| `easy_tuition_deposit_matches` (V1141) | `match_id` PK, `txn_id` UNIQUE(`easy_transactions` 입금 1건당 1행 = 중복 기록 방지, 장부 거래는 읽기만), `payment_id?` FK CASCADE, `amount`, `occurred_on`, `status`(REVIEW/AUTO_CONFIRMED/CONFIRMED/DISMISSED), `reason`(CODE_AMOUNT/NAME_AMOUNT/AMOUNT_MISMATCH/AMOUNT_ONLY/MULTIPLE_BILLS/MULTIPLE_DEPOSITS), `decided_at?` |
+| `easy_tuition_pg_orders` (V1141, 시험) | `order_pk` PK, `order_id` UNIQUE(서버 생성), `link_id` FK CASCADE, `payment_id` FK CASCADE, `amount` CHECK>0(주문 시점 서버 청구 잔액), `gateway`(FAKE), `status`(READY/PAID/FAILED), `payment_key?` UNIQUE, `paid_at?`. 카드 정보 컬럼 없음 |
+
+V1165는 `easy_tuition_bill_links`에 `share_token_enc VARBINARY(256) NULL`과 `share_until DATETIME(6) NULL`을 추가한다. 월 청구로 새로 만든 링크만 기존 초대 암호키로 AES-GCM 암호화하고 청구 묶음 ID·링크 ID에 묶는다. 24시간이 지나면 공유 조회를 차단하고 매분 만료 암호문과 기한을 지운다. 회수 시에도 즉시 지운다. 기존 학부모 링크는 토큰 해시로 검증한다. `coord_jobs`에는 발급한 링크 ID와 화면 기한을 보관한다.
+
+수강료 청구 링크·입금 대조(V1141, 스위치 `app.payment.enabled` 기본 OFF)는 [easy/payment/TUITION_PAYMENT_DESIGN.md](easy/payment/TUITION_PAYMENT_DESIGN.md) 참조. 확실한 입금·시험 결제 확인분은 `easy_tuition_payments.paid_amount`에 더한다(`applyDeposit`), 취소는 뺀다(`revertDeposit`).
 
 미수금 = `SUM(billed - paid)` (잔액>0만). 대시보드 `businessId` null이면 전체 합산. 복식부기 확장 시 분개 테이블을 추가하되 v1 단식 구조는 유지한다.
 
@@ -1523,7 +1568,13 @@ FINAL Context는 `past_exams`+`ai_work_logs` 본문을 항목당 200,000자·합
 
 
 ## Weekly Exam compatibility
+
+- (2026-12-02) 전체 모음은 기존 SQLite 테이블의 `round=0, set_type=STD`를 예약해 사용하며 스키마 변경은 없다. 1회 이상 기존 자료와 구분한다. `context_snapshot`에 `materialScope`·`paperLayout`을 기록한다(기존 snapshot은 변경하지 않고 기본 separate로 읽음). 합본은 student_paper_*에 한 파일만 저장하고 answer_explanation_*는 빈 값으로 둔다. PDF 외 HWP·HWPX·DOC·DOCX도 기존 *_html TEXT에 MIME별 base64 envelope로 보관해 원본 bytes를 보존한다. 전체 모음 이름은 기존 round_label을 재사용하고 동일 Context의 중복은 기존 unique/version 정책으로 처리한다.
 `weekly_exam_sets`와 `weekly_exam_audit`를 그대로 사용한다. 데이터 migration 없이 legacy 상태를 DRAFT/FINAL로 해석한다. 원문 3종, source IDs, hashes, snapshot과 기존 audit는 변경·삭제하지 않는다. 신규 audit action은 CREATED, FINALIZED, REOPENED다.
+
+- (2026-11-24) `weekly_exam_sets.round_label TEXT NOT NULL DEFAULT ''` 추가(시작 시 `ALTER TABLE`, 기존 행은 빈 값). 화면·다운로드 파일 이름에 쓰는 회차 이름(예 「1-7회」). 비면 「{round}회」. 유일 키·정렬은 숫자 `round` 그대로.
+
+**2026-11-22 승인 단계 제거**: 스키마·CHECK 제약·상태 값은 그대로다(migration 없음). 새 세트는 예전처럼 `REVIEW`로 저장하지만 승인 없이 곧바로 보인다 — 조회 조건을 `REJECTED`를 뺀 모든 상태(`weekly_exam.VISIBLE_STATUSES`)로 넓혔고, 응답의 표시 상태는 `FINAL`이다(`weekly_exam.display_status`). `EFFECTIVE_STATUS`(DRAFT/FINAL)는 이제 보이는지가 아니라 삭제·교체 방식(DRAFT 계열=삭제·제자리 교체, FINAL 계열=교체 시 새 버전)만 가른다.
 
 
 ### wrong_mock_rounds / wrong_mock_photos / wrong_mock_audit
@@ -1833,10 +1884,38 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 - `easy_classes`: `class_id` PK, `business_id` FK → `easy_businesses`, `name`(60), `teacher_name`, `description`, `weekdays`(`MON,WED`), `start_time`/`end_time`(TIME), `room`, `capacity`(NULL=제한 없음), `status` ACTIVE/ENDED, `ended_at`. **삭제 없음** — 종료하면 배정이 모두 해제(CLASS_ENDED)되고 출결은 남는다.
 - `easy_class_members`: `member_id` PK, `class_id` FK, `student_id` FK, `assigned_on`, `released_on`(NULL=배정 중), `release_reason` REMOVED/MOVED/CLASS_ENDED. 해제해도 행을 지우지 않는다. 같은 반 중복 배정·정원 초과·퇴원(WITHDRAWN) 학생 배정은 서비스가 거절한다.
-- `easy_attendance_events`: `event_id` PK, `business_id` FK, `class_id` FK NULL(진행표처럼 반 없이 들어온 기록), `student_id` FK, `occurred_on`(DATE), `occurred_at`(DATETIME, KST 그대로), `event_type` CHECK_IN/CHECK_OUT/ABSENT/LATE/EARLY_LEAVE, `note`, `source` MANUAL/ROSTER_IMPORT, `source_key` UNIQUE(가져오기 중복 방지, `ROSTER:{business}:{year}:{student}:{date}`), `corrects_event_id` FK self, `correction_reason`, `superseded`. **삭제 없음** — 정정은 사유 필수, 새 행을 만들고 이전 행은 `superseded=TRUE`로 남긴다. 현재 상태 조회는 `superseded=FALSE`만 쓴다.
+- `easy_attendance_events`: `event_id` PK, `business_id` FK, `class_id` FK NULL(진행표처럼 반 없이 들어온 기록), `student_id` FK, `occurred_on`(DATE), `occurred_at`(DATETIME, KST 그대로), `event_type` CHECK_IN/CHECK_OUT/ABSENT/LATE/EARLY_LEAVE, `note`, `source` MANUAL/ROSTER_IMPORT, `source_key` UNIQUE(가져오기 중복 방지, `ROSTER:{business}:{year}:{student}:{date}`), `corrects_event_id` FK self, `correction_reason`, `superseded`. **삭제 없음** — 정정은 사유 필수, 새 행을 만들고 이전 행은 `superseded=TRUE`로 남긴다. 현재 상태 조회는 `superseded=FALSE`만 쓴다. 예외: AI 코디네이터 대화창 취소(기록 뒤 10분 안)는 새 행 없이 `superseded=TRUE`만 남기고, 사유는 `coord_job_events`에 둔다.
+- **학생부 (V1124, 2026-11-19, 관리자 전용)** — 수정·삭제 가능(사용자 결정). 채점은 F2R 서버가 하지 않는다: 원장이 채점 전에 문제지·정답지·학생 답안 사진을 올리면(PENDING) 휴대폰 Claude가 MCP로 사진을 받아 채점하고 결과를 바로 저장한다(GRADED). 이미 채점된 답지를 대화에 올려 기록하는 경로도 있다.
+  - `easy_lesson_records`: `lesson_record_id` PK, `business_id` FK, `student_id` FK, `class_id` FK NULL, `lesson_date` DATE, `lesson_range`(수업 범위), `homework_check` DONE/PARTIAL/NOT_DONE/NULL(지난 숙제 확인), `homework_done_note`(해 온 숙제·과제), `next_homework`(낸 숙제), `teacher_note`, `source` WEB/MCP. 삭제하면 연결된 채점 기록은 남기고 연결(`lesson_record_id`)만 NULL.
+  - `easy_grading_records`: `grading_id` PK, `business_id` FK, `student_id` FK, `lesson_record_id` FK NULL, `graded_on` DATE, `subject_area`(분야), `material`(교재·범위), `total_count`·`correct_count`(맞은 수 ≤ 전체), `wrong_items` TEXT JSON `[{no, topic, reason}]`(오답 기록, 200개까지), `feedback`, `status` PENDING(사진만, 채점 전)/GRADED, `source` WEB/MCP. 오답 기록 화면은 `topic`(없으면 분야)별 틀린 횟수를 모은다.
+  - `coord_grading_events` (V1147): `event_key` CHAR(64) PK는 사업체·학생·출처 MCP·시험 식별자(없으면 수업 날짜)의 SHA-256입니다. `grading_id`는 `easy_grading_records`를 참조하는 UNIQUE FK이며 채점 삭제 시 같이 삭제됩니다. 한 트랜잭션에서 키를 선점하고 채점 ID를 연결합니다. 기존 MCP 기록은 학생·사업체·날짜별 최초 ID에 연결합니다.
+  - `easy_grading_photos`: `photo_id` PK, `grading_id` FK, `kind` QUESTION(문제지)/ANSWER_KEY(정답지)/STUDENT(학생 답안)/GRADED(채점된 답지), `storage_key`(FileStorage 로컬/S3), `content_type`(항상 image/jpeg), `size_bytes`. 받는 형식 JPEG·PNG·WebP(앞 바이트로 판별)·10MB 이하·채점 1건당 10장 → `ImageSanitizer`로 긴 변 1600px JPEG 재인코딩(위치 등 메타데이터 제거) 후 저장. 채점 기록을 지우면 사진 행을 지우고 파일은 커밋 뒤 삭제.
+  - `easy_student_weakness_notes`: `note_id` PK, `business_id` FK, `student_id` FK, `summary`(3000자), `topics` TEXT JSON `[{topic, level HIGH/MEDIUM/LOW, evidence}]`, `source` WEB/MCP. 쌓아 두고 최신 것이 현재 약점 정리(학생부에 최신 + 이전 9건). 삭제 가능.
 - 출결부(반+날짜)는 그날 배정돼 있던 학생과, 그 반 기록 + 반 없는 기록을 보여 준다. 월별(반+연월)은 날짜별 구분과 구분별 횟수다.
 - 학생명단(시간표) 진행표 가져오기: 진행표에 이름이 있는 날 = CHECK_IN, 그날 수업 수는 메모, **오늘 이후(예정) 날짜는 넣지 않는다.** 미리보기 해시가 달라지면 적용을 거절한다. 이름→학생 연결은 관리자가 고르고(기존 연결/새로 등록/건너뛰기), 새 학생은 `memo="{연도} 진행표에서 등록"`으로 만들어 다시 적용해도 중복 생성하지 않는다. 실명은 서버 안에서만 쓴다.
 - AcademyCraft 게이트웨이(`/academycraft/**`)는 그대로 두며, 두 출결 데이터는 서로 연결·동기화하지 않는다.
+
+## 재원생 앱(디지털 모의고사) — student_app_codes / student_exam_assignments / student_exam_results / student_exam_viewers (V1126, 2026-11-21)
+
+홈페이지 개편 지시서 6번. 재원생이 휴대폰에 학생용 앱(PWA, `/naesintest/app`, manifest `manifest-naesintest.json` — 원장 앱과 따로)을 설치하고 원장이 발급한 접속 코드로만 들어온다. 이름·연락처는 받지 않는다. 사용자 결정(2026-11-21): 코드 재발급·폐기 가능 / 학생이 그만두어도 응시 기록은 남김 / '새 응시 기록'은 원장과 원장이 지정한 사람만.
+
+- `student_app_codes`: `code_id` PK, `business_id` FK, `student_id` FK(easy_students), `code_hash` CHAR(64) UNIQUE(SHA-256, 원문 저장 안 함), `code_tail`(끝 2글자 표시용), `status` ACTIVE/REVOKED, `issued_by`, `issued_at`, `revoked_at`, `last_used_at`. 학생마다 ACTIVE 하나(재발급하면 이전 코드 REVOKED). 코드 8글자(0·O·1·I 제외). 로그인은 재원 중(ENROLLED) 학생만. 삭제 없음.
+- `student_exam_assignments`: `assignment_id` PK, `business_id`, `student_id`, `exam_code`(tp_exams PUBLISHED — kind NAESIN·TOEIC·PRACTICE·VOCAB·SAT, 2026-11-24 전에는 NAESIN만; 스키마 변경 없음), `assigned_by`, `assigned_at`, `removed_at`(빼기 = 표시만). UNIQUE(business_id, student_id, exam_code) — 다시 넣으면 removed_at을 비운다.
+- `student_exam_results`: `result_id` PK, `business_id`, `student_id`, `attempt_id` UNIQUE FK(tp_attempts), `grading_id` FK NULL(easy_grading_records, ON DELETE SET NULL), `exam_code`, `exam_title`, `attempt_no`(같은 회차 몇 번째 응시), `started_at`, `submitted_at`, `duration_sec`, `score`/`max_score`(배점 합), `total_count`, `correct_count`, `wrong_items` TEXT JSON `[{no, topic, reason}]`(topic = 해설의 '어법 포인트' 또는 첫 줄 유형, reason = 내 답·정답), `checked_by`/`checked_at`(NULL이면 '새 응시 기록'), `created_at`. 제출하면 바로 만들어지고 지우는 기능은 없다(퇴원 후에도 남음).
+- `student_exam_viewers`: `viewer_id` PK, `business_id`, `user_id` FK(users, TUTOR·ADMIN만 지정), `granted_by`, `granted_at`, `revoked_at`(해제 = 표시만). UNIQUE(business_id, user_id).
+- 응시 자체는 기존 `tp_attempts`/`tp_attempt_answers`를 쓴다. 앱 학생의 `tp_attempts.user_id`는 **-student_id**(회원 번호와 겹치지 않는 음수, FK 없음).
+- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다.
+
+## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
+
+- `tp_exam_versions`: `version_id` PK, `exam_id` FK, 시험별 증가하는 `version_no`, `content_hash` SHA-256, `snapshot_json`, `created_at`. JSON은 문항 ID·순서·발문·지문·고정 보기 ID·정답·배점·해설과 F2R 문항 그림의 바이트를 고정한다. 제작 공장 두 게시 경로와 관리자의 원본 문항 수정 API에서 저장한다. 이미 게시된 시험 및 DB 마이그레이션으로 반영된 문항 수정은 다음 배정 초안 시 원본을 비교해 기록한다. 같은 내용이면 최신 버전을 재사용한다.
+- `tp_exam_version_questions`: 원본 문항 ID를 참조한다. 배정을 만들기 전부터 기존 답안 FK가 쓸 원본 ID를 보존한다. 원본 문항 내용은 갱신할 수 있고 기존 버전은 보존한다.
+- `tp_exam_assignments`: `assignment_id` PK, `version_id` FK, `business_id` FK, `class_id` FK(NULL이면 학생 묶음), `cohort_name`, 시작·마감(웹에서 미설정 가능)·작성자·작성 시각. `tp_exam_assignment_students(assignment_id, student_id)`는 확정한 명단. V1153의 `removed_at`은 배정 철회, `hidden_at`은 제출 후 목록에서 숨기기이며 원본 응시는 보존한다. 원장의 학원↔사업체 연결을 검증한다.
+- V1155의 `web_request_id`·`web_request_hash`는 웹 확정 요청의 UUID와 내용 해시다. 사업체 행을 잠근 뒤 요청을 확인하고 UNIQUE(`business_id, created_by, web_request_id`)로 재전송을 막는다. 기존 배정과 코디 확정의 두 값은 NULL이다.
+- `tp_attempts`의 nullable `assignment_id`, `exam_version_id`, `teacher_score`: 버전 배정 응시는 학생의 명단 행을 잠그고 생성하므로 중복 시작에도 한 응시를 유지한다. 기존 응시는 세 값이 NULL이다. `tp_attempt_answers`는 기존 문항·응시를 참조하며 버전 응시의 객관식 답안은 보기 ID를 담는다. 제출 때 응시를 잠가 중복 채점을 막는다. `deadline_at`은 응시 시작 시 시험 제한 시각과 배정 마감 중 이른 시각이며, 이 시각부터 답안 저장을 거절한다. 30초 제출 유예 동안에는 마감 전 저장한 답안으로 채점한다. 유예가 끝난 미제출 응시는 학생 조회 또는 배정 현황 조회가 응시 행을 잠그고 같은 버전으로 자동 채점한다. 자동 제출 시각은 마감 시각으로 기록하며 채점 결과는 반별 집계에 포함한다.
+- `tp_attempt_score_changes`: `change_id` PK, `attempt_id` FK, 이전·새 총점, 변경자·시각(KST), 이유. 이력과 현재 총점 정정을 한 트랜잭션에 기록한다. 객관식 원 채점 결과는 보존한다.
+- `tp_attempt_question_marks`: V1153 문항별 교사 채점 변경 이력. 응시·문항 FK, 이전·새 배점(서술형 미채점이면 NULL), 담당자·시각·이유를 저장한다. 최신 이력을 반영한 점수와 정답률을 배정 현황에 표시한다.
+
 
 ## 학생별 등원 요일 수정 — easy_student_weekday_schedules (V1110)
 
@@ -2036,6 +2115,27 @@ HANDOFF(docs/handoff/instagram-auto-feed/HANDOFF.md) §7의 6개 표를 다른 �
 
 초기 데이터: 로보MD에서 옮긴 3개 규칙(F2R 영어학습·새출발기금 전자책·카페·AI AGENT × F2R)과 브랜드 3개, 참고 이미지 3장. 규칙은 꺼진 채(enabled=false)·계정 미지정으로 들어간다.
 
+## AI 코디네이터 작업 (coord_jobs·coord_job_events, V1123)
+
+AI가 MCP로 만든 업무 초안과 사람 승인 기록. 1단계는 출결(`kind=ATTENDANCE`)만. 기존 테이블은 바꾸지 않는다. 시각은 한국 시간 벽시계.
+
+| 테이블 | 핵심 칸 | 비고 |
+|---|---|---|
+| `coord_jobs` | job_id(UUID), user_id, business_id, request_id(UNIQUE user_id+request_id), kind(`ATTENDANCE`/`STUDENT_CREATE`/`STUDENT_UPDATE`/`CLASS_CREATE`/`CLASS_ASSIGN`/`CLASS_MOVE`/`CLASS_RELEASE`/`WEEKDAYS`/`TUITION_BILL`/`TUITION_PAY`/`LESSON_RECORD`/`GRADING_RECORD`/`GRADING_RESULT`/`WEAKNESS_SAVE`/`PC_TASK`/`LECTURE`), status(`review_required`/`approved`/`completed`/`cancelled`/`rejected`/`expired`/`failed`/`queued`/`running`/`conti`; `cancelled` = 대화창 기록 후 10분 안 취소 또는 PC 작업 대기 중 취소, `queued`·`running` = 학원 PC 작업 대기·처리 중(business_id 0, expires_at 생성 + 14일), `conti` = 코디 인강 콘티 작업 중(승인 전, 2026-12-02)), source(`MCP`; 제작 현황판 화면에서 올린 PC 작업은 `WEB`), client_name(MCP grant id; 화면은 「제작 현황판」), plan_json(실명 포함 계획 — 승인 화면에만 표시), plan_hash(SHA-256), result_json, error, version(낙관적 잠금), created_at·updated_at·expires_at(생성 + 30분) | 승인은 plan_hash 일치 + 대기 상태에서만. 삭제·수정 API 없음 |
+| `coord_job_events` | event_id, job_id(FK), at, actor(`MCP`/`USER`(승인 화면)/`CHAT`(대화창 확인·취소)/`SERVER`/`PC`(PC 작업 가져감·끝냄, 제작 세션 이름 기록)/`REVIEW`(PC 작업 검수 `PASS·FIX · 검수 세션 · 메모`)/`STAGE`(PC 작업 제작 세션의 공정 단계 보고 `SCOPE·DRAFT·REVIEW · 메모`, 2026-11-22)/`PUBLISH`(완료된 PC 작업의 게시 기록 `APPROVED` · `PUBLISHED · /학생 페이지 주소[ · 화면에서 올린 시험 코드]` · `WITHDRAWN · 사유`, 2026-11-22)/`WEB`(제작 현황판 화면에서 맡김)), actor_login_id, from_status, to_status, message | 감사 기록. 삭제·수정 API 없음 |
+
+학생·수업·채점·출결·수납 작업의 이벤트 메시지 첫 부분에는 사업체와 실제 귀속 대상 ID, 학생의 가린 이름·학년을 저장한다. 생성된 기록 ID는 완료·취소 이벤트에서 확인한다. 기존 일반 텍스트 이벤트도 그대로 조회할 수 있다. 약점 정리 직접 저장은 같은 트랜잭션에서 완료 작업과 귀속 이벤트를 기록한다.
+
+CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권한: ADMIN 본인 요청만.
+
+학생 명단 일괄 등록(`STUDENT_IMPORT`, V1164)은 승인할 신규 행과 가린 미리보기를 `coord_jobs.plan_json`(MEDIUMTEXT)에 보관한다. 실행 결과에는 되돌릴 학생·배정·신설 반의 식별자를 기록하며 이벤트 로그에는 명단 원문을 남기지 않는다.
+
+코디 인강(2026-12-02): 인강 작업(`kind=LECTURE`)은 `coord_jobs`·`coord_job_events`(actor `LECTURE`)를 재사용한다. `plan_json` = `{concept, lengthSec, style(CHALK·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?, academyId, contiVersion, scenes[{no,sec,screen,narration,visual?}], lectureReservedSec?, lectureReservedPeriod?}`(뒤 두 키는 승인 시 잡은 예약량·예약 월, 환원하면 지운다). 상태 흐름 `conti`→`approved`(승인·렌더 대기)→`running`→`completed`/`failed`, 콘티·승인은 `cancelled`로 소프트 취소. 승인(`f2r_lecture_order`, confirm_token = 현재 콘티 plan_hash)·렌더 작업자(claim/progress/finish)·완성 메일(`FactoryResultMailer`)·사용량(`CodiProductionUsage.recordLectureCompletion`, LECTURE_MINUTE 초 단위)을 `CoordLectureService`가 다룬다. **학원별 월 인강 한도**(`academies.lecture_minute_limit`, null이면 설정 `codi.lecture.default-monthly-minute-limit` 기본 60분, 0 이하·academy_id=0은 무제한): 승인 시 한도 검사 후 예상 길이를 `codi_usage_counter.reserved_qty`에 예약 → 완료 시 `confirmed_qty`로 확정하고 예약 환원 → 실패·취소·재승인(콘티 변경) 시 예약 환원. 요청·콘티·승인·취소는 관리자·학원 원장(자기 학원만, academyId로 격리), 작업자 도구는 F2R 관리자 전용. 승인 뒤 콘티 변경 시 재승인. 마이그레이션 `V1157`(academies.lecture_minute_limit 추가). 설계: [codi/LECTURE_VIDEO_SPEC_r2.md](codi/LECTURE_VIDEO_SPEC_r2.md).
+
+제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 3곳(`CoordPcTaskService.REQUIRED_REVIEWS`). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+
+제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
+
 ## 바뀌는 입시 해설 글 (admissions_articles, V1111)
 
 입시상담 AI 화면의 「바뀌는 입시」 같은 해설 글. **상담 AI 근거(공식자료·지식 항목·검색 인덱스)와 연결하지 않는다**(해설이며 기사·영상 출처가 섞임). 다른 입시 테이블과 외래키 없음.
@@ -2060,3 +2160,56 @@ HANDOFF(docs/handoff/instagram-auto-feed/HANDOFF.md) §7의 6개 표를 다른 �
 ## 학부모 카카오톡 초안
 
 `parent_notice_drafts`는 원장 계정과 당시 역할, 분류(공지/홍보), 제목, 본문, 작성 경로(대시보드/MCP), UTC 작성시각을 보존한다. 주키는 작성자 계정·역할·요청 UUID에서 결정되며, 같은 요청의 중복 저장을 막는다. 수신인 정보, 카카오 계정 식별자와 발송 결과를 이 테이블에 저장하지 않는다.
+
+### 코디 안내문 월간 사용량 (V1145)
+
+원장이 안내문 초안을 처음 저장하면 초안, 확정 원장 1행, 월간 사용량 1건을 같은 트랜잭션에서 기록한다. 학원 귀속은 서버가 확인한 원장 컨텍스트의 `academy_id`(BIGINT)다. 계측 행에는 업무 식별자와 수량만 보관한다. 안내문 제목·본문, 학생 이름, 사진은 저장 대상에서 제외한다.
+
+| 테이블 | 키와 필드 | 기록 기준 |
+|---|---|---|
+| `codi_usage_counter` | `id` BIGINT PK. `(academy_id, period_start, task_type)` UNIQUE. `period_start`·`period_end` DATE, `task_type` VARCHAR(32), `confirmed_qty`·`reserved_qty` BIGINT, `plan_version` VARCHAR(32) NULL | 한국 시간 기준 월의 첫날과 마지막 날을 포함한다. `PARENT_NOTICE`·`EXAM_SET`은 확정 수량만 증가한다. `LECTURE_MINUTE`(초 단위)는 인강 승인 시 `reserved_qty`에 예약, 완료 시 `confirmed_qty`로 확정하며 예약을 깎고, 실패·취소·재승인 시 예약을 `GREATEST(reserved_qty-?,0)`로 환원한다(학원별 월 한도 비교 분모 = confirmed+reserved). 두 수량의 기본값은 0이고 음수는 허용하지 않는다. |
+| `codi_task_ledger` | `id` BIGINT PK. `task_id` CHAR(36) UUID UNIQUE, `academy_id` BIGINT, `task_type` VARCHAR(32), `channel` VARCHAR(16), `request_key`·`result_id` VARCHAR(100) 각각 UNIQUE, `result_kind` VARCHAR(32), `qty` INT 기본 1, `status` VARCHAR(16), `created_at` DATETIME(UTC) | 업무는 `PARENT_NOTICE`, 채널은 `DASHBOARD` 또는 `MCP`다. 요청 키와 결과 ID에는 저장된 초안 ID를 사용한다. 결과 종류는 `PARENT_NOTICE_DRAFT`, 수량은 1, 상태는 `CONFIRMED`다. |
+
+기본 학원은 AcademyCraft 원장 컨텍스트에서 결정한다. 선택 가능한 학원이 여러 곳이면 해당 기본 학원에 귀속하고 모호성을 로그에 표시한다. ADMIN의 개인 초안은 학원 집계에서 제외한다.
+
+두 테이블의 PK는 자동 증가한다. 같은 초안을 다시 저장하거나 목록을 보거나 카카오톡으로 공유해도 사용량은 그대로다.
+
+## 수업 준비 › 학습지 — easy_worksheets / easy_worksheet_items / easy_worksheet_favorites / easy_worksheet_assignments (V1138, 2026-11-22)
+
+선생님이 F2R에 이미 있는 문항을 골라 학습지로 묶고 학생·반에 배정한다. 문항 내용은 복사하지 않고 출처만 가리킨다. 설계·CRUD 범위: [lesson-prep/README.md](lesson-prep/README.md). 사용자 결정 대기(기본값으로 진행): 삭제 = 휴지통 soft delete, 배정 = 관리자 전용.
+
+- `easy_worksheets`: `worksheet_id` PK, `business_id` FK(easy_businesses), `owner_user_id`(만든 선생님 users.user_id, FK 없음), `owner_name`(목록 표시용), `title`(120), `description`(500), `status` DRAFT(작성 중)/ACTIVE(사용 중)/HIDDEN(숨김 — 만든 사람·관리자만 봄), `question_count`, `kind_label`(목록 타입: 내신/어법/혼합)·`grade_label`(예 중2, 예비고1)·`scope_summary`(난이도·유형·범위 요약) — 저장할 때 문항에서 계산, `layout_columns`(인쇄 단 수 1·2), `deleted_at`·`deleted_by`(휴지통. NULL이면 목록에 보임), `created_at`, `updated_at`. 고치기·휴지통·복구·영구 삭제는 만든 사람과 ADMIN만. 영구 삭제는 휴지통에 있고 배정 중인 학생이 없을 때만(참조 차단).
+- `easy_worksheet_items`: `item_id` PK, `worksheet_id` FK(ON DELETE CASCADE), `order_no`, `source_type` NAESIN/GRAMMAR, `source_ref`(NAESIN = `tp_questions.question_id`, GRAMMAR = `{PreHighGrammarBank 시험 키}:{번호}` 예 `3-1:7`). UNIQUE(worksheet_id, source_type, source_ref). 저장할 때 통째로 바꾼다. 한 학습지 1~100문항. 출처에서 없어진 문항은 읽을 때 빠진다.
+- `easy_worksheet_favorites`: `favorite_id` PK, `worksheet_id` FK(CASCADE), `user_id`, `created_at`. UNIQUE(worksheet_id, user_id). 끄면 행 삭제.
+- `easy_worksheet_assignments`: `assignment_id` PK, `worksheet_id` FK, `business_id` FK, `student_id` FK(easy_students), `class_id` FK NULL(반으로 배정했을 때), `status` NOT_STARTED(시작 전)/IN_PROGRESS(진행 중)/DONE(완료), `assigned_by`, `assigned_at`, `status_changed_at`, `removed_at`(빼기 = 표시만). UNIQUE(worksheet_id, student_id) — 뺐던 학생에게 다시 배정하면 `removed_at`을 비우고 시작 전으로. 재원(ENROLLED) 학생만, 같은 사업체의 진행 중(ACTIVE) 반만. 상태는 선생님이 바꾼다(채점 연결은 2차).
+- 문항의 유형·난이도는 저장하지 않고 읽을 때 계산한다: 내신 문항은 해설 첫 줄 발문의 낱말로 유형(서술형·영작/어법/어휘/대화/독해/기타), 배점으로 난이도(2점 이하 하·3점 중·4점 이상 상). 어법 문항은 유형 「어법」, 난이도 없음.
+
+## 제작 공장 시험 묶음 — coord_factory_exam_packages (V1139, 2026-11-22)
+
+제작 세션이 학생 풀이 페이지(디지털 모의고사)에 올릴 시험 묶음을 작업마다 하나 둔다. 설계: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md) §5.
+
+- `job_id` PK·FK(coord_jobs), `track`(NAESIN/KOREAN/MATH/SOCIAL/SCIENCE), `exam_code`(게시할 `tp_exams.exam_code`), `package_json` MEDIUMTEXT(검증을 통과한 제목·문항), `package_hash`(SHA-256, 검수한 판), `question_count`, `submitted_by`, `submitted_at`(마지막 제출), `exam_id` NULL(게시한 `tp_exams.exam_id`), `published_at`.
+- 다시 내면 같은 줄을 덮어쓴다(게시 뒤에는 거절). 게시 승인은 마지막 제출 기록(`coord_job_events` actor STAGE, `EXAM · …`) 뒤의 서로 다른 검수 PASS 3곳이 있어야 한다.
+- 게시 = `tp_exams`(kind=NAESIN, status=PUBLISHED) 1행 + `tp_questions`(audio_mode NONE, auto_score 1) N행. 내림 = `tp_exams.status=ARCHIVED`(행·응시 기록 보존), 다시 승인하면 PUBLISHED. 삭제 기능 없음.
+
+### 장부 자동 정리
+
+- `easy_businesses.auto_ledger`는 기본 켜짐이며 신규 거래에 적용한다. `tax_industry_code`의 기본값은 `education`이다. `tax_partner_interest`는 사업체별 관심 표시이며 연락처를 기록하지 않는다.
+- `easy_transactions.ledger_question`은 분류 확신 부족(`LOW`·`MEDIUM`), 중복 의심(`DUPLICATE`), 원천 확인(`SOURCE_REVIEW`), 마감(`PERIOD_CLOSED`) 중 하나다. V1161은 출판사를 포함해 자동 정리가 켜진 모든 사업장의 기존 거래 중 금액이 양수이고 손익 대상이며 활성 분개가 없는 건을 확인 목록에 올린다. 같은 사업장의 해당 회계연도가 마감(`CLOSED`)되었으면 제외한다. `ledger_auto_basis`는 자동 정리 근거(`RULE:<id>`, `HISTORY:<count>`)를 남긴다. `ledger_account_selected`는 명시 선택의 이력이고 `ledger_merchant_key`는 정규화한 가맹점의 해시다.
+- `easy_ledger_merchant_rules`는 사업체·수입/지출·가맹점 키로 격리한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
+- `easy_journal_entries.auto_basis`는 분개 시점의 근거를 보존한다. 원장이 수정해 기존 분개가 무효화돼도 그 근거는 세무사용 내보내기에 남는다.
+- `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
+
+## 학교별 적중 리포트 (V1162)
+
+- `hit_reports`는 `easy_businesses` 소속 시험 정보, 분석 및 준비 요약, 3명 이상인 선택 집계 JSON, `ALL`/`RANGE` 기준과 사유, `DRAFT`/`CONFIRMED` 상태, 확정자·시각 및 리비전을 저장한다. `share_token`은 nullable unique이며 소프트 삭제와 회수 시 비운다.
+- `hit_report_items`는 리포트 내 문항 번호가 유일하다. 문항 유형, 평가 요소 요약, 기준 포함 여부, 원장이 확정한 판정·근거 및 판정자·시각을 저장한다. 제안 판정·회차·번호·유형은 별도 칼럼으로 저장한다. 시험·예상문제의 원문을 저장하는 칼럼은 없다.
+- `hit_report_events`는 판정·기준 변경 전의 값과 수정자 및 시각, 공유 회수 및 삭제 기록을 보존한다. 문항·기준 변경은 리포트 행 잠금 안에서 상태와 공유 토큰을 함께 갱신한다.
+- 기준 적중률은 기준 문항 중 확정된 `SAME` 및 `SIMILAR`만 분자로 삼는다. `RANGE`에는 시험 전체 대비 적중률을 추가한다. 분모가 0인 비율은 표시하지 않는다. 범위 밖 문항을 포함해 `UNVERIFIED`가 하나라도 남으면 발행할 수 없다.
+
+## 정부 지원 공고 (V1163)
+
+- `gov_support_announcements`는 기업마당 공식 API(`source=BIZINFO`)에서 받은 공고다. `(source, external_id)`가 유일하다(`external_id`=`pblancId`). 제목, 절대 주소 `url`, 소관·수행 기관, 신청 기간 원문과 파싱된 `apply_end_date`(상시·예산 소진 시는 NULL), 대상, HTML을 지운 2,000자 이하 요약, 분야, 해시태그, 등록 시각을 저장한다.
+- `matched_profiles`(`ACADEMY`·`STARTUP` 쉼표 목록)와 `match_keywords`는 서버 규칙 매칭 결과다(LLM 없음, 키워드는 `GovSupportMatcher` 상수가 단일 출처). 매칭되지 않거나 제외된 공고는 NULL이며 코디 도구에 나오지 않는다. 매칭은 후보일 뿐 자격 판정이 아니다.
+- 같은 공고가 다시 오면 본문 필드·매칭과 `last_seen_at`만 갱신하고 `first_seen_at`은 유지한다(upsert). 사용자가 만들거나 고치는 객체가 아니며, 마감 후 180일이 지난 공고는 수집 스케줄(월·목 07:10 KST)에서 물리 삭제한다.
+- `gov_support_collection_runs`는 수집 1회의 시작·종료 시각, 받은 건수, 새 건수, 결과(`OK`/`FAILED`/`SKIPPED`)와 실패 사유를 남긴다. 키(`BIZINFO_API_KEY`)가 없으면 `SKIPPED`·`skipped: no key`다. 인증키와 키가 든 요청 주소는 저장하지 않는다(사유의 `crtfcKey`는 가린다).

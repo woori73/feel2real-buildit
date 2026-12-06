@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.CollectionParsedRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionIngestResponse;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Dataset;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Site;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +42,6 @@ public class EasySiteCollectionService {
 
   private final EasyCollectionIngestService ingestService;
   private final EasyTutorAccessService accessService;
-  private final EasyBusinessRepository businessRepository;
 
   /** 기관 사이트에서 내려받은 한 행. direction은 IN(입금·매출·취소환불) 또는 OUT(출금·사용·매출취소). */
   public record SiteRow(String date, String direction, Long amount, String counterparty,
@@ -55,7 +53,7 @@ public class EasySiteCollectionService {
 
   /** MCP 목록 도구 응답: 기관 링크·순서·안전 규칙과 이 사용자가 저장할 수 있는 사업체. */
   public Map<String, Object> catalog(AuthenticatedPrincipal principal) {
-    requireAdmin(principal);
+    requireOperator(principal);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("purpose", "유료 수집 API 없이, 사용자가 직접 로그인한 기관 사이트에서 거래 파일을 내려받아 F2R 장부(복식부기)에 저장합니다.");
     out.put("safetyRules", EasySiteCollectionCatalog.safetyRules());
@@ -79,8 +77,8 @@ public class EasySiteCollectionService {
       steps.put(category.name(), EasySiteCollectionCatalog.steps(category));
     }
     out.put("steps", steps);
-    out.put("businesses", businessRepository.findAllByActiveTrueOrderBySortOrderAsc().stream()
-        .map(b -> Map.<String, Object>of("businessId", b.getBusinessId(), "name", b.getName()))
+    out.put("businesses", accessService.allowedBusinesses(principal).stream()
+        .map(b -> Map.<String, Object>of("businessId", b.businessId(), "name", b.name()))
         .toList());
     out.put("saveTool", "save_easy_site_rows");
     return out;
@@ -88,7 +86,7 @@ public class EasySiteCollectionService {
 
   /** 검증을 모두 통과한 경우에만 기존 수집 경로로 저장한다. */
   public EasyCollectionIngestResponse save(AuthenticatedPrincipal principal, SiteRowsRequest request) {
-    requireAdmin(principal);
+    requireOperator(principal);
     accessService.requireAllowedBusiness(principal, request.businessId());
     Site site = EasySiteCollectionCatalog.find(request.siteCode())
         .orElseThrow(() -> new IllegalArgumentException("목록에 없는 사이트입니다. easy_collection_sites의 code를 쓰세요."));
@@ -243,9 +241,9 @@ public class EasySiteCollectionService {
         approvalNo, approvedOn.toString())).substring(0, 32);
   }
 
-  private static void requireAdmin(AuthenticatedPrincipal principal) {
-    if (principal == null || !"ADMIN".equals(principal.role())) {
-      throw new org.springframework.security.access.AccessDeniedException("관리자만 사용할 수 있습니다.");
+  private static void requireOperator(AuthenticatedPrincipal principal) {
+    if (principal == null || !List.of("ADMIN", "TUTOR").contains(principal.role())) {
+      throw new org.springframework.security.access.AccessDeniedException("원장 또는 관리자만 사용할 수 있습니다.");
     }
   }
 

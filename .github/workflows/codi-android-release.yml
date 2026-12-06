@@ -1,0 +1,91 @@
+name: Codi Android release APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile/codi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build production release
+        run: |
+          unset F2R_CODI_ORIGIN
+          # ubuntu 러너는 sdkmanager를 PATH에 두지 않는다 → SDK 안의 cmdline-tools 경로로 실행
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+          npm ci
+          npm test
+          npm run build:web
+          npx --no-install cap sync android
+          cd android
+          bash gradlew --no-daemon assembleRelease
+
+      - name: Check packaged destination and application identity
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 - "$apk" <<'PY'
+          import json
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as apk:
+              entry = apk.read('assets/public/entry.js').decode().strip()
+              server = json.loads(apk.read('assets/capacitor.config.json'))['server']
+          if entry != 'const codiEntry = "https://feel2real.co.kr/codi";':
+              sys.exit('Unexpected launcher destination')
+          if server.get('allowNavigation') != ['feel2real.co.kr'] or 'url' in server:
+              sys.exit('Unexpected WebView destination')
+          PY
+          badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
+          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='8' versionName='0.4.1'" <<< "$badging"
+          grep -Fxq "application-label:'코디'" <<< "$badging"
+
+      - name: Sign with the director's release key
+        env:
+          CODI_KEYSTORE_BASE64: ${{ secrets.CODI_KEYSTORE_BASE64 }}
+          CODI_KEYSTORE_PASSWORD: ${{ secrets.CODI_KEYSTORE_PASSWORD }}
+          CODI_KEY_ALIAS: ${{ secrets.CODI_KEY_ALIAS }}
+        run: |
+          set +x
+          : "${CODI_KEYSTORE_BASE64:?Missing CODI_KEYSTORE_BASE64}"
+          : "${CODI_KEYSTORE_PASSWORD:?Missing CODI_KEYSTORE_PASSWORD}"
+          : "${CODI_KEY_ALIAS:?Missing CODI_KEY_ALIAS}"
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/codi-release.XXXXXXXX")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$CODI_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset CODI_KEYSTORE_BASE64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          output="$RUNNER_TEMP/codi-0.4.1-8.apk"
+          "$signer" sign --ks "$keystore" --ks-key-alias "$CODI_KEY_ALIAS" \
+            --ks-pass env:CODI_KEYSTORE_PASSWORD --key-pass env:CODI_KEYSTORE_PASSWORD \
+            --v4-signing-enabled false --out "$output" \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify "$output"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codi-0.4.1-8
+          path: ${{ runner.temp }}/codi-0.4.1-8.apk
+          if-no-files-found: error

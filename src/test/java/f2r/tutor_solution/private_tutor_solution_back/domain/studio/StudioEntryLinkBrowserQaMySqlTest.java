@@ -30,8 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 /**
  * 홈페이지 → AI AGENT 제작협업실 진입 실제 화면 검증(PC 1440·모바일 390).
  *
- * <p>실제 Spring 보안·홈 템플릿·제작협업실 화면을 Chrome으로 열고, 주소 직접 이동 없이 링크를 사용자처럼 클릭한다.
- * 링크는 누구에게나 보이지만 접근 권한(ADMIN·modu)은 서버가 확인한다: 로그인 전 → 로그인 안내, 다른 강사 → 이용 안내(403).
+ * <p>제작협업실 링크는 서버 접근 권한을 가진 계정의 메뉴에서만 나타난다. 직접 주소로 들어올 때도 서버가 접근을 확인한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = {
     "server.port=18094",
@@ -50,7 +49,7 @@ class StudioEntryLinkBrowserQaMySqlTest {
   @Autowired UserRepository users;
 
   @Test
-  void givenHomeOnPcAndMobile_whenClickingStudioLinks_thenGuestLogsInFirstAdminEntersAndOtherTutorIsBlocked() throws Exception {
+  void givenHomeOnPcAndMobile_whenOpeningStudio_thenChecksMenuAndServerAccess() throws Exception {
     // given
     String admin = token(Role.ADMIN, "studioqa_admin_");
     String tutor = token(Role.TUTOR, "studioqa_tutor_");
@@ -69,35 +68,29 @@ class StudioEntryLinkBrowserQaMySqlTest {
       WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(20));
       JavascriptExecutor js = driver;
 
-      // 로그인 전: 상단(모바일은 메뉴) 링크 클릭 → 홈의 로그인 창이 열린다(제작협업실 화면은 열리지 않음)
       driver.get(BASE + "/");
-      clickMenuLink(driver, wait);
-      wait.until(d -> Boolean.TRUE.equals(js.executeScript(
-          "var m=document.querySelector('[data-login-modal]');return !!m && !m.hidden;")));
+      assertThat(driver.findElement(By.cssSelector("[data-account-menu]")).isDisplayed()).isFalse();
+      driver.get(BASE + "/ai-agent-studio");
+      wait.until(d -> d.findElement(By.cssSelector("[data-login-modal]")).isDisplayed());
       assertThat(URI.create(driver.getCurrentUrl()).getPath()).isEqualTo("/");
-      assertThat(driver.getTitle()).doesNotContain("제작 스튜디오");
+      assertThat(js.executeScript("return window.__f2rLoginReturnUrl;")).isEqualTo("/ai-agent-studio");
 
-      // ADMIN 로그인 후: 메뉴 링크·AI 드라마 구역 링크를 실제 클릭하면 제작협업실이 열린다(홈의 AI AGENT 배너는 2026-10-30에 내렸다)
       driver.manage().addCookie(new Cookie("ACCESS_TOKEN", admin));
       driver.get(BASE + "/");
-      clickMenuLink(driver, wait);
+      openAccountMenu(driver, wait);
+      clickVisible(driver, wait, By.cssSelector("[data-account-menu] [data-studio-entry]"));
       waitStudio(driver, wait);
       shot(driver, (mobile ? "mobile-390" : "pc-1440") + "-studio.png");
-
-      // 홈 AI 비서(서수니·세븐)는 2026-11-15 겨울 톤 개편에서 내렸다. 제작협업실은 AI 드라마 구역의 링크로 들어간다.
-      driver.get(BASE + "/#ai-content");
-      clickVisible(driver, wait, By.cssSelector("#ai-content a[data-studio-link]"));
-      waitStudio(driver, wait);
       driver.get(BASE + "/");
       assertThat(js.executeScript("return document.documentElement.scrollWidth<=window.innerWidth;")).isEqualTo(true);
       shot(driver, (mobile ? "mobile-390" : "pc-1440") + "-home.png");
 
-      // 다른 강사: 링크는 보이지만 서버가 막고 이용 안내를 보여준다
       driver.manage().deleteCookieNamed("ACCESS_TOKEN");
       driver.manage().addCookie(new Cookie("ACCESS_TOKEN", tutor));
       driver.get(BASE + "/");
-      clickMenuLink(driver, wait);
-      wait.until(d -> URI.create(d.getCurrentUrl()).getPath().equals("/ai-agent-studio"));
+      openAccountMenu(driver, wait);
+      assertThat(driver.findElement(By.cssSelector("[data-account-menu] [data-studio-entry]")).isDisplayed()).isFalse();
+      driver.get(BASE + "/ai-agent-studio");
       wait.until(d -> String.valueOf(js.executeScript("return document.body.innerText;")).contains("관리자와 지정된 운영 계정만"));
       assertThat(driver.getTitle()).doesNotContain("제작 스튜디오");
     } finally {
@@ -105,11 +98,20 @@ class StudioEntryLinkBrowserQaMySqlTest {
     }
   }
 
-  private static void clickMenuLink(ChromeDriver driver, WebDriverWait wait) {
-    // 밝은 개편 홈(2026-11-01): PC·휴대폰 모두 「전체 메뉴」를 열어 AI AGENT로 이동한다.
-    clickVisible(driver, wait, By.id("enBurger"));
-    clickVisible(driver, wait, By.cssSelector("#homeMenu [data-home-nav='agent']"));
-    clickVisible(driver, wait, By.cssSelector("#ai-content a[data-studio-link]"));
+  private static void openAccountMenu(ChromeDriver driver, WebDriverWait wait) {
+    skipWorldIntro(driver, wait);
+    clickVisible(driver, wait, By.cssSelector("[data-account-menu-trigger]"));
+  }
+
+  /**
+   * 홈 세계관 영상(f2r_home_world.js, #1387·#1392)은 방문 첫 화면을 덮는다(영상 주소 확인 뒤 비동기로 열림).
+   * 이 테스트는 계정 메뉴만 보므로, 「이번 방문에 이미 봄」 표시를 넣고 다시 불러 영상이 열리지 않게 한다.
+   */
+  private static void skipWorldIntro(ChromeDriver driver, WebDriverWait wait) {
+    if (driver.findElements(By.cssSelector("[data-world-intro]")).isEmpty()) return;
+    ((JavascriptExecutor) driver).executeScript("sessionStorage.setItem('f2r.worldIntroSeen','1');");
+    driver.navigate().refresh();
+    wait.until(d -> "complete".equals(((JavascriptExecutor) d).executeScript("return document.readyState;")));
   }
 
   private static void clickVisible(ChromeDriver driver, WebDriverWait wait, By by) {

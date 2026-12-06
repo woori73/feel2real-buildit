@@ -43,6 +43,23 @@ public class EasyBusiness extends BaseEntity {
   @Column(name = "sort_order", nullable = false)
   private int sortOrder;
 
+  @Column(name = "auto_ledger", nullable = false)
+  private boolean autoLedger = true;
+
+  @Column(name = "tax_industry_code", nullable = false, length = 40)
+  private String taxIndustryCode = "education";
+
+  @Column(name = "tax_partner_interest", nullable = false)
+  private boolean taxPartnerInterest;
+
+  public void configureAutoLedger(boolean enabled) {
+    this.autoLedger = enabled;
+  }
+
+  public void expressTaxPartnerInterest() {
+    this.taxPartnerInterest = true;
+  }
+
   @Builder
   public EasyBusiness(String code, String name, boolean active, int sortOrder) {
     this.code = code;

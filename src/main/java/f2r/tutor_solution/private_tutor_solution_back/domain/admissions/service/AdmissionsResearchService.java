@@ -216,12 +216,22 @@ public class AdmissionsResearchService {
     }
 
     static String stripParticle(String token) {
-        // 숫자가 포함된 토큰(연도 등)은 조사로 오인 제거하지 않음.
-        // 예: "2027학년도"의 "도"는 학년도의 일부이지 조사가 아님.
+        // 숫자가 포함된 토큰은 '도'를 떼지 않는다("2027학년도"의 '도'는 조사가 아님). 나머지 조사는 바로 앞이 한글일 때만 뗀다
+        // ("5등급제는" → "5등급제", 2026-12-02 검색 시험에서 "5등급제는 고1만 …" 질문이 제도 항목을 못 찾던 문제).
+        boolean hasDigit = false;
         for (int i = 0; i < token.length(); i++) {
             if (Character.isDigit(token.charAt(i))) {
-                return token;
+                hasDigit = true;
+                break;
             }
+        }
+        if (hasDigit) {
+            for (String p : PARTICLES) {
+                if (p.equals("도") || token.length() - p.length() < 2 || !token.endsWith(p)) continue;
+                char before = token.charAt(token.length() - p.length() - 1);
+                return before >= '가' && before <= '힣' ? token.substring(0, token.length() - p.length()) : token;
+            }
+            return token;
         }
         for (String p : PARTICLES) {
             if (token.length() - p.length() >= 2 && token.endsWith(p)) {
@@ -246,7 +256,7 @@ public class AdmissionsResearchService {
     private List<Evidence> searchKnowledgeEvidence(String questionText, List<String> keywords, boolean confirmedOnly,
                                                    Integer yearFilter, float[] queryVec, int stepNo, SourceClass cls) {
         return searchKnowledgeItems(questionText, keywords, confirmedOnly, yearFilter, queryVec).stream()
-                .map(k -> toEvidence(k, stepNo, cls))
+                .map(k -> toEvidence(k, stepNo, cls, keywords))
                 .toList();
     }
 
@@ -278,7 +288,7 @@ public class AdmissionsResearchService {
         final double maxLikeF = maxLike;
         double likeW = embeddingProps.getLikeWeight();
         double vecW = embeddingProps.getVectorWeight();
-        return eligible.stream()
+        List<AdmissionsKnowledgeItem> ranked = eligible.stream()
                 .filter(k -> likeScores.get(k.getKnowledgeId()) > 0
                         || (queryVec != null && sims.getOrDefault(k.getKnowledgeId(), -1.0) >= minSim))
                 .sorted(Comparator.comparingDouble((AdmissionsKnowledgeItem k) -> {
@@ -287,8 +297,38 @@ public class AdmissionsResearchService {
                     double vecNorm = (sims.getOrDefault(k.getKnowledgeId(), 0.0) + 1.0) / 2.0;
                     return likeW * likeNorm + vecW * vecNorm;
                 }).reversed())
-                .limit(PER_STEP_LIMIT)
                 .toList();
+        boolean universityMentioned = !mentionedUniversityIds(questionText).isEmpty()
+                || !mentionedUniversityNames(questionText).isEmpty();
+        return policyFirst(ranked, likeScores, universityMentioned, PER_STEP_LIMIT);
+    }
+
+    /**
+     * 대학을 말하지 않은 질문에서는 키워드가 맞는 제도 항목(교육부·평가원·대교협 발표, dedupKey {@code official:})을 앞에 둔다.
+     * 벡터 가중치가 커서 대학별 시행계획 행이 제도 항목을 상위 목록 밖으로 밀어내던 문제(2026-11-22 "2028 수능은 어떻게 바뀌나요?"
+     * → 연세대 행만 근거)를 막는다. 대학을 말한 질문은 순위를 바꾸지 않는다.
+     */
+    static List<AdmissionsKnowledgeItem> policyFirst(List<AdmissionsKnowledgeItem> ranked, java.util.Map<Long, Double> likeScores,
+                                                     boolean universityMentioned, int limit) {
+        if (universityMentioned) return ranked.stream().limit(limit).toList();
+        List<AdmissionsKnowledgeItem> policy = new ArrayList<>();
+        List<AdmissionsKnowledgeItem> rest = new ArrayList<>();
+        for (AdmissionsKnowledgeItem k : ranked) {
+            boolean general = isNationalPolicy(k) && likeScores.getOrDefault(k.getKnowledgeId(), 0.0) > 0;
+            (general ? policy : rest).add(k);
+        }
+        policy.addAll(rest);
+        return policy.stream().limit(limit).toList();
+    }
+
+    /**
+     * 교육부·평가원·대교협 등 국가 제도 항목(dedupKey {@code official:R…} 등). 대학별 2028 시행계획 요약({@code official:U…})은
+     * 같은 접두어를 쓰지만 대학 자료라 제외한다(2026-12-02 "5등급제는 고1만 적용되나요?"에서 대학별 5등급 반영 방법이 제도 항목을 밀어냄).
+     */
+    static boolean isNationalPolicy(AdmissionsKnowledgeItem k) {
+        String key = k.getDedupKey();
+        return key != null && key.startsWith(AdmissionsDataLoader.OFFICIAL_KNOWLEDGE_PREFIX)
+                && !key.startsWith(AdmissionsDataLoader.OFFICIAL_KNOWLEDGE_PREFIX + "U");
     }
 
     private static final java.util.regex.Pattern FIELD_LABELS = java.util.regex.Pattern.compile(
@@ -334,11 +374,15 @@ public class AdmissionsResearchService {
         // 다른 대학 자료로 대신 답하지 않고 근거 없음이 되게 하기 위해서다.
         // 승인된 항목이 하나도 없는 대학을 말한 경우에도 다른 대학으로 대체되지 않도록 전체 대학 기준으로 판별한다.
         java.util.Set<Long> mentioned = mentionedUniversityIds(questionText);
+        java.util.List<String> mentionedNames = mentionedUniversityNames(questionText);
         return approved.stream()
-                .filter(k -> mentioned.isEmpty() || (k.getSource() != null && k.getSource().getUniversity() != null
-                        && mentioned.contains(k.getSource().getUniversity().getUniversityId())))
+                .filter(k -> (mentioned.isEmpty() && mentionedNames.isEmpty())
+                        || (k.getSource() != null && k.getSource().getUniversity() != null
+                        && mentioned.contains(k.getSource().getUniversity().getUniversityId()))
+                        || policyNamesUniversity(k, mentionedNames))
                 .filter(k -> AdmissionsFactSearchService.trackAllowed(questionText, k.getSource()))
                 .filter(k -> AdmissionsFactSearchService.campusAllowed(questionText, k.getSource(), k.getTitle()))
+                .filter(k -> !AdmissionsFactSearchService.branchNotAsked(questionText, k.getTitle()))
                 .toList();
     }
 
@@ -367,7 +411,7 @@ public class AdmissionsResearchService {
         }
     }
 
-    private Evidence toEvidence(AdmissionsKnowledgeItem k, int stepNo, SourceClass cls) {
+    private Evidence toEvidence(AdmissionsKnowledgeItem k, int stepNo, SourceClass cls, List<String> keywords) {
         String sourceInfo = k.getSource() != null
                 ? k.getSource().getIssuer() + " / " + k.getSource().getTitle()
                 : (k.getSourceUrl() != null ? k.getSourceUrl() : "출처 미확인");
@@ -377,7 +421,7 @@ public class AdmissionsResearchService {
                 .refId("knowledge:" + k.getKnowledgeId())
                 .refUrl(k.getSource() != null ? k.getSource().getDocumentUrl() : k.getSourceUrl())
                 .title(k.getTitle())
-                .excerpt(firstChars(k.getContent(), 400))
+                .excerpt(relevantExcerpt(k.getContent(), keywords, EXCERPT_CHARS))
                 .note(sourceInfo + (k.getYearConfirmed() ? " (2027 확정)" : " (2028 계획)"))
                 .academicYear(k.getAcademicYear())
                 .yearConfirmed(k.getYearConfirmed())
@@ -391,6 +435,47 @@ public class AdmissionsResearchService {
     }
 
     /** 질문이 가리킨 대학의 id들(정식명·줄임말·입시 문맥의 한 글자 줄임말). 자료가 등록된 대학만 대상이다. */
+    /**
+     * 대학 원문 행에 묶이지 않은 제도 항목(dedupKey {@code official:}, 출처 자료 없음) 가운데 질문한 대학 이름이 제목·태그·본문에
+     * 나오는 항목. 대학을 말한 질문은 그 대학 자료만 남기는데, 이 규칙 때문에 "서강대도 2028 권장과목이 있나요?"가
+     * "서강대·성균관대는 권장과목이 없다"는 제도 항목을 못 찾던 문제(2026-11-23) 방지. 다른 대학 자료로 대신 답하지 않도록
+     * 그 대학 이름이 나오는 제도 항목만 허용한다.
+     */
+    static boolean policyNamesUniversity(AdmissionsKnowledgeItem k, java.util.Collection<String> universityNames) {
+        if (k == null || universityNames == null || universityNames.isEmpty() || k.getSource() != null) return false;
+        if (k.getDedupKey() == null || !k.getDedupKey().startsWith(AdmissionsDataLoader.OFFICIAL_KNOWLEDGE_PREFIX)) return false;
+        String text = (k.getTitle() == null ? "" : k.getTitle()) + " " + (k.getTags() == null ? "" : k.getTags())
+                + " " + (k.getContent() == null ? "" : k.getContent());
+        return universityNames.stream().anyMatch(n -> AdmissionsQueryParser.mentionsUniversity(text, n));
+    }
+
+    private java.util.List<String> mentionedUniversityNames(String questionText) {
+        if (questionText == null) return java.util.List.of();
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (AdmissionsOfficialMaterial m : materialRepository.findAll()) {
+            var univ = m.getUniversity();
+            if (univ != null && AdmissionsQueryParser.mentionsUniversity(questionText, univ.getName())) out.add(univ.getName());
+        }
+        out.addAll(summaryUniversitiesMentioned(questionText,
+                knowledgeRepository.findUniversitySummaryTitles(AdmissionsKnowledgeItem.KnowledgeStatus.ACTIVE)));
+        return new java.util.ArrayList<>(out);
+    }
+
+    /**
+     * 질문이 가리킨, 대학별 2028 요약(dedupKey "official:U…")만 있는 대학의 정식명. 원문 자료(material)가 없는 대학은
+     * 대학 id로 거를 수 없어 "서울교대 수능최저"가 79개 대학 수능최저 요약 사이에 묻히던 문제(2026-12-04) — 이 이름으로
+     * 그 대학 요약만 남긴다. 줄임말("서울교대")은 {@link AdmissionsQueryParser#mentionsUniversity}의 별칭으로 맞춘다.
+     */
+    static java.util.List<String> summaryUniversitiesMentioned(String questionText, java.util.Collection<String> summaryTitles) {
+        if (questionText == null || summaryTitles == null) return java.util.List.of();
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (String title : summaryTitles) {
+            String name = AdmissionsFactSearchService.summaryUniversityName(title);
+            if (name != null && AdmissionsQueryParser.mentionsUniversity(questionText, name)) out.add(name);
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
     private java.util.Set<Long> mentionedUniversityIds(String questionText) {
         java.util.Set<Long> out = new java.util.HashSet<>();
         if (questionText == null) return out;
@@ -429,11 +514,34 @@ public class AdmissionsResearchService {
         };
         java.util.Set<Long> mentioned = mentionedUniversityIds(questionText);
         return materialRepository.findAll(spec).stream()
-                .filter(m -> mentioned.isEmpty()
-                        || (m.getUniversity() != null && mentioned.contains(m.getUniversity().getUniversityId())))
+                .filter(m -> materialAllowed(m, mentioned))
+                .filter(m -> materialCampusAllowed(questionText, m.getTitle(),
+                        m.getUniversity() == null ? null : m.getUniversity().getName()))
                 .limit(PER_STEP_LIMIT)
                 .map(AdmissionsResearchService::materialEvidence)
                 .toList();
+    }
+
+    /**
+     * 대학 원문 자료는 그 대학을 말한 질문에만 근거로 쓴다. 대학을 말하지 않은 질문에는 대학에 묶이지 않은 자료(교육부·대교협 등)만 쓴다.
+     * 원문 자료 근거는 제목·발행처뿐이라, 질문의 "2028" 같은 낱말이 제목에 걸리면 상관없는 대학 원문이 붙었다
+     * (2026-12-03 "2028 수능 국어 1등급 원점수 컷" 질문에 "2028학년도 연세대학교 … 시행계획"이 근거로 붙음).
+     * 자료와 거기에 딸린 전형 항목은 그대로 두고 검색 조건만 바꾼다.
+     */
+    static boolean materialAllowed(AdmissionsOfficialMaterial m, java.util.Set<Long> mentionedUniversityIds) {
+        if (mentionedUniversityIds == null || mentionedUniversityIds.isEmpty()) return m.getUniversity() == null;
+        return m.getUniversity() != null && mentionedUniversityIds.contains(m.getUniversity().getUniversityId());
+    }
+
+    /**
+     * 원문 자료도 지식 항목과 같은 캠퍼스 규칙을 쓴다. "연세대 원주 의예과"에 "2028학년도 연세대학교 서울캠퍼스 입학전형
+     * 시행계획"이 근거로 붙던 문제(2026-12-04): 질문이 분교를 말하면 그 분교 표기가 있는 자료만, 캠퍼스를 말하지 않으면
+     * 분교 표기 자료는 뺀다(본교가 기본).
+     */
+    static boolean materialCampusAllowed(String questionText, String title, String universityName) {
+        String label = (universityName == null ? "" : universityName) + " " + (title == null ? "" : title);
+        return AdmissionsFactSearchService.campusAllowed(questionText, null, label)
+                && !AdmissionsFactSearchService.branchNotAsked(questionText, label);
     }
 
     /** 제목·발행처만 있는 공식자료 근거. 사설 미러본은 공식 자료로 표시하지 않는다. */
@@ -519,7 +627,7 @@ public class AdmissionsResearchService {
                         .refId("youtube:" + k.getKnowledgeId())
                         .refUrl(k.getSourceUrl())
                         .title("[유튜브 해석 · " + k.getAcademicYear() + "학년도 대상] " + k.getTitle())
-                        .excerpt(firstChars(k.getContent(), 400))
+                        .excerpt(relevantExcerpt(k.getContent(), keywords, EXCERPT_CHARS))
                         .note("유튜브 영상 분석 — 공식 자료가 아닌 전문가 해석")
                         .academicYear(k.getAcademicYear())
                         .yearConfirmed(false)
@@ -597,6 +705,43 @@ public class AdmissionsResearchService {
             if (text.contains(kw)) hits++;
         }
         return hits;
+    }
+
+    static final int EXCERPT_CHARS = 400;
+    private static final java.util.regex.Pattern SENTENCE_END = java.util.regex.Pattern.compile("(?<=다\\.|요\\.|\\)\\.|[!?])\\s+");
+
+    /**
+     * 본문 앞에서 n자를 자르는 대신, 첫 문장(누가·언제 발표했는지, 유튜브는 라벨·채널)을 두고 질문 키워드가 많이 든 문장을 채운다.
+     * 고른 문장은 본문 순서대로 잇고, 건너뛴 자리는 "…"로 표시한다. 본문이 n자 이하이면 그대로 둔다.
+     * (2026-12-02 "권장과목을 안 들으면 지원을 못 하나요?"의 정답 문장이 앞 400자 밖이라 잘리던 문제)
+     */
+    static String relevantExcerpt(String content, List<String> keywords, int n) {
+        if (content == null || content.length() <= n) return content;
+        String[] sentences = SENTENCE_END.split(content.strip());
+        if (sentences.length < 2 || keywords == null || keywords.isEmpty()) return firstChars(content, n);
+        Integer[] order = new Integer[sentences.length - 1];
+        for (int i = 0; i < order.length; i++) order[i] = i + 1;
+        java.util.Arrays.sort(order, Comparator.comparingInt((Integer i) -> -keywordHits(keywords, sentences[i])).thenComparingInt(i -> i));
+        java.util.TreeSet<Integer> keep = new java.util.TreeSet<>(List.of(0));
+        int used = sentences[0].length();
+        for (Integer i : order) {
+            if (keywordHits(keywords, sentences[i]) == 0) break;
+            if (used + 1 + sentences[i].length() > n) continue;
+            keep.add(i);
+            used += 1 + sentences[i].length();
+        }
+        for (int i = 1; i < sentences.length && used + 1 + sentences[i].length() <= n; i++) {
+            if (keep.add(i)) used += 1 + sentences[i].length();
+        }
+        StringBuilder sb = new StringBuilder();
+        int prev = -1;
+        for (int i : keep) {
+            if (sb.length() > 0) sb.append(i == prev + 1 ? " " : " … ");
+            sb.append(sentences[i]);
+            prev = i;
+        }
+        if (prev < sentences.length - 1) sb.append(" …");
+        return sb.length() > n + 20 ? firstChars(content, n) : sb.toString();
     }
 
     static String firstChars(String s, int n) {

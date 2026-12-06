@@ -20,6 +20,12 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService.DeliveryException.class)
+    public ResponseEntity<String> handleAccountMail(
+            f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService.DeliveryException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(e.getMessage());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> handleIllegalArgument(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());

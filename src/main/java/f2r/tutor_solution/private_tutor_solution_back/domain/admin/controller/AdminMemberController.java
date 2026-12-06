@@ -38,8 +38,8 @@ public class AdminMemberController {
   }
 
   /**
-   * 임시 비밀번호 발급(이메일 없이 가입한 회원용). 비밀번호 원문은 이 응답에서 한 번만 나가며 저장·기록하지 않는다.
-   * 회원은 이 비밀번호로 로그인한 직후 새 비밀번호를 정해야 하며, 72시간이 지나면 쓸 수 없다.
+   * 가입 이메일로 임시 비밀번호를 발송한다. 기간 제한 없이 로그인 후 변경을 강제한다.
+   * 원문을 응답하지 않으며, 이메일 누락·발송 실패면 기존 비밀번호를 유지한다.
    */
   @PostMapping("/api/admin/members/{userId}/temporary-password")
   public ResponseEntity<AdminIssueResult> issueTemporaryPassword(

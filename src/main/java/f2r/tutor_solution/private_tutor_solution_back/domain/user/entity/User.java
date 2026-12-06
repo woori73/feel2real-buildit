@@ -43,9 +43,16 @@ public class User extends BaseEntity {
   @Column(name = "password_change_required", nullable = false)
   private boolean passwordChangeRequired;
 
-  /** 임시 비밀번호 유효기간(서버 기본 시간대). 임시 비밀번호 상태가 아니면 null. */
+  /** 이전 임시 비밀번호 만료값(서버 기본 시간대). V1148 이후 기간 제한 없이 null. */
   @Column(name = "temp_password_expires_at")
   private java.time.LocalDateTime tempPasswordExpiresAt;
+
+  /** 코디 문제제작 결과를 검수 통과 뒤 묻지 않고 내신 Wiki에 저장(V1156, 기본 켜짐). */
+  @Column(name = "codi_wiki_auto_save", nullable = false)
+  private boolean codiWikiAutoSave = true;
+
+  @Column(name = "codi_student_invite")
+  private Boolean codiStudentInvite;
 
   @Builder
   public User(String loginId, String password, String name, String nickname, String email, String phone, Role role) {
@@ -75,6 +82,18 @@ public class User extends BaseEntity {
   /** 임시 비밀번호 상태인데 유효기간이 지났으면 true. */
   public boolean isTemporaryPasswordExpired(java.time.LocalDateTime now) {
     return passwordChangeRequired && tempPasswordExpiresAt != null && !now.isBefore(tempPasswordExpiresAt);
+  }
+
+  public boolean isCodiStudentInviteEnabled() {
+    return !Boolean.FALSE.equals(codiStudentInvite);
+  }
+
+  public void updateCodiStudentInvite(boolean enabled) {
+    this.codiStudentInvite = enabled;
+  }
+
+  public void updateCodiWikiAutoSave(boolean enabled) {
+    this.codiWikiAutoSave = enabled;
   }
 
   public void updateLoginId(String loginId) {

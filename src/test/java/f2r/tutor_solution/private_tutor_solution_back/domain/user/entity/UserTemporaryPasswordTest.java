@@ -68,4 +68,14 @@ class UserTemporaryPasswordTest {
     assertThat(u.isPasswordChangeRequired()).isFalse();
     assertThat(u.getTempPasswordExpiresAt()).isNull();
   }
+  @Test
+  void givenNoExpiry_whenManyYearsPass_thenStillRequiresPasswordChange() {
+    // given
+    User user = user();
+    user.issueTemporaryPassword("hash", null);
+    // when / then
+    assertThat(user.isTemporaryPasswordExpired(NOW.plusYears(50))).isFalse();
+    assertThat(user.isPasswordChangeRequired()).isTrue();
+  }
+
 }

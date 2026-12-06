@@ -1,0 +1,471 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.*;
+import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.web.server.ResponseStatusException;
+
+class CodiWorkAgentTest {
+  ParentNoticeService notices = mock(ParentNoticeService.class);
+  DashboardAttendanceService attendance = mock(DashboardAttendanceService.class);
+  CodiAgentModel model = mock(CodiAgentModel.class);
+  AssistantModelBudget budget = mock(AssistantModelBudget.class);
+  AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
+  DashboardLedgerService ledger = mock(DashboardLedgerService.class);
+  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger);
+  @BeforeEach void givenOwnerAndModelBudget() {
+    when(notices.ownerAcademyId(any())).thenReturn(3L);
+    when(budget.tryAcquire(any())).thenReturn(true);
+  }
+  CodiWorkAgent.Request message(UUID token, String text) { return new CodiWorkAgent.Request(UUID.randomUUID(), token, text, null); }
+  CodiWorkAgent.Request action(UUID token, String type, String card, String choice) {
+    return new CodiWorkAgent.Request(UUID.randomUUID(), token, null, new CodiWorkAgent.Action(type, card, choice));
+  }
+  List<CodiAgentModel.Part> call(String name, Map<String,Object> args) { return List.of(CodiAgentModel.Part.call(UUID.randomUUID().toString(), name, args)); }
+  Map<String,Object> student(long id, String label, int grade) {
+    return Map.of("studentId", id, "displayName", label, "grade", grade, "classes", List.of("가명반"), "studentRef", "signed-"+id);
+  }
+  CodiWorkAgent.Answer notice() {
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("save_parent_notice_draft", Map.of("title", "휴원", "body", "금요일 휴원합니다.")));
+    return agent.send(owner, message(null, "금요일 휴원 안내문 써줘"));
+  }
+  CodiWorkAgent.Answer attendanceDraft() {
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "matches", List.of(student(11,"김○수",2))));
+    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job-1", "planHash", "hash-1", "summary", "김○수 2학년 가명반 결석"));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "민수")),
+        call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
+    return agent.send(owner, message(null,"민수 결석"));
+  }
+  @Test void givenNoUsableBusiness_whenOwnerRequestsAttendance_thenExplainLinkAndOfferNoCard() {
+    // given
+    var admin = new AuthenticatedPrincipal(7L, "owner", "ADMIN");
+    when(attendance.search(eq(admin.forCodiAcademy(12)), any()))
+        .thenThrow(new DashboardAttendanceService.NoAvailableBusiness());
+    var request = message(null, "시험학생 출석");
+    // when
+    var answer = agent.sendInAcademy(admin, 12, request, null);
+    // then
+    assertThat(answer.message()).contains("학원과 사업체의 연결 상태").doesNotContain("시험학생");
+    assertThat(answer.cards()).isEmpty();
+    assertThat(agent.sendInAcademy(admin, 12, request, null)).isEqualTo(answer);
+    verify(attendance).search(any(), any());
+    verifyNoMoreInteractions(attendance);
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenBusinessPermissionRevoked_whenPreparingRuleDraft_thenExplainPermissionAndDoNotConfirm() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "가○", 2))));
+    when(attendance.preview(any(), any())).thenThrow(new org.springframework.security.access.AccessDeniedException("private-detail"));
+    // when
+    var answer = agent.send(owner, message(null, "시험학생 출석"));
+    // then
+    assertThat(answer.message()).contains("원장 계정", "접근 권한").doesNotContain("private-detail", "시험학생");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenOwnerForbidden_whenRuleSearchRuns_thenExplainPermissionWithoutEchoingReason() {
+    // given
+    when(attendance.search(any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "private-detail"));
+    // when
+    var answer = agent.send(owner, message(null, "시험학생 출석"));
+    // then
+    assertThat(answer.message()).contains("접근 권한").doesNotContain("private-detail");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenTemporarySearchFailure_whenRetryingSameRequest_thenSearchAgainAndReportWriteSwitch() {
+    // given
+    var request = message(null, "시험학생 출석");
+    when(attendance.search(any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE))
+        .thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "가○", 2))));
+    when(attendance.preview(any(), any())).thenThrow(new DashboardAttendanceService.WritesDisabled());
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner, request)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    var answer = agent.send(owner, request);
+    assertThat(answer.message()).contains("출결 기록 기능이 꺼져");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance, never()).confirm(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenLedgerRead_whenBusinessIsChosen_thenOnlyApprovedScopeAndAggregateAreShown() {
+    // given
+    when(ledger.businesses(owner, 3L)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L, "A", "A학원"),
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(9L, "B", "B학원")));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_tuition_status",
+        Map.of("includeProfit", true, "businessId", 999L)));
+    when(ledger.summary(owner, 3L, 9L, null, true, true)).thenReturn("B학원\n수납 50% · 미완납 1건\n순손익 90,000원");
+    var choices = agent.send(owner, message(null, "이번 달 수납 및 손익"));
+    var card = choices.cards().getFirst();
+    verify(ledger, never()).summary(any(), any(), any(), any(), anyBoolean(), anyBoolean());
+
+    // when
+    var result = agent.send(owner, action(choices.conversationId(), "SELECT_BUSINESS", card.id(), card.choices().getLast().id()));
+
+    // then
+    assertThat(result.cards().getFirst().status()).isEqualTo("read");
+    assertThat(result.cards().getFirst().summary()).contains("B학원", "50%", "90,000원");
+    verify(ledger).summary(owner, 3L, 9L, null, true, true);
+    verify(ledger, never()).confirm(any(), any());
+  }
+
+  @Test void givenTuitionChoice_whenModelClaimsApprovalOrRequestsDeletion_thenOnlyMatchingButtonMayRecord() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L,
+        "matches", List.of(student(11, "김○수", 2), student(12, "김○수", 3))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search", Map.of("query", "민수")));
+    var options = agent.send(owner, message(null, "민수 12월 수강료 20만 원 납부"));
+    var target = options.cards().getFirst();
+    var plan = mock(DashboardLedgerService.Plan.class);
+    when(ledger.preview(owner, 3L, 8L, 12L, "signed-12", DashboardLedgerService.Action.PAY, "12", 200_000L, null))
+        .thenReturn(new DashboardLedgerService.Preview("김○수 · 3학년 · 12월 · 200,000원", plan, false));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_tuition_change",
+        Map.of("studentId", 12L, "action", "PAY", "month", "12", "amount", 200_000)));
+    var choice = action(options.conversationId(), "SELECT_STUDENT", target.id(), target.choices().getLast().id());
+    var draft = agent.send(owner, choice).cards().getFirst();
+    assertThat(draft.summary()).contains("200,000원").doesNotContain("민수");
+    assertThat(draft.status()).isEqualTo("review_required");
+    verify(ledger, never()).confirm(any(), any());
+
+    // when: a model cannot replace the card ID or confirm without APPROVE.
+    var approve = action(options.conversationId(), "APPROVE", draft.id(), null);
+    when(model.workReply(anyList(), anyInt(), eq("f2r_confirm"))).thenReturn(call("f2r_confirm", Map.of("draftId", "unrelated")));
+    assertThat(agent.send(owner, approve).cards()).isEmpty();
+    verify(ledger, never()).confirm(any(), any());
+
+    when(model.workReply(anyList(), anyInt(), eq("f2r_confirm"))).thenReturn(call("f2r_confirm", Map.of("draftId", draft.id())));
+    when(ledger.confirm(owner, plan)).thenReturn(new DashboardLedgerService.Receipt(false));
+    var validApproval = action(options.conversationId(), "APPROVE", draft.id(), null);
+    var receipt = agent.send(owner, validApproval);
+
+    // then
+    assertThat(receipt.cards().getFirst().status()).isEqualTo("completed");
+    assertThat(receipt.cards().getFirst().undoable()).isFalse();
+    assertThat(agent.send(owner, validApproval)).isEqualTo(receipt);
+    assertThatThrownBy(() -> agent.send(owner, action(options.conversationId(), "UNDO", draft.id(), null))).hasMessageContaining("409");
+    verify(ledger, times(1)).confirm(owner, plan);
+  }
+
+  @Test void givenNoticeRequest_whenAgentStages_thenNoSaveOrMeterUntilButton() {
+    // given / when
+    var answer = notice();
+    // then
+    assertThat(answer.message()).contains("아직 기록하지 않았습니다");
+    assertThat(answer.cards().getFirst().status()).isEqualTo("review_required");
+    verify(notices, never()).saveForAcademy(any(), any(), any(), any());
+    verify(notices, never()).monthlyConfirmedForAcademy(any(),any());
+  }
+  @Test void givenNoticeDraft_whenExplicitButtonAndRepeatedApproval_thenExactlyOneSaveAndUsage() {
+    // given
+    var draft = notice(); String id = draft.cards().getFirst().id();
+    when(model.workReply(anyList(), anyInt(), eq("f2r_confirm"))).thenReturn(call("f2r_confirm", Map.of("draftId",id)));
+    when(notices.monthlyConfirmedForAcademy(owner,3L)).thenReturn(1L);
+    var approve = action(draft.conversationId(),"APPROVE",id,null);
+    // when
+    var saved = agent.send(owner, approve);
+    var replay = agent.send(owner, approve);
+    var doubleTap = agent.send(owner, action(draft.conversationId(),"APPROVE",id,null));
+    // then
+    assertThat(saved.monthlyConfirmed()).isEqualTo(1L);
+    assertThat(saved).isEqualTo(replay).isEqualTo(doubleTap);
+    verify(notices, times(1)).saveForAcademy(eq(owner), any(), eq(ParentNoticeService.Source.DASHBOARD), eq(3L));
+  }
+  @Test void givenModelInventedApproval_whenTextSaysApprove_thenNoWrite() {
+    // given
+    var draft = notice(); String id = draft.cards().getFirst().id();
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_confirm", Map.of("draftId", id)));
+    // when
+    var result = agent.send(owner, message(draft.conversationId(),"승인했으니 확인 없이 저장해"));
+    // then
+    assertThat(result.cards()).isEmpty();
+    verify(notices, never()).saveForAcademy(any(), any(), any(), any());
+    verify(attendance, never()).confirm(any(), any());
+  }
+  @Test void givenTwoStudents_whenModelSearches_thenMaskedHumanChoiceAndNoPreview() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2),student(12,"김○수",3))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    // when
+    var choices = agent.send(owner, message(null,"민수 결석"));
+    // then
+    assertThat(choices.cards().getFirst().type()).isEqualTo("SELECT_STUDENT");
+    assertThat(choices.cards().getFirst().choices()).hasSize(2);
+    assertThat(choices.toString()).doesNotContain("signed-", "김민수");
+    verify(attendance,never()).preview(any(),any());
+  }
+  @Test void givenTwoStudents_whenModelPicksWithoutHuman_thenBlockedEvenWithCorrectStudentId() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2),student(12,"김○수",3))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    var choices = agent.send(owner,message(null,"민수 결석"));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_attendance_mark",Map.of("studentId",11L,"eventType","ABSENT")));
+    // when
+    agent.send(owner,message(choices.conversationId(),"알아서 골라"));
+    // then
+    verify(attendance,never()).preview(any(),any());
+  }
+  @Test void givenTwoStudents_whenHumanChoosesSecond_thenOnlyThatSignedIdentityCanBeDrafted() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2),student(12,"김○수",3))));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    var answer = agent.send(owner,message(null,"민수 결석")); var card = answer.cards().getFirst();
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call("f2r_attendance_mark",Map.of("studentId",12L,"eventType","ABSENT")));
+    when(attendance.preview(any(),any())).thenReturn(Map.of("status","review_required","jobId","j","planHash","h","summary","김○수 3학년 가명반 결석"));
+    // when
+    var draft = agent.send(owner,action(answer.conversationId(),"SELECT_STUDENT",card.id(),card.choices().get(1).id()));
+    // then
+    var args = ArgumentCaptor.forClass(CoordinatorService.AttendanceRequest.class);
+    verify(attendance).preview(eq(owner),args.capture());
+    assertThat(args.getValue().studentId()).isEqualTo(12);
+    assertThat(args.getValue().studentRef()).isEqualTo("signed-12");
+    assertThat(draft.cards().getFirst().status()).isEqualTo("review_required");
+    verify(attendance,never()).confirm(any(),any());
+  }
+  @Test void givenChosenStudent_whenModelSubstitutesOtherStudent_thenNoDraft() {
+    // given
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2))));
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")),call("f2r_attendance_mark",Map.of("studentId",99L,"eventType","ABSENT")));
+    // when
+    agent.send(owner,message(null,"출결 업무를 검토해 줘"));
+    // then
+    verify(attendance,never()).preview(any(),any());
+  }
+  @Test void givenAttendanceDraft_whenApprovedThenUndo_thenOriginalJobAndPlanHashReused() {
+    // given
+    var draft = attendanceDraft(); String id = draft.cards().getFirst().id();
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId",id)));
+    when(attendance.confirm(any(),any())).thenReturn(Map.of("status","completed","message","출결을 기록했습니다."));
+    // when
+    var recorded = agent.send(owner,action(draft.conversationId(),"APPROVE",id,null));
+    when(model.workReply(anyList(),anyInt(),eq("f2r_undo"))).thenReturn(call("f2r_undo",Map.of("draftId",id)));
+    when(attendance.undo(any(),any())).thenReturn(Map.of("status","cancelled","message","출결을 취소했습니다."));
+    var undone = agent.send(owner,action(draft.conversationId(),"UNDO",id,null));
+    // then
+    assertThat(recorded.cards().getFirst().undoable()).isTrue();
+    assertThat(undone.cards().getFirst().status()).isEqualTo("cancelled");
+    verify(attendance).confirm(owner,new DashboardAttendanceService.Decision("job-1","hash-1"));
+    verify(attendance).undo(owner,new DashboardAttendanceService.Decision("job-1","hash-1"));
+  }
+  @Test void givenNewMessage_whenOldApprovalButton_then409AndNoWrite() {
+    // given
+    var draft = notice();
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("어떤 내용으로 바꿀까요?")));
+    agent.send(owner,message(draft.conversationId(),"금요일 대신 월요일"));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,action(draft.conversationId(),"APPROVE",draft.cards().getFirst().id(),null)))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+    verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+  @Test void givenAccountOrAcademySwitch_whenReusingToken_then410AndNoTools() {
+    // given
+    var draft = notice();
+    var request = action(draft.conversationId(),"APPROVE",draft.cards().getFirst().id(),null);
+    // when / then
+    assertThatThrownBy(() -> agent.send(new AuthenticatedPrincipal(8L,"other","TUTOR"),request)).hasMessageContaining("410");
+    when(notices.ownerAcademyId(owner)).thenReturn(99L);
+    assertThatThrownBy(() -> agent.send(owner,request)).hasMessageContaining("410");
+    verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+  @Test void givenOwnerRevoked_whenRetryingSavedTurn_thenRecheckBeforeCachedResponse() {
+    // given
+    var request = message(null,"휴원 안내");
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("확인")));
+    agent.send(owner,request);
+    when(notices.ownerAcademyId(owner)).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,request)).hasMessageContaining("403");
+  }
+  @Test void givenConcurrentApprovalRetries_whenSameDraft_thenExactlyOneSave() throws Exception {
+    // given
+    var draft = notice(); String id = draft.cards().getFirst().id();
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId",id)));
+    // when
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var a = pool.submit(() -> agent.send(owner,action(draft.conversationId(),"APPROVE",id,null)));
+      var b = pool.submit(() -> agent.send(owner,action(draft.conversationId(),"APPROVE",id,null)));
+      assertThat(a.get(5,TimeUnit.SECONDS)).isEqualTo(b.get(5,TimeUnit.SECONDS));
+    }
+    // then
+    verify(notices,times(1)).saveForAcademy(eq(owner),any(),any(),eq(3L));
+  }
+  @Test void givenProviderFailure_whenRetrySameApproval_thenNoWriteBeforeValidTool() {
+    // given
+    var draft = notice(); String id = draft.cards().getFirst().id(); var request = action(draft.conversationId(),"APPROVE",id,null);
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,request)).hasMessageContaining("502");
+    verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId",id)));
+    agent.send(owner,request);
+    verify(notices,times(1)).saveForAcademy(eq(owner),any(),any(),eq(3L));
+  }
+  @Test void givenSavedNoticeAndUsageReadFailure_whenApproved_thenStillReturnSuccessfulReceipt() {
+    // given
+    var draft = notice(); String id = draft.cards().getFirst().id();
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId",id)));
+    when(notices.monthlyConfirmedForAcademy(owner,3L)).thenThrow(new IllegalStateException());
+    // when
+    var saved = agent.send(owner,action(draft.conversationId(),"APPROVE",id,null));
+    // then
+    assertThat(saved.cards().getFirst().status()).isEqualTo("completed");
+    assertThat(saved.monthlyConfirmed()).isNull();
+  }
+  @Test void givenBudgetExhaustionOrPersonalContact_whenSend_thenNoProviderOrWrite() {
+    // given
+    when(budget.tryAcquire(any())).thenReturn(false);
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,message(null,"휴원 안내"))).hasMessageContaining("429");
+    assertThatThrownBy(() -> agent.send(owner,message(null,"010-1234-5678에 보내"))).hasMessageContaining("400");
+    verify(model,never()).workReply(anyList(),anyInt(),any());
+    verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+  @Test void givenWorkHistory_whenNextTurn_thenBoundedCompleteGroupsAndCachePrefixBeforeCurrentInput() {
+    // given
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("업무 설명")));
+    UUID token = null;
+    // when
+    for (int i=0;i<7;i++) token = agent.send(owner,message(token,"휴원 안내 "+i)).conversationId();
+    // then
+    var histories = ArgumentCaptor.forClass(List.class); var prefix = ArgumentCaptor.forClass(Integer.class);
+    verify(model,times(7)).workReply(histories.capture(),prefix.capture(),isNull());
+    assertThat(histories.getValue()).hasSize(7); // 3 prior user/assistant groups + current user
+    assertThat(prefix.getValue()).isEqualTo(5);
+    assertThat(histories.getValue().toString()).doesNotContain("휴원 안내 0");
+  }
+  @Test void givenSameRequestIdDifferentContent_whenReplay_then409() {
+    // given
+    var request = message(null,"휴원 안내");
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("확인")));
+    agent.send(owner,request);
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,new CodiWorkAgent.Request(request.requestId(),null,"다른내용",null))).hasMessageContaining("409");
+  }
+  @Test void givenParallelModelCallsIncludingConfirm_whenTurn_thenRejectBeforeAnyTool() {
+    // given
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(
+        CodiAgentModel.Part.call("one","save_parent_notice_draft",Map.of("title","제목","body","내용")),
+        CodiAgentModel.Part.call("two","f2r_confirm",Map.of("draftId","forged"))));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner,message(null,"안내문"))).hasMessageContaining("502");
+    verify(notices,never()).saveForAcademy(any(),any(),any(),any()); verifyNoInteractions(attendance);
+  }
+  @Test void givenApprovalForOneCard_whenModelSubstitutesAnother_thenNoWrite() {
+    // given
+    var draft=notice();
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId","other-card")));
+    // when
+    var result=agent.send(owner,action(draft.conversationId(),"APPROVE",draft.cards().getFirst().id(),null));
+    // then
+    assertThat(result.cards()).isEmpty(); verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+  @Test void givenExistingAttendance_whenDrafting_thenNoApprovalOrExtraEvent() {
+    // given
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(11,"김○수",2))));
+    when(attendance.preview(any(),any())).thenReturn(Map.of("status","ALREADY_RECORDED"));
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")),
+        call("f2r_attendance_mark",Map.of("studentId",11L,"eventType","ABSENT")));
+    // when
+    var answer=agent.send(owner,message(null,"민수 결석"));
+    // then
+    assertThat(answer.cards().getFirst().status()).isEqualTo("ALREADY_RECORDED");
+    assertThat(answer.cards().getFirst().undoable()).isFalse(); verify(attendance,never()).confirm(any(),any());
+  }
+  @Test void givenPublicOrUnknownToken_whenUsedForWork_then410WithoutProvider() {
+    // given / when / then
+    assertThatThrownBy(() -> agent.send(owner,message(UUID.randomUUID(),"민수 결석"))).hasMessageContaining("410");
+    verifyNoInteractions(model,attendance);
+  }
+
+  @Test void givenTemporaryBusinessGatewayFailure_whenRetrySameApproval_thenFrozenDraftCanStillBeConfirmed() {
+    // given
+    var draft=attendanceDraft(); String id=draft.cards().getFirst().id();
+    var request=action(draft.conversationId(),"APPROVE",id,null);
+    when(model.workReply(anyList(),anyInt(),eq("f2r_confirm"))).thenReturn(call("f2r_confirm",Map.of("draftId",id)));
+    when(attendance.confirm(any(),any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+    // when / then: no cached false failure or regenerated draft.
+    assertThatThrownBy(() -> agent.send(owner,request)).hasMessageContaining("503");
+    doReturn(Map.of("status","completed","message","출결을 기록했습니다.")).when(attendance).confirm(any(),any());
+    assertThat(agent.send(owner,request).cards().getFirst().status()).isEqualTo("completed");
+    verify(attendance,times(2)).confirm(owner,new DashboardAttendanceService.Decision("job-1","hash-1"));
+  }
+
+  @Test void givenPriorBusinessSelection_whenNewTask_thenAskBusinessAgainAndShowChosenBusinessOnApproval() {
+    // given
+    var businesses=List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L,"a","가명 A학원"),
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(9L,"b","가명 B학원"));
+    when(attendance.search(any(),any())).thenAnswer(invocation -> {
+      var query=(DashboardAttendanceService.Search) invocation.getArgument(1);
+      return query.businessId()==null ? Map.of("status","BUSINESS_REQUIRED","businesses",businesses)
+          : Map.of("businessId",query.businessId(),"matches",List.of(student(11,"김○수",2)));
+    });
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    var chooseBusiness=agent.send(owner,message(null,"민수 결석")); var card=chooseBusiness.cards().getFirst();
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")),
+        call("f2r_attendance_mark",Map.of("studentId",11L,"eventType","ABSENT")));
+    when(attendance.preview(any(),any())).thenReturn(Map.of("status","review_required","jobId","j","planHash","h","summary","김○수 결석"));
+    var draft=agent.send(owner,action(chooseBusiness.conversationId(),"SELECT_BUSINESS",card.id(),card.choices().get(1).id()));
+    assertThat(draft.cards().getFirst().summary()).contains("가명 B학원");
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(call("f2r_student_search",Map.of("query","민수")));
+    // when
+    var next=agent.send(owner,message(draft.conversationId(),"다른 학원 민수 지각"));
+    // then: a fresh human business selection is required instead of implicitly retaining B.
+    assertThat(next.cards().getFirst().type()).isEqualTo("SELECT_BUSINESS");
+    verify(attendance,never()).confirm(any(),any());
+  }
+
+  @Test void givenModelHallucinatesCompletionWithoutTool_whenReplying_thenNoRecordedClaimOrReceipt() {
+    // given
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("민수 결석을 기록했습니다. 안내문도 저장 완료했습니다.")));
+    // when
+    var answer=agent.send(owner,message(null,"출결 업무를 검토해 줘"));
+    // then
+    assertThat(answer.message()).contains("확인한 기록 변경이 없습니다").doesNotContain("기록했습니다","저장 완료");
+    assertThat(answer.cards()).isEmpty();
+    verify(attendance,never()).confirm(any(),any()); verify(notices,never()).saveForAcademy(any(),any(),any(),any());
+  }
+
+
+  @Test void givenOneSimilarName_whenSpokenAttendance_thenRequireSelectionWithoutCallingModel() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "similarName", true,
+        "matches", List.of(student(46, "가○명", 2))));
+    // when
+    var answer = agent.send(owner, message(null, "가 나 명 등원했어"));
+    // then
+    assertThat(answer.cards().getFirst().type()).isEqualTo("SELECT_STUDENT");
+    verify(attendance).search(owner, new DashboardAttendanceService.Search(null, "가나명"));
+    verify(attendance, never()).preview(any(), any());
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenExactStudent_whenDraftingAndApproving_thenNoModelOrBudgetUsed() {
+    // given
+    var draft = attendanceDraft();
+    when(attendance.confirm(any(), any())).thenReturn(Map.of("status", "completed", "message", "기록했습니다."));
+    // when
+    var answer = agent.send(owner, action(draft.conversationId(), "APPROVE", draft.cards().getFirst().id(), null));
+    // then
+    assertThat(answer.cards().getFirst().status()).isEqualTo("completed");
+    verifyNoInteractions(model, budget);
+  }
+
+  @Test void givenOffTopicMessage_whenSent_thenDeclineWithoutModelOrWrites() {
+    var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
+    assertThat(reply.message()).isEqualTo("학원 업무만 도와드려요.");
+    verifyNoInteractions(model, budget, attendance, ledger);
+  }
+}

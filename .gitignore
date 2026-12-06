@@ -45,7 +45,9 @@ out/
 #application-prd.yaml
 
 ### Claude ###
-.claude/
+.claude/*
+# 프로젝트 공용 설정(ElevenLabs 영상 생성 차단 등)은 커밋한다. settings.local.json 등 나머지는 계속 무시.
+!.claude/settings.json
 
 ### OS metadata ###
 .DS_Store

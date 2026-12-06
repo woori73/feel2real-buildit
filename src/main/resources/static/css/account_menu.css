@@ -49,6 +49,8 @@
 .login-modal-close { position: absolute; top: 14px; right: 16px; border: 0; background: transparent; font-size: 26px; cursor: pointer; color: #64748b; }
 .login-modal-card label { display: grid; gap: 7px; margin-bottom: 14px; color: #334155; font-size: 13px; font-weight: 800; }
 .login-modal-card input { min-height: 44px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 12px; font-size: 15px; }
+.login-modal-card label.login-modal-remember { display: flex; align-items: center; gap: 8px; margin: -2px 0 14px; font-weight: 700; cursor: pointer; }
+.login-modal-card .login-modal-remember input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: #2643c4; cursor: pointer; }
 .login-modal-message { margin: 0 0 12px; font-size: 13px; color: #334155; }
 .login-modal-message.is-error { color: #b42318; }
 .login-modal-reset { display: inline-flex; margin: -4px 0 14px; color: #64748b; font-size: 13px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
@@ -56,13 +58,24 @@
 .login-modal-submit { width: 100%; min-height: 46px; border: 0; border-radius: 14px; background: #2643c4; color: #fff; font-weight: 900; cursor: pointer; }
 .login-modal-submit:disabled { opacity: .6; cursor: wait; }
 .login-modal-signup { margin-top: 12px; min-height: 42px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #2643c4; font-weight: 900; text-decoration: none; background: #eef2ff; }
-.login-modal-social { margin-top: 20px; }
+.login-modal-social { margin: 16px 0 20px; }
+.login-modal-social details { margin: 6px 0 12px; }
+.login-modal-social summary { cursor: pointer; }
 .login-modal-divider {
   display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: #94a3b8; font-size: 12px; font-weight: 800;
 }
 .login-modal-divider::before, .login-modal-divider::after {
   content: ""; flex: 1; height: 1px; background: #e2e8f0;
 }
+.login-modal-google {
+  display: flex; justify-content: center; align-items: center; box-sizing: border-box;
+  width: 100%; min-height: 46px; margin: 0 0 8px; padding: .5rem .8rem;
+  border: 1px solid #747775; border-radius: 14px; background: #fff; color: #1f1f1f;
+  font: inherit; font-weight: 700; text-decoration: none;
+}
+.login-modal-google:not(:disabled):hover { background: #f2f6fc; cursor: pointer; }
+.login-modal-google:focus-visible { outline: 3px solid #21557c; outline-offset: 2px; }
+.login-modal-google:disabled { color: #566373; border-color: #cbd2db; background: #f5f7fa; }
 /* 네이버 로그인 버튼(네이버 브랜드 색 #03C75A, 흰색 N 로고) */
 .login-modal-naver {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px;
@@ -75,4 +88,67 @@
 @media (max-height: 640px) {
   .login-modal { align-items: flex-start; }
   .login-modal-card { max-height: none; }
+}
+.login-modal-social-note a { color: #2643c4; font-weight: 800; }
+
+.login-modal-kakao {
+  width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 14px;
+  background: #fee500; color: #191919; font: inherit; font-weight: 700; cursor: pointer;
+}
+.login-modal-kakao:focus-visible { outline: 3px solid #594700; outline-offset: 2px; }
+.login-modal-kakao + p { margin-bottom: 12px; }
+
+/* 코디 앱: 큰 글씨(시스템 글자 크기)에서 뒤 페이지가 화면보다 넓어지면 카드가 오른쪽으로 밀려 잘린다.
+   로그인 중에는 뒤 페이지를 숨기고 가로 넘침을 막아 카드를 화면 폭 안에 둔다. */
+html.codi-login-open, html.codi-login-open body { overflow: hidden; max-width: 100%; }
+html.codi-login-open body > :not([data-login-modal]) { display: none !important; }
+
+/* Keep credential entry within the visible viewport when the Android keyboard opens. */
+.login-modal.codi-login {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  height: 100dvh;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: #f4f6fa;
+  overscroll-behavior: contain;
+}
+.codi-login .login-modal-card {
+  flex: none;
+  width: min(380px, 100%);
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  padding: clamp(16px, 5vw, 28px);
+  border-radius: 18px;
+  overflow: visible;
+}
+.codi-login .login-modal-card h2 {
+  padding-inline-end: 44px;
+  overflow-wrap: anywhere;
+  margin: 0 0 18px;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+.codi-login .login-modal-close {
+  inset: 6px 8px auto auto;
+  width: 44px;
+  height: 44px;
+}
+.codi-login label:not(.login-modal-remember) { grid-template-columns: minmax(0, 1fr); }
+.codi-login input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-size: max(16px, 1rem);
+}
+.codi-login .login-modal-divider { display: none; }
+.codi-login-options[hidden] { display: none; }
+.codi-login-options { margin: 10px 0 0; }
+.codi-login-options > summary {
+  padding: 12px 0;
+  cursor: pointer;
+  color: #334155;
+  font-weight: 700;
 }

@@ -147,6 +147,29 @@ class EasyAttendanceServiceTest {
         "201호", capacity)).classId();
   }
 
+  @Test
+  void splitCombinedCheckInsKeepsOriginalTimeAndSkipsExistingDay() {
+    var source = student("가나", EasyStudentStatus.WITHDRAWN);
+    var first = student("가");
+    var second = student("나");
+    when(studentRepository.lockForAttendanceSplit(any())).thenReturn(List.of(source, first, second));
+    var original = service.record(BIZ, new RecordForm(null, source.getStudentId(), "CHECK_IN", "2026-10-01T14:25", "수업 2회"));
+    service.record(BIZ, new RecordForm(null, first.getStudentId(), "CHECK_IN", "2026-10-01T14:22", "개별 기록"));
+    var request = new EasyAttendanceService.SplitRequest(first.getStudentId(), second.getStudentId());
+
+    var result = service.splitCheckIns(BIZ, source.getStudentId(), request);
+
+    assertThat(result.dates()).containsExactly(LocalDate.of(2026, 10, 1));
+    assertThat(result.firstAdded()).isZero();
+    assertThat(result.secondAdded()).isOne();
+    assertThat(events.get(0).isSuperseded()).isTrue();
+    assertThat(events.get(2).getCorrectsEventId()).isEqualTo(original.eventId());
+    assertThat(events.get(2).getOccurredAt()).isEqualTo(original.occurredAt());
+    assertThat(events.get(2).getNote()).isEqualTo("수업 2회");
+    assertThat(service.splitCheckIns(BIZ, source.getStudentId(), request).dates()).isEmpty();
+    assertThat(events).hasSize(3);
+  }
+
   // ------------------------------------------------------------ 반
 
   @Test
@@ -294,6 +317,26 @@ class EasyAttendanceServiceTest {
     assertThatThrownBy(() -> service.correct(OTHER_BIZ, fixed.eventId(), new CorrectForm("ABSENT", "다른 곳", null)))
         .hasMessageContaining("다른 사업체");
     assertThat(service.studentHistory(BIZ, sid)).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("given 등원 기록 when 취소 then 새 행 없이 이전 행만 정정됨으로 남고 출결부에서 사라진다, 다시·다른 사업체 취소는 거절")
+  void cancelSupersedesWithoutNewRow() {
+    // given
+    Long classId = newClass("A반", null);
+    Long sid = student("가나").getStudentId();
+    service.assign(BIZ, classId, sid);
+    var first = service.record(BIZ, new RecordForm(classId, sid, "CHECK_IN", "2026-11-10T15:00", null));
+
+    // when
+    assertThatThrownBy(() -> service.cancel(OTHER_BIZ, first.eventId())).hasMessageContaining("다른 사업체");
+    service.cancel(BIZ, first.eventId());
+
+    // then
+    assertThat(events).hasSize(1);
+    assertThat(events.get(0).isSuperseded()).isTrue();
+    assertThat(service.sheet(BIZ, classId, LocalDate.of(2026, 11, 10)).get(0).events()).isEmpty();
+    assertThatThrownBy(() -> service.cancel(BIZ, first.eventId())).hasMessageContaining("이미 정정·취소");
   }
 
   @Test

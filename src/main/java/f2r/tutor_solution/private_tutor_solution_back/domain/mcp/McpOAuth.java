@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
@@ -41,6 +42,38 @@ public class McpOAuth {
   @Value("${app.mcp.allowed-scopes:}")
   private String allowedScopes = "";
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private CoordinatorMcpPolicy tutorPolicy =
+      new CoordinatorMcpPolicy("");
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning easyProvisioning;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService academyAccess;
+
+  public boolean coordinatorAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allows(p);
+  }
+
+  public boolean pilotAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allowsPilot(p);
+  }
+
+  public boolean noticeAllowed(AuthenticatedPrincipal p) {
+    return tutorPolicy.allowsNotice(p);
+  }
+
+  private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
+    return (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
+            || CoordinatorMcpPolicy.allowsOnboarding(p))
+        && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
+  }
+
+  public List<String> scopes(AuthenticatedPrincipal p) {
+    return scopes().stream().filter(s -> actorScopeAllowed(s, p)).toList();
+  }
+
   public boolean scopeAllowed(String scope) {
     String configured = allowedScopes == null ? "" : allowedScopes.trim();
     return configured.isEmpty() || List.of(configured.split("[\\s,]+")).contains(scope);
@@ -77,8 +110,41 @@ public class McpOAuth {
   /** 카페 31312978의 설정된 게시판에 새 글 등록. 관리자 별도 동의, 기존 글 수정·삭제 불가. */
   public static final String CAFE_WRITE = "cafe:write";
   public static final String PARENT_NOTICE_DRAFT = "parent-notice:draft";
+  /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 또는 명시적으로 허용된 시험 원장, 자기 학원만. */
+  public static final String COORD_DRAFT = "coord:draft";
+  /** 내 학원 관리(학원 원장 계정): LMS 강의 공개·수강 허용(대화 확인 후), 홈페이지 문구는 작업본에만. 자기 학원만. */
+  public static final String ACADEMY_MANAGE = "academy:manage";
 
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
+
+  /** 쓰는 동안 연결 유지: 마지막 갱신 뒤 이 기간 동안 안 쓰면 끊긴다. */
+  static final java.time.Duration IDLE_LIMIT = java.time.Duration.ofDays(30);
+  /** 보안상 처음 연결한 날부터 이 기간이 지나면 한 번 다시 연결한다. */
+  static final java.time.Duration MAX_LIFETIME = java.time.Duration.ofDays(180);
+  /** 최대 기간 만료 이만큼 전부터 도구 결과에 다시 연결 안내를 붙인다. */
+  static final java.time.Duration NOTICE_BEFORE = java.time.Duration.ofDays(7);
+
+  static Instant slidingExpiry(Instant createdAt, Instant now) {
+    Instant idle = now.plus(IDLE_LIMIT), max = createdAt.plus(MAX_LIFETIME);
+    return idle.isBefore(max) ? idle : max;
+  }
+
+  static String renewalNotice(Instant createdAt, Instant now) {
+    Instant max = createdAt.plus(MAX_LIFETIME);
+    if (!now.isBefore(max) || now.isBefore(max.minus(NOTICE_BEFORE))) return null;
+    long days = Math.max(1, (java.time.Duration.between(now, max).toHours() + 23) / 24);
+    return "[F2R 코디 연결 안내 — 사용자에게 그대로 전해 주세요] F2R 코디 연결이 "
+        + days
+        + "일 뒤 끝납니다. 보안을 위해 처음 연결한 날부터 180일마다 한 번 다시 연결합니다."
+        + " Claude 앱 설정 → 커넥터 → F2R 코디에서 「연결 해제」 후 다시 연결해 주세요.";
+  }
+
+  /** 이 연결이 곧 최대 기간에 닿으면 안내 문구, 아니면 null. */
+  public String renewalNotice(String grantId) {
+    var rows = db.queryForList("SELECT created_at FROM mcp_grants WHERE id=?", grantId);
+    if (rows.isEmpty() || !(rows.getFirst().get("created_at") instanceof Timestamp c)) return null;
+    return renewalNotice(c.toInstant(), Instant.now());
+  }
 
   public void enabled() {
     if (!enabled) throw error(503, "MCP_DISABLED");
@@ -151,6 +217,8 @@ public class McpOAuth {
     all.add(EASY_COLLECT_WRITE);
     all.add(CAFE_WRITE);
     all.add(PARENT_NOTICE_DRAFT);
+    all.add(COORD_DRAFT);
+    all.add(ACADEMY_MANAGE);
     return all;
   }
 
@@ -271,6 +339,8 @@ public class McpOAuth {
             || selected.contains(EASY_COLLECT_WRITE)
             || selected.contains(CAFE_WRITE)
             || selected.contains(PARENT_NOTICE_DRAFT)
+            || selected.contains(COORD_DRAFT)
+            || selected.contains(ACADEMY_MANAGE)
             || "ADMIN".equals(p.role())
                 && selected.stream()
                     .anyMatch(
@@ -292,13 +362,18 @@ public class McpOAuth {
             Timestamp.from(Instant.now()));
     if (rows.isEmpty()) throw error(400, "consent_expired");
     var q = json.readTree((String) rows.getFirst().get("request_json"));
-    if (selected.isEmpty() || !scopes().containsAll(selected)) throw error(400, "invalid_scope");
+    if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
     String requested = q.get("scope").asText();
     if (!requested.isBlank()
         && !new HashSet<>(List.of(requested.split(" +"))).containsAll(selected))
       throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
+    if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {
+      if (easyProvisioning != null) easyProvisioning.ensureForOwner(p.userId());
+      if (academyAccess == null || academyAccess.allowedBusinesses(p).isEmpty())
+        throw error(403, "owned_academy_business_required");
+    }
     String id = UUID.randomUUID().toString(), code = random();
     db.update(
         "INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at)"
@@ -398,6 +473,11 @@ public class McpOAuth {
           || ((Timestamp) t.get("expires_at")).toInstant().isBefore(Instant.now()))
         throw error(400, "invalid_grant");
       db.update("UPDATE mcp_tokens SET kind='USED' WHERE hash=?", t.get("hash"));
+      db.update(
+          "UPDATE mcp_grants SET expires_at=? WHERE id=?",
+          Timestamp.from(
+              slidingExpiry(((Timestamp) g.get("created_at")).toInstant(), Instant.now())),
+          grant);
     } else throw error(400, "unsupported_grant_type");
     Identity identity = identity(grant);
     String access = random();
@@ -437,6 +517,11 @@ public class McpOAuth {
         .orElseThrow(() -> error(401, "invalid_token"));
   }
 
+  Identity refreshTicketIdentity(String grantId) {
+    enabled();
+    return identity(grantId);
+  }
+
   private Identity identity(String id) {
     var g = grant(id);
     if (Boolean.TRUE.equals(g.get("revoked"))
@@ -453,6 +538,8 @@ public class McpOAuth {
             uid, u.getLoginId(), u.getRole().name(), (String) g.get("credential_stamp")),
         List.of(((String) g.get("scopes")).split(" +")).stream()
             .filter(this::scopeAllowed)
+            .filter(s -> actorScopeAllowed(s,
+                new AuthenticatedPrincipal(uid, u.getLoginId(), u.getRole().name())))
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }
 
@@ -475,6 +562,33 @@ public class McpOAuth {
         "UPDATE mcp_grants SET revoked=TRUE WHERE id IN (SELECT grant_id FROM mcp_tokens WHERE"
             + " hash=?)",
         hash(token));
+  }
+
+  public List<McpConnectionStatus> connectionStatus(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    String stamp = stamps.stampFor(p.userId());
+    // 열 끼리 비교는 Java에서 한다: 운영 DB는 users(utf8mb4_unicode_ci)와 mcp_grants(서버 기본)의
+    // collation이 달라 SQL에서 비교하면 "Illegal mix of collations" 오류가 난다.
+    return db.query("""
+        SELECT g.id, c.name, g.created_at, g.expires_at, g.revoked, g.user_role, g.credential_stamp,
+            u.role AS account_role
+        FROM mcp_grants g JOIN mcp_clients c ON c.id=g.client_id JOIN users u ON u.user_id=g.user_id
+        WHERE g.user_id=? ORDER BY g.created_at DESC
+        """, (row, index) -> new McpConnectionStatus(row.getString("id"), row.getString("name"),
+            disconnected(row.getBoolean("revoked"), row.getString("user_role"),
+                row.getString("account_role"), row.getString("credential_stamp"), p.role(), stamp),
+            row.getTimestamp("created_at").toInstant(),
+            row.getTimestamp("expires_at").toInstant()), p.userId());
+  }
+
+  static boolean disconnected(boolean revoked, String grantRole, String currentRole,
+      String grantStamp, String principalRole, String currentStamp) {
+    return revoked
+        || grantRole == null
+        || !grantRole.equals(currentRole)
+        || !grantRole.equals(principalRole)
+        || grantStamp == null
+        || !grantStamp.equals(currentStamp);
   }
 
   public List<Map<String, Object>> connections(AuthenticatedPrincipal p) {

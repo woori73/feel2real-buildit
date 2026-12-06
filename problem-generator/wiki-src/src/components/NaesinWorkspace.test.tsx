@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import NaesinWorkspace from './NaesinWorkspace'
+import { api } from '../lib/api'
 vi.mock('./NaesinWikiV1', () => ({ default: () => <input aria-label="자료 제목" /> }))
 vi.mock('./GrammarBank', () => ({ default: () => <input aria-label="문법 검색" /> }))
 vi.mock('./McpProblemMaker', () => ({ default: ({ onNavigate }: { onNavigate: (page: string) => void }) => <button onClick={() => onNavigate('state')}>자료 올리러 가기</button> }))
+vi.mock('../lib/api', () => ({ api: vi.fn() }))
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/') })
 describe('내신위키 통합 작업실', () => {
   it('given 작성 중인 자료 when 다른 기능을 사용하고 돌아오면 then 입력과 문법 검색을 보존한다', () => {
@@ -36,5 +38,25 @@ describe('내신위키 통합 작업실', () => {
     // then
     expect(screen.getByRole('button', { name: /문제·자료 업로드/ })).toHaveAttribute('aria-pressed', 'true')
     expect(onNavigate).not.toHaveBeenCalled()
+  })
+  it('given 원문과 워크북 when 학년별 교과서를 열면 then 단원에 원문만 표시한다', async () => {
+    const textbook = { grade: '중1 (2022 개정)', publisher: '동아(윤정미)', lesson: '8과', tags: '' }
+    vi.mocked(api).mockResolvedValueOnce(new Response(JSON.stringify([
+      { ...textbook, id: 1, title: '8과 본문', original_name: '8과 본문.hwp' },
+      { ...textbook, id: 2, title: '8과 본문 워크북', original_name: '워크북.hwp' },
+      { grade: '중1', publisher: '수학 1 · 천재교과서(김동재)', lesson: 'Ⅰ. 수와 연산', tags: '내신위키:수학:단원별 문제', id: 3, title: '소인수분해', original_name: '소인수분해.pdf' },
+    ])))
+    render(<NaesinWorkspace onNavigate={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /영어 수학 교과서/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /동아\(윤정미\)/ }))
+    expect(screen.getByRole('heading', { name: '8과' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '8과 본문.hwp 다운로드' })).toBeInTheDocument()
+    expect(screen.queryByText('워크북.hwp')).not.toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('book')).toBe('동아(윤정미)')
+    fireEvent.click(screen.getByRole('button', { name: '수학', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: '단원별 문제' }))
+    fireEvent.click(screen.getByRole('button', { name: /천재교과서\(김동재\)/ }))
+    expect(screen.getByRole('heading', { name: 'Ⅰ. 수와 연산' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '소인수분해.pdf 다운로드' })).toBeInTheDocument()
   })
 })

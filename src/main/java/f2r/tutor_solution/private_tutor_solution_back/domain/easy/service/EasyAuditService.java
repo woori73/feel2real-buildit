@@ -21,6 +21,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyImp
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyReviewItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyReviewKind;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyReviewStatus;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTaxClassification;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTransaction;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyWithholdingRecord;
@@ -451,6 +452,16 @@ public class EasyAuditService {
         evidenceReview,
         withholdingReview,
         txn.isReversal() ? Boolean.TRUE : null);
+    if (txn.getLedgerQuestion() != null && !EasyLedgerAutopilot.DUPLICATE.equals(txn.getLedgerQuestion())
+        && EasyLedgerAutopilot.eligible(txn, account)) {
+      if (request != null && request.accountId() != null) {
+        txn.setLedgerMerchantKey(EasyLedgerAutopilot.merchantKey(txn.getCounterparty()));
+        txn.settleLedgerQuestion(account, null);
+      } else {
+        txn.clearLedgerQuestion();
+      }
+      if (txn.getTaxClassification() == EasyTaxClassification.REVIEW_REQUIRED) txn.assignTaxClassification(null);
+    }
     correctionService.record(business, txn, "RESOLVE", before, EasyTxnSnapshot.of(txn),
         resolvedBy);
     journalService.repost(txn);

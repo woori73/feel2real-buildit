@@ -3,7 +3,7 @@
   window.__f2rAccountMenuInitialized = true;
 
   function currentReturnUrl() {
-    return window.safeInternalReturnUrl(location.pathname + location.search + location.hash);
+    return window.safeInternalReturnUrl(window.__f2rLoginReturnUrl || (location.pathname + location.search + location.hash));
   }
 
   function signupUrl() {
@@ -14,7 +14,7 @@
     if (!user || !user.role) return null;
     if (user.role === 'ADMIN') return { href: '/admin/students', label: '어드민 홈' };
     if (user.role === 'TUTOR') return { href: '/tutor/academy', label: '강사 홈' };
-    if (user.role === 'STUDENT') return { href: '/stdt_dashboard', label: '학생 홈' };
+    if (user.role === 'STUDENT') return { href: '/learn', label: '학생 풀이' };
     return null;
   }
 
@@ -28,7 +28,7 @@
 
   async function loadCurrentUser() {
     var cached = readCachedUser();
-    if (cached) return cached;
+    if (cached && !document.body?.hasAttribute?.('data-public-home')) return cached;
     try {
       var res = await fetch('/api/auth/me', { credentials: 'same-origin' });
       if (!res.ok) return null;
@@ -72,6 +72,11 @@
     document.querySelectorAll('[data-account-menu]').forEach(function(menu) {
       menu.hidden = !user;
       if (user) hydrateRoleHome(menu, user);
+      if (menu.dataset?.homeAccount === 'true') {
+        menu.querySelectorAll('[data-account-roles]').forEach(function(link) {
+          link.hidden = !user || !link.dataset.accountRoles.split(' ').includes(user.role);
+        });
+      }
     });
     setSignupLinks();
     showAssistantWelcome(user);
@@ -83,7 +88,8 @@
     if (!user || !['ADMIN','TUTOR'].includes(user.role)) { if(previous)previous.remove(); assistantWelcomeUser=null; return; }
     // 홈 첫 화면의 AI 비서가 같은 안내(AI 비서와 업무 시작)를 대화로 하므로 따로 띄우지 않는다(입력창과 겹침 방지).
     // 학원 홈·정보·AI 업무 비서(/dashboard, /dashboard/*)에는 떠 있는 안내를 띄우지 않는다(본문과 겹침 방지).
-    if (location.pathname==='/dashboard' || location.pathname.indexOf('/dashboard/')===0 || document.getElementById('aiHome') || assistantWelcomeUser===user.userId) return;
+    // 휴대폰 웹앱 화면(바로가기·학생부)처럼 본문 버튼이 화면 아래까지 있는 곳은 body[data-no-assistant-welcome]로 끈다.
+    if (location.pathname==='/dashboard' || location.pathname.indexOf('/dashboard/')===0 || document.getElementById('aiHome') || document.querySelector('[data-no-assistant-welcome]') || assistantWelcomeUser===user.userId) return;
     assistantWelcomeUser=user.userId;
     try {
       var response=await fetch('/api/dashboard/assistant/v1/progress',{credentials:'same-origin',cache:'no-store'});
@@ -128,18 +134,29 @@
     prepareLoginModals();
     var node = modal();
     if (!node) return false;
+    if (/^\/codi(?:[?#]|$)/.test(window.__f2rLoginReturnUrl || '') && !node.classList.contains('codi-login')) {
+      var title = node.querySelector('h2');
+      var options = node.querySelector('.codi-login-options');
+      node.classList.add('codi-login');
+      title.textContent = '코디 로그인';
+      title.tabIndex = -1;
+      options.appendChild(node.querySelector('.login-modal-social'));
+      options.hidden = false;
+    }
     setLoginMessage('', false);
+    document.documentElement.classList.toggle('codi-login-open', node.classList.contains('codi-login'));
     node.hidden = false;
     node.setAttribute('aria-hidden', 'false');
     setSignupLinks();
-    var input = node.querySelector('[name="loginId"]');
-    if (input) input.focus();
+    var firstAction = node.querySelector('.codi-login h2') || node.querySelector('form[action="/auth/google/quick"] button') || node.querySelector('[name="loginId"]');
+    if (firstAction) firstAction.focus();
     return true;
   }
 
   function closeLoginModal() {
     var node = modal();
     if (!node) return;
+    document.documentElement.classList.remove('codi-login-open');
     node.hidden = true;
     node.setAttribute('aria-hidden', 'true');
   }
@@ -158,7 +175,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ loginId: loginId, password: password })
+        body: JSON.stringify({ loginId: loginId, password: password, rememberMe: !!(form.rememberMe && form.rememberMe.checked) })
       });
       if (!res.ok) {
         setLoginMessage(await res.text() || '로그인에 실패했습니다.', true);

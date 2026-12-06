@@ -68,6 +68,18 @@ spring:
             user-name-attribute: response
 
 app:
+  # 입시상담 답변 LLM: 운영은 Meta 그대로(2026-12-01 결정). 에네이 CPU 실험 서버를 쓰려면 ADMISSIONS_LLM_PRIMARY=eney
+  # (실패·60초 초과 시 Meta로 한 번 넘긴다).
+  admissions:
+    llm:
+      primary: ${ADMISSIONS_LLM_PRIMARY:meta}
+      eney:
+        base-url: ${ADMISSIONS_ENEY_BASE_URL:http://110.44.53.105:8080/v1}
+        timeout-seconds: ${ADMISSIONS_ENEY_TIMEOUT_SECONDS:60}
+  kakao:
+    share:
+      # 카카오 콘솔에서 운영 도메인으로 제한한 브라우저 공개용 JavaScript 키.
+      javascript-key: "${KAKAO_SHARE_JAVASCRIPT_KEY:1d6228fdb41a9e1782cb3a8fdf169eec}"
   sns:
     # 인스타 자동 피드 운영값(2026-11-02 대표 승인: 월 상한 3만원, 11~12월 runyour.ai GPU로 이미지 생성).
     # 매일 19:00 예약 실행. 규칙은 꺼진 채로 들어가므로 관리자가 시험 생성 확인 후 켠다.
@@ -82,7 +94,7 @@ app:
     # 운영 외부 AI 연결은 AI AGENT 제작소 협업 범위만 연다. 학원·재무·회원 등 다른 서비스 scope는 동의 화면·도구에서 제외된다.
     # 제작소 승인·삭제·공개 도구는 없다. 카페 새 글 등록만 별도 cafe:write 관리자 동의로 허용한다.
     # 명시적 APP_MCP_ALLOWED_SCOPES override는 그대로 존중한다.
-    allowed-scopes: "${APP_MCP_ALLOWED_SCOPES:studio:read studio:propose originals:read offline_access academy-move:write student-roster:read easy-collect:write cafe:write parent-notice:draft}"
+    allowed-scopes: "${APP_MCP_ALLOWED_SCOPES:studio:read studio:propose originals:read offline_access academy-move:write student-roster:read easy-collect:write cafe:write parent-notice:draft coord:draft academy:manage}"
   statistics:
     alb:
       # 운영에서 ALB access log S3 delivery와 EC2 IAM read 권한을 확인한 뒤에만 true로 전환한다.
@@ -119,7 +131,7 @@ app:
     # prefix는 모든 키 앞에 붙는 폴더. 한 버킷을 여러 환경(dev/staging/prd)이 공유할 때 분리용.
     key-prefix: ${S3_KEY_PREFIX:prd}
   password-reset:
-    # SMTP 발송 전까지 운영도 dev/stg와 동일하게 임시 비밀번호 직접 리셋을 사용한다.
+    # 가입 이메일로 임시 비밀번호를 자동 발송한다. SMTP 실패는 기존 비밀번호를 유지한다.
     log-reset-link: ${PASSWORD_RESET_LOG_LINK:false}
     temporary-direct-reset: ${PASSWORD_RESET_TEMPORARY_DIRECT_RESET:true}
   jwt:

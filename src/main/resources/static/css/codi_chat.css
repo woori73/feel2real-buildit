@@ -1,0 +1,133 @@
+:root {
+  color-scheme: light;
+  font-size: 100%;
+  --paper: #f8f9f5;
+  --ink: #25352d;
+  --muted: #55675b;
+  --line: #d6ded4;
+  --leaf: #315c48;
+}
+@supports (font: -apple-system-body) { :root { font: -apple-system-body; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1rem/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif;
+}
+button, textarea { font: inherit; color: inherit; }
+button { min-height: 44px; min-width: 44px; cursor: pointer; }
+button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid #3e775a; outline-offset: 2px; }
+button:disabled { cursor: default; }
+svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#codiChat {
+  position: fixed; inset-inline: 0; top: var(--codi-top, 0px);
+  margin-inline: auto; width: 100%; max-width: 780px;
+  height: 100vh; height: var(--codi-height, 100dvh);
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
+}
+.codi-bar { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; padding-block: 2px; }
+.codi-bar h1 { margin: 0; font-size: 1.14rem; font-weight: 730; letter-spacing: -.04em; }
+.codi-bar h1 span { display: inline-block; margin-right: .12em; color: var(--leaf); font-weight: 850; }
+#codiPresence { display: flex; align-items: center; justify-content: center; flex-direction: column; flex: 1; min-height: 0; text-align: center; gap: 8px; }
+#codiAvatar { position: relative; width: clamp(104px, min(46vw, 27vh), 215px); aspect-ratio: 1; flex-shrink: 1; min-height: 0; }
+#codiPortrait { display: block; width: 100%; height: 100%; object-fit: contain; }
+.codi-greeting h2 { margin: 0; font-size: clamp(1.2rem, 5vw, 1.55rem); font-weight: 720; letter-spacing: -.04em; }
+.codi-greeting p { margin: .35em 0 0; color: var(--muted); }
+#codiActivity { display: none; align-items: center; gap: 7px; margin: 0; font-weight: 650; color: var(--leaf); }
+#codiActivity span:first-child { width: 7px; height: 7px; flex-shrink: 0; background: #6b9370; border-radius: 50%; }
+#codiStream { position: relative; min-height: 0; }
+#codiChat:is(.has-chat, .compact) #codiPresence { flex: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 4px 0 9px; border-bottom: 1px solid var(--line); }
+#codiChat:is(.has-chat, .compact) #codiAvatar { width: 56px; height: 56px; }
+#codiChat:is(.has-chat, .compact) .codi-greeting { display: none; }
+#codiChat:is(.has-chat, .compact) #codiActivity { display: flex; }
+#codiChat:is(.has-chat, .compact) #codiStream { flex: 1; }
+#codiLog { overflow-y: auto; overscroll-behavior: contain; height: 100%; padding-inline: 2px; }
+#codiLog article { width: fit-content; max-width: min(100%, 62ch); margin: 1rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.codi-answer { line-height: 1.65; }
+.codi-question { margin-left: auto !important; padding: .55em .9em; border-radius: 18px 18px 5px 18px; background: #e4ede4; }
+#codiLog article p { margin: 0; }
+#codiLog a, #codiLog button { color: var(--leaf); }
+#codiLog a { display: inline-flex; align-items: center; min-height: 44px; }
+#codiLog ul { margin: .4em 0; padding-inline-start: 1.25em; }
+#codiLatest { position: absolute; right: 2px; bottom: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 22px; background: white; }
+footer { flex: none; min-width: 0; padding-top: 6px; }
+#codiComposer { display: flex; align-items: flex-end; gap: 8px; padding: 5px; border: 1px solid #bacbbd; border-radius: 25px; background: white; }
+#codiCommand { display: block; flex: 1; width: 0; min-width: 0; min-height: 44px; max-height: min(7.8em, 25vh); overflow-y: auto; resize: none; border: 0; border-radius: 18px; padding: 9px 9px 8px 11px; font-size: 1rem; line-height: 1.55; background: transparent; }
+#codiComposer:focus-within { border-color: #508062; box-shadow: 0 0 0 1px #508062; }
+#codiCommand:focus-visible { outline: 0; }
+#codiSend { flex: 0 0 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--leaf); color: white; }
+#codiSend:disabled { background: #e6ebe5; color: #6f7f72; }
+#codiStatus { margin: 0; max-height: 5em; overflow-y: auto; color: #7c3324; }
+#codiStatus:not(:empty) { padding: 3px 0 7px; }
+#codiChat.checking :is(#codiLog, #codiCommand) { visibility: hidden; }
+#codiStatus :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; }
+#codiChat.compact { padding-block: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-bottom)); }
+#codiChat.compact #codiPresence { padding: 0 0 4px; }
+#codiChat.compact #codiAvatar { height: 36px; width: 36px; }
+@media (min-width: 640px) { #codiChat { padding-inline: 30px; } }
+@media (prefers-reduced-motion: no-preference) {
+  #codiAvatar[data-pose=work] img { animation: codi-think 2.4s ease-in-out infinite; }
+  @keyframes codi-think { 50% { transform: translateY(-2px); } }
+}
+
+#codiModes { display: flex; flex: none; gap: 8px; margin: 4px 0; }
+#codiModes button { flex: 1; border: 1px solid var(--line); border-radius: 12px; background: white; }
+#codiModes button[aria-pressed=true] { color: white; background: var(--leaf); }
+#codiCharacter { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 32px; color: var(--muted); font-size: .875rem; }
+
+/* Work chat shares the public chat's typography and composer; transcripts remain separate. */
+#codiWorkArea { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#codiWorkLog { overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1; padding-inline: 2px; }
+#codiWorkLog article { width: fit-content; max-width: min(100%, 62ch); margin: 1rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#codiWorkLog p { margin: 0; }
+#codiWorkForm { display: flex; align-items: flex-end; gap: 8px; padding: 5px; border: 1px solid #bacbbd; border-radius: 25px; background: white; }
+#codiWorkCommand { display: block; flex: 1; width: 0; min-width: 0; min-height: 44px; max-height: min(7.8em, 25vh); overflow-y: auto; resize: none; border: 0; border-radius: 18px; padding: 9px 9px 8px 11px; font: inherit; background: transparent; }
+#codiWorkForm:focus-within { border-color: #508062; box-shadow: 0 0 0 1px #508062; }
+#codiWorkSend { flex: 0 0 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--leaf); color: white; }
+#codiWorkSend:disabled { background: #e6ebe5; color: #6f7f72; }
+#codiWorkStatus { margin: 0; max-height: 6em; overflow-y: auto; overflow-wrap: anywhere; color: #7c3324; }
+#codiWorkUsage:empty { display: none; }
+#codiWorkUsage { margin: .3em 0; color: var(--muted); font-size: .875rem; }
+.codi-work-card { margin-top: .6em; padding: .7em; border: 1px solid var(--line); border-radius: 14px; background: white; }
+.codi-work-card button, #codiWorkStatus button { padding: 8px 12px; margin: 6px 6px 0 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.codi-work-card button[data-action=APPROVE] { background: var(--leaf); color: white; }
+.codi-work-card button:disabled { opacity: .55; }
+#codiChat.checking :is(#codiWorkLog, #codiWorkCommand) { visibility: hidden; }
+#codiChat.work-mode #codiPresence { flex: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 4px 0 9px; border-bottom: 1px solid var(--line); }
+#codiChat.work-mode #codiAvatar { width: 56px; height: 56px; }
+#codiChat.work-mode .codi-greeting { display: none; }
+#codiChat.work-mode #codiActivity { display: flex; }
+
+/* Speech is a draft input only. Keep its feedback separate from send failures. */
+.codi-mic { flex: 0 0 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--leaf); }
+.codi-mic[aria-pressed=true] { background: #e4ede4; border-color: var(--leaf); }
+.codi-mic:disabled { opacity: .5; }
+.codi-composer-notes {
+  display: grid; gap: 4px; margin-top: 6px; text-align: center;
+  color: var(--muted); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.codi-composer-notes p { margin: 0; }
+.codi-voice-status:empty { display: none; }
+.codi-voice-status { max-height: 4.2em; overflow-y: auto; }
+#codiChat.voice-active #codiActivity { display: flex; }
+
+
+#codiGradingPhotos {
+  border: 1px solid var(--line); border-radius: 14px; background: white;
+  margin-bottom: 6px; padding: 8px 12px; max-height: 34vh; overflow: auto;
+  font-size: .875rem; overflow-wrap: anywhere;
+}
+#codiPhotoHelp { margin: 0 0 6px; }
+.codi-photo-add { display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
+  padding: 8px 16px; font: inherit; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 10px; }
+/* Hide the raw file input (its "파일 선택 / 선택된 파일 없음" text and vertical wrapping); the label is the button. */
+.codi-photo-add input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+.codi-photo-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.codi-photo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.codi-photo-name { min-width: 0; overflow-wrap: anywhere; }
+.codi-photo-remove { flex: 0 0 auto; border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; font-size: 1rem; }
+#codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: #e4ede4; }
+#codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }

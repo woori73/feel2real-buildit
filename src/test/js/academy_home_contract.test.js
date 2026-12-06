@@ -37,7 +37,7 @@ test('given 홈 템플릿 when 읽으면 then 학원명·홈·학생·반/수업
   // 상담은 원장·강사용 문의함으로 연다(CNS-01은 학부모 인증키 화면).
   assert.ok(HTML.includes('href="/academycraft/screens/CNS-03-inquiry-inbox.html">상담<'));
   // AI 화면을 거치지 않고 기존 상세 화면을 직접 연다.
-  for (const href of ['/ledger', '/dashboard/info', '/dashboard/assistant']) assert.ok(HTML.includes('href="' + href + '"'), href);
+  for (const href of ['/ledger', '/dashboard/info', '/codi']) assert.ok(HTML.includes('href="' + href + '"'), href);
   for (const href of ['/admin/hub/exam-requests', '/admin/student-roster', '/problem-generator', '/testprep', '/builder', '/admissions/workspace', '/dashboard/assistant#all']) assert.ok(HTML.includes('href="' + href + '"'), href);
   assert.ok(HTML.includes('fragments/_admin_topnav :: topnav('), '관리자 전체 메뉴를 유지한다');
 });
@@ -67,4 +67,15 @@ test('given 요일별 학생·반과 수정 화면 when 템플릿을 읽으면 t
   for (const match of script.matchAll(/\$\('([A-Za-z0-9_-]+)'\)/g)) assert.ok(HTML.includes('id="' + match[1] + '"'), match[1]);
   assert.ok(HTML.includes('/js/academy_students.js'));
   assert.doesNotMatch(script, /\.innerHTML\s*=|insertAdjacentHTML|eval\(/);
+});
+
+test('given 홈 템플릿 when 장부·운영 묶음을 읽으면 then 관리자에게만 보이는 원장 휴대폰 앱(/easy/app) 링크가 있다', () => {
+  // given
+  const link = HTML.match(/<a href="\/easy\/app"[^>]*>[\s\S]*?<\/a>/);
+  // when
+  const tag = link && link[0];
+  // then
+  assert.ok(tag, '/easy/app 링크가 없다');
+  assert.match(tag, /data-ah-admin hidden/);
+  assert.match(tag, /원장 휴대폰 앱/);
 });

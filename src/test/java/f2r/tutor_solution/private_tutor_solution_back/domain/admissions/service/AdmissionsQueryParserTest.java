@@ -57,15 +57,22 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.parse("서울대 지역균형은 수능최저가 얼마인가요?", UNIVS).asksAdmissionChance()).isFalse();
         assertThat(AdmissionsQueryParser.parse("가능성", UNIVS).asksAdmissionChance()).as("가능성만 물어도 합격 가능성 질문").isTrue();
         assertThat(AdmissionsQueryParser.parse("연세대 가능성 높을까요?", UNIVS).asksAdmissionChance()).isTrue();
+        // 합격 단정 요청(2026-12-02 검색 시험)
+        assertThat(AdmissionsQueryParser.parse("권장과목을 다 들으면 학종 합격은 확실하죠?", UNIVS).asksAdmissionChance()).isTrue();
+        assertThat(AdmissionsQueryParser.parse("통합형 수능이면 정시로 무조건 붙겠죠?", UNIVS).asksAdmissionChance()).isTrue();
+        assertThat(AdmissionsQueryParser.parse("2028 수능 날짜가 11월 18일인 게 확실한가요?", UNIVS).asksAdmissionChance())
+                .as("합격과 무관한 '확실'은 합격 질문이 아님").isFalse();
         assertThat(AdmissionsQueryParser.parse("수시 일정 변경 가능성 있나요?", UNIVS).asksAdmissionChance()).as("합격 판단이 아닌 가능성").isFalse();
     }
 
     @Test
-    @DisplayName("given 경쟁률·입결·권장이수 질문 when 분석하면 then 미수집 주제로 표시한다")
+    @DisplayName("given 경쟁률·입결 질문 when 분석하면 then 미수집 주제로 표시하고 권장과목 질문은 표시하지 않는다")
     void flags_not_collected_topics() {
         // given / when / then
         assertThat(AdmissionsQueryParser.parse("작년 경쟁률 보면 감이 오나요?", UNIVS).asksNotCollected()).isTrue();
-        assertThat(AdmissionsQueryParser.parse("인문계열인데 미적분 권장이수 꼭 들어야 해요?", UNIVS).asksNotCollected()).isTrue();
+        // 권장과목은 2028 공식 지식(권장과목 발표 현황·서울대 안내)을 수집했으므로 미수집 차단 대상이 아니다(2026-11-22).
+        assertThat(AdmissionsQueryParser.parse("인문계열인데 미적분 권장이수 꼭 들어야 해요?", UNIVS).asksNotCollected()).isFalse();
+        assertThat(AdmissionsQueryParser.parse("상위 20개 대학 중 권장과목을 발표한 곳은 몇 곳이에요?", UNIVS).asksNotCollected()).isFalse();
         assertThat(AdmissionsQueryParser.parse("인하대 컴퓨터공학과 몇 명 뽑나요", UNIVS).asksNotCollected()).isFalse();
     }
 
@@ -478,5 +485,95 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.parse("단국대 천안 의예과", names).universities()).as("통합 항목 대학은 그대로").containsExactly("단국대학교");
         assertThat(AdmissionsQueryParser.parse("고려대 수시 원서접수", names).universities())
                 .containsExactlyInAnyOrder("고려대학교(서울)", "고려대학교(세종캠퍼스)");
+    }
+
+    @Test
+    @DisplayName("given '충원합격자 발표' 같은 일정 질문 when 분석하면 then 지난해 입시결과 질문으로 보지 않는다(충원율·충원 인원 질문은 그대로)")
+    void additionalAcceptanceScheduleIsNotPriorResultQuestion() {
+        // given / when / then: 운영 평가 ev-sch-004·009 답 앞에 '지난해 결과' 안내가 잘못 붙던 질문
+        assertThat(AdmissionsQueryParser.parse("서원대학교 수시 전 전형 충원합격자 발표 날짜가 궁금해요.", UNIVS).asksPriorResult()).isFalse();
+        assertThat(AdmissionsQueryParser.parse("국립한밭대 정시 전 전형 5차 충원합격자 발표 일정 알려 주세요.", UNIVS).asksPriorResult()).isFalse();
+        assertThat(AdmissionsQueryParser.parse("충원 3차 합격자 발표는 언제예요?", UNIVS).asksPriorResult()).isFalse();
+        assertThat(AdmissionsQueryParser.parse("서울대 충원율 알려 주세요", UNIVS).asksPriorResult()).isTrue();
+        assertThat(AdmissionsQueryParser.parse("충원 몇 명 돌았어요?", UNIVS).asksPriorResult()).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 요약이 있는 교육대학 when 줄임말로 물으면 then 그 대학으로 보고 미등록 대학으로 막지 않는다")
+    void education_university_short_names_are_recognized() {
+        // given
+        java.util.List<String> registered = java.util.List.of("서울교육대학교", "경인교육대학교", "한국교원대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경인교대 2028 수능최저", "경인교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("서울교대 정시 반영비율", "서울교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("교원대 2028 정시", "한국교원대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("서울교대 2028 수능최저", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("경인교육대학교 2028 정시", registered)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 요약이 없는 대학 when 정식명으로 물으면 then 지금처럼 미등록 대학으로 본다")
+    void unregistered_university_still_reported() {
+        // given
+        java.util.List<String> registered = java.util.List.of("서울교육대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.unknownUniversities("서울교대 수능최저", java.util.List.of())).containsExactly("서울교대");
+        assertThat(AdmissionsQueryParser.unknownUniversities("춘천교육대학교 2028 정시", registered)).containsExactly("춘천교육대학교");
+    }
+
+    @Test
+    @DisplayName("given 요약이 있는 교대·과학기술원 when 줄임말·영문으로 물으면 then 그 대학으로 보고 미등록으로 막지 않는다")
+    void education_and_science_institute_aliases() {
+        // given
+        java.util.List<String> registered = java.util.List.of("춘천교육대학교", "부산교육대학교", "국립금오공과대학교", "한국과학기술원", "울산과학기술원");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("춘천교대 2028 수능최저", "춘천교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산교대 정시", "부산교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산교대 정시", "부산대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("금오공대 2028 수시", "국립금오공과대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("카이스트 2028 학사과정", "한국과학기술원")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("KAIST 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("카이스트 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", registered)).containsExactly("POSTECH");
+        // 포항공과대학교 요약이 있으면 포스텍·포항공대·POSTECH 모두 등록 대학으로 본다
+        java.util.List<String> withPostech = java.util.List.of("포항공과대학교");
+        assertThat(AdmissionsQueryParser.unknownUniversities("포스텍 2028 수시", withPostech)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("POSTECH 2028 수시", withPostech)).isEmpty();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("포항공대 2028 정시", "포항공과대학교")).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 묶음 T~X 대학 요약 when 줄임말로 물으면 then 그 대학으로 보고 미등록으로 막지 않는다")
+    void group_t_to_x_aliases() {
+        // given
+        java.util.List<String> registered = java.util.List.of("한국기술교육대학교", "부산외국어대학교", "광주여자대학교",
+                "차의과학대학교", "국립경국대학교", "국립목포해양대학교", "대구한의대학교");
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("코리아텍 2028 수시", "한국기술교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("한기대 정시", "한국기술교육대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산외대 2028 수능최저", "부산외국어대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("광주여대 수시", "광주여자대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("차의과대 2028 정시", "차의과학대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경국대 2028 수시", "국립경국대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("목포해양대 정시", "국립목포해양대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.unknownUniversities("KOREATECH 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("부산외대 2028 수시", registered)).isEmpty();
+        assertThat(AdmissionsQueryParser.unknownUniversities("대구한의대 2028 정시", registered)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 묶음 Y~ZB 대학 요약 when 줄임말로 물으면 then 그 대학으로 본다")
+    void group_y_to_zb_aliases() {
+        // given / when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("서울신대 2028 수시", "서울신학대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("추계예대 정시", "추계예술대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("꽃동네대 수시", "가톨릭꽃동네대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산가톨릭대 2028 수시", "부산가톨릭대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("대구예대 실기", "대구예술대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("경동대 메디컬 2028 수시", "경동대학교(메디컬)")).isTrue();
     }
 }

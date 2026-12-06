@@ -4,59 +4,151 @@
       layout:decorate="~{layouts/public}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Feel2Real | 영어 기말 대비 맞춤 문제</title>
-  <meta name="description" th:content="${examOffer.description}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신</title>
+  <meta name="description" content="새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무(출결·채점·자료 제작·학부모 안내)를 AI에게, 원장 승인 후 기록. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.">
   <th:block th:replace="~{fragments/_seo :: seo (
-    keywords='영어 기말고사, 학교별 맞춤 문제, Feel2Real, BuildIt',
+    keywords='F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
     canonical='https://feel2real.co.kr/',
-    ogTitle='Feel2Real | 영어 기말 대비 맞춤 문제',
-    ogDescription=${examOffer.description}, ogImage=null)}"></th:block>
+    ogTitle='F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신',
+    ogDescription='새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무를 AI에게. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.',
+    ogImage='https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg')}"></th:block>
+  <!-- 2026-11-24 검색 노출: 교습소 정보(구조화 데이터). 주소는 11월 25일 이전한 새 위치. -->
+  <script type="application/ld+json" th:inline="none">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "EducationalOrganization",
+        "@id": "https://feel2real.co.kr/#academy",
+        "name": "F2R 영어 교습소",
+        "alternateName": ["F2R 영어", "Feel2Real 영어"],
+        "url": "https://feel2real.co.kr/",
+        "telephone": "+82-2-6324-1453",
+        "sameAs": ["https://naver.me/x7js3WS3"],
+        "image": "https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "언주로173길 12 압구정빌딩 4층",
+          "addressLocality": "강남구",
+          "addressRegion": "서울특별시",
+          "addressCountry": "KR"
+        },
+        "areaServed": ["압구정동", "신사동", "강남구"],
+        "knowsAbout": ["압구정중 영어 내신", "신구중 영어 내신", "중학교 영어 기말고사", "디지털 모의고사"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://feel2real.co.kr/#ai-coordinator",
+        "name": "F2R AI 코디",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web, Android, iOS",
+        "url": "https://feel2real.co.kr/#coordinator",
+        "description": "휴대폰 하나로 학원 업무를 AI에게 맡기는 학원용 AI 코디. 말·사진 지시로 출결·채점·자료 제작·학부모 안내 초안을 만들고, 원장이 승인한 것만 학생부·장부에 기록합니다.",
+        "inLanguage": "ko-KR",
+        "provider": {"@id": "https://feel2real.co.kr/#academy"}
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://feel2real.co.kr/#website",
+        "name": "Feel2Real",
+        "url": "https://feel2real.co.kr/",
+        "inLanguage": "ko-KR",
+        "publisher": {"@id": "https://feel2real.co.kr/#academy"}
+      }
+    ]
+  }
+  </script>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
-  <link rel="stylesheet" href="/css/account_menu.css">
+  <link rel="stylesheet" href="/css/account_menu.css?v=20261128-codi-login">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="/css/home_light.css?v=20261114-articles-2">
+  <link rel="stylesheet" href="/css/home_light.css?v=20261123-contact">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/css/home_winter.css?v=20261116-4">
+  <link rel="stylesheet" href="/css/home_winter.css?v=20261125-coord">
+  <link rel="stylesheet" href="/css/home-entry.css?v=20261125-gate">
+  <script src="/js/home_gate.js?v=20261125-3" defer></script>
+  <link rel="stylesheet" href="/css/home_depth.css?v=20261122-7">
   <script src="/js/home_exam_contact.js?v=20261030-1" defer></script>
   <script src="/js/home_exam_promo.js?v=20261029-3" defer></script>
+  <link rel="stylesheet" href="/css/csat_motion.css?v=20261119-1">
+  <script src="/js/csat_motion.js?v=20261119-1" defer></script>
+  <script src="/js/csat_home.js?v=20261119-1" defer></script>
   <script src="/js/home_agent_trailer.js?v=20261030-1" defer></script>
   <script src="/js/home_review_game.js?v=20261029-1" defer></script>
   <script src="/js/site_events.js?v=20261027-1" defer></script>
-  <script src="/js/home_workspace.js?v=20261101-3" defer></script>
+  <script src="/js/home_workspace.js?v=20261125-coord" defer></script>
   <script src="/js/home_hero.js?v=20261101-3" defer></script>
-  <script src="/js/home_motion.js?v=20261101-1" defer></script>
+  <script src="/js/home_motion.js?v=20261123-contact" defer></script>
   <script src="/js/admissions_articles_view.js?v=20261119-1" defer></script>
-  <script src="/js/home_winter.js?v=20261116-3" defer></script>
+  <script src="/js/home_depth.js?v=20261122-7" defer></script>
+  <script src="/js/home_winter.js?v=20261123-contact" defer></script>
+  <script src="/js/home_topnav.js?v=20261121-1" defer></script>
   <script src="/js/home_admissions_articles.js?v=20261119-1" defer></script>
 </head>
-<body data-track-page="home">
+<body data-track-page="home" data-no-assistant-welcome>
 <th:block layout:fragment="content">
 <div class="home-light" id="homeTop">
   <a class="home-skip" href="#homePaneTitle">본문으로 건너뛰기</a>
 
-  <!-- 상단 메뉴(2026-11-15 겨울 톤 개편): 로고 · 주요 서비스 · 맞춤문제 신청 · 로그인 · 전체 메뉴. 데스크톱은 왼쪽 사이드 메뉴도 함께 둔다. -->
+  <!-- 상단 메뉴(2026-11-15 겨울 톤 개편, 2026-11-21 AI Coordinator 중심으로 순서 변경, 2026-11-23 맞춤문제 삭제): 로고 · 주요 서비스 · 서비스 도입 문의 · 로그인 · 전체 메뉴. 데스크톱은 왼쪽 사이드 메뉴도 함께 둔다. -->
   <header class="hl-top" id="enNav">
     <div class="hl-top-inner">
       <a href="/" class="hl-logo" data-home-nav="home" aria-label="Feel to Real (F2R) 홈">
         <img src="/img/F2R_logo_pure.svg" alt="" width="36" height="36">
         <span class="hl-logo-text">Feel to Real <span class="hl-logo-abbr">(F2R)</span></span>
       </a>
+      <!-- 상단 펼침 메뉴(2026-11-21): 사업계획서 순서의 6묶음. 마우스를 올리거나 누르면 열리고 Esc·바깥 누르면 닫힌다(home_topnav.js).
+           좁은 화면은 아래 바로가기 줄과 ☰ 전체 메뉴를 쓴다. 왼쪽 사이드 메뉴의 링크는 모두 이 안으로 옮겼다. -->
       <nav class="hl-links" aria-label="주요 메뉴">
-        <a href="#request" class="hl-link-offer"><span class="hw-sweep">맞춤문제</span><span class="hl-badge">2주 4회 · 2만원</span></a>
-        <a href="/wiki">모의고사 위키</a>
-        <a href="#review-game">복습 게임</a>
-        <a href="#ai-content">AI AGENT</a>
-        <a href="#chart-showcase">빌드잇 차트</a>
-        <a href="#ebook">전자책</a>
-        <a href="/dashboard">대시보드</a>
+        <div class="hl-dd" data-dd="coord">
+          <button type="button" class="hl-dd-btn" aria-expanded="false" aria-controls="dd-coord"><i class="hl-dd-flag t1" aria-hidden="true"></i>AI 코디<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="hl-dd-panel" id="dd-coord">
+            <a href="#coordinator">F2R AI 코디 소개</a>
+            <a href="#coordinator-work">코디가 하는 일</a>
+            <a href="#academy-dashboard">학원 운영 대시보드 소개</a>
+            <a href="/dashboard">대시보드</a>
+            <a href="/ledger">F2R 장부</a>
+          </div>
+        </div>
+        <div class="hl-dd" data-dd="demo">
+          <button type="button" class="hl-dd-btn" aria-expanded="false" aria-controls="dd-demo"><i class="hl-dd-flag t2" aria-hidden="true"></i>시험·입시<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="hl-dd-panel" id="dd-demo">
+            <a href="#digital-exam">디지털 기말내신</a>
+            <a href="#pre-high-english">예비고1 디지털 모의고사</a>
+            <a href="#student-app">재원생 앱 설치</a>
+            <a href="#hitCase">적중 사례</a>
+            <a href="#counsel">2028 입시상담 AI</a>
+          </div>
+        </div>
+        <div class="hl-dd" data-dd="learn">
+          <button type="button" class="hl-dd-btn" aria-expanded="false" aria-controls="dd-learn"><i class="hl-dd-flag t3" aria-hidden="true"></i>학습 콘텐츠<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="hl-dd-panel" id="dd-learn">
+            <a href="#learning-content">학습 콘텐츠 한눈에</a>
+            <a href="/study/">학교·학원 질문 50</a>
+            <a href="/learn">문제 풀기</a>
+            <a href="/testprep">New iBT / Digital SAT</a>
+            <a href="/wiki">모의고사 위키</a>
+            <a href="/csat/2027-english">2027 수능 영어 해설</a>
+          </div>
+        </div>
+        <div class="hl-dd" data-dd="more">
+          <button type="button" class="hl-dd-btn" aria-expanded="false" aria-controls="dd-more"><i class="hl-dd-flag t6" aria-hidden="true"></i>다른 서비스<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="hl-dd-panel" id="dd-more">
+            <a href="#ai-content">AI AGENT 트레일러</a>
+            <a href="/ai-agent-studio">AI AGENT 제작협업실</a>
+            <a href="#ebook">전자책</a>
+            <a href="#review-game">영어 복습 게임</a>
+            <a href="#chart-showcase">빌드잇 차트</a>
+            <a href="/builder">학원 홈페이지 제작·관리</a>
+          </div>
+        </div>
       </nav>
       <div class="hl-actions">
-        <a class="hl-btn hl-btn-line hl-free" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">맞춤문제 신청</a>
+        <a class="hl-btn hl-btn-line hl-free" href="#contact">서비스 도입 문의</a>
         <div class="hl-account">
-          <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/stdt_dashboard', '학생 홈')}"></th:block>
+          <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 홈')}"></th:block>
         </div>
         <button type="button" class="hl-menu-btn" id="enBurger" aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="homeMenuPanel">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -65,14 +157,16 @@
       </div>
     </div>
     <nav class="hl-chips" aria-label="바로가기">
-      <a href="#request" class="is-offer">맞춤문제 2주 4회 · 2만원</a>
-      <a href="#digital-exam">디지털 기말고사</a>
-      <a href="#counsel">2028 입시상담 AI</a>
-      <a href="#ai-content">AI 드라마</a>
-      <a href="#hitCase">적중 사례</a>
-      <a href="#ebook">전자책</a>
-      <a href="#chart-showcase">빌드잇 차트</a>
+      <a href="#coordinator">AI 코디</a>
       <a href="/dashboard">대시보드</a>
+      <a href="#digital-exam">디지털 기말고사</a>
+      <a href="#hitCase">적중 사례</a>
+      <a href="#counsel">2028 입시상담 AI</a>
+      <a href="#learning-content">학습 콘텐츠</a>
+      <a href="/learn">문제 풀기</a>
+      <a href="/study/">학교별 내신 질문</a>
+      <a href="#contact" class="is-offer">서비스 도입 문의</a>
+      <a href="#other-services">다른 서비스</a>
     </nav>
   </header>
 
@@ -83,364 +177,200 @@
       <div class="hl-menu-head">
         <h2 id="homeMenuTitle">전체 메뉴</h2>
         <div class="hl-account">
-          <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/stdt_dashboard', '학생 홈')}"></th:block>
+          <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 홈')}"></th:block>
         </div>
         <button type="button" class="hl-menu-close" id="homeMenuClose" aria-label="메뉴 닫기" data-menu-close>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
-      <section class="hl-menu-offer hl-lift" aria-labelledby="menuOfferTitle">
-        <img class="hl-obj" src="/img/landing/home-hero-exam-3d.webp" alt="" width="104" height="104" loading="lazy">
-        <p class="hl-eyebrow">학교별 맞춤 예상문제</p>
-        <h3 id="menuOfferTitle">2주 4회 · 2만원</h3>
-        <p>주 2회 · 총 4회 · 160문항</p>
-        <div class="hl-menu-offer-actions">
-          <a class="hl-btn hl-btn-dark" th:href="${examIntakeEnabled} ? '/exam-service?sample=1' : '#exam-contact'" href="#exam-contact">클라우드리뷰 무료신청</a>
-          <a class="hl-btn hl-btn-white" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">신청·자료 제출</a>
-        </div>
-        <div class="hl-menu-offer-links"><a href="#hitCase">적중 사례</a><a href="#exam-payment">이용료·입금 안내</a></div>
-      </section>
+      <a class="hl-menu-coord" href="#coordinator"><small>F2R AI 코디</small><b>휴대폰 하나로 학원 업무를 AI에게</b><span>가입 학원 무료 홈페이지 · 출결·채점·복식장부 · AI 출제</span></a>
       <nav id="homeMenu" aria-label="전체 메뉴 목록">
         <div class="hl-menu-group">
-          <p>디지털 기말고사</p>
-          <a href="/naesintest"><span>학교 고르기</span></a>
-          <a href="#dexam-guide"><span>시험 보는 방법</span></a>
-          <a href="#counsel"><span>2028 입시상담 AI</span></a>
-        </div>
-        <div class="hl-menu-group">
-          <p>영어 교육</p>
-          <a href="#request" data-home-nav="request"><span>맞춤문제 신청</span><span class="hl-badge">2주 4회 · 2만원</span></a>
-          <a href="/wiki" data-home-nav="wiki"><span>모의고사 위키</span></a>
-          <a href="#review-game" data-home-nav="game"><span>영어 복습 게임</span></a>
-          <a href="/testprep"><span>New iBT / Digital SAT</span></a>
-        </div>
-        <div class="hl-menu-group">
-          <p>AI 드라마 제작</p>
-          <a href="#ai-content" data-home-nav="agent"><span>AI AGENT 트레일러</span></a>
-          <a href="/ai-agent-studio"><span>AI AGENT 제작협업실</span></a>
-        </div>
-        <div class="hl-menu-group">
-          <p>더 보기</p>
-          <a href="/dashboard" data-home-nav="dashboard"><span>대시보드</span></a>
+          <p>코디·대시보드·시험·입시</p>
+          <a href="#coordinator"><span>F2R AI 코디</span></a>
+          <a href="/dashboard" data-home-nav="dashboard"><span>⓪ 학원 운영 대시보드</span></a>
           <a href="/ledger"><span>F2R 장부</span></a>
-          <a href="/builder"><span>학원 홈페이지 제작·관리</span></a>
-          <a href="#chart-showcase" data-home-nav="chart"><span>빌드잇 차트</span></a>
-          <a href="#ebook"><span>전자책</span></a>
+          <a href="/naesintest"><span>① 디지털 기말고사 · 학교 고르기</span></a>
+          <a href="#pre-high-english"><span>① 예비고1 디지털 모의고사</span></a>
+          <a href="#dexam-guide"><span>시험 보는 방법</span></a>
+          <a href="#hitCase"><span>적중 사례</span></a>
+          <a href="#counsel"><span>② 2028 입시상담 AI</span></a>
+        </div>
+        <div class="hl-menu-group">
+          <p>③ 학습 콘텐츠</p>
+          <a href="/learn"><span>문제 풀기</span></a>
+          <a href="/testprep"><span>New iBT / Digital SAT</span></a>
+          <a href="/wiki" data-home-nav="wiki"><span>모의고사 위키</span></a>
+          <a href="/csat/2027-english"><span>2027 수능 영어 해설</span></a>
+        </div>
+        <div class="hl-menu-group">
+          <p>④ 부정행위 방지</p>
+          <a href="#exam-security"><span>부정행위 방지 기술</span></a>
+          <a href="#contact"><span>학교·학원 시연 문의</span></a>
+          <a href="/exam-security"><span>관련 기사·기술 정리</span></a>
         </div>
         <div class="hl-menu-group">
           <p>이용 안내</p>
-          <a href="#guide" data-home-nav="guide"><span>이용 방법</span></a>
+          <a href="#contact" data-home-nav="contact"><span>서비스 도입 문의</span></a>
           <a href="/faq"><span>자주 묻는 질문</span></a>
           <a href="/policies/terms"><span>이용약관</span></a>
           <a href="/policies/refunds"><span>환불·청약철회 정책</span></a>
         </div>
+        <div class="hl-menu-group">
+          <p>다른 서비스</p>
+          <a href="#ai-content" data-home-nav="agent"><span>AI AGENT 트레일러</span></a>
+          <a href="/ai-agent-studio"><span>AI AGENT 제작협업실</span></a>
+          <a href="#ebook"><span>전자책</span></a>
+          <a href="#review-game" data-home-nav="game"><span>영어 복습 게임</span></a>
+          <a href="#chart-showcase" data-home-nav="chart"><span>빌드잇 차트</span></a>
+          <a href="/builder"><span>학원 홈페이지 제작·관리</span></a>
+        </div>
       </nav>
-      <a class="hl-btn hl-btn-kakao hl-menu-kakao" href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener">카카오톡 문의·신청</a>
+      <a class="hl-btn hl-btn-dark hl-menu-kakao" href="#contact">서비스 도입 문의</a>
     </div>
   </div>
 
-  <!-- 사이드 메뉴(2026-11-15): 데스크톱에서 화면을 따라오고, 지금 보는 구역을 표시한다. 좁은 화면은 전체 메뉴를 쓴다. -->
+  <!-- 사이드 메뉴는 2026-11-21 상단 펼침 메뉴로 옮겼다(링크 그대로). hw-shell은 본문 틀로만 남긴다. -->
   <div class="hw-shell">
-  <nav class="hw-side" aria-label="사이드 메뉴">
-    <p>디지털 기말고사</p>
-    <a href="#digital-exam">학교 고르기<small>압구정중2 · 신구중2 · 압구정중1</small></a>
-    <a href="#dexam-guide">시험 보는 방법</a>
-    <a href="#hitCase">적중 사례</a>
-    <a href="#counsel">2028 입시상담 AI</a>
-    <p>영어 교육</p>
-    <a href="#request">맞춤문제 신청<small>2주 4회 · 2만원</small></a>
-    <a href="/wiki">모의고사 위키</a>
-    <a href="#review-game">영어 복습 게임</a>
-    <a href="/testprep">New iBT / Digital SAT</a>
-    <p>AI 드라마 제작</p>
-    <a href="#ai-content">AI AGENT 트레일러</a>
-    <a href="/ai-agent-studio">AI AGENT 제작협업실</a>
-    <p>더 보기</p>
-    <a href="#ebook">전자책<small>새출발 2억2천</small></a>
-    <a href="#chart-showcase">빌드잇 차트</a>
-    <a href="/dashboard">대시보드</a>
-    <a href="/ledger">F2R 장부</a>
-    <a href="/builder">학원 홈페이지 제작·관리</a>
-    <p>이용 안내</p>
-    <a href="#guide">맞춤문제 이용 방법</a>
-    <a href="/faq">자주 묻는 질문</a>
-    <a href="/policies/terms">이용약관</a>
-    <a href="/policies/refunds">환불·청약철회 정책</a>
-  </nav>
   <main class="hl-main" id="homeContent">
-    <h1 id="homePaneTitle" class="sr" tabindex="-1">Feel to Real (F2R) 홈</h1>
+    <h1 id="homePaneTitle" class="sr" tabindex="-1">F2R AI 코디 · F2R 영어 교습소 — 휴대폰 하나로 학원 업무를 AI에게, 압구정중·신구중 영어 내신</h1>
+    <!-- 2026-11-25 대표 개편(차원연산4 의뢰): F2R AI 코디를 주인공으로. 순서 =
+         대문 4칸(아래 gate 디자인 그대로) → ① F2R AI 코디(소개·하는 일·운영 대시보드, 가장 크게) → ② 신뢰 증거(적중 사례·부정행위 방지)
+         → ③ 서비스 도입 문의 → ④ 다른 사업(AI 드라마·전자책) → ⑤ 맨 아래 접기: 학생·학부모·재원생 안내.
+         기존 섹션·앵커·JS는 그대로 두고 순서만 바꾸고, 학생·학부모용 섹션은 <details class="hl-fold">로 접었다. -->
+    <!-- 2026-11-21 개편 지시서(AI Coordinator 중심, 사업계획서와 같은 순서). 기존 섹션·주소·앵커는 그대로 두고 순서와 묶음만 바꿨다.
+         1. F2R AI Coordinator → 2. Coordinator가 하는 일 → 2-1. ⓪ 학원 운영 대시보드 → 주요 서비스 배너·홍보 영상·서비스 지도
+         → 3. ① 디지털 기말내신·예비고1 → 4. 실증 근거: 적중 사례 → 5. ② 입시상담 AI → 6. ③ 학습 콘텐츠 → 7. ④ 부정행위 방지 기술
+         → 8. 서비스 도입 문의(2026-11-23 맞춤문제 삭제) → 9. 다른 서비스(AI AGENT·전자책·복습 게임·빌드잇 차트) -->
+    <!-- 2026-11-24 대표 지시: 홈 첫 화면은 F2R 사업 소개 "대문" — 4개 사업 분야.
+         ① F2R 영어 교습소(eduholic) ② 학원 운영·문제 제작 F2R AI 코디 ③ F2R AI 영상(인강·드라마·홍보 영상 제작, 코디와 함께 학원에 제공, 문의)
+         ④ F2R AI 출판(전자책, 통신판매업 = 출판사, 지금 전자책은 새출발기금 채무조정). 각 문(버튼)은 article의 마지막 링크. -->
+    <!-- 2026-11-25 대문 디자인(Shopify식 넓은 여백·분야별 색·은은한 모션, home-entry.css 끝 "대문 디자인").
+         영상 자리: 섹션에 data-gate-video를 붙이면 home_gate.js가 영상(/video/gate/{promo|academy|coordi|media|publishing}.{webm,mp4,jpg})을 켠다.
+         지금은 속성 없이 두어 영상 칸은 hidden 그대로(파일 요청 없음). -->
+    <section id="study-entry" aria-label="F2R 사업 분야" class="f2r-entry f2r-entry-4 f2r-gate" data-gate-video="promo">
+      <figure class="f2r-gate-promo" data-gate-promo hidden>
+        <video muted loop playsinline preload="none" data-poster="/video/gate/promo.jpg" data-gate-playlist="codi,promo" aria-label="F2R 사업 소개 영상">
+          <source data-src="/video/gate/promo.webm" type="video/webm">
+          <source data-src="/video/gate/promo.mp4" type="video/mp4">
+        </video>
+        <div class="f2r-gate-cc" data-gate-cc aria-live="off"></div>
+        <button type="button" class="f2r-gate-sound" data-gate-sound aria-pressed="false">소리 켜기</button>
+      </figure>
+      <article class="f2r-gate-card is-academy">
+        <div class="f2r-gate-media" data-gate-media hidden><video muted loop playsinline preload="none" data-poster="/video/gate/academy.jpg" aria-hidden="true" tabindex="-1"><source data-src="/video/gate/academy.webm" type="video/webm"><source data-src="/video/gate/academy.mp4" type="video/mp4"></video></div>
+        <p class="f2r-entry-who"><svg class="f2r-gate-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 9 12 4.5 21.5 9 12 13.5Z"/><path d="M6.5 11v4.5c0 1.6 2.5 3 5.5 3s5.5-1.4 5.5-3V11"/><path d="M21.5 9v5"/></svg><span>학생·학부모</span></p>
+        <h2>F2R 영어 교습소</h2>
+        <div class="f2r-entry-body">
+          <p>압구정중·신구중 영어 내신 · 2학기 기말 모의고사</p>
+          <p class="f2r-entry-sub">재원생 바로가기 · <a href="/learn">문제 풀기</a> · <a href="/naesintest">학교별 모의고사</a></p>
+        </div>
+        <a class="hl-btn hl-btn-dark" href="https://eduholic.feel2real.co.kr/" data-entry-door="academy">교습소 홈페이지 →</a>
+      </article>
+      <article class="f2r-gate-card is-coordi">
+        <span class="f2r-gate-glow" aria-hidden="true"></span>
+        <div class="f2r-gate-media" data-gate-media hidden><video muted loop playsinline preload="none" data-poster="/video/gate/coordi.jpg" aria-hidden="true" tabindex="-1"><source data-src="/video/gate/coordi.webm" type="video/webm"><source data-src="/video/gate/coordi.mp4" type="video/mp4"></video></div>
+        <p class="f2r-entry-who"><svg class="f2r-gate-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4Z"/><path d="M12 7.8l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9Z"/></svg><span>학원 원장·강사 · 새 상품</span></p>
+        <h2>F2R AI 코디</h2>
+        <div class="f2r-entry-body">
+          <p>말·글·사진으로 명령하면 <b>F2R 엔진</b>이 학원 업무를 합니다.</p>
+          <ul class="f2r-entry-offer" aria-label="가입 학원 무료 제공">
+            <li>무료 학원 홈페이지 제작</li>
+            <li>출결·채점·복식장부</li>
+            <li>내신·수능 최신 AI 출제</li>
+          </ul>
+        </div>
+        <a class="hl-btn hl-btn-dark" href="#coordinator" data-entry-door="coordinator">AI 코디 보기 →</a>
+      </article>
+      <article class="f2r-gate-card is-media">
+        <div class="f2r-gate-media" data-gate-media hidden><video muted loop playsinline preload="none" data-poster="/video/gate/media.jpg" aria-hidden="true" tabindex="-1"><source data-src="/video/gate/media.webm" type="video/webm"><source data-src="/video/gate/media.mp4" type="video/mp4"></video></div>
+        <p class="f2r-entry-who"><svg class="f2r-gate-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8Z"/></svg><span>학원에 코디와 함께 제공</span></p>
+        <h2>F2R AI 영상</h2>
+        <div class="f2r-entry-body">
+          <p>인강·드라마·홍보 영상 제작 — 직보 AI 인강 · 학원 홍보 영상 · AI 드라마 《AI AGENT》</p>
+          <p class="f2r-entry-sub"><a href="#ai-content">AI AGENT 트레일러</a> · <a href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener">카카오톡 문의</a></p>
+        </div>
+        <a class="hl-btn hl-btn-dark" href="#contact" data-entry-door="media">제작 문의 →</a>
+      </article>
+      <article class="f2r-gate-card is-publishing">
+        <div class="f2r-gate-media" data-gate-media hidden><video muted loop playsinline preload="none" data-poster="/video/gate/publishing.jpg" aria-hidden="true" tabindex="-1"><source data-src="/video/gate/publishing.webm" type="video/webm"><source data-src="/video/gate/publishing.mp4" type="video/mp4"></video></div>
+        <p class="f2r-entry-who"><svg class="f2r-gate-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5v13"/></svg><span>AI 전자책 출판</span></p>
+        <h2>F2R AI 출판</h2>
+        <div class="f2r-entry-body">
+          <p>AI agent가 기획·편집·출판·독자 관리·홍보까지</p>
+          <p class="f2r-entry-sub">전자책 《새출발기금 부실차주》 개정판 Ver.2</p>
+        </div>
+        <a class="hl-btn hl-btn-dark" href="#ebook" data-entry-door="publishing">전자책 보기 →</a>
+      </article>
+    </section>
+    <section class="hl-section hw-coord hw-coord-main" id="coordinator" aria-labelledby="coordTitle">
+      <div class="hw-coord-hero hl-lift">
+        <div class="hw-coord-text">
+        <p class="hl-eyebrow">F2R AI 코디</p>
+        <h2 id="coordTitle" class="hw-coord-title"><img class="hw-coord-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="64" height="64"><span>휴대폰 하나로<br>학원 업무를 AI에게</span></h2>
+        <!-- 2026-11-24 대표 지시: 가입 학원에 무료로 주는 것(말·글·사진 명령 → F2R 엔진). 문장 설명 대신 짧은 목록. -->
+        <ul class="hw-coord-offer" aria-label="가입 학원 무료 제공">
+          <li><b>말·글·사진</b>으로 코디에게 명령 → <b>F2R 엔진</b>이 학원 업무</li>
+          <li><b>무료</b> 학원 홈페이지 제작·관리</li>
+          <li>출결·채점·학생부·<b>복식장부</b> 등 학원 운영</li>
+          <li>내신·수능 <b>최신 AI 출제</b></li>
+        </ul>
+        <!-- 2026-11-24 대표 지시: F2R 영어 이전 줄·주소·지도는 원장 대상 코디 칸에서 빼고 eduholic 홈페이지로 옮겼다. -->
+        <ol class="hw-coord-list" aria-label="주요 기능">
+          <li><a href="#academy-dashboard"><span>⓪</span>학원 운영 대시보드</a></li>
+          <li><a href="#digital-exam"><span>①</span>디지털 기말내신·예비고1</a></li>
+          <li><a href="#counsel"><span>②</span>입시상담 AI</a></li>
+          <li><a href="#learning-content"><span>③</span>학습 콘텐츠</a></li>
+
+        </ol>
+        </div>
+        <!-- F2R 서비스 지도(2026-11-15, 2026-11-21 첫 화면으로 옮기고 점을 더 자세히): 점을 누르면 해당 안내로 이동한다.
+             점·선은 home_winter.js가 그린다. 좁은 화면에서는 세부 점 몇 개를 숨긴다. -->
+        <div class="hw-map" id="service-map" role="region" aria-labelledby="hwMapTitle">
+          <div class="hw-map-head"><h3 id="hwMapTitle">F2R 서비스 지도</h3><p>점을 누르면 해당 안내로 이동합니다</p></div>
+          <div class="hw-net" id="hwNet"></div>
+        </div>
+      </div>
+    </section>
+    <section class="hl-section" id="coordinator-work" aria-labelledby="coordWorkTitle">
+      <div class="hl-head"><h2 id="coordWorkTitle">코디가 하는 일</h2><p>말·사진 지시 → 출결·채점·자료 제작·학부모 안내 → 원장 승인 후 기록</p></div>
+      <ol class="hw-flow">
+        <li class="hw-card"><span class="hw-flow-no">1</span><h3>말·사진으로 지시</h3><p>「○○ 학생 등원」, 채점한 답지 사진처럼 평소 쓰는 말과 사진으로 맡깁니다.</p></li>
+        <li class="hw-card"><span class="hw-flow-no">2</span><h3>출결·채점</h3><p>출결 기록 초안을 만들고, 답지 사진에서 틀린 문항을 읽어 학생부 채점·오답 기록 초안을 만듭니다. 읽기 어려운 번호는 추측하지 않고 묻습니다.</p></li>
+        <li class="hw-card"><span class="hw-flow-no">3</span><h3>자료 제작·학부모 안내</h3><p>오답 유형에 맞춘 학습지·예상문제 제작을 작업 대기열에 올리고, 학부모 안내 문구 초안을 만듭니다.</p></li>
+        <li class="hw-card"><span class="hw-flow-no">4</span><h3>원장 승인 후 기록</h3><p>AI가 만든 것은 모두 초안입니다. 원장이 확인하고 승인한 것만 학생부·장부에 기록합니다.</p></li>
+      </ol>
+    </section>
+    <section class="hl-section" id="academy-dashboard" aria-labelledby="academyDashTitle">
+      <div class="hl-head"><h2 id="academyDashTitle">학원 운영 대시보드</h2><p>원장용 · 출결·수강료·장부·학부모 안내·학생부를 한 화면에서</p></div>
+      <div class="hw-dash">
+        <figure class="hw-dash-shot">
+          <img src="/img/landing/home-academy-dashboard-sample.webp" alt="원장용 학원 운영 대시보드 예시 화면(가명 자료)" width="1280" height="1400" loading="lazy">
+          <figcaption>예시 화면 · 가명 자료이며 실제 학생 정보가 아닙니다.</figcaption>
+        </figure>
+        <div class="hw-dash-text">
+          <p>출결·수강료·장부·학부모 안내·학생부(채점·오답 기록)를 원장 한 사람이 한 화면에서 봅니다. AI가 만든 기록은 승인함에서 확인한 뒤 남깁니다.</p>
+          <ul class="hw-tags">
+            <li>출결</li><li>수강료</li><li>장부</li><li>학부모 안내</li><li>학생부·채점</li><li>승인함</li><li>작업 대기열</li>
+          </ul>
+          <p class="hw-login-note">원장 로그인 후 사용</p>
+          <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="/dashboard">대시보드 열기 <span aria-hidden="true">→</span></a><a class="hl-btn hl-btn-white" href="/ledger">F2R 장부</a></div>
+        </div>
+      </div>
+    </section>
     <aside class="home-notice" id="homeNotice" aria-label="공지사항">
       <strong class="home-notice-label">공지사항</strong>
       <div class="home-notice-window">
         <div class="home-notice-track" id="homeNoticeTrack">
-          <div class="home-notice-group"><a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener"><time datetime="2026-11-10">11월 10일</time> 신구중3 2학기말 적중률 분석 리포트(96.8%)</a><a href="/wiki?grade=1#analysis"><time datetime="2026-11-09">11월 9일</time> 2026 고1 고2 2학기말 대비 실전예상문제 1~5회 업로드</a><a href="#eonbukHitBlog"><time datetime="2026-11-03">11월 3일</time> 언북중3 기출문제 적중률 보고서 업로드(95%)</a><a href="/wiki#review"><time datetime="2026-11-01">11월 1일</time> 모의고사 위키 지문 복습 문제 업로드</a><a href="#hitCase"><time datetime="2026-10-31">10월 31일</time> 압구정중3 기출문제 적중률 분석 리포트</a></div>
-          <div class="home-notice-group" aria-hidden="true"><span><time datetime="2026-11-10">11월 10일</time> 신구중3 2학기말 적중률 분석 리포트(96.8%)</span><span><time datetime="2026-11-09">11월 9일</time> 2026 고1 고2 2학기말 대비 실전예상문제 1~5회 업로드</span><span><time datetime="2026-11-03">11월 3일</time> 언북중3 기출문제 적중률 보고서 업로드(95%)</span><span><time datetime="2026-11-01">11월 1일</time> 모의고사 위키 지문 복습 문제 업로드</span><span><time datetime="2026-10-31">10월 31일</time> 압구정중3 기출문제 적중률 분석 리포트</span></div>
+          <div class="home-notice-group"><a href="/naesintest/school/apgujeong-m1"><time datetime="2026-11-21">11월 21일(토)</time> 압구정중1 기말 모의고사 7회 업로드</a><a href="/csat/2027-english"><time datetime="2026-11-19">11월 19일(목)</time> 2027학년도 수능 영어 해설 업로드</a><a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener"><time datetime="2026-11-10">11월 10일(화)</time> 신구중3 2학기말 적중률 분석 리포트(96.8%)</a><a href="/wiki?grade=1#analysis"><time datetime="2026-11-09">11월 9일(월)</time> 2026 고1 고2 2학기말 대비 실전예상문제 1~5회 업로드</a><a href="#eonbukHitBlog"><time datetime="2026-11-03">11월 3일(화)</time> 언북중3 기출문제 적중률 보고서 업로드(95.2%)</a><a href="/wiki#review"><time datetime="2026-11-01">11월 1일(일)</time> 모의고사 위키 지문 복습 문제 업로드</a><a href="#hitCase"><time datetime="2026-10-31">10월 31일(토)</time> 압구정중3 기출문제 적중률 분석 리포트</a></div>
+          <div class="home-notice-group" aria-hidden="true"><span><time datetime="2026-11-21">11월 21일(토)</time> 압구정중1 기말 모의고사 7회 업로드</span><span><time datetime="2026-11-19">11월 19일(목)</time> 2027학년도 수능 영어 해설 업로드</span><span><time datetime="2026-11-10">11월 10일(화)</time> 신구중3 2학기말 적중률 분석 리포트(96.8%)</span><span><time datetime="2026-11-09">11월 9일(월)</time> 2026 고1 고2 2학기말 대비 실전예상문제 1~5회 업로드</span><span><time datetime="2026-11-03">11월 3일(화)</time> 언북중3 기출문제 적중률 보고서 업로드(95.2%)</span><span><time datetime="2026-11-01">11월 1일(일)</time> 모의고사 위키 지문 복습 문제 업로드</span><span><time datetime="2026-10-31">10월 31일(토)</time> 압구정중3 기출문제 적중률 분석 리포트</span></div>
         </div>
       </div>
       <button id="homeNoticePause" type="button" aria-label="공지 흐름 일시정지" aria-pressed="false">Ⅱ</button>
     </aside>
-
-    <!-- 1. 대표 배너 6장 → 2. F2R 서비스 지도 → 3. 디지털 영어 기말고사·시험 보는 방법·2028 입시상담 AI → 4. 영어 교육 → 5. 맞춤문제(적중 사례·이용료) → 6. AI 드라마 제작 → 7. 복습 게임 → 8. 전자책 → 9. 빌드잇 차트 → 10. 대시보드 -->
-    <!-- 첫 화면: 왼쪽 배너 6장(첫 장 디지털 영어 기말고사, 3초 순환, 타일로 선택) · 오른쪽 서수니·세븐 20초 홍보 영상과 신청 버튼 -->
-    <section class="home-offer hl-hero-row" id="pass-offer" aria-label="주요 서비스">
-      <div id="homeHero" class="hl-hero hl-lift" data-active="0" role="region" aria-roledescription="캐러셀" aria-label="Feel to Real 주요 서비스">
-        <div class="hl-slides">
-          <div class="hero-slide hero-dexam" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="1 / 6 디지털 영어 기말고사">
-            <div class="hero-text"><p class="hl-eyebrow"><span class="hw-no" aria-hidden="true">Ⅱ</span><span data-hw-type>디지털 영어 기말고사</span></p><h2 data-hw-motion>학교별 <span class="kw">직보 쇼츠 인강</span> +<br>기출 기반 <em class="hw-hl"><span class="hw-num">40</span>문항<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 25 3, 55 11, 98 5"/></svg></em> <span class="kw">디지털 모의고사</span></h2><p class="hero-lead">기말 영어의 핵심 어휘·문법·시험 요점은 직보 쇼츠 인강으로 정리하고, 기출 기반 적중률 90% 이상의 실전 문항을 40문항 20분·70문항 35분 실제 시험처럼 풉니다.<span class="hero-lead-more"> 제출하면 바로 자동 채점되고, 틀린 문제는 해설로 복습합니다.</span></p></div>
-            <div class="hero-art" aria-label="시험 화면 예시: 문제가 넘어가며 OMR 답안지가 칠해진다">
-              <div class="hw-mini">
-                <div class="hw-mini-sheet">
-                  <div class="hw-pbrand"><img src="/img/F2R_logo_pure.svg" alt="" width="16" height="16"><span>F2R영어</span></div>
-                  <div class="hw-mini-bar"><span id="hwMiniNo">1 / 40번</span><span>남은 시간 <b id="hwMiniTime">14:32</b></span></div>
-                  <div class="hw-mini-q" id="hwMiniQ" aria-hidden="true"></div>
-                </div>
-                <div class="hw-omr" id="hwMiniOmr" aria-hidden="true"><h5>OMR</h5></div>
-              </div>
-            </div>
-            <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="/naesintest">시험 보러 가기 <span aria-hidden="true">→</span></a><a class="hl-btn hl-btn-white" href="#digital-exam">자세히 보기</a></div>
-            <div class="hero-note"><p class="exam-caption">적중률 근거: <a href="#hitCase">학교별 적중률 리포트</a><span class="hero-note-more"> (압구정중3 93.5% · 언북중3 95% · 신구중3 96.8%)</span></p></div>
-          </div>
-          <div class="hero-slide hero-exam" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="2 / 6 맞춤문제" hidden>
-            <div class="hero-text">
-              <p class="hl-eyebrow">학교별 맞춤 예상문제</p>
-              <h2 class="home-offer-title" id="siHomeTitle"><span class="home-offer-title-line">우리 학교 맞춤문제</span> <span class="home-offer-title-line">1장 먼저 받아보세요.</span></h2>
-              <p class="home-offer-line">정식 이용 · <span th:text="${examOffer.headline}">2주 동안 160문항</span> · <strong>2만원</strong></p>
-            </div>
-            <div class="hero-art hero-compare" role="group" aria-label="압구정중3 기말 적중 사례: 실제 시험 13번과 시험 전 예상문제 7회 15번">
-              <p class="hero-compare-head"><span class="hero-qno">13번</span><b>동명사와 현재분사 구별</b><em>동일 적중</em></p>
-              <div class="hero-pair">
-                <figure><figcaption>실제 시험 13번 · 3점</figcaption><img src="/img/exam-cases/apgujeong-g3-2026-final/exam_q13.jpg" alt="실제 기말고사 13번 문항" width="785" height="451" decoding="async"></figure>
-                <figure><figcaption>시험 전 예상문제 7회 15번</figcaption><img src="/img/exam-cases/apgujeong-g3-2026-final/mock_q13.jpg" alt="예상문제 7회 15번" width="843" height="415" decoding="async"></figure>
-              </div>
-            </div>
-            <div class="hero-cta">
-              <a class="hl-btn hl-btn-dark" th:href="${examIntakeEnabled} ? '/exam-service?sample=1' : '#exam-contact'" href="#exam-contact">클라우드리뷰 무료신청 <span aria-hidden="true">→</span></a>
-              <a class="hl-btn hl-btn-white" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">맞춤문제 신청</a>
-            </div>
-            <div class="hero-note">
-              <p class="exam-hero-detail">주 2회 · 총 4회 · 샘플 확인 후 별도 신청</p>
-              <p class="exam-caption">기출문항을 그대로 복제하거나 시험 적중을 보장하지 않습니다.</p>
-            </div>
-          </div>
-          <div class="hero-slide hero-wiki" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="3 / 6 모의고사 위키" hidden>
-            <div class="hero-text"><h2>모의고사 위키</h2><p class="hero-lead">문제 원본부터 지문해설, 복습 문제까지 한곳에서.</p></div>
-            <div class="hero-art hero-shot" aria-hidden="true"><img src="/img/landing/home-card-wiki.webp?v=20261102" alt="" width="2100" height="1312" decoding="async"></div>
-            <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="/wiki">위키 열기 <span aria-hidden="true">↗</span></a></div>
-          </div>
-          <div class="hero-slide hero-game" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="4 / 6 영어 복습 게임" hidden>
-            <div class="hero-text"><h2>고1 10월<br>영어 복습 게임</h2><p class="hero-lead">고1 10월 영어, 서수니 튜터와 함께 도전하세요.</p></div>
-            <div class="hero-art hero-shot" aria-hidden="true"><img src="/img/landing/home-card-game.webp?v=20261102" alt="" width="2804" height="1430" decoding="async"></div>
-            <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="#review-game">게임 시작 <span aria-hidden="true">→</span></a></div>
-          </div>
-          <div class="hero-slide hero-agent" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="5 / 6 AI AGENT" hidden>
-            <div class="hero-text"><h2>AI AGENT</h2><p class="hero-lead">트레일러와 콘텐츠 제작협업실</p></div>
-            <div class="hero-art hero-shot" aria-hidden="true"><img src="/img/landing/ai-agent-hero.webp" alt="" width="1280" height="536" decoding="async"></div>
-            <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="#ai-content">트레일러 보기 <span aria-hidden="true">→</span></a></div>
-          </div>
-          <div class="hero-slide hero-ebook" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="6 / 6 전자책 새출발 2억2천 탕감" hidden>
-            <div class="hero-text"><p class="hl-eyebrow">전자책 · 개정판 Ver.2</p><h2>새출발 2억2천 탕감</h2><p class="hero-lead">새출발기금 부실차주, 신청부터 약정 이후까지.</p></div>
-            <div class="hero-art hero-shot" aria-hidden="true"><img src="/img/landing/home-ebook-hero.webp" alt="" width="2508" height="1254" decoding="async"></div>
-            <div class="hero-cta">
-              <a class="hl-btn hl-btn-dark" href="https://smartstore.naver.com/newlibrary/products/12879870964" target="_blank" rel="noopener">스마트스토어 구매 <span aria-hidden="true">↗</span></a>
-              <a class="hl-btn hl-btn-white" href="https://cafe.naver.com/newhopero" target="_blank" rel="noopener">카페 바로가기 <span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-        </div>
-        <!-- 학원·강사 도입 신청: 디지털 영어 기말고사 장(data-active=0)에서만 보인다. 장 높이를 같게 두려고 장 밖에 둔다. -->
-        <div class="hw-adopt" id="hwAdopt">
-          <b>학원·강사 도입 신청</b>
-          <p>디지털 모의고사를 학원이나 수업에 도입하고 싶은 학원과 강사님의 신청을 받습니다.</p>
-          <ul class="hw-plans">
-            <li><div><strong>디지털 기출 영어</strong><span>40문항 1세트 · 10세트 400문항 + 자동 채점·해설 클라우드 시스템</span></div><em>5만원</em></li>
-            <li><div><strong>직보 자료 + AI 직보 인강</strong><span>문법 위주 4~5분 · 편당 1분</span></div><em>3만원</em></li>
-          </ul>
-          <div class="hw-adopt-row">
-            <a class="hl-btn hl-btn-kakao" href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener">카카오톡 문의</a>
-            <span>이메일 <span class="hw-mail">woorinaesin@naver.com</span></span>
-            <button type="button" class="hw-copy" data-hw-copy="woorinaesin@naver.com">복사</button>
-          </div>
-        </div>
-        <div class="hl-tiles" role="group" aria-label="배너 선택">
-          <button type="button" data-hero-go="0" aria-pressed="true"><span class="hl-tile-img"><img src="/img/landing/home-tile-naesintest.webp" alt="" width="40" height="40"></span><span>디지털 기말고사</span></button>
-          <button type="button" data-hero-go="1" aria-pressed="false"><span class="hl-tile-img"><img src="/img/exam-cases/apgujeong-g3-2026-final/mock_q13.jpg" alt="" width="40" height="40"></span><span>맞춤문제</span></button>
-          <button type="button" data-hero-go="2" aria-pressed="false"><span class="hl-tile-img"><img src="/img/landing/home-tile-wiki.webp" alt="" width="40" height="40"></span><span>모의고사 위키</span></button>
-          <button type="button" data-hero-go="3" aria-pressed="false"><span class="hl-tile-img"><img src="/img/landing/home-card-game.webp" alt="" width="40" height="40"></span><span>영어 복습 게임</span></button>
-          <button type="button" data-hero-go="4" aria-pressed="false"><span class="hl-tile-img"><img src="/img/landing/ai-agent-hero.webp" alt="" width="40" height="40"></span><span>AI AGENT</span></button>
-          <button type="button" data-hero-go="5" aria-pressed="false"><span class="hl-tile-img"><img src="/img/landing/home-tile-ebook.webp" alt="" width="40" height="40"></span><span>전자책</span></button>
-        </div>
-        <div class="hero-controls" hidden><button type="button" id="heroPause" aria-label="배너 자동 전환 일시정지" aria-pressed="false">Ⅱ</button></div>
-        <span id="heroStatus" class="sr" role="status" aria-live="polite"></span>
-      </div>
-      <div class="hw-right">
-      <div class="hl-promo hl-lift" aria-labelledby="promoTitle">
-        <div class="exam-promo" id="examPromo" role="group" th:if="${!#strings.isEmpty(examPromoPath)}" aria-label="영어 기말 맞춤 문제 서비스 소개 영상">
-          <div class="exam-promo-frame">
-            <video id="examPromoVideo" th:src="${examPromoPath}" controls muted playsinline preload="metadata"
-                   th:poster="${examPromoPath == '/video/landing/f2r-exam-remotion-v3-20261029.mp4' ? '/img/landing/f2r-exam-remotion-v3-20261029.jpg' : null}"
-                   aria-label="20초 영어 기말 맞춤 문제 서비스 홍보 영상" aria-describedby="examPromoSummary"></video>
-            <img id="examPromoFallback" th:if="${examPromoPath == '/video/landing/f2r-exam-remotion-v3-20261029.mp4'}"
-                 src="/img/landing/f2r-exam-remotion-v3-20261029.jpg" alt="학교별 영어 기말 맞춤 문제, 2주 160문항 20,000원" hidden>
-          </div>
-          <div class="exam-promo-actions">
-            <button type="button" class="en-btn en-btn-outline" id="examPromoSound" aria-pressed="false" hidden>소리 켜기</button>
-          </div>
-          <!-- 상품 내용은 위 안내에 이미 있으므로 화면에는 다시 쓰지 않고 영상 설명(스크린리더)으로만 둔다. -->
-          <p id="examPromoSummary" class="sr" th:text="'학교별 맞춤 제작 · ' + ${examOffer.summary} + ' · ' + ${examOffer.priceLabel}">학교별 맞춤 제작 · 2주 · 주 2회 · 총 4회 · 160문항 · 20,000원</p>
-          <p id="examPromoStatus" class="exam-caption" role="status" hidden></p>
-        </div>
-        <div class="hl-promo-body">
-          <p class="hl-eyebrow is-green">서수니 · 세븐이 소개하는 맞춤문제</p>
-          <h2 id="promoTitle">2주 4회 · 160문항</h2>
-          <p class="hl-promo-lead">기출문제지와 수업자료를 보내 주세요. 직접 제작한 첫 페이지 또는 1장을 무료로 드립니다.</p>
-          <div class="hl-promo-actions">
-            <!-- 첫 화면에서 늘 보이는 무료신청 버튼(배너 첫 장이 디지털 영어 기말고사로 바뀌어 이 버튼이 대표 신청 버튼이다). 2026-11-16 하루 내렸다가 되살림. -->
-            <a id="homeIntakeCta" class="hl-btn hl-btn-mint" th:href="${examIntakeEnabled} ? '/exam-service?sample=1' : '#exam-contact'" href="#exam-contact">클라우드리뷰 무료신청</a>
-            <a class="hl-btn hl-btn-dark" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">맞춤문제 신청</a>
-          </div>
-        </div>
-      </div>
-      <!-- F2R 서비스 지도(2026-11-15): 점을 누르면 해당 안내로 이동한다. 점·선은 home_winter.js가 그린다. -->
-      <div class="hw-map" id="service-map" role="region" aria-labelledby="hwMapTitle">
-        <div class="hl-head"><h2 id="hwMapTitle">F2R 서비스 지도</h2><p>점을 누르면 해당 안내로 이동합니다</p></div>
-        <div class="hw-net" id="hwNet"></div>
-      </div>
-      </div>
-    </section>
-
-
-
-
-    <section class="hl-section" id="digital-exam" aria-labelledby="dexamTitle">
-      <div class="hl-head"><h2 id="dexamTitle">디지털 영어 기말고사</h2><p>2026학년도 2학기 기말고사 대비 · 학교별 F2R 예상문제 · 학교별 직보 쇼츠 인강 + 기출 기반 디지털 모의고사</p></div>
-      <div class="hw-grid">
-        <div class="hw-card is-wide hw-reveal">
-          <h3>학교 고르기</h3>
-          <p>학교 교과서 본문과 수업 학습지 필기본을 바탕으로 학교마다 따로 만든 예상문제입니다. 주문이 오는 학교 탑재시 업데이트 합니다.</p>
-          <div class="hw-paper hw-tbl">
-            <table>
-              <thead><tr><th>학교</th><th>학년</th><th>범위</th><th>회차</th><th>열기</th></tr></thead>
-              <tbody>
-                <tr><td>압구정중학교</td><td>2학년</td><td>Lesson 7·8</td><td>16회</td><td><a class="hw-open" href="/naesintest">열기</a></td></tr>
-                <tr><td>신구중학교</td><td>2학년</td><td>Lesson 7·8</td><td>11회</td><td><a class="hw-open" href="/naesintest/school/singu-m2">열기</a></td></tr>
-                <tr><td>압구정중학교</td><td>1학년</td><td>-</td><td>준비 중</td><td><span class="hw-open is-off">열기</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="hl-dexam-cta"><a class="hl-btn hl-btn-dark" href="/naesintest">시험 보러 가기 <span aria-hidden="true">→</span></a></div>
-        </div>
-        <div class="hw-card is-wide hw-reveal">
-          <h3>실제 시험과 같은 환경</h3>
-          <p>문항당 30초(40문항 20분, 70문항 35분) 안에 풉니다. 풀이 중에는 해설이 없고 답은 OMR 답안지에 표시합니다. 보기 번호를 눌러 보세요.</p>
-          <div class="hw-paper hw-exam">
-            <div class="hw-exam-sheet">
-              <div class="hw-pbrand"><img src="/img/F2R_logo_pure.svg" alt="" width="16" height="16"><span>F2R영어</span></div>
-              <div class="hw-exam-head"><b>영어 · F2R 예상문제</b><span>예시 문항 · 압구정중3 기말 대비 7회 15번 · 40문항 · 20분</span></div>
-              <div class="hw-exam-bar"><span>15 / 40번</span><span>남은 시간 <b id="hwExamTime">14:32</b></span></div>
-              <div class="hw-q">
-                <p>15. 밑줄 친 -ing의 쓰임이 나머지와 다른 하나는? (2점)</p>
-                <ol id="hwChoices">
-                  <li data-n="1"><span class="hw-mk">1</span><span>Do you know the girl <u>playing</u> the guitar?</span></li>
-                  <li data-n="2"><span class="hw-mk">2</span><span>Who is the boy <u>reading</u> a book over there?</span></li>
-                  <li data-n="3"><span class="hw-mk">3</span><span>I saw a dog <u>running</u> on the street.</span></li>
-                  <li data-n="4"><span class="hw-mk">4</span><span><u>Reading</u> books is a good hobby.</span></li>
-                  <li data-n="5"><span class="hw-mk">5</span><span>There were many people <u>asking</u> him questions.</span></li>
-                </ol>
-              </div>
-            </div>
-            <div class="hw-omr-big" aria-hidden="true"><h5>OMR 답안지</h5><div class="hw-omr-rows" id="hwOmr"></div></div>
-          </div>
-        </div>
-        <div class="hw-card hw-reveal">
-          <span class="hw-badge is-live">압구정중2 공개</span>
-          <h3>학교별 직보 쇼츠 인강</h3>
-          <p>기말 영어의 주요 어휘·문법·시험 요점을 짧은 세로 영상으로 정리합니다. 압구정중2부터 올렸고, 다른 학교도 완성되는 대로 올립니다.</p>
-          <div class="hw-phone"><video class="hw-phone-v" src="/video/%EC%84%9C%EC%88%98%EB%8B%88_7%EA%B3%BC_%EC%82%AC%EC%97%AD%EB%8F%99%EC%82%AC_%EC%B9%A0%ED%8C%90_r4.mp4" poster="/video/naesin-apm2-l7-causative-r4.jpg" controls playsinline preload="none" aria-label="압구정중2 영어 7과 사역동사 목적격 보어 직보 AI 인강, 54초"></video></div>
-          <a class="hw-more" href="/naesintest/school/apgujeong-m2#shorts">압구정중2 직보 AI 인강 4편 보기 →</a>
-        </div>
-        <div class="hw-card hw-reveal">
-          <h3>제출하면 바로 자동 채점</h3>
-          <p>답하지 않은 문항 수를 알려 주고, 제출하면 바로 채점합니다. 맞힌 배점과 만점이 빨간 펜 점수로, 문항마다 ○와 ╱가 채점표로 나옵니다.</p>
-          <div class="hw-paper hw-score">
-            <div class="hw-pbrand"><img src="/img/F2R_logo_pure.svg" alt="" width="16" height="16"><span>F2R영어 · 채점 결과</span></div>
-            <div class="hw-pen"><span id="hwPen">86</span><small> / 100</small></div>
-            <div class="hw-marks" id="hwMarks" aria-hidden="true"></div>
-            <span class="hw-note">화면 예시입니다. F2R 예상문제 연습 점수이며 실제 학교 시험 점수가 아닙니다.</span>
-          </div>
-        </div>
-        <div class="hw-card hw-reveal">
-          <h3>틀린 문제는 해설로 복습</h3>
-          <p>처음에는 틀린 문제만 보여 줍니다. 내 답과 정답, 배점, 풀이, 학습지 근거, 어법 포인트가 나오고 같은 회차를 다시 풀 수 있습니다.</p>
-          <div class="hw-paper hw-review">
-            <b>15. 밑줄 친 -ing의 쓰임이 나머지와 다른 하나는?</b>
-            <dl class="hw-kv"><dt>내 답</dt><dd class="hw-bad">②</dd><dt>정답</dt><dd>④</dd><dt>배점</dt><dd>2점</dd><dt>어법 포인트</dt><dd>현재분사와 동명사 구별</dd></dl>
-            <div class="hw-exp">④ Reading은 문장의 주어로 쓰인 동명사입니다. 나머지는 모두 앞의 명사를 꾸미는 현재분사입니다.</div>
-          </div>
-        </div>
-        <div class="hw-card hw-reveal">
-          <h3>이용 대상</h3>
-          <div class="hw-paper hw-tbl">
-            <table style="min-width:280px">
-              <thead><tr><th>구분</th><th>이용 범위</th></tr></thead>
-              <tbody>
-                <tr><td>로그인 전</td><td>학교별 회차 목록과 안내 보기</td></tr>
-                <tr><td>로그인 회원</td><td>학교마다 1회 풀고 채점·해설 보기</td></tr>
-                <tr><td>재원생</td><td>전 회차 풀기·채점·해설 복습</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p>재원생은 학원 학생부의 이름 또는 휴대전화 번호가 네이버 로그인 정보와 같으면 전 회차가 열립니다.</p>
-        </div>
-      </div>
-      <p class="hl-dexam-basis">적중률 근거: 학교별 적중률 리포트 — <a href="#hitCase">압구정중3 93.5%</a>, <a href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener">언북중3 95%</a>, <a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener">신구중3 96.8%</a></p>
-    </section>
-
-    <section class="hl-section" id="dexam-guide" aria-labelledby="dexamGuideTitle">
-      <div class="hl-head"><h2 id="dexamGuideTitle">시험 보는 방법</h2><p>디지털 영어 기말고사</p></div>
-      <ol class="hw-steps hw-reveal">
-        <li><strong>학교 고르기</strong><span>표에서 우리 학교의 열기를 누릅니다.</span></li>
-        <li><strong>회차 고르고 시작</strong><span>범위별(Lesson 7, Lesson 8, 종합, Final) 회차를 고르고 네이버로 로그인합니다.</span></li>
-        <li><strong>시험 보기</strong><span>문제 아래 답란이나 OMR 답안지에서 번호를 누릅니다.</span></li>
-        <li><strong>제출과 채점</strong><span>제출하면 바로 점수와 문항별 채점표가 나옵니다.</span></li>
-        <li><strong>해설로 복습</strong><span>틀린 문제의 풀이·근거를 보고 다시 풉니다.</span></li>
-      </ol>
-    </section>
-
-    <section class="hl-section" id="counsel" aria-labelledby="counselTitle">
-      <div class="hl-head"><h2 id="counselTitle">2028 입시상담 AI</h2><p>서수니 입시상담사 · 2028학년도 변경된 입시안을 소개하고 상담합니다.</p></div>
-    <div class="hl-admissions hl-lift">
-      <a class="hl-admissions-main" href="/admissions/guide">
-        <img src="/img/landing/home-admissions-suni.webp" alt="" width="240" height="264" loading="lazy">
-        <span class="hl-admissions-text"><small>서수니 입시상담사</small><strong>2028 입시상담 AI</strong><span>2028학년도 변경된 입시안을 소개하고 상담합니다.</span></span>
-        <span class="hl-admissions-go" aria-hidden="true">상담 시작 →</span>
-      </a>
-      <!-- 「바뀌는 입시」 글 제목: 누르면 그 글이 열린다. 글이 없거나 조회 실패면 숨긴 채 둔다(상담 AI 근거 아님). -->
-      <div class="hl-admissions-articles" id="hlAdmissionsArticles" hidden>
-        <div class="hl-admissions-articles-head"><b>바뀌는 입시</b><a href="/admissions/articles">전체 글 보기 ›</a></div>
-        <ul id="hlAdmissionsArticleList"></ul>
-      </div>
-    </div>
-    </section>
-
-
-
-
-    <!-- 맞춤문제 2만원 서비스: 신청·적중 사례·제작 과정·이용료·문의·활용 사례·이용 방법을 한곳에 -->
-    <div class="hl-service" id="service">
-
-    <div class="hl-head hw-svc-head hw-h-a is-first"><h2>맞춤문제</h2><p>2만원 서비스 · 학교별 맞춤 제작</p></div>
-
-    <section class="exam-section" id="request" aria-labelledby="requestPaneTitle">
-      <p class="hl-eyebrow">맞춤문제 2만원 서비스 · 학교별 맞춤 제작</p>
-      <h2 id="requestPaneTitle">맞춤문제 신청</h2>
-      <p>2주 동안 주 2회, 총 4회·160문항. 기출 시험자료와 출제시 요구사항을 보내 주시면 제작에 반영합니다.</p>
-      <div class="hw-plan" aria-label="회차별 문항 수"><div><span>1주 1회</span><b th:text="${examOffer.questionsPerDelivery}">40</b></div><div><span>1주 2회</span><b th:text="${examOffer.questionsPerDelivery}">40</b></div><div><span>2주 3회</span><b th:text="${examOffer.questionsPerDelivery}">40</b></div><div><span>2주 4회</span><b th:text="${examOffer.questionsPerDelivery}">40</b></div></div>
-      <div class="hw-price"><span th:text="'총 ' + ${examOffer.totalQuestions} + '문항'">총 160문항</span><b th:text="${examOffer.priceLabel}">20,000원</b></div>
-      <div class="exam-contact-actions"><a class="en-btn en-btn-primary" href="/exam-service?sample=1">클라우드리뷰 무료신청</a><a class="en-btn en-btn-outline" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">맞춤문제 신청·자료 제출</a><a class="en-btn en-btn-outline" href="#hitCase">적중 사례 보기</a></div>
-      <details class="exam-other-services"><summary>내신 제작소</summary><div class="exam-contact-actions"><a href="/naesin-production-studio?division=MIDDLE">중등부 제작소</a><a href="/naesin-production-studio?division=HIGH">고등부 제작소</a></div></details>
-    </section>
-
-    <div class="hl-head hw-svc-head hw-h-b"><h2>적중 사례</h2><p>압구정중3 · 언북중3 · 신구중3</p></div>
-
+    <!-- 실증 근거: 적중 사례(2026-11-21 개편 — 맞춤문제 영역에서 디지털 기말내신 바로 아래로 옮김. 내용·앵커는 그대로) -->
+    <div class="hl-service" id="hit-proof">
+    <div class="hl-head hw-svc-head hw-h-b is-first"><h2>적중 사례</h2><p>압구정중3 · 언북중3 · 신구중3</p></div>
     <!-- 적중 사례: 요약은 항상 보이고, 항목을 누르면 내용이 이어서 펼쳐진다(이미지 30장). -->
     <section class="hl-section home-hit" id="hitCase" aria-labelledby="hitCaseTitle">
       <div class="hl-box hl-lift">
@@ -605,93 +535,67 @@
       </div>
     </section>
 
-    <section class="exam-section" id="svc-exam" aria-labelledby="passProcessTitle">
-      
-      <h2 id="passProcessTitle">제작 과정</h2>
-      <div class="exam-grid">
-        <article class="exam-card"><span class="exam-step">01 / 분석</span><h3>학교별 기출과 시험 범위</h3><p>학교별 기출문제와 출제 경향을 분석합니다. 최근 기출과 시험 범위를 보내 주세요.</p></article>
-        <article class="exam-card"><span class="exam-step">02 / 맞춤 제작</span><h3>유형·난이도·시험지 형식</h3><p>원하는 문제 유형과 난이도, 시험지 형식을 반영해 회당 <span th:text="${examOffer.questionsPerDelivery}">40</span>문항을 제작합니다.</p></article>
-        <article class="exam-card"><span class="exam-step">03 / 반영과 수정</span><h3>시험 직전까지 새롭게</h3><p>새로 확인된 시험 범위, 선생님의 출제 힌트, 학생의 취약 유형을 다음 제작에 반영합니다. 요구사항을 전달하면 문제를 수정합니다.</p></article>
-      </div>
-      <p class="exam-callout"><strong th:text="${examOffer.weeks} + '주 동안 함께하는 이유'">2주 동안 함께하는 이유</strong>시험이 가까워질수록 달라지는 정보를 반영하고, 기출 유사 문제와 취약 유형을 반복 학습하기 위해서입니다.</p>
-    </section>
 
     <section class="exam-section" id="exam-blog" aria-labelledby="examBlogTitle">
       <h2 id="examBlogTitle">학교별 시험 적중률 블로그</h2>
       <div class="hw-bars hw-reveal" aria-label="학교별 적중률">
+        <div class="hw-bar"><span>압구정중2</span><i><b style="--w:93.3%"></b></i><em>93.3%</em></div>
         <div class="hw-bar"><span>압구정중3</span><i><b style="--w:93.5%"></b></i><em>93.5%</em></div>
-        <div class="hw-bar"><span>언북중3</span><i><b style="--w:95%"></b></i><em>95%</em></div>
+        <div class="hw-bar"><span>언북중3</span><i><b style="--w:95.2%"></b></i><em>95.2%</em></div>
         <div class="hw-bar"><span>신구중3</span><i><b style="--w:96.8%"></b></i><em>96.8%</em></div>
       </div>
-      <a class="exam-blog-link" id="eonbukHitBlog" href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener"><span><small>적중사례2 · 언북중3</small><strong>언북중3 2학기말 적중률 95% 블로그</strong></span><span aria-hidden="true">↗</span></a>
-      <a class="exam-blog-link" id="singuHitBlog" href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener"><span><small>적중사례3 · 신구중3</small><strong>신구중3 적중률 96% 블로그</strong></span><span aria-hidden="true">↗</span></a>
-      <a class="exam-blog-link" id="enHitBlog" href="https://blog.naver.com/apgujungeduholic/224435388122" target="_blank" rel="noopener"><span><small>압구정에듀홀릭</small><strong>압구정중2 2학기 중간 적중률 블로그</strong></span><span aria-hidden="true">↗</span></a>
+      <p class="exam-caption">적중률 = 예상문제와 같거나 비슷하게 나온 문항 ÷ 기준 문항 · 기준 문항은 학교마다 다릅니다: 압구정중2 28/30(시험 전체) · 압구정중3 29/31(대화문 5문항 뺀 예상문제 범위, 36문항 전체 80.6%) · 언북중3 20/21(대화문 5문항 뺀 예상문제 범위) · 신구중3 30/31(시험 전체)</p>
+      <a class="exam-blog-link" id="eonbukHitBlog" href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener"><span><small>적중사례2 · 언북중3</small><strong>언북중3 2학기말 적중률 95.2% 블로그</strong></span><span aria-hidden="true">↗</span></a>
+      <a class="exam-blog-link" id="singuHitBlog" href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener"><span><small>적중사례3 · 신구중3</small><strong>신구중3 적중률 96.8% 블로그</strong></span><span aria-hidden="true">↗</span></a>
+      <a class="exam-blog-link" id="enHitBlog" href="https://blog.naver.com/apgujungeduholic/224435388122" target="_blank" rel="noopener"><span><small>압구정에듀홀릭</small><strong>압구정중2 2학기 중간 적중률 93.3% 블로그</strong></span><span aria-hidden="true">↗</span></a>
     </section>
 
-    <div class="hl-head hw-svc-head hw-h-c"><h2>이용료와 신청</h2><p>무통장입금 · 문의·신청·자료 제출</p></div>
-
-    <section class="hl-section" id="exam-payment" aria-labelledby="examPaymentTitle">
-      <div class="hl-split hl-pay">
-        <div class="hl-pay-main hl-lift">
-          <img class="hl-obj hl-corner" src="/img/landing/home-3d-piggy.webp" alt="" width="800" height="800" loading="lazy">
-          <p class="hl-eyebrow is-mint">무통장입금</p>
-          <h2 id="examPaymentTitle">이용료와 무통장입금 안내</h2>
-          <th:block th:if="${homeBankTransfer != null}">
-            <dl class="exam-bank" id="examBank" aria-label="무통장입금 계좌">
-              <dt>은행</dt><dd th:text="${homeBankTransfer.bank}"></dd>
-              <dt>계좌번호</dt><dd><span class="exam-bank-number" th:text="${homeBankTransfer.accountNumber}"></span></dd>
-              <dt>예금주</dt><dd th:text="${homeBankTransfer.holder}"></dd>
-              <dt>입금액</dt><dd th:text="${examOffer.priceLabel}">20,000원</dd>
-              <dt>서비스</dt><dd th:text="${examOffer.summary}">2주 · 주 2회 · 총 4회 · 160문항</dd>
-            </dl>
-            <button type="button" class="hl-btn hl-btn-mint exam-bank-copy" th:attr="data-copy-address=${homeBankTransfer.accountNumber}" data-copy-done="계좌번호를 복사했습니다." data-copy-fail="자동 복사를 사용할 수 없습니다. 계좌번호를 길게 누르거나 선택해서 복사해 주세요." aria-describedby="examBankCopyStatus">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
-              계좌번호 복사
-            </button>
-            <p id="examBankCopyStatus" class="hl-pay-status" role="status" aria-live="polite"></p>
-          </th:block>
-          <p class="hl-pay-text" th:unless="${homeBankTransfer != null}">이용료는 <strong th:text="${examOffer.priceLabel}">20,000원</strong>이며 무통장입금으로 결제합니다. 입금 계좌는 문의해 주시면 안내합니다.</p>
-        </div>
-        <div class="hl-pay-side hl-lift">
-          <h3>입금 후 안내</h3>
-          <ol>
-            <li>무통장입금 후 카카오톡 또는 이메일로 입금자명과 학교·학년을 알려 주세요.</li>
-            <li>관리자가 입금을 직접 확인한 뒤 제작을 시작합니다.</li>
-            <li>2주 동안 주 2회, 총 4회 받아 보실 수 있습니다.</li>
-          </ol>
-          <div class="hl-pay-actions">
-            <a class="hl-btn hl-btn-kakao" href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener">카카오톡 문의·신청</a>
-            <a class="hl-btn hl-btn-line" href="mailto:woorinaesin@naver.com">이메일 보내기</a>
-          </div>
-          <p class="exam-caption">제공한 회차의 청약철회 제한과 회차별 환불 기준은 <a href="/policies/refunds">환불·청약철회 정책</a>에서 확인해 주세요. 환불은 담당자가 제공 내역을 확인한 뒤 처리합니다.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="exam-section" id="exam-contact" aria-labelledby="examContactTitle">
-      <h2 id="examContactTitle">문의·신청·자료 제출</h2>
-      <p>학교·학년과 기출 시험자료를 보내 주세요. 출제시 요구사항과 시험지에 들어갈 로고는 선택해 제출할 수 있습니다.</p>
-      <div class="exam-contact-actions">
-        <a th:if="${examIntakeEnabled}" class="en-btn en-btn-primary" href="/exam-service">사이트에서 신청·자료 제출</a>
-        <a class="en-btn en-btn-kakao" id="enExamCta" href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener" data-track-click="pass_kakao">카카오톡 문의·신청</a>
-        <a class="en-btn en-btn-outline" id="enExamMail" href="mailto:woorinaesin@naver.com" data-track-click="pass_mail" aria-describedby="examMailHelp">이메일 작성·자료 첨부</a>
-        <button type="button" class="en-btn en-btn-outline" data-copy-address="woorinaesin@naver.com" aria-describedby="examCopyStatus">이메일 주소 복사</button>
-      </div>
-      <p id="examMailHelp">이메일 작성 버튼은 기기의 이메일 앱을 엽니다. 앱이 열리지 않으면 주소를 복사해 사용 중인 메일 서비스에서 자료를 첨부해 주세요.</p>
-      <p class="exam-mail-address"><a href="mailto:woorinaesin@naver.com">woorinaesin@naver.com</a></p>
-      <p id="examCopyStatus" role="status" aria-live="polite"></p>
-      <p th:unless="${examIntakeEnabled}" class="exam-caption">현재 신청과 자료 제출은 카카오톡·이메일로 접수합니다. 사이트 내 접수 기능은 준비 중입니다.</p>
-    </section>
-
-    <section class="exam-section" id="guide" aria-labelledby="guidePaneTitle">
-      <p class="hl-eyebrow">이용 안내</p><h2 id="guidePaneTitle">이용 방법</h2>
-      <div class="exam-grid is-two">
-        <article class="exam-card"><span class="exam-step">01 / 신청</span><h3>학교·학년과 자료 제출</h3><p>기출 시험자료와 출제시 요구사항을 제출합니다. 시험지에 들어갈 로고도 선택해 첨부할 수 있습니다.</p></article>
-        <article class="exam-card"><span class="exam-step">02 / 확인·제작</span><h3>입금과 자료 확인</h3><p>관리자가 입금과 자료를 확인한 뒤 제작하며, 수정·검수를 거쳐 문제지와 해설지를 제공합니다.</p></article>
-      </div>
-      <div class="exam-contact-actions"><a class="en-btn en-btn-outline" href="/faq">자주 묻는 질문</a><a class="en-btn en-btn-outline" href="/policies/terms">이용약관</a><a class="en-btn en-btn-outline" href="/policies/refunds">환불·청약철회 정책</a></div>
-    </section>
     </div>
+    <!-- ④ 부정행위 방지 기술(2026-11-21 개편 지시서 3번). 사실만 쓴다: 성능 수치 없음, 사람 얼굴 없는 그림만. 렌즈 찾기 화면은 관리자 전용이라 공개 영역은 시연 문의로 잇는다. -->
+    <section class="hl-section" id="exam-security" aria-labelledby="examSecurityTitle">
+      <div class="hl-head"><h2 id="examSecurityTitle">부정행위 방지 기술</h2><p>휴대폰 한 대로 시험장을 살피고, 판단은 감독관이 합니다</p></div>
+      <div class="hw-sec">
+        <figure class="hw-card">
+          <img src="/img/landing/home-exam-security-lens.webp" alt="렌즈 찾기 화면 예시: 카메라 화면, 가까이·멀리 선택, 카메라 켜기·렌즈 찾기 버튼(사람 얼굴 없음)" width="780" height="1300" loading="lazy">
+          <h3>렌즈 찾기</h3>
+          <p>휴대폰 플래시를 끄고 켠 사진 두 장을 비교해 렌즈 의심 위치를 표시합니다(11.21 배포).</p>
+          <figcaption>렌즈 찾기 화면(카메라 켜기 전) · 관리자 로그인 후 사용</figcaption>
+        </figure>
+        <figure class="hw-card">
+          <img src="/img/landing/home-exam-security-paper.webp" alt="종이 시험지 보안 무늬 견본 일부: 같은 회색으로 보이는 비교 칸과 좌석 코드 띠" width="1350" height="1240" loading="lazy">
+          <h3>종이 시험지 기술 <span class="hw-nowrap">(연구 중)</span></h3>
+          <p>사진으로 찍으면 좌석 번호가 드러나는 보안 무늬와, 찍은 시험지로 AI가 정답을 내기 어렵게 하는 종이 장치를 연구 중입니다. 실제 인쇄·촬영 측정 전입니다.</p>
+          <figcaption>보안 무늬 견본(시험 인쇄용 견본의 일부)</figcaption>
+        </figure>
+      </div>
+      <p class="hw-sec-note">최종 판단은 감독관이 합니다. 신호 차단기는 쓰지 않습니다.</p>
+      <!-- 최근 기사(2026-11-22): /exam-security와 같은 자료 파일(content/exam-security/library.json)에서 날짜가 늦은 3건 -->
+      <div class="hw-sec-news" th:if="${examSecurityNews != null and !#lists.isEmpty(examSecurityNews)}" aria-labelledby="secNewsTitle">
+        <h3 id="secNewsTitle">최근 기사</h3>
+        <ul>
+          <li th:each="n : ${examSecurityNews}"><span class="hw-sec-news-meta"><span th:text="${n.date}">2026-11-22</span> · <span th:text="${n.by}">매체</span></span><a th:href="${n.url}" target="_blank" rel="noopener" th:text="${n.title}">기사 요지</a></li>
+        </ul>
+        <a class="hw-sec-news-all" href="/exam-security">기사 전체 보기 <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="#contact">학교·학원 시연 문의 <span aria-hidden="true">→</span></a><a class="hl-btn hl-btn-white" href="/exam-security">관련 기사·기술 정리 <span aria-hidden="true">→</span></a></div>
+    </section>
+    <!-- 서비스 도입 문의(2026-11-23 대표 지시: 홈의 맞춤문제 내용은 모두 삭제하고, 신청 버튼은 「서비스 도입 문의」로 — 누르면 이곳의 전화·이메일로 연결) -->
+    <section class="hl-section" id="contact" aria-labelledby="contactTitle">
+      <div class="hl-head"><h2 id="contactTitle">서비스 도입 문의</h2><p>학교·학원·선생님 · 전화 또는 이메일</p></div>
+      <div class="hw-card hw-contact">
+        <p>디지털 모의고사·문제 풀기·AI 코디 도입이나 시연을 원하시면 전화나 이메일로 문의해 주세요.</p>
+        <div class="hw-contact-actions">
+          <a class="hl-btn hl-btn-dark" href="tel:02-6324-1453">전화 02-6324-1453</a>
+          <a class="hl-btn hl-btn-line" href="mailto:woorinaesin@naver.com">이메일 보내기</a>
+          <button type="button" class="hl-btn hl-btn-line" data-copy-address="woorinaesin@naver.com" aria-describedby="contactCopyStatus">이메일 주소 복사</button>
+        </div>
+        <p class="hw-contact-mail"><a href="mailto:woorinaesin@naver.com">woorinaesin@naver.com</a></p>
+        <p id="contactCopyStatus" class="hw-contact-status" role="status" aria-live="polite"></p>
+        <p class="hw-contact-links"><a href="/faq">자주 묻는 질문</a> · <a href="/policies/terms">이용약관</a> · <a href="/policies/refunds">환불·청약철회 정책</a></p>
+      </div>
+    </section>
+    <!-- 다른 서비스(2026-11-21 개편: 이용 안내 아래로 모음. 삭제 없음) -->
+    <div class="hl-head hw-other-head" id="other-services"><h2>다른 서비스</h2><p>AI AGENT · 전자책 · 복습 게임 · 빌드잇 차트</p></div>
 
     <section class="hl-section" id="ai-content" aria-labelledby="dramaTitle" data-track-section="brand">
       <div class="hl-head"><h2 id="dramaTitle">AI 드라마 제작</h2><p>Feel to Real 오리지널</p></div>
@@ -715,7 +619,246 @@
         </a>
       </div>
     </section>
-
+    <!-- 전자책(2026-11-15): 배너 6번째 장과 같은 내용 -->
+    <section class="hl-section" id="ebook" aria-labelledby="ebookTitle">
+      <div class="hl-head"><h2 id="ebookTitle">전자책</h2><p>개정판 Ver.2</p></div>
+      <div class="hw-ebook hw-reveal">
+        <img src="/img/landing/home-ebook-hero.webp" alt="" width="2508" height="1254" loading="lazy">
+        <div>
+          <h3>새출발 2억2천 탕감</h3>
+          <p>새출발기금 부실차주, 신청부터 약정 이후까지.</p>
+          <div class="hero-cta">
+            <a class="hl-btn hl-btn-dark" href="https://smartstore.naver.com/newlibrary/products/12879870964" target="_blank" rel="noopener">스마트스토어 구매 <span aria-hidden="true">↗</span></a>
+            <a class="hl-btn hl-btn-white" href="https://cafe.naver.com/newhopero" target="_blank" rel="noopener">카페 바로가기 <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- ⑤ 학생·학부모·재원생 안내: 교습소 홈페이지로 옮길 예정이라 지우지 않고 접어 둔다.
+         섹션·앵커(#id)·JS는 그대로 두고 <details>로만 접는다. anchor로 오면 home_workspace.js가 펼친다. -->
+    <details class="hl-fold" id="academy-fold">
+      <summary class="hl-fold-sum"><b>학생·학부모 · 재원생 안내</b><span>문제 풀기 · 디지털 기말고사 · 시험 보는 법 · 입시상담 AI · 학습 콘텐츠 · 빌드잇 차트</span></summary>
+      <div class="hl-fold-body">
+    <!-- 주요 서비스: 왼쪽 배너는 디지털 영어 기말고사 1장(2026-11-23 대표 지시로 위키·복습 게임·AI AGENT·전자책 장, 이어서 맞춤문제 장과 타일 삭제 — 각 구역은 아래에 그대로) · 오른쪽 홍보 영상·수능 해설·서비스 지도 -->
+    <section class="home-offer hl-hero-row" id="pass-offer" aria-label="주요 서비스">
+      <div id="homeHero" class="hl-hero hl-lift" data-active="0" role="region" aria-roledescription="캐러셀" aria-label="Feel to Real 주요 서비스">
+        <div class="hl-slides">
+          <div class="hero-slide hero-dexam" data-hero-slide role="group" aria-roledescription="슬라이드" aria-label="1 / 1 디지털 영어 기말고사">
+            <div class="hero-text"><p class="hl-eyebrow"><span class="hw-no" aria-hidden="true">Ⅱ</span><span data-hw-type>디지털 영어 기말고사</span></p><h2 data-hw-motion>학교별 <span class="kw">직보 쇼츠 인강</span> +<br>기출 기반 <em class="hw-hl"><span class="hw-num">40</span>문항<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 25 3, 55 11, 98 5"/></svg></em> <span class="kw">디지털 모의고사</span></h2><p class="hero-lead">기말 영어의 핵심 어휘·문법·시험 요점은 직보 쇼츠 인강으로 정리하고, 기출 기반 적중률 90% 이상의 실전 문항을 40문항 20분·70문항 35분 실제 시험처럼 풉니다.<span class="hero-lead-more"> 제출하면 바로 자동 채점되고, 틀린 문제는 해설로 복습합니다.</span></p></div>
+            <div class="hero-art" aria-label="시험 화면 예시: 문제가 넘어가며 OMR 답안지가 칠해진다">
+              <div class="hw-mini">
+                <div class="hw-mini-sheet">
+                  <div class="hw-pbrand"><img src="/img/F2R_logo_pure.svg" alt="" width="16" height="16"><span>F2R영어</span></div>
+                  <div class="hw-mini-bar"><span id="hwMiniNo">1 / 40번</span><span>남은 시간 <b id="hwMiniTime">14:32</b></span></div>
+                  <div class="hw-mini-q" id="hwMiniQ" aria-hidden="true"></div>
+                </div>
+                <div class="hw-omr" id="hwMiniOmr" aria-hidden="true"><h5>OMR</h5></div>
+              </div>
+            </div>
+            <div class="hero-cta"><a class="hl-btn hl-btn-dark" href="/naesintest">시험 보러 가기 <span aria-hidden="true">→</span></a><a class="hl-btn hl-btn-white" href="#digital-exam">자세히 보기</a></div>
+            <div class="hero-note"><p class="exam-caption">적중률 근거: <a href="#hitCase">학교별 적중률 리포트</a><span class="hero-note-more"> (압구정중2 93.3% · 압구정중3 93.5% · 언북중3 95.2% · 신구중3 96.8%)</span></p></div>
+          </div>
+        </div>
+        <!-- 학원·강사 도입 신청: 디지털 영어 기말고사 장(data-active=0)에서만 보인다. 장 높이를 같게 두려고 장 밖에 둔다. -->
+        <div class="hw-adopt" id="hwAdopt">
+          <b>학원·강사 도입 신청</b>
+          <p>디지털 모의고사를 학원이나 수업에 도입하고 싶은 학원과 강사님의 신청을 받습니다.</p>
+          <ul class="hw-plans">
+            <li><div><strong>디지털 기출 영어</strong><span>40문항 1세트 · 10세트 400문항 + 자동 채점·해설 클라우드 시스템</span></div><em>5만원</em></li>
+            <li><div><strong>직보 자료 + AI 직보 인강</strong><span>문법 위주 4~5분 · 편당 1분</span></div><em>3만원</em></li>
+          </ul>
+          <div class="hw-adopt-row">
+            <a class="hl-btn hl-btn-kakao" href="https://open.kakao.com/o/sMf4ifRi" target="_blank" rel="noopener">카카오톡 문의</a>
+            <span>이메일 <span class="hw-mail">woorinaesin@naver.com</span></span>
+            <button type="button" class="hw-copy" data-hw-copy="woorinaesin@naver.com">복사</button>
+          </div>
+        </div>
+        <div class="hero-controls" hidden><button type="button" id="heroPause" aria-label="배너 자동 전환 일시정지" aria-pressed="false">Ⅱ</button></div>
+        <span id="heroStatus" class="sr" role="status" aria-live="polite"></span>
+      </div>
+      <div class="hw-right">
+      <div class="hl-promo hl-lift" aria-labelledby="promoTitle">
+        <div class="exam-promo" id="examPromo" role="group" th:if="${!#strings.isEmpty(examPromoPath)}" aria-label="F2R 영어 기말대비·예비고1 반 모집 영상">
+          <div class="exam-promo-frame">
+            <video id="examPromoVideo" th:src="${examPromoPath}" controls muted playsinline preload="metadata"
+                   th:poster="${examPromoPath == '/video/landing/f2r-class-ad-20261120.mp4' ? '/img/landing/f2r-class-ad-20261120.jpg' : null}"
+                   aria-label="20초 F2R 영어 기말대비·예비고1 반 모집 영상" aria-describedby="examPromoSummary"></video>
+            <img id="examPromoFallback" th:if="${examPromoPath == '/video/landing/f2r-class-ad-20261120.mp4'}"
+                 src="/img/landing/f2r-class-ad-20261120.jpg" alt="F2R 영어 기말대비·예비고1 반 모집, 전화 02-6324-1453" hidden>
+          </div>
+          <div class="exam-promo-actions">
+            <button type="button" class="en-btn en-btn-outline" id="examPromoSound" aria-pressed="false" hidden>소리 켜기</button>
+          </div>
+          <!-- 영상 내용은 화면에 다시 쓰지 않고 영상 설명(스크린리더)으로만 둔다. -->
+          <p id="examPromoSummary" class="sr">F2R 영어 기말대비반·예비고1 반 수강생 모집 · 2028학년도 새로운 수능과 내신 영어 준비 · 전화 02-6324-1453 · 강남구 신사동 616-4 4층</p>
+          <p id="examPromoStatus" class="exam-caption" role="status" hidden></p>
+          <div id="examPromoTuition" class="hl-promo-body">
+            <p class="exam-caption"><strong>에프투알(F2R)영어교습소</strong><br>신고번호 제14738호 · 교습과목 영어</p>
+            <p class="exam-caption"><strong>교습비</strong> 주 1회 30만 원 · 주 2회 58만 원</p>
+          </div>
+        </div>
+        <!-- 2026-11-19 사용자 지시: 영상 아래 칸에 2027 수능 영어 해설 모션(문제 → 노란 근거 → 정답·해설). 2026-11-19 사용자 지시로 이 카드의 맞춤문제(2주 4회 160문항) 안내·신청 버튼은 삭제. -->
+        <div class="hl-promo-body cm-home" id="csatHome" aria-labelledby="promoTitle">
+          <div class="cm-home-head">
+            <div><p>오늘 치른 수능 · 홀수형 가답안 기준</p><h2 id="promoTitle">2027 수능 영어 해설</h2></div>
+            <p class="cm-home-q" data-cm-q aria-live="polite"></p>
+          </div>
+          <div data-cm-stage><div class="cm-loading">문제를 준비하는 중…</div></div>
+          <div class="cm-home-ctrl">
+            <button type="button" data-cm-prev aria-label="이전 문항">‹</button>
+            <ol class="cm-steps" aria-label="해설 단계"><li>문제</li><li>노란 근거</li><li>정답·해설</li></ol>
+            <button type="button" data-cm-pause aria-label="멈춤" aria-pressed="false">Ⅱ</button>
+            <button type="button" data-cm-next aria-label="다음 문항">›</button>
+          </div>
+          <div class="cm-home-links">
+            <a href="/csat/2027-english">45문항 모션 해설 →</a>
+            <a href="/csat/2027-english/pdf">PDF 무료 다운로드<small>로그인</small></a>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
+    <section class="hl-section" id="digital-exam" aria-labelledby="dexamTitle">
+      <div class="hl-head"><h2 id="dexamTitle">디지털 영어 기말고사</h2><p>2026학년도 2학기 기말고사 대비 · 학교별 F2R 예상문제 · 학교별 직보 쇼츠 인강 + 기출 기반 디지털 모의고사</p></div>
+      <div class="hw-grid">
+        <div class="hw-card is-wide hw-reveal">
+          <h3>학교 고르기</h3>
+          <p>학교 교과서 본문과 수업 학습지를 바탕으로 만든 학교별 예상문제입니다. 회차에 따라 40문항 20분 또는 70문항 35분으로 진행합니다.</p>
+          <div class="hw-paper hw-tbl">
+            <table>
+              <thead><tr><th>학교</th><th>학년</th><th>범위</th><th>회차</th><th>열기</th></tr></thead>
+              <tbody>
+                <tr><td>압구정중학교</td><td>2학년</td><td>Lesson 7·8</td><td>16회</td><td><a class="hw-open" href="/naesintest">열기</a></td></tr>
+                <tr><td>신구중학교</td><td>2학년</td><td>Lesson 7·8</td><td>12회</td><td><a class="hw-open" href="/naesintest/school/singu-m2">열기</a></td></tr>
+                <tr><td>압구정중학교</td><td>1학년</td><td>Lesson 3~5</td><td>7회</td><td><a class="hw-open" href="/naesintest/school/apgujeong-m1">열기</a></td></tr>
+                <tr><td>덕명여자중학교</td><td>2학년</td><td>Lesson 5~7</td><td>7회</td><td><a class="hw-open" href="/naesintest/school/deokmyeong-m2">열기</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="hl-dexam-cta"><a class="hl-btn hl-btn-dark" href="/naesintest">시험 보러 가기 <span aria-hidden="true">→</span></a></div>
+        </div>
+        <!-- 2026-11-21 지시서 6번: 재원생 앱(학생용 PWA, 원장 앱과 따로 설치). 공개 화면은 안내만, 시험은 원장이 준 접속 코드로. -->
+        <div class="hw-card is-wide hw-reveal" id="student-app">
+          <span class="hw-badge is-live">재원생 전용</span>
+          <h3>재원생 앱 설치 · F2R 디지털 모의고사</h3>
+          <p>F2R 영어 재원생은 휴대폰에 앱을 설치해 원장님이 배정한 시험을 바로 봅니다. 앱스토어 없이 무료로 설치되고, 이름·연락처는 묻지 않습니다. 시험을 끝내면 원장님 학생부에 바로 기록되고, 학생은 내 점수와 틀린 문제 해설만 봅니다.</p>
+          <ol class="hw-install">
+            <li><b>코드 받기</b> 원장님께 접속 코드(또는 QR)를 받습니다.</li>
+            <li><b>휴대폰으로 열기</b> QR을 찍거나 아래 버튼을 눌러 코드를 넣습니다. 안드로이드(크롬)·아이폰(사파리)으로 엽니다.</li>
+            <li><b>홈 화면에 추가</b> 크롬은 ⋮ → 「홈 화면에 추가」, 사파리는 공유(□↑) → 「홈 화면에 추가」. 홈 화면의 「F2R 모의고사」 아이콘으로 엽니다.</li>
+          </ol>
+          <div class="hl-dexam-cta"><a class="hl-btn hl-btn-dark" href="/naesintest/app">재원생 앱 설치 <span aria-hidden="true">→</span></a></div>
+        </div>
+        <section class="hw-pre-high" id="pre-high-english" aria-labelledby="preHighTitle">
+          <div class="hl-head"><h2 id="preHighTitle">예비고1 디지털 수능 영어 모의고사</h2><p>온라인 응시 · 자동 채점 · 문항별 해설</p></div>
+          <div class="hw-card hw-reveal">
+            <h3>모의고사 고르기</h3>
+            <div class="hw-paper hw-tbl">
+              <table>
+                <thead><tr><th scope="col">구성</th><th scope="col">모의고사</th><th scope="col">범위</th><th scope="col">회차</th><th scope="col">열기</th></tr></thead>
+                <tbody>
+                  <tr><td>1부</td><td>고1 기출 6문항 + 어휘 모의고사</td><td>고1 전국연합학력평가</td><td>35회</td><td><a class="hw-open" href="/naesintest/pre-high?part=1" aria-label="1부 열기">열기</a></td></tr>
+                  <tr><td>2부</td><td>고1 실전 독해 모의고사</td><td>18~45번</td><td>22회</td><td><a class="hw-open" href="/naesintest/pre-high?part=2" aria-label="2부 열기">열기</a></td></tr>
+                  <tr><td>3부</td><td>고1 내신 대비 어법 모의고사</td><td>CH 1~10</td><td>단원별 · 종합 10회</td><td><a class="hw-open" href="/naesintest/pre-high?part=3" aria-label="3부 열기">열기</a></td></tr>
+                  <tr><td>4부</td><td>고1 수능 대비 어휘 모의고사</td><td>어휘 · 숙어</td><td>50회</td><td><a class="hw-open" href="/naesintest/pre-high?part=4" aria-label="4부 열기">열기</a></td></tr>
+                  <tr><td>5부</td><td>고2 기출 6문항 + 어휘 모의고사</td><td>21~24번 · 29~42번</td><td>36회</td><td><a class="hw-open" href="/naesintest/pre-high?part=5" aria-label="5부 열기">열기</a></td></tr>
+                  <tr><td>6부</td><td>고2 실전 독해 모의고사</td><td>18~45번</td><td>20회</td><td><a class="hw-open" href="/naesintest/pre-high?part=6" aria-label="6부 열기">열기</a></td></tr>
+                  <tr><td>7부</td><td>고2 어휘 모의고사</td><td>어휘 · 숙어</td><td>40회</td><td><a class="hw-open" href="/naesintest/pre-high?part=7" aria-label="7부 열기">열기</a></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="hl-dexam-cta"><a class="hl-btn hl-btn-dark" href="/naesintest/pre-high">예비고1 모의고사 회차 보기 <span aria-hidden="true">→</span></a></div>
+          </div>
+        </section>
+        <div class="hw-card hw-reveal">
+          <span class="hw-badge is-live">압구정중2 공개</span>
+          <h3>학교별 직보 쇼츠 인강</h3>
+          <p>기말 영어의 주요 어휘·문법·시험 요점을 짧은 세로 영상으로 정리합니다. 압구정중2부터 올렸고, 다른 학교도 완성되는 대로 올립니다.</p>
+          <div class="hw-phone"><video class="hw-phone-v" src="/video/%EC%84%9C%EC%88%98%EB%8B%88_7%EA%B3%BC_%EC%82%AC%EC%97%AD%EB%8F%99%EC%82%AC_%EC%B9%A0%ED%8C%90_r4.mp4" poster="/video/naesin-apm2-l7-causative-r4.jpg" controls playsinline preload="none" aria-label="압구정중2 영어 7과 사역동사 목적격 보어 직보 AI 인강, 54초"></video></div>
+          <a class="hw-more" href="/naesintest/school/apgujeong-m2#shorts">압구정중2 직보 AI 인강 4편 보기 →</a>
+        </div>
+        <div class="hw-card hw-reveal">
+          <h3>제출하면 바로 자동 채점</h3>
+          <p>답하지 않은 문항 수를 알려 주고, 제출하면 바로 채점합니다. 맞힌 배점과 만점이 빨간 펜 점수로, 문항마다 ○와 ╱가 채점표로 나옵니다.</p>
+          <div class="hw-paper hw-score">
+            <div class="hw-pbrand"><img src="/img/F2R_logo_pure.svg" alt="" width="16" height="16"><span>F2R영어 · 채점 결과</span></div>
+            <div class="hw-pen"><span id="hwPen">86</span><small> / 100</small></div>
+            <div class="hw-marks" id="hwMarks" aria-hidden="true"></div>
+            <span class="hw-note">화면 예시입니다. F2R 예상문제 연습 점수이며 실제 학교 시험 점수가 아닙니다.</span>
+          </div>
+        </div>
+        <div class="hw-card hw-reveal">
+          <h3>틀린 문제는 해설로 복습</h3>
+          <p>처음에는 틀린 문제만 보여 줍니다. 내 답과 정답, 배점, 풀이, 학습지 근거, 어법 포인트가 나오고 같은 회차를 다시 풀 수 있습니다.</p>
+          <div class="hw-paper hw-review">
+            <b>15. 밑줄 친 -ing의 쓰임이 나머지와 다른 하나는?</b>
+            <dl class="hw-kv"><dt>내 답</dt><dd class="hw-bad">②</dd><dt>정답</dt><dd>④</dd><dt>배점</dt><dd>2점</dd><dt>어법 포인트</dt><dd>현재분사와 동명사 구별</dd></dl>
+            <div class="hw-exp">④ Reading은 문장의 주어로 쓰인 동명사입니다. 나머지는 모두 앞의 명사를 꾸미는 현재분사입니다.</div>
+          </div>
+        </div>
+        <div class="hw-card hw-reveal">
+          <h3>이용 대상</h3>
+          <div class="hw-paper hw-tbl">
+            <table style="min-width:280px">
+              <thead><tr><th>구분</th><th>이용 범위</th></tr></thead>
+              <tbody>
+                <tr><td>로그인 전</td><td>학교별 회차 목록과 안내 보기</td></tr>
+                <tr><td>로그인 회원</td><td>학교마다 1회 풀고 채점·해설 보기</td></tr>
+                <tr><td>재원생</td><td>전 회차 풀기·채점·해설 복습</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>재원생은 학원 학생부의 이름 또는 휴대전화 번호가 네이버 로그인 정보와 같으면 전 회차가 열립니다.</p>
+        </div>
+      </div>
+      <p class="hl-dexam-basis">적중률 근거: 학교별 적중률 리포트 — <a href="https://blog.naver.com/apgujungeduholic/224435388122" target="_blank" rel="noopener">압구정중2 93.3%</a>, <a href="#hitCase">압구정중3 93.5%</a>, <a href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener">언북중3 95.2%</a>, <a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener">신구중3 96.8%</a></p>
+    </section>
+    <section class="hl-section" id="dexam-guide" aria-labelledby="dexamGuideTitle">
+      <div class="hl-head"><h2 id="dexamGuideTitle">시험 보는 방법</h2><p>디지털 영어 기말고사</p></div>
+      <ol class="hw-steps hw-reveal">
+        <li><strong>학교 고르기</strong><span>표에서 우리 학교의 열기를 누릅니다.</span></li>
+        <li><strong>회차 고르고 시작</strong><span>범위별(Lesson 7, Lesson 8, 종합, Final) 회차를 고르고 네이버로 로그인합니다.</span></li>
+        <li><strong>시험 보기</strong><span>문제 아래 답란이나 OMR 답안지에서 번호를 누릅니다.</span></li>
+        <li><strong>제출과 채점</strong><span>제출하면 바로 점수와 문항별 채점표가 나옵니다.</span></li>
+        <li><strong>해설로 복습</strong><span>틀린 문제의 풀이·근거를 보고 다시 풉니다.</span></li>
+      </ol>
+    </section>
+    <section class="hl-section" id="learn" aria-labelledby="learnTitle">
+      <div class="hl-head"><h2 id="learnTitle">문제 풀기</h2><p>내신·수능·iBT·SAT·TOEIC · 디지털로 풀고 바로 채점</p></div>
+      <!-- 학생 문제 풀기(/learn) 소개(2026-11-22 대표 지시 "홈페이지에 문제풀이 페이지 소개하고 누르면 연결되게", 2026-11-23 "중요한 파트이니 상단에" → AI 코디 바로 아래). 탭 이름을 누르면 /learn의 그 탭이 바로 열린다. 이용 범위 문구는 docs/learn-hub/README.md §7과 같게 둔다. -->
+      <div class="hw-card hw-learn" id="learn-hub">
+        <span class="hw-badge is-live">학생용</span>
+        <h3>시험을 고르고 「풀기」만 누르면 시작</h3>
+        <p>내신·수능·iBT·SAT·TOEIC 탭에서 시험을 고르고 「풀기」를 누르면 바로 디지털 풀이 화면이 열립니다. 제출하면 바로 채점되고 해설로 복습합니다. 내신은 학교·학년으로 고르고, TOEIC은 많이 틀리는 Part 5·6과 독해 끝부분(176~200번)만 골라 풀 수 있습니다.</p>
+        <nav class="hw-learn-tabs" aria-label="문제 풀기 탭 바로가기"><a href="/learn?tab=naesin">내신</a><a href="/learn?tab=csat">수능</a><a href="/learn?tab=ibt">iBT</a><a href="/learn?tab=sat">SAT</a><a href="/learn?tab=toeic">TOEIC</a><a href="/learn?tab=korean">국어</a><a href="/learn?tab=math">수학</a><a href="/learn?tab=social">사회</a><a href="/learn?tab=science">과학</a></nav>
+        <p class="hw-learn-note">로그인하면 영어 내신은 1회, iBT·SAT·TOEIC은 첫 세트를 풀 수 있고 나머지는 F2R 영어 재원생 전용입니다. 국어·수학·사회·과학은 준비 중입니다.</p>
+        <div class="hl-dexam-cta"><a class="hl-btn hl-btn-dark" href="/learn">문제 풀러 가기 <span aria-hidden="true">→</span></a></div>
+      </div>
+    </section>
+    <!-- ③ 학습 콘텐츠(2026-11-21 개편 — 기존 주소로 가는 카드만 모음) -->
+    <section class="hl-section" id="learning-content" aria-labelledby="learningTitle">
+      <div class="hl-head"><h2 id="learningTitle">학습 콘텐츠</h2><p>New iBT·SAT 연습 · 모의고사 위키 · 2027 수능 영어 해설</p></div>
+      <div class="hw-grid is-three">
+        <a class="hw-card hw-link-card" href="/testprep"><h3>New iBT · Digital SAT 연습</h3><p>TOEFL iBT 영역별 연습과 디지털 SAT 연습 시험을 봅니다.</p><span class="hw-more">연습 시작 →</span></a>
+        <a class="hw-card hw-link-card" href="/wiki"><h3>모의고사 위키</h3><p>문제 원본부터 지문해설, 복습 문제까지 한곳에서.</p><span class="hw-more">위키 열기 →</span></a>
+        <a class="hw-card hw-link-card" href="/csat/2027-english"><h3>2027 수능 영어 해설</h3><p>홀수형 가답안 기준 45문항 모션 해설과 PDF.</p><span class="hw-more">해설 보기 →</span></a>
+      </div>
+    </section>
+    <section class="hl-section" id="counsel" aria-labelledby="counselTitle">
+      <div class="hl-head"><h2 id="counselTitle">2028 입시상담 AI</h2><p>서수니 입시상담사 · 2028학년도 변경된 입시안을 소개하고 상담합니다.</p></div>
+    <div class="hl-admissions hl-lift">
+      <a class="hl-admissions-main" href="/admissions/guide">
+        <img src="/img/landing/home-admissions-suni.webp" alt="" width="240" height="264" loading="lazy">
+        <span class="hl-admissions-text"><small>서수니 입시상담사</small><strong>2028 입시상담 AI</strong><span>2028학년도 변경된 입시안을 소개하고 상담합니다.</span></span>
+        <span class="hl-admissions-go" aria-hidden="true">상담 시작 →</span>
+      </a>
+      <!-- 「바뀌는 입시」 글 제목: 누르면 그 글이 열린다. 글이 없거나 조회 실패면 숨긴 채 둔다(상담 AI 근거 아님). -->
+      <div class="hl-admissions-articles" id="hlAdmissionsArticles" hidden>
+        <div class="hl-admissions-articles-head"><b>바뀌는 입시</b><a href="/admissions/articles">전체 글 보기 ›</a></div>
+        <ul id="hlAdmissionsArticleList"></ul>
+      </div>
+    </div>
+    </section>
     <!-- 자세한 안내: 위 카드·메뉴에서 이어지는 서비스별 내용(기존 기능 그대로) -->
     <section class="exam-section" id="review-game" aria-labelledby="reviewGameTitle">
       
@@ -737,25 +880,6 @@
       <p id="homeReviewGamePending" class="exam-caption" th:if="${#strings.isEmpty(homeReviewGamePath) and #strings.isEmpty(homeReviewGameUrl)}">게임 공개 준비 중입니다. 공개되면 이곳에서 시작할 수 있습니다.</p>
       <p class="exam-caption" th:if="${!#strings.isEmpty(homeReviewGameUrl)}">게임이 열리지 않으면 <a id="homeReviewGame" th:href="${homeReviewGameUrl}" target="_blank" rel="noopener noreferrer">Nimble에서 열기 ↗</a></p>
     </section>
-
-
-
-    <!-- 전자책(2026-11-15): 배너 6번째 장과 같은 내용 -->
-    <section class="hl-section" id="ebook" aria-labelledby="ebookTitle">
-      <div class="hl-head"><h2 id="ebookTitle">전자책</h2><p>개정판 Ver.2</p></div>
-      <div class="hw-ebook hw-reveal">
-        <img src="/img/landing/home-ebook-hero.webp" alt="" width="2508" height="1254" loading="lazy">
-        <div>
-          <h3>새출발 2억2천 탕감</h3>
-          <p>새출발기금 부실차주, 신청부터 약정 이후까지.</p>
-          <div class="hero-cta">
-            <a class="hl-btn hl-btn-dark" href="https://smartstore.naver.com/newlibrary/products/12879870964" target="_blank" rel="noopener">스마트스토어 구매 <span aria-hidden="true">↗</span></a>
-            <a class="hl-btn hl-btn-white" href="https://cafe.naver.com/newhopero" target="_blank" rel="noopener">카페 바로가기 <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- BUILD IT CHART: 공개 TOP5만 /api/chart 공개 API로 표시한다(관리자 정보 없음). -->
     <section class="hl-section en-chart bb-chart" id="chart-showcase" data-track-section="chart-showcase" aria-labelledby="enChartTitle">
       <div class="hl-head"><h2>빌드잇 차트</h2><p>지역별 영어 선생님 찾기</p></div>
@@ -787,16 +911,17 @@
       </div>
     </section>
     <script src="/js/landing_chart.js?v=20261014-1" defer></script>
-
+      </div>
+    </details>
   </main>
   </div>
 
-  <!-- 화면을 따라 움직이는 바로가기: 맞춤문제 신청(AI 비서는 2026-11-15 홈에서 내림) -->
+  <!-- 화면을 따라 움직이는 바로가기: 서비스 도입 문의(2026-11-23 맞춤문제 신청에서 바꿈. AI 비서는 2026-11-15 홈에서 내림) -->
   <div class="hl-fab" role="group" aria-label="바로가기">
-    <a class="hl-fab-cta" th:href="${examIntakeEnabled} ? '/exam-service' : '#exam-contact'" href="#exam-contact">맞춤문제 신청</a>
+    <a class="hl-fab-cta" href="#contact">서비스 도입 문의</a>
   </div>
 </div>
-<th:block th:replace="~{fragments/_public_footer :: publicFooterBranded(false, false, false)}"></th:block>
+<th:block th:replace="~{fragments/_public_footer :: publicFooterLayout(false, false, false, true)}"></th:block>
 <th:block th:replace="~{fragments/_public_footer :: publicContactModalFor(false, 'woorinaesin@naver.com')}"></th:block>
 <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
 <th:block th:replace="~{fragments/_account_menu :: loginModal}"></th:block>

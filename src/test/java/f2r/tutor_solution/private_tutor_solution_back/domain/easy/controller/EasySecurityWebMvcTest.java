@@ -99,6 +99,7 @@ class EasySecurityWebMvcTest {
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService tutorAccessService;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyCollectionAccountRecommendationService collectionRecommendationService;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService siteCollectionService;
+  @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyCollectionFreshnessService collectionFreshnessService;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService attendanceService;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceRosterImportService attendanceRosterImportService;
   @MockitoBean AcademyRepository academyRepository;
@@ -125,18 +126,18 @@ class EasySecurityWebMvcTest {
       "/api/admin/easy/attendance/classes?businessId=1",
       "/api/admin/easy/attendance/monthly?businessId=1&classId=1&month=2026-10",
       "/api/admin/easy/collections/sites",
+      "/api/admin/easy/collections/freshness?businessId=1",
       "/api/admin/easy/card-events?businessId=1",
       "/api/admin/easy/workspace/monthly?businessId=1&month=2026-10",
       "/api/admin/easy/collector?businessId=1",
       "/api/admin/easy/collector/tasks?businessId=1");
 
   @Test
-  @DisplayName("익명 브라우저 /ledger → 로그인 이동 대신 공개 소개 화면(내부 forward)")
-  void anonymousLedger_showsPublicIntro() throws Exception {
+  @DisplayName("익명 브라우저 /ledger → 공통 로그인 안내")
+  void givenAnonymous_whenOpeningLedger_thenRedirectsToLogin() throws Exception {
     mockMvc.perform(get("/ledger").accept(MediaType.TEXT_HTML))
-        .andExpect(status().isOk())
-        .andExpect(forwardedUrl("/program/intro"))
-        .andExpect(request().attribute(ProgramIntroController.PROGRAM_ATTRIBUTE, Program.LEDGER));
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/?login=required&returnUrl=%2Fledger"));
   }
 
   @Test
@@ -191,11 +192,11 @@ class EasySecurityWebMvcTest {
   }
 
   @Test
-  @DisplayName("Easy 장부 /easy → 익명·TUTOR는 소개/안내 화면, ADMIN만 화면 접근")
+  @DisplayName("Easy 장부 /easy → 익명은 로그인 안내, TUTOR는 접근 제한, ADMIN만 화면 접근")
   void easyRoot_introForAnonymousAndTutor_adminOk() throws Exception {
     mockMvc.perform(get("/easy").accept(MediaType.TEXT_HTML))
-        .andExpect(forwardedUrl("/program/intro"))
-        .andExpect(request().attribute(ProgramIntroController.PROGRAM_ATTRIBUTE, Program.EASY));
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/?login=required&returnUrl=%2Feasy"));
     Cookie tutor = new Cookie("ACCESS_TOKEN", tokenProvider.issue(3L, "tutor01", "TUTOR"));
     mockMvc.perform(get("/easy").cookie(tutor).accept(MediaType.TEXT_HTML))
         .andExpect(forwardedUrl("/program/intro"))
@@ -207,15 +208,14 @@ class EasySecurityWebMvcTest {
   }
 
   @Test
-  @DisplayName("Easy 하위 화면 → 익명은 원래 경로를 싣고 로그인 안내, TUTOR는 /easy 안내로, ADMIN은 접근")
+  @DisplayName("Easy 하위 화면 → 익명은 원래 경로를 싣고 로그인 안내, TUTOR는 403, ADMIN은 접근")
   void easySubPages_guidanceAndAdminAccess() throws Exception {
     mockMvc.perform(get("/easy/students").accept(MediaType.TEXT_HTML))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/?login=required&returnUrl=%2Feasy%2Fstudents"));
     Cookie tutor = new Cookie("ACCESS_TOKEN", tokenProvider.issue(3L, "tutor01", "TUTOR"));
     mockMvc.perform(get("/easy/students").cookie(tutor).accept(MediaType.TEXT_HTML))
-        .andExpect(status().is3xxRedirection())
-        .andExpect(redirectedUrl("/easy"));
+        .andExpect(status().isForbidden());
     Cookie admin = new Cookie("ACCESS_TOKEN", tokenProvider.issue(2L, "admin", "ADMIN"));
     mockMvc.perform(get("/easy/students").cookie(admin).accept(MediaType.TEXT_HTML))
         .andExpect(status().isOk());

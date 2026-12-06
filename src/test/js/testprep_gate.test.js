@@ -11,7 +11,8 @@ const SRC = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js
 function load(opts) {
   opts = opts || {};
   const listeners = {};
-  const body = { children: [], appendChild(el) { this.children.push(el); } };
+  const body = { children: [], appendChild(el) { this.children.push(el); },
+    hasAttribute(name) { return !!opts.app && name === 'data-tp-app'; } };
   const document = {
     cookie: '',
     body,
@@ -90,4 +91,62 @@ test('given 로그인 회원, when 보호 화면 링크를 누르면, then 그�
   listeners.click({ target: { closest: () => a }, preventDefault() { prevented = true; } });
   assert.strictEqual(prevented, false);
   assert.strictEqual(document.getElementById('tp-login-modal'), null);
+});
+
+test('given 일반 회원과 전 세트 이용자, when 목록의 시작 단추를 그리면, then 일반 회원에게는 첫 세트만 Start이고 나머지는 재원생 전용 표시다', () => {
+  // given
+  const { TP } = load();
+  const exam = { examCode: 'TP-TOEIC-RC-01' };
+  // when & then — 잠김 판정
+  assert.strictEqual(TP.isLockedSet(0, false), false);
+  assert.strictEqual(TP.isLockedSet(1, false), true);
+  assert.strictEqual(TP.isLockedSet(3, true), false);
+  // when & then — 단추
+  assert.match(TP.startButtonHtml(exam, 0, false), /<button class="btn btn-primary" data-start="TP-TOEIC-RC-01">Start<\/button>/);
+  const locked = TP.startButtonHtml(exam, 1, false);
+  assert.match(locked, /btn-locked/);
+  assert.match(locked, /재원생 전용/);
+  assert.doesNotMatch(locked, /data-start/);
+  assert.match(TP.startButtonHtml(exam, 1, true), /data-start="TP-TOEIC-RC-01"/);
+});
+
+test('given 시험 종류, when 위 메뉴 선택 항목을 고르면, then TOEIC·어휘·SAT는 각 목록, 그 밖(iBT)은 iBT 모의고사이고 선택 표시는 한 항목에만 붙는다', () => {
+  // given
+  const { TP } = load();
+  const make = href => { const cls = new Set(href === '/testprep/practice' ? ['active'] : []);
+    return { getAttribute: () => href, classList: { add: c => cls.add(c), remove: c => cls.delete(c), has: c => cls.has(c) } }; };
+  const links = ['/testprep', '/testprep/practice', '/testprep/vocab', '/testprep/sat', '/testprep/toeic'].map(make);
+  const doc = { querySelectorAll: () => links };
+  // when & then
+  assert.strictEqual(TP.navHref('TOEIC'), '/testprep/toeic');
+  assert.strictEqual(TP.navHref('VOCAB'), '/testprep/vocab');
+  assert.strictEqual(TP.navHref('SAT'), '/testprep/sat');
+  assert.strictEqual(TP.navHref('PRACTICE'), '/testprep/practice');
+  assert.strictEqual(TP.navHref(undefined), '/testprep/practice');
+  TP.markNav(doc, TP.navHref('TOEIC'));
+  assert.deepStrictEqual(links.map(a => a.classList.has('active')), [false, false, false, false, true]);
+});
+
+test('given 재원생 앱에서 연 TOEIC·SAT 화면(data-tp-app) when 주소를 만들면 then 응시 API·응시·해설·돌아갈 곳이 모두 앱 안으로 간다', () => {
+  // given
+  const { TP } = load({ app: true, pathname: '/naesintest/app/tp-run' });
+  // when / then
+  assert.strictEqual(TP.isApp(), true);
+  assert.strictEqual(TP.attemptsApi(), '/api/naesintest/app/attempts');
+  assert.strictEqual(TP.runUrl('TOEIC', 5), '/naesintest/app/tp-run?attempt=5');
+  assert.strictEqual(TP.runUrl('SAT', 5), '/naesintest/app/sat-run?attempt=5');
+  assert.strictEqual(TP.reviewUrl(5), '/naesintest/app/tp-review?attempt=5');
+  assert.strictEqual(TP.homeUrl('/testprep/toeic'), '/naesintest/app');
+});
+
+test('given 일반 TestPrep 화면 when 주소를 만들면 then 기존 주소 그대로(회원 API·/testprep 화면)', () => {
+  // given
+  const { TP } = load();
+  // when / then
+  assert.strictEqual(TP.isApp(), false);
+  assert.strictEqual(TP.attemptsApi(), '/api/testprep/attempts');
+  assert.strictEqual(TP.runUrl('TOEIC', 5), '/testprep/run?attempt=5');
+  assert.strictEqual(TP.runUrl('SAT', 5), '/testprep/sat/run?attempt=5');
+  assert.strictEqual(TP.reviewUrl(5), '/testprep/review?attempt=5');
+  assert.strictEqual(TP.homeUrl('/testprep/toeic'), '/testprep/toeic');
 });

@@ -50,7 +50,7 @@ for (const [width, height] of [[1440, 1050], [360, 800], [390, 844], [430, 932]]
         await expect(page.locator('.policy-content')).toBeVisible();
         await expect(page.locator('main form, main input')).toHaveCount(0);
         await expect(page.locator('.policy-notice')).toHaveCount(0);
-        if (document !== 'business') await expect(page.locator('.policy-effective')).toHaveText('시행일 2026년 10월 30일');
+        if (document !== 'business') await expect(page.locator('.policy-effective')).toContainText('시행일 2026년 10월 30일');
         await capture('site-' + document);
       }
       await page.goto('/policies');

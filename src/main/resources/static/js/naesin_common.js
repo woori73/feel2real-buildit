@@ -9,8 +9,12 @@
   const CIRC = ['①', '②', '③', '④', '⑤'];
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   // 학교별 페이지 주소: 시험 코드 앞부분 → 학교 페이지(NaesinTestPageController.SCHOOLS와 같게 유지).
-  const SCHOOLS = { 'TP-NAESIN-APM2-': 'apgujeong-m2', 'TP-NAESIN-SGM2-': 'singu-m2', 'TP-NAESIN-APM1-': 'apgujeong-m1' };
+  const SCHOOLS = { 'TP-NAESIN-APM2-': 'apgujeong-m2', 'TP-NAESIN-SGM2-': 'singu-m2', 'TP-NAESIN-APM1-': 'apgujeong-m1', 'TP-NAESIN-DMM2-': 'deokmyeong-m2' };
+  // 타과목 디지털 모의고사(국어·수학·사회·과학): 시험 코드 머리 → 문제 풀기(/learn) 탭(LearnHubCatalog.SUBJECTS와 같게 유지).
+  const SUBJECTS = { 'TP-NAESIN-KOR-': 'korean', 'TP-NAESIN-MATH-': 'math', 'TP-NAESIN-SOC-': 'social', 'TP-NAESIN-SCI-': 'science' };
   NT.schoolUrl = function (examCode) {
+    const subject = Object.keys(SUBJECTS).find(p => String(examCode || '').startsWith(p));
+    if (subject) return '/learn?tab=' + SUBJECTS[subject];
     const key = Object.keys(SCHOOLS).find(p => String(examCode || '').startsWith(p));
     return key ? '/naesintest/school/' + SCHOOLS[key] : '/naesintest';
   };
@@ -22,9 +26,19 @@
 
   NT.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
 
+  // 재원생 앱(/naesintest/app/*) 화면은 <body data-nt-app>로 표시한다(2026-11-21).
+  // 앱 화면은 응시 API를 /api/naesintest/app/attempts로, 화면 주소를 /naesintest/app으로 쓰고, 로그인은 접속 코드로 한다.
+  NT.isApp = () => typeof document !== 'undefined' && !!document.body && document.body.hasAttribute('data-nt-app');
+  NT.attemptsApi = () => NT.isApp() ? '/api/naesintest/app/attempts' : '/api/testprep/attempts';
+  NT.pageBase = () => NT.isApp() ? '/naesintest/app' : '/naesintest';
+  NT.listUrl = examCode => NT.isApp() ? '/naesintest/app' : NT.schoolUrl(examCode);
+
   NT.api = async function (url, opts) {
     const res = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts || {}));
-    if (res.status === 401) { NT.openLogin(); throw new Error('로그인이 필요합니다.'); }
+    if (res.status === 401) {
+      if (NT.isApp()) { location.href = '/naesintest/app'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+      NT.openLogin(); throw new Error('로그인이 필요합니다.');
+    }
     if (!res.ok) {
       let msg = res.statusText;
       try { const j = await res.json(); msg = j.message || msg; } catch (e) { /* 본문 없음 */ }
@@ -36,6 +50,7 @@
   };
 
   NT.loadMe = async function () {
+    if (NT.isApp()) return NT.user; // 앱은 회원 로그인을 쓰지 않는다
     try {
       const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
       NT.user = res.ok ? await res.json() : null;
@@ -74,6 +89,72 @@
     const m = /^\[\[img:(\/naesin\/[a-z0-9\/_.-]+\.webp)\]\]$/i.exec(String(markup || '').trim());
     return m && m[1].indexOf('..') < 0 ? m[1] : null;
   };
+
+  // 문항 글(발문·지문). 통째로 그림 표기면 그림, 아니면 글을 그대로 보이고(줄바꿈 유지) 글 속 그림 표기만 그림으로 바꾼다.
+  // 영어 내신 문항은 지금까지 모두 그림이었고, 제작 공장에서 올리는 국어·수학·사회·과학과 글 문항은 글로 온다(2026-11-22).
+  // 글 문항의 밑줄(2026-11-23): 이스케이프한 뒤 <u>·</u> 표시만 되살린다(다른 태그는 글자 그대로).
+  NT.underline = html => String(html).replace(/&lt;u&gt;/g, '<u>').replace(/&lt;\/u&gt;/g, '</u>');
+
+  NT.sheetHtml = function (markup, alt, cls, pinnedImages) {
+    const source = p => !pinnedImages ? p
+      : Object.hasOwn(pinnedImages, p) ? 'data:image/webp;base64,' + pinnedImages[p] : null;
+    const text = String(markup == null ? '' : markup).trim();
+    if (!text) return '';
+    const whole = source(NT.imgPath(text));
+    if (whole) return '<img class="nt-img' + (cls ? ' ' + cls : '') + '" loading="lazy" src="' + whole + '" alt="' + NT.esc(alt) + '">';
+    const html = NT.esc(text).replace(/\[\[img:([^\]]*)\]\]/g, (m, inner) => {
+      const p = source(NT.imgPath('[[img:' + inner.replace(/&amp;/g, '&') + ']]'));
+      return p ? '<img class="nt-img" loading="lazy" src="' + p + '" alt="' + NT.esc(alt) + '">' : '';
+    });
+    const html2 = NT.underline(html).replace(/\n/g, '<br>');
+    return '<div class="nt-text' + (cls ? ' ' + cls : '') + '">' + html2 + '</div>';
+  };
+
+  // 덕명여중은 문항마다 공통 지문을 다시 싣는다. 발문이 가리키는 위치와 밑줄을 맞춘다.
+  NT.questionHtml = function (q, number, examCode, examTitle, emptyPrompt = '', pinnedImages) {
+    const label = number + '번 문항';
+    if (pinnedImages) {
+      return (NT.sheetHtml(q.prompt, label, 'nt-question-prompt', pinnedImages) || emptyPrompt)
+        + NT.sheetHtml(q.bodyText, label + ' 지문', 'nt-passage', pinnedImages)
+        + NT.choicesHtml(q, pinnedImages);
+    }
+    if (NT.deokmyeongOriginal) q = NT.deokmyeongOriginal(q, examCode, examTitle);
+    let prompt = String(q.prompt || '');
+    let body = String(q.bodyText || '');
+    const deokmyeong = examCode ? examCode.startsWith('TP-NAESIN-DMM2-') : /덕명여(?:자)?중/.test(examTitle || '');
+    if (!deokmyeong) {
+      return NT.sheetHtml(body, label + ' 지문', 'nt-passage') + (NT.sheetHtml(prompt, label) || emptyPrompt) + NT.choicesHtml(q);
+    }
+    if (body.trim()) {
+      prompt = prompt.replace(/윗글/g, '다음 글').replace(/위 대화/g, '다음 대화');
+      body = body.replace(/[(（][^\S\r\n]*[)）]|_{3,}/g, '_________');
+      if (body.includes('_________')) {
+        prompt = prompt.replace(/(?:밑줄\s*친\s*부분|괄호\s*안)(?=에\s*들어갈)/g, '빈칸');
+      }
+      // 공통 지문에 지시어와 어휘 밑줄이 섞인 경우, 이 문항이 명시한 대상을 남긴다.
+      const word = prompt.match(/밑줄\s*친\s*<u>([^<>]+)<\/u>/);
+      const letters = /밑줄\s*친\s*ⓐ\s*[~∼–-]\s*ⓔ/.test(prompt);
+      if (word && body.includes('<u>' + word[1] + '</u>')) {
+        body = body.replace(/<u>([^<>]+)<\/u>/g, (mark, text) => text === word[1] ? mark : text);
+      } else if (letters && ['ⓐ', 'ⓑ', 'ⓒ', 'ⓓ', 'ⓔ'].every(c => new RegExp(c + '\\s*<u>').test(body))) {
+        body = body.replace(/([ⓐ-ⓔ]\s*)?<u>([^<>]+)<\/u>/g, (mark, prefix, text) => prefix ? mark : text);
+      }
+    }
+    return '<div class="nt-dmm-question">' + (NT.sheetHtml(prompt, label, 'nt-question-prompt') || emptyPrompt)
+      + NT.sheetHtml(body, label + ' 지문', 'nt-passage') + NT.choicesHtml(q) + '</div>';
+  };
+
+  // 선택지 글. 「①」…「⑤」만 있는 그림 문항은 선택지가 그림 안에 있으므로 빈 글.
+  NT.choicesHtml = function (q, pinnedImages) {
+    const list = (q && q.choices) || [];
+    if (!list.length || list.every((c, i) => String(c).trim() === CIRC[i])) return '';
+    return '<ol class="nt-choices">' + list.map((c, i) => '<li><span>' + CIRC[i] + '</span> ' + (pinnedImages ? NT.sheetHtml(c, CIRC[i] + ' 보기', '', pinnedImages) : NT.underline(NT.esc(c))) + '</li>').join('') + '</ol>';
+  };
+
+  // 시험지 머리의 과목·학년: 시험 코드 머리로 과목(없으면 영어), 제목의 「N학년」으로 학년(없으면 비움).
+  const SUBJECT_LABEL = { 'TP-NAESIN-KOR-': '국어', 'TP-NAESIN-MATH-': '수학', 'TP-NAESIN-SOC-': '사회', 'TP-NAESIN-SCI-': '과학' };
+  NT.subjectLabel = examCode => SUBJECT_LABEL[Object.keys(SUBJECT_LABEL).find(p => String(examCode || '').startsWith(p))] || '영어';
+  NT.gradeLabel = title => { const m = /(\d)학년/.exec(String(title || '')); return m ? m[1] + '학년' : '-'; };
 
   NT.fmtTime = function (sec) {
     sec = Math.max(0, Math.floor(sec));

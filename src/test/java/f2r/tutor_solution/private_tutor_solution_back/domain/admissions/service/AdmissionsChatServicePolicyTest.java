@@ -722,6 +722,51 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
+    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 183개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
+    void reform_notes_list_collected_universities() {
+        // given / when
+        String notes = AdmissionsChatService.reformNotes("단국대 2028 수능최저 알려줘", true);
+
+        // then
+        assertThat(notes).contains("수집한 대학(183곳)").contains("단국대").contains("숭실대").contains("포스텍")
+                .contains("부산대").contains("한양대 ERICA").contains("한국항공대")
+                .contains("고려대 세종").contains("계명대").contains("경인교대")
+                .contains("KAIST").contains("춘천교대").contains("우석대")
+                .contains("단국대 천안").contains("코리아텍").contains("광주여대")
+                .contains("경동대 메디컬").contains("부산가톨릭대").contains("제주국제대")
+                .doesNotContain("일부만");
+        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(183).doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("코디 답변 규칙은 학생 상황 질문에 '상황 정리 → 비교 → 할 일' 순서로 자세히 답하게 하고, 근거·금지 규칙은 그대로 둔다")
+    void codiAnswerRules_detailedButGrounded() {
+        // given / when
+        String rules = AdmissionsChatService.CODI_ANSWER_RULES;
+
+        // then: 간결 지시 대신 상담 구조를 쓰고, 합격 판단 금지·근거 외 수치 금지는 남는다
+        assertThat(rules).contains("① 상황 정리").contains("③ 지금 할 일").contains("합격 가능성은 판단하지 않는다")
+                .contains("합격선·합격 확률·전년도 입시결과를 만들어내지 않는다")
+                .contains("근거에 없는 대학명·전형명·날짜·인원·비율을 만들어내지 않는다")
+                .doesNotContain("불필요하게 장황하게 설명하지 않는다");
+    }
+
+    @Test
+    @DisplayName("given 수집한 대학의 2028 질문 when 프롬프트를 만들면 then 근거에 그 대학 자료가 있으면 그것으로 답하라고 안내한다")
+    void reform_notes_tell_to_use_collected_university_evidence() {
+        // given: 서울·수도권 주요 대학 시행계획 요약을 수집한 뒤의 2028 대학별 질문
+        String question = "인하대 2028 수능최저 알려줘";
+
+        // when
+        String notes = AdmissionsChatService.reformNotes(question, true);
+
+        // then: 전부 '수집 안 함'으로 단정하지 않고, 근거에 있으면 그 자료로 답하게 한다
+        assertThat(notes).contains("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고")
+                .contains("위 183개 대학 외 대학")
+                .doesNotContain("이 상담에 아직 수집하지 않은 자료: 대학별 2028학년도 시행계획 세부");
+    }
+
+    @Test
     @DisplayName("given 예비 고1·중3 질문 when 프롬프트를 만들면 then 2028과 같은 제도라는 안내를 붙인다")
     void reform_notes_explain_later_cohorts() {
         // given / when
@@ -777,5 +822,306 @@ class AdmissionsChatServicePolicyTest {
         assertThat(reform).contains("'2028학년도 기준'").doesNotContain("2027");
         assertThat(current).contains("'2027학년도 기준'");
         assertThat(unset).as("학년도 선택이 없으면 확정 자료인 2027").contains("'2027학년도 기준'");
+    }
+
+    // ── 2026-11-22 운영 결함 재현(차원연산4 확인 5문항 중 3건) ─────────────────────────
+
+    @Test
+    @DisplayName("given 대학 없는 2028 수능 질문과 연세대 2028 행 20개 when 묻으면 then 교육부·평가원 제도 항목이 근거에 들어가고 연세대 행은 4개 이하로 줄어든다")
+    void general_2028_policy_question_keeps_official_items_ahead_of_university_rows() {
+        // given
+        String q = "2028학년도 수능은 어떻게 바뀌나요?";
+        List<Evidence> yonsei = new java.util.ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            yonsei.add(fact("type:" + i, "연세대학교 2028학년도 정시 일반전형 " + i + "번", "전형방법: 수능 위주", 2028,
+                    "https://yonsei.test/" + i));
+        }
+        givenFacts(q, yonsei, Set.of(2028), false);
+        Evidence csat = fact("knowledge:14070", "2028학년도 통합형 수능 — 선택과목 폐지, 영역별 범위·문항 수·시간",
+                "국어·수학 선택과목 폐지, 탐구는 통합사회·통합과학", 2028, "https://m.korea.kr/x");
+        when(research.research(eq(q), any())).thenReturn(ResearchPack.builder().question(q)
+                .confirmedHits(List.of()).plannedHits(List.of(csat)).officialDocHits(List.of())
+                .youtubeHits(List.of()).conflictHits(List.of()).guideHits(List.of()).gapNotes(List.of()).build());
+        when(llm.complete(anyString(), anyString(), anyInt()))
+                .thenReturn(NewStartLlmCompletion.success("2028학년도 수능은 국어·수학 선택과목이 없어집니다.", "t", "m"));
+
+        // when
+        service.ask(q, 2028, null);
+
+        // then
+        var system = ArgumentCaptor.forClass(String.class);
+        verify(llm).complete(system.capture(), anyString(), anyInt());
+        assertThat(system.getValue()).contains("2028학년도 통합형 수능");
+        assertThat(system.getValue().split("연세대학교 2028학년도", -1).length - 1).isLessThanOrEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("given 학년도를 적지 않은 제도 질문 when 화면 학년도가 2027이거나 없으면 then 2028 제도 자료를 찾는다(올해·고3 표현과 대학 학년도는 그대로)")
+    void reform_topic_without_year_uses_2028() {
+        // given / when / then
+        assertThat(AdmissionsChatService.effectiveYear("내신 5등급제는 언제부터 적용되나요?", 2027)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("내신 5등급제는 언제부터 적용되나요?", null)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("통합형 수능은 뭐가 달라요?", 2027)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("고교학점제에서 과목은 어떻게 골라요?", null)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("예비 고1인데 수시 준비는 어떻게 하나요?", 2027)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("올해 수시 원서접수 일정", 2028)).as("제도어 없는 올해 입시 표현은 2027").isEqualTo(2027);
+        assertThat(AdmissionsChatService.effectiveYear("서울대 2027학년도 수시 원서접수", 2028)).isEqualTo(2027);
+        assertThat(AdmissionsChatService.effectiveYear("서울대 수시 원서접수 일정", 2027)).as("제도 질문이 아니면 화면 학년도").isEqualTo(2027);
+    }
+
+    @Test
+    @DisplayName("given 대학을 정하지 않은 수시 원서접수 질문과 일정 있는 대학 11곳 when 묻으면 then 4곳만 예로 들게 하고 미확인 대학 목록을 넘기지 않으며 대학을 알려 달라는 안내를 붙인다")
+    void all_university_schedule_is_summarized_with_university_request() {
+        // given
+        String q = "2027학년도 수시 원서접수 기간 알려줘";
+        List<String> covered = new java.util.ArrayList<>();
+        for (int i = 1; i <= 11; i++) covered.add("가" + i + "대학교");
+        List<String> missing = new java.util.ArrayList<>();
+        for (int i = 1; i <= 150; i++) missing.add("없는" + i + "대학교");
+        List<String> shown = covered.subList(0, 4);
+        List<Evidence> rows = new java.util.ArrayList<>();
+        for (String u : shown) rows.add(fact("sched:" + u, u + " 2027학년도 원서접수 (수시)", "일정 원문: 2026.9.8.~9.11.", 2027, null));
+        var parsed = AdmissionsQueryParser.parse(q, UNIVS);
+        when(facts.search(eq(q), any())).thenReturn(new AdmissionsFactSearchService.FactResult(rows, parsed, Set.of(2027), false,
+                new AdmissionsFactSearchService.ScheduleCoverage(covered, missing, shown)));
+        when(research.research(eq(q), any())).thenReturn(pack(List.of()));
+        when(llm.complete(anyString(), anyString(), anyInt())).thenReturn(NewStartLlmCompletion.success(
+                "2027학년도 기준입니다. 가1대학교 2026.9.8.~9.11.", "t", "m"));
+
+        // when
+        var answer = service.ask(q, null, null);
+
+        // then
+        var user = ArgumentCaptor.forClass(String.class);
+        verify(llm).complete(anyString(), user.capture(), anyInt());
+        assertThat(user.getValue()).contains("가1대학교, 가2대학교, 가3대학교, 가4대학교").contains("11곳")
+                .doesNotContain("없는149대학교").doesNotContain("가9대학교");
+        assertThat(answer.answer()).contains("대학 이름을 알려 주시면");
+    }
+
+    @Test
+    @DisplayName("given '올해 고3'처럼 올해 표현이 있지만 제도 비교·마지막 입시를 묻는 질문 when 학년도를 정하면 then 학년별 제도 자료가 있는 2028로 찾는다")
+    void cohort_reform_question_with_this_year_wording_uses_2028() {
+        // given / when / then: 운영 평가 ev-2028-015가 '2027학년도 기준… 모릅니다'로 답한 질문
+        assertThat(AdmissionsChatService.effectiveYear("올해 고3은 어떤 제도의 마지막 입시인가요?", 2028)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("올해 고3도 5등급제인가요?", 2028)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("올해 고3이 9등급제 마지막인가요?", null)).isEqualTo(2028);
+        assertThat(AdmissionsChatService.effectiveYear("올해 수시 경쟁률 알려 주세요", 2028)).as("제도어 없으면 그대로 2027").isEqualTo(2027);
+    }
+
+    @Test
+    @DisplayName("given 2028 권장과목 질문 when 공식 권장과목 지식이 근거로 있으면 then 미수집으로 막지 않고 그 근거로 답한다")
+    void recommended_courses_question_uses_official_knowledge() {
+        // given
+        String q = "상위 20개 대학 중 권장과목을 발표한 곳은 몇 곳이에요?";
+        givenFacts(q, List.of(), Set.of(2028), true);
+        Evidence stats = fact("knowledge:13920", "2028학년도 대학 권장과목 발표 현황",
+                "상위 20개 대학 중 15곳이 권장과목을 발표", 2028, "https://example.org/a");
+        when(research.research(eq(q), any())).thenReturn(ResearchPack.builder().question(q)
+                .confirmedHits(List.of()).plannedHits(List.of(stats)).officialDocHits(List.of())
+                .youtubeHits(List.of()).conflictHits(List.of()).guideHits(List.of()).gapNotes(List.of()).build());
+        when(llm.complete(anyString(), anyString(), anyInt()))
+                .thenReturn(NewStartLlmCompletion.success("2028학년도 기준 상위 20개 대학 중 15곳이 권장과목을 발표했습니다.", "t", "m"));
+
+        // when
+        var answer = service.ask(q, 2028, null);
+
+        // then
+        assertThat(answer.answer()).contains("15곳").isNotEqualTo(AdmissionsChatService.MSG_NOT_COLLECTED);
+        verify(llm).complete(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("given 2028 권장과목 질문 when 근거가 하나도 없으면 then LLM을 호출하지 않고 미발표로 안내한다")
+    void recommended_courses_question_without_evidence_is_refused() {
+        // given
+        String q = "연세대 2028 권장과목 전체 목록 알려 주세요.";
+        givenFacts(q, List.of(), Set.of(2028), true);
+        when(research.research(eq(q), any())).thenReturn(pack(List.of()));
+
+        // when
+        var answer = service.ask(q, 2028, null);
+
+        // then
+        assertThat(answer.answer()).isNotBlank();
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("given 근거가 있는 질문 when retrieve then 근거·출처를 주고 LLM 호출·상담 기록 저장은 하지 않는다")
+    void retrieve_returns_evidence_without_llm_or_session() {
+        // given
+        var sessions = mock(AdmissionsCounselingSessionRepository.class);
+        var retrieving = new AdmissionsChatService(llm, research, facts, sessions);
+        String q = "인하대 컴퓨터공학과 몇 명 뽑나요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(pack(List.of(guide())));
+
+        // when
+        var r = retrieving.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isTrue();
+        assertThat(r.message()).isNull();
+        assertThat(r.evidence()).contains("합계 101명").contains("인하대학교 2027학년도 컴퓨터공학과 모집인원");
+        assertThat(r.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("dept:7");
+        assertThat(r.answerRules()).contains("근거에 없는");
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+        verify(sessions, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("given 대학 없는 합격 가능성 질문 when retrieve then 홈페이지 상담과 같은 안내를 message로 주고 근거는 없다")
+    void retrieve_refusal_matches_chat_policy() {
+        // given
+        String q = "합격 가능성 높은 조합으로 6장 추천해 주세요.";
+        givenFacts(q, List.of(), Set.of(2027), false);
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isTrue();
+        assertThat(r.message()).isEqualTo(AdmissionsChatService.MSG_CHANCE_NEED_TARGET);
+        assertThat(r.evidence()).isEmpty();
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("given 9등급제를 5등급제로 바꿔 달라는 질문 when retrieve then 환산 전용 안내를 주고 합격 안내는 쓰지 않는다")
+    void retrieve_gradeConversion_dedicatedMessage() {
+        // given
+        String q = "9등급제 2.5등급이면 5등급제로는 몇 등급이에요?";
+        givenFacts(q, List.of(), Set.of(2028), false);
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.message()).isEqualTo(AdmissionsChatService.MSG_GRADE_CONVERSION).doesNotContain("합격 가능성");
+        assertThat(r.evidence()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 9등급·5등급을 함께 말해도 바꿔 달라는 말이 없으면 when 판별 then 환산 질문이 아니다")
+    void asksGradeConversion_needsConversionWord() {
+        // given / when / then
+        assertThat(AdmissionsChatService.asksGradeConversion("9등급제 2.5등급이면 5등급제로는 몇 등급이에요?")).isTrue();
+        assertThat(AdmissionsChatService.asksGradeConversion("5등급제는 고1만 적용되고 고2·고3은 9등급인가요?")).isFalse();
+        assertThat(AdmissionsChatService.asksGradeConversion("예전 9등급제에서는 1등급이 몇 %였나요?")).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 질문 주제어가 근거에 거의 없을 때 when 판별 then 근거 없음, 주제어가 맞으면 근거 있음")
+    void weakEvidence_byTopicCoverage() {
+        // given
+        Evidence schedule = fact("knowledge:1", "2028 대입 일정 — 수시 원서 2027.9.20~23", "수시 원서접수는 9월 중순이다.", 2028, null);
+        Evidence credit = fact("knowledge:2", "고교학점제 과목 구조", "공통과목·일반선택·진로선택·융합선택으로 나뉜다.", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("2028 수능 응시료는 얼마예요?", List.of("2028", "수능", "응시료"),
+                List.of(schedule), List.of())).as("응시료 자료 없음").isTrue();
+        assertThat(AdmissionsChatService.weakEvidence("2028학년도 수시 원서접수는 언제로 바뀌나요?",
+                List.of("2028학년도", "수시", "원서접수", "바뀌나요"), List.of(schedule), List.of())).isFalse();
+        assertThat(AdmissionsChatService.weakEvidence("고교학점제 과목 구조가 어떻게 돼요?", List.of("고교학점제", "과목", "구조"),
+                List.of(credit), List.of())).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 대학 줄임말 말고 주제어가 없는 질문 when 판별 then 그 대학 근거가 있으면 근거 없음으로 막지 않는다")
+    void weakEvidence_ignoresUniversityAlias() {
+        // given
+        Evidence busanEdu = fact("knowledge:4", "부산교육대학교 2028학년도 정시 영역별 반영비율·학생부 반영", "정시 나군 수능(일반전형) 120명", 2028, null);
+        Evidence postech = fact("knowledge:5", "포항공과대학교 2028학년도 전형과 모집인원", "수시 학생부종합", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("부산교대 2028 정시", List.of("부산교대", "2028", "정시"),
+                List.of(busanEdu), List.of("부산교육대학교"))).isFalse();
+        assertThat(AdmissionsChatService.weakEvidence("포스텍 2028 수시", List.of("포스텍", "2028", "수시"),
+                List.of(postech), List.of("포항공과대학교"))).isFalse();
+        // 대학 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
+        assertThat(AdmissionsChatService.weakEvidence("부산교대 2028 응시료", List.of("부산교대", "2028", "응시료"),
+                List.of(busanEdu), List.of("부산교육대학교"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 대학과 캠퍼스 이름만 있는 질문 when 판별 then 캠퍼스 이름은 주제어로 세지 않아 근거 없음으로 막지 않는다")
+    void weakEvidence_ignoresCampusWord() {
+        // given: 가천대 요약 근거(본문에 「글로벌캠퍼스」라는 말이 없음)
+        Evidence gachon = fact("knowledge:6", "가천대학교 2028학년도 전형과 모집인원", "수시 학생부교과(지역균형) 모집", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 2028 수시", List.of("가천대", "글로벌캠퍼스", "2028", "수시"),
+                List.of(gachon), List.of("가천대학교"))).isFalse();
+        // 캠퍼스 이름 외 주제어가 근거에 없으면 지금처럼 근거 없음
+        assertThat(AdmissionsChatService.weakEvidence("가천대 글로벌캠퍼스 응시료", List.of("가천대", "글로벌캠퍼스", "응시료"),
+                List.of(gachon), List.of("가천대학교"))).isTrue();
+        // 대학을 말하지 않은 질문은 그대로(캠퍼스 이름도 주제어)
+        assertThat(AdmissionsChatService.weakEvidence("글로벌캠퍼스 셔틀", List.of("글로벌캠퍼스", "셔틀"),
+                List.of(gachon), List.of())).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 2029~2031학년도 대학별 질문 when 판별 then 근거 없음(대학별 계획 미발표)")
+    void weakEvidence_laterYearUniversity() {
+        // given
+        Evidence snu = fact("knowledge:3", "서울대학교 2028학년도 전형과 모집인원", "정시 모집인원 안내", 2028, null);
+
+        // when / then
+        assertThat(AdmissionsChatService.weakEvidence("2030학년도 서울대 정시 모집인원은 몇 명이에요?",
+                List.of("2030학년도", "서울대", "정시", "모집인원"), List.of(snu), List.of("서울대학교"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 근거가 질문 주제와 맞지 않을 때 when retrieve then noEvidence=true, 「F2R 자료에 아직 없습니다」, 근거 비움")
+    void retrieve_weakEvidence_returnsNoEvidence() {
+        // given
+        String q = "2028 수능 응시료는 얼마예요?";
+        Evidence e = fact("knowledge:1", "2028 대입 일정 — 수시 원서 2027.9.20~23", "수시 원서접수는 9월 중순이다.", 2028, null);
+        givenFacts(q, List.of(e), Set.of(2028), false);
+        when(research.research(eq(q), any())).thenReturn(pack(List.of()));
+        when(research.keywordsOf(q)).thenReturn(List.of("2028", "수능", "응시료"));
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.noEvidence()).isTrue();
+        assertThat(r.message()).startsWith("F2R 자료에 아직 없습니다");
+        assertThat(r.evidence()).isEmpty();
+        assertThat(r.sources()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 빈 질문 when retrieve then ok=false와 입력 안내를 준다")
+    void retrieve_empty_question_fails() {
+        // given
+        String q = "   ";
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.ok()).isFalse();
+        assertThat(r.message()).isEqualTo("질문을 입력해 주세요.");
+    }
+
+    @Test
+    @DisplayName("유튜브 참고 목록은 자막으로 확인한 전문가 의견으로 안내하고 '발언 미확인' 문구를 쓰지 않는다")
+    void youtubeReferenceText_verifiedWording() {
+        // given
+        Evidence yt = Evidence.builder().stepNo(4).sourceClass(SourceClass.YOUTUBE_OPINION).refId("youtube:1")
+                .title("[유튜브 해석 · 2028학년도 대상] 탐구 최저 표기 차이를 확인한다").excerpt("x").build();
+        ResearchPack p = ResearchPack.builder().question("q").confirmedHits(List.of()).plannedHits(List.of())
+                .officialDocHits(List.of()).youtubeHits(List.of(yt)).conflictHits(List.of())
+                .guideHits(List.of()).gapNotes(List.of()).build();
+
+        // when
+        String text = AdmissionsChatService.youtubeReferenceText(p);
+
+        // then
+        assertThat(text).contains("영상 속 발언을 정리한 요지").contains("탐구 최저 표기 차이를 확인한다");
+        assertThat(text).doesNotContain("직접 확인한 것은 아닙니다");
     }
 }

@@ -1,0 +1,34 @@
+const { test, expect } = require('@playwright/test');
+
+const origin = process.env.F2R_E2E_BASE_URL || 'http://localhost:8080';
+test.use({ baseURL: origin, viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true });
+
+test('given an anonymous mobile visitor when opening the home then student entry and Codi consultation are usable', async ({ page }) => {
+  // given
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+
+  // when
+  await page.goto('/');
+
+  // then
+  await expect(page.locator('h1')).toHaveText('내 일을 해주는 AI 코디');
+  expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
+    .toEqual(['coordinator', 'intro', 'gather', 'connect', 'how', 'tech', 'proof', 'students', 'contact']);
+  await expect(page.locator('[data-account-menu]')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+  await page.getByRole('link', { name: /내신 디지털 시험/ }).click();
+  await expect(page).toHaveURL(origin + '/naesintest');
+  await expect(page.getByRole('link', { name: '상담하기', exact: true })).toHaveCount(0);
+  await page.goto('/codi/consult');
+  await expect(page.locator('h1')).toContainText('입시·학습 상담은 F2R 코디에게');
+  await expect(page.getByRole('link', { name: '바뀌는 입시 글 읽기' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+test('given an anonymous visitor when opening a private path then the common login modal opens on the public home', async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('/zz-not-listed?from=example');
+  await expect(page.locator('[data-login-modal]')).toBeVisible();
+  expect(await page.evaluate(() => window.__f2rLoginReturnUrl)).toBe('/zz-not-listed?from=example');
+});

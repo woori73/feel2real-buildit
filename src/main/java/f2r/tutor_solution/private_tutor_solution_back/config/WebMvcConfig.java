@@ -97,9 +97,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/dashboard", "dashboard");
         view(registry, "/dashboard/assistant", "dashboard_assistant");
         view(registry, "/dashboard/info", "dashboard_info");
-        view(registry, "/dashboard/parent-notices", "dashboard_parent_notices");
+        // 수업 준비 › 학습지: 목록 / 만들기·고치기(?id=) / 보기·인쇄·배정(?id=)
+        view(registry, "/dashboard/worksheets", "dashboard_worksheets");
+        view(registry, "/dashboard/worksheets/edit", "dashboard_worksheet_edit");
+        view(registry, "/dashboard/worksheets/view", "dashboard_worksheet_view");
+        view(registry, "/dashboard/worksheets/library", "dashboard_worksheet_library");
+        // 제작 공장: 제작 작업 대기열의 공정 6단계 현황판 + 제작 요청 + 게시
+        view(registry, "/dashboard/factory", "dashboard_factory");
         view(registry, "/admin/students", "admin/students");
         view(registry, "/admin/members", "admin/members");
+        view(registry, "/admin/coord/approvals", "admin/coord_approvals");
         view(registry, "/admin/analytics", "admin/analytics");
         view(registry, "/admin/account", "admin/account");
         view(registry, "/admin/academies", "admin/academies");
@@ -117,12 +124,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/easy/transactions", "easy/transactions");
         view(registry, "/easy/students", "easy/students");
         view(registry, "/easy/payments", "easy/payments");
+        // 수강료 청구 링크·입금 대조(시험 모드). 스위치(app.payment.enabled)가 꺼져 있으면 화면이 안내만 보여 준다.
+        view(registry, "/easy/billing", "easy/billing");
         view(registry, "/easy/card-review", "easy/card_review");
         view(registry, "/easy/reviews", "easy/reviews");
         view(registry, "/easy/evidence", "easy/reviews");
         view(registry, "/easy/accounting", "easy/accounting");
         view(registry, "/easy/connections", "easy/connections");
         view(registry, "/easy/attendance", "easy/attendance");
+        view(registry, "/codi/consult", "public/codi_consult");
+        view(registry, "/easy/app", "easy/app");
+        // F2R 시험 보안 검사대 시연(렌즈 반사 찾기) — ADMIN 전용(/easy/**). 촬영 화면을 저장·전송하지 않는다.
+        view(registry, "/easy/exam-security/lens", "easy/exam_security_lens");
 
         // 원장용 Easy 대화 장부의 운영 주소. 데이터/변경은 /api/tutor/easy/** 권한 검증을 거친다.
         view(registry, "/ledger", "easy/tutor_agent");

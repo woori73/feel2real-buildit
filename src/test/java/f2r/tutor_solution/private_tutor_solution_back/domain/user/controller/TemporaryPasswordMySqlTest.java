@@ -43,6 +43,8 @@ class TemporaryPasswordMySqlTest {
   @Autowired UserRepository users;
   @Autowired TemporaryPasswordIssueRepository issues;
   @Autowired PasswordEncoder encoder;
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService accountMail;
   private final ObjectMapper json = new ObjectMapper();
 
   // 테스트마다 무작위로 만든다(고정된 비밀번호 문자열을 코드에 두지 않는다).
@@ -60,7 +62,7 @@ class TemporaryPasswordMySqlTest {
     adminUserId = users.save(User.builder().loginId(adminId).password(encoder.encode(adminPw)).name("관리자")
         .nickname("관리자").role(Role.ADMIN).build()).getUserId();
     studentUserId = users.save(User.builder().loginId(studentId).password(encoder.encode(oldStudentPw)).name("학생")
-        .nickname("도도").role(Role.STUDENT).build()).getUserId();
+        .nickname("도도").email("student@example.com").role(Role.STUDENT).build()).getUserId();
     users.flush();
   }
 
@@ -77,14 +79,21 @@ class TemporaryPasswordMySqlTest {
   }
 
   @Test
-  @DisplayName("given 이메일 없는 학생 when 관리자가 발급·학생이 로그인·변경 then 변경 전에는 다른 화면·API가 막히고 변경 후 새 비밀번호로만 로그인된다")
+  @DisplayName("given 이메일 있는 학생 when 관리자가 발급·학생이 로그인·변경 then 변경 전에는 다른 화면·API가 막히고 변경 후 새 비밀번호로만 로그인된다")
   void issue_login_forcedChange_relogin() throws Exception {
     // given
     Cookie admin = loginResult(adminId, adminPw).getResponse().getCookie("ACCESS_TOKEN");
 
     // when: 발급
     JsonNode issued = issue(admin, studentUserId);
-    String temp = issued.get("temporaryPassword").asText();
+    assertThat(issued.has("temporaryPassword")).isFalse();
+    assertThat(issued.get("emailSent").asBoolean()).isTrue();
+    assertThat(issued.has("temporaryPassword")).isFalse();
+    assertThat(issued.has("expiresAt")).isFalse();
+    var capture = org.mockito.ArgumentCaptor.forClass(String.class);
+    org.mockito.Mockito.verify(accountMail).sendTemporaryPassword(org.mockito.ArgumentMatchers.eq("student@example.com"),
+        org.mockito.ArgumentMatchers.eq(studentId), capture.capture());
+    String temp = capture.getValue();
 
     // then: 무작위 10자, 기록에는 누가·누구에게만 남는다
     assertThat(temp).hasSize(10).doesNotContainPattern("[0O1lIo]");
@@ -92,7 +101,7 @@ class TemporaryPasswordMySqlTest {
     assertThat(issues.findAll()).anySatisfy(i -> {
       assertThat(i.getTargetUserId()).isEqualTo(studentUserId);
       assertThat(i.getIssuedByUserId()).isEqualTo(adminUserId);
-      assertThat(i.getExpiresAt()).isAfter(i.getIssuedAt().plusHours(71));
+      assertThat(i.getExpiresAt()).isNull();
     });
     // 예전 비밀번호는 더 이상 쓸 수 없다
     assertThat(loginResult(studentId, oldStudentPw).getResponse().getStatus()).isEqualTo(400);
@@ -104,7 +113,7 @@ class TemporaryPasswordMySqlTest {
     Cookie tempSession = tempLogin.getResponse().getCookie("ACCESS_TOKEN");
 
     // then: 화면은 설정 화면으로, API는 403(안내 헤더), 설정 화면·me는 열린다
-    MvcResult page = mockMvc.perform(get("/stdt_dashboard").cookie(tempSession)).andReturn();
+    MvcResult page = mockMvc.perform(get("/learn").cookie(tempSession)).andReturn();
     assertThat(page.getResponse().getStatus()).isEqualTo(302);
     assertThat(page.getResponse().getRedirectedUrl()).isEqualTo("/account/password-change");
     MvcResult api = mockMvc.perform(get("/api/me").cookie(tempSession)).andReturn();
@@ -122,7 +131,7 @@ class TemporaryPasswordMySqlTest {
     // then: 일반 쿠키로 바뀌어 다른 화면을 쓸 수 있고, 임시 비밀번호는 끝나고 새 비밀번호로 로그인된다
     assertThat(changed.getResponse().getStatus()).isEqualTo(200);
     Cookie normal = changed.getResponse().getCookie("ACCESS_TOKEN");
-    assertThat(mockMvc.perform(get("/stdt_dashboard").cookie(normal)).andReturn().getResponse().getStatus()).isEqualTo(200);
+    assertThat(mockMvc.perform(get("/learn").cookie(normal)).andReturn().getResponse().getStatus()).isEqualTo(200);
     assertThat(loginResult(studentId, temp).getResponse().getStatus()).isEqualTo(400);
     MvcResult relogin = loginResult(studentId, newStudentPw);
     assertThat(relogin.getResponse().getStatus()).isEqualTo(200);

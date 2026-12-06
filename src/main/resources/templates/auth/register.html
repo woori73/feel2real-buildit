@@ -7,6 +7,7 @@
   <title>F2R - 회원가입</title>
   <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
   <link rel="stylesheet" href="/css/auth_register.css">
+  <link rel="stylesheet" href="/css/account_menu.css">
   <script defer src="/js/naver_login.js?v=20261117"></script>
 </head>
 <body>
@@ -15,22 +16,23 @@
 
     <h1>회원가입</h1>
 
-    <!-- 네이버 간편 가입(2026-11-17): 네이버 인증으로 바로 가입·로그인. 네이버 계정은 학생·일반 회원으로 만들어진다. -->
-    <div class="naver-signup">
-      <a class="naver-signup-btn" href="/auth/naver/start" data-naver-login>
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#fff" d="M13.56 10.7 6.18 0H0v20h6.44V9.3L13.82 20H20V0h-6.44z"/></svg>
-        <span>네이버로 간편 가입</span>
-      </a>
-      <p class="naver-signup-note">아이디·비밀번호를 만들 필요 없이 네이버 인증으로 바로 가입됩니다(학생·일반 회원). 강사는 아래에서 아이디로 가입해 주세요.</p>
-      <div class="naver-signup-divider"><span>또는 아이디로 가입</span></div>
-    </div>
-
+    <th:block th:replace="~{fragments/_kakao_quick :: quick}"></th:block>
     <div class="role-tabs">
       <button type="button" class="role-tab active" id="tabTutor" onclick="switchRole('tutor')">강사</button>
       <button type="button" class="role-tab" id="tabStudent" onclick="switchRole('student')">학생</button>
     </div>
 
     <p class="subtitle" id="roleSubtitle">가입 후 바로 Academy 생성 화면으로 이동합니다</p>
+
+    <!-- 네이버 간편 가입(2026-11-17): 고른 탭(강사·학생)대로 네이버 인증으로 바로 가입·로그인한다. -->
+    <div class="naver-signup">
+      <a class="naver-signup-btn" href="/auth/naver/start" data-naver-login data-naver-role="tutor" id="naverSignupBtn">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#fff" d="M13.56 10.7 6.18 0H0v20h6.44V9.3L13.82 20H20V0h-6.44z"/></svg>
+        <span id="naverSignupLabel">네이버로 강사 간편 가입</span>
+      </a>
+      <p class="naver-signup-note">아이디·비밀번호를 만들 필요 없이 네이버 인증으로 바로 가입됩니다. 위에서 강사·학생을 먼저 골라 주세요.</p>
+      <div class="naver-signup-divider"><span>또는 아이디로 가입</span></div>
+    </div>
 
     <!-- ── 학생 폼 ── -->
     <div id="studentForm" style="display:none">
@@ -73,8 +75,9 @@
     </div>
 
     <div class="form-group">
-      <label for="email">이메일</label>
-      <input type="email" id="email" placeholder="example@domain.com">
+      <label for="email">이메일 *</label>
+      <input type="email" id="email" placeholder="example@domain.com" maxlength="100" autocomplete="email" required>
+        <p class="field-note">비밀번호를 잊으면 이 이메일로 자동 발송됩니다.</p>
       <p class="field-hint">선택 — 분석 완료 등 알림 수신</p>
     </div>
 
@@ -146,12 +149,18 @@
         <p class="field-hint">한글/영문/숫자/공백/_/- 2~20자, 중복 가능</p>
       </div>
       <div class="form-group">
-        <label for="t_email">이메일</label>
-        <input type="email" id="t_email" placeholder="example@domain.com">
+        <label for="t_email">이메일 *</label>
+        <input type="email" id="t_email" placeholder="example@domain.com" maxlength="100" autocomplete="email" required>
+        <p class="field-note">비밀번호를 잊으면 이 이메일로 자동 발송됩니다.</p>
       </div>
       <div class="form-group">
         <label for="t_phone">연락처</label>
         <input type="tel" id="t_phone" placeholder="010-0000-0000" maxlength="13" oninput="formatPhoneInput(this)">
+      </div>
+      <div class="form-group">
+        <label for="t_academyName">코디에서 사용할 학원 이름</label>
+        <input type="text" id="t_academyName" maxlength="100" placeholder="학원 또는 교습소 이름">
+        <p class="field-note">학원 이름을 입력하면 가입과 함께 학원 장부를 만들고 코디 연결을 안내합니다.</p>
       </div>
       <button class="btn-primary" id="tutorSubmitBtn" onclick="handleTutorRegister()">가입하고 Academy 만들기</button>
     </div><!-- /tutorForm -->
@@ -195,6 +204,9 @@
       document.getElementById('roleSubtitle').textContent = isStudent
         ? '학교 자료를 업로드하고 AI 분석 결과를 받아보세요'
         : '가입 후 바로 Academy 생성 화면으로 이동합니다';
+      // 네이버 간편 가입도 고른 탭대로(강사면 강사 계정으로 만든다)
+      document.getElementById('naverSignupBtn').dataset.naverRole = isStudent ? 'student' : 'tutor';
+      document.getElementById('naverSignupLabel').textContent = isStudent ? '네이버로 학생 간편 가입' : '네이버로 강사 간편 가입';
       hideMessages();
     }
 
@@ -271,10 +283,15 @@
       const name = document.getElementById('t_name').value.trim();
       const nickname = document.getElementById('t_nickname').value.trim();
       const email = document.getElementById('t_email').value.trim();
+      const academyName = document.getElementById('t_academyName').value.trim();
       const phone = document.getElementById('t_phone').value.replace(/\D/g, '');
 
-      if (!loginId || !password || !passwordConfirm || !name || !nickname) {
+      if (!loginId || !password || !passwordConfirm || !name || !nickname || !email) {
         showError('필수 항목(*)을 모두 입력해 주세요.');
+        return;
+      }
+      if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('비밀번호를 받을 이메일을 올바르게 입력해 주세요.');
         return;
       }
       if (!isValidNickname(nickname)) {
@@ -302,7 +319,7 @@
         const res = await fetch('/api/users/tutors', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ loginId, password, name, nickname, email: email || null, phone: phone || null })
+          body: JSON.stringify({ loginId, password, name, nickname, email: email || null, phone: phone || null, academyName })
         });
         if (!res.ok) {
           showError(await res.text() || '회원가입에 실패했습니다.');
@@ -315,7 +332,7 @@
         });
         if (loginRes.ok) sessionStorage.setItem('currentUser', JSON.stringify(await loginRes.json()));
         showSuccess('회원가입 완료! 이전 페이지로 이동합니다...');
-        setTimeout(() => location.href = registerReturnUrl, 1500);
+        setTimeout(() => location.href = academyName ? '/mcp/connections' : registerReturnUrl, 1500);
       } catch (e) {
         showError('서버 연결에 실패했습니다.');
       } finally {
@@ -358,8 +375,12 @@
       const parentPhone  = document.getElementById('parentPhone').value.replace(/\D/g, '');
 
       // 검증
-      if (!loginId || !password || !passwordConfirm || !name || !nickname || !schoolName || !grade) {
+      if (!loginId || !password || !passwordConfirm || !name || !nickname || !schoolName || !grade || !email) {
         showError('필수 항목(*)을 모두 입력해 주세요.');
+        return;
+      }
+      if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('비밀번호를 받을 이메일을 올바르게 입력해 주세요.');
         return;
       }
       if (!isValidNickname(nickname)) {

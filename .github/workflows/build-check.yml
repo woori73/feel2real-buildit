@@ -61,8 +61,29 @@ jobs:
       - name: Sitewide Luna router contract tests
         run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_sitewide_luna.py -v
 
+      - name: Wiki MCP important-save confirmation tests
+        # FINAL·직보·Weekly Exam 등록은 사용자 확인(confirm_token) 뒤에만 저장한다(2026-11-19).
+        run: |
+          python3 -m pip install -q -r problem-generator/wiki-backend-src/requirements.txt
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_mcp_confirm_important_saves.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_contexts.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_pages.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_pdf.py -v
+
+      - name: Dynamic density (T02) unit tests
+        # 순수 함수(표준 라이브러리만): D 점수·노이즈 비율·컨텍스트 토큰 예산 배정 — docs/f2r-llm/DYNAMIC_DENSITY.md
+        run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_density.py -v
+
+      - name: Exam security paper mark simulation tests
+        # 표준 라이브러리만: 사람 눈·카메라 모형, 좌석 코드, 다이내믹 덴서티 배정 — docs/exam-security/PAPER_MARK.md
+        run: python3 -m unittest discover -s scripts/exam_security -p 'test_*.py' -v
+
       - name: Naesin Library classification and production import guard
         run: python3 -m unittest discover -s scripts/naesin -p 'test_*.py' -v
+
+      - name: Pre-high reading round builder (pure functions)
+        # 표준 라이브러리만: 인용 구절 찾기·좌표 환산·round.json 조립과 검증 — scripts/prehigh/README.md
+        run: python3 -m unittest discover -s scripts/prehigh -p 'test_*.py' -v
 
       - name: A1 blue-green gate tests
         run: |
@@ -96,7 +117,18 @@ jobs:
           src/test/js/easy_attendance_view.test.js
           src/test/js/easy_connections_view.test.js
           src/test/js/hub_view.test.js
+          src/test/js/coord_approvals_view.test.js
+          src/test/js/easy_records_view.test.js
+          src/test/js/pwa.test.js
+          src/test/js/factory_summary.test.js
+          src/test/js/wiki_materials.test.js
+          src/test/js/exam_security_lens.test.js
+          src/test/js/codi_voice_input.test.js
+          src/test/js/codi_chat.test.js
+          src/test/js/codi_work_agent.test.js
+          src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
+          src/test/js/account_password_email.test.js
           src/test/js/naver_login.test.js
           src/test/js/admissions_articles_view.test.js
           src/test/js/assistant_wait.test.js
@@ -115,22 +147,36 @@ jobs:
           src/test/js/landing_buildit_start.test.js
           src/test/js/academy_public_hero_cycle.test.js
           src/test/js/landing_v3.test.js
+          src/test/js/home_depth.test.js
           src/test/js/builder_entry.test.js
           src/test/js/unified_assistant_tour.test.js
           src/test/js/f2r_agent_clip_switch.test.js
           src/test/js/f2r_agent_dashboard.test.js
           src/test/js/f2r_agent_flows.test.js
           src/test/js/f2r_home_agent.test.js
+          src/test/js/f2r_home_codi_app.test.js
+          src/test/js/f2r_home_gather.test.js
+          src/test/js/f2r_home_orbit.test.js
+          src/test/js/f2r_home_world.test.js
+          src/test/js/f2r_home_sound.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
           src/test/js/home_motion.test.js
+          src/test/js/home_topnav.test.js
           src/test/js/home_hologram_intake.test.js
           src/test/js/easy_tutor_agent_contract.test.js
           src/test/js/testprep_gate.test.js
           src/test/js/testprep_flush.test.js
+          src/test/js/testprep_toeic.test.js
+          src/test/js/testprep_speech.test.js
+          src/test/js/testprep_partial_score.test.js
+          src/test/js/testprep_groups.test.js
           src/test/js/sat_tools.test.js
           src/test/js/naesin_common.test.js
+          src/test/js/learn_hub.test.js
+          src/test/js/naesin_app.test.js
+          src/test/js/student_app_admin.test.js
           src/test/js/designcraft_editor_ai_panel_contract.test.js
           src/test/js/academy_home_view.test.js
           src/test/js/academy_home_contract.test.js
@@ -149,7 +195,7 @@ jobs:
           cp -R "$GITHUB_WORKSPACE/problem-generator/wiki-backend-src/." /tmp/buildit-wiki-backend-src/
           cd "$GITHUB_WORKSPACE/problem-generator/wiki-src"
           npm ci
-          npm test -- src/components/WeeklyExamPdf.test.tsx src/components/SchoolPrintPdf.test.tsx --maxWorkers=2 --minWorkers=1
+          npm test -- src/components/WeeklyExamPdf.test.tsx src/components/WeeklyExamHub.test.tsx src/components/SchoolPrintPdf.test.tsx --maxWorkers=2 --minWorkers=1
           npm run build -- --base=/problem-generator/wiki/
           cd "$GITHUB_WORKSPACE"
           rm -rf src/main/resources/static/problem-generator/wiki
@@ -166,6 +212,9 @@ jobs:
           tar -czf /tmp/buildit-wiki-backend.tgz -C /tmp/buildit-wiki-backend-src backend requirements.txt
           echo "wiki frontend baked into static resources; backend tgz ready"
 
+      - name: Codi staging launcher isolation tests
+        run: python3 -m unittest discover -s ops/codi-staging -p 'test_*.py'
+
       - name: Build bootJar only (no deploy)
         run: ./gradlew clean bootJar --no-daemon
 
@@ -175,6 +224,7 @@ jobs:
       - name: Run non-MySQL unit & contract tests
         env:
           NAESIN_BROWSER_TEST: 'true'
+          F2R_TEST_CHROMIUM: /usr/bin/google-chrome
         # 테스트 그룹: 지피지기 Agent V1 (NewStart 운영 보조) 무DB 단위/계약 테스트,
         # V1005 답변 세션 자동 축적 + RAG 재사용 (H2 MySQL 모드 DB 테스트) 포함.
         # 주의: run 블록 내부에 # 셸 주석을 넣으면 그 뒤의 --tests 필터가 모두
@@ -183,10 +233,12 @@ jobs:
           ./gradlew test --no-daemon
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyPathRedirectInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.KstTimeTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyBlogCanonicalInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyblog.controller.SitemapControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.LoginRedirectCountsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.AcademyMoveControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudentRosterAnalyzerTest"
@@ -214,23 +266,61 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AnalyticsCatalogTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.AdminTopnavMenuContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.AdminHubSimpleContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.ExamSecurityLensTemplateContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsArticleServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsArticleContentContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.*"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilterTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvitesTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.NaesinAccessServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAdminOverviewServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpAdminDashboardTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCafeTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScopeAllowlistTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpParentNoticeShareTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeOwnershipTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticePreviewTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiNoticeCompositionTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiGeneralConversationTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminCredentialServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidatorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.TemporaryPasswordGeneratorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.TemporaryPasswordServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.PasswordResetServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.UserServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.UserTemporaryPasswordTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.PasswordChangeGateTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.NaverLoginStartControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginSuccessHandlerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.KakaoLoginTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicyTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentActionsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordTuitionActionsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordRecordActionsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStudentIdentityTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordGradingResultActionsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsageTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordAnswerKeyServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCoordinatorToolsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadTicketsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFilesTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpLedgerAppTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.csat.CsatEnglishPageControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.CsatEnglishMotionContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpAcademyToolsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.NaverLoginModalContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProviderTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.controller.AdminAnalyticsControllerWebMvcTest"
@@ -261,6 +351,10 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.ChartSiteToolsContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.ChartPublicPageContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingV3TemplateContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingEdunovaTemplateContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.LandingCodiHeroTemplateContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.LandingPageControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.ExamSecurityLibraryTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.chart.service.ChartDiscoveryServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AcademyBuilderTemplateContractTest"
@@ -406,6 +500,17 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.lmscontent.entity.LmsContentEntityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.entity.LmsEnrollmentEntityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepScoringTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersionsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignmentsTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignmentMarksTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.VersionedExamPdfTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepAssignedDeadlineTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishAttemptTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2StoreTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighPart2PaperPdfTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6StoreTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighPart6ControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.template.PreHighPart6TemplateTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ReturnUrlPolicyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.AcademyLmsSecurityIntegrationTest"
@@ -453,6 +558,18 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.grammarbank.service.GrammarBankImportServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.grammarbank.service.GrammarDesignCraftServiceTest"
 
+      - name: Verify 320px ledger card ran in Chrome
+        run: |
+          python3 - <<'CHECK'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          report, = Path("build/test-results/test").glob("TEST-*McpLedgerAppTest.xml")
+          case, = [t for t in ElementTree.parse(report).iter("testcase") if t.get("name", "").startswith("givenA320PixelQuestionCard_")]
+          if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+              raise SystemExit("320px browser test did not pass")
+          print("320px ledger card passed in Chrome")
+          CHECK
+
       - name: Verify editor tests executed
         # 셸 주석(#)으로 --tests 필터가 잘리는 사고 방지: XML 리포트 존재를 강제한다.
         run: |
@@ -474,9 +591,12 @@ jobs:
           retention-days: 7
 
       - name: Stage build artifacts (SHA-bound)
-        # main push에서만 실행: Deploy(auto)가 재사용할 artifact를 만든다.
-        # PR 빌드에서는 업로드하지 않아 스토리지 낭비를 막는다.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # 운영 배포용 main JAR 또는 모바일 파일럿 내부 PR의 스테이징 JAR.
+        # PR 아티팩트 이름에는 실제 빌드한 테스트 병합 커밋의 SHA를 쓴다.
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' && github.base_ref == 'feat/codi-mobile-pilot' &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         shell: bash
         run: |
           set -euo pipefail
@@ -490,7 +610,10 @@ jobs:
           echo "app.jar SHA256: $(sha256sum /tmp/build-artifacts/app.jar | cut -d' ' -f1)"
 
       - name: Upload bootJar artifact (SHA-bound)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' && github.base_ref == 'feat/codi-mobile-pilot' &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
         with:
           name: app-jar-${{ github.sha }}
@@ -577,9 +700,21 @@ jobs:
           command -v mysql >/dev/null || sudo apt-get install -y -qq mysql-client
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SET GLOBAL max_connections=500"
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SHOW VARIABLES LIKE 'max_connections'"
+      - name: Prepare isolated schemas for notice metering and onboarding tests
+        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - name: Run MySQL integration tests
+        env:
+          F2R_STUDIO_MYSQL_TEST: 'true'
+          CODI_ONBOARDING_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_onboarding_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
+          CODI_ONBOARDING_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
+          CODI_ONBOARDING_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
+          CODI_NOTICE_TEST_JDBC_URL: jdbc:mysql://127.0.0.1:3306/codi_notice_test_ci?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+          CODI_NOTICE_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
+          CODI_NOTICE_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
         run: >-
           ./gradlew test --no-daemon --stacktrace
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.PublicPolicyMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAiMySqlIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.VisualEditorMySqlIntegrationTest"
@@ -592,6 +727,12 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AdminAnalyticsBreakdownMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteEventMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureQuotaMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpTutorPilotMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AssistantSwitchOffMySqlTest"
@@ -609,15 +750,20 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.FlywayProdHistoryMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.AcademyEasyBusinessSchemaIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyTutorCsvWorkflowMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLedgerAutopilotMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.google.EnrolledApprovalMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAgentFlowMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyDashboardWidgetMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionApprovalP4StagingTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionConfirmBypassMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionConfirmBypassIndependentMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionReviewHashMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.ExamAssignmentMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepFlowMySqlIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepPagesMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramPublicEntryMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverAccountResolutionServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramBuilderEntryMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramProblemGeneratorEntryMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramEasyLedgerEntryMySqlTest"
