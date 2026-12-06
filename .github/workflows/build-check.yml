@@ -321,6 +321,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCoordinatorToolsTest"
           --tests "*McpInboxTest"
           --tests "*InboxMailReceiverTest"
+          --tests "*InboxApprovalTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadTicketsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFilesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpLedgerAppTest"

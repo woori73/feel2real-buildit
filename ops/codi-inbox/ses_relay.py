@@ -52,4 +52,3 @@ def handler(event, context):
         except urllib.error.HTTPError as error:
             if error.code not in (400, 403, 413, 429):
                 raise
-

@@ -37,4 +37,3 @@ class ReceiptPolicyTest(unittest.TestCase):
             event = self.receipt()
             event["receipt"]["recipients"] = recipients
             self.assertIsNone(relay.accepted_recipient(event, self.domain))
-
