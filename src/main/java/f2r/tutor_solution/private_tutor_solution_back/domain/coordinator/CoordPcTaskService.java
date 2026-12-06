@@ -73,7 +73,7 @@ public class CoordPcTaskService {
   private static final String PDF_CHECK = "PDF에 사용한 글꼴이 포함됐는지 확인하고 모든 쪽을 열어 한글 깨짐 없음(□ 0개)을 확인한다.";
   private static final String EXAM_INSTRUCTIONS = SESSION_MODEL + "\n" + LESSON_SCOPE + " " + SOURCE_RULE + "\n" + FONT_SETUP + " " + PDF_CHECK;
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
-      "modelHtml", "기존 학습지 HTML 모델 반영. " + PDF_CHECK, "operatorRequest", "원장님 요구 반영. 요청자에 맞는 형식이 모두 있다. " + LESSON_SCOPE, "logo", "첫 페이지 F2R 로고",
+      "modelHtml", "기존 학습지 HTML 모델 반영 및 수식·그림 깨짐 없음. " + PDF_CHECK, "operatorRequest", "원장님 요구 반영. 요청자에 맞는 형식이 모두 있다. " + LESSON_SCOPE, "logo", "첫 페이지 F2R 로고",
       "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음). " + SOURCE_RULE);
   /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
   static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
@@ -166,9 +166,14 @@ public class CoordPcTaskService {
     Map<String, Object> factory = FactoryPlan.section(a);
     boolean school = factory == null || FactoryPlan.SCHOOL_TRACKS.contains(factory.get("track"));
     Map<String, Object> exam = examContext(a, type, school);
+    if (school) exam.put("subject", factory == null ? "영어" : factory.get("subject"));
     plan.put("exam", exam);
     if (factory != null) plan.put("factory", factory);
-    if (a.has("modelFrom") && a.get("modelFrom").isObject()) plan.put("modelFrom", examContext(a.get("modelFrom"), "OTHER", true));
+    if (a.has("modelFrom") && a.get("modelFrom").isObject()) {
+      var model = examContext(a.get("modelFrom"), "OTHER", true);
+      if (school) model.put("subject", exam.get("subject"));
+      plan.put("modelFrom", model);
+    }
     if (a.hasNonNull("count")) {
       int count = a.get("count").asInt();
       if (count < 1 || count > 200) throw new IllegalArgumentException("문항 수는 1~200입니다.");
@@ -198,7 +203,7 @@ public class CoordPcTaskService {
     }
     String track = factory == null ? FactoryPlan.DEFAULT_TRACK : (String) factory.get("track");
     List<String> head = new ArrayList<>(List.of("제작 작업"));
-    if (!FactoryPlan.DEFAULT_TRACK.equals(track)) head.add(FactoryPlan.TRACK_LABEL.get(track));
+    if (!FactoryPlan.DEFAULT_TRACK.equals(track)) head.add("OTHER".equals(track) ? (String) exam.get("subject") : FactoryPlan.TRACK_LABEL.get(track));
     if (!examLabel(exam).isEmpty()) head.add(examLabel(exam));
     String title = String.join(" · ", head) + " · " + TYPE_LABEL.get(type)
         + (plan.containsKey("count") ? " " + plan.get("count") + "문항" : "");
@@ -361,10 +366,11 @@ public class CoordPcTaskService {
     s.append(SESSION_MODEL).append("\n");
     s.append("새로 띄운 세션이다. 만든 세션의 설명을 믿지 말고 파일과 기출만 보고 판단한다. 원장님 요청은 briefMarkdown(제작 지시서)에서 읽고, 아래 체크리스트에 따라 검수한다.\n");
     s.append("1. briefMarkdown을 끝까지 읽는다. 함께 받은 briefHash는 3번에 그대로 넣는다.\n");
-    s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
+    s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan, plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
         : "지시서의 「기출 자료 위치」·「시험범위 자료 위치」에 적힌 자료를 읽고")
         .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
     for (String c : REVIEW_CHECKS) s.append("   - ").append(c).append(": ").append(CHECK_LABEL.get(c)).append("\n");
+    s.append(subjectInstructions(plan));
     s.append("   정답은 가리고 직접 풀어 확인한다. 시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
     s.append("   기출 형식과 새로 쓰기의 경계: ").append(STEM_RULE).append("\n");
     s.append("3. f2r_pc_task_review(jobId, reviewer=<받은 이름>, briefHash, verdict=PASS|FIX, checks{").append(String.join(", ", REVIEW_CHECKS))
@@ -554,6 +560,10 @@ public class CoordPcTaskService {
       List<String> labels = FactoryPlan.itemLabels(plan);
       s.append("- 문항 표시: ").append(labels.isEmpty() ? "지정 없음" : String.join(" / ", labels) + " — 문항마다 어느 것인지 적는다").append("\n");
     }
+    if (plan.path("exam").has("subject")) {
+      s.append("- 내신 Wiki 과목: ").append(plan.path("exam").path("subject").asText()).append("\n");
+      s.append(subjectInstructions(plan));
+    }
     s.append("- 문항 수: ").append(plan.hasNonNull("count") ? plan.get("count").asInt() + "문항" : "지정 없음(기출·모델과 같게)").append("\n");
     if (plan.has("modelFrom")) {
       s.append("- 모델로 삼을 다른 시험: ").append(examLabel(JSON.convertValue(plan.path("modelFrom"), Map.class))).append("\n");
@@ -611,10 +621,18 @@ public class CoordPcTaskService {
     return CoordinatorService.sha256(brief).substring(0, 12);
   }
 
+  private static String subjectInstructions(JsonNode plan) {
+    String track = FactoryPlan.track(plan);
+    if (!Set.of("MATH", "SCIENCE", "OTHER").contains(track)) return "";
+    String layout = "Sonnet 5.5로 제작·검수한다. bash ops/math/install.sh 실행 후 수식은 KaTeX(또는 MathJax)로 조판하고 PDF에서 수식 깨짐 0을 확인한다. "
+        + "그래프·도형·실험 그림은 SVG로 직접 그리고 다른 회사 그림은 쓰지 않는다.\n";
+    return Set.of("MATH", "SCIENCE").contains(track) ? layout + "정답을 가린 채 다른 풀이로 한 번 더 검산한다.\n" : layout;
+  }
+
   static String workInstructions(JsonNode plan, String jobId) {
     String type = plan.path("type").asText();
     JsonNode exam = plan.path("exam");
-    String ctx = ctxArgs(exam);
+    String ctx = ctxArgs(plan, exam);
     boolean reviewed = REVIEWED_TYPES.contains(type);
     boolean school = FactoryPlan.isSchool(plan);
     StringBuilder s = new StringBuilder();
@@ -622,6 +640,7 @@ public class CoordPcTaskService {
     if (reviewed) {
       s.append(EXAM_INSTRUCTIONS).append("\n");
     }
+    s.append(subjectInstructions(plan));
     s.append("0. 먼저 이 결과의 briefMarkdown(제작 지시서)을 outputs/").append(jobId).append("/BRIEF.md로 저장하고 끝까지 읽는다.")
         .append(" 아래 모든 단계는 이 지시서를 기준으로 한다.\n");
     s.append("   공정 보고(원장님 제작 현황판에 보인다): 기출 분석을 마치면 f2r_pc_task_stage(jobId, stage=SCOPE, note), 시험범위 자료를 확인하고")
@@ -639,7 +658,7 @@ public class CoordPcTaskService {
     s.append("3. 모델 HTML: ").append(school ? "final_deliverables[].html_text(기존 학습지·완성본)와 weekly_exam_finals를 모델로" : "기존 F2R 학습지·완성본을 모델로")
         .append(" 같은 A4 레이아웃·머리글·").append("문항 번호·서식·교사용 답안 구성을 따른다.");
     if (plan.has("modelFrom")) {
-      s.append(" 이 시험에 완성본이 없으면 get_final_context(").append(ctxArgs(plan.path("modelFrom")))
+      s.append(" 이 시험에 완성본이 없으면 get_final_context(").append(ctxArgs(plan, plan.path("modelFrom")))
           .append(")의 final_deliverables[].html_text를 모델로 쓴다.");
     }
     s.append(" 모델이 하나도 없으면 원장님께 알리고 기존 FINAL 형식(A4 2단)으로 만든다.\n");
@@ -678,6 +697,7 @@ public class CoordPcTaskService {
     }
     if (school) {
       if (!autoSave) s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
+      s.append("모든 Wiki 저장 도구에 subject=").append(JSON.writeValueAsString(wikiSubject(plan))).append("을 전달한다. ");
       switch (type) {
         case "JIKBO" -> s.append("save_jikbo(").append(ctx).append(", title, html_text)");
         case "WEEKLY" -> s.append("register_weekly_exam_draft(문제지·해설지 canonical A4 HTML, 검토 대기 REVIEW)");
@@ -845,9 +865,17 @@ public class CoordPcTaskService {
     return v == null || v.isBlank() ? "적지 않음" : v;
   }
 
-  private static String ctxArgs(JsonNode e) {
+  private static String wikiSubject(JsonNode plan) {
+    String track = FactoryPlan.track(plan);
+    String previous = FactoryPlan.DEFAULT_TRACK.equals(track) ? "영어" : FactoryPlan.TRACK_LABEL.get(track);
+    return FactoryPlan.isSchool(plan) ? plan.path("exam").path("subject").asText(previous) : "";
+  }
+
+  private static String ctxArgs(JsonNode plan, JsonNode e) {
+    String subject = wikiSubject(plan);
     return "school='" + e.path("school").asText() + "', grade='" + e.path("grade").asText() + "', year="
-        + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'";
+        + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'"
+        + (subject.isEmpty() ? "" : ", subject=" + JSON.writeValueAsString(subject));
   }
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {

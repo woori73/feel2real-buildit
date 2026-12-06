@@ -645,4 +645,26 @@ class CoordPcTaskServiceTest {
     FactoryAudience.STUDENT.verifyDownloads(List.of(paper, answers, mobile), Map.of());
   }
 
+  @Test
+  void givenCustomSchoolSubject_whenRequested_thenWorkerAndReviewerUseTheSameWikiSubject() {
+    var request = expected("req-history-01").put("track", "OTHER").put("subject", "물리학Ⅰ");
+    String id = (String) service.request(ADMIN, "c", request).get("jobId");
+
+    var brief = service.brief(ADMIN, id);
+    assertThat((String) brief.get("briefMarkdown")).contains("물리학Ⅰ", "Sonnet 5.5", "KaTeX", "SVG", "PDF에서 수식 깨짐 0");
+    assertThat((String) brief.get("reviewInstructions")).contains("subject=\"물리학Ⅰ\"", "수식·그림 깨짐 없음");
+    assertThatThrownBy(() -> service.request(ADMIN, "c", expected("req-empty-01").put("track", "OTHER")))
+        .hasMessageContaining("과목 이름");
+  }
+
+  @Test
+  void givenMathAndScience_whenWritingInstructions_thenBlindlyVerifyUsingAnotherSolution() {
+    for (String track : List.of("MATH", "SCIENCE")) {
+      var plan = JSON.createObjectNode().put("type", "EXPECTED");
+      plan.putObject("factory").put("track", track);
+      assertThat(CoordPcTaskService.workInstructions(plan, "test")).contains("정답을 가린 채 다른 풀이로 한 번 더 검산",
+          "수식은 KaTeX", "SVG로 직접", "다른 회사 그림은 쓰지 않는다");
+    }
+  }
+
 }

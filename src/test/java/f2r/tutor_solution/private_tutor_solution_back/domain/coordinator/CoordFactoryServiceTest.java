@@ -179,7 +179,7 @@ class CoordFactoryServiceTest {
     assertThat(rowOf(cancelled)).containsEntry("stage", null).containsEntry("state", "CLOSED").containsEntry("canCancel", false);
     assertThat(board).containsEntry("principle", FactoryPlan.ORIGINALITY);
     assertThat((Map<String, Object>) board.get("options")).containsKeys("tracks", "types", "itemLabels", "workers", "schoolTracks");
-    assertThat((List<Map<String, String>>) ((Map<String, Object>) board.get("options")).get("tracks")).hasSize(9);
+    assertThat((List<Map<String, String>>) ((Map<String, Object>) board.get("options")).get("tracks")).hasSize(10);
   }
 
   @Test

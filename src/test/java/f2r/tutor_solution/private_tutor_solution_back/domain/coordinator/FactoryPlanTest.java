@@ -10,18 +10,18 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@DisplayName("FactoryPlan — 제작 요청의 공장 정보(과목·시험 구분 9종, 쪽수 구간, 문항 표시)")
+@DisplayName("FactoryPlan — 제작 요청의 공장 정보(과목·시험 구분 10종, 쪽수 구간, 문항 표시)")
 class FactoryPlanTest {
 
   static final JsonMapper JSON = JsonMapper.builder().build();
 
   @Test
-  @DisplayName("given 구분 목록 when 읽기 then 대표가 정한 9종이 순서대로 있고 학교 시험 구분은 5종이다")
+  @DisplayName("given 구분 목록 when 읽기 then 대표가 정한 10종이 순서대로 있고 학교 시험 구분은 6종이다")
   void tracks() {
     // given & when & then
     assertThat(FactoryPlan.TRACK_LABEL.values())
-        .containsExactly("내신(영어)", "수능", "iBT", "SAT", "TOEIC", "국어", "수학", "사회", "과학");
-    assertThat(FactoryPlan.SCHOOL_TRACKS).containsExactlyInAnyOrder("NAESIN", "KOREAN", "MATH", "SOCIAL", "SCIENCE");
+        .containsExactly("내신(영어)", "수능", "iBT", "SAT", "TOEIC", "국어", "수학", "사회", "과학", "기타 과목(직접 입력)");
+    assertThat(FactoryPlan.SCHOOL_TRACKS).containsExactlyInAnyOrder("NAESIN", "KOREAN", "MATH", "SOCIAL", "SCIENCE", "OTHER");
     assertThat(FactoryPlan.ITEM_LABEL.values()).containsExactly("기출 평가 요소 기반", "시험 범위 연계", "개념 연습");
   }
 

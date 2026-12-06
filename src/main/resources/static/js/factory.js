@@ -124,7 +124,10 @@
   /* 내신위키에서 기출·시험범위 자료 고르기: 적은 시험의 위키 자료를 보여 주고, 고르면 칸에 「내신위키 #번호 제목(종류)」를 넣는다. */
   async function wikiPick() {
     const c = { school: $('fSchool').value.trim(), grade: $('fGrade').value.trim(), year: $('fYear').value.trim(), semester: $('fSemester').value.trim(), exam: $('fExam').value.trim() };
+    const track = chosen('fTrack')[0];
+    c.subject = track === 'OTHER' ? $('fSubject').value.trim() : track === 'NAESIN' ? '영어' : board.options.tracks.find(t => t.code === track)?.label;
     const list = $('wikiPickList');
+    if (!c.subject) { $('wikiPickNote').textContent = '과목 이름을 적어 주세요.'; return; }
     if (!c.school || !c.grade || !c.year || !c.semester || !c.exam) { $('wikiPickNote').textContent = '학교·학년·연도·학기·시험을 먼저 적어 주세요.'; return; }
     $('wikiPickNote').textContent = '불러오는 중…';
     try {
@@ -144,6 +147,8 @@
   function syncForm() {
     const track = chosen('fTrack')[0] || '';
     const school = !track || (board.options.schoolTracks || []).includes(track);
+    $('otherSubject').hidden = track !== 'OTHER';
+    $('fSubject').required = track === 'OTHER';
     $('schoolFields').hidden = !school;
     $('wikiPick').hidden = !school;
     const r = PF.parseRanges($('fRanges').value);
@@ -177,7 +182,7 @@
     if (r.error) { msg('시험 범위: ' + r.error, false, 'formMsg'); return; }
     const track = chosen('fTrack')[0];
     const school = (board.options.schoolTracks || []).includes(track);
-    const body = PF.payload({ track, type: $('fType').value, worker: $('fWorker').value, ranges: $('fRanges').value, labels: chosen('fLabels'),
+    const body = PF.payload({ track, subject: $('fSubject').value, type: $('fType').value, worker: $('fWorker').value, ranges: $('fRanges').value, labels: chosen('fLabels'),
       school: school ? $('fSchool').value : '', grade: school ? $('fGrade').value : '', year: $('fYear').value, semester: $('fSemester').value, exam: $('fExam').value,
       past: $('fPast').value, scope: $('fScope').value, note: $('fNote').value, count: $('fCount').value }, requestId);
     body.requesterType = $('fRequester').value;
