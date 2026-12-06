@@ -42,13 +42,13 @@ test('given 시스템 인식 when 최종 텍스트 then 입력만 채움·한국
   assert.ok(f.history.includes('converting')); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
   assert.match(f.messages[0], /자동으로 전송하지 않습니다/);
 });
-test('given 권한 거부 when 마이크 then 키보드 안내·입력 보존·인식 미시작', async () => {
+test('given 권한 거부 when 마이크 then 앱 권한 안내·입력 보존·인식 미시작', async () => {
   // given
   const f = fixture({ checkPermissions: async () => ({ speechRecognition: 'denied' }), requestPermissions: async () => ({ speechRecognition: 'denied' }) });
   // when
   await f.controller.start();
   // then
-  assert.equal(f.starts.length, 0); assert.deepEqual(f.messages, [fallback]); assert.equal(f.value(), '기존 메모');
+  assert.equal(f.starts.length, 0); assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']); assert.equal(f.value(), '기존 메모');
 });
 test('given 최초 권한 when 승인 then 시스템 인식 1회', async () => {
   // given
@@ -65,7 +65,7 @@ test('given 미지원 when 마이크 then 안내·인식 호출 0', async () => 
   // when
   await f.controller.start();
   // then
-  assert.equal(f.starts.length, 0); assert.equal(f.messages[0], fallback);
+  assert.equal(f.starts.length, 0); assert.equal(f.messages[0], '이 휴대폰에서 음성 인식을 찾지 못했습니다. 키보드 마이크를 써 주세요');
 });
 test('given 인식 중 when 취소 후 늦은 결과 then 입력 변경 0·리스너 제거', async () => {
   // given
@@ -114,4 +114,19 @@ test('given 듣는 중 when 마이크 재탭 then 새 인식 없이 취소', asy
   await f.controller.start(); f.result(['늦은 결과']); await promise;
   // then
   assert.equal(f.starts.length, 1); assert.deepEqual(f.writes, []); assert.equal(f.controller.isRunning(), false);
+});
+
+test('given 브리지 또는 음성 기능이 없는 앱 when 마이크를 누르면 then 최신 앱 설치 안내', async () => {
+  const messages = [];
+  const voice = createVoiceInput({ plugin:null, current:() => true, readDraft:() => ({ value:'' }),
+    state:() => {}, message:text => messages.push(text), writeDraft:() => assert.fail('unexpected transcript') });
+  await voice.start();
+  assert.deepEqual(messages, ['앱을 최신 버전으로 다시 설치해 주세요']);
+});
+
+test('given 권한 허용 후 회수 when 인식 시작이 거절되면 then 권한 설정 안내', async () => {
+  const f = fixture({ start:async () => { throw Error('Missing permission'); } });
+  await f.controller.start();
+  assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']);
+  assert.deepEqual(f.writes, []);
 });

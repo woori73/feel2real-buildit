@@ -1,0 +1,30 @@
+diff --git a/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java b/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java
+index 87ebb0e..49afef9 100644
+--- a/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java
++++ b/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java
+@@ -46,7 +46,6 @@ import java.net.SocketTimeoutException;
+ import java.net.URL;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+-import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.LinkedList;
+@@ -266,7 +265,16 @@ public class Bridge {
+         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+             String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+             try {
+-                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
++                // The Codi shell navigates from its bundled launcher to one trusted HTTPS host.
++                // Register the JS proxies on the same exact origins as the native message listener.
++                Set<String> scriptOrigins = new HashSet<>();
++                scriptOrigins.add(allowedOrigin);
++                for (String origin : allowedOriginRules) {
++                    if (origin.startsWith("https://") && !origin.contains("*")) {
++                        scriptOrigins.add(origin);
++                    }
++                }
++                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), scriptOrigins);
+                 injector = null;
+             } catch (IllegalArgumentException ex) {
+                 Logger.warn("Invalid url, using fallback");
