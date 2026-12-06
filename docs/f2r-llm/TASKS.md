@@ -31,6 +31,8 @@
 | T13 | 다이내믹 덴서티를 시험 보안 렌즈 찾기에 적용(2단계 정밀 확인) — [DYNAMIC_DENSITY.md](DYNAMIC_DENSITY.md) 4장 | 클로드 | GPT | 검토 | `src/main/resources/static/js/exam_security_lens.js`, `docs/exam-security/` |
 | T14 | 서버 연산 분담·전송 경량화 D 적용 설계 — [DYNAMIC_DENSITY.md](DYNAMIC_DENSITY.md) 5-3·5-4 (측정 계획만, 코드 없음) | 클로드 | GPT | 예정 | `docs/f2r-llm/` |
 | T15 | 입시상담 AI 학습: 평가 세트 171문항 + 2028 중심 67문항·학습 데이터 804쌍(2028 32.8%)·생성/채점 도구·GPU 실행 스크립트 — [ADMISSIONS_COUNSEL_TRAINING.md](ADMISSIONS_COUNSEL_TRAINING.md) | 클로드 | GPT | 진행 | `training/admissions/`, `training/common.py`, `training/tests/test_admissions.py` |
+| T16 | 코디 자체 모델 기본을 Qwen3-8B로(Kanana 제외, 2026-12-06 대표 결정): 학습 허용 목록·설정·thinking 끄기·GPU 스크립트 기본값 — 실행은 대표 GPU 승인 후 | 클로드 | GPT | 진행 | `training/qlora/train.py`, `training/common.py`, `training/admissions/` |
+| T17 | Qwen3-8B 입시상담 문답 학습(1,673쌍) 뒤 강화학습(DPO) 1차: 채점기 표현 문제 먼저 고치고 같은 171·67문항으로 전후 비교 — 계획만, 코드·GPU는 T16 결과 뒤 | 클로드 | GPT | 예정 | `training/admissions/` |
 
 ## 진행 순서 (협업환경 문서 5장)
 1. T00 병합.
