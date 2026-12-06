@@ -5996,6 +5996,8 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 내신 Wiki의 FINAL·직보 Context 조회, 자료 등록·목록, 완성본 저장, 생성 시험 저장 및 주간 시험 등록은 선택 인자 `subject`를 사용한다. 생략하면 영어다. 확인 토큰은 해당 과목의 요청에서만 유효하다.
 
+`f2r_pc_task_request.requesterType`은 결과물을 받을 사람에 따라 ACADEMY(원장·기본값), STUDENT, PARENT를 받는다. 기존 요청 권한을 그대로 검사한다. 원장용은 HWPX·PDF, 학생·학부모용은 문제지 PDF·정답 해설 PDF·휴대폰 HTML이다. 완료 응답의 `result.formats`와 다운로드 안내에 형식을 표시한다.
+
 ### 코디 첫 세팅
 
 허용 학원의 원장만 `/codi/setup`과 `/api/dashboard/codi-setup`을 사용한다. 학원은 서버에서 로그인 계정의 기본 학원으로 결정한다. 변경 요청은 허용된 Origin을 확인한다. 조회 결과는 캐시하지 않는다.

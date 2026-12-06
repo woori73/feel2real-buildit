@@ -68,7 +68,7 @@ class FactoryPublishMySqlTest {
     pass(jobId, "REVIEW-1");
     pass(jobId, "REVIEW-2");
     pass(jobId, "REVIEW-3");
-    pcTasks.finish(ADMIN, jobId, JSON.createObjectNode().put("summary", "국어 1문항 시범").put("wikiRef", "it"));
+    pcTasks.finish(ADMIN, jobId, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "국어 1문항 시범").put("wikiRef", "it")));
 
     // when
     Map<String, Object> out = factory.approvePublish(ADMIN, jobId);
