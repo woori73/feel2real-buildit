@@ -94,7 +94,7 @@
     function renderContexts() {
       const groups = WM.group(contexts);
       $('wikiContexts').innerHTML = '<span class="pp-side-head">시험</span>' + (groups.length ? groups.map(g => '<span class="pp-side-head">' + WS.esc(g.name) + '</span>'
-        + g.contexts.map(c => '<button type="button" role="tab" data-ctx="' + WS.esc(WM.label(c)) + '" aria-selected="false">' + WS.esc(c.year + ' ' + c.semester + ' ' + c.exam)
+        + g.contexts.map(c => '<button type="button" role="tab" data-ctx="' + WS.esc(WM.label(c)) + '" aria-selected="false">' + WS.esc(c.year + ' ' + c.semester + ' ' + c.exam + ' ' + (c.subject || '영어'))
           + '<small>' + WS.esc(WM.counts(c)) + '</small></button>').join('')).join('') : '<p class="pp-muted">아직 올린 자료가 없습니다.</p>');
       $('wikiContexts').querySelectorAll('[data-ctx]').forEach(b => b.addEventListener('click', () => pickContext(contexts.find(c => WM.label(c) === b.dataset.ctx))));
       if (contexts.length) pickContext(current && contexts.find(c => WM.label(c) === WM.label(current)) || contexts[0]);
@@ -106,6 +106,7 @@
     }
     function openUpload() {
       const c = current || {};
+      $('wuSubject').value = c.subject || '영어';
       $('wuSchool').value = c.school || ''; $('wuGrade').value = c.grade || ''; $('wuYear').value = c.year || new Date().getFullYear();
       $('wuSemester').value = c.semester || ''; $('wuExam').value = c.exam || ''; $('wuTitle').value = ''; $('wuFile').value = '';
       $('wikiUploadMsg').style.display = 'none';
@@ -115,7 +116,7 @@
     function hint() { const r = WM.UPLOAD[$('wuType').value]; $('wuHint').textContent = r ? '받는 파일: ' + r.ext.join(' ') + ' · 30MB까지' : ''; $('wuFile').accept = r ? r.ext.join(',') : ''; }
     async function submit(ev) {
       ev.preventDefault();
-      const v = { type: $('wuType').value, school: $('wuSchool').value, grade: $('wuGrade').value, year: $('wuYear').value, semester: $('wuSemester').value, exam: $('wuExam').value, title: $('wuTitle').value };
+      const v = { subject: $('wuSubject').value, type: $('wuType').value, school: $('wuSchool').value, grade: $('wuGrade').value, year: $('wuYear').value, semester: $('wuSemester').value, exam: $('wuExam').value, title: $('wuTitle').value };
       const m = $('wikiUploadMsg');
       $('wuSubmit').disabled = true;
       try {

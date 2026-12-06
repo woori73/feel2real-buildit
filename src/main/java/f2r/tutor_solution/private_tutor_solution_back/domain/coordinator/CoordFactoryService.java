@@ -345,7 +345,7 @@ public class CoordFactoryService {
     out.put("title", plan.path("title").asText());
     out.put("status", j.getStatus());
     out.put("track", track);
-    out.put("trackLabel", FactoryPlan.TRACK_LABEL.get(track));
+    out.put("trackLabel", "OTHER".equals(track) ? plan.path("exam").path("subject").asText() : FactoryPlan.TRACK_LABEL.get(track));
     out.put("type", type);
     out.put("typeLabel", CoordPcTaskService.TYPE_LABEL.getOrDefault(type, type));
     out.put("exam", examLabel(plan.path("exam")));

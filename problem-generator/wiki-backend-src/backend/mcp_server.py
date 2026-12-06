@@ -54,7 +54,7 @@ mcp = MCPServer(
     name='buildit-wiki',
     # tool 수정 시 bump — 일부 MCP client가 serverInfo.version 변화로
     # tool 목록 캐시를 무효화한다(재접속 없이도 새 tool을 다시 discover하도록).
-    version='10',
+    version='11',
     instructions=(
         '내신 Wiki 시험 Context(학교/학년/연도/학기/시험)를 읽고 FINAL/직보 완성본을 '
         '저장한다. get_final_context/get_jikbo_context가 반환한 자료를 다시 스스로 '
@@ -119,7 +119,7 @@ def _exam_label(school: str, grade: str, year, semester: str, exam: str) -> str:
 
 
 @mcp.tool()
-def get_final_context(school: str, grade: str, year: int, semester: str, exam: str) -> dict:
+def get_final_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> dict:
     """FINAL Workspace Context를 반환한다. 실제 기출 원본(PAST_EXAM), 기출 분석(EXAM_ANALYSIS, exam_analyses), AI 작업기록(AI_WORK_LOG),
     출제자 Digital Twin, 학교 프린트, 학생 오답, 수업 인사이트, 기존 제작 문제, 기존 FINAL 완성본을
     시험 Context(학교/학년/연도/학기/시험) 기준으로 한 번에 담아 반환한다. 운영
@@ -132,17 +132,17 @@ def get_final_context(school: str, grade: str, year: int, semester: str, exam: s
     (조용히 빠지지 않는다). PDF·이미지·HWP(X) 기출은 body_text 없이 original_api_path만 노출한다 —
     PDF·이미지 원본(기출·학교 프린트)은 get_material_pages(material_id=항목 id)로 쪽 그림을 받아 읽는다."""
     from main import get_final_workspace_context
-    return get_final_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam)
+    return get_final_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam, subject=subject)
 
 
 @mcp.tool()
-def get_jikbo_context(school: str, grade: str, year: int, semester: str, exam: str) -> dict:
+def get_jikbo_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> dict:
     """직보 Workspace Context를 반환한다. 직보는 학교 프린트(학습지 원본)를 근거로 만든다.
     school_prints(본문 포함), latest_final(있으면), FINAL 이후 수업 인사이트, 학생 반복 오답을
     담는다. FINAL이 없어도 학교 프린트가 있으면 ready=true다. 제작 문제/Digital Twin 전체는
     담지 않는다. 운영 GET /api/workspaces/jikbo/context와 완전히 같은 데이터다."""
     from main import get_jikbo_workspace_context
-    return get_jikbo_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam)
+    return get_jikbo_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam, subject=subject)
 
 
 @mcp.tool()
@@ -259,7 +259,7 @@ def get_csat_problem_context(student: str, include_questions: bool = True) -> di
 
 
 def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: str, exam: str,
-                       title: str, html_text: str, json_text: str) -> dict:
+                       title: str, html_text: str, json_text: str, subject: str = '영어') -> dict:
     school, grade, semester, exam = school.strip(), grade.strip(), semester.strip(), exam.strip()
     if not school or not grade or not semester or not exam:
         raise ValueError('school/grade/semester/exam은 비어 있을 수 없습니다.')
@@ -270,7 +270,7 @@ def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: s
     try:
         return create_final_deliverable(
             kind, school, grade, year, semester, exam, title,
-            None, None, json_text, html_text=html_text,
+            None, None, json_text, html_text=html_text, subject=subject,
         )
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
@@ -278,21 +278,21 @@ def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: s
 
 def _deliverable_with_confirmation(tool: str, kind_label: str, kind: str, school: str, grade: str, year: int,
                                    semester: str, exam: str, title: str, html_text: str, json_text: str,
-                                   confirm_token: str) -> dict:
-    payload = {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam,
+                                   confirm_token: str, subject: str = '영어') -> dict:
+    payload = {'subject': subject, 'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam,
                'title': title, 'html_text': html_text, 'json_text': json_text}
-    summary = (f'{_exam_label(school, grade, year, semester, exam)} {kind_label} 완성본 저장'
+    summary = (f'{_exam_label(school, grade, year, semester, exam)} {kind_label} 완성본 저장 · {subject}'
                + (f' · 제목 「{title.strip()}」' if title.strip() else '')
                + f' · HTML {len(html_text)}자 / JSON {len(json_text)}자')
     pending = _needs_confirmation(tool, payload, confirm_token, summary)
     if pending:
         return pending
-    return _save_deliverable(kind, school, grade, year, semester, exam, title, html_text, json_text)
+    return _save_deliverable(kind, school, grade, year, semester, exam, title, html_text, json_text, subject)
 
 
 @mcp.tool()
 def save_final(school: str, grade: str, year: int, semester: str, exam: str,
-               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '') -> dict:
+               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '', subject: str = '영어') -> dict:
     """LLM이 완성한 FINAL 결과물을 kind='final'로 저장한다. html_text(완성된 HTML) 또는
     json_text(구조화된 JSON 결과물) 중 최소 하나는 반드시 있어야 한다. 기존
     POST /api/final-deliverables와 완전히 같은 저장 경로를 그대로 사용하며, 새 저장
@@ -300,18 +300,18 @@ def save_final(school: str, grade: str, year: int, semester: str, exam: str,
     [확인 필요] confirm_token 없이 부르면 저장하지 않고 needs_confirmation·summary·confirm_token을
     돌려준다. 사용자에게 summary를 보여 주고 동의하면 같은 값 + confirm_token으로 다시 부른다."""
     return _deliverable_with_confirmation('save_final', 'FINAL', 'final', school, grade, year, semester, exam,
-                                          title, html_text, json_text, confirm_token)
+                                          title, html_text, json_text, confirm_token, subject)
 
 
 @mcp.tool()
 def save_jikbo(school: str, grade: str, year: int, semester: str, exam: str,
-               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '') -> dict:
+               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '', subject: str = '영어') -> dict:
     """LLM이 완성한 직보 결과물을 kind='jikbo'로 저장한다. save_final과 같은 저장
     경로를 kind만 바꿔 그대로 사용한다. 저장 직후 get_jikbo_context를 다시 호출하면
     jikbo_deliverables에서 결과가 보인다.
     [확인 필요] save_final과 같이 confirm_token 없이 부르면 확인 요청만 돌려준다."""
     return _deliverable_with_confirmation('save_jikbo', '직보', 'jikbo', school, grade, year, semester, exam,
-                                          title, html_text, json_text, confirm_token)
+                                          title, html_text, json_text, confirm_token, subject)
 
 
 @mcp.tool()
@@ -363,7 +363,7 @@ def save_generated_test(school: str, grade: str, source_material: str, questions
                         target_vocabulary: list[str] = [], target_grammar: list[str] = [],
                         target_passage: str = '', year: int | None = None, semester: str = '',
                         exam: str = '전체', publisher: str = '', lesson: str = '',
-                        material_type: str = '', external_id: str = '') -> dict:
+                        material_type: str = '', external_id: str = '', subject: str = '영어') -> dict:
     """Wiki에서 생성한 시험문항을 '시험(Test)' 단위로 Generated Question Store에 영구 저장한다.
 
     Wiki 학습자료로 문제를 생성했으면 사용자가 따로 저장을 지시하지 않아도 문제 생성 workflow의
@@ -393,7 +393,7 @@ def save_generated_test(school: str, grade: str, source_material: str, questions
 
     try:
         payload = GeneratedTestCreate(
-            school=school, grade=grade, source_material=source_material, questions=list(questions or []),
+            subject=subject, school=school, grade=grade, source_material=source_material, questions=list(questions or []),
             source_page=source_page, test_type=test_type, title=title, digital_twin=digital_twin,
             twin_pattern=twin_pattern, difficulty=difficulty, target_vocabulary=list(target_vocabulary or []),
             target_grammar=list(target_grammar or []), target_passage=target_passage, year=year,
@@ -449,7 +449,7 @@ def register_weekly_exam_draft(
     answer_explanation_name: str = 'answer-explanation.html',
     production_verification_name: str = 'production-verification.md',
     source_material_ids: list[int] | None = None,
-    confirm_token: str = '',
+    confirm_token: str = '', subject: str = '영어',
 ) -> dict:
     """[쓰기 도구] 문제지·해설지를 하나의 Weekly Exam으로 등록한다. 제작·검수 MD는
     있으면 production_verification_md로 함께 전달하고, 없으면 생략한다.
@@ -464,7 +464,7 @@ def register_weekly_exam_draft(
     from weekly_exam import WeeklyExamReviewRequest, register_draft
     try:
         payload = WeeklyExamReviewRequest(
-            school=school, grade=grade, year=year, semester=semester, examType=exam_type,
+            subject=subject, school=school, grade=grade, year=year, semester=semester, examType=exam_type,
             round=round, setType=set_type, questionCount=question_count,
             studentPaper=student_paper_html, answerExplanation=answer_explanation_html,
             productionVerification=production_verification_md, contextStatus=context_status,
@@ -475,13 +475,13 @@ def register_weekly_exam_draft(
     except ValidationError as exc:
         raise ValueError('Weekly Exam DRAFT 검증 실패: ' + str(exc)) from exc
     confirm_payload = {
-        'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam_type': exam_type,
+        'subject': subject, 'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam_type': exam_type,
         'round': round, 'set_type': set_type, 'question_count': question_count,
         'student_paper_html': student_paper_html, 'answer_explanation_html': answer_explanation_html,
         'production_verification_md': production_verification_md, 'context_status': context_status,
         'source_material_ids': list(source_material_ids or []),
     }
-    summary = (f'{_exam_label(school, grade, year, semester, exam_type)} {round}회차 {set_type} '
+    summary = (f'{_exam_label(school, grade, year, semester, exam_type)} {subject} {round}회차 {set_type} '
                f'Weekly Exam 등록(등록 즉시 완성본으로 보임) · {question_count}문항')
     pending = _needs_confirmation('register_weekly_exam_draft', confirm_payload, confirm_token, summary)
     if pending:
