@@ -17,9 +17,9 @@
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength = 2000,
     schedule = setTimeout, unschedule = clearTimeout }) {
-    let generation = 0, running = false, listener = null, timer = null;
+    let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
     function cleanup() {
-      unschedule(timer); timer = null;
+      unschedule(timer); unschedule(silenceTimer);
       if (listener) { Promise.resolve(listener.remove()).catch(() => {}); listener = null; }
     }
     function cancel() {
@@ -34,6 +34,14 @@
       if (!current()) return;
       const turn = ++generation, draft = readDraft();
       const valid = () => running && turn === generation && current();
+      function timeout() {
+        if (!valid()) return;
+        cancel(); message('음성 입력 시간이 끝났습니다. 받아쓴 내용을 확인해 주세요.');
+      }
+      function waitForSpeech() {
+        unschedule(silenceTimer);
+        silenceTimer = schedule(timeout, 30000);
+      }
       running = true; state('requesting');
       try {
         if (!plugin) { message(reinstall); return; }
@@ -46,25 +54,56 @@
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
         const handle = await plugin.addListener('listeningState', event => {
-          if (valid()) state(event.status === 'stopped' ? 'converting' : 'listening');
+          if (!valid()) return;
+          if (event.status === 'started') {
+            unschedule(silenceTimer);
+            silenceTimer = null;
+          } else if (event.status === 'stopped') waitForSpeech();
+          state(event.status === 'stopped' ? 'converting' : 'listening');
         });
         if (!valid()) { await handle.remove(); return; }
         listener = handle;
-        timer = schedule(() => {
+        timer = schedule(timeout, 120000);
+        let expected = draft.value, transcript = '', failures = 0;
+        waitForSpeech();
+        while (valid()) {
+          state('listening');
+          let phrase, recognitionError;
+          try {
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
+            phrase = result.matches?.[0]?.trim();
+          } catch (error) {
+            if (['Missing permission', 'Insufficient permissions', 'CANCELLED'].includes(error?.message)) throw error;
+            recognitionError = error;
+          }
           if (!valid()) return;
-          cancel(); message('음성 입력 시간이 끝났습니다. 다시 누르거나 키보드 마이크를 이용해 주세요.');
-        }, 30000);
-        state('listening');
-        const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
-        if (!valid()) return;
-        const value = insertTranscript(draft, result.matches, maxLength);
-        if (value === null) {
-          message('음성을 확인하지 못했거나 2,000자를 넘었습니다. 기존 입력은 유지됩니다. 다시 누르거나 키보드 마이크를 이용해 주세요.');
-        } else if (readDraft().value !== draft.value) {
-          message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
-        } else {
+          if (readDraft().value !== expected) {
+            message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
+            return;
+          }
+          if (!phrase) {
+            if (++failures < 2) {
+              if (silenceTimer === null) waitForSpeech();
+              continue;
+            }
+            const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
+            message(noSpeech ? '음성을 두 번 연속 듣지 못했습니다. 받아쓴 내용은 그대로입니다. 다시 눌러 주세요.' : fallback);
+            return;
+          }
+          failures = 0;
+          transcript = transcript ? transcript + ' ' + phrase : phrase;
+          const value = insertTranscript(draft, [transcript], maxLength);
+          if (value === null) {
+            message('입력은 2,000자까지 가능합니다. 지금까지 받아쓴 내용을 확인해 주세요.');
+            return;
+          }
+          expected = value;
           writeDraft(value);
-          message('음성 입력 확인 후 보내세요. 자동으로 전송하지 않습니다.');
+          if (value.length === maxLength) {
+            message('2,000자까지 받아썼습니다. 내용을 확인해 주세요.');
+            return;
+          }
+          waitForSpeech();
         }
       } catch (error) {
         if (valid()) {
@@ -107,7 +146,7 @@
     mode.mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 취소' : '음성 입력'));
     if (busy) {
       app.classList.add('voice-active');
-      mode.status.textContent = value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 취소합니다.';
+      mode.status.textContent = value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 멈춥니다. 자동으로 전송하지 않습니다.';
     } else {
       app.classList.remove('voice-active');
       if (recording?.mode === mode) recording = null;
@@ -119,7 +158,9 @@
   for (const mode of modes) {
     mode.mic.addEventListener('click', () => {
       if (!available(mode)) return;
-      if (recording) { cancel(); return; }
+      if (recording) {
+        cancel(); mode.status.textContent = '받아쓰기를 멈췄습니다. 입력 내용을 확인해 주세요.'; return;
+      }
       const owner = principal;
       const cap = window.Capacitor;
       const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
@@ -135,6 +176,11 @@
         message: value => { mode.status.textContent = value; }
       });
       recording = { mode, controller }; void controller.start();
+    });
+    mode.input.addEventListener('beforeinput', () => {
+      if (recording?.mode !== mode) return;
+      cancel();
+      mode.status.textContent = '직접 입력을 시작해 받아쓰기를 멈췄습니다.';
     });
     // A user pressing send always sends the visible draft, never a later STT result.
     mode.form.addEventListener('submit', () => { cancel(); mode.status.textContent = ''; }, true);
