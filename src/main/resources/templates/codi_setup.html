@@ -41,6 +41,14 @@
       <button id="undo" hidden>이번 등록 되돌리기</button>
     </fieldset>
     <fieldset><legend>재원생 <span id="studentCount"></span></legend><div id="roster"></div></fieldset>
+    <button id="previewWithdrawn" type="button" aria-controls="withdrawnPreview">퇴원생 정리</button>
+    <section id="withdrawnPreview" hidden aria-labelledby="withdrawnTitle">
+      <h2 id="withdrawnTitle" tabindex="-1">퇴원생 정리 미리보기</h2>
+      <p id="withdrawnTotals"></p>
+      <ul id="withdrawnRows"></ul>
+      <button id="confirmWithdrawn" type="button" class="primary">묶음에서 제외</button>
+      <button id="cancelWithdrawn" type="button">닫기</button>
+    </section>
     <button id="finish" class="primary">세팅 완료</button>
   </section>
   <section id="step4" class="finish" hidden>

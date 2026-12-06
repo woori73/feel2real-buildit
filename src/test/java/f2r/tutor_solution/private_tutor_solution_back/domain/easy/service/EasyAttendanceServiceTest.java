@@ -149,6 +149,35 @@ class EasyAttendanceServiceTest {
   }
 
   @Test
+  void givenLegacyWithdrawals_whenReadingRoster_thenOnlyCurrentMembersCountAndPriorAttendanceIsVisible() {
+    long classId = newClass("진행표 전체", 3);
+    var enrolled = student("재원 가상 학생");
+    var withdrawn = student("기록 있는 가상 학생");
+    var noRecord = student("기록 없는 가상 학생", EasyStudentStatus.WITHDRAWN);
+    LocalDate today = LocalDate.now(CLOCK);
+    service.assign(BIZ, classId, enrolled.getStudentId());
+    service.assign(BIZ, classId, withdrawn.getStudentId());
+    members.add(new EasyClassMember(classes.get(classId), noRecord, today));
+    var recorded = service.record(BIZ, new RecordForm(classId, withdrawn.getStudentId(), "CHECK_IN", null, null));
+    withdrawn.update(withdrawn.getName(), null, (byte) 0, null, null, EasyStudentStatus.WITHDRAWN, null, null);
+
+    assertThat(service.listClasses(BIZ, false)).extracting(EasyAttendanceService.ClassView::memberCount).containsExactly(1);
+    assertThat(service.members(BIZ, classId)).extracting(EasyAttendanceService.MemberView::studentId)
+        .containsExactly(enrolled.getStudentId());
+    assertThat(service.studentOverview(BIZ)).extracting(EasyAttendanceService.StudentOverviewRow::studentId)
+        .containsExactly(enrolled.getStudentId());
+    assertThat(service.sheet(BIZ, classId, today)).extracting(EasyAttendanceService.SheetRow::studentId)
+        .containsExactlyInAnyOrder(enrolled.getStudentId(), withdrawn.getStudentId());
+
+    service.release(BIZ, classId, withdrawn.getStudentId());
+    var history = service.sheet(BIZ, classId, today).stream()
+        .filter(row -> row.studentId().equals(withdrawn.getStudentId())).findFirst().orElseThrow();
+    assertThat(history.canRecord()).isFalse();
+    assertThat(history.events()).containsExactly(recorded);
+    assertThat(service.studentHistory(BIZ, withdrawn.getStudentId())).containsExactly(recorded);
+  }
+
+  @Test
   void splitCombinedCheckInsKeepsOriginalTimeAndSkipsExistingDay() {
     var source = student("가나", EasyStudentStatus.WITHDRAWN);
     var first = student("가");
