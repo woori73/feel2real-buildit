@@ -104,6 +104,8 @@ class CodiFirstSetupMySqlTest {
     long away = academies.findByTutor_UserId(other.userId()).orElseThrow().getAcademyId();
     var scoped = owner.forCodiAcademy(academy);
     var otherScoped = other.forCodiAcademy(away);
+    when(externalAcademy.codiOwnerAcademyId(scoped)).thenReturn(academy);
+    when(externalAcademy.codiOwnerAcademyId(otherScoped)).thenReturn(away);
     setup.saveProfile(scoped, new CodiFirstSetup.Profile("묶음 정리 시험 학원", null));
     setup.saveProfile(otherScoped, new CodiFirstSetup.Profile("묶음 정리 다른 학원", null));
     long bid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
