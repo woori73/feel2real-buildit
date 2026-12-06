@@ -47,7 +47,7 @@
 | **선택적 worktree / 과거 dev·stg 정책 확인** | [WORKFLOW.md](WORKFLOW.md) §6 |
 | **내신 시험지 한글(hwp) 조판 / 기출 형식 자동 편집** | [tools/exam-hwp/README.md](../tools/exam-hwp/README.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) §10 |
 | **GitHub 이슈 / PR 작성** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) |
+| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) · 오픈소스 출제 모델 훈련: [f2r-llm/QGEN_TRAINING_PLAN.md](f2r-llm/QGEN_TRAINING_PLAN.md) |
 
 ## 문서 동기화 규칙 (어느 하나만 수정 금지)
 
