@@ -18,6 +18,9 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
   boolean existsByBusinessIdAndRequestIdAndKindAndSourceAndStatus(
       Long businessId, String requestId, String kind, String source, String status);
 
+  Optional<CoordJob> findFirstByUserIdAndBusinessIdAndKindAndStatusAndUpdatedAtGreaterThanEqualOrderByUpdatedAtDesc(
+      Long userId, Long businessId, String kind, String status, java.time.LocalDateTime cutoff);
+
   List<CoordJob> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 
   List<CoordJob> findTop50ByUserIdAndKindOrderByCreatedAtAsc(Long userId, String kind);

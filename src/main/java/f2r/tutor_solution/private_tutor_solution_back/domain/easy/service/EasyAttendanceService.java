@@ -595,8 +595,13 @@ public class EasyAttendanceService {
   }
 
   private EasyClass requireClass(Long businessId, Long classId) {
+    return requireClass(businessId, classId, false);
+  }
+
+  private EasyClass requireClass(Long businessId, Long classId, boolean lock) {
     requireBusiness(businessId);
-    EasyClass c = classRepository.findById(classId == null ? -1L : classId)
+    long id = classId == null ? -1L : classId;
+    EasyClass c = (lock ? classRepository.findLockedByClassId(id) : classRepository.findById(id))
         .orElseThrow(() -> new IllegalArgumentException("반을 찾을 수 없습니다."));
     if (!c.getBusiness().getBusinessId().equals(businessId)) {
       throw new IllegalArgumentException("다른 사업체의 반입니다.");
@@ -605,7 +610,7 @@ public class EasyAttendanceService {
   }
 
   private EasyClass requireActiveClass(Long businessId, Long classId) {
-    EasyClass c = requireClass(businessId, classId);
+    EasyClass c = requireClass(businessId, classId, true);
     if (!c.isActive()) throw new IllegalStateException("종료된 반입니다.");
     return c;
   }

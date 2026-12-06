@@ -775,6 +775,7 @@ public class McpGateway {
             + "itemLabels(PAST_ELEMENT 기출 평가 요소 기반·SCOPE_LINKED 시험 범위 연계·CONCEPT 개념 연습)를 함께 담습니다."
             + " 수능·공인시험(CSAT·IBT·SAT·TOEIC)은 school·grade·year 없이 맡길 수 있습니다. 기출에서는 평가 요소·사고 과정·오개념만 읽고"
             + " 지문·보기·선지·해설은 새로 씁니다(다른 회사 지문·문항·그림은 싣지 않음)."
+            + " requesterType은 원장 ACADEMY(기본), 학생 STUDENT, 학부모 PARENT. 원장은 HWPX·PDF, 학생과 학부모는 문제지 PDF·정답 해설 PDF·휴대폰 HTML을 받습니다."
             + " deliverTo(선택): 완성 파일 링크를 받을 이메일 — 사용자가 말한 주소만, 없으면 계정 이메일로 갑니다."
             + " 완성되면 f2r_pc_task_list(includeDone=true)의 result.downloads로 폰에서 바로 내려받을 수 있습니다.",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("type", string()), Map.entry("school", string()),
@@ -786,7 +787,7 @@ public class McpGateway {
             Map.entry("publishDigital", Map.of("type", "boolean")), Map.entry("track", string()), Map.entry("subject", string()),
             Map.entry("ranges", Map.of("type", "array", "items", string())), Map.entry("pastExamRef", string()),
             Map.entry("scopeRef", string()), Map.entry("itemLabels", Map.of("type", "array", "items", string())),
-            Map.entry("deliverTo", string())),
+            Map.entry("deliverTo", string()), Map.entry("requesterType", Map.of("type", "string", "enum", List.of("ACADEMY", "STUDENT", "PARENT")))),
         List.of("requestId", "type")));
     out.add(writeTool("f2r_lecture_usage_record",
         "F2R 관리자 작업자 전용. 렌더 완료 뒤 작업 UUID와 실제 영상 길이(초)로 사용량을 기록합니다."
