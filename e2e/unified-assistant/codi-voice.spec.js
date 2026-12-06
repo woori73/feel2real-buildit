@@ -58,15 +58,16 @@ test('given 업무 화면 when 음성을 입력 then 업무 입력만 바뀌고 
   expect(state.general).toHaveLength(0);
   expect(state.calls).toHaveLength(0);
 });
-for (const option of ['denied', 'unsupported', 'oldApk']) {
-  test(`given ${option} when 마이크 then 키보드 폴백·입력 보존·전송 0`, async ({ page }) => {
+for (const [option, instruction] of Object.entries({ denied:'설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요',
+  unsupported:'이 휴대폰에서 음성 인식을 찾지 못했습니다. 키보드 마이크를 써 주세요', oldApk:'앱을 최신 버전으로 다시 설치해 주세요' })) {
+  test(`given ${option} when 마이크 then 원인별 안내·입력 보존·전송 0`, async ({ page }) => {
     // given
     if (option !== 'oldApk') await speech(page, { [option]: true });
     const state = await open(page); await page.locator('#codiWorkCommand').fill('기존 입력');
     // when
     await page.locator('#codiWorkMic').click();
     // then
-    await expect(page.locator('#codiWorkVoiceStatus')).toContainText('키보드의 마이크');
+    await expect(page.locator('#codiWorkVoiceStatus')).toHaveText(instruction);
     await expect(page.locator('#codiWorkCommand')).toHaveValue('기존 입력'); expect(state.calls).toHaveLength(0);
     await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
   });

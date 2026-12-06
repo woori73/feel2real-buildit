@@ -44,7 +44,7 @@ test('given native splash and iOS icon catalogs when resolving assets then each 
   assert.match(source(res + 'values/styles.xml'), /windowSplashScreenAnimatedIcon">@drawable\/codi_splash/);
 });
 
-test('given the 0.4.0 launcher when resolving platform labels and package IDs then 코디 keeps the installed identity', () => {
+test('given the 0.4.1 launcher when resolving platform labels and package IDs then 코디 keeps the installed identity', () => {
   const strings = source(res + 'values/strings.xml');
   assert.match(strings, /name="app_name">코디<\/string>/);
   assert.match(strings, /name="title_activity_main">코디<\/string>/);
