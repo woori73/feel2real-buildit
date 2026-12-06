@@ -1,4 +1,6 @@
 buildit:
+  lesson-summary:
+    enabled: false
   codi-app:
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
 

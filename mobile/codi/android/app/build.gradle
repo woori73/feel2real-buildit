@@ -53,3 +53,12 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Exercise the shipped recorder in instrumentation's synthetic HTTPS page.
+def lessonTestAssets = tasks.register('lessonTestAssets', Sync) {
+    from('../../../../src/main/resources/static/js/codi_lesson_capture.js')
+    into(layout.buildDirectory.dir('generated/lessonTestAssets'))
+}
+android.sourceSets.androidTest.assets.srcDir(lessonTestAssets)
+
+tasks.matching { it.name == 'mergeDebugAndroidTestAssets' }.configureEach { dependsOn(lessonTestAssets) }

@@ -145,3 +145,17 @@
 
 - 정부지원코디는 **알아보기**, 사업계획서코디는 **서류 쓰기**다(역할 구분, [CONTI_G_r1](shorts/CONTI_G_r1.md) 원장 12.5).
 - 2단계는 1단계(학원운영)가 교습소에서 하루 업무를 앱만으로 끝낼 수 있을 때 시작한다. 계획서·제출은 원장이 직접 한다(코디는 제출하지 않음).
+
+## 수업 기록
+
+원장이 학생을 고르고 받은 녹음 동의를 등록한다. 만 14세 이상을 확인할 수 없는 학생은 보호자 동의가 필요하다. 시작할 때 참여자에게 녹음 사실을 알린다. 코디 화면을 열어 둔 동안 마이크 소리를 최대 두 시간 녹음한다. Android WebView MediaRecorder를 사용해 한 조각마다 새 WebM을 닫으므로 서버는 5분마다 받은 부분을 독립적으로 받아쓸 수 있다. 대면 수업이나 별도 기기의 화상 수업 소리를 담는다. 이어폰으로만 들리는 상대 음성은 폰 마이크에 들어오지 않는다.
+
+앱을 벗어나거나 화면을 끄면 녹음을 종료한다. 마지막 조각 전송이 끊겨도 서버가 받은 부분은 보존하며, 돌아오면 최근 수업에서 처리 상태를 본다. 다시 녹음할 때는 원장이 시작을 누른다. 요약은 수업 범위·설명한 개념·막힌 곳·숙제·다음 수업 제안으로 나누며 발화에 근거가 없는 항목은 비운다. 원장이 고쳐 확인한 뒤 학생부에 저장하고, 이후에만 원장이 학부모에게 공유할 수 있다.
+
+### AWS 담당 적용 목록
+
+- 원장 승인 후 서울 리전에 수업 전용 비공개 S3 버킷을 만든다. 퍼블릭 액세스 차단, TLS 강제, 전용 KMS 키로 기본 암호화, 객체 버전 관리 해제. audio/ 및 text/에 1일 만료 수명 규칙을 추가한다. S3 수명 규칙만으로 정확한 24시간 삭제를 보장할 수 없어 서버도 생성 시각 기준 24시간이 지난 작업을 정리한다.
+- 작업 역할에는 이 버킷의 audio/·text/에 필요한 S3 쓰기·읽기·삭제, 전용 키의 GenerateDataKey·Decrypt, 서울 리전 Transcribe의 codi-lesson-* 작업 시작·조회·삭제, 승인된 Sonnet 5.5 모델의 Bedrock InvokeModel만 허용한다. Transcribe가 요청 역할 권한으로 암호화된 입출력을 읽고 쓰도록 키 정책과 버킷 정책을 검증한다. 녹음·전사·모델 입출력 본문 로깅을 끈다.
+- 서울 리전의 한국어 배치 받아쓰기(ko-KR)를 사용한다. 운영 역할로 가상 음성부터 검증하고, Bedrock 모델/리전과 학생 데이터 처리 승인을 확인한 뒤 buildit.lesson-summary.bucket, kms-key, sonnet-model-id 및 enabled를 적용한다. 기본값은 false다. 음성이나 받아쓰기를 다른 모델로 보내는 대체 경로는 없다.
+
+[AWS Transcribe 리전](https://docs.aws.amazon.com/general/latest/gr/transcribe.html) · [한국어 지원](https://docs.aws.amazon.com/transcribe/latest/dg/supported-languages.html) · [S3 수명 규칙 시각](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html)

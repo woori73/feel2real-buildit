@@ -17,6 +17,8 @@
     <header class="codi-bar">
       <h1><span>F2R</span> 코디</h1>
       <span id="codiAcademyName"></span>
+      <a th:if="${lessonRecordingEnabled}" href="/codi/lesson">수업 기록 시작</a>
+      <span th:unless="${lessonRecordingEnabled}">수업 기록 준비 중</span>
     </header>
     <section id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">

@@ -82,6 +82,8 @@ dependencies {
 	// AWS SDK v2 — S3 파일 저장소. EC2의 IAM Instance Profile로 자동 인증 (access key 불필요).
 	implementation platform('software.amazon.awssdk:bom:2.28.21')
 	implementation 'software.amazon.awssdk:s3'
+	implementation 'software.amazon.awssdk:transcribe'
+	implementation 'software.amazon.awssdk:bedrockruntime'
 
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
