@@ -5989,3 +5989,5 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+
+`f2r_pc_task_request.requesterType`은 결과물을 받을 사람에 따라 ACADEMY(원장·기본값), STUDENT, PARENT를 받는다. 기존 요청 권한을 그대로 검사한다. 원장용은 HWPX·PDF, 학생·학부모용은 문제지 PDF·정답 해설 PDF·휴대폰 HTML이다. 완료 응답의 `result.formats`와 다운로드 안내에 형식을 표시한다.

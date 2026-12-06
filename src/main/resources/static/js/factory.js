@@ -69,6 +69,7 @@
       + (j.reviewed ? '<h3>검수 ' + j.reviewsPassed + '/' + j.reviewsRequired + '</h3>' + (reviews ? '<ul class="pf-log">' + reviews + '</ul>' : '<p class="pp-muted">아직 검수 기록이 없습니다.</p>') : '')
       + (progress ? '<h3>제작 세션 보고</h3><ul class="pf-log">' + progress + '</ul>' : '')
       + (j.result ? '<h3>올린 자료</h3><dl class="pf-dl">' + line('결과', esc(j.result.summary)) + line('저장 위치', esc(j.result.wikiRef)) + line('검수한 세션', (j.result.reviewedBy || []).map(esc).join(', ')) + '</dl>' : '')
+      + (j.formats ? '<p>제공 형식 · ' + esc(j.formats.join(' · ')) + '</p>' : '')
       + (files ? '<h3>다운로드</h3><ul class="pf-log">' + files + '</ul>' : '')
       + (j.error ? '<h3>실패 이유</h3><p>' + esc(j.error) + '</p>' : '')
       + PF.examPackage(j.examPackage, j.reviewsRequired)
@@ -179,6 +180,7 @@
     const body = PF.payload({ track, type: $('fType').value, worker: $('fWorker').value, ranges: $('fRanges').value, labels: chosen('fLabels'),
       school: school ? $('fSchool').value : '', grade: school ? $('fGrade').value : '', year: $('fYear').value, semester: $('fSemester').value, exam: $('fExam').value,
       past: $('fPast').value, scope: $('fScope').value, note: $('fNote').value, count: $('fCount').value }, requestId);
+    body.requesterType = $('fRequester').value;
     $('submitBtn').disabled = true;
     try {
       const made = await WS.json(API, Object.assign(WS.body('POST', body), quiet));

@@ -344,6 +344,9 @@ public class CoordFactoryService {
     out.put("jobId", j.getJobId());
     out.put("title", plan.path("title").asText());
     out.put("status", j.getStatus());
+    if (plan.has("requesterType")) {
+      out.put("formats", FactoryAudience.parse(plan.path("requesterType").asText()).formats);
+    }
     out.put("track", track);
     out.put("trackLabel", FactoryPlan.TRACK_LABEL.get(track));
     out.put("type", type);
