@@ -5928,6 +5928,8 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 `POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 업무 외 입력에는 모델 호출 없이 「학원 업무만 도와드려요.」를 반환한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거치며 승인·취소 버튼까지 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
 
+`GET /api/dashboard/codi-agent/session`은 로그인한 허용 학원 원장의 현재 업무 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
+
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
 - 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.

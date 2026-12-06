@@ -30,6 +30,27 @@ class DashboardAttendanceServiceTest {
 
   @BeforeEach void setup() { ReflectionTestUtils.setField(service, "writeEnabled", true); }
 
+  @Test void givenStoredAttendance_whenReentering_thenRequireOwnerBusinessStatusHashAndRemainingTime() {
+    // given
+    var owner = tutor.forCodiAcademy(12);
+    when(access.allowedBusinesses(owner)).thenReturn(List.of(new EasyBusinessResponse(1L, "A", "학원")));
+    var now = LocalDateTime.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE);
+    var decision = new DashboardAttendanceService.Decision("job", "hash");
+    var job = new CoordJob("job", owner.userId(), 1L, "request", "ATTENDANCE", "DASHBOARD", null, "{}", "hash", now, now.plusMinutes(1));
+    when(jobs.findById("job")).thenReturn(Optional.of(job));
+    // when / then
+    assertThat(service.awaitingApproval(owner, decision)).isTrue();
+    assertThat(service.awaitingApproval(owner, new DashboardAttendanceService.Decision("job", "wrong"))).isFalse();
+    when(access.allowedBusinesses(owner)).thenReturn(List.of());
+    assertThat(service.awaitingApproval(owner, decision)).isFalse();
+    when(access.allowedBusinesses(owner)).thenReturn(List.of(new EasyBusinessResponse(1L, "A", "학원")));
+    job.complete("{}", now);
+    assertThat(service.awaitingApproval(owner, decision)).isFalse();
+    var expired = new CoordJob("job", owner.userId(), 1L, "request", "ATTENDANCE", "DASHBOARD", null, "{}", "hash", now.minusHours(1), now);
+    when(jobs.findById("job")).thenReturn(Optional.of(expired));
+    assertThat(service.awaitingApproval(owner, decision)).isFalse();
+  }
+
   @Test
   @ExtendWith(OutputCaptureExtension.class)
   void givenEmptyAcademyBusinesses_whenScopedAdminSearches_thenLogStageOnlyAndStopBeforeRoster(CapturedOutput output) {

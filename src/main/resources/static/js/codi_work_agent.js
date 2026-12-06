@@ -30,7 +30,7 @@
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
   let attachments = [];
   let principal = null, conversationId = null, pending = null, failed = null;
-  let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
+  let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function photoFiles() { return attachments; }
   function renderPhotos() {
@@ -65,15 +65,16 @@
   }
   function controls() {
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
-    const blocked = !principal || Boolean(pending) || Boolean(failed?.request.action);
+    const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
     photoToggle.disabled = blocked;
     if (photoInput) photoInput.disabled = blocked;
     $('codiWorkSend').disabled = blocked || !input.value.trim();
-    for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
+    for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
-    pending = null; failed = null; conversationId = null; usageEpoch++;
+    pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    $('codiAcademyName').textContent = '';
     resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
@@ -92,18 +93,20 @@
   function button(card, label, action, box) {
     const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
     element.dataset.action = action.type;
-    element.addEventListener('click', () => void send(null, { ...action, cardId: card.id }));
+    element.addEventListener('click', () => void send(null, { ...action, cardId: card.id }, null, box.dataset.conversation));
     box.append(element);
   }
-  function stalePrompts() {
-    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) { b.dataset.stale = 'true'; b.disabled = true; }
+  function stalePrompts(token = conversationId) {
+    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) {
+      if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
+    }
   }
-  function render(answer) {
-    stalePrompts();
+  function render(answer, replay = false) {
+    if (!replay) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
-      const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id;
+      const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
       const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
       if (card.status === 'choice_required') {
@@ -125,15 +128,15 @@
     }
     log.scrollTop = log.scrollHeight;
   }
-  async function send(message, action, retry) {
-    if (!principal || pending || (!action && !retry && !message?.trim())) return;
+  async function send(message, action, retry, token = conversationId) {
+    if (!principal || restoring || pending || (!action && !retry && !message?.trim())) return;
     if (failed?.request.action && !retry) return;
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {
       status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; return;
     }
-    const submission = retry || { request: payload(crypto.randomUUID(), conversationId, message, action),
+    const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null };
     const request = submission.request;
     pending = controller; failed = null; status.replaceChildren();
@@ -167,7 +170,7 @@
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
       if (submission.photos) resetPhotos();
       conversationId = answer.conversationId; render(answer);
-      pose(answer.cards?.some(card => ['review_required', 'choice_required'].includes(card.status)) ? 'read' : 'result');
+      pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;
       failed = submission;
@@ -177,6 +180,30 @@
     } finally {
       clearTimeout(timer);
       if (pending === controller) { pending = null; controls(); }
+    }
+  }
+  async function restoreSession() {
+    const epoch = ++sessionEpoch;
+    restoring = true; controls();
+    try {
+      const response = await fetch('/api/dashboard/codi-agent/session', { credentials: 'same-origin', cache: 'no-store' });
+      if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
+      const session = await response.json();
+      if (epoch !== sessionEpoch) return;
+      $('codiAcademyName').textContent = session.academyName;
+      log.replaceChildren();
+      for (const conversation of session.conversations) {
+        conversationId = conversation.conversationId;
+        for (const turn of conversation.turns) {
+          if (turn.question) bubble(true, turn.question);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards }, true);
+        }
+      }
+      if (conversationId) pose('result');
+    } catch (_) {
+      if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
+    } finally {
+      if (epoch === sessionEpoch) { restoring = false; controls(); }
     }
   }
   async function usage() {
@@ -194,7 +221,7 @@
     const next = event.detail?.principal || null;
     if (next !== principal) clear();
     principal = next; controls();
-    if (principal) void usage();
+    if (principal) { void restoreSession(); void usage(); }
   });
   photoToggle.addEventListener('click', () => {
     if (photoPanel.hidden) {

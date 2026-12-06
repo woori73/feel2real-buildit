@@ -44,6 +44,56 @@ class CodiWorkAgentTest {
         call("f2r_attendance_mark", Map.of("studentId", 11L, "eventType", "ABSENT")));
     return agent.send(owner, message(null,"민수 결석"));
   }
+  @Test void givenPendingRuleAttendance_whenReopeningSameAcademy_thenRestoreSameApprovableCardOnlyForOwner() {
+    // given
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "matches", List.of(student(46, "시○", 0))));
+    var summary = Map.of("student", "시○", "grade", 0, "classes", List.of("2026 진행표 전체", "저녁반"),
+        "eventType", "CHECK_IN", "occurredAt", "2026-12-06T10:44");
+    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job",
+        "planHash", "hash", "summary", summary));
+    var decision = new DashboardAttendanceService.Decision("job", "hash");
+    var scoped = owner.forCodiAcademy(12);
+    when(attendance.awaitingApproval(scoped, decision)).thenReturn(true);
+    var draft = agent.sendInAcademy(owner, 12, message(null, "시험 출석"), null);
+
+    // when
+    var restored = agent.resume(owner, 12).getFirst();
+    // then
+    assertThat(restored.conversationId()).isEqualTo(draft.conversationId());
+    var turn = restored.turns().getFirst();
+    assertThat(turn.question()).isEqualTo("시험 출석");
+    assertThat(turn.cards()).isEqualTo(draft.cards());
+    assertThat(turn.cards().getFirst().summary()).isEqualTo("시○ · 저녁반\n등원 · 12월 6일 오전 10:44");
+    assertThat(agent.resume(owner, 13)).isEmpty();
+    assertThat(agent.resume(new AuthenticatedPrincipal(8L, "other", "ADMIN"), 12)).isEmpty();
+
+    when(attendance.confirm(scoped, decision)).thenReturn(Map.of("status", "completed", "message", "기록했습니다."));
+    var approval = action(restored.conversationId(), "APPROVE", turn.cards().getFirst().id(), null);
+    agent.sendInAcademy(owner, 12, approval, null);
+    agent.sendInAcademy(owner, 12, approval, null);
+    verify(attendance).confirm(scoped, decision);
+    assertThat(agent.resume(owner, 12).getFirst().turns()).allMatch(t -> t.cards().isEmpty());
+  }
+
+  @Test void givenMissingGradeAndInternalClass_whenChoosingAndResumingAfterExpiry_thenOmitFieldsAndExpiredCard() {
+    // given
+    var row = new HashMap<>(student(46, "시○", 0));
+    row.put("grade", null);
+    row.put("classes", List.of("[2026 진행표 전체]"));
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "similarName", true, "matches", List.of(row)));
+    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job", "planHash", "hash",
+        "summary", Map.of("student", "시○", "classes", List.of(), "eventType", "LATE", "occurredAt", "2026-12-06T15:09")));
+    var pick = agent.sendInAcademy(owner, 12, message(null, "시험 출석"), null);
+    var choice = pick.cards().getFirst();
+    // when
+    var draft = agent.sendInAcademy(owner, 12, action(pick.conversationId(), "SELECT_STUDENT", choice.id(), choice.choices().getFirst().id()), null);
+    // then
+    assertThat(choice.choices().getFirst().label()).isEqualTo("시○");
+    assertThat(draft.cards().getFirst().summary()).isEqualTo("시○\n지각 · 12월 6일 오후 3:09");
+    when(attendance.awaitingApproval(any(), any())).thenReturn(false);
+    assertThat(agent.resume(owner, 12).getFirst().turns()).allMatch(t -> t.cards().isEmpty());
+  }
+
   @Test void givenNoUsableBusiness_whenOwnerRequestsAttendance_thenExplainLinkAndOfferNoCard() {
     // given
     var admin = new AuthenticatedPrincipal(7L, "owner", "ADMIN");
