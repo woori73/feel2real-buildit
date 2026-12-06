@@ -5309,6 +5309,14 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 
 일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 코디 스테이징은 `CODI_CHAT_ENABLED=true`와 systemd의 `codi-anthropic-key` 자격 증명으로 자유대화만 활성화한다(ops/codi-staging/README.md). 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
 
+코디 Claude 어댑터는 요청 종류별로 다음 서버 설정을 사용한다. 환경변수를 바꾼 뒤 서버를 재시작하면 적용된다.
+
+| 요청 | 전용 속성 | 환경변수 | 기본 모델 |
+| --- | --- | --- | --- |
+| 일반 대화·업무 에이전트 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
+| 사진 채점 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-4-6` |
+
+
 업무: `STUDENT_CREATE/UPDATE`, `CLASS_CREATE/UPDATE/ASSIGN`, `ATTENDANCE_RECORD`, `CONSULT_CREATE/MESSAGE`, `LEDGER_ENTRY/IMPORT/ACCOUNT`. 거래 직접 입력은 기존 CSV import 초안으로 정규화한다. 실제 입력 필드는 서버의 allowlist와 화면 폼을 따른다. 사용자당 미처리 초안 최대 20개. 요청 범위 밖 필드·모호한 입력 400, 비로그인 401, 권한/출처 403, 타인 초안 404, 해시·상태·대상 변경 409 또는 종료 상태, 초안 한도 429다.
 
 학원 쓰기는 기존 AcademyCraft 원장 역할만 허용하고 기존 REST API·서비스의 소속 검사를 유지한다. 기존 AcademyCraft `/agent` 계획을 변경하거나 승인하지 않는다. 실행 후 재조회 결과에 따라 `VERIFIED/REVIEW_REQUIRED/FAILED/UNKNOWN`을 기록하며, 불명확한 실행은 자동 재시도하지 않는다. 상세 입력 예시·상태·제한은 [분석 보고서](unified-ai-assistant/README.md).
