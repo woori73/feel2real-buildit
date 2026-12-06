@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class CodiAppAccess {
+public class CodiAppAccess {
   static final String PREPARING = "이 학원의 코디 업무는 준비 중입니다.";
   private final AcademyAssistantAdapter academy;
   private final Set<Long> academyIds;
@@ -37,7 +37,7 @@ class CodiAppAccess {
     NotReady() { super(PREPARING); }
   }
 
-  long requireAcademy(AuthenticatedPrincipal principal) {
+  public long requireAcademy(AuthenticatedPrincipal principal) {
     Long id = enabledAcademy(principal);
     if (id == null) throw new NotReady();
     return id;

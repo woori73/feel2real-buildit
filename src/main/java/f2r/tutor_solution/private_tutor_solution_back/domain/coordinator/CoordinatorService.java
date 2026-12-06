@@ -61,7 +61,7 @@ public class CoordinatorService {
   static final String ATTENDANCE_DUPLICATE = "그사이 같은 출결이 이미 기록되어 새로 기록하지 않았습니다.";
   static final Set<String> EVENT_TYPES = Set.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE");
   static final int APPROVAL_MINUTES = 30;
-  static final int UNDO_MINUTES = 10;
+  public static final int UNDO_MINUTES = 10;
   static final int MAX_MATCHES = 10;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");

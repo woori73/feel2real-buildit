@@ -2,6 +2,8 @@ name: Codi Android speech bridge
 on:
   pull_request:
     paths:
+      - 'src/main/resources/static/js/codi_lesson_capture.js'
+      - 'mobile/codi/android/app/src/main/**'
       - 'mobile/codi/patches/**'
       - 'mobile/codi/capacitor.config.js'
       - 'mobile/codi/android/app/src/androidTest/**'

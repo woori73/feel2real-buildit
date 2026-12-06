@@ -5995,3 +5995,20 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `f2r_pc_task_request`와 제작 요청 화면은 학교 시험에서 `track=OTHER`와 한 줄의 `subject`(1~80자)를 받는다. 예를 들어 물리학Ⅰ을 직접 입력하면 내신 Wiki에서도 그 이름으로 기출·시험 범위·완성본을 구분한다. 작업 종류인 `type=OTHER`는 별도의 값이다.
 
 내신 Wiki의 FINAL·직보 Context 조회, 자료 등록·목록, 완성본 저장, 생성 시험 저장 및 주간 시험 등록은 선택 인자 `subject`를 사용한다. 생략하면 영어다. 확인 토큰은 해당 과목의 요청에서만 유효하다.
+
+### 코디 수업 녹음과 학생부
+
+코디를 사용할 수 있는 학원의 원장 세션으로 `/codi/lesson`에 접근한다. 서버가 학원을 정하고 사업체와 학생 소속을 다시 확인한다. 모든 쓰기는 허용된 Origin에서만 가능하다. 응답은 private, no-store이며 받아쓰기 원문이나 음성 다운로드 주소를 제공하지 않는다. 아래 경로는 모두 `/codi/lesson` 기준이다.
+
+| 메서드와 경로 | 요청과 결과 |
+| --- | --- |
+| GET /businesses · POST /search | 사업체 선택 목록. 검색 본문은 businessId, query. 기존 학생 검색의 가린 이름을 표시한다. |
+| GET /consent | businessId, studentId로 최근 동의 여부·구분·일시 조회 |
+| POST /consent | businessId, studentId, granted, signer(STUDENT/GUARDIAN), verified14. 학생 본인 동의는 원장이 만 14세 이상을 확인해야 한다. 철회하면 진행 중 녹음·처리·초안을 폐기한다. |
+| POST /sessions | businessId, studentId. 동의와 기능 활성화 확인 후 녹음 세션 생성. 원장당 동시에 하나. |
+| PUT /sessions/{id}/chunks/{sequence} | 0부터 순서대로 독립적인 audio/webm 전송. 조각당 8 MiB, 최대 24개. 같은 위치에 같은 내용 재전송 가능. |
+| POST /sessions/{id}/finish · GET /sessions | 받은 조각으로 종료. 본인 학원의 본인 최근 수업 20건과 상태·편집 가능한 요약 조회. 중단 후에도 받은 조각을 처리한다. |
+| POST /sessions/{id}/confirm | scope, concepts, difficulty, homework, next. 수정한 내용을 기존 LESSON 학생부에 한 번 기록한다. |
+| POST /sessions/{id}/undo | 같은 원장이 확인 후 10분 안에 해당 수업 기록을 되돌린다. |
+
+권한·동의 부족은 403, 요청 내용 오류는 400, 진행 상태 충돌은 409, 기능 비활성 시 시작은 503이다.

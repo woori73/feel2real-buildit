@@ -28,3 +28,17 @@ index 87ebb0e..49afef9 100644
                  injector = null;
              } catch (IllegalArgumentException ex) {
                  Logger.warn("Invalid url, using fallback");
+diff --git a/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebChromeClient.java b/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebChromeClient.java
+--- a/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebChromeClient.java
++++ b/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebChromeClient.java
+@@ -101,5 +101,10 @@
+     @Override
+     public void onPermissionRequest(final PermissionRequest request) {
++        if (Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
++            && !bridge.getAllowedOriginRules().contains(request.getOrigin().getScheme() + "://" + request.getOrigin().getEncodedAuthority())) {
++            request.deny();
++            return;
++        }
+         List<String> permissionList = new ArrayList<>();
+         if (Arrays.asList(request.getResources()).contains("android.webkit.resource.VIDEO_CAPTURE")) {
+             permissionList.add(Manifest.permission.CAMERA);

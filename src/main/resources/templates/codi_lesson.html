@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 기록 · 코디</title>
+<link rel="stylesheet" href="/css/codi_lesson.css">
+<script defer src="/js/codi_lesson_capture.js"></script>
+<script defer src="/js/codi_lesson.js"></script></head>
+<body th:attr="data-enabled=${enabled},data-kakao=${kakaoKey}">
+<main><header><a href="/codi">‹ 코디</a><h1>수업 기록</h1></header>
+<p id="message" role="status"></p>
+<section id="pick"><h2>학생 선택</h2>
+<label>학원<select id="business"></select></label>
+<form id="search"><label>학생 이름<input id="query" required maxlength="100" autocomplete="off"></label><button>찾기</button></form>
+<div id="matches"></div></section>
+<section id="setup" hidden><h2 id="student"></h2>
+<p id="consentState"></p><div id="consentForm"><label>녹음에 동의한 분<select id="signer"><option value="GUARDIAN">보호자</option><option value="STUDENT">학생</option></select></label>
+<label id="age" hidden><input type="checkbox" id="verified"> 만 14세 이상임을 확인했습니다</label>
+<button id="grant">동의를 받았습니다</button></div>
+<button id="start" hidden>수업 기록 시작</button><button id="revoke" class="secondary" hidden>동의 철회</button></section>
+<section id="live" hidden><h2><i aria-hidden="true"></i> 녹음 중</h2><strong id="who"></strong><output id="timer">00:00</output>
+<p>다른 앱으로 가거나 화면을 끄면 녹음이 끝납니다.</p><button id="end">끝내기</button></section>
+<section><h2>최근 수업</h2><div id="history"></div></section></main></body></html>
