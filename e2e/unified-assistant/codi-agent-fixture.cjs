@@ -20,11 +20,15 @@ async function open(page, options = {}) {
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/codi') return route.fulfill({ path:path.join(root,'templates/codi_chat.html') });
+    if (url.pathname === '/codi') {
+      const template = await fs.readFile(path.join(root, 'templates/codi_chat.html'), 'utf8');
+      const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
+      return route.fulfill({ contentType:'text/html', body });
+    }
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
         cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
-      return route.fulfill({ json:{ academyName:'원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
+      return route.fulfill({ json:{ academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
     if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:'TUTOR' } });

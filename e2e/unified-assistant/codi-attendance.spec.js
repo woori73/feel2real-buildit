@@ -151,3 +151,50 @@ test('given 미승인 카드 when 다른 앱에서 돌아오면 then 재인증�
   await expect(card).toBeEnabled();
   expect(state.rows()).toBe(0);
 });
+
+for (const width of [360, 390]) {
+  test(`given 긴 학원명 when ${width}px 업무 화면 then 학원명 한 줄과 메뉴 한 줄`, async ({ page }, testInfo) => {
+    // given
+    const academyName = '코디 화면 검증용 가상 학원 초등 중등 고등 통합교육센터';
+    await open(page, { width, academyName });
+    // when
+    const header = page.locator('.codi-bar');
+    const academy = header.locator('#codiAcademyName');
+    const links = header.getByRole('link');
+    await expect(academy).toHaveText(academyName);
+    await expect(links).toHaveText(['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기']);
+    // then
+    const title = await header.getByRole('heading').boundingBox();
+    const name = await academy.boundingBox();
+    expect(Math.abs(title.y + title.height / 2 - name.y - name.height / 2)).toBeLessThan(1);
+    await expect(academy).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(academy).toHaveCSS('white-space', 'nowrap');
+    expect(await academy.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    const boxes = await links.evaluateAll(items => items.map(el => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const rect = text.getBoundingClientRect();
+      return { center: rect.y + rect.height / 2, top: rect.top, right: rect.right, lines: text.getClientRects().length };
+    }));
+    for (const box of boxes) {
+      expect(box.lines).toBe(1);
+      expect(box.top).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(Math.abs(box.center - boxes[0].center)).toBeLessThan(3);
+      expect(box.right).toBeLessThanOrEqual(width);
+    }
+    await testInfo.attach(`codi-header-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
+  });
+}
+
+test('given 후보 카드 when 원장이 맞다고 입력 then 보이는 카드 ID와 답을 함께 전송', async ({ page }) => {
+  // given
+  const state = await open(page);
+  await say(page, '가나명 등원');
+  const card = page.locator('[data-card]').last();
+  await expect(card).toBeVisible();
+  const id = await card.getAttribute('data-card');
+  // when
+  await say(page, '맞다');
+  // then
+  await expect.poll(() => state.calls.at(-1)).toMatchObject({ message: '맞다', replyToCardId: id });
+});
