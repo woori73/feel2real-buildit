@@ -1,0 +1,84 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.JsonNode;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/dashboard/codi-setup")
+@PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+class CodiSetupApi {
+  private final CodiAppAccess access;
+  private final CodiFirstSetup setup;
+  @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
+  private List<String> origins;
+
+  @ModelAttribute(name = "owner", binding = false)
+  AuthenticatedPrincipal owner(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    if (!request.getMethod().equals("GET") && !origins.contains(java.util.Objects.toString(request.getHeader("Origin"), "")))
+      throw new AccessDeniedException("원장 화면에서 다시 시도해 주세요.");
+    return principal.forCodiAcademy(access.requireAcademy(principal));
+  }
+  @GetMapping
+  CodiFirstSetup.Details details(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) { return setup.details(owner); }
+
+  @PostMapping("/later")
+  void later(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, HttpServletResponse response, HttpServletRequest request) {
+    response.addHeader("Set-Cookie", ResponseCookie.from("codi_setup_later", owner.userId() + "-" + owner.codiAcademyId())
+        .httpOnly(true).secure(request.isSecure()).sameSite("Lax").path("/codi").maxAge(java.time.Duration.ofDays(365)).build().toString());
+  }
+
+  @PutMapping("/profile")
+  void profile(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody CodiFirstSetup.Profile data) {
+    setup.saveProfile(owner, data);
+  }
+  @PostMapping("/classes")
+  void addClass(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody CodiFirstSetup.ClassInput data) { setup.saveClass(owner, null, data); }
+  @PutMapping("/classes/{id}")
+  void editClass(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id, @RequestBody CodiFirstSetup.ClassInput data) {
+    setup.saveClass(owner, id, data);
+  }
+  @DeleteMapping("/classes/{id}")
+  void removeClass(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) { setup.removeClass(owner, id); }
+
+  @PostMapping("/imports")
+  Map<String,Object> preview(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody JsonNode body) {
+    return setup.preview(owner, body.path("requestId").asText(""), body);
+  }
+  record Confirmation(String planHash) {}
+  @PostMapping("/imports/{id}/confirm")
+  Map<String,Object> confirm(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable String id, @RequestBody Confirmation body) {
+    return setup.confirm(owner, id, body.planHash(), false);
+  }
+  @PostMapping("/imports/{id}/undo")
+  Map<String,Object> undo(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable String id) {
+    return setup.confirm(owner, id, null, true);
+  }
+  @PutMapping("/students/{id}")
+  void edit(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id, @RequestBody CodiFirstSetup.StudentEdit edit) {
+    setup.editStudent(owner, id, edit, false);
+  }
+  @PostMapping("/students/{id}/withdraw")
+  void withdraw(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) { setup.editStudent(owner, id, null, true); }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Map<String,String> invalid() { return Map.of("message", "입력한 값과 명단을 확인해 주세요."); }
+  @ExceptionHandler(IllegalStateException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  Map<String,String> conflict(IllegalStateException e) { return Map.of("message", e.getMessage()); }
+}

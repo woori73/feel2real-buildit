@@ -2213,3 +2213,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `matched_profiles`(`ACADEMY`·`STARTUP` 쉼표 목록)와 `match_keywords`는 서버 규칙 매칭 결과다(LLM 없음, 키워드는 `GovSupportMatcher` 상수가 단일 출처). 매칭되지 않거나 제외된 공고는 NULL이며 코디 도구에 나오지 않는다. 매칭은 후보일 뿐 자격 판정이 아니다.
 - 같은 공고가 다시 오면 본문 필드·매칭과 `last_seen_at`만 갱신하고 `first_seen_at`은 유지한다(upsert). 사용자가 만들거나 고치는 객체가 아니며, 마감 후 180일이 지난 공고는 수집 스케줄(월·목 07:10 KST)에서 물리 삭제한다.
 - `gov_support_collection_runs`는 수집 1회의 시작·종료 시각, 받은 건수, 새 건수, 결과(`OK`/`FAILED`/`SKIPPED`)와 실패 사유를 남긴다. 키(`BIZINFO_API_KEY`)가 없으면 `SKIPPED`·`skipped: no key`다. 인증키와 키가 든 요청 주소는 저장하지 않는다(사유의 `crtfcKey`는 가린다).
+
+### 코디 첫 세팅의 수납 계좌
+
+V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. 월 청구 초안은 명시한 계좌, 해당 사업체의 설정 계좌, 최근 청구 링크의 계좌 순서로 확인한다.

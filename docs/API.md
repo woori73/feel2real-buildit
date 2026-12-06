@@ -5989,3 +5989,17 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+
+### 코디 첫 세팅
+
+허용 학원의 원장만 `/codi/setup`과 `/api/dashboard/codi-setup`을 사용한다. 학원은 서버에서 로그인 계정의 기본 학원으로 결정한다. 변경 요청은 허용된 Origin을 확인한다. 조회 결과는 캐시하지 않는다.
+
+| 메서드 | 경로 (공통 경로 기준) | 동작 |
+|---|---|---|
+| GET | / | 학원 이름·수납 계좌와 반·재원생 명단 조회 |
+| PUT | /profile | 학원 표시 이름·선택 계좌 저장, 사업체가 없으면 같은 트랜잭션으로 생성·연결 |
+| POST | /later | 이 원장·학원의 첫 세팅을 나중으로 미루기 |
+| POST, PUT, DELETE | /classes, /classes/{id} | 반 생성·수정·종료. 학생이 있으면 종료 거부 |
+| POST | /imports | requestId와 최대 100행으로 STUDENT_IMPORT 초안과 분류 합계 생성 |
+| POST | /imports/{id}/confirm, /imports/{id}/undo | planHash로 NEW만 확정, 10분 이내 기존 규칙에 따라 되돌리기 |
+| PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |

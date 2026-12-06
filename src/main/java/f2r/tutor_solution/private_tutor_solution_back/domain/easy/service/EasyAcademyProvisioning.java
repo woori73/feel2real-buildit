@@ -29,13 +29,17 @@ public class EasyAcademyProvisioning {
   /** Serialize initial setup and preserve any business already assigned by an operator. */
   @Transactional
   public void ensureForOwner(long userId) {
-    academies.findForUpdateByTutorUserId(userId).ifPresent(academy -> {
-      long academyId = academy.getAcademyId();
-      if (!links.findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(academyId).isEmpty()) return;
-      String code = businessCode(academyId);
-      EasyBusiness business = businesses.findByCode(code).orElseGet(() -> businesses.save(
-          EasyBusiness.builder().code(code).name(academy.getName()).active(true).sortOrder(1000).build()));
-      links.save(new AcademyEasyBusinessLink(academy, business));
-    });
+    academies.findForUpdateByTutorUserId(userId).ifPresent(this::ensureLinked);
+  }
+
+  /** The caller holds the academy write lock. */
+  public void ensureLinked(f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy academy) {
+    long academyId = academy.getAcademyId();
+    if (!links.findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(academyId).isEmpty()) return;
+    String code = businessCode(academyId);
+    EasyBusiness business = businesses.findByCode(code).orElseGet(() -> businesses.save(
+        EasyBusiness.builder().code(code).name(academy.getName()).active(true).sortOrder(1000).build()));
+    links.save(new AcademyEasyBusinessLink(academy, business));
+
   }
 }
