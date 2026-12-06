@@ -217,11 +217,36 @@
       }
     } catch (_) { /* A usage read must not hide a verified write receipt. */ }
   }
+  let loadingAttachment = false;
+  async function restoreGradingAttachment() {
+    if (!window.location?.search) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get('gradingAttachment');
+    if (!id || !/^[a-f0-9-]{36}$/.test(id) || loadingAttachment) return;
+    const owner = principal;
+    loadingAttachment = true;
+    try {
+      const response = await fetch('/codi/inbox/' + id + '/file?grading=true', {cache: 'no-store'});
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (principal !== owner) return;
+      photoPanel.hidden = false;
+      photoToggle.setAttribute('aria-expanded', 'true');
+      addPhotos([new File([blob], '채점 사진', {type: blob.type})]);
+      controls();
+      url.searchParams.delete('gradingAttachment');
+      history.replaceState(null, '', url);
+    } catch {
+      status.textContent = '첨부를 불러오지 못했습니다. 받은 자료함에서 다시 열어 주세요.';
+    } finally {
+      loadingAttachment = false;
+    }
+  }
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) clear();
     principal = next; controls();
-    if (principal) { void restoreSession(); void usage(); }
+    if (principal) { void restoreSession(); void usage(); void restoreGradingAttachment(); }
   });
   photoToggle.addEventListener('click', () => {
     if (photoPanel.hidden) {

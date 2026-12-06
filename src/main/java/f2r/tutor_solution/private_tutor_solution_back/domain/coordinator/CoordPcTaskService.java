@@ -136,7 +136,8 @@ public class CoordPcTaskService {
   /** source: 요청이 들어온 곳 — MCP(Claude 대화) 또는 WEB(제작 현황판 화면). */
   @Transactional
   public Map<String, Object> request(AuthenticatedPrincipal p, String source, String clientName, JsonNode a) {
-    boolean tutor = p != null && "TUTOR".equals(p.role()) && "MCP".equals(source);
+    boolean inbox = "INBOX".equals(source) && p != null && p.codiAcademyId() != null;
+    boolean tutor = inbox || p != null && "TUTOR".equals(p.role()) && "MCP".equals(source);
     if (!tutor) CoordinatorService.requireAdmin(p);
     var account = tutor ? usage.account(p) : new CodiProductionUsage.Account(
         CodiProductionUsage.F2R_ACADEMY, CodiProductionUsage.F2R_BUSINESS);

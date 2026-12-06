@@ -65,7 +65,8 @@ public class McpOAuth {
   }
 
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
+    return (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
+        && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
         && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
   }
@@ -111,6 +112,7 @@ public class McpOAuth {
   public static final String CAFE_WRITE = "cafe:write";
   public static final String PARENT_NOTICE_DRAFT = "parent-notice:draft";
   /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 또는 명시적으로 허용된 시험 원장, 자기 학원만. */
+  public static final String INBOX_WRITE = "inbox:write";
   public static final String COORD_DRAFT = "coord:draft";
   /** 내 학원 관리(학원 원장 계정): LMS 강의 공개·수강 허용(대화 확인 후), 홈페이지 문구는 작업본에만. 자기 학원만. */
   public static final String ACADEMY_MANAGE = "academy:manage";
@@ -218,6 +220,7 @@ public class McpOAuth {
     all.add(CAFE_WRITE);
     all.add(PARENT_NOTICE_DRAFT);
     all.add(COORD_DRAFT);
+    all.add(INBOX_WRITE);
     all.add(ACADEMY_MANAGE);
     return all;
   }
@@ -339,6 +342,7 @@ public class McpOAuth {
             || selected.contains(EASY_COLLECT_WRITE)
             || selected.contains(CAFE_WRITE)
             || selected.contains(PARENT_NOTICE_DRAFT)
+            || selected.contains(INBOX_WRITE)
             || selected.contains(COORD_DRAFT)
             || selected.contains(ACADEMY_MANAGE)
             || "ADMIN".equals(p.role())
