@@ -69,6 +69,7 @@
       + (j.reviewed ? '<h3>검수 ' + j.reviewsPassed + '/' + j.reviewsRequired + '</h3>' + (reviews ? '<ul class="pf-log">' + reviews + '</ul>' : '<p class="pp-muted">아직 검수 기록이 없습니다.</p>') : '')
       + (progress ? '<h3>제작 세션 보고</h3><ul class="pf-log">' + progress + '</ul>' : '')
       + (j.result ? '<h3>올린 자료</h3><dl class="pf-dl">' + line('결과', esc(j.result.summary)) + line('저장 위치', esc(j.result.wikiRef)) + line('검수한 세션', (j.result.reviewedBy || []).map(esc).join(', ')) + '</dl>' : '')
+      + (j.formats ? '<p>제공 형식 · ' + esc(j.formats.join(' · ')) + '</p>' : '')
       + (files ? '<h3>다운로드</h3><ul class="pf-log">' + files + '</ul>' : '')
       + (j.error ? '<h3>실패 이유</h3><p>' + esc(j.error) + '</p>' : '')
       + PF.examPackage(j.examPackage, j.reviewsRequired)
@@ -123,7 +124,10 @@
   /* 내신위키에서 기출·시험범위 자료 고르기: 적은 시험의 위키 자료를 보여 주고, 고르면 칸에 「내신위키 #번호 제목(종류)」를 넣는다. */
   async function wikiPick() {
     const c = { school: $('fSchool').value.trim(), grade: $('fGrade').value.trim(), year: $('fYear').value.trim(), semester: $('fSemester').value.trim(), exam: $('fExam').value.trim() };
+    const track = chosen('fTrack')[0];
+    c.subject = track === 'OTHER' ? $('fSubject').value.trim() : track === 'NAESIN' ? '영어' : board.options.tracks.find(t => t.code === track)?.label;
     const list = $('wikiPickList');
+    if (!c.subject) { $('wikiPickNote').textContent = '과목 이름을 적어 주세요.'; return; }
     if (!c.school || !c.grade || !c.year || !c.semester || !c.exam) { $('wikiPickNote').textContent = '학교·학년·연도·학기·시험을 먼저 적어 주세요.'; return; }
     $('wikiPickNote').textContent = '불러오는 중…';
     try {
@@ -143,6 +147,8 @@
   function syncForm() {
     const track = chosen('fTrack')[0] || '';
     const school = !track || (board.options.schoolTracks || []).includes(track);
+    $('otherSubject').hidden = track !== 'OTHER';
+    $('fSubject').required = track === 'OTHER';
     $('schoolFields').hidden = !school;
     $('wikiPick').hidden = !school;
     const r = PF.parseRanges($('fRanges').value);
@@ -176,9 +182,10 @@
     if (r.error) { msg('시험 범위: ' + r.error, false, 'formMsg'); return; }
     const track = chosen('fTrack')[0];
     const school = (board.options.schoolTracks || []).includes(track);
-    const body = PF.payload({ track, type: $('fType').value, worker: $('fWorker').value, ranges: $('fRanges').value, labels: chosen('fLabels'),
+    const body = PF.payload({ track, subject: $('fSubject').value, type: $('fType').value, worker: $('fWorker').value, ranges: $('fRanges').value, labels: chosen('fLabels'),
       school: school ? $('fSchool').value : '', grade: school ? $('fGrade').value : '', year: $('fYear').value, semester: $('fSemester').value, exam: $('fExam').value,
       past: $('fPast').value, scope: $('fScope').value, note: $('fNote').value, count: $('fCount').value }, requestId);
+    body.requesterType = $('fRequester').value;
     $('submitBtn').disabled = true;
     try {
       const made = await WS.json(API, Object.assign(WS.body('POST', body), quiet));

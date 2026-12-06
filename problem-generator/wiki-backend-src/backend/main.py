@@ -14,7 +14,7 @@ import zlib
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -461,7 +461,10 @@ def init_db():
             school_print_material_id INTEGER,
             created_at TEXT NOT NULL
         )''')
-        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS uk_source_material_ident ON source_materials(school, grade, title)')
+        if 'subject' not in {row[1] for row in conn.execute('PRAGMA table_info(source_materials)')}:
+            conn.execute("ALTER TABLE source_materials ADD COLUMN subject TEXT NOT NULL DEFAULT '영어'")
+            conn.execute('DROP INDEX IF EXISTS uk_source_material_ident')
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS uk_source_material_ident ON source_materials(school, grade, title, subject)')
         conn.execute('''CREATE TABLE IF NOT EXISTS generated_tests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             external_id TEXT NOT NULL DEFAULT '',
@@ -487,10 +490,16 @@ def init_db():
             created_at TEXT NOT NULL,
             FOREIGN KEY (source_material_id) REFERENCES source_materials(id)
         )''')
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_generated_test_external ON generated_tests(external_id) WHERE external_id <> ''")
+        if 'subject' not in {row[1] for row in conn.execute('PRAGMA table_info(generated_tests)')}:
+            conn.execute("ALTER TABLE generated_tests ADD COLUMN subject TEXT NOT NULL DEFAULT '영어'")
+            conn.execute('DROP INDEX IF EXISTS uk_generated_test_external')
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_generated_test_external ON generated_tests(subject,external_id) WHERE external_id <> ''")
         conn.execute('CREATE INDEX IF NOT EXISTS idx_generated_test_material ON generated_tests(source_material_id)')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_generated_test_context ON generated_tests(school, grade, exam)')
 
+        for table in ('exam_material_sets', 'final_deliverables', 'digital_twin_profiles', 'generated_questions', 'educator_insights'):
+            if 'subject' not in {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN subject TEXT NOT NULL DEFAULT '영어'")
         weekly_exam.init_schema(conn)
         csat_weakness.init_schema(conn)
 
@@ -1027,6 +1036,7 @@ def create_run(run: StudioRun):
 # ==================================================================================
 
 class EducatorInsightCreate(BaseModel):
+    subject: str = '영어'
     content: str
     school: str = ''
     grade: str = ''
@@ -1051,10 +1061,10 @@ def create_educator_insight(payload: EducatorInsightCreate):
     with get_db() as conn:
         cursor = conn.execute(
             '''INSERT INTO educator_insights
-               (content, school, grade, student_context, lesson_context, year, semester, exam, source, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)''',
+               (subject, content, school, grade, student_context, lesson_context, year, semester, exam, source, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
             (
-                content, payload.school.strip()[:100], payload.grade.strip()[:50],
+                payload.subject, content, payload.school.strip()[:100], payload.grade.strip()[:50],
                 payload.student_context.strip()[:200], payload.lesson_context.strip()[:200], payload.year,
                 payload.semester.strip()[:20], payload.exam.strip()[:80], payload.source, now,
             ),
@@ -1065,12 +1075,12 @@ def create_educator_insight(payload: EducatorInsightCreate):
 
 @app.get('/api/educator-insights')
 def list_educator_insights(limit: int = 5, school: str = '', grade: str = '', year: Optional[int] = None,
-                           semester: str = '', exam: str = ''):
+                           semester: str = '', exam: str = '', subject: str = '영어'):
     # 호출 측(UI는 limit=100, workspace context는 200)이 실제로 요구하는 상한.
     # 기존 20 cap은 저장 건수가 20을 넘으면 화면의 기록 건수와 목록이 실제 데이터와 어긋났다.
     safe_limit = max(1, min(limit, 200))
     with get_db() as conn:
-        clauses, values = ['1=1'], []
+        clauses, values = ['subject=?'], [subject]
         for column, value in (('school', school), ('grade', grade), ('semester', semester), ('exam', exam)):
             if value:
                 clauses.append(f'{column} = ?'); values.append(value)
@@ -1356,7 +1366,8 @@ def create_exam_material(core_type: Literal['school_print', 'student_wrong_note'
                          semester: str = Form(...), exam: str = Form(...), title: str = Form(''),
                          student_id: Optional[int] = Form(None), original: Optional[UploadFile] = File(None),
                          json_file: Optional[UploadFile] = File(None), json_text: str = Form(''),
-                         html_text: str = Form(''), material_type: str = Form('')):
+                         html_text: str = Form(''), material_type: str = Form(''),
+                         subject: Annotated[str, Form(min_length=1, max_length=80)] = '영어'):
     # html_text와 마찬가지로, 이 엔드포인트를 파이썬에서 직접 호출할 때는 material_type 인자가
     # 생략돼 Form 기본값 객체가 그대로 들어올 수 있다 — str이 아니면 미지정으로 취급한다.
     raw_material_type = material_type if isinstance(material_type, str) else ''
@@ -1397,13 +1408,13 @@ def create_exam_material(core_type: Literal['school_print', 'student_wrong_note'
         identity = wiki_workspace.current_identity()
         uploaded_by = identity.login_id if identity else ''
         cursor = conn.execute('''INSERT INTO exam_material_sets
-            (core_type, material_type, school, grade, year, semester, exam, student_id, title, original_name,
+            (subject, core_type, material_type, school, grade, year, semester, exam, student_id, title, original_name,
              original_type, original_blob, json_text, html_text, body_text, body_format, uploaded_by, created_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (core_type, normalized_material_type, school.strip(), grade.strip(), year, semester.strip(), exam.strip(), student_id,
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (subject.strip(), core_type, normalized_material_type, school.strip(), grade.strip(), year, semester.strip(), exam.strip(), student_id,
              title.strip()[:150], original_name, original_type,
              original_bytes, canonical_json, canonical_html, body_text, body_format, uploaded_by, now))
-        row = conn.execute('''SELECT m.id,m.core_type,m.material_type,m.school,m.grade,m.year,m.semester,m.exam,m.student_id,
+        row = conn.execute('''SELECT m.id,m.subject,m.core_type,m.material_type,m.school,m.grade,m.year,m.semester,m.exam,m.student_id,
             s.name student_name,m.title,m.original_name,m.original_type,m.html_text,m.body_format,
             (CASE WHEN m.body_text <> '' THEN 1 ELSE 0 END) AS has_body,m.uploaded_by,m.created_at
             FROM exam_material_sets m LEFT JOIN students s ON s.id=m.student_id WHERE m.id=?''', (cursor.lastrowid,)).fetchone()
@@ -1412,15 +1423,15 @@ def create_exam_material(core_type: Literal['school_print', 'student_wrong_note'
 
 @app.get('/api/exam-materials')
 def list_exam_materials(school: str, grade: str, year: int, semester: str, exam: str,
-                        material_type: str = '', all_years: bool = False):
+                        material_type: str = '', all_years: bool = False, subject: str = '영어'):
     with get_db() as conn:
-        query = '''SELECT m.id,m.core_type,m.material_type,m.school,m.grade,m.year,m.semester,m.exam,m.student_id,
+        query = '''SELECT m.id,m.subject,m.core_type,m.material_type,m.school,m.grade,m.year,m.semester,m.exam,m.student_id,
             s.name student_name,m.title,m.original_name,m.original_type,m.uploaded_by,m.created_at,m.body_format,
             (CASE WHEN m.html_text <> '' THEN 1 ELSE 0 END) AS has_html,
             (CASE WHEN m.body_text <> '' THEN 1 ELSE 0 END) AS has_body
             FROM exam_material_sets m LEFT JOIN students s ON s.id=m.student_id
-            WHERE m.school=? AND m.grade=? AND m.semester=? AND m.exam=?'''
-        values = [school, grade, semester, exam]
+            WHERE m.subject=? AND m.school=? AND m.grade=? AND m.semester=? AND m.exam=?'''
+        values = [subject, school, grade, semester, exam]
         if not all_years:
             query += ' AND m.year=?'; values.append(year)
         if material_type:
@@ -1938,7 +1949,7 @@ def create_final_deliverable(kind: Literal['final', 'jikbo'] = Form('final'),
                              semester: str = Form(...), exam: str = Form(...), title: str = Form(''),
                              original: Optional[UploadFile] = File(None),
                              json_file: Optional[UploadFile] = File(None), json_text: str = Form(''),
-                             html_text: str = Form('')):
+                             html_text: str = Form(''), subject: Annotated[str, Form(min_length=1, max_length=80)] = '영어'):
     has_original = bool(original and original.filename)
     canonical_html = html_text.strip()
     if not has_original and not canonical_html:
@@ -1953,23 +1964,23 @@ def create_final_deliverable(kind: Literal['final', 'jikbo'] = Form('final'),
     now = datetime.now().isoformat()
     with get_db() as conn:
         cursor = conn.execute('''INSERT INTO final_deliverables
-            (kind, school, grade, year, semester, exam, title, original_name, original_type,
-             original_blob, html_text, json_text, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (kind, school.strip(), grade.strip(), year, semester.strip(), exam.strip(),
+            (subject, kind, school, grade, year, semester, exam, title, original_name, original_type,
+             original_blob, html_text, json_text, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (subject.strip(), kind, school.strip(), grade.strip(), year, semester.strip(), exam.strip(),
              title.strip()[:150], original_name, original_type, original_bytes, canonical_html, canonical_json, now))
-        row = conn.execute('''SELECT id,kind,school,grade,year,semester,exam,title,original_name,created_at,
+        row = conn.execute('''SELECT id,subject,kind,school,grade,year,semester,exam,title,original_name,created_at,
             (CASE WHEN html_text <> '' THEN 1 ELSE 0 END) AS has_html
             FROM final_deliverables WHERE id=?''', (cursor.lastrowid,)).fetchone()
         return dict(row)
 
 
 @app.get('/api/final-deliverables')
-def list_final_deliverables(school: str, grade: str, year: int, semester: str, exam: str, kind: Optional[str] = None):
+def list_final_deliverables(school: str, grade: str, year: int, semester: str, exam: str, kind: Optional[str] = None, subject: str = '영어'):
     with get_db() as conn:
-        query = '''SELECT id,kind,school,grade,year,semester,exam,title,original_name,created_at,
+        query = '''SELECT id,subject,kind,school,grade,year,semester,exam,title,original_name,created_at,
             (CASE WHEN html_text <> '' THEN 1 ELSE 0 END) AS has_html
-            FROM final_deliverables WHERE school=? AND grade=? AND year=? AND semester=? AND exam=?'''
-        values: list = [school, grade, year, semester, exam]
+            FROM final_deliverables WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=?'''
+        values: list = [subject, school, grade, year, semester, exam]
         if kind:
             query += ' AND kind=?'
             values.append(kind)
@@ -1988,29 +1999,29 @@ def list_material_contexts():
     contexts: dict[tuple, dict] = {}
 
     def bucket(row):
-        key = (row['school'], row['grade'], row['year'], row['semester'], row['exam'])
+        key = (row['school'], row['grade'], row['year'], row['semester'], row['exam'], row['subject'])
         if key not in contexts:
             contexts[key] = {'school': row['school'], 'grade': row['grade'], 'year': row['year'],
-                             'semester': row['semester'], 'exam': row['exam'], 'past_exam': 0, 'exam_analysis': 0,
+                             'semester': row['semester'], 'exam': row['exam'], 'subject': row['subject'], 'past_exam': 0, 'exam_analysis': 0,
                              'school_print': 0, 'ai_work_log': 0, 'final': 0, 'weekly': 0, 'updated_at': ''}
         return contexts[key]
 
     with get_db() as conn:
-        for row in conn.execute("""SELECT school,grade,year,semester,exam,UPPER(material_type) AS t,COUNT(*) AS n,
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,subject,UPPER(material_type) AS t,COUNT(*) AS n,
                 MAX(created_at) AS at FROM exam_material_sets WHERE core_type='school_print'
-                GROUP BY school,grade,year,semester,exam,UPPER(material_type)""").fetchall():
+                GROUP BY school,grade,year,semester,exam,subject,UPPER(material_type)""").fetchall():
             item = bucket(row)
             field = {'PAST_EXAM': 'past_exam', 'EXAM_ANALYSIS': 'exam_analysis', 'AI_WORK_LOG': 'ai_work_log'}.get(row['t'], 'school_print')
             item[field] += row['n']
             item['updated_at'] = max(item['updated_at'], row['at'] or '')
-        for row in conn.execute("""SELECT school,grade,year,semester,exam,COUNT(*) AS n,MAX(created_at) AS at
-                FROM final_deliverables GROUP BY school,grade,year,semester,exam""").fetchall():
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,subject,COUNT(*) AS n,MAX(created_at) AS at
+                FROM final_deliverables GROUP BY school,grade,year,semester,exam,subject""").fetchall():
             item = bucket(row)
             item['final'] += row['n']
             item['updated_at'] = max(item['updated_at'], row['at'] or '')
-        for row in conn.execute("""SELECT school,grade,year,semester,exam,COUNT(*) AS n,MAX(updated_at) AS at
+        for row in conn.execute("""SELECT school,grade,year,semester,exam,subject,COUNT(*) AS n,MAX(updated_at) AS at
                 FROM weekly_exam_sets WHERE """ + weekly_exam.VISIBLE_STATUS_SQL + """
-                GROUP BY school,grade,year,semester,exam""").fetchall():
+                GROUP BY school,grade,year,semester,exam,subject""").fetchall():
             item = bucket(row)
             item['weekly'] += row['n']
             item['updated_at'] = max(item['updated_at'], row['at'] or '')
@@ -2547,7 +2558,7 @@ def _load_twin(conn, twin_id: Optional[int], school: Optional[str], grade: Optio
 
 
 def _save_generated(conn, twin: Optional[dict], mode: str, questions: list[dict], exam_title: str, exam_group_id: str,
-                    test_id: Optional[int] = None):
+                    test_id: Optional[int] = None, subject: str = '영어'):
     """생성/변형된 문항을 DB에 저장하고, 프런트엔드(GET /api/questions와 동일한 snake_case 형태)로
     정규화한 결과를 반환한다. AI 원본 응답의 camelCase 키를 그대로 돌려주면 프런트 표시가 깨지므로 여기서 통일한다."""
     now = datetime.now().isoformat()
@@ -2594,15 +2605,15 @@ def _save_generated(conn, twin: Optional[dict], mode: str, questions: list[dict]
             json.dumps(conditions, ensure_ascii=False), answer_format,
             json.dumps(accepted_answers, ensure_ascii=False), sample_answer, grading_rule,
             exam_title, exam_group_id, json.dumps(q, ensure_ascii=False), schema_version,
-            json.dumps(canonical, ensure_ascii=False), passage_status, source_question_number, now, test_id,
+            json.dumps(canonical, ensure_ascii=False), passage_status, source_question_number, now, test_id, subject,
         )
         cursor = conn.execute(
             '''INSERT INTO generated_questions
             (twin_id, school, grade, exam, mode, q_kind, question_type, stem, source_text, options_json, answer_json,
              multi, score, conditions_json, answer_format, accepted_answers_json, sample_answer, grading_rule,
              exam_title, exam_group_id, raw_json, schema_version, canonical_json, passage_status,
-             source_question_number, created_at, test_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+             source_question_number, created_at, test_id, subject)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             row_data,
         )
         saved.append({
@@ -2952,10 +2963,10 @@ def _attach_question_review(item: dict, raw_json: Optional[str]) -> None:
 @app.get('/api/questions')
 def list_questions(school: Optional[str] = None, grade: Optional[str] = None, exam: Optional[str] = None,
                     mode: Optional[str] = None, search: Optional[str] = None, limit: int = 200,
-                    test_id: Optional[int] = None):
+                    test_id: Optional[int] = None, subject: Optional[str] = None):
     query = 'SELECT * FROM generated_questions WHERE 1=1'
     values: list = []
-    for field, value in (('school', school), ('grade', grade), ('exam', exam), ('mode', mode), ('test_id', test_id)):
+    for field, value in (('school', school), ('grade', grade), ('exam', exam), ('subject', subject), ('mode', mode), ('test_id', test_id)):
         if value is not None and value != '':
             query += f' AND {field} = ?'
             values.append(value)
@@ -3120,6 +3131,7 @@ def update_question_favorite(question_id: int, payload: FavoriteUpdate):
 # ==================================================================================
 
 class GeneratedTestCreate(BaseModel):
+    subject: str = '영어'
     school: str
     grade: str
     source_material: str
@@ -3154,7 +3166,7 @@ def _derive_external_id(school: str, grade: str, source_material: str, source_pa
 
 def _upsert_source_material(conn, school: str, grade: str, title: str, publisher: str = '',
                             lesson: str = '', material_type: str = '',
-                            school_print_material_id: Optional[int] = None) -> int:
+                            school_print_material_id: Optional[int] = None, subject: str = '영어') -> int:
     """(school, grade, title) unique 기준 upsert. 이미 있으면 그 id를 재사용하고 빈 필드만 채운다 —
     같은 '학습자료'가 시험마다 중복 생성되지 않게 한다(요구사항 7: 관계 유지)."""
     school, grade, title = school.strip(), grade.strip(), title.strip()
@@ -3163,16 +3175,16 @@ def _upsert_source_material(conn, school: str, grade: str, title: str, publisher
     if school_print_material_id is None:
         needle = f"%{title.split(':')[0].split('(')[0].strip()[:20]}%"
         linked = conn.execute(
-            "SELECT id FROM exam_material_sets WHERE core_type='school_print' AND school=? AND grade=? "
+            "SELECT id FROM exam_material_sets WHERE core_type='school_print' AND subject=? AND school=? AND grade=? "
             "AND (title LIKE ? OR ? LIKE '%' || title || '%') ORDER BY id DESC LIMIT 1",
-            (school, grade, needle, title),
+            (subject, school, grade, needle, title),
         ).fetchone()
         if linked:
             school_print_material_id = linked['id']
     row = conn.execute(
         'SELECT id, publisher, lesson, material_type, school_print_material_id FROM source_materials '
-        'WHERE school=? AND grade=? AND title=?',
-        (school, grade, title),
+        'WHERE subject=? AND school=? AND grade=? AND title=?',
+        (subject, school, grade, title),
     ).fetchone()
     if row:
         updates, params = [], []
@@ -3188,9 +3200,9 @@ def _upsert_source_material(conn, school: str, grade: str, title: str, publisher
             conn.execute(f"UPDATE source_materials SET {', '.join(updates)} WHERE id=?", params)
         return row['id']
     cursor = conn.execute(
-        'INSERT INTO source_materials (school, grade, title, publisher, lesson, material_type, '
-        'school_print_material_id, created_at) VALUES (?,?,?,?,?,?,?,?)',
-        (school, grade, title, publisher.strip(), lesson.strip(), material_type.strip(),
+        'INSERT INTO source_materials (subject, school, grade, title, publisher, lesson, material_type, '
+        'school_print_material_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        (subject, school, grade, title, publisher.strip(), lesson.strip(), material_type.strip(),
          school_print_material_id, datetime.now().isoformat()),
     )
     return cursor.lastrowid
@@ -3228,8 +3240,8 @@ def create_generated_test(payload: GeneratedTestCreate) -> dict:
         with get_db() as conn:
             existing = conn.execute(
                 'SELECT t.*, sm.title source_material_title FROM generated_tests t '
-                'JOIN source_materials sm ON sm.id = t.source_material_id WHERE t.external_id=?',
-                (external_id,),
+                'JOIN source_materials sm ON sm.id = t.source_material_id WHERE t.external_id=? AND t.subject=?',
+                (external_id, payload.subject),
             ).fetchone()
             if existing:
                 return {
@@ -3239,19 +3251,19 @@ def create_generated_test(payload: GeneratedTestCreate) -> dict:
                     'external_id': external_id,
                 }
             source_material_id = _upsert_source_material(
-                conn, school, grade, source_material, payload.publisher, payload.lesson, payload.material_type)
-            twin = _match_digital_twin(conn, school, grade, payload.exam or '전체')
+                conn, school, grade, source_material, payload.publisher, payload.lesson, payload.material_type, subject=payload.subject)
+            twin = _match_digital_twin(conn, school, grade, payload.exam or '전체', subject=payload.subject)
             twin_id = twin.get('id') if twin else None
             twin_label = payload.digital_twin.strip() or (pl._twin_name(twin) if twin else '')
             now = datetime.now().isoformat()
             group_id = f'gtest_{uuid.uuid4().hex}'
             cursor = conn.execute(
                 '''INSERT INTO generated_tests
-                (external_id, source_material_id, source_page, school, grade, year, semester, exam,
+                (subject, external_id, source_material_id, source_page, school, grade, year, semester, exam,
                  test_type, title, twin_id, twin_label, twin_pattern, difficulty, target_vocabulary,
                  target_grammar, target_passage, generation_source, question_count, raw_request_json, created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                (external_id, source_material_id, payload.source_page.strip(), school, grade, payload.year,
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (payload.subject, external_id, source_material_id, payload.source_page.strip(), school, grade, payload.year,
                  payload.semester.strip(), payload.exam or '전체', test_type, title, twin_id, twin_label,
                  payload.twin_pattern.strip(), payload.difficulty.strip(),
                  json.dumps(payload.target_vocabulary, ensure_ascii=False),
@@ -3262,7 +3274,7 @@ def create_generated_test(payload: GeneratedTestCreate) -> dict:
             test_id = cursor.lastrowid
             twin_like = {'id': twin_id, 'school': school, 'grade': grade, 'exam': payload.exam or '전체'}
             saved = _save_generated(conn, twin_like, payload.generation_source or 'mcp',
-                                    validated['questions'], title, group_id, test_id=test_id)
+                                    validated['questions'], title, group_id, test_id=test_id, subject=payload.subject)
             conn.execute('UPDATE generated_tests SET question_count=? WHERE id=?', (len(saved), test_id))
     except HTTPException:
         raise
@@ -3338,13 +3350,13 @@ def list_generated_tests_for_material(material_id: int):
 # read-only이며 이 섹션의 함수들은 아무 것도 쓰지 않는다.
 # ==================================================================================
 
-def _match_digital_twin(conn, school: str, grade: str, exam: str) -> Optional[dict]:
+def _match_digital_twin(conn, school: str, grade: str, exam: str, subject: str = '영어') -> Optional[dict]:
     """NaesinWikiV1.tsx FINAL Workspace가 쓰는 것과 같은 우선순위: school+grade가 정확히 같고,
     exam이 정확히 같은 Twin을 우선하되 없으면 '전체' Twin으로 대체한다."""
     row = conn.execute(
-        "SELECT * FROM digital_twin_profiles WHERE is_active=1 AND school=? AND grade=? AND (exam=? OR exam='전체') "
+        "SELECT * FROM digital_twin_profiles WHERE subject=? AND is_active=1 AND school=? AND grade=? AND (exam=? OR exam='전체') "
         "ORDER BY CASE WHEN exam=? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1",
-        (school, grade, exam, exam),
+        (subject, school, grade, exam, exam),
     ).fetchone()
     if not row:
         return None
@@ -3352,16 +3364,16 @@ def _match_digital_twin(conn, school: str, grade: str, exam: str) -> Optional[di
     return {**twin, 'type': 'digital_twin', 'source': 'digital_twin_profiles', 'title': twin.get('description') or twin.get('dna') or 'Digital Twin'}
 
 
-def _material_context_items(conn, core_type: str, school: str, grade: str, year: int, semester: str, exam: str) -> list:
+def _material_context_items(conn, core_type: str, school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> list:
     """exam_material_sets를 list_exam_materials와 같은 Context 조건으로 조회하되, 목록 화면과
     달리 AI가 실제로 읽을 수 있도록 html_text/json_text 원문까지 그대로 포함한다."""
     rows = conn.execute(
         '''SELECT m.id, m.core_type, m.material_type, m.school, m.grade, m.year, m.semester, m.exam, m.student_id,
             s.name student_name, m.title, m.original_name, m.html_text, m.json_text, m.uploaded_by, m.created_at
             FROM exam_material_sets m LEFT JOIN students s ON s.id = m.student_id
-            WHERE m.core_type=? AND m.school=? AND m.grade=? AND m.year=? AND m.semester=? AND m.exam=?
+            WHERE m.core_type=? AND m.school=? AND m.grade=? AND m.year=? AND m.semester=? AND m.exam=? AND m.subject=?
             ORDER BY m.id DESC''',
-        (core_type, school, grade, year, semester, exam),
+        (core_type, school, grade, year, semester, exam, subject),
     ).fetchall()
     default_title = '학교 프린트' if core_type == 'school_print' else '학생 오답'
     items = []
@@ -3431,14 +3443,14 @@ def _apply_context_body_budget(*item_lists) -> dict:
     }
 
 
-def _past_exam_context_items(conn, school: str, grade: str, semester: str, exam: str) -> list:
+def _past_exam_context_items(conn, school: str, grade: str, semester: str, exam: str, subject: str = '영어') -> list:
     rows = conn.execute(
         '''SELECT m.id, m.core_type, m.material_type, m.school, m.grade, m.year, m.semester, m.exam,
                   m.title, m.original_name, m.body_text, m.body_format, m.uploaded_by, m.created_at
            FROM exam_material_sets m
-           WHERE m.material_type='PAST_EXAM' AND m.school=? AND m.grade=? AND m.semester=? AND m.exam=?
+           WHERE m.material_type='PAST_EXAM' AND m.school=? AND m.grade=? AND m.semester=? AND m.exam=? AND m.subject=?
            ORDER BY m.year DESC, m.id DESC''',
-        (school, grade, semester, exam),
+        (school, grade, semester, exam, subject),
     ).fetchall()
     return [{
         'id': row['id'], 'type': 'past_exam', 'material_type': 'PAST_EXAM',
@@ -3456,28 +3468,28 @@ def _past_exam_context_items(conn, school: str, grade: str, semester: str, exam:
     } for row in rows]
 
 
-def _ai_work_log_context_items(conn, school: str, grade: str, semester: str, exam: str) -> list:
+def _ai_work_log_context_items(conn, school: str, grade: str, semester: str, exam: str, subject: str = '영어') -> list:
     """AI 작업기록(Claude/ChatGPT 등의 작업 로그)을 Context 항목으로 담는다. PAST_EXAM과 같은
     (학교/학년/학기/시험) 조건으로 조회하고 연도별로 누적하며, 본문(body_text)을 그대로 전달해
     다음 세션에서 MCP가 이어서 읽을 수 있게 한다."""
-    return _text_material_context_items(conn, 'AI_WORK_LOG', 'ai_work_log', 'AI 작업기록', school, grade, semester, exam)
+    return _text_material_context_items(conn, 'AI_WORK_LOG', 'ai_work_log', 'AI 작업기록', school, grade, semester, exam, subject)
 
 
-def _exam_analysis_context_items(conn, school: str, grade: str, semester: str, exam: str) -> list:
+def _exam_analysis_context_items(conn, school: str, grade: str, semester: str, exam: str, subject: str = '영어') -> list:
     """기출 분석(중간·기말 기출의 출제 경향·문항별 분석)을 Context 항목으로 담는다. 조회 조건과 본문 전달
     방식은 AI 작업기록과 같다. PDF·HWPX·DOCX는 본문 없이 original_api_path만 노출한다."""
-    return _text_material_context_items(conn, 'EXAM_ANALYSIS', 'exam_analysis', '기출 분석', school, grade, semester, exam)
+    return _text_material_context_items(conn, 'EXAM_ANALYSIS', 'exam_analysis', '기출 분석', school, grade, semester, exam, subject)
 
 
 def _text_material_context_items(conn, material_type: str, item_type: str, fallback_title: str,
-                                 school: str, grade: str, semester: str, exam: str) -> list:
+                                 school: str, grade: str, semester: str, exam: str, subject: str = '영어') -> list:
     rows = conn.execute(
         '''SELECT m.id, m.school, m.grade, m.year, m.semester, m.exam, m.title, m.original_name,
                   m.body_text, m.body_format, m.uploaded_by, m.created_at
            FROM exam_material_sets m
-           WHERE m.material_type=? AND m.school=? AND m.grade=? AND m.semester=? AND m.exam=?
+           WHERE m.material_type=? AND m.school=? AND m.grade=? AND m.semester=? AND m.exam=? AND m.subject=?
            ORDER BY m.year DESC, m.id DESC''',
-        (material_type, school, grade, semester, exam),
+        (material_type, school, grade, semester, exam, subject),
     ).fetchall()
     return [{
         'id': row['id'], 'type': item_type, 'material_type': material_type,
@@ -3495,12 +3507,12 @@ def _text_material_context_items(conn, material_type: str, item_type: str, fallb
     } for row in rows]
 
 
-def _final_deliverable_context_items(conn, kind: str, school: str, grade: str, year: int, semester: str, exam: str) -> list:
+def _final_deliverable_context_items(conn, kind: str, school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> list:
     rows = conn.execute(
         '''SELECT id, kind, title, original_name, html_text, json_text, created_at
-           FROM final_deliverables WHERE kind=? AND school=? AND grade=? AND year=? AND semester=? AND exam=?
+           FROM final_deliverables WHERE kind=? AND school=? AND grade=? AND year=? AND semester=? AND exam=? AND subject=?
            ORDER BY id DESC''',
-        (kind, school, grade, year, semester, exam),
+        (kind, school, grade, year, semester, exam, subject),
     ).fetchall()
     items = []
     for row in rows:
@@ -3537,22 +3549,22 @@ def _final_original_html_body(conn, deliverable_id: int, original_name: str) -> 
     return body[:_CONTEXT_BODY_MAX_CHARS] or None
 
 
-def _question_context_items(school: str, grade: str, exam: str) -> list:
-    rows = list_questions(school=school, grade=grade, exam=exam, limit=200)
+def _question_context_items(school: str, grade: str, exam: str, subject: str = '영어') -> list:
+    rows = list_questions(school=school, grade=grade, exam=exam, limit=200, subject=subject)
     return [{
         **row, 'type': 'generated_question', 'source': 'generated_questions',
         'title': f"{row.get('question_type') or '문항'} · {(row.get('stem') or '')[:60]}",
     } for row in rows]
 
 
-def _generated_test_context_items(conn, school: str, grade: str, exam: str) -> list:
+def _generated_test_context_items(conn, school: str, grade: str, exam: str, subject: str = '영어') -> list:
     """Generated Question Store에 저장된 생성 시험을 Context 항목으로 담는다(추적성). exam이 '전체'가
     아니면 그 시험과 '전체' 저장분을 함께 본다 — 기존 Twin 매칭 우선순위와 같은 관대함을 따른다."""
     rows = conn.execute(
         'SELECT t.*, sm.title source_material_title FROM generated_tests t '
         'JOIN source_materials sm ON sm.id = t.source_material_id '
-        "WHERE t.school=? AND t.grade=? AND (t.exam=? OR t.exam='전체' OR ?='전체') ORDER BY t.id DESC",
-        (school, grade, exam, exam),
+        "WHERE t.subject=? AND t.school=? AND t.grade=? AND (t.exam=? OR t.exam='전체' OR ?='전체') ORDER BY t.id DESC",
+        (subject, school, grade, exam, exam),
     ).fetchall()
     items = []
     for row in rows:
@@ -3568,11 +3580,11 @@ def _generated_test_context_items(conn, school: str, grade: str, exam: str) -> l
     return items
 
 
-def _insight_context_items(school: str, grade: str, year: int, semester: str, exam: str, after: str = '') -> list:
+def _insight_context_items(school: str, grade: str, year: int, semester: str, exam: str, after: str = '', subject: str = '영어') -> list:
     """수업 인사이트를 Context 항목 형태(id/type/title/created_at/source)로 변환한다.
     after가 주어지면 그 시각 이후 기록만 남긴다(직보의 post_final_insights용).
     학교 선생님 힌트를 박원장 인사이트보다 먼저 보여주는 기존 화면 우선순위(sortedInsights)를 그대로 따른다."""
-    rows = list_educator_insights(200, school, grade, year, semester, exam)
+    rows = list_educator_insights(200, school, grade, year, semester, exam, subject)
     items = [{
         'id': row['id'], 'type': 'educator_insight', 'title': None, 'content': row['content'],
         'created_at': row['created_at'], 'source': row['source'],
@@ -3582,21 +3594,21 @@ def _insight_context_items(school: str, grade: str, year: int, semester: str, ex
 
 
 @app.get('/api/workspaces/final/context')
-def get_final_workspace_context(school: str, grade: str, year: int, semester: str, exam: str):
+def get_final_workspace_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
     with get_db() as conn:
-        digital_twin = _match_digital_twin(conn, school, grade, exam)
-        school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam)
+        digital_twin = _match_digital_twin(conn, school, grade, exam, subject=subject)
+        school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam, subject=subject)
         school_prints = [item for item in school_prints if item['material_type'] not in ('PAST_EXAM', 'AI_WORK_LOG', 'EXAM_ANALYSIS')]
-        past_exams = _past_exam_context_items(conn, school, grade, semester, exam)
-        exam_analyses = _exam_analysis_context_items(conn, school, grade, semester, exam)
-        ai_work_logs = _ai_work_log_context_items(conn, school, grade, semester, exam)
-        student_errors = _material_context_items(conn, 'student_wrong_note', school, grade, year, semester, exam)
-        final_deliverables = _final_deliverable_context_items(conn, 'final', school, grade, year, semester, exam)
-        generated_tests = _generated_test_context_items(conn, school, grade, exam)
-    weekly_exam_finals = weekly_exam.final_context_items(school, grade, year, semester, exam)
+        past_exams = _past_exam_context_items(conn, school, grade, semester, exam, subject=subject)
+        exam_analyses = _exam_analysis_context_items(conn, school, grade, semester, exam, subject=subject)
+        ai_work_logs = _ai_work_log_context_items(conn, school, grade, semester, exam, subject=subject)
+        student_errors = _material_context_items(conn, 'student_wrong_note', school, grade, year, semester, exam, subject=subject)
+        final_deliverables = _final_deliverable_context_items(conn, 'final', school, grade, year, semester, exam, subject=subject)
+        generated_tests = _generated_test_context_items(conn, school, grade, exam, subject=subject)
+    weekly_exam_finals = weekly_exam.final_context_items(school, grade, year, semester, exam, subject=subject)
     context_budget = _apply_context_body_budget(past_exams, exam_analyses, ai_work_logs)
     return {
-        'exam_context': {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam},
+        'exam_context': {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam, 'subject': subject},
         'digital_twin': digital_twin,
         'past_exams': past_exams,
         'exam_analyses': exam_analyses,
@@ -3604,8 +3616,8 @@ def get_final_workspace_context(school: str, grade: str, year: int, semester: st
         'context_budget': context_budget,
         'school_prints': school_prints,
         'student_errors': student_errors,
-        'class_insights': _insight_context_items(school, grade, year, semester, exam),
-        'generated_questions': _question_context_items(school, grade, exam),
+        'class_insights': _insight_context_items(school, grade, year, semester, exam, subject=subject),
+        'generated_questions': _question_context_items(school, grade, exam, subject=subject),
         'generated_tests': generated_tests,
         'final_deliverables': final_deliverables,
         'weekly_exam_finals': weekly_exam_finals,
@@ -3613,21 +3625,21 @@ def get_final_workspace_context(school: str, grade: str, year: int, semester: st
 
 
 @app.get('/api/workspaces/jikbo/context')
-def get_jikbo_workspace_context(school: str, grade: str, year: int, semester: str, exam: str):
+def get_jikbo_workspace_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
     """직보는 학교 프린트(학습지 원본)를 근거로 만든다(2026-11 변경 — FINAL이 없어도 동작).
     학교 프린트 원본 → FINAL 완성본(있으면) → FINAL 이후 수업 인사이트 → 학생 반복 오답을 담는다.
     제작 문제/Digital Twin 전체는 담지 않는다. ready는 학교 프린트나 FINAL 중 하나라도 있으면 True."""
     with get_db() as conn:
-        school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam)
+        school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam, subject=subject)
         school_prints = [item for item in school_prints if item['material_type'] not in ('PAST_EXAM', 'AI_WORK_LOG', 'EXAM_ANALYSIS')]
-        final_items = _final_deliverable_context_items(conn, 'final', school, grade, year, semester, exam)
+        final_items = _final_deliverable_context_items(conn, 'final', school, grade, year, semester, exam, subject=subject)
         latest_final = final_items[0] if final_items else None
-        student_weaknesses = _material_context_items(conn, 'student_wrong_note', school, grade, year, semester, exam)
-        jikbo_deliverables = _final_deliverable_context_items(conn, 'jikbo', school, grade, year, semester, exam)
+        student_weaknesses = _material_context_items(conn, 'student_wrong_note', school, grade, year, semester, exam, subject=subject)
+        jikbo_deliverables = _final_deliverable_context_items(conn, 'jikbo', school, grade, year, semester, exam, subject=subject)
     ready = bool(school_prints) or latest_final is not None
-    post_final_insights = _insight_context_items(school, grade, year, semester, exam, after=latest_final['created_at']) if latest_final else []
+    post_final_insights = _insight_context_items(school, grade, year, semester, exam, subject=subject, after=latest_final['created_at']) if latest_final else []
     return {
-        'exam_context': {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam},
+        'exam_context': {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam, 'subject': subject},
         'ready': ready,
         'school_prints': school_prints,
         'latest_final': latest_final,

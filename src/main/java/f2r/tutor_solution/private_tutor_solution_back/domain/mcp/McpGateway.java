@@ -761,11 +761,13 @@ public class McpGateway {
             + " 관리자 요청에서 「학원 PC에 맡겨줘」면 ACADEMY_PC(집 노트북은 HOME_LAPTOP) — 그 기기가 먼저, waitMinutes(기본 30) 안에 안 가져가면 다른 기기"
             + "(ANY면 바로 아무 기기). 다른 세션 3회 검수 후 원장님께 알리고 내신 Wiki에 저장됩니다."
             + " publishDigital=true는 원장님이 디지털 모의고사 탑재까지 지시했을 때만."
-            + " 제작 공장: track(NAESIN 내신 영어·CSAT 수능·IBT·SAT·TOEIC·KOREAN 국어·MATH 수학·SOCIAL 사회·SCIENCE 과학)을 주면"
+            + " 제작 공장: track(NAESIN 내신 영어·CSAT 수능·IBT·SAT·TOEIC·KOREAN 국어·MATH 수학·SOCIAL 사회·SCIENCE 과학·OTHER 기타 과목(직접 입력))을 주면"
+            + " OTHER에는 subject에 과목 이름을 입력합니다(한국사·물리학Ⅰ·정보·일본어 등)."
             + " ranges(시험 범위 쪽수 구간 여러 개, 예 [\"12~45\",\"72~83\",\"92~115\"])·pastExamRef(기출 자료 위치)·scopeRef(시험범위 자료 위치)·"
             + "itemLabels(PAST_ELEMENT 기출 평가 요소 기반·SCOPE_LINKED 시험 범위 연계·CONCEPT 개념 연습)를 함께 담습니다."
             + " 수능·공인시험(CSAT·IBT·SAT·TOEIC)은 school·grade·year 없이 맡길 수 있습니다. 기출에서는 평가 요소·사고 과정·오개념만 읽고"
             + " 지문·보기·선지·해설은 새로 씁니다(다른 회사 지문·문항·그림은 싣지 않음)."
+            + " requesterType은 원장 ACADEMY(기본), 학생 STUDENT, 학부모 PARENT. 원장은 HWPX·PDF, 학생과 학부모는 문제지 PDF·정답 해설 PDF·휴대폰 HTML을 받습니다."
             + " deliverTo(선택): 완성 파일 링크를 받을 이메일 — 사용자가 말한 주소만, 없으면 계정 이메일로 갑니다."
             + " 완성되면 f2r_pc_task_list(includeDone=true)의 result.downloads로 폰에서 바로 내려받을 수 있습니다.",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("type", string()), Map.entry("school", string()),
@@ -774,10 +776,10 @@ public class McpGateway {
             Map.entry("modelFrom", Map.of("type", "object", "properties", Map.of("school", string(), "grade", string(),
                 "year", integer(2000, 2100), "semester", string(), "exam", string()))),
             Map.entry("preferredWorker", string()), Map.entry("waitMinutes", integer(0, 1440)),
-            Map.entry("publishDigital", Map.of("type", "boolean")), Map.entry("track", string()),
+            Map.entry("publishDigital", Map.of("type", "boolean")), Map.entry("track", string()), Map.entry("subject", string()),
             Map.entry("ranges", Map.of("type", "array", "items", string())), Map.entry("pastExamRef", string()),
             Map.entry("scopeRef", string()), Map.entry("itemLabels", Map.of("type", "array", "items", string())),
-            Map.entry("deliverTo", string())),
+            Map.entry("deliverTo", string()), Map.entry("requesterType", Map.of("type", "string", "enum", List.of("ACADEMY", "STUDENT", "PARENT")))),
         List.of("requestId", "type")));
     out.add(writeTool("f2r_lecture_usage_record",
         "F2R 관리자 작업자 전용. 렌더 완료 뒤 작업 UUID와 실제 영상 길이(초)로 사용량을 기록합니다."

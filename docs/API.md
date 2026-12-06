@@ -5756,7 +5756,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - **채점 정답 근거 (2026-11-19)**: `f2r_naesin_answer_key {examCode?, query?}` (읽기) → examCode 없으면 공개(PUBLISHED)된 디지털 내신(`tp_exams.kind=NAESIN`) 시험 목록(query로 제목 거르기, 문항 수), 있으면 문항별 `{no, answer(①~⑤, 복수는 "②,④"), points, explanation(600자까지)}`. 정답지 사진이 없을 때 순서: 내신 문제 → 이 도구 + 내신 Wiki `get_final_context`(generated_tests·final_deliverables·weekly_exam_finals) / 내신이 아닌 문제 → 사용자에게 정답지 사진을 문제지와 함께 요청 / 사용자가 문제지만으로 하라고 하면 직접 풀고 불확실한 문항은 「확인 필요」, 피드백에 "정답지 없이 Claude가 직접 풀어 채점함".
 - **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → **3곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
   - `f2r_pc_task_request {requestId, type(WORKSHEET·EXPECTED·JIKBO·WEEKLY·OTHER), school, grade(「중2」·「2」·「중학교 2학년」은 내신 Wiki 키 「2학년」으로 맞춤), year, semester?, exam?, count?(1~200), instructions?, modelFrom?{school,grade,year,semester,exam}, preferredWorker?(CLOUD 기본 — 2026-11-19 사용자 지시로 클라우드 바로 처리·ACADEMY_PC·HOME_LAPTOP·ANY), waitMinutes?(0~1440, 기본 30), publishDigital?(기본 false), track?, ranges?[], pastExamRef?, scopeRef?, itemLabels?[], deliverTo?(완성 링크를 받을 이메일, 2026-12-01)}` (쓰기) → `queued`. 같은 requestId는 같은 작업. deliverTo는 형식 검사 후 plan에 저장하고 화면·목록에는 가려서(ab***@도메인) 보인다.
-    - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 9종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
+    - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 10종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학·`OTHER` 기타 과목)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
     - `coord_jobs.source`: Claude 대화로 맡기면 `MCP`, 제작 현황판 화면에서 올리면 `WEB`.
   - `f2r_pc_task_list {worker?, includeDone?}` (읽기) → `open`(대기·처리 중, 오래된 순, `exam`·처리 중이면 `reviewsPassed`/`reviewsRequired`), worker를 주면 `claimable`.
   - `f2r_pc_task_claim {jobId, worker(ACADEMY_PC·HOME_LAPTOP·CLOUD), session?}` (쓰기) → `running` + `makerSession` + `workInstructions`. preferredWorker가 아닌 기기는 맡긴 뒤 waitMinutes가 지나야 가져갈 수 있다(아니면 `{error: "… N분 뒤부터 …"}`).
@@ -5989,6 +5989,14 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+
+### 학교 시험 제작의 과목
+
+`f2r_pc_task_request`와 제작 요청 화면은 학교 시험에서 `track=OTHER`와 한 줄의 `subject`(1~80자)를 받는다. 예를 들어 물리학Ⅰ을 직접 입력하면 내신 Wiki에서도 그 이름으로 기출·시험 범위·완성본을 구분한다. 작업 종류인 `type=OTHER`는 별도의 값이다.
+
+내신 Wiki의 FINAL·직보 Context 조회, 자료 등록·목록, 완성본 저장, 생성 시험 저장 및 주간 시험 등록은 선택 인자 `subject`를 사용한다. 생략하면 영어다. 확인 토큰은 해당 과목의 요청에서만 유효하다.
+
+`f2r_pc_task_request.requesterType`은 결과물을 받을 사람에 따라 ACADEMY(원장·기본값), STUDENT, PARENT를 받는다. 기존 요청 권한을 그대로 검사한다. 원장용은 HWPX·PDF, 학생·학부모용은 문제지 PDF·정답 해설 PDF·휴대폰 HTML이다. 완료 응답의 `result.formats`와 다운로드 안내에 형식을 표시한다.
 
 ### 코디 첫 세팅
 
