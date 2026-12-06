@@ -326,7 +326,7 @@ def _source_refs(context: dict, requested_ids: list[int]) -> dict:
 def _snapshot(payload: WeeklyExamReviewRequest) -> tuple[str, str]:
     if _context_reader is None:
         raise RuntimeError('weekly exam context reader is not configured')
-    current = _context_reader(payload.school, payload.grade, payload.year, payload.semester, payload.examType, subject=payload.subject)
+    current = _context_reader(payload.school, payload.grade, payload.year, payload.semester, payload.examType, payload.subject)
     refs = _source_refs(current, payload.sourceMaterialIds)
     twin = current.get('digital_twin') or {}
     snapshot = {
@@ -746,7 +746,7 @@ def replace_artifacts(exam_id: int, payload: WeeklyExamArtifactsUpdate,
             if _context_reader is None:
                 raise RuntimeError('weekly exam context reader is not configured')
             current = _context_reader(row['school'], row['grade'], row['year'],
-                                      row['semester'], row['exam'], subject=row['subject'])
+                                      row['semester'], row['exam'], row['subject'])
             refs = [item['id'] for item in
                     _source_refs(current, payload.sourceMaterialIds)['requested']]
         now, who = datetime.now().isoformat(), actor or _actor()

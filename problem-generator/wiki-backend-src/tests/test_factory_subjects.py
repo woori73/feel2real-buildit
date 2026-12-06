@@ -14,6 +14,7 @@ import mcp_server
 class FactorySubjectTest(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {mcp_server.MCP_API_KEY_ENV: "unit-test-only"}))
+        self.enterContext(patch.object(main.weekly_exam, "_get_db", main.get_db))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         previous = main.DB_PATH
