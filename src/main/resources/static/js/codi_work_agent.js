@@ -284,7 +284,7 @@
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || composing || event.keyCode === 229 || performance.now() - compositionEnded < 45) return;
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    event.preventDefault(); void send(input.value.trim());
+    event.preventDefault(); $('codiWorkForm').requestSubmit();
   });
   window.addEventListener('pagehide', clear);
   window.visualViewport?.addEventListener('resize', controls);
