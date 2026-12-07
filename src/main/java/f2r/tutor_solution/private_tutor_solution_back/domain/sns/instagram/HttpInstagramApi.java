@@ -106,6 +106,75 @@ public class HttpInstagramApi implements InstagramApi {
     return req(n, "id");
   }
 
+  @Override
+  public String authorizeUrl(String state, String redirectUri, String scopes) {
+    return meta.getAuthorizeUrl() + "?" + form(ordered(
+        "client_id", meta.getAppId(),
+        "redirect_uri", redirectUri,
+        "response_type", "code",
+        "scope", scopes,
+        "state", state));
+  }
+
+  @Override
+  public TokenResult exchangeCode(String code, String redirectUri) {
+    JsonNode n = post(meta.getTokenUrl(), ordered(
+        "client_id", meta.getAppId(),
+        "client_secret", meta.getAppSecret(),
+        "grant_type", "authorization_code",
+        "redirect_uri", redirectUri,
+        "code", code), "인증 코드 교환");
+    if (n.has("data") && n.get("data").isArray() && n.get("data").size() > 0) n = n.get("data").get(0);
+    return new TokenResult(req(n, "access_token"), n.path("user_id").asText(null), n.path("expires_in").asLong(3600));
+  }
+
+  @Override
+  public String createReelsContainer(String igUserId, String token, String videoUrl, String caption) {
+    JsonNode n = post(versioned("/" + igUserId + "/media"), ordered(
+        "media_type", "REELS",
+        "video_url", videoUrl,
+        "caption", caption,
+        "share_to_feed", "true",
+        "access_token", token), "릴스 준비");
+    return req(n, "id");
+  }
+
+  @Override
+  public MediaStats mediaStats(String mediaId, String token) {
+    JsonNode m = get(versioned("/" + mediaId) + "?" + form(ordered(
+        "fields", "like_count,comments_count,permalink", "access_token", token)), "게시물 조회");
+    long views = 0;
+    try {
+      JsonNode ins = get(versioned("/" + mediaId + "/insights") + "?" + form(ordered(
+          "metric", "views", "access_token", token)), "조회수 조회");
+      views = ins.path("data").path(0).path("values").path(0).path("value").asLong(0);
+    } catch (InstagramApiException e) {
+      // 조회수 지표는 계정 종류·게시 직후에 없을 수 있다 — 좋아요·댓글만 보고한다.
+    }
+    return new MediaStats(views, m.path("like_count").asLong(0), m.path("comments_count").asLong(0),
+        m.path("permalink").asText(null));
+  }
+
+  @Override
+  public java.util.List<Comment> comments(String mediaId, String token, int max) {
+    JsonNode n = get(versioned("/" + mediaId + "/comments") + "?" + form(ordered(
+        "fields", "id,text,replies.limit(1){id}", "limit", String.valueOf(Math.max(1, Math.min(max, 50))),
+        "access_token", token)), "댓글 조회");
+    java.util.List<Comment> out = new java.util.ArrayList<>();
+    for (JsonNode c : n.path("data")) {
+      if (c.path("replies").path("data").size() > 0) continue; // 이미 답한 댓글은 건너뜀
+      out.add(new Comment(c.path("id").asText(), c.path("text").asText("")));
+    }
+    return out;
+  }
+
+  @Override
+  public String replyToComment(String commentId, String token, String message) {
+    JsonNode n = post(versioned("/" + commentId + "/replies"), ordered(
+        "message", message, "access_token", token), "답글 게시");
+    return req(n, "id");
+  }
+
   private String versioned(String path) {
     return meta.getGraphBaseUrl() + "/" + meta.getGraphVersion() + path;
   }

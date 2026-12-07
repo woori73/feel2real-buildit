@@ -53,7 +53,7 @@ public class FactoryFiles {
     public String path() { return DOWNLOAD_PATH + fileId; }
     public String url() { return "https://feel2real.co.kr" + path(); }
   }
-  record Download(String filename, String contentType, long size, InputStream stream) {}
+  public record Download(String filename, String contentType, long size, InputStream stream) {}
 
   public static Upload prepare(String jobId, String claimHash, String original, String label) {
     return prepare(CoordPcTaskService.KIND, jobId, claimHash, original, label);

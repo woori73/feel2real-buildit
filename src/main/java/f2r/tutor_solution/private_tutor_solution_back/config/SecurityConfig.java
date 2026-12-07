@@ -390,6 +390,8 @@ public class SecurityConfig {
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
+            // 인스타 서버가 릴스 video_url로 가져가는 코디 채널 영상 — 추측 불가 토큰 주소, 발행 중 게시물만, GET만.
+            .requestMatchers(HttpMethod.GET, "/api/codi/channel/media/**").permitAll()
             .requestMatchers("/designcraft", "/designcraft/**").hasAnyRole("TUTOR", "ADMIN")
 
             // ── 학원 LMS SSR 화면 ──────────────────────────────────────────
