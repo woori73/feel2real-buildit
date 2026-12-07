@@ -7,6 +7,10 @@ schema = 'feel2real_codi_staging'
 query = """SELECT DATABASE();
 SELECT version, script, success FROM flyway_schema_history
 WHERE version IN ('1170','1171','1172','1179','1180') ORDER BY installed_rank;"""
+import shutil
+if not shutil.which('mysql'):
+    print('mysql client unavailable', flush=True)
+    sys.exit(1)
 result = subprocess.run(
     ['mysql', '--no-defaults', '--protocol=TCP', '--connect-timeout=5',
      '--host', os.environ['CODI_DB_HOST'], '--port', os.environ.get('CODI_DB_PORT','3306'),
@@ -15,5 +19,6 @@ result = subprocess.run(
 if result.returncode:
     import re
     code = re.search(r'ERROR (\d+)', result.stderr)
-    sys.exit('Staging history inspection failed: MySQL ' + (code[1] if code else 'client unavailable'))
+    print('Staging history inspection failed: MySQL ' + (code[1] if code else 'client unavailable'), flush=True)
+    sys.exit(1)
 print(result.stdout.strip())
