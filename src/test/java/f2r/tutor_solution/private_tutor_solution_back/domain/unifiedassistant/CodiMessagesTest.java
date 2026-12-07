@@ -84,6 +84,14 @@ class CodiMessagesTest {
     }
   }
 
+  @Test
+  void givenModelEchoesStatusFromHistory_whenRenderingFallback_thenNoticeAppearsOnce() {
+    String notice = CodiMessages.TOOL_OUTAGE;
+    assertThat(CodiMessages.withOutageNotice(notice + "\n\n첫 문단\n\n둘째 문단"))
+        .isEqualTo(notice + "\n\n첫 문단\n\n둘째 문단");
+    assertThat(CodiMessages.withOutageNotice(notice)).isEqualTo(notice);
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);

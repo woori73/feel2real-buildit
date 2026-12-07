@@ -122,8 +122,14 @@ class CodiMessages implements AutoCloseable {
               .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
           .build();
       var reply = receive(fallback, null);
-      return new Reply(TOOL_OUTAGE + "\n\n" + reply.text(), reply.model());
+      return new Reply(withOutageNotice(reply.text()), reply.model());
     }
+  }
+
+  static String withOutageNotice(String answer) {
+    var body = answer.lines().filter(line -> !TOOL_OUTAGE.equals(line.strip()))
+        .collect(java.util.stream.Collectors.joining("\n")).strip();
+    return body.isEmpty() ? TOOL_OUTAGE : TOOL_OUTAGE + "\n\n" + body;
   }
 
   private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn) {
