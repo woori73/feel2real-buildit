@@ -276,10 +276,10 @@ public class McpOAuth {
         scope = q.getOrDefault("scope", "");
     var c = db.queryForList("SELECT * FROM mcp_clients WHERE id=?", client);
     if (c.isEmpty()
-        || !allowedRedirect(redirect)
-        || !json.readTree((String) c.getFirst().get("redirect_uris"))
-            .valueStream()
-            .anyMatch(n -> redirect.equals(n.asText()))) throw error(400, "invalid_redirect_uri");
+        || !(CodiAgentConsent.CLIENT.equals(client)
+            ? (base() + CodiAgentConsent.CALLBACK).equals(redirect)
+            : allowedRedirect(redirect) && json.readTree((String) c.getFirst().get("redirect_uris"))
+                .valueStream().anyMatch(n -> redirect.equals(n.asText())))) throw error(400, "invalid_redirect_uri");
     if (!"code".equals(q.get("response_type"))
         || !"S256".equals(q.get("code_challenge_method"))
         || !q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")

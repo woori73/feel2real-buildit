@@ -856,7 +856,7 @@ public class McpGateway {
         "정부 지원 공고: 서버가 기업마당 공식 API로 월·목 07:10(KST)에 받아 규칙으로 거른 후보입니다."
             + " profile(ACADEMY=교습소·소상공인, STARTUP=AI 에듀테크 창업, ALL 기본), since(ISO 날짜, 이 날 이후 처음 본 공고, 기본 최근 7일),"
             + " includeClosed(마감 지난 공고 포함, 기본 false), limit(기본 30, 최대 100). items에 matchedProfiles·matchKeywords·dDay(마감까지 남은 일수),"
-            + " lastRun(최근 수집 시각·결과·새 건수)이 옵니다. 매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다."
+            + " lastRun(최근 수집 시각·결과·새 건수)이 옵니다. 교습소·소상공인에 맞는 공고를 우선하여 마감 순 표로 정리하고 관련 없는 공고는 뒤로 분리한다. 매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다."
             + " 모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.",
         Map.of("profile", Map.of("type", "string", "enum", List.of("ACADEMY", "STARTUP", "ALL")),
             "since", string(), "includeClosed", Map.of("type", "boolean"), "limit", integer(1, 100)),
@@ -2003,7 +2003,7 @@ public class McpGateway {
     }
   }
 
-  private JsonNode redact(JsonNode node) {
+  JsonNode redact(JsonNode node) {
     return redact(null, node);
   }
 

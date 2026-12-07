@@ -6058,3 +6058,10 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | POST `/api/dashboard/parent-notices/{id}/share` | 로그인한 소유자가 공유 버튼으로 `{"confirmed":true}`를 보내면 30일 유효한 학부모용 `shareUrl`을 발급한다. |
 | POST `/api/dashboard/parent-notices/{id}/revoke` | 소유자가 해당 공지의 읽기 링크를 모두 폐기한다. 성공 204. |
 | GET `/parent-notices/read/{token}` | 로그인 없이 학원명·제목·본문만 표시한다. 만료·폐기·알 수 없는 토큰은 404. |
+
+### 코디 에이전트 대화 (시범)
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+
+`GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine과 toolsConnected를 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. API 호출 한 번에만 쓰는 MCP bearer는 대화 DB에 보관하지 않는다.
+
+`CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.

@@ -265,10 +265,14 @@ public class CoordinatorService {
   @Transactional(readOnly = true)
   public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
     requireOnboardingOperator(p);
-    return searchStudents(allowedBusiness(p, businessId), query, "TUTOR".equals(p.role()));
+    return searchStudents(allowedBusiness(p, businessId), query, p.requiresLinkedStudent(), p.codiAcademyId()!=null);
   }
 
   Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
+    return searchStudents(bid,query,linkedOnly,false);
+  }
+
+  private Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly, boolean ownerScreen) {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
     List<StudentOverviewRow> all = attendance.studentOverview(bid);
@@ -288,7 +292,7 @@ public class CoordinatorService {
     for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("studentId", r.studentId());
-      m.put("displayName", maskName(r.name()));
+      m.put("displayName", ownerScreen ? r.name() : maskName(r.name()));
       m.put("grade", r.grade());
       var candidate = identities.candidate(bid, r.studentId(), r.name(), r.grade(), classes.get(r.studentId()));
       m.put("classes", candidate.classes());

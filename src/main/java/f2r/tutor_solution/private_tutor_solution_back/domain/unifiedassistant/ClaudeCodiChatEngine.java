@@ -40,7 +40,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     this.gradingModel = gradingModel;
   }
 
-  private static AnthropicClient dedicatedClient(String keyFile) {
+  static AnthropicClient dedicatedClient(String keyFile) {
     if (keyFile.isBlank()) throw new IllegalStateException("코디 전용 Claude 자격 증명을 설정해 주세요.");
     String key;
     try {

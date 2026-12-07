@@ -7,11 +7,12 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=batch-attendance-2">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=agent-camera-1">
   <script defer src="/js/codi_voice_input.js?v=continuous-1"></script>
   <script defer src="/js/codi_chat.js?v=logo-motion-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=model-routing-1"></script>
+  <script defer src="/js/codi_message_markup.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=agent-camera-1"></script>
 </head>
 <body>
   <main id="codiChat" class="work-mode">
@@ -33,7 +34,8 @@
       </div>
       <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">학원 업무</span></p>
     </section>
-    <small>대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.</small>
+    <small id="codiMemory" hidden></small>
+    <a id="codiAgentConnect" href="/codi/agent/connect" hidden>코디에 F2R 도구 연결</a>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
@@ -41,14 +43,17 @@
     <footer id="codiWorkComposer">
       <p id="codiWorkStatus" role="status"></p>
       <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
-        <label class="codi-photo-add">사진·PDF 추가 (최대 20장)
+        <button type="button" id="codiCapture">사진 찍기</button>
+        <input type="file" id="codiWebCapture" accept="image/*" capture="environment" hidden>
+        <label class="codi-photo-add">앨범·파일
           <input id="codiPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
         </label>
+        <label class="codi-photo-add">PDF<input type="file" id="codiPdf" multiple accept="application/pdf"></label>
         <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
       </section>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" rows="1" th:maxlength="${@codiLimits.inputChars}" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
-        <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos" disabled>
+        <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>
         </button>
         <button type="button" id="codiWorkMic" class="codi-mic" aria-label="학원 업무 음성 입력" aria-pressed="false" aria-describedby="codiWorkVoiceStatus" disabled>

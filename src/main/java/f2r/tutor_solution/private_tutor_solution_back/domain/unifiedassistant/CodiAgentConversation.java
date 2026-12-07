@@ -1,0 +1,361 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgent.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+@ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
+@RequiredArgsConstructor
+class CodiAgentConversation {
+  private final CodiMessages messages;
+  private final CodiAgentMcp mcp;
+  private final McpRateLimit rate;
+  private final ObjectMapper json;
+  private final JdbcTemplate db;
+  private final TransactionTemplate tx;
+  private final InstantSource clock;
+
+  private record Room(UUID id, String grant) {}
+
+  private record Turn(
+      long id,
+      String request,
+      String question,
+      String reply,
+      String model,
+      List<CodiAgentMcp.Decision> decisions,
+      Instant created) {}
+
+  private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
+    if (lock)
+      db.update(
+          "INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?) ON DUPLICATE KEY"
+              + " UPDATE id=id",
+          UUID.randomUUID().toString(),
+          p.userId(),
+          academy);
+    return db
+        .query(
+            "SELECT id,grant_id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?"
+                + (lock ? " FOR UPDATE" : ""),
+            (r, n) -> new Room(UUID.fromString(r.getString(1)), r.getString(2)),
+            p.userId(),
+            academy)
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  private List<Turn> history(Room room) {
+    return db.query(
+        "SELECT id,request_id,question,reply,model,decisions,created_at FROM codi_agent_turns WHERE"
+            + " room_id=? ORDER BY id",
+        (r, n) ->
+            new Turn(
+                r.getLong(1),
+                r.getString(2),
+                r.getString(3),
+                r.getString(4),
+                r.getString(5),
+                List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
+                r.getTimestamp(7).toInstant()),
+        room.id().toString());
+  }
+
+  private List<Card> cards(Turn t) {
+    if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
+    return t.decisions().stream()
+        .map(d -> new Card(d.id(), "MCP", d.summary(), List.of(), "review_required", false))
+        .toList();
+  }
+
+  List<RestoredConversation> resume(AuthenticatedPrincipal p, long academy) {
+    var room = room(p, academy, false);
+    if (room == null) return List.of();
+    return List.of(
+        new RestoredConversation(
+            room.id(),
+            history(room).stream()
+                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model()))
+                .toList()));
+  }
+
+  boolean connected(AuthenticatedPrincipal p, long academy) {
+    var room = room(p, academy, false);
+    if (room == null || room.grant() == null) return false;
+    try (var turn = mcp.open(p, academy, room.grant())) {
+      return true;
+    } catch (ResponseStatusException e) {
+      if (e.getStatusCode().value() == 401) return false;
+      throw e;
+    }
+  }
+
+  public Answer send(
+      AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos) {
+    if (body == null || body.requestId() == null) throw invalid();
+    String input = Objects.toString(body.message(), "").strip();
+    CodiChatPrivacy.rejectMobileNumber(input);
+    if (input.length() > CodiLimits.INPUT
+        || body.action() == null && input.isBlank() && photos == null) throw invalid();
+    input = McpRedaction.text(input);
+    rate.check("codi-agent:" + p.userId(), 30);
+    String lease = UUID.randomUUID().toString();
+    var claim =
+        tx.execute(
+            status -> {
+              var room = room(p, academy, true);
+              if (body.conversationId() != null && !room.id().equals(body.conversationId()))
+                throw invalid();
+              var history = history(room);
+              for (var previous : history)
+                if (previous.request().equals(body.requestId().toString()))
+                  return new Claim(
+                      room,
+                      history,
+                      new Answer(
+                          room.id(), previous.reply(), cards(previous), null, previous.model()));
+              Instant now = clock.instant();
+              int claimed =
+                  db.update(
+                      "UPDATE codi_agent_rooms SET inflight_id=?,inflight_until=? WHERE id=? AND"
+                          + " (inflight_id IS NULL OR inflight_until<=?)",
+                      lease,
+                      Timestamp.from(now.plusSeconds(300)),
+                      room.id().toString(),
+                      Timestamp.from(now));
+              if (claimed != 1)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이전 답변을 마친 뒤 다시 보내 주세요.");
+              if (body.action() != null) {
+                var answer = decide(p, academy, room, history, body);
+                release(room, lease);
+                return new Claim(room, history, answer);
+              }
+              return new Claim(room, history, null);
+            });
+    if (claim.answer() != null) return claim.answer();
+    var room = claim.room();
+    try {
+      return generate(p, academy, room, claim.history(), body, input, photos, lease);
+    } finally {
+      release(room, lease);
+    }
+  }
+
+  private record Claim(Room room, List<Turn> history, Answer answer) {}
+
+  private void release(Room room, String lease) {
+    db.update(
+        "UPDATE codi_agent_rooms SET inflight_id=NULL,inflight_until=NULL WHERE id=? AND"
+            + " inflight_id=?",
+        room.id().toString(),
+        lease);
+  }
+
+  private Answer generate(
+      AuthenticatedPrincipal p,
+      long academy,
+      Room room,
+      List<Turn> history,
+      Request body,
+      String input,
+      CodiGradingPhotos photos,
+      String lease) {
+    String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
+    CodiAgentMcp.Turn turn = null;
+    if (room.grant() != null) {
+      try {
+        turn = mcp.open(p, academy, room.grant());
+      } catch (ResponseStatusException e) {
+        if (e.getStatusCode().value() != 401) throw e;
+      }
+    }
+    try (var active = turn) {
+      var reply =
+          photos == null && active != null ? attendance(active, question, body.requestId()) : null;
+      if (reply == null)
+        reply =
+            messages.answer(
+                history.stream()
+                    .map(t -> new CodiMessages.Exchange(t.question(), t.reply()))
+                    .toList(),
+                question,
+                photos,
+                active);
+      var answer = reply;
+      var decisions = active == null ? List.<CodiAgentMcp.Decision>of() : active.decisions();
+      return tx.execute(
+          status -> {
+            String current =
+                db.queryForObject(
+                    "SELECT inflight_id FROM codi_agent_rooms WHERE id=? FOR UPDATE",
+                    String.class,
+                    room.id().toString());
+            if (!lease.equals(current))
+              throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
+            return save(
+                room,
+                body.requestId(),
+                question,
+                McpRedaction.text(answer.text()),
+                answer.model(),
+                decisions);
+          });
+    }
+  }
+
+  private CodiMessages.Reply attendance(CodiAgentMcp.Turn turn, String question, UUID request) {
+    var at =
+        AssistantCommandParser.attendanceClock(
+            question,
+            clock.withZone(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE));
+    var cmd = at == null ? null : AssistantCommandParser.spokenAttendance(at.command());
+    if (cmd == null) return null;
+    try {
+      var found =
+          json.valueToTree(
+              mcp.call(turn, "f2r_student_search", json.valueToTree(Map.of("query", cmd.query()))));
+      var list = found.path("matches");
+      if (list.size() != 1 || found.path("similarName").asBoolean(false)) return null;
+      var student = list.get(0);
+      var result =
+          json.valueToTree(
+              mcp.call(
+                  turn,
+                  "f2r_attendance_mark",
+                  json.valueToTree(
+                      Map.of(
+                          "requestId",
+                          request.toString(),
+                          "businessId",
+                          found.path("businessId").asLong(),
+                          "studentId",
+                          student.path("studentId").asLong(),
+                          "studentRef",
+                          student.path("studentRef").asText(),
+                          "eventType",
+                          cmd.eventType(),
+                          "occurredAt",
+                          at.time()
+                              .format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)))));
+      if (turn.decisions().isEmpty())
+        return new CodiMessages.Reply(result.path("message").asText("출결 상태를 확인해 주세요."), "출결 규칙");
+      String verb =
+          switch (cmd.eventType()) {
+            case "ABSENT" -> "결석";
+            case "LATE" -> "지각";
+            case "CHECK_OUT" -> "하원";
+            case "EARLY_LEAVE" -> "조퇴";
+            default -> "등원";
+          };
+      return new CodiMessages.Reply(
+          student.path("displayName").asText(cmd.query())
+              + " "
+              + at.time().toLocalTime()
+              + " "
+              + verb
+              + " 초안입니다.",
+          "출결 규칙");
+    } catch (ResponseStatusException e) {
+      if (e.getStatusCode().value() == 403) return null;
+      throw e;
+    } catch (Exception e) {
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "출결 초안을 확인하지 못했습니다.");
+    }
+  }
+
+  private Answer decide(
+      AuthenticatedPrincipal p, long academy, Room room, List<Turn> history, Request body) {
+    var a = body.action();
+    if (body.conversationId() == null || !Set.of("APPROVE", "DISCARD").contains(a.type()))
+      throw invalid();
+    for (var t : history)
+      for (var d : t.decisions())
+        if (d.id().equals(a.cardId())) {
+          List<CodiAgentMcp.Decision> next = List.of();
+          if (cards(t).isEmpty())
+            throw new ResponseStatusException(HttpStatus.GONE, "승인 시간이 지났습니다.");
+          String result = "초안을 취소했습니다.";
+          if (a.type().equals("APPROVE")) {
+            try {
+              var receipt = mcp.approve(p, academy, room.grant(), d);
+              var response = json.valueToTree(receipt);
+              if (response.hasNonNull("jobId")
+                  && response.hasNonNull("planHash")
+                  && !d.tool().equals("f2r_confirm")) {
+                var confirmation =
+                    json.createObjectNode()
+                        .put("jobId", response.get("jobId").asText())
+                        .put("planHash", response.get("planHash").asText());
+                next =
+                    List.of(
+                        new CodiAgentMcp.Decision(
+                            UUID.randomUUID().toString(),
+                            d.grant(),
+                            "f2r_confirm",
+                            confirmation,
+                            response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
+                result = "초안을 만들었습니다.";
+              } else
+                result = d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
+            } catch (ResponseStatusException e) {
+              throw e;
+            } catch (Exception e) {
+              throw new ResponseStatusException(HttpStatus.CONFLICT, "처리 결과를 확인해 주세요.");
+            }
+          }
+          db.update(
+              "UPDATE codi_agent_turns SET decisions=? WHERE id=?",
+              json.writeValueAsString(
+                  t.decisions().stream().filter(x -> !x.id().equals(d.id())).toList()),
+              t.id());
+          return save(
+              room,
+              body.requestId(),
+              a.type().equals("APPROVE") ? "승인" : "초안 취소",
+              result,
+              null,
+              next);
+        }
+    throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리했거나 다른 대화의 카드입니다.");
+  }
+
+  private Answer save(
+      Room room,
+      UUID request,
+      String question,
+      String reply,
+      String model,
+      List<CodiAgentMcp.Decision> decisions) {
+    Instant now = clock.instant();
+    db.update(
+        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at)"
+            + " VALUES (?,?,?,?,?,?,?)",
+        room.id().toString(),
+        request.toString(),
+        question,
+        reply,
+        model,
+        json.writeValueAsString(decisions),
+        Timestamp.from(now));
+    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now);
+    return new Answer(room.id(), reply, cards(turn), null, model);
+  }
+
+  private static ResponseStatusException invalid() {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "대화 요청을 확인해 주세요.");
+  }
+}

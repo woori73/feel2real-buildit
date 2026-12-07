@@ -10,7 +10,10 @@
     body.set('request', new Blob([JSON.stringify(request)], { type: 'application/json' }));
     // A generic part name strips the original filename, which can carry a student's name.
     let index = 0;
-    for (const file of photos) body.append('photos', file, 'photo-' + (++index) + '.jpg');
+    for (const file of photos) {
+      const suffix = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[file.type] || 'bin';
+      body.append('photos', file, 'photo-' + (++index) + '.' + suffix);
+    }
     return { body };
   }
   async function preparePhoto(file) {
@@ -52,7 +55,7 @@
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
-  let attachments = [];
+  let attachments = [], agentEngine = false;
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
@@ -90,15 +93,16 @@
   function controls() {
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
-    photoToggle.disabled = blocked;
-    if (photoInput) photoInput.disabled = blocked;
+    photoToggle.disabled = false;
+    if (photoInput) photoInput.disabled = Boolean(pending);
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
-    pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     $('codiAcademyName').textContent = '';
+    if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     pose('idle');
     resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
@@ -112,7 +116,9 @@
   }
   function bubble(question, text) {
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
-    const p = document.createElement('p'); p.textContent = question ? text : text.replaceAll('**', ''); row.append(p); log.append(row);
+    if (!question && window.codiMessageMarkup) window.codiMessageMarkup(row,text);
+    else { const p=document.createElement('p'); p.textContent=question ? text : text.replaceAll('**',''); row.append(p); }
+    log.append(row);
     return row;
   }
   function button(card, label, action, box) {
@@ -235,7 +241,7 @@
     }
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
-      bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);
+      bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
       input.value = ''; stalePrompts();
     }
     pose('work'); controls();
@@ -272,7 +278,7 @@
       const answer = await response.json();
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
-      if (submission.photos) resetPhotos();
+      if (submission.photos && (!agentEngine || request.message)) resetPhotos();
       conversationId = answer.conversationId; render(answer);
       pose('result');
     } catch (error) {
@@ -295,6 +301,10 @@
       const session = await response.json();
       if (epoch !== sessionEpoch) return;
       $('codiAcademyName').textContent = session.academyName;
+      agentEngine=Boolean(session.agentEngine);
+      const connect=$('codiAgentConnect'), memory=$('codiMemory');
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
+      if(memory) { memory.hidden=false; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
       log.replaceChildren();
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
@@ -362,10 +372,52 @@
     }
     controls();
   });
-  if (photoInput) photoInput.addEventListener('change', () => {
-    addPhotos(photoInput.files);
-    photoInput.value = '';
-    controls();
+  // A system picker hides the WebView. Hold the selection until /me verifies the same owner.
+  let selection = null;
+  function beginPicker() {
+    if (!principal) return false;
+    selection = {owner:principal, files:attachments.slice(), completed:false};
+    return true;
+  }
+  function finishPicker(files) {
+    if (!selection) return;
+    selection.files.push(...files);
+    selection.completed=true;
+    restoreSelection();
+  }
+  function restoreSelection() {
+    if (!selection || !principal) return;
+    if (selection.owner !== principal) { selection=null; return; }
+    if (!selection.completed) return;
+    const files=selection.files;
+    selection=null;
+    attachments=[];
+    photoPanel.hidden=false;
+    photoToggle.setAttribute('aria-expanded','true');
+    addPhotos(files); controls();
+  }
+  window.addEventListener('codi-session', restoreSelection);
+  for (const field of [photoInput,$('codiPdf'),$('codiWebCapture')].filter(Boolean)) {
+    field.addEventListener('click', beginPicker);
+    field.addEventListener('cancel', () => finishPicker([]));
+    field.addEventListener('change', () => {
+      if(!selection) beginPicker();
+      finishPicker(Array.from(field.files)); field.value='';
+    });
+  }
+  $('codiCapture')?.addEventListener('click', async () => {
+    if(!beginPicker()) return;
+    const camera=window.Capacitor?.Plugins?.Camera;
+    if(!camera || !window.Capacitor.isNativePlatform?.()) { $('codiWebCapture').click(); return; }
+    try {
+      const image=await camera.getPhoto({source:'CAMERA',resultType:'base64',quality:95,
+        width:2000,height:2000,saveToGallery:false,correctOrientation:true});
+      const bytes=Uint8Array.from(atob(image.base64String), c=>c.charCodeAt(0));
+      finishPicker([new File([bytes],'camera.jpg',{type:'image/jpeg'})]);
+    } catch(error) {
+      finishPicker([]);
+      if(!/cancel/i.test(String(error?.message))) status.textContent='카메라를 열 수 없습니다. 앨범에서 사진을 골라 주세요.';
+    }
   });
   $('codiWorkForm').addEventListener('submit', event => {
     event.preventDefault();

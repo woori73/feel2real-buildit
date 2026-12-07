@@ -11,5 +11,8 @@ public class CodiLimits {
   static final int HISTORY = 20;
   static final int CONTEXTS = 32;
   static final Duration MEMORY = Duration.ofHours(24);
+  @org.springframework.context.annotation.Bean
+  static java.time.InstantSource codiAgentTime() { return java.time.InstantSource.system(); }
+
   public int getInputChars() { return INPUT; }
 }

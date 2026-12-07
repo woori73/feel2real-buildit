@@ -1,0 +1,57 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class CodiAgentMcpTest {
+  final McpOAuth oauth = mock(McpOAuth.class);
+  final McpGateway gateway = mock(McpGateway.class);
+  final CodiAppAccess access = mock(CodiAppAccess.class);
+  final JsonMapper json = JsonMapper.builder().build();
+  final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(1L, "owner", "TUTOR");
+  final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
+
+  @Test
+  void givenGrantedTools_whenModelRequestsRecord_thenOnlyHumanCanExecuteAndBearerExpiresAtEnd()
+      throws Exception {
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    when(gateway.tools(scoped))
+        .thenReturn(List.of(Map.of("name", "f2r_confirm"), Map.of("name", "f2r_attendance_mark")));
+    var args = json.createObjectNode().put("studentId", 46);
+    var confirm = json.createObjectNode().put("jobId", "test-job").put("planHash", "test-plan");
+    when(gateway.execute(scoped, "f2r_attendance_mark", args))
+        .thenReturn(Map.of("summary", "등원", "jobId", "test-job", "planHash", "test-plan"));
+    String bearer;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      bearer = "Bearer " + turn.bearer();
+      assertThat(bridge.lookup(bearer)).isSameAs(turn);
+      bridge.call(turn, "f2r_attendance_mark", args);
+      bridge.call(turn, "f2r_confirm", confirm);
+      verify(gateway, never()).execute(scoped, "f2r_confirm", confirm);
+      assertThat(turn.decisions()).hasSize(1);
+      bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      verify(gateway).execute(scoped, "f2r_confirm", confirm);
+    }
+    assertThatThrownBy(() -> bridge.lookup(bearer)).hasMessageContaining("401");
+  }
+
+  @Test
+  void givenGrantOfAnotherOwner_whenOpeningTurn_thenNoToolsAreAvailable() {
+    when(oauth.refreshTicketIdentity("other"))
+        .thenReturn(
+            new McpOAuth.Identity(
+                "other", new AuthenticatedPrincipal(3L, "other", "ADMIN"), Set.of()));
+    assertThatThrownBy(() -> bridge.open(owner, 12, "other")).hasMessageContaining("403");
+    verifyNoInteractions(gateway);
+  }
+}

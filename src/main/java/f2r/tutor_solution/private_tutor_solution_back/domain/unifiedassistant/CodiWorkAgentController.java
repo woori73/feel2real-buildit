@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
 @RequiredArgsConstructor
 public class CodiWorkAgentController {
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   private final CodiWorkAgent agent;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -31,7 +32,8 @@ public class CodiWorkAgentController {
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    return agent.sendInAcademy(principal, access.requireAcademy(principal), body, null);
+    long academy = access.requireAcademy(principal);
+    return pilot == null ? agent.sendInAcademy(principal, academy, body, null) : pilot.send(principal, academy, body, null);
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -42,7 +44,8 @@ public class CodiWorkAgentController {
     requireOrigin(request, response);
     long academy = access.requireAcademy(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
-    return agent.sendInAcademy(principal, academy, body, CodiGradingPhotos.read(images, photos));
+    var attachments = CodiGradingPhotos.read(images, photos);
+    return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
   }
 
   @ExceptionHandler(CodiAppAccess.NotReady.class)

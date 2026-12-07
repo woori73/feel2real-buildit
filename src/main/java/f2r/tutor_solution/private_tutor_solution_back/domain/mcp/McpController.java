@@ -16,6 +16,7 @@ public class McpController {
   private final McpRateLimit rate;
   private final ObjectMapper json;
   private final McpConcurrency concurrency;
+  @org.springframework.beans.factory.annotation.Autowired private CodiAgentMcp codi;
   static final String SERVER_NAME = "F2R 코디";
   private static final Set<String> VERSIONS = Set.of("2025-03-26", "2025-06-18", "2025-11-25");
 
@@ -24,9 +25,12 @@ public class McpController {
       consumes = MediaType.APPLICATION_JSON_VALUE,
       produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<?> rpc(@RequestBody JsonNode request, HttpServletRequest http) {
+    CodiAgentMcp.Turn turn;
     McpOAuth.Identity identity;
     try {
-      identity = oauth.authenticate(http.getHeader("Authorization"));
+      String bearer = http.getHeader("Authorization");
+      turn = codi == null ? null : codi.lookup(bearer);
+      identity = turn == null ? oauth.authenticate(bearer) : codi.identity(turn);
       rate.check("user:" + identity.principal().userId(), 60);
     } catch (org.springframework.web.server.ResponseStatusException e) {
       oauth.audit(null, "authentication", null, "DENY", 0);
@@ -120,10 +124,12 @@ public class McpController {
           Map<String, Object> toolResult;
           Object value = null;
           try {
-            value = gateway.execute(identity, name, args);
+            value = turn == null ? gateway.execute(identity, name, args) : codi.call(turn, name, args);
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
+            if (turn != null && !(value instanceof McpGateway.MultiImageBlocks) && !(value instanceof McpGateway.ImageBlocks))
+              value = gateway.redact(json.valueToTree(value));
             toolResult = new LinkedHashMap<>();
             toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi

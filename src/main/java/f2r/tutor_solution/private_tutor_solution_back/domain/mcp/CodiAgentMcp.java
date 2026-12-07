@@ -1,0 +1,148 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** A provider can use this bearer only at /mcp during one Messages request. */
+@Service
+@RequiredArgsConstructor
+public class CodiAgentMcp {
+  static final String PREFIX = "codi-turn.";
+  private final McpOAuth oauth;
+  private final McpGateway gateway;
+  private final CodiAppAccess access;
+  private final ObjectMapper json;
+  private final InstantSource clock;
+  private final Map<String, Turn> live = new ConcurrentHashMap<>();
+
+  public record Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
+    @Override
+    public String toString() {
+      return "Decision";
+    }
+  }
+
+  public final class Turn implements AutoCloseable {
+    private final String bearer = PREFIX + McpOAuth.random();
+    private final String grant;
+    private final long owner, academy;
+    private final Instant until = clock.instant().plusSeconds(300);
+    private final List<Decision> decisions = new ArrayList<>();
+
+    private Turn(String grant, long owner, long academy) {
+      this.grant = grant;
+      this.owner = owner;
+      this.academy = academy;
+    }
+
+    public String bearer() {
+      return bearer;
+    }
+
+    public synchronized List<Decision> decisions() {
+      return List.copyOf(decisions);
+    }
+
+    public String url() {
+      return oauth.resource();
+    }
+
+    public synchronized void close() {
+      live.remove(bearer);
+    }
+  }
+
+  public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
+    identity(grant, owner.userId(), academy);
+    var turn = new Turn(grant, owner.userId(), academy);
+    live.put(turn.bearer, turn);
+    return turn;
+  }
+
+  Turn lookup(String header) {
+    if (header == null || !header.startsWith("Bearer " + PREFIX)) return null;
+    var turn = live.get(header.substring(7));
+    if (turn == null || !turn.until.isAfter(clock.instant()))
+      throw McpOAuth.error(401, "invalid_token");
+    return turn;
+  }
+
+  McpOAuth.Identity identity(Turn turn) {
+    return identity(turn.grant, turn.owner, turn.academy);
+  }
+
+  private McpOAuth.Identity identity(String grant, long owner, long academy) {
+    var identity = oauth.refreshTicketIdentity(grant);
+    var p = identity.principal();
+    if (p.userId() != owner || access.requireAcademy(p) != academy)
+      throw McpOAuth.error(403, "invalid_owner");
+    return new McpOAuth.Identity(grant, p.forCodiAcademy(academy), identity.scopes());
+  }
+
+  private Map<String, Object> definition(McpOAuth.Identity i, String name) {
+    return gateway.tools(i).stream()
+        .filter(t -> name.equals(t.get("name")))
+        .findFirst()
+        .orElseThrow(() -> McpOAuth.error(403, "tool_not_granted"));
+  }
+
+  public Object call(Turn turn, String name, JsonNode args) throws Exception {
+    var i = identity(turn);
+    var def = definition(i, name);
+    var annotations = def.get("annotations");
+    boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
+    boolean draft =
+        Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (!read && !draft) {
+        if ("f2r_confirm".equals(name)) {
+          if (turn.decisions.stream()
+              .noneMatch(d -> d.tool().equals(name) && d.arguments().equals(args)))
+            throw McpOAuth.error(403, "use_draft_approval_card");
+        } else propose(turn, name, args, name + " · " + gateway.redact(args));
+        return Map.of("status", "AWAITING_OWNER_BUTTON");
+      }
+      Object result = gateway.execute(i, name, args);
+      if (draft
+          && result instanceof Map<?, ?> plan
+          && plan.get("jobId") instanceof String job
+          && plan.get("planHash") instanceof String hash) {
+        propose(
+            turn,
+            "f2r_confirm",
+            json.valueToTree(Map.of("jobId", job, "planHash", hash)),
+            String.valueOf(plan.get("summary")));
+      }
+      return result;
+    }
+  }
+
+  private void propose(Turn turn, String tool, JsonNode args, String summary) {
+    if (turn.decisions.stream().noneMatch(d -> d.tool().equals(tool) && d.arguments().equals(args)))
+      turn.decisions.add(
+          new Decision(
+              UUID.randomUUID().toString(),
+              turn.grant,
+              tool,
+              args.deepCopy(),
+              McpRedaction.text(summary)));
+  }
+
+  public Object approve(
+      AuthenticatedPrincipal p, long academy, String currentGrant, Decision decision)
+      throws Exception {
+    if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
+    var i = identity(currentGrant, p.userId(), academy);
+    definition(i, decision.tool());
+    Object result = gateway.execute(i, decision.tool(), decision.arguments());
+    return result == null ? Map.of() : gateway.redact(json.valueToTree(result));
+  }
+}
