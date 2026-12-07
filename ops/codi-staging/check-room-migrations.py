@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 
 schema = 'feel2real_codi_staging'
 query = """SELECT DATABASE();
@@ -11,11 +12,15 @@ import shutil
 if not shutil.which('mysql'):
     print('mysql client unavailable', flush=True)
     sys.exit(1)
-result = subprocess.run(
-    ['mysql', '--no-defaults', '--protocol=TCP', '--connect-timeout=5',
+with tempfile.NamedTemporaryFile(mode='w', dir='/run', prefix='codi-stage-db-') as credentials:
+    password = os.environ['CODI_DB_PASSWORD'].replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r')
+    credentials.write('[client]\npassword="' + password + '"\n')
+    credentials.flush()
+    result = subprocess.run(
+        ['mysql', '--defaults-extra-file=' + credentials.name, '--protocol=TCP', '--connect-timeout=5',
      '--host', os.environ['CODI_DB_HOST'], '--port', os.environ.get('CODI_DB_PORT','3306'),
      '--user', 'codi_staging', '--database', schema, '--batch', '--skip-column-names'],
-    input=query, text=True, capture_output=True, env={'MYSQL_PWD': os.environ['CODI_DB_PASSWORD']})
+    input=query, text=True, capture_output=True, env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'})
 if result.returncode:
     import re
     code = re.search(r'ERROR (\d+)', result.stderr)
