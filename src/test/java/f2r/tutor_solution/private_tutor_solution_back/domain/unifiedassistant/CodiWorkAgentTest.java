@@ -302,7 +302,7 @@ class CodiWorkAgentTest {
     var row = new HashMap<>(student(46, "시○", 0));
     row.put("grade", null);
     row.put("classes", List.of("[2026 진행표 전체]"));
-    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "similarName", true, "matches", List.of(row)));
+    when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 1L, "similarName", true, "matches", List.of(row, student(47,"시○",2))));
     when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job", "planHash", "hash",
         "summary", Map.of("student", "시○", "classes", List.of(), "eventType", "LATE", "occurredAt", "2026-12-06T15:09")));
     var pick = agent.sendInAcademy(owner, 12, message(null, "시험 출석"), null);
@@ -436,7 +436,7 @@ class CodiWorkAgentTest {
     // given / when
     var answer = notice();
     // then
-    assertThat(answer.message()).contains("아직 기록하지 않았습니다");
+    assertThat(answer.message()).isEqualTo("안내문 초안입니다.");
     assertThat(answer.cards().getFirst().status()).isEqualTo("review_required");
     verify(notices, never()).saveForAcademy(any(), any(), any(), any());
     verify(notices, never()).monthlyConfirmedForAcademy(any(),any());
@@ -711,16 +711,125 @@ class CodiWorkAgentTest {
   }
 
 
-  @Test void givenOneSimilarName_whenSpokenAttendance_thenRequireSelectionWithoutCallingModel() {
+  private void givenRulePreview(String masked) {
+    when(attendance.preview(any(), any())).thenAnswer(call -> {
+      CoordinatorService.AttendanceRequest request = call.getArgument(1);
+      return Map.of("status","review_required", "jobId","job", "planHash","hash",
+          "summary", Map.of("student", masked, "eventType", request.eventType(), "occurredAt", request.occurredAt()));
+    });
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"준호 3시에 왔어,15:00,등원", "준호 아침 9시에 왔어,09:00,등원",
+      "준호 오후 3시 반에 갔어,15:30,하원", "준호 3시에 안 왔어,15:00,결석", "준호 3시에 빠졌어,15:00,결석"})
+  void givenNamedStudentAndSpokenClock_whenSent_thenOneShortDraftAndNoModelOrWrite(String text, String time, String event) {
+    // given
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(46,"준○",2))));
+    givenRulePreview("준○");
+    // when
+    var answer = agent.send(owner,message(null,text));
+    // then
+    assertThat(answer.message()).isEqualTo("준○ " + time + " " + event + " 초안입니다.")
+        .hasSizeLessThanOrEqualTo(60).doesNotContain("다만","로 보고","기록되지","\n");
+    assertThat(answer.cards()).singleElement().extracting(CodiWorkAgent.Card::status).isEqualTo("review_required");
+    verify(attendance,never()).confirm(any(),any());
+    verifyNoInteractions(budget,model);
+  }
+
+  @Test void givenMinsuAbsentWithoutTime_whenSent_thenDraftAbsenceWithoutModelOrWrite() {
+    // given
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(46,"민○",2))));
+    givenRulePreview("민○");
+    // when
+    var result = agent.send(owner,message(null,"민수 결석"));
+    // then
+    assertThat(result.message()).startsWith("민○ ").endsWith("결석 초안입니다.");
+    assertThat(result.cards()).singleElement().extracting(CodiWorkAgent.Card::status).isEqualTo("review_required");
+    verifyNoInteractions(budget,model);
+    verify(attendance,never()).confirm(any(),any());
+  }
+
+  @Test void givenMorningWithoutStudent_whenOwnerProvidesName_thenKeepNineAm() {
+    // given
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(46,"준○",2))));
+    givenRulePreview("준○");
+    // when
+    var question = agent.send(owner,message(null,"아침 9시에 왔어"));
+    assertThat(question.message()).isEqualTo("어느 학생인가요?");
+    assertThat(question.cards()).isEmpty();
+    var draft = agent.send(owner,message(question.conversationId(),"준호"));
+    // then
+    assertThat(draft.message()).isEqualTo("준○ 09:00 등원 초안입니다.");
+    verifyNoInteractions(budget,model);
+  }
+
+  @Test void givenPriorDraft_whenAnotherStudentIsAdded_thenCombinedDraftKeepsTimeAndInvalidatesOldApproval() {
+    // given
+    when(attendance.search(any(),any())).thenAnswer(call -> {
+      var query = call.<DashboardAttendanceService.Search>getArgument(1).query();
+      return Map.of("businessId",8L,"matches", switch(query) {
+        case "준호" -> List.of(student(46,"준○",2));
+        case "승원" -> List.of(student(47,"승○",2));
+        default -> List.of();
+      });
+    });
+    givenRulePreview("준○");
+    when(batches.preview(any(),eq(8L),anyList(),anyList())).thenAnswer(call -> {
+      List<CodiBatchAttendance.Entry> entries = call.getArgument(2);
+      return new CodiBatchAttendance.Preview(new DashboardAttendanceService.Decision("batch","hash"),
+          new CodiBatchAttendance.Plan(entries.stream().map(e -> new CodiBatchAttendance.Row(e.studentId(),
+              e.studentId()==46?"준○":"승○",2,e.eventType(),e.occurredAt(),false)).toList(),List.of()));
+    });
+    // when
+    var one = agent.send(owner,message(null,"준호 어제 3시에 왔어"));
+    var both = agent.send(owner,message(one.conversationId(),"승원이도"));
+    // then
+    assertThat(both.cards()).singleElement().satisfies(card -> {
+      assertThat(card.rows()).extracting(CodiBatchAttendance.Row::studentId).containsExactly(46L,47L);
+      assertThat(card.rows()).extracting(CodiBatchAttendance.Row::occurredAt).containsOnly(
+          java.time.LocalDate.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE).minusDays(1)+"T15:00");
+    });
+    assertThat(both.message()).isEqualTo("준○·승○ 15:00 등원 초안입니다.");
+    assertThatThrownBy(() -> agent.send(owner,action(one.conversationId(),"APPROVE",one.cards().getFirst().id(),null))).hasMessageContaining("409");
+    verify(attendance,never()).confirm(any(),any());
+    verifyNoInteractions(budget,model);
+  }
+
+  @Test void givenTwoNamesJoinedWithRang_whenAskedToMarkAttendance_thenBothGoIntoOneDraft() {
+    // given
+    batchPreview();
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(46,"준○",2))),
+        Map.of("businessId",8L,"matches",List.of(student(47,"승○",3))));
+    // when
+    var answer = agent.send(owner,message(null,"준호랑 승원이 왔어"));
+    // then
+    assertThat(answer.cards()).singleElement().satisfies(c -> assertThat(c.rows())
+        .extracting(CodiBatchAttendance.Row::studentId).containsExactly(46L,47L));
+    verifyNoInteractions(budget,model);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings={"준호 숙제 안 했어","미등록 출석"})
+  void givenUncertainOrUnrelatedAttendance_whenAsked_thenHandOffToModelWithoutPreview(String text) {
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of()));
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("어떤 도움이 필요하세요?")));
+    var answer = agent.send(owner,message(null,text));
+    assertThat(answer.cards()).isEmpty();
+    verify(model).workReply(anyList(),anyInt(),any());
+    verify(attendance,never()).preview(any(),any());
+  }
+
+  @Test void givenOneSimilarName_whenSpokenAttendance_thenPreviewThatStudentWithoutCallingModel() {
     // given
     when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "similarName", true,
         "matches", List.of(student(46, "가○명", 2))));
+    givenRulePreview("가○명");
     // when
     var answer = agent.send(owner, message(null, "가 나 명 등원했어"));
     // then
-    assertThat(answer.cards().getFirst().type()).isEqualTo("SELECT_STUDENT");
+    assertThat(answer.cards()).singleElement().extracting(CodiWorkAgent.Card::status).isEqualTo("review_required");
     verify(attendance).search(owner, new DashboardAttendanceService.Search(null, "가나명"));
-    verify(attendance, never()).preview(any(), any());
+    verify(attendance, never()).confirm(any(), any());
     verifyNoInteractions(model, budget);
   }
 
@@ -735,19 +844,19 @@ class CodiWorkAgentTest {
     verifyNoInteractions(model, budget);
   }
 
-  @Test void givenOnePendingCandidate_whenOwnerSaysYes_thenPreviewOnlyThatStudentOnce() {
+  @Test void givenTwoCandidates_whenOwnerSelectsAndRetries_thenPreviewOnlyThatStudentOnce() {
     // given
     when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "similarName", true,
-        "matches", List.of(student(46, "가○명", 2))));
-    var candidate = agent.send(owner, message(null, "가 나 명 등원했어"));
-    when(attendance.preview(any(), any())).thenReturn(Map.of("status", "review_required", "jobId", "job",
-        "planHash", "hash", "summary", "가○명 등원"));
-    var yes = message(candidate.conversationId(), "맞다");
+        "matches", List.of(student(46, "가○명", 2), student(47, "가○명", 3))));
+    var card = agent.send(owner, message(null, "가 나 명 등원했어"));
+    var choice = card.cards().getFirst();
+    givenRulePreview("가○명");
+    var pick = action(card.conversationId(), "SELECT_STUDENT", choice.id(), choice.choices().getFirst().id());
     // when
-    var draft = agent.send(owner, yes);
+    var draft = agent.send(owner, pick);
     // then
     assertThat(draft.cards().getFirst().status()).isEqualTo("review_required");
-    assertThat(agent.send(owner, yes)).isEqualTo(draft);
+    assertThat(agent.send(owner, pick)).isEqualTo(draft);
     verify(attendance).preview(eq(owner), argThat(r -> r.studentId() == 46 && r.studentRef().equals("signed-46")));
     verify(attendance, never()).confirm(any(), any());
     verifyNoInteractions(model, budget);
@@ -756,7 +865,7 @@ class CodiWorkAgentTest {
   @Test void givenPendingCandidate_whenOwnerSaysNo_thenCancelAndExpireChoice() {
     // given
     when(attendance.search(any(), any())).thenReturn(Map.of("businessId", 8L, "exactNameMatch", false,
-        "matches", List.of(student(46, "가○명", 2))));
+        "matches", List.of(student(46, "가○명", 2), student(47, "가○명", 3))));
     var candidate = agent.send(owner, message(null, "가나명 등원"));
     var card = candidate.cards().getFirst();
     // when

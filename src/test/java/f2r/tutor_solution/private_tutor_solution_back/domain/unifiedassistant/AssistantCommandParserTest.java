@@ -64,6 +64,15 @@ class AssistantCommandParserTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"준호 어제 3시에 왔어,2026-12-06T15:00",
+      "오늘 아침 9시에 왔어,2026-12-07T09:00","준호 결석,2026-12-07T00:12","그제 오후 12시 반에 갔어,2026-12-05T12:30"})
+  void givenClockAcrossKoreanMidnight_whenParsing_thenUseKoreanDate(String text, String expected) {
+    var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-06T15:12:53Z"), java.time.ZoneOffset.UTC);
+    var phrase = AssistantCommandParser.attendanceClock(text, clock);
+    assertThat(phrase.time()).isEqualTo(java.time.LocalDateTime.parse(expected));
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.CsvSource({
       "가명 출석,CHECK_IN", "가 명 등원했어,CHECK_IN", "가명 왔어,CHECK_IN",
       "가명 결석해 줘,ABSENT", "가명 지각했어요,LATE"})

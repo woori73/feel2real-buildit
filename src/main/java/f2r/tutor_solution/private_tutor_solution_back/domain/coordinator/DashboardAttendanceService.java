@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class DashboardAttendanceService {
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  private static final Set<String> TYPES = Set.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE");
+  private static final Set<String> TYPES = CoordinatorService.EVENT_TYPES;
   private final CoordinatorService coordinator;
   private final CoordJobRepository jobs;
   private final EasyTutorAccessService access;

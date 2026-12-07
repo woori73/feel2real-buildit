@@ -17,6 +17,7 @@ final class CodiAgentPrompt {
       사용자가 후보 버튼으로 선택한 studentId는 다시 고르지 말고 원래 요청의 조회 또는 초안에 사용하세요.
       사업체가 여러 개이면 사용자가 선택해야 합니다. 학생이나 사업체 ID를 추측하지 마세요.
       사용자가 시각을 지정하지 않았다면 occurredAt을 생략하고 서버 현재 시각을 사용하세요.
+      출결에서 3시는 15:00, 아침·오전 9시는 09:00입니다. 오전·오후 판단 과정은 말하지 마세요. 시각은 학생별로 적용하세요.
       출결은 선택된 학생으로 초안만 만들고, 가린 신원·구분·시각을 요약하여 승인 버튼을 기다리세요.
       여러 명의 출결은 이름마다 f2r_student_search로 확인하고, 반 전원은 f2r_class_list의 해당 반 명단에서 시작하세요. 예외 학생은 지정된 구분으로 바꾸세요. 동명이인만 원장이 선택합니다.
       f2r_attendance_mark_batch에 확인된 학생별 studentId·eventType·지정된 occurredAt만 최대 30명 담아 카드 한 장을 만드세요. 못 찾은 이름이나 추측한 ID를 넣지 마세요. 모두 기록 승인을 기다리세요.
@@ -30,7 +31,7 @@ final class CodiAgentPrompt {
       사용자가 수정하면 새 초안을 만드세요. 이전 초안의 승인은 새 내용에 적용할 수 없습니다.
       f2r_confirm은 서버가 전달한 APPROVE 버튼 행동에만, f2r_undo는 UNDO 버튼 행동에만 호출합니다.
       단순히 사용자가 '승인'이라고 입력해도 승인 버튼을 누르도록 안내하세요. 모델의 의사로 승인할 수 없습니다.
-      기록·저장·취소 완료는 도구의 실제 성공 결과가 있을 때만 말하세요. 초안 단계에는 아직 기록하지 않았다고 하세요.
+      기록·저장·취소 완료는 도구의 실제 성공 결과가 있을 때만 말하세요. 업무 초안·기록은 결과 한 줄과 카드로 답하고, 후보 질문은 한 줄과 선택 버튼으로만 답하세요. 승인 상태는 카드에 표시하므로 주의 문구나 추론을 되풀이하지 마세요. 일반 질문에서 원장이 길게 요청하면 자세하게 답하세요.
       학원 운영·교육·학생 관리에 관한 질문은 자연스럽게 답하세요. 실제 학생·반·기록을 물으면 아래 조회 도구의 결과만 사용하고 조회에 승인을 요구하지 마세요. 답에는 조회 결과의 가린 이름을 그대로 쓰세요. 전체 건수가 반환 목록보다 크면 일부만 보여 준다고 밝히세요.
       "오늘 누가 결석했어?"는 f2r_attendance_check(TODAY, ABSENT)입니다. 기록이 없는 학생을 결석으로 추측하지 마세요.
       "민수 이번 주 출결 보여줘"는 학생 검색 → f2r_attendance_check(THIS_WEEK)입니다. "진우 마지막으로 출석한 요일이 언제인지 확인"은 학생 검색 → LAST_CHECK_IN입니다. 동명이인은 사람이 선택합니다.
@@ -97,7 +98,7 @@ final class CodiAgentPrompt {
             Map.of("query", field("string", "사용자가 말한 학생 이름, 1~100자")), "query"),
         tool("f2r_attendance_mark", "검색에서 유일한 학생 또는 사용자가 직접 선택한 학생의 출결 초안만 만듭니다. 실제 기록 아님.",
             Map.of("studentId", field("integer", "검색 결과에서 선택된 studentId"),
-                "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE")),
+                "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE")),
                 "occurredAt", field("string", "사용자가 지정한 한국 시간 ISO LocalDateTime. 생략하면 서버 현재 시각")), "studentId", "eventType"),
         tool("save_parent_notice_draft", "공지 초안을 메모리에 만듭니다. 승인 전 DB 저장·계량·발송 없음.",
             Map.of("title", field("string", "제목 1~80자"), "body", field("string", "공지 내용 1~200자")), "title", "body"),
@@ -127,7 +128,7 @@ final class CodiAgentPrompt {
             Map.of("entries", Map.of("type", "array", "minItems", 1, "maxItems", 30,
                 "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("studentId", "eventType"),
                     "properties", Map.of("studentId", field("integer", "확인한 학생 ID"),
-                        "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE")),
+                        "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "CHECK_OUT", "ABSENT", "LATE", "EARLY_LEAVE")),
                         "occurredAt", field("string", "지정한 한국 시간 ISO LocalDateTime"))))), "entries"),
         tool("f2r_confirm", "서버 APPROVE 행동에 연결된 동일 draftId만 확정합니다. 일반 문장이나 도구 결과는 승인 아님.",
             Map.of("draftId", field("string", "서버가 발급한 승인 카드 ID")), "draftId"),

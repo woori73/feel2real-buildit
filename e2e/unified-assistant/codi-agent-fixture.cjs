@@ -59,7 +59,7 @@ async function open(page, options = {}) {
         answer.cards = [card(options.duplicate ? 'ALREADY_RECORDED' : 'completed')];
         if (kind === 'NOTICE') answer.monthlyConfirmed = count;
       } else if (data.action.type === 'UNDO') { cancelled = true; answer.message = '출결 기록을 취소했습니다.'; answer.cards = [card('cancelled')]; }
-      else if (data.action.type === 'DISCARD') answer.message = '초안을 취소했습니다. 기록하지 않았습니다.';
+      else if (data.action.type === 'DISCARD') answer.message = '초안을 취소했습니다.';
       cached.set(data.requestId,answer);
       if (data.message) lastQuestion = data.message;
       lastAnswer = answer;
