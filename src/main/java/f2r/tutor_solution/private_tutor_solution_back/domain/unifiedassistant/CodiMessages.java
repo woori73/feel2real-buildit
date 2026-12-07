@@ -187,10 +187,25 @@ class CodiMessages implements AutoCloseable {
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
     try {
       do {
+        var photoCalls = new HashSet<String>();
         var accumulator = BetaMessageAccumulator.create();
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();
           stream.stream().forEachOrdered(event -> {
+            event.contentBlockStart().ifPresent(start -> {
+              com.fasterxml.jackson.databind.JsonNode b = com.anthropic.core.ObjectMappers.jsonMapper().valueToTree(start.contentBlock());
+              if ("mcp_tool_use".equals(b.path("type").asText()) && "f2r_grading_photos".equals(b.path("name").asText()))
+                photoCalls.add(b.path("id").asText());
+              if ("mcp_tool_result".equals(b.path("type").asText()) && photoCalls.contains(b.path("tool_use_id").asText())) {
+                var content = b.path("content");
+                int texts = 0, images = 0, other = 0;
+                for (var child : content) {
+                  switch (child.path("type").asText()) { case "text" -> texts++; case "image" -> images++; default -> other++; }
+                }
+                LOG.info("PHOTO_STRUCTURE result={} text={} image={} other={} error={}", content.isArray() ? "array" : content.isTextual() ? "string" : "other",
+                    texts, images, other, b.path("is_error").asBoolean());
+              }
+            });
             accumulator.accumulate(event);
             event.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(part -> {
               pendingLine.append(part.text());
