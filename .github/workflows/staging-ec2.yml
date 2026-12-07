@@ -117,10 +117,10 @@ jobs:
       - name: Read Anthropic published MCP networking guidance
         if: inputs.mode == 'investigate' || inputs.mode == 'acceptance'
         run: |
-          for path in en/api/ip-addresses en/agents-and-tools/mcp-connector; do
-            echo "https://platform.claude.com/docs/$path"
-            curl -fsSL --max-time 20 "https://platform.claude.com/docs/$path.md" | awk '/^##|[Oo]utbound|[Ii]nbound|MCP server|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|::/ { print }' | head -90 || true
-          done
+          curl -fsSL --retry 2 --max-time 30 https://platform.claude.com/docs/en/api/ip-addresses.md > "$RUNNER_TEMP/anthropic-ips.md"
+          cat "$RUNNER_TEMP/anthropic-ips.md"
+          curl -fsSL --retry 2 --max-time 30 https://platform.claude.com/docs/en/agents-and-tools/mcp-connector.md > "$RUNNER_TEMP/anthropic-mcp.md"
+          grep -iE 'publicly|internet|ip address|accessible.*https' "$RUNNER_TEMP/anthropic-mcp.md" || true
       - name: Resolve the staging target in the deployment account
         shell: bash
         run: |
