@@ -36,7 +36,7 @@ test('given 단일 후보 when 자연어 요청 then 초안 확인 후 취소까
   const state = await open(page,{ single:true }); await say(page,'민수 결석');
   await page.getByRole('button',{ name:'초안 취소' }).click();
   // then
-  await expect(page.locator('#codiWorkLog')).toContainText('기록하지 않았습니다');
+  await expect(page.locator('#codiWorkLog')).toContainText('초안을 취소했습니다.');
   expect(state.rows()).toBe(0);
 });
 test('given 여러 사업체 when 업무 요청 then 가명 사업체·학생 버튼으로 차례로 선택', async ({ page }) => {

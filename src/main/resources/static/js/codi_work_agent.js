@@ -113,7 +113,7 @@
       const th = document.createElement('th'); th.scope = 'col'; th.textContent = title; header.append(th);
     }
     const body = table.createTBody();
-    const types = { CHECK_IN: '출석', ABSENT: '결석', LATE: '지각', EARLY_LEAVE: '조퇴' };
+    const types = { CHECK_IN: '출석', CHECK_OUT: '하원', ABSENT: '결석', LATE: '지각', EARLY_LEAVE: '조퇴' };
     for (const row of card.rows || []) {
       const tr = body.insertRow();
       const student = tr.insertCell();
@@ -144,7 +144,9 @@
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
-      const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      if (card.status !== 'choice_required' || card.summary !== answer.message) {
+        const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      }
       const batch = card.type === 'ATTENDANCE_BATCH';
       if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {

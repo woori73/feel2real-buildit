@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CodiBatchAttendance {
   public static final String KIND = "ATTENDANCE_BATCH";
   public static final int LIMIT = 30;
-  private static final Set<String> TYPES = Set.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE");
+  private static final Set<String> TYPES = CoordinatorService.EVENT_TYPES;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private final CoordJobRepository jobs;
   private final CoordJobEventRepository audit;

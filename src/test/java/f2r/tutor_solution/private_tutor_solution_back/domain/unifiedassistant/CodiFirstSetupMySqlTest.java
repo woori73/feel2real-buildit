@@ -228,6 +228,34 @@ class CodiFirstSetupMySqlTest {
     assertThat(attendanceCount(bid,false)).isEqualTo(3);
   }
 
+  @Test void givenSyntheticStudentInIsolatedAcademy_whenOwnerApprovesTimedDraft_thenOneFifteenOClockRecord() throws Exception {
+    // given: a fresh synthetic academy and student in the onboarding test schema
+    var owner = signup("출결 시험 학원");
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var scoped = owner.forCodiAcademy(academy);
+    when(externalAcademy.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access, "academyIds", Set.of(academy));
+    setup.saveProfile(scoped, new CodiFirstSetup.Profile("출결 시험 학원", null));
+    long bid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
+    var clazz = attendance.createClass(bid,new EasyAttendanceService.ClassForm("시험반",null,null,List.of(),null,null,null,null));
+    long studentId = students.save(EasyStudent.builder().name("준호").grade((byte) 2).build()).getStudentId();
+    attendance.assign(bid, clazz.classId(), studentId);
+    assertThat(attendanceCount(bid,false)).isZero();
+    // when: the browser specifies the time in a follow-up and approves just that draft
+    var folder = Path.of("build/verification/codi-attendance-clock").toAbsolutePath();
+    Files.createDirectories(folder);
+    var process = new ProcessBuilder("node","e2e/unified-assistant/codi-attendance-clock-browser.cjs");
+    process.environment().put("SETUP_OWNER_TOKEN",tokens.issue(owner.userId(),owner.loginId(),owner.role()));
+    process.environment().put("SETUP_EVIDENCE",folder.toString());
+    var browser = process.redirectErrorStream(true).redirectOutput(folder.resolve("browser.log").toFile()).start();
+    if (!browser.waitFor(90,TimeUnit.SECONDS)) browser.destroyForcibly().waitFor();
+    assertThat(browser.exitValue()).as("browser flow: %s",Files.readString(folder.resolve("browser.log"))).isZero();
+    // then
+    assertThat(attendanceCount(bid,false)).isOne();
+    assertThat(db.queryForObject("SELECT TIME_FORMAT(occurred_at,'%H:%i') FROM easy_attendance_events WHERE business_id=? AND student_id=? AND event_type='CHECK_IN'",
+        String.class, bid, studentId)).isEqualTo("15:00");
+  }
+
   private int attendanceCount(long businessId, boolean superseded) {
     return db.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE business_id=? AND superseded=?",
         Integer.class,businessId,superseded);
