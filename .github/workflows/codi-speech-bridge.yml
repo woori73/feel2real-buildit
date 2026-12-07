@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'mobile/codi/patches/**'
+      - 'mobile/codi/android/app/src/voiceProbe/**'
+      - 'mobile/codi/android/app/build.gradle'
+      - 'src/main/resources/static/js/codi_voice_input.js'
       - 'mobile/codi/capacitor.config.js'
       - 'mobile/codi/android/app/src/androidTest/**'
       - '.github/workflows/codi-speech-bridge.yml'
@@ -29,7 +32,18 @@ jobs:
           npm run build:web
           npx --no-install cap sync android
           cd android
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleVoiceProbe
+          apk=app/build/outputs/apk/voiceProbe/app-voiceProbe.apk
+          cmp ../../../src/main/resources/static/js/codi_voice_input.js <(unzip -p "$apk" assets/public/codi_voice_input.js)
+          unzip -p "$apk" assets/public/index.html | grep -F 'id="voiceSegmented"'
+          "$ANDROID_HOME/build-tools/$(ls -v "$ANDROID_HOME/build-tools" | tail -1)/apksigner" verify "$apk"
+      - name: Publish Fold6 measurement APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-voice-probe
+          path: mobile/codi/android/app/build/outputs/apk/voiceProbe/app-voiceProbe.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Allow Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

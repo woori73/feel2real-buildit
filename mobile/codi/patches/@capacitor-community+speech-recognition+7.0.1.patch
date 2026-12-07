@@ -12,10 +12,10 @@ index d31e442..e85f2a8 100644
  }
  
 diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-index a99ea69..2c2a4d2 100644
+index a99ea69..8e303ca 100644
 --- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
 +++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-@@ -42,17 +42,40 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -42,17 +42,41 @@ public class SpeechRecognition extends Plugin implements Constants {
  
      private JSONArray previousPartialResults = new JSONArray();
  
@@ -30,7 +30,7 @@ index a99ea69..2c2a4d2 100644
 +        return SpeechRecognizer.createSpeechRecognizer(bridge.getContext());
 +    }
 +
-+    private void cancelRecognition() {
++    private void cancelRecognition(PluginCall stop) {
 +        bridge.getWebView().post(() -> {
 +            if (activeCall != null) {
 +                activeCall.reject("CANCELLED");
@@ -42,6 +42,7 @@ index a99ea69..2c2a4d2 100644
 +                speechRecognizer = null;
 +            }
 +            listening(false);
++            if (stop != null) stop.resolve();
 +        });
 +    }
 +
@@ -57,16 +58,25 @@ index a99ea69..2c2a4d2 100644
 -                Logger.info(getLogTag(), "Instantiated SpeechRecognizer in load()");
 -            });
 +    protected void handleOnPause() {
-+        cancelRecognition();
++        cancelRecognition(null);
 +    }
 +
 +    @Override
 +    protected void handleOnDestroy() {
-+        cancelRecognition();
++        cancelRecognition(null);
      }
  
      @PluginMethod
-@@ -86,11 +109,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -61,6 +85,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+         boolean val = isSpeechRecognitionAvailable();
+         JSObject result = new JSObject();
+         result.put("available", val);
++        result.put("codiStreaming", true);
++        result.put("segmentedSession", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU);
+         call.resolve(result);
+     }
+ 
+@@ -86,11 +112,7 @@ public class SpeechRecognition extends Plugin implements Constants {
  
      @PluginMethod
      public void stop(final PluginCall call) {
@@ -75,12 +85,11 @@ index a99ea69..2c2a4d2 100644
 -        } catch (Exception ex) {
 -            call.reject(ex.getLocalizedMessage());
 -        }
-+        cancelRecognition();
-+        call.resolve();
++        cancelRecognition(call);
      }
  
      @PluginMethod
-@@ -144,7 +164,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -144,7 +166,9 @@ public class SpeechRecognition extends Plugin implements Constants {
      }
  
      private boolean isSpeechRecognitionAvailable() {
@@ -91,7 +100,7 @@ index a99ea69..2c2a4d2 100644
      }
  
      private void listening(boolean value) {
-@@ -165,6 +187,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -165,10 +189,18 @@ public class SpeechRecognition extends Plugin implements Constants {
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
          intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxResults);
@@ -100,7 +109,17 @@ index a99ea69..2c2a4d2 100644
          intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, bridge.getActivity().getPackageName());
          intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults);
          intent.putExtra("android.speech.extra.DICTATION_MODE", partialResults);
-@@ -188,17 +212,19 @@ public class SpeechRecognition extends Plugin implements Constants {
+ 
++        if (call.getBoolean("codiStreaming", false) && call.getBoolean("segmentedSession", false)
++            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++            intent.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS);
++            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
++        }
++
+         if (prompt != null) {
+             intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+         }
+@@ -188,17 +220,19 @@ public class SpeechRecognition extends Plugin implements Constants {
                              speechRecognizer = null;
                          }
  
@@ -113,7 +132,8 @@ index a99ea69..2c2a4d2 100644
 +                        activeCall = call;
                          speechRecognizer.startListening(intent);
                          SpeechRecognition.this.listening(true);
-                         if (partialResults) {
+-                        if (partialResults) {
++                        if (partialResults && !call.getBoolean("codiStreaming", false)) {
                              call.resolve();
                          }
                      } catch (Exception ex) {
@@ -121,19 +141,56 @@ index a99ea69..2c2a4d2 100644
                          call.reject(ex.getMessage());
                      } finally {
                          SpeechRecognition.this.lock.unlock();
-@@ -243,6 +269,7 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -239,10 +273,42 @@ public class SpeechRecognition extends Plugin implements Constants {
+         }
+ 
+         @Override
+-        public void onReadyForSpeech(Bundle params) {}
++        public void onReadyForSpeech(Bundle params) {
++            if (call == activeCall && streaming()) emit("ready", new JSObject());
++        }
++
++        private boolean streaming() {
++            return call.getBoolean("codiStreaming", false);
++        }
++
++        private void emit(String status, JSObject event) {
++            event.put("session", call.getString("session", ""));
++            event.put("status", status);
++            notifyListeners("codiSpeech", event);
++        }
++
++        private void emitMatches(String status, Bundle results) {
++            ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
++            if (matches != null && !matches.isEmpty()) emit(status, new JSObject().put("matches", new JSArray(matches)));
++        }
++
++        @Override
++        public void onSegmentResults(Bundle results) {
++            if (call == activeCall && streaming()) emitMatches("segment", results);
++        }
++
++        @Override
++        public void onEndOfSegmentedSession() {
++            if (call != activeCall || !streaming()) return;
++            activeCall = null;
++            listening(false);
++            call.resolve(new JSObject().put("segmentedEnd", true));
++        }
  
          @Override
          public void onBeginningOfSpeech() {
 +            if (this.call != activeCall) return;
++            if (streaming()) { emit("started", new JSObject()); return; }
              try {
                  SpeechRecognition.this.lock.lock();
                  // Notify listeners that recording has started
-@@ -262,11 +289,13 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -262,11 +328,14 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onEndOfSpeech() {
 +            if (this.call != activeCall) return;
++            if (streaming()) { emit("stopped", new JSObject()); return; }
              bridge
                  .getWebView()
                  .post(() -> {
@@ -143,16 +200,18 @@ index a99ea69..2c2a4d2 100644
                          SpeechRecognition.this.listening(false);
  
                          JSObject ret = new JSObject();
-@@ -280,6 +309,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -280,7 +349,9 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onError(int error) {
+-            SpeechRecognition.this.stopListening();
 +            if (this.call != activeCall) return;
 +            activeCall = null;
-             SpeechRecognition.this.stopListening();
++            SpeechRecognition.this.listening(false);
              String errorMssg = getErrorText(error);
  
-@@ -290,6 +321,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+             if (this.call != null) {
+@@ -290,13 +361,15 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onResults(Bundle results) {
@@ -161,11 +220,27 @@ index a99ea69..2c2a4d2 100644
              ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
  
              try {
-@@ -311,6 +344,7 @@ public class SpeechRecognition extends Plugin implements Constants {
+                 JSArray jsArray = new JSArray(matches);
+ 
+                 if (this.call != null) {
+-                    if (!this.partialResults) {
++                    if (!this.partialResults || streaming()) {
+                         this.call.resolve(new JSObject().put("status", "success").put("matches", jsArray));
+                     } else {
+                         JSObject ret = new JSObject();
+@@ -305,12 +378,14 @@ public class SpeechRecognition extends Plugin implements Constants {
+                     }
+                 }
+             } catch (Exception ex) {
+-                this.call.resolve(new JSObject().put("status", "error").put("message", ex.getMessage()));
++                this.call.reject("Invalid results");
+             }
+         }
  
          @Override
          public void onPartialResults(Bundle partialResults) {
 +            if (!this.partialResults || this.call != activeCall) return;
++            if (streaming()) { emitMatches("partial", partialResults); return; }
              ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
              JSArray matchesJSON = new JSArray(matches);
  

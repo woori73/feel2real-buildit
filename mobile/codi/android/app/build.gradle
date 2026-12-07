@@ -17,11 +17,26 @@ android {
         }
     }
     buildTypes {
+        voiceProbe {
+            initWith debug
+            applicationIdSuffix ".voiceprobe"
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+// Bundle the exact work-screen controller so a Fold6 can test an unmerged change.
+def voiceProbeAssets = tasks.register('prepareVoiceProbeAssets', Sync) {
+    from('../../../../src/main/resources/static/js/codi_voice_input.js')
+    into(layout.buildDirectory.dir('generated/voiceProbeAssets/public'))
+}
+android.sourceSets.voiceProbe.assets.srcDir(layout.buildDirectory.dir('generated/voiceProbeAssets'))
+tasks.configureEach {
+    if (name == 'mergeVoiceProbeAssets') dependsOn voiceProbeAssets
 }
 
 repositories {

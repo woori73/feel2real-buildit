@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+  <title>코디 음성 시험</title>
+  <style>
+    * {box-sizing:border-box} body {margin:0;background:#f3f7f5;color:#162a22;font:1rem/1.5 system-ui,sans-serif}
+    main {max-width:34rem;margin:auto;padding:1.25rem} h1 {font-size:1.6rem}
+    fieldset {background:white;border:1px solid #b8c7bf;border-radius:.7rem}
+    label {display:block;padding:.45rem} input {width:1.15rem;height:1.15rem;vertical-align:middle}
+    textarea,button {font:inherit} textarea {width:100%;padding:.65rem;border-radius:.5rem}
+    button {padding:.6rem .9rem;border-radius:.5rem;border:1px solid #326347;background:white;color:#173f2a}
+    #codiWorkMic {background:#205c40;color:white} button:disabled {opacity:.5}
+    pre {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font: .95rem/1.5 monospace}
+  </style>
+  <script defer src="codi_voice_input.js"></script>
+  <script defer src="voice-probe.js"></script>
+</head>
+<body><main id="codiChat">
+  <h1>코디 음성 시험</h1>
+  <fieldset><legend>시험 설정</legend>
+    <label><input type="checkbox" id="voiceTrace"> 반응 시간 측정</label>
+    <label><input type="checkbox" id="voiceSegmented"> A 방식 · 끊김 없는 받아쓰기</label>
+  </fieldset>
+  <p>마이크를 누르고 가상 이름 다섯 개를 말해 보세요. 다 말하면 한 번 더 누르세요.</p>
+  <section id="codiWorkComposer">
+    <form id="codiWorkForm">
+      <textarea id="codiWorkCommand" rows="4" maxlength="2000" aria-label="받아쓴 문장" placeholder="확정된 문장이 여기에 표시됩니다"></textarea>
+      <button type="button" id="codiWorkMic" aria-pressed="false" disabled>마이크 시작 / 정지</button>
+      <button type="button" id="clearDraft">입력 지우기</button>
+    </form>
+    <p id="codiWorkVoiceStatus" role="status"></p>
+  </section>
+  <h2>측정 결과</h2>
+  <button type="button" id="copyReport">결과 복사</button>
+  <span id="copyStatus" role="status"></span>
+  <pre id="voiceReport"></pre>
+</main></body></html>
