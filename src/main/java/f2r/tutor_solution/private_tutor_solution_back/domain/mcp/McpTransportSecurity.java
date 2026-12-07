@@ -85,6 +85,9 @@ public class McpTransportSecurity {
                   if ("/mcp".equals(req.getRequestURI()) && auth != null) {
                     try {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
+                      if (auth.startsWith("Bearer " + CodiAgentMcp.PREFIX))
+                        PilotMcpObservation.LOG.info("MCP_AUTH accepted credential=turn scopes={}",
+                            String.join(",", new java.util.TreeSet<>(identity.scopes())));
                       caller = identity;
                       rate.check("transport-user:" + identity.principal().userId(), 300);
                       limit =
@@ -92,9 +95,6 @@ public class McpTransportSecurity {
                               ? PROPOSE_BODY_LIMIT
                               : BODY_LIMIT;
                     } catch (org.springframework.web.server.ResponseStatusException e) {
-                      if (e.getStatusCode().value() == 401)
-                        PilotMcpObservation.LOG.info("MCP_AUTH legacy=access_db credential={} reason=invalid_token",
-                            auth.startsWith("Bearer " + CodiAgentMcp.PREFIX) ? "turn" : "other");
                       rate.check("transport:" + clientAddress, 300);
                       throw e;
                     }
