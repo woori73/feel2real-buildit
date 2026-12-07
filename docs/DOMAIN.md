@@ -2228,3 +2228,16 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+## 코디 채널 관리 (V1178, 새 테이블 5개)
+
+유튜브·인스타에 인강 쇼츠를 예약대로 올리고 관리한다([CHANNEL_AUTOPILOT_r1](codi/CHANNEL_AUTOPILOT_r1.md)). 기존 테이블은 바꾸지 않는다. 되돌리기: `src/main/resources/db/rollback/V1178__codi_channel_autopilot_down.sql`(수동). 시각은 서울 시간. 영상은 기존 인강 작업(`coord_jobs` LECTURE)·완성 파일(`coord_job_files`)을 그대로 쓴다.
+
+| 테이블 | 주요 칸 | 규칙 |
+|---|---|---|
+| `codi_channel_accounts` | owner_user_id, platform(YOUTUBE/INSTAGRAM), external_id, display_name, access_token_enc, refresh_token_enc, token_expires_at, status(CONNECTED/EXPIRED/DISCONNECTED/ERROR), last_error | 원장·채널마다 1개(UNIQUE). 토큰은 `SnsTokenCipher` 암호문만. 유튜브는 만료 2분 전 갱신 토큰으로, 인스타는 만료 10일 전 갱신 |
+| `codi_channel_schedules` | owner_user_id, title, topic, platforms(쉼표), days_of_week(쉼표 MONDAY…), run_time, format(SHORTS/LECTURE), length_sec(쇼츠 20~60, 인강 20~600), auto_publish(기본 FALSE), enabled, last_run_on | last_run_on 원자적 갱신으로 하루 한 번. 실행 시각부터 3시간 안만 따라잡음. 삭제는 물리(게시물은 남김) |
+| `codi_channel_posts` | schedule_id, owner_user_id, source_event_id(홈페이지 게시 이벤트), platform, status(PREPARING/REVIEW/APPROVED/PUBLISHING/PUBLISHED/FAILED/DISCARDED), planned_on, episode_topic, lecture_job_id, video_file_id, title, description, hashtags, copy_source(CLAUDE/TEMPLATE/EDITED), note, media_token, container_id, external_id, external_url, publish_attempts, fail_reason, views, likes, comments, stats_at, approved_at, published_at | (schedule_id, planned_on, platform)·(source_event_id, platform) UNIQUE. 발행 최대 2회 후 FAILED. media_token은 발행 중에만(끝나면 NULL). 삭제 대신 DISCARDED |
+| `codi_channel_comment_replies` | post_id, owner_user_id, platform, comment_id, comment_text, draft_reply, draft_source, status(DRAFT/POSTED/DISCARDED/FAILED), external_reply_id, fail_reason | (post_id, comment_id) UNIQUE. 댓글 작성자 이름 저장 안 함. 원장 승인 후에만 게시 |
+| `codi_channel_reports` | owner_user_id, week_start(월요일), summary_text, summary_json | (owner_user_id, week_start) UNIQUE, 같은 주는 덮어씀 |
+

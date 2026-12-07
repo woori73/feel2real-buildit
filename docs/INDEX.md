@@ -85,6 +85,7 @@
 - **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
 - **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
 - **코디 시연 기능 목록(12.7)**: [codi/DEMO_FEATURES_r1](codi/DEMO_FEATURES_r1.md) — 구현 우선 원칙, 결선 시연 기능 10개와 일정.
+- 코디 채널 관리(12.7, 시연): [codi/CHANNEL_AUTOPILOT_r1](codi/CHANNEL_AUTOPILOT_r1.md) — 「매주 월·목에 인강 쇼츠 올려 줘」 → 예약 → 인강·문구 초안 → 미리보기 카드 → 「올려」 → 유튜브·인스타, 주간 보고·답글 초안.
 - **코디 다시 만들기(최우선, 원장 확정 12.7)**: [CODI_REBUILD_r1](codi/CODI_REBUILD_r1.md) — Claude 능력 전부 + F2R MCP 도구 전체 + 기억 + 위키. 학원 한정·제한 위주 설계 폐기. 합격 기준: Claude 앱보다 같거나 더 편함.
 - **코디 회고(12.7)**: [CODI_RETRO_r1](codi/CODI_RETRO_r1.md) — 자체 엔진·제한 우선·땜질·검증 부재가 코디를 퇴보시킨 구조. 코디 작업 전에 읽기.
 - **코디 관계 설계(먼저 읽기, 12.7)**: [CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) — 끝나지 않는 대화·원장 기억·함께한 역사·먼저 말 걸기·한결같은 성격. 먼저 해 주고 꼭 필요할 때만 한 줄로 묻는다.

@@ -6044,3 +6044,61 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
+
+## 코디 채널 관리 — 유튜브·인스타 인강 쇼츠 (2026-12-07, V1178)
+
+설계: [docs/codi/CHANNEL_AUTOPILOT_r1.md](codi/CHANNEL_AUTOPILOT_r1.md). 기능 스위치 `app.codi-channel.enabled`(기본 false) — 꺼져 있으면 503. TUTOR·ADMIN만, 자기 것만(남의 예약·게시물은 400 「찾을 수 없습니다」). 오류는 `{error}`와 400(값 오류)/409(상태 오류).
+
+`/api/codi/channel/**` (로그인):
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/status` | 채널 연결 상태(토큰 없음)·예약 목록·검토 대기 수·답글 초안 수·최근 주간 보고 |
+| POST | `/accounts/{youtube\|instagram}/connect` | 계정 주인이 열 공식 로그인 주소 `{authorizeUrl}` (state 서명 15분) |
+| GET | `/oauth/{platform}/callback?code&state` | Google/Meta가 돌려보내는 주소 → 토큰 암호화 저장 → `302 /codi?channel={platform}-{connected\|failed\|denied}` |
+| DELETE | `/accounts/{platform}` | 연결 끊기(토큰 삭제) |
+| POST | `/schedules/draft` | `{text}` 말 한마디 또는 `{topic, days[MON..], time "HH:mm", platforms[], format SHORTS\|LECTURE, lengthSec}` → 초안 요약 + `confirmToken` + `assumed`(정하지 않아 기본값을 넣은 것). 저장 안 함 |
+| POST | `/schedules` | 초안과 같은 값 + `confirmToken` → 저장(자동 발행 꺼짐) |
+| GET | `/schedules` | 내 예약 목록 |
+| PATCH | `/schedules/{id}` | `enabled`·`autoPublish`(자동 발행 토글, 기본 false)·요일·시각·주제·채널·형식·길이 |
+| DELETE | `/schedules/{id}` | 예약만 물리 삭제(지난 게시물·기록 유지) |
+| POST | `/schedules/{id}/run-now` | 오늘 회차를 바로 만든다(같은 날 두 번이면 있는 것) → 카드 목록 |
+| GET | `/posts?status=` | 미리보기 카드 목록(최근 50) |
+| GET | `/posts/{id}` | 카드 하나 |
+| PATCH | `/posts/{id}` | 올리기 전 `title`·`description`·`hashtags` 고치기(과장 표현 거절) |
+| POST | `/posts/{id}/approve` | 원장 「올려」. 본문 없이 → 카드 + `needsConfirm`. `{confirmToken}` → APPROVED(발행 시작) |
+| POST | `/posts/{id}/discard` | 올리기 전 버리기 |
+| POST | `/posts/{id}/attach-lecture` | `{lectureJobId}` 이미 완성된 인강을 영상으로 붙이기 |
+| GET | `/reports/latest` | 최근 주간 보고 `{weekStart, text, summary}` |
+| POST | `/reports/refresh` | 지금 통계·댓글을 모아 이번 주 보고 갱신 |
+| GET | `/replies` | 답글 초안 목록(DRAFT) |
+| PATCH | `/replies/{id}` | `{reply}` 고치기 |
+| POST | `/replies/{id}/approve` | 본문 없이 → 카드, `{confirmToken}` → 원장 계정으로 게시 |
+| POST | `/replies/{id}/discard` | 버리기 |
+
+카드 필드: `id, platform, status(PREPARING·REVIEW·APPROVED·PUBLISHING·PUBLISHED·FAILED·DISCARDED), episodeTopic, title, description, hashtags[], copySource(CLAUDE·TEMPLATE·EDITED), lectureJobId, videoUrl(/factory/files/…), note, failReason, externalUrl, stats?, confirmToken?(REVIEW·FAILED)`.
+
+공개 영상 `GET /api/codi/channel/media/{token}.mp4` — 인스타가 릴스 `video_url`로 가져가는 주소. 로그인 없음, 24바이트 임의 토큰, APPROVED·PUBLISHING 게시물만(발행 끝나면 토큰 삭제), `X-Robots-Tag: noindex`.
+
+코디 도구(`ChannelCodiTools`, #1496 머지 뒤 MCP 게이트웨이에 연결): `f2r_channel_schedule`(action draft·create·list·update·delete·run_now) · `f2r_channel_posts` · `f2r_channel_publish` · `f2r_channel_post_edit` · `f2r_channel_report` · `f2r_channel_reply` · `f2r_channel_accounts`. 쓰기는 모두 confirmToken 두 번 부르기.
+
+### 홈페이지 게시 이벤트 → 유튜브·인스타 함께 올리기 (세션 D 연동 계약, 2026-12-07)
+
+홈페이지 게시 화면은 체크 기본값을 묻고, 게시가 끝나면 이벤트를 보낸다. 원장이 「인스타·유튜브에도 함께 올리기」를 켠 채 게시를 누른 것이 승인이다.
+
+- `GET /api/codi/channel/homepage/cross-post` → `{defaultOn, connected:["YOUTUBE",…], label:"인스타·유튜브에도 함께 올리기"}` (연결된 채널이 있으면 기본 켜짐)
+- `POST /api/codi/channel/events/homepage-published` (게시한 원장 로그인으로 호출)
+
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `eventId` | ○ | 홈페이지 게시 고유 id(1~100자). 같은 id는 한 번만 처리(`duplicate:true`로 기존 카드 반환) |
+| `kind` | ○ | `LECTURE`·`CLASS_VIDEO`·`PRODUCT`·`NOTICE` |
+| `title` | ○ | 게시 제목(채널 제목이 됨, 100자까지) |
+| `summary` | | 본문 요약(채널 설명, 1,500자까지) |
+| `url` | | 홈페이지 주소. `https://*.feel2real.co.kr/…`만 설명에 「자세히 보기」로 붙는다 |
+| `lectureJobId` | 영상일 때 | 완성 인강·수업 영상 작업 id(`coord_jobs`). 없으면 SNS로 가지 않음 |
+| `crossPost` | | 체크 상태(기본 true). false면 아무것도 만들지 않음 |
+| `platforms` | | `["YOUTUBE","INSTAGRAM"]` 중 일부(기본 둘 다) |
+
+응답 `{eventId, posts:[카드…], skipped:[{platform?, reason}]}`. 연결된 채널마다 APPROVED(바로 발행 시작) 카드가 생기고, 문구가 과장·근거 없는 수치 검사에 걸리면 REVIEW 카드로 멈춘다. 영상이 없는 상품·공지(`PRODUCT`·`NOTICE`)는 이번 범위에서 `skipped`로 돌려준다.
+

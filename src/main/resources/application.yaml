@@ -112,6 +112,17 @@ app:
       app-id: ${SNS_META_APP_ID:}
       app-secret: ${SNS_META_APP_SECRET:}
       redirect-uri: ${SNS_META_REDIRECT_URI:}
+  codi-channel:
+    # 코디 채널 관리(docs/codi/CHANNEL_AUTOPILOT_r1.md): 유튜브·인스타에 인강 쇼츠 예약 발행·주간 보고·답글 초안.
+    # 기본 전부 꺼짐. enabled=false면 API 503·스케줄러 정지. 자동 발행은 예약마다 원장이 켠다(기본 검토 후 발행).
+    enabled: ${CODI_CHANNEL_ENABLED:false}
+    scheduler-enabled: ${CODI_CHANNEL_SCHEDULER_ENABLED:false}
+    public-base-url: ${CODI_CHANNEL_PUBLIC_BASE_URL:http://localhost:8080}
+    # 비밀값은 환경변수로만(yaml에 값 금지). 토큰 암호화 키는 SNS_TOKEN_KEY_BASE64, 인스타 앱은 SNS_META_APP_ID·SECRET을 함께 쓴다.
+    youtube:
+      client-id: ${CODI_CHANNEL_YOUTUBE_CLIENT_ID:}
+      client-secret: ${CODI_CHANNEL_YOUTUBE_CLIENT_SECRET:}
+      privacy-status: ${CODI_CHANNEL_YOUTUBE_PRIVACY:public}
   # 대시보드 캐릭터(세븐·서수니) 비공개 자료 폴더. 저장소에 얼굴 자료를 두지 않는다.
   # public-agents: 로그인 전 홈페이지에 보여줄 캐릭터(쉼표 구분, 기본 없음 = 비공개).
   agent-media:
