@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: dfa1da7f46786f5a8b8381c545643cf2d79bc118
+      PILOT_SHA: 9d218821c699996abd0a7b93ccb9fc6ef4d6a918
     steps:
       - uses: actions/checkout@v4
         with:
