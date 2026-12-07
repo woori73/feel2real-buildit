@@ -66,10 +66,32 @@ springdoc:
 anthropic:
   enabled: false
 
+# ElevenLabs(코디 목소리·전화 비서) 전역 스위치. anthropic.enabled와 같은 방식으로 기본 OFF.
+# 켜면 POST /api/codi/tts, POST /internal/elevenlabs/post-call 이 동작한다.
+# 비밀값은 yaml에 두지 않는다: ELEVENLABS_API_KEY(TTS), ELEVENLABS_WEBHOOK_SECRET(통화 종료 webhook 서명) 환경변수로만.
+elevenlabs:
+  enabled: ${ELEVENLABS_ENABLED:false}
+  voice-id: aiUUgjHa4mpHf6UenZuf        # female = Mina(인강·전화 비서와 같은 목소리, 원장 결정 12-07)
+  tts-model: eleven_v3                   # 전화 비서 eleven_v3_conversational(에이전트 전용)의 일반 TTS판
+  tts-prefix: "[cheerfully]"             # 문장 앞 목소리 태그
+  tts-speed: 1.2                        # 말 속도(원장 확정 12-07)
+  tts-stability: 0.5                    # 전화 비서 에이전트와 같은 값
+  tts-similarity: 0.8
+  phone-agent:
+    id: agent_7501m981rmfeerqtse6msdbn42nt
+    academy-id: ${CODI_PHONE_ACADEMY_ID:}  # 통화 요약 카드를 보여 줄 학원(비우면 저장하지 않음)
+
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
   engine: ${CODI_ENGINE:agent}
+  # 코디 평소 목소리 = 무료 CPU 모델 Supertonic(여성 F1, 남성 M1). 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
+  # demo-mode=true일 때만 여성이 ElevenLabs 미나(크레딧 사용). 원장 결정 12-07: 시연 때만 켠다.
+  voice:
+    demo-mode: ${CODI_VOICE_DEMO_MODE:false}
+    supertonic:
+      enabled: ${CODI_SUPERTONIC_ENABLED:false}
+      command: ${CODI_SUPERTONIC_COMMAND:}   # 예: python3 /opt/f2r/tts_free.py
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
 

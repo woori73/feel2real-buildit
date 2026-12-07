@@ -1,6 +1,6 @@
 """입시상담 평가 답변 생성(GPU). 학습 전 베이스 모델과 학습 후(베이스 + LoRA 어댑터)를 같은 조건으로 돌린다.
 
-python -m training.admissions.generate_hf --input eval.jsonl --output pred_base.jsonl --model Qwen/Qwen2.5-7B-Instruct --revision <commit>
+python -m training.admissions.generate_hf --input eval.jsonl --output pred_base.jsonl --model Qwen/Qwen3-8B --revision <commit>
 python -m training.admissions.generate_hf ... --adapter outputs/trial/adapter --output pred_trial.jsonl
 
 - 탐욕 디코딩(temperature 0)으로 같은 입력이면 같은 답이 나오게 한다.
@@ -13,7 +13,7 @@ import os
 import time
 from pathlib import Path
 
-from training.common import messages_for, read_jsonl, require_revision, validate_record
+from training.common import chat_template_kwargs, messages_for, read_jsonl, require_revision, validate_record
 
 
 def batches(rows, size):
@@ -21,8 +21,10 @@ def batches(rows, size):
         yield rows[start:start + size]
 
 
-def prompt_texts(tokenizer, rows):
-    return [tokenizer.apply_chat_template(messages_for(r), tokenize=False, add_generation_prompt=True) for r in rows]
+def prompt_texts(tokenizer, rows, template_kwargs=None):
+    """학습 때와 같은 템플릿 옵션(Qwen3: enable_thinking=False)으로 프롬프트를 만든다."""
+    extra = template_kwargs or {}
+    return [tokenizer.apply_chat_template(messages_for(r), tokenize=False, add_generation_prompt=True, **extra) for r in rows]
 
 
 def main():
@@ -63,7 +65,7 @@ def main():
     model.eval()
     with output.open("x", encoding="utf-8") as handle:
         for chunk in batches(rows, args.batch_size):
-            encoded = tokenizer(prompt_texts(tokenizer, chunk), return_tensors="pt", padding=True).to(model.device)
+            encoded = tokenizer(prompt_texts(tokenizer, chunk, chat_template_kwargs(args.model)), return_tensors="pt", padding=True).to(model.device)
             start = time.perf_counter()
             with torch.no_grad():
                 generated = model.generate(**encoded, max_new_tokens=args.max_new_tokens, do_sample=False,

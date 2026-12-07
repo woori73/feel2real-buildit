@@ -168,14 +168,6 @@
       </div>
     </section>
 
-    <!-- 2026-12-05 원장 지시: 연결 안내문을 홈페이지와 앱 모두에. 앱(/codi)과 같은 조각(fragments/codi_connection_guide). -->
-    <section class="f2r-section f2r-connect" id="connect" aria-labelledby="connect-title">
-      <div class="f2r-shell">
-        <h2 id="connect-title">코디 연결하기<span>휴대폰 Claude 앱에서 처음 한 번, 5단계면 끝납니다</span></h2>
-        <div th:replace="~{fragments/codi_connection_guide :: steps}"></div>
-      </div>
-    </section>
-
     <!-- 2026-12-02 원장 지시: 홈페이지 = 코디 신제품 설명서. 글보다 「실제 돌아가는 모습」을 쇼츠(세로 영상)로.
          한 학생의 한 달(출결→채점→학생부→오답·직보→적중·성적→인강→수납→장부)이 코디 안에서 이어지는 순서.
          각 칸은 지금은 모션 장면(codi_shorts.js), GPU 쇼츠가 완성되면 같은 칸의 <video data-short-video>로 바꾼다. -->
@@ -467,6 +459,5 @@
   <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
   <th:block th:replace="~{fragments/_account_menu :: loginModal}"></th:block>
 </th:block>
-  <script defer src="/js/codi_guide.js"></script>
 </body>
 </html>
