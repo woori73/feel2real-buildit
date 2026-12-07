@@ -1,5 +1,7 @@
 # 코디 앱 재시작 스펙 r1 — 「코디 앱 = 학원운영 프로그램」
 
+> ⚠ **대체됨 (원장 확정 2026-12-07)**: 이 스펙의 「자유대화 없음·업무 전용·자체 대화 엔진」은 [CODI_REBUILD_r1](CODI_REBUILD_r1.md)로 대체됐다. 받은 자료함·첫 세팅·승인 카드 같은 화면 부분만 참고한다. 경위는 [CODI_RETRO_r1](CODI_RETRO_r1.md).
+
 - 작성: 차원연산4 · 2026-12-05 · 원장 결정 반영 · 기준: [BUSINESS_MODEL_STAGES_r1](BUSINESS_MODEL_STAGES_r1.md) 2·3절
 - 이전 작업: [M1_APP_BUILD_SPEC_r1](M1_APP_BUILD_SPEC_r1.md) · [M2B_ATTENDANCE_SPEC_r1](M2B_ATTENDANCE_SPEC_r1.md) · [M3B_GRADING_SPEC_r1](M3B_GRADING_SPEC_r1.md) (앱 안 비서 1차, 멈춤)
 - 구현 담당: 원장 지정 대기
