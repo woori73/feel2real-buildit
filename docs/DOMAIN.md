@@ -2234,3 +2234,5 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 ### 코디 대화 이력 (V1171)
 codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.
+
+**V1172 · 코디 기억.** codi_memory_preferences는 방·항목·원장·변경 시각·켜짐 여부·동의문 버전을 변경 이력으로 남긴다. codi_agent_turns.memory_category는 기억 구분, private_memory는 명시적으로 요청한 민감한 기억의 AES-256-GCM 암호문이다. 배포 환경의 전용 CODI_MEMORY_ENCRYPTION_KEY(32바이트 Base64)는 서버에서만 제공한다. 질문·답변 평문에는 연락처·계좌 기억 원문을 쓰지 않는다. 끈 항목은 모델 문맥에서 제외하며 지우기를 선택하면 해당 기억을 즉시 제거한다.

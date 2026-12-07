@@ -111,6 +111,7 @@ class CodiMessages implements AutoCloseable {
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
     var text = new StringBuilder();
+    var sources = new LinkedHashSet<String>();
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
     try {
       do {
@@ -119,11 +120,18 @@ class CodiMessages implements AutoCloseable {
           stream.stream().forEachOrdered(accumulator::accumulate);
         }
         var response = accumulator.message();
-        for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
+        for (var block : response.content()) block.text().ifPresent(t -> {
+          text.append(t.text());
+          for (var citation : t.citations().orElse(List.of()))
+            citation.webSearchResultLocation().ifPresent(c -> {
+              if (c.url().startsWith("https://") && !c.url().contains("\n")) sources.add(c.url());
+            });
+        });
         var stop = response.stopReason().orElseThrow();
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
             throw new IllegalStateException();
+          for (String url : sources) if (text.indexOf(url) < 0) text.append("\n").append(url);
           return new Reply(
               text.isEmpty() ? "승인할 내용을 확인해 주세요." : text.toString(), response.model().asString());
         }
@@ -134,8 +142,20 @@ class CodiMessages implements AutoCloseable {
         params = next.build();
       } while (System.nanoTime() < deadline);
       throw new IllegalStateException();
+    } catch (com.anthropic.errors.AnthropicServiceException e) {
+      throw new ModelFailure("provider_http_" + e.statusCode());
+    } catch (com.anthropic.errors.AnthropicIoException e) {
+      throw new ModelFailure("provider_connection");
     } catch (RuntimeException e) {
-      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "코디 답변을 완료하지 못했습니다.");
+      throw new ModelFailure("incomplete_response");
+    }
+  }
+
+  static final class ModelFailure extends ResponseStatusException {
+    final String code;
+    ModelFailure(String code) {
+      super(HttpStatus.BAD_GATEWAY, "코디 답변을 완료하지 못했습니다.");
+      this.code = code;
     }
   }
 

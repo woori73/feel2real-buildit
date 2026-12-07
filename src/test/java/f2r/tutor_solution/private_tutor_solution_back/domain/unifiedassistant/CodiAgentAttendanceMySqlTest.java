@@ -20,6 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT,
     properties = {
+      "CODI_MEMORY_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       "server.address=127.0.0.1",
       "server.port=18179",
       "app.jwt.secure-cookie=false",
@@ -35,6 +36,32 @@ import org.springframework.test.util.ReflectionTestUtils;
 @EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = ".+")
 class CodiAgentAttendanceMySqlTest {
   @Autowired CodiAgentConversation pilot;
+  @Autowired CodiMemory memory;
+
+  @Test
+  void givenDisabledThenConsentedContact_whenRememberingAndOpeningAgain_thenOwnerCanRecallAndErase() {
+    // given — synthetic owner and contact only; no model, student or production writes.
+    var owner=new AuthenticatedPrincipal(804600L,"memory-fixture","TUTOR");
+    long academy=804600L;
+    var kind=CodiMemory.Category.CONTACT;
+    String synthetic="민수 어머님 연락처 010-0000-0046 기억해";
+    assertThatThrownBy(()->pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,synthetic,null),null))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    assertThat(memory.export(owner.userId(),academy,kind)).isEmpty();
+    assertThatThrownBy(()->memory.update(owner.userId(),academy,kind,true,false,false)).hasMessageContaining("400");
+    // when
+    memory.update(owner.userId(),academy,kind,true,true,false);
+    var saved=pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,synthetic,null),null);
+    var recall=new CodiWorkAgent.Request(UUID.randomUUID(),null,"민수 어머님 연락처 알려줘",null);
+    // then — new conversation request, owner boundary, no plaintext transcript; disable+erase
+    assertThat(pilot.send(owner,academy,recall,null).message()).contains("010-0000-0046");
+    assertThat(memory.export(owner.userId(),academy+1,kind)).isEmpty();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_agent_turns WHERE room_id=? AND CONCAT(question,reply) LIKE '%010-0000-0046%'",Integer.class,saved.conversationId().toString())).isZero();
+    memory.update(owner.userId(),academy,kind,false,false,true);
+    assertThat(memory.export(owner.userId(),academy,kind)).isEmpty();
+    verifyNoInteractions(messages);
+  }
+
   @Autowired CodiAppAccess access;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider tokens;
   @Autowired CodiFirstSetup setup;

@@ -23,5 +23,7 @@ class CodiAgentTurn {
   String decisions;
 
   String model;
+  @Column(length=64) String memoryCategory;
+  @Column(columnDefinition="MEDIUMBLOB") byte[] privateMemory;
   Instant createdAt;
 }

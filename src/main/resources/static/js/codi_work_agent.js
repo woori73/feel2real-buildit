@@ -55,7 +55,7 @@
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
-  let attachments = [], agentEngine = false;
+  let attachments = [], agentEngine = false, contactMemory = false;
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
@@ -100,7 +100,7 @@
   }
   function clear() {
     if (pending) pending.abort();
-    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    agentEngine=false; contactMemory=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     $('codiAcademyName').textContent = '';
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     pose('idle');
@@ -220,7 +220,7 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
-    if (window.codiChatPrivacy.hasMobileNumber(message)) {
+    if (window.codiChatPrivacy.hasMobileNumber(message) && !(agentEngine && contactMemory && /기억|저장/.test(message))) {
       input.value = '';
       status.textContent = window.codiChatPrivacy.notice;
       pose('result'); controls(); return;
@@ -305,6 +305,13 @@
       if (epoch !== sessionEpoch) return;
       $('codiAcademyName').textContent = session.academyName;
       agentEngine=Boolean(session.agentEngine);
+      const memoryLink = $('codiMemoryLink');
+      if (memoryLink) memoryLink.hidden = !agentEngine;
+      if (agentEngine && memoryLink) {
+        fetch('/api/dashboard/codi-agent/memory', {cache:'no-store'}).then(r => r.ok ? r.json() : [])
+          .then(items => { if (epoch === sessionEpoch) contactMemory = items.some(o => o.category === 'CONTACT' && o.enabled); })
+          .catch(() => {});
+      }
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
       if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
       if(memory) { memory.hidden=false; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }

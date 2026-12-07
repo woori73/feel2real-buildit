@@ -48,6 +48,12 @@ public class CodiWorkAgentController {
     return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
   }
 
+  @ExceptionHandler(CodiMessages.ModelFailure.class)
+  @ResponseStatus(HttpStatus.BAD_GATEWAY)
+  public Map<String, String> modelFailure(CodiMessages.ModelFailure failure) {
+    return Map.of("code",failure.code,"message","코디 답변을 완료하지 못했습니다.");
+  }
+
   @ExceptionHandler(CodiAppAccess.NotReady.class)
   @ResponseStatus(HttpStatus.FORBIDDEN)
   public Map<String, String> preparing() {
