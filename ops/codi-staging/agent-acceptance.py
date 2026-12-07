@@ -19,6 +19,8 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+TRANSPORT = sys.argv[1:] == ["--transport"]
+CASE = ""
 HOST = "codi-staging.feel2real.co.kr"
 ENDPOINT = "/api/dashboard/codi-agent/conversation"
 COOKIES = {}
@@ -54,6 +56,13 @@ def request(method, path, payload=None, media=None):
         route=path.split("?")[0]
         if status >= 400:
             error=f"HTTP {status} · {route}"
+            if TRANSPORT:
+                try:
+                    code = json.loads(body).get("code", "")
+                except (ValueError, AttributeError):
+                    code = ""
+                code = code if re.fullmatch(r"(?:incomplete_response|provider_[a-z0-9_]{1,60})", str(code)) else ""
+                raise Failed(f"HTTP {status} {code}")
             if route in (ENDPOINT, "/api/tutor/easy/records/students/46"):
                 try:
                     raw=body.decode().strip()
@@ -74,7 +83,8 @@ def request(method, path, payload=None, media=None):
         conn.close()
 
 def report(message):
-    print(message, flush=True)
+    if not TRANSPORT:
+        print(message, flush=True)
 
 MATERIAL = "코디 합격시험 가명 사칙연산"
 
@@ -123,6 +133,20 @@ def conversation(text):
     message=response.get("message","")
     # Only the rendered answer, not transport data, cards, cookie, tool arguments or request headers.
     message=re.sub(r'(?i)(bearer\s+\S+|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?:token|code|ticket|secret)=[^\s&)]+)', '[가림]',message)
+    if TRANSPORT:
+        flags = {
+            "cards": len(response.get("cards",[])), "outage_notice": "학원 도구 연결이 잠시 안 됩니다" in message,
+            "attendance_time": "15:00" in message or "오후 3시" in message,
+            "already": "이미" in message, "rule": response.get("model") == "출결 규칙",
+            "table_rows": sum(1 for line in message.splitlines() if line.strip().startswith("|")),
+            "date": bool(re.search(r"\d+월|\d{1,2}/\d{1,2}|\d{4}-\d{2}-", message)),
+            "english_report": bool(re.search(r"(?is)(?:could|would|please).{0,180}report",message)),
+            "tomorrow": "tomorrow" in message.lower(), "review_needed": "확인 필요" in message,
+            "per_item": all(str(i)+"번" in message or str(i)+"." in message or "| "+str(i) in message for i in range(1,5)),
+        }
+        print("OBS ANSWER", CASE, f"{elapsed:.3f}", json.dumps(flags, separators=(",",":")), flush=True)
+        require(message,"응답 본문 없음")
+        return req["requestId"],response
     report(f"{elapsed:.3f}초 · {html.escape(str(response.get('model','')))}\n<pre>{html.escape(message)}</pre>")
     require(message, "응답 본문 없음")
     return req["requestId"],response
@@ -161,6 +185,10 @@ def attendance(bid, roster):
     require(book(bid,sid)["attendance"]==before,"승인 전 기록 변경")
     masked=name[:1]+("○" if len(name)==2 else "○"*(len(name)-2)+name[-1:])
     allowed={person+" · "+time+" · 등원" for person in (name,masked) for time in ("15:00", seoul_day()+" 15:00")}
+    if TRANSPORT and any(e["eventType"] == "CHECK_IN" and e["occurredAt"].startswith(seoul_day()+"T15:00") for e in before):
+        # A repeated benchmark must not add a second copy of an already verified attendance event.
+        print("OBS ATTENDANCE already_present baseline_unchanged cards",len(reply.get("cards",[])), flush=True)
+        return
     approve(reply,lambda summary: summary in allowed)
     after=book(bid,sid)["attendance"]
     delta=[x for x in after if x not in before]
@@ -282,7 +310,8 @@ def main():
         roster=json.loads(request("GET","/api/dashboard/codi-setup")).get("students",[])
         report("가명 시험 명단 수="+str(len(roster))+" · 46 제외 ID="+str([r["id"] for r in roster if type(r.get("id")) is int and r["id"]!=46][:8]))
         return
-    set_pilot_academy(academy)
+    if not TRANSPORT:
+        set_pilot_academy(academy)
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine"),"시범 엔진 비활성")
     try:
@@ -308,6 +337,8 @@ def main():
     cases=[("출결",lambda:attendance(bid,roster)),("사진 채점",lambda:grading(bid,roster)),
            ("정부지원",lambda:conversation("정부지원 공고 마감 순으로")),
            ("영어 이메일",lambda:conversation("영어 이메일 정중하게 고쳐줘\nSend me the report by tomorrow. You are late again."))]
+    if TRANSPORT:
+        return observe(cases)
     journal_start = int(time.time())
     failed=False
     for name,case in cases:
@@ -340,11 +371,48 @@ def main():
     require(not failed,"실행 실패 항목 있음")
     report("응답 수집 완료 · 내용과 속도는 원장 비교표에서 판정")
 
+def observation(start, end):
+    # Parse only structured fields in memory, never export raw service logs.
+    from collections import Counter
+    rows = subprocess.check_output(["journalctl", "-u", "codi-staging.service", "--since",
+        f"@{start:.6f}", "--until", f"@{end:.6f}", "-o", "json", "--no-pager"],text=True)
+    counts = Counter()
+    for line in rows.splitlines():
+        message = json.loads(line).get("MESSAGE","")
+        match = re.search(r"\b(PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
+        if match: counts[match[1]] += 1
+    return counts
+
+def observe(cases):
+    global CASE
+    # An unauthenticated loopback control establishes that every HTTP method is observed.
+    mark = time.time()
+    try: request("HEAD","/mcp")
+    except Failed: pass
+    time.sleep(0.4)
+    control = observation(mark, time.time())
+    require(any(k.startswith("PILOT_MCP_HTTP HEAD ") for k in control), "계측기 양성 대조 실패")
+    print("OBS CONTROL positive (excluded from counts)", flush=True)
+    windows=[]
+    for CASE,case in cases:
+        begin = time.time()
+        outcome = "ok"
+        try: case()
+        except Failed as e: outcome = str(e)
+        except Exception as e: outcome = type(e).__name__
+        end = time.time()
+        windows.append((CASE,begin,end,outcome))
+    time.sleep(1)
+    for name,begin,end,outcome in windows:
+        print("OBS CASE",name,f"{end-begin:.3f}",outcome, json.dumps(observation(begin,end)), flush=True)
+    print("OBS TOTAL",json.dumps(observation(windows[0][1],time.time())),flush=True)
+    require(all(w[3] == "ok" for w in windows),"수용 시험 실패")
+
 if __name__=="__main__":
     try:
         main()
     except Failed as exc:
-        report("미통과 · "+str(exc))
+        print("미통과 · "+str(exc), flush=True)
         raise SystemExit(1)
     except Exception as exc:
         report("미통과 · " + type(exc).__name__)
