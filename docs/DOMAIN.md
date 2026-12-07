@@ -2228,3 +2228,9 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+### 코디 화상 만남 기록·요약 (V1174)
+
+`codi_meetings`는 화상 만남 한 건이다. 주최자(`host_user_id`, 선생님·멘토), 수업이면 사업체·학생(`business_id`·`student_id`), 상대가 F2R 사용자면 `guest_user_id`, 목적(`purpose` LESSON·MENTORING), 제목, 화면 이름(`host_label`·`guest_label`, 학생은 가린 이름), 시각, Google Meet 링크(`meet_uri`)와 API로 만든 경우 공간 이름(`meet_space`)을 둔다. 두 참여자는 각자 개인 링크 토큰(`host_token`·`guest_token`)으로 들어온다.
+동의(`host_consent`·`guest_consent`)는 AGREED/DECLINED/NULL. 상태(`status`)는 SCHEDULED → 둘 다 동의하면 RECORDING, 한쪽이라도 거부하면 DECLINED(기록 안 함) → 끝내면 ENDED → 요약하면 SUMMARIZED. 요약(`summary_json`: oneLine·keyPoints·decisions·todos[who,task,due]·nextMeeting), 받아쓰기 출처(`transcript_source` MEET·TRANSCRIBE), 수업이면 저장한 학생부 수업 기록(`lesson_record_id`, `easy_lesson_records.source = 'MEETING'`)을 남긴다. 멘토링은 이 행이 멘토링 기록이다.
+`codi_meeting_segments`는 AWS Transcribe가 확정한 받아쓰기 한 줄(만남, 말한 사람 HOST/GUEST, 문장, 시각)이다. 원문은 F2R DB에만 있고 화면·공유에는 요약만 나간다. 삭제 정책은 아직 없다(향후).

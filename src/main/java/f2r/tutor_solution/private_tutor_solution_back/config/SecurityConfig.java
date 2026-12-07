@@ -367,6 +367,10 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/mcp/inbox/files/*").permitAll()
             .requestMatchers("/codi/inbox/**").hasAnyRole("ADMIN","TUTOR")
+            // 코디 화상 만남: 참여자 개인 링크(토큰)로 연다. 토큰 검사는 CodiMeetingController·CodiMeetingAudioSocket이 한다.
+            .requestMatchers(HttpMethod.GET, "/codi/meetings/*", "/api/codi/meetings/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/codi/meetings/*/consent", "/api/codi/meetings/*/finish").permitAll()
+            .requestMatchers("/ws/codi-meetings").permitAll()
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.

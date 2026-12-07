@@ -6044,3 +6044,23 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
+
+## 코디 화상 만남 기록·요약 (2026-12-07, V1174)
+
+기능 스위치 `codi.meeting.enabled`(base 기본 false, `CODI_MEETING_ENABLED`). 꺼져 있으면 모든 호출이 503(`DemoFeatureDisabledException`). 요약은 `anthropic.enabled`도 켜져 있어야 한다.
+참여자는 로그인 없이 개인 링크 토큰 `t`로 들어온다(토큰이 맞지 않으면 400 「만남을 찾을 수 없습니다」).
+
+| Method | Path | 인증 | 설명 |
+|---|---|---|---|
+| GET | `/codi/meetings/{id}?t=` | 토큰 | 참여자 화면(초대 → 동의 → 받아쓰기 → 요약 카드) |
+| GET | `/api/codi/meetings/{id}?t=` | 토큰 | 만남 카드 JSON |
+| POST | `/api/codi/meetings/{id}/consent` | 토큰 | `{t, agree}` — 한쪽이라도 false면 DECLINED |
+| POST | `/api/codi/meetings/{id}/finish` | 토큰 | `{t}` — 받아쓰기 마감 → Claude 요약 → 수업이면 학생부 저장. 두 번 불러도 한 번만 요약 |
+| GET | `/api/codi/meetings` | 로그인 | 내가 주최·초대된 만남 카드 목록 `{meetings:[...]}` |
+| WS | `/ws/codi-meetings?m={id}&t=` | 토큰 | 브라우저 마이크 PCM 16kHz mono s16le(binary) → AWS Transcribe ko-KR. 확정 문장을 text로 돌려준다. RECORDING이 아니면 연결 거부 |
+
+만남 카드 필드: `meetingId, card="meeting", title, purpose, startsAt, meetUri, status, myRole, hostLabel, guestLabel, hostConsent, guestConsent, notice, myUrl`, 주최자에게 만들 때만 `guestUrl, shareNote`, 요약 뒤 `summary{oneLine,keyPoints,decisions,todos[{who,task,due}],nextMeeting}, transcriptSource, lessonRecordId?`, 기록하지 않았으면 `note`.
+
+MCP 도구(`coord:draft`, ADMIN·TUTOR, 스위치 꺼지면 목록에 없음): `f2r_meeting_create{purpose,title,startsAt,businessId?,studentId?,guestLabel?,guestLoginId?,meetUri?}` · `f2r_meeting_status{meetingId}` · `f2r_meeting_finish{meetingId}`. 정의·실행은 `McpMeetingTools`, McpGateway 연결은 #1496 병합 뒤.
+
+환경변수(값은 서버에만): `GOOGLE_MEET_CLIENT_ID`·`GOOGLE_MEET_CLIENT_SECRET`·`GOOGLE_MEET_REFRESH_TOKEN`(없으면 `meetUri`로 받은 링크 사용), `CODI_MEETING_TRANSCRIBE_REGION`(기본 ap-northeast-2), `CODI_MEETING_SUMMARY_MODEL`. AWS는 EC2 IAM 역할에 `transcribe:StartStreamTranscription`.
