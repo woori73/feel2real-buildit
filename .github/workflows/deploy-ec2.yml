@@ -75,6 +75,16 @@ on:
           - unchanged
           - 'on'
           - 'off'
+      codi_voice:
+        description: '코디 무료 목소리(Supertonic F1·M1, CODI_SUPERTONIC_*): unchanged=변경 없음(기본), on=설치·한 문장 측정 후 메모리 합격이면 켬, off=끔. 시연 모드·ElevenLabs는 바꾸지 않음'
+        required: false
+        default: unchanged
+        type: choice
+        # YAML 1.1은 따옴표 없는 off/on을 불리언으로 해석하므로 반드시 따옴표로 문자열을 고정한다.
+        options:
+          - unchanged
+          - 'on'
+          - 'off'
 permissions:
   id-token: write
   contents: read
@@ -391,6 +401,9 @@ jobs:
           # 재작성 등 모든 env 변경보다 먼저 실행돼야 하기 때문이다. 테스트(f2r_app_guard.test.sh)가 검증하는 것과 같은 소스다.
           cat scripts/deploy/f2r_app_guard.sh >> /tmp/deploy-buildit.sh
           cat scripts/deploy/f2r_luna_env.sh >> /tmp/deploy-buildit.sh
+          # 코디 무료 목소리 설치 함수와 tts_free.py(base64, 대입만 — 실행은 codi_voice 입력이 있을 때만).
+          cat scripts/deploy/f2r_codi_voice.sh >> /tmp/deploy-buildit.sh
+          printf "F2R_TTS_FREE_PY_B64='%s'\n" "$(base64 -w0 scripts/lecture/tts_free.py)" >> /tmp/deploy-buildit.sh
           cat >> /tmp/deploy-buildit.sh <<'SMOKE_HEADER'
           f2r_luna_smoke() {
             python3 - "$1" <<'LUNA_CAPABILITY_PY'
@@ -915,6 +928,17 @@ jobs:
             echo 'agent media public not requested; env left unchanged'
           fi
 
+          # 코디 무료 목소리(Supertonic F1·M1): 배포 입력 codi_voice가 on/off일 때만 반영한다(scripts/deploy/f2r_codi_voice.sh).
+          # on은 설치 → 한 문장 측정(시간·메모리 로그) → 합격일 때만 CODI_SUPERTONIC_* 를 켠다. 실패해도 배포는 계속된다.
+          if aws s3 cp s3://feel2real-buildit-deploy/codi-voice /tmp/codi-voice 2>/dev/null; then
+            VOICE_MODE=$(tr -d '\r\n "' < /tmp/codi-voice | tr 'A-Z' 'a-z')
+            rm -f /tmp/codi-voice
+            f2r_codi_voice_apply "$VOICE_MODE" /etc/f2r/env || echo "::warning::codi voice not applied (code $?)"
+            unset VOICE_MODE
+          else
+            echo 'codi voice not requested; env left unchanged'
+          fi
+
           # Preserve the legacy OpenRouter sync for any remaining consumers.
           if [ -r /etc/buildit-wiki.env ] && grep -qE '^OPENROUTER_API_KEY=.+' /etc/buildit-wiki.env; then
             install -d -m 755 /etc/f2r
@@ -1209,6 +1233,26 @@ jobs:
               ;;
           esac
 
+      - name: Stage codi voice mode in S3 (transient)
+        shell: bash
+        env:
+          CODI_VOICE: ${{ inputs.codi_voice }}
+        run: |
+          set -euo pipefail
+          # 선택값(on/off)만 올린다. unchanged면 이전 실행이 남긴 값이 적용되지 않도록 지운다.
+          case "${CODI_VOICE:-unchanged}" in
+            on|off)
+              printf '%s' "$CODI_VOICE" > /tmp/codi-voice.staging
+              aws s3 cp /tmp/codi-voice.staging s3://${DEPLOY_BUCKET}/codi-voice --sse AES256 >/dev/null
+              rm -f /tmp/codi-voice.staging
+              echo "codi voice staged: $CODI_VOICE"
+              ;;
+            *)
+              aws s3 rm s3://${DEPLOY_BUCKET}/codi-voice 2>/dev/null || true
+              echo "codi voice unchanged"
+              ;;
+          esac
+
       - name: Stage admissions public mode in S3 (transient)
         shell: bash
         env:
@@ -1461,6 +1505,13 @@ jobs:
         shell: bash
         run: |
           aws s3 rm s3://${DEPLOY_BUCKET}/hwpx-worker 2>/dev/null || true
+          echo "Staging file cleaned up"
+
+      - name: Cleanup codi voice switch staging file
+        if: always()
+        shell: bash
+        run: |
+          aws s3 rm s3://${DEPLOY_BUCKET}/codi-voice 2>/dev/null || true
           echo "Staging file cleaned up"
 
       - name: Cleanup admissions public switch staging file
