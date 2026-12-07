@@ -114,6 +114,14 @@ public class CodiAgentMcp {
         return Map.of("status", "AWAITING_OWNER_BUTTON");
       }
       Object result = gateway.execute(i, name, args);
+      if (name.equals("f2r_gov_support_list") && result instanceof Map<?, ?> list) {
+        int items = list.get("items") instanceof List<?> results ? results.size() : -1;
+        PilotMcpObservation.LOG.info("MCP_RESULT government items={}", items);
+      }
+      if (name.equals("f2r_grading_photos") && result instanceof McpGateway.MultiImageBlocks bundle)
+        PilotMcpObservation.LOG.info("MCP_RESULT grading images={}", bundle.images().size());
+      if (result instanceof Map<?, ?> map && map.containsKey("error"))
+        PilotMcpObservation.LOG.info("MCP_RESULT error tool={}", def.get("name"));
       Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
       if (draft
           && draftData instanceof Map<?, ?> plan
