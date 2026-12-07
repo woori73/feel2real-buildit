@@ -138,6 +138,33 @@ class CodiAgentTransportTest {
       server.stop(0);
     }
   }
+  @Test void givenMonthlyBillingQuestion_whenRequestingWorkReply_thenHaikuReceivesNoThinking() throws Exception {
+    // given
+    var captured = new AtomicReference<JsonNode>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+    server.createContext("/v1/messages", exchange -> {
+      captured.set(new ObjectMapper().readTree(exchange.getRequestBody()));
+      byte[] response = """
+          {"id":"short","type":"message","role":"assistant","model":"claude-haiku-5-5",
+           "content":[{"type":"text","text":"조회 결과"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}
+          """.getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("Content-Type","application/json");
+      exchange.sendResponseHeaders(200,response.length);
+      try (var out = exchange.getResponseBody()) { out.write(response); }
+    });
+    server.start();
+    try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
+        .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).build(),"claude-haiku-5-5","claude-sonnet-5-5")) {
+      // when: a detailed preceding request must not change this short request's model
+      var parts = engine.workReply(List.of(CodiAgentModel.Turn.text("user","상담 문구 자세히 써줘"),
+          CodiAgentModel.Turn.text("assistant","이전 결과"),CodiAgentModel.Turn.text("user","12월 수납 현황")),1,null);
+      // then
+      assertThat(captured.get().path("model").asText()).isEqualTo("claude-haiku-5-5");
+      assertThat(captured.get().has("thinking")).isFalse();
+      assertThat(parts.getFirst().model()).isEqualTo("claude-haiku-5-5");
+    } finally { server.stop(0); }
+  }
+
   @Test void givenDetailedWorkRequest_whenStreaming_thenUseSonnetAndExposeOnlyFinalText() throws Exception {
     // given
     var mapper = new ObjectMapper();

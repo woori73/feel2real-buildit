@@ -18,7 +18,12 @@
     const bitmap = await createImageBitmap(file);
     try {
       const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-      if (scale === 1 && file.size <= 5 * 1024 * 1024) return file;
+      const maxBytes = 5 * 1024 * 1024;
+      if (scale === 1 && file.size <= maxBytes) {
+        // EXIF orientation must be baked into the pixels before the server removes metadata.
+        const tags = new TextDecoder('latin1').decode(await file.arrayBuffer());
+        if (!/Exif|EXIF|eXIf/.test(tags)) return file;
+      }
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -26,8 +31,10 @@
       drawing.fillStyle = 'white';
       drawing.fillRect(0, 0, canvas.width, canvas.height);
       drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return await new Promise((resolve, reject) => canvas.toBlob(blob =>
-        blob ? resolve(blob) : reject(new Error('사진을 준비하지 못했습니다.')), 'image/jpeg', 0.95));
+      const encode = (type, quality) => new Promise((resolve, reject) => canvas.toBlob(blob =>
+        blob ? resolve(blob) : reject(new Error('사진을 준비하지 못했습니다.')), type, quality));
+      const lossless = await encode('image/png');
+      return lossless.size <= maxBytes ? lossless : await encode('image/jpeg', 0.95);
     } finally { bitmap.close(); }
   }
   function failure(status, code) {

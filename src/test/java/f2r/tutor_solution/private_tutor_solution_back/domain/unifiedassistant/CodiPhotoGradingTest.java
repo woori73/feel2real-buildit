@@ -170,6 +170,30 @@ class CodiPhotoGradingTest {
         .isInstanceOf(ResponseStatusException.class);
   }
 
+  @Test void givenJpegCommentAndTrailingBytes_whenPreparing_thenKeepOriginalCodedPixelsOnly() throws Exception {
+    // given
+    var jpeg = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(1800,20,BufferedImage.TYPE_INT_RGB),"jpeg",jpeg);
+    byte[] pixels = jpeg.toByteArray();
+    var file = new ByteArrayOutputStream();
+    file.write(pixels,0,2);
+    file.write(new byte[]{(byte)0xff,(byte)0xfe,0,5,1,2,3});
+    file.write(pixels,2,pixels.length-2);
+    file.write(new byte[]{7,8,9});
+    // when
+    var photo = CodiGradingPhotos.read(new ImageSanitizer(),List.of(new MockMultipartFile("photos",file.toByteArray()))).items().getFirst();
+    // then: even the 1800-pixel edge and entropy-coded JPEG data survive unchanged
+    assertThat(new ImageSanitizer().readDimension(photo.bytes()).width()).isEqualTo(1800);
+    assertThat(CodiPhotoPayload.clean("test",pixels).bytes()).containsExactly(photo.bytes());
+    assertThat(photo.mediaType().asString()).isEqualTo("image/jpeg");
+  }
+
+  @Test void givenUnreadableAnswer_whenFormattingItemResults_thenReturnVerdictWithoutInventingAnswer() {
+    var item = Map.of("no","1","studentAnswer","확인 필요","keyAnswer","③","verdict","확인 필요","reason","필기가 흐립니다.");
+    var result = CodiGradingVision.itemResults(Map.of("items",List.of(item)),"가명");
+    assertThat(result).isEqualTo("1번 · 확인 필요 · 학생 답 확인 필요 · 정답 ③ · 필기가 흐립니다.");
+  }
+
   private static Map<String, Object> candidate(long id, int grade) {
     return Map.of("studentId", id, "studentRef", "ref-" + id, "displayName", "김○수", "grade", grade, "classes", List.of("A반"));
   }
