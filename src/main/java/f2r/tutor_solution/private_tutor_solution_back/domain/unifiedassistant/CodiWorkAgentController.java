@@ -72,7 +72,7 @@ public class CodiWorkAgentController {
     response.setHeader("X-Accel-Buffering", "no");
     response.setCharacterEncoding("UTF-8");
     response.setContentType("application/x-ndjson");
-    var writer = response.getWriter();
+    var writer = new java.io.PrintWriter(response.getOutputStream(), false, java.nio.charset.StandardCharsets.UTF_8);
     try {
       var answer = pilot == null ? agent.sendInAcademy(principal, academy, body, photos)
           : pilot.send(principal, academy, body, photos, text -> {

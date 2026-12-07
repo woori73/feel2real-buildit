@@ -59,8 +59,13 @@ public class CodiGeneralConversation {
       summary = CodiConversationSummary.add(summary, oldest.question(), oldest.answer());
     }
     remember(new Key(p.userId(), academyId, token), new Context(List.copyOf(updated), summary, Instant.now().plus(LIFETIME)), previous == null ? null : context);
+    var data = new LinkedHashMap<String,Object>();
+    data.put("conversationId", token.toString());
+    data.put("sources", answer.sources());
+    data.put("model", answer.model());
+    if (answer.usage() != null) data.put("usage", answer.usage());
     return new AssistantConversationService.Turn(answer.text(), "코디 일반 대화", null, List.of(), List.of(),
-        null, Map.of("conversationId", token.toString(), "sources", answer.sources(), "model", answer.model()));
+        null, data);
   }
 
   private synchronized Context history(Key key) {

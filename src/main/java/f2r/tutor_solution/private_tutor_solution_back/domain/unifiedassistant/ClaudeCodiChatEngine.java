@@ -136,7 +136,10 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "공개 웹 검색 답변의 출처를 확인하지 못했습니다.");
     }
     if (parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Claude에서 답변을 받지 못했습니다.");
-    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()), response.model().asString());
+    var usage = response.usage();
+    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()), response.model().asString(),
+        new CodiMessages.Usage(usage.inputTokens(), usage.outputTokens(),
+            usage.cacheReadInputTokens().orElse(0L), usage.cacheCreationInputTokens().orElse(0L)));
   }
 
   @Override
