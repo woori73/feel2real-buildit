@@ -290,6 +290,17 @@ def main():
         connect()
     except Failed as e:
         report(str(e))
+    if sys.argv[1:] == ["--lecture"]:
+        started = time.monotonic()
+        try:
+            _, reply = conversation("압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘")
+            draft = any(c.get("status") == "review_required" and "인강 제작 요청" in str(c.get("summary", "")) for c in reply.get("cards", []))
+            report("인강 제작 승인 카드 " + ("있음" if draft else "없음"))
+            require(draft, "인강 제작 승인 카드 없음")
+            require("http" in reply.get("message", "") or "/problem-generator/wiki" in reply.get("message",""), "출처 링크 없음")
+        finally:
+            report(f"5번 경과 {time.monotonic()-started:.3f}초")
+        return
     # Inspect only membership of the permitted synthetic student. Do not log any roster.
     try:
         setup=json.loads(request("GET","/api/dashboard/codi-setup"))

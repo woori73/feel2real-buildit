@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance]
+        options: [investigate, setup, acceptance, lecture]
 permissions:
   contents: read
   id-token: write
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: e0642e05c000965c931514957ff45866d165cd84
+      PILOT_SHA: 7c993b44aabbd7c9cc47d78de6106ecfe45c99b0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,7 +99,7 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -137,7 +137,7 @@ jobs:
           export CODI_LOGIN_FILE=/etc/f2r-codi-staging/secrets/pilot-login
           test "$(stat -c '%U:%G:%a' "$CODI_LOGIN_FILE")" = root:root:600
           """
-          option = " --owner" if os.environ["MODE"] == "investigate" else ""
+          option = {"investigate": " --owner", "lecture": " --lecture"}.get(os.environ["MODE"], "")
           print(json.dumps({"commands":[cmd+"systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 -"+option+" <<'PILOT'\n"+script+"\nPILOT\n"]}))
           MAKE
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/acceptance.json" --query Command.CommandId --output text)
