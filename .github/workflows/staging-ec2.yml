@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '006685b6a3cb7b173566ec875c47ad1b12b44610' || 'a3de7ffb92f90c5d273a90df359bd90f1f77f52c' }}
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '31adada54aa5df6d973e355422a58fc50bc315d3' || 'd62a2dbfe086797b456a271501eb6d6c8fea72cb' }}
     steps:
       - uses: actions/checkout@v4
         with:
