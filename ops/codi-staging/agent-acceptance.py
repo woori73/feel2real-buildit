@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import struct
+import tempfile
 import subprocess
 import time
 import sys
@@ -58,22 +59,29 @@ def request(method, path, payload=None, media=None):
 def report(message):
     print(message, flush=True)
 
-def db_config():
-    values = {}
-    for line in Path("/etc/f2r-codi-staging/runtime.env").read_text().splitlines():
-        key, _, raw = line.partition("=")
-        if key in {"CODI_DB_HOST","CODI_DB_PORT","CODI_DB_PASSWORD"}:
-            values[key] = shlex.split(raw)[0] if raw[:1] in ("'", '"') else raw
-    return values
-
 def sql(statement):
-    c = db_config()
-    cmd = ["mysql", "--no-defaults", "--protocol=TCP", "--batch","--raw","-N","-ucodi_staging","-h",c["CODI_DB_HOST"],
-           "-P", c.get("CODI_DB_PORT","3306"), "feel2real_codi_staging"]
-    result = subprocess.run(cmd, input=statement.encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            env=dict(os.environ, MYSQL_PWD=c["CODI_DB_PASSWORD"]))
-    require(result.returncode == 0, "시험 DB 검증 실패")
-    return result.stdout.decode().strip()
+    # Only for the test fixture and the approval plan which the tutor API does not expose.
+    # systemd reads EnvironmentFile with the same parser it uses for start-codi.py.
+    def option(value):
+        return '"' + value.replace('\\','\\\\').replace('"','\\"').replace('\n','\\n').replace('\r','\\r') + '"'
+    with tempfile.NamedTemporaryFile(mode="w",dir="/run",prefix="codi-pilot-db-") as cfg:
+        os.fchmod(cfg.fileno(), 0o600)
+        cfg.write("[client]\npassword=" + option(os.environ["CODI_DB_PASSWORD"]) + "\n")
+        cfg.flush()
+        cmd = ["mysql", "--defaults-extra-file="+cfg.name, "--protocol=TCP","--batch","--raw","-N",
+               "-ucodi_staging", "-h",os.environ["CODI_DB_HOST"], "-P",os.environ.get("CODI_DB_PORT","3306"),
+               "feel2real_codi_staging"]
+        res=subprocess.run(cmd, input=statement.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LC_ALL":"C"})
+    if res.returncode:
+        error=re.search(r"ERROR 1045 \(28000\): Access denied for user 'codi_staging'@'[A-Za-z0-9.:-]+' \(using password: YES\)",res.stderr.decode(errors="replace"))
+        raise Failed(error.group() if error else "시험 데이터 확인 실패")
+    return res.stdout.decode().strip()
+
+def book(bid):
+    row=json.loads(request("GET",f"/api/tutor/easy/records/students/46?businessId={bid}"))
+    require(row.get("studentId")==46,"시험 학생 46 미확인")
+    return row
 
 class Nonce(HTMLParser):
     value = None
@@ -144,14 +152,17 @@ def confirm(answer, bid, category, grading=0):
     require(sql(f"SELECT status FROM coord_jobs WHERE job_id='{job}'")=="completed","확정 상태 미확인")
 
 def attendance(bid):
-    require(sql("SELECT COUNT(*) FROM easy_students WHERE student_id=46 AND name LIKE '%준호%'")=="1",
-            "시험 학생 46의 가명이 준호와 일치하지 않아 쓰기 생략")
-    count=f"SELECT COUNT(*) FROM easy_attendance_events WHERE business_id={bid} AND student_id=46"
-    before=int(sql(count))
+    student=book(bid)
+    require("준호" in student.get("name",""),"학생 46의 가명과 요청 이름 불일치")
+    search=json.loads(request("POST","/api/dashboard/attendance/search",{"businessId":bid,"query":"준호"}))
+    require([v.get("studentId") for v in search.get("matches",[])]==[46] and not search.get("similarName"),
+            "시험 학생 46으로 단독 식별되지 않아 초안 생략")
+    before=student["attendance"]
     _,reply=conversation("준호 3시에 왔어")
-    require(int(sql(count))==before,"승인 전 기록 발견")
+    require(book(bid)["attendance"]==before,"승인 전 기록 변경")
     confirm(reply,bid,"ATTENDANCE")
-    require(int(sql(count))==before+1,"승인·재전송 뒤 출결 건수 불일치")
+    after=book(bid)["attendance"]
+    require(len([x for x in after if x not in before])==1,"승인·재전송 뒤 출결 건수 불일치")
     report("학생 46 · 승인 전 0건 증가 · 승인과 같은 요청 재시도 후 1건 증가")
 
 # Hand-drawn synthetic exercise sheet. No student files are uploaded by the runner.
@@ -212,10 +223,50 @@ def verified_owner():
     report("시험 원장 user_id=%d role=ACADEMY_OWNER builditAcademyId=%d" % (me["userId"], academy))
     return academy
 
+def set_pilot_academy(academy):
+    path = Path("/etc/f2r-codi-staging/runtime.env")
+    st = path.lstat()
+    require(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and stat.S_IMODE(st.st_mode)==0o600, "시험 환경 파일 권한 확인 필요")
+    original = path.read_bytes()
+    key = b"CODI_APP_PILOT_ACADEMY_ID="
+    lines = [line for line in original.splitlines(keepends=True) if not line.startswith(key)]
+    modified = b"".join(lines).rstrip(b"\n") + b"\n" + key + str(academy).encode() + b"\n"
+    def replace(content):
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            name = f.name
+            try:
+                os.fchown(f.fileno(), st.st_uid, st.st_gid)
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+                os.replace(name, path)
+            finally:
+                if os.path.exists(name): os.unlink(name)
+    def restart():
+        subprocess.run(["systemctl", "restart", "codi-staging.service"], check=True)
+        for _ in range(60):
+            try:
+                if json.loads(request("GET","/actuator/health")).get("status")=="UP": return
+            except (OSError, Failed, ValueError, http.client.HTTPException):
+                pass
+            time.sleep(3)
+        raise Failed("시험 서비스 헬스 복귀 실패")
+    if original != modified:
+        replace(modified)
+        try:
+            restart()
+            require(json.loads(request("GET", "/api/dashboard/codi-agent/session")).get("agentEngine") is True, "허용 학원 재진입 확인 실패")
+        except Exception:
+            replace(original)
+            restart()
+            raise
+    report("시험 학원 %d 허용 목록 적용 확인" % academy)
+
 def main():
     academy = verified_owner()
     if sys.argv[1:] == ["--owner"]:
         return
+    set_pilot_academy(academy)
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine"),"시범 엔진 비활성")
     try:
@@ -223,23 +274,25 @@ def main():
     except Failed as e:
         report(str(e))
     def owned_business():
-        require(sql("SELECT DATABASE()")=="feel2real_codi_staging","시험 DB 확인 실패")
-        b=sql("""SELECT DISTINCT l.business_id FROM academy_easy_business_links l JOIN academies a ON a.academy_id=l.academy_id
-                 JOIN users u ON u.user_id=a.tutor_user_id JOIN easy_classes c ON c.business_id=l.business_id
-                 JOIN easy_class_members m ON m.class_id=c.class_id WHERE u.login_id='codi-env-pilot' AND m.student_id=46""")
-        require(b.isdigit(),"시험 원장 학원·학생 46 연결 확인 필요")
-        return int(b)
+        rows=json.loads(request("GET","/api/tutor/easy/businesses"))
+        matches=[r["businessId"] for r in rows if type(r.get("businessId")) is int]
+        require(len(matches)==1,"시험 원장에게 연결된 단일 사업체 확인 필요")
+        book(matches[0])
+        return matches[0]
     cases=[("출결",lambda:attendance(owned_business())),("사진 채점",lambda:grading(owned_business())),
            ("정부지원",lambda:conversation("정부지원 공고 마감 순으로")),
            ("영어 이메일",lambda:conversation("영어 이메일 정중하게 고쳐줘\nSend me the report by tomorrow. You are late again."))]
     failed=False
     for name,case in cases:
         report("### "+name)
+        started=time.monotonic()
         try:
             case()
         except Exception as e:
             failed=True
             report("미통과 · "+(str(e) if isinstance(e,Failed) else type(e).__name__))
+        finally:
+            report(f"항목 경과 {time.monotonic()-started:.3f}초")
     require(not failed,"실행 실패 항목 있음")
     report("응답 수집 완료 · 내용과 속도는 원장 비교표에서 판정")
 
@@ -248,4 +301,7 @@ if __name__=="__main__":
         main()
     except Failed as exc:
         report("미통과 · "+str(exc))
+        raise SystemExit(1)
+    except Exception as exc:
+        report("미통과 · " + type(exc).__name__)
         raise SystemExit(1)
