@@ -33,3 +33,24 @@ for start, end in (("10:36:29", "10:37:45"), ("11:19:42","11:22:00")):
             print("journal",stamp.isoformat(), " ".join(codes[:6]))
             count += 1
     print("journal window UTC",start,end,"records",len(log.splitlines()),"matching errors",count)
+
+import http.client
+for path in ("/.well-known/oauth-authorization-server", "/mcp"):
+    conn = http.client.HTTPConnection("127.0.0.1",8083,timeout=4)
+    conn.request("GET" if path != "/mcp" else "POST",path,body=None if path != "/mcp" else "{}",
+                 headers={"Host":"codi-staging.feel2real.co.kr","X-Forwarded-Proto":"https","Content-Type":"application/json"})
+    res = conn.getresponse()
+    print("loopback",path,"HTTP",res.status)
+    conn.close()
+now = datetime.datetime.now(datetime.timezone.utc)
+print("host UTC", now.isoformat())
+last = subprocess.check_output(["journalctl","-u",unit,"-n","300","--no-pager","-o","json"],text=True)
+rows = [json.loads(line) for line in last.splitlines()]
+if rows:
+    print("journal last (UTC)",datetime.datetime.fromtimestamp(int(rows[-1]["__REALTIME_TIMESTAMP"])/1000000,datetime.timezone.utc).isoformat())
+for row in reversed(rows):
+    msg = str(row.get("MESSAGE",""))
+    parts = re.findall(r"\b(?:provider_http_\d{3}(?:_mcp_connection)?|BAD_GATEWAY|ModelFailure|502)\b",msg)
+    if parts:
+        print("journal last 502 (redacted)",row["__REALTIME_TIMESTAMP"]," ".join(parts))
+        break

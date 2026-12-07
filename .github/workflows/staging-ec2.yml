@@ -133,9 +133,15 @@ jobs:
               args=(-X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"pilot","version":"1"}}}')
             fi
             rc=0
-            code=$(curl -s -o /dev/null --max-time 12 -w '%{http_code}' "${args[@]}" "https://$host$path") || rc=$?
+            code=$(curl -s -D "$RUNNER_TEMP/pilot-headers" -o "$RUNNER_TEMP/pilot-body" --max-time 12 -w '%{http_code}' "${args[@]}" "https://$host$path") || rc=$?
             printf 'external %s HTTP=%s curl_exit=%s\n' "$path" "$code" "$rc" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -iE '^(server|content-type|via|x-cache): ' "$RUNNER_TEMP/pilot-headers" | cut -c1-160 || true
+            python3 -c 'from pathlib import Path; b=Path("'"$RUNNER_TEMP"'/pilot-body").read_text(errors="replace").lower(); print("public response markers:", [k for k in ("forbidden","invalid_token","cloudfront","awselb","not allowed","access denied","whitelist","allowlist") if k in b])'
           done
+      - name: Identify staging host listener conditions (read only)
+        if: inputs.mode == 'diagnose'
+        run: |
+          python3 ops/codi-staging/agent-listener.py
       - name: Use the existing host login for the pilot
         shell: bash
         run: |
