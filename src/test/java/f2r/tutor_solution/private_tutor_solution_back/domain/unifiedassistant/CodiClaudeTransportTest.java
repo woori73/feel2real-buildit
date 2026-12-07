@@ -62,9 +62,10 @@ class CodiClaudeTransportTest {
       assertThat(request.path("messages").size()).isEqualTo(3);
       assertThat(request.path("messages").get(0).path("content").asText()).isEqualTo("수업 방법");
       assertThat(request.path("messages").get(2).path("content").asText()).isEqualTo("예시를 알려줘");
-      assertThat(request.path("tools").size()).isEqualTo(1);
-      assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search_20250305");
-      assertThat(request.path("tools").get(0).path("max_uses").asInt()).isEqualTo(3);
+      assertThat(request.path("tools").size()).isEqualTo(2);
+      assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search_20260318");
+      assertThat(request.path("tools").get(0).path("max_uses").asInt()).isEqualTo(10);
+      assertThat(request.path("tools").get(1).path("type").asText()).isEqualTo("web_fetch_20260318");
       assertThat(reply.text()).isEqualTo("공개 자료 답변");
       assertThat(reply.sources()).containsExactly(new CodiChatEngine.SourceLink("공개 자료","https://example.org/source"));
       service.reply(List.of(),"검색 없이 설명해 줘",false);

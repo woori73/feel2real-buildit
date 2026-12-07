@@ -107,6 +107,8 @@ public class CodiAgentMcp {
           if (turn.decisions.stream()
               .noneMatch(d -> d.tool().equals(name) && d.arguments().equals(args)))
             throw McpOAuth.error(403, "use_draft_approval_card");
+        } else if ("f2r_lecture_request".equals(name)) {
+          propose(turn, name, args, "인강 제작 요청 · " + args.path("concept").asText());
         } else propose(turn, name, args, name + " · " + gateway.redact(args));
         return Map.of("status", "AWAITING_OWNER_BUTTON");
       }

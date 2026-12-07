@@ -43,7 +43,7 @@ class CodiMessagesTest {
     assertThat(request.thinking()).isPresent();
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
     assertThat(request.mcpServers().orElseThrow()).hasSize(1);
-    assertThat(request.tools().orElseThrow()).hasSize(1);
+    assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
 
@@ -87,6 +87,9 @@ class CodiMessagesTest {
       assertThat(reply.text()).isEqualTo("최종 결과");
       assertThat(beta.get()).contains("mcp-client-2025-11-20");
       var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
+      assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_search_20260318");
+      assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_fetch_20260318");
+      assertThat(body.path("tools").get(2).path("max_uses").asInt()).isEqualTo(10);
       assertThat(body.path("stream").asBoolean()).isTrue();
       assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
       assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())

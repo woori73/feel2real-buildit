@@ -49,12 +49,12 @@ class CodiGeneralConversationTest {
     verify(engine).reply(List.of(new PublicExchange(allowed, "답")), "계속", false);
   }
 
-  @Test void givenLongInput_whenSending_then9000IsAcceptedAnd10001RejectedBeforeTheModel() {
+  @Test void givenLongInput_whenSending_thenLongInputIsAcceptedAndOverLimitRejectedBeforeTheModel() {
     // given
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("완료", List.of()));
     // when / then
-    send("가".repeat(9000), null);
-    assertThatThrownBy(() -> send("가".repeat(10001), null)).hasMessageContaining("400");
+    send("가".repeat(10001), null);
+    assertThatThrownBy(() -> send("가".repeat(100001), null)).hasMessageContaining("400");
     verify(engine, times(1)).reply(anyList(), anyString(), anyBoolean());
   }
 

@@ -99,7 +99,8 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
           .contentOfBlockParams(List.of(ContentBlockParam.ofText(text.build()))).build());
     }
     params.addUserMessage(question);
-    if (webSearch) params.addTool(WebSearchTool20250305.builder().maxUses(3).build());
+    if (webSearch) params.addTool(WebSearchTool20260318.builder().maxUses(10).build())
+        .addTool(WebFetchTool20260318.builder().maxUses(10).citations(CitationsConfigParam.builder().enabled(true).build()).build());
     Message response;
     try {
       response = generate(params.build(), advanced);

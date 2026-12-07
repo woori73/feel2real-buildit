@@ -6065,3 +6065,5 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine과 toolsConnected를 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. API 호출 한 번에만 쓰는 MCP bearer는 대화 DB에 보관하지 않는다.
 
 `CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.
+
+코디 에이전트의 웹 검색·페이지 읽기는 각각 최대 10회다. 원장의 wiki:read 동의로 제공하는 get_final_context(school, grade, year, semester, exam, subject)는 원장 Wiki의 같은 시험 학교 자료와 출처를 조회한다. 인강 요청은 승인 전까지 카드로만 보관한다. 대화 입력 한도는 100,000자다.

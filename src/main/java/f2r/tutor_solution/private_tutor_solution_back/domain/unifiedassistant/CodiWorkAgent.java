@@ -221,7 +221,7 @@ public class CodiWorkAgent {
     CodiChatPrivacy.rejectMobileNumber(request.message());
     if (request.message() != null && ((photos == null && request.message().isBlank()) || request.message().length() > CodiLimits.INPUT
         || AssistantIntentAnalyzer.containsContact(request.message())
-        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 10,000자 이내로 입력해 주세요.");
+        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 100,000자 이내로 입력해 주세요.");
     if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
     String photoDigest = photos == null ? null : photos.digest();
     Scope scope = new Scope(principal.userId(), principal.role(), academy, principal.codiAcademyId() != null);

@@ -605,12 +605,12 @@ class CodiWorkAgentTest {
     verify(model,never()).workReply(anyList(),anyInt(),any());
     verify(notices,never()).saveForAcademy(any(),any(),any(),any());
   }
-  @Test void givenLongCopy_whenWithinOrOverLimit_then9000ReachesModelAnd10001Fails() {
+  @Test void givenLongCopy_whenWithinOrOverLimit_thenLongInputReachesModelAndOverLimitFails() {
     // given
     when(model.workReply(anyList(), anyInt(), any())).thenReturn(List.of(CodiAgentModel.Part.text("목록 답변")));
     // when / then
-    assertThat(agent.send(owner, message(null, "가".repeat(9000))).message()).isEqualTo("목록 답변");
-    assertThatThrownBy(() -> agent.send(owner, message(null, "가".repeat(10001)))).hasMessageContaining("400");
+    assertThat(agent.send(owner, message(null, "가".repeat(10001))).message()).isEqualTo("목록 답변");
+    assertThatThrownBy(() -> agent.send(owner, message(null, "가".repeat(100001)))).hasMessageContaining("400");
     verify(model, times(1)).workReply(anyList(), anyInt(), any());
   }
 

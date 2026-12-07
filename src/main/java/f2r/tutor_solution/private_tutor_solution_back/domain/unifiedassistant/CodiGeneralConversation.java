@@ -38,7 +38,7 @@ public class CodiGeneralConversation {
     if (academyId != null) academy.owner(p, academyId);
     CodiChatPrivacy.rejectMobileNumber(message);
     if (message == null || message.isBlank() || message.length() > CodiLimits.INPUT) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "일반 대화는 1~10,000자로 입력해 주세요.");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "일반 대화는 1~100,000자로 입력해 주세요.");
     }
     if (AssistantIntentAnalyzer.containsContact(message) || IDENTIFIER.matcher(message).find()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연락처와 개인 식별 정보를 제외하고 공개 질문을 입력해 주세요.");

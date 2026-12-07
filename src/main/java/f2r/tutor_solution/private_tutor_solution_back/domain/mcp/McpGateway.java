@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<McpInbox> inbox;
+  @org.springframework.beans.factory.annotation.Autowired private CodiWikiScope codiWikiScope;
   private final McpCatalog catalog;
   private final McpOAuth oauth;
   private final JwtTokenProvider jwt;
@@ -267,6 +268,7 @@ public class McpGateway {
             if (PROPOSE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.STUDIO_PROPOSE);
             if (STUDIO_TOOLS.contains(name) || name.startsWith("studio_"))
               return !oauth.scopeAllowed("studio:read");
+            if (name.equals("get_final_context")) return !oauth.scopeAllowed("wiki:read");
             if (name.equals("list_catalog")) return !oauth.scopeAllowed("catalog:read");
             if (name.startsWith("read_")) return !oauth.scopeAllowed(name.substring(5) + ":read");
             return false;
@@ -283,6 +285,7 @@ public class McpGateway {
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     return tools().stream()
+        .filter(t -> !"get_final_context".equals(t.get("name")) || identity.scopes().contains("wiki:read") && Set.of("ADMIN","TUTOR").contains(identity.principal().role()))
         .filter(t -> !McpInbox.tool(t.get("name")) || identity.scopes().contains(McpOAuth.INBOX_WRITE))
         .filter(t -> !COORD_TOOLS.contains(t.get("name")) || canUseCoordTool(identity, (String) t.get("name")))
         .filter(t -> !EASY_SITE_TOOLS.contains(t.get("name"))
@@ -794,6 +797,9 @@ public class McpGateway {
             + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
         Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
         List.of("jobId", "actualSeconds")));
+    out.add(tool("get_final_context", "로그인한 원장의 내신 Wiki에서 같은 학교·학년·연도·학기·시험의 학교 자료로 범위를 대조합니다. 자료가 없으면 범위를 추측하지 않습니다.",
+        Map.of("school", string(), "grade", string(), "year", integer(2000, 2100), "semester", string(), "exam", string(), "subject", string()),
+        List.of("school", "grade", "year", "semester", "exam")));
     out.add(writeTool("f2r_lecture_request",
         "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, '여성'이라고만 하면 경쾌하고 분명한 F1, 없으면 M1),"
@@ -1469,6 +1475,12 @@ public class McpGateway {
         // 검증 실패 사유(건수·합계 불일치 등)는 AI가 고쳐 다시 보낼 수 있게 그대로 돌려준다. 아무것도 저장되지 않았다.
         return Map.of("saved",false,"reason",e.getMessage());
       }
+    }
+    if (name.equals("get_final_context")) {
+      requireScope(identity, "wiki");
+      if (!oauth.scopeAllowed("wiki:read") || !Set.of("TUTOR", "ADMIN").contains(identity.principal().role()))
+        throw McpOAuth.error(403, "role_required");
+      return codiWikiScope.read(identity.principal(), args);
     }
     if (name.equals("list_catalog")) {
       requireScope(identity, "catalog");
