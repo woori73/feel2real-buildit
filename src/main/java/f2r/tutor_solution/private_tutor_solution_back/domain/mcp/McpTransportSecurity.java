@@ -91,6 +91,9 @@ public class McpTransportSecurity {
                               ? PROPOSE_BODY_LIMIT
                               : BODY_LIMIT;
                     } catch (org.springframework.web.server.ResponseStatusException e) {
+                      if (e.getStatusCode().value() == 401)
+                        PilotMcpObservation.LOG.info("MCP_AUTH legacy=access_db credential={} reason=invalid_token",
+                            auth.startsWith("Bearer " + CodiAgentMcp.PREFIX) ? "turn" : "other");
                       rate.check("transport:" + clientAddress, 300);
                       throw e;
                     }

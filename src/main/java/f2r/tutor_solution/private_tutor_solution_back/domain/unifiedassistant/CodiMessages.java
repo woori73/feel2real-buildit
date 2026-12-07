@@ -71,7 +71,8 @@ class CodiMessages implements AutoCloseable {
             .systemOfBetaTextBlockParams(
                 List.of(BetaTextBlockParam.builder().text(SYSTEM).cacheControl(cache).build()));
     if (advanced) b.thinking(BetaThinkingConfigAdaptive.builder().build());
-    if (turn != null)
+    if (turn != null) {
+      LOG.info("MCP_AUTH outbound present={} resource={}", !turn.bearer().isBlank(), turn.url());
       b.addBeta("mcp-client-2025-11-20")
           .addMcpServer(
               BetaRequestMcpServerUrlDefinition.builder()
@@ -80,6 +81,7 @@ class CodiMessages implements AutoCloseable {
                   .authorizationToken(turn.bearer())
                   .build())
           .addTool(BetaMcpToolset.builder().mcpServerName("f2r").cacheControl(cache).build());
+    }
     b.addTool(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
         .addTool(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
             .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build());
