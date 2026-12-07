@@ -128,22 +128,46 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
-      - name: Sign in only through the encrypted SSM loopback tunnel
+      - name: Test through the instance loopback using a one-run SecureString
         shell: bash
         env:
           CODI_PILOT_PASSWORD: ${{ secrets.CODI_PILOT_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$CODI_PILOT_PASSWORD" || { echo 'CODI_PILOT_PASSWORD is unavailable' | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          env -u CODI_PILOT_PASSWORD aws ssm start-session --target i-0414de33d2803c723 --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["8083"],"localPortNumber":["18083"]}' > "$RUNNER_TEMP/tunnel.log" 2>&1 &
-          tunnel=$!
-          trap 'kill "$tunnel" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 18); do
-            if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:18083/actuator/health >/dev/null; then break; fi
-            if ! kill -0 "$tunnel" 2>/dev/null; then
-              grep -oE 'AccessDeniedException|TargetNotConnected|SessionManagerPlugin is not found|UnauthorizedOperation' "$RUNNER_TEMP/tunnel.log" || true
-              exit 1
-            fi
-            sleep 2
+          umask 077
+          test -n "$CODI_PILOT_PASSWORD" || { echo 'CODI_PILOT_PASSWORD unavailable' >>"$GITHUB_STEP_SUMMARY"; exit 1; }
+          parameter="/f2r/codi-staging/acceptance/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          tmp=$(mktemp -d /dev/shm/codi.XXXXXX)
+          trap 'rm -rf "$tmp"' EXIT
+          printf %s "$CODI_PILOT_PASSWORD" >"$tmp/password"
+          unset CODI_PILOT_PASSWORD
+          aws ssm put-parameter --name "$parameter" --type SecureString --value "file://$tmp/password" >/dev/null
+          trap 'rm -rf "$tmp"; aws ssm delete-parameter --name "$parameter"' EXIT
+          rm "$tmp/password"
+          python3 - "$parameter" <<'MAKE' >"$tmp/params"
+          from pathlib import Path
+          import json, sys, shlex
+          script = Path("ops/codi-staging/agent-acceptance.py").read_text()
+          command = """set -eu
+          umask 077
+          work=$(mktemp -d /run/codi-accept.XXXXXXXX)
+          trap 'rm -rf "$work"' EXIT
+          export GITHUB_STEP_SUMMARY=/dev/null
+          export CODI_LOGIN_FILE="$work/pilot-login"
+          """
+          command += 'aws ssm get-parameter --region ap-northeast-2 --name '+shlex.quote(sys.argv[1])+' --with-decryption --query Parameter.Value --output text > "$CODI_LOGIN_FILE"\n'
+          command += "python3 - <<'PILOT'\n" + script + "\nPILOT\n"
+          print(json.dumps({"commands":[command]}))
+          MAKE
+          instance=i-0414de33d2803c723
+          id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$tmp/params" --query Command.CommandId --output text)
+          for attempt in $(seq 1 110); do
+            status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query Status --output text 2>/dev/null || true)
+            case $status in Success|Failed|TimedOut|Cancelled) break ;; esac
+            sleep 5
           done
-          python3 ops/codi-staging/agent-acceptance.py
+          aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
+          if test "$status" != Success; then
+            aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardErrorContent --output text | grep -oE 'AccessDeniedException|ParameterNotFound|InvalidKeyId|UnauthorizedOperation' | sort -u || true
+            exit 1
+          fi
