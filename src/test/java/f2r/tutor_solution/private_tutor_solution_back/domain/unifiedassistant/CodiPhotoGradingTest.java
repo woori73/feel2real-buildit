@@ -149,12 +149,18 @@ class CodiPhotoGradingTest {
   }
 
   @Test
-  void givenSentenceWithoutGrading_whenPhotosAttached_thenRejectedAsBadRequest() {
-    // given / when / then: '채점'이 없으면 지금처럼 거절한다
-    assertThatThrownBy(() -> agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
-        "태은 문제지와 답안입니다", null), photos))
-        .isInstanceOf(ResponseStatusException.class);
-    verifyNoInteractions(students);
+  void givenSentenceWithoutGrading_whenPhotosAttached_thenDescribeWithoutStudentSearchOrRecord() {
+    // given
+    when(vision.describe(eq(photos), anyString())).thenReturn(
+        new CodiGradingVision.Description("문제지와 답안이 첨부됐습니다.", "test"));
+    when(reads.maskAttachmentText(eq(owner), anyString())).thenAnswer(call -> call.getArgument(1));
+    // when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안입니다", null), photos);
+    // then
+    assertThat(answer.message()).isEqualTo("문제지와 답안이 첨부됐습니다.");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(students, records);
   }
 
   @Test
