@@ -85,6 +85,35 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenAuthorizedGradingPhotos_whenForwarded_thenOnlyThisTurnReceivesThemOnce() throws Exception {
+    var identity = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), identity.scopes());
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save"),
+        Map.of("name", "f2r_grading_photos", "annotations", Map.of("readOnlyHint", true))));
+    var args = json.createObjectNode().put("gradingId", 7);
+    var bundle = new McpGateway.MultiImageBlocks(Map.of("images", List.of("정답지")), List.of(new byte[]{5}));
+    when(gateway.execute(scoped, "f2r_grading_photos", args)).thenReturn(bundle);
+    try (var turn = bridge.open(owner, 12, "grant"); var other = bridge.open(owner, 12, "grant")) {
+      Object metadata = bridge.call(turn, "f2r_grading_photos", args);
+      assertThat(metadata).isInstanceOf(Map.class).isNotInstanceOf(McpGateway.MultiImageBlocks.class);
+      assertThat(other.takeGradingPhotos()).isEmpty();
+      assertThatThrownBy(() -> bridge.call(turn, "f2r_grading_save", args)).hasMessageContaining("wait_for_grading_images");
+      assertThat(turn.takeGradingPhotos()).singleElement().satisfies(group -> {
+        assertThat(group.gradingId()).isEqualTo(7);
+        assertThat(group.labels()).containsExactly("정답지");
+        assertThat(group.images().getFirst()).containsExactly(5);
+      });
+      bridge.call(turn, "f2r_grading_photos", args);
+      assertThat(turn.takeGradingPhotos()).isEmpty();
+      bridge.call(other, "f2r_grading_photos", args);
+      other.close();
+      assertThat(other.takeGradingPhotos()).isEmpty();
+    }
+  }
+
+  @Test
   void givenOrdinaryAccessToken_whenTransportAuthenticates_thenUseExistingOAuthValidator() {
     var granted = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
     when(oauth.authenticate("Bearer opaque")).thenReturn(granted);

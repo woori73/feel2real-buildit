@@ -60,7 +60,7 @@ public class McpController {
         return ResponseEntity.ok(error(id, -32600, "Invalid Request"));
       String method = request.get("method").asText();
       String protocol = http.getHeader("MCP-Protocol-Version");
-      String safeMethod = Set.of("initialize", "notifications/initialized", "tools/list", "tools/call", "ping", "notifications/cancelled").contains(method) ? method : "other";
+      String safeMethod = turn != null && method.matches("[A-Za-z][A-Za-z0-9_./$-]{0,64}") ? method : "other";
       if (protocol != null && !VERSIONS.contains(protocol)) {
         PilotMcpObservation.LOG.info("POST400 method={} reason=unsupported_protocol version={}", safeMethod,
             protocol.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") ? protocol : "other");
