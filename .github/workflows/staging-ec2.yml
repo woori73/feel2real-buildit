@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room]
+        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room]
 permissions:
   contents: read
   id-token: write
@@ -163,7 +163,7 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$group" --query "TargetHealthDescriptions[?Target.Id=='i-0414de33d2803c723' || Target.Id=='10.0.1.39'].[Target.Port,TargetHealth.State,TargetHealth.Reason]" --output text
           done
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -236,10 +236,10 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text
           done
       - name: Read isolated acceptance driver from the tested change
-        if: inputs.mode == 'transport' || inputs.mode == 'lecture'
+        if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence'
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.mode == 'lecture' && '57d0e8093d69c4446b4c8fcb58509d7ab28ee3e1' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
+          ref: ${{ inputs.mode != 'transport' && '57d0e8093d69c4446b4c8fcb58509d7ab28ee3e1' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
@@ -261,6 +261,9 @@ jobs:
           script = Path("ops/codi-staging/agent-acceptance.py").read_text()
           if os.environ["MODE"] in ("transport", "lecture"):
               script = Path("acceptance-source/ops/codi-staging/agent-acceptance.py").read_text()
+          if os.environ["MODE"] == "lecture-evidence":
+              pilot = Path("acceptance-source/ops/codi-staging/agent-acceptance.py").read_text()
+              script = pilot.split('if __name__=="__main__":')[0] + Path("ops/codi-staging/lecture-evidence.py").read_text()
           if os.environ["MODE"] == "diagnose":
               script = Path("ops/codi-staging/agent-diagnose.py").read_text()
           cmd = """set -eu
