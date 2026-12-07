@@ -216,8 +216,8 @@
   }
 
   function kakaoSummary(message) {
-    const chars = Array.from(message);
-    return chars.length <= 200 ? message : chars.slice(0, 199).join('') + '…';
+    if (message.length <= 200) return message;
+    return message.slice(0, 199).replace(/[\uD800-\uDBFF]$/, '') + '…';
   }
 
   async function issueLink() {

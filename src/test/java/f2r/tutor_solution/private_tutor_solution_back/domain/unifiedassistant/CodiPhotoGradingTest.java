@@ -28,10 +28,40 @@ class CodiPhotoGradingTest {
   private final DashboardGradingService records = mock(DashboardGradingService.class);
   private final CodiAgentModel model = mock(CodiAgentModel.class);
   private final CodiGradingVision.Model vision = mock(CodiGradingVision.Model.class);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads reads = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
   private final CodiWorkAgent agent = new CodiWorkAgent(notices, students, model,
-      new AssistantModelBudget(20, 20, 3), records, vision, null, null, null);
+      new AssistantModelBudget(20, 20, 3), records, vision, null, reads, null);
   private final CodiGradingPhotos photos = new CodiGradingPhotos(
       List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
+
+  @Test void givenPdf_whenParsed_thenEachPageCountsAndNinePagesAreRejected() throws Exception {
+    // given
+    try (var document = new org.apache.pdfbox.pdmodel.PDDocument()) {
+      document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+      var out = new java.io.ByteArrayOutputStream();
+      document.save(out);
+      var pdf = new MockMultipartFile("photos", "자료.pdf", "application/pdf", out.toByteArray());
+      // when / then
+      assertThat(CodiGradingPhotos.read(null, List.of(pdf)).items()).hasSize(1);
+      for (int page = 1; page < 9; page++) document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+      out.reset(); document.save(out);
+      var oversized = new MockMultipartFile("photos", "자료.pdf", "application/pdf", out.toByteArray());
+      assertThatThrownBy(() -> CodiGradingPhotos.read(null, List.of(oversized))).hasMessageContaining("413");
+    }
+  }
+
+  @Test void givenUploadedMaterial_whenAskedForSummary_thenReturnReadOnlyAnswer() {
+    // given
+    var offered = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, null, null), photos);
+    when(vision.describe(eq(photos), anyString())).thenReturn("핵심 개념 두 가지입니다.");
+    when(reads.maskAttachmentText(eq(owner), anyString())).thenAnswer(call -> call.getArgument(1));
+    // when
+    var answer = agent.send(owner,new CodiWorkAgent.Request(UUID.randomUUID(), offered.conversationId(), "자료 요약",null));
+    // then
+    assertThat(answer.message()).contains("핵심 개념");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(students, records);
+  }
 
   @Test void givenPhotoOnly_whenUploaded_thenOffersNextStepsWithoutRecordOrModelCall() {
     // given / when

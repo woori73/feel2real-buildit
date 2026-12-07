@@ -49,6 +49,15 @@ class CodiGeneralConversationTest {
     verify(engine).reply(List.of(new PublicExchange(allowed, "답")), "계속", false);
   }
 
+  @Test void givenLongInput_whenSending_then9000IsAcceptedAnd10001RejectedBeforeTheModel() {
+    // given
+    when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("완료", List.of()));
+    // when / then
+    send("가".repeat(9000), null);
+    assertThatThrownBy(() -> send("가".repeat(10001), null)).hasMessageContaining("400");
+    verify(engine, times(1)).reply(anyList(), anyString(), anyBoolean());
+  }
+
   @Test void givenPublicConversation_whenContinuing_thenAllRecentGeneralTurnsReachClaude() {
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     UUID id = null;

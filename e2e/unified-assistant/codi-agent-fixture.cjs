@@ -22,7 +22,7 @@ async function open(page, options = {}) {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/codi') {
       const template = await fs.readFile(path.join(root, 'templates/codi_chat.html'), 'utf8');
-      const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
+      const body = template.replace('th:maxlength="${@codiLimits.inputChars}"', 'maxlength="10000"').replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
       return route.fulfill({ contentType:'text/html', body });
     }
     if (url.pathname === '/api/dashboard/codi-agent/session') {

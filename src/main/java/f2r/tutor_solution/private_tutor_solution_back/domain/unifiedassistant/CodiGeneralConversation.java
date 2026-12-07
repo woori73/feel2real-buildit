@@ -29,7 +29,7 @@ public class CodiGeneralConversation {
       Pattern.CASE_INSENSITIVE);
   private record Key(Long user, Long academy, UUID token) {}
   private record Context(List<PublicExchange> turns, String summary, Instant expires) {}
-  private final Map<Key,Context> contexts = new LinkedHashMap<>();
+  private final Map<Key,Context> contexts = new LinkedHashMap<>(32, .75f, true);
 
   public AssistantConversationService.Turn send(AuthenticatedPrincipal p, Long academyId, String message,
                                                 UUID previous, boolean webSearch) {
@@ -50,7 +50,7 @@ public class CodiGeneralConversation {
     engine.requireAvailable();
     if (!budget.tryAcquire(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "일반 대화 사용 한도에 도달했습니다.");
     var answer = engine.reply(history, message, academyId != null && webSearch);
-    UUID token = UUID.randomUUID();
+    UUID token = previous == null ? UUID.randomUUID() : previous;
     var updated = new ArrayList<>(context.turns());
     updated.add(new PublicExchange(message, answer.text()));
     String summary = context.summary();
@@ -58,7 +58,7 @@ public class CodiGeneralConversation {
       var oldest = updated.removeFirst();
       summary = CodiConversationSummary.add(summary, oldest.question(), oldest.answer());
     }
-    remember(new Key(p.userId(), academyId, token), new Context(List.copyOf(updated), summary, Instant.now().plus(LIFETIME)), previous);
+    remember(new Key(p.userId(), academyId, token), new Context(List.copyOf(updated), summary, Instant.now().plus(LIFETIME)), previous == null ? null : context);
     return new AssistantConversationService.Turn(answer.text(), "코디 일반 대화", null, List.of(), List.of(),
         null, Map.of("conversationId", token.toString(), "sources", answer.sources()));
   }
@@ -72,9 +72,10 @@ public class CodiGeneralConversation {
     return context;
   }
 
-  private synchronized void remember(Key key, Context context, UUID previous) {
-    if (previous != null) contexts.remove(new Key(key.user(), key.academy(), previous));
-    if (contexts.size() >= MAX_CONTEXTS) contexts.remove(contexts.keySet().iterator().next());
+  private synchronized void remember(Key key, Context context, Context previous) {
+    if (previous != null && contexts.get(key) != previous)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "다른 화면에서 대화가 바뀌었습니다. 다시 확인해 주세요.");
+    if (previous == null && contexts.size() >= MAX_CONTEXTS) contexts.remove(contexts.keySet().iterator().next());
     contexts.put(key, context);
   }
 

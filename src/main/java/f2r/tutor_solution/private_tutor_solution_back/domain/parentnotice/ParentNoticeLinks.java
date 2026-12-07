@@ -46,7 +46,8 @@ class ParentNoticeLinks {
     long academyId = academy.codiOwnerAcademyId(owner);
     String name = academies.findById(academyId).orElseThrow(ParentNoticeLinks::missing).getName();
     String text = draft.getTitle() + "\n" + draft.getBody();
-    if (!McpRedaction.text(text).equals(text) || text.matches("(?s).*01[0-9](?:[ .-]*[0-9]){7,8}.*")
+    if (text.matches("(?s).*(?<![0-9])0(?:2|[3-6][1-5]|70)[ .-]*[0-9]{3,4}[ .-]*[0-9]{4}(?![0-9]).*")
+        || !McpRedaction.text(text).equals(text) || text.matches("(?s).*01[0-9](?:[ .-]*[0-9]){7,8}.*")
         || access.allowedBusinesses(owner.forCodiAcademy(academyId)).stream()
             .flatMap(b -> roster.linkedNames(b.businessId()).stream())
             .anyMatch(n -> n != null && !n.isBlank() && text.contains(n))) {
