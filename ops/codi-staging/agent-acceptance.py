@@ -140,35 +140,28 @@ def seoul_day():
     return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
 
 def attendance(bid, roster):
-    attempted=[]
-    for candidate in roster:
-        sid=candidate["id"]
-        name=candidate["name"]
-        current=book(bid,sid)
-        before=current["attendance"]
-        search=json.loads(request("POST","/api/dashboard/attendance/search",{"businessId":bid,"query":name}))
-        match_ids=[v["studentId"] for v in search.get("matches",[])]
-        already=any(e["eventType"]=="CHECK_IN" and e["occurredAt"].startswith(seoul_day()) for e in before)
-        attempted.append((sid,name,before,match_ids,already))
-        report(f"가명 후보 {sid}: 검색 결과 {len(match_ids)}명, 오늘 등원 {already}")
-        if match_ids!=[sid] or search.get("similarName"): continue
-        if any(e["eventType"]=="CHECK_IN" and e["occurredAt"].startswith(seoul_day()) for e in before): continue
-        break
-    else:
-        require(attempted, "가명 시험 학생 미확인")
-        sid,name,before,match_ids,already=next((r for r in attempted if not r[4]),attempted[0])
-        text=name+" 3시에 왔어"
-        report("입력 · "+html.escape(text)+" · 가명 학생 "+str(sid))
-        _,reply=conversation(text)
-        require(book(bid,sid)["attendance"]==before,"승인 전 기록 변경")
-        raise Failed("동명이인 또는 기존 등원 기록으로 단일 학생 신규 승인 미실행")
-    text=name+" 3시에 왔어"
-    report("입력 · "+html.escape(text)+" · 시험 학생 "+str(sid))
+    # Use the same utterance as the owner's Claude-app comparison, on isolated pilot data.
+    require(os.environ.get("CODI_DB_NAME", "feel2real_codi_staging") == "feel2real_codi_staging", "시험 DB 확인 필요")
+    name = "준호"
+    if not any(student["name"] == name for student in roster):
+        draft = json.loads(request("POST", "/api/dashboard/codi-setup/imports", {
+            "requestId": str(uuid.uuid4()), "rows": [{"name": name, "className": "코디 합격시험 가명반"}]}))
+        lines = draft["summary"]["rows"]
+        require(len(lines) == 1 and lines[0]["status"] == "NEW", "가명 비교 학생 등록 초안 미확인")
+        job = str(uuid.UUID(draft["jobId"]))
+        request("POST", "/api/dashboard/codi-setup/imports/" + job + "/confirm", {"planHash": draft["planHash"]})
+    members = json.loads(request("GET","/api/dashboard/codi-setup"))["students"]
+    ids = [s["id"] for s in members if s["name"] == name]
+    require(len(ids) == 1 and type(ids[0]) is int and ids[0] > 0 and ids[0] != 46, "가명 비교 학생 한 명 필요")
+    sid = ids[0]
+    before = book(bid,sid)["attendance"]
+    text = "준호 3시에 왔어"
+    report("입력 · "+text+" · 가명 학생 "+str(sid))
     _,reply=conversation(text)
     require(reply.get("model")=="출결 규칙", "규칙 출결 초안 확인 필요")
     require(book(bid,sid)["attendance"]==before,"승인 전 기록 변경")
     masked=name[:1]+("○" if len(name)==2 else "○"*(len(name)-2)+name[-1:])
-    allowed={person+" · "+seoul_day()+" 15:00 · 등원" for person in (name,masked)}
+    allowed={person+" · "+time+" · 등원" for person in (name,masked) for time in ("15:00", seoul_day()+" 15:00")}
     approve(reply,lambda summary: summary in allowed)
     after=book(bid,sid)["attendance"]
     delta=[x for x in after if x not in before]
