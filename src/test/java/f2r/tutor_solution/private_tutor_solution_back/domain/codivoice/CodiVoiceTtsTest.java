@@ -19,9 +19,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 class CodiVoiceTtsTest {
   private final CodiVoiceTts.Transport transport = mock(CodiVoiceTts.Transport.class);
+  private final SupertonicTts male = mock(SupertonicTts.class);
 
   private CodiVoiceTts tts(boolean enabled, String key) {
-    return new CodiVoiceTts(enabled, key, "voice-1", "model-1", "https://tts.example", transport);
+    return new CodiVoiceTts(enabled, key, "voice-1", "model-1", "https://tts.example", transport, male);
   }
 
   @Test
@@ -29,7 +30,7 @@ class CodiVoiceTtsTest {
     // given
     CodiVoiceTts off = tts(false, "test-key");
     // when / then
-    assertThatThrownBy(() -> off.speak("안녕하세요")).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> off.speak("안녕하세요", "female")).isInstanceOf(DemoFeatureDisabledException.class);
     verify(transport, never()).post(any(), anyString(), anyString());
   }
 
@@ -38,7 +39,7 @@ class CodiVoiceTtsTest {
     // given
     CodiVoiceTts noKey = tts(true, " ");
     // when / then
-    assertThatThrownBy(() -> noKey.speak("안녕하세요")).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> noKey.speak("안녕하세요", "female")).isInstanceOf(DemoFeatureDisabledException.class);
   }
 
   @Test
@@ -47,7 +48,7 @@ class CodiVoiceTtsTest {
     byte[] mp3 = {1, 2, 3};
     when(transport.post(any(), eq("test-key"), anyString())).thenReturn(new CodiVoiceTts.Reply(200, mp3));
     // when
-    byte[] result = tts(true, "test-key").speak("**민수** 3시에 왔어요");
+    byte[] result = tts(true, "test-key").speak("**민수** 3시에 왔어요", "female");
     // then
     ArgumentCaptor<URI> uri = ArgumentCaptor.forClass(URI.class);
     ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
@@ -63,8 +64,38 @@ class CodiVoiceTtsTest {
     CodiVoiceTts on = tts(true, "test-key");
     String tooLong = "가".repeat(CodiVoiceTts.MAX_TEXT + 1);
     // when / then
-    assertThatThrownBy(() -> on.speak("  ")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-    assertThatThrownBy(() -> on.speak(tooLong)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    assertThatThrownBy(() -> on.speak("  ", "female")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    assertThatThrownBy(() -> on.speak(tooLong, "female")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+  }
+
+  @Test
+  void given_남성_목소리_when_읽기_then_Supertonic_사용_ElevenLabs_호출_없음() throws Exception {
+    // given
+    when(male.speak("안녕하세요")).thenReturn(new byte[] {9});
+    // when
+    byte[] result = tts(false, "").speak("안녕하세요", "male");
+    // then
+    assertThat(result).containsExactly(9);
+    verify(transport, never()).post(any(), anyString(), anyString());
+  }
+
+  @Test
+  void given_모르는_목소리_when_읽기_then_400() {
+    // given
+    CodiVoiceTts on = tts(true, "test-key");
+    // when / then
+    assertThatThrownBy(() -> on.speak("안녕", "robot")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+  }
+
+  @Test
+  void given_목소리_생략_when_읽기_then_여성_ElevenLabs() throws Exception {
+    // given
+    when(transport.post(any(), anyString(), anyString())).thenReturn(new CodiVoiceTts.Reply(200, new byte[] {1}));
+    // when
+    tts(true, "test-key").speak("안녕", null);
+    // then
+    verify(transport).post(any(), eq("test-key"), anyString());
+    verify(male, never()).speak(anyString());
   }
 
   @Test
@@ -72,7 +103,7 @@ class CodiVoiceTtsTest {
     // given
     when(transport.post(any(), anyString(), anyString())).thenReturn(new CodiVoiceTts.Reply(401, new byte[0]));
     // when / then
-    assertThatThrownBy(() -> tts(true, "test-key").speak("안녕")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
+    assertThatThrownBy(() -> tts(true, "test-key").speak("안녕", "female")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
   }
 
   @Test
@@ -80,6 +111,6 @@ class CodiVoiceTtsTest {
     // given
     when(transport.post(any(), anyString(), anyString())).thenThrow(new IOException("down"));
     // when / then
-    assertThatThrownBy(() -> tts(true, "test-key").speak("안녕")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
+    assertThatThrownBy(() -> tts(true, "test-key").speak("안녕", "female")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
   }
 }

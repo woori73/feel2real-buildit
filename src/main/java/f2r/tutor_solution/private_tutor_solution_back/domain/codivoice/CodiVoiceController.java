@@ -28,7 +28,7 @@ public class CodiVoiceController {
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
-  public record SpeakRequest(String text) {}
+  public record SpeakRequest(String text, String voice) {}
 
   @PostMapping(value = "/tts", consumes = MediaType.APPLICATION_JSON_VALUE, produces = "audio/mpeg")
   public ResponseEntity<byte[]> speak(@AuthenticationPrincipal AuthenticatedPrincipal principal,
@@ -36,7 +36,7 @@ public class CodiVoiceController {
     requireOrigin(request, response);
     access.requireAcademy(principal);
     return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/mpeg"))
-        .body(tts.speak(body == null ? null : body.text()));
+        .body(body == null ? tts.speak(null, null) : tts.speak(body.text(), body.voice()));
   }
 
   @GetMapping("/calls")

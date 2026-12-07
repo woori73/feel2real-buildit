@@ -65,6 +65,22 @@
   if (!app || !log || !form || !input) return;
   let principal = null, audio = null, speechPlugin = null, webRecognizer = null, stopAudio = null;
 
+  // ---------- 목소리 고르기: female = 서수니(ElevenLabs), male = Supertonic M1 ----------
+  let voice = 'female';
+  try { if (localStorage.getItem('codiVoice') === 'male') voice = 'male'; } catch (error) { /* 기본 여성 */ }
+  const voicePick = document.createElement('button');
+  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick';
+  function showVoice() {
+    voicePick.textContent = voice === 'male' ? '목소리: 남성' : '목소리: 여성';
+    voicePick.setAttribute('aria-label', '코디 목소리 바꾸기, 지금 ' + (voice === 'male' ? '남성' : '여성'));
+  }
+  voicePick.addEventListener('click', () => {
+    voice = voice === 'male' ? 'female' : 'male'; showVoice();
+    try { localStorage.setItem('codiVoice', voice); } catch (error) { /* 저장 못 해도 이번 화면에서는 적용 */ }
+  });
+  showVoice();
+  (voiceStatus?.parentElement || form).append(voicePick);
+
   // ---------- 소리 내기 ----------
   function deviceSpeak(text) {
     return new Promise(resolve => {
@@ -80,7 +96,7 @@
     const clean = speakableText(text);
     if (!clean) return;
     const response = await fetch('/api/codi/tts', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean }) });
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean, voice }) });
     if (!response.ok) {
       // 코디 목소리가 꺼져 있으면(503 데모) 기기 목소리로 대신 읽는다.
       if (response.status === 503) return deviceSpeak(clean);

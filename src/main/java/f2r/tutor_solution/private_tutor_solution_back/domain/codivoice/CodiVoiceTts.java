@@ -16,9 +16,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 코디 목소리(ElevenLabs TTS). 전화 비서와 같은 목소리로 텍스트를 mp3로 만든다.
+ * 코디 목소리. 텍스트를 mp3로 만든다(원장 결정 12-07).
  *
- * <p>키는 ELEVENLABS_API_KEY 환경변수로만 받는다. elevenlabs.enabled=false(기본)면 호출 시 503.
+ * <ul>
+ *   <li>female: ElevenLabs 서수니({@code rXrj7xPeLcyhy5wNC9r6}, 전화 비서와 같은 목소리). 키는 ELEVENLABS_API_KEY 환경변수로만.
+ *       elevenlabs.enabled=false(기본)면 503.
+ *   <li>male: 무료 CPU 모델 Supertonic M1(인강 칠판과 같은 목소리). {@link SupertonicTts}.
+ * </ul>
  */
 @Service
 public class CodiVoiceTts {
@@ -35,38 +39,47 @@ public class CodiVoiceTts {
   private final boolean enabled;
   private final String apiKey, voiceId, modelId, baseUrl;
   private final Transport transport;
+  private final SupertonicTts male;
   private final ObjectMapper json = new ObjectMapper();
 
   @Autowired
   CodiVoiceTts(
       @Value("${elevenlabs.enabled:false}") boolean enabled,
       @Value("${ELEVENLABS_API_KEY:}") String apiKey,
-      @Value("${elevenlabs.voice-id:5TDyOtad19MynWoLlAAX}") String voiceId,
+      @Value("${elevenlabs.voice-id:rXrj7xPeLcyhy5wNC9r6}") String voiceId,
       @Value("${elevenlabs.tts-model:eleven_flash_v2_5}") String modelId,
-      @Value("${elevenlabs.base-url:https://api.elevenlabs.io}") String baseUrl) {
-    this(enabled, apiKey, voiceId, modelId, baseUrl, httpTransport());
+      @Value("${elevenlabs.base-url:https://api.elevenlabs.io}") String baseUrl,
+      SupertonicTts male) {
+    this(enabled, apiKey, voiceId, modelId, baseUrl, httpTransport(), male);
   }
 
-  CodiVoiceTts(boolean enabled, String apiKey, String voiceId, String modelId, String baseUrl, Transport transport) {
+  CodiVoiceTts(boolean enabled, String apiKey, String voiceId, String modelId, String baseUrl, Transport transport,
+      SupertonicTts male) {
     this.enabled = enabled;
     this.apiKey = apiKey == null ? "" : apiKey.trim();
     this.voiceId = voiceId;
     this.modelId = modelId;
     this.baseUrl = baseUrl;
     this.transport = transport;
+    this.male = male;
   }
 
   public boolean enabled() {
     return enabled && !apiKey.isEmpty();
   }
 
-  /** 텍스트를 코디 목소리 mp3로 만든다. */
-  public byte[] speak(String text) {
-    if (!enabled()) throw new DemoFeatureDisabledException(DISABLED);
+  /** 텍스트를 코디 목소리 mp3로 만든다. voice: female(기본)·male. */
+  public byte[] speak(String text, String voice) {
+    String v = voice == null || voice.isBlank() ? "female" : voice.strip().toLowerCase();
+    if (!v.equals("female") && !v.equals("male")) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "목소리는 female 또는 male입니다.");
+    }
     String clean = text == null ? "" : text.replace("**", "").strip();
     if (clean.isEmpty() || clean.length() > MAX_TEXT) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "읽을 글은 1~" + MAX_TEXT + "자여야 합니다.");
     }
+    if (v.equals("male")) return male.speak(clean);
+    if (!enabled()) throw new DemoFeatureDisabledException(DISABLED);
     try {
       URI uri = URI.create(baseUrl + "/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128");
       String body = json.writeValueAsString(Map.of("text", clean, "model_id", modelId, "language_code", "ko"));

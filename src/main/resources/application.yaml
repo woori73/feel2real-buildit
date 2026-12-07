@@ -71,7 +71,7 @@ anthropic:
 # 비밀값은 yaml에 두지 않는다: ELEVENLABS_API_KEY(TTS), ELEVENLABS_WEBHOOK_SECRET(통화 종료 webhook 서명) 환경변수로만.
 elevenlabs:
   enabled: ${ELEVENLABS_ENABLED:false}
-  voice-id: 5TDyOtad19MynWoLlAAX        # 전화 비서와 같은 목소리
+  voice-id: rXrj7xPeLcyhy5wNC9r6        # female = 서수니(전화 비서와 같은 목소리, 원장 결정 12-07)
   tts-model: eleven_flash_v2_5
   phone-agent:
     id: agent_7501m981rmfeerqtse6msdbn42nt
@@ -80,6 +80,11 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  # 코디 남성 목소리(male) = 무료 CPU 모델 Supertonic M1. 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
+  voice:
+    supertonic:
+      enabled: ${CODI_SUPERTONIC_ENABLED:false}
+      command: ${CODI_SUPERTONIC_COMMAND:}   # 예: python3 /opt/f2r/tts_free.py
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
 
