@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: 85a754566c96750669df5455d71f83f1d16cafcb
+      PILOT_SHA: 5234e557a4bf6736571ecf08ed68925b4ebce3e0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,11 +115,11 @@ jobs:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
       - name: Read Anthropic published MCP networking guidance
-        if: inputs.mode == 'investigate'
+        if: inputs.mode == 'investigate' || inputs.mode == 'acceptance'
         run: |
           for path in en/api/ip-addresses en/agents-and-tools/mcp-connector; do
             echo "https://platform.claude.com/docs/$path"
-            curl -fsSL --max-time 20 "https://platform.claude.com/docs/$path.md" | grep -iE 'egress|ingress|CIDR|allowlist|[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/|::/' | head -70 || true
+            curl -fsSL --max-time 20 "https://platform.claude.com/docs/$path.md" | awk '/^##|[Oo]utbound|[Ii]nbound|MCP server|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|::/ { print }' | head -90 || true
           done
       - name: Resolve the staging target in the deployment account
         shell: bash
