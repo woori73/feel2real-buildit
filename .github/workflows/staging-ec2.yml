@@ -150,6 +150,7 @@ jobs:
         run: |
           python3 ops/codi-staging/agent-listener.py
       - name: Read staging ALB target health and subnet IDs
+        continue-on-error: true
         if: inputs.mode == 'host-ingress'
         shell: bash
         run: |
