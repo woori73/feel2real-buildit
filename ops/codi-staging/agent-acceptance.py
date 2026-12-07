@@ -2,13 +2,14 @@
 import http.client
 import json
 import os
+from pathlib import Path
 from http.cookies import SimpleCookie
 
 HOST = "codi-staging.feel2real.co.kr"
 cookies = {}
 
 def request(method, path, payload=None):
-    conn = http.client.HTTPConnection("127.0.0.1", 18083, timeout=150)
+    conn = http.client.HTTPConnection("127.0.0.1", 8083, timeout=150)
     headers = {"Host": HOST, "Origin": "https://" + HOST, "X-Forwarded-Proto": "https",
                "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items())}
     data = None
@@ -32,7 +33,7 @@ def report(message):
         print(message, file=out)
 
 def main():
-    status, _ = request("POST", "/api/auth/login", {"loginId": "codi-env-pilot", "password": os.environ.pop("CODI_PILOT_PASSWORD")})
+    status, _ = request("POST", "/api/auth/login", {"loginId": "codi-env-pilot", "password": Path(os.environ["CODI_LOGIN_FILE"]).read_text().rstrip("\n")})
     report(f"시험 원장 로그인 HTTP {status}")
     if status != 200 or "STAGING_ACCESS_TOKEN" not in cookies:
         raise SystemExit(1)
