@@ -165,6 +165,8 @@ def conversation(text):
             flags["deadline_order"] = all(i >= 0 for i in rows) and rows == sorted(set(rows))
             flags["linked_examples"] = sum(any(title in line and "https://www.bizinfo.go.kr" in line for line in lines) for title in titles)
         print("OBS ANSWER", CASE, f"{elapsed:.3f}", json.dumps(flags, separators=(",",":")), flush=True)
+        if CASE == "정부지원":
+            require(flags["columns"] and flags["deadline_order"] and flags["linked_examples"]==3,"예시 공고 마감순·여섯 열·링크 확인 필요")
         require(message,"응답 본문 없음")
         return req["requestId"],response
     report(f"{elapsed:.3f}초 · {html.escape(str(response.get('model','')))}\n<pre>{html.escape(message)}</pre>")
@@ -258,10 +260,31 @@ def grading(bid, roster):
     text=f"{name} 학생의 채점 대기 {gid}번 사진을 보고 문항별 정답·오답·이유를 알려줘. 읽기 어려운 답은 확인 필요로 하고 저장 초안을 만들어 줘."
     report("입력 · "+html.escape(text))
     _,reply=conversation(text)
+    if TRANSPORT:
+        answer = reply.get("message","")
+        rows = re.split(r"(?m)^\s*(?:[|>*#-]\s*)*(?:문항\s*|문제\s*|Q)?([1-4])(?:\s*번|[.)]|\s*\|)", answer)
+        verdicts = dict(zip(rows[1::2],rows[2::2]))
+        correct = r"정답|정확|맞|정해|[✅⭕○]|correct"
+        wrong = r"오답|틀|불일치|[❌✗×]|incorrect"
+        unclear = r"확인.{0,4}필요|판독.{0,4}(?:불가|어려)|보류|불명|읽기 어려"
+        checked = [bool(re.search(pattern,verdicts.get(str(i),""),re.I)) for i,pattern in
+                   enumerate([correct,wrong,correct,unclear],1)]
+        print("OBS GRADE items_checked",checked,"cards",len(reply.get("cards",[])), flush=True)
+        require(all(checked), "문항별 정오·확인 필요 판정 확인 필요")
+        before = {g["gradingId"]:g["status"] for g in book(bid,sid)["gradings"]}
+        require(before.get(gid)=="PENDING", "승인 전 학생부 상태 변경")
     masked=name[:1]+"○"*(max(1,len(name)-2))+(name[-1:] if len(name)>2 else "")
     approve(reply,lambda summary: (name in summary or masked in summary) and "채점 결과" in summary and "수학" in summary)
     require(any(x["gradingId"]==gid and x["status"]=="GRADED" for x in book(bid,sid)["gradings"]),
             "가명 시험지 채점 확정 확인 실패")
+    if TRANSPORT:
+        records=book(bid,sid)["gradings"]
+        after={g["gradingId"]:g["status"] for g in records}
+        changed=[key for key in before.keys()|after.keys() if before.get(key)!=after.get(key)]
+        row=next(g for g in records if g["gradingId"]==gid)
+        require(changed==[gid] and row.get("totalCount")==4 and row.get("correctCount")==2,
+                "승인 후 채점 1건 및 정답 수 확인 필요")
+        print("OBS GRADE confirmed=1 items=4 correct=2",flush=True)
     report("같은 가명 채점 한 건에 확정 · Claude 앱 동일 사진 비교 필요")
 
 def verified_owner():
@@ -426,7 +449,7 @@ def observation(start, end):
     counts = Counter()
     for line in rows.splitlines():
         message = json.loads(line).get("MESSAGE","")
-        match = re.search(r"\b(PHOTO_STRUCTURE result=(?:array|string|other) text=[0-9]+ image=[0-9]+ other=[0-9]+ error=(?:true|false)|POST400 method=[a-z/]+ reason=[a-z_]+(?: version=[0-9a-z-]+)?|MCP_RESULT (?:government items=-?[0-9]+|grading images=[0-9]+|error tool=[a-zA-Z_0-9]+)|MCP_AUTH (?:outbound present=(?:true|false) resource=https://codi-staging\.feel2real\.co\.kr/mcp|legacy=access_db credential=(?:turn|other) reason=invalid_token|accepted credential=(?:turn|access) scopes=[a-z0-9_:,.-]*|denied layer=(?:filter|controller) credential=(?:turn|access|missing) code=[a-z_]+)|PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
+        match = re.search(r"\b(PHOTO_DIRECT images=[0-9]+ cached=last|PHOTO_STRUCTURE result=(?:array|string|other) text=[0-9]+ image=[0-9]+ other=[0-9]+ error=(?:true|false)|POST400 method=[a-zA-Z0-9_$./-]+ reason=[a-z_]+(?: version=[0-9a-z-]+)?|MCP_RESULT (?:government items=-?[0-9]+|grading images=[0-9]+|error tool=[a-zA-Z_0-9]+)|MCP_AUTH (?:outbound present=(?:true|false) resource=https://codi-staging\.feel2real\.co\.kr/mcp|legacy=access_db credential=(?:turn|other) reason=invalid_token|accepted credential=(?:turn|access) scopes=[a-z0-9_:,.-]*|denied layer=(?:filter|controller) credential=(?:turn|access|missing) code=[a-z_]+)|PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
         if match: counts[match[1]] += 1
     return counts
 

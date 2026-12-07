@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '0a37456e8a47fc3eaee61d54a3e589a477b649f8' || 'bfe3d36a4be92a681bc987a2b892bcf6c7cf6169' }}
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '156af574fa036338ed44b82aa01b687576773ea9' || '25a3659dad3c04fa2459f6762dfe54f04772ae8f' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,7 +81,7 @@ jobs:
           # These exact commits were installed by this workflow. Verify their archived JAR
           # exists under its content hash before using a short-lived rollback link.
           prior_digest=$(sha256sum "$parent/app.jar" | cut -d' ' -f1)
-          for archived in c9373134c2c5e2bb171f454444341bc08425155f 0a37456e8a47fc3eaee61d54a3e589a477b649f8 a7fad2366a84ce8035a0cfd588bbc4d551731ab3 7b80d97875dcef215a86159155302d39da73e451; do
+          for archived in 156af574fa036338ed44b82aa01b687576773ea9 c9373134c2c5e2bb171f454444341bc08425155f 0a37456e8a47fc3eaee61d54a3e589a477b649f8 a7fad2366a84ce8035a0cfd588bbc4d551731ab3 7b80d97875dcef215a86159155302d39da73e451; do
             size=$(aws s3api head-object --bucket f2r-deploy-425805163960 --key "codi-staging/pilot/$archived/$prior_digest.jar" --query ContentLength --output text 2>/dev/null) || continue
             if [ "$size" = "$current" ]; then backup="$temp/prior-jar"; break; fi
           done
