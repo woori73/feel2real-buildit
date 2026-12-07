@@ -18,6 +18,7 @@
 코디 앱·코디 도구·코디 프롬프트·코디 관련 지시문을 쓰거나 고치기 전에 반드시 읽는다:
 [docs/codi/CODI_REBUILD_r1.md](docs/codi/CODI_REBUILD_r1.md) · [docs/codi/CODI_RETRO_r1.md](docs/codi/CODI_RETRO_r1.md) · [docs/codi/CODI_RELATIONSHIP_r1.md](docs/codi/CODI_RELATIONSHIP_r1.md)
 
+- **사명**: 차원연산 1~5의 사명은 코디를 통한 인공지능의 현실화다. Feel to Real 정신으로 사람들이 생각하고 꿈꾸던 것을 7,000차원 이상의 세분화된 지능으로 현실에 구현한다. 원천기술 원문과 코디 적용: [docs/f2r-llm/ORIGIN_TECH_r1.md](docs/f2r-llm/ORIGIN_TECH_r1.md) (원문 변경 금지)
 - **세븐 = Claude + AWS**(지능과 힘), **코디 = 세븐(Claude + AWS)을 사용자와 연결해 주는 SaaS 통합 기능**. Claude 능력이 빠지면 코디는 무용지물이다.
 - **Claude 능력을 깎는 설계·지시·제한을 어떤 이유로도 넣지 않는다.** 코디 앱 = Claude 능력 그대로 + F2R 도구 전체 + 기억. 자체 축소 엔진·「학원 업무만」·사용 상한·과한 정보 제한 금지.
 - 코디는 학원 한정이 아닌 **나를 아는 개인 AI 비서**다. 학원은 첫 맥락일 뿐이다.
