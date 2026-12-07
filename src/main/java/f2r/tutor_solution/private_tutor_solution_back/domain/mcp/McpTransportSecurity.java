@@ -22,6 +22,7 @@ public class McpTransportSecurity {
   SecurityFilterChain mcpTransport(
       HttpSecurity http,
       McpOAuth oauth,
+      org.springframework.beans.factory.ObjectProvider<CodiAgentMcp> codi,
       McpRateLimit rate,
       @org.springframework.beans.factory.annotation.Value("${server.forward-headers-strategy:none}")
           String forwarding,
@@ -83,7 +84,7 @@ public class McpTransportSecurity {
                   McpOAuth.Identity caller = null;
                   if ("/mcp".equals(req.getRequestURI()) && auth != null) {
                     try {
-                      var identity = oauth.authenticate(auth);
+                      var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;
                       rate.check("transport-user:" + identity.principal().userId(), 300);
                       limit =

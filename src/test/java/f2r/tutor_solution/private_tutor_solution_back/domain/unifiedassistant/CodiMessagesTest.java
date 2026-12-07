@@ -36,10 +36,11 @@ class CodiMessagesTest {
   @org.junit.jupiter.params.provider.CsvSource({
       "true,400,Could not connect to MCP server,200,2",
       "true,400,Could not connect to MCP server,400,2",
+      "true,400,MCP server returned HTTP 401 Unauthorized,200,2",
       "true,400,Invalid request,400,1",
       "false,400,Could not connect to MCP server,400,1"
   })
-  void givenProviderFailure_whenSending_thenOnlyMcpConnection400RetriesOnce(
+  void givenProviderFailure_whenSending_thenOnlyMcp400RetriesOnceWithoutTools(
       boolean connected, int status, String detail, int secondStatus, int expectedCalls) throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
@@ -67,7 +68,7 @@ class CodiMessagesTest {
       var history = List.of(new CodiMessages.Exchange("이전 문장", "이전 답"));
       if (secondStatus == 200) {
         assertThat(transport.answer(history, "교정해 줘", null, turn).text())
-            .isEqualTo("학원 도구 연결이 잠시 안 됩니다\n\n최종 결과");
+            .isEqualTo("F2R 도구 연결이 잠시 안 됩니다\n\n최종 결과");
       } else {
         assertThatThrownBy(() -> transport.answer(history, "교정해 줘", null, turn))
             .isInstanceOf(CodiMessages.ModelFailure.class);
