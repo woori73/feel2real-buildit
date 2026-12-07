@@ -7,6 +7,11 @@
 
 # 도메인 모델
 
+## 코디 전화 비서 통화 요약 — codi_call_summaries (V1172)
+
+- ElevenLabs 전화 비서 통화 종료 webhook 한 건 = 한 행. `conversation_id`(UNIQUE, 재전송 중복 방지), `academy_id`, `caller_name`·`purpose`·`callback_time`(에이전트 분석 항목), `summary`(통화 요약), `caller_last4`(발신 번호 뒷 4자리만, 전체 번호·녹취·전사 원문은 저장하지 않음), `call_started_at`, `duration_secs`, `received_at`.
+- 생성은 서명 검증된 webhook만, 조회는 그 학원 원장(코디 허용 학원)만. 화면 수정·삭제는 v1 시연판 범위 밖(필요 시 확인 처리·삭제 추가).
+
 ## 재원생 가입 승인 (V1143)
 
 `enrolled_signup_approvals`는 재원생·사업체·승인자·확인 방식·안내 버전·승인 시각을 기록한다. 단회 코드와 승인 이메일은 검증용 해시로 보관하고 사용 시 지운다. 미사용 승인은 48시간 유효하고 철회·재발급·자동 만료를 지원한다. 사용 시 가입한 회원을 연결해 탈퇴 시 승인 기록도 삭제한다.

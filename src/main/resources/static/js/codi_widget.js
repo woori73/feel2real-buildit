@@ -28,10 +28,11 @@
     }
   }
 
-  // The mic button is enabled by codi_work_agent.js after the session loads; press it once when it is ready.
+  // Prefer the voice conversation (codiTalk, codi_voice_talk.js); fall back to the dictation mic.
+  // Both are enabled only after the session loads, so press the first one that becomes ready.
   function startVoiceWhenReady(doc, schedule = setTimeout, tries = 40) {
-    const mic = doc.getElementById('codiWorkMic');
-    if (mic && !mic.disabled) { mic.click(); return; }
+    const button = doc.getElementById('codiTalk') || doc.getElementById('codiWorkMic');
+    if (button && !button.disabled) { button.click(); return; }
     if (tries > 0) schedule(() => startVoiceWhenReady(doc, schedule, tries - 1), 250);
   }
 

@@ -108,3 +108,14 @@ test('given widget deep link when mic becomes ready then voice input starts once
   assert.deepEqual(replaced[0], [null, '', '/codi']);
   assert.equal(widget.wantsVoice(''), false);
 });
+
+test('given voice conversation button exists when deep link starts voice then talk is pressed instead of dictation mic', () => {
+  // given
+  const { doc, nodes } = page({});
+  nodes.codiTalk = { disabled: false, clicks: 0, click() { this.clicks++; } };
+  // when
+  widget.startVoiceWhenReady(doc, () => {}, 0);
+  // then
+  assert.equal(nodes.codiTalk.clicks, 1);
+  assert.equal(nodes.codiWorkMic.clicks, 0);
+});
