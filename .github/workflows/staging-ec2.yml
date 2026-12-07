@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '31adada54aa5df6d973e355422a58fc50bc315d3' || 'd62a2dbfe086797b456a271501eb6d6c8fea72cb' }}
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '487c24366885416d9474dd48a0ee1174822990ad' || '4a3760b2d30f11a00af53e8362385cd88fcd82a9' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,11 +73,11 @@ jobs:
           cp -p "$parent/start-codi.py" "$temp/original.py"
           backup="$parent/app.jar.before-agent.$(date -u +%Y%m%d%H%M%S)"
           # Both files are on the same filesystem. mv below installs a new inode.
-          # This measured JAR is already preserved in the pilot S3 prefix by digest.
-          # Keep its rollback link through the health checks, then release only that temporary link.
-          if echo "f5c33c446ac6882f0f2bad14fdbbae3a33373bf3b81d38a9830893a03264033d  $parent/app.jar" | sha256sum --check --status; then
-            backup="$temp/measured-jar"
-          fi
+          # Only reuse the temporary rollback slot for a known staging JAR archived by digest.
+          case $(sha256sum "$parent/app.jar" | cut -d' ' -f1) in
+            f5c33c446ac6882f0f2bad14fdbbae3a33373bf3b81d38a9830893a03264033d|71764d3ded060cb9546500fb5fd5e05b6e6d307bff107288f54d248b751d33bf)
+              backup="$temp/prior-jar" ;;
+          esac
           ln "$parent/app.jar" "$backup"
           mv -f "$temp/app.jar" "$parent/app.jar"
           healthy() {
