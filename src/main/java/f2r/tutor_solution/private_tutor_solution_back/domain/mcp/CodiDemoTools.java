@@ -47,7 +47,7 @@ public class CodiDemoTools {
   String approve(String name, long academy, JsonNode args) {
     if (EXAM.equals(name)) {
       exams.publishDemoFive(args);
-      return "/naesintest";
+      return "/naesintest/school/codi-demo";
     }
     return "/easy/billing/demo/" + tuition.prepare(academy);
   }

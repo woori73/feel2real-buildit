@@ -21,7 +21,7 @@ class CodiDemoToolsTest {
     when(exams.previewDemoFive(args)).thenReturn("다섯 문항");
     assertThat(tools.preview(CodiDemoTools.EXAM,args)).isEqualTo("다섯 문항");
     verify(exams,never()).publishDemoFive(any());
-    assertThat(tools.approve(CodiDemoTools.EXAM,12,args)).isEqualTo("/naesintest");
+    assertThat(tools.approve(CodiDemoTools.EXAM,12,args)).isEqualTo("/naesintest/school/codi-demo");
     verify(exams).publishDemoFive(args);
   }
 
