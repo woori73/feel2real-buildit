@@ -102,6 +102,15 @@ def main():
         if not re.fullmatch(r"[1-9][0-9]{0,17}", academy):
             sys.exit("Expected one staging academy")
         args.append("--buildit.codi-app.academy-ids=" + academy)
+    rehearsal = os.environ.get("CODI_DEMO_CARDS", "false")
+    if rehearsal not in ("false", "true"):
+        sys.exit("Invalid CODI_DEMO_CARDS")
+    if rehearsal == "true":
+        if not academy or mcp != "true":
+            sys.exit("Rehearsal requires the staging MCP pilot academy")
+        args.extend(["--buildit.codi-demo.academy-id=" + academy,
+                     "--app.payment.enabled=true", "--app.payment.card-test=true"])
+        env["APP_KAKAO_SHARE_JAVASCRIPTKEY"] = os.environ.get("CODI_DEMO_KAKAO_JS_KEY", "")
     os.execve(java, args, env)
 
 

@@ -6096,5 +6096,24 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 시험용 내신 Wiki가 없는 동안 5번 합격 시험은 학교 공지 웹 조사와 인강 요청 승인 카드로 판정한다. 운영 Wiki에 연결하지 않는다. 에이전트의 기존 DB 원문을 유지하며 모델에는 앞선 대화 요약과 최근 대화를 보낸다. 상위 모델 호출 오류는 원문·키 없이 provider_http_NNN·provider_connection·incomplete_response로 구분한다.
 
+### 코디 리허설의 시험지와 카톡 공유
+
+`buildit.codi-demo.academy-id`로 지정한 가명 학원(기본 꺼짐)의 원장이 코디에 연결하고
+`coord:draft`에 동의하면 코디 MCP에 두 도구를 제공한다.
+`f2r_demo_exam_prepare`는 대화에서 만든 영어 5문항의 제목·발문·선택지 5개·정답·해설·배점을 받는다.
+원장이 카드의 **5문항 게시**를 눌렀을 때만 디지털 모의고사에 시험지 한 건을 등록한다.
+`f2r_demo_payment_prepare`는 인자가 없다. 가명 시연별의 이번 달 예시 청구 1,200원과
+시험 결제 스위치 두 개 및 FAKE 대행사가 있어야 링크가 생긴다.
+`GET /easy/billing/demo/{id}`는 해당 시연 학원 원장의 공유 화면이며 24시간 후에 닫힌다.
+원장이 카톡 수신자를 고르고 수신자가 시험 결제를 직접 완료한다.
+시험 DB의 준비용 SQL은 `ops/codi-staging/demo-payment-fixture.sql`에 있다.
+
+코디 시험 프로필의 시범 원장은 동일 출처에서 `POST /api/dashboard/codi-agent/acceptance/conversations`로
+새 시험 대화를 시작할 수 있다. 응답의 conversationId를 이후 입력·카드 확인에 사용한다.
+이전 기록과 OAuth 동의는 보존하며 모델과 세션에는 새 대화의 문답만 반환한다.
+
+`POST /mcp`에서 지원하지 않는 MCP-Protocol-Version은 HTTP 400 및 JSON-RPC -32022로 응답한다.
+error.data.requested와 supported를 보고 클라이언트가 기존 프로토콜로 다시 협상할 수 있다.
+
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.

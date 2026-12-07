@@ -32,7 +32,18 @@ class CodiAgentConversation {
   private final TransactionTemplate tx;
   private final InstantSource clock;
 
-  private record Room(UUID id, String grant) {}
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.core.env.Environment environment;
+
+  private boolean acceptanceOwner(AuthenticatedPrincipal p) {
+    return "codi-env-pilot".equals(p.loginId())
+        && environment.matchesProfiles("codi-staging");
+  }
+
+  private record Room(UUID id, String grant, UUID conversation, long firstTurn) {}
+  // The authenticated room retains its OAuth grant. An empty question is reserved for a
+  // staging conversation boundary; normal text and attachment-only requests always save a question.
+  private static final String BOUNDARY = "ACCEPTANCE_START";
 
   private record Turn(
       long id,
@@ -51,13 +62,18 @@ class CodiAgentConversation {
           UUID.randomUUID().toString(),
           p.userId(),
           academy);
-    return db
-        .query(
-            "SELECT id,grant_id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?"
-                + (lock ? " FOR UPDATE" : ""),
-            (r, n) -> new Room(UUID.fromString(r.getString(1)), r.getString(2)),
-            p.userId(),
-            academy)
+    String query = acceptanceOwner(p)
+        ? """
+          SELECT r.id,r.grant_id,t.request_id,t.id FROM codi_agent_rooms r
+          LEFT JOIN codi_agent_turns t ON t.id=(SELECT MAX(b.id) FROM codi_agent_turns b
+              WHERE b.room_id=r.id AND b.question='' AND b.model='ACCEPTANCE_START')
+          WHERE r.owner_id=? AND r.academy_id=?
+          """
+        : "SELECT id,grant_id,NULL,0 FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?";
+    return db.query(query + (lock ? " FOR UPDATE" : ""),
+            (r,n) -> new Room(UUID.fromString(r.getString(1)), r.getString(2),
+                UUID.fromString(r.getString(3) == null ? r.getString(1) : r.getString(3)), r.getLong(4)),
+            p.userId(), academy)
         .stream()
         .findFirst()
         .orElse(null);
@@ -66,7 +82,7 @@ class CodiAgentConversation {
   private List<Turn> history(Room room) {
     return db.query(
         "SELECT id,request_id,question,reply,model,decisions,created_at FROM codi_agent_turns WHERE"
-            + " room_id=? ORDER BY id",
+            + " room_id=? AND id>? ORDER BY id",
         (r, n) ->
             new Turn(
                 r.getLong(1),
@@ -76,13 +92,13 @@ class CodiAgentConversation {
                 r.getString(5),
                 List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
                 r.getTimestamp(7).toInstant()),
-        room.id().toString());
+        room.id().toString(), room.firstTurn());
   }
 
   private List<Card> cards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), "MCP", d.summary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), CodiDemoTools.EXAM.equals(d.tool()) ? "DEMO_EXAM" : CodiDemoTools.PAYMENT.equals(d.tool()) ? "DEMO_PAYMENT" : "MCP", d.summary(), List.of(), "review_required", false))
         .toList();
   }
 
@@ -91,10 +107,23 @@ class CodiAgentConversation {
     if (room == null) return List.of();
     return List.of(
         new RestoredConversation(
-            room.id(),
+            room.conversation(),
             history(room).stream()
                 .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model()))
                 .toList()));
+  }
+
+  UUID startAcceptance(AuthenticatedPrincipal owner, long academy) {
+    if (!acceptanceOwner(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return tx.execute(status -> {
+      var room = room(owner, academy, true);
+      int busy = db.queryForObject("SELECT COUNT(*) FROM codi_agent_rooms WHERE id=? AND inflight_until>?",
+          Integer.class, room.id().toString(), Timestamp.from(clock.instant()));
+      if (busy != 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+      var id = UUID.randomUUID();
+      save(room, id, "", "", BOUNDARY, List.of());
+      return id;
+    });
   }
 
   boolean connected(AuthenticatedPrincipal p, long academy) {
@@ -126,7 +155,7 @@ class CodiAgentConversation {
         tx.execute(
             status -> {
               var room = room(p, academy, true);
-              if (body.conversationId() != null && !room.id().equals(body.conversationId()))
+              if (body.conversationId() != null && !room.conversation().equals(body.conversationId()))
                 throw invalid();
               var history = history(room);
               for (var previous : history)
@@ -135,7 +164,7 @@ class CodiAgentConversation {
                       room,
                       history,
                       new Answer(
-                          room.id(), previous.reply(), cards(previous), null, previous.model()));
+                          room.conversation(), previous.reply(), cards(previous), null, previous.model()));
               Instant now = clock.instant();
               int claimed =
                   db.update(
@@ -334,6 +363,10 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiDemoTools.EXAM.equals(d.tool())) {
+                result = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](" + response.get("url").asText() + ")";
+              } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
+                result = "시연별 (가명) · 예시 수강료 1,200원\n[카톡 공유 화면 열기](" + response.get("url").asText() + ")";
               } else
                 result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
             } catch (ResponseStatusException e) {
@@ -377,7 +410,7 @@ class CodiAgentConversation {
         json.writeValueAsString(decisions),
         Timestamp.from(now));
     var turn = new Turn(0, request.toString(), question, reply, model, decisions, now);
-    return new Answer(room.id(), reply, cards(turn), null, model);
+    return new Answer(room.conversation(), reply, cards(turn), null, model);
   }
 
   private static ResponseStatusException invalid() {
