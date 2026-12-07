@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 APP = Path(__file__).resolve().parents[1]
 STATIC = APP.parents[1] / "src/main/resources/static"
-GREEN = "#E8F6EE"
+GREEN = "#CFF1E4"
 SIZE = 1024
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 LANCZOS = Image.Resampling.LANCZOS
