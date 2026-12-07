@@ -393,6 +393,20 @@ def observe(cases):
     control = observation(mark, time.time())
     require(any(k.startswith("PILOT_MCP_HTTP HEAD ") for k in control), "계측기 양성 대조 실패")
     print("OBS CONTROL positive (excluded from counts)", flush=True)
+    grants = json.loads(request("GET", "/api/mcp/connections"))
+    reference = set()
+    for grant in grants:
+        if grant.get("revoked") or "claude" not in str(grant.get("name","")).lower():
+            continue
+        expires = datetime.datetime.fromisoformat(str(grant["expires_at"]).replace("Z","+00:00"))
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
+        if expires <= datetime.datetime.now(datetime.timezone.utc):
+            continue
+        scopes = str(grant.get("scopes","")).split()
+        if all(re.fullmatch(r"[a-z][a-z0-9_:-]{0,48}", v) for v in scopes):
+            reference.add(",".join(sorted(scopes)))
+    print("OBS CLAUDE_REFERENCE", sorted(reference), flush=True)
     windows=[]
     for CASE,case in cases:
         begin = time.time()
