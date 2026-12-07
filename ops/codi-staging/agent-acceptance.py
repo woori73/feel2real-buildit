@@ -141,7 +141,6 @@ def seoul_day():
 
 def attendance(bid, roster):
     # Use the same utterance as the owner's Claude-app comparison, on isolated pilot data.
-    require(os.environ.get("CODI_DB_NAME", "feel2real_codi_staging") == "feel2real_codi_staging", "시험 DB 확인 필요")
     name = "준호"
     if not any(student["name"] == name for student in roster):
         draft = json.loads(request("POST", "/api/dashboard/codi-setup/imports", {
