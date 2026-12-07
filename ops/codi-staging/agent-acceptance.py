@@ -312,12 +312,33 @@ def main():
             report("원장 앱 명단에서 학생 46 확인: "+("있음" if any(r.get("id")==46 for r in roster) else "없음"))
     except Failed as error:
         report(str(error))
+    # Only create a fixture if 46 is entirely absent in the isolated schema. Never adopt an existing row.
+    fixture_checked = False
     def owned_business():
+        nonlocal fixture_checked
         rows=json.loads(request("GET","/api/tutor/easy/businesses"))
         matches=[r["businessId"] for r in rows if type(r.get("businessId")) is int]
         require(len(matches)==1,"시험 원장에게 연결된 단일 사업체 확인 필요")
-        book(matches[0])
-        return matches[0]
+        bid = matches[0]
+        if not fixture_checked:
+            fixture_checked = True
+            try:
+                book(bid)
+            except Failed as err:
+                if not str(err).startswith("HTTP 404 "):
+                    raise
+                require(sql("SELECT DATABASE() = 'feel2real_codi_staging' AND SUBSTRING_INDEX(CURRENT_USER(),'@',1) = 'codi_staging'") == "1",
+                        "시험 DB·사용자 확인 필요")
+                require(sql("SELECT COUNT(*) FROM easy_students WHERE student_id=46") == "0",
+                        "학생 46이 이미 있으며 시험 원장 명단에 없어 사용 중지")
+                sql(f"""START TRANSACTION;
+                    INSERT INTO easy_students (student_id,name,school,status,created_by)
+                    VALUES (46,'준호','가명 시험 학원','ENROLLED','codi-acceptance');
+                    INSERT INTO easy_student_weekday_schedules (business_id,student_id,weekdays,created_by)
+                    VALUES ({bid},46,'','codi-acceptance'); COMMIT;""")
+                report("시험 DB에 가명 학생 46과 시험 사업체 연결 생성")
+        book(bid)
+        return bid
     cases=[("출결",lambda:attendance(owned_business())),("사진 채점",lambda:grading(owned_business())),
            ("정부지원",lambda:conversation("정부지원 공고 마감 순으로")),
            ("영어 이메일",lambda:conversation("영어 이메일 정중하게 고쳐줘\nSend me the report by tomorrow. You are late again."))]
