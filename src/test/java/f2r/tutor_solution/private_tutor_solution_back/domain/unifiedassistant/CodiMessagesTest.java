@@ -92,6 +92,40 @@ class CodiMessagesTest {
     assertThat(CodiMessages.withOutageNotice(notice)).isEqualTo(notice);
   }
 
+  @Test
+  void givenProviderContextOverflow_whenRetrying_thenKeepCurrentInputAndSummarizeOldHistory() throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var requests = new ArrayList<String>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      if (requests.size() == 2) {
+        CodiAgentTransportTest.sendStream(exchange, false);
+        return;
+      }
+      byte[] error = """
+          {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}
+          """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(400, error.length);
+      try (var out = exchange.getResponseBody()) { out.write(error); }
+    });
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      String question = "긴 현재 질문".repeat(17000);
+      var preview = new ArrayList<String>();
+      var result = transport.answer(List.of(new CodiMessages.Exchange("첫 목표", "옛 답".repeat(2000))),
+          question, null, null, preview::add);
+      assertThat(result.text()).isEqualTo("최종 결과");
+      assertThat(preview).containsExactly("최종 결과");
+      assertThat(requests.get(1)).contains(question, "이전 대화 요약", "첫 목표").doesNotContain("옛 답".repeat(200));
+      assertThatThrownBy(() -> transport.answer(List.of(), question, null, null))
+          .isInstanceOfSatisfying(CodiMessages.ContextFull.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(413));
+      assertThat(requests).hasSize(3);
+    } finally { server.stop(0); }
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
@@ -105,6 +139,8 @@ class CodiMessagesTest {
             null,
             null);
     assertThat(request.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(request.tools().orElseThrow()).hasSize(2);
+    assertThat(request.maxTokens()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
     assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
     assertThat(request.system().toString()).contains("무엇이든").doesNotContain("학원 업무만");
   }
@@ -168,11 +204,12 @@ class CodiMessagesTest {
                   List.of(new CodiGradingPhotos.Photo("사진", new byte[] {1})), "sample"),
               turn);
       assertThat(reply.text()).isEqualTo("최종 결과");
+      assertThat(reply.usage().output()).isEqualTo(15);
       assertThat(beta.get()).contains("mcp-client-2025-11-20");
       var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
       assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_search_20260318");
       assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_fetch_20260318");
-      assertThat(body.path("tools").get(2).path("max_uses").asInt()).isEqualTo(10);
+      assertThat(body.path("tools").get(2).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
       assertThat(body.path("stream").asBoolean()).isTrue();
       assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
       assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())

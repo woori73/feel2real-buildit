@@ -24,8 +24,7 @@ class CodiAgentTransportTest {
           "content":[{"type":"tool_use","id":"call_notice","name":"save_parent_notice_draft","input":{"title":"휴원","body":"금요일 휴원"}}],
           "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json"); exchange.sendResponseHeaders(200,bytes.length);
-      try (var output=exchange.getResponseBody()) { output.write(bytes); }
+      CodiAgentTransportTest.streamFixture(exchange, bytes);
     });
     server.start();
     var client = AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -41,7 +40,7 @@ class CodiAgentTransportTest {
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
+      assertThat(request.path("max_tokens").asInt()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
       assertThat(request.path("tools").size()).isEqualTo(13);
       var batch = request.path("tools").get(10);
       assertThat(batch.path("name").asText()).isEqualTo("f2r_attendance_mark_batch");
@@ -87,9 +86,7 @@ class CodiAgentTransportTest {
            {"studentId":1,"eventType":"CHECK_IN"},{"studentId":2,"eventType":"CHECK_IN"},{"studentId":3,"eventType":"ABSENT"}]}}],
            "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json");
-      exchange.sendResponseHeaders(200,body.length);
-      try (var out = exchange.getResponseBody()) { out.write(body); }
+      CodiAgentTransportTest.streamFixture(exchange, body);
     });
     server.start();
     try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -148,9 +145,7 @@ class CodiAgentTransportTest {
           {"id":"short","type":"message","role":"assistant","model":"claude-haiku-5-5",
            "content":[{"type":"text","text":"조회 결과"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json");
-      exchange.sendResponseHeaders(200,response.length);
-      try (var out = exchange.getResponseBody()) { out.write(response); }
+      CodiAgentTransportTest.streamFixture(exchange, response);
     });
     server.start();
     try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -196,6 +191,37 @@ class CodiAgentTransportTest {
     assertThat(ClaudeCodiChatEngine.longTask("가".repeat(1499))).isFalse();
     assertThat(ClaudeCodiChatEngine.longTask("가".repeat(1500))).isTrue();
     assertThat(ClaudeCodiChatEngine.longTask("계획서로 정리해서 써줘")).isTrue();
+  }
+
+  static void streamFixture(com.sun.net.httpserver.HttpExchange exchange, byte[] message) throws java.io.IOException {
+    var mapper = new ObjectMapper();
+    var start = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(message);
+    var blocks = start.remove("content");
+    var reason = start.remove("stop_reason");
+    start.putArray("content");
+    var frames = new java.util.ArrayList<Object>();
+    frames.add(Map.of("type", "message_start", "message", start));
+    for (int i = 0; i < blocks.size(); i++) {
+      var block = (com.fasterxml.jackson.databind.node.ObjectNode) blocks.get(i);
+      var input = block.remove("input");
+      if (input != null) block.putObject("input");
+      frames.add(Map.of("type","content_block_start","index",i,"content_block",block));
+      if (input != null) frames.add(Map.of("type","content_block_delta","index",i,
+          "delta",Map.of("type","input_json_delta","partial_json",input.toString())));
+      frames.add(Map.of("type","content_block_stop","index",i));
+    }
+    frames.add(Map.of("type","message_delta","delta",Map.of("stop_reason", reason),"usage",Map.of("output_tokens",1)));
+    frames.add(Map.of("type","message_stop"));
+    var events = new StringBuilder();
+    for (var frame : frames) {
+      var tree = mapper.valueToTree(frame);
+      events.append("event: ").append(tree.get("type").asText()).append("\ndata: ")
+          .append(mapper.writeValueAsString(frame)).append("\n\n");
+    }
+    var bytes = events.toString().getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type","text/event-stream");
+    exchange.sendResponseHeaders(200, bytes.length);
+    try (var out = exchange.getResponseBody()) { out.write(bytes); }
   }
 
   static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading) throws java.io.IOException {

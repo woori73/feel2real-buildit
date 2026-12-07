@@ -132,7 +132,7 @@ class CodiWorkAgentTest {
 
   @BeforeEach void givenOwnerAndModelBudget() {
     when(notices.ownerAcademyId(any())).thenReturn(3L);
-    when(budget.tryAcquire(any())).thenReturn(true);
+    when(budget.tryAcquireCodi(any())).thenReturn(true);
   }
   CodiWorkAgent.Request message(UUID token, String text) { return new CodiWorkAgent.Request(UUID.randomUUID(), token, text, null); }
   CodiWorkAgent.Request action(UUID token, String type, String card, String choice) {
@@ -598,20 +598,20 @@ class CodiWorkAgentTest {
   }
   @Test void givenBudgetExhaustionOrPersonalContact_whenSend_thenNoProviderOrWrite() {
     // given
-    when(budget.tryAcquire(any())).thenReturn(false);
+    when(budget.tryAcquireCodi(any())).thenReturn(false);
     // when / then
     assertThatThrownBy(() -> agent.send(owner,message(null,"휴원 안내"))).hasMessageContaining("429");
     assertThatThrownBy(() -> agent.send(owner,message(null,"010-1234-5678에 보내"))).hasMessageContaining("400");
     verify(model,never()).workReply(anyList(),anyInt(),any());
     verify(notices,never()).saveForAcademy(any(),any(),any(),any());
   }
-  @Test void givenLongCopy_whenWithinOrOverLimit_thenLongInputReachesModelAndOverLimitFails() {
+  @Test void givenCopyBeyondFormerLimit_whenSending_thenCompleteInputReachesModel() {
     // given
     when(model.workReply(anyList(), anyInt(), any())).thenReturn(List.of(CodiAgentModel.Part.text("목록 답변")));
     // when / then
     assertThat(agent.send(owner, message(null, "가".repeat(10001))).message()).isEqualTo("목록 답변");
-    assertThatThrownBy(() -> agent.send(owner, message(null, "가".repeat(100001)))).hasMessageContaining("400");
-    verify(model, times(1)).workReply(anyList(), anyInt(), any());
+    assertThat(agent.send(owner, message(null, "가".repeat(100001))).message()).isEqualTo("목록 답변");
+    verify(model, times(2)).workReply(anyList(), anyInt(), any());
   }
 
   @Test void given30MinuteOldCard_whenApproved_thenRejectEvenWithLiveConversation() {
@@ -640,12 +640,12 @@ class CodiWorkAgentTest {
     when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("업무 설명")));
     UUID token = null;
     // when
-    for (int i=0;i<22;i++) token = agent.send(owner,message(token,"휴원 안내 "+i)).conversationId();
+    for (int i=0;i<CodiLimits.HISTORY+2;i++) token = agent.send(owner,message(token,"휴원 안내 "+i)).conversationId();
     // then
     var histories = ArgumentCaptor.forClass(List.class); var prefix = ArgumentCaptor.forClass(Integer.class);
-    verify(model,times(22)).workReply(histories.capture(),prefix.capture(),isNull());
-    assertThat(histories.getValue()).hasSize(43); // summary pair, 20 complete pairs, current input
-    assertThat(prefix.getValue()).isEqualTo(41);
+    verify(model,times(CodiLimits.HISTORY+2)).workReply(histories.capture(),prefix.capture(),isNull());
+    assertThat(histories.getValue()).hasSize(CodiLimits.HISTORY*2+3);
+    assertThat(prefix.getValue()).isEqualTo(CodiLimits.HISTORY*2+1);
     assertThat(histories.getValue().toString()).contains("앞선 대화의 참고 요약", "휴원 안내 0");
   }
   @Test void givenSameRequestIdDifferentContent_whenReplay_then409() {

@@ -40,6 +40,28 @@
       return lossless.size <= maxBytes ? lossless : await encode('image/jpeg', 0.95);
     } finally { bitmap.close(); }
   }
+  async function readAnswer(response, preview) {
+    if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) return response.json();
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let pending = '', answer;
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        pending += decoder.decode(value, {stream: !done});
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          const frame = JSON.parse(line);
+          if (frame.error) throw new Error(frame.error);
+          if (typeof frame.text === 'string') preview(frame.text);
+          if (frame.answer) answer = frame.answer;
+        }
+        if (done) break;
+      }
+    } finally { reader.releaseLock(); }
+    if (!answer || pending.trim()) throw new Error(failure());
+    return answer;
+  }
   function failure(status, code) {
     if (status === 403 && code === 'CODI_APP_NOT_READY') return '이 학원의 코디 업무는 준비 중입니다.';
     return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
@@ -48,7 +70,7 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, requestBody, failure };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
@@ -173,6 +195,10 @@
     if (answer.model) {
       const label = document.createElement('small');
       label.textContent = '답한 모델 · ' + answer.model;
+      if (answer.usage) {
+        const { input, output, cacheRead, cacheWrite } = answer.usage;
+        label.textContent += ' · 입력 ' + input + ' · 출력 ' + output + ' · 캐시 읽기 ' + cacheRead + ' · 캐시 쓰기 ' + cacheWrite + ' 토큰';
+      }
       row.append(label);
     }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
@@ -245,6 +271,7 @@
       input.value = ''; if (!agentEngine) stalePrompts();
     }
     pose('work'); controls();
+    let preview;
     const timer = setTimeout(() => controller.abort(), 240000);
     try {
       if (submission.photos && !submission.prepared) {
@@ -254,7 +281,7 @@
         submission.prepared = true;
       }
       if (controller.signal.aborted || principal !== owner) return;
-      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      const response = await fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
         signal: controller.signal, ...requestBody(request, submission.photos) });
       if (pending !== controller || principal !== owner) return;
       if (auth(response)) return;
@@ -270,12 +297,16 @@
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
             ? 'JPG·PNG·WebP 또는 PDF를 확인해 주세요.'
-            : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status, denial?.code);
+            : response.status === 413 ? '한 번에 읽을 수 있는 분량을 넘었습니다. 글이나 첨부를 나눠 주세요.' : failure(response.status, denial?.code);
           pose('error'); return;
         }
         throw new Error(failure(response.status));
       }
-      const answer = await response.json();
+      const answer = await readAnswer(response, text => {
+        if (principal !== owner || pending !== controller) return;
+        if (!preview) preview = bubble(false, '');
+        preview.append(document.createTextNode(text));
+      });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
       if (submission.photos && (!agentEngine || request.message)) resetPhotos();
@@ -291,6 +322,7 @@
       const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
       retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton); pose('error');
     } finally {
+      preview?.remove();
       clearTimeout(timer);
       if (pending === controller) { pending = null; controls(); }
     }

@@ -42,7 +42,10 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
+      this(conversationId, message, cards, monthlyConfirmed, model, null);
+    }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
@@ -219,9 +222,9 @@ public class CodiWorkAgent {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     CodiChatPrivacy.rejectMobileNumber(request.message());
-    if (request.message() != null && ((photos == null && request.message().isBlank()) || request.message().length() > CodiLimits.INPUT
+    if (request.message() != null && ((photos == null && request.message().isBlank())
         || AssistantIntentAnalyzer.containsContact(request.message())
-        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 100,000자 이내로 입력해 주세요.");
+        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 입력해 주세요.");
     if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
     String photoDigest = photos == null ? null : photos.digest();
     Scope scope = new Scope(principal.userId(), principal.role(), academy, principal.codiAcademyId() != null);
@@ -406,7 +409,7 @@ public class CodiWorkAgent {
       messages.add(CodiAgentModel.Turn.text("user", userText));
       model.requireAvailable();
       for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
-        if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
+        if (!budget.tryAcquireCodi(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
         List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
         if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
         var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
@@ -415,7 +418,7 @@ public class CodiWorkAgent {
           if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
           String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
               .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
-          if (text.isBlank() || text.length() > CodiLimits.OUTPUT_CHARS) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
+          if (text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
           String message = UNVERIFIED_COMPLETION.matcher(text).find()
               ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
               : text;
@@ -816,7 +819,7 @@ public class CodiWorkAgent {
         reply = task.isEmpty() ? "무엇을 할까요? 사진 설명, 문서 요약, 학생부 채점을 할 수 있어요."
             : "기록할 학생 이름과 ‘채점’을 알려 주세요. 아직 기록하지 않았습니다.";
       } else {
-        if (!budget.tryAcquire(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
+        if (!budget.tryAcquireCodi(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
         String instruction = task.contains("채점") ? "기록 없이 답안을 검토하세요." :
             task.contains("설명") ? "사진의 내용을 설명하세요." : "문서의 핵심 내용을 요약하세요.";
         var description = vision.describe(photos, instruction);
@@ -901,7 +904,7 @@ public class CodiWorkAgent {
   }
 
   private Map<String, Object> gradePhotos(AuthenticatedPrincipal p, CodiGradingPhotos photos, Map<String, Object> key) {
-    if (!budget.tryAcquire(p.userId())) {
+    if (!budget.tryAcquireCodi(p.userId())) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
     }
     return vision.grade(photos, key);

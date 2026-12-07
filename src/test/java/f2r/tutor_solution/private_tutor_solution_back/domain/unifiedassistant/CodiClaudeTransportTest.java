@@ -45,9 +45,7 @@ class CodiClaudeTransportTest {
               {"type":"web_search_result_location","url":"javascript:alert(1)","title":"무효","encrypted_index":"test","cited_text":"예시"}]}],
            "stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json");
-      exchange.sendResponseHeaders(200,bytes.length);
-      try (var output=exchange.getResponseBody()) {output.write(bytes);}
+      CodiAgentTransportTest.streamFixture(exchange, bytes);
     });
     server.start();
     var client = AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -57,14 +55,14 @@ class CodiClaudeTransportTest {
       var service = new ClaudeCodiChatEngine(client, "claude-haiku-5-5", "claude-sonnet-4-6");
       var reply = service.reply(List.of(new CodiChatEngine.PublicExchange("수업 방법","짝 활동")),"예시를 알려줘",true);
       JsonNode request = requestBody.get();
-      assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
+      assertThat(request.path("max_tokens").asInt()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.path("messages").size()).isEqualTo(3);
       assertThat(request.path("messages").get(0).path("content").asText()).isEqualTo("수업 방법");
       assertThat(request.path("messages").get(2).path("content").asText()).isEqualTo("예시를 알려줘");
       assertThat(request.path("tools").size()).isEqualTo(2);
       assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search_20260318");
-      assertThat(request.path("tools").get(0).path("max_uses").asInt()).isEqualTo(10);
+      assertThat(request.path("tools").get(0).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
       assertThat(request.path("tools").get(1).path("type").asText()).isEqualTo("web_fetch_20260318");
       assertThat(reply.text()).isEqualTo("공개 자료 답변");
       assertThat(reply.sources()).containsExactly(new CodiChatEngine.SourceLink("공개 자료","https://example.org/source"));

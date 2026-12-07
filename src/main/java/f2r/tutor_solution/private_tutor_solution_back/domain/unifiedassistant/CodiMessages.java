@@ -23,7 +23,10 @@ class CodiMessages implements AutoCloseable {
 
   record Exchange(String question, String answer) {}
 
-  record Reply(String text, String model) {}
+  record Usage(long input, long output, long cacheRead, long cacheWrite) {}
+  record Reply(String text, String model, Usage usage) {
+    Reply(String text, String model) { this(text, model, null); }
+  }
 
   private final AnthropicClient client;
   private final String quick, deep;
@@ -64,7 +67,7 @@ class CodiMessages implements AutoCloseable {
     var b =
         MessageCreateParams.builder()
             .model(advanced ? deep : quick)
-            .maxTokens(advanced ? 16384 : 8192)
+            .maxTokens(advanced ? CodiLimits.DEEP_OUTPUT_TOKENS : CodiLimits.OUTPUT_TOKENS)
             .systemOfBetaTextBlockParams(
                 List.of(BetaTextBlockParam.builder().text(SYSTEM).cacheControl(cache).build()));
     if (advanced) b.thinking(BetaThinkingConfigAdaptive.builder().build());
@@ -77,8 +80,8 @@ class CodiMessages implements AutoCloseable {
                   .authorizationToken(turn.bearer())
                   .build())
           .addTool(BetaMcpToolset.builder().mcpServerName("f2r").cacheControl(cache).build());
-    b.addTool(BetaWebSearchTool20260318.builder().maxUses(10).build())
-        .addTool(BetaWebFetchTool20260318.builder().maxUses(10)
+    b.addTool(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
+        .addTool(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
             .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build());
     for (int n = 0; n < history.size(); n++) {
       var exchange = history.get(n);
@@ -108,21 +111,56 @@ class CodiMessages implements AutoCloseable {
 
   Reply answer(
       List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn) {
+    return answer(history, question, photos, turn, ignored -> {});
+  }
+
+  Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
+      java.util.function.Consumer<String> preview) {
     if (client == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
     try {
-      return receive(request(history, question, photos, turn), turn);
+      return withinContext(history, question, photos, turn, false, preview);
     } catch (ModelFailure failure) {
       if (turn == null || !"provider_http_400_mcp_connection".equals(failure.code)) throw failure;
       // Expire the first request's bearer before retrying. The second request cannot call academy tools.
       turn.close();
-      var fallback = request(history, question, photos, null).toBuilder()
-          .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder()
-              .text(SYSTEM + "\n현재 학원 도구를 사용할 수 없습니다. 조회하거나 기록했다고 말하지 말고 일반 질문에는 바로 답하세요.")
-              .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
-          .build();
-      var reply = receive(fallback, null);
-      return new Reply(withOutageNotice(reply.text()), reply.model());
+      var reply = withinContext(history, question, photos, null, true, preview);
+      return new Reply(withOutageNotice(reply.text()), reply.model(), reply.usage());
+    }
+  }
+
+  static final class ContextFull extends ResponseStatusException {
+    final boolean continued;
+    ContextFull(boolean continued) {
+      super(HttpStatus.PAYLOAD_TOO_LARGE, "모델이 한 번에 읽을 수 있는 분량을 넘었습니다. 자료를 나눠 주세요.");
+      this.continued = continued;
+    }
+  }
+
+  private Reply withinContext(List<Exchange> history, String question, CodiGradingPhotos photos,
+      CodiAgentMcp.Turn turn, boolean offline, java.util.function.Consumer<String> preview) {
+    while (true) {
+      var params = request(history, question, photos, turn);
+      if (offline) params = params.toBuilder().systemOfBetaTextBlockParams(List.of(
+          BetaTextBlockParam.builder().text(SYSTEM + "\n현재 학원 도구를 사용할 수 없습니다. 조회하거나 기록했다고 말하지 말고 일반 질문에는 바로 답하세요.")
+              .cacheControl(BetaCacheControlEphemeral.builder().build()).build())).build();
+      try {
+        return receive(params, turn, preview);
+      } catch (ContextFull overflow) {
+        if (overflow.continued || history.isEmpty()) throw overflow;
+        int cut = history.size() / 2 + 1;
+        var smaller = new ArrayList<Exchange>();
+        if (history.size() != 1 || !history.getFirst().question().equals("이전 대화 요약")) {
+          String summary = "";
+          for (var exchange : history.subList(0, cut)) {
+            if (summary.isEmpty() && exchange.question().equals("이전 대화 요약")) summary = exchange.answer();
+            else summary = CodiConversationSummary.add(summary, exchange.question(), exchange.answer());
+          }
+          smaller.add(new Exchange("이전 대화 요약", summary));
+        }
+        smaller.addAll(history.subList(cut, history.size()));
+        history = smaller;
+      }
     }
   }
 
@@ -132,19 +170,42 @@ class CodiMessages implements AutoCloseable {
     return body.isEmpty() ? TOOL_OUTAGE : TOOL_OUTAGE + "\n\n" + body;
   }
 
-  private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn) {
+  private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview) {
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
     var text = new StringBuilder();
     var sources = new LinkedHashSet<String>();
+    long input = 0, output = 0, cacheRead = 0, cacheWrite = 0;
+    boolean continued = false;
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
     try {
       do {
         var accumulator = BetaMessageAccumulator.create();
         try (var stream = messages.createStreaming(params)) {
-          stream.stream().forEachOrdered(accumulator::accumulate);
+          var pendingLine = new StringBuilder();
+          stream.stream().forEachOrdered(event -> {
+            accumulator.accumulate(event);
+            event.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(part -> {
+              pendingLine.append(part.text());
+              int end = pendingLine.lastIndexOf("\n");
+              if (end >= 0) {
+                preview.accept(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(
+                    pendingLine.substring(0, end + 1)));
+                pendingLine.delete(0, end + 1);
+              }
+            });
+            if (event.isContentBlockStop() && !pendingLine.isEmpty()) {
+              preview.accept(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(pendingLine.toString()));
+              pendingLine.setLength(0);
+            }
+          });
         }
         var response = accumulator.message();
+        var usage = response.usage();
+        input += usage.inputTokens();
+        output += usage.outputTokens();
+        cacheRead += usage.cacheReadInputTokens().orElse(0L);
+        cacheWrite += usage.cacheCreationInputTokens().orElse(0L);
         for (var block : response.content()) block.text().ifPresent(t -> {
           text.append(t.text());
           for (var citation : t.citations().orElse(List.of()))
@@ -158,19 +219,24 @@ class CodiMessages implements AutoCloseable {
             throw new IllegalStateException();
           for (String url : sources) if (text.indexOf(url) < 0) text.append("\n").append(url);
           return new Reply(
-              text.isEmpty() ? "승인할 내용을 확인해 주세요." : text.toString(), response.model().asString());
+              text.isEmpty() ? "승인할 내용을 확인해 주세요." : text.toString(), response.model().asString(),
+              new Usage(input, output, cacheRead, cacheWrite));
         }
         if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))
           throw new IllegalStateException();
         var next = params.toBuilder().addMessage(response.toParam());
         if (stop.equals(BetaStopReason.MAX_TOKENS)) next.addUserMessage("앞 답변이 끊긴 곳부터 이어 주세요.");
         params = next.build();
+        continued = true;
       } while (System.nanoTime() < deadline);
       throw new IllegalStateException();
     } catch (com.anthropic.errors.AnthropicServiceException e) {
       String detail = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class)
           .path("error").path("message").asText("");
-      throw new ModelFailure(providerErrorCode(e.statusCode(), detail), turn != null);
+      String code = providerErrorCode(e.statusCode(), detail);
+      if ("provider_context".equals(code)) throw new ContextFull(continued);
+      if (continued && "provider_http_400_mcp_connection".equals(code)) code = "provider_mcp_continuation";
+      throw new ModelFailure(code, turn != null);
     } catch (com.anthropic.errors.AnthropicIoException e) {
       throw new ModelFailure("provider_connection", turn != null);
     } catch (RuntimeException e) {
@@ -181,6 +247,8 @@ class CodiMessages implements AutoCloseable {
   // Provider validation errors can quote a prompt or a credential. Expose only fixed categories.
   static String providerErrorCode(int status, String detail) {
     String value = detail.toLowerCase(Locale.ROOT);
+    if (status == 413 || status == 400 && (value.contains("context limit") || value.contains("prompt is too long") || value.contains("context window")
+        || value.contains("context length") || value.contains("input is too long"))) return "provider_context";
     String code = "provider_http_" + status;
     if (value.contains("mcp") && (value.contains("connect") || value.contains("timeout") || value.contains("reach")))
       return code + "_mcp_connection";

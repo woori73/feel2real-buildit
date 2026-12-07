@@ -110,11 +110,15 @@ class CodiAgentConversation {
 
   public Answer send(
       AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos) {
+    return send(p, academy, body, photos, ignored -> {});
+  }
+
+  Answer send(AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos,
+      java.util.function.Consumer<String> preview) {
     if (body == null || body.requestId() == null) throw invalid();
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
-    if (input.length() > CodiLimits.INPUT
-        || body.action() == null && input.isBlank() && photos == null) throw invalid();
+    if (body.action() == null && input.isBlank() && photos == null) throw invalid();
     input = McpRedaction.text(input.strip());
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
@@ -153,7 +157,7 @@ class CodiAgentConversation {
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     try {
-      return generate(p, academy, room, claim.history(), body, input, photos, lease);
+      return generate(p, academy, room, claim.history(), body, input, photos, lease, preview);
     } finally {
       release(room, lease);
     }
@@ -177,7 +181,7 @@ class CodiAgentConversation {
       Request body,
       String input,
       CodiGradingPhotos photos,
-      String lease) {
+      String lease, java.util.function.Consumer<String> preview) {
     String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
     CodiAgentMcp.Turn turn = null;
     if (room.grant() != null) {
@@ -197,7 +201,7 @@ class CodiAgentConversation {
                 modelHistory(history),
                 question,
                 photos,
-                active);
+                active, preview);
       var answer = reply;
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
@@ -209,13 +213,15 @@ class CodiAgentConversation {
                     room.id().toString());
             if (!lease.equals(current))
               throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
-            return save(
+            var saved = save(
                 room,
                 body.requestId(),
                 question,
                 McpRedaction.text(answer.text()),
                 answer.model(),
                 decisions);
+            return new Answer(saved.conversationId(), saved.message(), saved.cards(),
+                saved.monthlyConfirmed(), saved.model(), answer.usage());
           });
     }
   }
@@ -223,14 +229,13 @@ class CodiAgentConversation {
   private List<CodiMessages.Exchange> modelHistory(List<Turn> turns) {
     var recent = new ArrayDeque<CodiMessages.Exchange>();
     String summary = "";
-    long chars = 0;
+
     for (var t : turns) {
       recent.addLast(new CodiMessages.Exchange(t.question(), t.reply()));
-      chars += t.question().length() + t.reply().length();
-      while (chars > 48000 && !recent.isEmpty()) {
+      if (recent.size() > CodiLimits.HISTORY) {
         var earliest = recent.removeFirst();
         summary = CodiConversationSummary.add(summary, earliest.question(), earliest.answer());
-        chars -= earliest.question().length() + earliest.answer().length();
+
       }
     }
     if (!summary.isEmpty()) recent.addFirst(new CodiMessages.Exchange("이전 대화 요약",summary));
