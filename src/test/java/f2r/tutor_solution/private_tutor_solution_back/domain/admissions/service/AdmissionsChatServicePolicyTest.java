@@ -722,20 +722,20 @@ class AdmissionsChatServicePolicyTest {
     }
 
     @Test
-    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 208개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
+    @DisplayName("given 2028 질문 when 프롬프트를 만들면 then 시행계획 요약을 수집한 209개 대학 목록을 붙이고 '일부만'이라고 하지 않는다")
     void reform_notes_list_collected_universities() {
         // given / when
         String notes = AdmissionsChatService.reformNotes("단국대 2028 수능최저 알려줘", true);
 
         // then
-        assertThat(notes).contains("수집한 대학(208곳)").contains("단국대").contains("숭실대").contains("포스텍")
+        assertThat(notes).contains("수집한 대학(209곳)").contains("단국대").contains("숭실대").contains("포스텍")
                 .contains("부산대").contains("한양대 ERICA").contains("한국항공대")
                 .contains("고려대 세종").contains("계명대").contains("경인교대")
                 .contains("KAIST").contains("춘천교대").contains("우석대")
                 .contains("단국대 천안").contains("코리아텍").contains("광주여대")
-                .contains("경동대 메디컬").contains("부산가톨릭대").contains("제주국제대").contains("광주가톨릭대").contains("호남신학대").contains("송원대").contains("예수대").contains("한국전통문화대").contains("루터대").contains("대신대").contains("한국농수산대")
+                .contains("경동대 메디컬").contains("부산가톨릭대").contains("제주국제대").contains("광주가톨릭대").contains("호남신학대").contains("송원대").contains("예수대").contains("한국전통문화대").contains("루터대").contains("대신대").contains("한국농수산대").contains("감리교신학대")
                 .doesNotContain("일부만");
-        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(208).doesNotHaveDuplicates();
+        assertThat(AdmissionsChatService.COLLECTED_UNIVERSITIES_2028.split(", ")).hasSize(209).doesNotHaveDuplicates();
     }
 
     @Test
@@ -762,7 +762,7 @@ class AdmissionsChatServicePolicyTest {
 
         // then: 전부 '수집 안 함'으로 단정하지 않고, 근거에 있으면 그 자료로 답하게 한다
         assertThat(notes).contains("근거에 질문한 대학의 자료가 있으면 그 자료로 답하고")
-                .contains("위 208개 대학 외 대학")
+                .contains("위 209개 대학 외 대학")
                 .doesNotContain("이 상담에 아직 수집하지 않은 자료: 대학별 2028학년도 시행계획 세부");
     }
 
