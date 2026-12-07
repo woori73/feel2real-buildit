@@ -6107,3 +6107,10 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `GET /easy/billing/demo/{id}`는 해당 시연 학원 원장의 공유 화면이며 24시간 후에 닫힌다.
 원장이 카톡 수신자를 고르고 수신자가 시험 결제를 직접 완료한다.
 시험 DB의 준비용 SQL은 `ops/codi-staging/demo-payment-fixture.sql`에 있다.
+
+코디 시험 프로필의 시범 원장은 동일 출처에서 `POST /api/dashboard/codi-agent/acceptance/conversations`로
+새 시험 대화를 시작할 수 있다. 응답의 conversationId를 이후 입력·카드 확인에 사용한다.
+이전 기록과 OAuth 동의는 보존하며 모델과 세션에는 새 대화의 문답만 반환한다.
+
+`POST /mcp`에서 지원하지 않는 MCP-Protocol-Version은 HTTP 400 및 JSON-RPC -32022로 응답한다.
+error.data.requested와 supported를 보고 클라이언트가 기존 프로토콜로 다시 협상할 수 있다.

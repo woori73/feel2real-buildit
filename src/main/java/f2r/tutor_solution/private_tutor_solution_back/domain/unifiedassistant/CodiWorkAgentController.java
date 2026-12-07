@@ -28,6 +28,14 @@ public class CodiWorkAgentController {
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
+  @PostMapping("/acceptance/conversations")
+  public Map<String,java.util.UUID> newAcceptanceConversation(
+      @AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    if (pilot == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return Map.of("conversationId", pilot.startAcceptance(principal, access.requireAcademy(principal)));
+  }
+
   @PostMapping(value = "/conversation", consumes = MediaType.APPLICATION_JSON_VALUE)
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
