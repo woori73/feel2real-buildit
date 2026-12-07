@@ -16,6 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 public class CodiAgentMcp {
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
   private final McpOAuth oauth;
   private final McpGateway gateway;
   private final CodiAppAccess access;
@@ -125,14 +127,14 @@ public class CodiAgentMcp {
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
-    for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT)) {
+    for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT, CodiDemoTools.HOMETAX)) {
       if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
     }
     return available;
   }
 
   private static boolean demoTool(String name) {
-    return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name);
+    return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name) || CodiDemoTools.HOMETAX.equals(name);
   }
 
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
@@ -230,6 +232,7 @@ public class CodiAgentMcp {
     var i = identity(currentGrant, p.userId(), academy);
     if (demoTool(decision.tool())) {
       if (!demo.allowed(decision.tool(), academy, i)) throw McpOAuth.error(403, "tool_not_granted");
+      if (CodiDemoTools.HOMETAX.equals(decision.tool())) return hometax.queue(i.principal(), academy, decision.id());
       return Map.of("url", oauth.base() + demo.approve(decision.tool(), academy, decision.arguments()));
     }
     definition(i, decision.tool());

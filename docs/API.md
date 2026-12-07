@@ -6117,3 +6117,9 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+
+### 코디 시연용 홈택스 학원 PC 작업
+
+`f2r_demo_hometax_prepare {}`는 시연 학원에 연결된 원장의 코디 대화에서 `coord:draft` 동의가 있을 때만 노출한다. 입력 필드는 없다. 도구는 승인 카드를 만들고, 원장이 승인하면 기존 PC 대기열에 `HOMETAX_FILL` 한 건을 저장한다. 같은 승인 카드를 다시 처리하면 같은 작업 번호를 반환한다.
+
+해당 시연 학원의 관리자 PC 작업자는 `f2r_pc_task_list(worker=ACADEMY_PC)`와 기존 claim·finish 경로를 사용한다. 대기 작업은 24시간 유효하며 집 PC·클라우드로 넘어가지 않는다. 처리 결과에는 성공 여부와 고정 문구만 남긴다. 가명 장부는 학원 PC의 시연 CSV를 쓰고, 금고 연결 점검은 세션 C의 시험용 `GET /api/codi-vault-worker/items` 계약을 사용한다.
