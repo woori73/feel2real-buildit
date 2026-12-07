@@ -33,3 +33,20 @@ test('given a native camera when it returns after session revalidation then reta
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('codi-session',{detail:{principal:'different-owner'}})));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(0);
 });
+
+test('given an agent session when a long question streams then render the final answer and measured usage', async ({page}) => {
+  await open(page, {agentEngine:true});
+  const question = '자료 '.repeat(4000);
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
+    async route => {
+      expect(route.request().postDataJSON().message).toBe(question.trim());
+      const answer = {conversationId:'sample', message:'최종 답변', cards:[], model:'시범 모델',
+        usage:{input:101,output:17,cacheRead:90,cacheWrite:8}};
+      await route.fulfill({contentType:'application/x-ndjson',body:
+        JSON.stringify({text:'중간 본문'})+'\n'+JSON.stringify({answer})+'\n'});
+    });
+  await say(page, question.trim());
+  await expect(page.locator('#codiWorkLog')).toContainText('최종 답변');
+  await expect(page.locator('#codiWorkLog')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
+  await expect(page.locator('#codiWorkLog')).not.toContainText('중간 본문');
+});

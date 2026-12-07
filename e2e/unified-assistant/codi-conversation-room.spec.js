@@ -30,7 +30,7 @@ test('given 긴 문안과 가상 학생 46 when 다섯 번 수정하고 사진�
     await testInfo.attach(name,{path,contentType:'image/png'});
     captures.push(name);
   }
-  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('maxlength','10000');
+  await expect(page.locator('#codiWorkCommand')).toHaveJSProperty('maxLength', -1);
   await say(page,first);
   await expect(page.getByText('금요일 오후 네 시에 수업을 시작합니다.',{exact:true})).toBeVisible();
   await capture('long-copy');
