@@ -199,3 +199,48 @@ test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시�
   expect(state.calls).toHaveLength(0);
   expect(state.general).toHaveLength(0);
 });
+
+for (const width of [360, 390]) {
+  test(`given ${width}px 계측 앱 when 기본과 A 전환 then 동일 화면에서 시간만 복사 가능`, async ({ page }) => {
+    const fs = require('node:fs/promises'), path = require('node:path');
+    const root = path.resolve(__dirname, '../..');
+    const probe = path.join(root, 'mobile/codi/android/app/src/voiceProbe/assets/public');
+    await page.setViewportSize({ width, height:780 });
+    await page.route('http://localhost:8080/**', async route => {
+      const name = new URL(route.request().url()).pathname;
+      const files = { '/':'index.html','/voice-probe.js':'voice-probe.js' };
+      const file = files[name] ? path.join(probe, files[name]) : path.join(root, 'src/main/resources/static/js/codi_voice_input.js');
+      await route.fulfill({ body:await fs.readFile(file), contentType:name === '/' ? 'text/html' : 'text/javascript' });
+    });
+    await page.addInitScript(() => {
+      let send, session, end;
+      window.testModes = [];
+      window.partial = () => send({ status:'partial', session, matches:['가상 인식'] });
+      window.Capacitor = { getPlatform:() => 'android', Plugins:{ SpeechRecognition:{
+        available:async () => ({ available:true,codiStreaming:true,segmentedSession:true }),
+        checkPermissions:async () => ({ speechRecognition:'granted' }),
+        addListener:async (_, cb) => { send = cb; return { remove() {} }; },
+        start:options => { session = options.session; window.testModes.push(options.segmentedSession); return new Promise(done => { end = done; }); },
+        stop:async () => end?.({ matches:[] })
+      } } };
+    });
+    await page.goto('http://localhost:8080/');
+    await page.getByLabel('반응 시간 측정').check();
+    for (const enabled of [false, true]) {
+      await page.locator('#voiceSegmented').setChecked(enabled);
+      await page.locator('#codiWorkMic').click();
+      await expect.poll(() => page.evaluate(() => window.testModes.at(-1))).toBe(enabled);
+      await page.evaluate(() => window.partial());
+      await expect(page.locator('#codiWorkVoiceStatus')).toContainText('가상 인식');
+      await expect(page.locator('#voiceReport')).toContainText('첫 중간 결과');
+      await expect(page.locator('#voiceReport')).not.toContainText('가상 인식');
+      await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+      await page.locator('#codiWorkMic').click();
+    }
+    await page.locator('#voiceTrace').uncheck();
+    await expect(page.locator('#voiceReport')).toBeEmpty();
+    await page.reload();
+    await expect(page.locator('#voiceSegmented')).toBeChecked();
+    await expect(page.locator('#voiceTrace')).not.toBeChecked();
+  });
+}

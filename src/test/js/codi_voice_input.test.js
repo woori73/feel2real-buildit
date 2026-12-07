@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createVoiceInput, insertTranscript, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, options = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
   const timers = new Map();
   const history = [], messages = [], writes = [], starts = [];
@@ -18,7 +18,7 @@ function fixture(overrides = {}) {
   const controller = createVoiceInput({ plugin, current: () => current,
     readDraft: () => ({ value, start: value.length, end: value.length }),
     writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
-    schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
+    schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id), ...options });
   return { controller, history, messages, writes, starts, value: () => value, stops: () => stops, removed: () => removed,
     edit: text => { value = text; }, invalidate: () => { current = false; },
     result: matches => done({ matches }), fail: (error = 'not printed') => fail(new Error(error)), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
@@ -156,4 +156,59 @@ test('given 첫 문장 확정 후 when 다음 문장이 2000자를 초과 then �
   f.result(['첫 문장']); await tick(); f.result(['가'.repeat(2000)]); await promise;
   assert.deepEqual(f.writes, ['기존 메모 첫 문장']);
   assert.equal(f.controller.isRunning(), false);
+});
+
+function streamingFixture(modeA = false) {
+  let listener, checks = 0, permissions = 0, registrations = 0;
+  const previews = [], traces = [];
+  const f = fixture({
+    available: async () => { checks++; return { available: true, codiStreaming: true, segmentedSession: true }; },
+    checkPermissions: async () => { permissions++; return { speechRecognition: 'granted' }; },
+    addListener: async (name, callback) => {
+      assert.equal(name, 'codiSpeech'); registrations++; listener = callback;
+      return { remove: async () => {} };
+    }
+  }, { segmented: () => modeA, preview: text => previews.push(text), trace: (...row) => traces.push(row) });
+  return { ...f, previews, traces, counts: () => [checks, permissions, registrations],
+    emit: (status, text) => listener({ status, session: f.starts.at(-1).session, matches: [text] }) };
+}
+
+test('given 중간 결과 when 첫 글자 표시 then 초안은 최종 결과만 세 문장 순서대로 보존', async () => {
+  const f = streamingFixture(), { promise } = await started(f);
+  f.emit('partial', '가상 초안');
+  assert.deepEqual(f.writes, []); assert.equal(f.previews.at(-1), '가상 초안');
+  for (const text of ['첫 문장', '둘째', '셋째']) { f.result([text]); await tick(); }
+  assert.equal(f.value(), '기존 메모 첫 문장 둘째 셋째');
+  assert.equal(f.starts[0].partialResults, true); assert.equal(f.starts[0].segmentedSession, false);
+  assert.doesNotMatch(JSON.stringify(f.traces), /가상|둘째|셋째/);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 한 번 준비된 화면 when 두 번째 탭 then 권한·가용성·리스너 각 한 번', async () => {
+  const f = streamingFixture();
+  for (let tap = 0; tap < 2; tap++) {
+    const { promise } = await started(f);
+    f.controller.cancel(); f.result([]); await promise;
+  }
+  assert.deepEqual(f.counts(), [1, 1, 1]);
+  await f.controller.dispose();
+});
+
+test('given 재시작 시 busy와 no-match when 다음 문장 인식 then 실패 횟수 분리', async () => {
+  const f = streamingFixture(), { promise } = await started(f);
+  f.result(['첫째']); await tick();
+  f.fail('RecognitionService busy'); await tick(); f.timeout(100); await tick();
+  f.fail('No match'); await tick();
+  f.result(['둘째']); await tick();
+  assert.equal(f.value(), '기존 메모 첫째 둘째');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given A 모드 when 한 세션에서 세 구간 확정 then 재시작 없이 순서대로 보존', async () => {
+  const f = streamingFixture(true), { promise } = await started(f);
+  for (const text of ['가상 하나', '둘', '셋']) f.emit('segment', text);
+  assert.equal(f.starts.length, 1); assert.equal(f.starts[0].segmentedSession, true);
+  assert.equal(f.value(), '기존 메모 가상 하나 둘 셋');
+  f.controller.cancel(); f.emit('segment', '늦은 결과'); f.result([]); await promise;
+  assert.equal(f.writes.length, 3);
 });
