@@ -71,8 +71,9 @@ anthropic:
 # 비밀값은 yaml에 두지 않는다: ELEVENLABS_API_KEY(TTS), ELEVENLABS_WEBHOOK_SECRET(통화 종료 webhook 서명) 환경변수로만.
 elevenlabs:
   enabled: ${ELEVENLABS_ENABLED:false}
-  voice-id: rXrj7xPeLcyhy5wNC9r6        # female = 서수니(전화 비서와 같은 목소리, 원장 결정 12-07)
-  tts-model: eleven_flash_v2_5
+  voice-id: aiUUgjHa4mpHf6UenZuf        # female = Mina(인강·전화 비서와 같은 목소리, 원장 결정 12-07)
+  tts-model: eleven_v4
+  tts-prefix: "[cheerfully]"             # 문장 앞 목소리 태그
   phone-agent:
     id: agent_7501m981rmfeerqtse6msdbn42nt
     academy-id: ${CODI_PHONE_ACADEMY_ID:}  # 통화 요약 카드를 보여 줄 학원(비우면 저장하지 않음)

@@ -22,7 +22,7 @@ class CodiVoiceTtsTest {
   private final SupertonicTts male = mock(SupertonicTts.class);
 
   private CodiVoiceTts tts(boolean enabled, String key) {
-    return new CodiVoiceTts(enabled, key, "voice-1", "model-1", "https://tts.example", transport, male);
+    return new CodiVoiceTts(enabled, key, "voice-1", "model-1", "[cheerfully]", "https://tts.example", transport, male);
   }
 
   @Test
@@ -55,7 +55,7 @@ class CodiVoiceTtsTest {
     verify(transport).post(uri.capture(), eq("test-key"), body.capture());
     assertThat(result).isEqualTo(mp3);
     assertThat(uri.getValue().toString()).startsWith("https://tts.example/v1/text-to-speech/voice-1?");
-    assertThat(body.getValue()).contains("\"model_id\":\"model-1\"").contains("민수 3시에 왔어요").doesNotContain("**");
+    assertThat(body.getValue()).contains("\"model_id\":\"model-1\"").contains("[cheerfully] 민수 3시에 왔어요").doesNotContain("**");
   }
 
   @Test
