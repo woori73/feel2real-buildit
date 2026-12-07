@@ -86,6 +86,39 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenTextOnlyConnectorResult_whenPhotosArePending_thenSendCachedImagesAndReturnOnlyFinalAnswer() throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(mapper.readTree(exchange.getRequestBody()));
+      CodiAgentTransportTest.sendStream(exchange, false);
+    });
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-only");
+    var photos = List.of(new CodiAgentMcp.GradingImages(7L, List.of("정답지", "학생 답안"),
+        List.of(new byte[]{1,2}, new byte[]{3,4})));
+    when(turn.takeGradingPhotos()).thenReturn(photos).thenReturn(List.of());
+    server.start();
+    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      var reply = engine.answer(List.of(), "채점하고 저장 초안을 만들어 줘", null, turn);
+      assertThat(requests).hasSize(2);
+      var second = requests.get(1);
+      var images = second.path("messages").get(second.path("messages").size()-1).path("content");
+      assertThat(images.get(0).path("text").asText()).contains("gradingId=7", "정답지, 학생 답안");
+      assertThat(images.get(1).at("/source/data").asText()).isEqualTo("AQI=");
+      assertThat(images.get(2).at("/source/data").asText()).isEqualTo("AwQ=");
+      assertThat(images.get(2).at("/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(images.get(3).path("text").asText()).contains("f2r_grading_save");
+      assertThat(second.path("model").asText()).isEqualTo("deep");
+      assertThat(reply.text()).isEqualTo("최종 결과");
+    } finally { server.stop(0); }
+  }
+
+  @Test
   void givenModelEchoesStatusFromHistory_whenRenderingFallback_thenNoticeAppearsOnce() {
     String notice = CodiMessages.TOOL_OUTAGE;
     assertThat(CodiMessages.withOutageNotice(notice + "\n\n첫 문단\n\n둘째 문단"))

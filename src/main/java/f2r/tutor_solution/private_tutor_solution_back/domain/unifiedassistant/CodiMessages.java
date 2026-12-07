@@ -87,26 +87,44 @@ class CodiMessages implements AutoCloseable {
       var exchange = history.get(n);
       b.addUserMessage(exchange.question());
       var reply = BetaTextBlockParam.builder().text(exchange.answer());
-      if (n + 1 == history.size()) reply.cacheControl(cache);
+      if (photos == null && n + 1 == history.size()) reply.cacheControl(cache);
       b.addAssistantMessageOfBetaContentBlockParams(
           List.of(BetaContentBlockParam.ofText(reply.build())));
     }
     var blocks = new ArrayList<BetaContentBlockParam>();
     if (photos != null)
       for (var p : photos.items()) {
-        var source =
-            BetaBase64ImageSource.builder()
-                .mediaType(BetaBase64ImageSource.MediaType.of(p.mediaType().asString()))
-                .data(Base64.getEncoder().encodeToString(p.bytes()))
-                .build();
-        var image = BetaImageBlockParam.builder().source(source);
-        if (blocks.size() + 1 == photos.items().size()) image.cacheControl(cache);
-        blocks.add(BetaContentBlockParam.ofImage(image.build()));
+        blocks.add(imageBlock(p.bytes(), p.mediaType().asString(), blocks.size() + 1 == photos.items().size()));
       }
     String context =
         "현재 한국 시각 " + ZonedDateTime.now(clock.withZone(KstTime.ZONE)) + "\n" + question;
     blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(context).build()));
     return b.addUserMessageOfBetaContentBlockParams(blocks).build();
+  }
+
+  private static BetaContentBlockParam imageBlock(byte[] bytes, String mime, boolean cache) {
+    var source = BetaBase64ImageSource.builder().mediaType(BetaBase64ImageSource.MediaType.of(mime))
+        .data(Base64.getEncoder().encodeToString(bytes)).build();
+    var image = BetaImageBlockParam.builder().source(source);
+    if (cache) image.cacheControl(BetaCacheControlEphemeral.builder().build());
+    return BetaContentBlockParam.ofImage(image.build());
+  }
+
+  private MessageCreateParams withGradingImages(MessageCreateParams original, List<CodiAgentMcp.GradingImages> groups) {
+    var blocks = new ArrayList<BetaContentBlockParam>();
+    for (var group : groups) {
+      blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(
+          "f2r_grading_photos에서 받은 gradingId=" + group.gradingId() + " 사진입니다. 다음 순서대로 대조하세요. "
+              + String.join(", ", group.labels())).build()));
+      for (int i = 0; i < group.images().size(); i++)
+        blocks.add(imageBlock(group.images().get(i), "image/jpeg",
+            group == groups.getLast() && i + 1 == group.images().size()));
+    }
+    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(
+        "이 사진을 보고 현재 요청에 답하세요. 각 문항의 학생 답·정답·판정·이유를 쓰고 흐린 답은 확인 필요로 표시하세요. "
+        + "저장 초안을 요청했다면 위 gradingId로 f2r_grading_save를 호출하세요. 기록은 원장의 승인 버튼으로 확정합니다.").build()));
+    return original.toBuilder().model(deep).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+        .thinking(BetaThinkingConfigAdaptive.builder().build()).addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
   Reply answer(
@@ -119,7 +137,10 @@ class CodiMessages implements AutoCloseable {
     if (client == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
     try {
-      return withinContext(history, question, photos, turn, false, preview);
+      boolean listNotices = turn != null && f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiPublicNoticeTable.requested(question);
+      var reply = withinContext(history, question, photos, turn, false, listNotices ? ignored -> {} : preview);
+      String table = listNotices ? turn.noticeTable() : null;
+      return table == null ? reply : new Reply(table, reply.model(), reply.usage());
     } catch (ModelFailure failure) {
       if (turn == null || !retryableMcpFailure(failure.code)) throw failure;
       // Expire the first request's bearer before retrying. The second request cannot call academy tools.
@@ -179,6 +200,7 @@ class CodiMessages implements AutoCloseable {
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
     var text = new StringBuilder();
     var sources = new LinkedHashSet<String>();
+    var original = params;
     long input = 0, output = 0, cacheRead = 0, cacheWrite = 0;
     boolean continued = false;
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
@@ -190,6 +212,7 @@ class CodiMessages implements AutoCloseable {
           stream.stream().forEachOrdered(event -> {
             accumulator.accumulate(event);
             event.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(part -> {
+              if (turn != null && turn.hasPendingPhotos()) return;
               pendingLine.append(part.text());
               int end = pendingLine.lastIndexOf("\n");
               if (end >= 0) {
@@ -210,6 +233,17 @@ class CodiMessages implements AutoCloseable {
         output += usage.outputTokens();
         cacheRead += usage.cacheReadInputTokens().orElse(0L);
         cacheWrite += usage.cacheCreationInputTokens().orElse(0L);
+        var stop = response.stopReason().orElseThrow();
+        if (turn != null && !stop.equals(BetaStopReason.REFUSAL)) {
+          var groups = turn.takeGradingPhotos();
+          if (!groups.isEmpty()) {
+            params = withGradingImages(original, groups);
+            text.setLength(0);
+            sources.clear();
+            continued = true;
+            continue;
+          }
+        }
         for (var block : response.content()) block.text().ifPresent(t -> {
           text.append(t.text());
           for (var citation : t.citations().orElse(List.of()))
@@ -217,7 +251,6 @@ class CodiMessages implements AutoCloseable {
               if (c.url().startsWith("https://") && !c.url().contains("\n")) sources.add(c.url());
             });
         });
-        var stop = response.stopReason().orElseThrow();
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
             throw new IllegalStateException();

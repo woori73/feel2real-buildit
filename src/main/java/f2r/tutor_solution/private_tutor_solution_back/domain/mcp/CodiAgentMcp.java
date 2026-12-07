@@ -29,12 +29,21 @@ public class CodiAgentMcp {
     }
   }
 
+  public record GradingImages(long gradingId, List<String> labels, List<byte[]> images) {
+    @Override public String toString() { return "GradingImages"; }
+  }
+
   public final class Turn implements AutoCloseable {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
     private final Instant until = clock.instant().plusSeconds(300);
     private final List<Decision> decisions = new ArrayList<>();
+    private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
+    private final Set<Long> forwarded = new HashSet<>();
+    private String noticeTable;
+
+    public synchronized String noticeTable() { return noticeTable; }
 
     private Turn(String grant, long owner, long academy) {
       this.grant = grant;
@@ -54,7 +63,27 @@ public class CodiAgentMcp {
       return oauth.resource();
     }
 
+    public synchronized boolean hasPendingPhotos() { return !pendingPhotos.isEmpty(); }
+
+    public synchronized List<GradingImages> takeGradingPhotos() {
+      if (pendingPhotos.isEmpty()) return List.of();
+      if (live.get(bearer) != this || !until.isAfter(clock.instant()))
+        throw McpOAuth.error(401, "invalid_token");
+      definition(identity(this), "f2r_grading_photos");
+      var groups = new ArrayList<GradingImages>();
+      pendingPhotos.forEach((id, bundle) -> {
+        var labels = json.valueToTree(bundle.get("images"));
+        groups.add(new GradingImages(id, labels.valueStream().map(JsonNode::asText).toList(), bundle.images()));
+        forwarded.add(id);
+      });
+      pendingPhotos.clear();
+      return List.copyOf(groups);
+    }
+
     public synchronized void close() {
+      pendingPhotos.clear();
+      forwarded.clear();
+      noticeTable = null;
       live.remove(bearer);
     }
   }
@@ -112,7 +141,20 @@ public class CodiAgentMcp {
         } else propose(turn, name, args, name + " · " + gateway.redact(args));
         return Map.of("status", "AWAITING_OWNER_BUTTON");
       }
+      long gradingId = args.path("gradingId").asLong(0);
+      if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
+        throw McpOAuth.error(409, "wait_for_grading_images");
       Object result = gateway.execute(i, name, args);
+      if ("f2r_gov_support_list".equals(name) && result instanceof Map<?, ?> notices)
+        turn.noticeTable = CodiPublicNoticeTable.render(json.valueToTree(notices));
+      if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {
+        boolean delivered = turn.forwarded.contains(gradingId);
+        if (!delivered) turn.pendingPhotos.putIfAbsent(gradingId, bundle);
+        var metadata = new LinkedHashMap<String,Object>(bundle);
+        metadata.put("instruction", delivered ? "이미 받은 사진으로 현재 요청을 마치세요."
+            : "사진은 이 요청의 다음 모델 입력에 직접 첨부됩니다. 다시 조회하거나 사용자에게 업로드를 요청하지 마세요.");
+        return metadata;
+      }
       Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
       if (draft
           && draftData instanceof Map<?, ?> plan
