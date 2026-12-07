@@ -58,6 +58,8 @@ public class CodiWorkAgent {
   private static final Pattern GRADING_COMMAND = Pattern.compile(
       "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해\\s*줘|해\\s*주세요)?"
           + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
+  // "태은 문제지와 답안이다 채점하고 결과를 알려 줘"처럼 문장으로 말해도 첫 단어를 학생 이름으로 본다.
+  private static final Pattern LOOSE_GRADING_COMMAND = Pattern.compile("^([\\p{L}0-9·._-]{1,20})\\s+.*채점");
   private static final Duration PHOTO_TTL = Duration.ofMinutes(5);
   private static final int MAX_PENDING_PHOTO_REQUESTS = 16;
   private final ParentNoticeService notices;
@@ -757,15 +759,26 @@ public class CodiWorkAgent {
     c.batch = null;
     c.rosterIds.clear();
     c.verified.clear();
-    var command = GRADING_COMMAND.matcher(request.message().strip());
-    if (!command.matches()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
+    String message = request.message().strip();
+    var command = GRADING_COMMAND.matcher(message);
+    String studentName;
+    String examCode;
+    if (command.matches()) {
+      studentName = command.group(1).strip();
+      examCode = command.group(2);
+    } else {
+      var loose = LOOSE_GRADING_COMMAND.matcher(message);
+      if (!loose.find()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
+      studentName = loose.group(1);
+      examCode = null;
+    }
     clearPhotoChoice(c);
     c.pending = null;
     c.choice = null;
     c.selected = null;
     c.business = null;
     c.businessLabel = null;
-    var input = new PendingGrading(photos, command.group(1).strip(), command.group(2), request.requestId(),
+    var input = new PendingGrading(photos, studentName, examCode, request.requestId(),
         Instant.now().plus(PHOTO_TTL));
     Outcome outcome = searchForGrading(p, c, input);
     if (c.choice != null) holdPhotos(c, input);
