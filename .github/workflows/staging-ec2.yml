@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '487c24366885416d9474dd48a0ee1174822990ad' || '4a3760b2d30f11a00af53e8362385cd88fcd82a9' }}
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '487c24366885416d9474dd48a0ee1174822990ad' || 'a7fad2366a84ce8035a0cfd588bbc4d551731ab3' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,7 +75,7 @@ jobs:
           # Both files are on the same filesystem. mv below installs a new inode.
           # Only reuse the temporary rollback slot for a known staging JAR archived by digest.
           case $(sha256sum "$parent/app.jar" | cut -d' ' -f1) in
-            f5c33c446ac6882f0f2bad14fdbbae3a33373bf3b81d38a9830893a03264033d|71764d3ded060cb9546500fb5fd5e05b6e6d307bff107288f54d248b751d33bf)
+            ba646278d03f1fba58d46d630fe11dff9a72f9ecebd5da0b1eceb56ed4a846fb|f5c33c446ac6882f0f2bad14fdbbae3a33373bf3b81d38a9830893a03264033d|71764d3ded060cb9546500fb5fd5e05b6e6d307bff107288f54d248b751d33bf)
               backup="$temp/prior-jar" ;;
           esac
           ln "$parent/app.jar" "$backup"
