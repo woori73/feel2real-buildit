@@ -354,6 +354,15 @@ def main():
             report("미통과 · "+(str(e) if isinstance(e,Failed) else type(e).__name__))
         finally:
             report(f"항목 경과 {time.monotonic()-started:.3f}초")
+    control_started=time.monotonic()
+    try:
+        control=json.loads(request("POST","/api/dashboard/assistant/v1/conversation", {
+            "mode":"general","webSearch":False,"message":"영어 이메일 정중하게 고쳐줘: Send me the report by tomorrow. You are late again."
+        }))
+        require(bool(control.get("message")), "일반 대화 응답 본문 없음")
+        report(f"대조군 · 일반 대화 MCP 없이 HTTP 200 · {time.monotonic()-control_started:.3f}초")
+    except Failed as err:
+        report(f"대조군 · 일반 대화 MCP 없이 {err} · {time.monotonic()-control_started:.3f}초")
     logs = subprocess.check_output(["journalctl", "-u", "codi-staging.service", "--since", "@"+str(journal_start),
                                     "--no-pager", "-o", "json"], text=True)
     for line in logs.splitlines():
