@@ -19,3 +19,20 @@ test('given errors when describing failure then no success or unsafe automatic r
 test('given a removed academy when sending a work request then show the preparing notice', () => {
   assert.equal(failure(403, 'CODI_APP_NOT_READY'), '이 학원의 코디 업무는 준비 중입니다.');
 });
+
+test('given split UTF-8 frames when streaming then preview text before the final approval card', async () => {
+  const { readAnswer } = require('../../main/resources/static/js/codi_work_agent.js');
+  const bytes = new TextEncoder().encode('{"text":"가명"}\n{"answer":{"message":"완료","cards":[]}}\n');
+  let push;
+  const response = new Response(new ReadableStream({ start(c) { push = c; } }),
+    {headers: {'Content-Type': 'application/x-ndjson'}});
+  const previews = [];
+  const answer = readAnswer(response, text => previews.push(text));
+  push.enqueue(bytes.slice(0, 10));
+  push.enqueue(bytes.slice(10, bytes.indexOf(10) + 1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(previews, ['가명']);
+  push.enqueue(bytes.slice(bytes.indexOf(10) + 1));
+  push.close();
+  assert.deepEqual(await answer, {message:'완료',cards:[]});
+});

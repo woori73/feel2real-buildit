@@ -5262,7 +5262,7 @@ MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 r
 - 제작은 TUTOR의 소유 학원에 귀속되고 F2R 클라우드 제작과 검수 작업자가 처리한다. 원장은 자기 요청만 조회하며, 완료된 파일은 `f2r_pc_task_list {includeDone:true}`에서 본다. 작업자용 가져가기·검수·완료와 게시 도구는 관리자 권한을 요구한다.
 - 출결·채점·수납·학생부의 초안/확정 도구는 **모든 학원 원장(TUTOR)**과 관리자가 사용한다(2026-12-05). 원장은 자기 학원 사업체·자기 학원 반 학생만 다룬다(`allowedBusiness`·`requireLinkedStudent`; 출결 조회도 학생 연결을 먼저 확인). F2R 비용이 드는 인강(`f2r_lecture_*`)만 `app.mcp.tutor-user-ids` 시범 원장과 관리자로 제한한다. 안내문 초안은 `parent-notice:draft`, 장부 거래 저장은 `easy-collect:write`에 별도로 동의한다. 학생 수정·반 관리·게시·약점 직접 저장은 TUTOR에게 열리지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
 - `f2r_usage_summary {}` → `{month, examSets, lectureMinutes, lectureSeconds, message}`. 학원 선택 인자를 받지 않는다. 완료 월은 한국 시간으로 집계하고, 제작은 검수 통과 완료 시 한 세트를 적립한다. 실패·취소·대기 작업은 합산하지 않는다. F2R 관리자의 실적은 사업체 1용 내부 계정으로 집계한다. 계량은 V1145 `codi_task_ledger`·`codi_usage_counter`를 재사용한다. 사용량은 표시용이다.
-- `f2r_gov_support_list {profile?(ACADEMY·STARTUP·ALL, 기본 ALL), since?(ISO 날짜, 기본 최근 7일), includeClosed?(기본 false), limit?(기본 30, 최대 100)}` (읽기, `COORD_TOOLS`의 관리자만 — 학원 원장·파일럿 원장 목록에는 없음) → `{items[{id, title, url, ministry, agency, applyPeriod, applyEndDate, dDay, target, summary, field, hashtags, postedAt, firstSeenAt, matchedProfiles, matchKeywords}], count, since, lastRun{at, status(OK·FAILED·SKIPPED), newCount, receivedCount, note?}, sourceNote}`. 서버가 기업마당 공식 API를 월·목 07:10(KST)에 받아 규칙으로 거른 후보 중 `since` 이후 처음 본 공고만, 마감 임박 순(마감일 모름은 뒤)으로 준다. 잘못된 `profile`·`since`는 `{error}`. 설계: [GOV_SUPPORT_CODI_SPEC_r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
+- `f2r_gov_support_list {profile?(ACADEMY·STARTUP·ALL, 기본 ALL), since?(ISO 날짜, 기본 최근 7일), includeClosed?(기본 false), limit?(기본 30, 최대 100)}` (공개 공고 읽기 전용. `coord:draft`에 동의한 ADMIN과 `app.mcp.tutor-user-ids` 허용 목록의 TUTOR가 조회할 수 있다. 목록 밖 TUTOR의 직접 호출은 403) → `{items[{id, title, url, ministry, agency, applyPeriod, applyEndDate, dDay, target, summary, field, hashtags, postedAt, firstSeenAt, matchedProfiles, matchKeywords}], count, since, lastRun{at, status(OK·FAILED·SKIPPED), newCount, receivedCount, note?}, sourceNote}`. 서버가 기업마당 공식 API를 월·목 07:10(KST)에 받아 규칙으로 거른 후보 중 `since` 이후 처음 본 공고만, 마감 임박 순(마감일 모름은 뒤)으로 준다. 잘못된 `profile`·`since`는 `{error}`. 설계: [GOV_SUPPORT_CODI_SPEC_r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
 - `f2r_lecture_usage_record {jobId, actualSeconds, academyId?}`는 F2R 관리자 작업자의 렌더 완료 보고 도구다. `jobId`는 작업 UUID, `actualSeconds`는 완성본 길이(1~86400초)이며 `academyId`를 생략하면 F2R 내부 실적으로 기록한다. 동일 작업의 재전송은 한 번만 집계한다. `LECTURE_MINUTE`의 저장 단위는 초이며 응답은 분으로도 표시한다. 렌더 파이프라인에서는 완성된 파일에 대해서만 호출한다.
 - 코디 인강 제작(2026-12-02, 설계 [LECTURE_VIDEO_SPEC_r2](codi/LECTURE_VIDEO_SPEC_r2.md)). 저장은 기존 `coord_jobs`(kind=`LECTURE`)·`coord_job_events`(actor=`LECTURE`)를 재사용한다(새 테이블·마이그레이션 없음). 상태 흐름 `conti`(콘티) → `approved`(승인·렌더 대기) → `running`(렌더 중) → `completed`/`failed`, 콘티·승인 상태는 `cancelled`로 소프트 취소. 요청·콘티·승인·현황·취소는 **관리자·학원 원장**(학원 원장은 자기 학원 작업만), 렌더 작업자 도구(claim·progress·finish)는 **F2R 관리자 전용**:
   - `f2r_lecture_request {requestId, concept, lengthSec(20~600), style?(CHALK 기본·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?}` (쓰기) → `voice`는 무료 CPU 목소리 id(F1·F3·F4 여성·M1·M2·M3 남성, 「여성」=F1·「남성」=M1, 없으면 M1 — `scripts/lecture/tts_free.py`). 인강 작업을 `conti` 상태로 만든다. 같은 `requestId`는 같은 작업(중복 생성 안 함). `deliverTo`는 이메일 형식 검사 후 저장(문제제작과 동일). 응답 `{jobId, status, title, concept, lengthSec, style, voice?, contiVersion, scenes[]}`.
@@ -6049,7 +6049,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 ### 코디 대화와 공지 공유 (2026-12-07)
 
-업무·일반 대화는 10,000자, 모델 출력은 최대 4,096토큰이다. 서버 메모리는 최근 20문답과 앞선 대화의 짧은 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
+코디 대화에는 고정 글자 수 제한이 없다. 기본 엔진은 원장·학원별 대화를 DB에 보관하고 최근 64문답과 앞선 대화 요약을 모델에 보낸다. 호환 엔진의 서버 메모리는 최근 64문답과 앞선 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
 
 업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF다. 기기에서 선택하는 파일은 최대 12MiB, 전송할 사진은 긴 변 2,000px·5MiB 이하이며 서버는 사진의 압축된 픽셀을 보존하고 메타데이터를 제거한다. 정리한 첨부는 전체 20MiB까지다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
 
@@ -6058,3 +6058,20 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | POST `/api/dashboard/parent-notices/{id}/share` | 로그인한 소유자가 공유 버튼으로 `{"confirmed":true}`를 보내면 30일 유효한 학부모용 `shareUrl`을 발급한다. |
 | POST `/api/dashboard/parent-notices/{id}/revoke` | 소유자가 해당 공지의 읽기 링크를 모두 폐기한다. 성공 204. |
 | GET `/parent-notices/read/{token}` | 로그인 없이 학원명·제목·본문만 표시한다. 만료·폐기·알 수 없는 토큰은 404. |
+
+### 코디 에이전트 대화 (시범)
+
+코디 앱에서 학생부 채점 사진을 조회하면 같은 요청 안에서만 JPEG를 보관하고, 동의와 학원 권한을 재확인해 다음 모델 입력의 이미지 블록에 직접 첨부한다. 마지막 이미지에 단기 프롬프트 캐시를 적용한다. 사진 원문은 대화 이력·로그에 남기지 않는다. 채점 결과는 승인 카드에서 확인한 뒤 학생부에 저장한다. 정부지원 공고 마감순 목록은 권한 있는 조회 도구가 반환한 사업명·대상·마감·지원 내용·확인 필요·링크를 표로 표시한다.
+
+원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+
+`GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine과 toolsConnected를 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
+
+`CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.
+
+코디 에이전트는 MCP 연결 여부와 무관하게 요청마다 웹 검색과 페이지 읽기를 각각 최대 25회 제공한다. 원장의 wiki:read 동의로 제공하는 get_final_context(school, grade, year, semester, exam, subject)는 원장 Wiki의 같은 시험 학교 자료와 출처를 조회한다. 인강 요청은 승인 전까지 카드로만 보관한다. 선택한 모델이 문맥 초과를 반환하면 오래된 문답부터 요약한다. 현재 질문과 첨부만으로도 초과하면 HTTP 413을 반환한다. 기본 엔진은 호출당 일반 16,384토큰, 심층 32,768토큰을 요청하고 필요한 경우 응답을 이어 받는다.
+
+같은 대화 POST에 `?stream`을 지정하면 `application/x-ndjson`으로 가린 본문 조각 `{"text":"…"}`과 마지막 `{"answer":{…}}`를 순서대로 보낸다. 승인 카드는 마지막 응답에만 있다. 스트림 시작 후 실패하면 `{"error":"…"}`로 끝난다. 일반 JSON 호출은 기존 응답을 유지한다. 모델 호출이 끝난 응답의 `usage`에는 공급자가 집계한 비캐시 입력(input), 출력(output), 캐시 읽기(cacheRead)·쓰기(cacheWrite) 토큰을 합산한다. 규칙 응답과 복원에는 집계가 없다.
+
+시험용 내신 Wiki가 없는 동안 5번 합격 시험은 학교 공지 웹 조사와 인강 요청 승인 카드로 판정한다. 운영 Wiki에 연결하지 않는다. 에이전트의 기존 DB 원문을 유지하며 모델에는 앞선 대화 요약과 최근 대화를 보낸다. 상위 모델 호출 오류는 원문·키 없이 provider_http_NNN·provider_connection·incomplete_response로 구분한다.

@@ -40,7 +40,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     this.gradingModel = gradingModel;
   }
 
-  private static AnthropicClient dedicatedClient(String keyFile) {
+  static AnthropicClient dedicatedClient(String keyFile) {
     if (keyFile.isBlank()) throw new IllegalStateException("코디 전용 Claude 자격 증명을 설정해 주세요.");
     String key;
     try {
@@ -66,11 +66,11 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   private Message generate(MessageCreateParams params, boolean advanced) {
-    var messages = client.withOptions(o -> o.timeout(Duration.ofSeconds(advanced ? 180 : 45)).maxRetries(0)).messages();
-    if (!advanced) return messages.create(params);
-    var thinking = params.toBuilder().thinking(ThinkingConfigAdaptive.builder().build()).build();
+    var messages = client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).messages();
+
+    var streaming = advanced ? params.toBuilder().thinking(ThinkingConfigAdaptive.builder().build()).build() : params;
     var accumulator = com.anthropic.helpers.MessageAccumulator.create();
-    try (var events = messages.createStreaming(thinking)) {
+    try (var events = messages.createStreaming(streaming)) {
       events.stream().forEachOrdered(accumulator::accumulate);
     }
     return accumulator.message();
@@ -99,7 +99,8 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
           .contentOfBlockParams(List.of(ContentBlockParam.ofText(text.build()))).build());
     }
     params.addUserMessage(question);
-    if (webSearch) params.addTool(WebSearchTool20250305.builder().maxUses(3).build());
+    if (webSearch) params.addTool(WebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
+        .addTool(WebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES).citations(CitationsConfigParam.builder().enabled(true).build()).build());
     Message response;
     try {
       response = generate(params.build(), advanced);
@@ -135,7 +136,10 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "공개 웹 검색 답변의 출처를 확인하지 못했습니다.");
     }
     if (parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Claude에서 답변을 받지 못했습니다.");
-    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()), response.model().asString());
+    var usage = response.usage();
+    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()), response.model().asString(),
+        new CodiMessages.Usage(usage.inputTokens(), usage.outputTokens(),
+            usage.cacheReadInputTokens().orElse(0L), usage.cacheCreationInputTokens().orElse(0L)));
   }
 
   @Override
@@ -173,7 +177,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       if (reply.stopReason().filter(StopReason.END_TURN::equals).isEmpty()) throw new IllegalStateException();
       String text = reply.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text())
           .collect(java.util.stream.Collectors.joining("\n")).strip();
-      if (text.isEmpty() || text.length() > CodiLimits.OUTPUT_CHARS) throw new IllegalStateException();
+      if (text.isEmpty()) throw new IllegalStateException();
       return new CodiGradingVision.Description(text,reply.model().asString());
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "첨부 자료를 읽지 못했습니다. 다시 시도해 주세요.");

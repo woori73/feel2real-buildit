@@ -96,7 +96,13 @@ def main():
     })
     java = "/usr/bin/java"
     jar = Path(__file__).resolve().with_name("app.jar")
-    os.execve(java, [java, "-jar", str(jar)], env)
+    args = [java, "-jar", str(jar)]
+    academy = os.environ.get("CODI_APP_PILOT_ACADEMY_ID")
+    if academy is not None:
+        if not re.fullmatch(r"[1-9][0-9]{0,17}", academy):
+            sys.exit("Expected one staging academy")
+        args.append("--buildit.codi-app.academy-ids=" + academy)
+    os.execve(java, args, env)
 
 
 if __name__ == "__main__":

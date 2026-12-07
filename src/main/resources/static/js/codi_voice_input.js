@@ -164,7 +164,7 @@
       const owner = principal;
       const cap = window.Capacitor;
       const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
-      const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength,
+      const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
         writeDraft: value => {

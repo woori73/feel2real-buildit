@@ -15,6 +15,18 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CodiWorkAgentControllerTest {
+  @Test void givenStreamRequest_whenModelFailsBeforeFirstText_thenReturnUsualJsonError() throws Exception {
+    var agent = mock(CodiWorkAgent.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), mock(CodiAppAccess.class));
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    when(agent.sendInAcademy(any(), anyLong(), any(), isNull()))
+        .thenThrow(new CodiMessages.ModelFailure("provider_connection", false));
+    MockMvcBuilders.standaloneSetup(controller).build()
+        .perform(post("/api/dashboard/codi-agent/conversation?stream").header("Origin","https://codi.example")
+            .contentType("application/json").content("{\"message\":\"질문\"}"))
+        .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("provider_connection"));
+  }
+
   @Test void givenPhoneInMultipartChat_whenSubmitted_thenReturnOnlyGuidanceBeforeImageProcessing() throws Exception {
     // given
     var agent = mock(CodiWorkAgent.class);

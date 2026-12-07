@@ -32,6 +32,15 @@ class StagingLaunchTest(unittest.TestCase):
             "SPRING_CONFIG_LOCATION": "classpath:/config/application-codi-staging.yaml",
         })
 
+    def test_given_pilot_academy_when_starting_then_only_that_academy_is_enabled(self):
+        with patch.dict(os.environ, dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12"), clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        self.assertEqual(launch.call_args.args[1][-1], "--buildit.codi-app.academy-ids=12")
+
+    def test_given_multiple_academies_when_starting_then_reject(self):
+        with patch.dict(os.environ, dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12,13"), clear=True), self.assertRaises(SystemExit):
+            launcher.main()
+
     def test_mcp_is_closed_without_dedicated_opt_in(self):
         incoming = dict(self.required, APP_MCP_ENABLED="true", APP_MCP_TUTOR_USER_IDS="5",
                         APP_MCP_ALLOWED_SCOPES="easy:read members:read")
