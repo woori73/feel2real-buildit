@@ -37,6 +37,15 @@ class StagingLaunchTest(unittest.TestCase):
             launcher.main()
         self.assertEqual(launch.call_args.args[1][-1], "--buildit.codi-app.academy-ids=12")
 
+    def test_given_rehearsal_when_enabled_then_only_pilot_academy_uses_test_checkout(self):
+        incoming = dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12", CODI_DEMO_CARDS="true",
+                        CODI_MCP_ENABLED="true", CODI_MCP_TUTOR_USER_IDS="5", CODI_MCP_TRUSTED_PROXIES="127.0.0.1/32")
+        with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        args = launch.call_args.args[1]
+        self.assertIn("--buildit.codi-demo.academy-id=12", args)
+        self.assertIn("--app.payment.card-test=true", args)
+
     def test_given_multiple_academies_when_starting_then_reject(self):
         with patch.dict(os.environ, dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12,13"), clear=True), self.assertRaises(SystemExit):
             launcher.main()
