@@ -63,6 +63,28 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenGradingResultWithCard_whenToolReturnsDraft_thenKeepExactlyOneOwnerApproval() throws Exception {
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save"),
+        Map.of("name", "f2r_confirm")));
+    var args = json.createObjectNode().put("gradingId", 1);
+    var saved = new McpCodiApps.Result(Map.of("jobId", "job", "planHash", "hash",
+        "summary", Map.of("title", "가명 채점 결과")), Map.of());
+    when(gateway.execute(scoped, "f2r_grading_save", args)).thenReturn(saved);
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.call(turn, "f2r_grading_save", args)).isSameAs(saved);
+      assertThat(turn.decisions()).singleElement().satisfies(card -> {
+        assertThat(card.tool()).isEqualTo("f2r_confirm");
+        assertThat(card.summary()).isEqualTo("가명 채점 결과");
+      });
+      verify(gateway, never()).execute(eq(scoped), eq("f2r_confirm"), any());
+    }
+  }
+
+  @Test
   void givenOrdinaryAccessToken_whenTransportAuthenticates_thenUseExistingOAuthValidator() {
     var granted = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
     when(oauth.authenticate("Bearer opaque")).thenReturn(granted);

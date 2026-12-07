@@ -113,8 +113,9 @@ public class CodiAgentMcp {
         return Map.of("status", "AWAITING_OWNER_BUTTON");
       }
       Object result = gateway.execute(i, name, args);
+      Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
       if (draft
-          && result instanceof Map<?, ?> plan
+          && draftData instanceof Map<?, ?> plan
           && plan.get("jobId") instanceof String job
           && plan.get("planHash") instanceof String hash) {
         propose(
