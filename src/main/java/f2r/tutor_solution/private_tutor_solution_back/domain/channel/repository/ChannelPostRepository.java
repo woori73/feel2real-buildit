@@ -19,4 +19,6 @@ public interface ChannelPostRepository extends JpaRepository<ChannelPost, Long> 
   List<ChannelPost> findByStatusAndPublishedAtAfter(ChannelPost.Status status, LocalDateTime after);
 
   Optional<ChannelPost> findByMediaToken(String mediaToken);
+
+  List<ChannelPost> findBySourceEventIdAndOwnerUserId(String sourceEventId, Long ownerUserId);
 }

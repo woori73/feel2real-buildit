@@ -6082,3 +6082,23 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 코디 도구(`ChannelCodiTools`, #1496 머지 뒤 MCP 게이트웨이에 연결): `f2r_channel_schedule`(action draft·create·list·update·delete·run_now) · `f2r_channel_posts` · `f2r_channel_publish` · `f2r_channel_post_edit` · `f2r_channel_report` · `f2r_channel_reply` · `f2r_channel_accounts`. 쓰기는 모두 confirmToken 두 번 부르기.
 
+### 홈페이지 게시 이벤트 → 유튜브·인스타 함께 올리기 (세션 D 연동 계약, 2026-12-07)
+
+홈페이지 게시 화면은 체크 기본값을 묻고, 게시가 끝나면 이벤트를 보낸다. 원장이 「인스타·유튜브에도 함께 올리기」를 켠 채 게시를 누른 것이 승인이다.
+
+- `GET /api/codi/channel/homepage/cross-post` → `{defaultOn, connected:["YOUTUBE",…], label:"인스타·유튜브에도 함께 올리기"}` (연결된 채널이 있으면 기본 켜짐)
+- `POST /api/codi/channel/events/homepage-published` (게시한 원장 로그인으로 호출)
+
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `eventId` | ○ | 홈페이지 게시 고유 id(1~100자). 같은 id는 한 번만 처리(`duplicate:true`로 기존 카드 반환) |
+| `kind` | ○ | `LECTURE`·`CLASS_VIDEO`·`PRODUCT`·`NOTICE` |
+| `title` | ○ | 게시 제목(채널 제목이 됨, 100자까지) |
+| `summary` | | 본문 요약(채널 설명, 1,500자까지) |
+| `url` | | 홈페이지 주소. `https://*.feel2real.co.kr/…`만 설명에 「자세히 보기」로 붙는다 |
+| `lectureJobId` | 영상일 때 | 완성 인강·수업 영상 작업 id(`coord_jobs`). 없으면 SNS로 가지 않음 |
+| `crossPost` | | 체크 상태(기본 true). false면 아무것도 만들지 않음 |
+| `platforms` | | `["YOUTUBE","INSTAGRAM"]` 중 일부(기본 둘 다) |
+
+응답 `{eventId, posts:[카드…], skipped:[{platform?, reason}]}`. 연결된 채널마다 APPROVED(바로 발행 시작) 카드가 생기고, 문구가 과장·근거 없는 수치 검사에 걸리면 REVIEW 카드로 멈춘다. 영상이 없는 상품·공지(`PRODUCT`·`NOTICE`)는 이번 범위에서 `skipped`로 돌려준다.
+

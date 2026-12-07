@@ -44,6 +44,7 @@ CREATE TABLE codi_channel_posts (
   platform VARCHAR(20) NOT NULL,
   status VARCHAR(20) NOT NULL,
   planned_on DATE NULL,
+  source_event_id VARCHAR(100) NULL,
   episode_topic VARCHAR(300) NULL,
   lecture_job_id VARCHAR(36) NULL,
   video_file_id VARCHAR(64) NULL,
@@ -67,7 +68,8 @@ CREATE TABLE codi_channel_posts (
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   CONSTRAINT uk_codi_channel_post_run UNIQUE (schedule_id, planned_on, platform),
-  CONSTRAINT uk_codi_channel_post_media UNIQUE (media_token)
+  CONSTRAINT uk_codi_channel_post_media UNIQUE (media_token),
+  CONSTRAINT uk_codi_channel_post_event UNIQUE (source_event_id, platform)
 );
 CREATE INDEX ix_codi_channel_posts_owner ON codi_channel_posts(owner_user_id, created_at);
 CREATE INDEX ix_codi_channel_posts_status ON codi_channel_posts(status, updated_at);

@@ -41,7 +41,14 @@
 - **Meta**: 기존 인스타 자동 피드 앱에 리디렉션 URI `https://feel2real.co.kr/api/codi/channel/oauth/instagram/callback` 추가, 권한 `instagram_business_manage_comments`·`instagram_business_manage_insights` 추가(앱 검수 전에는 앱 역할이 있는 테스트 계정만).
 - 운영 환경변수: `CODI_CHANNEL_ENABLED=true`, `CODI_CHANNEL_SCHEDULER_ENABLED=true`, `CODI_CHANNEL_PUBLIC_BASE_URL=https://feel2real.co.kr`.
 
-## 6. 남은 일
+## 6. 추가 지시(차원연산4, 원장 결정 12.7)
+- **홈페이지 동시 발행(세션 D) — 이번 PR에 연결부 구현**: 게시 화면 「인스타·유튜브에도 함께 올리기」(계정 연결 시 기본 켜짐) → 게시 1번 = 홈페이지 + SNS. 계약은 docs/API.md 「홈페이지 게시 이벤트」. 영상 게시물만 지원, 상품·공지(사진·카드) 게시는 다음 단계.
+- **휴대폰 수업 영상 → 쇼츠 편집 — 설계만, 구현 전**: 코디 앱 카메라 업로드 → 원장 맥락(기억·학원·수업 범위)으로 자막·제목·하이라이트 자르기 → 미리보기 → 승인 후 업로드. 품질 두 단계: 기본(CPU, 요금 포함) / 「고품질(유료)」(기존 gpu-pipeline 연결, 시연은 기본). **학생 얼굴 자동 흐림(동의한 경우만 해제)·학생 실명 자막 금지**가 검증되기 전에는 수업 영상 업로드 경로를 열지 않는다. 들어갈 자리: `ChannelHomepageEvents.Kind.CLASS_VIDEO`와 같은 게시물 흐름(편집 결과 파일을 `coord_job_files`에 올린 뒤 같은 카드·승인 경로).
+
+## 7. 남은 일
 - 코디 엔진(#1496) 머지 뒤 MCP 게이트웨이에 `ChannelCodiTools` 연결(도구 7개).
 - 쇼츠 세로 9:16 렌더: 인강 concept에 「세로 9:16 쇼츠」를 적어 넘긴다. 렌더 작업자 기본 해상도가 가로면 1080×1920으로 찍도록 런북 보강 필요.
 - 코디 앱 화면의 미리보기 카드 UI(현재 REST·도구 응답의 카드 JSON까지).
+- 휴대폰 수업 영상 편집(CPU/GPU 두 단계)·얼굴 자동 흐림 구현과 검증.
+- 홈페이지 상품·공지(사진) 게시물의 인스타 피드 발행.
+- 계정 연결은 일반 브라우저(코디 앱 웹뷰 아님)에서 F2R에 로그인한 채로 해야 한다(Google은 앱 내 웹뷰 로그인을 막는다).

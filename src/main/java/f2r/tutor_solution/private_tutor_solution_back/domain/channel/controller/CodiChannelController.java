@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.channel.config.Chan
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.entity.ChannelPlatform;
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.entity.ChannelPost;
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.service.ChannelAccountService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.channel.service.ChannelHomepageEvents;
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.service.ChannelInsightsService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.service.ChannelPipeline;
 import f2r.tutor_solution.private_tutor_solution_back.domain.channel.service.ChannelScheduleService;
@@ -40,14 +41,37 @@ public class CodiChannelController {
   private final ChannelScheduleService schedules;
   private final ChannelPipeline pipeline;
   private final ChannelInsightsService insights;
+  private final ChannelHomepageEvents homepage;
 
   public CodiChannelController(ChannelProperties properties, ChannelAccountService accounts, ChannelScheduleService schedules,
-      ChannelPipeline pipeline, ChannelInsightsService insights) {
+      ChannelPipeline pipeline, ChannelInsightsService insights, ChannelHomepageEvents homepage) {
     this.properties = properties;
     this.accounts = accounts;
     this.schedules = schedules;
     this.pipeline = pipeline;
     this.insights = insights;
+    this.homepage = homepage;
+  }
+
+  // ---- 홈페이지 게시 이벤트(세션 D) ----
+
+  /** 홈페이지 게시 화면이 「인스타·유튜브에도 함께 올리기」 체크 기본값을 묻는다. */
+  @GetMapping("/homepage/cross-post")
+  public Map<String, Object> crossPostDefault(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return homepage.crossPostDefault(owner(p));
+  }
+
+  /** 홈페이지 게시 완료 이벤트. 같은 eventId는 한 번만 처리. */
+  @PostMapping("/events/homepage-published")
+  public Map<String, Object> homepagePublished(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody Map<String, Object> body) {
+    String kind = ChannelRequests.str(body, "kind");
+    var platforms = body.get("platforms") == null ? null
+        : ChannelRequests.spec(Map.of("platforms", body.get("platforms"))).platforms();
+    return homepage.onPublished(owner(p), new ChannelHomepageEvents.Published(ChannelRequests.str(body, "eventId"),
+        kind == null ? null : ChannelHomepageEvents.Kind.valueOf(kind.trim().toUpperCase()),
+        ChannelRequests.str(body, "title"), ChannelRequests.str(body, "summary"), ChannelRequests.str(body, "url"),
+        ChannelRequests.str(body, "lectureJobId"), !Boolean.FALSE.equals(ChannelRequests.bool(body, "crossPost")), platforms));
   }
 
   // ---- 상태·계정 ----

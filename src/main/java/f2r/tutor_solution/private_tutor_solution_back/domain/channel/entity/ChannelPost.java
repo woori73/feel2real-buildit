@@ -58,6 +58,10 @@ public class ChannelPost {
   @Column(name = "planned_on")
   private LocalDate plannedOn;
 
+  /** 홈페이지 게시 이벤트에서 온 게시물이면 그 eventId(같은 이벤트·채널은 한 번만). */
+  @Column(name = "source_event_id", length = 100)
+  private String sourceEventId;
+
   @Column(name = "episode_topic", length = 300)
   private String episodeTopic;
 
