@@ -6,22 +6,29 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations]
+        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room]
 permissions:
   contents: read
   id-token: write
 concurrency: codi-staging-8083
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build' || inputs.mode == 'reconcile-room')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && 'b207f2fe76eff65f2412fdae9113d4c2acd9dada' || '25a3659dad3c04fa2459f6762dfe54f04772ae8f' }}
+      PILOT_SHA: ${{ inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || inputs.mode == 'measure-build' && 'b207f2fe76eff65f2412fdae9113d4c2acd9dada' || '25a3659dad3c04fa2459f6762dfe54f04772ae8f' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.PILOT_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.mode == 'reconcile-room'
+        with:
+          ref: ${{ github.sha }}
+          path: room-ops
+          sparse-checkout: ops/codi-staging
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -86,6 +93,8 @@ jobs:
             if [ "$size" = "$current" ]; then backup="$temp/prior-jar"; break; fi
           done
           ln "$parent/app.jar" "$backup"
+          # Inject the staging-only Flyway driver here for reconcile-room.
+          ROOM_RECONCILE_BEFORE_INSTALL
           mv -f "$temp/app.jar" "$parent/app.jar"
           healthy() {
             for attempt in $(seq 1 50); do
@@ -108,11 +117,29 @@ jobs:
             ln "$backup" "$temp/rollback.jar"
             mv -f "$temp/rollback.jar" "$parent/app.jar"
             cp -p "$temp/original.py" "$parent/start-codi.py"
+            ROOM_RECONCILE_BEFORE_ROLLBACK
             systemctl daemon-reload
             systemctl restart "$service" && healthy && echo prior_jar_restored=healthy
             exit 1
           fi
           DEPLOY
+          python3 - <<'INJECT'
+          from pathlib import Path
+          import os
+          script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
+          before=':'
+          rollback=':'
+          if os.environ['PILOT_SHA']=='712401f359c89635b1621b75ec88214549954cdf' and Path('room-ops').is_dir():
+              root=Path('room-ops/ops/codi-staging')
+              before = 'room_tmp=$(mktemp -d /run/codi-room-XXXXXXXX)\n' +                   """trap 'rm -rf "$temp" "$room_tmp"' EXIT
+          umask 077
+          """
+              for name in ['RoomFlyway.java','room-flyway.py']:
+                  before+='cat > "$room_tmp/'+name+'" <<\'ROOM_FILE\'\n'+(root/name).read_text()+'\nROOM_FILE\n'
+              rollback='if test -f "$room_tmp/touched"; then python3 "$room_tmp/room-flyway.py" rollback "$room_tmp" "$parent/app.jar"; fi'
+              before+='if ! python3 "$room_tmp/room-flyway.py" prepare "$room_tmp" "$temp/app.jar"; then\n'+rollback+'\nexit 1\nfi'
+          script.write_text(script.read_text().replace('ROOM_RECONCILE_BEFORE_INSTALL',before).replace('ROOM_RECONCILE_BEFORE_ROLLBACK',rollback))
+          INJECT
           jq -Rs --arg object "$object" --arg digest "$digest" --arg launcher "$launcher_object" --arg launcher_sha "$launcher_digest" '{commands:[("object="+($object|@sh)+"\ndigest="+($digest|@sh)+"\nlauncher_object="+($launcher|@sh)+"\nlauncher_digest="+($launcher_sha|@sh)+"\n"+.)]}' "$RUNNER_TEMP/deploy.sh" > "$RUNNER_TEMP/params.json"
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/params.json" --query Command.CommandId --output text)
           for attempt in $(seq 1 85); do
