@@ -9,7 +9,13 @@ table inet codi_staging_8083 {
     }
     chain inbound {
         type filter hook input priority filter; policy accept;
-        ip saddr @alb_subnets socket cgroupv2 level 2 "system.slice/codi-staging.service" jump alb_input
+        socket cgroupv2 level 2 "system.slice/codi-staging.service" jump staging_input
+    }
+    chain staging_input {
+        iifname "lo" ip saddr 127.0.0.1 accept
+        ip saddr @alb_subnets jump alb_input
+        ct direction reply ct state { established, related } accept
+        counter drop
     }
     chain alb_input {
         ct direction original ct state { new, established } tcp dport 8083 counter accept

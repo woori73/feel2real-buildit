@@ -8,7 +8,7 @@ conf=/etc/systemd/system/codi-staging.service.d/55-alb-8083.conf
 test "$(systemctl show "$unit" -p ControlGroup --value)" = /system.slice/codi-staging.service
 systemctl is-active --quiet "$unit"
 test -e /sys/fs/cgroup/cgroup.controllers
-for file in "$rules" "$probe" "$conf"; do
+for file in "$probe" "$conf"; do
     # Initial installation and exact-artifact retries only.
     if test -e "$file"; then cmp "$file" "$staged/$(basename "$file")"; fi
 done
@@ -19,7 +19,20 @@ health() {
 }
 health 127.0.0.1
 /usr/sbin/nft -c -f "$staged/8083-ports.nft"
-if test ! -e "$conf"; then
+if test -e "$conf" && ! cmp -s "$rules" "$staged/8083-ports.nft"; then
+    # Upgrade only the previously deployed staging-owned table.
+    echo "ca66d069f40ae2b3e05cce5cec2e525fc46d746e4db9e86ec85d88f5abb005c0  $rules" | sha256sum --check --status
+    cp -p "$rules" "$staged/previous.nft"
+    revert_rules() {
+        trap - ERR
+        install -m 0644 "$staged/previous.nft" "$rules"
+        systemctl restart "$unit"
+    }
+    trap revert_rules ERR
+    install -o root -g root -m 0644 "$staged/8083-ports.nft" "$rules"
+    systemctl restart "$unit"
+elif test ! -e "$conf"; then
+    test ! -e "$rules"
     if /usr/sbin/nft list table inet codi_staging_8083 >/dev/null 2>&1; then exit 2; fi
     rollback() {
         trap - ERR
