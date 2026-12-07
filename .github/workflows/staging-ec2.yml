@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture]
+        options: [investigate, setup, acceptance, lecture, diagnose]
 permissions:
   contents: read
   id-token: write
@@ -99,7 +99,7 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -123,6 +123,19 @@ jobs:
           read -r owner instance state < <(aws ec2 describe-instances --instance-ids "$PILOT_INSTANCE" --query 'Reservations[0].[OwnerId,Instances[0].InstanceId,Instances[0].State.Name]' --output text)
           test "$owner" = "$account" && test "$instance" = "$PILOT_INSTANCE" && test "$state" = running || exit 1
           printf 'codi-staging · AWS %s · EC2 %s · %s\n' "$account" "$instance" "$AWS_REGION" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check public pilot MCP transport from outside EC2
+        if: inputs.mode == 'diagnose'
+        run: |
+          host=codi-staging.feel2real.co.kr
+          for path in /.well-known/oauth-authorization-server /mcp; do
+            args=()
+            if [ "$path" = /mcp ]; then
+              args=(-X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"pilot","version":"1"}}}')
+            fi
+            rc=0
+            code=$(curl -s -o /dev/null --max-time 12 -w '%{http_code}' "${args[@]}" "https://$host$path") || rc=$?
+            printf 'external %s HTTP=%s curl_exit=%s\n' "$path" "$code" "$rc" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Use the existing host login for the pilot
         shell: bash
         run: |
@@ -133,6 +146,8 @@ jobs:
           from pathlib import Path
           import json, os
           script = Path("ops/codi-staging/agent-acceptance.py").read_text()
+          if os.environ["MODE"] == "diagnose":
+              script = Path("ops/codi-staging/agent-diagnose.py").read_text()
           cmd = """set -eu
           export CODI_LOGIN_FILE=/etc/f2r-codi-staging/secrets/pilot-login
           test "$(stat -c '%U:%G:%a' "$CODI_LOGIN_FILE")" = root:root:600
