@@ -66,7 +66,7 @@ def db_config():
 
 def sql(statement):
     c = db_config()
-    cmd = ["mysql", "--batch","--raw","-N","-ucodi_staging","-h",c["CODI_DB_HOST"],
+    cmd = ["mysql", "--no-defaults", "--protocol=TCP", "--batch","--raw","-N","-ucodi_staging","-h",c["CODI_DB_HOST"],
            "-P", c.get("CODI_DB_PORT","3306"), "feel2real_codi_staging"]
     result = subprocess.run(cmd, input=statement.encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             env=dict(os.environ, MYSQL_PWD=c["CODI_DB_PASSWORD"]))
@@ -190,7 +190,6 @@ def grading(bid):
     report("같은 가명 채점 한 건에 확정 · Claude 앱 동일 사진 비교 필요")
 
 def main():
-    require(sql("SELECT DATABASE()")=="feel2real_codi_staging","시험 DB 확인 실패")
     request("POST","/api/auth/login",{"loginId":LOGIN,"password":Path(os.environ["CODI_LOGIN_FILE"]).read_text().rstrip("\n")})
     require("STAGING_ACCESS_TOKEN" in COOKIES,"시험 원장 로그인 쿠키 확인 실패")
     report("시험 원장 로그인 성공")
@@ -201,6 +200,7 @@ def main():
     except Failed as e:
         report(str(e))
     def owned_business():
+        require(sql("SELECT DATABASE()")=="feel2real_codi_staging","시험 DB 확인 실패")
         b=sql("""SELECT DISTINCT l.business_id FROM academy_easy_business_links l JOIN academies a ON a.academy_id=l.academy_id
                  JOIN users u ON u.user_id=a.tutor_user_id JOIN easy_classes c ON c.business_id=l.business_id
                  JOIN easy_class_members m ON m.class_id=c.class_id WHERE u.login_id='codi-env-pilot' AND m.student_id=46""")
