@@ -24,7 +24,7 @@
 
 런처는 위 값만 JVM에 전달하고 JAR 내부의 `config/application-codi-staging.yaml`을 단독으로 로드한다. DB 이름은 `feel2real_codi_staging`으로 고정된다. 전용 사용자는 이 스키마에만 마이그레이션·앱 실행 권한을 갖도록 구성한다. 실제 DB에서 `SHOW GRANTS FOR CURRENT_USER`와 운영 스키마에 대한 `USE` 거부를 확인한다. 전체 서버 권한과 운영 DB 계정은 사용하지 않는다.
 
-Flyway는 `db/migration`만 적용한다. 이 경로에도 V2·V910 등 초기 로그인 계정을 만드는 마이그레이션이 있다. 외부 접근을 열기 전에 스테이징의 초기 계정을 점검하고 기본 비밀번호를 무효화한 뒤 가명 시험 계정을 제공한다. 운영 DB 백업이나 운영 학생 자료를 가져오지 않는다.
+Flyway는 `db/migration`과 코디 시험 전용 `db/codi-acceptance-seed`를 적용한다. 후자는 `feel2real_codi_staging`에서 시험 원장에게 연결된 기존 가명 학생의 채점 대기 자료 한 건만 준비한다. 학생 46은 제외하며 시험용 MySQL CLI 비밀번호는 필요 없다. 일반 마이그레이션 경로에는 V2·V910 등 초기 로그인 계정을 만드는 마이그레이션이 있다. 외부 접근을 열기 전에 스테이징의 초기 계정을 점검하고 기본 비밀번호를 무효화한 뒤 가명 시험 계정을 제공한다. 운영 DB 백업이나 운영 학생 자료를 가져오지 않는다.
 
 ### 가명 시험 계정
 
@@ -88,3 +88,11 @@ CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 배포 전 기존 JAR·런처·runtime.env·drop-in을 백업하고 해시를 확인한다. `codi-staging.service`만 재시작한다. 헬스 200, OAuth metadata의 위 세 scope, 동의 없는 도구 호출 거부, 시험 원장 OAuth/PKCE, 반 없는 동명이인 2명 선택, 출결·채점·수납의 초안까지 무기록을 확인한다. 사용자 동의 후 각 confirm의 planHash/만료/소유권 재검사와 1회 기록을 시험 DB에서 검증한다. 다른 원장·사업체·작업 ID와 회수된 소유권은 거부돼야 한다. 안내문은 초안 저장까지만, 외부 발송은 없다. 운영 scope 확장은 보안 승인 후 별도 작업이다.
 
 중단은 `CODI_MCP_ENABLED=false`로 재시작한다. 원장 ID를 허용 목록에서 빼도 기존 grant의 coord:draft가 실행 시 제거된다. 롤백 시 원래 JAR·런처·환경 파일을 함께 복구하고 기존 REA 연결·시험 DB/소유권·학생 링크를 다시 확인한다.
+
+### 코디 에이전트 시험 학원
+
+시험 원장 `codi-env-pilot`의 F2R 학원을 시험 DB에서 확인한 뒤 전용 서비스에 `CODI_APP_PILOT_ACADEMY_ID` 한 개를 지정한다. 새 런처는 이 값으로 코디 앱 학원 허용 목록을 설정한다. 로그인할 때 원장 권한과 학원 연결을 다시 확인한다.
+
+### 시험 MCP 외부 수신
+
+Anthropic MCP 커넥터의 발신 IPv4 범위는 2026-12-07 확인 기준 `160.79.104.0/21`과 `153.61.208.0/20`이다. 변경 전 공식 Outbound 표를 다시 확인한다. HTTPS 리스너와 WAF에서 출발지 CIDR, 시험 호스트, 경로(`/mcp`, `/.well-known/oauth-*`)가 모두 맞는 요청만 기존 시험 대상 그룹에 전달한다. 서버에서 API를 호출하는 방향은 위 M1 drop-in을 따른다. [Anthropic IP 주소](https://platform.claude.com/docs/en/api/ip-addresses) · [MCP 커넥터](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector)

@@ -1,7 +1,7 @@
 buildit:
   codi-chat:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
-    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-4-6}
+    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
   codi-app:
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
 
@@ -69,6 +69,7 @@ anthropic:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  engine: ${CODI_ENGINE:agent}
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
 

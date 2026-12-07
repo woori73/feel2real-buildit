@@ -1,5 +1,9 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 import java.util.regex.*;
 import org.springframework.stereotype.Component;
@@ -9,18 +13,56 @@ import org.springframework.stereotype.Component;
 public class AssistantCommandParser {
   record AttendanceCommand(String query, String eventType) {}
   private static final Pattern SPOKEN_ATTENDANCE = Pattern.compile(
-      "^([가-힣](?:\\s*[가-힣]){1,4}?)\\s*(?:학생\\s*)?(출석|등원|결석|지각|왔어)"
+      "^([가-힣](?:\\s*[가-힣]){1,4}?)\\s*(?:학생\\s*)?(출석|등원|결석|지각|조퇴|하원|왔어|갔어)"
           + "(?:했어(?:요)?|했습니다|해\\s*(?:줘|주세요)|처리해\\s*(?:줘|주세요)|요)?[.!]?$");
 
   static AttendanceCommand spokenAttendance(String text) {
     var match = SPOKEN_ATTENDANCE.matcher(text.strip());
     if (SpokenAttendanceBatch.parse(text) != null || !match.matches() || match.group(1).strip().matches("(?:.*\\s)?누가")) return null;
-    String event = switch (match.group(2)) {
+    return new AttendanceCommand(match.group(1).replaceAll("\\s+", ""), attendanceEvent(match.group(2)));
+  }
+
+  static String attendanceEvent(String verb) {
+    return switch (verb) {
+      case "출석", "등원", "왔어" -> "CHECK_IN";
       case "결석" -> "ABSENT";
       case "지각" -> "LATE";
-      default -> "CHECK_IN";
+      case "조퇴" -> "EARLY_LEAVE";
+      case "하원", "갔어" -> "CHECK_OUT";
+      default -> null;
     };
-    return new AttendanceCommand(match.group(1).replaceAll("\\s+", ""), event);
+  }
+
+  /** A single shared clock for a spoken attendance clause. Resolve the date before a candidate is chosen. */
+  record AttendanceClock(String command, LocalDateTime time) {}
+  private static final Pattern CLOCK = Pattern.compile(
+      "(?<![가-힣0-9:])(?:(아침|오전|오후)\\s*)?([0-9]{1,2})\\s*시(?!간)"
+          + "(?:\\s*(?:([0-9]{1,2})\\s*분|(반)))?\\s*에?");
+  private static final Pattern DAY = Pattern.compile("(?<![가-힣])(?:오늘|어제|그저께|그제|엊그제)(?![가-힣])");
+  static AttendanceClock attendanceClock(String input, Clock serverClock) {
+    LocalDateTime at = LocalDateTime.now(serverClock.withZone(KstTime.ZONE)).withSecond(0).withNano(0);
+    String text = input.strip();
+    var day = DAY.matcher(text);
+    if (day.find()) {
+      String relative = day.group();
+      text = (text.substring(0, day.start()) + " " + text.substring(day.end())).strip();
+      if (day.find()) return null;
+      at = at.minusDays(switch (relative) { case "오늘" -> 0; case "어제" -> 1; default -> 2; });
+    }
+    text = text.replaceFirst("안\\s*왔어(요)?([.!]?)$", "결석$2")
+        .replaceFirst("빠졌어(요)?([.!]?)$", "결석$2");
+    var clock = CLOCK.matcher(text);
+    if (!clock.find()) return new AttendanceClock(text, at);
+    String period = clock.group(1);
+    int hour = Integer.parseInt(clock.group(2));
+    int minute = clock.group(3) != null ? Integer.parseInt(clock.group(3)) : clock.group(4) != null ? 30 : 0;
+    if (hour > 23 || minute > 59 || period != null && (hour < 1 || hour > 12)) return null;
+    String before = text.substring(0, clock.start()).strip();
+    String after = text.substring(clock.end()).strip();
+    if (clock.find() || before.matches(".*(?:출석|등원|결석|지각|조퇴|왔어).*")) return null;
+    if ("오전".equals(period) || "아침".equals(period)) hour %= 12;
+    else if (hour >= 1 && hour <= 11) hour += 12;
+    return new AttendanceClock((before + " " + after).strip(), at.toLocalDate().atTime(LocalTime.of(hour, minute)));
   }
 
   public record Suggestion(String operation,Map<String,Object> input,String message) {}

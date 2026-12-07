@@ -24,8 +24,7 @@ class CodiAgentTransportTest {
           "content":[{"type":"tool_use","id":"call_notice","name":"save_parent_notice_draft","input":{"title":"휴원","body":"금요일 휴원"}}],
           "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json"); exchange.sendResponseHeaders(200,bytes.length);
-      try (var output=exchange.getResponseBody()) { output.write(bytes); }
+      CodiAgentTransportTest.streamFixture(exchange, bytes);
     });
     server.start();
     var client = AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -41,7 +40,7 @@ class CodiAgentTransportTest {
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
+      assertThat(request.path("max_tokens").asInt()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
       assertThat(request.path("tools").size()).isEqualTo(13);
       var batch = request.path("tools").get(10);
       assertThat(batch.path("name").asText()).isEqualTo("f2r_attendance_mark_batch");
@@ -87,9 +86,7 @@ class CodiAgentTransportTest {
            {"studentId":1,"eventType":"CHECK_IN"},{"studentId":2,"eventType":"CHECK_IN"},{"studentId":3,"eventType":"ABSENT"}]}}],
            "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
           """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type","application/json");
-      exchange.sendResponseHeaders(200,body.length);
-      try (var out = exchange.getResponseBody()) { out.write(body); }
+      CodiAgentTransportTest.streamFixture(exchange, body);
     });
     server.start();
     try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
@@ -113,33 +110,151 @@ class CodiAgentTransportTest {
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/v1/messages", exchange -> {
       captured.set(mapper.readTree(exchange.getRequestBody()));
-      byte[] bytes = """
-          {"id":"msg_grade","type":"message","role":"assistant","model":"claude-sonnet-4-6",
-          "content":[{"type":"tool_use","id":"grade_1","name":"report_grading_analysis","input":{"source":"KEY",
-          "wrong":[],"reviewNumbers":[],"unreadableNumbers":false}}],
-          "stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}
-          """.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type", "application/json");
-      exchange.sendResponseHeaders(200, bytes.length);
-      try (var output = exchange.getResponseBody()) { output.write(bytes); }
+      sendStream(exchange, true);
     });
     server.start();
     try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
-        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-haiku-5-5", "claude-sonnet-4-6")) {
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-haiku-5-5", "claude-sonnet-5-5")) {
       var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[]{1}),
           new CodiGradingPhotos.Photo("정답지", new byte[]{2})), "digest");
 
       // when / then
       assertThat(engine.grade(photos, Map.of())).containsEntry("source", "KEY");
       var request = captured.get();
-      assertThat(request.path("model").asText()).isEqualTo("claude-sonnet-4-6");
+      assertThat(request.path("model").asText()).isEqualTo("claude-sonnet-5-5");
       assertThat(request.at("/messages/0/content/1/source/media_type").asText()).isEqualTo("image/jpeg");
       assertThat(request.at("/messages/0/content/3/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.path("tools").size()).isEqualTo(1);
-      assertThat(request.at("/tool_choice/name").asText()).isEqualTo("report_grading_analysis");
+      assertThat(request.at("/tool_choice/type").asText()).isEqualTo("auto");
+      assertThat(request.at("/tools/0/name").asText()).isEqualTo("report_grading_analysis");
+      assertThat(request.at("/thinking/type").asText()).isEqualTo("adaptive");
+      assertThat(request.path("stream").asBoolean()).isTrue();
+      assertThat(request.path("max_tokens").asInt()).isGreaterThanOrEqualTo(8192);
       assertThat(request.toString()).doesNotContain("studentId", "studentRef", "f2r_confirm", "web_search");
     } finally {
       server.stop(0);
     }
+  }
+  @Test void givenMonthlyBillingQuestion_whenRequestingWorkReply_thenHaikuReceivesNoThinking() throws Exception {
+    // given
+    var captured = new AtomicReference<JsonNode>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+    server.createContext("/v1/messages", exchange -> {
+      captured.set(new ObjectMapper().readTree(exchange.getRequestBody()));
+      byte[] response = """
+          {"id":"short","type":"message","role":"assistant","model":"claude-haiku-5-5",
+           "content":[{"type":"text","text":"조회 결과"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}
+          """.getBytes(StandardCharsets.UTF_8);
+      CodiAgentTransportTest.streamFixture(exchange, response);
+    });
+    server.start();
+    try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
+        .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).build(),"claude-haiku-5-5","claude-sonnet-5-5")) {
+      // when: a detailed preceding request must not change this short request's model
+      var parts = engine.workReply(List.of(CodiAgentModel.Turn.text("user","상담 문구 자세히 써줘"),
+          CodiAgentModel.Turn.text("assistant","이전 결과"),CodiAgentModel.Turn.text("user","12월 수납 현황")),1,null);
+      // then
+      assertThat(captured.get().path("model").asText()).isEqualTo("claude-haiku-5-5");
+      assertThat(captured.get().has("thinking")).isFalse();
+      assertThat(parts.getFirst().model()).isEqualTo("claude-haiku-5-5");
+    } finally { server.stop(0); }
+  }
+
+  @Test void givenDetailedWorkRequest_whenStreaming_thenUseSonnetAndExposeOnlyFinalText() throws Exception {
+    // given
+    var mapper = new ObjectMapper();
+    var captured = new AtomicReference<JsonNode>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+    server.createContext("/v1/messages", exchange -> {
+      captured.set(mapper.readTree(exchange.getRequestBody()));
+      sendStream(exchange,false);
+    });
+    server.start();
+    try (var engine = new ClaudeCodiChatEngine(AnthropicOkHttpClient.builder().apiKey("local-test-key")
+        .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).build(),"claude-haiku-5-5","claude-sonnet-5-5")) {
+      // when
+      var turns = List.of(CodiAgentModel.Turn.text("user","상담 문구 자세히 써줘"));
+      var parts = engine.workReply(turns,-1,null);
+      // then
+      assertThat(captured.get().at("/model").asText()).isEqualTo("claude-sonnet-5-5");
+      assertThat(captured.get().at("/thinking/type").asText()).isEqualTo("adaptive");
+      assertThat(captured.get().at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(parts.stream().filter(part -> part.text()!=null).map(CodiAgentModel.Part::text)).containsExactly("최종 결과");
+      var reply = engine.reply(List.of(),"상담 계획서",false);
+      assertThat(reply.text()).isEqualTo("최종 결과");
+      assertThat(reply.model()).isEqualTo("claude-sonnet-5-5");
+    } finally { server.stop(0); }
+  }
+
+  @Test void givenShortAndLongKoreanText_whenRouting_thenUseOnlyThisQuestionAndCharacterCount() {
+    assertThat(ClaudeCodiChatEngine.longTask("12월 수납 현황")).isFalse();
+    assertThat(ClaudeCodiChatEngine.longTask("가".repeat(1499))).isFalse();
+    assertThat(ClaudeCodiChatEngine.longTask("가".repeat(1500))).isTrue();
+    assertThat(ClaudeCodiChatEngine.longTask("계획서로 정리해서 써줘")).isTrue();
+  }
+
+  static void streamFixture(com.sun.net.httpserver.HttpExchange exchange, byte[] message) throws java.io.IOException {
+    var mapper = new ObjectMapper();
+    var start = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(message);
+    var blocks = start.remove("content");
+    var reason = start.remove("stop_reason");
+    start.putArray("content");
+    var frames = new java.util.ArrayList<Object>();
+    frames.add(Map.of("type", "message_start", "message", start));
+    for (int i = 0; i < blocks.size(); i++) {
+      var block = (com.fasterxml.jackson.databind.node.ObjectNode) blocks.get(i);
+      var input = block.remove("input");
+      if (input != null) block.putObject("input");
+      frames.add(Map.of("type","content_block_start","index",i,"content_block",block));
+      if (input != null) frames.add(Map.of("type","content_block_delta","index",i,
+          "delta",Map.of("type","input_json_delta","partial_json",input.toString())));
+      frames.add(Map.of("type","content_block_stop","index",i));
+    }
+    frames.add(Map.of("type","message_delta","delta",Map.of("stop_reason", reason),"usage",Map.of("output_tokens",1)));
+    frames.add(Map.of("type","message_stop"));
+    var events = new StringBuilder();
+    for (var frame : frames) {
+      var tree = mapper.valueToTree(frame);
+      events.append("event: ").append(tree.get("type").asText()).append("\ndata: ")
+          .append(mapper.writeValueAsString(frame)).append("\n\n");
+    }
+    var bytes = events.toString().getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type","text/event-stream");
+    exchange.sendResponseHeaders(200, bytes.length);
+    try (var out = exchange.getResponseBody()) { out.write(bytes); }
+  }
+
+  static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading) throws java.io.IOException {
+    var mapper = new ObjectMapper();
+    var events = new StringBuilder();
+    java.util.function.BiConsumer<String,String> emit = (name,data) ->
+        events.append("event: ").append(name).append("\ndata: ").append(data).append("\n\n");
+    emit.accept("message_start","""
+        {"type":"message_start","message":{"id":"test","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":1}}}""");
+    emit.accept("content_block_start","""
+        {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}""");
+    emit.accept("content_block_delta","""
+        {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"화면에 보내지 않을 내용"}}""");
+    emit.accept("content_block_delta","""
+        {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"test-signature"}}""");
+    emit.accept("content_block_stop",mapper.writeValueAsString(Map.of("type","content_block_stop","index",0)));
+    if (grading) {
+      emit.accept("content_block_start","""
+          {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"g1","name":"report_grading_analysis","input":{}}}""");
+      emit.accept("content_block_delta",mapper.writeValueAsString(Map.of("type","content_block_delta","index",1,
+          "delta",Map.of("type","input_json_delta","partial_json",mapper.writeValueAsString(Map.of("source","KEY"))))));
+    } else {
+      emit.accept("content_block_start","""
+          {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""");
+      emit.accept("content_block_delta","""
+          {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"최종 결과"}}""");
+    }
+    emit.accept("content_block_stop",mapper.writeValueAsString(Map.of("type","content_block_stop","index",1)));
+    emit.accept("message_delta",mapper.writeValueAsString(Map.of("type","message_delta","delta",Map.of("stop_reason",grading?"tool_use":"end_turn"),"usage",Map.of("output_tokens",15))));
+    emit.accept("message_stop",mapper.writeValueAsString(Map.of("type","message_stop")));
+    byte[] bytes = events.toString().getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type","text/event-stream");
+    exchange.sendResponseHeaders(200,bytes.length);
+    try (var out=exchange.getResponseBody()) { out.write(bytes); }
   }
 }

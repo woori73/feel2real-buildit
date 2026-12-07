@@ -1,0 +1,62 @@
+// Only text, emphasis, lists and tables. Model output never becomes HTML or a URL.
+(function (root) {
+  'use strict';
+  function inline(element, text) {
+    for (const part of text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g)) {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const strong = document.createElement('strong');
+        strong.textContent = part.slice(2, -2);
+        element.append(strong);
+      } else {
+        const link=/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
+        if (link) {
+          try {
+            const url=new URL(link[2]);
+            if (!url.username && !url.password) {
+              const anchor=document.createElement('a'); anchor.href=url.href; anchor.textContent=link[1];
+              anchor.target='_blank'; anchor.rel='noopener noreferrer'; element.append(anchor); continue;
+            }
+          } catch (_) { /* Display malformed destinations as text. */ }
+        }
+        element.append(document.createTextNode(part));
+      }
+    }
+  }
+  function cells(line) { return line.trim().replace(/^\||\|$/g, '').split('|').map(v => v.trim()); }
+  function render(element, text) {
+    const lines = text.split(/\r?\n/);
+    for (let i=0; i<lines.length;) {
+      const line = lines[i++];
+      if (!line.trim()) continue;
+      if (line.includes('|') && i<lines.length && lines[i].includes('|') && cells(lines[i]).every(v => /^:?-{3,}:?$/.test(v))) {
+        const table = document.createElement('table');
+        const row = table.createTHead().insertRow();
+        for (const value of cells(line)) { const th = document.createElement('th'); th.scope='col'; inline(th,value); row.append(th); }
+        i++;
+        const body = table.createTBody();
+        while(i<lines.length && lines[i].includes('|')) {
+          const tr=body.insertRow();
+          for(const value of cells(lines[i++])) inline(tr.insertCell(),value);
+        }
+        const frame=document.createElement('div'); frame.className='codi-table-scroll'; frame.append(table); element.append(frame);
+        continue;
+      }
+      const list = /^\s*(?:[-*+] |\d+[.)] )/.exec(line);
+      if (list) {
+        const numbered=/\d/.test(list[0]);
+        const pattern=numbered ? /^\s*\d+[.)] / : /^\s*[-*+] /;
+        const items=document.createElement(numbered?'ol':'ul');
+        let value=line;
+        do {
+          const li=document.createElement('li'); inline(li,value.replace(pattern,'')); items.append(li);
+          if(i===lines.length || !pattern.test(lines[i])) break;
+          value=lines[i++];
+        } while(true);
+        element.append(items);
+      } else {
+        const p=document.createElement('p'); inline(p,line); element.append(p);
+      }
+    }
+  }
+  root.codiMessageMarkup = render;
+})(globalThis);

@@ -265,10 +265,14 @@ public class CoordinatorService {
   @Transactional(readOnly = true)
   public Map<String, Object> searchStudents(AuthenticatedPrincipal p, Long businessId, String query) {
     requireOnboardingOperator(p);
-    return searchStudents(allowedBusiness(p, businessId), query, "TUTOR".equals(p.role()));
+    return searchStudents(allowedBusiness(p, businessId), query, p.requiresLinkedStudent(), p.codiAcademyId()!=null);
   }
 
   Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly) {
+    return searchStudents(bid,query,linkedOnly,false);
+  }
+
+  private Map<String, Object> searchStudents(Long bid, String query, boolean linkedOnly, boolean ownerScreen) {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
     List<StudentOverviewRow> all = attendance.studentOverview(bid);
@@ -288,7 +292,7 @@ public class CoordinatorService {
     for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("studentId", r.studentId());
-      m.put("displayName", maskName(r.name()));
+      m.put("displayName", ownerScreen ? r.name() : maskName(r.name()));
       m.put("grade", r.grade());
       var candidate = identities.candidate(bid, r.studentId(), r.name(), r.grade(), classes.get(r.studentId()));
       m.put("classes", candidate.classes());
@@ -386,7 +390,7 @@ public class CoordinatorService {
         throw new IllegalStateException("같은 요청 ID에 다른 출결 내용이 있습니다.");
       }
       if (replay.isExpired(LocalDateTime.now(clock))) throw new IllegalStateException("초안이 만료되었습니다. 다시 요청해 주세요.");
-      return view(replay, baseUrl, false);
+      return view(replay, baseUrl, false, p.codiAcademyId()!=null);
     }
     var already = attendance.activeEventOn(bid, student.studentId(), type, at.toLocalDate());
     if (already.isPresent()) {
@@ -408,6 +412,7 @@ public class CoordinatorService {
       plan.put("timeSupplied", r.occurredAt() != null);
     } else {
       plan.put("studentName", student.name());
+      if (p.codiAcademyId() != null) plan.put("timeSupplied", r.occurredAt() != null);
       plan.put("school", student.school());
     }
     plan.put("grade", student.grade());
@@ -422,7 +427,7 @@ public class CoordinatorService {
         clientName == null ? null : clip(clientName, 100), planJson, sha256(planJson), now, now.plusMinutes(APPROVAL_MINUTES));
     jobs.save(job);
     log(job, source, p.loginId(), null, CoordJob.REVIEW_REQUIRED, "출결 초안 생성");
-    return view(job, baseUrl, false);
+    return view(job, baseUrl, false, p.codiAcademyId()!=null);
   }
 
   /* ---------------- 학생·반 관리 초안 ---------------- */
@@ -1066,6 +1071,10 @@ public class CoordinatorService {
 
   /** forHuman=false(AI 응답)면 실명·학교를 빼고 가린 이름만 넣는다. */
   Map<String, Object> view(CoordJob j, String baseUrl, boolean forHuman) {
+    return view(j, baseUrl, forHuman, false);
+  }
+
+  private Map<String, Object> view(CoordJob j, String baseUrl, boolean forHuman, boolean ownerScreen) {
     JsonNode plan = JSON.readTree(j.getPlanJson());
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("jobId", j.getJobId());
@@ -1147,7 +1156,7 @@ public class CoordinatorService {
       return out;
     }
     String name = plan.path("studentName").asText("");
-    summary.put("student", plan.hasNonNull("displayName") ? plan.get("displayName").asText() : forHuman ? name : maskName(name));
+    summary.put("student", plan.hasNonNull("displayName") ? plan.get("displayName").asText() : (forHuman || ownerScreen) ? name : maskName(name));
     if (forHuman) summary.put("school", plan.path("school").asText(""));
     summary.put("grade", plan.hasNonNull("grade") ? plan.get("grade").asInt() : null);
     summary.put("classes", JSON.convertValue(plan.path("classes"), List.class));

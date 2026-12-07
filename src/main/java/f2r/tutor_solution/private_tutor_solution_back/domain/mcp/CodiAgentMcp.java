@@ -1,0 +1,214 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** A provider can use this bearer only at /mcp during one Messages request. */
+@Service
+@RequiredArgsConstructor
+public class CodiAgentMcp {
+  static final String PREFIX = "codi-turn.";
+  private final McpOAuth oauth;
+  private final McpGateway gateway;
+  private final CodiAppAccess access;
+  private final ObjectMapper json;
+  private final InstantSource clock;
+  private final Map<String, Turn> live = new ConcurrentHashMap<>();
+
+  public record Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
+    @Override
+    public String toString() {
+      return "Decision";
+    }
+  }
+
+  public record GradingImages(long gradingId, List<String> labels, List<byte[]> images) {
+    @Override public String toString() { return "GradingImages"; }
+  }
+
+  public final class Turn implements AutoCloseable {
+    private final String bearer = PREFIX + McpOAuth.random();
+    private final String grant;
+    private final long owner, academy;
+    private final Instant until = clock.instant().plusSeconds(300);
+    private final List<Decision> decisions = new ArrayList<>();
+    private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
+    private final Set<Long> forwarded = new HashSet<>();
+    private String noticeTable;
+
+    public synchronized String noticeTable() { return noticeTable; }
+
+    private Turn(String grant, long owner, long academy) {
+      this.grant = grant;
+      this.owner = owner;
+      this.academy = academy;
+    }
+
+    public String bearer() {
+      return bearer;
+    }
+
+    public synchronized List<Decision> decisions() {
+      return List.copyOf(decisions);
+    }
+
+    public String url() {
+      return oauth.resource();
+    }
+
+    public synchronized boolean hasPendingPhotos() { return !pendingPhotos.isEmpty(); }
+
+    public synchronized List<GradingImages> takeGradingPhotos() {
+      if (pendingPhotos.isEmpty()) return List.of();
+      if (live.get(bearer) != this || !until.isAfter(clock.instant()))
+        throw McpOAuth.error(401, "invalid_token");
+      definition(identity(this), "f2r_grading_photos");
+      var groups = new ArrayList<GradingImages>();
+      pendingPhotos.forEach((id, bundle) -> {
+        var labels = json.valueToTree(bundle.get("images"));
+        groups.add(new GradingImages(id, labels.valueStream().map(JsonNode::asText).toList(), bundle.images()));
+        forwarded.add(id);
+      });
+      pendingPhotos.clear();
+      return List.copyOf(groups);
+    }
+
+    public synchronized void close() {
+      pendingPhotos.clear();
+      forwarded.clear();
+      noticeTable = null;
+      live.remove(bearer);
+    }
+  }
+
+  public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
+    identity(grant, owner.userId(), academy);
+    var turn = new Turn(grant, owner.userId(), academy);
+    live.put(turn.bearer, turn);
+    return turn;
+  }
+
+  Turn lookup(String header) {
+    if (header == null || !header.startsWith("Bearer " + PREFIX)) return null;
+    var turn = live.get(header.substring(7));
+    if (turn == null || !turn.until.isAfter(clock.instant()))
+      throw McpOAuth.error(401, "invalid_token");
+    return turn;
+  }
+
+  McpOAuth.Identity identity(Turn turn) {
+    return identity(turn.grant, turn.owner, turn.academy);
+  }
+
+  private McpOAuth.Identity identity(String grant, long owner, long academy) {
+    var identity = oauth.refreshTicketIdentity(grant);
+    var p = identity.principal();
+    if (p.userId() != owner || access.requireAcademy(p) != academy)
+      throw McpOAuth.error(403, "invalid_owner");
+    return new McpOAuth.Identity(grant, p.forCodiAcademy(academy), identity.scopes());
+  }
+
+  private Map<String, Object> definition(McpOAuth.Identity i, String name) {
+    return gateway.tools(i).stream()
+        .filter(t -> name.equals(t.get("name")))
+        .findFirst()
+        .orElseThrow(() -> McpOAuth.error(403, "tool_not_granted"));
+  }
+
+  public Object call(Turn turn, String name, JsonNode args) throws Exception {
+    var i = identity(turn);
+    var def = definition(i, name);
+    var annotations = def.get("annotations");
+    boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
+    boolean draft =
+        Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (!read && !draft) {
+        if ("f2r_confirm".equals(name)) {
+          if (turn.decisions.stream()
+              .noneMatch(d -> d.tool().equals(name) && d.arguments().equals(args)))
+            throw McpOAuth.error(403, "use_draft_approval_card");
+        } else if ("f2r_lecture_request".equals(name)) {
+          propose(turn, name, args, "인강 제작 요청 · " + args.path("concept").asText());
+        } else propose(turn, name, args, name + " · " + gateway.redact(args));
+        return Map.of("status", "AWAITING_OWNER_BUTTON");
+      }
+      long gradingId = args.path("gradingId").asLong(0);
+      if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
+        throw McpOAuth.error(409, "wait_for_grading_images");
+      Object result = gateway.execute(i, name, args);
+      if ("f2r_gov_support_list".equals(name) && result instanceof Map<?, ?> notices)
+        turn.noticeTable = CodiPublicNoticeTable.render(json.valueToTree(notices));
+      if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {
+        boolean delivered = turn.forwarded.contains(gradingId);
+        if (!delivered) turn.pendingPhotos.putIfAbsent(gradingId, bundle);
+        var metadata = new LinkedHashMap<String,Object>(bundle);
+        metadata.put("instruction", delivered ? "이미 받은 사진으로 현재 요청을 마치세요."
+            : "사진은 이 요청의 다음 모델 입력에 직접 첨부됩니다. 다시 조회하거나 사용자에게 업로드를 요청하지 마세요.");
+        return metadata;
+      }
+      Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
+      if (draft
+          && draftData instanceof Map<?, ?> plan
+          && plan.get("jobId") instanceof String job
+          && plan.get("planHash") instanceof String hash) {
+        propose(
+            turn,
+            "f2r_confirm",
+            json.valueToTree(Map.of("jobId", job, "planHash", hash)),
+            draftSummary(plan.get("summary")));
+      }
+      return result;
+    }
+  }
+
+  private String draftSummary(Object summary) {
+    var fields = json.valueToTree(summary);
+    if (fields.hasNonNull("student") && fields.hasNonNull("occurredAt")) {
+      String label =
+          switch (fields.path("eventType").asText()) {
+            case "CHECK_IN" -> "등원";
+            case "CHECK_OUT" -> "하원";
+            case "ABSENT" -> "결석";
+            case "LATE" -> "지각";
+            case "EARLY_LEAVE" -> "조퇴";
+            default -> "출결";
+          };
+      return fields.get("student").asText()
+          + " · "
+          + fields.get("occurredAt").asText().replace('T', ' ')
+          + " · "
+          + label;
+    }
+    return fields.hasNonNull("title") ? fields.get("title").asText() : String.valueOf(summary);
+  }
+
+  private void propose(Turn turn, String tool, JsonNode args, String summary) {
+    if (turn.decisions.stream().noneMatch(d -> d.tool().equals(tool) && d.arguments().equals(args)))
+      turn.decisions.add(
+          new Decision(
+              UUID.randomUUID().toString(),
+              turn.grant,
+              tool,
+              args.deepCopy(),
+              McpRedaction.text(summary)));
+  }
+
+  public Object approve(
+      AuthenticatedPrincipal p, long academy, String currentGrant, Decision decision)
+      throws Exception {
+    if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
+    var i = identity(currentGrant, p.userId(), academy);
+    definition(i, decision.tool());
+    Object result = gateway.execute(i, decision.tool(), decision.arguments());
+    return result == null ? Map.of() : gateway.redact(json.valueToTree(result));
+  }
+}

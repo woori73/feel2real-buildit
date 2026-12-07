@@ -13,7 +13,7 @@
   <script defer src="/js/hub_view.js?v=20261111-simple"></script>
   <script defer src="/js/codi_grading_photo.js?v=20261127-photos"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/unified_assistant.js?v=phone-guard-1"></script>
+  <script defer src="/js/unified_assistant.js?v=model-routing-1"></script>
   <script defer src="/js/f2r_agent_clip_switch.js?v=20261025-2"></script>
   <script defer src="/js/f2r_agent_dashboard.js?v=codi-only-1"></script>
   <script defer src="/js/f2r_agent_flows.js?v=phone-guard-1"></script>
@@ -170,7 +170,7 @@
           <div class="composer-row">
             <span class="agent-mini" id="agentMini" aria-hidden="true"><img id="agentMiniImg" alt=""><i></i></span>
             <button class="codi-mobile" id="codiAttach" type="button" aria-label="업무 자료 첨부"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
-            <textarea id="uaCommand" rows="1" th:maxlength="${@codiLimits.inputChars}" placeholder="메시지" required enterkeyhint="send"></textarea>
+            <textarea id="uaCommand" rows="1" placeholder="메시지" required enterkeyhint="send"></textarea>
             <button class="ua-primary" id="codiSend" type="submit" aria-label="메시지 보내기" disabled><span>보내기</span><svg class="codi-mobile" aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
           </div>
         </form>

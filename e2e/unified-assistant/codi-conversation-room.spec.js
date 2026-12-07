@@ -30,7 +30,7 @@ test('given 긴 문안과 가상 학생 46 when 다섯 번 수정하고 사진�
     await testInfo.attach(name,{path,contentType:'image/png'});
     captures.push(name);
   }
-  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('maxlength','10000');
+  await expect(page.locator('#codiWorkCommand')).toHaveJSProperty('maxLength', -1);
   await say(page,first);
   await expect(page.getByText('금요일 오후 네 시에 수업을 시작합니다.',{exact:true})).toBeVisible();
   await capture('long-copy');
@@ -40,7 +40,7 @@ test('given 긴 문안과 가상 학생 46 when 다섯 번 수정하고 사진�
   }
   await capture('five-edits');
   await page.locator('#codiPhotoToggle').click();
-  await page.locator('#codiPhotoInput').setInputFiles({name:'secret-name.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jAlsAAAAASUVORK5CYII=', 'base64')});
+  await page.locator('#codiPhotoInput').setInputFiles({name:'secret-name.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==', 'base64')});
   await page.locator('#codiWorkSend').click();
   await expect(page.getByText(/무엇을 할까요/)).toBeVisible();
   await say(page,'가상 학생 채점해서 저장');

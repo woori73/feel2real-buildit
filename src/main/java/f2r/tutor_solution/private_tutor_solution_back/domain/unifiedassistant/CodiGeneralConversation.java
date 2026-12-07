@@ -37,8 +37,8 @@ public class CodiGeneralConversation {
     // The public app uses a principal-only context. Legacy academy threads retain their owner check.
     if (academyId != null) academy.owner(p, academyId);
     CodiChatPrivacy.rejectMobileNumber(message);
-    if (message == null || message.isBlank() || message.length() > CodiLimits.INPUT) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "일반 대화는 1~10,000자로 입력해 주세요.");
+    if (message == null || message.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "질문을 입력해 주세요.");
     }
     if (AssistantIntentAnalyzer.containsContact(message) || IDENTIFIER.matcher(message).find()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연락처와 개인 식별 정보를 제외하고 공개 질문을 입력해 주세요.");
@@ -48,8 +48,8 @@ public class CodiGeneralConversation {
     if (!context.summary().isEmpty()) history.add(new PublicExchange("앞선 대화의 참고 요약", context.summary()));
     history.addAll(context.turns());
     engine.requireAvailable();
-    if (!budget.tryAcquire(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "일반 대화 사용 한도에 도달했습니다.");
-    var answer = engine.reply(history, message, academyId != null && webSearch);
+    if (!budget.tryAcquireCodi(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "일반 대화 사용 한도에 도달했습니다.");
+    var answer = engine.reply(history, message, webSearch);
     UUID token = previous == null ? UUID.randomUUID() : previous;
     var updated = new ArrayList<>(context.turns());
     updated.add(new PublicExchange(message, answer.text()));
@@ -59,8 +59,13 @@ public class CodiGeneralConversation {
       summary = CodiConversationSummary.add(summary, oldest.question(), oldest.answer());
     }
     remember(new Key(p.userId(), academyId, token), new Context(List.copyOf(updated), summary, Instant.now().plus(LIFETIME)), previous == null ? null : context);
+    var data = new LinkedHashMap<String,Object>();
+    data.put("conversationId", token.toString());
+    data.put("sources", answer.sources());
+    data.put("model", answer.model());
+    if (answer.usage() != null) data.put("usage", answer.usage());
     return new AssistantConversationService.Turn(answer.text(), "코디 일반 대화", null, List.of(), List.of(),
-        null, Map.of("conversationId", token.toString(), "sources", answer.sources()));
+        null, data);
   }
 
   private synchronized Context history(Key key) {

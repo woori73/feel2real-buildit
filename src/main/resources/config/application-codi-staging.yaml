@@ -14,7 +14,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    locations: classpath:db/migration
+    locations: classpath:db/migration,classpath:db/codi-acceptance-seed
     validate-on-migrate: true
   servlet:
     multipart:
