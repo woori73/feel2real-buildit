@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport]
+        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress]
 permissions:
   contents: read
   id-token: write
@@ -99,7 +99,7 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -149,6 +149,19 @@ jobs:
         if: inputs.mode == 'diagnose'
         run: |
           python3 ops/codi-staging/agent-listener.py
+      - name: Read staging ALB target health and subnet IDs
+        if: inputs.mode == 'host-ingress'
+        shell: bash
+        run: |
+          set -euo pipefail
+          alb=$(aws elbv2 describe-load-balancers --names f2r-alb --query 'LoadBalancers[0].LoadBalancerArn' --output text)
+          subnets=$(aws elbv2 describe-load-balancers --load-balancer-arns "$alb" --query 'LoadBalancers[0].AvailabilityZones[].SubnetId' --output text)
+          echo "ALB subnet IDs $subnets"
+          aws ec2 describe-subnets --subnet-ids $subnets --query 'Subnets[].[SubnetId,CidrBlock]' --output text || true
+          aws elbv2 describe-target-groups --load-balancer-arn "$alb" --query 'TargetGroups[?Port==`8083`].TargetGroupArn' --output text | tr '\t' '\n' | while read -r tg; do
+            [ -n "$tg" ] || continue
+            aws elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text
+          done
       - name: Use the existing host login for the pilot
         shell: bash
         run: |
@@ -168,6 +181,9 @@ jobs:
           option = {"investigate": " --owner", "lecture": " --lecture", "transport": " --transport"}.get(os.environ["MODE"], "")
           print(json.dumps({"commands":[cmd+"systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 -"+option+" <<'PILOT'\n"+script+"\nPILOT\n"]}))
           MAKE
+          if [ "$MODE" = host-ingress ]; then
+            jq -Rs '{commands:[("bash -s <<\"HOST_PROBE\"\n" + . + "\nHOST_PROBE")]}' ops/codi-staging/host-ingress.sh > "$RUNNER_TEMP/acceptance.json"
+          fi
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/acceptance.json" --query Command.CommandId --output text)
           for attempt in $(seq 1 130); do
             status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query Status --output text 2>/dev/null || true)
