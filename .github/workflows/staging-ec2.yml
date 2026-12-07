@@ -6,18 +6,18 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress]
+        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build]
 permissions:
   contents: read
   id-token: write
 concurrency: codi-staging-8083
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'setup'
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: fe9b9ad19da9b5ac4b68e6be0a55cc4333c1f125
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '4c1327a404d5a5dee479f4f018ce0cde29e880fd' || 'fe9b9ad19da9b5ac4b68e6be0a55cc4333c1f125' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,7 +99,7 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -171,7 +171,13 @@ jobs:
             [ -n "$tg" ] || continue
             aws elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text
           done
-      - name: Use the existing host login for the pilot
+      - name: Verify the runner remains denied
+        if: inputs.mode == 'transport'
+        run: |
+          code=$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' -X POST https://codi-staging.feel2real.co.kr/mcp)
+          echo "runner /mcp POST=$code"
+          test "$code" = 403
+      - name: Use the staging host
         shell: bash
         run: |
           set -euo pipefail
@@ -192,6 +198,20 @@ jobs:
           MAKE
           if [ "$MODE" = host-ingress ]; then
             jq -Rs '{commands:[("bash -s <<\"HOST_PROBE\"\n" + . + "\nHOST_PROBE")]}' ops/codi-staging/host-ingress.sh > "$RUNNER_TEMP/acceptance.json"
+          fi
+          if [ "$MODE" = install-8083 ]; then
+            python3 - <<'MAKE_FILTER' > "$RUNNER_TEMP/acceptance.json"
+          import json
+          from pathlib import Path
+          directory = Path("ops/codi-staging")
+          files = {"8083-ports.nft":"8083-ports.nft","verify-private-egress.py":"verify-private-egress.py",
+                   "8083-ports.conf":"55-alb-8083.conf","apply-8083.sh":"apply-8083.sh"}
+          setup = ["set -eu", "umask 077", "staged=$(mktemp -d)", "export staged", """trap 'rm -rf "$staged"' EXIT"""]
+          for src,dst in files.items():
+              setup.append(f"""cat > "$staged/{dst}" <<'STAGING_FILE'\n""" + (directory/src).read_text() + "STAGING_FILE")
+          setup.append('bash "$staged/apply-8083.sh"')
+          print(json.dumps({"commands":["\n".join(setup)]}))
+          MAKE_FILTER
           fi
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/acceptance.json" --query Command.CommandId --output text)
           for attempt in $(seq 1 130); do

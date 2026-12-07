@@ -1,0 +1,26 @@
+# Only the cgroup of the staging service. Replace one table atomically on restart.
+add table inet codi_staging_8083
+delete table inet codi_staging_8083
+table inet codi_staging_8083 {
+    set alb_subnets {
+        type ipv4_addr
+        flags interval
+        elements = { 10.0.1.0/24, 10.0.2.0/24 }
+    }
+    chain inbound {
+        type filter hook input priority filter; policy accept;
+        ip saddr @alb_subnets socket cgroupv2 level 2 "system.slice/codi-staging.service" jump alb_input
+    }
+    chain alb_input {
+        ct direction original ct state { new, established } tcp dport 8083 counter accept
+        counter drop
+    }
+    chain outbound {
+        type filter hook output priority filter; policy accept;
+        ip daddr @alb_subnets socket cgroupv2 level 2 "system.slice/codi-staging.service" jump alb_output
+    }
+    chain alb_output {
+        ct direction reply ct state established tcp sport 8083 counter accept
+        counter drop
+    }
+}
