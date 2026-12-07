@@ -98,7 +98,12 @@ class CodiAgentConversation {
   private List<Card> cards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), CodiDemoTools.EXAM.equals(d.tool()) ? "DEMO_EXAM" : CodiDemoTools.PAYMENT.equals(d.tool()) ? "DEMO_PAYMENT" : "MCP", d.summary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), switch (d.tool()) {
+          case CodiDemoTools.EXAM -> "DEMO_EXAM";
+          case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
+          case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+          default -> "MCP";
+        }, d.summary(), List.of(), "review_required", false))
         .toList();
   }
 
