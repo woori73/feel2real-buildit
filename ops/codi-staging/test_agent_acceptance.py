@@ -36,7 +36,7 @@ class AcceptanceIsolationTest(unittest.TestCase):
         self.assertEqual(runner.unexpected_tools("정부지원", {"PILOT_MCP_TOOL f2r_gov_support_list": 1}), [])
 
     def test_given_pending_lecture_and_school_link_when_summarised_then_no_query_is_logged(self):
-        answer = {"cards": [{"status": "review_required", "summary": "인강 제작 요청 · 가명 예시"}],
+        answer = {"cards": [{"type": "MCP", "status": "review_required", "summary": "인강 제작 요청 · 가명 예시"}],
                   "message": "[예시 학교](https://example.sen.ms.kr/board?private=example)"}
         self.assertEqual(runner.lecture_evidence(answer), (True, ["example.sen.ms.kr"]))
         answer["cards"][0]["status"] = "recorded"
@@ -50,3 +50,12 @@ class AcceptanceIsolationTest(unittest.TestCase):
             with self.assertRaises(runner.Failed):
                 runner.lecture_test()
             chat.assert_not_called()
+
+    def test_given_matching_tool_card_without_optional_journal_when_measured_then_accept_card(self):
+        from collections import Counter
+        answer = {"cards": [{"type": "MCP", "status": "review_required", "summary": "인강 제작 요청 · 예시"}],
+                  "message": "[시험 공지](https://example.sen.ms.kr/notice)"}
+        with patch.dict(runner.os.environ, {"CODI_STAGING_WIKI_URL": ""}), patch.object(
+                runner, "conversation", return_value=("sample", answer)), patch.object(
+                runner, "observation", return_value=Counter()):
+            runner.lecture_test()

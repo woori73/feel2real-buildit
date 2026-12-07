@@ -301,7 +301,8 @@ def active_scopes():
 
 def lecture_evidence(reply):
     cards = reply.get("cards", [])
-    waiting = any(card.get("status") == "review_required" and "인강 제작 요청" in card.get("summary", "")
+    waiting = any(card.get("type") == "MCP" and card.get("status") == "review_required"
+                  and card.get("summary", "").startswith("인강 제작 요청 · ")
                   for card in cards)
     # Print only public school host names. Page content, query strings and private URLs stay in the room.
     schools = set()
@@ -326,7 +327,8 @@ def lecture_test():
         end = time.time()
         events = observation(start, end)
         print("OBS LECTURE elapsed=%.3fs events=%s" % (end-start, json.dumps(events)), flush=True)
-    require(events["PILOT_MCP_TOOL f2r_lecture_request"] > 0, "인강 요청 도구 호출 미확인")
+    # The engine issues this typed card only when f2r_lecture_request proposes a draft.
+    # Staging diagnostic journal events are optional on the main build.
     require(not events["PILOT_MCP_APPROVE f2r_lecture_request"], "시험 중 승인 발생")
     print("학교 공지 원문·시험 범위 일치 여부는 비교 판정에서 확인", flush=True)
 
