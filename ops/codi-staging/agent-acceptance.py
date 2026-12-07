@@ -9,6 +9,8 @@ import shlex
 import struct
 import subprocess
 import time
+import sys
+import stat
 import uuid
 import zlib
 from html.parser import HTMLParser
@@ -189,10 +191,31 @@ def grading(bid):
     require(sql(f"SELECT COUNT(*) FROM easy_grading_records WHERE grading_id={gid} AND student_id=46 AND business_id={bid} AND status='GRADED'")=="1","채점 승인 확인 실패")
     report("같은 가명 채점 한 건에 확정 · Claude 앱 동일 사진 비교 필요")
 
+def verified_owner():
+    login_file = Path("/etc/f2r-codi-staging/secrets/pilot-login")
+    st = login_file.lstat()
+    require(stat.S_ISREG(st.st_mode) and stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == 0 and st.st_gid == 0 and st.st_size > 0,
+            "호스트 로그인 파일 확인 필요")
+    # The file was provisioned by printf; keep every character, including any whitespace.
+    password = login_file.read_bytes().decode()
+    request("POST", "/api/auth/login", {"loginId": LOGIN, "password": password})
+    del password
+    require("STAGING_ACCESS_TOKEN" in COOKIES, "시험 원장 로그인 쿠키 확인 실패")
+    me = json.loads(request("GET", "/api/auth/me"))
+    require(me.get("loginId") == LOGIN and me.get("role") in ("TUTOR","ADMIN")
+            and type(me.get("userId")) is int and me["userId"] > 0
+            and not me.get("passwordChangeRequired"), "시험 원장 계정 확인 필요")
+    context = json.loads(request("GET", "/academycraft/api/rea/integration/context"))
+    academy = context.get("builditAcademyId")
+    require(context.get("role") == "ACADEMY_OWNER" and type(academy) is int and 0 < academy < 10**18,
+            "원장 권한 또는 F2R 소유 학원 미확인")
+    report("시험 원장 user_id=%d role=ACADEMY_OWNER builditAcademyId=%d" % (me["userId"], academy))
+    return academy
+
 def main():
-    request("POST","/api/auth/login",{"loginId":LOGIN,"password":Path(os.environ["CODI_LOGIN_FILE"]).read_text().rstrip("\n")})
-    require("STAGING_ACCESS_TOKEN" in COOKIES,"시험 원장 로그인 쿠키 확인 실패")
-    report("시험 원장 로그인 성공")
+    academy = verified_owner()
+    if sys.argv[1:] == ["--owner"]:
+        return
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine"),"시범 엔진 비활성")
     try:
