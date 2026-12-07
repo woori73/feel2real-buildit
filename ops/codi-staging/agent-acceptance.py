@@ -114,18 +114,19 @@ def location(path):
     return redirect.path+"?"+redirect.query
 
 def connect(lecture=False):
-    wiki = lecture and bool(os.environ.get("CODI_STAGING_WIKI_URL")) and "wiki:read" in os.environ.get("APP_MCP_ALLOWED_SCOPES","").split()
-    if lecture: report("시험 내신 Wiki " + ("읽기 동의 요청" if wiki else "미설정"))
+    if lecture:
+        require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
+        report("Wiki 미설정 · 웹 검색과 인강 제작 승인 카드만 판정")
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine") is True,"시범 엔진 미활성")
-    if session.get("toolsConnected") and not wiki:
+    if session.get("toolsConnected"):
         return
     request("GET","/codi/agent/connect")
     page = request("GET", location("/mcp/oauth/authorize"))
     form = Nonce()
     form.feed(page.decode())
     require(form.value, "시험 원장 동의 화면 미확인")
-    request("POST","/mcp/oauth/authorize",urlencode(dict(nonce=form.value,scopes=["coord:draft", "wiki:read"] if wiki else ["coord:draft"],
+    request("POST","/mcp/oauth/authorize",urlencode(dict(nonce=form.value,scopes=["coord:draft"],
             sensitiveAcknowledged="true"),doseq=True).encode(),"application/x-www-form-urlencoded")
     request("GET", location("/codi/agent/authorized"))
     require(json.loads(request("GET","/api/dashboard/codi-agent/session")).get("toolsConnected"), "시험 MCP 동의 실패")
