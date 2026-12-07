@@ -140,17 +140,28 @@ def seoul_day():
     return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
 
 def attendance(bid, roster):
+    attempted=[]
     for candidate in roster:
         sid=candidate["id"]
         name=candidate["name"]
         current=book(bid,sid)
         before=current["attendance"]
         search=json.loads(request("POST","/api/dashboard/attendance/search",{"businessId":bid,"query":name}))
-        if [v["studentId"] for v in search.get("matches",[])]!=[sid] or search.get("similarName"): continue
+        match_ids=[v["studentId"] for v in search.get("matches",[])]
+        already=any(e["eventType"]=="CHECK_IN" and e["occurredAt"].startswith(seoul_day()) for e in before)
+        attempted.append((sid,name,before,match_ids,already))
+        report(f"가명 후보 {sid}: 검색 결과 {len(match_ids)}명, 오늘 등원 {already}")
+        if match_ids!=[sid] or search.get("similarName"): continue
         if any(e["eventType"]=="CHECK_IN" and e["occurredAt"].startswith(seoul_day()) for e in before): continue
         break
     else:
-        raise Failed("시험 명단에서 오늘 출석 전이고 단독 식별되는 가명 학생 없음")
+        require(attempted, "가명 시험 학생 미확인")
+        sid,name,before,match_ids,already=next((r for r in attempted if not r[4]),attempted[0])
+        text=name+" 3시에 왔어"
+        report("입력 · "+html.escape(text)+" · 가명 학생 "+str(sid))
+        _,reply=conversation(text)
+        require(book(bid,sid)["attendance"]==before,"승인 전 기록 변경")
+        raise Failed("동명이인 또는 기존 등원 기록으로 단일 학생 신규 승인 미실행")
     text=name+" 3시에 왔어"
     report("입력 · "+html.escape(text)+" · 시험 학생 "+str(sid))
     _,reply=conversation(text)
