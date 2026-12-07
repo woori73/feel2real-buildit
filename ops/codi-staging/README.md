@@ -96,3 +96,12 @@ CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 ### 시험 MCP 외부 수신
 
 Anthropic MCP 커넥터의 발신 IPv4 범위는 2026-12-07 확인 기준 `160.79.104.0/21`과 `153.61.208.0/20`이다. 변경 전 공식 Outbound 표를 다시 확인한다. HTTPS 리스너와 WAF에서 출발지 CIDR, 시험 호스트, 경로(`/mcp`, `/.well-known/oauth-*`)가 모두 맞는 요청만 기존 시험 대상 그룹에 전달한다. 서버에서 API를 호출하는 방향은 위 M1 drop-in을 따른다. [Anthropic IP 주소](https://platform.claude.com/docs/en/api/ip-addresses) · [MCP 커넥터](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector)
+
+### ⑤·⑥ 가명 학원 리허설
+
+기존 8083 MCP 시범 원장과 단일 학원 설정에서 `CODI_DEMO_CARDS=true`일 때만 두 카드를 켠다.
+카카오 공유에는 시험 도메인에 등록한 JavaScript 키를 `CODI_DEMO_KAKAO_JS_KEY`로 지정한다.
+시험 DB에서 `ops/codi-staging/demo-payment-fixture.sql`을 적용하면 해당 월의 가명 학생·예시 청구가 준비된다.
+코디에서 만든 영어 5문항을 게시 승인한 뒤 시연 학원 시험 목록에서 확인한다.
+결제 안내 카드를 열고 원장이 카톡 수신자를 고르면 학부모 역할 참가자가 1,200원 시험 결제를 완료한다.
+같은 달에 다시 준비 SQL을 실행해도 완료한 시험 납부 기록은 보존된다.

@@ -18,6 +18,9 @@ public interface EasyTuitionPaymentRepository extends JpaRepository<EasyTuitionP
   boolean existsByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(
       Long studentId, Long businessId, String targetMonth);
 
+  List<EasyTuitionPayment> findByBusiness_BusinessIdInAndTargetMonthAndMemo(
+      List<Long> businessIds, String month, String memo);
+
   /** 입금·결제 확인분을 더할 때 같은 수납을 동시에 고치지 않도록 행을 잠근다. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<EasyTuitionPayment> findLockedByPaymentId(Long paymentId);

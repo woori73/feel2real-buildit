@@ -25,6 +25,8 @@ import org.springframework.test.util.ReflectionTestUtils;
       "app.jwt.secure-cookie=false",
       "buildit.unified-assistant.allowed-origins=http://127.0.0.1:18179",
       "app.mcp.enabled=true",
+      "app.payment.enabled=true",
+      "app.payment.card-test=true",
       "app.mcp.allowed-scopes=coord:draft",
       "app.jwt.secret=12345678901234567890123456789012",
       "spring.datasource.url=${CODI_AGENT_TEST_URL}",
@@ -46,6 +48,64 @@ class CodiAgentAttendanceMySqlTest {
   @Autowired JdbcTemplate db;
   @MockitoBean AcademyAssistantAdapter academyCraft;
   @MockitoBean CodiMessages messages;
+
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition demo;
+  @Autowired tools.jackson.databind.ObjectMapper json;
+
+  @Test
+  void givenDemoOwner_whenReviewingFiveQuestionsAndFakeBill_thenOnlyOwnerCanPublishAndOpenShare() throws Exception {
+    assertThat(db.queryForObject("SELECT DATABASE()", String.class)).startsWith("codi_agent_");
+    var login = "demo" + UUID.randomUUID().toString().substring(0, 8);
+    var user = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","시연 원장",login,
+        login + "@example.test",null,"시연 학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    ReflectionTestUtils.setField(demo,"demoAcademy",academy);
+    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.Profile("시연 학원",null));
+    long business = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?",Long.class,academy);
+    db.update("INSERT INTO easy_students(name,memo) VALUES ('시연별',?)",login);
+    long student = db.queryForObject("SELECT student_id FROM easy_students WHERE memo=?",Long.class,login);
+    db.update("INSERT INTO easy_tuition_payments(student_id,business_id,target_month,billed_amount,memo) VALUES (?,?,?,?,?)",
+        student,business,java.time.YearMonth.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE).toString(),1200,"CODI_DEMO_ONLY");
+    String grant = UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','coord:draft',NOW()+INTERVAL 1 DAY)",
+        grant,owner.userId(),owner.credentialStamp());
+    var args = json.createObjectNode().put("title","시연 영어 5문항 " + login.substring(4,8));
+    String title = args.get("title").asText();
+    var questions = args.putArray("questions");
+    for(int n=1;n<=5;n++) {
+      var q = questions.addObject().put("prompt","시연 질문 "+n).put("answerKey","A")
+          .put("explanation","정답 A · 예시").put("points",2);
+      q.putArray("choices").add("one").add("two").add("three").add("four").add("five");
+    }
+    try(var turn = bridge.open(owner,academy,grant)) {
+      bridge.call(turn,"f2r_demo_exam_prepare",args);
+      bridge.call(turn,"f2r_demo_payment_prepare",json.createObjectNode());
+      assertThat(turn.decisions()).hasSize(2);
+      assertThat(db.queryForObject("SELECT COUNT(*) FROM tp_exams WHERE title=?",Integer.class,title)).isZero();
+      bridge.approve(owner,academy,grant,turn.decisions().getFirst());
+      assertThat(db.queryForList("SELECT q.prompt FROM tp_questions q JOIN tp_exams e ON e.exam_id=q.exam_id WHERE e.title=? AND e.status='PUBLISHED' ORDER BY q.order_no",String.class,title))
+          .containsExactly("시연 질문 1","시연 질문 2","시연 질문 3","시연 질문 4","시연 질문 5");
+      var receipt = json.valueToTree(bridge.approve(owner,academy,grant,turn.decisions().getLast()));
+      String url = receipt.path("url").asText();
+      var row = demo.share(owner,Long.parseLong(url.substring(url.lastIndexOf('/')+1)));
+      var screenshot = new ProcessBuilder("node", "e2e/unified-assistant/codi-demo-receipts.cjs");
+      screenshot.environment().put("CODI_TEST_SESSION", tokens.issue(owner.userId(),owner.loginId(),owner.role(),owner.credentialStamp()));
+      screenshot.environment().put("CODI_TEST_TITLE", title);
+      screenshot.environment().put("CODI_SHARE_PATH", java.net.URI.create(url).getPath());
+      var process = screenshot.redirectErrorStream(true).start();
+      if (!process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+      var output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      assertThat(process.exitValue()).as(output).isZero();
+      System.out.print(output);
+      assertThat(row.amount()).isEqualTo(1200);
+      assertThat(row.path()).startsWith("/pay/");
+      assertThat(db.queryForObject("SELECT paid_amount FROM easy_tuition_payments WHERE student_id=?",Long.class,student)).isZero();
+    }
+  }
 
   @Test
   void

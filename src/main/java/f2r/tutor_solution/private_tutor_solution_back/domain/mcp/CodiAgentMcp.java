@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class CodiAgentMcp {
   static final String PREFIX = "codi-turn.";
+  @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   private final McpOAuth oauth;
   private final McpGateway gateway;
   private final CodiAppAccess access;
@@ -122,8 +123,28 @@ public class CodiAgentMcp {
         .orElseThrow(() -> McpOAuth.error(403, "tool_not_granted"));
   }
 
+  List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
+    var available = new ArrayList<>(gateway.tools(identity));
+    for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT)) {
+      if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
+    }
+    return available;
+  }
+
+  private static boolean demoTool(String name) {
+    return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name);
+  }
+
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    if (demoTool(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || !demo.allowed(name, turn.academy, i))
+          throw McpOAuth.error(403, "tool_not_granted");
+        propose(turn, name, args, demo.preview(name, args));
+        return Map.of("status", "AWAITING_OWNER_BUTTON");
+      }
+    }
     var def = definition(i, name);
     var annotations = def.get("annotations");
     boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
@@ -207,6 +228,10 @@ public class CodiAgentMcp {
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
+    if (demoTool(decision.tool())) {
+      if (!demo.allowed(decision.tool(), academy, i)) throw McpOAuth.error(403, "tool_not_granted");
+      return Map.of("url", oauth.base() + demo.approve(decision.tool(), academy, decision.arguments()));
+    }
     definition(i, decision.tool());
     Object result = gateway.execute(i, decision.tool(), decision.arguments());
     return result == null ? Map.of() : gateway.redact(json.valueToTree(result));
