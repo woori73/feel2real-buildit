@@ -103,7 +103,7 @@ public class McpController {
           result = Map.of();
           break;
         case "tools/list":
-          result = Map.of("tools", gateway.tools(identity));
+          result = Map.of("tools", turn == null ? gateway.tools(identity) : codi.tools(turn, identity));
           break;
         case "resources/list":
           // The UI resource is discovered through the ledger tool's metadata.

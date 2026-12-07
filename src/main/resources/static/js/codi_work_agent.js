@@ -213,7 +213,7 @@
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        button(card, batch ? '모두 기록 승인' : ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        button(card, card.type === 'DEMO_EXAM' ? '5문항 게시' : card.type === 'DEMO_PAYMENT' ? '시험 결제 안내 만들기' : batch ? '모두 기록 승인' : ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
       } else {
         const receipt = document.createElement('p');
