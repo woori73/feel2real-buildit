@@ -33,6 +33,10 @@ class CodiWidgetToday {
   Today read(AuthenticatedPrincipal owner) {
     LocalDate today = LocalDate.now(KstTime.ZONE);
     Long business = access.allowedBusinesses(owner).stream().findFirst().map(b -> b.businessId()).orElse(null);
+    return forBusiness(business, today);
+  }
+
+  Today forBusiness(Long business, LocalDate today) {
     if (business == null) return new Today(today, List.of(EMPTY));
     int checkedIn = events.findByBusiness_BusinessIdAndOccurredOnAndSupersededFalseOrderByOccurredAtDesc(business, today).size();
     return new Today(today, lines(today, attendance.listClasses(business, false), records.pending(business).size(), checkedIn));
