@@ -18,6 +18,7 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
   static final int MAX_NORMALIZED_BYTES = 1024 * 1024;
   static final long MAX_PIXELS = 32_000_000;
   static final int MAX_PHOTOS = 20;
+  static final int MAX_PDF_PAGES = 8;
   record Photo(String role, byte[] jpeg) {}
 
   static CodiGradingPhotos read(ImageSanitizer sanitizer, List<MultipartFile> files) {
@@ -29,7 +30,19 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
     }
     List<Photo> photos = new ArrayList<>(present.size());
     int index = 1;
-    for (MultipartFile file : present) photos.add(photo(sanitizer, file, "사진 " + index++));
+    for (MultipartFile file : present) {
+      if (file.getSize() > MAX_BYTES) throw tooLarge("파일은 하나에 12MB까지 올릴 수 있습니다.");
+      try {
+        byte[] bytes = file.getBytes();
+        if (bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-') {
+          appendPdf(photos, bytes);
+        } else {
+          if (photos.size() >= MAX_PHOTOS) throw tooLarge("사진과 PDF 쪽을 합해 20장까지 올려 주세요.");
+          photos.add(photo(sanitizer, bytes, "사진 " + index));
+        }
+        index++;
+      } catch (IOException | IllegalArgumentException e) { throw invalid(); }
+    }
     try {
       MessageDigest hash = MessageDigest.getInstance("SHA-256");
       for (Photo photo : photos) {
@@ -42,13 +55,35 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
     }
   }
 
-  private static Photo photo(ImageSanitizer sanitizer, MultipartFile file, String role) {
-    if (file == null || file.isEmpty()) throw invalid();
-    if (file.getSize() > MAX_BYTES) {
-      throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "사진은 한 장에 12MB까지 올릴 수 있습니다.");
+  private static ResponseStatusException tooLarge(String text) {
+    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, text);
+  }
+
+  private static void appendPdf(List<Photo> photos, byte[] bytes) throws IOException {
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+      int count = pdf.getNumberOfPages();
+      if (pdf.isEncrypted() || count == 0) throw invalid();
+      if (count > MAX_PDF_PAGES || count + photos.size() > MAX_PHOTOS)
+        throw tooLarge("PDF는 파일당 8쪽, 전체 첨부는 20장까지 올려 주세요.");
+      var renderer = new org.apache.pdfbox.rendering.PDFRenderer(pdf);
+      renderer.setSubsamplingAllowed(true);
+      for (int i = 0; i < count; i++) {
+        var box = pdf.getPage(i).getCropBox();
+        float edge = Math.max(box.getWidth(), box.getHeight());
+        if (!Float.isFinite(edge) || box.getWidth() <= 0 || box.getHeight() <= 0) throw invalid();
+        var image = renderer.renderImage(i, Math.min(2f, ImageSanitizer.MAX_DIMENSION / edge),
+            org.apache.pdfbox.rendering.ImageType.RGB);
+        try (var out = new java.io.ByteArrayOutputStream()) {
+          javax.imageio.ImageIO.write(image, "jpeg", out);
+          if (out.size() > MAX_NORMALIZED_BYTES) throw tooLarge("PDF 쪽의 크기를 줄여 주세요.");
+          photos.add(new Photo("PDF " + (i + 1) + "쪽", out.toByteArray()));
+        } finally { image.flush(); }
+      }
     }
+  }
+
+  private static Photo photo(ImageSanitizer sanitizer, byte[] original, String role) {
     try {
-      byte[] original = file.getBytes();
       if (!supported(original)) throw invalid();
       var dimension = sanitizer.readDimension(original);
       if (dimension == null || dimension.pixels() > MAX_PIXELS) throw invalid();
@@ -69,6 +104,6 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
   }
 
   private static ResponseStatusException invalid() {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "채점할 사진(JPG·PNG·WebP)을 올려 주세요.");
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진(JPG·PNG·WebP) 또는 PDF를 올려 주세요.");
   }
 }

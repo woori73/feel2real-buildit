@@ -358,7 +358,7 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
-            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*").permitAll()
+            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*", "/parent-notices/read/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
             .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
             // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).

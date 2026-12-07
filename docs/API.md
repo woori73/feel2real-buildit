@@ -6044,3 +6044,16 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
+
+### 코디 대화와 공지 공유 (2026-12-07)
+
+업무·일반 대화는 10,000자, 모델 출력은 최대 4,096토큰이다. 서버 메모리는 최근 20문답과 앞선 대화의 짧은 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
+
+업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF, 파일당 최대 12MiB다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
+
+| 메서드와 경로 | 권한과 결과 |
+|---|---|
+| POST `/api/dashboard/parent-notices/{id}/share` | 로그인한 소유자가 공유 버튼으로 `{"confirmed":true}`를 보내면 30일 유효한 학부모용 `shareUrl`을 발급한다. |
+| POST `/api/dashboard/parent-notices/{id}/revoke` | 소유자가 해당 공지의 읽기 링크를 모두 폐기한다. 성공 204. |
+| GET `/parent-notices/read/{token}` | 로그인 없이 학원명·제목·본문만 표시한다. 만료·폐기·알 수 없는 토큰은 404. |
+

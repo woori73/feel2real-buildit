@@ -2228,3 +2228,6 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+### 학부모 공지 읽기 링크 (V1170)
+`parent_notice_drafts.body`는 VARCHAR(1000)이다. 별도 `parent_notice_links`는 명시적 공유마다 무작위 토큰의 SHA-256, 초안 FK, 공유 당시 학원명, UTC 만료시각을 저장한다. 초안 저장은 링크를 만들지 않는다. 링크 폐기는 해당 초안의 링크만 삭제하며 원본 공지는 보존한다.

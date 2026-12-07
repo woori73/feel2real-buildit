@@ -605,18 +605,48 @@ class CodiWorkAgentTest {
     verify(model,never()).workReply(anyList(),anyInt(),any());
     verify(notices,never()).saveForAcademy(any(),any(),any(),any());
   }
+  @Test void givenLongCopy_whenWithinOrOverLimit_then9000ReachesModelAnd10001Fails() {
+    // given
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(List.of(CodiAgentModel.Part.text("목록 답변")));
+    // when / then
+    assertThat(agent.send(owner, message(null, "가".repeat(9000))).message()).isEqualTo("목록 답변");
+    assertThatThrownBy(() -> agent.send(owner, message(null, "가".repeat(10001)))).hasMessageContaining("400");
+    verify(model, times(1)).workReply(anyList(), anyInt(), any());
+  }
+
+  @Test void given30MinuteOldCard_whenApproved_thenRejectEvenWithLiveConversation() {
+    // given
+    var answer = notice();
+    var id = answer.cards().getFirst().id();
+    var contexts = (Map<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(agent, "contexts");
+    var drafts = (Map<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(contexts.get(answer.conversationId()), "drafts");
+    org.springframework.test.util.ReflectionTestUtils.setField(drafts.get(id), "approveUntil", java.time.Instant.now().minusSeconds(1));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner, action(answer.conversationId(), "APPROVE", id, null))).hasMessageContaining("409");
+    verify(notices, never()).saveForAcademy(any(), any(), any(), any());
+  }
+
+  @Test void given25HoursIdle_whenContinuing_thenAskForNewConversation() {
+    // given
+    var answer = notice();
+    var contexts = (Map<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(agent, "contexts");
+    org.springframework.test.util.ReflectionTestUtils.setField(contexts.get(answer.conversationId()), "expires",
+        java.time.Instant.now().minus(java.time.Duration.ofHours(25)).plus(CodiLimits.MEMORY));
+    // when / then
+    assertThatThrownBy(() -> agent.send(owner, message(answer.conversationId(), "계속"))).hasMessageContaining("410", "새 대화");
+  }
   @Test void givenWorkHistory_whenNextTurn_thenBoundedCompleteGroupsAndCachePrefixBeforeCurrentInput() {
     // given
     when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("업무 설명")));
     UUID token = null;
     // when
-    for (int i=0;i<7;i++) token = agent.send(owner,message(token,"휴원 안내 "+i)).conversationId();
+    for (int i=0;i<22;i++) token = agent.send(owner,message(token,"휴원 안내 "+i)).conversationId();
     // then
     var histories = ArgumentCaptor.forClass(List.class); var prefix = ArgumentCaptor.forClass(Integer.class);
-    verify(model,times(7)).workReply(histories.capture(),prefix.capture(),isNull());
-    assertThat(histories.getValue()).hasSize(7); // 3 prior user/assistant groups + current user
-    assertThat(prefix.getValue()).isEqualTo(5);
-    assertThat(histories.getValue().toString()).doesNotContain("휴원 안내 0");
+    verify(model,times(22)).workReply(histories.capture(),prefix.capture(),isNull());
+    assertThat(histories.getValue()).hasSize(43); // summary pair, 20 complete pairs, current input
+    assertThat(prefix.getValue()).isEqualTo(41);
+    assertThat(histories.getValue().toString()).contains("앞선 대화의 참고 요약", "휴원 안내 0");
   }
   @Test void givenSameRequestIdDifferentContent_whenReplay_then409() {
     // given

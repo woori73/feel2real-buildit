@@ -24,6 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Slf4j
 public class ParentNoticeService {
+  public static final int BODY_LIMIT = 1000;
+
+  public static boolean advertising(String text) { return text.stripLeading().startsWith("(광고)"); }
   public enum Kind { NOTICE, PROMOTION }
   public enum Source { DASHBOARD, MCP }
 
@@ -142,8 +145,9 @@ public class ParentNoticeService {
     UUID requestId = requestId(request.requestId());
     if (request.kind() == null) throw bad("공지 또는 홍보 분류를 선택하세요.");
     String title = field(request.title(), 80, "제목");
-    String body = field(request.body(), 200, "보낼 문구");
-    if (request.kind() == Kind.PROMOTION && !body.startsWith("(광고)")) {
+    String body = field(request.body(), BODY_LIMIT, "보낼 문구");
+    if (request.kind() == Kind.NOTICE && (advertising(title) || advertising(body))) throw bad("광고는 홍보 분류로만 작성하세요.");
+    if (request.kind() == Kind.PROMOTION && !advertising(body)) {
       throw bad("홍보 문구는 (광고)로 시작해야 합니다.");
     }
     String token = principal.userId() + ":" + principal.role() + ":" + requestId;

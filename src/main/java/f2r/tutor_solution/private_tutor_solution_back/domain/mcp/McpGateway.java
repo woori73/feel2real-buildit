@@ -383,7 +383,7 @@ public class McpGateway {
             + " 원장이 직접 카카오톡을 열어 수신자를 골라 보냅니다. 재시도에는 동일한 요청 UUID를 사용하세요."
             + " 저장 뒤 결과의 shareUrl을 사용자에게 주면, 누르는 즉시 그 초안이 열리고 공유 버튼만 누르면 됩니다.",
         Map.of("requestId", string(), "kind", Map.of("type", "string", "enum", List.of("NOTICE", "PROMOTION")),
-            "title", string(), "body", Map.of("type", "string", "maxLength", 200)),
+            "title", string(), "body", Map.of("type", "string", "maxLength", ParentNoticeService.BODY_LIMIT)),
         List.of("requestId", "kind", "title", "body")));
     out.add(tool(LIST_PARENT_NOTICE_DRAFTS,
         "학부모 안내 초안 최근 10건(제목·공지/홍보·만든 곳·시각·shareUrl)을 봅니다. 보내기는 하지 않습니다 — shareUrl을 열어 사람이"

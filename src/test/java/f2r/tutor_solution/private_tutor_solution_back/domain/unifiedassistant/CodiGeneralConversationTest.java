@@ -49,11 +49,11 @@ class CodiGeneralConversationTest {
     verify(engine).reply(List.of(new PublicExchange(allowed, "답")), "계속", false);
   }
 
-  @Test void givenPublicConversation_whenContinuing_thenOnlyThreeRecentGeneralTurnsReachClaude() {
+  @Test void givenPublicConversation_whenContinuing_thenAllRecentGeneralTurnsReachClaude() {
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     UUID id = null;
     for (String question : List.of("하나","둘","셋","넷","다섯")) id = send(question, id);
-    verify(engine).reply(List.of(new PublicExchange("둘","답"), new PublicExchange("셋","답"),
+    verify(engine).reply(List.of(new PublicExchange("하나","답"),new PublicExchange("둘","답"), new PublicExchange("셋","답"),
         new PublicExchange("넷","답")), "다섯", true);
     verify(permissions,times(5)).actor(owner);
     verifyNoMoreInteractions(permissions);

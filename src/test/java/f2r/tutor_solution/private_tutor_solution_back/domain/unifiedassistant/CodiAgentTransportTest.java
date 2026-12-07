@@ -41,6 +41,7 @@ class CodiAgentTransportTest {
       // then: exactly three cache breakpoints, no contacts/roster/free history or web tool.
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
       assertThat(request.path("tools").size()).isEqualTo(13);
       var batch = request.path("tools").get(10);
       assertThat(batch.path("name").asText()).isEqualTo("f2r_attendance_mark_batch");

@@ -33,6 +33,15 @@ class CodiPhotoGradingTest {
   private final CodiGradingPhotos photos = new CodiGradingPhotos(
       List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
 
+  @Test void givenPhotoOnly_whenUploaded_thenOffersNextStepsWithoutRecordOrModelCall() {
+    // given / when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, "", null), photos);
+    // then
+    assertThat(answer.message()).contains("무엇을 할까요?");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(vision, records, students);
+  }
+
   @Test
   void givenDuplicateNames_whenOwnerSelectsThenApprovesAndRetries_thenOnlySelectedStudentIsSaved() {
     // given
@@ -47,7 +56,7 @@ class CodiPhotoGradingTest {
     when(records.confirm(eq(owner), any())).thenReturn(new DashboardGradingService.Receipt(123L, false));
 
     // when
-    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점", null);
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점해서 저장", null);
     var choice = agent.send(owner, request, photos).cards().getFirst();
     assertThat(choice.choices()).extracting(CodiWorkAgent.Choice::label)
         .allSatisfy(label -> assertThat(label).contains("김○수").doesNotContain("김민수"));

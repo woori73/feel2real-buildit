@@ -15,7 +15,7 @@ function fixture(overrides = {}) {
     start: options => { starts.push(options); return new Promise((resolve, reject) => { done = resolve; fail = reject; }); },
     stop: async () => { stops++; }, ...overrides
   };
-  const controller = createVoiceInput({ plugin, current: () => current,
+  const controller = createVoiceInput({ plugin, maxLength: 10000, current: () => current,
     readDraft: () => ({ value, start: value.length, end: value.length }),
     writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
     schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
@@ -151,9 +151,9 @@ test('given 한 문장 확정 후 when 2분 상한 then 뒤늦은 결과를 버�
   assert.deepEqual(f.writes, ['기존 메모 받은 문장']);
   assert.equal(f.controller.isRunning(), false);
 });
-test('given 첫 문장 확정 후 when 다음 문장이 2000자를 초과 then 앞 문장만 유지', async () => {
+test('given 첫 문장 확정 후 when 다음 문장이 10000자를 초과 then 앞 문장만 유지', async () => {
   const f = fixture(), { promise } = await started(f);
-  f.result(['첫 문장']); await tick(); f.result(['가'.repeat(2000)]); await promise;
+  f.result(['첫 문장']); await tick(); f.result(['가'.repeat(10000)]); await promise;
   assert.deepEqual(f.writes, ['기존 메모 첫 문장']);
   assert.equal(f.controller.isRunning(), false);
 });

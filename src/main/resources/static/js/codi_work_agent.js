@@ -38,7 +38,7 @@
     attachments.forEach((file, index) => {
       const item = document.createElement('li');
       const name = document.createElement('span'); name.className = 'codi-photo-name';
-      name.textContent = (index + 1) + '. ' + (file.name || '사진');
+      name.textContent = '첨부 ' + (index + 1);
       const remove = document.createElement('button');
       remove.type = 'button'; remove.className = 'codi-photo-remove';
       remove.setAttribute('aria-label', '사진 빼기'); remove.textContent = '✕';
@@ -68,7 +68,7 @@
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
     photoToggle.disabled = blocked;
     if (photoInput) photoInput.disabled = blocked;
-    $('codiWorkSend').disabled = blocked || !input.value.trim();
+    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
@@ -183,7 +183,7 @@
     log.scrollTop = log.scrollHeight;
   }
   async function send(message, action, retry, token = conversationId) {
-    if (!principal || restoring || pending || (!action && !retry && !message?.trim())) return;
+    if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
     if (window.codiChatPrivacy.hasMobileNumber(message)) {
       input.value = '';
@@ -205,7 +205,7 @@
       request.replyToCardId = prompt?.dataset.card || '';
     }
     pending = controller; failed = null; status.replaceChildren();
-    if (!retry && message) {
+    if (!retry && (message || submission.photos)) {
       bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);
       input.value = ''; stalePrompts();
     }
@@ -228,7 +228,7 @@
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
-            ? '사진과 함께 ‘민수 채점’처럼 보내 주세요.'
+            ? 'JPG·PNG·WebP 또는 PDF를 확인해 주세요.'
             : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status, denial?.code);
           pose('error'); return;
         }
@@ -321,7 +321,7 @@
     if (photoPanel.hidden) {
       photoPanel.hidden = false;
       photoToggle.setAttribute('aria-expanded', 'true');
-      input.placeholder = '예: 민수 채점';
+      input.placeholder = '사진이나 PDF를 먼저 보내도 돼요';
     } else if (!attachments.length) {
       resetPhotos();
     }

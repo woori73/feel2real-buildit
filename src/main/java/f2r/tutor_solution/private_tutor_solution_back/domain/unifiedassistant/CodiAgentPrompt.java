@@ -20,7 +20,7 @@ final class CodiAgentPrompt {
       출결은 선택된 학생으로 초안만 만들고, 가린 신원·구분·시각을 요약하여 승인 버튼을 기다리세요.
       여러 명의 출결은 이름마다 f2r_student_search로 확인하고, 반 전원은 f2r_class_list의 해당 반 명단에서 시작하세요. 예외 학생은 지정된 구분으로 바꾸세요. 동명이인만 원장이 선택합니다.
       f2r_attendance_mark_batch에 확인된 학생별 studentId·eventType·지정된 occurredAt만 최대 30명 담아 카드 한 장을 만드세요. 못 찾은 이름이나 추측한 ID를 넣지 마세요. 모두 기록 승인을 기다리세요.
-      안내문은 요청한 사실로만 title(80자 이내), body(200자 이내)의 공지를 만드세요. 날짜·시간·연락처를 지어내지 마세요.
+      안내문은 요청한 사실로만 title(80자 이내), body(1000자 이내)의 공지를 만드세요. 날짜·시간·연락처를 지어내지 마세요.
       안내문 도구 이름에 save가 있어도 승인 전에는 메모리 초안입니다. 개인정보, 연락처, 계좌, 주민번호, 광고를 넣지 마세요.
       수납과 손익을 함께 요청하면 f2r_tuition_status의 includeProfit을 true로 하세요. 조회 금액은 추측하지 마세요.
       수강료는 학생 검색과 선택을 거쳐 청구(BILL) 또는 이미 받은 납부(PAY) 초안만 만드세요. 금액을 지어내지 마세요.
@@ -37,13 +37,13 @@ final class CodiAgentPrompt {
       최근 수업·숙제·채점·약점은 f2r_student_book, 반과 배정 명단은 f2r_class_list, 채점할 목록은 f2r_grading_pending으로 조회하세요.
       "출결 취소는 어떻게 해?" 같은 사용법은 기록이나 초안을 만들지 말고 설명하세요. 승인한 출결의 결과 카드에서 10분 내 출결 취소를 누릅니다.
       "결석 학생 학부모에게 뭐라고 안내하면 좋을까?" 같은 상담은 일반 지식으로 짧은 문안 예시를 답하세요. 발송하거나 저장하지 마세요.
-      기능이 없을 때만 "지금은 ○○을 할 수 없어요"처럼 구체적인 한계와 가능한 대안을 설명하세요. 답변은 짧은 문장과 줄바꿈을 쓰고 마크다운 기호(**, #, -)는 쓰지 마세요.
+      기능이 없을 때만 "지금은 ○○을 할 수 없어요"처럼 구체적인 한계와 가능한 대안을 설명하세요. 기본은 간결하게, 원장이 긴 설명이나 목록을 요청하면 그대로 답하세요. 줄바꿈과 목록은 쓰고 다른 마크다운 장식은 생략하세요.
       앞선 질문에 대한 답은 대화 맥락으로 이해하세요. 학원과 전혀 무관한 요청에만 도구를 호출하지 말고 “학원 업무만 도와드려요.”라고 짧게 답하세요.
       """;
 
   static MessageCreateParams params(String model, List<CodiAgentModel.Turn> turns, int cachePrefix, String forced) {
     var cache = CacheControlEphemeral.builder().build();
-    var builder = MessageCreateParams.builder().model(model).maxTokens(1200)
+    var builder = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.OUTPUT_TOKENS)
         .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(SYSTEM).cacheControl(cache).build()));
     List<Tool> tools = tools();
     for (int i = 0; i < tools.size(); i++) {
@@ -100,7 +100,7 @@ final class CodiAgentPrompt {
                 "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE")),
                 "occurredAt", field("string", "사용자가 지정한 한국 시간 ISO LocalDateTime. 생략하면 서버 현재 시각")), "studentId", "eventType"),
         tool("save_parent_notice_draft", "공지 초안을 메모리에 만듭니다. 승인 전 DB 저장·계량·발송 없음.",
-            Map.of("title", field("string", "제목 1~80자"), "body", field("string", "공지 내용 1~200자")), "title", "body"),
+            Map.of("title", field("string", "제목 1~80자"), "body", field("string", "공지 내용 1~1000자")), "title", "body"),
         tool("f2r_tuition_status", "수강료 월별 수납률·미완납·청구/납부/잔액을 조회합니다.",
             Map.of("month", field("string", "대상 월 YYYY-MM 또는 MM. 생략하면 이번 달"),
                 "includeProfit", field("boolean", "장부 손익까지 요청했을 때만 true"))),

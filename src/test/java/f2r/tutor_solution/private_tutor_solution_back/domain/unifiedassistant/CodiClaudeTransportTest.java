@@ -57,6 +57,7 @@ class CodiClaudeTransportTest {
       var service = new ClaudeCodiChatEngine(client, "claude-haiku-5-5", "claude-sonnet-4-6");
       var reply = service.reply(List.of(new CodiChatEngine.PublicExchange("수업 방법","짝 활동")),"예시를 알려줘",true);
       JsonNode request = requestBody.get();
+      assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.path("messages").size()).isEqualTo(3);
       assertThat(request.path("messages").get(0).path("content").asText()).isEqualTo("수업 방법");

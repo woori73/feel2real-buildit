@@ -2,7 +2,8 @@
   'use strict';
 
   const api = '/api/dashboard/parent-notices';
-  const homepage = 'https://feel2real.co.kr/';
+  let selectedDraft = null;
+  let sharing = false;
   const sdkUrl = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';
   const sdkIntegrity = 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';
   const $ = id => document.getElementById(id);
@@ -26,20 +27,21 @@
   }
 
   function readyToShare() {
-    return Boolean($('pnBody').value.trim()) && currentMessage().length <= 200
+    return !sharing && Boolean($('pnBody').value.trim()) && currentMessage().length <= 1000
       && ($('pnKind').value !== 'PROMOTION' || $('pnConsent').checked);
   }
 
   function renderPreview() {
     const body = $('pnBody').value.trim();
     const message = body ? currentMessage() : '';
-    $('pnLength').textContent = message.length + ' / 200';
+    $('pnLength').textContent = message.length + ' / 1000';
     $('pnPreview').textContent = message || '작성한 안내문이 여기에 나타납니다.';
     $('pnPromoConfirm').hidden = $('pnKind').value !== 'PROMOTION';
     $('pnCopyBody').disabled = !readyToShare();
     $('pnKakao').disabled = !readyToShare() || shareState !== 'ready';
     $('pnNative').disabled = !readyToShare();
-    $('pnSave').disabled = saving || message.length > 200;
+    $('pnRevoke').disabled = !selectedDraft || sharing;
+    $('pnSave').disabled = saving || message.length > 1000;
   }
 
   function setupKakao(key) {
@@ -133,6 +135,7 @@
         $('pnTitle').value = draft.title;
         $('pnBody').value = draft.body;
         $('pnConsent').checked = false;
+        selectedDraft = draft;
         savedRequest = null;
         renderPreview();
         $('pnBody').focus();
@@ -150,8 +153,8 @@
     const data = {
       kind: $('pnKind').value, title: $('pnTitle').value.trim(), body: currentMessage()
     };
-    if (!data.title || !$('pnBody').value.trim() || data.body.length > 200) {
-      report('제목과 200자 이내 문구를 입력하세요.');
+    if (!data.title || !$('pnBody').value.trim() || data.body.length > 1000) {
+      report('제목과 1000자 이내 문구를 입력하세요.');
       return;
     }
     const signature = JSON.stringify(data);
@@ -166,6 +169,7 @@
         body: JSON.stringify({ ...data, requestId: savedRequest.requestId })
       });
       if (!response.ok) throw new Error('초안을 저장하지 못했습니다.');
+      selectedDraft = await response.json();
       try {
         await getDrafts();
         report('초안을 저장했습니다.');
@@ -202,7 +206,7 @@
     const prompt = [
       '다음 학원 안내를 학부모 카카오톡용으로 작성해 주세요.',
       '분류는 ' + kind + '입니다. 주어진 날짜, 대상, 장소만 사용하고 부족한 사실은 확인 질문을 해 주세요.',
-      '학생 실명이나 연락처는 요청하거나 넣지 마세요. 제목 80자, 본문 200자 이내로 작성하세요.',
+      '학생 실명이나 연락처는 요청하거나 넣지 마세요. 제목 80자, 본문 1000자 이내로 작성하세요.',
       ...(kind === 'PROMOTION' ? ['본문은 (광고)로 시작하고, 안내 사항에서 제공한 발신 학원과 수신거부 방법을 포함하세요.'] : []),
       '내가 저장을 요청하면 연결된 F2R MCP의 save_parent_notice_draft를 호출해 주세요.',
       'requestId는 새 UUID를 쓰고, 재시도에는 같은 UUID를 사용하세요. 제목, 분류, 본문만 저장하세요.',
@@ -211,29 +215,65 @@
     void copy(prompt, 'AI 요청문을 복사했습니다. 연결된 ChatGPT 또는 Claude에 붙여넣으세요.');
   }
 
-  function shareKakao() {
-    if (!readyToShare() || shareState !== 'ready') return;
+  function kakaoSummary(message) {
+    const chars = Array.from(message);
+    return chars.length <= 200 ? message : chars.slice(0, 199).join('') + '…';
+  }
+
+  async function issueLink() {
+    const data = { kind: $('pnKind').value, title: $('pnTitle').value.trim(), body: currentMessage() };
+    if (!data.title) throw new Error('공유할 공지 제목을 입력해 주세요.');
+    if (!selectedDraft || Object.keys(data).some(key => selectedDraft[key] !== data[key])) {
+      const signature = JSON.stringify(data);
+      if (signature !== savedRequest?.signature) savedRequest = {signature, requestId: crypto.randomUUID()};
+      const saved = await fetchAuth(api, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...data, requestId: savedRequest.requestId})});
+      if (!saved.ok) throw new Error('공유할 문구를 저장하지 못했습니다.');
+      selectedDraft = await saved.json();
+    }
+    const response = await fetchAuth(api + '/' + selectedDraft.id + '/share', {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({confirmed: true})});
+    if (!response.ok) throw new Error('학생 이름·연락처와 학원 연결을 확인해 주세요.');
+    const {shareUrl} = await response.json();
+    return {url: new URL(shareUrl, location.origin).href, summary: kakaoSummary(data.body)};
+  }
+
+  async function revoke() {
+    if (!selectedDraft || sharing) return;
     try {
+      const response = await fetchAuth(api + '/' + selectedDraft.id + '/revoke', {method: 'POST'});
+      if (!response.ok) throw new Error();
+      report('이 공지의 공유 링크를 모두 끊었습니다.');
+    } catch (_) { report('공유 링크를 끊지 못했습니다. 다시 시도해 주세요.'); }
+  }
+
+  async function shareKakao() {
+    if (!readyToShare() || shareState !== 'ready') return;
+    sharing = true; renderPreview();
+    try {
+      const {url, summary} = await issueLink();
       window.Kakao.Share.sendDefault({
         objectType: 'text',
-        text: currentMessage(),
-        link: { mobileWebUrl: homepage, webUrl: homepage },
-        buttonTitle: '학원 홈페이지'
+        text: summary,
+        link: { mobileWebUrl: url, webUrl: url },
+        buttonTitle: '공지 전문 보기'
       });
       $('pnShareStatus').textContent = '카카오톡 화면에서 보낼 학부모를 선택하고 공유를 완료하세요.';
-    } catch (_) {
-      $('pnShareStatus').textContent = '카카오톡을 열지 못했습니다. 휴대전화 공유 또는 문구 복사를 이용하세요.';
-    }
+    } catch (error) {
+      $('pnShareStatus').textContent = error.message || '공유를 완료하지 못했습니다.';
+    } finally { sharing = false; renderPreview(); }
   }
 
   async function shareNative() {
     if (!readyToShare()) return;
+    sharing = true; renderPreview();
     try {
-      await navigator.share({ text: currentMessage() });
+      const {url, summary} = await issueLink();
+      await navigator.share({text: summary, url});
       $('pnShareStatus').textContent = '수신자와 전송 결과를 카카오톡에서 확인하세요.';
     } catch (error) {
       if (error.name !== 'AbortError') $('pnShareStatus').textContent = '공유를 열지 못했습니다. 문구를 복사해 주세요.';
-    }
+    } finally { sharing = false; renderPreview(); }
   }
 
   function init() {
@@ -242,6 +282,7 @@
       if (id && /^[0-9a-f-]{36}$/.test(id)) focusDraftId = id;
     }
     $('pnForm').addEventListener('submit', saveDraft);
+    $('pnRevoke').addEventListener('click', revoke);
     $('pnReload').addEventListener('click', () => getDrafts().catch(error => report(error.message)));
     $('pnKind').addEventListener('change', () => { $('pnConsent').checked = false; renderPreview(); });
     $('pnBody').addEventListener('input', () => { $('pnConsent').checked = false; renderPreview(); });
