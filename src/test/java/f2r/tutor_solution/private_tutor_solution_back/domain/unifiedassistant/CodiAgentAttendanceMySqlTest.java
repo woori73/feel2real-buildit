@@ -82,9 +82,10 @@ class CodiAgentAttendanceMySqlTest {
     assertThatThrownBy(()->memories.reveal(other,card)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     assertThat(memories.settings(other).cards()).isEmpty();
     // A fresh conversation has no messages, so this fact can come only from the approved memory.
-    when(messages.answer(anyList(),anyString(),isNull(),any(),any())).thenAnswer(call -> {
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any(),anyString())).thenAnswer(call -> {
       assertThat((List<?>)call.getArgument(0)).isEmpty();
-      assertThat((String)call.getArgument(1)).contains("전화 상담을 선호해요.");
+      assertThat((String)call.getArgument(1)).isEqualTo("시연별 어머님 상담 준비해 줘");
+      assertThat((String)call.getArgument(5)).contains("전화 상담을 선호해요.");
       return new CodiMessages.Reply("시연별 어머님께는 전화 상담을 제안하세요.","mock");
     });
     var answer=pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,"시연별 어머님 상담 준비해 줘",null),null);

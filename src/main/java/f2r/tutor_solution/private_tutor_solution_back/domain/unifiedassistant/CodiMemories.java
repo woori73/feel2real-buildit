@@ -340,6 +340,7 @@ public class CodiMemories {
     var allowed = new EnumMap<Category, Choice>(Category.class);
     var result = new ArrayList<Map<String, String>>();
     var privateValues = new ArrayList<String>();
+    var privateCandidates = new EnumMap<Category, List<CodiPersonMemory>>(Category.class);
     boolean recentStudentAdded = false;
     for (var c : cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy)) {
       if (!allowed.computeIfAbsent(c.category, t -> choice(p.userId(), academy, t)).enabled())
@@ -352,9 +353,22 @@ public class CodiMemories {
       if (c.category == Category.CONTACT && !(query.contains("연락처") || query.contains("전화번호")))
         continue;
       if (c.category == Category.ACCOUNT && !query.contains("계좌")) continue;
-      String value = display(c, true).note();
-      if (c.category.privateValue()) privateValues.add(value);
-      result.add(Map.of("대상", c.subject, "항목", c.category.name(), "내용", value));
+      if (c.category.privateValue()) {
+        if (query.matches(".*(알려|보여|조회|확인|찾아|몇번|뭐|무엇|어떻게되|[?？]).*"))
+          privateCandidates.computeIfAbsent(c.category, k -> new ArrayList<>()).add(c);
+        continue;
+      }
+      result.add(Map.of("대상", c.subject, "항목", c.category.name(), "내용", display(c, true).note()));
+    }
+    for (var matches : privateCandidates.values()) {
+      if (matches.size() != 1) {
+        result.add(Map.of("확인 필요", "번호 후보가 여럿입니다. 코디 기억 설정에서 대상 카드를 골라 주세요."));
+        continue;
+      }
+      var match = matches.getFirst();
+      String value = display(match, true).note();
+      privateValues.add(value);
+      result.add(Map.of("대상", match.subject, "항목", match.category.name(), "내용", value));
     }
     if (result.isEmpty()) return new Recall(question, List.of());
     return new Recall(

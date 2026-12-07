@@ -28,6 +28,25 @@ class CodiMemoriesTest {
   }
 
   @Test
+  void givenOverlappingContactNames_whenAskingForOneNumber_thenNoAmbiguousValueIsDecrypted() {
+    var permission = new CodiMemoryChoice();
+    permission.id = 1L;
+    permission.enabled = true;
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L, 12L, CONTACT))
+        .thenReturn(Optional.of(permission));
+    var a = new CodiPersonMemory();
+    a.category = CONTACT;
+    a.subject = "시연별 어머님";
+    var b = new CodiPersonMemory();
+    b.category = CONTACT;
+    b.subject = "별 어머님";
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L))
+        .thenReturn(List.of(a, b));
+    assertThat(memories.context(owner, "시연별 어머님 연락처 알려 줘", true).prompt()).contains("번호 후보가 여럿");
+    verifyNoInteractions(cipher);
+  }
+
+  @Test
   void givenNewOwner_whenOpeningSettings_thenPersonalAndLearningDefaultOnButNumbersDefaultOff() {
     var states = memories.settings(owner).choices();
     assertThat(states.get(OWNER).enabled()).isTrue();

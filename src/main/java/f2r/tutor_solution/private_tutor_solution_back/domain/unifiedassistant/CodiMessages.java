@@ -58,6 +58,10 @@ class CodiMessages implements AutoCloseable {
 
   MessageCreateParams request(
       List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn) {
+    return request(history,question,photos,turn,question);
+  }
+
+  MessageCreateParams request(List<Exchange> history,String question,CodiGradingPhotos photos,CodiAgentMcp.Turn turn,String userContent) {
     boolean advanced =
         photos != null
             || ClaudeCodiChatEngine.longTask(question)
@@ -97,7 +101,7 @@ class CodiMessages implements AutoCloseable {
         blocks.add(imageBlock(p.bytes(), p.mediaType().asString(), blocks.size() + 1 == photos.items().size()));
       }
     String context =
-        "현재 한국 시각 " + ZonedDateTime.now(clock.withZone(KstTime.ZONE)) + "\n" + question;
+        "현재 한국 시각 " + ZonedDateTime.now(clock.withZone(KstTime.ZONE)) + "\n" + userContent;
     blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(context).build()));
     return b.addUserMessageOfBetaContentBlockParams(blocks).build();
   }
@@ -134,18 +138,23 @@ class CodiMessages implements AutoCloseable {
 
   Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       java.util.function.Consumer<String> preview) {
+    return answer(history,question,photos,turn,preview,question);
+  }
+
+  Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
+      java.util.function.Consumer<String> preview, String userContent) {
     if (client == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
     try {
       boolean listNotices = turn != null && f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiPublicNoticeTable.requested(question);
-      var reply = withinContext(history, question, photos, turn, false, listNotices ? ignored -> {} : preview);
+      var reply = withinContext(history, question, photos, turn, false, listNotices ? ignored -> {} : preview,userContent);
       String table = listNotices ? turn.noticeTable() : null;
       return table == null ? reply : new Reply(table, reply.model(), reply.usage());
     } catch (ModelFailure failure) {
       if (turn == null || !retryableMcpFailure(failure.code)) throw failure;
       // Expire the first request's bearer before retrying. The second request cannot call academy tools.
       turn.close();
-      var reply = withinContext(history, question, photos, null, true, preview);
+      var reply = withinContext(history, question, photos, null, true, preview,userContent);
       return new Reply(withOutageNotice(reply.text()), reply.model(), reply.usage());
     }
   }
@@ -159,9 +168,9 @@ class CodiMessages implements AutoCloseable {
   }
 
   private Reply withinContext(List<Exchange> history, String question, CodiGradingPhotos photos,
-      CodiAgentMcp.Turn turn, boolean offline, java.util.function.Consumer<String> preview) {
+      CodiAgentMcp.Turn turn, boolean offline, java.util.function.Consumer<String> preview,String userContent) {
     while (true) {
-      var params = request(history, question, photos, turn);
+      var params = request(history, question, photos, turn,userContent);
       if (offline) params = params.toBuilder().systemOfBetaTextBlockParams(List.of(
           BetaTextBlockParam.builder().text(SYSTEM + "\n현재 학원 도구를 사용할 수 없습니다. 조회하거나 기록했다고 말하지 말고 일반 질문에는 바로 답하세요.")
               .cacheControl(BetaCacheControlEphemeral.builder().build()).build())).build();

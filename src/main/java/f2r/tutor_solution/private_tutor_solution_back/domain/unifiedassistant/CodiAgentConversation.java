@@ -235,13 +235,12 @@ class CodiAgentConversation {
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
-      if (reply == null)
-        reply =
-            messages.answer(
-                modelHistory(history),
-                recall.prompt(),
-                photos,
-                active, preview);
+      if (reply == null) {
+        var exchanges=modelHistory(history);
+        reply = question.equals(recall.prompt())
+            ? messages.answer(exchanges,question,photos,active,preview)
+            : messages.answer(exchanges,question,photos,active,preview,recall.prompt());
+      }
       var answer = reply;
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
