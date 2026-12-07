@@ -46,4 +46,54 @@ class CodiMessagesTest {
     assertThat(request.tools().orElseThrow()).hasSize(1);
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
+
+  @Test
+  void givenAPhoto_whenTheOfficialMcpConnectorStreams_thenTheAnswerContainsOnlyVisibleText()
+      throws Exception {
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var sent = new java.util.concurrent.atomic.AtomicReference<String>();
+    var beta = new java.util.concurrent.atomic.AtomicReference<String>();
+    server.createContext(
+        "/v1/messages",
+        exchange -> {
+          sent.set(
+              new String(
+                  exchange.getRequestBody().readAllBytes(),
+                  java.nio.charset.StandardCharsets.UTF_8));
+          beta.set(exchange.getRequestHeaders().getFirst("anthropic-beta"));
+          CodiAgentTransportTest.sendStream(exchange, false);
+        });
+    server.start();
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic-turn-only");
+    try (var transport =
+        new CodiMessages(
+            com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                .apiKey("synthetic")
+                .build(),
+            "quick",
+            "deep",
+            clock)) {
+      var reply =
+          transport.answer(
+              List.of(),
+              "채점",
+              new CodiGradingPhotos(
+                  List.of(new CodiGradingPhotos.Photo("사진", new byte[] {1})), "sample"),
+              turn);
+      assertThat(reply.text()).isEqualTo("최종 결과");
+      assertThat(beta.get()).contains("mcp-client-2025-11-20");
+      var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
+      assertThat(body.path("stream").asBoolean()).isTrue();
+      assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
+      assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())
+          .isEqualTo("synthetic-turn-only");
+      assertThat(body.path("tools").get(0).path("mcp_server_name").asText()).isEqualTo("f2r");
+    } finally {
+      server.stop(0);
+    }
+  }
 }

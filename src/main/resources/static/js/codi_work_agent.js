@@ -168,7 +168,7 @@
     }
   }
   function render(answer, replay = false) {
-    if (!replay) stalePrompts(answer.conversationId);
+    if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
     if (answer.model) {
       const label = document.createElement('small');
@@ -242,7 +242,7 @@
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
       bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
-      input.value = ''; stalePrompts();
+      input.value = ''; if (!agentEngine) stalePrompts();
     }
     pose('work'); controls();
     const timer = setTimeout(() => controller.abort(), 240000);
@@ -279,6 +279,9 @@
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
       if (submission.photos && (!agentEngine || request.message)) resetPhotos();
+      if(agentEngine && request.action) {
+        for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
+      }
       conversationId = answer.conversationId; render(answer);
       pose('result');
     } catch (error) {

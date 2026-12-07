@@ -26,6 +26,7 @@ class CodiMessages implements AutoCloseable {
   private final String quick, deep;
   private final InstantSource clock;
 
+  @org.springframework.beans.factory.annotation.Autowired
   CodiMessages(
       @Value("${anthropic.enabled:false}") boolean global,
       @Value("${buildit.codi-chat.dedicated:false}") boolean dedicated,
@@ -33,10 +34,17 @@ class CodiMessages implements AutoCloseable {
       @Value("${buildit.codi-chat.model:claude-haiku-5-5}") String quick,
       @Value("${buildit.codi-chat.grading-model:claude-sonnet-5-5}") String deep,
       InstantSource clock) {
-    this.client =
+    this(
         dedicated
             ? ClaudeCodiChatEngine.dedicatedClient(keyFile)
-            : global ? AnthropicOkHttpClient.fromEnv() : null;
+            : global ? AnthropicOkHttpClient.fromEnv() : null,
+        quick,
+        deep,
+        clock);
+  }
+
+  CodiMessages(AnthropicClient client, String quick, String deep, InstantSource clock) {
+    this.client = client;
     this.quick = quick;
     this.deep = deep;
     this.clock = clock;
@@ -99,20 +107,30 @@ class CodiMessages implements AutoCloseable {
     var params = request(history, question, photos, turn);
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
-    var accumulator = BetaMessageAccumulator.create();
-    try (var stream = messages.createStreaming(params)) {
-      stream.stream().forEachOrdered(accumulator::accumulate);
-      var response = accumulator.message();
-      if (response.stopReason().filter(BetaStopReason.END_TURN::equals).isEmpty())
-        throw new IllegalStateException();
-      String text =
-          response.content().stream()
-              .flatMap(b -> b.text().stream())
-              .map(BetaTextBlock::text)
-              .collect(java.util.stream.Collectors.joining("\n"));
-      if (text.isBlank() && (turn == null || turn.decisions().isEmpty()))
-        throw new IllegalStateException();
-      return new Reply(text.isBlank() ? "승인할 내용을 확인해 주세요." : text, response.model().asString());
+    var text = new StringBuilder();
+    long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
+    try {
+      do {
+        var accumulator = BetaMessageAccumulator.create();
+        try (var stream = messages.createStreaming(params)) {
+          stream.stream().forEachOrdered(accumulator::accumulate);
+        }
+        var response = accumulator.message();
+        for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
+        var stop = response.stopReason().orElseThrow();
+        if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
+          if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
+            throw new IllegalStateException();
+          return new Reply(
+              text.isEmpty() ? "승인할 내용을 확인해 주세요." : text.toString(), response.model().asString());
+        }
+        if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))
+          throw new IllegalStateException();
+        var next = params.toBuilder().addMessage(response.toParam());
+        if (stop.equals(BetaStopReason.MAX_TOKENS)) next.addUserMessage("앞 답변이 끊긴 곳부터 이어 주세요.");
+        params = next.build();
+      } while (System.nanoTime() < deadline);
+      throw new IllegalStateException();
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "코디 답변을 완료하지 못했습니다.");
     }

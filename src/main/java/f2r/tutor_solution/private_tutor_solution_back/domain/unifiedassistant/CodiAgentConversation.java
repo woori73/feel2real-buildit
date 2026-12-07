@@ -107,11 +107,11 @@ class CodiAgentConversation {
   public Answer send(
       AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos) {
     if (body == null || body.requestId() == null) throw invalid();
-    String input = Objects.toString(body.message(), "").strip();
+    String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (input.length() > CodiLimits.INPUT
         || body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = McpRedaction.text(input);
+    input = McpRedaction.text(input.strip());
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
     var claim =

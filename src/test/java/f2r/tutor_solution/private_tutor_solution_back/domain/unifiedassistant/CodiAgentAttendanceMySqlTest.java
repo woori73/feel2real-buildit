@@ -16,7 +16,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(
     properties = {
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
       "spring.flyway.locations=classpath:db/migration"
     })
 @EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = ".+")
-@Transactional
 class CodiAgentAttendanceMySqlTest {
   @Autowired CodiAgentConversation pilot;
   @Autowired CodiAppAccess access;
@@ -66,9 +64,14 @@ class CodiAgentAttendanceMySqlTest {
             bid,
             new EasyAttendanceService.ClassForm(
                 "시험반", null, null, List.of(), null, null, null, null));
-    db.update(
-        "INSERT INTO easy_students(student_id,name,school,grade,status,created_at,updated_at)"
-            + " VALUES (46,'준호','시험학교',2,'ENROLLED',NOW(),NOW())");
+    if (db.queryForObject("SELECT COUNT(*) FROM easy_students WHERE student_id=46", Integer.class)
+        == 0)
+      db.update(
+          "INSERT INTO easy_students(student_id,name,school,grade,status,created_at,updated_at)"
+              + " VALUES (46,'준호','코디 통합시험 전용',2,'ENROLLED',NOW(),NOW())");
+    assertThat(
+            db.queryForObject("SELECT school FROM easy_students WHERE student_id=46", String.class))
+        .isEqualTo("코디 통합시험 전용");
     attendance.assign(bid, clazz.classId(), 46L);
     var grant = UUID.randomUUID().toString();
     db.update(
@@ -84,12 +87,14 @@ class CodiAgentAttendanceMySqlTest {
         academy,
         grant);
 
+    long start = System.nanoTime();
     var draft =
         pilot.send(
             owner,
             academy,
             new CodiWorkAgent.Request(UUID.randomUUID(), null, "준호 3시에 왔어", null),
             null);
+    long draftMs = (System.nanoTime() - start) / 1_000_000;
     assertThat(draft.message()).isEqualTo("준호 15:00 등원 초안입니다.");
     assertThat(draft.cards()).hasSize(1);
     assertThat(count(bid)).isZero();
@@ -100,7 +105,11 @@ class CodiAgentAttendanceMySqlTest {
             draft.conversationId(),
             null,
             new CodiWorkAgent.Action("APPROVE", id, null));
+    long approving = System.nanoTime();
     pilot.send(owner, academy, button, null);
+    System.out.printf(
+        "Synthetic attendance timings: draftMs=%d, approveMs=%d%n",
+        draftMs, (System.nanoTime() - approving) / 1_000_000);
     pilot.send(owner, academy, button, null);
     assertThat(count(bid)).isOne();
     assertThat(

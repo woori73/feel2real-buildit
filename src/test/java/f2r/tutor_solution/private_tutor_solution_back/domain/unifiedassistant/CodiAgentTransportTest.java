@@ -198,7 +198,7 @@ class CodiAgentTransportTest {
     assertThat(ClaudeCodiChatEngine.longTask("계획서로 정리해서 써줘")).isTrue();
   }
 
-  private static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading) throws java.io.IOException {
+  static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading) throws java.io.IOException {
     var mapper = new ObjectMapper();
     var events = new StringBuilder();
     java.util.function.BiConsumer<String,String> emit = (name,data) ->

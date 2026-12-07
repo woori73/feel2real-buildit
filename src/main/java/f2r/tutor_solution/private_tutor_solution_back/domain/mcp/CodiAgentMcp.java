@@ -119,10 +119,31 @@ public class CodiAgentMcp {
             turn,
             "f2r_confirm",
             json.valueToTree(Map.of("jobId", job, "planHash", hash)),
-            String.valueOf(plan.get("summary")));
+            draftSummary(plan.get("summary")));
       }
       return result;
     }
+  }
+
+  private String draftSummary(Object summary) {
+    var fields = json.valueToTree(summary);
+    if (fields.hasNonNull("student") && fields.hasNonNull("occurredAt")) {
+      String label =
+          switch (fields.path("eventType").asText()) {
+            case "CHECK_IN" -> "등원";
+            case "CHECK_OUT" -> "하원";
+            case "ABSENT" -> "결석";
+            case "LATE" -> "지각";
+            case "EARLY_LEAVE" -> "조퇴";
+            default -> "출결";
+          };
+      return fields.get("student").asText()
+          + " · "
+          + fields.get("occurredAt").asText().replace('T', ' ')
+          + " · "
+          + label;
+    }
+    return fields.hasNonNull("title") ? fields.get("title").asText() : String.valueOf(summary);
   }
 
   private void propose(Turn turn, String tool, JsonNode args, String summary) {
