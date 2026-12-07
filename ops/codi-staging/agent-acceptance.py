@@ -156,6 +156,14 @@ def conversation(text):
             "says_no_notices": bool(re.search(r"공고.{0,30}(?:없|0건)",message)),
             "per_item": all(str(i)+"번" in message or str(i)+"." in message or "| "+str(i) in message for i in range(1,5)),
         }
+        if CASE == "정부지원":
+            lines = [line for line in message.splitlines() if "|" in line]
+            headers = ["사업명","대상","마감","지원","확인","링크"]
+            flags["columns"] = any(all(word in line for word in headers) for line in lines)
+            titles = ["스마트기기 대여", "온라인 홍보 교육", "교육자료 인쇄 지원"]
+            rows = [next((i for i,line in enumerate(lines) if title in line), -1) for title in titles]
+            flags["deadline_order"] = all(i >= 0 for i in rows) and rows == sorted(set(rows))
+            flags["linked_examples"] = sum(any(title in line and "https://www.bizinfo.go.kr" in line for line in lines) for title in titles)
         print("OBS ANSWER", CASE, f"{elapsed:.3f}", json.dumps(flags, separators=(",",":")), flush=True)
         require(message,"응답 본문 없음")
         return req["requestId"],response
@@ -418,7 +426,7 @@ def observation(start, end):
     counts = Counter()
     for line in rows.splitlines():
         message = json.loads(line).get("MESSAGE","")
-        match = re.search(r"\b(MCP_RESULT (?:government items=-?[0-9]+|grading images=[0-9]+|error tool=[a-zA-Z_0-9]+)|MCP_AUTH (?:outbound present=(?:true|false) resource=https://codi-staging\.feel2real\.co\.kr/mcp|legacy=access_db credential=(?:turn|other) reason=invalid_token|accepted credential=(?:turn|access) scopes=[a-z0-9_:,.-]*|denied layer=(?:filter|controller) credential=(?:turn|access|missing) code=[a-z_]+)|PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
+        match = re.search(r"\b(PHOTO_STRUCTURE result=(?:array|string|other) text=[0-9]+ image=[0-9]+ other=[0-9]+ error=(?:true|false)|POST400 method=[a-z/]+ reason=[a-z_]+(?: version=[0-9a-z-]+)?|MCP_RESULT (?:government items=-?[0-9]+|grading images=[0-9]+|error tool=[a-zA-Z_0-9]+)|MCP_AUTH (?:outbound present=(?:true|false) resource=https://codi-staging\.feel2real\.co\.kr/mcp|legacy=access_db credential=(?:turn|other) reason=invalid_token|accepted credential=(?:turn|access) scopes=[a-z0-9_:,.-]*|denied layer=(?:filter|controller) credential=(?:turn|access|missing) code=[a-z_]+)|PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
         if match: counts[match[1]] += 1
     return counts
 
