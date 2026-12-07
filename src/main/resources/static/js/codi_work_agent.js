@@ -113,6 +113,7 @@
     input.placeholder = '예: 민수 결석했어';
   }
   function controls() {
+    input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
     photoToggle.disabled = false;
