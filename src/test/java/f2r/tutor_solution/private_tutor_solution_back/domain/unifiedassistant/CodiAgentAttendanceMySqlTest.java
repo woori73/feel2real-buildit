@@ -35,6 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = ".+")
 class CodiAgentAttendanceMySqlTest {
   @Autowired CodiAgentConversation pilot;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp bridge;
   @Autowired CodiAppAccess access;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider tokens;
   @Autowired CodiFirstSetup setup;
@@ -94,6 +95,17 @@ class CodiAgentAttendanceMySqlTest {
         academy,
         grant);
 
+    // A real HTTP request must pass both the transport filter and the JSON-RPC controller.
+    try (var turn = bridge.open(owner, academy, grant)) {
+      var http = java.net.http.HttpClient.newHttpClient();
+      var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:18179/mcp"))
+          .header("Authorization", "Bearer " + turn.bearer()).header("Content-Type", "application/json")
+          .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
+              "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")).build();
+      var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+      assertThat(reply.statusCode()).isEqualTo(200);
+      assertThat(reply.body()).contains("protocolVersion");
+    }
     browser(owner, academy, "draft");
     assertThat(count(bid)).isZero();
     // A fresh browser reopens the stored card, approves once, and retries the same request.

@@ -29,8 +29,9 @@ public class McpController {
     McpOAuth.Identity identity;
     try {
       String bearer = http.getHeader("Authorization");
-      turn = codi == null ? null : codi.lookup(bearer);
-      identity = turn == null ? oauth.authenticate(bearer) : codi.identity(turn);
+      var caller = McpRequestIdentity.resolve(oauth, codi, bearer, "controller");
+      turn = caller.turn();
+      identity = caller.identity();
       rate.check("user:" + identity.principal().userId(), 60);
     } catch (org.springframework.web.server.ResponseStatusException e) {
       oauth.audit(null, "authentication", null, "DENY", 0);

@@ -46,6 +46,32 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenLiveTurn_whenTransportAuthenticates_thenPreserveGrantScopesAndRejectAfterClose() {
+    var scopes = Set.of("coord:draft", "parent-notice:draft");
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, scopes));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var turn = bridge.open(owner, 12L, "grant");
+    String header = "Bearer " + turn.bearer();
+    try (turn) {
+      var caller = McpRequestIdentity.resolve(oauth, bridge, header, "filter");
+      assertThat(caller.turn()).isSameAs(turn);
+      assertThat(caller.identity().scopes()).isEqualTo(scopes);
+    }
+    assertThatThrownBy(() -> McpRequestIdentity.resolve(oauth, bridge, header, "controller"))
+        .hasMessageContaining("401");
+    verify(oauth, never()).authenticate(anyString());
+  }
+
+  @Test
+  void givenOrdinaryAccessToken_whenTransportAuthenticates_thenUseExistingOAuthValidator() {
+    var granted = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.authenticate("Bearer opaque")).thenReturn(granted);
+    var caller = McpRequestIdentity.resolve(oauth, bridge, "Bearer opaque", "filter");
+    assertThat(caller.identity()).isSameAs(granted);
+    assertThat(caller.turn()).isNull();
+  }
+
+  @Test
   void givenGrantOfAnotherOwner_whenOpeningTurn_thenNoToolsAreAvailable() {
     when(oauth.refreshTicketIdentity("other"))
         .thenReturn(
