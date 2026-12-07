@@ -179,6 +179,10 @@ jobs:
           test "$status" = Success
   acceptance:
     if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'acceptance'
+    env:
+      PILOT_ACCOUNT: '425805163960'
+      PILOT_BUCKET: f2r-deploy-425805163960
+      PILOT_INSTANCE: i-0414de33d2803c723
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
@@ -190,6 +194,15 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
+      - name: Resolve the staging target in the deployment account
+        shell: bash
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          test "$account" = "$PILOT_ACCOUNT"
+          read -r owner instance state < <(aws ec2 describe-instances --instance-ids "$PILOT_INSTANCE" --query 'Reservations[0].[OwnerId,Instances[0].InstanceId,Instances[0].State.Name]' --output text)
+          test "$owner" = "$account" && test "$instance" = "$PILOT_INSTANCE" && test "$state" = running || exit 1
+          printf 'codi-staging · AWS %s · EC2 %s · %s · S3 %s\n' "$account" "$instance" "$AWS_REGION" "$PILOT_BUCKET" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload one encrypted staging credential
         id: upload
         shell: bash
@@ -204,7 +217,7 @@ jobs:
           printf '%s' "$CODI_PILOT_PASSWORD" > "$file"
           unset CODI_PILOT_PASSWORD
           key="codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
-          if ! aws s3api put-object --bucket feel2real-buildit-deploy --key "$key" --body "$file" --server-side-encryption AES256 --query VersionId --output text >"$RUNNER_TEMP/pilot-version" 2>"$RUNNER_TEMP/pilot-upload-error"; then
+          if ! aws s3api put-object --bucket "$PILOT_BUCKET" --key "$key" --body "$file" --server-side-encryption AES256 --query VersionId --output text >"$RUNNER_TEMP/pilot-version" 2>"$RUNNER_TEMP/pilot-upload-error"; then
             cat "$RUNNER_TEMP/pilot-upload-error" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -214,8 +227,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          instance=i-0414de33d2803c723
-          key="s3://feel2real-buildit-deploy/codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
+          instance="$PILOT_INSTANCE"
+          key="s3://$PILOT_BUCKET/codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
           cat > "$RUNNER_TEMP/receive.sh" <<'RECEIVE'
           set -eu
           umask 077
@@ -242,12 +255,12 @@ jobs:
         run: |
           set -euo pipefail
           key="codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
-          object="s3://feel2real-buildit-deploy/$key"
+          object="s3://$PILOT_BUCKET/$key"
           cleanup() {
             aws s3 rm "$object" --only-show-errors || return 1
             version=$(cat "$RUNNER_TEMP/pilot-version")
             if test -n "$version" && test "$version" != None; then
-              aws s3api delete-object --bucket feel2real-buildit-deploy --key "$key" --version-id "$version" >/dev/null || return 1
+              aws s3api delete-object --bucket "$PILOT_BUCKET" --key "$key" --version-id "$version" >/dev/null || return 1
             fi
           }
           if ! cleanup 2>"$RUNNER_TEMP/pilot-cleanup-error"; then
@@ -260,7 +273,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          instance=i-0414de33d2803c723
+          instance="$PILOT_INSTANCE"
           python3 - <<'MAKE' >"$RUNNER_TEMP/acceptance.json"
           from pathlib import Path
           import json
@@ -277,5 +290,11 @@ jobs:
             case $status in Success|Failed|TimedOut|Cancelled) break ;; esac
             sleep 5
           done
-          aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text >> "$GITHUB_STEP_SUMMARY"
+          output="$RUNNER_TEMP/codi-acceptance-results.md"
+          aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text > "$output"
+          cat "$output" >> "$GITHUB_STEP_SUMMARY"
+          stop=$(cat /proc/sys/kernel/random/uuid)
+          printf '::stop-commands::%s\n' "$stop"
+          cat "$output"
+          printf '\n::%s::\n' "$stop"
           test "$status" = Success
