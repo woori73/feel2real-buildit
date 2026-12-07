@@ -146,7 +146,7 @@ class CoordinatorMySqlTest {
     Long first = student("에이전트동명이인"), second = student("에이전트동명이인");
     var model = org.mockito.Mockito.mock(CodiAgentModel.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null, null, null);
+    var agent = new CodiWorkAgent(notices,dashboard,model,budget, null, null, null, null, null);
     var firstResponse = dashboard.search(ADMIN,new DashboardAttendanceService.Search(null,"에이전트동명이인"));
     // Local ADMIN sees multiple businesses: the agent must first require an explicit business choice.
     org.mockito.Mockito.when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))

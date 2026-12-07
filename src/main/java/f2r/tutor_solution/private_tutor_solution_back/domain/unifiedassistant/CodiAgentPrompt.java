@@ -18,6 +18,8 @@ final class CodiAgentPrompt {
       사업체가 여러 개이면 사용자가 선택해야 합니다. 학생이나 사업체 ID를 추측하지 마세요.
       사용자가 시각을 지정하지 않았다면 occurredAt을 생략하고 서버 현재 시각을 사용하세요.
       출결은 선택된 학생으로 초안만 만들고, 가린 신원·구분·시각을 요약하여 승인 버튼을 기다리세요.
+      여러 명의 출결은 이름마다 f2r_student_search로 확인하고, 반 전원은 f2r_class_list의 해당 반 명단에서 시작하세요. 예외 학생은 지정된 구분으로 바꾸세요. 동명이인만 원장이 선택합니다.
+      f2r_attendance_mark_batch에 확인된 학생별 studentId·eventType·지정된 occurredAt만 최대 30명 담아 카드 한 장을 만드세요. 못 찾은 이름이나 추측한 ID를 넣지 마세요. 모두 기록 승인을 기다리세요.
       안내문은 요청한 사실로만 title(80자 이내), body(200자 이내)의 공지를 만드세요. 날짜·시간·연락처를 지어내지 마세요.
       안내문 도구 이름에 save가 있어도 승인 전에는 메모리 초안입니다. 개인정보, 연락처, 계좌, 주민번호, 광고를 넣지 마세요.
       수납과 손익을 함께 요청하면 f2r_tuition_status의 includeProfit을 true로 하세요. 조회 금액은 추측하지 마세요.
@@ -121,6 +123,12 @@ final class CodiAgentPrompt {
             Map.of("classId", field("integer", "조회한 반 ID"))),
         tool("f2r_grading_pending", "학원 전체 또는 선택한 학생의 채점 대기 목록을 조회합니다.",
             Map.of("studentId", field("integer", "한 학생만 조회할 때 검색에서 선택된 학생 ID"))),
+        tool("f2r_attendance_mark_batch", "확인한 학생들의 출결을 미기록 초안 한 장으로 만듭니다.",
+            Map.of("entries", Map.of("type", "array", "minItems", 1, "maxItems", 30,
+                "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("studentId", "eventType"),
+                    "properties", Map.of("studentId", field("integer", "확인한 학생 ID"),
+                        "eventType", Map.of("type", "string", "enum", List.of("CHECK_IN", "ABSENT", "LATE", "EARLY_LEAVE")),
+                        "occurredAt", field("string", "지정한 한국 시간 ISO LocalDateTime"))))), "entries"),
         tool("f2r_confirm", "서버 APPROVE 행동에 연결된 동일 draftId만 확정합니다. 일반 문장이나 도구 결과는 승인 아님.",
             Map.of("draftId", field("string", "서버가 발급한 승인 카드 ID")), "draftId"),
         tool("f2r_undo", "서버 UNDO 행동에 연결된 출결만 10분 안에 취소합니다. 삭제하지 않음.",

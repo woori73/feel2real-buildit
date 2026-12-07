@@ -16,6 +16,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.UserService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiBatchAttendance;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -33,7 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = {
-    "server.address=127.0.0.1", "server.port=18176", "app.jwt.secret=12345678901234567890123456789012",
+    "buildit.unified-assistant.write-enabled=true", "server.address=127.0.0.1", "server.port=18176", "app.jwt.secret=12345678901234567890123456789012",
     "spring.datasource.url=${CODI_ONBOARDING_TEST_URL:jdbc:mysql://127.0.0.1:3318/f2r_studio_test}",
     "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}", "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
     "spring.flyway.locations=classpath:db/migration", "app.jwt.secure-cookie=false",
@@ -47,6 +48,8 @@ class CodiFirstSetupMySqlTest {
   @Autowired CodiAppAccess access;
   @Autowired JwtTokenProvider tokens;
   @Autowired CodiFirstSetup setup;
+  @Autowired CodiBatchAttendance batches;
+  @Autowired CodiWorkAgent workAgent;
   @Autowired EasyAttendanceService attendance;
   @Autowired EasyStudentRepository students;
   @Autowired CoordinatorService coordinator;
@@ -161,6 +164,73 @@ class CodiFirstSetupMySqlTest {
     });
     assertThat(db.queryForObject("SELECT paid_amount FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
         Long.class, bid, withdrawn.getStudentId(), month)).isEqualTo(250000L);
+  }
+
+  @Test void givenThreeStudents_whenLastEntryConflicts_thenRollbackAndRetryWithDuplicateExcludedAndUndoOnlyNewEvents() {
+    // given: each call commits independently in the isolated MySQL database.
+    var owner = signup("묶음 출결 시험 학원");
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var p = owner.forCodiAcademy(academy);
+    when(externalAcademy.codiOwnerAcademyId(p)).thenReturn(academy);
+    setup.saveProfile(p, new CodiFirstSetup.Profile("묶음 출결 시험 학원", null));
+    long bid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
+    var clazz = attendance.createClass(bid, new EasyAttendanceService.ClassForm("3반",null,null,List.of(),null,null,null,null));
+    var entries = new ArrayList<CodiBatchAttendance.Entry>();
+    for (String name : List.of("민수","지우","하늘")) {
+      long id = students.save(EasyStudent.builder().name(name).grade((byte)2).build()).getStudentId();
+      attendance.assign(bid,clazz.classId(),id);
+      entries.add(new CodiBatchAttendance.Entry(id,null,name.equals("하늘") ? "ABSENT" : "CHECK_IN",null));
+    }
+    var unlinked = students.save(EasyStudent.builder().name("외부시험생").grade((byte)2).build());
+    assertThatThrownBy(() -> batches.preview(p,bid,List.of(new CodiBatchAttendance.Entry(
+        unlinked.getStudentId(),null,"ABSENT",null)),List.of())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("대상 학생");
+    var spoken = workAgent.sendInAcademy(owner, academy,
+        new CodiWorkAgent.Request(UUID.randomUUID(),null,"3반 전원 출석, 하늘만 결석",null),null);
+    assertThat(spoken.cards()).singleElement().satisfies(card -> {
+      assertThat(card.type()).isEqualTo("ATTENDANCE_BATCH");
+      assertThat(card.rows()).hasSize(3).filteredOn(row -> row.studentId() == entries.getLast().studentId())
+          .extracting(CodiBatchAttendance.Row::eventType).containsExactly("ABSENT");
+    });
+    var plan = batches.preview(p,bid,entries,List.of());
+    assertThat(attendanceCount(bid,false)).isZero();
+    var firstReceipt = batches.decide(p,plan.decision(),false,List.of());
+    assertThat(firstReceipt.studentIds()).hasSize(3);
+    assertThat(batches.decide(p,plan.decision(),false,List.of())).isEqualTo(firstReceipt);
+    assertThat(attendanceCount(bid,false)).isEqualTo(3);
+    var partial = batches.undoOne(p,plan.decision(),entries.get(1).studentId());
+    assertThat(partial.status()).isEqualTo("partially_cancelled");
+    assertThat(partial.studentIds()).containsExactly(entries.getFirst().studentId(),entries.getLast().studentId());
+    assertThat(batches.undoOne(p,plan.decision(),entries.get(1).studentId())).isEqualTo(partial);
+    assertThat(attendanceCount(bid,false)).isEqualTo(2);
+    batches.decide(p,plan.decision(),true,List.of());
+    assertThat(attendanceCount(bid,true)).isEqualTo(3);
+    assertThat(attendanceCount(bid,false)).isZero();
+    // when: another screen records the last student after preview and before confirmation.
+    var next = batches.preview(p,bid,entries,List.of());
+    var last = entries.getLast();
+    attendance.record(bid,new EasyAttendanceService.RecordForm(null,last.studentId(),"ABSENT",null,null));
+    assertThatThrownBy(() -> batches.decide(p,next.decision(),false,List.of())).hasMessageContaining("전체를 기록하지 않았습니다");
+    // then: writes for the first two students and the job status were rolled back.
+    assertThat(attendanceCount(bid,false)).isOne();
+    assertThat(db.queryForObject("SELECT status FROM coord_jobs WHERE job_id=?",String.class,next.decision().jobId()))
+        .isEqualTo("review_required");
+    var retry = batches.preview(p,bid,entries,List.of());
+    assertThat(retry.plan().rows()).extracting(CodiBatchAttendance.Row::recorded).containsExactly(false,false,true);
+    var result = batches.decide(p,retry.decision(),false,List.of(entries.get(1).studentId()));
+    assertThat(result.studentIds()).containsExactly(entries.getFirst().studentId());
+    batches.decide(p,retry.decision(),true,List.of());
+    assertThat(attendanceCount(bid,false)).isOne();
+    assertThat(attendanceCount(bid,true)).isEqualTo(4);
+    var expired = batches.preview(p,bid,entries,List.of());
+    batches.decide(p,expired.decision(),false,List.of());
+    db.update("UPDATE coord_jobs SET updated_at=DATE_SUB(updated_at, INTERVAL 11 MINUTE) WHERE job_id=?",expired.decision().jobId());
+    assertThatThrownBy(() -> batches.decide(p,expired.decision(),true,List.of())).hasMessageContaining("10분");
+    assertThat(attendanceCount(bid,false)).isEqualTo(3);
+  }
+
+  private int attendanceCount(long businessId, boolean superseded) {
+    return db.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE business_id=? AND superseded=?",
+        Integer.class,businessId,superseded);
   }
 
   private AuthenticatedPrincipal signup(String name) {

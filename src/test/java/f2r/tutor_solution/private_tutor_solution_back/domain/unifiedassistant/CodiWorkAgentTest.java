@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +22,114 @@ class CodiWorkAgentTest {
   AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
   DashboardLedgerService ledger = mock(DashboardLedgerService.class);
   CodiWorkReads reads = mock(CodiWorkReads.class);
-  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger, reads);
+  CodiBatchAttendance batches = mock(CodiBatchAttendance.class);
+  CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger, reads, batches);
+  private CodiBatchAttendance.Preview preview(List<CodiBatchAttendance.Entry> entries, List<String> missing) {
+    var rows = entries.stream().map(e -> new CodiBatchAttendance.Row(e.studentId(), "가○", 2,
+        e.eventType(), "2026-12-06T09:00", false)).toList();
+    return new CodiBatchAttendance.Preview(new DashboardAttendanceService.Decision("job", "hash"),
+        new CodiBatchAttendance.Plan(rows, missing));
+  }
+  private void batchPreview() {
+    when(batches.preview(any(), eq(8L), anyList(), anyList())).thenAnswer(call ->
+        preview(call.getArgument(2), call.getArgument(3)));
+  }
+
+  @Test void givenAmbiguousAndUnmatchedNames_whenSelectingOnlyAmbiguousStudent_thenCombinedDraftKeepsOtherMatches() {
+    // given
+    batchPreview();
+    when(attendance.search(any(), any())).thenAnswer(call -> {
+      var req = (DashboardAttendanceService.Search) call.getArgument(1);
+      var matches = switch (req.query()) {
+        case "민수" -> List.of(student(11, "민○", 1));
+        case "지우" -> List.of(student(12, "지○", 2), student(13, "지○", 3));
+        default -> List.of();
+      };
+      return Map.of("businessId", 8L, "matches", matches);
+    });
+    // when
+    var choice = agent.sendInAcademy(owner, 3, message(null, "민수, 지우 출석하고 하늘은 결석"), null);
+    assertThat(choice.cards()).singleElement().satisfies(c -> assertThat(c.choices()).hasSize(2));
+    verifyNoInteractions(batches);
+    var card = choice.cards().getFirst();
+    var answer = agent.sendInAcademy(owner, 3, action(choice.conversationId(), "SELECT_STUDENT",
+        card.id(), card.choices().getLast().id()), null);
+    // then
+    assertThat(answer.cards()).singleElement().satisfies(c -> {
+      assertThat(c.summary()).contains("찾지 못함: 하○");
+      assertThat(c.rows()).extracting(CodiBatchAttendance.Row::studentId).containsExactly(11L, 13L);
+    });
+    verify(attendance).search(any(), eq(new DashboardAttendanceService.Search(8L,"지우")));
+    verify(attendance).search(any(), eq(new DashboardAttendanceService.Search(null,"민수")));
+    verifyNoInteractions(model);
+  }
+
+  @Test void givenWholeClassWithException_whenRequested_thenOnlyRosterMembersAndSpecifiedTypes() {
+    // given
+    batchPreview();
+    when(ledger.businesses(any(),eq(3L))).thenReturn(List.of(new EasyBusinessResponse(8L,"B","학원")));
+    when(reads.classRoster(any(),eq(8L),eq("3반"))).thenReturn(List.of(
+        new CoordStudentIdentity.Candidate(11L,"민○",2,List.of(),"s11"),
+        new CoordStudentIdentity.Candidate(12L,"지○",2,List.of(),"s12"),
+        new CoordStudentIdentity.Candidate(13L,"하○",2,List.of(),"s13")));
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",
+        List.of(student(13,"하○",2),student(99,"하○",3))));
+    // when
+    var answer = agent.sendInAcademy(owner,3,message(null,"3반 전원 출석, 하늘만 결석"),null);
+    // then
+    assertThat(answer.cards()).singleElement().satisfies(c -> assertThat(c.rows())
+        .extracting(CodiBatchAttendance.Row::eventType).containsExactly("CHECK_IN","CHECK_IN","ABSENT"));
+    verifyNoInteractions(model);
+  }
+
+  @Test void givenModelSearchesTwoStudents_whenItCallsBatchTool_thenOnlyVerifiedIdsCanEnterOneDraft() {
+    // given
+    batchPreview();
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(1,"민○",1))),
+        Map.of("businessId",8L,"matches",List.of(student(2,"지○",1))));
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(
+        call("f2r_student_search",Map.of("query","민수")), call("f2r_student_search",Map.of("query","지우")),
+        call("f2r_attendance_mark_batch",Map.of("entries", List.of(Map.of("studentId",1,"eventType","LATE"),
+            Map.of("studentId",2,"eventType","EARLY_LEAVE","occurredAt","2026-12-06T15:00")))));
+    // when
+    var result = agent.sendInAcademy(owner,3,message(null,"민수는 늦었고 지우는 세 시에 일찍 갔어"),null);
+    // then
+    assertThat(result.cards()).singleElement().satisfies(card -> assertThat(card.rows())
+        .extracting(CodiBatchAttendance.Row::eventType).containsExactly("LATE","EARLY_LEAVE"));
+    verify(batches).preview(any(),eq(8L),eq(List.of(new CodiBatchAttendance.Entry(1,"signed-1","LATE",null),
+        new CodiBatchAttendance.Entry(2,"signed-2","EARLY_LEAVE","2026-12-06T15:00"))),eq(List.of()));
+    verify(batches,never()).decide(any(),any(),anyBoolean(),anyList());
+  }
+
+  @Test void given31Names_whenRequested_thenExplainLimitBeforeSearching() {
+    var answer = agent.sendInAcademy(owner,3,message(null,String.join(", ", Collections.nCopies(31,"가명"))+" 출석"),null);
+    assertThat(answer.message()).contains("30명");
+    verifyNoInteractions(model, attendance, batches);
+  }
+
+  @Test void givenThreeNames_whenUserApprovesAndUndoes_thenOneCardAndOneCallPerDecision() {
+    // given
+    batchPreview();
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(1,"민○",1))),
+        Map.of("businessId",8L,"matches",List.of(student(2,"지○",1))), Map.of("businessId",8L,"matches",List.of(student(3,"하○",2))));
+    when(batches.decide(any(),any(),eq(false),anyList())).thenReturn(new CodiBatchAttendance.Receipt("completed",List.of(1L,2L,3L)));
+    when(batches.decide(any(),any(),eq(true),anyList())).thenReturn(new CodiBatchAttendance.Receipt("cancelled",List.of(1L,2L,3L)));
+    // when
+    var draft = agent.sendInAcademy(owner,3,message(null,"민수 그리고 지우, 하늘 출석"),null);
+    var token = draft.conversationId();
+    assertThat(draft.cards()).singleElement().satisfies(c -> assertThat(c.rows()).hasSize(3));
+    var id = draft.cards().getFirst().id();
+    agent.sendInAcademy(owner,3,message(token,"네"),null);
+    verify(batches,never()).decide(any(),any(),anyBoolean(),anyList());
+    var confirmed = agent.sendInAcademy(owner,3,action(token,"APPROVE",id,null),null);
+    var undo = agent.sendInAcademy(owner,3,action(token,"UNDO",id,null),null);
+    // then
+    assertThat(confirmed.message()).contains("3명 기록");
+    assertThat(undo.cards()).singleElement().satisfies(c -> assertThat(c.status()).isEqualTo("cancelled"));
+    verify(batches).decide(any(),any(),eq(false),eq(List.of()));
+    verify(batches).decide(any(),any(),eq(true),eq(List.of()));
+  }
+
   @BeforeEach void givenOwnerAndModelBudget() {
     when(notices.ownerAcademyId(any())).thenReturn(3L);
     when(budget.tryAcquire(any())).thenReturn(true);

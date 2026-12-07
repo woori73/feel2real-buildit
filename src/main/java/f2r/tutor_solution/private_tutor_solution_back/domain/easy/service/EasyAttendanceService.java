@@ -338,6 +338,13 @@ public class EasyAttendanceService {
         .findFirst().map(EasyAttendanceService::eventView);
   }
 
+  /** Single and batch approvals serialize on the same student. A locking read sees the latest committed event. */
+  public boolean alreadyRecordedForApproval(Long businessId, Long studentId, String eventType, LocalDate day) {
+    studentRepository.findLockedByStudentId(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
+    return eventRepository.findFirstByBusiness_BusinessIdAndStudent_StudentIdAndOccurredOnAndEventTypeAndSupersededFalse(
+        businessId, studentId, day, type(eventType)).isPresent();
+  }
+
   public record SplitRequest(Long firstId, Long secondId) {}
   public record SplitResult(List<LocalDate> dates, int firstAdded, int secondAdded) {}
 

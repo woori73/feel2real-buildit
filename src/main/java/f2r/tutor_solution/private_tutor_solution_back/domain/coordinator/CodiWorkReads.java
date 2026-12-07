@@ -64,11 +64,25 @@ public class CodiWorkReads {
         Long classId = args.containsKey("classId") ? positiveId(args.get("classId")) : null;
         var list = classes.classes(business, classId, false);
         if (classId == null) rows(data, list, "classes", names, 100, "classId", "name", "memberCount");
-        else rows(data, list, "members", names, 100, "displayName", "grade", "assignedOn");
+        else rows(data, list, "members", names, 100, "studentId", "displayName", "grade", "assignedOn");
       }
       default -> throw new IllegalArgumentException("지원하지 않는 조회입니다.");
     }
     return new Result(data, null);
+  }
+
+  /** Resolve the same class-list members used by the read tool to current, scoped student references. */
+  public List<CoordStudentIdentity.Candidate> classRoster(AuthenticatedPrincipal owner, long business, String className) {
+    if (owner.codiAcademyId() == null) throw new AccessDeniedException("학원 연결을 확인해 주세요.");
+    access.requireAllowedBusiness(owner, business);
+    List<?> available = (List<?>) classes.classes(business, null, false).get("classes");
+    var matches = available.stream().map(Map.class::cast).filter(row -> className.equals(row.get("name"))).toList();
+    if (matches.size() != 1) throw new IllegalArgumentException("반 이름을 확인해 주세요. 아직 기록하지 않았습니다.");
+    long classId = positiveId(matches.getFirst().get("classId"));
+    List<?> members = (List<?>) classes.classes(business, classId, false).get("members");
+    if (members.size() > CodiBatchAttendance.LIMIT) throw new IllegalArgumentException("한 번에 30명까지 출결을 요청해 주세요.");
+    return members.stream().map(row -> identities.requireLinkedStudent(business,
+        positiveId(((Map<?, ?>) row).get("studentId")))).toList();
   }
 
   private static long positiveId(Object value) {

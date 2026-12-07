@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiBatchAttendance;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
@@ -24,7 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 /** Bounded, work-only tool loop. Human capabilities live on the server, never in model-provided arguments. */
 @Service
 public class CodiWorkAgent {
-  public record Action(String type, String cardId, String choiceId) {}
+  public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
+    public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
+  }
   public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
     // Spring MVC can format request bodies for diagnostics before the privacy check runs.
     @Override public String toString() { return "CodiWorkAgent.Request"; }
@@ -33,7 +36,12 @@ public class CodiWorkAgent {
     }
   }
   public record Choice(String id, String label) {}
-  public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {}
+  public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
+      List<CodiBatchAttendance.Row> rows) {
+    Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {
+      this(id, type, summary, choices, status, undoable, List.of());
+    }
+  }
   public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
   public record RestoredTurn(String question, String reply, List<Card> cards) {}
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
@@ -60,12 +68,14 @@ public class CodiWorkAgent {
   private final CodiGradingVision.Model vision;
   private final DashboardLedgerService ledger;
   private final CodiWorkReads reads;
+  private final CodiBatchAttendance batches;
   private final Map<Context, PendingGrading> pendingPhotos = new LinkedHashMap<>();
   private final Map<UUID, Context> contexts = new LinkedHashMap<>();
 
   public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
       CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision,
-      DashboardLedgerService ledger, CodiWorkReads reads) {
+      DashboardLedgerService ledger, CodiWorkReads reads, CodiBatchAttendance batches) {
+    this.batches = batches;
     this.notices = notices; this.attendance = attendance; this.model = model; this.budget = budget;
     this.grading = grading;
     this.vision = vision;
@@ -79,6 +89,10 @@ public class CodiWorkAgent {
     final Map<UUID, Cached> responses = new LinkedHashMap<>();
     final Map<String, Draft> drafts = new LinkedHashMap<>();
     ChoiceGate choice;
+    BatchProgress batch;
+    final Map<Long, Student> verified = new LinkedHashMap<>();
+    final Set<Long> rosterIds = new LinkedHashSet<>();
+    final List<String> missing = new ArrayList<>();
     Student selected;
     Long business;
     String businessLabel;
@@ -86,6 +100,13 @@ public class CodiWorkAgent {
     AssistantCommandParser.AttendanceCommand attendanceCommand;
     boolean gradingChoice;
     Context(Scope scope) { this.scope = scope; }
+  }
+  private static final class BatchProgress {
+    final SpokenAttendanceBatch command;
+    final Map<Long, CodiBatchAttendance.Entry> entries = new LinkedHashMap<>();
+    Set<Long> roster;
+    int index;
+    BatchProgress(SpokenAttendanceBatch command) { this.command = command; }
   }
   private record PendingGrading(CodiGradingPhotos photos, String query, String examCode, UUID requestId, Instant expires) {}
 
@@ -97,6 +118,7 @@ public class CodiWorkAgent {
     final ParentNoticeService.Request notice;
     final DashboardGradingService.Plan gradingPlan;
     final DashboardLedgerService.Plan ledgerPlan;
+    List<CodiBatchAttendance.Row> rows = List.of();
     Answer receipt;
     Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
       this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
@@ -222,6 +244,11 @@ public class CodiWorkAgent {
         }
         action = new Action(gate.type(), gate.id(), gate.choices().getFirst().id());
       } else if (reply != null && context.pending != null) {
+        var pending = context.drafts.get(context.pending);
+        if (reply == ShortReply.YES && CodiBatchAttendance.KIND.equals(pending.kind)) {
+          var card = new Card(pending.id, pending.kind, pending.summary, List.of(), "review_required", false, pending.rows);
+          return remember(context, request, new Answer(token, "카드에서 모두 기록 승인을 눌러 주세요.", List.of(card), null));
+        }
         action = new Action(reply == ShortReply.YES ? "APPROVE" : "DISCARD", context.pending, null);
       } else if (reply == ShortReply.NO && context.selected != null) {
         return cancelSelection(context, token, request);
@@ -238,6 +265,13 @@ public class CodiWorkAgent {
             if (gate == null || !gate.id().equals(action.cardId()) || !gate.type().equals(action.type())
                 || action.choiceId() == null || !gate.values().containsKey(action.choiceId())) throw conflict("후보가 만료됐습니다. 다시 찾아 주세요.");
             String choiceId = action.choiceId();
+            if (context.batch != null) {
+              Object choice = gate.values().get(choiceId);
+              if (choice instanceof Student student) context.selected = student;
+              else context.business = (Long) choice;
+              context.choice = null;
+              return resolveBatch(principal, context, token, request);
+            }
             if (context.attendanceCommand != null) {
               Student previousStudent = context.selected;
               Long previousBusiness = context.business;
@@ -262,7 +296,10 @@ public class CodiWorkAgent {
               }
             }
             Object value = gate.values().get(action.choiceId());
-            if (value instanceof Student student) context.selected = student;
+            if (value instanceof Student student) {
+              context.selected = student;
+              context.verified.put(student.id(), student);
+            }
             else context.business = (Long) value;
             String label = gate.choices().stream().filter(c -> c.id().equals(choiceId)).findFirst().orElseThrow().label();
             if (!(value instanceof Student)) context.businessLabel = label;
@@ -289,10 +326,10 @@ public class CodiWorkAgent {
               }
               forced = "f2r_confirm";
             } else {
-              if (!"ATTENDANCE".equals(draft.kind) || draft.receipt == null) throw conflict("취소할 출결 기록이 없습니다.");
+              if (!("ATTENDANCE".equals(draft.kind) || CodiBatchAttendance.KIND.equals(draft.kind)) || draft.receipt == null) throw conflict("취소할 출결 기록이 없습니다.");
               forced = "f2r_undo";
             }
-            if ("ATTENDANCE".equals(draft.kind)) {
+            if ("ATTENDANCE".equals(draft.kind) || CodiBatchAttendance.KIND.equals(draft.kind)) {
               var result = execute(principal, context, token, action,
                   CodiAgentModel.Part.call("button", forced, Map.of("draftId", draft.id)));
               return remember(context, request, new Answer(token, result.message(), result.cards(), result.usage()));
@@ -314,6 +351,13 @@ public class CodiWorkAgent {
         // A new task cannot silently inherit another business from an earlier task.
         context.business = null;
         context.businessLabel = null;
+        context.verified.clear();
+        context.rosterIds.clear();
+        context.missing.clear();
+        context.attendanceCommand = null;
+        var batch = SpokenAttendanceBatch.parse(userText);
+        context.batch = batch == null ? null : new BatchProgress(batch);
+        if (context.batch != null) return resolveBatch(principal, context, token, request);
         context.attendanceCommand = AssistantCommandParser.spokenAttendance(userText);
         if (context.attendanceCommand != null) return ruleAttendance(principal, context, token, request);
       }
@@ -323,7 +367,7 @@ public class CodiWorkAgent {
       int start = messages.size();
       messages.add(CodiAgentModel.Turn.text("user", userText));
       model.requireAvailable();
-      for (int round = 0; round < 4; round++) {
+      for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
         if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
         List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
         if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
@@ -379,6 +423,8 @@ public class CodiWorkAgent {
     context.choice = null;
     context.selected = null;
     context.attendanceCommand = null;
+    context.batch = null;
+    context.verified.clear();
     return remember(context, request, new Answer(token, "선택을 취소했습니다. 다시 요청해 주세요.", List.of(), null));
   }
 
@@ -401,10 +447,30 @@ public class CodiWorkAgent {
         }
         var result = reads.read(scoped, c.business, call.name(), studentId,
             studentId == null ? null : c.selected.ref(), args);
+        if ("f2r_class_list".equals(call.name()) && result.data().get("members") instanceof List<?> members
+            && members.size() <= CodiBatchAttendance.LIMIT) {
+          for (Object member : members) c.rosterIds.add(number(((Map<?, ?>) member).get("studentId")));
+        }
         yield new Outcome(result.answer(), List.of(), null, result.data(), result.answer() != null);
+      }
+      case "f2r_attendance_mark_batch" -> {
+        if (c.choice != null || c.business == null) throw conflict("학생과 학원을 먼저 확인해 주세요.");
+        if (!(args.get("entries") instanceof List<?> rows) || rows.isEmpty() || rows.size() > CodiBatchAttendance.LIMIT)
+          yield new Outcome("한 번에 1~30명까지 출결을 요청해 주세요.", List.of(), null, Map.of("error", "BATCH_SIZE"), true);
+        var entries = new ArrayList<CodiBatchAttendance.Entry>();
+        for (Object item : rows) {
+          if (!(item instanceof Map<?,?> row)) throw bad("학생별 출결을 확인해 주세요.");
+          long id = number(row.get("studentId"));
+          Student student = c.verified.get(id);
+          if (student == null && !c.rosterIds.contains(id)) throw conflict("검색이나 반 명단으로 학생을 먼저 확인해 주세요.");
+          entries.add(new CodiBatchAttendance.Entry(id, student == null ? null : student.ref(), Objects.toString(row.get("eventType"), ""),
+              Objects.toString(row.get("occurredAt"), null)));
+        }
+        yield batchDraft(p, c, entries);
       }
       case "f2r_attendance_mark" -> {
         long id = number(args.get("studentId"));
+        if (c.verified.size() > 1) throw conflict("여러 학생은 묶음 출결로 확인해 주세요.");
         if (c.choice != null || c.selected == null || c.selected.id() != id || c.business == null) {
           throw conflict("학생 후보를 먼저 직접 선택해 주세요.");
         }
@@ -465,7 +531,28 @@ public class CodiWorkAgent {
         if (draft == null || !undo && !id.equals(c.pending) || undo && draft.receipt == null) throw conflict("승인 대상을 확인해 주세요.");
         String message, status;
         Long usage = null;
-        if ("NOTICE".equals(draft.kind)) {
+        if (CodiBatchAttendance.KIND.equals(draft.kind)) {
+          try {
+            if (undo && action.choiceId() != null && !action.choiceId().matches("[1-9][0-9]{0,17}"))
+              throw new IllegalArgumentException("취소할 학생을 다시 선택해 주세요.");
+            var receipt = undo && action.choiceId() != null
+                ? batches.undoOne(p, draft.decision, Long.parseLong(action.choiceId()))
+                : batches.decide(p, draft.decision, undo, action.excluded() == null ? List.of() : action.excluded());
+            status = receipt.status();
+            message = receipt.studentIds().size() + ("cancelled".equals(status) ? "명 기록을 모두 취소했습니다." : "명 기록했습니다.");
+            if ("partially_cancelled".equals(status)) message = "선택한 학생 기록을 취소했습니다. 남은 기록 " + receipt.studentIds().size() + "명";
+            var rows = draft.rows.stream().filter(row -> receipt.studentIds().contains(row.studentId())).toList();
+            var card = new Card(id, draft.kind, message, List.of(), status, !"cancelled".equals(status), rows);
+            draft.receipt = new Answer(token, message, List.of(card), null);
+            c.pending = null;
+            yield new Outcome(message, List.of(card), null, Map.of("status", status), true);
+          } catch (AccessDeniedException denied) {
+            yield rejectedTool(c, denied);
+          } catch (IllegalArgumentException | IllegalStateException failure) {
+            String reason = undo ? "모두 취소하지 못했습니다. " : "전체를 기록하지 않았습니다. ";
+            yield new Outcome(reason + failure.getMessage(), List.of(), null, Map.of("error", "BATCH_REJECTED"), true);
+          }
+        } else if ("NOTICE".equals(draft.kind)) {
           if (undo) throw bad("안내문은 출결 취소 대상이 아닙니다.");
           notices.saveForAcademy(p, draft.notice, ParentNoticeService.Source.DASHBOARD, c.scope.academy());
           message = "승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.";
@@ -510,6 +597,74 @@ public class CodiWorkAgent {
     return new Outcome(message, List.of(), null, Map.of("error", "TOOL_REJECTED"), true);
   }
 
+  private Outcome batchDraft(AuthenticatedPrincipal p, Context c, List<CodiBatchAttendance.Entry> entries) {
+    var preview = batches.preview(p, c.business, entries, c.missing);
+    String summary = "묶음 출결";
+    if (!preview.plan().missing().isEmpty()) summary += "\n찾지 못함: " + String.join(", ", preview.plan().missing());
+    if (preview.decision() == null) {
+      String message = "새로 기록할 학생이 없습니다.";
+      return new Outcome(message, List.of(new Card(UUID.randomUUID().toString(), CodiBatchAttendance.KIND,
+          summary, List.of(), "no_changes", false, preview.plan().rows())), null, Map.of("status", "no_changes"), true);
+    }
+    var draft = new Draft(CodiBatchAttendance.KIND, summary, preview.decision(), null);
+    draft.rows = preview.plan().rows();
+    return stage(c, draft);
+  }
+
+  private Answer resolveBatch(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
+    Outcome outcome;
+    try {
+      outcome = resolveNames(p, c);
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      outcome = new Outcome(e.getMessage(), List.of(), null, Map.of("error", "BATCH_REJECTED"), true);
+    } catch (AccessDeniedException | ResponseStatusException e) {
+      if (e instanceof ResponseStatusException status && status.getStatusCode().value() != 403) throw e;
+      outcome = rejectedTool(c, e);
+    }
+    if (c.choice == null) {
+      c.batch = null;
+      c.selected = null;
+    }
+    return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null));
+  }
+
+  private Outcome resolveNames(AuthenticatedPrincipal p, Context c) {
+    var progress = c.batch;
+    var command = progress.command;
+    if (command.names().size() > CodiBatchAttendance.LIMIT)
+      throw new IllegalArgumentException("한 번에 30명까지 출결을 요청해 주세요.");
+    if (command.className() != null && progress.roster == null) {
+      if (c.business == null) {
+        var businesses = ledger.businesses(p, c.scope.academy());
+        if (businesses.isEmpty()) throw new DashboardAttendanceService.NoAvailableBusiness();
+        if (businesses.size() > 1) return chooseBusiness(c, businesses);
+        c.business = businesses.getFirst().businessId();
+      }
+      var members = reads.classRoster(p, c.business, command.className());
+      if (members.isEmpty()) throw new IllegalArgumentException("이 반에 배정된 학생이 없습니다.");
+      for (var member : members) progress.entries.put(member.studentId(), new CodiBatchAttendance.Entry(
+          member.studentId(), member.studentRef(), command.classEvent(), null));
+      progress.roster = Set.copyOf(progress.entries.keySet());
+    }
+    while (progress.index < command.names().size()) {
+      var name = command.names().get(progress.index);
+      if (c.selected == null) {
+        var result = search(p, c, name.query(), name.withoutParticle());
+        if (c.choice != null) return result;
+      }
+      if (c.selected == null) c.missing.add(CoordinatorService.maskName(name.withoutParticle()));
+      else {
+        var previous = progress.entries.put(c.selected.id(), new CodiBatchAttendance.Entry(
+            c.selected.id(), c.selected.ref(), name.type(), null));
+        if (progress.roster == null && previous != null && !previous.eventType().equals(name.type()))
+          throw new IllegalArgumentException("같은 학생에게 두 가지 출결이 있습니다. 구분을 확인해 주세요.");
+      }
+      c.selected = null;
+      progress.index++;
+    }
+    return batchDraft(p, c, List.copyOf(progress.entries.values()));
+  }
+
   private Answer ruleAttendance(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
     var command = c.attendanceCommand;
     Outcome outcome;
@@ -532,9 +687,17 @@ public class CodiWorkAgent {
   }
 
   private Outcome search(AuthenticatedPrincipal p, Context c, String query) {
+    return search(p, c, query, query);
+  }
+
+  private Outcome search(AuthenticatedPrincipal p, Context c, String query, String withoutParticle) {
     c.selected = null;
     c.choice = null;
     var result = attendance.search(p, new DashboardAttendanceService.Search(c.business, query));
+    if (!withoutParticle.equals(query) && result.get("matches") instanceof List<?> matches
+        && (matches.isEmpty() || Boolean.TRUE.equals(result.get("similarName")))) {
+      result = attendance.search(p, new DashboardAttendanceService.Search(c.business, withoutParticle));
+    }
     if ("BUSINESS_REQUIRED".equals(result.get("status"))) {
       List<EasyBusinessResponse> businesses = ((List<?>) result.get("businesses")).stream()
           .map(EasyBusinessResponse.class::cast).toList();
@@ -546,22 +709,30 @@ public class CodiWorkAgent {
     for (Object value : (List<?>) result.get("matches")) {
       @SuppressWarnings("unchecked") Map<String, Object> row = (Map<String, Object>) value;
       Student student = new Student(number(row.get("studentId")), field(row, "studentRef", 2000));
+      if (c.batch != null && c.batch.roster != null && !c.batch.roster.contains(student.id())) continue;
       String id = UUID.randomUUID().toString();
       values.put(id, student);
       choices.add(new Choice(id, studentLabel(row.get("displayName"), row.get("grade"), row.get("classes"))));
     }
-    if (values.size() == 1 && c.attendanceCommand != null
-        && (Boolean.TRUE.equals(result.get("similarName")) || Boolean.FALSE.equals(result.get("exactNameMatch")))) {
+    if (values.size() == 1 && (c.attendanceCommand != null || c.batch != null)
+        && (Boolean.TRUE.equals(result.get("similarName")) || c.attendanceCommand != null && Boolean.FALSE.equals(result.get("exactNameMatch")))) {
       return choose(c, "SELECT_STUDENT", "비슷한 이름의 학생입니다. 맞는지 확인해 주세요.", values, choices);
     }
     if (values.size() == 1) {
       c.selected = (Student) values.values().iterator().next();
+      c.verified.put(c.selected.id(), c.selected);
       return new Outcome("학생을 확인했습니다.", List.of(), null,
           Map.of("studentId", c.selected.id(), "displayName", choices.getFirst().label(), "businessId", c.business), false);
     }
-    if (choices.isEmpty()) return new Outcome("연결된 학생을 찾지 못했습니다. 이름을 다시 확인해 주세요.",
-        List.of(), null, Map.of("matches", List.of()), true);
-    return choose(c, "SELECT_STUDENT", "같은 이름 또는 비슷한 학생이 여러 명입니다. 학년·반으로 직접 골라 주세요.", values, choices);
+    if (choices.isEmpty()) {
+      boolean continueBatch = c.batch == null && !c.verified.isEmpty();
+      if (continueBatch) c.missing.add(CoordinatorService.maskName(query));
+      return new Outcome("연결된 학생을 찾지 못했습니다. 이름을 다시 확인해 주세요.",
+          List.of(), null, Map.of("matches", List.of()), !continueBatch);
+    }
+    String prompt = (c.batch == null ? "" : CoordinatorService.maskName(withoutParticle) + " 학생 · ")
+        + "같은 이름 또는 비슷한 학생이 여러 명입니다. 학년·반으로 직접 골라 주세요.";
+    return choose(c, "SELECT_STUDENT", prompt, values, choices);
   }
 
   private Outcome chooseBusiness(Context c, List<EasyBusinessResponse> businesses) {
@@ -583,6 +754,9 @@ public class CodiWorkAgent {
 
   private Answer startGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiGradingPhotos photos) {
     c.attendanceCommand = null;
+    c.batch = null;
+    c.rosterIds.clear();
+    c.verified.clear();
     var command = GRADING_COMMAND.matcher(request.message().strip());
     if (!command.matches()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
     clearPhotoChoice(c);
@@ -691,7 +865,7 @@ public class CodiWorkAgent {
     c.selected = null;
     c.pending = draft.id;
     String message = "승인 전 · 아직 기록하지 않았습니다. 내용을 확인해 주세요.";
-    return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false)), null,
+    return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false, draft.rows)), null,
         Map.of("draftId", draft.id, "summary", draft.summary, "status", "review_required"), true);
   }
   private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, Outcome outcome) {

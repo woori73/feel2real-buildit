@@ -29,7 +29,7 @@ class CodiPhotoGradingTest {
   private final CodiAgentModel model = mock(CodiAgentModel.class);
   private final CodiGradingVision.Model vision = mock(CodiGradingVision.Model.class);
   private final CodiWorkAgent agent = new CodiWorkAgent(notices, students, model,
-      new AssistantModelBudget(20, 20, 3), records, vision, null, null);
+      new AssistantModelBudget(20, 20, 3), records, vision, null, null, null);
   private final CodiGradingPhotos photos = new CodiGradingPhotos(
       List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
 

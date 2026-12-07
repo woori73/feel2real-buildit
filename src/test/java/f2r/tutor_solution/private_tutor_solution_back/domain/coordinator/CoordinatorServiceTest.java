@@ -411,8 +411,7 @@ class CoordinatorServiceTest {
     // given
     when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
     String jobId = (String) mark(null).get("jobId");
-    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.of(
-        new EventView(5L, "CHECK_IN", "등원", NOW, null, "MANUAL", null, null)));
+    when(attendance.alreadyRecordedForApproval(anyLong(), anyLong(), anyString(), any())).thenReturn(true);
 
     // when
     Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");

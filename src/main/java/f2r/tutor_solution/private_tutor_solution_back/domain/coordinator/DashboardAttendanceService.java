@@ -75,7 +75,7 @@ public class DashboardAttendanceService {
     var allowed = access.allowedBusinesses(owner);
     return jobs.findById(decision.jobId())
         .filter(job -> owner.userId().equals(job.getUserId()) && "DASHBOARD".equals(job.getSource())
-            && "ATTENDANCE".equals(job.getKind()) && decision.planHash().equals(job.getPlanHash())
+            && Set.of("ATTENDANCE", CodiBatchAttendance.KIND).contains(job.getKind()) && decision.planHash().equals(job.getPlanHash())
             && CoordJob.REVIEW_REQUIRED.equals(job.getStatus())
             && job.getExpiresAt().isAfter(java.time.LocalDateTime.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE))
             && allowed.stream().anyMatch(b -> b.businessId().equals(job.getBusinessId())))
