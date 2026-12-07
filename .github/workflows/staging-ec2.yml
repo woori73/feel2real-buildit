@@ -155,6 +155,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          aws ec2 describe-network-interfaces --filters 'Name=description,Values=ELB app/f2r-alb/*' --query 'NetworkInterfaces[].[SubnetId,PrivateIpAddress]' --output text || true
+          aws elbv2 describe-target-groups --query 'TargetGroups[?Port==`8083`].[TargetGroupName,TargetGroupArn,HealthCheckPath,HealthCheckIntervalSeconds]' --output text > "$RUNNER_TEMP/stage-targets" || true
+          cat "$RUNNER_TEMP/stage-targets"
+          while read -r name arn path interval; do
+            [ -n "$arn" ] || continue
+            aws elbv2 describe-target-health --target-group-arn "$arn" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text || true
+          done < "$RUNNER_TEMP/stage-targets"
+          code=$(curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code}' -X POST 'https://codi-staging.feel2real.co.kr/mcp') && echo "runner /mcp POST=$code"
           alb=$(aws elbv2 describe-load-balancers --names f2r-alb --query 'LoadBalancers[0].LoadBalancerArn' --output text)
           subnets=$(aws elbv2 describe-load-balancers --load-balancer-arns "$alb" --query 'LoadBalancers[0].AvailabilityZones[].SubnetId' --output text)
           echo "ALB subnet IDs $subnets"
