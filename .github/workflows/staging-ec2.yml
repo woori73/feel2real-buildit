@@ -66,7 +66,8 @@ jobs:
           chmod 0644 "$temp/app.jar" "$temp/start-codi.py"
           cp -p "$parent/start-codi.py" "$temp/original.py"
           backup="$parent/app.jar.before-agent.$(date -u +%Y%m%d%H%M%S)"
-          cp -p "$parent/app.jar" "$backup"
+          # Both files are on the same filesystem. mv below installs a new inode.
+          ln "$parent/app.jar" "$backup"
           mv -f "$temp/app.jar" "$parent/app.jar"
           healthy() {
             for attempt in $(seq 1 50); do
@@ -86,7 +87,7 @@ jobs:
             fi
           else
             journalctl -u "$service" --since "$since" --no-pager | grep -oE '(V[0-9]+__[[:alnum:]_]+\.sql|[A-Za-z.]+Exception|Could not resolve placeholder '\''[A-Za-z0-9._-]+'\'')' | sort -u | tail -20 || true
-            cp -p "$backup" "$temp/rollback.jar"
+            ln "$backup" "$temp/rollback.jar"
             mv -f "$temp/rollback.jar" "$parent/app.jar"
             cp -p "$temp/original.py" "$parent/start-codi.py"
             systemctl daemon-reload
@@ -102,7 +103,10 @@ jobs:
             sleep 5
           done
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$status" = Success
+          if [ "$status" != Success ]; then
+            aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardErrorContent --output text | grep -oiE 'No space left on device|AccessDenied|Permission denied|NoSuchKey|Read-only file system|No such file or directory' | sort -u || true
+            exit 1
+          fi
       - name: Read final 8083 target health when permitted
         if: inputs.mode == 'setup'
         continue-on-error: true
@@ -215,7 +219,7 @@ jobs:
             jq -Rs '{commands:[("python3 - <<\"HEALTH_OBSERVER\"\n" + . + "\nHEALTH_OBSERVER")]}' ops/codi-staging/verify-alb-health.py > "$RUNNER_TEMP/acceptance.json"
           fi
           if [ "$MODE" = disk-check ]; then
-            jq -n '{commands:["df -BM /opt/f2r-codi-staging; du -m /opt/f2r-codi-staging/app.jar; ls /opt/f2r-codi-staging/app.jar.before-agent.* | wc -l; systemctl is-active codi-staging.service; curl -fsS --max-time 5 127.0.0.1:8083/actuator/health | grep -o UP | head -1"]}' > "$RUNNER_TEMP/acceptance.json"
+            jq -n '{commands:["df -BM /opt/f2r-codi-staging; du -m /opt/f2r-codi-staging/app.jar; ls /opt/f2r-codi-staging/app.jar.before-agent.* | wc -l;  systemctl is-active codi-staging.service; curl -fsS --max-time 5 127.0.0.1:8083/actuator/health | grep -o UP | head -1"]}' > "$RUNNER_TEMP/acceptance.json"
           fi
           if [ "$MODE" = host-ingress ]; then
             jq -Rs '{commands:[("bash -s <<\"HOST_PROBE\"\n" + . + "\nHOST_PROBE")]}' ops/codi-staging/host-ingress.sh > "$RUNNER_TEMP/acceptance.json"
