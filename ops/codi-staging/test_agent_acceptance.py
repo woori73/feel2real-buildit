@@ -34,3 +34,19 @@ class AcceptanceIsolationTest(unittest.TestCase):
         self.assertEqual(runner.unexpected_tools("영어 이메일", {"PILOT_MCP_TOOL f2r_student_search": 1}),
                          ["f2r_student_search"])
         self.assertEqual(runner.unexpected_tools("정부지원", {"PILOT_MCP_TOOL f2r_gov_support_list": 1}), [])
+
+    def test_given_pending_lecture_and_school_link_when_summarised_then_no_query_is_logged(self):
+        answer = {"cards": [{"status": "review_required", "summary": "인강 제작 요청 · 가명 예시"}],
+                  "message": "[예시 학교](https://example.sen.ms.kr/board?private=example)"}
+        self.assertEqual(runner.lecture_evidence(answer), (True, ["example.sen.ms.kr"]))
+        answer["cards"][0]["status"] = "recorded"
+        self.assertFalse(runner.lecture_evidence(answer)[0])
+
+    def test_given_private_wiki_and_blog_when_checked_then_neither_is_school_evidence(self):
+        self.assertEqual(runner.lecture_evidence({"message": "/problem-generator/wiki https://example.com https://x.sen.ms.kr.example.com"}), (False, []))
+
+    def test_given_configured_wiki_when_lecture_requested_then_no_model_call(self):
+        with patch.dict(runner.os.environ, {"CODI_STAGING_WIKI_URL": "invalid"}), patch.object(runner, "conversation") as chat:
+            with self.assertRaises(runner.Failed):
+                runner.lecture_test()
+            chat.assert_not_called()

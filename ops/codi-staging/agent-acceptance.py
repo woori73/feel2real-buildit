@@ -20,7 +20,8 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 ALIGN = sys.argv[1:] == ["--align-scope"]
-TRANSPORT = ALIGN or sys.argv[1:] == ["--transport"]
+LECTURE = sys.argv[1:] == ["--lecture"]
+TRANSPORT = ALIGN or LECTURE or sys.argv[1:] == ["--transport"]
 CASE = ""
 HOST = "codi-staging.feel2real.co.kr"
 ENDPOINT = "/api/dashboard/codi-agent/conversation"
@@ -298,11 +299,45 @@ def active_scopes():
             active["app" if name == "코디 앱" else "reference"].add(tuple(sorted(scopes)))
     return active
 
+def lecture_evidence(reply):
+    cards = reply.get("cards", [])
+    waiting = any(card.get("status") == "review_required" and "인강 제작 요청" in card.get("summary", "")
+                  for card in cards)
+    # Print only public school host names. Page content, query strings and private URLs stay in the room.
+    schools = set()
+    for url in re.findall(r"https://[^\s<>\[\]()]+", reply.get("message", "")):
+        host = urlsplit(url).hostname or ""
+        if re.fullmatch(r"[a-z0-9.-]+\.(?:sen\.ms\.kr|sen\.go\.kr)", host):
+            schools.add(host)
+    return waiting, sorted(schools)
+
+
+def lecture_test():
+    require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
+    print("OBS LECTURE wiki=unset", flush=True)
+    start = time.time()
+    try:
+        _, reply = conversation("압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘")
+        waiting, schools = lecture_evidence(reply)
+        print("OBS LECTURE review_card=%s school_hosts=%s" % (waiting, ",".join(schools)), flush=True)
+        require(waiting, "인강 승인 대기 카드 없음")
+        require(schools, "서울 학교·교육청 출처 확인 필요")
+    finally:
+        end = time.time()
+        events = observation(start, end)
+        print("OBS LECTURE elapsed=%.3fs events=%s" % (end-start, json.dumps(events)), flush=True)
+    require(events["PILOT_MCP_TOOL f2r_lecture_request"] > 0, "인강 요청 도구 호출 미확인")
+    require(not events["PILOT_MCP_APPROVE f2r_lecture_request"], "시험 중 승인 발생")
+    print("학교 공지 원문·시험 범위 일치 여부는 비교 판정에서 확인", flush=True)
+
+
 def main():
-    require(sys.argv[1:] == ["--transport"], "격리 수용 시험은 --transport 로 실행해 주세요.")
+    require(LECTURE or sys.argv[1:] == ["--transport"], "격리 수용 시험은 --transport 로 실행해 주세요.")
     verified_owner()
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine") and session.get("toolsConnected"), "시험 원장 MCP 연결 확인 필요")
+    if LECTURE:
+        return lecture_test()
     businesses=json.loads(request("GET","/api/tutor/easy/businesses"))
     require(len(businesses)==1 and type(businesses[0].get("businessId")) is int,"단일 시험 사업체 필요")
     bid=businesses[0]["businessId"]
