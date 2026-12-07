@@ -12,7 +12,7 @@
   <script defer src="/js/codi_chat.js?v=logo-motion-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=agent-context-2"></script>
+  <script defer src="/js/codi_work_agent.js?v=agent-session-3"></script>
 </head>
 <body>
   <main id="codiChat" class="work-mode">
@@ -52,7 +52,7 @@
         <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
       </section>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
-        <textarea id="codiWorkCommand" rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
+        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
         <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>
         </button>
