@@ -1,14 +1,15 @@
-"""Regenerate the two native launchers from F2R artwork (Pillow + Inkscape)."""
-from io import BytesIO
+"""Regenerate the native launchers and splashes from the 3D Codi artwork (Pillow)."""
 import json
 from pathlib import Path
-import subprocess
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 APP = Path(__file__).resolve().parents[1]
 STATIC = APP.parents[1] / "src/main/resources/static"
-GREEN = "#E8F6EE"
+GREEN = "#CFF1E4"
+# The launcher shows Codi 66/48 of the icon edge, shifted up-left so the face fills it.
+ICON_SCALE = 66 / 48
+ICON_OFFSET = (-9 / 48, -4.5 / 48)
 SIZE = 1024
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 LANCZOS = Image.Resampling.LANCZOS
@@ -20,25 +21,19 @@ def place(canvas, art, height, center):
                                     round(center[1] - height / 2)))
 
 
-def icon_layers(mascot, symbol):
+def icon_layers(art):
+    """Codi fills the icon and bleeds past its edges; no badge."""
     layer = Image.new("RGBA", (SIZE, SIZE))
-    place(layer, mascot, round(.74 * SIZE), (.47 * SIZE, .53 * SIZE))
-
-    diameter = round(.25 * SIZE)
-    left = round(.62 * SIZE)
-    white = Image.new("L", layer.size)
-    ImageDraw.Draw(white).ellipse((left, left, left + diameter - 1, left + diameter - 1), fill=255)
-    shadow = Image.new("RGBA", layer.size)
-    shadow.putalpha(white.filter(ImageFilter.GaussianBlur(.01 * SIZE)).point(lambda a: round(.27 * a)))
-    layer.alpha_composite(shadow, (0, round(.008 * SIZE)))
-    layer.paste("white", mask=white)
-    center = left + diameter / 2
-    place(layer, symbol, round(.60 * diameter), (center, center))
+    edge = round(ICON_SCALE * SIZE)
+    layer.alpha_composite(art.resize((edge, edge), LANCZOS).crop(
+        (-round(ICON_OFFSET[0] * SIZE), -round(ICON_OFFSET[1] * SIZE),
+         -round(ICON_OFFSET[0] * SIZE) + SIZE, -round(ICON_OFFSET[1] * SIZE) + SIZE)))
     return layer
 
 
-def generate(mascot, symbol, res, assets):
-    foreground = icon_layers(mascot, symbol)
+def generate(art, res, assets):
+    foreground = icon_layers(art)
+    mascot = art.crop(art.getchannel("A").getbbox())
     square = Image.new("RGB", foreground.size, GREEN)
     square.paste(foreground, mask=foreground.getchannel("A"))
     circle = Image.new("L", square.size)
@@ -72,12 +67,6 @@ def generate(mascot, symbol, res, assets):
 
 
 if __name__ == "__main__":
-    with Image.open(STATIC / "img/agents/codi/result.webp") as source:
-        mascot = source.convert("RGBA")
-        mascot = mascot.crop(mascot.getchannel("A").getbbox())
-    png = subprocess.check_output(["inkscape", str(STATIC / "favicon.svg"),
-                                   "--export-type=png", "--export-area-drawing",
-                                   "--export-height=512", "--export-filename=-"])
-    with Image.open(BytesIO(png)) as symbol:
-        generate(mascot, symbol.convert("RGBA"), APP / "android/app/src/main/res",
+    with Image.open(STATIC / "img/agents/codi/codi_3d.webp") as source:
+        generate(source.convert("RGBA"), APP / "android/app/src/main/res",
                  APP / "ios/App/App/Assets.xcassets")

@@ -354,7 +354,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
@@ -365,6 +365,8 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/worksheets", "/dashboard/worksheets/**").hasAnyRole("ADMIN", "TUTOR")
             // 제작 공장(Claude와 함께 문제 제작) 화면 — 틀은 원장·관리자, 데이터는 /api/admin/coord/factory(ADMIN, 본인 작업만).
             .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/mcp/inbox/files/*").permitAll()
+            .requestMatchers("/codi/inbox/**").hasAnyRole("ADMIN","TUTOR")
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.
@@ -478,7 +480,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
-                "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+                "/mcp/inbox/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",

@@ -28,7 +28,9 @@ public class UnifiedAssistantController {
   public record DraftRequest(Long academyId,Long businessId,String operation,Map<String,Object> input) {}
   public record DecisionRequest(String planHash) {}
   public record CommandRequest(String message) {}
-  public record ConversationRequest(Long academyId,Long businessId,String message,String mode,UUID conversationId,Boolean webSearch) {}
+  public record ConversationRequest(Long academyId,Long businessId,String message,String mode,UUID conversationId,Boolean webSearch) {
+    @Override public String toString() { return "ConversationRequest"; }
+  }
   @ModelAttribute
   void headers(HttpServletRequest req,org.springframework.web.context.request.NativeWebRequest web) {
     var response=web.getNativeResponse(jakarta.servlet.http.HttpServletResponse.class);

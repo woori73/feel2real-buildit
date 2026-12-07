@@ -92,7 +92,7 @@ public class EasyAttendanceService {
       String note, String source, Long correctsEventId, String correctionReason) {}
 
   public record SheetRow(Long studentId, String name, String school, Integer grade,
-      List<EventView> events) {}
+      List<EventView> events, boolean canRecord) {}
 
   public record RecordForm(Long classId, Long studentId, String eventType, String occurredAt,
       String note) {}
@@ -142,7 +142,7 @@ public class EasyAttendanceService {
     requireBusiness(businessId);
     return classRepository.findAllByBusiness_BusinessIdOrderByStatusAscNameAsc(businessId).stream()
         .filter(c -> includeEnded || c.isActive())
-        .map(c -> view(c, memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(c.getClassId()).size()))
+        .map(c -> view(c, currentMembers(c.getClassId()).size()))
         .toList();
   }
 
@@ -158,7 +158,7 @@ public class EasyAttendanceService {
   public ClassView updateClass(Long businessId, Long classId, ClassForm form) {
     EasyClass c = requireActiveClass(businessId, classId);
     Normalized n = normalize(form);
-    int members = memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(classId).size();
+    int members = currentMembers(classId).size();
     if (n.capacity != null && n.capacity < members) {
       throw new IllegalArgumentException("정원(" + n.capacity + "명)이 지금 배정된 학생 수(" + members + "명)보다 적습니다.");
     }
@@ -182,7 +182,7 @@ public class EasyAttendanceService {
   @Transactional(readOnly = true)
   public List<MemberView> members(Long businessId, Long classId) {
     requireClass(businessId, classId);
-    return memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(classId).stream()
+    return currentMembers(classId).stream()
         .map(m -> memberView(m.getStudent(), m.getAssignedOn()))
         .sorted(java.util.Comparator.comparing(MemberView::name))
         .toList();
@@ -199,7 +199,7 @@ public class EasyAttendanceService {
     if (s.getStatus() == EasyStudentStatus.WITHDRAWN) {
       throw new IllegalArgumentException("퇴원(비활성) 학생은 반에 배정할 수 없습니다.");
     }
-    List<EasyClassMember> active = memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(classId);
+    List<EasyClassMember> active = currentMembers(classId);
     if (active.stream().anyMatch(m -> m.getStudent().getStudentId().equals(studentId))) {
       throw new IllegalArgumentException(s.getName() + " 학생은 이미 이 반에 있습니다.");
     }
@@ -234,17 +234,21 @@ public class EasyAttendanceService {
   @Transactional(readOnly = true)
   public List<SheetRow> sheet(Long businessId, Long classId, LocalDate day) {
     requireClass(businessId, classId);
+    LocalDate today = LocalDate.now(clock);
     List<EasyClassMember> members = memberRepository.findAllByEasyClass_ClassIdOrderByMemberIdAsc(classId).stream()
-        .filter(m -> m.activeOn(day)).toList();
-    Map<Long, List<EasyAttendanceEvent>> byStudent = currentEvents(classId,
+        .filter(m -> m.activeOn(day) || withdrewOn(m, day)).toList();
+    Map<Long, List<EasyAttendanceEvent>> byStudent = currentEvents(businessId, classId,
         members.stream().map(m -> m.getStudent().getStudentId()).toList(), day, day);
     List<SheetRow> rows = new ArrayList<>();
     Set<Long> seen = new java.util.HashSet<>();
     for (EasyClassMember m : members) {
       EasyStudent s = m.getStudent();
+      var events = byStudent.getOrDefault(s.getStudentId(), List.of());
+      boolean canRecord = s.getStatus() != EasyStudentStatus.WITHDRAWN || day.isBefore(today) && m.activeOn(day);
+      if (!canRecord && events.isEmpty()) continue;
       if (!seen.add(s.getStudentId())) continue;
       rows.add(new SheetRow(s.getStudentId(), s.getName(), s.getSchool(), gradeOf(s),
-          byStudent.getOrDefault(s.getStudentId(), List.of()).stream().map(EasyAttendanceService::eventView).toList()));
+          events.stream().map(EasyAttendanceService::eventView).toList(), canRecord));
     }
     rows.sort(java.util.Comparator.comparing(SheetRow::name));
     return rows;
@@ -257,6 +261,9 @@ public class EasyAttendanceService {
     EasyStudent student = requireStudent(form.studentId());
     LocalDateTime at = form.occurredAt() == null || form.occurredAt().isBlank()
         ? LocalDateTime.now(clock).withSecond(0).withNano(0) : parseDateTime(form.occurredAt());
+    if (student.getStatus() == EasyStudentStatus.WITHDRAWN && !at.toLocalDate().isBefore(LocalDate.now(clock))) {
+      throw new IllegalArgumentException("퇴원 학생의 기존 출결은 정정할 수 있습니다.");
+    }
     EasyClass c = null;
     if (form.classId() != null) {
       c = requireClass(businessId, form.classId());
@@ -329,6 +336,13 @@ public class EasyAttendanceService {
         .filter(e -> e.getBusiness().getBusinessId().equals(businessId))
         .filter(e -> !e.isSuperseded() && e.getEventType() == t && e.getOccurredAt().toLocalDate().equals(day))
         .findFirst().map(EasyAttendanceService::eventView);
+  }
+
+  /** Single and batch approvals serialize on the same student. A locking read sees the latest committed event. */
+  public boolean alreadyRecordedForApproval(Long businessId, Long studentId, String eventType, LocalDate day) {
+    studentRepository.findLockedByStudentId(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
+    return eventRepository.findFirstByBusiness_BusinessIdAndStudent_StudentIdAndOccurredOnAndEventTypeAndSupersededFalse(
+        businessId, studentId, day, type(eventType)).isPresent();
   }
 
   public record SplitRequest(Long firstId, Long secondId) {}
@@ -429,7 +443,7 @@ public class EasyAttendanceService {
     Map<Long, Set<String>> classDays = new LinkedHashMap<>();
     for (EasyClass c : classRepository.findAllByBusiness_BusinessIdOrderByStatusAscNameAsc(businessId)) {
       if (!c.isActive()) continue;
-      for (EasyClassMember m : memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(c.getClassId())) {
+      for (EasyClassMember m : currentMembers(c.getClassId())) {
         Long id = m.getStudent().getStudentId();
         classNames.computeIfAbsent(id, k -> new ArrayList<>()).add(c.getName());
         if (c.getWeekdays() != null && !c.getWeekdays().isBlank()) {
@@ -484,16 +498,20 @@ public class EasyAttendanceService {
     LocalDate from = ym.atDay(1);
     LocalDate to = ym.atEndOfMonth();
     List<EasyClassMember> members = memberRepository.findAllByEasyClass_ClassIdOrderByMemberIdAsc(classId).stream()
-        .filter(m -> !m.getAssignedOn().isAfter(to) && (m.getReleasedOn() == null || m.getReleasedOn().isAfter(from)))
+        .filter(m -> !m.getAssignedOn().isAfter(to)
+            && (m.getReleasedOn() == null || m.getReleasedOn().isAfter(from) || withdrewOn(m, from)))
         .toList();
     Map<Long, EasyStudent> students = new LinkedHashMap<>();
     members.forEach(m -> students.putIfAbsent(m.getStudent().getStudentId(), m.getStudent()));
-    Map<Long, List<EasyAttendanceEvent>> events = currentEvents(classId, new ArrayList<>(students.keySet()), from, to);
+    Map<Long, List<EasyAttendanceEvent>> events = currentEvents(businessId, classId, new ArrayList<>(students.keySet()), from, to);
+    LocalDate today = LocalDate.now(clock);
     List<Map<String, Object>> rows = new ArrayList<>();
     for (EasyStudent s : students.values()) {
+      var recorded = events.getOrDefault(s.getStudentId(), List.of());
+      if (s.getStatus() == EasyStudentStatus.WITHDRAWN && !to.isBefore(today) && recorded.isEmpty()) continue;
       Map<Integer, List<String>> days = new TreeMap<>();
       Map<EasyAttendanceEvent.Type, Integer> counts = new EnumMap<>(EasyAttendanceEvent.Type.class);
-      for (EasyAttendanceEvent e : events.getOrDefault(s.getStudentId(), List.of())) {
+      for (EasyAttendanceEvent e : recorded) {
         days.computeIfAbsent(e.getOccurredOn().getDayOfMonth(), d -> new ArrayList<>()).add(e.getEventType().name());
         counts.merge(e.getEventType(), 1, Integer::sum);
       }
@@ -516,13 +534,25 @@ public class EasyAttendanceService {
 
   // ------------------------------------------------------------------ 내부
 
+  private List<EasyClassMember> currentMembers(Long classId) {
+    return memberRepository.findAllByEasyClass_ClassIdAndReleasedOnIsNull(classId).stream()
+        .filter(m -> m.getStudent().getStatus() != EasyStudentStatus.WITHDRAWN).toList();
+  }
+
+  /** 해제 당일에 이미 저장한 출결도 계속 볼 수 있다. */
+  private static boolean withdrewOn(EasyClassMember member, LocalDate day) {
+    return day.equals(member.getReleasedOn()) && !member.getAssignedOn().isAfter(day)
+        && member.getStudent().getStatus() == EasyStudentStatus.WITHDRAWN;
+  }
+
   /** 학생별 기간 내 현재 기록(정정된 행 제외). 반이 정해진 기록은 그 반 것만, 반 없는 기록(진행표 등)은 함께 보여 준다. */
-  private Map<Long, List<EasyAttendanceEvent>> currentEvents(Long classId, List<Long> studentIds,
+  private Map<Long, List<EasyAttendanceEvent>> currentEvents(Long businessId, Long classId, List<Long> studentIds,
       LocalDate from, LocalDate to) {
     if (studentIds.isEmpty()) return Map.of();
     return eventRepository.findAllByStudent_StudentIdInAndOccurredOnBetweenOrderByOccurredAtAsc(studentIds, from, to)
         .stream()
         .filter(e -> !e.isSuperseded())
+        .filter(e -> e.getBusiness().getBusinessId().equals(businessId))
         .filter(e -> e.getEasyClass() == null || e.getEasyClass().getClassId().equals(classId))
         .collect(Collectors.groupingBy(e -> e.getStudent().getStudentId(), LinkedHashMap::new, Collectors.toList()));
   }
@@ -595,8 +625,13 @@ public class EasyAttendanceService {
   }
 
   private EasyClass requireClass(Long businessId, Long classId) {
+    return requireClass(businessId, classId, false);
+  }
+
+  private EasyClass requireClass(Long businessId, Long classId, boolean lock) {
     requireBusiness(businessId);
-    EasyClass c = classRepository.findById(classId == null ? -1L : classId)
+    long id = classId == null ? -1L : classId;
+    EasyClass c = (lock ? classRepository.findLockedByClassId(id) : classRepository.findById(id))
         .orElseThrow(() -> new IllegalArgumentException("반을 찾을 수 없습니다."));
     if (!c.getBusiness().getBusinessId().equals(businessId)) {
       throw new IllegalArgumentException("다른 사업체의 반입니다.");
@@ -605,7 +640,7 @@ public class EasyAttendanceService {
   }
 
   private EasyClass requireActiveClass(Long businessId, Long classId) {
-    EasyClass c = requireClass(businessId, classId);
+    EasyClass c = requireClass(businessId, classId, true);
     if (!c.isActive()) throw new IllegalStateException("종료된 반입니다.");
     return c;
   }

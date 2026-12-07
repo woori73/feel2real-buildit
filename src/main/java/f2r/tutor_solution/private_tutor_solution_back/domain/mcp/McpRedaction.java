@@ -3,7 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 import java.util.regex.Pattern;
 
 /** MCP 응답에서 개인·금융 식별정보를 줄인다. 휴리스틱이므로 권한 검사를 대체하지 않는다(최소 노출 보조 수단). */
-final class McpRedaction {
+public final class McpRedaction {
   private McpRedaction() {}
 
   private static final Pattern PHONE =
@@ -42,7 +42,7 @@ final class McpRedaction {
   }
 
   /** 자유 텍스트 안의 전화번호·이메일·주민번호·계좌번호 형태를 가린다. */
-  static String text(String value) {
+  public static String text(String value) {
     if (value == null || value.isEmpty()) return value;
     // Canonical file hashes/UUIDs must remain usable for original-byte verification and links.
     // Explicit PII field names still fall through value()'s whole-value masking below.

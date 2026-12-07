@@ -15,11 +15,23 @@ async function open(page, options = {}) {
   const choices = business => ({ id:business ? 'choose-business' : 'choose-student', type:business ? 'SELECT_BUSINESS' : 'SELECT_STUDENT',
     summary:business ? '사업체를 골라 주세요.' : '학년과 반으로 골라 주세요.', status:'choice_required',
     choices:business ? [{ id:'biz-a', label:'가명 A학원' },{ id:'biz-b', label:'가명 B학원' }] : [{ id:'a',label:'김○수 · 2학년 · A반' },{ id:'b',label:'김○수 · 3학년 · B반' }] });
+  let lastQuestion = '', lastAnswer = null;
   await page.setViewportSize({ width:options.width || 360, height:options.height || 780 });
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/codi') return route.fulfill({ path:path.join(root,'templates/codi_chat.html') });
+    if (url.pathname === '/codi') {
+      const template = await fs.readFile(path.join(root, 'templates/codi_chat.html'), 'utf8');
+      const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
+      return route.fulfill({ contentType:'text/html', body });
+    }
+    if (url.pathname === '/api/dashboard/codi-agent/session') {
+      const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
+        cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
+      return route.fulfill({ json:{ academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
+    }
+    if (url.pathname === '/api/codi/calls') return route.fulfill({ json:options.calls || [] });
+    if (url.pathname === '/api/codi/tts') { (options.tts || []).push(request.postDataJSON()); return route.fulfill({ status:503,json:{ message:'데모',demo:true } }); }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
     if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:'TUTOR' } });
     if (url.pathname === '/api/dashboard/codi-agent/conversation') {
@@ -51,6 +63,8 @@ async function open(page, options = {}) {
       } else if (data.action.type === 'UNDO') { cancelled = true; answer.message = '출결 기록을 취소했습니다.'; answer.cards = [card('cancelled')]; }
       else if (data.action.type === 'DISCARD') answer.message = '초안을 취소했습니다. 기록하지 않았습니다.';
       cached.set(data.requestId,answer);
+      if (data.message) lastQuestion = data.message;
+      lastAnswer = answer;
       if (options.lost && data.action?.type === 'APPROVE' && !lost) { lost = true; return route.fulfill({ status:502,json:{} }); }
       return route.fulfill({ json:answer });
     }

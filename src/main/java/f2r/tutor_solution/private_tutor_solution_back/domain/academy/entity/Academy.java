@@ -134,6 +134,10 @@ public class Academy extends BaseEntity {
     if (targetGroups != null) this.targetGroups.addAll(targetGroups);
   }
 
+  public void rename(String name) {
+    this.name = name;
+  }
+
   public void updateLogo(String logoStorageKey) {
     this.logoStorageKey = logoStorageKey;
   }

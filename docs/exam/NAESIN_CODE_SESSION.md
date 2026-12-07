@@ -20,6 +20,7 @@
 | 스킬 4개 | 감독 PC `~/.claude/skills/` (저장소 `.claude/`는 Git 제외라 PC에 둔다) | 올리지 않음 |
 | 검수·조립 스크립트와 테스트 | `scripts/naesin/exam_check.py`, `exam_build.py`, `exam_paper.py`(문제지 조판), `test_exam_*.py` | 올림 |
 | 조판·제작 원칙 | [내신_시험지_제작원칙.md](내신_시험지_제작원칙.md), [WIKI_TUTOR_BROWSER_CONTEXT.md](WIKI_TUTOR_BROWSER_CONTEXT.md) | 올림 |
+| 출제 기준 정밀본(원장 지시·반려 사유·검수 기록 모음, 2026-12-06) | [EXAM_CRITERIA_DETAIL.md](EXAM_CRITERIA_DETAIL.md) — 스킬 `naesin-exam`·`csat-analysis` 끝 절이 이 문서를 가리킨다 | 올림 |
 | 기출·필기본·기존 문항 | 내신위키(MCP `get_final_context`) | — |
 | 프로젝트에서 옮긴 자료·학교별 작업물·기출 참고 자료 | 감독 PC `Documents\naesin-workspace\` (`_claude-projects`, `_reference`, `<학교>\<학년>\<시험>`) | **올리지 않음** |
 

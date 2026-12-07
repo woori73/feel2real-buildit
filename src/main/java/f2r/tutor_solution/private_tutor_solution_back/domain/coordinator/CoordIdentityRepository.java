@@ -52,6 +52,51 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
 
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT s.name FROM easy_students s JOIN links l ON l.student_id=s.student_id WHERE l.business_id=:bid
+      """, nativeQuery = true)
+  List<String> linkedNames(@Param("bid") long businessId);
+
+  interface SetupCounts {
+    long getEnrolled();
+    long getUnassigned();
+    long getNoFee();
+    long getClasses();
+    long getBills();
+  }
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      """ + BUSINESS_LINKS + """
+      , assigned AS (
+        SELECT DISTINCT m.student_id FROM easy_class_members m JOIN easy_classes c ON c.class_id=m.class_id
+        WHERE c.business_id=:bid AND c.status='ACTIVE' AND m.released_on IS NULL
+      )
+      SELECT COUNT(*) AS enrolled, COUNT(*)-COUNT(a.student_id) AS unassigned,
+             COUNT(*)-COUNT(s.monthly_fee) AS noFee,
+             (SELECT COUNT(*) FROM easy_classes WHERE business_id=:bid AND status='ACTIVE') AS classes,
+             (SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=:bid AND target_month=:month) AS bills
+      FROM (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
+      JOIN easy_students s ON s.student_id=b.student_id LEFT JOIN assigned a ON a.student_id=b.student_id
+      """, nativeQuery = true)
+  SetupCounts setupCounts(@Param("bid") long businessId, @Param("month") String month);
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT student_id FROM links WHERE business_id=:bid
+      """, nativeQuery = true)
+  List<Long> enrolledIds(@Param("bid") long businessId);
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE student_id=:id),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT business_id FROM links
+      """, nativeQuery = true)
+  List<Long> studentBusinesses(@Param("id") long studentId);
+
   interface MonthlyRow {
     Long getStudentId();
     String getName();

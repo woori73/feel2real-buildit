@@ -15,6 +15,43 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CodiWorkAgentControllerTest {
+  @Test void givenPhoneInMultipartChat_whenSubmitted_thenReturnOnlyGuidanceBeforeImageProcessing() throws Exception {
+    // given
+    var agent = mock(CodiWorkAgent.class);
+    var images = mock(ImageSanitizer.class);
+    var controller = new CodiWorkAgentController(agent, images, mock(CodiAppAccess.class));
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new CodiChatPrivacy()).build();
+    var body = new MockMultipartFile("request", "request.json", "application/json",
+        "{\"message\":\"010.0000.1234\"}".getBytes(StandardCharsets.UTF_8));
+    // when / then
+    mvc.perform(multipart("/api/dashboard/codi-agent/conversation").file(body)
+        .file(new MockMultipartFile("photos", "test.jpg", "image/jpeg", new byte[]{1}))
+        .header("Origin","https://codi.example"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(CodiChatPrivacy.NOTICE))
+        .andExpect(jsonPath("$.length()").value(1));
+    verifyNoInteractions(images, agent);
+  }
+
+  @Test void givenOwnerDefaultAcademy_whenLoadingSession_thenReturnServerNameAndForbidUnlistedAcademy() {
+    // given
+    var access = mock(CodiAppAccess.class);
+    var academies = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
+    var academy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy.class);
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "ADMIN");
+    var agent = mock(CodiWorkAgent.class);
+    var controller = new CodiWorkResumeController(access, academies, agent);
+    var response = new org.springframework.mock.web.MockHttpServletResponse();
+    when(access.requireAcademy(owner)).thenReturn(12L).thenThrow(new CodiAppAccess.NotReady());
+    when(academies.findById(12L)).thenReturn(java.util.Optional.of(academy));
+    when(academy.getName()).thenReturn("원장님의 학원");
+    // when / then
+    org.assertj.core.api.Assertions.assertThat(controller.session(owner, response).academyName()).isEqualTo("원장님의 학원");
+    org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.session(owner, response)).isInstanceOf(CodiAppAccess.NotReady.class);
+    verify(agent).resume(owner, 12);
+  }
+
   @Test void givenApprovedOrigin_whenPost_thenNoStoreAndForeignOriginNeverReachesAgent() throws Exception {
     // given
     var agent = mock(CodiWorkAgent.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), mock(CodiAppAccess.class));

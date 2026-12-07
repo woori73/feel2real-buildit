@@ -54,7 +54,7 @@ test('given 업무 화면 when 음성을 입력 then 업무 입력만 바뀌고 
   await dictate(page, '휴원 안내문');
   // then
   await expect(page.locator('#codiMic')).toBeHidden();
-  await expect(page.locator('#codiCommand')).toHaveValue('');
+  await expect(page.locator('#codiCommand')).toHaveCount(0);
   expect(state.general).toHaveLength(0);
   expect(state.calls).toHaveLength(0);
 });
@@ -79,7 +79,7 @@ test('given 업무 음성 인식 중 when 화면 이탈 then 늦은 결과 양�
   // when
   await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); window.voiceMock.result('업무 자료'); });
   // then
-  await expect(page.locator('#codiCommand')).toHaveValue(''); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiCommand')).toHaveCount(0); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   expect(state.calls).toHaveLength(0); expect(state.general).toHaveLength(0);
   expect(await page.evaluate(() => window.voiceMock.stops)).toBe(1);
 });
@@ -91,7 +91,7 @@ test('given 음성 인식 중 when 세션 해제 then 전사 폐기·마이크 �
   await page.evaluate(() => { window.dispatchEvent(new CustomEvent('codi-session', { detail: null })); window.voiceMock.result('학생 정보'); });
   // then
   await expect(page.locator('#codiWorkCommand')).toHaveValue(''); await expect(page.locator('#codiWorkMic')).toBeDisabled();
-  await expect(page.locator('#codiMic')).toBeDisabled(); await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
+  await expect(page.locator('#codiMic')).toHaveCount(0); await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
 });
 test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 재시도·취소', async ({ page }) => {
   // given
@@ -99,6 +99,8 @@ test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 
   await speech(page); await open(page); await page.locator('#codiWorkMic').click();
   await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(1);
   // when
+  await page.evaluate(() => window.voiceMock.error());
+  await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(2);
   await page.evaluate(() => window.voiceMock.error());
   // then
   await expect(page.locator('#codiWorkVoiceStatus')).toContainText('키보드의 마이크');
@@ -109,7 +111,7 @@ test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 
     const box = await page.locator('#codiWorkMic').boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.x + box.width).toBeLessThanOrEqual(360); expect(box.y + box.height).toBeLessThanOrEqual(height);
   }
-  await page.locator('#codiWorkMic').click(); await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(2);
+  await page.locator('#codiWorkMic').click(); await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(3);
   await page.locator('#codiWorkMic').click(); await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -123,4 +125,77 @@ test('given 폴드6 좁은 화면 when 음성 입력 안내 표시 then 고지�
   const footer = await page.locator('#codiWorkComposer').boundingBox();
   expect(voice.x + voice.width).toBeLessThanOrEqual(320);
   expect(footer.y + footer.height).toBeLessThanOrEqual(640);
+});
+
+for (const width of [360, 390]) {
+  for (const scale of [130, 150]) {
+    test(`given ${width}px 글자 ${scale}% when 여러 문장 받아쓰기 then 메뉴 한 줄과 입력 스크롤 유지`, async ({ page }, testInfo) => {
+      // given
+      await speech(page);
+      const state = await open(page, { width, academyName: '코디 검증용 가상 학원 초등 중등 교육센터' });
+      await page.evaluate(scale => { document.documentElement.style.fontSize = scale + '%'; }, scale);
+      await expect.poll(() => page.locator('body').evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
+        .toBeCloseTo(16 * scale / 100);
+      const input = page.locator('#codiWorkCommand');
+      const originalHeight = (await input.boundingBox()).height;
+      const first = '내용은 맞는데';
+      const second = '아직 기록하지 말고 수업 일정을 먼저 확인해 주세요. '.repeat(3).trim();
+      // when
+      await dictate(page, first);
+      await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(2);
+      await page.evaluate(text => window.voiceMock.result(text), second);
+      await expect(input).toHaveValue(first + ' ' + second);
+      // then
+      const size = await input.evaluate(el => ({
+        height: el.clientHeight, content: el.scrollHeight, line: parseFloat(getComputedStyle(el).lineHeight)
+      }));
+      expect(size.height).toBeGreaterThan(originalHeight);
+      expect(size.height).toBeLessThanOrEqual(Math.ceil(5 * size.line + 17));
+      expect(size.content).toBeGreaterThan(size.height);
+      const nav = page.locator('.codi-bar nav');
+      const menu = await nav.evaluate(el => ({
+        available: el.clientWidth, used: el.scrollWidth,
+        centers: [...el.children].map(a => { const r = a.getBoundingClientRect(); return r.top + r.height / 2; })
+      }));
+      expect(menu.used).toBeLessThanOrEqual(menu.available);
+      expect(Math.max(...menu.centers) - Math.min(...menu.centers)).toBeLessThan(1);
+      expect((await nav.boundingBox()).y).toBeGreaterThan((await page.locator('#codiAcademyName').boundingBox()).y);
+      await testInfo.attach(`voice-${width}-${scale}`, { body: await page.screenshot(), contentType: 'image/png' });
+      expect(state.calls).toHaveLength(0);
+      await page.locator('#codiWorkSend').click();
+      await expect.poll(() => state.calls.length).toBe(1);
+      await page.evaluate(() => window.voiceMock.result('늦은 결과'));
+      await expect(input).toHaveValue('');
+      expect(state.calls[0].message).toBe(first + ' ' + second);
+    });
+  }
+}
+
+test('given 받아쓴 뒤 when 직접 글자를 바꿨다가 복구하면 then 늦은 전사도 넣지 않음', async ({ page }) => {
+  await speech(page);
+  const state = await open(page);
+  await dictate(page, '첫 문장');
+  const input = page.locator('#codiWorkCommand');
+  await input.press('End');
+  await input.press('x');
+  await input.press('Backspace');
+  await page.evaluate(() => window.voiceMock.result('늦은 결과'));
+  await expect(input).toHaveValue('첫 문장');
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
+  expect(state.calls).toHaveLength(0);
+});
+
+test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시하고 요청과 대화 기록 생략', async ({ page }) => {
+  // given
+  await speech(page);
+  const state = await open(page);
+  await dictate(page, '학부모 번호 010.0000.1234');
+  // when
+  await page.locator('#codiWorkSend').click();
+  // then
+  await expect(page.locator('#codiWorkStatus')).toHaveText('전화번호는 코디에 입력하지 않아요. 안내문은 초안을 만든 뒤 [카톡으로 보내기]로 학부모님께 직접 보내 주세요.');
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiWorkLog')).not.toContainText('010.0000.1234');
+  expect(state.calls).toHaveLength(0);
+  expect(state.general).toHaveLength(0);
 });

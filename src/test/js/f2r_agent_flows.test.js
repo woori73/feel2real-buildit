@@ -57,7 +57,7 @@ test('given 출결 안내 when 확인을 고르면 then 출결 구분·메모는
 test('given 단계별 입력 when 확인하면 then 필수·선택지·길이·연락처 규칙을 지킨다', () => {
   // given
   const f = load();
-  const [name, grade, , , phone] = f.FLOWS.student.steps;
+  const [name, grade] = f.FLOWS.student.steps;
   // when / then
   assert.deepEqual({ ...f.acceptAnswer(name, ' 김하늘 ') }, { ok: true, value: '김하늘', label: '김하늘' });
   assert.equal(f.acceptAnswer(name, '').ok, false);
@@ -65,9 +65,7 @@ test('given 단계별 입력 when 확인하면 then 필수·선택지·길이·�
   assert.equal(f.acceptAnswer(grade, '').skip, true);
   assert.equal(f.acceptAnswer(grade, '중2').value, '중2');
   assert.equal(f.acceptAnswer(grade, '대학생').ok, false);
-  assert.equal(f.acceptAnswer(phone, '010 1234 5678').value, '010-1234-5678');
-  assert.equal(f.acceptAnswer(phone, '02-123-4567').value, '02-123-4567');
-  assert.equal(f.acceptAnswer(phone, '연락처 없음').ok, false);
+  assert.ok(f.FLOWS.student.steps.every(step => step.key !== 'parentPhone'));
   const mode = f.FLOWS.attendance.steps[0];
   assert.equal(f.acceptAnswer(mode, '출결 기록').value, 'record');
 });
@@ -94,7 +92,7 @@ test('given 모은 값 when 마치면 then 쓰기는 기존 초안 API, 조회·
   const notice = f.finish('notice', { title: '휴강 "안내"', content: '내일은, 휴강합니다' });
   const materials = f.finish('materials', { kind: 'study-materials' });
   // then
-  assert.deepEqual(JSON.parse(JSON.stringify(student)), { kind: 'draft', operation: 'STUDENT_CREATE', input: { name: '김하늘', grade: '중2', parentPhone: '010-1234-5678' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(student)), { kind: 'draft', operation: 'STUDENT_CREATE', input: { name: '김하늘', grade: '중2' } });
   assert.deepEqual(JSON.parse(JSON.stringify(record)), { kind: 'draft', operation: 'ATTENDANCE_RECORD', input: { studentId: 3, eventType: 'LATE' } });
   assert.equal(query.message, '학생 ID 3 출결 조회해줘');
   assert.deepEqual(JSON.parse(JSON.stringify(consult.input)), { studentId: 7, title: '학습 상담', content: '다음 수업 계획' });

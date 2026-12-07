@@ -7,6 +7,11 @@
 
 # 도메인 모델
 
+## 코디 전화 비서 통화 요약 — codi_call_summaries (V1172)
+
+- ElevenLabs 전화 비서 통화 종료 webhook 한 건 = 한 행. `conversation_id`(UNIQUE, 재전송 중복 방지), `academy_id`, `caller_name`·`purpose`·`callback_time`(에이전트 분석 항목), `summary`(통화 요약), `caller_last4`(발신 번호 뒷 4자리만, 전체 번호·녹취·전사 원문은 저장하지 않음), `call_started_at`, `duration_secs`, `received_at`.
+- 생성은 서명 검증된 webhook만, 조회는 그 학원 원장(코디 허용 학원)만. 화면 수정·삭제는 v1 시연판 범위 밖(필요 시 확인 처리·삭제 추가).
+
 ## 재원생 가입 승인 (V1143)
 
 `enrolled_signup_approvals`는 재원생·사업체·승인자·확인 방식·안내 버전·승인 시각을 기록한다. 단회 코드와 승인 이메일은 검증용 해시로 보관하고 사용 시 지운다. 미사용 승인은 48시간 유효하고 철회·재발급·자동 만료를 지원한다. 사용 시 가입한 회원을 연결해 탈퇴 시 승인 기록도 삭제한다.
@@ -2155,6 +2160,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 - 처음 3편(1-①·1-②·1-③, 2026-11-13)은 V1111에 함께 들어 있다. 이후 글은 관리자 화면 `/admin/admissions/articles`에서 배포 없이 추가한다.
 - 후속 3편(4-후속①·1-후속①·1-후속②, 2026-11-19)은 V1122에 `INSERT IGNORE`로 들어 있다(관리자 화면에서 같은 회차를 먼저 올렸으면 건너뜀).
+- 밀린 33편(7-④~11-⑥, 게시일 2026-12-03~12-13, 하루 3편)은 V1169에 같은 방식(`INSERT IGNORE`)으로 들어 있다. 배포 시점에 게시일이 지난 글은 바로, 나머지는 게시일 0시(KST)부터 공개된다.
 - CRUD: 공개 읽기(비로그인) / 관리자 추가·수정·숨김. 물리 삭제 없음.
 
 ## 학부모 카카오톡 초안
@@ -2213,3 +2219,17 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `matched_profiles`(`ACADEMY`·`STARTUP` 쉼표 목록)와 `match_keywords`는 서버 규칙 매칭 결과다(LLM 없음, 키워드는 `GovSupportMatcher` 상수가 단일 출처). 매칭되지 않거나 제외된 공고는 NULL이며 코디 도구에 나오지 않는다. 매칭은 후보일 뿐 자격 판정이 아니다.
 - 같은 공고가 다시 오면 본문 필드·매칭과 `last_seen_at`만 갱신하고 `first_seen_at`은 유지한다(upsert). 사용자가 만들거나 고치는 객체가 아니며, 마감 후 180일이 지난 공고는 수집 스케줄(월·목 07:10 KST)에서 물리 삭제한다.
 - `gov_support_collection_runs`는 수집 1회의 시작·종료 시각, 받은 건수, 새 건수, 결과(`OK`/`FAILED`/`SKIPPED`)와 실패 사유를 남긴다. 키(`BIZINFO_API_KEY`)가 없으면 `SKIPPED`·`skipped: no key`다. 인증키와 키가 든 요청 주소는 저장하지 않는다(사유의 `crtfcKey`는 가린다).
+
+### 내신 Wiki의 학교 시험 과목
+
+작업공간별 SQLite에서 학교 자료·완성본·Digital Twin·수업 인사이트·생성 문항·생성 시험·원자료·주간 시험에 `subject`를 보관한다. 이전 행의 기본값은 영어다. 원자료 식별 키, 생성 시험 external_id 및 주간 회차의 버전 키에 과목을 포함한다.
+
+### 코디 첫 세팅의 수납 계좌
+
+V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. 월 청구 초안은 명시한 계좌, 해당 사업체의 설정 계좌, 최근 청구 링크의 계좌 순서로 확인한다.
+
+### 코디 받은 자료함 (V1167)
+
+`codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
+
+`codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.

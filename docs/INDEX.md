@@ -12,6 +12,7 @@
 | **내신 예상문제 / 학교별 시험지 / 인쇄용 문제지 HTML 제작·수정** | **[exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) — 작업 전 필독 + 완성 후 체크리스트 검수 필수** |
 | **학교별 Wiki Context / Digital Twin / 기출·프린트 기반 내신 문제 제작** | **[exam/WIKI_TUTOR_BROWSER_CONTEXT.md](exam/WIKI_TUTOR_BROWSER_CONTEXT.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) — MCP empty 시 TUTOR 브라우저 확인, Context Pack·정답 독립검증 필수** |
 | **Claude 코드 세션에서 내신·수능 한 줄 지시 / 출제 검수 스크립트** | [exam/NAESIN_CODE_SESSION.md](exam/NAESIN_CODE_SESSION.md) + `scripts/naesin/exam_check.py`·`exam_build.py` |
+| **출제 기준(기출 형식·난이도·오답 선지·지문 변형·정답 유일성·검수·원장 반려 사유) / 수능 변형 수치 기준** | [exam/EXAM_CRITERIA_DETAIL.md](exam/EXAM_CRITERIA_DETAIL.md) |
 | **DB 스키마 / 마이그레이션 / Entity** | [WORKFLOW.md](WORKFLOW.md) §4 번호정책 + [DOMAIN.md](DOMAIN.md) |
 | **로컬 실행 / DB 자동 생성 / PR / 배포** | [WORKFLOW.md](WORKFLOW.md) |
 | **ChatGPT Work / Codex 세션에서 repo 열기 (stale checkout·`origin/main` 오판 방지)** | [WORK_GIT_WORKSPACE_WORKFLOW.md](WORK_GIT_WORKSPACE_WORKFLOW.md) |
@@ -46,7 +47,7 @@
 | **선택적 worktree / 과거 dev·stg 정책 확인** | [WORKFLOW.md](WORKFLOW.md) §6 |
 | **내신 시험지 한글(hwp) 조판 / 기출 형식 자동 편집** | [tools/exam-hwp/README.md](../tools/exam-hwp/README.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) §10 |
 | **GitHub 이슈 / PR 작성** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) |
+| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) · 오픈소스 출제 모델 훈련: [f2r-llm/QGEN_TRAINING_PLAN.md](f2r-llm/QGEN_TRAINING_PLAN.md) |
 
 ## 문서 동기화 규칙 (어느 하나만 수정 금지)
 
@@ -81,6 +82,12 @@
 - 학생이 문제 푸는 페이지(`/learn`, 과목·시험 탭 → 풀기, TOEIC 파트·유형별, 타과목 게시 계약): [learn-hub/README.md](learn-hub/README.md).
 - 수강료 청구 링크·입금 자동 대조·결제창 뼈대(시험 모드, 스위치 기본 OFF): [방식 비교](easy/payment/TUITION_PAYMENT_RESEARCH.md), [설계·대표 결정 목록](easy/payment/TUITION_PAYMENT_DESIGN.md), [화면](verification/tuition-payment-20261122/README.md).
 - 매일 자료 수집(반자동, 2026-11-23): `/admin/hub` "오늘 자료 수집" 점검 칸·Claude 요청 문구 — [11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md) 9절. 결제선생은 자동수집 목록에서 빼고 `/admin/hub` "자주 가는 곳" 바로가기로(같은 문서 8절).
+- **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
+- **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
+- **코디 시연 기능 목록(12.7)**: [codi/DEMO_FEATURES_r1](codi/DEMO_FEATURES_r1.md) — 구현 우선 원칙, 결선 시연 기능 10개와 일정.
+- **코디 다시 만들기(최우선, 원장 확정 12.7)**: [CODI_REBUILD_r1](codi/CODI_REBUILD_r1.md) — Claude 능력 전부 + F2R MCP 도구 전체 + 기억 + 위키. 학원 한정·제한 위주 설계 폐기. 합격 기준: Claude 앱보다 같거나 더 편함.
+- **코디 회고(12.7)**: [CODI_RETRO_r1](codi/CODI_RETRO_r1.md) — 자체 엔진·제한 우선·땜질·검증 부재가 코디를 퇴보시킨 구조. 코디 작업 전에 읽기.
+- **코디 관계 설계(먼저 읽기, 12.7)**: [CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) — 끝나지 않는 대화·원장 기억·함께한 역사·먼저 말 걸기·한결같은 성격. 먼저 해 주고 꼭 필요할 때만 한 줄로 묻는다.
 - **코디 앱 재시작 스펙(원장 12.5)**: [CODI_APP_RESTART_SPEC_r1](codi/CODI_APP_RESTART_SPEC_r1.md) — 코디 앱 = 학원운영 프로그램(Claude 가입 앱 종료). 응대는 Muse Spark, 문제제작·사업계획서는 Claude 대기열. 첫 확장은 정부지원코디·사업계획서코디.
 - 코디 M3-a 학원 업무 에이전트(폼 폐기·사람 선택·승인 게이트): [스펙](codi/M3_CODI_AGENT_REBUILD_r1.md), [구현·검증](verification/codi-m3-agent-20261129/README.md).
 

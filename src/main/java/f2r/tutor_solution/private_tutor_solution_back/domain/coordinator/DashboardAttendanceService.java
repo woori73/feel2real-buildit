@@ -69,6 +69,19 @@ public class DashboardAttendanceService {
     }
   }
 
+  /** Verify persisted status as another tab may already have processed the job. */
+  @Transactional(readOnly = true)
+  public boolean awaitingApproval(AuthenticatedPrincipal owner, Decision decision) {
+    var allowed = access.allowedBusinesses(owner);
+    return jobs.findById(decision.jobId())
+        .filter(job -> owner.userId().equals(job.getUserId()) && "DASHBOARD".equals(job.getSource())
+            && Set.of("ATTENDANCE", CodiBatchAttendance.KIND).contains(job.getKind()) && decision.planHash().equals(job.getPlanHash())
+            && CoordJob.REVIEW_REQUIRED.equals(job.getStatus())
+            && job.getExpiresAt().isAfter(java.time.LocalDateTime.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE))
+            && allowed.stream().anyMatch(b -> b.businessId().equals(job.getBusinessId())))
+        .isPresent();
+  }
+
   @Transactional
   public Map<String, Object> preview(AuthenticatedPrincipal principal, CoordinatorService.AttendanceRequest request) {
     owners.requireOwner(principal);

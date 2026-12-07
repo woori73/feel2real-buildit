@@ -29,7 +29,7 @@ class CodiPhotoGradingTest {
   private final CodiAgentModel model = mock(CodiAgentModel.class);
   private final CodiGradingVision.Model vision = mock(CodiGradingVision.Model.class);
   private final CodiWorkAgent agent = new CodiWorkAgent(notices, students, model,
-      new AssistantModelBudget(20, 20, 3), records, vision, null);
+      new AssistantModelBudget(20, 20, 3), records, vision, null, null, null);
   private final CodiGradingPhotos photos = new CodiGradingPhotos(
       List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
 
@@ -91,6 +91,31 @@ class CodiPhotoGradingTest {
     var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점", null), photos);
     assertThat(answer.cards().getFirst().summary()).isEqualTo("디지털 내신 Wiki (exam-1)");
     verify(records, never()).confirm(any(), any());
+  }
+
+  @Test
+  void givenSpokenSentenceWithGrading_whenPhotosAttached_thenFirstWordIsSearchedAsStudentName() {
+    // given: 말로 길게 요청한 문장(이름 + 설명 + 채점)
+    when(notices.ownerAcademyId(owner)).thenReturn(1L);
+    when(students.search(owner, new DashboardAttendanceService.Search(null, "태은"))).thenReturn(Map.of(
+        "businessId", 2L, "matches", List.of(candidate(10, 2), candidate(11, 3))));
+
+    // when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안이다 채점하고 결과를 알려 달라고", null), photos);
+
+    // then: 400으로 거절하지 않고 그 이름으로 학생을 찾는다
+    assertThat(answer.cards()).isNotEmpty();
+    verify(students).search(owner, new DashboardAttendanceService.Search(null, "태은"));
+  }
+
+  @Test
+  void givenSentenceWithoutGrading_whenPhotosAttached_thenRejectedAsBadRequest() {
+    // given / when / then: '채점'이 없으면 지금처럼 거절한다
+    assertThatThrownBy(() -> agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안입니다", null), photos))
+        .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(students);
   }
 
   @Test

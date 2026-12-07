@@ -67,8 +67,13 @@ jobs:
           python3 -m pip install -q -r problem-generator/wiki-backend-src/requirements.txt
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_mcp_confirm_important_saves.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_contexts.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_factory_subjects.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_pages.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_pdf.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_manage.py -v
+
+      - name: SES inbox receipt policy
+        run: python3 -m unittest discover -s ops/codi-inbox -v
 
       - name: Dynamic density (T02) unit tests
         # 순수 함수(표준 라이브러리만): D 점수·노이즈 비율·컨텍스트 토큰 예산 배정 — docs/f2r-llm/DYNAMIC_DENSITY.md
@@ -284,6 +289,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticePreviewTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiNoticeCompositionTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiGeneralConversationTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReadsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
@@ -315,6 +321,10 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsageTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordAnswerKeyServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCoordinatorToolsTest"
+          --tests "*McpInboxTest"
+          --tests "*InboxMailReceiverTest"
+          --tests "*InboxApprovalTest"
+          --tests "*InboxPreviewTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadTicketsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFilesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpLedgerAppTest"
@@ -692,6 +702,9 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Install browser test client for Codi onboarding
+        run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
+
       - name: Raise MySQL max_connections for cached Spring test contexts
         # 테스트 JVM이 Spring 컨텍스트를 캐시하고 컨텍스트마다 Hikari 풀(기본 10)을 유지한다.
         # 컨텍스트 15개 이상이 되면 MySQL 기본 max_connections(151)에 닿아, 마지막에 뜨는 컨텍스트가
@@ -729,10 +742,12 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"
+          --tests "*InboxMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureQuotaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpTutorPilotMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiFirstSetupMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AssistantSwitchOffMySqlTest"

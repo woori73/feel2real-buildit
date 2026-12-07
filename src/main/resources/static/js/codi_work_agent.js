@@ -29,9 +29,9 @@
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
   let attachments = [];
-  let principal = null, active = false, conversationId = null, pending = null, failed = null;
-  let composing = false, compositionEnded = -Infinity, usageEpoch = 0;
-  function pose(value) { if (active) window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  let principal = null, conversationId = null, pending = null, failed = null;
+  let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
+  function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function photoFiles() { return attachments; }
   function renderPhotos() {
     photoList.replaceChildren();
@@ -65,15 +65,17 @@
   }
   function controls() {
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
-    const blocked = !principal || Boolean(pending) || Boolean(failed?.request.action);
+    const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
     photoToggle.disabled = blocked;
     if (photoInput) photoInput.disabled = blocked;
     $('codiWorkSend').disabled = blocked || !input.value.trim();
-    for (const button of log.querySelectorAll('button')) button.disabled = !principal || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
+    for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
-    pending = null; failed = null; conversationId = null; usageEpoch++;
+    pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    $('codiAcademyName').textContent = '';
+    pose('idle');
     resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
@@ -86,37 +88,92 @@
   }
   function bubble(question, text) {
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
-    const p = document.createElement('p'); p.textContent = text; row.append(p); log.append(row);
+    const p = document.createElement('p'); p.textContent = question ? text : text.replaceAll('**', ''); row.append(p); log.append(row);
     return row;
   }
   function button(card, label, action, box) {
     const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
     element.dataset.action = action.type;
-    element.addEventListener('click', () => void send(null, { ...action, cardId: card.id }));
+    element.addEventListener('click', () => {
+      const decision = { ...action, cardId: card.id };
+      if (action.type === 'APPROVE' && card.type === 'ATTENDANCE_BATCH') {
+        decision.excluded = Array.from(box.querySelectorAll('input[data-student]:not(:checked)'), input => Number(input.dataset.student));
+      }
+      void send(null, decision, null, box.dataset.conversation);
+    });
     box.append(element);
+    return element;
   }
-  function stalePrompts() {
-    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) { b.dataset.stale = 'true'; b.disabled = true; }
+  function attendanceTable(card) {
+    const table = document.createElement('table');
+    table.className = 'codi-attendance-table';
+    table.setAttribute('aria-label', '학생별 출결');
+    const header = table.createTHead().insertRow();
+    for (const title of ['학생', '학년', '구분', '시각']) {
+      const th = document.createElement('th'); th.scope = 'col'; th.textContent = title; header.append(th);
+    }
+    const body = table.createTBody();
+    const types = { CHECK_IN: '출석', ABSENT: '결석', LATE: '지각', EARLY_LEAVE: '조퇴' };
+    for (const row of card.rows || []) {
+      const tr = body.insertRow();
+      const student = tr.insertCell();
+      if (card.status === 'review_required' && !row.recorded) {
+        const input = document.createElement('input'); input.type = 'checkbox'; input.checked = true;
+        input.dataset.student = row.studentId;
+        input.setAttribute('aria-label', row.displayName + ' 기록에 포함'); student.append(input);
+      }
+      student.append(row.displayName);
+      tr.insertCell().textContent = row.grade > 0 ? row.grade : '—';
+      tr.insertCell().textContent = types[row.eventType] + (row.recorded ? ' · 이미 기록됨' : '');
+      const time = document.createElement('time');
+      time.dateTime = row.occurredAt;
+      time.textContent = row.occurredAt.slice(5, 10).replace('-', '/') + ' ' + row.occurredAt.slice(11, 16);
+      tr.insertCell().append(time);
+    }
+    return table;
   }
-  function render(answer) {
-    stalePrompts();
+  function stalePrompts(token = conversationId) {
+    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) {
+      if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
+    }
+  }
+  function render(answer, replay = false) {
+    if (!replay) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
-      const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id;
+      const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
       const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      const batch = card.type === 'ATTENDANCE_BATCH';
+      if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        button(card, ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        button(card, batch ? '모두 기록 승인' : ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
       } else {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
         box.append(receipt);
-        if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
+        if (card.undoable && batch) {
+          const select = document.createElement('select');
+          select.setAttribute('aria-label', '출결 취소 대상');
+          select.add(new Option('기록한 학생 전체', ''));
+          for (const row of card.rows) {
+            const label = row.displayName + (row.grade > 0 ? ' · ' + row.grade + '학년' : '');
+            select.add(new Option(label, String(row.studentId)));
+          }
+          box.append(select);
+          const action = { type: 'UNDO' };
+          const undo = button(card, '모두 취소', action, box);
+          select.addEventListener('change', () => {
+            if (select.value) action.choiceId = select.value;
+            else delete action.choiceId;
+            undo.textContent = select.value ? '이 학생 취소' : '모두 취소';
+          });
+        } else if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
       }
       row.append(box);
     }
@@ -125,17 +182,28 @@
     }
     log.scrollTop = log.scrollHeight;
   }
-  async function send(message, action, retry) {
-    if (!principal || pending || (!action && !retry && !message?.trim())) return;
+  async function send(message, action, retry, token = conversationId) {
+    if (!principal || restoring || pending || (!action && !retry && !message?.trim())) return;
     if (failed?.request.action && !retry) return;
+    if (window.codiChatPrivacy.hasMobileNumber(message)) {
+      input.value = '';
+      status.textContent = window.codiChatPrivacy.notice;
+      pose('result'); controls(); return;
+    }
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {
       status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; return;
     }
-    const submission = retry || { request: payload(crypto.randomUUID(), conversationId, message, action),
+    const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null };
     const request = submission.request;
+    if (!retry && message && token && !submission.photos) {
+      // Bind a reply to the prompt on this screen even if another tab advances the conversation.
+      const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>
+        box.dataset.conversation === token && box.querySelector('button:not([data-action="UNDO"]):not([data-stale="true"])'));
+      request.replyToCardId = prompt?.dataset.card || '';
+    }
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && message) {
       bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);
@@ -151,8 +219,12 @@
       if (auth(response)) return;
       if (!response.ok) {
         if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
-          const denial = response.status === 403 ? await response.json().catch(() => null) : null;
+          const denial = [400, 403].includes(response.status) ? await response.json().catch(() => null) : null;
           if (pending !== controller || principal !== owner) return;
+          if (denial?.message === window.codiChatPrivacy.notice) {
+            status.textContent = window.codiChatPrivacy.notice;
+            pose('result'); return;
+          }
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
@@ -167,7 +239,7 @@
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
       if (submission.photos) resetPhotos();
       conversationId = answer.conversationId; render(answer);
-      pose(answer.cards?.some(card => ['review_required', 'choice_required'].includes(card.status)) ? 'read' : 'result');
+      pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;
       failed = submission;
@@ -177,6 +249,30 @@
     } finally {
       clearTimeout(timer);
       if (pending === controller) { pending = null; controls(); }
+    }
+  }
+  async function restoreSession() {
+    const epoch = ++sessionEpoch;
+    restoring = true; controls();
+    try {
+      const response = await fetch('/api/dashboard/codi-agent/session', { credentials: 'same-origin', cache: 'no-store' });
+      if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
+      const session = await response.json();
+      if (epoch !== sessionEpoch) return;
+      $('codiAcademyName').textContent = session.academyName;
+      log.replaceChildren();
+      for (const conversation of session.conversations) {
+        conversationId = conversation.conversationId;
+        for (const turn of conversation.turns) {
+          if (turn.question) bubble(true, turn.question);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards }, true);
+        }
+      }
+      if (conversationId) pose('result');
+    } catch (_) {
+      if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
+    } finally {
+      if (epoch === sessionEpoch) { restoring = false; controls(); }
     }
   }
   async function usage() {
@@ -190,20 +286,36 @@
       }
     } catch (_) { /* A usage read must not hide a verified write receipt. */ }
   }
-  function select(work) {
-    active = work; app.classList.toggle('work-mode', work);
-    $('codiWorkTab').setAttribute('aria-pressed', String(work)); $('codiGeneralTab').setAttribute('aria-pressed', String(!work));
-    $('codiWorkArea').hidden = !work; $('codiWorkComposer').hidden = !work;
-    $('codiStream').hidden = work; $('codiGeneralComposer').hidden = work;
-    $('codiPresence').setAttribute('aria-label', work ? '코디 학원 업무' : '코디 자유대화');
-    pose(pending ? 'work' : 'idle'); controls();
-    if (work && principal) void usage();
+  let loadingAttachment = false;
+  async function restoreGradingAttachment() {
+    if (!window.location?.search) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get('gradingAttachment');
+    if (!id || !/^[a-f0-9-]{36}$/.test(id) || loadingAttachment) return;
+    const owner = principal;
+    loadingAttachment = true;
+    try {
+      const response = await fetch('/codi/inbox/' + id + '/file?grading=true', {cache: 'no-store'});
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (principal !== owner) return;
+      photoPanel.hidden = false;
+      photoToggle.setAttribute('aria-expanded', 'true');
+      addPhotos([new File([blob], '채점 사진', {type: blob.type})]);
+      controls();
+      url.searchParams.delete('gradingAttachment');
+      history.replaceState(null, '', url);
+    } catch {
+      status.textContent = '첨부를 불러오지 못했습니다. 받은 자료함에서 다시 열어 주세요.';
+    } finally {
+      loadingAttachment = false;
+    }
   }
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) clear();
     principal = next; controls();
-    if (active && principal) void usage();
+    if (principal) { void restoreSession(); void usage(); void restoreGradingAttachment(); }
   });
   photoToggle.addEventListener('click', () => {
     if (photoPanel.hidden) {
@@ -220,22 +332,23 @@
     photoInput.value = '';
     controls();
   });
-  $('codiWorkTab').addEventListener('click', () => select(true));
-  $('codiGeneralTab').addEventListener('click', () => select(false));
   $('codiWorkForm').addEventListener('submit', event => {
     event.preventDefault();
     if (composing) { input.blur(); setTimeout(() => void send(input.value.trim()), 0); }
     else void send(input.value.trim());
   });
-  input.addEventListener('input', () => { pose(input.value ? 'input' : 'idle'); controls(); });
+  input.addEventListener('input', () => {
+    if (!pending) pose(input.value ? 'input' : 'idle');
+    controls();
+  });
   input.addEventListener('compositionstart', () => { composing = true; });
   input.addEventListener('compositionend', () => { composing = false; compositionEnded = performance.now(); });
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || composing || event.keyCode === 229 || performance.now() - compositionEnded < 45) return;
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    event.preventDefault(); void send(input.value.trim());
+    event.preventDefault(); $('codiWorkForm').requestSubmit();
   });
   window.addEventListener('pagehide', clear);
   window.visualViewport?.addEventListener('resize', controls);
-  select(true);
+  controls();
 })();

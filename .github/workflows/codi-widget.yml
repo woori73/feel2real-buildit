@@ -1,0 +1,54 @@
+name: Codi Android home widget
+on:
+  pull_request:
+    paths:
+      - 'mobile/codi/android/app/src/main/**'
+      - 'mobile/codi/android/app/src/test/**'
+      - 'mobile/codi/android/app/src/androidTest/java/kr/co/feel2real/codi/CodiWidgetRenderTest.java'
+      - '.github/workflows/codi-widget.yml'
+permissions:
+  contents: read
+jobs:
+  widget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build debug APK and run JVM unit tests
+        working-directory: mobile/codi
+        run: |
+          unset F2R_CODI_ORIGIN
+          npm ci
+          npm test
+          npm run build:web
+          npx --no-install cap sync android
+          cd android
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Allow Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Render widget and resolve deep link on emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: |
+            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest
+            adb pull /data/local/tmp/codi-widget.png "$GITHUB_WORKSPACE/codi-widget.png" || true
+            adb shell dumpsys appwidget | grep -A2 CodiWidgetProvider || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codi-widget-render
+          path: codi-widget.png
+          if-no-files-found: warn

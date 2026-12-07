@@ -4789,12 +4789,12 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
 
 ADMIN 전용 + `EasyTutorAccessService.requireAllowedBusiness`. 모든 요청에 `businessId`(쿼리, 가져오기 적용은 본문). 화면 `/easy/attendance`(탭: 출결부·월별 현황·반 관리·진행표 가져오기). **삭제 API 없음**(CRUD 정책: 출결은 이력이라 정정만, 반은 종료, 배정은 해제 — 기록 보존). 검증 오류 400(본문 = 안내 문장), 상태 충돌(이미 정정됨·종료된 반·명단 변경) 409 `{message}`.
 
-- `GET /classes?includeEnded=false` — 반 목록 `[{classId,name,teacherName,description,weekdays[],startTime,endTime,room,capacity,status,memberCount}]`.
+- `GET /classes?includeEnded=false` — 반 목록 `[{classId,name,teacherName,description,weekdays[],startTime,endTime,room,capacity,status,memberCount}]`. `memberCount`는 해제된 배정과 퇴원(WITHDRAWN) 학생을 제외한다.
 - `POST /classes` · `PUT /classes/{id}` body `{name(1~60),teacherName?,description?,weekdays?[MON..SUN],startTime?"15:00",endTime?,room?,capacity?(1~500)}`. 정원은 현재 배정 수보다 작게 바꿀 수 없다.
 - `POST /classes/{id}/end` — 반 종료(되돌리기 없음). 배정 전부 해제, 출결 보존.
-- `GET /classes/{id}/members` · `POST /classes/{id}/members` `{studentId}`(정원·중복·퇴원 학생 거절) · `POST /classes/{id}/members/{studentId}/release` · `POST /classes/{id}/members/{studentId}/move` `{targetClassId}`.
-- `GET /sheet?classId=&date=YYYY-MM-DD` — 그날 배정 학생별 현재 기록 `[{studentId,name,school,grade,events[{eventId,eventType,label,occurredAt,note,source,correctsEventId,correctionReason}]}]`.
-- `POST /events` `{classId?,studentId,eventType,occurredAt?"YYYY-MM-DDTHH:mm",note?}` — 시각을 비우면 지금(KST). 반을 주면 그날 그 반 배정 학생만.
+- `GET /classes/{id}/members`(퇴원생 제외) · `POST /classes/{id}/members` `{studentId}`(정원·중복·퇴원 학생 거절) · `POST /classes/{id}/members/{studentId}/release` · `POST /classes/{id}/members/{studentId}/move` `{targetClassId}`.
+- `GET /sheet?classId=&date=YYYY-MM-DD` — 그날 배정 학생별 현재 기록 `[{studentId,name,school,grade,events[{eventId,eventType,label,occurredAt,note,source,correctsEventId,correctionReason}],canRecord}]`. 현재 명단에서 퇴원생을 제외하고, 이미 기록이 있는 퇴원생은 정정 가능한 이력 행으로 보여 준다.
+- `POST /events` `{classId?,studentId,eventType,occurredAt?"YYYY-MM-DDTHH:mm",note?}` — 시각을 비우면 지금(KST). 반을 주면 그날 그 반 배정 학생만 기록한다. 퇴원생의 기존 기록은 정정 API로 수정한다.
 - `POST /events/{id}/correct` `{eventType,reason(필수 1~200),note?}` — 새 행 + 이전 행 superseded.
 - `GET /students/{studentId}/events` — 학생 출결 이력(정정 이력 포함).
 - `GET /monthly?classId=&month=YYYY-MM` — `{classId,className,month,daysInMonth,students[{studentId,name,days{일:[구분]},counts{구분:횟수}}]}`.
@@ -5086,7 +5086,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - **2028 바뀌는 입시 상담**(2026-11-13):
   - 화면의 학년도 선택(`academicYear`)보다 질문 속 학년도를 먼저 쓴다. 질문에 학년도가 하나면 그 학년도, 둘 이상이면 전체로 찾는다. 학년도가 없고 '올해·금년·이번 입시·작년·지난해·전년도·고3'(예비 고3 제외)이 있으면 2027학년도로 찾는다. 둘 다 없으면 화면 선택을 쓴다. 응답 `academicYear`도 이 값이다.
   - 2029·2030학년도(현 고1·예비 고1)는 같은 제도인 2028학년도 자료로 찾는다(미지원 학년도로 거절하지 않음). 2031학년도부터는 미지원이다. 질문·학생 정보가 현 고1·예비 고1·중학생을 가리키면 프롬프트에 "현재 발표 기준으로 2028학년도와 같은 내신 5등급제·통합형 수능, 대학별 계획은 2029학년도 2027년 4월·2030학년도 2028년 4월 발표" 안내를 붙인다.
-  - 2028학년도 질문에는 프롬프트에 수집 현황을 붙인다: 대학별 시행계획 요약을 수집한 대학 목록(`COLLECTED_UNIVERSITIES_2028`, 2026-12-05 183곳: 서울·수도권 주요 대학과 수도권 대학, 지역 거점·지역 국립대, 의대가 있는 지역 사립대, 교육대학(서울·경인·춘천·청주·공주·전주·광주·대구·부산·진주, 한국교원대), 과학기술원(KAIST·UNIST·GIST·DGIST·KENTECH), 충청·영남·호남 사립대, 분교 캠퍼스(고려대 세종·연세대 미래·홍익대 세종·건국대 글로컬·동국대 WISE·한양대 ERICA·단국대 천안·상명대 천안·한국외대 글로벌·중앙대 다빈치·경희대 국제), 수도권·충청·강원·영남·호남 사립대(2026-12-05 37곳, 이어 26곳(경동대·유원대 캠퍼스 포함 29개 이름) 추가) 등)을 함께 주고 근거에 질문한 대학 자료가 있으면 그 자료로 답하고, 없을 때만 "수집 중"이라고 밝히게 한다(아직 수집하지 않은 자료: 그 밖의 대학 시행계획 세부, 권장과목 전체, 2029·2030 대학별 계획). 2026-12-02 변경. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
+  - 2028학년도 질문에는 프롬프트에 수집 현황을 붙인다: 대학별 시행계획 요약을 수집한 대학 목록(`COLLECTED_UNIVERSITIES_2028`, 2026-12-07 209곳: 서울·수도권 주요 대학과 수도권 대학, 지역 거점·지역 국립대, 의대가 있는 지역 사립대, 교육대학(서울·경인·춘천·청주·공주·전주·광주·대구·부산·진주, 한국교원대), 과학기술원(KAIST·UNIST·GIST·DGIST·KENTECH), 충청·영남·호남 사립대, 분교 캠퍼스(고려대 세종·연세대 미래·홍익대 세종·건국대 글로컬·동국대 WISE·한양대 ERICA·단국대 천안·상명대 천안·한국외대 글로벌·중앙대 다빈치·경희대 국제), 수도권·충청·강원·영남·호남 사립대(2026-12-05 37곳, 이어 26곳(경동대·유원대 캠퍼스 포함 29개 이름) 추가) 등)을 함께 주고 근거에 질문한 대학 자료가 있으면 그 자료로 답하고, 없을 때만 "수집 중"이라고 밝히게 한다(아직 수집하지 않은 자료: 그 밖의 대학 시행계획 세부, 권장과목 전체, 2029·2030 대학별 계획). 2026-12-02 변경. 근거가 없을 때의 미발표 안내 문구에도 같은 목록을 넣는다.
   - 대학을 말하지 않은 전국 모집 규모·수시/정시 비중 질문은 2028학년도면 거절하지 않고 근거(대교협 발표 official 항목)를 먼저 찾는다. 근거가 없으면 지금처럼 미수집 안내로 답한다.
 - 벡터 유사도 하한(`app.admissions.embedding.min-similarity`)은 0.316 그대로다.
 - **출처 패널(`sources`) 추가 규칙**(2026-11): 주제어는 띄어쓰기를 무시하고 비교한다("원서접수"↔"입학원서 접수"). 일정을 묻는 질문은 일정 근거에 가산점을 줘 같은 대학 전형 행이 일정 행을 밀어내지 않게 한다. 질문이 캠퍼스를 말했고(와이즈·천안 등) 그 캠퍼스 표시가 붙은 근거가 있으면 표시 없는 근거(본교)는 출처에서 뺀다. 지식 검색도 질문이 「ERICA」·「에리카」를 말하면 ERICA 표기가 없는 항목(서울 한양대 2028 요약 등)을 빼고 `한양대학교(ERICA)` 항목만 남긴다. 「서울캠퍼스」를 말하면 ERICA 항목을 뺀다(2026-12-03). 분교 판별은 세종(「세종캠퍼스」, 「(세종)」, 「고려대·홍익대 세종」), 미래(「미래캠퍼스」, 「(미래)」, 「연세대 미래·원주」), 글로컬(「(글로컬)」, 「건국대 글로컬·충주」), WISE(「(WISE)」, 「동국대 WISE·와이즈·경주」), 천안(「단국대·상명대 천안」), 글로벌(「한국외대 글로벌」), 다빈치(「다빈치캠퍼스」, 「(다빈치)」, 「중앙대 다빈치·안성」), 국제(「경희대 국제」, 2026-12-05 — 천안·글로벌·국제는 다른 대학·학과명과 겹치지 않게 대학명과 붙은 꼴만 인정)까지 넓히고, 「세종대」처럼 캠퍼스 이름과 같은 대학명은 분교로 보지 않는다. 질문이 캠퍼스를 말하지 않으면 지식 검색에서 분교 표기 항목(예: `고려대학교(세종)`, `한양대학교(ERICA)` 요약)을 빼고 본교 항목만 쓴다(2026-12-04). 대학 행(admissions_university)이 없어도 ACTIVE 대학별 2028 요약(dedupKey `official:U…`) 제목 앞의 대학 정식명은 등록 대학으로 본다(질문 분석·미등록 대학 판정). 서울교대·경인교대·교원대·대가대·한경국립대·한국공대 줄임말을 인식한다(2026-12-04 추가: 춘천·청주·공주·전주·광주·대구·부산·진주교대, 금오공대, 교통대, 카이스트·KAIST, 유니스트·UNIST, 지스트·GIST, 디지스트·DGIST, 켄텍·KENTECH, 포스텍·포항공대·POSTECH; 2026-12-05 추가: 한기대·코리아텍·KOREATECH, 부산외대, 광주여대, 차의과대, 서울신대, 성서대, 추계예대, 꽃동네대, 대구예대, 예원예대. 영문 과학기술원 이름도 요약이 있으면 미등록으로 보지 않는다)(2026-12-04, 서울교대 질문이 미등록 대학으로 막히고 경인교대 질문에서 요약이 근거로 붙지 않던 문제). 지식 검색의 대학 필터도 원문 자료가 없는 대학이면 질문이 가리킨 2028 요약 대학 정식명으로 거른다(그 대학 이름이 나오는 항목만 남김). 줄임말이 정식명에 그대로 들어 있지 않은 대학(서울교대↔서울교육대학교)이 다른 대학 요약 사이에 묻히지 않게 한다. 코디 검색의 「근거가 질문과 거의 맞지 않음(noEvidence)」 판정은 질문이 가리킨 대학의 이름·줄임말을 주제어로 세지 않는다(「부산교대 2028 정시」, 「포스텍 2028 수시」가 정식명 근거와 줄임말이 안 맞아 막히던 문제, 2026-12-04). 대학을 말한 질문의 캠퍼스 이름(「글로벌캠퍼스」 등 「~캠퍼스」·「~캠」)도 주제어로 세지 않는다(「가천대 글로벌캠퍼스 2028 수시」, 2026-12-05). 원문 자료(material) 검색도 같은 캠퍼스 규칙을 쓴다: 분교를 말한 질문은 그 분교 표기 자료만, 캠퍼스를 말하지 않은 질문은 분교 표기 자료를 뺀다(2026-12-04, 「연세대 원주」 질문에 서울캠퍼스 시행계획이 붙던 문제). 질문이 대학을 말하지 않았고 전체 대학 일정 질문도 아니며, 대학 이름이 없는 제도 지식 항목(예: 2028 내신 5등급제)이 관련 근거로 있으면 제목에 특정 대학 이름이 있는 근거는 출처에서 뺀다(2026-11-14).
@@ -5308,6 +5308,14 @@ MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·�
 HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:null`, `data.document:{format,status,text,truncated,pageCount}`를 돌려준다. `format`은 HTML 또는 PDF, `pageCount`는 PDF 페이지 수 또는 null이다. `READ`이면 일반 문서에 본문 앞 최대 1,200자의 미리보기를 제공하며 잘린 경우 `truncated:true`다. 카드 가맹점명 변경 자료로 판별되면 본문 대신 `data.cardMerchantGuide:{rows:[{issuer,documents,inquiry,status}],note}`를 제공하고 `document.text`는 비워 둔다. 행의 모든 값과 note는 문자열이다. 빈 본문·손상·스캔은 HTTP 200과 각각 `EMPTY`, `FAILED`, `NEEDS_OCR` 및 실제 사유를 반환한다. 빈 파일·미지원 확장자와 PDF로 읽을 수 없고 PDF 헤더도 없는 .pdf 첨부는 400, 용량 초과는 413이다. HTML과 PDF는 대화 모델, 지시 해석, 승인, DB 저장, 외부 전송 경로를 호출하지 않는다.
 
 일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 코디 스테이징은 `CODI_CHAT_ENABLED=true`와 systemd의 `codi-anthropic-key` 자격 증명으로 자유대화만 활성화한다(ops/codi-staging/README.md). 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
+
+코디 Claude 어댑터는 요청 종류별로 다음 서버 설정을 사용한다. 환경변수를 바꾼 뒤 서버를 재시작하면 적용된다.
+
+| 요청 | 전용 속성 | 환경변수 | 기본 모델 |
+| --- | --- | --- | --- |
+| 일반 대화·업무 에이전트 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
+| 사진 채점 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-4-6` |
+
 
 업무: `STUDENT_CREATE/UPDATE`, `CLASS_CREATE/UPDATE/ASSIGN`, `ATTENDANCE_RECORD`, `CONSULT_CREATE/MESSAGE`, `LEDGER_ENTRY/IMPORT/ACCOUNT`. 거래 직접 입력은 기존 CSV import 초안으로 정규화한다. 실제 입력 필드는 서버의 allowlist와 화면 폼을 따른다. 사용자당 미처리 초안 최대 20개. 요청 범위 밖 필드·모호한 입력 400, 비로그인 401, 권한/출처 403, 타인 초안 404, 해시·상태·대상 변경 409 또는 종료 상태, 초안 한도 429다.
 
@@ -5756,7 +5764,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - **채점 정답 근거 (2026-11-19)**: `f2r_naesin_answer_key {examCode?, query?}` (읽기) → examCode 없으면 공개(PUBLISHED)된 디지털 내신(`tp_exams.kind=NAESIN`) 시험 목록(query로 제목 거르기, 문항 수), 있으면 문항별 `{no, answer(①~⑤, 복수는 "②,④"), points, explanation(600자까지)}`. 정답지 사진이 없을 때 순서: 내신 문제 → 이 도구 + 내신 Wiki `get_final_context`(generated_tests·final_deliverables·weekly_exam_finals) / 내신이 아닌 문제 → 사용자에게 정답지 사진을 문제지와 함께 요청 / 사용자가 문제지만으로 하라고 하면 직접 풀고 불확실한 문항은 「확인 필요」, 피드백에 "정답지 없이 Claude가 직접 풀어 채점함".
 - **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → **3곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
   - `f2r_pc_task_request {requestId, type(WORKSHEET·EXPECTED·JIKBO·WEEKLY·OTHER), school, grade(「중2」·「2」·「중학교 2학년」은 내신 Wiki 키 「2학년」으로 맞춤), year, semester?, exam?, count?(1~200), instructions?, modelFrom?{school,grade,year,semester,exam}, preferredWorker?(CLOUD 기본 — 2026-11-19 사용자 지시로 클라우드 바로 처리·ACADEMY_PC·HOME_LAPTOP·ANY), waitMinutes?(0~1440, 기본 30), publishDigital?(기본 false), track?, ranges?[], pastExamRef?, scopeRef?, itemLabels?[], deliverTo?(완성 링크를 받을 이메일, 2026-12-01)}` (쓰기) → `queued`. 같은 requestId는 같은 작업. deliverTo는 형식 검사 후 plan에 저장하고 화면·목록에는 가려서(ab***@도메인) 보인다.
-    - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 9종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
+    - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 10종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학·`OTHER` 기타 과목)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
     - `coord_jobs.source`: Claude 대화로 맡기면 `MCP`, 제작 현황판 화면에서 올리면 `WEB`.
   - `f2r_pc_task_list {worker?, includeDone?}` (읽기) → `open`(대기·처리 중, 오래된 순, `exam`·처리 중이면 `reviewsPassed`/`reviewsRequired`), worker를 주면 `claimable`.
   - `f2r_pc_task_claim {jobId, worker(ACADEMY_PC·HOME_LAPTOP·CLOUD), session?}` (쓰기) → `running` + `makerSession` + `workInstructions`. preferredWorker가 아닌 기기는 맡긴 뒤 waitMinutes가 지나야 가져갈 수 있다(아니면 `{error: "… N분 뒤부터 …"}`).
@@ -5922,16 +5930,47 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 `GET /api/mcp/connections?view=status`는 본인 연결 이력을 최신순 JSON 배열로 반환한다. 각 항목은 `id`, `name`, `created_at`, `expires_at`(ISO 8601), `revoked`만 포함한다. 해제 또는 자격 증명·역할 변경 시 `revoked=true`로 표시한다. 응답은 `Cache-Control: no-store`이며 비로그인은 401이다. 앱은 `revoked=false`이고 `expires_at`이 현재보다 뒤인 연결이 하나라도 있으면 바로 앱을 연다. 빈 배열은 첫 연결, 나머지는 재연결 안내를 표시한다. 조회 실패 시에도 앱을 연다. 관리 화면의 7일 안내 기준은 #1403의 `created_at + 180일`이다.
 
+## 코디 목소리 · 전화 비서 통화 요약 (2026-12-07, V1172)
+
+`elevenlabs.enabled`(base `application.yaml` 기본 `false`, 환경변수 `ELEVENLABS_ENABLED`로 켬)가 꺼져 있으면 아래 기능은 `DemoFeatureDisabledException` → 503 `{message, demo:true}`를 반환한다. 비밀값은 환경변수로만 받는다: `ELEVENLABS_API_KEY`(TTS), `ELEVENLABS_WEBHOOK_SECRET`(webhook 서명). 키가 비어 있어도 503이다.
+
+- `POST /api/codi/tts` (ADMIN·TUTOR, 코디 허용 학원, 동일 Origin) — 요청 `{text: string(1..5000), voice?: "female"|"male"}`(기본 female) → 응답 `audio/mpeg`, `Cache-Control: no-store`. `**`는 지우고 읽는다. 빈 글·5000자 초과·모르는 voice 400, 목소리 생성 실패 502, 허용 학원 아님 403.
+  - 평소(기본): `female` = 무료 CPU 모델 Supertonic **F1**, `male` = Supertonic **M1**(아래 male 실행 방식과 같고 `--voice`만 다름). ElevenLabs를 부르지 않는다(원장 결정 12-07).
+  - 시연 모드(`codi.voice.demo-mode`, 환경변수 `CODI_VOICE_DEMO_MODE`, 기본 `false`)를 켰을 때만 `female`: ElevenLabs Mina `elevenlabs.voice-id`(기본 `aiUUgjHa4mpHf6UenZuf`, 인강·전화 비서와 같음, 원장 결정 12-07), 모델 `elevenlabs.tts-model`(기본 `eleven_v3` — 전화 비서 에이전트의 `eleven_v3_conversational`은 에이전트 전용이라 일반 TTS판을 쓴다), 문장 앞에 `elevenlabs.tts-prefix`(기본 `[cheerfully]`)를 붙이고, 속도 `elevenlabs.tts-speed`(기본 1.2)·안정성 `tts-stability`(0.5)·유사도 `tts-similarity`(0.8)를 `voice_settings`로 보낸다(전화 비서 에이전트와 같은 값). `elevenlabs.enabled` 꺼짐·키 없음이면 503.
+  - `male`: 무료 CPU 모델 Supertonic M1(인강 칠판과 같음). 서버가 `codi.voice.supertonic.command`(예: `python3 /opt/f2r/tts_free.py`, 환경변수 `CODI_SUPERTONIC_COMMAND`)에 `--conti <임시 JSON> --out <임시 mp3> --voice M1`을 붙여 실행한다(90초 제한, 임시 파일은 바로 삭제). `codi.voice.supertonic.enabled`(기본 false, `CODI_SUPERTONIC_ENABLED`) 꺼짐·명령 없음이면 503.
+- `GET /api/codi/calls` (ADMIN·TUTOR, 코디 허용 학원) — 그 학원의 통화 요약 카드 최신 20건 `[{id, callerName, purpose, callbackTime, summary, callerLast4, callStartedAt, durationSecs, receivedAt}]`, `Cache-Control: no-store`. 값이 없으면 null.
+- `POST /internal/elevenlabs/post-call` (로그인 없음, 서명 필수) — ElevenLabs 통화 종료 webhook. 헤더 `ElevenLabs-Signature: t=<unix초>,v0=<hex>`, `v0 = HMAC-SHA256(ELEVENLABS_WEBHOOK_SECRET, "<t>.<원문 본문>")`. 서명 불일치·헤더 없음·시각 차 30분 초과는 401, 본문 2MB 초과 413. `type=post_call_transcription`이고 `data.agent_id`가 `elevenlabs.phone-agent.id`(기본 `agent_7501m981rmfeerqtse6msdbn42nt`)일 때만 저장한다. 에이전트 분석 항목 `caller_name`·`call_purpose`·`preferred_callback_time`을 이름·용건·회신 시간으로, `analysis.transcript_summary`를 요약으로 쓴다(용건이 비면 요약으로 대신). 발신 번호는 뒷 4자리만 저장한다. 저장 학원은 `elevenlabs.phone-agent.academy-id`(환경변수 `CODI_PHONE_ACADEMY_ID`), 비어 있으면 저장하지 않는다. 같은 `conversation_id` 재전송은 저장하지 않는다. 응답 `{result: SAVED|DUPLICATE|IGNORED}`.
+- 코디 앱(`/codi`)은 「목소리: 여성/남성」 버튼(기본 여성)(이 기기에만 기억), 답마다 「소리로 듣기」 버튼, 입력창 옆 전화 모양 「음성 대화」 버튼(받아쓰기 → 보내기 → 답을 코디 목소리로 읽기 → 다시 듣기), 상단 「전화 비서가 받은 전화」 카드(30초마다 갱신)를 보인다. TTS가 503이면 기기 목소리로 대신 읽는다.
+
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
 `GET /codi`는 현재 원장(TUTOR·ADMIN)의 기본 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
 
-`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거치며 승인·취소 버튼까지 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
+`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 규칙으로 처리하지 않은 문장은 업무 모델에 전달하며, 업무 외 질문에는 모델이 도구 없이 짧게 거절한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거친다. 한 후보에 「맞다」라고 답하면 선택하고, 여러 후보이면 직접 고르도록 안내한다. 「아니」는 선택을 취소한다. 승인 대기 초안에 대한 「네」·「취소」는 해당 초안의 승인·취소 버튼과 같다. 앱은 후속 메시지의 `replyToCardId`에 화면의 대기 카드 ID(카드가 없으면 빈 문자열)를 보낸다. 짧은 답의 대상이 이미 달라졌으면 409를 반환한다. 규칙 출결의 후보 선택부터 초안 승인까지는 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
+
+코디 업무 대화(JSON·사진 첨부)와 `POST /api/dashboard/assistant/v1/conversation`의 업무·일반 대화는 입력에 휴대폰 번호(01X 뒤 7~8자리, 하이픈·공백·점 포함)가 있으면 HTTP 400을 반환한다. `message`는 「전화번호는 코디에 입력하지 않아요. 안내문은 초안을 만든 뒤 [카톡으로 보내기]로 학부모님께 직접 보내 주세요.」다. 서버는 해당 메시지를 모델 호출, 사용량 집계, 대화 이력 저장 전에 폐기한다. 금액·날짜·시각·학년·반·문제 번호는 평소처럼 입력할 수 있다.
+
+코디 업무 채팅에서 다음 도구는 원장이 연결한 학원의 자료를 승인 없이 조회한다. 사업체가 여럿이면 먼저 선택한다. 학생별 조회는 학생 검색과 현재 소속 확인을 거친다. 동명이인은 원장이 학년·반으로 후보를 선택한다.
+
+| 업무 도구 | 조회 범위 |
+| --- | --- |
+| `f2r_attendance_check` | 한국 날짜 기준 오늘 현황과 출결 구분별 목록, 학생별 이번 주(월요일부터 오늘) 또는 지정 기간(최대 366일) 이력, 마지막 등원. 취소·정정된 원본을 제외한다. 결석은 기록된 결석만 센다. |
+| `f2r_student_book` | 선택한 학생의 최근 수업·숙제·채점, 자주 틀린 유형, 최근 약점 요약 |
+| `f2r_class_list` | 운영 중인 반과 배정 인원. 반을 지정하면 가린 학생 이름과 학년·배정일 |
+| `f2r_grading_pending` | 학원 전체 또는 선택한 학생의 채점 대기 자료 |
+
+마지막 출석은 서버에서 유효한 등원 날짜와 요일을 계산해 「김○우 학생의 마지막 출석은 12월 4일(금요일)입니다.」처럼 답한다. 기록이 없으면 그 사실을 알려 준다. 조회 답변에는 승인 카드나 기록 변경 표시를 붙이지 않는다. 운영 방법·학부모 안내 문안 질문은 대화로 답하고, 저장·발송·출결 변경은 기존 승인 절차를 따른다.
+
+
+`GET /api/dashboard/codi-agent/session`은 로그인한 허용 학원 원장의 현재 업무 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
 - 응답: `{conversationId,message,cards:[{id,type,summary,choices:[{id,label}],status,undoable}],monthlyConfirmed?}`. 후보 ID와 카드 ID는 서버가 발급한다. 후보는 가린 이름·학년·반만 표시한다. 모델의 단순 텍스트 답변에는 공식 기록 변경이 없음을 함께 표시한다. 도구 결과 없이 완료했다고 주장하는 문장은 보수적으로 차단하며 공식 완료 카드는 실제 서버 결과에서만 생성한다.
-- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, 장부 도구 3개(아래), `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 최대 4회 모델 호출, 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
+- 묶음 출결 도구 `f2r_attendance_mark_batch({entries:[{studentId,eventType,occurredAt?}]})`는 한 번에 1~30명을 받는다. 구분은 CHECK_IN·ABSENT·LATE·EARLY_LEAVE, 시각은 한국 현지 ISO 날짜·시간(생략 시 현재)이다. 서버가 이번 요청에서 검색·선택하거나 반 명단으로 확인한 학생만 허용한다.
+- 미기록 카드 `type=ATTENDANCE_BATCH`의 `rows`는 studentId·displayName(가린 이름)·grade·eventType·occurredAt·recorded(이미 기록됨)를 담는다. 미검색 이름은 가려서 summary에 표시한다. 전부 중복이거나 미검색이면 승인 버튼이 없다. 저장한 초안은 단일 출결과 같은 30분 후 만료된다.
+- 원장 버튼 행동 `{type:"APPROVE",cardId,excluded?:[studentId]}`로 이미 기록된 행과 원장이 뺀 행을 제외하고 한 트랜잭션에서 승인한다. 완료 카드에는 이번에 기록한 행만 표시한다. `{type:"UNDO",cardId}`로 완료 후 10분 내 묶음을 모두 취소한다. 같은 행동에 `choiceId`로 이번에 기록한 학생 ID 문자열을 보내면 해당 학생만 취소한다. 일부 취소 후에는 남은 행만 표시하며 최초 승인 시각의 10분 기한이 유지된다. 실패하면 부분 기록·부분 취소가 남지 않는다.
+- 도구: `f2r_student_search`, `f2r_attendance_mark`, `save_parent_notice_draft`, 장부 도구 3개(아래), `f2r_confirm`, `f2r_undo`. 한번에 도구 1개, 한 사용자 턴당 기본 4회 모델 호출(학생별 묶음 검색 시 확인된 학생 수만큼 추가, 최대 30회 추가), 기존 사용자 모델 예산을 매 호출에 적용한다. 시스템·고정 도구·완료된 이전 이력 끝에 각각 ephemeral cache_control을 설정한다. 최근 3개 사용자 턴의 완결된 tool_use/result 그룹만 보낸다.
 - 검색에서 여러 사업체·학생이 나오면 루프를 멈추고 사람의 후보 버튼을 요구한다. 모델이 올바른 학생 ID를 알아도 직접 선택할 수 없다. 선택된 학생의 서버 보관 studentRef를 기존 P1-A 검증에 전달한다.
 - 출결 도구는 기존 DashboardAttendanceService의 draft/confirm/undo·권한·쓰기 스위치·planHash·중복 잠금·10분 superseded 취소를 재사용한다. 안내문 도구는 승인 전 메모리에만 초안을 보관한다. APPROVE 행동과 일치하는 카드만 기존 ParentNoticeService DASHBOARD 저장·Phase 1 계량으로 확정한다. 안내문 saveForAcademy·monthlyConfirmedForAcademy는 저장/조회 시점의 기본 학원도 대화 범위와 대조하여 모델 응답 중 학원 변경을 거절한다. 모델이 confirm/undo를 임의 호출하거나 다른 카드 ID를 대입하면 쓰기 없이 거절한다. 승인 후 모델을 다시 호출하지 않고 실제 서버 결과를 표시한다.
 - 새 문장은 이전 미승인 카드·학생·사업체 선택을 무효화한다. 다사업체의 새 출결 업무는 사업체도 다시 직접 선택하며 승인 카드에 그 이름을 표시한다. 모든 행동과 재시도에 현재 사용자·역할·기본 학원 소유를 재확인한다. 다른 계정·학원·일반 대화 토큰은 410이다.
@@ -5940,7 +5979,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 ### 코디 학원 업무 사진 채점
 
-- 같은 대화 API에 `multipart/form-data`로 `request`(기존 JSON 메시지)와 `photos`(채점 사진, 1~20장 배치)를 보낸다. 사진은 JPEG·PNG·WebP 12MB 이하. **역할 구분·가림 토글 없음** — 무엇이 답안·문제·정답지인지 Claude Vision이 판단한다(사진에 정답지가 있으면 그것, 없으면 내신 Wiki, 그래도 없으면 직접 풀이). 전송 시 원본 파일명은 일반 이름으로 바꾼다(학생 이름 유출 방지). codi-staging multipart `max-request-size`는 20장 수용을 위해 105MB. `민수 채점` 또는 `민수 채점 시험코드 EXAM_CODE`로 요청한다. 상담 중 첨부는 자유대화로 보내지 않는다.
+- 같은 대화 API에 `multipart/form-data`로 `request`(기존 JSON 메시지)와 `photos`(채점 사진, 1~20장 배치)를 보낸다. 사진은 JPEG·PNG·WebP 12MB 이하. **역할 구분·가림 토글 없음** — 무엇이 답안·문제·정답지인지 Claude Vision이 판단한다(사진에 정답지가 있으면 그것, 없으면 내신 Wiki, 그래도 없으면 직접 풀이). 전송 시 원본 파일명은 일반 이름으로 바꾼다(학생 이름 유출 방지). codi-staging multipart `max-request-size`는 20장 수용을 위해 105MB. `민수 채점` 또는 `민수 채점 시험코드 EXAM_CODE`로 요청한다. 「태은 문제지와 답안이다 채점해 줘」처럼 문장 안에 `채점`이 있으면 첫 단어를 학생 이름으로 보고 진행한다(이때 시험코드는 읽지 않음). `채점`이 없으면 400. 상담 중 첨부는 자유대화로 보내지 않는다.
 - 원장과 사업체 권한을 확인하고 이름 검색은 F2R 내부에서만 한다. 후보가 여러 개면 기존 선택 카드로 확인한다. 선택 대기 사진은 메모리에서 최대 5분, 서버 전체 16건까지 보관한다. 원본·파일명·사진을 학생부와 업무 도구 이력에 저장하지 않는다. 재시도는 사진 지문도 비교한다.
 - Claude Vision에는 사진 메타데이터를 지운 이미지와 필요한 내신 정답 후보만 전달한다. 정답지 → 정확히 일치하는 공개 디지털 내신 Wiki 정답 → 직접 풀이 순으로 대조한다. 수집한 오답의 번호·유형·이유를 표시하고, 판독이 어려운 번호와 미확정 점수는 확정하지 않는다. 이미지 마지막 블록에 `cache_control: ephemeral`을 적용한다.
 - 응답 카드 `type=GRADING`은 승인 전 미기록이다. 기존 `APPROVE` 버튼으로만 채점과 약점을 저장하며, 그때 학원·사업체·학생 선택을 재확인한다. 같은 채점 사건, 동시 승인 및 동일 요청의 재시도는 기존 사건 유니크 경로를 통해 중복 기록하지 않는다. 새 사진 또는 새 요청은 기존 미승인 카드를 무효화한다. 정정은 학생부 화면에서 한다.
@@ -5987,3 +6026,41 @@ MCP(제작·검수 세션, 원장 계정 연결):
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
 MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+
+### 학교 시험 제작의 과목
+
+`f2r_pc_task_request`와 제작 요청 화면은 학교 시험에서 `track=OTHER`와 한 줄의 `subject`(1~80자)를 받는다. 예를 들어 물리학Ⅰ을 직접 입력하면 내신 Wiki에서도 그 이름으로 기출·시험 범위·완성본을 구분한다. 작업 종류인 `type=OTHER`는 별도의 값이다.
+
+내신 Wiki의 FINAL·직보 Context 조회, 자료 등록·목록, 완성본 저장, 생성 시험 저장 및 주간 시험 등록은 선택 인자 `subject`를 사용한다. 생략하면 영어다. 확인 토큰은 해당 과목의 요청에서만 유효하다.
+
+`f2r_pc_task_request.requesterType`은 결과물을 받을 사람에 따라 ACADEMY(원장·기본값), STUDENT, PARENT를 받는다. 기존 요청 권한을 그대로 검사한다. 원장용은 HWPX·PDF, 학생·학부모용은 문제지 PDF·정답 해설 PDF·휴대폰 HTML이다. 완료 응답의 `result.formats`와 다운로드 안내에 형식을 표시한다.
+
+### 코디 첫 세팅
+
+허용 학원의 원장만 `/codi/setup`과 `/api/dashboard/codi-setup`을 사용한다. 학원은 서버에서 로그인 계정의 기본 학원으로 결정한다. 변경 요청은 허용된 Origin을 확인한다. 조회 결과는 캐시하지 않는다.
+
+| 메서드 | 경로 (공통 경로 기준) | 동작 |
+|---|---|---|
+| GET | / | 학원 이름·수납 계좌와 반·재원생 명단 조회 |
+| PUT | /profile | 학원 표시 이름·선택 계좌 저장, 사업체가 없으면 같은 트랜잭션으로 생성·연결 |
+| POST | /later | 이 원장·학원의 첫 세팅을 나중으로 미루기 |
+| POST, PUT, DELETE | /classes, /classes/{id} | 반 생성·수정·종료. 학생이 있으면 종료 거부 |
+| POST | /imports | requestId와 최대 100행으로 STUDENT_IMPORT 초안과 분류 합계 생성 |
+| POST | /imports/{id}/confirm, /imports/{id}/undo | planHash로 NEW만 확정, 10분 이내 기존 규칙에 따라 되돌리기 |
+| PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |
+| GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
+| POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |
+
+### 코디 홈 화면 위젯 — 오늘 할 일 (2026-12-07)
+
+`GET /api/dashboard/codi-widget/today` (읽기 전용, ADMIN·TUTOR, `Cache-Control: no-store`). 허용 학원 원장만 호출하며 학원은 서버에서 로그인 계정의 기본 학원으로 정한다(미허용이면 403 `이 학원의 코디 업무는 준비 중입니다.`). 안드로이드 코디 앱 홈 화면 위젯이 앱 WebView의 로그인 쿠키로 호출한다.
+
+- Response: `{ date: "2026-12-07", lines: ["오늘 수업 2개 · 첫 수업 15:00 고1 수학", "출결 기록 아직 없음", "채점 기다리는 답지 2건"] }`
+- `lines`는 최대 3줄. 오늘(한국 시간) 요일의 진행 중인 반 수·가장 이른 반, 오늘 출결 기록 수, 채점 전(PENDING) 답지 수로 만든다. 학생 이름은 넣지 않는다. 할 일이 없거나 사업체가 없으면 `["오늘 챙길 일이 없어요. 눌러서 말해 보세요."]`.
+- 위젯을 누르면 앱 딥링크 `codi://voice` → `/codi?voice=1`을 열고, 화면은 준비되는 대로 음성 대화(`codiTalk`, 없으면 음성 입력)를 시작한다.
+
+### 코디 받은 자료함
+
+`inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
+
+원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)

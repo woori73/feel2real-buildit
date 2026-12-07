@@ -26,9 +26,18 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
   padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
 }
-.codi-bar { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; padding-block: 2px; }
-.codi-bar h1 { margin: 0; font-size: 1.14rem; font-weight: 730; letter-spacing: -.04em; }
-.codi-bar h1 span { display: inline-block; margin-right: .12em; color: var(--leaf); font-weight: 850; }
+.codi-bar { position: relative; flex: none; display: flex; align-items: center; gap: .25rem .75rem; padding-block: 2px; }
+.codi-bar h1 { flex-shrink: 0; margin: 0; }
+#codiAcademyName { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.codi-bar nav { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; }
+.codi-bar nav a { white-space: nowrap; }
+@media (max-width: 600px) {
+  .codi-bar { flex-wrap: wrap; }
+  .codi-bar nav { flex-basis: 100%; min-width: 0; column-gap: clamp(4px, 2vw, 12px); font-size: min(1rem, 4.8vw); }
+  .codi-bar nav .codi-setup-badge { font-size: .88em; }
+}
+.codi-bar h1 img, .codi-pose-image, .codi-pose-image img { display: block; }
+#codiAvatar .codi-pose-image { height: 100%; }
 #codiPresence { display: flex; align-items: center; justify-content: center; flex-direction: column; flex: 1; min-height: 0; text-align: center; gap: 8px; }
 #codiAvatar { position: relative; width: clamp(104px, min(46vw, 27vh), 215px); aspect-ratio: 1; flex-shrink: 1; min-height: 0; }
 #codiPortrait { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -66,11 +75,6 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiChat.compact #codiPresence { padding: 0 0 4px; }
 #codiChat.compact #codiAvatar { height: 36px; width: 36px; }
 @media (min-width: 640px) { #codiChat { padding-inline: 30px; } }
-@media (prefers-reduced-motion: no-preference) {
-  #codiAvatar[data-pose=work] img { animation: codi-think 2.4s ease-in-out infinite; }
-  @keyframes codi-think { 50% { transform: translateY(-2px); } }
-}
-
 #codiModes { display: flex; flex: none; gap: 8px; margin: 4px 0; }
 #codiModes button { flex: 1; border: 1px solid var(--line); border-radius: 12px; background: white; }
 #codiModes button[aria-pressed=true] { color: white; background: var(--leaf); }
@@ -82,7 +86,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiWorkLog article { width: fit-content; max-width: min(100%, 62ch); margin: 1rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #codiWorkLog p { margin: 0; }
 #codiWorkForm { display: flex; align-items: flex-end; gap: 8px; padding: 5px; border: 1px solid #bacbbd; border-radius: 25px; background: white; }
-#codiWorkCommand { display: block; flex: 1; width: 0; min-width: 0; min-height: 44px; max-height: min(7.8em, 25vh); overflow-y: auto; resize: none; border: 0; border-radius: 18px; padding: 9px 9px 8px 11px; font: inherit; background: transparent; }
+#codiWorkCommand { display: block; flex: 1; width: 0; min-width: 0; min-height: 44px; max-height: min(calc(5lh + 17px), 34dvh); overflow-y: auto; resize: none; border: 0; border-radius: 18px; padding: 9px 9px 8px 11px; font: inherit; background: transparent; }
 #codiWorkForm:focus-within { border-color: #508062; box-shadow: 0 0 0 1px #508062; }
 #codiWorkSend { flex: 0 0 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--leaf); color: white; }
 #codiWorkSend:disabled { background: #e6ebe5; color: #6f7f72; }
@@ -131,3 +135,9 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-photo-remove { flex: 0 0 auto; border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; font-size: 1rem; }
 #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: #e4ede4; }
 #codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }
+
+.codi-setup-badge { color: #215641; font-size: .82rem; white-space: nowrap; }
+
+.codi-attendance-table { width: 100%; border-collapse: collapse; margin-block: .5rem; text-align: left; }
+.codi-attendance-table :is(th, td) { padding: .35em .2em; border-bottom: 1px solid #d5dfd9; }
+.codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }
