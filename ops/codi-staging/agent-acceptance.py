@@ -151,6 +151,9 @@ def conversation(text):
             "date": bool(re.search(r"\d+월|\d{1,2}/\d{1,2}|\d{4}-\d{2}-", message)),
             "english_report": bool(re.search(r"(?is)(?:could|would|please).{0,180}report",message)),
             "tomorrow": "tomorrow" in message.lower(), "review_needed": "확인 필요" in message,
+            "asks_upload": bool(re.search(r"(?:사진|이미지).{0,25}(?:다시 올려|볼 수 없|보이지 않|전달되지|첨부해|올려 주)", message)),
+            "says_graded": "채점 결과" in message,
+            "says_no_notices": bool(re.search(r"공고.{0,30}(?:없|0건)",message)),
             "per_item": all(str(i)+"번" in message or str(i)+"." in message or "| "+str(i) in message for i in range(1,5)),
         }
         print("OBS ANSWER", CASE, f"{elapsed:.3f}", json.dumps(flags, separators=(",",":")), flush=True)
@@ -440,10 +443,17 @@ def observe(cases):
         end = time.time()
         windows.append((CASE,begin,end,outcome))
     time.sleep(1)
+    failed = False
     for name,begin,end,outcome in windows:
-        print("OBS CASE",name,f"{end-begin:.3f}",outcome, json.dumps(observation(begin,end)), flush=True)
+        counts = observation(begin,end)
+        if name == "정부지원" and outcome == "ok":
+            require_tool = counts["PILOT_MCP_TOOL f2r_gov_support_list"] > 0 and any(
+                k.startswith("MCP_RESULT government items=") and not k.endswith("=-1") for k in counts)
+            if not require_tool: outcome = "공개 공고 MCP 결과 미확인"
+        print("OBS CASE",name,f"{end-begin:.3f}",outcome, json.dumps(counts), flush=True)
+        if outcome != "ok": failed = True
     print("OBS TOTAL",json.dumps(observation(windows[0][1],time.time())),flush=True)
-    require(all(w[3] == "ok" for w in windows),"수용 시험 실패")
+    require(not failed,"수용 시험 실패")
 
 if __name__=="__main__":
     try:
