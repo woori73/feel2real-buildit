@@ -88,3 +88,7 @@ CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 배포 전 기존 JAR·런처·runtime.env·drop-in을 백업하고 해시를 확인한다. `codi-staging.service`만 재시작한다. 헬스 200, OAuth metadata의 위 세 scope, 동의 없는 도구 호출 거부, 시험 원장 OAuth/PKCE, 반 없는 동명이인 2명 선택, 출결·채점·수납의 초안까지 무기록을 확인한다. 사용자 동의 후 각 confirm의 planHash/만료/소유권 재검사와 1회 기록을 시험 DB에서 검증한다. 다른 원장·사업체·작업 ID와 회수된 소유권은 거부돼야 한다. 안내문은 초안 저장까지만, 외부 발송은 없다. 운영 scope 확장은 보안 승인 후 별도 작업이다.
 
 중단은 `CODI_MCP_ENABLED=false`로 재시작한다. 원장 ID를 허용 목록에서 빼도 기존 grant의 coord:draft가 실행 시 제거된다. 롤백 시 원래 JAR·런처·환경 파일을 함께 복구하고 기존 REA 연결·시험 DB/소유권·학생 링크를 다시 확인한다.
+
+### 코디 에이전트 시험 학원
+
+시험 원장 `codi-env-pilot`의 F2R 학원을 시험 DB에서 확인한 뒤 전용 서비스에 `CODI_APP_PILOT_ACADEMY_ID` 한 개를 지정한다. 새 런처는 이 값으로 코디 앱 학원 허용 목록을 설정한다. 로그인할 때 원장 권한과 학원 연결을 다시 확인한다.
