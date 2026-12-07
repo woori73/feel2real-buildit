@@ -28,7 +28,7 @@ test('given five Android densities when loading each launcher then all PNG sizes
     assert.match(xml, /<background android:drawable="@color\/ic_launcher_background"/);
     assert.match(xml, /<foreground android:drawable="@mipmap\/ic_launcher_foreground"/);
   }
-  assert.match(source(res + 'values/ic_launcher_background.xml'), />#E8F6EE</);
+  assert.match(source(res + 'values/ic_launcher_background.xml'), />#CFF1E4</);
 });
 
 test('given native splash and iOS icon catalogs when resolving assets then each uses its own artwork at the declared scale', () => {

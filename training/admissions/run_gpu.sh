@@ -9,13 +9,14 @@
 # 끝나면 training/outputs/admissions_v2/ 전체(어댑터·예측·점수)를 내려받고 서버를 삭제한다.
 set -euo pipefail
 MODE="${1:-trial}"
-# 기본: Kanana-2 3B(2026-12-01 결정). 이전 Qwen 실행은 F2R_BASE_MODEL=Qwen/Qwen2.5-7B-Instruct F2R_BASE_REV=a09a3545... F2R_CONFIG=training/admissions/qlora_config.json
-MODEL="${F2R_BASE_MODEL:-kakaocorp/kanana-2-3b-instruct}"
-REV="${F2R_BASE_REV:-6a5d7889964c4c590299d16e309eabab1f73f8a9}"   # 2026-12-01 확인한 Hugging Face commit (Kanana Open License)
+# 기본: Qwen3-8B(2026-12-06 대표 결정, Kanana 제외). 이전 Qwen2.5 실행은 F2R_BASE_MODEL=Qwen/Qwen2.5-7B-Instruct F2R_BASE_REV=a09a3545... F2R_CONFIG=training/admissions/qlora_config.json
+# 8B는 학습 전 평가(bf16)만 약 16GB라 24GB 이상 카드(RTX 4090·A5000·L40S 등)에서 돌린다. 16GB(T4)는 메모리 부족 가능.
+MODEL="${F2R_BASE_MODEL:-Qwen/Qwen3-8B}"
+REV="${F2R_BASE_REV:-b968826d9c46dd6066d109eabc6255188de91218}"   # 2026-12-06 확인한 Hugging Face commit (Apache-2.0)
 SEED_DIR="${F2R_ADMISSIONS_SEED:-../buildit-admissions/data/seed}"
 DATA=training/data/admissions
-OUT="${F2R_OUT:-training/outputs/admissions_kanana3b}"   # v2: 2028 중심 평가(eval_2028) 추가·학습 데이터 2028 비중 확대(2026-11-22)
-CONFIG="${F2R_CONFIG:-training/admissions/qlora_config_kanana3b.json}"
+OUT="${F2R_OUT:-training/outputs/admissions_qwen3_8b}"   # v2: 2028 중심 평가(eval_2028) 추가·학습 데이터 2028 비중 확대(2026-11-22)
+CONFIG="${F2R_CONFIG:-training/admissions/qlora_config_qwen3_8b.json}"
 mkdir -p "$OUT"
 nvidia-smi --query-gpu=name,memory.total --format=csv | tee "$OUT/gpu_${MODE}.txt"
 date -u +"start %Y-%m-%dT%H:%M:%SZ" | tee -a "$OUT/gpu_${MODE}.txt"

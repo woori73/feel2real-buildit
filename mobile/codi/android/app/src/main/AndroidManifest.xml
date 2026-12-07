@@ -29,7 +29,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 홈 화면 코디 위젯을 누르면 codi://voice 로 음성 대화를 바로 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="codi" android:host="voice" />
+            </intent-filter>
+
         </activity>
+
+        <receiver
+            android:name=".CodiWidgetProvider"
+            android:exported="false"
+            android:label="@string/codi_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/codi_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

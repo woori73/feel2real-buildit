@@ -7,6 +7,11 @@
 
 # 도메인 모델
 
+## 코디 전화 비서 통화 요약 — codi_call_summaries (V1172)
+
+- ElevenLabs 전화 비서 통화 종료 webhook 한 건 = 한 행. `conversation_id`(UNIQUE, 재전송 중복 방지), `academy_id`, `caller_name`·`purpose`·`callback_time`(에이전트 분석 항목), `summary`(통화 요약), `caller_last4`(발신 번호 뒷 4자리만, 전체 번호·녹취·전사 원문은 저장하지 않음), `call_started_at`, `duration_secs`, `received_at`.
+- 생성은 서명 검증된 webhook만, 조회는 그 학원 원장(코디 허용 학원)만. 화면 수정·삭제는 v1 시연판 범위 밖(필요 시 확인 처리·삭제 추가).
+
 ## 재원생 가입 승인 (V1143)
 
 `enrolled_signup_approvals`는 재원생·사업체·승인자·확인 방식·안내 버전·승인 시각을 기록한다. 단회 코드와 승인 이메일은 검증용 해시로 보관하고 사용 시 지운다. 미사용 승인은 48시간 유효하고 철회·재발급·자동 만료를 지원한다. 사용 시 가입한 회원을 연결해 탈퇴 시 승인 기록도 삭제한다.
@@ -2229,8 +2234,8 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
 
-### 학부모 공지 읽기 링크 (V1170)
+### 학부모 공지 읽기 링크 (V1179)
 `parent_notice_drafts.body`는 VARCHAR(1000)이다. 별도 `parent_notice_links`는 명시적 공유마다 무작위 토큰의 SHA-256, 초안 FK, 공유 당시 학원명, UTC 만료시각을 저장한다. 초안 저장은 링크를 만들지 않는다. 링크 폐기는 해당 초안의 링크만 삭제하며 원본 공지는 보존한다.
 
-### 코디 대화 이력 (V1171)
+### 코디 대화 이력 (V1180)
 codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.

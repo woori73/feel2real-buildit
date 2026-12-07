@@ -65,6 +65,8 @@ public class CodiWorkAgent {
   private static final Pattern GRADING_COMMAND = Pattern.compile(
       "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해서\\s*저장(?:해\\s*줘)?|해\\s*줘|해\\s*주세요)?"
           + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
+  // "태은 문제지와 답안이다 채점하고 결과를 알려 줘"처럼 문장으로 말해도 첫 단어를 학생 이름으로 본다.
+  private static final Pattern LOOSE_GRADING_COMMAND = Pattern.compile("^([\\p{L}0-9·._-]{1,20})\\s+.*채점");
   private static final Duration PHOTO_TTL = Duration.ofMinutes(5);
   private static final int MAX_PENDING_PHOTO_REQUESTS = 16;
   private final ParentNoticeService notices;
@@ -799,7 +801,11 @@ public class CodiWorkAgent {
     c.batch = null;
     c.rosterIds.clear();
     c.verified.clear();
-    var command = GRADING_COMMAND.matcher(request.message().strip());
+    String message = request.message().strip();
+    var command = GRADING_COMMAND.matcher(message);
+    var loose = LOOSE_GRADING_COMMAND.matcher(message);
+    boolean exact = command.matches();
+    boolean namedGrading = exact || loose.find();
     clearPhotoChoice(c);
     c.pending = null;
     c.choice = null;
@@ -808,8 +814,8 @@ public class CodiWorkAgent {
     c.businessLabel = null;
     c.awaitingAttachmentTask = false;
     c.attachmentReviewed = false;
-    if (!command.matches()) {
-      String task = request.message().strip();
+    if (!namedGrading) {
+      String task = message;
       String reply;
       String modelId = null;
       if (task.isEmpty() || task.equals("저장") || task.contains("저장") && task.contains("채점")) {
@@ -832,7 +838,7 @@ public class CodiWorkAgent {
       var answer = new Answer(token, reply, List.of(), null, modelId);
       return rememberAttachment(c, request, answer, digest);
     }
-    var input = new PendingGrading(photos, command.group(1).strip(), command.group(2), request.requestId(),
+    var input = new PendingGrading(photos, exact ? command.group(1).strip() : loose.group(1), exact ? command.group(2) : null, request.requestId(),
         Instant.now().plus(PHOTO_TTL));
     Outcome outcome = searchForGrading(p, c, input);
     if (c.choice != null) holdPhotos(c, input);

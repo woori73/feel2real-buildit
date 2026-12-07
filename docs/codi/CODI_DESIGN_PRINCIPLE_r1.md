@@ -35,4 +35,5 @@
 - 자유대화 허용: 앱 대화창 통합·구독 한도 통합 (Codex 지시, 2026-12-07)
 - 음성: 「녹음 → 한 번에 받아쓰기(Whisper)」 구조 교체 (Codex 지시, 2026-12-07), [M3_VOICE_INPUT_SPEC_r1](M3_VOICE_INPUT_SPEC_r1.md)는 이 원칙으로 대체 예정
 - 과한 제한 전수 점검: Codex 보고 후 원장이 정리 대상을 고른다
+- 관계 설계(먼저 말 걸고, 알아듣고, 해결하는 비서): [CODI_RELATIONSHIP_r1](CODI_RELATIONSHIP_r1.md)
 - [F2R_OPERATING_FACTS](F2R_OPERATING_FACTS.md) · [BUSINESS_MODEL_STAGES_r1](BUSINESS_MODEL_STAGES_r1.md)
