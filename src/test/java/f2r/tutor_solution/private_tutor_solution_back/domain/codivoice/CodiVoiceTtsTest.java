@@ -22,7 +22,7 @@ class CodiVoiceTtsTest {
   private final SupertonicTts male = mock(SupertonicTts.class);
 
   private CodiVoiceTts tts(boolean enabled, String key) {
-    return new CodiVoiceTts(enabled, key, "voice-1", "model-1", "[cheerfully]", 1.2, "https://tts.example", transport, male);
+    return new CodiVoiceTts(enabled, true, key, "voice-1", "model-1", "[cheerfully]", 1.2, 0.5, 0.8, "https://tts.example", transport, male);
   }
 
   @Test
@@ -55,7 +55,7 @@ class CodiVoiceTtsTest {
     verify(transport).post(uri.capture(), eq("test-key"), body.capture());
     assertThat(result).isEqualTo(mp3);
     assertThat(uri.getValue().toString()).startsWith("https://tts.example/v1/text-to-speech/voice-1?");
-    assertThat(body.getValue()).contains("\"model_id\":\"model-1\"").contains("[cheerfully] 민수 3시에 왔어요").contains("\"speed\":1.2").doesNotContain("**");
+    assertThat(body.getValue()).contains("\"model_id\":\"model-1\"").contains("[cheerfully] 민수 3시에 왔어요").contains("\"speed\":1.2").contains("\"stability\":0.5").contains("\"similarity_boost\":0.8").doesNotContain("**");
   }
 
   @Test
@@ -71,7 +71,7 @@ class CodiVoiceTtsTest {
   @Test
   void given_남성_목소리_when_읽기_then_Supertonic_사용_ElevenLabs_호출_없음() throws Exception {
     // given
-    when(male.speak("안녕하세요")).thenReturn(new byte[] {9});
+    when(male.speak("안녕하세요", "M1")).thenReturn(new byte[] {9});
     // when
     byte[] result = tts(false, "").speak("안녕하세요", "male");
     // then
@@ -95,7 +95,7 @@ class CodiVoiceTtsTest {
     tts(true, "test-key").speak("안녕", null);
     // then
     verify(transport).post(any(), eq("test-key"), anyString());
-    verify(male, never()).speak(anyString());
+    verify(male, never()).speak(anyString(), anyString());
   }
 
   @Test
@@ -112,5 +112,18 @@ class CodiVoiceTtsTest {
     when(transport.post(any(), anyString(), anyString())).thenThrow(new IOException("down"));
     // when / then
     assertThatThrownBy(() -> tts(true, "test-key").speak("안녕", "female")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
+  }
+
+  @Test
+  void given_시연_모드_꺼짐_when_여성_읽기_then_Supertonic_F1_ElevenLabs_호출_없음() throws Exception {
+    // given
+    CodiVoiceTts normal = new CodiVoiceTts(true, false, "test-key", "voice-1", "model-1", "[cheerfully]", 1.2, 0.5, 0.8,
+        "https://tts.example", transport, male);
+    when(male.speak("안녕하세요", "F1")).thenReturn(new byte[] {5});
+    // when
+    byte[] result = normal.speak("안녕하세요", null);
+    // then
+    assertThat(result).containsExactly(5);
+    verify(transport, never()).post(any(), anyString(), anyString());
   }
 }

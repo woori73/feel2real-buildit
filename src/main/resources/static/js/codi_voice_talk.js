@@ -65,7 +65,7 @@
   if (!app || !log || !form || !input) return;
   let principal = null, audio = null, speechPlugin = null, webRecognizer = null, stopAudio = null;
 
-  // ---------- 목소리 고르기: female = 서수니(ElevenLabs), male = Supertonic M1 ----------
+  // ---------- 목소리 고르기: female = 평소 Supertonic F1, 시연 모드 미나(ElevenLabs), male = Supertonic M1 ----------
   let voice = 'female';
   try { if (localStorage.getItem('codiVoice') === 'male') voice = 'male'; } catch (error) { /* 기본 여성 */ }
   const voicePick = document.createElement('button');

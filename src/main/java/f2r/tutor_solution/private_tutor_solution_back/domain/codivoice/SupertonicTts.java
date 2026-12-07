@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 코디 남성 목소리: 무료 CPU 모델 Supertonic M1(인강 칠판과 같은 목소리).
+ * 코디 평소 목소리: 무료 CPU 모델 Supertonic — 여성 F1, 남성 M1(인강 칠판과 같은 목소리, 원장 결정 12-07).
  *
  * <p>서버에 설치된 {@code scripts/lecture/tts_free.py}를 명령으로 실행해 mp3를 받는다.
  * jar에는 스크립트가 없으므로 실행 명령은 {@code codi.voice.supertonic.command}로 받는다(예: {@code python3 /opt/f2r/tts_free.py}).
@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Component
 class SupertonicTts {
-  static final String VOICE = "M1";
+  static final String FEMALE = "F1", MALE = "M1";
   static final long TIMEOUT_SECS = 90;
 
   /** 외부 프로세스 경계. 단위 테스트에서 mock으로 바꾼다. 성공하면 종료 코드 0. */
@@ -57,17 +57,17 @@ class SupertonicTts {
     return enabled && !command.isEmpty();
   }
 
-  /** 글을 Supertonic M1 mp3로 만든다. 글은 이미 정리된(1~5000자) 상태로 받는다. */
-  byte[] speak(String text) {
+  /** 글을 Supertonic 목소리(F1·M1) mp3로 만든다. 글은 이미 정리된(1~5000자) 상태로 받는다. */
+  byte[] speak(String text, String voiceId) {
     if (!enabled()) throw new DemoFeatureDisabledException(CodiVoiceTts.DISABLED);
     Path dir = null;
     try {
       dir = Files.createTempDirectory("codi-tts-");
       Path conti = dir.resolve("conti.json"), out = dir.resolve("voice.mp3");
-      Files.writeString(conti, json.writeValueAsString(Map.of("voice", VOICE,
+      Files.writeString(conti, json.writeValueAsString(Map.of("voice", voiceId,
           "scenes", List.of(Map.of("no", 1, "narration", narration(text))))));
       List<String> full = new ArrayList<>(command);
-      full.addAll(List.of("--conti", conti.toString(), "--out", out.toString(), "--voice", VOICE));
+      full.addAll(List.of("--conti", conti.toString(), "--out", out.toString(), "--voice", voiceId));
       int exit = runner.run(full, TIMEOUT_SECS);
       if (exit != 0 || !Files.isRegularFile(out) || Files.size(out) == 0) {
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "코디 목소리를 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.");

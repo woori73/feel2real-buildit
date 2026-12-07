@@ -19,8 +19,8 @@ class SupertonicTtsTest {
     SupertonicTts off = new SupertonicTts(false, "python3 tts_free.py", (c, t) -> 0);
     SupertonicTts noCommand = new SupertonicTts(true, " ", (c, t) -> 0);
     // when / then
-    assertThatThrownBy(() -> off.speak("안녕")).isInstanceOf(DemoFeatureDisabledException.class);
-    assertThatThrownBy(() -> noCommand.speak("안녕")).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> off.speak("안녕", "M1")).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> noCommand.speak("안녕", "M1")).isInstanceOf(DemoFeatureDisabledException.class);
   }
 
   @Test
@@ -35,7 +35,7 @@ class SupertonicTtsTest {
       return 0;
     });
     // when
-    byte[] mp3 = tts.speak("민수 | 3시에 *왔어요");
+    byte[] mp3 = tts.speak("민수 | 3시에 *왔어요", "M1");
     // then
     assertThat(mp3).containsExactly(7, 7);
     assertThat(seen.subList(0, 2)).containsExactly("python3", "/opt/f2r/tts_free.py");
@@ -49,7 +49,7 @@ class SupertonicTtsTest {
     // given
     SupertonicTts tts = new SupertonicTts(true, "python3 tts_free.py", (c, t) -> 1);
     // when / then
-    assertThatThrownBy(() -> tts.speak("안녕")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
+    assertThatThrownBy(() -> tts.speak("안녕", "F1")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("502");
   }
 
   @Test
