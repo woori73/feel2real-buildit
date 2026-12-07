@@ -6044,3 +6044,32 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
+
+## 코디 금고 (2026-12-07, V1173)
+
+「코디 기억 설정」 화면 `GET /codi/settings`(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/api/codi/vault` | `{ready, switches{password,card,certificate}, items[{id,kind,kindLabel,label,hint,expiresOn,daysLeft,enabled,createdAt,lastUsedAt}], alerts[{itemId,label,expiresOn,daysLeft,message}], devices[{id,name,createdAt,lastUsedAt}]}`. `ready=false`면 서버 키 없음 |
+| PUT | `/api/codi/vault/settings` | `{password?,card?,certificate?}` 켜기/끄기(기본 꺼짐) |
+| POST | `/api/codi/vault/passwords` | `{label, loginId, password}` |
+| POST | `/api/codi/vault/cards` | `{label, number, expiry:"MM/YY"}` — Luhn 검사, CVC 안 받음 |
+| POST | `/api/codi/vault/certificates` | multipart `label`, `password`(인증서 비밀번호), `files`(1~4개, 각 256KB 이하), `expiresOn?`(YYYY-MM-DD, X.509 파일이 있으면 그 만료일 우선) |
+| DELETE | `/api/codi/vault/items/{id}` | 항목 삭제(물리) + 기록 |
+| DELETE | `/api/codi/vault?confirm=ALL` | 전체 삭제: 항목 전부 삭제, PC 연결 해제, 모두 끄기. `{deleted}` |
+| GET | `/api/codi/vault/events` | 최근 50건 사용·삭제 기록 |
+| GET | `/api/codi/vault/facts` | 코디(Claude)에 넘겨도 되는 메타 `{facts:["홈택스 공동인증서 있음(만료 2027-03-31, 114일 남음)"], alerts}` |
+| POST | `/api/codi/vault/devices` | `{name}` → `{id,name,token,notice}` 학원 PC 열쇠(한 번만 보임) |
+| DELETE | `/api/codi/vault/devices/{id}` | PC 연결 해제 |
+
+오류: 꺼진 종류 저장 400, 주민등록번호 꼴 400, 서버 키 없음 503, 다른 학원 항목 404.
+
+### 학원 PC 워커 전용 (값을 꺼내는 유일한 길)
+
+로그인 대신 `Authorization: Bearer cv_…`(학원 PC 열쇠). MCP·코디 대화에는 이 길이 없다. 계약: [codi/CODI_VAULT_WORKER_r1.md](codi/CODI_VAULT_WORKER_r1.md)
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
+| POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409 |

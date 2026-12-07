@@ -2228,3 +2228,13 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+### 코디 금고 (V1173)
+
+원장이 「코디 기억 설정」에서 켠 항목만 저장하는 학원(academy) 단위 금고다. 값은 서버 키(`CODI_VAULT_KEY`, base64 32바이트) AES-256-GCM 암호문만 DB에 두고, AAD에 `학원·종류·항목 id`를 묶어 다른 학원 행으로 옮기면 열리지 않는다. 주민등록번호 꼴 입력은 어느 칸이든 거부한다. 카드 CVC·카드 비밀번호는 받지 않는다.
+
+- `codi_vault_settings`: 학원당 한 행. `password_enabled`·`card_enabled`·`certificate_enabled`(기본 FALSE, 행이 없으면 모두 꺼짐). 꺼진 종류는 저장·PC 사용이 막힌다(이미 저장된 항목은 남고 「사용 꺼짐」으로 보인다).
+- `codi_vault_items`: `kind`(PASSWORD·CARD·CERTIFICATE), `label`(예: 홈택스), `hint`(화면용 가림 값: 아이디 앞 두 글자, 카드 끝 4자리, 인증서 파일 수), `expires_on`(카드 유효기간 말일·인증서 만료일), `key_version`, `cipher_text`(봉투 base64: 버전 1바이트 + nonce 12바이트 + 암호문·태그). 암호문 안: 비밀번호=`loginId·password`, 카드=`number·expiry`, 인증서=`password·files[{name,base64}]`. 삭제는 물리 삭제.
+- `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
+- `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
+- 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.

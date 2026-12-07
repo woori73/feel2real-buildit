@@ -1,0 +1,7 @@
+header a{color:#205c41}.lead,.note{color:#40564a;line-height:1.55;font-size:.93rem}.warn,#alerts p{background:#fff4e5;border:1px solid #f0c48a;border-radius:8px;padding:10px 12px;color:#6b3f00}
+.switch{display:flex;align-items:center;gap:10px;margin:0 0 12px}.switch input{min-height:0;width:22px;height:22px}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #e3e9e2;padding:10px 0}.list li:first-child{border-top:0}
+.list li span{display:grid;gap:2px}.list li small{color:#5c6f63}.list.small li{font-size:.86rem}.off{opacity:.55}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1 1 180px}.token{word-break:break-all;background:#f0f5f1;border:1px dashed #86a594;border-radius:8px;padding:10px;font-family:ui-monospace,monospace}
+.danger{color:#a12a1f;border-color:#d9a19a;margin-top:8px}#message{min-height:1.4em;color:#a12a1f}
+.list li button{flex:none;white-space:nowrap}input[type=file]{width:100%;min-width:0}
