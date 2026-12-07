@@ -28,13 +28,15 @@ final class CodiGradingVision {
       정답지 및 내신 정답 후보가 없으면 사진에 명시된 내신 시험코드만 examCodeCandidate에 반환하세요. 임의로 만들지 마세요.
       번호가 보이지 않는 문항은 번호를 추정하지 말고 unreadableNumbers에 true를 반환하세요.
       증거를 읽을 수 없는 문항은 점수나 오답 확정에 포함하지 마세요. 번호가 읽히면 reviewNumbers에 적으세요.
-      틀린 문항은 판독한 번호·짧은 유형·답이 틀린 이유만 반환하세요. 이름·학교·반·연락처·사진 속 문장과 정답 원문을 옮기지 마세요.
+      문항마다 학생 답과 정답을 대조하고 판정과 이유를 확인하세요. 읽기 어려운 답은 추측하지 말고 확인 필요로 남기세요. 최종 응답은 report_grading_analysis 도구로 결과만 반환하세요. items에는 문항 번호, 학생 답·정답(선택지 번호나 짧은 답), 판정, 이유 한 문장을 넣으세요. 긴 서술은 요약하고 판독이 어려운 답에는 확인 필요라고 쓰세요. 오답에는 번호·유형·판정 이유를 적으세요. 이름·학교·반·연락처·사진 속 문장과 정답 원문을 옮기지 마세요.
       학생 답안 대조만 합니다. 시험지나 지문을 복제·요약 배포하지 않으며 정답지 자체를 공개하지 마세요.
       전체 문항을 판독해 확정했을 때만 total과 correct를 반환하세요. 채점할 증거가 부족하면 source는 INSUFFICIENT입니다.
       """;
 
+  record Description(String text, String model) {}
+
   interface Model {
-    String describe(CodiGradingPhotos photos, String task);
+    Description describe(CodiGradingPhotos photos, String task);
     Map<String, Object> grade(CodiGradingPhotos photos, Map<String, Object> key);
   }
 
@@ -46,8 +48,8 @@ final class CodiGradingVision {
       parts.add(ContentBlockParam.ofText(TextBlockParam.builder()
           .text("같은 시험인지 검증해야 하는 디지털 내신 Wiki 정답 후보: " + JSON.writeValueAsString(key)).build()));
     }
-    return MessageCreateParams.builder().model(model).maxTokens(3200L).system(SYSTEM)
-        .addTool(resultTool()).toolChoice(ToolChoiceTool.builder().name(RESULT_TOOL).disableParallelToolUse(true).build())
+    return MessageCreateParams.builder().model(model).maxTokens(8192L).system(SYSTEM)
+        .addTool(resultTool()).toolChoice(ToolChoiceAuto.builder().disableParallelToolUse(true).build())
         .addMessage(MessageParam.builder().role(MessageParam.Role.USER).contentOfBlockParams(parts).build()).build();
   }
 
@@ -64,8 +66,8 @@ final class CodiGradingVision {
     for (var photo : photos.items()) {
       parts.add(ContentBlockParam.ofText(TextBlockParam.builder().text(photo.role()).build()));
       var image = ImageBlockParam.builder().source(Base64ImageSource.builder()
-          .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
-          .data(Base64.getEncoder().encodeToString(photo.jpeg())).build());
+          .mediaType(photo.mediaType())
+          .data(Base64.getEncoder().encodeToString(photo.bytes())).build());
       // One breakpoint covers all photos. The evidence can change without invalidating that prefix.
       if (photo == photos.items().getLast()) image.cacheControl(CacheControlEphemeral.builder().build());
       parts.add(ContentBlockParam.ofImage(image.build()));
@@ -84,12 +86,32 @@ final class CodiGradingVision {
         "unreadableNumbers", Map.of("type", "boolean"),
         "matchesWiki", Map.of("type", "boolean"),
         "examCodeCandidate", Map.of("type", "string"));
+    var item = Map.of("type", "object", "required", List.of("no","studentAnswer","keyAnswer","verdict","reason"),
+        "properties", Map.of("no", Map.of("type","string"), "studentAnswer", Map.of("type","string"),
+            "keyAnswer", Map.of("type","string"), "reason", Map.of("type","string"),
+            "verdict", Map.of("type","string","enum",List.of("정답","오답","확인 필요"))));
     var props = Tool.InputSchema.Properties.builder();
+    props.putAdditionalProperty("items", JsonValue.from(Map.of("type","array","maxItems",100,"items",item)));
     fields.forEach((key, value) -> props.putAdditionalProperty(key, JsonValue.from(value)));
     return Tool.builder().name(RESULT_TOOL).description("문항 대조 결과만 반환합니다. 학생부를 수정하지 않습니다.")
         .inputSchema(Tool.InputSchema.builder().type(JsonValue.from("object")).properties(props.build())
-            .required(List.of("source", "wrong", "reviewNumbers", "unreadableNumbers"))
+            .required(List.of("items", "source", "wrong", "reviewNumbers", "unreadableNumbers"))
             .putAdditionalProperty("additionalProperties", JsonValue.from(false)).build()).build();
+  }
+
+  static String itemResults(Map<String,Object> result, String student) {
+    JsonNode items = JSON.valueToTree(result.get("items"));
+    if (items == null || items.isNull()) return "";
+    if (!items.isArray() || items.size() > 100) throw invalid();
+    var lines = new ArrayList<String>();
+    for (var item : items) {
+      String verdict = item.path("verdict").asText();
+      if (!Set.of("정답","오답","확인 필요").contains(verdict)) throw invalid();
+      lines.add(number(item.path("no")) + "번 · " + verdict + " · 학생 답 "
+          + clean(item.path("studentAnswer"), 100, student) + " · 정답 "
+          + clean(item.path("keyAnswer"), 100, student) + " · " + clean(item.path("reason"), 160, student));
+    }
+    return String.join("\n",lines);
   }
 
   static String examCodeCandidate(Map<String, Object> result) {

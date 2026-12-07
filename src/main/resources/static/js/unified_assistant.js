@@ -219,6 +219,7 @@
     }
     generalConversationId = turn.data?.conversationId || null;
     const response = bubble('assistant', turn.message, log);
+    if (turn.data?.model) response.append(el('small', '답한 모델 · ' + turn.data.model));
     const links = el('ul', null, 'codi-sources');
     links.setAttribute('aria-label', '답변의 출처');
     for (const source of turn.data?.sources || []) {

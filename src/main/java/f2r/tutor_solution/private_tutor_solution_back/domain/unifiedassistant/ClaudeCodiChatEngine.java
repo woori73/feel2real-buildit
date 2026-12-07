@@ -29,7 +29,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       @Value("${buildit.codi-chat.dedicated:false}") boolean dedicated,
       @Value("${buildit.codi-chat.key-file:}") String keyFile,
       @Value("${buildit.codi-chat.model:claude-haiku-5-5}") String chatModel,
-      @Value("${buildit.codi-chat.grading-model:claude-sonnet-4-6}") String gradingModel) {
+      @Value("${buildit.codi-chat.grading-model:claude-sonnet-5-5}") String gradingModel) {
     this(dedicated ? dedicatedClient(keyFile) : (globalEnabled ? AnthropicOkHttpClient.fromEnv() : null),
         chatModel, gradingModel);
   }
@@ -59,12 +59,30 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     if (client == null) throw new DemoFeatureDisabledException("코디 자유대화에 AI가 연결되어 있지 않습니다.");
   }
 
+  static boolean longTask(String question) {
+    return question.codePointCount(0, question.length()) >= 1500
+        || java.util.List.of("길게", "자세히", "상세히", "정리해서", "정리해 주세요", "계획서", "보고서", "문서로")
+            .stream().anyMatch(question::contains);
+  }
+
+  private Message generate(MessageCreateParams params, boolean advanced) {
+    var messages = client.withOptions(o -> o.timeout(Duration.ofSeconds(advanced ? 180 : 45)).maxRetries(0)).messages();
+    if (!advanced) return messages.create(params);
+    var thinking = params.toBuilder().thinking(ThinkingConfigAdaptive.builder().build()).build();
+    var accumulator = com.anthropic.helpers.MessageAccumulator.create();
+    try (var events = messages.createStreaming(thinking)) {
+      events.stream().forEachOrdered(accumulator::accumulate);
+    }
+    return accumulator.message();
+  }
+
   /** General Codi chat uses only explicitly public turns. No tutor files, student snapshot or F2R tools. */
   @Override
   public PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch) {
     requireAvailable();
     var cache = CacheControlEphemeral.builder().build();
-    var params = MessageCreateParams.builder().model(chatModel).maxTokens(CodiLimits.OUTPUT_TOKENS)
+    boolean advanced = longTask(question);
+    var params = MessageCreateParams.builder().model(advanced ? gradingModel : chatModel).maxTokens(CodiLimits.OUTPUT_TOKENS)
         .systemOfTextBlockParams(List.of(TextBlockParam.builder().cacheControl(cache).text("""
         당신은 F2R 원장의 한국어 대화 비서 코디입니다. 교육·수업·기획 등의 질문에 기본은 간결하게 답하고 원장이 긴 설명이나 목록을 원하면 길이와 형식을 따르세요.
         학원 데이터와 업무 실행 권한은 없습니다. 실제 기록 확인·변경을 요청받으면 이 대화에서 처리할 수 없다고 안내하세요.
@@ -84,8 +102,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     if (webSearch) params.addTool(WebSearchTool20250305.builder().maxUses(3).build());
     Message response;
     try {
-      response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
-          .messages().create(params.build());
+      response = generate(params.build(), advanced);
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Claude 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.");
     }
@@ -118,27 +135,30 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "공개 웹 검색 답변의 출처를 확인하지 못했습니다.");
     }
     if (parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Claude에서 답변을 받지 못했습니다.");
-    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()));
+    return new PublicAnswer(String.join("\n\n", parts), List.copyOf(sources.values()), response.model().asString());
   }
 
   @Override
   public List<CodiAgentModel.Part> workReply(List<CodiAgentModel.Turn> messages, int cachePrefix, String forcedTool) {
     requireAvailable();
-    MessageCreateParams params = CodiAgentPrompt.params(chatModel, messages, cachePrefix, forcedTool);
+    // The first human turn after the cache boundary stays fixed across tool calls.
+    boolean advanced = forcedTool == null && messages.get(cachePrefix + 1).parts().stream()
+        .anyMatch(part -> "text".equals(part.type()) && longTask(part.text()));
+    MessageCreateParams params = CodiAgentPrompt.params(advanced ? gradingModel : chatModel, messages, cachePrefix, forcedTool);
     try {
-      Message response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
-          .messages().create(params);
+      Message response = generate(params, advanced);
       if (response.stopReason().filter(reason -> StopReason.TOOL_USE.equals(reason) || StopReason.END_TURN.equals(reason)).isEmpty()) {
         throw new IllegalStateException();
       }
       List<CodiAgentModel.Part> parts = new ArrayList<>();
       for (ContentBlock block : response.content()) {
+        if (block.isThinking() || block.isRedactedThinking()) parts.add(CodiAgentModel.Part.thought(block.toParam()));
         block.text().ifPresent(value -> parts.add(CodiAgentModel.Part.text(value.text())));
         block.toolUse().ifPresent(value -> parts.add(CodiAgentModel.Part.call(value.id(), value.name(),
             value._input().convert(new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {}))));
       }
       if (parts.isEmpty()) throw new IllegalStateException();
-      return List.copyOf(parts);
+      return parts.stream().map(part -> part.fromModel(response.model().asString())).toList();
     } catch (RuntimeException exception) {
       // Provider errors can contain user input or credentials. Never echo or log them.
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "학원 업무 AI 연결을 확인하지 못했습니다. 다시 시도해 주세요.");
@@ -146,16 +166,15 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   @Override
-  public String describe(CodiGradingPhotos photos, String task) {
+  public CodiGradingVision.Description describe(CodiGradingPhotos photos, String task) {
     requireAvailable();
     try {
-      var reply = client.withOptions(o -> o.timeout(Duration.ofSeconds(45)).maxRetries(0))
-          .messages().create(CodiGradingVision.description(gradingModel, photos, task));
+      var reply = generate(CodiGradingVision.description(gradingModel, photos, task), true);
       if (reply.stopReason().filter(StopReason.END_TURN::equals).isEmpty()) throw new IllegalStateException();
       String text = reply.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text())
           .collect(java.util.stream.Collectors.joining("\n")).strip();
       if (text.isEmpty() || text.length() > CodiLimits.OUTPUT_CHARS) throw new IllegalStateException();
-      return text;
+      return new CodiGradingVision.Description(text,reply.model().asString());
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "첨부 자료를 읽지 못했습니다. 다시 시도해 주세요.");
     }
@@ -165,14 +184,15 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   public java.util.Map<String, Object> grade(CodiGradingPhotos photos, java.util.Map<String, Object> key) {
     requireAvailable();
     try {
-      var response = client.withOptions(options -> options.timeout(Duration.ofSeconds(45)).maxRetries(0))
-          .messages().create(CodiGradingVision.params(gradingModel, photos, key));
+      var response = generate(CodiGradingVision.params(gradingModel, photos, key), true);
       var results = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
       if (response.stopReason().filter(StopReason.TOOL_USE::equals).isEmpty()
           || results.size() != 1 || !CodiGradingVision.RESULT_TOOL.equals(results.getFirst().name())) {
         throw new IllegalStateException();
       }
-      return results.getFirst()._input().convert(new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+      var result = results.getFirst()._input().convert(new com.fasterxml.jackson.core.type.TypeReference<java.util.LinkedHashMap<String,Object>>() {});
+      result.put("_responseModel",response.model().asString());
+      return result;
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "사진 채점 응답을 확인하지 못했습니다. 다시 시도해 주세요.");
     }

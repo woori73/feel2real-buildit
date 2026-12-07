@@ -13,6 +13,23 @@
     for (const file of photos) body.append('photos', file, 'photo-' + (++index) + '.jpg');
     return { body };
   }
+  async function preparePhoto(file) {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return file;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      if (scale === 1 && file.size <= 5 * 1024 * 1024) return file;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const drawing = canvas.getContext('2d');
+      drawing.fillStyle = 'white';
+      drawing.fillRect(0, 0, canvas.width, canvas.height);
+      drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) => canvas.toBlob(blob =>
+        blob ? resolve(blob) : reject(new Error('사진을 준비하지 못했습니다.')), 'image/jpeg', 0.95));
+    } finally { bitmap.close(); }
+  }
   function failure(status, code) {
     if (status === 403 && code === 'CODI_APP_NOT_READY') return '이 학원의 코디 업무는 준비 중입니다.';
     return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
@@ -140,6 +157,11 @@
   function render(answer, replay = false) {
     if (!replay) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
+    if (answer.model) {
+      const label = document.createElement('small');
+      label.textContent = '답한 모델 · ' + answer.model;
+      row.append(label);
+    }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
@@ -210,9 +232,15 @@
       input.value = ''; stalePrompts();
     }
     pose('work'); controls();
-    const canAnalyzePhotos = submission.photos || ['SELECT_STUDENT', 'SELECT_BUSINESS'].includes(request.action?.type);
-    const timer = setTimeout(() => controller.abort(), canAnalyzePhotos ? 100000 : 65000);
+    const timer = setTimeout(() => controller.abort(), 240000);
     try {
+      if (submission.photos && !submission.prepared) {
+        const prepared = [];
+        for (const file of submission.photos) prepared.push(await preparePhoto(file));
+        submission.photos = prepared;
+        submission.prepared = true;
+      }
+      if (controller.signal.aborted || principal !== owner) return;
       const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
         signal: controller.signal, ...requestBody(request, submission.photos) });
       if (pending !== controller || principal !== owner) return;
@@ -265,7 +293,7 @@
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
           if (turn.question) bubble(true, turn.question);
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model }, true);
         }
       }
       if (conversationId) pose('result');

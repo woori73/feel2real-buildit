@@ -58,6 +58,7 @@ final class CodiAgentPrompt {
         var part = turn.parts().get(j);
         boolean cached = i == cachePrefix && j == turn.parts().size() - 1;
         switch (part.type()) {
+          case "thinking" -> { if (i > cachePrefix) content.add(part.thought()); }
           case "tool_use" -> {
             var input = ToolUseBlockParam.Input.builder();
             part.input().forEach((key, value) -> input.putAdditionalProperty(key, JsonValue.from(value)));

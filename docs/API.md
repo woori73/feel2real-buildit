@@ -5313,8 +5313,10 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 
 | 요청 | 전용 속성 | 환경변수 | 기본 모델 |
 | --- | --- | --- | --- |
-| 일반 대화·업무 에이전트 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
-| 사진 채점 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-4-6` |
+| 짧은 일반 대화·업무 요청 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
+| 채점·사진/PDF 분석·긴 대화와 문서 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-5-5` |
+
+서버는 현재 발화가 1,500자 이상이거나 ‘길게’, ‘자세히’, ‘정리해서’, ‘계획서’ 등 상세 작성을 요청하면 Sonnet을 선택한다. 같은 발화의 도구 결과와 이전 대화 길이는 모델 선택을 바꾸지 않는다. Sonnet 호출은 adaptive thinking과 공급자 스트리밍을 사용한다. 서버는 완료된 결과만 전송한다. 모델을 호출한 업무 응답·복원 턴의 `model`, 일반 대화의 `data.model`은 공급자가 반환한 모델 ID다. 규칙·후보 안내에는 모델 표시가 없다.
 
 
 업무: `STUDENT_CREATE/UPDATE`, `CLASS_CREATE/UPDATE/ASSIGN`, `ATTENDANCE_RECORD`, `CONSULT_CREATE/MESSAGE`, `LEDGER_ENTRY/IMPORT/ACCOUNT`. 거래 직접 입력은 기존 CSV import 초안으로 정규화한다. 실제 입력 필드는 서버의 allowlist와 화면 폼을 따른다. 사용자당 미처리 초안 최대 20개. 요청 범위 밖 필드·모호한 입력 400, 비로그인 401, 권한/출처 403, 타인 초안 404, 해시·상태·대상 변경 409 또는 종료 상태, 초안 한도 429다.
@@ -6049,7 +6051,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 업무·일반 대화는 10,000자, 모델 출력은 최대 4,096토큰이다. 서버 메모리는 최근 20문답과 앞선 대화의 짧은 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
 
-업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF, 파일당 최대 12MiB다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
+업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF다. 기기에서 선택하는 파일은 최대 12MiB, 전송할 사진은 긴 변 2,000px·5MiB 이하이며 서버는 사진의 압축된 픽셀을 보존하고 메타데이터를 제거한다. 정리한 첨부는 전체 20MiB까지다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
 
 | 메서드와 경로 | 권한과 결과 |
 |---|---|

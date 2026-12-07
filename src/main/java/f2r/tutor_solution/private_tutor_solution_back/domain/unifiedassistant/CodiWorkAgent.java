@@ -42,8 +42,12 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
-  public record RestoredTurn(String question, String reply, List<Card> cards) {}
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {
+      this(conversationId,message,cards,monthlyConfirmed,null);
+    }
+  }
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model) {}
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
   private static final DateTimeFormatter CARD_TIME = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}
@@ -203,7 +207,7 @@ public class CodiWorkAgent {
               "review_required".equals(card.status()) || "choice_required".equals(card.status()));
           var reply = oldPrompt ? null : answer.message();
           var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
-          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards));
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, answer.model()));
         }
         if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
       }
@@ -416,12 +420,13 @@ public class CodiWorkAgent {
               ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
               : text;
           messages.add(CodiAgentModel.Turn.text("assistant", message));
-          return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
+          return complete(context, request, token, messages, start, parts.getFirst().model(), new Outcome(message, List.of(), null, Map.of(), true));
         }
         var call = calls.getFirst();
         if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
-        // Ignore free-form model claims around tool calls; display only verified server summaries.
-        messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
+        // Preserve the signature for this tool round only. Only server summaries reach the UI.
+        messages.add(new CodiAgentModel.Turn("assistant", parts.stream()
+            .filter(part -> part.thought() != null || part == call).toList()));
         Outcome outcome;
         try {
           outcome = execute(principal, context, token, action, call);
@@ -431,7 +436,7 @@ public class CodiWorkAgent {
         messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
         if (outcome.stop()) {
           messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
-          return complete(context, request, token, messages, start, outcome);
+          return complete(context, request, token, messages, start, parts.getFirst().model(), outcome);
         }
         forced = null;
       }
@@ -803,6 +808,7 @@ public class CodiWorkAgent {
     if (!command.matches()) {
       String task = request.message().strip();
       String reply;
+      String modelId = null;
       if (task.isEmpty() || task.equals("저장") || task.contains("저장") && task.contains("채점")) {
         holdPhotos(c, new PendingGrading(photos, "", null, request.requestId(), Instant.now().plus(PHOTO_TTL)));
         c.gradingChoice = false;
@@ -813,19 +819,21 @@ public class CodiWorkAgent {
         if (!budget.tryAcquire(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
         String instruction = task.contains("채점") ? "기록 없이 답안을 검토하세요." :
             task.contains("설명") ? "사진의 내용을 설명하세요." : "문서의 핵심 내용을 요약하세요.";
-        reply = reads.maskAttachmentText(p, vision.describe(photos, instruction));
+        var description = vision.describe(photos, instruction);
+        modelId = description.model();
+        reply = reads.maskAttachmentText(p, description.text());
         holdPhotos(c, new PendingGrading(photos, "", null, request.requestId(), Instant.now().plus(PHOTO_TTL)));
         c.gradingChoice = false;
         c.attachmentReviewed = true;
       }
-      var answer = new Answer(token, reply, List.of(), null);
+      var answer = new Answer(token, reply, List.of(), null, modelId);
       return rememberAttachment(c, request, answer, digest);
     }
     var input = new PendingGrading(photos, command.group(1).strip(), command.group(2), request.requestId(),
         Instant.now().plus(PHOTO_TTL));
     Outcome outcome = searchForGrading(p, c, input);
     if (c.choice != null) holdPhotos(c, input);
-    Answer answer = new Answer(token, outcome.message(), outcome.cards(), null);
+    Answer answer = new Answer(token, outcome.message(), outcome.cards(), null, (String) outcome.data().get("_responseModel"));
     return rememberAttachment(c, request, answer, digest);
   }
 
@@ -849,7 +857,7 @@ public class CodiWorkAgent {
         outcome = searchForGrading(p, c, input);
       }
       if (c.choice == null) clearPhotoChoice(c);
-      return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null));
+      return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null, (String) outcome.data().get("_responseModel")));
     } catch (RuntimeException error) {
       c.choice = gate;
       c.selected = null;
@@ -880,11 +888,16 @@ public class CodiWorkAgent {
       }
     }
     var analysis = CodiGradingVision.analysis(result, key.isEmpty() ? null : examCode, input.query());
-    if (analysis == null) return new Outcome(
+    String results = CodiGradingVision.itemResults(result,input.query());
+    String masked = results.isBlank() ? "" : reads.maskAttachmentText(p,results);
+    var outcome = analysis == null ? new Outcome(
         "확인 필요: 판독할 수 있는 채점 근거가 부족합니다. 번호가 잘 보이는 학생 답안·문제지·정답지를 다시 첨부해 주세요.",
-        List.of(), null, Map.of(), true);
-    return stage(c, new Draft(grading.preview(p, c.scope.academy(), c.business, c.selected.id(),
-        c.selected.ref(), input.requestId(), analysis)));
+        List.of(), null, Map.of(), true) : stage(c, new Draft(grading.preview(p, c.scope.academy(), c.business,
+            c.selected.id(), c.selected.ref(), input.requestId(), analysis)));
+    String message = masked.isBlank() ? outcome.message() : masked;
+    var data = new LinkedHashMap<>(outcome.data());
+    data.put("_responseModel",result.get("_responseModel"));
+    return new Outcome(message,outcome.cards(),outcome.usage(),data,true);
   }
 
   private Map<String, Object> gradePhotos(AuthenticatedPrincipal p, CodiGradingPhotos photos, Map<String, Object> key) {
@@ -922,8 +935,8 @@ public class CodiWorkAgent {
     return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false, draft.rows)), null,
         Map.of("draftId", draft.id, "summary", draft.summary, "status", "review_required"), true);
   }
-  private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, Outcome outcome) {
-    var answer = new Answer(token, outcome.message(), List.copyOf(outcome.cards()), outcome.usage());
+  private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, String modelId, Outcome outcome) {
+    var answer = new Answer(token, outcome.message(), List.copyOf(outcome.cards()), outcome.usage(), modelId);
     return rememberGroup(c, request, answer, messages.subList(start, messages.size()), null);
   }
 
@@ -939,7 +952,8 @@ public class CodiWorkAgent {
   }
 
   private Answer rememberGroup(Context c, Request request, Answer answer, List<CodiAgentModel.Turn> group, String digest) {
-    c.history.addLast(List.copyOf(group));
+    c.history.addLast(group.stream().map(turn -> new CodiAgentModel.Turn(turn.role(),
+        turn.parts().stream().filter(part -> part.thought() == null).toList())).toList());
     if (c.history.size() > CodiLimits.HISTORY) {
       var oldest = c.history.removeFirst();
       String question = oldest.getFirst().parts().getFirst().text();

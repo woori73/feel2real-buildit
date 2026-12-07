@@ -1,7 +1,7 @@
 buildit:
   codi-chat:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
-    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-4-6}
+    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
   codi-app:
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
 

@@ -60,7 +60,7 @@ public class CodiGeneralConversation {
     }
     remember(new Key(p.userId(), academyId, token), new Context(List.copyOf(updated), summary, Instant.now().plus(LIFETIME)), previous == null ? null : context);
     return new AssistantConversationService.Turn(answer.text(), "코디 일반 대화", null, List.of(), List.of(),
-        null, Map.of("conversationId", token.toString(), "sources", answer.sources()));
+        null, Map.of("conversationId", token.toString(), "sources", answer.sources(), "model", answer.model()));
   }
 
   private synchronized Context history(Key key) {
