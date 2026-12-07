@@ -51,7 +51,24 @@ def request(method, path, payload=None, media=None):
             if key.lower() == "set-cookie":
                 COOKIES.update({k:v.value for k,v in SimpleCookie(value).items()})
         status, body = response.status, response.read()
-        require(200 <= status < 400, f"HTTP {status} · {path.split('?')[0]}")
+        route=path.split("?")[0]
+        if status >= 400:
+            error=f"HTTP {status} · {route}"
+            if route in (ENDPOINT, "/api/tutor/easy/records/students/46"):
+                try:
+                    raw=body.decode().strip()
+                    parsed=json.loads(raw)
+                    fields={"timestamp","status","error","path","code","message","title","detail","instance","type"}
+                    if isinstance(parsed,dict) and set(parsed)<=fields and not re.search(
+                        r"(?i)bearer\s|token[=:]|cookie[=:]|password[=:]|sk-ant-|eyJ[\w-]+\.", raw
+                    ) and len(raw)<1800:
+                        error+=" · "+html.escape(raw)
+                    elif not raw:
+                        error+=" · (빈 본문)"
+                except (UnicodeError,ValueError):
+                    if not body: error+=" · (빈 본문)"
+            raise Failed(error)
+        require(status >= 200, "HTTP 상태 확인 실패")
         return body
     finally:
         conn.close()
@@ -273,6 +290,14 @@ def main():
         connect()
     except Failed as e:
         report(str(e))
+    # Inspect only membership of the permitted synthetic student. Do not log any roster.
+    try:
+        setup=json.loads(request("GET","/api/dashboard/codi-setup"))
+        roster=setup.get("students")
+        if isinstance(roster,list):
+            report("원장 앱 명단에서 학생 46 확인: "+("있음" if any(r.get("id")==46 for r in roster) else "없음"))
+    except Failed as error:
+        report(str(error))
     def owned_business():
         rows=json.loads(request("GET","/api/tutor/easy/businesses"))
         matches=[r["businessId"] for r in rows if type(r.get("businessId")) is int]
