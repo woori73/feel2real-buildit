@@ -108,7 +108,8 @@ class CodiAbsenceScheduleMySqlTest {
     String key = "demo-" + UUID.randomUUID().toString().substring(0,8);
     var user = users.save(User.builder().loginId(key).name("시연 원장").nickname(key).password("fixture")
         .email(key+"@example.invalid").role(Role.TUTOR).build());
-    return academies.saveAndFlush(Academy.builder().tutor(user).name("가명 학원").slug(key).handle(key).logoStorageKey("fixtures/demo-logo").build());
+    return academies.saveAndFlush(Academy.builder().tutor(user).name("가명 학원").slug(key).handle(key)
+        .logoStorageKey("fixtures/demo-logo").intro("예약 알림을 검증하는 가명 학원입니다.").build());
   }
 
   private EasyAttendanceEvent absent(EasyBusiness business, EasyStudent student, LocalDateTime time) {
