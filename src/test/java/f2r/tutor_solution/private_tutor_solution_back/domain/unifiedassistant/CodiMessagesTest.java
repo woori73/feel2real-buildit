@@ -32,6 +32,58 @@ class CodiMessagesTest {
         .isEqualTo("provider_http_400");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+      "true,400,Could not connect to MCP server,200,2",
+      "true,400,Could not connect to MCP server,400,2",
+      "true,400,Invalid request,400,1",
+      "false,400,Could not connect to MCP server,400,1"
+  })
+  void givenProviderFailure_whenSending_thenOnlyMcpConnection400RetriesOnce(
+      boolean connected, int status, String detail, int secondStatus, int expectedCalls) throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    server.createContext("/v1/messages", exchange -> {
+      bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      if (bodies.size() == 2 && secondStatus == 200) {
+        CodiAgentTransportTest.sendStream(exchange, false);
+      } else {
+        var error = ("{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"" + detail + "\"}}")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, error.length);
+        try (var out = exchange.getResponseBody()) { out.write(error); }
+      }
+    });
+    var turn = connected ? mock(CodiAgentMcp.Turn.class) : null;
+    if (connected) {
+      when(turn.url()).thenReturn("https://example.invalid/mcp");
+      when(turn.bearer()).thenReturn("pilot-test-bearer");
+    }
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      var history = List.of(new CodiMessages.Exchange("이전 문장", "이전 답"));
+      if (secondStatus == 200) {
+        assertThat(transport.answer(history, "교정해 줘", null, turn).text())
+            .isEqualTo("학원 도구 연결이 잠시 안 됩니다\n\n최종 결과");
+      } else {
+        assertThatThrownBy(() -> transport.answer(history, "교정해 줘", null, turn))
+            .isInstanceOf(CodiMessages.ModelFailure.class);
+      }
+      assertThat(bodies).hasSize(expectedCalls);
+      if (expectedCalls == 2) {
+        verify(turn).close();
+        assertThat(bodies.get(0)).contains("mcp_servers", "pilot-test-bearer");
+        assertThat(bodies.get(1)).contains("교정해 줘", "이전 문장", "web_search")
+            .doesNotContain("mcp_servers","pilot-test-bearer","mcp_toolset");
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
