@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups]
+        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope]
 permissions:
   contents: read
   id-token: write
@@ -129,7 +129,7 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$group" --query "TargetHealthDescriptions[?Target.Id=='i-0414de33d2803c723' || Target.Id=='10.0.1.39'].[Target.Port,TargetHealth.State,TargetHealth.Reason]" --output text
           done
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -223,7 +223,7 @@ jobs:
           export CODI_LOGIN_FILE=/etc/f2r-codi-staging/secrets/pilot-login
           test "$(stat -c '%U:%G:%a' "$CODI_LOGIN_FILE")" = root:root:600
           """
-          option = {"investigate": " --owner", "lecture": " --lecture", "transport": " --transport"}.get(os.environ["MODE"], "")
+          option = {"investigate": " --owner", "lecture": " --lecture", "transport": " --transport", "align-scope": " --align-scope"}.get(os.environ["MODE"], "")
           print(json.dumps({"commands":[cmd+"systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 -"+option+" <<'PILOT'\n"+script+"\nPILOT\n"]}))
           MAKE
           if [ "$MODE" = check-alb-health ]; then

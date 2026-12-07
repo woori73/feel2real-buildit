@@ -19,7 +19,8 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-TRANSPORT = sys.argv[1:] == ["--transport"]
+ALIGN = sys.argv[1:] == ["--align-scope"]
+TRANSPORT = ALIGN or sys.argv[1:] == ["--transport"]
 CASE = ""
 HOST = "codi-staging.feel2real.co.kr"
 ENDPOINT = "/api/dashboard/codi-agent/conversation"
@@ -95,11 +96,17 @@ def book(bid, sid):
     return row
 
 class Nonce(HTMLParser):
-    value = None
+    def __init__(self):
+        super().__init__()
+        self.value = None
+        self.scopes = set()
+
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
         if tag == "input" and fields.get("name") == "nonce":
             self.value = fields.get("value")
+        if tag == "input" and fields.get("name") == "scopes":
+            self.scopes.add(fields.get("value"))
 
 def location(path):
     redirect = urlsplit(HEADERS.get("Location") or HEADERS.get("location") or "")
@@ -107,20 +114,22 @@ def location(path):
             "시험 OAuth 리디렉션 확인 필요")
     return redirect.path+"?"+redirect.query
 
-def connect(lecture=False):
+def connect(lecture=False, consent_scopes=None):
     if lecture:
         require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
         report("Wiki 미설정 · 웹 검색과 인강 제작 승인 카드만 판정")
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine") is True,"시범 엔진 미활성")
-    if session.get("toolsConnected"):
+    if session.get("toolsConnected") and consent_scopes is None:
         return
     request("GET","/codi/agent/connect")
     page = request("GET", location("/mcp/oauth/authorize"))
     form = Nonce()
     form.feed(page.decode())
     require(form.value, "시험 원장 동의 화면 미확인")
-    request("POST","/mcp/oauth/authorize",urlencode(dict(nonce=form.value,scopes=["coord:draft"],
+    selected = consent_scopes or ["coord:draft"]
+    require(set(selected) <= form.scopes, "시험 원장 동의 화면의 범위 불일치")
+    request("POST","/mcp/oauth/authorize",urlencode(dict(nonce=form.value,scopes=selected,
             sensitiveAcknowledged="true"),doseq=True).encode(),"application/x-www-form-urlencoded")
     request("GET", location("/codi/agent/authorized"))
     require(json.loads(request("GET","/api/dashboard/codi-agent/session")).get("toolsConnected"), "시험 MCP 동의 실패")
@@ -258,6 +267,8 @@ def verified_owner():
     require(me.get("loginId") == LOGIN and me.get("role") in ("TUTOR","ADMIN")
             and type(me.get("userId")) is int and me["userId"] > 0
             and not me.get("passwordChangeRequired"), "시험 원장 계정 확인 필요")
+    if TRANSPORT:
+        print("OBS PILOT_ROLE", me["role"], flush=True)
     context = json.loads(request("GET", "/academycraft/api/rea/integration/context"))
     academy = context.get("builditAcademyId")
     require(context.get("role") == "ACADEMY_OWNER" and type(academy) is int and 0 < academy < 10**18,
@@ -304,8 +315,33 @@ def set_pilot_academy(academy):
             raise
     report("시험 학원 %d 허용 목록 적용 확인" % academy)
 
+def active_scopes():
+    grants = json.loads(request("GET", "/api/mcp/connections"))
+    active = {"reference": set(), "app": set()}
+    for grant in grants:
+        name = str(grant.get("name","")).casefold()
+        if grant.get("revoked") or ("claude" not in name and name != "코디 앱"):
+            continue
+        expires = datetime.datetime.fromisoformat(str(grant["expires_at"]).replace("Z","+00:00"))
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
+        if expires <= datetime.datetime.now(datetime.timezone.utc):
+            continue
+        scopes = str(grant.get("scopes","")).split()
+        if all(re.fullmatch(r"[a-z][a-z0-9_:-]{0,48}", v) for v in scopes):
+            active["app" if name == "코디 앱" else "reference"].add(tuple(sorted(scopes)))
+    return active
+
 def main():
     academy = verified_owner()
+    if ALIGN:
+        expected = ("coord:draft", "offline_access", "parent-notice:draft")
+        active = active_scopes()
+        require(active["reference"] == {expected}, "Claude 기준 동의 범위 확인 필요")
+        connect(consent_scopes=list(expected))
+        require(expected in active_scopes()["app"], "코디 동의 범위 확인 실패")
+        print("OBS consent verified", ",".join(expected), flush=True)
+        return
     if sys.argv[1:] == ["--owner"]:
         roster=json.loads(request("GET","/api/dashboard/codi-setup")).get("students",[])
         report("가명 시험 명단 수="+str(len(roster))+" · 46 제외 ID="+str([r["id"] for r in roster if type(r.get("id")) is int and r["id"]!=46][:8]))
@@ -393,20 +429,7 @@ def observe(cases):
     control = observation(mark, time.time())
     require(any(k.startswith("PILOT_MCP_HTTP HEAD ") for k in control), "계측기 양성 대조 실패")
     print("OBS CONTROL positive (excluded from counts)", flush=True)
-    grants = json.loads(request("GET", "/api/mcp/connections"))
-    reference = set()
-    for grant in grants:
-        if grant.get("revoked") or "claude" not in str(grant.get("name","")).lower():
-            continue
-        expires = datetime.datetime.fromisoformat(str(grant["expires_at"]).replace("Z","+00:00"))
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
-        if expires <= datetime.datetime.now(datetime.timezone.utc):
-            continue
-        scopes = str(grant.get("scopes","")).split()
-        if all(re.fullmatch(r"[a-z][a-z0-9_:-]{0,48}", v) for v in scopes):
-            reference.add(",".join(sorted(scopes)))
-    print("OBS CLAUDE_REFERENCE", sorted(reference), flush=True)
+    print("OBS CLAUDE_REFERENCE", sorted(active_scopes()["reference"]), flush=True)
     windows=[]
     for CASE,case in cases:
         begin = time.time()
