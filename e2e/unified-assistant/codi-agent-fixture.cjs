@@ -25,10 +25,14 @@ async function open(page, options = {}) {
       const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
       return route.fulfill({ contentType:'text/html', body });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/greeting')
+      return route.fulfill({ json: options.greeting || {
+        lines: ['오늘 예정된 수업이 없어요.', '채점을 기다리는 답지는 없어요.'], suggestions: ['오늘 출결 보여 줘']
+      } });
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
         cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
-      return route.fulfill({ json:{ academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
+      return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname === '/api/codi/calls') return route.fulfill({ json:options.calls || [] });
     if (url.pathname === '/api/codi/tts') { (options.tts || []).push(request.postDataJSON()); return route.fulfill({ status:503,json:{ message:'데모',demo:true } }); }

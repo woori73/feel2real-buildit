@@ -38,6 +38,16 @@ public class CodiWorkReads {
   private final CoordStudentActions classes;
   private final CoordIdentityRepository roster;
 
+  public String maskAttachmentText(AuthenticatedPrincipal owner, String text) {
+    String clean = McpRedaction.text(text);
+    for (var business : access.allowedBusinesses(owner)) {
+      var names = roster.linkedNames(business.businessId()).stream()
+          .filter(n -> n != null && !n.isBlank()).sorted(Comparator.comparingInt(String::length).reversed()).toList();
+      for (String name : names) clean = clean.replace(name, CoordinatorService.maskName(name));
+    }
+    return clean;
+  }
+
   public record Result(Map<String, Object> data, String answer) {}
 
   public Result read(AuthenticatedPrincipal owner, long business, String tool, Long student, String ref, Map<String, Object> args) {

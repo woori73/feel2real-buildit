@@ -144,9 +144,41 @@ public class FactoryExamPublisher {
     if (pkg.isPublished()) throw new IllegalStateException("이미 게시된 묶음입니다.");
     requirePublishable(jobId, history);
     Exam e = exam(pkg);
+    TpExam row = register(e, "실제 시험처럼 풀이 중에는 해설이 없습니다. 제출하면 문항별 채점 결과와 해설을 볼 수 있습니다. (F2R 제작 공장 · 검수 "
+        + CoordPcTaskService.REQUIRED_REVIEWS + "곳 통과)");
+    pkg.published(row.getExamId(), LocalDateTime.now(clock));
+    return FactoryExamContract.studentUrl(pkg.getTrack());
+  }
+
+  /** 코디의 원장 승인 카드 전용. 모델이 시험 코드나 게시 상태를 지정할 수 없다. */
+  @Transactional
+  public void publishDemoFive(JsonNode args) {
+    var exam = parseDemoFive(args);
+    register(exam, "시연 학원 · 원장이 확인한 영어 연습문제 5개");
+  }
+
+  public String previewDemoFive(JsonNode args) {
+    var exam = parseDemoFive(args);
+    return exam.title() + " · 5문항 게시\n" + exam.questions().stream()
+        .map(q -> q.no() + ". " + q.prompt()).collect(java.util.stream.Collectors.joining("\n"));
+  }
+
+  private Exam parseDemoFive(JsonNode args) {
+    if (!args.path("questions").isArray() || args.path("questions").size() != 5)
+      throw new IllegalArgumentException("대화에서 만든 다섯 문항을 보내 주세요.");
+    var data = JSON.createObjectNode();
+    data.put("title", args.path("title").asText(""));
+    data.put("examCode", "TP-NAESIN-DEMO-" + java.util.UUID.randomUUID().toString()
+        .replace("-", "").substring(0, 18).toUpperCase(java.util.Locale.ROOT) + "-R01");
+    int total = args.get("questions").valueStream().mapToInt(q -> q.path("points").asInt()).sum();
+    data.put("subtitle", "대화에서 만든 영어 연습문제 · 5문항 · " + total + "점");
+    data.set("questions", args.get("questions"));
+    return FactoryExamContract.parse("NAESIN", data, imageExists);
+  }
+
+  private TpExam register(Exam e, String description) {
     TpExam row = TpExam.create(e.examCode(), "NAESIN", e.title(), e.subtitle(),
-        "실제 시험처럼 풀이 중에는 해설이 없습니다. 제출하면 문항별 채점 결과와 해설을 볼 수 있습니다. (F2R 제작 공장 · 검수 "
-            + CoordPcTaskService.REQUIRED_REVIEWS + "곳 통과)", e.timeLimitSec(), PUBLISHED);
+        description, e.timeLimitSec(), PUBLISHED);
     exams.save(row);
     List<TpQuestion> rows = new ArrayList<>();
     for (Question q : e.questions()) {
@@ -155,8 +187,7 @@ public class FactoryExamPublisher {
     }
     questions.saveAll(rows);
     versions.captureLatest(e.examCode());
-    pkg.published(row.getExamId(), LocalDateTime.now(clock));
-    return FactoryExamContract.studentUrl(pkg.getTrack());
+    return row;
   }
 
   /** 게시하기 전 확인: 지금 판으로 검수 3곳, 시험 코드가 그사이 다른 곳에서 쓰이지 않았는지. 어긋나면 이유와 함께 거절. */

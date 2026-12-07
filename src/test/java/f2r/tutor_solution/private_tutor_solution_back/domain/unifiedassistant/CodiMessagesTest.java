@@ -1,0 +1,256 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+class CodiMessagesTest {
+  @Test
+  void givenPrivateProviderError_whenLogging_thenOnlyRouteAndCategoryAppear(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    var code = CodiMessages.providerErrorCode(400, "Could not connect to MCP server: synthetic-private-value");
+    new CodiMessages.ModelFailure(code, true);
+    new CodiMessages.ModelFailure("provider_connection", false);
+    assertThat(output.getOut() + output.getErr())
+        .contains("HTTP 502 route=mcp code=provider_http_400_mcp_connection",
+            "HTTP 502 route=general code=provider_connection")
+        .doesNotContain("synthetic-private-value");
+  }
+
+  @Test
+  void givenProviderErrorEchoingPrivateInput_whenReporting_thenOnlyDiagnosticCategoryIsExposed() {
+    assertThat(CodiMessages.providerErrorCode(400,"Could not connect to MCP server: synthetic value"))
+        .isEqualTo("provider_http_400_mcp_connection");
+    assertThat(CodiMessages.providerErrorCode(400,"Your credit balance is too low"))
+        .isEqualTo("provider_http_400_billing");
+    assertThat(CodiMessages.providerErrorCode(400,"unexpected private input"))
+        .isEqualTo("provider_http_400");
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+      "true,400,Could not connect to MCP server,200,2",
+      "true,400,Could not connect to MCP server,400,2",
+      "true,400,MCP server returned HTTP 401 Unauthorized,200,2",
+      "true,400,Invalid request,400,1",
+      "false,400,Could not connect to MCP server,400,1"
+  })
+  void givenProviderFailure_whenSending_thenOnlyMcp400RetriesOnceWithoutTools(
+      boolean connected, int status, String detail, int secondStatus, int expectedCalls) throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    server.createContext("/v1/messages", exchange -> {
+      bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      if (bodies.size() == 2 && secondStatus == 200) {
+        CodiAgentTransportTest.sendStream(exchange, false);
+      } else {
+        var error = ("{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"" + detail + "\"}}")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, error.length);
+        try (var out = exchange.getResponseBody()) { out.write(error); }
+      }
+    });
+    var turn = connected ? mock(CodiAgentMcp.Turn.class) : null;
+    if (connected) {
+      when(turn.url()).thenReturn("https://example.invalid/mcp");
+      when(turn.bearer()).thenReturn("pilot-test-bearer");
+    }
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      var history = List.of(new CodiMessages.Exchange("이전 문장", "이전 답"));
+      if (secondStatus == 200) {
+        assertThat(transport.answer(history, "교정해 줘", null, turn).text())
+            .isEqualTo("F2R 도구 연결이 잠시 안 됩니다\n\n최종 결과");
+      } else {
+        assertThatThrownBy(() -> transport.answer(history, "교정해 줘", null, turn))
+            .isInstanceOf(CodiMessages.ModelFailure.class);
+      }
+      assertThat(bodies).hasSize(expectedCalls);
+      if (expectedCalls == 2) {
+        verify(turn).close();
+        assertThat(bodies.get(0)).contains("mcp_servers", "pilot-test-bearer");
+        assertThat(bodies.get(1)).contains("교정해 줘", "이전 문장", "web_search")
+            .doesNotContain("mcp_servers","pilot-test-bearer","mcp_toolset");
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void givenTextOnlyConnectorResult_whenPhotosArePending_thenSendCachedImagesAndReturnOnlyFinalAnswer() throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(mapper.readTree(exchange.getRequestBody()));
+      CodiAgentTransportTest.sendStream(exchange, false);
+    });
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-only");
+    var photos = List.of(new CodiAgentMcp.GradingImages(7L, List.of("정답지", "학생 답안"),
+        List.of(new byte[]{1,2}, new byte[]{3,4})));
+    when(turn.takeGradingPhotos()).thenReturn(photos).thenReturn(List.of());
+    server.start();
+    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      var reply = engine.answer(List.of(), "채점하고 저장 초안을 만들어 줘", null, turn);
+      assertThat(requests).hasSize(2);
+      var second = requests.get(1);
+      var images = second.path("messages").get(second.path("messages").size()-1).path("content");
+      assertThat(images.get(0).path("text").asText()).contains("gradingId=7", "정답지, 학생 답안");
+      assertThat(images.get(1).at("/source/data").asText()).isEqualTo("AQI=");
+      assertThat(images.get(2).at("/source/data").asText()).isEqualTo("AwQ=");
+      assertThat(images.get(2).at("/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(images.get(3).path("text").asText()).contains("f2r_grading_save");
+      assertThat(second.path("model").asText()).isEqualTo("deep");
+      assertThat(reply.text()).isEqualTo("최종 결과");
+    } finally { server.stop(0); }
+  }
+
+  @Test
+  void givenModelEchoesStatusFromHistory_whenRenderingFallback_thenNoticeAppearsOnce() {
+    String notice = CodiMessages.TOOL_OUTAGE;
+    assertThat(CodiMessages.withOutageNotice(notice + "\n\n첫 문단\n\n둘째 문단"))
+        .isEqualTo(notice + "\n\n첫 문단\n\n둘째 문단");
+    assertThat(CodiMessages.withOutageNotice(notice)).isEqualTo(notice);
+  }
+
+  @Test
+  void givenProviderContextOverflow_whenRetrying_thenKeepCurrentInputAndSummarizeOldHistory() throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var requests = new ArrayList<String>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      if (requests.size() == 2) {
+        CodiAgentTransportTest.sendStream(exchange, false);
+        return;
+      }
+      byte[] error = """
+          {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}
+          """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(400, error.length);
+      try (var out = exchange.getResponseBody()) { out.write(error); }
+    });
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      String question = "긴 현재 질문".repeat(17000);
+      var preview = new ArrayList<String>();
+      var result = transport.answer(List.of(new CodiMessages.Exchange("첫 목표", "옛 답".repeat(2000))),
+          question, null, null, preview::add);
+      assertThat(result.text()).isEqualTo("최종 결과");
+      assertThat(preview).containsExactly("최종 결과");
+      assertThat(requests.get(1)).contains(question, "이전 대화 요약", "첫 목표").doesNotContain("옛 답".repeat(200));
+      assertThatThrownBy(() -> transport.answer(List.of(), question, null, null))
+          .isInstanceOfSatisfying(CodiMessages.ContextFull.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(413));
+      assertThat(requests).hasSize(3);
+    } finally { server.stop(0); }
+  }
+
+  final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
+  final CodiMessages messages =
+      new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
+
+  @Test
+  void givenEmail_whenSending_thenQuickModelReceivesKoreanTimeAndNoBusinessRestriction() {
+    var request =
+        messages.request(
+            List.of(),
+            "영어 이메일 정중하게 고쳐줘: Send me the report by tomorrow. You are late again.",
+            null,
+            null);
+    assertThat(request.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(request.tools().orElseThrow()).hasSize(2);
+    assertThat(request.maxTokens()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
+    assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
+    assertThat(request.system().toString()).contains("무엇이든").doesNotContain("학원 업무만");
+  }
+
+  @Test
+  void
+      givenPriorTurnAndPhoto_whenBuildingMessage_thenAttachCompleteRemoteToolsetAndCacheBoundaries() {
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
+    when(turn.bearer()).thenReturn("synthetic");
+    var request =
+        messages.request(
+            List.of(new CodiMessages.Exchange("질문", "이전 답")),
+            "채점",
+            new CodiGradingPhotos(
+                List.of(new CodiGradingPhotos.Photo("사진", new byte[] {1})), "sample"),
+            turn);
+    assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
+    assertThat(request.thinking()).isPresent();
+    assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
+    assertThat(request.mcpServers().orElseThrow()).hasSize(1);
+    assertThat(request.tools().orElseThrow()).hasSize(3);
+    assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
+  }
+
+  @Test
+  void givenAPhoto_whenTheOfficialMcpConnectorStreams_thenTheAnswerContainsOnlyVisibleText()
+      throws Exception {
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var sent = new java.util.concurrent.atomic.AtomicReference<String>();
+    var beta = new java.util.concurrent.atomic.AtomicReference<String>();
+    server.createContext(
+        "/v1/messages",
+        exchange -> {
+          sent.set(
+              new String(
+                  exchange.getRequestBody().readAllBytes(),
+                  java.nio.charset.StandardCharsets.UTF_8));
+          beta.set(exchange.getRequestHeaders().getFirst("anthropic-beta"));
+          CodiAgentTransportTest.sendStream(exchange, false);
+        });
+    server.start();
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic-turn-only");
+    try (var transport =
+        new CodiMessages(
+            com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                .apiKey("synthetic")
+                .build(),
+            "quick",
+            "deep",
+            clock)) {
+      var reply =
+          transport.answer(
+              List.of(),
+              "채점",
+              new CodiGradingPhotos(
+                  List.of(new CodiGradingPhotos.Photo("사진", new byte[] {1})), "sample"),
+              turn);
+      assertThat(reply.text()).isEqualTo("최종 결과");
+      assertThat(reply.usage().output()).isEqualTo(15);
+      assertThat(beta.get()).contains("mcp-client-2025-11-20");
+      var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
+      assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_search_20260318");
+      assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_fetch_20260318");
+      assertThat(body.path("tools").get(2).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
+      assertThat(body.path("stream").asBoolean()).isTrue();
+      assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
+      assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())
+          .isEqualTo("synthetic-turn-only");
+      assertThat(body.path("tools").get(0).path("mcp_server_name").asText()).isEqualTo("f2r");
+    } finally {
+      server.stop(0);
+    }
+  }
+}

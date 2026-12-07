@@ -28,7 +28,7 @@ class CodiGeneralConversationTest {
   @Test void givenActiveGeneralThread_whenMobileNumberIsRejected_thenNextTurnKeepsOnlySafeHistory() {
     // given
     var budget = mock(AssistantModelBudget.class);
-    when(budget.tryAcquire(owner.userId())).thenReturn(true);
+    when(budget.tryAcquireCodi(owner.userId())).thenReturn(true);
     var guarded = new CodiGeneralConversation(permissions, academy, budget, engine);
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     String allowed = "300000원, 30만원, 12/6, 2026-12-06 10:30, 2학년 3반 17번";
@@ -49,11 +49,20 @@ class CodiGeneralConversationTest {
     verify(engine).reply(List.of(new PublicExchange(allowed, "답")), "계속", false);
   }
 
-  @Test void givenPublicConversation_whenContinuing_thenOnlyThreeRecentGeneralTurnsReachClaude() {
+  @Test void givenLongInput_whenSending_thenModelHandlesBothInputLengths() {
+    // given
+    when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("완료", List.of()));
+    // when / then
+    send("가".repeat(10001), null);
+    send("가".repeat(100001), null);
+    verify(engine, times(2)).reply(anyList(), anyString(), anyBoolean());
+  }
+
+  @Test void givenPublicConversation_whenContinuing_thenAllRecentGeneralTurnsReachClaude() {
     when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     UUID id = null;
     for (String question : List.of("하나","둘","셋","넷","다섯")) id = send(question, id);
-    verify(engine).reply(List.of(new PublicExchange("둘","답"), new PublicExchange("셋","답"),
+    verify(engine).reply(List.of(new PublicExchange("하나","답"),new PublicExchange("둘","답"), new PublicExchange("셋","답"),
         new PublicExchange("넷","답")), "다섯", true);
     verify(permissions,times(5)).actor(owner);
     verifyNoMoreInteractions(permissions);
@@ -78,13 +87,13 @@ class CodiGeneralConversationTest {
     verifyNoInteractions(engine);
   }
 
-  @Test void givenSignedInPublicAccount_whenContinuing_thenScopeByUserWithoutCallingAcademyOrSearch() {
-    when(engine.reply(anyList(), anyString(), eq(false))).thenReturn(new PublicAnswer("답", List.of()));
+  @Test void givenSignedInPublicAccount_whenContinuing_thenScopeByUserAndAllowPublicSearch() {
+    when(engine.reply(anyList(), anyString(), anyBoolean())).thenReturn(new PublicAnswer("답", List.of()));
     var first = chat.send(owner, null, "안녕", null, true);
     var token = UUID.fromString((String) ((Map<?, ?>) first.data()).get("conversationId"));
     chat.send(owner, null, "계속", token, true);
     verify(permissions, times(2)).actor(owner);
-    verify(engine).reply(List.of(new PublicExchange("안녕", "답")), "계속", false);
+    verify(engine).reply(List.of(new PublicExchange("안녕", "답")), "계속", true);
     verifyNoInteractions(academy);
     var other = new AuthenticatedPrincipal(2L, "other", "TUTOR");
     clearInvocations(engine);

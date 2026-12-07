@@ -141,3 +141,10 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-attendance-table { width: 100%; border-collapse: collapse; margin-block: .5rem; text-align: left; }
 .codi-attendance-table :is(th, td) { padding: .35em .2em; border-bottom: 1px solid #d5dfd9; }
 .codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }
+
+.codi-table-scroll { max-width: 100%; overflow-x: auto; }
+.codi-table-scroll table { border-collapse: collapse; }
+.codi-table-scroll th, .codi-table-scroll td { padding: .35em .55em; border: 1px solid #cad5ce; text-align: start; }
+.codi-answer { min-width: 0; overflow-wrap: anywhere; }
+
+.codi-first-message button { margin: .45rem .4rem 0 0; padding: .35rem .7rem; border: 1px solid currentColor; border-radius: 1rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }

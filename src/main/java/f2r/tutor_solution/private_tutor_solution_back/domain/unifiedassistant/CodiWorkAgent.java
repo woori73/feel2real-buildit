@@ -42,21 +42,28 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {}
-  public record RestoredTurn(String question, String reply, List<Card> cards) {}
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
+      this(conversationId, message, cards, monthlyConfirmed, model, null);
+    }
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed) {
+      this(conversationId,message,cards,monthlyConfirmed,null);
+    }
+  }
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model) {}
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
   private static final DateTimeFormatter CARD_TIME = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}
   private record Cached(Request request, String photoDigest, Answer answer) {}
   private record Student(long id, String ref) {}
-  private static final Duration TTL = Duration.ofMinutes(30);
+  private static final Duration CARD_LIFETIME = Duration.ofMinutes(30);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   // Model prose is not an execution receipt. Conservatively suppress completion claims without a verified tool result.
   private static final Pattern UNVERIFIED_COMPLETION = Pattern.compile(
       "(?:기록|저장|취소|발송|전송|처리|승인|반영|등록|삭제)[^\\n.!?]{0,8}(?:했|됐|되었|완료|두었|놓았|드렸)"
           + "|(?:기록됨|저장됨|취소됨|보냈습니다)|\\b(?:saved|recorded|sent|completed|deleted)\\b", Pattern.CASE_INSENSITIVE);
   private static final Pattern GRADING_COMMAND = Pattern.compile(
-      "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해\\s*줘|해\\s*주세요)?"
+      "^([\\p{L}0-9·._ -]{1,50}?)\\s+(?:학생\\s+)?(?:답안\\s+)?채점(?:해서\\s*저장(?:해\\s*줘)?|해\\s*줘|해\\s*주세요)?"
           + "(?:\\s+(?:시험코드|내신)\\s*[:：]?\\s*([A-Za-z0-9_-]{1,100}))?[.!]?$");
   // "태은 문제지와 답안이다 채점하고 결과를 알려 줘"처럼 문장으로 말해도 첫 단어를 학생 이름으로 본다.
   private static final Pattern LOOSE_GRADING_COMMAND = Pattern.compile("^([\\p{L}0-9·._-]{1,20})\\s+.*채점");
@@ -72,7 +79,7 @@ public class CodiWorkAgent {
   private final CodiWorkReads reads;
   private final CodiBatchAttendance batches;
   private final Map<Context, PendingGrading> pendingPhotos = new LinkedHashMap<>();
-  private final Map<UUID, Context> contexts = new LinkedHashMap<>();
+  private final Map<UUID, Context> contexts = new LinkedHashMap<>(32, .75f, true);
 
   public CodiWorkAgent(ParentNoticeService notices, DashboardAttendanceService attendance,
       CodiAgentModel model, AssistantModelBudget budget, DashboardGradingService grading, CodiGradingVision.Model vision,
@@ -85,8 +92,10 @@ public class CodiWorkAgent {
     this.reads = reads;
   }
   private static final class Context {
+    String summary = "";
+    final Set<UUID> archived = new HashSet<>();
     final Scope scope;
-    volatile Instant expires = Instant.now().plus(TTL);
+    volatile Instant expires = Instant.now().plus(CodiLimits.MEMORY);
     final Deque<List<CodiAgentModel.Turn>> history = new ArrayDeque<>();
     final Map<UUID, Cached> responses = new LinkedHashMap<>();
     final Map<String, Draft> drafts = new LinkedHashMap<>();
@@ -101,6 +110,8 @@ public class CodiWorkAgent {
     String pending;
     AssistantCommandParser.AttendanceCommand attendanceCommand;
     boolean gradingChoice;
+    boolean awaitingAttachmentTask;
+    boolean attachmentReviewed;
     Context(Scope scope) { this.scope = scope; }
   }
   private static final class BatchProgress {
@@ -115,6 +126,7 @@ public class CodiWorkAgent {
   private record ChoiceGate(String id, String type, Map<String, Object> values, List<Choice> choices) {}
   private static final class Draft {
     final String id = UUID.randomUUID().toString();
+    final Instant approveUntil = Instant.now().plus(CARD_LIFETIME);
     final String kind, summary;
     final DashboardAttendanceService.Decision decision;
     final ParentNoticeService.Request notice;
@@ -152,11 +164,17 @@ public class CodiWorkAgent {
 
 
   Answer send(AuthenticatedPrincipal principal, Request request, CodiGradingPhotos photos) {
-    return sendWithScope(principal, notices.ownerAcademyId(principal), request, photos);
+    return sendWithScope(principal, notices.ownerAcademyId(principal), attachmentRequest(request, photos), photos);
   }
 
   Answer sendInAcademy(AuthenticatedPrincipal actor, long academy, Request request, CodiGradingPhotos photos) {
-    return sendWithScope(actor.forCodiAcademy(academy), academy, request, photos);
+    return sendWithScope(actor.forCodiAcademy(academy), academy, attachmentRequest(request, photos), photos);
+  }
+
+  private static Request attachmentRequest(Request request, CodiGradingPhotos photos) {
+    if (photos != null && request != null && request.action() == null && request.message() == null)
+      return new Request(request.requestId(), request.conversationId(), "", null, request.replyToCardId());
+    return request;
   }
 
   private record RecentConversation(UUID token, Context context, Instant expires) {}
@@ -180,7 +198,7 @@ public class CodiWorkAgent {
       synchronized (c) {
         if (!c.expires.isAfter(Instant.now())) continue;
         var draft = c.pending == null ? null : c.drafts.get(c.pending);
-        boolean live = draft != null && draft.receipt == null
+        boolean live = draft != null && draft.approveUntil.isAfter(Instant.now()) && draft.receipt == null
             && (draft.decision == null || attendance.awaitingApproval(owner, draft.decision));
         var turns = new ArrayList<RestoredTurn>();
         for (var cached : c.responses.values()) {
@@ -194,7 +212,7 @@ public class CodiWorkAgent {
               "review_required".equals(card.status()) || "choice_required".equals(card.status()));
           var reply = oldPrompt ? null : answer.message();
           var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
-          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards));
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model()));
         }
         if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
       }
@@ -206,9 +224,9 @@ public class CodiWorkAgent {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
     CodiChatPrivacy.rejectMobileNumber(request.message());
-    if (request.message() != null && (request.message().isBlank() || request.message().length() > 2000
+    if (request.message() != null && ((photos == null && request.message().isBlank())
         || AssistantIntentAnalyzer.containsContact(request.message())
-        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 2000자 이내로 입력해 주세요.");
+        || request.message().matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*"))) throw bad("연락처·개인 식별 정보를 빼고 입력해 주세요.");
     if (photos != null && request.message() == null) throw bad("사진은 새 채점 요청에 첨부해 주세요.");
     String photoDigest = photos == null ? null : photos.digest();
     Scope scope = new Scope(principal.userId(), principal.role(), academy, principal.codiAcademyId() != null);
@@ -225,10 +243,28 @@ public class CodiWorkAgent {
           receiptId = previous.answer().cards().getFirst().id();
         }
         Draft receipt = context.drafts.get(receiptId);
+        if (previous.answer().cards().stream().anyMatch(card -> "review_required".equals(card.status())
+            && (!context.drafts.containsKey(card.id()) || !context.drafts.get(card.id()).approveUntil.isAfter(Instant.now()))))
+          throw conflict("초안이 만료됐습니다. 다시 요청해 주세요.");
         return receipt != null && receipt.receipt != null ? receipt.receipt : previous.answer();
       }
-      if (context.responses.size() >= 64) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화를 새로 시작해 주세요.");
-      if (photos != null) return startGrading(principal, context, token, request, photos);
+      if (context.archived.contains(request.requestId())) throw conflict("이미 처리한 요청입니다.");
+      if (context.responses.size() >= 64) {
+        var oldest = context.responses.keySet().iterator().next();
+        context.archived.add(oldest);
+        context.responses.remove(oldest);
+      }
+      if (photos == null && request.action() == null && (context.awaitingAttachmentTask
+          || context.attachmentReviewed && GRADING_COMMAND.matcher(request.message().strip()).matches())) {
+        var waiting = photoChoice(context);
+        if (waiting == null) {
+          context.awaitingAttachmentTask = false;
+          context.attachmentReviewed = false;
+          throw conflict("첨부가 만료됐습니다. 다시 올려 주세요.");
+        }
+        return attachment(principal, context, token, request, waiting.photos(), null);
+      }
+      if (photos != null) return attachment(principal, context, token, request, photos, photos.digest());
       String userText = request.message();
       Action action = request.action();
       ShortReply reply = ShortReply.from(userText);
@@ -314,6 +350,7 @@ public class CodiWorkAgent {
             if (draft == null) throw conflict("초안을 찾을 수 없습니다. 다시 요청해 주세요.");
             if ("APPROVE".equals(action.type())) {
               if (draft.receipt != null) return remember(context, request, draft.receipt);
+              if (!draft.approveUntil.isAfter(Instant.now())) throw conflict("초안이 만료됐습니다. 다시 요청해 주세요.");
               if (!draft.id.equals(context.pending)) throw conflict("새 요청으로 바뀐 초안은 승인할 수 없습니다.");
               if (draft.gradingPlan != null) {
                 var receipt = grading.confirm(principal, draft.gradingPlan);
@@ -364,13 +401,17 @@ public class CodiWorkAgent {
         if (context.attendanceCommand != null) return ruleAttendance(principal, context, token, request);
       }
       List<CodiAgentModel.Turn> messages = new ArrayList<>();
+      if (!context.summary.isEmpty()) {
+        messages.add(CodiAgentModel.Turn.text("user", "앞선 대화의 참고 요약"));
+        messages.add(CodiAgentModel.Turn.text("assistant", context.summary));
+      }
       context.history.forEach(messages::addAll);
       int prefix = messages.size() - 1;
       int start = messages.size();
       messages.add(CodiAgentModel.Turn.text("user", userText));
       model.requireAvailable();
       for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
-        if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
+        if (!budget.tryAcquireCodi(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
         List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
         if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
         var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
@@ -379,17 +420,18 @@ public class CodiWorkAgent {
           if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
           String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
               .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
-          if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
+          if (text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
           String message = UNVERIFIED_COMPLETION.matcher(text).find()
               ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
               : text;
           messages.add(CodiAgentModel.Turn.text("assistant", message));
-          return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
+          return complete(context, request, token, messages, start, parts.getFirst().model(), new Outcome(message, List.of(), null, Map.of(), true));
         }
         var call = calls.getFirst();
         if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
-        // Ignore free-form model claims around tool calls; display only verified server summaries.
-        messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
+        // Preserve the signature for this tool round only. Only server summaries reach the UI.
+        messages.add(new CodiAgentModel.Turn("assistant", parts.stream()
+            .filter(part -> part.thought() != null || part == call).toList()));
         Outcome outcome;
         try {
           outcome = execute(principal, context, token, action, call);
@@ -399,7 +441,7 @@ public class CodiWorkAgent {
         messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
         if (outcome.stop()) {
           messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
-          return complete(context, request, token, messages, start, outcome);
+          return complete(context, request, token, messages, start, parts.getFirst().model(), outcome);
         }
         forced = null;
       }
@@ -489,8 +531,8 @@ public class CodiWorkAgent {
         yield stage(c, draft);
       }
       case "save_parent_notice_draft" -> {
-        String title = field(args, "title", 80), body = field(args, "body", 200);
-        if (body.startsWith("(광고)") || AssistantIntentAnalyzer.containsContact(title + " " + body)
+        String title = field(args, "title", 80), body = field(args, "body", ParentNoticeService.BODY_LIMIT);
+        if (ParentNoticeService.advertising(title) || ParentNoticeService.advertising(body) || AssistantIntentAnalyzer.containsContact(title + " " + body)
             || (title + body).matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*")) throw bad("공지만 작성하고 개인정보는 제외해 주세요.");
         yield stage(c, new Draft("NOTICE", title + "\n" + body, null,
             new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, title, body)));
@@ -530,7 +572,7 @@ public class CodiWorkAgent {
           throw conflict("원장 승인 버튼이 필요합니다.");
         }
         Draft draft = c.drafts.get(id);
-        if (draft == null || !undo && !id.equals(c.pending) || undo && draft.receipt == null) throw conflict("승인 대상을 확인해 주세요.");
+        if (draft == null || !undo && (!draft.approveUntil.isAfter(Instant.now()) || !id.equals(c.pending)) || undo && draft.receipt == null) throw conflict("승인 대상을 확인해 주세요.");
         String message, status;
         Long usage = null;
         if (CodiBatchAttendance.KIND.equals(draft.kind)) {
@@ -754,38 +796,54 @@ public class CodiWorkAgent {
         Map.of("status", "HUMAN_SELECTION_REQUIRED"), true);
   }
 
-  private Answer startGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiGradingPhotos photos) {
+  private Answer attachment(AuthenticatedPrincipal p, Context c, UUID token, Request request, CodiGradingPhotos photos, String digest) {
     c.attendanceCommand = null;
     c.batch = null;
     c.rosterIds.clear();
     c.verified.clear();
     String message = request.message().strip();
     var command = GRADING_COMMAND.matcher(message);
-    String studentName;
-    String examCode;
-    if (command.matches()) {
-      studentName = command.group(1).strip();
-      examCode = command.group(2);
-    } else {
-      var loose = LOOSE_GRADING_COMMAND.matcher(message);
-      if (!loose.find()) throw bad("학생 이름과 ‘채점’을 입력해 주세요. 예: 민수 채점");
-      studentName = loose.group(1);
-      examCode = null;
-    }
+    var loose = LOOSE_GRADING_COMMAND.matcher(message);
+    boolean exact = command.matches();
+    boolean namedGrading = exact || loose.find();
     clearPhotoChoice(c);
     c.pending = null;
     c.choice = null;
     c.selected = null;
     c.business = null;
     c.businessLabel = null;
-    var input = new PendingGrading(photos, studentName, examCode, request.requestId(),
+    c.awaitingAttachmentTask = false;
+    c.attachmentReviewed = false;
+    if (!namedGrading) {
+      String task = message;
+      String reply;
+      String modelId = null;
+      if (task.isEmpty() || task.equals("저장") || task.contains("저장") && task.contains("채점")) {
+        holdPhotos(c, new PendingGrading(photos, "", null, request.requestId(), Instant.now().plus(PHOTO_TTL)));
+        c.gradingChoice = false;
+        c.awaitingAttachmentTask = true;
+        reply = task.isEmpty() ? "무엇을 할까요? 사진 설명, 문서 요약, 학생부 채점을 할 수 있어요."
+            : "기록할 학생 이름과 ‘채점’을 알려 주세요. 아직 기록하지 않았습니다.";
+      } else {
+        if (!budget.tryAcquireCodi(p.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
+        String instruction = task.contains("채점") ? "기록 없이 답안을 검토하세요." :
+            task.contains("설명") ? "사진의 내용을 설명하세요." : "문서의 핵심 내용을 요약하세요.";
+        var description = vision.describe(photos, instruction);
+        modelId = description.model();
+        reply = reads.maskAttachmentText(p, description.text());
+        holdPhotos(c, new PendingGrading(photos, "", null, request.requestId(), Instant.now().plus(PHOTO_TTL)));
+        c.gradingChoice = false;
+        c.attachmentReviewed = true;
+      }
+      var answer = new Answer(token, reply, List.of(), null, modelId);
+      return rememberAttachment(c, request, answer, digest);
+    }
+    var input = new PendingGrading(photos, exact ? command.group(1).strip() : loose.group(1), exact ? command.group(2) : null, request.requestId(),
         Instant.now().plus(PHOTO_TTL));
     Outcome outcome = searchForGrading(p, c, input);
     if (c.choice != null) holdPhotos(c, input);
-    Answer answer = new Answer(token, outcome.message(), outcome.cards(), null);
-    c.expires = Instant.now().plus(TTL);
-    c.responses.put(request.requestId(), new Cached(request, photos.digest(), answer));
-    return answer;
+    Answer answer = new Answer(token, outcome.message(), outcome.cards(), null, (String) outcome.data().get("_responseModel"));
+    return rememberAttachment(c, request, answer, digest);
   }
 
   private Answer continueGrading(AuthenticatedPrincipal p, Context c, UUID token, Request request, Action action) {
@@ -808,7 +866,7 @@ public class CodiWorkAgent {
         outcome = searchForGrading(p, c, input);
       }
       if (c.choice == null) clearPhotoChoice(c);
-      return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null));
+      return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), null, (String) outcome.data().get("_responseModel")));
     } catch (RuntimeException error) {
       c.choice = gate;
       c.selected = null;
@@ -839,15 +897,20 @@ public class CodiWorkAgent {
       }
     }
     var analysis = CodiGradingVision.analysis(result, key.isEmpty() ? null : examCode, input.query());
-    if (analysis == null) return new Outcome(
+    String results = CodiGradingVision.itemResults(result,input.query());
+    String masked = results.isBlank() ? "" : reads.maskAttachmentText(p,results);
+    var outcome = analysis == null ? new Outcome(
         "확인 필요: 판독할 수 있는 채점 근거가 부족합니다. 번호가 잘 보이는 학생 답안·문제지·정답지를 다시 첨부해 주세요.",
-        List.of(), null, Map.of(), true);
-    return stage(c, new Draft(grading.preview(p, c.scope.academy(), c.business, c.selected.id(),
-        c.selected.ref(), input.requestId(), analysis)));
+        List.of(), null, Map.of(), true) : stage(c, new Draft(grading.preview(p, c.scope.academy(), c.business,
+            c.selected.id(), c.selected.ref(), input.requestId(), analysis)));
+    String message = masked.isBlank() ? outcome.message() : masked;
+    var data = new LinkedHashMap<>(outcome.data());
+    data.put("_responseModel",result.get("_responseModel"));
+    return new Outcome(message,outcome.cards(),outcome.usage(),data,true);
   }
 
   private Map<String, Object> gradePhotos(AuthenticatedPrincipal p, CodiGradingPhotos photos, Map<String, Object> key) {
-    if (!budget.tryAcquire(p.userId())) {
+    if (!budget.tryAcquireCodi(p.userId())) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
     }
     return vision.grade(photos, key);
@@ -873,7 +936,7 @@ public class CodiWorkAgent {
   }
 
   private Outcome stage(Context c, Draft draft) {
-    if (c.drafts.size() >= 32) throw conflict("새 학원 업무 대화를 시작해 주세요.");
+    c.drafts.values().removeIf(old -> old.receipt == null || !old.approveUntil.isAfter(Instant.now()));
     c.drafts.put(draft.id, draft);
     c.selected = null;
     c.pending = draft.id;
@@ -881,21 +944,40 @@ public class CodiWorkAgent {
     return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false, draft.rows)), null,
         Map.of("draftId", draft.id, "summary", draft.summary, "status", "review_required"), true);
   }
-  private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, Outcome outcome) {
-    c.history.addLast(List.copyOf(messages.subList(start, messages.size())));
-    while (c.history.size() > 3) c.history.removeFirst(); // Trim whole tool-use/result groups, never orphan blocks.
-    return remember(c, request, new Answer(token, outcome.message(), List.copyOf(outcome.cards()), outcome.usage()));
+  private Answer complete(Context c, Request request, UUID token, List<CodiAgentModel.Turn> messages, int start, String modelId, Outcome outcome) {
+    var answer = new Answer(token, outcome.message(), List.copyOf(outcome.cards()), outcome.usage(), modelId);
+    return rememberGroup(c, request, answer, messages.subList(start, messages.size()), null);
   }
+
   private Answer remember(Context c, Request request, Answer answer) {
-    c.expires = Instant.now().plus(TTL);
-    c.responses.put(request.requestId(), new Cached(request, null, answer));
+    String question = request.action() == null ? "학원 업무 요청" : "원장이 카드에서 선택한 작업";
+    return rememberGroup(c, request, answer, List.of(CodiAgentModel.Turn.text("user", question),
+        CodiAgentModel.Turn.text("assistant", answer.message())), null);
+  }
+
+  private Answer rememberAttachment(Context c, Request request, Answer answer, String digest) {
+    return rememberGroup(c, request, answer, List.of(CodiAgentModel.Turn.text("user", "첨부 자료 요청"),
+        CodiAgentModel.Turn.text("assistant", answer.message())), digest);
+  }
+
+  private Answer rememberGroup(Context c, Request request, Answer answer, List<CodiAgentModel.Turn> group, String digest) {
+    c.history.addLast(group.stream().map(turn -> new CodiAgentModel.Turn(turn.role(),
+        turn.parts().stream().filter(part -> part.thought() == null).toList())).toList());
+    if (c.history.size() > CodiLimits.HISTORY) {
+      var oldest = c.history.removeFirst();
+      String question = oldest.getFirst().parts().getFirst().text();
+      String reply = oldest.getLast().parts().getLast().text();
+      c.summary = CodiConversationSummary.add(c.summary, Objects.toString(question, ""), Objects.toString(reply, ""));
+    }
+    c.expires = Instant.now().plus(CodiLimits.MEMORY);
+    c.responses.put(request.requestId(), new Cached(request, digest, answer));
     return answer;
   }
   private synchronized Context context(UUID token, Scope scope, boolean create) {
     expireConversations();
     Context c = contexts.get(token);
     if (c == null && create) {
-      if (contexts.size() >= 256) pendingPhotos.remove(contexts.remove(contexts.keySet().iterator().next()));
+      if (contexts.size() >= CodiLimits.CONTEXTS) pendingPhotos.remove(contexts.remove(contexts.keySet().iterator().next()));
       c = new Context(scope); contexts.put(token, c);
     }
     if (c == null || !c.scope.equals(scope)) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화가 만료됐습니다. 새 대화를 시작해 주세요.");

@@ -15,7 +15,7 @@
   }
 
   // This controller only edits a draft. It has no transport or approval capability.
-  function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength = 2000,
+  function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
     schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
     function cleanup() {
@@ -94,13 +94,13 @@
           transcript = transcript ? transcript + ' ' + phrase : phrase;
           const value = insertTranscript(draft, [transcript], maxLength);
           if (value === null) {
-            message('입력은 2,000자까지 가능합니다. 지금까지 받아쓴 내용을 확인해 주세요.');
+            message(maxLength.toLocaleString('ko-KR') + '자까지 입력할 수 있습니다. 지금까지 받아쓴 내용을 확인해 주세요.');
             return;
           }
           expected = value;
           writeDraft(value);
           if (value.length === maxLength) {
-            message('2,000자까지 받아썼습니다. 내용을 확인해 주세요.');
+            message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
             return;
           }
           waitForSpeech();
@@ -164,7 +164,7 @@
       const owner = principal;
       const cap = window.Capacitor;
       const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
-      const controller = createVoiceInput({ plugin,
+      const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
         writeDraft: value => {

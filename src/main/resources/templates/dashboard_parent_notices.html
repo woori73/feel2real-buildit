@@ -36,9 +36,9 @@
             <input id="pnTitle" maxlength="80" required placeholder="예: 12월 휴강 안내">
             <div class="pn-label-row">
               <label for="pnBody">카카오톡에 보낼 문구</label>
-              <output id="pnLength" for="pnBody">0 / 200</output>
+              <output id="pnLength" for="pnBody">0 / 1000</output>
             </div>
-            <textarea id="pnBody" rows="6" maxlength="200" required></textarea>
+            <textarea id="pnBody" rows="6" maxlength="1000" required></textarea>
             <button class="pn-button" id="pnSave" type="submit">초안 저장</button>
           </form>
 
@@ -73,10 +73,12 @@
           <input type="checkbox" id="pnConsent">
           광고 수신에 동의한 학부모에게만 보내며, 문구에 보내는 학원과 수신거부 방법을 적었습니다.
         </label>
+        <p>공유하면 30일 동안 읽을 수 있습니다. 학생 이름과 연락처를 빼고 공유하세요.</p>
         <p id="pnShareStatus" class="pn-help" role="status"></p>
         <div class="pn-actions">
           <button id="pnKakao" class="pn-kakao pn-button" type="button" hidden>카카오톡에서 수신자 선택</button>
           <button id="pnNative" class="pn-button" type="button" hidden>휴대전화 공유</button>
+          <button id="pnRevoke" class="pn-button" type="button" disabled>공유 링크 끊기</button>
           <button id="pnCopyBody" class="pn-button" type="button" disabled>문구 복사</button>
         </div>
       </section>

@@ -16,9 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 class CodiWorkResumeController {
   private final CodiAppAccess access;
   private final AcademyRepository academies;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   private final CodiWorkAgent agent;
 
-  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations) {}
+  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected) {}
 
   @GetMapping("/api/dashboard/codi-agent/session")
   @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
@@ -26,6 +27,7 @@ class CodiWorkResumeController {
     response.setHeader("Cache-Control", "no-store");
     long academy = access.requireAcademy(principal);
     String name = academies.findById(academy).map(Academy::getName).orElseThrow(CodiAppAccess.NotReady::new);
-    return new Session(name, agent.resume(principal, academy));
+    return pilot == null ? new Session(name, agent.resume(principal, academy), false, false)
+        : new Session(name, pilot.resume(principal, academy), true, pilot.connected(principal, academy));
   }
 }
