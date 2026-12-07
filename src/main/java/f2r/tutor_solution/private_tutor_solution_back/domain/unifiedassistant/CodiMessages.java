@@ -143,12 +143,31 @@ class CodiMessages implements AutoCloseable {
       } while (System.nanoTime() < deadline);
       throw new IllegalStateException();
     } catch (com.anthropic.errors.AnthropicServiceException e) {
-      throw new ModelFailure("provider_http_" + e.statusCode());
+      String detail = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class)
+          .path("error").path("message").asText("");
+      throw new ModelFailure(providerErrorCode(e.statusCode(), detail));
     } catch (com.anthropic.errors.AnthropicIoException e) {
       throw new ModelFailure("provider_connection");
     } catch (RuntimeException e) {
       throw new ModelFailure("incomplete_response");
     }
+  }
+
+  // Provider validation errors can quote a prompt or a credential. Expose only fixed categories.
+  static String providerErrorCode(int status, String detail) {
+    String value = detail.toLowerCase(Locale.ROOT);
+    String code = "provider_http_" + status;
+    if (value.contains("mcp") && (value.contains("connect") || value.contains("timeout") || value.contains("reach")))
+      return code + "_mcp_connection";
+    if (value.contains("mcp")) return code + "_mcp";
+    if (value.contains("credit") || value.contains("billing")) return code + "_billing";
+    if (value.contains("model") && (value.contains("not found") || value.contains("access") || value.contains("does not exist")))
+      return code + "_model_access";
+    if (value.contains("web_search") || value.contains("web_fetch") || value.contains("code execution")) return code + "_web_tools";
+    if (value.contains("cache_control")) return code + "_cache";
+    if (value.contains("thinking")) return code + "_thinking";
+    if (value.contains("token")) return code + "_tokens";
+    return code;
   }
 
   static final class ModelFailure extends ResponseStatusException {

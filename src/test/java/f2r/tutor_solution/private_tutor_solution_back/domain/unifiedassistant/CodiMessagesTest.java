@@ -9,6 +9,16 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class CodiMessagesTest {
+  @Test
+  void givenProviderErrorEchoingPrivateInput_whenReporting_thenOnlyDiagnosticCategoryIsExposed() {
+    assertThat(CodiMessages.providerErrorCode(400,"Could not connect to MCP server: synthetic value"))
+        .isEqualTo("provider_http_400_mcp_connection");
+    assertThat(CodiMessages.providerErrorCode(400,"Your credit balance is too low"))
+        .isEqualTo("provider_http_400_billing");
+    assertThat(CodiMessages.providerErrorCode(400,"unexpected private input"))
+        .isEqualTo("provider_http_400");
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
