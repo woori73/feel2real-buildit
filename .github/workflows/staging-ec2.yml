@@ -73,6 +73,11 @@ jobs:
           cp -p "$parent/start-codi.py" "$temp/original.py"
           backup="$parent/app.jar.before-agent.$(date -u +%Y%m%d%H%M%S)"
           # Both files are on the same filesystem. mv below installs a new inode.
+          # This measured JAR is already preserved in the pilot S3 prefix by digest.
+          # Keep its rollback link through the health checks, then release only that temporary link.
+          if echo "f5c33c446ac6882f0f2bad14fdbbae3a33373bf3b81d38a9830893a03264033d  $parent/app.jar" | sha256sum --check --status; then
+            backup="$temp/measured-jar"
+          fi
           ln "$parent/app.jar" "$backup"
           mv -f "$temp/app.jar" "$parent/app.jar"
           healthy() {
