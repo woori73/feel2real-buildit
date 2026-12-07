@@ -5,7 +5,7 @@
 설계: docs/codi/LECTURE_RENDER_WORKER.md (목소리 규칙), docs/codi/CODI_CALL_INBOUND_SPEC_r1.md (전화 응대 목소리)
 
 사용:
-  pip install supertonic==1.3.1                 # 첫 실행 때 모델을 Hugging Face에서 내려받는다(약 250MB)
+  pip install supertonic==1.3.1                 # 첫 실행 때 F2R에서 모델을 받는다
   pip install faster-whisper librosa            # --check(받아쓰기 검사)를 쓸 때만
   python tts_free.py --conti conti.json --out narration.wav --timeline timeline.json [--check]
 
@@ -32,7 +32,9 @@ import re
 import subprocess
 import sys
 
-DEFAULT_MODEL = "supertonic-2"
+from pathlib import Path
+
+from tts_model import MODEL as DEFAULT_MODEL, ensure_model
 DEFAULT_VOICE = "M1"  # 2026-12-04 원장 결정: 첫 샘플의 남성 M1
 # 2026-12-04 원장 결정: F2·F5·M4·M5는 쓰지 않는다(샘플 비교 후 삭제). 목소리 섞기도 쓰지 않는다(기계음).
 BASE_VOICES = ("F1", "F3", "F4", "M1", "M2", "M3")
@@ -143,9 +145,15 @@ def build_timeline(scene_ids, durations, gaps, texts, captions=None):
 
 
 class Narrator:
-    def __init__(self, voice, model, check):
-        from supertonic import TTS
-        self.tts = TTS(model=model)
+    def __init__(self, voice, model, check, hf_fallback=True):
+        if model == DEFAULT_MODEL:
+            cache = os.environ.get("SUPERTONIC_CACHE_DIR") or Path.home() / ".cache" / "f2r-tts"
+            model_dir = ensure_model(cache, hf_fallback=hf_fallback)
+            from supertonic import TTS
+            self.tts = TTS(model=model, model_dir=model_dir, auto_download=False)
+        else:
+            from supertonic import TTS
+            self.tts = TTS(model=model, auto_download=hf_fallback)
         self.style = self.tts.get_voice_style(parse_voice(voice))
         self.sr = self.tts.sample_rate
         self.check = check
@@ -180,10 +188,10 @@ class Narrator:
         return w, best_s
 
 
-def narrate(conti, voice, model, out, timeline_path=None, check=False):
+def narrate(conti, voice, model, out, timeline_path=None, check=False, hf_fallback=True):
+    nar = Narrator(voice, model, check, hf_fallback)
     import numpy as np
     import soundfile as sf
-    nar = Narrator(voice, model, check)
     sr, k = nar.sr, 0
     pieces = [np.zeros(int(LEAD_IN * sr), np.float32)]
     ids, durs, gaps, texts, caps, low, chars = [], [], [], [], [], [], 0
@@ -226,11 +234,12 @@ def main():
     ap.add_argument("--voice", help="목소리 id. 없으면 콘티 voice, 그것도 없으면 " + DEFAULT_VOICE)
     ap.add_argument("--model", default=DEFAULT_MODEL, choices=MODELS)
     ap.add_argument("--check", action="store_true", help="받아쓰기로 빠진 단어를 검사하고 다시 만든다(권장)")
+    ap.add_argument("--no-hf-fallback", action="store_true", help="F2R 모델 다운로드 실패 시 중단")
     a = ap.parse_args()
     with open(a.conti, encoding="utf-8") as f:
         conti = json.load(f)
     voice = parse_voice(a.voice or conti.get("voice"))
-    seconds, chars, low = narrate(conti, voice, a.model, a.out, a.timeline, a.check)
+    seconds, chars, low = narrate(conti, voice, a.model, a.out, a.timeline, a.check, not a.no_hf_fallback)
     print(json.dumps({"out": a.out, "seconds": seconds, "chars": chars, "voice": voice,
                       "model": a.model, "lowScores": low}, ensure_ascii=False))
 
@@ -238,5 +247,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as e:
+    except (ValueError, RuntimeError) as e:
         sys.exit(str(e))

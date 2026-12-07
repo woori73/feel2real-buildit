@@ -479,6 +479,8 @@ public class SecurityConfig {
             // 이름을 지정한 공개 화면만 열어 둔다. 시험 접수의 로그인·활성 여부는 기존 컨트롤러가 처리한다.
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
+            .requestMatchers(HttpMethod.GET, WebMvcConfig.MODEL_ARCHIVES, WebMvcConfig.MODEL_CHECKSUMS).permitAll()
+            .requestMatchers(HttpMethod.HEAD, WebMvcConfig.MODEL_ARCHIVES, WebMvcConfig.MODEL_CHECKSUMS).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
                 "/mcp/inbox/uploads", "/internal/codi-inbox/mail", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",

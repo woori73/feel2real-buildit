@@ -4,6 +4,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -20,6 +21,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         AcademyPathRedirectInterceptor academyPathRedirectInterceptor) {
         this.roleModelInterceptor = roleModelInterceptor;
         this.academyPathRedirectInterceptor = academyPathRedirectInterceptor;
+    }
+
+    static final String MODEL_ARCHIVES = "/models/supertonic-3/supertonic-3-*.tar.gz";
+    static final String MODEL_CHECKSUMS = MODEL_ARCHIVES + ".sha256";
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler(MODEL_ARCHIVES, MODEL_CHECKSUMS)
+                .addResourceLocations("file:/var/lib/f2r-models/supertonic-3/");
     }
 
     @Override

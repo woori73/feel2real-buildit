@@ -66,3 +66,25 @@
 ## 의존성
 `python`(Pillow, `supertonic==1.3.1`, `faster-whisper`·`librosa`·`soundfile`(받아쓰기 검사)), `node`+`playwright`(모션 그래픽 녹화), `ffmpeg`/`ffprobe`. 한글 글꼴은 맑은 고딕(Windows)·나눔고딕/Noto Sans CJK(리눅스)·Apple SD 고딕 Neo(macOS)를 자동 탐색하고, 한글 글꼴이 없으면 멈춘다. GPU는 필요 없다. 네트워크는 올리기와 모션 그래픽 글꼴 불러오기에만 쓴다.
 단위 테스트: `python -m unittest scripts/lecture/test_render_chalk.py scripts/lecture/test_tts_free.py scripts/lecture/motion/test_build_video.py`.
+
+## 목소리 모델 설치와 배포
+
+클라우드와 학원 PC 모두 위의 내레이션 명령을 쓴다. 기본 Supertonic-3는 원장이 선택한 공식 리비전 `724fb5abbf5502583fb520898d45929e62f02c0b`이다. 첫 실행은 F2R의 SHA256과 묶음을 받아 검증 후 설치한다. 이후에는 로컬 파일만 사용한다. 기본 캐시는 사용자 홈의 `.cache/f2r-tts`이고 `SUPERTONIC_CACHE_DIR`로 루트를 지정할 수 있다. 각 리비전은 별도 폴더에 담긴다.
+F2R 연결이 실패하면 같은 리비전의 공식 저장소에서 받는다. `--no-hf-fallback`을 주면 그 자리에서 종료한다. 체크섬 불일치는 오류로 처리한다. `F2R_TTS_MODEL_URL`은 묶음 전체 URL이며 체크섬 파일은 같은 URL에 `.sha256`을 붙인다. 명시적으로 선택한 구형 `--model supertonic-2`는 기존 모델 캐시를 사용한다. 받아쓰기 품질 검사 옵션 `--check`의 Whisper 모델은 별도다.
+
+배포 묶음은 한 번 생성한다.
+
+```sh
+python -m pip install supertonic==1.3.1
+python scripts/lecture/pack_tts_model.py --out dist/tts
+(cd dist/tts && sha256sum -c *.sha256)
+```
+
+`/video/`와 같이 Spring 정적 파일로 제공한다. 모델은 JAR를 교체해도 유지되도록 서버의 `/var/lib/f2r-models/supertonic-3/`에서 읽는다. 원장 승인 후 운영 담당자가 위 두 파일을 서버 임시 폴더에 복사하고 SHA256을 재확인한 뒤 같은 파일시스템에서 완성 파일을 이동한다. 앱 계정에는 읽기 권한만 둔다. 묶음 안에는 배포 라이선스 LICENSE를 포함한다.
+
+```sh
+curl -fsSI https://feel2real.co.kr/models/supertonic-3/supertonic-3-724fb5abbf55.tar.gz
+curl -fsS https://feel2real.co.kr/models/supertonic-3/supertonic-3-724fb5abbf55.tar.gz.sha256
+```
+
+새 리비전으로 바꿀 때는 공식 SDK의 모델 이름과 SHA를 먼저 확인하고 새 이름으로 재포장한다. 서버에 올린 뒤 새 리비전과 기본 URL을 배포한다.
