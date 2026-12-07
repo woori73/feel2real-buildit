@@ -51,9 +51,6 @@ public class CodiWorkAgent {
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}
   private record Cached(Request request, String photoDigest, Answer answer) {}
   private record Student(long id, String ref) {}
-  private static final DateTimeFormatter CLOCK_TIME = DateTimeFormatter.ofPattern("HH:mm");
-  private static final Clock ATTENDANCE_CLOCK = Clock.system(KstTime.ZONE);
-  private static final Pattern ALSO = Pattern.compile("^([가-힣]{2,6})도[.!]?$");
   private static final Duration TTL = Duration.ofMinutes(30);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   // Model prose is not an execution receipt. Conservatively suppress completion claims without a verified tool result.
@@ -129,6 +126,7 @@ public class CodiWorkAgent {
     final DashboardGradingService.Plan gradingPlan;
     final DashboardLedgerService.Plan ledgerPlan;
     List<CodiBatchAttendance.Row> rows = List.of();
+    String attendanceMessage;
     Answer receipt;
     Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
       this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
@@ -224,6 +222,10 @@ public class CodiWorkAgent {
     Context context = context(token, scope, request.conversationId() == null && request.action() == null);
     synchronized (context) {
       Cached previous = context.responses.get(request.requestId());
+      if (previous == null && photos != null) {
+        context.lastAttendance = List.of();
+        context.awaitingStudentEvent = null;
+      }
       if (previous != null) {
         if (!previous.request().equals(request) || !Objects.equals(previous.photoDigest(), photoDigest)) {
           throw conflict("같은 요청 ID의 내용이 달라졌습니다.");
@@ -236,11 +238,7 @@ public class CodiWorkAgent {
         return receipt != null && receipt.receipt != null ? receipt.receipt : previous.answer();
       }
       if (context.responses.size() >= 64) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화를 새로 시작해 주세요.");
-      if (photos != null) {
-        context.lastAttendance = List.of();
-        context.awaitingStudentEvent = null;
-        return startGrading(principal, context, token, request, photos);
-      }
+      if (photos != null) return startGrading(principal, context, token, request, photos);
       String userText = request.message();
       Action action = request.action();
       ShortReply reply = ShortReply.from(userText);
@@ -284,7 +282,11 @@ public class CodiWorkAgent {
               if (choice instanceof Student student) context.selected = student;
               else context.business = (Long) choice;
               context.choice = null;
-              return resolveBatch(principal, context, token, request);
+              var resolved = resolveBatch(principal, context, token, request);
+              if (resolved != null) return resolved;
+              userText = context.ruleUtterance;
+              action = null;
+              break;
             }
             if (context.attendanceCommand != null) {
               Student previousStudent = context.selected;
@@ -300,7 +302,11 @@ public class CodiWorkAgent {
                   context.businessLabel = gate.choices().stream().filter(c -> c.id().equals(choiceId))
                       .findFirst().orElseThrow().label();
                 }
-                return ruleAttendance(principal, context, token, request);
+                var resolved = ruleAttendance(principal, context, token, request);
+                if (resolved != null) return resolved;
+                userText = context.ruleUtterance;
+                action = null;
+                break;
               } catch (RuntimeException failure) {
                 context.selected = previousStudent;
                 context.business = previousBusiness;
@@ -363,9 +369,53 @@ public class CodiWorkAgent {
         var rule = startRule(principal, context, token, request, userText, reply);
         if (rule != null) return rule;
       }
-      return modelReply(principal, context, token, request, userText, action, forced);
+      List<CodiAgentModel.Turn> messages = new ArrayList<>();
+      context.history.forEach(messages::addAll);
+      int prefix = messages.size() - 1;
+      int start = messages.size();
+      messages.add(CodiAgentModel.Turn.text("user", userText));
+      model.requireAvailable();
+      for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
+        if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
+        List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
+        if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
+        var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
+        if (calls.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "도구는 한 번에 하나씩 확인해야 합니다.");
+        if (calls.isEmpty()) {
+          if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
+          String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
+              .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
+          if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
+          String message = UNVERIFIED_COMPLETION.matcher(text).find()
+              ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
+              : text;
+          messages.add(CodiAgentModel.Turn.text("assistant", message));
+          return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
+        }
+        var call = calls.getFirst();
+        if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
+        // Ignore free-form model claims around tool calls; display only verified server summaries.
+        messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
+        Outcome outcome;
+        try {
+          outcome = execute(principal, context, token, action, call);
+        } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
+          outcome = rejectedTool(context, error);
+        }
+        messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
+        if (outcome.stop()) {
+          messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
+          return complete(context, request, token, messages, start, outcome);
+        }
+        forced = null;
+      }
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "업무 도구 호출 한도에 도달했습니다. 요청을 나누어 주세요.");
     }
   }
+
+  private static final DateTimeFormatter CLOCK_TIME = DateTimeFormatter.ofPattern("HH:mm");
+  private static final Clock ATTENDANCE_CLOCK = Clock.system(KstTime.ZONE);
+  private static final Pattern ALSO = Pattern.compile("^([가-힣]{2,6})도[.!]?$");
 
   private Answer startRule(AuthenticatedPrincipal principal, Context context, UUID token, Request request,
                            String userText, ShortReply reply) {
@@ -426,51 +476,6 @@ public class CodiWorkAgent {
     context.attendanceCommand = AssistantCommandParser.spokenAttendance(commandText);
     if (context.attendanceCommand != null) return ruleAttendance(principal, context, token, request);
     return null;
-  }
-
-  private Answer modelReply(AuthenticatedPrincipal principal, Context context, UUID token, Request request,
-                            String userText, Action action, String forced) {
-    List<CodiAgentModel.Turn> messages = new ArrayList<>();
-    context.history.forEach(messages::addAll);
-    int prefix = messages.size() - 1;
-    int start = messages.size();
-    messages.add(CodiAgentModel.Turn.text("user", userText));
-    model.requireAvailable();
-    for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
-      if (!budget.tryAcquire(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
-      List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
-      if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
-      var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
-      if (calls.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "도구는 한 번에 하나씩 확인해야 합니다.");
-      if (calls.isEmpty()) {
-        if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
-        String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
-            .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
-        if (text.isBlank() || text.length() > 6000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
-        String message = UNVERIFIED_COMPLETION.matcher(text).find()
-            ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
-            : text;
-        messages.add(CodiAgentModel.Turn.text("assistant", message));
-        return complete(context, request, token, messages, start, new Outcome(message, List.of(), null, Map.of(), true));
-      }
-      var call = calls.getFirst();
-      if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
-      // Ignore free-form model claims around tool calls; display only verified server summaries.
-      messages.add(new CodiAgentModel.Turn("assistant", List.of(call)));
-      Outcome outcome;
-      try {
-        outcome = execute(principal, context, token, action, call);
-      } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
-        outcome = rejectedTool(context, error);
-      }
-      messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
-      if (outcome.stop()) {
-        messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
-        return complete(context, request, token, messages, start, outcome);
-      }
-      forced = null;
-    }
-    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "업무 도구 호출 한도에 도달했습니다. 요청을 나누어 주세요.");
   }
 
   private enum ShortReply {
@@ -562,7 +567,8 @@ public class CodiWorkAgent {
           reply = attendanceLine(CoordinatorService.maskName(String.valueOf(details.get("student"))),
               time.format(CLOCK_TIME), String.valueOf(details.get("eventType")));
         }
-        yield stage(c, draft, reply);
+        draft.attendanceMessage = reply;
+        yield stage(c, draft);
       }
       case "save_parent_notice_draft" -> {
         String title = field(args, "title", 80), body = field(args, "body", 200);
@@ -698,7 +704,8 @@ public class CodiWorkAgent {
           .map(row -> CoordinatorService.maskName(row.displayName())).toList()) : active.size() + "명";
       reply = attendanceLine(students, LocalDateTime.parse(first.occurredAt()).format(CLOCK_TIME), first.eventType());
     }
-    return stage(c, draft, reply);
+    draft.attendanceMessage = reply;
+    return stage(c, draft);
   }
 
   private Answer resolveBatch(AuthenticatedPrincipal p, Context c, UUID token, Request request) {
@@ -715,7 +722,7 @@ public class CodiWorkAgent {
       c.batch = null;
       c.selected = null;
     }
-    return finishRule(p, c, token, request, outcome);
+    return finishRule(c, token, request, outcome);
   }
 
   private Outcome resolveNames(AuthenticatedPrincipal p, Context c) {
@@ -779,13 +786,13 @@ public class CodiWorkAgent {
       c.attendanceCommand = null;
       c.selected = null;
     }
-    return finishRule(p, c, token, request, outcome);
+    return finishRule(c, token, request, outcome);
   }
 
-  private Answer finishRule(AuthenticatedPrincipal p, Context c, UUID token, Request request, Outcome outcome) {
+  private Answer finishRule(Context c, UUID token, Request request, Outcome outcome) {
     if (List.of().equals(outcome.data().get("matches"))) {
       c.missing.clear();
-      return modelReply(p, c, token, request, c.ruleUtterance, null, null);
+      return null;
     }
     return remember(c, request, new Answer(token, outcome.message(), outcome.cards(), outcome.usage()));
   }
@@ -961,19 +968,16 @@ public class CodiWorkAgent {
   }
 
   private Outcome stage(Context c, Draft draft) {
-    String label = switch (draft.kind) {
-      case "NOTICE" -> "안내문";
-      case "TUITION" -> "수강료";
-      case "GRADING" -> "채점";
-      default -> "출결";
-    };
-    return stage(c, draft, label + " 초안입니다.");
-  }
-  private Outcome stage(Context c, Draft draft, String message) {
     if (c.drafts.size() >= 32) throw conflict("새 학원 업무 대화를 시작해 주세요.");
     c.drafts.put(draft.id, draft);
     c.selected = null;
     c.pending = draft.id;
+    String message = switch (draft.kind) {
+      case "NOTICE" -> "안내문 초안입니다.";
+      case "TUITION" -> "수강료 초안입니다.";
+      case "GRADING" -> "채점 초안입니다.";
+      default -> Objects.requireNonNullElse(draft.attendanceMessage, "출결 초안입니다.");
+    };
     return new Outcome(message, List.of(new Card(draft.id, draft.kind, draft.summary, List.of(), "review_required", false, draft.rows)), null,
         Map.of("draftId", draft.id, "summary", draft.summary, "status", "review_required"), true);
   }
