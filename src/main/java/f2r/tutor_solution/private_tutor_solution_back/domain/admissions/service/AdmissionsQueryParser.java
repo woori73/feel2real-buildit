@@ -361,7 +361,7 @@ public final class AdmissionsQueryParser {
         String base = universityName.replaceAll("\\(.*?\\)", "").trim();
         // "광주가톨릭대" 같은 질문이 서울 가톨릭대학교로 잡히지 않게, 지역명이 붙은 가톨릭대는 뺀다
         if (base.equals("가톨릭대학교")) {
-            question = question.replaceAll("(광주|부산|대구|목포)가톨릭대", " ");
+            question = question.replaceAll("(광주|부산|대구|목포|대전|인천|수원)가톨릭대", " ");
         }
         for (String alias : aliasesOf(universityName)) {
             if (question.contains(alias)) return true;

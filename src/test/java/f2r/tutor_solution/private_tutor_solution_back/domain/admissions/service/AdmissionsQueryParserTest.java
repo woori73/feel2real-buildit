@@ -583,6 +583,8 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.mentionsUniversity("광주가톨릭대 2028 수시", "광주가톨릭대학교")).isTrue();
         assertThat(AdmissionsQueryParser.mentionsUniversity("광주가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
         assertThat(AdmissionsQueryParser.mentionsUniversity("부산가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("인천가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("대전가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
         assertThat(AdmissionsQueryParser.mentionsUniversity("가톨릭대 2028 수시", "가톨릭대학교")).isTrue();
         assertThat(AdmissionsQueryParser.mentionsUniversity("호남신학대 모집인원", "호남신학대학교")).isTrue();
         assertThat(AdmissionsQueryParser.mentionsUniversity("송원대 정시", "송원대학교")).isTrue();
