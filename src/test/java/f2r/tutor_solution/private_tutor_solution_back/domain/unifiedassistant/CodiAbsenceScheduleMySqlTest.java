@@ -1,6 +1,14 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
@@ -29,10 +37,8 @@ class CodiAbsenceScheduleMySqlTest {
   @Autowired CodiAbsenceScheduleRepository schedules;
 
   @Test void givenAnExistingSchedule_whenRescheduledAndDelivered_thenUpdateOneRowAndAdvanceDueTime() {
-    String key = "demo-" + UUID.randomUUID().toString().substring(0,8);
-    var user = users.save(User.builder().loginId(key).name("시연 원장").nickname(key).password("fixture")
-        .email(key+"@example.invalid").role(Role.TUTOR).build());
-    var academy = academies.saveAndFlush(Academy.builder().tutor(user).name("가명 학원").slug(key).handle(key).build());
+    var academy = academy();
+    var user = academy.getTutor();
     long owner = user.getUserId(), school = academy.getAcademyId();
     var nine = LocalDateTime.parse("2026-12-07T09:00");
     schedules.schedule(owner,school,540,nine);
@@ -62,6 +68,38 @@ class CodiAbsenceScheduleMySqlTest {
     absent(other,excluded,now);
     events.flush();
     assertThat(events.countAbsentStudents(List.of(business.getBusinessId()),now.toLocalDate(),now)).isOne();
+  }
+
+  @Test void givenClosedApp_whenTimerReachesNine_thenReopeningReadsStoredReport() {
+    var time = new AtomicReference<>(Instant.parse("2026-12-06T23:59:59Z"));
+    var app = mock(CodiAppAccess.class);
+    var allowed = mock(EasyTutorAccessService.class);
+    var service = new CodiScheduledAbsences(app,users,allowed,events,schedules,time::get);
+    var academy = academy();
+    long id = academy.getAcademyId();
+    ReflectionTestUtils.setField(service,"demoAcademy",id);
+    var user = academy.getTutor();
+    var owner = new AuthenticatedPrincipal(user.getUserId(),user.getLoginId(),"TUTOR");
+    when(app.requireAcademy(owner)).thenReturn(id);
+    when(app.enabledAcademy(owner)).thenReturn(id);
+    var business = business();
+    when(allowed.allowedBusinesses(owner.forCodiAcademy(id))).thenReturn(List.of(EasyBusinessResponse.from(business)));
+    absent(business,student("가명 학생"),LocalDateTime.parse("2026-12-07T08:59"));
+    service.apply(owner,id,JsonMapper.builder().build().createObjectNode().put("action","SET").put("time","09:00"));
+    var timer = new CodiAbsenceTimer(service);
+    timer.tick();
+    assertThat(service.status(owner).getFirst().absentCount()).isNull();
+    time.set(Instant.parse("2026-12-07T00:00:00Z"));
+    timer.tick();
+    assertThat(service.status(owner).getFirst()).isEqualTo(new CodiScheduledAbsences.View("09:00",
+        LocalDateTime.parse("2026-12-08T09:00"), LocalDateTime.parse("2026-12-07T09:00"),1));
+  }
+
+  private Academy academy() {
+    String key = "demo-" + UUID.randomUUID().toString().substring(0,8);
+    var user = users.save(User.builder().loginId(key).name("시연 원장").nickname(key).password("fixture")
+        .email(key+"@example.invalid").role(Role.TUTOR).build());
+    return academies.saveAndFlush(Academy.builder().tutor(user).name("가명 학원").slug(key).handle(key).logoStorageKey("fixtures/demo-logo").build());
   }
 
   private EasyAttendanceEvent absent(EasyBusiness business, EasyStudent student, LocalDateTime time) {
