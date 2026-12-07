@@ -88,3 +88,15 @@ CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 배포 전 기존 JAR·런처·runtime.env·drop-in을 백업하고 해시를 확인한다. `codi-staging.service`만 재시작한다. 헬스 200, OAuth metadata의 위 세 scope, 동의 없는 도구 호출 거부, 시험 원장 OAuth/PKCE, 반 없는 동명이인 2명 선택, 출결·채점·수납의 초안까지 무기록을 확인한다. 사용자 동의 후 각 confirm의 planHash/만료/소유권 재검사와 1회 기록을 시험 DB에서 검증한다. 다른 원장·사업체·작업 ID와 회수된 소유권은 거부돼야 한다. 안내문은 초안 저장까지만, 외부 발송은 없다. 운영 scope 확장은 보안 승인 후 별도 작업이다.
 
 중단은 `CODI_MCP_ENABLED=false`로 재시작한다. 원장 ID를 허용 목록에서 빼도 기존 grant의 coord:draft가 실행 시 제거된다. 롤백 시 원래 JAR·런처·환경 파일을 함께 복구하고 기존 REA 연결·시험 DB/소유권·학생 링크를 다시 확인한다.
+
+### 수용 시험용 내신 Wiki
+
+별도 서비스 `codi-staging-wiki`는 시작할 때마다 전용 임시 디렉터리에 SQLite DB를 만들고, 시험 원장의 개인 공간에 학교 프린트 한 건을 넣는다. 조회 조건은 **다온시연중학교(가명) / 2 / 2026 / 2 / 기말 / 영어**다. 자료에 적힌 범위는 3과 비교급과 4과 미래 표현이다. 학교 공지 검색 결과와 구별하기 위해 자료 제목에 ‘시연용’을 붙였다.
+
+시험 호스트에서 서비스를 설치할 때의 절차다.
+
+1. 검증된 커밋의 `ops/codi-staging/wiki`, `problem-generator/wiki-backend-src`를 같은 디렉터리 구조로 `/opt/f2r-codi-staging-wiki/`에 설치한다. 그 위치에서 `python3 -m venv venv`, `venv/bin/pip install -r problem-generator/wiki-backend-src/requirements.txt`를 실행한다.
+2. `/etc/f2r-codi-staging/wiki-pilot.env`에 `CODI_STAGING_PILOT_ID`를 시험 앱이 확인한 `codi-env-pilot` 원장의 숫자 사용자 ID로 설정한다. 시험 전용 Wiki 서명 키는 `/etc/f2r-codi-staging/secrets/wiki-identity`에 root 소유, 모드 0600으로 준비한다. 나중에 앱과 연결할 때 시험 앱의 `app.wiki.identity-secret`과 같은 시험 전용 키를 쓴다.
+3. `sudo install -m 0644 ops/codi-staging/wiki/codi-staging-wiki.service /etc/systemd/system/`, `sudo systemctl daemon-reload`, `sudo systemctl start codi-staging-wiki`를 실행한다. 같은 호스트에서 `curl --fail http://127.0.0.1:18083/api/health`로 확인한다. `sudo systemctl stop codi-staging-wiki`로 종료하면 시험 DB가 정리된다.
+
+수용 시험 5번은 기존 결정대로 `CODI_STAGING_WIKI_URL`을 비워 둔 채 공식 공지 출처와 인강 승인 카드를 검증한다. 격리 Wiki 자체의 요청 검증은 저장소 루트에서 `python -m unittest discover -s ops/codi-staging/wiki -v`로 실행한다.

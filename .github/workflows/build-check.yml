@@ -68,6 +68,7 @@ jobs:
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_mcp_confirm_important_saves.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_contexts.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_factory_subjects.py -v
+          python3 -m unittest discover -s ops/codi-staging/wiki -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_pages.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_pdf.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_manage.py -v

@@ -1,0 +1,18 @@
+[Unit]
+Description=Isolated BuildIt Wiki for Codi acceptance
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=codi-staging-wiki
+RuntimeDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/f2r-codi-staging-wiki
+EnvironmentFile=/etc/f2r-codi-staging/wiki-pilot.env
+LoadCredential=wiki-identity:/etc/f2r-codi-staging/secrets/wiki-identity
+ExecStart=/opt/f2r-codi-staging-wiki/venv/bin/python ops/codi-staging/wiki/serve.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
