@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup]
+        options: [investigate, setup, acceptance]
 permissions:
   contents: read
   id-token: write
@@ -57,7 +57,7 @@ jobs:
       - name: Build the exact reviewed pilot commit
         run: |
           test "$(git rev-parse HEAD)" = "$PILOT_SHA"
-          ./gradlew bootJar --no-daemon
+          bash gradlew bootJar --no-daemon
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
@@ -115,3 +115,35 @@ jobs:
           done
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
+  acceptance:
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'acceptance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/codi-staging
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
+          aws-region: ap-northeast-2
+      - name: Sign in only through the encrypted SSM loopback tunnel
+        shell: bash
+        env:
+          CODI_PILOT_PASSWORD: ${{ secrets.CODI_PILOT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$CODI_PILOT_PASSWORD" || { echo 'CODI_PILOT_PASSWORD is unavailable' | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          env -u CODI_PILOT_PASSWORD aws ssm start-session --target i-0414de33d2803c723 --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["8083"],"localPortNumber":["18083"]}' > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          tunnel=$!
+          trap 'kill "$tunnel" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 18); do
+            if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:18083/actuator/health >/dev/null; then break; fi
+            if ! kill -0 "$tunnel" 2>/dev/null; then
+              grep -oE 'AccessDeniedException|TargetNotConnected|SessionManagerPlugin is not found|UnauthorizedOperation' "$RUNNER_TEMP/tunnel.log" || true
+              exit 1
+            fi
+            sleep 2
+          done
+          python3 ops/codi-staging/agent-acceptance.py
