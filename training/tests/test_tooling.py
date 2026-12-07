@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-from training.common import check_split, messages_for, parse_object, read_jsonl, require_revision, validate_record
+from training.common import chat_template_kwargs, check_split, messages_for, parse_object, read_jsonl, require_revision, validate_record
 from training.gguf.export import conversion_commands
 from training.qlora.train import ResponseCollator, encode_response, load_config
 from training.v0.generate import generate
@@ -201,6 +201,36 @@ class DataTests(unittest.TestCase):
         self.assertTrue(all(v == -100 for v in encoded["labels"][:start]))
         self.assertEqual(encoded["labels"][start:], encoded["input_ids"][start:])
         self.assertIsNone(encode_response(Tokenizer(), record(), 1))
+
+    def test_given_qwen3_when_template_options_chosen_then_thinking_is_off_and_others_unchanged(self):
+        # given / when / then: Qwen3는 생각 모드를 끄고, 다른 모델은 옵션을 넘기지 않는다
+        self.assertEqual(chat_template_kwargs("Qwen/Qwen3-8B"), {"enable_thinking": False})
+        self.assertEqual(chat_template_kwargs("Qwen/Qwen2.5-7B-Instruct"), {})
+
+    def test_given_template_options_when_encoded_then_same_options_reach_prompt_and_full_text(self):
+        # given: 넘겨받은 옵션을 기록하는 토크나이저
+        seen = []
+        class Tokenizer:
+            def apply_chat_template(self, messages, tokenize, add_generation_prompt, **kwargs):
+                seen.append(kwargs)
+                text = "".join(m["role"] + ":" + m["content"] + "|" for m in messages)
+                if add_generation_prompt: text += "assistant:"
+                return list(text.encode())
+        # when
+        encode_response(Tokenizer(), record(), 10000, {"enable_thinking": False})
+        # then: 프롬프트와 전체 글 모두 같은 옵션(학습 마스크가 어긋나지 않게)
+        self.assertEqual(seen, [{"enable_thinking": False}, {"enable_thinking": False}])
+
+    def test_given_kanana_config_when_loaded_then_rejected(self):
+        # given: 2026-12-06 대표 결정으로 Kanana는 학습 허용 목록에서 뺐다
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            config = json.loads((ROOT / "training/admissions/qlora_config_qwen3_8b.json").read_text(encoding="utf-8"))
+            path.write_text(json.dumps({**config, "model": "kakaocorp/kanana-2-3b-instruct"}), encoding="utf-8")
+            # when / then
+            with self.assertRaises(ValueError): load_config(path)
+            path.write_text(json.dumps(config), encoding="utf-8")
+            self.assertEqual(load_config(path)["model"], "Qwen/Qwen3-8B")
 
     def test_given_prefix_mismatch_when_encoded_then_fails_instead_of_mislabeling(self):
         class Tokenizer:

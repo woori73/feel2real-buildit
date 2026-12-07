@@ -1,5 +1,5 @@
 {
-  "model": "kakaocorp/kanana-2-3b-instruct",
+  "model": "Qwen/Qwen3-8B",
   "max_seq_length": 4096,
   "lora_r": 16,
   "lora_alpha": 32,

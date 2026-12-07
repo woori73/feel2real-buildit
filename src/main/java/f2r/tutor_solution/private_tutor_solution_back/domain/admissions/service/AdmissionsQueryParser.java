@@ -358,10 +358,14 @@ public final class AdmissionsQueryParser {
     /** 질문이 이 대학을 가리키는가: 정식명·"~대" 줄임말·강한 줄임말, 또는 입시 문맥 속의 한 글자 줄임말. */
     public static boolean mentionsUniversity(String question, String universityName) {
         if (question == null || universityName == null) return false;
+        String base = universityName.replaceAll("\\(.*?\\)", "").trim();
+        // "광주가톨릭대" 같은 질문이 서울 가톨릭대학교로 잡히지 않게, 지역명이 붙은 가톨릭대는 뺀다
+        if (base.equals("가톨릭대학교")) {
+            question = question.replaceAll("(광주|부산|대구|목포|대전|인천|수원)가톨릭대", " ");
+        }
         for (String alias : aliasesOf(universityName)) {
             if (question.contains(alias)) return true;
         }
-        String base = universityName.replaceAll("\\(.*?\\)", "").trim();
         List<String> weak = WEAK_ALIASES.getOrDefault(base, List.of());
         if (weak.isEmpty() || !ADMISSION_CONTEXT.matcher(question).find()) return false;
         for (String alias : weak) {

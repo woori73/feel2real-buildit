@@ -133,6 +133,31 @@ class CodiPhotoGradingTest {
   }
 
   @Test
+  void givenSpokenSentenceWithGrading_whenPhotosAttached_thenFirstWordIsSearchedAsStudentName() {
+    // given: 말로 길게 요청한 문장(이름 + 설명 + 채점)
+    when(notices.ownerAcademyId(owner)).thenReturn(1L);
+    when(students.search(owner, new DashboardAttendanceService.Search(null, "태은"))).thenReturn(Map.of(
+        "businessId", 2L, "matches", List.of(candidate(10, 2), candidate(11, 3))));
+
+    // when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안이다 채점하고 결과를 알려 달라고", null), photos);
+
+    // then: 400으로 거절하지 않고 그 이름으로 학생을 찾는다
+    assertThat(answer.cards()).isNotEmpty();
+    verify(students).search(owner, new DashboardAttendanceService.Search(null, "태은"));
+  }
+
+  @Test
+  void givenSentenceWithoutGrading_whenPhotosAttached_thenRejectedAsBadRequest() {
+    // given / when / then: '채점'이 없으면 지금처럼 거절한다
+    assertThatThrownBy(() -> agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안입니다", null), photos))
+        .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(students);
+  }
+
+  @Test
   void givenUnreadableAndConflictingItems_whenValidatingAnalysis_thenDiscardUncertainNumbersAndScore() {
     // given
     var response = new LinkedHashMap<>(result("KEY"));

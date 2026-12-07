@@ -1,11 +1,35 @@
 package kr.co.feel2real.codi;
 
+import android.content.Intent;
 import android.content.res.Configuration;
+import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(CodiWidgetPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+
+    // BridgeActivity.load() also routes the launch intent here, so cold starts are covered.
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openVoiceIfRequested(intent);
+    }
+
+    // Home-screen widget tap (codi://voice) goes straight to the voice conversation on the build-time host.
+    private void openVoiceIfRequested(Intent intent) {
+        if (intent == null || getBridge() == null || !CodiWidgetLines.isVoiceLink(intent.getDataString())) return;
+        WebView view = getBridge().getWebView();
+        String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+        if (view != null) view.loadUrl(CodiWidgetLines.voiceUrl(origin));
+        intent.setData(null);
+    }
+
     @Override
     public void onResume() {
         super.onResume();

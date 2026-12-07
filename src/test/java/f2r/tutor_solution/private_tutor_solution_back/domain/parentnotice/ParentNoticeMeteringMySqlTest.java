@@ -122,7 +122,7 @@ class ParentNoticeMeteringMySqlTest {
     new ResourceDatabasePopulator(
         new ClassPathResource("db/migration/V1119__add_parent_notice_drafts.sql"),
         new ClassPathResource("db/migration/V1145__codi_parent_notice_metering.sql"),
-        new ClassPathResource("db/migration/V1170__extend_parent_notice_body.sql")).execute(dataSource);
+        new ClassPathResource("db/migration/V1179__extend_parent_notice_body.sql")).execute(dataSource);
   }
 
   @BeforeEach void setUp() {
