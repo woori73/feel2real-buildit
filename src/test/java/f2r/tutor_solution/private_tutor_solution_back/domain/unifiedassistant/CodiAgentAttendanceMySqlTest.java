@@ -104,7 +104,7 @@ class CodiAgentAttendanceMySqlTest {
               "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")).build();
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
-      assertThat(reply.body()).contains("protocolVersion");
+      assertThat(reply.body()).contains("protocolVersion", "f2r_grading_photos", "f2r_grading_save", "확인 필요");
     }
     browser(owner, academy, "draft");
     assertThat(count(bid)).isZero();
