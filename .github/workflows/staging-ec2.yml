@@ -114,6 +114,13 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
+      - name: Read Anthropic published MCP networking guidance
+        if: inputs.mode == 'investigate'
+        run: |
+          for path in en/api/ip-addresses en/agents-and-tools/mcp-connector; do
+            echo "https://platform.claude.com/docs/$path"
+            curl -fsSL --max-time 20 "https://platform.claude.com/docs/$path.md" | grep -iE 'egress|ingress|CIDR|allowlist|[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/|::/' | head -70 || true
+          done
       - name: Resolve the staging target in the deployment account
         shell: bash
         run: |

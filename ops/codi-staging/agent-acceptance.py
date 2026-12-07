@@ -285,6 +285,9 @@ def set_pilot_academy(academy):
 def main():
     academy = verified_owner()
     if sys.argv[1:] == ["--owner"]:
+        roster=json.loads(request("GET","/api/dashboard/codi-setup")).get("students",[])
+        report("가명 시험 명단 수="+str(len(roster))+" · 46 제외 ID="+str([r["id"] for r in roster if type(r.get("id")) is int and r["id"]!=46][:8]))
+        report("DB CLI " + sql("SELECT IF(DATABASE()='feel2real_codi_staging','staging','unexpected')"))
         return
     set_pilot_academy(academy)
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
