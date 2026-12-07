@@ -190,7 +190,8 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
-      - name: Test through the instance loopback using a one-run SecureString
+      - name: Upload one encrypted staging credential
+        id: upload
         shell: bash
         env:
           CODI_PILOT_PASSWORD: ${{ secrets.CODI_PILOT_PASSWORD }}
@@ -198,38 +199,83 @@ jobs:
           set -euo pipefail
           umask 077
           test -n "$CODI_PILOT_PASSWORD" || { echo 'CODI_PILOT_PASSWORD unavailable' >>"$GITHUB_STEP_SUMMARY"; exit 1; }
-          parameter="/f2r/codi-staging/acceptance/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          tmp=$(mktemp -d /dev/shm/codi.XXXXXX)
-          trap 'rm -rf "$tmp"' EXIT
-          printf %s "$CODI_PILOT_PASSWORD" >"$tmp/password"
+          file=$(mktemp /dev/shm/codi-login.XXXXXXXX)
+          trap 'rm -f "$file"' EXIT
+          printf '%s' "$CODI_PILOT_PASSWORD" > "$file"
           unset CODI_PILOT_PASSWORD
-          aws ssm put-parameter --name "$parameter" --type SecureString --value "file://$tmp/password" >/dev/null
-          trap 'rm -rf "$tmp"; aws ssm delete-parameter --name "$parameter"' EXIT
-          rm "$tmp/password"
-          python3 - "$parameter" <<'MAKE' >"$tmp/params"
-          from pathlib import Path
-          import json, sys, shlex
-          script = Path("ops/codi-staging/agent-acceptance.py").read_text()
-          command = """set -eu
-          umask 077
-          work=$(mktemp -d /run/codi-accept.XXXXXXXX)
-          trap 'rm -rf "$work"' EXIT
-          export GITHUB_STEP_SUMMARY=/dev/null
-          export CODI_LOGIN_FILE="$work/pilot-login"
-          """
-          command += 'aws ssm get-parameter --region ap-northeast-2 --name '+shlex.quote(sys.argv[1])+' --with-decryption --query Parameter.Value --output text > "$CODI_LOGIN_FILE"\n'
-          command += "python3 - <<'PILOT'\n" + script + "\nPILOT\n"
-          print(json.dumps({"commands":[command]}))
-          MAKE
+          key="codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
+          if ! aws s3api put-object --bucket feel2real-buildit-deploy --key "$key" --body "$file" --server-side-encryption AES256 --query VersionId --output text >"$RUNNER_TEMP/pilot-version" 2>"$RUNNER_TEMP/pilot-upload-error"; then
+            cat "$RUNNER_TEMP/pilot-upload-error" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          printf 'stored=true\n' >> "$GITHUB_OUTPUT"
+      - name: Install pilot-login on the staging instance
+        id: receive
+        shell: bash
+        run: |
+          set -euo pipefail
           instance=i-0414de33d2803c723
-          id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$tmp/params" --query Command.CommandId --output text)
-          for attempt in $(seq 1 110); do
+          key="s3://feel2real-buildit-deploy/codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
+          cat > "$RUNNER_TEMP/receive.sh" <<'RECEIVE'
+          set -eu
+          umask 077
+          target=/etc/f2r-codi-staging/secrets
+          test -d "$target"
+          tmp=$(mktemp "$target/.pilot-login.XXXXXXXX")
+          trap 'rm -f "$tmp"' EXIT
+          aws s3 cp --only-show-errors "$object" "$tmp"
+          test -s "$tmp"
+          chown root:root "$tmp"
+          chmod 0600 "$tmp"
+          mv -fT "$tmp" "$target/pilot-login"
+          test "$(stat -c '%U:%G:%a' "$target/pilot-login")" = root:root:600
+          RECEIVE
+          jq -Rs --arg s "$key" '{commands:[("object="+($s|@sh)+"\n"+.)]}' "$RUNNER_TEMP/receive.sh" > "$RUNNER_TEMP/receive.json"
+          id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/receive.json" --query Command.CommandId --output text)
+          if ! aws ssm wait command-executed --instance-id "$instance" --command-id "$id"; then
+            aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardErrorContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Delete the staging S3 object immediately
+        if: always() && steps.upload.outputs.stored == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="codi-staging/acceptance/pilot-login-$GITHUB_RUN_ID"
+          object="s3://feel2real-buildit-deploy/$key"
+          cleanup() {
+            aws s3 rm "$object" --only-show-errors || return 1
+            version=$(cat "$RUNNER_TEMP/pilot-version")
+            if test -n "$version" && test "$version" != None; then
+              aws s3api delete-object --bucket feel2real-buildit-deploy --key "$key" --version-id "$version" >/dev/null || return 1
+            fi
+          }
+          if ! cleanup 2>"$RUNNER_TEMP/pilot-cleanup-error"; then
+            printf '삭제 실패 · %s\n' "$object" | tee -a "$GITHUB_STEP_SUMMARY"
+            cat "$RUNNER_TEMP/pilot-cleanup-error" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          printf 'S3 임시 객체 삭제 완료\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Four acceptance cases from host loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          instance=i-0414de33d2803c723
+          python3 - <<'MAKE' >"$RUNNER_TEMP/acceptance.json"
+          from pathlib import Path
+          import json
+          script = Path("ops/codi-staging/agent-acceptance.py").read_text()
+          cmd = """set -eu
+          export CODI_LOGIN_FILE=/etc/f2r-codi-staging/secrets/pilot-login
+          test "$(stat -c '%U:%G:%a' "$CODI_LOGIN_FILE")" = root:root:600
+          """
+          print(json.dumps({"commands":[cmd+"python3 - <<'PILOT'\n"+script+"\nPILOT\n"]}))
+          MAKE
+          id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/acceptance.json" --query Command.CommandId --output text)
+          for attempt in $(seq 1 130); do
             status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query Status --output text 2>/dev/null || true)
             case $status in Success|Failed|TimedOut|Cancelled) break ;; esac
             sleep 5
           done
-          aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
-          if test "$status" != Success; then
-            aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardErrorContent --output text | grep -oE 'AccessDeniedException|ParameterNotFound|InvalidKeyId|UnauthorizedOperation' | sort -u || true
-            exit 1
-          fi
+          aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text >> "$GITHUB_STEP_SUMMARY"
+          test "$status" = Success
