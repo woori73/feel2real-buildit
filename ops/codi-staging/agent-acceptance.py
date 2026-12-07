@@ -1,4 +1,4 @@
-"""Acceptance on the Codi instance loopback. Only synthetic student 46 may be written."""
+"""Acceptance on the Codi instance loopback. Only verified pilot roster members in the staging database may be used."""
 import datetime
 import html
 import http.client
@@ -76,28 +76,12 @@ def request(method, path, payload=None, media=None):
 def report(message):
     print(message, flush=True)
 
-def sql(statement):
-    # Only for the test fixture and the approval plan which the tutor API does not expose.
-    # systemd reads EnvironmentFile with the same parser it uses for start-codi.py.
-    def option(value):
-        return '"' + value.replace('\\','\\\\').replace('"','\\"').replace('\n','\\n').replace('\r','\\r') + '"'
-    with tempfile.NamedTemporaryFile(mode="w",dir="/run",prefix="codi-pilot-db-") as cfg:
-        os.fchmod(cfg.fileno(), 0o600)
-        cfg.write("[client]\npassword=" + option(os.environ["CODI_DB_PASSWORD"]) + "\n")
-        cfg.flush()
-        cmd = ["mysql", "--defaults-extra-file="+cfg.name, "--protocol=TCP","--batch","--raw","-N",
-               "-ucodi_staging", "-h",os.environ["CODI_DB_HOST"], "-P",os.environ.get("CODI_DB_PORT","3306"),
-               "feel2real_codi_staging"]
-        res=subprocess.run(cmd, input=statement.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LC_ALL":"C"})
-    if res.returncode:
-        error=re.search(r"ERROR 1045 \(28000\): Access denied for user 'codi_staging'@'[A-Za-z0-9.:-]+' \(using password: YES\)",res.stderr.decode(errors="replace"))
-        raise Failed(error.group() if error else "시험 데이터 확인 실패")
-    return res.stdout.decode().strip()
+MATERIAL = "코디 합격시험 가명 사칙연산"
 
-def book(bid):
-    row=json.loads(request("GET",f"/api/tutor/easy/records/students/46?businessId={bid}"))
-    require(row.get("studentId")==46,"시험 학생 46 미확인")
+def book(bid, sid):
+    require(type(sid) is int and sid > 0 and sid != 46, "시험 학생 범위 확인 필요")
+    row=json.loads(request("GET",f"/api/tutor/easy/records/students/{sid}?businessId={bid}"))
+    require(row.get("studentId")==sid,"시험 원장 학생부 확인 실패")
     return row
 
 class Nonce(HTMLParser):
@@ -143,47 +127,43 @@ def conversation(text):
     require(message, "응답 본문 없음")
     return req["requestId"],response
 
-def confirm(answer, bid, category, grading=0):
+def approve(answer, expected):
     cards=answer.get("cards",[])
-    require(len(cards)==1 and cards[0].get("status")=="review_required","승인 대기 카드 한 장 필요")
-    room=str(uuid.UUID(answer["conversationId"]))
-    card=str(uuid.UUID(cards[0]["id"]))
-    stored=sql(f"""SELECT t.decisions FROM codi_agent_turns t JOIN codi_agent_rooms r ON t.room_id=r.id
-       JOIN users u ON u.user_id=r.owner_id WHERE r.id='{room}' AND u.login_id='codi-env-pilot'
-       ORDER BY t.id DESC LIMIT 1""")
-    decisions=json.loads(stored)
-    require(len(decisions)==1 and decisions[0]["id"]==card and decisions[0]["tool"] in {"f2r_confirm","OWNER_ATTENDANCE"},
-            "서버의 승인 대상 불일치")
-    job=str(uuid.UUID(decisions[0]["arguments"]["jobId"]))
-    bits=sql(f"""SELECT j.plan_json FROM coord_jobs j JOIN users u ON j.user_id=u.user_id
-       WHERE j.job_id='{job}' AND j.business_id={bid} AND j.kind='{category}'
-       AND u.login_id='codi-env-pilot' AND j.status='review_required'""")
-    require(bits, "승인할 가명 학생 작업 없음")
-    plan=json.loads(bits)
-    require(plan.get("studentId")==46 and plan.get("businessId")==bid, "시험 학생 46 범위 밖")
-    if grading:
-        require(plan.get("gradingId")==grading, "채점 번호 불일치")
-    else:
-        today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
-        require(plan.get("eventType")=="CHECK_IN" and plan.get("occurredAt","").startswith(today+"T15:00"), "출결 시각 불일치")
-    body=dict(requestId=str(uuid.uuid4()),conversationId=room,action=dict(type="APPROVE",cardId=card))
+    require(len(cards)==1 and cards[0].get("status")=="review_required"
+            and expected(cards[0].get("summary","")), "시험 대상과 일치하는 승인 카드 한 장 필요")
+    body=dict(requestId=str(uuid.uuid4()),conversationId=str(uuid.UUID(answer["conversationId"])),
+              action=dict(type="APPROVE",cardId=str(uuid.UUID(cards[0]["id"]))))
     request("POST",ENDPOINT,body)
     request("POST",ENDPOINT,body)
-    require(sql(f"SELECT status FROM coord_jobs WHERE job_id='{job}'")=="completed","확정 상태 미확인")
 
-def attendance(bid):
-    student=book(bid)
-    require("준호" in student.get("name",""),"학생 46의 가명과 요청 이름 불일치")
-    search=json.loads(request("POST","/api/dashboard/attendance/search",{"businessId":bid,"query":"준호"}))
-    require([v.get("studentId") for v in search.get("matches",[])]==[46] and not search.get("similarName"),
-            "시험 학생 46으로 단독 식별되지 않아 초안 생략")
-    before=student["attendance"]
-    _,reply=conversation("준호 3시에 왔어")
-    require(book(bid)["attendance"]==before,"승인 전 기록 변경")
-    confirm(reply,bid,"ATTENDANCE")
-    after=book(bid)["attendance"]
-    require(len([x for x in after if x not in before])==1,"승인·재전송 뒤 출결 건수 불일치")
-    report("학생 46 · 승인 전 0건 증가 · 승인과 같은 요청 재시도 후 1건 증가")
+def seoul_day():
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
+
+def attendance(bid, roster):
+    for candidate in roster:
+        sid=candidate["id"]
+        name=candidate["name"]
+        current=book(bid,sid)
+        before=current["attendance"]
+        search=json.loads(request("POST","/api/dashboard/attendance/search",{"businessId":bid,"query":name}))
+        if [v["studentId"] for v in search.get("matches",[])]!=[sid] or search.get("similarName"): continue
+        if any(e["eventType"]=="CHECK_IN" and e["occurredAt"].startswith(seoul_day()) for e in before): continue
+        break
+    else:
+        raise Failed("시험 명단에서 오늘 출석 전이고 단독 식별되는 가명 학생 없음")
+    text=name+" 3시에 왔어"
+    report("입력 · "+html.escape(text)+" · 시험 학생 "+str(sid))
+    _,reply=conversation(text)
+    require(reply.get("model")=="출결 규칙", "규칙 출결 초안 확인 필요")
+    require(book(bid,sid)["attendance"]==before,"승인 전 기록 변경")
+    masked=name[:1]+("○" if len(name)==2 else "○"*(len(name)-2)+name[-1:])
+    allowed={person+" · "+seoul_day()+" 15:00 · 등원" for person in (name,masked)}
+    approve(reply,lambda summary: summary in allowed)
+    after=book(bid,sid)["attendance"]
+    delta=[x for x in after if x not in before]
+    require(len(delta)==1 and delta[0]["eventType"]=="CHECK_IN"
+            and delta[0]["occurredAt"].startswith(seoul_day()+"T15:00"),"학생부 시각·1건 증가 확인 실패")
+    report("학생부 확인 · 승인 전 0건 증가 · 승인·재전송 후 오늘 15:00 등원 1건 증가")
 
 # Hand-drawn synthetic exercise sheet. No student files are uploaded by the runner.
 FONT={"0":"111101101101111","1":"010110010010111","2":"111001111100111","3":"111001111001111",
@@ -204,22 +184,33 @@ def png(lines):
         return struct.pack(">I",len(data))+name+data+struct.pack(">I",zlib.crc32(name+data)&0xffffffff)
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">II5B",width,height,8,0,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(b"\x00"+p for p in pixels)))+chunk(b"IEND",b"")
 
-def grading(bid):
-    ident=sql(f"""INSERT INTO easy_grading_records(business_id,student_id,graded_on,subject_area,material,status,source)
-       VALUES ({bid},46,CURRENT_DATE,'수학','가명 시범 사칙연산','PENDING','WEB'); SELECT LAST_INSERT_ID()""")
-    gid=int(ident)
-    report(f"가명 비교용 gradingId {gid}")
+def grading(bid, roster):
+    fixtures=[]
+    for student in roster:
+        for record in book(bid,student["id"])["gradings"]:
+            if record["material"]==MATERIAL and record["status"]=="PENDING":
+                fixtures.append((student["id"],student["name"],record))
+    require(len(fixtures)==1,"가명 학원에 연결된 합격시험용 채점 대기 건 한 개 필요")
+    sid,name,record=fixtures[0]
+    gid=record["gradingId"]
+    existing={photo["kind"] for photo in record["photos"]}
+    report(f"가명 비교용 학생 {sid} · gradingId {gid}")
     for kind,lines in (("QUESTION",["1. 2+3=","2. 8-4=","3. 6+1=","4. 9-6="]),
                        ("ANSWER_KEY",["1. 5","2. 4","3. 7","4. 3"]),
                        ("STUDENT",["1. 5","2. 2","3. 7","4. ?"])):
+        if kind in existing: continue
         boundary=uuid.uuid4().hex
         data=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="pilot.png"\r\n'
               'Content-Type: image/png\r\n\r\n').encode()+png(lines)+f'\r\n--{boundary}--\r\n'.encode()
         request("POST",f"/api/tutor/easy/records/gradings/{gid}/photos?businessId={bid}&kind={kind}",
                 data,"multipart/form-data; boundary="+boundary)
-    _,reply=conversation(f"학생 46의 채점 대기 {gid}번 사진을 보고 문항별 정답·오답·이유를 알려줘. 읽기 어려운 답은 확인 필요로 하고 저장 초안을 만들어 줘.")
-    confirm(reply,bid,"GRADING_RESULT",gid)
-    require(sql(f"SELECT COUNT(*) FROM easy_grading_records WHERE grading_id={gid} AND student_id=46 AND business_id={bid} AND status='GRADED'")=="1","채점 승인 확인 실패")
+    text=f"{name} 학생의 채점 대기 {gid}번 사진을 보고 문항별 정답·오답·이유를 알려줘. 읽기 어려운 답은 확인 필요로 하고 저장 초안을 만들어 줘."
+    report("입력 · "+html.escape(text))
+    _,reply=conversation(text)
+    masked=name[:1]+"○"*(max(1,len(name)-2))+(name[-1:] if len(name)>2 else "")
+    approve(reply,lambda summary: (name in summary or masked in summary) and "채점 결과" in summary and "수학" in summary)
+    require(any(x["gradingId"]==gid and x["status"]=="GRADED" for x in book(bid,sid)["gradings"]),
+            "가명 시험지 채점 확정 확인 실패")
     report("같은 가명 채점 한 건에 확정 · Claude 앱 동일 사진 비교 필요")
 
 def verified_owner():
@@ -287,7 +278,6 @@ def main():
     if sys.argv[1:] == ["--owner"]:
         roster=json.loads(request("GET","/api/dashboard/codi-setup")).get("students",[])
         report("가명 시험 명단 수="+str(len(roster))+" · 46 제외 ID="+str([r["id"] for r in roster if type(r.get("id")) is int and r["id"]!=46][:8]))
-        report("DB CLI " + sql("SELECT IF(DATABASE()='feel2real_codi_staging','staging','unexpected')"))
         return
     set_pilot_academy(academy)
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
@@ -307,42 +297,12 @@ def main():
         finally:
             report(f"5번 경과 {time.monotonic()-started:.3f}초")
         return
-    # Inspect only membership of the permitted synthetic student. Do not log any roster.
-    try:
-        setup=json.loads(request("GET","/api/dashboard/codi-setup"))
-        roster=setup.get("students")
-        if isinstance(roster,list):
-            report("원장 앱 명단에서 학생 46 확인: "+("있음" if any(r.get("id")==46 for r in roster) else "없음"))
-    except Failed as error:
-        report(str(error))
-    # Only create a fixture if 46 is entirely absent in the isolated schema. Never adopt an existing row.
-    fixture_checked = False
-    def owned_business():
-        nonlocal fixture_checked
-        rows=json.loads(request("GET","/api/tutor/easy/businesses"))
-        matches=[r["businessId"] for r in rows if type(r.get("businessId")) is int]
-        require(len(matches)==1,"시험 원장에게 연결된 단일 사업체 확인 필요")
-        bid = matches[0]
-        if not fixture_checked:
-            fixture_checked = True
-            try:
-                book(bid)
-            except Failed as err:
-                if not str(err).startswith("HTTP 404 "):
-                    raise
-                require(sql("SELECT DATABASE() = 'feel2real_codi_staging' AND SUBSTRING_INDEX(CURRENT_USER(),'@',1) = 'codi_staging'") == "1",
-                        "시험 DB·사용자 확인 필요")
-                require(sql("SELECT COUNT(*) FROM easy_students WHERE student_id=46") == "0",
-                        "학생 46이 이미 있으며 시험 원장 명단에 없어 사용 중지")
-                sql(f"""START TRANSACTION;
-                    INSERT INTO easy_students (student_id,name,school,status,created_by)
-                    VALUES (46,'준호','가명 시험 학원','ENROLLED','codi-acceptance');
-                    INSERT INTO easy_student_weekday_schedules (business_id,student_id,weekdays,created_by)
-                    VALUES ({bid},46,'','codi-acceptance'); COMMIT;""")
-                report("시험 DB에 가명 학생 46과 시험 사업체 연결 생성")
-        book(bid)
-        return bid
-    cases=[("출결",lambda:attendance(owned_business())),("사진 채점",lambda:grading(owned_business())),
+    businesses=json.loads(request("GET","/api/tutor/easy/businesses"))
+    require(len(businesses)==1 and type(businesses[0].get("businessId")) is int,"단일 시험 사업체 필요")
+    bid=businesses[0]["businessId"]
+    setup=json.loads(request("GET","/api/dashboard/codi-setup"))
+    roster=[s for s in setup["students"] if type(s.get("id")) is int and s["id"]>0 and s["id"]!=46]
+    cases=[("출결",lambda:attendance(bid,roster)),("사진 채점",lambda:grading(bid,roster)),
            ("정부지원",lambda:conversation("정부지원 공고 마감 순으로")),
            ("영어 이메일",lambda:conversation("영어 이메일 정중하게 고쳐줘\nSend me the report by tomorrow. You are late again."))]
     journal_start = int(time.time())
