@@ -2239,3 +2239,7 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 ### 코디 대화 이력 (V1180)
 codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.
+
+### 코디 결석 알림 예약 (V1181)
+
+`codi_absence_schedules`는 (원장, 학원)마다 서울 시각의 일일 알림 하나를 보관한다. `minute_of_day`는 자정부터 센 분, `next_run`은 다음 조회 시각이다. 완료 후 `reported_at`과 `absent_count`에 마지막 조회 시각과 서로 다른 결석 학생 수를 함께 저장한다. 해제하면 해당 예약과 마지막 집계를 삭제한다. 원 출결 기록은 기존 출결부에 있다.

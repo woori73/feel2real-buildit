@@ -113,6 +113,8 @@
     input.placeholder = '예: 민수 결석했어';
   }
   function controls() {
+    const progress = $('codiWorkProgress');
+    if (progress) progress.hidden = !pending;
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
@@ -315,6 +317,7 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId; render(answer);
+      if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;

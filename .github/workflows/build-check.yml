@@ -740,6 +740,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AcademyAssistantResetRestartMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AdminAnalyticsBreakdownMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteEventMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAbsenceScheduleMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"

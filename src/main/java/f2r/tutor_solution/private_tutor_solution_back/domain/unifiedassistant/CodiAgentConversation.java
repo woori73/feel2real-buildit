@@ -363,6 +363,8 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {
+                result = response.get("scheduleMessage").asText();
               } else if (CodiDemoTools.EXAM.equals(d.tool())) {
                 result = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](" + response.get("url").asText() + ")";
               } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
