@@ -18,7 +18,7 @@ public class McpController {
   private final McpConcurrency concurrency;
   @org.springframework.beans.factory.annotation.Autowired private CodiAgentMcp codi;
   static final String SERVER_NAME = "F2R 코디";
-  private static final Set<String> VERSIONS = Set.of("2025-03-26", "2025-06-18", "2025-11-25");
+  private static final List<String> VERSIONS = List.of("2025-03-26", "2025-06-18", "2025-11-25");
 
   @PostMapping(
       value = "/mcp",
@@ -64,7 +64,7 @@ public class McpController {
       if (protocol != null && !VERSIONS.contains(protocol)) {
         PilotMcpObservation.LOG.info("POST400 method={} reason=unsupported_protocol version={}", safeMethod,
             protocol.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") ? protocol : "other");
-        return ResponseEntity.badRequest().body(Map.of("error", "unsupported_protocol"));
+        return ResponseEntity.badRequest().body(unsupportedVersion(id, protocol));
       }
       if (id == null) {
         if (method.equals("notifications/initialized") || method.equals("notifications/cancelled"))
@@ -189,6 +189,16 @@ public class McpController {
     } finally {
       concurrency.release();
     }
+  }
+
+  // MCP 2026-07-28, UnsupportedProtocolVersionError. Legacy clients can retry initialize.
+  static Map<String, Object> unsupportedVersion(JsonNode id, String requested) {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("jsonrpc", "2.0");
+    body.put("id", id);
+    body.put("error", Map.of("code", -32022, "message", "Unsupported protocol version",
+        "data", Map.of("requested", requested, "supported", VERSIONS)));
+    return body;
   }
 
   private Map<String, Object> error(JsonNode id, int code, String message) {
