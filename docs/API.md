@@ -6051,6 +6051,14 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
 | POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |
 
+### 코디 홈 화면 위젯 — 오늘 할 일 (2026-12-07)
+
+`GET /api/dashboard/codi-widget/today` (읽기 전용, ADMIN·TUTOR, `Cache-Control: no-store`). 허용 학원 원장만 호출하며 학원은 서버에서 로그인 계정의 기본 학원으로 정한다(미허용이면 403 `이 학원의 코디 업무는 준비 중입니다.`). 안드로이드 코디 앱 홈 화면 위젯이 앱 WebView의 로그인 쿠키로 호출한다.
+
+- Response: `{ date: "2026-12-07", lines: ["오늘 수업 2개 · 첫 수업 15:00 고1 수학", "출결 기록 아직 없음", "채점 기다리는 답지 2건"] }`
+- `lines`는 최대 3줄. 오늘(한국 시간) 요일의 진행 중인 반 수·가장 이른 반, 오늘 출결 기록 수, 채점 전(PENDING) 답지 수로 만든다. 학생 이름은 넣지 않는다. 할 일이 없거나 사업체가 없으면 `["오늘 챙길 일이 없어요. 눌러서 말해 보세요."]`.
+- 위젯을 누르면 앱 딥링크 `codi://voice` → `/codi?voice=1`을 열고, 화면은 준비되는 대로 음성 대화(`codiTalk`, 없으면 음성 입력)를 시작한다.
+
 ### 코디 받은 자료함
 
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
