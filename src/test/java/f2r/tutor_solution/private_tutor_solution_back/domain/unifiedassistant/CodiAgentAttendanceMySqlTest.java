@@ -18,7 +18,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT,
     properties = {
+      "server.address=127.0.0.1",
+      "server.port=18179",
+      "app.jwt.secure-cookie=false",
+      "buildit.unified-assistant.allowed-origins=http://127.0.0.1:18179",
       "app.mcp.enabled=true",
       "app.mcp.allowed-scopes=coord:draft",
       "app.jwt.secret=12345678901234567890123456789012",
@@ -31,6 +36,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class CodiAgentAttendanceMySqlTest {
   @Autowired CodiAgentConversation pilot;
   @Autowired CodiAppAccess access;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider tokens;
   @Autowired CodiFirstSetup setup;
   @Autowired UserService users;
   @Autowired AcademyRepository academies;
@@ -42,7 +48,8 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   void
-      givenStudent46_whenOwnerSaysThreeAndApprovesOnce_thenOneRecordAtFifteenAndResumeSameConversation() {
+      givenStudent46_whenOwnerSaysThreeAndApprovesOnce_thenOneRecordAtFifteenAndResumeSameConversation()
+          throws Exception {
     assertThat(db.queryForObject("SELECT DATABASE()", String.class)).startsWith("codi_agent_");
     var login = "pilot" + UUID.randomUUID().toString().substring(0, 8);
     var u =
@@ -87,30 +94,10 @@ class CodiAgentAttendanceMySqlTest {
         academy,
         grant);
 
-    long start = System.nanoTime();
-    var draft =
-        pilot.send(
-            owner,
-            academy,
-            new CodiWorkAgent.Request(UUID.randomUUID(), null, "준호 3시에 왔어", null),
-            null);
-    long draftMs = (System.nanoTime() - start) / 1_000_000;
-    assertThat(draft.message()).isEqualTo("준호 15:00 등원 초안입니다.");
-    assertThat(draft.cards()).hasSize(1);
+    browser(owner, academy, "draft");
     assertThat(count(bid)).isZero();
-    String id = draft.cards().getFirst().id();
-    var button =
-        new CodiWorkAgent.Request(
-            UUID.randomUUID(),
-            draft.conversationId(),
-            null,
-            new CodiWorkAgent.Action("APPROVE", id, null));
-    long approving = System.nanoTime();
-    pilot.send(owner, academy, button, null);
-    System.out.printf(
-        "Synthetic attendance timings: draftMs=%d, approveMs=%d%n",
-        draftMs, (System.nanoTime() - approving) / 1_000_000);
-    pilot.send(owner, academy, button, null);
+    // A fresh browser reopens the stored card, approves once, and retries the same request.
+    browser(owner, academy, "approve");
     assertThat(count(bid)).isOne();
     assertThat(
             db.queryForObject(
@@ -120,6 +107,24 @@ class CodiAgentAttendanceMySqlTest {
         .isEqualTo("15:00");
     assertThat(pilot.resume(owner, academy).getFirst().turns()).hasSize(2);
     verifyNoInteractions(messages);
+  }
+
+  private void browser(AuthenticatedPrincipal owner, long academy, String phase) throws Exception {
+    var process =
+        new ProcessBuilder("node", "e2e/unified-assistant/codi-agent-acceptance.cjs", phase);
+    process
+        .environment()
+        .put("CODI_TEST_SESSION", tokens.issue(owner.userId(), owner.loginId(), owner.role()));
+    process.environment().put("CODI_TEST_SETUP", owner.userId() + "-" + academy);
+    process.environment().put("CODI_TEST_PORT", "18179");
+    var browser = process.redirectErrorStream(true).start();
+    if (!browser.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
+      browser.destroyForcibly().waitFor();
+    String output =
+        new String(
+            browser.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(browser.exitValue()).as(output).isZero();
+    System.out.print(output);
   }
 
   private int count(long bid) {
