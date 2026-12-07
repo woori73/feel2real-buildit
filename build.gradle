@@ -82,6 +82,8 @@ dependencies {
 	// AWS SDK v2 — S3 파일 저장소. EC2의 IAM Instance Profile로 자동 인증 (access key 불필요).
 	implementation platform('software.amazon.awssdk:bom:2.28.21')
 	implementation 'software.amazon.awssdk:s3'
+	// 코디 화상 만남 받아쓰기(한국어 ko-KR 실시간). 자격은 EC2 IAM Instance Profile(transcribe:StartStreamTranscription).
+	implementation 'software.amazon.awssdk:transcribestreaming'
 
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'

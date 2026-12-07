@@ -71,6 +71,13 @@ anthropic:
 codi:
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
+  # 화상 만남 기록·요약(DEMO_FEATURES_r1 §8). 기본 꺼짐 → 부르면 503. 켜려면 CODI_MEETING_ENABLED=true.
+  # Google Meet 자격(GOOGLE_MEET_CLIENT_ID·SECRET·REFRESH_TOKEN)과 AWS 권한(transcribe:StartStreamTranscription)은 환경변수·IAM으로만.
+  # 요약은 anthropic.enabled도 true여야 한다.
+  meeting:
+    enabled: ${CODI_MEETING_ENABLED:false}
+    transcribe-region: ${CODI_MEETING_TRANSCRIBE_REGION:ap-northeast-2}
+    summary-model: ${CODI_MEETING_SUMMARY_MODEL:claude-sonnet-4-6}
 
 # BuildIt Chart 전국 Living Archive 조사.
 # re-research-days: RESEARCHED 지역이 며칠 뒤 DUE(재조사 대상)로 돌아오는지. 전국 초기 구축에서는

@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>화상 만남 · 코디</title><link rel="stylesheet" href="/css/codi_inbox.css"><link rel="stylesheet" href="/css/codi_meeting.css"><script defer src="/js/codi_meeting.js"></script></head>
+<body><main id="meeting" th:attr="data-id=${meeting.meetingId},data-token=${token}">
+<nav><a href="/codi">‹ 코디</a><span th:text="${meeting.myRole == 'HOST' ? meeting.hostLabel : meeting.guestLabel}"></span></nav>
+<h1 th:text="${meeting.title}">화상 만남</h1>
+<p><time data-field="startsAt" th:text="${meeting.startsAt}"></time> · <span th:text="${meeting.hostLabel}"></span> ↔ <span th:text="${meeting.guestLabel}"></span></p>
+<section class="card" data-card="invite"><h2>초대</h2><p>Google Meet에서 만나요. 이 화면은 열어 둔 채로 Meet에 들어가세요.</p>
+<a class="button" target="_blank" rel="noopener" th:href="${meeting.meetUri}">Meet 열기</a></section>
+<section class="card" data-card="consent" hidden><h2>기록·요약 동의</h2><p data-field="notice" th:text="${meeting.notice}"></p>
+<p class="quiet-line" data-field="consents"></p>
+<div class="actions"><button type="button" data-action="agree">동의</button><button type="button" class="quiet" data-action="decline">거부</button></div></section>
+<section class="card" data-card="declined" hidden><h2>기록하지 않습니다</h2><p>한 분이 거부해 이 만남은 기록·요약하지 않습니다. Meet은 그대로 쓰시면 됩니다.</p></section>
+<section class="card" data-card="recording" hidden><h2>받아쓰기</h2><p>내 마이크 소리만 받아 적습니다(이어폰 권장).</p>
+<div class="actions"><button type="button" data-action="mic">받아쓰기 시작</button><button type="button" class="quiet" data-action="finish">만남 끝내기 · 요약</button></div>
+<ol class="lines" data-field="lines"></ol></section>
+<section class="card" data-card="summary" hidden><h2>만남 요약</h2><p class="one" data-field="oneLine"></p>
+<h3>핵심</h3><ul data-field="keyPoints"></ul><h3>정한 것</h3><ul data-field="decisions"></ul>
+<h3>숙제 · 다음 할 일</h3><ul data-field="todos"></ul><h3>다음 만남</h3><p data-field="nextMeeting"></p>
+<p class="quiet-line" data-field="saved"></p></section>
+<p class="quiet-line" data-field="note" role="status"></p>
+</main></body></html>
