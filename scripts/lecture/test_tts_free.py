@@ -188,6 +188,17 @@ class ScenesTest(unittest.TestCase):
             tf.scenes_in_order({"scenes": [{"no": 1, "sec": 5}]})
 
 
+class ModelReleaseTest(unittest.TestCase):
+    def test_given_approved_voices_when_rendering_by_default_then_use_supertonic_2_revision(self):
+        self.assertEqual("supertonic-2", tf.DEFAULT_MODEL)
+        self.assertEqual("75e6727618a02f323c720cba9478152d4bc16ca4", model.REVISION)
+        self.assertEqual("supertonic-2-75e6727618a0.tar.gz", model.BUNDLE)
+        self.assertEqual("M1", tf.parse_voice(None))
+        self.assertEqual("F1", tf.parse_voice("여성"))
+        for voice in tf.BASE_VOICES:
+            self.assertIn(f"voice_styles/{voice}.json", model.REQUIRED)
+
+
 class ModelCacheTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -200,6 +211,8 @@ class ModelCacheTest(unittest.TestCase):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(name.encode())
         self.bundle = model.pack(self.source, self.root / "release")
+        # Unit tests use a tiny artificial archive; CI separately verifies the real pinned snapshot.
+        self.enterContext(patch.object(model, "BUNDLE_SHA256", model.checksum(self.bundle)))
         self.env = patch.dict(os.environ, F2R_TTS_MODEL_URL=self.bundle.as_uri())
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -215,12 +228,14 @@ class ModelCacheTest(unittest.TestCase):
         with patch.object(model, "urlopen", wraps=model.urlopen) as request, patch.object(model, "snapshot") as hf:
             path = tf.ensure_model(self.cache)
         self.assertEqual([c.args[0] for c in request.call_args_list],
-                         [self.bundle.as_uri() + ".sha256", self.bundle.as_uri()])
+                         [self.bundle.as_uri()])
         self.assertTrue(model.complete(path))
         hf.assert_not_called()
 
     def test_given_bad_digest_when_preparing_then_no_partial_cache_or_fallback(self):
         self.bundle.write_bytes(b"damaged")
+        # Even a server that replaces both files cannot change the worker's expected digest.
+        self.bundle.with_name(self.bundle.name + ".sha256").write_text(model.checksum(self.bundle))
         with patch.object(model, "snapshot") as hf, self.assertRaisesRegex(ValueError, "SHA256"):
             tf.ensure_model(self.cache)
         self.assertFalse(any(p.is_dir() for p in self.cache.iterdir()))

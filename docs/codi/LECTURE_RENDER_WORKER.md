@@ -69,22 +69,40 @@
 
 ## 목소리 모델 설치와 배포
 
-클라우드와 학원 PC 모두 위의 내레이션 명령을 쓴다. 기본 Supertonic-3는 원장이 선택한 공식 리비전 `724fb5abbf5502583fb520898d45929e62f02c0b`이다. 첫 실행은 F2R의 SHA256과 묶음을 받아 검증 후 설치한다. 이후에는 로컬 파일만 사용한다. 기본 캐시는 사용자 홈의 `.cache/f2r-tts`이고 `SUPERTONIC_CACHE_DIR`로 루트를 지정할 수 있다. 각 리비전은 별도 폴더에 담긴다.
-F2R 연결이 실패하면 같은 리비전의 공식 저장소에서 받는다. `--no-hf-fallback`을 주면 그 자리에서 종료한다. 체크섬 불일치는 오류로 처리한다. `F2R_TTS_MODEL_URL`은 묶음 전체 URL이며 체크섬 파일은 같은 URL에 `.sha256`을 붙인다. 명시적으로 선택한 구형 `--model supertonic-2`는 기존 모델 캐시를 사용한다. 받아쓰기 품질 검사 옵션 `--check`의 Whisper 모델은 별도다.
+클라우드와 학원 PC 모두 위의 내레이션 명령을 쓴다. 기본 모델은 12월 4일 원장이 M1·F1을 선택한 **Supertonic-2**다. 공식 리비전은 `75e6727618a02f323c720cba9478152d4bc16ca4`이다. 첫 실행에서 묶음을 받아 렌더러에 고정한 SHA256과 비교한 뒤 설치한다. 이후에는 로컬 파일을 사용한다. 기본 캐시 루트는 사용자 홈의 `.cache/f2r-tts`이고 `SUPERTONIC_CACHE_DIR`로 바꿀 수 있다. 각 리비전은 별도 폴더에 담긴다.
 
-배포 묶음은 한 번 생성한다.
+F2R 연결이 실패하면 같은 공식 리비전에서 받는다. `--no-hf-fallback`을 주면 그 자리에서 종료한다. 체크섬 불일치는 즉시 실패한다. `F2R_TTS_MODEL_URL`로 다운로드 위치를 바꿔도 검증 기준은 같다. `--check`의 Whisper 모델은 별도다. Supertonic-3 기본값 전환은 원장이 음성 샘플을 듣고 승인한 뒤 별도 PR에서 진행한다.
 
-```sh
-python -m pip install supertonic==1.3.1
-python scripts/lecture/pack_tts_model.py --out dist/tts
-(cd dist/tts && sha256sum -c *.sha256)
-```
+### 운영 담당자 배포 절차
 
-`/video/`와 같이 Spring 정적 파일로 제공한다. 모델은 JAR를 교체해도 유지되도록 서버의 `/var/lib/f2r-models/supertonic-3/`에서 읽는다. 원장 승인 후 운영 담당자가 위 두 파일을 서버 임시 폴더에 복사하고 SHA256을 재확인한 뒤 같은 파일시스템에서 완성 파일을 이동한다. 앱 계정에는 읽기 권한만 둔다. 묶음 안에는 배포 라이선스 LICENSE를 포함한다.
+1. 검토가 끝난 PR의 코드로 Linux·Python 3.12에서 묶음을 만든다. 패커는 묶음 안에 원본 LICENSE를 포함하고 배포 SHA256을 확인한다.
 
-```sh
-curl -fsSI https://feel2real.co.kr/models/supertonic-3/supertonic-3-724fb5abbf55.tar.gz
-curl -fsS https://feel2real.co.kr/models/supertonic-3/supertonic-3-724fb5abbf55.tar.gz.sha256
-```
+   ```sh
+   python -m pip install supertonic==1.3.1
+   python scripts/lecture/pack_tts_model.py --out dist/tts
+   ```
 
-새 리비전으로 바꿀 때는 공식 SDK의 모델 이름과 SHA를 먼저 확인하고 새 이름으로 재포장한다. 서버에 올린 뒤 새 리비전과 기본 URL을 배포한다.
+2. 원장 승인 후 `supertonic-2-75e6727618a0.tar.gz` 한 파일을 기존 운영 전송 경로로 서버의 임시 작업 폴더에 복사한다. 다음 명령은 그 폴더에서 실행한다. 모델 디렉터리는 root:root 0755, 파일은 root:root 0644로 앱 계정이 읽기만 할 수 있게 한다. 공개 전 같은 파일시스템에서 SHA256을 다시 확인하고 최종 이름으로 이동한다.
+
+   ```sh
+   set -eu
+   bundle=supertonic-2-75e6727618a0.tar.gz
+   expected=1b9f3a037616c02ffa66e761c74e02c30b4b6801ee03ea5c64de5246ed55a1b3
+   dest=/var/lib/f2r-models/supertonic-2
+   sudo install -d -o root -g root -m 0755 "$dest"
+   staged=$(sudo mktemp "$dest/.upload.XXXXXXXX")
+   trap 'sudo rm -f -- "$staged"' EXIT
+   sudo install -o root -g root -m 0644 "$bundle" "$staged"
+   printf '%s  %s\n' "$expected" "$staged" | sudo sha256sum -c -
+   sudo mv -T -- "$staged" "$dest/$bundle"
+   ```
+
+3. 배포된 앱에서 로그인 없이 공개 주소를 GET해 200과 같은 해시를 확인한다. 디렉터리와 다른 파일명은 404여야 한다. 패커가 남기는 `.sha256` 파일은 작업자 로컬 확인용이다.
+
+   ```sh
+   base=https://feel2real.co.kr/models/supertonic-2
+   curl -fsS "$base/$bundle" -o "$bundle.download"
+   printf '%s  %s\n' "$expected" "$bundle.download" | sha256sum -c -
+   curl -sS -o /dev/null -w '%{http_code}\n' "$base/"
+   curl -sS -o /dev/null -w '%{http_code}\n' "$base/other.tar.gz"
+   ```

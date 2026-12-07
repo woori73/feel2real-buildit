@@ -14,9 +14,11 @@ from urllib.request import urlopen
 
 MODEL = "supertonic-2"
 REVISION = "75e6727618a02f323c720cba9478152d4bc16ca4"
+BUNDLE_SHA256 = "1b9f3a037616c02ffa66e761c74e02c30b4b6801ee03ea5c64de5246ed55a1b3"
 BUNDLE = f"{MODEL}-{REVISION[:12]}.tar.gz"
 URL = f"https://feel2real.co.kr/models/{MODEL}/{BUNDLE}"
 LIMIT = 1024 ** 3
+# Supertonic-2 SDK inputs and all six voice styles enabled for lectures.
 REQUIRED = {"LICENSE", "config.json", "onnx/tts.json", "onnx/unicode_indexer.json",
             *(f"onnx/{name}.onnx" for name in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")),
             *(f"voice_styles/{voice}.json" for voice in ("F1", "F3", "F4", "M1", "M2", "M3"))}
@@ -69,10 +71,6 @@ def pack(folder, output):
 
 
 def download(url, archive):
-    with urlopen(url + ".sha256", timeout=30) as response:
-        sidecar = response.read(257)
-    if len(sidecar) > 256 or not re.fullmatch(rb"[0-9A-Fa-f]{64}(?:[ \t]+\*?[^\s]+)?\s*", sidecar):
-        raise ValueError("모델 체크섬 형식 오류")
     with urlopen(url, timeout=90) as response, archive.open("wb") as target:
         size = 0
         for block in iter(lambda: response.read(1024 * 1024), b""):
@@ -80,7 +78,7 @@ def download(url, archive):
             if size > LIMIT:
                 raise ValueError("모델 묶음 크기 초과")
             target.write(block)
-    if checksum(archive) != sidecar[:64].decode("ascii").lower():
+    if checksum(archive) != BUNDLE_SHA256:
         raise ValueError("모델 SHA256 불일치")
 
 

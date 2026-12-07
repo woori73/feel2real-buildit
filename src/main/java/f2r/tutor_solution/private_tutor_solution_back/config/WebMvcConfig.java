@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -17,19 +18,22 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final RoleModelInterceptor roleModelInterceptor;
     private final AcademyPathRedirectInterceptor academyPathRedirectInterceptor;
 
+    private final String lectureModelLocation;
+
     public WebMvcConfig(RoleModelInterceptor roleModelInterceptor,
-                        AcademyPathRedirectInterceptor academyPathRedirectInterceptor) {
+                        AcademyPathRedirectInterceptor academyPathRedirectInterceptor,
+                        @Value("${buildit.lecture.model-location:file:/var/lib/f2r-models/supertonic-2/}") String lectureModelLocation) {
+        this.lectureModelLocation = lectureModelLocation;
         this.roleModelInterceptor = roleModelInterceptor;
         this.academyPathRedirectInterceptor = academyPathRedirectInterceptor;
     }
 
-    static final String MODEL_ARCHIVES = "/models/supertonic-3/supertonic-3-*.tar.gz";
-    static final String MODEL_CHECKSUMS = MODEL_ARCHIVES + ".sha256";
-
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler(MODEL_ARCHIVES, MODEL_CHECKSUMS)
-                .addResourceLocations("file:/var/lib/f2r-models/supertonic-3/");
+        // A captured filename is resolved relative to the external resource directory.
+        // Restrict it to the reviewed archive even if other files exist in that directory.
+        registry.addResourceHandler("/models/supertonic-2/{file:supertonic-2-75e6727618a0[.]tar[.]gz}")
+                .addResourceLocations(lectureModelLocation);
     }
 
     @Override
