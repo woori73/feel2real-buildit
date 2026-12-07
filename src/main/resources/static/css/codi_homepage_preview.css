@@ -1,0 +1,47 @@
+/* 코디 홈페이지 미리보기 — 휴대폰은 대화 위, 넓은 화면은 대화 옆. 코디 대화 화면(codi_chat.css)과 분리된 컴포넌트. */
+:root { --codi-hp-mobile: 42dvh; --codi-hp-side: min(50vw, 760px); }
+#codiHpPreview {
+  position: fixed; z-index: 30; inset: 0 0 auto 0; height: var(--codi-hp-mobile);
+  display: flex; flex-direction: column; background: #fff; border-bottom: 1px solid #d9ddd3;
+  box-shadow: 0 6px 18px rgba(20, 30, 20, .12);
+}
+#codiHpPreview[hidden] { display: none; }
+#codiHpPreview iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.codi-hp-head {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  font-size: .875rem; border-bottom: 1px solid #e6e9e1; background: #f8f9f5;
+}
+.codi-hp-head strong { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.codi-hp-badge { color: #4d5b4f; font-size: .75rem; white-space: nowrap; }
+.codi-hp-btn {
+  min-height: 36px; min-width: 44px; padding: 0 8px; border: 1px solid #cfd5c9; border-radius: 8px; background: #fff;
+  font: inherit; font-size: .8125rem; color: #1f2b21; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  white-space: nowrap; flex: none;
+}
+@media (max-width: 420px) { .codi-hp-head strong { font-size: .8125rem; } .codi-hp-badge { font-size: .6875rem; } .codi-hp-btn { padding: 0 6px; } }
+#codiHpPreview.codi-hp-flash .codi-hp-head { background: #e4f3e7; }
+#codiHpPreview.codi-hp-flash .codi-hp-badge { color: #1f6b35; font-weight: 600; }
+#codiHpToggle {
+  position: fixed; z-index: 31; right: max(10px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 132px);
+  min-height: 40px; padding: 0 14px; border: 1px solid #3e775a; border-radius: 999px; background: #fff; color: #2c5a41;
+  font-size: .875rem; box-shadow: 0 2px 8px rgba(20, 30, 20, .15);
+}
+#codiHpToggle[hidden] { display: none; }
+body.codi-hp-open #codiChat {
+  top: calc(var(--codi-top, 0px) + var(--codi-hp-mobile));
+  height: calc(var(--codi-height, 100dvh) - var(--codi-hp-mobile));
+}
+@media (min-width: 900px) {
+  #codiHpPreview { inset: 0 0 0 auto; width: var(--codi-hp-side); height: auto; border-bottom: 0; border-left: 1px solid #d9ddd3; }
+  body.codi-hp-open #codiChat { top: var(--codi-top, 0px); height: var(--codi-height, 100dvh); right: var(--codi-hp-side); width: auto; }
+}
+
+/* 사진 넣기 화면(/tutor/academy/photo) */
+body.hp-photo-page { margin: 0; background: #f8f9f5; color: #1f2b21; font: 1rem/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif; }
+.hp-photo { max-width: 520px; margin: 0 auto; padding: 24px 16px; }
+.hp-photo h1 { font-size: 1.35rem; margin: 0 0 8px; }
+.hp-photo-lead { color: #4d5b4f; margin: 0 0 18px; }
+.hp-photo-field, .hp-photo-pick { display: block; margin-bottom: 14px; font-weight: 600; }
+.hp-photo-field select { display: block; width: 100%; min-height: 44px; margin-top: 6px; font: inherit; }
+.hp-photo-pick input { display: block; width: 100%; min-height: 44px; margin-top: 6px; }
+.hp-photo-links { display: flex; gap: 16px; }
