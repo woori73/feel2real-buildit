@@ -236,10 +236,10 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text
           done
       - name: Read isolated acceptance driver from the tested change
-        if: inputs.mode == 'transport'
+        if: inputs.mode == 'transport' || inputs.mode == 'lecture'
         uses: actions/checkout@v4
         with:
-          ref: 8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f
+          ref: ${{ inputs.mode == 'lecture' && '9006c7ed6d1fd5362df48b4400dbfeb39c7fd5cd' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
@@ -259,7 +259,7 @@ jobs:
           from pathlib import Path
           import json, os
           script = Path("ops/codi-staging/agent-acceptance.py").read_text()
-          if os.environ["MODE"] == "transport":
+          if os.environ["MODE"] in ("transport", "lecture"):
               script = Path("acceptance-source/ops/codi-staging/agent-acceptance.py").read_text()
           if os.environ["MODE"] == "diagnose":
               script = Path("ops/codi-staging/agent-diagnose.py").read_text()
