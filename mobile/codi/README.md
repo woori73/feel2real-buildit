@@ -102,6 +102,6 @@ F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
 업무 화면 위쪽의 **코디 위젯 만들어 줘** 버튼이나 입력창에 「코디 위젯 만들어 줘」라고 보내면 `CodiWidget.requestPin()`이 `AppWidgetManager.requestPinAppWidget`으로 홈 화면에 위젯을 놓을지 묻는다(Android 8.0 이상, 런처가 지원할 때). 지원하지 않는 런처는 홈 화면을 길게 눌러 위젯 → 코디로 직접 놓는다.
 
 - 위젯: 큰 코디 얼굴 + 오늘 할 일 최대 3줄(`GET /api/dashboard/codi-widget/today`, 앱 로그인 쿠키 사용). 30분마다, 그리고 앱에서 업무 화면을 열 때 새로 고친다. 로그아웃이면 「앱을 열어 로그인해 주세요.」, 연결 실패면 마지막 내용을 유지한다.
-- 얼굴 교체: `android/app/src/main/res/drawable-nodpi/codi_widget_face.webp` 한 파일만 바꾼다(지금은 `idle.webp` 임시 이미지).
+- 얼굴 교체: `android/app/src/main/res/drawable-nodpi/codi_widget_face.webp` 한 파일만 바꾼다(입체 새싹 코디 「대기」 표정, 384px). 앱 아이콘(`mipmap-*/ic_launcher*.png`)도 같은 코디를 크게 넣고 바탕은 민트 `#CFF1E4`(`values/ic_launcher_background.xml`, 위젯 바탕과 공용).
 - 누르면 `codi://voice` 딥링크로 앱을 열고 빌드 대상 호스트의 `/codi?voice=1`로 이동해 음성 대화(전화 버튼)를 바로 시작한다. 음성 대화 버튼이 없으면 받아쓰기 마이크를 켠다.
 - 검증: `npm test`(버튼·명령·딥링크 JS), `./gradlew :app:testDebugUnitTest`(문구·딥링크 규칙), PR의 **Codi Android home widget** 워크플로가 에뮬레이터에서 위젯을 실제로 그려 `codi-widget-render` 아티팩트로 남긴다. 실기기에서는 버튼 → 런처 확인창 → 홈 화면 위젯 → 탭 시 음성 대화 이동을 녹화한다.

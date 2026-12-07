@@ -8,7 +8,7 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <!-- 임시 코디 얼굴. 교체는 res/drawable-nodpi/codi_widget_face.webp 한 파일만 바꾼다. -->
+    <!-- 입체 새싹 코디(대기). 교체는 res/drawable-nodpi/codi_widget_face.webp 한 파일만 바꾼다. -->
     <ImageView
         android:id="@+id/codi_widget_face"
         android:layout_width="96dp"
