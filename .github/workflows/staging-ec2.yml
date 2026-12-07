@@ -57,6 +57,12 @@ jobs:
           test -s "$parent/app.jar"
           test -s /etc/f2r-codi-staging/runtime.env
           test -s /run/credentials/codi-staging.service/codi-anthropic-key
+          available=$(df -B1 --output=avail "$parent" | tail -1)
+          current=$(stat -c %s "$parent/app.jar")
+          if [ "$available" -lt "$((current + 256*1024*1024))" ]; then
+            echo "staging JAR disk preflight: insufficient free space"
+            exit 1
+          fi
           temp=$(mktemp -d "$parent/.pilot-XXXXXXXX")
           trap 'rm -rf "$temp"' EXIT
           aws s3 cp --only-show-errors "$object" "$temp/app.jar"
