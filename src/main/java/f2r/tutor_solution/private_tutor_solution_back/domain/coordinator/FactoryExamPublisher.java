@@ -170,6 +170,8 @@ public class FactoryExamPublisher {
     data.put("title", args.path("title").asText(""));
     data.put("examCode", "TP-NAESIN-DEMO-" + java.util.UUID.randomUUID().toString()
         .replace("-", "").substring(0, 18).toUpperCase(java.util.Locale.ROOT) + "-R01");
+    int total = args.get("questions").valueStream().mapToInt(q -> q.path("points").asInt()).sum();
+    data.put("subtitle", "대화에서 만든 영어 연습문제 · 5문항 · " + total + "점");
     data.set("questions", args.get("questions"));
     return FactoryExamContract.parse("NAESIN", data, imageExists);
   }
