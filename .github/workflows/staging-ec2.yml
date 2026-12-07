@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || inputs.mode == 'measure-build' && 'b207f2fe76eff65f2412fdae9113d4c2acd9dada' || '25a3659dad3c04fa2459f6762dfe54f04772ae8f' }}
+      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || '712401f359c89635b1621b75ec88214549954cdf' }}
     steps:
       - uses: actions/checkout@v4
         with:
