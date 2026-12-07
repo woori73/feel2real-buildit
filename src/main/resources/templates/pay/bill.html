@@ -11,7 +11,7 @@
 </head>
 <body>
   <div class="easy-container">
-    <div class="easy-title" th:text="${bill.academyName}">학원</div>
+    <div class="easy-title" th:text="${bill.bankName == '시험 전용' ? '시연 학원' : bill.academyName}">학원</div>
     <p class="easy-sub">수강료 안내</p>
 
     <div class="easy-card">
@@ -27,7 +27,7 @@
       <p class="success-msg" style="display:block" th:if="${bill.paid}">납부가 확인되었습니다. 감사합니다.</p>
     </div>
 
-    <div class="easy-card" th:unless="${bill.paid}">
+    <div class="easy-card" th:if="${!bill.paid and bill.bankName != '시험 전용'}">
       <h2>계좌로 보내기</h2>
       <ul class="item-list">
         <li class="item"><div class="row"><span class="s">은행</span><span class="t" th:text="${bill.bankName}">은행</span></div></li>

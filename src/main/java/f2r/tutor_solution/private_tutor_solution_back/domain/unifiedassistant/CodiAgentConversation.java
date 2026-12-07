@@ -98,7 +98,7 @@ class CodiAgentConversation {
   private List<Card> cards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), "MCP", d.summary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), CodiDemoTools.EXAM.equals(d.tool()) ? "DEMO_EXAM" : CodiDemoTools.PAYMENT.equals(d.tool()) ? "DEMO_PAYMENT" : "MCP", d.summary(), List.of(), "review_required", false))
         .toList();
   }
 
@@ -363,6 +363,10 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiDemoTools.EXAM.equals(d.tool())) {
+                result = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](" + response.get("url").asText() + ")";
+              } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
+                result = "시연별 (가명) · 예시 수강료 1,200원\n[카톡 공유 화면 열기](" + response.get("url").asText() + ")";
               } else
                 result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
             } catch (ResponseStatusException e) {
