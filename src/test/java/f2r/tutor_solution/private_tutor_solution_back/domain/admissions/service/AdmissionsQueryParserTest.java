@@ -576,4 +576,16 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.mentionsUniversity("대구예대 실기", "대구예술대학교")).isTrue();
         assertThat(AdmissionsQueryParser.mentionsUniversity("경동대 메디컬 2028 수시", "경동대학교(메디컬)")).isTrue();
     }
+    @Test
+    @DisplayName("given 묶음 ZF 대학 when 줄임말로 물으면 then 그 대학으로 보고, 광주가톨릭대 질문은 서울 가톨릭대로 잡지 않는다")
+    void group_zf_aliases() {
+        // given / when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity("광주가톨릭대 2028 수시", "광주가톨릭대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("광주가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("부산가톨릭대 2028 수시", "가톨릭대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("가톨릭대 2028 수시", "가톨릭대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("호남신학대 모집인원", "호남신학대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("송원대 정시", "송원대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("예수대 수능최저", "예수대학교")).isTrue();
+    }
 }
