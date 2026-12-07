@@ -1,8 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
-import f2r.tutor_solution.private_tutor_solution_back.domain.academy.dto.AcademyPageSettingsUpdateRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantEditService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantEditService.DirectEdit;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantEditService.EditOutcome;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyWorkingCopyService;
@@ -39,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>LMS: 강좌·콘텐츠 목록, 수강 현황(가린 이름) 조회. 콘텐츠 공개/비공개와 수강 허용/회수는 <b>대화 확인 뒤</b>에만 실행한다 —
  *       1차 호출은 요약과 확인 토큰만 주고, 같은 값 + 토큰으로 다시 불러야 실행된다(토큰 30분, 서버에 저장하지 않음).
- *   <li>홈페이지: 작업본(공개본 아님)의 소개·문구만 바꾼다. 공개 게시는 하지 않는다 — 원장이 편집기에서 직접 게시한다.
+ *   <li>홈페이지: 코디가 처음부터 만들고(generate) 문구·색·글꼴·섹션·상담 버튼을 고치고(draft·design) 되돌린다(undo).
+ *       모두 작업본(공개본 아님)에만 저장하고 편집기와 같은 되돌리기 스택에 남긴다. 공개 게시는 원장 확인 뒤(publish confirm_token)만.
  *   <li>모든 호출은 그 계정이 소유한 학원에만 미친다(기존 서비스의 소유자 검사를 그대로 쓴다).
  * </ul>
  *
@@ -52,11 +55,21 @@ public class McpAcademyTools {
   static final long CONFIRM_TTL_SECONDS = 1800;
   /** 말로 바꿀 수 있는 홈페이지 문구(작업본 builderDraft 키). 색·레이아웃·영상·JSON 설정은 제외. */
   static final Map<String, String> TEXT_FIELDS = textFields();
+  /** design.colors 이름 → builderDraft 색 키(#RGB·#RRGGBB). */
+  static final Map<String, String> COLOR_FIELDS = orderedMap(
+      "primary", "colorPrimary", "secondary", "colorSecondary", "accent", "colorAccent",
+      "background", "colorBg", "backgroundAlt", "colorBgAlt", "text", "colorText", "textLight", "colorTextLight",
+      "border", "colorBorder", "heroBackground", "colorHeroBg", "heroText", "colorHeroText");
+  /** cta 이름 → 상담 버튼 키. 전화를 비우면 사업자 정보 전화, 카카오톡 링크를 비우면 그 버튼을 숨긴다. */
+  static final Map<String, String> CTA_FIELDS = orderedMap(
+      "title", "ctaTitle", "subtitle", "ctaSubtitle", "phone", "ctaPhone", "kakaoUrl", "ctaKakaoUrl",
+      "phoneLabel", "ctaPhoneLabel", "kakaoLabel", "ctaKakaoLabel");
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final AcademyRepository academies;
   private final AcademyService academyService;
   private final AcademyWorkingCopyService workingCopy;
+  private final AcademyAssistantEditService edits;
   private final LmsContentAdminService lmsContents;
   private final LmsEnrollmentService enrollments;
   private final Clock clock;
@@ -64,15 +77,18 @@ public class McpAcademyTools {
 
   @Autowired
   public McpAcademyTools(AcademyRepository academies, AcademyService academyService,
-      AcademyWorkingCopyService workingCopy, LmsContentAdminService lmsContents, LmsEnrollmentService enrollments) {
-    this(academies, academyService, workingCopy, lmsContents, enrollments, Clock.systemUTC(), randomSecret());
+      AcademyWorkingCopyService workingCopy, AcademyAssistantEditService edits, LmsContentAdminService lmsContents,
+      LmsEnrollmentService enrollments) {
+    this(academies, academyService, workingCopy, edits, lmsContents, enrollments, Clock.systemUTC(), randomSecret());
   }
 
   McpAcademyTools(AcademyRepository academies, AcademyService academyService, AcademyWorkingCopyService workingCopy,
-      LmsContentAdminService lmsContents, LmsEnrollmentService enrollments, Clock clock, byte[] secret) {
+      AcademyAssistantEditService edits, LmsContentAdminService lmsContents, LmsEnrollmentService enrollments,
+      Clock clock, byte[] secret) {
     this.academies = academies;
     this.academyService = academyService;
     this.workingCopy = workingCopy;
+    this.edits = edits;
     this.lmsContents = lmsContents;
     this.enrollments = enrollments;
     this.clock = clock;
@@ -217,35 +233,122 @@ public class McpAcademyTools {
 
   /* ---------------- 홈페이지 작업본 ---------------- */
 
-  /** 작업본의 소개·문구(말로 바꿀 수 있는 항목만)와 revision, 미리보기·편집기 링크. */
+  /** 작업본의 소개·문구·디자인·섹션과 revision, 되돌릴 수 있는 단계, 미리보기·편집기 링크. */
   public Map<String, Object> homepageRead(AuthenticatedPrincipal p, String base) {
-    return asUser(p, () -> state(workingCopy.open(p), base));
+    return asUser(p, () -> {
+      Map<String, Object> out = state(workingCopy.open(p), base);
+      out.put("undoDepth", edits.stackInfo(p).undoDepth());
+      return out;
+    });
   }
 
   /**
    * 작업본에 소개(intro)·문구(texts)를 저장한다. 공개 홈페이지는 바뀌지 않는다. revision은 homepageRead가 준 값(다른 창 수정 충돌 방지).
+   * 편집기와 같은 되돌리기 스택에 남아 academy_homepage_undo로 취소할 수 있다.
    */
   public Map<String, Object> homepageDraft(AuthenticatedPrincipal p, JsonNode a, String base) {
     return asUser(p, () -> {
-      Long revision = num(a, "revision");
-      if (revision == null) throw new IllegalArgumentException("revision이 필요합니다. 먼저 academy_homepage_read로 작업본을 여세요.");
+      long revision = requireRevision(a);
       String intro = a.hasNonNull("intro") ? a.get("intro").asText() : null;
-      Map<String, String> patch = new LinkedHashMap<>();
-      if (a.has("texts") && a.get("texts").isObject()) {
-        for (var e : a.get("texts").properties()) {
-          if (!TEXT_FIELDS.containsKey(e.getKey())) {
-            throw new IllegalArgumentException("말로 바꿀 수 없는 항목입니다: " + e.getKey() + " (색·레이아웃·영상 등은 편집기에서)");
-          }
-          patch.put(e.getKey(), e.getValue().asText());
-        }
-      }
+      Map<String, String> patch = texts(a);
       if (intro == null && patch.isEmpty()) throw new IllegalArgumentException("바꿀 intro 또는 texts를 주세요.");
-      var settings = patch.isEmpty() ? null
-          : new AcademyPageSettingsUpdateRequest(null, null, null, null, null, null, null, patch);
-      Map<String, Object> out = state(workingCopy.save(p, revision, intro, settings), base);
-      out.put("message", "작업본에만 저장했습니다. 공개 홈페이지는 그대로입니다. 미리보기(previewUrl)로 확인한 뒤, 원장이 이 대화에서"
-          + " 직접 게시를 지시하면 academy_homepage_publish(확인 후 실행)로, 또는 편집기(editorUrl)에서 「게시」를 눌러 공개합니다."
-          + " 되돌리려면 이전 값으로 다시 저장하거나 편집기에서 작업본을 버리세요.");
+      if (intro != null && intro.isBlank()) throw new IllegalArgumentException("소개는 비워둘 수 없습니다.");
+      return applied(p, base, edits.applyDirect(p, revision, request(a, "홈페이지 문구 고치기"),
+          new DirectEdit(intro, patch, null, null, false), "홈페이지 문구를 작업본에 고쳤어요.", "CODI"));
+    });
+  }
+
+  /**
+   * 처음부터 만들기(원장 확정 12-07): 학원 정보로 첫 작업본을 만든다. 문구·디자인은 호출한 Claude(코디)가 정해 넘기고, 넘기지 않은
+   * 기본 문구는 학원 이름·과목으로만 채운다(경력·실적·숫자는 만들지 않는다). 기존 디자인 키는 비우고 새로 정하며, 원장이 이미 쓴 문구는
+   * Claude가 새로 준 항목만 바꾼다. 작업본에만 저장 — 공개본 불변, 되돌리기 한 번으로 직전 작업본으로 돌아간다.
+   */
+  public Map<String, Object> homepageGenerate(AuthenticatedPrincipal p, JsonNode a, String base) {
+    return asUser(p, () -> {
+      long revision = requireRevision(a);
+      var academy = academyService.getMine(p)
+          .orElseThrow(() -> new IllegalArgumentException("이 계정이 운영하는 학원을 찾을 수 없습니다."));
+      var current = workingCopy.open(p);
+      Map<String, String> currentDraft = current.pageSettings() == null || current.pageSettings().builderDraft() == null
+          ? Map.of() : current.pageSettings().builderDraft();
+      List<String> subjects = academy.subjects() == null ? List.of()
+          : academy.subjects().stream().map(x -> x.nameKo()).filter(Objects::nonNull).toList();
+
+      Map<String, String> draft = new LinkedHashMap<>();
+      starterTexts(academy.name(), subjects).forEach((k, v) -> {
+        if (currentDraft.getOrDefault(k, "").isBlank()) draft.put(k, v);
+      });
+      draft.putAll(texts(a));
+      draft.putAll(design(a));
+      draft.putIfAbsent("designPreset", subjects.contains("영어") ? "ENGLISH" : "EXAM");
+      draft.putAll(cta(a));
+
+      Map<String, Boolean> visibility = new LinkedHashMap<>();
+      visibility.put("sec-cta", true);
+      Sections sections = sections(a);
+      visibility.putAll(sections.visibility());
+
+      String intro = text(a, "intro");
+      if (intro.isEmpty() && (current.intro() == null || current.intro().isBlank())) {
+        intro = subjects.isEmpty() ? academy.name() + " 홈페이지입니다."
+            : academy.name() + " — " + String.join("·", subjects) + " 수업을 하는 학원입니다.";
+      }
+      EditOutcome out = edits.applyDirect(p, revision, request(a, "우리 학원 홈페이지 처음부터 만들기"),
+          new DirectEdit(intro.isEmpty() ? null : intro, draft, visibility, sections.order(), true),
+          "학원 정보로 홈페이지 첫 작업본을 만들었어요. 공개 홈페이지는 그대로예요.", "CODI_GENERATE");
+      return applied(p, base, out);
+    });
+  }
+
+  /**
+   * 문구 밖 수정: 디자인 프리셋·색·글꼴·등장 효과, 섹션 표시·순서, 상담 버튼(제목·문구·전화·카카오톡)과 문구를 한 번에 작업본에 바꾼다.
+   * 값 검증은 작업본 저장 규칙(색 #RRGGBB, 등록된 글꼴·프리셋·섹션 ID)을 그대로 쓴다.
+   */
+  public Map<String, Object> homepageDesign(AuthenticatedPrincipal p, JsonNode a, String base) {
+    return asUser(p, () -> {
+      long revision = requireRevision(a);
+      Map<String, String> draft = new LinkedHashMap<>(texts(a));
+      draft.putAll(design(a));
+      draft.putAll(cta(a));
+      Sections sections = sections(a);
+      Map<String, Boolean> visibility = new LinkedHashMap<>(sections.visibility());
+      if (a.has("cta") && a.get("cta").hasNonNull("show")) visibility.put("sec-cta", a.get("cta").get("show").asBoolean());
+      String intro = a.hasNonNull("intro") ? a.get("intro").asText() : null;
+      if (draft.isEmpty() && visibility.isEmpty() && sections.order() == null && intro == null) {
+        throw new IllegalArgumentException("바꿀 것을 주세요: preset·colors·headingFont·bodyFont·typography·motion·sections·cta·texts·intro.");
+      }
+      return applied(p, base, edits.applyDirect(p, revision, request(a, "홈페이지 디자인 고치기"),
+          new DirectEdit(intro, draft, visibility, sections.order(), false), "홈페이지 작업본을 고쳤어요.", "CODI"));
+    });
+  }
+
+  /** 되돌리기: 직전 수정(코디·편집기 공통 스택) 하나를 취소해 그 전 작업본으로 돌린다. 공개본은 그대로다. */
+  public Map<String, Object> homepageUndo(AuthenticatedPrincipal p, JsonNode a, String base) {
+    return asUser(p, () -> {
+      EditOutcome out = edits.undo(p, requireRevision(a));
+      if (out.failed()) throw new IllegalStateException(out.reply());
+      return applied(p, base, out);
+    });
+  }
+
+  /**
+   * 사진 교체: 원장이 휴대폰·PC에서 사진을 고르는 링크를 준다(코디는 사진을 만들거나 찾아오지 않는다). 올린 사진은 작업본에만 들어간다.
+   */
+  public Map<String, Object> homepagePhoto(AuthenticatedPrincipal p, JsonNode a, String base) {
+    return asUser(p, () -> {
+      handle(p);
+      Map<String, String> slots = AcademyAssistantEditService.photoSlots();
+      String slot = text(a, "slot");
+      if (!slots.containsKey(slot)) {
+        throw new IllegalArgumentException("slot은 " + String.join("·", slots.keySet()) + " 중 하나입니다(" + slots + ").");
+      }
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("slot", slot);
+      out.put("label", slots.get(slot));
+      out.put("uploadUrl", base + "/tutor/academy/photo?slot=" + slot);
+      out.put("previewUrl", base + "/tutor/academy/preview");
+      out.put("message", "이 링크를 원장님께 드리세요. 열어서 사진을 고르면 홈페이지 작업본의 「" + slots.get(slot)
+          + "」에 들어갑니다(공개 홈페이지는 게시 전까지 그대로). 코디 화면 미리보기는 자동으로 새로고침됩니다. 취소는 academy_homepage_undo.");
       return out;
     });
   }
@@ -304,6 +407,37 @@ public class McpAcademyTools {
       texts.add(m);
     });
     out.put("texts", texts);
+    Map<String, Object> design = new LinkedHashMap<>();
+    design.put("preset", draft.getOrDefault("designPreset", ""));
+    Map<String, String> colors = new LinkedHashMap<>();
+    COLOR_FIELDS.forEach((name, key) -> colors.put(name, draft.getOrDefault(key, "")));
+    design.put("colors", colors);
+    design.put("headingFont", draft.getOrDefault("headingFont", ""));
+    design.put("bodyFont", draft.getOrDefault("bodyFont", ""));
+    design.put("typography", draft.getOrDefault("typographyPreset", ""));
+    design.put("motion", draft.getOrDefault("motionStyle", ""));
+    out.put("design", design);
+    Map<String, Boolean> visibility = s.pageSettings() == null || s.pageSettings().sectionVisibility() == null
+        ? Map.of() : s.pageSettings().sectionVisibility();
+    List<String> order = s.pageSettings() == null || s.pageSettings().sectionOrder() == null
+        || s.pageSettings().sectionOrder().isEmpty() ? null : s.pageSettings().sectionOrder();
+    List<Map<String, Object>> sections = new ArrayList<>();
+    var editable = AcademyAssistantEditService.editableSections();
+    List<String> ids = new ArrayList<>(order == null ? editable.keySet() : order);
+    editable.keySet().forEach(id -> { if (!ids.contains(id)) ids.add(id); });
+    for (String id : ids) {
+      if (!editable.containsKey(id)) continue;
+      boolean optIn = AcademyAssistantEditService.optInSections().contains(id);
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("id", id);
+      m.put("label", editable.get(id));
+      m.put("shown", optIn ? Boolean.TRUE.equals(visibility.get(id)) : !Boolean.FALSE.equals(visibility.get(id)));
+      sections.add(m);
+    }
+    out.put("sections", sections);
+    Map<String, String> cta = new LinkedHashMap<>();
+    CTA_FIELDS.forEach((name, key) -> cta.put(name, draft.getOrDefault(key, "")));
+    out.put("cta", cta);
     out.put("dirty", s.dirty());
     out.put("previewUrl", base + "/tutor/academy/preview");
     out.put("editorUrl", base + "/tutor/academy");
@@ -332,6 +466,120 @@ public class McpAcademyTools {
 
   private static boolean sameCopy(Object first, Object second) {
     return Objects.toString(first, "").equals(Objects.toString(second, ""));
+  }
+
+  /** 수정 결과 + 최신 작업본(미리보기 링크 포함). */
+  private Map<String, Object> applied(AuthenticatedPrincipal p, String base, EditOutcome outcome) {
+    Map<String, Object> out = state(workingCopy.open(p), base);
+    out.put("changes", outcome.changeSummaries());
+    out.put("undoDepth", outcome.undoDepth());
+    out.put("message", outcome.reply() + " 작업본에만 저장했고 공개 홈페이지는 그대로입니다. 코디 화면 미리보기는 자동으로 새로고침되고,"
+        + " Claude 앱에서는 previewUrl로 확인합니다. 취소는 academy_homepage_undo, 공개는 원장이 지시하면 academy_homepage_publish(확인 후).");
+    return out;
+  }
+
+  private static long requireRevision(JsonNode a) {
+    Long revision = num(a, "revision");
+    if (revision == null) throw new IllegalArgumentException("revision이 필요합니다. 먼저 academy_homepage_read로 작업본을 여세요.");
+    return revision;
+  }
+
+  private static String request(JsonNode a, String fallback) {
+    String r = text(a, "request");
+    return r.isEmpty() ? fallback : (r.length() > 500 ? r.substring(0, 500) : r);
+  }
+
+  /** texts={key: 문구} — 말로 바꿀 수 있는 문구 키만. */
+  private static Map<String, String> texts(JsonNode a) {
+    Map<String, String> patch = new LinkedHashMap<>();
+    if (a != null && a.has("texts") && a.get("texts").isObject()) {
+      for (var e : a.get("texts").properties()) {
+        if (!TEXT_FIELDS.containsKey(e.getKey())) {
+          throw new IllegalArgumentException("texts에 넣을 수 없는 항목입니다: " + e.getKey()
+              + " (색·글꼴·섹션·상담 버튼은 academy_homepage_design의 colors·headingFont·sections·cta로)");
+        }
+        patch.put(e.getKey(), e.getValue().isNull() ? "" : e.getValue().asText());
+      }
+    }
+    return patch;
+  }
+
+  /** preset·colors·headingFont·bodyFont·typography·motion → builderDraft 키. 빈 문자열이면 기본값으로(지움). */
+  private static Map<String, String> design(JsonNode a) {
+    Map<String, String> d = new LinkedHashMap<>();
+    if (a == null) return d;
+    if (a.hasNonNull("preset")) d.put("designPreset", a.get("preset").asText().strip().toUpperCase(java.util.Locale.ROOT));
+    if (a.has("colors") && a.get("colors").isObject()) {
+      for (var e : a.get("colors").properties()) {
+        String key = COLOR_FIELDS.get(e.getKey());
+        if (key == null) throw new IllegalArgumentException("colors에 없는 항목입니다: " + e.getKey() + " (" + COLOR_FIELDS.keySet() + ")");
+        d.put(key, e.getValue().isNull() ? "" : e.getValue().asText().strip());
+      }
+    }
+    if (a.hasNonNull("headingFont")) d.put("headingFont", a.get("headingFont").asText().strip().toUpperCase(java.util.Locale.ROOT));
+    if (a.hasNonNull("bodyFont")) d.put("bodyFont", a.get("bodyFont").asText().strip().toUpperCase(java.util.Locale.ROOT));
+    if (a.hasNonNull("typography")) d.put("typographyPreset", a.get("typography").asText().strip().toUpperCase(java.util.Locale.ROOT));
+    if (a.hasNonNull("motion")) d.put("motionStyle", a.get("motion").asText().strip().toLowerCase(java.util.Locale.ROOT));
+    return d;
+  }
+
+  /** cta={title, subtitle, phone, kakaoUrl, phoneLabel, kakaoLabel} → 상담 버튼 키. show는 섹션 표시로 따로 처리. */
+  private static Map<String, String> cta(JsonNode a) {
+    Map<String, String> d = new LinkedHashMap<>();
+    if (a == null || !a.has("cta") || !a.get("cta").isObject()) return d;
+    for (var e : a.get("cta").properties()) {
+      if ("show".equals(e.getKey())) continue;
+      String key = CTA_FIELDS.get(e.getKey());
+      if (key == null) throw new IllegalArgumentException("cta에 없는 항목입니다: " + e.getKey() + " (" + CTA_FIELDS.keySet() + ", show)");
+      d.put(key, e.getValue().isNull() ? "" : e.getValue().asText().strip());
+    }
+    return d;
+  }
+
+  record Sections(Map<String, Boolean> visibility, List<String> order) {}
+
+  /** sections={show:[id], hide:[id], order:[id]} — id 또는 이름(예: 「상담 신청」). order는 히어로 다음부터 원하는 순서. */
+  static Sections sections(JsonNode a) {
+    Map<String, Boolean> vis = new LinkedHashMap<>();
+    List<String> order = null;
+    if (a == null || !a.has("sections") || !a.get("sections").isObject()) return new Sections(vis, null);
+    JsonNode s = a.get("sections");
+    if (s.has("show")) s.get("show").forEach(n -> vis.put(sectionId(n.asText()), true));
+    if (s.has("hide")) s.get("hide").forEach(n -> vis.put(sectionId(n.asText()), false));
+    if (s.has("order") && s.get("order").isArray()) {
+      order = new ArrayList<>();
+      order.add("sec-hero");
+      for (JsonNode n : s.get("order")) {
+        if ("sec-hero".equals(n.asText().strip())) continue;
+        String id = sectionId(n.asText());
+        if (!order.contains(id)) order.add(id);
+      }
+    }
+    return new Sections(vis, order);
+  }
+
+  private static String sectionId(String raw) {
+    String v = raw == null ? "" : raw.strip();
+    var editable = AcademyAssistantEditService.editableSections();
+    if (editable.containsKey(v)) return v;
+    for (var e : editable.entrySet()) {
+      if (e.getValue().equals(v) || e.getValue().startsWith(v + "(") || ("sec-" + v).equals(e.getKey())) return e.getKey();
+    }
+    throw new IllegalArgumentException("바꿀 수 없는 섹션입니다: " + raw + " (" + editable + ", 첫 화면은 항상 맨 위)");
+  }
+
+  /** 처음 만들 때 비어 있는 문구만 채우는 기본값. 학원 이름·과목만 쓰고 경력·실적·숫자는 만들지 않는다. */
+  static Map<String, String> starterTexts(String name, List<String> subjects) {
+    String subject = subjects.isEmpty() ? "" : String.join("·", subjects) + " ";
+    Map<String, String> m = new LinkedHashMap<>();
+    m.put("headerTitle", name);
+    m.put("heroAccent", subject + "한 명 한 명 맞춤 수업");
+    m.put("introHeading", name + " 소개");
+    m.put("philosophyTitle", "학생 한 명 한 명을 끝까지 챙깁니다");
+    m.put("curriculumTitle", subject + "커리큘럼");
+    m.put("ctaTitle", "상담 신청");
+    m.put("ctaSubtitle", "궁금한 점을 남겨 주시면 원장이 직접 연락드립니다.");
+    return m;
   }
 
   private String handle(AuthenticatedPrincipal p) {
@@ -399,6 +647,12 @@ public class McpAcademyTools {
 
   private static String text(JsonNode a, String f) {
     return a != null && a.hasNonNull(f) ? a.get(f).asText().strip() : "";
+  }
+
+  private static Map<String, String> orderedMap(String... kv) {
+    Map<String, String> m = new LinkedHashMap<>();
+    for (int i = 0; i < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
+    return java.util.Collections.unmodifiableMap(m);
   }
 
   private static Map<String, String> textFields() {

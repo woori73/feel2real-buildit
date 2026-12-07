@@ -131,7 +131,19 @@ public class AcademyAssistantEditService {
   /** 수정/되돌리기 결과. failed=true면 작업본은 바뀌지 않았다(reply가 이유를 안내한다). */
   public record EditOutcome(
       String reply, List<Change> changes, List<String> skipped, String engine, long aiMs,
-      boolean failed, Long revision, int undoDepth, String question) {}
+      boolean failed, Long revision, int undoDepth, String question) {
+
+    /** 패키지 밖(코디 MCP)에 보여 줄 변경 요약: label·before·after. */
+    public List<Map<String, String>> changeSummaries() {
+      return changes.stream().map(c -> {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        m.put("label", c.label());
+        m.put("before", c.before());
+        m.put("after", c.after());
+        return m;
+      }).toList();
+    }
+  }
 
   // ───────────────────────── 수정 ─────────────────────────
 
@@ -553,6 +565,111 @@ public class AcademyAssistantEditService {
       return new EditOutcome(reply, applied.changes(), List.of(), "RESTART", 0, false, saved.revision(),
           stackOf(academyId).depth, null);
     });
+  }
+
+  // ───────────────────────── 바로 적용(코디·MCP) ─────────────────────────
+
+  /**
+   * 코디(MCP)가 정한 변경. AI 해석을 거치지 않는다 — 문구·디자인은 호출한 Claude가 정하고, 서버는 작업본 저장 규칙으로만 검증한다.
+   *
+   * @param intro 학원 소개 문단(null이면 그대로)
+   * @param draft builderDraft 변경(값이 null·빈 문자열이면 그 항목을 지운다)
+   * @param visibility 섹션별 표시(현재 값에 병합)
+   * @param order 섹션 순서(null이면 그대로, 일부만 주면 그 섹션들을 히어로 다음에 두고 빠진 섹션은 지금 순서대로 뒤에)
+   * @param freshDesign true면 기존 디자인 키(프리셋·색·글꼴)를 먼저 비운다(처음부터 만들기)
+   */
+  public record DirectEdit(
+      String intro, Map<String, String> draft, Map<String, Boolean> visibility, List<String> order,
+      boolean freshDesign) {}
+
+  /** 코디가 순서·표시를 바꿀 수 있는 섹션(id → 이름). 히어로는 항상 맨 위라 제외한다. */
+  public static Map<String, String> editableSections() {
+    return java.util.Collections.unmodifiableMap(AssistantDesignCatalog.SECTIONS);
+  }
+
+  /** 명시적으로 켜야(true) 보이는 섹션. 나머지는 끄지(false) 않으면 보인다. */
+  public static Set<String> optInSections() {
+    return AssistantDesignCatalog.OPT_IN_SECTIONS;
+  }
+
+  /** 사진을 넣을 수 있는 자리(slot → 이름). */
+  public static Map<String, String> photoSlots() {
+    Map<String, String> out = new java.util.LinkedHashMap<>();
+    AssistantDesignCatalog.IMAGE_SLOTS.forEach((k, v) -> out.put(k, v[0]));
+    return out;
+  }
+
+  /**
+   * 바로 적용: {@link DirectEdit}를 작업본에 <b>한 번의 수정</b>으로 저장하고 되돌리기 스택에 남긴다. 공개본은 바꾸지 않는다.
+   * 편집기의 '되돌리기'·코디의 되돌리기가 같은 스택을 쓴다. 디자인 프리셋을 바꾸면 기존 색·글꼴 덮어쓰기를 먼저 지운다
+   * (편집 비서의 프리셋 변경과 같은 규칙) — 같은 요청의 색·글꼴은 그 뒤에 적용된다.
+   * 저장 규칙에 맞지 않으면 {@link IllegalArgumentException}을 던지고 작업본은 그대로다.
+   */
+  public EditOutcome applyDirect(
+      JwtTokenProvider.AuthenticatedPrincipal principal, Long expectedRevision, String userText,
+      DirectEdit edit, String reply, String engine) {
+    AcademyResponse academy = academyService.getMine(principal)
+        .orElseThrow(() -> new IllegalArgumentException("홈페이지를 먼저 만들어 주세요."));
+    Long academyId = academy.academyId();
+    return tx.execute(s -> {
+      State fresh = workingCopyService.open(principal);
+      requireRevision(fresh, expectedRevision);
+      Snapshot current = snapshotOf(fresh, imageSlotsOf(academy, workingCopyService.stagedMedia(principal)));
+      Applied applied = AssistantPatchApplier.diff(current, directTarget(current, edit));
+      if (applied.isEmpty()) {
+        return new EditOutcome("이미 그렇게 되어 있어서 바꿀 내용이 없어요.", List.of(), List.of(), engine, 0, false,
+            fresh.revision(), stackOf(academyId).depth, null);
+      }
+      List<Change> changes = applied.changes().stream().map(c -> switch (c.label()) {
+        case "섹션 표시" -> new Change(c.label(), "이전 표시", "새 표시", null);
+        case "섹션 순서" -> new Change(c.label(), "이전 순서", "새 순서", null);
+        default -> c;
+      }).toList();
+      State saved = workingCopyService.save(principal, fresh.revision(), applied.intro(), toPatch(applied));
+      Map<String, Object> payload = new java.util.LinkedHashMap<>();
+      payload.put("changes", changes);
+      payload.put("skipped", List.of());
+      payload.put("undo", applied.undo());
+      payload.put("revisionAfter", saved.revision());
+      payload.put("engine", engine);
+      if (edit.freshDesign()) {
+        remember(academyId, AcademyAssistantService.ROLE_ASSISTANT, KIND_RESTART, "새 홈페이지 만들기", null);
+      }
+      remember(academyId, AcademyAssistantService.ROLE_USER, AcademyAssistantService.KIND_TEXT, userText, null);
+      remember(academyId, AcademyAssistantService.ROLE_ASSISTANT, KIND_EDIT, reply, toJson(payload));
+      return new EditOutcome(reply, changes, List.of(), engine, 0, false, saved.revision(), stackOf(academyId).depth, null);
+    });
+  }
+
+  /** 바로 적용의 목표 상태: 현재 작업본에 변경을 얹는다(순수 함수, 테스트 대상). */
+  static Snapshot directTarget(Snapshot current, DirectEdit edit) {
+    Map<String, String> draft = new java.util.LinkedHashMap<>(current.draft());
+    Map<String, String> changes = edit.draft() == null ? Map.of() : edit.draft();
+    if (edit.freshDesign()) {
+      draft.keySet().removeIf(k -> RESTART_DESIGN_KEYS.contains(k) || AssistantDesignCatalog.COLOR_KEYS.containsKey(k));
+    } else {
+      String preset = changes.get("designPreset");
+      if (preset != null && !preset.isBlank() && !preset.equals(current.draft().get("designPreset"))) {
+        AssistantDesignCatalog.STYLE_OVERRIDE_KEYS.forEach(draft::remove);
+      }
+    }
+    changes.forEach((k, v) -> {
+      if (v == null || v.isBlank()) draft.remove(k);
+      else draft.put(k, v.strip());
+    });
+    Map<String, Boolean> visibility = new java.util.HashMap<>(current.visibility());
+    if (edit.visibility() != null) visibility.putAll(edit.visibility());
+    List<String> order = current.order();
+    if (edit.order() != null) {
+      // 준 섹션을 (히어로 다음) 그 순서대로 앞에 두고, 빠진 섹션은 지금 순서 그대로 뒤에 둔다.
+      List<String> full = new ArrayList<>();
+      full.add("sec-hero");
+      edit.order().forEach(id -> { if (!full.contains(id)) full.add(id); });
+      AssistantPatchApplier.normalizedOrder(current.order()).forEach(id -> { if (!full.contains(id)) full.add(id); });
+      order = full;
+    }
+    String intro = edit.intro() == null || edit.intro().isBlank() ? current.intro() : edit.intro().strip();
+    return new Snapshot(intro, draft, visibility, order, current.imageSlots());
   }
 
   private Snapshot snapshotFromPayload(JsonNode p) {

@@ -92,6 +92,10 @@ public class McpGateway {
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
       Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
+      Map.entry("academy_homepage_generate", "홈페이지 처음부터 만들기(작업본)"),
+      Map.entry("academy_homepage_design", "홈페이지 색·글꼴·섹션·상담 버튼 고치기(작업본)"),
+      Map.entry("academy_homepage_undo", "홈페이지 방금 수정 되돌리기(작업본)"),
+      Map.entry("academy_homepage_photo", "홈페이지 사진 넣기 링크"),
       Map.entry(TESTPREP_OVERVIEW, "TESTPREP 현황(유형별 문항 수·최근 업데이트)"),
       Map.entry("f2r_ledger_summary", "장부 요약(손익·수집 상태)"),
       Map.entry("f2r_ledger_questions", "확인할 장부 거래"),
@@ -130,7 +134,8 @@ public class McpGateway {
 
   /** 내 학원 관리(academy:manage, 학원 원장 계정). LMS 공개·수강은 대화 확인 후, 홈페이지는 작업본만. */
   static final Set<String> ACADEMY_TOOLS = Set.of("academy_lms_overview", "academy_lms_enrollments", "academy_lms_change",
-      "academy_homepage_read", "academy_homepage_draft", "academy_homepage_publish");
+      "academy_homepage_read", "academy_homepage_draft", "academy_homepage_publish", "academy_homepage_generate",
+      "academy_homepage_design", "academy_homepage_undo", "academy_homepage_photo");
 
   /**
    * F2R AI Coordinator(coord:draft, 관리자). 출결은 초안(mark) → 사용자가 대화에서 동의하면 확인(confirm)으로 기록한다.
@@ -1024,6 +1029,53 @@ public class McpGateway {
             + " 같은 revision + confirm_token으로 다시 부르세요(토큰 30분). 다른 곳에서 공개본이 바뀌었으면 게시하지 않고 편집기로 안내합니다.",
         Map.of("revision", integer(0, Integer.MAX_VALUE), "confirm_token", string()),
         List.of("revision")));
+    Map<String, Object> texts = Map.of("type", "object", "additionalProperties", string(),
+        "description", "academy_homepage_read의 texts key → 새 문구");
+    Map<String, Object> colors = Map.of("type", "object", "additionalProperties", string(),
+        "description", "primary·secondary·accent·background·backgroundAlt·text·textLight·border·heroBackground·heroText → #RRGGBB (빈 문자열=프리셋 기본)");
+    Map<String, Object> sections = Map.of("type", "object", "description",
+        "show·hide·order: 섹션 id 또는 이름 배열(academy_homepage_read의 sections). 첫 화면(sec-hero)은 항상 맨 위, order는 그 다음부터 앞에 둘 섹션(빠진 섹션은 지금 순서대로 뒤에)",
+        "properties", Map.of("show", Map.of("type", "array", "items", string()),
+            "hide", Map.of("type", "array", "items", string()), "order", Map.of("type", "array", "items", string())));
+    Map<String, Object> cta = Map.of("type", "object", "description",
+        "상담 버튼: title·subtitle·phone·kakaoUrl(https)·phoneLabel·kakaoLabel, show(true=상담 섹션 켜기). 원장이 말한 전화·링크만 넣으세요",
+        "properties", Map.of("title", string(), "subtitle", string(), "phone", string(), "kakaoUrl", string(),
+            "phoneLabel", string(), "kakaoLabel", string(), "show", Map.of("type", "boolean")));
+    Map<String, Object> designProps = new LinkedHashMap<>();
+    designProps.put("revision", integer(0, Integer.MAX_VALUE));
+    designProps.put("request", string());
+    designProps.put("preset", string());
+    designProps.put("colors", colors);
+    designProps.put("headingFont", string());
+    designProps.put("bodyFont", string());
+    designProps.put("typography", string());
+    designProps.put("motion", string());
+    designProps.put("sections", sections);
+    designProps.put("cta", cta);
+    designProps.put("texts", texts);
+    designProps.put("intro", string());
+    out.add(writeTool("academy_homepage_generate",
+        "「우리 학원 홈페이지 만들어 줘」: 학원 정보(이름·과목)로 홈페이지 첫 작업본을 만듭니다(공개 홈페이지는 그대로)."
+            + " 먼저 academy_homepage_read로 revision을 받고, 원장 말·기억을 바탕으로 직접 쓴 intro·texts와 어울리는 preset·colors·글꼴·sections를"
+            + " 함께 넘기세요. 넘기지 않은 빈 문구는 학원 이름·과목만으로 채웁니다. 경력·합격 실적·수강료·전화번호는 원장이 말한 것만 쓰세요."
+            + " 기존 디자인(프리셋·색·글꼴)은 새로 정하고, 직전 작업본은 academy_homepage_undo로 되돌릴 수 있습니다."
+            + " preset: EXAM·ENGLISH·ARTS·STUDY·ONLINE·MINIMAL·DARK·WARM·PHOTO·DYNAMIC. 글꼴: PRETENDARD·SUIT·NOTO_SANS_KR·NOTO_SERIF_KR."
+            + " typography: MODERN·PREMIUM·CLEAN·FRIENDLY·ACADEMIC. motion: none·fade·slide."
+            + " 결과의 changes를 짧게 말하고 previewUrl(코디 앱은 옆 미리보기가 자동 새로고침)로 확인시킨 뒤, 게시는 원장이 지시할 때만 academy_homepage_publish.",
+        designProps, List.of("revision")));
+    out.add(writeTool("academy_homepage_design",
+        "홈페이지 작업본의 문구 밖을 말로 고칩니다: 디자인 preset·colors·headingFont·bodyFont·typography·motion, 섹션 추가(show)·삭제(hide)·순서(order),"
+            + " 상담 버튼(cta), 그리고 texts·intro도 함께. 공개 홈페이지는 그대로이고 한 번 호출이 되돌리기 한 단계입니다."
+            + " revision은 academy_homepage_read 값(충돌 시 다시 read). preset을 바꾸면 기존 색·글꼴 덮어쓰기는 지워지고 같은 호출의 colors가 그 위에 들어갑니다."
+            + " 사진 교체는 academy_homepage_photo, 취소는 academy_homepage_undo.",
+        designProps, List.of("revision")));
+    out.add(writeTool("academy_homepage_undo",
+        "「방금 거 취소」: 홈페이지 작업본의 직전 수정(코디·편집기 공통) 하나를 되돌립니다. 공개 홈페이지는 그대로. revision은 academy_homepage_read 또는 직전 결과 값.",
+        Map.of("revision", integer(0, Integer.MAX_VALUE)), List.of("revision")));
+    out.add(tool("academy_homepage_photo",
+        "홈페이지 사진 교체: slot(principal=원장 사진, textbook1~3=교재 표지, schedule=시간표 달력)에 원장이 직접 사진을 고르는 uploadUrl을 줍니다."
+            + " 코디가 사진을 만들거나 찾아 넣지 않습니다. 올린 사진은 작업본에만 들어가고 미리보기가 새로고침됩니다.",
+        Map.of("slot", string()), List.of("slot")));
   }
 
   private Map<String, Object> hitReportSummary(HitReports.Workspace workspace) {
@@ -1394,6 +1446,10 @@ public class McpGateway {
           case "academy_homepage_read" -> tools.withHomepageCard(p, tools.homepageRead(p, oauth.base()));
           case "academy_homepage_publish" ->
               tools.withHomepageCard(p, tools.homepagePublish(p, identity.grantId(), args, oauth.base()));
+          case "academy_homepage_generate" -> tools.withHomepageCard(p, tools.homepageGenerate(p, args, oauth.base()));
+          case "academy_homepage_design" -> tools.withHomepageCard(p, tools.homepageDesign(p, args, oauth.base()));
+          case "academy_homepage_undo" -> tools.withHomepageCard(p, tools.homepageUndo(p, args, oauth.base()));
+          case "academy_homepage_photo" -> tools.homepagePhoto(p, args, oauth.base());
           default -> tools.homepageDraft(p, args, oauth.base());
         };
       } catch (IllegalArgumentException | IllegalStateException

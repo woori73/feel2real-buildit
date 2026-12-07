@@ -156,4 +156,60 @@ class AcademyAssistantEditServiceTest {
     assertThat(applied.undo().draftBefore()).containsEntry("designPreset", "EXAM").containsEntry("colorPrimary", "#1b3a6b");
     assertThat(applied.draftPatch()).containsEntry("designPreset", "ARTS");
   }
+  @Test
+  @DisplayName("given 색이 있는 작업본 when 코디가 프리셋·새 주색·섹션을 바꾸면 then 옛 색은 지워지고 새 색·표시·순서가 들어간다")
+  void directTargetPresetClearsOldStyleThenApplies() {
+    // given
+    Snapshot current = new Snapshot("소개", Map.of("designPreset", "EXAM", "colorPrimary", "#1b3a6b", "colorAccent", "#ffcc00",
+        "ctaTitle", "상담"), Map.of("sec-videos", false), null);
+    var edit = new AcademyAssistantEditService.DirectEdit(null,
+        Map.of("designPreset", "WARM", "colorPrimary", "#2e7d32"), Map.of("sec-cta", true),
+        List.of("sec-hero", "sec-cta", "sec-intro"), false);
+    // when
+    Snapshot target = AcademyAssistantEditService.directTarget(current, edit);
+    // then
+    assertThat(target.draft()).containsEntry("designPreset", "WARM").containsEntry("colorPrimary", "#2e7d32")
+        .containsEntry("ctaTitle", "상담").doesNotContainKey("colorAccent");
+    assertThat(target.visibility()).containsEntry("sec-cta", true).containsEntry("sec-videos", false);
+    assertThat(target.order()).startsWith("sec-hero", "sec-cta", "sec-intro")
+        .containsAll(f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService.DEFAULT_SECTION_ORDER)
+        .doesNotHaveDuplicates();
+    // 빠진 섹션은 지금(기본) 순서 그대로 뒤에 온다
+    assertThat(target.order().indexOf("sec-principal")).isLessThan(target.order().indexOf("sec-teachers"));
+    assertThat(target.intro()).isEqualTo("소개");
+  }
+
+  @Test
+  @DisplayName("given 같은 프리셋·빈 값 when 코디가 바꾸면 then 색은 유지되고 빈 값 항목만 지워진다")
+  void directTargetSamePresetKeepsStyleAndBlankRemoves() {
+    // given
+    Snapshot current = new Snapshot("소개", Map.of("designPreset", "EXAM", "colorPrimary", "#1b3a6b", "ctaKakaoUrl", "https://x"),
+        null, null);
+    java.util.Map<String, String> draft = new java.util.HashMap<>();
+    draft.put("designPreset", "EXAM");
+    draft.put("ctaKakaoUrl", "");
+    // when
+    Snapshot target = AcademyAssistantEditService.directTarget(current,
+        new AcademyAssistantEditService.DirectEdit("  새 소개  ", draft, null, null, false));
+    // then
+    assertThat(target.draft()).containsEntry("colorPrimary", "#1b3a6b").doesNotContainKey("ctaKakaoUrl");
+    assertThat(target.intro()).isEqualTo("새 소개");
+  }
+
+  @Test
+  @DisplayName("given 디자인이 있는 작업본 when 처음부터 만들기(freshDesign)면 then 디자인 키를 비우고 새 값만 남기며 되돌리기 정보가 옛 값을 담는다")
+  void directTargetFreshDesign() {
+    // given
+    Snapshot current = new Snapshot("옛 소개", Map.of("designPreset", "EXAM", "colorPrimary", "#1b3a6b", "headingFont", "SUIT",
+        "introHeading", "옛 제목"), null, null);
+    var edit = new AcademyAssistantEditService.DirectEdit("새 소개",
+        Map.of("designPreset", "ENGLISH", "introHeading", "새 제목"), Map.of("sec-cta", true), null, true);
+    // when
+    Snapshot target = AcademyAssistantEditService.directTarget(current, edit);
+    AssistantPatchApplier.Applied applied = AssistantPatchApplier.diff(current, target);
+    // then
+    assertThat(target.draft()).containsOnlyKeys("designPreset", "introHeading").containsEntry("introHeading", "새 제목");
+    assertThat(applied.undo().draftBefore()).containsEntry("colorPrimary", "#1b3a6b").containsEntry("headingFont", "SUIT");
+    assertThat(applied.undo().introBefore()).isEqualTo("옛 소개");
+  }
 }

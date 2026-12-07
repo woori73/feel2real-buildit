@@ -306,6 +306,9 @@ TUTOR(쿠키 JWT, 본인 학원). 응답은 `Cache-Control: no-store`. **공개 
 | `POST /api/tutor/academy/working-copy/publish` | `{revision, force?}` 작업본을 공개본에 반영. 직전 공개 내용은 버전 기록(`academy_page_versions`)에 남음 |
 | `GET /api/tutor/academy/working-copy/preview` | 공개 API(`/api/academies/{slug}`)와 같은 모양의 작업본 미리보기. `X-Robots-Tag: noindex` |
 | `GET /tutor/academy/preview` (페이지) | 본인 작업본을 공개 페이지와 같은 렌더러로 표시. 방문 통계 미기록, 홈페이지가 없으면 `/builder`로 이동 |
+| `GET /api/tutor/academy/working-copy/revision` | 코디 미리보기 새로고침용 `{revision}`(작업본이 없으면 `null`, 작업본을 만들지 않음, `no-store`). 코디 화면이 3초마다 부른다 |
+| `POST /api/tutor/academy/working-copy/photo` | multipart `slot`(principal·textbook1~3·schedule)·`revision`·`image` → 사진을 검증·저장해 **작업본 이미지 예약**으로만 건다(공개 슬롯은 게시 전까지 그대로). 편집 비서와 같은 되돌리기 스택에 남는다. 응답 `{revision, message}`, `409 REVISION_CONFLICT`·`400`. 편집 비서 스위치와 무관 |
+| `GET /tutor/academy/photo?slot=` (페이지) | 코디가 준 사진 넣기 링크(`academy_homepage_photo`). 원장이 사진을 골라 위 `/photo`로 올린다. 홈페이지가 없으면 `/builder`로 이동, 모르는 slot은 원장 사진 |
 
 오류: `409 REVISION_CONFLICT`(작업본이 그 사이 바뀜), `409 LIVE_CHANGED`(작업본 생성 후 공개 내용이 따로 바뀜 — `force:true`로 덮어쓰기 가능), `400`(검증 실패). `homepage.renderMode`는 작업본 요청으로 바꿀 수 없다.
 
@@ -5851,7 +5854,15 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 - `academy_lms_enrollments {lessonId}` → 수강 중(`enrollmentId, studentId, displayName, status`)·수강 가능 학생(`studentId, displayName, gradeLabel`)
 - `academy_lms_change {action, contentId?|lessonId?, studentId?, enrollmentId?, confirm_token?}` (쓰기) — `PUBLISH`·`UNPUBLISH`(contentId) / `GRANT`(lessonId, studentId) / `REVOKE`(lessonId, enrollmentId). **`confirm_token` 없이 부르면 실행하지 않고** `{status:"needs_confirmation", summary, confirm_token}`. 같은 값 + 토큰으로 다시 불러야 실행. 토큰 = HMAC(연결 id·사용자·action·대상, 만료, 서버 시작 때 만든 임의 키), 30분. 대상·연결이 다르거나 만료되면 거절. 되돌리기는 반대 action(UNPUBLISH↔PUBLISH, REVOKE↔GRANT)을 같은 방식으로. 콘텐츠 올리기·수정·삭제는 없음(LMS 화면).
 - `academy_homepage_read` → 작업본 `{revision, intro, texts[{key, label, value}], dirty, previewUrl:/tutor/academy/preview, editorUrl:/tutor/academy}`. texts는 말로 바꿀 수 있는 문구 24개(상단 학원 이름·첫 화면 강조 문구·소개·교육 철학·커리큘럼·원장 소개·추천 수업·상담 안내 문구). 색·레이아웃·영상·JSON 설정은 제외.
-- `academy_homepage_draft {revision, intro?, texts?{key: 값}}` (쓰기) → 기존 `AcademyWorkingCopyService.save`로 **작업본에만** 저장(builderDraft 부분 변경, 공개본 불변, revision 충돌 시 오류). 공개 게시(`/publish`)는 MCP에 없다 — 원장이 편집기에서 직접 게시.
+- `academy_homepage_draft {revision, intro?, texts?{key: 값}, request?}` (쓰기) → **작업본에만** 저장(builderDraft 부분 변경, 공개본 불변, revision 충돌 시 오류). 2026-12-07부터 편집 비서의 바로 적용(`AcademyAssistantEditService.applyDirect`)을 거쳐 되돌리기 스택에 남는다(`academy_homepage_undo`로 취소).
+- **코디로 홈페이지 만들고 고치기 (2026-12-07, 시연 12번)** — 모두 academy:manage·작업본 전용, 공개는 `academy_homepage_publish`(confirm_token)만.
+  - `academy_homepage_read` 응답에 `design{preset, colors{primary·secondary·accent·background·backgroundAlt·text·textLight·border·heroBackground·heroText}, headingFont, bodyFont, typography, motion}`, `sections[{id, label, shown}]`(저장 순서, 히어로 제외), `cta{title, subtitle, phone, kakaoUrl, phoneLabel, kakaoLabel}`, `undoDepth`를 더한다.
+  - `academy_homepage_generate {revision, request?, preset?, colors?, headingFont?, bodyFont?, typography?, motion?, sections?, cta?, texts?, intro?}` (쓰기) → 학원 정보로 첫 작업본. 문구·디자인은 호출한 Claude가 넘기고, 넘기지 않은 **빈** 문구만 학원 이름·과목으로 채운다(경력·실적·숫자 생성 없음, 원장이 쓴 문구는 넘긴 항목만 바꿈). 기존 디자인 키(프리셋·색·글꼴·레이아웃)는 비우고 새로 정하며 `preset` 기본값은 과목에 영어가 있으면 ENGLISH, 아니면 EXAM, 상담 섹션(`sec-cta`)을 켠다. 소개가 비어 있으면 「{학원명} — {과목} 수업을 하는 학원입니다.」 편집기 대화에 RESTART 표시를 남긴다.
+  - `academy_homepage_design {revision, request?, preset?, colors?, headingFont?, bodyFont?, typography?, motion?, sections?{show[], hide[], order[]}, cta?{…, show}, texts?, intro?}` (쓰기) → 문구 밖 수정을 한 번의 되돌리기 단계로. 섹션은 id 또는 이름(`academy_homepage_read`의 sections), `order`는 히어로 다음에 그 순서대로 두고 빠진 섹션은 지금 순서대로 뒤에. preset을 바꾸면 기존 색·글꼴 덮어쓰기를 지운 뒤 같은 호출의 값이 들어간다. 값 검증은 작업본 저장 규칙 그대로(색 `#RGB/#RRGGBB`, 등록 글꼴·프리셋·섹션, 카카오 https). 빈 문자열은 그 항목 삭제(프리셋 기본으로).
+  - `academy_homepage_undo {revision}` (쓰기) → 편집기와 같은 되돌리기 스택에서 직전 수정 하나를 취소. 되돌릴 것이 없거나 작업본이 다른 곳에서 바뀌었으면 그 이유로 오류.
+  - `academy_homepage_photo {slot}` (읽기) → `{slot, label, uploadUrl:/tutor/academy/photo?slot=, previewUrl}`. 코디는 사진을 만들거나 찾지 않고 원장이 고른 사진만 넣는다.
+  - 수정 결과는 read 응답 + `changes[{label, before, after}]`·`undoDepth`·`message`. 코디 카드(`ui://f2r-codi/homepage`)를 generate·design·undo에도 붙인다.
+  - **코디 화면 미리보기**: `/codi`가 `codi_homepage_preview.js`(엔진과 분리된 컴포넌트)로 `GET /working-copy/revision`을 3초마다 보고, 바뀌면 `/tutor/academy/preview`를 휴대폰은 대화 위(42dvh), 900px 이상은 대화 옆(최대 760px)에 열어 새로고침한다. 「홈페이지」 버튼으로 열고 닫는다. 코디 앱·Claude 앱·편집기 어디서 고쳐도 같은 작업본이 반영된다.
 
 고2 기출 5부는 `/naesintest/pre-high?part=5`에서 회차를 선택한다. 1부 경로에 `part5`를 붙이며 기존 응시 상태 및 문항 PDF 계약을 사용한다. 응시 API의 `start`·`restart` 응답에는 현재 시험의 독해 WebP 이미지(Base64 `{question, passage}` 배열)도 담긴다. 이후 답안 요청에는 이미지를 반복 전송하지 않는다. 관리자는 `POST /api/admin/pre-high-english/part5`로 고2 기출 21~24번·29~42번의 독해 6문항과 어휘 15문항으로 구성한 36회 자료를 등록한다.
 

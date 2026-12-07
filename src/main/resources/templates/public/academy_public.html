@@ -22,7 +22,7 @@
   <main class="page">
     <!-- 서브도메인 root forward 시 slug를 주입한다(브라우저 URL=/ 라 JS가 path로 slug를 못 뽑음).
          경로형(/academies/{slug}) 진입 땐 model에 slug가 없어 속성이 생략되고 JS는 pathname으로 fallback. -->
-    <section id="publicView" th:attr="data-slug=${slug},data-preview=${previewMode},data-preview-api=${previewApi}"></section>
+    <section id="publicView" th:attr="data-slug=${slug},data-preview=${previewMode},data-preview-api=${previewApi},data-no-assistant-welcome=${previewMode != null ? 'true' : null}"></section>
     <p id="errorMsg" class="error"></p>
   </main>
   <!-- 수업 신청 — 대화 연결 모달 -->

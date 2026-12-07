@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>홈페이지 사진 넣기 · F2R 코디</title>
+  <link rel="stylesheet" href="/css/codi_homepage_preview.css?v=1">
+</head>
+<body class="hp-photo-page">
+  <main class="hp-photo" th:attr="data-slot=${slot}">
+    <h1>홈페이지 사진 넣기</h1>
+    <p class="hp-photo-lead">고른 사진은 <b>작업본</b>에만 들어가요. 공개 홈페이지는 원장님이 게시하기 전까지 그대로예요.</p>
+    <label class="hp-photo-field">사진 자리
+      <select id="hpPhotoSlot">
+        <option th:each="e : ${slots}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key == slot}">원장 사진</option>
+      </select>
+    </label>
+    <label class="hp-photo-pick">사진 고르기
+      <input id="hpPhotoFile" type="file" accept="image/jpeg,image/png,image/webp">
+    </label>
+    <p id="hpPhotoStatus" role="status" aria-live="polite"></p>
+    <p class="hp-photo-links">
+      <a href="/tutor/academy/preview" target="_blank" rel="noopener">미리보기 열기</a>
+      <a href="/codi">코디로 돌아가기</a>
+    </p>
+  </main>
+  <script>
+  (function () {
+    var input = document.getElementById('hpPhotoFile');
+    var slot = document.getElementById('hpPhotoSlot');
+    var status = document.getElementById('hpPhotoStatus');
+    input.addEventListener('change', async function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      status.textContent = '올리는 중…';
+      try {
+        var wc = await fetch('/api/tutor/academy/working-copy', { credentials: 'same-origin' });
+        if (!wc.ok) throw new Error('작업본을 열 수 없어요.');
+        var revision = (await wc.json()).revision;
+        var form = new FormData();
+        form.append('slot', slot.value);
+        form.append('revision', revision);
+        form.append('image', file);
+        var res = await fetch('/api/tutor/academy/working-copy/photo', { method: 'POST', body: form, credentials: 'same-origin' });
+        var body = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(body.message || '사진을 넣지 못했어요.');
+        status.textContent = body.message || '사진을 넣었어요.';
+        input.value = '';
+      } catch (e) {
+        status.textContent = e.message + ' 작업본은 그대로예요.';
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
