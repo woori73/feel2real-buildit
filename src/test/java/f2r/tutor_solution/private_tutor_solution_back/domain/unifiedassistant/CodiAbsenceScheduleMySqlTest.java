@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
@@ -27,7 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @Transactional
-@TestPropertySource(properties = {"app.jwt.secret=12345678901234567890123456789012","app.jwt.expiration-seconds=86400"})
+@EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost):[0-9]+/codi_agent_[^?]+.*")
+@TestPropertySource(properties = {
+    "app.jwt.secret=12345678901234567890123456789012",
+    "app.jwt.expiration-seconds=86400",
+    "spring.datasource.url=${CODI_AGENT_TEST_URL}",
+    "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}",
+    "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
+    "spring.flyway.locations=classpath:db/migration"
+})
 class CodiAbsenceScheduleMySqlTest {
   @Autowired EasyBusinessRepository businesses;
   @Autowired EasyStudentRepository students;
