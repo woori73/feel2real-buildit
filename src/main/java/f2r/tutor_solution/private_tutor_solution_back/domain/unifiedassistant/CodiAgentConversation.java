@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
 class CodiAgentConversation {
+  private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
@@ -99,6 +100,7 @@ class CodiAgentConversation {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
         .map(d -> new Card(d.id(), switch (d.tool()) {
+          case CodiMemories.TOOL -> "PERSON_MEMORY";
           case CodiDemoTools.EXAM -> "DEMO_EXAM";
           case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
           case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
@@ -153,7 +155,7 @@ class CodiAgentConversation {
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = McpRedaction.text(input.strip());
+    input = McpRedaction.text(CodiMemories.maskAccountInput(input.strip()));
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
     var claim =
@@ -227,13 +229,17 @@ class CodiAgentConversation {
     }
     try (var active = turn) {
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
-      var reply = photos == null
+      var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
+      var reply = privateEntry != null
+          ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
+          : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
+      var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null)
         reply =
             messages.answer(
                 modelHistory(history),
-                question,
+                recall.prompt(),
                 photos,
                 active, preview);
       var answer = reply;
@@ -251,7 +257,7 @@ class CodiAgentConversation {
                 room,
                 body.requestId(),
                 question,
-                McpRedaction.text(answer.text()),
+                recall.forTranscript(answer.text()),
                 answer.model(),
                 decisions);
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
@@ -368,6 +374,8 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiMemories.TOOL.equals(d.tool())) {
+                result = "기억 카드에 저장했어요.";
               } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
                 result = "학원 PC에 부가세 입력 연습을 맡겼습니다.\n[작업 화면 보기](/codi/work-screen/" + response.get("jobId").asText() + ")";
               } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {

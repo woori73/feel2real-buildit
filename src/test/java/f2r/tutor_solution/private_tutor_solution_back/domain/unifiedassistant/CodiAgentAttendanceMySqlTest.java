@@ -52,6 +52,66 @@ class CodiAgentAttendanceMySqlTest {
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition demo;
   @Autowired tools.jackson.databind.ObjectMapper json;
 
+  @Autowired CodiMemories memories;
+
+  @Test
+  void givenFakeOwner_whenApprovingRememberingAndChangingConsent_thenFreshChatAnd390pxScreenUseOnlyAllowedCards() throws Exception {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "memo" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 별빛학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    String room=UUID.randomUUID().toString(), grant=UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','coord:draft',NOW()+INTERVAL 1 DAY)",
+        grant,u.userId(),owner.credentialStamp());
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)",room,u.userId(),academy,grant);
+    var args=json.createObjectNode().put("category","STUDENT").put("subject","시연별 어머님").put("note","전화 상담을 선호해요.");
+    try(var active=bridge.open(owner,academy,grant)) {
+      assertThat(bridge.call(active,CodiMemories.TOOL,args).toString()).contains("AWAITING_OWNER_BUTTON");
+      assertThat(memories.settings(owner).cards()).isEmpty();
+      var approval=active.decisions().getFirst();
+      bridge.approve(owner,academy,grant,approval);
+      bridge.approve(owner,academy,grant,approval);
+    }
+    assertThat(memories.settings(owner).cards()).hasSize(1);
+    var other=new AuthenticatedPrincipal(461L,"other-demo","ADMIN");
+    UUID card=UUID.fromString(memories.settings(owner).cards().getFirst().id());
+    assertThatThrownBy(()->memories.reveal(other,card)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    assertThat(memories.settings(other).cards()).isEmpty();
+    // A fresh conversation has no messages, so this fact can come only from the approved memory.
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any())).thenAnswer(call -> {
+      assertThat((List<?>)call.getArgument(0)).isEmpty();
+      assertThat((String)call.getArgument(1)).contains("전화 상담을 선호해요.");
+      return new CodiMessages.Reply("시연별 어머님께는 전화 상담을 제안하세요.","mock");
+    });
+    var answer=pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,"시연별 어머님 상담 준비해 줘",null),null);
+    assertThat(answer.message()).contains("전화 상담");
+    var capture=new ProcessBuilder("node","e2e/unified-assistant/codi-memory-live.cjs");
+    capture.environment().put("CODI_TEST_SESSION",tokens.issue(owner.userId(),login,owner.role(),owner.credentialStamp()));
+    var process=capture.redirectErrorStream(true).start();
+    if (!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+    assertThat(process.exitValue()).as(new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
+    var contact=CodiMemories.Category.CONTACT;
+    assertThat(memories.export(owner,contact)).hasSize(1);
+    assertThat(memories.settings(owner).cards().stream().filter(c->c.category()==contact).findFirst().orElseThrow().note())
+        .isEqualTo("•••• 0046");
+    String phone="01000000046";
+    assertThat(memories.context(owner,"시연별 어머님 연락처 알려 줘",false).prompt()).contains(phone);
+    assertThat(memories.context(owner,"다른 분 연락처 알려 줘",false).prompt()).doesNotContain(phone);
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_memory_choices WHERE owner_id=? AND category='CONTACT' AND enabled AND notice_version=?",
+        Integer.class,u.userId(),CodiMemories.VERSION)).isOne();
+    memories.configure(owner,contact,false,false,null);
+    assertThat(memories.context(owner,"시연별 어머님 연락처 알려 줘",true).prompt()).doesNotContain(phone);
+    assertThat(memories.export(owner,contact)).hasSize(1);
+    memories.erase(owner,contact,null);
+    assertThat(memories.export(owner,contact)).isEmpty();
+    memories.configure(owner,CodiMemories.Category.STUDENT,false,true,null);
+    assertThat(memories.settings(owner).cards()).isEmpty();
+  }
+
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService pc;
 
