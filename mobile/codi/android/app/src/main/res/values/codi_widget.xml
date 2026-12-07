@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="codi_widget_title">코디 · 오늘 할 일</string>
+    <string name="codi_widget_loading">오늘 할 일을 불러오는 중…</string>
+    <string name="codi_widget_face">코디 얼굴. 누르면 음성 대화</string>
+    <string name="codi_widget_description">누르면 코디와 바로 음성 대화</string>
+
+    <style name="CodiWidgetLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#24372C</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>
