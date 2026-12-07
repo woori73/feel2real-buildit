@@ -16,6 +16,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (project.hasProperty('testVoiceProbe')) testBuildType 'voiceProbe'
     buildTypes {
         voiceProbe {
             initWith debug

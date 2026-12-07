@@ -3,8 +3,8 @@ on:
   pull_request:
     paths:
       - 'mobile/codi/patches/**'
-      - 'mobile/codi/scripts/smoke-voice-probe.sh'
       - 'mobile/codi/android/app/src/voiceProbe/**'
+      - 'mobile/codi/android/app/src/androidTestVoiceProbe/**'
       - 'mobile/codi/android/app/build.gradle'
       - 'src/main/resources/static/js/codi_voice_input.js'
       - 'mobile/codi/capacitor.config.js'
@@ -56,4 +56,6 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: bash mobile/codi/scripts/smoke-voice-probe.sh && cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest
+          script: |
+            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest
+            cd mobile/codi/android && ./gradlew -PtestVoiceProbe -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.VoiceProbeLaunchTest :app:connectedVoiceProbeAndroidTest
