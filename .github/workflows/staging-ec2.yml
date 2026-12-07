@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check]
+        options: [investigate, setup, acceptance, lecture, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups]
 permissions:
   contents: read
   id-token: write
@@ -118,7 +118,7 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$group" --query "TargetHealthDescriptions[?Target.Id=='i-0414de33d2803c723' || Target.Id=='10.0.1.39'].[Target.Port,TargetHealth.State,TargetHealth.Reason]" --output text
           done
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -217,6 +217,9 @@ jobs:
           MAKE
           if [ "$MODE" = check-alb-health ]; then
             jq -Rs '{commands:[("python3 - <<\"HEALTH_OBSERVER\"\n" + . + "\nHEALTH_OBSERVER")]}' ops/codi-staging/verify-alb-health.py > "$RUNNER_TEMP/acceptance.json"
+          fi
+          if [ "$MODE" = share-backups ]; then
+            jq -Rs '{commands:[("ionice -c3 nice -n 19 python3 - <<\"SHARE_BACKUPS\"\n" + . + "\nSHARE_BACKUPS")]}' ops/codi-staging/share-identical-backups.py > "$RUNNER_TEMP/acceptance.json"
           fi
           if [ "$MODE" = disk-check ]; then
             jq -n '{commands:["df -BM /opt/f2r-codi-staging; du -m /opt/f2r-codi-staging/app.jar; ls /opt/f2r-codi-staging/app.jar.before-agent.* | wc -l;  systemctl is-active codi-staging.service; curl -fsS --max-time 5 127.0.0.1:8083/actuator/health | grep -o UP | head -1"]}' > "$RUNNER_TEMP/acceptance.json"
