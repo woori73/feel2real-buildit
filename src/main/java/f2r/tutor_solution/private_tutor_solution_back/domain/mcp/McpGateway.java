@@ -178,8 +178,9 @@ public class McpGateway {
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
-    return identity.scopes().contains(McpOAuth.COORD_DRAFT)
-        && (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
+    if (!identity.scopes().contains(McpOAuth.COORD_DRAFT)) return false;
+    if ("f2r_gov_support_list".equals(tool)) return oauth.pilotAllowed(p);
+    return (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
                 && (!tool.startsWith("f2r_lecture_") || oauth.pilotAllowed(p))
             || ONBOARDING_COORD_TOOLS.contains(tool)
                 && CoordinatorMcpPolicy.allowsOnboarding(p));
@@ -188,7 +189,7 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
 
-  /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자만). */
+  /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자·허용 목록 시범 원장). */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService> govSupport;
 
