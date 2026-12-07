@@ -98,7 +98,12 @@ class CodiAgentConversation {
   private List<Card> cards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), CodiDemoTools.EXAM.equals(d.tool()) ? "DEMO_EXAM" : CodiDemoTools.PAYMENT.equals(d.tool()) ? "DEMO_PAYMENT" : "MCP", d.summary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), switch (d.tool()) {
+          case CodiDemoTools.EXAM -> "DEMO_EXAM";
+          case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
+          case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+          default -> "MCP";
+        }, d.summary(), List.of(), "review_required", false))
         .toList();
   }
 
@@ -363,6 +368,8 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
+                result = "학원 PC에 부가세 입력 연습을 맡겼습니다. 작업 번호 " + response.get("jobId").asText();
               } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {
                 result = response.get("scheduleMessage").asText();
               } else if (CodiDemoTools.EXAM.equals(d.tool())) {

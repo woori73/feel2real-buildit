@@ -32,10 +32,19 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
   @org.springframework.data.jpa.repository.Query(value = """
       SELECT * FROM coord_jobs
       WHERE kind='PC_TASK' AND status IN ('queued', 'running')
+        AND source <> 'HOMETAX_DEMO'
         AND (user_id=:workerId OR JSON_EXTRACT(plan_json, '$.academyId') > 0)
       ORDER BY created_at, job_id LIMIT 50
       """, nativeQuery = true)
   List<CoordJob> findCloudQueue(@org.springframework.data.repository.query.Param("workerId") Long workerId);
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT * FROM coord_jobs WHERE kind='PC_TASK' AND source='HOMETAX_DEMO'
+        AND status IN ('queued', 'running') AND JSON_EXTRACT(plan_json, '$.academyId')=:academy
+        AND expires_at>:now ORDER BY created_at, job_id LIMIT 50
+      """, nativeQuery=true)
+  List<CoordJob> findHometaxQueue(@org.springframework.data.repository.query.Param("academy") long academy,
+      @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
 
   /** 제작 현황판: 최근에 맡긴 것부터 100건. */
   List<CoordJob> findTop100ByUserIdAndKindOrderByCreatedAtDesc(Long userId, String kind);

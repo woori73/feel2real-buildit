@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CodiDemoTools {
   public static final String EXAM = "f2r_demo_exam_prepare";
+  public static final String HOMETAX = "f2r_demo_hometax_prepare";
   public static final String PAYMENT = "f2r_demo_payment_prepare";
   private final FactoryExamPublisher exams;
   private final CodiDemoTuition tuition;
@@ -20,10 +21,14 @@ public class CodiDemoTools {
 
   boolean allowed(String name, long academy, McpOAuth.Identity owner) {
     return owner.scopes().contains(McpOAuth.COORD_DRAFT) && tuition.available(academy)
-        && (EXAM.equals(name) || PAYMENT.equals(name) && tuition.fakeCheckout());
+        && (EXAM.equals(name) || HOMETAX.equals(name) || PAYMENT.equals(name) && tuition.fakeCheckout());
   }
 
   Map<String,Object> definition(String name) {
+    if (HOMETAX.equals(name)) return Map.of("name", name, "description",
+        "부가세 신고 준비를 요청하면 가명 장부로 홈택스 입력을 연습할 학원 PC 작업 승인 카드를 제안합니다. 신고서를 제출하지 않습니다.",
+        "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", false));
     var question = Map.of("type","object","properties",Map.of("prompt",TEXT,"bodyText",TEXT,
         "choices",Map.of("type","array","minItems",5,"maxItems",5,"items",TEXT),
         "answerKey", Map.of("type","string","enum",List.of("A","B","C","D","E")),
@@ -40,7 +45,8 @@ public class CodiDemoTools {
 
   String preview(String name, JsonNode args) {
     if (EXAM.equals(name)) return exams.previewDemoFive(args);
-    if (!args.isObject() || !args.isEmpty()) throw new IllegalArgumentException("예시 청구만 사용할 수 있습니다.");
+    if (!args.isObject() || !args.isEmpty()) throw new IllegalArgumentException("시연 자료만 사용할 수 있습니다.");
+    if (HOMETAX.equals(name)) return "가명 학원 부가세 입력 연습 · 학원 PC에 맡기기";
     return "시연별 (가명) · 예시 수강료 1,200원 · 카톡 공유용 시험 결제 안내";
   }
 
@@ -49,6 +55,7 @@ public class CodiDemoTools {
       exams.publishDemoFive(args);
       return "/naesintest/school/codi-demo";
     }
-    return "/easy/billing/demo/" + tuition.prepare(academy);
+    if (PAYMENT.equals(name)) return "/easy/billing/demo/" + tuition.prepare(academy);
+    throw new IllegalArgumentException("지원하지 않는 시연 작업입니다.");
   }
 }

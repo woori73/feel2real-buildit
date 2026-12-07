@@ -39,6 +39,28 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenHometaxRequest_whenModelProposes_thenOnlyOwnersApprovalQueuesWork() throws Exception {
+    var jobs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs.class);
+    var demo = mock(CodiDemoTools.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "hometax", jobs);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "demo", demo);
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(demo.allowed(eq(CodiDemoTools.HOMETAX), eq(12L), any())).thenReturn(true);
+    var args = json.createObjectNode();
+    when(demo.preview(CodiDemoTools.HOMETAX, args)).thenReturn("학원 PC에 맡기기");
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      bridge.call(turn, CodiDemoTools.HOMETAX, args);
+      assertThat(turn.decisions()).hasSize(1);
+      verifyNoInteractions(jobs);
+      var decision = turn.decisions().getFirst();
+      bridge.approve(owner, 12, "grant", decision);
+      verify(jobs).queue(owner.forCodiAcademy(12L), 12, decision.id());
+    }
+  }
+
+  @Test
   void givenGrantedTools_whenModelRequestsRecord_thenOnlyHumanCanExecuteAndBearerExpiresAtEnd()
       throws Exception {
     var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
