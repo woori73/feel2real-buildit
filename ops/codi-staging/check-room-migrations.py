@@ -40,6 +40,22 @@ with zipfile.ZipFile(pilot) as archive, tempfile.TemporaryDirectory(dir='/run') 
     print('staging.jdbc transport=TCP host='+endpoint[1]+' port='+endpoint[2]+' db='+schema+' user='+user)
     print('runtime.env matches running app: host=%s port=%s password=%s' % (os.getenv('CODI_DB_HOST')==endpoint[1],
           os.getenv('CODI_DB_PORT','3306')==endpoint[2],os.getenv('CODI_DB_PASSWORD')==password),flush=True)
+    print('DB credential sources '+('match' if password == os.getenv('CODI_DB_PASSWORD') else 'differ'), flush=True)
+    # Require encryption and pass exactly the JVM credential. No credential in argv or output.
+    import shutil
+    client=shutil.which('mysql')
+    if client:
+        help_text=subprocess.run([client,'--no-defaults','--help'],capture_output=True,text=True).stdout
+        tls='--ssl-mode=REQUIRED' if '--ssl-mode' in help_text else '--ssl'
+        env_cli={'MYSQL_PWD':password,'HOME':'/nonexistent','PATH':'/usr/bin:/bin'}
+        user_check=subprocess.run([client,'--no-defaults',tls,'--protocol=TCP','--connect-timeout=5',
+             '-h',endpoint[1],'-P',endpoint[2],'-u',user,'-D',schema,'-Nse','SELECT CURRENT_USER()'],
+             env=env_cli,capture_output=True,text=True)
+        if user_check.returncode==0:
+            print('Same-credential TLS CLI grant='+user_check.stdout.strip())
+        else:
+            err=re.search(r'ERROR (\d+)',user_check.stderr)
+            print('Same-credential TLS CLI error='+ (err[1] if err else 'client_failed'))
     try:
         with urllib.request.urlopen('http://127.0.0.1:8083/actuator/flyway', timeout=4) as response:
             if response.headers.get_content_type()=='application/json' or 'json' in response.headers.get('Content-Type',''):
