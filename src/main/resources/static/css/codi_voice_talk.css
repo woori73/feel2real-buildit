@@ -1,5 +1,6 @@
 /* 코디 목소리: 소리로 듣기 · 음성 대화 · 전화 비서 통화 요약 카드 */
-.codi-listen { margin-top: .3em; padding: 4px 10px; border: 1px solid var(--line, #d6ded4); border-radius: 14px;
+.codi-listen-row { margin: -.2em 0 .4em; }
+.codi-listen { min-height: 44px; padding: 4px 12px; border: 1px solid var(--line, #d6ded4); border-radius: 14px;
   background: white; color: var(--leaf, #315c48); font-size: .8125rem; }
 .codi-talk svg { fill: currentColor; stroke: none; }
 .codi-talk[aria-pressed=true] { background: #c0392b; color: white; animation: codi-talk-pulse 1.4s ease-in-out infinite; }
@@ -11,5 +12,5 @@
   border: 1px solid var(--line, #d6ded4); border-left: 4px solid var(--leaf, #315c48); border-radius: 12px; background: white; }
 .codi-call-card time { color: var(--muted, #55675b); font-size: .8125rem; }
 .codi-call-card p { grid-column: 1 / -1; margin: 0; font-size: .875rem; overflow-wrap: anywhere; }
-.codi-voice-pick { margin-top: .2em; padding: 2px 10px; border: 1px solid var(--line, #d6ded4); border-radius: 12px;
+.codi-voice-pick { min-height: 44px; margin-top: .2em; padding: 2px 12px; border: 1px solid var(--line, #d6ded4); border-radius: 12px;
   background: white; color: var(--muted, #55675b); font-size: .8125rem; }
