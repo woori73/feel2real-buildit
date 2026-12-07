@@ -328,6 +328,42 @@
       if (pending === controller) { pending = null; controls(); }
     }
   }
+  async function greet(epoch) {
+    const owner = principal;
+    const previousLast = log.lastElementChild;
+    try {
+      const response = await fetch('/api/dashboard/codi-agent/greeting', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) return;
+      const greeting = await response.json();
+      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length) return;
+      const row = document.createElement('article');
+      row.className = 'codi-answer codi-first-message';
+      row.setAttribute('aria-label', '코디의 오늘 안내');
+      for (const line of greeting.lines) {
+        const text = document.createElement('p');
+        text.textContent = line;
+        row.append(text);
+      }
+      for (const suggestion of greeting.suggestions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = suggestion;
+        button.addEventListener('click', () => {
+          if (!input.value.trim() && !attachments.length) void send(suggestion, null);
+          else input.focus();
+        });
+        row.append(button);
+      }
+      // Keep a message typed during the read below the opening greeting.
+      const next = previousLast ? previousLast.nextSibling : log.firstChild;
+      log.insertBefore(row, next);
+      controls();
+      if (!next) log.scrollTop = log.scrollHeight;
+    } catch (_) {
+      // Conversation remains available when the optional read fails.
+    }
+  }
+
   async function restoreSession() {
     const epoch = ++sessionEpoch;
     restoring = true; controls();
@@ -350,6 +386,7 @@
         }
       }
       if (conversationId) pose('result');
+      void greet(epoch);
     } catch (_) {
       if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
     } finally {

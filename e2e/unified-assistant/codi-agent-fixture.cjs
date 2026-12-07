@@ -25,6 +25,8 @@ async function open(page, options = {}) {
       const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
       return route.fulfill({ contentType:'text/html', body });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/greeting' && options.greeting)
+      return route.fulfill({ json: options.greeting });
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
         cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];

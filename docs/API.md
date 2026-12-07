@@ -6095,3 +6095,6 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 같은 대화 POST에 `?stream`을 지정하면 `application/x-ndjson`으로 가린 본문 조각 `{"text":"…"}`과 마지막 `{"answer":{…}}`를 순서대로 보낸다. 승인 카드는 마지막 응답에만 있다. 스트림 시작 후 실패하면 `{"error":"…"}`로 끝난다. 일반 JSON 호출은 기존 응답을 유지한다. 모델 호출이 끝난 응답의 `usage`에는 공급자가 집계한 비캐시 입력(input), 출력(output), 캐시 읽기(cacheRead)·쓰기(cacheWrite) 토큰을 합산한다. 규칙 응답과 복원에는 집계가 없다.
 
 시험용 내신 Wiki가 없는 동안 5번 합격 시험은 학교 공지 웹 조사와 인강 요청 승인 카드로 판정한다. 운영 Wiki에 연결하지 않는다. 에이전트의 기존 DB 원문을 유지하며 모델에는 앞선 대화 요약과 최근 대화를 보낸다. 상위 모델 호출 오류는 원문·키 없이 provider_http_NNN·provider_connection·incomplete_response로 구분한다.
+
+### 코디 첫 인사
+`GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
