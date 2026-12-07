@@ -67,6 +67,8 @@ public class McpController {
         return ResponseEntity.badRequest().body(Map.of("error", "invalid_notification"));
       }
       Object result;
+      if (turn != null && Set.of("initialize", "tools/list", "tools/call").contains(method))
+        PilotMcpObservation.LOG.info("PILOT_MCP_RPC {}", method);
       switch (method) {
         case "initialize":
           String requested = request.path("params").path("protocolVersion").asText("2025-06-18");

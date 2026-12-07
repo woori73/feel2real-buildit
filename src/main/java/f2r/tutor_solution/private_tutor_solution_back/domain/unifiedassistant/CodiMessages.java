@@ -123,6 +123,7 @@ class CodiMessages implements AutoCloseable {
     } catch (ModelFailure failure) {
       if (turn == null || !"provider_http_400_mcp_connection".equals(failure.code)) throw failure;
       // Expire the first request's bearer before retrying. The second request cannot call academy tools.
+      LOG.info("PILOT_MCP_FALLBACK");
       turn.close();
       var reply = withinContext(history, question, photos, null, true, preview);
       return new Reply(withOutageNotice(reply.text()), reply.model(), reply.usage());

@@ -96,6 +96,7 @@ public class CodiAgentMcp {
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
     var def = definition(i, name);
+    PilotMcpObservation.LOG.info("PILOT_MCP_TOOL {}", def.get("name"));
     var annotations = def.get("annotations");
     boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
     boolean draft =
@@ -164,7 +165,8 @@ public class CodiAgentMcp {
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
-    definition(i, decision.tool());
+    var approved = definition(i, decision.tool());
+    PilotMcpObservation.LOG.info("PILOT_MCP_APPROVE {}", approved.get("name"));
     Object result = gateway.execute(i, decision.tool(), decision.arguments());
     return result == null ? Map.of() : gateway.redact(json.valueToTree(result));
   }
