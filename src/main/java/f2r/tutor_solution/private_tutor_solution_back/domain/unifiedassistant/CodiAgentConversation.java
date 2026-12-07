@@ -4,6 +4,8 @@ import static f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassis
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.*;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.AttendanceRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
@@ -20,6 +22,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
 class CodiAgentConversation {
+  private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
+  private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
@@ -184,8 +188,9 @@ class CodiAgentConversation {
       }
     }
     try (var active = turn) {
-      var reply =
-          photos == null && active != null ? attendance(active, question, body.requestId()) : null;
+      var decisions = new ArrayList<CodiAgentMcp.Decision>();
+      var reply = photos == null
+          ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
       if (reply == null)
         reply =
             messages.answer(
@@ -196,7 +201,7 @@ class CodiAgentConversation {
                 photos,
                 active);
       var answer = reply;
-      var decisions = active == null ? List.<CodiAgentMcp.Decision>of() : active.decisions();
+      if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
           status -> {
             String current =
@@ -217,7 +222,8 @@ class CodiAgentConversation {
     }
   }
 
-  private CodiMessages.Reply attendance(CodiAgentMcp.Turn turn, String question, UUID request) {
+  private CodiMessages.Reply attendance(AuthenticatedPrincipal owner, CodiAgentMcp.Turn turn,
+      String question, UUID request, List<CodiAgentMcp.Decision> decisions) {
     var at =
         AssistantCommandParser.attendanceClock(
             question,
@@ -227,32 +233,20 @@ class CodiAgentConversation {
     try {
       var found =
           json.valueToTree(
-              mcp.call(turn, "f2r_student_search", json.valueToTree(Map.of("query", cmd.query()))));
+              turn == null ? ownerAttendance.search(owner, new DashboardAttendanceService.Search(null, cmd.query())) : mcp.call(turn, "f2r_student_search", json.valueToTree(Map.of("query", cmd.query()))));
       var list = found.path("matches");
       if (list.size() != 1 || found.path("similarName").asBoolean(false)) return null;
       var student = list.get(0);
-      var result =
-          json.valueToTree(
-              mcp.call(
-                  turn,
-                  "f2r_attendance_mark",
-                  json.valueToTree(
-                      Map.of(
-                          "requestId",
-                          request.toString(),
-                          "businessId",
-                          found.path("businessId").asLong(),
-                          "studentId",
-                          student.path("studentId").asLong(),
-                          "studentRef",
-                          student.path("studentRef").asText(),
-                          "eventType",
-                          cmd.eventType(),
-                          "occurredAt",
-                          at.time()
-                              .format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)))));
-      if (turn.decisions().isEmpty())
-        return new CodiMessages.Reply(result.path("message").asText("출결 상태를 확인해 주세요."), "출결 규칙");
+      var input = new AttendanceRequest(request.toString(), found.path("businessId").asLong(),
+          student.path("studentId").asLong(), cmd.eventType(), null,
+          at.time().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+          student.path("studentRef").asText(), null, null);
+      var arguments = json.createObjectNode().put("requestId", input.requestId())
+          .put("businessId", input.businessId()).put("studentId", input.studentId())
+          .put("studentRef", input.studentRef()).put("eventType", input.eventType())
+          .put("occurredAt", input.occurredAt());
+      var result = json.valueToTree(turn == null ? ownerAttendance.preview(owner, input)
+          : mcp.call(turn, "f2r_attendance_mark", arguments));
       String verb =
           switch (cmd.eventType()) {
             case "ABSENT" -> "결석";
@@ -261,6 +255,13 @@ class CodiAgentConversation {
             case "EARLY_LEAVE" -> "조퇴";
             default -> "등원";
           };
+      if (turn == null && "review_required".equals(result.path("status").asText())) {
+        var decision = new DashboardAttendanceService.Decision(result.get("jobId").asText(), result.get("planHash").asText());
+        decisions.add(new CodiAgentMcp.Decision(UUID.randomUUID().toString(), null, OWNER_ATTENDANCE,
+            json.valueToTree(decision), cmd.query() + " · " + at.time().toLocalTime() + " · " + verb));
+      }
+      if (turn == null ? decisions.isEmpty() : turn.decisions().isEmpty())
+        return new CodiMessages.Reply(result.path("message").asText("출결 상태를 확인해 주세요."), "출결 규칙");
       return new CodiMessages.Reply(
           student.path("displayName").asText(cmd.query())
               + " "
@@ -291,11 +292,15 @@ class CodiAgentConversation {
           String result = "초안을 취소했습니다.";
           if (a.type().equals("APPROVE")) {
             try {
-              var receipt = mcp.approve(p, academy, room.grant(), d);
+              boolean localAttendance = OWNER_ATTENDANCE.equals(d.tool()) && d.grant() == null;
+              var receipt = localAttendance
+                  ? ownerAttendance.confirm(p.forCodiAcademy(academy),
+                      json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
+                  : mcp.approve(p, academy, room.grant(), d);
               var response = json.valueToTree(receipt);
               if (response.hasNonNull("jobId")
                   && response.hasNonNull("planHash")
-                  && !d.tool().equals("f2r_confirm")) {
+                  && !d.tool().equals("f2r_confirm") && !localAttendance) {
                 var confirmation =
                     json.createObjectNode()
                         .put("jobId", response.get("jobId").asText())
@@ -310,7 +315,7 @@ class CodiAgentConversation {
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
               } else
-                result = d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
+                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
             } catch (ResponseStatusException e) {
               throw e;
             } catch (Exception e) {
