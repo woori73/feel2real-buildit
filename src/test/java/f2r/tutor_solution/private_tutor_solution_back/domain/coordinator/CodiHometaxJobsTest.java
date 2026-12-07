@@ -62,6 +62,8 @@ class CodiHometaxJobsTest {
     var claim = worker.claim(owner, job.getJobId(), "ACADEMY_PC", "demo", "grant");
     assertThat(claim).doesNotContainKey("upload_session");
     assertThat(claim.get("workInstructions").toString()).contains("hometax/rehearse.py", "제출은 하지");
+    assertThat(job.getFactoryUploadClaimHash()).isEqualTo(CodiWorkScreen.ticketHash(job.getJobId(),
+        (String) claim.get("screen_ticket")));
     worker.finish(owner, job.getJobId(), json.createObjectNode().put("outcome", "DONE").put("summary", "discard-this"));
     assertThat(job.getStatus()).isEqualTo(CoordJob.COMPLETED);
     assertThat(job.getResultJson()).contains("원장 확인 대기").doesNotContain("discard-this");

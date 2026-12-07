@@ -52,6 +52,34 @@ class CodiAgentAttendanceMySqlTest {
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition demo;
   @Autowired tools.jackson.databind.ObjectMapper json;
 
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService pc;
+
+  @Test
+  void givenApprovedFakeAcademyJob_whenPcSendsActualBrowserFrames_thenOwnersPhoneShowsTheForm() throws Exception {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "screen" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","시연 원장",login,
+        login + "@example.test",null,"가명 화면 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(u.userId()).orElseThrow().getAcademyId();
+    var worker = new AuthenticatedPrincipal(901L,"demo-screen-worker","ADMIN");
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    ReflectionTestUtils.setField(demo,"demoAcademy",academy);
+    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.Profile("가명 화면 학원",null));
+    var job = (String) hometax.queue(owner,academy,UUID.randomUUID().toString()).get("jobId");
+    var claim = pc.claim(worker,job,"ACADEMY_PC","시연 PC");
+    var browser = new ProcessBuilder("node","e2e/unified-assistant/codi-work-screen-live.cjs");
+    browser.environment().put("CODI_SCREEN_JOB",job);
+    browser.environment().put("CODI_SCREEN_TICKET",(String) claim.get("screen_ticket"));
+    browser.environment().put("CODI_TEST_SESSION",tokens.issue(owner.userId(),login,owner.role(),owner.credentialStamp()));
+    var process = browser.redirectErrorStream(true).start();
+    if (!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+    assertThat(process.exitValue()).as(new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
+    pc.finish(worker,job,json.createObjectNode().put("outcome","DONE"));
+  }
+
   @Test
   void givenDemoOwner_whenReviewingFiveQuestionsAndFakeBill_thenOnlyOwnerCanPublishAndOpenShare() throws Exception {
     assertThat(db.queryForObject("SELECT DATABASE()", String.class)).startsWith("codi_agent_");

@@ -6124,6 +6124,18 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 해당 시연 학원의 관리자 PC 작업자는 `f2r_pc_task_list(worker=ACADEMY_PC)`와 기존 claim·finish 경로를 사용한다. 대기 작업은 24시간 유효하며 집 PC·클라우드로 넘어가지 않는다. 처리 결과에는 성공 여부와 고정 문구만 남긴다. 가명 장부는 학원 PC의 시연 CSV를 쓰고, 금고 연결 점검은 세션 C의 시험용 `GET /api/codi-vault-worker/items` 계약을 사용한다.
 
+#### 승인한 원장의 작업 화면
+
+학원 PC가 시연 작업을 가져가면 claim 응답의 `screen_ticket`은 그 작업의 화면 전송에만 사용한다. `python tools/f2r-pc/hometax/rehearse.py --live-job <jobId>` 실행 후 PC에서 숨김 입력한다. 서버에는 티켓 해시를 보관한다.
+
+| 요청 | 동작 |
+|---|---|
+| `POST /api/codi-demo-worker/screens/{jobId}/frames/{sequence}` | 처리 중인 시연 작업의 PC가 `X-Codi-Screen-Ticket` 헤더와 390×800 JPEG(최대 96 KiB)를 보낸다. 0은 빈 양식, 1~4는 각 칸 입력, 5는 원장 확인 대기다. 성공 시 204, 잘못된 티켓·종료 작업은 404다. |
+| `GET /codi/work-screen/{jobId}` | 작업을 맡긴 원장이 현재도 해당 시연 학원에 접근할 수 있으면 화면을 연다. |
+| `GET /api/dashboard/codi-agent/work-screen/{jobId}?after={직전 순번}` | 같은 권한으로 최신 JPEG와 `X-Codi-Frame`, `X-Codi-Job-Status`를 읽는다. 새 화면이 없으면 204, 해당 원장의 유효한 작업을 찾을 수 없으면 404다. |
+
+서버 메모리에 작업당 최신 화면 한 장을 최대 10분 보관하며, 동시에 최대 32건을 유지한다. 폰은 화면을 떠날 때 이미지 참조를 해제한다. 양식 이미지와 연결 코드는 대화 기억에 저장하지 않는다.
+
 ### 코디 시연 학원의 매일 결석 알림
 
 코디 앱 MCP 도구 `f2r_demo_absence_schedule`은 `coord:draft`와 시연 학원 원장 권한을 확인한다. `{"action":"SET","time":"09:00"}`은 매일 해당 서울 시각으로 등록하거나 시간을 바꾸는 승인 카드를 만든다. `{"action":"STOP"}`은 해제 승인 카드를 만든다. 저장과 해제는 원장이 카드를 승인할 때 실행한다.

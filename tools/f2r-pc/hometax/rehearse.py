@@ -2,6 +2,8 @@
 import argparse
 import csv
 from datetime import date, datetime, timedelta, timezone
+from getpass import getpass
+from uuid import UUID
 import http.client
 import json
 import os
@@ -80,12 +82,41 @@ def check_staging_vault():
     raise ValueError("시험 금고에서 사용 가능한 시연 인증서를 확인해 주세요.")
 
 
-def show_preview(page, totals, count):
+def live_publisher(job_id):
+    id_text = str(UUID(job_id))
+    ticket = os.environ.get("CODI_SCREEN_TICKET") or getpass("작업 화면 연결 코드: ")
+    if not re.fullmatch(r"[a-f0-9-]{36}", ticket):
+        raise ValueError("작업 화면 연결 코드를 확인해 주세요.")
+
+    def publish(page, sequence):
+        # Only this network-disabled, locally constructed rehearsal page is eligible.
+        if page.url != "about:blank":
+            raise ValueError("연습 화면만 공유할 수 있습니다.")
+        jpeg = page.screenshot(type="jpeg", quality=70, animations="disabled")
+        client = http.client.HTTPSConnection("codi-staging.feel2real.co.kr", timeout=5)
+        try:
+            client.request("POST", f"/api/codi-demo-worker/screens/{id_text}/frames/{sequence}", jpeg,
+                           {"Content-Type": "image/jpeg", "X-Codi-Screen-Ticket": ticket})
+            if client.getresponse().status != 204:
+                raise ValueError("학원 PC 작업 화면을 연결하지 못했습니다.")
+        finally:
+            client.close()
+
+    return publish
+
+
+def show_preview(page, totals, count, publish=None):
     page.set_content((HERE / "preview.html").read_text(encoding="utf-8"))
-    for field, value in totals.items():
+    if publish:
+        publish(page, 0)
+    for sequence, (field, value) in enumerate(totals.items(), 1):
         page.locator("#" + field).evaluate("(input, value) => input.value = value", f"{value:,}")
+        if publish:
+            publish(page, sequence)
     page.locator("#status").evaluate("(status, text) => status.textContent = text",
                                      f"장부 {count}건 입력 완료 · 원장 확인 대기")
+    if publish:
+        publish(page, 5)
 
 
 def main():
@@ -95,17 +126,19 @@ def main():
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--check-vault", action="store_true", help="시험 금고의 시연 인증서 준비 상태 확인")
     parser.add_argument("--chromium", help="설치된 Chromium 실행 파일")
+    parser.add_argument("--live-job", help="승인 후 학원 PC가 가져간 시연 작업 번호")
     args = parser.parse_args()
     start = monotonic()
     with args.ledger.open(encoding="utf-8-sig", newline="") as stream:
         totals, count = fixture_totals(stream)
     if args.check_vault:
         check_staging_vault()
+    publish = live_publisher(args.live_job) if args.live_job else None
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chromium, headless=bool(args.screenshot))
         context = browser.new_context(viewport={"width": 390, "height": 800}, offline=True)
         page = context.new_page()
-        show_preview(page, totals, count)
+        show_preview(page, totals, count, publish)
         print(f"원장 확인 대기 · {monotonic() - start:.3f}초", flush=True)
         if args.screenshot:
             page.screenshot(path=str(args.screenshot))

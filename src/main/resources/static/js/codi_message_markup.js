@@ -2,6 +2,15 @@
 (function (root) {
   'use strict';
   function inline(element, text) {
+    const screenPath = /^\[작업 화면 보기\]\((\/codi\/work-screen\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/;
+    const screen = screenPath.exec(text);
+    if (screen) {
+      const link = document.createElement('a');
+      link.href = screen[1];
+      link.textContent = '작업 화면 보기';
+      element.append(link);
+      return;
+    }
     for (const part of text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g)) {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         const strong = document.createElement('strong');

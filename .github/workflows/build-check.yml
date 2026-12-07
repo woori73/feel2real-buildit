@@ -841,6 +841,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Upload Codi work screen rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-work-screen/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-work-screen-390
+          path: build/reports/codi-work-screen
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload MySQL test report
         if: always()
         uses: actions/upload-artifact@v4

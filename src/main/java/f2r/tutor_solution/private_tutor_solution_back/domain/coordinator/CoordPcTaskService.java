@@ -329,6 +329,11 @@ public class CoordPcTaskService {
       j.bindFactoryUpload(factoryClaimHash(grantId, token));
       out.put("upload_session", token);
     }
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())) {
+      String ticket = UUID.randomUUID().toString();
+      j.bindFactoryUpload(CodiWorkScreen.ticketHash(j.getJobId(), ticket));
+      out.put("screen_ticket", ticket);
+    }
     JsonNode plan = JSON.readTree(j.getPlanJson());
     out.put("workInstructions", workInstructions(plan, j.getJobId()));
     out.put("briefMarkdown", brief(plan, j.getJobId()));

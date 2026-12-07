@@ -369,7 +369,7 @@ class CodiAgentConversation {
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
               } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
-                result = "학원 PC에 부가세 입력 연습을 맡겼습니다. 작업 번호 " + response.get("jobId").asText();
+                result = "학원 PC에 부가세 입력 연습을 맡겼습니다.\n[작업 화면 보기](/codi/work-screen/" + response.get("jobId").asText() + ")";
               } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {
                 result = response.get("scheduleMessage").asText();
               } else if (CodiDemoTools.EXAM.equals(d.tool())) {
