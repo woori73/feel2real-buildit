@@ -230,6 +230,15 @@ def safe_number(value, integer=False):
     return value
 
 
+def chat_template_kwargs(model):
+    """채팅 템플릿에 넘길 추가 옵션. Qwen3는 기본이 생각(thinking) 모드라 학습·생성 모두 enable_thinking=False로 맞춘다.
+
+    2026-12-06 Qwen/Qwen3-8B@b968826d 토크나이저로 확인: 끄면 생성 프롬프트가 빈 <think></think>까지 포함해
+    정답 글자만 학습 대상(label)이 된다. 켜 두면 빈 <think> 칸까지 학습된다.
+    """
+    return {"enable_thinking": False} if str(model).startswith("Qwen/Qwen3") else {}
+
+
 def require_revision(value):
     if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{40}", value):
         raise ValueError("pin a 40-character Hugging Face commit revision")
