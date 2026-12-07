@@ -6068,6 +6068,4 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 코디 에이전트의 웹 검색·페이지 읽기는 각각 최대 10회다. 원장의 wiki:read 동의로 제공하는 get_final_context(school, grade, year, semester, exam, subject)는 원장 Wiki의 같은 시험 학교 자료와 출처를 조회한다. 인강 요청은 승인 전까지 카드로만 보관한다. 대화 입력 한도는 100,000자다.
 
-#### 코디 기억 설정
-에이전트 원장은 `/codi/memory`에서 학원별로 기억을 관리한다. `GET /api/dashboard/codi-agent/memory`는 OWNER·STUDENT(기본 켬), CONTACT·ACCOUNT(기본 끔)의 상태를 돌려준다. `POST /api/dashboard/codi-agent/memory/{kind}`는 {enabled, consent, erase}를 받는다. 켜려면 해외 API 전송 안내에 동의해야 한다. 끌 때 기존 기억 보관 여부를 선택한다. `DELETE /api/dashboard/codi-agent/memory/{kind}`는 기존 기억을 지운다. `GET /api/dashboard/codi-agent/memory/{kind}/export`는 해당 원장·학원 자료만 JSON으로 내려준다. 주민등록번호는 제거하며 전화번호·계좌의 명시적 기억은 모델을 거치지 않고 처리한다. 시험용 암호화 키 없이 민감한 값을 저장하려 하면 503이다.
-시험 서버에서 Wiki를 켜려면 허용 목록에 wiki:read를 명시하고 시험 계정이 새로 동의해야 한다. 기존 연결에는 추가 권한이 자동 부여되지 않는다. 대화 응답이 실패하면 provider_http_NNN·provider_connection·incomplete_response로 구분하며 상위 서비스의 본문과 요청 정보는 노출하지 않는다.
+시험용 내신 Wiki가 없는 동안 5번 합격 시험은 학교 공지 웹 조사와 인강 요청 승인 카드로 판정한다. 운영 Wiki에 연결하지 않는다. 에이전트의 기존 DB 원문을 유지하며 모델에는 앞선 대화 요약과 최근 대화를 보낸다. 상위 모델 호출 오류는 원문·키 없이 provider_http_NNN·provider_connection·incomplete_response로 구분한다.

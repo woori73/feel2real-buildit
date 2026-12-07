@@ -61,7 +61,7 @@ app:
     tutor-user-ids: ${CODI_MCP_TUTOR_USER_IDS:}
     redirect-uris: ${CODI_MCP_REDIRECT_URIS:https://claude.ai/api/mcp/auth_callback}
   wiki:
-    base-url: ${CODI_STAGING_WIKI_URL:http://127.0.0.1:1}
+    base-url: http://127.0.0.1:1
     ai-router:
       base-url: http://127.0.0.1:1
 buildit:

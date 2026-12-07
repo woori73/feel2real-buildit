@@ -48,14 +48,8 @@ def main():
         env["CODI_MCP_TUTOR_USER_IDS"] = ids
         # Only the academy pilot scopes; no finance collector, factory, member or raw-read scope.
         scopes = os.environ.get("APP_MCP_ALLOWED_SCOPES", "coord:draft parent-notice:draft offline_access")
-        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access", "wiki:read"}:
+        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access"}:
             sys.exit("Invalid staging MCP scopes")
-        if "wiki:read" in scopes.split():
-            # Explicit isolated Wiki only. Port 8000 serves the production workspace.
-            url = os.environ.get("CODI_STAGING_WIKI_URL", "")
-            if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", url) or not 1024 <= int(url.rsplit(":", 1)[1]) <= 65535 or url.endswith(":8000"):
-                sys.exit("Dedicated staging Wiki URL required")
-            env["CODI_STAGING_WIKI_URL"] = url
         env["APP_MCP_ALLOWED_SCOPES"] = scopes
         redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")
         if not all(uri == "https://claude.ai/api/mcp/auth_callback"

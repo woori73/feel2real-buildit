@@ -92,5 +92,3 @@ CODI_MCP_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 ### 코디 에이전트 시험 학원
 
 시험 원장 `codi-env-pilot`의 F2R 학원을 시험 DB에서 확인한 뒤 전용 서비스에 `CODI_APP_PILOT_ACADEMY_ID` 한 개를 지정한다. 새 런처는 이 값으로 코디 앱 학원 허용 목록을 설정한다. 로그인할 때 원장 권한과 학원 연결을 다시 확인한다.
-
-5번 인강 시험의 Wiki는 별도 가명 작업 공간을 사용한다. `CODI_STAGING_WIKI_URL`에는 해당 Wiki의 루프백 주소를 설정하고, 시험 OAuth 허용 목록에 `wiki:read`를 추가한 뒤 시험 원장이 다시 동의한다. 기본값은 미연결이다. 8083 앱이 Wiki 사용자 신원을 서명할 수 있도록 해당 시험 Wiki와 시험용 신원 설정이 일치해야 한다.

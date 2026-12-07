@@ -25,7 +25,6 @@ class CodiAgentConversation {
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
-  private final CodiMemory memory;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -42,7 +41,7 @@ class CodiAgentConversation {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions,
-      Instant created, String category) {}
+      Instant created) {}
 
   private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
     if (lock)
@@ -66,7 +65,7 @@ class CodiAgentConversation {
 
   private List<Turn> history(Room room) {
     return db.query(
-        "SELECT id,request_id,question,reply,model,decisions,created_at,memory_category FROM codi_agent_turns WHERE"
+        "SELECT id,request_id,question,reply,model,decisions,created_at FROM codi_agent_turns WHERE"
             + " room_id=? ORDER BY id",
         (r, n) ->
             new Turn(
@@ -76,7 +75,7 @@ class CodiAgentConversation {
                 r.getString(4),
                 r.getString(5),
                 List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
-                r.getTimestamp(7).toInstant(), r.getString(8)),
+                r.getTimestamp(7).toInstant()),
         room.id().toString());
   }
 
@@ -113,12 +112,10 @@ class CodiAgentConversation {
       AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos) {
     if (body == null || body.requestId() == null) throw invalid();
     String input = Objects.toString(body.message(), "");
-    if (input.matches("(?si).*(비밀번호|카드\\s*번호|인증서\\s*암호|password|cvv|cvc)\\s*[:=은는]?\\s*\\S+.*"))
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증 정보는 대화에 입력하지 마세요.");
-    input = CodiMemory.clean(input);
+    CodiChatPrivacy.rejectMobileNumber(input);
     if (input.length() > CodiLimits.INPUT
         || body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = input.strip();
+    input = McpRedaction.text(input.strip());
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
     var claim =
@@ -181,45 +178,7 @@ class CodiAgentConversation {
       String input,
       CodiGradingPhotos photos,
       String lease) {
-    String rawQuestion = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
-    String roomId = room.id().toString();
-    var enabled = memory.settings(roomId);
-    var kind = CodiMemory.category(rawQuestion);
-    if (kind.sensitive()) {
-      if (CodiMemory.tags(rawQuestion,"").containsAll(EnumSet.of(CodiMemory.Category.CONTACT,CodiMemory.Category.ACCOUNT)))
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연락처와 계좌는 따로 기억해 주세요.");
-      boolean hasNumber = rawQuestion.matches("(?s).*\\d(?:[- .]*\\d){6,}.*");
-      if (hasNumber && !enabled.get(kind)) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, kind.label + " 기억이 꺼져 있습니다.");
-      }
-      if (hasNumber && (rawQuestion.contains("기억") || rawQuestion.contains("저장")) && photos == null) {
-        return tx.execute(status -> {
-          lockLease(roomId, lease);
-          if (!memory.settings(roomId).get(kind)) throw new ResponseStatusException(HttpStatus.CONFLICT, "기억 설정이 변경되었습니다.");
-          var result = save(room, body.requestId(), kind.label + " 기억 요청", kind.label + "를 기억했습니다.", "코디 기억", List.of());
-          memory.tag(roomId, body.requestId(), kind, rawQuestion, true);
-          return result;
-        });
-      }
-      if (hasNumber) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "민감한 번호는 기억해 달라고 요청할 때만 입력해 주세요.");
-      if (enabled.get(kind) && photos == null && rawQuestion.matches("(?s).*(알려|뭐|기억|찾아|보여|어떻게 돼).*")) {
-        return tx.execute(status -> {
-          lockLease(roomId, lease);
-          if (!memory.settings(roomId).get(kind)) throw new ResponseStatusException(HttpStatus.CONFLICT, "기억 설정이 변경되었습니다.");
-          var terms=Arrays.stream(rawQuestion.split("[^가-힣a-zA-Z0-9]+"))
-              .map(t -> t.replaceFirst("(이의|에게|이네|의|이|네)$", ""))
-              .filter(t -> t.length()>1 && !t.matches("연락처.*|전화.*|학부모.*|어머.*|번호.*|계좌.*|계산.*|알려.*|기억.*|보여.*|저장.*")).toList();
-          var matches=memory.entries(roomId,kind).stream().map(CodiMemory.Entry::question)
-              .filter(q -> terms.stream().anyMatch(q::contains)).distinct().toList();
-          String display=matches.size()==1 ? matches.getFirst() : matches.isEmpty() ? "누구의 "+kind.label+"를 찾을까요?" : "어느 기억인지 조금 더 알려 주세요.";
-          var result=save(room,body.requestId(),kind.label+" 조회", "기억을 확인했습니다.", "코디 기억", List.of());
-          memory.tag(roomId,body.requestId(),kind,null,false);
-          return new Answer(result.conversationId(),display,List.of(),null,result.model());
-        });
-      }
-    }
-    CodiChatPrivacy.rejectMobileNumber(rawQuestion);
-    String question = McpRedaction.text(rawQuestion);
+    String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
     CodiAgentMcp.Turn turn = null;
     if (room.grant() != null) {
       try {
@@ -235,7 +194,7 @@ class CodiAgentConversation {
       if (reply == null)
         reply =
             messages.answer(
-                modelHistory(history, enabled),
+                modelHistory(history),
                 question,
                 photos,
                 active);
@@ -243,40 +202,35 @@ class CodiAgentConversation {
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
           status -> {
-            lockLease(roomId, lease);
-            String cleanReply = McpRedaction.text(CodiMemory.clean(answer.text()));
-            var tags = CodiMemory.tags(question, cleanReply);
-            var latest = memory.settings(roomId);
-            boolean keep = tags.stream().allMatch(c -> latest.get(c) && !c.sensitive());
-            save(room, body.requestId(), keep ? question : CodiMemory.OMITTED,
-                keep ? cleanReply : CodiMemory.OMITTED, answer.model(), decisions);
-            memory.tag(roomId,body.requestId(),tags,null,keep);
-            return new Answer(room.id(),cleanReply,
-                cards(new Turn(0,"","","",answer.model(),decisions,clock.instant(),null)),null,answer.model());
+            String current =
+                db.queryForObject(
+                    "SELECT inflight_id FROM codi_agent_rooms WHERE id=? FOR UPDATE",
+                    String.class,
+                    room.id().toString());
+            if (!lease.equals(current))
+              throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
+            return save(
+                room,
+                body.requestId(),
+                question,
+                McpRedaction.text(answer.text()),
+                answer.model(),
+                decisions);
           });
     }
   }
 
-  private void lockLease(String room, String lease) {
-    var current = db.queryForObject("SELECT inflight_id FROM codi_agent_rooms WHERE id=? FOR UPDATE",String.class,room);
-    if (!lease.equals(current)) throw new ResponseStatusException(HttpStatus.CONFLICT,"대화 상태가 변경되었습니다.");
-  }
-
-  private List<CodiMessages.Exchange> modelHistory(List<Turn> history, Map<CodiMemory.Category,Boolean> enabled) {
+  private List<CodiMessages.Exchange> modelHistory(List<Turn> turns) {
     var recent = new ArrayDeque<CodiMessages.Exchange>();
     String summary = "";
-    int chars = 0;
-    for (var t : history) {
-      if ("ERASED".equals(t.category())) continue;
-      var tags = t.category()==null ? CodiMemory.tags(t.question(),t.reply()) : CodiMemory.decode(t.category());
-      if (tags.stream().anyMatch(c -> c.sensitive() || !enabled.get(c))) continue;
-      var item = new CodiMessages.Exchange(CodiMemory.clean(t.question()),CodiMemory.clean(t.reply()));
-      recent.add(item);
-      chars += item.question().length()+item.answer().length();
+    long chars = 0;
+    for (var t : turns) {
+      recent.addLast(new CodiMessages.Exchange(t.question(), t.reply()));
+      chars += t.question().length() + t.reply().length();
       while (chars > 48000 && !recent.isEmpty()) {
-        var oldest=recent.removeFirst();
-        summary=CodiConversationSummary.add(summary,oldest.question(),oldest.answer());
-        chars-=oldest.question().length()+oldest.answer().length();
+        var earliest = recent.removeFirst();
+        summary = CodiConversationSummary.add(summary, earliest.question(), earliest.answer());
+        chars -= earliest.question().length() + earliest.answer().length();
       }
     }
     if (!summary.isEmpty()) recent.addFirst(new CodiMessages.Exchange("이전 대화 요약",summary));
@@ -417,7 +371,7 @@ class CodiAgentConversation {
         model,
         json.writeValueAsString(decisions),
         Timestamp.from(now));
-    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, null);
+    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now);
     return new Answer(room.id(), reply, cards(turn), null, model);
   }
 
