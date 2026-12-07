@@ -135,7 +135,7 @@ def conversation(text):
     message=re.sub(r'(?i)(bearer\s+\S+|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?:token|code|ticket|secret)=[^\s&)]+)', '[가림]',message)
     if TRANSPORT:
         flags = {
-            "cards": len(response.get("cards",[])), "outage_notice": "학원 도구 연결이 잠시 안 됩니다" in message,
+            "cards": len(response.get("cards",[])), "outage_notice": "도구 연결이 잠시 안 됩니다" in message,
             "attendance_time": "15:00" in message or "오후 3시" in message,
             "already": "이미" in message, "rule": response.get("model") == "출결 규칙",
             "table_rows": sum(1 for line in message.splitlines() if line.strip().startswith("|")),
@@ -379,7 +379,7 @@ def observation(start, end):
     counts = Counter()
     for line in rows.splitlines():
         message = json.loads(line).get("MESSAGE","")
-        match = re.search(r"\b(PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
+        match = re.search(r"\b(MCP_AUTH (?:outbound present=(?:true|false) resource=https://codi-staging\.feel2real\.co\.kr/mcp|legacy=access_db credential=(?:turn|other) reason=invalid_token|accepted credential=(?:turn|access) scopes=[a-z0-9_:,.-]*|denied layer=(?:filter|controller) credential=(?:turn|access|missing) code=[a-z_]+)|PILOT_MCP_HTTP [A-Z]+ [0-9]{3}|PILOT_MCP_RPC (?:initialize|tools/list|tools/call)|PILOT_MCP_(?:TOOL|APPROVE) [A-Za-z0-9_]+|PILOT_MCP_FALLBACK|Codi model HTTP 502 route=(?:mcp|general) code=[a-z0-9_]+)$", message)
         if match: counts[match[1]] += 1
     return counts
 
