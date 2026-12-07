@@ -5930,6 +5930,15 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 `GET /api/mcp/connections?view=status`는 본인 연결 이력을 최신순 JSON 배열로 반환한다. 각 항목은 `id`, `name`, `created_at`, `expires_at`(ISO 8601), `revoked`만 포함한다. 해제 또는 자격 증명·역할 변경 시 `revoked=true`로 표시한다. 응답은 `Cache-Control: no-store`이며 비로그인은 401이다. 앱은 `revoked=false`이고 `expires_at`이 현재보다 뒤인 연결이 하나라도 있으면 바로 앱을 연다. 빈 배열은 첫 연결, 나머지는 재연결 안내를 표시한다. 조회 실패 시에도 앱을 연다. 관리 화면의 7일 안내 기준은 #1403의 `created_at + 180일`이다.
 
+## 코디 목소리 · 전화 비서 통화 요약 (2026-12-07, V1172)
+
+`elevenlabs.enabled`(base `application.yaml` 기본 `false`, 환경변수 `ELEVENLABS_ENABLED`로 켬)가 꺼져 있으면 아래 기능은 `DemoFeatureDisabledException` → 503 `{message, demo:true}`를 반환한다. 비밀값은 환경변수로만 받는다: `ELEVENLABS_API_KEY`(TTS), `ELEVENLABS_WEBHOOK_SECRET`(webhook 서명). 키가 비어 있어도 503이다.
+
+- `POST /api/codi/tts` (ADMIN·TUTOR, 코디 허용 학원, 동일 Origin) — 요청 `{text: string(1..5000)}` → 응답 `audio/mpeg`(mp3 44.1kHz 128kbps), `Cache-Control: no-store`. 목소리 `elevenlabs.voice-id`(기본 `5TDyOtad19MynWoLlAAX`, 전화 비서와 같음), 모델 `elevenlabs.tts-model`(기본 `eleven_flash_v2_5`). `**`는 지우고 읽는다. 빈 글·5000자 초과 400, ElevenLabs 오류·연결 실패 502, 허용 학원 아님 403.
+- `GET /api/codi/calls` (ADMIN·TUTOR, 코디 허용 학원) — 그 학원의 통화 요약 카드 최신 20건 `[{id, callerName, purpose, callbackTime, summary, callerLast4, callStartedAt, durationSecs, receivedAt}]`, `Cache-Control: no-store`. 값이 없으면 null.
+- `POST /internal/elevenlabs/post-call` (로그인 없음, 서명 필수) — ElevenLabs 통화 종료 webhook. 헤더 `ElevenLabs-Signature: t=<unix초>,v0=<hex>`, `v0 = HMAC-SHA256(ELEVENLABS_WEBHOOK_SECRET, "<t>.<원문 본문>")`. 서명 불일치·헤더 없음·시각 차 30분 초과는 401, 본문 2MB 초과 413. `type=post_call_transcription`이고 `data.agent_id`가 `elevenlabs.phone-agent.id`(기본 `agent_7501m981rmfeerqtse6msdbn42nt`)일 때만 저장한다. 에이전트 분석 항목 `caller_name`·`call_purpose`·`preferred_callback_time`을 이름·용건·회신 시간으로, `analysis.transcript_summary`를 요약으로 쓴다(용건이 비면 요약으로 대신). 발신 번호는 뒷 4자리만 저장한다. 저장 학원은 `elevenlabs.phone-agent.academy-id`(환경변수 `CODI_PHONE_ACADEMY_ID`), 비어 있으면 저장하지 않는다. 같은 `conversation_id` 재전송은 저장하지 않는다. 응답 `{result: SAVED|DUPLICATE|IGNORED}`.
+- 코디 앱(`/codi`)은 답마다 「소리로 듣기」 버튼, 입력창 옆 전화 모양 「음성 대화」 버튼(받아쓰기 → 보내기 → 답을 코디 목소리로 읽기 → 다시 듣기), 상단 「전화 비서가 받은 전화」 카드(30초마다 갱신)를 보인다. TTS가 503이면 기기 목소리로 대신 읽는다.
+
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
 `GET /codi`는 현재 원장(TUTOR·ADMIN)의 기본 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
