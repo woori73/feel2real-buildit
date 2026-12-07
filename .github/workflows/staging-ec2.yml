@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SHA: 1c1dbe273745aead7d259c889f2993d664ef536e
+      PILOT_SHA: e0642e05c000965c931514957ff45866d165cd84
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,6 +72,9 @@ jobs:
           digest=$(sha256sum "$jar" | cut -d' ' -f1)
           object="s3://f2r-deploy-425805163960/codi-staging/pilot/$PILOT_SHA/$digest.jar"
           aws s3 cp --only-show-errors "$jar" "$object"
+          launcher_digest=$(sha256sum ops/codi-staging/start-codi.py | cut -d' ' -f1)
+          launcher_object="s3://f2r-deploy-425805163960/codi-staging/pilot/$PILOT_SHA/$launcher_digest.py"
+          aws s3 cp --only-show-errors ops/codi-staging/start-codi.py "$launcher_object"
           cat > "$RUNNER_TEMP/deploy.sh" <<'DEPLOY'
           set -eu
           service=codi-staging.service
@@ -84,7 +87,30 @@ jobs:
           trap 'rm -rf "$temp"' EXIT
           aws s3 cp --only-show-errors "$object" "$temp/app.jar"
           echo "$digest  $temp/app.jar" | sha256sum -c - >/dev/null
-          chmod 0644 "$temp/app.jar"
+          aws s3 cp --only-show-errors "$launcher_object" "$temp/start-codi.py"
+          echo "$launcher_digest  $temp/start-codi.py" | sha256sum -c - >/dev/null
+          chmod 0644 "$temp/app.jar" "$temp/start-codi.py"
+          academy=$(python3 - <<'DB'
+          import os, shlex, subprocess, sys
+          from pathlib import Path
+          cfg = {}
+          for line in Path("/etc/f2r-codi-staging/runtime.env").read_text().splitlines():
+              key, _, value = line.partition("=")
+              if key in {"CODI_DB_HOST","CODI_DB_PORT","CODI_DB_PASSWORD"}:
+                  cfg[key] = shlex.split(value)[0] if value[:1] in ("'", '"') else value
+          sql = """SELECT a.academy_id FROM academies a JOIN users u ON a.tutor_user_id=u.user_id
+                   WHERE u.login_id='codi-env-pilot' AND u.role IN ('TUTOR','ADMIN') AND DATABASE()='feel2real_codi_staging'"""
+          args = ["mysql","--batch","-N","-ucodi_staging","-h",cfg["CODI_DB_HOST"],"-P",cfg.get("CODI_DB_PORT","3306"),"feel2real_codi_staging","-e",sql]
+          row=subprocess.run(args, env=dict(os.environ,MYSQL_PWD=cfg["CODI_DB_PASSWORD"]), capture_output=True, text=True)
+          if row.returncode or not row.stdout.strip().isdigit(): sys.exit("staging pilot academy could not be verified")
+          print(int(row.stdout.strip()))
+          DB
+          )
+          test "$academy" -gt 0
+          drop=/etc/systemd/system/codi-staging.service.d/71-agent-pilot.conf
+          mkdir -p /etc/systemd/system/codi-staging.service.d
+          if test -f "$drop"; then cp -p "$drop" "$temp/original.conf"; fi
+          cp -p "$parent/start-codi.py" "$temp/original.py"
           backup="$parent/app.jar.before-agent.$(date -u +%Y%m%d%H%M%S)"
           cp -p "$parent/app.jar" "$backup"
           mv -f "$temp/app.jar" "$parent/app.jar"
@@ -95,6 +121,10 @@ jobs:
             done
             return 1
           }
+          mv -f "$temp/start-codi.py" "$parent/start-codi.py"
+          printf '[Service]\nEnvironment=CODI_APP_PILOT_ACADEMY_ID=%s\n' "$academy" > "$drop"
+          chmod 0644 "$drop"
+          systemctl daemon-reload
           since=$(date -u --iso-8601=seconds)
           if systemctl restart "$service" && healthy; then
             echo "pilot.jar sha256=$digest health=UP"
@@ -102,11 +132,14 @@ jobs:
             journalctl -u "$service" --since "$since" --no-pager | grep -oE '(V[0-9]+__[[:alnum:]_]+\.sql|[A-Za-z.]+Exception|Could not resolve placeholder '\''[A-Za-z0-9._-]+'\'')' | sort -u | tail -20 || true
             cp -p "$backup" "$temp/rollback.jar"
             mv -f "$temp/rollback.jar" "$parent/app.jar"
+            cp -p "$temp/original.py" "$parent/start-codi.py"
+            if test -f "$temp/original.conf"; then cp -p "$temp/original.conf" "$drop"; else rm -f "$drop"; fi
+            systemctl daemon-reload
             systemctl restart "$service" && healthy && echo prior_jar_restored=healthy
             exit 1
           fi
           DEPLOY
-          jq -Rs --arg object "$object" --arg digest "$digest" '{commands:[("object="+($object|@sh)+"\ndigest="+($digest|@sh)+"\n"+.)]}' "$RUNNER_TEMP/deploy.sh" > "$RUNNER_TEMP/params.json"
+          jq -Rs --arg object "$object" --arg digest "$digest" --arg launcher "$launcher_object" --arg launcher_sha "$launcher_digest" '{commands:[("object="+($object|@sh)+"\ndigest="+($digest|@sh)+"\nlauncher_object="+($launcher|@sh)+"\nlauncher_digest="+($launcher_sha|@sh)+"\n"+.)]}' "$RUNNER_TEMP/deploy.sh" > "$RUNNER_TEMP/params.json"
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/params.json" --query Command.CommandId --output text)
           for attempt in $(seq 1 85); do
             status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query Status --output text 2>/dev/null || true)
