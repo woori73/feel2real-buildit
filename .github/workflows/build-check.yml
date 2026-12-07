@@ -293,6 +293,8 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsencesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminCredentialServiceTest"
