@@ -33,7 +33,7 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
 .codi-bar nav a { white-space: nowrap; }
 @media (max-width: 600px) {
   .codi-bar { flex-wrap: wrap; }
-  .codi-bar nav { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; column-gap: clamp(4px, 2vw, 12px); font-size: min(1rem, 4.8vw); }
+  .codi-bar nav { flex-basis: 100%; min-width: 0; column-gap: clamp(4px, 2vw, 12px); font-size: min(1rem, 4.8vw); }
   .codi-bar nav .codi-setup-badge { font-size: .88em; }
 }
 .codi-bar h1 img, .codi-pose-image, .codi-pose-image img { display: block; }
