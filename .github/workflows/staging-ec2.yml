@@ -34,33 +34,34 @@ jobs:
           if test -s /run/credentials/codi-staging.service/academycraft-gateway-secret; then echo academy_gateway=available; else echo academy_gateway=missing; fi
           echo "mcp_metadata_http=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' http://127.0.0.1:8083/.well-known/oauth-authorization-server)"
           echo "jar_sha256=$(sha256sum /opt/f2r-codi-staging/app.jar | cut -d' ' -f1)"
-          command -v mysql >/dev/null || { echo mysql_cli=missing; exit 1; }
-          python3 - <<'PREFLIGHT'
-          import os, shlex, subprocess, sys
-          from pathlib import Path
-          cfg = {}
-          for line in Path("/etc/f2r-codi-staging/runtime.env").read_text().splitlines():
-              key, _, value = line.partition("=")
-              if key in {"CODI_DB_HOST","CODI_DB_PORT","CODI_DB_PASSWORD"}:
-                  cfg[key] = shlex.split(value)[0] if value[:1] in ("'", '"') else value
-          args = ["mysql","--no-defaults","--protocol=TCP","--batch","-N","-ucodi_staging","-h",cfg["CODI_DB_HOST"],"-P",cfg.get("CODI_DB_PORT","3306"),"feel2real_codi_staging"]
-          for label,statement in (
-              ("staging_db", "SELECT DATABASE()='feel2real_codi_staging'"),
-              ("pilot_user_count", "SELECT COUNT(*) FROM users WHERE login_id='codi-env-pilot'"),
-              ("pilot_academy_count", "SELECT COUNT(*) FROM academies a JOIN users u ON a.tutor_user_id=u.user_id WHERE u.login_id='codi-env-pilot' AND u.role IN ('ADMIN','TUTOR')"),
-              ("pilot_agent_schema", "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='codi_agent_rooms'")):
-              result=subprocess.run(args+["-e",statement], env=dict(os.environ,MYSQL_PWD=cfg["CODI_DB_PASSWORD"]),capture_output=True,text=True)
-              if result.returncode:
-                  import re
-                  code=re.search(r"ERROR (\d+)",result.stderr)
-                  print(label+"=query_failed_"+(code.group(1) if code else "unknown")); break
-              else: print(label+"="+result.stdout.strip())
-          PREFLIGHT
+          systemd-run --quiet --wait --pipe --collect --property=EnvironmentFile=/etc/f2r-codi-staging/runtime.env \
+            /usr/bin/python3 -c '
+          import os, subprocess, sys
+          env = os.environ
+          query = """SELECT DATABASE(), COUNT(u.user_id), COUNT(a.academy_id)
+                     FROM users u LEFT JOIN academies a ON a.tutor_user_id=u.user_id
+                     WHERE u.login_id=0x636f64692d656e762d70696c6f74"""
+          result = subprocess.run(["mysql", "--no-defaults", "--protocol=TCP", "--connect-timeout=8",
+              "--batch", "--skip-column-names", "-u", "codi_staging", "-h", env["CODI_DB_HOST"],
+              "-P", env.get("CODI_DB_PORT", "3306"), "feel2real_codi_staging", "-e", query],
+              env={"PATH":"/usr/bin:/bin", "LC_ALL":"C", "MYSQL_PWD":env["CODI_DB_PASSWORD"]},
+              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+          if result.returncode:
+              for line in result.stderr.decode(errors="replace").splitlines():
+                  if line.startswith("ERROR 1045 "):
+                      print(line)
+              sys.exit(1)
+          print(result.stdout.decode().strip())
+          '
           CHECK
           jq -Rs '{"commands":[.]}' "$RUNNER_TEMP/check.sh" > "$RUNNER_TEMP/params.json"
           command_id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/params.json" --query Command.CommandId --output text)
-          aws ssm wait command-executed --command-id "$command_id" --instance-id "$instance"
+          account=$(aws sts get-caller-identity --query Account --output text)
+          printf 'codi-staging · AWS %s · EC2 %s · %s\n' "$account" "$instance" "$AWS_REGION" | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          aws ssm wait command-executed --command-id "$command_id" --instance-id "$instance" || status=$?
           aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
   deploy:
     if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'setup'
     runs-on: ubuntu-latest
