@@ -321,6 +321,7 @@ def main():
     cases=[("출결",lambda:attendance(owned_business())),("사진 채점",lambda:grading(owned_business())),
            ("정부지원",lambda:conversation("정부지원 공고 마감 순으로")),
            ("영어 이메일",lambda:conversation("영어 이메일 정중하게 고쳐줘\nSend me the report by tomorrow. You are late again."))]
+    journal_start = int(time.time())
     failed=False
     for name,case in cases:
         report("### "+name)
@@ -332,6 +333,14 @@ def main():
             report("미통과 · "+(str(e) if isinstance(e,Failed) else type(e).__name__))
         finally:
             report(f"항목 경과 {time.monotonic()-started:.3f}초")
+    logs = subprocess.check_output(["journalctl", "-u", "codi-staging.service", "--since", "@"+str(journal_start),
+                                    "--no-pager", "-o", "json"], text=True)
+    for line in logs.splitlines():
+        row = json.loads(line)
+        diagnostic = re.search(r"Codi model HTTP 502 route=(?:general|mcp) code=[a-z_0-9]+$", str(row.get("MESSAGE","")))
+        if diagnostic:
+            stamp = datetime.datetime.fromtimestamp(int(row["__REALTIME_TIMESTAMP"])/1000000, datetime.timezone.utc)
+            report("journal " + stamp.isoformat() + " " + diagnostic.group())
     require(not failed,"실행 실패 항목 있음")
     report("응답 수집 완료 · 내용과 속도는 원장 비교표에서 판정")
 
