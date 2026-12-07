@@ -8,7 +8,20 @@ import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
+  @Test
+  void givenPrivateProviderError_whenLogging_thenOnlyRouteAndCategoryAppear(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    var code = CodiMessages.providerErrorCode(400, "Could not connect to MCP server: synthetic-private-value");
+    new CodiMessages.ModelFailure(code, true);
+    new CodiMessages.ModelFailure("provider_connection", false);
+    assertThat(output.getOut() + output.getErr())
+        .contains("HTTP 502 route=mcp code=provider_http_400_mcp_connection",
+            "HTTP 502 route=general code=provider_connection")
+        .doesNotContain("synthetic-private-value");
+  }
+
   @Test
   void givenProviderErrorEchoingPrivateInput_whenReporting_thenOnlyDiagnosticCategoryIsExposed() {
     assertThat(CodiMessages.providerErrorCode(400,"Could not connect to MCP server: synthetic value"))
