@@ -1,4 +1,4 @@
-"""Pinned Supertonic 3 files shared by the release packer and render workers."""
+"""Pinned Supertonic 2 files shared by the release packer and render workers."""
 import gzip
 import hashlib
 import http.client
@@ -12,8 +12,8 @@ import tempfile
 from urllib.error import URLError
 from urllib.request import urlopen
 
-MODEL = "supertonic-3"
-REVISION = "724fb5abbf5502583fb520898d45929e62f02c0b"
+MODEL = "supertonic-2"
+REVISION = "75e6727618a02f323c720cba9478152d4bc16ca4"
 BUNDLE = f"{MODEL}-{REVISION[:12]}.tar.gz"
 URL = f"https://feel2real.co.kr/models/{MODEL}/{BUNDLE}"
 LIMIT = 1024 ** 3
@@ -25,7 +25,7 @@ ALLOWED = re.compile(r"(?:config\.json|LICENSE|(?:onnx|voice_styles)/[A-Za-z0-9.
 
 def snapshot():
     from huggingface_hub import snapshot_download
-    return Path(snapshot_download(repo_id="Supertone/supertonic-3", revision=REVISION,
+    return Path(snapshot_download(repo_id=f"Supertone/{MODEL}", revision=REVISION,
                                   allow_patterns=["config.json", "LICENSE", "onnx/*", "voice_styles/*"]))
 
 
@@ -54,7 +54,7 @@ def pack(folder, output):
     target = output / BUNDLE
     with tempfile.TemporaryDirectory(dir=output) as temp:
         archive = Path(temp) / BUNDLE
-        with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
+        with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", compresslevel=9, mtime=0) as gz:
             with tarfile.open(fileobj=gz, mode="w|") as tar:
                 for name in files:
                     info = tarfile.TarInfo(name)
