@@ -332,8 +332,7 @@
       currentTurn = document.createElement('div');
       currentTurn.className = 'codi-turn current';
       log.append(currentTurn);
-      const attachmentLabel = submission.photos ? '첨부 · ' + submission.photos.length + '장' : '';
-      bubble(true, [message, attachmentLabel].filter(Boolean).join('\n'));
+      bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
       input.value = ''; if (!agentEngine) stalePrompts();
     }
     // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
