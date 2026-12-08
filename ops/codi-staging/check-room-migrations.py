@@ -81,7 +81,11 @@ class PilotHistory {
          if (!"feel2real_codi_staging".equals(r.getString(1)) || !r.getString(2).startsWith("codi_staging@")) throw new IllegalStateException();
          System.out.printf("MySQL grant=%s connected_as=%s server_port=%d%n",r.getString(2),r.getString(3),r.getInt(4));
        }
-       try(ResultSet r=s.executeQuery("SELECT version,script,success,type FROM flyway_schema_history WHERE version IN ('1170','1171','1172','1179','1180') ORDER BY installed_rank")) {
+       try(ResultSet r=s.executeQuery("SELECT COUNT(*) FROM flyway_schema_history WHERE version='1183'")) {
+         r.next();
+         System.out.printf("Staging Flyway V1183 history rows=%d%n", r.getInt(1));
+       }
+       try(ResultSet r=s.executeQuery("SELECT version,script,success,type FROM flyway_schema_history WHERE version IN ('1170','1171','1172','1179','1180','1183') ORDER BY installed_rank")) {
          while (r.next()) System.out.printf("Flyway %s %s success=%s type=%s%n",r.getString(1),r.getString(2),r.getBoolean(3),r.getString(4));
        }
      }
