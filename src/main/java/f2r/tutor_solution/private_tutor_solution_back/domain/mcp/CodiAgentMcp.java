@@ -2,6 +2,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemories;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,8 +16,12 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class CodiAgentMcp {
+  @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
+  @org.springframework.beans.factory.annotation.Autowired private CodiScheduledAbsences absences;
   private final McpOAuth oauth;
   private final McpGateway gateway;
   private final CodiAppAccess access;
@@ -125,18 +131,40 @@ public class CodiAgentMcp {
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
-    for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT)) {
+    for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT, CodiDemoTools.HOMETAX)) {
       if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
     }
+    if (identity.scopes().contains(McpOAuth.COORD_DRAFT)) available.add(CodiMemories.definition());
+    if (canSchedule(identity, turn.academy)) available.add(CodiScheduledAbsences.definition());
     return available;
   }
 
+  private boolean canSchedule(McpOAuth.Identity identity, long academy) {
+    return identity.scopes().contains(McpOAuth.COORD_DRAFT) && absences.available(academy);
+  }
+
   private static boolean demoTool(String name) {
-    return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name);
+    return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name) || CodiDemoTools.HOMETAX.equals(name);
   }
 
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    if (CodiMemories.TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer)!=turn || !i.scopes().contains(McpOAuth.COORD_DRAFT))
+          throw McpOAuth.error(403, "tool_not_granted");
+        var draft=memories.prepare(i.principal(),args);
+        propose(turn,name,draft,draft.path("subject").asText()+" · "+draft.path("note").asText());
+        return Map.of("status","AWAITING_OWNER_BUTTON");
+      }
+    }
+    if (CodiScheduledAbsences.TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || !canSchedule(i, turn.academy)) throw McpOAuth.error(403, "tool_not_granted");
+        propose(turn, name, args, CodiScheduledAbsences.preview(args));
+        return Map.of("status", "AWAITING_OWNER_BUTTON");
+      }
+    }
     if (demoTool(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || !demo.allowed(name, turn.academy, i))
@@ -228,8 +256,18 @@ public class CodiAgentMcp {
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
+    if (CodiMemories.TOOL.equals(decision.tool())) {
+      if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
+      memories.approve(i.principal(),decision.id(),decision.arguments());
+      return Map.of("saved",true);
+    }
+    if (CodiScheduledAbsences.TOOL.equals(decision.tool())) {
+      if (!canSchedule(i, academy)) throw McpOAuth.error(403, "tool_not_granted");
+      return Map.of("scheduleMessage", absences.apply(i.principal(), academy, decision.arguments()));
+    }
     if (demoTool(decision.tool())) {
       if (!demo.allowed(decision.tool(), academy, i)) throw McpOAuth.error(403, "tool_not_granted");
+      if (CodiDemoTools.HOMETAX.equals(decision.tool())) return hometax.queue(i.principal(), academy, decision.id());
       return Map.of("url", oauth.base() + demo.approve(decision.tool(), academy, decision.arguments()));
     }
     definition(i, decision.tool());

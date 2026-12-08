@@ -165,6 +165,15 @@ class CodiMessagesTest {
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
 
   @Test
+  void givenLongLearningMemory_whenOwnerAsksShortQuestion_thenMemoryDoesNotSelectExpensiveModel() {
+    String q="어머님 상담 방식은?";
+    String withMemory=q+"\n참고 자료: "+"시험 분석과 채점 ".repeat(220);
+    var req=messages.request(List.of(),q,null,null,withMemory);
+    assertThat(req.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(req.messages().toString()).contains("참고 자료");
+  }
+
+  @Test
   void givenEmail_whenSending_thenQuickModelReceivesKoreanTimeAndNoBusinessRestriction() {
     var request =
         messages.request(

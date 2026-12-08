@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,6 +92,7 @@ public class CoordPcTaskService {
   /** 문제제작 완료 메일. 없으면(시험 등) 메일 없이 완료만 한다. */
   private FactoryResultMailer mailer;
   private FactoryFiles factoryFiles;
+  @Autowired private CodiHometaxJobs hometax;
 
   @Autowired
   void setFactoryFiles(FactoryFiles factoryFiles) {
@@ -255,6 +257,10 @@ public class CoordPcTaskService {
       if (includeDone) jobs.findTop10ByUserIdAndKindAndStatusNotInOrderByCreatedAtDesc(p.userId(), KIND, active)
           .reversed().forEach(j -> jobsToShow.put(j.getJobId(), j));
     } else {
+      if (CodiHometaxJobs.PC.equalsIgnoreCase(worker) && hometax != null) {
+        Long demoAcademy = hometax.academy(p);
+        if (demoAcademy != null) jobs.findHometaxQueue(demoAcademy, LocalDateTime.now(clock)).forEach(j -> jobsToShow.put(j.getJobId(), j));
+      }
       if ("CLOUD".equalsIgnoreCase(worker)) {
         jobs.findCloudQueue(p.userId()).forEach(j -> jobsToShow.put(j.getJobId(), j));
       }
@@ -262,6 +268,10 @@ public class CoordPcTaskService {
           .forEach(j -> jobsToShow.putIfAbsent(j.getJobId(), j));
     }
     for (CoordJob j : jobsToShow.values()) {
+      if (CodiHometaxJobs.SOURCE.equals(j.getSource()) && (hometax == null
+          || !Objects.equals(hometax.academy(p), academyId(j))
+          || CoordJob.QUEUED.equals(j.getStatus()) && !LocalDateTime.now(clock).isBefore(j.getExpiresAt())
+          || worker != null && !worker.isBlank() && !CodiHometaxJobs.PC.equalsIgnoreCase(worker))) continue;
       if (tutor && !tenantJob(j, account)) continue;
       boolean active = CoordJob.QUEUED.equals(j.getStatus()) || CoordJob.RUNNING.equals(j.getStatus());
       if (active) {
@@ -292,8 +302,15 @@ public class CoordPcTaskService {
 
   @Transactional
   public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session, String grantId) {
-    CoordJob j = own(p, jobId);
+    CoordinatorService.requireAdmin(p);
+    CoordJob j = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireWorkerOwns(p, j);
     String w = worker == null ? "" : worker.strip().toUpperCase();
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())
+        && (!CodiHometaxJobs.PC.equals(w) || !LocalDateTime.now(clock).isBefore(j.getExpiresAt()))) {
+      throw new AccessDeniedException("유효한 시연 작업을 해당 학원 PC에서 가져와 주세요.");
+    }
     if (!WORKERS.contains(w)) throw new IllegalArgumentException("worker는 ACADEMY_PC·HOME_LAPTOP·CLOUD 중 하나입니다(이 기기의 CLAUDE.md 참고).");
     if (!CoordJob.QUEUED.equals(j.getStatus())) throw new IllegalStateException("대기 중인 작업만 가져갈 수 있습니다(지금: " + j.getStatus() + ").");
     long left = waitLeftMinutes(j, w);
@@ -307,10 +324,15 @@ public class CoordPcTaskService {
     log(j, "PC", p.loginId(), CoordJob.QUEUED, CoordJob.RUNNING, WORKER_LABEL.get(w) + "가 가져감 · " + MAKER_MARK + maker);
     Map<String, Object> out = view(j, true);
     out.put("makerSession", maker);
-    if (grantId != null) {
+    if (grantId != null && !CodiHometaxJobs.SOURCE.equals(j.getSource())) {
       String token = UUID.randomUUID().toString();
       j.bindFactoryUpload(factoryClaimHash(grantId, token));
       out.put("upload_session", token);
+    }
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())) {
+      String ticket = UUID.randomUUID().toString();
+      j.bindFactoryUpload(CodiWorkScreen.ticketHash(j.getJobId(), ticket));
+      out.put("screen_ticket", ticket);
     }
     JsonNode plan = JSON.readTree(j.getPlanJson());
     out.put("workInstructions", workInstructions(plan, j.getJobId()));
@@ -452,6 +474,17 @@ public class CoordPcTaskService {
     requireWorkerOwns(p, j);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 끝낼 수 있습니다(지금: " + j.getStatus() + ").");
     boolean ok = !"FAILED".equalsIgnoreCase(text(a, "outcome"));
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())) {
+      var now = LocalDateTime.now(clock);
+      String outcome = text(a, "outcome");
+      if (!Set.of("DONE", "FAILED").contains(outcome))
+        throw new IllegalArgumentException("DONE 또는 FAILED 결과가 필요합니다.");
+      String summary = ok ? "가명 장부 입력 연습 완료 · 원장 확인 대기" : "학원 PC에서 입력 연습을 확인해 주세요.";
+      if (ok) j.complete(JSON.writeValueAsString(Map.of("summary", summary)), now);
+      else j.fail(summary, now);
+      log(j, "PC", p.loginId(), CoordJob.RUNNING, j.getStatus(), summary);
+      return view(j, false);
+    }
     String summary = clip(text(a, "summary"), 2000);
     if (summary.isEmpty()) throw new IllegalArgumentException("summary(무엇을 만들어 어디에 저장했는지)가 필요합니다.");
     String type = JSON.readTree(j.getPlanJson()).path("type").asText();
@@ -541,6 +574,7 @@ public class CoordPcTaskService {
    * 쓰고, 다른 세션 3회 검수 → 원장님 알림·동의 → Wiki 저장 → (지시 시) 디지털 모의고사 탑재 준비 순서를 따른다.
    */
   static String brief(JsonNode plan, String jobId) {
+    if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
     String type = plan.path("type").asText();
     StringBuilder s = new StringBuilder();
     s.append("# 제작 지시서 — ").append(plan.path("title").asText()).append("\n\n");
@@ -631,6 +665,7 @@ public class CoordPcTaskService {
   }
 
   static String workInstructions(JsonNode plan, String jobId) {
+    if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
     String type = plan.path("type").asText();
     JsonNode exam = plan.path("exam");
     String ctx = ctxArgs(plan, exam);
@@ -887,6 +922,10 @@ public class CoordPcTaskService {
   }
 
   private void requireWorkerOwns(AuthenticatedPrincipal p, CoordJob job) {
+    if (CodiHometaxJobs.SOURCE.equals(job.getSource())
+        && (hometax == null || !Objects.equals(hometax.academy(p), academyId(job)))) {
+      throw new AccessDeniedException("본인 시연 학원의 학원 PC에서만 처리할 수 있습니다.");
+    }
     if (!job.getUserId().equals(p.userId()) && !tenantJob(job)) {
       throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
     }

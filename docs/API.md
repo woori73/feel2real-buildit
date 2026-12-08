@@ -6117,3 +6117,42 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+
+### 코디 시연용 홈택스 학원 PC 작업
+
+`f2r_demo_hometax_prepare {}`는 시연 학원에 연결된 원장의 코디 대화에서 `coord:draft` 동의가 있을 때만 노출한다. 입력 필드는 없다. 도구는 승인 카드를 만들고, 원장이 승인하면 기존 PC 대기열에 `HOMETAX_FILL` 한 건을 저장한다. 같은 승인 카드를 다시 처리하면 같은 작업 번호를 반환한다.
+
+해당 시연 학원의 관리자 PC 작업자는 `f2r_pc_task_list(worker=ACADEMY_PC)`와 기존 claim·finish 경로를 사용한다. 대기 작업은 24시간 유효하며 집 PC·클라우드로 넘어가지 않는다. 처리 결과에는 성공 여부와 고정 문구만 남긴다. 가명 장부는 학원 PC의 시연 CSV를 쓰고, 금고 연결 점검은 세션 C의 시험용 `GET /api/codi-vault-worker/items` 계약을 사용한다.
+
+#### 승인한 원장의 작업 화면
+
+학원 PC가 시연 작업을 가져가면 claim 응답의 `screen_ticket`은 그 작업의 화면 전송에만 사용한다. `python tools/f2r-pc/hometax/rehearse.py --live-job <jobId>` 실행 후 PC에서 숨김 입력한다. 서버에는 티켓 해시를 보관한다.
+
+| 요청 | 동작 |
+|---|---|
+| `POST /api/codi-demo-worker/screens/{jobId}/frames/{sequence}` | 처리 중인 시연 작업의 PC가 `X-Codi-Screen-Ticket` 헤더와 390×800 JPEG(최대 96 KiB)를 보낸다. 0은 빈 양식, 1~4는 각 칸 입력, 5는 원장 확인 대기다. 성공 시 204, 잘못된 티켓·종료 작업은 404다. |
+| `GET /codi/work-screen/{jobId}` | 작업을 맡긴 원장이 현재도 해당 시연 학원에 접근할 수 있으면 화면을 연다. |
+| `GET /api/dashboard/codi-agent/work-screen/{jobId}?after={직전 순번}` | 같은 권한으로 최신 JPEG와 `X-Codi-Frame`, `X-Codi-Job-Status`를 읽는다. 새 화면이 없으면 204, 해당 원장의 유효한 작업을 찾을 수 없으면 404다. |
+
+서버 메모리에 작업당 최신 화면 한 장을 최대 10분 보관하며, 동시에 최대 32건을 유지한다. 폰은 화면을 떠날 때 이미지 참조를 해제한다. 양식 이미지와 연결 코드는 대화 기억에 저장하지 않는다.
+
+### 코디 시연 학원의 매일 결석 알림
+
+코디 앱 MCP 도구 `f2r_demo_absence_schedule`은 `coord:draft`와 시연 학원 원장 권한을 확인한다. `{"action":"SET","time":"09:00"}`은 매일 해당 서울 시각으로 등록하거나 시간을 바꾸는 승인 카드를 만든다. `{"action":"STOP"}`은 해제 승인 카드를 만든다. 저장과 해제는 원장이 카드를 승인할 때 실행한다.
+
+로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
+
+### 사람별 기억 카드와 코디 기억 설정
+
+로그인한 ADMIN·TUTOR 원장의 학원을 서버에서 정한다. 코디 앱 연결의 `coord:draft` 범위에서 `f2r_person_memory_prepare {category,subject,note}`가 원장 또는 학생·보호자에 관한 일반 메모의 초안을 반환한다. 원장 승인 후 저장한다. 초안을 만든 뒤 해당 기억 설정이 바뀌면 다시 승인을 받아야 한다. 연락처·계좌는 별도 기억 설정에서 직접 입력한다.
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/memories` · `GET /api/dashboard/codi-agent/memories` | 네 항목의 설정과 내 카드를 읽는다. 연락처·계좌는 끝 네 자리로 표시한다. |
+| `PUT …/memories/settings/{category}` | `enabled, deleteExisting, noticeVersion`. 꺼진 항목을 켤 때 현재 동의 문구 버전이 필요하다. 끌 때 카드 삭제 여부를 선택한다. |
+| `POST` · `PUT …/memories/cards/{uuid}` | 원장이 직접 승인한 카드 생성·수정. 본문은 `category,subject,note`이다. |
+| `GET …/memories/cards/{uuid}` | 켜진 항목의 내 카드 전문 보기. |
+| `DELETE …/memories/cards/{category}[/{uuid}]` | 내 카드 한 장 또는 항목의 모든 카드를 지운다. |
+| `GET …/memories/export/{category}` | 보관 중인 해당 항목을 JSON 파일로 내보낸다. |
+
+항목 키는 OWNER(습관·일정), STUDENT(학생·보호자별 학습·상담), CONTACT(학부모 연락처), ACCOUNT(계좌)다. 주민번호는 저장할 수 없다. 일반 대화의 번호 차단은 유지한다. 개인 번호를 유료 Claude 요청 문맥에 넣는 조건은 해당 항목 동의, 대상 명시, 연락처 또는 계좌를 요청하는 질문이다. 번호의 대화 기록은 마스킹한다. 코디 기억 설정의 내보내기는 원본을 포함하므로 본인만 열 수 있다.

@@ -15,6 +15,7 @@ class CodiChatPrivacy {
       "(?<![0-9])01[0-9](?:[.\\s-]*[0-9]){7,8}(?![0-9])", Pattern.UNICODE_CHARACTER_CLASS);
 
   static void rejectMobileNumber(String message) {
+    CodiMemories.rejectResident(message);
     if (message != null && MOBILE.matcher(message).find()) throw new MobileNumber();
   }
 

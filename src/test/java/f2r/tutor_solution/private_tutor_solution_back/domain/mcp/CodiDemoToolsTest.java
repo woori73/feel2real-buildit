@@ -25,6 +25,17 @@ class CodiDemoToolsTest {
     verify(exams).publishDemoFive(args);
   }
 
+  @Test void givenDemoOwner_whenRequestingHometax_thenOnlyAnApprovalCardWithoutPersonalInputs() {
+    when(tuition.available(12)).thenReturn(true);
+    assertThat(tools.allowed(CodiDemoTools.HOMETAX,12,owner)).isTrue();
+    assertThat(tools.allowed(CodiDemoTools.HOMETAX,13,owner)).isFalse();
+    assertThat(tools.allowed(CodiDemoTools.HOMETAX,12,new McpOAuth.Identity("g",null,Set.of()))).isFalse();
+    assertThat(tools.preview(CodiDemoTools.HOMETAX,json.createObjectNode())).contains("학원 PC");
+    assertThatThrownBy(() -> tools.preview(CodiDemoTools.HOMETAX,json.createObjectNode().put("value","fixture")))
+        .isInstanceOf(IllegalArgumentException.class);
+    verify(tuition,never()).prepare(anyLong());
+  }
+
   @Test void givenTestBill_whenOwnerApproves_thenOnlyPrepareOwnerSharePage() {
     when(tuition.available(12)).thenReturn(true);
     assertThat(tools.allowed(CodiDemoTools.PAYMENT,12,owner)).isFalse();
