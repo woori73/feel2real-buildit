@@ -1,6 +1,22 @@
 const {test,expect}=require('@playwright/test');
 const {open,say}=require('./codi-agent-fixture.cjs');
 
+test('given a delayed conversation script when the page opens then session restore and the first menu click work', async ({page}) => {
+  let release;
+  const workScriptReady = new Promise(resolve => { release = resolve; });
+  const opening = open(page, {workScriptReady});
+  const menu = page.getByRole('button', {name:'메뉴 열기'});
+  try {
+    await expect(menu).toBeDisabled();
+  } finally {
+    release();
+    await opening;
+  }
+  await menu.click();
+  await expect(page.getByRole('link', {name:'세팅 3/3 완료'})).toBeVisible();
+  await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
+});
+
 test('given a deadline table when Claude answers then render safe links, emphasis and cells',async ({page})=>{
   await open(page);
   await page.route('**/api/dashboard/codi-agent/conversation',route=>route.fulfill({json:{
