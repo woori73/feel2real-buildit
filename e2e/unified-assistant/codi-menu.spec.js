@@ -3,7 +3,7 @@ const { open } = require('./codi-agent-fixture.cjs');
 
 test.use({ isMobile: true, hasTouch: true });
 
-const LINKS = ['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정'];
+const LINKS = ['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정', '연락처 · 초대'];
 
 for (const width of [360, 390]) {
   for (const scale of [100, 130, 150, 200]) {
