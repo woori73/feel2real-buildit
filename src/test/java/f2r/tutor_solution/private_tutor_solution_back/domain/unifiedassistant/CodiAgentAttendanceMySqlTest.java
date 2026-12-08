@@ -27,7 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
       "app.mcp.enabled=true",
       "app.payment.enabled=true",
       "app.payment.card-test=true",
-      "app.mcp.allowed-scopes=coord:draft",
+      "app.mcp.allowed-scopes=coord:draft,academy:manage",
       "app.jwt.secret=12345678901234567890123456789012",
       "spring.datasource.url=${CODI_AGENT_TEST_URL}",
       "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}",
@@ -51,6 +51,51 @@ class CodiAgentAttendanceMySqlTest {
 
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition demo;
   @Autowired tools.jackson.databind.ObjectMapper json;
+
+  @Test
+  void givenFakeAcademy_whenDraftChangesAfterReview_thenOnlyFreshOwnerCardPublishes() throws Exception {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "web" + UUID.randomUUID().toString().substring(0,8);
+    var user = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","시연 원장",login,
+        login + "@example.test",null,"가명 달빛학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    String grant = UUID.randomUUID().toString(), room = UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','academy:manage',NOW()+INTERVAL 1 DAY)",
+        grant,user.userId(),owner.credentialStamp());
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)",
+        room,user.userId(),academy,grant);
+    java.util.function.Supplier<Long> revision = () -> db.queryForObject(
+        "SELECT revision FROM academy_working_copy WHERE academy_id=?",Long.class,academy);
+    java.util.function.Supplier<String> live = () -> academies.findById(academy).orElseThrow().getIntro();
+    String first = "가명 달빛학원 첫 소개", finalText = "가명 달빛학원 수정한 소개";
+    try(var turn = bridge.open(owner,academy,grant)) {
+      bridge.call(turn,"academy_homepage_read",json.createObjectNode());
+      bridge.call(turn,"academy_homepage_draft",json.createObjectNode().put("revision",revision.get()).put("intro",first));
+      assertThat(live.get()).isNotEqualTo(first);
+      bridge.call(turn,"academy_homepage_publish",json.createObjectNode().put("revision",revision.get()));
+      var stale = turn.decisions().getFirst();
+      bridge.call(turn,"academy_homepage_draft",json.createObjectNode().put("revision",revision.get()).put("intro",finalText));
+      assertThatThrownBy(() -> bridge.approve(owner,academy,grant,stale)).isInstanceOf(IllegalStateException.class);
+      assertThat(live.get()).isNotEqualTo(finalText);
+    }
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any())).thenAnswer(call -> {
+      bridge.call(call.getArgument(3),"academy_homepage_publish",json.createObjectNode().put("revision",revision.get()));
+      return new CodiMessages.Reply("작업본을 확인해 주세요.","mock");
+    });
+    var answer = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,"홈페이지 게시해 줘",null),null);
+    var card = answer.cards().getFirst();
+    assertThat(card.type()).isEqualTo("HOMEPAGE_PUBLISH");
+    assertThat(card.summary()).contains("학원 소개").doesNotContain("confirm_token");
+    assertThat(live.get()).isNotEqualTo(finalText);
+    var approval = new CodiWorkAgent.Request(UUID.randomUUID(),answer.conversationId(),null,
+        new CodiWorkAgent.Action("APPROVE",card.id(),null));
+    assertThat(pilot.send(owner,academy,approval,null).message()).contains("게시했습니다");
+    assertThat(live.get()).isEqualTo(finalText);
+    assertThat(pilot.send(owner,academy,approval,null).cards()).isEmpty();
+  }
 
   @Test
   void givenDemoOwner_whenReviewingFiveQuestionsAndFakeBill_thenOnlyOwnerCanPublishAndOpenShare() throws Exception {

@@ -131,4 +131,61 @@ class CodiAgentMcpTest {
     assertThatThrownBy(() -> bridge.open(owner, 12, "other")).hasMessageContaining("403");
     verifyNoInteractions(gateway);
   }
+  @Test
+  void givenHomepageDraft_whenModelAsksToPublishTwice_thenOnlyOwnerCanPublishReviewedRevision() throws Exception {
+    var id = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.ACADEMY_MANAGE));
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var homes = mock(CodiHomepageDrafts.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "homepages", homes);
+    String publish = CodiAgentMcp.HOMEPAGE_PUBLISH;
+    var revision = json.createObjectNode().put("revision", 4L);
+    var signed = revision.deepCopy().put("confirm_token", "test-only");
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", publish)));
+    when(gateway.execute(scoped, publish, revision)).thenReturn(new McpCodiApps.Result(
+        Map.of("status","needs_confirmation","confirm_token","test-only"),
+        Map.of("changes", List.of(Map.of("label","학원 소개")))));
+    when(gateway.execute(scoped, publish, signed)).thenReturn(Map.of("status","published"));
+    try(var turn = bridge.open(owner,12,"grant")) {
+      assertThat(bridge.call(turn,publish,revision).toString()).contains("preview").doesNotContain("test-only");
+      bridge.call(turn,publish,revision);
+      assertThatThrownBy(() -> bridge.call(turn,publish,signed)).hasMessageContaining("403");
+      assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.summary()).contains("학원 소개"));
+      verify(gateway,never()).execute(scoped,publish,signed);
+      var card = turn.decisions().getFirst();
+      assertThatThrownBy(() -> bridge.approve(owner,12,"other-grant",card)).hasMessageContaining("403");
+      assertThat(bridge.approve(owner,12,"grant",card)).isEqualTo(Map.of("status","published"));
+      verify(gateway).execute(scoped,publish,signed);
+    }
+  }
+
+  @Test
+  void givenSingleChatImage_whenPhotoToolRepeats_thenOnlyThatOwnersDraftSlotIsStagedOnce() throws Exception {
+    var id = new McpOAuth.Identity("grant",owner,Set.of(McpOAuth.ACADEMY_MANAGE));
+    var scoped = new McpOAuth.Identity("grant",owner.forCodiAcademy(12L),id.scopes());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var homes = mock(CodiHomepageDrafts.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge,"homepages",homes);
+    var demo = mock(CodiDemoTools.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge,"demo",demo);
+    String tool = "academy_homepage_photo";
+    var def = Map.<String,Object>of("name",tool,"annotations",Map.of("readOnlyHint",true));
+    when(gateway.tools(scoped)).thenReturn(List.of(def));
+    var image = new org.springframework.mock.web.MockMultipartFile("photo",new byte[]{1});
+    var args = json.createObjectNode().put("slot","principal");
+    when(homes.stagePhoto(scoped.principal(),"principal",image)).thenReturn(Map.of("status","draft_updated"));
+    try(var turn = bridge.open(owner,12,"grant")) {
+      assertThat(bridge.tools(turn,scoped)).contains(def);
+      turn.attachHomepageImage(image);
+      assertThat(bridge.tools(turn,scoped).getFirst().get("annotations")).isEqualTo(Map.of("readOnlyHint",false));
+      assertThat(bridge.call(turn,tool,args)).isEqualTo(Map.of("status","draft_updated"));
+      bridge.call(turn,tool,args);
+      verify(homes,times(1)).stagePhoto(scoped.principal(),"principal",image);
+      assertThatThrownBy(() -> bridge.call(turn,tool,json.createObjectNode().put("slot","schedule")))
+          .hasMessageContaining("사진 한 장");
+      assertThat(turn.decisions()).isEmpty();
+    }
+  }
 }

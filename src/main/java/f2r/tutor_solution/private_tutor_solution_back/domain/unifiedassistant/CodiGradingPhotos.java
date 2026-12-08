@@ -13,7 +13,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /** A batch of grading photos. The user uploads them without labels; Vision decides what each one is. */
-record CodiGradingPhotos(List<Photo> items, String digest) {
+record CodiGradingPhotos(List<Photo> items, String digest, MultipartFile singleImage) {
+  CodiGradingPhotos(List<Photo> items, String digest) { this(items, digest, null); }
   static final long MAX_BYTES = 12L * 1024 * 1024;
   static final int MAX_NORMALIZED_BYTES = 1024 * 1024;
   static final long MAX_PIXELS = 32_000_000;
@@ -31,6 +32,7 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "사진은 한 번에 " + MAX_PHOTOS + "장까지 올릴 수 있습니다.");
     }
     List<Photo> photos = new ArrayList<>(present.size());
+    MultipartFile singleImage = null;
     int index = 1;
     long totalBytes = 0;
     for (MultipartFile file : present) {
@@ -43,6 +45,7 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
         } else {
           if (photos.size() >= MAX_PHOTOS) throw tooLarge("사진과 PDF 쪽을 합해 20장까지 올려 주세요.");
           photos.add(photo(sanitizer, bytes, "사진 " + index));
+          if (present.size() == 1) singleImage = file;
         }
         for (int p = firstNew; p < photos.size(); p++) totalBytes += photos.get(p).bytes().length;
         if (totalBytes > 20L * 1024 * 1024) throw tooLarge("첨부 용량을 나누어 보내 주세요.");
@@ -55,7 +58,7 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
         hash.update(photo.role().getBytes(StandardCharsets.UTF_8));
         hash.update(MessageDigest.getInstance("SHA-256").digest(photo.bytes()));
       }
-      return new CodiGradingPhotos(List.copyOf(photos), HexFormat.of().formatHex(hash.digest()));
+      return new CodiGradingPhotos(List.copyOf(photos), HexFormat.of().formatHex(hash.digest()), singleImage);
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }

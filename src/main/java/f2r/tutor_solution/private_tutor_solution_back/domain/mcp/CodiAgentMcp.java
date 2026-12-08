@@ -14,6 +14,9 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class CodiAgentMcp {
+  @org.springframework.beans.factory.annotation.Autowired private CodiHomepageDrafts homepages;
+  private static final String HOMEPAGE_PHOTO = "academy_homepage_photo";
+  public static final String HOMEPAGE_PUBLISH = "academy_homepage_publish";
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   private final McpOAuth oauth;
@@ -42,7 +45,14 @@ public class CodiAgentMcp {
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
+    private org.springframework.web.multipart.MultipartFile homepageImage;
+    private String stagedSlot;
+    private Map<String, Object> stagedPhoto;
     private String noticeTable;
+
+    public synchronized void attachHomepageImage(org.springframework.web.multipart.MultipartFile image) {
+      this.homepageImage = image;
+    }
 
     public synchronized String noticeTable() { return noticeTable; }
 
@@ -82,6 +92,8 @@ public class CodiAgentMcp {
     }
 
     public synchronized void close() {
+      homepageImage = null;
+      stagedPhoto = null;
       pendingPhotos.clear();
       forwarded.clear();
       noticeTable = null;
@@ -128,6 +140,21 @@ public class CodiAgentMcp {
     for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT)) {
       if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
     }
+    synchronized (turn) {
+      if (turn.homepageImage != null) {
+        available.replaceAll(tool -> {
+          if (!HOMEPAGE_PHOTO.equals(tool.get("name"))) return tool;
+          var upload = new LinkedHashMap<>(tool);
+          upload.put("description", "이번 대화에 첨부한 사진 한 장을 원장이 요청한 홈페이지 작업본 자리에 넣습니다. 공개는 별도 게시 버튼으로 합니다.");
+          var annotations = new LinkedHashMap<String,Object>();
+          if (tool.get("annotations") instanceof Map<?,?> existing)
+            existing.forEach((key, value) -> annotations.put(key.toString(), value));
+          annotations.put("readOnlyHint", false);
+          upload.put("annotations", annotations);
+          return upload;
+        });
+      }
+    }
     return available;
   }
 
@@ -152,6 +179,21 @@ public class CodiAgentMcp {
         Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (name.startsWith("academy_homepage_")) homepages.requireOwner(i.principal(), turn.academy);
+      if (HOMEPAGE_PHOTO.equals(name) && turn.homepageImage != null) {
+        String slot = args.path("slot").asText();
+        if (turn.stagedPhoto == null) {
+          turn.stagedPhoto = homepages.stagePhoto(i.principal(), slot, turn.homepageImage);
+          turn.stagedSlot = slot;
+        } else if (!slot.equals(turn.stagedSlot)) {
+          throw new IllegalArgumentException("사진 한 장의 자리를 다시 바꾸려면 새 요청으로 알려 주세요.");
+        }
+        return turn.stagedPhoto;
+      }
+      if (HOMEPAGE_PUBLISH.equals(name)) return prepareHomepagePublication(turn, i, args);
+      // These tools edit only the owner's revisioned working copy.
+      if (Set.of("academy_homepage_draft", "academy_homepage_generate", "academy_homepage_design",
+          "academy_homepage_undo").contains(name)) return gateway.execute(i, name, args);
       if (!read && !draft) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()
@@ -189,6 +231,33 @@ public class CodiAgentMcp {
       }
       return result;
     }
+  }
+
+  private Object prepareHomepagePublication(Turn turn, McpOAuth.Identity identity, JsonNode args)
+      throws Exception {
+    if (args.has("confirm_token")) throw McpOAuth.error(403, "use_draft_approval_card");
+    var revision = args.required("revision");
+    if (!revision.isIntegralNumber() || !revision.canConvertToLong())
+      throw new IllegalArgumentException("미리볼 작업본을 다시 열어 주세요.");
+    var request = json.createObjectNode().put("revision", revision.longValue());
+    if (turn.decisions.stream().noneMatch(d -> HOMEPAGE_PUBLISH.equals(d.tool())
+        && d.arguments().path("revision").asLong() == revision.longValue())) {
+      Object result = gateway.execute(identity, HOMEPAGE_PUBLISH, request);
+      var prepared = json.valueToTree(result instanceof McpCodiApps.Result r ? r.text() : result);
+      if (!"needs_confirmation".equals(prepared.path("status").asText())
+          || prepared.path("confirm_token").asText("").isBlank())
+        throw new IllegalStateException("홈페이지 게시 확인을 준비할 수 없습니다.");
+      String summary = "홈페이지 작업본 " + revision.longValue() + " 게시";
+      if (result instanceof McpCodiApps.Result card) {
+        var labels = json.valueToTree(card.card()).path("changes").valueStream()
+            .map(change -> change.path("label").asText("")).filter(label -> !label.isBlank())
+            .distinct().toList();
+        if (!labels.isEmpty()) summary += " · " + String.join(", ", labels);
+      }
+      propose(turn, HOMEPAGE_PUBLISH, request.deepCopy().put("confirm_token",
+          prepared.get("confirm_token").asText()), summary);
+    }
+    return Map.of("status", "AWAITING_OWNER_BUTTON", "previewUrl", "/tutor/academy/preview");
   }
 
   private String draftSummary(Object summary) {
@@ -233,7 +302,17 @@ public class CodiAgentMcp {
       return Map.of("url", oauth.base() + demo.approve(decision.tool(), academy, decision.arguments()));
     }
     definition(i, decision.tool());
+    if (decision.tool().startsWith("academy_homepage_")) homepages.requireOwner(i.principal(), academy);
+    if (HOMEPAGE_PUBLISH.equals(decision.tool())
+        && !decision.arguments().hasNonNull("confirm_token"))
+      throw new IllegalStateException("작업본을 다시 열고 새 게시 카드를 확인해 주세요.");
     Object result = gateway.execute(i, decision.tool(), decision.arguments());
+    if (HOMEPAGE_PUBLISH.equals(decision.tool())) {
+      var receipt = json.valueToTree(result instanceof McpCodiApps.Result r ? r.text() : result);
+      if (!"published".equals(receipt.path("status").asText()))
+        throw new IllegalStateException("홈페이지 게시 결과를 확인해 주세요.");
+      return Map.of("status", "published");
+    }
     return result == null ? Map.of() : gateway.redact(json.valueToTree(result));
   }
 }
