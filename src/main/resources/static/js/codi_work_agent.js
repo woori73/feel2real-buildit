@@ -113,6 +113,8 @@
     input.placeholder = '예: 민수 결석했어';
   }
   function controls() {
+    const progress = $('codiWorkProgress');
+    if (progress) progress.hidden = !pending;
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
@@ -214,7 +216,7 @@
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
         const labels = {
-          DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
+          PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
           NOTICE: '승인하고 저장', GRADING: '승인하고 저장'
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
@@ -319,6 +321,7 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId; render(answer);
+      if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;

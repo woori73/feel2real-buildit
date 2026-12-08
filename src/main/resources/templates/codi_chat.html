@@ -7,14 +7,15 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=agent-greeting-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=schedule-progress-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <script defer src="/js/codi_voice_input.js?v=context-continuous-1"></script>
   <script defer src="/js/codi_chat.js?v=logo-motion-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_message_markup.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=hometax-demo-1"></script>
+  <script defer src="/js/codi_message_markup.js?v=person-memory-1"></script>
+  <script defer src="/js/codi_absence_schedule.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=person-memory-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
 </head>
@@ -42,9 +43,11 @@
     <a id="codiAgentConnect" href="/codi/agent/connect" hidden>코디에 F2R 도구 연결</a>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
+      <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
     </section>
     <footer id="codiWorkComposer">
+      <progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress>
       <p id="codiWorkStatus" role="status"></p>
       <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
         <button type="button" id="codiCapture">사진 찍기</button>
@@ -68,6 +71,7 @@
         </button>
       </form>
       <div class="codi-composer-notes">
+        <a href="/codi/memories">코디 기억 설정</a>
         <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
       </div>
     </footer>

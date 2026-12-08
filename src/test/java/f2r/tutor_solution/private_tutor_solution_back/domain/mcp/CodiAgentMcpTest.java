@@ -19,6 +19,26 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenDemoOwner_whenModelRequestsDailyAbsences_thenOnlyTheOwnerButtonSaves() throws Exception {
+    var scheduler = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "absences", scheduler);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(scheduler.available(12L)).thenReturn(true);
+    var args = json.createObjectNode().put("action","SET").put("time","09:00");
+    var scoped = owner.forCodiAcademy(12);
+    when(scheduler.apply(scoped,12,args)).thenReturn("예약했어요.");
+    try (var turn = bridge.open(owner,12,"grant")) {
+      bridge.call(turn,"f2r_demo_absence_schedule",args);
+      var decision = turn.decisions().getFirst();
+      assertThat(decision.summary()).contains("09:00");
+      verify(scheduler,never()).apply(any(),anyLong(),any());
+      bridge.approve(owner,12,"grant",decision);
+      verify(scheduler).apply(scoped,12,args);
+    }
+  }
+
+  @Test
   void givenHometaxRequest_whenModelProposes_thenOnlyOwnersApprovalQueuesWork() throws Exception {
     var jobs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs.class);
     var demo = mock(CodiDemoTools.class);
