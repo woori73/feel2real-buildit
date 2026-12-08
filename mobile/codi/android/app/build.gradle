@@ -1,9 +1,15 @@
 apply plugin: 'com.android.application'
 
+def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
+
 android {
+    buildFeatures { buildConfig = true }
+    if (phoneDemo) sourceSets.debug.manifest.srcFile 'src/phoneDemo/AndroidManifest.xml'
+
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        buildConfigField "boolean", "PHONE_DEMO", "false"
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -17,6 +23,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (phoneDemo) {
+                applicationIdSuffix ".demo"
+                versionNameSuffix "-phone-demo"
+                buildConfigField "boolean", "PHONE_DEMO", "true"
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

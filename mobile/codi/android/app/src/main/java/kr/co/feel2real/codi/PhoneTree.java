@@ -1,0 +1,160 @@
+package kr.co.feel2real.codi;
+
+import android.graphics.Rect;
+import android.text.InputType;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import org.json.*;
+
+/**
+ * Only nodes from the foreground scenario package. Never serialize a protected or incomplete tree.
+ */
+final class PhoneTree {
+  static final class Item {
+    final AccessibilityNodeInfo node;
+    final String label, id;
+    final boolean password;
+
+    Item(AccessibilityNodeInfo node) {
+      this.node = node;
+      id = Objects.toString(node.getViewIdResourceName(), "");
+      int input = node.getInputType(),
+          kind = input & InputType.TYPE_MASK_CLASS,
+          variation = input & InputType.TYPE_MASK_VARIATION;
+      password =
+          node.isPassword()
+              || kind == InputType.TYPE_CLASS_TEXT
+                  && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                      || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                      || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+              || kind == InputType.TYPE_CLASS_NUMBER
+                  && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+      label =
+          password
+              ? ""
+              : (Objects.toString(node.getText(), "")
+                      + " "
+                      + Objects.toString(node.getContentDescription(), "")
+                      + " "
+                      + (android.os.Build.VERSION.SDK_INT >= 26
+                          ? Objects.toString(node.getHintText(), "")
+                          : ""))
+                  .trim();
+    }
+
+    boolean search() {
+      return id.toLowerCase(Locale.ROOT).contains("search") || label.contains("검색");
+    }
+  }
+
+  final List<Item> items = new ArrayList<>();
+  final PhoneScenario scenario;
+  final int window;
+  boolean protectedScreen, room, composed;
+  String fingerprint;
+
+  PhoneTree(PhoneScenario scenario, AccessibilityNodeInfo root) throws Exception {
+    this.scenario = scenario;
+    window = root.getWindowId();
+    var digest = MessageDigest.getInstance("SHA-256");
+    var queue = new ArrayDeque<AccessibilityNodeInfo>();
+    queue.add(root);
+    while (!queue.isEmpty()) {
+      if (items.size() >= 600) {
+        protectedScreen = true;
+        break;
+      }
+      var node = queue.remove();
+      if (!scenario.pkg.contentEquals(Objects.toString(node.getPackageName(), ""))) {
+        protectedScreen = true;
+        break;
+      }
+      var item = new Item(node);
+      if (item.password || PhoneGuard.sensitive(item.label + " " + item.id)) {
+        protectedScreen = true;
+        break;
+      }
+      if (node.isVisibleToUser()) {
+        room |=
+            item.label.equals(PhoneScenario.ROOM)
+                && item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
+        composed |=
+            node.isEditable()
+                && item.label.startsWith(PhoneScenario.MESSAGE)
+                && PhoneScenario.MESSAGE.contentEquals(Objects.toString(node.getText(), ""));
+      }
+      Rect box = new Rect();
+      node.getBoundsInScreen(box);
+      digest.update(
+          (items.size()
+                  + "\u0000"
+                  + item.id
+                  + "\u0000"
+                  + item.label
+                  + "\u0000"
+                  + box
+                  + "\u0000"
+                  + node.isClickable()
+                  + "\u0000"
+                  + node.isEnabled()
+                  + "\n")
+              .getBytes(StandardCharsets.UTF_8));
+      items.add(item);
+      for (int n = 0; n < node.getChildCount(); n++) {
+        var child = node.getChild(n);
+        if (child != null) queue.add(child);
+      }
+    }
+    fingerprint =
+        scenario.pkg
+            + "/"
+            + window
+            + "/"
+            + android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP);
+  }
+
+  boolean privateNumbers() {
+    for (Item i : items) if (!i.label.equals(PhoneGuard.redact(i.label))) return true;
+    return false;
+  }
+
+  String safeLabel(Item i) {
+    if (scenario != PhoneScenario.CHAT)
+      return PhoneGuard.redact(i.label.length() > 160 ? i.label.substring(0, 160) : i.label);
+    if (i.label.equals(PhoneScenario.ROOM)) return PhoneScenario.ROOM;
+    if (i.search()) return "검색";
+    if (sendButton(i)) return "전송";
+    if (i.node.isEditable() && room) return composed ? "시연 문안 입력됨" : "메시지 입력";
+    return "";
+  }
+
+  static boolean sendButton(Item i) {
+    return i.label.matches("(보내기|전송|Send)")
+        || i.id.matches(".*/(send|btn_send|send_button|button_send)");
+  }
+
+  boolean inComposer() {
+    return room && items.stream().anyMatch(i -> i.node.isVisibleToUser() && sendButton(i));
+  }
+
+  JSONArray observation() throws JSONException {
+    JSONArray rows = new JSONArray();
+    for (int ix = 0; ix < items.size(); ix++) {
+      Item i = items.get(ix);
+      if (!i.node.isVisibleToUser() || !i.node.isEnabled()) continue;
+      String label = safeLabel(i);
+      if (label.isBlank() && !i.node.isScrollable()) continue;
+      rows.put(
+          new JSONObject()
+              .put("node", ix)
+              .put("label", label)
+              .put("editable", i.node.isEditable())
+              .put("clickable", i.node.isClickable())
+              .put("scrollable", i.node.isScrollable()));
+      if (rows.length() >= 80) break;
+    }
+    return rows;
+  }
+}

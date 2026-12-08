@@ -6232,3 +6232,16 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | POST | `/api/codi-vault-worker/approvals` | (V1192) `{itemId?, site?, purpose, jobId?}` → `ApprovalView`. 원장 앱에 [승인]/[거절] 카드. 오늘 같은 site를 원장이 승인했으면 바로 `APPROVED`·`autoApproved:true`. 승인이 필요 없는 항목(ETC 비밀번호 등) 400 |
 | GET | `/api/codi-vault-worker/approvals/{id}` | (V1192) 승인 상태. PENDING → 몇 초 뒤 다시, APPROVED → `approvalId`로 `secrets`, DENIED·EXPIRED → 작업 멈춤(「승인을 기다려요」) |
 | POST | `/api/codi-vault-worker/jobs/{jobId}/finish` | (V1192) 작업 끝. 이 작업에서 「아니요」를 받은 사이트의 로그인 상태 삭제 → `{jobId, droppedSites[]}` |
+
+### 원장 기기 휴대폰 시연
+
+`POST /api/dashboard/codi-agent/phone`은 로그인한 원장과 등록한 Android Keystore 공개키를 함께 확인한다. `buildit.phone-agent.enabled` 기본값은 false다. 서버는 매 요청의 X-Codi-Time(초), X-Codi-Nonce(UUID), X-Codi-Signature(ECDSA SHA-256)를 검사한다. 원문 서명 입력은 `codi-phone-v1\n{time}\n{nonce}\n{원본 JSON}`의 UTF-8 바이트다.
+
+| op | 입력 | 응답 |
+|---|---|---|
+| probe | 없음 | enabled |
+| start | goal | run(UUID) |
+| step | run, sequence(1부터), observation, jpeg?(기기가 확인한 조회 화면) | tool, args |
+| stop | run | stopped |
+
+한 세션은 최대 40걸음, 15분이다. 서버는 화면 트리와 화면 사진을 영속 저장하지 않는다. 기기는 다른 앱으로 이동하거나 인증 화면을 만나면 조작을 중단하고 사람에게 넘긴다. 카톡 전송은 현재 화면에서 시연방·입력된 문안·버튼을 다시 확인한 뒤 원장이 직접 승인한다.

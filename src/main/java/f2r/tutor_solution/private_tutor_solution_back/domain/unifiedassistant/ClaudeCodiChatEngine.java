@@ -76,6 +76,11 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return accumulator.message();
   }
 
+  Message phoneStep(String goal, String observation, String jpeg) {
+    requireAvailable();
+    return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg), false);
+  }
+
   /** General Codi chat uses only explicitly public turns. No tutor files, student snapshot or F2R tools. */
   @Override
   public PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch) {

@@ -313,6 +313,7 @@
       status.textContent = window.codiChatPrivacy.notice;
       pose('result'); controls(); return;
     }
+    if (!action && !retry && !attachments.length && window.codiPhoneRequest && await window.codiPhoneRequest(message)) return;
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {

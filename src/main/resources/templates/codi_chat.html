@@ -16,8 +16,8 @@
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=owner-tools-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=reading-short-reply-2"></script>
-  <script defer src="/js/codi_voice_talk.js?v=reading-short-reply-2"></script>
+  <script defer src="/js/codi_work_agent.js?v=phone-rehearsal-1"></script>
+  <script defer src="/js/codi_voice_talk.js?v=phone-rehearsal-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -25,6 +25,7 @@
   <script defer src="/js/codi_invite.js?v=1"></script>
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
+  <script defer src="/js/codi_phone_demo.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode">
@@ -49,6 +50,8 @@
           <a href="/codi/memories">코디 기억 설정</a>
           <a href="/codi/settings">코디 금고</a>
           <a href="/codi/contacts">연락처 · 초대</a>
+          <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
+          <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>
