@@ -54,6 +54,54 @@ class CodiAgentAttendanceMySqlTest {
 
   @Autowired CodiMemories memories;
 
+  @Autowired CodiTaskCatalog catalog;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void givenNineOwnersAndRepeatedClicks_whenAnotherOwnerUsesTheTool_thenShowTenDistinctOwners() {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    for (int i=0; i<10; i++) {
+      String login = "catalog" + UUID.randomUUID().toString().substring(0,8);
+      var user = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+          login+"@example.test",null,"가명 학원"));
+      var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
+      long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+      ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+      if (i<9) {
+        catalog.start(owner,"homepage");
+        catalog.start(owner,"homepage");
+        if (i==8) assertThat(catalog.counts()).doesNotContainKey("homepage");
+      }
+      if (i==0 || i==9) {
+        var room=UUID.randomUUID().toString();
+        db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES(?,?,?)",room,user.userId(),academy);
+        db.update("""
+            INSERT INTO codi_agent_turns(room_id,request_id,question,reply,decisions,tool_steps)
+            VALUES(?,?,'','','[]','[{"label":"홈페이지 작업본 편집","status":"done"}]')
+            """, room,UUID.randomUUID().toString());
+      }
+    }
+    assertThat(catalog.counts().get("homepage")).isEqualTo(10L);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void givenStudentMemory_whenOpeningCatalogThenTurningItOff_thenOnlyCuratedCardsFromEnabledMemoryAppear() {
+    String login = "catalog" + UUID.randomUUID().toString().substring(0,8);
+    var user = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    memories.save(owner,UUID.randomUUID(),new CodiMemories.Draft(CodiMemories.Category.STUDENT,
+        "가명나래","오답을 다시 풀어요"),null,false);
+    var result = catalog.list(owner);
+    assertThat(result.personal()).containsExactly("weakness");
+    assertThat(json.writeValueAsString(result)).doesNotContain("가명나래","오답을 다시 풀어요");
+    memories.configure(owner,CodiMemories.Category.STUDENT,false,false,null);
+    assertThat(catalog.list(owner).personal()).isEmpty();
+  }
+
   @Test
   void givenFakeOwner_whenApprovingRememberingAndChangingConsent_thenFreshChatAnd390pxScreenUseOnlyAllowedCards() throws Exception {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");

@@ -429,6 +429,7 @@
       const actions = document.createElement('div');
       actions.className = 'codi-answer-actions';
       row.append(actions);
+      window.CodiCatalog?.recommend(row);
       for (const suggestion of greeting.suggestions) {
         const button = document.createElement('button');
         button.type = 'button';
