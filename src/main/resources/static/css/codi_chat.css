@@ -238,7 +238,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-drawer-head { display: flex; align-items: center; justify-content: space-between; }
 .codi-drawer-head strong { font-size: 1.5rem; }
 /* 개인 비서(업무 공간 없음)에서 숨긴 학원 도구는 버튼 display 규칙보다 우선해 감춘다. */
-[data-academy-only][hidden] { display: none !important; }
+[data-academy-only][hidden], [data-personal-only][hidden] { display: none !important; }
 /* 학원 이름은 위쪽 제목 대신 메뉴 맨 위에만(화면 공유·캡처 때 상단에 안 보이게). */
 .codi-workspace { margin: 0; padding: 0 14px; color: var(--muted); font-size: .9375rem; overflow-wrap: anywhere; }
 .codi-workspace span { color: var(--ink); font-weight: 600; }

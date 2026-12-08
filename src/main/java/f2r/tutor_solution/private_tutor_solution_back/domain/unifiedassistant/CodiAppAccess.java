@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>「관리자 켬」: 설정 {@code buildit.codi-app.academy-ids}에 넣은 학원.</li>
  * </ul>
  * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
+ * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
  * 업무 공간(원장 학원)이 없는 초대 사용자는 {@link #PERSONAL}(개인 비서)로 연다. 학생·학부모 계정은 아직 열지 않는다.
  */
 @Service
@@ -28,19 +29,30 @@ public class CodiAppAccess {
   private final LongPredicate invited;
   private final Set<Long> academyIds;
   private final Set<Long> disabledIds;
+  private final boolean personalEnabled;
+  private final Set<Long> disabledUserIds;
 
   @Autowired
   CodiAppAccess(AcademyAssistantAdapter academy, CodiInviteJoinRepository joins,
       @Value("${buildit.codi-app.academy-ids:}") Set<Long> academyIds,
-      @Value("${buildit.codi-app.disabled-academy-ids:}") Set<Long> disabledIds) {
-    this(academy, joins::existsByInviteeUserId, academyIds, disabledIds);
+      @Value("${buildit.codi-app.disabled-academy-ids:}") Set<Long> disabledIds,
+      @Value("${buildit.codi-app.personal-enabled:true}") boolean personalEnabled,
+      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds) {
+    this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds);
   }
 
   CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds) {
+    this(academy, invited, academyIds, disabledIds, true, Set.of());
+  }
+
+  CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds,
+      boolean personalEnabled, Set<Long> disabledUserIds) {
     this.academy = academy;
     this.invited = invited;
     this.academyIds = Set.copyOf(academyIds);
     this.disabledIds = Set.copyOf(disabledIds);
+    this.personalEnabled = personalEnabled;
+    this.disabledUserIds = Set.copyOf(disabledUserIds);
   }
 
   /** 관리자 켬 목록만 있는(초대 기록 없는) 구성. */
@@ -52,10 +64,11 @@ public class CodiAppAccess {
   public Long workspace(AuthenticatedPrincipal principal) {
     if (principal == null || principal.userId() == null
         || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
+    if (disabledUserIds.contains(principal.userId())) return null;
     boolean byInvite = invited.test(principal.userId());
     if (!byInvite && academyIds.isEmpty()) return null;
     Long id = ownerAcademy(principal);
-    if (id == null) return byInvite ? PERSONAL : null;
+    if (id == null) return byInvite && personalEnabled ? PERSONAL : null;
     if (disabledIds.contains(id)) return null;
     return byInvite || academyIds.contains(id) ? id : null;
   }

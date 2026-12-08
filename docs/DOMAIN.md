@@ -220,7 +220,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 
 - 세지 않음: 자기 초대(같은 계정·초대한 원장과 같은 휴대폰), 이미 귀속된 계정, 같은 휴대폰의 다른 계정이 이미 귀속(같은 사람 중복 가입, 비교는 `users.phone`으로만 하고 이 표에 번호를 복사하지 않는다), 링크를 누르기 전부터 있던 계정.
 - 보상: 정책 미정(원장 결정 대기). `CodiInviteService.grantReward`는 아무것도 하지 않는다. 남은 초대 수 제한 없음.
-- **코디 자동 열기(2026-12-08)**: 이 표에 `invitee_user_id`로 있는 계정은 코디가 설정 추가·재시작 없이 열린다(원장 학원이 있으면 그 학원, 없으면 업무 공간 0 = 개인 비서). 초대 없이 가입한 학원은 관리자 켬(`buildit.codi-app.academy-ids`)에 넣어야 열린다. 관리자 끔(`buildit.codi-app.disabled-academy-ids`)이 둘보다 우선한다. 학생·학부모 계정은 열지 않는다. 스키마 변경 없음.
+- **코디 자동 열기(2026-12-08)**: 이 표에 `invitee_user_id`로 있는 계정은 코디가 설정 추가·재시작 없이 열린다(원장 학원이 있으면 그 학원, 없으면 업무 공간 0 = 개인 비서). 초대 없이 가입한 학원은 관리자 켬(`buildit.codi-app.academy-ids`)에 넣어야 열린다. 관리자 끔(`buildit.codi-app.disabled-academy-ids`)이 둘보다 우선한다. 개인 비서는 `personal-enabled=false`(전체)·`disabled-user-ids`(계정별)로 끈다. 초대받은 사람은 초대한 사람의 학원에 들어가지 않는다(개인 비서의 초대도 같음). 귀속은 서버가 서명한 쿠키(HMAC)로만 한다. 학생·학부모 계정은 열지 않는다. 스키마 변경 없음.
 
 ### 4.1-a temporary_password_issues (V1118)
 

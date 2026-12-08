@@ -195,6 +195,49 @@ class CodiAppAccessTest {
     assertThat(access.workspace(tutor)).isNull();
   }
 
+  @Test void givenInviteeOfPersonalAssistant_whenOpening_thenOwnWorkspaceZeroNotInvitersAcademy() {
+    // given: 학원 77의 원장(초대한 사람, 54)이 아니라 학원이 없는 사람(55)이 초대로 가입했다.
+    var invitee = new AuthenticatedPrincipal(55L, "invitee", "TUTOR");
+    when(academy.codiOwnerAcademyId(invitee)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> userId == 55L, Set.of(77L), Set.of());
+    // when
+    Long workspace = access.workspace(invitee);
+    // then: ② 업무 공간 0(개인 비서). 초대한 사람의 학원(77)은 열리지 않는다.
+    assertThat(workspace).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(access.enabledAcademy(invitee)).isNull();
+    assertThatThrownBy(() -> access.requireAcademy(invitee)).isInstanceOf(CodiAppAccess.NotReady.class);
+    assertThat(access.workspace(tutor)).isEqualTo(77L);
+  }
+
+  @Test void givenPersonalSwitchOff_whenPersonalAssistantOpens_thenNotReady403() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(), Set.of(), false, Set.of());
+    // when / then: ④ 전체 끄기 → 개인 비서 닫힘(403)
+    assertThat(off.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> off.requireWorkspace(tutor)).isInstanceOf(AccessDeniedException.class)
+        .hasMessage(CodiAppAccess.PREPARING);
+    assertThat(pageController(off).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+  }
+
+  @Test void givenPersonalSwitchOff_whenInvitedAcademyOwnerOpens_thenAcademyStillOpen() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(), Set.of(), false, Set.of());
+    // when / then: 개인 비서 끄기는 학원 업무 공간에 영향을 주지 않는다.
+    assertThat(off.requireAcademy(tutor)).isEqualTo(77L);
+  }
+
+  @Test void givenUserOnDisabledList_whenOpeningPersonalOrAcademy_thenClosedWithoutAcademyLookup() {
+    // given
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(77L), Set.of(), true, Set.of(54L));
+    // when / then: ④ 계정별 끄기 → 403, 학원 조회도 하지 않는다
+    assertThat(off.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> off.requireWorkspace(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+    verifyNoInteractions(academy);
+  }
+
   @Test void givenInvitedStudentOrParent_whenOpening_thenNotOpenedInThisStage() {
     // given
     var access = byInvite(userId -> true, Set.of(), Set.of());

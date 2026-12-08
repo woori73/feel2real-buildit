@@ -5950,7 +5950,8 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - **초대 가입**: 코디 사용자의 초대 링크(`/i/{code}`)로 새로 가입해 `codi_invite_joins`에 기록된 계정. 그 계정이 원장인 학원은 설정 추가·재시작 없이 열린다.
 - **관리자 켬**: `buildit.codi-app.academy-ids`(`CODI_APP_ACADEMY_IDS`, 기본 빈 목록)에 넣은 학원.
 - **관리자 끔**: `buildit.codi-app.disabled-academy-ids`(`CODI_APP_DISABLED_ACADEMY_IDS`)에 넣은 학원은 위 두 길보다 우선해 닫힌다(개인 비서로 바뀌지 않는다).
-- **개인 비서**: 원장 학원이 없는 초대 가입 계정은 업무 공간 `0`(개인 비서)으로 `codi_chat`을 연다. 대화·기억·음성 읽기(TTS)만 쓰고 학원 도구(세팅·받은 자료함·AI 연결·연락처·초대·F2R 도구 연결·출결·채점·수납·학생부)는 화면과 API 모두 없다(학원 API는 403 「준비 중」). 학생·학부모 계정은 이 단계에서 열지 않는다.
+- **개인 비서**: 원장 학원이 없는 초대 가입 계정은 업무 공간 `0`(개인 비서)으로 `codi_chat`을 연다. 대화·기억·음성 읽기(TTS)·친구 초대만 쓰고 학원 도구(세팅·받은 자료함·AI 연결·연락처·F2R 도구 연결·출결·채점·수납·학생부)는 화면과 API 모두 없다(학원 API는 403 「준비 중」). 친구 초대는 상단 「초대」 버튼과 메뉴 「친구 초대」로 연다(원장 결정 12-08). 개인 비서의 초대로 가입한 사람도 초대한 사람의 학원에 들어가지 않고 자기 업무 공간(원장 학원이 없으면 `0`)만 연다. 학생·학부모 계정은 이 단계에서 열지 않는다.
+- **개인 비서 끄기**: `buildit.codi-app.personal-enabled`(`CODI_APP_PERSONAL_ENABLED`, 기본 `true`)를 `false`로 두면 업무 공간 `0` 전체가 닫힌다(시작 화면, 코디 API 403 「준비 중」). 학원 업무 공간은 영향 없다. `buildit.codi-app.disabled-user-ids`(`CODI_APP_DISABLED_USER_IDS`, 쉼표로 구분한 계정 id)에 넣은 계정은 개인 비서·학원 모두 닫힌다.
 - 그 밖의 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다.
 - 학원 이름은 위쪽 제목에 두지 않고 메뉴 맨 위 「내 업무 공간: ○○」에만 보인다(화면 공유·캡처 대비). 업무 공간이 없으면 이 줄은 숨긴다.
 
@@ -6167,8 +6168,8 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 요청 | 동작 |
 |---|---|
-| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
-| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 허용 학원 원장(`CodiAppAccess.requireAcademy`). `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
+| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}.{서명}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 서명은 서버 비밀값(`app.jwt.secret`)으로 만든 HMAC-SHA256(base64url)이다. 가입 귀속 때 서명이 맞지 않는 쿠키(코드·시각을 바꾼 것, 서명 없는 예전 형식 포함)는 귀속하지 않고 쿠키만 지운다. 미래 시각도 받지 않는다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
+| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 코디 업무 공간이 있는 사용자(`CodiAppAccess.requireWorkspace` — 허용 학원 원장과 개인 비서(업무 공간 0) 모두, 원장 결정 12-08). 닫힌 계정은 403. `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
 
 - 가입 귀속: 초대 쿠키가 있는 채로 **로그인된 첫 요청**에서 `CodiInviteAttributionFilter`가 한 번 판단하고 쿠키를 지운다(구글·네이버·아이디 가입 등 어느 경로든 가입이 끝나 로그인되면 잡힌다). 링크를 누른 시각 이후(1분 여유)에 만든 계정만, 누른 지 30일 안에만 센다.
 - 세지 않는 경우: 자기 링크(같은 계정 또는 초대한 원장과 같은 휴대폰 번호), 이미 귀속된 계정, 같은 휴대폰 번호의 다른 계정이 이미 귀속된 경우(같은 사람 중복 가입), 링크를 누르기 전부터 있던 계정, 없는 코드.
