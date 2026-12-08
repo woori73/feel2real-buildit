@@ -153,7 +153,7 @@ public class CodiMemories {
   @Transactional
   public void configure(
       AuthenticatedPrincipal p, Category type, boolean on, boolean erase, String consent) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     cards.lockOwner(p.userId());
     if (on && erase) throw invalid();
     if (choice(p.userId(), academy, type).enabled() != on) {
@@ -173,7 +173,7 @@ public class CodiMemories {
 
   @Transactional(readOnly = true)
   public Settings settings(AuthenticatedPrincipal p) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     var states = new EnumMap<Category, Choice>(Category.class);
     for (var type : Category.values()) states.put(type, choice(p.userId(), academy, type));
     return new Settings(
@@ -193,7 +193,7 @@ public class CodiMemories {
 
   @Transactional(readOnly = true)
   public Card reveal(AuthenticatedPrincipal p, UUID id) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     var c =
         cards
             .findByIdAndOwnerIdAndAcademyId(id.toString(), p.userId(), academy)
@@ -204,7 +204,7 @@ public class CodiMemories {
 
   @Transactional(readOnly = true)
   public List<Card> export(AuthenticatedPrincipal p, Category type) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     return cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy).stream()
         .filter(c -> c.category == type)
         .map(c -> display(c, true))
@@ -213,7 +213,7 @@ public class CodiMemories {
 
   @Transactional
   public void erase(AuthenticatedPrincipal p, Category type, UUID id) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     cards.lockOwner(p.userId());
     if (id == null) cards.deleteByOwnerIdAndAcademyIdAndCategory(p.userId(), academy, type);
     else
@@ -227,7 +227,7 @@ public class CodiMemories {
   @Transactional
   public void save(
       AuthenticatedPrincipal p, UUID id, Draft input, Long expectedRevision, boolean edit) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     cards.lockOwner(p.userId());
     var draft = validate(input);
     var permission = enabled(p.userId(), academy, draft.category());
@@ -296,7 +296,7 @@ public class CodiMemories {
     if (args == null || !args.isObject() || args.size() != 3) throw invalid();
     var draft = validate(json.treeToValue(args, Draft.class));
     if (draft.category().privateValue()) throw invalid();
-    long revision = enabled(p.userId(), access.requireAcademy(p), draft.category()).revision();
+    long revision = enabled(p.userId(), access.requireWorkspace(p), draft.category()).revision();
     return json.createObjectNode()
         .put("category", draft.category().name())
         .put("subject", draft.subject())
@@ -335,7 +335,7 @@ public class CodiMemories {
 
   @Transactional(readOnly = true)
   public Recall context(AuthenticatedPrincipal p, String question, boolean firstTurn) {
-    long academy = access.requireAcademy(p);
+    long academy = access.requireWorkspace(p);
     String query = clean(question).replaceAll("\\s+", "");
     var allowed = new EnumMap<Category, Choice>(Category.class);
     var result = new ArrayList<Map<String, String>>();

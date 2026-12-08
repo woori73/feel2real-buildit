@@ -1,5 +1,6 @@
 const { test } = require('@playwright/test');
 const { open,say,choose,expect } = require('./codi-agent-fixture.cjs');
+const SHOTS = require('node:path').resolve(__dirname, '../../docs/verification/codi-open-by-invite-20261208');
 
 test('given 자연어 동명이인 when 후보 선택 승인 취소 then 폼 없이 정확한 카드·10분 취소', async ({ page }) => {
   // given
@@ -116,7 +117,7 @@ test('given 승인 전 출결 when 화면 재진입 then 서버 카드와 대화
   // when
   await page.reload();
   // then
-  await expect(page.locator('#codiAcademyName')).toHaveText('원장님의 학원');
+  await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
   await expect(page.locator('#codiWorkLog')).toContainText('시험학생 출석');
   await expect(approve).toHaveCount(1);
   await expect(approve).toBeEnabled();
@@ -153,29 +154,65 @@ test('given 미승인 카드 when 다른 앱에서 돌아오면 then 재인증�
 });
 
 for (const width of [360, 390]) {
-  test(`given 긴 학원명 when ${width}px 업무 화면 then 메뉴 버튼·로고·학원명·초대가 한 줄`, async ({ page }, testInfo) => {
+  test(`given 긴 학원명 when ${width}px 업무 화면 then 상단에는 메뉴·로고·코디·초대만, 학원명은 메뉴의 내 업무 공간에만`, async ({ page }, testInfo) => {
     // given
     const academyName = '코디 화면 검증용 가상 학원 초등 중등 고등 통합교육센터';
     await open(page, { width, academyName });
-    // when
     const header = page.locator('.codi-bar');
-    const academy = header.locator('#codiAcademyName');
-    await expect(academy).toHaveText(academyName);
-    // then
-    const parts = [header.getByRole('button', { name: '메뉴 열기' }), header.getByRole('heading'), academy, header.getByRole('button', { name: '초대' })];
+    await expect(page.locator('#codiWorkspaceName')).toHaveText(academyName);
+    // when
+    const topText = await header.evaluate(el => [...el.children].filter(c => c.tagName !== 'DIALOG').map(c => c.innerText).join(' '));
+    // then: 캡처·화면 공유 때 상단에 학원명이 0건
+    expect(topText).not.toContain(academyName);
+    await expect(header.locator('#codiAcademyName')).toHaveCount(0);
+    await expect(header.getByRole('heading', { name: 'F2R 코디' })).toBeVisible();
+    const parts = [header.getByRole('button', { name: '메뉴 열기' }), header.getByRole('heading'), header.getByRole('button', { name: '초대' })];
     const boxes = [];
     for (const part of parts) boxes.push(await part.boundingBox());
     for (const box of boxes) {
       expect(Math.abs(box.y + box.height / 2 - (boxes[0].y + boxes[0].height / 2))).toBeLessThan(2);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
-    await expect(academy).toHaveCSS('text-overflow', 'ellipsis');
-    await expect(academy).toHaveCSS('white-space', 'nowrap');
-    expect(await academy.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-    await expect(header.getByRole('link')).toHaveCount(0);
     await testInfo.attach(`codi-header-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
+    // when: 메뉴를 열면
+    await header.getByRole('button', { name: '메뉴 열기' }).click();
+    // then: 맨 위에 「내 업무 공간: 학원명」
+    const line = page.locator('#codiWorkspace');
+    await expect(line).toBeVisible();
+    await expect(line).toHaveText(`내 업무 공간: ${academyName}`);
+    const lineBox = await line.boundingBox(), firstLink = await page.locator('#codiMenu a').first().boundingBox();
+    expect(lineBox.y).toBeLessThan(firstLink.y);
+    expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(width);
+    if (width === 390) {
+      await page.locator('#codiMenuClose').click();
+      await page.screenshot({ path: SHOTS + '/01-academy-top-390.png' });
+      await header.getByRole('button', { name: '메뉴 열기' }).click();
+      await page.screenshot({ path: SHOTS + '/02-academy-drawer-390.png' });
+    }
   });
 }
+
+test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개인 비서로 대화하고 학원 도구는 0개', async ({ page }) => {
+  // given
+  const state = await open(page, { width: 390, personal: true, agentEngine: true });
+  const header = page.locator('.codi-bar');
+  await expect(page.locator('#codiWorkCommand')).toBeEditable();
+  // when
+  await header.getByRole('button', { name: '메뉴 열기' }).click();
+  // then: 학원 이름 줄·학원 도구(세팅·자료함·AI 연결·연락처·초대·F2R 도구 연결) 0개, 기억 설정은 남는다
+  await expect(page.locator('#codiWorkspace')).toBeHidden();
+  await expect(page.locator('[data-academy-only]:visible')).toHaveCount(0);
+  await expect(page.locator('#codiMenu a:visible')).toHaveText(['코디 기억 설정']);
+  await expect(header.getByRole('button', { name: '초대' })).toBeHidden();
+  await page.screenshot({ path: SHOTS + '/03-personal-drawer-390.png' });
+  await page.locator('#codiMenuClose').click();
+  await expect(page.locator('#codiAgentConnect')).toBeHidden();
+  // when: 일반 대화
+  await say(page, '영어 이메일 정중하게 고쳐줘');
+  // then
+  await expect.poll(() => state.calls.at(-1)?.message).toBe('영어 이메일 정중하게 고쳐줘');
+  await page.screenshot({ path: SHOTS + '/04-personal-chat-390.png' });
+});
 
 test('given 후보 카드 when 원장이 맞다고 입력 then 보이는 카드 ID와 답을 함께 전송', async ({ page }) => {
   // given

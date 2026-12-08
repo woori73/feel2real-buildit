@@ -124,4 +124,84 @@ class CodiAppAccessTest {
     assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
     assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
+
+  // ── 초대 가입 자동 열기 · 관리자 켜기/끄기 · 개인 비서 ──
+
+  private CodiAppAccess byInvite(java.util.function.LongPredicate invited, Set<Long> on, Set<Long> off) {
+    return new CodiAppAccess(academy, invited, on, off);
+  }
+
+  @Test void givenAcademyMadeThroughInviteLink_whenNoAdminList_thenCodiOpensWithoutConfigOrRestart() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(access.requireAcademy(tutor)).isEqualTo(77L);
+    assertThat(model.getAttribute("personal")).isEqualTo(false);
+  }
+
+  @Test void givenAcademySignedUpWithoutInvite_whenNotOnAdminList_thenCodiStaysClosed() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> false, Set.of(12L), Set.of());
+    // when / then
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(access.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> access.requireWorkspace(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+  }
+
+  @Test void givenNoInviteAndEmptyAdminList_whenOpening_thenClosedWithoutAcademyLookup() {
+    // given
+    var access = byInvite(userId -> false, Set.of(), Set.of());
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+    verifyNoInteractions(academy);
+  }
+
+  @Test void givenInvitedAcademy_whenAdminForcesOff_thenClosedAndNotDowngradedToPersonal() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> true, Set.of(77L), Set.of(77L));
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+  }
+
+  @Test void givenInvitedPersonWithoutAcademy_whenOpening_thenPersonalAssistantWithoutAcademyTools() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(model.getAttribute("personal")).isEqualTo(true);
+    assertThat(model.getAttribute("setupCount")).isNull();
+    assertThat(access.requireWorkspace(tutor)).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(access.enabledAcademy(tutor)).isNull();
+    assertThatThrownBy(() -> access.requireAcademy(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+  }
+
+  @Test void givenPersonWithoutAcademyOrInvite_whenOpening_thenOriginalStart() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+    var access = byInvite(userId -> false, Set.of(12L), Set.of());
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+  }
+
+  @Test void givenInvitedStudentOrParent_whenOpening_thenNotOpenedInThisStage() {
+    // given
+    var access = byInvite(userId -> true, Set.of(), Set.of());
+    // when / then
+    for (String role : List.of("STUDENT", "PARENT")) {
+      assertThat(access.workspace(new AuthenticatedPrincipal(54L, "member", role))).isNull();
+    }
+    verifyNoInteractions(academy);
+  }
 }

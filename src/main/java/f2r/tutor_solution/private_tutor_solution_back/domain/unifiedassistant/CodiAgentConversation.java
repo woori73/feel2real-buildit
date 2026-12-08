@@ -233,9 +233,9 @@ class CodiAgentConversation {
       var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
       var reply = privateEntry != null
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
-          : photos == null
+          : photos == null && academy != CodiAppAccess.PERSONAL
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
-      if (reply == null && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
+      if (reply == null && academy != CodiAppAccess.PERSONAL && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {

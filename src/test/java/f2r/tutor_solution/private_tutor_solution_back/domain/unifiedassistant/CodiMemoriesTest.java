@@ -24,7 +24,7 @@ class CodiMemoriesTest {
 
   @BeforeEach
   void owner() {
-    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(access.requireWorkspace(owner)).thenReturn(12L);
   }
 
   @Test
