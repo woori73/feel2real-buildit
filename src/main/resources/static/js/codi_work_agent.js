@@ -330,6 +330,8 @@
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null };
     const request = submission.request;
+    if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
+    delete input.dataset.voiceDraft;
     if (!retry && message && token && !submission.photos) {
       // Bind a reply to the prompt on this screen even if another tab advances the conversation.
       const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>

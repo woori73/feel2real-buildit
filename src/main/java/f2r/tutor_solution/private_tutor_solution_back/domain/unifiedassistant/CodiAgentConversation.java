@@ -168,6 +168,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
     input = McpRedaction.text(CodiMemories.maskAccountInput(input.strip()));
+    final String cleanedInput = input;
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
     var claim =
@@ -184,6 +185,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                       history,
                       new Answer(
                           room.conversation(), previous.reply(), cards(previous), null, previous.model(), null, previous.tools(), previous.views()));
+              var last = history.isEmpty() ? null : history.getLast();
+              boolean awaitingAnswer = last != null && (last.reply().stripTrailing().endsWith("?")
+                  || last.reply().stripTrailing().endsWith("？") || !cards(last).isEmpty());
               Instant now = clock.instant();
               int claimed =
                   db.update(
@@ -195,6 +199,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                       Timestamp.from(now));
               if (claimed != 1)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이전 답변을 마친 뒤 다시 보내 주세요.");
+              if (body.voiceInput() && photos == null && body.action() == null && !awaitingAnswer
+                  && incompleteVoicePhrase(cleanedInput)) {
+                var answer = save(room, body.requestId(), cleanedInput, "이어서 말씀해 주시겠어요?", "규칙", List.of());
+                release(room, lease);
+                return new Claim(room, history, answer);
+              }
               if (body.action() != null) {
                 var answer = decide(p, academy, room, history, body);
                 release(room, lease);
@@ -209,6 +219,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     } finally {
       release(room, lease);
     }
+  }
+
+  // A bare time and school/grade is a fragment. Complete requests and contextual replies take the normal path.
+  static boolean incompleteVoicePhrase(String text) {
+    return text.matches("(?:오늘|내일|어제)(?:\\s+[가-힣]{1,12}\\s*(?:초등학교|중학교|고등학교|초|중|고)(?:\\s*[1-6]\\s*학년)?)?");
   }
 
   private record Claim(Room room, List<Turn> history, Answer answer) {}

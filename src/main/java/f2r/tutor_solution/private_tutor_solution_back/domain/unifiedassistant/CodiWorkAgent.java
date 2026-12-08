@@ -29,7 +29,13 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput) {
+    public Request {
+      voiceInput = Boolean.TRUE.equals(voiceInput);
+    }
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
+      this(requestId, conversationId, message, action, replyToCardId, false);
+    }
     // Spring MVC can format request bodies for diagnostics before the privacy check runs.
     @Override public String toString() { return "CodiWorkAgent.Request"; }
     public Request(UUID requestId, UUID conversationId, String message, Action action) {

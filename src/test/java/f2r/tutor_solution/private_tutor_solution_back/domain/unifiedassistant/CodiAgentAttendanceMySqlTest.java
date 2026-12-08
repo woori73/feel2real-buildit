@@ -144,6 +144,27 @@ class CodiAgentAttendanceMySqlTest {
   }
 
   @Test
+  void givenTruncatedVoicePlace_whenSent_thenClarifiesInUnderThreeSecondsWithoutCallingTools() {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "voice" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"오늘 가람 중",null,null,true);
+    long before = System.nanoTime();
+    var answer = pilot.send(owner,academy,request,null);
+    long elapsedMs = (System.nanoTime()-before)/1_000_000;
+    assertThat(elapsedMs).isLessThan(3000L);
+    assertThat(answer.message()).isEqualTo("이어서 말씀해 주시겠어요?");
+    assertThat(answer.tools()).isEmpty();
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(messages);
+    assertThat(CodiAgentConversation.incompleteVoicePhrase("오늘 가람중 2학년 직보 수업하고 있어")).isFalse();
+  }
+
+  @Test
   void givenFakeOwner_whenApprovingRememberingAndChangingConsent_thenFreshChatAnd390pxScreenUseOnlyAllowedCards() throws Exception {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
     String login = "memo" + UUID.randomUUID().toString().substring(0,8);

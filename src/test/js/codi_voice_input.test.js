@@ -106,7 +106,7 @@ test('given 인식 오류 when 거절 then 원시 오류·전사 노출 없이 �
 });
 test('given 응답 없는 인식 when 시간 초과 then 중단·기존 입력 보존', async () => {
   // given
-  const f = fixture(), { promise } = await started(f);
+  const f = fixture({}, { mode:"talk" }), { promise } = await started(f);
   // when
   f.timeout(); f.result(['늦은 결과']); await promise;
   // then
@@ -139,14 +139,14 @@ test('given 권한 허용 후 회수 when 인식 시작이 거절되면 then 권
 test('given 첫 실패 뒤 확정 문장 when 다시 두 번 연속 실패 then 문장을 보존하고 정지', async () => {
   const f = fixture(), { promise } = await started(f);
   f.fail('No match'); await tick(); f.result(['첫 문장']); await tick();
-  f.result([]); await tick(); f.fail('No speech input'); await promise;
+  f.result([]); await tick(); f.fail('No match'); await promise;
   assert.equal(f.value(), '기존 메모 첫 문장');
   assert.equal(f.starts.length, 4);
   assert.equal(f.controller.isRunning(), false);
   assert.match(f.messages.at(-1), /두 번 연속/);
 });
-test('given 한 문장 확정 후 when 2분 상한 then 뒤늦은 결과를 버린다', async () => {
-  const f = fixture(), { promise } = await started(f);
+test('given 전화 모드에서 한 문장 확정 후 when 2분 상한 then 뒤늦은 결과를 버린다', async () => {
+  const f = fixture({}, {mode:'talk'}), { promise } = await started(f);
   f.result(['받은 문장']); await tick(); f.timeout(120000); f.result(['추가 문장']); await promise;
   assert.deepEqual(f.writes, ['기존 메모 받은 문장']);
   assert.equal(f.controller.isRunning(), false);
@@ -185,7 +185,7 @@ test('given partial 지원 APK when 오늘 뒤에 잠깐 멈추고 계속 말하
   const handlers={}, finalized=[], previews=[];
   const f=fixture({available:async()=>({available:true,partialWithFinal:true}),
     addListener:async(name,callback)=>{handlers[name]=callback;return {remove:()=>{}};}
-  },{onFinalized:x=>finalized.push(x),interim:x=>previews.push(x)});
+  },{mode:'talk',onFinalized:x=>finalized.push(x),interim:x=>previews.push(x)});
   const {promise}=await started(f);
   assert.equal(f.starts[0].partialResults,true);assert.equal(f.starts[0].waitForFinal,true);
   handlers.partialResults({matches:['오늘']});
@@ -203,4 +203,52 @@ test('given 앞 어절 확정 when 네트워크 오류 then 기존 글만 남고
   const f=fixture({},{onFinalized:x=>finalized.push(x),onFailure:()=>failures++});
   const {promise}=await started(f);f.result(['오늘']);await tick();f.fail('Network error');await promise;
   assert.equal(f.value(),'기존 메모 오늘');assert.equal(failures,1);assert.deepEqual(finalized,[]);
+});
+
+test('given 받아쓰기에서 첫 구간 확정 when 다음 구간이 늦게 시작해도 then 두 구간을 이어 쓰고 수동 종료한다',async () => {
+  const handlers = {}, finalized = [];
+  const f = fixture({
+    available:async () => ({available:true, partialWithFinal:true, readyEvents:true}),
+    addListener:async (name,fn) => { handlers[name]=fn; return {remove(){}}; }
+  },{onFinalized:text=>finalized.push(text)});
+  const {promise}=await started(f);
+  handlers.listeningState({status:'ready'});
+  handlers.listeningState({status:'started'});
+  handlers.listeningState({status:'stopped'});
+  f.result(['오늘 가람중 2학년']); await tick();
+  assert.equal(f.starts.length,2);
+  handlers.listeningState({status:'ready'});
+  assert.deepEqual(finalized,[]);
+  f.result(['누리중 2학년 직보 수업']); await tick();
+  assert.equal(f.controller.isRunning(),true);
+  assert.equal(f.value(),'기존 메모 오늘 가람중 2학년 누리중 2학년 직보 수업');
+  const ended = f.controller.finish();
+  f.result([]);
+  assert.equal(await ended,true);
+  await promise;
+});
+
+test('given 전화 모드의 첫 구간 when 다음 인식기가 준비되기 전 then 재시작 대기를 침묵으로 세지 않는다',async () => {
+  const handlers = {}, timers = new Map(), finalized=[];
+  let resolve, draft='';
+  const plugin={
+    available:async()=>({available:true,readyEvents:true}),
+    checkPermissions:async()=>({speechRecognition:'granted'}),
+    addListener:async(name,fn)=>{handlers[name]=fn;return {remove(){}};},
+    start:()=>new Promise(done=>{resolve=done;}), stop:()=>resolve({matches:[]})
+  };
+  const c=createVoiceInput({plugin,mode:'talk',maxLength:2000,current:()=>true,
+    readDraft:()=>({value:draft,start:0,end:0}),writeDraft:v=>{draft=v;},
+    onFinalized:text=>finalized.push(text),state(){},message(){},
+    schedule:(fn,ms)=>{timers.set(ms,fn);return ms;},unschedule:id=>timers.delete(id)});
+  const running=c.start(); await tick();
+  resolve({matches:['오늘 가람중 2학년']}); await tick();
+  assert.equal(timers.has(2500),false);
+  handlers.listeningState({status:'ready'});
+  assert.equal(timers.has(2500),true);
+  handlers.listeningState({status:'started'}); assert.equal(timers.has(2500),false);
+  resolve({matches:['누리중 2학년 직보 수업']}); await tick();
+  handlers.listeningState({status:'ready'}); timers.get(2500)();
+  await running;
+  assert.deepEqual(finalized,['오늘 가람중 2학년 누리중 2학년 직보 수업']);
 });

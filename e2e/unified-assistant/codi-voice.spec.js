@@ -204,12 +204,12 @@ test('given 전화 대화에서 첫 단어 뒤 짧은 쉼 when 끝 문장 확정
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.locator('#codiTalk').click();
   await page.evaluate(() => window.voiceMock.result('오늘'));
-  await page.clock.runFor(1300);
+  await page.clock.runFor(1500);
   expect(state.calls).toHaveLength(0);
   await page.evaluate(() => window.voiceMock.result('2학기 기말 직보 수업을 한다'));
   const sentence = '오늘 2학기 기말 직보 수업을 한다';
   await expect(page.locator('#codiWorkCommand')).toHaveValue(sentence);
-  await page.clock.runFor(2500 + 1499);
+  await page.clock.runFor(2499);
   expect(state.calls).toHaveLength(0);
   await page.clock.runFor(1);
   await expect.poll(() => state.calls.length).toBe(1);
@@ -264,3 +264,26 @@ for (const [context, spoken, shouldSend] of [
     expect(state.rows()).toBe(0);
   });
 }
+
+test('given 폴드 커버 받아쓰기 when 두 구간 사이에 쉬어도 then 직접 멈추고 보낼 때까지 전체 문장이 남는다', async ({page}, info) => {
+  await speech(page);
+  const state=await open(page,{width:390,academyName:'가명 시연 학원'});
+  await page.clock.install();
+  await page.locator('#codiWorkMic').click();
+  await page.evaluate(()=>window.voiceMock.result('오늘 압구정중 2학년'));
+  await page.clock.runFor(1500);
+  await page.evaluate(()=>window.voiceMock.result('예시중 2학년 직보 수업'));
+  await page.clock.runFor(6000);
+  const input=page.locator('#codiWorkCommand');
+  await expect(input).toHaveValue('오늘 압구정중 2학년 예시중 2학년 직보 수업');
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#codiWorkMic').click();
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed','false');
+  expect(state.calls).toHaveLength(0);
+  const image=await page.screenshot();
+  await info.attach('390px 가명 받아쓰기 재현',{body:image,contentType:'image/png'});
+  if(process.env.CODI_VOICE_SCREENSHOT) await require('node:fs/promises').writeFile(process.env.CODI_VOICE_SCREENSHOT,image);
+  await page.locator('#codiWorkSend').click();
+  await expect.poll(()=>state.calls.length).toBe(1);
+  expect(state.calls[0].voiceInput).toBe(true);
+});
