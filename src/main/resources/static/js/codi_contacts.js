@@ -2,6 +2,7 @@
 // 이름·번호 원본은 서버로 보내지 않는다. 정규화 규칙은 서버 CodiContactMatch.normalize와 같다.
 (() => {
   const MATCH_API = '/api/dashboard/codi-agent/contacts/match';
+  const DISCOVERABLE_API = '/api/dashboard/codi-agent/contacts/discoverable';
   const MAX = 3000;
   const inviteText = '학원 일을 말로 맡기는 AI 비서 「코디」를 같이 써 봐요. 출결·채점·수강료·학부모 안내를 대신 정리해 줘요.';
   const inviteLink = () => location.origin + '/?from=codi-invite';
@@ -107,13 +108,36 @@
         if (error.code === 'unsupported') say('연락처는 코디 앱(안드로이드)에서 불러올 수 있어요.');
         else if (error.code === 'denied' || /권한/.test(error.message)) say('연락처 권한을 허용하지 않아 불러오지 못했어요. 휴대폰 설정에서 바꿀 수 있어요.');
         else if (error.status === 429) say('잠시 뒤에 다시 시도해 주세요.');
+        else if (error.status === 503) say(closedText());
         else say('연락처를 맞춰 보지 못했어요. 다시 시도해 주세요.');
       } finally {
         $('ccLoad').disabled = false;
       }
     }
 
-    $('ccLoad').addEventListener('click', () => void load());
+    // 처리방침 시행일 전에는 서버가 맞추기를 열지 않는다(서버 설정 codi.contacts.match-from).
+    const closedText = () => '연락처 맞추기는 ' + (document.body.dataset.matchFrom || '처리방침 시행일') + '부터 쓸 수 있어요.';
+    if (document.body.dataset.matchOpen === 'false') { $('ccLoad').disabled = true; say(closedText()); }
+
+    async function setDiscoverable(box) {
+      const wanted = box.checked;
+      box.disabled = true;
+      try {
+        const response = await fetch(DISCOVERABLE_API, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: wanted }) });
+        if (!response.ok) throw new Error('discoverable');
+        box.checked = Boolean((await response.json()).discoverable);
+        say(box.checked ? '이제 내 번호를 저장한 원장·강사가 연락처에서 나를 찾을 수 있어요.' : '연락처로 나를 찾을 수 없게 껐어요.');
+      } catch (_) {
+        box.checked = !wanted;
+        say('설정을 바꾸지 못했어요. 다시 시도해 주세요.');
+      } finally {
+        box.disabled = false;
+      }
+    }
+
+    $('ccLoad').addEventListener('click', () => { if (document.body.dataset.matchOpen !== 'false') void load(); });
+    $('ccDiscoverable').addEventListener('change', event => void setDiscoverable(event.target));
     $('ccKakao').addEventListener('click', () => kakaoInvite(say));
     $('ccSearch').addEventListener('input', event => {
       const query = event.target.value.trim();

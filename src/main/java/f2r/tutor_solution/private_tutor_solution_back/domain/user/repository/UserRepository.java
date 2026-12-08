@@ -21,8 +21,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
   Optional<User> findByLoginId(String loginId);
 
-  /** 코디 연락처 맞추기 — 해당 역할 계정의 [userId, phone]. 번호가 없는 계정은 뺀다. */
-  @Query("select u.userId, u.phone from User u where u.role = :role and u.phone is not null and u.phone <> ''")
+  /** 코디 연락처 맞추기 — 해당 역할 중 「연락처로 나를 찾을 수 있게 하기」를 켠 계정의 [userId, phone]. 번호가 없는 계정은 뺀다. */
+  @Query("select u.userId, u.phone from User u where u.role = :role and u.codiContactDiscoverable = true"
+      + " and u.phone is not null and u.phone <> ''")
   List<Object[]> findIdAndPhoneByRole(@Param("role") Role role);
 
   Optional<User> findByLoginIdAndEmail(String loginId, String email);

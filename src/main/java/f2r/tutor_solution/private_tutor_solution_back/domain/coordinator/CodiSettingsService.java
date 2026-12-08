@@ -30,6 +30,19 @@ public class CodiSettingsService {
     return userId == null || users.findById(userId).map(u -> u.isCodiStudentInviteEnabled()).orElse(true);
   }
 
+  /** 연락처로 나를 찾을 수 있게 하기. 계정이 없거나 설정하지 않았으면 꺼짐. */
+  @Transactional(readOnly = true)
+  public boolean contactDiscoverable(Long userId) {
+    return userId != null && users.findById(userId).map(u -> u.isCodiContactDiscoverable()).orElse(false);
+  }
+
+  @Transactional
+  public boolean updateContactDiscoverable(Long userId, boolean enabled) {
+    var user = users.findById(userId).orElseThrow(() -> new IllegalArgumentException("계정을 찾을 수 없습니다."));
+    user.updateCodiContactDiscoverable(enabled);
+    return enabled;
+  }
+
   @Transactional
   public boolean updateStudentInvite(Long userId, boolean enabled) {
     var user = users.findById(userId).orElseThrow(() -> new IllegalArgumentException("계정을 찾을 수 없습니다."));

@@ -6148,11 +6148,12 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 요청 | 동작 |
 |---|---|
-| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록. `Cache-Control: private, no-store`. |
-| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 코디를 쓰는 TUTOR 계정(본인 제외)의 번호 해시만. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
+| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 TUTOR 계정(본인 제외)의 번호 해시만. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
+| `POST /api/dashboard/codi-agent/contacts/discoverable` | 본문 `{"enabled":true\|false}` → `{"discoverable":…}`. 본인 `users.codi_contact_discoverable`을 바꾸고 서버 번호 표 캐시를 비운다(끄면 바로 안 보임). `enabled` 없으면 400. |
 
 - 해시: 한국 휴대폰 번호를 `010xxxxxxxx` 꼴로 정규화(`+82`·하이픈·공백 제거, 휴대폰이 아니면 제외)한 뒤 SHA-256. 휴대폰 앱(`codi_contacts.js`)과 서버(`CodiContactMatch.normalize`)가 같은 규칙을 쓴다.
-- 이름·번호 원본은 받지 않고, 받은 해시는 저장하지 않는다. 서버는 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다. STUDENT 등 다른 역할은 맞추지 않는다.
+- 이름은 받지 않는다. SHA-256 휴대폰 번호는 경우의 수가 작아 되돌려질 수 있으므로 「알아볼 수 없는 값」이라 쓰지 않는다. 서버는 받은 값을 맞추는 데만 쓰고 즉시 버리며 저장하지 않는다. 서버는 설정을 켠 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다(설정 변경 시 비움). STUDENT 등 다른 역할은 맞추지 않는다.
 - 연락처는 안드로이드 앱의 `CodiContacts.list()`(READ_CONTACTS, 동의 화면 뒤 요청)로 읽는다. 앱 밖 브라우저는 Contact Picker가 있으면 그것을 쓰고, 없으면 앱 안내만 한다.
 - 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 `/?from=codi-invite`. 코디 첫 화면 오른쪽 위 「초대」도 같은 카카오톡 공유 창을 연다(`/codi` 모델에 `kakaoKey`).
 

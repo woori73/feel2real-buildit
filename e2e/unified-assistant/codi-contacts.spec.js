@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../../src/main/resources');
 const origin = 'http://localhost:8080';
 const sha = text => crypto.createHash('sha256').update(text).digest('hex');
 
-async function open(page, { contacts, matched = [], status = 200, plugin = true } = {}) {
+async function open(page, { contacts, matched = [], status = 200, plugin = true, closed = false, toggleStatus = 200, toggles = [] } = {}) {
   const requests = [];
   await page.setViewportSize({ width: 390, height: 844 });
   if (plugin) await page.addInitScript(list => {
@@ -16,7 +16,17 @@ async function open(page, { contacts, matched = [], status = 200, plugin = true 
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/codi/contacts') return route.fulfill({ contentType: 'text/html', body: await fs.readFile(path.join(root, 'templates/codi_contacts.html'), 'utf8') });
+    if (url.pathname === '/codi/contacts') {
+      let html = await fs.readFile(path.join(root, 'templates/codi_contacts.html'), 'utf8');
+      // 서버가 그리는 값(Thymeleaf)을 흉내 낸다: 시행일 전이면 data-match-open="false".
+      if (closed) html = html.replace('<body ', '<body data-match-open="false" data-match-from="2026년 12월 15일" ');
+      return route.fulfill({ contentType: 'text/html', body: html });
+    }
+    if (url.pathname === '/api/dashboard/codi-agent/contacts/discoverable') {
+      const body = route.request().postDataJSON();
+      toggles.push(body);
+      return route.fulfill({ status: toggleStatus, json: { discoverable: body.enabled } });
+    }
     if (url.pathname === '/api/dashboard/codi-agent/contacts/match') {
       requests.push(route.request().postDataJSON());
       return route.fulfill({ status, json: { matched } });
@@ -93,4 +103,48 @@ test('given 서버와 같은 규칙 when 번호를 정규화하면 then 한국 �
   const out = await page.evaluate(() => ['010-1234-5678', '+82 10 1234 5678', '011-123-4567', '02-123-4567', '1588-0000'].map(window.codiContacts.normalize));
   // then
   expect(out).toEqual(['01012345678', '01012345678', '0111234567', null, null]);
+});
+
+test('given 처리방침 시행일 전 when 연락처 화면을 열면 then 불러오기를 막고 시작일을 안내한다', async ({ page }) => {
+  // given / when
+  const requests = await open(page, { contacts: book, closed: true });
+  // then
+  await expect(page.getByRole('button', { name: '동의하고 연락처 불러오기' })).toBeDisabled();
+  await expect(page.locator('#ccStatus')).toHaveText('연락처 맞추기는 2026년 12월 15일부터 쓸 수 있어요.');
+  expect(requests).toHaveLength(0);
+});
+
+test('given 동의 안내 when 읽으면 then 되돌릴 수 없다고 하지 않고 맞추는 데만 쓰고 버린다고 쓴다', async ({ page }) => {
+  // given / when
+  await open(page, { contacts: book });
+  // then
+  const consent = page.locator('#ccConsent');
+  await expect(consent).toContainText('맞추는 데만 쓰고 즉시 버리며 저장하지 않습니다');
+  await expect(consent).not.toContainText('알아볼 수 없는');
+  await expect(consent).not.toContainText('되돌릴 수 없는');
+});
+
+test('given 기본 꺼진 스위치 when 연락처로 나를 찾기를 켜면 then 서버에 저장하고 실패하면 되돌린다', async ({ page }) => {
+  // given
+  const toggles = [];
+  await open(page, { contacts: book, toggles });
+  const box = page.getByRole('switch', { name: /연락처로 나를 찾을 수 있게 하기/ });
+  await expect(box).not.toBeChecked();
+  // when
+  await box.check();
+  // then
+  await expect.poll(() => toggles).toEqual([{ enabled: true }]);
+  await expect(box).toBeChecked();
+  await expect(page.locator('#ccStatus')).toHaveText('이제 내 번호를 저장한 원장·강사가 연락처에서 나를 찾을 수 있어요.');
+});
+
+test('given 저장 실패 when 스위치를 켜면 then 꺼진 상태로 되돌리고 안내한다', async ({ page }) => {
+  // given
+  await open(page, { contacts: book, toggleStatus: 500 });
+  const box = page.getByRole('switch', { name: /연락처로 나를 찾을 수 있게 하기/ });
+  // when
+  await box.click();
+  // then
+  await expect(page.locator('#ccStatus')).toHaveText('설정을 바꾸지 못했어요. 다시 시도해 주세요.');
+  await expect(box).not.toBeChecked();
 });

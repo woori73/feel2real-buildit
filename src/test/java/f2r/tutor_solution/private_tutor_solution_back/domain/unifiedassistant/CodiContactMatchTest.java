@@ -70,6 +70,20 @@ class CodiContactMatchTest {
     verify(users, times(1)).findIdAndPhoneByRole(Role.TUTOR);
   }
 
+  @Test void givenCachedPhones_whenSettingChangesAndCacheIsForgotten_thenReadsUsersAgain() {
+    // given
+    when(users.findIdAndPhoneByRole(Role.TUTOR)).thenReturn(List.<Object[]>of(new Object[] {2L, "01033334444"}), List.of());
+    var matcher = new CodiContactMatch(users, Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC));
+    String hash = CodiContactMatch.hash("01033334444");
+    var before = matcher.match(1L, List.of(hash));
+    // when
+    matcher.forget();
+    var after = matcher.match(1L, List.of(hash));
+    // then
+    assertThat(before).containsExactly(hash);
+    assertThat(after).isEmpty();
+  }
+
   @Test void givenSpringContainer_whenCreatingTheService_thenUsesTheRepositoryConstructor() {
     // given
     try (var context = new AnnotationConfigApplicationContext()) {

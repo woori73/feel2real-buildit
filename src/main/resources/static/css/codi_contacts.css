@@ -16,6 +16,10 @@ button, input { font: inherit; color: inherit; }
 .cc-primary, .cc-kakao { width: 100%; min-height: 52px; border: 0; border-radius: 26px; font-weight: 700; cursor: pointer; }
 .cc-primary { background: var(--leaf); color: #fff; }
 .cc-primary:disabled { opacity: .6; }
+.cc-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.cc-switch > span { flex: 1; min-width: 0; }
+.cc-switch small { display: block; color: var(--muted); font-size: .875rem; }
+.cc-switch input { flex: none; width: 28px; height: 28px; accent-color: var(--leaf); }
 .cc-kakao { margin-top: 8px; background: #fee500; color: #191600; }
 #ccStatus { margin: 12px 4px; color: var(--muted); }
 #ccStatus:empty { display: none; }

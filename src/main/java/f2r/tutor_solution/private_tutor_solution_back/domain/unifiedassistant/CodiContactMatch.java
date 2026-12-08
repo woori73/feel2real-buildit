@@ -61,6 +61,9 @@ class CodiContactMatch {
     return matched;
   }
 
+  /** 설정이 바뀌면 번호 표를 다음 요청에서 다시 읽는다. */
+  void forget() { cachedAt = Long.MIN_VALUE; }
+
   private Map<String, Long> known() {
     long now = clock.millis();
     if (cachedAt != Long.MIN_VALUE && now - cachedAt < CACHE_MILLIS) return cached;
