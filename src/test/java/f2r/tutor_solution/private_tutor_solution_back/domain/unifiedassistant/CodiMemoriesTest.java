@@ -28,6 +28,32 @@ class CodiMemoriesTest {
   }
 
   @Test
+  void givenConsentedStyle_whenOwnerBuildsHomepage_thenOnlyEnabledOwnerStyleIsAvailable() {
+    var note = new CodiPersonMemory();
+    note.category = OWNER; note.subject = "학원 소개"; note.ownerId = 46L; note.noteEnc = new byte[]{1};
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L,12L)).thenReturn(List.of(note));
+    when(cipher.decrypt(note.noteEnc,note.cipherContext(),46L)).thenReturn("차분한 남색을 선호해요");
+    String question = "우리 학원 홈페이지 만들어 줘";
+    assertThat(memories.context(owner,question,true).prompt()).contains("차분한 남색");
+    var disabled = new CodiMemoryChoice(); disabled.id = 2L; disabled.enabled = false;
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L,12L,OWNER))
+        .thenReturn(Optional.of(disabled));
+    assertThat(memories.context(owner,question,true).prompt()).isEqualTo(question);
+  }
+
+  @Test
+  void givenLearningMemo_whenStartingAcademyHomepage_thenPersonalStudentContextIsNotRead() {
+    var student = new CodiPersonMemory();
+    student.category = STUDENT;
+    student.subject = "가명 학생";
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L,12L))
+        .thenReturn(List.of(student));
+    var request = "우리 학원 홈페이지 만들어 줘";
+    assertThat(memories.context(owner,request,true).prompt()).isEqualTo(request);
+    verifyNoInteractions(cipher);
+  }
+
+  @Test
   void givenOverlappingContactNames_whenAskingForOneNumber_thenNoAmbiguousValueIsDecrypted() {
     var permission = new CodiMemoryChoice();
     permission.id = 1L;

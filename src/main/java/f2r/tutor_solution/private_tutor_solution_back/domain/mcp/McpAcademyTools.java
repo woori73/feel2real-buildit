@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.dto.Academy
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyWorkingCopyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.lmscontent.service.LmsContentAdminService;
@@ -54,6 +55,7 @@ public class McpAcademyTools {
   static final Map<String, String> TEXT_FIELDS = textFields();
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
+  @Autowired private AcademyAssistantService publisher;
   private final AcademyRepository academies;
   private final AcademyService academyService;
   private final AcademyWorkingCopyService workingCopy;
@@ -269,6 +271,7 @@ public class McpAcademyTools {
         long expires = clock.instant().getEpochSecond() + CONFIRM_TTL_SECONDS;
         Map<String, Object> out = state(current, base);
         out.put("status", "needs_confirmation");
+        out.put("changeCategories", homepagePresentationChanges(p, current));
         out.put("summary", "내 학원 홈페이지 작업본(revision " + revision + ")을 공개 홈페이지에 게시합니다. 게시 전 공개 내용은 버전 기록에 보관돼 편집기에서 복원할 수 있습니다.");
         out.put("confirm_token", expires + "." + digest(subject, expires));
         out.put("message", "아직 게시하지 않았습니다. previewUrl로 미리보기를 보여 주고 summary에 원장이 분명히 동의하면 같은 revision에"
@@ -277,7 +280,9 @@ public class McpAcademyTools {
       }
       verify(token, subject);
       try {
-        Map<String, Object> out = state(workingCopy.publish(p, revision, false), base);
+        var published = publisher.publish(p, revision, false);
+        Map<String, Object> out = state(published.state(), base);
+        out.put("firstPublish", published.firstPublish());
         out.put("status", "published");
         out.put("message", "공개 홈페이지에 게시했습니다. 되돌리려면 편집기(editorUrl)의 버전 기록에서 이전 공개본을 복원하세요.");
         return out;
@@ -288,6 +293,28 @@ public class McpAcademyTools {
   }
 
   /* ---------------- 내부 ---------------- */
+
+  private List<String> homepagePresentationChanges(AuthenticatedPrincipal p, AcademyWorkingCopyService.State current) {
+    var labels = new java.util.LinkedHashSet<String>();
+    var draft = current.pageSettings();
+    var live = academies.findByTutor_UserId(p.userId()).map(Academy::getPageSettings).orElse(null);
+    Map<String,String> before = live == null || live.builderDraft() == null ? Map.of() : live.builderDraft();
+    Map<String,String> after = draft == null || draft.builderDraft() == null ? Map.of() : draft.builderDraft();
+    var keys = new java.util.TreeSet<>(before.keySet());
+    keys.addAll(after.keySet());
+    for (String key : keys) {
+      if (sameCopy(before.get(key), after.get(key)) || TEXT_FIELDS.containsKey(key)) continue;
+      if (key.startsWith("color")) labels.add("색상");
+      else if (key.startsWith("cta")) labels.add("상담 버튼");
+      else if (key.endsWith("Font") || key.equals("typographyPreset")) labels.add("글꼴");
+      else labels.add("디자인");
+    }
+    if (!Objects.equals(live == null ? null : live.sectionOrder(), draft == null ? null : draft.sectionOrder())
+        || !Objects.equals(live == null ? null : live.sectionVisibility(), draft == null ? null : draft.sectionVisibility()))
+      labels.add("섹션 구성");
+    if (!workingCopy.stagedMedia(p).isEmpty()) labels.add("사진");
+    return List.copyOf(labels);
+  }
 
   private Map<String, Object> state(AcademyWorkingCopyService.State s, String base) {
     Map<String, Object> out = new LinkedHashMap<>();

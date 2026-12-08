@@ -341,8 +341,10 @@ public class CodiMemories {
     var result = new ArrayList<Map<String, String>>();
     var privateValues = new ArrayList<String>();
     var privateCandidates = new EnumMap<Category, List<CodiPersonMemory>>(Category.class);
+    boolean homepage = query.contains("홈페이지");
     boolean recentStudentAdded = false;
     for (var c : cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy)) {
+      if (homepage && c.category != Category.OWNER) continue;
       if (!allowed.computeIfAbsent(c.category, t -> choice(p.userId(), academy, t)).enabled())
         continue;
       boolean mentions = query.contains(c.subject.replaceAll("\\s+", ""));

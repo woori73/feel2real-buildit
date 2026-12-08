@@ -100,6 +100,7 @@ class CodiAgentConversation {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
         .map(d -> new Card(d.id(), switch (d.tool()) {
+          case CodiAgentMcp.HOMEPAGE_PUBLISH -> "HOMEPAGE_PUBLISH";
           case CodiMemories.TOOL -> "PERSON_MEMORY";
           case CodiDemoTools.EXAM -> "DEMO_EXAM";
           case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
@@ -228,6 +229,7 @@ class CodiAgentConversation {
       }
     }
     try (var active = turn) {
+      if (active != null && photos != null) active.attachHomepageImage(photos.singleImage());
       var activity = preview instanceof CodiToolActivity live ? live : new CodiToolActivity(preview, ignored -> {});
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
       var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
@@ -235,7 +237,7 @@ class CodiAgentConversation {
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
-      if (reply == null && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
+      if (reply == null && requiresAcademyData(question) && !hasRequiredAccess(active, question))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {
@@ -264,7 +266,8 @@ class CodiAgentConversation {
                 answer.model(),
                 decisions, activity.steps());
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
-                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(),
+                active == null ? null : active.homepageRevision());
           });
     }
   }
@@ -377,6 +380,8 @@ class CodiAgentConversation {
                             confirmation,
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
                 result = "초안을 만들었습니다.";
+              } else if (CodiAgentMcp.HOMEPAGE_PUBLISH.equals(d.tool())) {
+                result = "승인한 작업본을 학원 홈페이지에 게시했습니다.";
               } else if (CodiMemories.TOOL.equals(d.tool())) {
                 result = "기억 카드에 저장했어요.";
               } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
@@ -419,6 +424,11 @@ class CodiAgentConversation {
       String model,
       List<CodiAgentMcp.Decision> decisions) {
     return save(room, request, question, reply, model, decisions, List.of());
+  }
+
+  static boolean hasRequiredAccess(CodiAgentMcp.Turn turn, String question) {
+    if (turn == null) return false;
+    return question.contains("홈페이지") ? turn.hasHomepageAccess() : turn.hasCoordinatorAccess();
   }
 
   static boolean requiresAcademyData(String question) {

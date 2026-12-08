@@ -269,9 +269,18 @@
       if (card.status === 'choice_required') {
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
-        const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
+        const homepage = card.type === 'HOMEPAGE_PUBLISH';
+        if (homepage) {
+          const link = document.createElement('a');
+          link.href = '/tutor/academy/preview';
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = '작업본 미리보기';
+          box.append(link);
+        }
+        const hint = document.createElement('p'); hint.textContent = homepage ? '승인 전 · 비공개 작업본' : '승인 전 · 미기록'; box.append(hint);
         const labels = {
-          PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
+          HOMEPAGE_PUBLISH: '홈페이지 게시', PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
           NOTICE: '승인하고 저장', GRADING: '승인하고 저장'
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
@@ -389,6 +398,9 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId; render(answer, false, trace);
+      if (Number.isSafeInteger(answer.homepageRevision)) {
+        window.dispatchEvent(new CustomEvent('codi-homepage-edited', { detail: answer.homepageRevision }));
+      }
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {

@@ -79,7 +79,9 @@ public class AcademyAssistantService {
       Long revision, String designPreset, List<String> notes,
       AcademyAssistantEditService.EditOutcome edit) {}
 
-  public record PublishResult(boolean firstPublish, long revision) {}
+  public record PublishResult(boolean firstPublish, State state) {
+    public long revision() { return state.revision(); }
+  }
 
   /** adopted=false면 이미 AI 제작 학원이라 아무것도 바꾸지 않았다. */
   public record AdoptResult(boolean adopted, Long versionId, Long revision) {}
@@ -234,7 +236,7 @@ public class AcademyAssistantService {
         a.academyId(), ROLE_ASSISTANT, AcademyAssistantEditService.KIND_PUBLISHED,
         first ? "홈페이지가 공개됐어요. 이제 누구나 홈페이지를 볼 수 있어요." : "수정한 내용을 공개 홈페이지에 반영했어요.",
         toJson(Map.of("revisionAfter", state.revision()))));
-    return new PublishResult(first, state.revision());
+    return new PublishResult(first, state);
   }
 
   // ───────────────────────── 내부 ─────────────────────────
