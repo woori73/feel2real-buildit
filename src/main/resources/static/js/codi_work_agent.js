@@ -312,6 +312,11 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
+    if (!action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
+      input.value = '';
+      controls();
+      return;
+    }
     if (window.codiChatPrivacy.hasMobileNumber(message)) {
       input.value = '';
       status.textContent = window.codiChatPrivacy.notice;

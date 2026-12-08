@@ -181,6 +181,8 @@ public class LgThinQ {
     var percent = state.at("/battery/percent");
     if (percent.isIntegralNumber() && percent.asInt() >= 0 && percent.asInt() <= 100)
       out.put("batteryPercent", percent.asInt());
+    String level = state.at("/battery/level").asText("");
+    if (!out.containsKey("batteryPercent") && level.matches("[A-Z_]{1,24}")) out.put("batteryLevel", level);
     out.put("supportedCommands", supported);
     return out;
   }

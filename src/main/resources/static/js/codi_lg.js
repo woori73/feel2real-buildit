@@ -12,15 +12,11 @@
     grant.checked = false;
     dialog.showModal();
   }
-  byId('codiWorkForm').addEventListener('submit', event => {
-    const composer = byId('codiWorkCommand');
-    if (!/^(?:코디야[, ]*)?(?:LG|엘지)\s*(?:로봇)?청소기\s*연결(?:해\s*(?:줘|주세요))?[.! ]*$/i.test(composer.value.trim())) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    composer.value = '';
-    composer.dispatchEvent(new Event('input'));
+  window.codiLgConnect = message => {
+    if (!/^(?:코디야[, ]*)?(?:LG|엘지)\s*(?:로봇)?청소기\s*연결(?:해\s*(?:줘|주세요))?[.! ]*$/i.test(message.trim())) return false;
     open();
-  }, true);
+    return true;
+  };
   function fromLink() { if (location.hash === '#lg-thinq') open(); }
   window.addEventListener('hashchange', fromLink);
   fromLink();

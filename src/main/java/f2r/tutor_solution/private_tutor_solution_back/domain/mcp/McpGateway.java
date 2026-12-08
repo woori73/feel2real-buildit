@@ -288,9 +288,10 @@ public class McpGateway {
         && oauth.noticeAllowed(identity.principal());
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
+    boolean lgConsent = deviceConsent(identity);
     return tools().stream()
         .filter(t -> !"get_final_context".equals(t.get("name")) || identity.scopes().contains("wiki:read") && Set.of("ADMIN","TUTOR").contains(identity.principal().role()))
-        .filter(t -> !LgThinQ.TOOLS.contains(t.get("name")) || deviceConsent(identity))
+        .filter(t -> !LgThinQ.TOOLS.contains(t.get("name")) || lgConsent)
         .filter(t -> !McpInbox.tool(t.get("name")) || identity.scopes().contains(McpOAuth.INBOX_WRITE))
         .filter(t -> !COORD_TOOLS.contains(t.get("name")) || canUseCoordTool(identity, (String) t.get("name")))
         .filter(t -> !EASY_SITE_TOOLS.contains(t.get("name"))
