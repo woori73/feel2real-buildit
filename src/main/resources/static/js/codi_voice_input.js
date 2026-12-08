@@ -14,11 +14,60 @@
     return value.length <= maxLength ? value : null;
   }
 
+  // Both bridges resolve start() with final text only. Interim words only reset the quiet timer.
+  function browserPlugin(Recognition) {
+    if (!Recognition) return null;
+    let recognizer, notify = () => {};
+    return {
+      silenceHandled:true,
+      available: async () => ({available:true}),
+      checkPermissions: async () => ({speechRecognition:'granted'}),
+      addListener: async (_, callback) => { notify=callback; return {remove(){ notify=()=>{}; }}; },
+      start: () => new Promise((resolve,reject) => {
+        const r=new Recognition(); recognizer=r;
+        r.lang='ko-KR'; r.interimResults=true; r.continuous=true;
+        const finals=new Map(); let quiet;
+        function activity() { clearTimeout(quiet); notify({status:'started'}); quiet=setTimeout(()=>r.stop(),1200); }
+        r.onspeechstart=()=>{ clearTimeout(quiet); notify({status:'started'}); };
+        r.onspeechend=activity;
+        r.onresult=e=>{
+          activity();
+          for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal) finals.set(i,e.results[i][0].transcript);
+        };
+        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({matches:[[...finals.values()].join(' ').trim()]});};
+        r.onerror=e=>{clearTimeout(quiet); reject(new Error(e.error==='not-allowed'?'Missing permission':'No match'));};
+        r.start();
+      }),
+      finish:async()=>recognizer?.stop(),
+      stop:async()=>recognizer?.abort()
+    };
+  }
+
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
-    schedule = setTimeout, unschedule = clearTimeout }) {
+    onFinalized = () => {}, schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
+    let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
+    function finish() {
+      if (!running || finishing) return Promise.resolve(false);
+      finishing = true;
+      const result = new Promise(resolve => { settled = resolve; });
+      // On earlier APKs finish is unavailable. Keep the current recognition callback alive.
+      if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
+      if (hasFinal && !pendingSpeech) armQuiet();
+      deadline = schedule(() => { cancel(); message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); }, 5000);
+      return result;
+    }
+    function completeFinal() {
+      if (running && hasFinal && !pendingSpeech) onFinalized(readDraft().value);
+      if (settled) { settled(hasFinal && !pendingSpeech); settled=null; }
+      cancel();
+      message('받아쓴 내용을 확인해 주세요.');
+    }
+    function armQuiet() { unschedule(quiet); quiet=schedule(completeFinal,1200); }
     function cleanup() {
+      unschedule(quiet); unschedule(deadline);
+      if (settled) { settled(false); settled=null; }
       unschedule(timer); unschedule(silenceTimer);
       if (listener) { Promise.resolve(listener.remove()).catch(() => {}); listener = null; }
     }
@@ -42,6 +91,7 @@
         unschedule(silenceTimer);
         silenceTimer = schedule(timeout, 30000);
       }
+      finishing=false; hasFinal=false; pendingSpeech=false;
       running = true; state('requesting');
       try {
         if (!plugin) { message(reinstall); return; }
@@ -56,6 +106,7 @@
         const handle = await plugin.addListener('listeningState', event => {
           if (!valid()) return;
           if (event.status === 'started') {
+            pendingSpeech=true; unschedule(quiet);
             unschedule(silenceTimer);
             silenceTimer = null;
           } else if (event.status === 'stopped') waitForSpeech();
@@ -82,9 +133,18 @@
             return;
           }
           if (!phrase) {
+            if (finishing) {
+              if (!pendingSpeech && hasFinal) completeFinal();
+              else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
+              return;
+            }
             if (++failures < 2) {
               if (silenceTimer === null) waitForSpeech();
               continue;
+            }
+            if (hasFinal && !pendingSpeech) {
+              // Let a hands-free conversation use the last complete text; manual input stays in its draft.
+              onFinalized(readDraft().value);
             }
             const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
             message(noSpeech ? '음성을 두 번 연속 듣지 못했습니다. 받아쓴 내용은 그대로입니다. 다시 눌러 주세요.' : fallback);
@@ -99,6 +159,9 @@
           }
           expected = value;
           writeDraft(value);
+          hasFinal=true; pendingSpeech=false;
+          if (finishing || plugin.silenceHandled) { completeFinal(); return; }
+          armQuiet();
           if (value.length === maxLength) {
             message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
             return;
@@ -119,10 +182,11 @@
         }
       }
     }
-    return { start, cancel, isRunning: () => running };
+    return { start, finish, cancel, isRunning: () => running };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, fallback };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, browserPlugin, fallback };
+  if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
   let principal = null, recording = null;
@@ -159,11 +223,12 @@
     mode.mic.addEventListener('click', () => {
       if (!available(mode)) return;
       if (recording) {
-        cancel(); mode.status.textContent = '받아쓰기를 멈췄습니다. 입력 내용을 확인해 주세요.'; return;
+        void recording.controller.finish();
+        return;
       }
       const owner = principal;
       const cap = window.Capacitor;
-      const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
+      const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
       const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
@@ -183,7 +248,15 @@
       mode.status.textContent = '직접 입력을 시작해 받아쓰기를 멈췄습니다.';
     });
     // A user pressing send always sends the visible draft, never a later STT result.
-    mode.form.addEventListener('submit', () => { cancel(); mode.status.textContent = ''; }, true);
+    mode.form.addEventListener('submit', async event => {
+      if (recording?.mode !== mode) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      const owner = principal;
+      if (!(await recording.controller.finish()) || owner !== principal || document.hidden) return;
+      const finalText=mode.input.value;
+      await new Promise(resolve => setTimeout(resolve,350));
+      if (principal===owner && !document.hidden && !recording && mode.input.value===finalText && finalText.trim()) mode.form.requestSubmit();
+    }, true);
   }
   window.addEventListener('codi-session', event => {
     cancel(); principal = event.detail?.principal || null;

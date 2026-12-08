@@ -53,7 +53,7 @@ class CodiAgentConversation {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions,
-      Instant created) {}
+      Instant created, List<CodiToolActivity.Step> tools) {}
 
   private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
     if (lock)
@@ -82,7 +82,7 @@ class CodiAgentConversation {
 
   private List<Turn> history(Room room) {
     return db.query(
-        "SELECT id,request_id,question,reply,model,decisions,created_at FROM codi_agent_turns WHERE"
+        "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps FROM codi_agent_turns WHERE"
             + " room_id=? AND id>? ORDER BY id",
         (r, n) ->
             new Turn(
@@ -92,7 +92,7 @@ class CodiAgentConversation {
                 r.getString(4),
                 r.getString(5),
                 List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
-                r.getTimestamp(7).toInstant()),
+                r.getTimestamp(7).toInstant(), r.getString(8) == null ? List.of() : List.of(json.readValue(r.getString(8), CodiToolActivity.Step[].class))),
         room.id().toString(), room.firstTurn());
   }
 
@@ -116,7 +116,7 @@ class CodiAgentConversation {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model()))
+                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools()))
                 .toList()));
   }
 
@@ -171,7 +171,7 @@ class CodiAgentConversation {
                       room,
                       history,
                       new Answer(
-                          room.conversation(), previous.reply(), cards(previous), null, previous.model()));
+                          room.conversation(), previous.reply(), cards(previous), null, previous.model(), null, previous.tools()));
               Instant now = clock.instant();
               int claimed =
                   db.update(
@@ -228,19 +228,23 @@ class CodiAgentConversation {
       }
     }
     try (var active = turn) {
+      var activity = preview instanceof CodiToolActivity live ? live : new CodiToolActivity(preview, ignored -> {});
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
       var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
       var reply = privateEntry != null
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
+      if (reply == null && active == null && requiresAcademyData(question))
+        reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {
         var exchanges=modelHistory(history);
         reply = question.equals(recall.prompt())
-            ? messages.answer(exchanges,question,photos,active,preview)
-            : messages.answer(exchanges,question,photos,active,preview,recall.prompt());
+            ? messages.answer(exchanges,question,photos,active,activity)
+            : messages.answer(exchanges,question,photos,active,activity,recall.prompt());
       }
+      activity.finish();
       var answer = reply;
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
@@ -258,9 +262,9 @@ class CodiAgentConversation {
                 question,
                 recall.forTranscript(answer.text()),
                 answer.model(),
-                decisions);
+                decisions, activity.steps());
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
-                saved.monthlyConfirmed(), saved.model(), answer.usage());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools());
           });
     }
   }
@@ -414,19 +418,28 @@ class CodiAgentConversation {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions) {
+    return save(room, request, question, reply, model, decisions, List.of());
+  }
+
+  static boolean requiresAcademyData(String question) {
+    return question.matches("(?s).*(우리\\s*학원|오늘.{0,10}(할\\s*일|수업|출결)|수강료|미납|미등원|장부|출결.{0,8}(현황|이력)).*");
+  }
+
+  private Answer save(Room room, UUID request, String question, String reply, String model,
+      List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools) {
     Instant now = clock.instant();
     db.update(
-        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at)"
-            + " VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps)"
+            + " VALUES (?,?,?,?,?,?,?,?)",
         room.id().toString(),
         request.toString(),
         question,
         reply,
         model,
         json.writeValueAsString(decisions),
-        Timestamp.from(now));
-    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now);
-    return new Answer(room.conversation(), reply, cards(turn), null, model);
+        Timestamp.from(now), tools.isEmpty() ? null : json.writeValueAsString(tools));
+    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools);
+    return new Answer(room.conversation(), reply, cards(turn), null, model, null, tools);
   }
 
   private static ResponseStatusException invalid() {

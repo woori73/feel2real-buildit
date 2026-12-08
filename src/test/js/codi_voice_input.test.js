@@ -157,3 +157,26 @@ test('given 첫 문장 확정 후 when 다음 문장이 10000자를 초과 then 
   assert.deepEqual(f.writes, ['기존 메모 첫 문장']);
   assert.equal(f.controller.isRunning(), false);
 });
+
+test('given 긴 말의 첫 구간 when 전송 후 마지막 확정 결과 도착 then 끝 단어까지 보존', async () => {
+  const f = fixture({finish:async () => {}}), {promise} = await started(f);
+  f.result(['오늘 우리 학원 할 일']); await tick();
+  f.event('started');
+  const completed = f.controller.finish();
+  f.result(['정리해 줘']);
+  assert.equal(await completed,true);
+  await promise;
+  assert.equal(f.value(),'기존 메모 오늘 우리 학원 할 일 정리해 줘');
+});
+
+test('given WebView 중간 결과 when 브라우저 최종 결과 후 종료 then 마지막 단어 포함', async () => {
+  const { browserPlugin } = require('../../main/resources/static/js/codi_voice_input.js');
+  let recognizer;
+  class Speech { start() { recognizer=this; } stop() { this.onend(); } }
+  const plugin = browserPlugin(Speech), result = plugin.start();
+  const part = (transcript,isFinal) => Object.assign([{transcript}], {isFinal});
+  recognizer.onresult({resultIndex:0,results:[part('오늘 우리 학원 할 일',true),part('정리',false)]});
+  recognizer.onresult({resultIndex:1,results:[part('오늘 우리 학원 할 일',true),part('정리해 줘',true)]});
+  await plugin.finish();
+  assert.deepEqual(await result,{matches:['오늘 우리 학원 할 일 정리해 줘']});
+});

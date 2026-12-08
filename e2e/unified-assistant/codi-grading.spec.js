@@ -54,6 +54,6 @@ test('given 큰 가상 사진과 모델 응답 when 전송 then 긴 변 2000px�
   await page.locator('#codiPhotoToggle').click();
   await page.locator('#codiPhotoInput').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(generated,'base64')});
   await page.locator('#codiWorkSend').click();
-  await expect(page.getByText('답한 모델 · claude-sonnet-5-5')).toBeVisible();
+  await expect(page.getByText('답한 모델 · claude-sonnet-5-5')).toBeHidden();
   expect(width).toBe(2000);
 });

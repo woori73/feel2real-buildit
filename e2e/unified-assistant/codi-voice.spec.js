@@ -12,6 +12,7 @@ async function speech(page, options = {}) {
       requestPermissions: async () => ({ speechRecognition: 'denied' }),
       addListener: async (_, callback) => { listener = callback; return { remove: async () => {} }; },
       start: async () => { window.voiceMock.starts++; return new Promise((done, fail) => { resolve = done; reject = fail; }); },
+      finish: async () => resolve({ matches: [] }),
       stop: async () => { window.voiceMock.stops++; }
     } } };
   }, options);
@@ -63,6 +64,7 @@ for (const [option, instruction] of Object.entries({ denied:'설정 → 앱 → 
   test(`given ${option} when 마이크 then 원인별 안내·입력 보존·전송 0`, async ({ page }) => {
     // given
     if (option !== 'oldApk') await speech(page, { [option]: true });
+    else await page.addInitScript(() => { window.Capacitor = {getPlatform:()=> 'android', Plugins:{}}; });
     const state = await open(page); await page.locator('#codiWorkCommand').fill('기존 입력');
     // when
     await page.locator('#codiWorkMic').click();
@@ -152,14 +154,11 @@ for (const width of [360, 390]) {
       expect(size.height).toBeGreaterThan(originalHeight);
       expect(size.height).toBeLessThanOrEqual(Math.ceil(5 * size.line + 17));
       expect(size.content).toBeGreaterThan(size.height);
-      const nav = page.locator('.codi-bar nav');
-      const menu = await nav.evaluate(el => ({
-        available: el.clientWidth, used: el.scrollWidth,
-        centers: [...el.children].map(a => { const r = a.getBoundingClientRect(); return r.top + r.height / 2; })
-      }));
-      expect(menu.used).toBeLessThanOrEqual(menu.available);
-      expect(Math.max(...menu.centers) - Math.min(...menu.centers)).toBeLessThan(1);
-      expect((await nav.boundingBox()).y).toBeGreaterThan((await page.locator('#codiAcademyName').boundingBox()).y);
+      await expect(page.locator('#codiMenu')).toBeHidden();
+      const button = await page.locator('#codiMenuButton').boundingBox();
+      const school = await page.locator('#codiAcademyName').boundingBox();
+      expect(Math.abs(button.y + button.height / 2 - school.y - school.height / 2)).toBeLessThan(2);
+      expect(school.x + school.width).toBeLessThanOrEqual(width);
       await testInfo.attach(`voice-${width}-${scale}`, { body: await page.screenshot(), contentType: 'image/png' });
       expect(state.calls).toHaveLength(0);
       await page.locator('#codiWorkSend').click();

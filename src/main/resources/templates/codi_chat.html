@@ -7,27 +7,30 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=schedule-progress-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=owner-tools-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
-  <script defer src="/js/codi_voice_input.js?v=context-continuous-1"></script>
+  <script defer src="/js/codi_voice_input.js?v=owner-tools-1"></script>
   <script defer src="/js/codi_chat.js?v=logo-motion-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=person-memory-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=person-memory-1"></script>
-  <script defer src="/js/codi_voice_talk.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=owner-tools-1"></script>
+  <script defer src="/js/codi_voice_talk.js?v=owner-tools-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
 </head>
 <body>
   <main id="codiChat" class="work-mode">
     <header class="codi-bar">
+      <button id="codiMenuButton" type="button" aria-label="메뉴" aria-expanded="false" aria-controls="codiMenu">☰</button>
       <h1><img src="/img/F2R_logo_pure.svg" alt="F2R 코디" width="36" height="36"></h1>
       <span id="codiAcademyName"></span>
-      <nav aria-label="학원 업무 메뉴">
+      <nav id="codiMenu" aria-label="학원 업무 메뉴" hidden>
         <a class="codi-setup-badge" href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
         <a href="/codi/inbox">받은 자료함</a>
         <a href="/codi/inbox/connect">내 AI 연결하기</a>
+        <a href="/codi/memories">코디 기억 설정</a>
+        <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
       </nav>
     </header>
     <section id="codiPresence" aria-label="코디 학원 업무">
@@ -40,7 +43,13 @@
       <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">학원 업무</span></p>
     </section>
     <small id="codiMemory" hidden></small>
-    <a id="codiAgentConnect" href="/codi/agent/connect" hidden>코디에 F2R 도구 연결</a>
+    <section id="codiAgentConnect" aria-label="F2R 도구 연결" hidden>
+      <strong>F2R 도구 연결이 필요합니다</strong>
+      <p>내 학원의 수업·학생·수강료·장부 자료를 Claude에서 조회하고 업무 초안을 만듭니다. 기록은 직접 승인합니다.</p>
+      <details><summary>이용 범위</summary>목록·위키·학습·입시 자료 읽기, 장부 수집, 학원 관리, 코디 업무와 학부모 안내문 초안, 30일 연결 갱신. 계정에 허용된 범위만 연결됩니다.</details>
+      <button id="codiConsent" type="button">동의하고 연결</button>
+      <span id="codiConsentStatus" role="status"></span>
+    </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
@@ -71,7 +80,6 @@
         </button>
       </form>
       <div class="codi-composer-notes">
-        <a href="/codi/memories">코디 기억 설정</a>
         <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
       </div>
     </footer>

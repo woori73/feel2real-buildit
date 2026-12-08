@@ -54,6 +54,7 @@ const folder = process.env.SETUP_EVIDENCE;
     await click('닫기');
     await click('세팅 완료'); await expect(page.locator('#step4')).toBeVisible(); await shot('4-complete');
     await page.getByRole('link',{name:'업무 화면으로'}).click();
+    await page.locator('#codiMenuButton').click();
     await expect(page.getByRole('link',{name:'세팅 3/3 완료'})).toBeVisible();
     await page.locator('#codiWorkCommand').fill('호준 출석');
     await page.getByRole('button',{name:'학원 업무 메시지 보내기',exact:true}).click();
