@@ -35,3 +35,19 @@ F2R 서버는 Claude를 직접 실행하지 않습니다 — 원장님 Claude �
 
 - 한 번에 한 작업씩 처리합니다. 만든 파일은 `outputs\<작업번호>`에도 남습니다.
 - 학생 실명·연락처는 학습지에 넣지 않습니다.
+
+## 홈택스 시연 PC 입력 연습
+
+`hometax/rehearse.py`는 Easy 거래 CSV의 공급가액·부가세를 매출과 매입으로 나눠 오프라인 연습 화면 네 칸에 채웁니다. 동봉한 `rehearsal.csv`의 학원과 거래는 가명 예시입니다. 다른 학원의 행이나 시연 표시가 없는 거래가 한 건이라도 있으면 중단합니다. 세액 공제 판정이나 실제 신고에는 사용하지 않습니다.
+
+이 폴더에서 Python 3.10 이상으로 실행합니다.
+
+```powershell
+py -m pip install playwright
+py -m playwright install chromium
+py hometax/rehearse.py
+```
+
+세션 C 시험 금고가 연결된 학원 PC에서는 `--check-vault`를 추가하면 등록된 시험 PC 열쇠로 `GET /api/codi-vault-worker/items`를 호출해 「홈택스 시연」 인증서의 사용 가능 여부와 만료일을 확인합니다. 열쇠는 PC의 `F2R_VAULT_DEVICE_TOKEN`에 둡니다. 이 연습에 인증서 파일이나 암호는 필요하지 않습니다. 실행하면 원장 확인 화면에서 멈춥니다.
+
+코디와 연결한 시연에서는 「부가세 신고 준비해 줘」 → 원장 승인 → 이 학원의 관리자 PC에서 대기 작업 처리 순서입니다. 작업 종류가 `HOMETAX_FILL`이면 서버 지시대로 위 프로그램을 실행하고 고정 요약으로 완료 여부를 남깁니다. 집 PC와 클라우드는 이 작업을 가져갈 수 없습니다.

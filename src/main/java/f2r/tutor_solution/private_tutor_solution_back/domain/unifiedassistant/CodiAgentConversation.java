@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
 class CodiAgentConversation {
+  private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
@@ -98,7 +99,14 @@ class CodiAgentConversation {
   private List<Card> cards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), CodiAgentMcp.HOMEPAGE_PUBLISH.equals(d.tool()) ? "HOMEPAGE_PUBLISH" : CodiDemoTools.EXAM.equals(d.tool()) ? "DEMO_EXAM" : CodiDemoTools.PAYMENT.equals(d.tool()) ? "DEMO_PAYMENT" : "MCP", d.summary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), switch (d.tool()) {
+          case CodiAgentMcp.HOMEPAGE_PUBLISH -> "HOMEPAGE_PUBLISH";
+          case CodiMemories.TOOL -> "PERSON_MEMORY";
+          case CodiDemoTools.EXAM -> "DEMO_EXAM";
+          case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
+          case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+          default -> "MCP";
+        }, d.summary(), List.of(), "review_required", false))
         .toList();
   }
 
@@ -148,7 +156,7 @@ class CodiAgentConversation {
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = McpRedaction.text(input.strip());
+    input = McpRedaction.text(CodiMemories.maskAccountInput(input.strip()));
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
     var claim =
@@ -223,15 +231,18 @@ class CodiAgentConversation {
     try (var active = turn) {
       if (active != null && photos != null) active.attachHomepageImage(photos.singleImage());
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
-      var reply = photos == null
+      var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
+      var reply = privateEntry != null
+          ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
+          : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
-      if (reply == null)
-        reply =
-            messages.answer(
-                modelHistory(history),
-                question,
-                photos,
-                active, preview);
+      var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
+      if (reply == null) {
+        var exchanges=modelHistory(history);
+        reply = question.equals(recall.prompt())
+            ? messages.answer(exchanges,question,photos,active,preview)
+            : messages.answer(exchanges,question,photos,active,preview,recall.prompt());
+      }
       var answer = reply;
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
@@ -247,7 +258,7 @@ class CodiAgentConversation {
                 room,
                 body.requestId(),
                 question,
-                McpRedaction.text(answer.text()),
+                recall.forTranscript(answer.text()),
                 answer.model(),
                 decisions);
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
@@ -366,6 +377,12 @@ class CodiAgentConversation {
                 result = "초안을 만들었습니다.";
               } else if (CodiAgentMcp.HOMEPAGE_PUBLISH.equals(d.tool())) {
                 result = "승인한 작업본을 학원 홈페이지에 게시했습니다.";
+              } else if (CodiMemories.TOOL.equals(d.tool())) {
+                result = "기억 카드에 저장했어요.";
+              } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
+                result = "학원 PC에 부가세 입력 연습을 맡겼습니다.\n[작업 화면 보기](/codi/work-screen/" + response.get("jobId").asText() + ")";
+              } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {
+                result = response.get("scheduleMessage").asText();
               } else if (CodiDemoTools.EXAM.equals(d.tool())) {
                 result = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](" + response.get("url").asText() + ")";
               } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {

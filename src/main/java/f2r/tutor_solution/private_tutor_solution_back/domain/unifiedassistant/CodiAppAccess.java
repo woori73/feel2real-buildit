@@ -20,7 +20,7 @@ public class CodiAppAccess {
     this.academyIds = Set.copyOf(academyIds);
   }
 
-  Long enabledAcademy(AuthenticatedPrincipal principal) {
+  public Long enabledAcademy(AuthenticatedPrincipal principal) {
     if (academyIds.isEmpty() || principal == null || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
     try {
       long id = academy.codiOwnerAcademyId(principal);

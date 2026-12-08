@@ -9,6 +9,13 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyAttendanceEventRepository extends JpaRepository<EasyAttendanceEvent, Long> {
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT COUNT(DISTINCT student_id) FROM easy_attendance_events
+      WHERE business_id IN (:businesses) AND occurred_on=:day AND occurred_at<=:at
+        AND event_type='ABSENT' AND superseded=false
+      """, nativeQuery = true)
+  int countAbsentStudents(Collection<Long> businesses, LocalDate day, java.time.LocalDateTime at);
+
   @EntityGraph(attributePaths = "student")
   List<EasyAttendanceEvent> findByBusiness_BusinessIdAndOccurredOnAndSupersededFalseOrderByOccurredAtDesc(
       Long businessId, LocalDate day);

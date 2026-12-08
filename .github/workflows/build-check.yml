@@ -294,6 +294,8 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsencesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminCredentialServiceTest"
@@ -703,6 +705,13 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Ensure screen recording is available
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+
       - name: Install browser test client for Codi onboarding
         run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
 
@@ -741,6 +750,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AcademyAssistantResetRestartMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AdminAnalyticsBreakdownMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteEventMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAbsenceScheduleMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"
@@ -846,6 +856,23 @@ jobs:
           path: build/reports/studio-entry-qa
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Upload synthetic Codi memory card rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-person-memory/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-person-memory-390
+          path: build/reports/codi-person-memory
+          retention-days: 30
+
+      - name: Upload Codi work screen rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-work-screen/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-work-screen-390
+          path: build/reports/codi-work-screen
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload MySQL test report
         if: always()
