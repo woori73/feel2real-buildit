@@ -2258,3 +2258,15 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 - `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
 - `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
 - 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.
+
+#### 내 정보·로그인 유지 (V1188)
+
+원장 원칙 「정보를 저장해 두어야 편하고, 편해야 매일 쓴다」 — 한 번 알려 준 것은 다시 묻지 않는다. 저장 방식은 위 금고와 같다(AES-256-GCM, 학원 격리, 화면엔 가린 힌트, 평문은 학원 PC 워커만).
+
+- `codi_vault_items` 추가 칸: `field`(PROFILE 칸 이름), `site`(SESSION 사이트 호스트), `expires_at`(SESSION 만료 시각), `updated_at`(덮어쓴 시각). `kind`에 `PROFILE`(내 정보)·`SESSION`(로그인 유지) 추가. 켜기/끄기 3종(`codi_vault_settings`)과 무관하게 저장된다.
+  - PROFILE: 칸마다 한 행(OWNER_NAME·OWNER_PHONE·EMAIL·ACADEMY_NAME·ACADEMY_ADDRESS·ACADEMY_PHONE·BUSINESS_NUMBER·BUSINESS_TYPE·TAX_EMAIL·ORDER_MEMO), SHIPPING_ADDRESS만 최대 5행. 암호문 안 `{field, value}`. 수정은 **같은 행 덮어쓰기**(같은 id·AAD로 다시 봉인, 이벤트 UPDATE). 값은 다시 보여 주지 않는다.
+  - SESSION: 사이트마다 한 행. 암호문 안 Playwright storageState(cookies·origins). `expires_at` = min(가장 늦은 쿠키 만료, 저장 시각+90일). `created_by`=0(학원 PC가 저장). 만료 행은 매시간 정리(이벤트 EXPIRE)하고, 꺼낼 때 만료면 바로 지운다.
+- `codi_vault_sites`: 학원·사이트당 한 행(값 없음). `keep_login`(기본 TRUE, 끄면 저장된 SESSION 즉시 삭제·이후 저장 안 함), `offer_state`: NULL → PENDING(첫 저장) → SHOWN(앱에 한 번 보여 줌) → YES/NO. NO면 SESSION 삭제 + `keep_login`=FALSE.
+- 이벤트 추가: UPDATE·SESSION_SAVE·SESSION_OFF·EXPIRE·KEEP_ON·KEEP_OFF·OFFER_YES·OFFER_NO. 「내 정보」 읽기는 `kind=PROFILE`, `label="내 정보 n칸"`인 USE 한 줄.
+- 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
+- 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.

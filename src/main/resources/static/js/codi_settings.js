@@ -82,7 +82,7 @@
     } catch (e) { say(e.message); }
   });
   $('#deleteAll').addEventListener('click', async () => {
-    if (!confirm('금고의 비밀번호·카드·인증서를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+    if (!confirm('금고의 비밀번호·카드·인증서·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
     try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); load(); } catch (e) { say(e.message); }
   });
   load();

@@ -27,6 +27,18 @@
 6. 신고서 칸을 채우고 **제출 직전 화면에서 멈춘다.** 제출·결제·송금 버튼은 원장이 누른다.
 7. 작업 결과에는 「인증서로 로그인함 · 칸 N개 채움 · 제출 대기」 같은 사실만 남긴다.
 
+## 3-1. 로그인 유지 (V1188)
+1. 사이트 작업 시작 전 `POST /api/codi-vault-worker/sessions/open {site, purpose, jobId}`.
+   - 200이면 `state`를 `browser.newContext({ storageState: state })`에 바로 넣는다(파일로 쓰지 않음). 로그인 화면이 다시 나오면 아래 2로.
+   - 404(없음·만료)·409(원장이 끔)면 평소처럼 금고 비밀번호·인증서로 로그인한다(409면 저장도 하지 않는다).
+2. 로그인에 성공하면 `POST /api/codi-vault-worker/sessions {site, label, state: await context.storageState()}`.
+   - `saved:false`(원장이 끔)면 그대로 진행. 첫 저장이면 원장 앱에 「다음부터 코디가 로그인할까요?」 카드가 한 번 뜬다(아니요 → 지워짐).
+3. `state`도 비밀번호와 같이 다룬다: 로그·trace·HAR·스크린샷·대화·작업 요약에 넣지 않는다.
+
+## 3-2. 내 정보 (V1188)
+- 주문서·신청서 칸 채우기 전에 `POST /api/codi-vault-worker/profile {purpose:"ORDER_FILL", jobId}` → `fields`·`shippingAddresses`를 메모리에서만 쓴다.
+- 결제·제출 마지막 버튼은 원장이 누른다. 결과에는 「배송지·연락처 칸 채움 · 결제 대기」 같은 사실만.
+
 ## 4. 서버 쪽 보장
 - 학원 격리: 열쇠의 학원 항목만 열린다(다른 학원 id는 404). 암호문 AAD에 학원·종류·항목 id가 묶여 있다.
 - 꺼진 종류는 409로 막는다. 열쇠가 틀리거나 끊겼으면 403.

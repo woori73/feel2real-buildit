@@ -37,6 +37,17 @@ public class CodiVaultItem {
   private LocalDateTime createdAt;
   @Column(name = "last_used_at")
   private LocalDateTime lastUsedAt;
+  /** PROFILE 칸(OWNER_NAME 등). */
+  @Column(length = 32)
+  private String field;
+  /** SESSION 사이트 호스트(hometax.go.kr 등). */
+  @Column(length = 100)
+  private String site;
+  /** SESSION 만료 시각(사이트 쿠키 만료와 90일 중 짧은 쪽). */
+  @Column(name = "expires_at")
+  private LocalDateTime expiresAt;
+  @Column(name = "updated_at")
+  private LocalDateTime updatedAt;
 
   protected CodiVaultItem() {}
 
@@ -50,6 +61,36 @@ public class CodiVaultItem {
     this.expiresOn = expiresOn;
     this.createdBy = userId;
     this.createdAt = now;
+  }
+
+  static CodiVaultItem profile(long academyId, CodiVaultProfileField field, String label, String hint, long userId,
+      LocalDateTime now) {
+    CodiVaultItem item = new CodiVaultItem(academyId, CodiVaultKind.PROFILE, label, hint, null, userId, now);
+    item.field = field.name();
+    return item;
+  }
+
+  static CodiVaultItem session(long academyId, String site, String label, String hint, LocalDateTime expiresAt,
+      long userId, LocalDateTime now) {
+    CodiVaultItem item = new CodiVaultItem(academyId, CodiVaultKind.SESSION, label, hint, expiresAt.toLocalDate(), userId, now);
+    item.site = site;
+    item.expiresAt = expiresAt;
+    return item;
+  }
+
+  /** 덮어쓰기: 같은 항목 id(같은 AAD)에 새 값을 봉인한다. 예전 값은 다시 보여 주지 않는다. */
+  void overwrite(String label, String hint, LocalDateTime expiresAt, LocalDateTime now) {
+    this.label = label;
+    this.hint = hint;
+    if (expiresAt != null) {
+      this.expiresAt = expiresAt;
+      this.expiresOn = expiresAt.toLocalDate();
+    }
+    this.updatedAt = now;
+  }
+
+  boolean expired(LocalDateTime now) {
+    return expiresAt != null && !expiresAt.isAfter(now);
   }
 
   /** 암호문의 AAD. 학원·종류·항목 id가 바뀌면 열리지 않는다. */
@@ -75,4 +116,8 @@ public class CodiVaultItem {
   String getCipherText() { return cipherText; }
   public LocalDateTime getCreatedAt() { return createdAt; }
   public LocalDateTime getLastUsedAt() { return lastUsedAt; }
+  public String getField() { return field; }
+  public String getSite() { return site; }
+  public LocalDateTime getExpiresAt() { return expiresAt; }
+  public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

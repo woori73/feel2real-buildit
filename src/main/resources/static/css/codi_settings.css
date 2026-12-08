@@ -5,3 +5,5 @@ header a{color:#205c41}.lead,.note{color:#40564a;line-height:1.55;font-size:.93r
 .row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1 1 180px}.token{word-break:break-all;background:#f0f5f1;border:1px dashed #86a594;border-radius:8px;padding:10px;font-family:ui-monospace,monospace}
 .danger{color:#a12a1f;border-color:#d9a19a;margin-top:8px}#message{min-height:1.4em;color:#a12a1f}
 .list li button{flex:none;white-space:nowrap}input[type=file]{width:100%;min-width:0}
+.list.profile li{flex-wrap:wrap}.list.profile li span{flex:1 1 140px}.list.profile form{flex:1 1 220px;margin:0}.list.profile form input{min-width:0}
+#sites .switch{margin:0;flex:none;white-space:nowrap}#sites li span{flex:1 1 auto;min-width:0}

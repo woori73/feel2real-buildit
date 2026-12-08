@@ -46,22 +46,25 @@ public class CodiVaultService {
   private final CodiVaultItemRepository items;
   private final CodiVaultEventRepository events;
   private final CodiVaultDeviceRepository devices;
+  private final CodiVaultSiteRepository sites;
   private final CodiVaultCipher cipher;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items,
-      CodiVaultEventRepository events, CodiVaultDeviceRepository devices, CodiVaultCipher cipher) {
-    this(settings, items, events, devices, cipher, Clock.system(KstTime.ZONE));
+      CodiVaultEventRepository events, CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites,
+      CodiVaultCipher cipher) {
+    this(settings, items, events, devices, sites, cipher, Clock.system(KstTime.ZONE));
   }
 
   CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items, CodiVaultEventRepository events,
-      CodiVaultDeviceRepository devices, CodiVaultCipher cipher, Clock clock) {
+      CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites, CodiVaultCipher cipher, Clock clock) {
     this.settings = settings;
     this.items = items;
     this.events = events;
     this.devices = devices;
+    this.sites = sites;
     this.cipher = cipher;
     this.clock = clock;
   }
@@ -93,7 +96,9 @@ public class CodiVaultService {
   @Transactional(readOnly = true)
   public Overview overview(Owner o) {
     CodiVaultSetting s = setting(o.academyId());
-    List<CodiVaultItem> all = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId());
+    // 「내 정보」·로그인 유지는 같은 화면의 자기 칸(/memory)에서 보여 준다.
+    List<CodiVaultItem> all = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId()).stream()
+        .filter(i -> !isMemory(i.getKind())).toList();
     return new Overview(cipher.ready(), switches(s), all.stream().map(i -> view(i, s)).toList(), alerts(all),
         devices.findByAcademyIdAndRevokedAtIsNullOrderByCreatedAtDesc(o.academyId()).stream()
             .map(d -> new DeviceView(d.getId(), d.getName(), d.getCreatedAt(), d.getLastUsedAt())).toList());
@@ -159,11 +164,12 @@ public class CodiVaultService {
     events.save(new CodiVaultEvent(o.academyId(), item, "DELETE", null, null, o.actor(), now()));
   }
 
-  /** 전체 삭제: 항목 전부 삭제 + 학원 PC 연결 해제 + 모든 항목 끄기. 기록(메타)은 남긴다. */
+  /** 전체 삭제: 항목 전부(내 정보·로그인 유지 포함) 삭제 + 사이트 설정 삭제 + 학원 PC 연결 해제 + 모든 항목 끄기. 기록(메타)은 남긴다. */
   @Transactional
   public int deleteAll(Owner o) {
     List<CodiVaultItem> all = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId());
     items.deleteAll(all);
+    sites.deleteAll(sites.findByAcademyIdOrderBySiteAsc(o.academyId()));
     LocalDateTime now = now();
     devices.findByAcademyIdAndRevokedAtIsNullOrderByCreatedAtDesc(o.academyId()).forEach(d -> d.revoke(now));
     CodiVaultSetting s = settings.findById(o.academyId()).orElseGet(() -> new CodiVaultSetting(o.academyId()));
@@ -212,7 +218,17 @@ public class CodiVaultService {
   public List<String> codiFacts(long academyId) {
     CodiVaultSetting s = setting(academyId);
     List<String> out = new ArrayList<>();
+    List<String> profile = new ArrayList<>();
+    LocalDateTime now = now();
     for (CodiVaultItem i : items.findByAcademyIdOrderByCreatedAtDesc(academyId)) {
+      if (i.getKind() == CodiVaultKind.PROFILE) {
+        profile.add(0, i.getLabel());
+        continue;
+      }
+      if (i.getKind() == CodiVaultKind.SESSION) {
+        if (!i.expired(now)) out.add(i.getLabel() + " 로그인 유지 중(" + i.getExpiresAt().toLocalDate() + "까지)");
+        continue;
+      }
       StringBuilder b = new StringBuilder(i.getLabel());
       if (!i.getLabel().contains(i.getKind().label)) b.append(' ').append(i.getKind().label);
       b.append(" 있음");
@@ -221,6 +237,7 @@ public class CodiVaultService {
       if (!s.enabled(i.getKind())) b.append(" · 사용 꺼짐");
       out.add(b.toString());
     }
+    if (!profile.isEmpty()) out.add(0, "내 정보 저장됨: " + String.join(", ", profile.stream().distinct().toList()));
     return out;
   }
 
@@ -235,7 +252,9 @@ public class CodiVaultService {
   public List<ItemView> workerItems(String deviceToken) {
     CodiVaultDevice d = device(deviceToken);
     CodiVaultSetting s = setting(d.getAcademyId());
-    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream().map(i -> view(i, s)).toList();
+    LocalDateTime now = now();
+    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream().filter(i -> !i.expired(now))
+        .map(i -> view(i, s)).toList();
   }
 
   /**
@@ -251,6 +270,9 @@ public class CodiVaultService {
     if (job != null && !job.matches("[A-Za-z0-9-]{1,36}")) throw new IllegalArgumentException("jobId 형식이 올바르지 않습니다.");
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
+    if (isMemory(item.getKind())) {
+      throw new IllegalArgumentException("내 정보는 /profile, 로그인 유지는 /sessions/open 으로 꺼내 주세요.");
+    }
     if (!setting(d.getAcademyId()).enabled(item.getKind())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "「코디 기억 설정」에서 " + item.getKind().label + " 사용이 꺼져 있습니다.");
     }
@@ -285,12 +307,16 @@ public class CodiVaultService {
     return view(item, s);
   }
 
-  private CodiVaultDevice device(String token) {
+  CodiVaultDevice device(String token) {
     if (token == null || !token.startsWith(TOKEN_PREFIX) || token.length() > 80) {
       throw new AccessDeniedException("학원 PC 금고 열쇠가 필요합니다.");
     }
     return devices.findByTokenHashAndRevokedAtIsNull(sha256(token))
         .orElseThrow(() -> new AccessDeniedException("연결이 끊긴 PC입니다. 「코디 기억 설정」에서 다시 연결해 주세요."));
+  }
+
+  private static boolean isMemory(CodiVaultKind kind) {
+    return kind == CodiVaultKind.PROFILE || kind == CodiVaultKind.SESSION;
   }
 
   private CodiVaultSetting setting(long academyId) {
@@ -344,6 +370,14 @@ public class CodiVaultService {
       case "SETTING" -> "켜기/끄기 변경";
       case "DEVICE_ADD" -> "학원 PC 연결";
       case "DEVICE_REMOVE" -> "학원 PC 연결 해제";
+      case "UPDATE" -> "덮어쓰기";
+      case "SESSION_SAVE" -> "로그인 상태 저장";
+      case "SESSION_OFF" -> "로그인 상태 지움";
+      case "EXPIRE" -> "로그인 유지 기간 끝남";
+      case "KEEP_ON" -> "로그인 유지 켬";
+      case "KEEP_OFF" -> "로그인 유지 끔";
+      case "OFFER_YES" -> "다음부터 코디 로그인: 예";
+      case "OFFER_NO" -> "다음부터 코디 로그인: 아니요";
       default -> action;
     };
   }

@@ -28,12 +28,14 @@ import org.springframework.web.multipart.MultipartFile;
 class CodiVaultController {
   private final CodiAppAccess access;
   private final CodiVaultService vault;
+  private final CodiVaultMemoryService memory;
   private final List<String> origins;
 
-  CodiVaultController(CodiAppAccess access, CodiVaultService vault,
+  CodiVaultController(CodiAppAccess access, CodiVaultService vault, CodiVaultMemoryService memory,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
     this.access = access;
     this.vault = vault;
+    this.memory = memory;
     this.origins = origins;
   }
 
@@ -54,6 +56,12 @@ class CodiVaultController {
   record CardInput(String label, String number, String expiry) {}
 
   record DeviceInput(String name) {}
+
+  record ProfileInput(String field, String value, String itemId, String label) {}
+
+  record SiteInput(String site, Boolean keepLogin) {}
+
+  record OfferAnswer(String site, String answer) {}
 
   @GetMapping
   CodiVaultService.Overview overview(@ModelAttribute(name = "owner", binding = false) Owner owner) {
@@ -116,6 +124,44 @@ class CodiVaultController {
   @GetMapping("/facts")
   Map<String, Object> facts(@ModelAttribute(name = "owner", binding = false) Owner owner) {
     return Map.of("facts", vault.codiFacts(owner.academyId()), "alerts", vault.alerts(owner.academyId()));
+  }
+
+  // ───── 내 정보·로그인 유지·저장 제안 (값은 응답에 없다) ─────
+
+  @GetMapping("/memory")
+  CodiVaultMemoryService.Memory memory(@ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return memory.memory(owner);
+  }
+
+  /** 덮어쓰기 저장. 한 칸짜리는 같은 칸을 바꾸고, 배송지는 itemId가 없으면 새로 더한다. */
+  @PutMapping("/profile")
+  CodiVaultMemoryService.ProfileValue profile(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody ProfileInput in) {
+    return memory.saveProfile(owner, in.field(), in.value(), in.itemId(), in.label());
+  }
+
+  @PutMapping("/sites")
+  CodiVaultMemoryService.SiteView site(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody SiteInput in) {
+    if (in.keepLogin() == null) throw new IllegalArgumentException("keepLogin을 적어 주세요.");
+    return memory.setKeepLogin(owner, in.site(), in.keepLogin());
+  }
+
+  @DeleteMapping("/sessions")
+  void deleteSession(@ModelAttribute(name = "owner", binding = false) Owner owner, @RequestParam String site) {
+    memory.deleteSession(owner, site);
+  }
+
+  /** 「다음부터 코디가 로그인할까요?」 — 한 번 돌려준 제안은 다시 오지 않는다(그래서 GET이 아닌 POST). */
+  @PostMapping("/offers/take")
+  List<CodiVaultMemoryService.Offer> takeOffers(@ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return memory.takeOffers(owner);
+  }
+
+  @PostMapping("/offers")
+  CodiVaultMemoryService.SiteView answerOffer(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody OfferAnswer in) {
+    return memory.answerOffer(owner, in.site(), in.answer());
   }
 
   @PostMapping("/devices")
