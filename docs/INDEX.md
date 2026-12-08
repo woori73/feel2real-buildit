@@ -84,6 +84,7 @@
 - 매일 자료 수집(반자동, 2026-11-23): `/admin/hub` "오늘 자료 수집" 점검 칸·Claude 요청 문구 — [11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md) 9절. 결제선생은 자동수집 목록에서 빼고 `/admin/hub` "자주 가는 곳" 바로가기로(같은 문서 8절).
 - **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
 - **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
+- **코디 학교 서버 지킴이 아이디어(12.8)**: [CODI_SCHOOL_SECURITY_IDEA_r1](codi/CODI_SCHOOL_SECURITY_IDEA_r1.md) — 교내 서버 이상 접근 아침 브리핑·시험 기간 점검·의무 서류 초안. 나이스 제외, 차단·신고는 사람이.
 - **코디 시연 기능 목록(12.7)**: [codi/DEMO_FEATURES_r1](codi/DEMO_FEATURES_r1.md) — 구현 우선 원칙, 결선 시연 기능 10개와 일정.
 - **코디 다시 만들기(최우선, 원장 확정 12.7)**: [CODI_REBUILD_r1](codi/CODI_REBUILD_r1.md) — Claude 능력 전부 + F2R MCP 도구 전체 + 기억 + 위키. 학원 한정·제한 위주 설계 폐기. 합격 기준: Claude 앱보다 같거나 더 편함.
 - **코디 회고(12.7)**: [CODI_RETRO_r1](codi/CODI_RETRO_r1.md) — 자체 엔진·제한 우선·땜질·검증 부재가 코디를 퇴보시킨 구조. 코디 작업 전에 읽기.
