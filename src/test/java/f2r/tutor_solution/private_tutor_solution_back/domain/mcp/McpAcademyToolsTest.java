@@ -27,6 +27,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.dto.L
 import f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.dto.LmsEnrollmentDtos.LessonEnrollmentView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.service.LmsEnrollmentService;
 import java.time.Clock;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantService;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -45,6 +46,7 @@ class McpAcademyToolsTest {
   static final JsonMapper JSON = JsonMapper.builder().build();
   static final AuthenticatedPrincipal OWNER = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
   static final byte[] KEY = new byte[32];
+  final AcademyAssistantService publisher = mock(AcademyAssistantService.class);
   AcademyService academyService;
   AcademyWorkingCopyService workingCopy;
   LmsContentAdminService contents;
@@ -66,8 +68,10 @@ class McpAcademyToolsTest {
   }
 
   McpAcademyTools tools(Instant now) {
-    return new McpAcademyTools(academies, academyService, workingCopy, contents, enrollments,
+    var tools = new McpAcademyTools(academies, academyService, workingCopy, contents, enrollments,
         Clock.fixed(now, ZoneOffset.UTC), KEY);
+    org.springframework.test.util.ReflectionTestUtils.setField(tools, "publisher", publisher);
+    return tools;
   }
 
   ObjectNode args() {
@@ -154,7 +158,7 @@ class McpAcademyToolsTest {
     // then
     verify(workingCopy).save(OWNER, 3L, null,
         new AcademyPageSettingsUpdateRequest(null, null, null, null, null, null, null, Map.of("ctaTitle", "겨울특강 안내")));
-    verify(workingCopy, never()).publish(any(), anyLong(), anyBoolean());
+    verify(publisher, never()).publish(any(), anyLong(), anyBoolean());
     assertThat(out).containsEntry("revision", 4L).containsEntry("editorUrl", "https://f2r.test/tutor/academy");
     assertThat((String) out.get("message")).contains("작업본에만", "직접");
   }
@@ -195,13 +199,14 @@ class McpAcademyToolsTest {
     var t = tools(Instant.parse("2026-12-01T10:00:00Z"));
     var dirty = new AcademyWorkingCopyService.State(5L, "소개", null, true, false);
     when(workingCopy.open(OWNER)).thenReturn(dirty);
-    when(workingCopy.publish(OWNER, 5L, false)).thenReturn(new AcademyWorkingCopyService.State(6L, "소개", null, false, false));
+    when(publisher.publish(OWNER, 5L, false)).thenReturn(new AcademyAssistantService.PublishResult(true,
+        new AcademyWorkingCopyService.State(6L, "소개", null, false, false)));
 
     // when
     Map<String, Object> first = t.homepagePublish(OWNER, "g1", args().put("revision", 5), "https://f2r.test");
 
     // then
-    verify(workingCopy, never()).publish(any(), anyLong(), anyBoolean());
+    verify(publisher, never()).publish(any(), anyLong(), anyBoolean());
     assertThat(first).containsEntry("status", "needs_confirmation");
     assertThat((String) first.get("summary")).contains("게시");
 
@@ -210,7 +215,7 @@ class McpAcademyToolsTest {
         args().put("revision", 5).put("confirm_token", (String) first.get("confirm_token")), "https://f2r.test");
 
     // then
-    verify(workingCopy).publish(OWNER, 5L, false);
+    verify(publisher).publish(OWNER, 5L, false);
     assertThat(done).containsEntry("status", "published");
   }
 
@@ -228,6 +233,6 @@ class McpAcademyToolsTest {
     assertThatThrownBy(() -> t.homepagePublish(OWNER, "g1", args().put("revision", 4), "")).hasMessageContaining("바뀌었습니다");
     when(workingCopy.open(OWNER)).thenReturn(new AcademyWorkingCopyService.State(5L, "소개", null, false, false));
     assertThatThrownBy(() -> t.homepagePublish(OWNER, "g1", args().put("revision", 5), "")).hasMessageContaining("게시할 것이 없");
-    verify(workingCopy, never()).publish(any(), anyLong(), anyBoolean());
+    verify(publisher, never()).publish(any(), anyLong(), anyBoolean());
   }
 }

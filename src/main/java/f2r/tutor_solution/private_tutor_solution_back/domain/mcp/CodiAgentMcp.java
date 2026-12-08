@@ -276,12 +276,14 @@ public class CodiAgentMcp {
           || prepared.path("confirm_token").asText("").isBlank())
         throw new IllegalStateException("홈페이지 게시 확인을 준비할 수 없습니다.");
       String summary = "홈페이지 작업본 " + revision.longValue() + " 게시";
+      var labels = new LinkedHashSet<String>();
+      prepared.path("changeCategories").valueStream().map(JsonNode::asText).forEach(labels::add);
       if (result instanceof McpCodiApps.Result card) {
-        var labels = json.valueToTree(card.card()).path("changes").valueStream()
+         json.valueToTree(card.card()).path("changes").valueStream()
             .map(change -> change.path("label").asText("")).filter(label -> !label.isBlank())
-            .distinct().toList();
-        if (!labels.isEmpty()) summary += " · " + String.join(", ", labels);
+            .forEach(labels::add);
       }
+      if (!labels.isEmpty()) summary += " · " + String.join(", ", labels);
       propose(turn, HOMEPAGE_PUBLISH, request.deepCopy().put("confirm_token",
           prepared.get("confirm_token").asText()), summary);
     }

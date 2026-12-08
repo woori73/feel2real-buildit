@@ -159,6 +159,7 @@ class CodiAgentAttendanceMySqlTest {
     java.util.function.Supplier<Long> revision = () -> db.queryForObject(
         "SELECT revision FROM academy_working_copy WHERE academy_id=?",Long.class,academy);
     java.util.function.Supplier<String> live = () -> academies.findById(academy).orElseThrow().getIntro();
+    db.update("UPDATE academies SET status='DRAFT' WHERE academy_id=?",academy);
     String first = "가명 달빛학원 첫 소개", finalText = "가명 달빛학원 수정한 소개";
     try(var turn = bridge.open(owner,academy,grant)) {
       bridge.call(turn,"academy_homepage_read",json.createObjectNode());
@@ -186,6 +187,7 @@ class CodiAgentAttendanceMySqlTest {
     if (!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
     assertThat(process.exitValue()).as(new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
     assertThat(live.get()).isEqualTo(finalText);
+    assertThat(academies.findById(academy).orElseThrow().getStatus().name()).isEqualTo("PUBLISHED");
     assertThat(pilot.resume(owner,academy).stream().flatMap(c -> c.turns().stream()).flatMap(t -> t.cards().stream()))
         .isEmpty();
   }
