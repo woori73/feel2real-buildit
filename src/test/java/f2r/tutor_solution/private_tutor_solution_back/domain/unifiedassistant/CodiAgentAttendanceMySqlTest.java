@@ -55,6 +55,67 @@ class CodiAgentAttendanceMySqlTest {
   @Autowired CodiMemories memories;
 
   @Test
+  void givenCombinedHomepageAndFakeOwner_whenRehearsingOnPhone_thenOnlyReviewedDraftIsPublic() throws Exception {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "show" + UUID.randomUUID().toString().substring(0,8);
+    var user = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","시연 원장",login,
+        login+"@example.test",null,"가명 달빛학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    String grant = UUID.randomUUID().toString(), room = UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','academy:manage',NOW()+INTERVAL 1 DAY)",
+        grant,user.userId(),owner.credentialStamp());
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)",room,user.userId(),academy,grant);
+    db.update("UPDATE academies SET status='DRAFT' WHERE academy_id=?",academy);
+    memories.save(owner,UUID.randomUUID(),new CodiMemories.Draft(CodiMemories.Category.OWNER,"홈페이지 색상","남색을 선호합니다"),null,false);
+    when(messages.answer(anyList(),anyString(),nullable(CodiGradingPhotos.class),any(),any(),anyString())).thenAnswer(call -> {
+      String q = call.getArgument(1);
+      var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn)call.getArgument(3);
+      var args = json.createObjectNode();
+      String tool, answer;
+      if (q.contains("만들어")) {
+        assertThat((String)call.getArgument(5)).contains("남색");
+        bridge.call(turn,"academy_homepage_read",args);
+        tool = "academy_homepage_generate"; args.put("intro","가명 달빛학원에서 함께 배웁니다.");
+        args.putObject("colors").put("primary","#223355");
+        answer = "첫 작업본을 만들었어요.";
+      } else if (q.contains("상담")) {
+        tool = "academy_homepage_design";
+        args.putObject("colors").put("primary","#30785a");
+        args.putObject("cta").put("title","상담 신청");
+        answer = "색과 상담 버튼을 바꿨어요.";
+      } else if (q.contains("사진")) {
+        assertThat(call.<CodiGradingPhotos>getArgument(2).singleImage()).isNotNull();
+        tool = "academy_homepage_photo"; args.put("slot","principal"); answer = "첨부 사진을 넣었어요.";
+      } else if (q.contains("취소")) {
+        tool = "academy_homepage_undo"; answer = "직전 사진을 되돌렸어요.";
+      } else {
+        tool = "academy_homepage_publish"; answer = "작업본을 확인하고 게시해 주세요.";
+      }
+      args.put("revision",db.queryForObject("SELECT revision FROM academy_working_copy WHERE academy_id=?",Long.class,academy));
+      var receipt = bridge.call(turn,tool,args);
+      assertThat(json.valueToTree(receipt).has("error")).isFalse();
+      if (tool.endsWith("_photo")) assertThat(json.valueToTree(receipt).path("status").asText()).isEqualTo("draft_updated");
+      if (tool.endsWith("_undo")) assertThat(db.queryForObject("SELECT staged_media_json FROM academy_working_copy WHERE academy_id=?",String.class,academy)).isIn(null,"{}");
+      assertThat(academies.findById(academy).orElseThrow().getStatus().name()).isEqualTo("DRAFT");
+      return new CodiMessages.Reply(answer,"mock");
+    });
+    var capture=new ProcessBuilder("node","e2e/unified-assistant/codi-homepage-combined.cjs");
+    capture.environment().put("CODI_TEST_SESSION",tokens.issue(owner.userId(),login,owner.role(),owner.credentialStamp()));
+    capture.environment().put("CODI_TEST_SETUP",owner.userId()+"-"+academy);
+    var proc=capture.redirectErrorStream(true).start();
+    if (!proc.waitFor(110,java.util.concurrent.TimeUnit.SECONDS)) proc.destroyForcibly().waitFor();
+    assertThat(proc.exitValue()).as(new String(proc.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
+    var published=academies.findById(academy).orElseThrow();
+    assertThat(published.getStatus().name()).isEqualTo("PUBLISHED");
+    assertThat(published.getIntro()).contains("가명 달빛학원");
+    assertThat(published.getPrincipalPhotoStorageKey()).isNull();
+    assertThat(published.getPageSettings().builderDraft()).containsEntry("colorPrimary","#30785a").containsEntry("ctaTitle","상담 신청");
+  }
+
+  @Test
   void givenFakeOwner_whenApprovingRememberingAndChangingConsent_thenFreshChatAnd390pxScreenUseOnlyAllowedCards() throws Exception {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
     String login = "memo" + UUID.randomUUID().toString().substring(0,8);
