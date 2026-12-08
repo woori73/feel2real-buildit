@@ -1,5 +1,5 @@
 const { test } = require('@playwright/test');
-const { open, choose, expect } = require('./codi-agent-fixture.cjs');
+const { open, choose, say, expect } = require('./codi-agent-fixture.cjs');
 async function speech(page, options = {}) {
   await page.addInitScript(options => {
     let resolve, reject, listener;
@@ -231,3 +231,38 @@ test('given 전화 대화 도중 일부 문장 확정 when 네트워크 오류 t
   await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
   expect(state.calls).toHaveLength(0);
 });
+
+for (const [context, spoken, shouldSend] of [
+  ['일반 답변', '네.', true],
+  ['승인 대기 카드', '그거 해', true],
+  ['직전 질문', '그거 해', true],
+  ['일반 답변', '오늘', false]
+]) {
+  test(`given ${context} when 전화로 ${spoken} then ${shouldSend ? '메시지 한 번 전송' : '입력창 보존'}`, async ({ page }) => {
+    await speech(page);
+    const state = await open(page);
+    const cards = context === '승인 대기 카드' ? [{
+      id: 'example-draft', type: 'ATTENDANCE', status: 'review_required', summary: '가명 학생 출결 초안'
+    }] : [];
+    await page.route('**/codi-agent/conversation', route => route.fulfill({ json: {
+      conversationId: 'example-room', message: context === '직전 질문' ? '어느 쪽이 좋을까요?' : '확인했어요.', cards
+    } }), { times: 1 });
+    await say(page, '준비 상태 확인해 줘');
+    await expect(page.locator('article.codi-answer[data-complete]').last()).toBeVisible();
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    await page.locator('#codiTalk').click();
+    await page.evaluate(text => window.voiceMock.result(text), spoken);
+    await page.clock.runFor(4001);
+    if (shouldSend) {
+      await expect.poll(() => state.calls.length).toBe(1);
+      expect(state.calls[0].message).toBe(spoken);
+      expect(state.calls[0].action).toBeFalsy();
+    } else {
+      await expect(page.locator('#codiWorkVoiceStatus')).toContainText('짧게 들렸어요');
+      await expect(page.locator('#codiWorkCommand')).toHaveValue(spoken);
+      expect(state.calls).toHaveLength(0);
+    }
+    expect(state.rows()).toBe(0);
+  });
+}

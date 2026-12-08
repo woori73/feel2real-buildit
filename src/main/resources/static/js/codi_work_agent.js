@@ -239,6 +239,7 @@
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
     row.dataset.complete = 'true';
+    row.toggleAttribute('data-asks-question', /[?？]\s*$/u.test(answer.message));
     if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
     else if (answer.tools?.length) row.before(toolCard(answer.tools).card);
     if (answer.model && principal?.startsWith('ADMIN/')) {

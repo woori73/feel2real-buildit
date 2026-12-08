@@ -21,11 +21,13 @@
     };
   }
 
+  const shortReplies = new Set(['네', '응', '예', '맞아', '맞아요', '그래', '아니', '아니요', '아니오', '아냐', '취소']);
+
   /**
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
-  function createTalkLoop({ listen, send, speak, state, message, maxMisses = 2 }) {
+  function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2 }) {
     let running = false, generation = 0;
     async function run(turn) {
       let misses = 0;
@@ -41,7 +43,8 @@
           if (++misses >= maxMisses) { message('말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'); break; }
           continue;
         }
-        if (heard.split(/\s+/).length <= 2) {
+        const words = heard.replace(/[\p{P}\s]+$/gu, '');
+        if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !expectsReply())) {
           message('짧게 들렸어요. 입력 내용을 확인해 주세요.');
           break;
         }
@@ -148,7 +151,7 @@
       });
       const timer = setTimeout(() => finish(''), timeoutMs);
       function finish(text) { observer.disconnect(); clearTimeout(timer); resolve(text); }
-      observer.observe(log, { childList: true });
+      observer.observe(log, { childList: true, subtree: true });
     });
   }
 
@@ -184,6 +187,12 @@
   const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
+    expectsReply: () => {
+      const answers = log.querySelectorAll('article.codi-answer[data-complete]');
+      if (answers[answers.length - 1]?.hasAttribute('data-asks-question')) return true;
+      return Array.from(log.querySelectorAll('.codi-work-card button[data-action="APPROVE"]:enabled:not([data-stale="true"])'))
+        .some(button => button.getClientRects().length > 0);
+    },
     send: async (text, sameTurn) => {
       const owner=principal;
       await new Promise(resolve=>setTimeout(resolve,1500));
