@@ -67,6 +67,13 @@ public class CoordJob {
     this.factoryUploadClaimHash = claimHash;
   }
 
+  @Column(name = "cloud_worker_claim_hash", length = 64)
+  private String cloudWorkerClaimHash;
+
+  void bindCloudWorker(String claimHash) {
+    cloudWorkerClaimHash = claimHash;
+  }
+
   @Column(name = "result_json", columnDefinition = "TEXT")
   private String resultJson;
 

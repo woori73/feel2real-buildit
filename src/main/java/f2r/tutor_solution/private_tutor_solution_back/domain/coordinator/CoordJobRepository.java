@@ -46,6 +46,42 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
       @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
 
 
+  @org.springframework.data.jpa.repository.Query(value =
+      "SELECT academy_id FROM academies WHERE academy_id=:academy FOR UPDATE", nativeQuery = true)
+  Long lockCloudAcademy(@org.springframework.data.repository.query.Param("academy") long academy);
+
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT COUNT(*) FROM coord_jobs
+      WHERE kind='CLOUD_BROWSER' AND source='CODI_APPROVAL' AND status='running'
+        AND JSON_EXTRACT(plan_json, '$.academyId')=:academy AND updated_at>:stale
+      """, nativeQuery = true)
+  long cloudRunning(@org.springframework.data.repository.query.Param("academy") long academy,
+      @org.springframework.data.repository.query.Param("stale") java.time.LocalDateTime stale);
+
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT * FROM coord_jobs
+      WHERE kind='CLOUD_BROWSER' AND source='CODI_APPROVAL' AND expires_at>:now
+        AND status='approved'
+        AND JSON_EXTRACT(plan_json, '$.academyId')=:academy
+        AND JSON_UNQUOTE(JSON_EXTRACT(plan_json, '$.preferredWorker'))='CLOUD_BROWSER'
+      ORDER BY created_at, job_id LIMIT 1 FOR UPDATE
+      """, nativeQuery = true)
+  Optional<CoordJob> nextCloudJob(@org.springframework.data.repository.query.Param("academy") long academy,
+      @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
+  @org.springframework.data.jpa.repository.Modifying
+  @org.springframework.data.jpa.repository.Query(value = """
+      UPDATE coord_jobs
+      SET status='failed', cloud_worker_claim_hash=NULL, result_json='{"outcome":"FAILED"}',
+          error='클라우드 워커 임대 시간이 지났습니다.', version=version+1, updated_at=:now
+      WHERE kind='CLOUD_BROWSER' AND source='CODI_APPROVAL' AND status='running'
+        AND updated_at<=:stale
+        AND (:academy IS NULL OR JSON_EXTRACT(plan_json, '$.academyId')=:academy)
+      """, nativeQuery = true)
+  int failStaleCloudJobs(@org.springframework.data.repository.query.Param("academy") Long academy,
+      @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now,
+      @org.springframework.data.repository.query.Param("stale") java.time.LocalDateTime stale);
+
   /** 제작 현황판: 최근에 맡긴 것부터 100건. */
   List<CoordJob> findTop100ByUserIdAndKindOrderByCreatedAtDesc(Long userId, String kind);
 }

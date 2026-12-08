@@ -2314,3 +2314,9 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 ### 코디 둘러보기 시작 기록
 
 `V1193__codi_task_starts.sql`의 `codi_task_starts`는 서버 카탈로그 카드 ID와 원장 사용자 ID를 한 쌍으로 보관한다. 같은 계정의 반복 클릭은 한 건이며 사용자 삭제 시 함께 삭제한다. 질문·기억·학생 정보는 보관하지 않는다. 표시용 집계는 완료된 `codi_agent_turns.tool_steps`와 시작 기록의 서로 다른 원장 수이고 10명부터 공개한다. V1193는 머지 시 번호를 재확인한다.
+
+### V1193 코디 클라우드 브라우저 작업 임대
+
+`coord_jobs`의 `kind=CLOUD_BROWSER`, `source=CODI_APPROVAL`, `plan_json.preferredWorker=CLOUD_BROWSER`로 구분한다. 원장 승인 뒤 `approved` 행을 만들고, 워커가 임대하면 `running`으로 옮긴다. `cloud_worker_claim_hash`에 워커 ID와 임대 토큰의 SHA-256을 저장한다. 임대는 20분이고 작업 대기 유효시간은 승인 후 25분이다. 만료된 임대는 FAILED로 닫고 새 임대로 돌려보내지 않는다.
+
+클라우드 열쇠는 기존 `codi_vault_devices.token_hash`에 저장한다. 로그인 상태와 비밀번호를 열 때 동일 학원·작업·사이트·목적·오늘(KST)의 APPROVED 기록을 사용한다. 작업 종료는 임대를 비우고, 금고에서 같은 작업에 대해 저장이 거절된 로그인 상태를 정리한다. 작업 결과에는 정형화된 요약만 저장한다.

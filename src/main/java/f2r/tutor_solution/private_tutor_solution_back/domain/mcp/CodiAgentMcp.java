@@ -1,6 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiCloudJobs;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiCloudTask;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemories;
@@ -18,6 +20,9 @@ import tools.jackson.databind.ObjectMapper;
 public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
+  public static final String CLOUD_TASK = "f2r_codi_cloud_browser_request";
+  private static final String CLOUD_STATUS = "f2r_codi_cloud_browser_status";
+  @org.springframework.beans.factory.annotation.Autowired private CodiCloudJobs cloudJobs;
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
@@ -140,7 +145,32 @@ public class CodiAgentMcp {
     }
     if (identity.scopes().contains(McpOAuth.COORD_DRAFT)) available.add(CodiMemories.definition());
     if (canSchedule(identity, turn.academy)) available.add(CodiScheduledAbsences.definition());
+    if (cloudAllowed(identity)) {
+      available.add(cloudDefinition());
+      available.add(Map.of("name", CLOUD_STATUS, "description", "원장이 승인한 클라우드 작업의 상태와 숫자 요약만 확인한다.",
+          "inputSchema", Map.of("type", "object", "properties", Map.of("jobId", Map.of("type", "string", "format", "uuid")),
+              "required", List.of("jobId"), "additionalProperties", false),
+          "annotations", Map.of("readOnlyHint", true)));
+    }
     return available;
+  }
+
+  private boolean cloudAllowed(McpOAuth.Identity identity) {
+    return cloudJobs != null && cloudJobs.available() && identity.scopes().contains(McpOAuth.COORD_DRAFT);
+  }
+
+  private static Map<String, Object> cloudDefinition() {
+    var properties = new LinkedHashMap<String, Object>();
+    properties.put("task", Map.of("type", "string", "enum",
+        Arrays.stream(CodiCloudTask.values()).map(Enum::name).toList()));
+    CodiCloudTask.VAT_FIELDS.forEach(field -> properties.put(field, Map.of("type", "integer", "minimum", 0,
+        "description", CodiCloudTask.VAT_LABELS.get(field) + " (원), HOMETAX_FILL 전용. 확인된 값만 사용.")));
+    properties.put("period", Map.of("type", "string", "description", "HOMETAX_FILL 신고 귀속기 (예: 2026-H2)"));
+    return Map.of("name", CLOUD_TASK, "description",
+        "원장 승인 카드 한 장을 만든다. 실제 이번 달 카드 매출을 요청하면 CARD_SALES(여신금융협회)를 선택한다. 카드사별 이용내역은 SHINHAN_USAGE 또는 KB_USAGE, "
+            + "HOMETAX_FILL 신고서 입력까지만. 홈택스는 신고 귀속기와 확인된 네 금액 필수. 로그인 값은 금고에서 워커만 읽는다.",
+        "inputSchema", Map.of("type", "object", "properties", properties, "required", List.of("task"),
+            "additionalProperties", false));
   }
 
   private boolean canSchedule(McpOAuth.Identity identity, long academy) {
@@ -166,6 +196,32 @@ public class CodiAgentMcp {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || !canSchedule(i, turn.academy)) throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, CodiScheduledAbsences.preview(args));
+        return Map.of("status", "AWAITING_OWNER_BUTTON");
+      }
+    }
+    if (CLOUD_STATUS.equals(name)) {
+      if (live.get(turn.bearer) != turn || !cloudAllowed(i)) throw McpOAuth.error(403, "tool_not_granted");
+      String id = UUID.fromString(args.path("jobId").asText()).toString();
+      var status = cloudJobs.status(i.principal(), turn.academy, id);
+      var summary = json.createObjectNode().put("status", status.status()).put("title", status.title());
+      if (status.result() != null) {
+        for (String field : List.of("outcome", "login", "total", "count", "filled", "from", "through")) {
+          if (status.result().hasNonNull(field)) summary.set(field, status.result().get(field));
+        }
+      }
+      return summary;
+    }
+    if (CLOUD_TASK.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || !cloudAllowed(i)) throw McpOAuth.error(403, "tool_not_granted");
+        CodiCloudTask task = CodiCloudTask.parse(args);
+        task.validate(args);
+        String summary = task.title() + " · " + task.label();
+        if (task == CodiCloudTask.HOMETAX_FILL) {
+          summary += " · " + args.path("period").asText() + " · " + String.join(" · ", CodiCloudTask.VAT_FIELDS.stream()
+              .map(field -> CodiCloudTask.VAT_LABELS.get(field) + " " + args.path(field).asLong() + "원").toList());
+        }
+        propose(turn, name, args, summary);
         return Map.of("status", "AWAITING_OWNER_BUTTON");
       }
     }
@@ -268,6 +324,10 @@ public class CodiAgentMcp {
     if (CodiScheduledAbsences.TOOL.equals(decision.tool())) {
       if (!canSchedule(i, academy)) throw McpOAuth.error(403, "tool_not_granted");
       return Map.of("scheduleMessage", absences.apply(i.principal(), academy, decision.arguments()));
+    }
+    if (CLOUD_TASK.equals(decision.tool())) {
+      if (!cloudAllowed(i)) throw McpOAuth.error(403, "tool_not_granted");
+      return cloudJobs.approve(i.principal(), academy, decision.id(), decision.arguments());
     }
     if (demoTool(decision.tool())) {
       if (!demo.allowed(decision.tool(), academy, i)) throw McpOAuth.error(403, "tool_not_granted");

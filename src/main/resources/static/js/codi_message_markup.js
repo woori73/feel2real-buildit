@@ -11,6 +11,15 @@
       return;
     }
     const screenPath = /^\[작업 화면 보기\]\((\/codi\/work-screen\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/;
+    const cloud = /^\[클라우드 작업 결과\]\((\/codi\/cloud-work\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}))\)$/.exec(text);
+    if (cloud) {
+      const link = document.createElement('a');
+      link.href = cloud[1];
+      link.dataset.cloudJob = cloud[2];
+      link.textContent = '클라우드 작업 결과';
+      element.append(link);
+      return;
+    }
     const memory = /^\[코디 기억 설정\]\((\/codi\/memories#(?:CONTACT|ACCOUNT))\)$/.exec(text);
     if (memory) {
       const link = document.createElement('a');

@@ -1,0 +1,278 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Shared single-AZ egress for Codi workers, with DNS and HTTPS domain allowlists
+Parameters:
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+  VpcCidr:
+    Type: String
+  WorkerSubnetCidr:
+    Type: String
+  FirewallSubnetCidr:
+    Type: String
+  NatSubnetCidr:
+    Type: String
+  AllowedSiteDomains:
+    Type: CommaDelimitedList
+    AllowedPattern: '^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$'
+    Description: Exact F2R and reviewed browser TLS hostnames
+  PrivateServiceDnsDomains:
+    Type: CommaDelimitedList
+    AllowedPattern: '^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$'
+    Description: Exact private endpoint and ECR layer download DNS names
+  EcrLayerBucket:
+    Type: String
+    Description: Regional AWS-managed bucket used to pull ECR image layers
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  InternetAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  WorkerSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref WorkerSubnetCidr
+      MapPublicIpOnLaunch: false
+  FirewallSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref FirewallSubnetCidr
+      MapPublicIpOnLaunch: false
+  NatSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref NatSubnetCidr
+      MapPublicIpOnLaunch: false
+  NatAddress:
+    Type: AWS::EC2::EIP
+    DependsOn: InternetAttachment
+    Properties:
+      Domain: vpc
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      SubnetId: !Ref NatSubnet
+      AllocationId: !GetAtt NatAddress.AllocationId
+  SiteRules:
+    Type: AWS::NetworkFirewall::RuleGroup
+    Properties:
+      Capacity: 100
+      RuleGroupName: !Sub '${AWS::StackName}-sites'
+      Type: STATEFUL
+      RuleGroup:
+        StatefulRuleOptions:
+          RuleOrder: STRICT_ORDER
+        RulesSource:
+          RulesSourceList:
+            GeneratedRulesType: ALLOWLIST
+            TargetTypes: [TLS_SNI]
+            Targets: !Ref AllowedSiteDomains
+  FirewallPolicy:
+    Type: AWS::NetworkFirewall::FirewallPolicy
+    Properties:
+      FirewallPolicyName: !Sub '${AWS::StackName}-policy'
+      FirewallPolicy:
+        StatelessDefaultActions: ['aws:forward_to_sfe']
+        StatelessFragmentDefaultActions: ['aws:drop']
+        StatefulEngineOptions:
+          RuleOrder: STRICT_ORDER
+        StatefulDefaultActions: ['aws:drop_established_app_layer']
+        StatefulRuleGroupReferences:
+          - ResourceArn: !GetAtt SiteRules.RuleGroupArn
+            Priority: 100
+  Firewall:
+    Type: AWS::NetworkFirewall::Firewall
+    Properties:
+      FirewallName: !Sub '${AWS::StackName}-firewall'
+      FirewallPolicyArn: !GetAtt FirewallPolicy.FirewallPolicyArn
+      VpcId: !Ref Vpc
+      SubnetMappings:
+        - SubnetId: !Ref FirewallSubnet
+  WorkerRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  WorkerAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref WorkerRoutes
+      SubnetId: !Ref WorkerSubnet
+  WorkerDefault:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref WorkerRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      VpcEndpointId: !Select [1, !Split [':', !Select [0, !GetAtt Firewall.EndpointIds]]]
+  FirewallRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  FirewallAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref FirewallRoutes
+      SubnetId: !Ref FirewallSubnet
+  FirewallDefault:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref FirewallRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref Nat
+  NatRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  NatAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref NatRoutes
+      SubnetId: !Ref NatSubnet
+  NatDefault:
+    Type: AWS::EC2::Route
+    DependsOn: InternetAttachment
+    Properties:
+      RouteTableId: !Ref NatRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  NatReturn:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref NatRoutes
+      DestinationCidrBlock: !Ref WorkerSubnetCidr
+      VpcEndpointId: !Select [1, !Split [':', !Select [0, !GetAtt Firewall.EndpointIds]]]
+  WorkerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTPS only through the inspected subnet or private endpoints
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Private AWS endpoints accessible only by Codi workers
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !GetAtt WorkerSecurityGroup.GroupId
+  EcrLayers:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Gateway
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
+      RouteTableIds: [!Ref WorkerRoutes]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${EcrLayerBucket}/*'
+  SiteDns:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Properties:
+      Domains: !Ref AllowedSiteDomains
+  PrivateServiceDns:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Properties:
+      Domains: !Ref PrivateServiceDnsDomains
+  AllDns:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Properties:
+      Domains: ['*']
+  DnsRules:
+    Type: AWS::Route53Resolver::FirewallRuleGroup
+    Properties:
+      FirewallRules:
+        - Action: ALLOW
+          Priority: 100
+          FirewallDomainListId: !GetAtt SiteDns.Id
+          FirewallDomainRedirectionAction: TRUST_REDIRECTION_DOMAIN
+        - Action: ALLOW
+          Priority: 110
+          FirewallDomainListId: !GetAtt PrivateServiceDns.Id
+          FirewallDomainRedirectionAction: TRUST_REDIRECTION_DOMAIN
+        - Action: BLOCK
+          Priority: 200
+          BlockResponse: NODATA
+          FirewallDomainListId: !GetAtt AllDns.Id
+  DnsAssociation:
+    Type: AWS::Route53Resolver::FirewallRuleGroupAssociation
+    Properties:
+      FirewallRuleGroupId: !GetAtt DnsRules.Id
+      Priority: 101
+      VpcId: !Ref Vpc
+  RegistryApi:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.ecr.api'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref WorkerSubnet]
+      SecurityGroupIds: [!GetAtt EndpointSecurityGroup.GroupId]
+  RegistryDocker:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.ecr.dkr'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref WorkerSubnet]
+      SecurityGroupIds: [!GetAtt EndpointSecurityGroup.GroupId]
+  LogsApi:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.logs'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref WorkerSubnet]
+      SecurityGroupIds: [!GetAtt EndpointSecurityGroup.GroupId]
+  SecretsApi:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.secretsmanager'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref WorkerSubnet]
+      SecurityGroupIds: [!GetAtt EndpointSecurityGroup.GroupId]
+  ParameterApi:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.ssm'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref WorkerSubnet]
+      SecurityGroupIds: [!GetAtt EndpointSecurityGroup.GroupId]
+Outputs:
+  WorkerSubnetId:
+    Value: !Ref WorkerSubnet
+    Export:
+      Name: !Sub '${AWS::StackName}-WorkerSubnet'
+  WorkerSecurityGroupId:
+    Value: !GetAtt WorkerSecurityGroup.GroupId
+    Export:
+      Name: !Sub '${AWS::StackName}-WorkerSecurityGroup'

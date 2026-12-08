@@ -6238,3 +6238,14 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 로그인한 원장이 자기 학원에서 `GET /api/dashboard/codi-agent/catalog`로 카드 목록(`cards`), 허용된 기억과 대화에서 고른 카드 ID(`personal`, 최대 2개), 카드별 공개 집계(`counts`, 10명 이상)를 받는다. 카드의 연결 상태는 같은 원장의 `/api/codi/vault/facts`로 표시한다. 원문 기억과 금고 값은 카탈로그 응답에 포함하지 않는다.
 
 [시작]은 문장을 입력창에 채운다. `POST /api/dashboard/codi-agent/catalog/{id}/start`(JSON, 성공 204)는 실제 시작 클릭을 계정별 한 번 집계한다. 카드 ID는 서버 목록에서 확인하며 대화 전송·도구 실행은 원장이 보내기를 누른 뒤 이루어진다. 성공한 도구의 고유 활동명과 클릭을 합쳐 원장 계정을 중복 제거한다. 여러 카드가 함께 쓰는 도구는 해당 카드의 시작 클릭으로만 집계한다.
+
+### 코디 클라우드 브라우저 워커
+
+`f2r_codi_cloud_browser_request`는 원장에게 승인 카드를 띄운다. 승인한 `CARD_SALES`, `SHINHAN_USAGE`, `KB_USAGE`, `HOMETAX_FILL`만 작업 대기열에 들어간다. 홈택스는 귀속기와 매출·매입 공급가액·세액을 카드에 표시한다. `f2r_codi_cloud_browser_status`는 결과 숫자와 상태를 돌려준다.
+
+- `POST /api/codi/vault/cloud-devices`는 원장에게 학원 전용 클라우드 열쇠를 한 번만 보여 준다. 기존 워커 연결 해제 API로 철회한다.
+- 워커 경로의 공통 접두사는 `/api/codi-vault-worker/cloud`다. `POST /claim`은 대기열에서 승인된 작업을 임대하고, 작업이 없으면 204를 반환한다.
+- `POST /approvals {jobId}`와 `GET /approvals/{id}?jobId={jobId}`는 임대 토큰(`X-Codi-Job-Lease`)을 검증한다. 사이트와 목적은 승인된 작업에서 결정한다.
+- `POST /jobs/{id}/sessions/open`, `/secrets`, `/sessions`는 임대 토큰 외에 같은 작업의 APPROVED 승인(`X-Codi-Vault-Approval`)을 확인한다. `/secrets`에서 열 수 있는 항목은 해당 사이트 코드의 PASSWORD 한 건이다.
+- `POST /jobs/{id}/finish`는 작업 결과와 거절된 로그인 상태 정리를 한 트랜잭션에서 처리한다. 승인 거절·만료는 `APPROVAL_WAIT`로 기록한다. 종료 통지 오류 시 워커가 FAILED로 한 번 재시도하며, 통지를 못 받은 임대는 서버에서 FAILED로 닫는다.
+- `GET /api/dashboard/codi-agent/cloud-work/{id}`는 작업을 승인한 원장에게 상태와 결과를 반환한다. 카드 사용 집계 CSV 경로는 뒤에 `/csv`를 붙인다.

@@ -1,0 +1,11 @@
+{
+  "name": "f2r-codi-cloud-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs",
+    "test": "node --test"
+  },
+  "engines": {"node": ">=22"},
+  "dependencies": {"playwright": "1.58.2"}
+}

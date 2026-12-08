@@ -104,6 +104,7 @@ class CodiAgentConversation {
           case CodiDemoTools.EXAM -> "DEMO_EXAM";
           case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
           case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+          case CodiAgentMcp.CLOUD_TASK -> "CLOUD_BROWSER";
           default -> "MCP";
         }, d.summary(), List.of(), "review_required", false))
         .toList();
@@ -381,6 +382,8 @@ class CodiAgentConversation {
                 result = "기억 카드에 저장했어요.";
               } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {
                 result = "학원 PC에 부가세 입력 연습을 맡겼습니다.\n[작업 화면 보기](/codi/work-screen/" + response.get("jobId").asText() + ")";
+              } else if (CodiAgentMcp.CLOUD_TASK.equals(d.tool())) {
+                result = "승인한 작업을 클라우드에 맡겼습니다.\n[클라우드 작업 결과](/codi/cloud-work/" + response.get("jobId").asText() + ")";
               } else if (CodiScheduledAbsences.TOOL.equals(d.tool())) {
                 result = response.get("scheduleMessage").asText();
               } else if (CodiDemoTools.EXAM.equals(d.tool())) {

@@ -41,6 +41,7 @@ public class CodiVaultService {
   static final int ALERT_DAYS = 30;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String TOKEN_PREFIX = "cv_";
+  private static final String CLOUD_TOKEN_PREFIX = "cvc_";
 
   private final CodiVaultSettingRepository settings;
   private final CodiVaultItemRepository items;
@@ -87,7 +88,9 @@ public class CodiVaultService {
 
   public record DeviceView(String id, String name, LocalDateTime createdAt, LocalDateTime lastUsedAt) {}
 
-  public record IssuedDevice(String id, String name, String token, String notice) {}
+  public record IssuedDevice(String id, String name, String token, String notice) {
+    @Override public String toString() { return "Issued vault device"; }
+  }
 
   public record EventView(LocalDateTime at, String action, String actionLabel, String kindLabel, String label,
       String purpose, String jobId, String actor) {}
@@ -215,14 +218,24 @@ public class CodiVaultService {
   /** 학원 PC 연결. 토큰은 이 응답에서 한 번만 보이고 DB엔 해시만 남는다. */
   @Transactional
   public IssuedDevice issueDevice(Owner o, String name) {
+    return issueDevice(o, name, false);
+  }
+
+  @Transactional
+  public IssuedDevice issueCloudDevice(Owner o, String name) {
+    return issueDevice(o, name, true);
+  }
+
+  private IssuedDevice issueDevice(Owner o, String name, boolean cloud) {
     String deviceName = CodiVaultRules.label(name);
     byte[] raw = new byte[32];
     random.nextBytes(raw);
-    String token = TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    String token = (cloud ? CLOUD_TOKEN_PREFIX : TOKEN_PREFIX) + Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
     CodiVaultDevice d = devices.save(new CodiVaultDevice(o.academyId(), deviceName, sha256(token), o.userId(), now()));
     events.save(new CodiVaultEvent(o.academyId(), null, "DEVICE_ADD", deviceName, null, o.actor(), now()));
     return new IssuedDevice(d.getId(), deviceName, token,
-        "이 열쇠는 지금 한 번만 보입니다. 학원 PC의 F2R_VAULT_DEVICE_TOKEN 환경변수에만 넣고 대화·메신저에 붙이지 마세요.");
+        cloud ? "이 열쇠는 한 번만 보입니다. 이 학원의 AWS Secrets Manager에 저장해 주세요."
+            : "이 열쇠는 지금 한 번만 보입니다. 학원 PC의 F2R_VAULT_DEVICE_TOKEN 환경변수에만 넣고 대화·메신저에 붙이지 마세요.");
   }
 
   @Transactional
@@ -299,9 +312,22 @@ public class CodiVaultService {
   public Map<String, Object> workerSecret(String deviceToken, String itemId, String purpose, String jobId,
       String approvalId) {
     CodiVaultDevice d = device(deviceToken);
-    String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
+    return openSecret(d, item, purpose, jobId, approvalId);
+  }
+
+  JsonNode cloudPassword(CodiVaultDevice device, String siteCode, String purpose, String jobId, String approvalId) {
+    var matches = items.findByAcademyIdAndKindAndSiteCode(device.getAcademyId(), CodiVaultKind.PASSWORD, siteCode);
+    if (matches.size() != 1) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 사이트의 로그인 정보를 금고에서 확인해 주세요.");
+    }
+    return (JsonNode) openSecret(device, matches.getFirst(), purpose, jobId, approvalId).get("secret");
+  }
+
+  private Map<String, Object> openSecret(CodiVaultDevice d, CodiVaultItem item, String purpose, String jobId,
+      String approvalId) {
+    String job = CodiVaultRules.jobId(jobId);
     if (isMemory(item.getKind())) {
       throw new IllegalArgumentException("내 정보는 /profile, 로그인 유지는 /sessions/open 으로 꺼내 주세요.");
     }
@@ -359,6 +385,17 @@ public class CodiVaultService {
     if (token == null || !token.startsWith(TOKEN_PREFIX) || token.length() > 80) {
       throw new AccessDeniedException("학원 PC 금고 열쇠가 필요합니다.");
     }
+    return activeDevice(token);
+  }
+
+  CodiVaultDevice cloudDevice(String token) {
+    if (token == null || !token.matches(CLOUD_TOKEN_PREFIX + "[A-Za-z0-9_-]{43}")) {
+      throw new AccessDeniedException("클라우드 작업 열쇠가 필요합니다.");
+    }
+    return activeDevice(token);
+  }
+
+  private CodiVaultDevice activeDevice(String token) {
     return devices.findByTokenHashAndRevokedAtIsNull(sha256(token))
         .orElseThrow(() -> new AccessDeniedException("연결이 끊긴 PC입니다. 「코디 금고」에서 다시 연결해 주세요."));
   }

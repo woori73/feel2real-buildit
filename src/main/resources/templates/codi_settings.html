@@ -30,7 +30,7 @@
   </fieldset>
 
   <fieldset id="siteBox"><legend>로그인 유지 <small>사이트별, 최대 90일</small></legend>
-    <p class="note">학원 PC가 로그인에 성공한 사이트만 보입니다. 끄면 저장된 로그인 상태를 바로 지웁니다.</p>
+    <p class="note">워커가 로그인에 성공한 사이트가 표시됩니다. 끄면 저장된 로그인 상태를 바로 지웁니다.</p>
     <ul id="sites" class="list"></ul>
   </fieldset>
 
@@ -83,10 +83,10 @@
     </form>
   </fieldset>
 
-  <fieldset><legend>학원 PC 연결</legend>
-    <p class="note">홈택스 자동 작성 같은 PC 작업만 금고 값을 꺼낼 수 있습니다. 연결 열쇠는 한 번만 보입니다.</p>
+  <fieldset><legend>워커 연결</legend>
+    <p class="note">학원 PC와 AWS 워커는 각각 전용 열쇠를 씁니다. 발급한 열쇠는 한 번만 보입니다.</p>
     <ul id="devices" class="list"></ul>
-    <form id="deviceForm" class="row"><input name="name" required maxlength="40" placeholder="예: 학원 데스크 PC"><button>PC 연결 열쇠 만들기</button></form>
+    <form id="deviceForm" class="row"><input name="name" required maxlength="40" placeholder="예: 학원 데스크 PC"><button value="pc">PC 열쇠 만들기</button><button value="cloud">클라우드 열쇠 만들기</button></form>
     <p id="deviceToken" class="token" hidden></p>
   </fieldset>
 

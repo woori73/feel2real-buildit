@@ -1,0 +1,7 @@
+*
+!package.json
+!package-lock.json
+!api.mjs
+!run.mjs
+!sites.mjs
+!worker.mjs
