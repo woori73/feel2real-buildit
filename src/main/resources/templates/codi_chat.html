@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-drawer-2">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-invite-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <script defer src="/js/codi_voice_input.js?v=owner-tools-1"></script>
@@ -20,7 +20,8 @@
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="/js/codi_drawer.js?v=2"></script>
+  <script defer src="/js/codi_drawer.js?v=3"></script>
+  <script defer src="/js/codi_invite.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode">
@@ -30,7 +31,7 @@
       </button>
       <h1><img src="/img/F2R_logo_pure.svg" alt="F2R 코디" width="36" height="36"></h1>
       <span id="codiAcademyName"></span>
-      <button type="button" id="codiInvite" class="codi-round codi-invite">초대</button>
+      <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
       <dialog id="codiDrawer" aria-label="코디 메뉴">
         <div class="codi-drawer-head">
           <strong>코디</strong>
@@ -47,7 +48,26 @@
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>
-      <p id="codiInviteStatus" role="status"></p>
+      <dialog id="codiInviteSheet" aria-labelledby="codiInviteTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiInviteTitle">코디 초대하기</strong>
+          <button type="button" id="codiInviteClose" class="codi-round" aria-label="초대 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-invite-lead">아는 원장님께 내 링크를 직접 보내 주세요. 링크로 가입하면 아래 숫자가 올라가요.</p>
+        <label class="codi-invite-link">내 초대 링크
+          <input id="codiInviteLink" type="text" readonly value="" aria-describedby="codiInviteHelp">
+        </label>
+        <div class="codi-invite-actions">
+          <button type="button" id="codiInviteCopy">링크 복사</button>
+          <button type="button" id="codiInviteKakao" class="codi-invite-kakao">카카오톡으로 보내기</button>
+          <button type="button" id="codiInviteShare">휴대폰 공유</button>
+        </div>
+        <p id="codiInviteJoined" class="codi-invite-joined" role="status"></p>
+        <a id="codiInviteContacts" class="codi-invite-contacts" href="/codi/contacts">주소록에서 찾기</a>
+        <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 원장님이 고릅니다.</p>
+      </dialog>
     </header>
     <section id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">

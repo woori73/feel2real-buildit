@@ -5,7 +5,11 @@
   const DISCOVERABLE_API = '/api/dashboard/codi-agent/contacts/discoverable';
   const MAX = 3000;
   const inviteText = '학원 일을 말로 맡기는 AI 비서 「코디」를 같이 써 봐요. 출결·채점·수강료·학부모 안내를 대신 정리해 줘요.';
-  const inviteLink = () => location.origin + '/?from=codi-invite';
+  // 나만의 초대 링크(/i/{code}). 못 받으면 기본 소개 화면 주소를 쓴다.
+  let personalLink = null;
+  fetch('/api/dashboard/codi-agent/invite', { credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null)).then(v => { if (v?.path) personalLink = location.origin + v.path; }).catch(() => {});
+  const inviteLink = () => personalLink || location.origin + '/?from=codi-invite';
 
   function normalize(raw) {
     let digits = String(raw || '').replace(/[^0-9]/g, '');

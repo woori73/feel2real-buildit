@@ -27,6 +27,7 @@ async function open(page, { contacts, matched = [], status = 200, plugin = true,
       toggles.push(body);
       return route.fulfill({ status: toggleStatus, json: { discoverable: body.enabled } });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/invite') return route.fulfill({ json: { path: '/i/k7m2p9x4qa', joined: 0 } });
     if (url.pathname === '/api/dashboard/codi-agent/contacts/match') {
       requests.push(route.request().postDataJSON());
       return route.fulfill({ status, json: { matched } });
