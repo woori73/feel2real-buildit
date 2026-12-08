@@ -30,7 +30,7 @@ test('given 코디 답 when 소리로 듣기 then 답 글은 그대로·선택�
   await open(page, { tts });
   await page.locator('#codiMenuButton').click();
   await page.getByRole('button', { name:/코디 목소리 바꾸기/ }).click();
-  await page.locator('#codiMenuButton').click();
+  await page.getByRole('button', { name: '메뉴 닫기' }).click();
   await say(page, '민수 결석했어');
   const answer = page.locator('#codiWorkLog article.codi-answer[data-complete]').last();
   await expect(answer).toBeVisible();
