@@ -71,17 +71,19 @@ CODI_VOICE_WRAPPER
 
   local work conti voice log ok=1 rss=0 peak=0 avail
   work=$(mktemp -d)
+  # 측정은 서비스 계정(ec2-user)으로 돌리므로 결과 wav를 쓸 수 있게 작업 폴더를 넘겨준다.
+  chown ec2-user:ec2-user "$work"
   chmod 755 "$work"
   conti="$work/conti.json"
   printf '%s' '{"scenes":[{"no":1,"narration":"안녕하세요, 코디예요. 오늘 수업 세 개 챙겨 드릴게요."}]}' > "$conti"
   chmod 644 "$conti"
   echo "[DEPLOY] codi voice: nproc=$(nproc) $(free -m | awk '/^Mem:/{print "mem_total_mb="$2" mem_available_mb="$7}')"
   # 첫 실행은 모델(약 250MB)을 내려받으므로 따로 돌리고, 그다음 F1·M1을 한 번씩 재서 보고한다.
-  runuser -u ec2-user -- "$dir/tts" --conti "$conti" --out "$work/warm.wav" --voice F1 >/dev/null 2>&1 || ok=0
+  runuser -u ec2-user -- "$dir/tts" --conti "$conti" --out "$work/warm.wav" --voice F1 >/dev/null 2>"$work/err-warm.txt" || ok=0
   for voice in F1 M1; do
     log="$work/time-$voice.txt"
     if [ "$ok" = 1 ] && /usr/bin/time -v -o "$log" runuser -u ec2-user -- "$dir/tts" --conti "$conti" \
-        --out "$work/$voice.wav" --voice "$voice" >/dev/null 2>&1 && [ -s "$work/$voice.wav" ]; then
+        --out "$work/$voice.wav" --voice "$voice" >/dev/null 2>>"$work/err-warm.txt" && [ -s "$work/$voice.wav" ]; then
       rss=$(f2r_codi_voice_time_field "Maximum resident set size" "$log")
       echo "[DEPLOY] codi voice: $voice wall=$(f2r_codi_voice_time_field "Elapsed (wall clock)" "$log") max_rss_kb=$rss wav_bytes=$(stat -c %s "$work/$voice.wav")"
       [ "${rss:-0}" -gt "$peak" ] 2>/dev/null && peak=$rss
@@ -90,6 +92,8 @@ CODI_VOICE_WRAPPER
     fi
   done
   avail=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
+  # 실패하면 원인을 배포 로그에서 볼 수 있게 오류 끝부분만 남긴다(값·키는 나오지 않는 TTS 출력).
+  [ "$ok" = 1 ] || tail -n 15 "$work/err-warm.txt" 2>/dev/null | sed 's/^/[DEPLOY] codi voice err: /'
   rm -rf "$work"
   if [ "$ok" = 1 ] && f2r_codi_voice_measure_ok "$peak" "$avail"; then
     f2r_codi_voice_env on "$env_file" "$dir/tts"
