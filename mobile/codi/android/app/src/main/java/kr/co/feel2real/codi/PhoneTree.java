@@ -167,8 +167,22 @@ final class PhoneTree {
     return devices;
   }
 
+  boolean robotDetail() {
+    var devices = visibleRobots();
+    if (devices.size() != 1) return false;
+    AccessibilityNodeInfo header = devices.get(0).node;
+    // ThinQ may render a text child inside the named toolbar.
+    for (int level = 0; level < 3 && header != null; level++, header = header.getParent()) {
+      String id = Objects.toString(header.getViewIdResourceName(), "").toLowerCase(Locale.ROOT);
+      if ((android.os.Build.VERSION.SDK_INT >= 28 && header.isHeading())
+          || id.matches(".*(toolbar|header|action_bar).*")
+          || id.matches(".*(device|product|screen|page)[_]?title.*")) return true;
+    }
+    return false;
+  }
+
   boolean reports(RobotCommand command) {
-    return visibleRobots().size() == 1
+    return robotDetail()
         && items.stream()
             .anyMatch(
                 item ->

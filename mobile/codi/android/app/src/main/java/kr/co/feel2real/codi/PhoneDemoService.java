@@ -448,19 +448,14 @@ public final class PhoneDemoService extends AccessibilityService {
       return;
     }
     var devices = screen.visibleRobots();
-    boolean detail =
-        devices.size() == 1
-            && devices.get(0).id.toLowerCase(Locale.ROOT).matches(".*(title|header|toolbar).*");
+    boolean detail = screen.robotDetail();
     if (!detail && !robotSelected && devices.size() == 1 && devices.get(0) == item) {
       robotSelected = screen.tapMatch(item);
       if (robotSelected) schedule(800);
       else finish("로봇청소기를 열지 못했어요.");
       return;
     }
-    if (devices.size() == 1
-        && (robotSelected || detail)
-        && robot.controls.contains(label)
-        && !robotIssued) {
+    if (detail && robot.controls.contains(label) && !robotIssued) {
       if (screen.reports(robot)) {
         finish("청소기가 이미 요청한 상태예요.");
         return;
