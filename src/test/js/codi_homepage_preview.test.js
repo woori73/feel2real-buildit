@@ -25,3 +25,8 @@ test('given 같은 revision·작업본 없음 when 비교하면 then 새로고�
   assert.equal(Preview.shouldRefresh(5, 5), false);
   assert.equal(Preview.shouldRefresh(5, null), false);
 });
+
+test('given 작업본 없는 첫 방문 when 첫 작업본 생성 then 기존 작업본을 처음 조회한 경우와 구분해 연다', () => {
+  assert.equal(Preview.shouldRefresh(null, 1), true);
+  assert.equal(Preview.shouldRefresh(undefined, 1), false);
+});
