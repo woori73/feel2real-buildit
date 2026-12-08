@@ -367,6 +367,10 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/mcp/inbox/files/*").permitAll()
             .requestMatchers("/codi/inbox/**").hasAnyRole("ADMIN","TUTOR")
+            // 코디 금고: 원장 화면·API는 ADMIN·TUTOR(학원은 컨트롤러가 CodiAppAccess로 고정).
+            .requestMatchers("/codi/settings", "/api/codi/vault", "/api/codi/vault/**").hasAnyRole("ADMIN", "TUTOR")
+            // 학원 PC 워커는 로그인 대신 금고 PC 열쇠(Bearer cv_…)를 컨트롤러가 검사한다.
+            .requestMatchers("/api/codi-vault-worker/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.

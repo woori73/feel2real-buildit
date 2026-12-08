@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>코디 기억 설정 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_settings.css">
+  <script defer src="/js/codi_settings.js"></script>
+</head>
+<body>
+<header><strong>F2R 코디</strong><a href="/codi">대화로 돌아가기</a></header>
+<main>
+  <p class="kicker">코디 기억 설정</p><h1>코디 금고</h1>
+  <p class="lead">켠 항목만 저장합니다. 값은 서버 키로 암호화해 두고 화면에는 뒷자리·만료일만 보입니다.
+    코디(Claude) 대화에는 값이 들어가지 않고 「홈택스 인증서 있음」 같은 사실만 전달됩니다.
+    주민등록번호는 저장하지 않습니다. 제출·결제 마지막 버튼은 원장님이 누릅니다.</p>
+  <p id="notReady" class="warn" hidden>서버에 금고 키가 아직 설정되지 않아 저장할 수 없습니다.</p>
+  <div id="alerts" role="status"></div>
+
+  <fieldset><legend>항목별 켜기/끄기 <small>기본 꺼짐</small></legend>
+    <label class="switch"><input type="checkbox" data-switch="password"> 비밀번호(사이트 로그인)</label>
+    <label class="switch"><input type="checkbox" data-switch="card"> 카드</label>
+    <label class="switch"><input type="checkbox" data-switch="certificate"> 공동인증서(파일 + 인증서 비밀번호)</label>
+  </fieldset>
+
+  <fieldset><legend>저장된 항목</legend><ul id="items" class="list"></ul></fieldset>
+
+  <fieldset id="passwordBox" hidden><legend>비밀번호 저장</legend>
+    <form id="passwordForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 홈택스"></label>
+      <label>아이디<input name="loginId" required maxlength="120" autocomplete="off"></label>
+      <label>비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="cardBox" hidden><legend>카드 저장</legend>
+    <form id="cardForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 학원 법인카드"></label>
+      <label>카드번호<input name="number" required inputmode="numeric" maxlength="23" autocomplete="off"></label>
+      <label>유효기간(MM/YY)<input name="expiry" required maxlength="5" placeholder="12/28" autocomplete="off"></label>
+      <p class="note">CVC·카드 비밀번호는 저장하지 않습니다.</p>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="certificateBox" hidden><legend>공동인증서 저장</legend>
+    <form id="certificateForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 홈택스"></label>
+      <label>인증서 파일(signCert.der·signPri.key 또는 .pfx, 최대 4개)<input name="files" type="file" multiple required></label>
+      <label>인증서 비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <label>만료일 <small>signCert.der가 있으면 자동으로 읽습니다</small><input name="expiresOn" type="date"></label>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset><legend>학원 PC 연결</legend>
+    <p class="note">홈택스 자동 작성 같은 PC 작업만 금고 값을 꺼낼 수 있습니다. 연결 열쇠는 한 번만 보입니다.</p>
+    <ul id="devices" class="list"></ul>
+    <form id="deviceForm" class="row"><input name="name" required maxlength="40" placeholder="예: 학원 데스크 PC"><button>PC 연결 열쇠 만들기</button></form>
+    <p id="deviceToken" class="token" hidden></p>
+  </fieldset>
+
+  <fieldset><legend>사용·삭제 기록</legend><ul id="events" class="list small"></ul></fieldset>
+
+  <button id="deleteAll" class="danger" type="button">금고 전체 삭제</button>
+  <p id="message" role="alert"></p>
+</main>
+</body>
+</html>

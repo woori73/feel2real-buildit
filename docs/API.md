@@ -6188,3 +6188,32 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
 
 `POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.
+
+## 코디 금고 (2026-12-07, V1190)
+
+「코디 기억 설정」 화면 `GET /codi/settings`(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/api/codi/vault` | `{ready, switches{password,card,certificate}, items[{id,kind,kindLabel,label,hint,expiresOn,daysLeft,enabled,createdAt,lastUsedAt}], alerts[{itemId,label,expiresOn,daysLeft,message}], devices[{id,name,createdAt,lastUsedAt}]}`. `ready=false`면 서버 키 없음 |
+| PUT | `/api/codi/vault/settings` | `{password?,card?,certificate?}` 켜기/끄기(기본 꺼짐) |
+| POST | `/api/codi/vault/passwords` | `{label, loginId, password}` |
+| POST | `/api/codi/vault/cards` | `{label, number, expiry:"MM/YY"}` — Luhn 검사, CVC 안 받음 |
+| POST | `/api/codi/vault/certificates` | multipart `label`, `password`(인증서 비밀번호), `files`(1~4개, 각 256KB 이하), `expiresOn?`(YYYY-MM-DD, X.509 파일이 있으면 그 만료일 우선) |
+| DELETE | `/api/codi/vault/items/{id}` | 항목 삭제(물리) + 기록 |
+| DELETE | `/api/codi/vault?confirm=ALL` | 전체 삭제: 항목 전부 삭제, PC 연결 해제, 모두 끄기. `{deleted}` |
+| GET | `/api/codi/vault/events` | 최근 50건 사용·삭제 기록 |
+| GET | `/api/codi/vault/facts` | 코디(Claude)에 넘겨도 되는 메타 `{facts:["홈택스 공동인증서 있음(만료 2027-03-31, 114일 남음)"], alerts}` |
+| POST | `/api/codi/vault/devices` | `{name}` → `{id,name,token,notice}` 학원 PC 열쇠(한 번만 보임) |
+| DELETE | `/api/codi/vault/devices/{id}` | PC 연결 해제 |
+
+오류: 꺼진 종류 저장 400, 주민등록번호 꼴 400, 서버 키 없음 503, 다른 학원 항목 404.
+
+### 학원 PC 워커 전용 (값을 꺼내는 유일한 길)
+
+로그인 대신 `Authorization: Bearer cv_…`(학원 PC 열쇠). MCP·코디 대화에는 이 길이 없다. 계약: [codi/CODI_VAULT_WORKER_r1.md](codi/CODI_VAULT_WORKER_r1.md)
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
+| POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409 |
