@@ -50,7 +50,7 @@
 
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
-    onFinalized = () => {}, interim = () => {}, onFailure = () => {}, schedule = setTimeout, unschedule = clearTimeout }) {
+    onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
     let partialListener;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
@@ -156,7 +156,11 @@
           if (!phrase) {
             const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
             if (!noSpeech) {
-              unschedule(quiet); onFailure(); message(fallback); return;
+              unschedule(quiet);
+              if (onFailure || finishing || ++failures >= 2) {
+                onFailure?.(); message(fallback); return;
+              }
+              continue;
             }
             if (finishing) {
               if (!pendingSpeech && hasFinal) completeFinal();
