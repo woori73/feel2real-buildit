@@ -25,6 +25,9 @@ async function open(page, options = {}) {
       const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
       return route.fulfill({ contentType:'text/html', body });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/catalog')
+      return route.fulfill({ json:{ cards:require('../../src/main/resources/codi/task_catalog.json'), personal:[], counts:{} } });
+    if (url.pathname === '/api/codi/vault/facts') return route.fulfill({ json:{ facts:[] } });
     if (url.pathname === '/api/dashboard/codi-agent/greeting')
       return route.fulfill({ json: options.greeting || {
         lines: ['오늘 예정된 수업이 없어요.', '채점을 기다리는 답지는 없어요.'], suggestions: ['오늘 출결 보여 줘']

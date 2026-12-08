@@ -393,6 +393,7 @@ public class SecurityConfig {
             // GPU 작업자 API는 로그인 대신 Bearer 작업자 토큰(SNS_WORKER_TOKEN)을 컨트롤러에서 검사한다.
             .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
             .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
+                "/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
                 "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
                 "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
