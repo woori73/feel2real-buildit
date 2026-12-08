@@ -33,8 +33,21 @@
     const base = '/img/agents/codi/' + pose;
     for (const picture of poseImages) {
       picture.querySelector('source').srcset = base + '-loop.webp';
-      picture.querySelector('img').src = base + '.webp?v=matte-2';
+      picture.querySelector('img').src = base + '.webp?v=codi-3d-1';
     }
+  }
+
+  // Let persistent actions (login, retry) and a live recording keep their feedback.
+  for (const note of [status, $('codiWorkVoiceStatus')]) {
+    let timer;
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      note.hidden = false;
+      if (!note.textContent || note.querySelector('a,button')) return;
+      timer = setTimeout(() => {
+        if (note !== $('codiWorkVoiceStatus') || $('codiWorkMic').getAttribute('aria-pressed') !== 'true') note.hidden = true;
+      }, 3000);
+    }).observe(note, {childList: true, characterData: true, subtree: true});
   }
 
   function viewport() {

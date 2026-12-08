@@ -194,7 +194,32 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
 | temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
+| codi_contact_discoverable | TINYINT(1) NOT NULL DEFAULT 0 | 코디 「연락처로 나를 찾을 수 있게 하기」(V1187). 1인 TUTOR만 연락처 맞추기 결과(「코디 사용 중」)에 나온다. 기본 꺼짐 |
 | codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 3곳 PASS 뒤 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
+
+### 4.1-b codi_invite_codes · codi_invite_joins (V1189)
+
+코디 나만의 초대 링크(`/i/{code}`)와 「누가 데려왔는지」. **전화번호·이름은 두지 않는다.** 초대 메시지는 원장이 공유 버튼으로 직접 보낸다.
+
+`codi_invite_codes` — 원장 계정당 한 행. 초대 화면을 처음 열 때 만든다. 수정·삭제 API 없음(코드를 바꾸면 이미 보낸 링크가 깨진다).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| user_id | BIGINT PK | 초대 링크 주인(users.user_id, FK 없음) |
+| code | VARCHAR(16) UNIQUE | 10자 무작위(SecureRandom, `23456789abcdefghjkmnpqrstuvwxyz`) |
+| created_at | DATETIME(6) NOT NULL | |
+
+`codi_invite_joins` — 귀속된 가입 한 건당 한 행. Create-only(가입 기록). 계정 하나는 한 번만 귀속(`invitee_user_id` UNIQUE).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | BIGINT PK | |
+| inviter_user_id | BIGINT NOT NULL, INDEX | 초대한 계정 |
+| invitee_user_id | BIGINT NOT NULL UNIQUE | 가입한 계정 |
+| joined_at | DATETIME(6) NOT NULL | 귀속 시각(한국 시각) |
+
+- 세지 않음: 자기 초대(같은 계정·초대한 원장과 같은 휴대폰), 이미 귀속된 계정, 같은 휴대폰의 다른 계정이 이미 귀속(같은 사람 중복 가입, 비교는 `users.phone`으로만 하고 이 표에 번호를 복사하지 않는다), 링크를 누르기 전부터 있던 계정.
+- 보상: 정책 미정(원장 결정 대기). `CodiInviteService.grantReward`는 아무것도 하지 않는다. 남은 초대 수 제한 없음.
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -2249,7 +2274,7 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 - `codi_person_memories`는 원장·학원·항목별 카드다. 대상 이름은 표시용이며 카드 UUID로 수정·삭제한다. 내용은 매번 새 nonce로 암호화하고 학원·원장·카드·항목을 AES-GCM 추가 인증 데이터에 바인딩한다. 카드 삭제는 물리 삭제한다.
 - `codi_memory_choices`는 원장·학원·항목별 변경 이력이다. 최신 행을 적용한다. 켤 때 동의한 문구 버전과 시각을 남긴다. 이력이 없으면 습관·일정과 학생 특징·학습 기록만 켜진다. 끈 뒤 남겨 둔 카드는 다음 요청의 모델 문맥에서 제외한다.
 
-### 코디 금고 (V1186)
+### 코디 금고 (V1190)
 
 원장이 「코디 기억 설정」에서 켠 항목만 저장하는 학원(academy) 단위 금고다. 값은 서버 키(`CODI_VAULT_KEY`, base64 32바이트) AES-256-GCM 암호문만 DB에 두고, AAD에 `학원·종류·항목 id`를 묶어 다른 학원 행으로 옮기면 열리지 않는다. 주민등록번호 꼴 입력은 어느 칸이든 거부한다. 카드 CVC·카드 비밀번호는 받지 않는다.
 
