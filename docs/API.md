@@ -6155,7 +6155,18 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 - 해시: 한국 휴대폰 번호를 `010xxxxxxxx` 꼴로 정규화(`+82`·하이픈·공백 제거, 휴대폰이 아니면 제외)한 뒤 SHA-256. 휴대폰 앱(`codi_contacts.js`)과 서버(`CodiContactMatch.normalize`)가 같은 규칙을 쓴다.
 - 이름은 받지 않는다. SHA-256 휴대폰 번호는 경우의 수가 작아 되돌려질 수 있으므로 「알아볼 수 없는 값」이라 쓰지 않는다. 서버는 받은 값을 맞추는 데만 쓰고 즉시 버리며 저장하지 않는다. 서버는 설정을 켠 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다(설정 변경 시 비움). STUDENT 등 다른 역할은 맞추지 않는다.
 - 연락처는 안드로이드 앱의 `CodiContacts.list()`(READ_CONTACTS, 동의 화면 뒤 요청)로 읽는다. 앱 밖 브라우저는 Contact Picker가 있으면 그것을 쓰고, 없으면 앱 안내만 한다.
-- 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 `/?from=codi-invite`. 코디 첫 화면 오른쪽 위 「초대」도 같은 카카오톡 공유 창을 연다(`/codi` 모델에 `kakaoKey`).
+- 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 아래 나만의 초대 링크(`/i/{code}`)이고, 못 받으면 `/?from=codi-invite`.
+
+### 코디 나만의 초대 링크 (V1189)
+
+| 요청 | 동작 |
+|---|---|
+| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
+| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 허용 학원 원장(`CodiAppAccess.requireAcademy`). `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
+
+- 가입 귀속: 초대 쿠키가 있는 채로 **로그인된 첫 요청**에서 `CodiInviteAttributionFilter`가 한 번 판단하고 쿠키를 지운다(구글·네이버·아이디 가입 등 어느 경로든 가입이 끝나 로그인되면 잡힌다). 링크를 누른 시각 이후(1분 여유)에 만든 계정만, 누른 지 30일 안에만 센다.
+- 세지 않는 경우: 자기 링크(같은 계정 또는 초대한 원장과 같은 휴대폰 번호), 이미 귀속된 계정, 같은 휴대폰 번호의 다른 계정이 이미 귀속된 경우(같은 사람 중복 가입), 링크를 누르기 전부터 있던 계정, 없는 코드.
+- 초대 화면: 코디 첫 화면 오른쪽 위 「초대」 → 시트 `#codiInviteSheet`(내 초대 링크·링크 복사·카카오톡으로 보내기·휴대폰 공유·「내 링크로 n명이 가입했어요」·주소록에서 찾기 `/codi/contacts`). 보내기는 원장이 버튼을 눌러 직접 한다. 코디는 자동으로 보내지 않고 학부모·학생 연락처로 초대하지 않는다. 보상 문구·남은 초대 수 제한은 없다(보상은 `CodiInviteService.grantReward` 자리만, 원장 결정 대기).
 
 ### 사람별 기억 카드와 코디 기억 설정
 

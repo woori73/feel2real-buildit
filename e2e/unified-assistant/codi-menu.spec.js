@@ -58,7 +58,7 @@ test('given 열린 서랍 when 닫기·바깥·Esc then 닫히고 메뉴 버튼�
   await expect(drawer).toBeHidden(); await expect(menuButton).toBeFocused();
 });
 
-test('given 카카오 키 when 초대를 누르면 then 카카오톡 공유 창에 코디 초대 글과 링크를 넘긴다', async ({ page }) => {
+test('given 카카오 키 when 초대 화면에서 카카오톡으로 보내기 then 나만의 초대 링크를 공유 창에 넘긴다', async ({ page }) => {
   // given
   await open(page, { width: 390 });
   await page.evaluate(() => {
@@ -66,25 +66,50 @@ test('given 카카오 키 when 초대를 누르면 then 카카오톡 공유 창�
     window.sent = [];
     window.Kakao = { isInitialized: () => false, init: key => { window.initKey = key; }, Share: { sendDefault: arg => window.sent.push(arg) } };
   });
-  // when
   await page.getByRole('button', { name: '초대' }).click();
+  const sheet = page.getByRole('dialog', { name: '코디 초대하기' });
+  await expect(sheet.getByRole('textbox', { name: '내 초대 링크' })).toHaveValue('http://localhost:8080/i/k7m2p9x4qa');
+  // when
+  await sheet.getByRole('button', { name: '카카오톡으로 보내기' }).click();
   // then
   const sent = await page.evaluate(() => ({ key: window.initKey, arg: window.sent[0] }));
   expect(sent.key).toBe('test-key');
   expect(sent.arg.objectType).toBe('text');
   expect(sent.arg.text).toContain('코디');
-  expect(sent.arg.link.mobileWebUrl).toBe('http://localhost:8080/?from=codi-invite');
-  await expect(page.locator('#codiInviteStatus')).toHaveText('카카오톡에서 초대할 친구를 고르세요. 여러 명을 함께 고를 수 있어요.');
+  expect(sent.arg.link.mobileWebUrl).toBe('http://localhost:8080/i/k7m2p9x4qa');
+  await expect(sheet.locator('#codiInviteJoined')).toHaveText('카카오톡에서 초대할 친구를 고르세요.');
 });
 
-test('given 카카오 키 없음 when 초대를 누르면 then 초대 글과 링크를 복사한다', async ({ page, context }) => {
+test('given 카카오 키·공유 창 없음 when 링크 복사 then 나만의 초대 링크를 복사한다', async ({ page, context }) => {
   // given
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8080' });
   await open(page, { width: 390 });
   await page.evaluate(() => { delete document.body.dataset.kakaoKey; delete window.Kakao; Object.defineProperty(navigator, 'share', { value: undefined }); });
+  await page.getByRole('button', { name: '초대' }).click();
+  const sheet = page.getByRole('dialog', { name: '코디 초대하기' });
+  await expect(sheet.getByRole('textbox', { name: '내 초대 링크' })).toHaveValue(/\/i\/k7m2p9x4qa$/);
+  // when
+  await sheet.getByRole('button', { name: '휴대폰 공유' }).click();
+  // then: 공유 창이 없으면 복사로 넘어간다
+  await expect(sheet.locator('#codiInviteJoined')).toHaveText('링크를 복사했어요. 카카오톡·문자에 붙여 넣으세요.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://localhost:8080/i/k7m2p9x4qa');
+});
+
+test('given 내 링크로 3명 가입 when 390px에서 초대 화면을 열면 then 숫자만 보이고 주소록 찾기로 갈 수 있다', async ({ page }, testInfo) => {
+  // given
+  await open(page, { width: 390, joined: 3 });
   // when
   await page.getByRole('button', { name: '초대' }).click();
   // then
-  await expect(page.locator('#codiInviteStatus')).toHaveText('초대 글과 링크를 복사했어요. 카카오톡에 붙여 넣으세요.');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/?from=codi-invite');
+  const sheet = page.getByRole('dialog', { name: '코디 초대하기' });
+  await expect(sheet.locator('#codiInviteJoined')).toHaveText('내 링크로 3명이 가입했어요.');
+  await expect(sheet.getByRole('link', { name: '주소록에서 찾기' })).toHaveAttribute('href', '/codi/contacts');
+  for (const name of ['링크 복사', '카카오톡으로 보내기', '휴대폰 공유']) await expect(sheet.getByRole('button', { name })).toBeInViewport();
+  await expect(sheet).not.toContainText(/보상|포인트|무료/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: require('node:path').resolve(__dirname, '../../docs/verification/codi-invite-link-20261208/01-invite-390.png') });
+  // when / then: 닫으면 초대 버튼으로 돌아온다
+  await sheet.getByRole('button', { name: '초대 닫기' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: '초대' })).toBeFocused();
 });

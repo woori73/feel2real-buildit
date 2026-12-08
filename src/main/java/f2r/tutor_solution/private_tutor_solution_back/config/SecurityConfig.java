@@ -390,7 +390,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
             .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
                 "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
-                "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable").hasAnyRole("ADMIN", "TUTOR")
+                "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
@@ -459,6 +459,7 @@ public class SecurityConfig {
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
             .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/s/*").permitAll()
