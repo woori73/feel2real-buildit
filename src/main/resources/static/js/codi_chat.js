@@ -126,5 +126,6 @@
   window.visualViewport?.addEventListener('scroll', viewport);
   window.addEventListener('resize', viewport);
   viewport();
-  void refreshSession();
+  // Other deferred scripts subscribe to codi-session before the first auth response.
+  document.addEventListener('DOMContentLoaded', refreshSession, { once: true });
 })();

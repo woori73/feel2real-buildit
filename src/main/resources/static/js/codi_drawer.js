@@ -10,6 +10,7 @@
     openButton.setAttribute('aria-expanded', String(open));
   }
   openButton.addEventListener('click', () => setOpen(true));
+  openButton.disabled = false;
   $('codiMenuClose')?.addEventListener('click', () => setOpen(false));
   drawer.addEventListener('close', () => { openButton.setAttribute('aria-expanded', 'false'); openButton.focus(); });
   // 서랍 바깥(어두운 배경)을 누르면 닫는다.

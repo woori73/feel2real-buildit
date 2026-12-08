@@ -816,6 +816,17 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioEntryLinkBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsPublicApiDefaultOffMySqlTest"
 
+      - name: Print complete Codi browser output on MySQL test failure
+        if: failure()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for log in build/verification/codi-browser/*.log; do
+            echo "::group::${log##*/}"
+            cat "$log"
+            echo "::endgroup::"
+          done
+
       - name: Admissions member Muse smoke (one real call, isolated DB only)
         # Reuse the successful one-call evidence for d72d921c; do not repeat paid Muse calls on merge updates.
         if: github.event_name == 'pull_request' && github.event.pull_request.head.sha == 'd72d921c2cbd6e592adad6f889901576acb55e32'

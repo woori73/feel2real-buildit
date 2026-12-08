@@ -23,7 +23,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -86,9 +85,7 @@ class CodiFirstSetupMySqlTest {
     process.environment().put("SETUP_OWNER_TOKEN", tokens.issue(owner.userId(), owner.loginId(), owner.role()));
     process.environment().put("SETUP_OTHER_TOKEN", tokens.issue(other.userId(), other.loginId(), other.role()));
     process.environment().put("SETUP_EVIDENCE",folder.toString());
-    var browser = process.redirectErrorStream(true).redirectOutput(folder.resolve("browser.log").toFile()).start();
-    if (!browser.waitFor(180, TimeUnit.SECONDS)) browser.destroyForcibly();
-    assertThat(browser.exitValue()).as("browser flow: %s", Files.readString(folder.resolve("browser.log"))).isZero();
+    CodiBrowserProcess.run(process, "first-setup", 180);
 
     // then: a single link was provisioned, the receiving account is saved and withdrawal retained the student.
     var biz = db.queryForList("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
