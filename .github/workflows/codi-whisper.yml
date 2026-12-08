@@ -1,0 +1,58 @@
+name: Codi Whisper comparison
+on:
+  pull_request:
+    paths:
+      - 'ops/codi-whisper/**'
+      - 'mobile/codi/android/app/src/whisperProbe/**'
+      - 'mobile/codi/android/app/build.gradle'
+      - 'src/main/resources/static/js/codi_voice_input.js'
+      - '.github/workflows/codi-whisper.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build host and arm64 engines from the same revision
+        run: |
+          export WORK="$RUNNER_TEMP/codi"
+          bash ops/codi-whisper/build.sh host
+          bash ops/codi-whisper/build.sh android
+      - name: Benchmark three inferences on the identical synthetic sample
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/codi"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+          curl --retry 3 -fLsS -o model.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin
+          sha256sum model.bin
+          python "$GITHUB_WORKSPACE/ops/codi-whisper/benchmark.py" "$PWD"
+      - name: Assemble the comparison APK
+        working-directory: mobile/codi
+        run: |
+          npm ci
+          npm run build:web
+          npx --no-install cap sync android
+          export CODI_WHISPER_ASSETS="$RUNNER_TEMP/whisper-assets"
+          mkdir -p "$CODI_WHISPER_ASSETS/assets" "$CODI_WHISPER_ASSETS/jniLibs/arm64-v8a"
+          cp "$RUNNER_TEMP"/codi/{model.bin,sample.pcm,server.json} "$CODI_WHISPER_ASSETS/assets/"
+          cp "$RUNNER_TEMP/codi/android/libcodi-whisper.so" "$CODI_WHISPER_ASSETS/jniLibs/arm64-v8a/"
+          cd android && ./gradlew :app:assembleWhisperProbe
+          apk=app/build/outputs/apk/whisperProbe/app-whisperProbe.apk
+          "$ANDROID_HOME/build-tools/$(ls -v "$ANDROID_HOME/build-tools" | tail -1)/apksigner" verify "$apk"
+          unzip -l "$apk" | grep 'lib/arm64-v8a/libcodi-whisper.so'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codi-whisper-comparison
+          path: |
+            mobile/codi/android/app/build/outputs/apk/whisperProbe/*.apk
+            ${{ runner.temp }}/codi/server.json
+          retention-days: 14
