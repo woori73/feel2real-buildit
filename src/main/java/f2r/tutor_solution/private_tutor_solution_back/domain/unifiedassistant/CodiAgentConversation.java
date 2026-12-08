@@ -237,7 +237,7 @@ class CodiAgentConversation {
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
-      if (reply == null && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
+      if (reply == null && requiresAcademyData(question) && !hasRequiredAccess(active, question))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {
@@ -424,6 +424,11 @@ class CodiAgentConversation {
       String model,
       List<CodiAgentMcp.Decision> decisions) {
     return save(room, request, question, reply, model, decisions, List.of());
+  }
+
+  static boolean hasRequiredAccess(CodiAgentMcp.Turn turn, String question) {
+    if (turn == null) return false;
+    return question.contains("홈페이지") ? turn.hasHomepageAccess() : turn.hasCoordinatorAccess();
   }
 
   static boolean requiresAcademyData(String question) {

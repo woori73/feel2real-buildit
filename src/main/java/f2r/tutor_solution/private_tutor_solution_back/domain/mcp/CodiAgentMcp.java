@@ -47,9 +47,10 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator;
+    private final Set<String> scopes;
 
-    public boolean hasCoordinatorAccess() { return coordinator; }
+    public boolean hasCoordinatorAccess() { return scopes.contains(McpOAuth.COORD_DRAFT); }
+    public boolean hasHomepageAccess() { return scopes.contains(McpOAuth.ACADEMY_MANAGE); }
     private final Instant until = clock.instant().plusSeconds(300);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
@@ -75,8 +76,8 @@ public class CodiAgentMcp {
 
     public synchronized String noticeTable() { return noticeTable; }
 
-    private Turn(String grant, long owner, long academy, boolean coordinator) {
-      this.coordinator = coordinator;
+    private Turn(String grant, long owner, long academy, Set<String> scopes) {
+      this.scopes = Set.copyOf(scopes);
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;
@@ -123,7 +124,7 @@ public class CodiAgentMcp {
 
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
-    var turn = new Turn(grant, owner.userId(), academy, identity.scopes().contains(McpOAuth.COORD_DRAFT));
+    var turn = new Turn(grant, owner.userId(), academy, identity.scopes());
     live.put(turn.bearer, turn);
     return turn;
   }
