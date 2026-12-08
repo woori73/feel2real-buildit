@@ -98,7 +98,7 @@ class CodiAgentAttendanceMySqlTest {
       var receipt = bridge.call(turn,tool,args);
       assertThat(json.valueToTree(receipt).has("error")).isFalse();
       if (tool.endsWith("_photo")) assertThat(json.valueToTree(receipt).path("status").asText()).isEqualTo("draft_updated");
-      if (tool.endsWith("_undo")) assertThat(db.queryForObject("SELECT staged_media_json FROM academy_working_copy WHERE academy_id=?",String.class,academy)).isIn(null,"{}");
+      if (tool.endsWith("_undo")) assertThat(db.queryForObject("SELECT COALESCE(staged_media_json, JSON_OBJECT()) FROM academy_working_copy WHERE academy_id=?",String.class,academy)).isEqualTo("{}");
       assertThat(academies.findById(academy).orElseThrow().getStatus().name()).isEqualTo("DRAFT");
       return new CodiMessages.Reply(answer,"mock");
     });
