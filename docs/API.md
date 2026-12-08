@@ -6206,7 +6206,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | GET | `/api/codi/vault/facts` | 코디(Claude)에 넘겨도 되는 메타 `{facts:["홈택스 공동인증서 있음(만료 2027-03-31, 114일 남음)"], alerts}` |
 | POST | `/api/codi/vault/devices` | `{name}` → `{id,name,token,notice}` 학원 PC 열쇠(한 번만 보임) |
 | DELETE | `/api/codi/vault/devices/{id}` | PC 연결 해제 |
-| GET | `/api/codi/vault/memory` | (V1188) `{ready, profile[{field,label,multiple,values[{itemId,label,hint,updatedAt}]}], sites[{site,label,keepLogin,saved,expiresAt,lastUsedAt}]}`. 값 없음, `hint`는 가린 값(예: `끝자리 1234`, `김*수`, `***-**-*7890`, `메모 12자`) |
+| GET | `/api/codi/vault/memory` | (V1191) `{ready, profile[{field,label,multiple,values[{itemId,label,hint,updatedAt}]}], sites[{site,label,keepLogin,saved,expiresAt,lastUsedAt}]}`. 값 없음, `hint`는 가린 값(예: `끝자리 1234`, `김*수`, `***-**-*7890`, `메모 12자`) |
 | PUT | `/api/codi/vault/profile` | `{field, value, itemId?, label?}` 「내 정보」 덮어쓰기 저장. `field`: OWNER_NAME·OWNER_PHONE·EMAIL·ACADEMY_NAME·ACADEMY_ADDRESS·ACADEMY_PHONE·BUSINESS_NUMBER·BUSINESS_TYPE·TAX_EMAIL·SHIPPING_ADDRESS·ORDER_MEMO. 한 칸짜리는 같은 칸을 덮어쓰고, SHIPPING_ADDRESS는 `itemId` 있으면 그 배송지 덮어쓰기·없으면 추가(최대 5개). 응답 `{itemId,label,hint,updatedAt}`(값 없음). 배송지 삭제는 `DELETE /items/{id}` |
 | PUT | `/api/codi/vault/sites` | `{site, keepLogin}` 사이트별 로그인 유지 켜기/끄기(기본 켬). 끄면 저장된 로그인 상태 즉시 삭제. 응답 `SiteView` |
 | DELETE | `/api/codi/vault/sessions?site=` | 저장된 로그인 상태만 삭제(켜기/끄기 유지). 없으면 404 |
@@ -6223,6 +6223,6 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 |---|---|---|
 | GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
 | POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409. PROFILE·SESSION 항목은 400(아래 전용 길) |
-| POST | `/api/codi-vault-worker/profile` | (V1188) `{purpose:"ORDER_FILL", jobId?}` → `{fields{OWNER_NAME:…,…}, shippingAddresses[{itemId,label,value}], handling}`. 읽을 때마다 USE 기록 한 줄 |
-| POST | `/api/codi-vault-worker/sessions` | (V1188) 로그인 성공 직후 `{site, label?, state}`(`state`=Playwright storageState, 512KB 이하) → `{site, saved, expiresAt}`. 만료 = min(가장 늦은 쿠키 만료, 지금+90일), 이미 만료면 400. 사이트 로그인 유지가 꺼져 있으면 `saved:false`. 사이트 첫 저장이면 원장 앱에 제안 카드가 한 번 뜬다 |
-| POST | `/api/codi-vault-worker/sessions/open` | (V1188) `{site, purpose, jobId?}` → `{site,label,expiresAt,state,handling}`. 없거나 만료 404(만료면 삭제), 꺼짐 409. USE 기록 |
+| POST | `/api/codi-vault-worker/profile` | (V1191) `{purpose:"ORDER_FILL", jobId?}` → `{fields{OWNER_NAME:…,…}, shippingAddresses[{itemId,label,value}], handling}`. 읽을 때마다 USE 기록 한 줄 |
+| POST | `/api/codi-vault-worker/sessions` | (V1191) 로그인 성공 직후 `{site, label?, state}`(`state`=Playwright storageState, 512KB 이하) → `{site, saved, expiresAt}`. 만료 = min(가장 늦은 쿠키 만료, 지금+90일), 이미 만료면 400. 사이트 로그인 유지가 꺼져 있으면 `saved:false`. 사이트 첫 저장이면 원장 앱에 제안 카드가 한 번 뜬다 |
+| POST | `/api/codi-vault-worker/sessions/open` | (V1191) `{site, purpose, jobId?}` → `{site,label,expiresAt,state,handling}`. 없거나 만료 404(만료면 삭제), 꺼짐 409. USE 기록 |
