@@ -3,6 +3,9 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.dto.AcademyPageSettingsUpdateRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.dto.AcademyResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.HeroMediaSlot;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAssistantEditService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyMediaService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyWorkingCopyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyWorkingCopyService.State;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyWorkingCopyService.WorkingCopyConflictException;
@@ -11,6 +14,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +22,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * BuildIt 통합 화면 작업본 API. 인증·권한은 {@code /api/tutor/**}(TUTOR) 규칙과 서비스의 소유권 검증이 맡는다.
@@ -31,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AcademyWorkingCopyApiController {
 
   private final AcademyWorkingCopyService service;
+  private final AcademyMediaService mediaService;
+  private final AcademyAssistantEditService editService;
 
   /** 작업본 상태. 작업본이 없으면 현재 공개 내용으로 복제해 만든다(공개본 불변). */
   @GetMapping
@@ -91,6 +100,46 @@ public class AcademyWorkingCopyApiController {
         .cacheControl(CacheControl.noStore())
         .header("X-Robots-Tag", "noindex, nofollow")
         .body(service.preview(principal));
+  }
+
+  /**
+   * 코디 미리보기 새로고침용: 작업본 revision만 돌려준다(작업본을 만들지 않는다, 없으면 null). 코디 화면이 몇 초마다 부른다.
+   */
+  @GetMapping("/revision")
+  public ResponseEntity<Map<String, Object>> revision(
+      @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal) {
+    try {
+      Map<String, Object> body = new HashMap<>();
+      body.put("revision", service.peekRevision(principal));
+      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    } catch (IllegalArgumentException e) {
+      return error(HttpStatus.NOT_FOUND, e.getMessage(), null);
+    }
+  }
+
+  /**
+   * 코디 사진 넣기: 원장이 고른 사진을 저장소에 올리고 작업본의 이미지 예약으로만 건다(공개 홈페이지는 게시 전까지 그대로).
+   * slot: principal | textbook1 | textbook2 | textbook3 | schedule. 편집 비서와 같은 되돌리기 스택에 남는다.
+   */
+  @PostMapping(value = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, Object>> photo(
+      @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal,
+      @RequestParam("slot") String slot,
+      @RequestParam("revision") Long revision,
+      @RequestPart("image") MultipartFile image) {
+    try {
+      HeroMediaSlot parsed = HeroMediaSlot.from(slot);
+      String key = mediaService.storeHeroImage(principal, parsed, image);
+      AcademyAssistantEditService.EditOutcome out = editService.stageUploadedMedia(principal, parsed.key(), key, revision);
+      Map<String, Object> body = new HashMap<>();
+      body.put("revision", out.revision());
+      body.put("message", out.reply());
+      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    } catch (WorkingCopyConflictException e) {
+      return error(HttpStatus.CONFLICT, e.getMessage(), e.getCode());
+    } catch (IllegalArgumentException e) {
+      return error(HttpStatus.BAD_REQUEST, e.getMessage(), null);
+    }
   }
 
   // ───────────────────────── 내부 ─────────────────────────

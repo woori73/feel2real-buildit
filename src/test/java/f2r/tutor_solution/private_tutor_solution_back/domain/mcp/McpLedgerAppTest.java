@@ -170,6 +170,9 @@ class McpLedgerAppTest {
         Map.entry("f2r_pc_task_list", "production"),
         Map.entry("academy_homepage_read", "homepage"),
         Map.entry("academy_homepage_publish", "homepage"),
+        Map.entry("academy_homepage_generate", "homepage"),
+        Map.entry("academy_homepage_design", "homepage"),
+        Map.entry("academy_homepage_undo", "homepage"),
         Map.entry("f2r_exam_assign", "exam-assign"),
         Map.entry("f2r_assignment_status", "assignment-status"));
     var tools = catalog.tools();

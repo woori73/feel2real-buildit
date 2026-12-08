@@ -279,6 +279,16 @@ public class AcademyWorkingCopyService {
         .orElseGet(() -> academyService.toPreviewResponse(academy, null, null));
   }
 
+  /**
+   * 미리보기 새로고침 판단용 작업본 revision. 작업본을 만들지 않고(읽기 전용) 없으면 null이다.
+   * 코디 화면이 몇 초마다 부르므로 지문 계산 없이 revision만 읽는다.
+   */
+  @Transactional(readOnly = true)
+  public Long peekRevision(JwtTokenProvider.AuthenticatedPrincipal principal) {
+    Academy academy = ownedAcademy(principal);
+    return repository.findByAcademyId(academy.getAcademyId()).map(AcademyWorkingCopy::getRevision).orElse(null);
+  }
+
   // ───────────────────────── 내부 ─────────────────────────
 
   private Academy ownedAcademy(JwtTokenProvider.AuthenticatedPrincipal principal) {
