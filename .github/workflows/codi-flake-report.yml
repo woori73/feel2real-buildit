@@ -19,11 +19,12 @@ jobs:
           import glob, zipfile, html, re
           for path in glob.glob('*.zip'):
               with zipfile.ZipFile(path) as z:
+                  print(path, z.namelist()[:5], [n for n in z.namelist() if "CodiFirstSetup" in n][:6])
                   for name in z.namelist():
-                      if ('CodiFirstSetupMySqlTest' in name or 'CodiAgentAttendanceMySqlTest' in name) and name.endswith('.html'):
+                      if name.endswith('.html'):
                           report = z.read(name).decode()
                           for block in re.findall(r'<pre[^>]*>(.*?)</pre>', report, re.S):
                               message = html.unescape(re.sub('<[^>]+>', '', block))
-                              if 'AssertionFailedError' in message:
+                              if 'CodiFirstSetupMySqlTest.java:91' in message or 'CodiAgentAttendanceMySqlTest.java:438' in message:
                                   print(name, message.split('at app//')[0][:3000])
           PY
