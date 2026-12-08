@@ -65,9 +65,10 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     String grant = UUID.randomUUID().toString(), room = UUID.randomUUID().toString();
-    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','academy:manage',NOW()+INTERVAL 1 DAY)",
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) VALUES (?,?,'f2r-codi-agent',?,'TUTOR','coord:draft academy:manage',NOW()+INTERVAL 1 DAY)",
         grant,user.userId(),owner.credentialStamp());
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)",room,user.userId(),academy,grant);
+    assertThat(pilot.connected(owner, academy)).isTrue();
     db.update("UPDATE academies SET status='DRAFT' WHERE academy_id=?",academy);
     memories.save(owner,UUID.randomUUID(),new CodiMemories.Draft(CodiMemories.Category.OWNER,"홈페이지 색상","남색을 선호합니다"),null,false);
     org.mockito.stubbing.Answer<CodiMessages.Reply> homepageTurn = call -> {
