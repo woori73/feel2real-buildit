@@ -8,6 +8,8 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component @RequiredArgsConstructor
@@ -31,6 +33,7 @@ public class AcademyAssistantAdapter {
   public JsonNode context(AuthenticatedPrincipal p) { return request(p,"GET","/api/rea/integration/context",null); }
 
   /** Resolve the F2R ID for the same default academy the dashboard loads from AcademyCraft. */
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public long codiOwnerAcademyId(AuthenticatedPrincipal principal) {
     JsonNode context = context(principal);
     if (!"ACADEMY_OWNER".equals(context.path("role").asText())) {

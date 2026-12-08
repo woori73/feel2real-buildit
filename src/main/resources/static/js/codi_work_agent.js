@@ -260,6 +260,10 @@
       }
       row.append(label);
     }
+    for (const view of answer.views || []) {
+      const box = window.CodiViewCards.render(view,input);
+      if (box) row.append(box);
+    }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
@@ -482,7 +486,7 @@
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
           if (turn.question) bubble(true, turn.question);
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true);
         }
       }
       if (conversationId) pose('result');
