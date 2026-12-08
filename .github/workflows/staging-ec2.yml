@@ -241,7 +241,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: ops/codi-staging
+          sparse-checkout: |
+            ops/codi-staging
+            .github/workflows
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
