@@ -129,7 +129,7 @@ test('given 폴드6 좁은 화면 when 음성 입력 안내 표시 then 고지�
 
 for (const width of [360, 390]) {
   for (const scale of [130, 150]) {
-    test(`given ${width}px 글자 ${scale}% when 여러 문장 받아쓰기 then 메뉴 한 줄과 입력 스크롤 유지`, async ({ page }, testInfo) => {
+    test(`given ${width}px 글자 ${scale}% when 여러 문장 받아쓰기 then 위쪽 버튼 한 줄과 입력 스크롤 유지`, async ({ page }, testInfo) => {
       // given
       await speech(page);
       const state = await open(page, { width, academyName: '코디 검증용 가상 학원 초등 중등 교육센터' });
@@ -152,14 +152,9 @@ for (const width of [360, 390]) {
       expect(size.height).toBeGreaterThan(originalHeight);
       expect(size.height).toBeLessThanOrEqual(Math.ceil(5 * size.line + 17));
       expect(size.content).toBeGreaterThan(size.height);
-      const nav = page.locator('.codi-bar nav');
-      const menu = await nav.evaluate(el => ({
-        available: el.clientWidth, used: el.scrollWidth,
-        centers: [...el.children].map(a => { const r = a.getBoundingClientRect(); return r.top + r.height / 2; })
-      }));
-      expect(menu.used).toBeLessThanOrEqual(menu.available);
-      expect(Math.max(...menu.centers) - Math.min(...menu.centers)).toBeLessThan(1);
-      expect((await nav.boundingBox()).y).toBeGreaterThan((await page.locator('#codiAcademyName').boundingBox()).y);
+      const top = [await page.getByRole('button', { name: '메뉴 열기' }).boundingBox(), await page.getByRole('button', { name: '초대' }).boundingBox()];
+      expect(Math.abs((top[0].y + top[0].height / 2) - (top[1].y + top[1].height / 2))).toBeLessThan(1);
+      expect(top[1].x + top[1].width).toBeLessThanOrEqual(width);
       await testInfo.attach(`voice-${width}-${scale}`, { body: await page.screenshot(), contentType: 'image/png' });
       expect(state.calls).toHaveLength(0);
       await page.locator('#codiWorkSend').click();
