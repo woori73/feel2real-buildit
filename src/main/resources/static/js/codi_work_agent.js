@@ -79,6 +79,14 @@
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
   let attachments = [], agentEngine = false;
+  const presence = $('codiPresence');
+  let currentTurn;
+  function resetLog() {
+    presence.hidden = true;
+    log.before(presence);
+    currentTurn = null;
+    log.replaceChildren();
+  }
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   const LONG_WORK_MS = 2500; let runTick = 0;
@@ -142,7 +150,7 @@
     $('codiAcademyName').textContent = '';
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     pose('idle');
-    resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
+    resetPhotos(); input.value = ''; resetLog(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
   function auth(response) {
@@ -156,7 +164,7 @@
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
     if (!question && window.codiMessageMarkup) window.codiMessageMarkup(row,text);
     else { const p=document.createElement('p'); p.textContent=question ? text : text.replaceAll('**',''); row.append(p); }
-    log.append(row);
+    (currentTurn || log).append(row);
     return row;
   }
   function button(card, label, action, box) {
@@ -296,7 +304,6 @@
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
     }
-    log.scrollTop = log.scrollHeight;
   }
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
@@ -322,11 +329,18 @@
     }
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
+      currentTurn?.classList.remove('current');
+      currentTurn = document.createElement('div');
+      currentTurn.className = 'codi-turn current';
+      log.append(currentTurn);
       bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
       input.value = ''; if (!agentEngine) stalePrompts();
     }
     // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
+    (currentTurn || log).append(presence);
+    presence.hidden = false;
     pose('read'); controls();
+    if (!retry && !action && currentTurn) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
     let preview, trace;
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
@@ -365,9 +379,9 @@
         preview.append(document.createTextNode(text));
       }, step => {
         if (principal !== owner || pending !== controller) return;
-        if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else log.append(trace.card); }
+        if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else (currentTurn || log).append(trace.card); }
         trace.update(step);
-        log.scrollTop = log.scrollHeight;
+
       });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
@@ -388,7 +402,12 @@
     } finally {
       preview?.remove();
       clearTimeout(timer); clearTimeout(longWork);
-      if (pending === controller) { pending = null; controls(); }
+      if (pending === controller) {
+        pending = null;
+        presence.hidden = true;
+        log.before(presence);
+        controls();
+      }
     }
   }
   async function greet(epoch) {
@@ -407,6 +426,9 @@
         text.textContent = line;
         row.append(text);
       }
+      const actions = document.createElement('div');
+      actions.className = 'codi-answer-actions';
+      row.append(actions);
       for (const suggestion of greeting.suggestions) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -415,11 +437,13 @@
           if (!input.value.trim() && !attachments.length) void send(suggestion, null);
           else input.focus();
         });
-        row.append(button);
+        actions.append(button);
       }
       // Keep a message typed during the read below the opening greeting.
       const next = previousLast ? previousLast.nextSibling : log.firstChild;
+      const anchored = currentTurn && Math.abs(currentTurn.getBoundingClientRect().top - log.getBoundingClientRect().top) < 2;
       log.insertBefore(row, next);
+      if (anchored) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
       controls();
       if (!next) log.scrollTop = log.scrollHeight;
     } catch (_) {
@@ -444,7 +468,7 @@
         let seen=false;
         try { seen=localStorage.getItem(key)==='1'; localStorage.setItem(key,'1'); } catch (_) {}
         memory.hidden=seen; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
-      log.replaceChildren();
+      resetLog();
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {

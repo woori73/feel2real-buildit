@@ -35,6 +35,7 @@ async function open(page, options = {}) {
       return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname === '/api/dashboard/codi-agent/absence-schedule') return route.fulfill({ json:[] });
+    if (url.pathname === '/api/dashboard/codi-agent/invite') return route.fulfill({ json:{ path:'/i/k7m2p9x4qa', joined:options.joined ?? 0 } });
     if (url.pathname === '/api/codi/calls') return route.fulfill({ json:options.calls || [] });
     if (url.pathname === '/api/codi/tts') { (options.tts || []).push(request.postDataJSON()); return route.fulfill({ status:503,json:{ message:'데모',demo:true } }); }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });

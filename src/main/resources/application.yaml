@@ -94,6 +94,9 @@ codi:
       command: ${CODI_SUPERTONIC_COMMAND:}   # 예: python3 /opt/f2r/tts_free.py
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
+  # 코디 연락처 맞추기 시작일(한국 시간). 처리방침 시행일 전에는 맞추기 API가 503으로 멈춘다. 2026-12-08 리뷰.
+  contacts:
+    match-from: ${CODI_CONTACTS_MATCH_FROM:2026-12-15}
 
 # BuildIt Chart 전국 Living Archive 조사.
 # re-research-days: RESEARCHED 지역이 며칠 뒤 DUE(재조사 대상)로 돌아오는지. 전국 초기 구축에서는

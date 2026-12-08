@@ -125,7 +125,7 @@
   // ---------- 「소리로 듣기」 버튼 ----------
   // 답 글 안에 넣으면 답 텍스트가 바뀌므로, 답 바로 아래 줄에 따로 둔다.
   function addListenButton(node) {
-    if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer')) return;
+    if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
     if (node.nextElementSibling?.classList.contains('codi-listen-row')) return;
     const row = document.createElement('div'); row.className = 'codi-listen-row';
     const button = document.createElement('button');
@@ -136,7 +136,9 @@
       try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
       button.textContent = '🔊 소리로 듣기';
     });
-    row.append(button); node.after(row);
+    const suggestions = node.querySelector('.codi-answer-actions');
+    if (suggestions) suggestions.prepend(button);
+    else { row.append(button); node.after(row); }
   }
 
   // 다음 코디 답을 기다린다(글 답 또는 승인 카드).
@@ -268,5 +270,5 @@
   for (const node of log.children) addListenButton(node);
   new MutationObserver(records => {
     for (const record of records) for (const node of record.addedNodes) addListenButton(node);
-  }).observe(log, { childList: true });
+  }).observe(log, { childList: true, subtree: true });
 })();
