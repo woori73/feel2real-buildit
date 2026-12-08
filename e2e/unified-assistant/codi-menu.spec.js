@@ -8,6 +8,8 @@ for (const width of [360, 390]) {
     test(`given ${width}px 글자 ${scale}% when 코디 메뉴를 열면 then 모든 링크가 스크롤 없이 보인다`, async ({ page }, testInfo) => {
       // given
       await open(page, { width, academyName: '코디 검증용 학원' });
+      await expect(page.locator('#codiMenu')).toBeHidden();
+      await page.locator('#codiMenuButton').click();
       const nav = page.getByRole('navigation', { name: '학원 업무 메뉴' });
       const links = nav.getByRole('link');
 
@@ -16,7 +18,7 @@ for (const width of [360, 390]) {
       await expect(links.last()).toHaveCSS('font-size', (16 * scale / 100) + 'px');
 
       // then
-      await expect(links).toHaveText(['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기']);
+      await expect(links).toHaveText(['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정']);
       for (const link of await links.all()) {
         await expect(link).toBeInViewport({ ratio: 1 });
         const fullyVisible = await link.evaluate(el => {

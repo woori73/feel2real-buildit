@@ -83,10 +83,9 @@ public class CodiWorkAgentController {
     var writer = new java.io.PrintWriter(response.getOutputStream(), false, java.nio.charset.StandardCharsets.UTF_8);
     try {
       var answer = pilot == null ? agent.sendInAcademy(principal, academy, body, photos)
-          : pilot.send(principal, academy, body, photos, text -> {
-              writer.println(JSON.writeValueAsString(Map.of("text", text)));
-              writer.flush();
-            });
+          : pilot.send(principal, academy, body, photos, new CodiToolActivity(
+              text -> { writer.println(JSON.writeValueAsString(Map.of("text", text))); writer.flush(); },
+              step -> { writer.println(JSON.writeValueAsString(Map.of("tool", step))); writer.flush(); }));
       writer.println(JSON.writeValueAsString(Map.of("answer", answer)));
     } catch (RuntimeException failure) {
       if (!response.isCommitted()) {

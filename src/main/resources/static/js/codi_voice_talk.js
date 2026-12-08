@@ -79,7 +79,7 @@
     try { localStorage.setItem('codiVoice', voice); } catch (error) { /* 저장 못 해도 이번 화면에서는 적용 */ }
   });
   showVoice();
-  (voiceStatus?.parentElement || form).append(voicePick);
+  ($('codiMenu') || form).append(voicePick);
 
   // ---------- 소리 내기 ----------
   function deviceSpeak(text) {
@@ -135,7 +135,7 @@
       const observer = new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
           if (!(node instanceof HTMLElement)) continue;
-          if (node.matches('article.codi-answer')) return finish(node.querySelector('p')?.textContent || '');
+          if (node.matches('article.codi-answer[data-complete]')) return finish(node.querySelector('p')?.textContent || '');
           if (node.matches('section.codi-work-card')) return finish(node.querySelector('p')?.textContent || '');
         }
       });
@@ -150,33 +150,22 @@
     const cap = window.Capacitor;
     return cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
   }
-  async function listen() {
-    const plugin = androidPlugin();
-    if (plugin) {
-      speechPlugin = plugin;
-      const permission = await plugin.checkPermissions();
-      const granted = permission.speechRecognition === 'granted' ? permission : await plugin.requestPermissions();
-      if (granted.speechRecognition !== 'granted') throw new Error('permission');
-      const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
-      return result?.matches?.[0] || '';
-    }
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) throw new Error('unsupported');
+  let turnInput;
+  function listen() {
     return new Promise(resolve => {
-      const recognizer = new Recognition();
-      webRecognizer = recognizer;
-      recognizer.lang = 'ko-KR'; recognizer.interimResults = false; recognizer.maxAlternatives = 1;
-      let text = '';
-      recognizer.onresult = event => { text = event.results?.[0]?.[0]?.transcript || ''; };
-      recognizer.onend = () => { webRecognizer = null; resolve(text); };
-      recognizer.onerror = () => {};
-      recognizer.start();
+      const plugin = androidPlugin() || window.codiSpeech.browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
+      let finalText='';
+      const owner=principal;
+      turnInput=window.codiSpeech.createVoiceInput({plugin, current:()=>principal===owner && loop.isRunning(),
+        maxLength:Infinity, readDraft:()=>({value:input.value,start:input.value.length,end:input.value.length}),
+        writeDraft:text=>{ input.value=text; input.dispatchEvent(new Event('input',{bubbles:true})); },
+        onFinalized:text=>{ finalText=text; }, message:()=>{},
+        state:value=>{ if(value==='idle') { turnInput=null; resolve(finalText); } }
+      });
+      void turnInput.start();
     });
   }
-  function stopListening() {
-    if (speechPlugin) Promise.resolve(speechPlugin.stop()).catch(() => {});
-    if (webRecognizer) { try { webRecognizer.abort(); } catch (error) { /* already stopped */ } }
-  }
+  function stopListening() { turnInput?.cancel(); turnInput=null; }
 
   // ---------- 음성 대화 버튼 ----------
   const talk = document.createElement('button');
@@ -188,9 +177,10 @@
   const loop = createTalkLoop({
     listen,
     send: async text => {
+      const owner=principal;
+      await new Promise(resolve=>setTimeout(resolve,350));
+      if (!loop.isRunning() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
       const answer = nextAnswer();
-      input.value = text;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
       form.requestSubmit();
       return answer;
     },
@@ -208,9 +198,10 @@
   function endTalk() { loop.stop(); stopListening(); if (stopAudio) stopAudio(); }
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
-    if (!principal) return;
+    if (!principal || input.value.trim()) return;
     loop.start();
   });
+  input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
   window.addEventListener('pagehide', endTalk);
   document.addEventListener('visibilitychange', () => { if (document.hidden) endTalk(); });
 
