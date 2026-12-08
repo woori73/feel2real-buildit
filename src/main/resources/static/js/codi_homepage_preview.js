@@ -27,6 +27,7 @@
     var known;
     var stopped = false;
     var generation = 0;
+    var reading = false;
     var panel = el('aside', { id: 'codiHpPreview', 'aria-label': '홈페이지 미리보기', hidden: '' });
     var head = el('div', { class: 'codi-hp-head' });
     var title = el('strong', {}, '홈페이지');
@@ -38,7 +39,8 @@
     head.append(title, badge, reload, open, close);
     panel.append(head, frame);
     var toggle = el('button', { type: 'button', id: 'codiHpToggle', 'aria-controls': 'codiHpPreview', 'aria-expanded': 'false', hidden: '' }, '홈페이지');
-    doc.body.append(panel, toggle);
+    doc.body.append(panel);
+    doc.querySelector('#codiChat .codi-bar nav').append(toggle);
 
     var keepScroll = 0;
     function load() {
@@ -83,8 +85,9 @@
     global.addEventListener('codi-homepage-edited', edited);
 
     async function poll() {
-      if (stopped || doc.hidden) return;
-      var read = ++generation;
+      if (stopped || reading || doc.hidden) return;
+      reading = true;
+      var read = generation;
       try {
         var res = await fetch(REVISION_URL, { credentials: 'same-origin', cache: 'no-store' });
         if (stopped || read !== generation) return;
@@ -102,6 +105,7 @@
           known = next;
         }
       } catch (ignored) { /* 네트워크가 잠깐 끊겨도 다음 주기에 다시 본다 */ }
+      finally { reading = false; }
     }
     poll();
     var timer = setInterval(poll, POLL_MS);
