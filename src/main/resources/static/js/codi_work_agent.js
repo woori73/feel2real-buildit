@@ -429,7 +429,15 @@
       const actions = document.createElement('div');
       actions.className = 'codi-answer-actions';
       row.append(actions);
-      window.CodiCatalog?.recommend(row);
+      window.CodiCatalog?.recommend(row, group => {
+        // A late recommendation can increase the greeting height while the owner is reading a reply.
+        const turn = currentTurn;
+        const top = turn?.getBoundingClientRect().top;
+        const keepPosition = turn && top <= log.getBoundingClientRect().top + 2 &&
+          (row.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
+        row.append(group);
+        if (keepPosition) log.scrollTop += turn.getBoundingClientRect().top - top;
+      });
       for (const suggestion of greeting.suggestions) {
         const button = document.createElement('button');
         button.type = 'button';

@@ -111,7 +111,7 @@
     list.replaceChildren();
     nav.replaceChildren();
   });
-  window.CodiCatalog = {async recommend(row) {
+  window.CodiCatalog = {async recommend(row, insert) {
     const current = owner;
     try {
       const data = await load();
@@ -119,7 +119,7 @@
       const group = el('section','','codi-task-recommend');
       group.setAttribute('aria-label','추천하는 일');
       for (const card of ordered(data).slice(0,3)) group.append(cardNode(card,data,data.personal.includes(card.id)));
-      row.append(group);
+      insert(group);
     } catch { /* The greeting remains usable without recommendations. */ }
   }};
 })();
