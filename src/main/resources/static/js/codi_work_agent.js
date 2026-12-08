@@ -139,6 +139,7 @@
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
+    $('codiCapture').disabled = blocked;
     photoToggle.disabled = false;
     if (photoInput) photoInput.disabled = Boolean(pending);
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
