@@ -52,6 +52,8 @@ public class CodiAgentMcp {
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
     private String noticeTable;
+    private final CodiViewCards views = new CodiViewCards();
+    public synchronized List<CodiViewCards.View> views() { return views.list(); }
 
     public synchronized String noticeTable() { return noticeTable; }
 
@@ -197,7 +199,9 @@ public class CodiAgentMcp {
       long gradingId = args.path("gradingId").asLong(0);
       if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
         throw McpOAuth.error(409, "wait_for_grading_images");
+      turn.views.begin(name);
       Object result = gateway.execute(i, name, args);
+      turn.views.accept(name,result,json);
       if ("f2r_gov_support_list".equals(name) && result instanceof Map<?, ?> notices)
         turn.noticeTable = CodiPublicNoticeTable.render(json.valueToTree(notices));
       if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {

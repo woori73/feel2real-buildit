@@ -5721,7 +5721,11 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 ### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
 - 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
-- `f2r_attendance_check {studentId, date?, businessId?}` → 그날 유효한 출결 목록(`eventType, label, at, source`).
+- `f2r_attendance_check {date?, studentId?, classId?, businessId?}`는 Claude 앱·코디가 공통으로 쓰는 읽기 도구다. `coord:draft`, 기존 원장/관리자 권한 검사. 날짜 기본값은 한국의 오늘이다.
+  - 학생 한 명을 지정하면 기존 `{businessId,studentId,date,events:[{eventId,eventType,label,at,source}]}`를 그대로 반환한다.
+  - 학생 없이 날짜만 보내면 원장 본인 학원의 예정 명단과 그날의 유효 기록을 한 번에 읽는다. 개인이 지정한 요일 또는 배정된 반의 수업 요일이 기준이다. 일정이 없으면 그날 기록된 학생만 반환하며 `notice`는 「오늘 예정된 학생 정보 없음」이다.
+  - 반 없는 학원은 `{date,students:[{displayName,status,time?}],notice?}`. 반이 있으면 `{date,groups:[{className,present,absent,late,unrecorded,students}],notice?}`이며 개별 학생은 「반 없음」에 포함한다. 상태는 등원·결석·지각·미기록, 시각은 기록이 있을 때만 HH:mm이다. 등원 수에는 지각이 포함되며 결석은 명시된 결석 기록만 센다. 여러 반에 배정된 학생의 반별 수는 학원 고유 학생 수와 다를 수 있다.
+  - `classId`는 자기 학원의 한 반으로 좁힌다. 반이 없는 학원에는 「반이 없는 학원입니다」를 반환한다. 다른 학원의 반은 거부한다. 학생과 반을 동시에 지정할 수 없다. 학생 이름은 가리며 학부모·연락처 필드는 없다.
 - `f2r_attendance_mark {requestId, studentId, eventType?, classId?, occurredAt?, businessId?}` → `{jobId, status:"review_required", approvalUrl, expiresAt, summary(가린 이름)}`. **기록하지 않는다.** 같은 계정·같은 `requestId`(8~64자)는 같은 작업. 그날 같은 구분의 유효한 기록이 있으면 `{status:"ALREADY_RECORDED", eventId, message}`로 초안을 만들지 않는다. `eventType` 기본 `CHECK_IN`(CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE). 시각은 한국 시간, 없으면 요청 시각(분 단위). 승인 유효시간 30분. 확인 대기 중이면 응답에 `planHash`가 들어 있다(대화창 확인용, 실명·학교는 여전히 없음).
 - `f2r_confirm {jobId, planHash}` (쓰기 도구) → 사용자가 대화에서 분명히 동의한 뒤에만 부른다. 승인 화면 `approve`와 같은 검사(대기 중·30분·`planHash` 일치·실행 직전 중복 재확인·기록 후 재확인)를 거쳐 `completed`. 응답은 가린 이름만. 출결 메모 `AI 코디네이터 요청 · 대화 확인 <loginId>`. 이미 처리됨·시간 초과·`planHash` 불일치 = `{error}`.
 - **학생·반 말 명령 (2026-11-19 추가, 같은 초안 → `f2r_confirm` → `f2r_undo` 흐름)**
@@ -6217,3 +6221,19 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 |---|---|---|
 | GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
 | POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409 |
+
+
+### 코디 업무 대화 보기 카드
+
+대화 응답과 복원한 턴의 `views`는 서버가 그 턴의 실제 MCP 결과로 만든 보기 카드 배열이다. 같은 도구는 마지막 결과만 표시하고 변환할 수 없는 결과는 생략한다. 이전 대화는 빈 배열이다. 글 답 아래에 보기 카드를 표시하고 그다음에 `cards` 승인 카드를 표시한다.
+
+| type | 카드 데이터 예시 (가명) |
+|---|---|
+| ATTENDANCE_VIEW | `"attendance":{"date":"2026-12-08","students":[{"displayName":"가○","status":"미기록"}]}` 또는 위 도구의 반별 `groups`. 학생 개별 이력은 `rows:[{label:"등원 기록",value:1}]` |
+| TUITION_VIEW | `rows:[{label:"납부액",value:30000},{label:"미납액",value:0},{label:"미납 인원",value:0}]` |
+| GRADING_VIEW | `rows:[{label:"문법 오답",value:1},{label:"틀린 번호",detail:"2"}]` |
+| LEDGER_VIEW | `rows:[{label:"남은 돈",value:10000}],series:[{label:"2026-12",value:10000}]` |
+| SUPPORT_LIST | `rows:[{label:"예시 공고",detail:"2026-12-15 · 소상공인",url:null}]` |
+| LECTURE_STATUS | `rows:[{label:"현재 단계",detail:"제작 중"}]` |
+
+각 카드는 `{type,title,rows,series,actions:[{label,fill}]}`를 갖는다. 출결 전체 조회는 추가 필드 `attendance`를 사용한다. 버튼은 서버가 정한 다음 문장을 입력창에 채운다. 전송과 기록 승인은 사용자가 직접 한다.

@@ -318,6 +318,20 @@ public class CoordinatorService {
     return out;
   }
 
+  @Autowired private DailyAttendance dailyAttendance;
+  @Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter academyOwner;
+
+  @Transactional(readOnly = true)
+  public DailyAttendance.Sheet dailyAttendance(AuthenticatedPrincipal p, Long businessId, Long classId, String date) {
+    requireOperator(p);
+    if ("ADMIN".equals(p.role()) && p.codiAcademyId() == null)
+      p = p.forCodiAcademy(academyOwner.codiOwnerAcademyId(p));
+    long bid = allowedBusiness(p, businessId);
+    LocalDate day = date == null || date.isBlank() ? LocalDate.now(clock.withZone(
+        f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE)) : LocalDate.parse(date.strip());
+    return dailyAttendance.read(bid, day, classId);
+  }
+
   /** 그날 출결 기록(유효한 것만, 최신순). */
   @Transactional(readOnly = true)
   public Map<String, Object> checkAttendance(AuthenticatedPrincipal p, Long businessId, Long studentId, String date) {

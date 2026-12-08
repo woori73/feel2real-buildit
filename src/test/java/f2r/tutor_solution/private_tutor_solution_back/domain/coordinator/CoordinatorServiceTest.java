@@ -205,7 +205,8 @@ class CoordinatorServiceTest {
     assertThatThrownBy(() -> ownerService.checkAttendance(owner, 3L, 77L, null))
         .isInstanceOf(AccessDeniedException.class);
     verify(attendance, never()).studentHistory(3L, 77L);
-    ownerService.checkAttendance(owner, 3L, 11L, null);
+    assertThat(ownerService.checkAttendance(owner, 3L, 11L, "2026-12-08"))
+        .isEqualTo(Map.of("businessId",3L,"studentId",11L,"date","2026-12-08","events",List.of()));
     verify(attendance).studentHistory(3L, 11L);
   }
 
