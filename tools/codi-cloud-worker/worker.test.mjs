@@ -1,4 +1,4 @@
-import {once} from 'node:events';
+import {EventEmitter, once} from 'node:events';
 import {createServer} from 'node:http';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -6,7 +6,9 @@ import {join} from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workerApi} from './api.mjs';
-import {runOnce} from './worker.mjs';
+import {APPROVAL_MAX_MS, runOnce} from './worker.mjs';
+import {runWorker} from './run.mjs';
+import {permitsRequest, siteConfig} from './sites.mjs';
 
 const password = 'fake-vault-password-62';
 const cookie = 'fake-session-cookie-27';
@@ -28,7 +30,8 @@ const taxPage = '<div id="ready">신고서</div><span id="period">2026-H2</span>
 
 async function fixture(t, {
   approved = true, session, otp = false, blocked = false, task = 'CARD_SALES', unsafeTotal = false,
-  approvalStates = ['APPROVED'], statusPolls = ['APPROVED'],
+  approvalStates = ['APPROVED'], statusPolls = ['APPROVED'], lastApprovalStatus = 'APPROVED',
+  finishFailures = [], holdWork, approvalWaitMs,
 } = {}) {
   let isVaultApproved = false;
   const history = [];
@@ -66,7 +69,7 @@ async function fixture(t, {
       if (action === 'approvals/' + approvalId) {
         assert.equal(req.method, 'GET');
         assert.equal(url.searchParams.get('jobId'), id);
-        const status = statusPolls.shift() ?? 'APPROVED';
+        const status = statusPolls.shift() ?? lastApprovalStatus;
         isVaultApproved = status === 'APPROVED';
         return send({id: approvalId, status});
       }
@@ -86,11 +89,17 @@ async function fixture(t, {
       }
       assert.equal(action, 'finish');
       history.push(JSON.parse(payload));
-      res.statusCode = 204;
+      const failure = finishFailures.shift();
+      if (failure === 'NETWORK') return req.socket.destroy();
+      res.statusCode = failure || 204;
       return res.end();
     }
     history.push(req.method + ' ' + url.pathname);
     res.setHeader('content-type', 'text/html; charset=UTF-8');
+    if (holdWork && url.pathname === '/report') {
+      holdWork();
+      return;
+    }
     if (blocked && url.pathname === '/report') {
       res.statusCode = 429;
       return res.end('자동 접속 차단');
@@ -128,18 +137,16 @@ async function fixture(t, {
   });
   const url = loopback + ':' + server.address().port;
   const config = {origins: [url], loginUrl: url + '/login', workUrl: url + (task === 'HOMETAX_FILL' ? '/tax' : '/report'),
-    postUrls: [url + '/login'], ready: '#ready', logged: '#logged', user: '#user',
+    postRules: [{url: url + '/login'}], ready: '#ready', logged: '#logged', user: '#user',
     password: '#password', signIn: '#sign-in', from: '#from', through: '#through', query: '#query',
     total: '#total', count: '#count', resultReady: '#result', rows: '.row', issuer: '.issuer',
     amount: '.amount', cardNumber: '.number', filingPeriod: '#period', reviewBoundary: '#final-submit',
     fields: Object.fromEntries(Object.keys(form).map((key) => [key, '#' + key])),
   };
-  return {
-    history, logs, root,
-    run: () => runOnce({api: workerApi(url, token, {allowLoopback: true}), configs: {[task]: config}, tmpRoot: root,
-      executablePath: process.env.TEST_CHROMIUM_EXECUTABLE, testBrowser: true,
-      approvalPollMs: 2, log: (value) => logs.push(value)}),
-  };
+  const options = {api: workerApi(url, token, {allowLoopback: true}), configs: {[task]: config},
+    tmpRoot: root, executablePath: process.env.TEST_CHROMIUM_EXECUTABLE, testBrowser: true,
+    approvalWaitMs, approvalPollMs: 2, log: (value) => logs.push(value)};
+  return {history, logs, root, options, run: () => runOnce(options)};
 }
 
 test('given approval is absent, when the worker polls, then no browser or vault are used', async (t) => {
@@ -232,3 +239,132 @@ test('given the password approval is denied, then the stale session cannot fall 
   assert.equal(f.history.includes('finish'), true);
   assert.deepEqual(await readdir(f.root), []);
 });
+
+
+test('given a pending approval, when its wait budget expires, then the worker finishes without opening any vault value', async (t) => {
+  // given
+  const f = await fixture(t, {session: cookie, approvalStates: ['PENDING'], statusPolls: [], lastApprovalStatus: 'PENDING',
+    approvalWaitMs: 100});
+  assert.equal(APPROVAL_MAX_MS, 12 * 60_000);
+
+  // when
+  const outcome = await f.run();
+
+  // then
+  assert.equal(outcome, 'APPROVAL_WAIT');
+  assert.ok(f.history.some((action) => typeof action === 'string' && action.startsWith('approvals/')));
+  assert.equal(f.history.includes('sessions/open'), false);
+  assert.deepEqual(f.history.at(-1), {outcome: 'APPROVAL_WAIT'});
+});
+
+test('given a claimed job waiting on approval, when the process deadline arrives, then it sends FAILED before returning', async (t) => {
+  // given
+  const f = await fixture(t, {approvalStates: ['PENDING'], statusPolls: [], lastApprovalStatus: 'PENDING'});
+
+  // when
+  const outcome = await runWorker(f.options, {deadlineMs: 160, events: new EventEmitter()});
+
+  // then
+  assert.equal(outcome, 'FAILED');
+  assert.equal(f.history.includes('sessions/open'), false);
+  assert.deepEqual(f.history.slice(-2), ['finish', {outcome: 'FAILED'}]);
+  assert.deepEqual(await readdir(f.root), []);
+});
+
+test('given a browser is waiting on the site, when the process deadline fires, then the worker closes the browser before finish', async (t) => {
+  // given
+  let visited = false;
+  const f = await fixture(t, {session: cookie, holdWork: () => { visited = true; }});
+
+  // when
+  const outcome = await runWorker(f.options, {deadlineMs: 1500, events: new EventEmitter()});
+
+  // then
+  assert.equal(visited, true);
+  assert.equal(outcome, 'FAILED');
+  assert.deepEqual(f.history.slice(-2), ['finish', {outcome: 'FAILED'}]);
+  assert.deepEqual(await readdir(f.root), []);
+});
+
+for (const event of ['uncaughtException', 'SIGTERM']) {
+  test('given a browser is running, when the process receives ' + event + ', then it closes and sends FAILED', async (t) => {
+    // given
+    const events = new EventEmitter();
+    let browserRequestedWork;
+    const started = new Promise((resolve) => { browserRequestedWork = resolve; });
+    const f = await fixture(t, {session: cookie, holdWork: browserRequestedWork});
+
+    // when
+    const running = runWorker(f.options, {events});
+    await started;
+    events.emit(event);
+    const outcome = await running;
+
+    // then
+    assert.equal(outcome, 'FAILED');
+    assert.deepEqual(f.history.slice(-2), ['finish', {outcome: 'FAILED'}]);
+    assert.deepEqual(await readdir(f.root), []);
+  });
+}
+
+for (const initialFailure of [422, 'NETWORK']) {
+  test('given finish fails with ' + initialFailure + ', when notifying F2R, then it retries once with FAILED', async (t) => {
+    // given
+    const f = await fixture(t, {session: cookie, task: 'KB_USAGE', finishFailures: [initialFailure]});
+
+    // when
+    const outcome = await f.run();
+
+    // then
+    assert.equal(outcome, 'FAILED');
+    assert.deepEqual(f.history.slice(-4), ['finish', {outcome: 'DONE', total: 12_000, count: 2},
+      'finish', {outcome: 'FAILED'}]);
+  });
+}
+
+test('given both finish calls fail, when F2R cannot be reached, then there is no third attempt', async (t) => {
+  // given
+  const f = await fixture(t, {session: cookie, task: 'KB_USAGE', finishFailures: [409, 'NETWORK']});
+
+  // when
+  const operation = f.run();
+
+  // then
+  await assert.rejects(operation);
+  assert.equal(f.history.filter((entry) => entry === 'finish').length, 2);
+  assert.deepEqual(f.history.at(-1), {outcome: 'FAILED'});
+});
+
+for (const source of ['query', 'form']) {
+  test('given a multiplexed endpoint, when a POST is checked, then only its single allowed action passes (' + source + ')', () => {
+    // given
+    const endpoint = new URL('/wqAction.do', loopback);
+    const config = siteConfig('localhost', {
+      origins: [loopback], loginUrl: loopback, workUrl: loopback,
+      postRules: [{url: endpoint.href, actionIdSource: source, actionIds: ['fixtureReadOnly']}],
+    }, true);
+    const formType = 'application/x-www-form-urlencoded';
+    const isAllowed = (query, body, type = formType) =>
+      permitsRequest(config, new URL(endpoint.href + query), 'POST', body, type);
+
+    const approved = 'actionId=fixtureReadOnly';
+    const other = 'actionId=fixtureOther';
+
+    // when
+    const accepted = isAllowed(source === 'query' ? '?' + approved : '', source === 'form' ? approved : '');
+
+    // then
+    assert.equal(accepted, true);
+    assert.equal(isAllowed(source === 'query' ? '?' + other : '', source === 'form' ? other : ''), false);
+    assert.equal(isAllowed('', ''), false);
+    assert.equal(isAllowed('?' + approved, approved), false);
+    assert.equal(isAllowed('', approved, 'application/json'), false);
+    assert.equal(isAllowed('?' + approved, '{"nested":{"actionId":"fixtureOther"}}', 'application/json'), false);
+    assert.equal(isAllowed('?' + approved, 'fixture-content', 'text/plain'), false);
+    if (source === 'query') assert.equal(isAllowed('?' + approved, '{"page":1}', 'application/json'), true);
+    assert.equal(permitsRequest(config, endpoint, 'GET'), false);
+    assert.throws(() => siteConfig('localhost', {
+      origins: [loopback], loginUrl: loopback, workUrl: loopback, postRules: [{url: endpoint.href}],
+    }, true), /INVALID_POST_ACTION_SOURCE/);
+  });
+}

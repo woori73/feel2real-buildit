@@ -23,8 +23,57 @@ export function siteConfig(domain, config, allowLoopback) {
   };
   const login = configUrl(config.loginUrl);
   configUrl(config.workUrl);
-  const postUrls = new Set((config.postUrls || []).map((url) => configUrl(url).origin + configUrl(url).pathname));
-  return {...config, domain, origins, postUrls, loginOrigin: login.origin};
+  const postRules = new Map();
+  for (const rule of config.postRules || []) {
+    const endpoint = configUrl(rule.url);
+    if (endpoint.search || endpoint.hash || postRules.has(endpoint.href)) throw new Error('INVALID_POST_RULE');
+    const actionIds = rule.actionIds || [];
+    if (!Array.isArray(actionIds) || actionIds.some((id) => typeof id !== 'string' || !id.trim() || id.length > 150)) {
+      throw new Error('INVALID_POST_ACTION');
+    }
+    if ((actionIds.length > 0 && !['query', 'form'].includes(rule.actionIdSource)) ||
+        (actionIds.length === 0 && (rule.actionIdSource || multiplexed(endpoint)))) {
+      throw new Error('INVALID_POST_ACTION_SOURCE');
+    }
+    postRules.set(endpoint.href, {actionIds: new Set(actionIds), source: rule.actionIdSource});
+  }
+  return {...config, domain, origins, postRules, loginOrigin: login.origin};
+}
+
+function multiplexed(url) {
+  return /(?:^|\/)wqAction\.do(?:$|[;/])/i.test(decodeURIComponent(url.pathname));
+}
+
+export function permitsRequest(config, url, method, body, contentType = '') {
+  if (!config.origins.has(url.origin) || url.username || url.password) return false;
+  const post = method === 'POST';
+  if (!post && !['GET', 'HEAD'].includes(method)) return false;
+  const rule = config.postRules.get(url.origin + url.pathname);
+  if (!post && !multiplexed(url)) return true;
+  if (!rule) return false;
+
+  const query = url.searchParams.getAll('actionId');
+  const mediaType = contentType.split(';', 1)[0].trim().toLowerCase();
+  const isForm = mediaType === 'application/x-www-form-urlencoded';
+  if (body && rule.source && !isForm) {
+    if (mediaType !== 'application/json') return false;
+    try {
+      const nodes = [JSON.parse(body)];
+      while (nodes.length) {
+        const node = nodes.pop();
+        if (node && typeof node === 'object') {
+          if (Object.hasOwn(node, 'actionId')) return false;
+          for (const value of Object.values(node)) nodes.push(value);
+        }
+      }
+    } catch {
+      return false;
+    }
+  }
+  const form = isForm ? new URLSearchParams(body || '').getAll('actionId') : [];
+  if (!rule.source) return query.length + form.length === 0;
+  const selected = rule.source === 'query' ? query : form;
+  return query.length + form.length === 1 && selected.length === 1 && rule.actionIds.has(selected[0]);
 }
 
 export function scopedState(state, config) {

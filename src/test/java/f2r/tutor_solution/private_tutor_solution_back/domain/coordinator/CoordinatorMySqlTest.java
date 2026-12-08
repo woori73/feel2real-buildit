@@ -64,6 +64,40 @@ class CoordinatorMySqlTest {
 
   static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
 
+  @Test
+  void givenAnExpiredCloudLeaseAndANewApproval_whenSweepingThenClaiming_thenOnlyTheNewJobCanRun() {
+    // given
+    var now = java.time.LocalDateTime.of(2026, 12, 8, 15, 0);
+    Long business = businesses.findAllByActiveTrueOrderBySortOrderAsc().getFirst().getBusinessId();
+    long academy = 9_999_991L;
+    String plan = """
+        {"task":"CARD_SALES","academyId":9999991,"preferredWorker":"CLOUD_BROWSER"}
+        """;
+    var stale = new CoordJob(UUID.randomUUID().toString(), ADMIN.userId(), business, UUID.randomUUID().toString(),
+        CodiCloudJobs.KIND, CodiCloudJobs.SOURCE, "시험", plan, CoordinatorService.sha256(plan),
+        now.minusMinutes(22), now.plusMinutes(3));
+    stale.bindCloudWorker("a".repeat(64));
+    stale.moveTo(CoordJob.RUNNING, now.minusMinutes(21));
+    var next = new CoordJob(UUID.randomUUID().toString(), ADMIN.userId(), business, UUID.randomUUID().toString(),
+        CodiCloudJobs.KIND, CodiCloudJobs.SOURCE, "시험", plan, CoordinatorService.sha256(plan),
+        now, now.plusMinutes(25));
+    next.moveTo(CoordJob.APPROVED, now);
+    jobs.saveAllAndFlush(List.of(stale, next));
+
+    // when
+    int closed = jobs.failStaleCloudJobs(academy, now, now.minusMinutes(20));
+    entityManager.clear();
+    var claimed = jobs.nextCloudJob(academy, now).orElseThrow();
+    var closedJob = jobs.findById(stale.getJobId()).orElseThrow();
+
+    // then
+    assertThat(closed).isEqualTo(1);
+    assertThat(claimed.getJobId()).isEqualTo(next.getJobId());
+    assertThat(closedJob.getStatus()).isEqualTo(CoordJob.FAILED);
+    assertThat(closedJob.getCloudWorkerClaimHash()).isNull();
+    assertThat(closedJob.getResultJson()).contains("FAILED");
+  }
+
   private Long student(String name) {
     return students.save(EasyStudent.builder().name(name).grade((byte) 2).status(EasyStudentStatus.ENROLLED).build())
         .getStudentId();

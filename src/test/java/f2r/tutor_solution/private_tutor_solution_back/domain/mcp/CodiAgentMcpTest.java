@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiCloudJobs;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import java.time.*;
 import java.util.*;
@@ -17,6 +18,55 @@ class CodiAgentMcpTest {
   final JsonMapper json = JsonMapper.builder().build();
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(1L, "owner", "TUTOR");
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
+
+  @Test
+  void givenCloudRequest_whenModelCallsThenOwnerApproves_thenOnlyTheOwnerQueuesWork() throws Exception {
+    // given
+    var cloud = mock(CodiCloudJobs.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "cloudJobs", cloud);
+    when(cloud.available()).thenReturn(true);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")));
+    var args = json.createObjectNode().put("task", "CARD_SALES");
+
+    try (var turn = bridge.open(owner, 12L, "grant")) {
+      // when
+      var result = bridge.call(turn, CodiAgentMcp.CLOUD_TASK, args);
+
+      // then
+      assertThat(result).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+      assertThat(turn.decisions()).hasSize(1);
+      verify(cloud, never()).approve(any(), anyLong(), anyString(), any());
+      var decision = turn.decisions().getFirst();
+      bridge.approve(owner, 12L, "grant", decision);
+      verify(cloud).approve(eq(owner.forCodiAcademy(12L)), eq(12L), eq(decision.id()), eq(args));
+    }
+  }
+
+  @Test
+  void givenCloudStatus_whenModelReadsIt_thenOnlySafeSummaryFieldsReachTheModel() throws Exception {
+    // given
+    var cloud = mock(CodiCloudJobs.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "cloudJobs", cloud);
+    when(cloud.available()).thenReturn(true);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")));
+    var id = UUID.randomUUID().toString();
+    var result = json.createObjectNode().put("outcome", "DONE").put("total", 50).put("rows", "fixture-metadata");
+    when(cloud.status(owner.forCodiAcademy(12L), 12L, id))
+        .thenReturn(new CodiCloudJobs.OwnerStatus("completed", "집계", result));
+
+    try (var turn = bridge.open(owner, 12L, "grant")) {
+      // when
+      var summary = bridge.call(turn, "f2r_codi_cloud_browser_status", json.createObjectNode().put("jobId", id));
+
+      // then
+      var node = json.valueToTree(summary);
+      assertThat(node.path("total").asInt()).isEqualTo(50);
+      assertThat(node.has("rows")).isFalse();
+      verify(cloud, never()).approve(any(), anyLong(), anyString(), any());
+    }
+  }
 
   @Test
   void givenDemoOwner_whenModelRequestsDailyAbsences_thenOnlyTheOwnerButtonSaves() throws Exception {

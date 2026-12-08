@@ -15,10 +15,9 @@ Parameters:
   ExecutionRoleArn:
     Type: String
     Description: ECS execution role limited to image pull, worker token and log group
-  Subnets:
-    Type: List<AWS::EC2::Subnet::Id>
-  SecurityGroups:
-    Type: List<AWS::EC2::SecurityGroup::Id>
+  EgressStackName:
+    Type: String
+    Description: Deployed stack from fargate-egress.yml
   F2ROrigin:
     Type: String
   ScheduleState:
@@ -26,11 +25,34 @@ Parameters:
     Default: DISABLED
     AllowedValues: [DISABLED, ENABLED]
 Resources:
+  WorkerLogsKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Effect: Allow
+            Principal:
+              Service: !Sub 'logs.${AWS::Region}.${AWS::URLSuffix}'
+            Action: ['kms:Encrypt*', 'kms:Decrypt*', 'kms:ReEncrypt*', 'kms:GenerateDataKey*', 'kms:Describe*']
+            Resource: '*'
+            Condition:
+              ArnEquals:
+                kms:EncryptionContext:aws:logs:arn: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/ecs/${AWS::StackName}/codi-cloud'
   WorkerLogs:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/ecs/${AWS::StackName}/codi-cloud'
       RetentionInDays: 7
+      KmsKeyId: !GetAtt WorkerLogsKey.Arn
   Task:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -45,6 +67,7 @@ Resources:
         - Name: codi-worker
           Image: !Ref Image
           Essential: true
+          StopTimeout: 30
           User: pwuser
           ReadonlyRootFilesystem: true
           LinuxParameters:
@@ -124,5 +147,7 @@ Resources:
           NetworkConfiguration:
             AwsvpcConfiguration:
               AssignPublicIp: DISABLED
-              Subnets: !Ref Subnets
-              SecurityGroups: !Ref SecurityGroups
+              Subnets:
+                - Fn::ImportValue: !Sub '${EgressStackName}-WorkerSubnet'
+              SecurityGroups:
+                - Fn::ImportValue: !Sub '${EgressStackName}-WorkerSecurityGroup'

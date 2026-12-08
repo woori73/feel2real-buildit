@@ -17,7 +17,7 @@ public class CodiCloudSites {
   public String host(CodiCloudTask task) {
     String key = task.name().toLowerCase(Locale.ROOT).replace('_', '-');
     String host = environment.getProperty("codi.cloud-browser." + key + "-host", "").strip().toLowerCase(Locale.ROOT);
-    if (!CodiVaultSiteCode.fromHost(host).equals(task.siteCode()) || !host.matches("[a-z0-9.-]{1,100}")) {
+    if (!task.siteCode().equals(CodiVaultSiteCode.fromHost(host)) || !host.matches("[a-z0-9.-]{1,100}")) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "이 사이트의 클라우드 설정을 확인해 주세요.");
     }
     return host;

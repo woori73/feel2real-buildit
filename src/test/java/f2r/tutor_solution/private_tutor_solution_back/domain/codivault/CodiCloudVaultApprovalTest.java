@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,6 +71,40 @@ class CodiCloudVaultApprovalTest {
     var order = inOrder(jobs, memory);
     order.verify(jobs).finish(12L, device.getId(), JOB, "fixture-lease", result);
     order.verify(memory).finishWorkerJob(device, JOB);
+  }
+
+  @Test
+  void givenConfiguredCloudHost_whenResolvingIt_thenItMustMatchTheVaultSiteCode() {
+    // given
+    var environment = new MockEnvironment().withProperty("codi.cloud-browser.card-sales-host", "fixture");
+
+    try (var siteCodes = mockStatic(CodiVaultSiteCode.class)) {
+      siteCodes.when(() -> CodiVaultSiteCode.fromHost("fixture")).thenReturn(TASK.siteCode());
+      var configured = new CodiCloudSites(environment);
+
+      // when
+      var host = configured.host(TASK);
+
+      // then
+      assertThat(host).isEqualTo("fixture");
+      assertThatThrownBy(() -> configured.host(CodiCloudTask.HOMETAX_FILL)).isInstanceOf(ResponseStatusException.class);
+    }
+  }
+
+  @Test
+  void givenSensitiveSessionPayload_whenFormattedForDiagnostics_thenItsJsonShapeAndRedactionAreIndependent() {
+    // given
+    var mapper = JsonMapper.builder().build();
+    var session = mapper.readValue("{\"cookies\":[\"fake-test-cookie\"]}", CodiCloudWorkerController.SessionState.class);
+    var response = new CodiCloudWorkerController.SensitiveResponse(java.util.Map.of("state", session.value()));
+
+    // when
+    var responseJson = mapper.readTree(mapper.writeValueAsString(response));
+
+    // then
+    assertThat(responseJson.path("state").path("cookies").path(0).asText()).isEqualTo("fake-test-cookie");
+    assertThat(response.toString()).doesNotContain("fake-test-cookie");
+    assertThat(session.toString()).doesNotContain("fake-test-cookie");
   }
 
   private CodiVaultApproval approval(String job) {

@@ -72,6 +72,47 @@ class CodiVaultServiceTest {
         .thenAnswer(a -> deviceStore.stream().filter(d -> d.active() && d.getAcademyId().equals(a.getArgument(0))).toList());
   }
 
+  @Test
+  void givenOwnerIssuesCloudWorkerKey_whenResolvingIt_thenHashOnlyAndSeparateFromPcTokens() {
+    // given
+    var pc = service.issueDevice(OWNER, "시험 PC");
+
+    // when
+    var cloud = service.issueCloudDevice(OWNER, "시험 워커");
+
+    // then
+    assertThat(service.cloudDevice(cloud.token()).getAcademyId()).isEqualTo(OWNER.academyId());
+    assertThat(deviceStore.getLast().getTokenHash()).hasSize(64).isNotEqualTo(cloud.token());
+    assertThat(cloud.toString()).doesNotContain(cloud.token());
+    assertThatThrownBy(() -> service.device(cloud.token())).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.cloudDevice(pc.token())).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenOneApprovedPasswordForTheSite_whenCloudReadsIt_thenItGetsOnlyThatPassword() {
+    // given
+    service.updateSwitches(OWNER, true, null, null);
+    var item = service.savePassword(OWNER, "시험 계정", "fixture-user", "fake-cloud-pass", CodiVaultSiteCode.CARDSALES);
+    var issued = service.issueCloudDevice(OWNER, "시험 워커");
+    var device = service.cloudDevice(issued.token());
+    when(items.findByAcademyIdAndKindAndSiteCode(OWNER.academyId(), CodiVaultKind.PASSWORD, CodiVaultSiteCode.CARDSALES))
+        .thenReturn(List.copyOf(itemStore));
+    var approval = mock(CodiVaultApproval.class);
+    when(approvals.findByIdAndAcademyId("approval", OWNER.academyId())).thenReturn(Optional.of(approval));
+    when(approval.allows(org.mockito.ArgumentMatchers.eq(item.id()), org.mockito.ArgumentMatchers.eq(CodiVaultSiteCode.CARDSALES),
+        org.mockito.ArgumentMatchers.eq("CARD_SALES_VIEW"), any())).thenReturn(true);
+
+    // when
+    var value = service.cloudPassword(device, CodiVaultSiteCode.CARDSALES, "CARD_SALES_VIEW", "fixture-job", "approval");
+
+    // then
+    assertThat(value.path("password").asText()).isEqualTo("fake-cloud-pass");
+    assertThatThrownBy(() -> service.cloudPassword(device, CodiVaultSiteCode.HOMETAX, "HOMETAX_VIEW", "fixture-job", "approval"))
+        .isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> service.cloudPassword(device, CodiVaultSiteCode.CARDSALES, "CARD_SALES_VIEW", "fixture-job", null))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
   String token = "";
 
   @Test

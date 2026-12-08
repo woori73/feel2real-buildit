@@ -15,6 +15,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -89,8 +90,9 @@ public class CodiCloudJobs {
     LocalDateTime now = now();
     LocalDateTime stale = now.minusMinutes(LEASE_MINUTES);
     jobs.lockCloudAcademy(academy);
+    jobs.failStaleCloudJobs(academy, now, stale);
     if (jobs.cloudRunning(academy, stale) > 0) return null;
-    return jobs.nextCloudJob(academy, now, stale).map(job -> {
+    return jobs.nextCloudJob(academy, now).map(job -> {
       String lease = Base64.getUrlEncoder().withoutPadding().encodeToString(RANDOM.generateSeed(32));
       job.bindCloudWorker(leaseHash(device, lease));
       job.moveTo(CoordJob.RUNNING, now);
@@ -99,6 +101,15 @@ public class CodiCloudJobs {
       return new Claim(job.getJobId(), lease, KIND, task, sites.host(task),
           plan.path("from").asText(), plan.path("through").asText(), plan.get("form"));
     }).orElse(null);
+  }
+
+  @Scheduled(fixedDelayString = "${codi.cloud-browser.sweep-delay-ms:60000}",
+      initialDelayString = "${codi.cloud-browser.sweep-delay-ms:60000}")
+  @Transactional
+  public void failStaleCloudJobs() {
+    if (!enabled) return;
+    LocalDateTime now = now();
+    jobs.failStaleCloudJobs(null, now, now.minusMinutes(LEASE_MINUTES));
   }
 
   /** A job lock stays held until the caller's vault transaction completes. */
@@ -113,7 +124,9 @@ public class CodiCloudJobs {
     CodiCloudTask task = CodiCloudTask.parse(plan(job));
     JsonNode result = CodiCloudResult.parse(json, task, payload);
     job.bindCloudWorker(null);
-    job.complete(json.writeValueAsString(result), now());
+    LocalDateTime finished = now();
+    job.complete(json.writeValueAsString(result), finished);
+    if ("FAILED".equals(result.path("outcome").asText())) job.fail("클라우드 작업이 중단됐습니다.", finished);
   }
 
   @Transactional(readOnly = true)

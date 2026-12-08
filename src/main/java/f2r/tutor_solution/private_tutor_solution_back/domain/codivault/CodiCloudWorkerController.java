@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiCloudJobs;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiCloudTask;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,6 +27,17 @@ class CodiCloudWorkerController {
   private final CodiCloudSites sites;
 
   record ApprovalRequest(String jobId) {}
+
+  // Spring MVC may log the request and response objects at DEBUG or TRACE.
+  record SensitiveResponse(@JsonValue Map<String, ?> body) {
+    @Override public String toString() { return "[protected vault response]"; }
+  }
+
+  record SessionState(JsonNode value) {
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    SessionState {}
+    @Override public String toString() { return "[protected session state]"; }
+  }
 
   @ModelAttribute
   void disableCache(HttpServletResponse response) {
@@ -66,30 +79,30 @@ class CodiCloudWorkerController {
 
   @PostMapping("/jobs/{job}/sessions/open")
   @Transactional
-  public Map<String, Object> open(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+  public SensitiveResponse open(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
       @PathVariable String job, @RequestHeader(LEASE) String lease, @RequestHeader(APPROVAL) String approval) {
     var device = device(token);
     var task = approvedTask(device, job, lease, approval);
-    return memory.openWorkerSession(device, sites.host(task), task.purpose(), job, approval);
+    return new SensitiveResponse(memory.openWorkerSession(device, sites.host(task), task.purpose(), job, approval));
   }
 
   @PostMapping("/jobs/{job}/sessions")
   @Transactional
   public Map<String, Object> save(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
       @PathVariable String job, @RequestHeader(LEASE) String lease, @RequestHeader(APPROVAL) String approval,
-      @RequestBody JsonNode state) {
+      @RequestBody SessionState state) {
     var device = device(token);
     var task = approvedTask(device, job, lease, approval);
-    return memory.saveWorkerSession(device, sites.host(task), task.label(), state, job);
+    return memory.saveWorkerSession(device, sites.host(task), task.label(), state.value(), job);
   }
 
   @PostMapping("/jobs/{job}/secrets")
   @Transactional
-  public Map<String, JsonNode> password(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+  public SensitiveResponse password(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
       @PathVariable String job, @RequestHeader(LEASE) String lease, @RequestHeader(APPROVAL) String approval) {
     var device = device(token);
     var task = approvedTask(device, job, lease, approval);
-    return Map.of("secret", vault.cloudPassword(device, task.siteCode(), task.purpose(), job, approval));
+    return new SensitiveResponse(Map.of("secret", vault.cloudPassword(device, task.siteCode(), task.purpose(), job, approval)));
   }
 
   @PostMapping("/jobs/{job}/finish")

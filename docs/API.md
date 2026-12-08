@@ -6241,5 +6241,5 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 - 워커 경로의 공통 접두사는 `/api/codi-vault-worker/cloud`다. `POST /claim`은 대기열에서 승인된 작업을 임대하고, 작업이 없으면 204를 반환한다.
 - `POST /approvals {jobId}`와 `GET /approvals/{id}?jobId={jobId}`는 임대 토큰(`X-Codi-Job-Lease`)을 검증한다. 사이트와 목적은 승인된 작업에서 결정한다.
 - `POST /jobs/{id}/sessions/open`, `/secrets`, `/sessions`는 임대 토큰 외에 같은 작업의 APPROVED 승인(`X-Codi-Vault-Approval`)을 확인한다. `/secrets`에서 열 수 있는 항목은 해당 사이트 코드의 PASSWORD 한 건이다.
-- `POST /jobs/{id}/finish`는 작업 결과와 거절된 로그인 상태 정리를 한 트랜잭션에서 처리한다. 승인 거절·만료는 `APPROVAL_WAIT`로 기록한다.
+- `POST /jobs/{id}/finish`는 작업 결과와 거절된 로그인 상태 정리를 한 트랜잭션에서 처리한다. 승인 거절·만료는 `APPROVAL_WAIT`로 기록한다. 종료 통지 오류 시 워커가 FAILED로 한 번 재시도하며, 통지를 못 받은 임대는 서버에서 FAILED로 닫는다.
 - `GET /api/dashboard/codi-agent/cloud-work/{id}`는 작업을 승인한 원장에게 상태와 결과를 반환한다. 카드 사용 집계 CSV 경로는 뒤에 `/csv`를 붙인다.
