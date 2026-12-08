@@ -1,11 +1,13 @@
 :root {
   color-scheme: light;
   font-size: 100%;
-  --paper: #f8f9f5;
-  --ink: #25352d;
-  --muted: #55675b;
-  --line: #d6ded4;
-  --leaf: #315c48;
+  --paper: #f3eee6;
+  --ink: #2a2521;
+  --muted: #5e554c;
+  --line: #e4dccf;
+  --leaf: #207a58;
+  --card: #fbf9f5;
+  --mint: #cff1e4;
 }
 @supports (font: -apple-system-body) { :root { font: -apple-system-body; } }
 * { box-sizing: border-box; }
@@ -152,3 +154,42 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiAbsenceSchedule { white-space: pre-line; line-height: 1.5; }
 #codiWorkProgress { width: 100%; height: .35rem; accent-color: #287155; }
 #codiWorkProgress[hidden], #codiAbsenceSchedule[hidden] { display: none; }
+
+/* 새 코디 화면(2026-12): 따뜻한 중간톤, 얼굴 있는 비서, 말풍선 없는 답 + 카드. 배치만 바꾸고 동작은 그대로 둔다. */
+.codi-bar { padding-block: 6px 8px; }
+.codi-bar nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .3em; color: var(--ink); text-decoration: none;
+  text-decoration-line: underline; text-decoration-color: var(--line); text-underline-offset: 5px; text-decoration-thickness: 2px; }
+.codi-bar nav .codi-setup-badge { color: var(--leaf); font-weight: 600; }
+#codiAcademyName { color: var(--muted); font-weight: 600; }
+#codiChat.work-mode #codiPresence { gap: 12px; padding: 6px 0 12px; border-bottom-color: var(--line); }
+#codiChat.work-mode #codiAvatar { width: clamp(40px, 11vh, 72px); height: auto; aspect-ratio: 1; border-radius: 50%; background: var(--mint); overflow: hidden; }
+#codiAvatar .codi-pose-image img { transform: translateY(4%) scale(1.08); }
+#codiActivity { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--leaf); }
+#codiActivity span:first-child { background: #1fae88; }
+#codiAvatar[data-pose=work] + #codiActivity span:first-child, #codiAvatar[data-pose=input] + #codiActivity span:first-child { animation: codi-dot-pulse 1s ease-in-out infinite; }
+@keyframes codi-dot-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { #codiActivity span:first-child { animation: none !important; } }
+#codiWorkLog article { margin: 1.1rem 0; line-height: 1.65; }
+#codiWorkLog .codi-question { margin-left: auto; padding: .6em 1em; border-radius: 20px 20px 6px 20px; background: #e6ddcf; }
+.codi-work-card { padding: 14px 16px; border-radius: 18px; background: var(--card); }
+.codi-work-card button, #codiWorkStatus button { min-height: 44px; padding: 0 16px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; }
+.codi-work-card button[data-action=APPROVE] { border-color: var(--leaf); background: var(--leaf); color: white; font-weight: 600; }
+#codiWorkForm { padding: 6px; border-color: #ddd3c4; border-radius: 28px; box-shadow: 0 2px 12px rgba(60, 40, 20, .07); }
+#codiWorkForm:focus-within { border-color: var(--leaf); box-shadow: 0 0 0 1px var(--leaf); }
+.codi-mic { border-color: transparent; background: var(--paper); color: var(--ink); }
+.codi-mic[aria-pressed=true], #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { border-color: var(--leaf); background: var(--mint); }
+#codiWorkSend:disabled { background: #ebe4d8; color: #8a8076; }
+#codiWorkProgress { accent-color: #1fae88; }
+#codiGradingPhotos, .codi-photo-list li { border-color: var(--line); background: var(--card); }
+.codi-composer-notes a { color: var(--muted); }
+#codiCharacter img { border-radius: 50%; background: var(--mint); }
+/* 입력창 두 줄: 위 한 줄은 글 쓰는 칸 전체, 아래 줄에 사진·마이크·통화·보내기 버튼. 좁은 화면에서도 글 칸이 버튼에 밀리지 않는다. */
+#codiWorkForm { flex-wrap: wrap; align-items: center; row-gap: 2px; padding: 8px 8px 6px; border-radius: 24px; }
+#codiWorkCommand { flex: 1 0 100%; width: 100%; padding: 6px 10px 4px; }
+#codiWorkSend { margin-left: auto; }
+#codiWorkCommand:focus-visible { outline: none; } /* 바깥 입력창 테두리가 초점을 보여 준다 */
+/* 키보드가 올라와 화면 높이가 아주 낮을 때(폴드 커버 등)는 보내기 버튼이 가려지지 않게 한 줄로 되돌린다. */
+@media (max-height: 420px) {
+  #codiWorkForm { flex-wrap: nowrap; align-items: flex-end; padding: 5px; }
+  #codiWorkCommand { flex: 1; width: 0; }
+}
