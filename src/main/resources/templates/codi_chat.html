@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=reading-invite-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=workspace-3">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
@@ -19,25 +19,24 @@
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
-  <script defer src="/js/codi_catalog.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=explore-views-1"></script>
+  <script defer src="/js/codi_catalog.js?v=2"></script>
+  <script defer src="/js/codi_work_agent.js?v=explore-views-1-workspace-3"></script>
   <script defer src="/js/codi_voice_talk.js?v=views-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_drawer.js?v=3"></script>
-  <script defer src="/js/codi_invite.js?v=1"></script>
+  <script defer src="/js/codi_invite.js?v=2"></script>
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
-  <main id="codiChat" class="work-mode">
+  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
     <header class="codi-bar">
       <button type="button" id="codiMenuButton" class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
-      <h1><img src="/img/F2R_logo_pure.svg" alt="F2R 코디" width="36" height="36"></h1>
-      <span id="codiAcademyName"></span>
+      <h1><img src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36"><span>코디</span></h1>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
       <dialog id="codiDrawer" aria-label="코디 메뉴">
         <div class="codi-drawer-head">
@@ -46,14 +45,22 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
         </div>
+        <!-- 학원 이름은 위쪽 제목 대신 여기만. 대화 세션(academyName)으로 채우고, 업무 공간이 없으면 숨긴다. -->
+        <p id="codiWorkspace" class="codi-workspace" hidden>내 업무 공간: <span id="codiWorkspaceName"></span></p>
         <nav id="codiMenu" aria-label="학원 업무 메뉴">
-          <button type="button" id="codiExploreOpen" aria-haspopup="dialog">둘러보기</button>
-          <a class="codi-setup-badge" href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
-          <a href="/codi/inbox">받은 자료함</a>
-          <a href="/codi/inbox/connect">내 AI 연결하기</a>
+          <th:block th:unless="${personal}">
+          <!-- 둘러보기 카드는 학원 업무(catalog API가 requireAcademy) -->
+          <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only>둘러보기</button>
+          <a class="codi-setup-badge" data-academy-only href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
+          <a href="/codi/inbox" data-academy-only>받은 자료함</a>
+          <a href="/codi/inbox/connect" data-academy-only>내 AI 연결하기</a>
+          </th:block>
           <a href="/codi/memories">코디 기억 설정</a>
-          <a href="/codi/settings">코디 금고</a>
-          <a href="/codi/contacts">연락처 · 초대</a>
+          <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
+          <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
+          <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
+          <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
+          <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>
@@ -72,7 +79,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
         </div>
-        <p class="codi-invite-lead">아는 원장님께 내 링크를 직접 보내 주세요. 링크로 가입하면 아래 숫자가 올라가요.</p>
+        <p class="codi-invite-lead"><span data-academy-only th:unless="${personal}">아는 원장님께</span><span data-personal-only hidden th:if="${personal}">아는 분께</span> 내 링크를 직접 보내 주세요. 링크로 가입하면 아래 숫자가 올라가요.</p>
         <label class="codi-invite-link">내 초대 링크
           <input id="codiInviteLink" type="text" readonly value="" aria-describedby="codiInviteHelp">
         </label>
@@ -82,8 +89,8 @@
           <button type="button" id="codiInviteShare">휴대폰 공유</button>
         </div>
         <p id="codiInviteJoined" class="codi-invite-joined" role="status"></p>
-        <a id="codiInviteContacts" class="codi-invite-contacts" href="/codi/contacts">주소록에서 찾기</a>
-        <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 원장님이 고릅니다.</p>
+        <a id="codiInviteContacts" class="codi-invite-contacts" href="/codi/contacts" data-academy-only th:unless="${personal}">주소록에서 찾기</a>
+        <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 <span data-academy-only th:unless="${personal}">원장님이</span><span data-personal-only hidden th:if="${personal}">직접</span> 고릅니다.</p>
       </dialog>
     </header>
     <section hidden id="codiPresence" aria-label="코디 학원 업무">
@@ -97,7 +104,7 @@
       <span id="codiWorkRun"><span id="codiWorkRunText"></span><progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress></span>
     </section>
     <small id="codiMemory" hidden></small>
-    <section id="codiAgentConnect" aria-label="F2R 도구 연결" hidden>
+    <section id="codiAgentConnect" data-academy-only th:unless="${personal}" aria-label="F2R 도구 연결" hidden>
       <strong>F2R 도구 연결이 필요합니다</strong>
       <p>내 학원의 수업·학생·수강료·장부 자료를 Claude에서 조회하고 업무 초안을 만듭니다. 기록은 직접 승인합니다.</p>
       <details><summary>이용 범위</summary>목록·위키·학습·입시 자료 읽기, 장부 수집, 학원 관리, 코디 업무와 학부모 안내문 초안, 30일 연결 갱신. 계정에 허용된 범위만 연결됩니다.</details>

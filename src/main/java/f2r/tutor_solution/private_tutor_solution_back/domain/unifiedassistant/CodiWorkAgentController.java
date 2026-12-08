@@ -40,7 +40,7 @@ public class CodiWorkAgentController {
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    long academy = access.requireAcademy(principal);
+    long academy = workspace(principal);
     return pilot == null ? agent.sendInAcademy(principal, academy, body, null) : pilot.send(principal, academy, body, null);
   }
 
@@ -50,7 +50,7 @@ public class CodiWorkAgentController {
       @RequestPart("photos") List<MultipartFile> photos,
       HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    long academy = access.requireAcademy(principal);
+    long academy = workspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     var attachments = CodiGradingPhotos.read(images, photos);
     return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
@@ -60,7 +60,7 @@ public class CodiWorkAgentController {
   public void stream(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody CodiWorkAgent.Request body,
       HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
     requireOrigin(request, response);
-    stream(principal, access.requireAcademy(principal), body, null, response);
+    stream(principal, workspace(principal), body, null, response);
   }
 
   @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -68,7 +68,7 @@ public class CodiWorkAgentController {
       @RequestPart("photos") List<MultipartFile> photos, HttpServletRequest request, HttpServletResponse response)
       throws java.io.IOException {
     requireOrigin(request, response);
-    long academy = access.requireAcademy(principal);
+    long academy = workspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
   }
@@ -108,6 +108,13 @@ public class CodiWorkAgentController {
   @ResponseStatus(HttpStatus.FORBIDDEN)
   public Map<String, String> preparing() {
     return Map.of("code", "CODI_APP_NOT_READY", "message", CodiAppAccess.PREPARING);
+  }
+
+  /** 대화는 업무 공간이 없어도(개인 비서) 연다. 예전 엔진은 학원 전용이라 그때는 학원만. */
+  private long workspace(AuthenticatedPrincipal principal) {
+    long id = access.requireWorkspace(principal);
+    if (pilot == null && id == CodiAppAccess.PERSONAL) throw new CodiAppAccess.NotReady();
+    return id;
   }
 
   private void requireOrigin(HttpServletRequest request, HttpServletResponse response) {

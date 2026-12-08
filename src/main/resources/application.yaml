@@ -3,7 +3,12 @@ buildit:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
     grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
   codi-app:
+    # 관리자 강제 켜기(초대 가입이 아닌 학원도 연다) / 강제 끄기(초대 가입이어도 닫는다).
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
+    disabled-academy-ids: ${CODI_APP_DISABLED_ACADEMY_IDS:}
+    # 개인 비서(업무 공간 0) 전체 끄기 / 계정별 끄기(쉼표 id)
+    personal-enabled: ${CODI_APP_PERSONAL_ENABLED:true}
+    disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
 
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)

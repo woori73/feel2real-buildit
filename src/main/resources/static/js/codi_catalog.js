@@ -86,7 +86,8 @@
     const shown = ordered(data).filter(c => chip === '추천' || c.chip === chip);
     list.replaceChildren(...shown.map(c => cardNode(c,data,data.personal.includes(c.id))));
   }
-  document.getElementById('codiExploreOpen').addEventListener('click',async () => {
+  // 개인 비서 화면에는 둘러보기 버튼이 없다(학원 업무 카드).
+  document.getElementById('codiExploreOpen')?.addEventListener('click',async () => {
     document.getElementById('codiDrawer').close();
     chip = '추천';
     nav.replaceChildren();

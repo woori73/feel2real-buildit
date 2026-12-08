@@ -5950,9 +5950,16 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
-`GET /codi`는 현재 원장(TUTOR·ADMIN)의 기본 학원 ID가 `buildit.codi-app.academy-ids`(기본 빈 목록)에 있으면 업무 입력 화면, 그 밖의 로그인한 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다. 응답은 `Cache-Control: no-store`다.
+`GET /codi`는 로그인한 ADMIN·TUTOR의 **코디 업무 공간**을 정해 화면을 고른다(응답 `Cache-Control: no-store`). 원장 승인 없이 아무 학원이나 열리지 않게, 열리는 길은 「초대 가입」과 「관리자 켬」 둘뿐이다(2026-12-08).
+- **초대 가입**: 코디 사용자의 초대 링크(`/i/{code}`)로 새로 가입해 `codi_invite_joins`에 기록된 계정. 그 계정이 원장인 학원은 설정 추가·재시작 없이 열린다.
+- **관리자 켬**: `buildit.codi-app.academy-ids`(`CODI_APP_ACADEMY_IDS`, 기본 빈 목록)에 넣은 학원.
+- **관리자 끔**: `buildit.codi-app.disabled-academy-ids`(`CODI_APP_DISABLED_ACADEMY_IDS`)에 넣은 학원은 위 두 길보다 우선해 닫힌다(개인 비서로 바뀌지 않는다).
+- **개인 비서**: 원장 학원이 없는 초대 가입 계정은 업무 공간 `0`(개인 비서)으로 `codi_chat`을 연다. 대화·기억·음성 읽기(TTS)·친구 초대만 쓰고 학원 도구(세팅·받은 자료함·AI 연결·연락처·F2R 도구 연결·출결·채점·수납·학생부)는 화면과 API 모두 없다(학원 API는 403 「준비 중」). 친구 초대는 상단 「초대」 버튼과 메뉴 「친구 초대」로 연다(원장 결정 12-08). 개인 비서의 초대로 가입한 사람도 초대한 사람의 학원에 들어가지 않고 자기 업무 공간(원장 학원이 없으면 `0`)만 연다. 학생·학부모 계정은 이 단계에서 열지 않는다.
+- **개인 비서 끄기**: `buildit.codi-app.personal-enabled`(`CODI_APP_PERSONAL_ENABLED`, 기본 `true`)를 `false`로 두면 업무 공간 `0` 전체가 닫힌다(시작 화면, 코디 API 403 「준비 중」). 학원 업무 공간은 영향 없다. `buildit.codi-app.disabled-user-ids`(`CODI_APP_DISABLED_USER_IDS`, 쉼표로 구분한 계정 id)에 넣은 계정은 개인 비서·학원 모두 닫힌다.
+- 그 밖의 ADMIN·TUTOR에게는 기존 시작 화면을 반환한다.
+- 학원 이름은 위쪽 제목에 두지 않고 메뉴 맨 위 「내 업무 공간: ○○」에만 보인다(화면 공유·캡처 대비). 업무 공간이 없으면 이 줄은 숨긴다.
 
-`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 같은 원장·학원 목록을 매번 확인한다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 규칙으로 처리하지 않은 문장은 업무 모델에 전달하며, 업무 외 질문에는 모델이 도구 없이 짧게 거절한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거친다. 한 후보에 「맞다」라고 답하면 선택하고, 여러 후보이면 직접 고르도록 안내한다. 「아니」는 선택을 취소한다. 승인 대기 초안에 대한 「네」·「취소」는 해당 초안의 승인·취소 버튼과 같다. 앱은 후속 메시지의 `replyToCardId`에 화면의 대기 카드 ID(카드가 없으면 빈 문자열)를 보낸다. 짧은 답의 대상이 이미 달라졌으면 409를 반환한다. 규칙 출결의 후보 선택부터 초안 승인까지는 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
+`POST /api/dashboard/codi-agent/conversation`은 JSON과 사진 요청 모두 위 업무 공간 규칙을 매번 확인한다. 개인 비서(업무 공간 0)는 출결 규칙 처리·「F2R 도구 연결이 필요합니다」 안내 없이 Claude가 바로 답하고, 예전 엔진(`codi.engine`≠agent)에서는 403 「준비 중」이다. `/codi`와 이 업무 API는 대시보드와 동일한 AcademyCraft 기본 컨텍스트를 조회한다. 원장 소속의 `builditAcademyId`를 F2R의 허용 목록과 비교하고, 같은 학원에 연결된 사업체만 조회·처리한다. 학원 연결이 없거나 목록 밖이면 403과 「이 학원의 코디 업무는 준비 중입니다.」를 반환한다. 규칙으로 처리하지 않은 문장은 업무 모델에 전달하며, 업무 외 질문에는 모델이 도구 없이 짧게 거절한다. 이름과 출석·등원·왔어·결석·지각으로 구성된 출결 지시는 서버 규칙으로 학생을 찾아 승인용 카드를 만든다. 동명이인과 유사 이름은 후보 선택을 거친다. 한 후보에 「맞다」라고 답하면 선택하고, 여러 후보이면 직접 고르도록 안내한다. 「아니」는 선택을 취소한다. 승인 대기 초안에 대한 「네」·「취소」는 해당 초안의 승인·취소 버튼과 같다. 앱은 후속 메시지의 `replyToCardId`에 화면의 대기 카드 ID(카드가 없으면 빈 문자열)를 보낸다. 짧은 답의 대상이 이미 달라졌으면 409를 반환한다. 규칙 출결의 후보 선택부터 초안 승인까지는 모델을 호출하지 않는다. 설정된 동일 Origin이 필요하고 응답은 `Cache-Control: no-store`다. 자유대화 `/api/dashboard/assistant/v1/conversation`와 모델 이력·대화 토큰·도구가 분리된다. 규칙 출결의 학생 검색·초안 권한 거절은 카드 없는 대화 응답으로 안내한다. 사용할 사업체가 없으면 학원·사업체 연결 확인을, 그 밖의 권한 거절은 원장 계정과 사업체 권한 확인을 요청한다. 업무 API 진입 권한 거절은 403을 반환한다.
 
 코디 업무 대화(JSON·사진 첨부)와 `POST /api/dashboard/assistant/v1/conversation`의 업무·일반 대화는 입력에 휴대폰 번호(01X 뒤 7~8자리, 하이픈·공백·점 포함)가 있으면 HTTP 400을 반환한다. `message`는 「전화번호는 코디에 입력하지 않아요. 안내문은 초안을 만든 뒤 [카톡으로 보내기]로 학부모님께 직접 보내 주세요.」다. 서버는 해당 메시지를 모델 호출, 사용량 집계, 대화 이력 저장 전에 폐기한다. 금액·날짜·시각·학년·반·문제 번호는 평소처럼 입력할 수 있다.
 
@@ -5968,7 +5975,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 마지막 출석은 서버에서 유효한 등원 날짜와 요일을 계산해 「김○우 학생의 마지막 출석은 12월 4일(금요일)입니다.」처럼 답한다. 기록이 없으면 그 사실을 알려 준다. 조회 답변에는 승인 카드나 기록 변경 표시를 붙이지 않는다. 운영 방법·학부모 안내 문안 질문은 대화로 답하고, 저장·발송·출결 변경은 기존 승인 절차를 따른다.
 
 
-`GET /api/dashboard/codi-agent/session`은 로그인한 허용 학원 원장의 현재 업무 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
+`GET /api/dashboard/codi-agent/session`은 로그인한 코디 사용자의 현재 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이며 화면은 메뉴의 「내 업무 공간」에만 쓴다. `personal`이 `true`면 업무 공간 없는 개인 비서로 `academyName`은 `null`, `toolsConnected`는 `false`다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
@@ -6090,7 +6097,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
 `POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
 
-`GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine과 toolsConnected를 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
+`GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine, toolsConnected, personal을 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
 
 `CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.
 
@@ -6165,8 +6172,8 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 요청 | 동작 |
 |---|---|
-| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
-| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 허용 학원 원장(`CodiAppAccess.requireAcademy`). `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
+| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}.{서명}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 서명은 서버 비밀값(`app.jwt.secret`)으로 만든 HMAC-SHA256(base64url)이다. 가입 귀속 때 서명이 맞지 않는 쿠키(코드·시각을 바꾼 것, 서명 없는 예전 형식 포함)는 귀속하지 않고 쿠키만 지운다. 미래 시각도 받지 않는다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
+| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 코디 업무 공간이 있는 사용자(`CodiAppAccess.requireWorkspace` — 허용 학원 원장과 개인 비서(업무 공간 0) 모두, 원장 결정 12-08). 닫힌 계정은 403. `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
 
 - 가입 귀속: 초대 쿠키가 있는 채로 **로그인된 첫 요청**에서 `CodiInviteAttributionFilter`가 한 번 판단하고 쿠키를 지운다(구글·네이버·아이디 가입 등 어느 경로든 가입이 끝나 로그인되면 잡힌다). 링크를 누른 시각 이후(1분 여유)에 만든 계정만, 누른 지 30일 안에만 센다.
 - 세지 않는 경우: 자기 링크(같은 계정 또는 초대한 원장과 같은 휴대폰 번호), 이미 귀속된 계정, 같은 휴대폰 번호의 다른 계정이 이미 귀속된 경우(같은 사람 중복 가입), 링크를 누르기 전부터 있던 계정, 없는 코드.
