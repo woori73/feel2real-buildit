@@ -69,6 +69,20 @@ jobs:
           launcher_digest=$(sha256sum ops/codi-staging/start-codi.py | cut -d' ' -f1)
           launcher_object="s3://f2r-deploy-425805163960/codi-staging/pilot/$PILOT_SHA/$launcher_digest.py"
           aws s3 cp --only-show-errors ops/codi-staging/start-codi.py "$launcher_object"
+          preflight_obj=""
+          preflight_sha=""
+          if [ "${{ inputs.mode }}" = phone-rehearsal ]; then
+            python3 - "$jar" "$RUNNER_TEMP/migrations.zip" <<'PACKAGE'
+          import re,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED) as tiny:
+              for path in source.namelist():
+                  if path=='BOOT-INF/classes/config/application-codi-staging.yaml' or re.fullmatch(r'BOOT-INF/classes/db/(migration|codi-acceptance-seed)/V[0-9]+__[^/]+\.sql',path):
+                      tiny.writestr(path,source.read(path))
+          PACKAGE
+            preflight_sha=$(sha256sum "$RUNNER_TEMP/migrations.zip" | cut -d' ' -f1)
+            preflight_obj="${object%.jar}-$preflight_sha.migrations.zip"
+            aws s3 cp --only-show-errors "$RUNNER_TEMP/migrations.zip" "$preflight_obj"
+          fi
           cat > "$RUNNER_TEMP/deploy.sh" <<'DEPLOY'
           set -eu
           service=codi-staging.service
@@ -77,9 +91,20 @@ jobs:
           test -s "$parent/app.jar"
           test -s /etc/f2r-codi-staging/runtime.env
           test -s /run/credentials/codi-staging.service/codi-anthropic-key
+          PHONE_EARLY_HISTORY
           available=$(df -B1 --output=avail "$parent" | tail -1)
           current=$(stat -c %s "$parent/app.jar")
-          if [ "$available" -lt "$((current + 256*1024*1024))" ]; then
+          needed=$((current + 256*1024*1024))
+          if [ "$phone_mode" = 1 ]; then
+            needed=$((candidate_size + 256*1024*1024))
+            echo "phone_disk_mb=$((available/1048576)) required_mb=$((needed/1048576))"
+            python3 - <<'BACKUP_COUNTS'
+          from pathlib import Path
+          files=list(Path('/opt/f2r-codi-staging').glob('app.jar.before-agent.*'))
+          print('phone_backups='+str(len(files))+' unique_inodes='+str(len({p.stat().st_ino for p in files})))
+          BACKUP_COUNTS
+          fi
+          if [ "$available" -lt "$needed" ]; then
             echo "phone_preflight=insufficient_disk"; echo "staging JAR disk preflight: insufficient free space"
             exit 1
           fi
@@ -151,7 +176,15 @@ jobs:
           rollback=':'
           if os.environ['PILOT_SHA']=='6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa':
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
-              before = "python3 - \"$temp/app.jar\" <<'PHONE_HISTORY' 2>&1\n"+probe+"\nPHONE_HISTORY"
+              early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
+          trap 'rm -f "$meta"' EXIT
+          aws s3 cp --only-show-errors "$preflight_obj" "$meta"
+          echo "$preflight_sha  $meta" | sha256sum -c - >/dev/null
+          python3 - "$meta" <<'PHONE_HISTORY' 2>&1
+          """+probe+"\nPHONE_HISTORY\nrm -f \"$meta\""
+              script.write_text(script.read_text().replace("PHONE_EARLY_HISTORY",early))
+          else:
+              script.write_text(script.read_text().replace("PHONE_EARLY_HISTORY",":"))
           if os.environ['PILOT_SHA']=='712401f359c89635b1621b75ec88214549954cdf' and Path('room-ops').is_dir():
               root=Path('room-ops/ops/codi-staging')
               before = 'room_tmp=$(mktemp -d /run/codi-room-XXXXXXXX)\n' +                   """trap 'rm -rf "$temp" "$room_tmp"' EXIT
@@ -163,7 +196,7 @@ jobs:
               before+='if ! python3 "$room_tmp/room-flyway.py" prepare "$room_tmp" "$temp/app.jar"; then\n'+rollback+'\nexit 1\nfi'
           script.write_text(script.read_text().replace('ROOM_RECONCILE_BEFORE_INSTALL',before).replace('ROOM_RECONCILE_BEFORE_ROLLBACK',rollback))
           INJECT
-          jq -Rs --arg object "$object" --arg digest "$digest" --arg launcher "$launcher_object" --arg launcher_sha "$launcher_digest" '{commands:[("object="+($object|@sh)+"\ndigest="+($digest|@sh)+"\nlauncher_object="+($launcher|@sh)+"\nlauncher_digest="+($launcher_sha|@sh)+"\n"+.)]}' "$RUNNER_TEMP/deploy.sh" > "$RUNNER_TEMP/params.json"
+          jq -Rs --arg meta "$preflight_obj" --arg meta_sha "$preflight_sha" --arg candidate_size "$(stat -c %s "$jar")" --arg object "$object" --arg digest "$digest" --arg launcher "$launcher_object" --arg launcher_sha "$launcher_digest" '{commands:[("preflight_obj="+($meta|@sh)+"\npreflight_sha="+($meta_sha|@sh)+"\ncandidate_size="+($candidate_size|@sh)+"\nobject="+($object|@sh)+"\ndigest="+($digest|@sh)+"\nlauncher_object="+($launcher|@sh)+"\nlauncher_digest="+($launcher_sha|@sh)+"\n"+.)]}' "$RUNNER_TEMP/deploy.sh" > "$RUNNER_TEMP/params.json"
           id=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/params.json" --query Command.CommandId --output text)
           for attempt in $(seq 1 85); do
             status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query Status --output text 2>/dev/null || true)
@@ -173,7 +206,7 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "${{ inputs.mode }}" = phone-rehearsal ]; then
             out=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text)
-            observed=$(printf '%s\n' "$out" | grep -E '^(phone_history=V[0-9]+ pending=([0-9,]+|none)|phone_preflight=[A-Za-z0-9_]+)$' | tail -1 || true)
+            observed=$(printf '%s\n' "$out" | grep -E '^(phone_history=V[0-9]+ pending=([0-9,]+|none)|phone_preflight=[A-Za-z0-9_]+|phone_disk_mb=[0-9]+ required_mb=[0-9]+|phone_backups=[0-9]+ unique_inodes=[0-9]+)$' | paste -sd ';' - || true)
             echo "receipt=${observed:-phone_preflight=not_observed} $status" >> "$GITHUB_OUTPUT"
           fi
           if [ "$status" != Success ]; then
