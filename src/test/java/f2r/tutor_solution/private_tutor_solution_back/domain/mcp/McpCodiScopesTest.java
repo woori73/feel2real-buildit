@@ -2,7 +2,13 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import org.junit.jupiter.api.Test;
 
 class McpCodiScopesTest {
@@ -25,5 +31,42 @@ class McpCodiScopesTest {
     var preset = McpOAuthController.CODI_PRESET;
     // then
     assertThat(preset).doesNotContainAnyElementsOf(excluded).contains("offline_access");
+  }
+  @Test
+  void givenOwnerConsent_whenPostedTwice_thenUseSameOwnerGrantWithoutSecondAuthorization() {
+    var access=mock(CodiAppAccess.class);
+    var oauth=mock(McpOAuth.class);
+    var db=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    var controller=new CodiAgentConsent(access,oauth,db);
+    var owner=new AuthenticatedPrincipal(7L,"pilot","TUTOR");
+    when(access.requireAcademy(owner)).thenReturn(11L);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(oauth.resource()).thenReturn("https://example.invalid/mcp");
+    when(oauth.scopes(owner)).thenReturn(List.of("coord:draft","originals:read"));
+    when(db.queryForObject(anyString(),eq(String.class),eq(7L),eq(11L))).thenReturn(null,"grant");
+    when(oauth.pending(eq(owner),anyMap())).thenReturn("nonce");
+    when(oauth.authorize(owner,"nonce",Set.of("coord:draft"),true)).thenReturn("https://example.invalid/codi/agent/authorized?code=short");
+    when(oauth.token(anyMap())).thenReturn(Map.of("access_token","synthetic"));
+    var identity=new McpOAuth.Identity("grant",owner,Set.of("coord:draft"));
+    when(oauth.authenticate("Bearer synthetic")).thenReturn(identity);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    for (int i=0;i<2;i++) assertThat(controller.consent(owner,new CodiAgentConsent.Consent(true),oauth.base()))
+        .containsEntry("connected",true);
+    verify(oauth).authorize(owner,"nonce",Set.of("coord:draft"),true);
+  }
+
+  @Test
+  void givenCrossOriginOrDeclinedConsent_whenPosted_thenNoGrantIsIssued() {
+    var access=mock(CodiAppAccess.class);
+    var oauth=mock(McpOAuth.class);
+    var db=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    var controller=new CodiAgentConsent(access,oauth,db);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    var owner=new AuthenticatedPrincipal(7L,"pilot","TUTOR");
+    assertThatThrownBy(()->controller.consent(owner,new CodiAgentConsent.Consent(true),"https://other.invalid"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    assertThatThrownBy(()->controller.consent(owner,new CodiAgentConsent.Consent(false),oauth.base()))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    verifyNoInteractions(db);
   }
 }

@@ -137,7 +137,7 @@ class CodiAgentConversation {
     var room = room(p, academy, false);
     if (room == null || room.grant() == null) return false;
     try (var turn = mcp.open(p, academy, room.grant())) {
-      return true;
+      return turn.hasCoordinatorAccess();
     } catch (ResponseStatusException e) {
       if (e.getStatusCode().value() == 401) return false;
       throw e;
@@ -235,7 +235,7 @@ class CodiAgentConversation {
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
-      if (reply == null && active == null && requiresAcademyData(question))
+      if (reply == null && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {

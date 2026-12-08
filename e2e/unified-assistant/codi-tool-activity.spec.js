@@ -62,3 +62,31 @@ test('given 미연결 원장 when 첫 동의 then 화면 이동 없이 연결하
   await expect(page.locator('#codiAgentConnect')).toBeHidden();
   expect(calls).toBe(1);
 });
+
+test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then 수강료·수업·출결 카드 복원', async ({page},info)=>{
+  const question='오늘 우리 학원 할 일 정리해 줘';
+  const tools=['수강료 현황 확인','반과 수업 확인','출결 이력 확인'].map((label,i)=>({
+    index:i+1,label,status:'done',summary:['해당 항목이 없습니다.','결과 2건을 확인했습니다.','결과 1건을 확인했습니다.'][i]
+  }));
+  await open(page,{width:390,height:844,agentEngine:true,toolsConnected:true,role:'ADMIN'});
+  await page.route('**/api/dashboard/codi-agent/session',route=>route.fulfill({json:{
+    academyName:'가람 시연 학원',agentEngine:true,toolsConnected:true,
+    conversations:[{conversationId:'demo-room',turns:[{question,
+      reply:'이번 달 청구는 0건입니다.\n오늘 수업은 두 반입니다.\n장기 미등원 학생 1명의 출결을 확인해 주세요.',model:'시연 모델',tools,cards:[]}]}]
+  }}));
+  await page.reload();
+  const card=page.locator('.codi-tool-trace');
+  await expect(card.locator('summary')).toHaveText('F2R 도구 3개 사용');
+  await expect(card.locator('li').first()).toBeHidden();
+  await expect(page.locator('.codi-model-info')).toBeHidden();
+  for (const state of ['folded','expanded']) {
+    if (state==='expanded') await card.locator('summary').click();
+    const path=info.outputPath('daily-'+state+'.png');
+    await page.screenshot({path});
+    await info.attach(state,{path,contentType:'image/png'});
+  }
+  await expect(card.locator('li')).toHaveCount(3);
+  await page.locator('#codiMenuButton').click();
+  await page.getByLabel('답변 진단 정보').check();
+  await expect(page.locator('.codi-model-info')).toContainText('시연 모델');
+});
