@@ -90,11 +90,15 @@ class CodiAgentAttendanceMySqlTest {
     assertThat(card.type()).isEqualTo("HOMEPAGE_PUBLISH");
     assertThat(card.summary()).contains("학원 소개").doesNotContain("confirm_token");
     assertThat(live.get()).isNotEqualTo(finalText);
-    var approval = new CodiWorkAgent.Request(UUID.randomUUID(),answer.conversationId(),null,
-        new CodiWorkAgent.Action("APPROVE",card.id(),null));
-    assertThat(pilot.send(owner,academy,approval,null).message()).contains("게시했습니다");
+    var capture = new ProcessBuilder("node","e2e/unified-assistant/codi-homepage-live.cjs");
+    capture.environment().put("CODI_TEST_SESSION",tokens.issue(owner.userId(),login,owner.role(),owner.credentialStamp()));
+    capture.environment().put("CODI_TEST_SETUP",owner.userId()+"-"+academy);
+    var process = capture.redirectErrorStream(true).start();
+    if (!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+    assertThat(process.exitValue()).as(new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
     assertThat(live.get()).isEqualTo(finalText);
-    assertThat(pilot.send(owner,academy,approval,null).cards()).isEmpty();
+    assertThat(pilot.resume(owner,academy).stream().flatMap(c -> c.turns().stream()).flatMap(t -> t.cards().stream()))
+        .isEmpty();
   }
 
   @Test
