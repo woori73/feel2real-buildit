@@ -58,6 +58,45 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenConnectorMemoryDraft_whenOwnerApproves_thenOriginalGrantIsRequiredAndOnlyOneMemoryIsSaved() {
+    String login = "parity" + UUID.randomUUID().toString().substring(0, 8);
+    var user = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,
+        login + "@example.test", null, "가명 학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(), login, "TUTOR", stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access, "academyIds", Set.of(academy));
+    String grant = UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_clients(id,name,redirect_uris) VALUES(?,?,?)",
+        grant, "가명 커넥터", "https://example.test/callback");
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) "
+        + "VALUES(?,?,?,?,'TUTOR','coord:draft',NOW()+INTERVAL 1 DAY)", grant, owner.userId(), grant, owner.credentialStamp());
+    var args = json.createObjectNode().put("category", "OWNER").put("subject", "수업 준비").put("note", "오전에 점검");
+    var memoryId = UUID.randomUUID().toString();
+    var decision = new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Decision(
+        memoryId, grant, CodiMemories.TOOL, memories.prepare(owner, args), "가명 원장 기억 초안");
+    pilot.store(owner, academy, List.of(decision));
+    var room = pilot.resume(owner, academy).getFirst();
+    assertThat(room.turns().getFirst().cards()).extracting(CodiWorkAgent.Card::id).containsExactly(memoryId);
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).isEmpty();
+    var approve = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
+        new CodiWorkAgent.Action("APPROVE", memoryId, null));
+    pilot.send(owner, academy, approve, null);
+    pilot.send(owner, academy, approve, null);
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
+
+    String second = UUID.randomUUID().toString();
+    pilot.store(owner, academy, List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Decision(
+        second, grant, CodiMemories.TOOL, decision.arguments(), "두 번째 초안")));
+    db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=?", grant);
+    var revoked = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
+        new CodiWorkAgent.Action("APPROVE", second, null));
+    assertThatThrownBy(() -> pilot.send(owner, academy, revoked, null)).hasMessageContaining("401");
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenNineOwnersAndRepeatedClicks_whenAnotherOwnerUsesTheTool_thenShowTenDistinctOwners() {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
     for (int i=0; i<10; i++) {

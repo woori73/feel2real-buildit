@@ -26,6 +26,7 @@ class CodiAppPageController {
     Long workspace = access.workspace(principal);
     if (workspace == null) return "codi_start";
     model.addAttribute("kakaoKey", kakaoKey.strip());
+    model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
     if (workspace == CodiAppAccess.PERSONAL) {
       // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
       model.addAttribute("personal", true);

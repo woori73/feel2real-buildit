@@ -36,7 +36,7 @@ public class CodiVaultSetting {
       case CARD -> cardEnabled;
       case CERTIFICATE -> certificateEnabled;
       // 내 정보는 원장이 직접 적은 값이고, 로그인 유지는 사이트별 켜기/끄기(codi_vault_sites)를 따른다.
-      case PROFILE, SESSION -> true;
+      case PROFILE, SESSION, LG_PAT -> true;
     };
   }
 

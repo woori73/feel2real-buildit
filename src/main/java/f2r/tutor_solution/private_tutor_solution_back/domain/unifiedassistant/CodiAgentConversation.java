@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import static f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgent.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -22,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
-class CodiAgentConversation {
+class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
@@ -45,6 +46,15 @@ class CodiAgentConversation {
   private record Room(UUID id, String grant, UUID conversation, long firstTurn) {}
   // The authenticated room retains its OAuth grant. An empty question is reserved for a
   // staging conversation boundary; normal text and attachment-only requests always save a question.
+  private static final String CONNECTOR_DRAFT = "MCP_OWNER_DRAFT";
+
+  @Override
+  public void store(AuthenticatedPrincipal owner, long academy, List<CodiAgentMcp.Decision> drafts) {
+    if (drafts.size() != 1) throw invalid();
+    tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(),
+        "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.", CONNECTOR_DRAFT, drafts));
+  }
+
   private static final String BOUNDARY = "ACCEPTANCE_START";
 
   private record Turn(
@@ -240,6 +250,7 @@ class CodiAgentConversation {
     if (room.grant() != null) {
       try {
         turn = mcp.open(p, academy, room.grant());
+        if (turn != null) turn.bindOwnerRequest(question);
       } catch (ResponseStatusException e) {
         if (e.getStatusCode().value() != 401) throw e;
       }
@@ -252,6 +263,12 @@ class CodiAgentConversation {
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null && academy != CodiAppAccess.PERSONAL
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
+      if (reply == null && photos == null && LgThinQ.isRobotOrder(question)) {
+        if (!LgThinQ.pilotAcademy(academy))
+          reply = new CodiMessages.Reply("이 학원에서는 LG 기기 제어를 사용할 수 없어요.", null);
+        else if (active == null || !active.hasDeviceControl())
+          reply = new CodiMessages.Reply("청소기를 움직이려면 기기 제어에 동의해 주세요. [연결](/codi#lg-thinq)", null);
+      }
       if (reply == null && academy != CodiAppAccess.PERSONAL && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
@@ -376,7 +393,7 @@ class CodiAgentConversation {
               var receipt = localAttendance
                   ? ownerAttendance.confirm(p.forCodiAcademy(academy),
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
-                  : mcp.approve(p, academy, room.grant(), d);
+                  : mcp.approve(p, academy, CONNECTOR_DRAFT.equals(t.model()) ? d.grant() : room.grant(), d);
               var response = json.valueToTree(receipt);
               if (response.hasNonNull("jobId")
                   && response.hasNonNull("planHash")

@@ -218,4 +218,28 @@ class CodiVaultServiceTest {
     token = issued.token();
     assertThat(service.workerItems(token)).isEmpty();
   }
+  @Test
+  void givenLgKey_whenRotated_thenOnlyLastFourAreVisibleAndNoWorkerCanReadIt() {
+    var owner = new Owner(12L, 70L);
+    String first = "fixture-one-ABCD", next = "fixture-two-1234";
+    when(items.findFirstByAcademyIdAndKindAndSite(12L, CodiVaultKind.LG_PAT, "LG_THINQ"))
+        .thenAnswer(inv -> itemStore.stream().findFirst());
+    service.saveLgKey(owner, first);
+    var item = itemStore.getFirst();
+    String firstCipher = item.getCipherText();
+    service.saveLgKey(owner, next);
+    assertThat(item.getCipherText()).isNotEqualTo(firstCipher).doesNotContain(first, next);
+    assertThat(item.getHint()).isEqualTo("저장됨 · •••• 1234");
+    assertThat(service.overview(owner).toString()).doesNotContain(next, first, "ABCD");
+    assertThat(service.openLgKey(owner)).isEqualTo(next.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(service.codiFacts(12L)).isEmpty();
+    assertThatThrownBy(() -> service.openLgKey(OTHER)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.saveLgKey(OTHER, next)).isInstanceOf(AccessDeniedException.class);
+    String token = service.issueDevice(owner, "가명 PC").token();
+    assertThat(service.workerItems(token)).isEmpty();
+    assertThatThrownBy(() -> service.workerSecret(token, item.getId(), "HOMETAX_FILL", "job-1"))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(new CodiVaultController.LgKeyInput(next).toString()).doesNotContain(next);
+  }
+
 }

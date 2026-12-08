@@ -1,0 +1,47 @@
+(() => {
+  const byId = id => document.getElementById(id);
+  const dialog = byId('codiLgConnect');
+  if (!dialog) return;
+  const grant = byId('codiLgGrant');
+  const status = byId('codiLgStatus');
+  const save = byId('codiLgSave');
+  function open() {
+    if (dialog.open) return;
+    status.textContent = '';
+    grant.checked = false;
+    dialog.showModal();
+  }
+  window.codiLgConnect = message => {
+    if (!/^(?:코디야[, ]*)?(?:LG|엘지)\s*(?:로봇)?청소기\s*연결(?:해\s*(?:줘|주세요))?[.! ]*$/i.test(message.trim())) return false;
+    open();
+    return true;
+  };
+  function fromLink() { if (location.hash === '#lg-thinq') open(); }
+  window.addEventListener('hashchange', fromLink);
+  document.addEventListener('click', event => {
+    if (event.target.closest('a[href="#lg-thinq"]')) open();
+  });
+  fromLink();
+  byId('codiLgClose').onclick = () => dialog.close();
+  async function post(url, body) {
+    const res = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (!res.ok) throw Error();
+    return res.json();
+  }
+  save.onclick = async () => {
+    if (!grant.checked) {
+      status.textContent = '기기 제어에 동의해 주세요.';
+      return;
+    }
+    save.disabled = true;
+    try {
+      await post('/codi/agent/connect', {accepted:true, deviceControl:true});
+      status.textContent = '기기 제어를 켰어요. 청소 시작이라고 말해 주세요.';
+    } catch (_) {
+      status.textContent = '연결을 확인하지 못했어요. 다시 시도해 주세요.';
+    } finally {
+      save.disabled = false;
+    }
+  };
+})();

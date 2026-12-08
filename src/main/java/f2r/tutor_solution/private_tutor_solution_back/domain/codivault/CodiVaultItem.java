@@ -66,6 +66,12 @@ public class CodiVaultItem {
     this.createdAt = now;
   }
 
+  static CodiVaultItem lgKey(long academy, long owner, String hint, LocalDateTime now) {
+    var item = new CodiVaultItem(academy, CodiVaultKind.LG_PAT, "LG 열쇠", hint, null, owner, now);
+    item.site = "LG_THINQ";
+    return item;
+  }
+
   static CodiVaultItem profile(long academyId, CodiVaultProfileField field, String label, String hint, long userId,
       LocalDateTime now) {
     CodiVaultItem item = new CodiVaultItem(academyId, CodiVaultKind.PROFILE, label, hint, null, userId, now);
