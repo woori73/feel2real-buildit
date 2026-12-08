@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal]
+        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups]
 permissions:
   contents: read
   id-token: write
@@ -231,7 +231,7 @@ jobs:
     steps:
       - run: test "${{ needs.deploy.result }}" = success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -349,6 +349,17 @@ jobs:
           fi
           if [ "$MODE" = share-backups ]; then
             jq -Rs '{commands:[("ionice -c3 nice -n 19 python3 - <<\"SHARE_BACKUPS\"\n" + . + "\nSHARE_BACKUPS")]}' ops/codi-staging/share-identical-backups.py > "$RUNNER_TEMP/acceptance.json"
+          fi
+          if [ "$MODE" = phone-backups ]; then
+            python3 - <<'ARCHIVE_SSM' > "$RUNNER_TEMP/acceptance.json"
+          import json, re
+          from pathlib import Path
+          src=Path('ops/codi-staging/archive-phone-backups.py').read_text()
+          workflow=Path('.github/workflows/staging-ec2.yml').read_text()
+          destination=re.search(r'object="(s3://[^"]+/codi-staging/pilot/)',workflow)[1]
+          commits=sorted(set(re.findall(r'\b[0-9a-f]{40}\b',workflow)))
+          print(json.dumps({'commands':['set -eu\numask 077\npython3 - '+destination+' '+' '.join(commits)+" <<'ARCHIVE_BACKUP'\n"+src+"\nARCHIVE_BACKUP"]}))
+          ARCHIVE_SSM
           fi
           if [ "$MODE" = disk-check ]; then
             jq -n '{commands:["df -BM /opt/f2r-codi-staging; du -m /opt/f2r-codi-staging/app.jar; ls /opt/f2r-codi-staging/app.jar.before-agent.* | wc -l;  systemctl is-active codi-staging.service; curl -fsS --max-time 5 127.0.0.1:8083/actuator/health | grep -o UP | head -1"]}' > "$RUNNER_TEMP/acceptance.json"
