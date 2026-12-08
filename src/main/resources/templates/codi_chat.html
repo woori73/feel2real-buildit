@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/codi_chat.css?v=reading-invite-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
+  <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
   <script defer src="/js/codi_chat.js?v=reading-turn-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
@@ -22,6 +23,8 @@
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_drawer.js?v=3"></script>
   <script defer src="/js/codi_invite.js?v=1"></script>
+  <script defer src="/js/codi_vault_offer.js?v=2"></script>
+  <script defer src="/js/codi_vault_approval.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode">
@@ -44,6 +47,7 @@
           <a href="/codi/inbox">받은 자료함</a>
           <a href="/codi/inbox/connect">내 AI 연결하기</a>
           <a href="/codi/memories">코디 기억 설정</a>
+          <a href="/codi/settings">코디 금고</a>
           <a href="/codi/contacts">연락처 · 초대</a>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
