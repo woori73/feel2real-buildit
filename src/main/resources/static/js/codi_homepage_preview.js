@@ -13,7 +13,7 @@
 
   /** 새 revision이 미리보기를 새로고침해야 하는가(처음 본 값은 기준으로만 쓴다). 테스트 대상. */
   function shouldRefresh(known, next) {
-    return known !== undefined && known !== null && next !== undefined && next !== null && next !== known;
+    return known !== undefined && Number.isSafeInteger(next) && next !== known;
   }
 
   function el(tag, attrs, text) {
@@ -26,6 +26,7 @@
   function mount(doc) {
     var known;
     var stopped = false;
+    var generation = 0;
     var panel = el('aside', { id: 'codiHpPreview', 'aria-label': '홈페이지 미리보기', hidden: '' });
     var head = el('div', { class: 'codi-hp-head' });
     var title = el('strong', {}, '홈페이지');
@@ -72,14 +73,27 @@
     close.addEventListener('click', hide);
     reload.addEventListener('click', load);
 
+    function edited(event) {
+      if (stopped || !Number.isSafeInteger(event.detail)) return;
+      generation++;
+      known = event.detail;
+      toggle.hidden = false;
+      show(true);
+    }
+    global.addEventListener('codi-homepage-edited', edited);
+
     async function poll() {
       if (stopped || doc.hidden) return;
+      var read = ++generation;
       try {
         var res = await fetch(REVISION_URL, { credentials: 'same-origin', cache: 'no-store' });
+        if (stopped || read !== generation) return;
         if (res.status === 401 || res.status === 403 || res.status === 404) { stopped = true; return; }
         if (!res.ok) return;
         var next = (await res.json()).revision;
-        if (next === null || next === undefined) return;
+        if (stopped || read !== generation) return;
+        if (next === null) { known = null; return; }
+        if (!Number.isSafeInteger(next)) return;
         toggle.hidden = false;
         if (shouldRefresh(known, next)) {
           known = next;
@@ -92,7 +106,7 @@
     poll();
     var timer = setInterval(poll, POLL_MS);
     doc.addEventListener('visibilitychange', poll);
-    return { show: show, hide: hide, poll: poll, stop: function () { stopped = true; clearInterval(timer); } };
+    return { show: show, hide: hide, poll: poll, stop: function () { stopped = true; clearInterval(timer); doc.removeEventListener('visibilitychange', poll); global.removeEventListener('codi-homepage-edited', edited); } };
   }
 
   global.CodiHomepagePreview = { shouldRefresh: shouldRefresh, mount: mount };
