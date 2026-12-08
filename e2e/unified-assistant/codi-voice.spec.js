@@ -141,7 +141,7 @@ for (const width of [360, 390]) {
       const input = page.locator('#codiWorkCommand');
       const originalHeight = (await input.boundingBox()).height;
       const first = '내용은 맞는데';
-      const second = '아직 기록하지 말고 수업 일정을 먼저 확인해 주세요. '.repeat(3).trim();
+      const second = '아직 기록하지 말고 수업 일정을 먼저 확인해 주세요. '.repeat(7).trim();
       // when
       await dictate(page, first);
       await expect.poll(() => page.evaluate(() => window.voiceMock.starts)).toBe(2);
