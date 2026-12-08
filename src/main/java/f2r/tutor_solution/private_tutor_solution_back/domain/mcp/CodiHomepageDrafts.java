@@ -30,7 +30,7 @@ class CodiHomepageDrafts {
       long revision = workingCopy.open(owner).revision();
       String stored = media.storeHeroImage(owner, slot, photo);
       var saved = editor.stageUploadedMedia(owner, slot.key(), stored, revision);
-      return Map.of("status", "draft_updated", "message", saved.reply(),
+      return Map.of("status", "draft_updated", "message", saved.reply(), "revision", saved.revision(),
           "previewUrl", "/tutor/academy/preview");
     });
   }

@@ -42,7 +42,10 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, Long homepageRevision) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
+      this(conversationId, message, cards, monthlyConfirmed, model, usage, null);
+    }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
       this(conversationId, message, cards, monthlyConfirmed, model, null);
     }

@@ -330,6 +330,9 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId; render(answer);
+      if (Number.isSafeInteger(answer.homepageRevision)) {
+        window.dispatchEvent(new CustomEvent('codi-homepage-edited', { detail: answer.homepageRevision }));
+      }
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {
