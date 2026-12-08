@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-3d-2">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-drawer-2">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <script defer src="/js/codi_voice_input.js?v=owner-tools-1"></script>
@@ -18,20 +18,35 @@
   <script defer src="/js/codi_work_agent.js?v=codi-3d-2"></script>
   <script defer src="/js/codi_voice_talk.js?v=owner-tools-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/codi_drawer.js?v=2"></script>
 </head>
-<body>
+<body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode">
     <header class="codi-bar">
-      <button id="codiMenuButton" type="button" aria-label="메뉴" aria-expanded="false" aria-controls="codiMenu">☰</button>
+      <button type="button" id="codiMenuButton" class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
+      </button>
       <h1><img src="/img/F2R_logo_pure.svg" alt="F2R 코디" width="36" height="36"></h1>
       <span id="codiAcademyName"></span>
-      <nav id="codiMenu" aria-label="학원 업무 메뉴" hidden>
-        <a class="codi-setup-badge" href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
-        <a href="/codi/inbox">받은 자료함</a>
-        <a href="/codi/inbox/connect">내 AI 연결하기</a>
-        <a href="/codi/memories">코디 기억 설정</a>
-        <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
-      </nav>
+      <button type="button" id="codiInvite" class="codi-round codi-invite">초대</button>
+      <dialog id="codiDrawer" aria-label="코디 메뉴">
+        <div class="codi-drawer-head">
+          <strong>코디</strong>
+          <button type="button" id="codiMenuClose" class="codi-round" aria-label="메뉴 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <nav id="codiMenu" aria-label="학원 업무 메뉴">
+          <a class="codi-setup-badge" href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
+          <a href="/codi/inbox">받은 자료함</a>
+          <a href="/codi/inbox/connect">내 AI 연결하기</a>
+          <a href="/codi/memories">코디 기억 설정</a>
+          <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
+        </nav>
+      </dialog>
+      <p id="codiInviteStatus" role="status"></p>
     </header>
     <section id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
