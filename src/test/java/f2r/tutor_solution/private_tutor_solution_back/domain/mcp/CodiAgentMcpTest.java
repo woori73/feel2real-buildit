@@ -217,13 +217,14 @@ class CodiAgentMcpTest {
     when(gateway.tools(scoped)).thenReturn(List.of(def));
     var image = new org.springframework.mock.web.MockMultipartFile("photo",new byte[]{1});
     var args = json.createObjectNode().put("slot","principal");
-    when(homes.stagePhoto(scoped.principal(),"principal",image)).thenReturn(Map.of("status","draft_updated"));
+    when(homes.stagePhoto(scoped.principal(),"principal",image)).thenReturn(Map.of("status","draft_updated","revision",8L));
     try(var turn = bridge.open(owner,12,"grant")) {
       assertThat(bridge.tools(turn,scoped)).contains(def);
       turn.attachHomepageImage(image);
       assertThat(bridge.tools(turn,scoped).getFirst().get("annotations")).isEqualTo(Map.of("readOnlyHint",false));
-      assertThat(bridge.call(turn,tool,args)).isEqualTo(Map.of("status","draft_updated"));
+      assertThat(bridge.call(turn,tool,args)).isEqualTo(Map.of("status","draft_updated","revision",8L));
       bridge.call(turn,tool,args);
+      assertThat(turn.homepageRevision()).isEqualTo(8L);
       verify(homes,times(1)).stagePhoto(scoped.principal(),"principal",image);
       assertThatThrownBy(() -> bridge.call(turn,tool,json.createObjectNode().put("slot","schedule")))
           .hasMessageContaining("사진 한 장");

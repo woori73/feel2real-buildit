@@ -262,7 +262,7 @@ class CodiAgentConversation {
                 answer.model(),
                 decisions);
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
-                saved.monthlyConfirmed(), saved.model(), answer.usage());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), active == null ? null : active.homepageRevision());
           });
     }
   }

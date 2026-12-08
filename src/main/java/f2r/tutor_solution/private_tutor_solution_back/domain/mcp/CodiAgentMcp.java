@@ -52,6 +52,16 @@ public class CodiAgentMcp {
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
     private org.springframework.web.multipart.MultipartFile homepageImage;
+    private Long homepageRevision;
+    public synchronized Long homepageRevision() { return homepageRevision; }
+
+    private Object trackHomepageEdit(Object result) {
+      Object data = result instanceof McpCodiApps.Result card ? card.text() : result;
+      if (data instanceof Map<?,?> fields && fields.get("revision") instanceof Number revision)
+        homepageRevision = revision.longValue();
+      return result;
+    }
+
     private String stagedSlot;
     private Map<String, Object> stagedPhoto;
     private String noticeTable;
@@ -216,12 +226,12 @@ public class CodiAgentMcp {
         } else if (!slot.equals(turn.stagedSlot)) {
           throw new IllegalArgumentException("사진 한 장의 자리를 다시 바꾸려면 새 요청으로 알려 주세요.");
         }
-        return turn.stagedPhoto;
+        return turn.trackHomepageEdit(turn.stagedPhoto);
       }
       if (HOMEPAGE_PUBLISH.equals(name)) return prepareHomepagePublication(turn, i, args);
       // These tools edit only the owner's revisioned working copy.
       if (Set.of("academy_homepage_draft", "academy_homepage_generate", "academy_homepage_design",
-          "academy_homepage_undo").contains(name)) return gateway.execute(i, name, args);
+          "academy_homepage_undo").contains(name)) return turn.trackHomepageEdit(gateway.execute(i, name, args));
       if (!read && !draft) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()
