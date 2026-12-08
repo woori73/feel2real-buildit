@@ -11,16 +11,17 @@
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
+  <script defer src="/js/codi_lg.js?v=server-pat"></script>
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
   <script defer src="/js/codi_chat.js?v=reading-turn-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_message_markup.js?v=owner-tools-1"></script>
+  <script defer src="/js/codi_message_markup.js?v=lg-vault-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
   <script defer src="/js/codi_catalog.js?v=2"></script>
-  <script defer src="/js/codi_work_agent.js?v=explore-views-1-workspace-3"></script>
+  <script defer src="/js/codi_work_agent.js?v=workspace-lg-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=views-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
@@ -130,6 +131,14 @@
         <label class="codi-photo-add">PDF<input type="file" id="codiPdf" multiple accept="application/pdf"></label>
         <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
       </section>
+      <dialog th:if="${lgPilot}" id="codiLgConnect" aria-labelledby="codiLgTitle">
+        <h2 id="codiLgTitle">LG 청소기 연결</h2>
+        <p><a href="/codi/settings#lg-thinq">설정에서 LG 열쇠를 붙여 넣어 주세요</a></p>
+        <p><label><input type="checkbox" id="codiLgGrant"> 기기 제어에 동의합니다</label></p>
+        <button type="button" id="codiLgSave">연결 확인</button>
+        <button type="button" id="codiLgClose">닫기</button>
+        <p role="status" id="codiLgStatus"></p>
+      </dialog>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
         <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">

@@ -117,6 +117,7 @@ public class McpOAuthController {
             Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
             Map.entry("cafe:write", "카페 글 등록: 개인워크아웃 게시판에 새 글 등록·등록 이력 조회 (관리자 전용, 외부 카페에 게시, 수정·삭제 불가)"),
             Map.entry("inbox:write","내 코디 자료함에 파일 보내기와 처리 상태 확인"),
+            Map.entry("device:control", "기기 제어 · 내 학원 LG 청소기의 상태를 확인하고 요청한 동작 실행"),
             Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
             Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
             Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),

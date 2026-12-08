@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
@@ -44,7 +45,12 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator;
+    private final boolean coordinator, deviceControl;
+    public boolean hasDeviceControl() { return deviceControl; }
+    private String ownerRequest;
+    private boolean robotCommandUsed;
+
+    public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
     private final Instant until = clock.instant().plusSeconds(300);
@@ -57,8 +63,9 @@ public class CodiAgentMcp {
 
     public synchronized String noticeTable() { return noticeTable; }
 
-    private Turn(String grant, long owner, long academy, boolean coordinator) {
-      this.coordinator = coordinator;
+    private Turn(String grant, long owner, long academy, Set<String> scopes) {
+      this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
+      this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;
@@ -103,7 +110,7 @@ public class CodiAgentMcp {
 
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
-    var turn = new Turn(grant, owner.userId(), academy, identity.scopes().contains(McpOAuth.COORD_DRAFT));
+    var turn = new Turn(grant, owner.userId(), academy, identity.scopes());
     live.put(turn.bearer, turn);
     return turn;
   }
@@ -135,14 +142,42 @@ public class CodiAgentMcp {
         .orElseThrow(() -> McpOAuth.error(403, "tool_not_granted"));
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<OwnerDraftInbox> ownerDraftInbox;
+
+  public interface OwnerDraftInbox {
+    void store(AuthenticatedPrincipal owner, long academy, List<Decision> drafts);
+  }
+
+  static boolean ownerDraftTool(String name) {
+    return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name);
+  }
+
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
+    if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
+      return available;
+    Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
+    if (academy == null) return available;
     for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT, CodiDemoTools.HOMETAX)) {
-      if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
+      if (demo.allowed(name, academy, identity)) available.add(demo.definition(name));
     }
-    if (identity.scopes().contains(McpOAuth.COORD_DRAFT)) available.add(CodiMemories.definition());
-    if (canSchedule(identity, turn.academy)) available.add(CodiScheduledAbsences.definition());
+    available.add(CodiMemories.definition());
+    if (canSchedule(identity, academy)) available.add(CodiScheduledAbsences.definition());
     return available;
+  }
+
+  Object connectorDraft(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    var inbox = ownerDraftInbox.getIfAvailable();
+    if (inbox == null || !ownerDraftTool(name) || !identity.scopes().contains(McpOAuth.COORD_DRAFT))
+      throw McpOAuth.error(403, "tool_not_granted");
+    var owner = identity.principal();
+    long academy = access.requireAcademy(owner);
+    try (var turn = open(owner, academy, identity.grantId())) {
+      callForModel(turn, name, args);
+      inbox.store(owner, academy, turn.decisions());
+    }
+    return Map.of("status", "AWAITING_OWNER_BUTTON", "reviewUrl", oauth.base() + "/codi");
   }
 
   private boolean canSchedule(McpOAuth.Identity identity, long academy) {
@@ -192,6 +227,13 @@ public class CodiAgentMcp {
         Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if ("lg_control".equals(name)) {
+        if (turn.robotCommandUsed || !LgThinQ.requested(turn.ownerRequest,args.path("command").asText(""))
+            || !turn.ownerRequest.equals(args.path("ownerRequest").asText("")))
+          throw McpOAuth.error(403,"explicit_owner_request_required");
+        turn.robotCommandUsed = true;
+        return new ToolReply(gateway.execute(i,name,args),false);
+      }
       if (!read && !draft) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()

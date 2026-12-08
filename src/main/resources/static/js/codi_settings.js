@@ -19,7 +19,31 @@
   const time = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
   const STATUS = { PENDING: '기다리는 중', APPROVED: '승인', DENIED: '거절', EXPIRED: '15분 무응답' };
 
+  const lgForm = $('#lgKeyForm');
+  if (lgForm) lgForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = lgForm.elements.pat;
+    const button = lgForm.querySelector('button');
+    if (button.disabled) return;
+    const request = json('PUT', {pat: input.value.trim()});
+    input.value = '';
+    button.disabled = true;
+    try {
+      await api('/lg-thinq', request);
+      await load();
+    } catch {
+      $('#lgKeyStatus').textContent = '저장하지 못했어요. 금고 상태와 열쇠를 확인해 주세요.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   function render(o) {
+    if (lgForm) {
+      const item = o.items.find(i => i.kind === 'LG_PAT');
+      $('#lgKeyStatus').textContent = item ? item.hint : '설정에서 LG 열쇠를 붙여 넣어 주세요';
+      lgForm.querySelector('button').disabled = !o.ready;
+    }
     $('#notReady').hidden = o.ready;
     $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개 · 오늘 코디가 ${o.usedToday ?? 0}번 썼어요`;
     for (const box of document.querySelectorAll('[data-switch]')) box.checked = !!o.switches[box.dataset.switch];
@@ -89,7 +113,7 @@
     } catch (e) { say(e.message); }
   });
   $('#deleteAll').addEventListener('click', async () => {
-    if (!confirm('금고의 비밀번호·카드·인증서·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+    if (!confirm('금고의 비밀번호·카드·인증서·LG 열쇠·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
     try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); load(); } catch (e) { say(e.message); }
   });
   load();

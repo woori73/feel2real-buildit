@@ -33,7 +33,9 @@ class McpLedgerAppTest {
     var catalogOAuth = new McpOAuth(null, null, null, null);
     org.springframework.test.util.ReflectionTestUtils.setField(catalogOAuth, "allowedScopes", McpOAuth.COORD_DRAFT);
     var catalog = new McpGateway(null, catalogOAuth, null, null, null, null, null);
-    when(gateway.tools(identity)).thenReturn(catalog.tools(identity));
+    var bridge = mock(CodiAgentMcp.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", bridge);
+    when(bridge.tools(null, identity)).thenReturn(catalog.tools(identity));
 
     var tools = rpc("tools/list", Map.of()).path("result").path("tools");
     var ledger = tools.values().stream()

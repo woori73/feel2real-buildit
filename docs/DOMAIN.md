@@ -2282,6 +2282,9 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 
 - `codi_vault_settings`: 학원당 한 행. `password_enabled`·`card_enabled`·`certificate_enabled`(기본 FALSE, 행이 없으면 모두 꺼짐). 꺼진 종류는 저장·PC 사용이 막힌다(이미 저장된 항목은 남고 「사용 꺼짐」으로 보인다).
 - `codi_vault_items`: `kind`(PASSWORD·CARD·CERTIFICATE), `label`(예: 홈택스), `hint`(화면용 가림 값: 아이디 앞 두 글자, 카드 끝 4자리, 인증서 파일 수), `expires_on`(카드 유효기간 말일·인증서 만료일), `key_version`, `cipher_text`(봉투 base64: 버전 1바이트 + nonce 12바이트 + 암호문·태그). 암호문 안: 비밀번호=`loginId·password`, 카드=`number·expiry`, 인증서=`password·files[{name,base64}]`. 삭제는 물리 삭제.
+
+LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저장한다. 종류는 `LG_PAT`, 사이트는 `LG_THINQ`다. 학원 행을 잠근 뒤 저장·교체하며 AES-GCM AAD에 학원·종류·항목 ID를 묶는다. `hint`에는 저장 여부와 끝 네 자리만 둔다. 학원 PC와 대화용 금고 사실 목록에는 제공하지 않는다. 기존 VARCHAR 컬럼을 그대로 사용한다.
+
 - `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
 - `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
 - 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.

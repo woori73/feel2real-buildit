@@ -103,7 +103,7 @@ public class McpController {
           result = Map.of();
           break;
         case "tools/list":
-          result = Map.of("tools", turn == null ? gateway.tools(identity) : codi.tools(turn, identity));
+          result = Map.of("tools", codi.tools(turn, identity));
           break;
         case "resources/list":
           // The UI resource is discovered through the ledger tool's metadata.
@@ -129,7 +129,9 @@ public class McpController {
           Object value = null;
           try {
             var reply = turn == null ? null : codi.callForModel(turn, name, args);
-            value = turn == null ? gateway.execute(identity, name, args) : reply.value();
+            if (turn != null) value = reply.value();
+            else if (CodiAgentMcp.ownerDraftTool(name)) value = codi.connectorDraft(identity, name, args);
+            else value = gateway.execute(identity, name, args);
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
