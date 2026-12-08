@@ -153,6 +153,14 @@ EC2/systemd, IAM, S3 CORS/lifecycle, ALB 180초 inactivity gate, `/var/tmp` 용�
 - 변경 전 `/etc/f2r/env.bak-hwpx-<시각>`에 백업하고, 대상 키는 지우고 다시 쓴다. assistant 스위치보다 먼저 적용하며, 배포(health)가 실패하면 가장 이른 백업 하나로 두 스위치 변경을 함께 되돌리고 서비스를 재시작한다.
 - 확인: 로그인 상태 `POST /api/hwpx/jobs` → 503, `hwpx_jobs` 건수·저장 파일 불변, 비로그인 401.
 
+## 코디 무료 목소리 스위치 (Deploy to EC2 입력 `codi_voice`)
+
+- 원장 결정(2026-12-07): 코디 평소 목소리는 무료 CPU 모델 Supertonic(여성 F1·남성 M1). ElevenLabs 미나는 시연 모드(`CODI_VOICE_DEMO_MODE`)에서만 쓰며 이 스위치는 시연 모드·ElevenLabs를 건드리지 않는다.
+- `unchanged`(기본): 아무것도 바꾸지 않는다. `on`: `/opt/f2r-voice`에 python3.11 venv + `supertonic==1.3.1` + `scripts/lecture/tts_free.py` + 실행 래퍼 `tts`(모델 캐시 고정, `nice -n 10`)를 설치하고, 한 문장을 F1·M1로 만들어 시간·최대 메모리를 배포 로그(`[DEPLOY] codi voice:`)에 남긴다. 최대 메모리 1.5GB 이하이고 생성 뒤에도 400MB 이상 남을 때만 `CODI_SUPERTONIC_ENABLED=true`·`CODI_SUPERTONIC_COMMAND=/opt/f2r-voice/tts`를 기록한다. 불합격·설치 실패면 env를 그대로 두고 경고만 남긴다(배포는 계속). `off`: `CODI_SUPERTONIC_ENABLED=false`.
+- 로직: `scripts/deploy/f2r_codi_voice.sh`(테스트: `f2r_codi_voice.test.sh`, Build Check에서 실행). 운영 서버에는 ffmpeg가 없어 무료 목소리는 wav로 응답한다.
+- 첫 `on`은 모델(약 250MB)을 내려받아 몇 분 더 걸린다. 배포라 앱이 한 번 재시작되므로 학원 수업 시간을 피한다.
+- 확인: 코디 앱에서 답의 「소리로 듣기」 → 여성 F1·남성 M1. 실패하면 앱이 기기 목소리로 대신 읽는다.
+
 ## 입시상담 AI 공개 답변 스위치 (Deploy to EC2 입력 `admissions_public`)
 
 - `unchanged`(기본): 환경파일을 건드리지 않는다. `on`: `APP_ADMISSIONS_PUBLIC_API_ENABLED=true`를 기록한다. `off`: `false`를 기록한다(코드 기본값도 false, `/admissions/guide` 화면은 항상 열리고 꺼져 있으면 상담 요청에 503 안내).
