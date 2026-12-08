@@ -66,7 +66,7 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   // given
   const messages = [];
   const loop = createTalkLoop({
-    listen: async () => '안녕', send: async () => '', speak: async () => {},
+    listen: async () => '오늘 수업 확인해줘', send: async () => '', speak: async () => {},
     state: () => {}, message: m => messages.push(m)
   });
   // when
@@ -74,4 +74,35 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   // then
   assert.equal(loop.isRunning(), false);
   assert.match(messages[0], /답을 받지 못해/);
+});
+
+test('given 전화 대화 when 한두 어절만 확정되면 then 글은 직접 확인하고 자동 전송하지 않는다',async()=>{
+  for(const fragment of ['오늘','오늘 수업']){
+    let sends=0;const messages=[];
+    const loop=createTalkLoop({listen:async()=>fragment,send:async()=>{sends++;},speak:async()=>{},state:()=>{},message:s=>messages.push(s)});
+    loop.start();await tick();
+    assert.equal(sends,0);assert.equal(loop.isRunning(),false);assert.match(messages[0],/입력 내용/);
+  }
+});
+
+test('given 짧은 대답 when 끝 문장부호가 있어도 then 들은 말을 메시지로 전송', async () => {
+  for (const reply of ['네', '응!', '예.', '맞아?', '맞아요…', '그래', '아니', '아니요', '아니오', '아냐', '취소。']) {
+    const sent = [];
+    const loop = createTalkLoop({
+      listen: async () => reply, send: async text => { sent.push(text); return ''; },
+      speak: async () => {}, state() {}, message() {}
+    });
+    loop.start(); await tick();
+    assert.deepEqual(sent, [reply]);
+  }
+});
+
+test('given 승인 카드나 직전 질문 when 그거 해 then 짧은 답을 메시지로 한 번 전송', async () => {
+  const sent = [];
+  const loop = createTalkLoop({
+    expectsReply: () => true, listen: async () => '그거 해',
+    send: async text => { sent.push(text); return ''; }, speak: async () => {}, state() {}, message() {}
+  });
+  loop.start(); await tick();
+  assert.deepEqual(sent, ['그거 해']);
 });

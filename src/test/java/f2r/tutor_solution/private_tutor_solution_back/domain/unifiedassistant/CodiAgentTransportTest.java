@@ -225,6 +225,10 @@ class CodiAgentTransportTest {
   }
 
   static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading) throws java.io.IOException {
+    sendStream(exchange, grading, "최종 결과");
+  }
+
+  static void sendStream(com.sun.net.httpserver.HttpExchange exchange, boolean grading, String reply) throws java.io.IOException {
     var mapper = new ObjectMapper();
     var events = new StringBuilder();
     java.util.function.BiConsumer<String,String> emit = (name,data) ->
@@ -246,8 +250,8 @@ class CodiAgentTransportTest {
     } else {
       emit.accept("content_block_start","""
           {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""");
-      emit.accept("content_block_delta","""
-          {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"최종 결과"}}""");
+      emit.accept("content_block_delta", mapper.writeValueAsString(Map.of("type", "content_block_delta", "index", 1,
+          "delta", Map.of("type", "text_delta", "text", reply))));
     }
     emit.accept("content_block_stop",mapper.writeValueAsString(Map.of("type","content_block_stop","index",1)));
     emit.accept("message_delta",mapper.writeValueAsString(Map.of("type","message_delta","delta",Map.of("stop_reason",grading?"tool_use":"end_turn"),"usage",Map.of("output_tokens",15))));

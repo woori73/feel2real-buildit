@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createVoiceInput, insertTranscript, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
   const timers = new Map();
   const history = [], messages = [], writes = [], starts = [];
@@ -15,7 +15,7 @@ function fixture(overrides = {}) {
     start: options => { starts.push(options); return new Promise((resolve, reject) => { done = resolve; fail = reject; }); },
     stop: async () => { stops++; }, ...overrides
   };
-  const controller = createVoiceInput({ plugin, maxLength: 10000, current: () => current,
+  const controller = createVoiceInput({ ...callbacks, plugin, maxLength: 10000, current: () => current,
     readDraft: () => ({ value, start: value.length, end: value.length }),
     writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
     schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
@@ -179,4 +179,28 @@ test('given WebView 중간 결과 when 브라우저 최종 결과 후 종료 the
   recognizer.onresult({resultIndex:1,results:[part('오늘 우리 학원 할 일',true),part('정리해 줘',true)]});
   await plugin.finish();
   assert.deepEqual(await result,{matches:['오늘 우리 학원 할 일 정리해 줘']});
+});
+
+test('given partial 지원 APK when 오늘 뒤에 잠깐 멈추고 계속 말하면 then 최종 문장만 2.5초 뒤 확정', async()=>{
+  const handlers={}, finalized=[], previews=[];
+  const f=fixture({available:async()=>({available:true,partialWithFinal:true}),
+    addListener:async(name,callback)=>{handlers[name]=callback;return {remove:()=>{}};}
+  },{onFinalized:x=>finalized.push(x),interim:x=>previews.push(x)});
+  const {promise}=await started(f);
+  assert.equal(f.starts[0].partialResults,true);assert.equal(f.starts[0].waitForFinal,true);
+  handlers.partialResults({matches:['오늘']});
+  assert.deepEqual(previews,['오늘']);assert.deepEqual(f.writes,[]);
+  f.result(['오늘']); await tick();
+  handlers.listeningState({status:'started'});
+  f.result(['2학기 기말 직보 수업을 한다']);await tick();
+  assert.deepEqual(finalized,[]);
+  f.timeout(2500);f.result([]);await promise;
+  assert.deepEqual(finalized,['기존 메모 오늘 2학기 기말 직보 수업을 한다']);
+});
+
+test('given 앞 어절 확정 when 네트워크 오류 then 기존 글만 남고 자동 전송용 결과 없음',async()=>{
+  const finalized=[];let failures=0;
+  const f=fixture({},{onFinalized:x=>finalized.push(x),onFailure:()=>failures++});
+  const {promise}=await started(f);f.result(['오늘']);await tick();f.fail('Network error');await promise;
+  assert.equal(f.value(),'기존 메모 오늘');assert.equal(failures,1);assert.deepEqual(finalized,[]);
 });
