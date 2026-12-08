@@ -40,7 +40,7 @@
       return lossless.size <= maxBytes ? lossless : await encode('image/jpeg', 0.95);
     } finally { bitmap.close(); }
   }
-  async function readAnswer(response, preview) {
+  async function readAnswer(response, preview, onTool = () => {}) {
     if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) return response.json();
     const reader = response.body.getReader(), decoder = new TextDecoder();
     let pending = '', answer;
@@ -54,6 +54,7 @@
           const frame = JSON.parse(line);
           if (frame.error) throw new Error(frame.error);
           if (typeof frame.text === 'string') preview(frame.text);
+          if (frame.tool) onTool(frame.tool);
           if (frame.answer) answer = frame.answer;
         }
         if (done) break;
@@ -204,11 +205,45 @@
       if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
     }
   }
-  function render(answer, replay = false) {
+  function toolCard(steps) {
+    const card = document.createElement('details');
+    card.className = 'codi-tool-trace';
+    const title = document.createElement('summary'), list = document.createElement('ul');
+    card.append(title,list);
+    const latest = new Map();
+    function update(step) {
+      if (!Number.isSafeInteger(step.index) || step.index < 1) return;
+      const labels = {running:['⏳','처리 중'], done:['✓','완료'], failed:['!','실패']};
+      const outcome = labels[step.status];
+      if (!outcome) return;
+      let item = list.querySelector('[data-step="' + step.index + '"]');
+      if (!item) { item = document.createElement('li'); item.dataset.step = step.index; list.append(item); }
+      latest.set(step.index, step);
+      const heading = outcome[0] + ' ' + step.label + ' · ' + outcome[1];
+      item.textContent = heading;
+      if (step.summary) {
+        const description = document.createElement('small');
+        description.textContent = step.summary;
+        item.append(description);
+      }
+      title.textContent = list.children.length === 1 ? heading : 'F2R 도구 ' + list.children.length + '개 사용';
+    }
+    for (const step of steps) update(step);
+    return {card, update, failOpen() {
+      for (const step of latest.values()) if (step.status === 'running') {
+        update({...step,status:'failed',summary:'결과를 받지 못했습니다.'});
+      }
+    }};
+  }
+  function render(answer, replay = false, liveTrace) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
-    if (answer.model) {
+    row.dataset.complete = 'true';
+    if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
+    else if (answer.tools?.length) row.before(toolCard(answer.tools).card);
+    if (answer.model && principal?.startsWith('ADMIN/')) {
       const label = document.createElement('small');
+      label.className = 'codi-model-info';
       label.textContent = '답한 모델 · ' + answer.model;
       if (answer.usage) {
         const { input, output, cacheRead, cacheWrite } = answer.usage;
@@ -291,7 +326,7 @@
     }
     // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
     pose('read'); controls();
-    let preview;
+    let preview, trace;
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
@@ -327,6 +362,11 @@
         if (principal !== owner || pending !== controller) return;
         if (!preview) preview = bubble(false, '');
         preview.append(document.createTextNode(text));
+      }, step => {
+        if (principal !== owner || pending !== controller) return;
+        if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else log.append(trace.card); }
+        trace.update(step);
+        log.scrollTop = log.scrollHeight;
       });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
@@ -334,11 +374,12 @@
       if(agentEngine && request.action) {
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
-      conversationId = answer.conversationId; render(answer);
+      conversationId = answer.conversationId; render(answer, false, trace);
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;
+      trace?.failOpen();
       failed = submission;
       status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
       const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
@@ -397,13 +438,17 @@
       agentEngine=Boolean(session.agentEngine);
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
       if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
-      if(memory) { memory.hidden=false; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
+      if(memory) {
+        const key='codi-history-tip:'+principal;
+        let seen=false;
+        try { seen=localStorage.getItem(key)==='1'; localStorage.setItem(key,'1'); } catch (_) {}
+        memory.hidden=seen; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
       log.replaceChildren();
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
           if (turn.question) bubble(true, turn.question);
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools }, true);
         }
       }
       if (conversationId) pose('result');
@@ -450,9 +495,35 @@
       loadingAttachment = false;
     }
   }
+  // 메뉴는 왼쪽 서랍(codi_drawer.js)이 열고 닫는다. 여기서는 로그아웃 등으로 메뉴를 닫을 때만 쓴다.
+  const drawer = $('codiDrawer');
+  function showMenu(open) {
+    if (!open && drawer?.open) drawer.close();
+  }
+  $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
+  $('codiConsent').addEventListener('click', async event => {
+    const owner = principal, button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const res = await fetch('/codi/agent/connect', {method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({accepted:true})});
+      if (owner !== principal) return;
+      if (!res.ok || !(await res.json()).connected) throw new Error();
+      await restoreSession();
+    } catch (_) {
+      if (principal===owner) $('codiConsentStatus').textContent='연결을 완료하지 못했습니다. 다시 눌러 주세요.';
+    } finally { button.disabled=false; }
+  });
+  log.addEventListener('click',event => {
+    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect') return;
+    event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
+  });
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
-    if (next !== principal) clear();
+    if (next !== principal) {
+      clear(); showMenu(false); $('codiDebug').checked=false; app.classList.remove('debug-model');
+      $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
+    }
     principal = next; controls();
     if (principal) { void restoreSession(); void usage(); void restoreGradingAttachment(); }
   });

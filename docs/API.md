@@ -6171,3 +6171,9 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | `GET …/memories/export/{category}` | 보관 중인 해당 항목을 JSON 파일로 내보낸다. |
 
 항목 키는 OWNER(습관·일정), STUDENT(학생·보호자별 학습·상담), CONTACT(학부모 연락처), ACCOUNT(계좌)다. 주민번호는 저장할 수 없다. 일반 대화의 번호 차단은 유지한다. 개인 번호를 유료 Claude 요청 문맥에 넣는 조건은 해당 항목 동의, 대상 명시, 연락처 또는 계좌를 요청하는 질문이다. 번호의 대화 기록은 마스킹한다. 코디 기억 설정의 내보내기는 원본을 포함하므로 본인만 열 수 있다.
+
+### 코디 앱의 도구 연결과 대화 진행 표시
+
+첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
+
+`POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.

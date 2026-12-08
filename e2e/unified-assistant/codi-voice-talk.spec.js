@@ -28,12 +28,11 @@ test('given 코디 답 when 소리로 듣기 then 답 글은 그대로·선택�
   const tts = [];
   await page.addInitScript(() => { window.speechSynthesis.speak = () => {}; });
   await open(page, { tts });
+  await page.locator('#codiMenuButton').click();
   await page.getByRole('button', { name:/코디 목소리 바꾸기/ }).click();
-  const answers = page.locator('#codiWorkLog .codi-answer');
-  const shown = await answers.count();
+  await page.getByRole('button', { name: '메뉴 닫기' }).click();
   await say(page, '민수 결석했어');
-  await expect(answers).toHaveCount(shown + 1);
-  const answer = answers.last();
+  const answer = page.locator('#codiWorkLog article.codi-answer[data-complete]').last();
   await expect(answer).toBeVisible();
   const before = await answer.textContent();
   // when
