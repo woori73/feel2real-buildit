@@ -88,8 +88,13 @@ public class CodiVaultApproval {
 
   /** 값 꺼내기에 쓸 수 있는 승인: 승인됨 + 같은 site·목적 + (항목을 정했으면 같은 항목) + 오늘(KST) 승인. */
   boolean allows(String itemId, String site, String purpose, LocalDateTime now) {
+    return allowsSite(site, purpose, now) && (this.itemId == null || this.itemId.equals(itemId));
+  }
+
+  /** 로그인 유지 열기에 쓸 수 있는 승인: 승인됨 + 같은 site·목적 + 오늘(KST) 승인. 어느 항목으로 받은 승인이든 사이트 기준. */
+  boolean allowsSite(String site, String purpose, LocalDateTime now) {
     return APPROVED.equals(status) && this.site.equals(site) && this.purpose.equals(purpose)
-        && (this.itemId == null || this.itemId.equals(itemId)) && decidedAt.toLocalDate().equals(now.toLocalDate());
+        && decidedAt.toLocalDate().equals(now.toLocalDate());
   }
 
   public String getId() { return id; }

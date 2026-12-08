@@ -28,7 +28,8 @@
 7. 작업 결과에는 「인증서로 로그인함 · 칸 N개 채움 · 제출 대기」 같은 사실만 남긴다.
 
 ## 3-1. 로그인 유지 (V1191)
-1. 사이트 작업 시작 전 `POST /api/codi-vault-worker/sessions/open {site, purpose, jobId}`.
+1. 사이트 작업 시작 전 `POST /api/codi-vault-worker/sessions/open {site, purpose, jobId, approvalId}`.
+   - 홈택스·여신협회 카드매출·카드사 호스트는 먼저 `POST /approvals {site:"HOMETAX", purpose, jobId}`로 승인을 받고 그 `approvalId`를 보낸다(§3-3). 없거나 다른 사이트·다른 목적·어제 승인이면 409 「원장님 승인이 필요해요」. 같은 날 같은 사이트는 자동 승인이라 원장이 누르는 건 사이트마다 하루 1번이다.
    - 200이면 `state`를 `browser.newContext({ storageState: state })`에 바로 넣는다(파일로 쓰지 않음). 로그인 화면이 다시 나오면 아래 2로.
    - 404(없음·만료)·409(원장이 끔)면 평소처럼 금고 비밀번호·인증서로 로그인한다(409면 저장도 하지 않는다).
 2. 로그인에 성공하면 `POST /api/codi-vault-worker/sessions {site, label, state: await context.storageState()}`.
@@ -40,7 +41,7 @@
 - 결제·제출 마지막 버튼은 원장이 누른다. 결과에는 「배송지·연락처 칸 채움 · 결제 대기」 같은 사실만.
 
 ## 3-3. 승인 한 번 · 목적 제한 (V1192)
-1. 인증서이거나 `site`가 HOMETAX·CARDSALES·CARD_*인 항목은 값을 꺼내기 전에 `POST /api/codi-vault-worker/approvals {itemId, purpose, jobId}`.
+1. 인증서이거나 `site`가 HOMETAX·CARDSALES·CARD_*인 항목은 값을 꺼내기 전에 `POST /api/codi-vault-worker/approvals {itemId, purpose, jobId}`. 그 사이트 로그인 유지를 열 때는 `{site, purpose, jobId}`(항목 없이 사이트 단위)로 받는다.
    - `APPROVED`(오늘 같은 사이트를 원장이 승인했으면 `autoApproved:true`로 바로 옴) → `secrets`에 `approvalId`를 함께 보낸다.
    - `PENDING` → 원장 앱에 「홈택스에 공동인증서로 들어갈까요?」 카드가 떴다. `GET /approvals/{id}`를 몇 초마다 본다.
    - `DENIED`·`EXPIRED`(15분 무응답) → 작업을 「승인을 기다려요」로 멈추고 결과에 그 사실만 남긴다.

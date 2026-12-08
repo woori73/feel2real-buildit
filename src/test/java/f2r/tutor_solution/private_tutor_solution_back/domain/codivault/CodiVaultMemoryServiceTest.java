@@ -52,7 +52,7 @@ class CodiVaultMemoryServiceTest {
   void setUp() {
     Clock clock = Clock.fixed(NOW, ZoneId.of("Asia/Seoul"));
     vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
-    memory = new CodiVaultMemoryService(vault, items, sites, events, cipher, clock);
+    memory = new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, clock);
     when(settings.findById(anyLong())).thenReturn(Optional.empty());
     when(items.save(any())).thenAnswer(a -> {
       CodiVaultItem i = a.getArgument(0);
@@ -242,8 +242,13 @@ class CodiVaultMemoryServiceTest {
   void sessionOpened() {
     // given
     memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1));
+    // 홈택스는 원장 승인 뒤에만 연다 — 승인 흐름은 CodiVaultApprovalServiceTest.
+    LocalDateTime decided = LocalDateTime.of(2026, 12, 7, 9, 0);
+    CodiVaultApproval approval = new CodiVaultApproval(7L, null, "HOMETAX", "HOMETAX_FILL", "job-1", "q", "DEVICE:x", decided);
+    approval.decide(CodiVaultApproval.APPROVED, "USER:70", decided);
+    when(approvals.findByIdAndAcademyId(approval.getId(), 7L)).thenReturn(Optional.of(approval));
     // when
-    Map<String, Object> out = memory.workerOpenSession(token, "hometax.go.kr", "hometax_fill", "job-1");
+    Map<String, Object> out = memory.workerOpenSession(token, "hometax.go.kr", "hometax_fill", "job-1", approval.getId());
     // then
     assertThat(((JsonNode) out.get("state")).path("cookies").get(0).path("value").asString()).isEqualTo("fake-cookie");
     assertThat(eventStore).anySatisfy(e -> {
@@ -296,7 +301,7 @@ class CodiVaultMemoryServiceTest {
     Clock later = Clock.fixed(NOW.plusSeconds(91L * 86400), ZoneId.of("Asia/Seoul"));
     memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1));
     memory.workerSaveSession(token, "other.example.com", null, state(-1));
-    CodiVaultMemoryService afterwards = new CodiVaultMemoryService(vault, items, sites, events, cipher, later);
+    CodiVaultMemoryService afterwards = new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, later);
     // when
     assertThatThrownBy(() -> afterwards.workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", null))
         .hasMessageContaining("기간이 끝났습니다");

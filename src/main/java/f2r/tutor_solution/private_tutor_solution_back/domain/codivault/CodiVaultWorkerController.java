@@ -30,7 +30,7 @@ class CodiVaultWorkerController {
 
   record ApprovalRequest(String itemId, String site, String purpose, String jobId) {}
 
-  record SessionOpen(String site, String purpose, String jobId) {}
+  record SessionOpen(String site, String purpose, String jobId, String approvalId) {}
 
   record ProfileRequest(String purpose, String jobId) {}
 
@@ -62,7 +62,7 @@ class CodiVaultWorkerController {
       @RequestBody SessionOpen in, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Pragma", "no-cache");
-    return memory.workerOpenSession(bearer(auth), in.site(), in.purpose(), in.jobId());
+    return memory.workerOpenSession(bearer(auth), in.site(), in.purpose(), in.jobId(), in.approvalId());
   }
 
   @PostMapping("/profile")

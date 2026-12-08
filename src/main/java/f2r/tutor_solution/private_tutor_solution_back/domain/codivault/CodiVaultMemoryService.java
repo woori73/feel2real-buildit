@@ -40,21 +40,23 @@ public class CodiVaultMemoryService {
   private final CodiVaultItemRepository items;
   private final CodiVaultSiteRepository sites;
   private final CodiVaultEventRepository events;
+  private final CodiVaultApprovalRepository approvals;
   private final CodiVaultCipher cipher;
   private final Clock clock;
 
   @Autowired
   public CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultCipher cipher) {
-    this(vault, items, sites, events, cipher, Clock.system(KstTime.ZONE));
+      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher) {
+    this(vault, items, sites, events, approvals, cipher, Clock.system(KstTime.ZONE));
   }
 
   CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultCipher cipher, Clock clock) {
+      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock) {
     this.vault = vault;
     this.items = items;
     this.sites = sites;
     this.events = events;
+    this.approvals = approvals;
     this.cipher = cipher;
     this.clock = clock;
   }
@@ -249,12 +251,20 @@ public class CodiVaultMemoryService {
    * 저장된 로그인 상태 꺼내기. 없거나 만료·꺼짐이면 404/409 — 워커는 사람 로그인으로 돌아간다.
    * 목적은 사이트별 허용 목록만(홈택스: HOMETAX_VIEW·HOMETAX_FILL, 카드사: CARD_SALES_VIEW·CARD_STATEMENT_DOWNLOAD).
    * 「아니요」를 받았어도 저장한 그 작업 안에서는 끝날 때까지 쓴다.
+   * 홈택스·여신협회·카드사는 값 꺼내기와 같이 원장 승인(approvalId: 같은 학원·APPROVED·같은 사이트·같은 목적·오늘 KST)이 있어야 연다.
    */
   @Transactional
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId) {
+    return workerOpenSession(deviceToken, rawSite, purpose, jobId, null);
+  }
+
+  @Transactional
+  public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId,
+      String approvalId) {
     CodiVaultDevice d = vault.device(deviceToken);
     String site = site(rawSite);
-    String why = CodiVaultSiteCode.purpose(CodiVaultSiteCode.fromHost(site), purpose);
+    String code = CodiVaultSiteCode.fromHost(site);
+    String why = CodiVaultSiteCode.purpose(code, purpose);
     String job = jobId(jobId);
     LocalDateTime now = now();
     if (sites.findByAcademyIdAndSite(d.getAcademyId(), site)
@@ -267,6 +277,11 @@ public class CodiVaultMemoryService {
       items.delete(item);
       events.save(new CodiVaultEvent(d.getAcademyId(), item, "EXPIRE", null, null, "SYSTEM", now));
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "로그인 유지 기간이 끝났습니다. 다시 로그인해 주세요.");
+    }
+    if (CodiVaultSiteCode.needsApproval(code) && (approvalId == null
+        || approvals.findByIdAndAcademyId(approvalId, d.getAcademyId()).filter(a -> a.allowsSite(code, why, now)).isEmpty())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "원장님 승인이 필요해요. /approvals로 " + CodiVaultSiteCode.label(code) + " 승인을 받은 뒤 approvalId를 함께 보내 주세요.");
     }
     JsonNode state = JSON.readTree(cipher.open(item.getCipherText(), item.aad()));
     item.used(now);
