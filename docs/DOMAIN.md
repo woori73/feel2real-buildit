@@ -2304,6 +2304,7 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 - 목적(purpose) 허용 목록: HOMETAX는 `HOMETAX_VIEW`·`HOMETAX_FILL`만, CARDSALES·CARD_*는 `CARD_SALES_VIEW`·`CARD_STATEMENT_DOWNLOAD`만(결제·이체·한도·해지 400), ETC는 자유 형식(대문자_밑줄). 값 꺼내기(`secrets`)·로그인 유지 열기(`sessions/open`)·승인 요청에 같이 적용.
 - `codi_vault_approvals`: `id`(UUID), `academy_id`, `item_id`(NULL이면 site 단위), `site`(묶음 코드), `purpose`, `job_id`, `status` PENDING → APPROVED/DENIED/EXPIRED, `auto_approved`, `question`(예: 「홈택스에 공동인증서로 들어갈까요?」), `requested_by`(`DEVICE:{PC 이름}`), `created_at`, `expires_at`(요청+15분), `decided_at`, `decided_by`(`USER:{id}`·`AUTO`·`SYSTEM`). 값 없음. 삭제하지 않는다(전체 삭제 뒤에도 남는 기록).
   - 인증서 전부, 그리고 site가 ETC가 아닌 항목은 `secrets` 호출에 유효한 승인 id가 있어야 값이 나간다(없으면 409). 유효 = APPROVED + 같은 site·purpose + (항목을 정했으면 같은 항목) + **오늘(KST)** 승인.
+  - (12-08 원장 결정) 로그인 유지 열기(`sessions/open`)도 홈택스·여신협회 카드매출·카드사 호스트면 같은 승인 id가 필요하다. 유효 = 같은 학원·APPROVED·같은 site·같은 purpose·오늘(KST) 승인(항목은 보지 않음). 없으면 409. 스키마 변경 없음.
   - 같은 날 같은 site에 원장이 직접 승인한 기록이 있으면 새 요청은 바로 APPROVED·`auto_approved=TRUE`(「자동 승인(오늘 승인됨)」). 다음 날은 다시 묻는다.
   - PENDING이 15분 지나면 EXPIRED(매분 정리, 조회 때도 바로 바꿈). 워커는 「승인을 기다려요」로 멈춘다.
   - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.

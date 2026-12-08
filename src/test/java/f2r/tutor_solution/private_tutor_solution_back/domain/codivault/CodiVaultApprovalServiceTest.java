@@ -69,7 +69,7 @@ class CodiVaultApprovalServiceTest {
   At at(Instant instant) {
     Clock clock = Clock.fixed(instant, ZoneId.of("Asia/Seoul"));
     CodiVaultService vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
-    return new At(vault, new CodiVaultMemoryService(vault, items, sites, events, cipher, clock),
+    return new At(vault, new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, clock),
         new CodiVaultApprovalService(vault, items, approvals, events, clock));
   }
 
@@ -285,8 +285,9 @@ class CodiVaultApprovalServiceTest {
     assertThat(answered.keepLogin()).isFalse();
     assertThat(answered.dropAfterJob()).isTrue();
     assertThat(itemStore).anyMatch(i -> i.getKind() == CodiVaultKind.SESSION);
-    assertThat(now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_VIEW", "job-7")).containsKey("state");
-    assertThatThrownBy(() -> now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_VIEW", "job-8"))
+    String ok = approveSite(now, "HOMETAX", "HOMETAX_VIEW");
+    assertThat(now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_VIEW", "job-7", ok)).containsKey("state");
+    assertThatThrownBy(() -> now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_VIEW", "job-8", ok))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("꺼 두었습니다");
     assertThat(now.memory().workerSaveSession(token, "hometax.go.kr", "홈택스", state(), "job-7").get("saved")).isEqualTo(false);
     // 작업 끝
@@ -339,7 +340,12 @@ class CodiVaultApprovalServiceTest {
       texts.add(now.approvals().decide(OWNER, a.id(), "APPROVE").toString());
       now.vault().workerSecret(token, certId, "HOMETAX_FILL", "job-1", a.id());
       now.memory().workerSaveSession(token, "hometax.go.kr", "홈택스", state(), "job-1");
-      now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", "job-1");
+      try {
+        now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", "job-1", null);
+      } catch (RuntimeException e) {
+        texts.add(e.getMessage());
+      }
+      now.memory().workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", "job-1", a.id());
       now.memory().takeOffers(OWNER).forEach(o -> texts.add(o.toString()));
       now.memory().answerOffer(OWNER, "hometax.go.kr", "NO");
       now.memory().workerFinishJob(token, "job-1");
@@ -364,6 +370,99 @@ class CodiVaultApprovalServiceTest {
     for (CodiVaultItem i : itemStore) texts.add(i.getLabel() + "|" + i.getHint() + "|" + i.getCipherText());
     assertThat(texts).isNotEmpty().noneMatch(t -> t != null && (t.contains(CERT_PASS) || t.contains(COOKIE)));
     assertThat(itemStore).noneMatch(i -> i.getKind() == CodiVaultKind.SESSION);
+  }
+
+  /** 워커가 사이트 승인을 요청하고(오늘 첫 번째면) 원장이 [승인]한다. 승인 id를 돌려준다. */
+  String approveSite(At at, String site, String purpose) {
+    ApprovalView v = at.approvals().workerRequest(token, null, site, purpose, "job-s");
+    if (v.status().equals("PENDING")) v = at.approvals().decide(OWNER, v.id(), "APPROVE");
+    return v.id();
+  }
+
+  void savedHometaxSession(At at) {
+    at.memory().workerSaveSession(token, "www.hometax.go.kr", "홈택스", state(), null);
+  }
+
+  static void assertConflictNeedsApproval(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+    assertThatThrownBy(call)
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
+        .hasMessageContaining("원장님 승인이 필요해요").hasMessageNotContaining(COOKIE);
+  }
+
+  // ───── 로그인 유지 열기에도 같은 [승인] (원장 결정 12-08) ─────
+
+  @Test
+  @DisplayName("로그인 유지 ① given 저장된 홈택스 로그인 when 승인 없이 열면 then 409 「원장님 승인이 필요해요」, USE 기록 없음")
+  void sessionOpenWithoutApprovalIs409() {
+    // given
+    At now = at(NOW);
+    savedHometaxSession(now);
+    // when / then
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", null));
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", "no-such-id"));
+    assertThat(eventStore).noneMatch(e -> e.getAction().equals("USE"));
+  }
+
+  @Test
+  @DisplayName("로그인 유지 ② given 카드사 승인만 있음 when 홈택스 로그인을 그 승인으로 열면 then 409")
+  void sessionOpenWithOtherSiteApprovalIs409() {
+    // given
+    At now = at(NOW);
+    savedHometaxSession(now);
+    String cardApproval = approveSite(now, "CARD_SHINHAN", "CARD_SALES_VIEW");
+    // when / then
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", cardApproval));
+    // 같은 사이트라도 목적이 다르면 409
+    String viewApproval = approveSite(now, "HOMETAX", "HOMETAX_VIEW");
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_FILL", "job-1", viewApproval));
+  }
+
+  @Test
+  @DisplayName("로그인 유지 ③ given 어제 받은 홈택스 승인 when 오늘 그 승인으로 열면 then 409")
+  void sessionOpenWithYesterdayApprovalIs409() {
+    // given
+    At yesterday = at(NOW);
+    savedHometaxSession(yesterday);
+    String old = approveSite(yesterday, "HOMETAX", "HOMETAX_VIEW");
+    At today = at(NOW.plus(Duration.ofDays(1)));
+    // when / then
+    assertConflictNeedsApproval(() -> today.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-2", old));
+  }
+
+  @Test
+  @DisplayName("로그인 유지 ④ given 오늘 원장이 홈택스를 승인 when 그 승인으로 열면 then 로그인 상태를 돌려주고 USE를 남긴다")
+  void sessionOpenWithTodayApproval() {
+    // given
+    At now = at(NOW);
+    savedHometaxSession(now);
+    String approved = approveSite(now, "HOMETAX", "HOMETAX_VIEW");
+    // when
+    Map<String, Object> out = now.memory().workerOpenSession(token, "www.hometax.go.kr", "hometax_view", "job-1", approved);
+    // then
+    assertThat(((JsonNode) out.get("state")).path("cookies").get(0).path("value").asString()).isEqualTo(COOKIE);
+    assertThat(eventStore).anySatisfy(e -> {
+      assertThat(e.getAction()).isEqualTo("USE");
+      assertThat(e.getPurpose()).isEqualTo("HOMETAX_VIEW");
+    });
+  }
+
+  @Test
+  @DisplayName("로그인 유지 ⑤ given 오늘 홈택스 승인 when 같은 날 두 번째 작업이 승인을 요청하면 then 자동 승인으로 바로 열린다")
+  void sessionOpenSecondRequestSameDayAutoApproved() {
+    // given
+    At morning = at(NOW);
+    savedHometaxSession(morning);
+    approveSite(morning, "HOMETAX", "HOMETAX_VIEW");
+    At afternoon = at(NOW.plus(Duration.ofHours(4)));
+    // when
+    ApprovalView second = afternoon.approvals().workerRequest(token, null, "HOMETAX", "HOMETAX_VIEW", "job-2");
+    // then
+    assertThat(second.status()).isEqualTo("APPROVED");
+    assertThat(second.autoApproved()).isTrue();
+    assertThat(afternoon.approvals().pending(OWNER)).isEmpty();
+    assertThat(afternoon.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-2", second.id()))
+        .containsKey("state");
+    assertThat(approvalStore).filteredOn(a -> !a.isAutoApproved()).hasSize(1);
   }
 
   @Test
