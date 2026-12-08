@@ -2312,3 +2312,7 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
   - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.
 - `codi_vault_sites.last_job_id`(로그인 상태를 저장한 작업, 작업 끝에 비움)·`drop_job_id`: 「다음부터 코디가 로그인할까요?」에 **아니요**면 `keep_login`=FALSE로 바꾸고, 저장한 작업이 아직 돌면 그 작업이 끝날 때(`jobs/{id}/finish`) SESSION을 지운다(그 작업 안에서는 계속 쓸 수 있음). 작업이 이미 끝났거나 jobId 없이 저장했으면 바로 지운다. 끝 신호가 12시간 안 오면 매시간 정리에서 지운다. 원장이 로그인 유지를 다시 켜면 `drop_job_id`를 비운다.
 - 이벤트 추가: APPROVE_ASK·APPROVE·APPROVE_AUTO·DENY·APPROVE_EXPIRE·JOB_DROP. 화면 요약 「저장된 것 N개 · 오늘 코디가 M번 썼어요」의 M = 오늘(KST) USE 기록 수.
+
+### 코디 둘러보기 시작 기록
+
+`V1193__codi_task_starts.sql`의 `codi_task_starts`는 서버 카탈로그 카드 ID와 원장 사용자 ID를 한 쌍으로 보관한다. 같은 계정의 반복 클릭은 한 건이며 사용자 삭제 시 함께 삭제한다. 질문·기억·학생 정보는 보관하지 않는다. 표시용 집계는 완료된 `codi_agent_turns.tool_steps`와 시작 기록의 서로 다른 원장 수이고 10명부터 공개한다. V1193는 머지 시 번호를 재확인한다.

@@ -1,0 +1,582 @@
+[
+  {
+    "id": "attendance",
+    "chip": "학원",
+    "title": "오늘 출결을 정리하고 안 온 학생을 알려 드릴게요",
+    "desc": "출결 기록을 모아 오늘 오지 않은 학생을 확인해요.",
+    "startText": "오늘 출결 정리해 줘",
+    "tools": [
+      "f2r_attendance_check"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "grading",
+    "chip": "시험",
+    "title": "답지 사진을 보내 주시면 채점하고 학생부에 남겨 드릴게요",
+    "desc": "답지 사진과 정답을 보내 주세요. 채점 결과를 확인한 뒤 학생부에 남겨요.",
+    "startText": "답지 채점해 줘",
+    "tools": [
+      "f2r_grading_pending",
+      "f2r_grading_photos",
+      "f2r_grading_save"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "tuition",
+    "chip": "수강료",
+    "title": "이번 달 수강료 미납을 찾아 안내문 초안을 만들어 드릴게요",
+    "desc": "이번 달 미납 내역을 보고 학부모에게 보낼 문구를 준비해요.",
+    "startText": "이번 달 미납 알려 줘",
+    "tools": [
+      "f2r_tuition_status",
+      "save_parent_notice_draft"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "academy-support",
+    "chip": "학원",
+    "title": "학원에 맞는 정부 지원 공고를 마감 순으로 골라 드릴게요",
+    "desc": "학원 지역과 업종에 맞는 공고를 마감이 가까운 순으로 살펴봐요.",
+    "startText": "우리 학원이 받을 수 있는 지원사업 찾아 줘",
+    "tools": [
+      "f2r_gov_support_list"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "exam",
+    "chip": "시험",
+    "title": "학교 시험 범위로 예상문제를 만들어 드릴게요",
+    "desc": "학교와 시험 범위를 알려 주세요. 그 범위의 문제 제작을 준비해요.",
+    "startText": "○○고 2학년 기말 예상문제 만들어 줘",
+    "tools": [
+      "get_final_context",
+      "f2r_pc_task_request"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "weakness",
+    "chip": "공부",
+    "title": "학생별 약점을 모아 다음 수업 계획을 짜 드릴게요",
+    "desc": "최근 학생부를 보고 다음 수업에서 다시 다룰 부분을 찾아요.",
+    "startText": "○○ 약점 정리해 줘",
+    "tools": [
+      "f2r_student_book",
+      "f2r_weakness_save"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "tax-pack",
+    "chip": "학원",
+    "title": "세무사에게 보낼 장부 자료를 묶어 드릴게요",
+    "desc": "필요한 기간을 알려 주세요. 세무사에게 건넬 자료를 한데 모아요.",
+    "startText": "세무사 자료 준비해 줘",
+    "tools": [
+      "f2r_tax_accountant_pack"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "notice",
+    "chip": "학원",
+    "title": "학부모 안내문을 써 드릴게요",
+    "desc": "전할 내용을 알려 주세요. 문구를 확인한 원장님이 직접 보내요.",
+    "startText": "학부모 안내문 써 줘",
+    "tools": [
+      "save_parent_notice_draft"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "small-business",
+    "chip": "혜택",
+    "title": "우리 학원이 받을 수 있는 소상공인 지원금을 마감 순으로 찾아 드릴게요",
+    "desc": "사업장 조건을 알려 주세요. 신청 대상과 마감일을 함께 살펴봐요.",
+    "startText": "소상공인 지원금 찾아 줘",
+    "tools": [
+      "f2r_gov_support_list"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "hiring",
+    "chip": "혜택",
+    "title": "강사를 뽑을 때 받을 수 있는 고용지원금을 챙겨 드릴게요",
+    "desc": "채용 계획에 맞는 지원 조건과 준비할 서류를 살펴봐요.",
+    "startText": "강사 채용 지원금 알려 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "deductions",
+    "chip": "혜택",
+    "title": "사업자 세금 환급·공제를 놓치지 않게 정리해 드릴게요",
+    "desc": "올해 장부를 바탕으로 세무사와 확인할 항목을 정리해요.",
+    "startText": "올해 놓친 세금 공제 있어?",
+    "tools": [
+      "f2r_ledger_summary"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "bill-date",
+    "chip": "일정",
+    "title": "고지서 사진을 보내 주시면 금액과 기한을 정리하고 그날 알려 드릴게요",
+    "desc": "고지서 사진에서 납부 금액과 기한을 뽑아 정리해요.",
+    "startText": "(사진) 이 고지서 정리해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "subscriptions",
+    "chip": "혜택",
+    "title": "카드 명세서 사진에서 안 쓰는 정기결제를 찾아 드릴게요",
+    "desc": "명세서 사진에서 반복 결제를 찾아 해지 방법을 알려 드려요.",
+    "startText": "(사진) 안 쓰는 구독 찾아 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "phone-plan",
+    "chip": "혜택",
+    "title": "학원 인터넷·전화·휴대폰 요금제를 더 싼 것으로 바꿀 수 있는지 봐 드릴게요",
+    "desc": "청구서를 보내 주세요. 사용량에 맞는 요금제를 비교해요.",
+    "startText": "(사진) 요금제 비교해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "car-tax",
+    "chip": "혜택",
+    "title": "학원 차 자동차세 연납 할인 기간을 챙겨 드릴게요",
+    "desc": "학원 차량의 자동차세 연납 시기와 신청 방법을 살펴봐요.",
+    "startText": "자동차세 연납 알려 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "supplies",
+    "chip": "쇼핑",
+    "title": "교재·문구·토너 같은 학원 비품을 최저가로 찾아 드릴게요",
+    "desc": "제품명과 수량을 알려 주세요. 배송비까지 비교해요.",
+    "startText": "프린터 토너 최저가 찾아 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "compare",
+    "chip": "쇼핑",
+    "title": "살까 말까 고민되는 물건을 비교표로 정리하고 하나를 추천해 드릴게요",
+    "desc": "고민 중인 제품의 가격과 사양을 나란히 비교해요.",
+    "startText": "학원 태블릿 A랑 B 비교해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "gifts",
+    "chip": "쇼핑",
+    "title": "학생 시상품·강사 선물을 예산에 맞춰 골라 드릴게요",
+    "desc": "선물할 대상과 예산에 맞춰 후보를 골라요.",
+    "startText": "학생 시상품 3만 원 안에서 골라 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "books",
+    "chip": "쇼핑",
+    "title": "학원 교재·참고서를 가장 싸게 사는 곳을 찾아 드릴게요",
+    "desc": "책 이름과 권수를 알려 주세요. 서점별 구매 조건을 비교해요.",
+    "startText": "○○ 교재 30권 어디가 싸?",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "return",
+    "chip": "쇼핑",
+    "title": "반품·배상 접수 글을 대신 써 드릴게요",
+    "desc": "사진과 상황을 보고 반품·배상 접수에 쓸 글을 준비해요.",
+    "startText": "(사진) 깨진 택배 배상 접수 글 써 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "find-item",
+    "chip": "쇼핑",
+    "title": "사진 속 물건을 어디서 파는지 찾아 드릴게요",
+    "desc": "사진 속 물건을 확인하고 판매처를 찾아요.",
+    "startText": "(사진) 이거 어디서 팔아?",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "travel",
+    "chip": "출장",
+    "title": "설명회·연수 출장 교통편과 숙소를 가격순으로 비교해 드릴게요",
+    "desc": "출장 날짜와 지역에 맞춰 교통편과 숙소 비용을 비교해요.",
+    "startText": "다음 주 대전 연수 기차랑 숙소 찾아 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "field-trip",
+    "chip": "행사",
+    "title": "학원 현장체험·수련회 일정을 짜고 예상 비용을 정리해 드릴게요",
+    "desc": "인원과 날짜에 맞는 체험 일정과 예상 비용을 정리해요.",
+    "startText": "중등부 체험학습 계획 짜 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "directions",
+    "chip": "행사",
+    "title": "청첩장·부고를 보내 주시면 가는 길과 화환 주문 준비를 해 드릴게요",
+    "desc": "초대장 사진에서 장소와 시간을 확인하고 가는 길을 찾아요.",
+    "startText": "(사진) 이 결혼식 가는 길 알려 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "vehicle",
+    "chip": "출장",
+    "title": "학원 차량·렌터카가 필요할 때 업체 가격을 비교해 드릴게요",
+    "desc": "빌릴 날짜와 인원에 맞는 차량과 가격을 비교해요.",
+    "startText": "토요일 하루 승합차 빌리는 곳 찾아 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "flight",
+    "chip": "출장",
+    "title": "비행기가 늦거나 결항됐을 때 받을 수 있는 보상을 계산하고 청구 글을 써 드릴게요",
+    "desc": "항공편과 지연 상황을 보고 보상 기준과 청구 문구를 정리해요.",
+    "startText": "(사진) 결항 보상 받을 수 있어?",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "call-me",
+    "chip": "사람",
+    "title": "코디 전화 체험을 준비해 드릴게요",
+    "desc": "원장님 본인 휴대폰으로 코디의 전화 목소리를 들어요.",
+    "startText": "나한테 전화해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "school-dates",
+    "chip": "일정",
+    "title": "우리 학생들 학교의 시험 기간과 행사를 매주 정리해 드릴게요",
+    "desc": "학교별 공개 학사일정과 가정통신문을 보고 수업 일정을 맞춰요.",
+    "startText": "이번 달 학교 시험 일정 정리해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "birthday",
+    "chip": "사람",
+    "title": "학생 생일과 기념일을 챙겨 축하 문구를 준비해 드릴게요",
+    "desc": "이번 달 기념일과 축하 문구를 준비해요. 보내기는 직접 해요.",
+    "startText": "이번 달 생일인 학생 알려 줘",
+    "tools": [
+      "f2r_student_book"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "consult",
+    "chip": "사람",
+    "title": "학부모 상담 일정을 맞추는 안내 문구를 써 드릴게요",
+    "desc": "가능한 시간과 상담 내용을 알려 주세요. 학부모 안내 초안을 써요.",
+    "startText": "다음 주 상담 일정 안내문 써 줘",
+    "tools": [
+      "save_parent_notice_draft"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "event",
+    "chip": "행사",
+    "title": "설명회·종강 행사를 장소부터 안내문까지 준비해 드릴게요",
+    "desc": "행사 규모와 날짜를 알려 주세요. 장소와 순서표를 준비해요.",
+    "startText": "겨울방학 설명회 준비해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "meeting",
+    "chip": "일",
+    "title": "강사 회의 내용을 정리하고 할 일을 나눠 드릴게요",
+    "desc": "회의 메모를 바탕으로 결정한 내용과 사람별 할 일을 정리해요.",
+    "startText": "(녹음·메모) 회의 정리해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "poster",
+    "chip": "홍보",
+    "title": "말로 설명만 해 주시면 설명회 포스터·블로그 썸네일 이미지를 만들어 드릴게요",
+    "desc": "특강 주제와 일정을 주시면 학생 사진 없이 홍보 이미지를 만들어요.",
+    "startText": "겨울방학 특강 포스터 만들어 줘",
+    "tools": [
+      "studio_image"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "blog",
+    "chip": "홍보",
+    "title": "학원 블로그·카페 글을 써 드릴게요",
+    "desc": "후기나 알릴 내용을 글로 작성해요. 게시는 원장님이 확인해요.",
+    "startText": "이번 기말 대비 후기 글 써 줘",
+    "tools": [
+      "publish_cafe_article"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "culture",
+    "chip": "문화",
+    "title": "학년별 추천 도서·영화를 교과와 연결해 골라 드릴게요",
+    "desc": "학년과 교과 주제에 맞는 책이나 영화를 골라요.",
+    "startText": "중2 겨울방학 추천 도서 골라 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "dinner",
+    "chip": "문화",
+    "title": "강사 회식·학원 모임 장소를 골라 드릴게요",
+    "desc": "지역과 인원, 예산에 맞는 모임 장소를 찾아요.",
+    "startText": "강사 8명 회식 장소 추천해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "insurance",
+    "chip": "건강",
+    "title": "병원·약국 영수증 사진을 보내 주시면 실손보험 청구 서류를 정리해 드릴게요",
+    "desc": "영수증을 보고 필요한 서류를 정리해요. 보험 청구는 직접 해요.",
+    "startText": "(영수증 사진) 실손 청구할 것 정리해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "checkup",
+    "chip": "건강",
+    "title": "올해 무료 건강검진 대상인지 보는 법과 준비물을 알려 드릴게요",
+    "desc": "검진 대상 확인 방법과 당일 준비물을 살펴봐요.",
+    "startText": "올해 건강검진 대상인지 알려 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "food",
+    "chip": "건강",
+    "title": "먹은 음식 사진을 보내 주시면 칼로리를 기록해 드릴게요",
+    "desc": "음식 사진을 보고 추정 열량을 정리해요.",
+    "startText": "(음식 사진) 이거 칼로리 기록해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "exercise",
+    "chip": "건강",
+    "title": "내 목표와 시간에 맞는 운동 계획을 짜 드릴게요",
+    "desc": "목표와 가능한 시간을 알려 주세요. 주간 운동표를 만들어요.",
+    "startText": "주 3회 30분 운동 계획 짜 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "medical-price",
+    "chip": "건강",
+    "title": "도수치료·MRI 같은 비급여 가격을 공개 자료로 비교해 드릴게요",
+    "desc": "지역과 항목에 맞춰 공개된 비급여 가격을 비교해요.",
+    "startText": "강남 MRI 비급여 가격 비교해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "work-grants",
+    "chip": "일",
+    "title": "학원·창업 지원사업 공고를 내 업종에 맞는 것만 골라 드릴게요",
+    "desc": "업종에 맞는 창업 지원사업의 자격과 마감을 확인해요.",
+    "startText": "우리 학원이 받을 수 있는 지원사업 찾아 줘",
+    "tools": [
+      "f2r_gov_support_list"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "tax-filing",
+    "chip": "일",
+    "title": "종합소득세·연말정산에 챙길 것을 미리 정리해 드릴게요",
+    "desc": "신고에 필요한 서류와 세무사에게 넘길 자료를 정리해요.",
+    "startText": "올해 세금 신고 준비할 것 정리해 줘",
+    "tools": [
+      "f2r_tax_filing_pack",
+      "f2r_tax_accountant_pack"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "overnight-exam",
+    "chip": "시험",
+    "title": "밤사이 만들 예상문제를 준비해 드릴게요",
+    "desc": "학교와 범위를 알려 주세요. 문제제작 요청을 준비해요.",
+    "startText": "○○고 2학년 기말 예상문제 맡길게",
+    "tools": [
+      "f2r_pc_task_request"
+    ],
+    "connect": "ACADEMY_PC"
+  },
+  {
+    "id": "slides",
+    "chip": "일",
+    "title": "보고서·발표 자료 초안을 만들어 드릴게요",
+    "desc": "발표 주제와 듣는 사람에 맞춰 설명회 자료 초안을 써요.",
+    "startText": "학부모 설명회 발표 자료 만들어 줘",
+    "tools": [
+      "studio_document"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "import-memory",
+    "chip": "일",
+    "title": "다른 AI가 알고 있는 나에 대한 정보를 코디로 옮겨 드릴게요",
+    "desc": "다른 AI의 답을 가져와 원장님이 고른 내용만 기억해요.",
+    "startText": "다른 AI 기억 옮기고 싶어",
+    "tools": [
+      "f2r_person_memory_prepare"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "contest",
+    "chip": "공부",
+    "title": "관심 분야 공모전을 마감 순으로 모아 드릴게요",
+    "desc": "관심 분야의 공모전 마감일과 제출할 자료를 정리해요.",
+    "startText": "교육 분야 공모전 찾아 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "startup",
+    "chip": "일",
+    "title": "창업 순서(사업자등록 → 통신판매업 신고)를 체크리스트로 만들어 드릴게요",
+    "desc": "사업 종류에 맞춰 등록 순서와 준비물을 확인해요.",
+    "startText": "온라인 강의 팔려면 뭐부터 해야 해?",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "fortune",
+    "chip": "운세",
+    "title": "오늘의 운세를 아침에 한 줄로 알려 드릴게요",
+    "desc": "재미로 보세요. 오늘의 운세와 가볍게 할 일 하나를 골라요.",
+    "startText": "오늘 운세 알려 줘 (재미로 보세요)",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "tarot",
+    "chip": "운세",
+    "title": "타로 한 장 뽑아 드릴게요",
+    "desc": "재미로 보세요. 고민과 연결해 카드의 뜻을 풀어 봐요.",
+    "startText": "타로 한 장 뽑아 줘 (재미로 보세요)",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "monthly-fortune",
+    "chip": "운세",
+    "title": "이번 달 운세로 학원 일정을 같이 짚어 드릴게요",
+    "desc": "재미로 보세요. 이번 달 운세와 실제 일정을 함께 살펴봐요.",
+    "startText": "이번 달 운세 보고 일정 정리해 줘 (재미로 보세요)",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "calendar",
+    "chip": "일정",
+    "title": "캡처·문자 속 일정을 찾아 정리해 드릴게요",
+    "desc": "문자나 사진에 있는 약속의 날짜와 시간을 정리해요.",
+    "startText": "(사진 첨부) 여기 일정 정리해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "contract",
+    "chip": "생활",
+    "title": "계약서·견적서 사진을 보내 주시면 위험한 곳과 적정 가격을 짚어 드릴게요",
+    "desc": "계약서나 견적서를 보고 확인할 조항과 비용을 짚어요.",
+    "startText": "이 견적서 봐 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "meal-plan",
+    "chip": "생활",
+    "title": "냉장고 재료로 일주일 식단과 장볼 목록을 만들어 드릴게요",
+    "desc": "집에 있는 식재료에 맞춰 식단과 장보기 목록을 짜요.",
+    "startText": "냉장고에 있는 재료로 식단 짜 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "document",
+    "chip": "생활",
+    "title": "긴 문서나 공문을 세 줄로 요약해 드릴게요",
+    "desc": "문서를 보내 주세요. 핵심 내용과 필요한 일을 추려요.",
+    "startText": "이 공문 요약해 줘",
+    "tools": [],
+    "connect": "READY"
+  },
+  {
+    "id": "homepage",
+    "chip": "학원",
+    "title": "학원 홈페이지를 고쳐 드릴게요",
+    "desc": "첫 화면에서 바꿀 부분을 알려 주세요. 미리보기를 보고 원장님이 직접 공개해요.",
+    "startText": "홈페이지 첫 화면 바꿔 줘",
+    "tools": [
+      "academy_homepage_read",
+      "academy_homepage_draft"
+    ],
+    "connect": "READY"
+  },
+  {
+    "id": "hometax",
+    "chip": "일",
+    "title": "홈택스 입력을 준비해 드릴게요",
+    "desc": "원장님이 연결한 계정으로 입력할 자료를 준비해요. 제출은 직접 해요.",
+    "startText": "홈택스 현금영수증 입력 준비해 줘",
+    "tools": [
+      "f2r_demo_hometax_prepare"
+    ],
+    "connect": "FIRST_LOGIN"
+  },
+  {
+    "id": "crefia",
+    "chip": "일",
+    "title": "여신금융협회 매출 조회를 준비해 드릴게요",
+    "desc": "조회할 기간을 알려 주세요. 카드 매출을 확인할 준비를 해요.",
+    "startText": "여신금융협회 카드매출 조회 준비해 줘",
+    "tools": [],
+    "connect": "FIRST_LOGIN"
+  },
+  {
+    "id": "card-company",
+    "chip": "일",
+    "title": "카드사 이용 내역 확인을 준비해 드릴게요",
+    "desc": "조회할 카드사와 기간을 알려 주세요. 이용 내역 확인을 도와요.",
+    "startText": "카드사 이용 내역 조회 준비해 줘",
+    "tools": [],
+    "connect": "FIRST_LOGIN"
+  }
+]

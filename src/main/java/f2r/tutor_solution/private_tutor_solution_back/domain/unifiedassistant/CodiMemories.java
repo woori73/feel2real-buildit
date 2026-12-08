@@ -185,6 +185,19 @@ public class CodiMemories {
         VERSION);
   }
 
+  Set<Category> catalogTopics(long owner, long academy, Set<String> selected) {
+    var allowed = EnumSet.noneOf(Category.class);
+    for (var category : Category.values())
+      if (choice(owner, academy, category).enabled()) allowed.add(category);
+    for (var memory : cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(owner, academy)) {
+      if (selected.size() >= 2) break;
+      if (!allowed.contains(memory.category) || memory.category.privateValue()) continue;
+      var card = display(memory, false);
+      CodiTaskCatalog.addTopics(selected, card.subject() + " " + card.note());
+    }
+    return allowed;
+  }
+
   private Card display(CodiPersonMemory c, boolean full) {
     String note = cipher.decrypt(c.noteEnc, c.cipherContext(), c.ownerId);
     if (c.category.privateValue() && !full) note = "•••• " + note.substring(note.length() - 4);

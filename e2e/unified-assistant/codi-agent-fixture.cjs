@@ -26,12 +26,16 @@ async function open(page, options = {}) {
       return route.fulfill({ contentType:'text/html', body });
     }
     // 개인 비서(업무 공간 없음): 학원 API는 403, 대화는 카드 없는 Claude 답.
-    if (options.personal && (url.pathname === '/api/dashboard/codi-agent/greeting' || url.pathname.endsWith('/monthly-confirmed')))
+    if (options.personal && (url.pathname === '/api/dashboard/codi-agent/greeting' || url.pathname.endsWith('/monthly-confirmed')
+        || url.pathname.startsWith('/api/dashboard/codi-agent/catalog') || url.pathname.startsWith('/api/codi/vault')))
       return route.fulfill({ status:403, json:{} });
     if (options.personal && url.pathname === '/api/dashboard/codi-agent/conversation') {
       const data = request.postDataJSON(); calls.push(data);
       return route.fulfill({ json:{ conversationId:token, cards:[], message:options.personalReply || '네, 바로 도와드릴게요.' } });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/catalog')
+      return route.fulfill({ json:{ cards:require('../../src/main/resources/codi/task_catalog.json'), personal:[], counts:{} } });
+    if (url.pathname === '/api/codi/vault/facts') return route.fulfill({ json:{ facts:[] } });
     if (url.pathname === '/api/dashboard/codi-agent/greeting')
       return route.fulfill({ json: options.greeting || {
         lines: ['오늘 예정된 수업이 없어요.', '채점을 기다리는 답지는 없어요.'], suggestions: ['오늘 출결 보여 줘']
