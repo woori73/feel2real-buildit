@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3eee6">
+  <meta name="robots" content="noindex,nofollow">
+  <title>연락처 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/codi_contacts.css?v=1">
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/codi_contacts.js?v=1"></script>
+</head>
+<body th:data-kakao-key="${kakaoKey}">
+  <main id="codiContacts">
+    <header class="cc-bar">
+      <a class="cc-round" href="/codi" aria-label="코디로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <h1>연락처</h1>
+    </header>
+
+    <section id="ccConsent" class="cc-card" aria-labelledby="ccConsentTitle">
+      <h2 id="ccConsentTitle">아는 원장님 중 코디를 쓰는 분을 찾아 드려요</h2>
+      <ul>
+        <li>휴대폰 연락처의 전화번호를 <b>알아볼 수 없는 값(해시)</b>으로 바꿔 F2R 서버에서 코디 사용자와 맞춰 봅니다.</li>
+        <li>이름과 전화번호 원본은 <b>휴대폰 밖으로 나가지 않습니다.</b></li>
+        <li>서버는 맞춰 본 결과만 돌려주고, 보낸 값은 <b>저장하지 않습니다.</b></li>
+        <li>코디 사용자에는 F2R 원장·강사 계정만 보입니다.</li>
+      </ul>
+      <button type="button" id="ccLoad" class="cc-primary">동의하고 연락처 불러오기</button>
+    </section>
+
+    <p id="ccStatus" role="status"></p>
+
+    <section id="ccLists" hidden>
+      <button type="button" id="ccKakao" class="cc-kakao">카카오톡 친구 여러 명에게 초대 보내기</button>
+      <label class="cc-search"><span>이름 검색</span><input id="ccSearch" type="search" autocomplete="off" placeholder="이름 검색"></label>
+      <h2 class="cc-head">코디 사용 중 <span id="ccUsingCount">0</span></h2>
+      <ul id="ccUsing" class="cc-list"></ul>
+      <h2 class="cc-head">초대할 수 있는 사람 <span id="ccOthersCount">0</span></h2>
+      <ul id="ccOthers" class="cc-list"></ul>
+    </section>
+  </main>
+</body>
+</html>

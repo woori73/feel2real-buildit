@@ -6142,6 +6142,20 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
 
+### 코디 앱 연락처 맞추기와 초대
+
+로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록. `Cache-Control: private, no-store`. |
+| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 코디를 쓰는 TUTOR 계정(본인 제외)의 번호 해시만. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
+
+- 해시: 한국 휴대폰 번호를 `010xxxxxxxx` 꼴로 정규화(`+82`·하이픈·공백 제거, 휴대폰이 아니면 제외)한 뒤 SHA-256. 휴대폰 앱(`codi_contacts.js`)과 서버(`CodiContactMatch.normalize`)가 같은 규칙을 쓴다.
+- 이름·번호 원본은 받지 않고, 받은 해시는 저장하지 않는다. 서버는 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다. STUDENT 등 다른 역할은 맞추지 않는다.
+- 연락처는 안드로이드 앱의 `CodiContacts.list()`(READ_CONTACTS, 동의 화면 뒤 요청)로 읽는다. 앱 밖 브라우저는 Contact Picker가 있으면 그것을 쓰고, 없으면 앱 안내만 한다.
+- 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 `/?from=codi-invite`. 코디 첫 화면 오른쪽 위 「초대」도 같은 카카오톡 공유 창을 연다(`/codi` 모델에 `kakaoKey`).
+
 ### 사람별 기억 카드와 코디 기억 설정
 
 로그인한 ADMIN·TUTOR 원장의 학원을 서버에서 정한다. 코디 앱 연결의 `coord:draft` 범위에서 `f2r_person_memory_prepare {category,subject,note}`가 원장 또는 학생·보호자에 관한 일반 메모의 초안을 반환한다. 원장 승인 후 저장한다. 초안을 만든 뒤 해당 기억 설정이 바뀌면 다시 승인을 받아야 한다. 연락처·계좌는 별도 기억 설정에서 직접 입력한다.

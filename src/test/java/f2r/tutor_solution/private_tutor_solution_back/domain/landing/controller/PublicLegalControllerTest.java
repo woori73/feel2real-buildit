@@ -227,6 +227,9 @@ class PublicLegalControllerTest {
               "개인정보 보호책임자: 박정민(대표)", "만 14세 미만", "법정대리인", "계약 또는 청약철회 등에 관한 기록: 5년",
               "ACCESS_TOKEN", "F2R_VISITOR");
       assertThat(doc.select(".policy-content a[href='/privacy']")).isEmpty();
+      // 2026-12-08 코디 앱 연락처 맞추기: 원본은 휴대폰 밖으로 안 나가고, 해시 맞추기 결과만, 저장 안 함, 7일 뒤 시행.
+      assertThat(doc.text()).contains("코디 앱 연락처 맞추기", "휴대폰 밖으로 보내지 않습니다", "SHA-256",
+          "학생·보호자 계정은 맞추지 않습니다", "저장하지 않습니다", "2026년 12월 15일부터 시행합니다");
       assertThat(doc.select("main").text()).doesNotContain("NewStart", "국외로 이전하지 않습니다");
     }
     if (section.equals("terms")) {
