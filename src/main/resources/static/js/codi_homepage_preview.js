@@ -39,7 +39,8 @@
     head.append(title, badge, reload, open, close);
     panel.append(head, frame);
     var toggle = el('button', { type: 'button', id: 'codiHpToggle', 'aria-controls': 'codiHpPreview', 'aria-expanded': 'false', hidden: '' }, '홈페이지');
-    doc.body.append(panel, toggle);
+    doc.body.append(panel);
+    doc.querySelector('#codiChat .codi-bar nav').append(toggle);
 
     var keepScroll = 0;
     function load() {

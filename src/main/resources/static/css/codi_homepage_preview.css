@@ -22,9 +22,8 @@
 #codiHpPreview.codi-hp-flash .codi-hp-head { background: #e4f3e7; }
 #codiHpPreview.codi-hp-flash .codi-hp-badge { color: #1f6b35; font-weight: 600; }
 #codiHpToggle {
-  position: fixed; z-index: 31; right: max(10px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 132px);
-  min-height: 40px; padding: 0 14px; border: 1px solid #3e775a; border-radius: 999px; background: #fff; color: #2c5a41;
-  font-size: .875rem; box-shadow: 0 2px 8px rgba(20, 30, 20, .15);
+  flex: none; min-height: 28px; padding: 0 6px; border: 1px solid #3e775a; border-radius: 6px;
+  background: #fff; color: #2c5a41; font: inherit; font-size: .8rem; white-space: nowrap;
 }
 #codiHpToggle[hidden] { display: none; }
 body.codi-hp-open #codiChat {
