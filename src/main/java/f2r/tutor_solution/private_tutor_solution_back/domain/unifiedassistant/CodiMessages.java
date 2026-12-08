@@ -6,6 +6,7 @@ import com.anthropic.helpers.BetaMessageAccumulator;
 import com.anthropic.models.beta.messages.*;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -60,6 +61,13 @@ class CodiMessages implements AutoCloseable {
     return question.strip().matches("(안녕|안녕하세요|반가워|반갑습니다|고마워|감사합니다|좋은 아침|hello|hi)[!.~ ]*");
   }
 
+  private static List<BetaTextBlockParam> systemBlocks(CodiAgentMcp.Turn turn) {
+    var base = BetaTextBlockParam.builder().text(SYSTEM)
+        .cacheControl(BetaCacheControlEphemeral.builder().build()).build();
+    if (turn == null || turn.views().isEmpty()) return List.of(base);
+    return List.of(base, BetaTextBlockParam.builder().text(CodiViewCards.MODEL_HINT).build());
+  }
+
   MessageCreateParams request(
       List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn) {
     return request(history,question,photos,turn,question);
@@ -72,8 +80,7 @@ class CodiMessages implements AutoCloseable {
         MessageCreateParams.builder()
             .model(advanced ? deep : quick)
             .maxTokens(advanced ? CodiLimits.DEEP_OUTPUT_TOKENS : CodiLimits.OUTPUT_TOKENS)
-            .systemOfBetaTextBlockParams(
-                List.of(BetaTextBlockParam.builder().text(SYSTEM).cacheControl(cache).build()));
+            .systemOfBetaTextBlockParams(systemBlocks(turn));
     if (advanced) b.thinking(BetaThinkingConfigAdaptive.builder().build());
     if (turn != null && advanced)
       b.addBeta("mcp-client-2025-11-20")
@@ -217,6 +224,8 @@ class CodiMessages implements AutoCloseable {
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
     try {
       do {
+        if (continued && turn != null)
+          params = params.toBuilder().systemOfBetaTextBlockParams(systemBlocks(turn)).build();
         var accumulator = BetaMessageAccumulator.create();
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();

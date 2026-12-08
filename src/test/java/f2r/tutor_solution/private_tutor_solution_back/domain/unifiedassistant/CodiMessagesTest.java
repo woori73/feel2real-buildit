@@ -4,12 +4,26 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
+  @Test
+  void givenCodiTurn_whenBuildingRequest_thenViewHintRequiresAnActualCard() {
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-bearer");
+    var hint = CodiViewCards.MODEL_HINT;
+    var messages = new CodiMessages(null, "quick", "deep", clock);
+    assertThat(messages.request(List.of(), "출결", null, turn).system().toString()).doesNotContain(hint);
+    when(turn.views()).thenReturn(List.of(new CodiViewCards.View("ATTENDANCE_VIEW", "출결", List.of(), List.of(), List.of(), null)));
+    assertThat(messages.request(List.of(), "출결", null, turn).system().toString()).contains(hint);
+    assertThat(messages.request(List.of(), "안녕", null, null).system().toString()).doesNotContain(hint);
+  }
+
   @Test
   void givenPromiseWithoutTools_whenStreaming_thenRequestResultOnceAndReturnIt() throws Exception {
     var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();

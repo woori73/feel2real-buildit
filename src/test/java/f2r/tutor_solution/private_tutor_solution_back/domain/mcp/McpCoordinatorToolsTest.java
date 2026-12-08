@@ -24,6 +24,30 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenSharedAttendanceTool_whenBothClientsDiscoverAndQuery_thenDateOnlyUsesDaySheetAndStudentUsesLegacyShape() throws Exception {
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var grant = new McpOAuth.Identity("test-grant",owner,Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_attendance_check".equals(t.get("name"))).findFirst().orElseThrow());
+    assertThat(tool.at("/inputSchema/required").size()).isZero();
+    assertThat(tool.at("/inputSchema/properties").has("classId")).isTrue();
+    assertThat(tool.at("/annotations/readOnlyHint").asBoolean()).isTrue();
+    var args = json.createObjectNode().put("date","2026-12-08");
+    gateway.execute(grant,"f2r_attendance_check",args);
+    verify(coord).dailyAttendance(owner,null,null,"2026-12-08");
+    var original = Map.<String,Object>of("studentId",46,"date","2026-12-08","businessId",1,"events",List.of());
+    when(coord.checkAttendance(owner,null,46L,"2026-12-08")).thenReturn(original);
+    assertThat(gateway.execute(grant,"f2r_attendance_check",args.put("studentId",46))).isEqualTo(original);
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given

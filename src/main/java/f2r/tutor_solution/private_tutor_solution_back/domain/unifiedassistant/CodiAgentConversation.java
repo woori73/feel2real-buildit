@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.AttendanceRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import java.sql.Timestamp;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards.View;
 import java.time.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +54,7 @@ class CodiAgentConversation {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions,
-      Instant created, List<CodiToolActivity.Step> tools) {}
+      Instant created, List<CodiToolActivity.Step> tools, List<View> views) {}
 
   private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
     if (lock)
@@ -82,7 +83,7 @@ class CodiAgentConversation {
 
   private List<Turn> history(Room room) {
     return db.query(
-        "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps FROM codi_agent_turns WHERE"
+        "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards FROM codi_agent_turns WHERE"
             + " room_id=? AND id>? ORDER BY id",
         (r, n) ->
             new Turn(
@@ -92,7 +93,8 @@ class CodiAgentConversation {
                 r.getString(4),
                 r.getString(5),
                 List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
-                r.getTimestamp(7).toInstant(), r.getString(8) == null ? List.of() : List.of(json.readValue(r.getString(8), CodiToolActivity.Step[].class))),
+                r.getTimestamp(7).toInstant(), r.getString(8) == null ? List.of() : List.of(json.readValue(r.getString(8), CodiToolActivity.Step[].class)),
+                r.getString(9) == null ? List.of() : List.of(json.readValue(r.getString(9), View[].class))),
         room.id().toString(), room.firstTurn());
   }
 
@@ -116,7 +118,7 @@ class CodiAgentConversation {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools()))
+                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools(), t.views()))
                 .toList()));
   }
 
@@ -171,7 +173,7 @@ class CodiAgentConversation {
                       room,
                       history,
                       new Answer(
-                          room.conversation(), previous.reply(), cards(previous), null, previous.model(), null, previous.tools()));
+                          room.conversation(), previous.reply(), cards(previous), null, previous.model(), null, previous.tools(), previous.views()));
               Instant now = clock.instant();
               int claimed =
                   db.update(
@@ -262,9 +264,9 @@ class CodiAgentConversation {
                 question,
                 recall.forTranscript(answer.text()),
                 answer.model(),
-                decisions, activity.steps());
+                decisions, activity.steps(), active == null ? List.of() : active.views());
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
-                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
           });
     }
   }
@@ -418,7 +420,7 @@ class CodiAgentConversation {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions) {
-    return save(room, request, question, reply, model, decisions, List.of());
+    return save(room, request, question, reply, model, decisions, List.of(), List.of());
   }
 
   static boolean requiresAcademyData(String question) {
@@ -426,20 +428,21 @@ class CodiAgentConversation {
   }
 
   private Answer save(Room room, UUID request, String question, String reply, String model,
-      List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools) {
+      List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools, List<View> views) {
     Instant now = clock.instant();
     db.update(
-        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps)"
-            + " VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards)"
+            + " VALUES (?,?,?,?,?,?,?,?,?)",
         room.id().toString(),
         request.toString(),
         question,
         reply,
         model,
         json.writeValueAsString(decisions),
-        Timestamp.from(now), tools.isEmpty() ? null : json.writeValueAsString(tools));
-    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools);
-    return new Answer(room.conversation(), reply, cards(turn), null, model, null, tools);
+        Timestamp.from(now), tools.isEmpty() ? null : json.writeValueAsString(tools),
+        views.isEmpty() ? null : json.writeValueAsString(views));
+    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views);
+    return new Answer(room.conversation(), reply, cards(turn), null, model, null, tools, views);
   }
 
   private static ResponseStatusException invalid() {
