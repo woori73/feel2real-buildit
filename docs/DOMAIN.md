@@ -2231,7 +2231,7 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 ## 코디 채널 관리 (V1185, 새 테이블 5개)
 
-유튜브·인스타에 인강 쇼츠를 예약대로 올리고 관리한다([CHANNEL_AUTOPILOT_r1](codi/CHANNEL_AUTOPILOT_r1.md)). 기존 테이블은 바꾸지 않는다. 되돌리기: `src/main/resources/db/rollback/V1178__codi_channel_autopilot_down.sql`(수동). 시각은 서울 시간. 영상은 기존 인강 작업(`coord_jobs` LECTURE)·완성 파일(`coord_job_files`)을 그대로 쓴다.
+유튜브·인스타에 인강 쇼츠를 예약대로 올리고 관리한다([CHANNEL_AUTOPILOT_r1](codi/CHANNEL_AUTOPILOT_r1.md)). 기존 테이블은 바꾸지 않는다. 되돌리기: `src/main/resources/db/rollback/V1185__codi_channel_autopilot_down.sql`(수동). 시각은 서울 시간. 영상은 기존 인강 작업(`coord_jobs` LECTURE)·완성 파일(`coord_job_files`)을 그대로 쓴다.
 
 | 테이블 | 주요 칸 | 규칙 |
 |---|---|---|
