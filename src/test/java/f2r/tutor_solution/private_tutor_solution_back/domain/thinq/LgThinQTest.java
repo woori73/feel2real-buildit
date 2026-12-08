@@ -20,11 +20,13 @@ class LgThinQTest {
   final LgThinQClient api = mock();
   final AuthenticatedPrincipal owner = mock();
   final String pat = "synthetic-pilot-key";
-  final LgThinQ service = new LgThinQ(access, api, pat);
+  final f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiVaultService vault = mock();
+  final LgThinQ service = new LgThinQ(access, api, vault);
 
   @BeforeEach
   void givenRobot() {
     when(access.enabledAcademy(owner)).thenReturn(12L);
+    when(vault.openLgKey(any())).thenAnswer(inv -> pat.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     when(api.request(pat, "devices", null))
         .thenReturn(
             json.readTree(
@@ -46,7 +48,7 @@ class LgThinQTest {
   }
 
   @Test
-  void givenServerPat_whenListingAndReading_thenOnlySafeStateIsReturned(CapturedOutput logs) {
+  void givenVaultPat_whenListingAndReading_thenOnlySafeStateIsReturned(CapturedOutput logs) {
     assertThat(service.allowed(owner)).isTrue();
     assertThat(service.call(owner,"lg_devices",args("START")).toString()).contains("연습 청소기").doesNotContain(pat);
     assertThat(service.call(owner,"lg_status",args("START")).toString()).contains("충전 중", "85").doesNotContain(pat);
@@ -54,9 +56,10 @@ class LgThinQTest {
   }
 
   @Test
-  void givenNoServerPat_whenAskedToClean_thenNoRequestIsMade() {
-    var unconfigured = new LgThinQ(access,api,"");
-    assertThat(unconfigured.call(owner,"lg_control",args("START")).toString()).contains("준비 중");
+  void givenEmptyVault_whenAskedToClean_thenNoRequestIsMade() {
+    when(vault.openLgKey(any())).thenReturn(null);
+    assertThat(service.call(owner,"lg_control",args("START")).toString())
+        .contains("설정에서 LG 열쇠를 붙여 넣어 주세요", "/codi/settings#lg-thinq");
     verifyNoInteractions(api);
   }
 
@@ -110,7 +113,7 @@ class LgThinQTest {
       assertThatThrownBy(() -> service.call(owner,tool,forged))
           .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
-    verifyNoInteractions(api);
+    verifyNoInteractions(api, vault);
   }
 
   @Test

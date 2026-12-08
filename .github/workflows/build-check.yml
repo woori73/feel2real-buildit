@@ -298,6 +298,7 @@ jobs:
           --tests "*McpToolParityTest"
           --tests "*LgMcpTest"
           --tests "*LgThinQTest"
+          --tests "*CodiVaultServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsencesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"

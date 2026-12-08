@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class LgThinQClient {
   static final String UNREACHABLE = "청소기에 닿지 못했어요";
-  static final String RECONNECT = "LG 연결이 만료됐어요. 서버의 청소기 열쇠를 갱신해 주세요.";
+  static final String RECONNECT = "LG 연결이 만료됐어요. 설정에서 다시 붙여 넣기";
 
   static final class Failure extends RuntimeException {
     final boolean offline;

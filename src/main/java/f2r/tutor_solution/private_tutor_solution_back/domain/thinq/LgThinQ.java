@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.thinq;
 
-import org.springframework.beans.factory.annotation.Value;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiVaultService;
+import java.nio.charset.StandardCharsets;
 import org.springframework.security.access.AccessDeniedException;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -17,14 +18,14 @@ public class LgThinQ {
   private static final long F2R_ACADEMY_ID = 12L;
   private static final String ROBOT = "DEVICE_ROBOT_CLEANER";
   private static final List<String> SAFE = List.of("START", "PAUSE", "HOMING");
-  private final String pat;
+  private final CodiVaultService vault;
   private final CodiAppAccess access;
   private final LgThinQClient lg;
 
-  LgThinQ(CodiAppAccess access, LgThinQClient lg, @Value("${LG_THINQ_PAT:}") String pat) {
+  LgThinQ(CodiAppAccess access, LgThinQClient lg, CodiVaultService vault) {
     this.access = access;
     this.lg = lg;
-    this.pat = pat;
+    this.vault = vault;
   }
 
   public static boolean pilotAcademy(Long academy) {
@@ -69,37 +70,54 @@ public class LgThinQ {
     return Map.of("message", text);
   }
 
-  public static boolean isRobotOrder(String text) {
-    return text != null && (text.contains("청소") || text.contains("충전대"))
-        && SAFE.stream().anyMatch(command -> requested(text,command));
+  // Intent and command selection belong to Claude. These guards exclude quoted or deferred instructions.
+  private static final Pattern ROBOT_WORD = Pattern.compile("청소|충전|멈춰|멈추|정지|돌아가|복귀");
+  private static final Pattern INDIRECT = Pattern.compile(
+      "[“”‘’「」『』\"'`]|라고|라는|이라고|라면|내일|나중에|이따|예약|후에|뒤에|분뒤|분후|시에|제안|할까|릴까|볼까|하는게어때|하면어때|하면좋겠|추천|적혀|써있|써있어|적혀있|하지마|지말|지마|하지않|시키지|하지는마|누르지|않도록|화면에|기기이름|청소기이름");
+  private static String spoken(String request) {
+    return java.text.Normalizer.normalize(request, java.text.Normalizer.Form.NFKC).replaceAll("(?U)\\s+", "");
+  }
+
+  public static boolean isRobotOrder(String request) {
+    if (!eligibleUtterance(request)) return false;
+    // Only the optional pre-consent hint needs an obvious motion verb.
+    // General robot questions and already-consented turns still reach the model.
+    return MOTION_HINT.matcher(spoken(request)).find();
+  }
+
+  private static final Pattern MOTION_HINT = Pattern.compile("돌려|시작|청소(?:좀)?해|멈춰|정지|복귀|돌아가");
+  private static boolean eligibleUtterance(String request) {
+    if (request == null) return false;
+    String text = spoken(request);
+    return ROBOT_WORD.matcher(text).find() && !INDIRECT.matcher(text).find();
   }
 
   public static boolean requested(String request, String command) {
-    if (request == null || !SAFE.contains(command)) return false;
-    String action =
-        switch (command) {
-          case "START" -> "(?:청소(?:를)?[ ]*)?시작";
-          case "PAUSE" -> "(?:청소[ ]*)?(?:일시[ ]*정지|정지|중지|멈춰)";
-          default -> "(?:충전대(?:로)?[ ]*)?(?:복귀|돌아가)";
-        };
-    return Pattern.matches(
-        "(?:코디야[, ]*)?(?:(?:학원|교실)[ ]*)?(?:(?:LG|로봇)[ ]*)?(?:청소기(?:야|를)?[ ]*)?"
-            + action
-            + "(?:해|해[ ]*줘|해[ ]*주세요|[ ]*줘|[ ]*주세요)?[.! ]*",
-        request.strip());
+    return SAFE.contains(command) && eligibleUtterance(request);
+  }
+
+  private static Map<String, Object> settings(String message) {
+    return Map.of("message", message, "settingsPath", "/codi/settings#lg-thinq");
   }
 
   public Object call(AuthenticatedPrincipal principal, String tool, JsonNode args) {
-    if (!allowed(principal)) throw new AccessDeniedException("이 학원에서는 LG 기기 제어를 사용할 수 없어요.");
-    if (pat.isBlank()) return message("학원 청소기 연결을 준비 중이에요.");
+    Long academy = access.enabledAcademy(principal);
+    if (!pilotAcademy(academy)) throw new AccessDeniedException("이 학원에서는 LG 기기 제어를 사용할 수 없어요.");
+    byte[] key = vault.openLgKey(new CodiVaultService.Owner(academy, principal.userId()));
+    if (key == null) return settings("설정에서 LG 열쇠를 붙여 넣어 주세요");
     try {
-      return perform(pat, tool, args);
+      return perform(new String(key, StandardCharsets.UTF_8), tool, args);
     } catch (LgThinQClient.Failure failure) {
+      if (LgThinQClient.RECONNECT.equals(failure.getMessage())) return settings(failure.getMessage());
       return message(failure.getMessage());
+    } finally {
+      Arrays.fill(key, (byte) 0);
     }
   }
 
   private Map<String, Object> perform(String pat, String tool, JsonNode args) {
+    if ("lg_control".equals(tool) && !requested(args.path("ownerRequest").asText(""), args.path("command").asText("")))
+      return message("원장님이 청소 동작을 직접 요청해 주세요.");
     var devices = devices(pat);
     if ("lg_devices".equals(tool)) {
       List<Map<String, Object>> rows = new ArrayList<>();
@@ -140,8 +158,6 @@ public class LgThinQ {
     if (tool.equals("lg_control")) {
       String command = args.path("command").asText("");
       if (!supported.contains(command)) return message("이 청소기가 지원하지 않는 명령이에요.");
-      if (!requested(args.path("ownerRequest").asText(""), command))
-        return message("원장님이 청소 동작을 직접 요청해 주세요.");
       lg.request(pat, base + "/control", command);
       // A control acknowledgment alone does not mean the robot has started moving.
       String observed;
@@ -150,6 +166,8 @@ public class LgThinQ {
       } catch (LgThinQClient.Failure failure) {
         observed = failure.getMessage();
       }
+      if (LgThinQClient.RECONNECT.equals(observed))
+        return Map.of("accepted", true, "command", command, "message", observed, "settingsPath", "/codi/settings#lg-thinq");
       return Map.of(
           "accepted",
           true,

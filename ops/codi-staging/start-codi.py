@@ -51,8 +51,6 @@ def main():
         if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access", "device:control"}:
             sys.exit("Invalid staging MCP scopes")
         env["APP_MCP_ALLOWED_SCOPES"] = scopes
-        if "device:control" in scopes.split() and os.environ.get("LG_THINQ_PAT"):
-            env["LG_THINQ_PAT"] = os.environ["LG_THINQ_PAT"]
         redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")
         if not all(uri == "https://claude.ai/api/mcp/auth_callback"
                    or uri == "https://chatgpt.com/connector_platform_oauth_redirect"
@@ -79,6 +77,11 @@ def main():
     if directory:
         if not Path(directory).is_absolute():
             sys.exit("Invalid systemd credential directory")
+        # The optional staging-only vault encryption key unlocks the web vault.
+        # LG credentials themselves are written only by the owner through /codi/settings.
+        vault_key = Path(directory) / "codi-staging-vault-key"
+        if vault_key.is_file():
+            env["CODI_VAULT_KEY"] = vault_key.read_text().strip()
         gateway_credential = Path(directory) / "academycraft-gateway-secret"
         if gateway_credential.exists():
             try:

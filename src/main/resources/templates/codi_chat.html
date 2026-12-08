@@ -15,7 +15,7 @@
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
   <script defer src="/js/codi_chat.js?v=reading-turn-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_message_markup.js?v=lg-consent-1"></script>
+  <script defer src="/js/codi_message_markup.js?v=lg-vault-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=1"></script>
@@ -133,6 +133,7 @@
       </section>
       <dialog th:if="${lgPilot}" id="codiLgConnect" aria-labelledby="codiLgTitle">
         <h2 id="codiLgTitle">LG 청소기 연결</h2>
+        <p><a href="/codi/settings#lg-thinq">설정에서 LG 열쇠를 붙여 넣어 주세요</a></p>
         <p><label><input type="checkbox" id="codiLgGrant"> 기기 제어에 동의합니다</label></p>
         <button type="button" id="codiLgSave">연결 확인</button>
         <button type="button" id="codiLgClose">닫기</button>

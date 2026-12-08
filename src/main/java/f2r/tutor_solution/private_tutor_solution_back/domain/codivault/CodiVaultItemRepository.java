@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** 모든 조회는 academyId를 함께 받는다(학원 격리). */
 public interface CodiVaultItemRepository extends JpaRepository<CodiVaultItem, String> {
+  @org.springframework.data.jpa.repository.Query(value = "SELECT academy_id FROM academies WHERE academy_id = :academy FOR UPDATE", nativeQuery = true)
+  Long lockAcademy(long academy);
+
   List<CodiVaultItem> findByAcademyIdOrderByCreatedAtDesc(Long academyId);
   Optional<CodiVaultItem> findByIdAndAcademyId(String id, Long academyId);
   List<CodiVaultItem> findByAcademyIdAndKindOrderByCreatedAtAsc(Long academyId, CodiVaultKind kind);

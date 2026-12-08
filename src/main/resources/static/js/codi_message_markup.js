@@ -17,6 +17,20 @@
       element.append(document.createTextNode('청소기를 움직이려면 기기 제어에 동의해 주세요. '), link);
       return;
     }
+    const settingsLink = '[LG 열쇠 설정](/codi/settings#lg-thinq)';
+    if (text.includes(settingsLink)) {
+      const parts = text.split(settingsLink);
+      for (const [index, part] of parts.entries()) {
+        if (index) {
+          const link = document.createElement('a');
+          link.href = '/codi/settings#lg-thinq';
+          link.textContent = 'LG 열쇠 설정';
+          element.append(link);
+        }
+        if (part) inline(element, part);
+      }
+      return;
+    }
     const screenPath = /^\[작업 화면 보기\]\((\/codi\/work-screen\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/;
     const memory = /^\[코디 기억 설정\]\((\/codi\/memories#(?:CONTACT|ACCOUNT))\)$/.exec(text);
     if (memory) {
