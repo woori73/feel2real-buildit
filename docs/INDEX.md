@@ -88,6 +88,7 @@
 - **코디 화면 카드(글 대신 화면, 12.8)**: [CODI_UI_CARDS_r1](codi/CODI_UI_CARDS_r1.md) — 서버가 도구 결과로 만드는 보기 카드 6종. AI가 화면 코드를 만들지 않음, 버튼은 입력창 채우기만.
 - **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
+- **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
 - **코디 학교 지킴이 아이디어(12.8)**: [CODI_SCHOOL_SECURITY_IDEA_r1](codi/CODI_SCHOOL_SECURITY_IDEA_r1.md) — 교내 서버 이상 접근 아침 브리핑·시험 기간 점검·의무 서류 초안 + 시험 부정 방지(렌즈 찾기·무선 기기 점검·시험지 기록). 나이스 제외, 차단·신고는 사람이.
 - **코디 모델 정책(원장 확정 12.8)**: [CODI_MODEL_POLICY_r1](codi/CODI_MODEL_POLICY_r1.md) — 두뇌는 Claude 하나. 사용자 모델 선택 금지. 국가 제공 AI API는 공개 자료만, 관리자 스위치로 시험 연동.
 - **코디 시연 기능 목록(12.7)**: [codi/DEMO_FEATURES_r1](codi/DEMO_FEATURES_r1.md) — 구현 우선 원칙, 결선 시연 기능 10개와 일정.

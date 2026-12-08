@@ -27,7 +27,8 @@ public class CodiVaultSite {
   private Long academyId;
   @Column(nullable = false, length = 100)
   private String site;
-  @Column(nullable = false, length = 60)
+  static final int LABEL_MAX = 60;
+  @Column(nullable = false, length = LABEL_MAX)
   private String label;
   @Column(name = "keep_login", nullable = false)
   private boolean keepLogin = true;

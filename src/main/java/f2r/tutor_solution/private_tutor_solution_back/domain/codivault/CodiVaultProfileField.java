@@ -53,6 +53,7 @@ public enum CodiVaultProfileField {
     if (v.isEmpty()) throw new IllegalArgumentException(label + "을(를) 입력해 주세요.");
     if (v.length() > max) throw new IllegalArgumentException(label + "은(는) " + max + "자 이내로 입력해 주세요.");
     CodiVaultRules.rejectResidentNumber(v);
+    if (type == Type.MEMO) CodiVaultRules.rejectCardNumber(v);
     return switch (type) {
       case PHONE -> {
         String digits = v.replaceAll("[\\s-]", "");
