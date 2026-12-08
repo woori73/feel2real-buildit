@@ -30,7 +30,7 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
 }
 .codi-bar { position: relative; flex: none; display: flex; align-items: center; gap: .25rem .75rem; padding-block: 2px; }
 .codi-bar h1 { flex-shrink: 0; margin: 0; }
-#codiAcademyName { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.codi-bar h1 { display: flex; align-items: center; gap: 6px; font-size: 1.25rem; font-weight: 700; color: var(--ink); }
 .codi-bar nav { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; }
 .codi-bar nav a { white-space: nowrap; }
 @media (max-width: 600px) {
@@ -173,7 +173,6 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 /* 새 코디 화면(2026-12): 따뜻한 중간톤, 얼굴 있는 비서, 말풍선 없는 답 + 카드. 배치만 바꾸고 동작은 그대로 둔다. */
 .codi-bar { padding-block: 6px 8px; }
 .codi-bar nav .codi-setup-badge { color: var(--leaf); font-weight: 600; }
-#codiAcademyName { color: var(--muted); font-weight: 600; }
 #codiChat.work-mode #codiPresence { gap: 12px; padding: 6px 0 12px; border-bottom-color: var(--line); }
 #codiChat.work-mode #codiAvatar { width: clamp(40px, 11vh, 72px); height: auto; aspect-ratio: 1; border-radius: 50%; background: var(--mint); overflow: hidden; }
 #codiAvatar .codi-pose-image img { transform: translateY(4%) scale(1.08); }
@@ -238,6 +237,11 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 @media (prefers-reduced-motion: reduce) { #codiDrawer[open] { animation: none; } }
 .codi-drawer-head { display: flex; align-items: center; justify-content: space-between; }
 .codi-drawer-head strong { font-size: 1.5rem; }
+/* 개인 비서(업무 공간 없음)에서 숨긴 학원 도구는 버튼 display 규칙보다 우선해 감춘다. */
+[data-academy-only][hidden], [data-personal-only][hidden] { display: none !important; }
+/* 학원 이름은 위쪽 제목 대신 메뉴 맨 위에만(화면 공유·캡처 때 상단에 안 보이게). */
+.codi-workspace { margin: 0; padding: 0 14px; color: var(--muted); font-size: .9375rem; overflow-wrap: anywhere; }
+.codi-workspace span { color: var(--ink); font-weight: 600; }
 #codiDrawer nav { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: 1.0625rem; }
 #codiDrawer nav a, #codiDrawer nav button { display: flex; align-items: center; min-height: 52px; padding: 0 14px; border: 0; border-radius: 16px;
   background: transparent; color: var(--ink); text-decoration: none; text-align: left; font: inherit; white-space: normal; }

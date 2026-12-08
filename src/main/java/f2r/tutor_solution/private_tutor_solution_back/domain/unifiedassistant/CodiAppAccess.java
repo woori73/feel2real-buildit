@@ -2,29 +2,86 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import java.util.Set;
+import java.util.function.LongPredicate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * 코디 앱을 누구에게 여는지 정한다. 원장 승인 없이 아무 학원이나 열리지 않게, 열리는 길은 둘뿐이다.
+ * <ul>
+ *   <li>「초대 가입」: 코디 사용자의 초대 링크로 새로 가입한 계정(codi_invite_joins에 기록됨).</li>
+ *   <li>「관리자 켬」: 설정 {@code buildit.codi-app.academy-ids}에 넣은 학원.</li>
+ * </ul>
+ * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
+ * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
+ * 업무 공간(원장 학원)이 없는 초대 사용자는 {@link #PERSONAL}(개인 비서)로 연다. 학생·학부모 계정은 아직 열지 않는다.
+ */
 @Service
 public class CodiAppAccess {
   static final String PREPARING = "이 학원의 코디 업무는 준비 중입니다.";
+  /** 업무 공간이 없는 개인 비서. 대화·기억 표의 academy_id 자리에 이 값을 쓴다(학원 id는 1부터). */
+  public static final long PERSONAL = 0L;
   private final AcademyAssistantAdapter academy;
+  private final LongPredicate invited;
   private final Set<Long> academyIds;
+  private final Set<Long> disabledIds;
+  private final boolean personalEnabled;
+  private final Set<Long> disabledUserIds;
 
-  CodiAppAccess(AcademyAssistantAdapter academy,
-      @Value("${buildit.codi-app.academy-ids:}") Set<Long> academyIds) {
-    this.academy = academy;
-    this.academyIds = Set.copyOf(academyIds);
+  @Autowired
+  CodiAppAccess(AcademyAssistantAdapter academy, CodiInviteJoinRepository joins,
+      @Value("${buildit.codi-app.academy-ids:}") Set<Long> academyIds,
+      @Value("${buildit.codi-app.disabled-academy-ids:}") Set<Long> disabledIds,
+      @Value("${buildit.codi-app.personal-enabled:true}") boolean personalEnabled,
+      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds) {
+    this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds);
   }
 
+  CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds) {
+    this(academy, invited, academyIds, disabledIds, true, Set.of());
+  }
+
+  CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds,
+      boolean personalEnabled, Set<Long> disabledUserIds) {
+    this.academy = academy;
+    this.invited = invited;
+    this.academyIds = Set.copyOf(academyIds);
+    this.disabledIds = Set.copyOf(disabledIds);
+    this.personalEnabled = personalEnabled;
+    this.disabledUserIds = Set.copyOf(disabledUserIds);
+  }
+
+  /** 관리자 켬 목록만 있는(초대 기록 없는) 구성. */
+  CodiAppAccess(AcademyAssistantAdapter academy, Set<Long> academyIds) {
+    this(academy, userId -> false, academyIds, Set.of());
+  }
+
+  /** 코디 업무 공간: 학원 id, {@link #PERSONAL}, 또는 열리지 않으면 null. */
+  public Long workspace(AuthenticatedPrincipal principal) {
+    if (principal == null || principal.userId() == null
+        || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
+    if (disabledUserIds.contains(principal.userId())) return null;
+    boolean byInvite = invited.test(principal.userId());
+    if (!byInvite && academyIds.isEmpty()) return null;
+    Long id = ownerAcademy(principal);
+    if (id == null) return byInvite && personalEnabled ? PERSONAL : null;
+    if (disabledIds.contains(id)) return null;
+    return byInvite || academyIds.contains(id) ? id : null;
+  }
+
+  /** 학원 업무(출결·채점·수납·학생부 등)를 쓸 수 있는 학원 id. 개인 비서는 null. */
   public Long enabledAcademy(AuthenticatedPrincipal principal) {
-    if (academyIds.isEmpty() || principal == null || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
+    Long id = workspace(principal);
+    return id == null || id == PERSONAL ? null : id;
+  }
+
+  private Long ownerAcademy(AuthenticatedPrincipal principal) {
     try {
-      long id = academy.codiOwnerAcademyId(principal);
-      return academyIds.contains(id) ? id : null;
+      return academy.codiOwnerAcademyId(principal);
     } catch (ResponseStatusException e) {
       if (e.getStatusCode() == HttpStatus.FORBIDDEN || e.getStatusCode() == HttpStatus.NOT_FOUND) return null;
       throw e;
@@ -39,6 +96,13 @@ public class CodiAppAccess {
 
   public long requireAcademy(AuthenticatedPrincipal principal) {
     Long id = enabledAcademy(principal);
+    if (id == null) throw new NotReady();
+    return id;
+  }
+
+  /** 대화·기억처럼 업무 공간이 없어도 되는 기능. 학원 id 또는 {@link #PERSONAL}. */
+  public long requireWorkspace(AuthenticatedPrincipal principal) {
+    Long id = workspace(principal);
     if (id == null) throw new NotReady();
     return id;
   }

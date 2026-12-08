@@ -1,6 +1,7 @@
 (() => {
   const byId = id => document.getElementById(id);
   const dialog = byId('codiLgConnect');
+  if (!dialog) return;
   const grant = byId('codiLgGrant');
   const status = byId('codiLgStatus');
   const save = byId('codiLgSave');
