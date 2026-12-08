@@ -6141,3 +6141,18 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 코디 앱 MCP 도구 `f2r_demo_absence_schedule`은 `coord:draft`와 시연 학원 원장 권한을 확인한다. `{"action":"SET","time":"09:00"}`은 매일 해당 서울 시각으로 등록하거나 시간을 바꾸는 승인 카드를 만든다. `{"action":"STOP"}`은 해제 승인 카드를 만든다. 저장과 해제는 원장이 카드를 승인할 때 실행한다.
 
 로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
+
+### 사람별 기억 카드와 코디 기억 설정
+
+로그인한 ADMIN·TUTOR 원장의 학원을 서버에서 정한다. 코디 앱 연결의 `coord:draft` 범위에서 `f2r_person_memory_prepare {category,subject,note}`가 원장 또는 학생·보호자에 관한 일반 메모의 초안을 반환한다. 원장 승인 후 저장한다. 초안을 만든 뒤 해당 기억 설정이 바뀌면 다시 승인을 받아야 한다. 연락처·계좌는 별도 기억 설정에서 직접 입력한다.
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/memories` · `GET /api/dashboard/codi-agent/memories` | 네 항목의 설정과 내 카드를 읽는다. 연락처·계좌는 끝 네 자리로 표시한다. |
+| `PUT …/memories/settings/{category}` | `enabled, deleteExisting, noticeVersion`. 꺼진 항목을 켤 때 현재 동의 문구 버전이 필요하다. 끌 때 카드 삭제 여부를 선택한다. |
+| `POST` · `PUT …/memories/cards/{uuid}` | 원장이 직접 승인한 카드 생성·수정. 본문은 `category,subject,note`이다. |
+| `GET …/memories/cards/{uuid}` | 켜진 항목의 내 카드 전문 보기. |
+| `DELETE …/memories/cards/{category}[/{uuid}]` | 내 카드 한 장 또는 항목의 모든 카드를 지운다. |
+| `GET …/memories/export/{category}` | 보관 중인 해당 항목을 JSON 파일로 내보낸다. |
+
+항목 키는 OWNER(습관·일정), STUDENT(학생·보호자별 학습·상담), CONTACT(학부모 연락처), ACCOUNT(계좌)다. 주민번호는 저장할 수 없다. 일반 대화의 번호 차단은 유지한다. 개인 번호를 유료 Claude 요청 문맥에 넣는 조건은 해당 항목 동의, 대상 명시, 연락처 또는 계좌를 요청하는 질문이다. 번호의 대화 기록은 마스킹한다. 코디 기억 설정의 내보내기는 원본을 포함하므로 본인만 열 수 있다.
