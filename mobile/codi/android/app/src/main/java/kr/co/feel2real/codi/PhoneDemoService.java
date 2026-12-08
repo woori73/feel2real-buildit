@@ -20,6 +20,10 @@ public final class PhoneDemoService extends AccessibilityService {
   private PhoneDeviceClient client;
   private PhoneScenario scenario;
   private String run, last;
+  private RobotCommand robot;
+  private boolean robotSelected, robotIssued;
+  private long robotIssuedAt;
+
   private final Set<String> mapResults = new HashSet<>();
   private int generation, step;
   private LinearLayout panel;
@@ -61,10 +65,12 @@ public final class PhoneDemoService extends AccessibilityService {
     super.onDestroy();
   }
 
-  void start(PhoneDeviceClient client, PhoneScenario scenario, String run) {
+  void start(PhoneDeviceClient client, PhoneScenario scenario, String run, RobotCommand robot) {
     stop();
     this.client = client;
     this.scenario = scenario;
+    this.robot = robot;
+    robotSelected = robotIssued = false;
     this.run = run;
     this.step = 0;
     this.startedAt = SystemClock.elapsedRealtime();
@@ -206,6 +212,13 @@ public final class PhoneDemoService extends AccessibilityService {
             mapResults.add(text);
         }
       }
+      if (scenario == PhoneScenario.ROBOT && robotIssued) {
+        if (snapshot.reports(robot)) finish(robot.success);
+        else if (SystemClock.elapsedRealtime() - robotIssuedAt >= 18000)
+          finish("버튼을 한 번 눌렀지만 청소기 상태를 확인하지 못했어요.");
+        else schedule(650);
+        return;
+      }
       if (!guard.next()) {
         finish("40걸음에 도달했습니다.");
         return;
@@ -294,6 +307,10 @@ public final class PhoneDemoService extends AccessibilityService {
       }
       String tool = move.getString("tool");
       JSONObject a = move.getJSONObject("args");
+      if (scenario == PhoneScenario.ROBOT) {
+        applyRobot(screen, tool, a);
+        return;
+      }
       switch (tool) {
         case "phone_done":
           if (scenario == PhoneScenario.CHAT) finish("전송 승인 전에 시연이 끝났습니다.");
@@ -412,6 +429,50 @@ public final class PhoneDemoService extends AccessibilityService {
     } catch (Exception e) {
       finish("동작을 확인할 수 없습니다.");
     }
+  }
+
+  private void applyRobot(PhoneTree screen, String tool, JSONObject args) {
+    if (robot == null || !tool.equals("phone_tap")) {
+      finish("ThinQ에서 청소기와 조작 버튼을 확인하지 못했어요.");
+      return;
+    }
+    int index = args.optInt("node", -1);
+    if (index < 0 || index >= screen.items.size()) {
+      finish("ThinQ 화면이 바뀌었습니다.");
+      return;
+    }
+    var item = screen.items.get(index);
+    String label = screen.robotLabel(item);
+    if (!item.node.isVisibleToUser() || !item.node.isEnabled()) {
+      finish("버튼을 사용할 수 없습니다.");
+      return;
+    }
+    var devices = screen.visibleRobots();
+    boolean detail =
+        devices.size() == 1
+            && devices.get(0).id.toLowerCase(Locale.ROOT).matches(".*(title|header|toolbar).*");
+    if (!detail && !robotSelected && devices.size() == 1 && devices.get(0) == item) {
+      robotSelected = screen.tapMatch(item);
+      if (robotSelected) schedule(800);
+      else finish("로봇청소기를 열지 못했어요.");
+      return;
+    }
+    if (devices.size() == 1
+        && (robotSelected || detail)
+        && robot.controls.contains(label)
+        && !robotIssued) {
+      if (screen.reports(robot)) {
+        finish("청소기가 이미 요청한 상태예요.");
+        return;
+      }
+      robotIssued = true;
+      robotIssuedAt = SystemClock.elapsedRealtime();
+      if (item.node.isClickable() && item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        schedule(650);
+      else finish("ThinQ에서 조작을 확인할 수 없어요.");
+      return;
+    }
+    finish("교실 로봇청소기와 요청한 동작을 확인하지 못했어요.");
   }
 
   @android.annotation.TargetApi(34)

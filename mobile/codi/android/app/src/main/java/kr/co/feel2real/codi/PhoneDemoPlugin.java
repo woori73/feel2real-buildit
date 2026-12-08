@@ -119,6 +119,12 @@ public class PhoneDemoPlugin extends Plugin {
   }
 
   @PluginMethod
+  public void isRobotRequest(PluginCall call) {
+    call.resolve(
+        new JSObject().put("matched", RobotCommand.parse(call.getString("goal", "")) != null));
+  }
+
+  @PluginMethod
   public void start(PluginCall call) {
     getActivity()
         .runOnUiThread(
@@ -131,6 +137,12 @@ public class PhoneDemoPlugin extends Plugin {
               }
               if (PhoneDemoService.connected == null) {
                 call.reject("휴대폰 시연 설정에서 코디 접근성을 켜 주세요.");
+                return;
+              }
+              var robot = RobotCommand.parse(goal);
+              if (scenario == PhoneScenario.ROBOT && robot != null) {
+                opening = true;
+                startRun(call, scenario, goal, robot.action, robot);
                 return;
               }
               opening = true;
@@ -152,41 +164,41 @@ public class PhoneDemoPlugin extends Plugin {
                         opening = false;
                         call.resolve();
                       })
-                  .setPositiveButton(
-                      "시작",
-                      (d, w) ->
-                          worker.execute(
-                              () -> {
-                                try {
-                                  String run =
-                                      api.send(
-                                              new JSONObject()
-                                                  .put("op", "start")
-                                                  .put(
-                                                      "goal",
-                                                      goal + "\n사용자가 확인한 시연 대상과 내용: " + detail))
-                                          .getString("run");
-                                  getActivity()
-                                      .runOnUiThread(
-                                          () -> {
-                                            opening = false;
-                                            if (!trusted() || PhoneDemoService.connected == null) {
-                                              call.reject("화면을 다시 열어 주세요.");
-                                              return;
-                                            }
-                                            PhoneDemoService.connected.start(api, scenario, run);
-                                            call.resolve(new JSObject().put("started", true));
-                                          });
-                                } catch (Exception error) {
-                                  getActivity()
-                                      .runOnUiThread(
-                                          () -> {
-                                            opening = false;
-                                            call.reject("등록된 원장 기기의 시연 연결을 확인해 주세요.");
-                                          });
-                                }
-                              }))
+                  .setPositiveButton("시작", (d, w) -> startRun(call, scenario, goal, detail, null))
                   .show();
             });
+  }
+
+  private void startRun(
+      PluginCall call, PhoneScenario scenario, String goal, String detail, RobotCommand robot) {
+    worker.execute(
+        () -> {
+          try {
+            String run =
+                api.send(
+                        new JSONObject()
+                            .put("op", "start")
+                            .put("goal", goal + "\n사용자가 확인한 시연 대상과 내용: " + detail))
+                    .getString("run");
+            getActivity()
+                .runOnUiThread(
+                    () -> {
+                      opening = false;
+                      if (!trusted() || PhoneDemoService.connected == null) {
+                        call.reject("화면을 다시 열어 주세요.");
+                        return;
+                      }
+                      PhoneDemoService.connected.start(api, scenario, run, robot);
+                      call.resolve(new JSObject().put("started", true));
+                    });
+          } catch (Exception error) {
+            getActivity()
+                .runOnUiThread(
+                    () -> {
+                      opening = false;
+                      call.reject("등록된 원장 기기의 시연 연결을 확인해 주세요.");
+                    });
+          }
+        });
   }
 }

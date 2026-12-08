@@ -27,7 +27,12 @@
     catch (error) { status.textContent = error.message; }
   };
   window.codiPhoneRequest = async goal => {
-    if (!active || !/(카톡|카카오톡|네이버 지도|유튜브)/.test(goal) || !/(보내|찾아|검색|재생|틀어)/.test(goal)) return false;
+    if (!active) return false;
+    const robot = /청소|충전대/.test(goal);
+    if (robot) {
+      try { if (!(await phone.isRobotRequest({goal})).matched) return false; }
+      catch (_) { return false; }
+    } else if (!/(카톡|카카오톡|네이버 지도|유튜브)/.test(goal) || !/(보내|찾아|검색|재생|틀어)/.test(goal)) return false;
     try { await phone.start({goal}); } catch (error) { status.textContent = error.message; }
     return true;
   };

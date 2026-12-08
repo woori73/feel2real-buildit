@@ -147,7 +147,38 @@ final class PhoneTree {
     return false;
   }
 
+  String robotLabel(Item item) {
+    for (CharSequence value :
+        new CharSequence[] {item.node.getText(), item.node.getContentDescription()}) {
+      if (value == null) continue;
+      String label = value.toString().trim();
+      if (RobotCommand.deviceLabel(label)) return label;
+      for (RobotCommand command : RobotCommand.values())
+        if (command.controls.contains(label) || command.statuses.contains(label)) return label;
+    }
+    return "";
+  }
+
+  List<Item> visibleRobots() {
+    List<Item> devices = new ArrayList<>();
+    for (var item : items)
+      if (item.node.isVisibleToUser() && RobotCommand.deviceLabel(robotLabel(item)))
+        devices.add(item);
+    return devices;
+  }
+
+  boolean reports(RobotCommand command) {
+    return visibleRobots().size() == 1
+        && items.stream()
+            .anyMatch(
+                item ->
+                    item.node.isVisibleToUser()
+                        && !item.node.isClickable()
+                        && command.statuses.contains(robotLabel(item)));
+  }
+
   String safeLabel(Item i) {
+    if (scenario == PhoneScenario.ROBOT) return robotLabel(i);
     if (scenario != PhoneScenario.CHAT)
       return PhoneGuard.redact(i.label.length() > 160 ? i.label.substring(0, 160) : i.label);
     if (i.label.equals(PhoneScenario.ROOM)) return PhoneScenario.ROOM;
