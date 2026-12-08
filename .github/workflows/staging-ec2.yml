@@ -6,25 +6,28 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room]
+        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal]
 permissions:
   contents: read
   id-token: write
+  actions: read
 concurrency: codi-staging-8083
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build' || inputs.mode == 'reconcile-room')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build' || inputs.mode == 'reconcile-room' || inputs.mode == 'phone-rehearsal')
     runs-on: ubuntu-latest
+    outputs:
+      receipt: ${{ steps.install.outputs.receipt }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'phone-rehearsal' && '6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.PILOT_SHA }}
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.mode == 'reconcile-room'
+        if: inputs.mode == 'reconcile-room' || inputs.mode == 'phone-rehearsal'
         with:
           ref: ${{ github.sha }}
           path: room-ops
@@ -35,7 +38,16 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Download the tested phone server
+        if: inputs.mode == 'phone-rehearsal'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48037968286
+          name: codi-phone-rehearsal-server-06954a993a6783ac3cc259e3992c3d4546f2fb7b
+          path: build/libs
       - name: Build the exact reviewed pilot commit
+        if: inputs.mode != 'phone-rehearsal'
         run: |
           test "$(git rev-parse HEAD)" = "$PILOT_SHA"
           bash gradlew bootJar --no-daemon
@@ -44,6 +56,7 @@ jobs:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
       - name: Install and verify only codi-staging.service
+        id: install
         shell: bash
         run: |
           set -euo pipefail
@@ -67,7 +80,7 @@ jobs:
           available=$(df -B1 --output=avail "$parent" | tail -1)
           current=$(stat -c %s "$parent/app.jar")
           if [ "$available" -lt "$((current + 256*1024*1024))" ]; then
-            echo "staging JAR disk preflight: insufficient free space"
+            echo "phone_preflight=insufficient_disk"; echo "staging JAR disk preflight: insufficient free space"
             exit 1
           fi
           temp=$(mktemp -d "$parent/.pilot-XXXXXXXX")
@@ -105,7 +118,13 @@ jobs:
           }
           mv -f "$temp/start-codi.py" "$parent/start-codi.py"
           since=$(date -u --iso-8601=seconds)
-          if systemctl restart "$service" && healthy; then
+          endpoint_ok() {
+            if [ "$phone_mode" != 1 ]; then return 0; fi
+            code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"op":"probe"}' http://127.0.0.1:8083/api/dashboard/codi-agent/phone)
+            case "$code" in 401|403) echo "unregistered phone denied HTTP $code";; *) echo "phone_preflight=endpoint_HTTP_$code"; return 1;; esac
+            curl -fsS --max-time 5 http://127.0.0.1:8083/js/codi_phone_demo.js | grep -q isRobotRequest
+          }
+          if systemctl restart "$service" && healthy && endpoint_ok; then
             echo "pilot.jar sha256=$digest health=UP"
             if test -f /etc/systemd/system/codi-staging.service.d/55-alb-8083.conf; then
               curl -fsS --noproxy '*' --max-time 5 http://10.0.1.39:8083/actuator/health | grep -Eq '"status"[ ]*:[ ]*"UP"'
@@ -127,8 +146,12 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"]=="6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa" else "0")+"\n"+script.read_text())
           before=':'
           rollback=':'
+          if os.environ['PILOT_SHA']=='6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa':
+              probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
+              before = "python3 - \"$temp/app.jar\" <<'PHONE_HISTORY' 2>&1\n"+probe+"\nPHONE_HISTORY"
           if os.environ['PILOT_SHA']=='712401f359c89635b1621b75ec88214549954cdf' and Path('room-ops').is_dir():
               root=Path('room-ops/ops/codi-staging')
               before = 'room_tmp=$(mktemp -d /run/codi-room-XXXXXXXX)\n' +                   """trap 'rm -rf "$temp" "$room_tmp"' EXIT
@@ -148,6 +171,11 @@ jobs:
             sleep 5
           done
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.mode }}" = phone-rehearsal ]; then
+            out=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text)
+            observed=$(printf '%s\n' "$out" | grep -E '^(phone_history=V[0-9]+ pending=([0-9,]+|none)|phone_preflight=[A-Za-z0-9_]+)$' | tail -1 || true)
+            echo "receipt=${observed:-phone_preflight=not_observed} $status" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$status" != Success ]; then
             aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardErrorContent --output text | grep -oiE 'No space left on device|AccessDenied|Permission denied|NoSuchKey|Read-only file system|No such file or directory' | sort -u || true
             exit 1
@@ -162,6 +190,13 @@ jobs:
           for group in $groups; do
             aws elbv2 describe-target-health --target-group-arn "$group" --query "TargetHealthDescriptions[?Target.Id=='i-0414de33d2803c723' || Target.Id=='10.0.1.39'].[Target.Port,TargetHealth.State,TargetHealth.Reason]" --output text
           done
+  phone-result:
+    if: always() && inputs.mode == 'phone-rehearsal'
+    needs: deploy
+    name: Phone staging · ${{ needs.deploy.outputs.receipt || needs.deploy.result }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.deploy.result }}" = success
   acceptance:
     if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations')
     env:
