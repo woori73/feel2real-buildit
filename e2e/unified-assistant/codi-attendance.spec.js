@@ -1,6 +1,10 @@
 const { test } = require('@playwright/test');
 const { open,say,choose,expect } = require('./codi-agent-fixture.cjs');
 const SHOTS = require('node:path').resolve(__dirname, '../../docs/verification/codi-open-by-invite-20261208');
+// 서랍이 미끄러져 들어오는 움직임이 끝난 뒤 찍는다.
+async function drawerSettled(page) {
+  await expect.poll(() => page.locator('#codiDrawer').evaluate(el => el.getAnimations().every(a => a.playState === 'finished'))).toBe(true);
+}
 
 test('given 자연어 동명이인 when 후보 선택 승인 취소 then 폼 없이 정확한 카드·10분 취소', async ({ page }) => {
   // given
@@ -185,8 +189,10 @@ for (const width of [360, 390]) {
     expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(width);
     if (width === 390) {
       await page.locator('#codiMenuClose').click();
+      await expect(page.locator('#codiDrawer')).toBeHidden();
       await page.screenshot({ path: SHOTS + '/01-academy-top-390.png' });
       await header.getByRole('button', { name: '메뉴 열기' }).click();
+      await drawerSettled(page);
       await page.screenshot({ path: SHOTS + '/02-academy-drawer-390.png' });
     }
   });
@@ -194,8 +200,10 @@ for (const width of [360, 390]) {
 
 test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개인 비서로 대화하고 학원 도구는 0개', async ({ page }) => {
   // given
-  const state = await open(page, { width: 390, personal: true, agentEngine: true });
+  const state = await open(page, { width: 390, personal: true, agentEngine: true,
+    personalReply: 'Dear Ms. Kim,\nThank you for your message. I would be glad to help.' });
   const header = page.locator('.codi-bar');
+  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('placeholder', '예: 영어 이메일 정중하게 고쳐줘');
   await expect(page.locator('#codiWorkCommand')).toBeEditable();
   // when
   await header.getByRole('button', { name: '메뉴 열기' }).click();
@@ -204,6 +212,7 @@ test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개
   await expect(page.locator('[data-academy-only]:visible')).toHaveCount(0);
   await expect(page.locator('#codiMenu a:visible')).toHaveText(['코디 기억 설정']);
   await expect(header.getByRole('button', { name: '초대' })).toBeHidden();
+  await drawerSettled(page);
   await page.screenshot({ path: SHOTS + '/03-personal-drawer-390.png' });
   await page.locator('#codiMenuClose').click();
   await expect(page.locator('#codiAgentConnect')).toBeHidden();
@@ -211,6 +220,8 @@ test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개
   await say(page, '영어 이메일 정중하게 고쳐줘');
   // then
   await expect.poll(() => state.calls.at(-1)?.message).toBe('영어 이메일 정중하게 고쳐줘');
+  await expect(page.locator('#codiWorkLog')).toContainText('I would be glad to help.');
+  await expect(page.locator('#codiWorkLog .codi-work-card')).toHaveCount(0);
   await page.screenshot({ path: SHOTS + '/04-personal-chat-390.png' });
 });
 

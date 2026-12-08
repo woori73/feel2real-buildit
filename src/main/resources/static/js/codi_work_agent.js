@@ -464,8 +464,9 @@
       const workspace=$('codiWorkspace');
       if(workspace) { workspace.hidden=!session.academyName; $('codiWorkspaceName').textContent=session.academyName || ''; }
       for (const el of document.querySelectorAll('[data-academy-only]')) if (session.personal) el.hidden = true;
+      if (session.personal) input.placeholder = '예: 영어 이메일 정중하게 고쳐줘';
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
-      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected || Boolean(session.personal);
       if(memory) {
         const key='codi-history-tip:'+principal;
         let seen=false;
