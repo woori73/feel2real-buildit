@@ -23,7 +23,7 @@
     q.textContent = offer.question;
     const note = document.createElement('p');
     note.className = 'codi-vault-offer-note';
-    note.textContent = '로그인 상태는 암호화해 두고 학원 PC 작업만 씁니다. 최대 90일, 「코디 기억 설정」에서 언제든 끄거나 지울 수 있어요.';
+    note.textContent = '로그인 상태는 암호화해 두고 학원 PC 작업만 씁니다. 최대 90일, 「코디 금고」에서 언제든 끄거나 지울 수 있어요.';
     const row = document.createElement('div');
     row.className = 'codi-vault-offer-actions';
     const status = document.createElement('p');
@@ -37,11 +37,12 @@
       b.addEventListener('click', async () => {
         row.querySelectorAll('button').forEach((x) => { x.disabled = true; });
         try {
-          await post('/offers', { site: offer.site, answer });
-          status.textContent = answer === 'YES' ? '다음부터 코디가 로그인할게요.' : '저장한 로그인 상태를 지웠어요. 다음에도 묻지 않을게요.';
+          const site = await post('/offers', { site: offer.site, answer });
+          status.textContent = answer === 'YES' ? '다음부터 코디가 로그인할게요.'
+            : (site && site.dropAfterJob ? '지금 작업이 끝나면 로그인 상태를 지울게요.' : '저장한 로그인 상태를 지웠어요.') + ' 다음에도 묻지 않을게요.';
           setTimeout(() => box.remove(), 2500);
         } catch (e) {
-          status.textContent = '저장하지 못했어요. 「코디 기억 설정」에서 다시 골라 주세요.';
+          status.textContent = '저장하지 못했어요. 「코디 금고」에서 다시 골라 주세요.';
           row.querySelectorAll('button').forEach((x) => { x.disabled = false; });
         }
       });

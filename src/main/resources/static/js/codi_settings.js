@@ -16,15 +16,19 @@
   }
   const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+  const time = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+  const STATUS = { PENDING: '기다리는 중', APPROVED: '승인', DENIED: '거절', EXPIRED: '15분 무응답' };
+
   function render(o) {
     $('#notReady').hidden = o.ready;
+    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개 · 오늘 코디가 ${o.usedToday ?? 0}번 썼어요`;
     for (const box of document.querySelectorAll('[data-switch]')) box.checked = !!o.switches[box.dataset.switch];
     $('#passwordBox').hidden = !o.switches.password;
     $('#cardBox').hidden = !o.switches.card;
     $('#certificateBox').hidden = !o.switches.certificate;
     $('#alerts').innerHTML = o.alerts.map((a) => `<p>${esc(a.message)}</p>`).join('');
     $('#items').innerHTML = o.items.length ? o.items.map((i) => `<li class="${i.enabled ? '' : 'off'}"><span><b>${esc(i.label)} · ${esc(i.kindLabel)}</b>
-      <small>${esc(i.hint)}${i.expiresOn ? ' · 만료 ' + esc(day(i.expiresOn)) + ` (${esc(i.daysLeft)}일)` : ''}${i.enabled ? '' : ' · 사용 꺼짐'}</small></span>
+      <small>${i.siteLabel ? esc(i.siteLabel) + ' · ' : ''}${esc(i.hint)}${i.expiresOn ? ' · 만료 ' + esc(day(i.expiresOn)) + ` (${esc(i.daysLeft)}일)` : ''}${i.enabled ? '' : ' · 사용 꺼짐'}</small></span>
       <button type="button" data-delete="${esc(i.id)}">삭제</button></li>`).join('') : '<li>저장된 항목이 없습니다.</li>';
     $('#devices').innerHTML = o.devices.length ? o.devices.map((d) => `<li><span><b>${esc(d.name)}</b><small>연결 ${esc(day(d.createdAt))}${d.lastUsedAt ? ' · 최근 사용 ' + esc(day(d.lastUsedAt)) : ''}</small></span>
       <button type="button" data-device="${esc(d.id)}">연결 해제</button></li>`).join('') : '<li>연결된 PC가 없습니다.</li>';
@@ -36,6 +40,9 @@
       const events = await api('/events');
       $('#events').innerHTML = events.length ? events.map((e) => `<li><span>${esc(e.actionLabel)}${e.label ? ' · ' + esc(e.label) : ''}${e.kindLabel ? ' ' + esc(e.kindLabel) : ''}
         <small>${esc(String(e.at).replace('T', ' ').slice(0, 16))}${e.purpose && e.action === 'USE' ? ' · ' + esc(e.purpose) : ''}</small></span></li>`).join('') : '<li>기록이 없습니다.</li>';
+      const approvals = await api('/approvals');
+      $('#approvals').innerHTML = approvals.length ? approvals.map((a) => `<li><span>${esc(time(a.createdAt))} · ${esc(a.siteLabel)} · ${esc(a.purposeLabel)}
+        <small>${a.autoApproved ? '자동 승인(오늘 승인됨)' : esc(STATUS[a.status] || a.status)}${a.decidedAt && !a.autoApproved ? ' ' + esc(time(a.decidedAt).slice(11)) : ''}</small></span></li>`).join('') : '<li>승인 기록이 없습니다.</li>';
     } catch (e) { say(e.message); }
   }
 

@@ -2295,3 +2295,17 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 - 이벤트 추가: UPDATE·SESSION_SAVE·SESSION_OFF·EXPIRE·KEEP_ON·KEEP_OFF·OFFER_YES·OFFER_NO. 「내 정보」 읽기는 `kind=PROFILE`, `label="내 정보 n칸"`인 USE 한 줄.
 - 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
 - 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.
+
+#### 승인 한 번 · 로그인 뒤 한 번 묻기 · 목적 제한 (V1192)
+
+근거: [codi/CODI_LOGIN_HANDOFF_r1.md](codi/CODI_LOGIN_HANDOFF_r1.md) §0-1·§2·§3-2·§4. 매번 입력은 불편하니 저장해 두고, 홈택스·카드사·인증서는 원장 승인 한 번 뒤에만 학원 PC가 쓴다.
+
+- `codi_vault_items.site_code`: 비밀번호·인증서가 쓰일 사이트 묶음 `HOMETAX`·`CARDSALES`(여신금융협회 카드매출)·`CARD_발급사`(예: `CARD_SHINHAN`)·`ETC`(NULL=ETC). 값 아님. SESSION은 호스트로 묶음을 정한다(hometax.go.kr→HOMETAX, cardsales.or.kr→CARDSALES, shinhancard.com→CARD_SHINHAN 등, 모르는 호스트 ETC).
+- 목적(purpose) 허용 목록: HOMETAX는 `HOMETAX_VIEW`·`HOMETAX_FILL`만, CARDSALES·CARD_*는 `CARD_SALES_VIEW`·`CARD_STATEMENT_DOWNLOAD`만(결제·이체·한도·해지 400), ETC는 자유 형식(대문자_밑줄). 값 꺼내기(`secrets`)·로그인 유지 열기(`sessions/open`)·승인 요청에 같이 적용.
+- `codi_vault_approvals`: `id`(UUID), `academy_id`, `item_id`(NULL이면 site 단위), `site`(묶음 코드), `purpose`, `job_id`, `status` PENDING → APPROVED/DENIED/EXPIRED, `auto_approved`, `question`(예: 「홈택스에 공동인증서로 들어갈까요?」), `requested_by`(`DEVICE:{PC 이름}`), `created_at`, `expires_at`(요청+15분), `decided_at`, `decided_by`(`USER:{id}`·`AUTO`·`SYSTEM`). 값 없음. 삭제하지 않는다(전체 삭제 뒤에도 남는 기록).
+  - 인증서 전부, 그리고 site가 ETC가 아닌 항목은 `secrets` 호출에 유효한 승인 id가 있어야 값이 나간다(없으면 409). 유효 = APPROVED + 같은 site·purpose + (항목을 정했으면 같은 항목) + **오늘(KST)** 승인.
+  - 같은 날 같은 site에 원장이 직접 승인한 기록이 있으면 새 요청은 바로 APPROVED·`auto_approved=TRUE`(「자동 승인(오늘 승인됨)」). 다음 날은 다시 묻는다.
+  - PENDING이 15분 지나면 EXPIRED(매분 정리, 조회 때도 바로 바꿈). 워커는 「승인을 기다려요」로 멈춘다.
+  - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.
+- `codi_vault_sites.last_job_id`(로그인 상태를 저장한 작업, 작업 끝에 비움)·`drop_job_id`: 「다음부터 코디가 로그인할까요?」에 **아니요**면 `keep_login`=FALSE로 바꾸고, 저장한 작업이 아직 돌면 그 작업이 끝날 때(`jobs/{id}/finish`) SESSION을 지운다(그 작업 안에서는 계속 쓸 수 있음). 작업이 이미 끝났거나 jobId 없이 저장했으면 바로 지운다. 끝 신호가 12시간 안 오면 매시간 정리에서 지운다. 원장이 로그인 유지를 다시 켜면 `drop_job_id`를 비운다.
+- 이벤트 추가: APPROVE_ASK·APPROVE·APPROVE_AUTO·DENY·APPROVE_EXPIRE·JOB_DROP. 화면 요약 「저장된 것 N개 · 오늘 코디가 M번 썼어요」의 M = 오늘(KST) USE 기록 수.

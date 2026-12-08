@@ -38,6 +38,7 @@ class CodiVaultMemoryServiceTest {
   CodiVaultEventRepository events = mock(CodiVaultEventRepository.class);
   CodiVaultDeviceRepository devices = mock(CodiVaultDeviceRepository.class);
   CodiVaultSiteRepository sites = mock(CodiVaultSiteRepository.class);
+  CodiVaultApprovalRepository approvals = mock(CodiVaultApprovalRepository.class);
   List<CodiVaultItem> itemStore = new ArrayList<>();
   List<CodiVaultSite> siteStore = new ArrayList<>();
   List<CodiVaultDevice> deviceStore = new ArrayList<>();
@@ -50,7 +51,7 @@ class CodiVaultMemoryServiceTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(NOW, ZoneId.of("Asia/Seoul"));
-    vault = new CodiVaultService(settings, items, events, devices, sites, cipher, clock);
+    vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
     memory = new CodiVaultMemoryService(vault, items, sites, events, cipher, clock);
     when(settings.findById(anyLong())).thenReturn(Optional.empty());
     when(items.save(any())).thenAnswer(a -> {

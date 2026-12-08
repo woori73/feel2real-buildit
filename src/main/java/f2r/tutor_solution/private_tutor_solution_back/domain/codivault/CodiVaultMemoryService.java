@@ -31,6 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class CodiVaultMemoryService {
   static final int SESSION_MAX_DAYS = 90;
   static final int SESSION_MAX_BYTES = 512 * 1024;
+  /** 「아니요」 뒤 작업 끝 신호(jobs/{id}/finish)가 오지 않아도 이 시간이 지나면 정각 정리에서 지운다. */
+  static final int DROP_AFTER_HOURS = 12;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String HOST = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+";
 
@@ -61,8 +63,9 @@ public class CodiVaultMemoryService {
 
   public record ProfileValue(String itemId, String label, String hint, LocalDateTime updatedAt) {}
 
+  /** dropAfterJob: 「아니요」를 받았고 지금 작업이 끝나면 지운다. */
   public record SiteView(String site, String label, boolean keepLogin, boolean saved, LocalDateTime expiresAt,
-      LocalDateTime lastUsedAt) {}
+      LocalDateTime lastUsedAt, boolean dropAfterJob) {}
 
   public record Offer(String site, String label, String question) {}
 
@@ -87,7 +90,8 @@ public class CodiVaultMemoryService {
       Optional<CodiVaultItem> session = items.findFirstByAcademyIdAndKindAndSite(o.academyId(), CodiVaultKind.SESSION, s.getSite())
           .filter(i -> !i.expired(now));
       siteViews.add(new SiteView(s.getSite(), s.getLabel(), s.isKeepLogin(), session.isPresent(),
-          session.map(CodiVaultItem::getExpiresAt).orElse(null), session.map(CodiVaultItem::getLastUsedAt).orElse(null)));
+          session.map(CodiVaultItem::getExpiresAt).orElse(null), session.map(CodiVaultItem::getLastUsedAt).orElse(null),
+          s.getDropJobId() != null && session.isPresent()));
     }
     return new Memory(cipher.ready(), profile, siteViews);
   }
@@ -170,7 +174,10 @@ public class CodiVaultMemoryService {
     return out;
   }
 
-  /** 예: 로그인 유지 켬. 아니요: 방금 저장된 로그인 상태를 지우고 그 사이트 로그인 유지를 끈다. */
+  /**
+   * 예: 로그인 유지 켬. 아니요: 그 사이트 로그인 유지를 끄고, 저장한 작업이 아직 돌고 있으면 그 작업이 끝날 때(jobs/{id}/finish)
+   * 로그인 상태를 지운다. 작업이 이미 끝났으면 바로 지운다.
+   */
   @Transactional
   public SiteView answerOffer(Owner o, String rawSite, String answer) {
     String site = site(rawSite);
@@ -180,8 +187,8 @@ public class CodiVaultMemoryService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "로그인 유지 사이트를 찾을 수 없습니다."));
     LocalDateTime now = now();
     boolean yes = a.equals("YES");
-    s.answer(yes, now);
-    if (!yes) dropSession(o.academyId(), site, "SESSION_OFF", o.actor(), now);
+    boolean later = s.answer(yes, now);
+    if (!yes && !later) dropSession(o.academyId(), site, "SESSION_OFF", o.actor(), now);
     events.save(new CodiVaultEvent(o.academyId(), CodiVaultKind.SESSION, s.getLabel(), yes ? "OFFER_YES" : "OFFER_NO",
         null, null, o.actor(), now));
     return memory(o).sites().stream().filter(v -> v.site().equals(site)).findFirst().orElseThrow();
@@ -195,7 +202,15 @@ public class CodiVaultMemoryService {
    */
   @Transactional
   public Map<String, Object> workerSaveSession(String deviceToken, String rawSite, String rawLabel, JsonNode state) {
+    return workerSaveSession(deviceToken, rawSite, rawLabel, state, null);
+  }
+
+  /** jobId를 주면 「아니요」일 때 그 작업이 끝날 때까지 로그인 상태를 두었다가 지운다. */
+  @Transactional
+  public Map<String, Object> workerSaveSession(String deviceToken, String rawSite, String rawLabel, JsonNode state,
+      String jobId) {
     CodiVaultDevice d = vault.device(deviceToken);
+    String job = CodiVaultRules.jobId(jobId);
     String site = site(rawSite);
     String label = rawLabel == null || rawLabel.isBlank() ? site : CodiVaultRules.label(rawLabel);
     byte[] packed = checkState(state);
@@ -211,7 +226,7 @@ public class CodiVaultMemoryService {
       out.put("reason", "원장님이 이 사이트 로그인 유지를 꺼 두었습니다.");
       return out;
     }
-    s.sessionSaved(label, now);
+    s.sessionSaved(label, job, now);
     sites.save(s);
     String hint = "쿠키 " + state.path("cookies").size() + "개 · " + expiresAt.toLocalDate() + "까지";
     CodiVaultItem item = items.findFirstByAcademyIdAndKindAndSite(d.getAcademyId(), CodiVaultKind.SESSION, site).orElse(null);
@@ -230,15 +245,20 @@ public class CodiVaultMemoryService {
     return out;
   }
 
-  /** 저장된 로그인 상태 꺼내기. 없거나 만료·꺼짐이면 404/409 — 워커는 사람 로그인으로 돌아간다. */
+  /**
+   * 저장된 로그인 상태 꺼내기. 없거나 만료·꺼짐이면 404/409 — 워커는 사람 로그인으로 돌아간다.
+   * 목적은 사이트별 허용 목록만(홈택스: HOMETAX_VIEW·HOMETAX_FILL, 카드사: CARD_SALES_VIEW·CARD_STATEMENT_DOWNLOAD).
+   * 「아니요」를 받았어도 저장한 그 작업 안에서는 끝날 때까지 쓴다.
+   */
   @Transactional
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId) {
     CodiVaultDevice d = vault.device(deviceToken);
     String site = site(rawSite);
-    String why = purpose(purpose);
+    String why = CodiVaultSiteCode.purpose(CodiVaultSiteCode.fromHost(site), purpose);
     String job = jobId(jobId);
     LocalDateTime now = now();
-    if (sites.findByAcademyIdAndSite(d.getAcademyId(), site).map(s -> !s.isKeepLogin()).orElse(false)) {
+    if (sites.findByAcademyIdAndSite(d.getAcademyId(), site)
+        .map(s -> !s.isKeepLogin() && (job == null || !job.equals(s.getDropJobId()))).orElse(false)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "원장님이 이 사이트 로그인 유지를 꺼 두었습니다.");
     }
     CodiVaultItem item = items.findFirstByAcademyIdAndKindAndSite(d.getAcademyId(), CodiVaultKind.SESSION, site)
@@ -294,6 +314,29 @@ public class CodiVaultMemoryService {
     return out;
   }
 
+  /**
+   * 작업 끝. 이 작업에서 「아니요」를 받은 사이트의 로그인 상태를 지운다(기록 JOB_DROP).
+   * 돌려주는 것은 지운 사이트 호스트뿐이다.
+   */
+  @Transactional
+  public Map<String, Object> workerFinishJob(String deviceToken, String jobId) {
+    CodiVaultDevice d = vault.device(deviceToken);
+    String job = CodiVaultRules.jobId(jobId);
+    if (job == null) throw new IllegalArgumentException("jobId를 적어 주세요.");
+    LocalDateTime now = now();
+    List<String> dropped = new ArrayList<>();
+    for (CodiVaultSite s : sites.findByAcademyIdOrderBySiteAsc(d.getAcademyId())) {
+      if (s.jobFinished(job) && dropSession(d.getAcademyId(), s.getSite(), "JOB_DROP", "DEVICE:" + d.getName(), now)) {
+        dropped.add(s.getSite());
+      }
+    }
+    d.used(now);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("jobId", job);
+    out.put("droppedSites", dropped);
+    return out;
+  }
+
   /** 만료된 로그인 상태 정리(매시간). 기록은 남긴다. */
   @Scheduled(fixedDelayString = "${codi.vault.session-purge-ms:3600000}", initialDelayString = "${codi.vault.session-purge-ms:3600000}")
   @Transactional
@@ -304,7 +347,13 @@ public class CodiVaultMemoryService {
       items.delete(i);
       events.save(new CodiVaultEvent(i.getAcademyId(), i, "EXPIRE", null, null, "SYSTEM", now));
     }
-    return expired.size();
+    int dropped = 0;
+    // 「아니요」인데 작업 끝 신호가 오지 않은 사이트(워커가 꺼졌을 때 등).
+    for (CodiVaultSite s : sites.findByDropJobIdIsNotNullAndAnsweredAtLessThanEqual(now.minusHours(DROP_AFTER_HOURS))) {
+      s.dropped();
+      if (dropSession(s.getAcademyId(), s.getSite(), "JOB_DROP", "SYSTEM", now)) dropped++;
+    }
+    return expired.size() + dropped;
   }
 
   // ───────────── 내부 ─────────────

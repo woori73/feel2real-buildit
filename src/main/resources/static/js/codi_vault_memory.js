@@ -1,4 +1,4 @@
-// 「코디 기억 설정」의 내 정보·로그인 유지 칸. 응답에는 가린 힌트만 있고, 입력한 값은 저장 직후 칸에서 지운다.
+// 「코디 금고」의 내 정보·로그인 유지 칸. 응답에는 가린 힌트만 있고, 입력한 값은 저장 직후 칸에서 지운다.
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -37,7 +37,7 @@
     $('#profileFields').innerHTML = list.join('');
     $('#shippingAdd').hidden = false;
     $('#sites').innerHTML = m.sites.length ? m.sites.map((s) => `<li class="${s.keepLogin ? '' : 'off'}"><span><b>${esc(s.label)}</b>
-      <small>${esc(s.site)} · ${s.saved ? esc(day(s.expiresAt)) + '까지 유지' : (s.keepLogin ? '저장된 로그인 없음' : '로그인 유지 꺼짐')}${s.lastUsedAt ? ' · 최근 사용 ' + esc(day(s.lastUsedAt)) : ''}</small></span>
+      <small>${esc(s.site)} · ${s.dropAfterJob ? '지금 작업이 끝나면 지워요' : s.saved ? esc(day(s.expiresAt)) + '까지 유지' : (s.keepLogin ? '저장된 로그인 없음' : '로그인 유지 꺼짐')}${s.lastUsedAt ? ' · 최근 사용 ' + esc(day(s.lastUsedAt)) : ''}</small></span>
       <label class="switch"><input type="checkbox" data-keep="${esc(s.site)}"${s.keepLogin ? ' checked' : ''}> 유지</label>
       ${s.saved ? `<button type="button" data-forget="${esc(s.site)}">지우기</button>` : ''}</li>`).join('') : '<li>아직 학원 PC가 로그인한 사이트가 없습니다.</li>';
   }
