@@ -6,6 +6,14 @@ import org.junit.jupiter.api.Test;
 
 class AssistantModelBudgetTest {
   final AtomicLong now=new AtomicLong(1_000_000L);
+  @Test void givenCodiMinuteLimit_whenMoreThanDailyBudgetAcrossMinutes_thenOnlyBurstIsRejected() {
+    var now = new java.util.concurrent.atomic.AtomicLong();
+    var budget = new AssistantModelBudget(1, 1, 1, now::get);
+    assertThat(budget.tryAcquireCodi(1L)).isTrue();
+    assertThat(budget.tryAcquireCodi(1L)).isFalse();
+    now.addAndGet(60000);
+    assertThat(budget.tryAcquireCodi(1L)).isTrue();
+  }
   @Test void givenPerMinuteLimit_whenExceeded_thenDeniedUntilWindowPasses() {
     var budget=new AssistantModelBudget(2,100,3,now::get);
     assertThat(budget.tryAcquire(1L)).isTrue();assertThat(budget.tryAcquire(1L)).isTrue();assertThat(budget.tryAcquire(1L)).isFalse();

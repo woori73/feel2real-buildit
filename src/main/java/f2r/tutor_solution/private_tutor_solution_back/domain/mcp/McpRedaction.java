@@ -17,7 +17,7 @@ public final class McpRedaction {
   private static final Pattern LONG_NUMBER = Pattern.compile("(?<![\\d*])\\d{10,19}(?![\\d*])");
   private static final Pattern CARD = Pattern.compile("(?<!\\d)(?:\\d{4}[- ]){3}(\\d{4})(?!\\d)");
   private static final Pattern EMAIL =
-      Pattern.compile("([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+      Pattern.compile("(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
   private static final Pattern RRN = Pattern.compile("(?<!\\d)(\\d{6})[- ]?([1-8])\\d{6}(?!\\d)");
   private static final Pattern ACCOUNT =
       Pattern.compile(

@@ -23,6 +23,28 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ParentNoticeController {
   private final ParentNoticeService notices;
+  private final ParentNoticeLinks links;
+
+  public record ShareRequest(boolean confirmed) {}
+  public record ShareLink(String shareUrl) {}
+
+  @PostMapping("/{id}/share")
+  public ResponseEntity<ShareLink> share(@AuthenticationPrincipal AuthenticatedPrincipal owner,
+      @org.springframework.web.bind.annotation.PathVariable String id,
+      @RequestBody ShareRequest request, @RequestHeader(name = "Origin", required = false) String origin) {
+    requireOrigin(origin);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(new ShareLink(links.issue(owner, id, request.confirmed())));
+  }
+
+  @PostMapping("/{id}/revoke")
+  public ResponseEntity<Void> revoke(@AuthenticationPrincipal AuthenticatedPrincipal owner,
+      @org.springframework.web.bind.annotation.PathVariable String id,
+      @RequestHeader(name = "Origin", required = false) String origin) {
+    requireOrigin(origin);
+    links.revoke(owner, id);
+    return ResponseEntity.noContent().build();
+  }
 
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> allowedOrigins;

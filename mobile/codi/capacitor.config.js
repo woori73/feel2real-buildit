@@ -5,7 +5,7 @@ module.exports = {
   appName: '코디',
   // Native bridge debug payloads can contain recognized speech. Never log them.
   loggingBehavior: 'none',
-  ios: { includePlugins: ['@capacitor/app-launcher', '@capacitor/clipboard'] },
+  ios: { includePlugins: ['@capacitor/app-launcher', '@capacitor/camera', '@capacitor/clipboard'] },
   android: { webContentsDebuggingEnabled: false },
   webDir: '.build/www',
   server: { allowNavigation: [new URL(origin).hostname], errorPath: 'offline.html' }

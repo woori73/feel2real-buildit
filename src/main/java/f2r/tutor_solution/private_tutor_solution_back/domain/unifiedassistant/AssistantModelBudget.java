@@ -25,6 +25,17 @@ public class AssistantModelBudget {
   AssistantModelBudget(int perMinute,int perDay,int perUpload,LongSupplier clock) {
     this.perMinute=perMinute; this.perDay=perDay; this.perUpload=perUpload; this.clock=clock;
   }
+  private final Map<Long,Deque<Long>> codiCalls = new ConcurrentHashMap<>();
+  public boolean tryAcquireCodi(Long userId) {
+    var history = codiCalls.computeIfAbsent(userId, k -> new ArrayDeque<>());
+    synchronized (history) {
+      long now = clock.getAsLong();
+      while (!history.isEmpty() && history.peekFirst() <= now - 60_000L) history.removeFirst();
+      if (history.size() >= perMinute) return false;
+      history.addLast(now);
+      return true;
+    }
+  }
   public int perUpload() { return perUpload; }
   /** Records one call when allowed. Logs counts only, never the user or the text. */
   public boolean tryAcquire(Long userId) {

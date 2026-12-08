@@ -141,3 +141,30 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-attendance-table { width: 100%; border-collapse: collapse; margin-block: .5rem; text-align: left; }
 .codi-attendance-table :is(th, td) { padding: .35em .2em; border-bottom: 1px solid #d5dfd9; }
 .codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }
+
+.codi-table-scroll { max-width: 100%; overflow-x: auto; }
+.codi-table-scroll table { border-collapse: collapse; }
+.codi-table-scroll th, .codi-table-scroll td { padding: .35em .55em; border: 1px solid #cad5ce; text-align: start; }
+.codi-answer { min-width: 0; overflow-wrap: anywhere; }
+
+.codi-first-message button { margin: .45rem .4rem 0 0; padding: .35rem .7rem; border: 1px solid currentColor; border-radius: 1rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+
+#codiAbsenceSchedule { white-space: pre-line; line-height: 1.5; }
+#codiWorkProgress { width: 100%; height: .35rem; accent-color: #287155; }
+#codiWorkProgress[hidden], #codiAbsenceSchedule[hidden] { display: none; }
+
+/* The owner menu remains within the viewport at large system font sizes. */
+#codiMenuButton { flex: none; background: transparent; border: 0; font-size: 1.4rem; }
+#codiMenu { position: absolute; inset: 100% auto auto 0; z-index: 20; width: max-content;
+  max-width: 100%; max-height: 65dvh; overflow-y: auto; flex-flow: column; align-items: stretch;
+  gap: .2rem; padding: .65rem; background: var(--paper); border: 1px solid var(--line);
+  border-radius: .65rem; box-shadow: 0 .25rem 1rem #0002; font-size: 1rem; }
+#codiMenu > :is(a,button,label) { padding: .25rem .5rem; }
+#codiMenu .codi-voice-pick { position: static; margin: 0; }
+#codiAgentConnect, .codi-tool-trace { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .65rem; }
+#codiAgentConnect p, .codi-tool-trace p { margin: .2rem 0; }
+.codi-tool-trace { flex: none; font-size: .875rem; color: var(--ink); }
+.codi-tool-trace summary { cursor: pointer; }
+.codi-tool-trace ul { padding-inline-start: 1em; list-style: none; }
+.codi-tool-trace small { display: block; color: var(--muted); }
+#codiChat:not(.debug-model) .codi-model-info { display: none; }

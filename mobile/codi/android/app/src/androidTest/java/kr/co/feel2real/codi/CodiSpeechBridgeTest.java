@@ -26,7 +26,7 @@ public class CodiSpeechBridgeTest {
         var titles = new ArrayBlockingQueue<String>(1);
         String html = "<!doctype html><title>loading</title><script>(async () => {"
             + "const speech = window.Capacitor?.Plugins?.SpeechRecognition;"
-            + "if (!speech) { document.title = 'probe:absent'; return; }"
+            + "if (!speech || !window.Capacitor?.Plugins?.Camera?.getPhoto) { document.title = 'probe:absent'; return; }"
             + "try { const result = await speech.available();"
             + "document.title = 'probe:' + window.Capacitor.getPlatform() + ':' + typeof result.available; }"
             + "catch { document.title = 'probe:error'; }"
