@@ -58,7 +58,7 @@ jobs:
               sys.exit('Unexpected WebView destination')
           PY
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='9' versionName='0.4.2'" <<< "$badging"
+          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='10' versionName='0.4.3'" <<< "$badging"
           grep -Fxq "application-label:'코디'" <<< "$badging"
 
       - name: Sign with the director's release key
@@ -77,7 +77,7 @@ jobs:
           printf '%s' "$CODI_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset CODI_KEYSTORE_BASE64
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          output="$RUNNER_TEMP/codi-0.4.2-9.apk"
+          output="$RUNNER_TEMP/codi-0.4.3-10.apk"
           "$signer" sign --ks "$keystore" --ks-key-alias "$CODI_KEY_ALIAS" \
             --ks-pass env:CODI_KEYSTORE_PASSWORD --key-pass env:CODI_KEYSTORE_PASSWORD \
             --v4-signing-enabled false --out "$output" \
@@ -86,6 +86,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: codi-0.4.2-9
-          path: ${{ runner.temp }}/codi-0.4.2-9.apk
+          name: codi-0.4.3-10
+          path: ${{ runner.temp }}/codi-0.4.3-10.apk
           if-no-files-found: error
