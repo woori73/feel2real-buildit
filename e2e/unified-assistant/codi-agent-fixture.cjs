@@ -39,7 +39,7 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/codi/tts') { (options.tts || []).push(request.postDataJSON()); return route.fulfill({ status:503,json:{ message:'데모',demo:true } }); }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
     if (url.pathname === '/api/tutor/academy/working-copy/revision') return route.fulfill({ json: { revision: null } });
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:'TUTOR' } });
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:options.role || 'TUTOR' } });
     if (url.pathname === '/api/dashboard/codi-agent/conversation') {
       if (options.grading && request.headers()['content-type']?.startsWith('multipart/form-data')) {
         calls.push({ multipart:request.postData() });

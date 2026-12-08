@@ -6175,3 +6175,9 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 `academy_homepage_publish`의 첫 호출은 작업본 번호에 묶인 기존 확인 토큰을 서버에 보관하고 `HOMEPAGE_PUBLISH` 카드를 돌려준다. 모델에는 승인 대기 상태와 미리보기 경로만 전달한다. 원장이 변경 항목과 미리보기를 보고 「홈페이지 게시」를 누르면 같은 연결과 작업본으로 공개한다. 수정 뒤에는 새 게시 카드를 받아야 한다.
 
 작업본이 바뀐 대화 응답은 `homepageRevision`을 함께 제공한다. 미리보기는 이 번호를 받으면 그 작업본으로 갱신한다.
+
+### 코디 앱의 도구 연결과 대화 진행 표시
+
+첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
+
+`POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.
