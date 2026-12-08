@@ -6045,7 +6045,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
 
-## 코디 화상 만남 기록·요약 (2026-12-07, V1174)
+## 코디 화상 만남 기록·요약 (2026-12-07, V1184)
 
 기능 스위치 `codi.meeting.enabled`(base 기본 false, `CODI_MEETING_ENABLED`). 꺼져 있으면 모든 호출이 503(`DemoFeatureDisabledException`). 요약은 `anthropic.enabled`도 켜져 있어야 한다.
 참여자는 로그인 없이 개인 링크 토큰 `t`로 들어온다(토큰이 맞지 않으면 400 「만남을 찾을 수 없습니다」).
