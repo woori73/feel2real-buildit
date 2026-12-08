@@ -319,14 +319,9 @@ public class CoordinatorService {
   }
 
   @Autowired private DailyAttendance dailyAttendance;
-  @Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.AcademyAssistantAdapter academyOwner;
 
-  @Transactional(readOnly = true)
   public DailyAttendance.Sheet dailyAttendance(AuthenticatedPrincipal p, Long businessId, Long classId, String date) {
-    requireOperator(p);
-    if ("ADMIN".equals(p.role()) && p.codiAcademyId() == null)
-      p = p.forCodiAcademy(academyOwner.codiOwnerAcademyId(p));
-    long bid = allowedBusiness(p, businessId);
+    long bid = business(p, businessId);
     LocalDate day = date == null || date.isBlank() ? LocalDate.now(clock.withZone(
         f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE)) : LocalDate.parse(date.strip());
     return dailyAttendance.read(bid, day, classId);

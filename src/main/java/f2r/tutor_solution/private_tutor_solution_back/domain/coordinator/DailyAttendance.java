@@ -7,6 +7,7 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** A day sheet has two independent sources: expected lessons and attendance actually recorded. */
 @Service
@@ -44,11 +45,13 @@ public class DailyAttendance {
 
   record Seat(Long group, long student) {}
 
-  Sheet read(long business, LocalDate date, Long filter) {
+  @Transactional(readOnly = true)
+  public Sheet read(long business, LocalDate date, Long filter) {
     Map<Long, String> classes = new LinkedHashMap<>();
     db.query(
         """
-        SELECT c.class_id,c.name FROM easy_classes c WHERE c.business_id=? AND (
+        SELECT c.class_id,c.name FROM easy_classes c WHERE c.business_id=?
+          AND (c.status='ACTIVE' OR (c.status='ENDED' AND DATE(c.ended_at)>=?)) AND (
           (DATE(c.created_at)<=? AND (c.ended_at IS NULL OR DATE(c.ended_at)>=?))
           OR EXISTS (SELECT 1 FROM easy_class_members m WHERE m.class_id=c.class_id
               AND m.assigned_on<=? AND (m.released_on IS NULL OR m.released_on>?))
@@ -60,6 +63,7 @@ public class DailyAttendance {
           classes.put(rs.getLong(1), rs.getString(2));
         },
         business,
+        date,
         date,
         date,
         date,
@@ -76,7 +80,7 @@ public class DailyAttendance {
 WITH members AS (
   SELECT DISTINCT m.student_id,c.class_id,c.weekdays FROM easy_class_members m
   JOIN easy_classes c ON c.class_id=m.class_id WHERE c.business_id=? AND m.assigned_on<=?
-  AND (m.released_on IS NULL OR m.released_on>?) AND (c.ended_at IS NULL OR DATE(c.ended_at)>=?)
+  AND (m.released_on IS NULL OR m.released_on>?) AND (c.status='ACTIVE' OR (c.status='ENDED' AND DATE(c.ended_at)>=?))
 ), personal AS (SELECT student_id,weekdays FROM easy_student_weekday_schedules WHERE business_id=?),
 roster AS (SELECT student_id FROM members UNION SELECT student_id FROM personal)
 SELECT s.student_id,s.name,m.class_id,p.weekdays,m.weekdays FROM roster r
@@ -155,17 +159,6 @@ WHERE e.business_id=? AND e.occurred_on=? AND e.superseded=FALSE ORDER BY e.occu
     }
     boolean scheduled = !students.isEmpty();
     for (Event event : events) {
-      Long group = event.group();
-      if (group == null) {
-        var options = memberships.getOrDefault(event.student(), List.of());
-        if (options.size() == 1) group = options.getFirst();
-        else {
-          var planned = plannedGroups.getOrDefault(event.student(), List.of());
-          if (planned.size() == 1) group = planned.getFirst();
-        }
-      }
-      if (filter != null && !filter.equals(group)) continue;
-      var seat = new Seat(group, event.student());
       String status =
           switch (event.type()) {
             case "LATE" -> "지각";
@@ -173,18 +166,22 @@ WHERE e.business_id=? AND e.occurred_on=? AND e.superseded=FALSE ORDER BY e.occu
             case "CHECK_IN", "CHECK_OUT", "EARLY_LEAVE" -> "등원";
             default -> throw new IllegalArgumentException("알 수 없는 출결 구분");
           };
-      // A departure alone establishes attendance. It never replaces the arrival time or erases
-      // lateness.
-      Student prior = students.get(seat);
-      if (("CHECK_OUT".equals(event.type()) || "EARLY_LEAVE".equals(event.type()))
-          && prior != null
-          && ("등원".equals(prior.status()) || "지각".equals(prior.status()))) continue;
-      students.put(
-          seat,
-          new Student(
-              CoordinatorService.maskName(event.name()),
-              status,
-              event.at().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))));
+      for (Long group : eventGroups(event, memberships, plannedGroups)) {
+        if (filter != null && !filter.equals(group)) continue;
+        var seat = new Seat(group != null && classes.containsKey(group) ? group : null, event.student());
+        // A departure alone establishes attendance. It never replaces the arrival time or erases
+        // lateness.
+        Student prior = students.get(seat);
+        if (("CHECK_OUT".equals(event.type()) || "EARLY_LEAVE".equals(event.type()))
+            && prior != null
+            && ("등원".equals(prior.status()) || "지각".equals(prior.status()))) continue;
+        students.put(
+            seat,
+            new Student(
+                CoordinatorService.maskName(event.name()),
+                status,
+                event.at().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))));
+      }
     }
     String notice = scheduled ? null : "오늘 예정된 학생 정보 없음";
     if (classes.isEmpty())
@@ -200,6 +197,16 @@ WHERE e.business_id=? AND e.occurred_on=? AND e.superseded=FALSE ORDER BY e.occu
         });
     if (groups.containsKey(null)) result.add(group("반 없음", groups.get(null)));
     return new Sheet(date.toString(), null, List.copyOf(result), notice);
+  }
+
+  private static List<Long> eventGroups(
+      Event event, Map<Long, List<Long>> memberships, Map<Long, List<Long>> plannedGroups) {
+    if (event.group() != null) return List.of(event.group());
+    var planned = plannedGroups.getOrDefault(event.student(), List.of());
+    if (planned.size() == 1 || (!planned.isEmpty() && !"ABSENT".equals(event.type())))
+      return planned;
+    var assigned = memberships.getOrDefault(event.student(), List.of());
+    return assigned.size() == 1 ? assigned : Collections.singletonList(null);
   }
 
   private static Group group(String name, List<Student> students) {

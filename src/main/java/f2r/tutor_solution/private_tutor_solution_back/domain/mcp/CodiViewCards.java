@@ -62,6 +62,9 @@ public final class CodiViewCards {
           Kind.LECTURE_STATUS,
           "f2r_pc_task_list",
           Kind.LECTURE_STATUS);
+  public static final String MODEL_HINT =
+      "보기 카드가 답 아래에 함께 보인다. 카드의 표를 글로 길게 반복하지 말고 요점만 말하라.";
+
   private final Map<String, View> latest = new LinkedHashMap<>();
 
   public List<View> list() {
@@ -72,9 +75,9 @@ public final class CodiViewCards {
     latest.remove(tool);
   }
 
-  void accept(String tool, Object result, ObjectMapper json) {
+  boolean accept(String tool, Object result, ObjectMapper json) {
     Kind kind = TOOLS.get(tool);
-    if (kind == null) return;
+    if (kind == null) return false;
     latest.remove(tool);
     try {
       JsonNode stages = json.createObjectNode();
@@ -86,7 +89,7 @@ public final class CodiViewCards {
         latest.put(
             tool,
             new View(kind.name(), kind.title, List.of(), List.of(), List.of(kind.action), sheet));
-        return;
+        return true;
       }
       JsonNode data = json.valueToTree(result);
       List<Row> rows = new ArrayList<>(), series = new ArrayList<>();
@@ -135,6 +138,7 @@ public final class CodiViewCards {
     } catch (RuntimeException invalidResult) {
       // Optional presentation must never interrupt the answer. Payloads may include private fields.
     }
+    return latest.containsKey(tool);
   }
 
   private static long number(JsonNode n, String key) {

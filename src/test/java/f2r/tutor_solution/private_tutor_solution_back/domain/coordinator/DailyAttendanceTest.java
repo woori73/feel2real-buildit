@@ -24,7 +24,7 @@ class DailyAttendanceTest {
   void setup() {
     db.execute(
         "CREATE TABLE easy_classes(class_id BIGINT PRIMARY KEY,business_id BIGINT,name"
-            + " VARCHAR(60),weekdays VARCHAR(40),created_at DATE,ended_at DATE)");
+            + " VARCHAR(60),weekdays VARCHAR(40),created_at DATE,ended_at DATE,status VARCHAR(20))");
     db.execute(
         "CREATE TABLE easy_students(student_id BIGINT PRIMARY KEY,name VARCHAR(30),status"
             + " VARCHAR(10),enrolled_on DATE,parent_phone VARCHAR(20))");
@@ -41,13 +41,13 @@ class DailyAttendanceTest {
     db.update(
         "INSERT INTO easy_students VALUES"
             + " (1,'가별','ENROLLED',NULL,'010-1234-5678'),(2,'나솔','ENROLLED',NULL,NULL),(3,'다빛','ENROLLED',NULL,NULL),(4,'라별','ENROLLED',NULL,NULL)");
-    db.update("INSERT INTO easy_classes VALUES (90,2,'타 학원','TUE','2026-01-01',NULL)");
+    db.update("INSERT INTO easy_classes VALUES (90,2,'타 학원','TUE','2026-01-01',NULL,'ACTIVE')");
     db.update("INSERT INTO easy_student_weekday_schedules VALUES (4,2,'TUE')");
     when(ids.linkedNames(1L)).thenReturn(List.of("가별", "나솔", "다빛"));
   }
 
   void withClass() {
-    db.update("INSERT INTO easy_classes VALUES (10,1,'새싹반','TUE','2026-01-01',NULL)");
+    db.update("INSERT INTO easy_classes VALUES (10,1,'새싹반','TUE','2026-01-01',NULL,'ACTIVE')");
     db.update(
         "INSERT INTO easy_class_members VALUES (1,10,'2026-01-01',NULL),(2,10,'2026-01-01',NULL)");
   }
@@ -95,6 +95,37 @@ class DailyAttendanceTest {
               assertThat(List.of(g.present(), g.absent(), g.unrecorded()))
                   .containsExactly(1L, 0L, 1L);
             });
+  }
+
+  @Test
+  void givenTwoClassesToday_whenCheckInHasNoClass_thenEachScheduledSeatShowsTheSameArrival() {
+    db.update("INSERT INTO easy_classes VALUES (10,1,'가반','TUE','2026-01-01',NULL,'ACTIVE'),"
+        + "(11,1,'나반','TUE','2026-01-01',NULL,'ACTIVE'),(12,1,'다반','WED','2026-01-01',NULL,'ACTIVE')");
+    db.update("INSERT INTO easy_class_members VALUES (1,10,'2026-01-01',NULL),"
+        + "(1,11,'2026-01-01',NULL),(1,12,'2026-01-01',NULL)");
+    event(1, "CHECK_IN", "14:00:00", false);
+    event(1, "CHECK_OUT", "17:30:00", false);
+
+    var groups = daily.read(1, tue, null).groups();
+
+    assertThat(groups).extracting(DailyAttendance.Group::className).containsExactly("가반", "나반");
+    assertThat(groups).allSatisfy(group -> {
+      assertThat(group.present()).isOne();
+      assertThat(group.unrecorded()).isZero();
+      assertThat(group.students()).containsExactly(new DailyAttendance.Student("가○", "등원", "14:00"));
+    });
+    assertThat(daily.read(1, tue, 11L).groups()).containsExactly(groups.getLast());
+  }
+
+  @Test
+  void givenEndedClassWithUnreleasedMember_whenQuerying_thenOnlyShownWhileClassWasActive() {
+    withClass();
+    db.update("UPDATE easy_classes SET status='ENDED',ended_at=? WHERE class_id=10", tue);
+    assertThat(daily.read(1, tue, null).groups()).extracting(DailyAttendance.Group::className)
+        .containsExactly("새싹반");
+    var later = daily.read(1, tue.plusWeeks(1), null);
+    assertThat(later.groups()).isNull();
+    assertThat(later.students()).isEmpty();
   }
 
   @Test

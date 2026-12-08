@@ -19,6 +19,26 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenCodiToolResults_whenMakingModelReply_thenOnlyAConvertedResultGetsViewGuidance() throws Exception {
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    String tool = "f2r_tuition_status";
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", tool, "annotations", Map.of("readOnlyHint", true))));
+    var args = json.createObjectNode();
+    when(gateway.execute(scoped, tool, args))
+        .thenReturn(Map.of("totalPaid", 0, "totalBalance", 0, "notFullyPaidCount", 0), Map.of());
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.callForModel(turn, tool, args).hasView()).isTrue();
+      assertThat(turn.views()).hasSize(1);
+      assertThat(bridge.callForModel(turn, tool, args).hasView()).isFalse();
+      assertThat(turn.views()).isEmpty();
+    }
+  }
+
+  @Test
   void givenDemoOwner_whenModelRequestsDailyAbsences_thenOnlyTheOwnerButtonSaves() throws Exception {
     var scheduler = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences.class);
     org.springframework.test.util.ReflectionTestUtils.setField(bridge, "absences", scheduler);

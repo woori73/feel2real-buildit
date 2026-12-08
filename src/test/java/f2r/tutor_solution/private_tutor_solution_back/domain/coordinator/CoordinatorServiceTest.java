@@ -63,6 +63,20 @@ class CoordinatorServiceTest {
     service = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW));
   }
 
+  @Test
+  void givenClaudeAppAdminWithoutCodiAcademy_whenDailyAttendanceSelectsBusiness_thenReadsThatBusiness() {
+    DailyAttendance daily = mock(DailyAttendance.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "dailyAttendance", daily);
+    var day = LocalDate.of(2026, 12, 8);
+    var expected = new DailyAttendance.Sheet(day.toString(), List.of(), null, "오늘 예정된 학생 정보 없음");
+    when(daily.read(7L, day, null)).thenReturn(expected);
+
+    assertThat(service.dailyAttendance(ADMIN, 7L, null, day.toString())).isSameAs(expected);
+
+    verify(access).requireAllowedBusiness(ADMIN, 7L);
+    verify(access, never()).allowedBusinesses(any());
+  }
+
   static Clock clock(LocalDateTime t) {
     return Clock.fixed(t.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
   }
