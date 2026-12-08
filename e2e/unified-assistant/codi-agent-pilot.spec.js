@@ -45,6 +45,26 @@ test('given a web phone when the camera is tapped then the rear camera picker op
   expect(calls).toHaveLength(0);
 });
 
+test('given a captured photo when asking for a description then the general conversation receives the same attachment', async ({page}) => {
+  await open(page, {agentEngine:true,width:390});
+  await page.evaluate(()=>{
+    const data = document.createElement('canvas').toDataURL('image/jpeg').split(',')[1];
+    window.Capacitor={isNativePlatform:()=>true,Plugins:{Camera:{getPhoto:async()=>({base64String:data})}}};
+  });
+  let multipart;
+  await page.route('**/codi-agent/conversation*', async route=>{
+    multipart=route.request().postDataBuffer().toString('utf8');
+    await route.fulfill({json:{conversationId:'sample',message:'사진 설명입니다.',cards:[]}});
+  });
+  await page.getByRole('button',{name:'사진 찍기',exact:true}).click();
+  await expect(page.locator('#codiPhotoList li')).toHaveCount(1);
+  expect(multipart).toBeUndefined();
+  await say(page,'이 사진을 설명해 줘');
+  await expect.poll(()=>multipart).toContain('이 사진을 설명해 줘');
+  expect(multipart).toContain('photo-1.jpg');
+  expect(multipart).not.toContain('studentId');
+});
+
 test('given an admin agent session when a long answer streams then usage appears only after enabling diagnostics', async ({page}) => {
   await open(page, {agentEngine:true,role:"ADMIN"});
   const question = '자료 '.repeat(4000);
