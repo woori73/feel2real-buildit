@@ -6217,3 +6217,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 |---|---|---|
 | GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
 | POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409 |
+
+### 코디 음성 입력
+
+업무 대화 요청의 선택 필드 `voiceInput`은 사용자가 보낸 받아쓰기 문장임을 표시한다. 이전 질문·승인 카드 또는 첨부가 없는 상황에서 날짜와 학교·학년만 들린 음성 조각은 도구 호출 없이 한 줄로 되묻는다. 받아쓰기는 사용자가 멈춘 뒤 직접 전송하고 전화 모드는 마지막 음성 뒤 앱에서 2.5초의 침묵을 확인한다.

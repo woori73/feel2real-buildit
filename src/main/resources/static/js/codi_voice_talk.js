@@ -168,9 +168,9 @@
       const plugin = androidPlugin() || window.codiSpeech.browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
       let finalText='';
       const owner=principal;
-      turnInput=window.codiSpeech.createVoiceInput({plugin, current:()=>principal===owner && loop.isRunning(),
+      turnInput=window.codiSpeech.createVoiceInput({plugin, mode:'talk', current:()=>principal===owner && loop.isRunning(),
         maxLength:Infinity, readDraft:()=>({value:input.value,start:input.value.length,end:input.value.length}),
-        writeDraft:text=>{ input.value=text; input.dispatchEvent(new Event('input',{bubbles:true})); },
+        writeDraft:text=>{ input.value=text; input.dataset.voiceDraft='true'; input.dispatchEvent(new Event('input',{bubbles:true})); },
         onFinalized:text=>{ finalText=text; }, onFailure:()=>reject(new Error('recognition failed')),
         interim:text=>{ if (voiceStatus) voiceStatus.textContent=text; }, message:()=>{},
         state:value=>{ if(value==='idle') { turnInput=null; if (!finalText && input.value.trim()) reject(new Error('incomplete dictation')); else resolve(finalText); } }
@@ -197,7 +197,6 @@
     },
     send: async (text, sameTurn) => {
       const owner=principal;
-      await new Promise(resolve=>setTimeout(resolve,1500));
       if (!sameTurn() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
       const answer = nextAnswer();
       form.requestSubmit();
