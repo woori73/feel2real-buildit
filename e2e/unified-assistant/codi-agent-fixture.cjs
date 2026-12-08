@@ -31,6 +31,7 @@ async function open(page, options = {}) {
       return route.fulfill({ json:{ academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
+    if (url.pathname === '/api/tutor/academy/working-copy/revision') return route.fulfill({ json: { revision: null } });
     if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:'TUTOR' } });
     if (url.pathname === '/api/dashboard/codi-agent/conversation') {
       if (options.grading && request.headers()['content-type']?.startsWith('multipart/form-data')) {

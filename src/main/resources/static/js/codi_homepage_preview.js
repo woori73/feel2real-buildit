@@ -13,7 +13,7 @@
 
   /** 새 revision이 미리보기를 새로고침해야 하는가(처음 본 값은 기준으로만 쓴다). 테스트 대상. */
   function shouldRefresh(known, next) {
-    return known !== undefined && known !== null && next !== undefined && next !== null && next !== known;
+    return known !== undefined && Number.isSafeInteger(next) && next !== known;
   }
 
   function el(tag, attrs, text) {
@@ -26,10 +26,12 @@
   function mount(doc) {
     var known;
     var stopped = false;
+    var generation = 0;
+    var reading = false;
     var panel = el('aside', { id: 'codiHpPreview', 'aria-label': '홈페이지 미리보기', hidden: '' });
     var head = el('div', { class: 'codi-hp-head' });
     var title = el('strong', {}, '홈페이지');
-    var badge = el('span', { class: 'codi-hp-badge', role: 'status', 'aria-live': 'polite' }, '작업본·공개 전');
+    var badge = el('span', { class: 'codi-hp-badge', role: 'status', 'aria-live': 'polite' }, '작업본 미리보기');
     var reload = el('button', { type: 'button', class: 'codi-hp-btn', 'aria-label': '미리보기 새로고침' }, '새로고침');
     var open = el('a', { class: 'codi-hp-btn', href: PREVIEW_URL, target: '_blank', rel: 'noopener', 'aria-label': '미리보기 새 창으로 열기' }, '새 창');
     var close = el('button', { type: 'button', class: 'codi-hp-btn', 'aria-label': '미리보기 닫기' }, '닫기');
@@ -37,7 +39,11 @@
     head.append(title, badge, reload, open, close);
     panel.append(head, frame);
     var toggle = el('button', { type: 'button', id: 'codiHpToggle', 'aria-controls': 'codiHpPreview', 'aria-expanded': 'false', hidden: '' }, '홈페이지');
-    doc.body.append(panel, toggle);
+    doc.body.append(panel);
+    function enableToggle() {
+      if (!toggle.isConnected) doc.querySelector('#codiChat .codi-bar nav').append(toggle);
+      toggle.hidden = false;
+    }
 
     var keepScroll = 0;
     function load() {
@@ -58,9 +64,9 @@
       doc.body.classList.add('codi-hp-open');
       load();
       if (flash) {
-        badge.textContent = '방금 고침·공개 전';
+        badge.textContent = '작업본 갱신';
         panel.classList.add('codi-hp-flash');
-        setTimeout(function () { panel.classList.remove('codi-hp-flash'); badge.textContent = '작업본·공개 전'; }, 2500);
+        setTimeout(function () { panel.classList.remove('codi-hp-flash'); badge.textContent = '작업본 미리보기'; }, 2500);
       }
     }
     function hide() {
@@ -72,15 +78,29 @@
     close.addEventListener('click', hide);
     reload.addEventListener('click', load);
 
+    function edited(event) {
+      if (stopped || !Number.isSafeInteger(event.detail)) return;
+      generation++;
+      known = event.detail;
+      enableToggle();
+      show(true);
+    }
+    global.addEventListener('codi-homepage-edited', edited);
+
     async function poll() {
-      if (stopped || doc.hidden) return;
+      if (stopped || reading || doc.hidden) return;
+      reading = true;
+      var read = generation;
       try {
         var res = await fetch(REVISION_URL, { credentials: 'same-origin', cache: 'no-store' });
+        if (stopped || read !== generation) return;
         if (res.status === 401 || res.status === 403 || res.status === 404) { stopped = true; return; }
         if (!res.ok) return;
         var next = (await res.json()).revision;
-        if (next === null || next === undefined) return;
-        toggle.hidden = false;
+        if (stopped || read !== generation) return;
+        if (next === null) { known = null; return; }
+        if (!Number.isSafeInteger(next)) return;
+        enableToggle();
         if (shouldRefresh(known, next)) {
           known = next;
           show(true);
@@ -88,11 +108,12 @@
           known = next;
         }
       } catch (ignored) { /* 네트워크가 잠깐 끊겨도 다음 주기에 다시 본다 */ }
+      finally { reading = false; }
     }
     poll();
     var timer = setInterval(poll, POLL_MS);
     doc.addEventListener('visibilitychange', poll);
-    return { show: show, hide: hide, poll: poll, stop: function () { stopped = true; clearInterval(timer); } };
+    return { show: show, hide: hide, poll: poll, stop: function () { stopped = true; clearInterval(timer); doc.removeEventListener('visibilitychange', poll); global.removeEventListener('codi-homepage-edited', edited); } };
   }
 
   global.CodiHomepagePreview = { shouldRefresh: shouldRefresh, mount: mount };

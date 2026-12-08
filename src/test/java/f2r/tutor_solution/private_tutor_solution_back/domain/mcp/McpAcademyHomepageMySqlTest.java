@@ -46,6 +46,9 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 @Transactional
 @TestPropertySource(properties = {
+    "spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3318/f2r_studio_test?connectionCollation=utf8mb4_unicode_ci}",
+    "spring.datasource.username=${SPRING_DATASOURCE_USERNAME:f2r_test}",
+    "spring.datasource.password=${SPRING_DATASOURCE_PASSWORD:isolated_test_password}",
     "app.jwt.secret=12345678901234567890123456789012",
     "app.jwt.expiration-seconds=86400",
     "app.jwt.cookie-name=ACCESS_TOKEN",
