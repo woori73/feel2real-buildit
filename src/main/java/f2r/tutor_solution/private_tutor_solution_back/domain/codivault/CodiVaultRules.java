@@ -14,6 +14,9 @@ final class CodiVaultRules {
   static final int MAX_FILES = 4;
   static final int MAX_FILE_BYTES = 256 * 1024;
   private static final Pattern RESIDENT_NUMBER = Pattern.compile("(?<!\\d)\\d{6}\\s*-?\\s*[1-8]\\d{6}(?!\\d)");
+  /** 숫자 13~19자리, 사이에 공백·하이픈 하나씩 허용. */
+  private static final Pattern CARD_LIKE = Pattern.compile("(?<!\\d)\\d(?:[\\s-]?\\d){12,18}(?!\\d)");
+  private static final Pattern GROUPED_CARD = Pattern.compile("\\d{4}([\\s-])\\d{4}\\1\\d{4}\\1\\d{1,7}");
   private static final Pattern CARD_EXPIRY = Pattern.compile("(0[1-9]|1[0-2])\\s*/\\s*(\\d{2})");
   private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
@@ -30,11 +33,34 @@ final class CodiVaultRules {
     }
   }
 
+  /**
+   * 메모 칸에 카드번호를 적지 못하게 한다(카드는 카드 칸에 암호화해 둔다).
+   * 4자리씩 끊은 꼴(1234-5678-9012-3456 등)이거나, 숫자 14~19자리(공백·하이픈 허용)가 Luhn 검사를 통과하면 거절.
+   * 13자리 이하는 주문번호·송장번호와 겹치기 쉬워 4자리 꼴일 때만 본다.
+   */
+  static void rejectCardNumber(String value) {
+    if (value == null) return;
+    var m = CARD_LIKE.matcher(value);
+    while (m.find()) {
+      String digits = m.group().replaceAll("[\\s-]", "");
+      if (GROUPED_CARD.matcher(m.group()).matches() || (digits.length() >= 14 && luhn(digits))) {
+        throw new IllegalArgumentException("카드번호는 메모에 저장하지 않습니다. 카드는 금고의 카드 칸에 넣어 주세요.");
+      }
+    }
+  }
+
   static String label(String raw) {
     String v = raw == null ? "" : raw.strip();
     if (v.isEmpty()) throw new IllegalArgumentException("이름(예: 홈택스)을 입력해 주세요.");
     if (v.length() > 40) throw new IllegalArgumentException("이름은 40자 이내로 입력해 주세요.");
     return v;
+  }
+
+  /** 워커 작업 id(선택). 비우면 null. */
+  static String jobId(String raw) {
+    String job = raw == null || raw.isBlank() ? null : raw.strip();
+    if (job != null && !job.matches("[A-Za-z0-9-]{1,36}")) throw new IllegalArgumentException("jobId 형식이 올바르지 않습니다.");
+    return job;
   }
 
   static String required(String raw, String what, int max) {

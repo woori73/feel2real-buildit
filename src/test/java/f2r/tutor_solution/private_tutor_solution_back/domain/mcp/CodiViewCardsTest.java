@@ -1,0 +1,111 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class CodiViewCardsTest {
+  final CodiViewCards cards = new CodiViewCards();
+  final JsonMapper json = JsonMapper.builder().build();
+
+  CodiViewCards.View result(String name, String payload) {
+    cards.accept(name, json.readTree(payload), json);
+    return cards.list().getLast();
+  }
+
+  @Test
+  void givenAttendanceEvents_whenConverted_thenShowRecordedEventsWithoutGuessingMissingStudents() {
+    var v =
+        result(
+            "f2r_attendance_check",
+            """
+{"date":"2026-12-08","studentId":46,"events":[{"eventType":"CHECK_IN"},{"eventType":"LATE"}]}
+""");
+    assertThat(v.type()).isEqualTo("ATTENDANCE_VIEW");
+    assertThat(v.rows()).extracting(CodiViewCards.Row::value).containsExactly(1L, 1L);
+  }
+
+  @Test
+  void givenTwoTuitionResults_whenSameToolRunsAgain_thenRetainOnlyLastReportedAmounts() {
+    var tool = "f2r_tuition_status";
+    result(tool, "{\"totalPaid\":5,\"totalBalance\":2,\"notFullyPaidCount\":1}");
+    var v = result(tool, "{\"totalPaid\":7,\"totalBalance\":0,\"notFullyPaidCount\":0}");
+    assertThat(cards.list()).hasSize(1);
+    assertThat(v.rows()).extracting(CodiViewCards.Row::value).containsExactly(7L, 0L, 0L);
+  }
+
+  @Test
+  void
+      givenGradingDraftAndStudentBook_whenConverted_thenOnlyQuestionNumbersAndKnownTopicsLeaveServer() {
+    var grade =
+        json.readTree(
+            """
+{"totalCount":4,"correctCount":2,"wrongItems":[{"no":"2","topic":"문법"},{"no":"4","topic":"가명나래"}],
+ "name":"가명나래","phone":"010-1234-1234","account":"123456789012","rrn":"000000-0000000",
+ "feedback":"<img src='https://outside.invalid'>"}
+""");
+    var app =
+        new McpCodiApps.Result(Map.of("secret", "redacted"), json.convertValue(grade, Map.class));
+    cards.accept("f2r_grading_save", app, json);
+    result(
+        "f2r_student_book",
+        "{\"gradings\":[" + grade + "],\"wrongTopics\":[{\"topic\":\"문법\",\"count\":1}]}");
+    assertThat(cards.list()).hasSize(2);
+    assertThat(json.writeValueAsString(cards.list()))
+        .contains("2, 4", "문법 오답")
+        .doesNotContain(
+            "가명나래", "010-", "123456789012", "000000-", "https://outside", "img", "secret");
+  }
+
+  @Test
+  void givenLedgerWithActualMonths_whenConverted_thenTotalsAndTrendUseDashboardBasis() {
+    var v =
+        result(
+            "f2r_ledger_summary",
+            """
+{"expense":99,"dashboard":{"income":8,"expense":9,"profit":-1,"monthly":[{"month":"2026-12","profit":-1}]}}
+""");
+    assertThat(v.rows()).extracting(CodiViewCards.Row::value).containsExactly(8L, 9L, -1L);
+    assertThat(v.series()).containsExactly(new CodiViewCards.Row("2026-12", -1L));
+  }
+
+  @Test
+  void givenOfficialNotices_whenConverted_thenSortByDeadlineAndDropUntrustedLinks() {
+    var v =
+        result(
+            "f2r_gov_support_list",
+            """
+{"items":[{"title":"나중 공고","applyEndDate":"2026-12-11","url":"https://outside.invalid/x"},
+{"title":"먼저 공고","applyEndDate":"2026-12-09","target":"소상공인",
+"url":"https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_00000000001"}]}
+""");
+    assertThat(v.rows()).extracting(CodiViewCards.Row::label).containsExactly("먼저 공고", "나중 공고");
+    assertThat(v.rows().getFirst().url()).startsWith("https://www.bizinfo.go.kr/");
+    assertThat(v.rows().getLast().url()).isNull();
+  }
+
+  @Test
+  void givenLectureOrPcQueue_whenConverted_thenDisplayOnlyKnownStages() {
+    assertThat(
+            result("f2r_lecture_status", "{\"status\":\"approved\",\"title\":\"가명나래\"}")
+                .rows()
+                .getFirst()
+                .detail())
+        .isEqualTo("제작 대기");
+    var v =
+        result(
+            "f2r_pc_task_list", "{\"open\":[{\"status\":\"running\"},{\"status\":\"running\"}]}");
+    assertThat(v.rows()).containsExactly(new CodiViewCards.Row("제작 중", 2L));
+  }
+
+  @Test
+  void givenMalformedReplacement_whenProjected_thenDropOnlyItsViewWithoutInterruptingResponse() {
+    result("f2r_lecture_status", "{\"status\":\"queued\"}");
+    result("f2r_tuition_status", "{\"totalPaid\":5,\"totalBalance\":2,\"notFullyPaidCount\":1}");
+    assertThatCode(() -> cards.accept("f2r_tuition_status", Map.of("totalPaid", "bad"), json))
+        .doesNotThrowAnyException();
+    assertThat(cards.list()).extracting(CodiViewCards.View::type).containsExactly("LECTURE_STATUS");
+  }
+}

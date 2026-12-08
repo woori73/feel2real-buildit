@@ -7,9 +7,6 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,12 +23,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 class CodiInviteAttributionFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(CodiInviteAttributionFilter.class);
-  private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
   // 웹 계층만 띄우는 테스트(@WebMvcTest)는 필터는 올리지만 서비스는 올리지 않는다. 그때는 아무것도 하지 않는다.
   private final ObjectProvider<CodiInviteService> invites;
+  private final ObjectProvider<CodiInviteCookie> cookies;
 
-  CodiInviteAttributionFilter(ObjectProvider<CodiInviteService> invites) {
+  CodiInviteAttributionFilter(ObjectProvider<CodiInviteService> invites, ObjectProvider<CodiInviteCookie> cookies) {
     this.invites = invites;
+    this.cookies = cookies;
   }
 
   @Override
@@ -44,13 +42,18 @@ class CodiInviteAttributionFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     CodiInviteService service = invites.getIfAvailable();
-    if (service != null && auth != null && auth.getPrincipal() instanceof AuthenticatedPrincipal p && p.userId() != null) {
-      String value = cookie(request);
-      int dot = value.lastIndexOf('.');
+    CodiInviteCookie signer = cookies.getIfAvailable();
+    if (service != null && signer != null && auth != null && auth.getPrincipal() instanceof AuthenticatedPrincipal p
+        && p.userId() != null) {
+      // 서명이 맞지 않는 쿠키(누른 시각·코드를 바꾼 것, 예전 서명 없는 형식)는 귀속하지 않고 지운다.
+      var clicked = signer.read(cookie(request));
       try {
-        LocalDateTime clickedAt = LocalDateTime.ofInstant(Instant.ofEpochSecond(Long.parseLong(value.substring(dot + 1))), KOREA);
-        CodiInviteService.Result result = service.attribute(p.userId(), value.substring(0, Math.max(dot, 0)), clickedAt);
-        log.info("codi invite attribution result={}", result); // 코드·계정 id·번호는 남기지 않는다
+        if (clicked.isEmpty()) {
+          log.info("codi invite attribution result=INVALID_COOKIE");
+        } else {
+          CodiInviteService.Result result = service.attribute(p.userId(), clicked.get().code(), clicked.get().at());
+          log.info("codi invite attribution result={}", result); // 코드·계정 id·번호는 남기지 않는다
+        }
       } catch (RuntimeException e) {
         log.warn("codi invite attribution skipped: {}", e.getClass().getSimpleName());
       }

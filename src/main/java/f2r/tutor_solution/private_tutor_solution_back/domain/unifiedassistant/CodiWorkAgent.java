@@ -9,6 +9,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.Dashboa
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardLedgerService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards.View;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -48,7 +49,10 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools) {
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools) {
+      this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,List.of());
+    }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
       this(conversationId,message,cards,monthlyConfirmed,model,usage,List.of());
     }
@@ -59,7 +63,8 @@ public class CodiWorkAgent {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
   }
-  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools) {
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views) {
+    RestoredTurn(String question,String reply,List<Card> cards,String model,List<CodiToolActivity.Step> tools) { this(question,reply,cards,model,tools,List.of()); }
     RestoredTurn(String question, String reply, List<Card> cards, String model) { this(question,reply,cards,model,List.of()); }
   }
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}

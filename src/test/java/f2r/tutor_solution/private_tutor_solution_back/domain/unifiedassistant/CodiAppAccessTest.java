@@ -124,4 +124,127 @@ class CodiAppAccessTest {
     assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
     assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
+
+  // ── 초대 가입 자동 열기 · 관리자 켜기/끄기 · 개인 비서 ──
+
+  private CodiAppAccess byInvite(java.util.function.LongPredicate invited, Set<Long> on, Set<Long> off) {
+    return new CodiAppAccess(academy, invited, on, off);
+  }
+
+  @Test void givenAcademyMadeThroughInviteLink_whenNoAdminList_thenCodiOpensWithoutConfigOrRestart() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(access.requireAcademy(tutor)).isEqualTo(77L);
+    assertThat(model.getAttribute("personal")).isEqualTo(false);
+  }
+
+  @Test void givenAcademySignedUpWithoutInvite_whenNotOnAdminList_thenCodiStaysClosed() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> false, Set.of(12L), Set.of());
+    // when / then
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(access.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> access.requireWorkspace(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+  }
+
+  @Test void givenNoInviteAndEmptyAdminList_whenOpening_thenClosedWithoutAcademyLookup() {
+    // given
+    var access = byInvite(userId -> false, Set.of(), Set.of());
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+    verifyNoInteractions(academy);
+  }
+
+  @Test void givenInvitedAcademy_whenAdminForcesOff_thenClosedAndNotDowngradedToPersonal() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> true, Set.of(77L), Set.of(77L));
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+  }
+
+  @Test void givenInvitedPersonWithoutAcademy_whenOpening_thenPersonalAssistantWithoutAcademyTools() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(model.getAttribute("personal")).isEqualTo(true);
+    assertThat(model.getAttribute("setupCount")).isNull();
+    assertThat(access.requireWorkspace(tutor)).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(access.enabledAcademy(tutor)).isNull();
+    assertThatThrownBy(() -> access.requireAcademy(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+  }
+
+  @Test void givenPersonWithoutAcademyOrInvite_whenOpening_thenOriginalStart() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+    var access = byInvite(userId -> false, Set.of(12L), Set.of());
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+  }
+
+  @Test void givenInviteeOfPersonalAssistant_whenOpening_thenOwnWorkspaceZeroNotInvitersAcademy() {
+    // given: 학원 77의 원장(초대한 사람, 54)이 아니라 학원이 없는 사람(55)이 초대로 가입했다.
+    var invitee = new AuthenticatedPrincipal(55L, "invitee", "TUTOR");
+    when(academy.codiOwnerAcademyId(invitee)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var access = byInvite(userId -> userId == 55L, Set.of(77L), Set.of());
+    // when
+    Long workspace = access.workspace(invitee);
+    // then: ② 업무 공간 0(개인 비서). 초대한 사람의 학원(77)은 열리지 않는다.
+    assertThat(workspace).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(access.enabledAcademy(invitee)).isNull();
+    assertThatThrownBy(() -> access.requireAcademy(invitee)).isInstanceOf(CodiAppAccess.NotReady.class);
+    assertThat(access.workspace(tutor)).isEqualTo(77L);
+  }
+
+  @Test void givenPersonalSwitchOff_whenPersonalAssistantOpens_thenNotReady403() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(), Set.of(), false, Set.of());
+    // when / then: ④ 전체 끄기 → 개인 비서 닫힘(403)
+    assertThat(off.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> off.requireWorkspace(tutor)).isInstanceOf(AccessDeniedException.class)
+        .hasMessage(CodiAppAccess.PREPARING);
+    assertThat(pageController(off).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+  }
+
+  @Test void givenPersonalSwitchOff_whenInvitedAcademyOwnerOpens_thenAcademyStillOpen() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(), Set.of(), false, Set.of());
+    // when / then: 개인 비서 끄기는 학원 업무 공간에 영향을 주지 않는다.
+    assertThat(off.requireAcademy(tutor)).isEqualTo(77L);
+  }
+
+  @Test void givenUserOnDisabledList_whenOpeningPersonalOrAcademy_thenClosedWithoutAcademyLookup() {
+    // given
+    var off = new CodiAppAccess(academy, userId -> true, Set.of(77L), Set.of(), true, Set.of(54L));
+    // when / then: ④ 계정별 끄기 → 403, 학원 조회도 하지 않는다
+    assertThat(off.workspace(tutor)).isNull();
+    assertThatThrownBy(() -> off.requireWorkspace(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
+    verifyNoInteractions(academy);
+  }
+
+  @Test void givenInvitedStudentOrParent_whenOpening_thenNotOpenedInThisStage() {
+    // given
+    var access = byInvite(userId -> true, Set.of(), Set.of());
+    // when / then
+    for (String role : List.of("STUDENT", "PARENT")) {
+      assertThat(access.workspace(new AuthenticatedPrincipal(54L, "member", role))).isNull();
+    }
+    verifyNoInteractions(academy);
+  }
 }

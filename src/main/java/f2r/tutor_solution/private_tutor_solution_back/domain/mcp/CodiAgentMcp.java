@@ -52,6 +52,8 @@ public class CodiAgentMcp {
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
     private String noticeTable;
+    private final CodiViewCards views = new CodiViewCards();
+    public synchronized List<CodiViewCards.View> views() { return views.list(); }
 
     public synchronized String noticeTable() { return noticeTable; }
 
@@ -152,6 +154,12 @@ public class CodiAgentMcp {
   }
 
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
+    return callForModel(turn, name, args).value();
+  }
+
+  record ToolReply(Object value, boolean hasView) {}
+
+  ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
     if (CodiMemories.TOOL.equals(name)) {
       synchronized (turn) {
@@ -159,14 +167,14 @@ public class CodiAgentMcp {
           throw McpOAuth.error(403, "tool_not_granted");
         var draft=memories.prepare(i.principal(),args);
         propose(turn,name,draft,draft.path("subject").asText()+" · "+draft.path("note").asText());
-        return Map.of("status","AWAITING_OWNER_BUTTON");
+        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
     }
     if (CodiScheduledAbsences.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || !canSchedule(i, turn.academy)) throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, CodiScheduledAbsences.preview(args));
-        return Map.of("status", "AWAITING_OWNER_BUTTON");
+        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
     }
     if (demoTool(name)) {
@@ -174,7 +182,7 @@ public class CodiAgentMcp {
         if (live.get(turn.bearer) != turn || !demo.allowed(name, turn.academy, i))
           throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, demo.preview(name, args));
-        return Map.of("status", "AWAITING_OWNER_BUTTON");
+        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
     }
     var def = definition(i, name);
@@ -192,12 +200,14 @@ public class CodiAgentMcp {
         } else if ("f2r_lecture_request".equals(name)) {
           propose(turn, name, args, "인강 제작 요청 · " + args.path("concept").asText());
         } else propose(turn, name, args, name + " · " + gateway.redact(args));
-        return Map.of("status", "AWAITING_OWNER_BUTTON");
+        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
       long gradingId = args.path("gradingId").asLong(0);
       if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
         throw McpOAuth.error(409, "wait_for_grading_images");
+      turn.views.begin(name);
       Object result = gateway.execute(i, name, args);
+      boolean hasView = turn.views.accept(name, result, json);
       if ("f2r_gov_support_list".equals(name) && result instanceof Map<?, ?> notices)
         turn.noticeTable = CodiPublicNoticeTable.render(json.valueToTree(notices));
       if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {
@@ -206,7 +216,7 @@ public class CodiAgentMcp {
         var metadata = new LinkedHashMap<String,Object>(bundle);
         metadata.put("instruction", delivered ? "이미 받은 사진으로 현재 요청을 마치세요."
             : "사진은 이 요청의 다음 모델 입력에 직접 첨부됩니다. 다시 조회하거나 사용자에게 업로드를 요청하지 마세요.");
-        return metadata;
+        return new ToolReply(metadata, false);
       }
       Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
       if (draft
@@ -219,7 +229,7 @@ public class CodiAgentMcp {
             json.valueToTree(Map.of("jobId", job, "planHash", hash)),
             draftSummary(plan.get("summary")));
       }
-      return result;
+      return new ToolReply(result, hasView);
     }
   }
 

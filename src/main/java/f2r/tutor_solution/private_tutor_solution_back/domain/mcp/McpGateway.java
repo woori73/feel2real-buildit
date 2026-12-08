@@ -616,8 +616,8 @@ public class McpGateway {
             + " duplicateName=true면 사용자에게 학년·반을 보여 주고 고르게 하세요. coord:draft 동의·관리자 또는 학원 원장(자기 학원만).",
         Map.of("query", string(), "businessId", id), List.of("query")));
     out.add(tool("f2r_attendance_check",
-        "학생 한 명의 그날 출결 기록(유효한 것만)을 봅니다. date는 YYYY-MM-DD, 없으면 오늘(한국 시간).",
-        Map.of("studentId", id, "date", string(), "businessId", id), List.of("studentId")));
+        "그날 전체 출결은 date(YYYY-MM-DD, 기본 한국의 오늘)만 주어 한 번에 조회하세요. 반이 없으면 학생별, 있으면 반별이며 개별 수업도 포함합니다. classId는 한 반만, studentId는 기존 학생별 기록입니다. 미기록은 결석이 아닙니다.",
+        Map.of("studentId", id, "classId", id, "date", string(), "businessId", id), List.of()));
     out.add(writeTool("f2r_attendance_mark",
         "출결 기록 초안을 만듭니다. 시각(occurredAt)을 말하지 않았으면 비워 두세요 — 지금 시각(한국 시간)으로 만듭니다. 시각을 되묻지 말고 바로 초안을 만드세요. 아직 기록하지 않습니다 — 돌려받은 summary를 사용자에게 보여 주고 '기록할까요?'라고"
             + " 물은 뒤, 동의하면 f2r_confirm으로 기록하세요."
@@ -1202,8 +1202,15 @@ public class McpGateway {
       try {
         return switch (name) {
           case "f2r_student_search" -> coord.searchStudents(identity.principal(), bid, text(args, "query"));
-          case "f2r_attendance_check" -> coord.checkAttendance(identity.principal(), bid,
-              args.get("studentId").asLong(), args.hasNonNull("date") ? text(args, "date") : null);
+          case "f2r_attendance_check" -> {
+            String day = args.path("date").asString(null);
+            if (args.hasNonNull("studentId")) {
+              if (args.hasNonNull("classId")) throw new IllegalArgumentException("학생 또는 반 하나만 선택해 주세요.");
+              yield coord.checkAttendance(identity.principal(), bid, args.get("studentId").asLong(), day);
+            }
+            yield coord.dailyAttendance(identity.principal(), bid,
+                args.hasNonNull("classId") ? args.get("classId").asLong() : null, day);
+          }
           case "f2r_attendance_mark" -> coord.requestAttendance(identity.principal(), "MCP", identity.grantId(),
               new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.AttendanceRequest(
                   text(args, "requestId"), bid, args.get("studentId").asLong(),

@@ -220,6 +220,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 
 - 세지 않음: 자기 초대(같은 계정·초대한 원장과 같은 휴대폰), 이미 귀속된 계정, 같은 휴대폰의 다른 계정이 이미 귀속(같은 사람 중복 가입, 비교는 `users.phone`으로만 하고 이 표에 번호를 복사하지 않는다), 링크를 누르기 전부터 있던 계정.
 - 보상: 정책 미정(원장 결정 대기). `CodiInviteService.grantReward`는 아무것도 하지 않는다. 남은 초대 수 제한 없음.
+- **코디 자동 열기(2026-12-08)**: 이 표에 `invitee_user_id`로 있는 계정은 코디가 설정 추가·재시작 없이 열린다(원장 학원이 있으면 그 학원, 없으면 업무 공간 0 = 개인 비서). 초대 없이 가입한 학원은 관리자 켬(`buildit.codi-app.academy-ids`)에 넣어야 열린다. 관리자 끔(`buildit.codi-app.disabled-academy-ids`)이 둘보다 우선한다. 개인 비서는 `personal-enabled=false`(전체)·`disabled-user-ids`(계정별)로 끈다. 초대받은 사람은 초대한 사람의 학원에 들어가지 않는다(개인 비서의 초대도 같음). 귀속은 서버가 서명한 쿠키(HMAC)로만 한다. 학생·학부모 계정은 열지 않는다. 스키마 변경 없음.
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -2263,7 +2264,7 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `parent_notice_drafts.body`는 VARCHAR(1000)이다. 별도 `parent_notice_links`는 명시적 공유마다 무작위 토큰의 SHA-256, 초안 FK, 공유 당시 학원명, UTC 만료시각을 저장한다. 초안 저장은 링크를 만들지 않는다. 링크 폐기는 해당 초안의 링크만 삭제하며 원본 공지는 보존한다.
 
 ### 코디 대화 이력 (V1180)
-codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. V1183의 tool_steps에는 호출 순번·표시용 도구명·처리 상태·결과 건수 또는 정해진 안내만 담는다. 기존 행은 NULL이다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.
+codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. `academy_id=0`은 업무 공간 없는 개인 비서(초대 가입했지만 원장 학원이 없는 계정)의 대화방이다(학원 id는 1부터, FK 없음). 이 방에는 grant_id가 없어 학원 도구가 붙지 않는다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. V1194의 nullable JSON 컬럼 `view_cards`에는 실제 도구 결과에서 추린 보기 카드(가린 학생 이름·출결 상태·시각·집계 등)를 저장한다. 조회 때 NULL은 빈 카드 목록으로 복원한다. V1183의 tool_steps에는 호출 순번·표시용 도구명·처리 상태·결과 건수 또는 정해진 안내만 담는다. 기존 행은 NULL이다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.
 
 ### 코디 결석 알림 예약 (V1181)
 
@@ -2271,6 +2272,7 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 
 ### 코디 사람별 기억 (V1182)
 
+- 기억 표의 `academy_id`도 업무 공간 id다. 개인 비서는 `0`으로 저장한다(사용자별로 owner_id가 달라 섞이지 않음).
 - `codi_person_memories`는 원장·학원·항목별 카드다. 대상 이름은 표시용이며 카드 UUID로 수정·삭제한다. 내용은 매번 새 nonce로 암호화하고 학원·원장·카드·항목을 AES-GCM 추가 인증 데이터에 바인딩한다. 카드 삭제는 물리 삭제한다.
 - `codi_memory_choices`는 원장·학원·항목별 변경 이력이다. 최신 행을 적용한다. 켤 때 동의한 문구 버전과 시각을 남긴다. 이력이 없으면 습관·일정과 학생 특징·학습 기록만 켜진다. 끈 뒤 남겨 둔 카드는 다음 요청의 모델 문맥에서 제외한다.
 
@@ -2283,3 +2285,35 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 - `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
 - `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
 - 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.
+
+#### 내 정보·로그인 유지 (V1191)
+
+원장 원칙 「정보를 저장해 두어야 편하고, 편해야 매일 쓴다」 — 한 번 알려 준 것은 다시 묻지 않는다. 저장 방식은 위 금고와 같다(AES-256-GCM, 학원 격리, 화면엔 가린 힌트, 평문은 학원 PC 워커만).
+
+- `codi_vault_items` 추가 칸: `field`(PROFILE 칸 이름), `site`(SESSION 사이트 호스트), `expires_at`(SESSION 만료 시각), `updated_at`(덮어쓴 시각). `kind`에 `PROFILE`(내 정보)·`SESSION`(로그인 유지) 추가. 켜기/끄기 3종(`codi_vault_settings`)과 무관하게 저장된다.
+  - PROFILE: 칸마다 한 행(OWNER_NAME·OWNER_PHONE·EMAIL·ACADEMY_NAME·ACADEMY_ADDRESS·ACADEMY_PHONE·BUSINESS_NUMBER·BUSINESS_TYPE·TAX_EMAIL·ORDER_MEMO), SHIPPING_ADDRESS만 최대 5행. 암호문 안 `{field, value}`. 수정은 **같은 행 덮어쓰기**(같은 id·AAD로 다시 봉인, 이벤트 UPDATE). 값은 다시 보여 주지 않는다.
+  - SESSION: 사이트마다 한 행. 암호문 안 Playwright storageState(cookies·origins). `expires_at` = min(가장 늦은 쿠키 만료, 저장 시각+90일). `created_by`=0(학원 PC가 저장). 만료 행은 매시간 정리(이벤트 EXPIRE)하고, 꺼낼 때 만료면 바로 지운다.
+- `codi_vault_sites`: 학원·사이트당 한 행(값 없음). `keep_login`(기본 TRUE, 끄면 저장된 SESSION 즉시 삭제·이후 저장 안 함), `offer_state`: NULL → PENDING(첫 저장) → SHOWN(앱에 한 번 보여 줌) → YES/NO. NO면 SESSION 삭제 + `keep_login`=FALSE.
+- 이벤트 추가: UPDATE·SESSION_SAVE·SESSION_OFF·EXPIRE·KEEP_ON·KEEP_OFF·OFFER_YES·OFFER_NO. 「내 정보」 읽기는 `kind=PROFILE`, `label="내 정보 n칸"`인 USE 한 줄.
+- 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
+- 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.
+
+#### 승인 한 번 · 로그인 뒤 한 번 묻기 · 목적 제한 (V1192)
+
+근거: [codi/CODI_LOGIN_HANDOFF_r1.md](codi/CODI_LOGIN_HANDOFF_r1.md) §0-1·§2·§3-2·§4. 매번 입력은 불편하니 저장해 두고, 홈택스·카드사·인증서는 원장 승인 한 번 뒤에만 학원 PC가 쓴다.
+
+- `codi_vault_items.site_code`: 비밀번호·인증서가 쓰일 사이트 묶음 `HOMETAX`·`CARDSALES`(여신금융협회 카드매출)·`CARD_발급사`(예: `CARD_SHINHAN`)·`ETC`(NULL=ETC). 값 아님. SESSION은 호스트로 묶음을 정한다(hometax.go.kr→HOMETAX, cardsales.or.kr→CARDSALES, shinhancard.com→CARD_SHINHAN 등, 모르는 호스트 ETC).
+- 목적(purpose) 허용 목록: HOMETAX는 `HOMETAX_VIEW`·`HOMETAX_FILL`만, CARDSALES·CARD_*는 `CARD_SALES_VIEW`·`CARD_STATEMENT_DOWNLOAD`만(결제·이체·한도·해지 400), ETC는 자유 형식(대문자_밑줄). 값 꺼내기(`secrets`)·로그인 유지 열기(`sessions/open`)·승인 요청에 같이 적용.
+- `codi_vault_approvals`: `id`(UUID), `academy_id`, `item_id`(NULL이면 site 단위), `site`(묶음 코드), `purpose`, `job_id`, `status` PENDING → APPROVED/DENIED/EXPIRED, `auto_approved`, `question`(예: 「홈택스에 공동인증서로 들어갈까요?」), `requested_by`(`DEVICE:{PC 이름}`), `created_at`, `expires_at`(요청+15분), `decided_at`, `decided_by`(`USER:{id}`·`AUTO`·`SYSTEM`). 값 없음. 삭제하지 않는다(전체 삭제 뒤에도 남는 기록).
+  - 인증서 전부, 그리고 site가 ETC가 아닌 항목은 `secrets` 호출에 유효한 승인 id가 있어야 값이 나간다(없으면 409). 유효 = APPROVED + 같은 site·purpose + (항목을 정했으면 같은 항목) + **오늘(KST)** 승인.
+  - (12-08 원장 결정) 로그인 유지 열기(`sessions/open`)도 홈택스·여신협회 카드매출·카드사 호스트면 같은 승인 id가 필요하다. 유효 = 같은 학원·APPROVED·같은 site·같은 purpose·오늘(KST) 승인(항목은 보지 않음). 없으면 409. 스키마 변경 없음.
+  - (#1547 리뷰 후속) 승인 확인은 세션 조회보다 먼저 한다. 만료 세션 삭제·EXPIRE 기록은 404를 던져도 롤백하지 않는다. `codi_vault_sites.label`(60자)은 저장 때 자른다. 같은 (학원, 사이트) 첫 저장 경합은 새 트랜잭션에서 재조회로 처리한다. ORDER_MEMO는 카드번호 꼴을 거절한다. 스키마 변경 없음.
+  - 같은 날 같은 site에 원장이 직접 승인한 기록이 있으면 새 요청은 바로 APPROVED·`auto_approved=TRUE`(「자동 승인(오늘 승인됨)」). 다음 날은 다시 묻는다.
+  - PENDING이 15분 지나면 EXPIRED(매분 정리, 조회 때도 바로 바꿈). 워커는 「승인을 기다려요」로 멈춘다.
+  - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.
+- `codi_vault_sites.last_job_id`(로그인 상태를 저장한 작업, 작업 끝에 비움)·`drop_job_id`: 「다음부터 코디가 로그인할까요?」에 **아니요**면 `keep_login`=FALSE로 바꾸고, 저장한 작업이 아직 돌면 그 작업이 끝날 때(`jobs/{id}/finish`) SESSION을 지운다(그 작업 안에서는 계속 쓸 수 있음). 작업이 이미 끝났거나 jobId 없이 저장했으면 바로 지운다. 끝 신호가 12시간 안 오면 매시간 정리에서 지운다. 원장이 로그인 유지를 다시 켜면 `drop_job_id`를 비운다.
+- 이벤트 추가: APPROVE_ASK·APPROVE·APPROVE_AUTO·DENY·APPROVE_EXPIRE·JOB_DROP. 화면 요약 「저장된 것 N개 · 오늘 코디가 M번 썼어요」의 M = 오늘(KST) USE 기록 수.
+
+### 코디 둘러보기 시작 기록
+
+`V1193__codi_task_starts.sql`의 `codi_task_starts`는 서버 카탈로그 카드 ID와 원장 사용자 ID를 한 쌍으로 보관한다. 같은 계정의 반복 클릭은 한 건이며 사용자 삭제 시 함께 삭제한다. 질문·기억·학생 정보는 보관하지 않는다. 표시용 집계는 완료된 `codi_agent_turns.tool_steps`와 시작 기록의 서로 다른 원장 수이고 10명부터 공개한다. V1193는 머지 시 번호를 재확인한다.

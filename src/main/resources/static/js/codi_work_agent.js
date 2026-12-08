@@ -147,8 +147,8 @@
   function clear() {
     if (pending) pending.abort();
     agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
-    $('codiAcademyName').textContent = '';
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
+    if($('codiWorkspace')) { $('codiWorkspace').hidden=true; $('codiWorkspaceName').textContent=''; }
     pose('idle');
     resetPhotos(); input.value = ''; resetLog(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
@@ -259,6 +259,10 @@
         label.textContent += ' · 입력 ' + input + ' · 출력 ' + output + ' · 캐시 읽기 ' + cacheRead + ' · 캐시 쓰기 ' + cacheWrite + ' 토큰';
       }
       row.append(label);
+    }
+    for (const view of answer.views || []) {
+      const box = window.CodiViewCards.render(view,input);
+      if (box) row.append(box);
     }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
@@ -431,6 +435,15 @@
       const actions = document.createElement('div');
       actions.className = 'codi-answer-actions';
       row.append(actions);
+      window.CodiCatalog?.recommend(row, group => {
+        // A late recommendation can increase the greeting height while the owner is reading a reply.
+        const turn = currentTurn;
+        const top = turn?.getBoundingClientRect().top;
+        const keepPosition = turn && top <= log.getBoundingClientRect().top + 2 &&
+          (row.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
+        row.append(group);
+        if (keepPosition) log.scrollTop += turn.getBoundingClientRect().top - top;
+      });
       for (const suggestion of greeting.suggestions) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -461,10 +474,15 @@
       if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
       const session = await response.json();
       if (epoch !== sessionEpoch) return;
-      $('codiAcademyName').textContent = session.academyName;
       agentEngine=Boolean(session.agentEngine);
+      // 학원 이름은 위쪽 제목에 두지 않고 메뉴 맨 위 「내 업무 공간」에만. 개인 비서(업무 공간 없음)는 학원 도구를 숨긴다.
+      const workspace=$('codiWorkspace');
+      if(workspace) { workspace.hidden=!session.academyName; $('codiWorkspaceName').textContent=session.academyName || ''; }
+      for (const el of document.querySelectorAll('[data-academy-only]')) if (session.personal) el.hidden = true;
+      for (const el of document.querySelectorAll('[data-personal-only]')) if (session.personal) el.hidden = false;
+      if (session.personal) input.placeholder = '예: 영어 이메일 정중하게 고쳐줘';
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
-      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected || Boolean(session.personal);
       if(memory) {
         const key='codi-history-tip:'+principal;
         let seen=false;
@@ -475,7 +493,7 @@
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
           if (turn.question) bubble(true, turn.question);
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true);
         }
       }
       if (conversationId) pose('result');
@@ -528,7 +546,7 @@
     if (!open && drawer?.open) drawer.close();
   }
   $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
-  $('codiConsent').addEventListener('click', async event => {
+  $('codiConsent')?.addEventListener('click', async event => {
     const owner = principal, button = event.currentTarget;
     button.disabled = true;
     try {
@@ -542,7 +560,7 @@
     } finally { button.disabled=false; }
   });
   log.addEventListener('click',event => {
-    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect') return;
+    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect' || !$('codiAgentConnect')) return;
     event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
   });
   window.addEventListener('codi-session', event => {
