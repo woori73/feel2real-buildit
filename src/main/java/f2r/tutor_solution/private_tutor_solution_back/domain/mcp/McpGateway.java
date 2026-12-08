@@ -1182,7 +1182,10 @@ public class McpGateway {
     if (LgThinQ.TOOLS.contains(name)) {
       if (!deviceConsent(identity)) throw McpOAuth.error(403,"device_control_consent_required");
       rate.check("lg:" + identity.grantId(), 30);
-      return lg.call(identity.principal(),name,args);
+      var result = lg.call(identity.principal(),name,args);
+      if (result instanceof Map<?,?> reply && "/codi#lg-thinq".equals(reply.get("connectPath")))
+        return Map.of("message",reply.get("message"),"connectUrl",oauth.base()+"/codi#lg-thinq");
+      return result;
     }
     if (McpInbox.tool(name)) return inbox.getObject().call(name,identity,args);
     if (TESTPREP_OVERVIEW.equals(name)) {

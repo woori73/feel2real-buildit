@@ -56,12 +56,14 @@ class CodiAgentConsent {
     long academy = access.requireAcademy(p);
     if (!consent.accepted()) throw McpOAuth.error(400, "consent_required");
     var allowed = oauth.scopes(p);
-    var scopes = new java.util.ArrayList<>(McpOAuthController.codiScopes(allowed));
+    var scopes = new java.util.LinkedHashSet<String>();
     if (consent.deviceControl()) {
       if (!allowed.contains(McpOAuth.DEVICE_CONTROL)) throw McpOAuth.error(403,"device_control_unavailable");
       scopes.add(McpOAuth.DEVICE_CONTROL);
+    } else {
+      scopes.addAll(McpOAuthController.codiScopes(allowed));
+      if (!scopes.contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403, "coord_scope_unavailable");
     }
-    if (!scopes.contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403, "coord_scope_unavailable");
     // Serialize double taps and concurrent tabs on this owner's room. Expired grants can be renewed.
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?) "
             + "ON DUPLICATE KEY UPDATE id=id", java.util.UUID.randomUUID().toString(), p.userId(), academy);
@@ -72,6 +74,8 @@ class CodiAgentConsent {
         var identity = oauth.refreshTicketIdentity(existing);
         if (!p.userId().equals(identity.principal().userId())) throw McpOAuth.error(403, "invalid_owner");
         if (identity.scopes().containsAll(scopes)) return Map.of("connected", true);
+        // Extend only this active room grant. A device-only consent never grants unrelated permissions.
+        identity.scopes().stream().filter(allowed::contains).forEach(scopes::add);
       } catch (org.springframework.web.server.ResponseStatusException failure) {
         if (failure.getStatusCode().value() != 401) throw failure;
       }

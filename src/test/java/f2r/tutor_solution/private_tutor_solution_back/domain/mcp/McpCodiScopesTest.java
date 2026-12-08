@@ -56,6 +56,25 @@ class McpCodiScopesTest {
   }
 
   @Test
+  void givenNoPriorGrant_whenOwnerSelectsDeviceControl_thenOnlyDeviceScopeIsIssued() {
+    var access=mock(CodiAppAccess.class);
+    var oauth=mock(McpOAuth.class);
+    var controller=new CodiAgentConsent(access,oauth,mock(org.springframework.jdbc.core.JdbcTemplate.class));
+    var owner=new AuthenticatedPrincipal(7L,"pilot","TUTOR");
+    when(access.requireAcademy(owner)).thenReturn(11L);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(oauth.resource()).thenReturn("https://example.invalid/mcp");
+    when(oauth.scopes(owner)).thenReturn(List.of("coord:draft","academy:manage",McpOAuth.DEVICE_CONTROL));
+    when(oauth.pending(eq(owner),anyMap())).thenReturn("nonce");
+    var onlyDevice=Set.of(McpOAuth.DEVICE_CONTROL);
+    when(oauth.authorize(owner,"nonce",onlyDevice,true)).thenReturn("https://example.invalid/codi/agent/authorized?code=demo");
+    when(oauth.token(anyMap())).thenReturn(Map.of("access_token","synthetic"));
+    when(oauth.authenticate("Bearer synthetic")).thenReturn(new McpOAuth.Identity("demo",owner,onlyDevice));
+    assertThat(controller.consent(owner,new CodiAgentConsent.Consent(true,true),oauth.base())).containsEntry("connected",true);
+    verify(oauth).authorize(owner,"nonce",onlyDevice,true);
+  }
+
+  @Test
   void givenCrossOriginOrDeclinedConsent_whenPosted_thenNoGrantIsIssued() {
     var access=mock(CodiAppAccess.class);
     var oauth=mock(McpOAuth.class);
