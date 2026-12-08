@@ -32,16 +32,23 @@
       while (running && turn === generation) {
         state('listening');
         let heard = '';
-        try { heard = speakableText(await listen()); } catch (error) { heard = ''; }
+        try { heard = speakableText(await listen()); } catch (_) {
+          if (running && turn === generation) message('음성 연결이 끊겼어요. 입력 내용을 확인해 주세요.');
+          break;
+        }
         if (!running || turn !== generation) return;
         if (!heard) {
           if (++misses >= maxMisses) { message('말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'); break; }
           continue;
         }
+        if (heard.split(/\s+/).length <= 2) {
+          message('짧게 들렸어요. 입력 내용을 확인해 주세요.');
+          break;
+        }
         misses = 0;
         state('thinking');
         let answer = '';
-        try { answer = speakableText(await send(heard)); } catch (error) { answer = ''; }
+        try { answer = speakableText(await send(heard, () => running && turn === generation)); } catch (error) { answer = ''; }
         if (!running || turn !== generation) return;
         if (!answer) { message('코디 답을 받지 못해 음성 대화를 멈췄습니다.'); break; }
         state('speaking');
@@ -152,15 +159,16 @@
   }
   let turnInput;
   function listen() {
-    return new Promise(resolve => {
+    return new Promise((resolve,reject) => {
       const plugin = androidPlugin() || window.codiSpeech.browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
       let finalText='';
       const owner=principal;
       turnInput=window.codiSpeech.createVoiceInput({plugin, current:()=>principal===owner && loop.isRunning(),
         maxLength:Infinity, readDraft:()=>({value:input.value,start:input.value.length,end:input.value.length}),
         writeDraft:text=>{ input.value=text; input.dispatchEvent(new Event('input',{bubbles:true})); },
-        onFinalized:text=>{ finalText=text; }, message:()=>{},
-        state:value=>{ if(value==='idle') { turnInput=null; resolve(finalText); } }
+        onFinalized:text=>{ finalText=text; }, onFailure:()=>reject(new Error('recognition failed')),
+        interim:text=>{ if (voiceStatus) voiceStatus.textContent=text; }, message:()=>{},
+        state:value=>{ if(value==='idle') { turnInput=null; if (!finalText && input.value.trim()) reject(new Error('incomplete dictation')); else resolve(finalText); } }
       });
       void turnInput.start();
     });
@@ -176,10 +184,10 @@
   const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
-    send: async text => {
+    send: async (text, sameTurn) => {
       const owner=principal;
-      await new Promise(resolve=>setTimeout(resolve,350));
-      if (!loop.isRunning() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      if (!sameTurn() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
       const answer = nextAnswer();
       form.requestSubmit();
       return answer;

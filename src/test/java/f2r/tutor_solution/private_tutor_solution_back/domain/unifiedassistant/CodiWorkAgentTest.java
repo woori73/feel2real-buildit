@@ -656,6 +656,32 @@ class CodiWorkAgentTest {
     // when / then
     assertThatThrownBy(() -> agent.send(owner,new CodiWorkAgent.Request(request.requestId(),null,"다른내용",null))).hasMessageContaining("409");
   }
+  @Test void givenModelRequestsMultipleSearches_whenSixRoundsThenPromise_thenReturnAllIdsAndRetryPromiseOnce() {
+    when(attendance.search(any(),any())).thenReturn(Map.of("businessId",8L,"matches",List.of(student(46,"가○",2))));
+    var rounds = new java.util.concurrent.atomic.AtomicInteger();
+    when(model.workReply(anyList(),anyInt(),any())).thenAnswer(invocation -> {
+      int round = rounds.getAndIncrement();
+      List<CodiAgentModel.Turn> messages = invocation.getArgument(0);
+      if (round > 0 && round <= 6) {
+        assertThat(messages.getLast().parts()).extracting(CodiAgentModel.Part::id)
+            .containsExactly("first-"+(round-1),"second-"+(round-1));
+      }
+      if (round < 6) return List.of(
+          CodiAgentModel.Part.call("first-"+round,"f2r_student_search",Map.of("query","가명하나")),
+          CodiAgentModel.Part.call("second-"+round,"f2r_student_search",Map.of("query","가명둘")));
+      if (round == 6) return List.of(CodiAgentModel.Part.text("지금 시각 기준으로 직접 조회해서 다시 확인하겠습니다."));
+      assertThat(messages.getLast().parts().getFirst().text()).isEqualTo("지금 바로 확인해서 결과로 답하세요");
+      return List.of(CodiAgentModel.Part.text("검색 결과를 확인했어요."));
+    });
+    assertThat(agent.send(owner,message(null,"학생 현황 알려줘")).message()).isEqualTo("검색 결과를 확인했어요.");
+    assertThat(rounds.get()).isEqualTo(8);
+  }
+
+  @Test void givenRepeatedPromise_whenAnswering_thenAskForTheActualResultOnlyOnce() {
+    when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(CodiAgentModel.Part.text("잠시만요.")));
+    agent.send(owner,message(null,"오늘 할 일을 조회해 줘"));
+    verify(model,times(2)).workReply(anyList(),anyInt(),any());
+  }
   @Test void givenParallelModelCallsIncludingConfirm_whenTurn_thenRejectBeforeAnyTool() {
     // given
     when(model.workReply(anyList(),anyInt(),any())).thenReturn(List.of(

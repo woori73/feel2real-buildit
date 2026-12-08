@@ -66,7 +66,7 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   // given
   const messages = [];
   const loop = createTalkLoop({
-    listen: async () => '안녕', send: async () => '', speak: async () => {},
+    listen: async () => '오늘 수업 확인해줘', send: async () => '', speak: async () => {},
     state: () => {}, message: m => messages.push(m)
   });
   // when
@@ -74,4 +74,13 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   // then
   assert.equal(loop.isRunning(), false);
   assert.match(messages[0], /답을 받지 못해/);
+});
+
+test('given 전화 대화 when 한두 어절만 확정되면 then 글은 직접 확인하고 자동 전송하지 않는다',async()=>{
+  for(const fragment of ['오늘','오늘 수업']){
+    let sends=0;const messages=[];
+    const loop=createTalkLoop({listen:async()=>fragment,send:async()=>{sends++;},speak:async()=>{},state:()=>{},message:s=>messages.push(s)});
+    loop.start();await tick();
+    assert.equal(sends,0);assert.equal(loop.isRunning(),false);assert.match(messages[0],/입력 내용/);
+  }
 });
