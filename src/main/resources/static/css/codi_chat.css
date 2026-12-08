@@ -216,3 +216,33 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiWorkRun.long img { width: 48px; height: 48px; border-radius: 50%; background: var(--mint); }
 #codiWorkRun.long span { color: var(--leaf); font-weight: 600; }
 #codiWorkRun.long #codiWorkProgress { margin-top: 8px; height: 6px; }
+/* 위쪽 한 줄: 왼쪽 둥근 메뉴 버튼 · 로고 · 학원명 · 오른쪽 둥근 초대 버튼. 메뉴 링크는 왼쪽 서랍 안에 둔다. */
+.codi-bar, #codiChat .codi-bar { flex-wrap: nowrap; gap: 8px; padding-block: 2px 8px; }
+.codi-bar h1 img { display: block; width: 30px; height: 30px; }
+.codi-round { flex: none; display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 14px; border: 0; border-radius: 22px;
+  background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(60, 40, 20, .08), 0 3px 10px rgba(60, 40, 20, .08); }
+.codi-round svg { width: 22px; height: 22px; }
+#codiMenuButton.codi-round, #codiMenuClose { width: 44px; padding: 0; background: #fff; font-size: inherit; }
+/* 서랍 안에서는 위쪽 펼침 메뉴(#codiMenu) 모양을 쓰지 않는다. */
+#codiDrawer #codiMenu { position: static; inset: auto; z-index: auto; width: auto; max-width: none; max-height: none; overflow: visible;
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#codiDrawer nav label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; }
+#codiDrawer nav label[hidden] { display: none; }
+.codi-invite { margin-left: auto; font-weight: 700; }
+#codiInviteStatus { flex-basis: 100%; margin: 0; font-size: .875rem; color: var(--muted); }
+#codiInviteStatus:empty { display: none; }
+.codi-bar:has(#codiInviteStatus:not(:empty)) { flex-wrap: wrap; }
+#codiDrawer { position: fixed; inset: 0 auto 0 0; width: min(82vw, 320px); height: 100dvh; max-width: none; max-height: none; margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) 16px 16px max(16px, env(safe-area-inset-left)); border: 0; border-radius: 0 24px 24px 0;
+  background: var(--paper); color: var(--ink); box-shadow: 8px 0 30px rgba(40, 30, 20, .18); }
+#codiDrawer[open] { display: flex; flex-direction: column; gap: 12px; animation: codi-drawer-in .22s ease-out; }
+#codiDrawer::backdrop { background: rgba(30, 24, 18, .38); }
+@keyframes codi-drawer-in { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { #codiDrawer[open] { animation: none; } }
+.codi-drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.codi-drawer-head strong { font-size: 1.5rem; }
+#codiDrawer nav { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: 1.0625rem; }
+#codiDrawer nav a, #codiDrawer nav button { display: flex; align-items: center; min-height: 52px; padding: 0 14px; border: 0; border-radius: 16px;
+  background: transparent; color: var(--ink); text-decoration: none; text-align: left; font: inherit; white-space: normal; }
+#codiDrawer nav :is(a, button):hover, #codiDrawer nav :is(a, button):focus-visible { background: #ebe3d6; }
+#codiDrawer nav .codi-setup-badge { color: var(--leaf); font-weight: 600; font-size: inherit; }

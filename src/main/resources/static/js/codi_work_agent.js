@@ -496,18 +496,11 @@
       loadingAttachment = false;
     }
   }
-  const menu = $('codiMenu'), menuButton = $('codiMenuButton');
+  // 메뉴는 왼쪽 서랍(codi_drawer.js)이 열고 닫는다. 여기서는 로그아웃 등으로 메뉴를 닫을 때만 쓴다.
+  const drawer = $('codiDrawer');
   function showMenu(open) {
-    menu.hidden = !open;
-    menuButton.setAttribute('aria-expanded',String(open));
+    if (!open && drawer?.open) drawer.close();
   }
-  menuButton.addEventListener('click', () => showMenu(menu.hidden));
-  document.addEventListener('click', event => {
-    if (!menu.contains(event.target) && !menuButton.contains(event.target)) showMenu(false);
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !menu.hidden) { showMenu(false); menuButton.focus(); }
-  });
   $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
   $('codiConsent').addEventListener('click', async event => {
     const owner = principal, button = event.currentTarget;
