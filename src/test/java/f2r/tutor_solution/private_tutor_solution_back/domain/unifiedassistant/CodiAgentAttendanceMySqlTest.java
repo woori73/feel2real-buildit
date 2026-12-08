@@ -318,6 +318,22 @@ class CodiAgentAttendanceMySqlTest {
         .isEqualTo("15:00");
     assertThat(pilot.resume(owner, academy).getFirst().turns()).hasSize(2);
     verifyNoInteractions(messages);
+
+    // Given the recorded event, the tool result determines the view even if the text disagrees.
+    String date = db.queryForObject("SELECT DATE_FORMAT(occurred_at,'%Y-%m-%d') FROM easy_attendance_events WHERE business_id=? AND student_id=46",String.class,bid);
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any())).thenAnswer(call -> {
+      bridge.call(call.getArgument(3), "f2r_attendance_check",
+          json.createObjectNode().put("businessId",bid).put("date",date));
+      return new CodiMessages.Reply("예시 문장 999","mock");
+    });
+    var viewRequest = new CodiWorkAgent.Request(UUID.randomUUID(),null,"오늘 출결 보여 줘",null);
+    var reply = pilot.send(owner,academy,viewRequest,null);
+    assertThat(reply.views()).hasSize(1);
+    assertThat(reply.views().getFirst().attendance().groups().getFirst().present()).isEqualTo(1L);
+    assertThat(json.writeValueAsString(reply.views())).doesNotContain("999", "studentId");
+    assertThat(pilot.resume(owner,academy).getFirst().turns().getLast().views()).isEqualTo(reply.views());
+    assertThat(pilot.send(owner,academy,viewRequest,null).views()).isEqualTo(reply.views());
+    assertThat(count(bid)).isOne();
   }
 
   private void browser(AuthenticatedPrincipal owner, long academy, String phase) throws Exception {

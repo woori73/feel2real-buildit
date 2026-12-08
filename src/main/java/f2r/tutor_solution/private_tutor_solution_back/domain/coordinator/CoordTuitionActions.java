@@ -178,13 +178,16 @@ public class CoordTuitionActions implements CoordActions {
     YearMonth first = YearMonth.from(f);
     YearMonth last = YearMonth.from(t);
     if (first.plusMonths(24).isBefore(last)) return null;
+    List<Map<String,Object>> monthly = new ArrayList<>();
     long income = 0, expense = 0;
     for (YearMonth m = first; !m.isAfter(last); m = m.plusMonths(1)) {
       var month = ledger.summary(bid, m);
+      monthly.add(Map.of("month",m.toString(),"profit",month.income()-month.expense()));
       income += month.income();
       expense += month.expense();
     }
     Map<String, Object> out = new LinkedHashMap<>();
+    out.put("monthly", monthly);
     out.put("months", first.equals(last) ? first.toString() : first + "~" + last);
     out.put("income", income);
     out.put("expense", expense);
