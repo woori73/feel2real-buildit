@@ -1,0 +1,29 @@
+name: Read the two failed browser assertions
+on:
+  push:
+    branches: [fix/codi-browser-mysql-stability]
+permissions:
+  actions: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read failed Playwright steps in historical Gradle reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in 16181704314 16189394355; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python - <<'PY'
+          import glob, zipfile, html, re
+          for path in glob.glob('*.zip'):
+              with zipfile.ZipFile(path) as z:
+                  for name in z.namelist():
+                      if ('CodiFirstSetupMySqlTest' in name or 'CodiAgentAttendanceMySqlTest' in name) and name.endswith('.html'):
+                          report = z.read(name).decode()
+                          for block in re.findall(r'<pre[^>]*>(.*?)</pre>', report, re.S):
+                              message = html.unescape(re.sub('<[^>]+>', '', block))
+                              if 'AssertionFailedError' in message:
+                                  print(name, message.split('at app//')[0][:3000])
+          PY
