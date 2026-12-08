@@ -1,9 +1,11 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -16,10 +18,22 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final RoleModelInterceptor roleModelInterceptor;
     private final AcademyPathRedirectInterceptor academyPathRedirectInterceptor;
 
+    private final String lectureModelLocation;
+
     public WebMvcConfig(RoleModelInterceptor roleModelInterceptor,
-                        AcademyPathRedirectInterceptor academyPathRedirectInterceptor) {
+                        AcademyPathRedirectInterceptor academyPathRedirectInterceptor,
+                        @Value("${buildit.lecture.model-location:file:/var/lib/f2r-models/supertonic-2/}") String lectureModelLocation) {
+        this.lectureModelLocation = lectureModelLocation;
         this.roleModelInterceptor = roleModelInterceptor;
         this.academyPathRedirectInterceptor = academyPathRedirectInterceptor;
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // A captured filename is resolved relative to the external resource directory.
+        // Restrict it to the reviewed archive even if other files exist in that directory.
+        registry.addResourceHandler("/models/supertonic-2/{file:supertonic-2-75e6727618a0[.]tar[.]gz}")
+                .addResourceLocations(lectureModelLocation);
     }
 
     @Override
