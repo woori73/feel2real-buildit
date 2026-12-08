@@ -54,7 +54,10 @@ public class CodiVaultApprovalService {
    */
   @Transactional
   public ApprovalView workerRequest(String deviceToken, String itemId, String rawSite, String purpose, String jobId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    return request(vault.device(deviceToken), itemId, rawSite, purpose, jobId);
+  }
+
+  private ApprovalView request(CodiVaultDevice d, String itemId, String rawSite, String purpose, String jobId) {
     String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = null;
     String site;
@@ -81,6 +84,43 @@ public class CodiVaultApprovalService {
     d.used(now);
     log(a, auto ? "APPROVE_AUTO" : "APPROVE_ASK", a.getRequestedBy(), now);
     return view(a, false);
+  }
+
+  /** Caller holds the leased cloud job lock, so repeated requests share a single approval. */
+  ApprovalView cloudRequest(CodiVaultDevice d, String site, String purpose, String jobId) {
+    var current = approvals
+        .findFirstByAcademyIdAndJobIdAndSiteAndPurposeAndItemIdIsNullOrderByCreatedAtDesc(
+            d.getAcademyId(), jobId, site, purpose);
+    if (current.isPresent()) {
+      var approval = current.get();
+      LocalDateTime now = now();
+      expire(approval, now);
+      if (!CodiVaultApproval.APPROVED.equals(approval.getStatus()) || approval.allowsSite(site, purpose, now)) {
+        return view(approval, false);
+      }
+    }
+    return request(d, null, site, purpose, jobId);
+  }
+
+  ApprovalView cloudStatus(CodiVaultDevice d, String id, String site, String purpose, String job) {
+    var approval = cloudApproval(d, id, site, purpose, job);
+    expire(approval, now());
+    return view(approval, false);
+  }
+
+  void requireCloudApproval(CodiVaultDevice d, String id, String site, String purpose, String job) {
+    if (!cloudApproval(d, id, site, purpose, job).allowsSite(site, purpose, now())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장님 승인이 필요해요.");
+    }
+  }
+
+  private CodiVaultApproval cloudApproval(CodiVaultDevice d, String id, String site, String purpose, String job) {
+    var approval = find(d.getAcademyId(), id);
+    if (approval.getItemId() != null || !job.equals(approval.getJobId())
+        || !site.equals(approval.getSite()) || !purpose.equals(approval.getPurpose())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "작업의 승인을 찾을 수 없습니다.");
+    }
+    return approval;
   }
 
   /** 워커가 몇 초마다 묻는다. 15분이 지나면 이 자리에서 EXPIRED로 바꾼다. */

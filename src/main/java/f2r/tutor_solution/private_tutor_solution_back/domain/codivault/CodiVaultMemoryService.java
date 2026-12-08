@@ -211,7 +211,10 @@ public class CodiVaultMemoryService {
   @Transactional
   public Map<String, Object> workerSaveSession(String deviceToken, String rawSite, String rawLabel, JsonNode state,
       String jobId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    return saveWorkerSession(vault.device(deviceToken), rawSite, rawLabel, state, jobId);
+  }
+
+  Map<String, Object> saveWorkerSession(CodiVaultDevice d, String rawSite, String rawLabel, JsonNode state, String jobId) {
     String job = CodiVaultRules.jobId(jobId);
     String site = site(rawSite);
     String label = rawLabel == null || rawLabel.isBlank() ? site : CodiVaultRules.label(rawLabel);
@@ -261,7 +264,11 @@ public class CodiVaultMemoryService {
   @Transactional
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId,
       String approvalId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    return openWorkerSession(vault.device(deviceToken), rawSite, purpose, jobId, approvalId);
+  }
+
+  Map<String, Object> openWorkerSession(CodiVaultDevice d, String rawSite, String purpose, String jobId,
+      String approvalId) {
     String site = site(rawSite);
     String code = CodiVaultSiteCode.fromHost(site);
     String why = CodiVaultSiteCode.purpose(code, purpose);
@@ -335,7 +342,10 @@ public class CodiVaultMemoryService {
    */
   @Transactional
   public Map<String, Object> workerFinishJob(String deviceToken, String jobId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    return finishWorkerJob(vault.device(deviceToken), jobId);
+  }
+
+  Map<String, Object> finishWorkerJob(CodiVaultDevice d, String jobId) {
     String job = CodiVaultRules.jobId(jobId);
     if (job == null) throw new IllegalArgumentException("jobId를 적어 주세요.");
     LocalDateTime now = now();

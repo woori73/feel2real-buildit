@@ -2310,3 +2310,9 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
   - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.
 - `codi_vault_sites.last_job_id`(로그인 상태를 저장한 작업, 작업 끝에 비움)·`drop_job_id`: 「다음부터 코디가 로그인할까요?」에 **아니요**면 `keep_login`=FALSE로 바꾸고, 저장한 작업이 아직 돌면 그 작업이 끝날 때(`jobs/{id}/finish`) SESSION을 지운다(그 작업 안에서는 계속 쓸 수 있음). 작업이 이미 끝났거나 jobId 없이 저장했으면 바로 지운다. 끝 신호가 12시간 안 오면 매시간 정리에서 지운다. 원장이 로그인 유지를 다시 켜면 `drop_job_id`를 비운다.
 - 이벤트 추가: APPROVE_ASK·APPROVE·APPROVE_AUTO·DENY·APPROVE_EXPIRE·JOB_DROP. 화면 요약 「저장된 것 N개 · 오늘 코디가 M번 썼어요」의 M = 오늘(KST) USE 기록 수.
+
+### V1193 코디 클라우드 브라우저 작업 임대
+
+`coord_jobs`의 `kind=CLOUD_BROWSER`, `source=CODI_APPROVAL`, `plan_json.preferredWorker=CLOUD_BROWSER`로 구분한다. 원장 승인 뒤 `approved` 행을 만들고, 워커가 임대하면 `running`으로 옮긴다. `cloud_worker_claim_hash`에 워커 ID와 임대 토큰의 SHA-256을 저장한다. 임대는 20분이고 작업 대기 유효시간은 승인 후 25분이다.
+
+클라우드 열쇠는 기존 `codi_vault_devices.token_hash`에 저장한다. 로그인 상태와 비밀번호를 열 때 동일 학원·작업·사이트·목적·오늘(KST)의 APPROVED 기록을 사용한다. 작업 종료는 임대를 비우고, 금고에서 같은 작업에 대해 저장이 거절된 로그인 상태를 정리한다. 작업 결과에는 정형화된 요약만 저장한다.

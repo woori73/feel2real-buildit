@@ -31,7 +31,7 @@
       <small>${i.siteLabel ? esc(i.siteLabel) + ' · ' : ''}${esc(i.hint)}${i.expiresOn ? ' · 만료 ' + esc(day(i.expiresOn)) + ` (${esc(i.daysLeft)}일)` : ''}${i.enabled ? '' : ' · 사용 꺼짐'}</small></span>
       <button type="button" data-delete="${esc(i.id)}">삭제</button></li>`).join('') : '<li>저장된 항목이 없습니다.</li>';
     $('#devices').innerHTML = o.devices.length ? o.devices.map((d) => `<li><span><b>${esc(d.name)}</b><small>연결 ${esc(day(d.createdAt))}${d.lastUsedAt ? ' · 최근 사용 ' + esc(day(d.lastUsedAt)) : ''}</small></span>
-      <button type="button" data-device="${esc(d.id)}">연결 해제</button></li>`).join('') : '<li>연결된 PC가 없습니다.</li>';
+      <button type="button" data-device="${esc(d.id)}">연결 해제</button></li>`).join('') : '<li>연결된 워커가 없습니다.</li>';
   }
 
   async function load() {
@@ -58,7 +58,7 @@
     const dev = ev.target.closest('[data-device]');
     try {
       if (del && confirm('이 항목을 삭제할까요?')) { await api('/items/' + encodeURIComponent(del.dataset.delete), { method: 'DELETE' }); load(); }
-      if (dev && confirm('이 PC 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); load(); }
+      if (dev && confirm('이 워커 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); load(); }
     } catch (e) { say(e.message); }
   });
 
@@ -80,7 +80,8 @@
   $('#deviceForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      const issued = await api('/devices', json('POST', fields(ev.target)));
+      const cloud = ev.submitter?.value === 'cloud';
+      const issued = await api(cloud ? '/cloud-devices' : '/devices', json('POST', fields(ev.target)));
       ev.target.reset();
       const out = $('#deviceToken');
       out.hidden = false;
@@ -89,7 +90,7 @@
     } catch (e) { say(e.message); }
   });
   $('#deleteAll').addEventListener('click', async () => {
-    if (!confirm('금고의 비밀번호·카드·인증서·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+    if (!confirm('금고의 비밀번호·카드·인증서·내 정보·로그인 유지를 모두 지우고 워커 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
     try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); load(); } catch (e) { say(e.message); }
   });
   load();

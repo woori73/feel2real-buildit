@@ -54,7 +54,9 @@ class CodiVaultController {
 
   record SwitchInput(Boolean password, Boolean card, Boolean certificate) {}
 
-  record PasswordInput(String label, String loginId, String password, String site) {}
+  record PasswordInput(String label, String loginId, String password, String site) {
+    @Override public String toString() { return "Password input"; }
+  }
 
   record CardInput(String label, String number, String expiry) {}
 
@@ -195,6 +197,12 @@ class CodiVaultController {
   CodiVaultService.IssuedDevice addDevice(@ModelAttribute(name = "owner", binding = false) Owner owner,
       @RequestBody DeviceInput in) {
     return vault.issueDevice(owner, in.name());
+  }
+
+  @PostMapping("/cloud-devices")
+  CodiVaultService.IssuedDevice addCloudDevice(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody DeviceInput in) {
+    return vault.issueCloudDevice(owner, in.name());
   }
 
   @DeleteMapping("/devices/{id}")

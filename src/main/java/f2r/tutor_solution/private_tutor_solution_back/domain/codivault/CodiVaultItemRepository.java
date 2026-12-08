@@ -11,6 +11,7 @@ public interface CodiVaultItemRepository extends JpaRepository<CodiVaultItem, St
   List<CodiVaultItem> findByAcademyIdAndKindOrderByCreatedAtAsc(Long academyId, CodiVaultKind kind);
   List<CodiVaultItem> findByAcademyIdAndKindAndField(Long academyId, CodiVaultKind kind, String field);
   Optional<CodiVaultItem> findFirstByAcademyIdAndKindAndSite(Long academyId, CodiVaultKind kind, String site);
+  List<CodiVaultItem> findByAcademyIdAndKindAndSiteCode(Long academyId, CodiVaultKind kind, String siteCode);
   /** 만료된 로그인 유지 정리용(모든 학원). */
   List<CodiVaultItem> findByKindAndExpiresAtLessThanEqual(CodiVaultKind kind, java.time.LocalDateTime now);
 }
