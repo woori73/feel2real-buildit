@@ -37,6 +37,19 @@
     }
   }
 
+  // Let persistent actions (login, retry) and a live recording keep their feedback.
+  for (const note of [status, $('codiWorkVoiceStatus')]) {
+    let timer;
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      note.hidden = false;
+      if (!note.textContent || note.querySelector('a,button')) return;
+      timer = setTimeout(() => {
+        if (note !== $('codiWorkVoiceStatus') || $('codiWorkMic').getAttribute('aria-pressed') !== 'true') note.hidden = true;
+      }, 3000);
+    }).observe(note, {childList: true, characterData: true, subtree: true});
+  }
+
   function viewport() {
     const vv = window.visualViewport;
     const height = Math.round(vv ? vv.height : window.innerHeight);
