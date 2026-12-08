@@ -61,7 +61,7 @@ class McpCodiScopesTest {
     var oauth=mock(McpOAuth.class);
     var controller=new CodiAgentConsent(access,oauth,mock(org.springframework.jdbc.core.JdbcTemplate.class));
     var owner=new AuthenticatedPrincipal(7L,"pilot","TUTOR");
-    when(access.requireAcademy(owner)).thenReturn(11L);
+    when(access.requireAcademy(owner)).thenReturn(11L,12L,12L);
     when(oauth.base()).thenReturn("https://example.invalid");
     when(oauth.resource()).thenReturn("https://example.invalid/mcp");
     when(oauth.scopes(owner)).thenReturn(List.of("coord:draft","academy:manage",McpOAuth.DEVICE_CONTROL));
@@ -70,6 +70,9 @@ class McpCodiScopesTest {
     when(oauth.authorize(owner,"nonce",onlyDevice,true)).thenReturn("https://example.invalid/codi/agent/authorized?code=demo");
     when(oauth.token(anyMap())).thenReturn(Map.of("access_token","synthetic"));
     when(oauth.authenticate("Bearer synthetic")).thenReturn(new McpOAuth.Identity("demo",owner,onlyDevice));
+    assertThatThrownBy(() -> controller.consent(owner,new CodiAgentConsent.Consent(true,true),oauth.base()))
+        .hasMessageContaining("403");
+    verify(oauth,never()).authorize(any(),anyString(),anySet(),anyBoolean());
     assertThat(controller.consent(owner,new CodiAgentConsent.Consent(true,true),oauth.base())).containsEntry("connected",true);
     verify(oauth).authorize(owner,"nonce",onlyDevice,true);
   }

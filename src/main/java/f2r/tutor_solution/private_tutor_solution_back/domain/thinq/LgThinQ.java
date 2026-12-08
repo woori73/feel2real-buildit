@@ -1,29 +1,38 @@
-package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
+package f2r.tutor_solution.private_tutor_solution_back.domain.thinq;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import java.util.*;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
+
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 @Service
-@RequiredArgsConstructor
 public class LgThinQ {
   public static final Set<String> TOOLS = Set.of("lg_devices", "lg_status", "lg_control");
-  private static final String SITE = "LG_THINQ";
+  private static final long F2R_ACADEMY_ID = 12L;
   private static final String ROBOT = "DEVICE_ROBOT_CLEANER";
   private static final List<String> SAFE = List.of("START", "PAUSE", "HOMING");
-  private final CodiVaultItemRepository items;
-  private final CodiVaultCipher cipher;
+  private final String pat;
   private final CodiAppAccess access;
   private final LgThinQClient lg;
 
+  LgThinQ(CodiAppAccess access, LgThinQClient lg, @Value("${LG_THINQ_PAT:}") String pat) {
+    this.access = access;
+    this.lg = lg;
+    this.pat = pat;
+  }
+
+  public static boolean pilotAcademy(Long academy) {
+    return academy != null && academy == F2R_ACADEMY_ID;
+  }
+
   public boolean allowed(AuthenticatedPrincipal principal) {
-    return access.enabledAcademy(principal) != null;
+    return pilotAcademy(access.enabledAcademy(principal));
   }
 
   private record Device(String id, String name, String type) {}
@@ -40,30 +49,6 @@ public class LgThinQ {
       result.add(new Device(id, name, info.path("deviceType").asText("UNKNOWN")));
     }
     return result;
-  }
-
-  Map<String, Object> connect(long academy, long owner, String pat) {
-    if (pat == null || !pat.matches("[!-~]{8,2048}")) return message("LG에서 만든 열쇠를 붙여넣어 주세요.");
-    if (!cipher.ready()) return message("코디 금고를 준비하고 있어요.");
-    try {
-      var robot = devices(pat).stream().filter(d -> ROBOT.equals(d.type())).findFirst();
-      if (robot.isEmpty()) return message("이 LG 계정에서 로봇청소기를 찾지 못했어요.");
-      String state = stateName(lg.request(pat, "devices/" + robot.get().id() + "/state", null));
-      var item =
-          items
-              .findFirstByAcademyIdAndKindAndSite(academy, CodiVaultKind.LG_PAT, SITE)
-              .orElseGet(() -> CodiVaultItem.lgPat(academy, owner));
-      byte[] raw = pat.getBytes(UTF_8);
-      try {
-        item.seal(cipher.seal(raw, item.aad()), CodiVaultCipher.KEY_VERSION);
-      } finally {
-        Arrays.fill(raw, (byte) 0);
-      }
-      items.save(item);
-      return Map.of("connected", true, "message", "학원 청소기 연결됐어요. " + state + ".");
-    } catch (LgThinQClient.Failure failure) {
-      return message(failure.getMessage());
-    }
   }
 
   static String stateName(JsonNode state) {
@@ -84,6 +69,11 @@ public class LgThinQ {
     return Map.of("message", text);
   }
 
+  public static boolean isRobotOrder(String text) {
+    return text != null && (text.contains("청소") || text.contains("충전대"))
+        && SAFE.stream().anyMatch(command -> requested(text,command));
+  }
+
   public static boolean requested(String request, String command) {
     if (request == null || !SAFE.contains(command)) return false;
     String action =
@@ -100,17 +90,12 @@ public class LgThinQ {
   }
 
   public Object call(AuthenticatedPrincipal principal, String tool, JsonNode args) {
-    long academy = access.requireAcademy(principal);
-    var saved = items.findFirstByAcademyIdAndKindAndSite(academy, CodiVaultKind.LG_PAT, SITE);
-    if (saved.isEmpty())
-      return Map.of("message", LgThinQClient.RECONNECT, "connectPath", "/codi#lg-thinq");
-    byte[] raw = cipher.open(saved.get().getCipherText(), saved.get().aad());
+    if (!allowed(principal)) throw new AccessDeniedException("이 학원에서는 LG 기기 제어를 사용할 수 없어요.");
+    if (pat.isBlank()) return message("학원 청소기 연결을 준비 중이에요.");
     try {
-      return perform(new String(raw, UTF_8), tool, args);
+      return perform(pat, tool, args);
     } catch (LgThinQClient.Failure failure) {
       return message(failure.getMessage());
-    } finally {
-      Arrays.fill(raw, (byte) 0);
     }
   }
 

@@ -10,6 +10,13 @@
       element.append(link);
       return;
     }
+    if (text === '청소기를 움직이려면 기기 제어에 동의해 주세요. [연결](/codi#lg-thinq)') {
+      const link = document.createElement('a');
+      link.href = '#lg-thinq';
+      link.textContent = '연결';
+      element.append(document.createTextNode('청소기를 움직이려면 기기 제어에 동의해 주세요. '), link);
+      return;
+    }
     const screenPath = /^\[작업 화면 보기\]\((\/codi\/work-screen\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/;
     const memory = /^\[코디 기억 설정\]\((\/codi\/memories#(?:CONTACT|ACCOUNT))\)$/.exec(text);
     if (memory) {

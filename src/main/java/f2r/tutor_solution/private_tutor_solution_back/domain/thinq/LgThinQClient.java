@@ -1,4 +1,4 @@
-package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
+package f2r.tutor_solution.private_tutor_solution_back.domain.thinq;
 
 import java.net.URI;
 import java.net.http.*;
@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class LgThinQClient {
   static final String UNREACHABLE = "청소기에 닿지 못했어요";
-  static final String RECONNECT = "LG 청소기를 다시 연결해 주세요.";
+  static final String RECONNECT = "LG 연결이 만료됐어요. 서버의 청소기 열쇠를 갱신해 주세요.";
 
   static final class Failure extends RuntimeException {
     final boolean offline;

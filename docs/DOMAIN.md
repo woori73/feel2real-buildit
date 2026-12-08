@@ -2314,5 +2314,3 @@ codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 
 ### 코디 둘러보기 시작 기록
 
 `V1193__codi_task_starts.sql`의 `codi_task_starts`는 서버 카탈로그 카드 ID와 원장 사용자 ID를 한 쌍으로 보관한다. 같은 계정의 반복 클릭은 한 건이며 사용자 삭제 시 함께 삭제한다. 질문·기억·학생 정보는 보관하지 않는다. 표시용 집계는 완료된 `codi_agent_turns.tool_steps`와 시작 기록의 서로 다른 원장 수이고 10명부터 공개한다. V1193는 머지 시 번호를 재확인한다.
-
-LG 청소기 연결 열쇠는 기존 `codi_vault_items`의 `kind=LG_PAT`, `site=site_code=LG_THINQ`에 학원당 한 건 보관한다. AES-GCM AAD에 학원·종류·항목 ID가 들어간다. PC 워커의 목록·값 조회에서 제외한다. 기존 금고 전체 삭제 시 함께 삭제된다.

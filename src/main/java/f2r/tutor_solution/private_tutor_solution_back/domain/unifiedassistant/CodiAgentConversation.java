@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import static f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgent.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -238,6 +239,12 @@ class CodiAgentConversation {
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
           : photos == null
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
+      if (reply == null && photos == null && LgThinQ.isRobotOrder(question)) {
+        if (!LgThinQ.pilotAcademy(academy))
+          reply = new CodiMessages.Reply("이 학원에서는 LG 기기 제어를 사용할 수 없어요.", null);
+        else if (active == null || !active.hasDeviceControl())
+          reply = new CodiMessages.Reply("청소기를 움직이려면 기기 제어에 동의해 주세요. [연결](/codi#lg-thinq)", null);
+      }
       if (reply == null && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());

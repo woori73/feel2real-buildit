@@ -52,17 +52,6 @@ class CodiVaultController {
     return new Owner(access.requireAcademy(principal), principal.userId());
   }
 
-  @org.springframework.beans.factory.annotation.Autowired private LgThinQ lg;
-
-  record LgInput(String pat) {
-    @Override public String toString() { return "LgInput[redacted]"; }
-  }
-
-  @PostMapping("/lg-thinq")
-  Map<String,Object> connectLg(@ModelAttribute(name = "owner", binding = false) Owner owner, @RequestBody LgInput input) {
-    return lg.connect(owner.academyId(),owner.userId(),input.pat());
-  }
-
   record SwitchInput(Boolean password, Boolean card, Boolean certificate) {}
 
   record PasswordInput(String label, String loginId, String password, String site) {}

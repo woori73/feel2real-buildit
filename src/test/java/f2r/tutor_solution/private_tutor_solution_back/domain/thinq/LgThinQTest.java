@@ -1,4 +1,4 @@
-package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
+package f2r.tutor_solution.private_tutor_solution_back.domain.thinq;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -16,18 +16,15 @@ import tools.jackson.databind.ObjectMapper;
 @ExtendWith(OutputCaptureExtension.class)
 class LgThinQTest {
   final ObjectMapper json = new ObjectMapper();
-  final CodiVaultItemRepository items = mock();
   final CodiAppAccess access = mock();
   final LgThinQClient api = mock();
   final AuthenticatedPrincipal owner = mock();
-  final CodiVaultCipher cipher =
-      new CodiVaultCipher(Base64.getEncoder().encodeToString(new byte[32]));
-  final LgThinQ service = new LgThinQ(items, cipher, access, api);
   final String pat = "synthetic-pilot-key";
+  final LgThinQ service = new LgThinQ(access, api, pat);
 
   @BeforeEach
   void givenRobot() {
-    when(access.requireAcademy(owner)).thenReturn(7L);
+    when(access.enabledAcademy(owner)).thenReturn(12L);
     when(api.request(pat, "devices", null))
         .thenReturn(
             json.readTree(
@@ -43,26 +40,24 @@ class LgThinQTest {
                 "{\"property\":{\"operation\":{\"cleanOperationMode\":{\"type\":\"enum\",\"mode\":[\"w\"],\"value\":{\"w\":[\"START\",\"PAUSE\"]}}}}}"));
   }
 
-  void givenSaved() {
-    var item = CodiVaultItem.lgPat(7, 5);
-    item.seal(cipher.seal(pat.getBytes(java.nio.charset.StandardCharsets.UTF_8), item.aad()), 1);
-    when(items.findFirstByAcademyIdAndKindAndSite(7L, CodiVaultKind.LG_PAT, "LG_THINQ"))
-        .thenReturn(Optional.of(item));
-  }
-
   JsonNode args(String command) {
     return json.valueToTree(
         Map.of("deviceId", "demo", "command", command, "ownerRequest", "학원 청소기 청소 시작해 줘"));
   }
 
   @Test
-  void givenPat_whenConnected_thenOnlyCiphertextSavedAndNoKeyInReplyOrLogs(CapturedOutput logs) {
-    var result = service.connect(7, 5, pat);
-    var captor = org.mockito.ArgumentCaptor.forClass(CodiVaultItem.class);
-    verify(items).save(captor.capture());
-    assertThat(captor.getValue().getCipherText()).doesNotContain(pat);
-    assertThat(result.get("message").toString()).contains("충전 중").doesNotContain(pat);
+  void givenServerPat_whenListingAndReading_thenOnlySafeStateIsReturned(CapturedOutput logs) {
+    assertThat(service.allowed(owner)).isTrue();
+    assertThat(service.call(owner,"lg_devices",args("START")).toString()).contains("연습 청소기").doesNotContain(pat);
+    assertThat(service.call(owner,"lg_status",args("START")).toString()).contains("충전 중", "85").doesNotContain(pat);
     assertThat(logs.getAll()).doesNotContain(pat);
+  }
+
+  @Test
+  void givenNoServerPat_whenAskedToClean_thenNoRequestIsMade() {
+    var unconfigured = new LgThinQ(access,api,"");
+    assertThat(unconfigured.call(owner,"lg_control",args("START")).toString()).contains("준비 중");
+    verifyNoInteractions(api);
   }
 
   @Test
@@ -108,15 +103,18 @@ class LgThinQTest {
 
   @Test
   void givenOtherAcademy_whenUsingTool_thenNeverReadsOriginalKey() {
-    givenSaved();
-    when(access.requireAcademy(owner)).thenReturn(8L);
-    assertThat(service.call(owner, "lg_devices", args("START")).toString()).contains("다시 연결");
+    when(access.enabledAcademy(owner)).thenReturn(8L);
+    assertThat(service.allowed(owner)).isFalse();
+    for (String tool : LgThinQ.TOOLS) {
+      var forged = json.createObjectNode().put("academyId",12).put("deviceId","demo").put("command","START");
+      assertThatThrownBy(() -> service.call(owner,tool,forged))
+          .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
     verifyNoInteractions(api);
   }
 
   @Test
   void givenSupportedCommand_whenRequested_thenCallsControlOnce() {
-    givenSaved();
     assertThat(service.call(owner, "lg_control", args("START")).toString())
         .contains("accepted=true");
     verify(api).request(pat, "devices/demo/control", "START");
@@ -124,7 +122,6 @@ class LgThinQTest {
 
   @Test
   void givenUnsupportedCommand_whenRequested_thenNoControl() {
-    givenSaved();
     assertThat(service.call(owner, "lg_control", args("HOMING")).toString()).contains("지원하지 않는");
     verify(api, never()).request(any(), endsWith("/control"), any());
   }
@@ -138,7 +135,6 @@ class LgThinQTest {
 
   @Test
   void givenRevocationOrOutage_whenListing_thenReturnsSafeMessage(CapturedOutput logs) {
-    givenSaved();
     for (String text : List.of(LgThinQClient.RECONNECT, LgThinQClient.UNREACHABLE)) {
       when(api.request(pat, "devices", null))
           .thenAnswer(

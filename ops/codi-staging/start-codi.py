@@ -52,16 +52,9 @@ def main():
             sys.exit("Invalid staging MCP scopes")
         env["APP_MCP_ALLOWED_SCOPES"] = scopes
         if "device:control" in scopes.split():
-            # Only the keys provisioned for this rehearsal unit may reach the JVM.
-            credential_dir = Path(os.environ.get("CREDENTIALS_DIRECTORY", ""))
-            if not credential_dir.is_absolute():
-                sys.exit("Missing staging ThinQ credential directory")
-            for filename, variable in (("codi-staging-vault-key", "CODI_VAULT_KEY"),
-                                       ("lg-thinq-app-key", "LG_THINQ_APP_KEY")):
-                path = credential_dir / filename
-                if not path.is_file():
-                    sys.exit("Missing staging ThinQ credential: " + filename)
-                env[variable] = path.read_text().strip()
+            for name in ("LG_THINQ_PAT", "LG_THINQ_APP_KEY"):
+                if os.environ.get(name):
+                    env[name] = os.environ[name]
         redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")
         if not all(uri == "https://claude.ai/api/mcp/auth_callback"
                    or uri == "https://chatgpt.com/connector_platform_oauth_redirect"

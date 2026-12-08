@@ -1,6 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.LgThinQ;
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
@@ -45,7 +45,8 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator;
+    private final boolean coordinator, deviceControl;
+    public boolean hasDeviceControl() { return deviceControl; }
     private String ownerRequest;
     private boolean robotCommandUsed;
 
@@ -62,8 +63,9 @@ public class CodiAgentMcp {
 
     public synchronized String noticeTable() { return noticeTable; }
 
-    private Turn(String grant, long owner, long academy, boolean coordinator) {
-      this.coordinator = coordinator;
+    private Turn(String grant, long owner, long academy, Set<String> scopes) {
+      this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
+      this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;
@@ -108,7 +110,7 @@ public class CodiAgentMcp {
 
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
-    var turn = new Turn(grant, owner.userId(), academy, identity.scopes().contains(McpOAuth.COORD_DRAFT));
+    var turn = new Turn(grant, owner.userId(), academy, identity.scopes());
     live.put(turn.bearer, turn);
     return turn;
   }

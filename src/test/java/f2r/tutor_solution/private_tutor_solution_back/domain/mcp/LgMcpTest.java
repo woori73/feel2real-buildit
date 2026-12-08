@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
-import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.LgThinQ;
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import java.time.Clock;
 import java.util.*;

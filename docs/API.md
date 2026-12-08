@@ -6260,7 +6260,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### LG ThinQ 청소기
 
-Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 자기 학원이 확인된 원장이 별도로 `device:control`(기기 제어)에 동의해야 목록과 실행 권한이 열린다. 기존 연결에는 자동으로 부여하지 않는다.
+Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 서버가 F2R 교습소 원장으로 확인한 계정이 별도로 `device:control`(기기 제어)에 동의해야 목록과 실행 권한이 열린다. 기존 연결에는 자동으로 부여하지 않는다.
 
 | 도구 | 입력 | 결과 |
 | --- | --- | --- |
@@ -6268,4 +6268,6 @@ Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 자기 학원이 
 | `lg_status` | `deviceId` | 로봇 상태, LG가 제공한 배터리 잔량, 프로필상 지원하는 명령 |
 | `lg_control` | `deviceId, command, ownerRequest` | 현재 원장 요청에 해당하는 START·PAUSE·HOMING의 LG 접수 결과. 실제 동작은 상태 재조회로 확인 |
 
-`POST /api/codi/vault/lg-thinq`는 로그인한 원장의 동일 출처 화면에서만 열쇠를 받아 LG 계정과 청소기 상태를 확인하고 암호화한다. 응답은 연결 상태 문구만 포함한다. `POST /codi/agent/connect`의 선택 항목 `deviceControl: true`는 ‘기기 제어’에 별도로 동의하는 경우에 사용한다. 연결 화면은 `/codi#lg-thinq`다. 운영자는 공식 ThinQ Connect 앱 식별 키를 `LG_THINQ_APP_KEY`로 제공한다. 기본 나라/리전은 KR/KIC이다.
+운영 서버는 서비스 환경변수 `LG_THINQ_PAT`를 읽는다. 앱과 MCP에는 열쇠 입력 필드가 없다. 서버가 원장의 소속으로 판정한 F2R 교습소만 사용한다. 다른 학원은 도구 목록과 호출 두 곳에서 차단한다. 열쇠가 비면 준비 중 안내를, 취소·만료되면 서버 열쇠 갱신 안내를 반환한다.
+
+코디에서는 `/codi#lg-thinq` 또는 첫 청소 명령의 연결 카드에서 기기 제어에 동의한다(`POST /codi/agent/connect`, `deviceControl: true`). Claude 앱에서는 F2R 커넥터 동의 화면에서 기기 제어를 선택한다. 기본 나라/리전은 KR/KIC이다.

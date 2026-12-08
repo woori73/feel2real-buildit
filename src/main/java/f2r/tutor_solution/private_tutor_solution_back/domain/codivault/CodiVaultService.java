@@ -103,7 +103,7 @@ public class CodiVaultService {
     CodiVaultSetting s = setting(o.academyId());
     LocalDateTime now = now();
     List<CodiVaultItem> saved = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId()).stream()
-        .filter(i -> i.getKind() != CodiVaultKind.LG_PAT && !i.expired(now)).toList();
+        .filter(i -> !i.expired(now)).toList();
     // 「내 정보」·로그인 유지는 같은 화면의 자기 칸(/memory)에서 보여 준다.
     List<CodiVaultItem> all = saved.stream().filter(i -> !isMemory(i.getKind())).toList();
     long usedToday = events.countByAcademyIdAndActionAndCreatedAtGreaterThanEqual(o.academyId(), "USE",
@@ -278,7 +278,7 @@ public class CodiVaultService {
     CodiVaultDevice d = device(deviceToken);
     CodiVaultSetting s = setting(d.getAcademyId());
     LocalDateTime now = now();
-    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream().filter(i -> i.getKind() != CodiVaultKind.LG_PAT && !i.expired(now))
+    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream().filter(i -> !i.expired(now))
         .map(i -> view(i, s)).toList();
   }
 
@@ -302,7 +302,7 @@ public class CodiVaultService {
     String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
-    if (item.getKind() == CodiVaultKind.LG_PAT || isMemory(item.getKind())) {
+    if (isMemory(item.getKind())) {
       throw new IllegalArgumentException("내 정보는 /profile, 로그인 유지는 /sessions/open 으로 꺼내 주세요.");
     }
     String site = CodiVaultSiteCode.of(item);

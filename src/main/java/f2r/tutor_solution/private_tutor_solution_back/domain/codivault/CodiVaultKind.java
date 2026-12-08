@@ -3,7 +3,6 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
 /** 금고 항목 종류. */
 public enum CodiVaultKind {
   PASSWORD("비밀번호"),
-  LG_PAT("LG 청소기"),
   CARD("카드"),
   CERTIFICATE("공동인증서"),
   /** 「내 정보」: 원장·학원 정보(이름·휴대폰·주소·사업자번호·배송지 등). 칸마다 한 항목, 배송지는 여러 개. */

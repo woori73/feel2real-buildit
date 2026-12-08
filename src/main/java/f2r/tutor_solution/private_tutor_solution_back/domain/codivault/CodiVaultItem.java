@@ -66,13 +66,6 @@ public class CodiVaultItem {
     this.createdAt = now;
   }
 
-  static CodiVaultItem lgPat(long academy, long owner) {
-    var item = new CodiVaultItem(academy,CodiVaultKind.LG_PAT,"LG 청소기","연결됨",null,owner,LocalDateTime.now());
-    item.id = UUID.nameUUIDFromBytes(("LG_THINQ:" + academy).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-    item.site = item.siteCode = "LG_THINQ";
-    return item;
-  }
-
   static CodiVaultItem profile(long academyId, CodiVaultProfileField field, String label, String hint, long userId,
       LocalDateTime now) {
     CodiVaultItem item = new CodiVaultItem(academyId, CodiVaultKind.PROFILE, label, hint, null, userId, now);

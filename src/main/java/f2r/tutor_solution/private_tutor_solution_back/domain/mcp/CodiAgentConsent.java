@@ -58,7 +58,8 @@ class CodiAgentConsent {
     var allowed = oauth.scopes(p);
     var scopes = new java.util.LinkedHashSet<String>();
     if (consent.deviceControl()) {
-      if (!allowed.contains(McpOAuth.DEVICE_CONTROL)) throw McpOAuth.error(403,"device_control_unavailable");
+      if (!f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(academy)
+          || !allowed.contains(McpOAuth.DEVICE_CONTROL)) throw McpOAuth.error(403,"device_control_unavailable");
       scopes.add(McpOAuth.DEVICE_CONTROL);
     } else {
       scopes.addAll(McpOAuthController.codiScopes(allowed));

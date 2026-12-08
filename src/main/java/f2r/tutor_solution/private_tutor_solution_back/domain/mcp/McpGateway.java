@@ -1,6 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.LgThinQ;
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
@@ -1182,10 +1182,7 @@ public class McpGateway {
     if (LgThinQ.TOOLS.contains(name)) {
       if (!deviceConsent(identity)) throw McpOAuth.error(403,"device_control_consent_required");
       rate.check("lg:" + identity.grantId(), 30);
-      var result = lg.call(identity.principal(),name,args);
-      if (result instanceof Map<?,?> reply && "/codi#lg-thinq".equals(reply.get("connectPath")))
-        return Map.of("message",reply.get("message"),"connectUrl",oauth.base()+"/codi#lg-thinq");
-      return result;
+      return lg.call(identity.principal(),name,args);
     }
     if (McpInbox.tool(name)) return inbox.getObject().call(name,identity,args);
     if (TESTPREP_OVERVIEW.equals(name)) {
