@@ -54,7 +54,7 @@ public class User extends BaseEntity {
   @Column(name = "codi_student_invite")
   private Boolean codiStudentInvite;
 
-  /** 코디 연락처 맞추기에서 다른 원장·강사가 내 번호로 나를 찾을 수 있는지(V1183, 기본 꺼짐). */
+  /** 코디 연락처 맞추기에서 다른 원장·강사가 내 번호로 나를 찾을 수 있는지(V1187, 기본 꺼짐). */
   @Column(name = "codi_contact_discoverable", nullable = false)
   private boolean codiContactDiscoverable = false;
 
