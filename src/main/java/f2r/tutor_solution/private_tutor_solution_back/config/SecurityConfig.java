@@ -394,6 +394,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
             .requestMatchers("/codi/cloud-work/**", "/api/dashboard/codi-agent/cloud-work/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
+                "/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
                 "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
                 "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
