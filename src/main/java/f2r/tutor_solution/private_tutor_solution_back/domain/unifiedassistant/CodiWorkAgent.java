@@ -42,9 +42,12 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, Long homepageRevision) {
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, Long homepageRevision) {
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools) {
+      this(conversationId, message, cards, monthlyConfirmed, model, usage, tools, null);
+    }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage) {
-      this(conversationId, message, cards, monthlyConfirmed, model, usage, null);
+      this(conversationId,message,cards,monthlyConfirmed,model,usage,List.of());
     }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model) {
       this(conversationId, message, cards, monthlyConfirmed, model, null);
@@ -53,7 +56,9 @@ public class CodiWorkAgent {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
   }
-  public record RestoredTurn(String question, String reply, List<Card> cards, String model) {}
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools) {
+    RestoredTurn(String question, String reply, List<Card> cards, String model) { this(question,reply,cards,model,List.of()); }
+  }
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
   private static final DateTimeFormatter CARD_TIME = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}

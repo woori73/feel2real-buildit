@@ -43,6 +43,42 @@ class CodiAgentConsent {
             .toUriString();
   }
 
+  record Consent(boolean accepted) {}
+
+  @PostMapping(value = "/codi/agent/connect", consumes = "application/json")
+  @ResponseBody
+  @org.springframework.transaction.annotation.Transactional
+  Map<String, Boolean> consent(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody Consent consent, @RequestHeader(value = "Origin", defaultValue = "") String origin) {
+    if (!oauth.base().equals(origin)) throw McpOAuth.error(403, "same_origin_required");
+    long academy = access.requireAcademy(p);
+    if (!consent.accepted()) throw McpOAuth.error(400, "consent_required");
+    var scopes = McpOAuthController.codiScopes(oauth.scopes(p));
+    if (!scopes.contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403, "coord_scope_unavailable");
+    // Serialize double taps and concurrent tabs on this owner's room. Expired grants can be renewed.
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?) "
+            + "ON DUPLICATE KEY UPDATE id=id", java.util.UUID.randomUUID().toString(), p.userId(), academy);
+    String existing = db.queryForObject("SELECT grant_id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=? FOR UPDATE",
+        String.class, p.userId(), academy);
+    if (existing != null) {
+      try {
+        var identity = oauth.refreshTicketIdentity(existing);
+        if (!p.userId().equals(identity.principal().userId())) throw McpOAuth.error(403, "invalid_owner");
+        if (identity.scopes().containsAll(scopes)) return Map.of("connected", true);
+      } catch (org.springframework.web.server.ResponseStatusException failure) {
+        if (failure.getStatusCode().value() != 401) throw failure;
+      }
+    }
+    var flow = new Login(p.userId(), academy, McpOAuth.random(), McpOAuth.random());
+    var query = Map.of("client_id", CLIENT, "redirect_uri", oauth.base() + CALLBACK,
+        "response_type", "code", "code_challenge_method", "S256", "code_challenge", McpOAuth.challenge(flow.verifier()),
+        "resource", oauth.resource(), "state", flow.state(), "scope", String.join(" ", scopes));
+    var redirect = oauth.authorize(p, oauth.pending(p, query), java.util.Set.copyOf(scopes), true);
+    var code = UriComponentsBuilder.fromUriString(redirect).build().getQueryParams().getFirst("code");
+    bind(p, academy, flow, code);
+    return Map.of("connected", true);
+  }
+
   @GetMapping(CALLBACK)
   String authorized(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -57,6 +93,11 @@ class CodiAgentConsent {
         || flow.academy() != academy
         || !flow.state().equals(state)) throw McpOAuth.error(403, "invalid_state");
     if (code == null) return "redirect:/codi";
+    bind(p, academy, flow, code);
+    return "redirect:/codi";
+  }
+
+  private void bind(AuthenticatedPrincipal p, long academy, Login flow, String code) {
     var token =
         oauth.token(
             Map.of(
@@ -82,6 +123,5 @@ class CodiAgentConsent {
         p.userId(),
         academy,
         identity.grantId());
-    return "redirect:/codi";
   }
 }
