@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#f8f9f5">
+  <meta name="theme-color" content="#f3eee6">
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=owner-tools-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=codi-3d-2">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
-  <script defer src="/js/codi_chat.js?v=logo-motion-1"></script>
+  <script defer src="/js/codi_chat.js?v=codi-3d-2"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=owner-tools-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=owner-tools-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=codi-3d-2"></script>
   <script defer src="/js/codi_voice_talk.js?v=voice-final-2"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
 </head>
@@ -37,7 +37,7 @@
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
         <picture class="codi-pose-image">
           <source media="(prefers-reduced-motion: no-preference)" srcset="/img/agents/codi/idle-loop.webp">
-          <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=matte-2" width="512" height="512" alt="">
+          <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=codi-3d-1" width="512" height="512" alt="">
         </picture>
       </div>
       <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">학원 업무</span></p>
@@ -56,7 +56,11 @@
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
     </section>
     <footer id="codiWorkComposer">
-      <progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress>
+      <div id="codiWorkRun">
+        <img src="/img/agents/codi/work-loop.webp?v=codi-3d-1" width="48" height="48" alt="" loading="lazy">
+        <span id="codiWorkRunText" role="status"></span>
+        <progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress>
+      </div>
       <p id="codiWorkStatus" role="status"></p>
       <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
         <button type="button" id="codiCapture">사진 찍기</button>
@@ -86,7 +90,7 @@
     <div id="codiCharacter" aria-label="앱 캐릭터">
       <picture class="codi-pose-image">
         <source media="(prefers-reduced-motion: no-preference)" srcset="/img/agents/codi/idle-loop.webp">
-        <img src="/img/agents/codi/idle.webp?v=matte-2" width="28" height="28" alt="">
+        <img src="/img/agents/codi/idle.webp?v=codi-3d-1" width="28" height="28" alt="">
       </picture>
       <span>새싹 코디</span>
     </div>

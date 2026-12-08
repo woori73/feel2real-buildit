@@ -33,7 +33,7 @@
     const base = '/img/agents/codi/' + pose;
     for (const picture of poseImages) {
       picture.querySelector('source').srcset = base + '-loop.webp';
-      picture.querySelector('img').src = base + '.webp?v=matte-2';
+      picture.querySelector('img').src = base + '.webp?v=codi-3d-1';
     }
   }
 
