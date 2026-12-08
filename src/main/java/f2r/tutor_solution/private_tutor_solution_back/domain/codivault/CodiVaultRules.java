@@ -37,6 +37,13 @@ final class CodiVaultRules {
     return v;
   }
 
+  /** 워커 작업 id(선택). 비우면 null. */
+  static String jobId(String raw) {
+    String job = raw == null || raw.isBlank() ? null : raw.strip();
+    if (job != null && !job.matches("[A-Za-z0-9-]{1,36}")) throw new IllegalArgumentException("jobId 형식이 올바르지 않습니다.");
+    return job;
+  }
+
   static String required(String raw, String what, int max) {
     if (raw == null || raw.isBlank()) throw new IllegalArgumentException(what + "을(를) 입력해 주세요.");
     if (raw.length() > max) throw new IllegalArgumentException(what + "이(가) 너무 깁니다.");

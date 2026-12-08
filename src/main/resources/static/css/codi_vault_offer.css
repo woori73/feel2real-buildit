@@ -1,0 +1,9 @@
+.codi-vault-offer{margin:10px 12px;padding:14px 16px;border:1px solid #b9d3c3;border-radius:16px;background:#f3f9f5;box-shadow:0 2px 10px rgba(32,92,65,.08)}
+.codi-vault-offer-q{margin:0 0 6px;font-weight:700;color:#1d3b2c}
+.codi-vault-offer-note{margin:0 0 10px;font-size:.86rem;line-height:1.5;color:#40564a}
+.codi-vault-offer-actions{display:flex;gap:8px;flex-wrap:wrap}
+.codi-vault-offer-actions button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #86a594;background:#fff;color:#1d3b2c;font:inherit}
+.codi-vault-offer-actions button[data-answer=YES]{background:#205c41;border-color:#205c41;color:#fff}
+.codi-vault-offer-status{margin:8px 0 0;font-size:.86rem;color:#205c41;min-height:1em}
+.codi-vault-offer-actions button[data-decision=APPROVE]{background:#205c41;border-color:#205c41;color:#fff}
+.codi-vault-approval{border-color:#e2b86b;background:#fffaf0}

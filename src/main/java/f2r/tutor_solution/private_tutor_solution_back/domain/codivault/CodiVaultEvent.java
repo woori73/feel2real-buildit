@@ -54,6 +54,14 @@ public class CodiVaultEvent {
     this.createdAt = now;
   }
 
+  /** 항목 하나가 아닌 묶음(「내 정보」 전체 읽기 등) 기록. */
+  CodiVaultEvent(long academyId, CodiVaultKind kind, String label, String action, String purpose, String jobId,
+      String actor, LocalDateTime now) {
+    this(academyId, null, action, purpose, jobId, actor, now);
+    this.kind = kind;
+    this.label = label;
+  }
+
   public Long getId() { return id; }
   public String getItemId() { return itemId; }
   public CodiVaultKind getKind() { return kind; }

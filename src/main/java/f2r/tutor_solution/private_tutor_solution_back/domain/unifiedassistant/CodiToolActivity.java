@@ -9,6 +9,9 @@ import java.util.function.Consumer;
 final class CodiToolActivity implements Consumer<String> {
   record Step(int index, String label, String status, String summary) {}
   private static final Map<String,String> LABELS = Map.ofEntries(
+      Map.entry("academy_homepage_draft","홈페이지 작업본 편집"), Map.entry("academy_homepage_read","홈페이지 확인"),
+      Map.entry("f2r_tax_filing_pack","세금 신고 자료 준비"), Map.entry("f2r_tax_accountant_pack","세무사 자료 준비"),
+      Map.entry("f2r_pc_task_request","PC 작업 요청"), Map.entry("studio_image","이미지 제작"),
       Map.entry("f2r_tuition_status","수강료 현황 확인"), Map.entry("f2r_ledger_summary","장부 요약 확인"),
       Map.entry("f2r_class_list","반과 수업 확인"), Map.entry("f2r_attendance_check","출결 이력 확인"),
       Map.entry("f2r_student_search","학생 찾기"), Map.entry("f2r_student_book","학생부 확인"),
@@ -16,6 +19,8 @@ final class CodiToolActivity implements Consumer<String> {
       Map.entry("f2r_grading_save","채점 초안 준비"), Map.entry("f2r_attendance_mark","출결 초안 준비"),
       Map.entry("f2r_gov_support_list","지원 공고 확인"), Map.entry("get_final_context","시험 범위 확인"),
       Map.entry("f2r_lecture_request","인강 제작 요청 준비"));
+  static String knownLabel(String tool) { return LABELS.get(tool); }
+
   private final Map<String,Step> calls = new LinkedHashMap<>();
   private final Consumer<String> text;
   private final Consumer<Step> notify;

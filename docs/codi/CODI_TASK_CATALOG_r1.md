@@ -90,6 +90,7 @@
 | 학생별 약점을 모아 다음 수업 계획을 짜 드릴게요. | ○○ 약점 정리해 줘 | f2r_student_book, f2r_weakness_save |
 | 세무사에게 보낼 장부 자료를 묶어 드릴게요. | 세무사 자료 준비해 줘 | f2r_tax_accountant_pack |
 | 학부모 안내문을 써 드릴게요. 보내기는 원장님이 하세요. | 학부모 안내문 써 줘 | save_parent_notice_draft |
+| 말씀만 하시면 학원 홈페이지를 고쳐 드릴게요. 화면을 보며 「여기 더 밝게」처럼 말하시면 돼요. 공개는 원장님이 누르세요. | 홈페이지 첫 화면 바꿔 줘 | academy_homepage_read, academy_homepage_draft (공개: academy_homepage_publish는 원장 확인 후) |
 
 ### 혜택 (원장님 = 사장님 기준, 12-08 추가)
 원장님은 학원 사장님이기도 하다. 그래서 개인 혜택보다 **소상공인·사업자 혜택**을 앞에 둔다.
