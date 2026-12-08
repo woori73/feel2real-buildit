@@ -21,19 +21,24 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 「코디 기억 설정」 금고 API. 학원은 서버가 CodiAppAccess로 고른다. 응답에는 값이 없다(메타만). */
+/** 「코디 금고」 금고 API. 학원은 서버가 CodiAppAccess로 고른다. 응답에는 값이 없다(메타만). */
 @RestController
 @RequestMapping("/api/codi/vault")
 @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
 class CodiVaultController {
   private final CodiAppAccess access;
   private final CodiVaultService vault;
+  private final CodiVaultMemoryService memory;
+  private final CodiVaultApprovalService approvals;
   private final List<String> origins;
 
-  CodiVaultController(CodiAppAccess access, CodiVaultService vault,
+  CodiVaultController(CodiAppAccess access, CodiVaultService vault, CodiVaultMemoryService memory,
+      CodiVaultApprovalService approvals,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
     this.access = access;
     this.vault = vault;
+    this.memory = memory;
+    this.approvals = approvals;
     this.origins = origins;
   }
 
@@ -49,11 +54,19 @@ class CodiVaultController {
 
   record SwitchInput(Boolean password, Boolean card, Boolean certificate) {}
 
-  record PasswordInput(String label, String loginId, String password) {}
+  record PasswordInput(String label, String loginId, String password, String site) {}
 
   record CardInput(String label, String number, String expiry) {}
 
   record DeviceInput(String name) {}
+
+  record ProfileInput(String field, String value, String itemId, String label) {}
+
+  record SiteInput(String site, Boolean keepLogin) {}
+
+  record OfferAnswer(String site, String answer) {}
+
+  record Decision(String decision) {}
 
   @GetMapping
   CodiVaultService.Overview overview(@ModelAttribute(name = "owner", binding = false) Owner owner) {
@@ -69,7 +82,7 @@ class CodiVaultController {
   @PostMapping("/passwords")
   CodiVaultService.ItemView password(@ModelAttribute(name = "owner", binding = false) Owner owner,
       @RequestBody PasswordInput in) {
-    return vault.savePassword(owner, in.label(), in.loginId(), in.password());
+    return vault.savePassword(owner, in.label(), in.loginId(), in.password(), in.site());
   }
 
   @PostMapping("/cards")
@@ -79,7 +92,7 @@ class CodiVaultController {
 
   @PostMapping(value = "/certificates", consumes = "multipart/form-data")
   CodiVaultService.ItemView certificate(@ModelAttribute(name = "owner", binding = false) Owner owner,
-      @RequestParam String label, @RequestParam String password,
+      @RequestParam String label, @RequestParam String password, @RequestParam(required = false) String site,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate expiresOn,
       @RequestParam("files") List<MultipartFile> files) {
     List<FileIn> in = new ArrayList<>();
@@ -91,7 +104,7 @@ class CodiVaultController {
         throw new UncheckedIOException("인증서 파일을 읽지 못했습니다.", e);
       }
     }
-    return vault.saveCertificate(owner, label, password, expiresOn, in);
+    return vault.saveCertificate(owner, label, password, expiresOn, in, site);
   }
 
   @DeleteMapping("/items/{id}")
@@ -116,6 +129,66 @@ class CodiVaultController {
   @GetMapping("/facts")
   Map<String, Object> facts(@ModelAttribute(name = "owner", binding = false) Owner owner) {
     return Map.of("facts", vault.codiFacts(owner.academyId()), "alerts", vault.alerts(owner.academyId()));
+  }
+
+  // ───── 내 정보·로그인 유지·저장 제안 (값은 응답에 없다) ─────
+
+  @GetMapping("/memory")
+  CodiVaultMemoryService.Memory memory(@ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return memory.memory(owner);
+  }
+
+  /** 덮어쓰기 저장. 한 칸짜리는 같은 칸을 바꾸고, 배송지는 itemId가 없으면 새로 더한다. */
+  @PutMapping("/profile")
+  CodiVaultMemoryService.ProfileValue profile(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody ProfileInput in) {
+    return memory.saveProfile(owner, in.field(), in.value(), in.itemId(), in.label());
+  }
+
+  @PutMapping("/sites")
+  CodiVaultMemoryService.SiteView site(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody SiteInput in) {
+    if (in.keepLogin() == null) throw new IllegalArgumentException("keepLogin을 적어 주세요.");
+    return memory.setKeepLogin(owner, in.site(), in.keepLogin());
+  }
+
+  @DeleteMapping("/sessions")
+  void deleteSession(@ModelAttribute(name = "owner", binding = false) Owner owner, @RequestParam String site) {
+    memory.deleteSession(owner, site);
+  }
+
+  /** 「다음부터 코디가 로그인할까요?」 — 한 번 돌려준 제안은 다시 오지 않는다(그래서 GET이 아닌 POST). */
+  @PostMapping("/offers/take")
+  List<CodiVaultMemoryService.Offer> takeOffers(@ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return memory.takeOffers(owner);
+  }
+
+  @PostMapping("/offers")
+  CodiVaultMemoryService.SiteView answerOffer(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @RequestBody OfferAnswer in) {
+    return memory.answerOffer(owner, in.site(), in.answer());
+  }
+
+  // ───── 승인 한 번 (홈택스·카드사·인증서) ─────
+
+  /** 코디 앱 [승인]/[거절] 카드. needsBiometric이면 앱이 지문·얼굴 확인 뒤 보낸다. */
+  @GetMapping("/approvals/pending")
+  List<CodiVaultApprovalService.ApprovalView> pendingApprovals(
+      @ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return approvals.pending(owner);
+  }
+
+  @PostMapping("/approvals/{id}")
+  CodiVaultApprovalService.ApprovalView decide(@ModelAttribute(name = "owner", binding = false) Owner owner,
+      @PathVariable String id, @RequestBody Decision in) {
+    return approvals.decide(owner, id, in.decision());
+  }
+
+  /** 승인 기록(언제·어느 사이트·무슨 목적·자동 여부). */
+  @GetMapping("/approvals")
+  List<CodiVaultApprovalService.ApprovalView> approvalHistory(
+      @ModelAttribute(name = "owner", binding = false) Owner owner) {
+    return approvals.history(owner);
   }
 
   @PostMapping("/devices")

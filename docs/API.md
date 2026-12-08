@@ -6191,21 +6191,30 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ## 코디 금고 (2026-12-07, V1190)
 
-「코디 기억 설정」 화면 `GET /codi/settings`(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
+「코디 금고」 화면 `GET /codi/settings`(V1192에서 이름 변경, 대화 기억은 `/codi/memories` 「코디 기억 설정」)(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
 
 | 메서드 | 경로 | 내용 |
 |---|---|---|
-| GET | `/api/codi/vault` | `{ready, switches{password,card,certificate}, items[{id,kind,kindLabel,label,hint,expiresOn,daysLeft,enabled,createdAt,lastUsedAt}], alerts[{itemId,label,expiresOn,daysLeft,message}], devices[{id,name,createdAt,lastUsedAt}]}`. `ready=false`면 서버 키 없음 |
+| GET | `/api/codi/vault` | `{ready, switches{password,card,certificate}, items[{id,kind,kindLabel,label,hint,expiresOn,daysLeft,enabled,createdAt,lastUsedAt}], alerts[{itemId,label,expiresOn,daysLeft,message}], devices[{id,name,createdAt,lastUsedAt}], savedCount, usedToday}`. `ready=false`면 서버 키 없음. (V1192) `items[]`에 `site`·`siteLabel`, `savedCount`=저장된 것 전부(내 정보·로그인 유지 포함), `usedToday`=오늘(KST) USE 수 |
 | PUT | `/api/codi/vault/settings` | `{password?,card?,certificate?}` 켜기/끄기(기본 꺼짐) |
-| POST | `/api/codi/vault/passwords` | `{label, loginId, password}` |
+| POST | `/api/codi/vault/passwords` | `{label, loginId, password, site?}` — (V1192) `site`: HOMETAX·CARDSALES·CARD_발급사·ETC(기본) |
 | POST | `/api/codi/vault/cards` | `{label, number, expiry:"MM/YY"}` — Luhn 검사, CVC 안 받음 |
-| POST | `/api/codi/vault/certificates` | multipart `label`, `password`(인증서 비밀번호), `files`(1~4개, 각 256KB 이하), `expiresOn?`(YYYY-MM-DD, X.509 파일이 있으면 그 만료일 우선) |
+| POST | `/api/codi/vault/certificates` | multipart `label`, `password`(인증서 비밀번호), `files`(1~4개, 각 256KB 이하), `expiresOn?`(YYYY-MM-DD, X.509 파일이 있으면 그 만료일 우선), (V1192) `site?` |
 | DELETE | `/api/codi/vault/items/{id}` | 항목 삭제(물리) + 기록 |
 | DELETE | `/api/codi/vault?confirm=ALL` | 전체 삭제: 항목 전부 삭제, PC 연결 해제, 모두 끄기. `{deleted}` |
 | GET | `/api/codi/vault/events` | 최근 50건 사용·삭제 기록 |
 | GET | `/api/codi/vault/facts` | 코디(Claude)에 넘겨도 되는 메타 `{facts:["홈택스 공동인증서 있음(만료 2027-03-31, 114일 남음)"], alerts}` |
 | POST | `/api/codi/vault/devices` | `{name}` → `{id,name,token,notice}` 학원 PC 열쇠(한 번만 보임) |
 | DELETE | `/api/codi/vault/devices/{id}` | PC 연결 해제 |
+| GET | `/api/codi/vault/memory` | (V1191) `{ready, profile[{field,label,multiple,values[{itemId,label,hint,updatedAt}]}], sites[{site,label,keepLogin,saved,expiresAt,lastUsedAt}]}`. 값 없음, `hint`는 가린 값(예: `끝자리 1234`, `김*수`, `***-**-*7890`, `메모 12자`) |
+| PUT | `/api/codi/vault/profile` | `{field, value, itemId?, label?}` 「내 정보」 덮어쓰기 저장. `field`: OWNER_NAME·OWNER_PHONE·EMAIL·ACADEMY_NAME·ACADEMY_ADDRESS·ACADEMY_PHONE·BUSINESS_NUMBER·BUSINESS_TYPE·TAX_EMAIL·SHIPPING_ADDRESS·ORDER_MEMO. 한 칸짜리는 같은 칸을 덮어쓰고, SHIPPING_ADDRESS는 `itemId` 있으면 그 배송지 덮어쓰기·없으면 추가(최대 5개). 응답 `{itemId,label,hint,updatedAt}`(값 없음). 배송지 삭제는 `DELETE /items/{id}` |
+| PUT | `/api/codi/vault/sites` | `{site, keepLogin}` 사이트별 로그인 유지 켜기/끄기(기본 켬). 끄면 저장된 로그인 상태 즉시 삭제. 응답 `SiteView` |
+| DELETE | `/api/codi/vault/sessions?site=` | 저장된 로그인 상태만 삭제(켜기/끄기 유지). 없으면 404 |
+| POST | `/api/codi/vault/offers/take` | 「다음부터 코디가 로그인할까요?」 물어볼 차례인 사이트 `[{site,label,question}]`. 돌려준 제안은 SHOWN이 되어 다시 오지 않는다(한 번만) |
+| POST | `/api/codi/vault/offers` | `{site, answer:"YES"\|"NO"}`. NO면 그 사이트 로그인 유지 끔 + 저장된 로그인 상태 삭제. (V1192) 저장한 작업이 아직 돌면 그 작업 끝에 삭제하고 응답 `dropAfterJob:true` |
+| GET | `/api/codi/vault/approvals/pending` | (V1192) 코디 앱 [승인]/[거절] 카드 `[{id,site,siteLabel,purpose,purposeLabel,question,status,autoApproved,needsBiometric,createdAt,expiresAt,decidedAt,message}]`. 15분 지난 것은 EXPIRED로 바꾸고 빼고 준다. `needsBiometric`=오늘 첫 원장 승인 |
+| POST | `/api/codi/vault/approvals/{id}` | (V1192) `{decision:"APPROVE"\|"DENY"}` → `ApprovalView`. 15분 지남·이미 답함 409, 다른 학원 404 |
+| GET | `/api/codi/vault/approvals` | (V1192) 승인 기록 최근 30건(언제·사이트·목적·상태·자동 여부) |
 
 오류: 꺼진 종류 저장 400, 주민등록번호 꼴 400, 서버 키 없음 503, 다른 학원 항목 404.
 
@@ -6216,7 +6225,13 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | 메서드 | 경로 | 내용 |
 |---|---|---|
 | GET | `/api/codi-vault-worker/items` | 그 PC 학원의 항목 메타 목록(값 없음) |
-| POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409 |
+| POST | `/api/codi-vault-worker/secrets` | `{itemId, purpose:"HOMETAX_FILL", jobId?, approvalId?}` → `{itemId,kind,label,expiresOn,secret,handling}`. 켜진 종류만, 꺼낼 때마다 USE 기록. 열쇠 오류 403, 다른 학원 404, 꺼짐 409. PROFILE·SESSION 항목은 400(아래 전용 길). (V1192) 인증서·site≠ETC 항목은 오늘 APPROVED인 같은 site·purpose 승인 `approvalId`가 없으면 409. purpose는 site별 허용 목록 밖이면 400 |
+| POST | `/api/codi-vault-worker/profile` | (V1191) `{purpose:"ORDER_FILL", jobId?}` → `{fields{OWNER_NAME:…,…}, shippingAddresses[{itemId,label,value}], handling}`. 읽을 때마다 USE 기록 한 줄 |
+| POST | `/api/codi-vault-worker/sessions` | (V1191) 로그인 성공 직후 `{site, label?, state, jobId?}`(`state`=Playwright storageState, 512KB 이하) → `{site, saved, expiresAt}`. 만료 = min(가장 늦은 쿠키 만료, 지금+90일), 이미 만료면 400. 사이트 로그인 유지가 꺼져 있으면 `saved:false`. 사이트 첫 저장이면 원장 앱에 제안 카드가 한 번 뜬다 |
+| POST | `/api/codi-vault-worker/sessions/open` | (V1191) `{site, purpose, jobId?, approvalId?}` → `{site,label,expiresAt,state,handling}`. 없거나 만료 404(만료면 삭제), 꺼짐 409. USE 기록. (V1192) purpose는 호스트 묶음별 허용 목록(400). 「아니요」를 받은 사이트도 저장한 그 `jobId` 안에서는 열린다. (12-08 원장 결정) 홈택스·여신협회 카드매출·카드사 호스트는 `approvalId`가 있어야 연다: 같은 학원·APPROVED·같은 사이트 묶음·같은 purpose·오늘(KST) 승인. 없으면 409 「원장님 승인이 필요해요」(응답·로그에 로그인 상태 없음). 승인은 사이트 기준이라 인증서 항목으로 받은 승인과 별개로 site 단위 승인(`POST /approvals {site}`)을 쓰고, 같은 날 같은 사이트는 자동 승인 |
+| POST | `/api/codi-vault-worker/approvals` | (V1192) `{itemId?, site?, purpose, jobId?}` → `ApprovalView`. 원장 앱에 [승인]/[거절] 카드. 오늘 같은 site를 원장이 승인했으면 바로 `APPROVED`·`autoApproved:true`. 승인이 필요 없는 항목(ETC 비밀번호 등) 400 |
+| GET | `/api/codi-vault-worker/approvals/{id}` | (V1192) 승인 상태. PENDING → 몇 초 뒤 다시, APPROVED → `approvalId`로 `secrets`, DENIED·EXPIRED → 작업 멈춤(「승인을 기다려요」) |
+| POST | `/api/codi-vault-worker/jobs/{jobId}/finish` | (V1192) 작업 끝. 이 작업에서 「아니요」를 받은 사이트의 로그인 상태 삭제 → `{jobId, droppedSites[]}` |
 
 ### 코디 둘러보기
 

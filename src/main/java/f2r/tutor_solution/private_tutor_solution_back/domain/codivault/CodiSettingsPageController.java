@@ -8,7 +8,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
-/** 「코디 기억 설정」 화면. 지금은 금고 칸만 있고, 기억 항목은 같은 화면에 이어 붙인다. */
+/** 「코디 금고」 화면(/codi/settings). 대화 기억은 /codi/memories 「코디 기억 설정」이 따로 맡는다. */
 @Controller
 class CodiSettingsPageController {
   private final CodiAppAccess access;
