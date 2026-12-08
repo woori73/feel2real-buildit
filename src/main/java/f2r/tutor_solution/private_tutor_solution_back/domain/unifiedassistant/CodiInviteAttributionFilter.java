@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -26,9 +27,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class CodiInviteAttributionFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(CodiInviteAttributionFilter.class);
   private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
-  private final CodiInviteService invites;
+  // 웹 계층만 띄우는 테스트(@WebMvcTest)는 필터는 올리지만 서비스는 올리지 않는다. 그때는 아무것도 하지 않는다.
+  private final ObjectProvider<CodiInviteService> invites;
 
-  CodiInviteAttributionFilter(CodiInviteService invites) {
+  CodiInviteAttributionFilter(ObjectProvider<CodiInviteService> invites) {
     this.invites = invites;
   }
 
@@ -41,12 +43,13 @@ class CodiInviteAttributionFilter extends OncePerRequestFilter {
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth != null && auth.getPrincipal() instanceof AuthenticatedPrincipal p && p.userId() != null) {
+    CodiInviteService service = invites.getIfAvailable();
+    if (service != null && auth != null && auth.getPrincipal() instanceof AuthenticatedPrincipal p && p.userId() != null) {
       String value = cookie(request);
       int dot = value.lastIndexOf('.');
       try {
         LocalDateTime clickedAt = LocalDateTime.ofInstant(Instant.ofEpochSecond(Long.parseLong(value.substring(dot + 1))), KOREA);
-        CodiInviteService.Result result = invites.attribute(p.userId(), value.substring(0, Math.max(dot, 0)), clickedAt);
+        CodiInviteService.Result result = service.attribute(p.userId(), value.substring(0, Math.max(dot, 0)), clickedAt);
         log.info("codi invite attribution result={}", result); // 코드·계정 id·번호는 남기지 않는다
       } catch (RuntimeException e) {
         log.warn("codi invite attribution skipped: {}", e.getClass().getSimpleName());
