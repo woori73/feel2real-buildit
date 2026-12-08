@@ -79,7 +79,7 @@ jobs:
           CODI_AGENT_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_agent_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_USER: root
           CODI_ONBOARDING_TEST_PASSWORD: ci_test_root_pw
-        run: ./gradlew test --no-daemon --tests '*CodiAgentAttendanceMySqlTest.givenCombinedHomepageAndFakeOwner*' --tests '*McpAcademyToolsTest' --tests '*McpAcademyHomepageMySqlTest'
+        run: ./gradlew test --no-daemon --tests '*CodiAgentAttendanceMySqlTest.givenCombinedHomepageAndFakeOwner*' --tests '*CodiAgentAttendanceMySqlTest.givenDemoOwner_whenReviewingFive*' --tests '*McpAcademyToolsTest' --tests '*McpAcademyHomepageMySqlTest'
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -87,5 +87,6 @@ jobs:
           name: combined-homepage-rehearsal
           path: |
             build/reports/codi-homepage
+            build/reports/codi-demo56
             build/test-results/test/TEST-*CodiAgentAttendanceMySqlTest.xml
           retention-days: 30
