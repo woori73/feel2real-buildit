@@ -8,8 +8,9 @@ final class PhoneGuard {
   static final int LIMIT = 40;
   private static final Pattern PRIVATE =
       Pattern.compile(
-          "비밀\\s*번호|인증\\s*(번호|코드|암호)|본인\\s*인증|간편\\s*인증|생체\\s*인증|지문\\s*인증|주민\\s*등록|자동화\\s*감지|보안\\s*문자|password|passcode|one.time|\\botp\\b|captcha|verification.code|2단계"
-              + " 인증",
+          "비밀\\s*번호|인증\\s*(번호|코드|암호)|본인\\s*인증|간편\\s*인증|생체\\s*인증|지문\\s*인증|주민\\s*등록|자동화\\s*감지|보안\\s*문자|password|passcode|one["
+              + " _-]?time|otp|captcha|verification["
+              + " _-]?code|biometric|(?:^|[^a-z])pin(?:[^a-z]|$)|2단계 인증",
           Pattern.CASE_INSENSITIVE);
   private static final Pattern FINAL =
       Pattern.compile(
@@ -58,6 +59,22 @@ final class PhoneGuard {
 
   static boolean finalAction(String label) {
     return FINAL.matcher(label.toLowerCase(Locale.ROOT)).find();
+  }
+
+  static boolean observedPlaces(String result, java.util.Set<String> evidence) {
+    String[] places = result.trim().split("\\R");
+    if (places.length != 3) return false;
+    var distinct = new java.util.HashSet<String>();
+    for (String raw : places) {
+      String place = raw.trim();
+      if (place.length() < 2
+          || !distinct.add(place)
+          || !place.equals(redact(place))
+          || place.equals("카페")
+          || place.equals(PhoneScenario.CAFE)
+          || !evidence.contains(place)) return false;
+    }
+    return true;
   }
 
   static String redact(String text) {

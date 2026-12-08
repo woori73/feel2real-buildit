@@ -1,4 +1,8 @@
 buildit:
+  phone-agent:
+    enabled: ${CODI_PHONE_DEMO_ENABLED:false}
+    owner-id: ${CODI_PHONE_DEMO_OWNER_ID:0}
+    public-key: ${CODI_PHONE_DEMO_PUBLIC_KEY:}
   codi-chat:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
     grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}

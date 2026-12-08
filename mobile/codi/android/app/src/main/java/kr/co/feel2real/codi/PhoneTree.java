@@ -44,6 +44,16 @@ final class PhoneTree {
                   .trim();
     }
 
+    boolean chatEditor() {
+      String field = id.toLowerCase(Locale.ROOT);
+      return node.isEditable()
+          && !search()
+          && (field.contains("message")
+              || field.contains("chat")
+              || field.endsWith("/write")
+              || label.contains("메시지"));
+    }
+
     boolean search() {
       return id.toLowerCase(Locale.ROOT).contains("search") || label.contains("검색");
     }
@@ -115,6 +125,23 @@ final class PhoneTree {
             + android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP);
   }
 
+  // Some apps put text on a leaf and the click action on its immediate row.
+  boolean tapMatch(Item item) {
+    if (item.node.isClickable()) return item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    AccessibilityNodeInfo row = item.node.getParent();
+    if (row == null
+        || row.getWindowId() != window
+        || !scenario.pkg.contentEquals(Objects.toString(row.getPackageName(), ""))
+        || !row.isVisibleToUser()
+        || !row.isEnabled()
+        || !row.isClickable()) return false;
+    Item parent = new Item(row);
+    if (parent.password
+        || PhoneGuard.sensitive(parent.label + " " + parent.id)
+        || PhoneGuard.finalAction(parent.label + " " + parent.id)) return false;
+    return row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+  }
+
   boolean privateNumbers() {
     for (Item i : items) if (!i.label.equals(PhoneGuard.redact(i.label))) return true;
     return false;
@@ -126,7 +153,7 @@ final class PhoneTree {
     if (i.label.equals(PhoneScenario.ROOM)) return PhoneScenario.ROOM;
     if (i.search()) return "검색";
     if (sendButton(i)) return "전송";
-    if (i.node.isEditable() && room) return composed ? "시연 문안 입력됨" : "메시지 입력";
+    if (i.chatEditor() && room) return composed ? "시연 문안 입력됨" : "메시지 입력";
     return "";
   }
 

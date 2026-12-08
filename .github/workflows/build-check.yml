@@ -603,6 +603,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload phone rehearsal server for staging
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/codi-phone-demo' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-phone-rehearsal-server-${{ github.sha }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-plain.jar
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Stage build artifacts (SHA-bound)
         # 운영 배포용 main JAR 또는 모바일 파일럿 내부 PR의 스테이징 JAR.
         # PR 아티팩트 이름에는 실제 빌드한 테스트 병합 커밋의 SHA를 쓴다.

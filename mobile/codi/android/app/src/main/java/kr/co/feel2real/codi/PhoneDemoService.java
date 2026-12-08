@@ -20,10 +20,11 @@ public final class PhoneDemoService extends AccessibilityService {
   private PhoneDeviceClient client;
   private PhoneScenario scenario;
   private String run, last;
+  private final Set<String> mapResults = new HashSet<>();
   private int generation, step;
   private LinearLayout panel;
   private TextView label;
-  private Button proceed;
+  private Button proceed, edit;
   private WindowManager windows;
   private boolean busy, paused;
   private String jpeg, imageScreen;
@@ -84,8 +85,13 @@ public final class PhoneDemoService extends AccessibilityService {
       panel.addView(actions);
       Button halt = new Button(this);
       halt.setText("멈춤");
-      halt.setOnClickListener(v -> stop());
+      halt.setOnClickListener(v -> finish("원장이 시연을 멈췄습니다."));
       actions.addView(halt);
+      edit = new Button(this);
+      edit.setText("고치기");
+      edit.setVisibility(View.GONE);
+      edit.setOnClickListener(v -> finish("전송 승인을 취소했습니다. 카톡 입력창에서 문안을 고쳐 주세요."));
+      actions.addView(edit);
       proceed = new Button(this);
       proceed.setFilterTouchesWhenObscured(true);
       actions.addView(proceed);
@@ -118,6 +124,7 @@ public final class PhoneDemoService extends AccessibilityService {
     generation++;
     main.removeCallbacksAndMessages(null);
     guard.stop();
+    mapResults.clear();
     String previous = run;
     PhoneDeviceClient api = client;
     run = null;
@@ -147,6 +154,7 @@ public final class PhoneDemoService extends AccessibilityService {
       panel.removeView(preview);
       preview = null;
     }
+    edit.setVisibility(View.GONE);
     proceed.setVisibility(View.GONE);
     label.setText("코디 · " + scenario.label + " · " + step + "걸음");
     main.postDelayed(this::observe, delay);
@@ -154,6 +162,7 @@ public final class PhoneDemoService extends AccessibilityService {
 
   private void hold(String text, String button, Runnable action) {
     paused = true;
+    edit.setVisibility(View.GONE);
     guard.await(null);
     label.setText(text);
     proceed.setText(button);
@@ -187,6 +196,15 @@ public final class PhoneDemoService extends AccessibilityService {
       if (snapshot.protectedScreen) {
         handoff("여기는 원장님이 직접 진행해 주세요.");
         return;
+      }
+      if (scenario == PhoneScenario.MAP) {
+        for (var item : snapshot.items) {
+          if (mapResults.size() >= 1600) break;
+          if (!item.node.isVisibleToUser() || item.node.isEditable()) continue;
+          String text = Objects.toString(item.node.getText(), "").trim();
+          if (text.length() >= 2 && text.length() <= 100 && text.equals(PhoneGuard.redact(text)))
+            mapResults.add(text);
+        }
       }
       if (!guard.next()) {
         finish("40걸음에 도달했습니다.");
@@ -280,6 +298,9 @@ public final class PhoneDemoService extends AccessibilityService {
         case "phone_done":
           if (scenario == PhoneScenario.CHAT) finish("전송 승인 전에 시연이 끝났습니다.");
           else if (scenario == PhoneScenario.VIDEO && !videoSelected) finish("강의 재생을 확인하지 못했습니다.");
+          else if (scenario == PhoneScenario.MAP
+              && !PhoneGuard.observedPlaces(a.getString("result"), mapResults))
+            finish("검색 결과에서 서로 다른 카페 세 곳을 확인하지 못했습니다.");
           else finish(PhoneGuard.redact(a.getString("result")));
           return;
         case "phone_screen":
@@ -339,9 +360,7 @@ public final class PhoneDemoService extends AccessibilityService {
                 scenario == PhoneScenario.CHAT
                     && item.node.isEditable()
                     && (item.search() && value.equals(PhoneScenario.ROOM)
-                        || screen.inComposer()
-                            && !item.search()
-                            && value.equals(PhoneScenario.MESSAGE));
+                        || screen.room && item.chatEditor() && value.equals(PhoneScenario.MESSAGE));
             if (!allowed) {
               handoff("입력할 곳을 직접 확인해 주세요.");
               return;
@@ -362,6 +381,7 @@ public final class PhoneDemoService extends AccessibilityService {
                 PhoneScenario.ROOM + "에 보낼까요?\n" + PhoneScenario.MESSAGE,
                 "승인",
                 () -> approve(target, index));
+            edit.setVisibility(View.VISIBLE);
             guard.await(target);
             awaitingTap = true;
             return;
@@ -372,9 +392,11 @@ public final class PhoneDemoService extends AccessibilityService {
           } else if (scenario == PhoneScenario.CHAT
                   && (item.search() || item.label.equals(PhoneScenario.ROOM))
               || scenario == PhoneScenario.VIDEO
+                  && !item.node.isEditable()
+                  && !item.search()
                   && item.label.contains("관계대명사")
                   && !item.label.contains("광고")) {
-            boolean clicked = item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            boolean clicked = screen.tapMatch(item);
             if (scenario == PhoneScenario.VIDEO && clicked) videoSelected = true;
             last = clicked ? "버튼을 눌렀습니다." : "직접 눌러 주세요.";
           } else {

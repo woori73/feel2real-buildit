@@ -46,13 +46,23 @@ public class PhoneDemoPlugin extends Plugin {
 
   @PluginMethod
   public void ready(PluginCall call) {
-    getActivity().runOnUiThread(() -> {
-      if (!trusted() || PhoneDemoService.connected == null) {call.resolve(new JSObject().put("enabled", false)); return;}
-      worker.execute(() -> {
-        try {api.send(new JSONObject().put("op","probe")); call.resolve(new JSObject().put("enabled",true));}
-        catch(Exception unavailable){call.resolve(new JSObject().put("enabled",false));}
-      });
-    });
+    getActivity()
+        .runOnUiThread(
+            () -> {
+              if (!trusted() || PhoneDemoService.connected == null) {
+                call.resolve(new JSObject().put("enabled", false));
+                return;
+              }
+              worker.execute(
+                  () -> {
+                    try {
+                      api.send(new JSONObject().put("op", "probe"));
+                      call.resolve(new JSObject().put("enabled", true));
+                    } catch (Exception unavailable) {
+                      call.resolve(new JSObject().put("enabled", false));
+                    }
+                  });
+            });
   }
 
   @PluginMethod
