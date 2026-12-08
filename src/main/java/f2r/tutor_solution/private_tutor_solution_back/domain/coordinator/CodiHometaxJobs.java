@@ -21,7 +21,7 @@ public class CodiHometaxJobs {
   static final String SOURCE = "HOMETAX_DEMO";
   public static final String TYPE = "HOMETAX_FILL";
   static final String PC = "ACADEMY_PC";
-  static final String INSTRUCTIONS = "학원 PC에서 tools/f2r-pc/hometax/rehearse.py를 동봉한 가명 장부로 실행하세요. "
+  static final String INSTRUCTIONS = "학원 PC에서 tools/f2r-pc/hometax/rehearse.py를 동봉한 가명 장부와 --live-job 작업번호로 실행하세요. screen_ticket은 PC의 숨김 입력 또는 CODI_SCREEN_TICKET으로만 전달하세요. "
       + "시험 금고가 연결되었으면 --check-vault로 시연 인증서 준비 상태를 확인하세요. "
       + "원장 확인 대기 화면에서 멈추세요. 세무 제출은 하지 마세요. f2r_pc_task_finish에는 outcome DONE 또는 FAILED와 고정 요약 ‘입력 연습’만 보내세요.";
   private final CodiAppAccess access;

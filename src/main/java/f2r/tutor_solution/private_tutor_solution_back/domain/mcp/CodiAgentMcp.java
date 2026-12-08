@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemories;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class CodiAgentMcp {
+  @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   @org.springframework.beans.factory.annotation.Autowired
@@ -132,6 +134,7 @@ public class CodiAgentMcp {
     for (String name : List.of(CodiDemoTools.EXAM, CodiDemoTools.PAYMENT, CodiDemoTools.HOMETAX)) {
       if (demo.allowed(name, turn.academy, identity)) available.add(demo.definition(name));
     }
+    if (identity.scopes().contains(McpOAuth.COORD_DRAFT)) available.add(CodiMemories.definition());
     if (canSchedule(identity, turn.academy)) available.add(CodiScheduledAbsences.definition());
     return available;
   }
@@ -146,6 +149,15 @@ public class CodiAgentMcp {
 
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    if (CodiMemories.TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer)!=turn || !i.scopes().contains(McpOAuth.COORD_DRAFT))
+          throw McpOAuth.error(403, "tool_not_granted");
+        var draft=memories.prepare(i.principal(),args);
+        propose(turn,name,draft,draft.path("subject").asText()+" · "+draft.path("note").asText());
+        return Map.of("status","AWAITING_OWNER_BUTTON");
+      }
+    }
     if (CodiScheduledAbsences.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || !canSchedule(i, turn.academy)) throw McpOAuth.error(403, "tool_not_granted");
@@ -244,6 +256,11 @@ public class CodiAgentMcp {
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
+    if (CodiMemories.TOOL.equals(decision.tool())) {
+      if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
+      memories.approve(i.principal(),decision.id(),decision.arguments());
+      return Map.of("saved",true);
+    }
     if (CodiScheduledAbsences.TOOL.equals(decision.tool())) {
       if (!canSchedule(i, academy)) throw McpOAuth.error(403, "tool_not_granted");
       return Map.of("scheduleMessage", absences.apply(i.principal(), academy, decision.arguments()));

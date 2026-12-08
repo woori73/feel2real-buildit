@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>코디 기억 설정</title>
+<link rel="stylesheet" href="/css/codi_memories.css"><script defer src="/js/codi_memories.js"></script>
+</head><body><main>
+<a href="/codi">← 코디 대화</a>
+<h1>코디 기억 설정</h1>
+<p id="notice">Claude API(해외 서버)로 전송되며 학습에는 쓰이지 않습니다.</p>
+<p id="status" role="status"></p>
+<div id="groups"></div>
+<dialog id="editor"><form>
+<h2>기억 카드</h2>
+<label>대상<input name="subject" maxlength="100" required autocomplete="off" placeholder="예: 시연별 어머님"></label>
+<label>기억할 내용<textarea name="note" required maxlength="1000" rows="3" autocomplete="off"></textarea></label>
+<p role="alert"></p>
+<div><button type="button" id="close">취소</button><button>저장</button></div>
+</form></dialog>
+</main></body></html>
