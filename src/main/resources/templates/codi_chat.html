@@ -15,7 +15,7 @@
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=person-memory-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=person-memory-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=codi-3d-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
 </head>
@@ -47,7 +47,11 @@
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
     </section>
     <footer id="codiWorkComposer">
-      <progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress>
+      <div id="codiWorkRun">
+        <img src="/img/agents/codi/work-loop.webp?v=codi-3d-1" width="48" height="48" alt="" loading="lazy">
+        <span id="codiWorkRunText" role="status"></span>
+        <progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress>
+      </div>
       <p id="codiWorkStatus" role="status"></p>
       <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
         <button type="button" id="codiCapture">사진 찍기</button>
