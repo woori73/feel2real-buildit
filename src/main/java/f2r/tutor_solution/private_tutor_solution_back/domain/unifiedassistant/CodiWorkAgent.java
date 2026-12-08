@@ -415,44 +415,71 @@ public class CodiWorkAgent {
       int start = messages.size();
       messages.add(CodiAgentModel.Turn.text("user", userText));
       model.requireAvailable();
-      for (int round = 0; round < 4 + Math.min(context.verified.size(), CodiBatchAttendance.LIMIT); round++) {
+      boolean askedForResult = false;
+      long deadline = System.nanoTime() + Duration.ofSeconds(210).toNanos();
+      while (System.nanoTime() < deadline) {
         if (!budget.tryAcquireCodi(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "학원 업무 AI 사용 한도에 도달했습니다.");
         List<CodiAgentModel.Part> parts = model.workReply(List.copyOf(messages), prefix, forced);
         if (parts == null || parts.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 답변을 확인하지 못했습니다.");
         var calls = parts.stream().filter(p -> "tool_use".equals(p.type())).toList();
-        if (calls.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "도구는 한 번에 하나씩 확인해야 합니다.");
+        if (calls.size() > 1 && (forced != null || calls.stream().anyMatch(call ->
+            "f2r_confirm".equals(call.name()) || "f2r_undo".equals(call.name()))))
+          throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "확정과 취소는 해당 승인 버튼 한 건씩 처리합니다.");
         if (calls.isEmpty()) {
           if (forced != null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "승인한 업무 도구가 응답하지 않았습니다. 같은 버튼으로 다시 확인해 주세요.");
           String text = parts.stream().filter(p -> "text".equals(p.type())).map(CodiAgentModel.Part::text)
               .filter(Objects::nonNull).reduce((a, b) -> a + "\n" + b).orElse("");
           if (text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "답변을 확인하지 못했습니다.");
+          if (!askedForResult && promisesLookup(text)) {
+            askedForResult = true;
+            messages.add(CodiAgentModel.Turn.text("assistant", text));
+            messages.add(CodiAgentModel.Turn.text("user", RESULT_NOW));
+            continue;
+          }
           String message = UNVERIFIED_COMPLETION.matcher(text).find()
               ? "도구로 확인한 기록 변경이 없습니다. 업무를 요청하면 초안을 보여 드리고 승인받겠습니다."
               : text;
           messages.add(CodiAgentModel.Turn.text("assistant", message));
           return complete(context, request, token, messages, start, parts.getFirst().model(), new Outcome(message, List.of(), null, Map.of(), true));
         }
-        var call = calls.getFirst();
-        if (call.id() == null || call.input() == null || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
-        // Preserve the signature for this tool round only. Only server summaries reach the UI.
-        messages.add(new CodiAgentModel.Turn("assistant", parts.stream()
-            .filter(part -> part.thought() != null || part == call).toList()));
-        Outcome outcome;
-        try {
-          outcome = execute(principal, context, token, action, call);
-        } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
-          outcome = rejectedTool(context, error);
+        var ids = new java.util.HashSet<String>();
+        for (var call : calls) {
+          if (call.id() == null || call.id().isBlank() || !ids.add(call.id()) || call.input() == null
+              || JSON.writeValueAsString(call.input()).length() > 6000) throw bad("도구 요청을 확인해 주세요.");
         }
-        messages.add(new CodiAgentModel.Turn("user", List.of(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")))));
-        if (outcome.stop()) {
-          messages.add(CodiAgentModel.Turn.text("assistant", outcome.message()));
-          return complete(context, request, token, messages, start, parts.getFirst().model(), outcome);
+        messages.add(new CodiAgentModel.Turn("assistant", parts.stream()
+            .filter(part -> part.thought() != null || "tool_use".equals(part.type())).toList()));
+        var results = new ArrayList<CodiAgentModel.Part>();
+        Outcome terminal = null;
+        for (var call : calls) {
+          if (terminal != null) {
+            results.add(CodiAgentModel.Part.result(call.id(), "원장 확인 후 계속합니다.", true));
+            continue;
+          }
+          Outcome outcome;
+          try {
+            outcome = execute(principal, context, token, action, call);
+          } catch (ResponseStatusException | IllegalArgumentException | IllegalStateException | AccessDeniedException error) {
+            outcome = rejectedTool(context, error);
+          }
+          results.add(CodiAgentModel.Part.result(call.id(), JSON.writeValueAsString(outcome.data()), outcome.data().containsKey("error")));
+          if (outcome.stop() && (calls.size() == 1 || !outcome.cards().isEmpty())) terminal = outcome;
+        }
+        messages.add(new CodiAgentModel.Turn("user", results));
+        if (terminal != null) {
+          messages.add(CodiAgentModel.Turn.text("assistant", terminal.message()));
+          return complete(context, request, token, messages, start, parts.getFirst().model(), terminal);
         }
         forced = null;
       }
-      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "업무 도구 호출 한도에 도달했습니다. 요청을 나누어 주세요.");
+      throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "도구 응답 시간이 초과되었습니다. 다시 확인해 주세요.");
     }
   }
+
+  static final String RESULT_NOW = "지금 바로 확인해서 결과로 답하세요";
+  private static final Pattern LOOKUP_PROMISE = Pattern.compile(
+      "(?:(?:확인|조회)\\s*(?:해\\s*(?:보|드리))?하?겠습니다|다시\\s*확인|잠시만요)[.!…\\s]*$");
+  static boolean promisesLookup(String reply) { return LOOKUP_PROMISE.matcher(reply).find(); }
 
   private enum ShortReply {
     YES, NO;

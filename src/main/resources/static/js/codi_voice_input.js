@@ -19,15 +19,14 @@
     if (!Recognition) return null;
     let recognizer, notify = () => {};
     return {
-      silenceHandled:true,
       available: async () => ({available:true}),
       checkPermissions: async () => ({speechRecognition:'granted'}),
       addListener: async (_, callback) => { notify=callback; return {remove(){ notify=()=>{}; }}; },
       start: () => new Promise((resolve,reject) => {
         const r=new Recognition(); recognizer=r;
         r.lang='ko-KR'; r.interimResults=true; r.continuous=true;
-        const finals=new Map(), interim=new Set(); let quiet;
-        function activity() { clearTimeout(quiet); notify({status:'started'}); quiet=setTimeout(()=>r.stop(),1200); }
+        const finals=new Map(), interim=new Set(); let quiet, timedStop=false;
+        function activity() { clearTimeout(quiet); notify({status:'started'}); quiet=setTimeout(()=>{ timedStop=true; r.stop(); },2500); }
         r.onspeechstart=()=>{ clearTimeout(quiet); notify({status:'started'}); };
         r.onspeechend=activity;
         r.onresult=e=>{
@@ -40,8 +39,8 @@
           }
           for (const index of interim) if (index >= e.results.length) interim.delete(index);
         };
-        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({matches:interim.size ? [] : [[...finals.values()].join(' ').trim()]});};
-        r.onerror=e=>{clearTimeout(quiet); reject(new Error(e.error==='not-allowed'?'Missing permission':'No match'));};
+        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({...(timedStop ? {quiet:true} : {}), matches:interim.size ? [] : [[...finals.values()].join(' ').trim()]});};
+        r.onerror=e=>{clearTimeout(quiet); reject(new Error(e.error==='not-allowed'?'Missing permission':e.error==='no-speech'?'No speech input':e.error));};
         r.start();
       }),
       finish:async()=>recognizer?.stop(),
@@ -51,8 +50,9 @@
 
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
-    onFinalized = () => {}, schedule = setTimeout, unschedule = clearTimeout }) {
+    onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
+    let partialListener;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
     function finish() {
       if (!running || finishing) return Promise.resolve(false);
@@ -70,11 +70,15 @@
       cancel();
       message('받아쓴 내용을 확인해 주세요.');
     }
-    function armQuiet() { unschedule(quiet); quiet=schedule(completeFinal,1200); }
+    function armQuiet() {
+      unschedule(quiet);
+      quiet = schedule(completeFinal,2500);
+    }
     function cleanup() {
       unschedule(quiet); unschedule(deadline);
       if (settled) { settled(false); settled=null; }
       unschedule(timer); unschedule(silenceTimer);
+      if (partialListener) { Promise.resolve(partialListener.remove()).catch(() => {}); partialListener = null; }
       if (listener) { Promise.resolve(listener.remove()).catch(() => {}); listener = null; }
     }
     function cancel() {
@@ -109,6 +113,16 @@
         const granted = permission.speechRecognition === 'granted' ? permission : await plugin.requestPermissions();
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
+        if (availability.partialWithFinal) {
+          const partial = await plugin.addListener('partialResults', event => {
+            if (!valid() || !event.matches?.[0]) return;
+            pendingSpeech = true;
+            unschedule(quiet);
+            interim(event.matches[0]);
+          });
+          if (!valid()) { await partial.remove(); return; }
+          partialListener = partial;
+        }
         const handle = await plugin.addListener('listeningState', event => {
           if (!valid()) return;
           if (event.status === 'started') {
@@ -125,10 +139,11 @@
         waitForSpeech();
         while (valid()) {
           state('listening');
-          let phrase, recognitionError;
+          let phrase, recognitionError, quietFinal;
           try {
-            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}) });
             phrase = result.matches?.[0]?.trim();
+            quietFinal = result.quiet;
           } catch (error) {
             if (['Missing permission', 'Insufficient permissions', 'CANCELLED'].includes(error?.message)) throw error;
             recognitionError = error;
@@ -139,6 +154,14 @@
             return;
           }
           if (!phrase) {
+            const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
+            if (!noSpeech) {
+              unschedule(quiet);
+              if (onFailure || finishing || ++failures >= 2) {
+                onFailure?.(); message(fallback); return;
+              }
+              continue;
+            }
             if (finishing) {
               if (!pendingSpeech && hasFinal) completeFinal();
               else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
@@ -148,12 +171,7 @@
               if (silenceTimer === null) waitForSpeech();
               continue;
             }
-            if (hasFinal && !pendingSpeech) {
-              // Let a hands-free conversation use the last complete text; manual input stays in its draft.
-              onFinalized(readDraft().value);
-            }
-            const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
-            message(noSpeech ? '음성을 두 번 연속 듣지 못했습니다. 받아쓴 내용은 그대로입니다. 다시 눌러 주세요.' : fallback);
+            message('음성을 두 번 연속 듣지 못했습니다. 받아쓴 내용은 그대로입니다. 다시 눌러 주세요.');
             return;
           }
           failures = 0;
@@ -166,7 +184,7 @@
           expected = value;
           writeDraft(value);
           hasFinal=true; pendingSpeech=false;
-          if (finishing || plugin.silenceHandled) { completeFinal(); return; }
+          if (finishing || quietFinal) { completeFinal(); return; }
           armQuiet();
           if (value.length === maxLength) {
             message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
@@ -260,7 +278,7 @@
       const owner = principal;
       if (!(await recording.controller.finish()) || owner !== principal || document.hidden) return;
       const finalText=mode.input.value;
-      await new Promise(resolve => setTimeout(resolve,350));
+      await new Promise(resolve => setTimeout(resolve,1500));
       if (principal===owner && !document.hidden && !recording && mode.input.value===finalText && finalText.trim()) mode.form.requestSubmit();
     }, true);
   }

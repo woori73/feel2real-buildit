@@ -21,27 +21,37 @@
     };
   }
 
+  const shortReplies = new Set(['네', '응', '예', '맞아', '맞아요', '그래', '아니', '아니요', '아니오', '아냐', '취소']);
+
   /**
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
-  function createTalkLoop({ listen, send, speak, state, message, maxMisses = 2 }) {
+  function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2 }) {
     let running = false, generation = 0;
     async function run(turn) {
       let misses = 0;
       while (running && turn === generation) {
         state('listening');
         let heard = '';
-        try { heard = speakableText(await listen()); } catch (error) { heard = ''; }
+        try { heard = speakableText(await listen()); } catch (_) {
+          if (running && turn === generation) message('음성 연결이 끊겼어요. 입력 내용을 확인해 주세요.');
+          break;
+        }
         if (!running || turn !== generation) return;
         if (!heard) {
           if (++misses >= maxMisses) { message('말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'); break; }
           continue;
         }
+        const words = heard.replace(/[\p{P}\s]+$/gu, '');
+        if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !expectsReply())) {
+          message('짧게 들렸어요. 입력 내용을 확인해 주세요.');
+          break;
+        }
         misses = 0;
         state('thinking');
         let answer = '';
-        try { answer = speakableText(await send(heard)); } catch (error) { answer = ''; }
+        try { answer = speakableText(await send(heard, () => running && turn === generation)); } catch (error) { answer = ''; }
         if (!running || turn !== generation) return;
         if (!answer) { message('코디 답을 받지 못해 음성 대화를 멈췄습니다.'); break; }
         state('speaking');
@@ -154,15 +164,16 @@
   }
   let turnInput;
   function listen() {
-    return new Promise(resolve => {
+    return new Promise((resolve,reject) => {
       const plugin = androidPlugin() || window.codiSpeech.browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
       let finalText='';
       const owner=principal;
       turnInput=window.codiSpeech.createVoiceInput({plugin, current:()=>principal===owner && loop.isRunning(),
         maxLength:Infinity, readDraft:()=>({value:input.value,start:input.value.length,end:input.value.length}),
         writeDraft:text=>{ input.value=text; input.dispatchEvent(new Event('input',{bubbles:true})); },
-        onFinalized:text=>{ finalText=text; }, message:()=>{},
-        state:value=>{ if(value==='idle') { turnInput=null; resolve(finalText); } }
+        onFinalized:text=>{ finalText=text; }, onFailure:()=>reject(new Error('recognition failed')),
+        interim:text=>{ if (voiceStatus) voiceStatus.textContent=text; }, message:()=>{},
+        state:value=>{ if(value==='idle') { turnInput=null; if (!finalText && input.value.trim()) reject(new Error('incomplete dictation')); else resolve(finalText); } }
       });
       void turnInput.start();
     });
@@ -178,10 +189,16 @@
   const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
-    send: async text => {
+    expectsReply: () => {
+      const answers = log.querySelectorAll('article.codi-answer[data-complete]');
+      if (answers[answers.length - 1]?.hasAttribute('data-asks-question')) return true;
+      return Array.from(log.querySelectorAll('.codi-work-card button[data-action="APPROVE"]:enabled:not([data-stale="true"])'))
+        .some(button => button.getClientRects().length > 0);
+    },
+    send: async (text, sameTurn) => {
       const owner=principal;
-      await new Promise(resolve=>setTimeout(resolve,350));
-      if (!loop.isRunning() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      if (!sameTurn() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
       const answer = nextAnswer();
       form.requestSubmit();
       return answer;

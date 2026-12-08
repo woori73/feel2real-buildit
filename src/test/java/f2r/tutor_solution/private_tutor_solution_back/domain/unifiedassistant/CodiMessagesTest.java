@@ -11,6 +11,26 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
   @Test
+  void givenPromiseWithoutTools_whenStreaming_thenRequestResultOnceAndReturnIt() throws Exception {
+    var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/v1/messages", exchange -> {
+      bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      CodiAgentTransportTest.sendStream(exchange, false, bodies.size() == 1 ? "다시 확인하겠습니다." : "확인된 결과입니다.");
+    });
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      assertThat(transport.answer(List.of(), "오늘 할 일을 확인해 줘", null, null).text()).isEqualTo("확인된 결과입니다.");
+      assertThat(bodies).hasSize(2);
+      assertThat(bodies.getLast()).contains("다시 확인하겠습니다.", "지금 바로 확인해서 결과로 답하세요");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
   void givenPrivateProviderError_whenLogging_thenOnlyRouteAndCategoryAppear(
       org.springframework.boot.test.system.CapturedOutput output) {
     var code = CodiMessages.providerErrorCode(400, "Could not connect to MCP server: synthetic-private-value");
