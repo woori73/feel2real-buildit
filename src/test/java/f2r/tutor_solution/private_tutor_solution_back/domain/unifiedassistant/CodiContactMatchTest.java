@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class CodiContactMatchTest {
   private final UserRepository users = mock(UserRepository.class);
@@ -67,5 +68,19 @@ class CodiContactMatchTest {
     matcher.match(1L, List.of(CodiContactMatch.hash("01033334444")));
     // then
     verify(users, times(1)).findIdAndPhoneByRole(Role.TUTOR);
+  }
+
+  @Test void givenSpringContainer_whenCreatingTheService_thenUsesTheRepositoryConstructor() {
+    // given
+    try (var context = new AnnotationConfigApplicationContext()) {
+      context.registerBean(UserRepository.class, () -> mock(UserRepository.class));
+      context.registerBean(CodiContactMatch.class);
+
+      // when
+      context.refresh();
+
+      // then
+      assertThat(context.getBean(CodiContactMatch.class)).isNotNull();
+    }
   }
 }

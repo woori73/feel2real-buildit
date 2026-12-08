@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.*;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,6 +26,7 @@ class CodiContactMatch {
   private volatile Map<String, Long> cached = Map.of();
   private volatile long cachedAt = Long.MIN_VALUE;
 
+  @Autowired
   CodiContactMatch(UserRepository users) { this(users, Clock.systemUTC()); }
 
   CodiContactMatch(UserRepository users, Clock clock) { this.users = users; this.clock = clock; }
