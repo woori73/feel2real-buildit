@@ -2229,7 +2229,7 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
 
-## 코디 채널 관리 (V1178, 새 테이블 5개)
+## 코디 채널 관리 (V1185, 새 테이블 5개)
 
 유튜브·인스타에 인강 쇼츠를 예약대로 올리고 관리한다([CHANNEL_AUTOPILOT_r1](codi/CHANNEL_AUTOPILOT_r1.md)). 기존 테이블은 바꾸지 않는다. 되돌리기: `src/main/resources/db/rollback/V1178__codi_channel_autopilot_down.sql`(수동). 시각은 서울 시간. 영상은 기존 인강 작업(`coord_jobs` LECTURE)·완성 파일(`coord_job_files`)을 그대로 쓴다.
 

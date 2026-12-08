@@ -6045,7 +6045,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
 
-## 코디 채널 관리 — 유튜브·인스타 인강 쇼츠 (2026-12-07, V1178)
+## 코디 채널 관리 — 유튜브·인스타 인강 쇼츠 (2026-12-07, V1185)
 
 설계: [docs/codi/CHANNEL_AUTOPILOT_r1.md](codi/CHANNEL_AUTOPILOT_r1.md). 기능 스위치 `app.codi-channel.enabled`(기본 false) — 꺼져 있으면 503. TUTOR·ADMIN만, 자기 것만(남의 예약·게시물은 400 「찾을 수 없습니다」). 오류는 `{error}`와 400(값 오류)/409(상태 오류).
 
