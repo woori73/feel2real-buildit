@@ -99,6 +99,11 @@ class CodiVaultApprovalServiceTest {
       if (!siteStore.contains(s)) siteStore.add(s);
       return s;
     });
+    when(sites.saveAndFlush(any())).thenAnswer(a -> {
+      CodiVaultSite s = a.getArgument(0);
+      if (!siteStore.contains(s)) siteStore.add(s);
+      return s;
+    });
     when(sites.findByAcademyIdAndSite(anyLong(), anyString())).thenAnswer(a -> siteStore.stream()
         .filter(s -> s.getAcademyId().equals(a.getArgument(0)) && s.getSite().equals(a.getArgument(1))).findFirst());
     when(sites.findByAcademyIdOrderBySiteAsc(anyLong()))
@@ -463,6 +468,48 @@ class CodiVaultApprovalServiceTest {
     assertThat(afternoon.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-2", second.id()))
         .containsKey("state");
     assertThat(approvalStore).filteredOn(a -> !a.isAutoApproved()).hasSize(1);
+  }
+
+  // ───── 금고 후속 (#1547 리뷰) ─────
+
+  @Test
+  @DisplayName("d) given 승인 없음 when 저장 안 된·꺼진·만료된 홈택스 로그인을 열면 then 모두 같은 409이고 저장 여부·만료를 알리지 않으며 지우지도 않는다")
+  void approvalCheckedBeforeSessionLookup() {
+    // given: 홈택스 로그인 없음
+    At now = at(NOW);
+    // when / then: 404가 아니라 409
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", null));
+    // given: 저장 뒤 로그인 유지를 끔
+    savedHometaxSession(now);
+    now.memory().setKeepLogin(OWNER, "www.hometax.go.kr", false);
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", null));
+    // given: 다시 켜고 저장한 뒤 91일이 지나 만료
+    now.memory().setKeepLogin(OWNER, "www.hometax.go.kr", true);
+    savedHometaxSession(now);
+    At later = at(NOW.plus(Duration.ofDays(91)));
+    assertConflictNeedsApproval(() -> later.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-2", null));
+    // then: 승인 없이 들어온 요청은 만료 줄을 지우지도 EXPIRE를 남기지도 않는다
+    assertThat(itemStore).filteredOn(i -> i.getKind() == CodiVaultKind.SESSION).hasSize(1);
+    assertThat(eventStore).noneMatch(e -> e.getAction().equals("EXPIRE") || e.getAction().equals("USE"));
+  }
+
+  @Test
+  @DisplayName("e) given 다른 학원이 오늘 받은 홈택스 승인 when 그 approvalId로 로그인·값 꺼내기를 하면 then 409, USE 기록 없음")
+  void otherAcademyApprovalIdIs409() {
+    // given
+    Owner other = new Owner(8L, 80L);
+    At now = at(NOW);
+    now.vault().updateSwitches(other, true, true, true);
+    String otherToken = now.vault().issueDevice(other, "다른 학원 PC").token();
+    ApprovalView asked = now.approvals().workerRequest(otherToken, null, "HOMETAX", "HOMETAX_VIEW", "job-x");
+    String otherApproval = now.approvals().decide(other, asked.id(), "APPROVE").id();
+    savedHometaxSession(now);
+    // when / then
+    assertConflictNeedsApproval(() -> now.memory().workerOpenSession(token, "www.hometax.go.kr", "HOMETAX_VIEW", "job-1", otherApproval));
+    assertThatThrownBy(() -> now.vault().workerSecret(token, certId, "HOMETAX_VIEW", "job-1", otherApproval))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
+        .hasMessageNotContaining(CERT_PASS);
+    assertThat(eventStore).noneMatch(e -> e.getAction().equals("USE"));
   }
 
   @Test
