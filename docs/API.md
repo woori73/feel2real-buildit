@@ -6189,7 +6189,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 `POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.
 
-## 코디 금고 (2026-12-07, V1186)
+## 코디 금고 (2026-12-07, V1190)
 
 「코디 기억 설정」 화면 `GET /codi/settings`(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
 
