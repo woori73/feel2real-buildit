@@ -22,6 +22,9 @@ class CodiAgentTurn {
   @Column(columnDefinition = "MEDIUMTEXT")
   String decisions;
 
+  @Column(columnDefinition = "json")
+  String toolSteps;
+
   String model;
   Instant createdAt;
 }

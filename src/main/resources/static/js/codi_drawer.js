@@ -1,7 +1,7 @@
 // 코디 앱 위쪽 둥근 버튼 두 개: 왼쪽 메뉴 서랍, 오른쪽 카카오톡 친구 초대.
 (() => {
   const $ = id => document.getElementById(id);
-  const drawer = $('codiDrawer'), openButton = $('codiMenuOpen'), inviteButton = $('codiInvite');
+  const drawer = $('codiDrawer'), openButton = $('codiMenuButton'), inviteButton = $('codiInvite');
   if (!drawer || !openButton) return;
 
   function setOpen(open) {

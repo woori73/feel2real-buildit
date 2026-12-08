@@ -34,8 +34,8 @@ test('given a native camera when it returns after session revalidation then reta
   await expect(page.locator('#codiPhotoList li')).toHaveCount(0);
 });
 
-test('given an agent session when a long question streams then render the final answer and measured usage', async ({page}) => {
-  await open(page, {agentEngine:true});
+test('given an admin agent session when a long answer streams then usage appears only after enabling diagnostics', async ({page}) => {
+  await open(page, {agentEngine:true,role:"ADMIN"});
   const question = '자료 '.repeat(4000);
   await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
     async route => {
@@ -47,6 +47,10 @@ test('given an agent session when a long question streams then render the final 
     });
   await say(page, question.trim());
   await expect(page.locator('#codiWorkLog')).toContainText('최종 답변');
-  await expect(page.locator('#codiWorkLog')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
+  await expect(page.locator('.codi-model-info')).toBeHidden();
+  await page.locator('#codiMenuButton').click();
+  await page.getByLabel('답변 진단 정보').check();
+  await expect(page.locator('.codi-model-info')).toBeVisible();
+  await expect(page.locator('.codi-model-info')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
   await expect(page.locator('#codiWorkLog')).not.toContainText('중간 본문');
 });

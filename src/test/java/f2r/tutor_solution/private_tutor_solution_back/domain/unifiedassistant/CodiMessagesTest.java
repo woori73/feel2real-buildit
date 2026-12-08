@@ -160,13 +160,60 @@ class CodiMessagesTest {
     } finally { server.stop(0); }
   }
 
+  @Test
+  void givenPrivateResults_whenTwoToolsStream_thenOnlySafeProgressAndCountsLeaveServer() throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    String secret = "가상학생 010-0000-0000 987654원";
+    var blocks = List.of(
+        Map.of("type","mcp_tool_use","id","one","server_name","f2r","name","f2r_tuition_status","input",Map.of("query",secret)),
+        Map.of("type","mcp_tool_result","tool_use_id","one","is_error",false,"content",List.of(Map.of(
+            "type","text","text",mapper.writeValueAsString(Map.of("rows",List.of(secret)))))),
+        Map.of("type","mcp_tool_use","id","two","server_name","f2r","name","f2r_attendance_check","input",Map.of()),
+        Map.of("type","mcp_tool_result","tool_use_id","two","is_error",true,"content",secret),
+        Map.of("type","text","text","조회가 끝났습니다."));
+    var body = mapper.writeValueAsBytes(Map.of("id","test","type","message","role","assistant",
+        "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
+    server.createContext("/v1/messages", e -> CodiAgentTransportTest.streamFixture(e,body));
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),"quick","deep",clock)) {
+      var turn = mock(CodiAgentMcp.Turn.class);
+      when(turn.url()).thenReturn("https://example.invalid/mcp");
+      when(turn.bearer()).thenReturn("test-only");
+      var events = new ArrayList<CodiToolActivity.Step>();
+      var activity = new CodiToolActivity(value -> {},events::add);
+      transport.answer(List.of(),"오늘 우리 학원 할 일 정리해 줘",null,turn,activity);
+      assertThat(events).extracting(CodiToolActivity.Step::status).containsExactly("running","done","running","failed");
+      assertThat(activity.steps()).extracting(CodiToolActivity.Step::summary)
+          .containsExactly("결과 1건을 확인했습니다.","결과를 받지 못했습니다.");
+      assertThat(mapper.writeValueAsString(events)).doesNotContain("가상학생","010-","987654","query");
+      assertThat(messages.request(List.of(),"오늘 우리 학원 할 일 정리해 줘",null,turn).model().asString())
+          .isEqualTo("claude-sonnet-5-5");
+    } finally { server.stop(0); }
+  }
+
+  @Test
+  void givenUnknownAndInterruptedTool_whenTraceFinishes_thenNoRawNameOrOrphanSuccess() {
+    var events = new ArrayList<CodiToolActivity.Step>();
+    var activity = new CodiToolActivity(ignored -> {}, events::add);
+    activity.start("elsewhere","0","untrusted");
+    activity.start("f2r","1","untrusted");
+    activity.start("f2r","1","duplicate");
+    activity.result("0",false,"ignored");
+    activity.finish();
+    activity.result("1",false,"ignored");
+    assertThat(events).extracting(CodiToolActivity.Step::label).containsExactly("F2R 도구","F2R 도구");
+    assertThat(activity.steps()).extracting(CodiToolActivity.Step::status).containsExactly("failed");
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
 
   @Test
-  void givenLongLearningMemory_whenOwnerAsksShortQuestion_thenMemoryDoesNotSelectExpensiveModel() {
-    String q="어머님 상담 방식은?";
+  void givenLongLearningMemory_whenOwnerGreets_thenMemoryDoesNotSelectExpensiveModel() {
+    String q="안녕";
     String withMemory=q+"\n참고 자료: "+"시험 분석과 채점 ".repeat(220);
     var req=messages.request(List.of(),q,null,null,withMemory);
     assertThat(req.model().asString()).isEqualTo("claude-haiku-5-5");
@@ -174,16 +221,16 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenEmail_whenSending_thenQuickModelReceivesKoreanTimeAndNoBusinessRestriction() {
+  void givenEmail_whenSending_thenDeepModelReceivesKoreanTimeAndNoBusinessRestriction() {
     var request =
         messages.request(
             List.of(),
             "영어 이메일 정중하게 고쳐줘: Send me the report by tomorrow. You are late again.",
             null,
             null);
-    assertThat(request.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.tools().orElseThrow()).hasSize(2);
-    assertThat(request.maxTokens()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
+    assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
     assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
     assertThat(request.system().toString()).contains("무엇이든").doesNotContain("학원 업무만");
   }

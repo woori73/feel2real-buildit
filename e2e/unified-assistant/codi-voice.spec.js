@@ -12,6 +12,7 @@ async function speech(page, options = {}) {
       requestPermissions: async () => ({ speechRecognition: 'denied' }),
       addListener: async (_, callback) => { listener = callback; return { remove: async () => {} }; },
       start: async () => { window.voiceMock.starts++; return new Promise((done, fail) => { resolve = done; reject = fail; }); },
+      finish: async () => resolve({ matches: [] }),
       stop: async () => { window.voiceMock.stops++; }
     } } };
   }, options);
@@ -63,6 +64,7 @@ for (const [option, instruction] of Object.entries({ denied:'설정 → 앱 → 
   test(`given ${option} when 마이크 then 원인별 안내·입력 보존·전송 0`, async ({ page }) => {
     // given
     if (option !== 'oldApk') await speech(page, { [option]: true });
+    else await page.addInitScript(() => { window.Capacitor = {getPlatform:()=> 'android', Plugins:{}}; });
     const state = await open(page); await page.locator('#codiWorkCommand').fill('기존 입력');
     // when
     await page.locator('#codiWorkMic').click();

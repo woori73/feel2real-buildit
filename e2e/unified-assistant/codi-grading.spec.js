@@ -33,7 +33,7 @@ test('given 가명 답안 사진 when 학원 업무에서 첨부·후보 선택�
   expect(state.rows()).toBe(1);
 });
 
-test('given 큰 가상 사진과 모델 응답 when 전송 then 긴 변 2000px와 답한 모델 표시', async ({page}) => {
+test('given 큰 가상 사진과 모델 응답 when 전송 then 긴 변 2000px와 원장용 답변 표시', async ({page}) => {
   await open(page,{width:390});
   let width;
   await page.route('**/api/dashboard/codi-agent/conversation', async route => {
@@ -54,6 +54,7 @@ test('given 큰 가상 사진과 모델 응답 when 전송 then 긴 변 2000px�
   await page.locator('#codiPhotoToggle').click();
   await page.locator('#codiPhotoInput').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(generated,'base64')});
   await page.locator('#codiWorkSend').click();
-  await expect(page.getByText('답한 모델 · claude-sonnet-5-5')).toBeVisible();
+  await expect(page.getByText('확인 필요',{exact:true})).toBeVisible();
+  await expect(page.getByText('답한 모델 · claude-sonnet-5-5')).toBeHidden();
   expect(width).toBe(2000);
 });
