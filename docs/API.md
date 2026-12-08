@@ -5262,7 +5262,7 @@ MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 r
 - 제작은 TUTOR의 소유 학원에 귀속되고 F2R 클라우드 제작과 검수 작업자가 처리한다. 원장은 자기 요청만 조회하며, 완료된 파일은 `f2r_pc_task_list {includeDone:true}`에서 본다. 작업자용 가져가기·검수·완료와 게시 도구는 관리자 권한을 요구한다.
 - 출결·채점·수납·학생부의 초안/확정 도구는 **모든 학원 원장(TUTOR)**과 관리자가 사용한다(2026-12-05). 원장은 자기 학원 사업체·자기 학원 반 학생만 다룬다(`allowedBusiness`·`requireLinkedStudent`; 출결 조회도 학생 연결을 먼저 확인). F2R 비용이 드는 인강(`f2r_lecture_*`)만 `app.mcp.tutor-user-ids` 시범 원장과 관리자로 제한한다. 안내문 초안은 `parent-notice:draft`, 장부 거래 저장은 `easy-collect:write`에 별도로 동의한다. 학생 수정·반 관리·게시·약점 직접 저장은 TUTOR에게 열리지 않는다. MCP 서비스 검사에는 bearer 주체를 쓰고 요청 후 이전 SecurityContext를 복구한다.
 - `f2r_usage_summary {}` → `{month, examSets, lectureMinutes, lectureSeconds, message}`. 학원 선택 인자를 받지 않는다. 완료 월은 한국 시간으로 집계하고, 제작은 검수 통과 완료 시 한 세트를 적립한다. 실패·취소·대기 작업은 합산하지 않는다. F2R 관리자의 실적은 사업체 1용 내부 계정으로 집계한다. 계량은 V1145 `codi_task_ledger`·`codi_usage_counter`를 재사용한다. 사용량은 표시용이다.
-- `f2r_gov_support_list {profile?(ACADEMY·STARTUP·ALL, 기본 ALL), since?(ISO 날짜, 기본 최근 7일), includeClosed?(기본 false), limit?(기본 30, 최대 100)}` (읽기, `COORD_TOOLS`의 관리자만 — 학원 원장·파일럿 원장 목록에는 없음) → `{items[{id, title, url, ministry, agency, applyPeriod, applyEndDate, dDay, target, summary, field, hashtags, postedAt, firstSeenAt, matchedProfiles, matchKeywords}], count, since, lastRun{at, status(OK·FAILED·SKIPPED), newCount, receivedCount, note?}, sourceNote}`. 서버가 기업마당 공식 API를 월·목 07:10(KST)에 받아 규칙으로 거른 후보 중 `since` 이후 처음 본 공고만, 마감 임박 순(마감일 모름은 뒤)으로 준다. 잘못된 `profile`·`since`는 `{error}`. 설계: [GOV_SUPPORT_CODI_SPEC_r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
+- `f2r_gov_support_list {profile?(ACADEMY·STARTUP·ALL, 기본 ALL), since?(ISO 날짜, 기본 최근 7일), includeClosed?(기본 false), limit?(기본 30, 최대 100)}` (공개 공고 읽기 전용. `coord:draft`에 동의한 ADMIN과 `app.mcp.tutor-user-ids` 허용 목록의 TUTOR가 조회할 수 있다. 목록 밖 TUTOR의 직접 호출은 403) → `{items[{id, title, url, ministry, agency, applyPeriod, applyEndDate, dDay, target, summary, field, hashtags, postedAt, firstSeenAt, matchedProfiles, matchKeywords}], count, since, lastRun{at, status(OK·FAILED·SKIPPED), newCount, receivedCount, note?}, sourceNote}`. 서버가 기업마당 공식 API를 월·목 07:10(KST)에 받아 규칙으로 거른 후보 중 `since` 이후 처음 본 공고만, 마감 임박 순(마감일 모름은 뒤)으로 준다. 잘못된 `profile`·`since`는 `{error}`. 설계: [GOV_SUPPORT_CODI_SPEC_r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
 - `f2r_lecture_usage_record {jobId, actualSeconds, academyId?}`는 F2R 관리자 작업자의 렌더 완료 보고 도구다. `jobId`는 작업 UUID, `actualSeconds`는 완성본 길이(1~86400초)이며 `academyId`를 생략하면 F2R 내부 실적으로 기록한다. 동일 작업의 재전송은 한 번만 집계한다. `LECTURE_MINUTE`의 저장 단위는 초이며 응답은 분으로도 표시한다. 렌더 파이프라인에서는 완성된 파일에 대해서만 호출한다.
 - 코디 인강 제작(2026-12-02, 설계 [LECTURE_VIDEO_SPEC_r2](codi/LECTURE_VIDEO_SPEC_r2.md)). 저장은 기존 `coord_jobs`(kind=`LECTURE`)·`coord_job_events`(actor=`LECTURE`)를 재사용한다(새 테이블·마이그레이션 없음). 상태 흐름 `conti`(콘티) → `approved`(승인·렌더 대기) → `running`(렌더 중) → `completed`/`failed`, 콘티·승인 상태는 `cancelled`로 소프트 취소. 요청·콘티·승인·현황·취소는 **관리자·학원 원장**(학원 원장은 자기 학원 작업만), 렌더 작업자 도구(claim·progress·finish)는 **F2R 관리자 전용**:
   - `f2r_lecture_request {requestId, concept, lengthSec(20~600), style?(CHALK 기본·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?}` (쓰기) → `voice`는 무료 CPU 목소리 id(F1·F3·F4 여성·M1·M2·M3 남성, 「여성」=F1·「남성」=M1, 없으면 M1 — `scripts/lecture/tts_free.py`). 인강 작업을 `conti` 상태로 만든다. 같은 `requestId`는 같은 작업(중복 생성 안 함). `deliverTo`는 이메일 형식 검사 후 저장(문제제작과 동일). 응답 `{jobId, status, title, concept, lengthSec, style, voice?, contiVersion, scenes[]}`.
@@ -5313,8 +5313,10 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 
 | 요청 | 전용 속성 | 환경변수 | 기본 모델 |
 | --- | --- | --- | --- |
-| 일반 대화·업무 에이전트 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
-| 사진 채점 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-4-6` |
+| 짧은 일반 대화·업무 요청 | `buildit.codi-chat.model` | `BUILDIT_CODICHAT_MODEL` | `claude-haiku-5-5` |
+| 채점·사진/PDF 분석·긴 대화와 문서 | `buildit.codi-chat.grading-model` | `BUILDIT_CODICHAT_GRADING_MODEL` | `claude-sonnet-5-5` |
+
+서버는 현재 발화가 1,500자 이상이거나 ‘길게’, ‘자세히’, ‘정리해서’, ‘계획서’ 등 상세 작성을 요청하면 Sonnet을 선택한다. 같은 발화의 도구 결과와 이전 대화 길이는 모델 선택을 바꾸지 않는다. Sonnet 호출은 adaptive thinking과 공급자 스트리밍을 사용한다. 서버는 완료된 결과만 전송한다. 모델을 호출한 업무 응답·복원 턴의 `model`, 일반 대화의 `data.model`은 공급자가 반환한 모델 ID다. 규칙·후보 안내에는 모델 표시가 없다.
 
 
 업무: `STUDENT_CREATE/UPDATE`, `CLASS_CREATE/UPDATE/ASSIGN`, `ATTENDANCE_RECORD`, `CONSULT_CREATE/MESSAGE`, `LEDGER_ENTRY/IMPORT/ACCOUNT`. 거래 직접 입력은 기존 CSV import 초안으로 정규화한다. 실제 입력 필드는 서버의 allowlist와 화면 폼을 따른다. 사용자당 미처리 초안 최대 20개. 요청 범위 밖 필드·모호한 입력 400, 비로그인 401, 권한/출처 403, 타인 초안 404, 해시·상태·대상 변경 409 또는 종료 상태, 초안 한도 429다.
@@ -5934,10 +5936,10 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 `elevenlabs.enabled`(base `application.yaml` 기본 `false`, 환경변수 `ELEVENLABS_ENABLED`로 켬)가 꺼져 있으면 아래 기능은 `DemoFeatureDisabledException` → 503 `{message, demo:true}`를 반환한다. 비밀값은 환경변수로만 받는다: `ELEVENLABS_API_KEY`(TTS), `ELEVENLABS_WEBHOOK_SECRET`(webhook 서명). 키가 비어 있어도 503이다.
 
-- `POST /api/codi/tts` (ADMIN·TUTOR, 코디 허용 학원, 동일 Origin) — 요청 `{text: string(1..5000), voice?: "female"|"male"}`(기본 female) → 응답 `audio/mpeg`, `Cache-Control: no-store`. `**`는 지우고 읽는다. 빈 글·5000자 초과·모르는 voice 400, 목소리 생성 실패 502, 허용 학원 아님 403.
+- `POST /api/codi/tts` (ADMIN·TUTOR, 코디 허용 학원, 동일 Origin) — 요청 `{text: string(1..5000), voice?: "female"|"male"}`(기본 female) → 응답 `audio/wav`(무료 Supertonic) 또는 `audio/mpeg`(시연 모드 ElevenLabs), `Cache-Control: no-store`. `**`는 지우고 읽는다. 빈 글·5000자 초과·모르는 voice 400, 목소리 생성 실패 502, 허용 학원 아님 403.
   - 평소(기본): `female` = 무료 CPU 모델 Supertonic **F1**, `male` = Supertonic **M1**(아래 male 실행 방식과 같고 `--voice`만 다름). ElevenLabs를 부르지 않는다(원장 결정 12-07).
   - 시연 모드(`codi.voice.demo-mode`, 환경변수 `CODI_VOICE_DEMO_MODE`, 기본 `false`)를 켰을 때만 `female`: ElevenLabs Mina `elevenlabs.voice-id`(기본 `aiUUgjHa4mpHf6UenZuf`, 인강·전화 비서와 같음, 원장 결정 12-07), 모델 `elevenlabs.tts-model`(기본 `eleven_v3` — 전화 비서 에이전트의 `eleven_v3_conversational`은 에이전트 전용이라 일반 TTS판을 쓴다), 문장 앞에 `elevenlabs.tts-prefix`(기본 `[cheerfully]`)를 붙이고, 속도 `elevenlabs.tts-speed`(기본 1.2)·안정성 `tts-stability`(0.5)·유사도 `tts-similarity`(0.8)를 `voice_settings`로 보낸다(전화 비서 에이전트와 같은 값). `elevenlabs.enabled` 꺼짐·키 없음이면 503.
-  - `male`: 무료 CPU 모델 Supertonic M1(인강 칠판과 같음). 서버가 `codi.voice.supertonic.command`(예: `python3 /opt/f2r/tts_free.py`, 환경변수 `CODI_SUPERTONIC_COMMAND`)에 `--conti <임시 JSON> --out <임시 mp3> --voice M1`을 붙여 실행한다(90초 제한, 임시 파일은 바로 삭제). `codi.voice.supertonic.enabled`(기본 false, `CODI_SUPERTONIC_ENABLED`) 꺼짐·명령 없음이면 503.
+  - `male`: 무료 CPU 모델 Supertonic M1(인강 칠판과 같음). 서버가 `codi.voice.supertonic.command`(운영은 `/opt/f2r-voice/tts`, 환경변수 `CODI_SUPERTONIC_COMMAND` — 배포 입력 `codi_voice=on`이 설치·설정한다)에 `--conti <임시 JSON> --out <임시 wav> --voice M1`(여성은 F1)을 붙여 실행한다(90초 제한, 임시 파일은 바로 삭제). `codi.voice.supertonic.enabled`(기본 false, `CODI_SUPERTONIC_ENABLED`) 꺼짐·명령 없음이면 503.
 - `GET /api/codi/calls` (ADMIN·TUTOR, 코디 허용 학원) — 그 학원의 통화 요약 카드 최신 20건 `[{id, callerName, purpose, callbackTime, summary, callerLast4, callStartedAt, durationSecs, receivedAt}]`, `Cache-Control: no-store`. 값이 없으면 null.
 - `POST /internal/elevenlabs/post-call` (로그인 없음, 서명 필수) — ElevenLabs 통화 종료 webhook. 헤더 `ElevenLabs-Signature: t=<unix초>,v0=<hex>`, `v0 = HMAC-SHA256(ELEVENLABS_WEBHOOK_SECRET, "<t>.<원문 본문>")`. 서명 불일치·헤더 없음·시각 차 30분 초과는 401, 본문 2MB 초과 413. `type=post_call_transcription`이고 `data.agent_id`가 `elevenlabs.phone-agent.id`(기본 `agent_7501m981rmfeerqtse6msdbn42nt`)일 때만 저장한다. 에이전트 분석 항목 `caller_name`·`call_purpose`·`preferred_callback_time`을 이름·용건·회신 시간으로, `analysis.transcript_summary`를 요약으로 쓴다(용건이 비면 요약으로 대신). 발신 번호는 뒷 4자리만 저장한다. 저장 학원은 `elevenlabs.phone-agent.academy-id`(환경변수 `CODI_PHONE_ACADEMY_ID`), 비어 있으면 저장하지 않는다. 같은 `conversation_id` 재전송은 저장하지 않는다. 응답 `{result: SAVED|DUPLICATE|IGNORED}`.
 - 코디 앱(`/codi`)은 「목소리: 여성/남성」 버튼(기본 여성)(이 기기에만 기억), 답마다 「소리로 듣기」 버튼, 입력창 옆 전화 모양 「음성 대화」 버튼(받아쓰기 → 보내기 → 답을 코디 목소리로 읽기 → 다시 듣기), 상단 「전화 비서가 받은 전화」 카드(30초마다 갱신)를 보인다. TTS가 503이면 기기 목소리로 대신 읽는다.
@@ -6064,3 +6066,125 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 `inbox:write` 동의 후 `f2r_inbox_upload_begin(kind,title,note?,files[])`은 각 파일의 filename을 받아 10분짜리 일회용 티켓과 업로드 주소를 반환한다. POST /mcp/inbox/uploads에 X-Inbox-Ticket 헤더와 원본 바이트를 보낸다. ChatGPT는 file 객체(name, download_url) 또는 files 항목에 파일을 전달할 수 있다. 파일당 50 MiB, 한 번에 8개까지다. 분류는 PAST_EXAM, SCOPE, GRADING_PHOTO, OTHER이며 학생 계정은 SCOPE·OTHER만 사용할 수 있다. `f2r_inbox_list`는 page(기본 0)마다 최근순 100건의 id·state만 반환한다. PENDING은 대기, USED는 사용, DISCARDED는 버림이다.
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
+
+### 코디 대화와 공지 공유 (2026-12-07)
+
+코디 대화에는 고정 글자 수 제한이 없다. 기본 엔진은 원장·학원별 대화를 DB에 보관하고 최근 64문답과 앞선 대화 요약을 모델에 보낸다. 호환 엔진의 서버 메모리는 최근 64문답과 앞선 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
+
+업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF다. 기기에서 선택하는 파일은 최대 12MiB, 전송할 사진은 긴 변 2,000px·5MiB 이하이며 서버는 사진의 압축된 픽셀을 보존하고 메타데이터를 제거한다. 정리한 첨부는 전체 20MiB까지다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
+
+| 메서드와 경로 | 권한과 결과 |
+|---|---|
+| POST `/api/dashboard/parent-notices/{id}/share` | 로그인한 소유자가 공유 버튼으로 `{"confirmed":true}`를 보내면 30일 유효한 학부모용 `shareUrl`을 발급한다. |
+| POST `/api/dashboard/parent-notices/{id}/revoke` | 소유자가 해당 공지의 읽기 링크를 모두 폐기한다. 성공 204. |
+| GET `/parent-notices/read/{token}` | 로그인 없이 학원명·제목·본문만 표시한다. 만료·폐기·알 수 없는 토큰은 404. |
+
+### 코디 에이전트 대화 (시범)
+
+코디 앱에서 학생부 채점 사진을 조회하면 같은 요청 안에서만 JPEG를 보관하고, 동의와 학원 권한을 재확인해 다음 모델 입력의 이미지 블록에 직접 첨부한다. 마지막 이미지에 단기 프롬프트 캐시를 적용한다. 사진 원문은 대화 이력·로그에 남기지 않는다. 채점 결과는 승인 카드에서 확인한 뒤 학생부에 저장한다. 정부지원 공고 마감순 목록은 권한 있는 조회 도구가 반환한 사업명·대상·마감·지원 내용·확인 필요·링크를 표로 표시한다.
+
+원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+
+`GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine과 toolsConnected를 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
+
+`CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.
+
+코디 에이전트는 MCP 연결 여부와 무관하게 요청마다 웹 검색과 페이지 읽기를 각각 최대 25회 제공한다. 원장의 wiki:read 동의로 제공하는 get_final_context(school, grade, year, semester, exam, subject)는 원장 Wiki의 같은 시험 학교 자료와 출처를 조회한다. 인강 요청은 승인 전까지 카드로만 보관한다. 선택한 모델이 문맥 초과를 반환하면 오래된 문답부터 요약한다. 현재 질문과 첨부만으로도 초과하면 HTTP 413을 반환한다. 기본 엔진은 호출당 일반 16,384토큰, 심층 32,768토큰을 요청하고 필요한 경우 응답을 이어 받는다.
+
+같은 대화 POST에 `?stream`을 지정하면 `application/x-ndjson`으로 가린 본문 조각 `{"text":"…"}`과 마지막 `{"answer":{…}}`를 순서대로 보낸다. 승인 카드는 마지막 응답에만 있다. 스트림 시작 후 실패하면 `{"error":"…"}`로 끝난다. 일반 JSON 호출은 기존 응답을 유지한다. 모델 호출이 끝난 응답의 `usage`에는 공급자가 집계한 비캐시 입력(input), 출력(output), 캐시 읽기(cacheRead)·쓰기(cacheWrite) 토큰을 합산한다. 규칙 응답과 복원에는 집계가 없다.
+
+시험용 내신 Wiki가 없는 동안 5번 합격 시험은 학교 공지 웹 조사와 인강 요청 승인 카드로 판정한다. 운영 Wiki에 연결하지 않는다. 에이전트의 기존 DB 원문을 유지하며 모델에는 앞선 대화 요약과 최근 대화를 보낸다. 상위 모델 호출 오류는 원문·키 없이 provider_http_NNN·provider_connection·incomplete_response로 구분한다.
+
+### 코디 리허설의 시험지와 카톡 공유
+
+`buildit.codi-demo.academy-id`로 지정한 가명 학원(기본 꺼짐)의 원장이 코디에 연결하고
+`coord:draft`에 동의하면 코디 MCP에 두 도구를 제공한다.
+`f2r_demo_exam_prepare`는 대화에서 만든 영어 5문항의 제목·발문·선택지 5개·정답·해설·배점을 받는다.
+원장이 카드의 **5문항 게시**를 눌렀을 때만 디지털 모의고사에 시험지 한 건을 등록한다.
+`f2r_demo_payment_prepare`는 인자가 없다. 가명 시연별의 이번 달 예시 청구 1,200원과
+시험 결제 스위치 두 개 및 FAKE 대행사가 있어야 링크가 생긴다.
+`GET /easy/billing/demo/{id}`는 해당 시연 학원 원장의 공유 화면이며 24시간 후에 닫힌다.
+원장이 카톡 수신자를 고르고 수신자가 시험 결제를 직접 완료한다.
+시험 DB의 준비용 SQL은 `ops/codi-staging/demo-payment-fixture.sql`에 있다.
+
+코디 시험 프로필의 시범 원장은 동일 출처에서 `POST /api/dashboard/codi-agent/acceptance/conversations`로
+새 시험 대화를 시작할 수 있다. 응답의 conversationId를 이후 입력·카드 확인에 사용한다.
+이전 기록과 OAuth 동의는 보존하며 모델과 세션에는 새 대화의 문답만 반환한다.
+
+`POST /mcp`에서 지원하지 않는 MCP-Protocol-Version은 HTTP 400 및 JSON-RPC -32022로 응답한다.
+error.data.requested와 supported를 보고 클라이언트가 기존 프로토콜로 다시 협상할 수 있다.
+
+### 코디 첫 인사
+`GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+
+### 코디 시연용 홈택스 학원 PC 작업
+
+`f2r_demo_hometax_prepare {}`는 시연 학원에 연결된 원장의 코디 대화에서 `coord:draft` 동의가 있을 때만 노출한다. 입력 필드는 없다. 도구는 승인 카드를 만들고, 원장이 승인하면 기존 PC 대기열에 `HOMETAX_FILL` 한 건을 저장한다. 같은 승인 카드를 다시 처리하면 같은 작업 번호를 반환한다.
+
+해당 시연 학원의 관리자 PC 작업자는 `f2r_pc_task_list(worker=ACADEMY_PC)`와 기존 claim·finish 경로를 사용한다. 대기 작업은 24시간 유효하며 집 PC·클라우드로 넘어가지 않는다. 처리 결과에는 성공 여부와 고정 문구만 남긴다. 가명 장부는 학원 PC의 시연 CSV를 쓰고, 금고 연결 점검은 세션 C의 시험용 `GET /api/codi-vault-worker/items` 계약을 사용한다.
+
+#### 승인한 원장의 작업 화면
+
+학원 PC가 시연 작업을 가져가면 claim 응답의 `screen_ticket`은 그 작업의 화면 전송에만 사용한다. `python tools/f2r-pc/hometax/rehearse.py --live-job <jobId>` 실행 후 PC에서 숨김 입력한다. 서버에는 티켓 해시를 보관한다.
+
+| 요청 | 동작 |
+|---|---|
+| `POST /api/codi-demo-worker/screens/{jobId}/frames/{sequence}` | 처리 중인 시연 작업의 PC가 `X-Codi-Screen-Ticket` 헤더와 390×800 JPEG(최대 96 KiB)를 보낸다. 0은 빈 양식, 1~4는 각 칸 입력, 5는 원장 확인 대기다. 성공 시 204, 잘못된 티켓·종료 작업은 404다. |
+| `GET /codi/work-screen/{jobId}` | 작업을 맡긴 원장이 현재도 해당 시연 학원에 접근할 수 있으면 화면을 연다. |
+| `GET /api/dashboard/codi-agent/work-screen/{jobId}?after={직전 순번}` | 같은 권한으로 최신 JPEG와 `X-Codi-Frame`, `X-Codi-Job-Status`를 읽는다. 새 화면이 없으면 204, 해당 원장의 유효한 작업을 찾을 수 없으면 404다. |
+
+서버 메모리에 작업당 최신 화면 한 장을 최대 10분 보관하며, 동시에 최대 32건을 유지한다. 폰은 화면을 떠날 때 이미지 참조를 해제한다. 양식 이미지와 연결 코드는 대화 기억에 저장하지 않는다.
+
+### 코디 시연 학원의 매일 결석 알림
+
+코디 앱 MCP 도구 `f2r_demo_absence_schedule`은 `coord:draft`와 시연 학원 원장 권한을 확인한다. `{"action":"SET","time":"09:00"}`은 매일 해당 서울 시각으로 등록하거나 시간을 바꾸는 승인 카드를 만든다. `{"action":"STOP"}`은 해제 승인 카드를 만든다. 저장과 해제는 원장이 카드를 승인할 때 실행한다.
+
+로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
+
+### 코디 앱 연락처 맞추기와 초대
+
+로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 TUTOR 계정(본인 제외)의 번호 해시만. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
+| `POST /api/dashboard/codi-agent/contacts/discoverable` | 본문 `{"enabled":true\|false}` → `{"discoverable":…}`. 본인 `users.codi_contact_discoverable`을 바꾸고 서버 번호 표 캐시를 비운다(끄면 바로 안 보임). `enabled` 없으면 400. |
+
+- 해시: 한국 휴대폰 번호를 `010xxxxxxxx` 꼴로 정규화(`+82`·하이픈·공백 제거, 휴대폰이 아니면 제외)한 뒤 SHA-256. 휴대폰 앱(`codi_contacts.js`)과 서버(`CodiContactMatch.normalize`)가 같은 규칙을 쓴다.
+- 이름은 받지 않는다. SHA-256 휴대폰 번호는 경우의 수가 작아 되돌려질 수 있으므로 「알아볼 수 없는 값」이라 쓰지 않는다. 서버는 받은 값을 맞추는 데만 쓰고 즉시 버리며 저장하지 않는다. 서버는 설정을 켠 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다(설정 변경 시 비움). STUDENT 등 다른 역할은 맞추지 않는다.
+- 연락처는 안드로이드 앱의 `CodiContacts.list()`(READ_CONTACTS, 동의 화면 뒤 요청)로 읽는다. 앱 밖 브라우저는 Contact Picker가 있으면 그것을 쓰고, 없으면 앱 안내만 한다.
+- 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 아래 나만의 초대 링크(`/i/{code}`)이고, 못 받으면 `/?from=codi-invite`.
+
+### 코디 나만의 초대 링크 (V1189)
+
+| 요청 | 동작 |
+|---|---|
+| `GET /i/{code}` | 로그인 불필요. 302 → `/?from=codi-invite`(코디 소개 첫 화면). 있는 코드면 `f2r_codi_invite={code}.{누른 시각 epoch초}` 쿠키(HttpOnly, SameSite=Lax, Path=/, 30일)를 둔다. 없는 코드·틀린 형식은 쿠키 없이 보낸다. `Cache-Control: no-store` |
+| `GET /api/dashboard/codi-agent/invite` | ADMIN·TUTOR 허용 학원 원장(`CodiAppAccess.requireAcademy`). `{"path":"/i/k7m2p9x4qa","joined":3}`. 처음 부르면 코드를 만든다(계정당 1개, 10자, 0·1·i·l·o 뺀 31자). `joined`는 실제 귀속된 가입 수뿐이고 가입한 사람의 이름·아이디·연락처는 주지 않는다. `Cache-Control: no-store` |
+
+- 가입 귀속: 초대 쿠키가 있는 채로 **로그인된 첫 요청**에서 `CodiInviteAttributionFilter`가 한 번 판단하고 쿠키를 지운다(구글·네이버·아이디 가입 등 어느 경로든 가입이 끝나 로그인되면 잡힌다). 링크를 누른 시각 이후(1분 여유)에 만든 계정만, 누른 지 30일 안에만 센다.
+- 세지 않는 경우: 자기 링크(같은 계정 또는 초대한 원장과 같은 휴대폰 번호), 이미 귀속된 계정, 같은 휴대폰 번호의 다른 계정이 이미 귀속된 경우(같은 사람 중복 가입), 링크를 누르기 전부터 있던 계정, 없는 코드.
+- 초대 화면: 코디 첫 화면 오른쪽 위 「초대」 → 시트 `#codiInviteSheet`(내 초대 링크·링크 복사·카카오톡으로 보내기·휴대폰 공유·「내 링크로 n명이 가입했어요」·주소록에서 찾기 `/codi/contacts`). 보내기는 원장이 버튼을 눌러 직접 한다. 코디는 자동으로 보내지 않고 학부모·학생 연락처로 초대하지 않는다. 보상 문구·남은 초대 수 제한은 없다(보상은 `CodiInviteService.grantReward` 자리만, 원장 결정 대기).
+
+### 사람별 기억 카드와 코디 기억 설정
+
+로그인한 ADMIN·TUTOR 원장의 학원을 서버에서 정한다. 코디 앱 연결의 `coord:draft` 범위에서 `f2r_person_memory_prepare {category,subject,note}`가 원장 또는 학생·보호자에 관한 일반 메모의 초안을 반환한다. 원장 승인 후 저장한다. 초안을 만든 뒤 해당 기억 설정이 바뀌면 다시 승인을 받아야 한다. 연락처·계좌는 별도 기억 설정에서 직접 입력한다.
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/memories` · `GET /api/dashboard/codi-agent/memories` | 네 항목의 설정과 내 카드를 읽는다. 연락처·계좌는 끝 네 자리로 표시한다. |
+| `PUT …/memories/settings/{category}` | `enabled, deleteExisting, noticeVersion`. 꺼진 항목을 켤 때 현재 동의 문구 버전이 필요하다. 끌 때 카드 삭제 여부를 선택한다. |
+| `POST` · `PUT …/memories/cards/{uuid}` | 원장이 직접 승인한 카드 생성·수정. 본문은 `category,subject,note`이다. |
+| `GET …/memories/cards/{uuid}` | 켜진 항목의 내 카드 전문 보기. |
+| `DELETE …/memories/cards/{category}[/{uuid}]` | 내 카드 한 장 또는 항목의 모든 카드를 지운다. |
+| `GET …/memories/export/{category}` | 보관 중인 해당 항목을 JSON 파일로 내보낸다. |
+
+항목 키는 OWNER(습관·일정), STUDENT(학생·보호자별 학습·상담), CONTACT(학부모 연락처), ACCOUNT(계좌)다. 주민번호는 저장할 수 없다. 일반 대화의 번호 차단은 유지한다. 개인 번호를 유료 Claude 요청 문맥에 넣는 조건은 해당 항목 동의, 대상 명시, 연락처 또는 계좌를 요청하는 질문이다. 번호의 대화 기록은 마스킹한다. 코디 기억 설정의 내보내기는 원본을 포함하므로 본인만 열 수 있다.
+
+### 코디 앱의 도구 연결과 대화 진행 표시
+
+첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
+
+`POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.

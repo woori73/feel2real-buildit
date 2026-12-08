@@ -266,8 +266,8 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  @DisplayName("given coord:draft when 관리자·학원 원장·파일럿 원장이 도구 목록 조회 then 정부 지원 공고 도구는 관리자에게만 보인다")
-  void givenGovSupportTool_whenListing_thenAdminOnly() {
+  @DisplayName("given coord:draft when 관리자·학원 원장·파일럿 원장이 도구 목록 조회 then 정부 지원 공고 도구는 관리자와 허용된 시범 원장에게 보인다")
+  void givenGovSupportTool_whenListing_thenOnlyAdminAndConsentingPilotSeeIt() {
     // given
     var oauth = oauth("coord:draft");
     ReflectionTestUtils.setField(oauth, "tutorPolicy",
@@ -293,32 +293,37 @@ class McpCoordinatorToolsTest {
         .contains("매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다.")
         .contains("모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.");
     assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(true);
-    assertThat(pilotNames).doesNotContain("f2r_gov_support_list");
+    assertThat(pilotNames).contains("f2r_gov_support_list").doesNotContain("f2r_pc_task_claim");
     assertThat(tutorNames).doesNotContain("f2r_gov_support_list");
   }
 
-  @Test
-  @DisplayName("given 학원 원장 when 정부 지원 공고 도구 실행 then 서비스 호출 전 403")
-  void givenTutor_whenCallingGovSupport_thenDenied() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"6,coord:draft", "5,catalog:read"})
+  void givenUnlistedTutorOrMissingConsent_whenCallingGovSupport_thenDenied(long uid, String scope) {
     // given
     var oauth = oauth("coord:draft");
     ReflectionTestUtils.setField(oauth, "tutorPolicy",
         new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
     var gateway = new McpGateway(null, oauth, null, null, null, null, null);
-    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(5L, "pilot", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(uid, "tutor", "TUTOR"), Set.of(scope));
 
     // when / then
+    assertThat(gateway.tools(identity)).extracting(t -> t.get("name")).doesNotContain("f2r_gov_support_list");
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_gov_support_list",
         JsonMapper.builder().build().createObjectNode()))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
   }
 
-  @Test
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"1,ADMIN", "5,TUTOR"})
   @SuppressWarnings("unchecked")
-  @DisplayName("given 관리자 when 정부 지원 공고 도구를 인자와 함께 실행 then profile·since·includeClosed·limit를 그대로 서비스에 넘긴다")
-  void givenAdmin_whenCallingGovSupport_thenArgsPassedThrough() throws Exception {
+  @DisplayName("given 관리자 또는 허용된 시범 원장 when 정부 지원 공고 도구를 인자와 함께 실행 then profile·since·includeClosed·limit를 그대로 서비스에 넘긴다")
+  void givenConsentingAdminOrPilot_whenCallingGovSupport_thenPublicResultsReturned(long uid, String role) throws Exception {
     // given
-    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
     var coordProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
     when(coordProvider.getIfAvailable()).thenReturn(
         mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class));
@@ -329,7 +334,7 @@ class McpCoordinatorToolsTest {
     ReflectionTestUtils.setField(gateway, "govSupport", govProvider);
     when(service.list("STARTUP", "2026-12-01", true, 100)).thenReturn(Map.of("items", List.of()));
     when(service.list(null, null, null, null)).thenThrow(new IllegalArgumentException("profile 오류"));
-    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(1L, "owner", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(uid, "owner", role), Set.of(McpOAuth.COORD_DRAFT));
     var json = JsonMapper.builder().build();
 
     // when

@@ -13,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyGradingRecordRepository extends JpaRepository<EasyGradingRecord, Long> {
+  List<EasyGradingRecord> findTop10ByBusiness_BusinessIdAndStatusAndGradedOnBetweenOrderByGradedOnDescGradingIdDesc(
+      Long businessId, String status, java.time.LocalDate from, java.time.LocalDate through);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select g from EasyGradingRecord g where g.business.businessId = :businessId and g.gradingId = :gradingId")
   Optional<EasyGradingRecord> lockResult(@Param("businessId") Long businessId, @Param("gradingId") Long gradingId);

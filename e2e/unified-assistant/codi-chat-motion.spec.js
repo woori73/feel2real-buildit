@@ -50,3 +50,24 @@ test('given 동작 줄이기 when 읽기·오류와 시스템 설정이 바뀌�
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expectPose(page, 'error', false);
 });
+
+test('given 390px 코디 when 답이 2.5초 안에 오지 않으면 then 확인 중 다음에 달리는 코디와 진행 카드가 보인다', async ({ page }) => {
+  // given
+  const state = await open(page, { width: 390, height: 844, hold: true });
+  const card = page.locator('#codiWorkRun');
+  // when
+  await say(page, '채점해 줘');
+  // then
+  try {
+    await expectPose(page, 'read');
+    await expect(card).not.toHaveClass(/long/);
+    await expect(page.getByRole('progressbar', { name: '코디 작업 진행 중' })).toBeVisible();
+    await expectPose(page, 'work');
+    await expect(card).toHaveClass(/long/);
+    await expect(page.locator('#codiWorkRunText')).toHaveText(/코디가 일하는 중 · \d+초/);
+  } finally {
+    state.release();
+  }
+  await expectPose(page, 'result');
+  await expect(card).toBeHidden();
+});

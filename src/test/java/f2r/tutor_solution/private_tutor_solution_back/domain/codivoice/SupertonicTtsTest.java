@@ -40,6 +40,7 @@ class SupertonicTtsTest {
     assertThat(mp3).containsExactly(7, 7);
     assertThat(seen.subList(0, 2)).containsExactly("python3", "/opt/f2r/tts_free.py");
     assertThat(seen).containsSequence("--voice", "M1");
+    assertThat(seen.get(seen.indexOf("--out") + 1)).endsWith(".wav");
     assertThat(conti[0]).contains("민수 3시에 왔어요").doesNotContain("|");
     assertThat(Path.of(seen.get(seen.indexOf("--out") + 1)).getParent()).doesNotExist();
   }

@@ -194,7 +194,32 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
 | temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
+| codi_contact_discoverable | TINYINT(1) NOT NULL DEFAULT 0 | 코디 「연락처로 나를 찾을 수 있게 하기」(V1187). 1인 TUTOR만 연락처 맞추기 결과(「코디 사용 중」)에 나온다. 기본 꺼짐 |
 | codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 3곳 PASS 뒤 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
+
+### 4.1-b codi_invite_codes · codi_invite_joins (V1189)
+
+코디 나만의 초대 링크(`/i/{code}`)와 「누가 데려왔는지」. **전화번호·이름은 두지 않는다.** 초대 메시지는 원장이 공유 버튼으로 직접 보낸다.
+
+`codi_invite_codes` — 원장 계정당 한 행. 초대 화면을 처음 열 때 만든다. 수정·삭제 API 없음(코드를 바꾸면 이미 보낸 링크가 깨진다).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| user_id | BIGINT PK | 초대 링크 주인(users.user_id, FK 없음) |
+| code | VARCHAR(16) UNIQUE | 10자 무작위(SecureRandom, `23456789abcdefghjkmnpqrstuvwxyz`) |
+| created_at | DATETIME(6) NOT NULL | |
+
+`codi_invite_joins` — 귀속된 가입 한 건당 한 행. Create-only(가입 기록). 계정 하나는 한 번만 귀속(`invitee_user_id` UNIQUE).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | BIGINT PK | |
+| inviter_user_id | BIGINT NOT NULL, INDEX | 초대한 계정 |
+| invitee_user_id | BIGINT NOT NULL UNIQUE | 가입한 계정 |
+| joined_at | DATETIME(6) NOT NULL | 귀속 시각(한국 시각) |
+
+- 세지 않음: 자기 초대(같은 계정·초대한 원장과 같은 휴대폰), 이미 귀속된 계정, 같은 휴대폰의 다른 계정이 이미 귀속(같은 사람 중복 가입, 비교는 `users.phone`으로만 하고 이 표에 번호를 복사하지 않는다), 링크를 누르기 전부터 있던 계정.
+- 보상: 정책 미정(원장 결정 대기). `CodiInviteService.grantReward`는 아무것도 하지 않는다. 남은 초대 수 제한 없음.
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -2233,3 +2258,18 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+### 학부모 공지 읽기 링크 (V1179)
+`parent_notice_drafts.body`는 VARCHAR(1000)이다. 별도 `parent_notice_links`는 명시적 공유마다 무작위 토큰의 SHA-256, 초안 FK, 공유 당시 학원명, UTC 만료시각을 저장한다. 초안 저장은 링크를 만들지 않는다. 링크 폐기는 해당 초안의 링크만 삭제하며 원본 공지는 보존한다.
+
+### 코디 대화 이력 (V1180)
+codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. V1183의 tool_steps에는 호출 순번·표시용 도구명·처리 상태·결과 건수 또는 정해진 안내만 담는다. 기존 행은 NULL이다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다.
+
+### 코디 결석 알림 예약 (V1181)
+
+`codi_absence_schedules`는 (원장, 학원)마다 서울 시각의 일일 알림 하나를 보관한다. `minute_of_day`는 자정부터 센 분, `next_run`은 다음 조회 시각이다. 완료 후 `reported_at`과 `absent_count`에 마지막 조회 시각과 서로 다른 결석 학생 수를 함께 저장한다. 해제하면 해당 예약과 마지막 집계를 삭제한다. 원 출결 기록은 기존 출결부에 있다.
+
+### 코디 사람별 기억 (V1182)
+
+- `codi_person_memories`는 원장·학원·항목별 카드다. 대상 이름은 표시용이며 카드 UUID로 수정·삭제한다. 내용은 매번 새 nonce로 암호화하고 학원·원장·카드·항목을 AES-GCM 추가 인증 데이터에 바인딩한다. 카드 삭제는 물리 삭제한다.
+- `codi_memory_choices`는 원장·학원·항목별 변경 이력이다. 최신 행을 적용한다. 켤 때 동의한 문구 버전과 시각을 남긴다. 이력이 없으면 습관·일정과 학생 특징·학습 기록만 켜진다. 끈 뒤 남겨 둔 카드는 다음 요청의 모델 문맥에서 제외한다.

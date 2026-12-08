@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<McpInbox> inbox;
+  @org.springframework.beans.factory.annotation.Autowired private CodiWikiScope codiWikiScope;
   private final McpCatalog catalog;
   private final McpOAuth oauth;
   private final JwtTokenProvider jwt;
@@ -177,8 +178,9 @@ public class McpGateway {
 
   private boolean canUseCoordTool(McpOAuth.Identity identity, String tool) {
     var p = identity.principal();
-    return identity.scopes().contains(McpOAuth.COORD_DRAFT)
-        && (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
+    if (!identity.scopes().contains(McpOAuth.COORD_DRAFT)) return false;
+    if ("f2r_gov_support_list".equals(tool)) return oauth.pilotAllowed(p);
+    return (("ADMIN".equals(p.role()) || TUTOR_COORD_TOOLS.contains(tool)) && oauth.coordinatorAllowed(p)
                 && (!tool.startsWith("f2r_lecture_") || oauth.pilotAllowed(p))
             || ONBOARDING_COORD_TOOLS.contains(tool)
                 && CoordinatorMcpPolicy.allowsOnboarding(p));
@@ -187,7 +189,7 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
 
-  /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자만). */
+  /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자·허용 목록 시범 원장). */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService> govSupport;
 
@@ -267,6 +269,7 @@ public class McpGateway {
             if (PROPOSE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.STUDIO_PROPOSE);
             if (STUDIO_TOOLS.contains(name) || name.startsWith("studio_"))
               return !oauth.scopeAllowed("studio:read");
+            if (name.equals("get_final_context")) return !oauth.scopeAllowed("wiki:read");
             if (name.equals("list_catalog")) return !oauth.scopeAllowed("catalog:read");
             if (name.startsWith("read_")) return !oauth.scopeAllowed(name.substring(5) + ":read");
             return false;
@@ -283,6 +286,7 @@ public class McpGateway {
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     return tools().stream()
+        .filter(t -> !"get_final_context".equals(t.get("name")) || identity.scopes().contains("wiki:read") && Set.of("ADMIN","TUTOR").contains(identity.principal().role()))
         .filter(t -> !McpInbox.tool(t.get("name")) || identity.scopes().contains(McpOAuth.INBOX_WRITE))
         .filter(t -> !COORD_TOOLS.contains(t.get("name")) || canUseCoordTool(identity, (String) t.get("name")))
         .filter(t -> !EASY_SITE_TOOLS.contains(t.get("name"))
@@ -383,7 +387,7 @@ public class McpGateway {
             + " 원장이 직접 카카오톡을 열어 수신자를 골라 보냅니다. 재시도에는 동일한 요청 UUID를 사용하세요."
             + " 저장 뒤 결과의 shareUrl을 사용자에게 주면, 누르는 즉시 그 초안이 열리고 공유 버튼만 누르면 됩니다.",
         Map.of("requestId", string(), "kind", Map.of("type", "string", "enum", List.of("NOTICE", "PROMOTION")),
-            "title", string(), "body", Map.of("type", "string", "maxLength", 200)),
+            "title", string(), "body", Map.of("type", "string", "maxLength", ParentNoticeService.BODY_LIMIT)),
         List.of("requestId", "kind", "title", "body")));
     out.add(tool(LIST_PARENT_NOTICE_DRAFTS,
         "학부모 안내 초안 최근 10건(제목·공지/홍보·만든 곳·시각·shareUrl)을 봅니다. 보내기는 하지 않습니다 — shareUrl을 열어 사람이"
@@ -794,6 +798,9 @@ public class McpGateway {
             + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
         Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
         List.of("jobId", "actualSeconds")));
+    out.add(tool("get_final_context", "로그인한 원장의 내신 Wiki에서 같은 학교·학년·연도·학기·시험의 학교 자료로 범위를 대조합니다. 자료가 없으면 범위를 추측하지 않습니다.",
+        Map.of("school", string(), "grade", string(), "year", integer(2000, 2100), "semester", string(), "exam", string(), "subject", string()),
+        List.of("school", "grade", "year", "semester", "exam")));
     out.add(writeTool("f2r_lecture_request",
         "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, '여성'이라고만 하면 경쾌하고 분명한 F1, 없으면 M1),"
@@ -856,7 +863,7 @@ public class McpGateway {
         "정부 지원 공고: 서버가 기업마당 공식 API로 월·목 07:10(KST)에 받아 규칙으로 거른 후보입니다."
             + " profile(ACADEMY=교습소·소상공인, STARTUP=AI 에듀테크 창업, ALL 기본), since(ISO 날짜, 이 날 이후 처음 본 공고, 기본 최근 7일),"
             + " includeClosed(마감 지난 공고 포함, 기본 false), limit(기본 30, 최대 100). items에 matchedProfiles·matchKeywords·dDay(마감까지 남은 일수),"
-            + " lastRun(최근 수집 시각·결과·새 건수)이 옵니다. 매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다."
+            + " lastRun(최근 수집 시각·결과·새 건수)이 옵니다. 교습소·소상공인에 맞는 공고를 우선하여 마감 순 표로 정리하고 관련 없는 공고는 뒤로 분리한다. 매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다."
             + " 모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.",
         Map.of("profile", Map.of("type", "string", "enum", List.of("ACADEMY", "STARTUP", "ALL")),
             "since", string(), "includeClosed", Map.of("type", "boolean"), "limit", integer(1, 100)),
@@ -1470,6 +1477,12 @@ public class McpGateway {
         return Map.of("saved",false,"reason",e.getMessage());
       }
     }
+    if (name.equals("get_final_context")) {
+      requireScope(identity, "wiki");
+      if (!oauth.scopeAllowed("wiki:read") || !Set.of("TUTOR", "ADMIN").contains(identity.principal().role()))
+        throw McpOAuth.error(403, "role_required");
+      return codiWikiScope.read(identity.principal(), args);
+    }
     if (name.equals("list_catalog")) {
       requireScope(identity, "catalog");
       int offset = number(args, "offset", 0, 0, 10000), limit = number(args, "limit", 50, 1, 100);
@@ -2003,7 +2016,7 @@ public class McpGateway {
     }
   }
 
-  private JsonNode redact(JsonNode node) {
+  JsonNode redact(JsonNode node) {
     return redact(null, node);
   }
 

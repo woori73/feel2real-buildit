@@ -30,13 +30,20 @@ public class CodiVoiceController {
 
   public record SpeakRequest(String text, String voice) {}
 
-  @PostMapping(value = "/tts", consumes = MediaType.APPLICATION_JSON_VALUE, produces = "audio/mpeg")
+  @PostMapping(value = "/tts", consumes = MediaType.APPLICATION_JSON_VALUE, produces = {"audio/mpeg", "audio/wav"})
   public ResponseEntity<byte[]> speak(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody SpeakRequest body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     access.requireAcademy(principal);
-    return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/mpeg"))
-        .body(body == null ? tts.speak(null, null) : tts.speak(body.text(), body.voice()));
+    byte[] audio = body == null ? tts.speak(null, null) : tts.speak(body.text(), body.voice());
+    return ResponseEntity.ok().contentType(MediaType.parseMediaType(audioType(audio))).body(audio);
+  }
+
+  /** 무료 목소리(Supertonic)는 wav, ElevenLabs(시연 모드)는 mp3다. 파일 머리(RIFF)로 구분한다. */
+  static String audioType(byte[] audio) {
+    boolean wav = audio != null && audio.length >= 4
+        && audio[0] == 'R' && audio[1] == 'I' && audio[2] == 'F' && audio[3] == 'F';
+    return wav ? "audio/wav" : "audio/mpeg";
   }
 
   @GetMapping("/calls")

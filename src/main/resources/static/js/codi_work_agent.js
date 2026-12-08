@@ -10,8 +10,58 @@
     body.set('request', new Blob([JSON.stringify(request)], { type: 'application/json' }));
     // A generic part name strips the original filename, which can carry a student's name.
     let index = 0;
-    for (const file of photos) body.append('photos', file, 'photo-' + (++index) + '.jpg');
+    for (const file of photos) {
+      const suffix = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[file.type] || 'bin';
+      body.append('photos', file, 'photo-' + (++index) + '.' + suffix);
+    }
     return { body };
+  }
+  async function preparePhoto(file) {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return file;
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      const maxBytes = 5 * 1024 * 1024;
+      if (scale === 1 && file.size <= maxBytes) {
+        // EXIF orientation must be baked into the pixels before the server removes metadata.
+        const tags = new TextDecoder('latin1').decode(await file.arrayBuffer());
+        if (!/Exif|EXIF|eXIf/.test(tags)) return file;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const drawing = canvas.getContext('2d');
+      drawing.fillStyle = 'white';
+      drawing.fillRect(0, 0, canvas.width, canvas.height);
+      drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encode = (type, quality) => new Promise((resolve, reject) => canvas.toBlob(blob =>
+        blob ? resolve(blob) : reject(new Error('사진을 준비하지 못했습니다.')), type, quality));
+      const lossless = await encode('image/png');
+      return lossless.size <= maxBytes ? lossless : await encode('image/jpeg', 0.95);
+    } finally { bitmap.close(); }
+  }
+  async function readAnswer(response, preview, onTool = () => {}) {
+    if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) return response.json();
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let pending = '', answer;
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        pending += decoder.decode(value, {stream: !done});
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          const frame = JSON.parse(line);
+          if (frame.error) throw new Error(frame.error);
+          if (typeof frame.text === 'string') preview(frame.text);
+          if (frame.tool) onTool(frame.tool);
+          if (frame.answer) answer = frame.answer;
+        }
+        if (done) break;
+      }
+    } finally { reader.releaseLock(); }
+    if (!answer || pending.trim()) throw new Error(failure());
+    return answer;
   }
   function failure(status, code) {
     if (status === 403 && code === 'CODI_APP_NOT_READY') return '이 학원의 코디 업무는 준비 중입니다.';
@@ -21,16 +71,17 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { payload, requestBody, failure };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
   const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
-  let attachments = [];
+  let attachments = [], agentEngine = false;
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
+  const LONG_WORK_MS = 2500; let runTick = 0;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function photoFiles() { return attachments; }
   function renderPhotos() {
@@ -38,7 +89,7 @@
     attachments.forEach((file, index) => {
       const item = document.createElement('li');
       const name = document.createElement('span'); name.className = 'codi-photo-name';
-      name.textContent = (index + 1) + '. ' + (file.name || '사진');
+      name.textContent = '첨부 ' + (index + 1);
       const remove = document.createElement('button');
       remove.type = 'button'; remove.className = 'codi-photo-remove';
       remove.setAttribute('aria-label', '사진 빼기'); remove.textContent = '✕';
@@ -63,18 +114,33 @@
     photoPanel.hidden = true;
     input.placeholder = '예: 민수 결석했어';
   }
+  function runCard(on) {
+    const card = $('codiWorkRun'), label = $('codiWorkRunText');
+    clearInterval(runTick);
+    if (!card || !label) return;
+    card.classList.toggle('long', on);
+    if (!on) return;
+    const start = Date.now() - LONG_WORK_MS;
+    const draw = () => { label.textContent = '코디가 일하는 중 · ' + Math.round((Date.now() - start) / 1000) + '초'; };
+    draw(); runTick = setInterval(draw, 1000);
+  }
   function controls() {
+    const progress = $('codiWorkProgress');
+    if (progress) progress.hidden = !pending;
+    if (!pending) runCard(false);
+    input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
-    photoToggle.disabled = blocked;
-    if (photoInput) photoInput.disabled = blocked;
-    $('codiWorkSend').disabled = blocked || !input.value.trim();
+    photoToggle.disabled = false;
+    if (photoInput) photoInput.disabled = Boolean(pending);
+    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
     for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
-    pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     $('codiAcademyName').textContent = '';
+    if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     pose('idle');
     resetPhotos(); input.value = ''; log.replaceChildren(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
@@ -88,7 +154,9 @@
   }
   function bubble(question, text) {
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
-    const p = document.createElement('p'); p.textContent = question ? text : text.replaceAll('**', ''); row.append(p); log.append(row);
+    if (!question && window.codiMessageMarkup) window.codiMessageMarkup(row,text);
+    else { const p=document.createElement('p'); p.textContent=question ? text : text.replaceAll('**',''); row.append(p); }
+    log.append(row);
     return row;
   }
   function button(card, label, action, box) {
@@ -137,9 +205,52 @@
       if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
     }
   }
-  function render(answer, replay = false) {
-    if (!replay) stalePrompts(answer.conversationId);
+  function toolCard(steps) {
+    const card = document.createElement('details');
+    card.className = 'codi-tool-trace';
+    const title = document.createElement('summary'), list = document.createElement('ul');
+    card.append(title,list);
+    const latest = new Map();
+    function update(step) {
+      if (!Number.isSafeInteger(step.index) || step.index < 1) return;
+      const labels = {running:['⏳','처리 중'], done:['✓','완료'], failed:['!','실패']};
+      const outcome = labels[step.status];
+      if (!outcome) return;
+      let item = list.querySelector('[data-step="' + step.index + '"]');
+      if (!item) { item = document.createElement('li'); item.dataset.step = step.index; list.append(item); }
+      latest.set(step.index, step);
+      const heading = outcome[0] + ' ' + step.label + ' · ' + outcome[1];
+      item.textContent = heading;
+      if (step.summary) {
+        const description = document.createElement('small');
+        description.textContent = step.summary;
+        item.append(description);
+      }
+      title.textContent = list.children.length === 1 ? heading : 'F2R 도구 ' + list.children.length + '개 사용';
+    }
+    for (const step of steps) update(step);
+    return {card, update, failOpen() {
+      for (const step of latest.values()) if (step.status === 'running') {
+        update({...step,status:'failed',summary:'결과를 받지 못했습니다.'});
+      }
+    }};
+  }
+  function render(answer, replay = false, liveTrace) {
+    if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
+    row.dataset.complete = 'true';
+    if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
+    else if (answer.tools?.length) row.before(toolCard(answer.tools).card);
+    if (answer.model && principal?.startsWith('ADMIN/')) {
+      const label = document.createElement('small');
+      label.className = 'codi-model-info';
+      label.textContent = '답한 모델 · ' + answer.model;
+      if (answer.usage) {
+        const { input, output, cacheRead, cacheWrite } = answer.usage;
+        label.textContent += ' · 입력 ' + input + ' · 출력 ' + output + ' · 캐시 읽기 ' + cacheRead + ' · 캐시 쓰기 ' + cacheWrite + ' 토큰';
+      }
+      row.append(label);
+    }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
@@ -151,7 +262,11 @@
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        button(card, batch ? '모두 기록 승인' : ['NOTICE', 'GRADING'].includes(card.type) ? '승인하고 저장' : '승인하고 기록', { type: 'APPROVE' }, box);
+        const labels = {
+          PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
+          NOTICE: '승인하고 저장', GRADING: '승인하고 저장'
+        };
+        button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
       } else {
         const receipt = document.createElement('p');
@@ -183,7 +298,7 @@
     log.scrollTop = log.scrollHeight;
   }
   async function send(message, action, retry, token = conversationId) {
-    if (!principal || restoring || pending || (!action && !retry && !message?.trim())) return;
+    if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
     if (window.codiChatPrivacy.hasMobileNumber(message)) {
       input.value = '';
@@ -205,15 +320,24 @@
       request.replyToCardId = prompt?.dataset.card || '';
     }
     pending = controller; failed = null; status.replaceChildren();
-    if (!retry && message) {
-      bubble(true, submission.photos ? '사진 채점 요청 · ' + submission.photos.length + '장' : message);
-      input.value = ''; stalePrompts();
+    if (!retry && (message || submission.photos)) {
+      bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
+      input.value = ''; if (!agentEngine) stalePrompts();
     }
-    pose('work'); controls();
-    const canAnalyzePhotos = submission.photos || ['SELECT_STUDENT', 'SELECT_BUSINESS'].includes(request.action?.type);
-    const timer = setTimeout(() => controller.abort(), canAnalyzePhotos ? 100000 : 65000);
+    // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
+    pose('read'); controls();
+    let preview, trace;
+    const timer = setTimeout(() => controller.abort(), 240000);
+    const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
-      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      if (submission.photos && !submission.prepared) {
+        const prepared = [];
+        for (const file of submission.photos) prepared.push(await preparePhoto(file));
+        submission.photos = prepared;
+        submission.prepared = true;
+      }
+      if (controller.signal.aborted || principal !== owner) return;
+      const response = await fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
         signal: controller.signal, ...requestBody(request, submission.photos) });
       if (pending !== controller || principal !== owner) return;
       if (auth(response)) return;
@@ -228,29 +352,80 @@
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
-            ? '사진과 함께 ‘민수 채점’처럼 보내 주세요.'
-            : response.status === 413 ? '사진 용량을 줄여 주세요.' : failure(response.status, denial?.code);
+            ? 'JPG·PNG·WebP 또는 PDF를 확인해 주세요.'
+            : response.status === 413 ? '한 번에 읽을 수 있는 분량을 넘었습니다. 글이나 첨부를 나눠 주세요.' : failure(response.status, denial?.code);
           pose('error'); return;
         }
         throw new Error(failure(response.status));
       }
-      const answer = await response.json();
+      const answer = await readAnswer(response, text => {
+        if (principal !== owner || pending !== controller) return;
+        if (!preview) preview = bubble(false, '');
+        preview.append(document.createTextNode(text));
+      }, step => {
+        if (principal !== owner || pending !== controller) return;
+        if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else log.append(trace.card); }
+        trace.update(step);
+        log.scrollTop = log.scrollHeight;
+      });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
-      if (submission.photos) resetPhotos();
-      conversationId = answer.conversationId; render(answer);
+      if (submission.photos && (!agentEngine || request.message)) resetPhotos();
+      if(agentEngine && request.action) {
+        for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
+      }
+      conversationId = answer.conversationId; render(answer, false, trace);
+      if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {
       if (pending !== controller || principal !== owner) return;
+      trace?.failOpen();
       failed = submission;
       status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
       const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
       retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton); pose('error');
     } finally {
-      clearTimeout(timer);
+      preview?.remove();
+      clearTimeout(timer); clearTimeout(longWork);
       if (pending === controller) { pending = null; controls(); }
     }
   }
+  async function greet(epoch) {
+    const owner = principal;
+    const previousLast = log.lastElementChild;
+    try {
+      const response = await fetch('/api/dashboard/codi-agent/greeting', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) return;
+      const greeting = await response.json();
+      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length) return;
+      const row = document.createElement('article');
+      row.className = 'codi-answer codi-first-message';
+      row.setAttribute('aria-label', '코디의 오늘 안내');
+      for (const line of greeting.lines) {
+        const text = document.createElement('p');
+        text.textContent = line;
+        row.append(text);
+      }
+      for (const suggestion of greeting.suggestions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = suggestion;
+        button.addEventListener('click', () => {
+          if (!input.value.trim() && !attachments.length) void send(suggestion, null);
+          else input.focus();
+        });
+        row.append(button);
+      }
+      // Keep a message typed during the read below the opening greeting.
+      const next = previousLast ? previousLast.nextSibling : log.firstChild;
+      log.insertBefore(row, next);
+      controls();
+      if (!next) log.scrollTop = log.scrollHeight;
+    } catch (_) {
+      // Conversation remains available when the optional read fails.
+    }
+  }
+
   async function restoreSession() {
     const epoch = ++sessionEpoch;
     restoring = true; controls();
@@ -260,15 +435,24 @@
       const session = await response.json();
       if (epoch !== sessionEpoch) return;
       $('codiAcademyName').textContent = session.academyName;
+      agentEngine=Boolean(session.agentEngine);
+      const connect=$('codiAgentConnect'), memory=$('codiMemory');
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
+      if(memory) {
+        const key='codi-history-tip:'+principal;
+        let seen=false;
+        try { seen=localStorage.getItem(key)==='1'; localStorage.setItem(key,'1'); } catch (_) {}
+        memory.hidden=seen; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
       log.replaceChildren();
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
           if (turn.question) bubble(true, turn.question);
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools }, true);
         }
       }
       if (conversationId) pose('result');
+      void greet(epoch);
     } catch (_) {
       if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
     } finally {
@@ -311,9 +495,35 @@
       loadingAttachment = false;
     }
   }
+  // 메뉴는 왼쪽 서랍(codi_drawer.js)이 열고 닫는다. 여기서는 로그아웃 등으로 메뉴를 닫을 때만 쓴다.
+  const drawer = $('codiDrawer');
+  function showMenu(open) {
+    if (!open && drawer?.open) drawer.close();
+  }
+  $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
+  $('codiConsent').addEventListener('click', async event => {
+    const owner = principal, button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const res = await fetch('/codi/agent/connect', {method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({accepted:true})});
+      if (owner !== principal) return;
+      if (!res.ok || !(await res.json()).connected) throw new Error();
+      await restoreSession();
+    } catch (_) {
+      if (principal===owner) $('codiConsentStatus').textContent='연결을 완료하지 못했습니다. 다시 눌러 주세요.';
+    } finally { button.disabled=false; }
+  });
+  log.addEventListener('click',event => {
+    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect') return;
+    event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
+  });
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
-    if (next !== principal) clear();
+    if (next !== principal) {
+      clear(); showMenu(false); $('codiDebug').checked=false; app.classList.remove('debug-model');
+      $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
+    }
     principal = next; controls();
     if (principal) { void restoreSession(); void usage(); void restoreGradingAttachment(); }
   });
@@ -321,16 +531,58 @@
     if (photoPanel.hidden) {
       photoPanel.hidden = false;
       photoToggle.setAttribute('aria-expanded', 'true');
-      input.placeholder = '예: 민수 채점';
+      input.placeholder = '사진이나 PDF를 먼저 보내도 돼요';
     } else if (!attachments.length) {
       resetPhotos();
     }
     controls();
   });
-  if (photoInput) photoInput.addEventListener('change', () => {
-    addPhotos(photoInput.files);
-    photoInput.value = '';
-    controls();
+  // A system picker hides the WebView. Hold the selection until /me verifies the same owner.
+  let selection = null;
+  function beginPicker() {
+    if (!principal) return false;
+    selection = {owner:principal, files:attachments.slice(), completed:false};
+    return true;
+  }
+  function finishPicker(files) {
+    if (!selection) return;
+    selection.files.push(...files);
+    selection.completed=true;
+    restoreSelection();
+  }
+  function restoreSelection() {
+    if (!selection || !principal) return;
+    if (selection.owner !== principal) { selection=null; return; }
+    if (!selection.completed) return;
+    const files=selection.files;
+    selection=null;
+    attachments=[];
+    photoPanel.hidden=false;
+    photoToggle.setAttribute('aria-expanded','true');
+    addPhotos(files); controls();
+  }
+  window.addEventListener('codi-session', restoreSelection);
+  for (const field of [photoInput,$('codiPdf'),$('codiWebCapture')].filter(Boolean)) {
+    field.addEventListener('click', beginPicker);
+    field.addEventListener('cancel', () => finishPicker([]));
+    field.addEventListener('change', () => {
+      if(!selection) beginPicker();
+      finishPicker(Array.from(field.files)); field.value='';
+    });
+  }
+  $('codiCapture')?.addEventListener('click', async () => {
+    if(!beginPicker()) return;
+    const camera=window.Capacitor?.Plugins?.Camera;
+    if(!camera || !window.Capacitor.isNativePlatform?.()) { $('codiWebCapture').click(); return; }
+    try {
+      const image=await camera.getPhoto({source:'CAMERA',resultType:'base64',quality:95,
+        width:2000,height:2000,saveToGallery:false,correctOrientation:true});
+      const bytes=Uint8Array.from(atob(image.base64String), c=>c.charCodeAt(0));
+      finishPicker([new File([bytes],'camera.jpg',{type:'image/jpeg'})]);
+    } catch(error) {
+      finishPicker([]);
+      if(!/cancel/i.test(String(error?.message))) status.textContent='카메라를 열 수 없습니다. 앨범에서 사진을 골라 주세요.';
+    }
   });
   $('codiWorkForm').addEventListener('submit', event => {
     event.preventDefault();

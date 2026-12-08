@@ -358,7 +358,7 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
-            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*").permitAll()
+            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*", "/parent-notices/read/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
             .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
             // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).
@@ -379,7 +379,7 @@ public class SecurityConfig {
             .requestMatchers("/help/academycraft", "/help/academycraft/**", "/api/help/academycraft/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/easy/records").hasAnyRole("ADMIN", "TUTOR")
             // Easy 회계·학생원장 SSR 화면 — ADMIN 전용. 데이터는 /api/admin/easy/** (ROLE_ADMIN).
-            .requestMatchers("/easy/billing/send/*").hasAnyRole("TUTOR", "ADMIN")
+            .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR
@@ -387,6 +387,10 @@ public class SecurityConfig {
             // /api/admin/** ADMIN-only catch-all — first-match-wins per this file's convention).
             .requestMatchers("/choonggi/admin", "/choonggi/admin/**").hasAnyRole("ADMIN", "CREATOR")
             // GPU 작업자 API는 로그인 대신 Bearer 작업자 토큰(SNS_WORKER_TOKEN)을 컨트롤러에서 검사한다.
+            .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
+            .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
+                "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
+                "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
@@ -455,6 +459,7 @@ public class SecurityConfig {
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
             .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/s/*").permitAll()

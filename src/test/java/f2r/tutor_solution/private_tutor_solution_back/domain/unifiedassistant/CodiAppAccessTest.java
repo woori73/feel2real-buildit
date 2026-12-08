@@ -80,6 +80,29 @@ class CodiAppAccessTest {
     assertThat(page.page(admin, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
 
+  @Test void givenKakaoShareKey_whenOpeningCodiChat_thenInviteButtonGetsTrimmedKey() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(24L);
+    var page = pageController(access);
+    org.springframework.test.util.ReflectionTestUtils.setField(page, "kakaoKey", "  public-js-key \n");
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    String view = page.page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(model.getAttribute("kakaoKey")).isEqualTo("public-js-key");
+  }
+
+  @Test void givenNoKakaoShareKey_whenOpeningCodiChat_thenKeyIsBlankSoInviteFallsBackToShareOrCopy() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(24L);
+    var model = new org.springframework.ui.ExtendedModelMap();
+    // when
+    pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    // then
+    assertThat(model.getAttribute("kakaoKey")).isEqualTo("");
+  }
+
   @Test void givenOwnerMovesOutsideList_whenSendingAgain_thenAccessRevoked() {
     // given
     when(academy.codiOwnerAcademyId(tutor)).thenReturn(24L, 24L, 30L);

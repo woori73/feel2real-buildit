@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * 코디 평소 목소리: 무료 CPU 모델 Supertonic — 여성 F1, 남성 M1(인강 칠판과 같은 목소리, 원장 결정 12-07).
  *
- * <p>서버에 설치된 {@code scripts/lecture/tts_free.py}를 명령으로 실행해 mp3를 받는다.
+ * <p>서버에 설치된 {@code scripts/lecture/tts_free.py}를 명령으로 실행해 wav를 받는다(운영 서버에 ffmpeg가 없어 mp3 변환을 하지 않는다).
  * jar에는 스크립트가 없으므로 실행 명령은 {@code codi.voice.supertonic.command}로 받는다(예: {@code python3 /opt/f2r/tts_free.py}).
  * {@code codi.voice.supertonic.enabled=false}(기본)거나 명령이 비면 503.
  */
@@ -57,13 +57,13 @@ class SupertonicTts {
     return enabled && !command.isEmpty();
   }
 
-  /** 글을 Supertonic 목소리(F1·M1) mp3로 만든다. 글은 이미 정리된(1~5000자) 상태로 받는다. */
+  /** 글을 Supertonic 목소리(F1·M1) wav로 만든다. 글은 이미 정리된(1~5000자) 상태로 받는다. */
   byte[] speak(String text, String voiceId) {
     if (!enabled()) throw new DemoFeatureDisabledException(CodiVoiceTts.DISABLED);
     Path dir = null;
     try {
       dir = Files.createTempDirectory("codi-tts-");
-      Path conti = dir.resolve("conti.json"), out = dir.resolve("voice.mp3");
+      Path conti = dir.resolve("conti.json"), out = dir.resolve("voice.wav");
       Files.writeString(conti, json.writeValueAsString(Map.of("voice", voiceId,
           "scenes", List.of(Map.of("no", 1, "narration", narration(text))))));
       List<String> full = new ArrayList<>(command);

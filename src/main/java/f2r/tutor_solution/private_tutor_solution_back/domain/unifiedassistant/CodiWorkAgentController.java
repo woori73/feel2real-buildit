@@ -21,17 +21,27 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
 @RequiredArgsConstructor
 public class CodiWorkAgentController {
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   private final CodiWorkAgent agent;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
+  @PostMapping("/acceptance/conversations")
+  public Map<String,java.util.UUID> newAcceptanceConversation(
+      @AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    if (pilot == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return Map.of("conversationId", pilot.startAcceptance(principal, access.requireAcademy(principal)));
+  }
+
   @PostMapping(value = "/conversation", consumes = MediaType.APPLICATION_JSON_VALUE)
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    return agent.sendInAcademy(principal, access.requireAcademy(principal), body, null);
+    long academy = access.requireAcademy(principal);
+    return pilot == null ? agent.sendInAcademy(principal, academy, body, null) : pilot.send(principal, academy, body, null);
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -42,7 +52,56 @@ public class CodiWorkAgentController {
     requireOrigin(request, response);
     long academy = access.requireAcademy(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
-    return agent.sendInAcademy(principal, academy, body, CodiGradingPhotos.read(images, photos));
+    var attachments = CodiGradingPhotos.read(images, photos);
+    return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
+  }
+
+  @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.APPLICATION_JSON_VALUE)
+  public void stream(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody CodiWorkAgent.Request body,
+      HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+    requireOrigin(request, response);
+    stream(principal, access.requireAcademy(principal), body, null, response);
+  }
+
+  @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public void streamPhoto(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestPart("request") CodiWorkAgent.Request body,
+      @RequestPart("photos") List<MultipartFile> photos, HttpServletRequest request, HttpServletResponse response)
+      throws java.io.IOException {
+    requireOrigin(request, response);
+    long academy = access.requireAcademy(principal);
+    CodiChatPrivacy.rejectMobileNumber(body.message());
+    stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
+  }
+
+  private static final tools.jackson.databind.ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
+  private void stream(AuthenticatedPrincipal principal, long academy, CodiWorkAgent.Request body,
+      CodiGradingPhotos photos, HttpServletResponse response) throws java.io.IOException {
+    response.setHeader("X-Accel-Buffering", "no");
+    response.setCharacterEncoding("UTF-8");
+    response.setContentType("application/x-ndjson");
+    var writer = new java.io.PrintWriter(response.getOutputStream(), false, java.nio.charset.StandardCharsets.UTF_8);
+    try {
+      var answer = pilot == null ? agent.sendInAcademy(principal, academy, body, photos)
+          : pilot.send(principal, academy, body, photos, new CodiToolActivity(
+              text -> { writer.println(JSON.writeValueAsString(Map.of("text", text))); writer.flush(); },
+              step -> { writer.println(JSON.writeValueAsString(Map.of("tool", step))); writer.flush(); }));
+      writer.println(JSON.writeValueAsString(Map.of("answer", answer)));
+    } catch (RuntimeException failure) {
+      if (!response.isCommitted()) {
+        response.resetBuffer();
+        response.setContentType("application/json");
+        throw failure;
+      }
+      writer.println(JSON.writeValueAsString(Map.of("error", "답변을 완료하지 못했습니다.")));
+    }
+    writer.flush();
+  }
+
+  @ExceptionHandler(CodiMessages.ModelFailure.class)
+  @ResponseStatus(HttpStatus.BAD_GATEWAY)
+  public Map<String, String> modelFailure(CodiMessages.ModelFailure failure) {
+    return Map.of("code",failure.code,"message","코디 답변을 완료하지 못했습니다.");
   }
 
   @ExceptionHandler(CodiAppAccess.NotReady.class)

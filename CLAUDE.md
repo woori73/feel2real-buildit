@@ -55,7 +55,7 @@
 ### 의존성
 ```groovy
 // build.gradle
-implementation 'com.anthropic:anthropic-java:2.27.0'
+implementation 'com.anthropic:anthropic-java:2.45.0'
 ```
 버전은 [Maven Central](https://central.sonatype.com/artifact/com.anthropic/anthropic-java)에서 최신 stable 버전으로 유지한다.
 

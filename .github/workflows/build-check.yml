@@ -57,6 +57,7 @@ jobs:
         run: |
           bash scripts/deploy/f2r_app_guard.test.sh
           bash scripts/deploy/f2r_luna_env.test.sh
+          bash scripts/deploy/f2r_codi_voice.test.sh
 
       - name: Sitewide Luna router contract tests
         run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_sitewide_luna.py -v
@@ -294,6 +295,8 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsencesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminCredentialServiceTest"
@@ -703,6 +706,13 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Ensure screen recording is available
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+
       - name: Install browser test client for Codi onboarding
         run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
 
@@ -715,10 +725,11 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SET GLOBAL max_connections=500"
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SHOW VARIABLES LIKE 'max_connections'"
       - name: Prepare isolated schemas for notice metering and onboarding tests
-        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_agent_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - name: Run MySQL integration tests
         env:
           F2R_STUDIO_MYSQL_TEST: 'true'
+          CODI_AGENT_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_agent_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_onboarding_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
           CODI_ONBOARDING_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
@@ -740,6 +751,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AcademyAssistantResetRestartMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AdminAnalyticsBreakdownMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteEventMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAbsenceScheduleMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"
@@ -748,6 +760,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureQuotaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpTutorPilotMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiFirstSetupMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
@@ -836,6 +849,23 @@ jobs:
           path: build/reports/studio-entry-qa
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Upload synthetic Codi memory card rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-person-memory/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-person-memory-390
+          path: build/reports/codi-person-memory
+          retention-days: 30
+
+      - name: Upload Codi work screen rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-work-screen/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-work-screen-390
+          path: build/reports/codi-work-screen
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload MySQL test report
         if: always()
