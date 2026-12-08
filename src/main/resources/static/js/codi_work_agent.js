@@ -81,6 +81,7 @@
   let attachments = [], agentEngine = false;
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
+  const LONG_WORK_MS = 2500; let runTick = 0;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
   function photoFiles() { return attachments; }
   function renderPhotos() {
@@ -113,9 +114,20 @@
     photoPanel.hidden = true;
     input.placeholder = '예: 민수 결석했어';
   }
+  function runCard(on) {
+    const card = $('codiWorkRun'), label = $('codiWorkRunText');
+    clearInterval(runTick);
+    if (!card || !label) return;
+    card.classList.toggle('long', on);
+    if (!on) return;
+    const start = Date.now() - LONG_WORK_MS;
+    const draw = () => { label.textContent = '코디가 일하는 중 · ' + Math.round((Date.now() - start) / 1000) + '초'; };
+    draw(); runTick = setInterval(draw, 1000);
+  }
   function controls() {
     const progress = $('codiWorkProgress');
     if (progress) progress.hidden = !pending;
+    if (!pending) runCard(false);
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
@@ -312,9 +324,11 @@
       bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
       input.value = ''; if (!agentEngine) stalePrompts();
     }
-    pose('work'); controls();
+    // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
+    pose('read'); controls();
     let preview, trace;
     const timer = setTimeout(() => controller.abort(), 240000);
+    const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
       if (submission.photos && !submission.prepared) {
         const prepared = [];
@@ -372,7 +386,7 @@
       retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton); pose('error');
     } finally {
       preview?.remove();
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(longWork);
       if (pending === controller) { pending = null; controls(); }
     }
   }
