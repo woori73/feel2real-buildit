@@ -70,7 +70,7 @@ class CodiAgentAttendanceMySqlTest {
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)",room,user.userId(),academy,grant);
     db.update("UPDATE academies SET status='DRAFT' WHERE academy_id=?",academy);
     memories.save(owner,UUID.randomUUID(),new CodiMemories.Draft(CodiMemories.Category.OWNER,"홈페이지 색상","남색을 선호합니다"),null,false);
-    when(messages.answer(anyList(),anyString(),nullable(CodiGradingPhotos.class),any(),any(),anyString())).thenAnswer(call -> {
+    org.mockito.stubbing.Answer<CodiMessages.Reply> homepageTurn = call -> {
       String q = call.getArgument(1);
       var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn)call.getArgument(3);
       var args = json.createObjectNode();
@@ -101,7 +101,9 @@ class CodiAgentAttendanceMySqlTest {
       if (tool.endsWith("_undo")) assertThat(db.queryForObject("SELECT COALESCE(staged_media_json, JSON_OBJECT()) FROM academy_working_copy WHERE academy_id=?",String.class,academy)).isEqualTo("{}");
       assertThat(academies.findById(academy).orElseThrow().getStatus().name()).isEqualTo("DRAFT");
       return new CodiMessages.Reply(answer,"mock");
-    });
+    };
+    when(messages.answer(anyList(),anyString(),nullable(CodiGradingPhotos.class),any(),any())).thenAnswer(homepageTurn);
+    when(messages.answer(anyList(),anyString(),nullable(CodiGradingPhotos.class),any(),any(),anyString())).thenAnswer(homepageTurn);
     var capture=new ProcessBuilder("node","e2e/unified-assistant/codi-homepage-combined.cjs");
     capture.environment().put("CODI_TEST_SESSION",tokens.issue(owner.userId(),login,owner.role(),owner.credentialStamp()));
     capture.environment().put("CODI_TEST_SETUP",owner.userId()+"-"+academy);
