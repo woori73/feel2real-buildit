@@ -40,7 +40,10 @@
     panel.append(head, frame);
     var toggle = el('button', { type: 'button', id: 'codiHpToggle', 'aria-controls': 'codiHpPreview', 'aria-expanded': 'false', hidden: '' }, '홈페이지');
     doc.body.append(panel);
-    doc.querySelector('#codiChat .codi-bar nav').append(toggle);
+    function enableToggle() {
+      if (!toggle.isConnected) doc.querySelector('#codiChat .codi-bar nav').append(toggle);
+      toggle.hidden = false;
+    }
 
     var keepScroll = 0;
     function load() {
@@ -79,7 +82,7 @@
       if (stopped || !Number.isSafeInteger(event.detail)) return;
       generation++;
       known = event.detail;
-      toggle.hidden = false;
+      enableToggle();
       show(true);
     }
     global.addEventListener('codi-homepage-edited', edited);
@@ -97,7 +100,7 @@
         if (stopped || read !== generation) return;
         if (next === null) { known = null; return; }
         if (!Number.isSafeInteger(next)) return;
-        toggle.hidden = false;
+        enableToggle();
         if (shouldRefresh(known, next)) {
           known = next;
           show(true);
