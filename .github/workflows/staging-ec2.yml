@@ -20,7 +20,7 @@ jobs:
       receipt: ${{ steps.install.outputs.receipt }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'phone-rehearsal' && '6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'phone-rehearsal' && '51acbb5d56ce08a51d5e934bcf3ebef9fb978eea' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,8 +43,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 48037968286
-          name: codi-phone-rehearsal-server-06954a993a6783ac3cc259e3992c3d4546f2fb7b
+          run-id: 48041114445
+          name: codi-phone-rehearsal-server-124eae67c25f2bd8a1aff666e4d08be46574dea3
           path: build/libs
       - name: Build the exact reviewed pilot commit
         if: inputs.mode != 'phone-rehearsal'
@@ -171,10 +171,10 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"]=="6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa" else "0")+"\n"+script.read_text())
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"]=="51acbb5d56ce08a51d5e934bcf3ebef9fb978eea" else "0")+"\n"+script.read_text())
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA']=='6a1a959c4083461b2ac28e3b8ee27b0e4939fcaa':
+          if os.environ['PILOT_SHA']=='51acbb5d56ce08a51d5e934bcf3ebef9fb978eea':
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
@@ -359,7 +359,10 @@ jobs:
           src=Path('ops/codi-staging/archive-phone-backups.py').read_text()
           workflow=Path('.github/workflows/staging-ec2.yml').read_text()
           destination=re.search(r'object="(s3://[^"]+/codi-staging/pilot/)',workflow)[1]
-          commits=sorted(set(re.findall(r'\b[0-9a-f]{40}\b',workflow)))
+          import subprocess
+          keys=json.loads(subprocess.check_output(['aws','s3api','list-objects-v2','--bucket',destination.split('/')[2],
+              '--prefix','codi-staging/pilot/','--query','Contents[].Key','--output','json'])) or []
+          commits=sorted({key.split('/')[2] for key in keys if re.fullmatch(r'codi-staging/pilot/[a-f0-9]{40}/[a-f0-9]{64}\.jar',key)})
           print(json.dumps({'commands':['set -eu\numask 077\npython3 - '+destination+' '+' '.join(commits)+" <<'ARCHIVE_BACKUP'\n"+src+"\nARCHIVE_BACKUP"]}))
           ARCHIVE_SSM
           fi
