@@ -31,7 +31,7 @@
     var panel = el('aside', { id: 'codiHpPreview', 'aria-label': '홈페이지 미리보기', hidden: '' });
     var head = el('div', { class: 'codi-hp-head' });
     var title = el('strong', {}, '홈페이지');
-    var badge = el('span', { class: 'codi-hp-badge', role: 'status', 'aria-live': 'polite' }, '작업본·공개 전');
+    var badge = el('span', { class: 'codi-hp-badge', role: 'status', 'aria-live': 'polite' }, '작업본 미리보기');
     var reload = el('button', { type: 'button', class: 'codi-hp-btn', 'aria-label': '미리보기 새로고침' }, '새로고침');
     var open = el('a', { class: 'codi-hp-btn', href: PREVIEW_URL, target: '_blank', rel: 'noopener', 'aria-label': '미리보기 새 창으로 열기' }, '새 창');
     var close = el('button', { type: 'button', class: 'codi-hp-btn', 'aria-label': '미리보기 닫기' }, '닫기');
@@ -61,9 +61,9 @@
       doc.body.classList.add('codi-hp-open');
       load();
       if (flash) {
-        badge.textContent = '방금 고침·공개 전';
+        badge.textContent = '작업본 갱신';
         panel.classList.add('codi-hp-flash');
-        setTimeout(function () { panel.classList.remove('codi-hp-flash'); badge.textContent = '작업본·공개 전'; }, 2500);
+        setTimeout(function () { panel.classList.remove('codi-hp-flash'); badge.textContent = '작업본 미리보기'; }, 2500);
       }
     }
     function hide() {
