@@ -6045,7 +6045,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 원장은 GET /codi/inbox에서 자료를 확인하고 POST /codi/inbox/{id}/use에 factory, grade, discard 중 하나를 제출한다. factory에는 school, grade, year, subject가 필요하다. GET /codi/inbox/{id}/preview는 PDF 첫 쪽 이미지 또는 문서의 텍스트 일부를 미리 보여 준다. GET /codi/inbox/{id}/file은 소유자 범위를 검사한다. 제작 담당은 배정된 RUNNING 작업의 OAuth와 X-Factory-Session을 함께 제시해 GET /mcp/inbox/files/{id}에서 승인된 자료만 받는다. GET /codi/inbox/connect에서 연결 방법·전용 주소를 확인하고 POST /codi/inbox/address로 재발급한다. POST /internal/codi-inbox/mail은 서명된 SES 릴레이 전용이다. [메일 수신 구성](codi/INBOX_MAIL_RECEIVING.md)
 
-## 코디 금고 (2026-12-07, V1183)
+## 코디 금고 (2026-12-07, V1186)
 
 「코디 기억 설정」 화면 `GET /codi/settings`(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
 

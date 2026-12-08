@@ -2229,7 +2229,7 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
 
-### 코디 금고 (V1183)
+### 코디 금고 (V1186)
 
 원장이 「코디 기억 설정」에서 켠 항목만 저장하는 학원(academy) 단위 금고다. 값은 서버 키(`CODI_VAULT_KEY`, base64 32바이트) AES-256-GCM 암호문만 DB에 두고, AAD에 `학원·종류·항목 id`를 묶어 다른 학원 행으로 옮기면 열리지 않는다. 주민등록번호 꼴 입력은 어느 칸이든 거부한다. 카드 CVC·카드 비밀번호는 받지 않는다.
 
