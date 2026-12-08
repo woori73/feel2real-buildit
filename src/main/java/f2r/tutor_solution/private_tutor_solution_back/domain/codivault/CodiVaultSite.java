@@ -39,6 +39,12 @@ public class CodiVaultSite {
   private LocalDateTime answeredAt;
   @Column(name = "updated_at", nullable = false)
   private LocalDateTime updatedAt;
+  /** 이 로그인 상태를 저장한 작업. 작업이 끝나면(jobs/{id}/finish) 비운다. */
+  @Column(name = "last_job_id", length = 36)
+  private String lastJobId;
+  /** 「아니요」를 받았지만 작업이 아직 돌고 있어, 이 작업이 끝날 때 로그인 상태를 지운다. */
+  @Column(name = "drop_job_id", length = 36)
+  private String dropJobId;
 
   protected CodiVaultSite() {}
 
@@ -50,8 +56,9 @@ public class CodiVaultSite {
   }
 
   /** 첫 저장이면 한 번 물어볼 차례로 둔다. 이미 보여 줬거나 답했으면 다시 묻지 않는다. */
-  void sessionSaved(String label, LocalDateTime now) {
+  void sessionSaved(String label, String jobId, LocalDateTime now) {
     this.label = label;
+    this.lastJobId = jobId;
     if (offerState == null) offerState = PENDING;
     this.updatedAt = now;
   }
@@ -61,15 +68,33 @@ public class CodiVaultSite {
     this.offeredAt = now;
   }
 
-  void answer(boolean yes, LocalDateTime now) {
+  /** 「아니요」인데 저장한 작업이 아직 돌고 있으면 true — 로그인 상태는 그 작업이 끝날 때 지운다. */
+  boolean answer(boolean yes, LocalDateTime now) {
     this.offerState = yes ? YES : NO;
     this.keepLogin = yes;
     this.answeredAt = now;
     this.updatedAt = now;
+    this.dropJobId = yes ? null : lastJobId;
+    return dropJobId != null;
+  }
+
+  /** 작업 끝. 지울 차례였으면 true. */
+  boolean jobFinished(String jobId) {
+    if (jobId.equals(lastJobId)) lastJobId = null;
+    if (!jobId.equals(dropJobId)) return false;
+    dropJobId = null;
+    return true;
+  }
+
+  /** 시간이 지나도 작업 끝 신호가 없으면 정리하며 비운다. */
+  void dropped() {
+    this.dropJobId = null;
+    this.lastJobId = null;
   }
 
   void keepLogin(boolean keep, LocalDateTime now) {
     this.keepLogin = keep;
+    this.dropJobId = null;
     if (PENDING.equals(offerState)) this.offerState = keep ? YES : NO;
     this.updatedAt = now;
   }
@@ -81,4 +106,6 @@ public class CodiVaultSite {
   public boolean isKeepLogin() { return keepLogin; }
   public String getOfferState() { return offerState; }
   public LocalDateTime getUpdatedAt() { return updatedAt; }
+  public String getLastJobId() { return lastJobId; }
+  public String getDropJobId() { return dropJobId; }
 }

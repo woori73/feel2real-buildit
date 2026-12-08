@@ -48,6 +48,9 @@ public class CodiVaultItem {
   private LocalDateTime expiresAt;
   @Column(name = "updated_at")
   private LocalDateTime updatedAt;
+  /** 비밀번호·인증서·카드가 쓰일 사이트 묶음(HOMETAX·CARDSALES·CARD_*·ETC). 승인·목적 제한 기준. */
+  @Column(name = "site_code", length = 24)
+  private String siteCode;
 
   protected CodiVaultItem() {}
 
@@ -89,6 +92,10 @@ public class CodiVaultItem {
     this.updatedAt = now;
   }
 
+  void siteCode(String code) {
+    this.siteCode = code;
+  }
+
   boolean expired(LocalDateTime now) {
     return expiresAt != null && !expiresAt.isAfter(now);
   }
@@ -120,4 +127,5 @@ public class CodiVaultItem {
   public String getSite() { return site; }
   public LocalDateTime getExpiresAt() { return expiresAt; }
   public LocalDateTime getUpdatedAt() { return updatedAt; }
+  public String getSiteCode() { return siteCode; }
 }

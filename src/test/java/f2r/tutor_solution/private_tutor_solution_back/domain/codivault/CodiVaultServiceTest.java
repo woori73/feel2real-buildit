@@ -38,6 +38,7 @@ class CodiVaultServiceTest {
   CodiVaultEventRepository events = mock(CodiVaultEventRepository.class);
   CodiVaultDeviceRepository devices = mock(CodiVaultDeviceRepository.class);
   CodiVaultSiteRepository sites = mock(CodiVaultSiteRepository.class);
+  CodiVaultApprovalRepository approvals = mock(CodiVaultApprovalRepository.class);
   Map<Long, CodiVaultSetting> settingStore = new HashMap<>();
   List<CodiVaultItem> itemStore = new ArrayList<>();
   List<CodiVaultDevice> deviceStore = new ArrayList<>();
@@ -46,7 +47,7 @@ class CodiVaultServiceTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(Instant.parse("2026-12-07T01:00:00Z"), ZoneId.of("Asia/Seoul"));
-    service = new CodiVaultService(settings, items, events, devices, sites, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY), clock);
+    service = new CodiVaultService(settings, items, events, devices, sites, approvals, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY), clock);
     when(settings.findById(anyLong())).thenAnswer(a -> Optional.ofNullable(settingStore.get(a.<Long>getArgument(0))));
     when(settings.save(any())).thenAnswer(a -> {
       CodiVaultSetting s = a.getArgument(0);
@@ -148,8 +149,13 @@ class CodiVaultServiceTest {
     var cert = service.saveCertificate(OWNER, "홈택스", "fake-cert-pass", LocalDate.of(2027, 3, 31),
         List.of(new FileIn("signPri.key", new byte[] {9, 8, 7})));
     token = service.issueDevice(OWNER, "학원 PC").token();
+    // 인증서는 원장 승인(오늘 APPROVED)이 있어야 열린다 — 승인 흐름은 CodiVaultApprovalServiceTest.
+    var now = java.time.LocalDateTime.of(2026, 12, 7, 10, 0);
+    var approval = new CodiVaultApproval(7L, cert.id(), "ETC", "HOMETAX_FILL", "job-1", "q", "DEVICE:학원 PC", now);
+    approval.decide(CodiVaultApproval.APPROVED, "USER:70", now);
+    when(approvals.findByIdAndAcademyId(approval.getId(), 7L)).thenReturn(Optional.of(approval));
     // when
-    var out = service.workerSecret(token, cert.id(), "hometax_fill", "job-1");
+    var out = service.workerSecret(token, cert.id(), "hometax_fill", "job-1", approval.getId());
     // then
     var secret = JsonMapper.builder().build().valueToTree(out.get("secret"));
     assertThat(secret.path("password").asText()).isEqualTo("fake-cert-pass");

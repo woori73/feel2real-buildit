@@ -47,6 +47,7 @@ public class CodiVaultService {
   private final CodiVaultEventRepository events;
   private final CodiVaultDeviceRepository devices;
   private final CodiVaultSiteRepository sites;
+  private final CodiVaultApprovalRepository approvals;
   private final CodiVaultCipher cipher;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
@@ -54,17 +55,19 @@ public class CodiVaultService {
   @Autowired
   public CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items,
       CodiVaultEventRepository events, CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites,
-      CodiVaultCipher cipher) {
-    this(settings, items, events, devices, sites, cipher, Clock.system(KstTime.ZONE));
+      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher) {
+    this(settings, items, events, devices, sites, approvals, cipher, Clock.system(KstTime.ZONE));
   }
 
   CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items, CodiVaultEventRepository events,
-      CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites, CodiVaultCipher cipher, Clock clock) {
+      CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites, CodiVaultApprovalRepository approvals,
+      CodiVaultCipher cipher, Clock clock) {
     this.settings = settings;
     this.items = items;
     this.events = events;
     this.devices = devices;
     this.sites = sites;
+    this.approvals = approvals;
     this.cipher = cipher;
     this.clock = clock;
   }
@@ -77,7 +80,8 @@ public class CodiVaultService {
   public record Switches(boolean password, boolean card, boolean certificate) {}
 
   public record ItemView(String id, CodiVaultKind kind, String kindLabel, String label, String hint,
-      LocalDate expiresOn, Long daysLeft, boolean enabled, LocalDateTime createdAt, LocalDateTime lastUsedAt) {}
+      LocalDate expiresOn, Long daysLeft, boolean enabled, LocalDateTime createdAt, LocalDateTime lastUsedAt,
+      String site, String siteLabel) {}
 
   public record Alert(String itemId, String label, LocalDate expiresOn, long daysLeft, String message) {}
 
@@ -88,20 +92,26 @@ public class CodiVaultService {
   public record EventView(LocalDateTime at, String action, String actionLabel, String kindLabel, String label,
       String purpose, String jobId, String actor) {}
 
+  /** savedCount: 저장된 것 전부(내 정보·로그인 유지 포함), usedToday: 오늘(KST) 코디가 값을 꺼내 쓴 횟수. */
   public record Overview(boolean ready, Switches switches, List<ItemView> items, List<Alert> alerts,
-      List<DeviceView> devices) {}
+      List<DeviceView> devices, int savedCount, long usedToday) {}
 
   // ───────────── 원장 화면 ─────────────
 
   @Transactional(readOnly = true)
   public Overview overview(Owner o) {
     CodiVaultSetting s = setting(o.academyId());
+    LocalDateTime now = now();
+    List<CodiVaultItem> saved = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId()).stream()
+        .filter(i -> !i.expired(now)).toList();
     // 「내 정보」·로그인 유지는 같은 화면의 자기 칸(/memory)에서 보여 준다.
-    List<CodiVaultItem> all = items.findByAcademyIdOrderByCreatedAtDesc(o.academyId()).stream()
-        .filter(i -> !isMemory(i.getKind())).toList();
+    List<CodiVaultItem> all = saved.stream().filter(i -> !isMemory(i.getKind())).toList();
+    long usedToday = events.countByAcademyIdAndActionAndCreatedAtGreaterThanEqual(o.academyId(), "USE",
+        now.toLocalDate().atStartOfDay());
     return new Overview(cipher.ready(), switches(s), all.stream().map(i -> view(i, s)).toList(), alerts(all),
         devices.findByAcademyIdAndRevokedAtIsNullOrderByCreatedAtDesc(o.academyId()).stream()
-            .map(d -> new DeviceView(d.getId(), d.getName(), d.getCreatedAt(), d.getLastUsedAt())).toList());
+            .map(d -> new DeviceView(d.getId(), d.getName(), d.getCreatedAt(), d.getLastUsedAt())).toList(),
+        saved.size(), usedToday);
   }
 
   @Transactional
@@ -115,6 +125,13 @@ public class CodiVaultService {
 
   @Transactional
   public ItemView savePassword(Owner o, String label, String loginId, String password) {
+    return savePassword(o, label, loginId, password, null);
+  }
+
+  /** site: 이 비밀번호를 쓰는 사이트 묶음(HOMETAX·CARDSALES·CARD_*·ETC, 비우면 ETC). */
+  @Transactional
+  public ItemView savePassword(Owner o, String label, String loginId, String password, String site) {
+    String code = CodiVaultSiteCode.parse(site);
     String name = CodiVaultRules.label(label);
     CodiVaultRules.required(loginId, "아이디", 120);
     CodiVaultRules.required(password, "비밀번호", 200);
@@ -122,7 +139,7 @@ public class CodiVaultService {
     Map<String, Object> secret = new LinkedHashMap<>();
     secret.put("loginId", loginId.strip());
     secret.put("password", password);
-    return store(o, CodiVaultKind.PASSWORD, name, "아이디 " + CodiVaultRules.maskLogin(loginId), null, secret);
+    return store(o, CodiVaultKind.PASSWORD, name, "아이디 " + CodiVaultRules.maskLogin(loginId), null, code, secret);
   }
 
   @Transactional
@@ -134,12 +151,20 @@ public class CodiVaultService {
     Map<String, Object> secret = new LinkedHashMap<>();
     secret.put("number", digits);
     secret.put("expiry", String.format("%02d/%02d", expiresOn.getMonthValue(), expiresOn.getYear() % 100));
-    return store(o, CodiVaultKind.CARD, name, "•••• " + digits.substring(digits.length() - 4), expiresOn, secret);
+    return store(o, CodiVaultKind.CARD, name, "•••• " + digits.substring(digits.length() - 4), expiresOn, null, secret);
   }
 
   @Transactional
   public ItemView saveCertificate(Owner o, String label, String certificatePassword, LocalDate typedExpiry,
       List<FileIn> files) {
+    return saveCertificate(o, label, certificatePassword, typedExpiry, files, null);
+  }
+
+  /** 인증서는 site와 상관없이 꺼낼 때마다 원장 승인이 필요하다(같은 날 같은 site는 자동 승인). */
+  @Transactional
+  public ItemView saveCertificate(Owner o, String label, String certificatePassword, LocalDate typedExpiry,
+      List<FileIn> files, String site) {
+    String code = CodiVaultSiteCode.parse(site);
     String name = CodiVaultRules.label(label);
     CodiVaultRules.required(certificatePassword, "인증서 비밀번호", 200);
     CodiVaultRules.rejectResidentNumber(name, certificatePassword);
@@ -153,7 +178,7 @@ public class CodiVaultService {
     Map<String, Object> secret = new LinkedHashMap<>();
     secret.put("password", certificatePassword);
     secret.put("files", packed);
-    return store(o, CodiVaultKind.CERTIFICATE, name, "파일 " + files.size() + "개 · 비밀번호 ••••", expiresOn, secret);
+    return store(o, CodiVaultKind.CERTIFICATE, name, "파일 " + files.size() + "개 · 비밀번호 ••••", expiresOn, code, secret);
   }
 
   @Transactional
@@ -263,21 +288,38 @@ public class CodiVaultService {
    */
   @Transactional
   public Map<String, Object> workerSecret(String deviceToken, String itemId, String purpose, String jobId) {
+    return workerSecret(deviceToken, itemId, purpose, jobId, null);
+  }
+
+  /**
+   * 인증서이거나 site가 홈택스·카드매출·카드사인 항목은 원장 승인(approvalId, 오늘 APPROVED, 같은 site·목적)이 있어야 값을 준다.
+   * 목적은 site별 허용 목록만(카드사 결제·이체·한도·해지 → 400).
+   */
+  @Transactional
+  public Map<String, Object> workerSecret(String deviceToken, String itemId, String purpose, String jobId,
+      String approvalId) {
     CodiVaultDevice d = device(deviceToken);
-    String why = purpose == null ? "" : purpose.strip().toUpperCase();
-    if (!why.matches("[A-Z][A-Z0-9_]{2,39}")) throw new IllegalArgumentException("purpose(예: HOMETAX_FILL)를 적어 주세요.");
-    String job = jobId == null || jobId.isBlank() ? null : jobId.strip();
-    if (job != null && !job.matches("[A-Za-z0-9-]{1,36}")) throw new IllegalArgumentException("jobId 형식이 올바르지 않습니다.");
+    String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
     if (isMemory(item.getKind())) {
       throw new IllegalArgumentException("내 정보는 /profile, 로그인 유지는 /sessions/open 으로 꺼내 주세요.");
     }
+    String site = CodiVaultSiteCode.of(item);
+    String why = CodiVaultSiteCode.purpose(site, purpose);
     if (!setting(d.getAcademyId()).enabled(item.getKind())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "「코디 기억 설정」에서 " + item.getKind().label + " 사용이 꺼져 있습니다.");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "「코디 금고」에서 " + item.getKind().label + " 사용이 꺼져 있습니다.");
+    }
+    LocalDateTime now = now();
+    if (needsApproval(item)) {
+      boolean approved = approvalId != null && approvals.findByIdAndAcademyId(approvalId, d.getAcademyId())
+          .filter(a -> a.allows(item.getId(), site, why, now)).isPresent();
+      if (!approved) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "원장님 승인이 필요해요. /approvals로 승인을 받은 뒤 approvalId를 함께 보내 주세요.");
+      }
     }
     JsonNode secret = JSON.readTree(cipher.open(item.getCipherText(), item.aad()));
-    LocalDateTime now = now();
     item.used(now);
     d.used(now);
     events.save(new CodiVaultEvent(d.getAcademyId(), item, "USE", why, job, "DEVICE:" + d.getName(), now));
@@ -293,14 +335,20 @@ public class CodiVaultService {
 
   // ───────────── 내부 ─────────────
 
-  private ItemView store(Owner o, CodiVaultKind kind, String label, String hint, LocalDate expiresOn,
+  /** 인증서 전부, 그리고 홈택스·카드매출·카드사용 항목은 원장 승인 뒤에만 꺼낸다. */
+  static boolean needsApproval(CodiVaultItem item) {
+    return item.getKind() == CodiVaultKind.CERTIFICATE || CodiVaultSiteCode.needsApproval(CodiVaultSiteCode.of(item));
+  }
+
+  private ItemView store(Owner o, CodiVaultKind kind, String label, String hint, LocalDate expiresOn, String site,
       Map<String, Object> secret) {
     CodiVaultSetting s = setting(o.academyId());
     if (!s.enabled(kind)) {
-      throw new IllegalArgumentException("「코디 기억 설정」에서 " + kind.label + " 저장을 먼저 켜 주세요.");
+      throw new IllegalArgumentException("「코디 금고」에서 " + kind.label + " 저장을 먼저 켜 주세요.");
     }
     if (!cipher.ready()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, CodiVaultCipher.NOT_READY);
     CodiVaultItem item = new CodiVaultItem(o.academyId(), kind, label, hint, expiresOn, o.userId(), now());
+    item.siteCode(site);
     item.seal(cipher.seal(JSON.writeValueAsBytes(secret), item.aad()), CodiVaultCipher.KEY_VERSION);
     items.save(item);
     events.save(new CodiVaultEvent(o.academyId(), item, "SAVE", null, null, o.actor(), now()));
@@ -312,7 +360,7 @@ public class CodiVaultService {
       throw new AccessDeniedException("학원 PC 금고 열쇠가 필요합니다.");
     }
     return devices.findByTokenHashAndRevokedAtIsNull(sha256(token))
-        .orElseThrow(() -> new AccessDeniedException("연결이 끊긴 PC입니다. 「코디 기억 설정」에서 다시 연결해 주세요."));
+        .orElseThrow(() -> new AccessDeniedException("연결이 끊긴 PC입니다. 「코디 금고」에서 다시 연결해 주세요."));
   }
 
   private static boolean isMemory(CodiVaultKind kind) {
@@ -341,7 +389,7 @@ public class CodiVaultService {
   private ItemView view(CodiVaultItem i, CodiVaultSetting s) {
     return new ItemView(i.getId(), i.getKind(), i.getKind().label, i.getLabel(), i.getHint(), i.getExpiresOn(),
         i.getExpiresOn() == null ? null : daysLeft(i.getExpiresOn()), s.enabled(i.getKind()), i.getCreatedAt(),
-        i.getLastUsedAt());
+        i.getLastUsedAt(), i.getSiteCode(), i.getSiteCode() == null ? null : CodiVaultSiteCode.label(i.getSiteCode()));
   }
 
   private long daysLeft(LocalDate expiresOn) {
@@ -378,6 +426,12 @@ public class CodiVaultService {
       case "KEEP_OFF" -> "로그인 유지 끔";
       case "OFFER_YES" -> "다음부터 코디 로그인: 예";
       case "OFFER_NO" -> "다음부터 코디 로그인: 아니요";
+      case "APPROVE_ASK" -> "승인 요청";
+      case "APPROVE" -> "승인";
+      case "APPROVE_AUTO" -> "자동 승인(오늘 승인됨)";
+      case "DENY" -> "거절";
+      case "APPROVE_EXPIRE" -> "15분 무응답으로 멈춤";
+      case "JOB_DROP" -> "작업 끝나 로그인 상태 지움";
       default -> action;
     };
   }
