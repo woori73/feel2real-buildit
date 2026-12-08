@@ -107,3 +107,5 @@ F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
 - 얼굴 교체: `android/app/src/main/res/drawable-nodpi/codi_widget_face.webp` 한 파일만 바꾼다(입체 새싹 코디 「대기」 표정, 384px). 앱 아이콘(`mipmap-*/ic_launcher*.png`)도 같은 코디를 크게 넣고 바탕은 민트 `#CFF1E4`(`values/ic_launcher_background.xml`, 위젯 바탕과 공용).
 - 누르면 `codi://voice` 딥링크로 앱을 열고 빌드 대상 호스트의 `/codi?voice=1`로 이동해 음성 대화(전화 버튼)를 바로 시작한다. 음성 대화 버튼이 없으면 받아쓰기 마이크를 켠다.
 - 검증: `npm test`(버튼·명령·딥링크 JS), `./gradlew :app:testDebugUnitTest`(문구·딥링크 규칙), PR의 **Codi Android home widget** 워크플로가 에뮬레이터에서 위젯을 실제로 그려 `codi-widget-render` 아티팩트로 남긴다. 실기기에서는 버튼 → 런처 확인창 → 홈 화면 위젯 → 탭 시 음성 대화 이동을 녹화한다.
+
+업무 마이크와 전화 대화는 최종 인식 결과를 입력창에 표시한 뒤 전송한다. Android 네이티브에서 약 1.2초의 문장 끝 무음 힌트와 마지막 결과를 기다리는 finish 동작을 쓰려면 이 브리지 패치를 포함해 APK를 다시 빌드한다. 실제 무음 감지는 휴대폰의 인식 서비스에 따라 다를 수 있다.

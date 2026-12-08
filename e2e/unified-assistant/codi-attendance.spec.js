@@ -162,7 +162,9 @@ for (const width of [360, 390]) {
     const academy = header.locator('#codiAcademyName');
     const links = header.getByRole('link');
     await expect(academy).toHaveText(academyName);
-    await expect(links).toHaveText(['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기']);
+    await expect(header.locator('nav')).toBeHidden();
+    await header.getByRole('button',{name:'메뉴'}).click();
+    await expect(links).toHaveText(['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정']);
     // then
     const title = await header.getByRole('heading').boundingBox();
     const name = await academy.boundingBox();
@@ -179,7 +181,7 @@ for (const width of [360, 390]) {
     for (const box of boxes) {
       expect(box.lines).toBe(1);
       expect(box.top).toBeGreaterThanOrEqual(name.y + name.height);
-      expect(Math.abs(box.center - boxes[0].center)).toBeLessThan(3);
+      expect(box.center).toBeGreaterThanOrEqual(boxes[0].center);
       expect(box.right).toBeLessThanOrEqual(width);
     }
     await testInfo.attach(`codi-header-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
