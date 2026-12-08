@@ -32,6 +32,7 @@ const out = path.resolve('build/reports/codi-homepage');
     const frame=page.locator('#codiHpPreview iframe');
     await expect(frame).toBeVisible({timeout:8000});
     await expect(frame).toHaveAttribute('src',/\/tutor\/academy\/preview/);
+    await expect(page.frameLocator('#codiHpPreview iframe').getByText('가명 달빛학원',{exact:true}).first()).toBeVisible({timeout:10000});
     timing.visiblePreviewMs=Math.round(performance.now()-start);
     await page.screenshot({path:path.join(out,'draft.png')});
     await say('designMs','초록색으로 바꾸고 상담 버튼을 넣어 줘','색과 상담 버튼을 바꿨어요.');
