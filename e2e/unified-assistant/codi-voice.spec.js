@@ -202,7 +202,8 @@ test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시�
 test('given 전화 대화에서 첫 단어 뒤 짧은 쉼 when 끝 문장 확정 then 미리 보여 준 뒤 전체를 한 번 전송', async ({ page }) => {
   await speech(page);
   const state = await open(page);
-  await page.clock.install();
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.locator('#codiTalk').click();
   await page.evaluate(() => window.voiceMock.result('오늘'));
   await page.clock.runFor(1300);
@@ -220,7 +221,8 @@ test('given 전화 대화에서 첫 단어 뒤 짧은 쉼 when 끝 문장 확정
 test('given 전화 대화 도중 일부 문장 확정 when 네트워크 오류 then 입력을 보존하고 보내지 않는다', async ({ page }) => {
   await speech(page);
   const state = await open(page);
-  await page.clock.install();
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.locator('#codiTalk').click();
   await page.evaluate(() => window.voiceMock.result('오늘 해야 하는'));
   await page.evaluate(() => window.voiceMock.error());
