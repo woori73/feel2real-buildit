@@ -193,6 +193,20 @@ class CodiMessagesTest {
     } finally { server.stop(0); }
   }
 
+  @Test
+  void givenUnknownAndInterruptedTool_whenTraceFinishes_thenNoRawNameOrOrphanSuccess() {
+    var events = new ArrayList<CodiToolActivity.Step>();
+    var activity = new CodiToolActivity(ignored -> {}, events::add);
+    activity.start("elsewhere","0","untrusted");
+    activity.start("f2r","1","untrusted");
+    activity.start("f2r","1","duplicate");
+    activity.result("0",false,"ignored");
+    activity.finish();
+    activity.result("1",false,"ignored");
+    assertThat(events).extracting(CodiToolActivity.Step::label).containsExactly("F2R 도구","F2R 도구");
+    assertThat(activity.steps()).extracting(CodiToolActivity.Step::status).containsExactly("failed");
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);

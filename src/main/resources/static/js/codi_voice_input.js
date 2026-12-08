@@ -26,15 +26,21 @@
       start: () => new Promise((resolve,reject) => {
         const r=new Recognition(); recognizer=r;
         r.lang='ko-KR'; r.interimResults=true; r.continuous=true;
-        const finals=new Map(); let quiet;
+        const finals=new Map(), interim=new Set(); let quiet;
         function activity() { clearTimeout(quiet); notify({status:'started'}); quiet=setTimeout(()=>r.stop(),1200); }
         r.onspeechstart=()=>{ clearTimeout(quiet); notify({status:'started'}); };
         r.onspeechend=activity;
         r.onresult=e=>{
           activity();
-          for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal) finals.set(i,e.results[i][0].transcript);
+          for (let i=e.resultIndex; i<e.results.length; i++) {
+            if (e.results[i].isFinal) {
+              finals.set(i,e.results[i][0].transcript);
+              interim.delete(i);
+            } else interim.add(i);
+          }
+          for (const index of interim) if (index >= e.results.length) interim.delete(index);
         };
-        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({matches:[[...finals.values()].join(' ').trim()]});};
+        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({matches:interim.size ? [] : [[...finals.values()].join(' ').trim()]});};
         r.onerror=e=>{clearTimeout(quiet); reject(new Error(e.error==='not-allowed'?'Missing permission':'No match'));};
         r.start();
       }),
@@ -54,7 +60,7 @@
       const result = new Promise(resolve => { settled = resolve; });
       // On earlier APKs finish is unavailable. Keep the current recognition callback alive.
       if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
-      if (hasFinal && !pendingSpeech) armQuiet();
+      unschedule(quiet); // The current recognition must acknowledge finish, even if an earlier segment is final.
       deadline = schedule(() => { cancel(); message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); }, 5000);
       return result;
     }

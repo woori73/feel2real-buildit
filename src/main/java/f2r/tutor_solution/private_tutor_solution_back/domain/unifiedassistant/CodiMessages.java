@@ -224,7 +224,10 @@ class CodiMessages implements AutoCloseable {
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {
               var block = start.contentBlock();
               block.mcpToolUse().ifPresent(use -> activity.start(use.serverName(),use.id(),use.name()));
-              block.mcpToolResult().ifPresent(result -> activity.result(result.toolUseId(), result.isError(), result.isError() ? "" : CodiToolActivity.summarize(result)));
+              block.mcpToolResult().ifPresent(result -> {
+                boolean failed = result._isError().asKnown().orElse(false);
+                activity.result(result.toolUseId(), failed, failed ? "" : CodiToolActivity.summarize(result));
+              });
             });
             if (!showText) return;
             event.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(part -> {

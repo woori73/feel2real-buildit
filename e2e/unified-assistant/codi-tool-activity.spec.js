@@ -68,7 +68,8 @@ test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then �
   const tools=['수강료 현황 확인','반과 수업 확인','출결 이력 확인'].map((label,i)=>({
     index:i+1,label,status:'done',summary:['해당 항목이 없습니다.','결과 2건을 확인했습니다.','결과 1건을 확인했습니다.'][i]
   }));
-  await open(page,{width:390,height:844,agentEngine:true,toolsConnected:true,role:'ADMIN'});
+  await open(page,{width:390,height:844,agentEngine:true,toolsConnected:true,role:'ADMIN',
+    greeting:{lines:['오늘 수업은 두 반입니다.'],suggestions:['오늘 수업 보여 줘']}});
   await page.route('**/api/dashboard/codi-agent/session',route=>route.fulfill({json:{
     academyName:'가람 시연 학원',agentEngine:true,toolsConnected:true,
     conversations:[{conversationId:'demo-room',turns:[{question,

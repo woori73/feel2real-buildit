@@ -44,9 +44,10 @@ final class CodiToolActivity implements Consumer<String> {
 
   // Only structural counts may leave this boundary. Never use provider text as a label or summary.
   static String summarize(com.anthropic.models.beta.messages.BetaMcpToolResultBlock result) {
-    var content = result.content();
+    var content = result._content().asKnown().orElse(null);
+    if (content == null) return "도구에서 결과를 받았습니다.";
     String text = content.string().orElseGet(() -> content.betaMcpToolResultBlock()
-        .filter(parts -> parts.size() == 1).map(parts -> parts.getFirst().text()).orElse(""));
+        .filter(parts -> parts.size() == 1).flatMap(parts -> parts.getFirst()._text().asKnown()).orElse(""));
     if (text.length() <= 65536 && (text.startsWith("{") || text.startsWith("["))) {
       try {
         var data = JSON.readTree(text);
