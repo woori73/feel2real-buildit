@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/codi_chat.css?v=workspace-3">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
+  <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
   <script defer src="/js/codi_chat.js?v=reading-turn-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
@@ -22,6 +23,8 @@
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_drawer.js?v=3"></script>
   <script defer src="/js/codi_invite.js?v=2"></script>
+  <script defer src="/js/codi_vault_offer.js?v=2"></script>
+  <script defer src="/js/codi_vault_approval.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -47,6 +50,8 @@
           <a href="/codi/inbox/connect" data-academy-only>내 AI 연결하기</a>
           </th:block>
           <a href="/codi/memories">코디 기억 설정</a>
+          <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
+          <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
           <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
           <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
           <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>

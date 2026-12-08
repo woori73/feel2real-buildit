@@ -44,6 +44,10 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/dashboard/codi-agent/absence-schedule') return route.fulfill({ json:[] });
     if (url.pathname === '/api/dashboard/codi-agent/invite') return route.fulfill({ json:{ path:'/i/k7m2p9x4qa', joined:options.joined ?? 0 } });
     if (url.pathname === '/api/codi/calls') return route.fulfill({ json:options.calls || [] });
+    if (url.pathname === '/api/codi/vault/offers/take') { const once = options.offers || []; options.offers = []; return route.fulfill({ json:once }); }
+    if (url.pathname === '/api/codi/vault/approvals/pending') { const once = options.approvals || []; options.approvals = []; return route.fulfill({ json:once }); }
+    if (url.pathname.startsWith('/api/codi/vault/approvals/')) { (options.approvalDecisions || []).push({ id:url.pathname.split('/').pop(), ...request.postDataJSON() }); return route.fulfill({ json:{ status:'APPROVED' } }); }
+    if (url.pathname === '/api/codi/vault/offers') { (options.offerAnswers || []).push(request.postDataJSON()); return route.fulfill({ json:{} }); }
     if (url.pathname === '/api/codi/tts') { (options.tts || []).push(request.postDataJSON()); return route.fulfill({ status:503,json:{ message:'데모',demo:true } }); }
     if (url.pathname.endsWith('/monthly-confirmed')) return route.fulfill({ json:{ monthlyConfirmed:count } });
     if (url.pathname === '/api/auth/me') return route.fulfill({ json:{ userId:7,role:options.role || 'TUTOR' } });

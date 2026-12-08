@@ -8,4 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CodiVaultItemRepository extends JpaRepository<CodiVaultItem, String> {
   List<CodiVaultItem> findByAcademyIdOrderByCreatedAtDesc(Long academyId);
   Optional<CodiVaultItem> findByIdAndAcademyId(String id, Long academyId);
+  List<CodiVaultItem> findByAcademyIdAndKindOrderByCreatedAtAsc(Long academyId, CodiVaultKind kind);
+  List<CodiVaultItem> findByAcademyIdAndKindAndField(Long academyId, CodiVaultKind kind, String field);
+  Optional<CodiVaultItem> findFirstByAcademyIdAndKindAndSite(Long academyId, CodiVaultKind kind, String site);
+  /** 만료된 로그인 유지 정리용(모든 학원). */
+  List<CodiVaultItem> findByKindAndExpiresAtLessThanEqual(CodiVaultKind kind, java.time.LocalDateTime now);
 }
