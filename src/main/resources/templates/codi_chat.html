@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
+  <script defer src="/js/codi_lg.js?v=1"></script>
   <script defer src="/js/codi_voice_input.js?v=voice-final-2"></script>
   <script defer src="/js/codi_chat.js?v=reading-turn-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
@@ -123,6 +124,15 @@
         <label class="codi-photo-add">PDF<input type="file" id="codiPdf" multiple accept="application/pdf"></label>
         <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
       </section>
+      <dialog id="codiLgConnect" aria-labelledby="codiLgTitle">
+        <h2 id="codiLgTitle">LG 청소기 연결</h2>
+        <p><a href="https://connect-pat.lgthinq.com" target="_blank" rel="noopener noreferrer">LG에서 열쇠 만들기</a></p>
+        <label>LG 열쇠 <input type="password" id="codiLgPat" autocomplete="off" spellcheck="false" maxlength="2048"></label>
+        <p><label><input type="checkbox" id="codiLgGrant"> 기기 제어에 동의합니다</label></p>
+        <button type="button" id="codiLgSave">연결 확인</button>
+        <button type="button" id="codiLgClose">닫기</button>
+        <p role="status" id="codiLgStatus"></p>
+      </dialog>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
         <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">

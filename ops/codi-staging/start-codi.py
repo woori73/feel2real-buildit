@@ -48,7 +48,7 @@ def main():
         env["CODI_MCP_TUTOR_USER_IDS"] = ids
         # Only the academy pilot scopes; no finance collector, factory, member or raw-read scope.
         scopes = os.environ.get("APP_MCP_ALLOWED_SCOPES", "coord:draft parent-notice:draft offline_access")
-        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access"}:
+        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access", "device:control"}:
             sys.exit("Invalid staging MCP scopes")
         env["APP_MCP_ALLOWED_SCOPES"] = scopes
         redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")

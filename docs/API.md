@@ -6257,3 +6257,15 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | LECTURE_STATUS | `rows:[{label:"현재 단계",detail:"제작 중"}]` |
 
 각 카드는 `{type,title,rows,series,actions:[{label,fill}]}`를 갖는다. 출결 전체 조회는 추가 필드 `attendance`를 사용한다. 버튼은 서버가 정한 다음 문장을 입력창에 채운다. 전송과 기록 승인은 사용자가 직접 한다.
+
+### LG ThinQ 청소기
+
+Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 자기 학원이 확인된 원장이 별도로 `device:control`(기기 제어)에 동의해야 목록과 실행 권한이 열린다. 기존 연결에는 자동으로 부여하지 않는다.
+
+| 도구 | 입력 | 결과 |
+| --- | --- | --- |
+| `lg_devices` | 없음 | LG 계정에 등록된 기기의 ID·이름·종류·온라인 여부 |
+| `lg_status` | `deviceId` | 로봇 상태, LG가 제공한 배터리 잔량, 프로필상 지원하는 명령 |
+| `lg_control` | `deviceId, command, ownerRequest` | 현재 원장 요청에 해당하는 START·PAUSE·HOMING의 LG 접수 결과. 실제 동작은 상태 재조회로 확인 |
+
+`POST /api/codi/vault/lg-thinq`는 로그인한 원장의 동일 출처 화면에서만 열쇠를 받아 LG 계정과 청소기 상태를 확인하고 암호화한다. 응답은 연결 상태 문구만 포함한다. `POST /codi/agent/connect`의 선택 항목 `deviceControl: true`는 ‘기기 제어’에 별도로 동의하는 경우에 사용한다. 연결 화면은 `/codi#lg-thinq`다. 운영자는 공식 ThinQ Connect 앱 식별 키를 `LG_THINQ_APP_KEY`로 제공한다. 기본 나라/리전은 KR/KIC이다.

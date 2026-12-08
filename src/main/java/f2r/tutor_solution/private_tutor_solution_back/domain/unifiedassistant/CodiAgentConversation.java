@@ -225,6 +225,7 @@ class CodiAgentConversation {
     if (room.grant() != null) {
       try {
         turn = mcp.open(p, academy, room.grant());
+        if (turn != null) turn.bindOwnerRequest(question);
       } catch (ResponseStatusException e) {
         if (e.getStatusCode().value() != 401) throw e;
       }

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
@@ -45,6 +46,10 @@ public class CodiAgentMcp {
     private final String grant;
     private final long owner, academy;
     private final boolean coordinator;
+    private String ownerRequest;
+    private boolean robotCommandUsed;
+
+    public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
     private final Instant until = clock.instant().plusSeconds(300);
@@ -192,6 +197,13 @@ public class CodiAgentMcp {
         Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if ("lg_control".equals(name)) {
+        if (turn.robotCommandUsed || !LgThinQ.requested(turn.ownerRequest,args.path("command").asText(""))
+            || !turn.ownerRequest.equals(args.path("ownerRequest").asText("")))
+          throw McpOAuth.error(403,"explicit_owner_request_required");
+        turn.robotCommandUsed = true;
+        return new ToolReply(gateway.execute(i,name,args),false);
+      }
       if (!read && !draft) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()

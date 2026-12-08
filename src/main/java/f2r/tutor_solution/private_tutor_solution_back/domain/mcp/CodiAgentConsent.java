@@ -43,7 +43,9 @@ class CodiAgentConsent {
             .toUriString();
   }
 
-  record Consent(boolean accepted) {}
+  record Consent(boolean accepted, boolean deviceControl) {
+    Consent(boolean accepted) { this(accepted,false); }
+  }
 
   @PostMapping(value = "/codi/agent/connect", consumes = "application/json")
   @ResponseBody
@@ -53,7 +55,12 @@ class CodiAgentConsent {
     if (!oauth.base().equals(origin)) throw McpOAuth.error(403, "same_origin_required");
     long academy = access.requireAcademy(p);
     if (!consent.accepted()) throw McpOAuth.error(400, "consent_required");
-    var scopes = McpOAuthController.codiScopes(oauth.scopes(p));
+    var allowed = oauth.scopes(p);
+    var scopes = new java.util.ArrayList<>(McpOAuthController.codiScopes(allowed));
+    if (consent.deviceControl()) {
+      if (!allowed.contains(McpOAuth.DEVICE_CONTROL)) throw McpOAuth.error(403,"device_control_unavailable");
+      scopes.add(McpOAuth.DEVICE_CONTROL);
+    }
     if (!scopes.contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403, "coord_scope_unavailable");
     // Serialize double taps and concurrent tabs on this owner's room. Expired grants can be renewed.
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?) "
