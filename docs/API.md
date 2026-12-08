@@ -6232,3 +6232,9 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | POST | `/api/codi-vault-worker/approvals` | (V1192) `{itemId?, site?, purpose, jobId?}` → `ApprovalView`. 원장 앱에 [승인]/[거절] 카드. 오늘 같은 site를 원장이 승인했으면 바로 `APPROVED`·`autoApproved:true`. 승인이 필요 없는 항목(ETC 비밀번호 등) 400 |
 | GET | `/api/codi-vault-worker/approvals/{id}` | (V1192) 승인 상태. PENDING → 몇 초 뒤 다시, APPROVED → `approvalId`로 `secrets`, DENIED·EXPIRED → 작업 멈춤(「승인을 기다려요」) |
 | POST | `/api/codi-vault-worker/jobs/{jobId}/finish` | (V1192) 작업 끝. 이 작업에서 「아니요」를 받은 사이트의 로그인 상태 삭제 → `{jobId, droppedSites[]}` |
+
+### 코디 둘러보기
+
+로그인한 원장이 자기 학원에서 `GET /api/dashboard/codi-agent/catalog`로 카드 목록(`cards`), 허용된 기억과 대화에서 고른 카드 ID(`personal`, 최대 2개), 카드별 공개 집계(`counts`, 10명 이상)를 받는다. 카드의 연결 상태는 같은 원장의 `/api/codi/vault/facts`로 표시한다. 원문 기억과 금고 값은 카탈로그 응답에 포함하지 않는다.
+
+[시작]은 문장을 입력창에 채운다. `POST /api/dashboard/codi-agent/catalog/{id}/start`(JSON, 성공 204)는 실제 시작 클릭을 계정별 한 번 집계한다. 카드 ID는 서버 목록에서 확인하며 대화 전송·도구 실행은 원장이 보내기를 누른 뒤 이루어진다. 성공한 도구의 고유 활동명과 클릭을 합쳐 원장 계정을 중복 제거한다. 여러 카드가 함께 쓰는 도구는 해당 카드의 시작 클릭으로만 집계한다.
