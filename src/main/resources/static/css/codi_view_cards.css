@@ -1,0 +1,21 @@
+.codi-view-card {box-sizing:border-box;min-width:0;max-width:100%;margin:16px 0;padding:16px;display:grid;gap:8px;background:var(--codi-card-bg,#fff);color:inherit;border:1px solid #b7c5be;border-radius:12px;overflow-wrap:anywhere}
+.codi-view-card h3,.codi-view-card p {margin:0}
+.codi-view-card table {width:100%;border-collapse:collapse;table-layout:fixed}
+.codi-view-card caption {text-align:left;font-size:.875rem}
+.codi-view-card th,.codi-view-card td {padding:8px 0;text-align:start;vertical-align:top;border-bottom:1px solid #b7c5be}
+.codi-view-card th {width:45%;font-weight:500;padding-inline-end:8px}
+.codi-view-card td>* {display:block}
+.codi-view-card svg {max-width:100%;max-height:96px;width:100%;color:#207A58}
+.codi-view-card strong {font-variant-numeric:tabular-nums}
+.codi-view-card tr:first-of-type strong {font-size:1.5rem}
+.codi-view-card a,.codi-view-card button {color:#207A58}
+.codi-view-card button {justify-self:start;min-height:44px;padding:8px 16px;font:inherit;border-radius:8px;border:1px solid currentColor;background:transparent}
+@media(prefers-color-scheme:dark){.codi-view-card {color:#e9f3ed;background:#222925}.codi-view-card a,.codi-view-card button,.codi-view-card svg {color:#8dd9b6}}
+
+.codi-view-progress {display:flex;gap:8px;list-style:none;flex-wrap:wrap;padding:0;margin:0}
+.codi-view-progress li {padding:4px;border-bottom:2px solid #b7c5be}
+.codi-view-progress [aria-current] {border-color:#207A58;font-weight:bold}
+.codi-view-card details summary {cursor:pointer;padding:8px 0}
+.codi-view-card details summary span {display:block;font-size:.9em}
+.codi-attendance-students {margin:0;padding:0;list-style:none}
+.codi-attendance-students li {display:grid;grid-template-columns:minmax(3em,1fr) auto 3em;gap:8px;padding:8px 0;border-bottom:1px solid #b7c5be}

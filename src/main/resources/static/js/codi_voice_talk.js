@@ -131,7 +131,7 @@
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'codi-listen'; button.textContent = '🔊 소리로 듣기';
     button.addEventListener('click', async () => {
-      const text = node.querySelector('p')?.textContent || '';
+      const text = node.querySelector(':scope > p')?.textContent || '';
       button.textContent = '🔊 읽는 중…';
       try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
       button.textContent = '🔊 소리로 듣기';
@@ -147,8 +147,8 @@
       const observer = new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
           if (!(node instanceof HTMLElement)) continue;
-          if (node.matches('article.codi-answer[data-complete]')) return finish(node.querySelector('p')?.textContent || '');
-          if (node.matches('section.codi-work-card')) return finish(node.querySelector('p')?.textContent || '');
+          if (node.matches('article.codi-answer[data-complete]')) return finish(node.querySelector(':scope > p')?.textContent || '');
+          if (node.matches('section.codi-work-card')) return finish(node.querySelector(':scope > p')?.textContent || '');
         }
       });
       const timer = setTimeout(() => finish(''), timeoutMs);

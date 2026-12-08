@@ -25,6 +25,9 @@ class CodiAgentTurn {
   @Column(columnDefinition = "json")
   String toolSteps;
 
+  @Column(columnDefinition = "json")
+  String viewCards;
+
   String model;
   Instant createdAt;
 }

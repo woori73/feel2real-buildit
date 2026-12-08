@@ -128,7 +128,8 @@ public class McpController {
           Map<String, Object> toolResult;
           Object value = null;
           try {
-            value = turn == null ? gateway.execute(identity, name, args) : codi.call(turn, name, args);
+            var reply = turn == null ? null : codi.callForModel(turn, name, args);
+            value = turn == null ? gateway.execute(identity, name, args) : reply.value();
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
@@ -150,9 +151,11 @@ public class McpController {
                                 java.util.Base64.getEncoder().encodeToString(image.image())))
                         : List.of(Map.of("type", "text", "text", json.writeValueAsString(value))));
             String notice = oauth.renewalNotice(identity.grantId());
-            if (notice != null) {
+            if (notice != null || (reply != null && reply.hasView())) {
               var content = new ArrayList<Object>((List<?>) toolResult.get("content"));
-              content.add(Map.of("type", "text", "text", notice));
+              if (reply != null && reply.hasView())
+                content.add(Map.of("type", "text", "text", CodiViewCards.MODEL_HINT));
+              if (notice != null) content.add(Map.of("type", "text", "text", notice));
               toolResult.put("content", content);
             }
             toolResult.put("isError", false);
