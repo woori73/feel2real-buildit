@@ -66,6 +66,7 @@ class CodiAgentAttendanceMySqlTest {
           login+"@example.test",null,"가명 학원"));
       var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
       long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+      when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
       ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
       if (i<9) {
         catalog.start(owner,"homepage");
@@ -92,6 +93,7 @@ class CodiAgentAttendanceMySqlTest {
         login+"@example.test",null,"가명 학원"));
     var owner = new AuthenticatedPrincipal(user.userId(),login,"TUTOR",stamps.stampFor(user.userId()));
     long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     memories.save(owner,UUID.randomUUID(),new CodiMemories.Draft(CodiMemories.Category.STUDENT,
         "가명나래","오답을 다시 풀어요"),null,false);
