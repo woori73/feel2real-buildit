@@ -190,6 +190,8 @@ class CodiAgentMcpTest {
         Map.of("changes", List.of(Map.of("label","학원 소개")))));
     when(gateway.execute(scoped, publish, signed)).thenReturn(Map.of("status","published"));
     try(var turn = bridge.open(owner,12,"grant")) {
+      assertThat(turn.hasHomepageAccess()).isTrue();
+      assertThat(turn.hasCoordinatorAccess()).isFalse();
       assertThat(bridge.call(turn,publish,revision).toString()).contains("preview").doesNotContain("test-only");
       bridge.call(turn,publish,revision);
       assertThatThrownBy(() -> bridge.call(turn,publish,signed)).hasMessageContaining("403");
