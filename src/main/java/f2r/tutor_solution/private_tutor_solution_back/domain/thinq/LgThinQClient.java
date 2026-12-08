@@ -36,10 +36,9 @@ class LgThinQClient {
   @org.springframework.beans.factory.annotation.Autowired
   LgThinQClient(
       ObjectMapper json,
-      @Value("${LG_THINQ_APP_KEY:}") String appKey,
       @Value("${LG_THINQ_COUNTRY:KR}") String country,
       @Value("${LG_THINQ_REGION:KIC}") String region) {
-    this(json, appKey, country, regionalBase(region, country));
+    this(json, publicApplicationId(), country, regionalBase(region, country));
   }
 
   LgThinQClient(ObjectMapper json, String appKey, String country, URI base) {
@@ -47,6 +46,15 @@ class LgThinQClient {
     this.json = json;
     this.appKey = appKey;
     this.country = country;
+  }
+
+  private static String publicApplicationId() {
+    try (var input = LgThinQClient.class.getResourceAsStream("/META-INF/thinq/application-id")) {
+      if (input == null) throw new IllegalStateException("Missing ThinQ SDK resource");
+      return new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("Cannot read ThinQ SDK resource", e);
+    }
   }
 
   private static URI regionalBase(String region, String country) {

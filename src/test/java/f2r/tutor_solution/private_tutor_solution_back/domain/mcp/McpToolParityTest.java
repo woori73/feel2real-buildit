@@ -1,0 +1,168 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition;
+import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class McpToolParityTest {
+  final JsonMapper json = JsonMapper.builder().build();
+  final McpOAuth oauth = mock();
+  final McpRateLimit rate = mock();
+  final CodiAppAccess access = mock();
+  final CodiAgentMcp.OwnerDraftInbox inbox = mock();
+  final LgThinQ lg = mock();
+  final CodiDemoTuition tuition = mock();
+  final CodiScheduledAbsences absences = mock();
+  final McpGateway gateway = new McpGateway(null, oauth, null, null, json, null, rate);
+  final CodiAgentMcp codi = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
+  final McpController controller = new McpController(oauth, gateway, rate, json, new McpConcurrency(1));
+  final Set<String> scopes = Set.copyOf(new McpOAuth(null, null, null, null).scopes());
+
+  @BeforeEach
+  void givenBothMcpClients() {
+    var beans = new DefaultListableBeanFactory();
+    beans.registerSingleton("draftInbox", inbox);
+    ReflectionTestUtils.setField(codi, "ownerDraftInbox", beans.getBeanProvider(CodiAgentMcp.OwnerDraftInbox.class));
+    ReflectionTestUtils.setField(codi, "demo", new CodiDemoTools(null, tuition));
+    ReflectionTestUtils.setField(codi, "absences", absences);
+    ReflectionTestUtils.setField(controller, "codi", codi);
+    ReflectionTestUtils.setField(gateway, "lg", lg);
+    when(access.requireAcademy(any())).thenReturn(12L);
+    when(access.enabledAcademy(any())).thenReturn(12L);
+    when(lg.allowed(any())).thenReturn(true);
+    when(oauth.scopeAllowed(anyString())).thenReturn(true);
+    when(oauth.coordinatorAllowed(any())).thenReturn(true);
+    when(oauth.pilotAllowed(any())).thenReturn(true);
+    when(oauth.noticeAllowed(any())).thenReturn(true);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(tuition.available(12)).thenReturn(true);
+    when(tuition.fakeCheckout()).thenReturn(true);
+    when(absences.available(12)).thenReturn(true);
+  }
+
+  private McpOAuth.Identity connect(String role, Set<String> grant) {
+    var owner = new AuthenticatedPrincipal(1L, "fixture", role);
+    var identity = new McpOAuth.Identity("external", owner, grant);
+    when(oauth.authenticate("Bearer fixture")).thenReturn(identity);
+    when(oauth.refreshTicketIdentity("external")).thenReturn(identity);
+    when(oauth.refreshTicketIdentity("app")).thenReturn(new McpOAuth.Identity("app", owner, grant));
+    return identity;
+  }
+
+  private JsonNode rpc(String bearer, String method, Map<String, ?> params) {
+    var http = new MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer " + bearer);
+    var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", method, "id", 1, "params", params)), http);
+    assertThat(response.getStatusCode().value()).isEqualTo(200);
+    var body = json.valueToTree(response.getBody());
+    assertThat(body.has("error")).as(method).isFalse();
+    return body.path("result");
+  }
+
+  private Map<String, JsonNode> catalog(String bearer) {
+    Map<String, JsonNode> tools = new TreeMap<>();
+    for (var tool : rpc(bearer, "tools/list", Map.of()).path("tools")) {
+      var name = tool.path("name").asText();
+      assertThat(tools.put(name, tool)).as("duplicate %s", name).isNull();
+    }
+    return tools;
+  }
+
+  private Set<String> migrations() throws Exception {
+    var names = new TreeSet<String>();
+    var lines = Files.readAllLines(Path.of("docs/codi/CODI_PARITY_ALLOWLIST.tsv"));
+    assertThat(lines.getFirst()).isEqualTo("tool\treason\ttarget_date");
+    for (var line : lines.subList(1, lines.size())) {
+      var fields = line.split("\t", -1);
+      assertThat(fields).hasSize(3);
+      assertThat(fields[0]).matches("[a-z0-9_]+");
+      assertThat(fields[1]).isNotBlank();
+      assertThat(LocalDate.parse(fields[2])).isAfterOrEqualTo(LocalDate.now(ZoneId.of("Asia/Seoul")));
+      assertThat(names.add(fields[0])).isTrue();
+    }
+    return names;
+  }
+
+  @Test
+  void givenEqualOwnerGrants_whenBothClientsListTools_thenOnlyNamedMigrationsMayDiffer() throws Exception {
+    var allowed = migrations();
+    var differences = new TreeSet<String>();
+    var inventory = new TreeSet<String>();
+    for (String role : List.of("ADMIN", "TUTOR")) {
+      for (var grant : List.of(scopes, Set.of("device:control"), Set.of("studio:read"), Set.<String>of())) {
+        var identity = connect(role, grant);
+        var external = catalog("fixture");
+        try (var turn = codi.open(identity.principal(), 12, "app")) {
+          var app = catalog(turn.bearer());
+          assertThat(external.entrySet()).containsAll(app.entrySet());
+          var missing = new TreeSet<>(external.keySet());
+          missing.removeAll(app.keySet());
+          assertThat(allowed).containsAll(missing);
+          differences.addAll(missing);
+          inventory.addAll(external.keySet());
+        }
+      }
+    }
+    assertThat(differences).containsExactlyInAnyOrderElementsOf(allowed);
+
+    // Keep the human evidence table complete even if an authorization change hides a tool in both clients.
+    for (var tool : gateway.tools()) assertThat(inventory).contains((String)tool.get("name"));
+    var documented = new TreeSet<String>();
+    var row = Pattern.compile("^\\| `([a-z0-9_]+)` \\|.*");
+    for (var line : Files.readAllLines(Path.of("docs/codi/CODI_PARITY_r1.md"))) {
+      var match = row.matcher(line);
+      if (match.matches()) assertThat(documented.add(match.group(1))).isTrue();
+    }
+    assertThat(documented).containsExactlyInAnyOrderElementsOf(inventory);
+  }
+
+  private JsonNode call(String bearer, String name, Map<String, ?> args) {
+    return rpc(bearer, "tools/call", Map.of("name", name, "arguments", args));
+  }
+
+  @Test
+  void givenSameSpokenCommand_whenClaudeThenCodiCall_thenEachDispatchesOneIdenticalRobotCommand() throws Exception {
+    var identity = connect("TUTOR", Set.of(McpOAuth.DEVICE_CONTROL));
+    var sentence = "학원 청소기 청소 시작해 줘";
+    var args = Map.of("deviceId", "robot-fixture", "ownerRequest", sentence, "command", "START");
+    when(lg.call(any(), eq("lg_control"), any())).thenReturn(Map.of("accepted", true));
+    var external = call("fixture", "lg_control", args);
+    assertThat(external.path("isError").asBoolean()).isFalse();
+    try (var turn = codi.open(identity.principal(), 12, "app")) {
+      turn.bindOwnerRequest(sentence);
+      var app = call(turn.bearer(), "lg_control", args);
+      assertThat(app.path("isError").asBoolean()).isFalse();
+      assertThat(app.path("content")).isEqualTo(external.path("content"));
+      assertThat(call(turn.bearer(), "lg_control", args).path("isError").asBoolean()).isTrue();
+    }
+    verify(lg, times(2)).call(any(), eq("lg_control"), eq(json.valueToTree(args)));
+  }
+
+  @Test
+  void givenExternalDemoOwner_whenProposingPayment_thenOnlyOwnerDraftIsStored() {
+    var identity = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT));
+    var receipt = call("fixture", CodiDemoTools.PAYMENT, Map.of());
+    assertThat(receipt.path("isError").asBoolean()).isFalse();
+    verify(inbox).store(eq(identity.principal()), eq(12L), argThat(drafts ->
+        drafts.size() == 1 && drafts.getFirst().grant().equals("external") && drafts.getFirst().tool().equals(CodiDemoTools.PAYMENT)));
+    verify(tuition, never()).prepare(anyLong());
+    connect("TUTOR", Set.of("studio:read"));
+    assertThat(call("fixture", CodiDemoTools.PAYMENT, Map.of()).path("isError").asBoolean()).isTrue();
+    verifyNoMoreInteractions(inbox);
+  }
+}

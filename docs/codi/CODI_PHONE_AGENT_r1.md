@@ -17,7 +17,7 @@
 
 ## 0-2. 공식 연결이 먼저, 화면 조작은 그다음
 
-- 그 앱·기기에 공식 연결(API·MCP)이 있으면 그것을 쓴다. 예: LG 로봇청소기 → LG ThinQ Connect(F2R 공통 도구 lg_devices·lg_status·lg_control, 열쇠는 금고).
+- 그 앱·기기에 공식 연결(API·MCP)이 있으면 그것을 쓴다. 예: LG 로봇청소기 → LG ThinQ Connect(F2R 공통 도구 lg_devices·lg_status·lg_control, F2R 교습소 시범 열쇠는 서버 환경변수 LG_THINQ_PAT).
 - 공식 연결이 없을 때만 이 문서의 화면 조작을 쓴다.
 - 연결은 코디가 대신 한다. 사람에게는 열쇠 붙여넣기 칸 하나만 보인다(설명서·설정 파일 안내 금지).
 

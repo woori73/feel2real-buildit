@@ -23,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
-class CodiAgentConversation {
+class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
@@ -46,6 +46,15 @@ class CodiAgentConversation {
   private record Room(UUID id, String grant, UUID conversation, long firstTurn) {}
   // The authenticated room retains its OAuth grant. An empty question is reserved for a
   // staging conversation boundary; normal text and attachment-only requests always save a question.
+  private static final String CONNECTOR_DRAFT = "MCP_OWNER_DRAFT";
+
+  @Override
+  public void store(AuthenticatedPrincipal owner, long academy, List<CodiAgentMcp.Decision> drafts) {
+    if (drafts.size() != 1) throw invalid();
+    tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(),
+        "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.", CONNECTOR_DRAFT, drafts));
+  }
+
   private static final String BOUNDARY = "ACCEPTANCE_START";
 
   private record Turn(
@@ -369,7 +378,7 @@ class CodiAgentConversation {
               var receipt = localAttendance
                   ? ownerAttendance.confirm(p.forCodiAcademy(academy),
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
-                  : mcp.approve(p, academy, room.grant(), d);
+                  : mcp.approve(p, academy, CONNECTOR_DRAFT.equals(t.model()) ? d.grant() : room.grant(), d);
               var response = json.valueToTree(receipt);
               if (response.hasNonNull("jobId")
                   && response.hasNonNull("planHash")

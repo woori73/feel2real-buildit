@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** Only a Codi turn sees these proposals. Their effects run in the owner's existing card transaction. */
+/** Both MCP clients can prepare these proposals. Their effects run in the owner's existing card transaction. */
 @Component
 @RequiredArgsConstructor
 public class CodiDemoTools {
