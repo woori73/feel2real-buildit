@@ -78,13 +78,12 @@ class CodiAgentAttendanceMySqlTest {
     pilot.store(owner, academy, List.of(decision));
     var room = pilot.resume(owner, academy).getFirst();
     assertThat(room.turns().getFirst().cards()).extracting(CodiWorkAgent.Card::id).containsExactly(memoryId);
-    String count = "SELECT COUNT(*) FROM codi_person_memories WHERE owner_id=? AND academy_id=?";
-    assertThat(db.queryForObject(count, Integer.class, owner.userId(), academy)).isZero();
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).isEmpty();
     var approve = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
         new CodiWorkAgent.Action("APPROVE", memoryId, null));
     pilot.send(owner, academy, approve, null);
     pilot.send(owner, academy, approve, null);
-    assertThat(db.queryForObject(count, Integer.class, owner.userId(), academy)).isOne();
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
 
     String second = UUID.randomUUID().toString();
     pilot.store(owner, academy, List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Decision(
@@ -93,7 +92,7 @@ class CodiAgentAttendanceMySqlTest {
     var revoked = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
         new CodiWorkAgent.Action("APPROVE", second, null));
     assertThatThrownBy(() -> pilot.send(owner, academy, revoked, null)).hasMessageContaining("401");
-    assertThat(db.queryForObject(count, Integer.class, owner.userId(), academy)).isOne();
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
   }
 
   @Test
