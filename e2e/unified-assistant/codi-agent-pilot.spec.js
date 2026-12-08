@@ -21,8 +21,8 @@ test('given a native camera when it returns after session revalidation then reta
       return {base64String:btoa('synthetic-image')};
     }}}};
   });
-  await page.locator('#codiPhotoToggle').click();
-  await page.locator('#codiCapture').click();
+  await expect(page.locator('#codiGradingPhotos')).toBeHidden();
+  await page.getByRole('button', {name:'사진 찍기',exact:true}).click();
   // Same authenticated owner returns from the native Activity.
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(1);
@@ -32,6 +32,17 @@ test('given a native camera when it returns after session revalidation then reta
   await page.locator('#codiCapture').click();
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('codi-session',{detail:{principal:'different-owner'}})));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(0);
+});
+
+test('given a web phone when the camera is tapped then the rear camera picker opens without sending', async ({page}) => {
+  const {calls} = await open(page, {width:360});
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name:'사진 찍기',exact:true}).click();
+  const chooser = await picker;
+  expect(await chooser.element().getAttribute('capture')).toBe('environment');
+  await chooser.setFiles({name:'sample.jpg',mimeType:'image/jpeg',buffer:Buffer.from('example')});
+  await expect(page.locator('#codiPhotoList li')).toHaveCount(1);
+  expect(calls).toHaveLength(0);
 });
 
 test('given an admin agent session when a long answer streams then usage appears only after enabling diagnostics', async ({page}) => {
