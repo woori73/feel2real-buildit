@@ -336,11 +336,16 @@ def lecture_test():
     ]
     failed = []
     for case, question in cases:
+        started = time.monotonic()
         try:
             if not measure_lecture(case, question):
                 failed.append(case)
         except (Failed, OSError) as error:
-            print("OBS LECTURE case=%s measurement_error=%s" % (case, type(error).__name__), flush=True)
+            # Keep only a fixed transport code. Responses, credentials and answers stay in the room.
+            http = re.fullmatch(r"HTTP ([0-9]{3})(?: (provider_[a-z0-9_]+|incomplete_response))?\s*", str(error))
+            category = "http_" + "_".join(filter(None, http.groups())) if http else type(error).__name__
+            print("OBS LECTURE case=%s failed_after=%.3fs error=%s" %
+                  (case, time.monotonic() - started, category), flush=True)
             failed.append(case)
     require(not failed, "⑤ 기준 미충족 또는 미측정 " + ", ".join(failed))
 
