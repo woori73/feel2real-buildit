@@ -185,3 +185,23 @@ test('given 저장된 초안 when 서버가 로그아웃을 확인 then 재로�
   await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   await expect.poll(() => draft(page)).toBeUndefined();
 });
+
+test('given 받아쓰기 직후 when 앱 상태와 pageshow로 복귀 then 마지막 편집까지 복원하고 전송 요청은 없음', async ({page}) => {
+  await page.addInitScript(() => {
+    window.Capacitor = {Plugins:{App:{addListener:(name, fn) => {
+      if (name === 'appStateChange') window.changeAppState = fn;
+    }}}};
+  });
+  const state = await open(page);
+  const input = page.locator('#codiWorkCommand');
+  await expect(page.locator('#codiCapture')).toBeEnabled();
+  await input.pressSequentially('Fold6');
+  await page.evaluate(() => { window.changeAppState({isActive:false}); window.changeAppState({isActive:true}); });
+  await expect(input).toHaveValue('Fold6');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expect(input).toHaveValue('Fold6');
+  await input.fill('마지막 받아쓰기');
+  await page.reload();
+  await expect(input).toHaveValue('마지막 받아쓰기');
+  expect(state.calls).toHaveLength(0);
+});

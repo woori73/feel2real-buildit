@@ -3,36 +3,39 @@
   'use strict';
   const DAY = 86400000;
   const dbName = 'codi-local-attachments';
+  let connection, opening;
   function open() {
-    return new Promise((resolve, reject) => {
+    if (!opening) opening = new Promise((resolve, reject) => {
       const req = indexedDB.open(dbName, 1);
       req.onupgradeneeded = () => {
         req.result.createObjectStore('session');
-        req.result.createObjectStore('items', {keyPath:['owner','id']}).createIndex('expires', 'expires');
+        req.result.createObjectStore('items', {keyPath:['owner','id']}).createIndex('expires','expires');
       };
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { opening = null; reject(req.error); };
+      req.onsuccess = () => {
+        const db = connection = req.result;
+        db.onversionchange = () => { db.close(); connection = opening = null; };
+        db.onclose = () => { if (connection === db) connection = opening = null; };
+        resolve(db);
+      };
     });
+    return opening;
   }
-  // Queue transactions in event order, including writes that were started before a page hide.
-  let tail = Promise.resolve();
+  // Submit edits to IndexedDB immediately. Transactions for these stores commit in creation order,
+  // even when the page navigates before a previous edit's completion callback can run.
   function transaction(work) {
-    const result = tail.then(async () => {
-      const db = await open();
-      try {
-        return await new Promise((resolve, reject) => {
-          const tx = db.transaction(['session','items'], 'readwrite');
-          const session = tx.objectStore('session'), items = tx.objectStore('items');
-          const req = session.get('owner');
-          let output;
-          tx.oncomplete = () => resolve(output);
-          tx.onabort = () => reject(tx.error || Error('저장 실패'));
-          req.onsuccess = () => work(req.result, session, items, value => { output = value; });
-        });
-      } finally { db.close(); }
-    });
-    tail = result.catch(() => {});
-    return result;
+    function run(db) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['session','items'], 'readwrite');
+        const session = tx.objectStore('session'), items = tx.objectStore('items');
+        const req = session.get('owner');
+        let output;
+        tx.oncomplete = () => resolve(output);
+        tx.onabort = () => reject(tx.error || Error('저장 실패'));
+        req.onsuccess = () => work(req.result, session, items, value => { output = value; });
+      });
+    }
+    return connection ? run(connection) : open().then(run);
   }
   function prune(items) {
     const req = items.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));

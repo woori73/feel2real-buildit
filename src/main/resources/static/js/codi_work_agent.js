@@ -375,12 +375,12 @@
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
     if (!action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
-      input.value = '';
+      input.value = ''; persistDraft();
       controls();
       return;
     }
     if (window.codiChatPrivacy.hasMobileNumber(message)) {
-      input.value = '';
+      input.value = ''; persistDraft();
       status.textContent = window.codiChatPrivacy.notice;
       pose('result'); controls(); return;
     }
