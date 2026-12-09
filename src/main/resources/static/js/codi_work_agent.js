@@ -319,9 +319,25 @@
       }
     }};
   }
-  function render(answer, replay = false, liveTrace) {
+  function render(answer, replay = false, liveTrace, approved = false) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
+    if (approved) {
+      // The saved receipt is also used on reload. The repeatable action is navigation only.
+      for (const link of row.querySelectorAll('a')) {
+        const url = new URL(link.href, location.href);
+        if (url.origin !== location.origin) continue;
+        const notice = url.pathname === '/dashboard/parent-notices' && url.searchParams.has('draft');
+        if (!notice && !/^\/easy\/billing\/(?:demo|send)\/[a-zA-Z0-9-]+$/.test(url.pathname)) continue;
+        const card = document.createElement('section');
+        card.className = 'codi-work-card';
+        card.setAttribute('aria-label','승인된 카톡 공유');
+        link.replaceWith(card);
+        link.removeAttribute('target');
+        link.textContent = '카톡 열기';
+        card.append(link);
+      }
+    }
     row.dataset.complete = 'true';
     row.toggleAttribute('data-asks-question', /[?？]\s*$/u.test(answer.message));
     if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
@@ -529,7 +545,7 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId;
-      const row = render(answer, false, trace);
+      const row = render(answer, false, trace, request.action?.type === 'APPROVE');
       readReply?.(conversationId, row);
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
@@ -635,7 +651,7 @@
             const question = bubble(true, turn.question || '');
             void restoreAttachments(question, principal, turn);
           }
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true);
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true, null, turn.question === '승인');
         }
       }
       if (conversationId) pose('result');

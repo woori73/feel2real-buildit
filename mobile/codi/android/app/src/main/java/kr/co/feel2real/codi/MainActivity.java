@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         if (BuildConfig.PHONE_DEMO) registerPlugin(PhoneDemoPlugin.class);
         registerPlugin(CodiWidgetPlugin.class);
         registerPlugin(CodiContactsPlugin.class);
+        registerPlugin(CodiKakaoSharePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

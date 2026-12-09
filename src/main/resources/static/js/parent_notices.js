@@ -4,6 +4,7 @@
   const api = '/api/dashboard/parent-notices';
   let selectedDraft = null;
   let sharing = false;
+  let retryShare = null;
   const sdkUrl = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';
   const sdkIntegrity = 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';
   const $ = id => document.getElementById(id);
@@ -45,6 +46,11 @@
   }
 
   function setupKakao(key) {
+    if (window.codiKakaoShare.native()) {
+      shareState = 'ready';
+      $('pnKakao').hidden = false;
+      return;
+    }
     if (sdkLoaded || !key) return;
     sdkLoaded = true;
     shareState = 'loading';
@@ -135,6 +141,7 @@
         $('pnTitle').value = draft.title;
         $('pnBody').value = draft.body;
         $('pnConsent').checked = false;
+        retryShare = null;
         selectedDraft = draft;
         savedRequest = null;
         renderPreview();
@@ -243,6 +250,7 @@
     try {
       const response = await fetchAuth(api + '/' + selectedDraft.id + '/revoke', {method: 'POST'});
       if (!response.ok) throw new Error();
+      retryShare = null;
       report('이 공지의 공유 링크를 모두 끊었습니다.');
     } catch (_) { report('공유 링크를 끊지 못했습니다. 다시 시도해 주세요.'); }
   }
@@ -251,16 +259,23 @@
     if (!readyToShare() || shareState !== 'ready') return;
     sharing = true; renderPreview();
     try {
-      const {url, summary} = await issueLink();
-      window.Kakao.Share.sendDefault({
+      const signature = JSON.stringify([$('pnKind').value, $('pnTitle').value.trim(), currentMessage()]);
+      if (!retryShare || retryShare.id !== selectedDraft?.id || retryShare.signature !== signature) {
+        const link = await issueLink();
+        retryShare = {id:selectedDraft.id, signature, ...link};
+      }
+      const {url, summary} = retryShare;
+      await window.codiKakaoShare.open({
         objectType: 'text',
         text: summary,
         link: { mobileWebUrl: url, webUrl: url },
         buttonTitle: '공지 전문 보기'
       });
+      retryShare = null;
       $('pnShareStatus').textContent = '카카오톡 화면에서 보낼 학부모를 선택하고 공유를 완료하세요.';
     } catch (error) {
-      $('pnShareStatus').textContent = error.message || '공유를 완료하지 못했습니다.';
+      $('pnKakao').textContent = '카톡 열기';
+      $('pnShareStatus').textContent = retryShare ? '카톡을 열지 못했어요. 아래 카톡 열기를 다시 눌러 주세요.' : error.message;
     } finally { sharing = false; renderPreview(); }
   }
 
