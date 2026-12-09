@@ -11,21 +11,112 @@ public final class CodiToolPresentation {
   private static final Pattern WIRE = Pattern.compile(
       "\\b(?:requestId|planHash|tool_use_id|mcp_tool_use|mcp_tool_result)\\b");
   private static final Pattern KEY = Pattern.compile("(?:\"([^\"\\\\]+)\"|([a-zA-Z_][a-zA-Z0-9_]*))\\s*[:=]");
+  // Ignore URL parameters only for argument-key matching. Wire IDs and tool names are checked on the original line.
+  private static final Pattern HTTP_URL = Pattern.compile("(?i)\\bhttps?://[^\\s<>\"\\\\`)}\\]]+");
+  private static final Pattern MARKDOWN_LINK = Pattern.compile("^\\s*\\[[^\\]\\n]+\\]\\(https?://", Pattern.CASE_INSENSITIVE);
   private static final Pattern OBJECT = Pattern.compile("^\\s*\\[|\\{\\s*(?:$|\"|[a-zA-Z_][a-zA-Z0-9_]*\\s*=|\\})");
 
   public static String text(String value, Collection<String> usedTools, Collection<String> argumentKeys) {
     if (value == null || value.isEmpty()) return "";
+    return text(value, usedTools, argumentKeys, java.util.Set.of());
+  }
+
+  public static String text(String value, Collection<String> usedTools, Collection<String> argumentKeys,
+      Collection<String> citations) {
+    if (value == null || value.isEmpty()) return "";
     var visible = new StringBuilder();
-    var projection = new Preview();
+    var projection = new Preview(citations);
     projection.accept(value, usedTools, argumentKeys, visible::append);
     projection.finish(visible::append);
     String result = visible.toString();
     return result.equals(value) ? value : result.stripTrailing();
   }
 
+  private static final Pattern PRIVATE_PARAM = Pattern.compile(
+      "(?i)(?:^|[?&;])(?:requestId|planHash|tool_use_id|access_token|refresh_token|token|signature|x-amz-signature|api_key)=");
+
+  public static boolean citationUrl(String url) {
+    try {
+      var uri = java.net.URI.create(url);
+      return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null
+          && !PRIVATE_PARAM.matcher(java.util.Objects.toString(uri.getQuery(), "")).find()
+          && !PRIVATE_PARAM.matcher(java.util.Objects.toString(uri.getFragment(), "")).find()
+          && url.chars().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
+    } catch (IllegalArgumentException invalid) {
+      return false;
+    }
+  }
+
+  // A public URL is evidence, even when its query uses the same field names as a tool.
+  // Inspect adjacent prose separately. A credential-bearing URL is never used as evidence.
+  private static final Pattern SCHOOL = Pattern.compile(
+      "(?:.*\\.)?(?:(?:es|ms|hs|school)\\.kr|(?:moe|sen|goe|ice|pen|dge|gen|dje|use|sje|gwe|cbe|cne|jbe|jne|gbe|gne|jje|schoolinfo)\\.go\\.kr)");
+
+  public static boolean schoolSourceUrl(String url) {
+    return citationUrl(url) && schoolHost(url);
+  }
+
+  private static boolean schoolHost(String url) {
+    return SCHOOL.matcher(java.net.URI.create(url).getHost().toLowerCase(java.util.Locale.ROOT)).matches();
+  }
+
+  private static String linkSentence(String line, Collection<String> names, Collection<String> keys,
+      Collection<String> citations) {
+    var links = HTTP_URL.matcher(line);
+    var out = new StringBuilder();
+    int end = 0;
+    boolean publicLink = false;
+    while (links.find()) {
+      out.append(maskFields(line.substring(end, links.start()), names, keys));
+      String url = links.group();
+      if (citationUrl(url) && (citations.contains(url) || url.equals(line.strip())
+          || schoolHost(url))) {
+        out.append(links.group());
+        publicLink = true;
+      } else {
+        out.append("[가림]");
+      }
+      end = links.end();
+    }
+    return publicLink ? out.append(maskFields(line.substring(end), names, keys)).toString() : "";
+  }
+
+  private static String maskFields(String segment, Collection<String> names, Collection<String> keys) {
+    var fields = KEY.matcher(segment);
+    var out = new StringBuilder();
+    int end = 0;
+    while (fields.find(end)) {
+      String key = fields.group(1) == null ? fields.group(2) : fields.group(1);
+      if (!keys.contains(key) && !WIRE.matcher(key).matches() && !names.contains(key)) {
+        out.append(segment, end, fields.end());
+        end = fields.end();
+        continue;
+      }
+      out.append(segment, end, fields.start()).append("[가림]");
+      end = fields.end();
+      while (end < segment.length() && (segment.charAt(end) == ' ' || segment.charAt(end) == '\t')) end++;
+      if (end < segment.length() && (segment.charAt(end) == '"' || segment.charAt(end) == '\'')) {
+        char quote = segment.charAt(end++);
+        while (end < segment.length()) {
+          char c = segment.charAt(end++);
+          if (c == '\\' && end < segment.length()) end++;
+          else if (c == quote) break;
+        }
+      } else if (WIRE.matcher(key).matches() || (end < segment.length() && Character.isDigit(segment.charAt(end)))) {
+        while (end < segment.length() && !Character.isWhitespace(segment.charAt(end))) end++;
+      } else {
+        // Unquoted free-form arguments may contain spaces. Keep the following link intact.
+        while (end < segment.length() && segment.charAt(end) != '\n') end++;
+      }
+    }
+    String result = WIRE.matcher(out.append(segment, end, segment.length())).replaceAll("[가림]");
+    for (String name : names) result = result.replace(name, "[가림]");
+    return result;
+  }
+
   private static boolean internal(String line, Collection<String> names, Collection<String> keys) {
     if (WIRE.matcher(line).find() || names.stream().anyMatch(line::contains)) return true;
-    var matcher = KEY.matcher(line);
+    var matcher = KEY.matcher(HTTP_URL.matcher(line).replaceAll(" "));
     while (matcher.find())
       if (keys.contains(matcher.group(1) == null ? matcher.group(2) : matcher.group(1))) return true;
     return false;
@@ -33,7 +124,12 @@ public final class CodiToolPresentation {
 
   /** Hold a candidate block until even its last key has been inspected. Ordinary prose streams by line. */
   public static final class Preview {
+    private final Collection<String> citations;
     private final StringBuilder block = new StringBuilder();
+
+    public Preview() { this(java.util.Set.of()); }
+    public Preview(Collection<String> citations) { this.citations = citations; }
+
     private int depth;
     private boolean quoted, escaped, fence, hidden;
 
@@ -43,9 +139,20 @@ public final class CodiToolPresentation {
       for (String line : lines.split("(?<=\\n)")) {
         String stripped = line.strip();
         boolean openingFence = block.isEmpty() && stripped.matches("(?i)```(?:json)?");
-        if (block.isEmpty() && !openingFence && !OBJECT.matcher(line).find()) {
-          if (!internal(line, tools, keys)) output.accept(line);
-          continue;
+        var object = OBJECT.matcher(line);
+        if (block.isEmpty() && !openingFence) {
+          boolean structured = object.find();
+          if (structured && MARKDOWN_LINK.matcher(line).find()) structured = object.find();
+          if (!structured) {
+            output.accept(internal(line, tools, keys) ? linkSentence(line, tools, keys, citations) : line);
+            continue;
+          }
+          // Preserve the human introduction to an inline payload. Inspect the payload as a whole.
+          if (object.start() > 0 && HTTP_URL.matcher(line.substring(0, object.start())).find()) {
+            String intro = line.substring(0, object.start());
+            output.accept(internal(intro, tools, keys) ? linkSentence(intro, tools, keys, citations) : intro);
+            line = line.substring(object.start());
+          }
         }
         block.append(line);
         hidden |= internal(line, tools, keys);
@@ -53,14 +160,27 @@ public final class CodiToolPresentation {
         else if (fence) {
           if (stripped.equals("```")) finish(output);
         } else {
-          for (char ch : line.toCharArray()) {
+          int firstClose = -1;
+          for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
             if (escaped) escaped = false;
             else if (quoted && ch == '\\') escaped = true;
             else if (ch == '"') quoted = !quoted;
             else if (!quoted && (ch == '{' || ch == '[')) depth++;
-            else if (!quoted && depth > 0 && (ch == '}' || ch == ']')) depth--;
+            else if (!quoted && depth > 0 && (ch == '}' || ch == ']')) {
+              depth--;
+              if (depth == 0 && firstClose < 0) firstClose = i + 1;
+            }
           }
-          if (depth == 0) finish(output);
+          if (depth == 0) {
+            String tail = hidden && firstClose >= 0 ? line.substring(firstClose) : "";
+            finish(output);
+            // A citation after a closed JSON echo belongs to the surrounding answer.
+            if (HTTP_URL.matcher(tail).find() && !tail.contains("{")
+                && (!OBJECT.matcher(tail).find() || MARKDOWN_LINK.matcher(tail).find())) {
+              output.accept(linkSentence(tail, tools, keys, citations));
+            }
+          }
         }
       }
     }

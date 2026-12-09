@@ -271,7 +271,7 @@ class CodiMessagesTest {
           "type","web_fetch_result","url","https://example.invalid/notice/" + i,
           "content",Map.of("type","document","source",Map.of("type","text","media_type","text/plain","data","예시 자료")))));
     }
-    blocks.add(Map.of("type","text","text","확인한 내용입니다.","citations",List.of(Map.of(
+    blocks.add(Map.of("type","text","text","requestId=internal-only","citations",List.of(Map.of(
         "type","char_location","document_index",1,"document_title","공지","cited_text","자료","start_char_index",0,"end_char_index",2))));
     var body = mapper.writeValueAsBytes(Map.of("id","sample","type","message","role","assistant",
         "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
@@ -280,9 +280,63 @@ class CodiMessagesTest {
     server.start();
     try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
         .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).apiKey("synthetic").build(),"quick","deep",clock)) {
-      assertThat(transport.answer(List.of(),"공지를 읽어 줘",null,null).text())
-          .isEqualTo("확인한 내용입니다.\nhttps://example.invalid/notice/1");
+      assertThat(transport.answer(List.of(),"압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘",null,null).text())
+          .isEqualTo("도구 사용 내역을 확인해 주세요.\n\n출처\nhttps://example.invalid/notice/1");
     } finally { server.stop(0); }
+  }
+
+  @Test
+  void givenTwoSuccessfulOfficialFetchesWithoutCitations_whenAnswerEnds_thenListBothSources() throws Exception {
+    var urls = List.of("https://sample.sen.ms.kr/notice/1", "https://www.sen.go.kr/board/2");
+    var blocks = new ArrayList<Map<String,Object>>();
+    for (String url : urls) {
+      blocks.add(Map.of("type", "web_fetch_tool_result", "tool_use_id", "srv" + blocks.size(), "content",
+          Map.of("type", "web_fetch_result", "url", url, "content", Map.of("type", "document",
+              "source", Map.of("type", "text", "media_type", "text/plain", "data", "시험 자료")))));
+    }
+    blocks.add(Map.of("type", "text", "text", "범위는 확인 필요입니다."));
+    var fixture = CodiMessagesPhoneTest.MAPPER.writeValueAsBytes(Map.of("id", "response", "type", "message",
+        "role", "assistant", "model", "deep", "content", blocks, "stop_reason", "end_turn",
+        "usage", Map.of("input_tokens", 12, "output_tokens", 6)));
+    var bodies = new ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    var reply = CodiMessagesPhoneTest.withServer(bodies,
+        (exchange, call) -> CodiAgentTransportTest.streamFixture(exchange, fixture),
+        transport -> transport.answer(List.of(), "학교 시험 범위 확인", null, null));
+    assertThat(reply.text()).isEqualTo("범위는 확인 필요입니다.\n\n출처\n" + String.join("\n", urls));
+    var tools = bodies.getFirst().path("tools");
+    assertThat(tools).anyMatch(tool -> "web_fetch".equals(tool.path("name").asText())
+        && tool.at("/citations/enabled").asBoolean());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void givenPromisedLectureCardWithoutDecision_whenAnswerEnds_thenRequestExactlyOnce(boolean createsCard)
+      throws Exception {
+    String promise = "인강 승인 카드를 만들어 드릴게요.";
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-only");
+    var decisions = new java.util.concurrent.CopyOnWriteArrayList<CodiAgentMcp.Decision>();
+    when(turn.decisions()).thenAnswer(invocation -> List.copyOf(decisions));
+    var bodies = new ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    var fixture = CodiMessagesPhoneTest.MAPPER.writeValueAsBytes(Map.of("id", "response", "type", "message",
+        "role", "assistant", "model", "deep", "stop_reason", "end_turn", "usage", Map.of("input_tokens", 12, "output_tokens", 6),
+        "content", List.of(Map.of("type", "mcp_tool_use", "id", "lecture", "server_name", "f2r",
+                "name", "f2r_lecture_request", "input", Map.of()),
+            Map.of("type", "mcp_tool_result", "tool_use_id", "lecture", "content", "승인 대기"),
+            Map.of("type", "text", "text", "아래 초안을 확인해 주세요."))));
+    var result = CodiMessagesPhoneTest.withServer(bodies, (exchange, call) -> {
+      if (call == 2 && createsCard) {
+        decisions.add(new CodiAgentMcp.Decision("draft", "grant", "f2r_lecture_request", null, "확인 필요"));
+        CodiAgentTransportTest.streamFixture(exchange, fixture);
+      } else {
+        CodiAgentTransportTest.sendStream(exchange, false, call <= 2 ? promise : "예상 밖의 반복");
+      }
+    }, transport -> transport.answer(List.of(), "압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘", null, turn));
+    assertThat(bodies).hasSize(2);
+    assertThat(bodies.getLast().path("messages").toString()).contains(promise, "f2r_lecture_request로 실제로 만드세요");
+    assertThat(turn.decisions()).hasSize(createsCard ? 1 : 0);
+    assertThat(result.text()).isEqualTo(createsCard ? "아래 초안을 확인해 주세요." : promise);
   }
 
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
