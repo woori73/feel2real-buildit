@@ -299,17 +299,31 @@ def active_scopes():
             active["app" if name == "코디 앱" else "reference"].add(tuple(sorted(scopes)))
     return active
 
+def public_links(message):
+    links = set()
+    for raw in re.findall(r"https://[^\s<>\[\]()]+", message):
+        url = html.unescape(raw.rstrip(".,"))
+        try:
+            parts = urlsplit(url)
+            if parts.hostname and not parts.username and not parts.password:
+                links.add(url)
+        except ValueError:
+            continue
+    return links
+
+
+def school_notice(url):
+    host = urlsplit(url).hostname
+    return host in ("sen.ms.kr", "sen.go.kr") or host.endswith((".sen.ms.kr", ".sen.go.kr"))
+
+
 def lecture_evidence(reply):
     cards = reply.get("cards", [])
     waiting = any(card.get("type") == "MCP" and card.get("status") == "review_required"
                   and card.get("summary", "").startswith("인강 제작 요청 · ")
                   for card in cards)
     # Print only public school host names. Page content, query strings and private URLs stay in the room.
-    schools = set()
-    for url in re.findall(r"https://[^\s<>\[\]()]+", reply.get("message", "")):
-        host = urlsplit(url).hostname or ""
-        if re.fullmatch(r"[a-z0-9.-]+\.(?:sen\.ms\.kr|sen\.go\.kr)", host):
-            schools.add(host)
+    schools = {urlsplit(url).hostname for url in public_links(reply.get("message", "")) if school_notice(url)}
     return waiting, sorted(schools)
 
 
@@ -328,6 +342,11 @@ def lecture_test():
             "lecture_done": sum(step.get("status") == "done" for step in lecture),
             "web_searches": usage.get("webSearches"), "web_fetches": usage.get("webFetches")
         }), flush=True)
+        message = reply.get("message", "")
+        urls = public_links(message)
+        footer = message.rpartition("\n\n출처\n")[2] if "\n\n출처\n" in message else ""
+        print("OBS LECTURE links=%d school_links=%d cited_links=%d" %
+              (len(urls), sum(school_notice(url) for url in urls), len(public_links(footer))), flush=True)
         waiting, schools = lecture_evidence(reply)
         print("OBS LECTURE review_card=%s school_hosts=%s" % (waiting, ",".join(schools)), flush=True)
         require(waiting, "인강 승인 대기 카드 없음")

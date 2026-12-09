@@ -11,6 +11,12 @@ spec.loader.exec_module(runner)
 
 
 class AcceptanceIsolationTest(unittest.TestCase):
+    def test_given_two_notices_on_one_host_and_a_repeated_footer_when_counted_then_two_links(self):
+        url = "https://fake.sen.ms.kr/board?seq="
+        urls = runner.public_links(f"[공지]({url}1) {url}2\n\n출처\n{url}1\nhttps://elsewhere.example/")
+        self.assertEqual(len(urls), 3)
+        self.assertEqual(sum(runner.school_notice(link) for link in urls), 2)
+
     def test_given_prior_turns_when_starting_a_case_then_do_not_send_the_question(self):
         room = str(uuid4())
         replies = [json.dumps({"conversationId": room}), json.dumps({
