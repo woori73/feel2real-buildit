@@ -274,14 +274,14 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenEmail_whenSending_thenDeepModelReceivesKoreanTimeAndNoBusinessRestriction() {
+  void givenShortEmailCorrection_whenSending_thenQuickModelReceivesKoreanTimeAndNoBusinessRestriction() {
     var request =
         messages.request(
             List.of(),
             "영어 이메일 정중하게 고쳐줘: Send me the report by tomorrow. You are late again.",
             null,
             null);
-    assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
+    assertThat(request.model().asString()).isEqualTo("claude-haiku-5-5");
     assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
     assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
