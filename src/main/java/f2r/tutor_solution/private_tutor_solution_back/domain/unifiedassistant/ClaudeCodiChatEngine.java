@@ -76,6 +76,12 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return accumulator.message();
   }
 
+  String meetingSummary(String rules, String source) {
+    requireAvailable();
+    return generate(MeetingNotes.request(gradingModel, rules, source), false).content().stream()
+        .flatMap(block -> block.text().stream()).map(TextBlock::text).collect(java.util.stream.Collectors.joining()).strip();
+  }
+
   Message phoneStep(String goal, String observation, String jpeg) {
     requireAvailable();
     return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg), false);

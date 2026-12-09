@@ -6308,3 +6308,25 @@ Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 서버가 F2R 교
 외부 F2R 커넥터에서 모의고사·시험 결제·홈택스 연습·결석 예약·사람 기억을 요청하면 코디와 동일한 초안 도구를 사용한다. `coord:draft`와 기존 원장·시연 조건을 충족해야 한다. 외부 호출은 `AWAITING_OWNER_BUTTON`과 로그인용 `reviewUrl`을 반환한다. 원장 자신의 코디 대화에서 30분 안에 승인할 때 원래 연결의 동의와 학원 권한을 다시 검사한다.
 
 LG REST 요청의 공개 앱 식별자는 해시를 검증한 공식 SDK에서 빌드 시 가져온다. 개인 열쇠는 기존 학원별 금고에서 가져온다. [휴대폰 도구 비교표](codi/CODI_PARITY_r1.md)
+
+### 코디 회의·강의 기록
+
+코디와 Claude의 공통 MCP 범위는 `bizplan:write`이다. `f2r_bizplan_form_begin`은 사업체별 양식 등록 화면을, `f2r_bizplan_form_read`는 칸·프로필·확인 상태를 반환한다. `f2r_bizplan_mentoring_add`는 본인의 회의 기록을 검토하는 링크를 반환한다. `f2r_bizplan_export`는 확인된 양식과 버전의 로그인 전용 다운로드 주소를 반환한다. 제출 기준 확인과 새 버전 반영은 소유자가 화면에서 직접 선택한다.
+
+모바일·웹 API의 기준 경로는 `/api/dashboard/codi-agent/meeting-records`이다. 로그인한 계정의 `GET /businesses`로 사업체를 선택한다. 모든 사업체 경로에서 소유자·학원·사업체를 검사하고 쓰기 요청에서는 Origin도 확인한다.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| POST /{business}/forms | multipart file(HWPX), series(같은 사업·양식의 구분 이름), notice(공고문 텍스트). 현재 양식에서 규칙을 뽑고 확인 대기 프로필을 만든다 |
+| GET /{business}/forms 또는 /{business}/forms/{formId} | 내 기수 목록 또는 해당 양식의 칸과 프로필 |
+| POST /{business}/forms/{formId}/confirm | 사람이 확인한 제출 형식·작성 기준·삭제할 안내 ID. 기수당 한 번 확정 |
+| POST /{business} | consent, studentLesson, format, bytes, 선택 formId. 동의 후에만 임시 업로드 권한 발급 |
+| POST /{business}/{id}/uploaded | 전송 성공을 알리고 서버에서 크기·형식을 확인한 뒤 받아쓰기 시작 |
+| GET /{business} | 내 최근 기록, 단계, 조언·시각·확인 필요·제안 |
+| POST /{business}/{id}/forms/{formId} | 양식 없이 정리한 기록에 확인된 양식을 연결 |
+| POST /{business}/{id}/apply | 선택한 제안 인덱스 배열. 중복 전송은 같은 버전 반환 |
+| GET /{business}/forms/{formId}/versions/{version} | 프로필에서 허용한 PDF 우선, 다음 HWPX 또는 DOCX. X-Document-Pages 및 X-Document-Warnings(base64url UTF-8 JSON 배열). PDF는 최종 파일 쪽수, 편집 파일은 추정 |
+| GET /notifications, POST /{business}/{id}/seen | 로그인한 원장에게 완료 알림 표시·확인 |
+| DELETE /{business}/{id} | 원장 기록 삭제. 처리 중이면 원본·중간물 정리 뒤 삭제 |
+
+PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용한다. DOCX 전용 공고에는 시스템 전체에 H2Orestart가 등록된 LibreOffice가 필요하다. 양식에서 지정한 글꼴은 출력기에 설치한다. [출력기와 임시 저장소 설정](../ops/codi/meeting-render.md)
