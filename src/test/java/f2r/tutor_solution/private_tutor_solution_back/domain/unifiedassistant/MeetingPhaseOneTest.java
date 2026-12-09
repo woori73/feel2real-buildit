@@ -95,12 +95,23 @@ class MeetingPhaseOneTest {
     var fresh =
         new AnnouncementProfile(
             List.of("docx"), 2, 0, null, null, null, null, Map.of(), List.of(), List.of("새 공고"));
-    var merged = fresh.defaultsFrom(old);
+    var merged = fresh.defaultsFrom(old, false);
     assertThat(merged.output()).isEqualTo("docx");
     assertThat(merged.bodyPages()).isEqualTo(2);
     assertThat(merged.bodyFont()).isEqualTo(old.bodyFont());
+    assertThat(fresh.defaultsFrom(old, true).bodyFont()).isNull();
     assertThat(merged.omitBlocks()).isEmpty();
     assertThat(merged.characterLimits()).isEmpty();
+  }
+
+  @Test
+  void givenRewrittenTemplate_whenOfficeReadsLocalHeaders_thenEveryPartAlreadyHasItsCompressedSize()
+      throws Exception {
+    byte[] bytes = new PlanHwpx(form("측정")).fill(Map.of("section0-t0-r0-c1", "합성 내용"));
+    try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+      for (ZipEntry item; (item = zip.getNextEntry()) != null; )
+        assertThat(item.getCompressedSize()).isNotNegative();
+    }
   }
 
   @Test

@@ -42,6 +42,10 @@ configurations {
 	}
 }
 
+tasks.named('processResources') {
+	from('ops/codi/meeting-render.py') { into 'codi' }
+}
+
 dependencies {
 	thinQPublicSdk 'com.lge.thinq:thinqconnect:1.0.15@whl'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'

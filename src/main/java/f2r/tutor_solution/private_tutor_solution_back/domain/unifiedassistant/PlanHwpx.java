@@ -26,6 +26,10 @@ final class PlanHwpx {
 
   record Block(String id, String kind, String text, int rowSpan, int colSpan) {}
 
+  boolean hasStyles() {
+    return header != null;
+  }
+
   private final Map<String, Element> blocks = new LinkedHashMap<>();
   private final List<Block> structure = new ArrayList<>();
 
@@ -35,13 +39,17 @@ final class PlanHwpx {
             (a, b) -> {
               Element x = blocks.get(a.id()), y = blocks.get(b.id());
               if (x.getOwnerDocument() != y.getOwnerDocument())
-                return a.id().split("-")[0].compareTo(b.id().split("-")[0]);
+                return Integer.compare(sectionNumber(a.id()), sectionNumber(b.id()));
               if (x == y) return 0;
               return (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) != 0
                   ? -1
                   : 1;
             })
         .toList();
+  }
+
+  private static int sectionNumber(String id) {
+    return Integer.parseInt(id.substring(7, id.indexOf('-')));
   }
 
   private void block(String id, String kind, Element node, String text) {
@@ -314,7 +322,24 @@ final class PlanHwpx {
             // The source previews describe the unedited form and can contain removed instructions.
             if (part.getKey().startsWith("Preview/") && (!changes.isEmpty() || !omitted.isEmpty()))
               continue;
-            zip.putNextEntry(new ZipEntry(part.getKey()));
+            // HWPX office filters read local ZIP headers before the central directory.
+            // Write known sizes instead of trailing ZIP data descriptors.
+            byte[] data = part.getValue();
+            var entry = new ZipEntry(part.getKey());
+            crc.reset();
+            crc.update(data);
+            entry.setCrc(crc.getValue());
+            entry.setSize(data.length);
+            var deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
+            try (var counter =
+                new DeflaterOutputStream(OutputStream.nullOutputStream(), deflater)) {
+              counter.write(data);
+              counter.finish();
+              entry.setCompressedSize(deflater.getBytesWritten());
+            } finally {
+              deflater.end();
+            }
+            zip.putNextEntry(entry);
             zip.write(part.getValue());
             zip.closeEntry();
           }

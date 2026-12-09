@@ -73,7 +73,8 @@ class MeetingRecords {
   }
 
   Form addForm(Owner owner, byte[] bytes, String series, AnnouncementProfile draft) {
-    draft.validate(new PlanHwpx(bytes));
+    var template = new PlanHwpx(bytes);
+    draft.validate(template);
     var form = new PlanForm();
     form.id = UUID.randomUUID().toString();
     form.ownerId = owner.user();
@@ -95,7 +96,9 @@ class MeetingRecords {
             .setParameter("key", form.seriesKey)
             .setMaxResults(1)
             .getResultList();
-    var profile = draft.defaultsFrom(previous.isEmpty() ? null : profile(previous.getFirst()));
+    var profile =
+        draft.defaultsFrom(
+            previous.isEmpty() ? null : profile(previous.getFirst()), template.hasStyles());
     form.profileJson = json.writeValueAsString(profile);
     db.persist(form);
     return describe(form);

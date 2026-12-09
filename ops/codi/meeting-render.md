@@ -1,6 +1,6 @@
 # 회의 기록 문서 출력기
 
-서버 설정 `codi.meeting-record.render-python`에는 출력 전용 Python 실행 파일을, `codi.meeting-record.render-script`에는 이 디렉터리의 `meeting-render.py` 절대 경로를 지정한다. Linux 출력 환경에 Cairo, Fontconfig, FreeType과 공고에서 요구한 글꼴을 설치한 뒤 전용 가상환경에 `pip install -r meeting-render-requirements.txt`를 실행한다. 동일 이름 글꼴의 라이선스와 설치 여부는 배포 환경에서 확인한다. rhwp manylinux 휠 0.8.1을 불러올 때 `FT_Palette_Data_Get` 오류가 있으면 전용 실행기에서 시스템 FreeType을 먼저 로드한다.
+서버 설정 `codi.meeting-record.render-python`에는 출력 전용 Python 실행 파일을, `codi.meeting-record.render-script`은 비워 두면 JAR에 포함된 `meeting-render.py`를 사용한다. 별도 출력기를 설치한 경우 절대 경로를 지정한다. Linux 출력 환경에 Cairo, Fontconfig, FreeType과 공고에서 요구한 글꼴을 설치한 뒤 전용 가상환경에 `pip install -r meeting-render-requirements.txt`를 실행한다. 동일 이름 글꼴의 라이선스와 설치 여부는 배포 환경에서 확인한다. rhwp manylinux 휠 0.8.1을 불러올 때 `FT_Palette_Data_Get` 오류가 있으면 전용 실행기에서 시스템 FreeType을 먼저 로드한다.
 
 PDF는 HWPX 페이지의 SVG를 Cairo로 출력하고 PDFBox로 병합한다. 한글 표와 문단 텍스트가 결과 PDF에 들어오는지 확인한다. 실제 쪽수는 병합한 PDF에서 다시 읽는다. 본문 외 쪽수가 불명확할 때는 전체 쪽수와 확인 안내를 반환한다. HWPX는 문자·문단 스타일과 표를 포함한 원래 패키지로 반환한다. DOCX 변환에는 Java 지원 LibreOffice Writer와 모든 사용자용 H2Orestart 확장이 필요하다. [H2Orestart 릴리스](https://github.com/ebandal/H2Orestart/releases/tag/v0.9.0)
 

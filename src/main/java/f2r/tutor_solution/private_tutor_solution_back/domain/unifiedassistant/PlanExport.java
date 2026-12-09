@@ -21,9 +21,9 @@ class PlanExport {
 
   PlanExport(
       @Value("${codi.meeting-record.render-python:python3}") String python,
-      @Value("${codi.meeting-record.render-script:ops/codi/meeting-render.py}") String script) {
+      @Value("${codi.meeting-record.render-script:}") String script) {
     this.python = python;
-    this.script = Path.of(script).toAbsolutePath();
+    this.script = script.isBlank() ? null : Path.of(script).toAbsolutePath();
   }
 
   File render(MeetingRecords.Export input) {
@@ -33,8 +33,16 @@ class PlanExport {
     try {
       dir = Files.createTempDirectory("codi-form-");
       Files.write(dir.resolve("form.hwpx"), input.template());
+      Path renderer = script;
+      if (renderer == null) {
+        renderer = dir.resolve("meeting-render.py");
+        try (var in = getClass().getResourceAsStream("/codi/meeting-render.py")) {
+          if (in == null) throw new IOException();
+          Files.copy(in, renderer);
+        }
+      }
       var pb =
-          new ProcessBuilder(python, script.toString(), kind)
+          new ProcessBuilder(python, renderer.toString(), kind)
               .directory(dir.toFile())
               .redirectError(ProcessBuilder.Redirect.DISCARD)
               .redirectOutput(ProcessBuilder.Redirect.DISCARD);

@@ -26,9 +26,12 @@ def render(kind):
     if kind == "docx":
         # The worker image provides a system-wide H2Orestart filter. Each job has an empty office profile.
         profile = Path("office").absolute().as_uri()
-        subprocess.run(["soffice", "-env:UserInstallation=" + profile, "--headless",
+        office_env = dict(os.environ, SAL_DISABLESKIA="1",
+                          JAVA_TOOL_OPTIONS="-Xmx192m -Xms16m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 "
+                                            "-XX:ReservedCodeCacheSize=48m -XX:CompressedClassSpaceSize=48m")
+        subprocess.run(["soffice", "-env:UserInstallation=" + profile, "--headless", "--norestore",
                         "--convert-to", "docx:Office Open XML Text", "--outdir", ".", "form.hwpx"],
-                       check=True, timeout=55, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                       env=office_env, check=True, timeout=55, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if not Path("form.docx").is_file():
             raise ValueError("DOCX renderer unavailable")
     if kind == "pdf":

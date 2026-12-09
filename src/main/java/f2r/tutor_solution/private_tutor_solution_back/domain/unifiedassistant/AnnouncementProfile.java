@@ -66,16 +66,16 @@ characterLimits,omitBlocks,evidence. 입력 자료가 불충분하면 근거를 
       throw PlanHwpx.invalid();
   }
 
-  AnnouncementProfile defaultsFrom(AnnouncementProfile old) {
+  AnnouncementProfile defaultsFrom(AnnouncementProfile old, boolean templateDefinesStyles) {
     if (old == null) return this;
     return new AnnouncementProfile(
         formats,
         bodyPages == null ? old.bodyPages : bodyPages,
         excludedPages == null ? old.excludedPages : excludedPages,
-        bodyFont == null ? old.bodyFont : bodyFont,
-        bodyPt == null ? old.bodyPt : bodyPt,
-        tablePt == null ? old.tablePt : tablePt,
-        leadingPercent == null ? old.leadingPercent : leadingPercent,
+        bodyFont == null && !templateDefinesStyles ? old.bodyFont : bodyFont,
+        bodyPt == null && !templateDefinesStyles ? old.bodyPt : bodyPt,
+        tablePt == null && !templateDefinesStyles ? old.tablePt : tablePt,
+        leadingPercent == null && !templateDefinesStyles ? old.leadingPercent : leadingPercent,
         characterLimits,
         omitBlocks,
         evidence);
