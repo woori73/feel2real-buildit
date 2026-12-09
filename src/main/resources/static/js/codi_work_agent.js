@@ -2,7 +2,9 @@
   'use strict';
   const endpoint = '/api/dashboard/codi-agent/conversation';
   function payload(requestId, conversationId, message, action) {
-    return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }) };
+    // 이 기기에서 휴대폰 조작을 쓸 수 있는지 매 요청 알린다. 언제 쓸지는 서버의 모델이 뜻으로 판단한다(낱말 검사 없음).
+    return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }),
+      ...(globalThis.codiPhoneReady === true ? { phoneReady: true } : {}) };
   }
   function requestBody(request, photos) {
     if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
@@ -71,7 +73,11 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure };
+  // 휴대폰 카드는 방금 받은 답일 때만 기기로 넘긴다. 지난 대화를 다시 그릴 때(replay)는 실행하지 않는다.
+  function runsOnPhone(card, replay) {
+    return !replay && card?.type === 'PHONE_ACTION' && !!card.phone && !!card.phone.app;
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, runsOnPhone };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
@@ -342,6 +348,22 @@
         summary.append(heading, document.createTextNode('\n' + body.join('\n')));
       } else summary.textContent = card.summary;
       box.append(summary);
+      if (card.type === 'PHONE_ACTION') {
+        const hint = document.createElement('p');
+        hint.textContent = card.status === 'phone_approval_on_device' ? '휴대폰에서 승인 전 · 보내지 않음' : '휴대폰에서 여는 중';
+        box.append(hint);
+        if (runsOnPhone(card, replay) && globalThis.codiPhoneAction) void globalThis.codiPhoneAction(card.phone, card.id);
+      }
+      if (card.type === 'NOTICE' && card.status !== 'review_required' && globalThis.codiPhoneReady === true) {
+        const kakao = document.createElement('button');
+        kakao.type = 'button'; kakao.className = 'codi-kakao-send'; kakao.textContent = '카톡으로 보내기';
+        kakao.addEventListener('click', () => {
+          input.value = '방금 저장한 안내문을 카톡 단체방에 보내 줘';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+        });
+        box.append(kakao);
+      }
       const batch = card.type === 'ATTENDANCE_BATCH';
       if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
@@ -396,7 +418,6 @@
       status.textContent = window.codiChatPrivacy.notice;
       pose('result'); controls(); return;
     }
-    if (!action && !retry && !attachments.length && window.codiPhoneRequest && await window.codiPhoneRequest(message)) return;
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {

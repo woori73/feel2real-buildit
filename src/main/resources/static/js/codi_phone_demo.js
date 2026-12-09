@@ -8,10 +8,10 @@
   let active = false, epoch = 0;
   window.addEventListener('codi-session', async event => {
     const generation = ++epoch;
-    active = false;
+    active = false; window.codiPhoneReady = false;
     setup.hidden = start.hidden = !event.detail?.principal;
     if (setup.hidden) return;
-    try { const result = await phone.ready(); if (generation === epoch) active = result.enabled; }
+    try { const result = await phone.ready(); if (generation === epoch) window.codiPhoneReady = active = result.enabled === true; }
     catch (_) { /* The normal conversation remains available. */ }
   });
   setup.onclick = async () => {
@@ -19,23 +19,19 @@
     try { const response = await phone.configure(); status.textContent = response?.message || ''; }
     catch (error) { status.textContent = error.message; }
   };
-  start.onclick = async () => {
+  // 메뉴의 「휴대폰으로 하기」도 낱말로 고르지 않는다. 입력한 말을 코디에게 보내 뜻으로 판단하게 한다.
+  start.onclick = () => {
     close();
-    const goal = input.value.trim();
-    if (!goal) { status.textContent = '할 일을 입력하거나 말해 주세요.'; input.focus(); return; }
-    try { await phone.start({goal}); }
-    catch (error) { status.textContent = error.message; }
+    if (!input.value.trim()) { status.textContent = '할 일을 입력하거나 말해 주세요.'; input.focus(); return; }
+    document.getElementById('codiWorkForm')?.requestSubmit();
   };
-  window.codiPhoneRequest = async goal => {
-    if (!active) return false;
-    const robot = /청소|충전대/.test(goal);
-    if (robot) {
-      try { if (!(await phone.isRobotRequest({goal})).matched) return false; }
-      catch (_) { return false; }
-    } else if (/(다른\s*비서|비서들?에게|비서한테)/.test(goal) && /설명회/.test(goal)) {
-      // 비서실장 시연: 기기에서 위임 카드(보낼 곳·지시문 전체)를 띄우고 승인해야 시작한다.
-    } else if (!/(카톡|카카오톡|네이버 지도|유튜브)/.test(goal) || !/(보내|찾아|검색|재생|틀어)/.test(goal)) return false;
-    try { await phone.start({goal}); } catch (error) { status.textContent = error.message; }
+  // 서버 모델의 phone_action 카드(구조화된 값)만 실행한다. 같은 카드는 한 번만.
+  const ran = new Set();
+  window.codiPhoneAction = async (plan, cardId) => {
+    if (!active || !plan || ran.has(cardId)) return false;
+    ran.add(cardId);
+    try { await phone.run({ app: plan.app, action: plan.action, target: plan.target || '', message: plan.message || '', record: plan.record === 'true' }); }
+    catch (error) { status.textContent = error.message; }
     return true;
   };
   phone.addListener('completed', event => {

@@ -910,4 +910,72 @@ class CodiWorkAgentTest {
     verify(model).workReply(anyList(), anyInt(), isNull());
     verifyNoInteractions(attendance, ledger);
   }
+
+  // ---- 휴대폰 조작(phone_action): 낱말이 아니라 뜻으로 판단. 시험 값은 가명이다. ----
+  CodiWorkAgent.Request phoneMessage(String text, boolean ready) {
+    return new CodiWorkAgent.Request(UUID.randomUUID(), null, text, null, null, false, List.of(), ready);
+  }
+  static final Map<String, Object> KAKAO = Map.of("app", "KAKAOTALK", "action", "SEND",
+      "target", "중2 예시반 공지방", "message", "내일 수업은 휴강입니다. 보강 일정은 따로 안내드릴게요.");
+
+  @Test void givenPhoneReady_whenParaphrasedKakaoRequests_thenEachReachesModelAndSameStructuredCard() {
+    // given: 같은 뜻의 여러 말투. 서버에는 낱말 검사가 없고 모두 모델에 그대로 간다.
+    var paraphrases = List.of(
+        "휴강 안내 카톡으로 넣어 줘",
+        "단톡방에 공지 올려",
+        "중2 예시반 방에 내일 휴강이라고 전해 줘",
+        "내일 휴강이라고 카카오톡 공지방에 남겨 줄래?",
+        "예시반 단체방에 휴강 소식 좀 알려 줘",
+        "공지방에 내일 수업 없다고 써 줘");
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, KAKAO));
+    @SuppressWarnings("unchecked") ArgumentCaptor<List<CodiAgentModel.Turn>> turns = ArgumentCaptor.forClass(List.class);
+    Map<String, String> first = null;
+    for (String phrase : paraphrases) {
+      // when
+      var answer = agent.send(owner, phoneMessage(phrase, true));
+      // then: 구조화된 카드 하나, 아직 보내지 않음, 기기 승인 대기
+      assertThat(answer.cards()).hasSize(1);
+      var card = answer.cards().getFirst();
+      assertThat(card.type()).isEqualTo(CodiPhoneAction.CARD);
+      assertThat(card.status()).isEqualTo("phone_approval_on_device");
+      assertThat(card.summary()).contains("중2 예시반 공지방").contains("아직 보내지 않았습니다");
+      if (first == null) first = card.phone();
+      assertThat(card.phone()).isEqualTo(first);
+    }
+    verify(model, times(paraphrases.size())).workReply(turns.capture(), anyInt(), any());
+    for (int i = 0; i < paraphrases.size(); i++) {
+      var last = turns.getAllValues().get(i).getLast().parts().getFirst().text();
+      assertThat(last).startsWith(paraphrases.get(i)).contains("[기기 상태] 원장 휴대폰 조작 사용 가능");
+    }
+    verify(notices, never()).saveForAcademy(any(), any(), any(), any());
+    verifyNoInteractions(attendance, ledger);
+  }
+
+  @Test void givenPhoneOff_whenModelStillCallsPhoneAction_thenNoCardAndModelToldItIsOff() {
+    // given
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, KAKAO),
+        List.of(CodiAgentModel.Part.text("휴대폰 조작이 꺼져 있어요. 휴대폰 시연 설정을 확인해 주세요.")));
+    @SuppressWarnings("unchecked") ArgumentCaptor<List<CodiAgentModel.Turn>> turns = ArgumentCaptor.forClass(List.class);
+    // when
+    var answer = agent.send(owner, phoneMessage("단톡방에 공지 올려", false));
+    // then
+    assertThat(answer.cards()).isEmpty();
+    verify(model, atLeastOnce()).workReply(turns.capture(), anyInt(), any());
+    assertThat(turns.getAllValues().getFirst().getLast().parts().getFirst().text()).contains("조작 꺼짐");
+  }
+
+  @Test void givenChangedText_whenModelCallsAgain_thenNewCardWithNewTextNotReusingOldOne() {
+    // given: 첫 문장 카드
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, KAKAO));
+    var before = agent.send(owner, phoneMessage("단톡방에 휴강 공지 올려", true)).cards().getFirst();
+    // when: 원장이 문장을 고침 → 모델이 새로 호출
+    var changed = new HashMap<>(KAKAO);
+    changed.put("message", "내일 수업은 휴강입니다. 보강은 토요일입니다.");
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, changed));
+    var after = agent.send(owner, phoneMessage("보강은 토요일이라고 고쳐서 올려", true)).cards().getFirst();
+    // then: 다른 카드·다른 문장. 기기의 보내기 승인은 방+문장+화면+버튼에 묶여 있어 다시 승인해야 한다.
+    assertThat(after.id()).isNotEqualTo(before.id());
+    assertThat(after.phone().get("message")).isEqualTo("내일 수업은 휴강입니다. 보강은 토요일입니다.");
+    assertThat(after.status()).isEqualTo("phone_approval_on_device");
+  }
 }

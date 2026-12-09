@@ -71,6 +71,8 @@ final class Delegation {
   }
 
   private final List<String> pkgs;
+  /** 위임 카드에서 승인한 지시문(「[코디 위임]」 포함). 실행 중 바뀌지 않는다. */
+  final String instruction;
   private final Set<String> approved = new HashSet<>();
   private final List<Result> results = new ArrayList<>();
   private int index;
@@ -81,9 +83,10 @@ final class Delegation {
   int steps;
 
   /** 위임 카드 승인으로만 만든다. 승인은 앱마다 그 지시문 1회. */
-  Delegation(List<String> pkgs, long now) {
+  Delegation(List<String> pkgs, String instruction, long now) {
     this.pkgs = List.copyOf(pkgs);
-    for (String pkg : pkgs) approved.add(ChiefOfStaff.approvalKey(ChiefOfStaff.INSTRUCTION, pkg));
+    this.instruction = instruction;
+    for (String pkg : pkgs) approved.add(ChiefOfStaff.approvalKey(instruction, pkg));
     phaseAt = appStartedAt = now;
     resetMeasure();
   }
@@ -118,13 +121,13 @@ final class Delegation {
           editorAt = now - appStartedAt;
           phase = Phase.TYPED;
           phaseAt = now;
-          return new Step(Act.TYPE, ChiefOfStaff.INSTRUCTION);
+          return new Step(Act.TYPE, instruction);
         }
         if (now - phaseAt > OPEN_TIMEOUT) return fail(now, "앱에서 입력칸을 찾지 못했어요.");
         return new Step(Act.WAIT, "");
       case TYPED:
         if (!here) return now - phaseAt > TYPE_TIMEOUT ? fail(now, "앱 화면이 바뀌었어요.") : hold();
-        if (!ChiefOfStaff.INSTRUCTION.equals(v.editorText()))
+        if (!instruction.equals(v.editorText()))
           return now - phaseAt > TYPE_TIMEOUT ? fail(now, "지시문을 넣지 못했어요.") : hold();
         if (typedAt < 0) typedAt = now - appStartedAt;
         if (!v.sendEnabled()) return now - phaseAt > TYPE_TIMEOUT ? fail(now, "보내기 버튼이 없어요.") : hold();

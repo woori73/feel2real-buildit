@@ -61,14 +61,16 @@ final class PhoneTree {
 
   final List<Item> items = new ArrayList<>();
   final PhoneScenario scenario;
+  final PhoneTask task;
   final int window;
   boolean protectedScreen, room, composed;
   String fingerprint;
   /** 채팅 입력칸에 지금 들어 있는 문장 전체. 승인 대상에 묶인다. */
   String draft = "";
 
-  PhoneTree(PhoneScenario scenario, AccessibilityNodeInfo root) throws Exception {
+  PhoneTree(PhoneScenario scenario, PhoneTask task, AccessibilityNodeInfo root) throws Exception {
     this.scenario = scenario;
+    this.task = task;
     window = root.getWindowId();
     var digest = MessageDigest.getInstance("SHA-256");
     var queue = new ArrayDeque<AccessibilityNodeInfo>();
@@ -90,13 +92,13 @@ final class PhoneTree {
       }
       if (node.isVisibleToUser()) {
         room |=
-            item.label.equals(PhoneScenario.ROOM)
+            item.label.equals(task.target)
                 && item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
         if (item.chatEditor()) draft = Objects.toString(node.getText(), "");
         composed |=
             node.isEditable()
-                && item.label.startsWith(PhoneScenario.MESSAGE)
-                && PhoneScenario.MESSAGE.contentEquals(Objects.toString(node.getText(), ""));
+                && !task.message.isEmpty()
+                && task.message.contentEquals(Objects.toString(node.getText(), ""));
       }
       Rect box = new Rect();
       node.getBoundsInScreen(box);
@@ -198,10 +200,10 @@ final class PhoneTree {
     if (scenario == PhoneScenario.ROBOT) return robotLabel(i);
     if (scenario != PhoneScenario.CHAT)
       return PhoneGuard.redact(i.label.length() > 160 ? i.label.substring(0, 160) : i.label);
-    if (i.label.equals(PhoneScenario.ROOM)) return PhoneScenario.ROOM;
+    if (i.label.equals(task.target)) return task.target;
     if (i.search()) return "검색";
     if (sendButton(i)) return "전송";
-    if (i.chatEditor() && room) return composed ? "시연 문안 입력됨" : "메시지 입력";
+    if (i.chatEditor() && room) return composed ? "승인할 문장 입력됨" : "메시지 입력";
     return "";
   }
 
@@ -249,7 +251,7 @@ final class PhoneTree {
         editorText,
         delegateSend != null,
         progress || ChiefOfStaff.busy(labels),
-        ChiefOfStaff.answerAfter(ordered));
+        ChiefOfStaff.answerAfter(ordered, task.message));
   }
 
   static boolean sendButton(Item i) {

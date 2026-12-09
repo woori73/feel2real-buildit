@@ -5,7 +5,8 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class SendApprovalTest {
-  private static final String ROOM = PhoneScenario.ROOM, TEXT = PhoneScenario.MESSAGE;
+  // 시험용 가명 방·문장(실명·실번호 없음). 실제 값은 서버 모델의 phone_action 이 넘긴다.
+  private static final String ROOM = "코디 시연방", TEXT = "내일 수업은 휴강입니다. 보강 일정은 따로 안내드릴게요.";
 
   @Test
   public void givenApproval_whenSameRoomSameTextSameButton_thenSends() {

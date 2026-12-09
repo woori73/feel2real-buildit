@@ -61,7 +61,7 @@ final class PhoneGuard {
     return FINAL.matcher(label.toLowerCase(Locale.ROOT)).find();
   }
 
-  static boolean observedPlaces(String result, java.util.Set<String> evidence) {
+  static boolean observedPlaces(String result, java.util.Set<String> evidence, String query) {
     String[] places = result.trim().split("\\R");
     if (places.length != 3) return false;
     var distinct = new java.util.HashSet<String>();
@@ -71,7 +71,7 @@ final class PhoneGuard {
           || !distinct.add(place)
           || !place.equals(redact(place))
           || place.equals("카페")
-          || place.equals(PhoneScenario.CAFE)
+          || place.equals(query)
           || !evidence.contains(place)) return false;
     }
     return true;

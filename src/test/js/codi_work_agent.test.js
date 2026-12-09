@@ -36,3 +36,22 @@ test('given split UTF-8 frames when streaming then preview text before the final
   push.close();
   assert.deepEqual(await answer, {message:'완료',cards:[]});
 });
+
+test('given phone control ready when building payload then only a flag is added and no words are inspected', () => {
+  const { payload } = require('../../main/resources/static/js/codi_work_agent.js');
+  globalThis.codiPhoneReady = true;
+  try {
+    for (const text of ['휴강 안내 카톡으로 넣어 줘', '단톡방에 공지 올려', '민수 결석'])
+      assert.deepEqual(payload('request', 'work', text), { requestId: 'request', conversationId: 'work', message: text, phoneReady: true });
+  } finally { delete globalThis.codiPhoneReady; }
+  assert.equal('phoneReady' in payload('request', 'work', '단톡방에 공지 올려'), false);
+});
+
+test('given phone card when live answer then run once, when replayed history then never run', () => {
+  const { runsOnPhone } = require('../../main/resources/static/js/codi_work_agent.js');
+  const card = { id: 'c1', type: 'PHONE_ACTION', phone: { app: 'KAKAOTALK', action: 'SEND', target: '예시 공지방', message: '내일 휴강입니다.' } };
+  assert.equal(runsOnPhone(card, false), true);
+  assert.equal(runsOnPhone(card, true), false);
+  assert.equal(runsOnPhone({ ...card, type: 'NOTICE' }, false), false);
+  assert.equal(runsOnPhone({ ...card, phone: null }, false), false);
+});

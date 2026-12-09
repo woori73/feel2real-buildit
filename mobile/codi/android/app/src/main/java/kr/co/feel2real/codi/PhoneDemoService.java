@@ -35,6 +35,8 @@ public final class PhoneDemoService extends AccessibilityService {
   private android.widget.ImageView preview;
   private boolean awaitingTap, videoSelected;
   private Delegation delegation;
+  /** 서버 모델의 phone_action 값. 실행 중 바뀌지 않는다(방 이름·보낼 문장·검색어). */
+  private PhoneTask task;
   private DemoRecording recording;
   private long startedAt, inputTokens, outputTokens, cacheReads, cacheWrites;
 
@@ -68,35 +70,26 @@ public final class PhoneDemoService extends AccessibilityService {
     super.onDestroy();
   }
 
-  void start(PhoneDeviceClient client, PhoneScenario scenario, String run, RobotCommand robot) {
-    start(client, scenario, run, robot, null);
-  }
-
-  /** recording: 비서실장 시연에서 원장이 동의해 이미 녹화 중일 때만 넘어온다. 끝나는 모든 경로에서 멈춘다. */
-  void start(
-      PhoneDeviceClient client,
-      PhoneScenario scenario,
-      String run,
-      RobotCommand robot,
-      DemoRecording recording) {
+  /** recording: 원장이 동의해 이미 녹화 중일 때만 넘어온다. 끝나는 모든 경로에서 멈춘다. */
+  void start(PhoneDeviceClient client, PhoneTask task, String run, DemoRecording recording) {
     stop();
     this.recording = recording;
     this.client = client;
-    this.scenario = scenario;
-    this.robot = robot;
+    this.task = task;
+    this.scenario = task.scenario;
+    this.robot = task.robot;
     robotSelected = robotIssued = false;
     this.run = run;
     this.step = 0;
     this.startedAt = SystemClock.elapsedRealtime();
     inputTokens = outputTokens = cacheReads = cacheWrites = 0;
     videoSelected = false;
-    // 비서실장: 플러그인의 위임 카드 승인 뒤에만 여기 온다. 승인은 두 앱 각각 그 지시문 1회.
-    delegation =
-        scenario.assistant()
-            ? new Delegation(
-                List.of(PhoneScenario.ASSIST_A.pkg, PhoneScenario.ASSIST_B.pkg),
-                SystemClock.elapsedRealtime())
-            : null;
+    // 비서실장: 플러그인의 위임 카드 승인 뒤에만 여기 온다. 승인은 앱마다 그 지시문 1회.
+    if (scenario.assistant()) {
+      var pkgs = new java.util.ArrayList<String>();
+      for (PhoneScenario app : task.assistants) pkgs.add(app.pkg);
+      delegation = new Delegation(pkgs, task.message, SystemClock.elapsedRealtime());
+    } else delegation = null;
     this.last = "시연 시작";
     guard.start();
     try {
@@ -140,7 +133,7 @@ public final class PhoneDemoService extends AccessibilityService {
   }
 
   private void launch() {
-    Intent i = scenario.launch(this);
+    Intent i = scenario.launch(this, task.target);
     if (i == null) throw new ActivityNotFoundException();
     startActivity(i);
     last = "요청한 앱을 열었습니다.";
@@ -218,7 +211,7 @@ public final class PhoneDemoService extends AccessibilityService {
     AccessibilityNodeInfo root = getRootInActiveWindow();
     if (root == null || !scenario.pkg.contentEquals(Objects.toString(root.getPackageName(), "")))
       return null;
-    return new PhoneTree(scenario, root);
+    return new PhoneTree(scenario, task, root);
   }
 
   private void observe() {
@@ -347,11 +340,11 @@ public final class PhoneDemoService extends AccessibilityService {
       }
       switch (tool) {
         case "phone_done":
-          if (scenario == PhoneScenario.CHAT) finish("전송 승인 전에 시연이 끝났습니다.");
-          else if (scenario == PhoneScenario.VIDEO && !videoSelected) finish("강의 재생을 확인하지 못했습니다.");
+          if (scenario == PhoneScenario.CHAT) finish("보내기 승인 전에 끝났습니다. 보내지 않았어요.");
+          else if (scenario == PhoneScenario.VIDEO && !videoSelected) finish("영상 재생을 확인하지 못했습니다.");
           else if (scenario == PhoneScenario.MAP
-              && !PhoneGuard.observedPlaces(a.getString("result"), mapResults))
-            finish("검색 결과에서 서로 다른 카페 세 곳을 확인하지 못했습니다.");
+              && !PhoneGuard.observedPlaces(a.getString("result"), mapResults, task.target))
+            finish("검색 결과에서 서로 다른 장소 세 곳을 확인하지 못했습니다.");
           else finish(PhoneGuard.redact(a.getString("result")));
           return;
         case "phone_screen":
@@ -410,8 +403,8 @@ public final class PhoneDemoService extends AccessibilityService {
             boolean allowed =
                 scenario == PhoneScenario.CHAT
                     && item.node.isEditable()
-                    && (item.search() && value.equals(PhoneScenario.ROOM)
-                        || screen.room && item.chatEditor() && value.equals(PhoneScenario.MESSAGE));
+                    && (item.search() && value.equals(task.target)
+                        || screen.room && item.chatEditor() && value.equals(task.message));
             if (!allowed) {
               handoff("입력할 곳을 직접 확인해 주세요.");
               return;
@@ -424,13 +417,13 @@ public final class PhoneDemoService extends AccessibilityService {
                     : "입력하지 못했습니다.";
           } else if (scenario == PhoneScenario.CHAT && PhoneTree.sendButton(item)) {
             if (!screen.inComposer() || !screen.composed) {
-              handoff("시연방과 보낼 문안을 확인해 주세요.");
+              handoff("보낼 방과 문장을 확인해 주세요.");
               return;
             }
             // 원장 결정 12-09: 승인 1회 후 코디가 누른다. 승인은 이 방·이 문장·이 버튼에만 묶인다.
-            String target = SendApproval.target(PhoneScenario.ROOM, screen.draft, expected, index);
+            String target = SendApproval.target(task.target, screen.draft, expected, index);
             hold(
-                SendApproval.card(PhoneScenario.ROOM, screen.draft),
+                SendApproval.card(task.target, screen.draft),
                 "승인",
                 () -> approve(target, index));
             edit.setVisibility(View.VISIBLE);
@@ -441,13 +434,25 @@ public final class PhoneDemoService extends AccessibilityService {
               || PhoneGuard.finalAction(item.label + " " + item.id)) {
             handoff("이 버튼은 직접 확인해 주세요.");
             return;
-          } else if (scenario == PhoneScenario.CHAT
-                  && (item.search() || item.label.equals(PhoneScenario.ROOM))
+          } else if (scenario == PhoneScenario.CHAT && item.label.equals(task.target)) {
+            // 이름이 정확히 같은 방이 하나일 때만 연다. 못 찾거나 비슷한 방이 여럿이면 보내지 않고 후보를 보인다.
+            var labels = new java.util.ArrayList<String>();
+            for (var other : screen.items)
+              labels.add(
+                  other.node.isVisibleToUser() && !other.node.isEditable() && !other.search()
+                      ? other.label
+                      : "");
+            var pick = task.pickRoom(labels);
+            if (!pick.unique()) {
+              finish(task.roomNotice(pick));
+              return;
+            }
+            last = screen.tapMatch(item) ? "방을 열었습니다." : "직접 눌러 주세요.";
+          } else if (scenario == PhoneScenario.CHAT && item.search()
               || scenario == PhoneScenario.VIDEO
                   && !item.node.isEditable()
                   && !item.search()
-                  && item.label.contains("관계대명사")
-                  && !item.label.contains("광고")) {
+                  && task.videoMatch(item.label)) {
             boolean clicked = screen.tapMatch(item);
             if (scenario == PhoneScenario.VIDEO && clicked) videoSelected = true;
             last = clicked ? "버튼을 눌렀습니다." : "직접 눌러 주세요.";
@@ -502,7 +507,10 @@ public final class PhoneDemoService extends AccessibilityService {
           label.setText(scenario.label + (sent ? " · 보냈어요. 답을 기다려요" : " · 보내기를 다시 확인해요"));
         }
         case OPEN_NEXT -> {
-          scenario = PhoneScenario.ASSIST_B;
+          scenario =
+              next.message().equals(PhoneScenario.ASSIST_A.pkg)
+                  ? PhoneScenario.ASSIST_A
+                  : PhoneScenario.ASSIST_B;
           launch();
           label.setText(scenario.label + " · 여는 중");
         }
@@ -525,6 +533,18 @@ public final class PhoneDemoService extends AccessibilityService {
   private void compare() throws JSONException {
     var results = delegation.results();
     delegation = null;
+    if (results.size() < 2) {
+      // 비서 하나에만 맡겼으면 비교 없이 받은 답을 그대로 보고한다(서버·모델 호출 없음).
+      var only = results.isEmpty() ? null : results.get(0);
+      Intent home = getPackageManager().getLaunchIntentForPackage(getPackageName());
+      if (home != null) startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      endRecording(DemoRecording.End.REPORT, 4000);
+      finish(
+          only == null
+              ? "외부 비서의 답을 받지 못했어요."
+              : "[" + scenario.label + " 답]\n" + only.answer() + "\n" + only.measure().line());
+      return;
+    }
     busy = true;
     label.setText("두 비서의 답을 비교하고 있어요");
     var answers = new JSONArray();
@@ -703,13 +723,13 @@ public final class PhoneDemoService extends AccessibilityService {
           || !PhoneTree.sendButton(current.items.get(index))
           || !guard.approve(
               SendApproval.target(
-                  PhoneScenario.ROOM, current.draft, current.fingerprint, index))) {
+                  task.target, current.draft, current.fingerprint, index))) {
         // 방·문장·버튼 중 하나라도 달라졌다. 보내지 않고, 다음 관찰에서 새 승인을 받는다.
         handoff("보낼 방이나 문장이 바뀌었습니다. 보내지 않았어요. 다시 승인을 받을게요.");
         return;
       }
       if (!current.items.get(index).node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-        finish(SendApproval.result(PhoneScenario.ROOM, false));
+        finish(SendApproval.result(task.target, false));
         return;
       }
       int epoch = generation;
@@ -723,11 +743,11 @@ public final class PhoneDemoService extends AccessibilityService {
             } catch (Exception e) {
               cleared = false;
             }
-            finish(SendApproval.result(PhoneScenario.ROOM, cleared));
+            finish(SendApproval.result(task.target, cleared));
           },
           800);
     } catch (Exception e) {
-      finish(SendApproval.result(PhoneScenario.ROOM, false));
+      finish(SendApproval.result(task.target, false));
     }
   }
 }

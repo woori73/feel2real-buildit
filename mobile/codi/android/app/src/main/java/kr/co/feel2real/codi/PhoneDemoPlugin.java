@@ -21,8 +21,7 @@ public class PhoneDemoPlugin extends Plugin {
   private String origin;
   private boolean opening;
   // 녹화 동의창이 떠 있는 동안 승인한 시연을 기억해 둔다.
-  private PhoneScenario pendingScenario;
-  private String pendingGoal;
+  private PhoneTask pendingTask;
   private DemoRecording pendingRecording;
 
   @Override
@@ -131,61 +130,57 @@ public class PhoneDemoPlugin extends Plugin {
             });
   }
 
+  /**
+   * 서버 모델의 phone_action 카드가 넘긴 구조화된 값으로만 실행한다(낱말로 앱을 고르지 않음). 되돌릴 수 없는 동작만 승인을 받는다: 카톡
+   * 보내기는 보내기 직전 화면에서(SendApproval), 외부 비서 위임은 여기 위임 카드에서. 지도·유튜브·로봇은 바로 연다.
+   */
   @PluginMethod
-  public void isRobotRequest(PluginCall call) {
-    call.resolve(
-        new JSObject().put("matched", RobotCommand.parse(call.getString("goal", "")) != null));
-  }
-
-  @PluginMethod
-  public void start(PluginCall call) {
+  public void run(PluginCall call) {
     getActivity()
         .runOnUiThread(
             () -> {
-              String goal = call.getString("goal", "");
-              var scenario = PhoneScenario.from(goal);
-              if (!trusted() || scenario == null || opening) {
-                call.reject("시연 요청과 선택한 앱을 확인해 주세요.");
+              var task =
+                  PhoneTask.of(
+                      call.getString("app", ""),
+                      call.getString("action", ""),
+                      call.getString("target", ""),
+                      call.getString("message", ""));
+              if (!trusted() || task == null || opening) {
+                call.reject("휴대폰에서 할 일을 확인하지 못했어요. 다시 말씀해 주세요.");
                 return;
               }
               if (PhoneDemoService.connected == null) {
                 call.reject("휴대폰 시연 설정에서 코디 접근성을 켜 주세요.");
                 return;
               }
-              var robot = RobotCommand.parse(goal);
-              if (scenario == PhoneScenario.ROBOT && robot != null) {
-                opening = true;
-                startRun(call, scenario, goal, robot.action, robot);
-                return;
-              }
-              boolean assistant = scenario.assistant();
-              if (assistant && !PhoneScenario.assistantsConfigured()) {
+              if (task.scenario.assistant() && !PhoneScenario.assistantsConfigured()) {
                 call.reject("외부 비서 앱 설정이 없습니다. 시연 APK 빌드 설정을 확인해 주세요.");
                 return;
               }
               opening = true;
-              // 시작 문장에 「녹화」가 있으면 카드에 「화면 녹화: 함」을 보이고, 승인 뒤에만 시스템 동의창을 띄운다.
               DemoRecording recording =
-                  assistant && ScreenRecordService.supported() ? new DemoRecording(goal) : null;
+                  ScreenRecordService.supported()
+                      ? new DemoRecording(Boolean.TRUE.equals(call.getBoolean("record", false)))
+                      : null;
               String recordLine = recording == null ? "" : recording.cardLine();
-              // 비서실장: 위임 카드에 보낼 곳과 지시문 전체를 보여 주고, 승인해야만 시작한다.
+              if (!task.scenario.assistant()) {
+                if (recording != null && recording.approve()) {
+                  requestRecording(call, task, recording);
+                  return;
+                }
+                startRun(call, task, null);
+                return;
+              }
+              // 위임 카드: 보낼 곳과 지시문 전체(「[코디 위임]」 포함)를 보이고 승인해야만 보낸다.
+              var names = new StringBuilder();
+              for (PhoneScenario app : task.assistants)
+                names.append(names.length() == 0 ? "" : ", ").append(app.label);
               String detail =
-                  assistant
-                      ? ChiefOfStaff.card(PhoneScenario.ASSIST_A.label, PhoneScenario.ASSIST_B.label)
-                          + (recordLine.isEmpty() ? "" : "\n" + recordLine)
-                      : scenario == PhoneScenario.CHAT
-                          ? PhoneScenario.ROOM + "\n" + PhoneScenario.MESSAGE
-                          : scenario == PhoneScenario.MAP
-                              ? PhoneScenario.CAFE
-                              : PhoneScenario.LECTURE;
+                  ChiefOfStaff.card(names.toString(), task.message)
+                      + (recordLine.isEmpty() ? "" : "\n" + recordLine);
               new AlertDialog.Builder(getActivity())
-                  .setTitle(assistant ? "다른 비서에게 맡기기" : scenario.label + " 시연 시작")
-                  .setMessage(
-                      detail
-                          + "\n\n"
-                          + (assistant
-                              ? "두 비서 앱에 미리 로그인하고 빈 대화를 열어 두세요. 시연 중 두 앱 화면을 읽습니다."
-                              : "가명 계정과 방해 금지 모드를 확인해 주세요. 시연 중 선택한 앱 화면을 읽습니다."))
+                  .setTitle("다른 비서에게 맡기기")
+                  .setMessage(detail + "\n\n비서 앱에 미리 로그인하고 빈 대화를 열어 두세요. 진행 중 비서 앱 화면을 읽습니다.")
                   .setOnCancelListener(
                       d -> {
                         opening = false;
@@ -198,28 +193,25 @@ public class PhoneDemoPlugin extends Plugin {
                         call.resolve();
                       })
                   .setPositiveButton(
-                      assistant ? "승인" : "시작",
+                      "승인",
                       (d, w) -> {
                         if (recording != null && recording.approve()) {
-                          requestRecording(call, scenario, goal, recording);
+                          requestRecording(call, task, recording);
                           return;
                         }
-                        startRun(
-                            call, scenario, goal, assistant ? ChiefOfStaff.INSTRUCTION : detail, null);
+                        startRun(call, task, null);
                       })
                   .show();
             });
   }
 
-  /** 위임 카드 승인 뒤에만 부른다. 시스템 동의창에서 원장이 직접 「시작」을 눌러야 녹화한다. */
-  private void requestRecording(
-      PluginCall call, PhoneScenario scenario, String goal, DemoRecording recording) {
+  /** 승인(또는 바로 여는 동작) 뒤에만 부른다. 시스템 동의창에서 원장이 직접 「시작」을 눌러야 녹화한다. */
+  private void requestRecording(PluginCall call, PhoneTask task, DemoRecording recording) {
     if (!recording.mayRequestConsent()) {
-      startRun(call, scenario, goal, ChiefOfStaff.INSTRUCTION, null);
+      startRun(call, task, null);
       return;
     }
-    pendingScenario = scenario;
-    pendingGoal = goal;
+    pendingTask = task;
     pendingRecording = recording;
     // 녹화 중 알림을 보이려면 Android 13부터 알림 허용이 필요하다(거절해도 녹화는 되고, 상태 표시줄 녹화 표시는 남는다).
     if (android.os.Build.VERSION.SDK_INT >= 33
@@ -232,36 +224,34 @@ public class PhoneDemoPlugin extends Plugin {
 
   @ActivityCallback
   private void onRecordingConsent(PluginCall call, ActivityResult result) {
-    PhoneScenario scenario = pendingScenario;
-    String goal = pendingGoal;
+    PhoneTask task = pendingTask;
     DemoRecording recording = pendingRecording;
-    pendingScenario = null;
-    pendingGoal = null;
+    pendingTask = null;
     pendingRecording = null;
-    if (call == null || scenario == null || recording == null) {
+    if (call == null || task == null || recording == null) {
       opening = false;
       return;
     }
     boolean granted = result.getResultCode() == Activity.RESULT_OK && result.getData() != null;
     recording.consent(granted);
     if (!granted) {
-      askWithoutRecording(call, scenario, goal, recording, "녹화를 시작하지 않았어요.");
+      askWithoutRecording(call, task, recording, "녹화를 시작하지 않았어요.");
       return;
     }
     ScreenRecordService.begin(
         getContext(),
         result.getResultCode(),
         result.getData(),
-        () -> startRun(call, scenario, goal, ChiefOfStaff.INSTRUCTION, null, recording),
+        () -> startRun(call, task, recording),
         why -> {
           recording.end(DemoRecording.End.FAILURE);
-          askWithoutRecording(call, scenario, goal, null, why);
+          askWithoutRecording(call, task, null, why);
         });
   }
 
   /** 동의 거절·녹화 시작 실패 때 녹화 없이 진행할지 한 번만 묻는다. */
   private void askWithoutRecording(
-      PluginCall call, PhoneScenario scenario, String goal, DemoRecording recording, String why) {
+      PluginCall call, PhoneTask task, DemoRecording recording, String why) {
     new AlertDialog.Builder(getActivity())
         .setTitle("화면 녹화")
         .setMessage(why + "\n녹화 없이 진행할까요?")
@@ -280,28 +270,17 @@ public class PhoneDemoPlugin extends Plugin {
             "녹화 없이 진행",
             (d, w) -> {
               if (recording != null) recording.proceedWithout();
-              startRun(call, scenario, goal, ChiefOfStaff.INSTRUCTION, null);
+              startRun(call, task, null);
             })
         .show();
   }
 
-  /** 시연이 시작되지 못한 경로에서도 녹화를 멈춘다. */
+  /** 시작되지 못한 경로에서도 녹화를 멈춘다. */
   private static void stopRecording(DemoRecording recording) {
     if (recording != null && recording.end(DemoRecording.End.FAILURE)) ScreenRecordService.end(0);
   }
 
-  private void startRun(
-      PluginCall call, PhoneScenario scenario, String goal, String detail, RobotCommand robot) {
-    startRun(call, scenario, goal, detail, robot, null);
-  }
-
-  private void startRun(
-      PluginCall call,
-      PhoneScenario scenario,
-      String goal,
-      String detail,
-      RobotCommand robot,
-      DemoRecording recording) {
+  private void startRun(PluginCall call, PhoneTask task, DemoRecording recording) {
     worker.execute(
         () -> {
           try {
@@ -309,7 +288,7 @@ public class PhoneDemoPlugin extends Plugin {
                 api.send(
                         new JSONObject()
                             .put("op", "start")
-                            .put("goal", goal + "\n사용자가 확인한 시연 대상과 내용: " + detail))
+                            .put("goal", "원장이 코디에게 맡긴 휴대폰 작업\n" + task.describe()))
                     .getString("run");
             getActivity()
                 .runOnUiThread(
@@ -320,7 +299,7 @@ public class PhoneDemoPlugin extends Plugin {
                         call.reject("화면을 다시 열어 주세요.");
                         return;
                       }
-                      PhoneDemoService.connected.start(api, scenario, run, robot, recording);
+                      PhoneDemoService.connected.start(api, task, run, recording);
                       call.resolve(new JSObject().put("started", true));
                     });
           } catch (Exception error) {

@@ -41,7 +41,9 @@ class CodiAgentTransportTest {
       assertThat(request.path("model").asText()).isEqualTo("claude-haiku-5-5");
       assertThat(request.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.path("max_tokens").asInt()).isEqualTo(CodiLimits.OUTPUT_TOKENS);
-      assertThat(request.path("tools").size()).isEqualTo(13);
+      assertThat(request.path("tools").size()).isEqualTo(14);
+      // phone_action 은 기기 상태와 상관없이 항상 같은 자리에 있어 도구 캐시가 깨지지 않는다.
+      assertThat(request.at("/tools/11/name").asText()).isEqualTo("phone_action");
       var batch = request.path("tools").get(10);
       assertThat(batch.path("name").asText()).isEqualTo("f2r_attendance_mark_batch");
       assertThat(batch.at("/input_schema/properties/entries/maxItems").asInt()).isEqualTo(30);
@@ -62,7 +64,7 @@ class CodiAgentTransportTest {
       assertThat(request.at("/tools/7/input_schema/required/0").asText()).isEqualTo("studentId");
       assertThat(request.at("/system/0/text").asText()).contains("오늘 누가 결석했어?", "민수 이번 주 출결 보여줘",
           "출결 취소는 어떻게 해?", "결석 학생 학부모에게 뭐라고 안내하면 좋을까?", "LAST_CHECK_IN", "마크다운");
-      assertThat(request.at("/tools/12/cache_control/type").asText()).isEqualTo("ephemeral");
+      assertThat(request.at("/tools/13/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/3/content/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(request.at("/messages/4/content/0").has("cache_control")).isFalse();
       assertThat(request.at("/messages/1/content/0/type").asText()).isEqualTo("tool_use");
