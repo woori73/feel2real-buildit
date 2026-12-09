@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { speakableText, callCardLines, createTalkLoop } = require('../../main/resources/static/js/codi_voice_talk.js');
+const { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason } = require('../../main/resources/static/js/codi_voice_talk.js');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -105,4 +105,68 @@ test('given 승인 카드나 직전 질문 when 그거 해 then 짧은 답을 �
   });
   loop.start(); await tick();
   assert.deepEqual(sent, ['그거 해']);
+});
+
+test('given 「소리로 듣기」 재생 중 when 전화 버튼 then 소리를 먼저 멈추고 기다린 뒤 듣기 시작', async () => {
+  // given: 재생 중인 소리
+  const order = [];
+  let playing = true;
+  const gate = createAudioGate({
+    stopPlayback: () => { order.push('stop'); const was = playing; playing = false; return was; },
+    settle: async ms => { order.push('settle ' + ms); }
+  });
+  const loop = createTalkLoop({
+    prepare: () => gate.beginCall(),
+    listen: async () => { order.push('listen'); return ''; },
+    send: async () => '', speak: async () => {}, state: () => {}, message: () => {}, maxMisses: 1
+  });
+  // when
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  // then: 멈춤 → 포커스가 풀릴 틈 → 듣기 순서, 재생은 꺼져 있다.
+  assert.deepEqual(order.slice(0, 3), ['stop', 'settle 400', 'listen']);
+  assert.equal(playing, false);
+});
+
+test('given 재생 중인 소리 없음 when 전화 버튼 then 기다리지 않고 바로 듣는다', async () => {
+  const order = [];
+  const gate = createAudioGate({ stopPlayback: () => false, settle: async () => { order.push('settle'); } });
+  const loop = createTalkLoop({
+    prepare: () => gate.beginCall(), listen: async () => { order.push('listen'); return ''; },
+    send: async () => '', speak: async () => {}, state: () => {}, message: () => {}, maxMisses: 1
+  });
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(order[0], 'listen');
+});
+
+test('given 전화 중 when 「소리로 듣기」 then 잠겨 있고, 전화가 끝나면 다시 쓸 수 있다', async () => {
+  // given
+  const gate = createAudioGate({ stopPlayback: () => false });
+  assert.equal(gate.canListenAloud(), true);
+  // when: 전화 시작
+  await gate.beginCall();
+  // then
+  assert.equal(gate.canListenAloud(), false);
+  // when: 전화 끝
+  gate.endCall();
+  // then
+  assert.equal(gate.canListenAloud(), true);
+});
+
+test('given 전화 시작 전 멈춤 when 소리 정리 중 then 듣기를 시작하지 않는다', async () => {
+  let release, listened = 0;
+  const loop = createTalkLoop({
+    prepare: () => new Promise(resolve => { release = resolve; }),
+    listen: async () => { listened++; return ''; },
+    send: async () => '', speak: async () => {}, state: () => {}, message: () => {}
+  });
+  loop.start(); await tick();
+  loop.stop(); release(); await tick();
+  assert.equal(listened, 0);
+});
+
+test('given 전화를 시작할 수 없는 상태 when 전화 버튼 then 조용히 무시하지 않고 이유를 알려 준다', () => {
+  assert.match(talkBlockedReason({ signedIn: false, dictating: false, draft: '' }), /로그인/);
+  assert.match(talkBlockedReason({ signedIn: true, dictating: true, draft: '' }), /받아쓰기/);
+  assert.match(talkBlockedReason({ signedIn: true, dictating: false, draft: '초안 남음' }), /입력창/);
+  assert.equal(talkBlockedReason({ signedIn: true, dictating: false, draft: '  ' }), '');
 });

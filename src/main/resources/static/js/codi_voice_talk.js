@@ -29,10 +29,14 @@
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
-  function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2 }) {
+  function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2,
+    prepare = async () => {} }) {
     let running = false, generation = 0;
     async function run(turn) {
       let misses = 0, notice = '';
+      // 전화 시작 전에 재생 중인 소리를 멈추고 스피커·마이크가 풀릴 때까지 기다린다.
+      try { await prepare(); } catch (error) { /* 소리 정리가 실패해도 듣기는 시도한다 */ }
+      if (!running || turn !== generation) return;
       while (running && turn === generation) {
         state('listening');
         let heard = '';
@@ -71,7 +75,33 @@
     };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop };
+  /**
+   * 전화(음성 대화)와 「소리로 듣기」가 스피커·마이크를 동시에 쓰지 않게 하는 문지기.
+   * 전화가 시작되면 재생 중인 소리를 멈추고(오디오 포커스를 놓게) 잠깐 기다린 뒤 듣기를 시작하고,
+   * 전화 중에는 「소리로 듣기」를 잠근다.
+   */
+  function createAudioGate({ stopPlayback, settle = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 400 }) {
+    let calling = false;
+    return {
+      async beginCall() {
+        calling = true;
+        if (stopPlayback()) await settle(settleMs);
+      },
+      endCall() { calling = false; },
+      canListenAloud: () => !calling,
+      isCalling: () => calling
+    };
+  }
+
+  /** 전화 버튼을 눌렀는데 시작할 수 없을 때 이유를 알려 준다(조용히 무시하지 않는다). */
+  function talkBlockedReason({ signedIn, dictating, draft }) {
+    if (!signedIn) return '로그인을 확인한 뒤 전화 버튼을 눌러 주세요.';
+    if (dictating) return '받아쓰기를 끝낸 뒤 전화 버튼을 눌러 주세요.';
+    if (String(draft || '').trim()) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
+    return '';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -101,8 +131,10 @@
     return new Promise(resolve => {
       if (!('speechSynthesis' in window)) return resolve();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ko-KR'; utterance.onend = resolve; utterance.onerror = resolve;
-      stopAudio = () => { window.speechSynthesis.cancel(); resolve(); };
+      const done = () => { if (stopAudio === stop) stopAudio = null; resolve(); };
+      const stop = () => { window.speechSynthesis.cancel(); done(); };
+      utterance.lang = 'ko-KR'; utterance.onend = done; utterance.onerror = done;
+      stopAudio = stop;
       window.speechSynthesis.speak(utterance);
     });
   }
@@ -119,12 +151,38 @@
     }
     const url = URL.createObjectURL(await response.blob());
     return new Promise(resolve => {
-      audio = new Audio(url);
-      const done = () => { URL.revokeObjectURL(url); audio = null; stopAudio = null; resolve(); };
-      stopAudio = () => { if (audio) audio.pause(); done(); };
+      const player = new Audio(url);
+      audio = player;
+      let finished = false;
+      const done = () => {
+        if (finished) return; finished = true;
+        URL.revokeObjectURL(url);
+        if (audio === player) audio = null;
+        if (stopAudio === stop) stopAudio = null;
+        resolve();
+      };
+      // 멈출 때 소스를 비워 WebView가 미디어 세션(오디오 포커스)을 놓게 한다.
+      const stop = () => { player.pause(); player.removeAttribute('src'); try { player.load(); } catch (error) { /* 무시 */ } done(); };
+      stopAudio = stop;
       audio.onended = done; audio.onerror = done;
       audio.play().catch(done);
     });
+  }
+
+  /** 재생 중인 소리를 모두 멈춘다. 멈춘 것이 있었으면 true. */
+  function stopPlayback() {
+    const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+    const playing = Boolean(stopAudio) || Boolean(synth && (synth.speaking || synth.pending));
+    if (stopAudio) stopAudio();
+    if (synth) synth.cancel();
+    return playing;
+  }
+  const gate = createAudioGate({ stopPlayback });
+  function lockListenButtons(locked) {
+    for (const button of log.querySelectorAll('button.codi-listen')) {
+      button.disabled = locked;
+      button.title = locked ? '전화 중에는 쓸 수 없어요' : '';
+    }
   }
 
   // ---------- 「소리로 듣기」 버튼 ----------
@@ -135,7 +193,9 @@
     const row = document.createElement('div'); row.className = 'codi-listen-row';
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'codi-listen'; button.textContent = '🔊 소리로 듣기';
+    if (gate.isCalling()) { button.disabled = true; button.title = '전화 중에는 쓸 수 없어요'; }
     button.addEventListener('click', async () => {
+      if (!gate.canListenAloud()) return;
       const text = node.querySelector(':scope > p')?.textContent || '';
       button.textContent = '🔊 읽는 중…';
       try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
@@ -202,6 +262,7 @@
   const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
+    prepare: () => gate.beginCall(),
     expectsReply: () => {
       const answers = log.querySelectorAll('article.codi-answer[data-complete]');
       if (answers[answers.length - 1]?.hasAttribute('data-asks-question')) return true;
@@ -221,6 +282,8 @@
       talk.setAttribute('aria-pressed', String(on));
       talk.setAttribute('aria-label', on ? '음성 대화 끝내기' : '코디와 음성 대화 시작');
       app.classList.toggle('talk-active', on);
+      if (!on) gate.endCall();
+      lockListenButtons(on);
       if (voiceStatus) voiceStatus.textContent = on ? '🎙 음성 대화 · ' + labels[value] + ' (전화 버튼을 다시 누르면 끝)' : '';
       window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: value === 'listening' ? 'input' : value === 'thinking' ? 'read' : 'idle' }));
     },
@@ -229,7 +292,10 @@
   function endTalk() { loop.stop(); stopListening(); if (stopAudio) stopAudio(); }
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
-    if (!principal || app.classList.contains('voice-active') || input.value.trim()) return;
+    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
+    if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
+    // 「소리로 듣기」가 재생 중이면 바로 잠그고(prepare 에서 멈춤) 전화를 시작한다.
+    lockListenButtons(true);
     loop.start();
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
