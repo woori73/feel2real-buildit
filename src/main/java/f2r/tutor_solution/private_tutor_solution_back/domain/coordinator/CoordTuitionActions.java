@@ -197,6 +197,41 @@ public class CoordTuitionActions implements CoordActions {
     return out;
   }
 
+  /** Read only posted account totals. Individual counterparties are never included in a shareable result. */
+  List<Map<String,Object>> monthlyReview(long bid, LocalDate end) {
+    var rows = new ArrayList<Map<String,Object>>();
+    YearMonth last = YearMonth.from(end);
+    Long previous = null;
+    for (YearMonth m = last.minusMonths(3); !m.isAfter(last); m = m.plusMonths(1)) {
+      var statement = financial.incomeStatement(bid, m.atDay(1), m.equals(last) ? end : m.atEndOfMonth());
+      long payroll = 0, fixed = 0;
+      for (var line : statement.expenseLines()) {
+        if ("EXPENSE_SALARY".equals(line.accountCode())) payroll += line.amount();
+        if (Set.of("EXPENSE_RENT","EXPENSE_ADMIN").contains(line.accountCode())) fixed += line.amount();
+      }
+      if (previous != null) {
+        Map<String,Object> point = new LinkedHashMap<>();
+        point.put("month",m.toString());
+        point.put("through",m.equals(last) ? end : m.atEndOfMonth());
+        point.put("income",statement.revenue());
+        point.put("expense",statement.expense());
+        point.put("fixedCosts",fixed);
+        point.put("fixedShareOfExpensePct",percent(fixed,statement.expense()));
+        point.put("payroll",payroll);
+        point.put("payrollShareOfIncomePct",percent(payroll,statement.revenue()));
+        point.put("payrollChange",payroll - previous);
+        rows.add(point);
+      }
+      previous = payroll;
+    }
+    return rows;
+  }
+
+  private static java.math.BigDecimal percent(long part, long total) {
+    return total <= 0 ? null : java.math.BigDecimal.valueOf(part).movePointRight(2)
+        .divide(java.math.BigDecimal.valueOf(total),1,java.math.RoundingMode.HALF_UP);
+  }
+
   /* ---------------- 초안 ---------------- */
 
   @Override

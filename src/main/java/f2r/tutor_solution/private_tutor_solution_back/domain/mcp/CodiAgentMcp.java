@@ -239,7 +239,7 @@ public class CodiAgentMcp {
     var annotations = def.get("annotations");
     boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
     boolean draft =
-        Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change").contains(name);
+        Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change", "f2r_ledger_answer", "f2r_ledger_rule_change").contains(name);
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
       if ("lg_control".equals(name)) {

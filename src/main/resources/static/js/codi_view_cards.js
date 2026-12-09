@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','SUPPORT_LIST','LECTURE_STATUS']);
+  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','LEDGER_REVIEW','SUPPORT_LIST','LECTURE_STATUS']);
   function element(tag, value) {
     const node = document.createElement(tag);
     if (value != null) node.textContent = String(value);
@@ -82,7 +82,7 @@
     card.append(element('h3',view.title));
     function unit(r) {
       if(view.type==='TUITION_VIEW') return r.label==='미납 인원' ? '명' : '원';
-      return view.type==='LEDGER_VIEW' ? '원' : '';
+      return ['LEDGER_VIEW','LEDGER_REVIEW'].includes(view.type) ? '원' : '';
     }
     let bars=view.rows.filter(r=>Number.isSafeInteger(r.value));
     if(view.type==='TUITION_VIEW') bars=bars.filter(r=>unit(r)==='원');
