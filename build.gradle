@@ -66,6 +66,8 @@ dependencies {
 	implementation 'org.commonmark:commonmark:0.24.0'
 	implementation 'org.commonmark:commonmark-ext-gfm-tables:0.24.0'
 	implementation 'com.anthropic:anthropic-java:2.45.0'
+	// Claude Platform on AWS 통로(ANTHROPIC_BACKEND=aws). anthropic-java와 같은 버전 유지.
+	implementation 'com.anthropic:anthropic-java-aws:2.45.0'
 	// 재원생 앱 접속 코드 QR(SVG로 그림, 외부 서비스 호출 없음)
 	implementation 'com.google.zxing:core:3.5.3'
 

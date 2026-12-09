@@ -1,7 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.conversation.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.models.messages.*;
 import tools.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.domain.conversation.dto.ConversationMetadata;
@@ -73,7 +73,7 @@ public class ClaudeChatService {
       FileStorage fileStorage) {
     this.anthropicEnabled = anthropicEnabled;
     // 데모(anthropic.enabled=false)에서는 클라이언트를 만들지 않는다 → ANTHROPIC_API_KEY 없이도 부팅.
-    this.client = anthropicEnabled ? AnthropicOkHttpClient.fromEnv() : null;
+    this.client = anthropicEnabled ? ClaudeClients.fromEnv() : null;
     this.conversationSourceRepository = conversationSourceRepository;
     this.sourceRepository = sourceRepository;
     this.conversationMessageRepository = conversationMessageRepository;
