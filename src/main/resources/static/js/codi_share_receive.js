@@ -1,0 +1,120 @@
+(() => {
+  const plugin = window.Capacitor?.Plugins?.CodiShare;
+  if (!plugin || !window.Capacitor.isPluginAvailable?.('CodiShare')) return;
+  const el = suffix => document.getElementById('codiReceive' + suffix);
+  const dialog = el(''), field = el('Text'), image = el('Image'), note = el('Note');
+  const add = el('Add'), dismiss = el('Dismiss'), source = el('Source');
+  const sessionUrl = '/api/dashboard/codi-agent/session';
+  let owner, current, objectUrl, blob, room, delegation, generation = 0, saving = false;
+  const local = () => window.codiLocalAttachments;
+  function reset() {
+    if (dialog.open) dialog.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    image.removeAttribute('src');
+    objectUrl = blob = current = delegation = room = null;
+    field.value = '';
+  }
+  function privacy() {
+    const contact = window.codiChatPrivacy?.hasMobileNumber(field.value)
+      || /\d{6}[- ]?[1-8]\d{6}|[\w.+-]+@[\w.-]+\.[a-z]+/i.test(field.value);
+    const person = /학생|학부모|어머님|아버님|보호자|원생/.test(field.value);
+    note.textContent = blob || person || contact
+      ? '학생·학부모 이름이나 연락처가 보이면 먼저 가려 주세요.'
+      : '대화에 저장하기 전에 내용과 개인정보를 확인해 주세요.';
+    const tooLong = source.value !== '공유 자료' && field.value.length > 4000;
+    if (tooLong) note.textContent = '비서 답을 비교할 부분을 4000자 이내로 골라 주세요.';
+    add.disabled = !!contact || tooLong || (!blob && !field.value.trim());
+  }
+  async function show() {
+    if (!owner || saving) return;
+    const epoch = generation;
+    try {
+      const item = await plugin.peek();
+      if (epoch !== generation || !item.id || current?.id === item.id) return;
+      reset();
+      current = item;
+      const response = await fetch(sessionUrl, {cache:'no-store'});
+      if (!response.ok) throw Error();
+      const session = await response.json();
+      const lastRoom = session.conversations.at(-1)?.conversationId || null;
+      const link = lastRoom ? await local().read(owner,'delegation/' + lastRoom) : null;
+      if (epoch !== generation || current !== item) return;
+      room = lastRoom; delegation = link;
+      if (item.image) {
+        const bytes = Uint8Array.from(atob(item.image), c => c.charCodeAt(0));
+        blob = new Blob([bytes], {type:item.mime});
+        objectUrl = URL.createObjectURL(blob);
+        image.src = objectUrl;
+        delete item.image;
+      }
+      field.hidden = !!blob || !!item.error;
+      image.hidden = !blob;
+      field.value = item.text || '';
+      source.value = '공유 자료';
+      el('SourceLabel').hidden = !link || !!blob || !!item.error;
+      el('Title').textContent = blob ? '공유받은 사진' : '공유받은 글';
+      privacy();
+      if (item.error) { add.disabled = true; note.textContent = item.error; }
+      dialog.showModal();
+    } catch (_) {
+      if (epoch === generation && !dialog.open) {
+        reset();
+        document.getElementById('codiWorkStatus').textContent = '공유 자료를 열지 못했어요. 다시 열어 주세요.';
+      }
+    }
+  }
+  field.oninput = source.onchange = privacy;
+  async function cancel() {
+    if (saving || !current) return;
+    const id = current.id;
+    ++generation; reset();
+    await plugin.dismiss({id});
+    void show();
+  }
+  dialog.oncancel = event => { event.preventDefault(); void cancel(); };
+  dismiss.onclick = cancel;
+  add.onclick = async () => {
+    if (saving || !current || add.disabled) return;
+    saving = true; add.disabled = dismiss.disabled = true; field.readOnly = source.disabled = true;
+    const epoch = generation, account = owner, id = current.id;
+    try {
+      const kind = source.value;
+      const peer = kind === '비서 A' ? '비서 B' : '비서 A';
+      const material = {source:kind, peerRequestId:kind !== '공유 자료' ? delegation?.[peer] || null : null};
+      const request = {requestId:id, conversationId:room, message:blob ? '공유받은 사진' : '공유받은 글\n' + field.value.trim(),
+        sharedMaterial:material};
+      let upload, thumb;
+      if (blob) {
+        request.attachmentSources = [null];
+        upload = await window.codiPhotoRequest(request, blob);
+        thumb = await window.codiAttachments.thumbnail(blob);
+        if (!thumb) throw Error();
+      }
+      if (epoch !== generation || owner !== account) return;
+      const response = await fetch('/api/dashboard/codi-agent/conversation', {method:'POST',
+        ...(upload || {headers:{'Content-Type':'application/json'},body:JSON.stringify(request)})});
+      if (!response.ok) throw Error();
+      if (epoch !== generation || owner !== account) return;
+      if (thumb) await local().sent(account,id,[thumb]);
+      if (kind !== '공유 자료') await local().delegation(account,room,delegation.cardId,kind,id);
+      await plugin.dismiss({id});
+      if (epoch !== generation || owner !== account) return;
+      reset();
+      window.dispatchEvent(new CustomEvent('codi-session',{detail:{principal:account}}));
+    } catch (_) {
+      if (epoch === generation) note.textContent = '추가하지 못했어요. 내용을 확인하고 다시 눌러 주세요.';
+    } finally {
+      saving = false; dismiss.disabled = field.readOnly = source.disabled = false;
+      add.disabled = false;
+      void show();
+    }
+  };
+  window.addEventListener('codi-session', event => {
+    const next = event.detail?.principal || null;
+    if (owner && owner !== next) { void plugin.forget(); ++generation; reset(); }
+    owner = next;
+    void show();
+  });
+  plugin.addListener('incoming',show);
+  window.addEventListener('pageshow',show);
+})();

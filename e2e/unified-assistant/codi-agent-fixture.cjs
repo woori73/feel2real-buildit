@@ -71,7 +71,10 @@ async function open(page, options = {}) {
       let answer = { conversationId:token, message:'승인 전 · 아직 기록하지 않았습니다.', cards:[] };
       if (data.message) {
         if (options.notice || data.message.includes('안내문')) kind = 'NOTICE';
-        if (kind === 'TUITION' && data.message.includes('손익')) {
+        if (options.phoneCard && !data.sharedMaterial) {
+          answer.message = '공유할 내용을 확인해 주세요.';
+          answer.cards = [options.phoneCard];
+        } else if (kind === 'TUITION' && data.message.includes('손익')) {
           answer.message = '요청하신 장부를 조회했습니다.';
           answer.cards = [{ id:'ledger-read', type:'LEDGER', summary:'수강료 수납 50% · 미완납 1건\n순손익 90,000원', status:'read' }];
         } else if (kind === 'NOTICE' || options.single) answer.cards = [card('review_required')];

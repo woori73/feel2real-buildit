@@ -26,10 +26,15 @@ import tools.jackson.databind.json.JsonMapper;
 /** Bounded, work-only tool loop. Human capabilities live on the server, never in model-provided arguments. */
 @Service
 public class CodiWorkAgent {
+  @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
+
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady, null);
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, false);
     }
@@ -203,7 +208,7 @@ public class CodiWorkAgent {
   }
 
   private static Request attachmentRequest(Request request, CodiGradingPhotos photos) {
-    if (photos != null && request != null && request.action() == null && request.message() == null)
+    if (photos != null && request != null && request.sharedMaterial() == null && request.action() == null && request.message() == null)
       return new Request(request.requestId(), request.conversationId(), "", null, request.replyToCardId(), request.voiceInput(), request.attachmentSources());
     return request;
   }
@@ -242,8 +247,10 @@ public class CodiWorkAgent {
           boolean oldPrompt = cards.isEmpty() && answer.cards().stream().anyMatch(card ->
               "review_required".equals(card.status()) || "choice_required".equals(card.status()));
           var reply = oldPrompt ? null : answer.message();
-          var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
-          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), cached.request().attachmentSources()));
+          var question = cached.photoDigest() == null || cached.request().sharedMaterial() != null ? cached.request().message() : "사진 채점 요청";
+          var sources = cached.request().sharedMaterial() != null && CodiSharedMaterial.IMAGE.equals(question)
+              ? Collections.<UUID>singletonList(null) : cached.request().attachmentSources();
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), sources));
         }
         if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
       }
@@ -254,6 +261,7 @@ public class CodiWorkAgent {
   private Answer sendWithScope(AuthenticatedPrincipal principal, Long academy, Request request, CodiGradingPhotos photos) {
     if (request == null || request.requestId() == null) throw bad("새 요청 ID를 확인해 주세요.");
     if ((request.action() == null) == (request.message() == null)) throw bad("메시지 또는 버튼 행동 하나만 보내 주세요.");
+    if (request.sharedMaterial() != null) request.sharedMaterial().validate(request, photos != null);
     CodiChatPrivacy.rejectMobileNumber(request.message());
     if (request.message() != null && ((photos == null && request.message().isBlank())
         || AssistantIntentAnalyzer.containsContact(request.message())
@@ -284,6 +292,22 @@ public class CodiWorkAgent {
         var oldest = context.responses.keySet().iterator().next();
         context.archived.add(oldest);
         context.responses.remove(oldest);
+      }
+      if (request.sharedMaterial() != null) {
+        var share = request.sharedMaterial();
+        var peer = context.responses.get(share.peerRequestId());
+        String peerText = peer != null && share.peerLabel().equals(peer.answer().model()) ? peer.request().message() : null;
+        String report;
+        if (photos == null) {
+          report = share.review(request.message(), peerText, sharedReview);
+        } else {
+          if (!budget.tryAcquireCodi(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
+          report = reads.maskAttachmentText(principal, vision.describe(photos, CodiSharedMaterial.DESCRIBE_IMAGE).text());
+        }
+        var answer = new Answer(token, report, List.of(), null, share.modelLabel());
+        var entry = CodiSharedMaterial.history(request.message(), report, share.modelLabel());
+        return rememberGroup(context, request, answer, List.of(CodiAgentModel.Turn.text("user", entry.question()),
+            CodiAgentModel.Turn.text("assistant", entry.answer())), photoDigest);
       }
       if (photos == null && request.action() == null && (context.awaitingAttachmentTask
           || context.attachmentReviewed && GRADING_COMMAND.matcher(request.message().strip()).matches())) {

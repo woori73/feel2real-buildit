@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f3eee6">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/css/codi_share.css?v=share-3">
+  <script defer src="/js/codi_share_receive.js?v=share-3"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1">
@@ -21,10 +23,10 @@
   <script defer src="/js/codi_view_cards.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
   <script defer src="/js/codi_catalog.js?v=2"></script>
-  <script defer src="/js/codi_local_attachments.js?v=1"></script>
+  <script defer src="/js/codi_local_attachments.js?v=share-2"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -177,5 +179,17 @@
       <span>새싹 코디</span>
     </div>
   </main>
+  <dialog id="codiReceive" aria-labelledby="codiReceiveTitle">
+    <h2 id="codiReceiveTitle">공유받은 자료</h2>
+    <textarea id="codiReceiveText" aria-label="공유받은 글" maxlength="9993"></textarea>
+    <img id="codiReceiveImage" alt="공유받은 사진" hidden>
+    <label id="codiReceiveSourceLabel" hidden>직전 위임과 연결
+      <select id="codiReceiveSource">
+        <option value="공유 자료">일반 자료</option><option>비서 A</option><option>비서 B</option>
+      </select>
+    </label>
+    <p id="codiReceiveNote" role="status"></p>
+    <footer><button type="button" id="codiReceiveDismiss">취소</button><button type="button" id="codiReceiveAdd">대화에 추가</button></footer>
+  </dialog>
 </body>
 </html>

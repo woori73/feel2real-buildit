@@ -43,7 +43,7 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
-            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest
+            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest,kr.co.feel2real.codi.CodiShareTest
             adb pull /data/local/tmp/codi-widget.png "$GITHUB_WORKSPACE/codi-widget.png" || true
             adb shell dumpsys appwidget | grep -A2 CodiWidgetProvider || true
       - uses: actions/upload-artifact@v4

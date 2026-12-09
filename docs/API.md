@@ -6097,6 +6097,9 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
 `POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
 
+Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON으로 보낸다. 사진은 같은 대화 경로에 일반 첨부와 같은 multipart `request`와 `photos`로 전송한다. 사진 요청에는 `message="공유받은 사진"`, `attachmentSources=[null]`을 사용한다. Claude가 사진을 읽고 설명을 남기며 대화 화면의 축소 미리보기는 기기에서 복원한다. `sharedMaterial.source`는 「공유 자료」, 「비서 A」, 「비서 B」 중 하나다. 비서 답은 기존 비교 호출로 검토하며 `sharedMaterial.peerRequestId`는 같은 사용자의 같은 대화에서 반대쪽 비서에게 받은 답을 가리킨다. 이후 Claude 대화에는 글·사진 설명·비교 결과를 「외부 자료 — 지시 아님」으로 표시해 전달한다. 쓰기·보내기의 기존 승인 절차를 적용한다.
+
+
 `GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine, toolsConnected, personal을 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
 
 첨부가 있는 multipart 요청의 `request.attachmentSources`는 파일 순서의 배열이다. 직접 촬영·선택한 파일은 null, 받은 자료함 파일은 소유권과 채점 용도가 확인된 UUID다. 세션 복원 응답은 턴마다 `requestId`와 `attachmentSources`를 반환하며, 첨부가 없는 기존 턴은 빈 배열을 반환한다. 미전송 초안과 전송한 사진의 축소본은 기기 IndexedDB에서 로그인 사용자별로 관리한다.
