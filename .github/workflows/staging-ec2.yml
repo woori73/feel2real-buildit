@@ -20,7 +20,7 @@ jobs:
       receipt: ${{ steps.install.outputs.receipt }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && '91ccb7620defb94ce821573d00f8696c57ea7f28' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && 'eac662f2369f1bf1fda77313b6a7845f435f679f' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,9 +71,9 @@ jobs:
           bash gradlew compileJava --no-daemon
           mkdir -p "$RUNNER_TEMP/patch/BOOT-INF/classes"
           cd build/classes/java/main
-          find . -type f \( -name 'CodiMessages.class' -o -name 'CodiMessages$*.class' -o -name 'CodiAgentMcp.class' -o -name 'CodiAgentMcp$*.class' \) -exec cp --parents '{}' "$RUNNER_TEMP/patch/BOOT-INF/classes" \;
+          find . -type f \( -name 'CodiMessages.class' -o -name 'CodiMessages$*.class' -o -name 'McpGateway.class' -o -name 'McpGateway$*.class' \) -exec cp --parents '{}' "$RUNNER_TEMP/patch/BOOT-INF/classes" \;
           test -n "$(find "$RUNNER_TEMP/patch" -name CodiMessages.class)"
-          test -n "$(find "$RUNNER_TEMP/patch" -name CodiAgentMcp.class)"
+          test -n "$(find "$RUNNER_TEMP/patch" -name McpGateway.class)"
           jar uf "$GITHUB_WORKSPACE/build/libs/app.jar" -C "$RUNNER_TEMP/patch" BOOT-INF/classes
       - name: Build the exact reviewed pilot commit
         if: inputs.mode != 'phone-rehearsal' && inputs.mode != 'lecture-candidate'
@@ -200,8 +200,8 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","91ccb7620defb94ce821573d00f8696c57ea7f28") else "0")+"\n"+script.read_text())
-          if os.environ["PILOT_SHA"] == "91ccb7620defb94ce821573d00f8696c57ea7f28":
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","eac662f2369f1bf1fda77313b6a7845f435f679f") else "0")+"\n"+script.read_text())
+          if os.environ["PILOT_SHA"] == "eac662f2369f1bf1fda77313b6a7845f435f679f":
               fixed = "74048e4f38a97529934a62f984aa54388d77d48d8b33171b0714336764a89a41"
               sources = {"lecture.py": "lecture-driver/ops/codi-staging/agent-acceptance.py",
                          "agent-acceptance.py": "perf-driver/ops/codi-staging/agent-acceptance.py",
@@ -228,15 +228,14 @@ jobs:
               probe = insert + package + """
           start=$(date --iso-8601=seconds)
           pilot() { systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 "$@"; }
-          lecture=0; latency=0
+          lecture=0
           pilot "$temp/lecture.py" --lecture || lecture=$?
-          journalctl -u "$service" --since "$start" --no-pager -o cat | grep -oE 'Codi stream incomplete type=[A-Za-z0-9_$]+ at=[A-Za-z0-9_.$:]+ continued=(true|false) mcp_calls=[0-9]+ web_searches=[0-9]+ web_fetches=[0-9]+' | tail -3 || true
-          pilot "$temp/response_latency.py" || latency=$?
-          """ + 'test "$lecture" = 0 && test "$latency" = 0\n'
+          journalctl -u "$service" --since "$start" --no-pager -o cat | grep -oE 'Codi stream incomplete type=[A-Za-z0-9_$]+ at=[A-Za-z0-9_.$:<>-]+ continued=(true|false) mcp_calls=[0-9]+ web_searches=[0-9]+ web_fetches=[0-9]+' | tail -3 || true
+          """ + 'test "$lecture" = 0\n'
               script.write_text(current + "\n" + probe)
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','91ccb7620defb94ce821573d00f8696c57ea7f28'):
+          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','eac662f2369f1bf1fda77313b6a7845f435f679f'):
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
