@@ -83,7 +83,7 @@ test('given 업무 음성 인식 중 when 화면 이탈 then 늦은 결과 양�
   // then
   await expect(page.locator('#codiCommand')).toHaveCount(0); await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   expect(state.calls).toHaveLength(0); expect(state.general).toHaveLength(0);
-  expect(await page.evaluate(() => window.voiceMock.stops)).toBe(1);
+  expect(await page.evaluate(() => window.voiceMock.stops)).toBe(2);
 });
 test('given 음성 인식 중 when 세션 해제 then 전사 폐기·마이크 비활성', async ({ page }) => {
   // given

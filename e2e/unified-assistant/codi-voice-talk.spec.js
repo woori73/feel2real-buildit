@@ -43,3 +43,88 @@ test('given 코디 답 when 소리로 듣기 then 답 글은 그대로·선택�
   expect(await answer.textContent()).toBe(before);
   expect(before).not.toContain('소리로 듣기');
 });
+
+async function openAndroidVoice(page) {
+  await page.addInitScript(() => {
+    const listeners = { partialResults: new Set(), listeningState: new Set() };
+    let result, failure;
+    const probe = window.speechProbe = {
+      starts: 0, stops: 0, peakListeners: 0,
+      count: () => listeners.partialResults.size + listeners.listeningState.size,
+      partial: text => listeners.partialResults.forEach(callback => callback({ matches: [text] })),
+      fail: () => failure(new Error('Network error')),
+      final: text => result({ matches: [text] })
+    };
+    window.Capacitor = { getPlatform: () => 'android', Plugins: { SpeechRecognition: {
+      available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }),
+      checkPermissions: async () => ({ speechRecognition: 'granted' }),
+      async addListener(name, callback) {
+        const group = listeners[name];
+        group.add(callback);
+        probe.peakListeners = Math.max(probe.peakListeners, group.size);
+        return { remove: async () => { group.delete(callback); } };
+      },
+      start(options) {
+        if (!options.partialResults || !options.waitForFinal) throw Error('expected partial and final callbacks');
+        probe.starts++;
+        return new Promise((resolve, reject) => { result = resolve; failure = reject; });
+      },
+      async stop() { probe.stops++; failure?.(new Error('CANCELLED')); }
+    } } };
+  });
+  return open(page);
+}
+
+test('given 첫 전화 인식 when 중간 결과 뒤 실패 then 상태 줄에 글·오류 안내가 보이고 마이크 받아쓰기 가능', async ({ page }) => {
+  const session = await openAndroidVoice(page);
+  const status = page.locator('#codiWorkVoiceStatus');
+  await page.clock.install();
+  await page.locator('#codiTalk').click();
+  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  await page.evaluate(() => window.speechProbe.partial('내일 수업'));
+  await expect(status).toHaveText('내일 수업');
+  await page.clock.runFor(3100);
+  await expect(status).toBeVisible();
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await page.evaluate(() => window.speechProbe.fail());
+  await expect(status).toContainText('키보드의 마이크');
+  await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
+
+  await page.locator('#codiWorkMic').click();
+  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(2);
+  await page.evaluate(() => window.speechProbe.final('다음 수업을 준비해 줘'));
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('다음 수업을 준비해 줘');
+  expect(session.calls).toHaveLength(0);
+});
+
+test('given 전화 인식 when 버튼·화면 숨김·페이지 이탈로 세 번 끝내면 then 이벤트별 리스너 최대 하나·종료 후 모두 제거', async ({ page }) => {
+  await openAndroidVoice(page);
+  const talk = page.locator('#codiTalk');
+  for (const [index, reason] of ['button', 'hidden', 'pagehide'].entries()) {
+    await talk.click();
+    await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(index + 1);
+    if (reason === 'button') await talk.click();
+    else if (reason === 'hidden') await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    else await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await expect(talk).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.speechProbe.stops)).toBe(2 * (index + 1));
+  }
+  expect(await page.evaluate(() => window.speechProbe.peakListeners)).toBe(1);
+});
+
+test('given 인식 응답 없음 when 전화 모드 30초 경과 then 이유를 알리고 마이크를 반납', async ({ page }) => {
+  await openAndroidVoice(page);
+  await page.clock.install();
+  await page.locator('#codiTalk').click();
+  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  await page.clock.fastForward(30001);
+  await expect(page.locator('#codiWorkVoiceStatus')).toContainText('시간이 끝났습니다');
+  await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
+});

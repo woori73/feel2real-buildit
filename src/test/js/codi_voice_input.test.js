@@ -44,7 +44,7 @@ test('given 시스템 인식 when 최종 텍스트 then 입력만 채움·한국
   assert.equal(f.value(), '기존 메모 민수 결석했어 아직 기록하지 말고'); assert.equal(f.writes.length, 2);
   assert.equal(f.starts.length, 3);
   for (const options of f.starts) assert.deepEqual(options, { language: 'ko-KR', maxResults: 1, partialResults: false, popup: false });
-  assert.ok(f.history.includes('converting')); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
+  assert.ok(f.history.includes('converting')); assert.equal(f.removed(), 1); assert.equal(f.stops(), 2);
   assert.equal(f.controller.isRunning(), false);
 });
 test('given 권한 거부 when 마이크 then 앱 권한 안내·입력 보존·인식 미시작', async () => {
@@ -78,7 +78,7 @@ test('given 인식 중 when 취소 후 늦은 결과 then 입력 변경 0·리�
   // when
   f.controller.cancel(); f.result(['학원 자료']); await promise;
   // then
-  assert.deepEqual(f.writes, []); assert.equal(f.removed(), 1); assert.equal(f.stops(), 1);
+  assert.deepEqual(f.writes, []); assert.equal(f.removed(), 1); assert.equal(f.stops(), 2);
 });
 test('given 인식 중 when 세션 무효화 then 늦은 전사 폐기', async () => {
   // given
@@ -102,7 +102,7 @@ test('given 인식 오류 when 거절 then 원시 오류·전사 노출 없이 �
   // when
   f.fail(); await tick(); f.fail(); await promise;
   // then
-  assert.deepEqual(f.messages, [fallback]); assert.equal(f.stops(), 1); assert.equal(f.removed(), 1);
+  assert.deepEqual(f.messages, [fallback]); assert.equal(f.stops(), 2); assert.equal(f.removed(), 1);
 });
 test('given 응답 없는 인식 when 시간 초과 then 중단·기존 입력 보존', async () => {
   // given
@@ -110,7 +110,7 @@ test('given 응답 없는 인식 when 시간 초과 then 중단·기존 입력 �
   // when
   f.timeout(); f.result(['늦은 결과']); await promise;
   // then
-  assert.equal(f.stops(), 1); assert.deepEqual(f.writes, []); assert.match(f.messages[0], /시간이 끝났습니다/);
+  assert.equal(f.stops(), 2); assert.deepEqual(f.writes, []); assert.match(f.messages[0], /시간이 끝났습니다/);
 });
 test('given 듣는 중 when 마이크 재탭 then 새 인식 없이 취소', async () => {
   // given
@@ -235,7 +235,7 @@ test('given 전화 모드의 첫 구간 when 다음 인식기가 준비되기 �
     available:async()=>({available:true,readyEvents:true}),
     checkPermissions:async()=>({speechRecognition:'granted'}),
     addListener:async(name,fn)=>{handlers[name]=fn;return {remove(){}};},
-    start:()=>new Promise(done=>{resolve=done;}), stop:()=>resolve({matches:[]})
+    start:()=>new Promise(done=>{resolve=done;}), stop:()=>resolve?.({matches:[]})
   };
   const c=createVoiceInput({plugin,mode:'talk',maxLength:2000,current:()=>true,
     readDraft:()=>({value:draft,start:0,end:0}),writeDraft:v=>{draft=v;},
@@ -251,4 +251,39 @@ test('given 전화 모드의 첫 구간 when 다음 인식기가 준비되기 �
   handlers.listeningState({status:'ready'}); timers.get(2500)();
   await running;
   assert.deepEqual(finalized,['오늘 가람중 2학년 누리중 2학년 직보 수업']);
+});
+
+test('given 전화 모드 리스너 등록 중 취소 when 받아쓰기를 즉시 시작 then 이전 리스너와 마이크를 먼저 반납', async () => {
+  const events = [];
+  let registered, released, first = true;
+  const plugin = {
+    available: async () => ({ available: true, partialWithFinal: true }),
+    checkPermissions: async () => ({ speechRecognition: 'granted' }),
+    async addListener(name) {
+      events.push('add ' + name);
+      if (first) {
+        first = false;
+        await new Promise(resolve => { registered = resolve; });
+      }
+      return { remove: () => { events.push('remove ' + name); } };
+    },
+    async stop() {
+      events.push('stop');
+      if (events.includes('remove partialResults') && !released) {
+        await new Promise(resolve => { released = resolve; });
+      }
+    },
+    start: async () => { events.push('listen'); throw Error('Missing permission'); }
+  };
+  const options = { plugin, current: () => true, readDraft: () => ({value:''}), state() {}, message() {} };
+  const talk = createVoiceInput({...options, mode:'talk'}), mic = createVoiceInput(options);
+  const talking = talk.start(); await tick();
+  talk.cancel();
+  const dictating = mic.start(); await tick();
+  assert.deepEqual(events, ['stop', 'add partialResults']);
+  registered(); await tick();
+  assert.deepEqual(events.slice(-2), ['remove partialResults', 'stop']);
+  released(); await Promise.all([talking, dictating]);
+  assert.deepEqual(events.slice(4), ['stop', 'add partialResults', 'add listeningState', 'listen',
+    'remove partialResults', 'remove listeningState', 'stop']);
 });

@@ -45,7 +45,8 @@
       note.hidden = false;
       if (!note.textContent || note.querySelector('a,button')) return;
       timer = setTimeout(() => {
-        if (note !== $('codiWorkVoiceStatus') || $('codiWorkMic').getAttribute('aria-pressed') !== 'true') note.hidden = true;
+        if (note === $('codiWorkVoiceStatus') && app.matches('.voice-active, .talk-active')) return;
+        note.hidden = true;
       }, 3000);
     }).observe(note, {childList: true, characterData: true, subtree: true});
   }

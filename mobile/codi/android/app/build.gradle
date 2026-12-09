@@ -13,9 +13,8 @@ android {
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // main 출시본 12(0.4.5) 위에 휴대폰 시연본을 올린다. 시연본은 Fold6에 13이 이미 깔렸을 수 있어 14로 올린다.
-        versionCode phoneDemo ? 14 : 12
-        versionName phoneDemo ? "0.4.7" : "0.4.5"
+        versionCode phoneDemo ? 15 : 13
+        versionName phoneDemo ? "0.4.8" : "0.4.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
