@@ -16,3 +16,23 @@ checks = {
 }
 print("LECTURE wording categories", json.dumps({name: bool(re.search(pattern, reply, re.S)) for name, pattern in checks.items()}, ensure_ascii=False))
 print("LECTURE reply chars", len(reply), "links", len(re.findall(r"https?://", reply)), "cards", len(turns[0]["cards"]), flush=True)
+
+# Expose only official public board routes/IDs so reviewers can check the cited notice.
+# Strip fragments and do not export login URLs, file links, arbitrary query values or text.
+from urllib.parse import parse_qsl
+for url in set(re.findall(r"https://[^\s<>\[\]()]+", reply)):
+    parts = urlsplit(html.unescape(url).rstrip(".,"))
+    host = parts.hostname or ""
+    if parts.netloc != host or not re.fullmatch(r"[a-z0-9-]+\.sen\.ms\.kr", host):
+        continue
+    print("LECTURE official_school_host", host)
+    path = parts.path
+    if not (re.fullmatch(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:do|html)",path)
+            and re.search(r"board|menu|notice",path,re.I)):
+        continue
+    params = parse_qsl(parts.query,keep_blank_values=True)
+    if any(key.lower() not in {"bbsid","bbsseq","nttid","nttsn","bbsnos","bbsno","mi","menuno","menucd",
+                                "boardid","boardseq","boardno","articleid","articleno","seq","sidx","pageindex"}
+           or not re.fullmatch(r"[0-9]{1,12}",value) for key,value in params):
+        continue
+    print("LECTURE public_board", "https://"+host+path+("?"+urlencode(params) if params else ""))
