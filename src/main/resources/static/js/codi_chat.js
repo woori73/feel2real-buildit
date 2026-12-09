@@ -59,16 +59,18 @@
     app.classList.toggle('compact', height < 520 || (document.activeElement === $('codiWorkCommand') && window.innerHeight - height > 100));
   }
 
-  function leaveSession(path) {
+  async function leaveSession(path) {
     session(null);
     authCheck++;
     if (path === loginPath) {
       try { sessionStorage.removeItem('currentUser'); } catch (_) {}
     }
+    await window.codiLocalAttachments?.activate(null).catch(() => {});
     window.location.replace(path);
   }
 
   function showAccountRequired() {
+    void window.codiLocalAttachments?.activate(null).catch(() => {});
     status.textContent = '학원 계정으로 로그인해 주세요. ';
     const link = document.createElement('a');
     link.href = loginPath;
@@ -114,6 +116,13 @@
     app.classList.add('checking');
     session(null);
   }
+  window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', event => {
+    if (event.isActive) void refreshSession(); else suspend();
+  });
+  navigator.serviceWorker?.addEventListener('message', event => {
+    if (event.data === 'codi-local-logout') suspend();
+  });
+  document.addEventListener('resume', () => { if (!document.hidden) void refreshSession(); });
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
   document.addEventListener('visibilitychange', () => {

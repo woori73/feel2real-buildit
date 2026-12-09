@@ -236,7 +236,11 @@
     var logout = event.target.closest('[data-account-logout]');
     if (logout) {
       event.preventDefault();
-      fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(function() {}).finally(function() {
+      fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(function() {}).finally(async function() {
+        try {
+          await import('/js/codi_local_attachments.js');
+          await window.codiLocalAttachments.activate(null);
+        } catch (_) {}
         sessionStorage.removeItem('currentUser');
         sessionStorage.removeItem('currentStudent');
         sessionStorage.removeItem('impersonatedStudent');

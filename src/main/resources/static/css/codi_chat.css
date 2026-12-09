@@ -125,16 +125,29 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
   font-size: .875rem; overflow-wrap: anywhere;
 }
 #codiPhotoHelp { margin: 0 0 6px; }
-.codi-photo-add { display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
+.codi-photo-add { display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
   padding: 8px 16px; font: inherit; white-space: nowrap; cursor: pointer;
   border: 1px solid var(--line); border-radius: 10px; }
 /* Hide the raw file input (its "파일 선택 / 선택된 파일 없음" text and vertical wrapping); the label is the button. */
 .codi-photo-add input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
-.codi-photo-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
-.codi-photo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
-.codi-photo-name { min-width: 0; overflow-wrap: anywhere; }
-.codi-photo-remove { flex: 0 0 auto; border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; font-size: 1rem; }
+.codi-photo-list { list-style: none; display: flex; align-items: flex-start; gap: 8px;
+  max-width: 100%; min-width: 0; overflow-x: auto; margin: 0; padding: 4px 0; }
+.codi-photo-list li { display: flex; flex: none; align-items: center; border-radius: 8px; }
+.codi-attachment-tile { display: grid; align-content: center; width: 64px; height: 64px; padding: 0;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+  overflow: hidden; cursor: zoom-in; font: inherit; }
+.codi-attachment-tile img { width: 64px; height: 64px; object-fit: cover; }
+.codi-attachment-tile:has(small) { width: 104px; padding: 4px; text-align: left; }
+.codi-attachment-tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.codi-attachment-tile small { color: var(--muted); font-size: .7rem; }
+.codi-photo-remove, #codiAttachmentDialog button { min-width: 44px; min-height: 44px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+#codiAttachmentDialog { max-width: 94vw; max-height: 90dvh; border: 1px solid var(--line);
+  border-radius: 16px; background: var(--card); color: var(--ink); padding: 12px; }
+#codiAttachmentDialog :is(header, nav) { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+#codiAttachmentDialog h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.codi-attachment-content :is(img,canvas) { display: block; max-width: 100%; max-height: 68dvh; object-fit: contain; margin: 8px auto; }
+
 #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: #e4ede4; }
 #codiWorkForm { gap: clamp(3px, 1.5vw, 8px); }
 

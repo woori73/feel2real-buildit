@@ -32,6 +32,8 @@
     if (robot) {
       try { if (!(await phone.isRobotRequest({goal})).matched) return false; }
       catch (_) { return false; }
+    } else if (/(다른\s*비서|비서들?에게|비서한테)/.test(goal) && /설명회/.test(goal)) {
+      // 비서실장 시연: 기기에서 위임 카드(보낼 곳·지시문 전체)를 띄우고 승인해야 시작한다.
     } else if (!/(카톡|카카오톡|네이버 지도|유튜브)/.test(goal) || !/(보내|찾아|검색|재생|틀어)/.test(goal)) return false;
     try { await phone.start({goal}); } catch (error) { status.textContent = error.message; }
     return true;

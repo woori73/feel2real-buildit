@@ -4,6 +4,9 @@
         <package android:name="com.kakao.talk" />
         <package android:name="com.nhn.android.nmap" />
         <package android:name="com.google.android.youtube" />
+        <!-- 비서실장 시연의 외부 AI 비서 앱(빌드 설정으로만 주입). -->
+        <package android:name="${codiAssistantA}" />
+        <package android:name="${codiAssistantB}" />
     </queries>
     <application>
         <service android:name=".PhoneDemoService" android:label="코디 휴대폰 시연"

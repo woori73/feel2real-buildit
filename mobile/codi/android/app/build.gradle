@@ -1,6 +1,20 @@
 apply plugin: 'com.android.application'
 
 def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
+// 비서실장 시연: 원장 휴대폰에 이미 설치된 외부 AI 비서 앱 두 개. 공개 저장소라 패키지·이름은 여기 적지 않고
+// 저장소 변수(CODI_ASSISTANT_A_PKG 등)나 -PcodiAssistantAPkg=... 로만 받는다. 비어 있으면 시나리오가 꺼진다.
+def assistantPkg = { String key ->
+    String v = providers.gradleProperty(key).getOrElse('').trim()
+    if (!(v ==~ /|[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/)) throw new GradleException("Invalid ${key}")
+    v
+}
+def assistantLabel = { String key ->
+    String v = providers.gradleProperty(key).getOrElse('').trim()
+    if (!(v ==~ /[\p{L}\p{N} ]{0,20}/)) throw new GradleException("Invalid ${key}")
+    v
+}
+def assistantA = assistantPkg('codiAssistantAPkg'), assistantB = assistantPkg('codiAssistantBPkg')
+def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.android.youtube', 'com.lgeha.nuts'] + [assistantA, assistantB].findAll { it }
 
 android {
     buildFeatures { buildConfig = true }
@@ -10,6 +24,13 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         buildConfigField "boolean", "PHONE_DEMO", "false"
+        buildConfigField "String", "ASSISTANT_A_PKG", "\"${assistantA}\""
+        buildConfigField "String", "ASSISTANT_B_PKG", "\"${assistantB}\""
+        buildConfigField "String", "ASSISTANT_A_LABEL", "\"${assistantLabel('codiAssistantALabel')}\""
+        buildConfigField "String", "ASSISTANT_B_LABEL", "\"${assistantLabel('codiAssistantBLabel')}\""
+        // 설정이 없을 때 쓰는 자리 표시 패키지(설치돼 있지 않은 이름).
+        manifestPlaceholders = [codiAssistantA: assistantA ?: 'kr.co.feel2real.codi.unset.a', codiAssistantB: assistantB ?: 'kr.co.feel2real.codi.unset.b']
+        resValue "string", "codi_phone_packages", demoPackages.join(',')
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion

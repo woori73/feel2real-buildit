@@ -81,6 +81,12 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg), false);
   }
 
+  /** 비서실장 시연: 외부 비서 두 곳의 답(번호·메일 가림)을 한 번 비교한다. 도구·학원 자료 없음. */
+  Message chiefCompare(List<CodiChiefCompare.Answer> answers) {
+    requireAvailable();
+    return generate(CodiChiefCompare.request(chatModel, answers), false);
+  }
+
   /** General Codi chat uses only explicitly public turns. No tutor files, student snapshot or F2R tools. */
   @Override
   public PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch) {

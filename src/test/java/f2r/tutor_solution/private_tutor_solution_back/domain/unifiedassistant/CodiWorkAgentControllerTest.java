@@ -45,6 +45,30 @@ class CodiWorkAgentControllerTest {
     verifyNoInteractions(images, agent);
   }
 
+  @Test void givenForeignInboxFile_whenAttachingReference_thenAccessIsCheckedBeforeImageDecode() throws Exception {
+    var agent = mock(CodiWorkAgent.class);
+    var images = mock(ImageSanitizer.class);
+    var inbox = mock(f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService.class);
+    var controller = new CodiWorkAgentController(agent, images, academyAccess());
+    ReflectionTestUtils.setField(controller, "inbox", inbox);
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var foreignItem = UUID.randomUUID();
+    var principal = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Origin","https://codi.example");
+    var response = new org.springframework.mock.web.MockHttpServletResponse();
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "시험 첨부", null, null, false, List.of(foreignItem));
+    var file = new MockMultipartFile("photos", "fixture.jpg", "image/jpeg", new byte[]{1});
+    doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN))
+        .when(inbox).requireGradingReference(principal,foreignItem.toString());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.grade(principal, request, List.of(file), http, response))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("403");
+    verify(inbox).requireGradingReference(principal,foreignItem.toString());
+    verifyNoInteractions(images, agent);
+  }
+
   @Test void givenOwnerDefaultAcademy_whenLoadingSession_thenReturnServerNameAndForbidUnlistedAcademy() {
     // given
     var access = mock(CodiAppAccess.class);

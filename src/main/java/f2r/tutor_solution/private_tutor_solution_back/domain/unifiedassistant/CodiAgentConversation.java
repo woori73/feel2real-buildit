@@ -64,7 +64,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions,
-      Instant created, List<CodiToolActivity.Step> tools, List<View> views) {}
+      Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources) {}
 
   private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
     if (lock)
@@ -93,7 +93,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
   private List<Turn> history(Room room) {
     return db.query(
-        "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards FROM codi_agent_turns WHERE"
+        "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources FROM codi_agent_turns WHERE"
             + " room_id=? AND id>? ORDER BY id",
         (r, n) ->
             new Turn(
@@ -104,7 +104,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 r.getString(5),
                 List.of(json.readValue(r.getString(6), CodiAgentMcp.Decision[].class)),
                 r.getTimestamp(7).toInstant(), r.getString(8) == null ? List.of() : List.of(json.readValue(r.getString(8), CodiToolActivity.Step[].class)),
-                r.getString(9) == null ? List.of() : List.of(json.readValue(r.getString(9), View[].class))),
+                r.getString(9) == null ? List.of() : List.of(json.readValue(r.getString(9), View[].class)),
+                r.getString(10) == null ? List.of() : java.util.Arrays.asList(json.readValue(r.getString(10), UUID[].class))),
         room.id().toString(), room.firstTurn());
   }
 
@@ -128,7 +129,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools(), t.views()))
+                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
                 .toList()));
   }
 
@@ -296,7 +297,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 question,
                 recall.forTranscript(answer.text()),
                 answer.model(),
-                decisions, activity.steps(), active == null ? List.of() : active.views());
+                decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             return new Answer(saved.conversationId(), saved.message(), saved.cards(),
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
           });
@@ -452,7 +453,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions) {
-    return save(room, request, question, reply, model, decisions, List.of(), List.of());
+    return save(room, request, question, reply, model, decisions, List.of(), List.of(), List.of());
   }
 
   static boolean requiresAcademyData(String question) {
@@ -460,11 +461,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   private Answer save(Room room, UUID request, String question, String reply, String model,
-      List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools, List<View> views) {
+      List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> sources) {
     Instant now = clock.instant();
     db.update(
-        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards)"
-            + " VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources)"
+            + " VALUES (?,?,?,?,?,?,?,?,?,?)",
         room.id().toString(),
         request.toString(),
         question,
@@ -472,8 +473,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         model,
         json.writeValueAsString(decisions),
         Timestamp.from(now), tools.isEmpty() ? null : json.writeValueAsString(tools),
-        views.isEmpty() ? null : json.writeValueAsString(views));
-    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views);
+        views.isEmpty() ? null : json.writeValueAsString(views),
+        sources.isEmpty() ? null : json.writeValueAsString(sources));
+    var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views, sources);
     return new Answer(room.conversation(), reply, cards(turn), null, model, null, tools, views);
   }
 

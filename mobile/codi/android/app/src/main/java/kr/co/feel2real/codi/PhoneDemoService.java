@@ -34,6 +34,7 @@ public final class PhoneDemoService extends AccessibilityService {
   private String jpeg, imageScreen;
   private android.widget.ImageView preview;
   private boolean awaitingTap, videoSelected;
+  private Delegation delegation;
   private long startedAt, inputTokens, outputTokens, cacheReads, cacheWrites;
 
   @Override
@@ -76,6 +77,13 @@ public final class PhoneDemoService extends AccessibilityService {
     this.startedAt = SystemClock.elapsedRealtime();
     inputTokens = outputTokens = cacheReads = cacheWrites = 0;
     videoSelected = false;
+    // 비서실장: 플러그인의 위임 카드 승인 뒤에만 여기 온다. 승인은 두 앱 각각 그 지시문 1회.
+    delegation =
+        scenario.assistant()
+            ? new Delegation(
+                List.of(PhoneScenario.ASSIST_A.pkg, PhoneScenario.ASSIST_B.pkg),
+                SystemClock.elapsedRealtime())
+            : null;
     this.last = "시연 시작";
     guard.start();
     try {
@@ -131,6 +139,7 @@ public final class PhoneDemoService extends AccessibilityService {
     main.removeCallbacksAndMessages(null);
     guard.stop();
     mapResults.clear();
+    delegation = null;
     String previous = run;
     PhoneDeviceClient api = client;
     run = null;
@@ -193,6 +202,10 @@ public final class PhoneDemoService extends AccessibilityService {
 
   private void observe() {
     if (run == null || busy || paused) return;
+    if (delegation != null) {
+      delegate();
+      return;
+    }
     try {
       var snapshot = tree();
       if (snapshot == null) {
@@ -430,6 +443,119 @@ public final class PhoneDemoService extends AccessibilityService {
     } catch (Exception e) {
       finish("동작을 확인할 수 없습니다.");
     }
+  }
+
+  /**
+   * 비서실장 시연: 모델을 부르지 않고 기기 안 규칙(Delegation)으로 두 외부 비서에 차례대로 지시하고 답을 읽는다. 로그인·인증 화면은
+   * PhoneTree 의 민감 화면 감지로 멈추고 원장에게 넘긴다.
+   */
+  private void delegate() {
+    try {
+      step++;
+      if (delegation.steps > 450) {
+        finish("비서실장 시연 시간이 지났어요.");
+        return;
+      }
+      String pkg = delegation.currentPkg();
+      if (pkg != null)
+        scenario =
+            pkg.equals(PhoneScenario.ASSIST_A.pkg) ? PhoneScenario.ASSIST_A : PhoneScenario.ASSIST_B;
+      PhoneTree screen = pkg == null ? null : tree();
+      var next =
+          delegation.next(
+              screen == null ? null : screen.delegationView(), SystemClock.elapsedRealtime());
+      switch (next.act()) {
+        case TYPE -> {
+          Bundle b = new Bundle();
+          b.putCharSequence(
+              AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next.message());
+          var editor = screen.delegateEditor.node;
+          editor.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+          editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+          schedule(700);
+          label.setText(scenario.label + " · 지시문을 넣었어요");
+        }
+        case SEND -> {
+          boolean sent = screen.tapMatch(screen.delegateSend);
+          schedule(1500);
+          label.setText(scenario.label + (sent ? " · 보냈어요. 답을 기다려요" : " · 보내기를 다시 확인해요"));
+        }
+        case OPEN_NEXT -> {
+          scenario = PhoneScenario.ASSIST_B;
+          launch();
+          label.setText(scenario.label + " · 여는 중");
+        }
+        case HANDOFF -> handoff(next.message());
+        case COMPARE -> compare();
+        default -> {
+          schedule(800);
+          label.setText(scenario.label + " · 작업 중… " + step + "걸음");
+        }
+      }
+    } catch (Exception e) {
+      finish("비서실장 시연을 이어 가지 못했어요.");
+    }
+  }
+
+  private void compare() throws JSONException {
+    var results = delegation.results();
+    delegation = null;
+    busy = true;
+    label.setText("두 비서의 답을 비교하고 있어요");
+    var answers = new JSONArray();
+    var summary = new StringBuilder();
+    var raw = new StringBuilder();
+    for (var r : results) {
+      String name = r.source().equals(ChiefOfStaff.SOURCES[0])
+          ? PhoneScenario.ASSIST_A.label
+          : PhoneScenario.ASSIST_B.label;
+      answers.put(
+          new JSONObject().put("source", r.source()).put("text", r.answer()).put("ok", r.ok()));
+      summary
+          .append(name)
+          .append(r.ok() ? " · 답 받음 · " : " · 실패(" + r.answer() + ") · ")
+          .append(r.millis() / 1000.0)
+          .append("초\n");
+      raw.append("[").append(name).append("]\n").append(r.answer()).append("\n\n");
+    }
+    var request = new JSONObject().put("op", "compare").put("run", run).put("answers", answers);
+    int epoch = generation;
+    PhoneDeviceClient api = client;
+    String footer =
+        "\n\n" + summary + "출처: 각 줄의 비서 이름 · 지시문 앞에 「[코디 위임]」 표시";
+    worker.execute(
+        () -> {
+          String report;
+          long[] used = new long[2];
+          try {
+            JSONObject response = api.send(request);
+            JSONObject usage = response.optJSONObject("usage");
+            if (usage != null) {
+              used[0] = usage.optLong("input");
+              used[1] = usage.optLong("output");
+            }
+            report =
+                "[비서실장 보고]\n"
+                    + ChiefOfStaff.localize(
+                        response.getString("report"),
+                        PhoneScenario.ASSIST_A.label,
+                        PhoneScenario.ASSIST_B.label)
+                    + footer;
+          } catch (Exception e) {
+            report = "[비서실장 보고] 비교를 받지 못해 받은 답을 그대로 드려요.\n\n" + raw + footer;
+          }
+          String done = report;
+          main.post(
+              () -> {
+                if (epoch != generation) return;
+                busy = false;
+                inputTokens += used[0];
+                outputTokens += used[1];
+                Intent home = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                if (home != null) startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                finish(done);
+              });
+        });
   }
 
   private void applyRobot(PhoneTree screen, String tool, JSONObject args) {

@@ -6099,6 +6099,9 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 `GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine, toolsConnected, personal을 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
 
+첨부가 있는 multipart 요청의 `request.attachmentSources`는 파일 순서의 배열이다. 직접 촬영·선택한 파일은 null, 받은 자료함 파일은 소유권과 채점 용도가 확인된 UUID다. 세션 복원 응답은 턴마다 `requestId`와 `attachmentSources`를 반환하며, 첨부가 없는 기존 턴은 빈 배열을 반환한다. 미전송 초안과 전송한 사진의 축소본은 기기 IndexedDB에서 로그인 사용자별로 관리한다.
+
+
 `CODI_ENGINE=agent`가 기본이며 `CODI_ENGINE=legacy`로 이전 엔진을 선택한다. 시험 서버에서 MCP 콜백을 받으려면 app.mcp.public-base-url이 그 시험 서버의 외부 HTTPS 주소여야 한다. 모델 설정은 BUILDIT_CODICHAT_MODEL과 BUILDIT_CODICHAT_GRADING_MODEL을 사용한다. 운영 전환 전 같은 입력으로 Claude 앱과 비교한다.
 
 코디 에이전트는 MCP 연결 여부와 무관하게 요청마다 웹 검색과 페이지 읽기를 각각 최대 25회 제공한다. 원장의 wiki:read 동의로 제공하는 get_final_context(school, grade, year, semester, exam, subject)는 원장 Wiki의 같은 시험 학교 자료와 출처를 조회한다. 인강 요청은 승인 전까지 카드로만 보관한다. 선택한 모델이 문맥 초과를 반환하면 오래된 문답부터 요약한다. 현재 질문과 첨부만으로도 초과하면 HTTP 413을 반환한다. 기본 엔진은 호출당 일반 16,384토큰, 심층 32,768토큰을 요청하고 필요한 경우 응답을 이어 받는다.
@@ -6253,9 +6256,10 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | probe | 없음 | enabled |
 | start | goal | run(UUID) |
 | step | run, sequence(1부터), observation, jpeg?(기기가 확인한 조회 화면) | tool, args |
+| compare | run, answers[{source: "비서 A"/"비서 B", text(4000자 이하), ok}] 정확히 2개 | report, usage{input,output} |
 | stop | run | stopped |
 
-한 세션은 최대 40걸음, 15분이다. 서버는 화면 트리와 화면 사진을 영속 저장하지 않는다. 기기는 다른 앱으로 이동하거나 인증 화면을 만나면 조작을 중단하고 사람에게 넘긴다. 카톡 전송은 현재 화면에서 시연방·입력된 문안·버튼을 다시 확인한 뒤 원장이 직접 승인한다. LG ThinQ는 원장이 직접 말한 청소 시작·정지·충전대 복귀 중 하나만 기기에서 실행한다. 서버는 ThinQ에서 화면 사진을 받지 않는다. 앱에 해당 상태가 나타나면 결과를 표시한다.
+한 세션은 최대 40걸음, 15분이다. 서버는 화면 트리와 화면 사진을 영속 저장하지 않는다. 기기는 다른 앱으로 이동하거나 인증 화면을 만나면 조작을 중단하고 사람에게 넘긴다. 카톡 전송은 현재 화면에서 시연방·입력된 문안·버튼을 다시 확인한 뒤 원장이 직접 승인한다. LG ThinQ는 원장이 직접 말한 청소 시작·정지·충전대 복귀 중 하나만 기기에서 실행한다. 서버는 ThinQ에서 화면 사진을 받지 않는다. 앱에 해당 상태가 나타나면 결과를 표시한다. 비서실장 시연(`compare`)은 같은 원장의 살아 있는 실행에 한 번만 쓸 수 있고, 쓰면 실행이 끝난다. 기기는 외부 비서 앱 이름 대신 「비서 A/B」만 보내고, 서버는 전화번호·메일 주소를 다시 가린 뒤 모델을 한 번 불러 두 답을 비교한다. 외부 비서 화면을 읽고 누르는 단계에서는 모델을 부르지 않는다.
 
 ### 코디 둘러보기
 
