@@ -10,13 +10,15 @@
 
 | # | 어디서 | 원장이 하는 일 | 확인 |
 | --- | --- | --- | --- |
-| 1 | Fold6 브라우저 | PR → Checks → **Codi phone rehearsal APK** → Artifacts에서 `codi-phone-demo` 받기 → 압축 풀고 `app-debug.apk` 설치(알 수 없는 앱 허용은 설치 뒤 다시 끔) | 앱 목록에 정식 코디와 **따로** 시연 코디가 보인다 |
+| 1 | Fold6 브라우저 | PR → Checks → **Codi phone rehearsal APK** → Artifacts에서 `codi-phone-demo` 받기 → 압축 풀고 `codi-phone-demo.apk` 설치(알 수 없는 앱 허용은 설치 뒤 다시 끔). 실행 요약에 「고정 데모 키 서명」이면 기존 시연 코디 위에 업데이트, 「임시 debug 키 서명」이면 기존 시연 코디를 지우고 설치 | 앱 목록에 정식 코디와 **따로** 시연 코디가 보인다 |
 | 2 | 시연 코디 | 가명 원장 계정(`codi-env-pilot`)으로 로그인. 비밀번호는 비밀 채널로 받은 값을 **휴대폰에서 직접** 입력 | 대화 화면이 열린다 |
 | 3 | 시연 코디 메뉴 | **휴대폰 시연 설정 → 기기 등록용 공개키** | 「등록용 공개키를 복사했습니다. 확인 번호 XXXX-XXXX」. 확인 번호를 종이에 적는다 |
 | 4 | 시험 서버 담당(원장 본인 가능) | 복사한 키를 **본인 PC로만** 옮긴다(Link to Windows 클립보드 공유 또는 본인 메모). 서버의 `/etc/systemd/system/codi-staging.service.d/40-phone-demo.conf`(예: `ops/codi-staging/40-phone-demo.conf.example`)에 원장 id·공개키를 넣고 `CODI_PHONE_DEMO_ENABLED=true` → `systemctl daemon-reload && systemctl restart codi-staging` | 서버에서 `printf %s "$KEY" \| base64 -d \| sha256sum \| cut -c1-8` 결과(대문자로 읽기)가 3번 확인 번호와 같다 |
 | 5 | 휴대폰 설정 → 접근성 → 설치된 앱 | **시연 코디의 코디 서비스** 켜기 | 상단에 코디 멈춤 패널이 보인다 |
 | 6 | 카카오톡(가명 계정) | 원장 혼자 있는 **코디 시연방** 만들기. 방해 금지·알림 팝업 숨기기 | 다른 대화방 알림이 안 뜬다 |
 | 7 | 휴대폰 빠른 설정 | **화면 녹화**(소리: 미디어만, 터치 표시 켬) | 녹화 아이콘 |
+
+**고정 데모 키(업데이트 설치용)**: 시연 APK는 저장소 Secrets `CODI_DEMO_KEYSTORE_BASE64`·`CODI_DEMO_KEYSTORE_PASSWORD`·`CODI_DEMO_KEY_ALIAS`가 있으면 그 키로 서명돼, 같은 키로 설치된 시연 코디 위에 그대로 업데이트된다. 없으면 빌드마다 임시 키라 「앱이 설치되지 않음」이 나므로 지우고 설치한다. 임시 키 앱에서 고정 키 앱으로 처음 바꿀 때 한 번은 지우고 설치해야 하고, 그때 기기 키가 사라지므로 3~4번(공개키 등록)을 다시 한다. 키스토어 파일·비밀번호는 원장 PC와 Secrets에만 두고 채팅·PR·로그에 붙이지 않는다. 정식(스토어) 서명 키와는 다른 키를 쓴다.
 
 끄기: 접근성에서 서비스 끄기 → 서버 drop-in을 `CODI_PHONE_DEMO_ENABLED=false`로 되돌리고 재시작. 개인키는 Android Keystore에만 있고 앱을 지우면 함께 사라진다(다시 등록 필요).
 

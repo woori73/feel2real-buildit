@@ -14,6 +14,10 @@ on:
       - 'mobile/codi/android/app/build.gradle'
       - 'mobile/codi/android/app/src/phoneDemo/**'
       - 'mobile/codi/android/app/src/main/res/xml/codi_phone_service.xml'
+      - 'mobile/codi/android/app/src/**/CodiShare*.java'
+      - 'mobile/codi/android/app/src/**/CodiHandoff*.java'
+      - 'mobile/codi/android/app/src/**/CodiIntents*.java'
+      - 'mobile/codi/android/app/src/**/AndroidManifest.xml'
       - '.github/workflows/codi-phone-demo.yml'
   workflow_dispatch:
 permissions:
@@ -55,9 +59,44 @@ jobs:
           "-PcodiAssistantAPkg=$ASSISTANT_A_PKG" "-PcodiAssistantBPkg=$ASSISTANT_B_PKG"
           "-PcodiAssistantALabel=$ASSISTANT_A_LABEL" "-PcodiAssistantBLabel=$ASSISTANT_B_LABEL"
           :app:testDebugUnitTest :app:assembleDebug
+      - name: Sign with the fixed demo key so the Fold6 can update in place
+        # 빌드마다 바뀌는 임시 debug 키로 서명하면 휴대폰이 「앱이 설치되지 않음」으로 업데이트를 거부한다.
+        # 원장이 저장소 Secrets 에 등록한 고정 데모 키로 다시 서명한다. 키·비밀번호는 출력하지 않는다.
+        env:
+          DEMO_KEYSTORE_BASE64: ${{ secrets.CODI_DEMO_KEYSTORE_BASE64 }}
+          DEMO_KEYSTORE_PASSWORD: ${{ secrets.CODI_DEMO_KEYSTORE_PASSWORD }}
+          DEMO_KEY_ALIAS: ${{ secrets.CODI_DEMO_KEY_ALIAS }}
+        run: |
+          set +x
+          built=android/app/build/outputs/apk/debug/app-debug.apk
+          output="$RUNNER_TEMP/codi-phone-demo.apk"
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          if [ -n "$DEMO_KEYSTORE_BASE64" ] && [ -n "$DEMO_KEYSTORE_PASSWORD" ] && [ -n "$DEMO_KEY_ALIAS" ]; then
+            umask 077
+            keystore=$(mktemp "$RUNNER_TEMP/codi-demo.XXXXXXXX")
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$DEMO_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            unset DEMO_KEYSTORE_BASE64
+            "$signer" sign --ks "$keystore" --ks-key-alias "$DEMO_KEY_ALIAS"               --ks-pass env:DEMO_KEYSTORE_PASSWORD --key-pass env:DEMO_KEYSTORE_PASSWORD               --v4-signing-enabled false --out "$output" "$built"
+            "$signer" verify "$output"
+            # 인증서 지문은 공개 정보다(설치된 앱과 같은 키인지 확인용).
+            fingerprint=$("$signer" verify --print-certs "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            {
+              echo '### 코디 시연 APK — 고정 데모 키 서명'
+              echo "- 인증서 SHA-256: \`$fingerprint\`"
+              echo '- 같은 키로 서명된 앱 위에 그대로 업데이트 설치된다. (임시 키로 설치된 앱이 있으면 이번 한 번만 삭제 후 설치)'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            cp "$built" "$output"
+            {
+              echo '### ⚠️ 코디 시연 APK — 임시 debug 키 서명'
+              echo '- 고정 데모 키 Secrets(CODI_DEMO_KEYSTORE_BASE64 · CODI_DEMO_KEYSTORE_PASSWORD · CODI_DEMO_KEY_ALIAS)가 없어 빌드마다 키가 바뀐다.'
+              echo '- **기존 앱 삭제 후 설치 필요** — 업데이트 설치는 「앱이 설치되지 않음」으로 실패한다.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: codi-phone-demo
-          path: mobile/codi/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/codi-phone-demo.apk
           if-no-files-found: error
           retention-days: 14
