@@ -42,6 +42,11 @@ final class PhoneDeviceClient {
         keys().getCertificate(ALIAS).getPublicKey().getEncoded(), Base64.NO_WRAP);
   }
 
+  /** 채팅에 키를 붙이지 않고 등록을 대조하는 8자리 확인 번호. */
+  static String fingerprint() throws GeneralSecurityException, IOException {
+    return KeyFingerprint.of(keys().getCertificate(ALIAS).getPublicKey().getEncoded());
+  }
+
   JSONObject send(JSONObject data) throws Exception {
     String body = data.toString(), nonce = UUID.randomUUID().toString();
     long timestamp = System.currentTimeMillis() / 1000;

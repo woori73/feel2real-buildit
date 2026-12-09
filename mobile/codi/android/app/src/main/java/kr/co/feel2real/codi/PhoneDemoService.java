@@ -393,6 +393,11 @@ public final class PhoneDemoService extends AccessibilityService {
               handoff("시연방과 보낼 문안을 확인해 주세요.");
               return;
             }
+            if (SendPolicy.of(BuildConfig.CODI_TAPS_SEND) == SendPolicy.OWNER_TAPS) {
+              // 원장 결정 전: 문장까지만 넣고 멈춘다. 보내기 버튼은 누르지 않는다.
+              finish(SendPolicy.OWNER_MESSAGE);
+              return;
+            }
             String target = expected + "/" + index;
             hold(
                 PhoneScenario.ROOM + "에 보낼까요?\n" + PhoneScenario.MESSAGE,

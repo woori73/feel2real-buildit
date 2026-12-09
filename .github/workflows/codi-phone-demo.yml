@@ -4,6 +4,8 @@ on:
     paths:
       - 'mobile/codi/android/app/src/**/Phone*.java'
       - 'mobile/codi/android/app/src/**/Robot*.java'
+      - 'mobile/codi/android/app/src/**/SendPolicy*.java'
+      - 'mobile/codi/android/app/src/**/KeyFingerprint*.java'
       - 'mobile/codi/android/app/build.gradle'
       - 'mobile/codi/android/app/src/phoneDemo/**'
       - 'mobile/codi/android/app/src/main/res/xml/codi_phone_service.xml'

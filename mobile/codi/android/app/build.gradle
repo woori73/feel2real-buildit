@@ -1,6 +1,8 @@
 apply plugin: 'com.android.application'
 
 def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
+// 카톡 마지막 보내기: 기본은 원장이 직접 누른다. 원장이 「코디가 승인 뒤 누름」을 결정하면 -PcodiPhoneSendTap 으로 빌드한다.
+def codiTapsSend = providers.gradleProperty('codiPhoneSendTap').isPresent()
 
 android {
     buildFeatures { buildConfig = true }
@@ -10,6 +12,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         buildConfigField "boolean", "PHONE_DEMO", "false"
+        buildConfigField "boolean", "CODI_TAPS_SEND", "false"
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -29,6 +32,7 @@ android {
                 applicationIdSuffix ".demo"
                 versionNameSuffix "-phone-demo"
                 buildConfigField "boolean", "PHONE_DEMO", "true"
+                buildConfigField "boolean", "CODI_TAPS_SEND", codiTapsSend ? "true" : "false"
             }
         }
         release {
