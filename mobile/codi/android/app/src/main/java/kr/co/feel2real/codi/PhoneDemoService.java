@@ -420,9 +420,9 @@ public final class PhoneDemoService extends AccessibilityService {
               handoff("보낼 방과 문장을 확인해 주세요.");
               return;
             }
-            // 단체방만: 방 제목 옆 참여 인원으로 1:1(학부모 개인 대화 등)을 거른다. 확인 못 하면 보내지 않는다.
-            if (!PhoneTask.groupRoom(screen.members)) {
-              finish("「" + task.target + "」이 단체방인지 확인하지 못해 보내지 않았어요. 1:1 대화에는 보내지 않습니다.");
+            // 원장 결정 12/9: 「나와의 채팅」(본인 방 표시) 또는 인원 숫자가 보이는 단체방만. 1:1 대화(상대 한 명)는 보내지 않는다.
+            if (!PhoneTask.sendableRoom(screen.members, screen.self)) {
+              finish("「" + task.target + "」이 나와의 채팅이나 단체방인지 확인하지 못해 보내지 않았어요. 1:1 대화에는 보내지 않습니다.");
               return;
             }
             // 원장 결정 12-09: 승인 1회 후 코디가 누른다. 승인은 이 방·이 문장·이 버튼에만 묶인다.
@@ -439,7 +439,7 @@ public final class PhoneDemoService extends AccessibilityService {
               || PhoneGuard.finalAction(item.label + " " + item.id)) {
             handoff("이 버튼은 직접 확인해 주세요.");
             return;
-          } else if (scenario == PhoneScenario.CHAT && item.label.equals(task.target)) {
+          } else if (scenario == PhoneScenario.CHAT && task.roomLabel(item.label)) {
             // 이름이 정확히 같은 방이 하나일 때만 연다. 못 찾거나 비슷한 방이 여럿이면 보내지 않고 후보를 보인다.
             var labels = new java.util.ArrayList<String>();
             for (var other : screen.items)

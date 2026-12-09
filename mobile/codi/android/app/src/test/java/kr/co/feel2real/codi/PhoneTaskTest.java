@@ -28,18 +28,45 @@ public class PhoneTaskTest {
   }
 
   @Test
-  public void givenRoomScreen_whenMemberCountShown_thenOnlyGroupRoomMaySend() {
-    // given: 단체방은 제목 옆에 참여 인원이 보이고, 1:1 대화는 보이지 않는다(이름 규칙을 쓰지 않음).
-    assertEquals(5, PhoneTask.memberCount(List.of("5")));
-    assertEquals(12, PhoneTask.memberCount(List.of("메뉴", "(12)")));
-    assertEquals(0, PhoneTask.memberCount(List.of("메뉴", "검색")));
-    // then
-    assertTrue(PhoneTask.groupRoom(5));
-    assertFalse(PhoneTask.groupRoom(0));
-    assertFalse(PhoneTask.groupRoom(2));
+  public void givenRoomScreen_whenSelfMarkOrMemberCount_thenSelfAndGroupAllowedOneToOneRefused() {
+    // given: 단체방은 제목 옆에 인원 숫자, 「나와의 채팅」은 본인 방 표시가 보인다. 1:1 대화는 둘 다 없다(이름 규칙 안 씀).
+    var selfRoom = List.of("나", "");
+    var group1 = List.of("1");
+    var group2 = List.of("", "(2)");
+    var group5 = List.of("메뉴", "5");
+    var oneToOne = List.of("메뉴", "검색", "");
+    // then: 본인 방 허용
+    assertTrue(PhoneTask.sendableRoom(PhoneTask.memberCount(selfRoom), PhoneTask.selfChat(selfRoom)));
+    // 단체방(1·2·5명) 허용 — 인원 수와 무관
+    for (var beside : List.of(group1, group2, group5))
+      assertTrue(beside.toString(), PhoneTask.sendableRoom(PhoneTask.memberCount(beside), PhoneTask.selfChat(beside)));
+    assertEquals(2, PhoneTask.memberCount(group2));
+    assertEquals(5, PhoneTask.memberCount(group5));
+    // 1:1 거절
+    assertFalse(PhoneTask.sendableRoom(PhoneTask.memberCount(oneToOne), PhoneTask.selfChat(oneToOne)));
     // 「…님」「학부모님」으로 끝나는 단체방 이름도 막지 않는다(인원으로 판단).
     assertEquals(PhoneScenario.CHAT, PhoneTask.of("KAKAOTALK", "SEND", "중2 학부모님", TEXT).scenario);
     assertEquals(PhoneScenario.CHAT, PhoneTask.of("KAKAOTALK", "SEND", "선생님", TEXT).scenario);
+  }
+
+  @Test
+  public void givenSelfChatTarget_thenFoundByNameOrSelfMarkNotByOtherTitle() {
+    // given: 원장이 방 이름을 바꿀 수 없어 target 을 「나와의 채팅」으로 줌
+    var task = PhoneTask.of("KAKAOTALK", "SEND", "나와의 채팅", TEXT);
+    // then: 목록에서 그 이름이 들어간 항목을 찾고
+    assertTrue(task.selfTarget());
+    assertTrue(task.roomLabel("나와의 채팅"));
+    var pick = task.pickRoom(List.of("다른 방", "나와의 채팅"));
+    assertTrue(pick.unique());
+    assertEquals(1, pick.index);
+    // 열린 방 제목이 다른 글(예: 프로필 이름)이어도 본인 방 표시가 있으면 이 방이다.
+    assertTrue(task.titleMatches("예시 프로필", List.of("나")));
+    // 본인 방 표시가 없으면 다른 방이다(1:1 대화로 잘못 들어가지 않음).
+    assertFalse(task.titleMatches("예시 프로필", List.of("")));
+    // 일반 방 이름 작업에서는 본인 방 표시만으로 다른 제목을 이 방으로 보지 않는다.
+    var group = PhoneTask.of("KAKAOTALK", "SEND", ROOM, TEXT);
+    assertFalse(group.titleMatches("예시 프로필", List.of("나")));
+    assertTrue(group.titleMatches(ROOM, List.of("5")));
   }
 
   @Test

@@ -12,8 +12,13 @@ import java.util.regex.Pattern;
  */
 final class PhoneTask {
   static final String DELEGATE_PREFIX = "[코디 위임] ";
-  /** 단체방으로 볼 최소 인원(1:1 은 인원이 보이지 않는다). */
-  static final int GROUP_MIN = 3;
+  /** 원장 혼자 있는 카톡 「나와의 채팅」(IR 시연방). 방 이름을 바꿀 수 없을 때 target 으로 이 이름을 쓴다. */
+  static final String SELF_ROOM = "나와의 채팅";
+  /**
+   * 「나와의 채팅」 방 화면에서 제목 옆에 보이는 본인 방 표시(텍스트·설명). 이름이 아니라 이 표시로 판별한다.
+   * <p>Fold6 실측에서 카톡 접근성 트리를 보고 확정·보정할 것(docs/codi/CODI_PHONE_REHEARSAL.md).
+   */
+  static final java.util.Set<String> SELF_MARKS = java.util.Set.of("나", "나와의 채팅", "나와의채팅", "MY", "Me", "me");
   private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
 
   final PhoneScenario scenario;
@@ -114,9 +119,35 @@ final class PhoneTask {
     return count;
   }
 
-  /** 보내기 전 확인: 단체방(인원 GROUP_MIN 이상)일 때만 보낸다. 학부모 1:1 대화는 여기서 걸린다. */
-  static boolean groupRoom(int members) {
-    return members >= GROUP_MIN;
+  /** 방 제목 옆에 본인 방 표시가 있는가(「나와의 채팅」). */
+  static boolean selfChat(List<String> besideTitle) {
+    for (String text : besideTitle) if (text != null && SELF_MARKS.contains(text.trim())) return true;
+    return false;
+  }
+
+  /**
+   * 보내기 전 확인(원장 결정 12/9): ① 「나와의 채팅」(본인 방 표시) ② 제목 옆 인원 숫자가 보이는 단체방(인원 수 무관)만 보낸다.
+   * 인원 숫자도 본인 방 표시도 없는 1:1 대화(상대 한 명)는 보내지 않는다.
+   */
+  static boolean sendableRoom(int members, boolean self) {
+    return self || members >= 1;
+  }
+
+  /** 원장이 방 이름 대신 「나와의 채팅」이라고 한 경우. */
+  boolean selfTarget() {
+    return target.replace(" ", "").equals(SELF_ROOM.replace(" ", ""));
+  }
+
+  /** 대화 목록·검색 결과의 방 이름이 이 작업의 방인가. 「나와의 채팅」은 그 이름이 들어간 항목도 찾는다. */
+  boolean roomLabel(String label) {
+    if (label == null) return false;
+    String t = label.trim();
+    return t.equals(target) || selfTarget() && t.replace(" ", "").contains(SELF_ROOM.replace(" ", ""));
+  }
+
+  /** 열린 방의 제목이 이 작업의 방인가: 이름이 같거나, 「나와의 채팅」을 찾을 때 제목 옆에 본인 방 표시가 있을 때. */
+  boolean titleMatches(String title, List<String> besideTitle) {
+    return title != null && title.trim().equals(target) || selfTarget() && selfChat(besideTitle);
   }
 
   /** 유튜브 결과 중 고를 수 있는 영상: 검색어의 낱말(2자 이상)이 제목에 있고 광고가 아님. */
@@ -147,11 +178,11 @@ final class PhoneTask {
     for (int i = 0; i < labels.size(); i++) {
       String label = labels.get(i) == null ? "" : labels.get(i).trim();
       if (label.isEmpty()) continue;
-      if (label.equals(target)) {
+      if (roomLabel(label)) {
         exactCount++;
         exact = i;
       }
-      if (label.contains(target) || target.contains(label) && label.length() >= 2) {
+      if (roomLabel(label) || label.contains(target) || target.contains(label) && label.length() >= 2) {
         String shown = PhoneGuard.redact(label.length() > 40 ? label.substring(0, 40) : label);
         if (!similar.contains(shown) && similar.size() < 5) similar.add(shown);
       }

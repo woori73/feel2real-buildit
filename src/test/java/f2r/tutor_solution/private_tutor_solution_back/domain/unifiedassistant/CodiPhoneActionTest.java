@@ -32,7 +32,7 @@ class CodiPhoneActionTest {
 
   @Test void givenGroupRoomNamesEndingWithHonorific_thenNotBlockedByName() {
     // 1:1 대화는 이름이 아니라 기기의 참여 인원으로 거른다. 「…님」「학부모님」 단체방은 서버가 막지 않는다.
-    for (String room : List.of("중2 학부모님", "선생님", "예시반 어머님들"))
+    for (String room : List.of("나와의 채팅", "중2 학부모님", "선생님", "예시반 어머님들"))
       assertThat(CodiPhoneAction.parse(Map.of("app", "KAKAOTALK", "action", "SEND", "target", room, "message", TEXT), true).target())
           .isEqualTo(room);
   }

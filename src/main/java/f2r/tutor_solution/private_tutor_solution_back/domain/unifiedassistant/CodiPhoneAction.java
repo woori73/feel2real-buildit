@@ -25,7 +25,7 @@ final class CodiPhoneAction {
         java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANTS", "ROBOT")));
     fields.put("action", Map.of("type", "string", "enum", java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME"),
         "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME"));
-    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름 또는 지도·유튜브 검색어. 원장이 말한 그대로, 80자 이내"));
+    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(원장 혼자 있는 방은 「나와의 채팅」) 또는 지도·유튜브 검색어. 원장이 말한 그대로, 80자 이내"));
     fields.put("message", Map.of("type", "string", "description", "카톡으로 보낼 문장 전체 또는 외부 비서에게 맡길 지시. 1000자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "원장이 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
@@ -39,7 +39,7 @@ final class CodiPhoneAction {
       "원장이 「공유로」라고 하면 mode=SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 mode=DIRECT로 부르세요.",
       "특정 낱말이 없어도 뜻으로 판단하세요. 예: 「휴강 안내 카톡으로 넣어 줘」「단톡방에 공지 올려」「중2반 방에 내일 휴강이라고 전해 줘」는 모두 KAKAOTALK SEND,",
       "「근처 카페 찾아 줘」는 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
-      "카톡은 단체 채팅방에만 보냅니다. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
+      "카톡은 단체 채팅방이나 원장 혼자 있는 「나와의 채팅」에만 보냅니다. 「내 카톡」「나한테」처럼 원장 본인에게 보내라는 뜻이면 target을 「나와의 채팅」으로 하세요. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
       "외부 비서에게는 공개 정보 검색만 맡기고 학생 이름·성적·출결·장부 같은 학원 자료를 넣지 마세요. 화면 녹화는 원장이 원할 때만 record=true.",
       "phone_action은 카드를 띄울 뿐입니다. 원장이 [휴대폰에서 직접 실행] 또는 [공유로 보내기]를 고르고 승인해야 보내지므로 「보냈습니다」라고 말하지 말고 「승인하시면 보냅니다」라고 하세요.",
       "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.");
@@ -109,7 +109,7 @@ final class CodiPhoneAction {
 
   private static final Pattern PHONE = Pattern.compile("(?<!\\d)(01[016789]|0\\d{1,2})[-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)");
   private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
-  // 1:1 대화는 방 이름으로 거르지 않는다(「…님」 단체방도 있음). 기기가 방 화면의 참여 인원으로 단체방만 허용한다.
+  // 1:1 대화는 방 이름으로 거르지 않는다(「…님」 단체방도 있음). 기기가 방 화면의 본인 방 표시·참여 인원으로 나와의 채팅·단체방만 허용한다.
   // 외부 비서에게 넘기면 안 되는 실제 학원·개인 자료(기기 ChiefOfStaff.PRIVATE 와 같은 기준). 공개 검색의 「고등학생」 같은 낱말은 통과.
   static final Pattern PRIVATE =
       Pattern.compile(
