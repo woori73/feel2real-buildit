@@ -52,6 +52,14 @@ public final class CodiToolPresentation {
   private static final Pattern SCHOOL = Pattern.compile(
       "(?:.*\\.)?(?:(?:es|ms|hs|school)\\.kr|(?:moe|sen|goe|ice|pen|dge|gen|dje|use|sje|gwe|cbe|cne|jbe|jne|gbe|gne|jje|schoolinfo)\\.go\\.kr)");
 
+  public static boolean schoolSourceUrl(String url) {
+    return citationUrl(url) && schoolHost(url);
+  }
+
+  private static boolean schoolHost(String url) {
+    return SCHOOL.matcher(java.net.URI.create(url).getHost().toLowerCase(java.util.Locale.ROOT)).matches();
+  }
+
   private static String linkSentence(String line, Collection<String> names, Collection<String> keys,
       Collection<String> citations) {
     var links = HTTP_URL.matcher(line);
@@ -62,7 +70,7 @@ public final class CodiToolPresentation {
       out.append(maskFields(line.substring(end, links.start()), names, keys));
       String url = links.group();
       if (citationUrl(url) && (citations.contains(url) || url.equals(line.strip())
-          || SCHOOL.matcher(java.net.URI.create(url).getHost().toLowerCase(java.util.Locale.ROOT)).matches())) {
+          || schoolHost(url))) {
         out.append(links.group());
         publicLink = true;
       } else {
