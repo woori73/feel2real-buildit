@@ -429,14 +429,7 @@ class CodiAgentAttendanceMySqlTest {
         .put("CODI_TEST_SESSION", tokens.issue(owner.userId(), owner.loginId(), owner.role()));
     process.environment().put("CODI_TEST_SETUP", owner.userId() + "-" + academy);
     process.environment().put("CODI_TEST_PORT", "18179");
-    var browser = process.redirectErrorStream(true).start();
-    if (!browser.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
-      browser.destroyForcibly().waitFor();
-    String output =
-        new String(
-            browser.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-    assertThat(browser.exitValue()).as(output).isZero();
-    System.out.print(output);
+    CodiBrowserProcess.run(process, "attendance-" + phase, 60);
   }
 
   private int count(long bid) {

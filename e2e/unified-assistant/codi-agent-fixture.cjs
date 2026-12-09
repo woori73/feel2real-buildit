@@ -93,6 +93,7 @@ async function open(page, options = {}) {
       general.push(request.postDataJSON()); return route.fulfill({ json:{ message:'323',data:{ conversationId:'public-only' } } });
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ status:404,json:{} });
+    if (url.pathname === '/js/codi_work_agent.js' && options.workScriptReady) await options.workScriptReady;
     const asset = path.join(root,'static',url.pathname);
     try { await fs.access(asset); return route.fulfill({ path:asset }); }
     catch { return route.fulfill({ status:404,body:'' }); }
