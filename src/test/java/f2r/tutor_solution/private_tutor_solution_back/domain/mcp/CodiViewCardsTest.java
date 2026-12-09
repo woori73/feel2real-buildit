@@ -60,6 +60,18 @@ class CodiViewCardsTest {
   }
 
   @Test
+  void givenReviewResult_whenProjected_thenCountsEvidenceAndApprovalBoundaryRemainTogether() {
+    var v = result("f2r_ledger_questions", """
+        {"month":"2026-11","total":3,"needsCheck":1,"autoReady":2,"questions":[
+          {"date":"2026-11-12","merchant":"거래처 · abcdef","amount":1200,
+           "suggested":{"label":"학원 물품"},"reason":"지난 1번 학원 물품을 골랐어요."}]}
+        """);
+    assertThat(v.rows().getFirst().detail()).contains("자동 정리 2건","확인 필요 1건");
+    assertThat(v.rows().get(1).detail()).contains("학원 물품","지난 1번");
+    assertThat(v.rows().getLast().label()).isEqualTo("승인 전 저장 0건");
+  }
+
+  @Test
   void givenLedgerWithActualMonths_whenConverted_thenTotalsAndTrendUseDashboardBasis() {
     var v =
         result(

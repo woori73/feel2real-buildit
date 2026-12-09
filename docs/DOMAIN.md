@@ -2228,7 +2228,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 - `easy_businesses.auto_ledger`는 기본 켜짐이며 신규 거래에 적용한다. `tax_industry_code`의 기본값은 `education`이다. `tax_partner_interest`는 사업체별 관심 표시이며 연락처를 기록하지 않는다.
 - `easy_transactions.ledger_question`은 분류 확신 부족(`LOW`·`MEDIUM`), 중복 의심(`DUPLICATE`), 원천 확인(`SOURCE_REVIEW`), 마감(`PERIOD_CLOSED`) 중 하나다. V1161은 출판사를 포함해 자동 정리가 켜진 모든 사업장의 기존 거래 중 금액이 양수이고 손익 대상이며 활성 분개가 없는 건을 확인 목록에 올린다. 같은 사업장의 해당 회계연도가 마감(`CLOSED`)되었으면 제외한다. `ledger_auto_basis`는 자동 정리 근거(`RULE:<id>`, `HISTORY:<count>`)를 남긴다. `ledger_account_selected`는 명시 선택의 이력이고 `ledger_merchant_key`는 정규화한 가맹점의 해시다.
-- `easy_ledger_merchant_rules`는 사업체·수입/지출·가맹점 키로 격리한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
+- V1198에서 `easy_ledger_merchant_rules`는 사업체·방향·거래처 해시·대상(target)·요일(weekday) 조합으로 유일하다. 기존 행은 MERCHANT·요일 무관(0)이다. PAYEE는 같은 키의 이체만, TRANSFER는 빈 키와 지정 요일의 이체만 매칭한다. 사용자에게 받은 원문 이름·연락처를 새 규칙에 저장하지 않는다. 동일 대상에서는 요일 지정이 우선이며 거래처·상대 지정은 이체 전체보다 우선한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
 - `easy_journal_entries.auto_basis`는 분개 시점의 근거를 보존한다. 원장이 수정해 기존 분개가 무효화돼도 그 근거는 세무사용 내보내기에 남는다.
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
 

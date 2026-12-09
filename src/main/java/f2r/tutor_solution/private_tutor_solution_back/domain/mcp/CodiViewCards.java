@@ -32,6 +32,7 @@ public final class CodiViewCards {
     TUITION_VIEW("수강료 현황", "미납 안내 만들기", "미납 안내 문구를 만들어 줘"),
     GRADING_VIEW("채점 결과", "약점 문제 만들기", "이 결과로 약점 문제를 만들어 줘"),
     LEDGER_VIEW("장부 요약", "세무 자료 준비", "세무사에게 보낼 자료를 묶어 줘"),
+    LEDGER_REVIEW("확인할 거래", "추천대로 검토", "추천 근거가 있는 거래를 모아서 승인 전에 보여 줘"),
     SUPPORT_LIST("지원 공고", "신청 준비", "이 공고들의 신청 준비물을 정리해 줘"),
     LECTURE_STATUS("제작 현황", "완성 알림", "완성되면 알려 줘");
 
@@ -54,6 +55,8 @@ public final class CodiViewCards {
           Kind.GRADING_VIEW,
           "f2r_grading_save",
           Kind.GRADING_VIEW,
+          "f2r_ledger_questions",
+          Kind.LEDGER_REVIEW,
           "f2r_ledger_summary",
           Kind.LEDGER_VIEW,
           "f2r_gov_support_list",
@@ -117,6 +120,16 @@ public final class CodiViewCards {
             String month = java.time.YearMonth.parse(point.path("month").asText()).toString();
             series.add(new Row(month, number(point, "profit")));
           }
+        }
+        case LEDGER_REVIEW -> {
+          rows.add(new Row(data.path("monthLabel").asText(data.path("month").asText()) + " 거래 " + number(data,"total") + "건", null,
+              "자동 정리 " + number(data,"autoReady") + "건 · 확인 필요 " + number(data,"needsCheck") + "건", null));
+          for (var item : data.path("questions")) {
+            var label = item.path("suggested").path("label").asText("");
+            rows.add(new Row(item.path("date").asText() + " · " + item.path("merchant").asText(),
+                number(item,"amount"), (label.isEmpty() ? "" : "추천 " + label + " · ") + item.path("reason").asText(),null));
+          }
+          rows.add(new Row("승인 전 저장 0건",null,"승인 전에는 장부에 아무것도 저장되지 않습니다.",null));
         }
         case SUPPORT_LIST -> notices(data, rows);
         case LECTURE_STATUS -> progress(data, stages, rows);

@@ -552,6 +552,11 @@ public class CoordinatorService {
   /** 장부 손익 요약. */
   @Transactional(readOnly = true)
   public Map<String, Object> ledgerSummary(AuthenticatedPrincipal p, Long businessId, String from, String to) {
+    return ledgerSummary(p,businessId,from,to,false);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String,Object> ledgerSummary(AuthenticatedPrincipal p, Long businessId, String from, String to, boolean review) {
     Long bid = ledgerBusiness(p, businessId);
     var tuition = (CoordTuitionActions) forArea("TUITION");
     LocalDate today = LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")));
@@ -578,6 +583,10 @@ public class CoordinatorService {
       out.put("questions", Map.of("count", count, "message", count == 0 ? "확인할 거래가 없습니다."
           : "확인할 거래 " + count + "건 — 답하면 장부가 정리됩니다."));
     }
+    if (review) {
+      out.put("reviewMonths",tuition.monthlyReview(bid,end));
+      out.put("reviewBasis","장부에 반영된 급여·강사비 합계, 고정비는 임차료·관리비 기준. 마지막 달은 through까지입니다.");
+    }
     if (taxGrade != null) out.put("taxGrade", taxGrade.assess(bid, today));
     return out;
   }
@@ -589,13 +598,22 @@ public class CoordinatorService {
 
   @Transactional(readOnly = true)
   public Map<String, Object> ledgerQuestions(AuthenticatedPrincipal p, Long businessId, String month) {
+    return ledgerQuestions(p,businessId,month,null);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String,Object> ledgerQuestions(AuthenticatedPrincipal p, Long businessId, String month, String merchant) {
     Long bid = ledgerBusiness(p, businessId);
-    var target = month == null || month.isBlank() ? java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")))
+    var current = java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")));
+    var target = month == null || month.isBlank() ? current
         : java.time.YearMonth.parse(month);
     LocalDate from = target.atDay(1);
     LocalDate to = target.atEndOfMonth();
-    return Map.of("businessId", bid, "month", target.toString(), "count", autopilot.count(bid, from, to),
-        "questions", autopilot.questions(bid, from, to));
+    var review = new LinkedHashMap<>(autopilot.review(bid, from, to, merchant));
+    review.put("businessId", bid);
+    review.put("month", target.toString());
+    review.put("monthLabel", target.equals(current) ? "이번 달" : target.toString());
+    return review;
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

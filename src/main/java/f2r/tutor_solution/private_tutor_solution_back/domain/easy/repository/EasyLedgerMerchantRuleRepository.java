@@ -7,6 +7,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyLedgerMerchantRuleRepository extends JpaRepository<EasyLedgerMerchantRule, Long> {
 
-  Optional<EasyLedgerMerchantRule> findByBusinessIdAndDirectionAndMerchantKey(
-      Long businessId, EasyTxnDirection direction, String merchantKey);
+  java.util.List<EasyLedgerMerchantRule> findByBusinessIdAndDirectionAndMerchantKeyIn(
+      Long businessId, EasyTxnDirection direction, java.util.Collection<String> keys);
+
+  Optional<EasyLedgerMerchantRule> findByBusinessIdAndDirectionAndMerchantKeyAndTargetAndWeekday(
+      Long businessId, EasyTxnDirection direction, String merchantKey, EasyLedgerMerchantRule.Target target, int weekday);
+
+  default Optional<EasyLedgerMerchantRule> findByBusinessIdAndDirectionAndMerchantKey(
+      Long businessId, EasyTxnDirection direction, String merchantKey) {
+    return findByBusinessIdAndDirectionAndMerchantKeyAndTargetAndWeekday(
+        businessId, direction, merchantKey, EasyLedgerMerchantRule.Target.MERCHANT, 0);
+  }
 }
