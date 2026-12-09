@@ -132,7 +132,7 @@ public class CoordFactoryService {
 
   /**
    * 원장 게시 승인: 완료 + 검수 통과 수를 채운 작업만. 시험 묶음이 있으면 학생 풀이 페이지에 바로 올리고 「게시됨」이 된다
-   * (묶음을 낸 뒤의 검수 통과가 3곳이어야 한다). 묶음이 없으면 「탑재 대기」가 된다.
+   * (묶음을 낸 뒤의 검수 통과가 1곳이어야 한다). 묶음이 없으면 「탑재 대기」가 된다.
    */
   @Transactional
   public Map<String, Object> approvePublish(AuthenticatedPrincipal p, String jobId) {

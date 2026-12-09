@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 제작 공장 — 화면에서 바로 탑재(대표 결정 2026-11-22: 탑재는 개발 PR 방식과 화면에서 바로 올리기 둘 다).
  *
- * <p>검수 3곳 통과 + 원장 게시 승인을 거친 내신(영어) 5지선다 글 문항을 「게시용 파일」(JSON) 그대로 받아
+ * <p>검수 1곳 통과 + 원장 게시 승인을 거친 내신(영어) 5지선다 글 문항을 「게시용 파일」(JSON) 그대로 받아
  * {@code tp_exams}(kind=NAESIN, status=PUBLISHED)·{@code tp_questions}에 넣는다 — 기존 마이그레이션(V1121)이 넣던 것과 같은 행이라
  * 학생 풀이 페이지(/naesintest/school/{slug})에 바로 보인다. 그림 문항({@code [[img:…]]})은 그림 파일 배포가 필요해 받지 않는다(PR 방식).
  * 내리기는 지우지 않고 status=ARCHIVED(학생 응시 기록 보존).

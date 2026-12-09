@@ -43,7 +43,7 @@ class FactoryStageTest {
   }
 
   @Test
-  @DisplayName("given 가져간 뒤 단계 보고 SCOPE → DRAFT → REVIEW when 판정 then ① → ② → ③ → ④(검수 0/3)로 넘어간다")
+  @DisplayName("given 가져간 뒤 단계 보고 SCOPE → DRAFT → REVIEW when 판정 then ① → ② → ③ → ④(검수 0/1)로 넘어간다")
   void makerReportsMoveStages() {
     // given & when & then
     assertThat(running().stage()).isEqualTo("ANALYSIS");
@@ -53,26 +53,28 @@ class FactoryStageTest {
     assertThat(running().no()).isEqualTo(3);
     add(FactoryStage.STAGE_ACTOR, "REVIEW");
     assertThat(running().stage()).isEqualTo("REVIEW");
-    assertThat(running().label()).isEqualTo("검수 0/3");
+    assertThat(running().label()).isEqualTo("검수 0/1");
   }
 
   @Test
-  @DisplayName("given 검수 PASS 2곳 뒤 FIX when 판정 then ⑤ 검수 후 수정, 다시 맡기면 ④ 0/3, 3곳 PASS면 ⑥ 원장 확인 대기")
+  @DisplayName("given 검수 0곳 when PASS 1곳 then ⑥ 원장 확인 대기, 그 뒤 FIX면 ⑤ 검수 후 수정, 다시 맡기면 ④ 0/1, 새 PASS 1곳이면 다시 ⑥")
   void reviewFixAndPass() {
     // given
-    add(CoordPcTaskService.REVIEW_ACTOR, "PASS · REVIEW-1");
-    add(CoordPcTaskService.REVIEW_ACTOR, "PASS · REVIEW-2 · 좋음");
-    assertThat(running().label()).isEqualTo("검수 2/3");
+    add(FactoryStage.STAGE_ACTOR, "REVIEW");
+    assertThat(running().label()).isEqualTo("검수 0/1");
 
     // when
-    add(CoordPcTaskService.REVIEW_ACTOR, "FIX · REVIEW-3 · 7번 정답 오류");
+    add(CoordPcTaskService.REVIEW_ACTOR, "PASS · REVIEW-1 · 좋음");
 
     // then
+    assertThat(running().stage()).isEqualTo("PUBLISH");
+    assertThat(running().state()).isEqualTo("OWNER_CONFIRM");
+    add(CoordPcTaskService.REVIEW_ACTOR, "FIX · REVIEW-2 · 7번 정답 오류");
     assertThat(running().stage()).isEqualTo("REVISE");
     assertThat(running().no()).isEqualTo(5);
     add(FactoryStage.STAGE_ACTOR, "REVIEW · 7번 고침");
-    assertThat(running().label()).isEqualTo("검수 0/3");
-    for (String name : List.of("REVIEW-4", "REVIEW-5", "REVIEW-6")) add(CoordPcTaskService.REVIEW_ACTOR, "PASS · " + name);
+    assertThat(running().label()).isEqualTo("검수 0/1");
+    add(CoordPcTaskService.REVIEW_ACTOR, "PASS · REVIEW-3");
     assertThat(running().stage()).isEqualTo("PUBLISH");
     assertThat(running().state()).isEqualTo("OWNER_CONFIRM");
   }
