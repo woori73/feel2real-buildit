@@ -440,6 +440,8 @@ jobs:
           import json
           trace="""journalctl -u codi-staging.service --since '45 minutes ago' --no-pager -o cat | python3 -c 'import sys,re
           for line in sys.stdin:
+              catalog=re.search(r"PILOT_OWNER_CATALOG client=(codi|claude|other) lecture=(true|false) context=(true|false)",line)
+              if catalog: print("CATALOG",*catalog.groups())
               if "Codi stream incomplete type=" not in line: continue
               match=re.search(r"Codi stream incomplete type=([a-zA-Z0-9_$]+) at=([a-zA-Z0-9_$.:<>-]+) continued=(true|false) mcp_calls=([0-9]+) web_searches=([0-9]+) web_fetches=([0-9]+)",line)
               print("TRACE",*match.groups()) if match else print("TRACE format_mismatch")'
