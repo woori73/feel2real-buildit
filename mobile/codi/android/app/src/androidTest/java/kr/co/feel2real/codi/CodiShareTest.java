@@ -29,4 +29,23 @@ public class CodiShareTest {
         assertNull(send.getPackage());
         assertNull(send.getComponent());
     }
+
+    @Test public void givenSelectedText_whenAndroidResolvesProcessText_thenCodiOffersAskCodi() {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var selected = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setPackage(context.getPackageName());
+        var match = context.getPackageManager().resolveActivity(selected, PackageManager.MATCH_DEFAULT_ONLY);
+        assertNotNull(match);
+        assertEquals(MainActivity.class.getName(), match.activityInfo.name);
+        assertEquals("코디에게", match.loadLabel(context.getPackageManager()).toString());
+    }
+
+    @Test public void givenAssistantPackage_whenHandingOff_thenOnlyThatAppsShareScreen() {
+        String text = "[코디 위임] 이번 주 공개 행사 일정을 확인해 줘";
+        Intent send = CodiSharePlugin.handoffIntent("com.example.assistant.a", text);
+        assertEquals(Intent.ACTION_SEND, send.getAction());
+        assertEquals("text/plain", send.getType());
+        assertEquals("com.example.assistant.a", send.getPackage());
+        assertEquals(text, send.getStringExtra(Intent.EXTRA_TEXT));
+        assertNull(send.getComponent());
+    }
 }
