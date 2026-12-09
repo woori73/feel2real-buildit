@@ -205,3 +205,47 @@ test('given 받아쓰기 직후 when 앱 상태와 pageshow로 복귀 then 마�
   await expect(input).toHaveValue('마지막 받아쓰기');
   expect(state.calls).toHaveLength(0);
 });
+
+test('given 실제 서비스 워커 when 로그아웃 요청 then 기기의 초안과 전송 썸네일을 함께 지움', async ({page}) => {
+  const http = require('node:http');
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const root = path.resolve(__dirname,'../../src/main/resources/static');
+  const scripts = new Set(['/sw.js','/js/pwa.js','/js/codi_local_attachments.js']);
+  let logouts = 0;
+  const server = http.createServer(async (req,res) => {
+    if (scripts.has(req.url)) {
+      res.writeHead(200,{'Content-Type':'text/javascript'});
+      res.end(await fs.readFile(path.join(root,req.url)));
+    } else if (req.url === '/api/auth/logout' && req.method === 'POST') {
+      logouts++;
+      res.writeHead(204); res.end();
+    } else {
+      res.writeHead(200,{'Content-Type':'text/html'});
+      res.end(req.url === '/' ? '<script src="/js/codi_local_attachments.js"></script><script src="/js/pwa.js"></script>' : 'offline');
+    }
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  try {
+    await page.goto('http://127.0.0.1:' + server.address().port + '/');
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    const records = await page.evaluate(async owner => {
+      const store = window.codiLocalAttachments;
+      await store.activate(owner);
+      await store.draft(owner,{text:'시험 초안',files:[]});
+      await store.sent(owner,'sample',[{blob:new Blob(['fixture'])}]);
+      const notification = new Promise(resolve => navigator.serviceWorker.addEventListener('message', evt => {
+        if (evt.data === 'codi-local-logout') resolve();
+      }));
+      await fetch('/api/auth/logout',{method:'POST'});
+      await notification;
+      await store.activate(owner);
+      return [await store.read(owner,'draft'),await store.read(owner,'sent/sample')];
+    },examOwner);
+    expect(records).toEqual([undefined,undefined]);
+    expect(logouts).toBe(1);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

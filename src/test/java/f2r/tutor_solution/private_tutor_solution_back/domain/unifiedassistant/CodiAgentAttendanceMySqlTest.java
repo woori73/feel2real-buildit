@@ -150,6 +150,8 @@ class CodiAgentAttendanceMySqlTest {
         login+"@example.test",null,"가명 학원"));
     var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
     long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     var inbox = UUID.randomUUID();
     var refs = Arrays.asList(null,inbox);
     var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"연습지 설명",null,null,false,refs);

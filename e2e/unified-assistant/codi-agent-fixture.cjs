@@ -20,6 +20,9 @@ async function open(page, options = {}) {
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
+    // Fixture navigations must reach these synthetic routes, including reload. The real worker
+    // runs against a loopback HTTP server in codi-attachment-preview.spec.js.
+    if (url.pathname === '/js/pwa.js') return route.fulfill({contentType:'text/javascript',body:''});
     if (url.pathname === '/codi') {
       const template = await fs.readFile(path.join(root, 'templates/codi_chat.html'), 'utf8');
       const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
