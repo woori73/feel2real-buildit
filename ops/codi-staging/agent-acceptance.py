@@ -95,12 +95,16 @@ def book(bid, sid):
     require(row.get("studentId")==sid,"시험 원장 학생부 확인 실패")
     return row
 
-def conversation(text):
+def fresh_room():
     fresh = json.loads(request("POST", "/api/dashboard/codi-agent/acceptance/conversations", {}))
     thread = str(uuid.UUID(fresh["conversationId"]))
     rooms = json.loads(request("GET", "/api/dashboard/codi-agent/session"))["conversations"]
     require(len(rooms) == 1 and rooms[0]["conversationId"] == thread and rooms[0]["turns"] == [],
             "새 대화의 이력이 비어 있지 않습니다.")
+    return thread
+
+def conversation(text):
+    thread = fresh_room()
     req = dict(requestId=str(uuid.uuid4()), conversationId=thread, message=text)
     start = time.monotonic()
     response=json.loads(request("POST",ENDPOINT,req))
