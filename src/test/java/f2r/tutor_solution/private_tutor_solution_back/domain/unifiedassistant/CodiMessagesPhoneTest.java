@@ -158,4 +158,20 @@ class CodiMessagesPhoneTest {
         Map.entry("message", "내일 수업은 휴강입니다. 보강 일정은 따로 안내드릴게요."), Map.entry("record", "false"));
     assertThat(CodiAgentConversation.withPhoneCard(List.of(), null)).isEmpty();
   }
+
+  @Test
+  void givenStoreApp_whenAlarmParaphrases_thenSameIntentCardOnAgentEngine() throws Exception {
+    // given: 직접 조작이 없는 앱에서도 알람은 기본 앱으로 연다. 여러 말투 → 같은 카드.
+    var alarm = Map.<String, Object>of("app", "ALARM", "action", "SET", "when", "07:30", "target", "등원 준비");
+    var bodies = new CopyOnWriteArrayList<JsonNode>();
+    var replies = withServer(bodies, (exchange, call) -> sendToolUse(exchange, alarm), transport ->
+        List.of("내일 7시 반에 깨워 줘", "7시 30분 알람 맞춰", "아침 7시 반 등원 준비 알람").stream()
+            .map(text -> transport.answer(List.of(), text, null, null)).toList());
+    // then
+    for (var reply : replies) {
+      assertThat(reply.phone().cardStatus()).isEqualTo("phone_intent");
+      assertThat(reply.phone().device()).containsEntry("app", "ALARM").containsEntry("when", "07:30");
+    }
+    assertThat(lastUserText(bodies.getFirst())).contains("알람·타이머·일정");
+  }
 }

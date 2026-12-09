@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 코디 카드의 「알람 맞추기」: 시계 앱의 알람 화면을 공식 intent 로 연다(일반 권한, 설치 시 자동). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <queries>
         <package android:name="com.anthropic.claude" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>

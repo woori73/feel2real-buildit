@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiWidgetPlugin.class);
         registerPlugin(CodiContactsPlugin.class);
         registerPlugin(CodiKakaoSharePlugin.class);
+        registerPlugin(CodiIntentsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
