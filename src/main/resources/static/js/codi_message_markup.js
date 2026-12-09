@@ -40,6 +40,14 @@
       element.append(link);
       return;
     }
+    const notice = /^\[안내문 열기\]\((\/dashboard\/parent-notices\?draft=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/.exec(text);
+    if (notice) {
+      const link = document.createElement('a');
+      link.href = notice[1];
+      link.textContent = '안내문 열기';
+      element.append(link);
+      return;
+    }
     const screen = screenPath.exec(text);
     if (screen) {
       const link = document.createElement('a');

@@ -64,7 +64,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String reply,
       String model,
       List<CodiAgentMcp.Decision> decisions,
-      Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources) {}
+      Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources) {
+    String displayReply() {
+      if (reply.startsWith("처리 결과\n{") || reply.startsWith("처리 결과\n["))
+        return "승인한 요청을 처리했습니다.";
+      String visible = CodiToolPresentation.text(reply, decisions.stream().map(CodiAgentMcp.Decision::tool).toList(),
+          !tools.isEmpty() || !decisions.isEmpty());
+      if (!visible.isBlank() || reply.isBlank()) return visible;
+      return decisions.isEmpty() ? "도구 사용 내역을 확인해 주세요." : "아래 초안을 확인해 주세요.";
+    }
+  }
 
   private Room room(AuthenticatedPrincipal p, long academy, boolean lock) {
     if (lock)
@@ -117,8 +126,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           case CodiDemoTools.EXAM -> "DEMO_EXAM";
           case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
           case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
-          default -> "MCP";
-        }, d.summary(), List.of(), "review_required", false))
+          default -> d.noticeDraft() ? "NOTICE" : "MCP";
+        }, d.displaySummary(), List.of(), "review_required", false))
         .toList();
   }
 
@@ -129,7 +138,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.reply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
+                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
                 .toList()));
   }
 
@@ -185,7 +194,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                       room,
                       history,
                       new Answer(
-                          room.conversation(), previous.reply(), cards(previous), null, previous.model(), null, previous.tools(), previous.views()));
+                          room.conversation(), previous.displayReply(), cards(previous), null, previous.model(), null, previous.tools(), previous.views()));
               var last = history.isEmpty() ? null : history.getLast();
               boolean awaitingAnswer = last != null && (last.reply().stripTrailing().endsWith("?")
                   || last.reply().stripTrailing().endsWith("？") || !cards(last).isEmpty());
@@ -309,7 +318,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     String summary = "";
 
     for (var t : turns) {
-      recent.addLast(new CodiMessages.Exchange(t.question(), t.reply()));
+      recent.addLast(new CodiMessages.Exchange(t.question(), t.displayReply()));
       if (recent.size() > CodiLimits.HISTORY) {
         var earliest = recent.removeFirst();
         summary = CodiConversationSummary.add(summary, earliest.question(), earliest.answer());
@@ -422,8 +431,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 result = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](" + response.get("url").asText() + ")";
               } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
                 result = "시연별 (가명) · 예시 수강료 1,200원\n[카톡 공유 화면 열기](" + response.get("url").asText() + ")";
+              } else if (d.noticeDraft()) {
+                result = "안내문 초안을 저장했습니다.";
+                if (response.hasNonNull("draftId"))
+                  result += "\n[안내문 열기](/dashboard/parent-notices?draft=" + UUID.fromString(response.get("draftId").asText()) + ")";
               } else
-                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "처리 결과\n" + response;
+                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "승인한 요청을 처리했습니다.";
             } catch (ResponseStatusException e) {
               throw e;
             } catch (Exception e) {
@@ -476,7 +489,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         views.isEmpty() ? null : json.writeValueAsString(views),
         sources.isEmpty() ? null : json.writeValueAsString(sources));
     var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views, sources);
-    return new Answer(room.conversation(), reply, cards(turn), null, model, null, tools, views);
+    return new Answer(room.conversation(), turn.displayReply(), cards(turn), null, model, null, tools, views);
   }
 
   private static ResponseStatusException invalid() {

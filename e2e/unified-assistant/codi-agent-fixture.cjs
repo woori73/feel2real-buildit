@@ -10,7 +10,7 @@ async function open(page, options = {}) {
   const token = '03bfd18c-7d0e-4b91-b8be-4b68d2f694ea';
   const summary = () => kind === 'TUITION' ? '가명 B학원\n김○수 · 2026-12 수강료 납부 200,000원\n3학년 · B반\n납부일 2026-12-01'
     : kind === 'GRADING' ? '김○수 · 3학년 · B반 · 영어\n틀린 문항\n2번 · 문법 · 주어·동사 불일치'
-    : kind === 'NOTICE' ? '금요일 휴원 안내\n금요일은 휴원합니다.' : '김○수 · ' + (selected === 'b' ? '3학년 · B반' : '2학년 · A반') + '\n결석 · 2026-11-29T15:00 (한국 시간)';
+    : kind === 'NOTICE' ? (options.noticeSummary || '금요일 휴원 안내\n금요일은 휴원합니다.') : '김○수 · ' + (selected === 'b' ? '3학년 · B반' : '2학년 · A반') + '\n결석 · 2026-11-29T15:00 (한국 시간)';
   const card = status => ({ id:'draft-one', type:kind, summary:summary(), choices:[], status, undoable:kind === 'ATTENDANCE' && status === 'completed' });
   const choices = business => ({ id:business ? 'choose-business' : 'choose-student', type:business ? 'SELECT_BUSINESS' : 'SELECT_STUDENT',
     summary:business ? '사업체를 골라 주세요.' : '학년과 반으로 골라 주세요.', status:'choice_required',

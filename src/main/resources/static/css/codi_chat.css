@@ -98,6 +98,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-work-card { margin-top: .6em; padding: .7em; border: 1px solid var(--line); border-radius: 14px; background: white; }
 .codi-work-card button, #codiWorkStatus button { padding: 8px 12px; margin: 6px 6px 0 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
 .codi-work-card button[data-action=APPROVE] { background: var(--leaf); color: white; }
+.codi-notice-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .codi-work-card button:disabled { opacity: .55; }
 #codiChat.checking :is(#codiWorkLog, #codiWorkCommand) { visibility: hidden; }
 #codiChat.work-mode #codiPresence { flex: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 4px 0 9px; border-bottom: 1px solid var(--line); }

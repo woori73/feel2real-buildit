@@ -19,6 +19,40 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenNoticeWithTransportFields_whenProposedOrReopened_thenCardShowsOnlyTitleAndBody() throws Exception {
+    String name = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
+    var identity = new McpOAuth.Identity("grant", owner, Set.of("parent-notice:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), identity.scopes());
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", name)));
+    var args = json.createObjectNode().put("title", "휴강 안내").put("body", "내일은 쉽니다.\n다음 수업에서 뵙겠습니다.")
+        .put("kind","NOTICE").put("requestId","fixture-internal-id");
+    String expected = "휴강 안내\n내일은 쉽니다.\n다음 수업에서 뵙겠습니다.";
+    try (var turn = bridge.open(owner,12,"grant")) {
+      bridge.call(turn,name,args);
+      var card = turn.decisions().getFirst();
+      assertThat(card.noticeDraft()).isTrue();
+      assertThat(card.summary()).isEqualTo(expected);
+      assertThat(card.displaySummary()).isEqualTo(expected);
+      assertThat(card.arguments()).isEqualTo(args);
+      verify(gateway,never()).execute(any(),eq(name),any());
+    }
+    var old = new CodiAgentMcp.Decision("one","grant",name,args,name + " · " + args);
+    assertThat(old.displaySummary()).isEqualTo(expected);
+  }
+
+  @Test
+  void givenOtherTools_whenReopeningSerializedSummary_thenNoRawArgumentsReachCard() {
+    var args = json.createObjectNode().put("requestId","internal-id").put("title","검토할 작업");
+    for (String name : List.of("academy_homepage_publish", "another_future_tool")) {
+      var card = new CodiAgentMcp.Decision("one", "grant", name, args, name + " · " + args);
+      assertThat(card.displaySummary()).contains("검토할 작업")
+          .doesNotContain(name, "requestId", "internal-id", "{", "}");
+    }
+  }
+
+  @Test
   void givenCodiToolResults_whenMakingModelReply_thenOnlyAConvertedResultGetsViewGuidance() throws Exception {
     var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
     when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
