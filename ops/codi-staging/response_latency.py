@@ -103,10 +103,12 @@ def main():
         raise RuntimeError("pilot_not_connected")
     allowed = attendance_allowed(get("/api/dashboard/codi-setup")["students"])
     complete = True
-    cases = CASES if allowed else (*CASES, RESERVE)
+    if not allowed:
+        print(json.dumps(dict(case="attendance", outcome="student_46_not_verified")), flush=True)
+    cases = CASES if allowed else (*CASES[1:], RESERVE)
     for case, question in cases:
         try:
-            row = run_case(question) if case != "attendance" or allowed else dict(outcome="student_46_not_verified")
+            row = run_case(question)
         except (OSError, ValueError, http.client.HTTPException, pilot["Failed"]) as error:
             row = dict(outcome=type(error).__name__)
         print(json.dumps(dict(case=case, **row)), flush=True)
