@@ -1,0 +1,48 @@
+name: Codi phone rehearsal APK
+on:
+  pull_request:
+    paths:
+      - 'mobile/codi/android/app/src/**/Phone*.java'
+      - 'mobile/codi/android/app/src/**/Robot*.java'
+      - 'mobile/codi/android/app/src/**/SendApproval*.java'
+      - 'mobile/codi/android/app/src/**/KeyFingerprint*.java'
+      - 'mobile/codi/android/app/build.gradle'
+      - 'mobile/codi/android/app/src/phoneDemo/**'
+      - 'mobile/codi/android/app/src/main/res/xml/codi_phone_service.xml'
+      - '.github/workflows/codi-phone-demo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mobile/codi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare Android app
+        env:
+          F2R_CODI_ORIGIN: https://codi-staging.feel2real.co.kr
+        run: |
+          npm ci
+          npm run build:web
+          npx --no-install cap sync android
+      - name: Build separate demo installation and test the on-device guard
+        run: cd android && bash gradlew --no-daemon -PcodiPhoneDemo :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codi-phone-demo
+          path: mobile/codi/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

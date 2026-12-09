@@ -6244,6 +6244,19 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | GET | `/api/codi-vault-worker/approvals/{id}` | (V1192) 승인 상태. PENDING → 몇 초 뒤 다시, APPROVED → `approvalId`로 `secrets`, DENIED·EXPIRED → 작업 멈춤(「승인을 기다려요」) |
 | POST | `/api/codi-vault-worker/jobs/{jobId}/finish` | (V1192) 작업 끝. 이 작업에서 「아니요」를 받은 사이트의 로그인 상태 삭제 → `{jobId, droppedSites[]}` |
 
+### 원장 기기 휴대폰 시연
+
+`POST /api/dashboard/codi-agent/phone`은 로그인한 원장과 등록한 Android Keystore 공개키를 함께 확인한다. `buildit.phone-agent.enabled` 기본값은 false다. 서버는 매 요청의 X-Codi-Time(초), X-Codi-Nonce(UUID), X-Codi-Signature(ECDSA SHA-256)를 검사한다. 원문 서명 입력은 `codi-phone-v1\n{time}\n{nonce}\n{원본 JSON}`의 UTF-8 바이트다.
+
+| op | 입력 | 응답 |
+|---|---|---|
+| probe | 없음 | enabled |
+| start | goal | run(UUID) |
+| step | run, sequence(1부터), observation, jpeg?(기기가 확인한 조회 화면) | tool, args |
+| stop | run | stopped |
+
+한 세션은 최대 40걸음, 15분이다. 서버는 화면 트리와 화면 사진을 영속 저장하지 않는다. 기기는 다른 앱으로 이동하거나 인증 화면을 만나면 조작을 중단하고 사람에게 넘긴다. 카톡 전송은 현재 화면에서 시연방·입력된 문안·버튼을 다시 확인한 뒤 원장이 직접 승인한다. LG ThinQ는 원장이 직접 말한 청소 시작·정지·충전대 복귀 중 하나만 기기에서 실행한다. 서버는 ThinQ에서 화면 사진을 받지 않는다. 앱에 해당 상태가 나타나면 결과를 표시한다.
+
 ### 코디 둘러보기
 
 로그인한 원장이 자기 학원에서 `GET /api/dashboard/codi-agent/catalog`로 카드 목록(`cards`), 허용된 기억과 대화에서 고른 카드 ID(`personal`, 최대 2개), 카드별 공개 집계(`counts`, 10명 이상)를 받는다. 카드의 연결 상태는 같은 원장의 `/api/codi/vault/facts`로 표시한다. 원문 기억과 금고 값은 카탈로그 응답에 포함하지 않는다.

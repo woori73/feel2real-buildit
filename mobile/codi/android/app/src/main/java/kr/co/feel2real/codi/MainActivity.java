@@ -10,6 +10,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (BuildConfig.PHONE_DEMO) registerPlugin(PhoneDemoPlugin.class);
         registerPlugin(CodiWidgetPlugin.class);
         registerPlugin(CodiContactsPlugin.class);
         super.onCreate(savedInstanceState);

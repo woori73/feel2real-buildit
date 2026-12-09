@@ -139,6 +139,7 @@
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
+    $('codiCapture').disabled = blocked;
     photoToggle.disabled = false;
     if (photoInput) photoInput.disabled = Boolean(pending);
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
@@ -322,6 +323,7 @@
       status.textContent = window.codiChatPrivacy.notice;
       pose('result'); controls(); return;
     }
+    if (!action && !retry && !attachments.length && window.codiPhoneRequest && await window.codiPhoneRequest(message)) return;
     const owner = principal, controller = new AbortController();
     const attached = !action && !retry ? photoFiles().slice() : [];
     if (attached.some(file => file.size > maxPhotoBytes)) {

@@ -1,14 +1,21 @@
 apply plugin: 'com.android.application'
 
+def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
+
 android {
+    buildFeatures { buildConfig = true }
+    if (phoneDemo) sourceSets.debug.manifest.srcFile 'src/phoneDemo/AndroidManifest.xml'
+
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        buildConfigField "boolean", "PHONE_DEMO", "false"
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "0.4.5"
+        // main 출시본 12(0.4.5) 위에 휴대폰 시연본을 올린다. 시연본은 Fold6에 13이 이미 깔렸을 수 있어 14로 올린다.
+        versionCode phoneDemo ? 14 : 12
+        versionName phoneDemo ? "0.4.7" : "0.4.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,6 +24,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (phoneDemo) {
+                applicationIdSuffix ".demo"
+                versionNameSuffix "-phone-demo"
+                buildConfigField "boolean", "PHONE_DEMO", "true"
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

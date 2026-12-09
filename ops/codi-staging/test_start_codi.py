@@ -37,6 +37,17 @@ class StagingLaunchTest(unittest.TestCase):
             launcher.main()
         self.assertEqual(launch.call_args.args[1][-1], "--buildit.codi-app.academy-ids=12")
 
+    def test_given_phone_on_when_key_is_missing_then_refuse_and_when_enrolled_forward(self):
+        incoming = dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12",
+                        CODI_PHONE_DEMO_ENABLED="true", CODI_PHONE_DEMO_OWNER_ID="46")
+        with patch.dict(os.environ, incoming, clear=True), self.assertRaises(SystemExit):
+            launcher.main()
+        incoming["CODI_PHONE_DEMO_PUBLIC_KEY"] = "A" * 120
+        with patch.dict(os.environ, incoming, clear=True), patch.object(os, "execve") as launch:
+            launcher.main()
+        self.assertEqual(launch.call_args.args[2]["CODI_PHONE_DEMO_OWNER_ID"], "46")
+        self.assertEqual(launch.call_args.args[2]["CODI_PHONE_DEMO_PUBLIC_KEY"], incoming["CODI_PHONE_DEMO_PUBLIC_KEY"])
+
     def test_given_rehearsal_when_enabled_then_only_pilot_academy_uses_test_checkout(self):
         incoming = dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12", CODI_DEMO_CARDS="true",
                         CODI_MCP_ENABLED="true", CODI_MCP_TUTOR_USER_IDS="5", CODI_MCP_TRUSTED_PROXIES="127.0.0.1/32")

@@ -21,8 +21,8 @@
   <script defer src="/js/codi_view_cards.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
   <script defer src="/js/codi_catalog.js?v=2"></script>
-  <script defer src="/js/codi_work_agent.js?v=workspace-lg-voice-segments-12"></script>
-  <script defer src="/js/codi_voice_talk.js?v=voice-segments-12"></script>
+  <script defer src="/js/codi_work_agent.js?v=workspace-lg-voice-segments-12-camera-phone-2"></script>
+  <script defer src="/js/codi_voice_talk.js?v=voice-segments-12-camera-2"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -30,6 +30,7 @@
   <script defer src="/js/codi_invite.js?v=2"></script>
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
+  <script defer src="/js/codi_phone_demo.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -62,6 +63,9 @@
           <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
           <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
           <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
+          <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
+          <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
+          <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>
@@ -122,8 +126,7 @@
         <p id="codiWorkStatus" role="status"></p>
         <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
       </div>
-      <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
-        <button type="button" id="codiCapture">사진 찍기</button>
+      <section id="codiGradingPhotos" aria-label="첨부한 사진과 파일" hidden>
         <input type="file" id="codiWebCapture" accept="image/*" capture="environment" hidden>
         <label class="codi-photo-add">앨범·파일
           <input id="codiPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
@@ -141,6 +144,9 @@
       </dialog>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
+        <button type="button" id="codiCapture" class="codi-mic" aria-label="사진 찍기" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        </button>
         <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·PDF 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>
         </button>

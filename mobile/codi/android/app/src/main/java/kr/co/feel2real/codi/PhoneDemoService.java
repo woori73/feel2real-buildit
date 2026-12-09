@@ -1,0 +1,578 @@
+package kr.co.feel2real.codi;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.*;
+import android.graphics.PixelFormat;
+import android.os.*;
+import android.view.*;
+import android.view.accessibility.*;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+/** An explicitly started foreground rehearsal. No observation occurs in the idle service. */
+public final class PhoneDemoService extends AccessibilityService {
+  static PhoneDemoService connected;
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final PhoneGuard guard = new PhoneGuard();
+  private PhoneDeviceClient client;
+  private PhoneScenario scenario;
+  private String run, last;
+  private RobotCommand robot;
+  private boolean robotSelected, robotIssued;
+  private long robotIssuedAt;
+
+  private final Set<String> mapResults = new HashSet<>();
+  private int generation, step;
+  private LinearLayout panel;
+  private TextView label;
+  private Button proceed, edit;
+  private WindowManager windows;
+  private boolean busy, paused;
+  private String jpeg, imageScreen;
+  private android.widget.ImageView preview;
+  private boolean awaitingTap, videoSelected;
+  private long startedAt, inputTokens, outputTokens, cacheReads, cacheWrites;
+
+  @Override
+  protected void onServiceConnected() {
+    connected = this;
+    windows = getSystemService(WindowManager.class);
+  }
+
+  @Override
+  public void onAccessibilityEvent(AccessibilityEvent event) {
+    if (awaitingTap
+        && event.getPackageName() != null
+        && scenario.pkg.contentEquals(event.getPackageName())) {
+      awaitingTap = false;
+      handoff("화면이 바뀌어 승인이 취소됐습니다.");
+    }
+  }
+
+  @Override
+  public void onInterrupt() {
+    stop();
+  }
+
+  @Override
+  public void onDestroy() {
+    stop();
+    connected = null;
+    worker.shutdown();
+    super.onDestroy();
+  }
+
+  void start(PhoneDeviceClient client, PhoneScenario scenario, String run, RobotCommand robot) {
+    stop();
+    this.client = client;
+    this.scenario = scenario;
+    this.robot = robot;
+    robotSelected = robotIssued = false;
+    this.run = run;
+    this.step = 0;
+    this.startedAt = SystemClock.elapsedRealtime();
+    inputTokens = outputTokens = cacheReads = cacheWrites = 0;
+    videoSelected = false;
+    this.last = "시연 시작";
+    guard.start();
+    try {
+      panel = new LinearLayout(this);
+      panel.setOrientation(LinearLayout.VERTICAL);
+      panel.setBackgroundColor(0xffeeeeee);
+      panel.setPadding(8, 4, 8, 4);
+      label = new TextView(this);
+      label.setTextColor(0xff222222);
+      label.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * .86));
+      panel.addView(label);
+      LinearLayout actions = new LinearLayout(this);
+      panel.addView(actions);
+      Button halt = new Button(this);
+      halt.setText("멈춤");
+      halt.setOnClickListener(v -> finish("원장이 시연을 멈췄습니다."));
+      actions.addView(halt);
+      edit = new Button(this);
+      edit.setText("고치기");
+      edit.setVisibility(View.GONE);
+      edit.setOnClickListener(v -> finish("전송 승인을 취소했습니다. 카톡 입력창에서 문안을 고쳐 주세요."));
+      actions.addView(edit);
+      proceed = new Button(this);
+      proceed.setFilterTouchesWhenObscured(true);
+      actions.addView(proceed);
+      proceed.setVisibility(View.GONE);
+      var params =
+          new WindowManager.LayoutParams(
+              -2,
+              -2,
+              WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+              PixelFormat.TRANSLUCENT);
+      params.gravity = Gravity.TOP | Gravity.END;
+      windows.addView(panel, params);
+      launch();
+    } catch (RuntimeException failed) {
+      stop();
+      Toast.makeText(this, "앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private void launch() {
+    Intent i = scenario.launch(this);
+    if (i == null) throw new ActivityNotFoundException();
+    startActivity(i);
+    last = "요청한 앱을 열었습니다.";
+    schedule(1000);
+  }
+
+  private void stop() {
+    generation++;
+    main.removeCallbacksAndMessages(null);
+    guard.stop();
+    mapResults.clear();
+    String previous = run;
+    PhoneDeviceClient api = client;
+    run = null;
+    busy = false;
+    paused = false;
+    awaitingTap = false;
+    jpeg = null;
+    imageScreen = null;
+    preview = null;
+    if (panel != null && panel.isAttachedToWindow()) windows.removeViewImmediate(panel);
+    panel = null;
+    if (previous != null && api != null && !worker.isShutdown())
+      worker.execute(
+          () -> {
+            try {
+              api.send(new JSONObject().put("op", "stop").put("run", previous));
+            } catch (Exception ignored) {
+            }
+          });
+  }
+
+  private void schedule(long delay) {
+    if (run == null) return;
+    paused = false;
+    awaitingTap = false;
+    if (preview != null) {
+      panel.removeView(preview);
+      preview = null;
+    }
+    edit.setVisibility(View.GONE);
+    proceed.setVisibility(View.GONE);
+    label.setText("코디 · " + scenario.label + " · " + step + "걸음");
+    main.postDelayed(this::observe, delay);
+  }
+
+  private void hold(String text, String button, Runnable action) {
+    paused = true;
+    edit.setVisibility(View.GONE);
+    guard.await(null);
+    label.setText(text);
+    proceed.setText(button);
+    proceed.setVisibility(View.VISIBLE);
+    proceed.setOnClickListener(
+        v -> {
+          proceed.setVisibility(View.GONE);
+          action.run();
+        });
+  }
+
+  private void handoff(String reason) {
+    hold(reason, "계속", () -> schedule(300));
+  }
+
+  private PhoneTree tree() throws Exception {
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    if (root == null || !scenario.pkg.contentEquals(Objects.toString(root.getPackageName(), "")))
+      return null;
+    return new PhoneTree(scenario, root);
+  }
+
+  private void observe() {
+    if (run == null || busy || paused) return;
+    try {
+      var snapshot = tree();
+      if (snapshot == null) {
+        handoff("선택한 앱을 연 뒤 계속해 주세요.");
+        return;
+      }
+      if (snapshot.protectedScreen) {
+        handoff("여기는 원장님이 직접 진행해 주세요.");
+        return;
+      }
+      if (scenario == PhoneScenario.MAP) {
+        for (var item : snapshot.items) {
+          if (mapResults.size() >= 1600) break;
+          if (!item.node.isVisibleToUser() || item.node.isEditable()) continue;
+          String text = Objects.toString(item.node.getText(), "").trim();
+          if (text.length() >= 2 && text.length() <= 100 && text.equals(PhoneGuard.redact(text)))
+            mapResults.add(text);
+        }
+      }
+      if (scenario == PhoneScenario.ROBOT && robotIssued) {
+        if (snapshot.reports(robot)) finish(robot.success);
+        else if (SystemClock.elapsedRealtime() - robotIssuedAt >= 18000)
+          finish("버튼을 한 번 눌렀지만 청소기 상태를 확인하지 못했어요.");
+        else schedule(650);
+        return;
+      }
+      if (!guard.next()) {
+        finish("40걸음에 도달했습니다.");
+        return;
+      }
+      String original = snapshot.fingerprint;
+      int epoch = generation;
+      var observation =
+          new JSONObject()
+              .put("app", scenario.label)
+              .put("nodes", snapshot.observation())
+              .put("last", last);
+      var request =
+          new JSONObject()
+              .put("op", "step")
+              .put("run", run)
+              .put("sequence", ++step)
+              .put("observation", observation);
+      if (jpeg != null && original.equals(imageScreen) && !snapshot.privateNumbers())
+        request.put("jpeg", jpeg);
+      jpeg = null;
+      imageScreen = null;
+      busy = true;
+      PhoneDeviceClient api = client;
+      worker.execute(
+          () -> {
+            try {
+              JSONObject move = api.send(request);
+              main.post(
+                  () -> {
+                    if (epoch != generation) return;
+                    busy = false;
+                    apply(original, move);
+                  });
+            } catch (Exception e) {
+              main.post(
+                  () -> {
+                    if (epoch == generation) finish("시연 연결이 끝났습니다.");
+                  });
+            }
+          });
+    } catch (Exception e) {
+      finish("현재 화면을 읽을 수 없습니다.");
+    }
+  }
+
+  private void finish(String result) {
+    if (run != null)
+      result +=
+          "\n"
+              + step
+              + "걸음 · "
+              + ((SystemClock.elapsedRealtime() - startedAt) / 1000.0)
+              + "초"
+              + " · 토큰 입력 "
+              + inputTokens
+              + " / 출력 "
+              + outputTokens
+              + " / 캐시 읽기 "
+              + cacheReads
+              + " / 쓰기 "
+              + cacheWrites;
+    stop();
+    if (!result.isEmpty()) Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+    PhoneDemoPlugin.publish(result);
+  }
+
+  private void apply(String expected, JSONObject move) {
+    if (run == null) return;
+    try {
+      JSONObject usage = move.optJSONObject("usage");
+      if (usage != null) {
+        inputTokens += usage.optLong("input");
+        outputTokens += usage.optLong("output");
+        cacheReads += usage.optLong("read");
+        cacheWrites += usage.optLong("write");
+      }
+      var screen = tree();
+      if (screen == null || screen.protectedScreen) {
+        handoff("현재 화면은 직접 확인해 주세요.");
+        return;
+      }
+      if (!screen.fingerprint.equals(expected)) {
+        last = "화면이 바뀌어 새로 확인합니다.";
+        schedule(220);
+        return;
+      }
+      String tool = move.getString("tool");
+      JSONObject a = move.getJSONObject("args");
+      if (scenario == PhoneScenario.ROBOT) {
+        applyRobot(screen, tool, a);
+        return;
+      }
+      switch (tool) {
+        case "phone_done":
+          if (scenario == PhoneScenario.CHAT) finish("전송 승인 전에 시연이 끝났습니다.");
+          else if (scenario == PhoneScenario.VIDEO && !videoSelected) finish("강의 재생을 확인하지 못했습니다.");
+          else if (scenario == PhoneScenario.MAP
+              && !PhoneGuard.observedPlaces(a.getString("result"), mapResults))
+            finish("검색 결과에서 서로 다른 카페 세 곳을 확인하지 못했습니다.");
+          else finish(PhoneGuard.redact(a.getString("result")));
+          return;
+        case "phone_screen":
+          if (a.optBoolean("image")
+              && scenario != PhoneScenario.CHAT
+              && !screen.privateNumbers()
+              && Build.VERSION.SDK_INT >= 34) {
+            hold("글만으로 확인하기 어려워요. 현재 앱 화면을 확인할까요?", "미리보기", () -> capture(screen));
+          } else {
+            last = "글과 버튼 목록으로 확인해 주세요.";
+            schedule(400);
+          }
+          return;
+        case "phone_open_app":
+          if (!scenario.label.equals(a.optString("name"))) {
+            handoff("선택한 앱에서 진행해 주세요.");
+            return;
+          }
+          launch();
+          return;
+        case "phone_back":
+          performGlobalAction(GLOBAL_ACTION_BACK);
+          break;
+        case "phone_scroll":
+          String direction = a.optString("dir");
+          if (!direction.equals("up") && !direction.equals("down")) {
+            handoff("스크롤 방향을 확인해 주세요.");
+            return;
+          }
+          int action =
+              direction.equals("up")
+                  ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                  : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+          if (!screen.items.stream()
+              .anyMatch(
+                  i ->
+                      i.node.isVisibleToUser()
+                          && i.node.isScrollable()
+                          && i.node.performAction(action))) last = "스크롤할 곳이 없습니다.";
+          break;
+        case "phone_tap":
+        case "phone_type":
+        case "phone_ask_approval":
+          int index = a.getInt("node");
+          if (index < 0 || index >= screen.items.size()) {
+            last = "화면에 없는 버튼입니다.";
+            break;
+          }
+          var item = screen.items.get(index);
+          if (!item.node.isVisibleToUser() || !item.node.isEnabled()) {
+            last = "사용할 수 없는 버튼입니다.";
+            break;
+          }
+          if (tool.equals("phone_type")) {
+            String value = a.getString("text");
+            boolean allowed =
+                scenario == PhoneScenario.CHAT
+                    && item.node.isEditable()
+                    && (item.search() && value.equals(PhoneScenario.ROOM)
+                        || screen.room && item.chatEditor() && value.equals(PhoneScenario.MESSAGE));
+            if (!allowed) {
+              handoff("입력할 곳을 직접 확인해 주세요.");
+              return;
+            }
+            Bundle b = new Bundle();
+            b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+            last =
+                item.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
+                    ? "입력했습니다."
+                    : "입력하지 못했습니다.";
+          } else if (scenario == PhoneScenario.CHAT && PhoneTree.sendButton(item)) {
+            if (!screen.inComposer() || !screen.composed) {
+              handoff("시연방과 보낼 문안을 확인해 주세요.");
+              return;
+            }
+            // 원장 결정 12-09: 승인 1회 후 코디가 누른다. 승인은 이 방·이 문장·이 버튼에만 묶인다.
+            String target = SendApproval.target(PhoneScenario.ROOM, screen.draft, expected, index);
+            hold(
+                SendApproval.card(PhoneScenario.ROOM, screen.draft),
+                "승인",
+                () -> approve(target, index));
+            edit.setVisibility(View.VISIBLE);
+            guard.await(target);
+            awaitingTap = true;
+            return;
+          } else if (tool.equals("phone_ask_approval")
+              || PhoneGuard.finalAction(item.label + " " + item.id)) {
+            handoff("이 버튼은 직접 확인해 주세요.");
+            return;
+          } else if (scenario == PhoneScenario.CHAT
+                  && (item.search() || item.label.equals(PhoneScenario.ROOM))
+              || scenario == PhoneScenario.VIDEO
+                  && !item.node.isEditable()
+                  && !item.search()
+                  && item.label.contains("관계대명사")
+                  && !item.label.contains("광고")) {
+            boolean clicked = screen.tapMatch(item);
+            if (scenario == PhoneScenario.VIDEO && clicked) videoSelected = true;
+            last = clicked ? "버튼을 눌렀습니다." : "직접 눌러 주세요.";
+          } else {
+            handoff("화면에서 직접 선택한 뒤 계속해 주세요.");
+            return;
+          }
+          break;
+        default:
+          finish("동작을 확인할 수 없습니다.");
+          return;
+      }
+      schedule(650);
+    } catch (Exception e) {
+      finish("동작을 확인할 수 없습니다.");
+    }
+  }
+
+  private void applyRobot(PhoneTree screen, String tool, JSONObject args) {
+    if (robot == null || !tool.equals("phone_tap")) {
+      finish("ThinQ에서 청소기와 조작 버튼을 확인하지 못했어요.");
+      return;
+    }
+    int index = args.optInt("node", -1);
+    if (index < 0 || index >= screen.items.size()) {
+      finish("ThinQ 화면이 바뀌었습니다.");
+      return;
+    }
+    var item = screen.items.get(index);
+    String label = screen.robotLabel(item);
+    if (!item.node.isVisibleToUser() || !item.node.isEnabled()) {
+      finish("버튼을 사용할 수 없습니다.");
+      return;
+    }
+    var devices = screen.visibleRobots();
+    boolean detail = screen.robotDetail();
+    if (!detail && !robotSelected && devices.size() == 1 && devices.get(0) == item) {
+      robotSelected = screen.tapMatch(item);
+      if (robotSelected) schedule(800);
+      else finish("로봇청소기를 열지 못했어요.");
+      return;
+    }
+    if (detail && robot.controls.contains(label) && !robotIssued) {
+      if (screen.reports(robot)) {
+        finish("청소기가 이미 요청한 상태예요.");
+        return;
+      }
+      robotIssued = true;
+      robotIssuedAt = SystemClock.elapsedRealtime();
+      if (item.node.isClickable() && item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        schedule(650);
+      else finish("ThinQ에서 조작을 확인할 수 없어요.");
+      return;
+    }
+    finish("교실 로봇청소기와 요청한 동작을 확인하지 못했어요.");
+  }
+
+  @android.annotation.TargetApi(34)
+  private void capture(PhoneTree requested) {
+    int epoch = generation;
+    takeScreenshotOfWindow(
+        requested.window,
+        getMainExecutor(),
+        new TakeScreenshotCallback() {
+          public void onFailure(int code) {
+            if (epoch == generation) handoff("화면 사진을 사용할 수 없습니다.");
+          }
+
+          public void onSuccess(ScreenshotResult result) {
+            try (var buffer = result.getHardwareBuffer()) {
+              if (epoch != generation) return;
+              PhoneTree now = tree();
+              if (now == null
+                  || now.protectedScreen
+                  || now.privateNumbers()
+                  || !now.fingerprint.equals(requested.fingerprint)) {
+                handoff("화면이 바뀌었습니다.");
+                return;
+              }
+              var image =
+                  android.graphics.Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace());
+              if (image == null) {
+                onFailure(0);
+                return;
+              }
+              int width = image.getWidth(), height = image.getHeight();
+              double scale = Math.min(1, 960.0 / Math.max(width, height));
+              var small =
+                  android.graphics.Bitmap.createScaledBitmap(
+                          image,
+                          Math.max(1, (int) (width * scale)),
+                          Math.max(1, (int) (height * scale)),
+                          true)
+                      .copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+              var bytes = new java.io.ByteArrayOutputStream();
+              if (!small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, bytes)
+                  || bytes.size() > 240000) {
+                onFailure(0);
+                return;
+              }
+              preview = new android.widget.ImageView(PhoneDemoService.this);
+              preview.setAdjustViewBounds(true);
+              preview.setMaxHeight(getResources().getDisplayMetrics().heightPixels / 3);
+              preview.setImageBitmap(small);
+              panel.addView(preview, 0);
+              hold(
+                  "이 사진에 개인 정보가 없는지 확인해 주세요.",
+                  "사진 사용",
+                  () -> {
+                    imageScreen = requested.fingerprint;
+                    jpeg =
+                        android.util.Base64.encodeToString(
+                            bytes.toByteArray(), android.util.Base64.NO_WRAP);
+                    schedule(100);
+                  });
+            } catch (Exception fail) {
+              onFailure(0);
+            }
+          }
+        });
+  }
+
+  private void approve(String requested, int index) {
+    awaitingTap = false;
+    try {
+      PhoneTree current = tree();
+      if (current == null
+          || current.protectedScreen
+          || !current.inComposer()
+          || !current.composed
+          || index >= current.items.size()
+          || !PhoneTree.sendButton(current.items.get(index))
+          || !guard.approve(
+              SendApproval.target(
+                  PhoneScenario.ROOM, current.draft, current.fingerprint, index))) {
+        // 방·문장·버튼 중 하나라도 달라졌다. 보내지 않고, 다음 관찰에서 새 승인을 받는다.
+        handoff("보낼 방이나 문장이 바뀌었습니다. 보내지 않았어요. 다시 승인을 받을게요.");
+        return;
+      }
+      if (!current.items.get(index).node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        finish(SendApproval.result(PhoneScenario.ROOM, false));
+        return;
+      }
+      int epoch = generation;
+      main.postDelayed(
+          () -> {
+            if (epoch != generation) return;
+            boolean cleared;
+            try {
+              PhoneTree after = tree();
+              cleared = after != null && !after.protectedScreen && after.draft.isEmpty();
+            } catch (Exception e) {
+              cleared = false;
+            }
+            finish(SendApproval.result(PhoneScenario.ROOM, cleared));
+          },
+          800);
+    } catch (Exception e) {
+      finish(SendApproval.result(PhoneScenario.ROOM, false));
+    }
+  }
+}

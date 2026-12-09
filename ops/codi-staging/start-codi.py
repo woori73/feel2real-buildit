@@ -107,6 +107,15 @@ def main():
         if not re.fullmatch(r"[1-9][0-9]{0,17}", academy):
             sys.exit("Expected one staging academy")
         args.append("--buildit.codi-app.academy-ids=" + academy)
+    phone = os.environ.get("CODI_PHONE_DEMO_ENABLED", "false")
+    if phone not in ("true", "false"):
+        sys.exit("Invalid phone rehearsal switch")
+    if phone == "true":
+        owner = os.environ.get("CODI_PHONE_DEMO_OWNER_ID", "")
+        public_key = os.environ.get("CODI_PHONE_DEMO_PUBLIC_KEY", "")
+        if not academy or not re.fullmatch(r"[1-9][0-9]{0,17}", owner) or not re.fullmatch(r"[A-Za-z0-9+/]{100,200}={0,2}", public_key):
+            sys.exit("Phone rehearsal requires an academy, owner and enrolled public key")
+        env.update(CODI_PHONE_DEMO_ENABLED="true", CODI_PHONE_DEMO_OWNER_ID=owner, CODI_PHONE_DEMO_PUBLIC_KEY=public_key)
     rehearsal = os.environ.get("CODI_DEMO_CARDS", "false")
     if rehearsal not in ("false", "true"):
         sys.exit("Invalid CODI_DEMO_CARDS")

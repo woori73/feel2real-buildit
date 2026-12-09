@@ -65,6 +65,10 @@ app:
     ai-router:
       base-url: http://127.0.0.1:1
 buildit:
+  phone-agent:
+    enabled: ${CODI_PHONE_DEMO_ENABLED:false}
+    owner-id: ${CODI_PHONE_DEMO_OWNER_ID:0}
+    public-key: ${CODI_PHONE_DEMO_PUBLIC_KEY:}
   codi-chat:
     dedicated: ${CODI_CHAT_ENABLED:false}
     key-file: ${CODI_CHAT_KEY_FILE:}
