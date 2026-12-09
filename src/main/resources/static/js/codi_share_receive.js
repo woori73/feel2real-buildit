@@ -56,9 +56,10 @@
       field.hidden = !!blob || !!item.error;
       image.hidden = !blob;
       field.value = item.text || '';
-      source.value = '공유 자료';
+      // 방금 외부 AI 비서 앱으로 넘긴 뒤 돌아온 글이면 그 비서를 먼저 골라 둔다(원장이 바꿀 수 있다).
+      source.value = link && !blob && !item.error && item.handoff && !link[item.handoff] ? item.handoff : '공유 자료';
       el('SourceLabel').hidden = !link || !!blob || !!item.error;
-      el('Title').textContent = blob ? '공유받은 사진' : '공유받은 글';
+      el('Title').textContent = blob ? '공유받은 사진' : item.origin === 'selection' ? '선택한 글 · 코디에게' : '공유받은 글';
       privacy();
       if (item.error) { add.disabled = true; note.textContent = item.error; }
       dialog.showModal();

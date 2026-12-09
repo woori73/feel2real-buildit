@@ -86,7 +86,14 @@
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons };
+  // 외부 AI 비서에게 넘기기: 위임 카드의 대상(비서 A·B·둘 다) 중 기기에 설치·설정된 비서만 버튼이 된다. 넘기는 길은 그 앱의
+  // 공식 공유 화면(ACTION_SEND)뿐이고, 보내기는 원장이 그 앱에서 직접 누른다.
+  function handoffTargets(plan, available) {
+    if (plan?.action !== 'DELEGATE' || !Array.isArray(available)) return [];
+    const wanted = { ASSISTANT_A: ['비서 A'], ASSISTANT_B: ['비서 B'], ASSISTANTS: ['비서 A', '비서 B'] }[plan.app] || [];
+    return available.filter(a => wanted.includes(a?.source));
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -289,7 +296,27 @@
     }
     return table;
   }
-  function shareButton(box, label, text, onOpened) {
+  let assistantList;
+  function assistantButtons(box, plan, text, onOpened) {
+    const native = window.Capacitor;
+    if (native?.getPlatform?.() !== 'android' || !native.isPluginAvailable?.('CodiShare')) return;
+    const plugin = native.Plugins.CodiShare;
+    if (!plugin.assistants) return;
+    assistantList ||= plugin.assistants().then(r => r?.list || [], () => []);
+    const owner = principal;
+    void assistantList.then(list => {
+      if (owner !== principal || !box.isConnected) return;
+      for (const a of handoffTargets(plan, list)) {
+        const b = shareButton(box, a.label + '에게 넘기기', text, onOpened, () => {
+          if (window.codiChatPrivacy?.hasMobileNumber?.(text))
+            throw Object.assign(Error('연락처가 들어간 글은 넘기지 않아요.'), { name: 'CodiBlocked' });
+          return plugin.handoff({source: a.source, text});
+        });
+        b.classList.add('codi-phone-run');
+      }
+    });
+  }
+  function shareButton(box, label, text, onOpened, openWith) {
     const element = document.createElement('button');
     element.type = 'button';
     element.textContent = label;
@@ -303,7 +330,9 @@
       if (status.textContent === retryMessage) status.textContent = '';
       try {
         const native = window.Capacitor;
-        if (native?.getPlatform?.() === 'android' && native.isPluginAvailable?.('CodiShare')) {
+        if (openWith) {
+          await openWith();
+        } else if (native?.getPlatform?.() === 'android' && native.isPluginAvailable?.('CodiShare')) {
           await native.Plugins.CodiShare.open({text});
         } else if (navigator.share) {
           await navigator.share({text});
@@ -313,7 +342,8 @@
         }
         if (owner === principal && onOpened) await onOpened().catch(draftWarning);
       } catch (error) {
-        if (owner === principal && error?.name !== 'AbortError') status.textContent = retryMessage;
+        if (owner === principal && error?.name === 'CodiBlocked') status.textContent = error.message;
+        else if (owner === principal && error?.name !== 'AbortError') status.textContent = retryMessage;
       } finally {
         opening = element.disabled = false;
       }
@@ -436,6 +466,7 @@
             ? () => local.delegation(principal, answer.conversationId, card.id) : null);
           share.classList.add('codi-phone-run');
           if (phone.primary === 'share') share.classList.add('codi-primary');
+          if (delegate) assistantButtons(box, plan, text, () => local.delegation(principal, answer.conversationId, card.id));
         }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {

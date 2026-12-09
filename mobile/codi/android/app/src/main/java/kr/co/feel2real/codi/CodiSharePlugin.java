@@ -15,12 +15,16 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.UUID;
 
-/** Holds a single inbound share in memory until the chat accepts or dismisses it. */
+/**
+ * Holds inbound shares and text picked from the selection menu (「코디에게」) in memory until the chat accepts or dismisses
+ * them, and hands text to an external AI assistant app through the official share intent.
+ */
 @CapacitorPlugin(name = "CodiShare")
 public class CodiSharePlugin extends Plugin {
-    private record Item(String id, String text, Uri image, String recording, long received) {}
+    private record Item(String id, String text, Uri image, String recording, long received, String origin, String handoff) {}
     // Accessed on the activity thread. Multiple assistants may return before the first item is accepted.
     private final ArrayDeque<Item> queue = new ArrayDeque<>();
 
@@ -30,17 +34,24 @@ public class CodiSharePlugin extends Plugin {
         return queue.peek();
     }
     private static final int MAX_IMAGE = 12 * 1024 * 1024;
+    // Last assistant the owner handed text to; a share that comes back soon after is pre-labelled with it.
+    private String lastHandoff;
+    private long lastHandoffAt = -1;
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (intent == null) return;
+        String action = intent.getAction();
+        boolean selection = Intent.ACTION_PROCESS_TEXT.equals(action);
+        if (!Intent.ACTION_SEND.equals(action) && !selection) return;
         String type = intent.getType();
         String text = null;
         Uri image = null;
-        String recording = MeetingUpload.format(type);
-        if ("text/plain".equals(type)) {
-            CharSequence value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            if (value != null && value.length() <= 9993) text = value.toString();
+        String recording = selection ? null : MeetingUpload.format(type);
+        if ("text/plain".equals(type) || selection) {
+            CodiHandoff.Inbound in = CodiHandoff.inbound(action, type,
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT), intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT));
+            if (in != null) text = in.text();
         } else if (type != null && (type.startsWith("image/") || recording != null)) {
             Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream instanceof Uri uri && "content".equals(uri.getScheme())
@@ -54,7 +65,9 @@ public class CodiSharePlugin extends Plugin {
             android.widget.Toast.makeText(getContext(), "먼저 코디에서 받은 자료를 확인해 주세요.", android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        queue.add(new Item(UUID.randomUUID().toString(), text, image, recording, SystemClock.elapsedRealtime()));
+        long now = SystemClock.elapsedRealtime();
+        String hint = selection || text == null ? null : CodiHandoff.hint(lastHandoff, lastHandoffAt, now);
+        queue.add(new Item(UUID.randomUUID().toString(), text, image, recording, now, selection ? "selection" : "share", hint));
         notifyListeners("incoming", new JSObject());
         String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
         String page = bridge.getWebView().getUrl();
@@ -84,6 +97,8 @@ public class CodiSharePlugin extends Plugin {
     private void read(PluginCall call, Item item) {
         JSObject result = new JSObject();
         result.put("id", item.id());
+        result.put("origin", item.origin());
+        if (item.handoff() != null) result.put("handoff", item.handoff());
         try {
             if (item.text() != null && !item.text().isBlank()) result.put("text", item.text());
             else if (item.recording() != null && item.image() != null) result.put("recording",item.recording());
@@ -155,9 +170,61 @@ public class CodiSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> { queue.clear(); call.resolve(); });
     }
 
+    /** The assistant's own share screen: only the package is fixed, the owner still presses send in that app. */
+    static Intent handoffIntent(String pkg, String text) {
+        return new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text);
+    }
+
     static Intent chooser(String text) {
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
         return Intent.createChooser(send, null);
+    }
+
+    private List<CodiHandoff.Assistant> assistants() {
+        PackageManager pm = getContext().getPackageManager();
+        return CodiHandoff.assistants(BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_A_LABEL,
+            BuildConfig.ASSISTANT_B_PKG, BuildConfig.ASSISTANT_B_LABEL, pkg -> {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg);
+                return !pm.queryIntentActivities(send, 0).isEmpty();
+            });
+    }
+
+    /** External AI assistant apps that accept a text share (configured at build time and installed). */
+    @PluginMethod
+    public void assistants(PluginCall call) {
+        com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
+        for (CodiHandoff.Assistant a : assistants()) {
+            JSObject entry = new JSObject();
+            entry.put("source", a.source());
+            entry.put("label", a.label());
+            list.put(entry);
+        }
+        JSObject result = new JSObject();
+        result.put("list", list);
+        call.resolve(result);
+    }
+
+    /** Opens the chosen assistant's own share screen with the text. The owner reads it there and presses send. */
+    @PluginMethod
+    public void handoff(PluginCall call) {
+        String text = call.getString("text", "");
+        String source = call.getString("source", "");
+        String pkg = CodiHandoff.target(source, assistants());
+        if (text.isBlank() || text.length() > CodiHandoff.MAX_TEXT || pkg == null) {
+            call.reject("넘길 비서 앱을 찾지 못했어요. 공유로 보내기를 눌러 주세요.");
+            return;
+        }
+        Intent send = handoffIntent(pkg, text);
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(send);
+                lastHandoff = source;
+                lastHandoffAt = SystemClock.elapsedRealtime();
+                call.resolve();
+            } catch (RuntimeException unavailable) {
+                call.reject("비서 앱을 열지 못했어요. 공유로 보내기를 눌러 주세요.");
+            }
+        });
     }
 
     @PluginMethod
