@@ -31,6 +31,21 @@ class CodiChiefCompareTest {
   }
 
   @Test
+  void givenTwoAnswers_whenBuildingRequest_thenSystemPromptIsCached() {
+    // given
+    var answers =
+        parse(
+            "[{\"source\":\"비서 A\",\"text\":\"목록\",\"ok\":true},"
+                + "{\"source\":\"비서 B\",\"text\":\"목록\",\"ok\":true}]");
+    // when
+    var request = CodiChiefCompare.request("m", answers);
+    // then
+    var system = request.system().orElseThrow().asTextBlockParams();
+    assertThat(system).hasSize(1);
+    assertThat(system.getFirst().cacheControl()).isPresent();
+  }
+
+  @Test
   void givenFailedAssistant_whenComparing_thenItIsMarked() {
     var answers =
         parse(

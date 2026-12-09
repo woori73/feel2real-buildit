@@ -2,7 +2,7 @@ apply plugin: 'com.android.application'
 
 def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
 // 비서실장 시연: 원장 휴대폰에 이미 설치된 외부 AI 비서 앱 두 개. 공개 저장소라 패키지·이름은 여기 적지 않고
-// 저장소 변수(CODI_ASSISTANT_A_PKG 등)나 -PcodiAssistantAPkg=... 로만 받는다. 비어 있으면 시나리오가 꺼진다.
+// 저장소 Secrets(CODI_ASSISTANT_A_PKG 등)나 -PcodiAssistantAPkg=... 로만 받는다. 비어 있으면 시나리오가 꺼진다.
 def assistantPkg = { String key ->
     String v = providers.gradleProperty(key).getOrElse('').trim()
     if (!(v ==~ /|[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/)) throw new GradleException("Invalid ${key}")

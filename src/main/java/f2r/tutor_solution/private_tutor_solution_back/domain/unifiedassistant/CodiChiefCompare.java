@@ -73,7 +73,12 @@ final class CodiChiefCompare {
     return MessageCreateParams.builder()
         .model(model)
         .maxTokens(1200)
-        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(SYSTEM).build()))
+        .systemOfTextBlockParams(
+            List.of(
+                TextBlockParam.builder()
+                    .text(SYSTEM)
+                    .cacheControl(CacheControlEphemeral.builder().build())
+                    .build()))
         .addUserMessage(body.toString())
         .build();
   }

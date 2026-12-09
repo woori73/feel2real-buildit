@@ -56,7 +56,7 @@
 - 로그인·인증 화면이 보이면 멈추고 원장에게 넘긴다(PhoneGuard 민감 화면 감지 그대로). 외부 비서에게 로그인을 시키지 않는다. (이번 시연 범위 밖) 원장이 직접 로그인·2중 인증한 원장 개인 메일은 정리·요약·답장 초안까지 위임할 수 있다. 답장 보내기는 매번 원장 승인, 학생·학부모 메일이 섞인 메일함은 위임하지 않고, 위임 전 그 앱의 AI 학습이 꺼져 있는지 확인한다.
 - 답 읽기는 화면에서 우리 지시문 말풍선 **뒤** 글만 모은다. 다른 대화는 읽지 않는다.
 
-**APK 설정(원장/담당)**: 저장소 Settings → Secrets and variables → Actions → **Variables**에 `CODI_ASSISTANT_A_PKG`, `CODI_ASSISTANT_B_PKG`(각 앱의 Play 스토어 주소 `id=` 뒤 값), `CODI_ASSISTANT_A_LABEL`, `CODI_ASSISTANT_B_LABEL`(카드에 보일 이름, 20자 이내)을 넣고 **Codi phone rehearsal APK**를 다시 실행한다. 비어 있으면 「외부 비서 앱 설정이 없습니다」로 시작하지 않는다.
+**APK 설정(원장/담당)**: 저장소 Settings → Secrets and variables → Actions → **Secrets**(Variables 아님 — 공개 저장소라 Variables 값은 실행 로그에 그대로 찍힌다)에 `CODI_ASSISTANT_A_PKG`, `CODI_ASSISTANT_B_PKG`(각 앱의 Play 스토어 주소 `id=` 뒤 값), `CODI_ASSISTANT_A_LABEL`, `CODI_ASSISTANT_B_LABEL`(카드에 보일 이름, 20자 이내)을 넣고 **Codi phone rehearsal APK**를 다시 실행한다. 비어 있으면 「외부 비서 앱 설정이 없습니다」로 시작하지 않는다.
 
 **촬영 전 준비**: 두 앱에 원장이 미리 로그인, **빈 대화**를 열어 둔다(지난 대화·실명·메일이 화면에 없게). 두 앱 설정에서 **AI 학습 기본값**을 확인하고 끈다(한 앱은 처음부터 켜져 있음). 방해 금지, 알림 팝업 숨기기.
 
