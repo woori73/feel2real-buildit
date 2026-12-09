@@ -247,7 +247,7 @@ public class CodiWorkAgent {
           boolean oldPrompt = cards.isEmpty() && answer.cards().stream().anyMatch(card ->
               "review_required".equals(card.status()) || "choice_required".equals(card.status()));
           var reply = oldPrompt ? null : answer.message();
-          var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
+          var question = cached.photoDigest() == null || cached.request().sharedMaterial() != null ? cached.request().message() : "사진 채점 요청";
           var sources = cached.request().sharedMaterial() != null && CodiSharedMaterial.IMAGE.equals(question)
               ? Collections.<UUID>singletonList(null) : cached.request().attachmentSources();
           if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), sources));
@@ -297,11 +297,17 @@ public class CodiWorkAgent {
         var share = request.sharedMaterial();
         var peer = context.responses.get(share.peerRequestId());
         String peerText = peer != null && share.peerLabel().equals(peer.answer().model()) ? peer.request().message() : null;
-        var answer = new Answer(token, share.review(request.message(), peerText, sharedReview), List.of(), null, share.modelLabel());
-        // Raw imports and review output must never become commands on a later tool-enabled turn.
-        context.responses.put(request.requestId(), new Cached(request, photoDigest, answer));
-        context.expires = Instant.now().plus(CodiLimits.MEMORY);
-        return answer;
+        String report;
+        if (photos == null) {
+          report = share.review(request.message(), peerText, sharedReview);
+        } else {
+          if (!budget.tryAcquireCodi(principal.userId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 사용 한도에 도달했습니다.");
+          report = reads.maskAttachmentText(principal, vision.describe(photos, CodiSharedMaterial.DESCRIBE_IMAGE).text());
+        }
+        var answer = new Answer(token, report, List.of(), null, share.modelLabel());
+        var entry = CodiSharedMaterial.history(request.message(), report, share.modelLabel());
+        return rememberGroup(context, request, answer, List.of(CodiAgentModel.Turn.text("user", entry.question()),
+            CodiAgentModel.Turn.text("assistant", entry.answer())), photoDigest);
       }
       if (photos == null && request.action() == null && (context.awaitingAttachmentTask
           || context.attachmentReviewed && GRADING_COMMAND.matcher(request.message().strip()).matches())) {

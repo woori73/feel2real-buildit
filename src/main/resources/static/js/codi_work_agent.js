@@ -88,6 +88,7 @@
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons };
   if (typeof document === 'undefined') return;
+  window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
@@ -485,7 +486,10 @@
       row.append(box);
     }
     if (answer.message && !answer.cards?.some(card => card.type === 'PHONE_ACTION' || card.status === 'review_required')) {
-      shareButton(row, '공유', answer.message);
+      const actions = document.createElement('div');
+      actions.className = 'codi-share-row';
+      shareButton(actions, '공유', answer.message);
+      row.after(actions);
     }
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';

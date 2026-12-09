@@ -83,16 +83,19 @@
       const material = {source:kind, peerRequestId:kind !== '공유 자료' ? delegation?.[peer] || null : null};
       const request = {requestId:id, conversationId:room, message:blob ? '공유받은 사진' : '공유받은 글\n' + field.value.trim(),
         sharedMaterial:material};
+      let upload, thumb;
       if (blob) {
-        const thumb = await window.codiAttachments.thumbnail(blob);
+        request.attachmentSources = [null];
+        upload = await window.codiPhotoRequest(request, blob);
+        thumb = await window.codiAttachments.thumbnail(blob);
         if (!thumb) throw Error();
-        await local().sent(account,id,[thumb]);
       }
       if (epoch !== generation || owner !== account) return;
       const response = await fetch('/api/dashboard/codi-agent/conversation', {method:'POST',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+        ...(upload || {headers:{'Content-Type':'application/json'},body:JSON.stringify(request)})});
       if (!response.ok) throw Error();
       if (epoch !== generation || owner !== account) return;
+      if (thumb) await local().sent(account,id,[thumb]);
       if (kind !== '공유 자료') await local().delegation(account,room,delegation.cardId,kind,id);
       await plugin.dismiss({id});
       if (epoch !== generation || owner !== account) return;

@@ -234,7 +234,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     try {
-      if (body.sharedMaterial() != null) {
+      if (body.sharedMaterial() != null && photos == null) {
         var share = body.sharedMaterial();
         String peer = claim.history().stream()
             .filter(t -> share.peerRequestId() != null && t.request().equals(share.peerRequestId().toString())
@@ -307,11 +307,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       if (reply == null) {
         var exchanges=modelHistory(history);
         // phone_action 은 항상 모델 도구에 있다. 직접 조작 가능 여부만 요청마다 알린다(꺼져 있으면 공유 카드만).
+        String prompt = body.sharedMaterial() == null ? recall.prompt() : CodiSharedMaterial.DESCRIBE_IMAGE;
         reply = Boolean.TRUE.equals(body.phoneReady())
-            ? messages.answer(exchanges,question,photos,active,activity,recall.prompt(),true)
-            : question.equals(recall.prompt())
+            ? messages.answer(exchanges,question,photos,active,activity,prompt,true)
+            : question.equals(prompt)
             ? messages.answer(exchanges,question,photos,active,activity)
-            : messages.answer(exchanges,question,photos,active,activity,recall.prompt());
+            : messages.answer(exchanges,question,photos,active,activity,prompt);
       }
       activity.finish();
       var answer = reply;
@@ -324,7 +325,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 body.requestId(),
                 question,
                 recall.forTranscript(answer.text()),
-                answer.model(),
+                body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             return new Answer(saved.conversationId(), saved.message(), withPhoneCard(saved.cards(), answer.phone()),
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
@@ -359,8 +360,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     String summary = "";
 
     for (var t : turns) {
-      if (CodiSharedMaterial.imported(t.model())) continue;
-      recent.addLast(new CodiMessages.Exchange(t.question(), t.displayReply()));
+      recent.addLast(CodiSharedMaterial.imported(t.model())
+          ? CodiSharedMaterial.history(t.question(), t.displayReply(), t.model())
+          : new CodiMessages.Exchange(t.question(), t.displayReply()));
       if (recent.size() > CodiLimits.HISTORY) {
         var earliest = recent.removeFirst();
         summary = CodiConversationSummary.add(summary, earliest.question(), earliest.answer());

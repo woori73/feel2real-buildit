@@ -36,3 +36,25 @@ test('given 공유받은 사진 when 취소 then 대화나 서버에 자료가 �
   await expect(dialog).toBeHidden();
   expect(state.calls).toHaveLength(0);
 });
+
+test('given 공유 사진 when 대화에 추가 then 확인한 이미지 한 장을 기존 multipart 경로로 보낸다', async ({page}) => {
+  const image = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+  const state = await receive(page,{mime:'image/png',image});
+  const dialog = page.getByRole('dialog',{name:'공유받은 사진'});
+  await expect(dialog).toBeVisible();
+  expect(state.calls).toHaveLength(0);
+
+  const posts = [];
+  await page.route('**/api/dashboard/codi-agent/conversation', async route => {
+    const req = route.request();
+    const form = await new Response(req.postDataBuffer(),{headers:{'Content-Type':req.headers()['content-type']}}).formData();
+    const photo = form.get('photos');
+    posts.push({body:JSON.parse(await form.get('request').text()), photos:form.getAll('photos').length,
+      bytes:Buffer.from(await photo.arrayBuffer()).toString('base64')});
+    await route.fulfill({json:{message:'가명 이미지입니다.'}});
+  });
+  await dialog.getByRole('button',{name:'대화에 추가'}).click();
+  await expect(dialog).toBeHidden();
+  expect(posts).toEqual([{body:expect.objectContaining({message:'공유받은 사진',sharedMaterial:{source:'공유 자료',peerRequestId:null},attachmentSources:[null]}),
+    photos:1,bytes:image}]);
+});

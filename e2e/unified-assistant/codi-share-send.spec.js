@@ -94,6 +94,7 @@ test('given 웹 초안과 일반 답 when 공유를 취소하고 재시도하면
   expect(state.rows()).toBe(0);
   expect(await page.evaluate(() => window.shared)).toEqual(Array(2).fill('금요일 휴원 안내\n금요일은 휴원합니다.'));
   await page.getByRole('button',{name:'초안 취소'}).click();
-  await page.locator('.codi-answer').filter({hasText:'초안을 취소했습니다. 기록하지 않았습니다.'}).getByRole('button',{name:'공유',exact:true}).click();
+  await expect(page.getByText('초안을 취소했습니다. 기록하지 않았습니다.',{exact:true})).toBeVisible();
+  await page.locator('.codi-share-row').last().getByRole('button',{name:'공유',exact:true}).click();
   expect(await page.evaluate(() => window.shared.at(-1))).toBe('초안을 취소했습니다. 기록하지 않았습니다.');
 });
