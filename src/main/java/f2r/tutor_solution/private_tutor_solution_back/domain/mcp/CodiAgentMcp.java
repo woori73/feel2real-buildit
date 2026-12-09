@@ -38,7 +38,7 @@ public class CodiAgentMcp {
     public String displaySummary() {
       if (noticeDraft() || summary == null || summary.startsWith(tool + " · "))
         return CodiToolPresentation.draft(tool, arguments);
-      String safe = CodiToolPresentation.text(summary, List.of(tool), true);
+      String safe = CodiToolPresentation.text(summary, List.of(tool), arguments.propertyNames());
       return safe.isBlank() ? CodiToolPresentation.draft(tool, arguments) : safe;
     }
 
@@ -58,6 +58,9 @@ public class CodiAgentMcp {
     private final long owner, academy;
     private final boolean coordinator, deviceControl;
     public boolean hasDeviceControl() { return deviceControl; }
+    private final Set<String> argumentKeys = new LinkedHashSet<>();
+    public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
+
     private String ownerRequest;
     private boolean robotCommandUsed;
 
@@ -207,6 +210,7 @@ public class CodiAgentMcp {
 
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
     if (CodiMemories.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer)!=turn || !i.scopes().contains(McpOAuth.COORD_DRAFT))

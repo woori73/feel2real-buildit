@@ -195,17 +195,19 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenPrivateResults_whenTwoToolsStream_thenOnlySafeProgressAndCountsLeaveServer() throws Exception {
+  void givenTwoToolsWhenOwnerRequestsJson_thenKeepAnswerJsonAndHideOnlyToolEnvelopes() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     String secret = "가상학생 010-0000-0000 987654원";
+    String good = "```json\n{\n  \"날짜\": \"오늘\",\n  \"합계\": 3\n}\n```";
+    String privateBlock = "```json\n{\n  \"first\": \"private\",\n  \"query\": \"private\"\n}\n```";
     var blocks = List.of(
         Map.of("type","mcp_tool_use","id","one","server_name","f2r","name","f2r_tuition_status","input",Map.of("query",secret)),
         Map.of("type","mcp_tool_result","tool_use_id","one","is_error",false,"content",List.of(Map.of(
             "type","text","text",mapper.writeValueAsString(Map.of("rows",List.of(secret)))))),
         Map.of("type","mcp_tool_use","id","two","server_name","f2r","name","f2r_attendance_check","input",Map.of()),
         Map.of("type","mcp_tool_result","tool_use_id","two","is_error",true,"content",secret),
-        Map.of("type","text","text","조회가 끝났습니다.\nf2r_attendance_check · {\n  \"requestId\":\"internal-only\"\n}\n추가 확인은 필요 없습니다."));
+        Map.of("type","text","text","조회가 끝났습니다.\nf2r_attendance_check · {\n  \"requestId\":\"internal-only\"\n}\n추가 확인은 필요 없습니다.\n" + privateBlock + "\n" + good));
     var body = mapper.writeValueAsBytes(Map.of("id","test","type","message","role","assistant",
         "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
     server.createContext("/v1/messages", e -> CodiAgentTransportTest.streamFixture(e,body));
@@ -215,11 +217,12 @@ class CodiMessagesTest {
       var turn = mock(CodiAgentMcp.Turn.class);
       when(turn.url()).thenReturn("https://example.invalid/mcp");
       when(turn.bearer()).thenReturn("test-only");
+      when(turn.argumentKeys()).thenReturn(Set.of("query"));
       var events = new ArrayList<CodiToolActivity.Step>();
       var preview = new StringBuilder();
       var activity = new CodiToolActivity(preview::append,events::add);
-      var reply = transport.answer(List.of(),"오늘 우리 학원 할 일 정리해 줘",null,turn,activity);
-      assertThat(reply.text()).isEqualTo("조회가 끝났습니다.\n추가 확인은 필요 없습니다.");
+      var reply = transport.answer(List.of(),"오늘 우리 학원 할 일을 JSON으로 줘",null,turn,activity);
+      assertThat(reply.text()).isEqualTo("조회가 끝났습니다.\n추가 확인은 필요 없습니다.\n" + good);
       assertThat(preview.toString().strip()).isEqualTo(reply.text());
       assertThat(events).extracting(CodiToolActivity.Step::status).containsExactly("running","done","running","failed");
       assertThat(activity.steps()).extracting(CodiToolActivity.Step::summary)

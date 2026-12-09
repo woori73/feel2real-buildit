@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiToolPresentation;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -232,6 +233,7 @@ class CodiMessages implements AutoCloseable {
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();
           var visiblePreview = new CodiToolPresentation.Preview();
+          java.util.function.Consumer<String> emit = value -> preview.accept(McpRedaction.text(value));
           stream.stream().forEachOrdered(event -> {
             accumulator.accumulate(event);
             event.contentBlockStart().flatMap(start -> start.contentBlock().mcpToolUse())
@@ -250,12 +252,13 @@ class CodiMessages implements AutoCloseable {
               pendingLine.append(part.text());
               int end = pendingLine.lastIndexOf("\n");
               if (end >= 0) {
-                visiblePreview.emit(pendingLine.substring(0, end + 1), usedTools, preview);
+                visiblePreview.accept(pendingLine.substring(0, end + 1), usedTools, turn == null ? Set.of() : turn.argumentKeys(), emit);
                 pendingLine.delete(0, end + 1);
               }
             });
-            if (event.isContentBlockStop() && !pendingLine.isEmpty()) {
-              visiblePreview.emit(pendingLine.toString(), usedTools, preview);
+            if (event.isContentBlockStop()) {
+              visiblePreview.accept(pendingLine.toString(), usedTools, turn == null ? Set.of() : turn.argumentKeys(), emit);
+              visiblePreview.finish(emit);
               pendingLine.setLength(0);
             }
           });
@@ -298,7 +301,7 @@ class CodiMessages implements AutoCloseable {
             throw new IllegalStateException();
           for (String url : sources) if (text.indexOf(url) < 0) text.append("\n").append(url);
           String visible = CodiToolPresentation.text(
-              text.toString(), usedTools, !usedTools.isEmpty());
+              text.toString(), usedTools, turn == null ? Set.of() : turn.argumentKeys());
           if (visible.isBlank())
             visible = turn != null && !turn.decisions().isEmpty() ? "아래 초안을 확인해 주세요." : "도구 사용 내역을 확인해 주세요.";
           return new Reply(
