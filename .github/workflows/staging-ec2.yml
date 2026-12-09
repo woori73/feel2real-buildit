@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate]
+        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace]
 permissions:
   contents: read
   id-token: write
@@ -293,7 +293,7 @@ jobs:
     steps:
       - run: test "${{ needs.deploy.result }}" = success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'latency' || inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'lecture-trace' || inputs.mode == 'latency' || inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -426,6 +426,18 @@ jobs:
           option = {"investigate": " --owner", "lecture": " --lecture", "transport": " --transport", "align-scope": " --align-scope"}.get(os.environ["MODE"], "")
           print(json.dumps({"commands":[cmd+"systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 -"+option+" <<'PILOT'\n"+script+"\nPILOT\n"]}))
           MAKE
+          if [ "$MODE" = lecture-trace ]; then
+            python3 - <<'TRACE' > "$RUNNER_TEMP/acceptance.json"
+          import json
+          trace="""journalctl -u codi-staging.service --since '45 minutes ago' --no-pager -o cat | python3 -c 'import sys,re
+          for line in sys.stdin:
+              if "Codi stream incomplete type=" not in line: continue
+              match=re.search(r"Codi stream incomplete type=([a-zA-Z0-9_$]+) at=([a-zA-Z0-9_$.:<>-]+) continued=(true|false) mcp_calls=([0-9]+) web_searches=([0-9]+) web_fetches=([0-9]+)",line)
+              print("TRACE",*match.groups()) if match else print("TRACE format_mismatch")'
+          """
+          print(json.dumps({"commands":[trace]}))
+          TRACE
+          fi
           if [ "$MODE" = check-room-migrations ]; then
             jq -Rs '{commands:[("systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 - <<\"ROOM_HISTORY\"\n" + . + "\nROOM_HISTORY")]}' ops/codi-staging/check-room-migrations.py > "$RUNNER_TEMP/acceptance.json"
           fi
