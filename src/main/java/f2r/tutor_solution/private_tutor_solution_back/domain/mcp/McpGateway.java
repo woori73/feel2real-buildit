@@ -798,7 +798,7 @@ public class McpGateway {
             + " {school,grade,year,semester,exam}). preferredWorker 기본은 CLOUD(클라우드가 바로 처리)."
             + " TUTOR의 자기 학원 요청은 F2R 클라우드로 보내며 게시 요청과 OTHER는 지원하지 않습니다."
             + " 관리자 요청에서 「학원 PC에 맡겨줘」면 ACADEMY_PC(집 노트북은 HOME_LAPTOP) — 그 기기가 먼저, waitMinutes(기본 30) 안에 안 가져가면 다른 기기"
-            + "(ANY면 바로 아무 기기). 다른 세션 3회 검수 후 원장님께 알리고 내신 Wiki에 저장됩니다."
+            + "(ANY면 바로 아무 기기). 다른 세션 1회 검수 후 원장님께 알리고 내신 Wiki에 저장됩니다."
             + " publishDigital=true는 원장님이 디지털 모의고사 탑재까지 지시했을 때만."
             + " 제작 공장: track(NAESIN 내신 영어·CSAT 수능·IBT·SAT·TOEIC·KOREAN 국어·MATH 수학·SOCIAL 사회·SCIENCE 과학·OTHER 기타 과목(직접 입력))을 주면"
             + " OTHER에는 subject에 과목 이름을 입력합니다(한국사·물리학Ⅰ·정보·일본어 등)."
@@ -902,7 +902,7 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
             + " session은 이 제작 세션 이름(검수 세션과 달라야 함). 결과의 workInstructions를 그대로 따르세요(기출 형식·F2R 로고·"
-            + "다른 세션 3회 검수 → Wiki 저장 → 파일 업로드 → f2r_pc_task_finish).",
+            + "다른 세션 1회 검수 → Wiki 저장 → 파일 업로드 → f2r_pc_task_finish).",
         Map.of("jobId", string(), "worker", string(), "session", string()), List.of("jobId", "worker")));
     out.add(writeTool("f2r_pc_task_upload_begin",
         "가져간 문제제작 작업의 완성 파일(PDF·HTML·HWPX·ZIP, 50 MiB 이하)을 F2R에 올릴 1회용 티켓을 발급합니다."
@@ -932,14 +932,14 @@ public class McpGateway {
         "(검수 세션용) 만든 세션이 아닌 새 세션이 f2r_pc_task_brief로 제작 지시서를 읽은 뒤(briefHash 필수) 결과물을 기출과 대조해 검수 결과를 남깁니다. reviewer는 검수 세션 이름(세션마다 다르게),"
             + " verdict PASS·FIX, checks{pastExamStyle(기출 발문·선택지·편집·부호), modelHtml(기존 학습지 HTML 반영),"
             + " operatorRequest(원장님 요구 반영), logo(첫 페이지 F2R 로고), original(지문·보기·선지·해설을 새로 씀 — 다른 회사 지문·문항·그림 없음)} — PASS면 다섯 다 true, notes(고칠 점·확인 내용)."
-            + " 학습지·예상문제·직보·주간 시험지는 서로 다른 세션 3곳의 PASS가 있어야 끝낼 수 있고, FIX 뒤에는 다시 3곳이 필요합니다.",
+            + " 학습지·예상문제·직보·주간 시험지는 서로 다른 세션 1곳의 PASS가 있어야 끝낼 수 있고, FIX 뒤에는 다시 1곳이 필요합니다.",
         Map.of("jobId", string(), "reviewer", string(), "briefHash", string(), "verdict", string(), "notes", string(),
             "checks", Map.of("type", "object", "properties", Map.of("pastExamStyle", Map.of("type", "boolean"),
                 "modelHtml", Map.of("type", "boolean"), "operatorRequest", Map.of("type", "boolean"),
                 "logo", Map.of("type", "boolean"), "original", Map.of("type", "boolean")))),
         List.of("jobId", "reviewer", "briefHash", "verdict")));
     out.add(writeTool("f2r_pc_task_finish",
-        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 3곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목),"
+        "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 1곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목),"
             + " downloads=[{label, url}](완성 PDF·HWP의 https://feel2real.co.kr/ 링크, 최대 10개). DONE이면 요청자 이메일로 요약·링크를 보내고 결과 delivery에 발송 여부를 남깁니다.",
         Map.of("jobId", string(), "outcome", string(), "summary", string(), "wikiRef", string(),
             "downloads", Map.of("type", "array", "items", Map.of("type", "object", "properties",

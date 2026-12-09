@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @SuppressWarnings("unchecked")
-@DisplayName("CoordFactoryService — 제작 현황판(기존 대기열 위의 화면: 요청·공정 6단계·검수 3곳·게시)")
+@DisplayName("CoordFactoryService — 제작 현황판(기존 대기열 위의 화면: 요청·공정 6단계·검수 1곳·게시)")
 class CoordFactoryServiceTest {
 
   static final JsonMapper JSON = JsonMapper.builder().build();
@@ -105,11 +105,11 @@ class CoordFactoryServiceTest {
     pcTasks.review(ADMIN, jobId, a);
   }
 
-  /** 가져가기 → 검수 3곳 통과 → 완료까지. */
+  /** 가져가기 → 검수 1곳 통과 → 완료까지. */
   String completed() {
     String id = created();
     pcTasks.claim(ADMIN, id, "CLOUD", "MAKER-1");
-    for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(id, r);
+    pass(id, "REVIEW-1");
     pcTasks.finish(ADMIN, id, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12")));
     return id;
   }
@@ -132,7 +132,7 @@ class CoordFactoryServiceTest {
     assertThat(row).containsEntry("status", CoordJob.QUEUED).containsEntry("trackLabel", "내신(영어)").containsEntry("stage", "ANALYSIS")
         .containsEntry("stageNo", 1).containsEntry("ranges", "12~45쪽, 72~83쪽, 92~115쪽").containsEntry("exam", "신구중 2학년 2026년 2학기 기말")
         .containsEntry("pastExamRef", "내신위키 2025 2학기 기말 기출").containsEntry("itemLabels", List.of("기출 평가 요소 기반"))
-        .containsEntry("reviewsRequired", 3).containsEntry("canCancel", true).containsEntry("canApprove", false);
+        .containsEntry("reviewsRequired", 1).containsEntry("canCancel", true).containsEntry("canApprove", false);
     List<Map<String, String>> prompts = (List<Map<String, String>>) row.get("prompts");
     assertThat(prompts).hasSize(1);
     assertThat(prompts.get(0).get("text")).contains("F2R 대기 작업 처리해줘").contains("worker=CLOUD").contains(job.getJobId());
@@ -149,7 +149,7 @@ class CoordFactoryServiceTest {
     // when & then
     assertThatThrownBy(() -> service.create(ADMIN, noTrack)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("구분");
     assertThatThrownBy(() -> service.create(ADMIN, naesin("web-req-0003").put("type", "OTHER")))
-        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("3곳");
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("1곳");
     assertThatThrownBy(() -> service.create(TUTOR, naesin("web-req-0004"))).isInstanceOf(AccessDeniedException.class);
     assertThat(store).isEmpty();
   }
@@ -183,24 +183,32 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수 단계(통과 1곳) when board then 검수 1/3과 검수 의견이 보이고, 남은 2곳만큼 새 이름의 검수 세션 문장을 건넨다")
+  @DisplayName("given 검수 단계(통과 0곳) when board then 검수 0/1과 새 이름의 검수 세션 문장 1개, PASS 1곳 뒤에는 검수 의견이 보이고 원장 확인 대기가 된다")
   void reviewStageShowsOpinionsAndPrompts() {
     // given
     String id = created();
     pcTasks.claim(ADMIN, id, "CLOUD", "MAKER-1");
     pcTasks.stage(ADMIN, id, JSON.createObjectNode().put("stage", "REVIEW"));
-    pass(id, "REVIEW-1");
 
     // when
     Map<String, Object> row = rowOf(id);
 
     // then
-    assertThat(row).containsEntry("stage", "REVIEW").containsEntry("stateLabel", "검수 1/3").containsEntry("reviewsPassed", 1);
-    assertThat((List<Map<String, Object>>) row.get("reviews")).singleElement().satisfies(r -> assertThat(r)
-        .containsEntry("verdict", "PASS").containsEntry("reviewer", "REVIEW-1").containsEntry("notes", "기출 대조 끝").containsEntry("counted", true));
+    assertThat(row).containsEntry("stage", "REVIEW").containsEntry("stateLabel", "검수 0/1").containsEntry("reviewsPassed", 0);
     List<Map<String, String>> prompts = (List<Map<String, String>>) row.get("prompts");
-    assertThat(prompts).extracting(p -> p.get("label")).containsExactly("검수 세션 REVIEW-2 (새 세션에서)", "검수 세션 REVIEW-3 (새 세션에서)");
-    assertThat(prompts.get(0).get("text")).contains("F2R 검수 jobId=" + id).contains("reviewer=REVIEW-2").contains("f2r_pc_task_brief");
+    assertThat(prompts).extracting(p -> p.get("label")).containsExactly("검수 세션 REVIEW-1 (새 세션에서)");
+    assertThat(prompts.get(0).get("text")).contains("F2R 검수 jobId=" + id).contains("reviewer=REVIEW-1").contains("f2r_pc_task_brief");
+
+    // when
+    pass(id, "REVIEW-1");
+    Map<String, Object> passedRow = rowOf(id);
+
+    // then
+    assertThat(passedRow).containsEntry("stage", "PUBLISH").containsEntry("stateLabel", "검수 통과 — 원장 확인·저장 대기")
+        .containsEntry("reviewsPassed", 1);
+    assertThat((List<Map<String, Object>>) passedRow.get("reviews")).singleElement().satisfies(r -> assertThat(r)
+        .containsEntry("verdict", "PASS").containsEntry("reviewer", "REVIEW-1").containsEntry("notes", "기출 대조 끝").containsEntry("counted", true));
+    assertThat((List<?>) passedRow.get("prompts")).isEmpty();
   }
 
   @Test
@@ -224,7 +232,7 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수 3곳 통과 뒤 완료 when 게시 승인 → 게시됨 표시 → 게시 내림 then 게시 대기 → 탑재 대기 → 게시됨(주소) → 다시 게시 대기")
+  @DisplayName("given 검수 1곳 통과 뒤 완료 when 게시 승인 → 게시됨 표시 → 게시 내림 then 게시 대기 → 탑재 대기 → 게시됨(주소) → 다시 게시 대기")
   void publishFlow() {
     // given
     String id = completed();
@@ -262,20 +270,19 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 아직 처리 중·검수 2곳으로 끝난 예전 작업 when 게시 승인 then 거절(완료 + 검수 3곳이어야 게시)")
-  void approveNeedsCompletedAndThreeReviews() {
+  @DisplayName("given 아직 처리 중·검수 없이 끝난 작업 when 게시 승인 then 거절(완료 + 검수 1곳이어야 게시)")
+  void approveNeedsCompletedAndOneReview() {
     // given
     String running = created();
     pcTasks.claim(ADMIN, running, "CLOUD", "MAKER-1");
     String old = (String) service.create(ADMIN, naesin("web-req-0021")).get("jobId");
     pcTasks.claim(ADMIN, old, "CLOUD", "MAKER-1");
-    pass(old, "REVIEW-1");
-    pass(old, "REVIEW-2");
-    store.get(old).complete("{\"summary\":\"예전 기준(2곳)으로 끝난 작업\"}", LocalDateTime.of(2026, 11, 20, 9, 0));
+    store.get(old).complete("{\"summary\":\"검수 없이 끝난 작업\"}", LocalDateTime.of(2026, 11, 20, 9, 0));
 
     // when & then
     assertThatThrownBy(() -> service.approvePublish(ADMIN, running)).isInstanceOf(IllegalStateException.class).hasMessageContaining("완료된");
-    assertThatThrownBy(() -> service.approvePublish(ADMIN, old)).isInstanceOf(IllegalStateException.class).hasMessageContaining("3곳");
+    assertThatThrownBy(() -> service.approvePublish(ADMIN, old)).isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("1곳 필요").hasMessageContaining("0곳");
     assertThat(rowOf(old)).containsEntry("canApprove", false).containsKey("publishBlock");
   }
 
@@ -334,12 +341,12 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 시험 묶음을 내고 그 판으로 검수 3곳 통과·완료 when 게시 승인 then 학생 풀이 페이지에 PUBLISHED로 올라가고 게시됨이 된다")
+  @DisplayName("given 시험 묶음을 내고 그 판으로 검수 1곳 통과·완료 when 게시 승인 then 학생 풀이 페이지에 PUBLISHED로 올라가고 게시됨이 된다")
   void approvePublishesExamPackage() {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     finish(id);
 
     // when
@@ -357,7 +364,7 @@ class CoordFactoryServiceTest {
     assertThat(questionStore.get(0).getAudioMode()).isEqualTo("NONE");
     assertThat(questionStore.get(1).getAnswerKey()).isEqualTo("B,D");
     assertThat(questionStore.get(1).getTaskType()).isEqualTo("NAESIN_MC5_MULTI");
-    assertThat((Map<String, Object>) out.get("examPackage")).containsEntry("published", true).containsEntry("passesAfterSubmit", 3);
+    assertThat((Map<String, Object>) out.get("examPackage")).containsEntry("published", true).containsEntry("passesAfterSubmit", 1);
   }
 
   @Test
@@ -366,7 +373,7 @@ class CoordFactoryServiceTest {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     finish(id);
     service.approvePublish(ADMIN, id);
 
@@ -380,12 +387,12 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수 3곳 뒤 묶음을 다시 냄 when 게시 승인 then 지금 판의 검수가 0곳이라 거절하고 승인 기록도 남기지 않는다")
+  @DisplayName("given 검수 1곳 뒤 묶음을 다시 냄 when 게시 승인 then 지금 판의 검수가 0곳이라 거절하고 승인 기록도 남기지 않는다")
   void resubmittedPackageNeedsNewReviews() {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
     finish(id);
     int before = history.size();
@@ -404,7 +411,7 @@ class CoordFactoryServiceTest {
   void approveWithoutPackageKeepsManualFlow() {
     // given
     String id = claimed();
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     finish(id);
 
     // when
@@ -491,7 +498,7 @@ class CoordFactoryServiceTest {
     ObjectNode korean = naesin("web-req-0031").put("track", "KOREAN");
     String other = (String) service.create(ADMIN, korean).get("jobId");
     pcTasks.claim(ADMIN, other, "CLOUD", "MAKER-1");
-    for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) pass(other, r);
+    pass(other, "REVIEW-1");
     pcTasks.finish(ADMIN, other, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "저장")));
     assertThat(service.approvePublish(ADMIN, other)).containsEntry("canUpload", false).containsEntry("canMarkPublished", true);
 
@@ -503,12 +510,12 @@ class CoordFactoryServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수 3곳 통과·완료한 묶음 when 대화 게시 승인을 토큰 없이 → 토큰과 함께 then 처음엔 올리지 않고 요약·토큰만, 두 번째에 학생 페이지에 올라간다")
+  @DisplayName("given 검수 1곳 통과·완료한 묶음 when 대화 게시 승인을 토큰 없이 → 토큰과 함께 then 처음엔 올리지 않고 요약·토큰만, 두 번째에 학생 페이지에 올라간다")
   void publishFromChatNeedsConfirmation() {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     finish(id);
 
     // when
@@ -533,7 +540,7 @@ class CoordFactoryServiceTest {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
     finish(id);
     String token = (String) service.publishFromChat(ADMIN, id, null).get("confirm_token");
     String forged = token.substring(0, token.indexOf('.') + 1) + "00";
@@ -551,7 +558,7 @@ class CoordFactoryServiceTest {
     // given
     String id = claimed();
     publisher.submit(ADMIN, id, examPackage("TP-NAESIN-SGM2-2602-R13"));
-    pass(id, "REVIEW-1"); pass(id, "REVIEW-2"); pass(id, "REVIEW-3");
+    pass(id, "REVIEW-1");
 
     // when & then
     assertThatThrownBy(() -> service.publishFromChat(ADMIN, id, null)).isInstanceOf(IllegalStateException.class);

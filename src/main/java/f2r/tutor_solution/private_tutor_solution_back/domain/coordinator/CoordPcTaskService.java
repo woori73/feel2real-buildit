@@ -33,9 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 「학원 PC에 맡겨줘」처럼 preferredWorker를 정하면 그 기기가 먼저 가져가고, 맡긴 뒤 waitMinutes(기본 30분) 안에 가져가지 않으면 다른
  * 기기가 가져갈 수 있다. preferredWorker=ANY면 바로 아무 기기나.
  *
- * <p>검수(사용자 지시 2026-11-19, 2026-11-22 대표 지시로 2곳 → 3곳): 학습지·예상문제·직보·주간 시험지는 만든 세션이 아닌
- * <b>다른 세션 3곳 이상</b>이 기출 대조·모델 HTML 반영·원장 요구 반영·F2R 로고를 확인하고 {@code f2r_pc_task_review}로 PASS를 남겨야
- * DONE으로 끝낼 수 있다. FIX가 나오면 고친 뒤 다시 3곳의 PASS가 필요하다. 순서: 제작 → 검수 3회 → 원장님께 알림·동의 → 내신 Wiki 저장
+ * <p>검수(사용자 지시 2026-11-19, 2026-11-22 대표 지시로 2곳 → 3곳, 2026-12-09 원장 지시로 1곳): 학습지·예상문제·직보·주간 시험지는 만든 세션이 아닌
+ * <b>다른 세션 1곳 이상</b>이 기출 대조·모델 HTML 반영·원장 요구 반영·F2R 로고를 확인하고 {@code f2r_pc_task_review}로 PASS를 남겨야
+ * DONE으로 끝낼 수 있다. FIX가 나오면 고친 뒤 다시 1곳의 PASS가 필요하다. 순서: 제작 → 검수 1회 → 원장님께 알림·동의 → 내신 Wiki 저장
  * → (원장 지시가 있으면) 디지털 모의고사 탑재 준비.
  *
  * <p>제작 공장(대표 지시 2026-11-22): 요청에 track(과목·시험 구분 9종)을 주면 시험 범위 쪽수 구간·기출/시험범위 자료 위치·문항 표시를
@@ -61,12 +61,12 @@ public class CoordPcTaskService {
   static final String DEFAULT_WORKER = "CLOUD";
   /** 검수가 필요한 작업 종류(OTHER는 내용이 제각각이라 제외). */
   static final Set<String> REVIEWED_TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY");
-  /** 대표 지시 2026-11-22: 만든 세션이 아닌 세션 최소 3곳. */
-  static final int REQUIRED_REVIEWS = 3;
+  /** 대표 지시 2026-11-22: 만든 세션이 아닌 세션 최소 1곳(2026-12-09 원장 지시로 3곳 → 1곳). */
+  static final int REQUIRED_REVIEWS = 1;
   /** 검수 체크 항목 — PASS면 모두 true여야 한다. original은 대표 결정(2026-11-22)으로 더한 다섯째 항목. */
   static final List<String> REVIEW_CHECKS = List.of("pastExamStyle", "modelHtml", "operatorRequest", "logo", "original");
   private static final int EXAM_BRIEF_VERSION = 2;
-  private static final String SESSION_MODEL = "제작·검수 세션 모델: Sonnet 5.5. 제작 세션과 독립 검수 세션 3곳 모두 같은 모델을 선택한다.";
+  private static final String SESSION_MODEL = "제작·검수 세션 모델: Sonnet 5.5. 제작 세션과 독립 검수 세션 모두 같은 모델을 선택한다.";
   private static final String LESSON_SCOPE = "시험 범위 레슨의 문법·어휘만 쓴다.";
   private static final String SOURCE_RULE = "학습지·교재의 영영풀이·예문·해설도 그대로 옮기지 않는다.";
   private static final String FONT_SETUP = "조판 전에 F2R 저장소 루트에서 `bash ops/fonts/ko/install.sh`를 실행한다."
@@ -229,7 +229,7 @@ public class CoordPcTaskService {
         + ("ANY".equals(preferred) ? "" : ", " + wait + "분 안에 가져가지 않으면 다른 기기가 대신 처리할 수 있습니다") + ". "
         + ("ACADEMY_PC".equals(preferred) || "HOME_LAPTOP".equals(preferred)
             ? "휴대폰 Claude 앱 → Code → " + WORKER_LABEL.get(preferred) + " 세션에서 「대기 작업 처리해줘」라고 하면 됩니다."
-            : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 3곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
+            : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 1곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
                 + " 바로 시작하려면 Claude 앱 → Code → 새 세션에서 「F2R 대기 작업 처리해줘(worker=CLOUD)」라고 하면 됩니다.")
         + " 진행은 f2r_pc_task_list로 봅니다.");
     return out;
@@ -571,7 +571,7 @@ public class CoordPcTaskService {
 
   /**
    * PC의 Claude Code가 따를 지시문. 기존 내신 Wiki 「문제 만들기」 흐름, 그 학교 최근 기출(past_exams), Wiki의 기존 완성본 HTML을 모델로
-   * 쓰고, 다른 세션 3회 검수 → 원장님 알림·동의 → Wiki 저장 → (지시 시) 디지털 모의고사 탑재 준비 순서를 따른다.
+   * 쓰고, 다른 세션 1회 검수 → 원장님 알림·동의 → Wiki 저장 → (지시 시) 디지털 모의고사 탑재 준비 순서를 따른다.
    */
   static String brief(JsonNode plan, String jobId) {
     if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
@@ -715,7 +715,7 @@ public class CoordPcTaskService {
           .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 ")
           .append("⑥ 선지·지문 문장을 기출과 한 줄씩 대조(").append(STEM_RULE).append(") 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
       s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
-          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
+          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, reviewer 이름 AUTO-REVIEW-1, 다시 띄우면 AUTO-REVIEW-2처럼 새 이름). ")
           .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
           .append("하위 에이전트를 쓸 수 없는 환경이면 터미널에서 claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\"처럼 새 세션으로 자동 실행한다. 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
           .append(" ② 기존 학습지 HTML 모델 반영 ③ 원장님 요구(f2r_pc_task_list의 이 작업 count·instructions — 원장님께 다시 묻지 않음) 반영 ④ 첫 페이지 F2R 로고 ⑤ 지문·보기·선지·해설을 새로 썼는지(다른 회사 지문·문항·그림 없음)를 확인하고 f2r_pc_task_review")

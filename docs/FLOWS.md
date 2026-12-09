@@ -1263,7 +1263,7 @@ ADMIN 대시보드 → 기존 학생 요약 + `/weekly-plan` 병렬 조회 → �
 2. **기본(클라우드)**: 원장이 휴대폰 Claude 앱 → Code → 새 세션에서 "F2R 대기 작업 처리해줘(worker=CLOUD)" → `f2r_pc_task_list(worker=CLOUD)` → `f2r_pc_task_claim`(`running`). 설치 없음.
 3. **학원 PC 선택**: "학원 PC에 맡겨줘" → preferredWorker=ACADEMY_PC. 학원 PC 세션(`tools/f2r-pc/start-f2r-pc.bat`로 켠 `claude remote-control`)에서 처리. 30분 안에 가져가지 않으면 다른 기기가 가져갈 수 있다.
 4. 제작: 내신 Wiki `get_final_context` → 그 학교 최근 기출의 발문·선택지·편집·부호를 그대로, 기존 학습지 HTML을 모델로, 첫 페이지 F2R 로고 → `outputs/<jobId>/`.
-5. 검수: 만든 세션이 아닌 새 세션 3곳(2026-11-22 대표 지시, 그 전 2곳)이 먼저 `f2r_pc_task_brief`로 **제작 지시서(md)**를 끝까지 읽고(briefHash 필수),(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`, `REVIEW-2`, `REVIEW-3`)이 기출 대조·모델 반영·원장 요구·로고를 확인하고 `f2r_pc_task_review`. FIX면 고친 뒤 다시 3곳.
+5. 검수: 만든 세션이 아닌 새 세션 1곳(2026-12-09 원장 지시로 3곳 → 1곳. 2026-11-22~12-09는 3곳, 그 전 2곳)이 먼저 `f2r_pc_task_brief`로 **제작 지시서(md)**를 끝까지 읽고(briefHash 필수),(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`, `REVIEW-2`, `REVIEW-3`)이 기출 대조·모델 반영·원장 요구·로고를 확인하고 `f2r_pc_task_review`. FIX면 고친 뒤 다시 3곳.
 6. 검수 통과 → 원장님께 알림 → 동의 → 내신 Wiki 저장(confirm_token) → 원장 지시(publishDigital)가 있으면 디지털 모의고사 탑재 자료 준비(실제 탑재는 개발 PR + 배포 승인) → `f2r_pc_task_finish`(DONE은 검수 PASS 3곳이 없으면 거절).
 
 ### 제작 공장 — Claude와 함께 문제 제작 (2026-11-22, `/dashboard/factory`)
@@ -1331,7 +1331,7 @@ ADMIN 대시보드 → 기존 학생 요약 + `/weekly-plan` 병렬 조회 → �
 
 ## 제작 공장 → 학생 풀이 페이지 게시 (2026-11-22)
 
-제작 세션이 디지털 모의고사 시험 묶음을 내고(`f2r_pc_task_exam_submit`) → 검수 세션 3곳이 같은 묶음으로 검수 → 작업 완료 → 원장이 `/dashboard/factory` 자세히 창에서 「게시 승인」 → 학생 풀이 페이지(내신 `/naesintest`, 국어·수학·사회·과학 `/learn?tab=…`)에 바로 올라간다. 「게시 내림」은 학생 페이지에서 내린다(기록은 남음). 수능·iBT·SAT·TOEIC 세트는 탑재 PR 절차 그대로.
+제작 세션이 디지털 모의고사 시험 묶음을 내고(`f2r_pc_task_exam_submit`) → 검수 세션 1곳이 같은 묶음으로 검수 → 작업 완료 → 원장이 `/dashboard/factory` 자세히 창에서 「게시 승인」 → 학생 풀이 페이지(내신 `/naesintest`, 국어·수학·사회·과학 `/learn?tab=…`)에 바로 올라간다. 「게시 내림」은 학생 페이지에서 내린다(기록은 남음). 수능·iBT·SAT·TOEIC 세트는 탑재 PR 절차 그대로.
 
 ## 코디 인강 제작 (2026-12-02, `kind=LECTURE`)
 
