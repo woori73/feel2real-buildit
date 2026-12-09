@@ -65,6 +65,7 @@ class CodiAgentAttendanceMySqlTest {
     var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
     long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
     when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE","message","대전 교통편 조사"),true);
     when(messages.answer(anyList(),anyString(),isNull(),isNull(),any()))
         .thenReturn(new CodiMessages.Reply("대전 교통편을 조사합니다.","시험",null,plan));
