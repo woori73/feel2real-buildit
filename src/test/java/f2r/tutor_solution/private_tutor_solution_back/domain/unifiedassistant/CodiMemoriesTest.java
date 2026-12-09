@@ -118,4 +118,14 @@ class CodiMemoriesTest {
         .contains("0046", "5678")
         .doesNotContain("010-0000", "1234");
   }
+
+  @Test
+  void givenMemorySettingsNotice_whenShown_thenItSaysNoTrainingWithoutServerWording() {
+    // given: 원장 결정 12-09 — 「Claude API(해외 서버)로 전송」 표현 삭제
+    String notice = CodiMemories.NOTICE;
+
+    // when / then
+    assertThat(notice).isEqualTo("입력한 내용은 AI 학습에 쓰이지 않습니다.").doesNotContain("API", "해외", "서버");
+    assertThat(CodiMemories.VERSION).isEqualTo("2026-12-09");
+  }
 }
