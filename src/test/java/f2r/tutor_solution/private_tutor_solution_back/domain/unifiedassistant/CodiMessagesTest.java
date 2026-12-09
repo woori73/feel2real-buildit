@@ -271,7 +271,7 @@ class CodiMessagesTest {
           "type","web_fetch_result","url","https://example.invalid/notice/" + i,
           "content",Map.of("type","document","source",Map.of("type","text","media_type","text/plain","data","예시 자료")))));
     }
-    blocks.add(Map.of("type","text","text","확인한 내용입니다.","citations",List.of(Map.of(
+    blocks.add(Map.of("type","text","text","requestId=internal-only","citations",List.of(Map.of(
         "type","char_location","document_index",1,"document_title","공지","cited_text","자료","start_char_index",0,"end_char_index",2))));
     var body = mapper.writeValueAsBytes(Map.of("id","sample","type","message","role","assistant",
         "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
@@ -280,8 +280,8 @@ class CodiMessagesTest {
     server.start();
     try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
         .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).apiKey("synthetic").build(),"quick","deep",clock)) {
-      assertThat(transport.answer(List.of(),"공지를 읽어 줘",null,null).text())
-          .isEqualTo("확인한 내용입니다.\nhttps://example.invalid/notice/1");
+      assertThat(transport.answer(List.of(),"압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘",null,null).text())
+          .isEqualTo("도구 사용 내역을 확인해 주세요.\n\n출처\nhttps://example.invalid/notice/1");
     } finally { server.stop(0); }
   }
 

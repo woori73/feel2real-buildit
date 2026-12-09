@@ -268,7 +268,7 @@ class CodiMessages implements AutoCloseable {
         var accumulator = new ToolInputStream();
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();
-          var visiblePreview = new CodiToolPresentation.Preview();
+          var visiblePreview = new CodiToolPresentation.Preview(sources);
           java.util.function.Consumer<String> emit = value -> preview.accept(McpRedaction.text(value));
           stream.stream().forEachOrdered(event -> {
             accumulator.accumulate(event);
@@ -334,7 +334,7 @@ class CodiMessages implements AutoCloseable {
                   .or(() -> citation.pageLocation().map(c -> c.documentIndex()))
                   .or(() -> citation.contentBlockLocation().map(c -> c.documentIndex()));
               if (url.isEmpty()) url = index.filter(i -> i >= 0 && i < documents.size()).map(i -> documents.get(i.intValue()));
-              url.filter(CodiMessages::safeSource).ifPresent(sources::add);
+              url.filter(CodiToolPresentation::citationUrl).ifPresent(sources::add);
             }
           });
         }
@@ -350,13 +350,12 @@ class CodiMessages implements AutoCloseable {
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
             throw new IllegalStateException();
-          for (String url : sources) if (text.indexOf(url) < 0) text.append("\n").append(url);
           String visible = CodiToolPresentation.text(
-              text.toString(), usedTools, turn == null ? Set.of() : turn.argumentKeys());
+              text.toString(), usedTools, turn == null ? Set.of() : turn.argumentKeys(), sources);
           if (visible.isBlank())
             visible = turn != null && !turn.decisions().isEmpty() ? "아래 초안을 확인해 주세요." : "도구 사용 내역을 확인해 주세요.";
           return new Reply(
-              visible, response.model().asString(),
+              withSources(visible, sources), response.model().asString(),
               new Usage(input, output, cacheRead, cacheWrite, searches, fetches));
         }
         if (stop.equals(BetaStopReason.TOOL_USE)) {
@@ -371,7 +370,7 @@ class CodiMessages implements AutoCloseable {
             var plan = CodiPhoneAction.parse(args == null ? Map.of() : args, phoneReady);
             String lead = text.toString().strip();
             String visible = (lead.isEmpty() ? "" : lead + "\n\n") + plan.summary();
-            return new Reply(visible, response.model().asString(), new Usage(input, output, cacheRead, cacheWrite, searches, fetches), plan);
+            return new Reply(withSources(visible, sources), response.model().asString(), new Usage(input, output, cacheRead, cacheWrite, searches, fetches), plan);
           } catch (IllegalArgumentException | IllegalStateException rejected) {
             // 값이 맞지 않으면(방 이름 없음·연락처 포함 등) 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 넘기지 않는다.
             var result = BetaToolResultBlockParam.builder().toolUseId(use.id()).isError(true)
@@ -444,13 +443,8 @@ class CodiMessages implements AutoCloseable {
     BetaMessage message() { return sdk.message(); }
   }
 
-  private static boolean safeSource(String value) {
-    try {
-      var uri = java.net.URI.create(value);
-      return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null;
-    } catch (IllegalArgumentException invalid) {
-      return false;
-    }
+  private static String withSources(String visible, Set<String> sources) {
+    return sources.isEmpty() ? visible : visible + "\n\n출처\n" + String.join("\n", sources);
   }
 
   // Provider validation errors can quote a prompt or a credential. Expose only fixed categories.
