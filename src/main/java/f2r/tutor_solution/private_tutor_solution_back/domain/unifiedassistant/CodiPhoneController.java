@@ -65,6 +65,16 @@ final class CodiPhoneController {
             observation.toString(),
             jpeg);
       }
+      case "compare" -> {
+        access.requireAcademy(owner);
+        var answers = CodiChiefCompare.answers(data.path("answers"));
+        var report = sessions.compare(owner.userId(), runId(data), answers);
+        yield Map.of(
+            "report",
+            report.text(),
+            "usage",
+            Map.of("input", report.input(), "output", report.output()));
+      }
       case "stop" -> {
         sessions.stop(owner.userId(), runId(data));
         yield Map.of("stopped", true);

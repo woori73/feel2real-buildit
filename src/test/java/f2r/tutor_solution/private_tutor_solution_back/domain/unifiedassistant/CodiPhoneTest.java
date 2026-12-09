@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 class CodiPhoneTest {
   private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T01:00:00Z"), ZoneOffset.UTC);
   private final CodiPhonePlanner planner = mock(CodiPhonePlanner.class);
-  private final CodiPhoneSession sessions = new CodiPhoneSession(clock, planner);
+  private final CodiPhoneSession sessions = new CodiPhoneSession(clock, planner, mock(CodiChiefCompare.class));
 
   @Test
   void givenSignedRequest_whenOwnerDeviceRepeatsOrChangesIt_thenOnlyFirstOriginalIsAccepted()

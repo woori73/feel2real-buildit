@@ -15,6 +15,7 @@ final class CodiPhoneSession {
   private final Map<UUID, Run> live = new ConcurrentHashMap<>();
   private final InstantSource clock;
   private final CodiPhonePlanner planner;
+  private final CodiChiefCompare chief;
 
   private static final class Run {
     final long owner;
@@ -29,9 +30,21 @@ final class CodiPhoneSession {
     }
   }
 
-  CodiPhoneSession(InstantSource clock, CodiPhonePlanner planner) {
+  CodiPhoneSession(InstantSource clock, CodiPhonePlanner planner, CodiChiefCompare chief) {
     this.clock = clock;
     this.planner = planner;
+    this.chief = chief;
+  }
+
+  /** 비서실장 시연의 마지막 단계. 시작한 원장의 살아 있는 실행 하나에 한 번만 쓸 수 있다. */
+  CodiChiefCompare.Report compare(long owner, UUID id, List<CodiChiefCompare.Answer> answers) {
+    Run run = live.get(id);
+    if (run == null || run.owner != owner) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    synchronized (run) {
+      if (!active(id, run) || !live.remove(id, run))
+        throw new ResponseStatusException(HttpStatus.GONE);
+    }
+    return chief.compare(answers);
   }
 
   synchronized UUID start(long owner, String goal) {

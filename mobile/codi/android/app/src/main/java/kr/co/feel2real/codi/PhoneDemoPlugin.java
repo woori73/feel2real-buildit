@@ -150,14 +150,29 @@ public class PhoneDemoPlugin extends Plugin {
                 startRun(call, scenario, goal, robot.action, robot);
                 return;
               }
+              boolean assistant = scenario.assistant();
+              if (assistant && !PhoneScenario.assistantsConfigured()) {
+                call.reject("외부 비서 앱 설정이 없습니다. 시연 APK 빌드 설정을 확인해 주세요.");
+                return;
+              }
               opening = true;
+              // 비서실장: 위임 카드에 보낼 곳과 지시문 전체를 보여 주고, 승인해야만 시작한다.
               String detail =
-                  scenario == PhoneScenario.CHAT
-                      ? PhoneScenario.ROOM + "\n" + PhoneScenario.MESSAGE
-                      : scenario == PhoneScenario.MAP ? PhoneScenario.CAFE : PhoneScenario.LECTURE;
+                  assistant
+                      ? ChiefOfStaff.card(PhoneScenario.ASSIST_A.label, PhoneScenario.ASSIST_B.label)
+                      : scenario == PhoneScenario.CHAT
+                          ? PhoneScenario.ROOM + "\n" + PhoneScenario.MESSAGE
+                          : scenario == PhoneScenario.MAP
+                              ? PhoneScenario.CAFE
+                              : PhoneScenario.LECTURE;
               new AlertDialog.Builder(getActivity())
-                  .setTitle(scenario.label + " 시연 시작")
-                  .setMessage(detail + "\n\n가명 계정과 방해 금지 모드를 확인해 주세요. 시연 중 선택한 앱 화면을 읽습니다.")
+                  .setTitle(assistant ? "다른 비서에게 맡기기" : scenario.label + " 시연 시작")
+                  .setMessage(
+                      detail
+                          + "\n\n"
+                          + (assistant
+                              ? "두 비서 앱에 미리 로그인하고 빈 대화를 열어 두세요. 시연 중 두 앱 화면을 읽습니다."
+                              : "가명 계정과 방해 금지 모드를 확인해 주세요. 시연 중 선택한 앱 화면을 읽습니다."))
                   .setOnCancelListener(
                       d -> {
                         opening = false;
@@ -169,7 +184,15 @@ public class PhoneDemoPlugin extends Plugin {
                         opening = false;
                         call.resolve();
                       })
-                  .setPositiveButton("시작", (d, w) -> startRun(call, scenario, goal, detail, null))
+                  .setPositiveButton(
+                      assistant ? "승인" : "시작",
+                      (d, w) ->
+                          startRun(
+                              call,
+                              scenario,
+                              goal,
+                              assistant ? ChiefOfStaff.INSTRUCTION : detail,
+                              null))
                   .show();
             });
   }
