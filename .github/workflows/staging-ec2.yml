@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups]
+        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups]
 permissions:
   contents: read
   id-token: write
@@ -231,7 +231,7 @@ jobs:
     steps:
       - run: test "${{ needs.deploy.result }}" = success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'latency' || inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -313,6 +313,14 @@ jobs:
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
+      - name: Read fixed ten-case measurement driver
+        if: inputs.mode == 'latency'
+        uses: actions/checkout@v4
+        with:
+          ref: 458569aab3c3588102301c865c06b919567f0026
+          sparse-checkout: ops/codi-staging
+          path: latency-source
+          persist-credentials: false
       - name: Verify the runner remains denied
         if: inputs.mode == 'transport'
         run: |
@@ -340,6 +348,19 @@ jobs:
           export CODI_LOGIN_FILE=/etc/f2r-codi-staging/secrets/pilot-login
           test "$(stat -c '%U:%G:%a' "$CODI_LOGIN_FILE")" = root:root:600
           """
+          if os.environ["MODE"] == "latency":
+              folder = Path("latency-source/ops/codi-staging")
+              files = ("agent-acceptance.py", "response_latency.py")
+              # Scope is the same isolated service, login and localhost API as mode=lecture.
+              cmd += """umask 077
+          tmp=$(mktemp -d /run/codi-latency.XXXXXXXX)
+          trap 'rm -f "$tmp/agent-acceptance.py" "$tmp/response_latency.py"; rmdir "$tmp"' EXIT
+          """
+              for name in files:
+                  cmd += f'cat > "$tmp/{name}" <<\'PY_DRIVER\'\n' + (folder/name).read_text() + "\nPY_DRIVER\n"
+              cmd += 'systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 "$tmp/response_latency.py"'
+              print(json.dumps({"commands": [cmd]}))
+              raise SystemExit
           option = {"investigate": " --owner", "lecture": " --lecture", "transport": " --transport", "align-scope": " --align-scope"}.get(os.environ["MODE"], "")
           print(json.dumps({"commands":[cmd+"systemd-run --quiet --wait --pipe --collect -p EnvironmentFile=/etc/f2r-codi-staging/runtime.env /usr/bin/python3 -"+option+" <<'PILOT'\n"+script+"\nPILOT\n"]}))
           MAKE
