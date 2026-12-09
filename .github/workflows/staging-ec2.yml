@@ -20,7 +20,7 @@ jobs:
       receipt: ${{ steps.install.outputs.receipt }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'phone-rehearsal' && 'eee2e8cac0da5470975680a170bc986562f39dd3' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'phone-rehearsal' && '912cff42e0cf52af4ebae285ef2cc2397ee78195' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,8 +43,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 48248722767
-          name: app-jar-eee2e8cac0da5470975680a170bc986562f39dd3
+          run-id: 48269199929
+          name: app-jar-912cff42e0cf52af4ebae285ef2cc2397ee78195
           path: build/libs
       - name: Build the exact reviewed pilot commit
         if: inputs.mode != 'phone-rehearsal'
@@ -171,10 +171,10 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"]=="eee2e8cac0da5470975680a170bc986562f39dd3" else "0")+"\n"+script.read_text())
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"]=="912cff42e0cf52af4ebae285ef2cc2397ee78195" else "0")+"\n"+script.read_text())
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA']=='eee2e8cac0da5470975680a170bc986562f39dd3':
+          if os.environ['PILOT_SHA']=='912cff42e0cf52af4ebae285ef2cc2397ee78195':
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
