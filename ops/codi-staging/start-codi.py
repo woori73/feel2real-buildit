@@ -48,7 +48,7 @@ def main():
         env["CODI_MCP_TUTOR_USER_IDS"] = ids
         # Only the academy pilot scopes; no finance collector, factory, member or raw-read scope.
         scopes = os.environ.get("APP_MCP_ALLOWED_SCOPES", "coord:draft parent-notice:draft offline_access")
-        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access"}:
+        if not scopes.split() or not set(scopes.split()) <= {"coord:draft", "parent-notice:draft", "offline_access", "device:control"}:
             sys.exit("Invalid staging MCP scopes")
         env["APP_MCP_ALLOWED_SCOPES"] = scopes
         redirects = os.environ.get("CODI_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback")
@@ -77,6 +77,11 @@ def main():
     if directory:
         if not Path(directory).is_absolute():
             sys.exit("Invalid systemd credential directory")
+        # The optional staging-only vault encryption key unlocks the web vault.
+        # LG credentials themselves are written only by the owner through /codi/settings.
+        vault_key = Path(directory) / "codi-staging-vault-key"
+        if vault_key.is_file():
+            env["CODI_VAULT_KEY"] = vault_key.read_text().strip()
         gateway_credential = Path(directory) / "academycraft-gateway-secret"
         if gateway_credential.exists():
             try:

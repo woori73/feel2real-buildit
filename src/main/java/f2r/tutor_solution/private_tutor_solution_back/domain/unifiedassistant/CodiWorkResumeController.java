@@ -19,15 +19,20 @@ class CodiWorkResumeController {
   @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   private final CodiWorkAgent agent;
 
-  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected) {}
+  /** personal=true면 업무 공간 없는 개인 비서(academyName=null, 학원 도구 없음). */
+  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected, boolean personal) {}
 
   @GetMapping("/api/dashboard/codi-agent/session")
   @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
   public Session session(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
-    long academy = access.requireAcademy(principal);
+    long academy = access.requireWorkspace(principal);
+    if (academy == CodiAppAccess.PERSONAL) {
+      if (pilot == null) throw new CodiAppAccess.NotReady();
+      return new Session(null, pilot.resume(principal, academy), true, false, true);
+    }
     String name = academies.findById(academy).map(Academy::getName).orElseThrow(CodiAppAccess.NotReady::new);
-    return pilot == null ? new Session(name, agent.resume(principal, academy), false, false)
-        : new Session(name, pilot.resume(principal, academy), true, pilot.connected(principal, academy));
+    return pilot == null ? new Session(name, agent.resume(principal, academy), false, false, false)
+        : new Session(name, pilot.resume(principal, academy), true, pilot.connected(principal, academy), false);
   }
 }

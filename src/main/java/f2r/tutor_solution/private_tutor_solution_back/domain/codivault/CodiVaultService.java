@@ -142,6 +142,42 @@ public class CodiVaultService {
     return store(o, CodiVaultKind.PASSWORD, name, "아이디 " + CodiVaultRules.maskLogin(loginId), null, code, secret);
   }
 
+  /** Replacement and first insert serialize on the same academy, even when its vault is empty. */
+  @Transactional
+  public void saveLgKey(Owner owner, String pat) {
+    if (!f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(owner.academyId()))
+      throw new AccessDeniedException("이 학원에서는 LG 기기 제어를 사용할 수 없어요.");
+    if (pat == null || !pat.matches("[!-~]{8,2048}"))
+      throw new IllegalArgumentException("LG에서 발급한 열쇠를 확인해 주세요.");
+    items.lockAcademy(owner.academyId());
+    var now = now();
+    String hint = "저장됨 · •••• " + pat.substring(pat.length() - 4);
+    var item = items.findFirstByAcademyIdAndKindAndSite(owner.academyId(), CodiVaultKind.LG_PAT, "LG_THINQ")
+        .orElseGet(() -> CodiVaultItem.lgKey(owner.academyId(), owner.userId(), hint, now));
+    item.overwrite("LG 열쇠", hint, null, now);
+    var bytes = pat.getBytes(StandardCharsets.UTF_8);
+    try {
+      item.seal(cipher.seal(bytes, item.aad()), CodiVaultCipher.KEY_VERSION);
+    } finally {
+      java.util.Arrays.fill(bytes, (byte) 0);
+    }
+    items.save(item);
+    events.save(new CodiVaultEvent(owner.academyId(), item, "SAVE", null, null, owner.actor(), now));
+  }
+
+  /** Only the ThinQ transport consumes these bytes. End the DB transaction before contacting LG. */
+  @Transactional
+  public byte[] openLgKey(Owner owner) {
+    if (!f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(owner.academyId()))
+      throw new AccessDeniedException("이 학원에서는 LG 기기 제어를 사용할 수 없어요.");
+    var row = items.findFirstByAcademyIdAndKindAndSite(owner.academyId(), CodiVaultKind.LG_PAT, "LG_THINQ");
+    if (row.isEmpty()) return null;
+    var item = row.get();
+    item.used(now());
+    events.save(new CodiVaultEvent(owner.academyId(), item, "USE", "LG 청소기", null, owner.actor(), now()));
+    return cipher.open(item.getCipherText(), item.aad());
+  }
+
   @Transactional
   public ItemView saveCard(Owner o, String label, String number, String expiry) {
     String name = CodiVaultRules.label(label);
@@ -246,6 +282,7 @@ public class CodiVaultService {
     List<String> profile = new ArrayList<>();
     LocalDateTime now = now();
     for (CodiVaultItem i : items.findByAcademyIdOrderByCreatedAtDesc(academyId)) {
+      if (i.getKind() == CodiVaultKind.LG_PAT) continue;
       if (i.getKind() == CodiVaultKind.PROFILE) {
         profile.add(0, i.getLabel());
         continue;
@@ -278,7 +315,8 @@ public class CodiVaultService {
     CodiVaultDevice d = device(deviceToken);
     CodiVaultSetting s = setting(d.getAcademyId());
     LocalDateTime now = now();
-    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream().filter(i -> !i.expired(now))
+    return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream()
+        .filter(i -> i.getKind() != CodiVaultKind.LG_PAT && !i.expired(now))
         .map(i -> view(i, s)).toList();
   }
 
@@ -302,6 +340,7 @@ public class CodiVaultService {
     String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
+    if (item.getKind() == CodiVaultKind.LG_PAT) throw new AccessDeniedException("기기 전용 열쇠입니다.");
     if (isMemory(item.getKind())) {
       throw new IllegalArgumentException("내 정보는 /profile, 로그인 유지는 /sessions/open 으로 꺼내 주세요.");
     }

@@ -52,6 +52,16 @@ class CodiVaultController {
     return new Owner(access.requireAcademy(principal), principal.userId());
   }
 
+  record LgKeyInput(String pat) {
+    @Override public String toString() { return "LgKeyInput[redacted]"; }
+  }
+
+  @PutMapping("/lg-thinq")
+  @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+  void lgKey(@ModelAttribute(name = "owner", binding = false) Owner owner, @RequestBody LgKeyInput input) {
+    vault.saveLgKey(owner, input.pat());
+  }
+
   record SwitchInput(Boolean password, Boolean card, Boolean certificate) {}
 
   record PasswordInput(String label, String loginId, String password, String site) {}

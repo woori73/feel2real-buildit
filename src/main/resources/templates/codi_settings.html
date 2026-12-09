@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>코디 금고 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_settings.css?v=approvals-1">
-  <script defer src="/js/codi_settings.js?v=approvals-1"></script>
+  <script defer src="/js/codi_settings.js?v=lg-vault-1"></script>
   <script defer src="/js/codi_vault_memory.js?v=approvals-1"></script>
 </head>
 <body>
@@ -18,6 +18,15 @@
     간편인증·문자·OTP와 제출·결제 마지막 버튼은 원장님이 누릅니다.</p>
   <p id="notReady" class="warn" hidden>서버에 금고 키가 아직 설정되지 않아 저장할 수 없습니다.</p>
   <div id="alerts" role="status"></div>
+
+  <fieldset id="lg-thinq" th:if="${lgPilot}"><legend>LG 청소기</legend>
+    <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer">LG에서 열쇠 만들기</a>
+    <form id="lgKeyForm" autocomplete="off">
+      <label>LG 열쇠<input name="pat" type="password" autocomplete="new-password" required minlength="8" maxlength="2048" spellcheck="false"></label>
+      <button type="submit">금고에 저장</button>
+    </form>
+    <p id="lgKeyStatus" role="status"></p>
+  </fieldset>
 
   <fieldset id="profileBox"><legend>내 정보 <small>한 번 적으면 다시 묻지 않아요</small></legend>
     <p class="note">주문서·신청서 칸 채우기에 씁니다. 화면에는 일부만 보이고, 새 값을 적으면 덮어씁니다. 적은 값은 다시 보여 주지 않습니다.</p>

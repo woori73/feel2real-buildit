@@ -148,8 +148,8 @@
   function clear() {
     if (pending) pending.abort();
     agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
-    $('codiAcademyName').textContent = '';
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
+    if($('codiWorkspace')) { $('codiWorkspace').hidden=true; $('codiWorkspaceName').textContent=''; }
     pose('idle');
     resetPhotos(); input.value = ''; resetLog(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
@@ -313,6 +313,11 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
+    if (!action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
+      input.value = '';
+      controls();
+      return;
+    }
     if (window.codiChatPrivacy.hasMobileNumber(message)) {
       input.value = '';
       status.textContent = window.codiChatPrivacy.notice;
@@ -327,6 +332,8 @@
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null };
     const request = submission.request;
+    if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
+    delete input.dataset.voiceDraft;
     if (!retry && message && token && !submission.photos) {
       // Bind a reply to the prompt on this screen even if another tab advances the conversation.
       const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>
@@ -474,10 +481,15 @@
       if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
       const session = await response.json();
       if (epoch !== sessionEpoch) return;
-      $('codiAcademyName').textContent = session.academyName;
       agentEngine=Boolean(session.agentEngine);
+      // 학원 이름은 위쪽 제목에 두지 않고 메뉴 맨 위 「내 업무 공간」에만. 개인 비서(업무 공간 없음)는 학원 도구를 숨긴다.
+      const workspace=$('codiWorkspace');
+      if(workspace) { workspace.hidden=!session.academyName; $('codiWorkspaceName').textContent=session.academyName || ''; }
+      for (const el of document.querySelectorAll('[data-academy-only]')) if (session.personal) el.hidden = true;
+      for (const el of document.querySelectorAll('[data-personal-only]')) if (session.personal) el.hidden = false;
+      if (session.personal) input.placeholder = '예: 영어 이메일 정중하게 고쳐줘';
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
-      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected;
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected || Boolean(session.personal);
       if(memory) {
         const key='codi-history-tip:'+principal;
         let seen=false;
@@ -541,7 +553,7 @@
     if (!open && drawer?.open) drawer.close();
   }
   $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
-  $('codiConsent').addEventListener('click', async event => {
+  $('codiConsent')?.addEventListener('click', async event => {
     const owner = principal, button = event.currentTarget;
     button.disabled = true;
     try {
@@ -555,7 +567,7 @@
     } finally { button.disabled=false; }
   });
   log.addEventListener('click',event => {
-    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect') return;
+    if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect' || !$('codiAgentConnect')) return;
     event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
   });
   window.addEventListener('codi-session', event => {

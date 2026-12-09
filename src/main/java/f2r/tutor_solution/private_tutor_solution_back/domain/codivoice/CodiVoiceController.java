@@ -34,7 +34,7 @@ public class CodiVoiceController {
   public ResponseEntity<byte[]> speak(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody SpeakRequest body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    access.requireAcademy(principal);
+    access.requireWorkspace(principal);
     byte[] audio = body == null ? tts.speak(null, null) : tts.speak(body.text(), body.voice());
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(audioType(audio))).body(audio);
   }

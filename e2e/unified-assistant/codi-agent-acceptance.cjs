@@ -10,7 +10,11 @@ const {chromium,expect}=require('@playwright/test');
       {name:'codi_setup_later',value:process.env.CODI_TEST_SETUP,url:url.href}
     ]);
     const page=await context.newPage();
-    await page.goto(url.href+'codi');
+    const [session] = await Promise.all([
+      page.waitForResponse(r => r.url() === url.href+'api/dashboard/codi-agent/session'),
+      page.goto(url.href+'codi')
+    ]);
+    expect(session.status()).toBe(200);
     const approve=page.getByRole('button',{name:'승인하고 기록',exact:true});
     if(process.argv[2]==='draft'){
       await page.locator('#codiWorkCommand').fill('준호 3시에 왔어');
@@ -34,4 +38,4 @@ const {chromium,expect}=require('@playwright/test');
       expect(replay).toBe(200);
     }
   } finally {await browser.close();}
-})().catch(e=>{console.error(e.message);process.exitCode=1;});
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -57,6 +57,8 @@
   }
 
   openButton.addEventListener('click', () => { if (!sheet.open) sheet.showModal(); void load(); });
+  // 개인 비서 메뉴의 「친구 초대」: 메뉴를 닫고 같은 초대 창을 연다.
+  $('codiMenuInvite')?.addEventListener('click', () => { $('codiMenuInvite').closest('dialog')?.close(); openButton.click(); });
   $('codiInviteClose').addEventListener('click', () => sheet.close());
   sheet.addEventListener('click', event => { if (event.target === sheet) sheet.close(); });
   sheet.addEventListener('close', () => openButton.focus());

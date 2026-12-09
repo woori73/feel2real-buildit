@@ -13,10 +13,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,15 +47,25 @@ public class CodiVaultMemoryService {
   private final CodiVaultApprovalRepository approvals;
   private final CodiVaultCipher cipher;
   private final Clock clock;
+  /** 로그인 상태 저장은 첫 저장 충돌 때 새 트랜잭션으로 한 번 더 하므로 직접 트랜잭션을 연다. */
+  private final TransactionOperations tx;
 
   @Autowired
   public CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher) {
-    this(vault, items, sites, events, approvals, cipher, Clock.system(KstTime.ZONE));
+      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher,
+      PlatformTransactionManager transactions) {
+    this(vault, items, sites, events, approvals, cipher, Clock.system(KstTime.ZONE), new TransactionTemplate(transactions));
   }
 
   CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
       CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock) {
+    this(vault, items, sites, events, approvals, cipher, clock, TransactionOperations.withoutTransaction());
+  }
+
+  CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
+      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock,
+      TransactionOperations tx) {
+    this.tx = tx;
     this.vault = vault;
     this.items = items;
     this.sites = sites;
@@ -202,25 +216,40 @@ public class CodiVaultMemoryService {
    * 워커가 로그인에 성공한 뒤 넘긴 Playwright storageState(쿠키·localStorage)를 봉인한다.
    * 만료 = min(가장 늦은 쿠키 만료, 지금+90일). 사이트 로그인 유지가 꺼져 있으면 저장하지 않는다.
    */
-  @Transactional
   public Map<String, Object> workerSaveSession(String deviceToken, String rawSite, String rawLabel, JsonNode state) {
     return workerSaveSession(deviceToken, rawSite, rawLabel, state, null);
   }
 
-  /** jobId를 주면 「아니요」일 때 그 작업이 끝날 때까지 로그인 상태를 두었다가 지운다. */
-  @Transactional
+  /**
+   * jobId를 주면 「아니요」일 때 그 작업이 끝날 때까지 로그인 상태를 두었다가 지운다.
+   * 같은 사이트를 두 PC가 동시에 처음 저장하면 한쪽이 유일키(academy_id, site)에 걸린다. 그때는 새 트랜잭션에서
+   * 다시 조회해 그 줄을 덮어쓴다(500 대신). 두 번째도 걸리면 409.
+   */
   public Map<String, Object> workerSaveSession(String deviceToken, String rawSite, String rawLabel, JsonNode state,
+      String jobId) {
+    try {
+      return tx.execute(st -> saveSessionOnce(deviceToken, rawSite, rawLabel, state, jobId));
+    } catch (DataIntegrityViolationException firstSaveRace) {
+      try {
+        return tx.execute(st -> saveSessionOnce(deviceToken, rawSite, rawLabel, state, jobId));
+      } catch (DataIntegrityViolationException again) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 사이트를 동시에 저장하고 있습니다. 잠시 뒤 다시 저장해 주세요.");
+      }
+    }
+  }
+
+  private Map<String, Object> saveSessionOnce(String deviceToken, String rawSite, String rawLabel, JsonNode state,
       String jobId) {
     CodiVaultDevice d = vault.device(deviceToken);
     String job = CodiVaultRules.jobId(jobId);
     String site = site(rawSite);
-    String label = rawLabel == null || rawLabel.isBlank() ? site : CodiVaultRules.label(rawLabel);
+    String label = sessionLabel(rawLabel, site);
     byte[] packed = checkState(state);
     LocalDateTime now = now();
     LocalDateTime expiresAt = sessionExpiry(state, now);
     if (!cipher.ready()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, CodiVaultCipher.NOT_READY);
-    CodiVaultSite s = sites.findByAcademyIdAndSite(d.getAcademyId(), site)
-        .orElseGet(() -> new CodiVaultSite(d.getAcademyId(), site, label, now));
+    CodiVaultSite found = sites.findByAcademyIdAndSite(d.getAcademyId(), site).orElse(null);
+    CodiVaultSite s = found != null ? found : new CodiVaultSite(d.getAcademyId(), site, label, now);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("site", site);
     if (!s.isKeepLogin()) {
@@ -229,7 +258,9 @@ public class CodiVaultMemoryService {
       return out;
     }
     s.sessionSaved(label, job, now);
-    sites.save(s);
+    // 새 줄은 바로 flush해 유일키 충돌을 여기서(재시도 가능한 자리에서) 알게 한다.
+    if (found == null) sites.saveAndFlush(s);
+    else sites.save(s);
     String hint = "쿠키 " + state.path("cookies").size() + "개 · " + expiresAt.toLocalDate() + "까지";
     CodiVaultItem item = items.findFirstByAcademyIdAndKindAndSite(d.getAcademyId(), CodiVaultKind.SESSION, site).orElse(null);
     if (item == null) {
@@ -252,13 +283,16 @@ public class CodiVaultMemoryService {
    * 목적은 사이트별 허용 목록만(홈택스: HOMETAX_VIEW·HOMETAX_FILL, 카드사: CARD_SALES_VIEW·CARD_STATEMENT_DOWNLOAD).
    * 「아니요」를 받았어도 저장한 그 작업 안에서는 끝날 때까지 쓴다.
    * 홈택스·여신협회·카드사는 값 꺼내기와 같이 원장 승인(approvalId: 같은 학원·APPROVED·같은 사이트·같은 목적·오늘 KST)이 있어야 연다.
+   * 승인은 세션 조회보다 먼저 확인한다(승인 없이 저장 여부·만료를 알 수 없게).
+   * 만료 분기는 지운 뒤 404를 던진다. 그 삭제·EXPIRE 기록이 롤백되지 않게 ResponseStatusException은 롤백하지 않는다
+   * (이 메서드에서 그 예외는 만료 분기 말고는 쓰기 전에만 난다).
    */
-  @Transactional
+  @Transactional(noRollbackFor = ResponseStatusException.class)
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId) {
     return workerOpenSession(deviceToken, rawSite, purpose, jobId, null);
   }
 
-  @Transactional
+  @Transactional(noRollbackFor = ResponseStatusException.class)
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId,
       String approvalId) {
     CodiVaultDevice d = vault.device(deviceToken);
@@ -267,6 +301,11 @@ public class CodiVaultMemoryService {
     String why = CodiVaultSiteCode.purpose(code, purpose);
     String job = jobId(jobId);
     LocalDateTime now = now();
+    if (CodiVaultSiteCode.needsApproval(code) && (approvalId == null
+        || approvals.findByIdAndAcademyId(approvalId, d.getAcademyId()).filter(a -> a.allowsSite(code, why, now)).isEmpty())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "원장님 승인이 필요해요. /approvals로 " + CodiVaultSiteCode.label(code) + " 승인을 받은 뒤 approvalId를 함께 보내 주세요.");
+    }
     if (sites.findByAcademyIdAndSite(d.getAcademyId(), site)
         .map(s -> !s.isKeepLogin() && (job == null || !job.equals(s.getDropJobId()))).orElse(false)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "원장님이 이 사이트 로그인 유지를 꺼 두었습니다.");
@@ -277,11 +316,6 @@ public class CodiVaultMemoryService {
       items.delete(item);
       events.save(new CodiVaultEvent(d.getAcademyId(), item, "EXPIRE", null, null, "SYSTEM", now));
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "로그인 유지 기간이 끝났습니다. 다시 로그인해 주세요.");
-    }
-    if (CodiVaultSiteCode.needsApproval(code) && (approvalId == null
-        || approvals.findByIdAndAcademyId(approvalId, d.getAcademyId()).filter(a -> a.allowsSite(code, why, now)).isEmpty())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT,
-          "원장님 승인이 필요해요. /approvals로 " + CodiVaultSiteCode.label(code) + " 승인을 받은 뒤 approvalId를 함께 보내 주세요.");
     }
     JsonNode state = JSON.readTree(cipher.open(item.getCipherText(), item.aad()));
     item.used(now);
@@ -374,6 +408,12 @@ public class CodiVaultMemoryService {
   // ───────────── 내부 ─────────────
 
   /** 사이트는 호스트 이름으로만 묶는다(https://www.hometax.go.kr/xx → www.hometax.go.kr). */
+  /** 로그인 상태 이름: 비면 사이트 주소. 표 칸(60자)을 넘으면 자른다(사이트 주소는 100자까지라 그대로 넣으면 500). */
+  static String sessionLabel(String rawLabel, String site) {
+    String v = rawLabel == null || rawLabel.isBlank() ? site : rawLabel.strip();
+    return v.length() > CodiVaultSite.LABEL_MAX ? v.substring(0, CodiVaultSite.LABEL_MAX) : v;
+  }
+
   static String site(String raw) {
     String v = raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
     if (v.contains("://")) {

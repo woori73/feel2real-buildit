@@ -73,7 +73,7 @@ public class CodiInviteService {
   }
 
   /**
-   * 가입 귀속. {@code clickedAt}은 초대 링크를 누른 시각(쿠키). 그 뒤에 만든 계정만 「새로 가입」으로 본다.
+   * 가입 귀속. {@code clickedAt}은 초대 링크를 누른 시각(서버가 서명한 쿠키에서만 읽는다, CodiInviteCookie). 그 뒤에 만든 계정만 「새로 가입」으로 본다.
    */
   @Transactional
   public Result attribute(long inviteeUserId, String code, LocalDateTime clickedAt) {
@@ -104,7 +104,9 @@ public class CodiInviteService {
     LocalDateTime created = invitee.getCreatedAt();
     if (created == null || clickedAt == null) return false;
     LocalDateTime now = LocalDateTime.now(clock);
-    return !created.isBefore(clickedAt.minusMinutes(1)) && !clickedAt.isBefore(now.minus(WINDOW));
+    // 앞으로의 시각은 있을 수 없다(서명 밖 값이 들어와도 받지 않는다).
+    return !clickedAt.isAfter(now.plusMinutes(1)) && !created.isBefore(clickedAt.minusMinutes(1))
+        && !clickedAt.isBefore(now.minus(WINDOW));
   }
 
   private static String phone(User u) {

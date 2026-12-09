@@ -58,6 +58,45 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenConnectorMemoryDraft_whenOwnerApproves_thenOriginalGrantIsRequiredAndOnlyOneMemoryIsSaved() {
+    String login = "parity" + UUID.randomUUID().toString().substring(0, 8);
+    var user = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,
+        login + "@example.test", null, "가명 학원"));
+    var owner = new AuthenticatedPrincipal(user.userId(), login, "TUTOR", stamps.stampFor(user.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
+    ReflectionTestUtils.setField(access, "academyIds", Set.of(academy));
+    String grant = UUID.randomUUID().toString();
+    db.update("INSERT INTO mcp_clients(id,name,redirect_uris) VALUES(?,?,?)",
+        grant, "가명 커넥터", "https://example.test/callback");
+    db.update("INSERT INTO mcp_grants(id,user_id,client_id,credential_stamp,user_role,scopes,expires_at) "
+        + "VALUES(?,?,?,?,'TUTOR','coord:draft',NOW()+INTERVAL 1 DAY)", grant, owner.userId(), grant, owner.credentialStamp());
+    var args = json.createObjectNode().put("category", "OWNER").put("subject", "수업 준비").put("note", "오전에 점검");
+    var memoryId = UUID.randomUUID().toString();
+    var decision = new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Decision(
+        memoryId, grant, CodiMemories.TOOL, memories.prepare(owner, args), "가명 원장 기억 초안");
+    pilot.store(owner, academy, List.of(decision));
+    var room = pilot.resume(owner, academy).getFirst();
+    assertThat(room.turns().getFirst().cards()).extracting(CodiWorkAgent.Card::id).containsExactly(memoryId);
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).isEmpty();
+    var approve = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
+        new CodiWorkAgent.Action("APPROVE", memoryId, null));
+    pilot.send(owner, academy, approve, null);
+    pilot.send(owner, academy, approve, null);
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
+
+    String second = UUID.randomUUID().toString();
+    pilot.store(owner, academy, List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Decision(
+        second, grant, CodiMemories.TOOL, decision.arguments(), "두 번째 초안")));
+    db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=?", grant);
+    var revoked = new CodiWorkAgent.Request(UUID.randomUUID(), room.conversationId(), null,
+        new CodiWorkAgent.Action("APPROVE", second, null));
+    assertThatThrownBy(() -> pilot.send(owner, academy, revoked, null)).hasMessageContaining("401");
+    assertThat(memories.export(owner, CodiMemories.Category.OWNER)).hasSize(1);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenNineOwnersAndRepeatedClicks_whenAnotherOwnerUsesTheTool_thenShowTenDistinctOwners() {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
     for (int i=0; i<10; i++) {
@@ -102,6 +141,27 @@ class CodiAgentAttendanceMySqlTest {
     assertThat(json.writeValueAsString(result)).doesNotContain("가명나래","오답을 다시 풀어요");
     memories.configure(owner,CodiMemories.Category.STUDENT,false,false,null);
     assertThat(catalog.list(owner).personal()).isEmpty();
+  }
+
+  @Test
+  void givenTruncatedVoicePlace_whenSent_thenClarifiesInUnderThreeSecondsWithoutCallingTools() {
+    assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
+    String login = "voice" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"오늘 가람 중",null,null,true);
+    long before = System.nanoTime();
+    var answer = pilot.send(owner,academy,request,null);
+    long elapsedMs = (System.nanoTime()-before)/1_000_000;
+    assertThat(elapsedMs).isLessThan(3000L);
+    assertThat(answer.message()).isEqualTo("이어서 말씀해 주시겠어요?");
+    assertThat(answer.tools()).isEmpty();
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(messages);
+    assertThat(CodiAgentConversation.incompleteVoicePhrase("오늘 가람중 2학년 직보 수업하고 있어")).isFalse();
   }
 
   @Test
@@ -161,6 +221,31 @@ class CodiAgentAttendanceMySqlTest {
     assertThat(memories.export(owner,contact)).isEmpty();
     memories.configure(owner,CodiMemories.Category.STUDENT,false,true,null);
     assertThat(memories.settings(owner).cards()).isEmpty();
+  }
+
+  @Test
+  void givenInvitedPersonWithoutAcademy_whenSayingAttendanceLikeSentence_thenClaudeAnswersAsPersonalAssistantWithoutAcademyTools() {
+    // given: 초대 링크로 가입했지만 원장 학원이 없는 사람
+    String login = "solo" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 개인",login,
+        login+"@example.test",null,"가명 개인 공간"));
+    var person = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    when(academyCraft.codiOwnerAcademyId(person))
+        .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN));
+    db.update("INSERT INTO codi_invite_joins(inviter_user_id,invitee_user_id,joined_at) VALUES (?,?,NOW(6))", 1L, u.userId());
+    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any())).thenReturn(new CodiMessages.Reply("네, 기억해 둘게요.","mock"));
+    // when
+    long workspace = access.requireWorkspace(person);
+    var answer = pilot.send(person, workspace, new CodiWorkAgent.Request(UUID.randomUUID(),null,"준호 3시에 왔어",null), null);
+    // then: 출결 초안·학원 도구 없이 Claude 답, 대화는 업무 공간 0(개인 비서)에 이어진다
+    assertThat(workspace).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(answer.message()).isEqualTo("네, 기억해 둘게요.");
+    assertThat(answer.cards()).isEmpty();
+    verify(messages).answer(anyList(),eq("준호 3시에 왔어"),isNull(),isNull(),any());
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_agent_rooms WHERE owner_id=? AND academy_id=0 AND grant_id IS NULL",
+        Integer.class,u.userId())).isOne();
+    assertThat(pilot.resume(person, workspace)).hasSize(1);
+    assertThatThrownBy(() -> access.requireAcademy(person)).isInstanceOf(CodiAppAccess.NotReady.class);
   }
 
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
@@ -344,14 +429,7 @@ class CodiAgentAttendanceMySqlTest {
         .put("CODI_TEST_SESSION", tokens.issue(owner.userId(), owner.loginId(), owner.role()));
     process.environment().put("CODI_TEST_SETUP", owner.userId() + "-" + academy);
     process.environment().put("CODI_TEST_PORT", "18179");
-    var browser = process.redirectErrorStream(true).start();
-    if (!browser.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
-      browser.destroyForcibly().waitFor();
-    String output =
-        new String(
-            browser.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-    assertThat(browser.exitValue()).as(output).isZero();
-    System.out.print(output);
+    CodiBrowserProcess.run(process, "attendance-" + phase, 60);
   }
 
   private int count(long bid) {

@@ -60,12 +60,19 @@ async function openSettings(page) {
     sites: [{ site: 'hometax.go.kr', label: '홈택스', keepLogin: true, saved: true, expiresAt: '2027-03-07T10:00:00', lastUsedAt: null }]
   };
   const calls = [];
+  let lgItems = [];
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/*', async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/codi/settings') return route.fulfill({ contentType: 'text/html', body: await fs.readFile(path.join(root, 'templates/codi_settings.html'), 'utf8') });
-    if (url.pathname === '/api/codi/vault') return route.fulfill({ json: { ready: true, switches: {}, items: [], alerts: [], devices: [], savedCount: 4, usedToday: 2 } });
+    if (url.pathname === '/api/codi/vault/lg-thinq' && request.method() === 'PUT') {
+      const {pat} = request.postDataJSON();
+      lgItems = [{id:'fake-lg', label:'LG 열쇠', kind:'LG_PAT', enabled:true, hint:'저장됨 · •••• ' + pat.slice(-4)}];
+      calls.push('lg-key-saved');
+      return route.fulfill({status:204});
+    }
+    if (url.pathname === '/api/codi/vault') return route.fulfill({ json: { ready: true, switches: {}, items: lgItems, alerts: [], devices: [], savedCount: 4, usedToday: 2 } });
     if (url.pathname === '/api/codi/vault/approvals') return route.fulfill({ json: [
       { id: 'a2', siteLabel: '홈택스', purposeLabel: '작성(제출은 원장님)', status: 'APPROVED', autoApproved: true, createdAt: '2026-12-08T14:02:00', decidedAt: '2026-12-08T14:02:00' },
       { id: 'a1', siteLabel: '홈택스', purposeLabel: '조회', status: 'APPROVED', autoApproved: false, createdAt: '2026-12-08T09:30:00', decidedAt: '2026-12-08T09:31:00' }] });
@@ -146,4 +153,23 @@ test('given 금고 화면 when 열면 then 제목은 코디 금고, 맨 위 한 
   await page.locator('#approvalBox').scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.resolve(__dirname, '../../docs/verification/codi-vault-approvals-20261208/02-settings-390.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('given 원장 금고 when LG 열쇠를 교체하고 다시 열면 then 끝 네 자리만 표시한다', async ({page}) => {
+  const calls = await openSettings(page);
+  await expect(page.locator('#lgKeyStatus')).toContainText('설정에서 LG 열쇠를 붙여 넣어 주세요');
+  const form = page.locator('#lgKeyForm');
+  const input = form.locator('input[type=password]');
+  for (const suffix of ['1234', '5678']) {
+    await input.fill('fixture-secret-' + suffix);
+    await form.getByRole('button').click();
+    await expect(input).toHaveValue('');
+    await expect(page.locator('#lgKeyStatus')).toHaveText('저장됨 · •••• ' + suffix);
+  }
+  await page.reload();
+  await expect(page.locator('#lgKeyStatus')).toHaveText('저장됨 · •••• 5678');
+  await expect(input).toHaveValue('');
+  await expect(page.locator('body')).not.toContainText('fixture-secret');
+  await expect(page.locator('#lgKeyStatus')).not.toContainText('1234');
+  expect(calls.filter(c => c === 'lg-key-saved')).toHaveLength(2);
 });

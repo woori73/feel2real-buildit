@@ -80,6 +80,11 @@ class CodiVaultMemoryServiceTest {
       if (!siteStore.contains(s)) siteStore.add(s);
       return s;
     });
+    when(sites.saveAndFlush(any())).thenAnswer(a -> {
+      CodiVaultSite s = a.getArgument(0);
+      if (!siteStore.contains(s)) siteStore.add(s);
+      return s;
+    });
     when(sites.findByAcademyIdAndSite(anyLong(), anyString())).thenAnswer(a -> siteStore.stream()
         .filter(s -> s.getAcademyId().equals(a.getArgument(0)) && s.getSite().equals(a.getArgument(1))).findFirst());
     when(sites.findByAcademyIdOrderBySiteAsc(anyLong()))
@@ -237,6 +242,15 @@ class CodiVaultMemoryServiceTest {
         .hasMessageContaining("이미 만료");
   }
 
+  /** 오늘 원장이 [승인]한 홈택스 HOMETAX_FILL 승인 id(학원 7). 승인 흐름 자체는 CodiVaultApprovalServiceTest. */
+  String todayHometaxFillApproval() {
+    LocalDateTime decided = LocalDateTime.of(2026, 12, 7, 9, 0);
+    CodiVaultApproval approval = new CodiVaultApproval(7L, null, "HOMETAX", "HOMETAX_FILL", "job-1", "q", "DEVICE:x", decided);
+    approval.decide(CodiVaultApproval.APPROVED, "USER:70", decided);
+    when(approvals.findByIdAndAcademyId(approval.getId(), 7L)).thenReturn(Optional.of(approval));
+    return approval.getId();
+  }
+
   @Test
   @DisplayName("given 저장된 로그인 when 워커가 꺼내면 then storageState를 돌려주고 USE를 남긴다")
   void sessionOpened() {
@@ -271,7 +285,9 @@ class CodiVaultMemoryServiceTest {
     assertThat(v.saved()).isFalse();
     assertThat(itemStore).isEmpty();
     assertThat(memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1)).get("saved")).isEqualTo(false);
-    assertThatThrownBy(() -> memory.workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", null))
+    // 승인이 있어도(승인 확인이 먼저) 꺼 둔 사이트는 열지 않는다.
+    String approved = todayHometaxFillApproval();
+    assertThatThrownBy(() -> memory.workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", null, approved))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("꺼 두었습니다");
   }
 
@@ -303,13 +319,76 @@ class CodiVaultMemoryServiceTest {
     memory.workerSaveSession(token, "other.example.com", null, state(-1));
     CodiVaultMemoryService afterwards = new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, later);
     // when
-    assertThatThrownBy(() -> afterwards.workerOpenSession(token, "hometax.go.kr", "HOMETAX_FILL", null))
+    assertThatThrownBy(() -> afterwards.workerOpenSession(token, "other.example.com", "ORDER_FILL", null))
         .hasMessageContaining("기간이 끝났습니다");
     int purged = afterwards.purgeExpiredSessions();
     // then
     assertThat(purged).isEqualTo(1);
     assertThat(itemStore).isEmpty();
     assertThat(eventStore).filteredOn(e -> e.getAction().equals("EXPIRE")).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("b) given 100자 사이트 주소·70자 이름 when 로그인 상태를 저장하면 then 이름을 60자로 잘라 저장한다(500 없음)")
+  void longSessionLabelTruncated() {
+    // given
+    String longHost = "a".repeat(60) + ".b" + "c".repeat(20) + ".example.com";
+    assertThat(longHost.length()).isBetween(61, 100);
+    // when
+    memory.workerSaveSession(token, longHost, null, state(-1));
+    memory.workerSaveSession(token, "shop.example.com", "가".repeat(70), state(-1));
+    // then
+    assertThat(siteStore).extracting(CodiVaultSite::getLabel).allSatisfy(l -> assertThat(l).hasSizeLessThanOrEqualTo(60));
+    assertThat(itemStore).extracting(CodiVaultItem::getLabel)
+        .containsExactlyInAnyOrder(longHost.substring(0, 60), "가".repeat(60));
+  }
+
+  @Test
+  @DisplayName("b) given 두 PC가 같은 사이트를 동시에 처음 저장 when 한쪽이 유일키에 걸리면 then 다시 조회해 그 줄을 덮어쓰고 저장한다")
+  void concurrentFirstSaveRetriesWithLookup() {
+    // given: 조회 시점에는 줄이 없었지만, flush 직전에 다른 PC가 같은 (학원, 사이트) 줄을 먼저 넣었다.
+    CodiVaultSite other = new CodiVaultSite(7L, "hometax.go.kr", "홈택스", LocalDateTime.ofInstant(NOW, ZoneId.of("Asia/Seoul")));
+    int[] flushes = {0};
+    doAnswer(a -> {
+      if (flushes[0]++ == 0) {
+        siteStore.add(other);
+        throw new org.springframework.dao.DataIntegrityViolationException("Duplicate entry for key codi_vault_site_unique");
+      }
+      return a.getArgument(0);
+    }).when(sites).saveAndFlush(any());
+    // when
+    Map<String, Object> out = memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1), "job-1");
+    // then
+    assertThat(out).containsEntry("saved", true);
+    assertThat(flushes[0]).isEqualTo(1);
+    assertThat(siteStore).singleElement().isSameAs(other);
+    assertThat(other.getLastJobId()).isEqualTo("job-1");
+    assertThat(itemStore).filteredOn(i -> i.getKind() == CodiVaultKind.SESSION).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("b) given 두 번 연속 유일키 충돌 when 저장하면 then 500이 아니라 409로 다시 저장하라고 알린다")
+  void repeatedRaceIs409() {
+    // given
+    org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("dup")).when(sites).saveAndFlush(any());
+    // when / then
+    assertThatThrownBy(() -> memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1), null))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+  }
+
+  @Test
+  @DisplayName("c) given 주문 메모 when 카드번호 꼴을 넣으면 then 거절하고, 전화번호·주문번호 메모는 받는다")
+  void orderMemoRejectsCardNumber() {
+    // given / when / then
+    for (String memo : List.of("결제 카드 4111 1111 1111 1111 사용", "4111-1111-1111-1111", "카드 4111111111111111",
+        "1234-5678-9012-3456 로 결제")) {
+      assertThatThrownBy(() -> memory.saveProfile(OWNER, "ORDER_MEMO", memo, null, null))
+          .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("카드번호는 메모에 저장하지 않습니다")
+          .hasMessageNotContaining("1111").hasMessageNotContaining("3456");
+    }
+    assertThat(itemStore).isEmpty();
+    memory.saveProfile(OWNER, "ORDER_MEMO", "문 앞에 두세요. 연락 010-0000-1234, 주문번호 2026120812345", null, null);
+    assertThat(itemStore).hasSize(1);
   }
 
   @Test

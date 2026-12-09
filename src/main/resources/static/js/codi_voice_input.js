@@ -17,30 +17,33 @@
   // Both bridges resolve start() with final text only. Interim words only reset the quiet timer.
   function browserPlugin(Recognition) {
     if (!Recognition) return null;
-    let recognizer, notify = () => {};
+    let recognizer;
+    const listeners = new Map();
+    const notify = (name, event) => listeners.get(name)?.(event);
     return {
-      available: async () => ({available:true}),
+      available: async () => ({available:true, partialWithFinal:true, readyEvents:true}),
       checkPermissions: async () => ({speechRecognition:'granted'}),
-      addListener: async (_, callback) => { notify=callback; return {remove(){ notify=()=>{}; }}; },
+      addListener: async (name, callback) => {
+        listeners.set(name,callback);
+        return {remove(){ listeners.delete(name); }};
+      },
       start: () => new Promise((resolve,reject) => {
         const r=new Recognition(); recognizer=r;
-        r.lang='ko-KR'; r.interimResults=true; r.continuous=true;
-        const finals=new Map(), interim=new Set(); let quiet, timedStop=false;
-        function activity() { clearTimeout(quiet); notify({status:'started'}); quiet=setTimeout(()=>{ timedStop=true; r.stop(); },2500); }
-        r.onspeechstart=()=>{ clearTimeout(quiet); notify({status:'started'}); };
-        r.onspeechend=activity;
+        r.lang='ko-KR'; r.interimResults=true; r.continuous=false;
+        let final='', pending=false;
+        r.onstart=()=>notify('listeningState',{status:'ready'});
+        r.onspeechstart=()=>notify('listeningState',{status:'started'});
+        r.onspeechend=()=>notify('listeningState',{status:'stopped'});
         r.onresult=e=>{
-          activity();
-          for (let i=e.resultIndex; i<e.results.length; i++) {
-            if (e.results[i].isFinal) {
-              finals.set(i,e.results[i][0].transcript);
-              interim.delete(i);
-            } else interim.add(i);
+          const words=[], partial=[];
+          for (const item of Array.from(e.results)) {
+            (item.isFinal ? words : partial).push(item[0].transcript);
           }
-          for (const index of interim) if (index >= e.results.length) interim.delete(index);
+          final=words.join(' ').trim(); pending=partial.length>0;
+          if (pending) notify('partialResults',{matches:[partial.join(' ')]});
         };
-        r.onend=()=>{clearTimeout(quiet); if(recognizer===r) recognizer=null; resolve({...(timedStop ? {quiet:true} : {}), matches:interim.size ? [] : [[...finals.values()].join(' ').trim()]});};
-        r.onerror=e=>{clearTimeout(quiet); reject(new Error(e.error==='not-allowed'?'Missing permission':e.error==='no-speech'?'No speech input':e.error));};
+        r.onend=()=>{ if(recognizer===r) recognizer=null; resolve({matches:pending ? [] : [final]}); };
+        r.onerror=e=>reject(new Error(e.error==='not-allowed'?'Missing permission':e.error==='no-speech'?'No speech input':e.error));
         r.start();
       }),
       finish:async()=>recognizer?.stop(),
@@ -50,14 +53,18 @@
 
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
-    onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
+    mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
-    let partialListener;
+    let partialListener, waitingForReady = false, recognizing = false;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
     function finish() {
       if (!running || finishing) return Promise.resolve(false);
       finishing = true;
       const result = new Promise(resolve => { settled = resolve; });
+      if (!recognizing && hasFinal && !pendingSpeech) {
+        completeFinal();
+        return result;
+      }
       // On earlier APKs finish is unavailable. Keep the current recognition callback alive.
       if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
       unschedule(quiet); // The current recognition must acknowledge finish, even if an earlier segment is final.
@@ -72,7 +79,8 @@
     }
     function armQuiet() {
       unschedule(quiet);
-      quiet = schedule(completeFinal,2500);
+      if (mode === 'talk' && !finishing)
+        quiet = schedule(() => { if (pendingSpeech) void finish(); else completeFinal(); },2500);
     }
     function cleanup() {
       unschedule(quiet); unschedule(deadline);
@@ -99,9 +107,9 @@
       }
       function waitForSpeech() {
         unschedule(silenceTimer);
-        silenceTimer = schedule(timeout, 30000);
+        if (mode === 'talk') silenceTimer = schedule(timeout, 30000);
       }
-      finishing=false; hasFinal=false; pendingSpeech=false;
+      finishing=false; hasFinal=false; pendingSpeech=false; waitingForReady=false; recognizing=false;
       running = true; state('requesting');
       try {
         if (!plugin) { message(reinstall); return; }
@@ -116,8 +124,9 @@
         if (availability.partialWithFinal) {
           const partial = await plugin.addListener('partialResults', event => {
             if (!valid() || !event.matches?.[0]) return;
+            waitingForReady = false;
             pendingSpeech = true;
-            unschedule(quiet);
+            armQuiet();
             interim(event.matches[0]);
           });
           if (!valid()) { await partial.remove(); return; }
@@ -126,28 +135,36 @@
         const handle = await plugin.addListener('listeningState', event => {
           if (!valid()) return;
           if (event.status === 'started') {
-            pendingSpeech=true; unschedule(quiet);
+            pendingSpeech=true; waitingForReady=false; unschedule(quiet);
             unschedule(silenceTimer);
             silenceTimer = null;
-          } else if (event.status === 'stopped') waitForSpeech();
+          } else if (event.status === 'stopped') {
+            // End-of-speech is a segment boundary, not a final transcript.
+            if (pendingSpeech) armQuiet();
+            waitForSpeech();
+          } else if (event.status === 'ready' && waitingForReady && !pendingSpeech) {
+            // The provider's startup interval was not listening time.
+            waitingForReady = false;
+            armQuiet();
+          }
           state(event.status === 'stopped' ? 'converting' : 'listening');
         });
         if (!valid()) { await handle.remove(); return; }
         listener = handle;
-        timer = schedule(timeout, 120000);
+        if (mode === 'talk') timer = schedule(timeout, 120000);
         let expected = draft.value, transcript = '', failures = 0;
         waitForSpeech();
         while (valid()) {
           state('listening');
-          let phrase, recognitionError, quietFinal;
+          let phrase, recognitionError;
           try {
+            recognizing=true;
             const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}) });
             phrase = result.matches?.[0]?.trim();
-            quietFinal = result.quiet;
           } catch (error) {
             if (['Missing permission', 'Insufficient permissions', 'CANCELLED'].includes(error?.message)) throw error;
             recognitionError = error;
-          }
+          } finally { if (turn === generation) recognizing=false; }
           if (!valid()) return;
           if (readDraft().value !== expected) {
             message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
@@ -167,6 +184,12 @@
               else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
               return;
             }
+            if (!pendingSpeech && (mode === 'dictation' || hasFinal) &&
+                (recognitionError?.message === 'No speech input' || (availability.readyEvents && noSpeech))) {
+              // Providers can time out an idle microphone. Avoid a tight retry loop.
+              await new Promise(resolve => schedule(resolve, 300));
+              continue;
+            }
             if (++failures < 2) {
               if (silenceTimer === null) waitForSpeech();
               continue;
@@ -184,8 +207,12 @@
           expected = value;
           writeDraft(value);
           hasFinal=true; pendingSpeech=false;
-          if (finishing || quietFinal) { completeFinal(); return; }
-          armQuiet();
+          if (finishing) { completeFinal(); return; }
+          // On current bridges wait for the next session to actually hear speech.
+          // Older APKs do not signal readiness; use the application timer after final.
+          unschedule(quiet);
+          waitingForReady = Boolean(availability.readyEvents);
+          if (!waitingForReady) armQuiet();
           if (value.length === maxLength) {
             message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
             return;
@@ -258,6 +285,7 @@
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
         writeDraft: value => {
           mode.input.value = value;
+          mode.input.dataset.voiceDraft = 'true';
           mode.input.dispatchEvent(new Event('input', { bubbles: true }));
           mode.input.focus();
         },
@@ -267,6 +295,7 @@
       recording = { mode, controller }; void controller.start();
     });
     mode.input.addEventListener('beforeinput', () => {
+      delete mode.input.dataset.voiceDraft;
       if (recording?.mode !== mode) return;
       cancel();
       mode.status.textContent = '직접 입력을 시작해 받아쓰기를 멈췄습니다.';

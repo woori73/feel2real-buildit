@@ -25,6 +25,14 @@ async function open(page, options = {}) {
       const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
       return route.fulfill({ contentType:'text/html', body });
     }
+    // 개인 비서(업무 공간 없음): 학원 API는 403, 대화는 카드 없는 Claude 답.
+    if (options.personal && (url.pathname === '/api/dashboard/codi-agent/greeting' || url.pathname.endsWith('/monthly-confirmed')
+        || url.pathname.startsWith('/api/dashboard/codi-agent/catalog') || url.pathname.startsWith('/api/codi/vault')))
+      return route.fulfill({ status:403, json:{} });
+    if (options.personal && url.pathname === '/api/dashboard/codi-agent/conversation') {
+      const data = request.postDataJSON(); calls.push(data);
+      return route.fulfill({ json:{ conversationId:token, cards:[], message:options.personalReply || '네, 바로 도와드릴게요.' } });
+    }
     if (url.pathname === '/api/dashboard/codi-agent/catalog')
       return route.fulfill({ json:{ cards:require('../../src/main/resources/codi/task_catalog.json'), personal:[], counts:{} } });
     if (url.pathname === '/api/codi/vault/facts') return route.fulfill({ json:{ facts:[] } });
@@ -35,7 +43,7 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
         cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
-      return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.academyName || '원장님의 학원', conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
+      return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.personal ? null : (options.academyName || '원장님의 학원'), personal:Boolean(options.personal), conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname === '/api/dashboard/codi-agent/absence-schedule') return route.fulfill({ json:[] });
     if (url.pathname === '/api/dashboard/codi-agent/invite') return route.fulfill({ json:{ path:'/i/k7m2p9x4qa', joined:options.joined ?? 0 } });
@@ -85,6 +93,7 @@ async function open(page, options = {}) {
       general.push(request.postDataJSON()); return route.fulfill({ json:{ message:'323',data:{ conversationId:'public-only' } } });
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ status:404,json:{} });
+    if (url.pathname === '/js/codi_work_agent.js' && options.workScriptReady) await options.workScriptReady;
     const asset = path.join(root,'static',url.pathname);
     try { await fs.access(asset); return route.fulfill({ path:asset }); }
     catch { return route.fulfill({ status:404,body:'' }); }

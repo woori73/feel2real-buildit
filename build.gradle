@@ -22,9 +22,28 @@ java {
 
 repositories {
 	mavenCentral()
+	exclusiveContent {
+		forRepository {
+			ivy {
+				name = 'lgThinQPublishedSdk'
+				url = uri('https://files.pythonhosted.org/packages/32/91/e9ddc10ddfeb2d381e1690e4ccaa2ee55587b569633e3e4703e08aa44e06/')
+				patternLayout { artifact '[artifact]-[revision]-py3-none-any.[ext]' }
+				metadataSources { artifact() }
+			}
+		}
+		filter { includeModule 'com.lge.thinq', 'thinqconnect' }
+	}
+}
+
+configurations {
+	thinQPublicSdk {
+		canBeConsumed = false
+		transitive = false
+	}
 }
 
 dependencies {
+	thinQPublicSdk 'com.lge.thinq:thinqconnect:1.0.15@whl'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -124,3 +143,28 @@ tasks.named('processResources') {
         into 'pre-high-english/fonts'
     }
 }
+
+// Package the official SDK's public application identifier and its license.
+// The owner's PAT is supplied only by the running service.
+def thinQResources = tasks.register('thinQResources') {
+    def sdk = configurations.thinQPublicSdk
+    def output = layout.buildDirectory.dir('generated/thinq')
+    inputs.files(sdk)
+    outputs.dir(output)
+    doLast {
+        def wheel = sdk.singleFile
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(wheel.bytes).encodeHex().toString()
+        if (digest != 'd1df76fee084af53b14987d005f2d5c74a6ff42ef7c7b59ddfd891752d17e392') {
+            throw new GradleException('ThinQ SDK checksum mismatch')
+        }
+        def archive = zipTree(wheel)
+        def constants = archive.matching { include 'thinqconnect/const.py' }.singleFile.getText('UTF-8')
+        def identifier = constants =~ /(?m)^API_KEY: Final\[str\] = "([^"]+)"$/
+        if (!identifier.find()) throw new GradleException('ThinQ SDK application identifier missing')
+        def folder = new File(output.get().asFile, 'META-INF/thinq')
+        folder.mkdirs()
+        new File(folder, 'application-id').setText(identifier.group(1), 'UTF-8')
+        new File(folder, 'LICENSE').bytes = archive.matching { include '*/licenses/LICENSE' }.singleFile.bytes
+    }
+}
+tasks.named('processResources') { from(thinQResources) }

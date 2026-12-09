@@ -21,7 +21,7 @@ class CodiMemoryApi {
 
   @GetMapping("/codi/memories")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal owner, HttpServletResponse response) {
-    access.requireAcademy(owner);
+    access.requireWorkspace(owner);
     response.setHeader("Cache-Control", "private, no-store");
     return "codi_memories";
   }

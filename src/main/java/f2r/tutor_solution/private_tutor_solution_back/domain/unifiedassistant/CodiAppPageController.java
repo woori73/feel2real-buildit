@@ -23,12 +23,19 @@ class CodiAppPageController {
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
       @CookieValue(name="codi_setup_later", defaultValue="") String later, Model model) {
     response.setHeader("Cache-Control", "no-store");
-    Long academy = access.enabledAcademy(principal);
-    if (academy == null) return "codi_start";
-    var progress = setup.progress(principal.forCodiAcademy(academy));
-    model.addAttribute("setupCount", progress.count());
+    Long workspace = access.workspace(principal);
+    if (workspace == null) return "codi_start";
     model.addAttribute("kakaoKey", kakaoKey.strip());
-    return progress.ready() || later.equals(principal.userId() + "-" + academy) ? "codi_chat" : "codi_setup";
+    model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
+    if (workspace == CodiAppAccess.PERSONAL) {
+      // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
+      model.addAttribute("personal", true);
+      return "codi_chat";
+    }
+    var progress = setup.progress(principal.forCodiAcademy(workspace));
+    model.addAttribute("setupCount", progress.count());
+    model.addAttribute("personal", false);
+    return progress.ready() || later.equals(principal.userId() + "-" + workspace) ? "codi_chat" : "codi_setup";
   }
 
   @GetMapping("/codi/setup")

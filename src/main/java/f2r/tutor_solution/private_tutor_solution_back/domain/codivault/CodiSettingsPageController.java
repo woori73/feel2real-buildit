@@ -18,10 +18,10 @@ class CodiSettingsPageController {
   }
 
   @GetMapping("/codi/settings")
-  String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
+  String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response, org.springframework.ui.Model model) {
     response.setHeader("Cache-Control", "no-store");
     try {
-      access.requireAcademy(principal);
+      model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(access.requireAcademy(principal)));
     } catch (AccessDeniedException e) {
       return "redirect:/codi";
     }
