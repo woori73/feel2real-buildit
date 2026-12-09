@@ -130,6 +130,27 @@ public class PhoneDemoPlugin extends Plugin {
             });
   }
 
+  /** 「카톡 화면 진단」: 카톡을 열고 [진단] 버튼만 띄운다. 결과는 휴대폰 화면에만 보이고 이 앱·서버로 돌아오지 않는다. */
+  @PluginMethod
+  public void diagnose(PluginCall call) {
+    getActivity()
+        .runOnUiThread(
+            () -> {
+              if (!trusted()) {
+                call.reject("코디 앱에서 열어 주세요.");
+                return;
+              }
+              PhoneDemoService service = PhoneDemoService.connected;
+              if (service == null) {
+                call.reject("휴대폰 시연 설정에서 코디 접근성을 켜 주세요.");
+                return;
+              }
+              service.startDiagnosis();
+              call.resolve(
+                  new JSObject().put("message", "카톡 방을 연 다음 화면 아래 [진단]을 누르세요. 결과는 휴대폰 화면에만 보입니다."));
+            });
+  }
+
   /**
    * 서버 모델의 phone_action 카드가 넘긴 구조화된 값으로만 실행한다(낱말로 앱을 고르지 않음). 되돌릴 수 없는 동작만 승인을 받는다: 카톡
    * 보내기는 보내기 직전 화면에서(SendApproval), 외부 비서 위임은 여기 위임 카드에서. 지도·유튜브·로봇은 바로 연다.

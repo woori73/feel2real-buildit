@@ -34,7 +34,7 @@
   <script defer src="/js/codi_invite.js?v=2"></script>
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
-  <script defer src="/js/codi_phone_demo.js?v=phone-action-1"></script>
+  <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -70,6 +70,7 @@
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
           <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
           <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
+          <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>

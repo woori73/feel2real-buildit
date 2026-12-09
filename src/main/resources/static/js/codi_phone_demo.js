@@ -3,6 +3,7 @@
   if (!phone || !window.Capacitor.isNativePlatform?.() || !window.Capacitor.isPluginAvailable?.('PhoneDemo')) return;
   const setup = document.getElementById('codiPhoneSetup'), start = document.getElementById('codiPhoneStart');
   const input = document.getElementById('codiWorkCommand'), status = document.getElementById('codiWorkStatus');
+  const diagnose = document.getElementById('codiPhoneDiagnose');
   if (!setup || !start || !input || !status) return;
   const close = () => document.getElementById('codiMenuClose')?.click();
   let active = false, epoch = 0;
@@ -10,6 +11,7 @@
     const generation = ++epoch;
     active = false; window.codiPhoneReady = false;
     setup.hidden = start.hidden = !event.detail?.principal;
+    if (diagnose) diagnose.hidden = setup.hidden;
     if (setup.hidden) return;
     try { const result = await phone.ready(); if (generation === epoch) window.codiPhoneReady = active = result.enabled === true; }
     catch (_) { /* The normal conversation remains available. */ }
@@ -17,6 +19,12 @@
   setup.onclick = async () => {
     close();
     try { const response = await phone.configure(); status.textContent = response?.message || ''; }
+    catch (error) { status.textContent = error.message; }
+  };
+  // 카톡 화면 진단: 휴대폰 화면에만 결과가 보인다(이 페이지·서버로 값이 오지 않음).
+  if (diagnose) diagnose.onclick = async () => {
+    close();
+    try { const response = await phone.diagnose(); status.textContent = response?.message || ''; }
     catch (error) { status.textContent = error.message; }
   };
   // 메뉴의 「휴대폰으로 하기」도 낱말로 고르지 않는다. 입력한 말을 코디에게 보내 뜻으로 판단하게 한다.

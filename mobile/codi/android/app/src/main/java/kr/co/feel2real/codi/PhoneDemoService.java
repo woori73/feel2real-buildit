@@ -65,6 +65,7 @@ public final class PhoneDemoService extends AccessibilityService {
   public void onDestroy() {
     endRecording(DemoRecording.End.SERVICE_GONE, 0);
     stop();
+    closeDiagnosis();
     connected = null;
     worker.shutdown();
     super.onDestroy();
@@ -130,6 +131,95 @@ public final class PhoneDemoService extends AccessibilityService {
       stop();
       Toast.makeText(this, "앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show();
     }
+  }
+
+  private LinearLayout diagnosisPanel;
+
+  /**
+   * 「카톡 화면 진단」: 카톡을 열고 화면 위에 [진단]·[닫기]만 띄운다. [진단]을 누른 그 순간의 제목 줄 노드만 읽어 이 패널에 보인다. 서버로
+   * 보내지 않고 저장하지 않으며, 다른 앱 화면·대화 내용은 읽지 않는다.
+   */
+  void startDiagnosis() {
+    stop();
+    closeDiagnosis();
+    var box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackgroundColor(0xfffff8dc);
+    box.setPadding(12, 8, 12, 8);
+    var text = new TextView(this);
+    text.setTextColor(0xff222222);
+    text.setTextSize(12);
+    text.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * .9));
+    text.setText("카톡 방을 연 다음 [진단]을 누르세요. 결과는 이 화면에만 보입니다.");
+    var scroll = new ScrollView(this);
+    scroll.addView(text);
+    box.addView(scroll, new LinearLayout.LayoutParams(-2, -2));
+    var actions = new LinearLayout(this);
+    var run = new Button(this);
+    run.setText("진단");
+    run.setOnClickListener(v -> text.setText(diagnose()));
+    var close = new Button(this);
+    close.setText("닫기");
+    close.setOnClickListener(v -> closeDiagnosis());
+    actions.addView(run);
+    actions.addView(close);
+    box.addView(actions);
+    var params =
+        new WindowManager.LayoutParams(
+            -2,
+            -2,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    params.y = (int) (getResources().getDisplayMetrics().heightPixels * .12);
+    try {
+      windows.addView(box, params);
+      diagnosisPanel = box;
+      Intent open = PhoneScenario.CHAT.launch(this, "");
+      if (open != null) startActivity(open);
+    } catch (RuntimeException failed) {
+      closeDiagnosis();
+      Toast.makeText(this, "카톡을 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private void closeDiagnosis() {
+    if (diagnosisPanel != null && diagnosisPanel.isAttachedToWindow())
+      windows.removeViewImmediate(diagnosisPanel);
+    diagnosisPanel = null;
+  }
+
+  private String diagnose() {
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    if (root == null || !PhoneScenario.CHAT.pkg.contentEquals(Objects.toString(root.getPackageName(), "")))
+      return "카톡 화면이 아닙니다. 카톡 방을 연 다음 [진단]을 누르세요.";
+    var rows = new ArrayList<KakaoDiagnosis.Row>();
+    var queue = new ArrayDeque<AccessibilityNodeInfo>();
+    queue.add(root);
+    int height = getResources().getDisplayMetrics().heightPixels, limit = (int) (height * KakaoDiagnosis.TITLE_BAND);
+    while (!queue.isEmpty() && rows.size() < 400) {
+      var node = queue.remove();
+      var box = new android.graphics.Rect();
+      node.getBoundsInScreen(box);
+      // 제목 줄 띠 아래(대화 내용)는 자식까지 내려가지 않는다. 비밀번호 칸은 읽지 않는다.
+      if (box.top > limit || node.isPassword()) continue;
+      if (node.isVisibleToUser())
+        rows.add(
+            new KakaoDiagnosis.Row(
+                node.getViewIdResourceName(),
+                Objects.toString(node.getClassName(), ""),
+                node.isEditable() ? "" : Objects.toString(node.getText(), ""),
+                Objects.toString(node.getContentDescription(), ""),
+                box.top,
+                box.bottom,
+                node.isEditable()));
+      for (int i = 0; i < node.getChildCount(); i++) {
+        var child = node.getChild(i);
+        if (child != null) queue.add(child);
+      }
+    }
+    return KakaoDiagnosis.report(KakaoDiagnosis.titleBand(rows, height));
   }
 
   private void launch() {
