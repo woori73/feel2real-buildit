@@ -23,11 +23,52 @@ import org.springframework.web.server.ResponseStatusException;
 public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
+  @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
   private final CodiWorkAgent agent;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
+
+  @PostMapping("/delegations")
+  public void startDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody CodiDelegations.Start body,
+      HttpServletRequest req,HttpServletResponse res) {
+    requireOrigin(req,res);
+    long academy = workspace(p);
+    if (body == null || body.room() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    boolean owned = pilot != null ? pilot.ownsHandoffRoom(p,academy,body.room()) :
+        agent.resume(p,academy).stream().anyMatch(r -> r.conversationId().equals(body.room()));
+    if (!owned) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    delegations.start(p.userId(),academy,body);
+  }
+
+  @GetMapping("/delegations/{room}")
+  public List<CodiDelegations.Receipt> delegations(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @PathVariable java.util.UUID room,HttpServletResponse res) {
+    res.setHeader("Cache-Control","no-store");
+    return delegations.list(p.userId(),workspace(p),room);
+  }
+
+  @PostMapping("/delegations/{room}/{id}/notify")
+  public boolean notifyDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
+      @PathVariable java.util.UUID id,HttpServletRequest req,HttpServletResponse res) {
+    requireOrigin(req,res);
+    return delegations.notifyOnce(p.userId(),workspace(p),room,id);
+  }
+
+  @PostMapping("/delegations/{room}/{id}/dismiss")
+  public void dismissDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
+      @PathVariable java.util.UUID id,HttpServletRequest req,HttpServletResponse res) {
+    requireOrigin(req,res);
+    delegations.dismiss(p.userId(),workspace(p),room,id);
+  }
+
+  @PostMapping("/delegations/{room}/{id}/review")
+  public Map<String,String> reviewDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
+      @PathVariable java.util.UUID id,@RequestBody CodiDelegations.Material body,HttpServletRequest req,HttpServletResponse res) {
+    requireOrigin(req,res);
+    return Map.of("report",delegations.review(p.userId(),workspace(p),room,id,body));
+  }
 
   @PostMapping("/acceptance/conversations")
   public Map<String,java.util.UUID> newAcceptanceConversation(

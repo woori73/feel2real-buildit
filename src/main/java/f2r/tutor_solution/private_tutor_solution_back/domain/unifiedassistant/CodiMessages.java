@@ -351,6 +351,8 @@ class CodiMessages implements AutoCloseable {
             String visible = (lead.isEmpty() ? "" : lead + "\n\n") + plan.summary();
             return new Reply(visible, response.model().asString(), new Usage(input, output, cacheRead, cacheWrite), plan);
           } catch (IllegalArgumentException | IllegalStateException rejected) {
+            if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
+              return new Reply(CodiPhoneAction.PRIVATE_NOTICE, response.model().asString(), new Usage(input, output, cacheRead, cacheWrite));
             // 값이 맞지 않으면(방 이름 없음·연락처 포함 등) 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 넘기지 않는다.
             var result = BetaToolResultBlockParam.builder().toolUseId(use.id()).isError(true)
                 .content(rejected.getMessage()).build();

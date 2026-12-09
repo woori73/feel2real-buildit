@@ -25,7 +25,7 @@ final class CodiPhoneAction {
   static Map<String, Map<String, Object>> schema() {
     var fields = new LinkedHashMap<String, Map<String, Object>>();
     fields.put("app", Map.of("type", "string", "enum",
-        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANTS", "ROBOT",
+        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANT_3", "ASSISTANT_4", "ASSISTANT_5", "ASSISTANTS", "ROBOT",
             "ALARM", "TIMER", "CALENDAR", "NAVIGATE", "PHONE", "SMS", "EMAIL")));
     fields.put("action", Map.of("type", "string", "enum",
         java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE"),
@@ -50,6 +50,7 @@ final class CodiPhoneAction {
       "특정 낱말이 없어도 뜻으로 판단하세요. 예: 「휴강 안내 카톡으로 넣어 줘」「단톡방에 공지 올려」「중2반 방에 내일 휴강이라고 전해 줘」는 모두 KAKAOTALK SEND,",
       "「근처 카페 찾아서 알려 줘」처럼 코디가 지도 결과를 읽어 와야 하면 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
       "카톡은 단체 채팅방이나 원장 혼자 있는 「나와의 채팅」에만 보냅니다. 「내 카톡」「나한테」처럼 원장 본인에게 보내라는 뜻이면 target을 「나와의 채팅」으로 하세요. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
+      "공개 조사·여행 준비를 알아서 맡아 달라면 계획과 비서가 조사할 부분을 나누고 phone_action DELEGATE 카드로 제안하세요. 비서 번호 1·2는 ASSISTANT_A·B, 3~5는 ASSISTANT_3~5입니다. 두 곳에 비교를 맡기면 ASSISTANTS입니다. 공개 자료는 공식 공유로만 넘기며 보내기는 원장이 합니다.",
       "외부 비서에게는 공개 정보 검색만 맡기고 학생 이름·성적·출결·장부 같은 학원 자료를 넣지 마세요. 화면 녹화는 원장이 원할 때만 record=true.",
       "phone_action은 카드를 띄울 뿐입니다. 원장이 [휴대폰에서 직접 실행] 또는 [공유로 보내기]를 고르고 승인해야 보내지므로 「보냈습니다」라고 말하지 말고 「승인하시면 보냅니다」라고 하세요.",
       "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.",
@@ -60,12 +61,26 @@ final class CodiPhoneAction {
       "「예시 어머님께 전화 걸어 줘」는 PHONE DIAL, 「보강 안내 문자 써 줘」는 SMS COMPOSE, 「설명회 안내 메일 써 줘」는 EMAIL COMPOSE.",
       "전화번호·메일 주소는 절대 넣지 마세요. 받는 사람은 원장이 휴대폰 연락처에서 직접 고르고, 통화·전송·저장 버튼도 원장이 누릅니다. target에는 받는 사람을 부르는 말만 적으세요.");
 
+  static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
+  static final String HANDOFF_RULES = String.join("\n",
+      "찾기·정리만, 보내기·결제·예약·삭제 금지",
+      "광고·뉴스레터 제외",
+      "어느 계정을 봤는지 먼저 적어 주세요(주소 대신 별칭).",
+      "로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
+      "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+
+  static boolean restricted(String text) {
+    return text != null && (PRIVATE.matcher(text).find()
+        || !text.equals(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(text)));
+  }
+
   enum App {
     KAKAOTALK("카카오톡"),
     MAP("네이버 지도"),
     YOUTUBE("유튜브"),
     ASSISTANT_A("외부 AI 비서 A"),
     ASSISTANT_B("외부 AI 비서 B"),
+    ASSISTANT_3("비서 3"), ASSISTANT_4("비서 4"), ASSISTANT_5("비서 5"),
     ASSISTANTS("외부 AI 비서 두 곳"),
     ROBOT("LG ThinQ 로봇청소기"),
     ALARM("알람", true),
@@ -110,6 +125,7 @@ final class CodiPhoneAction {
      * 기본 앱을 여는 것뿐이라 phone_intent.
      */
     String cardStatus() {
+      if ("DELEGATE".equals(action)) return "phone_share_only";
       if (app.intent) return "phone_intent";
       return !direct ? "phone_share_only" : share ? "phone_share" : "phone_direct";
     }
@@ -119,13 +135,17 @@ final class CodiPhoneAction {
       values.put("app", app.name());
       values.put("action", action);
       values.put("target", target);
-      values.put("message", message);
+      values.put("message", outgoing());
       values.put("record", Boolean.toString(record));
       // 기본 기능의 선택 값. 공통 형식(app·action·target·message·record)은 그대로 두고 있을 때만 붙인다.
       if (!when.isEmpty()) values.put("when", when);
       if (minutes > 0) values.put("minutes", Integer.toString(minutes));
       if (!subject.isEmpty()) values.put("subject", subject);
       return values;
+    }
+
+    String outgoing() {
+      return "DELEGATE".equals(action) ? message + "\n\n" + HANDOFF_RULES : message;
     }
 
     boolean needsApproval() {
@@ -138,8 +158,8 @@ final class CodiPhoneAction {
         case KAKAOTALK -> "카카오톡 · 방: " + target + "\n보낼 문장:\n" + message + "\n" + howToSend();
         case MAP -> "네이버 지도에서 「" + target + "」을 찾습니다.";
         case YOUTUBE -> "유튜브에서 「" + target + "」을 찾습니다.";
-        case ASSISTANT_A, ASSISTANT_B, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + message
-            + "\n" + howToSend();
+        case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + outgoing()
+            + "\n비서 앱이 열리면 직접 보내 주세요.";
         case ROBOT -> "로봇청소기: " + robotLabel(action);
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
         case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
@@ -171,7 +191,7 @@ final class CodiPhoneAction {
   static final Pattern PRIVATE =
       Pattern.compile(
           "출결|출석부|결석|지각|등원|하원|수납|미납|원비|수강료|장부|매출|입금|계좌|상담\\s*기록|주민등록|성적표"
-              + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
+              + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|(?:학생|학부모|보호자)[:：]\\s*[가-힣]{2,4}|[가-힣]{2,4}\\s*(?:어머님|아버님)|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
               + "|[가-힣]{2,4}\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
 
   /** phoneReady=false(스토어 앱 등)여도 카드는 만든다: 공유로 보내기만 보인다. 공유할 수 없는 로봇청소기만 거절한다. */
@@ -198,11 +218,11 @@ final class CodiPhoneAction {
         noContacts(target);
         message = "";
       }
-      case ASSISTANT_A, ASSISTANT_B, ASSISTANTS -> {
+      case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> {
         require("DELEGATE".equals(action), "외부 비서에게는 지시 보내기만 할 수 있어요.");
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty() && message.length() <= 480, "외부 비서에게 맡길 일을 500자 이내로 알려 주세요.");
-        require(!PRIVATE.matcher(message).find(), "학생·학부모·장부·출결 자료는 외부 비서에게 넘기지 않아요. 공개 정보 검색만 맡길 수 있어요.");
+        require(!restricted(target + " " + message), PRIVATE_NOTICE);
         noContacts(message);
         target = "";
       }

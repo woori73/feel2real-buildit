@@ -31,7 +31,15 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
+        List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial) {
+      this(requestId,conversationId,message,action,replyToCardId,voiceInput,attachmentSources,phoneReady,sharedMaterial,List.of());
+    }
+
+    String assistantsNote() {
+      return assistantSlots.isEmpty() ? "" : "\n[기기에 등록한 비서 번호] " + assistantSlots;
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady, null);
     }
@@ -42,6 +50,8 @@ public class CodiWorkAgent {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, List.of());
     }
     public Request {
+      assistantSlots = assistantSlots == null ? List.of() : assistantSlots.stream()
+          .filter(n -> n != null && n >= 1 && n <= 5).distinct().sorted().toList();
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
       phoneReady = Boolean.TRUE.equals(phoneReady);
@@ -136,6 +146,7 @@ public class CodiWorkAgent {
     ChoiceGate choice;
     BatchProgress batch;
     /** 이번 요청을 보낸 기기에서 휴대폰 조작을 쓸 수 있는지(요청마다 기기가 알려 준다). */
+    String ownerRequest;
     boolean phoneReady;
     final Map<Long, Student> verified = new LinkedHashMap<>();
     final Set<Long> rosterIds = new LinkedHashSet<>();
@@ -322,6 +333,7 @@ public class CodiWorkAgent {
       if (photos != null) return attachment(principal, context, token, request, photos, photos.digest());
       String userText = request.message();
       Action action = request.action();
+      context.ownerRequest = request.message();
       context.phoneReady = Boolean.TRUE.equals(request.phoneReady());
       ShortReply reply = ShortReply.from(userText);
       if (reply != null && request.replyToCardId() != null) {
@@ -464,7 +476,7 @@ public class CodiWorkAgent {
       context.history.forEach(messages::addAll);
       int prefix = messages.size() - 1;
       int start = messages.size();
-      messages.add(CodiAgentModel.Turn.text("user", userText + CodiPhoneAction.readinessNote(context.phoneReady)));
+      messages.add(CodiAgentModel.Turn.text("user", userText + CodiPhoneAction.readinessNote(context.phoneReady) + request.assistantsNote()));
       model.requireAvailable();
       boolean askedForResult = false;
       long deadline = System.nanoTime() + Duration.ofSeconds(210).toNanos();
@@ -652,7 +664,14 @@ public class CodiWorkAgent {
         CodiPhoneAction.Plan plan;
         try {
           plan = CodiPhoneAction.parse(args, c.phoneReady);
+          if ("DELEGATE".equals(plan.action())) {
+            String content = c.ownerRequest + " " + plan.message();
+            if (CodiPhoneAction.restricted(content) || !content.equals(reads.maskAttachmentText(p, content)))
+              yield new Outcome(CodiPhoneAction.PRIVATE_NOTICE, List.of(), null, Map.of("status", "blocked"), true);
+          }
         } catch (IllegalArgumentException | IllegalStateException rejected) {
+          if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
+            yield new Outcome(CodiPhoneAction.PRIVATE_NOTICE,List.of(),null,Map.of("status","blocked"),true);
           // 방 이름이 없거나 1:1 대화처럼 대상이 아니면 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 보내지 않는다.
           yield new Outcome(rejected.getMessage(), List.of(), null,
               Map.of("error", "PHONE_ACTION_REJECTED", "reason", rejected.getMessage()), false);

@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
+  @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads handoffPrivacy;
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
@@ -137,6 +138,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           default -> d.noticeDraft() ? "NOTICE" : "MCP";
         }, d.displaySummary(), List.of(), "review_required", false))
         .toList();
+  }
+
+  boolean ownsHandoffRoom(AuthenticatedPrincipal owner,long academy,UUID conversation) {
+    var current = room(owner,academy,false);
+    return current != null && current.conversation().equals(conversation);
   }
 
   List<RestoredConversation> resume(AuthenticatedPrincipal p, long academy) {
@@ -307,12 +313,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       if (reply == null) {
         var exchanges=modelHistory(history);
         // phone_action 은 항상 모델 도구에 있다. 직접 조작 가능 여부만 요청마다 알린다(꺼져 있으면 공유 카드만).
-        String prompt = body.sharedMaterial() == null ? recall.prompt() : CodiSharedMaterial.DESCRIBE_IMAGE;
+        String prompt = body.sharedMaterial() == null ? recall.prompt() + body.assistantsNote() : CodiSharedMaterial.DESCRIBE_IMAGE;
         reply = Boolean.TRUE.equals(body.phoneReady())
             ? messages.answer(exchanges,question,photos,active,activity,prompt,true)
             : question.equals(prompt)
             ? messages.answer(exchanges,question,photos,active,activity)
             : messages.answer(exchanges,question,photos,active,activity,prompt);
+      }
+      if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
+        String content = question + " " + reply.phone().message();
+        if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL
+            && !content.equals(handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), content))))
+          reply = new CodiMessages.Reply(CodiPhoneAction.PRIVATE_NOTICE, reply.model(), reply.usage());
       }
       activity.finish();
       var answer = reply;

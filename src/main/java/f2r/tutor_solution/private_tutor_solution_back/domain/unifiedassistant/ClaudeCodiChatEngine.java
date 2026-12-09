@@ -88,6 +88,11 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   /** 비서실장 시연: 외부 비서 두 곳의 답(번호·메일 가림)을 한 번 비교한다. 도구·학원 자료 없음. */
+  Message chiefReview(String plan, List<CodiChiefCompare.Answer> answers) {
+    requireAvailable();
+    return generate(CodiChiefCompare.request(chatModel, answers, plan), false);
+  }
+
   Message chiefCompare(List<CodiChiefCompare.Answer> answers) {
     requireAvailable();
     return generate(CodiChiefCompare.request(chatModel, answers), false);

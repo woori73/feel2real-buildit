@@ -182,6 +182,14 @@ public class CodiSharePlugin extends Plugin {
 
     private List<CodiHandoff.Assistant> assistants() {
         PackageManager pm = getContext().getPackageManager();
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        var registered = new java.util.ArrayList<CodiHandoff.Assistant>();
+        for (int slot = 1; slot <= 5; slot++) {
+            String pkg = prefs.getString("pkg" + slot, "");
+            if (!pkg.isEmpty() && !pm.queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty())
+                registered.add(new CodiHandoff.Assistant("비서 " + slot, pkg, prefs.getString("label" + slot, "비서 " + slot)));
+        }
+        if (!prefs.getAll().isEmpty()) return registered;
         return CodiHandoff.assistants(BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_A_LABEL,
             BuildConfig.ASSISTANT_B_PKG, BuildConfig.ASSISTANT_B_LABEL, pkg -> {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg);
@@ -192,16 +200,102 @@ public class CodiSharePlugin extends Plugin {
     /** External AI assistant apps that accept a text share (configured at build time and installed). */
     @PluginMethod
     public void assistants(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+            listAssistants(call);
+        });
+    }
+
+    private void listAssistants(PluginCall call) {
         com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
         for (CodiHandoff.Assistant a : assistants()) {
             JSObject entry = new JSObject();
+            entry.put("durableReceipt", true);
             entry.put("source", a.source());
             entry.put("label", a.label());
+            entry.put("slot", a.source().equals(CodiHandoff.A) ? 1 : a.source().equals(CodiHandoff.B) ? 2
+                    : Integer.parseInt(a.source().substring(3)));
             list.put(entry);
         }
         JSObject result = new JSObject();
         result.put("list", list);
         call.resolve(result);
+    }
+
+    private boolean trustedPage() {
+        String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
+        String url = bridge.getWebView().getUrl();
+        return chatPage(url, origin) || (url != null && url.startsWith(origin + "/")
+                && "/codi/settings".equals(Uri.parse(url).getPath()));
+    }
+
+    /** The picker and its labels never leave the device. */
+    @PluginMethod
+    public void registerAssistant(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+            var pm = getContext().getPackageManager();
+            var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+            if (prefs.getAll().isEmpty()) {
+                var existing = prefs.edit();
+                for (var a : assistants()) {
+                    int slot = a.source().equals(CodiHandoff.A) ? 1 : 2;
+                    existing.putString("pkg" + slot, a.pkg()).putString("label" + slot,a.label());
+                }
+                existing.apply();
+            }
+            var choices = new java.util.LinkedHashMap<String,String>();
+            var intent = new Intent(Intent.ACTION_SEND).setType("text/plain");
+            for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
+                String pkg = app.activityInfo.packageName;
+                if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported)
+                    choices.put(pkg, app.loadLabel(pm).toString());
+            }
+            if (choices.isEmpty()) { call.reject("글 공유를 받는 앱이 없어요."); return; }
+            var packages = new java.util.ArrayList<>(choices.keySet());
+            new android.app.AlertDialog.Builder(getActivity()).setTitle("글을 받을 비서 앱")
+                .setItems(choices.values().toArray(new String[0]), (dialog, index) -> {
+                    String pkg = packages.get(index);
+                    int free = 0;
+                    for (int i = 1; i <= 5; i++) {
+                        String previous = prefs.getString("pkg" + i, "");
+                        if (pkg.equals(previous)) { free = i; break; }
+                        if (free == 0 && previous.isEmpty()) free = i;
+                    }
+                    if (free == 0) { call.reject("비서는 5개까지 등록할 수 있어요."); return; }
+                    final int slot = free;
+                    var input = new android.widget.EditText(getActivity());
+                    input.setSingleLine();
+                    input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+                    input.setText(prefs.getString("label" + slot, choices.get(pkg)));
+                    new android.app.AlertDialog.Builder(getActivity()).setTitle("비서 " + slot + "을 부를 이름")
+                        .setView(input).setPositiveButton("등록", (d, w) -> {
+                            String alias = input.getText().toString().trim();
+                            prefs.edit().putString("pkg" + slot, pkg)
+                                .putString("label" + slot, alias.isEmpty() ? "비서 " + slot : alias).apply();
+                            var result = new JSObject(); result.put("slot", slot); call.resolve(result);
+                        }).setNegativeButton("취소", (d, w) -> call.resolve())
+                        .setOnCancelListener(d -> call.resolve()).show();
+                }).setOnCancelListener(d -> call.resolve()).show();
+        });
+    }
+
+    /** A WebView may be recreated while the recipient is in front. Keep only a random launch receipt. */
+    private android.content.SharedPreferences launches() {
+        return getContext().getSharedPreferences("codi_share_launches", 0);
+    }
+
+    @PluginMethod
+    public void launchReceipt(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+            String id = call.getString("id", "");
+            var result = new JSObject();
+            result.put("opened", launches().contains(id));
+            result.put("openedAt",launches().getLong(id,0));
+            if (Boolean.TRUE.equals(call.getBoolean("ack"))) launches().edit().remove(id).apply();
+            call.resolve(result);
+        });
     }
 
     /** Opens the chosen assistant's own share screen with the text. The owner reads it there and presses send. */
@@ -217,7 +311,18 @@ public class CodiSharePlugin extends Plugin {
         Intent send = handoffIntent(pkg, text);
         getActivity().runOnUiThread(() -> {
             try {
+                if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
                 getActivity().startActivity(send);
+                String id = call.getString("id","");
+                if (id.matches("[a-fA-F0-9-]{36}")) {
+                    var prefs = launches();
+                    long now = System.currentTimeMillis();
+                    var change = prefs.edit();
+                    for (var entry : prefs.getAll().entrySet())
+                        if (entry.getValue() instanceof Long time && now - time > 7L*86400000)
+                            change.remove(entry.getKey());
+                    change.putLong(id,now).apply();
+                }
                 lastHandoff = source;
                 lastHandoffAt = SystemClock.elapsedRealtime();
                 call.resolve();

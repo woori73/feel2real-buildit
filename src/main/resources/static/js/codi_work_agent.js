@@ -82,7 +82,7 @@
     if (card?.type !== 'PHONE_ACTION' || !card.phone?.app) return null;
     // 기본 기능: 코디 앱(CodiIntents)이 있을 때만 [휴대폰에서 직접 실행]. 공유는 쓰지 않는다.
     if (INTENT_APPS.has(card.phone.app)) return { direct: intents === true, share: false, primary: 'direct', intent: true };
-    const direct = ready === true && card.status !== 'phone_share_only';
+    const direct = card.phone.action !== 'DELEGATE' && ready === true && card.status !== 'phone_share_only';
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
@@ -91,6 +91,12 @@
   function handoffTargets(plan, available) {
     if (plan?.action !== 'DELEGATE' || !Array.isArray(available)) return [];
     const wanted = { ASSISTANT_A: ['비서 A'], ASSISTANT_B: ['비서 B'], ASSISTANTS: ['비서 A', '비서 B'] }[plan.app] || [];
+    const numbered = available.filter(a => Number.isInteger(a.slot));
+    if (numbered.length) {
+      if (plan.app === 'ASSISTANTS') return numbered;
+      const slot = Number(plan.app?.slice(-1)) || (plan.app === 'ASSISTANT_B' ? 2 : 1);
+      return numbered.filter(a => a.slot === slot);
+    }
     return available.filter(a => wanted.includes(a?.source));
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets };
@@ -296,25 +302,20 @@
     }
     return table;
   }
-  let assistantList;
-  function assistantButtons(box, plan, text, onOpened) {
+  async function assistantButtons(box, plan, text, room, cardId) {
     const native = window.Capacitor;
-    if (native?.getPlatform?.() !== 'android' || !native.isPluginAvailable?.('CodiShare')) return;
-    const plugin = native.Plugins.CodiShare;
-    if (!plugin.assistants) return;
-    assistantList ||= plugin.assistants().then(r => r?.list || [], () => []);
+    if (!native?.isPluginAvailable?.('CodiShare')) return;
     const owner = principal;
-    void assistantList.then(list => {
-      if (owner !== principal || !box.isConnected) return;
-      for (const a of handoffTargets(plan, list)) {
-        const b = shareButton(box, a.label + '에게 넘기기', text, onOpened, () => {
-          if (window.codiChatPrivacy?.hasMobileNumber?.(text))
-            throw Object.assign(Error('연락처가 들어간 글은 넘기지 않아요.'), { name: 'CodiBlocked' });
-          return plugin.handoff({source: a.source, text});
-        });
-        b.classList.add('codi-phone-run');
-      }
-    });
+    const list = (await native.Plugins.CodiShare.assistants().catch(() => ({}))).list || [];
+    if (owner !== principal || !box.isConnected) return;
+    for (const assistant of handoffTargets(plan, list)) {
+      const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
+      const b = shareButton(box, '비서 ' + slot + '에 맡기기', text, null, async () => {
+        await window.codiDelegations.open({owner, room, cardId, slot, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
+      });
+      b.title = assistant.label;
+      b.classList.add('codi-phone-run');
+    }
   }
   function shareButton(box, label, text, onOpened, openWith) {
     const element = document.createElement('button');
@@ -462,11 +463,15 @@
         if (phone.share) {
           const plan = card.phone, delegate = plan.action === 'DELEGATE';
           const text = delegate ? '[코디 위임] ' + plan.message : plan.message || plan.target;
-          const share = shareButton(box, '공유로 보내기', text, delegate
-            ? () => local.delegation(principal, answer.conversationId, card.id) : null);
+          const share = shareButton(box, '공유로 보내기', text, null, delegate ? async () => {
+            const available = await window.codiDelegations.slots(plan,principal,answer.conversationId,card.id);
+            if (!available.length) throw Object.assign(Error('이 카드로 맡긴 일은 진행 카드에서 확인해 주세요.'),{name:'CodiBlocked'});
+            const slot = available[0];
+            await window.codiDelegations.open({owner:principal,room:answer.conversationId,cardId:card.id,slot,text});
+          } : null);
           share.classList.add('codi-phone-run');
           if (phone.primary === 'share') share.classList.add('codi-primary');
-          if (delegate) assistantButtons(box, plan, text, () => local.delegation(principal, answer.conversationId, card.id));
+          if (delegate) void assistantButtons(box, plan, text, answer.conversationId, card.id);
         }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {
@@ -579,6 +584,12 @@
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
+      if (!action && !retry && window.Capacitor?.isPluginAvailable?.('CodiShare')) {
+        const plugin = window.Capacitor.Plugins.CodiShare;
+        const result = plugin.assistants ? await plugin.assistants().catch(() => null) : null;
+        if (result?.list?.length) request.assistantSlots = result.list.map(a => a.slot)
+          .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 5);
+      }
       if (submission.photos && !submission.prepared) {
         submission.previews = await thumbnailRecords(submission.originals);
         const prepared = [];
@@ -741,6 +752,7 @@
           if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true, null, turn.question === '승인');
         }
       }
+      window.codiDelegations?.restore(principal,conversationId);
       if (conversationId) pose('result');
       void greet(epoch);
     } catch (_) {

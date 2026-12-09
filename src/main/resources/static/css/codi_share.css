@@ -25,3 +25,11 @@
   font: inherit;
   cursor: pointer;
 }
+
+#codiDelegationCards {
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#codiDelegationCards:empty, #codiDelegationNote:empty { display: none; }
+#codiDelegationCards button, #codiRegisterAssistant { min-height: 44px; }

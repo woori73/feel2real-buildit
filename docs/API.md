@@ -6332,3 +6332,17 @@ LG REST 요청의 공개 앱 식별자는 해시를 검증한 공식 SDK에서 �
 | DELETE /{business}/{id} | 원장 기록 삭제. 처리 중이면 원본·중간물 정리 뒤 삭제 |
 
 PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용한다. DOCX 전용 공고에는 시스템 전체에 H2Orestart가 등록된 LibreOffice가 필요하다. 양식에서 지정한 글꼴은 출력기에 설치한다. [출력기와 임시 저장소 설정](../ops/codi/meeting-render.md)
+
+### 코디 외부 비서 공유 위임
+
+기본 경로는 `/api/dashboard/codi-agent/delegations`다. 로그인한 원장의 업무 공간과 대화 UUID로 조회 범위를 정한다. 쓰기 요청에는 기존 코디 Origin 검사를 적용한다.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| POST 기본 경로 | 공유 화면을 연 뒤 UUID id·room·card, slot(1~5), openedAt(기기 복귀 후 재시도 시 최초 공유 시각), summary(일정조사·자료비교·공개조사)를 기록한다. 같은 id의 재전송은 최초 기록을 돌려쓴다. |
+| GET /{room} | 해당 원장·업무 공간·대화의 위임 번호, 계획 구분, 시각과 상태를 반환한다. 30분 경과 여부를 서버 시간으로 판정한다. |
+| POST /{room}/{id}/review | inputId, plan, text와 선택적 peerId·peerText를 받아 확인됨·확인 필요 검토문을 반환한다. 두 번째 결과는 같은 계획 카드에서 다른 비서에게 받은 결과와 비교한다. 원문은 요청 처리에만 사용한다. |
+| POST /{room}/{id}/notify | 만료 안내를 처음 가져간 화면에만 true를 반환한다. |
+| POST /{room}/{id}/dismiss | 이 위임을 진행 카드와 결과 연결 후보에서 제거한다. |
+
+대화 요청의 선택 필드 `assistantSlots`는 기기에 등록한 비서의 번호 목록이다. 등록 별칭·패키지는 전송하지 않는다. Android는 해당 앱의 공식 ACTION_SEND를 열고 보내기는 사용자가 누른다. 전송 여부를 외부 앱에서 관찰할 수 없어 진행 시각은 공유 화면을 연 때를 뜻한다. 상세 지시문·비교용 결과·검토 카드는 원장별 기기 IndexedDB에 7일 보관한다. 앱이 닫혀 있는 동안 만료된 건은 대화 복귀 시 진행 카드에서 안내한다.
