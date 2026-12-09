@@ -299,3 +299,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-invite-actions .codi-invite-kakao { grid-column: 1 / -1; order: -1; background: #fee500; border-color: #fee500; color: #191919; }
 .codi-invite-joined { margin: 0; padding: 12px 14px; border-radius: 14px; background: #eef6f0; font-weight: 700; }
 .codi-invite-contacts { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px; border: 1px solid #c9d6cd; text-decoration: none; color: inherit; font-weight: 700; }
+/* 「맨 아래로」 화살표: 대화 영역 아래쪽 가운데에 떠 있다. */
+#codiWorkArea { position: relative; }
+.codi-scroll-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(0, 0, 0, .08); border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .14); color: #1f2a24; cursor: pointer; }
+.codi-scroll-bottom[hidden] { display: none; }
+.codi-scroll-bottom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
