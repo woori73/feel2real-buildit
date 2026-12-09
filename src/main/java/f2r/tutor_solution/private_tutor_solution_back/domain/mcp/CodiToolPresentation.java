@@ -16,28 +16,52 @@ public final class CodiToolPresentation {
 
   public static String text(String value, Collection<String> usedTools, boolean toolResult) {
     if (value == null || value.isEmpty()) return "";
-    var wire = WIRE.matcher(value);
-    int cut = wire.find() ? wire.start() : value.length();
-    for (String name : usedTools) {
-      int at = value.indexOf(name);
-      if (at >= 0) cut = Math.min(cut, at);
-    }
-    if (toolResult || cut < value.length()) {
-      var object = STRUCTURE.matcher(value);
-      if (object.find()) cut = Math.min(cut, object.start());
-    }
-    if (cut == value.length()) return value;
-    return value.substring(0, value.lastIndexOf('\n', cut) + 1).stripTrailing();
+    String cleaned = new Preview().clean(value, usedTools, toolResult);
+    return cleaned.equals(value) ? value : cleaned.stripTrailing();
   }
 
-  /** Filter complete lines before streaming them. Once a payload begins, withhold its continuations. */
+  /** Also used with complete lines from the streaming transport, including multi-line payloads. */
   public static final class Preview {
-    private boolean payload;
+    private int depth;
+    private boolean quoted, escaped, fence;
+
+    private String clean(String lines, Collection<String> tools, boolean toolResult) {
+      var visible = new StringBuilder();
+      for (String line : lines.split("(?<=\\n)")) {
+        String stripped = line.strip();
+        if (fence && stripped.equals("```")) {
+          fence = false;
+          depth = 0;
+          quoted = escaped = false;
+          continue;
+        }
+        if (fence) continue;
+        if (depth == 0) {
+          boolean named = tools.stream().anyMatch(line::contains);
+          boolean wire = WIRE.matcher(line).find();
+          if (!named && !wire && !(toolResult && STRUCTURE.matcher(line).find())) {
+            visible.append(line);
+            continue;
+          }
+          if (stripped.equals("```json")) {
+            fence = true;
+            continue;
+          }
+        }
+        // Braces inside a quoted notice body do not end the surrounding tool envelope.
+        for (char ch : line.toCharArray()) {
+          if (escaped) escaped = false;
+          else if (quoted && ch == '\\') escaped = true;
+          else if (depth > 0 && ch == '"') quoted = !quoted;
+          else if (!quoted && (ch == '{' || ch == '[')) depth++;
+          else if (!quoted && depth > 0 && (ch == '}' || ch == ']')) depth--;
+        }
+      }
+      return visible.toString();
+    }
 
     public void emit(String lines, Collection<String> usedTools, java.util.function.Consumer<String> output) {
-      if (payload) return;
-      String visible = text(lines, usedTools, !usedTools.isEmpty());
-      payload = !visible.equals(lines);
+      String visible = clean(lines, usedTools, !usedTools.isEmpty());
       if (!visible.isEmpty()) output.accept(McpRedaction.text(visible));
     }
   }
