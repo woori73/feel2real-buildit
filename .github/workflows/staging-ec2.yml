@@ -309,7 +309,7 @@ jobs:
         if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence'
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.mode != 'transport' && '57d0e8093d69c4446b4c8fcb58509d7ab28ee3e1' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
+          ref: ${{ inputs.mode != 'transport' && '14626091b6b5f43830d8841e7cd8ad8985674854' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
