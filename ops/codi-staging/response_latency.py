@@ -67,7 +67,9 @@ def measure_frames(response, room, started, clock=time.monotonic):
     return dict(model=model, first_ms=round((first-started)*1000), total_ms=round((finished-started)*1000),
                 first_tool_ms=None if tool_started is None else round((tool_started-started)*1000),
                 last_tool_result_ms=None if last_tool_result is None else round((last_tool_result-started)*1000),
-                f2r_calls=len(calls), cache_read=usage.get("cacheRead"), cache_write=usage.get("cacheWrite"),
+                f2r_calls=len(calls), input_tokens=usage.get("input"), output_tokens=usage.get("output"),
+                cache_read=usage.get("cacheRead"), cache_write=usage.get("cacheWrite"),
+                web_searches=usage.get("webSearches"),
                 outcome="connector_unavailable" if "도구 연결이 잠시 안 됩니다" in answer.get("message", "") else "ok")
 
 
