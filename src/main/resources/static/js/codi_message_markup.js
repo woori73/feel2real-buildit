@@ -1,4 +1,4 @@
-// Only text, emphasis, lists and tables. Model output never becomes HTML or a URL.
+// Only text, emphasis, lists, tables and https links. Model output never becomes HTML.
 (function (root) {
   'use strict';
   function inline(element, text) {
@@ -64,7 +64,7 @@
       element.append(link);
       return;
     }
-    for (const part of text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g)) {
+    for (const part of text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()\[\]"'`]+)/g)) {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         const strong = document.createElement('strong');
         strong.textContent = part.slice(2, -2);
@@ -80,9 +80,23 @@
             }
           } catch (_) { /* Display malformed destinations as text. */ }
         }
+        if (/^https?:\/\//.test(part) && bareLink(element, part)) continue;
         element.append(document.createTextNode(part));
       }
     }
+  }
+  // A plain address in an answer (e.g. a share link) becomes a tappable link. Trailing punctuation stays text.
+  function bareLink(element, part) {
+    const [, address, rest] = /^(.*?)([.,!?;:。、]*)$/.exec(part);
+    let url;
+    try { url = new URL(address); } catch (_) { return false; }
+    if (url.username || url.password || !/^https?:$/.test(url.protocol)) return false;
+    const anchor = document.createElement('a');
+    anchor.href = url.href; anchor.textContent = address;
+    if (typeof location === 'undefined' || url.origin !== location.origin) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
+    element.append(anchor);
+    if (rest) element.append(document.createTextNode(rest));
+    return true;
   }
   function cells(line) { return line.trim().replace(/^\||\|$/g, '').split('|').map(v => v.trim()); }
   function render(element, text) {
