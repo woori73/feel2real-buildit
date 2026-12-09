@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace]
+        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace, lecture-grants]
 permissions:
   contents: read
   id-token: write
@@ -292,7 +292,7 @@ jobs:
     steps:
       - run: test "${{ needs.deploy.result }}" = success
   acceptance:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'lecture-trace' || inputs.mode == 'latency' || inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'lecture-grants' || inputs.mode == 'lecture-trace' || inputs.mode == 'latency' || inputs.mode == 'acceptance' || inputs.mode == 'investigate' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'diagnose' || inputs.mode == 'transport' || inputs.mode == 'host-ingress' || inputs.mode == 'install-8083' || inputs.mode == 'check-alb-health' || inputs.mode == 'disk-check' || inputs.mode == 'share-backups' || inputs.mode == 'align-scope' || inputs.mode == 'check-room-migrations' || inputs.mode == 'phone-backups')
     env:
       PILOT_ACCOUNT: '425805163960'
       PILOT_INSTANCE: i-0414de33d2803c723
@@ -367,7 +367,7 @@ jobs:
             aws elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason]' --output text
           done
       - name: Read isolated acceptance driver from the tested change
-        if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence'
+        if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'lecture-grants'
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.mode != 'transport' && '14626091b6b5f43830d8841e7cd8ad8985674854' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
@@ -403,6 +403,15 @@ jobs:
           if os.environ["MODE"] == "lecture-evidence":
               pilot = Path("acceptance-source/ops/codi-staging/agent-acceptance.py").read_text()
               script = pilot.split('if __name__=="__main__":')[0] + Path("ops/codi-staging/lecture-evidence.py").read_text()
+          if os.environ["MODE"] == "lecture-grants":
+              pilot = Path("acceptance-source/ops/codi-staging/agent-acceptance.py").read_text()
+              script = pilot.split('if __name__=="__main__":')[0] + """
+          TRANSPORT=True
+          verified_owner()
+          for client,groups in sorted(active_scopes().items()):
+              print("GRANT",client,"distinct_scope_sets",len(groups),
+                    "scopes_for_lecture",[(("coord:draft" in scopes),("wiki:read" in scopes)) for scopes in sorted(groups)])
+          """
           if os.environ["MODE"] == "diagnose":
               script = Path("ops/codi-staging/agent-diagnose.py").read_text()
           cmd = """set -eu
