@@ -205,6 +205,53 @@ final class PhoneTree {
     return "";
   }
 
+  /** 비서실장 시연: 외부 비서 앱 화면에서 입력칸·보내기·작업 중 표시·답 글만 추린다. 전체 트리는 기기 밖으로 나가지 않는다. */
+  Item delegateEditor, delegateSend;
+
+  Delegation.View delegationView() {
+    int editorTop = -1;
+    var texts = new ArrayList<Object[]>();
+    var labels = new ArrayList<String>();
+    boolean progress = false;
+    for (Item i : items) {
+      var n = i.node;
+      if (!n.isVisibleToUser()) continue;
+      Rect box = new Rect();
+      n.getBoundsInScreen(box);
+      if (n.isEditable() && !i.password && !i.search()) {
+        if (box.top >= editorTop) {
+          editorTop = box.top;
+          delegateEditor = i;
+        }
+        continue;
+      }
+      if (n.isEnabled() && ChiefOfStaff.sendControl(i.label, i.id)) delegateSend = i;
+      String cls = Objects.toString(n.getClassName(), "");
+      if (cls.endsWith("ProgressBar")) progress = true;
+      if (!i.label.isEmpty()) labels.add(i.label);
+      String text = Objects.toString(n.getText(), "").trim();
+      if (!text.isEmpty()) texts.add(new Object[] {box.top, box.left, text});
+    }
+    texts.sort(
+        Comparator.<Object[]>comparingInt(t -> (Integer) t[0]).thenComparingInt(t -> (Integer) t[1]));
+    var ordered = new ArrayList<String>();
+    for (Object[] t : texts) ordered.add((String) t[2]);
+    String editorText = "";
+    if (delegateEditor != null) {
+      var n = delegateEditor.node;
+      boolean hint = android.os.Build.VERSION.SDK_INT >= 26 && n.isShowingHintText();
+      editorText = hint ? "" : Objects.toString(n.getText(), "");
+    }
+    return new Delegation.View(
+        scenario.pkg,
+        protectedScreen,
+        delegateEditor != null,
+        editorText,
+        delegateSend != null,
+        progress || ChiefOfStaff.busy(labels),
+        ChiefOfStaff.answerAfter(ordered));
+  }
+
   static boolean sendButton(Item i) {
     return SendApproval.sendButton(i.label, i.id);
   }

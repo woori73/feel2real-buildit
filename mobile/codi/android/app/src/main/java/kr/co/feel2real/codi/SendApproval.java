@@ -24,6 +24,10 @@ final class SendApproval {
     return SEND_LABEL.matcher(label).matches() || SEND_ID.matcher(id).matches();
   }
 
+  static boolean excluded(String text) {
+    return EXCLUDED.matcher(text).find();
+  }
+
   /** 승인 대상: 방 + 문장 전체 + 화면 지문 + 버튼 위치. 하나라도 바뀌면 다른 대상이다. */
   static String target(String room, String draft, String screen, int button) {
     return room + "\u0000" + draft + "\u0000" + screen + "/" + button;

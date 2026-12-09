@@ -4,6 +4,9 @@ on:
     paths:
       - 'mobile/codi/android/app/src/**/Phone*.java'
       - 'mobile/codi/android/app/src/**/Robot*.java'
+      - 'mobile/codi/android/app/src/**/ChiefOfStaff*.java'
+      - 'mobile/codi/android/app/src/**/Delegation*.java'
+      - 'mobile/codi/android/app/src/main/res/xml/**'
       - 'mobile/codi/android/app/src/**/SendApproval*.java'
       - 'mobile/codi/android/app/src/**/KeyFingerprint*.java'
       - 'mobile/codi/android/app/build.gradle'
@@ -39,7 +42,17 @@ jobs:
           npm run build:web
           npx --no-install cap sync android
       - name: Build separate demo installation and test the on-device guard
-        run: cd android && bash gradlew --no-daemon -PcodiPhoneDemo :app:testDebugUnitTest :app:assembleDebug
+        # 외부 AI 비서 앱 패키지·표시 이름은 저장소 변수에만 둔다(공개 저장소에 적지 않음). 비어 있으면 비서실장 시나리오가 꺼진다.
+        env:
+          ASSISTANT_A_PKG: ${{ vars.CODI_ASSISTANT_A_PKG }}
+          ASSISTANT_B_PKG: ${{ vars.CODI_ASSISTANT_B_PKG }}
+          ASSISTANT_A_LABEL: ${{ vars.CODI_ASSISTANT_A_LABEL }}
+          ASSISTANT_B_LABEL: ${{ vars.CODI_ASSISTANT_B_LABEL }}
+        run: >-
+          cd android && bash gradlew --no-daemon -PcodiPhoneDemo
+          "-PcodiAssistantAPkg=$ASSISTANT_A_PKG" "-PcodiAssistantBPkg=$ASSISTANT_B_PKG"
+          "-PcodiAssistantALabel=$ASSISTANT_A_LABEL" "-PcodiAssistantBLabel=$ASSISTANT_B_LABEL"
+          :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: codi-phone-demo

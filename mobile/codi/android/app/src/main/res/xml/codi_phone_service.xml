@@ -5,6 +5,6 @@
     android:accessibilityFlags="flagReportViewIds"
     android:canTakeScreenshot="true"
     android:canRetrieveWindowContent="true"
-    android:packageNames="com.kakao.talk,com.nhn.android.nmap,com.google.android.youtube,com.lgeha.nuts"
+    android:packageNames="@string/codi_phone_packages"
     android:notificationTimeout="100"
     android:description="@string/codi_phone_disclosure"/>
