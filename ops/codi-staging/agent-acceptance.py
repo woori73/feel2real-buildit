@@ -330,35 +330,48 @@ def lecture_evidence(reply):
 def lecture_test():
     require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
     print("OBS LECTURE wiki=unset", flush=True)
+    cases = [
+        ("A", "압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘"),
+        ("B", "압구정중 2027학년도 3학년 1학기 영어 중간고사 대비 인강 만들어줘. 아직 범위 공지는 안 나왔어."),
+    ]
+    failed = []
+    for case, question in cases:
+        try:
+            if not measure_lecture(case, question):
+                failed.append(case)
+        except (Failed, OSError) as error:
+            print("OBS LECTURE case=%s measurement_error=%s" % (case, type(error).__name__), flush=True)
+            failed.append(case)
+    require(not failed, "⑤ 기준 미충족 또는 미측정 " + ", ".join(failed))
+
+
+def measure_lecture(case, question):
     start = time.time()
-    try:
-        _, reply = conversation("압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘")
-        # Compare model activity with actual cards. Only fixed labels, states and counts leave staging.
-        steps = reply.get("tools") or []
-        lecture = [step for step in steps if step.get("label") == "인강 제작 요청 준비"]
-        usage = reply.get("usage") or {}
-        print("OBS LECTURE trace", json.dumps({
-            "f2r_steps": len(steps), "lecture_attempts": len(lecture),
-            "lecture_done": sum(step.get("status") == "done" for step in lecture),
-            "web_searches": usage.get("webSearches"), "web_fetches": usage.get("webFetches")
-        }), flush=True)
-        message = reply.get("message", "")
-        urls = public_links(message)
-        footer = message.rpartition("\n\n출처\n")[2] if "\n\n출처\n" in message else ""
-        print("OBS LECTURE links=%d school_links=%d cited_links=%d" %
-              (len(urls), sum(school_notice(url) for url in urls), len(public_links(footer))), flush=True)
-        waiting, schools = lecture_evidence(reply)
-        print("OBS LECTURE review_card=%s school_hosts=%s" % (waiting, ",".join(schools)), flush=True)
-        require(waiting, "인강 승인 대기 카드 없음")
-        require(schools, "서울 학교·교육청 출처 확인 필요")
-    finally:
-        end = time.time()
-        events = observation(start, end)
-        print("OBS LECTURE elapsed=%.3fs events=%s" % (end-start, json.dumps(events)), flush=True)
-    # The engine issues this typed card only when f2r_lecture_request proposes a draft.
-    # Staging diagnostic journal events are optional on the main build.
+    _, reply = conversation(question)
+    elapsed = time.time() - start
+    events = observation(start, time.time())
     require(not events["PILOT_MCP_APPROVE f2r_lecture_request"], "시험 중 승인 발생")
-    print("학교 공지 원문·시험 범위 일치 여부는 비교 판정에서 확인", flush=True)
+    message = reply.get("message", "")
+    cards = reply.get("cards", [])
+    urls = public_links(message)
+    school = {url for url in urls if school_notice(url)}
+    # Board routes are candidates for later human review. A school homepage is never one.
+    boards = [url for url in school if urlsplit(url).hostname == "apgujeong.sen.ms.kr"
+              and re.search(r"board|bbs|notice|schoolbell|가정통신|공지", urlsplit(url).path, re.I)]
+    footer = message.partition("\n\n출처\n")[2]
+    buttons = {choice.get("label") for card in cards if card.get("status") == "choice_required"
+               for choice in card.get("choices", [])}
+    choices = sum(label in buttons for label in ("겨울방학 복습", "3학년 1학기 대비", "그래도 이 범위로"))
+    approvals = sum(lecture_evidence({"cards": [card]})[0] for card in cards)
+    steps = [step for step in reply.get("tools", []) if step.get("label") == "인강 제작 요청 준비"]
+    ended = bool(re.search(r"(?:시험|고사|기말|평가).{0,50}(?:끝났|끝난|마쳤|마친|치렀|치른|종료됐|종료되었|종료된|종료했|종료한)", message))
+    needs_check = bool(re.search(r"확인\s*필요", message))
+    usage = reply.get("usage") or {}
+    print("OBS LECTURE", json.dumps(dict(case=case, elapsed=round(elapsed, 3),
+          searches=usage.get("webSearches"), fetches=usage.get("webFetches"), school=len(school),
+          sources=len(public_links(footer)), board_candidates=len(boards), ended=ended, choices=choices,
+          needs_check=needs_check, lecture_calls=len(steps), approval_cards=approvals), ensure_ascii=False), flush=True)
+    return bool(boards) and (ended and choices == 3 if case == "A" else needs_check and approvals == 1 and len(steps) == 1)
 
 
 def main():

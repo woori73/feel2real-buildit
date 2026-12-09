@@ -57,11 +57,19 @@ class AcceptanceIsolationTest(unittest.TestCase):
                 runner.lecture_test()
             chat.assert_not_called()
 
-    def test_given_matching_tool_card_without_optional_journal_when_measured_then_accept_card(self):
+    def test_given_past_and_upcoming_exams_when_measured_then_use_separate_inputs_and_require_real_buttons(self):
         from collections import Counter
-        answer = {"cards": [{"type": "MCP", "status": "review_required", "summary": "인강 제작 요청 · 예시"}],
-                  "message": "[시험 공지](https://example.sen.ms.kr/notice)"}
+        past = {"message": "영어 시험은 끝났습니다. https://apgujeong.sen.ms.kr/board/list.do",
+                "cards": [{"status": "choice_required", "choices": [{"label": label} for label in
+                    ("겨울방학 복습", "3학년 1학기 대비", "그래도 이 범위로")]}]}
+        upcoming = {"tools": [{"label": "인강 제작 요청 준비", "status": "done"}], "message": "범위 확인 필요 https://apgujeong.sen.ms.kr/board/list.do",
+                    "cards": [{"type": "MCP", "status": "review_required", "summary": "인강 제작 요청 · 가명"}]}
         with patch.dict(runner.os.environ, {"CODI_STAGING_WIKI_URL": ""}), patch.object(
-                runner, "conversation", return_value=("sample", answer)), patch.object(
+                runner, "conversation", side_effect=[("a", past), ("b", upcoming)]) as chat, patch.object(
                 runner, "observation", return_value=Counter()):
             runner.lecture_test()
+            self.assertEqual(chat.call_count, 2)
+            self.assertNotEqual(chat.call_args_list[0], chat.call_args_list[1])
+        with patch.object(runner, "conversation", return_value=("a", {**past, "cards": []})), patch.object(
+                runner, "observation", return_value=Counter()):
+            self.assertFalse(runner.measure_lecture("A", "가명 입력"))
