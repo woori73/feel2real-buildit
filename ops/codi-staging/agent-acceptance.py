@@ -319,6 +319,15 @@ def lecture_test():
     start = time.time()
     try:
         _, reply = conversation("압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘")
+        # Compare model activity with actual cards. Only fixed labels, states and counts leave staging.
+        steps = reply.get("tools") or []
+        lecture = [step for step in steps if step.get("label") == "인강 제작 요청 준비"]
+        usage = reply.get("usage") or {}
+        print("OBS LECTURE trace", json.dumps({
+            "f2r_steps": len(steps), "lecture_attempts": len(lecture),
+            "lecture_done": sum(step.get("status") == "done" for step in lecture),
+            "web_searches": usage.get("webSearches"), "web_fetches": usage.get("webFetches")
+        }), flush=True)
         waiting, schools = lecture_evidence(reply)
         print("OBS LECTURE review_card=%s school_hosts=%s" % (waiting, ",".join(schools)), flush=True)
         require(waiting, "인강 승인 대기 카드 없음")
