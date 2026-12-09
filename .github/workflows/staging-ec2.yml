@@ -18,9 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       receipt: ${{ steps.install.outputs.receipt }}
+      lecture: ${{ steps.install.outputs.lecture }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && 'fe3bf3b4658d164c9be23ed583329b189a385e74' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && '16cae078a7322296b61259b0cd415a99f8be91f7' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,11 +59,11 @@ jobs:
         if: inputs.mode == 'lecture-candidate'
         uses: actions/checkout@v4
         with:
-          ref: 14626091b6b5f43830d8841e7cd8ad8985674854
+          ref: 704458435df6e5dd8747bc780c078b94998dc178
           sparse-checkout: ops/codi-staging
           path: lecture-driver
           persist-credentials: false
-      - name: Add only the two tested class families to the exact baseline JAR
+      - name: Apply the fixed lecture candidate classes to the checksummed baseline JAR
         if: inputs.mode == 'lecture-candidate'
         run: |
           set -euo pipefail
@@ -71,9 +72,10 @@ jobs:
           bash gradlew compileJava --no-daemon
           mkdir -p "$RUNNER_TEMP/patch/BOOT-INF/classes"
           cd build/classes/java/main
-          find . -type f \( -name 'CodiMessages.class' -o -name 'CodiMessages$*.class' -o -name 'McpController.class' -o -name 'McpGateway.class' -o -name 'McpGateway$*.class' \) -exec cp --parents '{}' "$RUNNER_TEMP/patch/BOOT-INF/classes" \;
+          find . -type f \( -name 'CodiToolPresentation.class' -o -name 'CodiToolPresentation$*.class' -o -name 'CodiMessages.class' -o -name 'CodiMessages$*.class' -o -name 'McpController.class' -o -name 'McpGateway.class' -o -name 'McpGateway$*.class' \) -exec cp --parents '{}' "$RUNNER_TEMP/patch/BOOT-INF/classes" \;
           test -n "$(find "$RUNNER_TEMP/patch" -name CodiMessages.class)"
           test -n "$(find "$RUNNER_TEMP/patch" -name McpGateway.class)"
+          test -n "$(find "$RUNNER_TEMP/patch" -name CodiToolPresentation.class)"
           jar uf "$GITHUB_WORKSPACE/build/libs/app.jar" -C "$RUNNER_TEMP/patch" BOOT-INF/classes
       - name: Build the exact reviewed pilot commit
         if: inputs.mode != 'phone-rehearsal' && inputs.mode != 'lecture-candidate'
@@ -200,8 +202,8 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","fe3bf3b4658d164c9be23ed583329b189a385e74") else "0")+"\n"+script.read_text())
-          if os.environ["PILOT_SHA"] == "fe3bf3b4658d164c9be23ed583329b189a385e74":
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","16cae078a7322296b61259b0cd415a99f8be91f7") else "0")+"\n"+script.read_text())
+          if os.environ["PILOT_SHA"] == "16cae078a7322296b61259b0cd415a99f8be91f7":
               fixed = "74048e4f38a97529934a62f984aa54388d77d48d8b33171b0714336764a89a41"
               sources = {"lecture.py": "lecture-driver/ops/codi-staging/agent-acceptance.py",
                          "agent-acceptance.py": "perf-driver/ops/codi-staging/agent-acceptance.py",
@@ -236,7 +238,7 @@ jobs:
               script.write_text(current + "\n" + probe)
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','fe3bf3b4658d164c9be23ed583329b189a385e74'):
+          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','16cae078a7322296b61259b0cd415a99f8be91f7'):
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
@@ -268,6 +270,11 @@ jobs:
           aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "${{ inputs.mode }}" = phone-rehearsal ] || [ "${{ inputs.mode }}" = lecture-candidate ]; then
             out=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$id" --query StandardOutputContent --output text)
+            if [ "${{ inputs.mode }}" = lecture-candidate ]; then
+              # Expose only fixed labels, counts, timing and rollback state in the run receipt.
+              metrics=$(printf '%s\n' "$out" | grep -oE '^OBS LECTURE links=[0-9]+ school_links=[0-9]+ cited_links=[0-9]+$|^OBS LECTURE review_card=(True|False)|^OBS LECTURE elapsed=[0-9.]+s|^baseline_restored=healthy$|^OBS LECTURE wiki=unset$' | paste -sd ';' - || true)
+              echo "lecture=${metrics:-no_measurement}" >> "$GITHUB_OUTPUT"
+            fi
             observed=$(printf '%s\n' "$out" | grep -E '^(phone_history=V[0-9]+ pending=([0-9,]+|none)|phone_preflight=[A-Za-z0-9_]+|phone_disk_mb=[0-9]+ required_mb=[0-9]+|phone_backups=[0-9]+ unique_inodes=[0-9]+)$' | paste -sd ';' - || true)
             echo "receipt=${observed:-phone_preflight=not_observed} $status" >> "$GITHUB_OUTPUT"
           fi
@@ -285,6 +292,13 @@ jobs:
           for group in $groups; do
             aws elbv2 describe-target-health --target-group-arn "$group" --query "TargetHealthDescriptions[?Target.Id=='i-0414de33d2803c723' || Target.Id=='10.0.1.39'].[Target.Port,TargetHealth.State,TargetHealth.Reason]" --output text
           done
+  lecture-result:
+    if: always() && inputs.mode == 'lecture-candidate'
+    needs: deploy
+    name: Lecture ⑤ · ${{ needs.deploy.outputs.lecture || needs.deploy.result }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.deploy.result }}" = success
   phone-result:
     if: always() && inputs.mode == 'phone-rehearsal'
     needs: deploy
@@ -371,7 +385,7 @@ jobs:
         if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'lecture-grants'
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.mode != 'transport' && '14626091b6b5f43830d8841e7cd8ad8985674854' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
+          ref: ${{ inputs.mode != 'transport' && '704458435df6e5dd8747bc780c078b94998dc178' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
