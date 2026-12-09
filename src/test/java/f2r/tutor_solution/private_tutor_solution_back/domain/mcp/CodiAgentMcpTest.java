@@ -19,7 +19,7 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
-  void givenGrantedLectureTool_whenDiscoveredAndCalled_thenAdvertiseAndReturnThePendingOwnerCard() throws Exception {
+  void givenGrantedLectureTool_whenDiscoveredAndCalled_thenKeepSharedDescriptionAndReturnPendingOwnerCard() throws Exception {
     String name = "f2r_lecture_request";
     var grant = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
     when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
@@ -31,10 +31,7 @@ class CodiAgentMcpTest {
         mock(org.springframework.beans.factory.ObjectProvider.class));
     try (var turn = bridge.open(owner,12,"grant")) {
       assertThat(bridge.tools(null,scoped)).containsExactly(tool);
-      assertThat(bridge.tools(turn,scoped)).singleElement().satisfies(listed -> {
-        assertThat(listed.get("description").toString()).contains("승인 카드");
-        assertThat(listed.get("inputSchema")).isEqualTo(tool.get("inputSchema"));
-      });
+      assertThat(bridge.tools(turn,scoped)).containsExactly(tool);
       var args = json.createObjectNode().put("concept","가명 학교 확인 범위").put("lengthSec",60).put("requestId","synthetic");
       bridge.call(turn,name,args);
       assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.tool()).isEqualTo(name));
