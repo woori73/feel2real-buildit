@@ -2,6 +2,7 @@
 import http.client
 import json
 from pathlib import Path
+import re
 import runpy
 import sys
 import time
@@ -20,6 +21,9 @@ CASES = (
     ("checklist", "온라인 회의 전에 확인할 일을 알려 줘."),
     ("summary", "다음을 요약해 줘. 금요일 설명회는 오후 세 시에 시작하고 질문은 마지막에 받습니다."),
 )
+
+
+RESERVE = ("outline", "공개 설명회 초대 메일의 제목을 제안해 줘.")
 
 
 def attendance_allowed(roster):
@@ -57,7 +61,10 @@ def measure_frames(response, room, started, clock=time.monotonic):
         first = finished
     calls.update(step["index"] for step in answer.get("tools") or [])
     usage = answer.get("usage") or {}
-    return dict(first_ms=round((first-started)*1000), total_ms=round((finished-started)*1000),
+    model = answer.get("model")
+    if model != "출결 규칙" and not re.fullmatch(r"claude-[a-z0-9.-]+", model or ""):
+        model = None
+    return dict(model=model, first_ms=round((first-started)*1000), total_ms=round((finished-started)*1000),
                 first_tool_ms=None if tool_started is None else round((tool_started-started)*1000),
                 last_tool_result_ms=None if last_tool_result is None else round((last_tool_result-started)*1000),
                 f2r_calls=len(calls), cache_read=usage.get("cacheRead"), cache_write=usage.get("cacheWrite"),
@@ -94,7 +101,8 @@ def main():
         raise RuntimeError("pilot_not_connected")
     allowed = attendance_allowed(get("/api/dashboard/codi-setup")["students"])
     complete = True
-    for case, question in CASES:
+    cases = CASES if allowed else (*CASES, RESERVE)
+    for case, question in cases:
         try:
             row = run_case(question) if case != "attendance" or allowed else dict(outcome="student_46_not_verified")
         except (OSError, ValueError, http.client.HTTPException, pilot["Failed"]) as error:
