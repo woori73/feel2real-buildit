@@ -11,6 +11,8 @@ public final class CodiToolPresentation {
   private static final Pattern WIRE = Pattern.compile(
       "\\b(?:requestId|planHash|tool_use_id|mcp_tool_use|mcp_tool_result)\\b");
   private static final Pattern KEY = Pattern.compile("(?:\"([^\"\\\\]+)\"|([a-zA-Z_][a-zA-Z0-9_]*))\\s*[:=]");
+  // Ignore URL parameters only for argument-key matching. Wire IDs and tool names are checked on the original line.
+  private static final Pattern HTTP_URL = Pattern.compile("(?i)\\bhttps?://[^\\s<>\"\\\\`)}\\]]+");
   private static final Pattern OBJECT = Pattern.compile("^\\s*\\[|\\{\\s*(?:$|\"|[a-zA-Z_][a-zA-Z0-9_]*\\s*=|\\})");
 
   public static String text(String value, Collection<String> usedTools, Collection<String> argumentKeys) {
@@ -25,7 +27,7 @@ public final class CodiToolPresentation {
 
   private static boolean internal(String line, Collection<String> names, Collection<String> keys) {
     if (WIRE.matcher(line).find() || names.stream().anyMatch(line::contains)) return true;
-    var matcher = KEY.matcher(line);
+    var matcher = KEY.matcher(HTTP_URL.matcher(line).replaceAll(" "));
     while (matcher.find())
       if (keys.contains(matcher.group(1) == null ? matcher.group(2) : matcher.group(1))) return true;
     return false;
