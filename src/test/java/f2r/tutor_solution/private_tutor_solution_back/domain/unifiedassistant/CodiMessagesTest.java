@@ -247,6 +247,29 @@ class CodiMessagesTest {
     assertThat(activity.steps()).extracting(CodiToolActivity.Step::status).containsExactly("failed");
   }
 
+  @Test
+  void givenFetchedDocumentCitation_whenRendering_thenRetainItsUrlWithoutUncitedSources() throws Exception {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var blocks = new ArrayList<Map<String,Object>>();
+    for (int i = 0; i < 2; i++) {
+      blocks.add(Map.of("type","web_fetch_tool_result","tool_use_id","srv" + i, "content",Map.of(
+          "type","web_fetch_result","url","https://example.invalid/notice/" + i,
+          "content",Map.of("type","document","source",Map.of("type","text","media_type","text/plain","data","예시 자료")))));
+    }
+    blocks.add(Map.of("type","text","text","확인한 내용입니다.","citations",List.of(Map.of(
+        "type","char_location","document_index",1,"document_title","공지","cited_text","자료","start_char_index",0,"end_char_index",2))));
+    var body = mapper.writeValueAsBytes(Map.of("id","sample","type","message","role","assistant",
+        "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+    server.createContext("/v1/messages", exchange -> CodiAgentTransportTest.streamFixture(exchange, body));
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()).apiKey("synthetic").build(),"quick","deep",clock)) {
+      assertThat(transport.answer(List.of(),"공지를 읽어 줘",null,null).text())
+          .isEqualTo("확인한 내용입니다.\nhttps://example.invalid/notice/1");
+    } finally { server.stop(0); }
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);

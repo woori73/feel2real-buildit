@@ -169,6 +169,15 @@ public class CodiAgentMcp {
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
+    if (turn != null) {
+      available.replaceAll(tool -> {
+        if (!"f2r_lecture_request".equals(tool.get("name"))) return tool;
+        var adapted = new LinkedHashMap<>(tool);
+        adapted.put("description", "코디에서 이 도구를 호출하면 원장이 검토할 승인 카드가 열립니다. 아래 작업은 원장이 카드에서 승인한 뒤 실행됩니다. "
+            + tool.get("description"));
+        return adapted;
+      });
+    }
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
