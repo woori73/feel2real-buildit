@@ -29,8 +29,12 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, List.of());
+    }
     public Request {
+      attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
     }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
@@ -63,7 +67,8 @@ public class CodiWorkAgent {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
   }
-  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views) {
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources) {
+    RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views) { this(question,reply,cards,model,tools,views,null,List.of()); }
     RestoredTurn(String question,String reply,List<Card> cards,String model,List<CodiToolActivity.Step> tools) { this(question,reply,cards,model,tools,List.of()); }
     RestoredTurn(String question, String reply, List<Card> cards, String model) { this(question,reply,cards,model,List.of()); }
   }
@@ -189,7 +194,7 @@ public class CodiWorkAgent {
 
   private static Request attachmentRequest(Request request, CodiGradingPhotos photos) {
     if (photos != null && request != null && request.action() == null && request.message() == null)
-      return new Request(request.requestId(), request.conversationId(), "", null, request.replyToCardId());
+      return new Request(request.requestId(), request.conversationId(), "", null, request.replyToCardId(), request.voiceInput(), request.attachmentSources());
     return request;
   }
 
@@ -228,7 +233,7 @@ public class CodiWorkAgent {
               "review_required".equals(card.status()) || "choice_required".equals(card.status()));
           var reply = oldPrompt ? null : answer.message();
           var question = cached.photoDigest() == null ? cached.request().message() : "사진 채점 요청";
-          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model()));
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), cached.request().attachmentSources()));
         }
         if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
       }

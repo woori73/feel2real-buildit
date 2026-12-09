@@ -144,6 +144,31 @@ class CodiAgentAttendanceMySqlTest {
   }
 
   @Test
+  void givenDirectAndInboxAttachments_whenRestoringSameTurn_thenOnlyMessageIdAndOrderedReferencesReturn() {
+    String login = "preview" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    var inbox = UUID.randomUUID();
+    var refs = Arrays.asList(null,inbox);
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"연습지 설명",null,null,false,refs);
+    var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("연습지",new byte[]{1})), "fixture");
+    when(messages.answer(anyList(),eq("연습지 설명"),eq(photos),isNull(),any()))
+        .thenReturn(new CodiMessages.Reply("연습지입니다.","mock"));
+
+    pilot.send(owner,academy,request,photos);
+    var turn = pilot.resume(owner,academy).getFirst().turns().getFirst();
+
+    assertThat(turn.requestId()).isEqualTo(request.requestId().toString());
+    assertThat(turn.attachmentSources()).containsExactly(null,inbox);
+    db.update("UPDATE codi_agent_turns SET attachment_sources=NULL WHERE request_id=?",turn.requestId());
+    assertThat(pilot.resume(owner,academy).getFirst().turns().getFirst().attachmentSources()).isEmpty();
+  }
+
+  @Test
   void givenTruncatedVoicePlace_whenSent_thenClarifiesInUnderThreeSecondsWithoutCallingTools() {
     assertThat(db.queryForObject("SELECT DATABASE()",String.class)).startsWith("codi_agent_");
     String login = "voice" + UUID.randomUUID().toString().substring(0,8);

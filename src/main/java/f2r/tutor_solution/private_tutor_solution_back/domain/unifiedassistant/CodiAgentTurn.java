@@ -28,6 +28,9 @@ class CodiAgentTurn {
   @Column(columnDefinition = "json")
   String viewCards;
 
+  @Column(columnDefinition = "json")
+  String attachmentSources;
+
   String model;
   Instant createdAt;
 }

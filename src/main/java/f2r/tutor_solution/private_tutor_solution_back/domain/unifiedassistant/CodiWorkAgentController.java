@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
+  @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
   private final CodiWorkAgent agent;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -41,6 +42,7 @@ public class CodiWorkAgentController {
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     long academy = workspace(principal);
+    checkReferences(principal, body, List.of());
     return pilot == null ? agent.sendInAcademy(principal, academy, body, null) : pilot.send(principal, academy, body, null);
   }
 
@@ -52,6 +54,7 @@ public class CodiWorkAgentController {
     requireOrigin(request, response);
     long academy = workspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
+    checkReferences(principal, body, photos);
     var attachments = CodiGradingPhotos.read(images, photos);
     return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
   }
@@ -60,7 +63,9 @@ public class CodiWorkAgentController {
   public void stream(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody CodiWorkAgent.Request body,
       HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
     requireOrigin(request, response);
-    stream(principal, workspace(principal), body, null, response);
+    long academy = workspace(principal);
+    checkReferences(principal, body, List.of());
+    stream(principal, academy, body, null, response);
   }
 
   @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -70,7 +75,16 @@ public class CodiWorkAgentController {
     requireOrigin(request, response);
     long academy = workspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
+    checkReferences(principal, body, photos);
     stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
+  }
+
+  private void checkReferences(AuthenticatedPrincipal owner, CodiWorkAgent.Request request, List<MultipartFile> files) {
+    if (request == null || request.attachmentSources().isEmpty()) return;
+    var refs = request.attachmentSources();
+    if (refs.size() > CodiGradingPhotos.MAX_PHOTOS || refs.size() != files.stream().filter(f -> !f.isEmpty()).count())
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "첨부 목록을 확인해 주세요.");
+    refs.stream().filter(java.util.Objects::nonNull).distinct().forEach(id -> inbox.requireGradingReference(owner, id.toString()));
   }
 
   private static final tools.jackson.databind.ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
