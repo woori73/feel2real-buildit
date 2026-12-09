@@ -64,6 +64,8 @@ final class PhoneTree {
   final int window;
   boolean protectedScreen, room, composed;
   String fingerprint;
+  /** 채팅 입력칸에 지금 들어 있는 문장 전체. 승인 대상에 묶인다. */
+  String draft = "";
 
   PhoneTree(PhoneScenario scenario, AccessibilityNodeInfo root) throws Exception {
     this.scenario = scenario;
@@ -90,6 +92,7 @@ final class PhoneTree {
         room |=
             item.label.equals(PhoneScenario.ROOM)
                 && item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
+        if (item.chatEditor()) draft = Objects.toString(node.getText(), "");
         composed |=
             node.isEditable()
                 && item.label.startsWith(PhoneScenario.MESSAGE)
@@ -203,8 +206,7 @@ final class PhoneTree {
   }
 
   static boolean sendButton(Item i) {
-    return i.label.matches("(보내기|전송|Send)")
-        || i.id.matches(".*/(send|btn_send|send_button|button_send)");
+    return SendApproval.sendButton(i.label, i.id);
   }
 
   boolean inComposer() {

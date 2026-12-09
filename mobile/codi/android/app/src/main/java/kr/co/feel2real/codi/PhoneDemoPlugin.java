@@ -77,11 +77,7 @@ public class PhoneDemoPlugin extends Plugin {
               new AlertDialog.Builder(getActivity())
                   .setTitle("휴대폰 시연 설정")
                   .setMessage(
-                      "시연 중 선택한 앱의 버튼과 글을 세븐에 전송합니다. "
-                          + (SendPolicy.of(BuildConfig.CODI_TAPS_SEND) == SendPolicy.OWNER_TAPS
-                              ? "카톡 보내기 버튼은 원장님이 직접 누릅니다. "
-                              : "보내기 전에는 직접 승인합니다. ")
-                          + "멈춤을 누르면 화면 읽기와 조작이 끝납니다. 접근성"
+                      "시연 중 선택한 앱의 버튼과 글을 세븐에 전송합니다. 카톡 보내기는 보낼 방과 문장을 보고 한 번 승인하면 코디가 누릅니다. 멈춤을 누르면 화면 읽기와 조작이 끝납니다. 접근성"
                           + " 설정에서 언제든 끌 수 있습니다.")
                   .setNegativeButton("닫기", (d, w) -> call.resolve())
                   .setNeutralButton(

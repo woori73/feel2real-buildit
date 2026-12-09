@@ -393,14 +393,10 @@ public final class PhoneDemoService extends AccessibilityService {
               handoff("시연방과 보낼 문안을 확인해 주세요.");
               return;
             }
-            if (SendPolicy.of(BuildConfig.CODI_TAPS_SEND) == SendPolicy.OWNER_TAPS) {
-              // 원장 결정 전: 문장까지만 넣고 멈춘다. 보내기 버튼은 누르지 않는다.
-              finish(SendPolicy.OWNER_MESSAGE);
-              return;
-            }
-            String target = expected + "/" + index;
+            // 원장 결정 12-09: 승인 1회 후 코디가 누른다. 승인은 이 방·이 문장·이 버튼에만 묶인다.
+            String target = SendApproval.target(PhoneScenario.ROOM, screen.draft, expected, index);
             hold(
-                PhoneScenario.ROOM + "에 보낼까요?\n" + PhoneScenario.MESSAGE,
+                SendApproval.card(PhoneScenario.ROOM, screen.draft),
                 "승인",
                 () -> approve(target, index));
             edit.setVisibility(View.VISIBLE);
@@ -550,16 +546,33 @@ public final class PhoneDemoService extends AccessibilityService {
           || !current.composed
           || index >= current.items.size()
           || !PhoneTree.sendButton(current.items.get(index))
-          || !requested.equals(current.fingerprint + "/" + index)
-          || !guard.approve(requested)) {
-        handoff("화면이 바뀌었습니다. 다시 확인해 주세요.");
+          || !guard.approve(
+              SendApproval.target(
+                  PhoneScenario.ROOM, current.draft, current.fingerprint, index))) {
+        // 방·문장·버튼 중 하나라도 달라졌다. 보내지 않고, 다음 관찰에서 새 승인을 받는다.
+        handoff("보낼 방이나 문장이 바뀌었습니다. 보내지 않았어요. 다시 승인을 받을게요.");
         return;
       }
-      boolean sent =
-          current.items.get(index).node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-      finish(sent ? "시연방에서 전송 버튼을 한 번 눌렀습니다." : "전송을 확인할 수 없습니다.");
+      if (!current.items.get(index).node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        finish(SendApproval.result(PhoneScenario.ROOM, false));
+        return;
+      }
+      int epoch = generation;
+      main.postDelayed(
+          () -> {
+            if (epoch != generation) return;
+            boolean cleared;
+            try {
+              PhoneTree after = tree();
+              cleared = after != null && !after.protectedScreen && after.draft.isEmpty();
+            } catch (Exception e) {
+              cleared = false;
+            }
+            finish(SendApproval.result(PhoneScenario.ROOM, cleared));
+          },
+          800);
     } catch (Exception e) {
-      finish("전송을 확인할 수 없습니다.");
+      finish(SendApproval.result(PhoneScenario.ROOM, false));
     }
   }
 }
