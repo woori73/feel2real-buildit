@@ -44,7 +44,7 @@ test('given 코디 답 when 소리로 듣기 then 답 글은 그대로·선택�
   expect(before).not.toContain('소리로 듣기');
 });
 
-async function openAndroidVoice(page) {
+async function openAndroidVoice(page, options = {}) {
   await page.addInitScript(() => {
     const listeners = { partialResults: new Set(), listeningState: new Set() };
     let result, failure;
@@ -72,7 +72,7 @@ async function openAndroidVoice(page) {
       async stop() { probe.stops++; failure?.(new Error('CANCELLED')); }
     } } };
   });
-  return open(page);
+  return open(page, options);
 }
 
 test('given 첫 전화 인식 when 중간 결과 뒤 실패 then 상태 줄에 글·오류 안내가 보이고 마이크 받아쓰기 가능', async ({ page }) => {
@@ -174,6 +174,28 @@ test('given 자동 읽기의 TTS 요청 대기 중 when 전화 시작 then 늦�
   await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
   expect(await page.evaluate(() => window.spoken)).toBe(0);
   await page.locator('#codiTalk').click();
+});
+
+test('given 자동 읽기를 요청한 답 대기 중 when 전화가 먼저 시작되면 then 소리로 듣기는 통화 종료까지 잠긴다', async ({page}) => {
+  const tts = [];
+  const session = await openAndroidVoice(page, {hold:true, tts});
+  const arrived = page.waitForRequest('**/api/dashboard/codi-agent/conversation');
+  await say(page, '소리로 답해');
+  await arrived;
+  const phone = page.locator('#codiTalk');
+  await phone.click();
+  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  session.release();
+
+  const read = page.locator('#codiWorkLog .codi-listen').last();
+  await expect(page.locator('article.codi-answer[data-complete]')).toBeVisible();
+  await expect(read).toBeDisabled();
+  expect(tts).toHaveLength(0);
+  await phone.click();
+  await expect(read).toBeEnabled();
+  expect(tts).toHaveLength(0);
+  await read.click();
+  await expect.poll(() => tts.length).toBe(1);
 });
 
 test('given 계속 읽던 대화 when 새로고침하면 then 지난 답은 조용하고 다음 답의 오디오만 재생된다', async ({page}) => {
