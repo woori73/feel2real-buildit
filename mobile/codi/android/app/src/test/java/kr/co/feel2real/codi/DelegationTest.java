@@ -42,6 +42,39 @@ public class DelegationTest {
   }
 
   @Test
+  public void givenFullRun_whenFinished_thenEachStageTimeIsRecordedForTheFold6Table() {
+    // given: 승인된 위임, 앱 A 를 0초에 열었다.
+    var d = new Delegation(List.of(A, B), 0);
+    // when: 0.5초 입력칸 → 0.9초 입력 확인·보내기 → 3초 작업 중 → 5초 답 → 9.5초 완료
+    d.next(view(A, true, "", false, false, ""), 500);
+    d.next(view(A, true, I, true, false, ""), 900);
+    d.next(view(A, true, "", false, true, "찾는 중"), 3000);
+    d.next(view(A, true, "", true, false, "목록"), 5000);
+    d.next(view(A, true, "", true, false, "목록"), 9500);
+    // then: 단계별 시각과 답 글자 수만 남는다(화면 글은 담지 않는다).
+    var m = d.results().get(0).measure();
+    assertEquals(500L, m.editor());
+    assertEquals(900L, m.typed());
+    assertEquals(900L, m.sent());
+    assertEquals(3000L, m.busy());
+    assertEquals(9500L, m.done());
+    assertEquals(2, m.answerChars());
+    assertEquals("입력칸 ✓ 0.5초 · 입력 ✓ 0.9초 · 보내기 ✓ 0.9초 · 작업 중 ✓ 3.0초 · 완료 ✓ 9.5초 · 답 2자", m.line());
+  }
+
+  @Test
+  public void givenEditorNeverFound_whenTimedOut_thenTableShowsWhereItStopped() {
+    // given/when: 입력칸을 끝내 못 찾았다.
+    var d = new Delegation(List.of(A), 0);
+    d.next(view(A, false, "", false, false, ""), 1000);
+    d.next(view(A, false, "", false, false, ""), Delegation.OPEN_TIMEOUT + 1);
+    // then: 실패로 기록되고 모든 단계가 ✗ 로 남는다. 다음 앱은 새로 잰다.
+    var r = d.results().get(0);
+    assertFalse(r.ok());
+    assertEquals("입력칸 ✗ · 입력 ✗ · 보내기 ✗ · 작업 중 ✗ · 완료 ✗ · 답 0자", r.measure().line());
+  }
+
+  @Test
   public void givenInstructionChangedInEditor_whenSendIsPossible_thenDoesNotSend() {
     var d = new Delegation(List.of(A, B), 0);
     d.next(view(A, true, "", false, false, ""), 100);

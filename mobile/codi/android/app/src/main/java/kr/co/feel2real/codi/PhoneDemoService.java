@@ -35,6 +35,7 @@ public final class PhoneDemoService extends AccessibilityService {
   private android.widget.ImageView preview;
   private boolean awaitingTap, videoSelected;
   private Delegation delegation;
+  private DemoRecording recording;
   private long startedAt, inputTokens, outputTokens, cacheReads, cacheWrites;
 
   @Override
@@ -60,6 +61,7 @@ public final class PhoneDemoService extends AccessibilityService {
 
   @Override
   public void onDestroy() {
+    endRecording(DemoRecording.End.SERVICE_GONE, 0);
     stop();
     connected = null;
     worker.shutdown();
@@ -67,7 +69,18 @@ public final class PhoneDemoService extends AccessibilityService {
   }
 
   void start(PhoneDeviceClient client, PhoneScenario scenario, String run, RobotCommand robot) {
+    start(client, scenario, run, robot, null);
+  }
+
+  /** recording: 비서실장 시연에서 원장이 동의해 이미 녹화 중일 때만 넘어온다. 끝나는 모든 경로에서 멈춘다. */
+  void start(
+      PhoneDeviceClient client,
+      PhoneScenario scenario,
+      String run,
+      RobotCommand robot,
+      DemoRecording recording) {
     stop();
+    this.recording = recording;
     this.client = client;
     this.scenario = scenario;
     this.robot = robot;
@@ -134,7 +147,15 @@ public final class PhoneDemoService extends AccessibilityService {
     schedule(1000);
   }
 
+  /** 녹화 중이면 멈추고 파일을 닫는다(사용자 중지·실패·시간 초과·보고 모두 stop() 을 지난다). */
+  private void endRecording(DemoRecording.End why, long delayMs) {
+    DemoRecording r = recording;
+    recording = null;
+    if (r != null && r.end(why)) ScreenRecordService.end(delayMs);
+  }
+
   private void stop() {
+    endRecording(DemoRecording.End.USER_STOP, 0);
     generation++;
     main.removeCallbacksAndMessages(null);
     guard.stop();
@@ -485,7 +506,11 @@ public final class PhoneDemoService extends AccessibilityService {
           launch();
           label.setText(scenario.label + " · 여는 중");
         }
-        case HANDOFF -> handoff(next.message());
+        case HANDOFF -> {
+          // 로그인·인증 화면은 녹화에 남기지 않는다. 인계하는 순간 녹화를 멈춘다.
+          endRecording(DemoRecording.End.HANDOFF, 0);
+          handoff(next.message());
+        }
         case COMPARE -> compare();
         default -> {
           schedule(800);
@@ -515,7 +540,9 @@ public final class PhoneDemoService extends AccessibilityService {
           .append(name)
           .append(r.ok() ? " · 답 받음 · " : " · 실패(" + r.answer() + ") · ")
           .append(r.millis() / 1000.0)
-          .append("초\n");
+          .append("초\n  ")
+          .append(r.measure().line())
+          .append("\n");
       raw.append("[").append(name).append("]\n").append(r.answer()).append("\n\n");
     }
     var request = new JSONObject().put("op", "compare").put("run", run).put("answers", answers);
@@ -551,6 +578,8 @@ public final class PhoneDemoService extends AccessibilityService {
                 busy = false;
                 inputTokens += used[0];
                 outputTokens += used[1];
+                // 보고 화면까지 영상에 담고 4초 뒤 멈춘다.
+                endRecording(DemoRecording.End.REPORT, 4000);
                 Intent home = getPackageManager().getLaunchIntentForPackage(getPackageName());
                 if (home != null) startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 finish(done);
