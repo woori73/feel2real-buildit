@@ -147,7 +147,7 @@ jobs:
             if [ "$phone_mode" != 1 ]; then return 0; fi
             code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"op":"probe"}' http://127.0.0.1:8083/api/dashboard/codi-agent/phone)
             case "$code" in 401|403) echo "unregistered phone denied HTTP $code";; *) echo "phone_preflight=endpoint_HTTP_$code"; return 1;; esac
-            curl -fsS --max-time 5 http://127.0.0.1:8083/js/codi_phone_demo.js | grep -q isRobotRequest
+            curl -fsS --max-time 5 http://127.0.0.1:8083/js/codi_phone_demo.js | grep -q codiPhoneAction
           }
           if systemctl restart "$service" && healthy && endpoint_ok; then
             echo "pilot.jar sha256=$digest health=UP"
