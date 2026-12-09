@@ -78,3 +78,21 @@ test('given phone card then nothing runs until a button, direct only in ready de
   assert.equal(phoneButtons({ ...card, type: 'NOTICE' }, true), null);
   assert.equal(phoneButtons({ ...card, phone: null }, true), null);
 });
+
+test('given a delegate card for both assistants when only B is installed then only a B handoff button', () => {
+  const { handoffTargets } = require('../../main/resources/static/js/codi_work_agent.js');
+  // given
+  const plan = { app: 'ASSISTANTS', action: 'DELEGATE', message: '설명회 일정 알아봐 줘' };
+  const available = [{ source: '비서 B', label: '비서 B' }];
+  // when / then
+  assert.deepEqual(handoffTargets(plan, available).map(a => a.source), ['비서 B']);
+  assert.deepEqual(handoffTargets({ ...plan, app: 'ASSISTANT_A' }, available), []);
+});
+
+test('given a non-delegate card or no device list when choosing handoff targets then nothing', () => {
+  const { handoffTargets } = require('../../main/resources/static/js/codi_work_agent.js');
+  const both = [{ source: '비서 A', label: '예시' }, { source: '비서 B', label: '비서 B' }];
+  assert.deepEqual(handoffTargets({ app: 'KAKAOTALK', action: 'SEND' }, both), []);
+  assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), []);
+  assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, both).map(a => a.label), ['예시']);
+});
