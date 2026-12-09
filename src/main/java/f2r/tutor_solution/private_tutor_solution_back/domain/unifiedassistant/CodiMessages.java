@@ -7,6 +7,7 @@ import com.anthropic.models.beta.messages.*;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiToolPresentation;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -221,6 +222,7 @@ class CodiMessages implements AutoCloseable {
     long input = 0, output = 0, cacheRead = 0, cacheWrite = 0;
     boolean continued = false;
     boolean askedForResult = false;
+    var usedTools = new LinkedHashSet<String>();
     long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
     try {
       do {
@@ -229,8 +231,11 @@ class CodiMessages implements AutoCloseable {
         var accumulator = BetaMessageAccumulator.create();
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();
+          var visiblePreview = new CodiToolPresentation.Preview();
           stream.stream().forEachOrdered(event -> {
             accumulator.accumulate(event);
+            event.contentBlockStart().flatMap(start -> start.contentBlock().mcpToolUse())
+                .ifPresent(use -> usedTools.add(use.name()));
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {
               var block = start.contentBlock();
               block.mcpToolUse().ifPresent(use -> activity.start(use.serverName(),use.id(),use.name()));
@@ -245,13 +250,12 @@ class CodiMessages implements AutoCloseable {
               pendingLine.append(part.text());
               int end = pendingLine.lastIndexOf("\n");
               if (end >= 0) {
-                preview.accept(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(
-                    pendingLine.substring(0, end + 1)));
+                visiblePreview.emit(pendingLine.substring(0, end + 1), usedTools, preview);
                 pendingLine.delete(0, end + 1);
               }
             });
             if (event.isContentBlockStop() && !pendingLine.isEmpty()) {
-              preview.accept(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(pendingLine.toString()));
+              visiblePreview.emit(pendingLine.toString(), usedTools, preview);
               pendingLine.setLength(0);
             }
           });
@@ -293,8 +297,12 @@ class CodiMessages implements AutoCloseable {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
             throw new IllegalStateException();
           for (String url : sources) if (text.indexOf(url) < 0) text.append("\n").append(url);
+          String visible = CodiToolPresentation.text(
+              text.toString(), usedTools, !usedTools.isEmpty());
+          if (visible.isBlank())
+            visible = turn != null && !turn.decisions().isEmpty() ? "아래 초안을 확인해 주세요." : "도구 사용 내역을 확인해 주세요.";
           return new Reply(
-              text.isEmpty() ? "승인할 내용을 확인해 주세요." : text.toString(), response.model().asString(),
+              visible, response.model().asString(),
               new Usage(input, output, cacheRead, cacheWrite));
         }
         if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))

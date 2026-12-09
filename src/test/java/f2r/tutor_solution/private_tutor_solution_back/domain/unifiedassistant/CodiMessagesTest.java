@@ -205,7 +205,7 @@ class CodiMessagesTest {
             "type","text","text",mapper.writeValueAsString(Map.of("rows",List.of(secret)))))),
         Map.of("type","mcp_tool_use","id","two","server_name","f2r","name","f2r_attendance_check","input",Map.of()),
         Map.of("type","mcp_tool_result","tool_use_id","two","is_error",true,"content",secret),
-        Map.of("type","text","text","조회가 끝났습니다."));
+        Map.of("type","text","text","조회가 끝났습니다.\nf2r_attendance_check · {\n  \"requestId\":\"internal-only\"\n}\n추가 확인은 필요 없습니다."));
     var body = mapper.writeValueAsBytes(Map.of("id","test","type","message","role","assistant",
         "model","deep","content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
     server.createContext("/v1/messages", e -> CodiAgentTransportTest.streamFixture(e,body));
@@ -216,8 +216,11 @@ class CodiMessagesTest {
       when(turn.url()).thenReturn("https://example.invalid/mcp");
       when(turn.bearer()).thenReturn("test-only");
       var events = new ArrayList<CodiToolActivity.Step>();
-      var activity = new CodiToolActivity(value -> {},events::add);
-      transport.answer(List.of(),"오늘 우리 학원 할 일 정리해 줘",null,turn,activity);
+      var preview = new StringBuilder();
+      var activity = new CodiToolActivity(preview::append,events::add);
+      var reply = transport.answer(List.of(),"오늘 우리 학원 할 일 정리해 줘",null,turn,activity);
+      assertThat(reply.text()).isEqualTo("조회가 끝났습니다.\n추가 확인은 필요 없습니다.");
+      assertThat(preview.toString().strip()).isEqualTo(reply.text());
       assertThat(events).extracting(CodiToolActivity.Step::status).containsExactly("running","done","running","failed");
       assertThat(activity.steps()).extracting(CodiToolActivity.Step::summary)
           .containsExactly("결과 1건을 확인했습니다.","결과를 받지 못했습니다.");

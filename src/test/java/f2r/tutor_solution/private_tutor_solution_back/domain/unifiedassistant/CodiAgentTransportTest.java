@@ -205,7 +205,13 @@ class CodiAgentTransportTest {
       var block = (com.fasterxml.jackson.databind.node.ObjectNode) blocks.get(i);
       var input = block.remove("input");
       if (input != null) block.putObject("input");
+      var text = "text".equals(block.path("type").asText()) ? block.remove("text") : null;
+      if (text != null) block.put("text","");
       frames.add(Map.of("type","content_block_start","index",i,"content_block",block));
+      if (text != null) {
+        for (String line : text.asText().split("(?<=\n)"))
+          frames.add(Map.of("type","content_block_delta","index",i,"delta",Map.of("type","text_delta","text",line)));
+      }
       if (input != null) frames.add(Map.of("type","content_block_delta","index",i,
           "delta",Map.of("type","input_json_delta","partial_json",input.toString())));
       frames.add(Map.of("type","content_block_stop","index",i));

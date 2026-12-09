@@ -31,6 +31,17 @@ public class CodiAgentMcp {
   private final Map<String, Turn> live = new ConcurrentHashMap<>();
 
   public record Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
+    public boolean noticeDraft() {
+      return McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool);
+    }
+
+    public String displaySummary() {
+      if (noticeDraft() || summary == null || summary.startsWith(tool + " · "))
+        return CodiToolPresentation.draft(tool, arguments);
+      String safe = CodiToolPresentation.text(summary, List.of(tool), true);
+      return safe.isBlank() ? CodiToolPresentation.draft(tool, arguments) : safe;
+    }
+
     @Override
     public String toString() {
       return "Decision";
@@ -241,7 +252,8 @@ public class CodiAgentMcp {
             throw McpOAuth.error(403, "use_draft_approval_card");
         } else if ("f2r_lecture_request".equals(name)) {
           propose(turn, name, args, "인강 제작 요청 · " + args.path("concept").asText());
-        } else propose(turn, name, args, name + " · " + gateway.redact(args));
+        } else propose(turn, name, args, CodiToolPresentation.draft(name, args,
+            Objects.toString(def.get("description"), "")));
         return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
       long gradingId = args.path("gradingId").asLong(0);
@@ -293,7 +305,8 @@ public class CodiAgentMcp {
           + " · "
           + label;
     }
-    return fields.hasNonNull("title") ? fields.get("title").asText() : String.valueOf(summary);
+    if (fields.isString()) return fields.asText();
+    return fields.hasNonNull("title") ? fields.get("title").asText() : "변경할 내용을 확인해 주세요.";
   }
 
   private void propose(Turn turn, String tool, JsonNode args, String summary) {

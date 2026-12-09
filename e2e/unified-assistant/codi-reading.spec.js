@@ -102,8 +102,10 @@ test('given a slow greeting when it arrives after send then the new question rem
   });
   try {
     await say(page,prompt);
+    const response = page.waitForResponse(r=>r.url().endsWith('/greeting'));
     await page.evaluate(()=>window.releaseGreeting());
-    await expect(page.getByLabel('코디의 오늘 안내')).toHaveCount(1);
+    await (await response).finished();
+    await expect(page.getByLabel('코디의 오늘 안내')).toHaveCount(0);
     const question=await page.locator('.codi-question').last().boundingBox();
     const log=await page.locator('#codiWorkLog').boundingBox();
     expect(Math.abs(question.y-log.y)).toBeLessThan(2);

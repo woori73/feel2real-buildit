@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 final class CodiToolActivity implements Consumer<String> {
   record Step(int index, String label, String status, String summary) {}
   private static final Map<String,String> LABELS = Map.ofEntries(
+      Map.entry("save_parent_notice_draft","학부모 안내문 초안 준비"),
       Map.entry("academy_homepage_draft","홈페이지 작업본 편집"), Map.entry("academy_homepage_read","홈페이지 확인"),
       Map.entry("f2r_tax_filing_pack","세금 신고 자료 준비"), Map.entry("f2r_tax_accountant_pack","세무사 자료 준비"),
       Map.entry("f2r_pc_task_request","PC 작업 요청"), Map.entry("studio_image","이미지 제작"),

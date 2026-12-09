@@ -330,7 +330,15 @@
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
-      const summary = document.createElement('p'); summary.textContent = card.summary; box.append(summary);
+      const summary = document.createElement('p');
+      if (card.type === 'NOTICE') {
+        const [title, ...body] = card.summary.split('\n');
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        summary.className = 'codi-notice-preview';
+        summary.append(heading, document.createTextNode('\n' + body.join('\n')));
+      } else summary.textContent = card.summary;
+      box.append(summary);
       const batch = card.type === 'ATTENDANCE_BATCH';
       if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
@@ -405,6 +413,7 @@
     }
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
+      log.querySelector('.codi-first-message')?.remove();
       currentTurn?.classList.remove('current');
       currentTurn = document.createElement('div');
       currentTurn.className = 'codi-turn current';
@@ -497,12 +506,12 @@
   }
   async function greet(epoch) {
     const owner = principal;
-    const previousLast = log.lastElementChild;
+    if (log.querySelector('.codi-question')) return;
     try {
       const response = await fetch('/api/dashboard/codi-agent/greeting', { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) return;
       const greeting = await response.json();
-      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length) return;
+      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length || log.querySelector('.codi-question')) return;
       const row = document.createElement('article');
       row.className = 'codi-answer codi-first-message';
       row.setAttribute('aria-label', '코디의 오늘 안내');
@@ -514,15 +523,6 @@
       const actions = document.createElement('div');
       actions.className = 'codi-answer-actions';
       row.append(actions);
-      window.CodiCatalog?.recommend(row, group => {
-        // A late recommendation can increase the greeting height while the owner is reading a reply.
-        const turn = currentTurn;
-        const top = turn?.getBoundingClientRect().top;
-        const keepPosition = turn && top <= log.getBoundingClientRect().top + 2 &&
-          (row.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
-        row.append(group);
-        if (keepPosition) log.scrollTop += turn.getBoundingClientRect().top - top;
-      });
       for (const suggestion of greeting.suggestions) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -533,13 +533,9 @@
         });
         actions.append(button);
       }
-      // Keep a message typed during the read below the opening greeting.
-      const next = previousLast ? previousLast.nextSibling : log.firstChild;
-      const anchored = currentTurn && Math.abs(currentTurn.getBoundingClientRect().top - log.getBoundingClientRect().top) < 2;
-      log.insertBefore(row, next);
-      if (anchored) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
+      log.append(row);
+      window.CodiCatalog?.recommend(row, group => row.append(group));
       controls();
-      if (!next) log.scrollTop = log.scrollHeight;
     } catch (_) {
       // Conversation remains available when the optional read fails.
     }
