@@ -154,10 +154,18 @@ public class InboxService {
     return read(owned(owner(p), id, false));
   }
 
+  private InboxItem gradingItem(AuthenticatedPrincipal p, String id) {
+    var item = owned(owner(p), id, false);
+    if (!"GRADING".equals(item.purpose) || item.storageKey == null || "DISCARDED".equals(item.state)) throw denied();
+    return item;
+  }
+
+  public void requireGradingReference(AuthenticatedPrincipal p, String id) {
+    gradingItem(p, id);
+  }
+
   public Download gradingFile(AuthenticatedPrincipal p, String id) throws IOException {
-    var i = owned(owner(p), id, false);
-    if (!"GRADING".equals(i.purpose)) throw denied();
-    return read(i);
+    return read(gradingItem(p, id));
   }
 
   public Download workerFile(AuthenticatedPrincipal p, String grant, String claim, String id)

@@ -10,7 +10,7 @@ test('given 가명 답안 사진 when 학원 업무에서 첨부·후보 선택�
   const composer = page.locator('#codiWorkCommand');
   await composer.fill('김민수 채점');
   await page.locator('#codiPhotoInput').setInputFiles([upload, upload]);
-  await expect(page.locator('#codiPhotoList')).toContainText('첨부 2');
+  await expect(page.locator('#codiPhotoList img')).toHaveCount(2);
   await expect(page.locator('#codiWorkSend')).toBeEnabled();
   expect(state.calls).toHaveLength(0);
 

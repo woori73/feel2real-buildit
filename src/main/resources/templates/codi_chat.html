@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=workspace-3">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=attachment-preview-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
@@ -21,7 +21,10 @@
   <script defer src="/js/codi_view_cards.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
   <script defer src="/js/codi_catalog.js?v=2"></script>
-  <script defer src="/js/codi_work_agent.js?v=workspace-lg-voice-segments-12-camera-phone-2"></script>
+  <script defer src="/js/codi_local_attachments.js?v=1"></script>
+  <script defer src="/js/pwa.js"></script>
+  <script defer src="/js/codi_attachment_preview.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=attachment-preview-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=voice-segments-12-camera-2"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
@@ -132,7 +135,6 @@
           <input id="codiPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
         </label>
         <label class="codi-photo-add">PDF<input type="file" id="codiPdf" multiple accept="application/pdf"></label>
-        <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
       </section>
       <dialog th:if="${lgPilot}" id="codiLgConnect" aria-labelledby="codiLgTitle">
         <h2 id="codiLgTitle">LG 청소기 연결</h2>
@@ -141,6 +143,12 @@
         <button type="button" id="codiLgSave">연결 확인</button>
         <button type="button" id="codiLgClose">닫기</button>
         <p role="status" id="codiLgStatus"></p>
+      </dialog>
+      <ul id="codiPhotoList" class="codi-photo-list" aria-label="보낼 첨부" hidden></ul>
+      <dialog id="codiAttachmentDialog" aria-labelledby="codiAttachmentTitle">
+        <header><h2 id="codiAttachmentTitle">첨부 미리보기</h2><button type="button" data-close>닫기</button></header>
+        <div class="codi-attachment-content"></div>
+        <nav aria-label="PDF 쪽 이동" hidden><button type="button" data-page="-1">이전</button><output></output><button type="button" data-page="1">다음</button></nav>
       </dialog>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>

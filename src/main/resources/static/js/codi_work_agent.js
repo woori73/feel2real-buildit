@@ -85,24 +85,75 @@
     presence.hidden = true;
     log.before(presence);
     currentTurn = null;
+    window.codiAttachments.close();
+    window.codiAttachments.release(log);
     log.replaceChildren();
   }
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   const LONG_WORK_MS = 2500; let runTick = 0;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
+  const local = window.codiLocalAttachments;
+  const inboxIds = new WeakMap();
+  let draftRevision = 0, restoredPending = null;
+  function draftWarning() { status.textContent = '기기에 임시 저장할 수 없습니다. 화면을 닫기 전에 확인해 주세요.'; }
+  function persistDraft(discard = false, pendingId = null) {
+    restoredPending = null;
+    draftRevision++;
+    if (!principal) return;
+    const value = discard || (!input.value && !attachments.length) ? null : {
+      text:input.value, pendingId, voiceDraft:input.dataset.voiceDraft === 'true',
+      files:attachments.map(file => ({file,name:file.name,source:inboxIds.get(file)}))
+    };
+    return local.draft(principal,value).catch(draftWarning);
+  }
+  async function restoreDraft(owner, revision) {
+    try {
+      await local.activate(owner);
+      const draft = await local.read(owner,'draft');
+      if (!draft || principal !== owner || revision !== draftRevision) return;
+      if (draft.pendingId && acceptedRequests.has(draft.pendingId)) return;
+      restoredPending = draft.pendingId;
+      input.value = draft.text;
+      if (draft.voiceDraft) input.dataset.voiceDraft = 'true';
+      else delete input.dataset.voiceDraft;
+      attachments = draft.files.map(entry => {
+        const file = new File([entry.file],entry.name,{type:entry.file.type});
+        if (entry.source) inboxIds.set(file,entry.source);
+        return file;
+      });
+      renderPhotos(); controls();
+    } catch (_) { if (principal === owner) draftWarning(); }
+  }
+  async function inboxFile(id) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
+    const response = await fetch('/codi/inbox/' + id + '/file?grading=true',{credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const encoded = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const name = encoded ? decodeURIComponent(encoded) : '자료함 첨부';
+    const file = new File([blob],name,{type:/\.pdf$/i.test(name) ? 'application/pdf' : blob.type});
+    inboxIds.set(file,id);
+    return file;
+  }
+  async function restoreAttachments(question, owner, turn) {
+    const sources = turn.attachmentSources;
+    if (!sources?.length) return;
+    const saved = await local.read(owner,'sent/' + turn.requestId).catch(() => null);
+    if (!question.isConnected || principal !== owner) return;
+    const files = await Promise.all(sources.map((id,i) => id ? inboxFile(id).catch(() => null)
+      : window.codiAttachments.fromThumbnail(saved?.[i])));
+    if (question.isConnected && principal === owner) showAttachments(question,files);
+  }
+  async function thumbnailRecords(files) {
+    const previews = [];
+    for (const file of files) previews.push(inboxIds.has(file) ? null : await window.codiAttachments.thumbnail(file));
+    return previews;
+  }
   function photoFiles() { return attachments; }
   function renderPhotos() {
-    photoList.replaceChildren();
-    attachments.forEach((file, index) => {
-      const item = document.createElement('li');
-      const name = document.createElement('span'); name.className = 'codi-photo-name';
-      name.textContent = '첨부 ' + (index + 1);
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.className = 'codi-photo-remove';
-      remove.setAttribute('aria-label', '사진 빼기'); remove.textContent = '✕';
-      remove.addEventListener('click', () => { attachments.splice(index, 1); renderPhotos(); controls(); });
-      item.append(name, remove); photoList.append(item);
+    window.codiAttachments.render(photoList, attachments, index => {
+      attachments.splice(index, 1); renderPhotos(); controls(); persistDraft(!attachments.length);
     });
     photoToggle.setAttribute('aria-pressed', attachments.length ? 'true' : 'false');
   }
@@ -112,6 +163,8 @@
       if (file.size > maxPhotoBytes) { status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; continue; }
       attachments.push(file);
     }
+    photoPanel.hidden = true;
+    photoToggle.setAttribute('aria-expanded','false');
     renderPhotos();
   }
   function resetPhotos() {
@@ -140,25 +193,27 @@
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
     const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
     $('codiCapture').disabled = blocked;
-    photoToggle.disabled = false;
-    if (photoInput) photoInput.disabled = Boolean(pending);
+    photoToggle.disabled = blocked;
+    for (const field of [photoInput,$('codiPdf')]) field.disabled = blocked;
+    for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
-    for (const button of log.querySelectorAll('button')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
+    for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
   }
   function clear() {
     if (pending) pending.abort();
+    restoredPending = null; acceptedRequests.clear();
     agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     if($('codiWorkspace')) { $('codiWorkspace').hidden=true; $('codiWorkspaceName').textContent=''; }
     pose('idle');
-    resetPhotos(); input.value = ''; resetLog(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
+    resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; resetLog(); status.replaceChildren(); $('codiWorkUsage').textContent = '';
     controls();
   }
   function auth(response) {
     let url = null;
     if (response.status === 401) url = '/?login=required&returnUrl=%2Fcodi';
     if (response.status === 403 && response.headers.get('X-Password-Change-Required') === 'true') url = '/account/password-change';
-    if (url) { clear(); location.replace(url); return true; }
+    if (url) { clear(); void local.activate(null).catch(() => {}).finally(() => location.replace(url)); return true; }
     return false;
   }
   function bubble(question, text) {
@@ -167,6 +222,12 @@
     else { const p=document.createElement('p'); p.textContent=question ? text : text.replaceAll('**',''); row.append(p); }
     (currentTurn || log).append(row);
     return row;
+  }
+  function showAttachments(question, files) {
+    const list = document.createElement('ul');
+    list.className = 'codi-photo-list'; list.setAttribute('aria-label', '보낸 첨부');
+    question.append(list);
+    window.codiAttachments.render(list, files);
   }
   function button(card, label, action, box) {
     const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
@@ -330,8 +391,10 @@
       status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; return;
     }
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
-      photos: attached.length ? attached : null };
+      photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
+    if (!action && !retry) persistDraft(false,request.requestId);
+    if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
     delete input.dataset.voiceDraft;
     if (!retry && message && token && !submission.photos) {
@@ -346,7 +409,8 @@
       currentTurn = document.createElement('div');
       currentTurn.className = 'codi-turn current';
       log.append(currentTurn);
-      bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '장' : message);
+      const question = bubble(true, submission.photos ? '첨부 · ' + submission.photos.length + '개' : message);
+      if (submission.photos) showAttachments(question, submission.photos);
       input.value = ''; if (!agentEngine) stalePrompts();
     }
     // 짧은 일은 「확인 중」만 보이고, 2.5초를 넘기면 달리는 코디와 진행 카드가 나온다.
@@ -359,6 +423,7 @@
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
       if (submission.photos && !submission.prepared) {
+        submission.previews = await thumbnailRecords(submission.originals);
         const prepared = [];
         for (const file of submission.photos) prepared.push(await preparePhoto(file));
         submission.photos = prepared;
@@ -398,7 +463,14 @@
       });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
-      if (submission.photos && (!agentEngine || request.message)) resetPhotos();
+      if (submission.photos) {
+        resetPhotos();
+      }
+      if (!request.action) {
+        await local.sent(owner,request.requestId,submission.previews || []).catch(draftWarning);
+        if (pending === controller && principal === owner) await persistDraft();
+      }
+      if (pending !== controller || principal !== owner) return;
       if(agentEngine && request.action) {
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
@@ -473,6 +545,7 @@
     }
   }
 
+  const acceptedRequests = new Set();
   async function restoreSession() {
     const epoch = ++sessionEpoch;
     restoring = true; controls();
@@ -496,10 +569,29 @@
         try { seen=localStorage.getItem(key)==='1'; localStorage.setItem(key,'1'); } catch (_) {}
         memory.hidden=seen; memory.textContent=session.agentEngine ? '이 대화는 다시 열어도 이어집니다.' : '대화는 최대 24시간 기억하며 서버가 재시작되면 사라집니다.'; }
       resetLog();
+      acceptedRequests.clear();
+      for (const conversation of session.conversations)
+        for (const turn of conversation.turns) if (turn.requestId) acceptedRequests.add(turn.requestId);
+      // The server may have accepted a send while Android was replacing the WebView.
+      const owner = principal, saved = await local.read(owner,'draft').catch(() => null);
+      if (epoch !== sessionEpoch) return;
+      if (saved?.pendingId && acceptedRequests.has(saved.pendingId)) {
+        const previews = [];
+        for (const entry of saved.files) previews.push(entry.source ? null : await window.codiAttachments.thumbnail(entry.file));
+        if (epoch !== sessionEpoch) return;
+        await local.sent(owner,saved.pendingId,previews).catch(draftWarning);
+        if (epoch !== sessionEpoch) return;
+        if (restoredPending === saved.pendingId) {
+          resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; restoredPending = null;
+        }
+      }
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
-          if (turn.question) bubble(true, turn.question);
+          if (turn.question || turn.attachmentSources?.length) {
+            const question = bubble(true, turn.question || '');
+            void restoreAttachments(question, principal, turn);
+          }
           if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true);
         }
       }
@@ -531,13 +623,10 @@
     const owner = principal;
     loadingAttachment = true;
     try {
-      const response = await fetch('/codi/inbox/' + id + '/file?grading=true', {cache: 'no-store'});
-      if (!response.ok) throw new Error();
-      const blob = await response.blob();
+      const file = await inboxFile(id);
+      if (!file) throw Error();
       if (principal !== owner) return;
-      photoPanel.hidden = false;
-      photoToggle.setAttribute('aria-expanded', 'true');
-      addPhotos([new File([blob], '채점 사진', {type: blob.type})]);
+      addPhotos([file]); persistDraft();
       controls();
       url.searchParams.delete('gradingAttachment');
       history.replaceState(null, '', url);
@@ -577,23 +666,31 @@
       $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
     }
     principal = next; controls();
-    if (principal) { void restoreSession(); void usage(); void restoreGradingAttachment(); }
+    const revision = ++draftRevision;
+    if (next) {
+      void restoreDraft(next,revision).then(() => {
+        if (principal === next && revision === draftRevision) void restoreGradingAttachment();
+      });
+      void restoreSession();
+      void usage();
+    }
   });
   photoToggle.addEventListener('click', () => {
     if (photoPanel.hidden) {
       photoPanel.hidden = false;
       photoToggle.setAttribute('aria-expanded', 'true');
       input.placeholder = '사진이나 PDF를 먼저 보내도 돼요';
-    } else if (!attachments.length) {
-      resetPhotos();
+    } else {
+      photoPanel.hidden = true;
+      photoToggle.setAttribute('aria-expanded', 'false');
     }
     controls();
   });
   // A system picker hides the WebView. Hold the selection until /me verifies the same owner.
   let selection = null;
   function beginPicker() {
-    if (!principal) return false;
-    selection = {owner:principal, files:attachments.slice(), completed:false};
+    if (!principal || pending || restoring) return false;
+    selection = {owner:principal, files:attachments.slice(), text:input.value, voice:input.dataset.voiceDraft, completed:false};
     return true;
   }
   function finishPicker(files) {
@@ -607,13 +704,16 @@
     if (selection.owner !== principal) { selection=null; return; }
     if (!selection.completed) return;
     const files=selection.files;
+    if (!input.value && selection.text) {
+      input.value = selection.text;
+      if (selection.voice) input.dataset.voiceDraft = selection.voice;
+    }
     selection=null;
     attachments=[];
-    photoPanel.hidden=false;
-    photoToggle.setAttribute('aria-expanded','true');
-    addPhotos(files); controls();
+    addPhotos(files); controls(); persistDraft();
   }
   window.addEventListener('codi-session', restoreSelection);
+  window.setInterval(() => { if (principal) void local.purge().catch(() => {}); },60000);
   for (const field of [photoInput,$('codiPdf'),$('codiWebCapture')].filter(Boolean)) {
     field.addEventListener('click', beginPicker);
     field.addEventListener('cancel', () => finishPicker([]));
@@ -642,6 +742,7 @@
     else void send(input.value.trim());
   });
   input.addEventListener('input', () => {
+    persistDraft();
     if (!pending) pose(input.value ? 'input' : 'idle');
     controls();
   });

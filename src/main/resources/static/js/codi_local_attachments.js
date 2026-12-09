@@ -1,0 +1,80 @@
+// Used by the composer and the same-origin logout handler. Only the verified owner can write.
+(function (scope) {
+  'use strict';
+  const DAY = 86400000;
+  const dbName = 'codi-local-attachments';
+  function open() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore('session');
+        req.result.createObjectStore('items', {keyPath:['owner','id']}).createIndex('expires', 'expires');
+      };
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => resolve(req.result);
+    });
+  }
+  // Queue transactions in event order, including writes that were started before a page hide.
+  let tail = Promise.resolve();
+  function transaction(work) {
+    const result = tail.then(async () => {
+      const db = await open();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(['session','items'], 'readwrite');
+          const session = tx.objectStore('session'), items = tx.objectStore('items');
+          const req = session.get('owner');
+          let output;
+          tx.oncomplete = () => resolve(output);
+          tx.onabort = () => reject(tx.error || Error('저장 실패'));
+          req.onsuccess = () => work(req.result, session, items, value => { output = value; });
+        });
+      } finally { db.close(); }
+    });
+    tail = result.catch(() => {});
+    return result;
+  }
+  function prune(items) {
+    const req = items.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (cursor) { items.delete(cursor.primaryKey); cursor.continue(); }
+    };
+  }
+  function activate(owner) {
+    return transaction((active, session, items) => {
+      if (active !== owner) { items.clear(); session.put(owner,'owner'); }
+      else prune(items);
+    });
+  }
+  function read(owner,id) {
+    return transaction((active, session, items, result) => {
+      if (!owner || active !== owner) return;
+      const req = items.get([owner,id]);
+      req.onsuccess = () => {
+        if (!req.result) return;
+        if (req.result.expires <= Date.now()) items.delete([owner,id]);
+        else result(req.result.value);
+      };
+    });
+  }
+  function write(owner,id,value,ttl) {
+    return transaction((active,session,items) => {
+      if (!owner || owner !== active) return;
+      if (value == null) items.delete([owner,id]);
+      else items.put({owner,id,value,expires:Date.now()+ttl});
+    });
+  }
+  function sent(owner, requestId, previews) {
+    return transaction((active,session,items) => {
+      if (owner !== active || !owner) return;
+      if (previews.length) items.put({owner,id:'sent/' + requestId,value:previews,expires:Date.now()+7*DAY});
+      const draft = items.get([owner,'draft']);
+      draft.onsuccess = () => {
+        if (draft.result?.value.pendingId === requestId) items.delete([owner,'draft']);
+      };
+    });
+  }
+  scope.codiLocalAttachments = {activate, read, sent, draft:(owner,value) => write(owner,'draft',value,DAY),
+    purge:() => transaction((active,session,items) => prune(items))};
+})(globalThis);
