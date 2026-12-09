@@ -20,8 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class CodiMemories {
   public static final String TOOL = "f2r_person_memory_prepare";
-  static final String NOTICE = "Claude API(해외 서버)로 전송되며 학습에는 쓰이지 않습니다.";
-  static final String VERSION = "2026-12-07";
+  static final String NOTICE = "입력한 내용은 AI 학습에 쓰이지 않습니다.";
+  static final String VERSION = "2026-12-09";
   // Accept punctuation and spaces between digits as well as pasted full-width digits.
   private static final Pattern RESIDENT =
       Pattern.compile(
