@@ -51,3 +51,8 @@ test('given 제출 형식이 없는 새 공고 when 양식 등록 then 한 줄 �
   expect(await page.locator('#meetingDialog').evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('announcement-profile-390.png')});
 });
+
+test('given 정리가 끝난 기록 when 코디를 다시 열면 then 완료 알림을 표시한다', async ({page}) => {
+  await open(page,{width:390,meetingNotifications:[{id:'sample-job',businessId:12,phase:'DONE'}]});
+  await expect(page.getByRole('button',{name:'회의·강의 정리가 끝났어요. 기록 보기'})).toBeVisible();
+});
