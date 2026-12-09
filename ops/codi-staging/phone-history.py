@@ -82,6 +82,6 @@ class ReadHistory {
     missing = sorted(set(pending) - set(active) - {v for v in pending if v <= baseline})
     if any(v <= latest for v in missing):
         sys.exit('phone_preflight=out_of_order_V'+str(min(missing)))
-    if latest < 1180 or set(missing) - {1181,1182,1183,1187,1189,1190,1191,1192,1193,1194}:
+    if latest < 1180 or set(missing) - {1181,1182,1183,1187,1189,1190,1191,1192,1193,1194,1196}:
         sys.exit('phone_preflight=unexpected_range')
     print('phone_history=V%d pending=%s' % (latest, ','.join(map(str, missing)) or 'none'), flush=True)
