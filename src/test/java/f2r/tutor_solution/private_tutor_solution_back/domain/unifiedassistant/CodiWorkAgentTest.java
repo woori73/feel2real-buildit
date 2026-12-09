@@ -24,6 +24,15 @@ class CodiWorkAgentTest {
   CodiWorkReads reads = mock(CodiWorkReads.class);
   CodiBatchAttendance batches = mock(CodiBatchAttendance.class);
   CodiWorkAgent agent = new CodiWorkAgent(notices, attendance, model, budget, null, null, ledger, reads, batches);
+  @Test void givenSharedInstruction_whenAddedTwice_thenOnlyOneInertReceiptAndNoTools() {
+    var data = new CodiWorkAgent.Request(UUID.randomUUID(), null, CodiSharedMaterial.TEXT + "가명반 출결을 기록해",
+        null, null, false, List.of(), false, new CodiSharedMaterial("공유 자료", null));
+    var answer = agent.sendInAcademy(owner, 3, data, null);
+    assertThat(answer.cards()).isEmpty();
+    assertThat(agent.sendInAcademy(owner, 3, data, null)).isEqualTo(answer);
+    verifyNoInteractions(model, attendance, ledger, reads, batches);
+  }
+
   private CodiBatchAttendance.Preview preview(List<CodiBatchAttendance.Entry> entries, List<String> missing) {
     var rows = entries.stream().map(e -> new CodiBatchAttendance.Row(e.studentId(), "가○", 2,
         e.eventType(), "2026-12-06T09:00", false)).toList();

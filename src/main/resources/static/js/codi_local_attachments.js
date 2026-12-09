@@ -78,6 +78,7 @@
       };
     });
   }
-  scope.codiLocalAttachments = {activate, read, sent, draft:(owner,value) => write(owner,'draft',value,DAY),
+  scope.codiLocalAttachments = {activate, read, sent,
+    delegation:(owner,room,value) => write(owner,"delegation/" + room,value,DAY), draft:(owner,value) => write(owner,'draft',value,DAY),
     purge:() => transaction((active,session,items) => prune(items))};
 })(globalThis);

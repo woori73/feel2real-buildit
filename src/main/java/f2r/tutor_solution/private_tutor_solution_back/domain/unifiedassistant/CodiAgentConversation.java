@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
 class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
+  @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
@@ -181,6 +182,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   Answer send(AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos,
       java.util.function.Consumer<String> preview) {
     if (body == null || body.requestId() == null) throw invalid();
+    if (body.sharedMaterial() != null) body.sharedMaterial().validate(body, photos != null);
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
@@ -232,6 +234,19 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     try {
+      if (body.sharedMaterial() != null) {
+        var share = body.sharedMaterial();
+        String peer = claim.history().stream()
+            .filter(t -> share.peerRequestId() != null && t.request().equals(share.peerRequestId().toString())
+                && share.peerLabel().equals(t.model()))
+            .map(Turn::question).findFirst().orElse(null);
+        String report = share.review(cleanedInput, peer, sharedReview);
+        return tx.execute(status -> {
+          checkLease(room, lease);
+          return save(room, body.requestId(), cleanedInput, report, share.modelLabel(), List.of(),
+              List.of(), List.of(), CodiSharedMaterial.IMAGE.equals(cleanedInput) ? Collections.singletonList(null) : List.of());
+        });
+      }
       return generate(p, academy, room, claim.history(), body, input, photos, lease, preview);
     } finally {
       release(room, lease);
@@ -303,13 +318,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       if (active != null) decisions.addAll(active.decisions());
       return tx.execute(
           status -> {
-            String current =
-                db.queryForObject(
-                    "SELECT inflight_id FROM codi_agent_rooms WHERE id=? FOR UPDATE",
-                    String.class,
-                    room.id().toString());
-            if (!lease.equals(current))
-              throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
+            checkLease(room, lease);
             var saved = save(
                 room,
                 body.requestId(),
@@ -335,11 +344,22 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return List.copyOf(all);
   }
 
+  private void checkLease(Room room, String lease) {
+    String current =
+        db.queryForObject(
+            "SELECT inflight_id FROM codi_agent_rooms WHERE id=? FOR UPDATE",
+            String.class,
+            room.id().toString());
+    if (!lease.equals(current))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
+  }
+
   private List<CodiMessages.Exchange> modelHistory(List<Turn> turns) {
     var recent = new ArrayDeque<CodiMessages.Exchange>();
     String summary = "";
 
     for (var t : turns) {
+      if (CodiSharedMaterial.imported(t.model())) continue;
       recent.addLast(new CodiMessages.Exchange(t.question(), t.displayReply()));
       if (recent.size() > CodiLimits.HISTORY) {
         var earliest = recent.removeFirst();

@@ -56,6 +56,7 @@ class CodiTaskCatalog {
       var excerpts = db.query("""
           SELECT LEFT(t.question,160), LEFT(t.reply,160) FROM codi_agent_turns t
           JOIN codi_agent_rooms r ON r.id=t.room_id WHERE r.owner_id=? AND r.academy_id=?
+          AND (t.model IS NULL OR t.model NOT LIKE '공유 자료%')
           ORDER BY t.id DESC LIMIT 20
           """, (rs, i) -> CodiConversationSummary.add("", rs.getString(1), rs.getString(2)),
           owner.userId(), academy);

@@ -32,6 +32,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
             <!-- 홈 화면 코디 위젯을 누르면 codi://voice 로 음성 대화를 바로 연다. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
