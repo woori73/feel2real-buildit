@@ -1,4 +1,4 @@
-"""Keep the running and two latest rollback JARs local. Archive only old staging backups."""
+"""Keep the running and two latest rollback JARs local. Archive every older staging backup (owner decision 2026-12-09)."""
 import hashlib
 import os
 from pathlib import Path
@@ -33,8 +33,6 @@ for p in reversed(files):
         break
 moved=0
 for p in files:
-    if shutil.disk_usage(root).free >= 1000*1024*1024:
-        break
     before=identity(p)
     if p.stat().st_nlink != 1:
         continue
