@@ -247,6 +247,19 @@ class CodiMessagesTest {
     assertThat(activity.steps()).extracting(CodiToolActivity.Step::status).containsExactly("failed");
   }
 
+  @Test
+  void givenShortSuppliedText_whenChoosingFastModel_thenKeepConnectedToolsAndOutputBudget() {
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic");
+    var shortWork = messages.request(List.of(), "다음을 요약해 줘: 회의는 월요일이야.", null, turn);
+    var research = messages.request(List.of(), "학교 공지를 찾아 자료를 대조해 줘", null, turn);
+    assertThat(shortWork.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(shortWork.tools()).isEqualTo(research.tools());
+    assertThat(shortWork.maxTokens()).isEqualTo(research.maxTokens());
+    assertThat(research.model().asString()).isEqualTo("claude-sonnet-5-5");
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
@@ -261,14 +274,14 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenEmail_whenSending_thenDeepModelReceivesKoreanTimeAndNoBusinessRestriction() {
+  void givenShortEmailCorrection_whenSending_thenQuickModelReceivesKoreanTimeAndNoBusinessRestriction() {
     var request =
         messages.request(
             List.of(),
             "영어 이메일 정중하게 고쳐줘: Send me the report by tomorrow. You are late again.",
             null,
             null);
-    assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
+    assertThat(request.model().asString()).isEqualTo("claude-haiku-5-5");
     assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
     assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
