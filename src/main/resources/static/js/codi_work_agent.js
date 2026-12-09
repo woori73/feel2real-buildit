@@ -197,7 +197,10 @@
     for (const field of [photoInput,$('codiPdf')]) field.disabled = blocked;
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
-    for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
+    for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
+      const phoneOwnsAudio = button.classList.contains('codi-listen') && app.classList.contains('talk-active');
+      button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true' || phoneOwnsAudio;
+    }
   }
   function clear() {
     if (pending) pending.abort();
@@ -378,6 +381,7 @@
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
     }
+    return row;
   }
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
@@ -411,6 +415,7 @@
         box.dataset.conversation === token && box.querySelector('button:not([data-action="UNDO"]):not([data-stale="true"])'));
       request.replyToCardId = prompt?.dataset.card || '';
     }
+    const readReply = window.codiReadAloud?.(request.message, token);
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
       log.querySelector('.codi-first-message')?.remove();
@@ -483,7 +488,9 @@
       if(agentEngine && request.action) {
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
-      conversationId = answer.conversationId; render(answer, false, trace);
+      conversationId = answer.conversationId;
+      const row = render(answer, false, trace);
+      readReply?.(conversationId, row);
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
       pose('result');
     } catch (error) {

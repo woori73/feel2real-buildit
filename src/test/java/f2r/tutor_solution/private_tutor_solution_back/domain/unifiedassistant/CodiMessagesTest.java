@@ -293,6 +293,9 @@ class CodiMessagesTest {
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
     assertThat(request.mcpServers().orElseThrow()).hasSize(1);
     assertThat(request.tools().orElseThrow()).hasSize(3);
+    var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
+    assertThat(base.text()).contains("답을 소리로 읽어", "전화 모드로 말로 대화");
+    assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
 

@@ -128,3 +128,71 @@ test('given 인식 응답 없음 when 전화 모드 30초 경과 then 이유를 
   await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
 });
+
+test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then 새 답만 요청한 횟수로 읽는다', async ({page}, info) => {
+  const tts = [];
+  const answer = '내일 첫 수업은 오후 두 시예요.\n가명반의 준비물은 연습장입니다.';
+  await page.addInitScript(() => { window.speechSynthesis.speak = () => {}; });
+  await open(page, { width:390, height:844, personal:true, agentEngine:true, tts, personalReply:answer });
+  const completed = page.locator('#codiWorkLog article[data-complete]');
+  await say(page, '대답을 소리로 하세요');
+  await expect(page.getByRole('button',{name:/읽는 중/})).toBeVisible();
+  const path = info.outputPath('codi-requested-voice-390.png');
+  await page.screenshot({path});
+  await info.attach('가명 대화 · 요청한 답 읽는 중 · 390px',{path,contentType:'image/png'});
+  expect(tts.map(x=>x.text)).toEqual([answer.replace('\n',' ')]);
+  await say(page, '다음 수업은 언제야?');
+  await expect(completed).toHaveCount(2);
+  expect(tts).toHaveLength(1);
+  await say(page, '계속 소리로');
+  await expect.poll(() => tts.length).toBe(2);
+  await say(page, '준비물은 뭐야?');
+  await expect.poll(() => tts.length).toBe(3);
+  await say(page, '소리 꺼 줘');
+  await expect(completed).toHaveCount(5);
+  await say(page, '준비물 다시 알려 줘');
+  await expect(completed).toHaveCount(6);
+  expect(tts).toHaveLength(3);
+});
+
+test('given 자동 읽기의 TTS 요청 대기 중 when 전화 시작 then 늦게 도착한 답을 재생하지 않는다', async ({page}) => {
+  await openAndroidVoice(page);
+  await page.evaluate(() => { window.spoken = 0; window.speechSynthesis.speak = () => window.spoken++; });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/codi/tts', async route => {
+    await held;
+    await route.fulfill({status:503,body:''}).catch(() => {});
+  });
+  const pending = page.waitForRequest('**/api/codi/tts');
+  await say(page,'소리로 답해');
+  await pending;
+  const cancelled = page.waitForEvent('requestfailed', r => r.url().endsWith('/api/codi/tts'));
+  await page.locator('#codiTalk').click();
+  release();
+  await cancelled;
+  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  expect(await page.evaluate(() => window.spoken)).toBe(0);
+  await page.locator('#codiTalk').click();
+});
+
+test('given 계속 읽던 대화 when 새로고침하면 then 지난 답은 조용하고 다음 답의 오디오만 재생된다', async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.addInitScript(() => {
+    window.playbacks = 0;
+    window.speechSynthesis.speak = utterance => {
+      window.playbacks++;
+      utterance.onend();
+    };
+  });
+  const tts = [];
+  await open(page, {agentEngine:true, tts});
+  await say(page,'계속 소리로');
+  await expect.poll(() => page.evaluate(() => window.playbacks)).toBe(1);
+  await page.reload();
+  await expect(page.locator('article.codi-answer[data-complete]')).toBeVisible();
+  expect(tts).toHaveLength(1);
+  await say(page,'이번 주 계획을 알려 줘');
+  await expect.poll(() => page.evaluate(() => window.playbacks)).toBe(1);
+  expect(tts).toHaveLength(2);
+});

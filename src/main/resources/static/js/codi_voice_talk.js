@@ -21,6 +21,15 @@
     };
   }
 
+  function readCommand(message) {
+    const text = String(message || '').trim().replace(/[.!?。！？~]+$/u, '').trimEnd();
+    const compact = text.replace(/\s+/g, '');
+    if (/(?:그만읽어|글로만(?:답변|대답|답|말)?(?:해|하)?|(?:음성|소리|읽기|자동재생)(?:를|을)?(?:꺼|끄기|끄|그만|중지)|(?:읽|읽어주|소리내|소리로(?:대답|답변|답|말)?하)지(?:마|말아))(?:줘|주세요|세요|요)?$/.test(compact)) return 'off';
+    const audible = /(?:소리로|음성으로|(?<!정)말로)(?:대답|답변|답|말)?(?:을|를)?(?:해|하|읽어|알려)?(?:줘|주세요|세요|요)?$|읽어(?:줘|주세요|봐|줄래|줄래요)$/.exec(compact);
+    if (!audible) return null;
+    return /(?:계속|앞으로|이제부터|항상|매번)(?:(?:답변|대답|답)(?:은|을|는)?)?$/.test(compact.slice(0, audible.index)) ? 'always' : 'once';
+  }
+
   class RecognitionNotice extends Error {}
 
   const shortReplies = new Set(['네', '응', '예', '맞아', '맞아요', '그래', '아니', '아니요', '아니오', '아냐', '취소']);
@@ -50,7 +59,7 @@
           continue;
         }
         const words = heard.replace(/[\p{P}\s]+$/gu, '');
-        if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !expectsReply())) {
+        if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !readCommand(words) && !expectsReply())) {
           notice = '짧게 들렸어요. 입력 내용을 확인해 주세요.';
           break;
         }
@@ -101,7 +110,7 @@
     return '';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -138,33 +147,44 @@
       window.speechSynthesis.speak(utterance);
     });
   }
+  let loadingAudio = null;
   async function speak(text) {
-    if (stopAudio) stopAudio();
+    stopPlayback();
     const clean = speakableText(text);
     if (!clean) return;
-    const response = await fetch('/api/codi/tts', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean, voice }) });
-    if (!response.ok) {
-      // 코디 목소리가 꺼져 있으면(503 데모) 기기 목소리로 대신 읽는다.
+    const loading = new AbortController();
+    loadingAudio = loading;
+    let url;
+    try {
+      const response = await fetch('/api/codi/tts', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, signal: loading.signal, body: JSON.stringify({ text: clean, voice }) });
+      if (loading.signal.aborted) return;
       if (response.status === 503) return deviceSpeak(clean);
-      throw new Error('tts ' + response.status);
+      if (!response.ok) throw new Error('tts ' + response.status);
+      const blob = await response.blob();
+      if (loading.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+    } catch (error) {
+      if (loading.signal.aborted) return;
+      throw error;
+    } finally {
+      if (loadingAudio === loading) loadingAudio = null;
     }
-    const url = URL.createObjectURL(await response.blob());
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       const player = new Audio(url);
       audio = player;
       let finished = false;
-      const done = () => {
+      const done = error => {
         if (finished) return; finished = true;
         URL.revokeObjectURL(url);
         if (audio === player) audio = null;
         if (stopAudio === stop) stopAudio = null;
-        resolve();
+        if (error) reject(error); else resolve();
       };
       // 멈출 때 소스를 비워 WebView가 미디어 세션(오디오 포커스)을 놓게 한다.
       const stop = () => { player.pause(); player.removeAttribute('src'); try { player.load(); } catch (error) { /* 무시 */ } done(); };
       stopAudio = stop;
-      audio.onended = done; audio.onerror = done;
+      audio.onended = () => done(); audio.onerror = () => done(new Error('audio'));
       audio.play().catch(done);
     });
   }
@@ -172,7 +192,8 @@
   /** 재생 중인 소리를 모두 멈춘다. 멈춘 것이 있었으면 true. */
   function stopPlayback() {
     const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
-    const playing = Boolean(stopAudio) || Boolean(synth && (synth.speaking || synth.pending));
+    const playing = Boolean(loadingAudio || stopAudio) || Boolean(synth && (synth.speaking || synth.pending));
+    loadingAudio?.abort();
     if (stopAudio) stopAudio();
     if (synth) synth.cancel();
     return playing;
@@ -187,16 +208,21 @@
 
   // ---------- 「소리로 듣기」 버튼 ----------
   // 답 글 안에 넣으면 답 텍스트가 바뀌므로, 답 바로 아래 줄에 따로 둔다.
+  function answerText(node) {
+    return Array.from(node.children).filter(el => el.matches('p,ul,ol,.codi-table-scroll'))
+      .map(el => el.innerText || el.textContent).join('\n');
+  }
   function addListenButton(node) {
     if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
-    if (node.nextElementSibling?.classList.contains('codi-listen-row')) return;
+    const existing = node.querySelector('.codi-listen') || (node.nextElementSibling?.matches('.codi-listen-row') && node.nextElementSibling.querySelector('button'));
+    if (existing) return existing;
     const row = document.createElement('div'); row.className = 'codi-listen-row';
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'codi-listen'; button.textContent = '🔊 소리로 듣기';
     if (gate.isCalling()) { button.disabled = true; button.title = '전화 중에는 쓸 수 없어요'; }
     button.addEventListener('click', async () => {
       if (!gate.canListenAloud()) return;
-      const text = node.querySelector(':scope > p')?.textContent || '';
+      const text = answerText(node);
       button.textContent = '🔊 읽는 중…';
       try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
       button.textContent = '🔊 소리로 듣기';
@@ -204,6 +230,7 @@
     const suggestions = node.querySelector('.codi-answer-actions');
     if (suggestions) suggestions.prepend(button);
     else { row.append(button); node.after(row); }
+    return button;
   }
 
   // 다음 코디 답을 기다린다(글 답 또는 승인 카드).
@@ -212,7 +239,7 @@
       const observer = new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
           if (!(node instanceof HTMLElement)) continue;
-          if (node.matches('article.codi-answer[data-complete]')) return finish(node.querySelector(':scope > p')?.textContent || '');
+          if (node.matches('article.codi-answer[data-complete]')) return finish(answerText(node));
           if (node.matches('section.codi-work-card')) return finish(node.querySelector(':scope > p')?.textContent || '');
         }
       });
@@ -289,7 +316,32 @@
     },
     message: text => { if (voiceStatus) voiceStatus.textContent = text; }
   });
-  function endTalk() { loop.stop(); stopListening(); if (stopAudio) stopAudio(); }
+  function endTalk() { loop.stop(); stopListening(); stopPlayback(); }
+
+  // Bind to a submitted turn. A history render, greeting or streaming preview never requests playback.
+  let readRoom = null;
+  const preferenceKey = 'codiReadAloudRoom';
+  function remember(room) {
+    readRoom = room;
+    try {
+      if (room) sessionStorage.setItem(preferenceKey, JSON.stringify([principal, room]));
+      else sessionStorage.removeItem(preferenceKey);
+    } catch (_) { /* Current page still remembers the preference. */ }
+  }
+  window.codiReadAloud = (message, room) => {
+    const command = readCommand(message);
+    const phoneTurn = loop.isRunning();
+    if (command === 'off') {
+      remember(null);
+      endTalk();
+      return;
+    }
+    const read = command || (room && readRoom === room);
+    return (completedRoom, row) => {
+      if (command === 'always') remember(completedRoom);
+      if (read && !phoneTurn && gate.canListenAloud() && !document.hidden) addListenButton(row)?.click();
+    };
+  };
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
     const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
@@ -336,7 +388,14 @@
 
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
-    if (next !== principal) { endTalk(); renderCalls([]); }
+    if (next !== principal) {
+      endTalk(); renderCalls([]); readRoom = null;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(preferenceKey));
+        if (next && saved?.[0] === next) readRoom = saved[1];
+        else if (next) remember(null);
+      } catch (_) { remember(null); }
+    }
     principal = next;
     talk.disabled = !principal;
     clearInterval(callTimer);
