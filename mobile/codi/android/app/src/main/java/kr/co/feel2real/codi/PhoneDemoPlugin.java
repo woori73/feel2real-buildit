@@ -172,8 +172,7 @@ public class PhoneDemoPlugin extends Plugin {
               String detail =
                   assistant
                       ? ChiefOfStaff.card(PhoneScenario.ASSIST_A.label, PhoneScenario.ASSIST_B.label)
-                          + (recordLine.isEmpty() ? "" : "
-" + recordLine)
+                          + (recordLine.isEmpty() ? "" : "\n" + recordLine)
                       : scenario == PhoneScenario.CHAT
                           ? PhoneScenario.ROOM + "\n" + PhoneScenario.MESSAGE
                           : scenario == PhoneScenario.MAP
