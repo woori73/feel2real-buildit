@@ -32,7 +32,34 @@ final class Delegation {
       boolean busy,
       String answer) {}
 
-  record Result(String source, String pkg, String answer, boolean ok, long millis) {}
+  /**
+   * Fold6 실측표 한 줄: 앱을 연 때부터 각 단계에 닿은 시각(ms). 닿지 못한 단계는 -1. 숫자만 남기고 화면 글은 담지 않는다.
+   */
+  record Measure(long editor, long typed, long sent, long busy, long done, int answerChars) {
+    static final Measure NONE = new Measure(-1, -1, -1, -1, -1, 0);
+
+    /** 실측표 열 순서: 입력칸 찾음 · 지시문 입력 · 보내기 · 작업 중 감지 · 완료 감지 · 답 글자 수. */
+    String line() {
+      return mark("입력칸", editor)
+          + " · "
+          + mark("입력", typed)
+          + " · "
+          + mark("보내기", sent)
+          + " · "
+          + mark("작업 중", busy)
+          + " · "
+          + mark("완료", done)
+          + " · 답 "
+          + answerChars
+          + "자";
+    }
+
+    private static String mark(String name, long at) {
+      return at < 0 ? name + " ✗" : name + " ✓ " + String.format(java.util.Locale.ROOT, "%.1f초", at / 1000.0);
+    }
+  }
+
+  record Result(String source, String pkg, String answer, boolean ok, long millis, Measure measure) {}
 
   static final long OPEN_TIMEOUT = 12000, TYPE_TIMEOUT = 4000, ANSWER_TIMEOUT = 150000;
   static final long STABLE = 4000;
@@ -50,6 +77,7 @@ final class Delegation {
   private Phase phase = Phase.OPENING;
   private long phaseAt, appStartedAt, changedAt;
   private String lastAnswer = "";
+  private long editorAt, typedAt, sentAt, busyAt;
   int steps;
 
   /** 위임 카드 승인으로만 만든다. 승인은 앱마다 그 지시문 1회. */
@@ -57,6 +85,16 @@ final class Delegation {
     this.pkgs = List.copyOf(pkgs);
     for (String pkg : pkgs) approved.add(ChiefOfStaff.approvalKey(ChiefOfStaff.INSTRUCTION, pkg));
     phaseAt = appStartedAt = now;
+    resetMeasure();
+  }
+
+  private void resetMeasure() {
+    editorAt = typedAt = sentAt = busyAt = -1;
+  }
+
+  private Measure measure(long now, boolean done, String answer) {
+    return new Measure(
+        editorAt, typedAt, sentAt, busyAt, done ? now - appStartedAt : -1, done ? answer.length() : 0);
   }
 
   String currentPkg() {
@@ -77,6 +115,7 @@ final class Delegation {
     switch (phase) {
       case OPENING:
         if (here && v.editorFound()) {
+          editorAt = now - appStartedAt;
           phase = Phase.TYPED;
           phaseAt = now;
           return new Step(Act.TYPE, ChiefOfStaff.INSTRUCTION);
@@ -87,11 +126,13 @@ final class Delegation {
         if (!here) return now - phaseAt > TYPE_TIMEOUT ? fail(now, "앱 화면이 바뀌었어요.") : hold();
         if (!ChiefOfStaff.INSTRUCTION.equals(v.editorText()))
           return now - phaseAt > TYPE_TIMEOUT ? fail(now, "지시문을 넣지 못했어요.") : hold();
+        if (typedAt < 0) typedAt = now - appStartedAt;
         if (!v.sendEnabled()) return now - phaseAt > TYPE_TIMEOUT ? fail(now, "보내기 버튼이 없어요.") : hold();
         if (!ChiefOfStaff.safe(v.editorText())
             || !approved.remove(ChiefOfStaff.approvalKey(v.editorText(), pkg)))
           return fail(now, "승인한 지시문과 달라 보내지 않았어요.");
         phase = Phase.SENT;
+        sentAt = now - appStartedAt;
         phaseAt = changedAt = now;
         lastAnswer = "";
         return new Step(Act.SEND, "");
@@ -102,10 +143,17 @@ final class Delegation {
           lastAnswer = answer;
           changedAt = now;
         }
+        if (here && v.busy() && busyAt < 0) busyAt = now - appStartedAt;
         boolean working = !here || v.busy() || answer.isEmpty();
         if (!working && now - changedAt >= STABLE) {
           results.add(
-              new Result(ChiefOfStaff.SOURCES[index], pkg, answer, true, now - appStartedAt));
+              new Result(
+                  ChiefOfStaff.SOURCES[index],
+                  pkg,
+                  answer,
+                  true,
+                  now - appStartedAt,
+                  measure(now, true, answer)));
           return advance(now);
         }
         if (now - phaseAt > ANSWER_TIMEOUT) return fail(now, "답을 기다리다 시간이 지났어요.");
@@ -118,7 +166,14 @@ final class Delegation {
   }
 
   private Step fail(long now, String why) {
-    results.add(new Result(ChiefOfStaff.SOURCES[index], pkgs.get(index), why, false, now - appStartedAt));
+    results.add(
+        new Result(
+            ChiefOfStaff.SOURCES[index],
+            pkgs.get(index),
+            why,
+            false,
+            now - appStartedAt,
+            measure(now, false, "")));
     return advance(now);
   }
 
@@ -127,6 +182,7 @@ final class Delegation {
     phase = Phase.OPENING;
     phaseAt = appStartedAt = now;
     lastAnswer = "";
+    resetMeasure();
     return index < pkgs.size() ? new Step(Act.OPEN_NEXT, pkgs.get(index)) : new Step(Act.COMPARE, "");
   }
 }

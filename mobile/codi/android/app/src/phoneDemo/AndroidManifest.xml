@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 비서실장 시연 자체 녹화(원장이 시스템 동의창에서 직접 시작). 파일은 기기에만 저장. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <package android:name="com.lgeha.nuts" />
         <package android:name="com.kakao.talk" />
@@ -14,5 +18,7 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/codi_phone_service"/>
         </service>
+        <service android:name=".ScreenRecordService" android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>
