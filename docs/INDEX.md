@@ -93,6 +93,7 @@
 - **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
 - **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.
 - **코디 마케팅 키워드(원장 결정 12.9)**: [CODI_MARKETING_KEYWORD_r1](codi/CODI_MARKETING_KEYWORD_r1.md) — 공식 검색광고·데이터랩 API로 검색량·연관 키워드·경쟁·입찰가 표와 황금 키워드, 글 초안까지. 긁어 오기 금지, 게시·광고 집행은 사람.
+- **코디 지시문 점검(원장 승인 12.9)**: [CODI_PROMPT_AUDIT_r1](codi/CODI_PROMPT_AUDIT_r1.md) — 「짧게 묻고 바로 해결, 막혔을 때만 한 줄로 한계」 방향. 지울 것·줄일 것·둘 것(안전 원칙)·더할 것과 #1516 원인 후보, 제안 diff H0~H13(미적용).
 - **코디 비서실장(원장 결정 12.9)**: [CODI_CHIEF_OF_STAFF_r1](codi/CODI_CHIEF_OF_STAFF_r1.md) — 사용자는 코디 한 곳에 말하고, 코디가 휴대폰의 외부 AI 비서 앱에 일을 나눠 시켜 토큰을 아낀다. 통로 순서 MCP → 공유 → 화면 조작, 앱별 사용법 카드, 신뢰 등급, 학생·학부모·장부 정보 차단.
 - **코디 긴급 도움(원장 결정 12.8)**: [CODI_EMERGENCY_r1](codi/CODI_EMERGENCY_r1.md) — 「코디야 도와줘」로 가족 알림(미리 동의·10초 취소·자동 발송 예외)과 112·119 연결 준비(통화는 사람). 출시 전 위치정보 법률 확인.
 - **코디 돌봄 보조 로봇(원장 지시 12.9)**: [CODI_CARE_ROBOT_r1](codi/CODI_CARE_ROBOT_r1.md) — 일어서기 받쳐 주기·같이 걷기(실내 먼저)·옮기기는 로봇이 들지 않고 119·가족 연결. [멈춤] 세 곳, 손 놓으면 정지, 의료 판단 금지.
