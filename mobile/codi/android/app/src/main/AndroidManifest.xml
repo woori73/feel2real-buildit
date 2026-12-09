@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 코디 카드의 「알람 맞추기」: 시계 앱의 알람 화면을 공식 intent 로 연다(일반 권한, 설치 시 자동). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <queries>
         <package android:name="com.anthropic.claude" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
@@ -35,6 +38,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="codi" android:host="voice" />
             </intent-filter>
+
+            <!-- 기본 디지털 비서 후보: 설정 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화를 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- 런처 길게 누르기·빅스비 루틴의 앱 바로가기 「코디에게 묻기」. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
         </activity>
 

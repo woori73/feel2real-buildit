@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -22,27 +25,40 @@ final class CodiPhoneAction {
   static Map<String, Map<String, Object>> schema() {
     var fields = new LinkedHashMap<String, Map<String, Object>>();
     fields.put("app", Map.of("type", "string", "enum",
-        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANTS", "ROBOT")));
-    fields.put("action", Map.of("type", "string", "enum", java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME"),
-        "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME"));
-    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(원장 혼자 있는 방은 「나와의 채팅」) 또는 지도·유튜브 검색어. 원장이 말한 그대로, 80자 이내"));
-    fields.put("message", Map.of("type", "string", "description", "카톡으로 보낼 문장 전체 또는 외부 비서에게 맡길 지시. 1000자 이내"));
+        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANTS", "ROBOT",
+            "ALARM", "TIMER", "CALENDAR", "NAVIGATE", "PHONE", "SMS", "EMAIL")));
+    fields.put("action", Map.of("type", "string", "enum",
+        java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE"),
+        "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
+            + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
+    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(원장 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
+        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 원장이 말한 그대로, 80자 이내"));
+    fields.put("message", Map.of("type", "string", "description", "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시. 1000자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "원장이 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
         "description", "원장이 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
+    fields.put("when", Map.of("type", "string", "description", "ALARM은 HH:mm, CALENDAR는 yyyy-MM-ddTHH:mm(한국 시각, 오늘 날짜 기준으로 계산)"));
+    fields.put("minutes", Map.of("type", "integer", "description", "TIMER 길이 또는 CALENDAR 일정 길이(분). 1~1440"));
+    fields.put("subject", Map.of("type", "string", "description", "EMAIL 제목. 100자 이내"));
     return fields;
   }
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다(캐시되는 고정 문구). */
   static final String RULES = String.join(" ",
-      "원장 휴대폰의 앱으로 보내기·검색·위임은 phone_action 하나로 합니다. 사용자 차례 끝의 [기기 상태]가 꺼져 있으면 카드는 공유로 보내기만 됩니다.",
+      "원장 휴대폰의 앱으로 보내기·검색·위임·기본 기능은 phone_action 하나로 합니다. 사용자 차례 끝의 [기기 상태]가 꺼져 있으면 카톡·외부 비서 카드는 공유로 보내기만 됩니다.",
       "원장이 「공유로」라고 하면 mode=SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 mode=DIRECT로 부르세요.",
       "특정 낱말이 없어도 뜻으로 판단하세요. 예: 「휴강 안내 카톡으로 넣어 줘」「단톡방에 공지 올려」「중2반 방에 내일 휴강이라고 전해 줘」는 모두 KAKAOTALK SEND,",
-      "「근처 카페 찾아 줘」는 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
+      "「근처 카페 찾아서 알려 줘」처럼 코디가 지도 결과를 읽어 와야 하면 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
       "카톡은 단체 채팅방이나 원장 혼자 있는 「나와의 채팅」에만 보냅니다. 「내 카톡」「나한테」처럼 원장 본인에게 보내라는 뜻이면 target을 「나와의 채팅」으로 하세요. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
       "외부 비서에게는 공개 정보 검색만 맡기고 학생 이름·성적·출결·장부 같은 학원 자료를 넣지 마세요. 화면 녹화는 원장이 원할 때만 record=true.",
       "phone_action은 카드를 띄울 뿐입니다. 원장이 [휴대폰에서 직접 실행] 또는 [공유로 보내기]를 고르고 승인해야 보내지므로 「보냈습니다」라고 말하지 말고 「승인하시면 보냅니다」라고 하세요.",
-      "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.");
+      "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.",
+      "휴대폰 기본 기능은 공식 방법으로 기본 앱을 열 뿐 화면을 조작하지 않으며 시연 앱·스토어 앱 모두 됩니다:",
+      "「내일 7시 반 알람」은 ALARM SET when=07:30, 「5분 타이머」는 TIMER START minutes=5,",
+      "「금요일 3시 학부모 상담 일정 넣어 줘」는 CALENDAR ADD target=일정 제목 when=그 날짜T15:00,",
+      "「학원 위치 지도에서 열어 줘」는 NAVIGATE SEARCH, 「학원까지 길 안내해 줘」는 NAVIGATE ROUTE,",
+      "「예시 어머님께 전화 걸어 줘」는 PHONE DIAL, 「보강 안내 문자 써 줘」는 SMS COMPOSE, 「설명회 안내 메일 써 줘」는 EMAIL COMPOSE.",
+      "전화번호·메일 주소는 절대 넣지 마세요. 받는 사람은 원장이 휴대폰 연락처에서 직접 고르고, 통화·전송·저장 버튼도 원장이 누릅니다. target에는 받는 사람을 부르는 말만 적으세요.");
 
   enum App {
     KAKAOTALK("카카오톡"),
@@ -51,12 +67,26 @@ final class CodiPhoneAction {
     ASSISTANT_A("외부 AI 비서 A"),
     ASSISTANT_B("외부 AI 비서 B"),
     ASSISTANTS("외부 AI 비서 두 곳"),
-    ROBOT("LG ThinQ 로봇청소기");
+    ROBOT("LG ThinQ 로봇청소기"),
+    ALARM("알람", true),
+    TIMER("타이머", true),
+    CALENDAR("캘린더", true),
+    NAVIGATE("지도", true),
+    PHONE("전화", true),
+    SMS("문자", true),
+    EMAIL("메일", true);
 
     final String label;
+    /** 휴대폰 기본 앱을 Android 공식 intent 로 여는 기능(화면 조작·접근성 없음, 시연·스토어 앱 공통). */
+    final boolean intent;
 
     App(String label) {
+      this(label, false);
+    }
+
+    App(String label, boolean intent) {
       this.label = label;
+      this.intent = intent;
     }
   }
 
@@ -65,13 +95,22 @@ final class CodiPhoneAction {
    * direct: 이 요청을 보낸 앱에서 휴대폰 직접 조작이 가능한가(시연 앱 + phoneReady). share: 원장이 「공유로」를 골랐는가. 방식은 카드
    * 상태로만 알리고, 기기로 넘기는 값(device)은 두 방식이 같다.
    */
-  record Plan(App app, String action, String target, String message, boolean record, boolean direct, boolean share) {
+  record Plan(App app, String action, String target, String message, boolean record, boolean direct, boolean share,
+      String when, int minutes, String subject) {
     Plan(App app, String action, String target, String message) {
       this(app, action, target, message, false, true, false);
     }
 
-    /** 카드 상태: 먼저 권할 방식. 공유만 되는 앱(스토어)·「공유로」 요청은 공유, 그 밖에는 직접 실행을 먼저 권한다. */
+    Plan(App app, String action, String target, String message, boolean record, boolean direct, boolean share) {
+      this(app, action, target, message, record, direct, share, "", 0, "");
+    }
+
+    /**
+     * 카드 상태: 먼저 권할 방식. 공유만 되는 앱(스토어)·「공유로」 요청은 공유, 그 밖에는 직접 실행을 먼저 권한다. 기본 기능(intent)은 코디 앱에서
+     * 기본 앱을 여는 것뿐이라 phone_intent.
+     */
     String cardStatus() {
+      if (app.intent) return "phone_intent";
       return !direct ? "phone_share_only" : share ? "phone_share" : "phone_direct";
     }
 
@@ -82,6 +121,10 @@ final class CodiPhoneAction {
       values.put("target", target);
       values.put("message", message);
       values.put("record", Boolean.toString(record));
+      // 기본 기능의 선택 값. 공통 형식(app·action·target·message·record)은 그대로 두고 있을 때만 붙인다.
+      if (!when.isEmpty()) values.put("when", when);
+      if (minutes > 0) values.put("minutes", Integer.toString(minutes));
+      if (!subject.isEmpty()) values.put("subject", subject);
       return values;
     }
 
@@ -98,6 +141,18 @@ final class CodiPhoneAction {
         case ASSISTANT_A, ASSISTANT_B, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + message
             + "\n" + howToSend();
         case ROBOT -> "로봇청소기: " + robotLabel(action);
+        case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
+        case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
+        case CALENDAR -> "일정 「" + target + "」 " + when.replace('T', ' ') + " (" + minutes + "분)"
+            + (message.isEmpty() ? "" : "\n메모: " + message) + "\n" + OPEN_HINT + " 캘린더에서 원장님이 저장을 누르면 들어갑니다.";
+        case NAVIGATE -> ("ROUTE".equals(action) ? "길 안내: " : "지도에서 찾기: ") + target + "\n" + OPEN_HINT;
+        case PHONE -> "전화 걸기" + (target.isEmpty() ? "" : " · " + target)
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 통화 버튼은 원장님이 누릅니다.";
+        case SMS -> "문자" + (target.isEmpty() ? "" : " · " + target) + "\n보낼 문장:\n" + message
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송은 원장님이 누릅니다. 아직 보내지 않았습니다.";
+        case EMAIL -> "메일" + (target.isEmpty() ? "" : " · " + target) + (subject.isEmpty() ? "" : "\n제목: " + subject)
+            + "\n본문:\n" + message
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송은 원장님이 누릅니다. 아직 보내지 않았습니다.";
       };
     }
 
@@ -106,6 +161,8 @@ final class CodiPhoneAction {
           + "를 고르고 승인하시면 보냅니다. 아직 보내지 않았습니다.";
     }
   }
+
+  static final String OPEN_HINT = "[휴대폰에서 직접 실행]을 누르면 코디 앱이 기본 앱을 엽니다.";
 
   private static final Pattern PHONE = Pattern.compile("(?<!\\d)(01[016789]|0\\d{1,2})[-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)");
   private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
@@ -156,12 +213,94 @@ final class CodiPhoneAction {
         target = "";
         message = "";
       }
+      case ALARM, TIMER, CALENDAR, NAVIGATE, PHONE, SMS, EMAIL -> {
+        return intentPlan(app, action, target, message, args);
+      }
     }
     // 화면 녹화는 원장이 원할 때만(뜻으로 판단). 기기에서 시스템 동의창을 한 번 더 거친다.
     boolean record = Boolean.TRUE.equals(args.get("record")) || "true".equals(String.valueOf(args.get("record")));
     // 방식: 원장이 「공유로」라고 하면 SHARE(모델이 뜻으로 판단). 직접 조작이 꺼진 앱은 공유만.
     boolean share = "SHARE".equalsIgnoreCase(String.valueOf(args.get("mode")));
     return new Plan(app, action, target, message, record, phoneReady, share);
+  }
+
+  /** 기본 기능: 값만 확인한다. 번호·주소는 받지 않고(받는 사람은 기기 연락처 선택), 되돌릴 수 없는 버튼은 기본 앱에서 원장이 누른다. */
+  private static Plan intentPlan(App app, String action, String target, String message, Map<String, Object> args) {
+    String when = text(args, "when", 25).strip();
+    String subject = text(args, "subject", 100).strip();
+    int minutes = minutes(args.get("minutes"));
+    noContacts(target + " " + message + " " + subject);
+    switch (app) {
+      case ALARM -> {
+        require("SET".equals(action), "알람은 맞추기만 할 수 있어요.");
+        when = alarmTime(when);
+        require(target.length() <= 40, "알람 이름은 40자 이내로 알려 주세요.");
+        message = subject = "";
+        minutes = 0;
+      }
+      case TIMER -> {
+        require("START".equals(action), "타이머는 시작만 할 수 있어요.");
+        require(minutes >= 1 && minutes <= 1440, "타이머 시간을 분으로 알려 주세요(1~1440분).");
+        require(target.length() <= 40, "타이머 이름은 40자 이내로 알려 주세요.");
+        when = message = subject = "";
+      }
+      case CALENDAR -> {
+        require("ADD".equals(action), "일정은 추가만 할 수 있어요.");
+        require(!target.isEmpty(), "일정 제목을 알려 주세요.");
+        try {
+          when = LocalDateTime.parse(when).withSecond(0).withNano(0).toString();
+        } catch (DateTimeParseException e) {
+          throw new IllegalArgumentException("일정 날짜와 시각을 알려 주세요.");
+        }
+        if (minutes == 0) minutes = 60;
+        require(minutes >= 1 && minutes <= 1440, "일정 길이는 1~1440분이에요.");
+        require(message.length() <= 500, "일정 메모는 500자 이내로 알려 주세요.");
+        subject = "";
+      }
+      case NAVIGATE -> {
+        require("SEARCH".equals(action) || "ROUTE".equals(action), "지도는 찾기와 길 안내만 할 수 있어요.");
+        require(!target.isEmpty(), "찾을 곳을 알려 주세요.");
+        when = message = subject = "";
+        minutes = 0;
+      }
+      case PHONE -> {
+        require("DIAL".equals(action), "전화는 거는 화면을 여는 것만 할 수 있어요.");
+        when = message = subject = "";
+        minutes = 0;
+      }
+      case SMS -> {
+        require("COMPOSE".equals(action), "문자는 작성 화면을 여는 것만 할 수 있어요.");
+        require(!message.isEmpty(), "보낼 문장을 알려 주세요.");
+        when = subject = "";
+        minutes = 0;
+      }
+      default -> {
+        require("COMPOSE".equals(action), "메일은 작성 화면을 여는 것만 할 수 있어요.");
+        require(!message.isEmpty(), "메일 본문을 알려 주세요.");
+        when = "";
+        minutes = 0;
+      }
+    }
+    return new Plan(app, action, target, message, false, true, false, when, minutes, subject);
+  }
+
+  private static String alarmTime(String when) {
+    try {
+      String time = when.contains("T") ? when.substring(when.indexOf('T') + 1) : when;
+      if (time.matches("\\d:\\d{2}.*")) time = "0" + time;
+      return LocalTime.parse(time.length() > 5 ? time.substring(0, 5) : time).toString();
+    } catch (RuntimeException e) {
+      throw new IllegalArgumentException("알람 시각을 알려 주세요(예: 07:30).");
+    }
+  }
+
+  private static int minutes(Object value) {
+    if (value == null || value.toString().isBlank()) return 0;
+    try {
+      return (int) Math.round(Double.parseDouble(value.toString()));
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("시간(분)은 숫자로 알려 주세요.");
+    }
   }
 
   private static void noContacts(String text) {
@@ -191,6 +330,7 @@ final class CodiPhoneAction {
   static String readinessNote(boolean ready) {
     return ready
         ? "\n\n[기기 상태] 원장 휴대폰 조작 사용 가능(phone_action)."
-        : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. phone_action 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다.";
+        : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·외부 비서 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
+            + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
   }
 }

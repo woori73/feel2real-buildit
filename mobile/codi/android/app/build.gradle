@@ -19,6 +19,8 @@ def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.androi
 android {
     buildFeatures { buildConfig = true }
     if (phoneDemo) sourceSets.debug.manifest.srcFile 'src/phoneDemo/AndroidManifest.xml'
+    // 시연 debug 빌드는 패키지가 .demo 라 앱 바로가기(shortcuts.xml)의 targetPackage 를 덮어쓴다.
+    if (phoneDemo) sourceSets.debug.res.srcDirs += 'src/phoneDemo/res'
 
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion

@@ -76,8 +76,12 @@
   // 휴대폰 카드(PHONE_ACTION, 공유 방식과 공용 형식 phone={app,action,target,message,record})의 버튼.
   // 카드가 와도 아무것도 실행하지 않는다. [휴대폰에서 직접 실행]은 시연 앱 + 직접 조작 준비일 때만 보이고,
   // [공유로 보내기]는 항상 보인다. 먼저 권할 방식은 서버 상태(phone_direct / phone_share / phone_share_only)를 따른다.
-  function phoneButtons(card, ready) {
+  // 휴대폰 기본 기능(알람·타이머·일정·지도·전화·문자·메일): 코디 앱이 공식 방법으로 기본 앱을 연다. 시연·스토어 앱 공통.
+  const INTENT_APPS = new Set(['ALARM', 'TIMER', 'CALENDAR', 'NAVIGATE', 'PHONE', 'SMS', 'EMAIL']);
+  function phoneButtons(card, ready, intents) {
     if (card?.type !== 'PHONE_ACTION' || !card.phone?.app) return null;
+    // 기본 기능: 코디 앱(CodiIntents)이 있을 때만 [휴대폰에서 직접 실행]. 공유는 쓰지 않는다.
+    if (INTENT_APPS.has(card.phone.app)) return { direct: intents === true, share: false, primary: 'direct', intent: true };
     const direct = ready === true && card.status !== 'phone_share_only';
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
@@ -369,10 +373,12 @@
         summary.append(heading, document.createTextNode('\n' + body.join('\n')));
       } else summary.textContent = card.summary;
       box.append(summary);
-      const phone = phoneButtons(card, globalThis.codiPhoneReady);
+      const phone = phoneButtons(card, globalThis.codiPhoneReady, globalThis.codiIntentsReady);
       if (phone) {
         const hint = document.createElement('p');
-        hint.textContent = '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
+        hint.textContent = !phone.intent ? '아직 보내지 않음 · 방식을 고르고 승인해 주세요'
+          : phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
+            : '휴대폰 코디 앱에서 열 수 있어요';
         box.append(hint);
         const add = (label, primary, run) => {
           const b = document.createElement('button');
@@ -382,8 +388,9 @@
           box.append(b);
         };
         // 직접 실행: 기기로 구조화된 값만 넘긴다. 보내기·위임은 기기에서 다시 승인(대상+문장 전체+1회).
-        if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct',
-          () => globalThis.codiPhoneAction?.(card.phone, card.id));
+        if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct', () => phone.intent
+          ? globalThis.codiIntentAction?.(card.phone, card.id)
+          : globalThis.codiPhoneAction?.(card.phone, card.id));
         // 공유로 보내기: 공유 방식 구현이 있으면 그것을, 없으면 시스템 공유 창에 문장만 넘긴다.
         if (phone.share) add('공유로 보내기', phone.primary === 'share', () => globalThis.codiShareAction
           ? globalThis.codiShareAction(card.phone, card.id)

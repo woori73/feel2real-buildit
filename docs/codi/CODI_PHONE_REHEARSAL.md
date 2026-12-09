@@ -161,3 +161,28 @@ Fold6 화면 녹화와 로봇 출발 장면을 동시에 찍는다. 별도 카�
 ### 공식 API 조사
 
 LG의 ThinQ Connect는 본인 계정의 개인 액세스 토큰(PAT)으로 기기 목록·프로필·상태 조회와 제어를 제공한다. LG 공식 SDK의 로봇청소기에서는 `set_clean_operation_mode`가 `operation.cleanOperationMode` 명령을 보내며 `runState.currentState`로 상태를 읽는다. 국내 교실 모델에서 가능한 시작·정지·복귀 값은 그 기기의 쓰기 가능 프로필로 확인해야 한다. 자동 먼지통 타워 보유만으로 세 동작의 API 지원을 단정할 수 없다. 이번 조사는 문서와 SDK에 한정했다. [LG 개발자 문서](https://smartsolution.developer.lge.com/en/apiManage/thinq_connect) · [공식 SDK 로봇청소기 코드](https://github.com/thinq-connect/pythinqconnect/blob/bfeb37f75ae001c231dbcde771e4152b30f82346/thinqconnect/devices/robot_cleaner.py)
+
+
+## 휴대폰 기본 기능 — 공식 intent (화면 조작 없음, 시연·스토어 앱 공통)
+
+코디가 `phone_action`에 구조화된 값을 채우면, 카드의 [휴대폰에서 직접 실행]을 누를 때 코디 앱(`CodiIntents` 플러그인)이 Android 공식 intent 로 기본 앱을 연다. 접근성 설정이 필요 없다. 저장·통화·전송 같은 마지막 버튼은 열린 앱에서 원장이 누른다.
+
+| app / action | 여는 화면 | 값 |
+| --- | --- | --- |
+| ALARM / SET | 시계 앱 알람(`AlarmClock.ACTION_SET_ALARM`) | `when`=HH:mm, `target`=알람 이름 |
+| TIMER / START | 시계 앱 타이머(`ACTION_SET_TIMER`) | `minutes` |
+| CALENDAR / ADD | 캘린더 새 일정(`ACTION_INSERT` + `CalendarContract.Events`) | `target`=제목, `when`=yyyy-MM-ddTHH:mm(기기 시간대), `minutes`=길이(기본 60), `message`=메모 |
+| NAVIGATE / SEARCH·ROUTE | 지도(`geo:` / 길 안내는 `google.navigation:`, 받는 앱이 없으면 `geo:`) | `target`=장소·목적지 |
+| PHONE / DIAL | 전화 거는 화면(`ACTION_DIAL`, 통화 버튼은 원장) | `target`=받는 사람을 부르는 말 |
+| SMS / COMPOSE | 문자 작성(`ACTION_SENDTO smsto:`, 전송은 원장) | `message`=본문 |
+| EMAIL / COMPOSE | 메일 작성(`ACTION_SENDTO mailto:`, 전송은 원장) | `subject`, `message` |
+
+- 카드 형식은 공통 `phone={app,action,target,message,record}`에 선택 값 `when`·`minutes`·`subject`가 있을 때만 붙는다. 상태는 `phone_intent`.
+- **전화번호·메일 주소는 서버·Claude 로 보내지 않는다.** 서버와 기기 모두 값에 번호·주소가 있으면 거절한다. 전화·문자·메일의 받는 사람은 원장이 연락처 선택 화면(`ACTION_PICK`)에서 고르고, 고른 번호·주소는 기기 안에서 intent 를 만드는 데만 쓴다(웹 페이지로도 돌려주지 않음). 연락처 읽기 권한은 필요 없다.
+- 웹 브라우저에서는 버튼 대신 「휴대폰 코디 앱에서 열 수 있어요」만 보인다.
+
+
+## 코디를 부르는 공식 통로 (시연·스토어 공통)
+
+- **기본 디지털 비서 후보**: `MainActivity`가 `android.intent.action.ASSIST`를 받는다. 설정 > 애플리케이션 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화(`/codi?voice=1`)를 연다. Fold6 측면 버튼 길게 누르기가 이 비서를 부르는지는 One UI 설정(측면 버튼 > 길게 누르기)에 따라 다르므로 실기에서 확인한다. `VoiceInteractionService`는 쓰지 않았다(목록에 안 보이면 후속으로 추가).
+- **앱 바로가기 「코디에게 묻기」**(`res/xml/shortcuts.xml`, `codi://voice`): 런처 아이콘 길게 누르기, 홈 화면 바로가기, 빅스비 루틴의 앱 열기에서 쓴다. 시연 debug 빌드는 패키지가 `.demo`라 `src/phoneDemo/res/xml/shortcuts.xml`이 덮어쓴다.
