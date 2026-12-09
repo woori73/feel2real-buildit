@@ -120,15 +120,15 @@ function ledgerQuestions(data) {
   const selected = new Map();
   const rows = data.questions ?? [];
   parent.append(element("p", data.total == null ? text(data.month) + " · " + amount(data.count, "건")
-    : text(data.month) + " 거래 " + amount(data.total, "건") + " · 자동 정리 " + amount(data.autoReady, "건")
+    : text(data.monthLabel, text(data.month)) + " 거래 " + amount(data.total, "건") + " · 자동 정리 " + amount(data.autoReady, "건")
       + " · 확인 필요 " + amount(data.needsCheck, "건")));
   const review = element("button", "고른 거래 함께 검토");
   review.type = "button";
   review.disabled = true;
   function requestDraft(button, prompt) {
-    if (!initialized || !canMessage) { linkStatus.textContent = prompt; return; }
+    if (!initialized || !canMessage) { linkStatus.textContent = "선택한 거래와 답을 대화에 입력해 주세요."; return; }
     const id = ++requestId;
-    pendingAnswers.set(id, {button, prompt});
+    pendingAnswers.set(id, {button});
     button.disabled = true;
     post({id, method:"ui/message", params:{role:"user", content:[{type:"text", text:prompt}]}});
   }
@@ -177,7 +177,7 @@ function ledgerQuestions(data) {
     }
   }
   if (rows.length > 1) parent.append(review);
-  parent.append(element("p", "승인 전 저장 0건 · 승인 전에는 장부에 아무것도 저장되지 않습니다.", "notice"));
+  parent.append(element("p", "승인 전에는 장부에 아무것도 저장되지 않습니다.", "notice"));
   return parent;
 }
 
@@ -454,7 +454,7 @@ window.addEventListener("message", ({source, data: message}) => {
     pendingAnswers.delete(message.id);
     const failed = message.error || message.result?.isError;
     answer.button.disabled = false;
-    linkStatus.textContent = failed ? answer.prompt : "답을 대화에 보냈습니다. 초안을 확인해 주세요.";
+    linkStatus.textContent = failed ? "대화로 전달하지 못했어요. 고른 답을 다시 보낼 수 있어요." : "답을 대화에 보냈습니다. 초안을 확인해 주세요.";
     return;
   }
   if (pendingLinks.delete(message.id) && message.error) {

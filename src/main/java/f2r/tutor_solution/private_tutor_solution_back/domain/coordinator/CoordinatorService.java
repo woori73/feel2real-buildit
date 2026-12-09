@@ -604,13 +604,15 @@ public class CoordinatorService {
   @Transactional(readOnly = true)
   public Map<String,Object> ledgerQuestions(AuthenticatedPrincipal p, Long businessId, String month, String merchant) {
     Long bid = ledgerBusiness(p, businessId);
-    var target = month == null || month.isBlank() ? java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")))
+    var current = java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul")));
+    var target = month == null || month.isBlank() ? current
         : java.time.YearMonth.parse(month);
     LocalDate from = target.atDay(1);
     LocalDate to = target.atEndOfMonth();
     var review = new LinkedHashMap<>(autopilot.review(bid, from, to, merchant));
     review.put("businessId", bid);
     review.put("month", target.toString());
+    review.put("monthLabel", target.equals(current) ? "이번 달" : target.toString());
     return review;
   }
 

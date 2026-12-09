@@ -122,7 +122,7 @@ public final class CodiViewCards {
           }
         }
         case LEDGER_REVIEW -> {
-          rows.add(new Row(data.path("month").asText() + " 거래 " + number(data,"total") + "건", null,
+          rows.add(new Row(data.path("monthLabel").asText(data.path("month").asText()) + " 거래 " + number(data,"total") + "건", null,
               "자동 정리 " + number(data,"autoReady") + "건 · 확인 필요 " + number(data,"needsCheck") + "건", null));
           for (var item : data.path("questions")) {
             var label = item.path("suggested").path("label").asText("");

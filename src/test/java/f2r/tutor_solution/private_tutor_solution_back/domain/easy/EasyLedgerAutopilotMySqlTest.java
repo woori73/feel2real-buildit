@@ -470,6 +470,11 @@ class EasyLedgerAutopilotMySqlTest {
     var q = autopilot.questions(bid,NOVEMBER,NOVEMBER).getFirst();
     assertThat(q.suggested().choice()).isEqualTo(SUPPLIES);
     assertThat(q.reason()).contains("지난 1번","학원 물품");
+    var alternatives = JsonMapper.builder().build().valueToTree(autopilot.review(bid,NOVEMBER,NOVEMBER,null))
+        .at("/accountChoices/EXPENSE");
+    assertThat(alternatives.toString()).contains("EXPENSE_PRINT");
+    autopilot.applyAnswers(bid,List.of(new EasyLedgerAutopilot.Answer(q.txnId(),"EXPENSE_PRINT",false)));
+    assertThat(transactions.findById(q.txnId()).orElseThrow().getAccount().getCode()).isEqualTo("EXPENSE_PRINT");
   }
 
   @Test
