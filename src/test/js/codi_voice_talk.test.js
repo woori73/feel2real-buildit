@@ -170,3 +170,13 @@ test('given 전화를 시작할 수 없는 상태 when 전화 버튼 then 조용
   assert.match(talkBlockedReason({ signedIn: true, dictating: false, draft: '초안 남음' }), /입력창/);
   assert.equal(talkBlockedReason({ signedIn: true, dictating: false, draft: '  ' }), '');
 });
+
+test('given 원장의 말 when 답 읽기 방식을 선택하면 then 이번 답·계속·끄기를 구분한다', () => {
+  const { readCommand } = require('../../main/resources/static/js/codi_voice_talk.js');
+  for (const text of ['대답을 소리로 하세요.', '내일 일정은 소리로 답해', '읽어 줘', '말로 해 줘']) {
+    assert.equal(readCommand(text), 'once', text);
+  }
+  for (const text of ['계속 소리로', '앞으로 읽어 주세요']) assert.equal(readCommand(text), 'always', text);
+  for (const text of ['소리 꺼 줘', '글로만 답해 주세요', '그만 읽어 줘' , '이제 읽지 마']) assert.equal(readCommand(text), 'off', text);
+  for (const text of ['“읽어 줘”를 영어로 번역해', '정말로 해 줘', '오늘 수업 알려 줘']) assert.equal(readCommand(text), null, text);
+});
