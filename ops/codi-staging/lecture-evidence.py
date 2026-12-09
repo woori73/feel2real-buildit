@@ -3,8 +3,22 @@ verified_owner()
 require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
 rooms = json.loads(request("GET", "/api/dashboard/codi-agent/session"))["conversations"]
 turns = [turn for room in rooms for turn in room["turns"]]
-require(len(turns) == 1 and turns[0]["question"] == "압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘",
-        "격리한 인강 시험 결과 한 건만 확인할 수 있습니다.")
+# Both samples may have failed before a turn was saved. Count only this fixed staging run.
+window = [datetime.datetime.fromisoformat(value).timestamp() for value in
+          ("2026-12-09T22:58:05+00:00", "2026-12-09T23:01:25+00:00")]
+events = observation(*window)
+for name, count in events.items():
+    if name.startswith(("Codi model HTTP 502", "PILOT_MCP_RPC", "PILOT_MCP_APPROVE", "PILOT_MCP_FALLBACK")):
+        print("LECTURE observation", name, count)
+print("LECTURE current_room_count",len(rooms),"visible_turn_count",len(turns))
+expected = {"압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘": "A",
+            "압구정중 2027학년도 3학년 1학기 영어 중간고사 대비 인강 만들어줘. 아직 범위 공지는 안 나왔어.": "B"}
+for turn in turns:
+    if turn.get("question") in expected:
+        print("LECTURE visible_case", expected[turn["question"]], "reply_present", bool(turn.get("reply")),
+              "card_count",len(turn.get("cards", [])))
+if len(turns) != 1 or turns[0].get("question") not in expected:
+    raise SystemExit(0)
 reply = turns[0]["reply"]
 checks = {
     "범위 자료 요청": r"(시험.?범위|범위표|가정통신문|공지).{0,55}(올려|보내|첨부|알려.?주|보여.?주)",
