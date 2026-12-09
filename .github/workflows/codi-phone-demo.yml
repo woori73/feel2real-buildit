@@ -12,6 +12,7 @@ on:
       - 'mobile/codi/android/app/src/**/SendApproval*.java'
       - 'mobile/codi/android/app/src/**/KeyFingerprint*.java'
       - 'mobile/codi/android/app/build.gradle'
+      - 'mobile/codi/patches/**'
       - 'mobile/codi/android/app/src/phoneDemo/**'
       - 'mobile/codi/android/app/src/main/res/xml/codi_phone_service.xml'
       - '.github/workflows/codi-phone-demo.yml'

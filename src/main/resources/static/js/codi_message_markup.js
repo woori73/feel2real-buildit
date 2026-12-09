@@ -1,4 +1,4 @@
-// Only text, emphasis, lists, tables and https links. Model output never becomes HTML.
+// Only text, emphasis, lists, tables, quotes and https links. Model output never becomes HTML.
 (function (root) {
   'use strict';
   function inline(element, text) {
@@ -99,11 +99,38 @@
     return true;
   }
   function cells(line) { return line.trim().replace(/^\||\|$/g, '').split('|').map(v => v.trim()); }
-  function render(element, text) {
+  const QUOTE = /^\s*>/;
+  // Consecutive 「>」 lines are one quote box; an empty 「>」 line starts a new paragraph inside it.
+  // The box text (without 「>」 and **) goes to options.quoteActions so the page can add copy/share buttons.
+  function quote(element, lines, options) {
+    const box = document.createElement('blockquote');
+    box.className = 'codi-quote';
+    const plain = [];
+    let paragraph = null;
+    for (const raw of lines) {
+      const line = raw.replace(/^\s*> ?/, '');
+      plain.push(line.replaceAll('**', ''));
+      if (!line.trim()) { paragraph = null; continue; }
+      if (paragraph) paragraph.append(document.createElement('br'));
+      else { paragraph = document.createElement('p'); box.append(paragraph); }
+      inline(paragraph, line);
+    }
+    const text = plain.join('\n').trim();
+    if (!text) return;
+    element.append(box);
+    if (typeof options?.quoteActions === 'function') options.quoteActions(box, text);
+  }
+  function render(element, text, options) {
     const lines = text.split(/\r?\n/);
     for (let i=0; i<lines.length;) {
       const line = lines[i++];
       if (!line.trim()) continue;
+      if (QUOTE.test(line)) {
+        const block = [line];
+        while (i<lines.length && QUOTE.test(lines[i])) block.push(lines[i++]);
+        quote(element, block, options);
+        continue;
+      }
       if (line.includes('|') && i<lines.length && lines[i].includes('|') && cells(lines[i]).every(v => /^:?-{3,}:?$/.test(v))) {
         const table = document.createElement('table');
         const row = table.createTHead().insertRow();

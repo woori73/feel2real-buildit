@@ -33,6 +33,8 @@ on:
       - 'src/main/resources/static/js/codi_voice_input.js'
       - 'src/main/resources/static/js/codi_chat.js'
       - 'src/main/resources/static/js/codi_work_agent.js'
+      - 'src/main/resources/static/js/codi_message_markup.js'
+      - 'src/main/resources/static/css/codi_share.css'
       - 'mobile/codi/**'
       - 'e2e/unified-assistant/**'
       - '.github/workflows/mobile-assistant-regression.yml'

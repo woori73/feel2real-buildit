@@ -25,3 +25,16 @@
   font: inherit;
   cursor: pointer;
 }
+/* 답 속 인용(「>」 줄): 연한 배경 상자, 연속된 줄은 한 상자. */
+.codi-quote {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-left: 3px solid #9fbfae;
+  border-radius: 8px;
+  background: #f1f6f3;
+  color: inherit;
+}
+.codi-quote > p { margin: 0; }
+.codi-quote > p + p { margin-top: .75em; }
+.codi-quote-actions { display: flex; gap: 4px; justify-content: end; }
+.codi-quote-actions > .codi-share-button { margin-top: 4px; }
