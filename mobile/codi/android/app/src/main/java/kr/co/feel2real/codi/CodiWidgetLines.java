@@ -34,6 +34,14 @@ final class CodiWidgetLines {
         return out.isEmpty() ? List.of(EMPTY) : List.copyOf(out);
     }
 
+    /** 음성 대화를 바로 열 요청: 위젯·앱 바로가기(codi://voice) 또는 기본 디지털 비서 호출(ACTION_ASSIST). */
+    static boolean opensVoice(String action, String uri) {
+        return ASSIST.equals(action) || isVoiceLink(uri);
+    }
+
+    /** android.intent.action.ASSIST (Intent.ACTION_ASSIST). 순수 시험을 위해 문자열로 둔다. */
+    static final String ASSIST = "android.intent.action.ASSIST";
+
     static boolean isVoiceLink(String uri) {
         return uri != null && (uri.equals(VOICE_LINK) || uri.startsWith(VOICE_LINK + "?") || uri.startsWith(VOICE_LINK + "/"));
     }

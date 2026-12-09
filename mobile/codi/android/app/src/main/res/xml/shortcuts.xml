@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 바로가기 「코디에게 묻기」: 런처 아이콘 길게 누르기·홈 화면 바로가기·빅스비 루틴에서 코디 음성 대화를 바로 연다.
+     targetPackage 는 빌드마다 다르다(스토어 kr.co.feel2real.codi, 시연 debug 는 .demo). 시연 빌드는 src/phoneDemo/res 가 덮어쓴다. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ask_codi"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ask_codi"
+        android:shortcutLongLabel="@string/shortcut_ask_codi">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="codi://voice"
+            android:targetPackage="kr.co.feel2real.codi"
+            android:targetClass="kr.co.feel2real.codi.MainActivity" />
+    </shortcut>
+</shortcuts>

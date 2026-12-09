@@ -39,6 +39,15 @@
                 <data android:scheme="codi" android:host="voice" />
             </intent-filter>
 
+            <!-- 기본 디지털 비서 후보: 설정 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화를 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- 런처 길게 누르기·빅스비 루틴의 앱 바로가기 「코디에게 묻기」. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
         </activity>
 
         <receiver

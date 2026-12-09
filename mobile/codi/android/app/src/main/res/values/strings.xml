@@ -5,4 +5,5 @@
     <string name="package_name">kr.co.feel2real.codi</string>
     <string name="custom_url_scheme">kr.co.feel2real.codi</string>
     <string name="codi_phone_disclosure">시연을 시작하면 선택한 앱의 글과 버튼을 읽고 누릅니다. 전송은 직접 승인하고 언제든 멈출 수 있습니다. 사용을 끄려면 접근성 설정에서 코디를 끄세요.</string>
+    <string name="shortcut_ask_codi">코디에게 묻기</string>
 </resources>

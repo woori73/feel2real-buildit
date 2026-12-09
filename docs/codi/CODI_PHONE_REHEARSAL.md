@@ -180,3 +180,9 @@ LG의 ThinQ Connect는 본인 계정의 개인 액세스 토큰(PAT)으로 기�
 - 카드 형식은 공통 `phone={app,action,target,message,record}`에 선택 값 `when`·`minutes`·`subject`가 있을 때만 붙는다. 상태는 `phone_intent`.
 - **전화번호·메일 주소는 서버·Claude 로 보내지 않는다.** 서버와 기기 모두 값에 번호·주소가 있으면 거절한다. 전화·문자·메일의 받는 사람은 원장이 연락처 선택 화면(`ACTION_PICK`)에서 고르고, 고른 번호·주소는 기기 안에서 intent 를 만드는 데만 쓴다(웹 페이지로도 돌려주지 않음). 연락처 읽기 권한은 필요 없다.
 - 웹 브라우저에서는 버튼 대신 「휴대폰 코디 앱에서 열 수 있어요」만 보인다.
+
+
+## 코디를 부르는 공식 통로 (시연·스토어 공통)
+
+- **기본 디지털 비서 후보**: `MainActivity`가 `android.intent.action.ASSIST`를 받는다. 설정 > 애플리케이션 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화(`/codi?voice=1`)를 연다. Fold6 측면 버튼 길게 누르기가 이 비서를 부르는지는 One UI 설정(측면 버튼 > 길게 누르기)에 따라 다르므로 실기에서 확인한다. `VoiceInteractionService`는 쓰지 않았다(목록에 안 보이면 후속으로 추가).
+- **앱 바로가기 「코디에게 묻기」**(`res/xml/shortcuts.xml`, `codi://voice`): 런처 아이콘 길게 누르기, 홈 화면 바로가기, 빅스비 루틴의 앱 열기에서 쓴다. 시연 debug 빌드는 패키지가 `.demo`라 `src/phoneDemo/res/xml/shortcuts.xml`이 덮어쓴다.

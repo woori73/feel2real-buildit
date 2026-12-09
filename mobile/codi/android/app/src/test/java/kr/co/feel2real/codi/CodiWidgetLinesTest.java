@@ -83,4 +83,15 @@ public class CodiWidgetLinesTest {
         assertEquals(CodiWidgetLines.DEFAULT_ORIGIN, CodiWidgetLines.origin(null));
         assertEquals(CodiWidgetLines.DEFAULT_ORIGIN, CodiWidgetLines.origin(new String[] { "*.example.com" }));
     }
+
+    @Test
+    public void givenAssistGestureOrAskShortcut_whenLaunched_thenVoiceConversationOpens() {
+        // 기본 디지털 비서 호출(ACTION_ASSIST)
+        assertTrue(CodiWidgetLines.opensVoice("android.intent.action.ASSIST", null));
+        // 앱 바로가기·위젯(codi://voice)
+        assertTrue(CodiWidgetLines.opensVoice("android.intent.action.VIEW", "codi://voice"));
+        // 일반 실행·다른 링크는 그대로
+        assertFalse(CodiWidgetLines.opensVoice("android.intent.action.MAIN", null));
+        assertFalse(CodiWidgetLines.opensVoice("android.intent.action.VIEW", "https://example.com/codi"));
+    }
 }
