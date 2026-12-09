@@ -21,7 +21,7 @@ jobs:
       lecture: ${{ steps.install.outputs.lecture }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && '16cae078a7322296b61259b0cd415a99f8be91f7' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && 'cdeb2558aff49066fecf1335e3f68f306285bc18' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -202,8 +202,8 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","16cae078a7322296b61259b0cd415a99f8be91f7") else "0")+"\n"+script.read_text())
-          if os.environ["PILOT_SHA"] == "16cae078a7322296b61259b0cd415a99f8be91f7":
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","cdeb2558aff49066fecf1335e3f68f306285bc18") else "0")+"\n"+script.read_text())
+          if os.environ["PILOT_SHA"] == "cdeb2558aff49066fecf1335e3f68f306285bc18":
               fixed = "74048e4f38a97529934a62f984aa54388d77d48d8b33171b0714336764a89a41"
               sources = {"lecture.py": "lecture-driver/ops/codi-staging/agent-acceptance.py",
                          "agent-acceptance.py": "perf-driver/ops/codi-staging/agent-acceptance.py",
@@ -238,7 +238,7 @@ jobs:
               script.write_text(current + "\n" + probe)
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','16cae078a7322296b61259b0cd415a99f8be91f7'):
+          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','cdeb2558aff49066fecf1335e3f68f306285bc18'):
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
@@ -273,6 +273,8 @@ jobs:
             if [ "${{ inputs.mode }}" = lecture-candidate ]; then
               # Expose only fixed labels, counts, timing and rollback state in the run receipt.
               metrics=$(printf '%s\n' "$out" | grep -oE '^OBS LECTURE links=[0-9]+ school_links=[0-9]+ cited_links=[0-9]+$|^OBS LECTURE review_card=(True|False)|^OBS LECTURE elapsed=[0-9.]+s|^baseline_restored=healthy$|^OBS LECTURE wiki=unset$' | paste -sd ';' - || true)
+              response_time=$(printf '%s\n' "$out" | awk '$1=="OBS" && $2=="ANSWER" && $3 ~ /^[0-9]+[.][0-9]+$/ {print $3; exit}')
+              if [ -n "$response_time" ]; then metrics="reply=${response_time}s;$metrics"; fi
               echo "lecture=${metrics:-no_measurement}" >> "$GITHUB_OUTPUT"
             fi
             observed=$(printf '%s\n' "$out" | grep -E '^(phone_history=V[0-9]+ pending=([0-9,]+|none)|phone_preflight=[A-Za-z0-9_]+|phone_disk_mb=[0-9]+ required_mb=[0-9]+|phone_backups=[0-9]+ unique_inodes=[0-9]+)$' | paste -sd ';' - || true)
