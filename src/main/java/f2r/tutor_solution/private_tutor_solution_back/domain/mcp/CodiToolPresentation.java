@@ -61,7 +61,7 @@ public final class CodiToolPresentation {
     while (links.find()) {
       out.append(maskFields(line.substring(end, links.start()), names, keys));
       String url = links.group();
-      if (citationUrl(url) && (citations.contains(url)
+      if (citationUrl(url) && (citations.contains(url) || url.equals(line.strip())
           || SCHOOL.matcher(java.net.URI.create(url).getHost().toLowerCase(java.util.Locale.ROOT)).matches())) {
         out.append(links.group());
         publicLink = true;
@@ -152,14 +152,27 @@ public final class CodiToolPresentation {
         else if (fence) {
           if (stripped.equals("```")) finish(output);
         } else {
-          for (char ch : line.toCharArray()) {
+          int firstClose = -1;
+          for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
             if (escaped) escaped = false;
             else if (quoted && ch == '\\') escaped = true;
             else if (ch == '"') quoted = !quoted;
             else if (!quoted && (ch == '{' || ch == '[')) depth++;
-            else if (!quoted && depth > 0 && (ch == '}' || ch == ']')) depth--;
+            else if (!quoted && depth > 0 && (ch == '}' || ch == ']')) {
+              depth--;
+              if (depth == 0 && firstClose < 0) firstClose = i + 1;
+            }
           }
-          if (depth == 0) finish(output);
+          if (depth == 0) {
+            String tail = hidden && firstClose >= 0 ? line.substring(firstClose) : "";
+            finish(output);
+            // A citation after a closed JSON echo belongs to the surrounding answer.
+            if (HTTP_URL.matcher(tail).find() && !tail.contains("{")
+                && (!OBJECT.matcher(tail).find() || MARKDOWN_LINK.matcher(tail).find())) {
+              output.accept(linkSentence(tail, tools, keys, citations));
+            }
+          }
         }
       }
     }

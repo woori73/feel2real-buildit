@@ -33,6 +33,8 @@ class CodiToolPresentationTest {
         .isEqualTo(link + " [가림] 시험 범위를 확인하세요. [가림]");
     assertThat(CodiToolPresentation.text(link + " {\"exam\":\"비공개\"}", TOOLS, KEYS))
         .isEqualTo(link);
+    assertThat(CodiToolPresentation.text("{\"exam\":\"비공개\"} " + link, TOOLS, KEYS))
+        .isEqualTo(" " + link);
   }
 
   @Test
