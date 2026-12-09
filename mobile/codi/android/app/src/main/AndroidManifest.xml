@@ -6,6 +6,9 @@
 
     <queries>
         <package android:name="com.anthropic.claude" />
+        <!-- 코디 카드의 길 안내: 설치된 지도 앱 순서(네이버 지도 → 카카오맵 → geo:)로 연다. -->
+        <package android:name="com.nhn.android.nmap" />
+        <package android:name="net.daum.android.map" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
     </queries>
 

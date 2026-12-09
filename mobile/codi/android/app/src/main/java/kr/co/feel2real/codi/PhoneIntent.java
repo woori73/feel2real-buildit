@@ -129,9 +129,45 @@ final class PhoneIntent {
     return "geo:0,0?q=" + encode(title);
   }
 
-  /** 길 안내(navigation). */
-  String routeUri() {
-    return "google.navigation:q=" + encode(title);
+  static final String NAVER_MAP = "com.nhn.android.nmap";
+  static final String KAKAO_MAP = "net.daum.android.map";
+
+  /** 길 안내로 열 주소 하나. pkg 가 null 이면 받는 앱을 정하지 않는다(geo:). */
+  static final class Route {
+    final String pkg, uri;
+
+    Route(String pkg, String uri) {
+      this.pkg = pkg;
+      this.uri = uri;
+    }
+  }
+
+  /**
+   * 길 안내 후보. 한국은 구글 길 안내가 제한적이라 설치된 앱 순서로 연다: 네이버 지도 → 카카오맵 → geo: 검색.
+   *
+   * <p>destination: 기기 Geocoder 로 찾은 목적지 좌표 {위도, 경도}, 못 찾으면 null. 두 앱의 길 안내 주소는 좌표가 있어야 해서, 좌표가 없으면
+   * 각 앱의 검색 화면(목적지를 보여 주고 원장이 길찾기를 누름)으로 연다. 출발지는 정하지 않는다(앱이 현재 위치를 씀). appName: 네이버 지도가 요구하는
+   * 호출 앱 패키지.
+   */
+  java.util.List<Route> routes(double[] destination, String appName, java.util.function.Predicate<String> installed) {
+    var out = new java.util.ArrayList<Route>();
+    String q = encode(title);
+    if (installed.test(NAVER_MAP)) {
+      String app = "&appname=" + encode(appName == null ? "" : appName);
+      out.add(new Route(NAVER_MAP, destination == null
+          ? "nmap://search?query=" + q + app
+          : "nmap://route/car?dlat=" + coordinate(destination[0]) + "&dlng=" + coordinate(destination[1]) + "&dname=" + q + app));
+    }
+    if (installed.test(KAKAO_MAP))
+      out.add(new Route(KAKAO_MAP, destination == null
+          ? "kakaomap://search?q=" + q
+          : "kakaomap://route?ep=" + coordinate(destination[0]) + "," + coordinate(destination[1]) + "&by=CAR"));
+    out.add(new Route(null, mapUri()));
+    return out;
+  }
+
+  private static String coordinate(double value) {
+    return String.format(Locale.ROOT, "%.7f", value);
   }
 
   /** 연락처에서 고른 값으로 만드는 주소. 고른 번호·주소는 기기 안에서만 쓰인다. 값이 없으면 null. */

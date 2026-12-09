@@ -61,6 +61,10 @@ public class CodiIntentsPlugin extends Plugin {
                 call.reject("휴대폰에서 열 내용을 확인하지 못했어요. 다시 말씀해 주세요.");
                 return;
               }
+              if (plan.kind == PhoneIntent.Kind.MAP_ROUTE) {
+                route(call, plan);
+                return;
+              }
               if (plan.pick() == PhoneIntent.Pick.NONE) {
                 launch(call, plan, null);
                 return;
@@ -137,9 +141,6 @@ public class CodiIntentsPlugin extends Plugin {
                 .putExtra(CalendarContract.Events.TITLE, plan.title);
         if (!plan.text.isEmpty()) intent.putExtra(CalendarContract.Events.DESCRIPTION, plan.text);
         break;
-      case MAP_ROUTE:
-        intent = new Intent(Intent.ACTION_VIEW, Uri.parse(plan.routeUri()));
-        break;
       case MAP_SEARCH:
         intent = new Intent(Intent.ACTION_VIEW, Uri.parse(plan.mapUri()));
         break;
@@ -158,19 +159,62 @@ public class CodiIntentsPlugin extends Plugin {
     try {
       getActivity().startActivity(intent);
     } catch (ActivityNotFoundException missing) {
-      if (plan.kind == PhoneIntent.Kind.MAP_ROUTE) {
-        // 길 안내 주소를 받는 앱이 없으면 일반 지도 주소로 다시 연다.
-        try {
-          getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(plan.mapUri())));
-          call.resolve(new JSObject().put("opened", true));
-          return;
-        } catch (ActivityNotFoundException alsoMissing) {
-          // 아래에서 알린다.
-        }
-      }
       call.reject("이 휴대폰에서 열 기본 앱을 찾지 못했어요.");
       return;
     }
     call.resolve(new JSObject().put("opened", true));
+  }
+
+  /**
+   * 길 안내: 설치된 앱 순서(네이버 지도 → 카카오맵 → geo: 검색)로 연다. 목적지 좌표는 기기 Geocoder 로 찾고(목적지 이름만 쓰임), 못 찾으면 각
+   * 앱의 검색 화면으로 연다. Geocoder 는 막힐 수 있어 UI 스레드 밖에서 부른다.
+   */
+  private void route(PluginCall call, PhoneIntent plan) {
+    new Thread(
+            () -> {
+              double[] destination = geocode(plan.title);
+              getActivity()
+                  .runOnUiThread(
+                      () -> {
+                        for (PhoneIntent.Route candidate :
+                            plan.routes(destination, getContext().getPackageName(), this::installed)) {
+                          Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(candidate.uri));
+                          if (candidate.pkg != null) intent.setPackage(candidate.pkg);
+                          try {
+                            getActivity().startActivity(intent);
+                            call.resolve(new JSObject().put("opened", true));
+                            return;
+                          } catch (ActivityNotFoundException missing) {
+                            // 다음 후보.
+                          }
+                        }
+                        call.reject("이 휴대폰에서 길 안내를 열 지도 앱을 찾지 못했어요.");
+                      });
+            },
+            "codi-route")
+        .start();
+  }
+
+  /** 네이버 지도·카카오맵 설치 여부(매니페스트 queries 에 두 패키지). */
+  private boolean installed(String pkg) {
+    try {
+      getContext().getPackageManager().getPackageInfo(pkg, 0);
+      return true;
+    } catch (android.content.pm.PackageManager.NameNotFoundException absent) {
+      return false;
+    }
+  }
+
+  /** 목적지 이름 → {위도, 경도}. 못 찾거나 Geocoder 가 없으면 null. */
+  @SuppressWarnings("deprecation")
+  private double[] geocode(String place) {
+    if (!android.location.Geocoder.isPresent()) return null;
+    try {
+      var found = new android.location.Geocoder(getContext(), java.util.Locale.KOREA).getFromLocationName(place, 1);
+      if (found == null || found.isEmpty()) return null;
+      return new double[] {found.get(0).getLatitude(), found.get(0).getLongitude()};
+    } catch (java.io.IOException | RuntimeException unavailable) {
+      return null;
+    }
   }
 }

@@ -172,7 +172,7 @@ LG의 ThinQ Connect는 본인 계정의 개인 액세스 토큰(PAT)으로 기�
 | ALARM / SET | 시계 앱 알람(`AlarmClock.ACTION_SET_ALARM`) | `when`=HH:mm, `target`=알람 이름 |
 | TIMER / START | 시계 앱 타이머(`ACTION_SET_TIMER`) | `minutes` |
 | CALENDAR / ADD | 캘린더 새 일정(`ACTION_INSERT` + `CalendarContract.Events`) | `target`=제목, `when`=yyyy-MM-ddTHH:mm(기기 시간대), `minutes`=길이(기본 60), `message`=메모 |
-| NAVIGATE / SEARCH·ROUTE | 지도(`geo:` / 길 안내는 `google.navigation:`, 받는 앱이 없으면 `geo:`) | `target`=장소·목적지 |
+| NAVIGATE / SEARCH·ROUTE | 지도(`geo:`). 길 안내는 설치된 앱 순서로 네이버 지도(`nmap://route/car`) → 카카오맵(`kakaomap://route`) → `geo:` 검색. 목적지 좌표는 기기 Geocoder 로 찾고, 못 찾으면 각 앱의 검색 화면 | `target`=장소·목적지 |
 | PHONE / DIAL | 전화 거는 화면(`ACTION_DIAL`, 통화 버튼은 원장) | `target`=받는 사람을 부르는 말 |
 | SMS / COMPOSE | 문자 작성(`ACTION_SENDTO smsto:`, 전송은 원장) | `message`=본문 |
 | EMAIL / COMPOSE | 메일 작성(`ACTION_SENDTO mailto:`, 전송은 원장) | `subject`, `message` |
