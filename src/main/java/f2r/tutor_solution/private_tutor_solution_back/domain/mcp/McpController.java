@@ -103,7 +103,15 @@ public class McpController {
           result = Map.of();
           break;
         case "tools/list":
-          result = Map.of("tools", codi.tools(turn, identity));
+          var listed = codi.tools(turn, identity);
+          result = Map.of("tools", listed);
+          if ("codi-env-pilot".equals(identity.principal().loginId()) && "TUTOR".equals(identity.principal().role())) {
+            String client = turn != null ? "codi" : oauth.clientName(identity.grantId()).toLowerCase(Locale.ROOT).contains("claude") ? "claude" : "other";
+            org.slf4j.LoggerFactory.getLogger(McpController.class).info(
+                "PILOT_OWNER_CATALOG client={} lecture={} context={}", client,
+                listed.stream().anyMatch(t -> "f2r_lecture_request".equals(t.get("name"))),
+                listed.stream().anyMatch(t -> "get_final_context".equals(t.get("name"))));
+          }
           break;
         case "resources/list":
           // The UI resource is discovered through the ledger tool's metadata.
