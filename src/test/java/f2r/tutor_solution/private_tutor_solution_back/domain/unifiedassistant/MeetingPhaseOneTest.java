@@ -53,7 +53,8 @@ class MeetingPhaseOneTest {
         145,
         Map.of("section0-t0-r0-c1", 4),
         List.of("section0-p0"),
-        List.of("공고 안내"));
+        List.of("공고 안내"),
+        Set.of());
   }
 
   @Test
@@ -94,7 +95,17 @@ class MeetingPhaseOneTest {
     var old = profile(List.of("pdf"), 3);
     var fresh =
         new AnnouncementProfile(
-            List.of("docx"), 2, 0, null, null, null, null, Map.of(), List.of(), List.of("새 공고"));
+            List.of("docx"),
+            2,
+            0,
+            null,
+            null,
+            null,
+            null,
+            Map.of(),
+            List.of(),
+            List.of("새 공고"),
+            Set.of("bodyFont"));
     var merged = fresh.defaultsFrom(old, false);
     assertThat(merged.output()).isEqualTo("docx");
     assertThat(merged.bodyPages()).isEqualTo(2);
@@ -102,6 +113,21 @@ class MeetingPhaseOneTest {
     assertThat(fresh.defaultsFrom(old, true).bodyFont()).isNull();
     assertThat(merged.omitBlocks()).isEmpty();
     assertThat(merged.characterLimits()).isEmpty();
+    var unlimited =
+        new AnnouncementProfile(
+            List.of(),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            Map.of(),
+            List.of(),
+            List.of("본문 분량 자유"),
+            Set.of());
+    assertThat(unlimited.defaultsFrom(old, true).bodyPages()).isNull();
+    assertThat(unlimited.defaultsFrom(old, true).formats()).isEmpty();
   }
 
   @Test
@@ -130,7 +156,8 @@ class MeetingPhaseOneTest {
             null,
             Map.of(),
             List.of("other-t1"),
-            List.of());
+            List.of(),
+            Set.of());
     assertThatThrownBy(() -> bad.validate(new PlanHwpx(form("기록")))).hasMessageContaining("400");
   }
 
@@ -194,6 +221,54 @@ class MeetingPhaseOneTest {
     order.verify(cloud).removeOriginal(j);
     order.verify(db).advance(j, "SUMMARIZING", 0, null);
     verifyNoInteractions(notes);
+  }
+
+  @Test
+  void givenTwoMentorProposals_whenOwnerSelectsOne_thenPersistOnlyThatChangeAndReuseItsVersion()
+      throws Exception {
+    var db = mock(EntityManager.class);
+    var records = new MeetingRecords(db, null, null, json);
+    var owner = new MeetingRecords.Owner(1, 2, 3);
+    var form = new PlanForm();
+    form.id = "form";
+    form.ownerId = 1;
+    form.academyId = 2;
+    form.businessId = 3;
+    form.confirmed = true;
+    form.template = form("관찰", "개선");
+    form.profileJson = json.writeValueAsString(profile(List.of("hwpx"), 3));
+    when(db.find(PlanForm.class, form.id)).thenReturn(form);
+    var job = new RecordJob();
+    job.id = "meeting";
+    job.ownerId = 1;
+    job.academyId = 2;
+    job.businessId = 3;
+    job.formId = form.id;
+    job.phase = "DONE";
+    job.consentAt = Instant.now();
+    job.reportJson =
+        json.writeValueAsString(
+            new MeetingNotes.Report(
+                List.of(),
+                List.of(new MeetingNotes.Advice("변화를 측정", 65, "측정", "", "")),
+                List.of(
+                    new MeetingNotes.Proposal(0, "section0-t0-r0-c1", "고른 내용"),
+                    new MeetingNotes.Proposal(0, "section0-t0-r1-c1", "제외할 내용"))));
+    when(db.find(RecordJob.class, job.id)).thenReturn(job);
+    @SuppressWarnings("unchecked")
+    var query =
+        (jakarta.persistence.TypedQuery<String>)
+            mock(jakarta.persistence.TypedQuery.class, RETURNS_SELF);
+    when(db.createQuery(anyString(), eq(String.class))).thenReturn(query);
+    var persisted = org.mockito.ArgumentCaptor.forClass(PlanVersion.class);
+    when(query.getSingleResult()).thenReturn("{\"section0-t0-r0-c1\":\"고른 내용\"}");
+    var saved = records.apply(owner, job.id, List.of(0));
+    var again = records.apply(owner, job.id, List.of(0));
+    verify(db, times(1)).persist(persisted.capture());
+    assertThat(saved.version()).isEqualTo(1);
+    assertThat(again.version()).isEqualTo(1);
+    assertThat(persisted.getValue().changesJson).contains("고른 내용").doesNotContain("제외할 내용");
+    assertThat(persisted.getValue().evidenceJson).contains("65", "측정");
   }
 
   @Test

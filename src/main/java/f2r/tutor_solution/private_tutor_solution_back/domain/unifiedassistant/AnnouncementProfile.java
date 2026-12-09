@@ -14,7 +14,8 @@ record AnnouncementProfile(
     Integer leadingPercent,
     Map<String, Integer> characterLimits,
     List<String> omitBlocks,
-    List<String> evidence) {
+    List<String> evidence,
+    Set<String> unstatedRules) {
 
   static final String QUESTION = "어떤 형식으로 제출하시나요?";
   static final String RULES =
@@ -27,7 +28,7 @@ excludedPages는 제출본에서 본문 쪽수에 산입하지 않는 표지·�
 characterLimits는 문항마다 글을 입력하는 칸 ID를 키로 한다. evidence에는 각 판단 근거를 원문에 실제로 있는 연속 구절 그대로 짧게 인용한다. 설명이나 분류명을 덧붙이지 않는다.
 본문·표의 글꼴 크기 단위는 pt, 줄간격 단위는 %다. 사람 이름·연락처를 응답에 넣지 않는다.
 JSON 객체 하나만 출력한다. 키: formats,bodyPages,excludedPages,bodyFont,bodyPt,tablePt,leadingPercent,
-characterLimits,omitBlocks,evidence. 입력 자료가 불충분하면 근거를 만들지 않는다.
+characterLimits,omitBlocks,evidence,unstatedRules. unstatedRules에는 공고에서 전혀 언급하지 않은 본문 한도·표지 쪽수·서식 키만 넣는다. 제한 없음·자유·상충·확인 필요로 명시한 키는 넣지 않는다. 입력 자료가 불충분하면 근거를 만들지 않는다.
 """;
 
   AnnouncementProfile {
@@ -37,6 +38,9 @@ characterLimits,omitBlocks,evidence. 입력 자료가 불충분하면 근거를 
             : formats.stream().map(v -> v.strip().toLowerCase(Locale.ROOT)).distinct().toList();
     characterLimits = characterLimits == null ? Map.of() : Map.copyOf(characterLimits);
     omitBlocks = omitBlocks == null ? List.of() : List.copyOf(omitBlocks);
+    unstatedRules = unstatedRules == null ? Set.of() : Set.copyOf(unstatedRules);
+    if (!Set.of("bodyPages", "excludedPages", "bodyFont", "bodyPt", "tablePt", "leadingPercent")
+        .containsAll(unstatedRules)) throw PlanHwpx.invalid();
     evidence = evidence == null ? List.of() : List.copyOf(evidence);
     if (formats.size() > 20
         || formats.stream().anyMatch(f -> !f.matches("[a-z0-9]{1,12}"))
@@ -70,15 +74,26 @@ characterLimits,omitBlocks,evidence. 입력 자료가 불충분하면 근거를 
     if (old == null) return this;
     return new AnnouncementProfile(
         formats,
-        bodyPages == null ? old.bodyPages : bodyPages,
-        excludedPages == null ? old.excludedPages : excludedPages,
-        bodyFont == null && !templateDefinesStyles ? old.bodyFont : bodyFont,
-        bodyPt == null && !templateDefinesStyles ? old.bodyPt : bodyPt,
-        tablePt == null && !templateDefinesStyles ? old.tablePt : tablePt,
-        leadingPercent == null && !templateDefinesStyles ? old.leadingPercent : leadingPercent,
+        bodyPages == null && unstatedRules.contains("bodyPages") ? old.bodyPages : bodyPages,
+        excludedPages == null && unstatedRules.contains("excludedPages")
+            ? old.excludedPages
+            : excludedPages,
+        bodyFont == null && unstatedRules.contains("bodyFont") && !templateDefinesStyles
+            ? old.bodyFont
+            : bodyFont,
+        bodyPt == null && unstatedRules.contains("bodyPt") && !templateDefinesStyles
+            ? old.bodyPt
+            : bodyPt,
+        tablePt == null && unstatedRules.contains("tablePt") && !templateDefinesStyles
+            ? old.tablePt
+            : tablePt,
+        leadingPercent == null && unstatedRules.contains("leadingPercent") && !templateDefinesStyles
+            ? old.leadingPercent
+            : leadingPercent,
         characterLimits,
         omitBlocks,
-        evidence);
+        evidence,
+        unstatedRules);
   }
 
   String output() {
@@ -91,7 +106,8 @@ characterLimits,omitBlocks,evidence. 입력 자료가 불충분하면 근거를 
   List<String> warnings(int pages, boolean estimated, Map<String, String> changes) {
     var warnings = new ArrayList<String>();
     if (bodyPages != null) {
-      if (excludedPages == null) warnings.add("전체 " + pages + "쪽입니다. 본문에서 제외할 쪽수를 확인해 주세요.");
+      if (excludedPages == null || excludedPages > pages)
+        warnings.add("전체 " + pages + "쪽입니다. 본문에서 제외할 쪽수를 확인해 주세요.");
       else {
         int body = Math.max(0, pages - excludedPages);
         if (body > bodyPages)

@@ -66,7 +66,10 @@
     const controls={};
     const labels={formats:'제출 형식 (쉼표로 구분)',bodyPages:'본문 쪽수 한도',excludedPages:'본문에서 제외할 제출본 쪽수',
       bodyFont:'본문 글꼴',bodyPt:'본문 글자 크기 (pt)',tablePt:'표 글자 크기 (pt)',leadingPercent:'줄간격 (%)'};
-    for(const [key,label] of Object.entries(labels)) controls[key]=field(box,label,rules[key],locked);
+    for(const [key,label] of Object.entries(labels)) {
+      const inherited=rules.unstatedRules?.includes(key) && rules[key]!=null;
+      controls[key]=field(box,label+(inherited && !locked?' · 이전 기수 기본값':''),rules[key],locked);
+    }
     const byId=new Map(f.cells.map(c=>[c.id,c.guide||c.title||c.id]));
     for(const block of f.structure) if(block.text) byId.set(block.id,block.text.slice(0,160));
     const display=id=>byId.get(id)||f.structure.filter(b=>b.id.startsWith(id+'-') && b.text)
