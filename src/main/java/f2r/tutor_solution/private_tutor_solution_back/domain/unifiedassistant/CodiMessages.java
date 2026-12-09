@@ -265,7 +265,7 @@ class CodiMessages implements AutoCloseable {
       do {
         if (continued && turn != null)
           params = params.toBuilder().systemOfBetaTextBlockParams(systemBlocks(turn)).build();
-        var accumulator = BetaMessageAccumulator.create();
+        var accumulator = new ToolInputStream();
         try (var stream = messages.createStreaming(params)) {
           var pendingLine = new StringBuilder();
           var visiblePreview = new CodiToolPresentation.Preview();
@@ -410,6 +410,38 @@ class CodiMessages implements AutoCloseable {
           continued, usedTools.size(), searches, fetches);
       throw new ModelFailure("incomplete_response", turn != null);
     }
+  }
+
+  /** SDK 2.45 requires a JSON delta even for a tool block delivered whole in its start event.
+   * Retain the start input only until the first real delta. See anthropic-sdk-java#492.
+   */
+  private static final class ToolInputStream {
+    private final BetaMessageAccumulator sdk = BetaMessageAccumulator.create();
+    private final Map<Long, com.anthropic.core.JsonValue> wholeInputs = new HashMap<>();
+
+    void accumulate(BetaRawMessageStreamEvent event) {
+      event.contentBlockStart().ifPresent(start -> {
+        var block = start.contentBlock();
+        block.mcpToolUse().map(tool -> tool._input())
+            .or(() -> block.serverToolUse().map(tool -> tool._input()))
+            .or(() -> block.toolUse().map(tool -> tool._input()))
+            .filter(input -> input.asObject().isPresent())
+            .ifPresent(input -> wholeInputs.put(start.index(), input));
+      });
+      event.contentBlockDelta().filter(d -> d.delta().inputJson().isPresent())
+          .ifPresent(d -> wholeInputs.remove(d.index()));
+      event.contentBlockStop().ifPresent(stop -> {
+        var input = wholeInputs.remove(stop.index());
+        if (input == null) return;
+        String json = input.convert(com.fasterxml.jackson.databind.JsonNode.class).toString();
+        var delta = BetaRawContentBlockDeltaEvent.builder().index(stop.index())
+            .delta(BetaInputJsonDelta.builder().partialJson(json).build()).build();
+        sdk.accumulate(BetaRawMessageStreamEvent.ofContentBlockDelta(delta));
+      });
+      sdk.accumulate(event);
+    }
+
+    BetaMessage message() { return sdk.message(); }
   }
 
   private static boolean safeSource(String value) {

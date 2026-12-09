@@ -196,6 +196,10 @@ class CodiAgentTransportTest {
   }
 
   static void streamFixture(com.sun.net.httpserver.HttpExchange exchange, byte[] message) throws java.io.IOException {
+    streamFixture(exchange, message, false);
+  }
+
+  static void streamFixture(com.sun.net.httpserver.HttpExchange exchange, byte[] message, boolean wholeToolInput) throws java.io.IOException {
     var mapper = new ObjectMapper();
     var start = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(message);
     var blocks = start.remove("content");
@@ -205,7 +209,7 @@ class CodiAgentTransportTest {
     frames.add(Map.of("type", "message_start", "message", start));
     for (int i = 0; i < blocks.size(); i++) {
       var block = (com.fasterxml.jackson.databind.node.ObjectNode) blocks.get(i);
-      var input = block.remove("input");
+      var input = wholeToolInput ? null : block.remove("input");
       if (input != null) block.putObject("input");
       var text = "text".equals(block.path("type").asText()) ? block.remove("text") : null;
       if (text != null) block.put("text","");

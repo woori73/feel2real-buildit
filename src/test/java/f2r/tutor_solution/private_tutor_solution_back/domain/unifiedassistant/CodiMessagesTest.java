@@ -248,6 +248,21 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenWholeMcpAndWebToolInputs_whenNoJsonDeltaArrives_thenDeliverFinalAnswer() throws Exception {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var blocks = List.of(
+        Map.of("type","mcp_tool_use","server_name","f2r","name","get_final_context","id","m1","input",Map.of("school","가명중")),
+        Map.of("type","server_tool_use","name","web_search","id","s1","input",Map.of("query","가명 학교 공지")),
+        Map.of("type","text","text","학교 공지를 확인했습니다."));
+    var body = mapper.writeValueAsBytes(Map.of("id","synthetic","type","message","role","assistant","model","deep",
+        "content",blocks,"stop_reason","end_turn","usage",Map.of("input_tokens",4,"output_tokens",3)));
+    var reply = CodiMessagesPhoneTest.withServer(new ArrayList<>(),
+        (exchange, call) -> CodiAgentTransportTest.streamFixture(exchange, body, true),
+        engine -> engine.answer(List.of(),"학교 공지 확인",null,null));
+    assertThat(reply.text()).isEqualTo("학교 공지를 확인했습니다.");
+  }
+
+  @Test
   void givenFetchedDocumentCitation_whenRendering_thenRetainItsUrlWithoutUncitedSources() throws Exception {
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     var blocks = new ArrayList<Map<String,Object>>();
