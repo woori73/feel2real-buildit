@@ -20,13 +20,26 @@ public class PhoneTaskTest {
 
   @Test
   public void givenKakaoSend_whenPersonRoomOrContactOrMissing_thenNotRun() {
-    assertNull(PhoneTask.of("KAKAOTALK", "SEND", "예시 어머님", TEXT));
-    assertNull(PhoneTask.of("KAKAOTALK", "SEND", "1:1 상담", TEXT));
     assertNull(PhoneTask.of("KAKAOTALK", "SEND", ROOM, "010-0000-0000 으로 연락 주세요"));
     assertNull(PhoneTask.of("KAKAOTALK", "SEND", ROOM, "someone@example.com 로 보내 주세요"));
     assertNull(PhoneTask.of("KAKAOTALK", "SEND", "", TEXT));
     assertNull(PhoneTask.of("KAKAOTALK", "SEND", ROOM, ""));
     assertNull(PhoneTask.of("KAKAOTALK", "DELETE", ROOM, TEXT));
+  }
+
+  @Test
+  public void givenRoomScreen_whenMemberCountShown_thenOnlyGroupRoomMaySend() {
+    // given: 단체방은 제목 옆에 참여 인원이 보이고, 1:1 대화는 보이지 않는다(이름 규칙을 쓰지 않음).
+    assertEquals(5, PhoneTask.memberCount(List.of("5")));
+    assertEquals(12, PhoneTask.memberCount(List.of("메뉴", "(12)")));
+    assertEquals(0, PhoneTask.memberCount(List.of("메뉴", "검색")));
+    // then
+    assertTrue(PhoneTask.groupRoom(5));
+    assertFalse(PhoneTask.groupRoom(0));
+    assertFalse(PhoneTask.groupRoom(2));
+    // 「…님」「학부모님」으로 끝나는 단체방 이름도 막지 않는다(인원으로 판단).
+    assertEquals(PhoneScenario.CHAT, PhoneTask.of("KAKAOTALK", "SEND", "중2 학부모님", TEXT).scenario);
+    assertEquals(PhoneScenario.CHAT, PhoneTask.of("KAKAOTALK", "SEND", "선생님", TEXT).scenario);
   }
 
   @Test

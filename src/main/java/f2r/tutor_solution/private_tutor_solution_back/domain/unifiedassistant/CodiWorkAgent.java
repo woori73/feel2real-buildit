@@ -635,7 +635,7 @@ public class CodiWorkAgent {
         }
         String summary = plan.summary();
         var card = new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, summary, List.of(),
-            plan.needsApproval() ? "phone_approval_on_device" : "phone_started", false, List.of(), plan.device());
+            plan.cardStatus(), false, List.of(), plan.device());
         yield new Outcome(summary, List.of(card), null, Map.of("status", "PHONE_CARD_SHOWN",
             "note", plan.needsApproval() ? "기기에서 원장 승인을 기다립니다. 아직 보내지 않았습니다." : "기기에서 앱을 엽니다."), true);
       }

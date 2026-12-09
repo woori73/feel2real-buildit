@@ -291,7 +291,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {
         var exchanges=modelHistory(history);
-        reply = question.equals(recall.prompt())
+        // phone_action 은 항상 모델 도구에 있다. 직접 조작 가능 여부만 요청마다 알린다(꺼져 있으면 공유 카드만).
+        reply = Boolean.TRUE.equals(body.phoneReady())
+            ? messages.answer(exchanges,question,photos,active,activity,recall.prompt(),true)
+            : question.equals(recall.prompt())
             ? messages.answer(exchanges,question,photos,active,activity)
             : messages.answer(exchanges,question,photos,active,activity,recall.prompt());
       }
@@ -314,10 +317,22 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(answer.text()),
                 answer.model(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
-            return new Answer(saved.conversationId(), saved.message(), saved.cards(),
+            return new Answer(saved.conversationId(), saved.message(), withPhoneCard(saved.cards(), answer.phone()),
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
           });
     }
+  }
+
+  /**
+   * phone_action 카드(공유 방식과 공용 형식): type=PHONE_ACTION, phone={app,action,target,message,record}, status=먼저 권할 방식.
+   * 저장하지 않는다 — 지난 대화를 다시 열어도 기기로 넘어가지 않게, 방금 받은 답에만 붙는다.
+   */
+  static List<Card> withPhoneCard(List<Card> cards, CodiPhoneAction.Plan plan) {
+    if (plan == null) return cards;
+    var all = new ArrayList<Card>(cards == null ? List.of() : cards);
+    all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, plan.summary(), List.of(),
+        plan.cardStatus(), false, List.of(), plan.device()));
+    return List.copyOf(all);
   }
 
   private List<CodiMessages.Exchange> modelHistory(List<Turn> turns) {

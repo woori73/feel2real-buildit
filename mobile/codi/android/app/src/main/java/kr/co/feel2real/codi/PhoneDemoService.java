@@ -420,6 +420,11 @@ public final class PhoneDemoService extends AccessibilityService {
               handoff("보낼 방과 문장을 확인해 주세요.");
               return;
             }
+            // 단체방만: 방 제목 옆 참여 인원으로 1:1(학부모 개인 대화 등)을 거른다. 확인 못 하면 보내지 않는다.
+            if (!PhoneTask.groupRoom(screen.members)) {
+              finish("「" + task.target + "」이 단체방인지 확인하지 못해 보내지 않았어요. 1:1 대화에는 보내지 않습니다.");
+              return;
+            }
             // 원장 결정 12-09: 승인 1회 후 코디가 누른다. 승인은 이 방·이 문장·이 버튼에만 묶인다.
             String target = SendApproval.target(task.target, screen.draft, expected, index);
             hold(

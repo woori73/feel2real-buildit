@@ -16,6 +16,17 @@ public class ChiefOfStaffTest {
   }
 
   @Test
+  public void givenPublicSearchWithSchoolWords_thenAllowed() {
+    // 「학생」「학부모」 낱말만 있는 공개 검색은 막지 않는다.
+    for (String s :
+        new String[] {
+          "[코디 위임] 고등학생 대상 입시 설명회 일정 찾아 줘",
+          "[코디 위임] 중학생 학부모 대상 진학 설명회를 찾아 줘",
+          "[코디 위임] 수능 성적 발표일이 언제인지 알려 줘"
+        }) assertTrue(s, ChiefOfStaff.safe(s));
+  }
+
+  @Test
   public void givenPrivateAcademyData_whenInInstruction_thenNotSent() {
     for (String s :
         new String[] {
@@ -23,7 +34,9 @@ public class ChiefOfStaffTest {
           "학부모 연락처 찾아 줘",
           "장부 매출 합계 알려 줘",
           "등원 안 한 아이 알려 줘",
-          "성적 비교해 줘",
+          "민수의 성적 비교해 줘",
+          "김예시 학생 점수 알려 줘",
+          "이번 시험 85점 받은 아이 찾아 줘",
           "010-0000-1234 로 연락해 줘",
           "someone@example.com 메일 찾아 줘"
         }) assertFalse(s, ChiefOfStaff.safe(s));

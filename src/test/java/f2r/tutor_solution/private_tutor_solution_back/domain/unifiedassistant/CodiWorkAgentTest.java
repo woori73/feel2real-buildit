@@ -937,7 +937,7 @@ class CodiWorkAgentTest {
       assertThat(answer.cards()).hasSize(1);
       var card = answer.cards().getFirst();
       assertThat(card.type()).isEqualTo(CodiPhoneAction.CARD);
-      assertThat(card.status()).isEqualTo("phone_approval_on_device");
+      assertThat(card.status()).isEqualTo("phone_direct");
       assertThat(card.summary()).contains("중2 예시반 공지방").contains("아직 보내지 않았습니다");
       if (first == null) first = card.phone();
       assertThat(card.phone()).isEqualTo(first);
@@ -951,15 +951,14 @@ class CodiWorkAgentTest {
     verifyNoInteractions(attendance, ledger);
   }
 
-  @Test void givenPhoneOff_whenModelStillCallsPhoneAction_thenNoCardAndModelToldItIsOff() {
+  @Test void givenPhoneOff_whenModelCallsPhoneAction_thenShareOnlyCardAndModelToldItIsOff() {
     // given
-    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, KAKAO),
-        List.of(CodiAgentModel.Part.text("휴대폰 조작이 꺼져 있어요. 휴대폰 시연 설정을 확인해 주세요.")));
+    when(model.workReply(anyList(), anyInt(), any())).thenReturn(call(CodiPhoneAction.TOOL, KAKAO));
     @SuppressWarnings("unchecked") ArgumentCaptor<List<CodiAgentModel.Turn>> turns = ArgumentCaptor.forClass(List.class);
     // when
     var answer = agent.send(owner, phoneMessage("단톡방에 공지 올려", false));
-    // then
-    assertThat(answer.cards()).isEmpty();
+    // then: 스토어 앱은 공유만
+    assertThat(answer.cards()).singleElement().satisfies(card -> assertThat(card.status()).isEqualTo("phone_share_only"));
     verify(model, atLeastOnce()).workReply(turns.capture(), anyInt(), any());
     assertThat(turns.getAllValues().getFirst().getLast().parts().getFirst().text()).contains("조작 꺼짐");
   }
@@ -976,6 +975,6 @@ class CodiWorkAgentTest {
     // then: 다른 카드·다른 문장. 기기의 보내기 승인은 방+문장+화면+버튼에 묶여 있어 다시 승인해야 한다.
     assertThat(after.id()).isNotEqualTo(before.id());
     assertThat(after.phone().get("message")).isEqualTo("내일 수업은 휴강입니다. 보강은 토요일입니다.");
-    assertThat(after.status()).isEqualTo("phone_approval_on_device");
+    assertThat(after.status()).isEqualTo("phone_direct");
   }
 }

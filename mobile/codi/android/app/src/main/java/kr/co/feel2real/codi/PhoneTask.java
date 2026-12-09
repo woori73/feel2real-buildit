@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
  */
 final class PhoneTask {
   static final String DELEGATE_PREFIX = "[코디 위임] ";
-  private static final Pattern PERSON_ROOM =
-      Pattern.compile("(어머님|어머니|아버님|아버지|학부모님|보호자|엄마|아빠|님)\\s*$|(1\\s*:\\s*1|일대일|개인\\s*톡)");
+  /** 단체방으로 볼 최소 인원(1:1 은 인원이 보이지 않는다). */
+  static final int GROUP_MIN = 3;
   private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
 
   final PhoneScenario scenario;
@@ -52,7 +52,6 @@ final class PhoneTask {
             || target.length() > 50
             || message.isEmpty()
             || message.length() > 1000
-            || PERSON_ROOM.matcher(target).find()
             || !clean(target + " " + message)) return null;
         return new PhoneTask(PhoneScenario.CHAT, target, message, null, List.of());
       case "MAP":
@@ -103,6 +102,21 @@ final class PhoneTask {
       default:
         return "외부 AI 비서에게 지시: " + message;
     }
+  }
+
+  /** 방 제목 옆 글 중 숫자만 있는 것(참여 인원). 없으면 0 — 1:1 대화는 인원이 보이지 않는다. */
+  static int memberCount(List<String> besideTitle) {
+    int count = 0;
+    for (String text : besideTitle) {
+      String t = text == null ? "" : text.trim().replaceAll("[()]", "");
+      if (t.matches("\\d{1,4}")) count = Math.max(count, Integer.parseInt(t));
+    }
+    return count;
+  }
+
+  /** 보내기 전 확인: 단체방(인원 GROUP_MIN 이상)일 때만 보낸다. 학부모 1:1 대화는 여기서 걸린다. */
+  static boolean groupRoom(int members) {
+    return members >= GROUP_MIN;
   }
 
   /** 유튜브 결과 중 고를 수 있는 영상: 검색어의 낱말(2자 이상)이 제목에 있고 광고가 아님. */

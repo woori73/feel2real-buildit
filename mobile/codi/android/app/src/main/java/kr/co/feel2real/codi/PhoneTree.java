@@ -64,6 +64,8 @@ final class PhoneTree {
   final PhoneTask task;
   final int window;
   boolean protectedScreen, room, composed;
+  /** 방 제목 옆에 보이는 참여 인원(단체방만 표시). 못 읽으면 0. */
+  int members;
   String fingerprint;
   /** 채팅 입력칸에 지금 들어 있는 문장 전체. 승인 대상에 묶인다. */
   String draft = "";
@@ -91,9 +93,20 @@ final class PhoneTree {
         break;
       }
       if (node.isVisibleToUser()) {
-        room |=
+        boolean title =
             item.label.equals(task.target)
                 && item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
+        room |= title;
+        if (title && node.getParent() != null) {
+          // 1:1 대화는 이름 규칙이 아니라 기기 화면의 참여 인원으로 거른다(단체방만 인원이 보임).
+          var siblings = new ArrayList<String>();
+          var parent = node.getParent();
+          for (int c = 0; c < parent.getChildCount(); c++) {
+            var child = parent.getChild(c);
+            if (child != null) siblings.add(Objects.toString(child.getText(), ""));
+          }
+          members = Math.max(members, PhoneTask.memberCount(siblings));
+        }
         if (item.chatEditor()) draft = Objects.toString(node.getText(), "");
         composed |=
             node.isEditable()

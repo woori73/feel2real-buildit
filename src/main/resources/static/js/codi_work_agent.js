@@ -73,11 +73,16 @@
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
-  // 휴대폰 카드는 방금 받은 답일 때만 기기로 넘긴다. 지난 대화를 다시 그릴 때(replay)는 실행하지 않는다.
-  function runsOnPhone(card, replay) {
-    return !replay && card?.type === 'PHONE_ACTION' && !!card.phone && !!card.phone.app;
+  // 휴대폰 카드(PHONE_ACTION, 공유 방식과 공용 형식 phone={app,action,target,message,record})의 버튼.
+  // 카드가 와도 아무것도 실행하지 않는다. [휴대폰에서 직접 실행]은 시연 앱 + 직접 조작 준비일 때만 보이고,
+  // [공유로 보내기]는 항상 보인다. 먼저 권할 방식은 서버 상태(phone_direct / phone_share / phone_share_only)를 따른다.
+  function phoneButtons(card, ready) {
+    if (card?.type !== 'PHONE_ACTION' || !card.phone?.app) return null;
+    const direct = ready === true && card.status !== 'phone_share_only';
+    const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
+    return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, runsOnPhone };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
@@ -348,13 +353,27 @@
         summary.append(heading, document.createTextNode('\n' + body.join('\n')));
       } else summary.textContent = card.summary;
       box.append(summary);
-      if (card.type === 'PHONE_ACTION') {
+      const phone = phoneButtons(card, globalThis.codiPhoneReady);
+      if (phone) {
         const hint = document.createElement('p');
-        hint.textContent = card.status === 'phone_approval_on_device' ? '휴대폰에서 승인 전 · 보내지 않음' : '휴대폰에서 여는 중';
+        hint.textContent = '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
         box.append(hint);
-        if (runsOnPhone(card, replay) && globalThis.codiPhoneAction) void globalThis.codiPhoneAction(card.phone, card.id);
+        const add = (label, primary, run) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = label;
+          b.className = primary ? 'codi-phone-run codi-primary' : 'codi-phone-run';
+          b.addEventListener('click', () => { b.disabled = true; void run(); });
+          box.append(b);
+        };
+        // 직접 실행: 기기로 구조화된 값만 넘긴다. 보내기·위임은 기기에서 다시 승인(대상+문장 전체+1회).
+        if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct',
+          () => globalThis.codiPhoneAction?.(card.phone, card.id));
+        // 공유로 보내기: 공유 방식 구현이 있으면 그것을, 없으면 시스템 공유 창에 문장만 넘긴다.
+        if (phone.share) add('공유로 보내기', phone.primary === 'share', () => globalThis.codiShareAction
+          ? globalThis.codiShareAction(card.phone, card.id)
+          : navigator.share?.({ text: card.phone.message || card.phone.target }).catch(() => {}));
       }
-      if (card.type === 'NOTICE' && card.status !== 'review_required' && globalThis.codiPhoneReady === true) {
+      if (card.type === 'NOTICE' && card.status !== 'review_required') {
         const kakao = document.createElement('button');
         kakao.type = 'button'; kakao.className = 'codi-kakao-send'; kakao.textContent = '카톡으로 보내기';
         kakao.addEventListener('click', () => {
