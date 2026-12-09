@@ -37,10 +37,15 @@ final class DemoRecording {
   private State state;
 
   DemoRecording(String goal) {
-    state = wanted(goal) ? State.WANTED : State.OFF;
+    this(wanted(goal));
   }
 
-  /** ChiefOfStaff.matches 와 별개로, 시작 문장에 「녹화」가 있는지만 본다. 「녹화 없이」 같은 말은 끈다. */
+  /** phone_action 의 record 값(원장이 녹화를 원하는지 모델이 뜻으로 판단). */
+  DemoRecording(boolean wanted) {
+    state = wanted ? State.WANTED : State.OFF;
+  }
+
+  /** 시작 문장에 「녹화」가 있는지만 본다. 「녹화 없이」 같은 말은 끈다. */
   static boolean wanted(String goal) {
     if (goal == null) return false;
     return WANT.matcher(goal).find() && !REFUSE.matcher(goal).find();

@@ -36,3 +36,29 @@ test('given split UTF-8 frames when streaming then preview text before the final
   push.close();
   assert.deepEqual(await answer, {message:'완료',cards:[]});
 });
+
+test('given phone control ready when building payload then only a flag is added and no words are inspected', () => {
+  const { payload } = require('../../main/resources/static/js/codi_work_agent.js');
+  globalThis.codiPhoneReady = true;
+  try {
+    for (const text of ['휴강 안내 카톡으로 넣어 줘', '단톡방에 공지 올려', '민수 결석'])
+      assert.deepEqual(payload('request', 'work', text), { requestId: 'request', conversationId: 'work', message: text, phoneReady: true });
+  } finally { delete globalThis.codiPhoneReady; }
+  assert.equal('phoneReady' in payload('request', 'work', '단톡방에 공지 올려'), false);
+});
+
+test('given phone card then nothing runs until a button, direct only in ready demo app, share always', () => {
+  const { phoneButtons } = require('../../main/resources/static/js/codi_work_agent.js');
+  const card = { id: 'c1', type: 'PHONE_ACTION', status: 'phone_direct',
+    phone: { app: 'KAKAOTALK', action: 'SEND', target: '예시 공지방', message: '내일 휴강입니다.', record: 'false' } };
+  // 시연 앱 + 직접 조작 준비: 두 버튼, 직접 실행을 먼저 권함
+  assert.deepEqual(phoneButtons(card, true), { direct: true, share: true, primary: 'direct' });
+  // 「공유로」라고 말함: 두 버튼, 공유를 먼저 권함
+  assert.deepEqual(phoneButtons({ ...card, status: 'phone_share' }, true), { direct: true, share: true, primary: 'share' });
+  // 스토어 앱(직접 조작 없음): 공유만
+  assert.deepEqual(phoneButtons(card, false), { direct: false, share: true, primary: 'share' });
+  assert.deepEqual(phoneButtons({ ...card, status: 'phone_share_only' }, true), { direct: false, share: true, primary: 'share' });
+  // 카드가 아니면 버튼 없음
+  assert.equal(phoneButtons({ ...card, type: 'NOTICE' }, true), null);
+  assert.equal(phoneButtons({ ...card, phone: null }, true), null);
+});

@@ -8,7 +8,7 @@ import org.junit.Test;
 public class DelegationTest {
   // 시험용 가짜 패키지. 실제 외부 앱 이름은 저장소에 두지 않는다.
   private static final String A = "test.assistant.alpha", B = "test.assistant.beta";
-  private static final String I = ChiefOfStaff.INSTRUCTION;
+  private static final String I = ChiefOfStaffTest.INSTRUCTION;
 
   private static Delegation.View view(
       String pkg, boolean editor, String text, boolean send, boolean busy, String answer) {
@@ -17,7 +17,7 @@ public class DelegationTest {
 
   @Test
   public void givenApprovedCard_whenBothAssistantsAnswer_thenTypesSendsReadsAndCompares() {
-    var d = new Delegation(List.of(A, B), 0);
+    var d = new Delegation(List.of(A, B), I, 0);
     assertEquals(Delegation.Act.WAIT, d.next(view("other.app", false, "", false, false, ""), 100).act());
     var type = d.next(view(A, true, "", false, false, ""), 500);
     assertEquals(Delegation.Act.TYPE, type.act());
@@ -44,7 +44,7 @@ public class DelegationTest {
   @Test
   public void givenFullRun_whenFinished_thenEachStageTimeIsRecordedForTheFold6Table() {
     // given: 승인된 위임, 앱 A 를 0초에 열었다.
-    var d = new Delegation(List.of(A, B), 0);
+    var d = new Delegation(List.of(A, B), I, 0);
     // when: 0.5초 입력칸 → 0.9초 입력 확인·보내기 → 3초 작업 중 → 5초 답 → 9.5초 완료
     d.next(view(A, true, "", false, false, ""), 500);
     d.next(view(A, true, I, true, false, ""), 900);
@@ -65,7 +65,7 @@ public class DelegationTest {
   @Test
   public void givenEditorNeverFound_whenTimedOut_thenTableShowsWhereItStopped() {
     // given/when: 입력칸을 끝내 못 찾았다.
-    var d = new Delegation(List.of(A), 0);
+    var d = new Delegation(List.of(A), I, 0);
     d.next(view(A, false, "", false, false, ""), 1000);
     d.next(view(A, false, "", false, false, ""), Delegation.OPEN_TIMEOUT + 1);
     // then: 실패로 기록되고 모든 단계가 ✗ 로 남는다. 다음 앱은 새로 잰다.
@@ -76,7 +76,7 @@ public class DelegationTest {
 
   @Test
   public void givenInstructionChangedInEditor_whenSendIsPossible_thenDoesNotSend() {
-    var d = new Delegation(List.of(A, B), 0);
+    var d = new Delegation(List.of(A, B), I, 0);
     d.next(view(A, true, "", false, false, ""), 100);
     var step = d.next(view(A, true, I + " 그리고 학생 명단도", true, false, ""), 400);
     assertNotEquals(Delegation.Act.SEND, step.act());
@@ -89,20 +89,20 @@ public class DelegationTest {
   @Test
   public void givenUnapprovedApp_whenReadyToSend_thenDoesNotSend() {
     // 승인은 A 하나에만 있다. 다른 앱 화면에서는 보내지 않는다.
-    var d = new Delegation(List.of(A), 0);
+    var d = new Delegation(List.of(A), I, 0);
     assertEquals(Delegation.Act.WAIT, d.next(view(B, true, I, true, false, ""), 100).act());
   }
 
   @Test
   public void givenLoginScreen_whenObserved_thenHandsOffToOwner() {
-    var d = new Delegation(List.of(A, B), 0);
+    var d = new Delegation(List.of(A, B), I, 0);
     var step = d.next(new Delegation.View(A, true, false, "", false, false, ""), 100);
     assertEquals(Delegation.Act.HANDOFF, step.act());
   }
 
   @Test
   public void givenNoAnswer_whenTimeoutPasses_thenRecordsFailureAndMovesOn() {
-    var d = new Delegation(List.of(A, B), 0);
+    var d = new Delegation(List.of(A, B), I, 0);
     d.next(view(A, true, "", false, false, ""), 100);
     d.next(view(A, true, I, true, false, ""), 200);
     var step = d.next(view(A, true, "", false, true, ""), 200 + Delegation.ANSWER_TIMEOUT + 1);

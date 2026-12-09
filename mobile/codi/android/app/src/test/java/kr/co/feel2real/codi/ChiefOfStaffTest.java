@@ -6,16 +6,24 @@ import java.util.List;
 import org.junit.Test;
 
 public class ChiefOfStaffTest {
+  // 지시문은 이제 서버 모델이 정한다. 시험에는 공개 정보 검색 예시 문장만 쓴다.
+  static final String INSTRUCTION =
+      "[코디 위임] 이번 주에 열리는 공개 입시·교육 설명회 일정을 찾아서 날짜, 시간, 장소, 주최를 목록으로 알려 줘. 공개된 정보만 찾아 줘.";
+
   @Test
-  public void givenOwnerRequest_whenMatched_thenDemoScenarioStarts() {
-    assertTrue(ChiefOfStaff.matches("다른 비서에게 이번 주 설명회 일정 찾아 달라고 해 줘"));
-    assertTrue(ChiefOfStaff.matches("설명회 일정 다른 비서한테 물어봐 줘"));
-    assertFalse(ChiefOfStaff.matches("카톡 코디 시연방에 내일 휴강이라고 보내 줘"));
+  public void givenPublicSearchInstruction_thenSafe() {
+    assertTrue(ChiefOfStaff.safe(INSTRUCTION));
   }
 
   @Test
-  public void givenFixedInstruction_thenItIsPublicSearchOnly() {
-    assertTrue(ChiefOfStaff.safe(ChiefOfStaff.INSTRUCTION));
+  public void givenPublicSearchWithSchoolWords_thenAllowed() {
+    // 「학생」「학부모」 낱말만 있는 공개 검색은 막지 않는다.
+    for (String s :
+        new String[] {
+          "[코디 위임] 고등학생 대상 입시 설명회 일정 찾아 줘",
+          "[코디 위임] 중학생 학부모 대상 진학 설명회를 찾아 줘",
+          "[코디 위임] 수능 성적 발표일이 언제인지 알려 줘"
+        }) assertTrue(s, ChiefOfStaff.safe(s));
   }
 
   @Test
@@ -26,7 +34,9 @@ public class ChiefOfStaffTest {
           "학부모 연락처 찾아 줘",
           "장부 매출 합계 알려 줘",
           "등원 안 한 아이 알려 줘",
-          "성적 비교해 줘",
+          "민수의 성적 비교해 줘",
+          "김예시 학생 점수 알려 줘",
+          "이번 시험 85점 받은 아이 찾아 줘",
           "010-0000-1234 로 연락해 줘",
           "someone@example.com 메일 찾아 줘"
         }) assertFalse(s, ChiefOfStaff.safe(s));
@@ -37,12 +47,12 @@ public class ChiefOfStaffTest {
     var texts =
         List.of(
             "지난 대화: 다른 이야기",
-            ChiefOfStaff.INSTRUCTION,
+            INSTRUCTION,
             "검색 중",
             "1. 12/12(토) 14:00 예시 설명회, 예시구민회관",
             "문의 02-000-0000, info@example.com",
             "보내기");
-    String answer = ChiefOfStaff.answerAfter(texts);
+    String answer = ChiefOfStaff.answerAfter(texts, INSTRUCTION);
     assertTrue(answer.startsWith("1. 12/12(토) 14:00 예시 설명회"));
     assertFalse(answer.contains("지난 대화"));
     assertFalse(answer.contains("검색 중"));
@@ -53,7 +63,7 @@ public class ChiefOfStaffTest {
 
   @Test
   public void givenOtherConversationOnly_whenReading_thenNoAnswer() {
-    assertEquals("", ChiefOfStaff.answerAfter(List.of("다른 대화", "다른 답")));
+    assertEquals("", ChiefOfStaff.answerAfter(List.of("다른 대화", "다른 답"), INSTRUCTION));
   }
 
   @Test
@@ -78,7 +88,8 @@ public class ChiefOfStaffTest {
         "알파는 3건, 베타는 2건",
         ChiefOfStaff.localize("비서 A는 3건, 비서 B는 2건", "알파", "베타"));
     assertEquals("외부 AI 비서 A", ChiefOfStaff.label("", 0));
-    assertTrue(ChiefOfStaff.card("알파", "베타").contains(ChiefOfStaff.INSTRUCTION));
+    assertTrue(ChiefOfStaff.card("알파, 베타", INSTRUCTION).contains(INSTRUCTION));
+    assertTrue(ChiefOfStaff.card("알파, 베타", INSTRUCTION).contains("알파, 베타"));
     assertFalse(ChiefOfStaff.configured("x.a", ""));
     assertFalse(ChiefOfStaff.configured("x.a", "x.a"));
     assertTrue(ChiefOfStaff.configured("x.a", "x.b"));

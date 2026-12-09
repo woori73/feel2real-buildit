@@ -27,8 +27,18 @@ public class DemoRecordingTest {
     assertFalse(DemoRecording.wanted(ASK + " 녹화는 하지 마"));
     assertFalse(DemoRecording.wanted(ASK + " 녹화 없이"));
     assertTrue(DemoRecording.wanted("이번 주 설명회 일정 찾아 달라고 하고 녹화도 해 줘"));
-    // 녹화 여부는 비서실장 시작 판별과 따로 본다.
-    assertTrue(ChiefOfStaff.matches(ASK + " 녹화도 해 줘"));
+  }
+
+  @Test
+  public void givenModelRecordFlag_thenSameStatesAsWording() {
+    // given: phone_action 의 record=true (원장이 녹화를 원한다고 모델이 판단)
+    var r = new DemoRecording(true);
+    // then: 카드에 표시, 승인 전에는 동의창 없음
+    assertEquals("화면 녹화: 함", r.cardLine());
+    assertFalse(r.mayRequestConsent());
+    assertTrue(r.approve());
+    assertTrue(r.mayRequestConsent());
+    assertEquals("", new DemoRecording(false).cardLine());
   }
 
   @Test

@@ -27,10 +27,10 @@ public class PhoneGuardTest {
   public void givenMapSearch_whenOnlyTwoNamesAreObserved_thenThreeCannotBeReported() {
     var observed = new java.util.HashSet<>(java.util.Arrays.asList("예시가게 하나", "예시가게 둘"));
     String three = "예시가게 하나\n예시가게 둘\n예시가게 셋";
-    assertFalse(PhoneGuard.observedPlaces(three, observed));
-    assertFalse(PhoneGuard.observedPlaces("예시가게 하나\n예시가게 둘\n예시가게 둘", observed));
+    assertFalse(PhoneGuard.observedPlaces(three, observed, "근처 카페"));
+    assertFalse(PhoneGuard.observedPlaces("예시가게 하나\n예시가게 둘\n예시가게 둘", observed, "근처 카페"));
     observed.add("예시가게 셋");
-    assertTrue(PhoneGuard.observedPlaces(three, observed));
+    assertTrue(PhoneGuard.observedPlaces(three, observed, "근처 카페"));
   }
 
   @Test

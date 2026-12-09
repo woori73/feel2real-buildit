@@ -269,7 +269,7 @@ class CodiMessagesTest {
             null,
             null);
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
-    assertThat(request.tools().orElseThrow()).hasSize(2);
+    assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
     assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
     assertThat(request.system().toString()).contains("무엇이든").doesNotContain("학원 업무만");
@@ -292,9 +292,9 @@ class CodiMessagesTest {
     assertThat(request.thinking()).isPresent();
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
     assertThat(request.mcpServers().orElseThrow()).hasSize(1);
-    assertThat(request.tools().orElseThrow()).hasSize(3);
+    assertThat(request.tools().orElseThrow()).hasSize(4);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("답을 소리로 읽어", "전화 모드로 말로 대화");
+    assertThat(base.text()).contains("답을 소리로 읽어", "전화 모드로 말로 대화", "phone_action");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }

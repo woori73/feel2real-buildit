@@ -29,13 +29,17 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, false);
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, List.of());
     }
     public Request {
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
+      phoneReady = Boolean.TRUE.equals(phoneReady);
     }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
       this(requestId, conversationId, message, action, replyToCardId, false);
@@ -48,7 +52,11 @@ public class CodiWorkAgent {
   }
   public record Choice(String id, String label) {}
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
-      List<CodiBatchAttendance.Row> rows) {
+      List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+    Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
+        List<CodiBatchAttendance.Row> rows) {
+      this(id, type, summary, choices, status, undoable, rows, null);
+    }
     Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable) {
       this(id, type, summary, choices, status, undoable, List.of());
     }
@@ -122,6 +130,8 @@ public class CodiWorkAgent {
     final Map<String, Draft> drafts = new LinkedHashMap<>();
     ChoiceGate choice;
     BatchProgress batch;
+    /** 이번 요청을 보낸 기기에서 휴대폰 조작을 쓸 수 있는지(요청마다 기기가 알려 준다). */
+    boolean phoneReady;
     final Map<Long, Student> verified = new LinkedHashMap<>();
     final Set<Long> rosterIds = new LinkedHashSet<>();
     final List<String> missing = new ArrayList<>();
@@ -288,6 +298,7 @@ public class CodiWorkAgent {
       if (photos != null) return attachment(principal, context, token, request, photos, photos.digest());
       String userText = request.message();
       Action action = request.action();
+      context.phoneReady = Boolean.TRUE.equals(request.phoneReady());
       ShortReply reply = ShortReply.from(userText);
       if (reply != null && request.replyToCardId() != null) {
         String current = context.choice != null ? context.choice.id() : Objects.toString(context.pending, "");
@@ -429,7 +440,7 @@ public class CodiWorkAgent {
       context.history.forEach(messages::addAll);
       int prefix = messages.size() - 1;
       int start = messages.size();
-      messages.add(CodiAgentModel.Turn.text("user", userText));
+      messages.add(CodiAgentModel.Turn.text("user", userText + CodiPhoneAction.readinessNote(context.phoneReady)));
       model.requireAvailable();
       boolean askedForResult = false;
       long deadline = System.nanoTime() + Duration.ofSeconds(210).toNanos();
@@ -613,6 +624,21 @@ public class CodiWorkAgent {
         yield new Outcome(preview.summary(), cards, null,
             Map.of("status", preview.alreadyRecorded() ? "ALREADY_RECORDED" : "detail_required"), true);
       }
+      case CodiPhoneAction.TOOL -> {
+        CodiPhoneAction.Plan plan;
+        try {
+          plan = CodiPhoneAction.parse(args, c.phoneReady);
+        } catch (IllegalArgumentException | IllegalStateException rejected) {
+          // 방 이름이 없거나 1:1 대화처럼 대상이 아니면 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 보내지 않는다.
+          yield new Outcome(rejected.getMessage(), List.of(), null,
+              Map.of("error", "PHONE_ACTION_REJECTED", "reason", rejected.getMessage()), false);
+        }
+        String summary = plan.summary();
+        var card = new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, summary, List.of(),
+            plan.cardStatus(), false, List.of(), plan.device());
+        yield new Outcome(summary, List.of(card), null, Map.of("status", "PHONE_CARD_SHOWN",
+            "note", plan.needsApproval() ? "기기에서 원장 승인을 기다립니다. 아직 보내지 않았습니다." : "기기에서 앱을 엽니다."), true);
+      }
       case "f2r_confirm", "f2r_undo" -> {
         boolean undo = "f2r_undo".equals(call.name());
         String id = field(args, "draftId", 100);
@@ -647,7 +673,10 @@ public class CodiWorkAgent {
         } else if ("NOTICE".equals(draft.kind)) {
           if (undo) throw bad("안내문은 출결 취소 대상이 아닙니다.");
           notices.saveForAcademy(p, draft.notice, ParentNoticeService.Source.DASHBOARD, c.scope.academy());
-          message = "승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.";
+          // 휴대폰 조작이 켜져 있으면 카톡 단체방으로 보내는 길을 안내한다(보내기는 휴대폰에서 원장 승인 뒤에만).
+          message = c.phoneReady
+              ? "승인한 안내문 초안을 저장했습니다. 아직 보내지 않았습니다. 카톡 단체방에 올리려면 [카톡으로 보내기]를 누르거나 방 이름을 말씀해 주세요."
+              : "승인한 안내문 초안을 저장했습니다. 발송하지 않았습니다.";
           status = "completed";
           // Saving is already committed: an unavailable read must not misreport a successful write as failed.
           try { usage = notices.monthlyConfirmedForAcademy(p, c.scope.academy()); } catch (RuntimeException ignored) { /* receipt stays authoritative */ }

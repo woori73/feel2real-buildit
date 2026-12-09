@@ -61,14 +61,34 @@ final class PhoneTree {
 
   final List<Item> items = new ArrayList<>();
   final PhoneScenario scenario;
+  final PhoneTask task;
   final int window;
   boolean protectedScreen, room, composed;
+  /** 방 제목 옆에 보이는 참여 인원(단체방만 표시). 못 읽으면 0. */
+  int members;
+  /** 방 제목 옆에 본인 방 표시가 보이는가(「나와의 채팅」). */
+  boolean self;
+
+  /** 제목 노드와 같은 줄(부모의 자식들)의 글과 설명. */
+  private static List<String> besideTitle(AccessibilityNodeInfo node) {
+    var out = new ArrayList<String>();
+    var parent = node.getParent();
+    if (parent == null) return out;
+    for (int c = 0; c < parent.getChildCount(); c++) {
+      var child = parent.getChild(c);
+      if (child == null) continue;
+      out.add(Objects.toString(child.getText(), ""));
+      out.add(Objects.toString(child.getContentDescription(), ""));
+    }
+    return out;
+  }
   String fingerprint;
   /** 채팅 입력칸에 지금 들어 있는 문장 전체. 승인 대상에 묶인다. */
   String draft = "";
 
-  PhoneTree(PhoneScenario scenario, AccessibilityNodeInfo root) throws Exception {
+  PhoneTree(PhoneScenario scenario, PhoneTask task, AccessibilityNodeInfo root) throws Exception {
     this.scenario = scenario;
+    this.task = task;
     window = root.getWindowId();
     var digest = MessageDigest.getInstance("SHA-256");
     var queue = new ArrayDeque<AccessibilityNodeInfo>();
@@ -89,14 +109,20 @@ final class PhoneTree {
         break;
       }
       if (node.isVisibleToUser()) {
-        room |=
-            item.label.equals(PhoneScenario.ROOM)
-                && item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
+        boolean titleNode = item.id.toLowerCase(Locale.ROOT).matches(".*(title|toolbar|header).*");
+        // 제목 옆 글·설명: 단체방은 참여 인원 숫자, 「나와의 채팅」은 본인 방 표시가 보인다(이름 규칙을 쓰지 않음).
+        List<String> beside = titleNode ? besideTitle(node) : List.of();
+        boolean title = titleNode && task.titleMatches(item.label, beside);
+        room |= title;
+        if (title) {
+          members = Math.max(members, PhoneTask.memberCount(beside));
+          self |= PhoneTask.selfChat(beside);
+        }
         if (item.chatEditor()) draft = Objects.toString(node.getText(), "");
         composed |=
             node.isEditable()
-                && item.label.startsWith(PhoneScenario.MESSAGE)
-                && PhoneScenario.MESSAGE.contentEquals(Objects.toString(node.getText(), ""));
+                && !task.message.isEmpty()
+                && task.message.contentEquals(Objects.toString(node.getText(), ""));
       }
       Rect box = new Rect();
       node.getBoundsInScreen(box);
@@ -198,10 +224,10 @@ final class PhoneTree {
     if (scenario == PhoneScenario.ROBOT) return robotLabel(i);
     if (scenario != PhoneScenario.CHAT)
       return PhoneGuard.redact(i.label.length() > 160 ? i.label.substring(0, 160) : i.label);
-    if (i.label.equals(PhoneScenario.ROOM)) return PhoneScenario.ROOM;
+    if (task.roomLabel(i.label)) return task.target;
     if (i.search()) return "검색";
     if (sendButton(i)) return "전송";
-    if (i.chatEditor() && room) return composed ? "시연 문안 입력됨" : "메시지 입력";
+    if (i.chatEditor() && room) return composed ? "승인할 문장 입력됨" : "메시지 입력";
     return "";
   }
 
@@ -249,7 +275,7 @@ final class PhoneTree {
         editorText,
         delegateSend != null,
         progress || ChiefOfStaff.busy(labels),
-        ChiefOfStaff.answerAfter(ordered));
+        ChiefOfStaff.answerAfter(ordered, task.message));
   }
 
   static boolean sendButton(Item i) {

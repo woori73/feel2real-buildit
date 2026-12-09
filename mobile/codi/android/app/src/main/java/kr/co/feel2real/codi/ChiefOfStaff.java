@@ -5,25 +5,25 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * 비서실장 시연의 고정 시나리오(#1555 PhoneScenario 와 같은 방식).
+ * 비서실장: 원장 휴대폰에 이미 설치된 외부 AI 비서 앱에 일을 맡기는 규칙.
  *
- * <p>원장이 「다른 비서에게 이번 주 설명회 일정 찾아 달라고 해 줘」라고 말하면, 위임 카드 승인 뒤 코디가 휴대폰에 이미 설치된 외부 AI 비서
- * 앱 두 개에 같은 지시문을 넣고 답을 읽어 와 비교한다. 지시문은 공개 정보 검색만 담는 고정 문장이고 모델 출력으로 바꿀 수 없다. 외부 앱의
- * 이름과 패키지는 공개 저장소에 두지 않고 빌드 설정(-PcodiAssistantAPkg 등)으로만 받는다.
+ * <p>언제 맡길지와 지시문은 서버 모델이 phone_action(DELEGATE)으로 정하고, 기기는 지시문 앞에 「[코디 위임]」을 붙여 위임 카드에 전부
+ * 보인 뒤 원장 승인 1회에만 보낸다. 학생·학부모·장부·출결·연락처가 든 지시문은 기기에서 다시 막는다. 외부 앱의 이름과 패키지는 공개 저장소에
+ * 두지 않고 빌드 설정(-PcodiAssistantAPkg 등)으로만 받는다.
  */
 final class ChiefOfStaff {
-  static final String INSTRUCTION =
-      "[코디 위임] 이번 주에 열리는 공개 입시·교육 설명회 일정을 찾아서 날짜, 시간, 장소, 주최를 목록으로 알려 줘. 공개된 정보만 찾아 줘.";
   static final String[] SOURCES = {"비서 A", "비서 B"};
   static final int ANSWER_LIMIT = 4000;
 
-  private static final Pattern REQUEST =
-      Pattern.compile("(다른\\s*비서|비서들?에게|비서한테).*(설명회)|(설명회).*(다른\\s*비서|비서들?에게|비서한테)");
-
-  /** 학생·학부모·장부·출결 정보는 어떤 외부 비서에도 넘기지 않는다. */
-  private static final Pattern PRIVATE =
+  /**
+   * 실제 학원·개인 자료가 들어 있으면 외부 비서에 넘기지 않는다. 「고등학생 대상 입시 설명회」처럼 낱말만 같은 공개 검색은 막지 않는다:
+   * 학원 기록(출결·수납·장부 등), 우리 학원 학생·학부모 지칭, 「이름 + 학생」, 「…의 점수/성적」, 「85점」 같은 점수 수치만 막는다.
+   */
+  static final Pattern PRIVATE =
       Pattern.compile(
-          "학생|원생|학부모|어머니|아버지|보호자|장부|매출|수납|원비|수강료|입금|출결|출석|결석|지각|등원|하원|성적|점수|등수|상담 기록|주민|계좌");
+          "출결|출석부|결석|지각|등원|하원|수납|미납|원비|수강료|장부|매출|입금|계좌|상담\\s*기록|주민등록|성적표"
+              + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
+              + "|[가-힣]{2,4}\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
 
   private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
   private static final Pattern BUSY =
@@ -32,10 +32,6 @@ final class ChiefOfStaff {
           Pattern.CASE_INSENSITIVE);
 
   private ChiefOfStaff() {}
-
-  static boolean matches(String goal) {
-    return goal != null && REQUEST.matcher(goal).find();
-  }
 
   /** 지시문 검사: 사적 업무 자료·전화번호·주민번호·메일 주소가 있으면 보내지 않는다. */
   static boolean safe(String instruction) {
@@ -51,13 +47,11 @@ final class ChiefOfStaff {
   }
 
   /** 위임 카드: 어느 비서에게 어떤 지시문을 보내는지 전부 보여 준다. */
-  static String card(String labelA, String labelB) {
+  static String card(String labels, String instruction) {
     return "다른 비서에게 맡깁니다.\n\n보낼 곳: "
-        + labelA
-        + ", "
-        + labelB
+        + labels
         + "\n보낼 지시문(그대로 보냄):\n「"
-        + INSTRUCTION
+        + instruction
         + "」\n\n공개 정보 검색만 맡깁니다. 학생·학부모·장부·출결 정보는 보내지 않습니다. 로그인·결제는 코디가 하지 않습니다.";
   }
 
@@ -74,10 +68,11 @@ final class ChiefOfStaff {
    * 화면 글을 읽는 순서대로 받아, 원장이 보낸 지시문 말풍선 뒤의 글만 답으로 모은다. 지시문이 화면에 없으면 답을 만들지 않는다(다른 대화를 읽지
    * 않기 위해). 전화번호·메일 주소는 가린다.
    */
-  static String answerAfter(List<String> texts) {
+  static String answerAfter(List<String> texts, String instruction) {
+    String head = instruction.substring(0, Math.min(30, instruction.length()));
     int mark = -1;
     for (int i = 0; i < texts.size(); i++)
-      if (texts.get(i).contains(INSTRUCTION.substring(0, 30))) mark = i;
+      if (texts.get(i).contains(head)) mark = i;
     if (mark < 0) return "";
     StringBuilder out = new StringBuilder();
     for (int i = mark + 1; i < texts.size(); i++) {
