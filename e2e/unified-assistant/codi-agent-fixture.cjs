@@ -48,6 +48,7 @@ async function open(page, options = {}) {
         cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
       return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.personal ? null : (options.academyName || '원장님의 학원'), personal:Boolean(options.personal), conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
+    if (url.pathname === '/api/dashboard/codi-agent/meeting-records/notifications') return route.fulfill({ json:options.meetingNotifications || [] });
     if (url.pathname === '/api/dashboard/codi-agent/absence-schedule') return route.fulfill({ json:[] });
     if (url.pathname === '/api/dashboard/codi-agent/invite') return route.fulfill({ json:{ path:'/i/k7m2p9x4qa', joined:options.joined ?? 0 } });
     if (url.pathname === '/api/codi/calls') return route.fulfill({ json:options.calls || [] });

@@ -33,6 +33,12 @@
       if (epoch !== generation || !item.id || current?.id === item.id) return;
       reset();
       current = item;
+      if (item.recording) {
+        await window.codiMeeting.receive(item,async () => {
+          if(current===item && generation===epoch) await cancel();
+        });
+        return;
+      }
       const response = await fetch(sessionUrl, {cache:'no-store'});
       if (!response.ok) throw Error();
       const session = await response.json();

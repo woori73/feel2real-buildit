@@ -116,6 +116,7 @@ public class McpOAuthController {
             Map.entry("student-roster:read", "학생명단(시간표) 집계로 학원 발전 방안 논의 (관리자 전용, 실명·원본 파일 제외, 가명 S001…)"),
             Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
             Map.entry("cafe:write", "카페 글 등록: 개인워크아웃 게시판에 새 글 등록·등록 이력 조회 (관리자 전용, 외부 카페에 게시, 수정·삭제 불가)"),
+            Map.entry("bizplan:write","내 사업체의 회의 기록·양식을 확인하고 고른 조언을 문서에 반영"),
             Map.entry("inbox:write","내 코디 자료함에 파일 보내기와 처리 상태 확인"),
             Map.entry("device:control", "기기 제어 · 내 학원 LG 청소기의 상태를 확인하고 요청한 동작 실행"),
             Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
@@ -161,6 +162,7 @@ public class McpOAuthController {
           McpOAuth.EASY_COLLECT_WRITE,
           McpOAuth.PARENT_NOTICE_DRAFT,
           McpOAuth.ACADEMY_MANAGE,
+          McpOAuth.BIZPLAN,
           "offline_access");
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */

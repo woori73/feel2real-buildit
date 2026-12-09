@@ -24,7 +24,7 @@ import java.util.UUID;
  */
 @CapacitorPlugin(name = "CodiShare")
 public class CodiSharePlugin extends Plugin {
-    private record Item(String id, String text, Uri image, long received, String origin, String handoff) {}
+    private record Item(String id, String text, Uri image, String recording, long received, String origin, String handoff) {}
     // Accessed on the activity thread. Multiple assistants may return before the first item is accepted.
     private final ArrayDeque<Item> queue = new ArrayDeque<>();
 
@@ -47,11 +47,12 @@ public class CodiSharePlugin extends Plugin {
         String type = intent.getType();
         String text = null;
         Uri image = null;
+        String recording = selection ? null : MeetingUpload.format(type);
         if ("text/plain".equals(type) || selection) {
             CodiHandoff.Inbound in = CodiHandoff.inbound(action, type,
                 intent.getCharSequenceExtra(Intent.EXTRA_TEXT), intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT));
             if (in != null) text = in.text();
-        } else if (type != null && type.startsWith("image/")) {
+        } else if (type != null && (type.startsWith("image/") || recording != null)) {
             Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream instanceof Uri uri && "content".equals(uri.getScheme())
                     && uri.getAuthority() != null && !uri.getAuthority().contains("@")
@@ -66,7 +67,7 @@ public class CodiSharePlugin extends Plugin {
         }
         long now = SystemClock.elapsedRealtime();
         String hint = selection || text == null ? null : CodiHandoff.hint(lastHandoff, lastHandoffAt, now);
-        queue.add(new Item(UUID.randomUUID().toString(), text, image, now, selection ? "selection" : "share", hint));
+        queue.add(new Item(UUID.randomUUID().toString(), text, image, recording, now, selection ? "selection" : "share", hint));
         notifyListeners("incoming", new JSObject());
         String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
         String page = bridge.getWebView().getUrl();
@@ -100,6 +101,7 @@ public class CodiSharePlugin extends Plugin {
         if (item.handoff() != null) result.put("handoff", item.handoff());
         try {
             if (item.text() != null && !item.text().isBlank()) result.put("text", item.text());
+            else if (item.recording() != null && item.image() != null) result.put("recording",item.recording());
             else if (item.image() != null) {
                 try (var input = getContext().getContentResolver().openInputStream(item.image());
                      var bytes = new ByteArrayOutputStream()) {
@@ -128,6 +130,29 @@ public class CodiSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
             call.resolve(first() == item && chatPage(bridge.getWebView().getUrl(), origin) ? result : new JSObject());
+        });
+    }
+
+    @PluginMethod
+    public void uploadRecording(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            var item=first();
+            String origin=CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
+            if (!chatPage(bridge.getWebView().getUrl(),origin) || item==null || item.recording()==null
+                    || !item.id().equals(call.getString("id")) || !Boolean.TRUE.equals(call.getBoolean("consent"))) {
+                call.reject("참석자 동의와 파일을 확인해 주세요."); return;
+            }
+            String cookie=android.webkit.CookieManager.getInstance().getCookie(origin);
+            String business=call.getString("business","");
+            String form=call.getString("formId");
+            if (cookie==null || !business.matches("[1-9][0-9]{0,17}")) { call.reject("코디 로그인과 사업체를 확인해 주세요."); return; }
+            bridge.execute(() -> {
+                try {
+                    String id=MeetingUpload.send(getContext().getContentResolver(),item.image(),item.recording(),
+                            origin,business,cookie,form);
+                    var response=new JSObject(); response.put("id",id); call.resolve(response);
+                } catch(Exception ex) { call.reject("녹음 파일을 올리지 못했어요. 연결과 파일 크기를 확인해 주세요."); }
+            });
         });
     }
 

@@ -42,6 +42,10 @@ configurations {
 	}
 }
 
+tasks.named('processResources') {
+	from('ops/codi/meeting-render.py') { into 'codi' }
+}
+
 dependencies {
 	thinQPublicSdk 'com.lge.thinq:thinqconnect:1.0.15@whl'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -101,6 +105,7 @@ dependencies {
 	// AWS SDK v2 — S3 파일 저장소. EC2의 IAM Instance Profile로 자동 인증 (access key 불필요).
 	implementation platform('software.amazon.awssdk:bom:2.28.21')
 	implementation 'software.amazon.awssdk:s3'
+	implementation 'software.amazon.awssdk:transcribe'
 
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
