@@ -18,6 +18,11 @@ public class EasyLedgerMerchantRule {
   @Enumerated(EnumType.STRING)
   private EasyTxnDirection direction;
   private String merchantKey;
+  public enum Target { MERCHANT, PAYEE, TRANSFER }
+  @Enumerated(EnumType.STRING)
+  private Target target = Target.MERCHANT;
+  @Column(columnDefinition = "TINYINT")
+  private int weekday; // ISO 1..7, or 0 for any day.
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "account_id")
@@ -25,6 +30,12 @@ public class EasyLedgerMerchantRule {
   private boolean privateUse;
 
   public EasyLedgerMerchantRule(Long businessId, EasyTxnDirection direction, String merchantKey) {
+    this(businessId, direction, merchantKey, Target.MERCHANT, 0);
+  }
+
+  public EasyLedgerMerchantRule(Long businessId, EasyTxnDirection direction, String merchantKey, Target target, int weekday) {
+    this.target = target;
+    this.weekday = weekday;
     this.businessId = businessId;
     this.direction = direction;
     this.merchantKey = merchantKey;

@@ -91,6 +91,9 @@
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
 - **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
 - **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
+- **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.
+- **코디 마케팅 키워드(원장 결정 12.9)**: [CODI_MARKETING_KEYWORD_r1](codi/CODI_MARKETING_KEYWORD_r1.md) — 공식 검색광고·데이터랩 API로 검색량·연관 키워드·경쟁·입찰가 표와 황금 키워드, 글 초안까지. 긁어 오기 금지, 게시·광고 집행은 사람.
+- **코디 지시문 점검(원장 승인 12.9)**: [CODI_PROMPT_AUDIT_r1](codi/CODI_PROMPT_AUDIT_r1.md) — 「짧게 묻고 바로 해결, 막혔을 때만 한 줄로 한계」 방향. 지울 것·줄일 것·둘 것(안전 원칙)·더할 것과 #1516 원인 후보, 제안 diff H0~H13(미적용).
 - **코디 비서실장(원장 결정 12.9)**: [CODI_CHIEF_OF_STAFF_r1](codi/CODI_CHIEF_OF_STAFF_r1.md) — 사용자는 코디 한 곳에 말하고, 코디가 휴대폰의 외부 AI 비서 앱에 일을 나눠 시켜 토큰을 아낀다. 통로 순서 MCP → 공유 → 화면 조작, 앱별 사용법 카드, 신뢰 등급, 학생·학부모·장부 정보 차단.
 - **코디 긴급 도움(원장 결정 12.8)**: [CODI_EMERGENCY_r1](codi/CODI_EMERGENCY_r1.md) — 「코디야 도와줘」로 가족 알림(미리 동의·10초 취소·자동 발송 예외)과 112·119 연결 준비(통화는 사람). 출시 전 위치정보 법률 확인.
 - **코디 돌봄 보조 로봇(원장 지시 12.9)**: [CODI_CARE_ROBOT_r1](codi/CODI_CARE_ROBOT_r1.md) — 일어서기 받쳐 주기·같이 걷기(실내 먼저)·옮기기는 로봇이 들지 않고 119·가족 연결. [멈춤] 세 곳, 손 놓으면 정지, 의료 판단 금지.
@@ -111,3 +114,5 @@
 - 학부모 번호 받기 — 암호화 저장·가린 표시·청구 알림톡 준비(2026-12-05 원장 결정) [작업 지시서 E](codi/PARENT_PHONE_CODI_r1.md).
 - 코디 작업 큐·지시서: [CODEX_WORK_ORDER](codi/CODEX_WORK_ORDER_r1.md) · 클로드 앱 전환 [TRANSITION](codi/CODI_TO_CLAUDE_MCP_TRANSITION_r1.md) · 스킨(MCP Apps) [CODI_SKIN](codi/CODI_SKIN_MCP_APPS_r1.md) · 문제제작 [FACTORY](codi/M3B_PROBLEM_FACTORY_SPEC_r1.md) · 인강 [LECTURE r2](codi/LECTURE_VIDEO_SPEC_r2.md) · 판매 패키지 [SALES](codi/CODI_SALES_PACKAGE_r1.md) · 장부 수집 [AUTO_COLLECT](codi/F2R_AUTO_COLLECT_AWS_SPEC_r1.md) · 시험지 서버 조판 PDF·HWPX [TYPESET](codi/EXAM_TYPESET_r1.md) · 사업계획서 코디(말로 쓰고 HWPX 양식) [BIZPLAN_CODI](codi/BIZPLAN_CODI_r1.md) · 작성 노하우 [ADVICE](codi/BIZPLAN_ADVICE_r1.md).
 - 정부지원코디(기업마당 공고 주 2회 수집 + `f2r_gov_support_list`): [지시서 r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
+
+- [회의·강의 기록과 공고 양식](codi/CODI_MEETING_RECORD_r1.md) · [문서 출력기 설정](../ops/codi/meeting-render.md)

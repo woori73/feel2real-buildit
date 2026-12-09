@@ -142,7 +142,7 @@ class WorksheetTemplateContractTest {
     for (String stage : new String[] {"ANALYSIS", "SCOPE", "DRAFT", "REVIEW", "REVISE", "PUBLISH"}) {
       assertThat(html).contains("data-stage=\"" + stage + "\"");
     }
-    assertThat(html).contains("다른 세션 3곳").contains("학생 풀이 페이지").contains("class=\"pp-table\"").contains("<th>지금 단계</th>")
+    assertThat(html).contains("다른 세션 1곳").contains("학생 풀이 페이지").contains("class=\"pp-table\"").contains("<th>지금 단계</th>")
         .contains("id=\"fTrack\"").contains("id=\"fRanges\"").contains("id=\"fPast\"").contains("id=\"fScope\"")
         .contains("id=\"fLabels\"").contains("id=\"fCount\"").contains("다른 회사의 지문·문항·그림은 싣지 않는다");
     Matcher m = Pattern.compile("(?:src|href)=\"(/(?:js|css)/[^\"?]+)").matcher(html);

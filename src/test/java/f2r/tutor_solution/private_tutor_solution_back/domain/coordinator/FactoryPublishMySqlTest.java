@@ -47,7 +47,7 @@ class FactoryPublishMySqlTest {
   }
 
   @Test
-  @DisplayName("given 국어 묶음·검수 3곳·완료 when 게시 승인 then 학생 목록(NAESIN)에 국어 머리 코드로 나오고, 내리면 목록에서 빠진다")
+  @DisplayName("given 국어 묶음·검수 1곳·완료 when 게시 승인 then 학생 목록(NAESIN)에 국어 머리 코드로 나오고, 내리면 목록에서 빠진다")
   void koreanPackagePublishesAndWithdraws() {
     // given
     String code = "TP-NAESIN-KOR-ZZT9-2602-R01";
@@ -66,8 +66,6 @@ class FactoryPublishMySqlTest {
     q.putArray("choices").add("대조").add("반복과 변화").add("말 건네기").add("청각").add("역순");
     publisher.submit(ADMIN, jobId, a);
     pass(jobId, "REVIEW-1");
-    pass(jobId, "REVIEW-2");
-    pass(jobId, "REVIEW-3");
     pcTasks.finish(ADMIN, jobId, FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("summary", "국어 1문항 시범").put("wikiRef", "it")));
 
     // when

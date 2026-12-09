@@ -63,6 +63,8 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
   List<EasyTransaction> findByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetweenOrderByOccurredOnAscTxnIdAsc(
       Long businessId, LocalDate from, LocalDate to, org.springframework.data.domain.Pageable limit);
 
+  long countByBusiness_BusinessIdAndOccurredOnBetween(Long businessId, LocalDate from, LocalDate to);
+
   long countByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetween(
       Long businessId, LocalDate from, LocalDate to);
 

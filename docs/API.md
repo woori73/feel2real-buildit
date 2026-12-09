@@ -5768,7 +5768,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - **도구 화면 이름 (2026-12-01)**: 도구에 MCP `title`을 붙인다 — `f2r_pc_task_*`는 「문제제작 맡기기」「문제제작 현황」「문제제작 — …」, `admissions_search`는 「입시상담 자료 검색」. 도구 이름(name)은 그대로.
 - **출결 대화 개선 (2026-12-02)**: `f2r_student_search`는 이름 비교에서 공백을 무시한다(음성 입력 「시험 학생」= 「시험학생」). `f2r_attendance_mark` 설명·서버 안내에 「시각을 말하지 않으면 occurredAt을 비우고(지금 KST) 되묻지 말고 바로 초안」을 명시.
 - **채점 정답 근거 (2026-11-19)**: `f2r_naesin_answer_key {examCode?, query?}` (읽기) → examCode 없으면 공개(PUBLISHED)된 디지털 내신(`tp_exams.kind=NAESIN`) 시험 목록(query로 제목 거르기, 문항 수), 있으면 문항별 `{no, answer(①~⑤, 복수는 "②,④"), points, explanation(600자까지)}`. 정답지 사진이 없을 때 순서: 내신 문제 → 이 도구 + 내신 Wiki `get_final_context`(generated_tests·final_deliverables·weekly_exam_finals) / 내신이 아닌 문제 → 사용자에게 정답지 사진을 문제지와 함께 요청 / 사용자가 문제지만으로 하라고 하면 직접 풀고 불확실한 문항은 「확인 필요」, 피드백에 "정답지 없이 Claude가 직접 풀어 채점함".
-- **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → **3곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
+- **학원 PC 작업 대기열 (2026-11-19, `coord_jobs.kind=PC_TASK`; 2026-11-22 검수 2곳 → 3곳, **2026-12-09 원장 지시로 1곳**, 제작 공장 정보·단계 보고 추가)** — F2R 서버는 Claude를 실행하지 않는다. PC·노트북·클라우드의 Claude Code(원장 구독 로그인)가 같은 커넥터로 가져가 처리한다.
   - `f2r_pc_task_request {requestId, type(WORKSHEET·EXPECTED·JIKBO·WEEKLY·OTHER), school, grade(「중2」·「2」·「중학교 2학년」은 내신 Wiki 키 「2학년」으로 맞춤), year, semester?, exam?, count?(1~200), instructions?, modelFrom?{school,grade,year,semester,exam}, preferredWorker?(CLOUD 기본 — 2026-11-19 사용자 지시로 클라우드 바로 처리·ACADEMY_PC·HOME_LAPTOP·ANY), waitMinutes?(0~1440, 기본 30), publishDigital?(기본 false), track?, ranges?[], pastExamRef?, scopeRef?, itemLabels?[], deliverTo?(완성 링크를 받을 이메일, 2026-12-01)}` (쓰기) → `queued`. 같은 requestId는 같은 작업. deliverTo는 형식 검사 후 plan에 저장하고 화면·목록에는 가려서(ab***@도메인) 보인다.
     - **제작 공장 정보(2026-11-22)**: `track`(과목·시험 구분 10종 `NAESIN` 내신 영어·`CSAT` 수능·`IBT`·`SAT`·`TOEIC`·`KOREAN` 국어·`MATH` 수학·`SOCIAL` 사회·`SCIENCE` 과학·`OTHER` 기타 과목)을 주면 `plan_json.factory`에 `ranges`(시험 범위 쪽수 구간 — `"12~45"`·`"72-83쪽"`·`"92"` 글 배열, 줄바꿈·쉼표로 나눈 한 덩어리 글, `{from,to}` 객체 모두 받음. 1~2000쪽, 30개까지, 시작 쪽 순서로 저장, 거꾸로·겹침은 거절)·`pastExamRef`·`scopeRef`(기출·시험범위 자료 위치, 500자)·`itemLabels`(`PAST_ELEMENT` 기출 평가 요소 기반·`SCOPE_LINKED` 시험 범위 연계·`CONCEPT` 개념 연습)를 담는다. 학교 시험 구분(`NAESIN`·`KOREAN`·`MATH`·`SOCIAL`·`SCIENCE`)은 school·grade·year 필수, 수능·공인시험(`CSAT`·`IBT`·`SAT`·`TOEIC`)은 없어도 된다(도구 필수 값은 `requestId`·`type`). track이 없으면 예전과 같다(내신 영어로 봄). 제목: 내신 영어 외에는 구분 이름이 앞에 붙는다(`제작 작업 · TOEIC · Part 5·6 · 예상문제(FINAL) 30문항`).
     - `coord_jobs.source`: Claude 대화로 맡기면 `MCP`, 제작 현황판 화면에서 올리면 `WEB`.
@@ -5780,7 +5780,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
   - `f2r_pc_task_upload_begin {jobId, filename, label?, upload_session}` (제작 세션 전용) → 작업을 가져간 MCP 연결에서 `f2r_pc_task_claim` 응답의 `upload_session`을 보내면 1회용 티켓을 발급한다. 처리 중 작업만 가능하며, 같은 작업의 미사용 티켓이 8개면 MCP 도구 결과에 `isError: true`와 사유 `too_many_pending_upload_tickets`를 돌려준다. 응답 `{upload_url, ticket_header, ticket, max_bytes, expires_in_seconds, curl}`. 티켓은 10분 안에 한 번만 쓸 수 있다.
   - `POST /mcp/factory/uploads` → `X-Factory-Upload-Ticket`과 `Content-Type: application/octet-stream`으로 원본 bytes를 보낸다. 결과 `{fileId, url}`. PDF·HTML·HWPX·ZIP의 확장자와 서명을 검사한다. 티켓이 없거나 만료·재사용이면 401, 허용되지 않은 파일 형식은 415, 50 MiB 초과는 413. 연결 권한이 해제되거나 작업이 끝난 티켓도 거절한다. 감사 기록은 `mcp_audit`의 `factory_ticket_upload`.
   - `GET /factory/files/{fileId}` → 로그인한 작업 요청자·같은 학원 원장·F2R 관리자만 내려받을 수 있다. 비로그인 요청은 로그인 후 같은 URL로 돌아오며 그 밖의 계정에는 404. HTML도 첨부 파일로 내려받는다. 작업 링크는 완료 메일과 제작 현황판 상세의 다운로드 목록에 표시된다.
-  - `f2r_pc_task_finish {jobId, outcome(DONE 기본·FAILED), summary, wikiRef?, downloads?}` (쓰기) → WORKSHEET·EXPECTED·JIKBO·WEEKLY의 DONE은 **마지막 FIX 이후 서로 다른 검수 세션 3곳의 PASS**가 있어야 한다(2026-11-22 대표 지시, 그 전에는 2곳). 결과 `result{label, summary, wikiRef, reviewedBy[], downloads?[{label,url}], delivery?{emailed, to(가림)|reason}}`. 2026-12-01: `downloads`(최대 10개, `https://feel2real.co.kr/` 링크만)를 받으면 DONE 때 deliverTo(없으면 계정 이메일)로 제목·요약·링크 메일을 보낸다. 메일이 실패해도 완료는 유지하고 `delivery.reason`만 남긴다. `/factory/files/{fileId}`는 해당 작업에 올린 파일만 첨부할 수 있다.
+  - `f2r_pc_task_finish {jobId, outcome(DONE 기본·FAILED), summary, wikiRef?, downloads?}` (쓰기) → WORKSHEET·EXPECTED·JIKBO·WEEKLY의 DONE은 **마지막 FIX 이후 만든 세션이 아닌 검수 세션 1곳의 PASS**가 있어야 한다(2026-12-09 원장 지시로 3곳 → 1곳. 그 전 2026-11-22 3곳, 처음 2곳). 결과 `result{label, summary, wikiRef, reviewedBy[], downloads?[{label,url}], delivery?{emailed, to(가림)|reason}}`. 2026-12-01: `downloads`(최대 10개, `https://feel2real.co.kr/` 링크만)를 받으면 DONE 때 deliverTo(없으면 계정 이메일)로 제목·요약·링크 메일을 보낸다. 메일이 실패해도 완료는 유지하고 `delivery.reason`만 남긴다. `/factory/files/{fileId}`는 해당 작업에 올린 파일만 첨부할 수 있다.
   - `f2r_pc_task_cancel {jobId}` (쓰기) → 대기 중만 `cancelled`.
   - workInstructions 순서: get_final_context → 그 학교 최근 기출(past_exams·exam_analyses)의 발문·선택지·편집·부호 그대로 → 기존 학습지 HTML(final_deliverables[].html_text) 모델 → 첫 페이지 F2R 로고(`https://feel2real.co.kr/img/F2R_logo_pure.svg`) → outputs/<jobId>/ 저장 → 새 세션 3회 검수(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`) → 원장님 알림·동의 → Wiki 저장(save_final·save_jikbo·register_weekly_exam_draft, confirm_token) + save_generated_test → (publishDigital이면) 디지털 모의고사 탑재 자료 준비(탑재는 개발 PR + 배포 승인) → finish. 단계마다 `f2r_pc_task_stage`로 보고. 수능·공인시험 구분은 get_final_context 대신 지시서의 자료 위치를 읽고, 저장은 원장님이 정한 곳(위치를 wikiRef에). 학생 풀이 페이지 게시는 세션이 하지 않고 원장이 제작 현황판에서 승인한다.
 - `f2r_undo {jobId, reason?}` (쓰기 도구) → 대화창으로 기록한(`completed`) 작업을 **기록 뒤 10분 안에만** 취소. 출결 행은 지우지 않고 `superseded`로 남기며(새 행 없음) 작업은 `cancelled`, 감사 이벤트에는 귀속 대상과 사유 입력 여부를 남긴다. 10분이 지나면 `{error}` — 출결부 정정을 쓴다.
@@ -5892,7 +5892,7 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 | `POST /api/admin/coord/factory` | 제작 요청 → 기존 대기열에 `queued`(201, 만든 작업 한 줄). 본문은 `f2r_pc_task_request`와 같다(`requestId` 필수 — 같은 번호는 같은 작업). `track` 필수, `type`은 `EXPECTED`·`WORKSHEET`·`JIKBO`·`WEEKLY`만(검수 없는 `OTHER`는 400) |
 | `GET /api/admin/coord/factory/{jobId}/brief` | 제작 지시서 `{briefMarkdown, briefHash}` — `f2r_pc_task_brief`와 같은 글 |
 | `POST /api/admin/coord/factory/{jobId}/cancel` | 대기 중인 요청 취소(누가 가져간 뒤에는 409) |
-| `POST /api/admin/coord/factory/{jobId}/publish/approve` | 원장 게시 승인. 완료(`completed`) + 검수 통과 3곳인 작업만(아니면 409) → 「탑재 대기」 |
+| `POST /api/admin/coord/factory/{jobId}/publish/approve` | 원장 게시 승인. 완료(`completed`) + 검수 통과 1곳 이상인 작업만(아니면 409) → 「탑재 대기」 |
 | `POST /api/admin/coord/factory/{jobId}/publish/done` `{url}` | 학생 풀이 페이지에 올린 뒤 「게시됨」 표시. 승인된 작업만(409), `url`은 `/`로 시작하는 우리 사이트 주소만(400) |
 | `POST /api/admin/coord/factory/{jobId}/publish/upload` (본문 = 게시용 파일 JSON) | **화면에서 바로 탑재**. 승인된 내신(영어) 작업만(409). `{examCode(TP-NAESIN-<학교>-<연도학기>-R<회차>, 학생 페이지에 있는 학교만), title, subtitle?, description?, timeLimitSec?(기본 7200), questions[{prompt, body?, choices[5], answer(A~E, 복수는 "B,D"), points(1~20), explanation}](1~100)}` → `tp_exams`(kind NAESIN, PUBLISHED)·`tp_questions`에 넣고 바로 「게시됨」. 결과에 `uploaded{examCode, questionCount, totalPoints}`. 형식 오류는 400(문항 번호와 함께 모아서), 그림 문항(`[[img:`)·이미 있는 시험 코드는 거절 |
 | `POST /api/admin/coord/factory/{jobId}/publish/withdraw` `{reason?}` | 승인·게시 표시를 되돌려 「게시 대기」로. 화면에서 올린 회차는 `tp_exams.status=ARCHIVED`로 학생 페이지에서도 내린다(행은 남김) |
@@ -5911,7 +5911,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 화면 API `/api/admin/coord/factory`(ADMIN, 본인 작업):
 - 현황판·자세히의 작업에 `examPackage{examCode, title, subtitle, questionCount, maxScore, timeLimitSec(학생 화면 시간 = 문항 수 × 30초), packageHash, submittedAt, published, studentUrl, firstQuestions[], passesAfterSubmit}`가 붙는다(묶음이 있을 때).
-- `POST /{jobId}/publish/approve` — 묶음이 있으면 마지막 제출 뒤 검수 PASS 3곳을 확인하고 `tp_exams`·`tp_questions`에 PUBLISHED로 넣은 뒤 「게시됨」(`publish.url` = 학생 페이지). 모자라면 400 문장이고 승인 기록도 남기지 않는다. 묶음이 없으면 예전처럼 APPROVED(탑재 대기).
+- `POST /{jobId}/publish/approve` — 묶음이 있으면 마지막 제출 뒤 검수 PASS 1곳을 확인하고 `tp_exams`·`tp_questions`에 PUBLISHED로 넣은 뒤 「게시됨」(`publish.url` = 학생 페이지). 모자라면 400 문장이고 승인 기록도 남기지 않는다. 묶음이 없으면 예전처럼 APPROVED(탑재 대기).
 - `tp_exams.time_limit_sec`는 두 경로 모두 **7200**으로 넣는다(내신 풀이 화면이 이 값을 가정하고 경과 시간을 계산함 — 다른 값이면 시작하자마자 제출됨). 학생 화면 시간은 문항당 30초.
 - `POST /{jobId}/publish/withdraw` — 이 화면에서 올린 시험(검수받은 묶음·게시용 파일 모두)은 `tp_exams.status=ARCHIVED`로 내린다.
 - 검수받은 묶음이 있는 작업은 `publish/upload`(게시용 파일)를 받지 않는다(`canUpload=false`) — 검수하지 않은 다른 파일이 올라가지 않게.
@@ -6011,8 +6011,10 @@ MCP(제작·검수 세션, 원장 계정 연결):
 ### 코디 장부 자동 정리와 세무 자료
 
 - `f2r_ledger_summary {businessId?, from?, to?}`는 화면 기준 `dashboard`, `questions{count,message}`, KST 지난달의 `lastMonth`, `taxGrade`, 수집 상태를 돌려준다. 분개 손익·상위 계정·미분개(`revenue`, `expense`, `netIncome`, `unposted` 등)는 ADMIN 전용이다.
-- `f2r_ledger_questions {businessId?, month?}`는 달(KST, 생략하면 이번 달)의 확인할 거래 개수 및 최대 100건의 `txnId`, 날짜, 금액, 가맹점, 중복 의심 여부, 같은 답을 기억할 수 있는지(`canRemember`), `choices[{choice,label}]`를 반환한다. `ui://f2r-codi/ledger-questions` 버튼은 대화에 답을 올린다.
-- `f2r_ledger_answer {businessId?, requestId, answers:[{txnId,choice,remember}]}`와 `f2r_ledger_rule_change {businessId?,requestId,merchant,direction,choice?,remove?}`는 변경 초안이다. 대화 동의 후 `f2r_confirm`으로 적용한다. `SAME`은 중복 의심 거래의 제외 답으로만 쓴다. 지출은 개인 사용(`PRIVATE`)을 선택할 수 있으며 수입은 표시된 계정 코드로 분류한다. 같은 작업의 완료 확인을 다시 보내면 기존 결과를 반환한다.
+- `f2r_ledger_questions {businessId?,month?,merchant?}`는 선택한 사업체의 해당 달 전체 거래 수 `total`, 추가로 답할 필요가 없는 건수 `autoReady`(기정리·제외 포함), 확인 대기 `needsCheck`, 유효 분개가 없는 건수 `unposted`를 반환한다. `total = autoReady + needsCheck`이며 unposted는 별도 지표다. 기존 `count`는 needsCheck와 같다. 질문에는 거래 번호·일자·금액·가린 거래처·방향·이체 여부·요일·선택지와 `suggested`(choice·label 또는 null), 판단 근거 `reason`이 있다. 거래의 accountDirection별 활성 계정 목록(accountChoices)은 설명에 맞는 답을 고를 때 쓴다. 상호를 지정하면 일치하는 대기 거래 번호를 `matchedTxnIds`로 준다.
+- `f2r_ledger_answer {businessId?,requestId,answers:[{txnId,choice,remember}],rules?:[{txnId,target,direction,weekday?,choice}]}`는 답 여러 건과 다음에 적용할 규칙을 한 초안에 묶는다. 조건 규칙의 기준 거래는 답안에 포함하고 해당 답은 remember=false로 보낸다. 요일은 월=1~일=7. MERCHANT는 거래처, PAYEE는 해당 이체 상대, TRANSFER는 해당 요일 이체 전체다. `SAME`은 중복 의심 거래만, `PRIVATE`는 지출만 선택한다. 승인 전 분개·규칙 추가 0건. 기존 `f2r_confirm` 한 번에 함께 적용하며 완료된 확인을 다시 보내면 기존 결과를 준다.
+- `f2r_ledger_rule_change`는 같은 조건의 규칙 변경·삭제(remove=true)를 제안한다. 기존 merchant·direction 형식도 지원한다. PAYEE·TRANSFER는 소유 사업체의 txnId로 지정하고 TRANSFER는 weekday가 필수다.
+- `f2r_ledger_summary`에 선택 인자 `review=true`를 주면 종료일까지 최근 3개월의 월별 수입·지출, 고정비(임차료+관리비)와 지출 대비 비율, 급여·강사비 합계와 수입 대비 비율·전월 차이를 `reviewMonths`로 준다. 비율의 분모가 0 이하면 null이다. 마지막 수집일은 기존 collection 자료를 사용한다. 개인별 급여는 MCP 응답에 포함하지 않는다.
 - `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공하며 해당 연도의 확인할 거래를 모두 처리한 후 생성한다.
 - 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
 - `POST /api/mcp/settings/ledger-auto {businessId,enabled}`는 같은 출처의 원장/관리자가 사업체 자동 정리를 바꾼다. `GET /api/tutor/easy/ledger-status?businessId=&month=`는 건수와 쉬운 세무 등급을 제공한다. `POST /api/tutor/easy/tax-partner-interest?businessId=`는 같은 출처에서 사업체의 관심만 표시한다.
@@ -6308,3 +6310,25 @@ Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 서버가 F2R 교
 외부 F2R 커넥터에서 모의고사·시험 결제·홈택스 연습·결석 예약·사람 기억을 요청하면 코디와 동일한 초안 도구를 사용한다. `coord:draft`와 기존 원장·시연 조건을 충족해야 한다. 외부 호출은 `AWAITING_OWNER_BUTTON`과 로그인용 `reviewUrl`을 반환한다. 원장 자신의 코디 대화에서 30분 안에 승인할 때 원래 연결의 동의와 학원 권한을 다시 검사한다.
 
 LG REST 요청의 공개 앱 식별자는 해시를 검증한 공식 SDK에서 빌드 시 가져온다. 개인 열쇠는 기존 학원별 금고에서 가져온다. [휴대폰 도구 비교표](codi/CODI_PARITY_r1.md)
+
+### 코디 회의·강의 기록
+
+코디와 Claude의 공통 MCP 범위는 `bizplan:write`이다. `f2r_bizplan_form_begin`은 사업체별 양식 등록 화면을, `f2r_bizplan_form_read`는 칸·프로필·확인 상태를 반환한다. `f2r_bizplan_mentoring_add`는 본인의 회의 기록을 검토하는 링크를 반환한다. `f2r_bizplan_export`는 확인된 양식과 버전의 로그인 전용 다운로드 주소를 반환한다. 제출 기준 확인과 새 버전 반영은 소유자가 화면에서 직접 선택한다.
+
+모바일·웹 API의 기준 경로는 `/api/dashboard/codi-agent/meeting-records`이다. 로그인한 계정의 `GET /businesses`로 사업체를 선택한다. 모든 사업체 경로에서 소유자·학원·사업체를 검사하고 쓰기 요청에서는 Origin도 확인한다.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| POST /{business}/forms | multipart file(HWPX), series(같은 사업·양식의 구분 이름), notice(공고문 텍스트). 현재 양식에서 규칙을 뽑고 확인 대기 프로필을 만든다 |
+| GET /{business}/forms 또는 /{business}/forms/{formId} | 내 기수 목록 또는 해당 양식의 칸과 프로필 |
+| POST /{business}/forms/{formId}/confirm | 사람이 확인한 제출 형식·작성 기준·삭제할 안내 ID. 기수당 한 번 확정 |
+| POST /{business} | consent, studentLesson, format, bytes, 선택 formId. 동의 후에만 임시 업로드 권한 발급 |
+| POST /{business}/{id}/uploaded | 전송 성공을 알리고 서버에서 크기·형식을 확인한 뒤 받아쓰기 시작 |
+| GET /{business} | 내 최근 기록, 단계, 조언·시각·확인 필요·제안 |
+| POST /{business}/{id}/forms/{formId} | 양식 없이 정리한 기록에 확인된 양식을 연결 |
+| POST /{business}/{id}/apply | 선택한 제안 인덱스 배열. 중복 전송은 같은 버전 반환 |
+| GET /{business}/forms/{formId}/versions/{version} | 프로필에서 허용한 PDF 우선, 다음 HWPX 또는 DOCX. X-Document-Pages 및 X-Document-Warnings(base64url UTF-8 JSON 배열). PDF는 최종 파일 쪽수, 편집 파일은 추정 |
+| GET /notifications, POST /{business}/{id}/seen | 로그인한 원장에게 완료 알림 표시·확인 |
+| DELETE /{business}/{id} | 원장 기록 삭제. 처리 중이면 원본·중간물 정리 뒤 삭제 |
+
+PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용한다. DOCX 전용 공고에는 시스템 전체에 H2Orestart가 등록된 LibreOffice가 필요하다. 양식에서 지정한 글꼴은 출력기에 설치한다. [출력기와 임시 저장소 설정](../ops/codi/meeting-render.md)

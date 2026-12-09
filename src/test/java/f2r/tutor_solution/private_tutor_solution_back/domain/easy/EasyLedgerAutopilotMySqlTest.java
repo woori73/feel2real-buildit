@@ -409,6 +409,110 @@ class EasyLedgerAutopilotMySqlTest {
     return new Cookie("ACCESS_TOKEN", jwt.issue(actor.userId(), actor.loginId(), actor.role()));
   }
 
+  @Test
+  @Transactional
+  void givenTwelvePendingAndTwoRules_whenOwnerConfirmsOnce_thenBooksAndRulesCommitOnce() {
+    // given: two unrelated synthetic counterparties, plus a transaction at another business.
+    long bid = business().getBusinessId(), foreign = business().getBusinessId();
+    var owner = actor("ADMIN");
+    var saturday = LocalDate.of(2026,11,7);
+    var answers = new ArrayList<Map<String,Object>>();
+    var proposed = new ArrayList<Map<String,Object>>();
+    long foreignId = saved(foreign,saturday,"가명 상점",700,"EXPENSE",null);
+    for (int index = 0; index < 12; index++) {
+      boolean bank = index < 6;
+      String item = bank ? "EXPENSE_SALARY" : SUPPLIES;
+      long id = bank ? transfer(bid,saturday,"가명 상대",100 + index)
+          : saved(bid,saturday,"가명 상점",100 + index,"EXPENSE",null);
+      answers.add(Map.of("txnId",id,"choice",item,"remember",false));
+      if (index == 0 || index == 6) proposed.add(Map.of("txnId",id,"choice",item,"direction","EXPENSE",
+          "target",bank ? "PAYEE" : "MERCHANT","weekday",6));
+    }
+    var review = codi.ledgerQuestions(owner,bid,"2026-11","가명 상대");
+    assertThat(review).containsEntry("total",12L).containsEntry("needsCheck",12).containsEntry("autoReady",0L)
+        .containsEntry("unposted",12L);
+    assertThat((List<?>)review.get("matchedTxnIds")).hasSize(6);
+    assertThat(autopilot.questions(bid,saturday,saturday)).allSatisfy(row -> {
+      assertThat(row.txnId()).isNotEqualTo(foreignId);
+      assertThat(row.merchant()).doesNotContain("가명");
+      assertThat(row.reason()).isNotBlank();
+    });
+    var mapper = JsonMapper.builder().build();
+    var draft = codi.requestLedgerChange(owner,"test","LEDGER_ANSWER","batch-one",bid,
+        mapper.valueToTree(Map.of("answers",answers,"rules",proposed)),"");
+    assertThat(journalExpense(bid)).isZero();
+    assertThat(ruleCount(bid)).isZero();
+
+    // when: the same confirmation is delivered twice
+    for (int n=0; n<2; n++) assertThat(codi.confirmFromChat(owner,(String)draft.get("jobId"),
+        (String)draft.get("planHash"),"")).containsEntry("status","completed");
+
+    // then
+    assertThat(journalExpense(bid)).isEqualTo(1266);
+    assertThat(ruleCount(bid)).isEqualTo(2);
+    assertThat(codi.ledgerQuestions(owner,bid,"2026-11")).containsEntry("autoReady",12L);
+    var next = LocalDate.of(2026,12,5);
+    assertThat(transactions.findById(transfer(bid,next,"가명 상대",500)).orElseThrow().getLedgerAutoBasis()).startsWith("RULE:");
+    for (long id : List.of(transfer(bid,next.plusDays(1),"가명 상대",510),
+        transfer(bid,next,"다른 상대",520),saved(bid,next,"가명 상대",530,"EXPENSE",null))) {
+      assertThat(transactions.findById(id).orElseThrow().getLedgerQuestion()).isNotBlank();
+    }
+    assertThat(ruleCount(foreign)).isZero();
+    assertThat(journalExpense(foreign)).isZero();
+  }
+
+  @Test
+  @Transactional
+  void givenOnePreviouslyChosenAccount_whenReviewingNextTransaction_thenSuggestionNamesItsBasis() {
+    long bid = business().getBusinessId();
+    saved(bid,NOVEMBER.minusDays(1),"가상상점",200,"EXPENSE",SUPPLIES);
+    saved(bid,NOVEMBER,"가상상점",300,"EXPENSE",null);
+    var q = autopilot.questions(bid,NOVEMBER,NOVEMBER).getFirst();
+    assertThat(q.suggested().choice()).isEqualTo(SUPPLIES);
+    assertThat(q.reason()).contains("지난 1번","학원 물품");
+    var alternatives = JsonMapper.builder().build().valueToTree(autopilot.review(bid,NOVEMBER,NOVEMBER,null))
+        .at("/accountChoices/EXPENSE");
+    assertThat(alternatives.toString()).contains("EXPENSE_PRINT");
+    autopilot.applyAnswers(bid,List.of(new EasyLedgerAutopilot.Answer(q.txnId(),"EXPENSE_PRINT",false)));
+    assertThat(transactions.findById(q.txnId()).orElseThrow().getAccount().getCode()).isEqualTo("EXPENSE_PRINT");
+  }
+
+  @Test
+  @Transactional
+  void givenSaturdayTransferRule_whenNextMonthHasNewPayees_thenOnlyMatchingTransfersArePosted() {
+    long bid = business().getBusinessId();
+    var owner = actor("ADMIN");
+    long example = transfer(bid,LocalDate.of(2026,11,7),"가명 상대",100);
+    var args = JsonMapper.builder().build().valueToTree(Map.of("txnId",example,"direction","EXPENSE",
+        "target","TRANSFER","weekday",6,"choice","EXPENSE_SALARY"));
+    var draft = codi.requestLedgerChange(owner,"test","LEDGER_RULE","saturday-transfers",bid,args,"");
+    assertThat(ruleCount(bid)).isZero();
+    codi.confirmFromChat(owner,(String)draft.get("jobId"),(String)draft.get("planHash"),"");
+    var sat = LocalDate.of(2026,12,5);
+    long payroll = transfer(bid,sat,"새 가명 상대",600);
+    assertThat(transactions.findById(payroll).orElseThrow().getLedgerAutoBasis()).startsWith("RULE:");
+    assertThat(transactions.findById(transfer(bid,sat.plusDays(1),"새 가명 상대",800)).orElseThrow()
+        .getLedgerQuestion()).isNotNull();
+    assertThat(transactions.findById(saved(bid,sat,"새 가명 상대",700,"EXPENSE",null)).orElseThrow()
+        .getLedgerQuestion()).isNotNull();
+    var summary = codi.ledgerSummary(owner,bid,"2026-12-01","2026-12-20",true);
+    var months = JsonMapper.builder().build().valueToTree(summary.get("reviewMonths"));
+    assertThat(months.size()).isEqualTo(3);
+    assertThat(months.get(2).path("payroll").asLong()).isEqualTo(600);
+    assertThat(months.get(2).path("payrollChange").asLong()).isEqualTo(600);
+    assertThat(months.get(2).path("payrollShareOfIncomePct").isNull()).isTrue();
+    assertThat(months.toString()).doesNotContain("새 가명 상대");
+  }
+
+  private long ruleCount(long bid) {
+    return db.queryForObject("select count(*) from easy_ledger_merchant_rules where business_id=?", Long.class,bid);
+  }
+
+  private long transfer(long bid,LocalDate day,String label,long amount) {
+    return ledger.createTxn(new EasyTxnRequest(bid,day,"EXPENSE",amount,null,label,"시험 이체",
+        "계좌이체",null,null,null,null,null,null)).txnId();
+  }
+
   private long saved(long bid, LocalDate date, String merchant, long amount, String direction, String accountCode) {
     Long account = accountCode == null ? null : accounts.findByCode(accountCode).orElseThrow().getAccountId();
     return ledger.createTxn(new EasyTxnRequest(bid, date, direction, amount, null, merchant, "테스트",

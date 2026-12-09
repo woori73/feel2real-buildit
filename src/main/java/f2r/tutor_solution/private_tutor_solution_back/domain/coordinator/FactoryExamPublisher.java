@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 제작 공장의 시험 묶음 제출·읽기와 학생 풀이 페이지 탑재({@link FactoryExamContract}).
  *
- * <p>순서: 제작 세션이 처리 중인 작업에 묶음을 제출(MCP {@code f2r_pc_task_exam_submit}) → 검수 세션 3곳이 같은 묶음을 읽고
+ * <p>순서: 제작 세션이 처리 중인 작업에 묶음을 제출(MCP {@code f2r_pc_task_exam_submit}) → 검수 세션 1곳이 같은 묶음을 읽고
  * ({@code f2r_pc_task_exam_read}) PASS → 작업 완료 → 원장이 제작 현황판에서 「게시 승인」하면 {@link #publish}가 {@code tp_exams}·
  * {@code tp_questions}에 status=PUBLISHED로 넣는다. 제출 뒤에 남은 PASS만 센다(제출을 바꾸면 검수를 다시 받아야 한다).
  * 게시 내림은 {@code tp_exams.status=ARCHIVED}(응시 기록이 있으므로 지우지 않는다).
@@ -135,7 +135,7 @@ public class FactoryExamPublisher {
   }
 
   /**
-   * 학생 풀이 페이지에 넣는다(원장 게시 승인 때 호출). 검수 3곳이 제출 뒤 판을 통과했어야 한다. 학생 페이지 주소를 돌려준다.
+   * 학생 풀이 페이지에 넣는다(원장 게시 승인 때 호출). 검수 1곳이 제출 뒤 판을 통과했어야 한다. 학생 페이지 주소를 돌려준다.
    * 시험 코드가 그사이 다른 곳에서 쓰였으면 거절한다.
    */
   @Transactional
@@ -190,7 +190,7 @@ public class FactoryExamPublisher {
     return row;
   }
 
-  /** 게시하기 전 확인: 지금 판으로 검수 3곳, 시험 코드가 그사이 다른 곳에서 쓰이지 않았는지. 어긋나면 이유와 함께 거절. */
+  /** 게시하기 전 확인: 지금 판으로 검수 1곳, 시험 코드가 그사이 다른 곳에서 쓰이지 않았는지. 어긋나면 이유와 함께 거절. */
   @Transactional(readOnly = true)
   public void requirePublishable(String jobId, List<CoordJobEvent> history) {
     FactoryExamPackage pkg = packages.findById(jobId).orElseThrow(() -> new IllegalStateException("제출된 시험 묶음이 없습니다."));
