@@ -78,7 +78,21 @@
       };
     });
   }
+  function delegation(owner, room, cardId, source, requestId) {
+    return transaction((active, session, items) => {
+      if (!owner || owner !== active || !room || !cardId) return;
+      const id = 'delegation/' + room;
+      const req = items.get([owner,id]);
+      req.onsuccess = () => {
+        const previous = req.result?.expires > Date.now() ? req.result.value : null;
+        if (source && previous?.cardId !== cardId) return;
+        const value = previous?.cardId === cardId ? previous : {cardId};
+        if (source) value[source] = requestId;
+        items.put({owner,id,value,expires:Date.now()+DAY});
+      };
+    });
+  }
   scope.codiLocalAttachments = {activate, read, sent,
-    delegation:(owner,room,value) => write(owner,"delegation/" + room,value,DAY), draft:(owner,value) => write(owner,'draft',value,DAY),
+    delegation, draft:(owner,value) => write(owner,'draft',value,DAY),
     purge:() => transaction((active,session,items) => prune(items))};
 })(globalThis);

@@ -93,7 +93,7 @@
         headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
       if (!response.ok) throw Error();
       if (epoch !== generation || owner !== account) return;
-      if (kind !== '공유 자료') await local().delegation(account,room,{...delegation,[kind]:id});
+      if (kind !== '공유 자료') await local().delegation(account,room,delegation.cardId,kind,id);
       await plugin.dismiss({id});
       if (epoch !== generation || owner !== account) return;
       reset();

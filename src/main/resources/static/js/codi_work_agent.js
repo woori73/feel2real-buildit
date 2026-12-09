@@ -288,8 +288,40 @@
     }
     return table;
   }
+  function shareButton(box, label, text, onOpened) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    element.className = 'codi-share-button';
+    const owner = principal;
+    const retryMessage = '공유창을 열지 못했어요. 다시 눌러 주세요.';
+    let opening = false;
+    element.onclick = async () => {
+      if (opening || owner !== principal) return;
+      opening = element.disabled = true;
+      if (status.textContent === retryMessage) status.textContent = '';
+      try {
+        const native = window.Capacitor;
+        if (native?.getPlatform?.() === 'android' && native.isPluginAvailable?.('CodiShare')) {
+          await native.Plugins.CodiShare.open({text});
+        } else if (navigator.share) {
+          await navigator.share({text});
+        } else {
+          status.textContent = '이 브라우저에서는 공유창을 열 수 없어요.';
+          return;
+        }
+        if (owner === principal && onOpened) await onOpened().catch(draftWarning);
+      } catch (error) {
+        if (owner === principal && error?.name !== 'AbortError') status.textContent = retryMessage;
+      } finally {
+        opening = element.disabled = false;
+      }
+    };
+    box.append(element);
+    return element;
+  }
   function stalePrompts(token = conversationId) {
-    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) {
+    for (const b of log.querySelectorAll('button:not(.codi-share-button):not([data-action=UNDO])')) {
       if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
     }
   }
@@ -376,9 +408,14 @@
       const phone = phoneButtons(card, globalThis.codiPhoneReady, globalThis.codiIntentsReady);
       if (phone) {
         const hint = document.createElement('p');
-        hint.textContent = !phone.intent ? '아직 보내지 않음 · 방식을 고르고 승인해 주세요'
-          : phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
+        if (phone.intent) {
+          hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
             : '휴대폰 코디 앱에서 열 수 있어요';
+        } else {
+          hint.textContent = phone.share && !phone.direct
+            ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
+            : '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
+        }
         box.append(hint);
         const add = (label, primary, run) => {
           const b = document.createElement('button');
@@ -391,10 +428,14 @@
         if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct', () => phone.intent
           ? globalThis.codiIntentAction?.(card.phone, card.id)
           : globalThis.codiPhoneAction?.(card.phone, card.id));
-        // 공유로 보내기: 공유 방식 구현이 있으면 그것을, 없으면 시스템 공유 창에 문장만 넘긴다.
-        if (phone.share) add('공유로 보내기', phone.primary === 'share', () => globalThis.codiShareAction
-          ? globalThis.codiShareAction(card.phone, card.id)
-          : navigator.share?.({ text: card.phone.message || card.phone.target }).catch(() => {}));
+        if (phone.share) {
+          const plan = card.phone, delegate = plan.action === 'DELEGATE';
+          const text = delegate ? '[코디 위임] ' + plan.message : plan.message || plan.target;
+          const share = shareButton(box, '공유로 보내기', text, delegate
+            ? () => local.delegation(principal, answer.conversationId, card.id) : null);
+          share.classList.add('codi-phone-run');
+          if (phone.primary === 'share') share.classList.add('codi-primary');
+        }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {
         const kakao = document.createElement('button');
@@ -418,7 +459,8 @@
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
-      } else {
+        if (card.summary) shareButton(box, '공유', card.summary);
+      } else if (!phone) {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
         box.append(receipt);
@@ -441,6 +483,9 @@
         } else if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
       }
       row.append(box);
+    }
+    if (answer.message && !answer.cards?.some(card => card.type === 'PHONE_ACTION' || card.status === 'review_required')) {
+      shareButton(row, '공유', answer.message);
     }
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
@@ -475,7 +520,7 @@
     if (!retry && message && token && !submission.photos) {
       // Bind a reply to the prompt on this screen even if another tab advances the conversation.
       const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>
-        box.dataset.conversation === token && box.querySelector('button:not([data-action="UNDO"]):not([data-stale="true"])'));
+        box.dataset.conversation === token && box.querySelector('button:not(.codi-share-button):not([data-action="UNDO"]):not([data-stale="true"])'));
       request.replyToCardId = prompt?.dataset.card || '';
     }
     const readReply = window.codiReadAloud?.(request.message, token);
