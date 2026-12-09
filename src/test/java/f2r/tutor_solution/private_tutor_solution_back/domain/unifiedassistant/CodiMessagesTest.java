@@ -270,6 +270,19 @@ class CodiMessagesTest {
     } finally { server.stop(0); }
   }
 
+  @Test
+  void givenShortSuppliedText_whenChoosingFastModel_thenKeepConnectedToolsAndOutputBudget() {
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic");
+    var shortWork = messages.request(List.of(), "다음을 요약해 줘: 회의는 월요일이야.", null, turn);
+    var research = messages.request(List.of(), "학교 공지를 찾아 자료를 대조해 줘", null, turn);
+    assertThat(shortWork.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(shortWork.tools()).isEqualTo(research.tools());
+    assertThat(shortWork.maxTokens()).isEqualTo(research.maxTokens());
+    assertThat(research.model().asString()).isEqualTo("claude-sonnet-5-5");
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
