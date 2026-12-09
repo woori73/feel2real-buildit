@@ -25,3 +25,30 @@ test('given 승인한 안내문 when 공유 화면을 다녀오고 대화를 복
   await expect(page.getByRole('button',{name:'승인하고 저장'})).toHaveCount(0);
   expect(approvals).toBe(1);
 });
+
+test('given 구형 WebView when 카톡이 열리지 않으면 then 같은 청구서에서 다시 공유 창을 연다', async ({page}) => {
+  await page.setContent('<div data-url="https://example.test/bill" data-id="test" data-demo="true"><span data-sent></span><button>카톡 공유</button></div><p id="share-feedback"></p>');
+  await page.evaluate(() => {
+    document.body.dataset.kakaoKey = 'test-only';
+    window.Capacitor = {getPlatform: () => 'android', isPluginAvailable: () => false};
+    window.openedLinks = [];
+    window.Kakao = {isInitialized: () => true, Share: {sendDefault(payload) {
+      window.openedLinks.push(payload.link.webUrl);
+      if (window.openedLinks.length === 2) {
+        Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+    }}};
+  });
+  const root = require('path').resolve(__dirname, '../../src/main/resources/static/js');
+  await page.addScriptTag({path:root+'/codi_kakao_share.js'});
+  await page.addScriptTag({path:root+'/tuition_share.js'});
+  await page.clock.install();
+  await page.getByRole('button',{name:'카톡 공유'}).click();
+  await page.clock.fastForward(5000);
+  await expect(page.locator('#share-feedback')).toContainText('카톡을 열지 못했어요');
+  await expect(page.locator('[data-sent]')).toBeEmpty();
+  await page.getByRole('button',{name:'카톡 열기'}).click();
+  await expect(page.locator('[data-sent]')).toHaveText('공유 창 열림');
+  expect(await page.evaluate(() => window.openedLinks)).toEqual(['https://example.test/bill','https://example.test/bill']);
+});
