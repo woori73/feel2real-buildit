@@ -27,7 +27,7 @@ public class CodiSpeechBridgeTest {
         String html = "<!doctype html><title>loading</title><script>(async () => {"
             + "const speech = window.Capacitor?.Plugins?.SpeechRecognition;"
             + "if (!speech || !window.Capacitor?.Plugins?.Camera?.getPhoto) { document.title = 'probe:absent'; return; }"
-            + "try { const result = await speech.available();"
+            + "try { await speech.stop(); await speech.stop(); const result = await speech.available();"
             + "document.title = 'probe:' + window.Capacitor.getPlatform() + ':' + typeof result.available; }"
             + "catch { document.title = 'probe:error'; }"
             + "})();</script>";

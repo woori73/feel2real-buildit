@@ -14,7 +14,7 @@
     return value.length <= maxLength ? value : null;
   }
 
-  // Both bridges resolve start() with final text only. Interim words only reset the quiet timer.
+  // Interim events are previews. Only a final result may edit the draft.
   function browserPlugin(Recognition) {
     if (!Recognition) return null;
     let recognizer;
@@ -51,11 +51,27 @@
     };
   }
 
+  function speechPlugin() {
+    const cap = window.Capacitor;
+    if (cap?.getPlatform?.() === 'android') return cap.Plugins?.SpeechRecognition;
+    return browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  // The Android plugin is shared across both buttons. A new listen must wait for
+  // pending listener registration and native microphone release from the last tap.
+  const bridgeQueues = new WeakMap();
+  function useBridge(plugin, operation) {
+    const next = (bridgeQueues.get(plugin) || Promise.resolve()).then(operation);
+    bridgeQueues.set(plugin, next.catch(() => {}));
+    return next;
+  }
+
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
     mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
-    let generation = 0, running = false, listener = null, timer = null, silenceTimer = null;
-    let partialListener, waitingForReady = false, recognizing = false;
+    let generation = 0, running = false, handles = [], timer = null, silenceTimer = null;
+    let waitingForReady = false, recognizing = false;
+    let release;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
     function finish() {
       if (!running || finishing) return Promise.resolve(false);
@@ -68,7 +84,7 @@
       // On earlier APKs finish is unavailable. Keep the current recognition callback alive.
       if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
       unschedule(quiet); // The current recognition must acknowledge finish, even if an earlier segment is final.
-      deadline = schedule(() => { cancel(); message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); }, 5000);
+      deadline = schedule(() => { message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
       return result;
     }
     function completeFinal() {
@@ -86,15 +102,23 @@
       unschedule(quiet); unschedule(deadline);
       if (settled) { settled(false); settled=null; }
       unschedule(timer); unschedule(silenceTimer);
-      if (partialListener) { Promise.resolve(partialListener.remove()).catch(() => {}); partialListener = null; }
-      if (listener) { Promise.resolve(listener.remove()).catch(() => {}); listener = null; }
     }
     function cancel() {
-      const wasRunning = running;
-      generation++; running = false; cleanup();
-      // Stop also covers cancellation while start() is still awaiting its first result.
-      if (wasRunning && plugin) Promise.resolve(plugin.stop()).catch(() => {});
-      if (wasRunning) state('idle');
+      if (!running) return;
+      generation++;
+      running = false;
+      cleanup();
+      const registered = handles;
+      handles = [];
+      release = plugin && useBridge(plugin, async () => {
+        try {
+          await Promise.allSettled(registered.map(handle => Promise.resolve().then(() => handle.remove())));
+        } finally {
+          await plugin.stop();
+        }
+      }).catch(() => {}); // The next start also checks stop before acquiring the mic.
+      state('idle');
+      return release;
     }
     async function start() {
       if (running) { cancel(); message('음성 입력을 취소했습니다. 기존 입력은 유지됩니다.'); return; }
@@ -103,7 +127,7 @@
       const valid = () => running && turn === generation && current();
       function timeout() {
         if (!valid()) return;
-        cancel(); message('음성 입력 시간이 끝났습니다. 받아쓴 내용을 확인해 주세요.');
+        message('음성 입력 시간이 끝났습니다. 받아쓴 내용을 확인해 주세요.'); cancel();
       }
       function waitForSpeech() {
         unschedule(silenceTimer);
@@ -111,8 +135,15 @@
       }
       finishing=false; hasFinal=false; pendingSpeech=false; waitingForReady=false; recognizing=false;
       running = true; state('requesting');
+      if (mode === 'talk') timer = schedule(timeout, 120000);
       try {
         if (!plugin) { message(reinstall); return; }
+        await useBridge(plugin, async () => {
+          // A reloaded WebView no longer has handles from the previous document.
+          await plugin.stop();
+          await plugin.removeAllListeners?.();
+        });
+        if (!valid()) return;
         const availability = await plugin.available();
         if (!valid()) return;
         if (availability.available === false) { message(unavailable); return; }
@@ -121,37 +152,40 @@
         const granted = permission.speechRecognition === 'granted' ? permission : await plugin.requestPermissions();
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
-        if (availability.partialWithFinal) {
-          const partial = await plugin.addListener('partialResults', event => {
-            if (!valid() || !event.matches?.[0]) return;
-            waitingForReady = false;
-            pendingSpeech = true;
-            armQuiet();
-            interim(event.matches[0]);
-          });
-          if (!valid()) { await partial.remove(); return; }
-          partialListener = partial;
-        }
-        const handle = await plugin.addListener('listeningState', event => {
+        const registered = handles;
+        await useBridge(plugin, async () => {
           if (!valid()) return;
-          if (event.status === 'started') {
-            pendingSpeech=true; waitingForReady=false; unschedule(quiet);
-            unschedule(silenceTimer);
-            silenceTimer = null;
-          } else if (event.status === 'stopped') {
-            // End-of-speech is a segment boundary, not a final transcript.
-            if (pendingSpeech) armQuiet();
-            waitForSpeech();
-          } else if (event.status === 'ready' && waitingForReady && !pendingSpeech) {
-            // The provider's startup interval was not listening time.
-            waitingForReady = false;
-            armQuiet();
+          if (availability.partialWithFinal) {
+            registered.push(await plugin.addListener('partialResults', event => {
+              if (!valid() || !event.matches?.[0]) return;
+              waitingForReady = false;
+              unschedule(silenceTimer);
+              silenceTimer = null;
+              pendingSpeech = true;
+              armQuiet();
+              interim(event.matches[0]);
+            }));
           }
-          state(event.status === 'stopped' ? 'converting' : 'listening');
+          if (!valid()) return;
+          registered.push(await plugin.addListener('listeningState', event => {
+            if (!valid()) return;
+            if (event.status === 'started') {
+              pendingSpeech=true; waitingForReady=false; unschedule(quiet);
+              unschedule(silenceTimer);
+              silenceTimer = null;
+            } else if (event.status === 'stopped') {
+              // End-of-speech is a segment boundary, not a final transcript.
+              if (pendingSpeech) armQuiet();
+              waitForSpeech();
+            } else if (event.status === 'ready' && waitingForReady && !pendingSpeech) {
+              // The provider's startup interval was not listening time.
+              waitingForReady = false;
+              armQuiet();
+            }
+            state(event.status === 'stopped' ? 'converting' : 'listening');
+          }));
         });
-        if (!valid()) { await handle.remove(); return; }
-        listener = handle;
-        if (mode === 'talk') timer = schedule(timeout, 120000);
+        if (!valid()) return;
         let expected = draft.value, transcript = '', failures = 0;
         waitForSpeech();
         while (valid()) {
@@ -174,7 +208,7 @@
             const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
             if (!noSpeech) {
               unschedule(quiet);
-              if (onFailure || finishing || ++failures >= 2) {
+              if (mode === 'talk' || onFailure || finishing || ++failures >= 2) {
                 onFailure?.(); message(fallback); return;
               }
               continue;
@@ -226,18 +260,15 @@
           message(denied ? permissionDenied : fallback);
         }
       } finally {
-        if (turn === generation) {
-          running = false; cleanup(); state('idle');
-          // The Android recognizer is destroyed even after no-match/errors.
-          if (plugin) Promise.resolve(plugin.stop()).catch(() => {});
-        }
+        if (turn === generation) cancel();
+        await release;
       }
     }
     return { start, finish, cancel, isRunning: () => running };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, browserPlugin, fallback };
-  if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin};
+  if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
   let principal = null, recording = null;
@@ -246,7 +277,7 @@
   function available(mode) { return Boolean(principal) && !app.classList.contains('checking') && !mode.footer.hidden; }
   function controls() {
     for (const mode of modes) {
-      mode.mic.disabled = !available(mode) || Boolean(recording && recording.mode !== mode);
+      mode.mic.disabled = !available(mode) || app.classList.contains('talk-active') || Boolean(recording && recording.mode !== mode);
     }
   }
   function cancel() {
@@ -272,14 +303,13 @@
   }
   for (const mode of modes) {
     mode.mic.addEventListener('click', () => {
-      if (!available(mode)) return;
+      if (!available(mode) || app.classList.contains('talk-active')) return;
       if (recording) {
         void recording.controller.finish();
         return;
       }
       const owner = principal;
-      const cap = window.Capacitor;
-      const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
+      const plugin = speechPlugin();
       const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),

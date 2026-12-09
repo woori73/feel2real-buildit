@@ -21,6 +21,8 @@
     };
   }
 
+  class RecognitionNotice extends Error {}
+
   const shortReplies = new Set(['네', '응', '예', '맞아', '맞아요', '그래', '아니', '아니요', '아니오', '아냐', '취소']);
 
   /**
@@ -30,22 +32,22 @@
   function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2 }) {
     let running = false, generation = 0;
     async function run(turn) {
-      let misses = 0;
+      let misses = 0, notice = '';
       while (running && turn === generation) {
         state('listening');
         let heard = '';
-        try { heard = speakableText(await listen()); } catch (_) {
-          if (running && turn === generation) message('음성 연결이 끊겼어요. 입력 내용을 확인해 주세요.');
+        try { heard = speakableText(await listen()); } catch (error) {
+          notice = error instanceof RecognitionNotice ? error.message : '음성 연결이 끊겼어요. 입력 내용을 확인해 주세요.';
           break;
         }
         if (!running || turn !== generation) return;
         if (!heard) {
-          if (++misses >= maxMisses) { message('말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'); break; }
+          if (++misses >= maxMisses) { notice = '말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'; break; }
           continue;
         }
         const words = heard.replace(/[\p{P}\s]+$/gu, '');
         if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !expectsReply())) {
-          message('짧게 들렸어요. 입력 내용을 확인해 주세요.');
+          notice = '짧게 들렸어요. 입력 내용을 확인해 주세요.';
           break;
         }
         misses = 0;
@@ -53,11 +55,14 @@
         let answer = '';
         try { answer = speakableText(await send(heard, () => running && turn === generation)); } catch (error) { answer = ''; }
         if (!running || turn !== generation) return;
-        if (!answer) { message('코디 답을 받지 못해 음성 대화를 멈췄습니다.'); break; }
+        if (!answer) { notice = '코디 답을 받지 못해 음성 대화를 멈췄습니다.'; break; }
         state('speaking');
         try { await speak(answer); } catch (error) { /* 소리가 실패해도 글 답은 화면에 있다 */ }
       }
-      if (turn === generation) { running = false; state('idle'); }
+      if (turn === generation) {
+        running = false; state('idle');
+        if (notice) message(notice);
+      }
     }
     return {
       start() { if (running) return; running = true; void run(++generation); },
@@ -158,22 +163,30 @@
   }
 
   // ---------- 듣기(받아쓰기) ----------
-  function androidPlugin() {
-    const cap = window.Capacitor;
-    return cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
-  }
   let turnInput;
   function listen() {
-    return new Promise((resolve,reject) => {
-      const plugin = androidPlugin() || window.codiSpeech.browserPlugin(window.SpeechRecognition || window.webkitSpeechRecognition);
-      let finalText='';
-      const owner=principal;
-      turnInput=window.codiSpeech.createVoiceInput({plugin, mode:'talk', current:()=>principal===owner && loop.isRunning(),
-        maxLength:Infinity, readDraft:()=>({value:input.value,start:input.value.length,end:input.value.length}),
-        writeDraft:text=>{ input.value=text; input.dataset.voiceDraft='true'; input.dispatchEvent(new Event('input',{bubbles:true})); },
-        onFinalized:text=>{ finalText=text; }, onFailure:()=>reject(new Error('recognition failed')),
-        interim:text=>{ if (voiceStatus) voiceStatus.textContent=text; }, message:()=>{},
-        state:value=>{ if(value==='idle') { turnInput=null; if (!finalText && input.value.trim()) reject(new Error('incomplete dictation')); else resolve(finalText); } }
+    return new Promise((resolve, reject) => {
+      const owner = principal;
+      let finalText = '', notice = '';
+      turnInput = window.codiSpeech.createVoiceInput({
+        plugin: window.codiSpeech.speechPlugin(), mode: 'talk',
+        current: () => principal === owner && loop.isRunning(),
+        maxLength: Infinity,
+        readDraft: () => ({value: input.value, start: input.value.length, end: input.value.length}),
+        writeDraft: text => {
+          input.value = text;
+          input.dataset.voiceDraft = 'true';
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+        },
+        onFinalized: text => { finalText = text; },
+        interim: text => { voiceStatus.textContent = text; },
+        message: text => { notice = text; },
+        state: value => {
+          if (value !== 'idle') return;
+          turnInput = null;
+          if (!finalText && notice) reject(new RecognitionNotice(notice));
+          else resolve(finalText);
+        }
       });
       void turnInput.start();
     });
@@ -211,12 +224,12 @@
       if (voiceStatus) voiceStatus.textContent = on ? '🎙 음성 대화 · ' + labels[value] + ' (전화 버튼을 다시 누르면 끝)' : '';
       window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: value === 'listening' ? 'input' : value === 'thinking' ? 'read' : 'idle' }));
     },
-    message: text => { if (voiceStatus) setTimeout(() => { voiceStatus.textContent = text; }, 0); }
+    message: text => { if (voiceStatus) voiceStatus.textContent = text; }
   });
   function endTalk() { loop.stop(); stopListening(); if (stopAudio) stopAudio(); }
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
-    if (!principal || input.value.trim()) return;
+    if (!principal || app.classList.contains('voice-active') || input.value.trim()) return;
     loop.start();
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
