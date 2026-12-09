@@ -21,7 +21,7 @@ jobs:
       lecture: ${{ steps.install.outputs.lecture }}
     timeout-minutes: 35
     env:
-      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && 'cdeb2558aff49066fecf1335e3f68f306285bc18' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
+      PILOT_SHA: ${{ inputs.mode == 'lecture-candidate' && '7776ced9c7b64545928c30c1f40a3afef8f419bc' || inputs.mode == 'phone-rehearsal' && 'b4542b36baf3ff8ccdb9349e0231eb3b7f537e39' || inputs.mode == 'measure-build' && '23c89e3b24bd812a16a7efed1e9c391b637742bf' || inputs.mode == 'reconcile-room' && '712401f359c89635b1621b75ec88214549954cdf' || '31d38dbef1b6bdd0a861f10f643a85d4d9159a70' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +59,7 @@ jobs:
         if: inputs.mode == 'lecture-candidate'
         uses: actions/checkout@v4
         with:
-          ref: 704458435df6e5dd8747bc780c078b94998dc178
+          ref: 1f5a5b152d9b342d6febc442586a8241ddd97ee2
           sparse-checkout: ops/codi-staging
           path: lecture-driver
           persist-credentials: false
@@ -202,8 +202,8 @@ jobs:
           from pathlib import Path
           import os
           script=Path(os.environ['RUNNER_TEMP'])/'deploy.sh'
-          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","cdeb2558aff49066fecf1335e3f68f306285bc18") else "0")+"\n"+script.read_text())
-          if os.environ["PILOT_SHA"] == "cdeb2558aff49066fecf1335e3f68f306285bc18":
+          script.write_text("phone_mode="+("1" if os.environ["PILOT_SHA"] in ("b4542b36baf3ff8ccdb9349e0231eb3b7f537e39","7776ced9c7b64545928c30c1f40a3afef8f419bc") else "0")+"\n"+script.read_text())
+          if os.environ["PILOT_SHA"] == "7776ced9c7b64545928c30c1f40a3afef8f419bc":
               fixed = "74048e4f38a97529934a62f984aa54388d77d48d8b33171b0714336764a89a41"
               sources = {"lecture.py": "lecture-driver/ops/codi-staging/agent-acceptance.py",
                          "agent-acceptance.py": "perf-driver/ops/codi-staging/agent-acceptance.py",
@@ -238,7 +238,7 @@ jobs:
               script.write_text(current + "\n" + probe)
           before=':'
           rollback=':'
-          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','cdeb2558aff49066fecf1335e3f68f306285bc18'):
+          if os.environ['PILOT_SHA'] in ('b4542b36baf3ff8ccdb9349e0231eb3b7f537e39','7776ced9c7b64545928c30c1f40a3afef8f419bc'):
               probe=Path('room-ops/ops/codi-staging/phone-history.py').read_text()
               early = """meta=$(mktemp /run/phone-migrations-XXXXXXXX)
           trap 'rm -f "$meta"' EXIT
@@ -387,7 +387,7 @@ jobs:
         if: inputs.mode == 'transport' || inputs.mode == 'lecture' || inputs.mode == 'lecture-evidence' || inputs.mode == 'lecture-grants'
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.mode != 'transport' && '704458435df6e5dd8747bc780c078b94998dc178' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
+          ref: ${{ inputs.mode != 'transport' && '1f5a5b152d9b342d6febc442586a8241ddd97ee2' || '8d2ec6a9e1685a0b3b6ee1d2633f3d85d5463f0f' }}
           sparse-checkout: ops/codi-staging
           path: acceptance-source
           persist-credentials: false
