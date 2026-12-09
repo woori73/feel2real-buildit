@@ -40,6 +40,14 @@
       element.append(link);
       return;
     }
+    const receipt = /^\[(공유 화면 열기|대시보드 열기|결과 열기)\]\((\/(?!\/)[^\s()\\<>]*)\)$/.exec(text);
+    if (receipt) {
+      const link = document.createElement('a');
+      link.href = receipt[2];
+      link.textContent = receipt[1];
+      element.append(link);
+      return;
+    }
     const notice = /^\[안내문 열기\]\((\/dashboard\/parent-notices\?draft=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)$/.exec(text);
     if (notice) {
       const link = document.createElement('a');

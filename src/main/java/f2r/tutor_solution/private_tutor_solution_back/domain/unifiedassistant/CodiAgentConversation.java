@@ -57,6 +57,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
   private static final String BOUNDARY = "ACCEPTANCE_START";
 
+  private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
+
   private record Turn(
       long id,
       String request,
@@ -66,10 +68,15 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       List<CodiAgentMcp.Decision> decisions,
       Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources) {
     String displayReply() {
-      if (reply.startsWith("처리 결과\n{") || reply.startsWith("처리 결과\n["))
-        return "승인한 요청을 처리했습니다.";
+      if ("승인".equals(question) && reply.startsWith("처리 결과\n")) {
+        try {
+          return CodiApprovalReceipt.format(RECEIPTS.readTree(reply.substring("처리 결과\n".length())));
+        } catch (tools.jackson.core.JacksonException ignored) {
+          return CodiApprovalReceipt.DEFAULT;
+        }
+      }
       String visible = CodiToolPresentation.text(reply, decisions.stream().map(CodiAgentMcp.Decision::tool).toList(),
-          !tools.isEmpty() || !decisions.isEmpty());
+          decisions.stream().flatMap(d -> d.arguments().propertyNames().stream()).collect(java.util.stream.Collectors.toSet()));
       if (!visible.isBlank() || reply.isBlank()) return visible;
       return decisions.isEmpty() ? "도구 사용 내역을 확인해 주세요." : "아래 초안을 확인해 주세요.";
     }
@@ -436,7 +443,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 if (response.hasNonNull("draftId"))
                   result += "\n[안내문 열기](/dashboard/parent-notices?draft=" + UUID.fromString(response.get("draftId").asText()) + ")";
               } else
-                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : "승인한 요청을 처리했습니다.";
+                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : CodiApprovalReceipt.format(response);
             } catch (ResponseStatusException e) {
               throw e;
             } catch (Exception e) {

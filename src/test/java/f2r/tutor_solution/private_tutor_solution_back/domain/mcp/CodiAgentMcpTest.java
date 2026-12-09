@@ -36,6 +36,7 @@ class CodiAgentMcpTest {
       assertThat(card.summary()).isEqualTo(expected);
       assertThat(card.displaySummary()).isEqualTo(expected);
       assertThat(card.arguments()).isEqualTo(args);
+      assertThat(turn.argumentKeys()).contains("title","body","requestId");
       verify(gateway,never()).execute(any(),eq(name),any());
     }
     var old = new CodiAgentMcp.Decision("one","grant",name,args,name + " · " + args);
