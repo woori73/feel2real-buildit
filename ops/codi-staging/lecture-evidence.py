@@ -27,6 +27,8 @@ for url in set(re.findall(r"https://[^\s<>\[\]()]+", reply)):
         continue
     print("LECTURE official_school_host", host)
     path = parts.path
+    if path in ("", "/") and not parts.query:
+        print("LECTURE school_homepage_only", host)
     if not (re.fullmatch(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:do|html)",path)
             and re.search(r"board|menu|notice",path,re.I)):
         continue
