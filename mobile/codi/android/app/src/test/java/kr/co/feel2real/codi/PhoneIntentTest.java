@@ -39,11 +39,20 @@ public class PhoneIntentTest {
   }
 
   @Test
-  public void givenNavigate_thenEncodedGeoAndRouteUris() {
+  public void givenNavigate_whenOpened_thenKoreanMapsFirstThenGeo() {
+    // given
     var route = of("NAVIGATE", "ROUTE", "예시 학원 A동", "", "", "");
+    // when
+    var uris = route.mapUris("kr.co.feel2real.codi");
+    // then
     assertEquals(PhoneIntent.Kind.MAP_ROUTE, route.kind);
-    assertTrue(route.routeUri().startsWith("google.navigation:q="));
-    assertFalse(route.mapUri().contains(" "));
+    assertEquals(3, uris.size());
+    assertTrue(uris.get(0).startsWith("nmap://search?query="));
+    assertTrue(uris.get(0).endsWith("&appname=kr.co.feel2real.codi"));
+    assertTrue(uris.get(1).startsWith("kakaomap://search?q="));
+    assertTrue(uris.get(2).startsWith("geo:0,0?q="));
+    for (String uri : uris) assertFalse(uri.contains(" "));
+    assertFalse(String.join("", uris).contains("google.navigation"));
     assertEquals(PhoneIntent.Kind.MAP_SEARCH, of("NAVIGATE", "SEARCH", "카페", "", "", "").kind);
   }
 

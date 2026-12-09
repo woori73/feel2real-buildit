@@ -124,14 +124,17 @@ final class PhoneIntent {
     }
   }
 
-  /** 지도에서 찾기(geo). 길 안내도 받는 앱이 없으면 이 주소로 연다. */
-  String mapUri() {
-    return "geo:0,0?q=" + encode(title);
-  }
-
-  /** 길 안내(navigation). */
-  String routeUri() {
-    return "google.navigation:q=" + encode(title);
+  /**
+   * 지도에서 찾기·길 안내 주소를 여는 순서. 한국 지도 앱을 먼저 연다(구글 지도는 국내 길 안내가 제한적):
+   * 네이버 지도 → 카카오맵 → 기기 기본 지도(geo). 목적지가 이름(좌표 아님)이라 두 앱 모두 검색 화면으로 열고, 원장이 그 앱에서
+   * 「길찾기·도착」을 누른다.
+   */
+  java.util.List<String> mapUris(String appName) {
+    String q = encode(title);
+    return java.util.Arrays.asList(
+        "nmap://search?query=" + q + "&appname=" + encode(appName),
+        "kakaomap://search?q=" + q,
+        "geo:0,0?q=" + q);
   }
 
   /** 연락처에서 고른 값으로 만드는 주소. 고른 번호·주소는 기기 안에서만 쓰인다. 값이 없으면 null. */

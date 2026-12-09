@@ -138,11 +138,19 @@ public class CodiIntentsPlugin extends Plugin {
         if (!plan.text.isEmpty()) intent.putExtra(CalendarContract.Events.DESCRIPTION, plan.text);
         break;
       case MAP_ROUTE:
-        intent = new Intent(Intent.ACTION_VIEW, Uri.parse(plan.routeUri()));
-        break;
       case MAP_SEARCH:
-        intent = new Intent(Intent.ACTION_VIEW, Uri.parse(plan.mapUri()));
-        break;
+        // 네이버 지도 → 카카오맵 → 기본 지도 순서로, 깔려 있는 첫 앱을 연다.
+        for (String uri : plan.mapUris(getContext().getPackageName())) {
+          try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+            call.resolve(new JSObject().put("opened", true));
+            return;
+          } catch (ActivityNotFoundException notInstalled) {
+            // 다음 지도 앱.
+          }
+        }
+        call.reject("이 휴대폰에서 열 지도 앱을 찾지 못했어요.");
+        return;
       case DIAL:
         // 전화 거는 화면만 연다. 통화 버튼은 원장이 누른다(CALL_PHONE 권한 없음).
         intent = new Intent(Intent.ACTION_DIAL, Uri.parse(recipient));
@@ -158,16 +166,6 @@ public class CodiIntentsPlugin extends Plugin {
     try {
       getActivity().startActivity(intent);
     } catch (ActivityNotFoundException missing) {
-      if (plan.kind == PhoneIntent.Kind.MAP_ROUTE) {
-        // 길 안내 주소를 받는 앱이 없으면 일반 지도 주소로 다시 연다.
-        try {
-          getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(plan.mapUri())));
-          call.resolve(new JSObject().put("opened", true));
-          return;
-        } catch (ActivityNotFoundException alsoMissing) {
-          // 아래에서 알린다.
-        }
-      }
       call.reject("이 휴대폰에서 열 기본 앱을 찾지 못했어요.");
       return;
     }
