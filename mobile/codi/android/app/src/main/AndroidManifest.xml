@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 코디 카드의 「알람 맞추기」: 시계 앱의 알람 화면을 공식 intent 로 연다(일반 권한, 설치 시 자동). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <queries>
         <package android:name="com.anthropic.claude" />
+        <!-- 코디 카드의 길 안내: 설치된 지도 앱 순서(네이버 지도 → 카카오맵 → geo:)로 연다. -->
+        <package android:name="com.nhn.android.nmap" />
+        <package android:name="net.daum.android.map" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <!-- 코디 답을 외부 AI 비서 앱으로 넘기기: 글 공유(ACTION_SEND)를 받는 앱만 보인다. 패키지 이름은 빌드 때 Secrets 로 받는다. -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
     </queries>
 
     <application
@@ -29,12 +40,43 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/mp4" />
+                <data android:mimeType="audio/m4a" />
+                <data android:mimeType="audio/x-m4a" />
+                <data android:mimeType="audio/mpeg" />
+                <data android:mimeType="audio/mp3" />
+                <data android:mimeType="video/mp4" />
+                <data android:mimeType="video/webm" />
+                <data android:mimeType="audio/webm" />
+            </intent-filter>
+
+            <!-- 다른 앱에서 글을 골라 「코디에게」: 고른 글을 공유받은 글과 같은 확인 창으로 받는다(원문을 바꾸지 않는다). -->
+            <intent-filter android:label="@string/process_text_codi">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <!-- 홈 화면 코디 위젯을 누르면 codi://voice 로 음성 대화를 바로 연다. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="codi" android:host="voice" />
             </intent-filter>
+
+            <!-- 기본 디지털 비서 후보: 설정 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화를 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- 런처 길게 누르기·빅스비 루틴의 앱 바로가기 「코디에게 묻기」. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
         </activity>
 

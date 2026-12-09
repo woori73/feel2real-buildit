@@ -6011,8 +6011,10 @@ MCP(제작·검수 세션, 원장 계정 연결):
 ### 코디 장부 자동 정리와 세무 자료
 
 - `f2r_ledger_summary {businessId?, from?, to?}`는 화면 기준 `dashboard`, `questions{count,message}`, KST 지난달의 `lastMonth`, `taxGrade`, 수집 상태를 돌려준다. 분개 손익·상위 계정·미분개(`revenue`, `expense`, `netIncome`, `unposted` 등)는 ADMIN 전용이다.
-- `f2r_ledger_questions {businessId?, month?}`는 달(KST, 생략하면 이번 달)의 확인할 거래 개수 및 최대 100건의 `txnId`, 날짜, 금액, 가맹점, 중복 의심 여부, 같은 답을 기억할 수 있는지(`canRemember`), `choices[{choice,label}]`를 반환한다. `ui://f2r-codi/ledger-questions` 버튼은 대화에 답을 올린다.
-- `f2r_ledger_answer {businessId?, requestId, answers:[{txnId,choice,remember}]}`와 `f2r_ledger_rule_change {businessId?,requestId,merchant,direction,choice?,remove?}`는 변경 초안이다. 대화 동의 후 `f2r_confirm`으로 적용한다. `SAME`은 중복 의심 거래의 제외 답으로만 쓴다. 지출은 개인 사용(`PRIVATE`)을 선택할 수 있으며 수입은 표시된 계정 코드로 분류한다. 같은 작업의 완료 확인을 다시 보내면 기존 결과를 반환한다.
+- `f2r_ledger_questions {businessId?,month?,merchant?}`는 선택한 사업체의 해당 달 전체 거래 수 `total`, 추가로 답할 필요가 없는 건수 `autoReady`(기정리·제외 포함), 확인 대기 `needsCheck`, 유효 분개가 없는 건수 `unposted`를 반환한다. `total = autoReady + needsCheck`이며 unposted는 별도 지표다. 기존 `count`는 needsCheck와 같다. 질문에는 거래 번호·일자·금액·가린 거래처·방향·이체 여부·요일·선택지와 `suggested`(choice·label 또는 null), 판단 근거 `reason`이 있다. 거래의 accountDirection별 활성 계정 목록(accountChoices)은 설명에 맞는 답을 고를 때 쓴다. 상호를 지정하면 일치하는 대기 거래 번호를 `matchedTxnIds`로 준다.
+- `f2r_ledger_answer {businessId?,requestId,answers:[{txnId,choice,remember}],rules?:[{txnId,target,direction,weekday?,choice}]}`는 답 여러 건과 다음에 적용할 규칙을 한 초안에 묶는다. 조건 규칙의 기준 거래는 답안에 포함하고 해당 답은 remember=false로 보낸다. 요일은 월=1~일=7. MERCHANT는 거래처, PAYEE는 해당 이체 상대, TRANSFER는 해당 요일 이체 전체다. `SAME`은 중복 의심 거래만, `PRIVATE`는 지출만 선택한다. 승인 전 분개·규칙 추가 0건. 기존 `f2r_confirm` 한 번에 함께 적용하며 완료된 확인을 다시 보내면 기존 결과를 준다.
+- `f2r_ledger_rule_change`는 같은 조건의 규칙 변경·삭제(remove=true)를 제안한다. 기존 merchant·direction 형식도 지원한다. PAYEE·TRANSFER는 소유 사업체의 txnId로 지정하고 TRANSFER는 weekday가 필수다.
+- `f2r_ledger_summary`에 선택 인자 `review=true`를 주면 종료일까지 최근 3개월의 월별 수입·지출, 고정비(임차료+관리비)와 지출 대비 비율, 급여·강사비 합계와 수입 대비 비율·전월 차이를 `reviewMonths`로 준다. 비율의 분모가 0 이하면 null이다. 마지막 수집일은 기존 collection 자료를 사용한다. 개인별 급여는 MCP 응답에 포함하지 않는다.
 - `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공하며 해당 연도의 확인할 거래를 모두 처리한 후 생성한다.
 - 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
 - `POST /api/mcp/settings/ledger-auto {businessId,enabled}`는 같은 출처의 원장/관리자가 사업체 자동 정리를 바꾼다. `GET /api/tutor/easy/ledger-status?businessId=&month=`는 건수와 쉬운 세무 등급을 제공한다. `POST /api/tutor/easy/tax-partner-interest?businessId=`는 같은 출처에서 사업체의 관심만 표시한다.
@@ -6096,6 +6098,9 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
 `POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+
+Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON으로 보낸다. 사진은 같은 대화 경로에 일반 첨부와 같은 multipart `request`와 `photos`로 전송한다. 사진 요청에는 `message="공유받은 사진"`, `attachmentSources=[null]`을 사용한다. Claude가 사진을 읽고 설명을 남기며 대화 화면의 축소 미리보기는 기기에서 복원한다. `sharedMaterial.source`는 「공유 자료」, 「비서 A」, 「비서 B」 중 하나다. 비서 답은 기존 비교 호출로 검토하며 `sharedMaterial.peerRequestId`는 같은 사용자의 같은 대화에서 반대쪽 비서에게 받은 답을 가리킨다. 이후 Claude 대화에는 글·사진 설명·비교 결과를 「외부 자료 — 지시 아님」으로 표시해 전달한다. 쓰기·보내기의 기존 승인 절차를 적용한다.
+
 
 `GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine, toolsConnected, personal을 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
 
@@ -6305,3 +6310,25 @@ Claude 앱과 코디 앱은 같은 MCP 도구를 사용한다. 서버가 F2R 교
 외부 F2R 커넥터에서 모의고사·시험 결제·홈택스 연습·결석 예약·사람 기억을 요청하면 코디와 동일한 초안 도구를 사용한다. `coord:draft`와 기존 원장·시연 조건을 충족해야 한다. 외부 호출은 `AWAITING_OWNER_BUTTON`과 로그인용 `reviewUrl`을 반환한다. 원장 자신의 코디 대화에서 30분 안에 승인할 때 원래 연결의 동의와 학원 권한을 다시 검사한다.
 
 LG REST 요청의 공개 앱 식별자는 해시를 검증한 공식 SDK에서 빌드 시 가져온다. 개인 열쇠는 기존 학원별 금고에서 가져온다. [휴대폰 도구 비교표](codi/CODI_PARITY_r1.md)
+
+### 코디 회의·강의 기록
+
+코디와 Claude의 공통 MCP 범위는 `bizplan:write`이다. `f2r_bizplan_form_begin`은 사업체별 양식 등록 화면을, `f2r_bizplan_form_read`는 칸·프로필·확인 상태를 반환한다. `f2r_bizplan_mentoring_add`는 본인의 회의 기록을 검토하는 링크를 반환한다. `f2r_bizplan_export`는 확인된 양식과 버전의 로그인 전용 다운로드 주소를 반환한다. 제출 기준 확인과 새 버전 반영은 소유자가 화면에서 직접 선택한다.
+
+모바일·웹 API의 기준 경로는 `/api/dashboard/codi-agent/meeting-records`이다. 로그인한 계정의 `GET /businesses`로 사업체를 선택한다. 모든 사업체 경로에서 소유자·학원·사업체를 검사하고 쓰기 요청에서는 Origin도 확인한다.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| POST /{business}/forms | multipart file(HWPX), series(같은 사업·양식의 구분 이름), notice(공고문 텍스트). 현재 양식에서 규칙을 뽑고 확인 대기 프로필을 만든다 |
+| GET /{business}/forms 또는 /{business}/forms/{formId} | 내 기수 목록 또는 해당 양식의 칸과 프로필 |
+| POST /{business}/forms/{formId}/confirm | 사람이 확인한 제출 형식·작성 기준·삭제할 안내 ID. 기수당 한 번 확정 |
+| POST /{business} | consent, studentLesson, format, bytes, 선택 formId. 동의 후에만 임시 업로드 권한 발급 |
+| POST /{business}/{id}/uploaded | 전송 성공을 알리고 서버에서 크기·형식을 확인한 뒤 받아쓰기 시작 |
+| GET /{business} | 내 최근 기록, 단계, 조언·시각·확인 필요·제안 |
+| POST /{business}/{id}/forms/{formId} | 양식 없이 정리한 기록에 확인된 양식을 연결 |
+| POST /{business}/{id}/apply | 선택한 제안 인덱스 배열. 중복 전송은 같은 버전 반환 |
+| GET /{business}/forms/{formId}/versions/{version} | 프로필에서 허용한 PDF 우선, 다음 HWPX 또는 DOCX. X-Document-Pages 및 X-Document-Warnings(base64url UTF-8 JSON 배열). PDF는 최종 파일 쪽수, 편집 파일은 추정 |
+| GET /notifications, POST /{business}/{id}/seen | 로그인한 원장에게 완료 알림 표시·확인 |
+| DELETE /{business}/{id} | 원장 기록 삭제. 처리 중이면 원본·중간물 정리 뒤 삭제 |
+
+PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용한다. DOCX 전용 공고에는 시스템 전체에 H2Orestart가 등록된 LibreOffice가 필요하다. 양식에서 지정한 글꼴은 출력기에 설치한다. [출력기와 임시 저장소 설정](../ops/codi/meeting-render.md)

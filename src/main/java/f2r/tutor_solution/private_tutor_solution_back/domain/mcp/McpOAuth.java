@@ -65,7 +65,7 @@ public class McpOAuth {
   }
 
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!DEVICE_CONTROL.equals(scope) || Set.of("TUTOR","ADMIN").contains(p.role()))
+    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope)) || Set.of("TUTOR","ADMIN").contains(p.role()))
         && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
         && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
@@ -113,6 +113,7 @@ public class McpOAuth {
   public static final String CAFE_WRITE = "cafe:write";
   public static final String PARENT_NOTICE_DRAFT = "parent-notice:draft";
   /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 또는 명시적으로 허용된 시험 원장, 자기 학원만. */
+  public static final String BIZPLAN="bizplan:write";
   public static final String DEVICE_CONTROL = "device:control";
   public static final String INBOX_WRITE = "inbox:write";
   public static final String COORD_DRAFT = "coord:draft";
@@ -224,6 +225,7 @@ public class McpOAuth {
     all.add(COORD_DRAFT);
     all.add(INBOX_WRITE);
     all.add(DEVICE_CONTROL);
+    all.add(BIZPLAN);
     all.add(ACADEMY_MANAGE);
     return all;
   }

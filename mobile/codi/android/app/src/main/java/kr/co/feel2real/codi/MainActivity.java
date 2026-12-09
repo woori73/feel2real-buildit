@@ -14,6 +14,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiWidgetPlugin.class);
         registerPlugin(CodiContactsPlugin.class);
         registerPlugin(CodiKakaoSharePlugin.class);
+        registerPlugin(CodiIntentsPlugin.class);
+        registerPlugin(CodiSharePlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -24,13 +26,15 @@ public class MainActivity extends BridgeActivity {
         openVoiceIfRequested(intent);
     }
 
-    // Home-screen widget tap (codi://voice) goes straight to the voice conversation on the build-time host.
+    // Home-screen widget tap or app shortcut (codi://voice), or the default digital assistant gesture (ACTION_ASSIST),
+    // goes straight to the voice conversation on the build-time host.
     private void openVoiceIfRequested(Intent intent) {
-        if (intent == null || getBridge() == null || !CodiWidgetLines.isVoiceLink(intent.getDataString())) return;
+        if (intent == null || getBridge() == null || !CodiWidgetLines.opensVoice(intent.getAction(), intent.getDataString())) return;
         WebView view = getBridge().getWebView();
         String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
         if (view != null) view.loadUrl(CodiWidgetLines.voiceUrl(origin));
         intent.setData(null);
+        intent.setAction(Intent.ACTION_MAIN);
     }
 
     @Override

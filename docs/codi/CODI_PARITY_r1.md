@@ -126,6 +126,10 @@
 | `testprep_overview` | 등록 | 등록 | 실기기 비교 대기 |
 | `update_studio_task` | 등록 | 등록 | 실기기 비교 대기 |
 | `upload_studio_asset` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_bizplan_form_begin` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_bizplan_form_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_bizplan_mentoring_add` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_bizplan_export` | 등록 | 등록 | 실기기 비교 대기 |
 
 ## 자동 검사와 실물 확인
 

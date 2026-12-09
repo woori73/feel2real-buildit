@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.*;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyLedgerMerchantRule.Target;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,9 +38,29 @@ public class EasyLedgerAutopilot {
   public record Choice(String choice, String label) {}
 
   public record Question(Long txnId, LocalDate date, long amount, String merchant,
-                         boolean duplicate, boolean canRemember, String message, List<Choice> choices) {}
+                         boolean duplicate, boolean canRemember, String message, List<Choice> choices,
+                         Choice suggested, String reason, EasyTxnDirection direction, EasyAccountDirection accountDirection, boolean transfer, int weekday) {}
 
   public record Answer(Long txnId, String choice, boolean remember) {}
+
+  /** A rule frozen in the approval plan. The key is derived server-side from an owned transaction. */
+  public record Rule(EasyTxnDirection direction, Target target, String key, int weekday, String choice, boolean remove, String display) {
+    public String conditionId() { return direction + ":" + target + ":" + key + ":" + weekday; }
+    public String label() {
+      String subject = switch (target) {
+        case PAYEE -> "선택한 이체 상대";
+        case TRANSFER -> "이체 거래";
+        case MERCHANT -> "선택한 거래처";
+      };
+      return (target == Target.TRANSFER ? subject : display) + (direction == EasyTxnDirection.INCOME ? " 수입" : " 지출")
+          + (weekday == 0 ? "" : " · " + "월화수목금토일".charAt(weekday - 1) + "요일");
+    }
+  }
+
+  private static boolean transfer(EasyTransaction txn) {
+    return Set.of("계좌이체", "이체", "계좌", "ACCOUNT_TRANSFER", "BANK_TRANSFER", "TRANSFER")
+        .contains(Objects.toString(txn.getPayMethod(), "").strip().toUpperCase(Locale.ROOT));
+  }
 
   public EasyBusiness lockBusiness(Long businessId) {
     return businesses.lockById(businessId).orElseThrow(() -> new IllegalArgumentException("장부 사업체를 찾을 수 없습니다."));
@@ -81,8 +102,12 @@ public class EasyLedgerAutopilot {
       post(txn, txn.getAccount(), sourceBasis);
       return;
     }
-    if (key != null && !txn.isReversal()) {
-      var rule = rules.findByBusinessIdAndDirectionAndMerchantKey(bid, txn.getDirection(), key);
+    if (!txn.isReversal()) {
+      var candidates = rules.findByBusinessIdAndDirectionAndMerchantKeyIn(bid, txn.getDirection(),
+          key == null ? List.of("") : List.of(key, ""));
+      var rule = candidates.stream().filter(r -> matches(r,txn))
+          .max(Comparator.comparingInt(r -> (r.getTarget() == Target.TRANSFER ? 0 : 4)
+              + (r.getWeekday() == 0 ? 0 : 2) + (r.getTarget() == Target.PAYEE ? 1 : 0)));
       if (rule.isPresent()) {
         EasyLedgerMerchantRule match = rule.get();
         if (match.isPrivateUse()) {
@@ -98,8 +123,7 @@ public class EasyLedgerAutopilot {
           return;
         }
       }
-      List<EasyTransaction> prior = txns.ledgerHistory(bid, txn.getDirection(), txn.getTxnId(),
-          key, txn.getCounterparty(), EasyJournalStatus.POSTED);
+      List<EasyTransaction> prior = history(txn,candidates);
       if (prior.size() >= 2) {
         EasyAccount selected = prior.getFirst().getAccount();
         if (eligible(txn, selected) && prior.stream().allMatch(t -> t.getAccount() != null
@@ -110,6 +134,20 @@ public class EasyLedgerAutopilot {
       }
     }
     txn.askLedgerQuestion(txn.getAccount() == null ? "LOW" : "MEDIUM");
+  }
+
+  private static boolean matches(EasyLedgerMerchantRule rule, EasyTransaction txn) {
+    return (rule.getTarget() == Target.MERCHANT || transfer(txn))
+        && (rule.getWeekday() == 0 || rule.getWeekday() == txn.getOccurredOn().getDayOfWeek().getValue());
+  }
+
+  private List<EasyTransaction> history(EasyTransaction txn, List<EasyLedgerMerchantRule> candidates) {
+    if (txn.getLedgerMerchantKey() == null) return List.of();
+    var prior = txns.ledgerHistory(txn.getBusiness().getBusinessId(),txn.getDirection(),txn.getTxnId(),
+        txn.getLedgerMerchantKey(),txn.getCounterparty(),EasyJournalStatus.POSTED);
+    // A Saturday transfer is not training data for a Monday card purchase.
+    var inapplicable = candidates.stream().filter(r -> !matches(r,txn)).toList();
+    return prior.stream().filter(previous -> inapplicable.stream().noneMatch(r -> matches(r,previous))).toList();
   }
 
   @Transactional
@@ -131,14 +169,36 @@ public class EasyLedgerAutopilot {
     return txns.countByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetween(bid, from, to);
   }
 
+  public Map<String,Object> review(Long bid, LocalDate from, LocalDate to, String merchant) {
+    long total = txns.countByBusiness_BusinessIdAndOccurredOnBetween(bid, from, to);
+    var pending = pending(bid, from, to);
+    var rows = pending.stream().map(this::question).toList();
+    var unposted = txns.unpostedSummary(bid, from, to, EasyJournalStatus.POSTED);
+    Map<String,Object> result = new LinkedHashMap<>(Map.of("total",total,"autoReady",total - rows.size(),"needsCheck",rows.size(),
+        "count",rows.size(),"unposted",((Number) unposted.getFirst()[0]).longValue(),"questions",rows));
+    var available = new LinkedHashMap<String,List<Choice>>();
+    for (var dir : List.of(EasyAccountDirection.INCOME,EasyAccountDirection.EXPENSE))
+      available.put(dir.name(),accounts.findAllByActiveTrueAndDirectionOrderBySortOrderAsc(dir).stream()
+          .map(EasyLedgerAutopilot::choice).toList());
+    result.put("accountChoices",available);
+    var key = merchantKey(merchant);
+    if (key != null) result.put("matchedTxnIds",pending.stream()
+        .filter(txn -> key.equals(merchantKey(txn.getCounterparty()))).map(EasyTransaction::getTxnId).toList());
+    return result;
+  }
+
   public List<Question> questions(Long bid, LocalDate from, LocalDate to) {
+    return pending(bid,from,to).stream().map(this::question).toList();
+  }
+
+  private List<EasyTransaction> pending(Long bid, LocalDate from, LocalDate to) {
     return txns.findByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetweenOrderByOccurredOnAscTxnIdAsc(
-        bid, from, to, org.springframework.data.domain.PageRequest.of(0, 100)).stream().map(this::question).toList();
+        bid, from, to, org.springframework.data.domain.Pageable.unpaged());
   }
 
   public List<Answer> validateAnswers(Long bid, List<Answer> answers) {
-    if (answers.isEmpty() || answers.size() > 50 || answers.stream().map(Answer::txnId).distinct().count() != answers.size()) {
-      throw new IllegalArgumentException("확인할 거래를 중복 없이 1~50건 골라 주세요.");
+    if (answers.isEmpty() || answers.stream().map(Answer::txnId).distinct().count() != answers.size()) {
+      throw new IllegalArgumentException("확인할 거래를 중복 없이 골라 주세요.");
     }
     for (Answer answer : answers) validate(requirePending(bid, answer.txnId(), false), answer);
     return answers;
@@ -146,10 +206,9 @@ public class EasyLedgerAutopilot {
 
   public List<String> answerLabels(Long bid, List<Answer> answers) {
     return answers.stream().map(answer -> {
-      Question q = question(requirePending(bid, answer.txnId(), false));
-      String label = q.choices().stream().filter(choice -> choice.choice().equals(answer.choice()))
-          .map(Choice::label).findFirst().orElseThrow();
-      return q.date() + " " + q.merchant() + " " + q.amount() + "원 · " + label
+      EasyTransaction txn = requirePending(bid, answer.txnId(), false);
+      String label = SAME.equals(answer.choice()) ? "이미 적어 둔 거래" : ruleLabel(answer.choice());
+      return txn.getOccurredOn() + " " + maskedLabel(txn) + " " + txn.getAmount() + "원 · " + label
           + (answer.remember() ? " (다음에도 적용)" : "");
     }).toList();
   }
@@ -160,6 +219,11 @@ public class EasyLedgerAutopilot {
 
   @Transactional
   public void applyAnswers(Long bid, List<Answer> answers) {
+    applyBatch(bid, answers, List.of());
+  }
+
+  @Transactional
+  public void applyBatch(Long bid, List<Answer> answers, List<Rule> proposed) {
     lockBusiness(bid);
     List<EasyTransaction> pending = new ArrayList<>();
     for (Answer answer : answers) {
@@ -176,10 +240,56 @@ public class EasyLedgerAutopilot {
       else post(txn, account, null);
       if (answer.remember()) remember(bid, txn.getDirection(), txn.getLedgerMerchantKey(), account, excluded);
     }
+    for (Rule rule : proposed) applyCondition(bid, rule);
+  }
+
+  public Rule prepareRule(Long bid, Long txnId, String merchant, EasyTxnDirection direction,
+      Target target, int weekday, String choice, boolean remove) {
+    if (weekday < 0 || weekday > 7 || (target == Target.TRANSFER && weekday == 0))
+      throw new IllegalArgumentException("규칙의 요일을 확인해 주세요.");
+    String key;
+    String display;
+    if (txnId != null) {
+      var txn = txns.findByTxnIdAndBusiness_BusinessId(txnId, bid).orElseThrow(
+          () -> new IllegalArgumentException("해당 사업체의 거래를 선택해 주세요."));
+      if (txn.getDirection() != direction || txn.isReversal()
+          || (target != Target.MERCHANT && !transfer(txn))
+          || (weekday != 0 && weekday != txn.getOccurredOn().getDayOfWeek().getValue()))
+        throw new IllegalArgumentException("선택한 거래와 규칙 조건이 다릅니다.");
+      display = maskedLabel(txn) + " (" + txn.getOccurredOn() + " · " + txn.getAmount() + "원)";
+      key = txn.getLedgerMerchantKey();
+      if (key == null) key = merchantKey(txn.getCounterparty());
+    } else {
+      if (target != Target.MERCHANT || merchant == null || merchant.length() > 100)
+        throw new IllegalArgumentException("규칙의 기준 거래를 선택해 주세요.");
+      display = maskedLabel("거래처",merchant);
+      key = merchantKey(merchant);
+    }
+    if (target == Target.TRANSFER) key = "";
+    if (key == null) throw new IllegalArgumentException("거래처를 확인해 주세요.");
+    validateRuleChoice(direction, choice, remove);
+    return new Rule(direction,target,key,weekday,choice,remove,display);
+  }
+
+  @Transactional
+  public void applyCondition(Long bid, Rule r) {
+    lockBusiness(bid);
+    validateRuleChoice(r.direction(), r.choice(), r.remove());
+    var found = rules.findByBusinessIdAndDirectionAndMerchantKeyAndTargetAndWeekday(
+        bid, r.direction(), r.key(), r.target(), r.weekday());
+    if (r.remove()) { found.ifPresent(rules::delete); return; }
+    boolean personal = PRIVATE.equals(r.choice());
+    var rule = found.orElseGet(() -> new EasyLedgerMerchantRule(bid,r.direction(),r.key(),r.target(),r.weekday()));
+    rule.select(personal ? null : accounts.findByCode(r.choice()).orElseThrow(), personal);
+    rules.save(rule);
   }
 
   public void validateRule(EasyTxnDirection direction, String merchant, String choice, boolean remove) {
     if (merchantKey(merchant) == null || merchant.length() > 100) throw new IllegalArgumentException("거래처 이름을 입력해 주세요.");
+    validateRuleChoice(direction, choice, remove);
+  }
+
+  private void validateRuleChoice(EasyTxnDirection direction, String choice, boolean remove) {
     if (!remove && PRIVATE.equals(choice) && direction != EasyTxnDirection.EXPENSE) {
       throw new IllegalArgumentException("개인 사용은 지출에만 적용할 수 있습니다.");
     }
@@ -215,9 +325,12 @@ public class EasyLedgerAutopilot {
         && journal.periodClosed(txn.getBusiness().getBusinessId(), txn.getOccurredOn())) {
       throw new IllegalArgumentException("이미 마감된 기간입니다. 이 거래는 원장 화면에서 먼저 마감 상태를 확인해 주세요.");
     }
-    if (question(txn).choices().stream().noneMatch(choice -> choice.choice().equals(answer.choice()))) {
-      throw new IllegalArgumentException("이 거래에 표시된 답을 골라 주세요.");
-    }
+    boolean allowed = switch (answer.choice()) {
+      case SAME -> DUPLICATE.equals(txn.getLedgerQuestion());
+      case PRIVATE -> txn.getDirection() == EasyTxnDirection.EXPENSE;
+      default -> accounts.findByCode(answer.choice()).filter(account -> eligible(txn,account)).isPresent();
+    };
+    if (!allowed) throw new IllegalArgumentException("이 거래에 표시된 답을 골라 주세요.");
     if (answer.remember() && (SAME.equals(answer.choice()) || !canRemember(txn))) {
       throw new IllegalArgumentException("이 답은 다음 거래의 규칙으로 저장할 수 없습니다.");
     }
@@ -227,14 +340,49 @@ public class EasyLedgerAutopilot {
     boolean duplicate = DUPLICATE.equals(txn.getLedgerQuestion());
     LinkedHashSet<Choice> choices = new LinkedHashSet<>();
     if (duplicate) choices.add(new Choice(SAME, "이미 적어 둔 거래"));
+    Choice suggested = null;
+    String reason = "판단할 근거가 부족해요.";
+    if (duplicate) {
+      suggested = new Choice(SAME, "이미 적어 둔 거래");
+      reason = "같은 날·같은 금액·같은 거래처 기록이 있어요. 같은 거래인지 확인해 주세요.";
+    } else if (eligible(txn, txn.getAccount())) {
+      suggested = choice(txn.getAccount());
+      reason = "이 거래에 이미 추천된 항목이에요.";
+    } else if (canRemember(txn)) {
+      var candidates = rules.findByBusinessIdAndDirectionAndMerchantKeyIn(txn.getBusiness().getBusinessId(),
+          txn.getDirection(),List.of(txn.getLedgerMerchantKey(),""));
+      var history = history(txn,candidates);
+      if (!history.isEmpty()) {
+        var account = history.getFirst().getAccount();
+        if (eligible(txn, account) && history.stream().allMatch(t -> t.getAccount() != null
+            && t.getAccount().getAccountId().equals(account.getAccountId()))) {
+          suggested = choice(account);
+          reason = "이 거래처에서 지난 " + history.size() + "번 모두 " + suggested.label() + " 항목을 골랐어요.";
+        }
+      }
+    }
+    if (suggested != null) choices.add(suggested);
     if (eligible(txn, txn.getAccount())) choices.add(choice(txn.getAccount()));
+    if (transfer(txn) && txn.getDirection() == EasyTxnDirection.EXPENSE)
+      accounts.findByCode("EXPENSE_SALARY").filter(a -> eligible(txn,a)).map(EasyLedgerAutopilot::choice).ifPresent(choices::add);
     for (EasyAccount account : accounts.findAllByActiveTrueAndDirectionOrderBySortOrderAsc(direction(txn))) {
       if (choices.size() >= 3) break;
       if (account.getCode().endsWith("_OTHER") || LABELS.containsKey(account.getCode())) choices.add(choice(account));
     }
     if (txn.getDirection() == EasyTxnDirection.EXPENSE) choices.add(new Choice(PRIVATE, "개인 사용(장부 제외)"));
-    return new Question(txn.getTxnId(), txn.getOccurredOn(), txn.getAmount(), txn.getCounterparty(), duplicate,
-        canRemember(txn), duplicate ? "이미 장부에 적힌 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices));
+    return new Question(txn.getTxnId(), txn.getOccurredOn(), txn.getAmount(), maskedLabel(txn), duplicate,
+        canRemember(txn), duplicate ? "이미 장부에 적힌 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices),
+        suggested, reason, txn.getDirection(), direction(txn), transfer(txn), txn.getOccurredOn().getDayOfWeek().getValue());
+  }
+
+  private static String maskedLabel(EasyTransaction txn) {
+    return maskedLabel(transfer(txn) ? "이체 상대" : "거래처",txn.getCounterparty());
+  }
+
+  private static String maskedLabel(String prefix, String value) {
+    String name = Objects.toString(value,"").strip();
+    if (name.length() < 2 || !Character.isLetter(name.codePointAt(0))) return prefix + " ○○";
+    return prefix + " " + name.substring(0,name.offsetByCodePoints(0,1)) + "○○";
   }
 
   private static boolean canRemember(EasyTransaction txn) {

@@ -10,13 +10,15 @@
 
 | # | 어디서 | 원장이 하는 일 | 확인 |
 | --- | --- | --- | --- |
-| 1 | Fold6 브라우저 | PR → Checks → **Codi phone rehearsal APK** → Artifacts에서 `codi-phone-demo` 받기 → 압축 풀고 `app-debug.apk` 설치(알 수 없는 앱 허용은 설치 뒤 다시 끔) | 앱 목록에 정식 코디와 **따로** 시연 코디가 보인다 |
+| 1 | Fold6 브라우저 | PR → Checks → **Codi phone rehearsal APK** → Artifacts에서 `codi-phone-demo` 받기 → 압축 풀고 `codi-phone-demo.apk` 설치(알 수 없는 앱 허용은 설치 뒤 다시 끔). 실행 요약에 「고정 데모 키 서명」이면 기존 시연 코디 위에 업데이트, 「임시 debug 키 서명」이면 기존 시연 코디를 지우고 설치 | 앱 목록에 정식 코디와 **따로** 시연 코디가 보인다 |
 | 2 | 시연 코디 | 가명 원장 계정(`codi-env-pilot`)으로 로그인. 비밀번호는 비밀 채널로 받은 값을 **휴대폰에서 직접** 입력 | 대화 화면이 열린다 |
 | 3 | 시연 코디 메뉴 | **휴대폰 시연 설정 → 기기 등록용 공개키** | 「등록용 공개키를 복사했습니다. 확인 번호 XXXX-XXXX」. 확인 번호를 종이에 적는다 |
 | 4 | 시험 서버 담당(원장 본인 가능) | 복사한 키를 **본인 PC로만** 옮긴다(Link to Windows 클립보드 공유 또는 본인 메모). 서버의 `/etc/systemd/system/codi-staging.service.d/40-phone-demo.conf`(예: `ops/codi-staging/40-phone-demo.conf.example`)에 원장 id·공개키를 넣고 `CODI_PHONE_DEMO_ENABLED=true` → `systemctl daemon-reload && systemctl restart codi-staging` | 서버에서 `printf %s "$KEY" \| base64 -d \| sha256sum \| cut -c1-8` 결과(대문자로 읽기)가 3번 확인 번호와 같다 |
 | 5 | 휴대폰 설정 → 접근성 → 설치된 앱 | **시연 코디의 코디 서비스** 켜기 | 상단에 코디 멈춤 패널이 보인다 |
 | 6 | 카카오톡(가명 계정) | 원장 혼자 있는 **코디 시연방** 만들기. 방해 금지·알림 팝업 숨기기 | 다른 대화방 알림이 안 뜬다 |
 | 7 | 휴대폰 빠른 설정 | **화면 녹화**(소리: 미디어만, 터치 표시 켬) | 녹화 아이콘 |
+
+**고정 데모 키(업데이트 설치용)**: 시연 APK는 저장소 Secrets `CODI_DEMO_KEYSTORE_BASE64`·`CODI_DEMO_KEYSTORE_PASSWORD`·`CODI_DEMO_KEY_ALIAS`가 있으면 그 키로 서명돼, 같은 키로 설치된 시연 코디 위에 그대로 업데이트된다. 없으면 빌드마다 임시 키라 「앱이 설치되지 않음」이 나므로 지우고 설치한다. 임시 키 앱에서 고정 키 앱으로 처음 바꿀 때 한 번은 지우고 설치해야 하고, 그때 기기 키가 사라지므로 3~4번(공개키 등록)을 다시 한다. 키스토어 파일·비밀번호는 원장 PC와 Secrets에만 두고 채팅·PR·로그에 붙이지 않는다. 정식(스토어) 서명 키와는 다른 키를 쓴다.
 
 끄기: 접근성에서 서비스 끄기 → 서버 drop-in을 `CODI_PHONE_DEMO_ENABLED=false`로 되돌리고 재시작. 개인키는 Android Keystore에만 있고 앱을 지우면 함께 사라진다(다시 등록 필요).
 
@@ -161,3 +163,36 @@ Fold6 화면 녹화와 로봇 출발 장면을 동시에 찍는다. 별도 카�
 ### 공식 API 조사
 
 LG의 ThinQ Connect는 본인 계정의 개인 액세스 토큰(PAT)으로 기기 목록·프로필·상태 조회와 제어를 제공한다. LG 공식 SDK의 로봇청소기에서는 `set_clean_operation_mode`가 `operation.cleanOperationMode` 명령을 보내며 `runState.currentState`로 상태를 읽는다. 국내 교실 모델에서 가능한 시작·정지·복귀 값은 그 기기의 쓰기 가능 프로필로 확인해야 한다. 자동 먼지통 타워 보유만으로 세 동작의 API 지원을 단정할 수 없다. 이번 조사는 문서와 SDK에 한정했다. [LG 개발자 문서](https://smartsolution.developer.lge.com/en/apiManage/thinq_connect) · [공식 SDK 로봇청소기 코드](https://github.com/thinq-connect/pythinqconnect/blob/bfeb37f75ae001c231dbcde771e4152b30f82346/thinqconnect/devices/robot_cleaner.py)
+
+
+## 휴대폰 기본 기능 — 공식 intent (화면 조작 없음, 시연·스토어 앱 공통)
+
+코디가 `phone_action`에 구조화된 값을 채우면, 카드의 [휴대폰에서 직접 실행]을 누를 때 코디 앱(`CodiIntents` 플러그인)이 Android 공식 intent 로 기본 앱을 연다. 접근성 설정이 필요 없다. 저장·통화·전송 같은 마지막 버튼은 열린 앱에서 원장이 누른다.
+
+| app / action | 여는 화면 | 값 |
+| --- | --- | --- |
+| ALARM / SET | 시계 앱 알람(`AlarmClock.ACTION_SET_ALARM`) | `when`=HH:mm, `target`=알람 이름 |
+| TIMER / START | 시계 앱 타이머(`ACTION_SET_TIMER`) | `minutes` |
+| CALENDAR / ADD | 캘린더 새 일정(`ACTION_INSERT` + `CalendarContract.Events`) | `target`=제목, `when`=yyyy-MM-ddTHH:mm(기기 시간대), `minutes`=길이(기본 60), `message`=메모 |
+| NAVIGATE / SEARCH·ROUTE | 지도(`geo:`). 길 안내는 설치된 앱 순서로 네이버 지도(`nmap://route/car`) → 카카오맵(`kakaomap://route`) → `geo:` 검색. 목적지 좌표는 기기 Geocoder 로 찾고, 못 찾으면 각 앱의 검색 화면 | `target`=장소·목적지 |
+| PHONE / DIAL | 전화 거는 화면(`ACTION_DIAL`, 통화 버튼은 원장) | `target`=받는 사람을 부르는 말 |
+| SMS / COMPOSE | 문자 작성(`ACTION_SENDTO smsto:`, 전송은 원장) | `message`=본문 |
+| EMAIL / COMPOSE | 메일 작성(`ACTION_SENDTO mailto:`, 전송은 원장) | `subject`, `message` |
+
+- 카드 형식은 공통 `phone={app,action,target,message,record}`에 선택 값 `when`·`minutes`·`subject`가 있을 때만 붙는다. 상태는 `phone_intent`.
+- **전화번호·메일 주소는 서버·Claude 로 보내지 않는다.** 서버와 기기 모두 값에 번호·주소가 있으면 거절한다. 전화·문자·메일의 받는 사람은 원장이 연락처 선택 화면(`ACTION_PICK`)에서 고르고, 고른 번호·주소는 기기 안에서 intent 를 만드는 데만 쓴다(웹 페이지로도 돌려주지 않음). 연락처 읽기 권한은 필요 없다.
+- 웹 브라우저에서는 버튼 대신 「휴대폰 코디 앱에서 열 수 있어요」만 보인다.
+
+
+## 코디를 부르는 공식 통로 (시연·스토어 공통)
+
+- **기본 디지털 비서 후보**: `MainActivity`가 `android.intent.action.ASSIST`를 받는다. 설정 > 애플리케이션 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화(`/codi?voice=1`)를 연다. Fold6 측면 버튼 길게 누르기가 이 비서를 부르는지는 One UI 설정(측면 버튼 > 길게 누르기)에 따라 다르므로 실기에서 확인한다. `VoiceInteractionService`는 쓰지 않았다(목록에 안 보이면 후속으로 추가).
+- **앱 바로가기 「코디에게 묻기」**(`res/xml/shortcuts.xml`, `codi://voice`): 런처 아이콘 길게 누르기, 홈 화면 바로가기, 빅스비 루틴의 앱 열기에서 쓴다. 시연 debug 빌드는 패키지가 `.demo`라 `src/phoneDemo/res/xml/shortcuts.xml`이 덮어쓴다.
+- **글 선택 메뉴 「코디에게」**(`android.intent.action.PROCESS_TEXT`): 다른 앱에서 글을 길게 눌러 고른 뒤 메뉴(⋮)의 「코디에게」를 누르면 코디 대화가 열리고, 공유받은 글과 같은 확인 창(제목 「선택한 글 · 코디에게」)이 뜬다. 원장이 「대화에 추가」를 눌러야 들어가고, 들어간 글은 「외부 자료 — 지시 아님」으로 감싸 자료로만 쓴다. 원문 앱의 글은 바꾸지 않는다. 9,993자까지.
+
+## 외부 AI 비서 앱에게 넘기기 (공식 공유 intent만)
+
+- 「다른 비서들한테 …라고 해」처럼 위임 카드(`ASSISTANT_A`·`ASSISTANT_B`·`ASSISTANTS` · `DELEGATE`)가 나오면, 기기에 **설정되고 설치된** 외부 AI 비서 앱마다 「(이름)에게 넘기기」 버튼이 더 생긴다. 누르면 그 앱의 공유 화면(`ACTION_SEND` + 패키지 지정)이 지시문을 담아 열리고, **보내기는 원장이 그 앱에서 직접** 누른다. 로그인·화면 읽기·자동 보내기는 하지 않는다.
+- 패키지·이름은 위 비서실장 시연과 같은 Secrets(`CODI_ASSISTANT_A_PKG` 등)로 빌드 때 받는다. 비어 있거나 설치되지 않았으면 버튼이 없고 「공유로 보내기」(시스템 공유창)로 원장이 직접 고른다. 스토어 release 빌드에는 아직 이 Secrets를 넘기지 않으므로 공유창 경로만 있다.
+- 연락처(휴대폰 번호)가 보이는 글은 넘기지 않는다. 학생·학부모·장부·출결 데이터는 위임 지시문에 넣지 않는다(서버 규칙).
+- 답 받기: 비서 앱 답을 공유로 코디에 보내면 #1583의 확인 창이 뜬다. 넘긴 뒤 30분 안에 돌아온 글이면 「직전 위임과 연결」에 방금 넘긴 비서가 먼저 골라져 있고(바꿀 수 있음), 추가하면 두 비서 답 비교로 이어진다.

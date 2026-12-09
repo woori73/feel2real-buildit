@@ -77,4 +77,61 @@ class CodiPhoneActionTest {
     assertThat(names).contains(CodiPhoneAction.TOOL);
     assertThat(CodiAgentPrompt.tools().stream().map(t -> t.name()).toList()).isEqualTo(names);
   }
+
+  // ── 휴대폰 기본 기능(공식 intent, 화면 조작 없음, 시연·스토어 앱 공통) ──
+
+  @Test void givenBasicFeatures_whenStoreAppWithoutPhoneControl_thenIntentCardsWithStructuredValues() {
+    // given: 직접 조작이 꺼진 앱(스토어)도 기본 기능은 연다
+    var alarm = CodiPhoneAction.parse(Map.of("app", "ALARM", "action", "SET", "when", "7:30", "target", "등원 준비"), false);
+    var timer = CodiPhoneAction.parse(Map.of("app", "TIMER", "action", "START", "minutes", 5), false);
+    var event = CodiPhoneAction.parse(Map.of("app", "CALENDAR", "action", "ADD", "target", "예시 학부모 상담",
+        "when", "2026-12-11T15:00"), false);
+    var route = CodiPhoneAction.parse(Map.of("app", "NAVIGATE", "action", "ROUTE", "target", "예시 학원"), false);
+    // then
+    for (var plan : List.of(alarm, timer, event, route)) {
+      assertThat(plan.cardStatus()).isEqualTo("phone_intent");
+      assertThat(plan.needsApproval()).isFalse();
+      assertThat(plan.device()).containsKeys("app", "action", "target", "message", "record");
+    }
+    assertThat(alarm.device()).containsEntry("when", "07:30").doesNotContainKey("minutes");
+    assertThat(timer.device()).containsEntry("minutes", "5").doesNotContainKey("when");
+    assertThat(event.device()).containsEntry("when", "2026-12-11T15:00").containsEntry("minutes", "60");
+    assertThat(event.summary()).contains("예시 학부모 상담", "2026-12-11 15:00", "저장을 누르면");
+    assertThat(route.summary()).startsWith("길 안내: 예시 학원");
+  }
+
+  @Test void givenSmsEmailDial_whenNoNumberOrAddress_thenComposeCardAndRecipientPickedOnDevice() {
+    var sms = CodiPhoneAction.parse(Map.of("app", "SMS", "action", "COMPOSE", "target", "예시 어머님", "message", TEXT), false);
+    var mail = CodiPhoneAction.parse(Map.of("app", "EMAIL", "action", "COMPOSE", "target", "예시 학부모",
+        "subject", "설명회 안내", "message", TEXT), false);
+    var dial = CodiPhoneAction.parse(Map.of("app", "PHONE", "action", "DIAL", "target", "예시 어머님"), false);
+    assertThat(sms.summary()).contains(TEXT, "연락처에서 고르고", "아직 보내지 않았습니다");
+    assertThat(mail.device()).containsEntry("subject", "설명회 안내");
+    assertThat(dial.summary()).contains("통화 버튼은 원장님이 누릅니다");
+    assertThat(dial.device()).containsEntry("message", "");
+  }
+
+  @Test void givenBasicFeatures_whenNumberAddressOrBadValue_thenRejected() {
+    for (var args : new Map[] {
+        Map.of("app", "SMS", "action", "COMPOSE", "target", "010-0000-0000", "message", TEXT),
+        Map.of("app", "SMS", "action", "COMPOSE", "target", "예시", "message", "010 0000 0000 으로 연락 주세요"),
+        Map.of("app", "EMAIL", "action", "COMPOSE", "target", "someone@example.com", "message", TEXT),
+        Map.of("app", "PHONE", "action", "DIAL", "target", "01000000000"),
+        Map.of("app", "SMS", "action", "COMPOSE", "target", "예시"),
+        Map.of("app", "ALARM", "action", "SET", "when", "아침"),
+        Map.of("app", "TIMER", "action", "START", "minutes", 0),
+        Map.of("app", "CALENDAR", "action", "ADD", "target", "상담", "when", "금요일 3시"),
+        Map.of("app", "CALENDAR", "action", "ADD", "when", "2026-12-11T15:00"),
+        Map.of("app", "NAVIGATE", "action", "ROUTE", "target", ""),
+        Map.of("app", "PHONE", "action", "SEND")}) {
+      @SuppressWarnings("unchecked") Map<String, Object> a = args;
+      assertThatThrownBy(() -> CodiPhoneAction.parse(a, true)).as(a.toString()).isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test void givenSchemaAndRules_thenBasicFeaturesDescribedWithoutContactValues() {
+    assertThat(CodiPhoneAction.schema()).containsKeys("when", "minutes", "subject");
+    assertThat(CodiPhoneAction.RULES).contains("ALARM SET", "CALENDAR ADD", "PHONE DIAL", "SMS COMPOSE", "전화번호·메일 주소는 절대 넣지 마세요");
+    assertThat(CodiPhoneAction.readinessNote(false)).contains("휴대폰 직접 조작 꺼짐", "알람·타이머·일정");
+  }
 }

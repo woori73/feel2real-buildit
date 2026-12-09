@@ -76,14 +76,26 @@
   // 휴대폰 카드(PHONE_ACTION, 공유 방식과 공용 형식 phone={app,action,target,message,record})의 버튼.
   // 카드가 와도 아무것도 실행하지 않는다. [휴대폰에서 직접 실행]은 시연 앱 + 직접 조작 준비일 때만 보이고,
   // [공유로 보내기]는 항상 보인다. 먼저 권할 방식은 서버 상태(phone_direct / phone_share / phone_share_only)를 따른다.
-  function phoneButtons(card, ready) {
+  // 휴대폰 기본 기능(알람·타이머·일정·지도·전화·문자·메일): 코디 앱이 공식 방법으로 기본 앱을 연다. 시연·스토어 앱 공통.
+  const INTENT_APPS = new Set(['ALARM', 'TIMER', 'CALENDAR', 'NAVIGATE', 'PHONE', 'SMS', 'EMAIL']);
+  function phoneButtons(card, ready, intents) {
     if (card?.type !== 'PHONE_ACTION' || !card.phone?.app) return null;
+    // 기본 기능: 코디 앱(CodiIntents)이 있을 때만 [휴대폰에서 직접 실행]. 공유는 쓰지 않는다.
+    if (INTENT_APPS.has(card.phone.app)) return { direct: intents === true, share: false, primary: 'direct', intent: true };
     const direct = ready === true && card.status !== 'phone_share_only';
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons };
+  // 외부 AI 비서에게 넘기기: 위임 카드의 대상(비서 A·B·둘 다) 중 기기에 설치·설정된 비서만 버튼이 된다. 넘기는 길은 그 앱의
+  // 공식 공유 화면(ACTION_SEND)뿐이고, 보내기는 원장이 그 앱에서 직접 누른다.
+  function handoffTargets(plan, available) {
+    if (plan?.action !== 'DELEGATE' || !Array.isArray(available)) return [];
+    const wanted = { ASSISTANT_A: ['비서 A'], ASSISTANT_B: ['비서 B'], ASSISTANTS: ['비서 A', '비서 B'] }[plan.app] || [];
+    return available.filter(a => wanted.includes(a?.source));
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets };
   if (typeof document === 'undefined') return;
+  window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
@@ -284,8 +296,63 @@
     }
     return table;
   }
+  let assistantList;
+  function assistantButtons(box, plan, text, onOpened) {
+    const native = window.Capacitor;
+    if (native?.getPlatform?.() !== 'android' || !native.isPluginAvailable?.('CodiShare')) return;
+    const plugin = native.Plugins.CodiShare;
+    if (!plugin.assistants) return;
+    assistantList ||= plugin.assistants().then(r => r?.list || [], () => []);
+    const owner = principal;
+    void assistantList.then(list => {
+      if (owner !== principal || !box.isConnected) return;
+      for (const a of handoffTargets(plan, list)) {
+        const b = shareButton(box, a.label + '에게 넘기기', text, onOpened, () => {
+          if (window.codiChatPrivacy?.hasMobileNumber?.(text))
+            throw Object.assign(Error('연락처가 들어간 글은 넘기지 않아요.'), { name: 'CodiBlocked' });
+          return plugin.handoff({source: a.source, text});
+        });
+        b.classList.add('codi-phone-run');
+      }
+    });
+  }
+  function shareButton(box, label, text, onOpened, openWith) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    element.className = 'codi-share-button';
+    const owner = principal;
+    const retryMessage = '공유창을 열지 못했어요. 다시 눌러 주세요.';
+    let opening = false;
+    element.onclick = async () => {
+      if (opening || owner !== principal) return;
+      opening = element.disabled = true;
+      if (status.textContent === retryMessage) status.textContent = '';
+      try {
+        const native = window.Capacitor;
+        if (openWith) {
+          await openWith();
+        } else if (native?.getPlatform?.() === 'android' && native.isPluginAvailable?.('CodiShare')) {
+          await native.Plugins.CodiShare.open({text});
+        } else if (navigator.share) {
+          await navigator.share({text});
+        } else {
+          status.textContent = '이 브라우저에서는 공유창을 열 수 없어요.';
+          return;
+        }
+        if (owner === principal && onOpened) await onOpened().catch(draftWarning);
+      } catch (error) {
+        if (owner === principal && error?.name === 'CodiBlocked') status.textContent = error.message;
+        else if (owner === principal && error?.name !== 'AbortError') status.textContent = retryMessage;
+      } finally {
+        opening = element.disabled = false;
+      }
+    };
+    box.append(element);
+    return element;
+  }
   function stalePrompts(token = conversationId) {
-    for (const b of log.querySelectorAll('button:not([data-action=UNDO])')) {
+    for (const b of log.querySelectorAll('button:not(.codi-share-button):not([data-action=UNDO])')) {
       if (b.closest('[data-conversation]')?.dataset.conversation === token) { b.dataset.stale = 'true'; b.disabled = true; }
     }
   }
@@ -369,10 +436,17 @@
         summary.append(heading, document.createTextNode('\n' + body.join('\n')));
       } else summary.textContent = card.summary;
       box.append(summary);
-      const phone = phoneButtons(card, globalThis.codiPhoneReady);
+      const phone = phoneButtons(card, globalThis.codiPhoneReady, globalThis.codiIntentsReady);
       if (phone) {
         const hint = document.createElement('p');
-        hint.textContent = '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
+        if (phone.intent) {
+          hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
+            : '휴대폰 코디 앱에서 열 수 있어요';
+        } else {
+          hint.textContent = phone.share && !phone.direct
+            ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
+            : '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
+        }
         box.append(hint);
         const add = (label, primary, run) => {
           const b = document.createElement('button');
@@ -382,12 +456,18 @@
           box.append(b);
         };
         // 직접 실행: 기기로 구조화된 값만 넘긴다. 보내기·위임은 기기에서 다시 승인(대상+문장 전체+1회).
-        if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct',
-          () => globalThis.codiPhoneAction?.(card.phone, card.id));
-        // 공유로 보내기: 공유 방식 구현이 있으면 그것을, 없으면 시스템 공유 창에 문장만 넘긴다.
-        if (phone.share) add('공유로 보내기', phone.primary === 'share', () => globalThis.codiShareAction
-          ? globalThis.codiShareAction(card.phone, card.id)
-          : navigator.share?.({ text: card.phone.message || card.phone.target }).catch(() => {}));
+        if (phone.direct) add('휴대폰에서 직접 실행', phone.primary === 'direct', () => phone.intent
+          ? globalThis.codiIntentAction?.(card.phone, card.id)
+          : globalThis.codiPhoneAction?.(card.phone, card.id));
+        if (phone.share) {
+          const plan = card.phone, delegate = plan.action === 'DELEGATE';
+          const text = delegate ? '[코디 위임] ' + plan.message : plan.message || plan.target;
+          const share = shareButton(box, '공유로 보내기', text, delegate
+            ? () => local.delegation(principal, answer.conversationId, card.id) : null);
+          share.classList.add('codi-phone-run');
+          if (phone.primary === 'share') share.classList.add('codi-primary');
+          if (delegate) assistantButtons(box, plan, text, () => local.delegation(principal, answer.conversationId, card.id));
+        }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {
         const kakao = document.createElement('button');
@@ -411,7 +491,8 @@
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
-      } else {
+        if (card.summary) shareButton(box, '공유', card.summary);
+      } else if (!phone) {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
         box.append(receipt);
@@ -434,6 +515,12 @@
         } else if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
       }
       row.append(box);
+    }
+    if (answer.message && !answer.cards?.some(card => card.type === 'PHONE_ACTION' || card.status === 'review_required')) {
+      const actions = document.createElement('div');
+      actions.className = 'codi-share-row';
+      shareButton(actions, '공유', answer.message);
+      row.after(actions);
     }
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
@@ -468,7 +555,7 @@
     if (!retry && message && token && !submission.photos) {
       // Bind a reply to the prompt on this screen even if another tab advances the conversation.
       const prompt = Array.from(log.querySelectorAll('[data-card]')).find(box =>
-        box.dataset.conversation === token && box.querySelector('button:not([data-action="UNDO"]):not([data-stale="true"])'));
+        box.dataset.conversation === token && box.querySelector('button:not(.codi-share-button):not([data-action="UNDO"]):not([data-stale="true"])'));
       request.replyToCardId = prompt?.dataset.card || '';
     }
     const readReply = window.codiReadAloud?.(request.message, token);

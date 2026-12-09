@@ -47,6 +47,22 @@ test('given phone control ready when building payload then only a flag is added 
   assert.equal('phoneReady' in payload('request', 'work', '단톡방에 공지 올려'), false);
 });
 
+test('given basic phone feature card then direct only inside the Codi app, never shared', () => {
+  const { phoneButtons } = require('../../main/resources/static/js/codi_work_agent.js');
+  const alarm = { id: 'a1', type: 'PHONE_ACTION', status: 'phone_intent',
+    phone: { app: 'ALARM', action: 'SET', target: '등원 준비', message: '', record: 'false', when: '07:30' } };
+  // 코디 앱(시연·스토어 공통, 직접 조작 준비와 무관): 직접 실행만
+  assert.deepEqual(phoneButtons(alarm, false, true), { direct: true, share: false, primary: 'direct', intent: true });
+  // 웹 브라우저: 버튼 없음(안내만)
+  assert.deepEqual(phoneButtons(alarm, true, undefined), { direct: false, share: false, primary: 'direct', intent: true });
+  // 문자도 공유가 아니라 문자 앱 작성 화면
+  const sms = { ...alarm, phone: { app: 'SMS', action: 'COMPOSE', target: '예시 어머님', message: '보강 안내', record: 'false' } };
+  assert.equal(phoneButtons(sms, false, true).share, false);
+  // 카톡 카드는 기존 그대로
+  const kakao = { ...alarm, status: 'phone_direct', phone: { app: 'KAKAOTALK', action: 'SEND', target: '방', message: '문장', record: 'false' } };
+  assert.deepEqual(phoneButtons(kakao, true, true), { direct: true, share: true, primary: 'direct' });
+});
+
 test('given phone card then nothing runs until a button, direct only in ready demo app, share always', () => {
   const { phoneButtons } = require('../../main/resources/static/js/codi_work_agent.js');
   const card = { id: 'c1', type: 'PHONE_ACTION', status: 'phone_direct',
@@ -61,4 +77,22 @@ test('given phone card then nothing runs until a button, direct only in ready de
   // 카드가 아니면 버튼 없음
   assert.equal(phoneButtons({ ...card, type: 'NOTICE' }, true), null);
   assert.equal(phoneButtons({ ...card, phone: null }, true), null);
+});
+
+test('given a delegate card for both assistants when only B is installed then only a B handoff button', () => {
+  const { handoffTargets } = require('../../main/resources/static/js/codi_work_agent.js');
+  // given
+  const plan = { app: 'ASSISTANTS', action: 'DELEGATE', message: '설명회 일정 알아봐 줘' };
+  const available = [{ source: '비서 B', label: '비서 B' }];
+  // when / then
+  assert.deepEqual(handoffTargets(plan, available).map(a => a.source), ['비서 B']);
+  assert.deepEqual(handoffTargets({ ...plan, app: 'ASSISTANT_A' }, available), []);
+});
+
+test('given a non-delegate card or no device list when choosing handoff targets then nothing', () => {
+  const { handoffTargets } = require('../../main/resources/static/js/codi_work_agent.js');
+  const both = [{ source: '비서 A', label: '예시' }, { source: '비서 B', label: '비서 B' }];
+  assert.deepEqual(handoffTargets({ app: 'KAKAOTALK', action: 'SEND' }, both), []);
+  assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), []);
+  assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, both).map(a => a.label), ['예시']);
 });
