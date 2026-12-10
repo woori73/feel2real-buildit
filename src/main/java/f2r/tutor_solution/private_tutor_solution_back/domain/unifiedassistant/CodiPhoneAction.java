@@ -21,7 +21,7 @@ final class CodiPhoneAction {
   static final String DESCRIPTION =
       "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
           + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
-          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 원장이 카드에서 확인합니다.";
+          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -33,12 +33,12 @@ final class CodiPhoneAction {
         java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE"),
         "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
             + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
-    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(원장 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
-        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 원장이 말한 그대로, 80자 이내"));
+    fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(사용자 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
+        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 사용자가 말한 그대로, 80자 이내"));
     fields.put("message", Map.of("type", "string", "description", "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시. 1000자 이내"));
-    fields.put("record", Map.of("type", "boolean", "description", "원장이 이 작업의 화면 녹화를 원하면 true"));
+    fields.put("record", Map.of("type", "boolean", "description", "사용자가 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
-        "description", "원장이 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
+        "description", "사용자가 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
     fields.put("when", Map.of("type", "string", "description", "ALARM은 HH:mm, CALENDAR는 yyyy-MM-ddTHH:mm(한국 시각, 오늘 날짜 기준으로 계산)"));
     fields.put("minutes", Map.of("type", "integer", "description", "TIMER 길이 또는 CALENDAR 일정 길이(분). 1~1440"));
     fields.put("subject", Map.of("type", "string", "description", "EMAIL 제목. 100자 이내"));
@@ -52,7 +52,7 @@ final class CodiPhoneAction {
       "찾기·정리만, 보내기·결제·예약·삭제 금지",
       "광고·뉴스레터 제외",
       "어느 계정을 봤는지 먼저 적어 주세요(주소 대신 별칭).",
-      "로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
+      "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
       "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
 
   static boolean restricted(String text) {
@@ -150,15 +150,15 @@ final class CodiPhoneAction {
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
         case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
         case CALENDAR -> "일정 「" + target + "」 " + when.replace('T', ' ') + " (" + minutes + "분)"
-            + (message.isEmpty() ? "" : "\n메모: " + message) + "\n" + OPEN_HINT + " 캘린더에서 원장님이 저장을 누르면 들어갑니다.";
+            + (message.isEmpty() ? "" : "\n메모: " + message) + "\n" + OPEN_HINT + " 캘린더에서 저장을 누르면 들어갑니다.";
         case NAVIGATE -> ("ROUTE".equals(action) ? "길 안내: " : "지도에서 찾기: ") + target + "\n" + OPEN_HINT;
         case PHONE -> "전화 걸기" + (target.isEmpty() ? "" : " · " + target)
-            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 통화 버튼은 원장님이 누릅니다.";
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 통화 버튼은 직접 누릅니다.";
         case SMS -> "문자" + (target.isEmpty() ? "" : " · " + target) + "\n보낼 문장:\n" + message
-            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송은 원장님이 누릅니다. 아직 보내지 않았습니다.";
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송 버튼은 직접 누릅니다. 아직 보내지 않았습니다.";
         case EMAIL -> "메일" + (target.isEmpty() ? "" : " · " + target) + (subject.isEmpty() ? "" : "\n제목: " + subject)
             + "\n본문:\n" + message
-            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송은 원장님이 누릅니다. 아직 보내지 않았습니다.";
+            + "\n" + OPEN_HINT + " 받는 사람은 휴대폰 연락처에서 고르고, 전송 버튼은 직접 누릅니다. 아직 보내지 않았습니다.";
       };
     }
 
@@ -335,7 +335,7 @@ final class CodiPhoneAction {
   /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 사용자 차례에만 붙는다). */
   static String readinessNote(boolean ready) {
     return ready
-        ? "\n\n[기기 상태] 원장 휴대폰 조작 사용 가능(phone_action)."
+        ? "\n\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
         : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·외부 비서 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
             + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
   }

@@ -70,7 +70,7 @@ class CodiPhoneActionTest {
         "message","다음 주 토요일 대전 당일치기 교통과 공개 일정을 찾아 주세요."),true);
     assertThat(plan.cardStatus()).isEqualTo("phone_share_only");
     assertThat(plan.device().get("message")).contains("대전 당일치기","찾기·정리만, 보내기·결제·예약·삭제 금지",
-        "광고·뉴스레터 제외","로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
+        "광고·뉴스레터 제외","로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
         "어느 계정을 봤는지 먼저","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
     assertThat(plan.summary()).contains("직접 보내 주세요");
   }
@@ -123,7 +123,7 @@ class CodiPhoneActionTest {
     var dial = CodiPhoneAction.parse(Map.of("app", "PHONE", "action", "DIAL", "target", "예시 어머님"), false);
     assertThat(sms.summary()).contains(TEXT, "연락처에서 고르고", "아직 보내지 않았습니다");
     assertThat(mail.device()).containsEntry("subject", "설명회 안내");
-    assertThat(dial.summary()).contains("통화 버튼은 원장님이 누릅니다");
+    assertThat(dial.summary()).contains("통화 버튼은 직접 누릅니다").doesNotContain("원장");
     assertThat(dial.device()).containsEntry("message", "");
   }
 

@@ -277,7 +277,7 @@ class CodiMessagesTest {
     assertThat(request.mcpServers().orElseThrow()).hasSize(2);
     assertThat(request.tools().orElseThrow()).hasSize(5);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("결제·송금·이체는 원장이 승인").doesNotContain("인강", "대전");
+    assertThat(base.text()).contains("결제·송금·이체는 사용자가 승인").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }

@@ -97,8 +97,8 @@ class CodiCompactionTest {
     String text = compaction.transcript("결정된 일\n- 기존", fold, List.of("원장 습관"));
     // then
     assertThat(text).startsWith("이전 요약:\n결정된 일\n- 기존");
-    assertThat(text).contains("더 오래된 대화 발췌:", "기존 기억 대상: 원장 습관", "정리할 대화:\n원장: ");
-    assertThat(text.split("원장: ", -1)).hasSize(3);
+    assertThat(text).contains("더 오래된 대화 발췌:", "기존 기억 대상: 원장 습관", "정리할 대화:\n사용자: ");
+    assertThat(text.split("사용자: ", -1)).hasSize(3);
   }
 
   @Test
@@ -167,7 +167,7 @@ class CodiCompactionTest {
     var context = compaction.context(null, pending, model, List::of, saved::set);
     // then
     assertThat(context.compacted()).isTrue();
-    assertThat(seenInstruction.get()).contains("결정된 일", "진행 중인 일", "원장의 선호·말투", "미해결 질문");
+    assertThat(seenInstruction.get()).contains("결정된 일", "진행 중인 일", "사용자의 선호·말투", "미해결 질문");
     assertThat(context.exchanges().getFirst()).isEqualTo(new CodiMessages.Exchange(CodiCompaction.LABEL, "결정된 일\n- 보강"));
     assertThat(context.exchanges()).hasSize(3);
     assertThat(saved.get()).isEqualTo(new CodiCompaction.Stored(4, "결정된 일\n- 보강"));
