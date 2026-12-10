@@ -1,0 +1,393 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
+
+import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.TextBlock;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiPhotoPayload;
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * F2R 학원 전용 코디(재원생 파일럿) — 학생 쪽 기능.
+ * <ul>
+ *   <li>학생은 원장이 보낸 초대 카드(7일 1회 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
+ *   <li>학원 학생부는 <b>로그인한 접속 코드의 사업체·학생 번호</b>로만 읽는다. 요청에서 학생 번호를 받지 않으므로
+ *       다른 학생 자료는 볼 수 없다.</li>
+ *   <li>학생 자료는 이 학생의 코디 대화(Claude API)에만 쓰고, 기록에는 익명 ID·학년·숫자만 남긴다.</li>
+ * </ul>
+ */
+@Service
+public class StudentCodiService {
+  public static final String BRAND = "F2R 학원 전용 코디";
+  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요.";
+  static final String IDEA_NOTICE = "내가 낸 아이디어는 코디를 고치는 데 자유롭게 쓰이고, 반영되면 내가 허락한 별명으로만 표시돼요.";
+  static final long MAX_PHOTO_BYTES = 12L * 1024 * 1024;
+  private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+
+  private final StudentAppCodeService codes;
+  private final StudentCodiProfileRepository profiles;
+  private final EasyStudentRepository students;
+  private final EasyLessonRecordService lessonRecords;
+  private final TpExamRepository exams;
+  private final StudentCodiUsage usage;
+  private final StudentCodiReport report;
+  private final StudentCodiSettings settings;
+  private final ClaudeCodiChatEngine engine;
+  private final Clock clock;
+  private final SecureRandom random = new SecureRandom();
+
+  @Autowired
+  public StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
+      EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
+      StudentCodiSettings settings, ClaudeCodiChatEngine engine) {
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, engine, Clock.systemDefaultZone());
+  }
+
+  StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
+      EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
+      StudentCodiSettings settings, ClaudeCodiChatEngine engine, Clock clock) {
+    this.codes = codes;
+    this.profiles = profiles;
+    this.students = students;
+    this.lessonRecords = lessonRecords;
+    this.exams = exams;
+    this.usage = usage;
+    this.report = report;
+    this.settings = settings;
+    this.engine = engine;
+    this.clock = clock;
+  }
+
+  /** 로그인한 학생 한 명(접속 코드가 정한 사업체·학생). */
+  record Me(StudentAppCode code, EasyStudent student, StudentCodiProfile profile) {
+    Long businessId() { return code.getBusinessId(); }
+    Integer grade() { return student.getGrade() == null ? null : student.getGrade().intValue(); }
+  }
+
+  /** 학원 기록 중 학생 본인에게 보여도 되는 것만(원장 메모·출결·다른 학생 없음). */
+  record Academy(String lessonRange, String nextHomework, List<String> weakTopics) {}
+
+  @Transactional
+  Me me(AuthenticatedPrincipal p) {
+    if (!StudentAppPrincipals.is(p)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "초대 링크로 들어와 주세요.");
+    StudentAppCode code = codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "초대 링크로 다시 들어와 주세요."));
+    EasyStudent student = students.findById(code.getStudentId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "초대 링크로 다시 들어와 주세요."));
+    StudentCodiProfile profile = profiles.findByBusinessIdAndStudentId(code.getBusinessId(), code.getStudentId())
+        .orElseGet(() -> profiles.save(new StudentCodiProfile(code.getBusinessId(), code.getStudentId(), newAnonId(), now())));
+    return new Me(code, student, profile);
+  }
+
+  private Me consented(AuthenticatedPrincipal p) {
+    Me me = me(p);
+    if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 동의 화면을 확인해 줘.");
+    return me;
+  }
+
+  /** 호칭: 학생이 정한 별명, 없으면 성을 뺀 이름. */
+  static String callName(String nickname, String name) {
+    if (nickname != null && !nickname.isBlank()) return nickname.strip();
+    if (name == null || name.isBlank()) return "친구";
+    String n = name.strip();
+    int len = n.codePointCount(0, n.length());
+    return len >= 3 ? n.substring(n.offsetByCodePoints(0, 1)) : n;
+  }
+
+  @SuppressWarnings("unchecked")
+  static Academy academy(Map<String, Object> book) {
+    String range = null, homework = null;
+    for (var lesson : (List<EasyLessonRecordService.LessonView>) book.getOrDefault("lessons", List.of())) {
+      if (range == null && !StudentCodiBriefing.blank(lesson.lessonRange())) range = lesson.lessonRange();
+      if (homework == null && !StudentCodiBriefing.blank(lesson.nextHomework())) homework = lesson.nextHomework();
+    }
+    List<String> weak = new ArrayList<>();
+    if (book.get("weakness") instanceof EasyLessonRecordService.WeaknessView w && w.topics() != null) {
+      w.topics().stream().map(EasyLessonRecordService.WeaknessTopic::topic).filter(t -> t != null && !t.isBlank())
+          .limit(3).forEach(weak::add);
+    }
+    if (weak.isEmpty()) {
+      ((List<EasyLessonRecordService.TopicCount>) book.getOrDefault("wrongTopics", List.of())).stream()
+          .map(EasyLessonRecordService.TopicCount::topic).filter(t -> !"분류 없음".equals(t)).limit(3).forEach(weak::add);
+    }
+    return new Academy(range, homework, weak);
+  }
+
+  private Academy academy(Me me) {
+    return academy(lessonRecords.studentBook(me.businessId(), me.student().getStudentId()));
+  }
+
+  /** 우리 학교 자료: F2R 디지털 내신문제(/naesintest) 중 이 학생 학교의 공개 회차 이름. */
+  List<String> schoolMaterials(String school) {
+    if (school == null || school.isBlank()) return List.of();
+    String key = school.strip();
+    return exams.findByKindAndStatusOrderByExamIdAsc(TestPrepService.KIND_NAESIN, "PUBLISHED").stream()
+        .filter(e -> (e.getTitle() + " " + (e.getSubtitle() == null ? "" : e.getSubtitle())).contains(key))
+        .limit(10).map(e -> "디지털 내신문제: " + e.getTitle()).toList();
+  }
+
+  @Transactional
+  @SuppressWarnings("unchecked")
+  public Map<String, Object> home(AuthenticatedPrincipal p) {
+    Me me = me(p);
+    StudentCodiProfile pf = me.profile();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("brand", BRAND);
+    out.put("callName", callName(pf.getNickname(), me.student().getName()));
+    out.put("grade", me.grade());
+    out.put("consented", pf.consented());
+    out.put("usageNotice", USAGE_NOTICE);
+    out.put("ideaNotice", IDEA_NOTICE);
+    out.put("nickname", pf.getNickname());
+    out.put("creditOk", pf.isCreditOk());
+    out.put("betaOk", pf.isBetaOk());
+    out.put("promoOk", pf.isPromoOk());
+    out.put("examTitle", pf.getExamTitle());
+    out.put("examDate", pf.getExamDate() == null ? null : pf.getExamDate().toString());
+    if (!pf.consented()) return out;
+    LocalDate today = usage.todayKst();
+    Academy a = academy(me);
+    var cards = StudentCodiBriefing.cards(new StudentCodiBriefing.Input(callName(pf.getNickname(), me.student().getName()),
+        pf.getExamTitle(), pf.getExamDate(), today, a.nextHomework(), a.lessonRange(), a.weakTopics()));
+    out.put("cards", cards);
+    out.put("daysLeft", StudentCodiBriefing.daysLeft(pf.getExamDate(), today));
+    out.put("dailyLimit", settings.dailyLimit);
+    out.put("usedToday", usage.aiCallsToday(pf.getAnonId()));
+    Map<String, Object> weekly = report.weekly(me.businessId(), null);
+    out.put("candidates", weekly.get("candidates"));
+    out.put("credits", ((List<Map<String, Object>>) weekly.get("reflected")).stream()
+        .filter(r -> r.get("credit") != null && r.get("featureKey") != null)
+        .collect(Collectors.toMap(r -> (String) r.get("featureKey"), r -> (String) r.get("credit"), (x, y) -> x)));
+    // TODO(#1640): CodiAssistantCatalog(비서 목록·한국어 이름·설치하기)가 main에 들어오면 같은 목록을 여기서 내려준다.
+    out.put("assistants", List.of());
+    return out;
+  }
+
+  public record Consent(boolean age14Plus, boolean guardianConfirmed) {}
+
+  /** 만 14세 미만은 보호자 확인이 있어야 시작한다(학원 서면 동의는 원장 화면에서). 보호자 연락처는 받지 않는다. */
+  @Transactional
+  public Map<String, Object> consent(AuthenticatedPrincipal p, Consent c) {
+    Me me = me(p);
+    if (!me.profile().consented()) {
+      if (c == null) throw new IllegalArgumentException("동의 내용을 확인해 줘.");
+      if (!c.age14Plus() && !c.guardianConfirmed()) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "만 14세 미만은 보호자 동의가 필요해요. 보호자와 함께 확인해 줘.");
+      }
+      me.profile().consent(c.age14Plus() ? StudentCodiProfile.SELF : StudentCodiProfile.GUARDIAN, now());
+    }
+    return home(p);
+  }
+
+  /** 원장이 보호자 서면 동의서를 받았다고 표시한다. 이 사업체에서 접속 코드를 받은 재원생만. */
+  @Transactional
+  public void academyConsent(Long businessId, Long studentId) {
+    if (!codes.status(businessId, studentId).active()) {
+      throw new IllegalArgumentException("이 학원에서 초대한 재원생이 아닙니다.");
+    }
+    var profile = profiles.findByBusinessIdAndStudentId(businessId, studentId)
+        .orElseGet(() -> profiles.save(new StudentCodiProfile(businessId, studentId, newAnonId(), now())));
+    if (!profile.consented()) profile.consent(StudentCodiProfile.ACADEMY_PAPER, now());
+  }
+
+  public record ProfileForm(String nickname, boolean creditOk, boolean betaOk, boolean promoOk, String examTitle, String examDate) {}
+
+  @Transactional
+  public Map<String, Object> updateProfile(AuthenticatedPrincipal p, ProfileForm f) {
+    Me me = consented(p);
+    String nick = trimTo(f.nickname(), 20);
+    String title = trimTo(f.examTitle(), 60);
+    LocalDate date = StudentCodiBriefing.blank(f.examDate()) ? null : LocalDate.parse(f.examDate().strip());
+    me.profile().update(nick, f.creditOk(), f.betaOk(), f.promoOk(), title, date);
+    return home(p);
+  }
+
+  public record Turn(String question, String answer) {}
+
+  public record Answer(String text, int usedToday, int dailyLimit) {}
+
+  /**
+   * 칩·사진·직접 입력·말로 묻기. 학생은 무엇을 물을지 몰라도 칩 하나로 바로 결과를 받는다.
+   * Claude 응답을 기다리는 동안 DB 트랜잭션을 잡지 않는다(기록은 각각 짧은 트랜잭션).
+   */
+  public Answer ask(AuthenticatedPrincipal p, String feature, String text, List<Turn> history, byte[] photo) {
+    long started = System.currentTimeMillis();
+    Me me = consented(p);
+    if (!StudentCodiFeatures.AI.contains(feature)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
+    String anon = me.profile().getAnonId();
+    int used = usage.aiCallsToday(anon);
+    if (used >= settings.dailyLimit) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
+    }
+    String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
+    boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
+    StudentCodiPrompt.Photo image = null;
+    if (deep) {
+      if (photo == null || photo.length == 0) throw new IllegalArgumentException("사진을 찍어 줘.");
+      if (photo.length > MAX_PHOTO_BYTES) throw new IllegalArgumentException("사진이 너무 커. 12MB 아래로 찍어 줘.");
+      try {
+        var clean = CodiPhotoPayload.clean(photo);
+        image = new StudentCodiPrompt.Photo(clean.bytes(), clean.mediaType());
+      } catch (IOException e) {
+        throw new IllegalArgumentException("사진을 읽지 못했어. JPG·PNG로 다시 찍어 줘.");
+      }
+      if (StudentCodiBriefing.blank(question)) question = "이 문제 풀어 줘. 힌트부터 단계별로.";
+    }
+    if (StudentCodiBriefing.blank(question)) throw new IllegalArgumentException("물어볼 내용을 말해 줘.");
+    if (StudentCodiFeatures.TYPED.equals(feature) || StudentCodiFeatures.VOICE.equals(feature)) {
+      // 대화 원문은 남기지 않고 요구 분류 이름만 남긴다.
+      StudentCodiDemand.detect(question).ifPresent(cat ->
+          usage.contribute(me.businessId(), anon, me.grade(), "REQUEST", cat.key(), null));
+    }
+    Academy a = academy(me);
+    var pf = me.profile();
+    var context = new StudentCodiPrompt.Context(callName(pf.getNickname(), me.student().getName()), me.grade(),
+        me.student().getSchool(), pf.getExamTitle(), StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst()),
+        a.lessonRange(), a.nextHomework(), a.weakTopics(), schoolMaterials(me.student().getSchool()));
+    List<StudentCodiPrompt.Turn> turns = history == null ? List.of()
+        : history.stream().map(t -> new StudentCodiPrompt.Turn(t.question(), t.answer())).toList();
+    final String asked = question;
+    final StudentCodiPrompt.Photo shot = image;
+    Message reply;
+    try {
+      reply = engine.studentReply(model -> StudentCodiPrompt.params(model, context, turns, asked, shot), deep);
+    } catch (RuntimeException e) {
+      usage.record(StudentCodiUsage.Event.simple(me.businessId(), anon, me.grade(), feature, "FAIL",
+          (int) (System.currentTimeMillis() - started)));
+      throw e;
+    }
+    String answer = reply.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
+        .collect(Collectors.joining("\n\n")).strip();
+    var u = reply.usage();
+    long in = u.inputTokens() + u.cacheCreationInputTokens().orElse(0L);
+    long cacheRead = u.cacheReadInputTokens().orElse(0L);
+    var rates = deep ? settings.deep : settings.light;
+    usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
+        (int) (System.currentTimeMillis() - started), (int) in, (int) u.outputTokens(), (int) cacheRead,
+        rates.milliwon(in, u.outputTokens(), cacheRead)));
+    if (pf.getFirstUseAt() == null) {
+      pf.markFirstUse(now());
+      profiles.save(pf);
+    }
+    return new Answer(answer, used + 1, settings.dailyLimit);
+  }
+
+  /** 화면이 보고하는 사용 기록(AI 비용 없는 기능, 또는 AI 기능의 중단). */
+  @Transactional
+  public void event(AuthenticatedPrincipal p, String feature, String outcome, int latencyMs) {
+    Me me = consented(p);
+    boolean clientFeature = StudentCodiFeatures.CLIENT.contains(feature);
+    // AI 기능의 성공은 서버만 기록한다. 화면은 중단(ABANDON)과 응답을 못 받은 실패(FAIL: 연결 끊김)만 보고한다.
+    boolean aiTrouble = StudentCodiFeatures.AI.contains(feature) && !"OK".equals(outcome);
+    if (!(clientFeature && !StudentCodiFeatures.AI.contains(feature)) && !aiTrouble) {
+      throw new IllegalArgumentException("알 수 없는 기능 기록입니다.");
+    }
+    usage.record(StudentCodiUsage.Event.simple(me.businessId(), me.profile().getAnonId(), me.grade(), feature, outcome, latencyMs));
+  }
+
+  public record Idea(String kind, String text, Integer rating) {}
+
+  /** 코디 함께 만들기: 바라는 점(한 줄·👍/👎), 기능 제안, 불편 신고. 학년·익명 ID로만 남는다. */
+  @Transactional
+  public void contribute(AuthenticatedPrincipal p, Idea idea) {
+    Me me = consented(p);
+    if (idea == null || !List.of("FEEDBACK", "SUGGESTION", "ISSUE").contains(idea.kind())) {
+      throw new IllegalArgumentException("종류를 골라 줘.");
+    }
+    Integer rating = idea.rating() == null || idea.rating() == 0 ? null : Integer.signum(idea.rating());
+    String text = trimTo(redact(idea.text()), 200);
+    if (text == null && rating == null) throw new IllegalArgumentException("한 줄 의견이나 👍/👎를 골라 줘.");
+    usage.contribute(me.businessId(), me.profile().getAnonId(), me.grade(), idea.kind(),
+        text == null ? (rating > 0 ? "👍" : "👎") : text, rating);
+    usage.record(StudentCodiUsage.Event.simple(me.businessId(), me.profile().getAnonId(), me.grade(),
+        StudentCodiFeatures.FEEDBACK, "OK", 0));
+  }
+
+  @Transactional
+  public void vote(AuthenticatedPrincipal p, String candidateKey) {
+    Me me = consented(p);
+    @SuppressWarnings("unchecked")
+    var candidates = (List<StudentCodiInsights.Candidate>) report.weekly(me.businessId(), null).get("candidates");
+    if (candidates.stream().noneMatch(c -> c.key().equals(candidateKey))) throw new IllegalArgumentException("이번 주 후보가 아니야.");
+    usage.vote(me.businessId(), me.profile().getAnonId(), candidateKey);
+    usage.record(StudentCodiUsage.Event.simple(me.businessId(), me.profile().getAnonId(), me.grade(),
+        StudentCodiFeatures.VOTE, "OK", 0));
+  }
+
+  /** 내가 한 기여(제안 요약·채택 여부·반영 날짜·관련 번호). */
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> myContributions(AuthenticatedPrincipal p) {
+    Me me = consented(p);
+    return usage.mine(me.profile().getAnonId());
+  }
+
+  /** 비서 앱에 맡길 때 코디가 정리해 건네는 공부 맥락. 이름·연락처는 넣지 않는다. 보내기는 학생이 승인한 뒤 화면에서. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> handoff(AuthenticatedPrincipal p) {
+    Me me = consented(p);
+    Academy a = academy(me);
+    var pf = me.profile();
+    Long left = StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst());
+    List<String> lines = new ArrayList<>();
+    lines.add("[코디가 정리한 내 공부 맥락]");
+    if (me.grade() != null) lines.add("- 학년: " + me.grade() + "학년");
+    if (left != null) lines.add("- 다음 시험: " + (StudentCodiBriefing.blank(pf.getExamTitle()) ? "시험" : pf.getExamTitle()) + " (D-" + left + ")");
+    if (!StudentCodiBriefing.blank(a.lessonRange())) lines.add("- 시험 범위(학원 수업 범위): " + a.lessonRange());
+    if (!a.weakTopics().isEmpty()) lines.add("- 약점: " + String.join(", ", a.weakTopics()));
+    lines.add("- 수행평가 기준표: 코디에 기준표 사진을 올리면 여기에 함께 정리돼요.");
+    return Map.of("text", String.join("\n", lines), "approvalRequired", true);
+  }
+
+  /** 학생이 자기 원본 기록(사용 기록·제안·투표)을 지운다. 익명 ID를 새로 바꿔 지운 기록과 끊는다. 주간 집계는 남는다. */
+  @Transactional
+  public void deleteMine(AuthenticatedPrincipal p) {
+    Me me = me(p);
+    usage.deleteStudent(me.profile().getAnonId());
+    me.profile().rotateAnonId(newAnonId());
+  }
+
+  String newAnonId() {
+    StringBuilder sb = new StringBuilder(12);
+    for (int i = 0; i < 12; i++) sb.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
+    return sb.toString();
+  }
+
+  /** 제안 글에서 전화번호·이메일을 가린다. */
+  static String redact(String s) {
+    if (s == null) return null;
+    return s.replaceAll("01[016789][-\\s.]?\\d{3,4}[-\\s.]?\\d{4}", "[번호]")
+        .replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.]+", "[메일]");
+  }
+
+  static String trimTo(String s, int max) {
+    if (s == null || s.isBlank()) return null;
+    String t = s.strip().replaceAll("\\s+", " ");
+    return t.length() <= max ? t : t.substring(0, max);
+  }
+
+  private LocalDateTime now() {
+    return LocalDateTime.now(clock);
+  }
+}

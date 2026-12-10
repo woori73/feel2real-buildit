@@ -9,8 +9,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 // Copy the coded pixels without forwarding filenames, thumbnails, EXIF, text chunks or trailing bytes.
-final class CodiPhotoPayload {
+public final class CodiPhotoPayload {
   private CodiPhotoPayload() {}
+
+  /** 메타데이터를 뺀 사진(학원 전용 코디 학생 사진 풀이도 같은 정리를 쓴다). */
+  public record Clean(byte[] bytes, MediaType mediaType) {}
+
+  public static Clean clean(byte[] bytes) throws IOException {
+    var photo = clean("PHOTO", bytes);
+    return new Clean(photo.bytes(), photo.mediaType());
+  }
   private static final Set<String> PNG_CHUNKS = Set.of("IHDR","PLTE","IDAT","IEND","tRNS","gAMA","cHRM","sRGB");
 
   static CodiGradingPhotos.Photo clean(String role, byte[] bytes) throws IOException {
