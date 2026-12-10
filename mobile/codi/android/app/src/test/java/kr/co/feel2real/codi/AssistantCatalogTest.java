@@ -166,4 +166,30 @@ public class AssistantCatalogTest {
     assertFalse(search.get(0).contains(" "));
     assertTrue(AssistantCatalog.storeLinks(publicAi).isEmpty());
   }
+
+  @Test
+  public void givenInstalledAssistants_whenPickingFromSheet_thenOnlyListedAppIsAccepted() {
+    // given: 설치된 비서는 클로드 하나, 카카오톡은 비서가 아니다
+    List<AssistantCatalog.Entry> installed = AssistantCatalog.available(Set.of("com.anthropic.claude", "com.kakao.talk")::contains);
+    // when
+    AssistantCatalog.Entry claude = AssistantCatalog.pick(installed, "com.anthropic.claude");
+    AssistantCatalog.Entry kakao = AssistantCatalog.pick(installed, "com.kakao.talk");
+    // then
+    assertEquals("클로드", claude.name());
+    assertNull(kakao);
+    assertNull(AssistantCatalog.pick(installed, null));
+    assertNull(AssistantCatalog.pick(installed, " "));
+  }
+
+  @Test
+  public void givenSavedSlots_whenChoosingSlot_thenSameAppKeepsItsSlotNewAppTakesFirstEmptyFullIsZero() {
+    // given
+    List<String> saved = List.of("com.openai.chatgpt", "", "com.anthropic.claude", "", "");
+    List<String> full = List.of("a", "b", "c", "d", "e");
+    // when / then
+    assertEquals(3, AssistantCatalog.slot(saved, "com.anthropic.claude"));
+    assertEquals(2, AssistantCatalog.slot(saved, "com.google.android.apps.bard"));
+    assertEquals(0, AssistantCatalog.slot(full, "com.anthropic.claude"));
+    assertEquals(5, AssistantCatalog.slot(List.of("a", "b", "c", "d", ""), "x"));
+  }
 }

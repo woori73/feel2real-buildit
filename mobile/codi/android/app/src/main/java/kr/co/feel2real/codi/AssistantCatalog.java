@@ -101,6 +101,24 @@ final class AssistantCatalog {
     return list;
   }
 
+  /** 고르기 창에서 누른 앱: 지금 설치돼 있는 비서 목록에 있을 때만 그 항목, 아니면 null(아무 패키지나 등록하지 않는다). */
+  static Entry pick(List<Entry> available, String pkg) {
+    if (pkg == null || pkg.isBlank()) return null;
+    for (Entry e : available) if (e.pkg().equals(pkg)) return e;
+    return null;
+  }
+
+  /** 등록 칸(1~5): 이미 등록한 앱이면 그 칸, 아니면 첫 빈칸, 다 찼으면 0. saved[i] = i+1번 칸의 패키지(빈칸은 ""). */
+  static int slot(List<String> saved, String pkg) {
+    int free = 0;
+    for (int i = 0; i < saved.size() && i < 5; i++) {
+      String previous = saved.get(i) == null ? "" : saved.get(i);
+      if (previous.equals(pkg)) return i + 1;
+      if (free == 0 && previous.isEmpty()) free = i + 1;
+    }
+    return free;
+  }
+
   /** 목록의 모든 비서를 순서대로: 설치된 것은 등록할 수 있고, 아닌 것은 설치하기(또는 출시 예정)로 보인다. */
   static List<Choice> choices(Predicate<String> usable, List<Launcher> launchers) {
     List<Entry> found = available(usable, launchers);
