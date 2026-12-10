@@ -45,7 +45,9 @@
       lgForm.querySelector('button').disabled = !o.ready;
     }
     $('#notReady').hidden = o.ready;
-    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개 · 오늘 코디가 ${o.usedToday ?? 0}번 썼어요`;
+    // 작은 숫자 칩 두 개: 저장한 것 · 오늘 쓴 횟수.
+    const chip = text => Object.assign(document.createElement('span'), { className: 'codi-chip', textContent: text });
+    $('#vaultSummary').replaceChildren(chip(`저장 ${o.savedCount ?? o.items.length}개`), chip(`오늘 ${o.usedToday ?? 0}번 사용`));
     for (const box of document.querySelectorAll('[data-switch]')) box.checked = !!o.switches[box.dataset.switch];
     $('#passwordBox').hidden = !o.switches.password;
     $('#cardBox').hidden = !o.switches.card;

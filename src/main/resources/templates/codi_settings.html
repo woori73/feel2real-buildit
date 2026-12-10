@@ -1,26 +1,28 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>코디 금고 · F2R 코디</title>
-  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_settings.css?v=approvals-1">
-  <script defer src="/js/codi_settings.js?v=lg-vault-1"></script>
+  <meta name="theme-color" content="#f3eee6"><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_page.css?v=privacy-1"><link rel="stylesheet" href="/css/codi_settings.css?v=page-2">
+  <script defer src="/js/codi_settings.js?v=lg-vault-1-chips-1"></script>
   <script defer src="/js/codi_vault_memory.js?v=approvals-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=1"></script>
 </head>
-<body>
-<header><strong>F2R 코디</strong><a href="/codi">대화로 돌아가기</a></header>
-<main>
-  <h1>코디 금고</h1>
-  <p id="vaultSummary" class="summary" role="status"></p>
-  <p class="lead">켠 항목만 저장합니다. 값은 서버 키로 암호화해 두고 화면에는 뒷자리·만료일만 보입니다.
-    코디(Claude) 대화에는 값이 들어가지 않고 「홈택스 인증서 있음」 같은 사실만 전달됩니다.
-    주민등록번호·CVC·카드 비밀번호는 저장하지 않습니다. 홈택스·카드사·인증서는 원장님이 승인한 뒤에만 쓰고(같은 날 같은 사이트는 한 번),
-    간편인증·문자·OTP와 제출·결제 마지막 버튼은 원장님이 누릅니다.</p>
-  <p id="notReady" class="warn" hidden>서버에 금고 키가 아직 설정되지 않아 저장할 수 없습니다.</p>
+<body class="codi-page-body">
+<main class="codi-connect">
+  <header th:replace="~{fragments/_codi_page_bar :: bar('/codi', '코디 대화로 돌아가기', '코디 금고', '', '')}"></header>
+  <p class="codi-page-lead">학원 PC가 대신 일할 때 쓸 정보를 잠가 두는 곳이에요.</p>
+  <ul class="codi-abilities">
+    <li><span aria-hidden="true">🖥️</span><b>학원 PC가 대신 로그인</b><small>홈택스·카드사 일을 PC가 이어서 해요</small></li>
+    <li><span aria-hidden="true">✅</span><b>쓰기 전에 물어봐요</b><small>같은 사이트는 그날 한 번만 승인해요</small></li>
+  </ul>
+  <div class="codi-safety"><h2>안전하게 지키는 방법</h2><p>값은 알아볼 수 없게 잠가 두고 화면엔 끝자리만 보여요. 코디는 「있음」만 알아요.</p></div>
+  <a class="codi-privacy-link" href="/codi/privacy">내 정보는 어떻게 지켜지나요?</a>
+  <p id="vaultSummary" class="codi-chips" role="status"></p>
+  <p id="notReady" class="warn" hidden>금고가 아직 준비되지 않아 저장할 수 없어요.</p>
   <div id="alerts" role="status"></div>
 
-  <button type="button" id="codiRegisterAssistant" hidden>비서 추가</button>
+  <button type="button" id="codiRegisterAssistant" class="codi-primary" hidden>＋ 비서 추가</button>
     <fieldset id="lg-thinq" th:if="${lgPilot}"><legend>LG 청소기</legend>
     <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer">LG에서 열쇠 만들기</a>
     <form id="lgKeyForm" autocomplete="off">
@@ -31,8 +33,7 @@
   </fieldset>
 
   <fieldset id="profileBox"><legend>내 정보 <small>한 번 적으면 다시 묻지 않아요</small></legend>
-    <p class="note">주문서·신청서 칸 채우기에 씁니다. 화면에는 일부만 보이고, 새 값을 적으면 덮어씁니다. 적은 값은 다시 보여 주지 않습니다.</p>
-    <ul id="profileFields" class="list profile"></ul>
+        <ul id="profileFields" class="list profile"></ul>
     <form id="shippingAdd" class="row" autocomplete="off" hidden>
       <input name="label" maxlength="40" placeholder="배송지 이름(학원·집)" aria-label="배송지 이름">
       <input name="value" required maxlength="200" placeholder="새 배송지 주소" aria-label="새 배송지 주소">
@@ -41,14 +42,13 @@
   </fieldset>
 
   <fieldset id="siteBox"><legend>로그인 유지 <small>사이트별, 최대 90일</small></legend>
-    <p class="note">학원 PC가 로그인에 성공한 사이트만 보입니다. 끄면 저장된 로그인 상태를 바로 지웁니다.</p>
-    <ul id="sites" class="list"></ul>
+        <ul id="sites" class="list"></ul>
   </fieldset>
 
   <fieldset><legend>항목별 켜기/끄기 <small>기본 꺼짐</small></legend>
-    <label class="switch"><input type="checkbox" data-switch="password"> 비밀번호(사이트 로그인)</label>
-    <label class="switch"><input type="checkbox" data-switch="card"> 카드</label>
-    <label class="switch"><input type="checkbox" data-switch="certificate"> 공동인증서(파일 + 인증서 비밀번호)</label>
+    <label class="switch codi-switch"><input type="checkbox" data-switch="password"> 비밀번호(사이트 로그인)</label>
+    <label class="switch codi-switch"><input type="checkbox" data-switch="card"> 카드</label>
+    <label class="switch codi-switch"><input type="checkbox" data-switch="certificate"> 공동인증서(파일 + 인증서 비밀번호)</label>
   </fieldset>
 
   <fieldset><legend>저장된 항목</legend><ul id="items" class="list"></ul></fieldset>
@@ -64,7 +64,7 @@
       </select></label>
       <label>아이디<input name="loginId" required maxlength="120" autocomplete="off"></label>
       <label>비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
-      <button class="primary">암호화해서 저장</button>
+      <button class="primary">안전하게 저장</button>
     </form>
   </fieldset>
 
@@ -73,8 +73,8 @@
       <label>이름<input name="label" required maxlength="40" placeholder="예: 학원 법인카드"></label>
       <label>카드번호<input name="number" required inputmode="numeric" maxlength="23" autocomplete="off"></label>
       <label>유효기간(MM/YY)<input name="expiry" required maxlength="5" placeholder="12/28" autocomplete="off"></label>
-      <p class="note">CVC·카드 비밀번호는 저장하지 않습니다.</p>
-      <button class="primary">암호화해서 저장</button>
+      <p class="note">카드 뒷면 세 자리·카드 비밀번호는 받지 않아요.</p>
+      <button class="primary">안전하게 저장</button>
     </form>
   </fieldset>
 
@@ -90,20 +90,18 @@
       <label>인증서 파일(signCert.der·signPri.key 또는 .pfx, 최대 4개)<input name="files" type="file" multiple required></label>
       <label>인증서 비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
       <label>만료일 <small>signCert.der가 있으면 자동으로 읽습니다</small><input name="expiresOn" type="date"></label>
-      <button class="primary">암호화해서 저장</button>
+      <button class="primary">안전하게 저장</button>
     </form>
   </fieldset>
 
   <fieldset><legend>학원 PC 연결</legend>
-    <p class="note">홈택스 자동 작성 같은 PC 작업만 금고 값을 꺼낼 수 있습니다. 연결 열쇠는 한 번만 보입니다.</p>
-    <ul id="devices" class="list"></ul>
+        <ul id="devices" class="list"></ul>
     <form id="deviceForm" class="row"><input name="name" required maxlength="40" placeholder="예: 학원 데스크 PC"><button>PC 연결 열쇠 만들기</button></form>
     <p id="deviceToken" class="token" hidden></p>
   </fieldset>
 
   <fieldset id="approvalBox"><legend>승인 기록 <small>최근 30건</small></legend>
-    <p class="note">학원 PC가 홈택스·카드사·인증서를 쓰기 전에 코디 앱에서 묻습니다. 15분 안에 답이 없으면 작업이 멈춥니다.</p>
-    <ul id="approvals" class="list small"></ul>
+        <ul id="approvals" class="list small"></ul>
   </fieldset>
 
   <fieldset><legend>사용·삭제 기록</legend><ul id="events" class="list small"></ul></fieldset>

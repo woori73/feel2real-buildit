@@ -117,7 +117,9 @@ public class CodiWorkAgent {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
   }
-  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources) {
+  /** at: 그 답을 저장한 시각. 다시 열어도 답 아래에 원래 날짜·시각이 보인다(없으면 null). */
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources, Instant at) {
+    RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources) { this(question,reply,cards,model,tools,views,requestId,attachmentSources,null); }
     RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views) { this(question,reply,cards,model,tools,views,null,List.of()); }
     RestoredTurn(String question,String reply,List<Card> cards,String model,List<CodiToolActivity.Step> tools) { this(question,reply,cards,model,tools,List.of()); }
     RestoredTurn(String question, String reply, List<Card> cards, String model) { this(question,reply,cards,model,List.of()); }
@@ -125,7 +127,7 @@ public class CodiWorkAgent {
   public record RestoredConversation(UUID conversationId, List<RestoredTurn> turns) {}
   private static final DateTimeFormatter CARD_TIME = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
   private record Scope(Long user, String role, Long academy, boolean codiApp) {}
-  private record Cached(Request request, String photoDigest, Answer answer) {}
+  private record Cached(Request request, String photoDigest, Answer answer, Instant at) {}
   private record Student(long id, String ref) {}
   private static final Duration CARD_LIFETIME = Duration.ofMinutes(30);
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -288,7 +290,7 @@ public class CodiWorkAgent {
           var question = cached.photoDigest() == null || cached.request().sharedMaterial() != null ? cached.request().message() : "사진 채점 요청";
           var sources = cached.request().sharedMaterial() != null && CodiSharedMaterial.IMAGE.equals(question)
               ? Collections.<UUID>singletonList(null) : cached.request().attachmentSources();
-          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), sources));
+          if (question != null || reply != null || !cards.isEmpty()) turns.add(new RestoredTurn(question, reply, cards, reply == null ? null : answer.model(), List.of(), List.of(), cached.request().requestId().toString(), sources, cached.at()));
         }
         if (!turns.isEmpty()) conversations.add(new RestoredConversation(entry.token(), turns));
       }
@@ -1117,7 +1119,7 @@ public class CodiWorkAgent {
       c.summary = CodiConversationSummary.add(c.summary, Objects.toString(question, ""), Objects.toString(reply, ""));
     }
     c.expires = Instant.now().plus(CodiLimits.MEMORY);
-    c.responses.put(request.requestId(), new Cached(request, digest, answer));
+    c.responses.put(request.requestId(), new Cached(request, digest, answer, Instant.now()));
     return answer;
   }
   private synchronized Context context(UUID token, Scope scope, boolean create) {

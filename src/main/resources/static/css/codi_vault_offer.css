@@ -1,9 +1,8 @@
-.codi-vault-offer{margin:10px 12px;padding:14px 16px;border:1px solid #b9d3c3;border-radius:16px;background:#f3f9f5;box-shadow:0 2px 10px rgba(32,92,65,.08)}
-.codi-vault-offer-q{margin:0 0 6px;font-weight:700;color:#1d3b2c}
-.codi-vault-offer-note{margin:0 0 10px;font-size:.86rem;line-height:1.5;color:#40564a}
-.codi-vault-offer-actions{display:flex;gap:8px;flex-wrap:wrap}
-.codi-vault-offer-actions button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #86a594;background:#fff;color:#1d3b2c;font:inherit}
-.codi-vault-offer-actions button[data-answer=YES]{background:#205c41;border-color:#205c41;color:#fff}
-.codi-vault-offer-status{margin:8px 0 0;font-size:.86rem;color:#205c41;min-height:1em}
-.codi-vault-offer-actions button[data-decision=APPROVE]{background:#205c41;border-color:#205c41;color:#fff}
-.codi-vault-approval{border-color:#e2b86b;background:#fffaf0}
+/* 대화 속 연결·승인 카드: 흰 둥근 카드, 굵은 한 줄 + 회색 한 줄, 아래 꽉 찬 검정 알약 버튼(두 번째 버튼은 테두리만). */
+.codi-vault-offer{margin:10px 12px;padding:16px;border:1px solid #e4dccf;border-radius:20px;background:#fff;box-shadow:0 1px 2px rgba(60,40,20,.06),0 3px 10px rgba(60,40,20,.06)}
+.codi-vault-offer-q{margin:0 0 4px;font-weight:700;color:#2a2521}
+.codi-vault-offer-note{margin:0 0 12px;font-size:.875rem;line-height:1.5;color:#5e554c}
+.codi-vault-offer-actions{display:grid;gap:8px}
+.codi-vault-offer-actions button{width:100%;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid #d8cdbc;background:#fff;color:#2a2521;font:inherit;font-weight:600}
+.codi-vault-offer-actions button[data-answer=YES],.codi-vault-offer-actions button[data-decision=APPROVE]{background:#2a2521;border-color:#2a2521;color:#fff;font-weight:700}
+.codi-vault-offer-status{margin:8px 0 0;font-size:.875rem;color:#207a58;min-height:1em}

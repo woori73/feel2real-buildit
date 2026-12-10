@@ -13,17 +13,19 @@ test('given a delayed conversation script when the page opens then session resto
     await opening;
   }
   await menu.click();
-  await expect(page.getByRole('link', {name:'세팅 3/3 완료'})).toBeVisible();
+  // 세팅이 끝난 학원은 배지 없이 맨 위 「지난 대화」부터 보인다.
+  await expect(page.getByRole('button', {name:'지난 대화'})).toBeVisible();
+  await expect(page.locator('.codi-setup-badge')).toHaveCount(0);
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 
 test('given automatic selection when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
   const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
   const menu = page.getByRole('button', {name:'메뉴 열기'});
-  const model = page.getByRole('combobox', {name:'답변 모델'});
+  const model = page.getByRole('combobox', {name:'답변 AI'});
   await menu.click();
-  await expect(model).toBeHidden();
-  await page.getByText('고급 설정', {exact:true}).click();
+  // 설정 묶음에 한 줄로 바로 보인다(고급 설정을 열지 않아도 됨).
+  await expect(model).toBeVisible();
   await expect(model).toHaveValue('auto');
   expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await model.selectOption('chatgpt');
@@ -33,7 +35,6 @@ test('given automatic selection when choosing ChatGPT then the next turn and a r
 
   await page.reload();
   await menu.click();
-  await page.getByText('고급 설정', {exact:true}).click();
   await expect(model).toHaveValue('chatgpt');
 });
 

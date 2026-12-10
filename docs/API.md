@@ -6010,7 +6010,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 마지막 출석은 서버에서 유효한 등원 날짜와 요일을 계산해 「김○우 학생의 마지막 출석은 12월 4일(금요일)입니다.」처럼 답한다. 기록이 없으면 그 사실을 알려 준다. 조회 답변에는 승인 카드나 기록 변경 표시를 붙이지 않는다. 운영 방법·학부모 안내 문안 질문은 대화로 답하고, 저장·발송·출결 변경은 기존 승인 절차를 따른다.
 
 
-`GET /api/dashboard/codi-agent/session`은 로그인한 코디 사용자의 현재 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이며 화면은 메뉴의 「내 업무 공간」에만 쓴다. `personal`이 `true`면 업무 공간 없는 개인 비서로 `academyName`은 `null`, `toolsConnected`는 `false`다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
+`GET /api/dashboard/codi-agent/session`은 로그인한 코디 사용자의 현재 대화를 돌려준다(Cache-Control: no-store). 요청에서 원장·학원 ID를 받지 않는다. `academyName`은 대시보드와 같은 기본 학원 ID로 조회한 F2R 학원명이며 화면은 메뉴의 「내 업무 공간」에만 쓴다. `personal`이 `true`면 업무 공간 없는 개인 비서로 `academyName`은 `null`, `toolsConnected`는 `false`다. `conversations[].conversationId`와 `turns[]`의 질문·답변·카드는 서버 업무 세션에서 복원한다. `turns[].at`은 그 답을 저장한 시각(ISO-8601, 없으면 `null`)이며 화면은 답 아래 「처리 내역」에 현지 날짜·시각으로 보인다. 최근 대화와 다른 열린 대화의 유효한 대기 카드를 반환하며, 조회로 만료 기한을 연장하지 않는다. 출결 초안은 DB 상태·만료 시각·사업체 접근도 다시 확인한다. 승인·취소는 기존 업무 API를 사용한다. 브라우저 저장소에 대화·학생 정보를 보관하지 않는다.
 
 - 문장: `{requestId: UUID, conversationId?: UUID, message: string(1..2000)}`. 첫 요청 ID가 업무 대화 토큰이며, 같은 요청 ID·본문 재시도는 같은 결과를 반환한다. 연락처·주민번호는 공급자 호출 전 거절한다.
 - 버튼: `{requestId: UUID, conversationId: UUID, action:{type,cardId,choiceId?}}`. type은 `SELECT_BUSINESS`, `SELECT_STUDENT`, `APPROVE`, `UNDO`, `DISCARD`. 메시지와 행동은 동시에 보낼 수 없다. 클라이언트의 학생 ID·jobId·planHash·안내문 본문을 승인 인자로 사용하지 않는다.
@@ -6238,7 +6238,8 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 요청 | 동작 |
 |---|---|
-| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `GET /codi/contacts` | 연락처 화면. 「동의하고 불러오기」 → 이 휴대폰 주소록 전체(이름·번호·검색·가나다순), 「코디 사용 중」 칩 / 줄마다 「초대」(문자·카카오톡 시트), 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `GET /codi/privacy` | ☰ 설정 「데이터와 개인 정보」 화면(ADMIN·TUTOR, 코디 업무 공간 필요). 코디가 기억하는 것·모으는 정보·누가 보나·하지 않는 일·내가 정할 수 있는 것(기억·금고·연락처·지난 대화 링크)·데이터 삭제. 모델 `personal`(개인 비서면 금고·연락처 줄 숨김). `Cache-Control: private, no-store`. |
 | `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 TUTOR 계정(본인 제외)의 번호 해시만. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
 | `POST /api/dashboard/codi-agent/contacts/discoverable` | 본문 `{"enabled":true\|false}` → `{"discoverable":…}`. 본인 `users.codi_contact_discoverable`을 바꾸고 서버 번호 표 캐시를 비운다(끄면 바로 안 보임). `enabled` 없으면 400. |
 

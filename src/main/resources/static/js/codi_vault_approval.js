@@ -42,7 +42,7 @@
     const note = document.createElement('p');
     note.className = 'codi-vault-offer-note';
     const until = String(a.expiresAt || '').slice(11, 16);
-    note.textContent = `${a.purposeLabel} · 학원 PC 작업${until ? ` · ${until}까지 답해 주세요` : ''}. 오늘 이 사이트는 다시 묻지 않아요. 간편인증·문자·제출 버튼은 원장님이 직접 해요.`;
+    note.textContent = `${a.purposeLabel} · 학원 PC 작업${until ? ` · ${until}까지 답해 주세요` : ''}. 오늘 이 사이트는 다시 묻지 않아요. 간편인증·문자·제출 버튼은 직접 눌러 주세요.`;
     const row = document.createElement('div');
     row.className = 'codi-vault-offer-actions';
     const status = document.createElement('p');

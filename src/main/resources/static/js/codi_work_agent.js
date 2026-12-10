@@ -67,7 +67,7 @@
   }
   function failure(status, code) {
     if (status === 403 && code === 'CODI_APP_NOT_READY') return '이 학원의 코디 업무는 준비 중입니다.';
-    return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
+    return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '계정·사업체 권한을 확인해 주세요.',
       409: '업무 상태가 달라졌습니다. 새 요청으로 다시 확인해 주세요.', 410: '학원 업무 대화가 만료됐습니다. 새 메시지로 시작해 주세요.',
       429: '지금은 AI 사용 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',
       502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
@@ -234,9 +234,8 @@
     for (const field of [photoInput,$('codiPdf')]) field.disabled = blocked;
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
-    for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
-      const phoneOwnsAudio = button.classList.contains('codi-listen') && app.classList.contains('talk-active');
-      button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true' || phoneOwnsAudio;
+    for (const button of log.querySelectorAll('button:not(.codi-attachment-tile):not(.codi-copy)')) {
+      button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
     }
   }
   function clear() {
@@ -443,6 +442,11 @@
     row.toggleAttribute('data-asks-question', /[?？]\s*$/u.test(answer.message));
     const details = liveTrace || toolCard([]);
     for (const step of answer.tools || []) details.update(step);
+    // 「처리 내역」에는 답한 날짜·시각을 보인다(지난 대화는 저장된 원래 시각). 처리한 AI는 고급 설정의 「답변 진단 정보」에서만.
+    const time = document.createElement('small');
+    time.className = 'codi-reply-time';
+    time.textContent = window.codiReplyTools?.replyTime(answer.at) || '';
+    details.card.append(time);
     if (answer.model) {
       const label = document.createElement('small');
       const model = answer.model;
@@ -821,7 +825,7 @@
             const question = bubble(true, turn.question || '');
             void restoreAttachments(question, principal, turn);
           }
-          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views }, true, null, turn.question === '승인');
+          if (turn.reply || turn.cards.length) render({ conversationId, message: turn.reply || '', cards: turn.cards, model: turn.model, tools:turn.tools, views:turn.views, at: turn.at }, true, null, turn.question === '승인');
         }
       }
       window.codiDelegations?.restore(principal,conversationId);

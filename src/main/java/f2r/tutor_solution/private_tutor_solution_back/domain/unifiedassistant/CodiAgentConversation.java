@@ -133,7 +133,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
+                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources(), t.created()))
                 .toList()));
   }
 

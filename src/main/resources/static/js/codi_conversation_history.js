@@ -17,7 +17,10 @@
     return (day == null ? '대화를 모두 지울까요?' : dayLabel(day) + ' 대화를 지울까요?') + '\n' + KEEP_NOTE + '.';
   }
 
-  const api = { dayLabel, deleteUrl, confirmText, KEEP_NOTE };
+  // 「데이터와 개인 정보」 화면의 「지난 대화」 줄은 /codi#history 로 온다.
+  function opensFromHash(hash) { return hash === '#history'; }
+
+  const api = { dayLabel, deleteUrl, confirmText, opensFromHash, KEEP_NOTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || typeof document === 'undefined') return;
   root.codiConversationHistory = api;
@@ -78,4 +81,8 @@
   });
   $('codiHistoryClose')?.addEventListener('click', () => dialog.close());
   clearAll.addEventListener('click', () => void erase(null));
+  if (opensFromHash(root.location.hash)) {
+    root.history.replaceState(null, '', root.location.pathname + root.location.search);
+    open.click();
+  }
 })(typeof window !== 'undefined' ? window : null);

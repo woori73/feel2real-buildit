@@ -76,9 +76,10 @@ const folder = process.env.SETUP_EVIDENCE;
     await click('세팅 완료'); await expect(page.locator('#step4')).toBeVisible(); await shot('4-complete');
     await Promise.all([page.waitForURL(root+'/codi'), page.getByRole('link',{name:'업무 화면으로'}).click()]);
     await page.getByRole('button',{name:'메뉴 열기'}).click();
-    await expect(page.getByRole('link',{name:'세팅 3/3 완료'})).toBeVisible();
+    // 세팅을 다 마치면 메뉴의 「세팅 n/3」 배지는 사라진다.
+    await expect(page.getByRole('link',{name:/세팅 \d\/3/})).toHaveCount(0);
     await page.keyboard.press('Escape'); await expect(page.locator('#codiDrawer')).toBeHidden();
-    const connection = page.getByRole('button', {name:'동의하고 연결'});
+    const connection = page.getByRole('button', {name:'연결하기',exact:true});
     await expect(connection).toBeVisible();
     const [consent] = await Promise.all([
       page.waitForResponse(response => response.url() === root + '/codi/agent/connect'

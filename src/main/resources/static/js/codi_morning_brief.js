@@ -38,7 +38,9 @@
       + '<label>시각 <input type="time" id="codiMorningTime" value="' + DEFAULT_TIME + '"></label>'
       + '<p id="codiMorningStatus" role="status"></p>'
       + '<button type="button" id="codiMorningSave">저장</button> <button type="button" id="codiMorningClose">닫기</button>';
-    nav.append(button);
+    // ☰ 설정 묶음에 아이콘 한 줄로(없으면 메뉴 끝).
+    button.dataset.icon = 'history';
+    (doc.getElementById('codiMenuSettings') || nav).append(button);
     doc.body.append(dialog);
     const on = dialog.querySelector('#codiMorningOn');
     const time = dialog.querySelector('#codiMorningTime');

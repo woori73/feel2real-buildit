@@ -1,9 +1,16 @@
 (() => {
   'use strict';
+  // 앱이 잠깐 뒤로 가면(파일 고르기·공유 창) 코디는 세션을 null 로 알린다. 로그아웃이 아니므로 창을 닫지 않고,
+  // 다른 계정이 들어올 때만 비운다(예전에는 null 에도 비워서 HWPX를 고르면 창이 닫혔다).
+  const sessionStep = (known, next) => ({reset: !!(known && next && known !== next), known: next || known || null});
+  const meetingHash = hash => /^#meeting-([1-9][0-9]*)$/.exec(hash || '')?.[1] || null;
+  const reviewHint = formId => formId ? null : '볼 양식을 먼저 고르거나, 아래 「새 기수 양식 등록」으로 양식을 올려 주세요.';
+  if (typeof module !== 'undefined' && module.exports) module.exports = {sessionStep, meetingHash, reviewHint};
+  if (typeof document === 'undefined') return;
   const el = id => document.getElementById('meeting' + id);
   const root = '/api/dashboard/codi-agent/meeting-records';
   const dialog = el('Dialog'), business = el('Business'), forms = el('Forms'), status = el('Status');
-  let principal, generation = 0, incoming, release, timer, uploading = false;
+  let principal, known = null, generation = 0, incoming, release, timer, uploading = false;
   let noteTimer, readyNotice;
   async function notifications() {
     clearTimeout(noteTimer);
@@ -106,8 +113,9 @@
     } finally {el('Register').disabled=false;}
   });
   el('Review').onclick=run(async ()=>{
-    const epoch=generation;
-    if(forms.value) {const f=await request(collection()+'/forms/'+forms.value);if(epoch===generation) review(f);}
+    const epoch=generation, hint=reviewHint(forms.value);
+    if(hint) {status.textContent=hint;el('Dialog').querySelector('details').open=true;return;}
+    const f=await request(collection()+'/forms/'+forms.value);if(epoch===generation) review(f);
   });
   forms.onchange=()=>el('Profile').replaceChildren();
   async function download(j) {
@@ -167,8 +175,12 @@
     await api(collection()+'/'+notice.id+'/seen',{method:'POST'});await notifications();
   });
   el('Open')?.addEventListener('click',run(open));
+  // 알림 링크(#meeting-N)는 한 번만 연다. 남겨 두면 앱이 돌아올 때마다 닫은 창이 다시 열린다.
+  function forgetHash() {
+    if(meetingHash(location.hash)) history.replaceState(null,'',location.pathname+location.search);
+  }
   function reset() {
-    ++generation;clearTimeout(timer);dialog.close();el('Jobs').replaceChildren();el('Profile').replaceChildren();
+    forgetHash();++generation;clearTimeout(timer);dialog.close();el('Jobs').replaceChildren();el('Profile').replaceChildren();
     el('Consent').hidden=true;el('Series').value=el('Notice').value=el('Template').value='';status.textContent='';
     forms.replaceChildren();business.replaceChildren();incoming=release=null;
   }
@@ -192,15 +204,15 @@
   window.addEventListener('pageshow',notifications);
   window.codiMeeting={receive:async (item,done)=>{incoming=item;release=done;el('Consent').hidden=false;await open();}};
   window.addEventListener('codi-session',event=>{
-    const next=event.detail?.principal;
-    if(principal && principal!==next) reset();
+    const next=event.detail?.principal, step=sessionStep(known,next);
+    if(step.reset) reset();
     if(principal!==next) {clearTimeout(noteTimer);readyNotice=null;el('Done').hidden=true;}
-    principal=next;
+    principal=next;known=step.known;
     void notifications();
-    const match=location.hash.match(/^#meeting-([1-9][0-9]*)$/);
-    if(next && match && !dialog.open) void run(async ()=>{
-      await open();
-      if([...business.options].some(o=>o.value===match[1])) {business.value=match[1];await refreshForms();await jobs();}
+    const target=meetingHash(location.hash);
+    if(next && target && !dialog.open) void run(async ()=>{
+      forgetHash();await open();
+      if([...business.options].some(o=>o.value===target)) {business.value=target;await refreshForms();await jobs();}
     })();
   });
 })();

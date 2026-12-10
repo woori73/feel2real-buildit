@@ -35,7 +35,12 @@ public class CodiWidgetPlugin extends Plugin {
             // The launcher shows its own confirm sheet; once placed, the system sends the first onUpdate.
             AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
             ComponentName widget = new ComponentName(context, CodiWidgetProvider.class);
-            result.put("status", manager.requestPinAppWidget(widget, null, null) ? "requested" : "unsupported");
+            // 앱이 앞에 있지 않거나 런처가 거절하면 예외가 난다. 웹은 failed 를 받아 직접 놓는 방법을 보여 준다(조용히 끝내지 않는다).
+            try {
+                result.put("status", manager.requestPinAppWidget(widget, null, null) ? "requested" : "unsupported");
+            } catch (RuntimeException e) {
+                result.put("status", "failed");
+            }
         }
         call.resolve(result);
     }

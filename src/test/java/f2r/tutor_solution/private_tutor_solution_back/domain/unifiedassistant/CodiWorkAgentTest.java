@@ -285,7 +285,9 @@ class CodiWorkAgentTest {
     var decision = new DashboardAttendanceService.Decision("job", "hash");
     var scoped = owner.forCodiAcademy(12);
     when(attendance.awaitingApproval(scoped, decision)).thenReturn(true);
+    var before = java.time.Instant.now();
     var draft = agent.sendInAcademy(owner, 12, message(null, "시험 출석"), null);
+    var after = java.time.Instant.now();
 
     // when
     var restored = agent.resume(owner, 12).getFirst();
@@ -293,6 +295,8 @@ class CodiWorkAgentTest {
     assertThat(restored.conversationId()).isEqualTo(draft.conversationId());
     var turn = restored.turns().getFirst();
     assertThat(turn.question()).isEqualTo("시험 출석");
+    // 다시 열어도 답 아래에는 처음 답한 시각이 보인다(다시 연 시각이 아님).
+    assertThat(turn.at()).isBetween(before, after);
     assertThat(turn.cards()).isEqualTo(draft.cards());
     assertThat(turn.cards().getFirst().summary()).isEqualTo("시○ · 저녁반\n등원 · 12월 6일 오전 10:44");
     assertThat(agent.resume(owner, 13)).isEmpty();

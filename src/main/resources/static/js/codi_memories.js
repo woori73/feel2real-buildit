@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const api = '/api/dashboard/codi-agent/memories';
-  const labels = {OWNER:'원장 습관·일정', STUDENT:'학생 특징·학습 기록', CONTACT:'학부모 연락처', ACCOUNT:'계좌 정보'};
+  const labels = {OWNER:'내 습관·일정', STUDENT:'학생 특징·학습 기록', CONTACT:'학부모 연락처', ACCOUNT:'계좌 정보'};
   const groups = document.getElementById('groups');
   const status = document.getElementById('status');
   const dialog = document.getElementById('editor');
@@ -35,9 +35,14 @@
       section.id = category;
       const header = document.createElement('header');
       const on = data.choices[category].enabled;
-      const toggle = button(on ? '켜짐' : '꺼짐', () => change(category,on));
+      // 켜기·끄기 스위치: 트랙 + 「켜짐/꺼짐」 글자. 누르면 예전처럼 change()가 확인을 묻는다.
+      const toggle = button('', () => change(category,on));
+      toggle.className = 'codi-toggle';
+      toggle.setAttribute('role', 'switch');
       toggle.setAttribute('aria-label', label + ' 기억');
-      toggle.setAttribute('aria-pressed', String(on));
+      toggle.setAttribute('aria-checked', String(on));
+      const track = document.createElement('span'); track.className = 'codi-toggle-track'; track.setAttribute('aria-hidden', 'true');
+      toggle.append(track, text('span', on ? '켜짐' : '꺼짐'));
       header.append(text('h2',label), toggle);
       section.append(header);
       const cards = data.cards.filter(card => card.category === category);
@@ -66,9 +71,10 @@
         section.append(article);
       }
       const footer = document.createElement('footer');
-      if (on) footer.append(button('카드 추가', () => edit(category)));
+      if (on) { const add = button('＋ 카드 추가', () => edit(category)); add.className = 'codi-pill'; footer.append(add); }
       if (cards.length) {
         const download = text('a','내보내기');
+        download.className = 'codi-pill';
         download.href = api + '/export/' + category;
         download.download = 'codi-memory-' + category + '.json';
         footer.append(download,button('항목 전체 지우기', () => {

@@ -139,6 +139,11 @@ jobs:
           src/test/js/codi_proactive_alerts.test.js
           src/test/js/codi_morning_brief.test.js
           src/test/js/codi_conversation_history.test.js
+          src/test/js/codi_meeting_record.test.js
+          src/test/js/codi_reply_tools.test.js
+          src/test/js/codi_contacts.test.js
+          src/test/js/codi_tour.test.js
+          src/test/js/codi_voice_talk.test.js
           src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
           src/test/js/account_password_email.test.js

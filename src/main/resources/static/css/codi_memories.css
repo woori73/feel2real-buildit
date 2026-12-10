@@ -1,22 +1,25 @@
-* { box-sizing: border-box; }
-body { background: #faf9f5; color: #192e25; margin: 0; font: 1rem/1.5 system-ui,sans-serif; }
-main { max-width: 39rem; margin: auto; padding: 1.25rem; }
-h1 { font-size: 1.75rem; margin: 1.4rem 0 .25rem; }
-h2 { font-size: 1.15rem; margin: 0; }
-a { color: #225b48; }
-#notice { color: #485a50; margin: .25rem 0 1.25rem; }
-section { padding: 1rem 0; border-top: 1px solid #c5d2c8; }
-header,footer,article div,dialog form div { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
-header { justify-content: space-between; }
-article { background: white; border: 1px solid #d2dcd3; border-radius: .65rem; padding: .75rem; margin-top: .65rem; overflow-wrap: anywhere; }
-article p { white-space: pre-wrap; margin: .2rem 0 .45rem; }
-footer { margin-top: .5rem; }
-button,input,textarea { font: inherit; }
-button { cursor: pointer; background: #fff; color: #204739; border: 1px solid #a8bfaf; border-radius: .45rem; padding: .3rem .6rem; }
-button[aria-pressed=true],button[type=submit] { background: #275d48; color: white; }
-button:disabled { opacity: .55; }
-dialog { width: min(90vw,26rem); border: 1px solid #adbaaf; border-radius: .8rem; padding: 1.25rem; color: inherit; }
-dialog::backdrop { background: #1c2f2688; }
-label { display:block; margin-top:.8rem; }
-input,textarea { display:block; width:100%; padding:.5rem; border:1px solid #adbaaf; border-radius:.4rem; }
-dialog form div { justify-content: flex-end; }
+/* 코디 기억 설정: 공통 모양은 codi_page.css. 분류마다 미색 카드, 머리 줄에 제목 + 켜기·끄기 스위치. */
+#groups section { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+#groups header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#groups h2 { margin: 0; font-size: 1.0625rem; }
+#groups article { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#groups article:first-of-type { margin-top: 8px; }
+#groups article strong { display: block; }
+#groups article p { white-space: pre-wrap; margin: 2px 0 6px; color: var(--muted); }
+#groups article div, #groups footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#groups footer { margin-top: 8px; }
+#groups footer:empty { display: none; }
+#groups article button { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font-weight: 600; cursor: pointer; }
+#status { margin: 8px 4px; color: var(--leaf); }
+#status:empty { display: none; }
+.codi-sheet { width: min(26rem, calc(100vw - 24px)); padding: 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink);
+  box-shadow: 0 12px 40px rgba(40, 30, 20, .22); }
+.codi-sheet::backdrop { background: rgba(30, 24, 18, .38); }
+.codi-sheet h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.codi-sheet label { display: grid; gap: 4px; margin-top: 12px; color: var(--muted); }
+.codi-sheet :is(input, textarea) { width: 100%; }
+.codi-sheet [role=alert] { color: #a12a1f; }
+.codi-sheet [role=alert]:empty { display: none; }
+.codi-sheet form > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.codi-sheet #close { min-height: 48px; padding: 0 18px; border: 1px solid #d8cdbc; border-radius: 24px; background: transparent; cursor: pointer; }
+#groups footer button:not(.codi-pill) { min-height: 44px; padding: 0 14px; border: 1px solid #e3bdb7; border-radius: 22px; background: transparent; color: #a12a1f; font-weight: 600; cursor: pointer; }

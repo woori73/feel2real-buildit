@@ -187,6 +187,28 @@ class CodiAppAccessTest {
     assertThatThrownBy(() -> access.requireAcademy(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
   }
 
+  @Test void givenPersonalAndAcademyOwners_whenOpeningPrivacyPage_thenSamePageWithAcademyRowsOnlyForAcademy() {
+    // given
+    when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    var personalAccess = byInvite(userId -> userId == 54L, Set.of(), Set.of());
+    var personalModel = new org.springframework.ui.ExtendedModelMap();
+    var response = new MockHttpServletResponse();
+    // when
+    String view = pageController(personalAccess).privacy(tutor, response, personalModel);
+    // then
+    assertThat(view).isEqualTo("codi_privacy");
+    assertThat(personalModel.getAttribute("personal")).isEqualTo(true);
+    assertThat(response.getHeader("Cache-Control")).isEqualTo("private, no-store");
+  }
+
+  @Test void givenNoWorkspace_whenOpeningPrivacyPage_thenNotReady() {
+    // given
+    var closed = new CodiAppAccess(academy, Set.of());
+    // when / then
+    assertThatThrownBy(() -> pageController(closed).privacy(tutor, new MockHttpServletResponse(), new org.springframework.ui.ExtendedModelMap()))
+        .isInstanceOf(CodiAppAccess.NotReady.class);
+  }
+
   @Test void givenPersonWithoutAcademyOrInvite_whenOpening_thenOriginalStart() {
     // given
     when(academy.codiOwnerAcademyId(tutor)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));

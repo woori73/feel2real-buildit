@@ -1,2 +1,30 @@
-*{box-sizing:border-box}body{margin:0;background:#f5f7f3;color:#20352e;font:16px/1.55 system-ui,sans-serif;word-break:keep-all}main{max-width:780px;margin:auto;padding:26px 18px 60px}nav,header,.copy,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{border-bottom:1px solid #d2dfd6;padding-bottom:18px}a{color:#225c4a}h1{font-size:2rem;letter-spacing:-.05em;margin:32px 0 4px}h2{font-size:1.2rem;margin:8px 0}p{margin:5px 0 12px}.card{background:white;border:1px solid #d6e2d8;border-radius:14px;padding:20px;margin-top:15px;overflow-wrap:anywhere}header,small,time{color:#52655b;font-size:.85rem}button,summary{background:#1e5745;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer;font:inherit;display:inline-block}.quiet{color:#375147;background:#edf2ed}label{display:block}input{border:1px solid #b8c8be;padding:9px;border-radius:6px;min-width:0;font:inherit}.copy{justify-content:start;margin:8px 0}.copy input{flex:1;width:50%}img{display:block;max-height:140px;max-width:100%;margin:8px 0}.actions{border-top:1px solid #e3eae4;margin-top:12px;padding-top:12px;flex-wrap:wrap}.steps{list-style:none;padding:0;margin:0}.steps li{display:grid;grid-template-columns:42px 1fr;gap:12px;margin-top:17px}.diagram{display:grid;place-items:center;background:#e1eee6;border-radius:10px;height:40px;font-size:22px}.steps li>div{min-width:0}summary{list-style:none}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #b06912}
-iframe{width:100%;height:18rem;border:1px solid #d6e2d8;border-radius:8px;margin-top:8px}
+/* 받은 자료함 · 내 AI 연결하기: 공통 모양은 codi_page.css, 여기는 자료 카드 안쪽만. */
+.codi-page-bar .codi-pill { flex: none; min-height: 40px; padding: 0 14px; font-size: .9rem; background: #fff; border-color: var(--line); }
+.codi-card header, .copy, .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.codi-card header, .codi-card small, .codi-card time { color: var(--muted); font-size: .85rem; }
+.codi-card h2 { margin: 6px 0; font-size: 1.0625rem; }
+.codi-card p { margin: 4px 0 10px; }
+.codi-card a:not(.codi-pill):not(.codi-primary) { color: var(--leaf); }
+.codi-card label { display: grid; gap: 4px; margin: 8px 0; color: var(--muted); font-size: .9375rem; }
+.codi-card form { margin: 0; }
+.codi-card details > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #d8cdbc; border-radius: 22px;
+  font-weight: 600; cursor: pointer; list-style: none; }
+.codi-card details > summary::-webkit-details-marker { display: none; }
+.codi-card details[open] > summary { margin-bottom: 8px; }
+.codi-card button:not(.quiet) { background: var(--leaf) !important; border-color: var(--leaf) !important; color: #fff !important; }
+.codi-card button[data-copy] { background: transparent !important; border-color: #d8cdbc !important; color: var(--ink) !important; flex: none; }
+.copy { justify-content: start; margin: 8px 0; }
+.copy input { flex: 1 1 10rem; min-width: 0; }
+.actions { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+img { display: block; max-height: 140px; max-width: 100%; margin: 8px 0; border-radius: 12px; }
+iframe { width: 100%; height: 18rem; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; background: #fff; }
+.steps { list-style: none; padding: 0; margin: 0; }
+.steps li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.steps li:first-child { border-top: 0; }
+.steps li > div { min-width: 0; }
+.steps p { margin: 2px 0 0; color: var(--muted); font-size: .9375rem; }
+.diagram { display: grid; place-items: center; height: 44px; border-radius: 22px; background: var(--mint); color: var(--leaf); font-size: 20px; }
+.pager { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+.soon { margin: 12px 4px; color: var(--muted); font-size: .9rem; }
+#feedback { margin: 8px 4px; color: var(--leaf); }
+#feedback:empty { display: none; }
