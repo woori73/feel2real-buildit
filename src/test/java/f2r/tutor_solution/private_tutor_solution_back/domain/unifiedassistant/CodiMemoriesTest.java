@@ -193,19 +193,39 @@ class CodiMemoriesTest {
   }
 
   @Test
-  void givenCandidateReplacingExistingCard_whenApproving_thenExistingCardIsUpdatedNotDuplicated() {
+  void givenCompactionDrafts_whenRemembering_thenNewCardIsSavedAndSameSubjectCardIsUpdatedWithoutApproval() {
     // given
     String existingId = "11111111-1111-1111-1111-111111111111";
-    var existing = card(existingId, OWNER, "원장 말투");
+    var existing = card(existingId, OWNER, "말투");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(existing));
     when(repo.findById(existingId)).thenReturn(Optional.of(existing));
+    when(cipher.decrypt(any(), eq(existing.cipherContext()), eq(46L))).thenReturn("길게 설명");
     when(cipher.encrypt(any(), any(), anyLong())).thenReturn(new byte[] {2});
-    var args = JsonMapper.builder().build().createObjectNode()
-        .put("category", "OWNER").put("subject", "원장 말투").put("note", "짧게 존댓말")
-        .put("revision", 0).put("replaces", existingId);
+    var drafts = List.of(
+        new CodiMemories.Draft(OWNER, "말투", "짧게 존댓말"),
+        new CodiMemories.Draft(OWNER, "목표 · 중등부 확장", "내년 봄 중등부 반 개설"),
+        new CodiMemories.Draft(STUDENT, "학생A", "기말 92점"));
     // when
-    memories.approve(owner, UUID.randomUUID().toString(), args);
+    var saved = memories.remember(owner, drafts);
     // then
-    verify(repo).save(existing);
+    assertThat(saved).extracting(CodiMemories.Card::subject).containsExactly("말투", "목표 · 중등부 확장");
+    assertThat(saved.getFirst().id()).isEqualTo(existingId);
+    assertThat(saved.get(1).id()).isNotEqualTo(existingId);
     assertThat(existing.noteEnc).containsExactly(2);
+    verify(repo, times(2)).save(any());
+  }
+
+  @Test
+  void givenMemoryCategoryTurnedOff_whenRemembering_thenNothingIsSaved() {
+    // given
+    var off = new CodiMemoryChoice();
+    off.id = 7L;
+    off.enabled = false;
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L, 12L, OWNER)).thenReturn(Optional.of(off));
+    // when
+    var saved = memories.remember(owner, List.of(new CodiMemories.Draft(OWNER, "말투", "짧게")));
+    // then
+    assertThat(saved).isEmpty();
+    verify(repo, never()).save(any());
   }
 }

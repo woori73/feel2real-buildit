@@ -56,7 +56,7 @@ class CodiPersonaTest {
     // given
     String instruction = CodiCompaction.INSTRUCTION;
     // when / then
-    assertThat(instruction).contains("호칭", "말투 예시", "자주 쓰는 표현", "판단 기준", "바람", "목표·고민", "학생 실명·연락처");
-    assertThat(CodiMemories.definition().get("description").toString()).contains("말투 예시", "판단 기준", "호칭", "바람");
+    assertThat(instruction).contains("호칭", "말투 예시", "자주 쓰는 표현", "판단 기준", "목표 · 짧은 이름", "목표·고민", "학생 실명·연락처");
+    assertThat(CodiMemories.definition().get("description").toString()).contains("말투 예시", "판단 기준", "호칭", "목표");
   }
 }

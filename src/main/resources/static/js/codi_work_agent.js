@@ -521,6 +521,30 @@
         });
         box.append(kakao);
       }
+      if (card.type === 'MEMORY_SAVED') {
+        // 자동 압축이 바로 저장한 기억. [취소]는 그 기억 카드를 물리 삭제한다(기억 화면에서도 언제든 고치고 지울 수 있음).
+        box.setAttribute('aria-label', '코디가 기억한 내용');
+        const category = card.choices?.[0]?.id;
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = '취소';
+        cancel.addEventListener('click', async () => {
+          cancel.disabled = true;
+          try {
+            const response = await fetch('/api/dashboard/codi-agent/memories/cards/' + encodeURIComponent(category) + '/'
+              + encodeURIComponent(card.id), { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' });
+            if (!response.ok && response.status !== 404) throw new Error();
+            summary.textContent = '기억을 취소했어요.';
+            cancel.remove();
+          } catch {
+            cancel.disabled = false;
+            status.textContent = '기억을 취소하지 못했어요. 기억 화면에서 지워 주세요.';
+          }
+        });
+        if (category) box.append(cancel);
+        row.append(box);
+        continue;
+      }
       if (card.type === 'DEVICE_CONSENT') {
         const connect = document.createElement('button');
         connect.type = 'button';

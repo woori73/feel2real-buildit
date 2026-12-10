@@ -285,7 +285,7 @@ public class CodiMemories {
         "description",
         "원장이 기억해 달라고 한 습관·일정이나 학생·학부모별 학습·상담 메모의 승인 카드를 만든다. 대상에 사람 이름과 관계(예: 민수 어머님)를 넣는다. 전화번호·계좌"
             + " 값은 코디 기억 설정에서 직접 입력한다. 코디가 「또 다른 나」로 말하고 판단하도록 원장이 정한 호칭, 말투 예시(짧은 문장 1~2개),"
-            + " 자주 쓰는 표현, 판단 기준(예: 출결은 바로 기록), 반복해서 바라는 것(목표·고민, 대상 「바람」)도 OWNER 카드로 제안할 수 있다. 말투 예시에는 학생 실명·연락처를 넣지 않는다.",
+            + " 자주 쓰는 표현, 판단 기준(예: 출결은 바로 기록), 반복해서 바라는 것(목표·고민, 대상 「목표 · 짧은 이름」)도 OWNER 카드로 제안할 수 있다. 말투 예시에는 학생 실명·연락처를 넣지 않는다.",
         "inputSchema",
         Map.of(
             "type",
@@ -337,9 +337,9 @@ public class CodiMemories {
   }
 
   /**
-   * 자동 압축이 고른 기억 후보를 승인 카드 인수로 바꾼다. 저장은 기존과 같이 원장 승인 뒤에만 한다.
+   * 자동 압축이 고른 기억 후보를 걸러 저장할 값으로 바꾼다.
    * 연락처·계좌·꺼진 항목·검사에 걸린 값·학생 성적은 뺀다. 같은 항목·대상 카드가 있으면 새로 만들지 않고
-   * replaces(기존 카드 id)를 붙여 승인 때 그 카드를 갱신한다. 내용까지 같으면 후보에서 뺀다.
+   * replaces(기존 카드 id)를 붙여 그 카드를 갱신하게 한다. 내용까지 같으면 뺀다.
    */
   @Transactional(readOnly = true)
   public List<JsonNode> candidates(AuthenticatedPrincipal p, List<Draft> drafts) {
@@ -378,18 +378,36 @@ public class CodiMemories {
     return List.copyOf(out);
   }
 
+  /**
+   * 자동 압축 기억(원장 결정 2026-12-10): 후보를 승인 카드 없이 바로 저장한다. 기억은 업무 기록이 아니라 사용자를
+   * 아는 것이고, 답 아래 [취소]와 기억 화면에서 언제든 고치고 지울 수 있다. 꺼진 항목·제외 규칙은 candidates를 따른다.
+   * 같은 대상 카드는 갱신한다. 저장한 카드를 돌려준다(화면의 「기억했어요」 줄).
+   */
+  @Transactional
+  public List<Card> remember(AuthenticatedPrincipal p, List<Draft> drafts) {
+    var saved = new ArrayList<Card>();
+    for (var args : candidates(p, drafts)) {
+      boolean replace = args.hasNonNull("replaces");
+      var id = replace ? UUID.fromString(args.get("replaces").asText()) : UUID.randomUUID();
+      var draft = new Draft(Category.valueOf(args.path("category").asText()),
+          args.path("subject").asText(), args.path("note").asText());
+      save(p, id, draft, args.required("revision").asLong(), replace);
+      saved.add(new Card(id.toString(), draft.category(), draft.subject(), draft.note(), clock.instant()));
+    }
+    return List.copyOf(saved);
+  }
+
   @Transactional
   public void approve(AuthenticatedPrincipal p, String id, JsonNode args) {
-    boolean replace = args.hasNonNull("replaces");
     save(
         p,
-        UUID.fromString(replace ? args.get("replaces").asText() : id),
+        UUID.fromString(id),
         new Draft(
             Category.valueOf(args.path("category").asText()),
             args.path("subject").asText(),
             args.path("note").asText()),
         args.required("revision").asLong(),
-        replace);
+        false);
   }
 
   record Recall(String prompt, List<String> privateValues) {

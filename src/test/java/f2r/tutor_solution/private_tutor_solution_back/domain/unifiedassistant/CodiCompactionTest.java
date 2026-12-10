@@ -253,4 +253,20 @@ class CodiCompactionTest {
     verify(db).update(contains("through_turn_id>=(SELECT MIN(t.id) FROM codi_agent_turns t"),
         eq("room"), eq("room"), eq(from), eq(until));
   }
+
+  @Test
+  void givenRememberedCards_whenAttachingToAnswer_thenEachShowsSavedLineWithCancelChoiceForItsCategory() {
+    // given
+    var memory = new CodiMemories.Card("card-1", CodiMemories.Category.OWNER, "목표 · 중등부 확장", "내년 봄 개설", Instant.EPOCH);
+    // when
+    var cards = CodiAgentConversation.withRememberedCards(List.of(), List.of(memory));
+    // then
+    assertThat(cards).hasSize(1);
+    var card = cards.getFirst();
+    assertThat(card.id()).isEqualTo("card-1");
+    assertThat(card.type()).isEqualTo(CodiAgentConversation.MEMORY_SAVED);
+    assertThat(card.summary()).isEqualTo("기억했어요: 목표 · 중등부 확장 · 내년 봄 개설");
+    assertThat(card.choices()).containsExactly(new CodiWorkAgent.Choice("OWNER", "취소"));
+    assertThat(CodiAgentConversation.withRememberedCards(List.of(), List.of())).isEmpty();
+  }
 }

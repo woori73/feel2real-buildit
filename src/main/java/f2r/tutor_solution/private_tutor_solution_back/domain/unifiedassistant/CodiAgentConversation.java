@@ -337,7 +337,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
       CodiCompaction.Summarizer summarizer = chat ? chatGpt::summarize : messages::summarize;
       var compacted = compaction.context(stored, pending, summarizer,
-          () -> room.grant() == null ? List.<String>of() : memories.subjects(p),
+          () -> memories.subjects(p),
           next -> tx.executeWithoutResult(status -> {
             checkLease(room, lease);
             compaction.store(room.id().toString(), next, provider(body));
@@ -367,12 +367,17 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
-      // 압축 때 고른 「기억할까요?」 후보. 기존 기억 카드처럼 원장이 승인해야 저장된다(F2R 연결이 있을 때만).
-      if (active != null && room.grant() != null && !compacted.memories().isEmpty())
-        for (var args : memories.candidates(p, compacted.memories()))
-          decisions.add(new CodiAgentMcp.Decision(UUID.randomUUID().toString(), room.grant(), CodiMemories.TOOL, args,
-              "기억할까요? " + args.path("subject").asText() + " · " + args.path("note").asText())
-              .withProcessing(model, started, 0));
+      // 압축 때 고른 기억은 바로 저장하고(원장 결정) 답 아래에 「기억했어요」 줄과 [취소]를 붙인다. 실패해도 답은 낸다.
+      List<CodiMemories.Card> remembered = List.of();
+      if (!compacted.memories().isEmpty()) {
+        try {
+          remembered = memories.remember(p, compacted.memories());
+        } catch (RuntimeException failure) {
+          org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+              .warn("Codi compaction memory skipped: {}", failure.getClass().getSimpleName());
+        }
+      }
+      final var rememberedCards = remembered;
       var persisted = tx.execute(
           status -> {
             checkLease(room, lease);
@@ -383,7 +388,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(McpRedaction.withoutCredentials(visible)),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
-            var cards = withPhoneCard(saved.cards(), answer.phone());
+            var cards = withRememberedCards(withPhoneCard(saved.cards(), answer.phone()), rememberedCards);
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
               cards.add(new Card(UUID.randomUUID().toString(), "DEVICE_CONSENT",
@@ -411,6 +416,21 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     var all = new ArrayList<Card>(cards == null ? List.of() : cards);
     all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, plan.summary(), List.of(),
         plan.cardStatus(), false, List.of(), plan.device()));
+    return List.copyOf(all);
+  }
+
+  static final String MEMORY_SAVED = "MEMORY_SAVED";
+
+  /**
+   * 자동 저장한 기억 카드마다 「기억했어요: 대상 · 내용」 줄. choices 하나(id=항목, label=취소)로 화면이
+   * 기억 삭제 API(/memories/cards/{항목}/{id})를 부른다. 저장하지 않으므로 방금 받은 답에만 붙는다.
+   */
+  static List<Card> withRememberedCards(List<Card> cards, List<CodiMemories.Card> remembered) {
+    if (remembered == null || remembered.isEmpty()) return cards;
+    var all = new ArrayList<Card>(cards == null ? List.of() : cards);
+    for (var memory : remembered)
+      all.add(new Card(memory.id(), MEMORY_SAVED, "기억했어요: " + memory.subject() + " · " + memory.note(),
+          List.of(new CodiWorkAgent.Choice(memory.category().name(), "취소")), "saved", true));
     return List.copyOf(all);
   }
 
