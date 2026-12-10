@@ -40,7 +40,11 @@ public class CodiAgentMcp {
   public static final String DEVICE_CONSENT = "request_device_control_consent";
 
   public record Decision(String id, String grant, String tool, JsonNode arguments, String summary,
-      String processingModel, Instant startedAt, int approvalClicks) {
+      String processingModel, Instant startedAt, Integer approvalClicks) {
+    public Decision {
+      if (approvalClicks == null) approvalClicks = 0;
+    }
+
     public Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
       this(id, grant, tool, arguments, summary, null, null, 0);
     }

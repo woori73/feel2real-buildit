@@ -34,6 +34,22 @@ class McpToolParityTest {
   final McpController controller = new McpController(oauth, gateway, rate, json, new McpConcurrency(1));
   final Set<String> scopes = Set.copyOf(new McpOAuth(null, null, null, null).scopes());
 
+  @Test
+  void givenSavedDraftBeforeMetrics_whenReading_thenItHasNoModelAndZeroApprovalClicks() {
+    // given
+    String saved = """
+        {"id":"draft","grant":"fixture","tool":"f2r_attendance_mark","arguments":{},"summary":"출석"}
+        """;
+
+    // when
+    var decision = json.readValue(saved, CodiAgentMcp.Decision.class);
+
+    // then
+    assertThat(decision.id()).isEqualTo("draft");
+    assertThat(decision.processingModel()).isNull();
+    assertThat(decision.approvalClicks()).isZero();
+  }
+
   @BeforeEach
   void givenBothMcpClients() {
     var beans = new DefaultListableBeanFactory();
