@@ -12,6 +12,26 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
   @Test
+  void givenF2rDraftTool_whenBuildingCodiRequest_thenCachedPromptDirectsApprovalToOwnerButton() {
+    // given
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-bearer");
+    var messages = new CodiMessages(null, "quick", "deep", clock);
+
+    // when
+    var request = messages.request(List.of(), "가명 학생이 오늘 3시에 왔어", null, turn);
+    var system = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
+
+    // then
+    assertThat(system.text()).contains("답 아래에 자동으로 붙습니다",
+        "아래 카드에서 승인하시면 기록됩니다",
+        "모델이 f2r_confirm을 직접 호출하거나 채팅에서 다시 기록 동의를 묻지 마세요");
+    assertThat(system.cacheControl()).isPresent();
+    assertThat(request.mcpServers().orElseThrow()).hasSize(1);
+  }
+
+  @Test
   void givenCodiTurn_whenBuildingRequest_thenViewHintRequiresAnActualCard() {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
