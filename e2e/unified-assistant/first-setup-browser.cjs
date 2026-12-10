@@ -14,20 +14,33 @@ const folder = process.env.SETUP_EVIDENCE;
     await page.goto(root+'/codi');
     await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
     await shot('1-academy');
-    await Promise.all([page.waitForURL(root+'/codi'), click('나중에')]);
-    await page.getByRole('button',{name:'메뉴 열기'}).click();
-    await page.getByRole('link',{name:'세팅 0/3 완료'}).click();
+    // Both the setup view and the conversation are served at /codi. Wait for the new document.
+    await Promise.all([page.waitForEvent('framenavigated', {
+      predicate: frame => frame === page.mainFrame() && frame.url() === root + '/codi'
+    }), click('나중에')]);
+    const settingsLink = page.locator('a.codi-setup-badge[href="/codi/setup"]');
+    await expect(settingsLink).toHaveCount(1);
+    await page.goto(root + await settingsLink.getAttribute('href'));
     // The initial profile response fills the form. Wait for it before entering bank details.
     await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
-    await page.getByLabel('은행',{exact:true}).fill('시험은행');
-    await page.getByLabel('계좌번호').fill('123-456789');
-    await page.getByLabel('예금주').fill('새봄 영어교실');
     const [profileSaved] = await Promise.all([
       page.waitForResponse(response => response.url() === root + '/api/dashboard/codi-setup/profile'
           && response.request().method() === 'PUT'),
       click('저장하고 다음')
     ]);
     expect(profileSaved.ok()).toBeTruthy();
+    await expect(page.getByLabel('반 이름')).toBeVisible();
+    await page.getByRole('button', {name:'학원 정보', exact:true}).click();
+    await page.getByLabel('은행', {exact:true}).fill('시험은행');
+    await page.getByLabel('새 계좌번호').fill('0'.repeat(6) + '5678');
+    await page.getByLabel('예금주').fill('새봄 영어교실');
+    await page.getByLabel('현재 비밀번호').fill(process.env.SETUP_TEST_PASSWORD);
+    await click('수납 계좌 변경 요청');
+    await expect(page.locator('#pendingBillingAccount')).toContainText('적용 대기 · 시험은행 · ****5678');
+    await expect(page.locator('#billingAccountNotice')).toContainText('수납 계좌 변경 요청 알림');
+    await expect(page.getByLabel('새 계좌번호')).toHaveValue('');
+    await expect(page.getByLabel('현재 비밀번호')).toHaveValue('');
+    await page.getByRole('button', {name:'반', exact:true}).click();
     await page.getByLabel('반 이름').fill('기초반');
     await page.getByLabel('월',{exact:true}).check();
     await page.getByLabel('시작 시각').fill('16:00'); await page.getByLabel('종료 시각').fill('17:00');

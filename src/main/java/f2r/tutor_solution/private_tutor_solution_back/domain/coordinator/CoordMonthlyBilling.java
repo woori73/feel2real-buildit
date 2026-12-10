@@ -49,13 +49,6 @@ public class CoordMonthlyBilling {
     return Set.of(BILL, CHECK, DECIDE).contains(kind);
   }
 
-  private record Bank(String bankName, String bankAccountNo, String bankAccountHolder) {
-    String masked() {
-      String digits = bankAccountNo.replace("-", "");
-      return bankName + " ****" + digits.substring(Math.max(0, digits.length() - 4));
-    }
-  }
-
   private static String reasonText(String reason) {
     return switch (reason) {
       case "CODE_AMOUNT" -> "확인 번호·금액 일치";
@@ -66,31 +59,6 @@ public class CoordMonthlyBilling {
       case "MULTIPLE_DEPOSITS" -> "같은 청구에 맞는 입금이 여러 개";
       default -> reason;
     };
-  }
-
-  private Bank bank(long bid, JsonNode args) {
-    if (args.has("bankName") || args.has("bankAccountNo") || args.has("bankAccountHolder")) {
-      String name = args.path("bankName").asString("").strip();
-      String account = args.path("bankAccountNo").asString("").strip();
-      String holder = args.path("bankAccountHolder").asString("").strip();
-      if (name.isEmpty()
-          || name.length() > 40
-          || holder.isEmpty()
-          || holder.length() > 40
-          || !account.matches("[0-9-]{6,40}")
-          || account.replace("-", "").length() < 4)
-        throw new IllegalArgumentException("은행·계좌번호·예금주를 모두 확인해 주세요.");
-      return new Bank(name, account, holder);
-    }
-    List<Bank> configured = db.query("""
-        SELECT billing_bank_name,billing_account_no,billing_account_holder FROM easy_businesses
-        WHERE business_id=? AND billing_account_no IS NOT NULL
-        """, (rs, index) -> new Bank(rs.getString(1), rs.getString(2), rs.getString(3)), bid);
-    if (!configured.isEmpty()) return configured.getFirst();
-    return links
-        .findFirstByPayment_Business_BusinessIdOrderByLinkIdDesc(bid)
-        .map(l -> new Bank(l.getBankName(), l.getBankAccountNo(), l.getBankAccountHolder()))
-        .orElse(null);
   }
 
   static YearMonth month(String value) {
@@ -160,7 +128,7 @@ public class CoordMonthlyBilling {
       else unset++;
       if (row.createLink) linkCount++;
     }
-    Bank bank = linkCount > 0 ? bank(bid, args) : null;
+    var bank = linkCount > 0 ? linkService.registeredAccount(bid, LocalDateTime.now()).orElse(null) : null;
     String title =
         "%s월 청구 %d명 · 합계 %,d원 · 링크 %d개 · 이미 청구 %d명 · 수강료 미설정 %d명"
             .formatted(month.substring(5), fresh, total, linkCount, existing, unset);
@@ -170,9 +138,8 @@ public class CoordMonthlyBilling {
           .formatted(row.paymentId == null ? "청구" : "미납 잔액", row.amount);
       title = "%s · %s월 %s · 안내 링크 %d개"
           .formatted(row.displayName, month.substring(5), amount, linkCount);
-    } else if (bank != null) {
-      title += " · 받는 계좌 " + bank.masked();
     }
+    if (bank != null) title += " · 받는 계좌 " + bank.display();
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("month", month);
     if (studentId != null) plan.put("studentId", studentId);
@@ -194,7 +161,7 @@ public class CoordMonthlyBilling {
             "noFee",
             unset));
     plan.put("needsBankAccount", linkCount > 0 && bank == null);
-    if (bank != null) plan.put("bank", bank);
+    if (bank != null) plan.put("bankRevision", bank.revision());
     return new CoordActions.Draft(BILL, plan, title, title);
   }
 
@@ -236,6 +203,11 @@ public class CoordMonthlyBilling {
         JSON.convertValue(approved, new tools.jackson.core.type.TypeReference<List<Row>>() {})))
       throw new IllegalStateException("청구 대상이나 금액·링크가 바뀌었습니다. 새 초안을 확인해 주세요.");
     var now = LocalDateTime.now();
+    if (current.stream().anyMatch(Row::createLink)
+        && linkService.registeredAccount(bid, now)
+            .filter(bank -> bank.revision().equals(plan.path("bankRevision").asString(""))).isEmpty()) {
+      throw new IllegalStateException("수납 계좌가 바뀌었습니다. 새 초안을 확인해 주세요.");
+    }
     List<Long> linkIds = new ArrayList<>();
     for (Row row : current) {
       if (row.status.equals("NO_FEE")) continue;
@@ -248,16 +220,8 @@ public class CoordMonthlyBilling {
                           row.studentId, bid, month, row.amount, 0L, null, null, null))
                   .paymentId();
       if (row.createLink) {
-        var bank = plan.get("bank");
-        var link =
-            linkService.create(
-                new TuitionBillLinkService.CreateRequest(
-                    payment,
-                    bank.get("bankName").asText(),
-                    bank.get("bankAccountNo").asText(),
-                    bank.get("bankAccountHolder").asText(),
-                    plan.get("dueDays").intValue()),
-                now);
+        var link = linkService.create(
+            new TuitionBillLinkService.CreateRequest(payment, plan.get("dueDays").intValue()), now);
         links
             .getReferenceById(link.linkId())
             .keepForSharing(

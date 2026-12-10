@@ -2252,7 +2252,9 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 ### 코디 첫 세팅의 수납 계좌
 
-V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. 월 청구 초안은 명시한 계좌, 해당 사업체의 설정 계좌, 최근 청구 링크의 계좌 순서로 확인한다.
+V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. V1200은 `billing_account_effective_at`과 `pending_billing_bank_name`, `pending_billing_account_no`, `pending_billing_account_holder`, `pending_billing_effective_at`을 모두 nullable로 추가한다. 기존 학원 설정의 등록 계좌는 현재 계좌로 이어진다. 기존 청구 링크의 계좌를 등록 계좌로 가져오지 않는다.
+
+원장의 비밀번호와 계정 이메일 알림을 확인한 변경 요청은 등록 시각부터 24시간 대기한다. 적용 전에는 기존 계좌가 유효하고 원장은 요청을 취소할 수 있다. 적용 시각부터 새 계좌를 조회·발급에 사용한다. 이후 다음 변경을 등록할 때 기존 대기열의 적용 계좌를 현재 계좌로 정리한다. 청구 링크의 발급 당시 계좌는 보존한다. 계좌가 현재 등록과 달라진 링크는 공개 화면에서 원장 확인 대기로 표시한다.
 
 ### 코디 받은 자료함 (V1167)
 

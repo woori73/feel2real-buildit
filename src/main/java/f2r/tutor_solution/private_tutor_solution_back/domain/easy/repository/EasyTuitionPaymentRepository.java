@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface EasyTuitionPaymentRepository extends JpaRepository<EasyTuitionPayment, Long> {
+  @org.springframework.data.jpa.repository.Query(
+      "select p.business.businessId from EasyTuitionPayment p where p.paymentId = :id")
+  java.util.Optional<Long> findBillingBusinessId(@org.springframework.data.repository.query.Param("id") Long id);
+
   List<EasyTuitionPayment> findByStudent_StudentIdOrderByTargetMonthDesc(Long studentId);
 
   Optional<EasyTuitionPayment> findByStudent_StudentIdAndBusiness_BusinessIdAndTargetMonth(

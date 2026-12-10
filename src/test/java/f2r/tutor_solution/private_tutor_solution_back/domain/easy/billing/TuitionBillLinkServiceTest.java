@@ -12,7 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionBillLinkService.CreateRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTuitionPayment;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
 import java.util.List;
 import java.util.Optional;
@@ -24,10 +26,17 @@ class TuitionBillLinkServiceTest {
 
   private final EasyTuitionBillLinkRepository links = mock(EasyTuitionBillLinkRepository.class);
   private final EasyTuitionPaymentRepository payments = mock(EasyTuitionPaymentRepository.class);
-  private final TuitionBillLinkService service = new TuitionBillLinkService(links, payments);
+  private final EasyBusinessRepository businesses = mock(EasyBusinessRepository.class);
+  private final TuitionBillLinkService service = new TuitionBillLinkService(links, payments, businesses);
+
+  private void stubPayment(EasyTuitionPayment payment) {
+    when(payments.findBillingBusinessId(payment.getPaymentId())).thenReturn(Optional.of(1L));
+    when(businesses.lockById(1L)).thenReturn(Optional.of(payment.getBusiness()));
+    when(payments.findLockedByPaymentId(payment.getPaymentId())).thenReturn(Optional.of(payment));
+  }
 
   private CreateRequest request(Integer ttl) {
-    return new CreateRequest(1L, "시험은행", "110-123-456789", "시험학원", ttl);
+    return new CreateRequest(1L, ttl);
   }
 
   @Test
@@ -36,7 +45,7 @@ class TuitionBillLinkServiceTest {
     // given
     EasyTuitionPayment payment = payment(1L, "가나다", 300_000, 0);
     EasyTuitionBillLink old = link(5L, payment, TuitionBillTokens.newToken(), "1111");
-    when(payments.findLockedByPaymentId(1L)).thenReturn(Optional.of(payment));
+    stubPayment(payment);
     when(links.findByPayment_PaymentIdAndStatus(1L, EasyTuitionBillLink.Status.ACTIVE))
         .thenReturn(List.of(old));
     when(links.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -54,26 +63,57 @@ class TuitionBillLinkServiceTest {
   }
 
   @Test
-  @DisplayName("given 완납 수납·잘못된 계좌·기한 when 링크 만들기 then 거절하고 저장하지 않는다")
+  @DisplayName("given 완납 수납·잘못된 기한 when 링크 만들기 then 거절하고 저장하지 않는다")
   void createRejectsInvalid() {
     // given
-    when(payments.findLockedByPaymentId(1L)).thenReturn(Optional.of(payment(1L, "가나다", 300_000, 300_000)));
-    when(payments.findLockedByPaymentId(2L)).thenReturn(Optional.of(payment(2L, "가나다", 300_000, 0)));
+    stubPayment(payment(1L, "가나다", 300_000, 300_000));
+    stubPayment(payment(2L, "가나다", 300_000, 0));
     // when / then
     assertThatThrownBy(() -> service.create(request(null), NOW))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("남은 청구 금액");
-    assertThatThrownBy(() -> service.create(
-        new CreateRequest(2L, "시험은행", "계좌 abc", "시험학원", null), NOW))
-        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("계좌번호");
-    assertThatThrownBy(() -> service.create(
-        new CreateRequest(2L, " ", "110-123-456789", "시험학원", null), NOW))
-        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("은행");
-    assertThatThrownBy(() -> service.create(
-        new CreateRequest(2L, "시험은행", "110-123-456789", "시험학원", 61), NOW))
+    assertThatThrownBy(() -> service.create(new CreateRequest(2L, 61), NOW))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("기한");
-    assertThatThrownBy(() -> service.create(new CreateRequest(null, null, null, null, null), NOW))
+    assertThatThrownBy(() -> service.create(new CreateRequest(null, null), NOW))
         .isInstanceOf(IllegalArgumentException.class);
     verify(links, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("given 변경 요청 when 즉시 및 24시간 뒤 발급 then 기존 계좌와 새 계좌가 각각 저장된다")
+  void createUsesAccountEffectiveAtIssueTime() {
+    // given
+    var payment = payment(1L, "가나다", 300_000, 0);
+    var next = EasyBusiness.BillingAccount.validated("다음은행", TuitionBillingTestFixtures.NEXT_ACCOUNT, "시험학원");
+    payment.getBusiness().scheduleBillingAccount(next, NOW);
+    stubPayment(payment);
+    when(links.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    // when
+    service.create(request(null), NOW);
+    service.create(request(null), NOW.plusHours(24));
+    // then
+    var snapshots = ArgumentCaptor.forClass(EasyTuitionBillLink.class);
+    verify(links, org.mockito.Mockito.times(2)).save(snapshots.capture());
+    assertThat(snapshots.getAllValues()).extracting(EasyTuitionBillLink::getBankName)
+        .containsExactly("시험은행", "다음은행");
+  }
+
+  @Test
+  @DisplayName("given 변경된 등록 계좌와 예전 링크 when 공개 조회 then 원장 확인 대기이며 계좌 복사 불가")
+  void oldLinkWaitsForReviewWithoutChangingSnapshot() {
+    // given
+    var token = TuitionBillTokens.newToken();
+    var payment = payment(1L, "가나다", 300_000, 0);
+    var link = link(1L, payment, token, "4821");
+    payment.getBusiness().scheduleBillingAccount(
+        new EasyBusiness.BillingAccount("다음은행", TuitionBillingTestFixtures.NEXT_ACCOUNT, "시험학원"), NOW);
+    when(links.findByTokenHash(TuitionBillTokens.hash(token))).thenReturn(Optional.of(link));
+    // when / then
+    assertThat(service.publicView(token, NOW).orElseThrow().accountReviewPending()).isFalse();
+    var waiting = service.publicView(token, NOW.plusHours(24)).orElseThrow();
+    assertThat(waiting.accountReviewPending()).isTrue();
+    assertThat(waiting.bankAccountNo()).isNull();
+    assertThat(service.accountForCopy(token, NOW.plusHours(24))).isEmpty();
+    assertThat(link.getBankName()).isEqualTo("시험은행");
   }
 
   @Test
@@ -88,6 +128,7 @@ class TuitionBillLinkServiceTest {
     // then
     assertThat(bill.maskedStudentName()).isEqualTo("가*다");
     assertThat(bill.toString()).doesNotContain("가나다").doesNotContain("010-0000-0000");
+    assertThat(bill.bankAccountNo()).isEqualTo("****5678");
     assertThat(bill.balance()).isEqualTo(200_000);
     assertThat(bill.paid()).isFalse();
     assertThat(bill.depositorCode()).isEqualTo("4821");

@@ -780,7 +780,7 @@ public class CoordinatorService {
           "setupUrl",
           (baseUrl == null ? "" : baseUrl) + "/codi/setup#billing-account",
           "message",
-          "원장이 설정 화면에서 수납 계좌를 저장한 뒤 다시 요청해 주세요.");
+          "학원 설정에서 수납 계좌가 적용된 뒤 다시 요청해 주세요.");
     }
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }

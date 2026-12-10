@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -56,13 +57,77 @@ public class EasyBusiness extends BaseEntity {
   @Column(length = 40) private String billingAccountNo;
   @Column(length = 40) private String billingAccountHolder;
 
-  public void configureBillingAccount(String bank, String account, String holder) {
-    if (bank == null || bank.isBlank() || bank.length() > 40 || holder == null || holder.isBlank() || holder.length() > 40
-        || account == null || !account.matches("[0-9-]{6,40}") || account.replace("-", "").length() < 4)
-      throw new IllegalArgumentException("은행·계좌번호·예금주를 확인해 주세요.");
-    billingBankName = bank.strip();
-    billingAccountNo = account;
-    billingAccountHolder = holder.strip();
+  @Column private LocalDateTime billingAccountEffectiveAt;
+  @Column(length = 40) private String pendingBillingBankName;
+  @Column(length = 40) private String pendingBillingAccountNo;
+  @Column(length = 40) private String pendingBillingAccountHolder;
+  @Column private LocalDateTime pendingBillingEffectiveAt;
+
+  public record BillingAccount(String bank, String number, String holder) {
+    public static BillingAccount validated(String bank, String number, String holder) {
+      if (bank == null || bank.isBlank() || bank.length() > 40
+          || holder == null || holder.isBlank() || holder.length() > 40
+          || number == null || !number.matches("[0-9-]{6,40}") || number.replace("-", "").length() < 4) {
+        throw new IllegalArgumentException("은행·계좌번호·예금주를 확인해 주세요.");
+      }
+      return new BillingAccount(bank.strip(), number, holder.strip());
+    }
+
+    public String maskedNumber() {
+      String digits = number.replace("-", "");
+      return "****" + digits.substring(Math.max(0, digits.length() - 4));
+    }
+
+    public boolean matches(BillingAccount other) {
+      return other != null && bank.equals(other.bank) && holder.equals(other.holder)
+          && number.replace("-", "").equals(other.number.replace("-", ""));
+    }
+
+    @Override
+    public String toString() {
+      return "BillingAccount[redacted]";
+    }
+  }
+
+  public BillingAccount billingAccountAt(LocalDateTime now) {
+    if (pendingBillingEffectiveAt != null && !now.isBefore(pendingBillingEffectiveAt)) {
+      return pendingBillingAccount();
+    }
+    return billingAccountNo == null ? null
+        : new BillingAccount(billingBankName, billingAccountNo, billingAccountHolder);
+  }
+
+  public LocalDateTime billingAccountEffectiveAt(LocalDateTime now) {
+    return pendingBillingEffectiveAt != null && !now.isBefore(pendingBillingEffectiveAt)
+        ? pendingBillingEffectiveAt : billingAccountEffectiveAt;
+  }
+
+  public BillingAccount pendingBillingAccount() {
+    return pendingBillingEffectiveAt == null ? null
+        : new BillingAccount(pendingBillingBankName, pendingBillingAccountNo, pendingBillingAccountHolder);
+  }
+
+  public void scheduleBillingAccount(BillingAccount account, LocalDateTime now) {
+    if (pendingBillingEffectiveAt != null && !now.isBefore(pendingBillingEffectiveAt)) {
+      billingBankName = pendingBillingBankName;
+      billingAccountNo = pendingBillingAccountNo;
+      billingAccountHolder = pendingBillingAccountHolder;
+      billingAccountEffectiveAt = pendingBillingEffectiveAt;
+    }
+    pendingBillingBankName = account.bank();
+    pendingBillingAccountNo = account.number();
+    pendingBillingAccountHolder = account.holder();
+    pendingBillingEffectiveAt = now.plusHours(24);
+  }
+
+  public void cancelBillingAccountChange(LocalDateTime now) {
+    if (pendingBillingEffectiveAt == null || !now.isBefore(pendingBillingEffectiveAt)) {
+      throw new IllegalStateException("취소할 수납 계좌 변경 요청이 없습니다.");
+    }
+    pendingBillingBankName = null;
+    pendingBillingAccountNo = null;
+    pendingBillingAccountHolder = null;
+    pendingBillingEffectiveAt = null;
   }
 
   public void configureAutoLedger(boolean enabled) {

@@ -654,10 +654,10 @@ public class McpGateway {
         Map.of("classId", id, "includeEnded", Map.of("type", "boolean"), "businessId", id), List.of()));
     out.add(draftTool("f2r_tuition_bill_month",
         "월 청구와 학부모 안내 링크 초안입니다. 한 명이면 자기 학원 학생을 먼저 찾아 studentId를 반드시 넣고 금액을 따로 말했으면 billedAmount에 원 단위로 넣으세요. 여러 명을 명확히 요청한 경우에만 studentId를 생략하세요."
-            + " 코디에서 수납 계좌는 원장이 설정 화면에 직접 입력합니다. needsBankAccount면 setupUrl을 안내하고 채팅으로 받지 마세요."
+            + " 학원 설정에 등록되어 적용 중인 수납 계좌를 사용합니다. needsBankAccount면 setupUrl을 안내하고 채팅으로 받지 마세요."
             + " 합계를 보여 주고 승인 후 기록합니다. sendPageUrl은 원장이 직접 엽니다.",
         Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
-            "dueDays",integer(1,60),"bankName",string(),"bankAccountNo",string(),"bankAccountHolder",string(),
+            "dueDays",integer(1,60),
             "studentId",positiveId(),"billedAmount",integer(1,100_000_000)),List.of("requestId","month")));
     out.add(writeTool("f2r_tuition_deposit_check",
         "원장이 요청하면 해당 월(기본 이번 달) 장부 입금을 대조합니다. 확실한 입금은 즉시 납부 기록에 반영하고, 나머지는 확인 필요 사유와 미납 인원을 돌려줍니다.",

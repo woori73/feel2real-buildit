@@ -46,13 +46,12 @@ public class CodiDemoTuition {
     var fixtures = payments.findByBusiness_BusinessIdInAndTargetMonthAndMemo(
         ids, YearMonth.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE).toString(), "CODI_DEMO_ONLY");
     if (fixtures.size() != 1) throw missing();
-    var fixture = payments.findLockedByPaymentId(fixtures.getFirst().getPaymentId()).orElseThrow(CodiDemoTuition::missing);
+    var fixture = fixtures.getFirst();
     if (!ids.contains(fixture.getBusiness().getBusinessId()) || !STUDENT.equals(fixture.getStudent().getName())
         || !"CODI_DEMO_ONLY".equals(fixture.getMemo()) || fixture.getBalance() != AMOUNT
         || fixture.getBilledAmount() != AMOUNT) throw missing();
     var now = LocalDateTime.now();
-    var created = service.create(new TuitionBillLinkService.CreateRequest(fixture.getPaymentId(),
-        "시험 전용", "000000", "시연 학원", 1), now);
+    var created = service.create(new TuitionBillLinkService.CreateRequest(fixture.getPaymentId(), 1), now);
     var link = links.findById(created.linkId()).orElseThrow();
     link.keepForSharing(cipher.encrypt(created.token(), "demo/" + academy, created.linkId()), now.plusHours(24));
     return created.linkId();
@@ -63,7 +62,7 @@ public class CodiDemoTuition {
     long academy = access.requireAcademy(owner);
     if (!available(academy) || !fakeCheckout()) throw missing();
     var now = LocalDateTime.now();
-    var link = links.findById(id).filter(l -> l.isOpen(now) && l.getShareTokenEnc() != null
+    var link = links.findById(id).filter(l -> l.isOpen(now) && service.matchesRegisteredAccount(l, now) && l.getShareTokenEnc() != null
         && l.getShareUntil() != null && now.isBefore(l.getShareUntil())
         && "CODI_DEMO_ONLY".equals(l.getPayment().getMemo())
         && academies.existsByAcademy_AcademyIdAndBusiness_BusinessId(academy, l.getPayment().getBusiness().getBusinessId()))

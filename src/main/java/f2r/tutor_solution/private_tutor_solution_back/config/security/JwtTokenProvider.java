@@ -10,6 +10,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * JWT 발급/검증 컴포넌트. HS256 단일 access token만 다룬다 (refresh token 미사용).
@@ -70,6 +71,7 @@ public class JwtTokenProvider {
     if (credentialStamp != null) builder.claim(CLAIM_CREDENTIAL_STAMP, credentialStamp);
     if (passwordChangeRequired) builder.claim(CLAIM_PASSWORD_CHANGE_REQUIRED, true);
     return builder
+        .id(UUID.randomUUID().toString())
         .subject(String.valueOf(userId))
         .claim(CLAIM_LOGIN_ID, loginId)
         .claim(CLAIM_ROLE, role)

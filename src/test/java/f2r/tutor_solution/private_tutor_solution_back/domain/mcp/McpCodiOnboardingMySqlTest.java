@@ -164,6 +164,10 @@ class McpCodiOnboardingMySqlTest {
     long other = billingStudent(business, "가명 나무", 9000L, "ENROLLED");
     String month = "2026-12";
     var req = billRequest(business, month).put("studentId", selected).put("billedAmount", 1000);
+    var definition = gateway.tools(actor).stream().filter(tool -> "f2r_tuition_bill_month".equals(tool.get("name")))
+        .findFirst().orElseThrow();
+    var properties = JSON.valueToTree(definition).path("inputSchema").path("properties").propertyNames();
+    assertThat(properties).contains("studentId", "billedAmount").doesNotContain("bankName", "bankAccountNo", "bankAccountHolder");
     var needsSetup = call(actor, "f2r_tuition_bill_month", req);
     assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
     assertThat(needsSetup.has("jobId")).isFalse();
@@ -186,6 +190,8 @@ class McpCodiOnboardingMySqlTest {
         Long.class, business, selected, month)).isEqualTo(1000L);
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
         Long.class, business, other, month)).isZero();
+    assertThat(jdbc.queryForObject("SELECT bank_account_no FROM easy_tuition_bill_links WHERE business_id=? AND student_id=?",
+        String.class, business, selected)).isEqualTo("000-000-0000");
     var page = sendPage(owner, draft.path("jobId").asText())
         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
     @SuppressWarnings("unchecked")
@@ -363,11 +369,9 @@ class McpCodiOnboardingMySqlTest {
         .put("month", month);
   }
 
-  private ObjectNode withBank(ObjectNode request) {
-    return request
-        .put("bankName", "테스트은행")
-        .put("bankAccountNo", "123-45678")
-        .put("bankAccountHolder", "수납계좌");
+  private void registerTestAccount(long business) {
+    jdbc.update("UPDATE easy_businesses SET billing_bank_name=?, billing_account_no=?, billing_account_holder=? WHERE business_id=?",
+        "테스트은행", "0".repeat(6) + "5678", "수납계좌", business);
   }
 
   @Test
@@ -404,7 +408,8 @@ class McpCodiOnboardingMySqlTest {
     var incomplete = call(actor, "f2r_tuition_bill_month", req);
     assertThat(incomplete.path("needsBankAccount").asBoolean()).isTrue();
     assertThat(incomplete.has("jobId")).isFalse();
-    var draft = call(actor, "f2r_tuition_bill_month", withBank(req));
+    registerTestAccount(bid);
+    var draft = call(actor, "f2r_tuition_bill_month", req);
     assertThat(draft.at("/summary/counts/newBills").asInt()).as(draft.toString()).isOne();
     assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(30000);
     assertThat(draft.at("/summary/counts/existing").asInt()).isOne();
@@ -511,7 +516,8 @@ class McpCodiOnboardingMySqlTest {
     long bid = business(owner);
     billingStudent(bid, "검증첫째", 100L, "ENROLLED");
     billingStudent(bid, "검증둘째", 200L, "ENROLLED");
-    var draft = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, "2026-12")));
+    registerTestAccount(bid);
+    var draft = call(actor, "f2r_tuition_bill_month", billRequest(bid, "2026-12"));
     org.mockito.Mockito.doCallRealMethod()
         .doThrow(new IllegalStateException("암호화 실패 검증"))
         .when(shareCipher)
@@ -543,7 +549,8 @@ class McpCodiOnboardingMySqlTest {
     for (int i = 1; i <= 3; i++) billingStudent(bid, "수납학생" + i, (long) i * 100, "ENROLLED");
     var today = java.time.LocalDate.now();
     String month = java.time.YearMonth.from(today).toString();
-    var bill = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, month)));
+    registerTestAccount(bid);
+    var bill = call(actor, "f2r_tuition_bill_month", billRequest(bid, month));
     assertThat(call(actor, "f2r_confirm", approval(bill)).path("status").asText())
         .isEqualTo("completed");
     var req =

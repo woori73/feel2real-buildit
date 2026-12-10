@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex,nofollow"><title>첫 세팅 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css">
   <script defer src="/vendor/read-excel-file-5.8.8/read-excel-file.min.js"></script>
-  <script defer src="/js/codi_setup.js"></script>
+  <script defer src="/js/codi_setup.js?v=billing-account-2"></script>
 </head>
 <body>
 <header><strong>F2R 코디</strong><button id="later" type="button">나중에</button></header>
@@ -14,10 +14,25 @@
   <section id="step1">
     <p class="kicker">첫 세팅 · 1 / 3</p><h1>학원 정보</h1>
     <form id="profile"><fieldset><label>학원 이름<input name="name" required maxlength="100" autocomplete="organization"></label></fieldset>
-      <fieldset id="billing-account"><legend>수납 계좌 <small>선택</small></legend><p>학부모 청구서에 표시할 계좌입니다. 첫 청구 전에 입력해 주세요.</p>
-        <label>은행<input name="bank" maxlength="40"></label><label>계좌번호<input name="number" maxlength="40" inputmode="numeric"></label>
-        <label>예금주<input name="holder" maxlength="40"></label>
-      </fieldset><button class="primary">저장하고 다음</button>
+      <button class="primary">저장하고 다음</button>
+    </form>
+    <form id="billing-account">
+      <fieldset><legend>수납 계좌</legend>
+        <p id="activeBillingAccount"></p>
+        <p id="pendingBillingAccount" hidden></p>
+        <button type="button" id="cancelBillingAccount" hidden>변경 요청 취소</button>
+        <p>본인 확인 뒤 변경 요청을 코디에 표시하고, 이메일이 있으면 메일로도 알립니다. 새 계좌는 24시간 뒤 적용됩니다.</p>
+        <p id="billingAccountNotice" role="status" hidden></p>
+        <div id="naverBillingReauth" hidden>
+          <a id="naverBillingLogin" href="/oauth2/authorization/naver?billingAccountReauth=true">네이버로 다시 로그인</a>
+          <p id="billingReauthStatus" role="status"></p>
+        </div>
+        <label>은행<input name="bank" required maxlength="40"></label>
+        <label>새 계좌번호<input name="number" type="password" required maxlength="40" inputmode="numeric" autocomplete="off"></label>
+        <label>예금주<input name="holder" required maxlength="40"></label>
+        <label id="billingPassword" hidden>현재 비밀번호<input name="password" type="password" disabled autocomplete="current-password"></label>
+        <button id="requestBillingAccount" disabled>수납 계좌 변경 요청</button>
+      </fieldset>
     </form>
   </section>
   <section id="step2" hidden>
