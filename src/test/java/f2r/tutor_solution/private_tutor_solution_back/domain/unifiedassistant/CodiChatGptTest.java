@@ -73,7 +73,8 @@ class CodiChatGptTest {
         deltas.add(text);
         firstDelta.countDown();
       }, ignored -> {});
-      var result = provider.answer(List.of(), "장부와 범위를 확인해 줘", null, turn, activity, true);
+      var result = provider.answer(List.of(), "장부와 범위를 확인해 줘", null, turn, activity,
+          CodiBrain.Tier.WORK);
       assertThat(streamObserved.get()).isTrue();
       assertThat(deltas).containsExactly("자료를", " 확인했습니다.");
       assertThat(result.text()).isEqualTo("자료를 확인했습니다.");
@@ -96,7 +97,7 @@ class CodiChatGptTest {
   void givenMissingChatGptConfiguration_whenChosen_thenReportMissingConnectionWithoutSwitchingModels() {
     var provider = new CodiChatGpt("", "", clock, json);
     assertThatThrownBy(() -> provider.answer(List.of(), "안녕", null, null,
-        new CodiToolActivity(ignored -> {}, ignored -> {}), false))
+        new CodiToolActivity(ignored -> {}, ignored -> {}), CodiBrain.Tier.LIGHT))
         .isInstanceOfSatisfying(ResponseStatusException.class, e ->
             assertThat(e.getStatusCode().value()).isEqualTo(503));
     assertThat(new CodiWorkAgent.Request(UUID.randomUUID(), null, "안녕", null).brain()).isEqualTo("auto");

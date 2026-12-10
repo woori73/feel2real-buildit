@@ -74,13 +74,30 @@ final class StudentCodiPrompt {
     return sb.toString();
   }
 
+  /** OpenAI용 지시문: 같은 페르소나(학생 보호 규칙 포함) + 학생 맥락. */
+  static String instructions(Context c) {
+    return PERSONA + "\n" + context(c);
+  }
+
+  /** 모델에 보내는 최근 대화(최대 MAX_HISTORY). */
+  static List<Turn> recent(List<Turn> history) {
+    return history == null ? List.of() : history.subList(Math.max(0, history.size() - MAX_HISTORY), history.size());
+  }
+
   static MessageCreateParams params(String model, Context c, List<Turn> history, String question, Photo photo) {
+    return params(model, c, history, question, photo, null);
+  }
+
+  /** rule != null: 자유대화 자리의 넘기기 약속을 캐시 블록 뒤 별도 블록으로 붙인다(페르소나·맥락 캐시는 그대로). */
+  static MessageCreateParams params(String model, Context c, List<Turn> history, String question, Photo photo,
+      String rule) {
     var cache = CacheControlEphemeral.builder().build();
-    var builder = MessageCreateParams.builder().model(model).maxTokens(MAX_TOKENS)
-        .systemOfTextBlockParams(List.of(
-            TextBlockParam.builder().text(PERSONA).cacheControl(cache).build(),
-            TextBlockParam.builder().text(context(c)).cacheControl(cache).build()));
-    List<Turn> turns = history == null ? List.of() : history.subList(Math.max(0, history.size() - MAX_HISTORY), history.size());
+    var system = new ArrayList<TextBlockParam>(List.of(
+        TextBlockParam.builder().text(PERSONA).cacheControl(cache).build(),
+        TextBlockParam.builder().text(context(c)).cacheControl(cache).build()));
+    if (rule != null) system.add(TextBlockParam.builder().text(rule).build());
+    var builder = MessageCreateParams.builder().model(model).maxTokens(MAX_TOKENS).systemOfTextBlockParams(system);
+    List<Turn> turns = recent(history);
     for (int i = 0; i < turns.size(); i++) {
       builder.addUserMessage(clip(turns.get(i).question()));
       var answer = TextBlockParam.builder().text(clip(turns.get(i).answer()));

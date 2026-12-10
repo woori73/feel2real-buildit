@@ -51,7 +51,7 @@ final class CodiChiefCompare {
     this(engine, null, null);
   }
 
-  /** 비서 위임 결과 비교는 업무 동작이다. 기본이 ChatGPT면 작업 모델로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
+  /** 비서 위임 결과 비교는 업무 동작이다. 학원 핵심 업무(WORK) 자리 공급자가 OpenAI면 sol로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
   @org.springframework.beans.factory.annotation.Autowired
   CodiChiefCompare(ClaudeCodiChatEngine engine, CodiChatGpt chatGpt, CodiBrain brain) {
     this.engine = engine;
@@ -115,12 +115,12 @@ final class CodiChiefCompare {
   }
 
   Report compare(List<Answer> answers) {
-    if (brain != null && brain.chatGptByDefault()) return chatGptReport(null, answers);
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) return chatGptReport(null, answers);
     return report(engine.chiefCompare(answers));
   }
 
   Report review(String plan, List<Answer> answers) {
-    if (brain != null && brain.chatGptByDefault()) return chatGptReport(plan, answers);
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) return chatGptReport(plan, answers);
     return report(engine.chiefReview(plan, answers));
   }
 

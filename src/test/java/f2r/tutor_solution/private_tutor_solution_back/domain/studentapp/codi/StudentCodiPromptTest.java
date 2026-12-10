@@ -52,4 +52,20 @@ class StudentCodiPromptTest {
     // given / when / then
     assertThat(StudentCodiPrompt.PERSONA).contains("수행평가", "시험 중", "다른 학생");
   }
+
+  @Test
+  @DisplayName("given 자유대화 자리 when 요청을 만들면 then 캐시된 페르소나·맥락 뒤에 넘기기 약속만 캐시 없이 붙고 OpenAI 지시문에도 같은 규칙이 들어간다")
+  void chatRuleKeepsCacheAndGuards() {
+    // given / when
+    var params = StudentCodiPrompt.params("m", CTX, List.of(), "모의고사 언제야?", null, "RULE");
+    String instructions = StudentCodiPrompt.instructions(CTX);
+    // then
+    var system = params.system().orElseThrow().asTextBlockParams();
+    assertThat(system).hasSize(3);
+    assertThat(system.get(0).cacheControl()).isPresent();
+    assertThat(system.get(1).cacheControl()).isPresent();
+    assertThat(system.get(2).text()).isEqualTo("RULE");
+    assertThat(system.get(2).cacheControl()).isEmpty();
+    assertThat(instructions).startsWith(StudentCodiPrompt.PERSONA).contains("디지털 내신문제", "시험 중");
+  }
 }

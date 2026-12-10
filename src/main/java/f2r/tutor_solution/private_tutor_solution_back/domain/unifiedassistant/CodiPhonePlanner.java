@@ -72,7 +72,7 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
     this(engine, null, null);
   }
 
-  /** 화면 조작은 업무 동작이다. 기본이 ChatGPT면 작업 모델로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
+  /** 화면 조작은 업무 동작이다. 학원 핵심 업무(WORK) 자리 공급자가 OpenAI면 sol로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
   @org.springframework.beans.factory.annotation.Autowired
   CodiPhonePlanner(ClaudeCodiChatEngine engine, CodiChatGpt chatGpt, CodiBrain brain) {
     this.engine = engine;
@@ -133,7 +133,7 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
   }
 
   Move next(String goal, String observation, String jpeg) {
-    if (brain != null && brain.chatGptByDefault()) {
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) {
       var call = chatGpt.call(true, SYSTEM, evidence(goal, observation, jpeg), functions());
       if (!SCHEMAS.containsKey(call.name())) throw new IllegalStateException("동작을 확인할 수 없습니다.");
       return new Move(call.name(), call.arguments(),

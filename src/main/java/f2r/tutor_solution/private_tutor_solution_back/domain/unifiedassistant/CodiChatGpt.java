@@ -12,12 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,9 +31,16 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 final class CodiChatGpt {
-  /** 작업 모델(학원 업무)과 가벼운 모델(그 밖·자동 호출). 모델 이름은 환경변수로만 바꾼다(코드 허용 목록 없음). */
-  private final String workModel;
+  /** 자유대화 모델을 쓸 수 없다는 4xx를 받으면 이 시간 동안 바로 다음 자리로 보낸다(프로젝트에서 허용하면 재시작 없이 돌아온다). */
+  static final Duration CHAT_RETRY = Duration.ofHours(1);
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiChatGpt.class);
+
+  /** 자유대화(luna)·일반 업무(terra)·학원 핵심 업무(sol). 모델 이름은 환경변수로만 바꾼다(코드 허용 목록 없음). */
+  private final String chatModel;
   private final String lightModel;
+  private final String workModel;
+  private final AtomicBoolean chatUnavailableLogged = new AtomicBoolean();
+  private volatile Instant chatBlockedUntil = Instant.MIN;
   private final String keyFile;
   private final InstantSource clock;
   private final ObjectMapper json;
@@ -44,28 +53,31 @@ final class CodiChatGpt {
 
   @Autowired
   CodiChatGpt(@Value("${codi.openai.model:}") String legacyModel,
-      @Value("${codi.openai.work-model:}") String workModel,
+      @Value("${codi.openai.chat-model:}") String chatModel,
       @Value("${codi.openai.light-model:}") String lightModel,
+      @Value("${codi.openai.work-model:}") String workModel,
       @Value("${codi.openai.key-file:}") String keyFile, InstantSource clock, ObjectMapper json) {
-    this(model(legacyModel, workModel), model(legacyModel, lightModel), keyFile, clock, json,
+    this(model(legacyModel, chatModel), model(legacyModel, lightModel), model(legacyModel, workModel), keyFile,
+        clock, json,
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
         URI.create("https://api.openai.com/v1/responses"));
   }
 
-  /** 한 모델로 작업·가벼운 호출을 모두 처리한다(시험·이전 설정용). */
+  /** 한 모델로 세 자리를 모두 처리한다(시험·이전 설정용). 자유대화 시도·넘기기는 일어나지 않는다. */
   CodiChatGpt(String model, String keyFile, InstantSource clock, ObjectMapper json) {
-    this(model, model, keyFile, clock, json, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+    this(model, model, model, keyFile, clock, json, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
         URI.create("https://api.openai.com/v1/responses"));
   }
 
   CodiChatGpt(String model, String keyFile, InstantSource clock, ObjectMapper json, HttpClient http, URI endpoint) {
-    this(model, model, keyFile, clock, json, http, endpoint);
+    this(model, model, model, keyFile, clock, json, http, endpoint);
   }
 
-  CodiChatGpt(String workModel, String lightModel, String keyFile, InstantSource clock, ObjectMapper json,
-      HttpClient http, URI endpoint) {
-    this.workModel = workModel == null ? "" : workModel.strip();
+  CodiChatGpt(String chatModel, String lightModel, String workModel, String keyFile, InstantSource clock,
+      ObjectMapper json, HttpClient http, URI endpoint) {
+    this.chatModel = chatModel == null ? "" : chatModel.strip();
     this.lightModel = lightModel == null ? "" : lightModel.strip();
+    this.workModel = workModel == null ? "" : workModel.strip();
     this.keyFile = keyFile;
     this.clock = clock;
     this.json = json;
@@ -73,20 +85,116 @@ final class CodiChatGpt {
     this.endpoint = endpoint;
   }
 
-  /** 예전 단일 설정(CODI_OPENAI_MODEL)이 있으면 두 자리 모두 그 값을 쓴다. 없으면 자리별 설정. */
+  /** 예전 단일 설정(CODI_OPENAI_MODEL)이 있으면 세 자리 모두 그 값을 쓴다. 없으면 자리별 설정. */
   static String model(String legacy, String configured) {
     return legacy != null && !legacy.isBlank() ? legacy.strip() : configured == null ? "" : configured.strip();
   }
 
-  String model(boolean work) {
-    return work ? workModel : lightModel;
+  String model(CodiBrain.Tier tier) {
+    return switch (tier) {
+      case CHAT -> chatModel;
+      case LIGHT -> lightModel;
+      case WORK -> workModel;
+    };
   }
 
-  /** work=true: 학원 업무 턴(작업 모델), false: 그 밖(가벼운 모델). */
+  /** work=true: 학원 핵심 업무(sol), false: 일반 업무·백그라운드(terra). */
+  String model(boolean work) {
+    return model(work ? CodiBrain.Tier.WORK : CodiBrain.Tier.LIGHT);
+  }
+
+  private record Attempt(String text, boolean refused, String model, long input, long output, long cached) {
+    CodiMessages.Reply reply() {
+      return new CodiMessages.Reply(refused ? "" : text, model, new CodiMessages.Usage(input - cached, output, cached, 0));
+    }
+  }
+
+  /** 자유대화 모델을 지금 시도할 수 있는가(설정 있음·4xx 뒤 대기 중 아님). */
+  boolean chatReady() {
+    return !chatModel.isBlank() && !clock.instant().isBefore(chatBlockedUntil);
+  }
+
+  /**
+   * 자유대화(CHAT) 한 번: 도구는 웹 검색만, 지시문 끝에 넘기기 약속. 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않는다.
+   * 거절이면 빈 글(=넘김). 모델을 쓸 수 없으면(설정 없음·4xx) null — 호출한 쪽이 다음 자리로 보낸다. 한도 소진은 그대로 던진다.
+   */
+  CodiMessages.Reply chat(List<CodiMessages.Exchange> history, String prompt, CodiToolActivity activity) {
+    if (!chatReady()) return null;
+    try {
+      long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.RULE).reply();
+    } catch (CodiMessages.ModelFailure failure) {
+      if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
+      unavailable(failure.code);
+      return null;
+    }
+  }
+
+  private void unavailable(String code) {
+    chatBlockedUntil = clock.instant().plus(CHAT_RETRY);
+    if (chatUnavailableLogged.compareAndSet(false, true))
+      LOG.warn("Codi chat model {} is not available to this OpenAI project ({}); using the next tier", chatModel, code);
+  }
+
+  /** LIGHT·WORK 자리의 전체 답(WORK·학원 원장이면 F2R·Wiki 도구, 사진). */
   CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
-      CodiAgentMcp.Turn turn, CodiToolActivity activity, boolean work) {
-    String model = model(work);
-    String key = key(model);
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier) {
+    long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
+    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null);
+    if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
+      throw failure("empty_response", turn);
+    return new CodiMessages.Reply(done.text(), done.model(),
+        new CodiMessages.Usage(done.input() - done.cached(), done.output(), done.cached(), 0));
+  }
+
+  /**
+   * 학생 코디 한 번(저장 안 함, 도구는 웹 검색만 — 학생 맥락은 instructions에 들어 있다). CHAT 자리면 extraRule을 끝에 붙이고,
+   * 쓸 수 없으면(4xx) null. 거절이면 빈 글.
+   */
+  Completion student(CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history, String question,
+      byte[] photo, String mime) {
+    boolean chat = tier == CodiBrain.Tier.CHAT;
+    if (chat && !chatReady()) return null;
+    String model = model(tier);
+    var input = input(history, question, null);
+    if (photo != null) {
+      @SuppressWarnings("unchecked")
+      var last = (Map<String, Object>) input.getLast();
+      var content = new ArrayList<Map<String, Object>>();
+      content.add(image(photo, mime));
+      @SuppressWarnings("unchecked")
+      var text = (List<Map<String, Object>>) last.get("content");
+      content.addAll(text);
+      input.set(input.size() - 1, Map.of("role", "user", "content", content));
+    }
+    Map<String, Object> body = Map.of("model", model, "store", false,
+        "instructions", chat ? instructions + "\n" + CodiEscalation.STUDENT_RULE : instructions,
+        "input", input, "tools", List.of(Map.of("type", "web_search")),
+        "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+    JsonNode response;
+    try {
+      response = post(body, key(model));
+    } catch (CodiMessages.ModelFailure failure) {
+      if (!chat || !CodiQuota.modelUnavailable(failure.code)) throw failure;
+      unavailable(failure.code);
+      return null;
+    }
+    var text = new StringBuilder();
+    boolean refused = false;
+    for (var item : response.path("output")) {
+      if (!"message".equals(item.path("type").asText())) continue;
+      for (var part : item.path("content")) {
+        if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+        if ("refusal".equals(part.path("type").asText())) refused = true;
+      }
+    }
+    var usage = response.path("usage");
+    return new Completion(refused ? "" : text.toString(), response.path("model").asText(model),
+        usage.path("input_tokens").asLong(), usage.path("output_tokens").asLong(),
+        usage.path("input_tokens_details").path("cached_tokens").asLong());
+  }
+
+  private static List<Object> input(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos) {
     var input = new ArrayList<Object>();
     for (var exchange : history) {
       if (!exchange.question().isBlank()) input.add(Map.of("role", "user", "content", exchange.question()));
@@ -97,28 +205,36 @@ final class CodiChatGpt {
     if (photos != null)
       for (var photo : photos.items()) content.add(image(photo.bytes(), photo.mediaType().asString()));
     input.add(Map.of("role", "user", "content", content));
+    return input;
+  }
 
+  /** rule != null: 자유대화(도구는 웹 검색만, 지시문 끝에 rule, 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않음). */
+  private Attempt attempt(String model, List<Object> input, CodiAgentMcp.Turn turn, CodiToolActivity activity,
+      long deadline, String rule) {
+    boolean chat = rule != null;
+    String key = key(model);
     var tools = new ArrayList<Map<String, Object>>();
-    if (turn != null) {
+    if (turn != null && !chat) {
       tools.add(server("f2r", turn.url(), turn.bearer()));
       tools.add(server("wiki", turn.url() + "/wiki", turn.bearer()));
     }
     tools.add(Map.of("type", "web_search"));
+    String instructions = CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock) + (chat ? "\n" + rule : "");
+    var live = chat ? new CodiToolActivity(new CodiEscalation.Guard(activity), ignored -> {}) : activity;
 
-    long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
     while (System.nanoTime() < deadline) {
       var request = Map.of("model", model, "store", false, "stream", true,
-          "instructions", CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock),
+          "instructions", instructions,
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-      var response = stream(request, key, deadline, turn, activity);
+      var response = stream(request, key, deadline, turn, live, chat);
       var usage = response.path("usage");
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
       cachedTokens += usage.path("input_tokens_details").path("cached_tokens").asLong();
 
-      var groups = turn == null ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
+      var groups = turn == null || chat ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
       if (!groups.isEmpty()) {
         response.path("output").forEach(input::add);
         for (var group : groups) {
@@ -131,18 +247,20 @@ final class CodiChatGpt {
       }
 
       var answer = new StringBuilder();
+      boolean refused = false;
       for (var item : response.path("output")) {
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
           String type = part.path("type").asText();
           if ("output_text".equals(type)) answer.append(part.path("text").asText());
-          if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
+          if ("refusal".equals(type)) {
+            refused = true;
+            answer.append(part.path("refusal").asText());
+          }
         }
       }
-      if (answer.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
-        throw failure("empty_response", turn);
-      return new CodiMessages.Reply(answer.toString(), response.path("model").asText(model),
-          new CodiMessages.Usage(inputTokens - cachedTokens, outputTokens, cachedTokens, 0));
+      return new Attempt(answer.toString(), refused && chat, response.path("model").asText(model),
+          inputTokens, outputTokens, cachedTokens);
     }
     throw failure("provider_timeout", turn);
   }
@@ -206,8 +324,7 @@ final class CodiChatGpt {
           .header("Authorization", "Bearer " + key)
           .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
       var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() != 200)
-        throw failure(CodiMessages.providerErrorCode(response.statusCode(), ""), null);
+      if (response.statusCode() != 200) throw httpFailure(response.statusCode(), response.body(), null);
       return json.readTree(response.body());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -218,7 +335,7 @@ final class CodiChatGpt {
   }
 
   private JsonNode stream(Map<String, Object> body, String key, long deadline,
-      CodiAgentMcp.Turn turn, CodiToolActivity activity) {
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, boolean quietRefusal) {
     try {
       long timeout = Math.max(1, deadline - System.nanoTime());
       var request = HttpRequest.newBuilder(endpoint)
@@ -230,7 +347,7 @@ final class CodiChatGpt {
       var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
       try (var input = response.body()) {
         if (response.statusCode() != 200)
-          throw failure(CodiMessages.providerErrorCode(response.statusCode(), ""), turn);
+          throw httpFailure(response.statusCode(), new String(input.readNBytes(4096), StandardCharsets.UTF_8), turn);
         java.util.concurrent.CompletableFuture.delayedExecutor(Math.max(1, deadline - System.nanoTime()),
             TimeUnit.NANOSECONDS).execute(() -> {
               try { input.close(); } catch (IOException ignored) { }
@@ -246,8 +363,11 @@ final class CodiChatGpt {
             var event = json.readTree(data.toString());
             data.setLength(0);
             switch (event.path("type").asText()) {
-              case "response.output_text.delta", "response.refusal.delta" -> {
+              case "response.output_text.delta" -> {
                 if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
+              }
+              case "response.refusal.delta" -> {
+                if (!quietRefusal && (turn == null || !turn.hasPendingPhotos())) activity.accept(event.path("delta").asText());
               }
               case "response.output_item.added" -> {
                 var item = event.path("item");
@@ -293,6 +413,16 @@ final class CodiChatGpt {
       }
     } catch (IOException ignored) { }
     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ChatGPT 연결 설정을 확인해 주세요.");
+  }
+
+  /**
+   * 키의 사용 한도를 다 썼다(insufficient_quota·billing_hard_limit_reached): 다시 시도하거나 다른 모델로 넘기지 않고
+   * 짧은 안내만 낸다(CodiQuota). 그 밖의 오류(일반 429 rate_limit_exceeded 포함)는 지금까지와 같다.
+   */
+  private RuntimeException httpFailure(int status, String detail, CodiAgentMcp.Turn turn) {
+    String code = CodiQuota.openAiCode(status, detail);
+    if (code != null) return CodiQuota.exhausted("OpenAI", code);
+    return failure(CodiMessages.providerErrorCode(status, detail), turn);
   }
 
   private static CodiMessages.ModelFailure failure(String code, CodiAgentMcp.Turn turn) {

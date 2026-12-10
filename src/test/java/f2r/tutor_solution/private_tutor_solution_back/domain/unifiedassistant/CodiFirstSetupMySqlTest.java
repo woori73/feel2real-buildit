@@ -110,9 +110,7 @@ class CodiFirstSetupMySqlTest {
           .put("occurredAt", LocalDate.now(KstTime.ZONE) + "T16:00:00"));
       return new CodiMessages.Reply("출석 기록을 준비했습니다.", "fixture-model");
     };
-    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any()))
-        .thenAnswer(attendanceDraft);
-    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any(), any()))
+    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenAnswer(attendanceDraft);
 
     // when: the browser drives the production page, API and MySQL. Tokens stay in the child process environment.

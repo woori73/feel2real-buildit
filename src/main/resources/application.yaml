@@ -109,14 +109,30 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
-  # 「자동」·값 없음과 자동·백그라운드 호출의 공급자(chatgpt|claude). 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
-  # Claude로 되돌리기: CODI_DEFAULT_BRAIN=claude 한 줄. 화면에서 Claude/ChatGPT를 직접 고르면 그 선택을 따른다.
+  # 세 자리(chat=자유대화, light=일반 업무·백그라운드·학생 공부, work=학원 핵심 업무)의 공급자. 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
+  # default-brain(chatgpt|claude)은 세 자리를 한 번에 정하는 지름길. 자리별 provider(openai|claude)를 적으면 그 값이 이긴다(빈 값 = 지름길을 따름).
+  # 화면에서 Claude/ChatGPT를 직접 고르면 그 턴은 모든 자리가 그 공급자다. 학생 코디는 chat·light만 쓴다.
   default-brain: ${CODI_DEFAULT_BRAIN:chatgpt}
+  tier:
+    chat:
+      provider: ${CODI_CHAT_PROVIDER:}
+    light:
+      provider: ${CODI_LIGHT_PROVIDER:}
+    work:
+      provider: ${CODI_WORK_PROVIDER:}
+  # Claude 쪽 자리별 모델. 기본값은 지금 쓰는 모델(짧은 대화 = buildit.codi-chat.model, 깊은 답 = grading-model) 그대로다.
+  claude:
+    chat-model: ${CODI_CLAUDE_CHAT_MODEL:${buildit.codi-chat.model}}
+    light-model: ${CODI_CLAUDE_LIGHT_MODEL:${buildit.codi-chat.grading-model}}
+    work-model: ${CODI_CLAUDE_WORK_MODEL:${buildit.codi-chat.grading-model}}
   openai:
-    # 학원 업무(작업) 모델과 그 밖·자동 호출(가벼운) 모델. 이름은 환경변수로만 바꾼다(예: 가벼운 자리에 gpt-6-luna).
-    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-sol}
+    # 세 자리. 이름은 환경변수로만 바꾼다.
+    # chat = 자유대화(웹 검색만, 필요하면 <<ESCALATE>>로 terra/sol에 넘김). OpenAI 프로젝트가 허용하지 않으면(4xx) 자동으로 다음 자리.
+    # light = 일반 업무·백그라운드(압축 요약·기억 후보·회의 정리), work = 학원 핵심 업무(학원 도구·사진·첨부·승인 카드·비서 비교·화면 조작).
+    chat-model: ${CODI_OPENAI_CHAT_MODEL:gpt-6-luna}
     light-model: ${CODI_OPENAI_LIGHT_MODEL:gpt-6.1-terra}
-    # 예전 단일 설정. 값이 있으면 위 두 자리를 모두 덮어쓴다(하위 호환).
+    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-sol}
+    # 예전 단일 설정. 값이 있으면 위 세 자리를 모두 덮어쓴다(하위 호환).
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
   # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고

@@ -88,7 +88,7 @@ class CodiDefaultBrainRoutingTest {
     var notes = new MeetingNotes(JsonMapper.builder().build(), engine, gpt, back);
     // when
     String auto = back.provider("auto");
-    String missing = back.provider(null);
+    String missing = back.provider((String) null);
     var node = org.springframework.test.util.ReflectionTestUtils.<tools.jackson.databind.JsonNode>invokeMethod(
         notes, "ask", "규칙", Map.of("lines", List.of("발화")));
     // then
@@ -146,7 +146,7 @@ class CodiDefaultBrainRoutingTest {
   }
 
   @Test
-  void givenTurns_whenDecidingAcademyWork_thenToolsPhotosAttachmentsAndCardRepliesUseWorkModel() {
+  void givenTurns_whenRouting_thenFreeChatStartsOnChatAndAttachmentsOrCardRepliesUseWorkModel() {
     // given
     var tools = mock(CodiAgentMcp.Turn.class);
     when(tools.hasCoordinatorAccess()).thenReturn(true);
@@ -154,14 +154,40 @@ class CodiDefaultBrainRoutingTest {
     var cardReply = new CodiWorkAgent.Request(UUID.randomUUID(), null, "네", null, "card-1");
     var attached = new CodiWorkAgent.Request(UUID.randomUUID(), null, "", null, null, false, List.of(UUID.randomUUID()));
     long academy = 12L;
+    var chatThenWork = new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.WORK);
+    var chatThenLight = new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT);
+    var work = new CodiBrain.Route(CodiBrain.Tier.WORK, CodiBrain.Tier.WORK);
     // when / then
-    assertThat(CodiAgentConversation.academyWork(academy, tools, null, plain)).isTrue();
-    assertThat(CodiAgentConversation.academyWork(CodiAppAccess.PERSONAL, tools, null, plain)).isFalse();
-    assertThat(CodiAgentConversation.academyWork(academy, null, null, plain)).isFalse();
-    assertThat(CodiAgentConversation.academyWork(CodiAppAccess.PERSONAL, null, null, cardReply)).isTrue();
-    assertThat(CodiAgentConversation.academyWork(CodiAppAccess.PERSONAL, null, null, attached)).isTrue();
-    assertThat(CodiAgentConversation.academyWork(CodiAppAccess.PERSONAL, null, mock(CodiGradingPhotos.class), plain))
-        .isTrue();
+    assertThat(CodiAgentConversation.route(academy, tools, null, plain)).isEqualTo(chatThenWork);
+    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, tools, null, plain)).isEqualTo(chatThenLight);
+    assertThat(CodiAgentConversation.route(academy, null, null, plain)).isEqualTo(chatThenLight);
+    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, null, cardReply)).isEqualTo(work);
+    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, null, attached)).isEqualTo(work);
+    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, mock(CodiGradingPhotos.class), plain))
+        .isEqualTo(work);
+  }
+
+  @Test
+  void givenClaudeDefault_whenAutoTurnAndDelegateCompareAndPhoneStepRun_thenOpenAiIsNeverCalled() {
+    // given
+    var engine = mock(ClaudeCodiChatEngine.class);
+    var gpt = mock(CodiChatGpt.class);
+    var message = mock(com.anthropic.models.messages.Message.class);
+    when(message.content()).thenReturn(List.of(com.anthropic.models.messages.ContentBlock.ofText(
+        com.anthropic.models.messages.TextBlock.builder().text("보고").citations(List.of()).build())));
+    when(message.usage()).thenReturn(mock(com.anthropic.models.messages.Usage.class));
+    when(engine.chiefCompare(answers)).thenReturn(message);
+    when(engine.phoneStep(anyString(), anyString(), org.mockito.ArgumentMatchers.isNull())).thenThrow(new IllegalStateException("claude"));
+    // when
+    String provider = claude.provider("auto");
+    new CodiChiefCompare(engine, gpt, claude).compare(answers);
+    var planner = new CodiPhonePlanner(engine, gpt, claude);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> planner.next("지도", "{}", null))
+        .hasMessage("claude");
+    // then
+    assertThat(provider).isEqualTo("Claude");
+    assertThat(claude.openAi(CodiBrain.Tier.LIGHT)).isFalse();
+    verifyNoInteractions(gpt);
   }
 
   @Test

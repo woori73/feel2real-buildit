@@ -141,10 +141,20 @@ class CodiMessages implements AutoCloseable {
 
   MessageCreateParams request(List<Exchange> history,String question,CodiGradingPhotos photos,CodiAgentMcp.Turn turn,String userContent,
       boolean phoneReady) {
+    return request(history, question, photos, turn, userContent, deep, null);
+  }
+
+  /**
+   * rule != null: 자유대화(CHAT) 요청 — F2R·Wiki·휴대폰 도구 없이 웹 도구만, 매번 바뀌는 시스템 블록 끝에 넘기기 약속(캐시되는 SYSTEM은 그대로).
+   */
+  MessageCreateParams request(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
+      String userContent, String model, String rule) {
     var cache = BetaCacheControlEphemeral.builder().build();
-    var b = MessageCreateParams.builder().model(deep).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
-        .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(systemBlocks());
-    if (turn != null) {
+    var system = rule == null ? systemBlocks() : List.of(BetaTextBlockParam.builder().text(SYSTEM).cacheControl(cache).build(),
+        BetaTextBlockParam.builder().text(dynamicContext(clock) + "\n" + rule).build());
+    var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+        .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(system);
+    if (turn != null && rule == null) {
       b.addBeta("mcp-client-2025-11-20");
       // 캐시 지점은 요청당 4개까지다(시스템·도구·요약·최근 답). 도구 앞부분은 마지막 도구 묶음 한 곳에서 함께 캐시된다.
       addServer(b, null, "f2r", turn.url(), turn.bearer());
@@ -152,8 +162,8 @@ class CodiMessages implements AutoCloseable {
     }
     b.addTool(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
         .addTool(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
-            .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build())
-        .addTool(phoneTool());
+            .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build());
+    if (rule == null) b.addTool(phoneTool());
     // 자동 압축 요약은 맨 앞(시스템 바로 뒤)에 두고 캐시해, 요약이 바뀌기 전까지 앞부분이 그대로 재사용된다.
     boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
@@ -178,9 +188,14 @@ class CodiMessages implements AutoCloseable {
    * 비활성(키 없음)이면 503 — 호출한 쪽이 발췌 요약으로 대신한다.
    */
   String summarize(String instruction, String transcript) {
+    return summarize(instruction, transcript, deep);
+  }
+
+  /** 자동 압축 요약·기억 후보를 정한 모델(일반 업무 자리)로. */
+  String summarize(String instruction, String transcript, String model) {
     if (client == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
-    var params = MessageCreateParams.builder().model(deep).maxTokens(CodiCompaction.SUMMARY_TOKENS)
+    var params = MessageCreateParams.builder().model(model).maxTokens(CodiCompaction.SUMMARY_TOKENS)
         .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder().text(instruction)
             .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
         .addUserMessage(transcript)
@@ -207,7 +222,8 @@ class CodiMessages implements AutoCloseable {
     return BetaContentBlockParam.ofImage(image.build());
   }
 
-  private MessageCreateParams withGradingImages(MessageCreateParams original, List<CodiAgentMcp.GradingImages> groups) {
+  private MessageCreateParams withGradingImages(MessageCreateParams original, List<CodiAgentMcp.GradingImages> groups,
+      String model) {
     var blocks = new ArrayList<BetaContentBlockParam>();
     for (var group : groups) {
       blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(
@@ -217,7 +233,7 @@ class CodiMessages implements AutoCloseable {
         blocks.add(imageBlock(group.images().get(i), "image/jpeg",
             group == groups.getLast() && i + 1 == group.images().size()));
     }
-    return original.toBuilder().model(deep).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+    return original.toBuilder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
@@ -239,9 +255,33 @@ class CodiMessages implements AutoCloseable {
   /** phoneReady: 이 요청을 보낸 앱에서 휴대폰 직접 조작이 준비됐는가(기기가 요청마다 알린다). */
   Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       java.util.function.Consumer<String> preview, String userContent, boolean phoneReady) {
+    return answer(history, question, photos, turn, preview, userContent, phoneReady, deep);
+  }
+
+  /** LIGHT·WORK 자리의 전체 답(정한 모델). */
+  Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
+      java.util.function.Consumer<String> preview, String userContent, boolean phoneReady, String model) {
     if (client == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
-    return withinContext(history, question, photos, turn, preview, userContent, phoneReady);
+    return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model, null);
+  }
+
+  /**
+   * 자유대화(CHAT) 한 번: 웹 도구만, 넘기기 약속(CodiEscalation.RULE). 표시일 수 있는 앞부분은 화면에 흘리지 않고, 거절은 빈 글(=넘김).
+   * 이 모델을 쓸 수 없으면(4xx) null — 호출한 쪽이 다음 자리로 보낸다. 한도 소진은 그대로 던진다.
+   */
+  Reply chat(List<Exchange> history, String question, java.util.function.Consumer<String> preview, String userContent,
+      String model) {
+    if (client == null)
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
+    try {
+      return withinContext(history, question, null, null, new CodiEscalation.Guard(preview), userContent, false, model,
+          CodiEscalation.RULE);
+    } catch (ModelFailure failure) {
+      if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
+      LOG.warn("Codi Claude chat model unavailable ({}); using the next tier", failure.code);
+      return null;
+    }
   }
 
   static final class ContextFull extends ResponseStatusException {
@@ -254,11 +294,11 @@ class CodiMessages implements AutoCloseable {
 
   private Reply withinContext(List<Exchange> history, String question, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,String userContent,
-      boolean phoneReady) {
+      boolean phoneReady, String model, String rule) {
     while (true) {
-      var params = request(history, question, photos, turn,userContent, phoneReady);
+      var params = request(history, question, photos, turn, userContent, model, rule);
       try {
-        return receive(params, turn, preview, phoneReady);
+        return receive(params, turn, preview, phoneReady, model, rule != null);
       } catch (ContextFull overflow) {
         if (overflow.continued || history.isEmpty()) throw overflow;
         int cut = history.size() / 2 + 1;
@@ -277,7 +317,8 @@ class CodiMessages implements AutoCloseable {
     }
   }
 
-  private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview, boolean phoneReady) {
+  private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,
+      boolean phoneReady, String model, boolean chat) {
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
     var text = new StringBuilder();
@@ -313,13 +354,16 @@ class CodiMessages implements AutoCloseable {
         if (turn != null && !stop.equals(BetaStopReason.REFUSAL)) {
           var groups = turn.takeGradingPhotos();
           if (!groups.isEmpty()) {
-            params = withGradingImages(params.toBuilder().addMessage(response.toParam()).build(), groups);
+            params = withGradingImages(params.toBuilder().addMessage(response.toParam()).build(), groups, model);
             text.setLength(0);
             continued = true;
             continue;
           }
         }
         for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
+        // 자유대화의 거절은 빈 글로 돌려 다음 자리로 넘긴다.
+        if (chat && stop.equals(BetaStopReason.REFUSAL))
+          return new Reply("", response.model().asString(), new Usage(input, output, cacheRead, cacheWrite));
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
             throw new IllegalStateException();
@@ -366,6 +410,7 @@ class CodiMessages implements AutoCloseable {
           .path("error").path("message").asText("");
       String code = providerErrorCode(e.statusCode(), detail);
       if ("provider_context".equals(code)) throw new ContextFull(continued);
+      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code);
       throw new ModelFailure(code, turn != null);
     } catch (com.anthropic.errors.AnthropicIoException e) {
       throw new ModelFailure("provider_connection", turn != null);

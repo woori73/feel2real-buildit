@@ -102,18 +102,19 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   /**
-   * F2R 학원 전용 코디(학생용)도 같은 Claude 연결을 쓴다. deep=true(사진 풀이)는 깊은 모델과 생각하기,
-   * 그 밖에는 대화 모델. 지시문·맥락은 호출한 쪽(studentapp.codi)이 정한다.
+   * F2R 학원 전용 코디(학생용)도 같은 Claude 연결을 쓴다. 학생 코디 한 번(CodiStudentModels가 자리·모델을 정한다). 한도 소진은 짧은 안내(CodiQuota), 그 밖의 공급자 오류는 고정 코드의
+   * ModelFailure로만 알린다(원문에 학생 입력이 섞일 수 있음). 멈춤 이유 판단은 호출한 쪽이 한다.
    */
-  public Message studentReply(java.util.function.Function<String, MessageCreateParams> build, boolean deep) {
+  Message studentAttempt(MessageCreateParams params, boolean deep) {
     requireAvailable();
     try {
-      Message response = generate(build.apply(deep ? gradingModel : chatModel), deep);
-      if (response.stopReason().filter(StopReason.END_TURN::equals).isEmpty()) throw new IllegalStateException();
-      return response;
-    } catch (RuntimeException e) {
-      // 제공자 오류에는 학생 입력이 섞일 수 있어 그대로 돌려주거나 남기지 않는다.
-      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "코디 연결이 잠깐 끊겼어. 다시 눌러 줘.");
+      return generate(params, deep);
+    } catch (com.anthropic.errors.AnthropicServiceException e) {
+      String detail = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class)
+          .path("error").path("message").asText("");
+      String code = CodiMessages.providerErrorCode(e.statusCode(), detail);
+      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code);
+      throw new CodiMessages.ModelFailure(code, false);
     }
   }
 
