@@ -1,0 +1,196 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** OpenAI 경로의 휴대폰 카드(phone_action) — Claude 경로(CodiMessages.phoneTool·receive)와 같은 도구·같은 카드. */
+class CodiChatGptPhoneTest {
+  @TempDir Path directory;
+  final JsonMapper json = JsonMapper.builder().build();
+  final Clock clock = Clock.fixed(Instant.parse("2026-12-10T09:25:00Z"), ZoneOffset.UTC);
+  final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+  /** 차례대로 돌려줄 응답 output 배열(JSON). 비면 「네」 메시지. */
+  final ConcurrentLinkedQueue<String> outputs = new ConcurrentLinkedQueue<>();
+  HttpServer server;
+
+  static final CodiBrain.Route FREE_CHAT = CodiBrain.route(false, false, false);
+  static final CodiBrain.Route ACADEMY_CHAT = CodiBrain.route(true, false, false);
+
+  @BeforeEach
+  void start() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/v1/responses", exchange -> {
+      var body = json.readTree(exchange.getRequestBody());
+      requests.add(body);
+      String output = outputs.poll();
+      if (output == null) output = message("네");
+      byte[] out = ("data: {\"type\":\"response.completed\",\"response\":{\"model\":\""
+          + body.path("model").asText() + "\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2,"
+          + "\"input_tokens_details\":{\"cached_tokens\":4}},\"output\":" + output + "}}\n\n")
+          .getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+      exchange.sendResponseHeaders(200, out.length);
+      try (var stream = exchange.getResponseBody()) { stream.write(out); }
+    });
+    server.start();
+  }
+
+  @AfterEach
+  void stop() {
+    server.stop(0);
+  }
+
+  private String message(String text) {
+    return "[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":" + json.writeValueAsString(text) + "}]}]";
+  }
+
+  private String phoneCall(String callId, Map<String, Object> args) {
+    return "[{\"type\":\"function_call\",\"call_id\":\"" + callId + "\",\"name\":\"" + CodiPhoneAction.TOOL
+        + "\",\"arguments\":" + json.writeValueAsString(json.writeValueAsString(args)) + "}]";
+  }
+
+  private CodiChatGpt provider() throws Exception {
+    var key = Files.writeString(directory.resolve("key"), "sk-fixture");
+    return new CodiChatGpt("luna", "terra", "sol", key.toString(), clock, json, HttpClient.newHttpClient(),
+        URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/responses"));
+  }
+
+  private static CodiTurns turns(CodiChatGpt provider) {
+    return new CodiTurns(new CodiBrain("chatgpt"), provider, mock(CodiMessages.class));
+  }
+
+  private static CodiToolActivity quiet() {
+    return new CodiToolActivity(ignored -> {}, ignored -> {});
+  }
+
+  private static JsonNode phoneFunction(JsonNode request) {
+    for (var tool : request.path("tools"))
+      if ("function".equals(tool.path("type").asText()) && CodiPhoneAction.TOOL.equals(tool.path("name").asText()))
+        return tool;
+    return null;
+  }
+
+  @Test
+  void givenLightAndWorkTiers_whenAnswering_thenPhoneFunctionMatchesClaudePhoneTool() throws Exception {
+    // given
+    var provider = provider();
+    var claudeTool = CodiMessages.phoneTool();
+    // when
+    provider.answer(List.of(), "안녕", null, null, quiet(), CodiBrain.Tier.LIGHT, true);
+    provider.answer(List.of(), "안녕", null, null, quiet(), CodiBrain.Tier.WORK, true);
+    // then
+    for (var request : requests) {
+      var tool = phoneFunction(request);
+      assertThat(tool).isNotNull();
+      assertThat(tool.path("name").asText()).isEqualTo(claudeTool.name());
+      assertThat(tool.path("description").asText()).isEqualTo(claudeTool.description().orElseThrow());
+      assertThat(tool.path("strict").asBoolean()).isFalse();
+      var properties = new ArrayList<String>();
+      tool.path("parameters").path("properties").propertyNames().forEach(properties::add);
+      assertThat(properties).containsExactlyElementsOf(CodiPhoneAction.schema().keySet());
+      assertThat(tool.path("parameters").path("required").toString()).isEqualTo("[\"app\",\"action\"]");
+      // 웹 검색은 그대로 앞에 있고 휴대폰 함수는 마지막 도구다.
+      assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search");
+      assertThat(request.path("tools").get(request.path("tools").size() - 1)).isEqualTo(tool);
+    }
+  }
+
+  @Test
+  void givenAlarmFunctionCall_whenAnswering_thenSameCardPlanAsClaudeAndTurnCompletes() throws Exception {
+    // given
+    Map<String, Object> args = Map.of("app", "ALARM", "action", "SET", "when", "07:00", "target", "기상");
+    outputs.add(phoneCall("call_1", args));
+    var provider = provider();
+    // when
+    var reply = provider.answer(List.of(), "내일 7시 알람", null, null, quiet(), CodiBrain.Tier.LIGHT, true);
+    // then
+    var expected = CodiPhoneAction.parse(args, true);
+    assertThat(reply.phone()).isEqualTo(expected);
+    assertThat(reply.text()).isEqualTo(expected.summary());
+    assertThat(reply.model()).isEqualTo("terra");
+    assertThat(requests).hasSize(1);
+    var cards = CodiAgentConversation.withPhoneCard(List.of(), reply.phone());
+    assertThat(cards).singleElement().satisfies(card -> {
+      assertThat(card.type()).isEqualTo(CodiPhoneAction.CARD);
+      assertThat(card.status()).isEqualTo("phone_intent");
+      assertThat(card.phone()).containsEntry("app", "ALARM").containsEntry("when", "07:00");
+    });
+  }
+
+  @Test
+  void givenInvalidKakaoCall_whenAnswering_thenFunctionCallOutputCarriesReasonAndModelFinishes() throws Exception {
+    // given
+    outputs.add(phoneCall("call_k", Map.of("app", "KAKAOTALK", "action", "SEND", "message", "늦어요")));
+    outputs.add(message("어느 채팅방에 보낼까요?"));
+    var provider = provider();
+    // when
+    var reply = provider.answer(List.of(), "카톡 보내 줘", null, null, quiet(), CodiBrain.Tier.LIGHT, true);
+    // then
+    assertThat(reply.phone()).isNull();
+    assertThat(reply.text()).isEqualTo("어느 채팅방에 보낼까요?");
+    assertThat(requests).hasSize(2);
+    JsonNode output = null;
+    for (var item : requests.get(1).path("input"))
+      if ("function_call_output".equals(item.path("type").asText())) output = item;
+    assertThat(output).isNotNull();
+    assertThat(output.path("call_id").asText()).isEqualTo("call_k");
+    assertThat(output.path("output").asText()).isEqualTo("보낼 채팅방 이름을 알려 주세요.");
+  }
+
+  @Test
+  void givenAssistantSlotsAndPhoneReady_whenPromptIsBuilt_thenDeviceLinesReachOpenAiInput() throws Exception {
+    // given
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "휴대폰 기능 찾아보겠니", null, null, false, List.of(),
+        true, null, List.of(3, 1));
+    String prompt = "휴대폰 기능 찾아보겠니" + CodiAgentConversation.deviceNote(body);
+    var provider = provider();
+    // when
+    turns(provider).answer("auto", ACADEMY_CHAT, List.of(), "휴대폰 기능 찾아보겠니", prompt, null, null, quiet(), true);
+    // then
+    assertThat(CodiAgentConversation.deviceNote(body))
+        .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[기기에 등록한 비서 번호] [1, 3]");
+    String input = requests.getFirst().path("input").toString();
+    assertThat(input).contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).");
+    assertThat(input).contains("[기기에 등록한 비서 번호] [1, 3]");
+  }
+
+  @Test
+  void givenChatTierPhoneRequest_whenLunaCallsPhoneFunction_thenCardWithoutEscalation() throws Exception {
+    // given
+    Map<String, Object> args = Map.of("app", "TIMER", "action", "START", "minutes", 10);
+    outputs.add(phoneCall("call_t", args));
+    var provider = provider();
+    // when
+    var reply = turns(provider).answer("auto", FREE_CHAT, List.of(), "10분 타이머", "10분 타이머", null, null, quiet(), false);
+    // then
+    assertThat(requests).hasSize(1);
+    assertThat(requests.getFirst().path("model").asText()).isEqualTo("luna");
+    assertThat(phoneFunction(requests.getFirst())).isNotNull();
+    assertThat(requests.getFirst().path("instructions").asText()).endsWith(CodiEscalation.PHONE_RULE);
+    assertThat(reply.phone()).isEqualTo(CodiPhoneAction.parse(args, false));
+    assertThat(reply.text()).isEqualTo(reply.phone().summary());
+  }
+}

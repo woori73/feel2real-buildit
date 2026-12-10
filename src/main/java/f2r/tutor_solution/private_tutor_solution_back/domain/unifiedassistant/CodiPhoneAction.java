@@ -309,7 +309,7 @@ final class CodiPhoneAction {
     }
   }
 
-  private static void noContacts(String text) {
+  static void noContacts(String text) {
     require(!PHONE.matcher(text).find() && !EMAIL.matcher(text).find(), "전화번호·메일 주소는 휴대폰 조작에 넣지 않아요.");
   }
 

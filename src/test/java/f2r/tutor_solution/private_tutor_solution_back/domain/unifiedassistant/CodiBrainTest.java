@@ -91,12 +91,13 @@ class CodiBrainTest {
   }
 
   @Test
-  void givenStudentSignals_whenRouting_thenStudentsNeverReachWork() {
-    // given / when / then
+  void givenStudentSignals_whenRouting_thenStudentsMirrorOwnersWithoutAcademyTools() {
+    // given / when / then: 글 턴은 자유대화 → 넘기면 일반 업무(학원 도구 없는 턴), 사진은 원장처럼 학원 핵심 업무 자리
     assertThat(CodiBrain.studentRoute(false, false))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT));
+        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT))
+        .isEqualTo(CodiBrain.route(false, false, false));
     assertThat(CodiBrain.studentRoute(true, false))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT));
+        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.WORK, CodiBrain.Tier.WORK));
     assertThat(CodiBrain.studentRoute(false, true))
         .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT));
   }
