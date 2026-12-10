@@ -257,7 +257,8 @@ class CodiCompactionTest {
   @Test
   void givenRememberedCards_whenAttachingToAnswer_thenEachShowsSavedLineWithCancelChoiceForItsCategory() {
     // given
-    var memory = new CodiMemories.Card("card-1", CodiMemories.Category.OWNER, "목표 · 중등부 확장", "내년 봄 개설", Instant.EPOCH);
+    var memory = new CodiMemories.Remembered(
+        new CodiMemories.Card("card-1", CodiMemories.Category.OWNER, "목표 · 중등부 확장", "내년 봄 개설", Instant.EPOCH), null);
     // when
     var cards = CodiAgentConversation.withRememberedCards(List.of(), List.of(memory));
     // then
@@ -267,6 +268,21 @@ class CodiCompactionTest {
     assertThat(card.type()).isEqualTo(CodiAgentConversation.MEMORY_SAVED);
     assertThat(card.summary()).isEqualTo("기억했어요: 목표 · 중등부 확장 · 내년 봄 개설");
     assertThat(card.choices()).containsExactly(new CodiWorkAgent.Choice("OWNER", "취소"));
+    assertThat(card.previous()).isNull();
     assertThat(CodiAgentConversation.withRememberedCards(List.of(), List.of())).isEmpty();
+  }
+
+  @Test
+  void givenUpdatedExistingMemory_whenAttachingToAnswer_thenPreviousValueIsCarriedForCancelToRestore() {
+    // given
+    var updated = new CodiMemories.Remembered(
+        new CodiMemories.Card("card-2", CodiMemories.Category.OWNER, "말투", "짧게 존댓말", Instant.EPOCH),
+        new CodiMemories.Draft(CodiMemories.Category.OWNER, "말투", "길게 설명"));
+    // when
+    var card = CodiAgentConversation.withRememberedCards(List.of(), List.of(updated)).getFirst();
+    // then
+    assertThat(card.id()).isEqualTo("card-2");
+    assertThat(card.summary()).isEqualTo("기억했어요: 말투 · 짧게 존댓말");
+    assertThat(card.previous()).isEqualTo(java.util.Map.of("category", "OWNER", "subject", "말투", "note", "길게 설명"));
   }
 }

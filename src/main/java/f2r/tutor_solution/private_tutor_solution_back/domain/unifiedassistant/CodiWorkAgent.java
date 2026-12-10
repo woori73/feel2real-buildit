@@ -75,8 +75,13 @@ public class CodiWorkAgent {
     }
   }
   public record Choice(String id, String label) {}
+  /** previous: 자동 저장 기억(MEMORY_SAVED)이 기존 카드를 갱신했을 때 이전 값 {category,subject,note}. [취소]가 이 값으로 되돌린다. */
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
-      List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      List<CodiBatchAttendance.Row> rows, Map<String, String> phone, Map<String, String> previous) {
+    Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
+        List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      this(id, type, summary, choices, status, undoable, rows, phone, null);
+    }
     Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
         List<CodiBatchAttendance.Row> rows) {
       this(id, type, summary, choices, status, undoable, rows, null);

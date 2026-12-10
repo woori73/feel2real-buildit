@@ -208,9 +208,11 @@ class CodiMemoriesTest {
     // when
     var saved = memories.remember(owner, drafts);
     // then
-    assertThat(saved).extracting(CodiMemories.Card::subject).containsExactly("말투", "목표 · 중등부 확장");
-    assertThat(saved.getFirst().id()).isEqualTo(existingId);
-    assertThat(saved.get(1).id()).isNotEqualTo(existingId);
+    assertThat(saved).extracting(r -> r.card().subject()).containsExactly("말투", "목표 · 중등부 확장");
+    assertThat(saved.getFirst().card().id()).isEqualTo(existingId);
+    assertThat(saved.getFirst().previous()).isEqualTo(new CodiMemories.Draft(OWNER, "말투", "길게 설명"));
+    assertThat(saved.get(1).card().id()).isNotEqualTo(existingId);
+    assertThat(saved.get(1).previous()).isNull();
     assertThat(existing.noteEnc).containsExactly(2);
     verify(repo, times(2)).save(any());
   }

@@ -370,8 +370,11 @@ public class CodiMemories {
           .put("note", draft.note())
           .put("revision", permission.revision());
       if (same.isPresent()) {
-        if (display(same.get(), true).note().equals(draft.note())) continue;
-        node.put("replaces", same.get().id);
+        String before = display(same.get(), true).note();
+        if (before.equals(draft.note())) continue;
+        node.put("replaces", same.get().id)
+            .put("previousSubject", same.get().subject)
+            .put("previousNote", before);
       }
       out.add(node);
     }
@@ -381,18 +384,28 @@ public class CodiMemories {
   /**
    * 자동 압축 기억(원장 결정 2026-12-10): 후보를 승인 카드 없이 바로 저장한다. 기억은 업무 기록이 아니라 사용자를
    * 아는 것이고, 답 아래 [취소]와 기억 화면에서 언제든 고치고 지울 수 있다. 꺼진 항목·제외 규칙은 candidates를 따른다.
-   * 같은 대상 카드는 갱신한다. 저장한 카드를 돌려준다(화면의 「기억했어요」 줄).
+   * 같은 대상 카드는 갱신한다. 저장한 카드와 갱신 전 값을 돌려준다(화면의 「기억했어요」 줄과 [취소]).
    */
+  /** 자동 저장 결과. previous는 기존 카드를 갱신했을 때만 있고(이전 대상·내용), [취소]가 그 값으로 되돌린다. 새 카드면 null. */
+  record Remembered(Card card, Draft previous) {
+    @Override
+    public String toString() {
+      return "CodiRememberedMemory";
+    }
+  }
+
   @Transactional
-  public List<Card> remember(AuthenticatedPrincipal p, List<Draft> drafts) {
-    var saved = new ArrayList<Card>();
+  public List<Remembered> remember(AuthenticatedPrincipal p, List<Draft> drafts) {
+    var saved = new ArrayList<Remembered>();
     for (var args : candidates(p, drafts)) {
       boolean replace = args.hasNonNull("replaces");
       var id = replace ? UUID.fromString(args.get("replaces").asText()) : UUID.randomUUID();
       var draft = new Draft(Category.valueOf(args.path("category").asText()),
           args.path("subject").asText(), args.path("note").asText());
       save(p, id, draft, args.required("revision").asLong(), replace);
-      saved.add(new Card(id.toString(), draft.category(), draft.subject(), draft.note(), clock.instant()));
+      saved.add(new Remembered(
+          new Card(id.toString(), draft.category(), draft.subject(), draft.note(), clock.instant()),
+          replace ? new Draft(draft.category(), args.path("previousSubject").asText(), args.path("previousNote").asText()) : null));
     }
     return List.copyOf(saved);
   }
