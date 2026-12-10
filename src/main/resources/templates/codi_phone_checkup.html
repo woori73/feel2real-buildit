@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3eee6">
+  <meta name="robots" content="noindex,nofollow">
+  <title>휴대폰 점검 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/codi_phone_checkup.css?v=1">
+  <script defer src="/js/codi_phone_checkup.js?v=1"></script>
+</head>
+<body>
+  <main id="codiCheckup">
+    <header class="pc-bar">
+      <a class="pc-round" href="/codi" aria-label="코디로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <h1>휴대폰 점검</h1>
+    </header>
+
+    <section id="pcIntro" class="pc-card" aria-labelledby="pcIntroTitle">
+      <h2 id="pcIntroTitle">코디가 이 휴대폰을 살펴보고 잘 쓰는 법을 알려 드려요</h2>
+      <ul>
+        <li>기기 모델·안드로이드 버전, 저장공간, 배터리, 홈 화면 앱 목록을 휴대폰 안에서 봅니다.</li>
+        <li>사진·동영상은 개수와 용량만 셉니다. 파일 이름과 사진 내용은 읽지 않습니다.</li>
+        <li>코디에게 보내기 전에 보낼 내용을 그대로 보여 드리고, 승인하신 요약만 보냅니다.</li>
+        <li>지우기는 직접 고르고 휴대폰의 확인 창에서 승인해야 합니다. 코디는 자동으로 지우지 않습니다.</li>
+      </ul>
+      <label class="pc-check"><input type="checkbox" id="pcMedia" checked> 사진·동영상도 점검하기 (권한을 물어요)</label>
+      <button type="button" id="pcStart" class="pc-primary">점검 시작</button>
+    </section>
+
+    <p id="pcUnsupported" class="pc-card" hidden>휴대폰 점검은 코디 안드로이드 앱에서 쓸 수 있어요. 휴대폰의 코디 앱에서 열어 주세요.</p>
+    <p id="pcStatus" role="status" aria-live="polite"></p>
+
+    <section id="pcResult" class="pc-card" aria-labelledby="pcResultTitle" hidden>
+      <h2 id="pcResultTitle">점검 결과</h2>
+      <dl id="pcFacts"></dl>
+      <button type="button" id="pcUsage" class="pc-secondary" hidden>오래 안 쓴 앱도 찾기 (설정에서 사용 기록 허용)</button>
+      <p id="pcUsageHelp" class="pc-help" hidden>설정 화면에서 「코디」를 찾아 켠 뒤 돌아오면 다시 점검해요. 켜지 않아도 나머지 점검은 그대로 쓸 수 있어요.</p>
+    </section>
+
+    <section id="pcSend" class="pc-card" aria-labelledby="pcSendTitle" hidden>
+      <h2 id="pcSendTitle">이 내용을 코디에게 보내 분석할까요?</h2>
+      <p class="pc-help">아래 글만 그대로 보냅니다. 파일 이름·사진·연락처·메시지·앱별 사용 시간은 보내지 않습니다.</p>
+      <pre id="pcSummary" tabindex="0"></pre>
+      <div class="pc-actions">
+        <button type="button" id="pcApprove" class="pc-primary">보내기</button>
+        <button type="button" id="pcDecline" class="pc-secondary">보내지 않기</button>
+      </div>
+    </section>
+
+    <section id="pcAnswer" class="pc-card" aria-labelledby="pcAnswerTitle" hidden>
+      <h2 id="pcAnswerTitle">코디의 설명</h2>
+      <div id="pcAnswerText"></div>
+      <a class="pc-secondary pc-link" href="/codi">코디 대화에서 이어서 묻기</a>
+    </section>
+
+    <section id="pcClean" class="pc-card" aria-labelledby="pcCleanTitle" hidden>
+      <h2 id="pcCleanTitle">정리 후보</h2>
+      <button type="button" id="pcStorage" class="pc-secondary">저장공간 관리 화면 열기</button>
+      <div id="pcMediaBox" hidden>
+        <h3>큰 동영상·큰 사진·오래된 스크린샷</h3>
+        <p class="pc-help">지울 항목을 고르세요. 「지우기」를 누르면 휴대폰이 확인 창을 띄우고, 거기서 허용해야 지워집니다.</p>
+        <ul id="pcCandidates" class="pc-list"></ul>
+        <button type="button" id="pcDelete" class="pc-primary" disabled>선택한 0개 지우기</button>
+      </div>
+      <div id="pcStaleBox" hidden>
+        <h3>30일 이상 안 쓴 앱</h3>
+        <p class="pc-help">「제거」를 누르면 휴대폰의 앱 제거 화면이 열려요. 제거는 그 화면에서 직접 누릅니다.</p>
+        <ul id="pcStale" class="pc-list"></ul>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

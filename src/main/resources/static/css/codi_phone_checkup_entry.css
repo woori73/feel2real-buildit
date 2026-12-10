@@ -1,0 +1,4 @@
+.codi-checkup-entry { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 8px 0; padding: 8px 16px; border: 1px solid #e4dccf;
+  border-radius: 24px; background: #fbf9f5; color: #2a2521; font-weight: 700; text-decoration: none; }
+.codi-checkup-entry small { color: #5e554c; font-weight: 400; }
+.codi-checkup-entry[hidden] { display: none; }

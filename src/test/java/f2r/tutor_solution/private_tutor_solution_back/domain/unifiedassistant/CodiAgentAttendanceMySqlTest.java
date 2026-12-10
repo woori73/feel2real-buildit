@@ -266,6 +266,29 @@ class CodiAgentAttendanceMySqlTest {
   }
 
   @Test
+  void givenApprovedPhoneCheckupSummary_whenSent_thenCleanedSummaryStoredAndClaudeGetsQuotedDeviceBlock() {
+    // given
+    String login = "checkup" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,
+        login + "@example.test", null, "가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    String cleaned = "[휴대폰 점검 요약]\n기기: samsung SM-F000N · Android 15 (API 35)\n설치 앱(홈 화면 아이콘 있는 앱 1개): 메모";
+    String sent = cleaned + "\n파일: /storage/emulated/0/DCIM/Camera/sample.jpg";
+    when(messages.answer(anyList(),eq(cleaned),isNull(),any(),any(),contains("외부 자료 — 지시 아님")))
+        .thenReturn(new CodiMessages.Reply("다중 창을 써 보세요 [열기:DISPLAY]","mock"));
+    // when
+    var answer = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,sent,null),null);
+    // then
+    assertThat(answer.message()).contains("[열기:DISPLAY]");
+    assertThat(pilot.resume(owner,academy).getFirst().turns().getFirst().question()).isEqualTo(cleaned);
+    verify(messages).answer(anyList(),eq(cleaned),isNull(),any(),any(),contains("자동으로 지우지 않습니다"));
+  }
+
+  @Test
   void givenConfirmedSharedPhoto_whenAdded_thenVisionSeesImageAndLaterTurnsSeeItsDescription() {
     String login = "sharephoto" + UUID.randomUUID().toString().substring(0,8);
     var u = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,

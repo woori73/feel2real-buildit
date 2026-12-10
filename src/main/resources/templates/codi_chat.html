@@ -39,6 +39,8 @@
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_phone_checkup_entry.css?v=1">
+  <script defer src="/js/codi_phone_checkup_entry.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=1"></script>
 </head>
@@ -79,6 +81,7 @@
             </label>
             <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
           </details>
+          <a href="/codi/phone-checkup" id="codiMenuCheckup" hidden>휴대폰 점검</a>
           <a href="/codi/memories">코디 기억 설정</a>
           <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
           <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
@@ -142,6 +145,8 @@
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
+      <!-- 휴대폰 점검 입구: 코디 안드로이드 앱에서만 codi_phone_checkup_entry.js 가 보인다. -->
+      <a id="codiPhoneCheckupEntry" class="codi-checkup-entry" href="/codi/phone-checkup" hidden>휴대폰 점검 <small>안 쓰던 좋은 기능과 정리할 것 찾기</small></a>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>
       <div id="codiDelegationNote" role="status"></div>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
