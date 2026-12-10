@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  // 코디 목소리: 「소리로 듣기」, 통화처럼 말하는 음성 대화, 전화 비서 통화 요약 카드.
+  // 코디 목소리: 말로 요청한 답 읽기, 통화처럼 말하는 음성 대화, 전화 비서 통화 요약 카드.
   // 대화 엔진(codi_work_agent.js)은 건드리지 않고, 입력창에 넣고 보내는 화면 동작만 이어 붙인다.
 
   /** 답 글에서 읽을 텍스트만 뽑는다(굵게 표시 제거, 공백 정리). */
@@ -85,9 +85,9 @@
   }
 
   /**
-   * 전화(음성 대화)와 「소리로 듣기」가 스피커·마이크를 동시에 쓰지 않게 하는 문지기.
+   * 전화(음성 대화)와 말로 요청한 답 읽기가 스피커·마이크를 동시에 쓰지 않게 하는 문지기.
    * 전화가 시작되면 재생 중인 소리를 멈추고(오디오 포커스를 놓게) 잠깐 기다린 뒤 듣기를 시작하고,
-   * 전화 중에는 「소리로 듣기」를 잠근다.
+   * 전화 중에는 답 읽기를 잠근다.
    */
   function createAudioGate({ stopPlayback, settle = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 400 }) {
     let calling = false;
@@ -123,9 +123,11 @@
   let voice = 'female';
   try { if (localStorage.getItem('codiVoice') === 'male') voice = 'male'; } catch (error) { /* 기본 여성 */ }
   const voicePick = document.createElement('button');
-  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick';
+  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick'; voicePick.dataset.icon = 'voice';
+  const voiceName = document.createElement('span');
+  voicePick.append('목소리', voiceName);
   function showVoice() {
-    voicePick.textContent = voice === 'male' ? '목소리: 남성' : '목소리: 여성';
+    voiceName.textContent = voice === 'male' ? '남성' : '여성';
     voicePick.setAttribute('aria-label', '코디 목소리 바꾸기, 지금 ' + (voice === 'male' ? '남성' : '여성'));
   }
   voicePick.addEventListener('click', () => {
@@ -133,7 +135,8 @@
     try { localStorage.setItem('codiVoice', voice); } catch (error) { /* 저장 못 해도 이번 화면에서는 적용 */ }
   });
   showVoice();
-  ($('codiMenu') || form).append(voicePick);
+  const settings = $('codiMenuSettings');
+  if (settings) settings.querySelector('h2').after(voicePick); else ($('codiMenu') || form).append(voicePick);
 
   // ---------- 소리 내기 ----------
   function deviceSpeak(text) {
@@ -199,38 +202,25 @@
     return playing;
   }
   const gate = createAudioGate({ stopPlayback });
-  function lockListenButtons(locked) {
-    for (const button of log.querySelectorAll('button.codi-listen')) {
-      button.disabled = locked;
-      button.title = locked ? '전화 중에는 쓸 수 없어요' : '';
-    }
-  }
-
-  // ---------- 「소리로 듣기」 버튼 ----------
-  // 답 글 안에 넣으면 답 텍스트가 바뀌므로, 답 바로 아래 줄에 따로 둔다.
+  // ---------- 답 아래 도구: 복사 버튼만(Claude 앱처럼). 답마다 붙던 「소리로 듣기」 버튼은 없앴다. ----------
+  // 「읽어 줘」 같은 말로 요청한 답만 소리로 읽는다(아래 codiReadAloud). 음성 대화(전화 버튼)는 자기 speak 를 쓴다.
   function answerText(node) {
     return Array.from(node.children).filter(el => el.matches('p,ul,ol,.codi-table-scroll'))
       .map(el => el.innerText || el.textContent).join('\n');
   }
-  function addListenButton(node) {
+  function addReplyTools(node) {
     if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
-    const existing = node.querySelector('.codi-listen') || (node.nextElementSibling?.matches('.codi-listen-row') && node.nextElementSibling.querySelector('button'));
-    if (existing) return existing;
-    const row = document.createElement('div'); row.className = 'codi-listen-row';
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'codi-listen'; button.textContent = '🔊 소리로 듣기';
-    if (gate.isCalling()) { button.disabled = true; button.title = '전화 중에는 쓸 수 없어요'; }
-    button.addEventListener('click', async () => {
-      if (!gate.canListenAloud()) return;
-      const text = answerText(node);
-      button.textContent = '🔊 읽는 중…';
-      try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
-      button.textContent = '🔊 소리로 듣기';
-    });
+    if (node.querySelector('.codi-copy') || node.nextElementSibling?.matches('.codi-listen-row')) return;
+    const copy = window.codiReplyTools?.copyButton(() => answerText(node));
+    if (!copy) return;
     const suggestions = node.querySelector('.codi-answer-actions');
-    if (suggestions) suggestions.prepend(button);
-    else { row.append(button); node.after(row); }
-    return button;
+    if (suggestions) { suggestions.prepend(copy); return; }
+    const row = document.createElement('div'); row.className = 'codi-listen-row';
+    row.append(copy); node.after(row);
+  }
+  async function readAloud(node) {
+    if (!gate.canListenAloud()) return;
+    try { await speak(answerText(node)); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 말해 주세요.'; }
   }
 
   // 다음 코디 답을 기다린다(글 답 또는 승인 카드).
@@ -310,7 +300,6 @@
       talk.setAttribute('aria-label', on ? '음성 대화 끝내기' : '코디와 음성 대화 시작');
       app.classList.toggle('talk-active', on);
       if (!on) gate.endCall();
-      lockListenButtons(on);
       if (voiceStatus) voiceStatus.textContent = on ? '🎙 음성 대화 · ' + labels[value] + ' (전화 버튼을 다시 누르면 끝)' : '';
       window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: value === 'listening' ? 'input' : value === 'thinking' ? 'read' : 'idle' }));
     },
@@ -339,15 +328,14 @@
     const read = command || (room && readRoom === room);
     return (completedRoom, row) => {
       if (command === 'always') remember(completedRoom);
-      if (read && !phoneTurn && gate.canListenAloud() && !document.hidden) addListenButton(row)?.click();
+      if (read && !phoneTurn && gate.canListenAloud() && !document.hidden) void readAloud(row);
     };
   };
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
     const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
     if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
-    // 「소리로 듣기」가 재생 중이면 바로 잠그고(prepare 에서 멈춤) 전화를 시작한다.
-    lockListenButtons(true);
+    // 읽어 주던 소리가 있으면 prepare(gate.beginCall)에서 멈춘 뒤 전화를 시작한다.
     loop.start();
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
@@ -404,8 +392,8 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadCalls(); });
   talk.disabled = true;
 
-  for (const node of log.children) addListenButton(node);
+  for (const node of log.children) addReplyTools(node);
   new MutationObserver(records => {
-    for (const record of records) for (const node of record.addedNodes) addListenButton(node);
+    for (const record of records) for (const node of record.addedNodes) addReplyTools(node);
   }).observe(log, { childList: true, subtree: true });
 })();

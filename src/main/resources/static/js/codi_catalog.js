@@ -51,7 +51,7 @@
   }
   function cardNode(card, data, personal) {
     const article = el('article', '', 'codi-task-card');
-    if (personal) article.append(el('small','원장님 대화에서'));
+    if (personal) article.append(el('small','내 대화에서'));
     article.append(el('h3',card.title), el('p',card.desc));
     const footer = el('div','','codi-task-foot');
     footer.append(el('span',connections[connection(card,data.facts)]));

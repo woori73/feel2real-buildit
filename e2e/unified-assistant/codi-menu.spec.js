@@ -3,7 +3,7 @@ const { open } = require('./codi-agent-fixture.cjs');
 
 test.use({ isMobile: true, hasTouch: true });
 
-const LINKS = ['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정', '코디 금고', '연락처 · 초대'];
+const LINKS = ['받은 자료함', '기억', '금고', 'AI 연결', '연락처 · 초대'];
 
 for (const width of [360, 390]) {
   for (const scale of [100, 130, 150, 200]) {
@@ -22,7 +22,7 @@ for (const width of [360, 390]) {
       await menuButton.tap();
 
       // then
-      const nav = page.getByRole('dialog', { name: '코디 메뉴' }).getByRole('navigation', { name: '학원 업무 메뉴' });
+      const nav = page.getByRole('dialog', { name: '코디 메뉴' }).getByRole('navigation', { name: '메뉴 목록' });
       const links = nav.getByRole('link');
       await expect(links).toHaveText(LINKS);
       await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
@@ -77,7 +77,7 @@ test('given 카카오 키 when 초대 화면에서 카카오톡으로 보내기 
   expect(sent.arg.objectType).toBe('text');
   expect(sent.arg.text).toContain('코디');
   expect(sent.arg.link.mobileWebUrl).toBe('http://localhost:8080/i/k7m2p9x4qa');
-  await expect(sheet.locator('#codiInviteJoined')).toHaveText('카카오톡에서 초대할 친구를 고르세요.');
+  await expect(sheet.locator('#codiInviteNote')).toHaveText('카카오톡에서 초대할 친구를 고르세요.');
 });
 
 test('given 카카오 키·공유 창 없음 when 링크 복사 then 나만의 초대 링크를 복사한다', async ({ page, context }) => {
@@ -91,7 +91,7 @@ test('given 카카오 키·공유 창 없음 when 링크 복사 then 나만의 �
   // when
   await sheet.getByRole('button', { name: '휴대폰 공유' }).click();
   // then: 공유 창이 없으면 복사로 넘어간다
-  await expect(sheet.locator('#codiInviteJoined')).toHaveText('링크를 복사했어요. 카카오톡·문자에 붙여 넣으세요.');
+  await expect(sheet.locator('#codiInviteNote')).toHaveText('링크를 복사했어요. 카카오톡·문자에 붙여 넣으세요.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://localhost:8080/i/k7m2p9x4qa');
 });
 
@@ -102,7 +102,7 @@ test('given 내 링크로 3명 가입 when 390px에서 초대 화면을 열면 t
   await page.getByRole('button', { name: '초대' }).click();
   // then
   const sheet = page.getByRole('dialog', { name: '코디 초대하기' });
-  await expect(sheet.locator('#codiInviteJoined')).toHaveText('내 링크로 3명이 가입했어요.');
+  await expect(sheet.locator('#codiInviteJoined')).toHaveText('가입 3명');
   await expect(sheet.getByRole('link', { name: '주소록에서 찾기' })).toHaveAttribute('href', '/codi/contacts');
   for (const name of ['링크 복사', '카카오톡으로 보내기', '휴대폰 공유']) await expect(sheet.getByRole('button', { name })).toBeInViewport();
   await expect(sheet).not.toContainText(/보상|포인트|무료/);

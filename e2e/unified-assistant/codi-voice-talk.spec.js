@@ -23,25 +23,20 @@ test('given 통화 없음 when 코디 화면 then 통화 카드 영역 숨김', 
   await expect(page.locator('#codiTalk')).toBeEnabled();
 });
 
-test('given 코디 답 when 소리로 듣기 then 답 글은 그대로·선택한 목소리로 TTS 요청', async ({ page }) => {
+test('given 코디 답 when 답이 끝나면 then 답마다 소리로 듣기 버튼 없이 복사 버튼만 붙고 답 글은 그대로', async ({ page }) => {
   // given
   const tts = [];
   await page.addInitScript(() => { window.speechSynthesis.speak = () => {}; });
   await open(page, { tts });
-  await page.locator('#codiMenuButton').click();
-  await page.getByRole('button', { name:/코디 목소리 바꾸기/ }).click();
-  await page.getByRole('button', { name: '메뉴 닫기' }).click();
+  // when
   await say(page, '민수 결석했어');
   const answer = page.locator('#codiWorkLog article.codi-answer[data-complete]').last();
   await expect(answer).toBeVisible();
-  const before = await answer.textContent();
-  // when
-  await page.locator('.codi-listen').last().click();
-  // then
-  await expect.poll(() => tts.length).toBe(1);
-  expect(tts[0].voice).toBe('male');
-  expect(await answer.textContent()).toBe(before);
-  expect(before).not.toContain('소리로 듣기');
+  // then: Claude 앱처럼 복사만(소리는 「읽어 줘」라고 말하거나 전화 버튼으로)
+  await expect(page.locator('#codiWorkLog .codi-copy').last()).toBeVisible();
+  await expect(page.locator('#codiWorkLog .codi-listen')).toHaveCount(0);
+  expect(await answer.textContent()).not.toContain('복사');
+  expect(tts).toHaveLength(0);
 });
 
 async function openAndroidVoice(page, options = {}) {
@@ -136,7 +131,8 @@ test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then
   await open(page, { width:390, height:844, personal:true, agentEngine:true, tts, personalReply:answer });
   const completed = page.locator('#codiWorkLog article[data-complete]');
   await say(page, '대답을 소리로 하세요');
-  await expect(page.getByRole('button',{name:/읽는 중/})).toBeVisible();
+  // 답마다 붙던 「소리로 듣기」 버튼은 없앴다: 요청한 답은 버튼 없이 바로 읽는다.
+  await expect.poll(() => tts.length).toBe(1);
   const path = info.outputPath('codi-requested-voice-390.png');
   await page.screenshot({path});
   await info.attach('가명 대화 · 요청한 답 읽는 중 · 390px',{path,contentType:'image/png'});
@@ -176,7 +172,7 @@ test('given 자동 읽기의 TTS 요청 대기 중 when 전화 시작 then 늦�
   await page.locator('#codiTalk').click();
 });
 
-test('given 자동 읽기를 요청한 답 대기 중 when 전화가 먼저 시작되면 then 소리로 듣기는 통화 종료까지 잠긴다', async ({page}) => {
+test('given 자동 읽기를 요청한 답 대기 중 when 전화가 먼저 시작되면 then 통화를 방해하지 않게 그 답은 읽지 않는다', async ({page}) => {
   const tts = [];
   const session = await openAndroidVoice(page, {hold:true, tts});
   const arrived = page.waitForRequest('**/api/dashboard/codi-agent/conversation');
@@ -187,15 +183,11 @@ test('given 자동 읽기를 요청한 답 대기 중 when 전화가 먼저 시�
   await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
   session.release();
 
-  const read = page.locator('#codiWorkLog .codi-listen').last();
   await expect(page.locator('article.codi-answer[data-complete]')).toBeVisible();
-  await expect(read).toBeDisabled();
   expect(tts).toHaveLength(0);
   await phone.click();
-  await expect(read).toBeEnabled();
   expect(tts).toHaveLength(0);
-  await read.click();
-  await expect.poll(() => tts.length).toBe(1);
+  await expect(page.locator('#codiWorkLog .codi-listen')).toHaveCount(0);
 });
 
 test('given 계속 읽던 대화 when 새로고침하면 then 지난 답은 조용하고 다음 답의 오디오만 재생된다', async ({page}) => {

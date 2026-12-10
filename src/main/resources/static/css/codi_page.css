@@ -1,0 +1,48 @@
+/* 코디 하위 화면 공통 모양: 코디 앱(codi_chat.css)과 같은 색·글꼴, 지난 대화 시트처럼 미색 카드·줄 구분선·알약 버튼.
+   화면마다 제목 + 회색 한 줄만. 버튼은 손가락 44px 이상, 글자를 200%로 키워도 줄바꿈으로 버틴다. */
+:root { color-scheme: light; --paper: #f3eee6; --ink: #2a2521; --muted: #5e554c; --line: #e4dccf; --leaf: #207a58; --card: #fbf9f5; --mint: #cff1e4; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body.codi-page-body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+.codi-page-body svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.codi-page-body :is(button, input, select, textarea) { font: inherit; color: inherit; }
+.codi-page-body :focus-visible { outline: 3px solid #3e775a; outline-offset: 2px; }
+.codi-page-body main { max-width: 640px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 16px 40px; }
+.codi-page-bar { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 0; border: 0; background: none; }
+.codi-page-bar h1 { flex: 1; min-width: 0; margin: 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -.02em; }
+.codi-page-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: #fff; color: var(--ink);
+  box-shadow: 0 1px 2px rgba(60, 40, 20, .08), 0 3px 10px rgba(60, 40, 20, .08); }
+.codi-page-lead { margin: 6px 4px 14px; color: var(--muted); font-size: .9375rem; }
+.codi-card { margin: 12px 0; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+.codi-card > h2 { margin: 0 0 6px; font-size: 1.0625rem; }
+.codi-card > :last-child { margin-bottom: 0; }
+.codi-rows { margin: 0; padding: 0; list-style: none; }
+.codi-rows > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.codi-rows > li:first-child { border-top: 0; }
+.codi-pill, .codi-page-body .codi-card button:not(.codi-primary):not(.codi-toggle), .codi-page-bar .codi-pill {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid #d8cdbc; border-radius: 22px;
+  background: transparent; color: var(--ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+.codi-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px;
+  background: var(--leaf); color: #fff; font-weight: 700; text-decoration: none; cursor: pointer; }
+.codi-page-body button:disabled { opacity: .55; cursor: default; }
+.codi-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 12px; border-radius: 999px; background: var(--mint); color: var(--leaf); font-size: .875rem; font-weight: 700; }
+.codi-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.codi-chips:empty { display: none; }
+.codi-page-body :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid #d8cdbc;
+  border-radius: 14px; background: #fff; }
+/* 켜기·끄기 스위치: <button role="switch" aria-checked> 또는 <label class="codi-switch"><input type="checkbox">. 글자(켜짐/꺼짐)도 함께 보인다. */
+.codi-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+.codi-toggle-track { position: relative; flex: none; width: 46px; height: 28px; border-radius: 14px; background: #d8cdbc; transition: background .15s; }
+.codi-toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
+.codi-toggle[aria-checked=true] { color: var(--leaf); }
+.codi-toggle[aria-checked=true] .codi-toggle-track { background: var(--leaf); }
+.codi-toggle[aria-checked=true] .codi-toggle-track::after { transform: translateX(18px); }
+.codi-switch { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.codi-switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: #d8cdbc; cursor: pointer; transition: background .15s; }
+.codi-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
+.codi-switch input:checked { background: var(--leaf); }
+.codi-switch input:checked::after { transform: translateX(18px); }
+.codi-empty { text-align: center; padding: 28px 16px; }
+.codi-empty p { margin: 0 0 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .codi-toggle-track, .codi-toggle-track::after, .codi-switch input, .codi-switch input::after { transition: none; } }

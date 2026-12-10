@@ -18,7 +18,7 @@ for (const [label,facts,connection] of [
     await page.getByRole('button',{name:'메뉴 열기'}).click();
     await page.getByRole('button',{name:'둘러보기'}).click();
     const dialog=page.getByRole('dialog',{name:'둘러보기'});
-    await expect(dialog.locator('.codi-task-card').first()).toContainText('원장님 대화에서');
+    await expect(dialog.locator('.codi-task-card').first()).toContainText('내 대화에서');
     await expect(dialog.getByText('10명이 맡겼어요')).toHaveCount(1);
     await expect(dialog.getByRole('button',{name:'위키',exact:true})).toHaveCount(0);
     expect(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth)).toBe(true);

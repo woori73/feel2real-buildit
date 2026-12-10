@@ -13,7 +13,9 @@ test('given a delayed conversation script when the page opens then session resto
     await opening;
   }
   await menu.click();
-  await expect(page.getByRole('link', {name:'세팅 3/3 완료'})).toBeVisible();
+  // 세팅이 끝난 학원은 배지 없이 맨 위 「지난 대화」부터 보인다.
+  await expect(page.getByRole('button', {name:'지난 대화'})).toBeVisible();
+  await expect(page.locator('.codi-setup-badge')).toHaveCount(0);
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 

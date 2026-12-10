@@ -31,11 +31,13 @@ test('given 두 도구 when 결과 수신 then 접힌 카드 하나와 펼친 �
   await expect(page.getByText('이번 달 청구가 2건 있습니다. 출결 조회는 다시 확인해 주세요.')).toBeVisible();
   await expect(card).toHaveCount(1);
   await expect(title).toHaveText('처리 내역');
-  await expect(card.locator('.codi-model-info')).toBeHidden();
+  await expect(card.locator('.codi-reply-time')).toBeHidden();
   await expect(card.locator('ul')).toBeHidden();
   await capture('folded');
   await title.click();
-  await expect(card.locator('.codi-model-info')).toBeVisible();
+  // 처리한 AI 대신 답한 날짜·시각(「12월 10일 오후 8:38」 모양). AI 이름은 고급 설정의 진단 정보에서만.
+  await expect(card.locator('.codi-reply-time')).toHaveText(/^\d{1,2}월 \d{1,2}일 (오전|오후) \d{1,2}:\d{2}$/);
+  await expect(card.locator('.codi-model-info')).toBeHidden();
   await expect(card.locator('li')).toHaveCount(2);
   await expect(card.locator('li').first()).toContainText('✓ 수강료 현황 확인');
   await expect(card.locator('li').last()).toContainText('! 출결 이력 확인');

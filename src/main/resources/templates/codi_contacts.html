@@ -7,10 +7,10 @@
   <meta name="robots" content="noindex,nofollow">
   <title>연락처 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_contacts.css?v=1">
+  <link rel="stylesheet" href="/css/codi_contacts.css?v=book-1">
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="/js/codi_contacts.js?v=1"></script>
+  <script defer src="/js/codi_contacts.js?v=book-1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}" th:data-match-open="${matchOpen}" th:data-match-from="${matchFromText}">
   <main id="codiContacts">
@@ -20,19 +20,15 @@
     </header>
 
     <section id="ccConsent" class="cc-card" aria-labelledby="ccConsentTitle">
-      <h2 id="ccConsentTitle">아는 원장님 중 코디를 쓰는 분을 찾아 드려요</h2>
-      <ul>
-        <li>휴대폰 번호를 휴대폰 안에서 SHA-256 값으로 변환해 F2R 서버로 보냅니다. 이름은 보내지 않습니다.</li>
-        <li>이 값은 휴대폰 번호로 되돌려질 수 있습니다. 그래서 서버는 <b>코디 사용자와 맞추는 데만 쓰고 즉시 버리며 저장하지 않습니다.</b></li>
-        <li>코디 사용자에는 「연락처로 나를 찾을 수 있게 하기」를 켠 F2R 원장·강사만 보입니다.</li>
-      </ul>
-      <button type="button" id="ccLoad" class="cc-primary">동의하고 연락처 불러오기</button>
+      <h2 id="ccConsentTitle">아는 사람 중 코디를 쓰는 분을 찾아 드려요</h2>
+      <p class="cc-lead">주소록은 이 휴대폰 화면에만 보여요.</p>
+      <button type="button" id="ccLoad" class="cc-primary">동의하고 불러오기</button>
     </section>
 
     <section id="ccFindMe" class="cc-card" aria-labelledby="ccFindMeTitle">
       <label class="cc-switch">
         <span><b id="ccFindMeTitle">연락처로 나를 찾을 수 있게 하기</b>
-          <small>켜면 내 번호를 연락처에 저장한 원장·강사의 코디에 「코디 사용 중」으로 보여요. 기본은 꺼져 있어요.</small></span>
+          <small>켜면 내 번호를 저장한 코디 사용자에게 「코디 사용 중」으로 보여요.</small></span>
         <input type="checkbox" id="ccDiscoverable" role="switch" th:checked="${discoverable}">
       </label>
     </section>
@@ -40,13 +36,23 @@
     <p id="ccStatus" role="status"></p>
 
     <section id="ccLists" hidden>
-      <button type="button" id="ccKakao" class="cc-kakao">카카오톡 친구 여러 명에게 초대 보내기</button>
-      <label class="cc-search"><span>이름 검색</span><input id="ccSearch" type="search" autocomplete="off" placeholder="이름 검색"></label>
+      <button type="button" id="ccKakao" class="cc-kakao">카카오톡 친구에게 보내기</button>
+      <label class="cc-search"><span>이름·번호 검색</span><input id="ccSearch" type="search" autocomplete="off" placeholder="이름·번호 검색"></label>
       <h2 class="cc-head">코디 사용 중 <span id="ccUsingCount">0</span></h2>
       <ul id="ccUsing" class="cc-list"></ul>
       <h2 class="cc-head">초대할 수 있는 사람 <span id="ccOthersCount">0</span></h2>
       <ul id="ccOthers" class="cc-list"></ul>
     </section>
+
+    <dialog id="ccInviteSheet" class="cc-sheet" aria-labelledby="ccInviteTitle">
+      <div class="cc-sheet-head">
+        <strong id="ccInviteTitle"><span id="ccInviteName"></span>님 초대</strong>
+        <button type="button" id="ccInviteClose" class="cc-round" aria-label="초대 닫기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="cc-lead">내 초대 링크를 넣어 둘게요. 보내기는 직접 눌러요.</p>
+      <button type="button" id="ccInviteSms" class="cc-primary">문자로 보내기</button>
+      <button type="button" id="ccInviteKakao" class="cc-kakao">카카오톡으로 보내기</button>
+    </dialog>
   </main>
 </body>
 </html>

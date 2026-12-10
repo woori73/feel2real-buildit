@@ -25,7 +25,9 @@ async function open(page, options = {}) {
     if (url.pathname === '/js/pwa.js') return route.fulfill({contentType:'text/javascript',body:''});
     if (url.pathname === '/codi') {
       const template = await fs.readFile(path.join(root, 'templates/codi_chat.html'), 'utf8');
-      const body = template.replace(/(th:text="\|세팅 \$\{setupCount\}\/3 완료\|">)세팅</, '$1세팅 3/3 완료<');
+      // 서버(Thymeleaf)는 세팅이 끝나면(3/3) 배지를 그리지 않는다. 원본 템플릿을 그대로 쓰므로 여기서 흉내 낸다.
+      const setup = options.setupCount ?? 3;
+      const body = template.replace(/<a class="codi-setup-badge"[^>]*>세팅<\/a>/, badge => setup < 3 ? badge.replace('>세팅<', `>세팅 ${setup}/3<`) : '');
       return route.fulfill({ contentType:'text/html', body });
     }
     // 개인 비서(업무 공간 없음): 학원 API는 403, 대화는 카드 없는 Claude 답.
@@ -105,6 +107,8 @@ async function open(page, options = {}) {
     try { await fs.access(asset); return route.fulfill({ path:asset }); }
     catch { return route.fulfill({ status:404,body:'' }); }
   });
+  // 처음 사용법 제안(codi_tour.js)은 codi-tour.spec.js 에서만 본다. 나머지 시험은 이미 본 사용자로 연다.
+  if (!options.tour) await page.addInitScript(key => { try { localStorage.setItem(key, 'done'); } catch (_) { /* 저장소 없음 */ } }, 'codiTour:v1:' + (options.role || 'TUTOR') + '/7');
   await page.goto(origin+'/codi');
   await page.waitForFunction(() => !document.getElementById('codiChat').classList.contains('checking'));
   await expect(page.locator('#codiWorkCommand')).toBeVisible();

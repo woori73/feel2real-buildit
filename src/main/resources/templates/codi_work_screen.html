@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>학원 PC 작업 화면 · 코디</title>
-  <link rel="stylesheet" href="/css/codi_work_screen.css">
+  <link rel="stylesheet" href="/css/codi_page.css?v=1">
+  <link rel="stylesheet" href="/css/codi_work_screen.css?v=page-1">
   <script defer src="/js/codi_work_screen.js"></script>
 </head>
-<body>
+<body class="codi-page-body">
   <main>
-    <a href="/codi">← 코디 대화</a>
-    <h1>학원 PC 작업 화면</h1>
+    <header th:replace="~{fragments/_codi_page_bar :: bar('/codi', '코디 대화로 돌아가기', '학원 PC 작업 화면', '', '')}"></header>
     <p id="state" role="status">연결 중</p>
     <img id="frame" width="390" height="800" alt="학원 PC에서 열고 있는 홈택스 입력 연습 화면" hidden>
   </main>

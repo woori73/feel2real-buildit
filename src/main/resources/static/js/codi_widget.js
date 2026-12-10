@@ -1,4 +1,4 @@
-// 홈 화면 코디 위젯: 「코디 위젯 만들어 줘」 버튼·명령과 위젯에서 들어온 음성 대화(?voice=1) 시작.
+// 홈 화면 코디 위젯: 메뉴 「홈 화면 위젯」 버튼·「코디 위젯 만들어 줘」 명령과 위젯에서 들어온 음성 대화(?voice=1) 시작.
 (function () {
   'use strict';
   const MESSAGES = {
@@ -18,14 +18,44 @@
     return new URLSearchParams(search || '').get('voice') === '1';
   }
 
-  async function pinWidget(plugin) {
-    if (!plugin?.requestPin) return MESSAGES.missing;
+  async function pinStatus(plugin) {
+    if (!plugin?.requestPin) return 'missing';
     try {
       const { status } = await plugin.requestPin();
-      return MESSAGES[status] || MESSAGES.failed;
+      return MESSAGES[status] ? status : 'failed';
     } catch {
-      return MESSAGES.failed;
+      return 'failed';
     }
+  }
+
+  async function pinWidget(plugin) {
+    return MESSAGES[await pinStatus(plugin)];
+  }
+
+  // 런처가 고정을 못 하거나(미지원·홈 화면 잠금), 요청 뒤에도 위젯이 안 생기면 직접 놓는 방법을 시트로 보여 준다.
+  const HELP_CHECK_MS = 12000;
+  const HELP_HTML = '<div class="codi-drawer-head"><strong id="codiWidgetHelpTitle">홈 화면에 코디 위젯 놓기</strong>'
+    + '<button type="button" class="codi-round" data-close aria-label="위젯 안내 닫기">'
+    + '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>'
+    + '<p class="codi-sheet-note" data-note></p>'
+    + '<ol><li>홈 화면 빈 곳을 길게 누르기</li><li>「위젯」 누르기</li><li>「코디」를 찾아 길게 눌러 홈 화면에 놓기</li></ol>'
+    + '<div class="codi-sheet-actions"><button type="button" class="codi-sheet-primary" data-close>알겠어요</button></div>';
+
+  function showHelp(doc, note) {
+    let sheet = doc.getElementById('codiWidgetHelp');
+    if (!sheet) {
+      sheet = doc.createElement('dialog');
+      sheet.id = 'codiWidgetHelp';
+      sheet.className = 'codi-sheet';
+      sheet.setAttribute?.('aria-labelledby', 'codiWidgetHelpTitle');
+      sheet.innerHTML = HELP_HTML;
+      sheet.addEventListener('click', event => { if (event.target === sheet || event.target.closest?.('[data-close]')) sheet.close(); });
+      doc.body.append(sheet);
+    }
+    const line = sheet.querySelector('[data-note]');
+    if (line) line.textContent = note;
+    if (!sheet.open) sheet.showModal();
+    return sheet;
   }
 
   // Prefer the voice conversation (codiTalk, codi_voice_talk.js); fall back to the dictation mic.
@@ -40,7 +70,18 @@
     const plugin = win.Capacitor?.Plugins?.CodiWidget;
     const status = doc.getElementById('codiWorkStatus');
     const say = text => { if (status) status.textContent = text; };
-    const pin = async () => say(await pinWidget(plugin));
+    const helpNote = '이 휴대폰은 자동으로 놓지 못했어요. 직접 놓을 수 있어요.';
+    const pin = async () => {
+      // 버튼은 메뉴 서랍(모달) 안에 있다. 서랍을 닫아야 결과 문구·시스템 창이 가려지지 않는다.
+      doc.getElementById('codiDrawer')?.close?.();
+      const status = await pinStatus(plugin);
+      say(MESSAGES[status]);
+      if (['unsupported', 'failed', 'missing'].includes(status)) { showHelp(doc, MESSAGES[status]); return; }
+      if (status === 'requested') win.setTimeout?.(async () => {
+        const result = await Promise.resolve(plugin.isSupported?.()).catch(() => null);
+        if (!result?.placed && doc.visibilityState !== 'hidden') showHelp(doc, '추가 창이 안 보였나요? ' + helpNote);
+      }, HELP_CHECK_MS);
+    };
 
     doc.addEventListener('submit', event => {
       const input = doc.getElementById('codiWorkCommand');
@@ -53,13 +94,14 @@
 
     if (plugin) {
       Promise.resolve(plugin.isSupported?.()).then(result => {
-        const nav = doc.querySelector('.codi-bar nav');
+        const nav = doc.getElementById('codiMenuConnect') || doc.querySelector('.codi-bar nav');
         if (!nav || doc.getElementById('codiWidgetPin')) return;
         const button = doc.createElement('button');
         button.type = 'button';
         button.id = 'codiWidgetPin';
         button.className = 'codi-widget-pin';
-        button.textContent = result?.placed ? '위젯 새로 고침' : '코디 위젯 만들어 줘';
+        if (button.dataset) button.dataset.icon = 'widget';
+        button.textContent = result?.placed ? '위젯 새로 고침' : '홈 화면 위젯';
         button.addEventListener('click', pin);
         nav.appendChild(button);
       }).catch(() => {});
@@ -73,7 +115,7 @@
     }
   }
 
-  const api = { isWidgetCommand, wantsVoice, pinWidget, startVoiceWhenReady, bindCodiWidget, MESSAGES };
+  const api = { isWidgetCommand, wantsVoice, pinWidget, pinStatus, showHelp, startVoiceWhenReady, bindCodiWidget, MESSAGES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined' && typeof window !== 'undefined') bindCodiWidget(window, document);
 })();

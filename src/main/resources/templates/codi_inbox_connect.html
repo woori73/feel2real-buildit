@@ -1,11 +1,13 @@
-<!DOCTYPE html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 AI 연결하기 · 코디</title><link rel="stylesheet" href="/css/codi_inbox.css"><script defer src="/js/codi_inbox.js"></script></head>
-<body><main><nav><a href="/codi/inbox">‹ 받은 자료함</a></nav><h1>내 AI 연결하기</h1><p>평소 쓰는 AI에서 자료를 보내세요.</p>
-<section class="card"><h2>챗GPT · 클로드</h2><ol class="steps"><li><span class="diagram" aria-hidden="true">⚙</span><div><strong>연결 설정 열기</strong><p>챗GPT는 설정 → 앱, 클로드는 설정 → 커넥터를 여세요.</p></div></li>
+<!DOCTYPE html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 AI 연결하기 · 코디</title><meta name="theme-color" content="#f3eee6"><link rel="stylesheet" href="/css/codi_page.css?v=1"><link rel="stylesheet" href="/css/codi_inbox.css?v=page-1"><script defer src="/js/codi_inbox.js"></script></head>
+<body class="codi-page-body"><main>
+<header th:replace="~{fragments/_codi_page_bar :: bar('/codi/inbox', '받은 자료함으로 돌아가기', '내 AI 연결하기', '', '')}"></header>
+<p class="codi-page-lead">평소 쓰는 AI에서 코디 자료함으로 자료를 보내요.</p>
+<section class="codi-card"><h2>챗GPT · 클로드</h2><ol class="steps"><li><span class="diagram" aria-hidden="true">⚙</span><div><strong>연결 설정 열기</strong><p>챗GPT는 설정 → 앱, 클로드는 설정 → 커넥터를 여세요.</p></div></li>
 <li><span class="diagram" aria-hidden="true">＋</span><div><strong>F2R 주소 추가</strong><p>챗GPT는 개발자 모드에서 앱 만들기, 클로드는 맞춤 커넥터 추가를 선택하세요.</p><div class="copy"><input id="connector" aria-label="커넥터 주소" value="https://feel2real.co.kr/mcp" readonly><button data-copy="connector">주소 복사</button></div></div></li>
 <li><span class="diagram" aria-hidden="true">✓</span><div><strong>로그인하고 자료 보내기</strong><p>F2R에서 자료함 권한에 동의한 뒤 AI에 파일을 첨부하고 “코디 자료함에 보내 줘”라고 하세요.</p></div></li></ol></section>
-<section class="card"><h2>메일로 보내기 <small>피클 등 · 메일 방식</small></h2>
-<p>전용 주소로 파일을 첨부해 보내세요. 본문은 메모로 남습니다.</p>
+<section class="codi-card"><h2>메일로 보내기 <small>피클 등 · 메일 방식</small></h2>
+<p class="codi-page-lead">전용 주소로 파일을 보내면 본문은 메모로 남아요.</p>
 <p th:if="${#strings.isEmpty(address)}">메일 수신 준비 중</p>
 <div th:unless="${#strings.isEmpty(address)}"><div class="copy"><input id="mail" aria-label="자료함 전용 메일 주소" readonly th:value="${address}"><button data-copy="mail">주소 복사</button></div>
 <form method="post" action="/codi/inbox/address"><button class="quiet">주소 재발급</button> <small>이전 주소는 즉시 종료됩니다.</small></form></div></section>
-<p>메타 AI 연결 · 준비 중</p><p id="feedback" role="status"></p></main></body></html>
+<p class="soon">다른 AI 연결 · 준비 중</p><p id="feedback" role="status"></p></main></body></html>

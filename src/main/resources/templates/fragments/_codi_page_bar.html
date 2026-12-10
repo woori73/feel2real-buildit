@@ -1,0 +1,7 @@
+<!-- 코디 하위 화면 공통 위쪽 줄(코디 앱 위쪽 줄과 같은 모양): 둥근 뒤로 버튼 + 제목 + 오른쪽 작은 알약 버튼(actionHref 가 비면 없음).
+     모양은 /css/codi_page.css. 쓰는 곳: 받은 자료함·내 AI 연결하기·코디 기억 설정·코디 금고·학원 PC 작업 화면. -->
+<header th:fragment="bar(back, backLabel, title, actionHref, actionLabel)" class="codi-page-bar">
+  <a class="codi-page-back" th:href="${back}" th:aria-label="${backLabel}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1 th:text="${title}">코디</h1>
+  <a class="codi-pill" th:if="${!#strings.isEmpty(actionHref)}" th:href="${actionHref}" th:text="${actionLabel}"></a>
+</header>
