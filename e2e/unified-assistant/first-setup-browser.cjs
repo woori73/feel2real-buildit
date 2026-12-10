@@ -19,15 +19,22 @@ const folder = process.env.SETUP_EVIDENCE;
     await page.getByRole('link',{name:'세팅 0/3 완료'}).click();
     // The initial profile response fills the form. Wait for it before entering bank details.
     await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
-    await page.getByLabel('은행',{exact:true}).fill('시험은행');
-    await page.getByLabel('계좌번호').fill('123-456789');
-    await page.getByLabel('예금주').fill('새봄 영어교실');
     const [profileSaved] = await Promise.all([
       page.waitForResponse(response => response.url() === root + '/api/dashboard/codi-setup/profile'
           && response.request().method() === 'PUT'),
       click('저장하고 다음')
     ]);
     expect(profileSaved.ok()).toBeTruthy();
+    await page.getByRole('button', {name:'학원 정보', exact:true}).click();
+    await page.getByLabel('은행', {exact:true}).fill('시험은행');
+    await page.getByLabel('새 계좌번호').fill('0'.repeat(6) + '5678');
+    await page.getByLabel('예금주').fill('새봄 영어교실');
+    await page.getByLabel('현재 비밀번호').fill(process.env.SETUP_TEST_PASSWORD);
+    await click('수납 계좌 변경 요청');
+    await expect(page.locator('#pendingBillingAccount')).toContainText('적용 대기 · 시험은행 ****5678');
+    await expect(page.getByLabel('새 계좌번호')).toHaveValue('');
+    await expect(page.getByLabel('현재 비밀번호')).toHaveValue('');
+    await page.getByRole('button', {name:'반', exact:true}).click();
     await page.getByLabel('반 이름').fill('기초반');
     await page.getByLabel('월',{exact:true}).check();
     await page.getByLabel('시작 시각').fill('16:00'); await page.getByLabel('종료 시각').fill('17:00');

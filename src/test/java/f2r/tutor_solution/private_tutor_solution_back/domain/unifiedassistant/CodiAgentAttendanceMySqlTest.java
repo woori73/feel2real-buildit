@@ -431,7 +431,7 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     ReflectionTestUtils.setField(demo,"demoAcademy",academy);
-    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.Profile("가명 화면 학원",null));
+    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.ProfileInput("가명 화면 학원"));
     var job = (String) hometax.queue(owner,academy,UUID.randomUUID().toString()).get("jobId");
     var claim = pc.claim(worker,job,"ACADEMY_PC","시연 PC");
     var browser = new ProcessBuilder("node","e2e/unified-assistant/codi-work-screen-live.cjs");
@@ -456,8 +456,10 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     ReflectionTestUtils.setField(demo,"demoAcademy",academy);
-    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.Profile("시연 학원",null));
+    setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.ProfileInput("시연 학원"));
     long business = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?",Long.class,academy);
+    db.update("UPDATE easy_businesses SET billing_bank_name=?, billing_account_no=?, billing_account_holder=? WHERE business_id=?",
+        "시험 전용", "0".repeat(6), "시연 학원", business);
     db.update("INSERT INTO easy_students(name,memo) VALUES ('시연별',?)",login);
     long student = db.queryForObject("SELECT student_id FROM easy_students WHERE memo=?",Long.class,login);
     db.update("INSERT INTO easy_tuition_payments(student_id,business_id,target_month,billed_amount,memo) VALUES (?,?,?,?,?)",
@@ -513,7 +515,7 @@ class CodiAgentAttendanceMySqlTest {
     var academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
     when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
     ReflectionTestUtils.setField(access, "academyIds", Set.of(academy));
-    setup.saveProfile(owner.forCodiAcademy(academy), new CodiFirstSetup.Profile("시험 학원", null));
+    setup.saveProfile(owner.forCodiAcademy(academy), new CodiFirstSetup.ProfileInput("시험 학원"));
     long bid =
         db.queryForObject(
             "SELECT business_id FROM academy_easy_business_links WHERE academy_id=?",

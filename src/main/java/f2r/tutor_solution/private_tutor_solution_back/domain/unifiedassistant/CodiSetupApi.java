@@ -43,9 +43,20 @@ class CodiSetupApi {
   }
 
   @PutMapping("/profile")
-  void profile(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody CodiFirstSetup.Profile data) {
+  void profile(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody CodiFirstSetup.ProfileInput data) {
     setup.saveProfile(owner, data);
   }
+  @PutMapping("/billing-account")
+  void requestBillingAccount(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner,
+      @RequestBody CodiFirstSetup.AccountChange input) {
+    setup.requestBillingAccount(owner, input);
+  }
+
+  @DeleteMapping("/billing-account")
+  void cancelBillingAccount(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) {
+    setup.cancelBillingAccount(owner);
+  }
+
   @PostMapping("/classes")
   void addClass(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @RequestBody CodiFirstSetup.ClassInput data) { setup.saveClass(owner, null, data); }
   @PutMapping("/classes/{id}")

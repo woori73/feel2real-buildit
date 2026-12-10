@@ -778,7 +778,8 @@ public class CoordinatorService {
               "counts",
               draft.plan().get("counts")),
           "message",
-          "은행·계좌번호·예금주를 확인한 뒤 같은 요청으로 다시 불러 주세요.");
+          "학원 설정에서 수납 계좌가 적용된 뒤 다시 요청해 주세요.",
+          "setupUrl", "/codi/setup#billing-account");
     }
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }

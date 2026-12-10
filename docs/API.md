@@ -1128,8 +1128,8 @@ LMS 주소가 성립하지 않는다(404).
 - 실제 결제·송금 없음. 카드 정보를 받거나 저장하지 않는다.
 - 관리 API(ROLE_ADMIN, `/api/admin/**` 기존 규칙) — `TuitionBillingAdminController`
   - `GET /api/admin/easy/billing/status` → `{ enabled, cardTest }` (스위치와 무관하게 응답)
-  - `GET /api/admin/easy/billing/links?month=YYYY-MM` → 그 달 수납과 최근 링크 상태(`NONE/ACTIVE/EXPIRED/REVOKED`)
-  - `POST /api/admin/easy/billing/links` body `{ paymentId, bankName, bankAccountNo(숫자·-), bankAccountHolder, ttlDays?(1~60, 기본 14) }` → `{ linkId, url("/pay/{token}"), depositorCode, expiresAt }`. `url`은 이 응답에서만 볼 수 있다(서버는 해시만 저장). 같은 수납의 이전 링크는 회수된다. 남은 청구액이 없으면 `400`.
+  - `GET /api/admin/easy/billing/links?month=YYYY-MM` → 그 달 수납과 최근 링크 상태(`NONE/ACTIVE/ACCOUNT_REVIEW_PENDING/EXPIRED/REVOKED`)
+  - `POST /api/admin/easy/billing/links` body `{ paymentId, ttlDays?(1~60, 기본 14) }` → `{ linkId, url("/pay/{token}"), depositorCode, expiresAt }`. `url`은 이 응답에서만 볼 수 있다(서버는 해시만 저장). 같은 수납의 이전 링크는 회수된다. 해당 학원의 적용 중인 등록 계좌만 사용한다. 예전 클라이언트가 보낸 계좌 필드는 무시한다. 남은 청구액이 없으면 `400`.
   - `POST /api/admin/easy/billing/links/{linkId}/revoke` → `204` (행은 남고 상태만 REVOKED)
   - `POST /api/admin/easy/billing/matches/run` body `{ businessId, from, to }`(최대 92일) → `{ scanned, alreadyHandled, autoRecorded, review }`. 같은 입금은 한 번만 처리된다.
   - `GET /api/admin/easy/billing/matches?applied=false|true` → 확인 필요 목록 / 납부로 기록된 목록
@@ -1137,7 +1137,8 @@ LMS 주소가 성립하지 않는다(404).
   - `POST /api/admin/easy/billing/matches/{matchId}/dismiss` → `204` (수강료 아님)
   - `POST /api/admin/easy/billing/matches/{matchId}/cancel` → `204` (납부 기록에서 빼고 확인 목록으로)
 - 공개 화면(로그인 없음, IP당 분당 30회, `Cache-Control: no-store`·`Referrer-Policy: no-referrer`·`X-Robots-Tag: noindex`) — `TuitionPayPageController`. 없는·회수·만료 토큰은 구분 없이 `404`. 응답에 학생 실명·연락처 없음.
-  - `GET /pay/{token}` 청구 안내(SSR)
+  - `GET /pay/{token}` 청구 안내(SSR). 계좌번호는 끝 네 자리만 표시한다. 발급 당시 계좌가 현재 등록과 다르면 원장 확인 대기만 표시한다.
+  - `POST /pay/{token}/account-copy`는 열린 미납 링크에서 계좌 복사를 눌렀을 때만 사용한다. 현재 등록과 일치하는 경우에만 계좌번호를 캐시 금지 응답으로 반환한다.
   - `POST /pay/{token}/checkout` 주문 생성 후 결제창으로 이동(금액은 서버의 남은 청구액, 요청 금액을 받지 않음)
   - `GET /pay/{token}/test-checkout?orderId=` 시험 결제창
   - `GET /pay/{token}/success?orderId=&paymentKey=&amount=` 서버 금액 확인·승인 후 결과 화면. 금액이 주문과 다르면 승인하지 않는다. 이미 결제된 주문이면 다시 기록하지 않는다.
@@ -5733,7 +5734,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
   - `f2r_student_import {requestId, businessId?, rows}`는 `coord:draft`에 동의한 ADMIN 또는 자기 학원 TUTOR가 사용한다. 각 행은 `{name, school?, grade?, enrolledOn?, className?, monthlyFee?, memo?}`이고 한 번에 1~100행이다. 여러 사업체의 원장은 businessId를 지정한다. 등록일은 YYYY-MM-DD, 학년은 0~12(미입력 시 원장 저장값 0), 기본 수강료는 0 이상의 정수 원(미입력 시 NULL)이다. 연락처 등 추가 열은 거부한다.
   - 초안의 `summary.rows`에 행 번호, 가린 이름, 학년, 반, 수강료와 상태를 반환한다. 같은 학원에 이름·학년이 있으면 `EXISTS`, 빈 이름·입력 오류·명단 안 이름 중복은 `CHECK`와 사유, 나머지는 `NEW`다. `summary.counts`의 `newStudents/assignments/monthlyFees`는 NEW만 센다. 같은 요청 ID로 같은 초안을 다시 볼 수 있다.
   - 표를 확인하고 동의하면 `f2r_confirm {jobId, planHash}` 한 번으로 NEW 학생·반 배정·기본 수강료를 저장한다. 없는 반은 수업 요일 없이 만든다. 같은 승인 재시도는 이미 기록됨을 반환한다. 10분 이내 `f2r_undo {jobId}`는 이번에 만든 학생과 배정·신설 반을 함께 삭제한다. 다른 기록이 붙었거나 상태가 달라지면 묶음 전체를 보존하고 사유를 반환한다.
-  - `f2r_tuition_bill_month {requestId, businessId?, month, withLinks?, dueDays?, bankName?, bankAccountNo?, bankAccountHolder?}`는 `coord:draft`로 자기 학원 재원생 최대 300명의 월 청구 초안을 만든다. month는 YYYY-MM, 링크 기본값은 true, 기한은 기본 14일(1~60일)이다. `summary.rows`에 NEW·EXISTS·NO_FEE, `summary.counts`에 신규 청구 수·합계와 링크·기존·미설정 수를 반환한다. 잔액이 남은 기존 청구에는 유효 링크가 없을 때만 링크를 만든다. 수납 계좌는 같은 사업체의 최근 링크를 사용하고 끝 네 자리만 보여 준다. 처음이면 `needsBankAccount=true`를 반환하므로 같은 요청에 은행·계좌번호·예금주를 추가한다.
+  - `f2r_tuition_bill_month {requestId, businessId?, month, withLinks?, dueDays?}`는 `coord:draft`로 자기 학원 재원생 최대 300명의 월 청구 초안을 만든다. month는 YYYY-MM, 링크 기본값은 true, 기한은 기본 14일(1~60일)이다. `summary.rows`에 NEW·EXISTS·NO_FEE, `summary.counts`에 신규 청구 수·합계와 링크·기존·미설정 수를 반환한다. 잔액이 남은 기존 청구에는 유효 링크가 없을 때만 링크를 만든다. 학원의 등록 계좌를 쓰고 끝 네 자리만 표시한다. 적용 계좌가 없으면 `needsBankAccount=true`와 설정 화면 주소를 반환한다. 승인 전에 적용 계좌가 바뀌면 새 초안을 요청한다.
   - 월 청구 확정은 청구·링크를 한 트랜잭션에 저장하고 `sendPageUrl`을 반환한다. `GET /easy/billing/send/{batchId}`는 로그인 후 해당 묶음을 확정한 원장이 24시간 동안 연다. 다른 계정은 403, 만료는 410이다. 학생별 가린 이름·미납 금액·확인번호·카카오 공유 버튼을 표시한다. 「보냄」은 해당 브라우저에만 저장한다.
   - `f2r_tuition_deposit_check {requestId,businessId?,month?}`는 대상 월(기본 이번 달)의 수입·계좌 거래에 기존 대조를 즉시 적용한다. `depositSummary.autoRecorded`는 이번 요청의 자동 기록(가린 이름·금액), `review`는 확인이 필요한 입금(matchId·사유), `unpaidCount`는 그 달 미납 학생 수다. 같은 요청은 저장된 결과를 반환한다. `f2r_tuition_deposit_decide {matchId,decision}`은 CONFIRM 또는 DISMISS 초안을 반환하고 원장이 동의한 뒤 `f2r_confirm`으로 실행한다. 후보 수납을 특정하지 못하면 수납 화면에서 고른다. 통장 거래를 저장한 `save_easy_site_rows` 응답은 입금 확인을 제안한다. 청구 링크 스위치가 꺼져 있으면 코디 청구·입금 요청을 거절한다.
   - `f2r_student_change {requestId, action, …}` (쓰기 도구, 초안만) — `CREATE`(name 필수, school·grade·enrolledOn·memo) / `UPDATE`(studentId 필수, 바꿀 것만 name·school·grade·status·memo·monthlyFee(0 이상 정수 원, null로 해제, 생략 시 유지). 원장의 UPDATE는 자기 학원 기본 수강료 변경·해제에 사용한다; 퇴원 `status=WITHDRAWN`, 졸업 `GRADUATED`). **학생·학부모 연락처는 받지 않고 수정 때도 기존 값 유지.** 같은 이름의 재원생이 있으면 제목에 경고.
@@ -6056,8 +6057,10 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 | 메서드 | 경로 (공통 경로 기준) | 동작 |
 |---|---|---|
-| GET | / | 학원 이름·수납 계좌와 반·재원생 명단 조회 |
-| PUT | /profile | 학원 표시 이름·선택 계좌 저장, 사업체가 없으면 같은 트랜잭션으로 생성·연결 |
+| GET | / | 학원 이름, 현재 및 적용 대기 계좌의 끝 네 자리, 적용 시각, 반·재원생 명단 조회 |
+| PUT | /profile | 학원 표시 이름 저장, 사업체가 없으면 같은 트랜잭션으로 생성·연결 |
+| PUT | /billing-account | 원장의 현재 비밀번호와 새 계좌 입력으로 변경을 요청한다. 계정 이메일로 즉시 알림을 발송하며 새 계좌는 24시간 뒤 적용된다. |
+| DELETE | /billing-account | 아직 적용되지 않은 변경을 원장이 취소한다. |
 | POST | /later | 이 원장·학원의 첫 세팅을 나중으로 미루기 |
 | POST, PUT, DELETE | /classes, /classes/{id} | 반 생성·수정·종료. 학생이 있으면 종료 거부 |
 | POST | /imports | requestId와 최대 100행으로 STUDENT_IMPORT 초안과 분류 합계 생성 |

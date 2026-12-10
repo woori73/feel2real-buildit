@@ -10,7 +10,13 @@
   <link rel="stylesheet" href="/css/easy.css">
 </head>
 <body>
-  <div class="easy-container">
+  <main class="easy-container" th:if="${bill.accountReviewPending}">
+    <div class="easy-card">
+      <h1>원장 확인 대기</h1>
+      <p>학원에서 수납 계좌를 확인 중입니다. 새 안내를 받을 때까지 입금을 기다려 주세요.</p>
+    </div>
+  </main>
+  <div class="easy-container" th:unless="${bill.accountReviewPending}">
     <div class="easy-title" th:text="${bill.bankName == '시험 전용' ? '시연 학원' : bill.academyName}">학원</div>
     <p class="easy-sub">수강료 안내</p>
 
@@ -36,7 +42,7 @@
         <li class="item"><div class="row"><span class="s">보내는 분 이름 뒤에</span><span class="amt" th:text="${bill.depositorCode}">0000</span></div></li>
       </ul>
       <p class="desc" style="margin-top:10px">보내는 분(입금자명)에 숫자 <strong th:text="${bill.depositorCode}">0000</strong>을 꼭 넣어 주세요. 예: <span th:text="|홍길동${bill.depositorCode}|">홍길동0000</span>. 금액과 이 숫자가 맞아야 자동으로 확인됩니다.</p>
-      <button class="btn-secondary" id="btnCopyAccount" type="button">계좌번호 복사</button>
+      <button class="btn-secondary" id="btnCopyAccount" type="button" th:data-copy-url="@{/pay/{t}/account-copy(t=${token})}">계좌번호 복사</button>
     </div>
 
     <div class="easy-card" th:if="${cardTest and !bill.paid}">
@@ -61,10 +67,18 @@
     (function () {
       var btn = document.getElementById('btnCopyAccount');
       if (!btn) return;
-      btn.addEventListener('click', function () {
-        var text = document.getElementById('accountNo').textContent;
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(text).then(function () { btn.textContent = '복사했습니다'; });
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try {
+          var response = await fetch(btn.dataset.copyUrl, { method: 'POST', cache: 'no-store' });
+          if (!response.ok) throw new Error();
+          var data = await response.json();
+          await navigator.clipboard.writeText(data.accountNumber);
+          btn.textContent = '복사했습니다';
+        } catch {
+          btn.textContent = '복사하지 못했습니다. 안내를 다시 확인해 주세요.';
+        } finally {
+          btn.disabled = false;
         }
       });
     })();

@@ -54,6 +54,7 @@ class CodiFirstSetupMySqlTest {
   @Autowired CoordinatorService coordinator;
   @Autowired CoordIdentityRepository identities;
   @MockitoBean AcademyAssistantAdapter externalAcademy;
+  @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService accountMail;
 
   @Test void givenTwoOwnersAndMissingLink_whenSettingUpInTheBrowser_thenOnlyOwnStudentsAndAttendanceDraftAreVisible() throws Exception {
     // given: isolated test DB. Only the external AcademyCraft owner lookup is replaced.
@@ -85,16 +86,43 @@ class CodiFirstSetupMySqlTest {
     process.environment().put("SETUP_OWNER_TOKEN", tokens.issue(owner.userId(), owner.loginId(), owner.role()));
     process.environment().put("SETUP_OTHER_TOKEN", tokens.issue(other.userId(), other.loginId(), other.role()));
     process.environment().put("SETUP_EVIDENCE",folder.toString());
+    process.environment().put("SETUP_TEST_PASSWORD", "sample-Test-123");
     CodiBrowserProcess.run(process, "first-setup", 180);
 
-    // then: a single link was provisioned, the receiving account is saved and withdrawal retained the student.
+    // then: one link was provisioned, the new account waits, and the withdrawn student is retained.
     var biz = db.queryForList("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
     assertThat(biz).hasSize(1);
-    assertThat(db.queryForObject("SELECT billing_bank_name FROM easy_businesses WHERE business_id=?", String.class, biz.getFirst())).isEqualTo("시험은행");
+    assertThat(db.queryForObject("SELECT pending_billing_bank_name FROM easy_businesses WHERE business_id=?", String.class, biz.getFirst())).isEqualTo("시험은행");
     assertThat(db.queryForObject("""
         SELECT s.status FROM easy_students s JOIN easy_class_members m USING(student_id) JOIN easy_classes c USING(class_id)
         WHERE c.business_id=? AND s.name='연습생'
         """, String.class,biz.getFirst())).isEqualTo("WITHDRAWN");
+  }
+
+  @Test void givenOwnerAccount_whenReauthRequiredAndChangeCancelled_thenOnlyVerifiedRequestNotifies() {
+    // given
+    var owner = signup("수납 계좌 시험 학원");
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var scoped = owner.forCodiAcademy(academy);
+    when(externalAcademy.codiOwnerAcademyId(scoped)).thenReturn(academy);
+    setup.saveProfile(scoped, new CodiFirstSetup.ProfileInput("수납 계좌 시험 학원"));
+    String fixture = "0".repeat(6) + "5678";
+    // when / then
+    assertThatThrownBy(() -> setup.requestBillingAccount(scoped,
+        new CodiFirstSetup.AccountChange("시험은행", fixture, "가명 학원", "wrong-test-password")))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    assertThat(setup.details(scoped).profile().pendingAccount()).isNull();
+    org.mockito.Mockito.verifyNoInteractions(accountMail);
+    var request = new CodiFirstSetup.AccountChange("시험은행", fixture, "가명 학원", "sample-Test-123");
+    setup.requestBillingAccount(scoped, request);
+    setup.requestBillingAccount(scoped, request);
+    org.mockito.Mockito.verify(accountMail).sendNotice(
+        org.mockito.ArgumentMatchers.eq(owner.loginId() + "@example.test"),
+        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.argThat(body -> !body.contains(fixture)));
+    assertThat(setup.details(scoped).profile().account()).isNull();
+    assertThat(setup.details(scoped).profile().pendingAccount().maskedNumber()).isEqualTo("****5678");
+    setup.cancelBillingAccount(scoped);
+    assertThat(setup.details(scoped).profile().pendingAccount()).isNull();
   }
 
   @Test void givenLegacyWithdrawals_whenConfirmingCleanup_thenOnlyOwnAssignmentsAreReleasedWithoutLosingHistory() {
@@ -106,8 +134,8 @@ class CodiFirstSetupMySqlTest {
     var otherScoped = other.forCodiAcademy(away);
     when(externalAcademy.codiOwnerAcademyId(scoped)).thenReturn(academy);
     when(externalAcademy.codiOwnerAcademyId(otherScoped)).thenReturn(away);
-    setup.saveProfile(scoped, new CodiFirstSetup.Profile("묶음 정리 시험 학원", null));
-    setup.saveProfile(otherScoped, new CodiFirstSetup.Profile("묶음 정리 다른 학원", null));
+    setup.saveProfile(scoped, new CodiFirstSetup.ProfileInput("묶음 정리 시험 학원"));
+    setup.saveProfile(otherScoped, new CodiFirstSetup.ProfileInput("묶음 정리 다른 학원"));
     long bid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
     long otherBid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, away);
     var form = new EasyAttendanceService.ClassForm("시험용 진행표 전체", null, null, List.of(), null, null, null, null);
@@ -169,7 +197,7 @@ class CodiFirstSetupMySqlTest {
     long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
     var p = owner.forCodiAcademy(academy);
     when(externalAcademy.codiOwnerAcademyId(p)).thenReturn(academy);
-    setup.saveProfile(p, new CodiFirstSetup.Profile("묶음 출결 시험 학원", null));
+    setup.saveProfile(p, new CodiFirstSetup.ProfileInput("묶음 출결 시험 학원"));
     long bid = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
     var clazz = attendance.createClass(bid, new EasyAttendanceService.ClassForm("3반",null,null,List.of(),null,null,null,null));
     var entries = new ArrayList<CodiBatchAttendance.Entry>();

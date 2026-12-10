@@ -653,9 +653,9 @@ public class McpGateway {
         "F2R 출결부의 반 목록(반 이름·선생님·요일·시간·정원·인원)을 봅니다. classId를 주면 그 반 학생(가린 이름·학년)도 줍니다.",
         Map.of("classId", id, "includeEnded", Map.of("type", "boolean"), "businessId", id), List.of()));
     out.add(writeTool("f2r_tuition_bill_month",
-        "재원생 월 청구와 학부모 안내 링크 초안입니다. needsBankAccount면 받는 은행·계좌·예금주를 받아 다시 요청하세요. 합계를 보여 주고 동의 후 f2r_confirm, sendPageUrl은 원장이 직접 엽니다.",
+        "재원생 월 청구와 학부모 안내 링크 초안입니다. needsBankAccount면 학원 수납 계좌 설정을 안내하세요. 합계를 보여 주고 동의 후 f2r_confirm, sendPageUrl은 원장이 직접 엽니다.",
         Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
-            "dueDays",integer(1,60),"bankName",string(),"bankAccountNo",string(),"bankAccountHolder",string()),List.of("requestId","month")));
+            "dueDays",integer(1,60)),List.of("requestId","month")));
     out.add(writeTool("f2r_tuition_deposit_check",
         "원장이 요청하면 해당 월(기본 이번 달) 장부 입금을 대조합니다. 확실한 입금은 즉시 납부 기록에 반영하고, 나머지는 확인 필요 사유와 미납 인원을 돌려줍니다.",
         Map.of("requestId",string(),"businessId",id,"month",string()),List.of("requestId")));

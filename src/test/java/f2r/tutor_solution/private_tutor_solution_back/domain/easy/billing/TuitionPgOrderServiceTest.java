@@ -36,6 +36,7 @@ class TuitionPgOrderServiceTest {
     order = EasyTuitionPgOrder.builder().orderId("order1").link(link).payment(payment)
         .amount(300_000).gateway("FAKE").build();
     when(linkService.findOpen(token, NOW)).thenReturn(Optional.of(link));
+    when(linkService.matchesRegisteredAccount(link, NOW)).thenReturn(true);
     when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(orders.findLockedByOrderId("order1")).thenReturn(Optional.of(order));
     when(orders.findByOrderId("order1")).thenReturn(Optional.of(order));

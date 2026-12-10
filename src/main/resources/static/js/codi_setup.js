@@ -143,7 +143,13 @@
     lastImport = data.recentImportId;
     $('undo').hidden = !lastImport;
     $('profile').elements.name.value = data.profile.name || '';
-    for (const key of ['bank','number','holder']) $('profile').elements[key].value = data.profile.account?.[key] || '';
+    const {account, pendingAccount, pendingEffectiveAt} = data.profile;
+    const description = value => [value.bank, value.maskedNumber, value.holder].join(' · ');
+    $('activeBillingAccount').textContent = account ? '사용 중 · ' + description(account) : '사용 중인 수납 계좌가 없습니다.';
+    $('pendingBillingAccount').hidden = !pendingAccount;
+    $('pendingBillingAccount').textContent = pendingAccount
+      ? '적용 대기 · ' + description(pendingAccount) + ' · ' + pendingEffectiveAt.slice(0, 16).replace('T', ' ') + ' (한국 시간)' : '';
+    $('cancelBillingAccount').hidden = !pendingAccount;
     $('classList').replaceChildren();
     for (const c of data.classes) {
       const line = el('div'); line.className = 'class-row';
@@ -199,12 +205,29 @@
   document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => step(Number(b.dataset.step)));
   $('later').onclick = () => run(async () => { await api('/later','POST'); location.assign('/codi'); });
   $('profile').onsubmit = event => { event.preventDefault(); run(async () => {
-    const f = event.target.elements;
-    const account = Object.fromEntries(['bank','number','holder'].map(k => [k,f[k].value.trim()]));
-    if (Object.values(account).some(Boolean) && !Object.values(account).every(Boolean)) throw new Error('계좌를 저장하려면 은행·계좌번호·예금주를 모두 입력해 주세요.');
-    await api('/profile','PUT',{name:f.name.value,account:account.number ? account : null});
+    await api('/profile', 'PUT', {name:event.target.elements.name.value});
     await refresh(); step(2);
   }); };
+  $('billing-account').onsubmit = event => { event.preventDefault(); run(async () => {
+    const form = event.target;
+    const f = form.elements;
+    try {
+      await api('/billing-account', 'PUT', {
+        bank:f.bank.value.trim(), number:f.number.value.trim(), holder:f.holder.value.trim(), password:f.password.value
+      });
+    } finally {
+      f.password.value = '';
+      f.number.value = '';
+    }
+    form.reset();
+    await refresh();
+    $('notice').textContent = '수납 계좌 변경을 요청했습니다.';
+  }); };
+  $('cancelBillingAccount').onclick = () => run(async () => {
+    await api('/billing-account', 'DELETE');
+    await refresh();
+    $('notice').textContent = '수납 계좌 변경 요청을 취소했습니다.';
+  });
   $('classForm').onreset = event => { event.preventDefault(); setClass(null); };
   $('classForm').onsubmit = event => { event.preventDefault(); run(async () => {
     const f=event.target.elements;
@@ -269,5 +292,8 @@
   });
   $('finish').onclick=() => run(async () => { await refresh(); if (data.students.length) step(4); });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-  row(); step(1); run(refresh);
+  row(); step(1); run(async () => {
+    await refresh();
+    if (location.hash === '#billing-account') $('billing-account').scrollIntoView();
+  });
 })();
