@@ -3,10 +3,14 @@
   'use strict';
 
   // 「12월 10일 오후 8:38」처럼 휴대폰 현지 시각으로. 저장된 시각(turn.at)이 없으면 받은 시각(now)을 쓴다.
-  function replyTime(at, now = new Date(), locale = 'ko-KR', timeZone) {
+  function replyTime(at, now = new Date(), timeZone) {
     const parsed = at ? new Date(at) : null;
     const when = parsed && !Number.isNaN(parsed.getTime()) ? parsed : now;
-    return when.toLocaleString(locale, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+    // 기기마다 한국어 날짜 데이터가 달라(「PM」으로 나오는 기기도 있음) 숫자만 받아 직접 쓴다.
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23',
+      minute: '2-digit', ...(timeZone ? { timeZone } : {}) }).formatToParts(when).map(p => [p.type, p.value]));
+    const hour = Number(parts.hour) % 24;
+    return `${Number(parts.month)}월 ${Number(parts.day)}일 ${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${parts.minute}`;
   }
 
   // 글자만 복사한다(화면 꾸밈 없이). 안드로이드 WebView 처럼 clipboard API 가 막히면 숨은 글상자 + execCommand 로.

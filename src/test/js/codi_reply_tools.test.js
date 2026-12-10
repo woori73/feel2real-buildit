@@ -7,7 +7,7 @@ test('given a stored reply time when showing it then it reads as Korean month, d
   const stored = '2026-12-10T11:38:00Z';
   const reopened = new Date('2026-12-11T09:00:00Z');
   // when
-  const label = replyTime(stored, reopened, 'ko-KR', 'Asia/Seoul');
+  const label = replyTime(stored, reopened, 'Asia/Seoul');
   // then: 다시 연 시각이 아니라 원래 시각
   assert.equal(label, '12월 10일 오후 8:38');
 });
@@ -16,8 +16,14 @@ test('given no stored time when showing a fresh reply then the receive time is u
   // given
   const received = new Date('2026-12-10T00:05:00Z');
   // when / then
-  assert.equal(replyTime(undefined, received, 'ko-KR', 'Asia/Seoul'), '12월 10일 오전 9:05');
-  assert.equal(replyTime('not a date', received, 'ko-KR', 'Asia/Seoul'), '12월 10일 오전 9:05');
+  assert.equal(replyTime(undefined, received, 'Asia/Seoul'), '12월 10일 오전 9:05');
+  assert.equal(replyTime('not a date', received, 'Asia/Seoul'), '12월 10일 오전 9:05');
+});
+
+test('given midnight and noon when showing then 오전 12시·오후 12시로 읽힌다', () => {
+  // given / when / then
+  assert.equal(replyTime('2026-12-09T15:00:00Z', undefined, 'Asia/Seoul'), '12월 10일 오전 12:00');
+  assert.equal(replyTime('2026-12-10T03:07:00Z', undefined, 'Asia/Seoul'), '12월 10일 오후 12:07');
 });
 
 test('given a working clipboard when copying a reply then the plain text is written once', async () => {
