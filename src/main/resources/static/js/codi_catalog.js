@@ -16,6 +16,8 @@
   const list = dialog.querySelector('.codi-catalog-list');
   const nav = dialog.querySelector('nav');
   const field = document.getElementById('codiWorkCommand');
+  const templates = window.CodiCatalogTemplates;
+  const manage = document.getElementById('codiTemplateManage');
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -32,8 +34,9 @@
           return r.json();
         }),
         fetch('/api/codi/vault/facts', {cache:'no-store'}).then(r => r.ok ? r.json() : null)
-          .then(data => Array.isArray(data?.facts) ? data.facts : []).catch(() => [])
-      ]).then(([data, facts]) => ({...data, facts}));
+          .then(data => Array.isArray(data?.facts) ? data.facts : []).catch(() => []),
+        templates?.load().catch(() => null)
+      ]).then(([data, facts, templateData]) => ({...data, facts, templateData}));
       request = pending;
       pending.catch(() => { if (request === pending) request = null; });
     }
@@ -71,20 +74,30 @@
   }
   function render(data) {
     nav.replaceChildren();
-    const categories = data.cards.some(c => c.chip === '위키') ? [...chips,'위키'] : chips;
+    const available = data.templateData?.cards || [];
+    const categories = [...chips];
+    if (data.cards.some(c => c.chip === '위키')) categories.push('위키');
+    if (available.length) categories.push('공유한 틀');
+    manage.hidden = !data.templateData;
+    if (data.templateData) manage.onclick = () => templates.manage(data.templateData);
     for (const name of categories) {
       const button = el('button',name);
       button.type = 'button';
       button.setAttribute('aria-pressed',String(name === chip));
       button.addEventListener('click',() => {
         chip = name;
+        templates?.reset();
         render(data);
         [...nav.children].find(b => b.textContent === name)?.focus();
       });
       nav.append(button);
     }
     const shown = ordered(data).filter(c => chip === '추천' || c.chip === chip);
-    list.replaceChildren(...shown.map(c => cardNode(c,data,data.personal.includes(c.id))));
+    const builtin = shown.map(c => cardNode(c,data,data.personal.includes(c.id)));
+    const pinned = chip === '추천' ? available.filter(c => c.pinned).map(templates.row) : [];
+    const shared = chip === '공유한 틀' ? available.map(templates.row)
+      : chip === '추천' ? available.filter(c => !c.pinned).map(templates.row) : [];
+    list.replaceChildren(...pinned, ...builtin, ...shared);
   }
   // 개인 비서 화면에는 둘러보기 버튼이 없다(학원 업무 카드).
   document.getElementById('codiExploreOpen')?.addEventListener('click',async () => {
@@ -103,6 +116,14 @@
     }
   });
   document.getElementById('codiExploreClose').addEventListener('click',() => dialog.close());
+  templates?.onChange(async () => {
+    request = null;
+    const current = owner;
+    try {
+      const data = await load();
+      if (current === owner && dialog.open) render(data);
+    } catch { /* Leave the displayed save receipt readable. */ }
+  });
   window.addEventListener('codi-session',event => {
     const next = event.detail?.principal || null;
     if (next === owner) return;
@@ -119,7 +140,9 @@
       if (current !== owner || !row.isConnected) return;
       const group = el('section','','codi-task-recommend');
       group.setAttribute('aria-label','추천하는 일');
-      for (const card of ordered(data).slice(0,3)) group.append(cardNode(card,data,data.personal.includes(card.id)));
+      const pinned = (data.templateData?.cards || []).filter(c => c.pinned).slice(0,3);
+      for (const card of pinned) group.append(templates.row(card));
+      for (const card of ordered(data).slice(0,3 - pinned.length)) group.append(cardNode(card,data,data.personal.includes(card.id)));
       insert(group);
     } catch { /* The greeting remains usable without recommendations. */ }
   }};
