@@ -2,7 +2,7 @@ const { test } = require('@playwright/test');
 const { open,say,expect } = require('./codi-agent-fixture.cjs');
 
 const ALERTS = [
-  { kind:'APPROVAL', priority:90, title:'원장님, 제가 만든 초안 2건이 승인을 기다리고 있어요.', detail:'보시고 괜찮으면 승인만 눌러 주세요. 그 전에는 기록하지 않아요.',
+  { kind:'APPROVAL', priority:90, title:'제가 만든 초안 2건이 승인을 기다리고 있어요.', detail:'보시고 괜찮으면 승인만 눌러 주세요. 그 전에는 기록하지 않아요.',
     actions:[{ type:'ASK', label:'코디에게 맡기기', value:'승인 기다리는 초안 보여 줘' }], hideKey:'APPROVAL' },
   { kind:'GRADING', priority:70, title:'채점 기다리는 답지가 3건 있어요. 먼저 볼까요?', detail:'사진을 보고 제가 바로 채점해 드릴게요.',
     actions:[{ type:'ASK', label:'코디에게 맡기기', value:'채점 대기 목록 보여 줘' }, { type:'OPEN', label:'열기', value:'/easy/records' }], hideKey:'GRADING' }

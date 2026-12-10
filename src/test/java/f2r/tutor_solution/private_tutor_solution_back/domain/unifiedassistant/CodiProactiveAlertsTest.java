@@ -30,16 +30,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class CodiProactiveAlertsTest {
   private static final LocalDate TODAY = LocalDate.of(2026, 12, 10); // 목요일
   private static final AuthenticatedPrincipal OWNER = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
+  private static final String ADDRESS = "원장님"; // 사용자가 기억에 정한 호칭 예
 
   private static CodiProactiveAlerts.Facts facts(int approvals, int stalled, int grading, int unpaid) {
-    return new CodiProactiveAlerts.Facts(true, approvals, stalled, 0, null, unpaid, grading,
+    return new CodiProactiveAlerts.Facts(true, true, approvals, stalled, 0, null, unpaid, grading,
         List.of(), List.of(), List.of());
   }
 
   @Test
   void givenSeveralFacts_whenComposing_thenSortsByPriorityAndSpeaksInFirstPersonWithCountsOnly() {
     // given
-    var f = new CodiProactiveAlerts.Facts(true, 2, 1, 2, 3L, 3, 4,
+    var f = new CodiProactiveAlerts.Facts(true, true, 2, 1, 2, 3L, 3, 4,
         List.of(), List.of(new CodiProactiveAlerts.ClassSlot("16:00", "중2반")), List.of());
 
     // when
@@ -96,7 +97,7 @@ class CodiProactiveAlertsTest {
   @Test
   void givenManyAlerts_whenFiltering_thenKeepsOnlyTheTopFour() {
     // given
-    var f = new CodiProactiveAlerts.Facts(true, 1, 1, 1, 1L, 1, 1, List.of(),
+    var f = new CodiProactiveAlerts.Facts(true, true, 1, 1, 1, 1L, 1, 1, List.of(),
         List.of(new CodiProactiveAlerts.ClassSlot("10:00", "고1반")), List.of());
 
     // when
@@ -113,7 +114,7 @@ class CodiProactiveAlertsTest {
     var alerts = CodiProactiveAlerts.compose(facts(2, 0, 3, 0));
 
     // when
-    var greeted = CodiProactiveAlerts.greet(alerts, CodiProactiveAlerts.ADDRESS);
+    var greeted = CodiProactiveAlerts.greet(alerts, ADDRESS);
 
     // then
     assertThat(greeted.get(0).title()).isEqualTo("원장님, 제가 만든 초안 2건이 승인을 기다리고 있어요.");
@@ -123,12 +124,12 @@ class CodiProactiveAlertsTest {
   @Test
   void givenTodayClassesAndAlerts_whenBriefing_thenTitleAndThreeToFiveItems() {
     // given
-    var f = new CodiProactiveAlerts.Facts(false, 2, 0, 0, null, 0, 3,
+    var f = new CodiProactiveAlerts.Facts(false, true, 2, 0, 0, null, 0, 3,
         List.of(new CodiProactiveAlerts.ClassSlot("16:00", "중2반"), new CodiProactiveAlerts.ClassSlot("18:30", "고1반")),
         List.of(), List.of());
 
     // when
-    var brief = CodiProactiveAlerts.brief(f, CodiProactiveAlerts.compose(f), CodiProactiveAlerts.ADDRESS);
+    var brief = CodiProactiveAlerts.brief(f, CodiProactiveAlerts.compose(f), ADDRESS);
 
     // then
     assertThat(brief.title()).isEqualTo("원장님, 좋은 아침이에요. 오늘 수업이 2개 있어요.");
@@ -142,7 +143,7 @@ class CodiProactiveAlertsTest {
     var f = facts(0, 0, 0, 0);
 
     // when
-    var brief = CodiProactiveAlerts.brief(f, List.of(), CodiProactiveAlerts.ADDRESS);
+    var brief = CodiProactiveAlerts.brief(f, List.of(), ADDRESS);
 
     // then
     assertThat(brief.title()).isEqualTo("원장님, 좋은 아침이에요. 오늘은 예정된 수업이 없어요.");
@@ -160,6 +161,7 @@ class CodiProactiveAlertsTest {
     // then
     assertThat(summary).startsWith("\n코디가 먼저 찾은 일").contains("- 제가 만든 초안 1건이", "- 채점 기다리는 답지가 2건",
         "뭐부터 할까?", "승인한 뒤에만");
+    assertThat(summary).contains("사용자가 「뭐부터 할까?」", "사용자가 승인한 뒤에만").doesNotContain("원장");
     assertThat(CodiProactiveAlerts.summary(List.of())).isEmpty();
   }
 
@@ -192,7 +194,7 @@ class CodiProactiveAlertsTest {
     assertThat(releases).containsExactly(
         new CodiProactiveAlerts.Release("codi-app-0-5", "코디 앱 새 버전이 나왔어요.", "/codi/setup"),
         new CodiProactiveAlerts.Release("next", "새 비서 앱이 나왔어요.", ""));
-    assertThat(CodiProactiveAlerts.compose(new CodiProactiveAlerts.Facts(false, 0, 0, 0, null, 0, 0,
+    assertThat(CodiProactiveAlerts.compose(new CodiProactiveAlerts.Facts(false, false, 0, 0, 0, null, 0, 0,
         List.of(), List.of(), releases)).getFirst().hideKey()).isEqualTo("RELEASE:codi-app-0-5");
   }
 
@@ -263,7 +265,7 @@ class CodiProactiveAlertsTest {
     when(businesses.allowedBusinesses(any())).thenThrow(new IllegalStateException("down"));
     when(jobs.pendingApprovals(7L)).thenReturn(2);
     var service = new CodiProactiveAlerts(access, businesses, mock(EasyAttendanceService.class),
-        mock(EasyLessonRecordService.class), jobs, provider(null), provider(null), provider(null),
+        mock(EasyLessonRecordService.class), jobs, provider(null), provider(null), provider(null), provider(null),
         mock(JdbcTemplate.class), List.of(), fixed());
 
     // when
@@ -271,13 +273,88 @@ class CodiProactiveAlertsTest {
 
     // then
     assertThat(alerts).extracting(CodiProactiveAlerts.Alert::title)
-        .containsExactly("원장님, 제가 만든 초안 2건이 승인을 기다리고 있어요.");
+        .containsExactly("제가 만든 초안 2건이 승인을 기다리고 있어요.");
+  }
+
+  @Test
+  void givenStoredAddressInMemory_whenReading_thenFirstCardStartsWithThatAddress() {
+    // given
+    var access = mock(CodiAppAccess.class);
+    var jobs = mock(CodiAlertReads.class);
+    var memories = mock(CodiMemories.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+    when(jobs.pendingApprovals(7L)).thenReturn(1);
+    when(memories.address(OWNER)).thenReturn("지은 님");
+    var service = new CodiProactiveAlerts(access, mock(EasyTutorAccessService.class), mock(EasyAttendanceService.class),
+        mock(EasyLessonRecordService.class), jobs, provider(null), provider(null), provider(null), provider(memories),
+        mock(JdbcTemplate.class), List.of(), fixed());
+
+    // when
+    var alerts = service.read(OWNER);
+    var brief = service.briefing(OWNER);
+
+    // then
+    assertThat(alerts.getFirst().title()).isEqualTo("지은 님, 제가 만든 초안 1건이 승인을 기다리고 있어요.");
+    assertThat(brief.title()).isEqualTo("지은 님, 좋은 아침이에요.");
+  }
+
+  @Test
+  void givenNoStoredAddress_whenReading_thenNoHonorificIsAdded() {
+    // given
+    var access = mock(CodiAppAccess.class);
+    var jobs = mock(CodiAlertReads.class);
+    var memories = mock(CodiMemories.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+    when(jobs.pendingApprovals(7L)).thenReturn(1);
+    when(memories.address(OWNER)).thenReturn("");
+    var service = new CodiProactiveAlerts(access, mock(EasyTutorAccessService.class), mock(EasyAttendanceService.class),
+        mock(EasyLessonRecordService.class), jobs, provider(null), provider(null), provider(null), provider(memories),
+        mock(JdbcTemplate.class), List.of(), fixed());
+
+    // when
+    var alerts = service.read(OWNER);
+
+    // then
+    assertThat(alerts.getFirst().title()).isEqualTo("제가 만든 초안 1건이 승인을 기다리고 있어요.");
+    assertThat(alerts).allSatisfy(a -> assertThat(a.title()).doesNotContain("원장"));
+  }
+
+  @Test
+  void givenUserWithoutAcademy_whenComposingAndBriefing_thenNoClassTuitionOrGradingLines() {
+    // given: 학원 기록이 없는 사용자 — 수업·수납·채점 수가 들어와도 학원 전용 카드를 만들지 않는다
+    var f = new CodiProactiveAlerts.Facts(false, false, 1, 0, 0, null, 2, 3,
+        List.of(new CodiProactiveAlerts.ClassSlot("16:00", "중2반")),
+        List.of(new CodiProactiveAlerts.ClassSlot("16:00", "중2반")), List.of());
+
+    // when
+    var alerts = CodiProactiveAlerts.compose(f);
+    var brief = CodiProactiveAlerts.brief(f, alerts, "");
+
+    // then
+    assertThat(alerts).extracting(CodiProactiveAlerts.Alert::kind).containsExactly("APPROVAL");
+    assertThat(brief.title()).isEqualTo("좋은 아침이에요.");
+    assertThat(brief.items()).containsExactly("제가 만든 초안 1건이 승인을 기다리고 있어요.");
+    assertThat(brief.title() + String.join(" ", brief.items())).doesNotContain("수업", "수납", "채점", "원장");
+  }
+
+  @Test
+  void givenPersonalWorkspaceQuietDay_whenBriefing_thenNoClassLineAtAll() {
+    // given
+    var access = mock(CodiAppAccess.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(CodiAppAccess.PERSONAL);
+
+    // when
+    var brief = service(access, mock(EasyTutorAccessService.class), mock(JdbcTemplate.class)).briefing(OWNER);
+
+    // then
+    assertThat(brief.title()).isEqualTo("좋은 아침이에요.");
+    assertThat(brief.items()).containsExactly("오늘은 제가 먼저 챙길 일이 없어요. 필요한 게 생기면 말씀해 주세요.");
   }
 
   private static CodiProactiveAlerts service(CodiAppAccess access, EasyTutorAccessService businesses, JdbcTemplate db) {
     return new CodiProactiveAlerts(access, businesses, mock(EasyAttendanceService.class),
         mock(EasyLessonRecordService.class), mock(CodiAlertReads.class), provider(mock(CoordinatorService.class)),
-        provider(mock(GovSupportService.class)), provider(mock(McpOAuth.class)), db, List.of(), fixed());
+        provider(mock(GovSupportService.class)), provider(mock(McpOAuth.class)), provider(null), db, List.of(), fixed());
   }
 
   private static Clock fixed() {

@@ -43,7 +43,7 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/dashboard/codi-agent/alerts') return route.fulfill({ json:{ alerts:options.alerts || [] } });
     if (url.pathname === '/api/dashboard/codi-agent/alerts/hide') { (options.alertHides || []).push(request.postDataJSON()); return route.fulfill({ status:204, body:'' }); }
     if (url.pathname === '/api/dashboard/codi-agent/briefing')
-      return route.fulfill({ json:options.briefing || { title:'원장님, 좋은 아침이에요. 오늘은 예정된 수업이 없어요.', items:[], alerts:options.alerts || [] } });
+      return route.fulfill({ json:options.briefing || { title:'좋은 아침이에요. 오늘은 예정된 수업이 없어요.', items:[], alerts:options.alerts || [] } });
     if (url.pathname === '/api/dashboard/codi-agent/greeting')
       return route.fulfill({ json: options.greeting || {
         lines: ['오늘 예정된 수업이 없어요.', '채점을 기다리는 답지는 없어요.'], suggestions: ['오늘 출결 보여 줘']

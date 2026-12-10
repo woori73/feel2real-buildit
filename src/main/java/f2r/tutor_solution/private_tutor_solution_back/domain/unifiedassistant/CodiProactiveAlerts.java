@@ -25,8 +25,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * 코디 「먼저 알리기」: 이미 있는 학원 기록에서 지금 필요한 일을 규칙으로 모은다(모델 호출 없음, 비용 0).
- * 알림은 제안일 뿐이다. 버튼은 입력창을 채우거나 화면을 열 뿐 실행하지 않는다. 실행은 원장이 승인한 뒤에만 한다.
+ * 코디 「먼저 알리기」: 이미 있는 기록에서 지금 필요한 일을 규칙으로 모은다(모델 호출 없음, 비용 0).
+ * 알림은 제안일 뿐이다. 버튼은 입력창을 채우거나 화면을 열 뿐 실행하지 않는다. 실행은 사용자가 승인한 뒤에만 한다.
+ * 학원 기록이 없는 사용자(개인 비서)에게는 수업·수납·채점처럼 학원 전용 카드와 줄을 만들지 않는다.
  * 학생 이름·연락처·계좌는 넣지 않고 건수만 쓴다.
  */
 @Service
@@ -35,7 +36,6 @@ class CodiProactiveAlerts {
   static final int MAX = 4;
   static final int BRIEF_ITEMS = 5;
   static final int GOV_DAYS = 7;
-  static final String ADDRESS = "원장님";
   static final Pattern KEY = Pattern.compile("[A-Z_]{3,20}(?::[a-z0-9-]{1,40})?");
 
   record Action(String type, String label, String value) {
@@ -49,8 +49,8 @@ class CodiProactiveAlerts {
 
   record Release(String key, String title, String link) {}
 
-  /** 알림을 만드는 건수. 못 읽은 항목은 0으로 둔다(없는 일을 지어내지 않음). */
-  record Facts(boolean admin, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
+  /** 알림을 만드는 건수. 못 읽은 항목은 0으로 둔다(없는 일을 지어내지 않음). academy=false면 학원 기록이 없는 사용자. */
+  record Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
       int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases) {}
 
   record Hide(String scope, String key, LocalDate on) {}
@@ -65,6 +65,7 @@ class CodiProactiveAlerts {
   private final ObjectProvider<CoordinatorService> coordinator;
   private final ObjectProvider<GovSupportService> govSupport;
   private final ObjectProvider<McpOAuth> oauth;
+  private final ObjectProvider<CodiMemories> memories;
   private final JdbcTemplate db;
   private final List<Release> releases;
   private final Clock clock;
@@ -72,15 +73,16 @@ class CodiProactiveAlerts {
   @Autowired
   CodiProactiveAlerts(CodiAppAccess access, EasyTutorAccessService businesses, EasyAttendanceService classes,
       EasyLessonRecordService records, CodiAlertReads jobs, ObjectProvider<CoordinatorService> coordinator,
-      ObjectProvider<GovSupportService> govSupport, ObjectProvider<McpOAuth> oauth, JdbcTemplate db,
+      ObjectProvider<GovSupportService> govSupport, ObjectProvider<McpOAuth> oauth, ObjectProvider<CodiMemories> memories, JdbcTemplate db,
       @Value("${buildit.codi-alerts.releases:}") List<String> releases) {
-    this(access, businesses, classes, records, jobs, coordinator, govSupport, oauth, db, releases, Clock.system(KstTime.ZONE));
+    this(access, businesses, classes, records, jobs, coordinator, govSupport, oauth, memories, db, releases,
+        Clock.system(KstTime.ZONE));
   }
 
   CodiProactiveAlerts(CodiAppAccess access, EasyTutorAccessService businesses, EasyAttendanceService classes,
       EasyLessonRecordService records, CodiAlertReads jobs, ObjectProvider<CoordinatorService> coordinator,
-      ObjectProvider<GovSupportService> govSupport, ObjectProvider<McpOAuth> oauth, JdbcTemplate db,
-      List<String> releases, Clock clock) {
+      ObjectProvider<GovSupportService> govSupport, ObjectProvider<McpOAuth> oauth, ObjectProvider<CodiMemories> memories,
+      JdbcTemplate db, List<String> releases, Clock clock) {
     this.access = access;
     this.businesses = businesses;
     this.classes = classes;
@@ -89,6 +91,7 @@ class CodiProactiveAlerts {
     this.coordinator = coordinator;
     this.govSupport = govSupport;
     this.oauth = oauth;
+    this.memories = memories;
     this.db = db;
     this.releases = parseReleases(releases);
     this.clock = clock;
@@ -99,7 +102,7 @@ class CodiProactiveAlerts {
     long workspace = access.requireWorkspace(principal);
     LocalDate today = LocalDate.now(clock);
     Facts facts = workspace == CodiAppAccess.PERSONAL ? personalFacts() : facts(principal, workspace, today);
-    return greet(visible(compose(facts), hides(principal, workspace), today), ADDRESS);
+    return greet(visible(compose(facts), hides(principal, workspace), today), address(principal));
   }
 
   /** 아침 브리핑: 같은 알림 목록에 오늘 수업을 더한 제목 1줄 + 항목 3~5개. */
@@ -107,7 +110,7 @@ class CodiProactiveAlerts {
     long workspace = access.requireWorkspace(principal);
     LocalDate today = LocalDate.now(clock);
     Facts facts = workspace == CodiAppAccess.PERSONAL ? personalFacts() : facts(principal, workspace, today);
-    return brief(facts, visible(compose(facts), hides(principal, workspace), today), ADDRESS);
+    return brief(facts, visible(compose(facts), hides(principal, workspace), today), address(principal));
   }
 
   /** 대화 답에 쓰는 짧은 요약. 실패해도 대화는 이어진다. */
@@ -137,6 +140,14 @@ class CodiProactiveAlerts {
         principal.userId(), workspace, stored, target, java.sql.Date.valueOf(LocalDate.now(clock)));
   }
 
+  /** 사용자가 기억에 정한 호칭. 없거나 못 읽으면 빈 글(호칭 없이 말한다). */
+  private String address(AuthenticatedPrincipal principal) {
+    return safe(() -> {
+      var memory = memories.getIfAvailable();
+      return memory == null ? "" : memory.address(principal);
+    }, "");
+  }
+
   private List<Hide> hides(AuthenticatedPrincipal principal, long workspace) {
     List<Hide> rows = safe(() -> db.query("SELECT scope,hide_key,hidden_on FROM codi_alert_hides WHERE owner_id=? AND academy_id=?",
         (row, n) -> new Hide(row.getString(1), row.getString(2), row.getDate(3).toLocalDate()),
@@ -145,7 +156,7 @@ class CodiProactiveAlerts {
   }
 
   private Facts personalFacts() {
-    return new Facts(false, 0, 0, 0, null, 0, 0, List.of(), List.of(), releases);
+    return new Facts(false, false, 0, 0, 0, null, 0, 0, List.of(), List.of(), releases);
   }
 
   private Facts facts(AuthenticatedPrincipal principal, long academy, LocalDate today) {
@@ -157,12 +168,12 @@ class CodiProactiveAlerts {
     int stalled = admin ? count(() -> jobs.stalledJobs(principal.userId())) : 0;
     var gov = govDeadlines(owner);
     if (business == null)
-      return new Facts(admin, approvals, stalled, gov.size(), nearest(gov), 0, 0, List.of(), List.of(), releases);
+      return new Facts(admin, false, approvals, stalled, gov.size(), nearest(gov), 0, 0, List.of(), List.of(), releases);
     var list = safe(() -> classes.listClasses(business, false), List.<ClassView>of());
     int unpaid = count(() -> ((Number) coordinator.getObject().tuitionStatus(owner, business, null, null)
         .getOrDefault("notFullyPaidCount", 0)).intValue());
     int grading = count(() -> records.pending(business).size());
-    return new Facts(admin, approvals, stalled, gov.size(), nearest(gov), unpaid, grading,
+    return new Facts(admin, true, approvals, stalled, gov.size(), nearest(gov), unpaid, grading,
         slots(list, today), slots(list, today.plusDays(1)), releases);
   }
 
@@ -218,7 +229,7 @@ class CodiProactiveAlerts {
       out.add(new Alert("STALLED", 80, "맡겨 주신 제작 작업 " + f.stalledJobs() + "건이 하루 넘게 그대로예요.",
           "이어서 할지 정리할지 같이 골라 볼까요?",
           List.of(Action.ask("코디에게 맡기기", "멈춘 제작 작업 같이 정리해 줘"), Action.open("/dashboard/factory")), "STALLED"));
-    if (f.gradingPending() > 0)
+    if (f.academy() && f.gradingPending() > 0)
       out.add(new Alert("GRADING", 70, "채점 기다리는 답지가 " + f.gradingPending() + "건 있어요. 먼저 볼까요?",
           "사진을 보고 제가 바로 채점해 드릴게요.",
           List.of(Action.ask("코디에게 맡기기", "채점 대기 목록 보여 줘"), Action.open("/easy/records")), "GRADING"));
@@ -230,11 +241,11 @@ class CodiProactiveAlerts {
       out.add(new Alert("GOV_DEADLINE", d <= 3 ? 75 : 55, title, "대상과 지원 내용을 제가 표로 정리해 드릴게요.",
           List.of(Action.ask("코디에게 맡기기", "정부지원 공고 마감 순으로 정리해 줘")), "GOV_DEADLINE"));
     }
-    if (f.unpaid() > 0)
+    if (f.academy() && f.unpaid() > 0)
       out.add(new Alert("TUITION", 60, "이번 달 수납 확인할 곳이 " + f.unpaid() + "건 있어요.",
           "원하시면 정중한 안내문 초안을 먼저 써 둘게요.",
           List.of(Action.ask("코디에게 맡기기", "이번 달 수납 현황 보여 줘")), "TUITION"));
-    if (!f.tomorrow().isEmpty()) {
+    if (f.academy() && !f.tomorrow().isEmpty()) {
       var first = f.tomorrow().getFirst();
       String slot = (spoken(first.time()) + " " + first.name()).strip();
       String title = f.tomorrow().size() == 1 ? "내일 " + slot + " 수업이에요."
@@ -269,10 +280,12 @@ class CodiProactiveAlerts {
 
   static Briefing brief(Facts f, List<Alert> alerts, String address) {
     String hello = (address == null || address.isBlank() ? "" : address + ", ") + "좋은 아침이에요.";
-    String title = f.today().isEmpty() ? hello + " 오늘은 예정된 수업이 없어요."
+    // 학원 기록이 없는 사용자에게는 수업 줄을 만들지 않는다(「예정된 수업이 없어요」도 쓰지 않음).
+    String title = !f.academy() ? hello
+        : f.today().isEmpty() ? hello + " 오늘은 예정된 수업이 없어요."
         : hello + " 오늘 수업이 " + f.today().size() + "개 있어요.";
     var items = new ArrayList<String>();
-    if (!f.today().isEmpty()) {
+    if (f.academy() && !f.today().isEmpty()) {
       var first = f.today().getFirst();
       String slot = (spoken(first.time()) + " " + first.name()).strip();
       items.add("첫 수업은 " + slot + copula(slot) + ".");
@@ -290,7 +303,7 @@ class CodiProactiveAlerts {
     if (alerts.isEmpty()) return "";
     var text = new StringBuilder("\n코디가 먼저 찾은 일(화면 카드와 같은 목록, 우선순위 순):");
     for (var alert : alerts) text.append("\n- ").append(alert.title());
-    text.append("\n원장이 「뭐부터 할까?」처럼 물으면 이 목록을 근거로 순서를 제안합니다. 알림은 제안이며, 기록·발송은 원장이 승인한 뒤에만 합니다.");
+    text.append("\n사용자가 「뭐부터 할까?」처럼 물으면 이 목록을 근거로 순서를 제안합니다. 알림은 제안이며, 기록·발송은 사용자가 승인한 뒤에만 합니다.");
     return text.toString();
   }
 

@@ -21,7 +21,7 @@ function all(node) { return node.children.flatMap(c => [c, ...all(c)]); }
 function texts(node) { return all(node).map(n => n.textContent).filter(Boolean); }
 
 const ALERT = {
-  kind: 'GRADING', priority: 70, title: '원장님, 채점 기다리는 답지가 3건 있어요. 먼저 볼까요?',
+  kind: 'GRADING', priority: 70, title: '채점 기다리는 답지가 3건 있어요. 먼저 볼까요?',
   detail: '사진을 보고 제가 바로 채점해 드릴게요.', hideKey: 'GRADING',
   actions: [{ type: 'ASK', label: '코디에게 맡기기', value: '채점 대기 목록 보여 줘' }, { type: 'OPEN', label: '열기', value: '/easy/records' }]
 };
@@ -87,7 +87,7 @@ test('given 아침 알림에서 들어온 주소 when 브리핑을 그리면 the
   // given
   const doc = fakeDoc();
   const box = doc.createElement('details');
-  const briefing = { title: '원장님, 좋은 아침이에요. 오늘 수업이 2개 있어요.',
+  const briefing = { title: '좋은 아침이에요. 오늘 수업이 2개 있어요.',
     items: ['첫 수업은 오후 4시 중2반이에요.', '채점 기다리는 답지가 3건 있어요. 먼저 볼까요?'] };
   // when
   render(box, [{ ...ALERT, title: '채점 기다리는 답지가 3건 있어요. 먼저 볼까요?' }], { box, briefing });
