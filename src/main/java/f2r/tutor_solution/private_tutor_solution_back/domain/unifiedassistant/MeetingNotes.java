@@ -40,10 +40,20 @@ JSON만 반환한다. {"lines":["순서대로 익명화한 발화. 모든 줄을
       """;
   private final ObjectMapper json;
   private final ClaudeCodiChatEngine model;
+  private final CodiChatGpt chatGpt;
+  private final CodiBrain brain;
 
   MeetingNotes(ObjectMapper json, ClaudeCodiChatEngine model) {
+    this(json, model, null, null);
+  }
+
+  /** 회의·강의 정리는 백그라운드 작업이다. 기본이 ChatGPT면 가벼운 모델로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
+  @org.springframework.beans.factory.annotation.Autowired
+  MeetingNotes(ObjectMapper json, ClaudeCodiChatEngine model, CodiChatGpt chatGpt, CodiBrain brain) {
     this.json = json;
     this.model = model;
+    this.chatGpt = chatGpt;
+    this.brain = brain;
   }
 
   static String time(int sec) {
@@ -175,7 +185,10 @@ JSON만 반환한다. {"lines":["순서대로 익명화한 발화. 모든 줄을
   }
 
   private JsonNode ask(String rules, Object data) {
-    String output = model.meetingSummary(rules, json.writeValueAsString(data));
+    String source = json.writeValueAsString(data);
+    String output = brain != null && brain.chatGptByDefault()
+        ? chatGpt.text(false, rules, source, 12000).text().strip()
+        : model.meetingSummary(rules, source);
     if (output.startsWith("\u0060\u0060\u0060json") && output.endsWith("\u0060\u0060\u0060"))
       output = output.substring(7, output.length() - 3).strip();
     return json.readTree(output);

@@ -6419,7 +6419,7 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 
 ### 코디 대화 모델 및 내신 Wiki 연결
 
-`POST /api/dashboard/codi-agent/conversation`의 선택 항목 `brain`은 `auto`(기본), `claude`, `chatgpt`다. 자동은 지금 Claude를 사용한다. 선택한 모델은 기기의 로그인 계정별로 저장하며 서버가 내용에 따라 다른 모델로 바꾸지 않는다. ChatGPT는 OpenAI Responses API를 사용한다. 서버의 `CODI_OPENAI_MODEL`과 `CODI_OPENAI_KEY_FILE`로 구성하고 키 값은 브라우저에 보내지 않는다. 설정이 없으면 503을 반환한다.
+`POST /api/dashboard/codi-agent/conversation`의 선택 항목 `brain`은 `auto`(기본), `claude`, `chatgpt`다. `auto`와 값 없음은 서버 설정 `CODI_DEFAULT_BRAIN`(기본 `chatgpt`, `claude`로 되돌림)을 따르고, 화면의 「자동」 글자는 기본이 ChatGPT일 때 「자동 (ChatGPT)」로 보인다. `claude`·`chatgpt`를 직접 고르면 그 선택을 따른다. 선택한 모델은 기기의 로그인 계정별로 저장한다. ChatGPT는 OpenAI Responses API를 사용하며 학원 업무 턴(학원 도구·사진·첨부·승인 카드 답)은 `CODI_OPENAI_WORK_MODEL`, 그 밖은 `CODI_OPENAI_LIGHT_MODEL`을 쓴다(예전 `CODI_OPENAI_MODEL`이 있으면 둘 다 그 값). 키는 `CODI_OPENAI_KEY_FILE`로 구성하고 키 값은 브라우저에 보내지 않는다. 설정이 없으면 503을 반환한다. 요청·응답 형식은 바뀌지 않았다.
 
 F2R 연결에 동의한 방은 질문 종류와 관계없이 현재 회차의 F2R과 Wiki MCP를 함께 전달한다. 화면의 답변 텍스트는 모델에서 들어오는 대로 스트리밍하고 F2R 초안의 확정은 기존 승인 카드로 처리한다. `POST /mcp/wiki`는 코디 대화의 단기 자격 증명과 기존 `wiki:read` 권한을 검사하고 Wiki에 등록된 조회 6종과 저장 6종의 모델 도구 정의를 그대로 제공한다. 시험 범위, 직보, 원본 쪽, 수능 문제 맥락과 약점과 작업 공간 시험 목록을 조회하고 FINAL·직보·제작 시험·제작 문항·수업 인사이트·주간 시험을 저장할 수 있다.
 

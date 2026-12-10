@@ -27,6 +27,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
   @org.springframework.beans.factory.annotation.Autowired private CodiChatGpt chatGpt;
+  @org.springframework.beans.factory.annotation.Autowired private CodiBrain brain;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   private final CodiAgentMcp mcp;
@@ -297,8 +298,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         lease);
   }
 
-  private static String provider(Request body) {
-    return "chatgpt".equals(body.brain()) ? "ChatGPT" : "Claude";
+  /** 화면 선택이 auto·없음이면 서버 기본값(codi.default-brain)을 따른다. */
+  private String provider(Request body) {
+    return brain.provider(body.brain());
+  }
+
+  /** 학원 업무 턴인가(ChatGPT 작업 모델). 근거: CODI_MODEL_POLICY_r1 §3-1. */
+  static boolean academyWork(long academy, CodiAgentMcp.Turn turn, CodiGradingPhotos photos, Request body) {
+    return CodiBrain.work(academy != CodiAppAccess.PERSONAL && turn != null && turn.hasCoordinatorAccess(),
+        photos != null || !body.attachmentSources().isEmpty(),
+        body.replyToCardId() != null && !body.replyToCardId().isBlank());
   }
 
   private Answer generate(
@@ -336,12 +345,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           .map(e -> new CodiCompaction.Item(e.id(),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
-      CodiCompaction.Summarizer summarizer = chat ? chatGpt::summarize : messages::summarize;
+      // 자동 압축 요약·기억 후보는 백그라운드 호출이다. 기본이 ChatGPT면 화면 선택과 상관없이 가벼운 모델로 보낸다.
+      boolean chatSummary = chat || brain.chatGptByDefault();
+      CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize : messages::summarize;
       var compacted = compaction.context(stored, pending, summarizer,
           () -> memories.subjects(p),
           next -> tx.executeWithoutResult(status -> {
             checkLease(room, lease);
-            compaction.store(room.id().toString(), next, provider(body));
+            compaction.store(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
           }));
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
@@ -350,7 +361,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       // 「뭐부터 할까?」에 화면 카드와 같은 근거로 답하도록 먼저 알리기 요약을 캐시 밖 블록에 붙인다.
       String situation = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       var reply = CodiMessages.withSituation(situation, () -> chat
-          ? chatGpt.answer(exchanges, prompt, photos, active, activity)
+          ? chatGpt.answer(exchanges, prompt, photos, active, activity, academyWork(academy, active, photos, body))
           : Boolean.TRUE.equals(body.phoneReady())
               ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
               : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)

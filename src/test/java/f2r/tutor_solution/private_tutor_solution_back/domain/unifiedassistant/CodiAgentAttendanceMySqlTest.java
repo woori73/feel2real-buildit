@@ -32,7 +32,9 @@ import org.springframework.test.util.ReflectionTestUtils;
       "spring.datasource.url=${CODI_AGENT_TEST_URL}",
       "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}",
       "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
-      "spring.flyway.locations=classpath:db/migration"
+      "spring.flyway.locations=classpath:db/migration",
+      // 이 시험은 Claude 경로(CodiMessages)를 흉내 낸다. 운영 기본(chatgpt)과 별개로 고정한다.
+      "codi.default-brain=claude"
     })
 @EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = ".+")
 class CodiAgentAttendanceMySqlTest {

@@ -109,7 +109,14 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  # 「자동」·값 없음과 자동·백그라운드 호출의 공급자(chatgpt|claude). 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
+  # Claude로 되돌리기: CODI_DEFAULT_BRAIN=claude 한 줄. 화면에서 Claude/ChatGPT를 직접 고르면 그 선택을 따른다.
+  default-brain: ${CODI_DEFAULT_BRAIN:chatgpt}
   openai:
+    # 학원 업무(작업) 모델과 그 밖·자동 호출(가벼운) 모델. 이름은 환경변수로만 바꾼다(예: 가벼운 자리에 gpt-6-luna).
+    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-sol}
+    light-model: ${CODI_OPENAI_LIGHT_MODEL:gpt-6.1-terra}
+    # 예전 단일 설정. 값이 있으면 위 두 자리를 모두 덮어쓴다(하위 호환).
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
   # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
