@@ -1,5 +1,7 @@
 import importlib.util
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -73,3 +75,28 @@ class AcceptanceIsolationTest(unittest.TestCase):
         with patch.object(runner, "conversation", return_value=("a", {**past, "cards": []})), patch.object(
                 runner, "observation", return_value=Counter()):
             self.assertFalse(runner.measure_lecture("A", "가명 입력"))
+
+    def test_given_billing_error_when_running_A_then_pause_before_sending_B(self):
+        output = StringIO()
+        with patch.dict(runner.os.environ, {"CODI_STAGING_WIKI_URL": ""}), patch.object(
+                runner, "conversation", side_effect=runner.Failed("HTTP 502 provider_http_400_billing")) as chat:
+            with self.assertRaisesRegex(runner.LectureBillingPaused, "^A$"), redirect_stdout(output):
+                runner.lecture_test()
+        chat.assert_called_once()
+        self.assertNotIn("미통과", output.getvalue())
+
+    def test_given_usage_when_recording_lecture_then_print_only_billable_counters_and_model(self):
+        from collections import Counter
+        output = StringIO()
+        answer = {"model": "claude-sonnet-5-5", "message": "가명 답변",
+                  "usage": {"input": 1400, "output": 450, "cacheRead": 250, "cacheWrite": 550,
+                            "webSearches": 12, "webFetches": 4}}
+        with patch.object(runner, "conversation", return_value=("fixture", answer)), patch.object(
+                runner, "observation", return_value=Counter()), redirect_stdout(output):
+            runner.measure_lecture("A", "가명 입력")
+        record = json.loads(output.getvalue().removeprefix("OBS LECTURE "))
+        self.assertEqual(record["model"], "claude-sonnet-5-5")
+        self.assertEqual([record[key] for key in ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                                                   "cache_creation_input_tokens", "searches", "fetches")],
+                         [1400, 450, 250, 550, 12, 4])
+        self.assertNotIn("가명 답변", output.getvalue())

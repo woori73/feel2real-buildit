@@ -32,6 +32,10 @@ LOGIN = "codi-env-pilot"
 class Failed(Exception):
     pass
 
+class LectureBillingPaused(Exception):
+    pass
+
+
 def require(test, message):
     if not test:
         raise Failed(message)
@@ -343,6 +347,8 @@ def lecture_test():
         except (Failed, OSError) as error:
             # Keep only a fixed transport code. Responses, credentials and answers stay in the room.
             http = re.fullmatch(r"HTTP ([0-9]{3})(?: (provider_[a-z0-9_]+|incomplete_response))?\s*", str(error))
+            if http and http.group(2) == "provider_http_400_billing":
+                raise LectureBillingPaused(case) from None
             category = "http_" + "_".join(filter(None, http.groups())) if http else type(error).__name__
             print("OBS LECTURE case=%s failed_after=%.3fs error=%s" %
                   (case, time.monotonic() - started, category), flush=True)
@@ -372,7 +378,12 @@ def measure_lecture(case, question):
     ended = bool(re.search(r"(?:시험|고사|기말|평가).{0,50}(?:끝났|끝난|마쳤|마친|치렀|치른|종료됐|종료되었|종료된|종료했|종료한)", message))
     needs_check = bool(re.search(r"확인\s*필요", message))
     usage = reply.get("usage") or {}
-    print("OBS LECTURE", json.dumps(dict(case=case, elapsed=round(elapsed, 3),
+    model = reply.get("model")
+    if not isinstance(model, str) or not re.fullmatch(r"claude-[a-z0-9][a-z0-9.-]{0,60}", model):
+        model = None
+    print("OBS LECTURE", json.dumps(dict(case=case, elapsed=round(elapsed, 3), model=model,
+          input_tokens=usage.get("input"), output_tokens=usage.get("output"),
+          cache_read_input_tokens=usage.get("cacheRead"), cache_creation_input_tokens=usage.get("cacheWrite"),
           searches=usage.get("webSearches"), fetches=usage.get("webFetches"), school=len(school),
           sources=len(public_links(footer)), board_candidates=len(boards), ended=ended, choices=choices,
           needs_check=needs_check, lecture_calls=len(steps), approval_cards=approvals), ensure_ascii=False), flush=True)
@@ -458,6 +469,9 @@ def observe(cases):
 if __name__=="__main__":
     try:
         main()
+    except LectureBillingPaused as exc:
+        print("시험 중단·미판정 · ⑤ " + str(exc) + " · provider_http_400_billing", flush=True)
+        raise SystemExit(2)
     except Failed as exc:
         print("미통과 · "+str(exc), flush=True)
         raise SystemExit(1)
