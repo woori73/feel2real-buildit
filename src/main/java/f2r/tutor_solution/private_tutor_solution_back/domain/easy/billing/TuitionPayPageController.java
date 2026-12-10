@@ -63,6 +63,16 @@ public class TuitionPayPageController {
     return "pay/bill";
   }
 
+  @PostMapping("/pay/{token}/account-copy")
+  @ResponseBody
+  public Map<String, String> copyAccount(@PathVariable String token, HttpServletRequest request,
+      HttpServletResponse response) {
+    guard(request, response);
+    billingSwitch.requireEnabled();
+    return Map.of("accountNumber", linkService.accountForCopy(token, LocalDateTime.now())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
+  }
+
   /** 결제창(시험)으로 보낸다. 금액은 받지 않는다 — 서버의 청구 잔액으로 주문을 만든다. */
   @PostMapping("/pay/{token}/checkout")
   public String checkout(@PathVariable String token, HttpServletRequest request,
@@ -110,7 +120,7 @@ public class TuitionPayPageController {
       HttpServletResponse response) {
     guard(request, response);
     billingSwitch.requireCardTestEnabled();
-    if (linkService.publicView(token, LocalDateTime.now()).isEmpty()) {
+    if (linkService.findOpen(token, LocalDateTime.now()).isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
     model.addAttribute("ok", false);

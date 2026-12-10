@@ -6,8 +6,6 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyTuitionBillLinkRepository extends JpaRepository<EasyTuitionBillLink, Long> {
-  Optional<EasyTuitionBillLink> findFirstByPayment_Business_BusinessIdOrderByLinkIdDesc(Long businessId);
-
   @org.springframework.data.jpa.repository.Modifying
   @org.springframework.data.jpa.repository.Query("update EasyTuitionBillLink l set l.shareTokenEnc=null, l.shareUntil=null where l.shareUntil<=:now")
   int clearExpiredShares(java.time.LocalDateTime now);

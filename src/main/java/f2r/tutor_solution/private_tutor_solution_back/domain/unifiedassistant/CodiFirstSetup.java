@@ -9,11 +9,18 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.*;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverBillingReauth;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.YearMonth;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +43,11 @@ class CodiFirstSetup {
   private final EasyAttendanceService attendance;
   private final CoordinatorService coordinator;
   private final CoordJobRepository jobs;
+  private final UserRepository users;
+  private final PasswordEncoder passwords;
+  private final AccountMailService accountMail;
+  private final NaverBillingReauth naverReauth;
+  private final AssistantAuditRepository audit;
 
   // Only CodiAppAccess supplies the academy on this request-scoped principal.
   private Long business(AuthenticatedPrincipal owner) {
@@ -62,8 +74,19 @@ class CodiFirstSetup {
     return new Progress(!academy.getName().isBlank(), counts.getClasses() > 0, counts.getEnrolled() > 0);
   }
 
-  record Account(String bank, String number, String holder) {}
-  record Profile(String name, Account account) {}
+  record Account(String bank, String maskedNumber, String holder) {
+    static Account view(EasyBusiness.BillingAccount account) {
+      return account == null ? null : new Account(account.bank(), account.maskedNumber(), account.holder());
+    }
+  }
+  record Profile(String name, Account account, Account pendingAccount, OffsetDateTime pendingEffectiveAt,
+      String billingReauthMethod, OffsetDateTime billingAccountRequestedAt) {}
+  @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+  record ProfileInput(String name) {}
+  record AccountChange(String bank, String number, String holder, String password) {
+    @Override
+    public String toString() { return "AccountChange[redacted]"; }
+  }
   record Student(long id, String name, String school, int grade, Long monthlyFee, String memo, List<Long> classes) {}
   record Details(Profile profile, List<EasyAttendanceService.ClassView> classes, List<Student> students, String recentImportId) {}
 
@@ -71,9 +94,13 @@ class CodiFirstSetup {
   public Details details(AuthenticatedPrincipal owner) {
     String name = academies.findById(owner.codiAcademyId()).orElseThrow(CodiFirstSetup::denied).getName();
     Long bid = business(owner);
-    if (bid == null) return new Details(new Profile(name, null), List.of(), List.of(), null);
+    String reauthMethod = naverReauth.isNaverAccount(owner.userId()) ? "NAVER" : "PASSWORD";
+    if (bid == null) return new Details(new Profile(name, null, null, null, reauthMethod, null), List.of(), List.of(), null);
     var b = businesses.findById(bid).orElseThrow(CodiFirstSetup::denied);
-    var account = b.getBillingAccountNo() == null ? null : new Account(b.getBillingBankName(), b.getBillingAccountNo(), b.getBillingAccountHolder());
+    var now = LocalDateTime.now();
+    Account account = Account.view(b.billingAccountAt(now));
+    var effectiveAt = b.getPendingBillingEffectiveAt();
+    boolean pending = effectiveAt != null && now.isBefore(effectiveAt);
     var classList = attendance.listClasses(bid, false);
     Map<Long,List<Long>> assigned = new HashMap<>();
     for (var c : classList) {
@@ -86,20 +113,60 @@ class CodiFirstSetup {
     var cutoff = java.time.LocalDateTime.now(KstTime.ZONE).minusMinutes(CoordinatorService.UNDO_MINUTES);
     var recent = jobs.findFirstByUserIdAndBusinessIdAndKindAndStatusAndUpdatedAtGreaterThanEqualOrderByUpdatedAtDesc(
         owner.userId(), bid, "STUDENT_IMPORT", CoordJob.COMPLETED, cutoff);
-    return new Details(new Profile(name, account), classList, roster, recent.map(job -> job.getJobId()).orElse(null));
+    var lastRequest = audit.findFirstByOwnerIdAndAcademyIdAndBusinessIdAndEventOrderByIdDesc(
+        owner.userId(), owner.codiAcademyId(), bid, AssistantAudit.BILLING_ACCOUNT_REQUESTED);
+    return new Details(new Profile(name, account, pending ? Account.view(b.pendingBillingAccount()) : null,
+        pending ? inKorea(effectiveAt) : null, reauthMethod,
+        lastRequest.map(event -> inKorea(event.getCreatedAt())).orElse(null)),
+        classList, roster, recent.map(job -> job.getJobId()).orElse(null));
   }
 
-  public void saveProfile(AuthenticatedPrincipal owner, Profile profile) {
+  private static OffsetDateTime inKorea(LocalDateTime time) {
+    return time.atZone(ZoneId.systemDefault()).withZoneSameInstant(KstTime.ZONE).toOffsetDateTime();
+  }
+
+  public void saveProfile(AuthenticatedPrincipal owner, ProfileInput profile) {
     if (profile.name() == null || profile.name().isBlank() || profile.name().strip().length() > 100)
       throw new IllegalArgumentException("학원 이름을 100자 이내로 입력해 주세요.");
     var academy = academies.findForUpdateByAcademyId(owner.codiAcademyId()).orElseThrow(CodiFirstSetup::denied);
     academy.rename(profile.name().strip());
     provision.ensureLinked(academy);
-    long bid = requireBusiness(owner);
-    if (profile.account() != null) {
-      var account = profile.account();
-      businesses.lockById(bid).orElseThrow(CodiFirstSetup::denied).configureBillingAccount(account.bank(), account.number(), account.holder());
+  }
+
+  static class BillingReauthRequired extends AccessDeniedException {
+    BillingReauthRequired(String message) { super(message); }
+  }
+
+  public void requestBillingAccount(AuthenticatedPrincipal owner, AccountChange input, boolean recentlyVerifiedWithNaver) {
+    var user = users.findById(owner.userId()).orElseThrow(CodiFirstSetup::denied);
+    if (naverReauth.isNaverAccount(owner.userId())) {
+      if (!recentlyVerifiedWithNaver) {
+        throw new BillingReauthRequired("네이버로 다시 로그인한 뒤 5분 안에 요청해 주세요.");
+      }
+    } else if (input.password() == null || input.password().length() > 256 || user.getPassword() == null
+        || !passwords.matches(input.password(), user.getPassword())) {
+      throw new BillingReauthRequired("현재 비밀번호를 다시 확인해 주세요.");
     }
+    var account = EasyBusiness.BillingAccount.validated(input.bank(), input.number(), input.holder());
+    var business = businesses.lockById(requireBusiness(owner)).orElseThrow(CodiFirstSetup::denied);
+    var now = LocalDateTime.now();
+    if (business.getPendingBillingEffectiveAt() != null && now.isBefore(business.getPendingBillingEffectiveAt())
+        && account.matches(business.pendingBillingAccount())) return;
+    if (account.matches(business.billingAccountAt(now))) {
+      throw new IllegalArgumentException("현재 사용 중인 수납 계좌입니다.");
+    }
+    business.scheduleBillingAccount(account, now);
+    audit.save(AssistantAudit.billingAccountRequested(owner.userId(), owner.codiAcademyId(), business.getBusinessId(), now));
+    if (user.getEmail() != null && !user.getEmail().isBlank()) {
+      accountMail.sendNotice(user.getEmail(), "[F2R] 수납 계좌 변경 요청",
+          "학원 수납 계좌 등록 또는 변경이 요청되었습니다. 새 계좌는 24시간 뒤 적용됩니다.\n"
+              + "요청한 일이 아니라면 코디 학원 설정의 수납 계좌에서 변경 요청을 취소해 주세요.");
+    }
+  }
+
+  public void cancelBillingAccount(AuthenticatedPrincipal owner) {
+    businesses.lockById(requireBusiness(owner)).orElseThrow(CodiFirstSetup::denied)
+        .cancelBillingAccountChange(LocalDateTime.now());
   }
 
   record ClassInput(String name, List<String> weekdays, String startTime, String endTime) {}

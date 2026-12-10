@@ -112,9 +112,16 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
       SELECT s.student_id AS studentId,s.name,s.monthly_fee AS fee,p.payment_id AS paymentId,
              GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
              EXISTS(SELECT 1 FROM easy_tuition_bill_links l WHERE l.payment_id=p.payment_id
-                    AND l.status='ACTIVE' AND l.expires_at>:now) AS hasLink
+                    AND l.status='ACTIVE' AND l.expires_at>:now
+                    AND CAST(l.bank_name AS BINARY) = CAST((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_bank_name ELSE eb.billing_bank_name END) AS BINARY)
+                    AND REPLACE(l.bank_account_no, '-', '') = REPLACE((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_account_no ELSE eb.billing_account_no END), '-', '')
+                    AND CAST(l.bank_account_holder AS BINARY) = CAST((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_account_holder ELSE eb.billing_account_holder END) AS BINARY)) AS hasLink
       FROM easy_students s JOIN (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
         ON s.student_id=b.student_id
+      JOIN easy_businesses eb ON eb.business_id=:bid
       LEFT JOIN easy_tuition_payments p ON p.business_id=:bid AND p.student_id=s.student_id AND p.target_month=:month
       ORDER BY s.student_id LIMIT 301
       """, nativeQuery = true)
