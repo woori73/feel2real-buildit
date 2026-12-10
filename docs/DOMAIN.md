@@ -2275,6 +2275,14 @@ V1196의 `attachment_sources`는 보낸 첨부 순서대로 받은 자료함 UUI
 
 `codi_absence_schedules`는 (원장, 학원)마다 서울 시각의 일일 알림 하나를 보관한다. `minute_of_day`는 자정부터 센 분, `next_run`은 다음 조회 시각이다. 완료 후 `reported_at`과 `absent_count`에 마지막 조회 시각과 서로 다른 결석 학생 수를 함께 저장한다. 해제하면 해당 예약과 마지막 집계를 삭제한다. 원 출결 기록은 기존 출결부에 있다.
 
+### 코디 자동 압축 요약 (V1207)
+
+- `codi_agent_compactions`는 코디 대화방(`codi_agent_rooms`)마다 한 행이다. `through_turn_id` 이하의 `codi_agent_turns`를 같은 모델이 요약한 글(`summary`), 요약한 공급자(`model`), 갱신 시각을 둔다. 방을 지우면 함께 삭제된다(FK CASCADE).
+- 요약 뒤에 쌓인 턴의 추정 토큰이 `codi.compact.trigger-tokens`(기본 100,000) 또는 64문답을 넘으면 최근 `keep-turns`(16)문답·`keep-tokens`(30,000) 안쪽만 원문으로 두고 앞부분을 요약에 합쳐 이 행을 덮어쓴다. 모델 입력 순서는 시스템 → 요약 → 최근 턴이다.
+- 요약은 모델에 보내기 전 기존 providerPrivacy·자격 정보 제거를 거친 글로 만들고, 저장 전에 다시 연락처·계좌·자격 정보를 가린다. 원문 대화(`codi_agent_turns`)는 압축으로 지우지 않는다.
+- 원장이 대화를 모두 지우면 이 행을 물리 삭제한다. 날짜별로 지울 때는 지운 대화가 요약 범위(`through_turn_id` 이하)에 있으면 물리 삭제한다. 다음 호출에서 남은 대화로 다시 요약한다. 기억 카드(`codi_person_memories`)는 남는다.
+- 압축 때 모델이 고른 오래 남길 사실(최대 3개)은 기억 카드 **후보**일 뿐이다. 기존 `f2r_person_memory_prepare`와 같은 승인 카드로 보이고 원장이 승인해야 `codi_person_memories`에 저장된다. 같은 항목·대상 카드가 있으면 새 카드를 만들지 않고 그 카드를 갱신한다. 연락처·계좌·꺼진 항목·학생 성적 원문은 후보에서 뺀다.
+
 ### 코디 사람별 기억 (V1182)
 
 - 기억 표의 `academy_id`도 업무 공간 id다. 개인 비서는 `0`으로 저장한다(사용자별로 owner_id가 달라 섞이지 않음).

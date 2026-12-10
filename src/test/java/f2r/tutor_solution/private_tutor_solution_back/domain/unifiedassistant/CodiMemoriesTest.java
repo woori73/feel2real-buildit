@@ -128,4 +128,84 @@ class CodiMemoriesTest {
     assertThat(notice).isEqualTo("입력한 내용은 AI 학습에 쓰이지 않습니다.").doesNotContain("API", "해외", "서버");
     assertThat(CodiMemories.VERSION).isEqualTo("2026-12-09");
   }
+
+  private CodiPersonMemory card(String id, CodiMemories.Category type, String subject) {
+    var c = new CodiPersonMemory();
+    c.id = id;
+    c.ownerId = 46L;
+    c.academyId = 12L;
+    c.category = type;
+    c.subject = subject;
+    c.noteEnc = new byte[] {1};
+    return c;
+  }
+
+  @Test
+  void givenCompactionDrafts_whenMakingCandidates_thenPrivateScoresDuplicatesAndInvalidAreDropped() {
+    // given
+    var existing = card("11111111-1111-1111-1111-111111111111", OWNER, "원장 말투");
+    var same = card("22222222-2222-2222-2222-222222222222", OWNER, "휴원 규칙");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(existing, same));
+    when(cipher.decrypt(any(), eq(existing.cipherContext()), eq(46L))).thenReturn("길게 설명");
+    when(cipher.decrypt(any(), eq(same.cipherContext()), eq(46L))).thenReturn("토요일 휴원");
+    var drafts = List.of(
+        new CodiMemories.Draft(OWNER, "원장 말투", "짧게 존댓말"),
+        new CodiMemories.Draft(OWNER, "휴원 규칙", "토요일 휴원"),
+        new CodiMemories.Draft(STUDENT, "학생A", "중간고사 85점"),
+        new CodiMemories.Draft(CONTACT, "어머님", "01000000000"),
+        new CodiMemories.Draft(OWNER, "원장  말투", "중복"),
+        new CodiMemories.Draft(STUDENT, "학생B", "영어 독해를 먼저 봐 달라고 함"));
+    // when
+    var out = memories.candidates(owner, drafts);
+    // then
+    assertThat(out).hasSize(2);
+    assertThat(out.get(0).path("subject").asText()).isEqualTo("원장 말투");
+    assertThat(out.get(0).path("replaces").asText()).isEqualTo(existing.id);
+    assertThat(out.get(1).path("subject").asText()).isEqualTo("학생B");
+    assertThat(out.get(1).has("replaces")).isFalse();
+    assertThat(out.get(1).path("revision").asLong()).isZero();
+    verify(repo, never()).save(any());
+  }
+
+  @Test
+  void givenStudentMemoryTurnedOff_whenMakingCandidates_thenThatCategoryIsSkipped() {
+    // given
+    var off = new CodiMemoryChoice();
+    off.id = 5L;
+    off.enabled = false;
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L, 12L, STUDENT)).thenReturn(Optional.of(off));
+    // when
+    var out = memories.candidates(owner, List.of(new CodiMemories.Draft(STUDENT, "학생B", "독해 먼저")));
+    // then
+    assertThat(out).isEmpty();
+  }
+
+  @Test
+  void givenExistingCards_whenListingSubjects_thenOnlyEnabledNonPrivateNamesAreReturned() {
+    // given
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(
+        card("a", OWNER, "원장 말투"), card("b", CONTACT, "어머님"), card("c", OWNER, "원장 말투")));
+    // when
+    var names = memories.subjects(owner);
+    // then
+    assertThat(names).containsExactly("원장 말투");
+    verifyNoInteractions(cipher);
+  }
+
+  @Test
+  void givenCandidateReplacingExistingCard_whenApproving_thenExistingCardIsUpdatedNotDuplicated() {
+    // given
+    String existingId = "11111111-1111-1111-1111-111111111111";
+    var existing = card(existingId, OWNER, "원장 말투");
+    when(repo.findById(existingId)).thenReturn(Optional.of(existing));
+    when(cipher.encrypt(any(), any(), anyLong())).thenReturn(new byte[] {2});
+    var args = JsonMapper.builder().build().createObjectNode()
+        .put("category", "OWNER").put("subject", "원장 말투").put("note", "짧게 존댓말")
+        .put("revision", 0).put("replaces", existingId);
+    // when
+    memories.approve(owner, UUID.randomUUID().toString(), args);
+    // then
+    verify(repo).save(existing);
+    assertThat(existing.noteEnc).containsExactly(2);
+  }
 }

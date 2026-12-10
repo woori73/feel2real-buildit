@@ -96,6 +96,12 @@ codi:
   openai:
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
+  # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
+  # 최근 keep-turns문답·keep-tokens 안쪽은 원문 그대로 둔다. 200K 창에서 도구·지시·사진·출력 여유를 빼고도 넉넉하게 잡았다.
+  compact:
+    trigger-tokens: ${CODI_COMPACT_TRIGGER_TOKENS:100000}
+    keep-tokens: ${CODI_COMPACT_KEEP_TOKENS:30000}
+    keep-turns: ${CODI_COMPACT_KEEP_TURNS:16}
   # 코디 평소 목소리 = 무료 CPU 모델 Supertonic(여성 F1, 남성 M1). 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
   # demo-mode=true일 때만 여성이 ElevenLabs 미나(크레딧 사용). 원장 결정 12-07: 시연 때만 켠다.
   voice:

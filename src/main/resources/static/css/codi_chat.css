@@ -321,3 +321,6 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-history-list li span { flex: 1 1 12rem; min-width: 0; }
 .codi-history-list button, .codi-history-clear { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }
 .codi-history-clear { margin-top: 10px; }
+
+/* 자동 압축 표시: 답 위의 작은 한 줄 */
+.codi-compact-note { margin: 4px 0; text-align: center; font-size: .78rem; color: #8a7f70; }

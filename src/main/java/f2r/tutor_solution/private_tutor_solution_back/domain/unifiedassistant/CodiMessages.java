@@ -97,18 +97,21 @@ class CodiMessages implements AutoCloseable {
         .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(systemBlocks());
     if (turn != null) {
       b.addBeta("mcp-client-2025-11-20");
-      addServer(b, cache, "f2r", turn.url(), turn.bearer());
+      // 캐시 지점은 요청당 4개까지다(시스템·도구·요약·최근 답). 도구 앞부분은 마지막 도구 묶음 한 곳에서 함께 캐시된다.
+      addServer(b, null, "f2r", turn.url(), turn.bearer());
       addServer(b, cache, "wiki", turn.url() + "/wiki", turn.bearer());
     }
     b.addTool(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
         .addTool(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
             .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build())
         .addTool(phoneTool());
+    // 자동 압축 요약은 맨 앞(시스템 바로 뒤)에 두고 캐시해, 요약이 바뀌기 전까지 앞부분이 그대로 재사용된다.
+    boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
       var exchange = history.get(n);
       b.addUserMessage(exchange.question());
       var reply = BetaTextBlockParam.builder().text(exchange.answer());
-      if (photos == null && n + 1 == history.size()) reply.cacheControl(cache);
+      if (summarized && n == 0 || photos == null && n + 1 == history.size()) reply.cacheControl(cache);
       b.addAssistantMessageOfBetaContentBlockParams(
           List.of(BetaContentBlockParam.ofText(reply.build())));
     }
@@ -121,10 +124,30 @@ class CodiMessages implements AutoCloseable {
     return b.addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
+  /**
+   * 자동 압축 요약. 같은 답변 모델(deep)로 한 번 부른다. 지시문은 늘 같으므로 캐시한다.
+   * 비활성(키 없음)이면 503 — 호출한 쪽이 발췌 요약으로 대신한다.
+   */
+  String summarize(String instruction, String transcript) {
+    if (client == null)
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
+    var params = MessageCreateParams.builder().model(deep).maxTokens(CodiCompaction.SUMMARY_TOKENS)
+        .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder().text(instruction)
+            .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
+        .addUserMessage(transcript)
+        .build();
+    var response = client.beta().messages().create(params);
+    var text = new StringBuilder();
+    for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
+    return text.toString();
+  }
+
   private static void addServer(MessageCreateParams.Builder b, BetaCacheControlEphemeral cache,
       String name, String url, String bearer) {
+    var toolset = BetaMcpToolset.builder().mcpServerName(name);
+    if (cache != null) toolset.cacheControl(cache);
     b.addMcpServer(BetaRequestMcpServerUrlDefinition.builder().name(name).url(url).authorizationToken(bearer).build())
-        .addTool(BetaMcpToolset.builder().mcpServerName(name).cacheControl(cache).build());
+        .addTool(toolset.build());
   }
 
   private static BetaContentBlockParam imageBlock(byte[] bytes, String mime, boolean cache) {
@@ -191,13 +214,13 @@ class CodiMessages implements AutoCloseable {
         if (overflow.continued || history.isEmpty()) throw overflow;
         int cut = history.size() / 2 + 1;
         var smaller = new ArrayList<Exchange>();
-        if (history.size() != 1 || !history.getFirst().question().equals("이전 대화 요약")) {
+        if (history.size() != 1 || !history.getFirst().question().equals(CodiCompaction.LABEL)) {
           String summary = "";
           for (var exchange : history.subList(0, cut)) {
-            if (summary.isEmpty() && exchange.question().equals("이전 대화 요약")) summary = exchange.answer();
+            if (summary.isEmpty() && exchange.question().equals(CodiCompaction.LABEL)) summary = exchange.answer();
             else summary = CodiConversationSummary.add(summary, exchange.question(), exchange.answer());
           }
-          smaller.add(new Exchange("이전 대화 요약", summary));
+          smaller.add(new Exchange(CodiCompaction.LABEL, summary));
         }
         smaller.addAll(history.subList(cut, history.size()));
         history = smaller;

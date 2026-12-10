@@ -317,17 +317,78 @@ public class CodiMemories {
         .put("revision", revision);
   }
 
+  // 자동 압축에서 학생 성적 원문은 기억 후보로 올리지 않는다(학생부가 정본).
+  private static final Pattern SCORE =
+      Pattern.compile("(?<![0-9])[0-9]{1,3}\\s*(?:점|등급)|성적|석차|백분위|오답\\s*[0-9]");
+
+  /** 자동 압축 요약에 알려 줄 기존 기억 대상(켜진 습관·학생 항목만, 내용 없이 이름만). 같은 대상이면 같은 이름을 쓰게 한다. */
+  @Transactional(readOnly = true)
+  public List<String> subjects(AuthenticatedPrincipal p) {
+    long academy = access.requireWorkspace(p);
+    var allowed = new EnumMap<Category, Boolean>(Category.class);
+    return cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy).stream()
+        .filter(c -> !c.category.privateValue()
+            && allowed.computeIfAbsent(c.category, t -> choice(p.userId(), academy, t).enabled()))
+        .map(c -> c.subject)
+        .distinct()
+        .limit(30)
+        .toList();
+  }
+
+  /**
+   * 자동 압축이 고른 기억 후보를 승인 카드 인수로 바꾼다. 저장은 기존과 같이 원장 승인 뒤에만 한다.
+   * 연락처·계좌·꺼진 항목·검사에 걸린 값·학생 성적은 뺀다. 같은 항목·대상 카드가 있으면 새로 만들지 않고
+   * replaces(기존 카드 id)를 붙여 승인 때 그 카드를 갱신한다. 내용까지 같으면 후보에서 뺀다.
+   */
+  @Transactional(readOnly = true)
+  public List<JsonNode> candidates(AuthenticatedPrincipal p, List<Draft> drafts) {
+    long academy = access.requireWorkspace(p);
+    var existing = cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy);
+    var seen = new HashSet<String>();
+    var out = new ArrayList<JsonNode>();
+    for (var raw : drafts) {
+      if (out.size() >= 3) break;
+      Draft draft;
+      try {
+        draft = validate(raw);
+      } catch (ResponseStatusException rejected) {
+        continue;
+      }
+      if (draft.category().privateValue()) continue;
+      if (draft.category() == Category.STUDENT && SCORE.matcher(draft.note()).find()) continue;
+      var permission = choice(p.userId(), academy, draft.category());
+      if (!permission.enabled()) continue;
+      String key = draft.subject().replaceAll("\\s+", "");
+      if (!seen.add(draft.category() + "/" + key)) continue;
+      var same = existing.stream()
+          .filter(c -> c.category == draft.category() && c.subject.replaceAll("\\s+", "").equals(key))
+          .findFirst();
+      var node = json.createObjectNode()
+          .put("category", draft.category().name())
+          .put("subject", draft.subject())
+          .put("note", draft.note())
+          .put("revision", permission.revision());
+      if (same.isPresent()) {
+        if (display(same.get(), true).note().equals(draft.note())) continue;
+        node.put("replaces", same.get().id);
+      }
+      out.add(node);
+    }
+    return List.copyOf(out);
+  }
+
   @Transactional
   public void approve(AuthenticatedPrincipal p, String id, JsonNode args) {
+    boolean replace = args.hasNonNull("replaces");
     save(
         p,
-        UUID.fromString(id),
+        UUID.fromString(replace ? args.get("replaces").asText() : id),
         new Draft(
             Category.valueOf(args.path("category").asText()),
             args.path("subject").asText(),
             args.path("note").asText()),
         args.required("revision").asLong(),
-        false);
+        replace);
   }
 
   record Recall(String prompt, List<String> privateValues) {

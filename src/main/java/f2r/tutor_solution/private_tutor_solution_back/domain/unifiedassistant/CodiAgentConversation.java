@@ -27,6 +27,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
   @org.springframework.beans.factory.annotation.Autowired private CodiChatGpt chatGpt;
+  @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -173,8 +174,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var row = rooms.getFirst();
       if (row[1] != null && row[2] != null && ((Timestamp) row[2]).toInstant().isAfter(clock.instant()))
         throw new ResponseStatusException(HttpStatus.CONFLICT, "답변을 마친 뒤 다시 지워 주세요.");
-      if (day == null) return db.update("DELETE FROM codi_agent_turns WHERE room_id=?", row[0]);
+      // 지운 대화를 담은 자동 압축 요약도 물리 삭제한다. 기억 카드는 다른 표라 남고, 다음 호출에서 남은 대화로 다시 요약한다.
+      if (day == null) {
+        compaction.forget((String) row[0]);
+        return db.update("DELETE FROM codi_agent_turns WHERE room_id=?", row[0]);
+      }
       var range = CodiConversationDays.range(day);
+      compaction.forget((String) row[0], Timestamp.from(range.from()), Timestamp.from(range.until()));
       return db.update("DELETE FROM codi_agent_turns WHERE room_id=? AND created_at>=? AND created_at<?",
           row[0], Timestamp.from(range.from()), Timestamp.from(range.until()));
     });
@@ -321,13 +327,26 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var providerPrivacy = academy == CodiAppAccess.PERSONAL
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
-      var exchanges = modelHistory(history).stream().map(e -> new CodiMessages.Exchange(
-          providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
-          providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
+      boolean chat = "ChatGPT".equals(provider(body));
+      var stored = compaction.load(room.id().toString());
+      if (stored != null && stored.throughTurnId() <= room.firstTurn()) stored = null;
+      long through = stored == null ? room.firstTurn() : stored.throughTurnId();
+      var pending = modelHistory(history.stream().filter(t -> t.id() > through).toList()).stream()
+          .map(e -> new CodiCompaction.Item(e.id(),
+              providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
+              providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
+      CodiCompaction.Summarizer summarizer = chat ? chatGpt::summarize : messages::summarize;
+      var compacted = compaction.context(stored, pending, summarizer,
+          () -> room.grant() == null ? List.<String>of() : memories.subjects(p),
+          next -> tx.executeWithoutResult(status -> {
+            checkLease(room, lease);
+            compaction.store(room.id().toString(), next, provider(body));
+          }));
+      var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
-      var reply = "ChatGPT".equals(provider(body))
+      var reply = chat
           ? chatGpt.answer(exchanges, prompt, photos, active, activity)
           : Boolean.TRUE.equals(body.phoneReady())
               ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
@@ -348,6 +367,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
+      // 압축 때 고른 「기억할까요?」 후보. 기존 기억 카드처럼 원장이 승인해야 저장된다(F2R 연결이 있을 때만).
+      if (active != null && room.grant() != null && !compacted.memories().isEmpty())
+        for (var args : memories.candidates(p, compacted.memories()))
+          decisions.add(new CodiAgentMcp.Decision(UUID.randomUUID().toString(), room.grant(), CodiMemories.TOOL, args,
+              "기억할까요? " + args.path("subject").asText() + " · " + args.path("note").asText())
+              .withProcessing(model, started, 0));
       var persisted = tx.execute(
           status -> {
             checkLease(room, lease);
@@ -365,7 +390,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                   "LG ThinQ 기기 제어에 동의하면 청소기와 연결할 수 있어요.", List.of(), "consent_required", false));
             }
             return new Answer(saved.conversationId(), saved.message(), cards,
-                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views(), tail.suggestions());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views(), tail.suggestions(),
+                compacted.compacted());
           });
       if (decisions.isEmpty() && !deviceConsent && answer.phone() == null) {
         boolean failed = activity.steps().stream().anyMatch(step -> "failed".equals(step.status()));
@@ -398,22 +424,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
   }
 
-  private List<CodiMessages.Exchange> modelHistory(List<Turn> turns) {
-    var recent = new ArrayDeque<CodiMessages.Exchange>();
-    String summary = "";
-
-    for (var t : turns) {
-      recent.addLast(CodiSharedMaterial.imported(t.model())
+  /** 모델에 보낼 턴 원문(id 포함). 몇 턴을 넣고 무엇을 요약할지는 CodiCompaction이 정한다. */
+  private List<CodiCompaction.Item> modelHistory(List<Turn> turns) {
+    return turns.stream().map(t -> {
+      var e = CodiSharedMaterial.imported(t.model())
           ? CodiSharedMaterial.history(t.question(), t.displayReply(), t.model())
-          : new CodiMessages.Exchange(t.question(), "승인".equals(t.question()) ? t.displayReply() : t.reply()));
-      if (recent.size() > CodiLimits.HISTORY) {
-        var earliest = recent.removeFirst();
-        summary = CodiConversationSummary.add(summary, earliest.question(), earliest.answer());
-
-      }
-    }
-    if (!summary.isEmpty()) recent.addFirst(new CodiMessages.Exchange("이전 대화 요약",summary));
-    return List.copyOf(recent);
+          : new CodiMessages.Exchange(t.question(), "승인".equals(t.question()) ? t.displayReply() : t.reply());
+      return new CodiCompaction.Item(t.id(), e.question(), e.answer());
+    }).toList();
   }
 
   private Answer decide(

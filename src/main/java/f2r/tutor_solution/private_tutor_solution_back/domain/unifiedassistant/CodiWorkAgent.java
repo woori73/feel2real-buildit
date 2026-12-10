@@ -85,10 +85,16 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  /** suggestions: 입력창 위 다음 지시 추천(누르면 입력창만 채움). 방금 받은 답에만 붙고 저장하지 않는다. */
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions) {
+  /**
+   * suggestions: 입력창 위 다음 지시 추천(누르면 입력창만 채움). 방금 받은 답에만 붙고 저장하지 않는다.
+   * compacted: 이 답을 만들기 전에 이전 대화를 요약으로 정리했다(화면의 작은 「이전 대화를 정리했어요」 표시).
+   */
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions, boolean compacted) {
     public Answer {
       suggestions = suggestions == null ? List.of() : List.copyOf(suggestions);
+    }
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions) {
+      this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,views,suggestions,false);
     }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views) {
       this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,views,List.of());

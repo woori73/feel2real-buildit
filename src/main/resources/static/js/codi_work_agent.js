@@ -416,6 +416,13 @@
   function render(answer, replay = false, liveTrace, approved = false) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
+    if (answer.compacted) {
+      // 자동 압축 표시. 원문 대화는 그대로 남고 모델에 넣는 앞부분만 요약으로 바뀌었다.
+      const note = document.createElement('p');
+      note.className = 'codi-compact-note';
+      note.textContent = '이전 대화를 정리했어요';
+      row.before(note);
+    }
     if (approved) {
       // The saved receipt is also used on reload. The repeatable action is navigation only.
       for (const link of row.querySelectorAll('a')) {
