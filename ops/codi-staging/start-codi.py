@@ -125,6 +125,11 @@ def main():
         args.extend(["--buildit.codi-demo.academy-id=" + academy,
                      "--app.payment.enabled=true", "--app.payment.card-test=true"])
         env["APP_KAKAO_SHARE_JAVASCRIPTKEY"] = os.environ.get("CODI_DEMO_KAKAO_JS_KEY", "")
+    test_student = os.environ.get("CODI_STAGING_WRITE_STUDENT_ID")
+    if test_student is not None:
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", test_student):
+            sys.exit("Invalid CODI_STAGING_WRITE_STUDENT_ID")
+        env["CODI_STAGING_WRITE_STUDENT_ID"] = test_student
     brain = os.environ.get("CODI_BRAIN", "claude")
     if brain not in ("claude", "openai"):
         sys.exit("Invalid CODI_BRAIN")

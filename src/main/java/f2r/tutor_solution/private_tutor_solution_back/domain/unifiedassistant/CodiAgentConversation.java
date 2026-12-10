@@ -31,6 +31,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final CodiMessages messages;
   private final CodiStagingOpenAi openAi;
   private final CodiFirstSetup firstSetup;
+  private final CodiStagingStudentWrites stagingWrites;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -184,6 +185,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   Answer send(AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos,
       java.util.function.Consumer<String> preview) {
     if (body == null || body.requestId() == null) throw invalid();
+    if (openAi.enabled()) {
+      if (!acceptanceOwner(p) || academy == CodiAppAccess.PERSONAL)
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "스테이징 시험 원장 계정으로 사용해 주세요.");
+      var students = firstSetup.details(p.forCodiAcademy(academy)).students();
+      long testStudent = stagingWrites.studentId();
+      if (testStudent <= 0 || students.stream().noneMatch(student -> student.id() == testStudent))
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "가명 쓰기 전용 학생의 명단을 확인해 주세요.");
+    }
     if (body.sharedMaterial() != null) body.sharedMaterial().validate(body, photos != null);
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
@@ -236,13 +245,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     try {
-      if (openAi.enabled()) {
-        if (!acceptanceOwner(p) || academy == CodiAppAccess.PERSONAL)
-          throw new ResponseStatusException(HttpStatus.FORBIDDEN, "스테이징 시험 원장 계정으로 사용해 주세요.");
-        var students = firstSetup.details(p.forCodiAcademy(academy)).students();
-        if (students.size() != 1 || students.getFirst().id() != 46)
-          throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "가명 시험 학생 46 단독 명단을 확인해 주세요.");
-      }
       if (body.sharedMaterial() != null && photos == null) {
         var share = body.sharedMaterial();
         String peer = claim.history().stream()
@@ -302,7 +304,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
       var reply = privateEntry != null
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
-          : !openAi.enabled() && photos == null && academy != CodiAppAccess.PERSONAL
+          : !openAi.enabled() && stagingWrites.studentId() == 0 && photos == null && academy != CodiAppAccess.PERSONAL
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
       if (reply == null && photos == null && LgThinQ.isRobotOrder(question)) {
         if (!LgThinQ.pilotAcademy(academy))
@@ -455,6 +457,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           if (a.type().equals("APPROVE")) {
             try {
               boolean localAttendance = OWNER_ATTENDANCE.equals(d.tool()) && d.grant() == null;
+              if (localAttendance) stagingWrites.checkTool(p.userId(), "f2r_confirm", d.arguments());
               var receipt = localAttendance
                   ? ownerAttendance.confirm(p.forCodiAcademy(academy),
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))

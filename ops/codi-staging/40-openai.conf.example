@@ -6,4 +6,5 @@ After=codi-openai-key.socket
 [Service]
 # Switch this one value to claude and restart codi-staging.service to revert.
 Environment=CODI_BRAIN=openai
+Environment=CODI_STAGING_WRITE_STUDENT_ID=1
 LoadCredential=codi-openai-key:/run/f2r-codi-openai-key.sock

@@ -20,6 +20,7 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
+  @org.springframework.beans.factory.annotation.Autowired private CodiStagingStudentWrites stagingWrites;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
   @org.springframework.beans.factory.annotation.Autowired private CodiScheduledAbsences absences;
@@ -231,6 +232,13 @@ public class CodiAgentMcp {
 
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    if (stagingWrites != null && stagingWrites.studentId() > 0) {
+      boolean readOnly = tools(turn, i).stream()
+          .anyMatch(tool -> name.equals(tool.get("name"))
+              && tool.get("annotations") instanceof Map<?, ?> annotation
+              && Boolean.TRUE.equals(annotation.get("readOnlyHint")));
+      if (!readOnly) stagingWrites.checkTool(i.principal().userId(), name, args);
+    }
     synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
     if (CodiMemories.TOOL.equals(name)) {
       synchronized (turn) {
@@ -350,6 +358,7 @@ public class CodiAgentMcp {
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
+    if (stagingWrites != null) stagingWrites.checkTool(p.userId(), decision.tool(), decision.arguments());
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
       memories.approve(i.principal(),decision.id(),decision.arguments());
