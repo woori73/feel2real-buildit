@@ -76,3 +76,12 @@ test('given 안 써 본 꺼진 링크 when 목록 한 줄로 그리면 then 꺼�
   // when / then
   assert.equal(linkLine(link), '제미나이 · 꺼짐 · 만든 날 12.10 14:03 · 아직 안 씀 · ~1.9 14:03');
 });
+
+test('given 비서방 화면 when 방을 열면 then 비서 링크 칸이 처음부터 펼쳐져 있다', () => {
+  // given
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../main/resources/templates/codi_chat.html'), 'utf8');
+  // when
+  const tag = html.match(/<details id="codiRoomLinks"[^>]*>/)[0];
+  // then
+  assert.match(tag, /\sopen>$/);
+});

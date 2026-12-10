@@ -194,8 +194,11 @@
 
   async function showRoom(room) {
     current = room; listView.hidden = true; roomView.hidden = false; say('');
-    $('codiRoomLinks').open = false; showNewLinks([]);
+    showNewLinks([]);
     try { await loadPosts(true); } catch (error) { say(error.message); }
+    // 링크 칸은 늘 펼쳐 둔다. 접혀 있었다면 펼칠 때 toggle 이벤트가 목록을 읽는다.
+    if ($('codiRoomLinks').open) loadLinks().catch(error => say(error.message));
+    else $('codiRoomLinks').open = true;
   }
 
   opener.addEventListener('click', () => {
