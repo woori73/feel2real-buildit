@@ -47,3 +47,44 @@ test('given 휴대폰 안내 when 단계를 보면 then 5단계이고 각 단계
     ['PHONE_HOME', 'PHONE_NOTIFY', 'PHONE_ASSISTANT', 'PHONE_FOCUS', 'PHONE_CALENDAR']);
   assert.equal(SC.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
 });
+
+test('given 학생 도구 링크 카드 when 버튼을 만들면 then 같은 사이트·https 주소만 링크가 된다', () => {
+  // given
+  const card = { type: 'STUDENT_LINKS', summary: '내 디지털 모의고사', links: [
+    { label: '3회 · 시험 보기', url: '/naesintest/app' },
+    { label: '해설', url: '/naesintest/app/review?attempt=41' },
+    { label: '나쁜 링크', url: 'javascript:alert(1)' },
+    { label: '다른 사이트', url: '//evil.example' },
+    { label: 'http', url: 'http://example.com' }] };
+  // when
+  const out = SC.cardButtons(card, false);
+  // then
+  assert.deepEqual(out.map(b => b.url), ['/naesintest/app', '/naesintest/app/review?attempt=41']);
+});
+
+test('given 휴대폰 카드 when 버튼을 만들면 then 기본 기능은 직접 실행·일정 파일, 보내기·맡기기는 공유(누르는 것이 승인)', () => {
+  // given
+  const alarm = { type: 'PHONE_ACTION', phone: { app: 'ALARM', action: 'SET', when: '07:30' } };
+  const calendar = { type: 'PHONE_ACTION', phone: { app: 'CALENDAR', action: 'ADD', target: '단어 시험', when: '2026-12-28T19:00', minutes: '30' } };
+  const kakao = { type: 'PHONE_ACTION', phone: { app: 'KAKAOTALK', action: 'SEND', target: '나와의 채팅', message: '단어 외우기' } };
+  const delegate = { type: 'PHONE_ACTION', phone: { app: 'ASSISTANTS', action: 'DELEGATE', message: '기말 범위 조사' } };
+  const link = { type: 'PHONE_ACTION', phone: { app: 'LINK', action: 'OPEN', url: 'https://www.ebsi.co.kr' } };
+  // when / then
+  assert.equal(SC.cardButtons(alarm, true)[0].kind, 'intent');
+  assert.equal(SC.cardButtons(alarm, false)[0].kind, 'none');
+  assert.equal(SC.cardButtons(calendar, false)[0].kind, 'ics');
+  assert.deepEqual(SC.cardButtons(kakao, false)[0], { kind: 'share', label: '공유로 보내기', text: '단어 외우기' });
+  assert.equal(SC.cardButtons(delegate, false)[0].label, '비서 앱에 맡기기(공유)');
+  assert.equal(SC.cardButtons(link, false)[0].url, 'https://www.ebsi.co.kr');
+  assert.deepEqual(SC.cardButtons({ type: 'PHONE_ACTION', phone: { app: 'LINK', url: 'http://x.com' } }, false), []);
+});
+
+test('given 시각이 있는 일정 when 일정 파일을 만들면 then 시작·끝 시각이 들어간다', () => {
+  // when
+  const ics = SC.eventIcs('단어;시험', '2026-12-28T19:00', 30, new Date('2026-12-10T00:00:00Z'));
+  // then
+  assert.match(ics, /DTSTART:20261228T190000/);
+  assert.match(ics, /DTEND:20261228T193000/);
+  assert.match(ics, /SUMMARY:단어 시험/);
+  assert.equal(SC.eventIcs('x', '내일', 30), null);
+});

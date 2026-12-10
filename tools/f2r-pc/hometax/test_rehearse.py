@@ -36,8 +36,8 @@ class RehearsalTest(unittest.TestCase):
         client = connection.return_value
         client.getresponse.return_value.status = 302
         with self.assertRaises(ValueError):
-            rehearse.check_staging_vault()
-        connection.assert_called_once_with("codi-staging.feel2real.co.kr", timeout=8)
+            rehearse.check_vault()
+        connection.assert_called_once_with("feel2real.co.kr", timeout=8)
         client.request.assert_called_once_with("GET", "/api/codi-vault-worker/items",
                                                headers={"Authorization": "Bearer cv_rehearsal"})
 

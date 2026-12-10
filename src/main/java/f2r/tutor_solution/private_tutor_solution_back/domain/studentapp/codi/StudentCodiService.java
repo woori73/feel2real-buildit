@@ -33,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>학생은 원장이 보낸 초대 카드(7일 1회 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
  *   <li>학원 학생부는 <b>로그인한 접속 코드의 사업체·학생 번호</b>로만 읽는다. 요청에서 학생 번호를 받지 않으므로
  *       다른 학생 자료는 볼 수 없다.</li>
- *   <li>학생 자료는 이 학생의 코디 대화(자유대화·공부 자리의 공급자 — Claude 또는 OpenAI, CODI_MODEL_POLICY_r1 §4)에만 쓰고,
+ *   <li>학생 자료는 이 학생의 코디 대화(자유대화·일반 업무·학원 핵심 업무 자리의 공급자 — Claude 또는 OpenAI, CODI_MODEL_POLICY_r1 §4)에만 쓰고,
  *       기록에는 익명 ID·학년·숫자만 남긴다.</li>
  * </ul>
  */
@@ -54,19 +54,27 @@ public class StudentCodiService {
   private final StudentCodiReport report;
   private final StudentCodiSettings settings;
   private final CodiStudentModels models;
+  private final StudentCodiTools tools;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, CodiStudentModels models) {
-    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, Clock.systemDefaultZone());
+      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools) {
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, tools, Clock.systemDefaultZone());
+  }
+
+  /** 도구 없이(시험용). */
+  StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
+      EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
+      StudentCodiSettings settings, CodiStudentModels models, Clock clock) {
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, null, clock);
   }
 
   StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, CodiStudentModels models, Clock clock) {
+      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools, Clock clock) {
     this.codes = codes;
     this.profiles = profiles;
     this.students = students;
@@ -76,6 +84,7 @@ public class StudentCodiService {
     this.report = report;
     this.settings = settings;
     this.models = models;
+    this.tools = tools;
     this.clock = clock;
   }
 
@@ -225,13 +234,23 @@ public class StudentCodiService {
 
   public record Turn(String question, String answer) {}
 
-  public record Answer(String text, int usedToday, int dailyLimit) {}
+  /** cards: 이 답에서 학생 도구가 만든 카드(링크 묶음 STUDENT_LINKS·휴대폰 PHONE_ACTION). 저장하지 않는다. */
+  public record Answer(String text, int usedToday, int dailyLimit, List<Map<String, Object>> cards) {
+    public Answer(String text, int usedToday, int dailyLimit) {
+      this(text, usedToday, dailyLimit, List.of());
+    }
+  }
+
+  public Answer ask(AuthenticatedPrincipal p, String feature, String text, List<Turn> history, byte[] photo) {
+    return ask(p, feature, text, history, photo, false);
+  }
 
   /**
    * 칩·사진·직접 입력·말로 묻기. 학생은 무엇을 물을지 몰라도 칩 하나로 바로 결과를 받는다.
    * Claude 응답을 기다리는 동안 DB 트랜잭션을 잡지 않는다(기록은 각각 짧은 트랜잭션).
    */
-  public Answer ask(AuthenticatedPrincipal p, String feature, String text, List<Turn> history, byte[] photo) {
+  public Answer ask(AuthenticatedPrincipal p, String feature, String text, List<Turn> history, byte[] photo,
+      boolean phoneReady) {
     long started = System.currentTimeMillis();
     Me me = consented(p);
     if (!StudentCodiFeatures.AI.contains(feature)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
@@ -270,14 +289,16 @@ public class StudentCodiService {
     final String asked = question;
     final StudentCodiPrompt.Photo shot = image;
     CodiStudentModels.Result reply;
+    // 학생 도구: 로그인한 이 학생 범위만(학생 번호는 로그인 정보로, 모델 인자로 받지 않음).
+    var turnTools = tools == null ? null : tools.open(p, me, phoneReady);
     try {
-      // 학생은 자유대화(기본 luna)·공부(기본 terra) 자리만 쓴다. 사진·긴 풀이는 공부 자리, 그 밖은 자유대화가 먼저(§3-1).
+      // 학생도 원장처럼 세 자리: 자유대화(luna) 먼저 → 넘기면 일반 업무(terra), 사진은 학원 핵심 업무(sol). 학생 도구는 세 자리 모두(§3-1).
       var exchanges = StudentCodiPrompt.recent(turns).stream()
           .map(t -> new CodiStudentModels.Exchange(StudentCodiPrompt.clip(t.question()), StudentCodiPrompt.clip(t.answer())))
           .toList();
       reply = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
           shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(),
-          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule));
+          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule), turnTools);
     } catch (RuntimeException e) {
       usage.record(StudentCodiUsage.Event.simple(me.businessId(), anon, me.grade(), feature, "FAIL",
           (int) (System.currentTimeMillis() - started)));
@@ -286,7 +307,7 @@ public class StudentCodiService {
     String answer = reply.text();
     long in = reply.input();
     long cacheRead = reply.cacheRead();
-    var rates = deep || "light".equals(reply.tier()) ? settings.deep : settings.light;
+    var rates = deep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
         (int) (System.currentTimeMillis() - started), (int) in, (int) reply.output(), (int) cacheRead,
         rates.milliwon(in, reply.output(), cacheRead)));
@@ -294,7 +315,26 @@ public class StudentCodiService {
       pf.markFirstUse(now());
       profiles.save(pf);
     }
-    return new Answer(answer, used + 1, settings.dailyLimit);
+    return new Answer(answer, used + 1, settings.dailyLimit, turnTools == null ? List.of() : turnTools.cards());
+  }
+
+  /**
+   * 학생 비서실장: 학생이 자기 외부 AI 비서 두 곳에 맡긴 일의 답(「비서 A」「비서 B」)을 비교한다(학원 핵심 업무 자리, 원장 비서실장과 같은 규칙).
+   * 하루 한도에 한 번으로 센다. 답은 저장하지 않고, 번호·메일은 가린다.
+   */
+  public Map<String, Object> compare(AuthenticatedPrincipal p, tools.jackson.databind.JsonNode answers) {
+    long started = System.currentTimeMillis();
+    Me me = consented(p);
+    String anon = me.profile().getAnonId();
+    int used = usage.aiCallsToday(anon);
+    if (used >= settings.dailyLimit) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
+    }
+    var report = models.compareAssistants(answers);
+    usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), StudentCodiFeatures.COMPARE, "OK",
+        (int) (System.currentTimeMillis() - started), (int) report.input(), (int) report.output(), 0,
+        settings.deep.milliwon(report.input(), report.output(), 0)));
+    return Map.of("report", report.text(), "usedToday", used + 1, "dailyLimit", settings.dailyLimit);
   }
 
   /** 화면이 보고하는 사용 기록(AI 비용 없는 기능, 또는 AI 기능의 중단). */

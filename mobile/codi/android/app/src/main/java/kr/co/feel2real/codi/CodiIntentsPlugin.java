@@ -34,12 +34,12 @@ public class CodiIntentsPlugin extends Plugin {
     origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
   }
 
-  /** 코디 대화 화면에서 부른 것만 연다. */
+  /** 코디 대화 화면(원장 /codi, 학생 /naesintest/app/codi)에서 부른 것만 연다. */
   private boolean trusted() {
     String location = getBridge().getWebView().getUrl();
     if (location == null) return false;
     Uri uri = Uri.parse(location);
-    return origin.equals(uri.getScheme() + "://" + uri.getAuthority()) && "/codi".equals(uri.getPath());
+    return origin.equals(uri.getScheme() + "://" + uri.getAuthority()) && PhoneIntent.trustedPath(uri.getPath());
   }
 
   @PluginMethod

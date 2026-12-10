@@ -44,3 +44,5 @@
 .sc-empty { color: var(--na-sub); }
 .sc-make h3, .sc-handoff h3 { font-size: 1rem; margin: 16px 0 8px; }
 .sc-foot { text-align: center; margin: 14px 0 0; }
+.sc-tool p { margin: 0 0 8px; }
+.sc-tool-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
