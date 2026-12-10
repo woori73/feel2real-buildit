@@ -11,7 +11,7 @@
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-sheet-3-menu-3">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-sheet-3-menu-3">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=card-1">
@@ -28,13 +28,15 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_next_steps.js?v=1"></script>
+  <script defer src="/js/codi_next_steps.js?v=2"></script>
+  <script defer src="/js/codi_proactive_alerts.js?v=1"></script>
+  <script defer src="/js/codi_morning_brief.js?v=1-menu-1"></script>
   <script defer src="/js/codi_conversation_history.js?v=hash-1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-reply-time-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-reply-time-1"></script>
   <script defer src="/js/codi_reply_tools.js?v=2"></script>
   <script defer src="/js/codi_tour.js?v=1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-copy-1-menu-1"></script>
-  <script defer src="/js/codi_widget.js?v=help-sheet-1-menu-1"></script>
+  <script defer src="/js/codi_widget.js?v=2-help-sheet-1-menu-1"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -210,6 +212,8 @@
         <div class="codi-attachment-content"></div>
         <nav aria-label="PDF 쪽 이동" hidden><button type="button" data-page="-1">이전</button><output></output><button type="button" data-page="1">다음</button></nav>
       </dialog>
+      <!-- 코디가 먼저 찾은 일: 제안만 보여 준다. 실행은 원장이 승인한 뒤에만(codi_proactive_alerts.js). -->
+      <details id="codiAlerts" class="codi-alerts" aria-label="코디가 먼저 찾은 일" hidden></details>
       <div id="codiNextSteps" class="codi-next-steps" role="group" aria-label="다음 지시 추천" hidden></div>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
         <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="코디에게 말하기" enterkeyhint="enter"></textarea>

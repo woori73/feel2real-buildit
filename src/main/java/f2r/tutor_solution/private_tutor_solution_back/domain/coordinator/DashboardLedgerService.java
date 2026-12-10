@@ -39,6 +39,9 @@ public class DashboardLedgerService {
   private final CoordJobRepository jobs;
   private final CoordinatorService coordinator;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyFixedExpenseService fixedExpenses;
+
   @Value("${buildit.unified-assistant.write-enabled:false}")
   private boolean writeEnabled;
 
@@ -107,6 +110,15 @@ public class DashboardLedgerService {
           .append("\n수입 ").append(CoordTuitionActions.won((long) profit.get("revenue")))
           .append(" · 비용 ").append(CoordTuitionActions.won((long) profit.get("expense")))
           .append(" · 순손익 ").append(CoordTuitionActions.won((long) profit.get("netIncome")));
+      if (fixedExpenses != null) {
+        // 예정은 손익에 넣지 않고 따로 보여 준다(원장 결정 2026-12-10).
+        var upcoming = fixedExpenses.upcoming(business, target, today);
+        upcoming.items().forEach(item -> summary.append("\n").append(item.label()));
+        if (upcoming.total() > 0) {
+          summary.append("\n예정 포함 예상 손익 ")
+              .append(CoordTuitionActions.won((long) profit.get("netIncome") - upcoming.total()));
+        }
+      }
     }
     return summary.toString();
   }

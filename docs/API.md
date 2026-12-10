@@ -1115,6 +1115,16 @@ LMS 주소가 성립하지 않는다(404).
 - 보류 계약: 사업체 복합 조회로 OPEN 여부만 확인하고 검토·거래·분개를 변경하지 않는다.
 - Workspace 거래 화면은 기존 물리 삭제 API를 노출하지 않는다. 삭제 정책이나 DB/Flyway/VOID 기능 자체는 이 범위에서 변경하지 않는다.
 - 관련 코드: `EasyWorkspaceController`, `EasyWorkspaceService`, `EasyAuditService`, `docs/easy/EASY_WORKSPACE_2A_2B_IMPLEMENTATION.md`.
+- 예정 (V1204, 2026-12-10): `GET /monthly` 응답에 `upcoming{items[{kind(FIXED|SCHEDULED), fixedExpenseId?, txnId?, date, name, amount, label}], total, expectedProfit}`를 붙인다. `label` 예: 「예정 · 25일 월세 N원」. 예정은 `income`·`expense`·`profit`에 들어가지 않으며 `expectedProfit = profit − total`(예정 포함 예상 손익)만 따로 준다. 거래 응답의 `journalStatus`는 예정 거래면 `SCHEDULED`다.
+
+### ✅ GET/POST /api/admin/easy/fixed-expenses, PUT/DELETE /api/admin/easy/fixed-expenses/{fixedExpenseId} (V1204)
+
+- 목적: 월세처럼 매달 나가는 고정 지출 등록·수정·삭제(원장 화면 `/easy` 대시보드). `ROLE_ADMIN`, 비활성·없는 사업체 거부.
+- `GET ?businessId` → `[{fixedExpenseId, businessId, name, accountId, accountName, amount, dayOfMonth, matchHint?, startMonth}]`(매달 날짜순).
+- `POST`/`PUT` body: `{businessId, name(1~60자), accountId(활성 EXPENSE 계정), amount(1원 이상), dayOfMonth(1~31, 없는 날은 말일), matchHint?(은행 적요·거래처 단서, 100자 이내), startMonth(YYYY-MM)}`. 다른 사업체의 id는 `400`.
+- `DELETE ?businessId` → `204`. 물리 삭제이며 이미 짝지어진 거래·분개는 남고 `fixed_expense_id`만 NULL이 된다.
+- 동작: 실제 거래가 없으면 예정으로만 표시(손익 제외). 지출 거래가 예정일 ±3일·단서(또는 같은 계정)·같은 금액이면 짝지어 한 번 분개(`ledger_auto_basis=FIXED:<id>`), 같은 달에 이미 같은 고정 지출 거래가 있으면 `DUPLICATE` 확인 질문, 금액만 다르면 `FIXED_AMOUNT` 확인 질문.
+- 관련 코드: `EasyFixedExpenseController`, `EasyFixedExpenseService`, `EasyLedgerAutopilot`.
 
 ### ✅ GET/POST /api/admin/easy/transactions, PUT/DELETE /api/admin/easy/transactions/{txnId}
 
@@ -1125,6 +1135,7 @@ LMS 주소가 성립하지 않는다(404).
   `evidenceReview`(NULL/NEEDS_REVIEW 등), `taxClassification`(NULL=REVIEW_REQUIRED 취급).
 - 등록 body: `{ businessId, occurredOn, direction, amount(0 이상), category, counterparty, description, payMethod, memo, receiptRef }`.
 - Response: 목록 `200 OK` 배열, 등록/수정 `200 OK` 객체, 삭제 `204 No Content`. 실패 `400 text/plain`.
+- 예정 (V1204, 원장 결정 2026-12-10): 거래일이 오늘(한국 날짜)보다 미래인 지출은 묻지 않고 자동으로 `scheduled=true`(예정)로 저장하고 분개하지 않는다. 그날 0시 7분에 저장 직후와 같은 규칙으로 분개한다. 거래 응답에 `scheduled`(boolean)와 `fixedExpenseId?`를 추가했다. 날짜를 바꾸지 않은 수정은 예정 여부를 바꾸지 않는다.
 - 관련 코드: `EasyLedgerController`, `EasyLedgerService`.
 
 ### ✅ GET/POST /api/admin/easy/students, GET /api/admin/easy/students/{studentId}/ledger, PUT /api/admin/easy/students/{studentId}
@@ -6035,6 +6046,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 - `f2r_ledger_questions {businessId?,month?,merchant?}`는 선택한 사업체의 해당 달 전체 거래 수 `total`, 추가로 답할 필요가 없는 건수 `autoReady`(기정리·제외 포함), 확인 대기 `needsCheck`, 유효 분개가 없는 건수 `unposted`를 반환한다. `total = autoReady + needsCheck`이며 unposted는 별도 지표다. 기존 `count`는 needsCheck와 같다. 질문에는 거래 번호·일자·금액·가린 거래처·방향·이체 여부·요일·선택지와 `suggested`(choice·label 또는 null), 판단 근거 `reason`이 있다. 거래의 accountDirection별 활성 계정 목록(accountChoices)은 설명에 맞는 답을 고를 때 쓴다. 상호를 지정하면 일치하는 대기 거래 번호를 `matchedTxnIds`로 준다.
 - `f2r_ledger_answer {businessId?,requestId,answers:[{txnId,choice,remember}],rules?:[{txnId,target,direction,weekday?,choice}]}`는 답 여러 건과 다음에 적용할 규칙을 한 초안에 묶는다. 조건 규칙의 기준 거래는 답안에 포함하고 해당 답은 remember=false로 보낸다. 요일은 월=1~일=7. MERCHANT는 거래처, PAYEE는 해당 이체 상대, TRANSFER는 해당 요일 이체 전체다. `SAME`은 중복 의심 거래만, `PRIVATE`는 지출만 선택한다. 승인 전 분개·규칙 추가 0건. 기존 `f2r_confirm` 한 번에 함께 적용하며 완료된 확인을 다시 보내면 기존 결과를 준다.
 - `f2r_ledger_rule_change`는 같은 조건의 규칙 변경·삭제(remove=true)를 제안한다. 기존 merchant·direction 형식도 지원한다. PAYEE·TRANSFER는 소유 사업체의 txnId로 지정하고 TRANSFER는 weekday가 필수다.
+- 예정 고정 지출 (V1204): `f2r_ledger_summary`에 `scheduled{month, items[{kind, date, name, amount, label}], total, expectedProfit?, message}`를 붙인다(종료일이 속한 달). 예정은 손익에 들어가지 않으며 `expectedProfit`은 화면 기준 손익 − 예정 합계(「예정 포함 예상 손익」)다. 3일 안에 나갈 고정 지출이 있으면 「먼저 알리기」 후보 `headsUp[{dueDate, daysLeft, amount, message}]`(예: 「25일 월세 N만 원 나가요」)를 준다 — 문구만 준비하고 보내기는 먼저 알리기 기능이 맡는다. `f2r_ledger_questions`는 예정일+3일이 지났는데 장부에 없는 고정 지출을 `fixedExpenseChecks[{fixedExpenseId, name, dueDate, amount, message}]`로 준다. 금액이 다른 고정 지출 거래는 질문 이유 `FIXED_AMOUNT`, 같은 달 중복은 `DUPLICATE`(선택지 `SAME`)로 기존 질문에 올린다.
 - `f2r_ledger_summary`에 선택 인자 `review=true`를 주면 종료일까지 최근 3개월의 월별 수입·지출, 고정비(임차료+관리비)와 지출 대비 비율, 급여·강사비 합계와 수입 대비 비율·전월 차이를 `reviewMonths`로 준다. 비율의 분모가 0 이하면 null이다. 마지막 수집일은 기존 collection 자료를 사용한다. 개인별 급여는 MCP 응답에 포함하지 않는다.
 - `f2r_ledger_export {businessId?,from,to}`는 분개장·원장 CSV를 ZIP으로 제공한다. `f2r_tax_filing_pack {businessId?,year}`는 표준 손익·재무상태 항목과 홈택스 PDF·HTML 안내를 ZIP으로 제공하며 확인할 거래가 남았거나 세무사 확인 대상이면 준비를 중단한다. `f2r_tax_accountant_pack {businessId?,year}`는 분개장·원장·시산표·증빙 원본 참조·자동 정리 근거를 ZIP으로 제공하며 해당 연도의 확인할 거래를 모두 처리한 후 생성한다.
 - 위 도구에 코디 업무 범위 `coord:draft`가 필요하다. TUTOR는 연결된 자기 사업체만 선택한다. 다운로드 `GET /ledger/files/{fileId}`는 로그인 사업체 원장 또는 ADMIN만 열고 관련 없는 로그인 계정은 404를 받는다. 첨부 파일로 전송하며 캐시하지 않는다.
@@ -6180,6 +6192,20 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 입력창 위 추천 칩으로 보이는 질문 1~2개다(누르면 입력창만 채우고 보내지 않는다). 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+
+### 코디 먼저 알리기와 아침 브리핑
+
+원장 지시: 「코디는 사용자 지시를 기다리지 말고 우선적으로 필요한 기능을 발견하면 화면으로 알리도록」. 알림은 **제안**이다. 버튼은 입력창을 채우거나(자동 전송 없음) 화면을 열 뿐이고, 기록·발송은 원장이 승인한 뒤에만 한다. 모두 로그인한 원장 본인·본인 업무 공간만 다루고 원장·학원 ID를 요청에서 받지 않는다(`CodiAppAccess.requireWorkspace`). 모델 호출 없이 규칙으로만 만든다(비용 0). 응답은 `Cache-Control: no-store`.
+
+| Method | Path | 설명 |
+|---|---|---|
+| `GET` | `/api/dashboard/codi-agent/alerts` | `{"alerts":[{"kind":"GRADING","priority":70,"title":"선생님, 채점 기다리는 답지가 3건 있어요. 먼저 볼까요?","detail":"사진을 보고 제가 바로 채점해 드릴게요.","actions":[{"type":"ASK","label":"코디에게 맡기기","value":"채점 대기 목록 보여 줘"},{"type":"OPEN","label":"열기","value":"/easy/records"}],"hideKey":"GRADING"}]}` 숨기지 않은 것 중 우선순위 높은 순 최대 4개. 맨 앞 카드만 사용자가 코디 기억(OWNER 「호칭」 카드)에 정한 호칭으로 시작한다. 정한 호칭이 없으면 호칭 없이 쓴다. |
+| `POST` | `/api/dashboard/codi-agent/alerts/hide` | 본문 `{"key":"GRADING","scope":"TODAY"\|"KIND"}`. TODAY(「다음에」)는 그 키를 오늘(한국 날짜)만, KIND(「다시 보지 않기」)는 그 종류(`RELEASE:abc`면 `RELEASE`)를 계속 숨긴다. 204. 키 형식(`[A-Z_]{3,20}(:[a-z0-9-]{1,40})?`)·scope 오류 400, 다른 Origin 403. |
+| `GET` | `/api/dashboard/codi-agent/briefing` | 아침 브리핑. `{"title":"선생님, 좋은 아침이에요. 오늘 수업이 2개 있어요.","items":["첫 수업은 오후 4시 중2반이에요.","…"],"alerts":[…]}` 항목 1~5개(오늘 첫 수업 + 알림 제목). 학원 기록이 없는 사용자는 제목이 `좋은 아침이에요.`뿐이며 수업 줄(「예정된 수업이 없어요」 포함)을 만들지 않는다. 휴대폰 「아침 알림」이 기기 일정과 합쳐 알림 하나로 보여 주고, 누르면 `/codi?briefing=1`이 열려 같은 카드가 보인다. |
+
+알림 종류(`kind`, 우선순위): `APPROVAL`(90, 만료 전 승인 대기 초안 `coord_jobs.status=review_required` 건수), `STALLED`(80, ADMIN만, 제작 현황판과 같은 24시간 「멈춤」 규칙), `GOV_DEADLINE`(D-3 이내 75·D-7 이내 55, `f2r_gov_support_list`와 같은 서비스·같은 시범 허용 조건의 학원 대상 공고), `GRADING`(70, 채점 대기 건수), `TUITION`(60, 이번 달 완납 아닌 청구 **건수만**), `CLASS_PREP`(50, 내일 수업 수·첫 수업 시각·반 이름), `RELEASE`(30, 설정 `buildit.codi-alerts.releases`의 `키|제목|링크` 목록 — 코디 앱 새 버전·새 비서 앱). 학생 이름·연락처·계좌는 넣지 않는다. 문구는 코디가 1인칭으로 먼저 말을 거는 말투이며 죄책감·불안을 주는 말은 쓰지 않는다([CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) §4). 읽지 못한 원천은 0으로 두고 나머지 알림만 보여 준다. 개인 비서(학원 없음)와 학원 기록(사업장)이 없는 공간은 `GRADING`·`TUITION`·`CLASS_PREP`를 만들지 않는다(개인 비서는 `RELEASE`만 본다). 대화 프롬프트 요약은 「사용자가 … 승인한 뒤에만」으로 쓴다.
+
+대화 연결: 원장이 「뭐부터 할까?」처럼 물으면 같은 목록을 근거로 답하도록, Claude 요청의 캐시되지 않는 두 번째 시스템 블록(한국 시각 뒤)과 ChatGPT `instructions` 끝에 알림 제목 목록을 짧게 붙인다. 캐시되는 앞부분(도구·`SYSTEM`)은 바뀌지 않는다.
 
 ### 코디 시연용 홈택스 학원 PC 작업
 

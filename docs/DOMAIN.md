@@ -2240,6 +2240,14 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `easy_transactions.ledger_question`은 분류 확신 부족(`LOW`·`MEDIUM`), 중복 의심(`DUPLICATE`), 원천 확인(`SOURCE_REVIEW`), 마감(`PERIOD_CLOSED`) 중 하나다. V1161은 출판사를 포함해 자동 정리가 켜진 모든 사업장의 기존 거래 중 금액이 양수이고 손익 대상이며 활성 분개가 없는 건을 확인 목록에 올린다. 같은 사업장의 해당 회계연도가 마감(`CLOSED`)되었으면 제외한다. `ledger_auto_basis`는 자동 정리 근거(`RULE:<id>`, `HISTORY:<count>`)를 남긴다. `ledger_account_selected`는 명시 선택의 이력이고 `ledger_merchant_key`는 정규화한 가맹점의 해시다.
 - V1198에서 `easy_ledger_merchant_rules`는 사업체·방향·거래처 해시·대상(target)·요일(weekday) 조합으로 유일하다. 기존 행은 MERCHANT·요일 무관(0)이다. PAYEE는 같은 키의 이체만, TRANSFER는 빈 키와 지정 요일의 이체만 매칭한다. 사용자에게 받은 원문 이름·연락처를 새 규칙에 저장하지 않는다. 동일 대상에서는 요일 지정이 우선이며 거래처·상대 지정은 이체 전체보다 우선한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
 - `easy_journal_entries.auto_basis`는 분개 시점의 근거를 보존한다. 원장이 수정해 기존 분개가 무효화돼도 그 근거는 세무사용 내보내기에 남는다.
+
+### 고정 지출·예정 지출 (V1204, 원장 확인 2026-12-10)
+
+- `easy_fixed_expenses`: `fixed_expense_id` PK, `business_id` FK, `name` VARCHAR(60), `account_id` FK(활성 EXPENSE 계정만), `amount` BIGINT CHECK>0, `day_of_month` TINYINT 1~31(그 달에 없는 날이면 말일), `match_hint?` VARCHAR(100)(은행 적요·거래처 단서), `start_month` CHAR(7) YYYY-MM, `created_at`/`updated_at`. 원장 화면(`/easy` 대시보드)에서 등록·수정·삭제하며 삭제는 물리 삭제다.
+- `easy_transactions.fixed_expense_id?` FK → `easy_fixed_expenses` **ON DELETE SET NULL**: 고정 지출을 지워도 이미 짝지어진 거래·분개는 남고 연결만 끊긴다.
+- `easy_transactions.ledger_scheduled` BOOLEAN NOT NULL DEFAULT FALSE: 오늘(한국 날짜)보다 미래 날짜의 지출(수집 행·직접 입력·고정 지출 모두)은 「예정」으로 저장하고 분개하지 않는다(`EasyJournalService.repost`가 기존 분개만 무효화). 매일 0시 7분 `EasyScheduledLedgerJob`이 날짜가 된 예정 거래를 저장 직후와 같은 규칙으로 분개·질문한다. 날짜를 바꾸지 않은 수정은 예정 여부를 바꾸지 않는다 — V1204 전에 이미 분개된 미래 날짜 거래(예: 원장 월세)는 그대로 둔다.
+- 짝짓기(`EasyFixedExpenseService.pair`, 자동 정리 사업체): 지출 거래가 고정 지출 예정일 ±3일 안이고 거래처·적요에 단서가 있거나 계정이 같으면 대상이다. 금액이 같으면 연결 후 `ledger_auto_basis=FIXED:<id>`로 한 번 분개한다. 같은 달에 같은 고정 지출 거래(연결된 거래, 또는 연결 없는 예전 거래 중 금액·예정일 ±3일·단서/계정이 맞는 것)가 이미 있으면 `ledger_question=DUPLICATE`(새 분개 없음). 금액만 다르면 `ledger_question=FIXED_AMOUNT`로 기존 확인 질문 흐름에 올린다. 예정일+3일이 지나도 거래가 없으면 `f2r_ledger_questions`의 `fixedExpenseChecks`로 묻는다.
+- 예정은 손익(분개)에 들어가지 않는다. 화면·코디는 「예정 · 25일 월세 N원」 목록과 「예정 포함 예상 손익」(손익 − 예정 합계)을 따로 보여 준다.
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
 
 ## 학교별 적중 리포트 (V1162)
@@ -2349,6 +2357,10 @@ LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저�
 V1197의 `codi_plan_forms`는 원장·학원·사업체별 빈 HWPX, 양식 구분 이름, 등록 시각, 확인 상태, 공고 프로필을 보관한다. 새 기수 등록은 별도 행이다. 현재 양식의 칸 주소는 기수 사이에 복사하지 않는다. 확인 후에는 해당 프로필을 고정한다.
 
 `codi_record_jobs`는 참석자 동의 시각, 입력 형식, 처리 단계, 작업 임대, 본인용 별칭 기록·요약과 알림 확인 시각을 보관한다. 원본 미디어는 DB에 저장하지 않는다. `codi_plan_versions`는 양식별 버전 번호, 사용자가 선택한 칸 변경과 조언의 시각·인용을 보관한다. 기록 삭제 이후에도 사용자가 반영한 문서 버전은 유지한다.
+
+### 코디 먼저 알리기 숨김
+
+V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
 
 ### 코디 외부 비서 위임
 

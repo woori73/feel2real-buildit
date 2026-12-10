@@ -5,6 +5,9 @@ on:
       - 'mobile/codi/patches/**'
       - 'mobile/codi/capacitor.config.js'
       - 'mobile/codi/android/app/src/androidTest/**'
+      # 앱 시작·딥 링크(MainActivity)와 앱 의존성이 바뀌면 WebView 다리도 다시 확인한다.
+      - 'mobile/codi/android/app/src/main/java/kr/co/feel2real/codi/MainActivity.java'
+      - 'mobile/codi/android/app/build.gradle'
       - '.github/workflows/codi-speech-bridge.yml'
 permissions:
   contents: read

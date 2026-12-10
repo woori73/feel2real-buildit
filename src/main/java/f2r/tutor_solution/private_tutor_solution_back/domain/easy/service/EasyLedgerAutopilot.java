@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,8 @@ public class EasyLedgerAutopilot {
   public static final String DUPLICATE = "DUPLICATE";
   public static final String PRIVATE = "PRIVATE";
   public static final String SAME = "SAME";
+  /** 고정 지출과 날짜·단서는 맞는데 금액이 다른 거래. */
+  public static final String FIXED_AMOUNT = "FIXED_AMOUNT";
   private static final Map<String, String> LABELS = Map.of(
       "EXPENSE_SUPPLIES", "학원 물품",
       "EXPENSE_ENTERTAIN", "손님·상담 음료·식사",
@@ -34,6 +38,17 @@ public class EasyLedgerAutopilot {
   private final EasyLedgerMerchantRuleRepository rules;
   private final EasyJournalService journal;
   private final EasyCorrectionService correctionService;
+  private final EasyFixedExpenseService fixedExpenses;
+  private Clock clock = Clock.system(KstTime.ZONE);
+
+  /** 테스트용 — 오늘 날짜(한국) 기준을 바꾼다. */
+  void useClock(Clock clock) {
+    this.clock = clock;
+  }
+
+  private LocalDate today() {
+    return LocalDate.now(clock);
+  }
 
   public record Choice(String choice, String label) {}
 
@@ -75,6 +90,8 @@ public class EasyLedgerAutopilot {
   @Transactional
   public void saved(EasyTransaction txn, boolean imported, boolean explicit, boolean unresolvedSource, String sourceBasis) {
     Long bid = txn.getBusiness().getBusinessId();
+    // 원장 결정 2026-12-10: 오늘보다 미래 날짜의 지출은 수집·직접 입력·고정 지출 모두 「예정」. 손익에 넣지 않고 그날 분개한다.
+    if (scheduleIfFuture(txn)) return;
     if (!txn.getBusiness().isAutoLedger()) {
       journal.repost(txn);
       return;
@@ -89,6 +106,12 @@ public class EasyLedgerAutopilot {
       txn.askLedgerQuestion(DUPLICATE);
       return;
     }
+    var fixed = fixedExpenses == null ? EasyFixedExpenseService.PairResult.NONE : fixedExpenses.pair(txn);
+    if (fixed.pairing() == EasyFixedExpenseService.Pairing.DUPLICATE) {
+      // 같은 달에 같은 고정 지출(예: 월세)이 이미 장부에 있다 — 두 번 분개하지 않고 원장에게 묻는다.
+      txn.askLedgerQuestion(DUPLICATE);
+      return;
+    }
     if (journal.periodClosed(bid, txn.getOccurredOn())) {
       txn.askLedgerQuestion("PERIOD_CLOSED");
       return;
@@ -97,9 +120,18 @@ public class EasyLedgerAutopilot {
       txn.askLedgerQuestion("SOURCE_REVIEW");
       return;
     }
+    if (fixed.pairing() == EasyFixedExpenseService.Pairing.AMOUNT_MISMATCH) {
+      txn.askLedgerQuestion(FIXED_AMOUNT);
+      return;
+    }
     if (excluded(txn)) return;
     if ((explicit || sourceBasis != null) && eligible(txn, txn.getAccount())) {
       post(txn, txn.getAccount(), sourceBasis);
+      return;
+    }
+    if (fixed.pairing() == EasyFixedExpenseService.Pairing.MATCHED
+        && eligible(txn, fixed.fixedExpense().getAccount())) {
+      post(txn, fixed.fixedExpense().getAccount(), "FIXED:" + fixed.fixedExpense().getFixedExpenseId());
       return;
     }
     if (!txn.isReversal()) {
@@ -136,6 +168,47 @@ public class EasyLedgerAutopilot {
     txn.askLedgerQuestion(txn.getAccount() == null ? "LOW" : "MEDIUM");
   }
 
+  /**
+   * 오늘(한국 날짜)보다 미래 날짜의 지출이면 「예정」으로 표시하고 true. 분개하지 않는다(이미 있던 분개는 호출자가 repost로 무효화).
+   * 같은 달에 같은 고정 지출이 이미 장부에 있으면 예정 대신 중복 확인 질문으로 올린다.
+   */
+  @Transactional
+  public boolean scheduleIfFuture(EasyTransaction txn) {
+    if (txn.getDirection() != EasyTxnDirection.EXPENSE || txn.isReversal()
+        || !txn.getOccurredOn().isAfter(today())) {
+      return false;
+    }
+    if (fixedExpenses != null && txn.getBusiness().isAutoLedger()
+        && fixedExpenses.pair(txn).pairing() == EasyFixedExpenseService.Pairing.DUPLICATE) {
+      txn.releaseSchedule();
+      txn.askLedgerQuestion(DUPLICATE);
+      return true;
+    }
+    txn.markScheduled();
+    return true;
+  }
+
+  /** 날짜가 된 예정 거래를 장부 규칙대로 분개한다(매일 0시 7분, {@link EasyScheduledLedgerJob}). */
+  @Transactional
+  public int releaseDue() {
+    int released = 0;
+    for (EasyTransaction txn : txns.findByLedgerScheduledTrueAndOccurredOnLessThanEqualOrderByTxnIdAsc(today())) {
+      lockBusiness(txn.getBusiness().getBusinessId());
+      releaseNow(txn);
+      released++;
+    }
+    return released;
+  }
+
+  /** 예정을 풀고 저장 직후와 같은 규칙으로 분개·질문한다. 아직 미래 날짜면 다시 예정이 된다. */
+  @Transactional
+  public void releaseNow(EasyTransaction txn) {
+    txn.releaseSchedule();
+    String kind = txn.getSourceKind();
+    boolean imported = kind != null && !kind.isBlank() && !"MANUAL".equalsIgnoreCase(kind);
+    saved(txn, imported, !imported && txn.getAccount() != null, false, null);
+  }
+
   private static boolean matches(EasyLedgerMerchantRule rule, EasyTransaction txn) {
     return (rule.getTarget() == Target.MERCHANT || transfer(txn))
         && (rule.getWeekday() == 0 || rule.getWeekday() == txn.getOccurredOn().getDayOfWeek().getValue());
@@ -170,6 +243,12 @@ public class EasyLedgerAutopilot {
   }
 
   public Map<String,Object> review(Long bid, LocalDate from, LocalDate to, String merchant) {
+    Map<String,Object> result = reviewQuestions(bid, from, to, merchant);
+    if (fixedExpenses != null) result.put("fixedExpenseChecks", fixedExpenses.checks(bid, from, to, today()));
+    return result;
+  }
+
+  private Map<String,Object> reviewQuestions(Long bid, LocalDate from, LocalDate to, String merchant) {
     long total = txns.countByBusiness_BusinessIdAndOccurredOnBetween(bid, from, to);
     var pending = pending(bid, from, to);
     var rows = pending.stream().map(this::question).toList();
@@ -344,7 +423,12 @@ public class EasyLedgerAutopilot {
     String reason = "판단할 근거가 부족해요.";
     if (duplicate) {
       suggested = new Choice(SAME, "이미 적어 둔 거래");
-      reason = "같은 날·같은 금액·같은 거래처 기록이 있어요. 같은 거래인지 확인해 주세요.";
+      reason = txn.getFixedExpenseId() != null
+          ? "이번 달 같은 고정 지출이 이미 장부에 있어요. 같은 돈이면 「이미 적어 둔 거래」를 골라 주세요."
+          : "같은 날·같은 금액·같은 거래처 기록이 있어요. 같은 거래인지 확인해 주세요.";
+    } else if (FIXED_AMOUNT.equals(txn.getLedgerQuestion()) && eligible(txn, txn.getAccount())) {
+      suggested = choice(txn.getAccount());
+      reason = "등록한 고정 지출과 날짜·적요는 맞는데 금액이 달라요. 이번 달 금액이 맞으면 이 항목으로 기록해 주세요.";
     } else if (eligible(txn, txn.getAccount())) {
       suggested = choice(txn.getAccount());
       reason = "이 거래에 이미 추천된 항목이에요.";
@@ -371,7 +455,9 @@ public class EasyLedgerAutopilot {
     }
     if (txn.getDirection() == EasyTxnDirection.EXPENSE) choices.add(new Choice(PRIVATE, "개인 사용(장부 제외)"));
     return new Question(txn.getTxnId(), txn.getOccurredOn(), txn.getAmount(), maskedLabel(txn), duplicate,
-        canRemember(txn), duplicate ? "이미 장부에 적힌 거래와 같은 건가요?" : "어떤 거래인가요?", List.copyOf(choices),
+        canRemember(txn), duplicate ? "이미 장부에 적힌 거래와 같은 건가요?"
+            : FIXED_AMOUNT.equals(txn.getLedgerQuestion()) ? "고정 지출과 금액이 달라요. 이 금액이 맞나요?" : "어떤 거래인가요?",
+        List.copyOf(choices),
         suggested, reason, txn.getDirection(), direction(txn), transfer(txn), txn.getOccurredOn().getDayOfWeek().getValue());
   }
 

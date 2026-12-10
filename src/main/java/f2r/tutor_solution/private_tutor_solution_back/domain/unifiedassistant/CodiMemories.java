@@ -204,6 +204,27 @@ public class CodiMemories {
     return new Card(c.id, c.category, c.subject, note, c.updatedAt);
   }
 
+  /**
+   * 사용자가 기억(OWNER 「호칭」 카드)에 정한 호칭. 「선생님이라고 불러 줘」처럼 적었으면 호칭만 남긴다.
+   * 카드가 없거나, 기억이 꺼져 있거나, 호칭으로 보기 어려울 만큼 길면 빈 글(호칭 없이 말한다).
+   */
+  @Transactional(readOnly = true)
+  public String address(AuthenticatedPrincipal p) {
+    long academy = access.requireWorkspace(p);
+    if (!choice(p.userId(), academy, Category.OWNER).enabled()) return "";
+    return cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy).stream()
+        .filter(c -> c.category == Category.OWNER && "호칭".equals(c.subject.replaceAll("\\s+", "")))
+        .map(c -> addressOf(display(c, true).note()))
+        .filter(value -> !value.isEmpty())
+        .findFirst()
+        .orElse("");
+  }
+
+  static String addressOf(String note) {
+    String value = clean(note).replaceFirst("\\s*(이)?라고.*$", "").strip();
+    return value.isEmpty() || value.length() > 12 || value.contains("\n") ? "" : value;
+  }
+
   @Transactional(readOnly = true)
   public Card reveal(AuthenticatedPrincipal p, UUID id) {
     long academy = access.requireWorkspace(p);

@@ -706,7 +706,9 @@ public class McpGateway {
         Map.of("month", string(), "status", string(), "businessId", id), List.of()));
     out.add(tool("f2r_ledger_summary",
         "장부 화면 기준 수입·지출·손익과 확인할 거래를 확인합니다. 지난달 확인할 거래가 있으면 먼저 묻습니다. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."
-            + " 건강·인건비 점검은 review=true로 to까지 최근 3개월의 reviewMonths를 읽습니다. 건강 점검은 수입·지출·고정비 비율 변화 3가지와 할 일 1~3개, 인건비 점검은 월별 급여·강사비 합계·수입 대비 비율·지난달 차이를 알려 주세요. 분모가 없으면 계산 불가, 자료 부족은 확인 필요. 개인별 내역은 원장 장부 화면에서만 봅니다. collection(자료 종류별 마지막 수집일·마지막 거래일·상태)과 updateNote를 함께 줍니다 — 요약을 말할 때 updateNote(직접 로그인 후 수집해야 업데이트됨)도 꼭 전하세요.",
+            + " 건강·인건비 점검은 review=true로 to까지 최근 3개월의 reviewMonths를 읽습니다. 건강 점검은 수입·지출·고정비 비율 변화 3가지와 할 일 1~3개, 인건비 점검은 월별 급여·강사비 합계·수입 대비 비율·지난달 차이를 알려 주세요. 분모가 없으면 계산 불가, 자료 부족은 확인 필요. 개인별 내역은 원장 장부 화면에서만 봅니다. collection(자료 종류별 마지막 수집일·마지막 거래일·상태)과 updateNote를 함께 줍니다 — 요약을 말할 때 updateNote(직접 로그인 후 수집해야 업데이트됨)도 꼭 전하세요."
+            + " scheduled{items[label], total, expectedProfit}는 예정 고정 지출·미래 날짜 지출입니다. 예정은 손익에 들어가지 않았으니 「예정」이라고 따로 말하고, expectedProfit은 「예정 포함 예상 손익」으로 구분하세요."
+            + " headsUp은 3일 안에 나갈 고정 지출 안내 문구 후보입니다.",
         Map.of("from", string(), "to", string(), "businessId", id,"review",Map.of("type","boolean")), List.of()));
     out.add(tool("f2r_ledger_questions", "사업체·월별 전체 검토 건수, 확인할 거래, 가린 거래처, 추천과 근거를 봅니다. month는 YYYY-MM. 특정 상호를 말했으면 merchant로 그 상호에 맞는 거래 번호(matchedTxnIds)를 확인하세요. 일반 원장에게는 화면 숫자와 쉬운 말만 보여 줍니다. 한 마디 설명에 맞는 항목은 해당 거래의 accountDirection에 속한 accountChoices에서도 고를 수 있습니다. 간식처럼 용도가 불명확하면 누구를 위한 것인지 물으세요.",
         Map.of("month", string(), "businessId", id,"merchant",string()), List.of()));

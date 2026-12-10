@@ -51,7 +51,7 @@ class EasyTutorCsvWorkflowMySqlTest {
         .thenReturn(business);
 
     String csv = "거래일,구분,금액,거래처,적요,결제수단,원본계정\n"
-        + "2099-10-14,지출,350000,KT,전화요금,계좌이체,전화/휴대폰/인터넷\n";
+        + "2001-10-14,지출,350000,KT,전화요금,계좌이체,전화/휴대폰/인터넷\n";
     EasyImportBatchResponse staged = tutorImportService.uploadCsv(principal,
         business.getBusinessId(), "academy-ledger.csv",
         new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
@@ -73,12 +73,12 @@ class EasyTutorCsvWorkflowMySqlTest {
     assertThat(confirmed.rows().getFirst().createdTxnId()).isNotNull();
 
     EasyLedgerInquiryService.TrialBalanceReport trial = inquiryService.trialBalance(
-        business.getBusinessId(), LocalDate.of(2099, 10, 1), LocalDate.of(2099, 10, 31));
+        business.getBusinessId(), LocalDate.of(2001, 10, 1), LocalDate.of(2001, 10, 31));
     assertThat(trial.balanced()).isTrue();
     assertThat(trial.totalDebit()).isEqualTo(350000L);
     assertThat(trial.totalCredit()).isEqualTo(350000L);
     assertThat(inquiryService.generalLedger(business.getBusinessId(), expense.getAccountId(),
-        LocalDate.of(2099, 10, 1), LocalDate.of(2099, 10, 31)).rows()).hasSize(1);
+        LocalDate.of(2001, 10, 1), LocalDate.of(2001, 10, 31)).rows()).hasSize(1);
 
     EasyImportBatchResponse repeated = tutorImportService.uploadCsv(principal,
         business.getBusinessId(), "academy-ledger-copy.csv",

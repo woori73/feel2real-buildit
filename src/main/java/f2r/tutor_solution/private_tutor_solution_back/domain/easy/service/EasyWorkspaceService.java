@@ -44,6 +44,9 @@ public class EasyWorkspaceService {
   private final EasyImportBatchRepository importBatchRepository;
   private final EasyReviewItemRepository reviewItemRepository;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private EasyFixedExpenseService fixedExpenses;
+
   public EasyWorkspaceMonthlyResponse monthly(Long businessId, YearMonth month) {
     EasyBusiness business = scopeGuard.requireActive(businessId);
     YearMonth target = month == null ? YearMonth.now() : month;
@@ -92,7 +95,18 @@ public class EasyWorkspaceService {
         closing.closed(),
         EasyWorkspaceMonthlyResponse.Sources.contract(),
         recent,
-        amounts.overdueStudents());
+        amounts.overdueStudents(),
+        upcoming(businessId, target, amounts.profit()));
+  }
+
+  /** 예정 고정 지출·미래 날짜 지출. 손익에는 넣지 않고 「예정 포함 예상 손익」만 따로 계산한다. */
+  private EasyWorkspaceMonthlyResponse.Upcoming upcoming(Long businessId, YearMonth month, long profit) {
+    if (fixedExpenses == null) return EasyWorkspaceMonthlyResponse.Upcoming.none(profit);
+    var found = fixedExpenses.upcoming(businessId, month,
+        LocalDate.now(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE));
+    var items = found.items().stream().map(item -> new EasyWorkspaceMonthlyResponse.UpcomingItem(item.kind(),
+        item.fixedExpenseId(), item.txnId(), item.date().toString(), item.name(), item.amount(), item.label())).toList();
+    return new EasyWorkspaceMonthlyResponse.Upcoming(items, found.total(), profit - found.total());
   }
 
   public List<EasyWorkspaceTransactionResponse> transactions(
@@ -170,6 +184,9 @@ public class EasyWorkspaceService {
     String sourceKind = transaction.getSourceKind();
     boolean externallyCollected = sourceKind != null && !sourceKind.isBlank()
         && !"MANUAL".equalsIgnoreCase(sourceKind);
+    if (transaction.isLedgerScheduled()) {
+      journalStatus = "SCHEDULED";
+    }
     return new EasyWorkspaceTransactionResponse(
         EasyTxnResponse.from(transaction),
         externallyCollected ? "COLLECTED" : "NOT_COLLECTED",

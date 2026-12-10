@@ -139,6 +139,31 @@ public class EasyTransaction extends BaseEntity {
   @Column(name = "ledger_merchant_key", length = 64)
   private String ledgerMerchantKey;
 
+  /** 오늘보다 미래 날짜의 지출 — 「예정」으로 저장만 하고 분개(손익)에 넣지 않는다. 그날이 되면 분개한다. */
+  @Column(name = "ledger_scheduled", nullable = false)
+  private boolean ledgerScheduled;
+
+  /** 짝지어진 고정 지출. 고정 지출을 지우면 연결만 끊기고 거래·분개는 남는다. */
+  @Column(name = "fixed_expense_id")
+  private Long fixedExpenseId;
+
+  public void markScheduled() {
+    this.ledgerScheduled = true;
+  }
+
+  public void releaseSchedule() {
+    this.ledgerScheduled = false;
+  }
+
+  /** 고정 지출과 짝짓는다. 계정이 비어 있으면 고정 지출의 계정을 추천값으로 채운다(분개는 장부 엔진이 정한다). */
+  public void linkFixedExpense(Long fixedExpenseId, EasyAccount suggested) {
+    this.fixedExpenseId = fixedExpenseId;
+    if (this.account == null && suggested != null) {
+      this.account = suggested;
+      this.category = suggested.getName();
+    }
+  }
+
   public void setLedgerMerchantKey(String merchantKey) {
     this.ledgerMerchantKey = merchantKey;
   }
