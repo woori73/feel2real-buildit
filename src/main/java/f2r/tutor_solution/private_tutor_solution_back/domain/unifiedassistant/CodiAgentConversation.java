@@ -74,6 +74,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           return CodiApprovalReceipt.DEFAULT;
         }
       }
+      if ("승인".equals(question)) return CodiApprovalReceipt.stored(reply);
       return reply;
     }
   }
@@ -148,6 +149,36 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             history(room).stream()
                 .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
                 .toList()));
+  }
+
+  /** 지난 대화 목록: 내 방의 대화를 한국 날짜별로 묶는다. 시험용 경계 줄은 빼고 센다. */
+  List<CodiConversationDays.Day> days(AuthenticatedPrincipal p, long academy) {
+    var room = room(p, academy, false);
+    if (room == null) return List.of();
+    return CodiConversationDays.group(db.query(
+        "SELECT created_at,question FROM codi_agent_turns WHERE room_id=? AND NOT (question='' AND model=?) ORDER BY id",
+        (r, n) -> new CodiConversationDays.Row(r.getTimestamp(1).toInstant(), r.getString(2)),
+        room.id().toString(), BOUNDARY));
+  }
+
+  /**
+   * 대화 글만 물리 삭제한다(day=null이면 전체). 승인으로 이미 기록된 출결·장부·학생부와 원장이 저장한 기억 카드는
+   * 다른 표에 있어 그대로 남는다. 본인 방만 지우고, 답을 만드는 중이면 409.
+   */
+  int deleteTurns(AuthenticatedPrincipal p, long academy, java.time.LocalDate day) {
+    Integer deleted = tx.execute(status -> {
+      var rooms = db.query("SELECT id,inflight_id,inflight_until FROM codi_agent_rooms WHERE owner_id=? AND academy_id=? FOR UPDATE",
+          (r, n) -> new Object[] {r.getString(1), r.getString(2), r.getTimestamp(3)}, p.userId(), academy);
+      if (rooms.isEmpty()) return 0;
+      var row = rooms.getFirst();
+      if (row[1] != null && row[2] != null && ((Timestamp) row[2]).toInstant().isAfter(clock.instant()))
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "답변을 마친 뒤 다시 지워 주세요.");
+      if (day == null) return db.update("DELETE FROM codi_agent_turns WHERE room_id=?", row[0]);
+      var range = CodiConversationDays.range(day);
+      return db.update("DELETE FROM codi_agent_turns WHERE room_id=? AND created_at>=? AND created_at<?",
+          row[0], Timestamp.from(range.from()), Timestamp.from(range.until()));
+    });
+    return deleted == null ? 0 : deleted;
   }
 
   UUID startAcceptance(AuthenticatedPrincipal owner, long academy) {
@@ -315,6 +346,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       activity.finish();
       var answer = reply;
+      // 추천 줄은 화면 글에서 떼어 버튼으로만 보이고, 계좌를 묻는 줄은 설정 화면 링크로 바꾼다.
+      var tail = CodiNextSteps.split(answer.text(), providerPrivacy);
+      String visible = CodiNextSteps.withAccountSetup(tail.text(), active != null && active.billingAccountMissing());
       String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
@@ -326,7 +360,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 room,
                 body.requestId(),
                 question,
-                recall.forTranscript(McpRedaction.withoutCredentials(answer.text())),
+                recall.forTranscript(McpRedaction.withoutCredentials(visible)),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             var cards = withPhoneCard(saved.cards(), answer.phone());
@@ -336,7 +370,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                   "LG ThinQ 기기 제어에 동의하면 청소기와 연결할 수 있어요.", List.of(), "consent_required", false));
             }
             return new Answer(saved.conversationId(), saved.message(), cards,
-                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
+                saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views(), tail.suggestions());
           });
       if (decisions.isEmpty() && !deviceConsent && answer.phone() == null) {
         boolean failed = activity.steps().stream().anyMatch(step -> "failed".equals(step.status()));
@@ -438,9 +472,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
                 result = "시연별 (가명) · 예시 수강료 1,200원\n[카톡 공유 화면 열기](" + response.get("url").asText() + ")";
               } else if (d.noticeDraft()) {
-                result = "안내문 초안을 저장했습니다.";
-                if (response.hasNonNull("draftId"))
-                  result += "\n[안내문 열기](/dashboard/parent-notices?draft=" + UUID.fromString(response.get("draftId").asText()) + ")";
+                result = CodiApprovalReceipt.notice(response);
               } else
                 result = localAttendance || d.tool().equals("f2r_confirm")
                     ? CodiApprovalReceipt.recorded(response) : CodiApprovalReceipt.format(response);

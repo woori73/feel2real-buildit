@@ -4776,8 +4776,9 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
 - `GET /api/admin/easy/collections/freshness?businessId=` (ADMIN, 2026-11-23) — 매일 자료 수집 점검(반자동). 읽기만 한다. 자료 종류 3줄(`BANK_ACCOUNT` 은행 입출금 · `CARD_PURCHASE` 카드 사용 · `CARD_SALES` 카드 매출)마다 `{dataset, label, status(DONE_TODAY|DUE|LATE|NEVER), statusText, collectedOn(마지막으로 넣은 한국 날짜), latestTxnDate(들어온 마지막 거래일), daysSince, siteName, siteUrl, suggestFrom, suggestTo, prompt}`. 직접 로그인 수집(`MCP_SITE`)으로 들어온 연결만 본다. `LATE`는 3일 이상 밀림, `NEVER`는 처음(최근 30일을 권함). `prompt`는 원장이 로그인한 뒤 Claude에게 붙여 넣는 요청 문구다. 화면: `/admin/hub` "오늘 자료 수집". 코드: `EasyCollectionFreshnessService`.
 - MCP `easy_collection_sites` 응답에 `collectionStatus[{businessId, rows}]`(위와 같은 행)와 `collectionStatusGuide`가 붙는다(2026-11-23). "어제 자료 수집해 줘"라고 하면 Claude가 밀린 자료·기간을 바로 안다.
 - MCP `easy_collection_sites` — 위와 같은 내용. 인자 없음.
-- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
+- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, scheduledRows?, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
   - 행 수와 금액 합계(입출금을 상계하지 않은 합)가 `expectedCount`·`expectedTotal`(사이트 표시값)과 다르면, 날짜가 `from~to`(최대 1년) 밖이면, 사이트가 다루지 않는 dataset이면 **아무것도 저장하지 않고** `{saved:false, reason}`을 돌려준다. rows는 1~2,000행, 알 수 없는 행 칸(예: password)은 400.
+  - `scheduledRows`에는 기관 원본에서 예약·예정으로 표시한 행의 번호(1부터)를 보낸다. 사이트 건수·합계 검증에는 포함하고 장부에 저장하지 않는다. `scheduledCount`로 예정 건수를 반환하며 전부 예정이면 `run`은 null이다. 예정 표시 없는 미래 거래일이 있으면 원본 확인을 요청하고 저장하지 않는다. 수집 상태의 마지막 거래일은 한국 날짜 오늘까지의 거래로 계산한다.
   - `accountRef`는 불투명 참조(40자, 6자리 이상 연속 숫자 금지). 적요·거래처의 6자리 이상 숫자는 끝 4자리만 남긴다.
   - 연결 라벨 `MS_`+해시(사이트·자료·accountRef)로 원본 키 범위를 나눈다. `balance` 또는 `approvalNo`가 있으면 외부 ID로 같은 날 같은 금액 거래를 구분하고, 없으면 기존 tuple+순번 규칙을 쓴다.
   - 통장 행은 CODEF 경로와 같은 은행 판정(`primary_disposition`: 카드대금·카드정산·대출·지원금 등)을 붙인다. 카드 정산입금은 매출로, 카드대금 출금은 비용으로 다시 잡지 않는다.
@@ -5889,10 +5890,11 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 
 | 메서드 · 주소 | 하는 일 |
 |---|---|
-| `GET /api/admin/coord/factory` | 현황판. `{stages[{no, code, label, count}], jobs[…], options{tracks, schoolTracks, types, itemLabels, workers, reviewsRequired}, principle}`. jobs는 최근에 맡긴 것부터 100건 |
+| `GET /api/admin/coord/factory` | 현황판. `{stages[{no, code, label, count}], jobs[…], options{tracks, schoolTracks, types, itemLabels, workers, reviewsRequired}, principle}`. jobs는 최근에 맡긴 것부터 100건. 대기·처리 중 상태에서 24시간 동안 상태 또는 이력이 갱신되지 않으면 `stalled:true`와 「멈춤」 표시 |
 | `POST /api/admin/coord/factory` | 제작 요청 → 기존 대기열에 `queued`(201, 만든 작업 한 줄). 본문은 `f2r_pc_task_request`와 같다(`requestId` 필수 — 같은 번호는 같은 작업). `track` 필수, `type`은 `EXPECTED`·`WORKSHEET`·`JIKBO`·`WEEKLY`만(검수 없는 `OTHER`는 400) |
 | `GET /api/admin/coord/factory/{jobId}/brief` | 제작 지시서 `{briefMarkdown, briefHash}` — `f2r_pc_task_brief`와 같은 글 |
 | `POST /api/admin/coord/factory/{jobId}/cancel` | 대기 중인 요청 취소(누가 가져간 뒤에는 409) |
+| `POST /api/admin/coord/factory/cancel-stalled` `{jobIds}` | 선택한 내 작업(최대 100건)의 멈춤 상태를 다시 확인해 일괄 취소한다. `{cancelled, skipped}` 반환. 갱신된 작업은 제외하고 취소 기록을 남긴다. |
 | `POST /api/admin/coord/factory/{jobId}/publish/approve` | 원장 게시 승인. 완료(`completed`) + 검수 통과 1곳 이상인 작업만(아니면 409) → 「탑재 대기」 |
 | `POST /api/admin/coord/factory/{jobId}/publish/done` `{url}` | 학생 풀이 페이지에 올린 뒤 「게시됨」 표시. 승인된 작업만(409), `url`은 `/`로 시작하는 우리 사이트 주소만(400) |
 | `POST /api/admin/coord/factory/{jobId}/publish/upload` (본문 = 게시용 파일 JSON) | **화면에서 바로 탑재**. 승인된 내신(영어) 작업만(409). `{examCode(TP-NAESIN-<학교>-<연도학기>-R<회차>, 학생 페이지에 있는 학교만), title, subtitle?, description?, timeLimitSec?(기본 7200), questions[{prompt, body?, choices[5], answer(A~E, 복수는 "B,D"), points(1~20), explanation}](1~100)}` → `tp_exams`(kind NAESIN, PUBLISHED)·`tp_questions`에 넣고 바로 「게시됨」. 결과에 `uploaded{examCode, questionCount, totalPoints}`. 형식 오류는 400(문항 번호와 함께 모아서), 그림 문항(`[[img:`)·이미 있는 시험 코드는 거절 |
@@ -6110,6 +6112,22 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 
 `GET /api/dashboard/codi-agent/session`은 학원명, 대화 이력, 유효한 승인 카드, agentEngine, toolsConnected, personal을 반환한다. `GET /codi/agent/connect`와 `GET /codi/agent/authorized`는 코디 전용 MCP OAuth 동의와 PKCE 교환을 처리한다. 인증한 사용자가 선택한 범위에서 기존 /mcp 도구가 제공된다. 요청별 bearer는 해당 서버가 자신의 MCP 리소스용으로 발급하는 불투명 토큰이다. 전송 필터와 JSON-RPC가 모두 같은 원장·학원·만료·OAuth 동의 범위를 검사한다. 토큰은 대화 DB에 보관하지 않는다.
 
+**지난 대화 보기·지우기 (코디 화면 안정화)**: 코디 대화는 원장·업무 공간마다 끝나지 않는 방 하나이므로 지난 대화 목록은 한국 날짜별 묶음이다. 모두 로그인한 원장 **본인 방만** 다루고, 원장·학원 ID를 요청에서 받지 않는다(`CodiAppAccess.requireWorkspace`). 응답은 `Cache-Control: no-store`.
+
+| Method | Path | 설명 |
+|---|---|---|
+| `GET` | `/api/dashboard/codi-agent/conversations` | `{"days":[{"day":"2026-12-10","title":"그날 첫 질문(40자, 연락처 가림)","turns":3}]}` 최신 날짜 먼저. 방이 없으면 빈 배열. |
+| `DELETE` | `/api/dashboard/codi-agent/conversations/{day}` | `day`=`YYYY-MM-DD`(한국 날짜). 그날 대화 글(`codi_agent_turns`)만 물리 삭제하고 `{"deleted":n}`. 형식 오류 400. |
+| `DELETE` | `/api/dashboard/codi-agent/conversations` | 내 방의 대화 글을 모두 물리 삭제하고 `{"deleted":n}`. |
+
+삭제 정책: 대화 글만 지운다. 그 대화에서 승인해 이미 기록된 출결·장부·수납·학생부·안내문 초안과 원장이 저장한 기억 카드(`codi_person_memories`)·위임 기록은 다른 표에 있어 그대로 남는다. 방(`codi_agent_rooms`)과 F2R 연결(grant)도 남는다. 지운 대화 안의 승인 대기 카드는 함께 사라진다. 답을 만드는 중(inflight)이면 409. DELETE는 같은 Origin만 허용한다(다르면 403). 화면은 확인 창 「대화만 지워지고 승인된 기록·기억은 남습니다」를 띄운 뒤에만 호출한다. 스키마 변경 없음(마이그레이션 없음).
+
+**다음 지시 추천 `suggestions`**: `POST /api/dashboard/codi-agent/conversation`(및 `?stream`의 최종 `answer`) 응답에 `suggestions`(문자열 0~3개)가 붙는다. 같은 모델 호출에서 시스템 지시로 답 끝에 `[[다음: … | …]]` 줄을 받아 서버가 화면 글(`message`)에서 지우고 따로 돌려준다(Claude·ChatGPT 공통, 모델 추가 호출 없음). 학생 이름(명단과 일치)·가린 이름(○)·긴 숫자·「결석」「미납」으로 시작하는 항목은 서버가 뺀다. 저장하지 않으므로 복원 응답에는 없다. 화면은 입력창 위 칩으로 보여 주고 누르면 입력창만 채운다(자동 전송 없음). 대화가 없을 때는 `greeting.suggestions` 또는 기본 칩을 쓴다.
+
+**계좌 비수집**: 코디 답이 은행·계좌·예금주를 대화로 묻는 줄은 서버가 「수납 계좌는 학원 설정 화면에서 직접 입력해 주세요.」로 바꾸고, 그때나 청구 도구가 `needsBankAccount`를 돌려준 답에는 `[수납 계좌 설정](/codi/setup#billing-account)` 링크를 붙인다.
+
+**승인 결과 문장**: 승인 카드에는 도구 결과의 `message` 중 사람용 문장만 보인다. 필드·도구 이름(`shareUrl`, `f2r_…`)이나 「사용자에게 … 안내하세요」 같은 모델용 지시가 든 문장은 뺀다. 학부모 안내문 승인 결과는 「안내문 초안을 저장했습니다.」와 그 초안을 여는 `[카톡으로 보내기](/dashboard/parent-notices?draft={id})`만 보인다.
+
 첨부가 있는 multipart 요청의 `request.attachmentSources`는 파일 순서의 배열이다. 직접 촬영·선택한 파일은 null, 받은 자료함 파일은 소유권과 채점 용도가 확인된 UUID다. 세션 복원 응답은 턴마다 `requestId`와 `attachmentSources`를 반환하며, 첨부가 없는 기존 턴은 빈 배열을 반환한다. 미전송 초안과 전송한 사진의 축소본은 기기 IndexedDB에서 로그인 사용자별로 관리한다.
 
 
@@ -6141,7 +6159,7 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 error.data.requested와 supported를 보고 클라이언트가 기존 프로토콜로 다시 협상할 수 있다.
 
 ### 코디 첫 인사
-`GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 사용자가 누를 수 있는 질문 1~2개다. 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+`GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 입력창 위 추천 칩으로 보이는 질문 1~2개다(누르면 입력창만 채우고 보내지 않는다). 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
 
 ### 코디 시연용 홈택스 학원 PC 작업
 

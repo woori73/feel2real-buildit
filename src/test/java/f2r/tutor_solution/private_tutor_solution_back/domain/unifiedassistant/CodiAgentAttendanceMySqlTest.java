@@ -57,6 +57,38 @@ class CodiAgentAttendanceMySqlTest {
   @Autowired CodiTaskCatalog catalog;
 
   @Test
+  void givenOwnRoomWithTwoDays_whenDeletingOneDayThenAll_thenOnlyOwnTurnsGoAndRoomConnectionStays() {
+    // given: 다른 원장 방과 내 방, 내 방에는 한국 날짜 이틀치 대화
+    long me = 9_100_000L + new Random().nextInt(100_000), other = me + 1, academy = 77L;
+    String mine = UUID.randomUUID().toString(), theirs = UUID.randomUUID().toString();
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)", mine, me, academy, "grant-fixture");
+    db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?)", theirs, other, academy);
+    var insert = "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at) VALUES (?,?,?,?,?,'[]',?)";
+    db.update(insert, mine, UUID.randomUUID().toString(), "오늘 출결 보여 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-09T05:00:00Z")));
+    db.update(insert, mine, UUID.randomUUID().toString(), "안내문 써 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
+    db.update(insert, theirs, UUID.randomUUID().toString(), "남의 대화", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
+    var owner = new AuthenticatedPrincipal(me, "fixture-owner", "TUTOR");
+    try {
+      assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::day).containsExactly("2026-12-10", "2026-12-09");
+      // when
+      int one = pilot.deleteTurns(owner, academy, java.time.LocalDate.parse("2026-12-10"));
+      // then
+      assertThat(one).isEqualTo(1);
+      assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::day).containsExactly("2026-12-09");
+      // when
+      int rest = pilot.deleteTurns(owner, academy, null);
+      // then
+      assertThat(rest).isEqualTo(1);
+      assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_agent_turns WHERE room_id=?", Integer.class, mine)).isZero();
+      assertThat(db.queryForObject("SELECT grant_id FROM codi_agent_rooms WHERE id=?", String.class, mine)).isEqualTo("grant-fixture");
+      assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_agent_turns WHERE room_id=?", Integer.class, theirs)).isEqualTo(1);
+    } finally {
+      db.update("DELETE FROM codi_agent_turns WHERE room_id IN (?,?)", mine, theirs);
+      db.update("DELETE FROM codi_agent_rooms WHERE id IN (?,?)", mine, theirs);
+    }
+  }
+
+  @Test
   @org.springframework.transaction.annotation.Transactional
   void givenStudentNameInInstruction_whenModelProposesPublicHandoff_thenNoticeAndZeroHandoffs() {
     String login = "handoff" + UUID.randomUUID().toString().substring(0,8);
