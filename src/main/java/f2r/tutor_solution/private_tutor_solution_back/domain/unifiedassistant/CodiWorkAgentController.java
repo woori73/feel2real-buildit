@@ -21,10 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
 @RequiredArgsConstructor
 public class CodiWorkAgentController {
-  @org.springframework.beans.factory.annotation.Autowired(required=false) private CodiAgentConversation pilot;
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
   @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
-  private final CodiWorkAgent agent;
+  private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
@@ -34,11 +33,9 @@ public class CodiWorkAgentController {
   public void startDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody CodiDelegations.Start body,
       HttpServletRequest req,HttpServletResponse res) {
     requireOrigin(req,res);
-    long academy = workspace(p);
+    long academy = access.requireWorkspace(p);
     if (body == null || body.room() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-    boolean owned = pilot != null ? pilot.ownsHandoffRoom(p,academy,body.room()) :
-        agent.resume(p,academy).stream().anyMatch(r -> r.conversationId().equals(body.room()));
-    if (!owned) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    if (!conversation.ownsHandoffRoom(p, academy, body.room())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     delegations.start(p.userId(),academy,body);
   }
 
@@ -46,45 +43,44 @@ public class CodiWorkAgentController {
   public List<CodiDelegations.Receipt> delegations(@AuthenticationPrincipal AuthenticatedPrincipal p,
       @PathVariable java.util.UUID room,HttpServletResponse res) {
     res.setHeader("Cache-Control","no-store");
-    return delegations.list(p.userId(),workspace(p),room);
+    return delegations.list(p.userId(),access.requireWorkspace(p),room);
   }
 
   @PostMapping("/delegations/{room}/{id}/notify")
   public boolean notifyDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
       @PathVariable java.util.UUID id,HttpServletRequest req,HttpServletResponse res) {
     requireOrigin(req,res);
-    return delegations.notifyOnce(p.userId(),workspace(p),room,id);
+    return delegations.notifyOnce(p.userId(),access.requireWorkspace(p),room,id);
   }
 
   @PostMapping("/delegations/{room}/{id}/dismiss")
   public void dismissDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
       @PathVariable java.util.UUID id,HttpServletRequest req,HttpServletResponse res) {
     requireOrigin(req,res);
-    delegations.dismiss(p.userId(),workspace(p),room,id);
+    delegations.dismiss(p.userId(),access.requireWorkspace(p),room,id);
   }
 
   @PostMapping("/delegations/{room}/{id}/review")
   public Map<String,String> reviewDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,@PathVariable java.util.UUID room,
       @PathVariable java.util.UUID id,@RequestBody CodiDelegations.Material body,HttpServletRequest req,HttpServletResponse res) {
     requireOrigin(req,res);
-    return Map.of("report",delegations.review(p.userId(),workspace(p),room,id,body));
+    return Map.of("report",delegations.review(p.userId(),access.requireWorkspace(p),room,id,body));
   }
 
   @PostMapping("/acceptance/conversations")
   public Map<String,java.util.UUID> newAcceptanceConversation(
       @AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    if (pilot == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return Map.of("conversationId", pilot.startAcceptance(principal, access.requireAcademy(principal)));
+    return Map.of("conversationId", conversation.startAcceptance(principal, access.requireAcademy(principal)));
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.APPLICATION_JSON_VALUE)
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    long academy = workspace(principal);
+    long academy = access.requireWorkspace(principal);
     checkReferences(principal, body, List.of());
-    return pilot == null ? agent.sendInAcademy(principal, academy, body, null) : pilot.send(principal, academy, body, null);
+    return conversation.send(principal, academy, body, null);
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -93,18 +89,18 @@ public class CodiWorkAgentController {
       @RequestPart("photos") List<MultipartFile> photos,
       HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
-    long academy = workspace(principal);
+    long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
     var attachments = CodiGradingPhotos.read(images, photos);
-    return pilot == null ? agent.sendInAcademy(principal, academy, body, attachments) : pilot.send(principal, academy, body, attachments);
+    return conversation.send(principal, academy, body, attachments);
   }
 
   @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.APPLICATION_JSON_VALUE)
   public void stream(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody CodiWorkAgent.Request body,
       HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
     requireOrigin(request, response);
-    long academy = workspace(principal);
+    long academy = access.requireWorkspace(principal);
     checkReferences(principal, body, List.of());
     stream(principal, academy, body, null, response);
   }
@@ -114,7 +110,7 @@ public class CodiWorkAgentController {
       @RequestPart("photos") List<MultipartFile> photos, HttpServletRequest request, HttpServletResponse response)
       throws java.io.IOException {
     requireOrigin(request, response);
-    long academy = workspace(principal);
+    long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
     stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
@@ -137,8 +133,7 @@ public class CodiWorkAgentController {
     response.setContentType("application/x-ndjson");
     var writer = new java.io.PrintWriter(response.getOutputStream(), false, java.nio.charset.StandardCharsets.UTF_8);
     try {
-      var answer = pilot == null ? agent.sendInAcademy(principal, academy, body, photos)
-          : pilot.send(principal, academy, body, photos, new CodiToolActivity(
+      var answer = conversation.send(principal, academy, body, photos, new CodiToolActivity(
               text -> { writer.println(JSON.writeValueAsString(Map.of("text", text))); writer.flush(); },
               step -> { writer.println(JSON.writeValueAsString(Map.of("tool", step))); writer.flush(); }));
       writer.println(JSON.writeValueAsString(Map.of("answer", answer)));
@@ -163,13 +158,6 @@ public class CodiWorkAgentController {
   @ResponseStatus(HttpStatus.FORBIDDEN)
   public Map<String, String> preparing() {
     return Map.of("code", "CODI_APP_NOT_READY", "message", CodiAppAccess.PREPARING);
-  }
-
-  /** 대화는 업무 공간이 없어도(개인 비서) 연다. 예전 엔진은 학원 전용이라 그때는 학원만. */
-  private long workspace(AuthenticatedPrincipal principal) {
-    long id = access.requireWorkspace(principal);
-    if (pilot == null && id == CodiAppAccess.PERSONAL) throw new CodiAppAccess.NotReady();
-    return id;
   }
 
   private void requireOrigin(HttpServletRequest request, HttpServletResponse response) {

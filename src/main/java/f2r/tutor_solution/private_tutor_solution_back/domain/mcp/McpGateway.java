@@ -641,7 +641,7 @@ public class McpGateway {
     out.add(tool("f2r_attendance_check",
         "그날 전체 출결은 date(YYYY-MM-DD, 기본 한국의 오늘)만 주어 한 번에 조회하세요. 반이 없으면 학생별, 있으면 반별이며 개별 수업도 포함합니다. classId는 한 반만, studentId는 기존 학생별 기록입니다. 미기록은 결석이 아닙니다.",
         Map.of("studentId", id, "classId", id, "date", string(), "businessId", id), List.of()));
-    out.add(writeTool("f2r_attendance_mark",
+    out.add(draftTool("f2r_attendance_mark",
         "출결 기록 초안을 만듭니다. 시각(occurredAt)을 말하지 않았으면 비워 두세요 — 지금 시각(한국 시간)으로 만듭니다. 시각을 되묻지 말고 바로 초안을 만드세요. 아직 기록하지 않습니다 — 돌려받은 summary를 사용자에게 보여 주고 '기록할까요?'라고"
             + " 물은 뒤, 동의하면 f2r_confirm으로 기록하세요."
             + " eventType: CHECK_IN(등원)·CHECK_OUT(하원)·ABSENT(결석)·LATE(지각)·EARLY_LEAVE(조퇴), 없으면 CHECK_IN."
@@ -652,17 +652,20 @@ public class McpGateway {
     out.add(tool("f2r_class_list",
         "F2R 출결부의 반 목록(반 이름·선생님·요일·시간·정원·인원)을 봅니다. classId를 주면 그 반 학생(가린 이름·학년)도 줍니다.",
         Map.of("classId", id, "includeEnded", Map.of("type", "boolean"), "businessId", id), List.of()));
-    out.add(writeTool("f2r_tuition_bill_month",
-        "재원생 월 청구와 학부모 안내 링크 초안입니다. needsBankAccount면 받는 은행·계좌·예금주를 받아 다시 요청하세요. 합계를 보여 주고 동의 후 f2r_confirm, sendPageUrl은 원장이 직접 엽니다.",
+    out.add(draftTool("f2r_tuition_bill_month",
+        "월 청구와 학부모 안내 링크 초안입니다. 한 명이면 자기 학원 학생을 먼저 찾아 studentId를 반드시 넣고 금액을 따로 말했으면 billedAmount에 원 단위로 넣으세요. 여러 명을 명확히 요청한 경우에만 studentId를 생략하세요."
+            + " 코디에서 수납 계좌는 원장이 설정 화면에 직접 입력합니다. needsBankAccount면 setupUrl을 안내하고 채팅으로 받지 마세요."
+            + " 합계를 보여 주고 승인 후 기록합니다. sendPageUrl은 원장이 직접 엽니다.",
         Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
-            "dueDays",integer(1,60),"bankName",string(),"bankAccountNo",string(),"bankAccountHolder",string()),List.of("requestId","month")));
+            "dueDays",integer(1,60),"bankName",string(),"bankAccountNo",string(),"bankAccountHolder",string(),
+            "studentId",positiveId(),"billedAmount",integer(1,100_000_000)),List.of("requestId","month")));
     out.add(writeTool("f2r_tuition_deposit_check",
         "원장이 요청하면 해당 월(기본 이번 달) 장부 입금을 대조합니다. 확실한 입금은 즉시 납부 기록에 반영하고, 나머지는 확인 필요 사유와 미납 인원을 돌려줍니다.",
         Map.of("requestId",string(),"businessId",id,"month",string()),List.of("requestId")));
-    out.add(writeTool("f2r_tuition_deposit_decide",
+    out.add(draftTool("f2r_tuition_deposit_decide",
         "확인 필요 입금의 납부 기록 또는 제외 초안입니다. 가린 이름·금액·사유를 보여 주고 원장의 동의 뒤 f2r_confirm하세요.",
         Map.of("matchId",id,"decision",Map.of("type","string","enum",List.of("CONFIRM","DISMISS"))),List.of("matchId","decision")));
-    out.add(writeTool("f2r_student_import",
+    out.add(draftTool("f2r_student_import",
         "자기 학원 학생 명단(1~100행)의 초안입니다. 읽기 어려운 이름은 추측하지 말고 빈 name으로 보내 CHECK 처리하세요."
             + " 연락처는 받지 않습니다. summary.rows와 합계를 보여 주고 동의 뒤 f2r_confirm으로 NEW만 저장하세요.",
         Map.of("requestId", string(), "businessId", id, "rows", Map.of("type", "array", "minItems", 1,
@@ -671,7 +674,7 @@ public class McpGateway {
                     "grade", Map.of("type", "integer"), "enrolledOn", string(), "className", string(),
                     "monthlyFee", Map.of("type", "integer", "minimum", 0), "memo", string())))),
         List.of("requestId", "rows")));
-    out.add(writeTool("f2r_student_change",
+    out.add(draftTool("f2r_student_change",
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
             + " 학원 원장은 자기 학원 학생 등록 및 UPDATE의 기본 수강료 변경·해제(monthlyFee 원 단위 정수, 해제는 null)가 가능합니다. 사업체가 여러 곳이면 businessId를 지정하세요."
@@ -681,7 +684,7 @@ public class McpGateway {
             Map.entry("status",string()),Map.entry("memo",string()),Map.entry("enrolledOn",string()),Map.entry("businessId",id),
             Map.entry("monthlyFee", Map.of("type",List.of("integer","null"),"minimum",0))),
         List.of("requestId", "action")));
-    out.add(writeTool("f2r_class_change",
+    out.add(draftTool("f2r_class_change",
         "반 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(반 만들기: name 필수, teacherName·weekdays·startTime·endTime·room·capacity)"
             + " · ASSIGN(배정: classId·studentId) · MOVE(이동: classId→targetClassId, studentId) · RELEASE(반에서 빼기: classId·studentId)"
             + " · WEEKDAYS(학생 수업 요일: studentId·weekdays, 빈 목록=미정). weekdays는 MON~SUN 목록."
@@ -704,7 +707,7 @@ public class McpGateway {
         Map.of("month", string(), "businessId", id,"merchant",string()), List.of()));
     var condition = Map.of("txnId", id, "target", Map.of("type","string","enum",List.of("MERCHANT","PAYEE","TRANSFER")),
         "direction", Map.of("type","string","enum",List.of("INCOME","EXPENSE")), "weekday", integer(1,7), "choice", string());
-    out.add(writeTool("f2r_ledger_answer", "한 마디 설명에 맞는 거래들을 answers에 묶습니다. 추천대로라면 suggested가 있는 거래만 고릅니다. rules는 앞으로 적용할 조건 목록. txnId는 답안의 기준 거래, target은 가맹점 MERCHANT·이체 상대 PAYEE·특정 요일 모든 이체 TRANSFER, weekday는 월=1~일=7. 조건 규칙에는 remember=false. 거래와 규칙을 함께 보여 주고 동의 후 f2r_confirm 한 번으로 확정합니다.",
+    out.add(draftTool("f2r_ledger_answer", "한 마디 설명에 맞는 거래들을 answers에 묶습니다. 추천대로라면 suggested가 있는 거래만 고릅니다. rules는 앞으로 적용할 조건 목록. txnId는 답안의 기준 거래, target은 가맹점 MERCHANT·이체 상대 PAYEE·특정 요일 모든 이체 TRANSFER, weekday는 월=1~일=7. 조건 규칙에는 remember=false. 거래와 규칙을 함께 보여 주고 동의 후 f2r_confirm 한 번으로 확정합니다.",
         Map.of("businessId", id, "requestId", string(), "answers", Map.of("type", "array", "minItems", 1,
             "items", Map.of("type","object","properties",Map.of("txnId",id,"choice",string(),"remember",Map.of("type","boolean")),
                 "required",List.of("txnId","choice","remember"))),
@@ -712,7 +715,7 @@ public class McpGateway {
                 "required",List.of("txnId","target","direction","choice")))),List.of("requestId","answers")));
     var ruleFields = new LinkedHashMap<String,Object>(condition);
     ruleFields.putAll(Map.of("businessId",id,"requestId",string(),"merchant",string(),"remove",Map.of("type","boolean")));
-    out.add(writeTool("f2r_ledger_rule_change", "선택한 가맹점·이체 상대·요일 조건 규칙을 변경합니다. 기존 merchant 또는 현재 사업체의 txnId를 사용하세요. PAYEE·TRANSFER는 이체 거래 번호가 필요하며 TRANSFER는 weekday 필수. remove=true면 동일 조건만 없앱니다. 동의 뒤 f2r_confirm.",
+    out.add(draftTool("f2r_ledger_rule_change", "선택한 가맹점·이체 상대·요일 조건 규칙을 변경합니다. 기존 merchant 또는 현재 사업체의 txnId를 사용하세요. PAYEE·TRANSFER는 이체 거래 번호가 필요하며 TRANSFER는 weekday 필수. remove=true면 동일 조건만 없앱니다. 동의 뒤 f2r_confirm.",
         ruleFields,List.of("requestId","direction")));
     out.add(tool("f2r_ledger_export", "기간 분개장·계정별 원장 CSV를 내려받는 원장용 링크를 준비합니다.",
         Map.of("businessId", id, "from", string(), "to", string()), List.of("from", "to")));
@@ -720,7 +723,7 @@ public class McpGateway {
         Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
     out.add(tool("f2r_tax_accountant_pack", "세무사용 분개장·원장·시산표·증빙·자동 정리 근거 ZIP을 준비합니다.",
         Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
-    out.add(writeTool("f2r_tuition_change",
+    out.add(draftTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
             + " paidAmount·paidOn·payMethod·memo) · PAY(납부 기록: paymentId 또는 studentId+month, amount=이번에 받은 금액(누적에 더함),"
             + " paidOn·payMethod). 실제 결제·송금은 하지 않고 수납 삭제도 하지 않습니다. summary.title(금액 포함)을 사용자에게"
@@ -734,7 +737,7 @@ public class McpGateway {
             + "틀린 문항 번호·유형·이유·피드백·사진), 오답 기록(유형별 틀린 횟수), 약점 정리(최신+이전). 이름은 가려서 줍니다."
             + " 원장이 학생의 그동안 기록을 보자고 하면 요약과 함께 bookUrl(학생부 화면)을 꼭 주세요.",
         Map.of("studentId", id, "businessId", id), List.of("studentId")));
-    out.add(writeTool("f2r_record_change",
+    out.add(draftTool("f2r_record_change",
         "학생부 기록 초안을 만듭니다(아직 저장하지 않음). action: LESSON(수업 기록: studentId, lessonDate(YYYY-MM-DD, 없으면 오늘),"
             + " lessonRange, homeworkCheck(DONE·PARTIAL·NOT_DONE), homeworkDoneNote, nextHomework, teacherNote, classId)"
             + " · GRADING(채점 기록: studentId, gradedOn, subjectArea, material, totalCount, correctCount,"
@@ -759,7 +762,7 @@ public class McpGateway {
         "채점 기록 하나의 사진(문제지 → 정답지 → 학생 답안 → 채점된 답지 순)을 이미지로 받습니다. 받은 뒤 채점해 틀린 문항을 사용자에게"
             + " 바로 알려 주고 f2r_grading_save로 저장할 대상을 확인하세요. 읽을 수 없는 답은 추측하지 마세요.",
         Map.of("gradingId", id, "businessId", id), List.of("gradingId")));
-    out.add(writeTool("f2r_grading_save",
+    out.add(draftTool("f2r_grading_save",
         "f2r_grading_photos로 받은 사진을 채점한 결과의 저장 초안을 만듭니다. summary의 가린 이름·학년·반·과목·날짜를 보여 주고 사용자가 동의하면 f2r_confirm(jobId, planHash)을 호출하세요. unchanged=true이면 이미 같은 결과입니다. 정답 근거는 정답지 사진 →"
             + " (내신 문제면) f2r_naesin_answer_key·내신 Wiki → (내신 아니면) 사용자에게 정답지 요청 순서. totalCount, correctCount(없으면"
             + " 전체−틀린 수), wrongItems=[{no, topic(유형), reason(틀린 이유)}], feedback(학생에게 줄 피드백), subjectArea."
@@ -952,7 +955,7 @@ public class McpGateway {
     out.add(writeTool("f2r_pc_task_cancel",
         "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
         Map.of("jobId", string()), List.of("jobId")));
-    out.add(writeTool("f2r_exam_assign",
+    out.add(draftTool("f2r_exam_assign",
         "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
             + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
@@ -961,7 +964,7 @@ public class McpGateway {
         Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
             "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
             "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
-    out.add(writeTool("f2r_student_invite",
+    out.add(draftTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
             + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
@@ -1068,6 +1071,16 @@ public class McpGateway {
             "basis", report.basisNote() == null ? "시험 전체" : report.basisNote(),
             "confirmedHits", report.rate().hits(), "suggestedHits", workspace.suggestedHits(),
             "unverified", report.unverified()));
+  }
+
+  static final String PREPARES_DRAFT = "f2r/preparesDraft";
+
+  /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */
+  private Map<String, Object> draftTool(
+      String name, String description, Map<String, Object> props, List<String> required) {
+    var definition = writeTool(name, description, props, required);
+    definition.put("_meta", Map.of(PREPARES_DRAFT, true));
+    return definition;
   }
 
   private Map<String, Object> writeTool(

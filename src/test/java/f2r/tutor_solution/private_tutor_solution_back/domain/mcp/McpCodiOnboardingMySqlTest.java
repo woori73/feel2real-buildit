@@ -155,6 +155,43 @@ class McpCodiOnboardingMySqlTest {
   }
 
   @Test
+  void givenTwoPseudonymStudents_whenOneTuitionBillIsApproved_thenOnlyThatStudentGetsTheLink() throws Exception {
+    // given
+    var owner = signup("한 명 청구 시험 학원");
+    var actor = consent(owner);
+    long business = business(owner);
+    long selected = billingStudent(business, "가명 새싹", 8000L, "ENROLLED");
+    long other = billingStudent(business, "가명 나무", 9000L, "ENROLLED");
+    String month = "2026-12";
+    var req = billRequest(business, month).put("studentId", selected).put("billedAmount", 1000);
+    var needsSetup = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
+    assertThat(needsSetup.has("jobId")).isFalse();
+    jdbc.update("UPDATE easy_businesses SET billing_bank_name=?,billing_account_no=?,billing_account_holder=? WHERE business_id=?",
+        "가명 은행", "000-000-0000", "가명 예금주", business);
+
+    // when
+    var draft = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(1000L);
+    assertThat(draft.at("/summary/counts/links").asLong()).isOne();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND target_month=?",
+        Long.class, business, month)).isZero();
+    var confirmed = call(actor, "f2r_confirm", approval(draft));
+    var retried = call(actor, "f2r_confirm", approval(draft));
+
+    // then
+    assertThat(confirmed.path("sendPageUrl").asText()).contains("/easy/billing/send/");
+    assertThat(retried.path("sendPageUrl")).isEqualTo(confirmed.path("sendPageUrl"));
+    assertThat(jdbc.queryForObject("SELECT billed_amount FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, selected, month)).isEqualTo(1000L);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, other, month)).isZero();
+    assertThat(sharePage.rows(owner, draft.path("jobId").asText())).singleElement()
+        .satisfies(link -> assertThat(link.amount()).isEqualTo(1000L));
+    assertThat(confirmed.toString()).doesNotContain("000-000-0000", "가명 새싹", "가명 나무");
+  }
+
+  @Test
   void givenMixedRoster_whenConfirmedTwiceAndUndone_thenOnlyNewRowsAndOwnedClassAreReversed() throws Exception {
     var owner = signup("명단 검증 학원");
     var actor = consent(owner);

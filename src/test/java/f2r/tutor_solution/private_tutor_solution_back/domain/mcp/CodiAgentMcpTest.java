@@ -116,6 +116,93 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenSameApprovedScope_whenCodiAndExternalClientDiscover_thenUseIdenticalToolCatalog() {
+    // given
+    var scopes = Set.of(McpOAuth.COORD_DRAFT, McpOAuth.ACADEMY_MANAGE, McpOAuth.PARENT_NOTICE_DRAFT);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, scopes));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(oauth.scopeAllowed(anyString())).thenAnswer(call -> scopes.contains(call.getArgument(0)));
+    when(oauth.coordinatorAllowed(any())).thenReturn(true);
+    when(oauth.pilotAllowed(any())).thenReturn(true);
+    var catalog = new McpGateway(null, oauth, null, null, json, null, null);
+    var codi = new CodiAgentMcp(oauth, catalog, access, json, Clock.systemUTC());
+    org.springframework.test.util.ReflectionTestUtils.setField(codi, "ownerDraftInbox",
+        mock(org.springframework.beans.factory.ObjectProvider.class));
+
+    try (var turn = codi.open(owner, 12L, "grant")) {
+      // when
+      var identity = codi.identity(turn);
+      var app = codi.tools(turn, identity);
+      var external = codi.tools(null, identity);
+
+      // then
+      assertThat(app).isEqualTo(external);
+      assertThat(app).extracting(tool -> tool.get("name")).contains(
+          "f2r_tuition_bill_month", "f2r_record_change", "f2r_grading_photos", "f2r_grading_save",
+          "f2r_pc_task_request", "f2r_ledger_questions", "academy_lms_overview")
+          .doesNotContain("get_final_context");
+    }
+  }
+
+  @Test
+  void givenOneStudentBilling_whenModelPreviews_thenOnlyOwnerConfirmRecordsAndBankInputStaysOut() throws Exception {
+    // given
+    var grant = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), grant.scopes());
+    var name = "f2r_tuition_bill_month";
+    var definition = Map.<String,Object>of("name", name, "_meta", Map.of(McpGateway.PREPARES_DRAFT, true));
+    when(gateway.tools(scoped)).thenReturn(List.of(definition, Map.of("name","f2r_confirm")));
+    var args = json.createObjectNode().put("studentId", 11).put("billedAmount", 1000);
+    when(gateway.execute(scoped, name, args)).thenReturn(
+        Map.of("jobId","test-job","planHash","test-plan", "summary",Map.of("title","가○ 학생 · 1,000원")));
+    var confirm = json.createObjectNode().put("jobId","test-job").put("planHash","test-plan");
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var accountArgs = args.deepCopy().put("bankAccountNo", "fixture");
+      var needsSetup = json.valueToTree(bridge.call(turn, name, accountArgs));
+      bridge.call(turn, name, args);
+      bridge.call(turn, "f2r_confirm", confirm);
+
+      // then
+      assertThat(needsSetup.path("setupUrl").asText()).isEqualTo("/codi/setup#billing-account");
+      verify(gateway, never()).execute(scoped, name, accountArgs);
+      verify(gateway, never()).execute(scoped, "f2r_confirm", confirm);
+      assertThat(turn.decisions()).singleElement().satisfies(card -> {
+        assertThat(card.tool()).isEqualTo("f2r_confirm");
+        assertThat(card.summary()).isEqualTo("가○ 학생 · 1,000원");
+      });
+      bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      verify(gateway).execute(scoped, "f2r_confirm", confirm);
+    }
+  }
+
+  @Test
+  void givenProblemProductionTool_whenModelAsksToQueue_thenOwnerApprovalStartsIt() throws Exception {
+    // given
+    var grant = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), grant.scopes());
+    var name = "f2r_pc_task_request";
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", name)));
+    var args = json.createObjectNode().put("type", "WORKSHEET").put("count", 5);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      bridge.call(turn, name, args);
+
+      // then
+      verify(gateway, never()).execute(scoped, name, args);
+      assertThat(turn.decisions()).hasSize(1);
+      bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      verify(gateway).execute(scoped, name, args);
+    }
+  }
+
+  @Test
   void givenGrantedTools_whenModelRequestsRecord_thenOnlyHumanCanExecuteAndBearerExpiresAtEnd()
       throws Exception {
     var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
@@ -123,7 +210,7 @@ class CodiAgentMcpTest {
     when(access.requireAcademy(owner)).thenReturn(12L);
     var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
     when(gateway.tools(scoped))
-        .thenReturn(List.of(Map.of("name", "f2r_confirm"), Map.of("name", "f2r_attendance_mark")));
+        .thenReturn(List.of(Map.of("name", "f2r_confirm"), Map.of("name", "f2r_attendance_mark", "_meta", Map.of(McpGateway.PREPARES_DRAFT, true))));
     var args = json.createObjectNode().put("studentId", 46);
     var confirm = json.createObjectNode().put("jobId", "test-job").put("planHash", "test-plan");
     when(gateway.execute(scoped, "f2r_attendance_mark", args))
@@ -165,7 +252,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
     when(access.requireAcademy(owner)).thenReturn(12L);
     var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
-    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save"),
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save", "_meta", Map.of(McpGateway.PREPARES_DRAFT, true)),
         Map.of("name", "f2r_confirm")));
     var args = json.createObjectNode().put("gradingId", 1);
     var saved = new McpCodiApps.Result(Map.of("jobId", "job", "planHash", "hash",
@@ -187,7 +274,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), identity.scopes());
-    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save"),
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_grading_save", "_meta", Map.of(McpGateway.PREPARES_DRAFT, true)),
         Map.of("name", "f2r_grading_photos", "annotations", Map.of("readOnlyHint", true))));
     var args = json.createObjectNode().put("gradingId", 7);
     var bundle = new McpGateway.MultiImageBlocks(Map.of("images", List.of("정답지")), List.of(new byte[]{5}));

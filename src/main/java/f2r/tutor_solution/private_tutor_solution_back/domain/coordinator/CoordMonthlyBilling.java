@@ -107,22 +107,30 @@ public class CoordMonthlyBilling {
       Long paymentId,
       boolean createLink) {}
 
-  private List<Row> rows(long bid, String month, boolean withLinks) {
-    var roster = students.monthlyRoster(bid, month, LocalDateTime.now());
+  private List<Row> rows(long bid, String month, boolean withLinks, Long studentId, Long billedAmount) {
+    var now = LocalDateTime.now();
+    var roster = studentId == null ? students.monthlyRoster(bid, month, now)
+        : students.monthlyRoster(bid, month, now, studentId);
+    if (studentId != null && roster.isEmpty())
+      throw new IllegalArgumentException("이 사업체의 재원생에서 청구 대상을 찾을 수 없습니다.");
     if (roster.size() > 300) throw new IllegalArgumentException("월 청구는 최대 300명입니다. 명단을 나눠 주세요.");
     return roster.stream()
         .map(
             s -> {
-              String status =
-                  s.getFee() == null ? "NO_FEE" : s.getPaymentId() == null ? "NEW" : "EXISTS";
-              Long amount = s.getPaymentId() == null ? s.getFee() : s.getBalance();
+              if (billedAmount != null && s.getPaymentId() != null
+                  && !Objects.equals(billedAmount, s.getBilledAmount()))
+                throw new IllegalArgumentException("이미 다른 금액으로 청구되어 있습니다. 수납 화면에서 확인해 주세요.");
+              Long fee = billedAmount == null ? s.getFee() : billedAmount;
+              String status = fee == null && (studentId == null || s.getPaymentId() == null)
+                  ? "NO_FEE" : s.getPaymentId() == null ? "NEW" : "EXISTS";
+              Long amount = s.getPaymentId() == null ? fee : s.getBalance();
               return new Row(
                   s.getStudentId(),
                   CoordinatorService.maskName(s.getName()),
                   status,
                   amount,
                   s.getPaymentId(),
-                  withLinks && s.getFee() != null && amount > 0 && s.getHasLink().intValue() == 0);
+                  withLinks && !"NO_FEE".equals(status) && amount > 0 && s.getHasLink().intValue() == 0);
             })
         .toList();
   }
@@ -137,7 +145,11 @@ public class CoordMonthlyBilling {
     if (args.has("withLinks") && !args.get("withLinks").isBoolean())
       throw new IllegalArgumentException("withLinks는 true 또는 false입니다.");
     boolean withLinks = args.path("withLinks").asBoolean(true);
-    List<Row> rows = rows(bid, month, withLinks);
+    Long studentId = billingNumber(args, "studentId", Long.MAX_VALUE);
+    Long billedAmount = billingNumber(args, "billedAmount", CoordTuitionActions.MAX_AMOUNT);
+    if (billedAmount != null && studentId == null)
+      throw new IllegalArgumentException("한 명의 청구 금액을 지정하려면 학생을 골라 주세요.");
+    List<Row> rows = rows(bid, month, withLinks, studentId, billedAmount);
     int fresh = 0, existing = 0, unset = 0, linkCount = 0;
     BigInteger total = BigInteger.ZERO;
     for (Row row : rows) {
@@ -152,9 +164,19 @@ public class CoordMonthlyBilling {
     String title =
         "%s월 청구 %d명 · 합계 %,d원 · 링크 %d개 · 이미 청구 %d명 · 수강료 미설정 %d명"
             .formatted(month.substring(5), fresh, total, linkCount, existing, unset);
-    if (bank != null) title += " · 받는 계좌 " + bank.masked();
+    if (studentId != null) {
+      var row = rows.getFirst();
+      String amount = row.amount == null ? "수강료 미설정" : "%s %,d원"
+          .formatted(row.paymentId == null ? "청구" : "미납 잔액", row.amount);
+      title = "%s · %s월 %s · 안내 링크 %d개"
+          .formatted(row.displayName, month.substring(5), amount, linkCount);
+    } else if (bank != null) {
+      title += " · 받는 계좌 " + bank.masked();
+    }
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("month", month);
+    if (studentId != null) plan.put("studentId", studentId);
+    if (billedAmount != null) plan.put("billedAmount", billedAmount);
     plan.put("withLinks", withLinks);
     plan.put("dueDays", days);
     plan.put("preview", rows);
@@ -174,6 +196,14 @@ public class CoordMonthlyBilling {
     plan.put("needsBankAccount", linkCount > 0 && bank == null);
     if (bank != null) plan.put("bank", bank);
     return new CoordActions.Draft(BILL, plan, title, title);
+  }
+
+  private static Long billingNumber(JsonNode args, String field, long max) {
+    if (!args.has(field)) return null;
+    var value = args.get(field);
+    if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1 || value.longValue() > max)
+      throw new IllegalArgumentException(field.equals("studentId") ? "청구 대상 학생을 확인해 주세요." : "청구 금액을 확인해 주세요.");
+    return value.longValue();
   }
 
   private void lockBusiness(long bid) {
@@ -199,7 +229,9 @@ public class CoordMonthlyBilling {
             Long.class,
             row.get("paymentId").longValue());
     }
-    var current = rows(bid, month, plan.get("withLinks").booleanValue());
+    var current = rows(bid, month, plan.get("withLinks").booleanValue(),
+        billingNumber(plan, "studentId", Long.MAX_VALUE),
+        billingNumber(plan, "billedAmount", CoordTuitionActions.MAX_AMOUNT));
     if (!current.equals(
         JSON.convertValue(approved, new tools.jackson.core.type.TypeReference<List<Row>>() {})))
       throw new IllegalStateException("청구 대상이나 금액·링크가 바뀌었습니다. 새 초안을 확인해 주세요.");

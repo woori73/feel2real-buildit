@@ -102,15 +102,17 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
     String getName();
     Long getFee();
     Long getPaymentId();
+    Long getBilledAmount();
     Long getBalance();
     Number getHasLink();
   }
 
   @Query(value = """
-      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      WITH wanted AS (SELECT student_id FROM easy_students
+                      WHERE status='ENROLLED' AND (:studentId IS NULL OR student_id=:studentId)),
       """ + BUSINESS_LINKS + """
       SELECT s.student_id AS studentId,s.name,s.monthly_fee AS fee,p.payment_id AS paymentId,
-             GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
+             p.billed_amount AS billedAmount, GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
              EXISTS(SELECT 1 FROM easy_tuition_bill_links l WHERE l.payment_id=p.payment_id
                     AND l.status='ACTIVE' AND l.expires_at>:now) AS hasLink
       FROM easy_students s JOIN (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
@@ -119,7 +121,11 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
       ORDER BY s.student_id LIMIT 301
       """, nativeQuery = true)
   List<MonthlyRow> monthlyRoster(@Param("bid") long bid, @Param("month") String month,
-      @Param("now") java.time.LocalDateTime now);
+      @Param("now") java.time.LocalDateTime now, @Param("studentId") Long studentId);
+
+  default List<MonthlyRow> monthlyRoster(long bid, String month, java.time.LocalDateTime now) {
+    return monthlyRoster(bid, month, now, null);
+  }
 
   default List<Row> rows(Long businessId, Collection<Long> ids) {
     return rows(businessId, ids, true);

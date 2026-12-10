@@ -777,8 +777,10 @@ public class CoordinatorService {
               draft.plan().get("preview"),
               "counts",
               draft.plan().get("counts")),
+          "setupUrl",
+          (baseUrl == null ? "" : baseUrl) + "/codi/setup#billing-account",
           "message",
-          "은행·계좌번호·예금주를 확인한 뒤 같은 요청으로 다시 불러 주세요.");
+          "원장이 설정 화면에서 수납 계좌를 저장한 뒤 다시 요청해 주세요.");
     }
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }
