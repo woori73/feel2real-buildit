@@ -69,6 +69,19 @@ final class CodiToolActivity implements Consumer<String> {
   private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
   private static String count(int size) { return size == 0 ? "해당 항목이 없습니다." : "결과 " + size + "건을 확인했습니다."; }
 
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiToolActivity.class);
+  enum Outcome { COMPLETED, APPROVED, CANCELLED, FAILED }
+
+  static String modelLabel(String model, String provider) {
+    return model != null && model.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,79}") ? model : provider;
+  }
+
+  static void record(String model, Outcome outcome, int clicks, java.time.Instant started, java.time.Instant end) {
+    if (model == null || started == null) return;
+    LOG.info("codi_work_result model={} outcome={} clicks={} elapsed_ms={}",
+        modelLabel(model, "unknown"), outcome, clicks, Math.max(0, java.time.Duration.between(started, end).toMillis()));
+  }
+
   void finish() { List.copyOf(calls.keySet()).forEach(id -> result(id, true, "")); }
   List<Step> steps() { return List.copyOf(calls.values()); }
 }

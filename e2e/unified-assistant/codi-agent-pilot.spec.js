@@ -17,12 +17,14 @@ test('given a delayed conversation script when the page opens then session resto
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 
-test('given a Claude default when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
+test('given automatic selection when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
   const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
   const menu = page.getByRole('button', {name:'메뉴 열기'});
   const model = page.getByRole('combobox', {name:'답변 모델'});
   await menu.click();
-  await expect(model).toHaveValue('claude');
+  await expect(model).toBeHidden();
+  await page.getByText('고급 설정', {exact:true}).click();
+  await expect(model).toHaveValue('auto');
   expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await model.selectOption('chatgpt');
   await page.getByRole('button', {name:'메뉴 닫기'}).click();
@@ -31,6 +33,7 @@ test('given a Claude default when choosing ChatGPT then the next turn and a relo
 
   await page.reload();
   await menu.click();
+  await page.getByText('고급 설정', {exact:true}).click();
   await expect(model).toHaveValue('chatgpt');
 });
 
@@ -98,7 +101,7 @@ test('given a captured photo when asking for a description then the general conv
   expect(multipart).not.toContain('studentId');
 });
 
-test('given an admin agent session when a long answer streams then usage appears only after enabling diagnostics', async ({page}) => {
+test('given an admin agent session when a long answer streams then usage appears in expanded details after enabling diagnostics', async ({page}) => {
   await open(page, {agentEngine:true,role:"ADMIN"});
   const question = '자료 '.repeat(4000);
   await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
@@ -113,9 +116,13 @@ test('given an admin agent session when a long answer streams then usage appears
   await expect(page.locator('#codiWorkLog')).toContainText('최종 답변');
   await expect(page.locator('.codi-model-info')).toBeHidden();
   await page.locator('#codiMenuButton').click();
+  await page.getByText('고급 설정', {exact:true}).click();
   await page.getByLabel('답변 진단 정보').check();
+  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  await expect(page.locator('.codi-model-info')).toBeHidden();
+  await page.getByText('처리 내역', {exact:true}).click();
   await expect(page.locator('.codi-model-info')).toBeVisible();
-  await expect(page.locator('.codi-model-info')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
+  await expect(page.locator('.codi-model-usage')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
   await expect(page.locator('#codiWorkLog')).not.toContainText('중간 본문');
 });
 

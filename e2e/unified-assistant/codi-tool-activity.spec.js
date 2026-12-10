@@ -17,7 +17,8 @@ test('given 두 도구 when 결과 수신 then 접힌 카드 하나와 펼친 �
   });
   await say(page,'오늘 우리 학원 할 일 정리해 줘');
   const card=page.locator('details.codi-tool-trace'), title=card.locator('summary');
-  await expect(title).toHaveText(/⏳ 수강료 현황 확인/);
+  await expect.poll(() => page.evaluate(() => Boolean(window.emitToolFrame))).toBe(true);
+  await expect(card).toHaveCount(0);
   await page.evaluate(()=>{
     const steps=[{index:1,label:'수강료 현황 확인',status:'done',summary:'결과 2건을 확인했습니다.'},
       {index:2,label:'출결 이력 확인',status:'failed',summary:'결과를 받지 못했습니다.'}];
@@ -29,10 +30,12 @@ test('given 두 도구 when 결과 수신 then 접힌 카드 하나와 펼친 �
   });
   await expect(page.getByText('이번 달 청구가 2건 있습니다. 출결 조회는 다시 확인해 주세요.')).toBeVisible();
   await expect(card).toHaveCount(1);
-  await expect(title).toHaveText('F2R 도구 2개 사용');
+  await expect(title).toHaveText('처리 내역');
+  await expect(card.locator('.codi-model-info')).toBeHidden();
   await expect(card.locator('ul')).toBeHidden();
   await capture('folded');
   await title.click();
+  await expect(card.locator('.codi-model-info')).toBeVisible();
   await expect(card.locator('li')).toHaveCount(2);
   await expect(card.locator('li').first()).toContainText('✓ 수강료 현황 확인');
   await expect(card.locator('li').last()).toContainText('! 출결 이력 확인');
@@ -77,7 +80,7 @@ test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then �
   }}));
   await page.reload();
   const card=page.locator('.codi-tool-trace');
-  await expect(card.locator('summary')).toHaveText('F2R 도구 3개 사용');
+  await expect(card.locator('summary')).toHaveText('처리 내역');
   await expect(card.locator('li').first()).toBeHidden();
   await expect(page.locator('.codi-model-info')).toBeHidden();
   for (const state of ['folded','expanded']) {

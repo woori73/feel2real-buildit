@@ -56,8 +56,8 @@ public class CodiWorkAgent {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, List.of());
     }
     public Request {
-      brain = brain == null ? "claude" : brain;
-      if (!Set.of("claude", "chatgpt").contains(brain))
+      brain = brain == null ? "auto" : brain;
+      if (!Set.of("auto", "claude", "chatgpt").contains(brain))
         throw new IllegalArgumentException("지원하지 않는 모델입니다.");
       assistantSlots = assistantSlots == null ? List.of() : assistantSlots.stream()
           .filter(n -> n != null && n >= 1 && n <= 5).distinct().sorted().toList();

@@ -11,7 +11,7 @@ import workspace
 
 TOOL_NAMES = {
     'get_final_context', 'get_jikbo_context', 'get_material_pages', 'get_csat_problem_context',
-    'get_csat_weakness', 'save_final', 'save_jikbo', 'save_generated_test', 'save_generated_questions',
+    'get_csat_weakness', 'list_exam_contexts', 'save_final', 'save_jikbo', 'save_generated_test', 'save_generated_questions',
     'save_class_insights', 'register_weekly_exam_draft',
 }
 EXAM = {'school': '가명학교', 'grade': '2학년', 'year': 2026, 'semester': '2학기', 'exam': '기말'}
@@ -78,3 +78,17 @@ class CodiScopedMcpTest(WorkspaceIsolationTest):
         self.assertFalse(result.json()['isError'], result.text)
         rows = self.client.get('/api/educator-insights', headers=identity_headers('t1', 'fixture-t1')).json()
         self.assertEqual([row['content'] for row in rows], ['시험용 수업 관찰'])
+
+
+    def test_givenStoredAlias_whenAskingForExamWithoutYearOrTerm_thenContextFindsTheSameMaterial(self):
+        owner = identity_headers('t1', 'fixture-t1')
+        self.client.get('/api/schools', headers=owner)
+        args = {**EXAM, 'school': '덕명여자중학교', 'title': '가명 시험 자료', 'html_text': '<p>자료 본문</p>'}
+        self.assertFalse(self.rpc('t1', 'apply', 'save_final', args).json()['isError'])
+        index = self.rpc('t1', 'read', 'list_exam_contexts')
+        result = self.rpc('t1', 'read', 'get_final_context', {'school':'덕명중', 'grade':'2', 'exam':'기말고사'})
+        self.assertIn('덕명여자중학교', index.text)
+        self.assertIn('가명 시험 자료', result.text)
+        self.assertIn('덕명여자중학교', result.text)
+        wrong_level = self.rpc('t1', 'read', 'get_final_context', {'school':'덕명중','grade':'고2','exam':'기말'})
+        self.assertNotIn('가명 시험 자료', wrong_level.text)

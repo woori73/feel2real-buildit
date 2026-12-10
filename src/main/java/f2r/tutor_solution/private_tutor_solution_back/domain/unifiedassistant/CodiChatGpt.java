@@ -107,7 +107,7 @@ final class CodiChatGpt {
           if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
         }
       }
-      if (answer.isEmpty() && (turn == null || turn.decisions().isEmpty()))
+      if (answer.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
         throw failure("empty_response", turn);
       return new CodiMessages.Reply(answer.toString(), response.path("model").asText(model),
           new CodiMessages.Usage(inputTokens - cachedTokens, outputTokens, cachedTokens, 0));

@@ -249,7 +249,7 @@ class CodiMessages implements AutoCloseable {
         }
         for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
-          if (text.isEmpty() && (turn == null || turn.decisions().isEmpty()))
+          if (text.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
             throw new IllegalStateException();
           return new Reply(
               text.toString(), response.model().asString(),

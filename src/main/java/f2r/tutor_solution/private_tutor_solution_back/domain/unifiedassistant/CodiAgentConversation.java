@@ -224,6 +224,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             });
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
+    Instant started = clock.instant();
     try {
       if (body.sharedMaterial() != null && photos == null) {
         var share = body.sharedMaterial();
@@ -238,7 +239,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               List.of(), List.of(), CodiSharedMaterial.IMAGE.equals(cleanedInput) ? Collections.singletonList(null) : List.of());
         });
       }
-      return generate(p, academy, room, claim.history(), body, input, photos, lease, preview);
+      return generate(p, academy, room, claim.history(), body, input, photos, lease, preview, started);
+    } catch (RuntimeException failure) {
+      if (body.sharedMaterial() == null || photos != null)
+        CodiToolActivity.record(provider(body), CodiToolActivity.Outcome.FAILED, 0, started, clock.instant());
+      throw failure;
     } finally {
       release(room, lease);
     }
@@ -254,6 +259,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         lease);
   }
 
+  private static String provider(Request body) {
+    return "chatgpt".equals(body.brain()) ? "ChatGPT" : "Claude";
+  }
+
   private Answer generate(
       AuthenticatedPrincipal p,
       long academy,
@@ -262,7 +271,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       Request body,
       String input,
       CodiGradingPhotos photos,
-      String lease, java.util.function.Consumer<String> preview) {
+      String lease, java.util.function.Consumer<String> preview, Instant started) {
     String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
     CodiAgentMcp.Turn turn = null;
     if (room.grant() != null) {
@@ -287,7 +296,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
-      var reply = "chatgpt".equals(body.brain())
+      var reply = "ChatGPT".equals(provider(body))
           ? chatGpt.answer(exchanges, prompt, photos, active, activity)
           : Boolean.TRUE.equals(body.phoneReady())
               ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
@@ -301,8 +310,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       activity.finish();
       var answer = reply;
-      if (active != null) decisions.addAll(active.decisions());
-      return tx.execute(
+      String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
+      boolean deviceConsent = active != null && active.deviceConsentRequested();
+      if (active != null)
+        active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
+      var persisted = tx.execute(
           status -> {
             checkLease(room, lease);
             var saved = save(
@@ -312,9 +324,21 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(McpRedaction.withoutCredentials(answer.text())),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
-            return new Answer(saved.conversationId(), saved.message(), withPhoneCard(saved.cards(), answer.phone()),
+            var cards = withPhoneCard(saved.cards(), answer.phone());
+            if (deviceConsent) {
+              cards = new ArrayList<>(cards);
+              cards.add(new Card(UUID.randomUUID().toString(), "DEVICE_CONSENT",
+                  "LG ThinQ 기기 제어에 동의하면 청소기와 연결할 수 있어요.", List.of(), "consent_required", false));
+            }
+            return new Answer(saved.conversationId(), saved.message(), cards,
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views());
           });
+      if (decisions.isEmpty() && !deviceConsent && answer.phone() == null) {
+        boolean failed = activity.steps().stream().anyMatch(step -> "failed".equals(step.status()));
+        CodiToolActivity.record(model, failed ? CodiToolActivity.Outcome.FAILED : CodiToolActivity.Outcome.COMPLETED,
+            0, started, clock.instant());
+      }
+      return persisted;
     }
   }
 
@@ -367,8 +391,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       for (var d : t.decisions())
         if (d.id().equals(a.cardId())) {
           List<CodiAgentMcp.Decision> next = List.of();
-          if (cards(t).isEmpty())
+          int clicks = d.approvalClicks() + 1;
+          if (cards(t).isEmpty()) {
+            CodiToolActivity.record(d.processingModel(), CodiToolActivity.Outcome.FAILED, clicks, d.startedAt(), clock.instant());
             throw new ResponseStatusException(HttpStatus.GONE, "승인 시간이 지났습니다.");
+          }
           String result = "초안을 취소했습니다.";
           if (a.type().equals("APPROVE")) {
             try {
@@ -392,7 +419,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                             d.grant(),
                             "f2r_confirm",
                             confirmation,
-                            response.path("summary").path("title").asText("준비한 초안을 확인해 주세요.")));
+                            response.path("summary").path("title").asText("준비한 초안을 확인해 주세요."))
+                            .withProcessing(d.processingModel(), d.startedAt(), clicks));
                 result = "초안을 만들었습니다.";
               } else if (CodiMemories.TOOL.equals(d.tool())) {
                 result = "기억 카드에 저장했어요.";
@@ -411,9 +439,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               } else
                 result = localAttendance || d.tool().equals("f2r_confirm")
                     ? CodiApprovalReceipt.recorded(response) : CodiApprovalReceipt.format(response);
-            } catch (ResponseStatusException e) {
-              throw e;
             } catch (Exception e) {
+              CodiToolActivity.record(d.processingModel(), CodiToolActivity.Outcome.FAILED, clicks, d.startedAt(), clock.instant());
+              if (e instanceof ResponseStatusException status) throw status;
               throw new ResponseStatusException(HttpStatus.CONFLICT, "처리 결과를 확인해 주세요.");
             }
           }
@@ -422,6 +450,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               json.writeValueAsString(
                   t.decisions().stream().filter(x -> !x.id().equals(d.id())).toList()),
               t.id());
+          if (next.isEmpty()) {
+            var outcome = a.type().equals("APPROVE") ? CodiToolActivity.Outcome.APPROVED : CodiToolActivity.Outcome.CANCELLED;
+            Instant end = clock.instant();
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                  @Override public void afterCommit() {
+                    CodiToolActivity.record(d.processingModel(), outcome, clicks, d.startedAt(), end);
+                  }
+                });
+          }
           return save(
               room,
               body.requestId(),

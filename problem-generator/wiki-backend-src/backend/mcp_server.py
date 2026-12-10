@@ -56,7 +56,7 @@ mcp = MCPServer(
     name='buildit-wiki',
     # tool 수정 시 bump — 일부 MCP client가 serverInfo.version 변화로
     # tool 목록 캐시를 무효화한다(재접속 없이도 새 tool을 다시 discover하도록).
-    version='11',
+    version='12',
     instructions=(
         '내신 Wiki 시험 Context(학교/학년/연도/학기/시험)를 읽고 FINAL/직보 완성본을 '
         '저장한다. get_final_context/get_jikbo_context가 반환한 자료를 다시 스스로 '
@@ -124,7 +124,7 @@ def _exam_label(school: str, grade: str, year, semester: str, exam: str) -> str:
 
 
 @mcp.tool()
-def get_final_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> dict:
+def get_final_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어') -> dict:
     """FINAL Workspace Context를 반환한다. 실제 기출 원본(PAST_EXAM), 기출 분석(EXAM_ANALYSIS, exam_analyses), AI 작업기록(AI_WORK_LOG),
     출제자 Digital Twin, 학교 프린트, 학생 오답, 수업 인사이트, 기존 제작 문제, 기존 FINAL 완성본을
     시험 Context(학교/학년/연도/학기/시험) 기준으로 한 번에 담아 반환한다. 운영
@@ -141,13 +141,21 @@ def get_final_context(school: str, grade: str, year: int, semester: str, exam: s
 
 
 @mcp.tool()
-def get_jikbo_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> dict:
+def get_jikbo_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어') -> dict:
     """직보 Workspace Context를 반환한다. 직보는 학교 프린트(학습지 원본)를 근거로 만든다.
     school_prints(본문 포함), latest_final(있으면), FINAL 이후 수업 인사이트, 학생 반복 오답을
     담는다. FINAL이 없어도 학교 프린트가 있으면 ready=true다. 제작 문제/Digital Twin 전체는
     담지 않는다. 운영 GET /api/workspaces/jikbo/context와 완전히 같은 데이터다."""
     from main import get_jikbo_workspace_context
     return get_jikbo_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam, subject=subject)
+
+
+@mcp.tool()
+def list_exam_contexts() -> list[dict]:
+    """원장 작업 공간에서 학교 자료가 있는 학교·학년·연도·학기·시험·과목과 자료 건수를 봅니다.
+    시험 자료 원문과 학생 정보는 포함하지 않습니다."""
+    from main import list_material_contexts
+    return list_material_contexts()
 
 
 @mcp.tool()
@@ -504,7 +512,7 @@ def register_weekly_exam_draft(
         raise ValueError(str(exc.detail)) from exc
 
 
-_CODI_READS = frozenset(('get_final_context', 'get_jikbo_context', 'get_material_pages',
+_CODI_READS = frozenset(('get_final_context', 'get_jikbo_context', 'get_material_pages', 'list_exam_contexts',
                          'get_csat_problem_context', 'get_csat_weakness'))
 _CODI_CONFIRM = frozenset(('save_final', 'save_jikbo', 'register_weekly_exam_draft'))
 _CODI_OTHER_WRITES = {

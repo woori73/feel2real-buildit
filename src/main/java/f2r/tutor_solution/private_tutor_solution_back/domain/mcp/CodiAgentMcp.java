@@ -27,7 +27,7 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads wikiPrivacy;
   private static final Set<String> WIKI_READS = Set.of("get_final_context", "get_jikbo_context",
-      "get_material_pages", "get_csat_problem_context", "get_csat_weakness");
+      "get_material_pages", "get_csat_problem_context", "get_csat_weakness", "list_exam_contexts");
   private static final Set<String> WIKI_WRITES = Set.of("save_final", "save_jikbo", "save_generated_test",
       "save_generated_questions", "save_class_insights", "register_weekly_exam_draft");
   private final McpOAuth oauth;
@@ -37,7 +37,17 @@ public class CodiAgentMcp {
   private final InstantSource clock;
   private final Map<String, Turn> live = new ConcurrentHashMap<>();
 
-  public record Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
+  public static final String DEVICE_CONSENT = "request_device_control_consent";
+
+  public record Decision(String id, String grant, String tool, JsonNode arguments, String summary,
+      String processingModel, Instant startedAt, int approvalClicks) {
+    public Decision(String id, String grant, String tool, JsonNode arguments, String summary) {
+      this(id, grant, tool, arguments, summary, null, null, 0);
+    }
+
+    public Decision withProcessing(String model, Instant start, int clicks) {
+      return new Decision(id, grant, tool, arguments, summary, model, start, clicks);
+    }
     public boolean noticeDraft() {
       return McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool);
     }
@@ -70,6 +80,8 @@ public class CodiAgentMcp {
 
     private String ownerRequest;
     private boolean robotCommandUsed;
+    private boolean deviceConsentRequested;
+    public synchronized boolean deviceConsentRequested() { return deviceConsentRequested; }
 
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
@@ -172,6 +184,12 @@ public class CodiAgentMcp {
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
+    if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
+      available.add(Map.of("name", DEVICE_CONSENT,
+          "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",
+          "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
+          "annotations", Map.of("readOnlyHint", true)));
+    }
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -214,6 +232,15 @@ public class CodiAgentMcp {
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
     synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
+    if (DEVICE_CONSENT.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || !oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL) || !args.isEmpty())
+          throw McpOAuth.error(403, "tool_not_granted");
+        if (turn.hasDeviceControl()) return new ToolReply(Map.of("consented", true), false);
+        turn.deviceConsentRequested = true;
+        return new ToolReply(Map.of("consentCard", true), false);
+      }
+    }
     if (CodiMemories.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer)!=turn || !i.scopes().contains(McpOAuth.COORD_DRAFT))

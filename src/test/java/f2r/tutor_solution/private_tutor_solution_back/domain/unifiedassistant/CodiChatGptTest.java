@@ -99,6 +99,6 @@ class CodiChatGptTest {
         new CodiToolActivity(ignored -> {}, ignored -> {})))
         .isInstanceOfSatisfying(ResponseStatusException.class, e ->
             assertThat(e.getStatusCode().value()).isEqualTo(503));
-    assertThat(new CodiWorkAgent.Request(UUID.randomUUID(), null, "안녕", null).brain()).isEqualTo("claude");
+    assertThat(new CodiWorkAgent.Request(UUID.randomUUID(), null, "안녕", null).brain()).isEqualTo("auto");
   }
 }

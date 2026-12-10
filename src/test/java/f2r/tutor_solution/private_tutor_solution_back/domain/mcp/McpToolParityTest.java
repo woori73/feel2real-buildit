@@ -81,10 +81,22 @@ class McpToolParityTest {
   }
 
   @Test
+  void givenNoDeviceConsent_whenModelRequestsConsent_thenOnlyShowTheCard() throws Exception {
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT)).principal();
+    try (var turn = codi.open(owner, 12, "app")) {
+      var result = call(turn.bearer(), CodiAgentMcp.DEVICE_CONSENT, Map.of());
+      assertThat(result.path("isError").asBoolean()).isFalse();
+      assertThat(turn.deviceConsentRequested()).isTrue();
+      assertThat(turn.hasDeviceControl()).isFalse();
+      verify(lg, never()).call(any(), anyString(), any());
+    }
+  }
+
+  @Test
   void givenWikiConsent_whenBothReadersListTools_thenAllCanonicalToolsAreOnTheWikiEndpoint() throws Exception {
     var identity = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read"));
     var names = List.of("get_final_context", "get_jikbo_context", "get_material_pages", "get_csat_problem_context",
-        "get_csat_weakness", "save_final", "save_jikbo", "save_generated_test", "save_generated_questions",
+        "get_csat_weakness", "list_exam_contexts", "save_final", "save_jikbo", "save_generated_test", "save_generated_questions",
         "save_class_insights", "register_weekly_exam_draft");
     when(wikiScope.rpc(any(), eq("list"), eq(""), any()))
         .thenReturn(json.valueToTree(Map.of("tools", names.stream().map(name -> Map.of("name", name)).toList())));
@@ -161,6 +173,9 @@ class McpToolParityTest {
         var external = catalog("fixture");
         try (var turn = codi.open(identity.principal(), 12, "app")) {
           var app = catalog(turn.bearer());
+          var consentCard = app.remove(CodiAgentMcp.DEVICE_CONSENT);
+          assertThat(consentCard != null).isEqualTo(!grant.contains(McpOAuth.DEVICE_CONTROL));
+          assertThat(external).doesNotContainKey(CodiAgentMcp.DEVICE_CONSENT);
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());

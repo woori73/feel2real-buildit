@@ -19,7 +19,9 @@ final class CodiPhoneAction {
   static final String TOOL = "phone_action";
   static final String CARD = "PHONE_ACTION";
   static final String DESCRIPTION =
-      "원장 휴대폰의 앱을 조작할 카드를 띄웁니다. 실행은 원장이 카드에서 방식을 고르고 승인해야 하며, 서버는 아무것도 보내지 않습니다.";
+      "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
+          + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
+          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 원장이 카드에서 확인합니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {

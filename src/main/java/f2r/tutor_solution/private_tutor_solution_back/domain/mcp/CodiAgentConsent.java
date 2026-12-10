@@ -43,7 +43,7 @@ class CodiAgentConsent {
             .toUriString();
   }
 
-  record Consent(boolean accepted, boolean deviceControl) {
+  record Consent(boolean accepted, Boolean deviceControl) {
     Consent(boolean accepted) { this(accepted,false); }
   }
 
@@ -57,7 +57,7 @@ class CodiAgentConsent {
     if (!consent.accepted()) throw McpOAuth.error(400, "consent_required");
     var allowed = oauth.scopes(p);
     var scopes = new java.util.LinkedHashSet<String>();
-    if (consent.deviceControl()) {
+    if (Boolean.TRUE.equals(consent.deviceControl())) {
       if (!f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(academy)
           || !allowed.contains(McpOAuth.DEVICE_CONTROL)) throw McpOAuth.error(403,"device_control_unavailable");
       scopes.add(McpOAuth.DEVICE_CONTROL);
