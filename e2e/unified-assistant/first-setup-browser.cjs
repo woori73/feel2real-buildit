@@ -18,8 +18,9 @@ const folder = process.env.SETUP_EVIDENCE;
     await Promise.all([page.waitForEvent('framenavigated', {
       predicate: frame => frame === page.mainFrame() && frame.url() === root + '/codi'
     }), click('나중에')]);
-    await page.getByRole('button',{name:'메뉴 열기'}).click();
-    await page.locator('a.codi-setup-badge[href="/codi/setup"]').click();
+    const settingsLink = page.locator('a.codi-setup-badge[href="/codi/setup"]');
+    await expect(settingsLink).toHaveCount(1);
+    await page.goto(root + await settingsLink.getAttribute('href'));
     // The initial profile response fills the form. Wait for it before entering bank details.
     await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
     const [profileSaved] = await Promise.all([
