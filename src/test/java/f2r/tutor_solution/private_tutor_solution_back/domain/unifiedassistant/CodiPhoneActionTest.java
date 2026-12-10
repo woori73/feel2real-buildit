@@ -69,7 +69,7 @@ class CodiPhoneActionTest {
     var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE",
         "message","다음 주 토요일 대전 당일치기 교통과 공개 일정을 찾아 주세요."),true);
     assertThat(plan.cardStatus()).isEqualTo("phone_share_only");
-    assertThat(plan.device().get("message")).contains("대전 당일치기","찾기·정리만, 보내기·결제·예약·삭제 금지",
+    assertThat(plan.device().get("message")).contains("대전 당일치기","찾기·정리만, 보내기·결제·송금·예약·주문·제출·삭제 금지",
         "광고·뉴스레터 제외","로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
         "어느 계정을 봤는지 먼저","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
     assertThat(plan.summary()).contains("직접 보내 주세요");
