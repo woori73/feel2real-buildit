@@ -906,15 +906,16 @@ class CodiWorkAgentTest {
     verify(attendance, never()).confirm(any(), any());
   }
 
-  @Test void givenOffTopicMessage_whenSent_thenModelDeclinesWithoutWrites() {
+  @Test void givenOffTopicMessage_whenSent_thenModelAnswersWithoutWrites() {
     // given
     when(model.workReply(anyList(), anyInt(), isNull()))
-        .thenReturn(List.of(CodiAgentModel.Part.text("학원 업무만 도와드려요.")));
+        .thenReturn(List.of(CodiAgentModel.Part.text("이번 주말에는 가족 영화 두 편을 추천해요.")));
     // when
     var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
     // then
-    assertThat(CodiAgentPrompt.SYSTEM).contains("학원과 전혀 무관한 요청에만 도구를 호출하지 말고");
-    assertThat(reply.message()).endsWith("학원 업무만 도와드려요.");
+    assertThat(CodiAgentPrompt.SYSTEM).contains("일반 질문·일상 업무는 일반 비서처럼 바로 답하세요")
+        .doesNotContain("학원 업무만");
+    assertThat(reply.message()).endsWith("추천해요.");
     assertThat(reply.cards()).isEmpty();
     verify(model).workReply(anyList(), anyInt(), isNull());
     verifyNoInteractions(attendance, ledger);
