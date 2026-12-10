@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f3eee6">
   <meta name="robots" content="noindex,nofollow">
-  <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1">
+  <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1-chief-1">
   <script defer src="/js/codi_meeting_record.js?v=1"></script>
-  <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1"></script>
+  <script defer src="/js/codi_delegations.js?v=1"></script>
+  <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1">
@@ -24,10 +25,10 @@
   <script defer src="/js/codi_view_cards.js?v=ledger-review-1"></script>
   <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
   <script defer src="/js/codi_catalog.js?v=2"></script>
-  <script defer src="/js/codi_local_attachments.js?v=share-2"></script>
+  <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -39,6 +40,7 @@
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -73,7 +75,8 @@
           <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
           <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
-          <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
+          <button type="button" id="codiRegisterAssistant" hidden>비서 추가</button>
+    <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
           <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>
           <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
@@ -129,6 +132,8 @@
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
+      <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>
+      <div id="codiDelegationNote" role="status"></div>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
     </section>
     <footer id="codiWorkComposer">

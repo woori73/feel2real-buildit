@@ -23,7 +23,7 @@
       : '대화에 저장하기 전에 내용과 개인정보를 확인해 주세요.';
     const tooLong = source.value !== '공유 자료' && field.value.length > 4000;
     if (tooLong) note.textContent = '비서 답을 비교할 부분을 4000자 이내로 골라 주세요.';
-    add.disabled = !!contact || tooLong || (!blob && !field.value.trim());
+    add.disabled = !source.value || !!contact || tooLong || (!blob && !field.value.trim());
   }
   async function show() {
     if (!owner || saving) return;
@@ -58,11 +58,36 @@
       field.value = item.text || '';
       // 방금 외부 AI 비서 앱으로 넘긴 뒤 돌아온 글이면 그 비서를 먼저 골라 둔다(원장이 바꿀 수 있다).
       source.value = link && !blob && !item.error && item.handoff && !link[item.handoff] ? item.handoff : '공유 자료';
-      el('SourceLabel').hidden = !link || !!blob || !!item.error;
+      for (const option of source.querySelectorAll('[data-delegation]')) option.remove();
+      let matches = {choices:[],selected:null};
+      if (!blob && !item.error && item.origin !== 'selection' && lastRoom && window.codiDelegations)
+        matches = await window.codiDelegations.incoming(owner,lastRoom);
+      if (epoch !== generation || current !== item) return;
+      for (const r of matches.choices) {
+        const option = new Option('비서 ' + r.slot + ' · ' + r.summary + ' · ' + new Date(r.sent).toLocaleTimeString('ko-KR'),r.id);
+        option.dataset.delegation = ''; source.add(option);
+      }
+      for (const option of source.options) {
+        if (option.value === '비서 A' || option.value === '비서 B')
+          option.hidden = option.disabled = matches.choices.length > 0 || !link;
+      }
+      if (matches.choices.length) {
+        if (!matches.selected) {
+          const prompt = new Option('연결할 위임 또는 일반 자료를 고르세요','');
+          prompt.dataset.delegation = ''; prompt.disabled = true; source.add(prompt,0);
+        }
+        source.value = matches.selected || '';
+        el('SourceLabel').hidden = false;
+      } else el('SourceLabel').hidden = !link || !!blob || !!item.error;
       el('Title').textContent = blob ? '공유받은 사진' : item.origin === 'selection' ? '선택한 글 · 코디에게' : '공유받은 글';
       privacy();
       if (item.error) { add.disabled = true; note.textContent = item.error; }
-      dialog.showModal();
+      if (matches.selected && !add.disabled && item.origin === 'share'
+          && !/학생|학부모|어머님|아버님|보호자|원생|장부|수납|계좌|성적|출결/.test(field.value)) {
+        // The owner has already shared this result into Codi. Review is read-only.
+        dialog.showModal();
+        await add.onclick();
+      } else dialog.showModal();
     } catch (_) {
       if (epoch === generation && !dialog.open) {
         reset();
@@ -86,6 +111,11 @@
     const epoch = generation, account = owner, id = current.id;
     try {
       const kind = source.value;
+      if (source.selectedOptions[0]?.hasAttribute('data-delegation')) {
+        await window.codiDelegations.review(account,room,kind,id,field.value.trim());
+        if (epoch !== generation || owner !== account) return;
+        await plugin.dismiss({id}); reset(); return;
+      }
       const peer = kind === '비서 A' ? '비서 B' : '비서 A';
       const material = {source:kind, peerRequestId:kind !== '공유 자료' ? delegation?.[peer] || null : null};
       const request = {requestId:id, conversationId:room, message:blob ? '공유받은 사진' : '공유받은 글\n' + field.value.trim(),

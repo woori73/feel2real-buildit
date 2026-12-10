@@ -58,6 +58,98 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenStudentNameInInstruction_whenModelProposesPublicHandoff_thenNoticeAndZeroHandoffs() {
+    String login = "handoff" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE","message","대전 교통편 조사"),true);
+    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any()))
+        .thenReturn(new CodiMessages.Reply("대전 교통편을 조사합니다.","시험",null,plan));
+    var result = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,
+        "가명나래 학생 대전 여행을 비서에게 맡겨 줘",null),null);
+    assertThat(result.message()).isEqualTo(CodiPhoneAction.PRIVATE_NOTICE);
+    assertThat(result.cards()).isEmpty();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_delegations WHERE owner_id=?",
+        Integer.class,owner.userId())).isZero();
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void givenWaitingAssistant_whenResultIsShared_thenOneNumberedReviewAgainstPlanAndNoRawResultStored() {
+    var chief = mock(CodiChiefCompare.class);
+    var budget = mock(AssistantModelBudget.class);
+    var store = new CodiDelegations(db,java.time.Clock.systemUTC(),chief,budget);
+    var room = UUID.randomUUID();
+    var card = UUID.randomUUID();
+    var first = new CodiDelegations.Start(UUID.randomUUID(),room,card,1,CodiDelegations.Summary.일정조사);
+    var second = new CodiDelegations.Start(UUID.randomUUID(),room,card,3,CodiDelegations.Summary.일정조사);
+    store.start(7,11,first);
+    store.start(7,11,first);
+    store.start(7,11,second);
+    assertThat(store.list(7,11,room)).hasSize(2);
+    assertThat(store.list(8,11,room)).isEmpty();
+    assertThat(store.list(7,12,room)).isEmpty();
+    when(budget.tryAcquireCodi(7L)).thenReturn(true);
+    when(chief.review(anyString(),anyList())).thenReturn(new CodiChiefCompare.Report("확인됨 / 확인 필요",0,0));
+    String plan = "다음 주 토요일 대전 당일치기 교통과 공개 일정 조사";
+    var reply = new CodiDelegations.Material(UUID.randomUUID(),plan,"가명 행사 오전 개장",null,null);
+    assertThat(store.review(7,11,room,first.id(),reply)).contains("확인됨","확인 필요");
+    var later = new CodiDelegations.Material(UUID.randomUUID(),plan,"가명 행사 오후 개장",first.id(),reply.text());
+    store.review(7,11,room,second.id(),later);
+    verify(chief).review(plan,List.of(new CodiChiefCompare.Answer("비서 1",reply.text(),true),
+        new CodiChiefCompare.Answer("비서 3",later.text(),true)));
+    assertThat(db.queryForList("SELECT * FROM codi_delegations WHERE conversation_id=?",room.toString()).toString())
+        .doesNotContain(plan,reply.text(),later.text());
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void givenRepeatedSharedResult_whenReviewing_thenClaimReturnedBeforeCallingModelOnlyOnce() {
+    var chief = mock(CodiChiefCompare.class);
+    var budget = mock(AssistantModelBudget.class);
+    var store = new CodiDelegations(db, java.time.Clock.systemUTC(), chief, budget);
+    var start = new CodiDelegations.Start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
+        CodiDelegations.Summary.일정조사);
+    store.start(7, 11, start);
+    var material = new CodiDelegations.Material(UUID.randomUUID(), "가명 행사 일정 조사", "오전 개장", null, null);
+    when(budget.tryAcquireCodi(7L)).thenReturn(true);
+    when(chief.review(anyString(), anyList())).thenAnswer(call -> {
+      assertThat(store.list(7, 11, start.room())).singleElement()
+          .extracting(CodiDelegations.Receipt::state).isEqualTo("RETURNED");
+      return new CodiChiefCompare.Report("검토 완료", 0, 0);
+    });
+
+    assertThat(store.review(7, 11, start.room(), start.id(), material)).isEqualTo("검토 완료");
+    assertThatThrownBy(() -> store.review(7, 11, start.room(), start.id(), material))
+        .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+            error -> assertThat(error.getStatusCode().value()).isEqualTo(409));
+    verify(chief, times(1)).review(anyString(), anyList());
+    verify(budget, times(1)).tryAcquireCodi(7L);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void givenThirtyMinutesWithoutReturn_whenProgressIsOpenedTwice_thenExpiredAndOneNotification() {
+    var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-09T07:00:00Z"),java.time.ZoneOffset.UTC);
+    var start = new CodiDelegations.Start(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,CodiDelegations.Summary.일정조사);
+    var store = new CodiDelegations(db,clock,null,null);
+    store.start(7,11,start);
+    assertThat(store.list(7,11,start.room()).getFirst().state()).isEqualTo("WAITING");
+    var resumed = new CodiDelegations(db,java.time.Clock.offset(clock,java.time.Duration.ofMinutes(30)),null,null);
+    assertThat(resumed.list(7,11,start.room()).getFirst().state()).isEqualTo("EXPIRED");
+    assertThat(resumed.notifyOnce(8,11,start.room(),start.id())).isFalse();
+    assertThat(resumed.notifyOnce(7,11,start.room(),start.id())).isTrue();
+    assertThat(resumed.notifyOnce(7,11,start.room(),start.id())).isFalse();
+    resumed.dismiss(7,11,start.room(),start.id());
+    assertThat(resumed.list(7,11,start.room())).isEmpty();
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenConnectorMemoryDraft_whenOwnerApproves_thenOriginalGrantIsRequiredAndOnlyOneMemoryIsSaved() {
     String login = "parity" + UUID.randomUUID().toString().substring(0, 8);
     var user = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,

@@ -25,6 +25,15 @@
   font: inherit;
   cursor: pointer;
 }
+
+#codiDelegationCards {
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#codiDelegationCards:empty, #codiDelegationNote:empty { display: none; }
+#codiDelegationCards button, #codiRegisterAssistant { min-height: 44px; }
+
 /* 답 속 인용(「>」 줄): 연한 배경 상자, 연속된 줄은 한 상자. */
 .codi-quote {
   margin: 8px 0;

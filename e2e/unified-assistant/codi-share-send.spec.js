@@ -11,6 +11,16 @@ async function android(page) {
     window.codiPhoneAction = (...args) => window.directCalls.push(args);
     window.Capacitor = {getPlatform:() => 'android', isPluginAvailable:name => name === 'CodiShare',
       Plugins:{CodiShare:{
+        assistants:async () => ({list:[1,2].map(slot => ({slot,source:'비서 '+slot,label:'가명 '+slot,durableReceipt:true}))}),
+        launchReceipt:async ({id,ack}) => {
+          const key='test-intent/'+id, t=localStorage.getItem(key);
+          if(ack) localStorage.removeItem(key);
+          return {opened:!!t,openedAt:Number(t)};
+        },
+        handoff:async payload => {
+          (window.handoffs ||= []).push(payload); localStorage.setItem('test-intent/'+payload.id, String(Date.now()));
+          if(window.recreateDuringShare) await new Promise(()=>{});
+        },
         open:async ({text}) => {
           window.shareCalls.push(text);
           if (window.failShare) throw Error();
@@ -46,35 +56,108 @@ test('given phone_share_only when Android 공유 실패 후 다시 누르면 the
   expect(state.calls).toHaveLength(1);
 });
 
-test('given phone_share 위임 카드 when 두 비서에게 공유 후 답을 추가하면 then 직전 위임의 두 자료가 연결됨', async ({page}) => {
+const trip = '다음 주 토요일 대전 당일치기 알아서 준비해줘';
+const instruction = '대전 당일치기 교통과 일정을 조사해 주세요.\n찾기·정리만, 보내기·결제·예약·삭제 금지';
+async function fixture(page, two = false) {
   await android(page);
-  const state = await open(page,{width:390,phoneCard:{id:'sample-delegation',type:'PHONE_ACTION',
-    status:'phone_share',summary:'공개 설명회 일정 조사',phone:{app:'ASSISTANTS',action:'DELEGATE',target:'',message:task,record:'false'}}});
-  await page.evaluate(() => { window.codiPhoneReady = true; });
-  await say(page,'비서들에게 공개 설명회 일정을 맡겨 줘');
-  const button = page.getByRole('button',{name:'공유로 보내기'});
-  await expect(page.getByRole('button',{name:'휴대폰에서 직접 실행'})).toBeVisible();
-  await button.click();
-  await expect(button).toBeEnabled();
-  const first = '51111111-1111-4111-8111-111111111111';
-  await button.click();
-  await expect(button).toBeEnabled();
-  expect(await page.evaluate(() => window.shareCalls)).toEqual(['[코디 위임] ' + task,'[코디 위임] ' + task]);
-  expect(await page.evaluate(() => window.directCalls)).toEqual([]);
-  const dialog = page.getByRole('dialog',{name:'공유받은 글'});
-  for (const [source,id,text] of [
-    ['비서 A',first,'공개 설명회는 금요일 오후입니다.'],
-    ['비서 B','52222222-2222-4222-8222-222222222222','가명 문화센터 설명회는 금요일입니다.']
-  ]) {
-    await page.evaluate(async item => {
-      window.incoming = item;
-      await window.showIncoming();
-    },{id,text});
-    await dialog.getByRole('combobox').selectOption(source);
-    await dialog.getByRole('button',{name:'대화에 추가'}).click();
+  const state = await open(page,{width:390,phoneCard:{id:'91111111-1111-4111-8111-111111111111',
+    type:'PHONE_ACTION',status:'phone_share_only',summary:'대전 당일치기 교통과 일정 조사',
+    phone:{app:two?'ASSISTANTS':'ASSISTANT_A',action:'DELEGATE',target:'',message:instruction}}});
+  const rows = [], reviews = [], notices = [];
+  await page.route('**/codi-agent/delegations**',async route => {
+    const req = route.request(), path = new URL(req.url()).pathname.split('/'), op = path.at(-1);
+    if (req.method() === 'GET') return route.fulfill({json:rows});
+    if (op === 'delegations') {
+      const entry = req.postDataJSON();
+      if (!rows.some(r=>r.id===entry.id)) rows.push({...entry,state:'WAITING',sent:new Date().toISOString()});
+    } else if (op === 'review') {
+      reviews.push(req.postDataJSON());
+      rows.find(r=>r.id===path.at(-2)).state='RETURNED';
+      return route.fulfill({json:{report:'확인됨 · 공개 시간표 (비서 1)\n확인 필요 · 잔여 좌석'}});
+    } else if (op === 'notify') {
+      const first = !notices.includes(path.at(-2)); if(first) notices.push(path.at(-2));
+      return route.fulfill({json:first});
+    }
+    return route.fulfill({status:204});
+  });
+  await say(page,trip);
+  return {state,rows,reviews,notices};
+}
+async function receive(page) {
+  await page.evaluate(async () => {
+    window.incoming = {id:crypto.randomUUID(),text:'공개 시간표 오전 9시',origin:'share'};
+    await window.showIncoming();
+  });
+  return page.getByRole('dialog',{name:'공유받은 글'});
+}
+
+test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아서 준비해줘 then 계획과 안전 문구가 든 공유 입력, 보내기는 원장 한 번', async ({page}) => {
+  const {rows} = await fixture(page);
+  await expect(page.getByText('대전 당일치기 교통과 일정 조사',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'휴대폰에서 직접 실행'})).toHaveCount(0);
+  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await expect(page.getByText(/비서 1 · 일정조사 · 맡김/)).toBeVisible();
+  expect(await page.evaluate(()=>window.handoffs)).toMatchObject([{source:'비서 1',text:'[코디 위임] '+instruction}]);
+  expect(await page.evaluate(()=>window.directCalls)).toEqual([]);
+  expect(rows[0]).not.toHaveProperty('text');
+  expect(JSON.stringify(rows)).not.toContain('가명 1');
+});
+
+test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then 자동 짝짓기와 확인됨·확인 필요 검토 한 장, 붙여넣기 0번', async ({page}) => {
+  const {reviews,rows,state} = await fixture(page);
+  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
+  const dialog = await receive(page);
+  // Single unambiguous public result is reviewed on receipt, without pasting or another click.
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#codiDelegationCards section')).toHaveCount(1);
+  await expect(page.locator('#codiDelegationCards')).toContainText('확인 필요');
+  expect(reviews).toHaveLength(1);
+  expect(state.calls).toHaveLength(1); // 돌아온 원문은 대화 저장 API로 보내지 않는다.
+});
+
+test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서·취소, 알림 1번',async ({page}) => {
+  const {rows,notices} = await fixture(page);
+  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
+  rows[0].state='EXPIRED'; rows[0].sent=new Date(Date.now()-1800000).toISOString();
+  await page.reload();
+  for(const name of ['다시 열기','다른 비서에 맡기기','취소'])
+    await expect(page.locator('#codiDelegationCards').getByRole('button',{name,exact:true})).toBeVisible();
+  await expect(page.locator('#codiDelegationNote')).toContainText('아직 도착하지');
+  await page.reload();
+  await expect(page.locator('#codiDelegationCards')).toContainText('30분');
+  expect(notices).toHaveLength(1);
+});
+
+test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출처로 같은 계획의 두 답을 비교',async ({page}) => {
+  const {rows,reviews} = await fixture(page,true);
+  for (const slot of [1,2]) {
+    await page.getByRole('button',{name:'비서 '+slot+'에 맡기기'}).click();
+    await expect(page.getByText(new RegExp('비서 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
+  }
+  for (const slot of [2,1]) {
+    const dialog = await receive(page);
+    if (slot === 2) {
+      await expect(dialog.getByRole('button',{name:'대화에 추가'})).toBeDisabled();
+      await dialog.getByRole('combobox').selectOption(rows[1].id);
+      await dialog.getByRole('button',{name:'대화에 추가'}).click();
+    }
     await expect(dialog).toBeHidden();
   }
-  expect(state.calls.at(-1)).toMatchObject({conversationId:room,sharedMaterial:{source:'비서 B',peerRequestId:first}});
+  expect(reviews[1]).toMatchObject({peerId:rows[1].id,peerText:reviews[0].text});
+});
+
+test('given 비서 앱을 연 뒤 WebView 재생성 when 코디로 복귀 then 최초 시각의 진행 카드 하나를 복원',async ({page}) => {
+  const {rows} = await fixture(page);
+  await page.evaluate(()=>{window.recreateDuringShare=true;});
+  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.waitForFunction(()=>window.handoffs?.length===1);
+  const id=await page.evaluate(()=>window.handoffs[0].id);
+  await page.reload();
+  await expect(page.locator('#codiDelegationCards section')).toHaveCount(1);
+  expect(rows.map(r=>r.id)).toEqual([id]);
+  expect(await page.evaluate(()=>window.handoffs)).toBeUndefined();
 });
 
 test('given 웹 초안과 일반 답 when 공유를 취소하고 재시도하면 then 보이는 글만 공유하고 승인하지 않음', async ({page}) => {

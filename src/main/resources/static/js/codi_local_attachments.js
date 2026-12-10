@@ -93,6 +93,19 @@
     });
   }
   scope.codiLocalAttachments = {activate, read, sent,
+    handoff:(owner,id,value) => write(owner,'handoff/'+id,value,7*DAY),
+    handoffs:owner => transaction((active,session,items,result) => {
+      const rows = [];
+      result(rows);
+      if (!owner || owner !== active) return;
+      const request = items.openCursor(IDBKeyRange.bound([owner,'handoff/'],[owner,'handoff/\uffff']));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (cursor.value.expires > Date.now()) rows.push(cursor.value.value);
+        cursor.continue();
+      };
+    }),
     delegation, draft:(owner,value) => write(owner,'draft',value,DAY),
     purge:() => transaction((active,session,items) => prune(items))};
 })(globalThis);

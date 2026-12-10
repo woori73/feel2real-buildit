@@ -65,6 +65,22 @@ class CodiPhoneActionTest {
     assertThat(plan.device()).containsEntry("record", "true");
   }
 
+  @Test void givenRegisteredAssistant_whenPreparingDaejeonDayTrip_thenOfficialShareWithSafetyInstructions() {
+    var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE",
+        "message","다음 주 토요일 대전 당일치기 교통과 공개 일정을 찾아 주세요."),true);
+    assertThat(plan.cardStatus()).isEqualTo("phone_share_only");
+    assertThat(plan.device().get("message")).contains("대전 당일치기","찾기·정리만, 보내기·결제·예약·삭제 금지",
+        "광고·뉴스레터 제외","로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
+        "어느 계정을 봤는지 먼저","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+    assertThat(plan.summary()).contains("직접 보내 주세요");
+  }
+
+  @Test void givenStudentParentOrLedgerInformation_whenDelegating_thenNoticeWithoutCard() {
+    for (var text : List.of("학생: 가명나래의 여행 일정","가명나래 어머님 상담 기록","이번 달 장부와 매출을 정리해"))
+      assertThatThrownBy(() -> CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE","message",text), true))
+          .isInstanceOf(IllegalArgumentException.class).hasMessage(CodiPhoneAction.PRIVATE_NOTICE);
+  }
+
   @Test void givenReversibleActions_thenNoApprovalNeeded() {
     assertThat(CodiPhoneAction.parse(Map.of("app", "MAP", "action", "SEARCH", "target", "근처 카페"), true).needsApproval()).isFalse();
     assertThat(CodiPhoneAction.parse(Map.of("app", "YOUTUBE", "action", "SEARCH", "target", "관계대명사 강의"), true).needsApproval()).isFalse();

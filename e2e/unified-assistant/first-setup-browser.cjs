@@ -17,10 +17,17 @@ const folder = process.env.SETUP_EVIDENCE;
     await Promise.all([page.waitForURL(root+'/codi'), click('나중에')]);
     await page.getByRole('button',{name:'메뉴 열기'}).click();
     await page.getByRole('link',{name:'세팅 0/3 완료'}).click();
+    // The initial profile response fills the form. Wait for it before entering bank details.
+    await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
     await page.getByLabel('은행',{exact:true}).fill('시험은행');
     await page.getByLabel('계좌번호').fill('123-456789');
     await page.getByLabel('예금주').fill('새봄 영어교실');
-    await click('저장하고 다음');
+    const [profileSaved] = await Promise.all([
+      page.waitForResponse(response => response.url() === root + '/api/dashboard/codi-setup/profile'
+          && response.request().method() === 'PUT'),
+      click('저장하고 다음')
+    ]);
+    expect(profileSaved.ok()).toBeTruthy();
     await page.getByLabel('반 이름').fill('기초반');
     await page.getByLabel('월',{exact:true}).check();
     await page.getByLabel('시작 시각').fill('16:00'); await page.getByLabel('종료 시각').fill('17:00');
