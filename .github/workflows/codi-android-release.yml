@@ -26,6 +26,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Use Maven Central mirror (avoid 429)
+        run: |
+          # Maven Central이 GitHub 러너에 429(요청 과다)를 돌려줘 빌드가 반복 실패했다.
+          # 모든 프로젝트 저장소 맨 앞에 Google의 Maven Central 미러를 넣는다(원본은 뒤에 그대로 남음).
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          allprojects {
+            buildscript { repositories { maven { url mirror } } }
+            repositories { maven { url mirror } }
+          }
+          GRADLE
 
       - name: Build production release
         run: |
