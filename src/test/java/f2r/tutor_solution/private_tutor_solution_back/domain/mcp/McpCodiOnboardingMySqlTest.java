@@ -190,8 +190,10 @@ class McpCodiOnboardingMySqlTest {
         Long.class, business, selected, month)).isEqualTo(1000L);
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
         Long.class, business, other, month)).isZero();
-    assertThat(jdbc.queryForObject("SELECT bank_account_no FROM easy_tuition_bill_links WHERE business_id=? AND student_id=?",
-        String.class, business, selected)).isEqualTo("000-000-0000");
+    assertThat(jdbc.queryForObject("""
+        SELECT l.bank_account_no FROM easy_tuition_bill_links l JOIN easy_tuition_payments p USING (payment_id)
+        WHERE p.business_id=? AND p.student_id=? AND p.target_month=?
+        """, String.class, business, selected, month)).isEqualTo("000-000-0000");
     var page = sendPage(owner, draft.path("jobId").asText())
         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
     @SuppressWarnings("unchecked")
