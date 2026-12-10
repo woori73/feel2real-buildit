@@ -4,11 +4,11 @@ const { assistantLabel } = require('../../main/resources/static/js/codi_delegati
 
 test('given device list with app name when labelling slot then name shown instead of number', () => {
   // given
-  const list = [{ slot: 1, name: 'Claude' }, { slot: 2, name: 'Gemini' }];
+  const list = [{ slot: 1, name: '클로드' }, { slot: 2, name: '제미나이' }];
   // when
   const label = assistantLabel(2, list);
   // then
-  assert.equal(label, 'Gemini');
+  assert.equal(label, '제미나이');
 });
 
 test('given unknown slot or no list when labelling then falls back to slot number', () => {

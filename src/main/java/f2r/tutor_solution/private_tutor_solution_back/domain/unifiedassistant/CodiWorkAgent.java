@@ -31,7 +31,7 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  /** 기기에 등록한 외부 AI 비서 한 곳: 자리 번호와 앱 종류 이름(원장이 붙인 별칭이 아님). 이름은 서버 목록에 있는 것만 받는다. */
+  /** 기기에 등록한 외부 AI 비서 한 곳: 자리 번호와 앱 종류 이름(원장이 붙인 별칭이 아님). 이름은 서버 목록에 있는 것만 받고 한국어 이름으로 바꾼다. */
   public record Assistant(Integer slot, String name) {}
 
   public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<Assistant> assistants) {
@@ -62,7 +62,8 @@ public class CodiWorkAgent {
     String assistantsNote() {
       if (assistantSlots.isEmpty()) return "";
       var names = assistantNames();
-      var note = new StringBuilder("\n\n[기기에 등록한 외부 AI 비서] 원장에게 말할 때는 비서를 번호가 아니라 아래 앱 이름으로 부르세요."
+      var note = new StringBuilder("\n\n[기기에 등록한 외부 AI 비서] 원장에게 말할 때는 비서를 번호나 영문 이름이 아니라"
+          + " 아래 한국어 이름(예: 제미나이)으로 부르세요."
           + " phone_action으로 맡길 때만 괄호 안 app 값을 씁니다.");
       for (int slot : assistantSlots) {
         String name = names.get(slot);
@@ -88,7 +89,7 @@ public class CodiWorkAgent {
       // 이름 목록에 없는 이름(별칭·지시문 등)은 버리고 자리만 남긴다. 예전 앱은 assistantSlots만 보낸다.
       assistants = assistants == null ? List.of() : assistants.stream()
           .filter(a -> a != null && a.slot() != null && a.slot() >= 1 && a.slot() <= 5)
-          .map(a -> new Assistant(a.slot(), CodiAssistantCatalog.role(a.name()) == null ? null : a.name()))
+          .map(a -> new Assistant(a.slot(), CodiAssistantCatalog.name(a.name())))
           .collect(java.util.stream.Collectors.toMap(Assistant::slot, a -> a, (x, y) -> x.name() != null ? x : y, java.util.TreeMap::new))
           .values().stream().toList();
       var slots = new ArrayList<Integer>(assistantSlots == null ? List.of() : assistantSlots);

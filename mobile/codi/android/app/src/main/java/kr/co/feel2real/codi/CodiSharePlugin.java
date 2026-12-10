@@ -186,6 +186,27 @@ public class CodiSharePlugin extends Plugin {
                 pm.getLaunchIntentForPackage(pkg) != null);
     }
 
+    /** 설치된 앱의 런처 아이콘(공식 MAIN/LAUNCHER 질의). 이름 비교에만 쓰고 기기 밖으로 보내지 않는다. */
+    private List<AssistantCatalog.Launcher> launchers(PackageManager pm, String pkg) {
+        var launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        if (pkg != null) launch.setPackage(pkg);
+        var list = new java.util.ArrayList<AssistantCatalog.Launcher>();
+        for (var app : pm.queryIntentActivities(launch, 0))
+            if (!app.activityInfo.packageName.equals(getContext().getPackageName()))
+                list.add(new AssistantCatalog.Launcher(app.activityInfo.packageName, app.loadLabel(pm).toString()));
+        return list;
+    }
+
+    /** 등록한 앱의 비서 이름: 패키지 목록에 없으면 그 앱 런처 아이콘 이름으로 찾는다(뮤즈·피클·모두의 AI 비서). */
+    private AssistantCatalog.Entry known(PackageManager pm, String pkg) {
+        if (AssistantCatalog.of(pkg) != null) return AssistantCatalog.of(pkg);
+        for (var l : launchers(pm, pkg)) {
+            var e = AssistantCatalog.match(pkg, l.label());
+            if (e != null) return e;
+        }
+        return null;
+    }
+
     private List<CodiHandoff.Assistant> assistants() {
         PackageManager pm = getContext().getPackageManager();
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
@@ -217,7 +238,7 @@ public class CodiSharePlugin extends Plugin {
             entry.put("source", a.source());
             entry.put("label", a.label());
             // 서버에는 앱 종류 이름만 간다(원장이 붙인 별칭은 기기에만 둔다). 목록에 없는 앱이면 이름을 보내지 않는다.
-            AssistantCatalog.Entry known = AssistantCatalog.of(a.pkg());
+            AssistantCatalog.Entry known = known(getContext().getPackageManager(), a.pkg());
             if (known != null) entry.put("name", known.name());
             entry.put("slot", a.source().equals(CodiHandoff.A) ? 1 : a.source().equals(CodiHandoff.B) ? 2
                     : Integer.parseInt(a.source().substring(3)));
@@ -250,11 +271,12 @@ public class CodiSharePlugin extends Plugin {
                 }
                 existing.apply();
             }
-            var choices = AssistantCatalog.available(pkg -> route(pm, pkg) != null);
-            if (choices.isEmpty()) { call.reject("설치된 AI 비서 앱이 없어요. Claude·ChatGPT·Gemini 같은 앱을 설치해 주세요."); return; }
+            var choices = AssistantCatalog.choices(pkg -> route(pm, pkg) != null, launchers(pm, null));
             new android.app.AlertDialog.Builder(getActivity()).setTitle("코디와 함께 일할 AI 비서")
                 .setItems(choices.stream().map(AssistantCatalog::row).toArray(String[]::new), (dialog, index) -> {
-                    var chosen = choices.get(index);
+                    var choice = choices.get(index);
+                    if (choice.entry() == null) { install(choice.spec()); call.resolve(); return; }
+                    var chosen = choice.entry();
                     String pkg = chosen.pkg();
                     int free = 0;
                     for (int i = 1; i <= 5; i++) {
@@ -279,6 +301,24 @@ public class CodiSharePlugin extends Plugin {
                         .setOnCancelListener(d -> call.resolve()).show();
                 }).setOnCancelListener(d -> call.resolve()).show();
         });
+    }
+
+    /** 설치되지 않은 비서: 스토어 앱(market://), 안 되면 웹 스토어를 연다. 가입·로그인은 그 앱에서 원장이 직접 한다. */
+    private void install(AssistantCatalog.Spec spec) {
+        var links = AssistantCatalog.storeLinks(spec);
+        if (links.isEmpty()) {
+            android.widget.Toast.makeText(getContext(), spec.name() + "는 출시 예정이에요.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        for (String link : links) {
+            try {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                return;
+            } catch (android.content.ActivityNotFoundException next) {
+                // 스토어 앱이 없으면 다음 링크(웹)로 연다.
+            }
+        }
+        android.widget.Toast.makeText(getContext(), "스토어를 열지 못했어요.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** A WebView may be recreated while the recipient is in front. Keep only a random launch receipt. */
