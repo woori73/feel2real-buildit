@@ -73,6 +73,18 @@ public class CodiHandoffTest {
   }
 
   @Test
+  public void givenCurrentPage_whenShareArrives_thenOwnerOrStudentChatOpens() {
+    // given / when / then — 대화 화면이면 그대로, 학생 앱 화면이면 학생 코디, 그 밖은 원장 코디
+    assertNull(CodiHandoff.receivePath("/codi"));
+    assertNull(CodiHandoff.receivePath("/naesintest/app/codi"));
+    assertEquals("/naesintest/app/codi", CodiHandoff.receivePath("/naesintest/app"));
+    assertEquals("/naesintest/app/codi", CodiHandoff.receivePath("/naesintest/app/review"));
+    assertEquals("/codi", CodiHandoff.receivePath("/codi/settings"));
+    assertEquals("/codi", CodiHandoff.receivePath("/naesintest/application"));
+    assertEquals("/codi", CodiHandoff.receivePath(null));
+  }
+
+  @Test
   public void givenRecentHandoff_whenAnswerReturns_thenHintOnlyInWindow() {
     // given 10:00 에 비서 B 로 넘겼다
     long sent = 1_000_000L;

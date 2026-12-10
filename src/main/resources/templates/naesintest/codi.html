@@ -12,11 +12,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261121-1">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-2">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-3">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/student_codi.js?v=20261226-2"></script>
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/student_codi.js?v=20261226-3"></script>
 </head>
-<body class="na-body">
+<body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
   <img src="/img/pwa/exam-192.png" alt="" width="36" height="36">
   <div><h1>F2R 학원 전용 코디</h1><p id="scHello">나만의 공부 비서</p></div>
@@ -45,6 +47,15 @@
   </section>
 
   <section id="scHome" hidden>
+    <!-- 처음 안내: 처음 열었을 때만. 누르면 그 말 그대로 코디에게 묻거나 화면을 연다. -->
+    <section class="na-card sc-guide" id="scGuide" hidden aria-labelledby="scGuideTitle">
+      <div class="sc-row">
+        <h2 id="scGuideTitle">이렇게 말해 봐</h2>
+        <button type="button" class="sc-x" id="scGuideClose" aria-label="안내 닫기">×</button>
+      </div>
+      <div class="sc-chips" id="scGuideChips" role="group" aria-label="처음 해 볼 것"></div>
+    </section>
+
     <!-- 먼저 알리기: 학생이 말하기 전에 오늘 할 일 1~3개 -->
     <section aria-labelledby="scBriefTitle">
       <h2 class="sc-h" id="scBriefTitle">코디가 먼저 알려 줄게</h2>
@@ -95,6 +106,39 @@
         </div>
       </div>
     </section>
+
+    <!-- 답 비교: 같은 질문을 내 AI 앱 두 곳에 묻고, 받은 답을 코디가 비교(코디 앱에서는 「공유 → 코디」로 답이 바로 들어온다). -->
+    <details class="na-card sc-compare" id="scCompare">
+      <summary><h2>AI 답 비교하기</h2></summary>
+      <p class="sc-notice">같은 질문을 내 휴대폰의 AI 앱 두 곳에 물어보고, 받은 두 답을 코디가 비교해 줘. 이름·전화번호는 넣지 마.</p>
+      <label for="scCmpQ">물어볼 것</label>
+      <textarea id="scCmpQ" maxlength="2000" rows="3" placeholder="예: 광합성과 호흡의 차이를 표로 정리해 줘"></textarea>
+      <div class="sc-row sc-tool-actions" id="scCmpSend"></div>
+      <p class="sc-notice" id="scCmpHow"></p>
+      <div class="sc-row"><label for="scCmpA">첫 번째 AI 답</label><button type="button" class="na-link" data-paste="scCmpA">붙여 넣기</button></div>
+      <textarea id="scCmpA" rows="4" placeholder="받은 답을 여기에"></textarea>
+      <div class="sc-row"><label for="scCmpB">두 번째 AI 답</label><button type="button" class="na-link" data-paste="scCmpB">붙여 넣기</button></div>
+      <textarea id="scCmpB" rows="4" placeholder="받은 답을 여기에"></textarea>
+      <button type="button" class="na-btn sc-wide" id="scCmpGo">답 비교</button>
+      <div class="sc-msg is-codi sc-cmp-result" id="scCmpResult" hidden aria-live="polite">
+        <b>코디가 비교했어</b>
+        <p id="scCmpReport"></p>
+      </div>
+    </details>
+
+    <!-- 친구 초대하기: 링크에는 무작위 코드만(이름·학교·연락처 없음). 보내기는 학생이 직접. -->
+    <details class="na-card sc-invite" id="scInvite">
+      <summary><h2>친구 초대하기</h2></summary>
+      <p class="sc-notice">내 초대 링크를 친구에게 직접 보내 줘. 링크에는 이름·학교·전화번호가 들어가지 않아.</p>
+      <label for="scInviteLink" class="na-sr">내 초대 링크</label>
+      <input id="scInviteLink" readonly>
+      <div class="sc-row sc-tool-actions">
+        <button type="button" class="na-btn sc-small sc-kakao" id="scInviteKakao">카카오톡으로 보내기</button>
+        <button type="button" class="na-btn is-line sc-small" id="scInviteShare">공유</button>
+        <button type="button" class="na-btn is-line sc-small" id="scInviteCopy">링크 복사</button>
+      </div>
+      <p class="sc-notice" id="scInviteJoined" role="status"></p>
+    </details>
 
     <!-- 휴대폰 사용부터 돕기(웹 안내. 앱 점검은 학원용 휴대폰 점검 작업을 재사용 예정) -->
     <details class="na-card sc-phone" id="scPhone">
