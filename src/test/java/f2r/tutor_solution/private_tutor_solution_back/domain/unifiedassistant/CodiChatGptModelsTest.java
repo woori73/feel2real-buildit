@@ -122,9 +122,10 @@ class CodiChatGptModelsTest {
     assertThat(reply.text()).isEqualTo("안녕하세요!");
     assertThat(reply.model()).isEqualTo("luna");
     var tools = requests.getFirst().path("tools");
-    assertThat(tools).hasSize(1);
+    assertThat(tools).hasSize(2);
     assertThat(tools.get(0).path("type").asText()).isEqualTo("web_search");
-    assertThat(requests.getFirst().path("instructions").asText()).endsWith(CodiEscalation.RULE);
+    assertThat(tools.get(1).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
+    assertThat(requests.getFirst().path("instructions").asText()).endsWith(CodiEscalation.PHONE_RULE);
   }
 
   @Test
@@ -143,7 +144,7 @@ class CodiChatGptModelsTest {
     assertThat(reply.model()).isEqualTo("terra");
     assertThat(shown.toString()).isEqualTo("보관함에서 찾았어요.").doesNotContain(CodiEscalation.MARKER);
     assertThat(reply.usage()).isEqualTo(new CodiMessages.Usage(12, 4, 8, 0));
-    assertThat(requests.get(1).path("instructions").asText()).doesNotContain(CodiEscalation.RULE);
+    assertThat(requests.get(1).path("instructions").asText()).doesNotContain(CodiEscalation.PHONE_RULE);
   }
 
   @Test
