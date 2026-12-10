@@ -30,8 +30,7 @@ public class Student extends BaseEntity {
   @Column(name = "parent_name", length = 30)
   private String parentName;
 
-  @jakarta.persistence.Convert(converter = f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField.class)
-  @Column(name = "parent_phone", length = 192)
+  @Column(name = "parent_phone", length = 20)
   private String parentPhone;
 
   @Builder

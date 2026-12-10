@@ -436,9 +436,7 @@ class CoordinatorMySqlTest {
     assertThat(jdbc.queryForObject("SELECT status FROM easy_students WHERE name='코디새학생'", String.class)).isEqualTo("WITHDRAWN");
     assertThat(jdbc.queryForObject("SELECT memo FROM easy_students WHERE name='코디새학생'", String.class)).contains("AI 등록 취소");
     assertThat(jdbc.queryForMap("SELECT status, grade, parent_phone FROM easy_students WHERE student_id=?", sid))
-        .containsEntry("status", "ENROLLED");
-    assertThat(jdbc.queryForObject("SELECT parent_phone FROM easy_students WHERE student_id=?", String.class, sid))
-        .startsWith("gcm1:").doesNotContain("010-0000-0000");
+        .containsEntry("status", "ENROLLED").containsEntry("parent_phone", "010-0000-0000");
     assertThat(((Number) jdbc.queryForObject("SELECT grade FROM easy_students WHERE student_id=?", Integer.class, sid)).intValue()).isEqualTo(2);
   }
   @Test

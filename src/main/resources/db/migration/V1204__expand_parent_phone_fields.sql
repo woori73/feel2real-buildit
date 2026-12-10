@@ -1,2 +1,0 @@
-ALTER TABLE students MODIFY COLUMN parent_phone VARCHAR(192) NULL;
-ALTER TABLE easy_students MODIFY COLUMN parent_phone VARCHAR(192) NULL;

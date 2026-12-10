@@ -1,7 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.academy;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.V1205__encrypt_parent_phone;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -85,7 +83,6 @@ class AcademyVideoLegacyMigrationIntegrationTest {
     var configuration = Flyway.configure()
         .dataSource(url, username, password)
         .locations("classpath:db/migration")
-        .javaMigrations(new V1205__encrypt_parent_phone(new ParentPhoneField("migration-test-fixture", "")))
         .cleanDisabled(false);
     if (target != null) {
       configuration.target(target);

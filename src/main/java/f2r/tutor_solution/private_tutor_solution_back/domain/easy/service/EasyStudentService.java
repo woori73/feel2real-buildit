@@ -1,6 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyPaymentResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyStudentDetailResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyStudentRequest;
@@ -68,7 +67,7 @@ public class EasyStudentService {
         request.school(),
         request.grade() == null ? Byte.valueOf((byte) 0) : request.grade(),
         request.phone(),
-        ParentPhoneField.forUpdate(request.parentPhone(), student.getParentPhone()),
+        request.parentPhone(),
         parseStatus(request.status()),
         request.enrolledOn(),
         request.memo());

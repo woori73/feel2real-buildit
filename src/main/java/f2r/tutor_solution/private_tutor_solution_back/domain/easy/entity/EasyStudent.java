@@ -44,8 +44,7 @@ public class EasyStudent extends BaseEntity {
   @Column(name = "phone", length = 20)
   private String phone;
 
-  @jakarta.persistence.Convert(converter = f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField.class)
-  @Column(name = "parent_phone", length = 192)
+  @Column(name = "parent_phone", length = 20)
   private String parentPhone;
 
   @Enumerated(EnumType.STRING)

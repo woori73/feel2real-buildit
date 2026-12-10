@@ -1,7 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.academy;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.V1205__encrypt_parent_phone;
 import f2r.tutor_solution.private_tutor_solution_back.PrivateTutorSolutionBackApplication;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,7 +43,6 @@ class AcademyVideoAsyncSchemaMySqlIntegrationTest {
     Flyway flyway = Flyway.configure()
         .dataSource(url, username, password)
         .locations("classpath:db/migration")
-        .javaMigrations(new V1205__encrypt_parent_phone(new ParentPhoneField("migration-test-fixture", "")))
         .cleanDisabled(false)
         .load();
 
@@ -72,14 +69,12 @@ class AcademyVideoAsyncSchemaMySqlIntegrationTest {
     Flyway.configure()
         .dataSource(url, username, password)
         .locations("classpath:db/migration")
-        .javaMigrations(new V1205__encrypt_parent_phone(new ParentPhoneField("migration-test-fixture", "")))
         .cleanDisabled(false)
         .load()
         .clean();
     Flyway.configure()
         .dataSource(url, username, password)
         .locations("classpath:db/migration")
-        .javaMigrations(new V1205__encrypt_parent_phone(new ParentPhoneField("migration-test-fixture", "")))
         .load()
         .migrate();
   }

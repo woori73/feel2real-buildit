@@ -19,7 +19,6 @@ import org.springframework.web.server.ResponseStatusException;
 class EnrolledApprovalMySqlTest {
     @Autowired JdbcTemplate db;
     @Autowired UserRepository users;
-    @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField parentPhones;
     EnrolledSignupApproval approvals;
     User director;
     long business,student;
@@ -31,8 +30,7 @@ class EnrolledApprovalMySqlTest {
         director=users.saveAndFlush(new User(name,"unused","테스트","테스트",null,null,Role.ADMIN));
         approvals=new EnrolledSignupApproval(db,director.getUserId());
         business=db.queryForObject("SELECT business_id FROM easy_businesses WHERE code='ACADEMY'",Long.class);
-        db.update("INSERT INTO easy_students(name,status,parent_phone) VALUES ('가상 학생','ENROLLED',?)",
-            parentPhones.convertToDatabaseColumn("fixture"));
+        db.update("INSERT INTO easy_students(name,status,parent_phone) VALUES ('가상 학생','ENROLLED','fixture')");
         student=lastId();
         db.update("INSERT INTO easy_classes(business_id,name) VALUES (?,'가상 반')",business);
         long group=lastId();
