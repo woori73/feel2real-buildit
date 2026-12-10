@@ -51,8 +51,8 @@ class CodiVaultMemoryServiceTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(NOW, ZoneId.of("Asia/Seoul"));
-    vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
-    memory = new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, clock);
+    vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, org.mockito.Mockito.mock(CodiVaultSecurityNotices.class), clock);
+    memory = new CodiVaultMemoryService(vault, items, sites, approvals, cipher, clock);
     when(settings.findById(anyLong())).thenReturn(Optional.empty());
     when(items.save(any())).thenAnswer(a -> {
       CodiVaultItem i = a.getArgument(0);
@@ -317,7 +317,7 @@ class CodiVaultMemoryServiceTest {
     Clock later = Clock.fixed(NOW.plusSeconds(91L * 86400), ZoneId.of("Asia/Seoul"));
     memory.workerSaveSession(token, "hometax.go.kr", "홈택스", state(-1));
     memory.workerSaveSession(token, "other.example.com", null, state(-1));
-    CodiVaultMemoryService afterwards = new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, later);
+    CodiVaultMemoryService afterwards = new CodiVaultMemoryService(vault, items, sites, approvals, cipher, later);
     // when
     assertThatThrownBy(() -> afterwards.workerOpenSession(token, "other.example.com", "ORDER_FILL", null))
         .hasMessageContaining("기간이 끝났습니다");

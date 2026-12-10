@@ -62,13 +62,13 @@ class CodiVaultSessionTxJpaTest {
     @Bean CodiVaultService codiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items,
         CodiVaultEventRepository events, CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites,
         CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, MovableClock clock) {
-      return new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
+      return new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, org.mockito.Mockito.mock(CodiVaultSecurityNotices.class), clock);
     }
 
     @Bean CodiVaultMemoryService codiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items,
         CodiVaultSiteRepository sites, CodiVaultEventRepository events, CodiVaultApprovalRepository approvals,
         CodiVaultCipher cipher, MovableClock clock, PlatformTransactionManager transactions) {
-      return new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, clock,
+      return new CodiVaultMemoryService(vault, items, sites, approvals, cipher, clock,
           new TransactionTemplate(transactions));
     }
   }

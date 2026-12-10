@@ -37,6 +37,9 @@ public class CodiVaultEvent {
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt;
 
+  @jakarta.persistence.Transient
+  private String noticeSite = CodiVaultSecurityNotices.VAULT;
+
   protected CodiVaultEvent() {}
 
   CodiVaultEvent(long academyId, CodiVaultItem item, String action, String purpose, String jobId, String actor,
@@ -46,6 +49,7 @@ public class CodiVaultEvent {
       this.itemId = item.getId();
       this.kind = item.getKind();
       this.label = item.getLabel();
+      this.noticeSite = CodiVaultSecurityNotices.site(item.getSiteCode(), item.getSite());
     }
     this.action = action;
     this.purpose = purpose;
@@ -62,6 +66,13 @@ public class CodiVaultEvent {
     this.label = label;
   }
 
+  CodiVaultEvent forNotice(String site) {
+    noticeSite = site;
+    return this;
+  }
+
+  String noticeSite() { return noticeSite; }
+  Long getAcademyId() { return academyId; }
   public Long getId() { return id; }
   public String getItemId() { return itemId; }
   public CodiVaultKind getKind() { return kind; }

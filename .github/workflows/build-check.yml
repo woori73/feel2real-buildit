@@ -778,6 +778,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiFirstSetupMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiVaultSecurityNoticesMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AssistantSwitchOffMySqlTest"

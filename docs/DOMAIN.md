@@ -2291,6 +2291,7 @@ V1196의 `attachment_sources`는 보낸 첨부 순서대로 받은 자료함 UUI
 LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저장한다. 종류는 `LG_PAT`, 사이트는 `LG_THINQ`다. 학원 행을 잠근 뒤 저장·교체하며 AES-GCM AAD에 학원·종류·항목 ID를 묶는다. `hint`에는 저장 여부와 끝 네 자리만 둔다. 학원 PC와 대화용 금고 사실 목록에는 제공하지 않는다. 기존 VARCHAR 컬럼을 그대로 사용한다.
 
 - `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
+- V1201 `codi_vault_daily_notices`: 학원·사이트·한국 날짜별 한 행에 활동 및 미등록 기기 차단 횟수를 합산한다. 첫 발송 대기와 발송 시각만 보관하고 금고 값·기기 열쇠·원문을 저장하지 않는다. 열람·워커 전달·변경·삭제 및 승인·설정 이력은 기존 이벤트에 별도로 남긴다. 계정 이메일이 받는 알림은 같은 날 같은 사이트당 한 건이다.
 - `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
 - 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.
 

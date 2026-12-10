@@ -6215,6 +6215,8 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 「코디 금고」 화면 `GET /codi/settings`(V1192에서 이름 변경, 대화 기억은 `/codi/memories` 「코디 기억 설정」)(ADMIN·TUTOR, 허용 학원 원장만. 아니면 `/codi`로 이동). API는 모두 `Cache-Control: no-store`, 학원은 서버가 `CodiAppAccess`로 고르고 요청 값으로 받지 않는다. GET 이외는 허용된 `Origin`이 필요하다. **응답에 저장 값은 없다**(이름·가림 값·만료일만).
 
+V1201 금고 보안 알림은 한국시간 날짜와 사이트별로 묶어 학원 원장 계정 이메일로 보낸다. 개별 열람·워커 전달·변경·삭제·기기 차단은 금고 기록에 남는다. 워커 호출에는 활성 등록 기기의 Bearer가 필요하다. 등록되지 않은 요청은 403으로 막고, 취소된 등록이나 요청 대상 항목·승인 기록을 통해 학원이 확인되면 해당 학원에 차단을 기록한다. 학원을 알 수 없는 차단은 전체 차단 지표에만 집계한다.
+
 | 메서드 | 경로 | 내용 |
 |---|---|---|
 | GET | `/api/codi/vault` | `{ready, switches{password,card,certificate}, items[{id,kind,kindLabel,label,hint,expiresOn,daysLeft,enabled,createdAt,lastUsedAt}], alerts[{itemId,label,expiresOn,daysLeft,message}], devices[{id,name,createdAt,lastUsedAt}], savedCount, usedToday}`. `ready=false`면 서버 키 없음. (V1192) `items[]`에 `site`·`siteLabel`, `savedCount`=저장된 것 전부(내 정보·로그인 유지 포함), `usedToday`=오늘(KST) USE 수 |

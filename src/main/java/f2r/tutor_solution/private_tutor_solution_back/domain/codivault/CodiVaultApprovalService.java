@@ -23,21 +23,19 @@ public class CodiVaultApprovalService {
   private final CodiVaultService vault;
   private final CodiVaultItemRepository items;
   private final CodiVaultApprovalRepository approvals;
-  private final CodiVaultEventRepository events;
   private final Clock clock;
 
   @Autowired
   public CodiVaultApprovalService(CodiVaultService vault, CodiVaultItemRepository items,
-      CodiVaultApprovalRepository approvals, CodiVaultEventRepository events) {
-    this(vault, items, approvals, events, Clock.system(KstTime.ZONE));
+      CodiVaultApprovalRepository approvals) {
+    this(vault, items, approvals, Clock.system(KstTime.ZONE));
   }
 
   CodiVaultApprovalService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultApprovalRepository approvals,
-      CodiVaultEventRepository events, Clock clock) {
+      Clock clock) {
     this.vault = vault;
     this.items = items;
     this.approvals = approvals;
-    this.events = events;
     this.clock = clock;
   }
 
@@ -54,7 +52,7 @@ public class CodiVaultApprovalService {
    */
   @Transactional
   public ApprovalView workerRequest(String deviceToken, String itemId, String rawSite, String purpose, String jobId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    CodiVaultDevice d = vault.device(deviceToken, itemId, null);
     String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = null;
     String site;
@@ -86,7 +84,7 @@ public class CodiVaultApprovalService {
   /** 워커가 몇 초마다 묻는다. 15분이 지나면 이 자리에서 EXPIRED로 바꾼다. */
   @Transactional
   public ApprovalView workerStatus(String deviceToken, String approvalId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    CodiVaultDevice d = vault.device(deviceToken, null, approvalId);
     CodiVaultApproval a = find(d.getAcademyId(), approvalId);
     expire(a, now());
     return view(a, false);
@@ -155,8 +153,8 @@ public class CodiVaultApprovalService {
   private void log(CodiVaultApproval a, String action, String actor, LocalDateTime now) {
     CodiVaultKind kind = a.getItemId() == null ? null
         : items.findByIdAndAcademyId(a.getItemId(), a.getAcademyId()).map(CodiVaultItem::getKind).orElse(null);
-    events.save(new CodiVaultEvent(a.getAcademyId(), kind, CodiVaultSiteCode.label(a.getSite()), action, a.getPurpose(),
-        a.getJobId(), actor, now));
+    vault.recordEvent(new CodiVaultEvent(a.getAcademyId(), kind, CodiVaultSiteCode.label(a.getSite()), action, a.getPurpose(),
+        a.getJobId(), actor, now).forNotice(a.getSite()));
   }
 
   static String question(String site, CodiVaultItem item) {
