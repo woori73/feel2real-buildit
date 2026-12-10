@@ -11,7 +11,7 @@
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
@@ -19,7 +19,7 @@
   <script defer src="/js/codi_voice_input.js?v=voice-lifecycle-1-cold-mic-1"></script>
   <script defer src="/js/codi_chat.js?v=local-draft-voice-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2"></script>
+  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=ledger-review-1"></script>
@@ -28,7 +28,9 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2"></script>
+  <script defer src="/js/codi_next_steps.js?v=1"></script>
+  <script defer src="/js/codi_conversation_history.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -85,12 +87,26 @@
           <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
           <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
           <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
+          <!-- 지난 대화(날짜별) 보기·지우기. 링크 목록을 밀지 않게 메뉴 끝에 둔다. -->
+          <button type="button" id="codiHistoryOpen" aria-haspopup="dialog" aria-controls="codiHistory">지난 대화</button>
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
           <button type="button" id="codiRegisterAssistant" hidden>비서 추가</button>
     <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
           <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>
         </nav>
+      </dialog>
+      <dialog id="codiHistory" aria-labelledby="codiHistoryTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiHistoryTitle">지난 대화</strong>
+          <button type="button" id="codiHistoryClose" class="codi-round" aria-label="지난 대화 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-history-note">대화만 지워지고 승인된 기록·기억은 남습니다.</p>
+        <ul id="codiHistoryList" class="codi-history-list" aria-label="날짜별 대화"></ul>
+        <p id="codiHistoryStatus" role="status"></p>
+        <button type="button" id="codiHistoryClear" class="codi-history-clear" hidden>대화 모두 지우기</button>
       </dialog>
       <dialog id="codiExplore" aria-labelledby="codiExploreTitle">
         <div class="codi-catalog-head">
@@ -172,8 +188,9 @@
         <div class="codi-attachment-content"></div>
         <nav aria-label="PDF 쪽 이동" hidden><button type="button" data-page="-1">이전</button><output></output><button type="button" data-page="1">다음</button></nav>
       </dialog>
+      <div id="codiNextSteps" class="codi-next-steps" role="group" aria-label="다음 지시 추천" hidden></div>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
-        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
+        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="코디에게 말하기" enterkeyhint="enter"></textarea>
         <button type="button" id="codiCapture" class="codi-mic" aria-label="사진 찍기" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
         </button>

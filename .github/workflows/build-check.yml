@@ -134,6 +134,8 @@ jobs:
           src/test/js/codi_voice_input.test.js
           src/test/js/codi_chat.test.js
           src/test/js/codi_work_agent.test.js
+          src/test/js/codi_next_steps.test.js
+          src/test/js/codi_conversation_history.test.js
           src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
           src/test/js/account_password_email.test.js

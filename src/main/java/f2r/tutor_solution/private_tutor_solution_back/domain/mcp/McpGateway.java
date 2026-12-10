@@ -407,6 +407,7 @@ public class McpGateway {
     out.add(writeTool(SAVE_PARENT_NOTICE_DRAFT,
         "학부모용 카카오톡 문구를 현재 사용자의 대시보드에 초안으로 저장합니다."
             + " parent-notice:draft 별도 동의가 필요합니다. 연락처·학생 실명은 입력하지 마세요."
+            + " 문구에 계좌를 적지 않습니다. 은행·계좌번호·예금주·카드번호·비밀번호는 대화에서 묻거나 받지 않습니다(수납 계좌는 /codi/setup#billing-account 설정 화면에서 원장이 직접 입력)."
             + " 전송은 원장이 합니다. 같은 요청 UUID를 재사용하면 초안이 중복 생성되지 않습니다.",
         Map.of("requestId", string(), "kind", Map.of("type", "string", "enum", List.of("NOTICE", "PROMOTION")),
             "title", string(), "body", Map.of("type", "string", "maxLength", ParentNoticeService.BODY_LIMIT)),
@@ -653,6 +654,7 @@ public class McpGateway {
     out.add(draftTool("f2r_tuition_bill_month",
         "월 청구와 학부모 안내 링크 초안입니다. 한 명이면 자기 학원 학생을 먼저 찾아 studentId를 반드시 넣고 금액을 따로 말했으면 billedAmount에 원 단위로 넣으세요. 여러 명을 명확히 요청한 경우에만 studentId를 생략하세요."
             + " 학원 설정에 등록되어 적용 중인 수납 계좌를 사용합니다. needsBankAccount면 setupUrl을 안내하고 채팅으로 받지 마세요."
+            + " 은행·계좌번호·예금주·카드번호·비밀번호는 대화에서 묻거나 받지 않습니다(수납 계좌는 /codi/setup#billing-account 설정 화면에서 원장이 직접 입력)."
             + " 합계를 보여 주고 승인 후 기록합니다. sendPageUrl은 원장이 직접 엽니다.",
         Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
             "dueDays",integer(1,60),
@@ -695,7 +697,8 @@ public class McpGateway {
         List.of("requestId", "action")));
     out.add(tool("f2r_tuition_status",
         "미납 안내 요청은 UNPAID와 PARTIAL을 확인하고, 학생별 실명·연락처 없는 안내 초안을 준비합니다. 요청한 말투를 따르고 지정하지 않으면 부드럽게 또는 정중하게 중에서 묻습니다. save_parent_notice_draft는 기존 승인에 따르고 원장이 카톡으로 직접 공유합니다. 월별 수강료 수납 현황(가린 이름·청구·납부·잔액·상태)과 합계·미완납 수를 봅니다. month는 YYYY-MM(없으면 이번 달),"
-            + " status는 UNPAID(미납)·PARTIAL(일부)·PAID(완납) 중 하나(없으면 전체). 금액 단위는 원.",
+            + " status는 UNPAID(미납)·PARTIAL(일부)·PAID(완납) 중 하나(없으면 전체). 금액 단위는 원."
+            + " 은행·계좌번호·예금주·카드번호·비밀번호는 대화에서 묻거나 받지 않습니다(수납 계좌는 /codi/setup#billing-account 설정 화면에서 원장이 직접 입력).",
         Map.of("month", string(), "status", string(), "businessId", id), List.of()));
     out.add(tool("f2r_ledger_summary",
         "장부 화면 기준 수입·지출·손익과 확인할 거래를 확인합니다. 지난달 확인할 거래가 있으면 먼저 묻습니다. from·to는 YYYY-MM-DD(없으면 이번 달 1일~오늘)."

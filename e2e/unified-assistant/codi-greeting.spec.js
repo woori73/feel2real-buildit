@@ -1,7 +1,7 @@
 const { test } = require('@playwright/test');
 const { open, expect } = require('./codi-agent-fixture.cjs');
 
-test('가명 학원의 오늘 안내를 먼저 보여 주고 원장이 누른 제안만 전송한다', async ({page}, info) => {
+test('가명 학원의 오늘 안내를 먼저 보여 주고 제안은 입력창만 채운다', async ({page}, info) => {
   const greeting = {
     lines: ['오늘 수업 2개 · 첫 수업 15:00 새싹반', '최근 채점에서 자주 틀린 내용은 관계대명사예요 (2문항).', '채점 기다리는 답지 1건'],
     suggestions: ['채점 대기 목록 보여 줘', '오늘 출결 보여 줘']
@@ -16,6 +16,10 @@ test('가명 학원의 오늘 안내를 먼저 보여 주고 원장이 누른 �
   const image = await page.screenshot();
   await info.attach('390px', {body:image,contentType:'image/png'});
   if (process.env.CODI_GREETING_CAPTURE) require('node:fs').writeFileSync(process.env.CODI_GREETING_CAPTURE, image);
-  await row.getByRole('button', {name:greeting.suggestions[0]}).click();
-  await expect.poll(() => session.calls[0]?.message).toBe(greeting.suggestions[0]);
+  // 제안은 입력창 위 추천 칩이 되고, 누르면 입력창만 채운다(자동 전송 없음).
+  const chips = page.getByRole('group', {name:'다음 지시 추천'});
+  await expect(chips.getByRole('button')).toHaveText(greeting.suggestions);
+  await chips.getByRole('button', {name:greeting.suggestions[0]}).click();
+  await expect(page.locator('#codiWorkCommand')).toHaveValue(greeting.suggestions[0]);
+  expect(session.calls).toHaveLength(0);
 });
