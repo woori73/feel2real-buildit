@@ -123,7 +123,15 @@ test('given 목록에 든 원장 when 폴드 커버에서 코디를 열고 말�
   await input.fill('휴원 안내문');
   await page.setViewportSize({ width: 320, height: 310 });
   await expect(send).toBeInViewport();
-  await send.click();
+  try { await send.click({ timeout: 15000 }); } catch (error) {
+    console.log('DEBUG send', JSON.stringify(await page.evaluate(() => {
+      const b = document.getElementById('codiWorkSend'), r = () => b.getBoundingClientRect().toJSON();
+      const a = r(); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({ disabled: b.disabled, a, b: r(),
+        value: document.getElementById('codiWorkCommand').value, scrollY, inner: [innerWidth, innerHeight], html: document.documentElement.scrollHeight,
+        active: document.activeElement?.id, dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.id) }))));
+    })));
+    throw error;
+  }
   // then
   await expect(page.locator('#codiWorkLog')).toContainText('업무 요청을 확인했습니다.');
   expect(calls).toHaveLength(1);
