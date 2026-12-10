@@ -50,7 +50,7 @@ final class CodiPhoneAction {
       "특정 낱말이 없어도 뜻으로 판단하세요. 예: 「휴강 안내 카톡으로 넣어 줘」「단톡방에 공지 올려」「중2반 방에 내일 휴강이라고 전해 줘」는 모두 KAKAOTALK SEND,",
       "「근처 카페 찾아서 알려 줘」처럼 코디가 지도 결과를 읽어 와야 하면 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
       "카톡은 단체 채팅방이나 원장 혼자 있는 「나와의 채팅」에만 보냅니다. 「내 카톡」「나한테」처럼 원장 본인에게 보내라는 뜻이면 target을 「나와의 채팅」으로 하세요. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
-      "공개 조사·여행 준비를 알아서 맡아 달라면 계획과 비서가 조사할 부분을 나누고 phone_action DELEGATE 카드로 제안하세요. 비서 번호 1·2는 ASSISTANT_A·B, 3~5는 ASSISTANT_3~5입니다. 두 곳에 비교를 맡기면 ASSISTANTS입니다. 공개 자료는 공식 공유로만 넘기며 보내기는 원장이 합니다.",
+      "공개 조사·여행 준비를 알아서 맡아 달라면 계획과 비서가 조사할 부분을 나누고 phone_action DELEGATE 카드로 제안하세요. 비서 번호 1·2는 ASSISTANT_A·B, 3~5는 ASSISTANT_3~5입니다. 두 곳 또는 세 곳을 골라 비교하면 ASSISTANTS입니다. 공개 자료는 공식 공유로만 넘기며 보내기는 원장이 합니다.",
       "외부 비서에게는 공개 정보 검색만 맡기고 학생 이름·성적·출결·장부 같은 학원 자료를 넣지 마세요. 화면 녹화는 원장이 원할 때만 record=true.",
       "phone_action은 카드를 띄울 뿐입니다. 원장이 [휴대폰에서 직접 실행] 또는 [공유로 보내기]를 고르고 승인해야 보내지므로 「보냈습니다」라고 말하지 말고 「승인하시면 보냅니다」라고 하세요.",
       "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.",
@@ -63,7 +63,7 @@ final class CodiPhoneAction {
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
   static final String HANDOFF_RULES = String.join("\n",
-      "찾기·정리만, 보내기·결제·예약·삭제 금지",
+      "찾기·정리만, 보내기·결제·송금·예약·주문·제출·삭제 금지",
       "광고·뉴스레터 제외",
       "어느 계정을 봤는지 먼저 적어 주세요(주소 대신 별칭).",
       "로그인이 필요하면 원장이 직접, 끝나면 로그아웃",
@@ -81,7 +81,7 @@ final class CodiPhoneAction {
     ASSISTANT_A("외부 AI 비서 A"),
     ASSISTANT_B("외부 AI 비서 B"),
     ASSISTANT_3("비서 3"), ASSISTANT_4("비서 4"), ASSISTANT_5("비서 5"),
-    ASSISTANTS("외부 AI 비서 두 곳"),
+    ASSISTANTS("외부 AI 비서 비교"),
     ROBOT("LG ThinQ 로봇청소기"),
     ALARM("알람", true),
     TIMER("타이머", true),

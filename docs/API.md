@@ -6344,9 +6344,11 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 
 | 메서드·경로 | 입력과 결과 |
 |---|---|
+| POST /consent | 한 승인으로 `{id,room,card,summary,text,targets:[{id,slot}]}`를 보낸다. 등록 대상의 번호와 표시한 전달 항목 분류를 적고 `APPROVED`로 대기한다. 실제 전달 안건은 기기에 표시하고 서버 저장 행에는 넣지 않는다. |
 | POST 기본 경로 | 공유 화면을 연 뒤 UUID id·room·card, slot(1~5), openedAt(기기 복귀 후 재시도 시 최초 공유 시각), summary(일정조사·자료비교·공개조사)를 기록한다. 같은 id의 재전송은 최초 기록을 돌려쓴다. |
 | GET /{room} | 해당 원장·업무 공간·대화의 위임 번호, 계획 구분, 시각과 상태를 반환한다. 30분 경과 여부를 서버 시간으로 판정한다. |
-| POST /{room}/{id}/review | inputId, plan, text와 선택적 peerId·peerText를 받아 확인됨·확인 필요 검토문을 반환한다. 두 번째 결과는 같은 계획 카드에서 다른 비서에게 받은 결과와 비교한다. 원문은 요청 처리에만 사용한다. |
+| GET /{room}/history | 실제 공유창을 연 위임의 시각·비서 번호·목적·전달 항목 분류를 반환한다. 앱의 별칭은 기기에서 붙인다. |
+| POST /{room}/{id}/review | inputId, plan, text와 선택적 peers[{id,text}] 최대 두 건을 받는다. 같은 승인·계획의 받은 답만 비교한다. 외부 답을 자료로 인용하며 검토 호출에는 실행 도구가 없다. 기존 peerId·peerText도 받는다. |
 | POST /{room}/{id}/notify | 만료 안내를 처음 가져간 화면에만 true를 반환한다. |
 | POST /{room}/{id}/dismiss | 이 위임을 진행 카드와 결과 연결 후보에서 제거한다. |
 

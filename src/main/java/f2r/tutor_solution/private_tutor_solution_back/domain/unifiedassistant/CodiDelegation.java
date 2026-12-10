@@ -14,6 +14,10 @@ class CodiDelegation {
   int assistantSlot;
   @Column(length=32) String planSummary;
   Instant sentAt;
+  Instant approvedAt;
+  Instant sharedAt;
+  @Column(length=36, columnDefinition="CHAR(36)") String consentId;
+  @Column(length=160) String disclosedFields;
   @Column(length=12) String state;
   boolean notified;
   boolean dismissed;

@@ -35,7 +35,11 @@ final class ChiefOfStaff {
 
   /** 지시문 검사: 사적 업무 자료·전화번호·주민번호·메일 주소가 있으면 보내지 않는다. */
   static boolean safe(String instruction) {
-    if (instruction == null || instruction.isBlank() || instruction.length() > 500) return false;
+    return instruction != null && instruction.length() <= 500 && safeShare(instruction);
+  }
+
+  static boolean safeShare(String instruction) {
+    if (instruction == null || instruction.isBlank() || instruction.length() > CodiHandoff.MAX_TEXT) return false;
     if (PRIVATE.matcher(instruction).find()) return false;
     if (EMAIL.matcher(instruction).find()) return false;
     return instruction.equals(PhoneGuard.redact(instruction));
