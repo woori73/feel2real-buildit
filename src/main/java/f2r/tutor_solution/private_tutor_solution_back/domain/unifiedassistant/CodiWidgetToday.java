@@ -36,6 +36,11 @@ class CodiWidgetToday {
     return forBusiness(business, today);
   }
 
+  /** 학원 업무 공간이 없는 개인 비서: 학원 항목(수업·출결·채점) 없이 빈 안내만. */
+  Today personal() {
+    return forBusiness(null, LocalDate.now(KstTime.ZONE));
+  }
+
   Today forBusiness(Long business, LocalDate today) {
     if (business == null) return new Today(today, List.of(EMPTY));
     int checkedIn = events.findByBusiness_BusinessIdAndOccurredOnAndSupersededFalseOrderByOccurredAtDesc(business, today).size();

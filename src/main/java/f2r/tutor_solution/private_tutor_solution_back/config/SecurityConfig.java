@@ -357,7 +357,9 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            // 코디 앱 첫 화면은 로그인한 모든 사용자(원장 결정 2026-12-10). 학원 업무 공간은 CodiAppAccess가 정한다.
+            .requestMatchers("/codi").authenticated()
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
@@ -395,10 +397,12 @@ public class SecurityConfig {
             .requestMatchers("/choonggi/admin", "/choonggi/admin/**").hasAnyRole("ADMIN", "CREATOR")
             // GPU 작업자 API는 로그인 대신 Bearer 작업자 토큰(SNS_WORKER_TOKEN)을 컨트롤러에서 검사한다.
             .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
-            .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
-                "/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
+            // 학원 PC 작업 화면은 학원 업무 공간 전용.
+            .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**").hasAnyRole("ADMIN", "TUTOR")
+            // 개인 비서 화면·API(할 일 목록·기억·연락처·초대)는 로그인한 모든 사용자. 학원 데이터는 컨트롤러가 CodiAppAccess로 막는다.
+            .requestMatchers("/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
                 "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
-                "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
+                "/codi/contacts", "/codi/contacts/adult", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").authenticated()
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
@@ -515,6 +519,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/auth/admin/password-change").permitAll()  // 운영 ADMIN 전용 변경(서버가 대상·현재비번 검증)
             .requestMatchers(HttpMethod.POST, "/api/users/students").permitAll()  // 회원가입
             .requestMatchers(HttpMethod.POST, "/api/users/tutors").permitAll()  // 강사 회원가입
+            .requestMatchers(HttpMethod.POST, "/api/users/members").permitAll()  // 코디 시작하기(하나로 합친 가입)
             .requestMatchers(HttpMethod.GET, "/api/users/check-login-id").permitAll()  // 아이디 중복 확인
             .requestMatchers(HttpMethod.GET, "/api/subjects").permitAll()  // 과목 마스터 lookup
             .requestMatchers(HttpMethod.GET, "/api/academies").permitAll()  // 공개 Academy 목록

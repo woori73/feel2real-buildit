@@ -105,4 +105,12 @@ class GoogleEnrollmentTest {
             new GoogleEnrollment.Identity("subject","a@example.org","A"),null,null));
         verify(accounts,never()).saveAndFlush(any()); verifyNoInteractions(users);
     }
+
+    @Test void givenGeneralSignupWithoutInvite_whenFinishing_thenLandsInPersonalCodi() {
+        // given / when / then: 승인 코드 없는 간편·일반 가입만 코디로, 강사·승인 코드 가입은 기존 흐름.
+        org.assertj.core.api.Assertions.assertThat(GoogleJoinController.isCodiStart("quick", null)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(GoogleJoinController.isCodiStart("general", null)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(GoogleJoinController.isCodiStart("student", null)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(GoogleJoinController.isCodiStart("quick", new Object())).isFalse();
+    }
 }

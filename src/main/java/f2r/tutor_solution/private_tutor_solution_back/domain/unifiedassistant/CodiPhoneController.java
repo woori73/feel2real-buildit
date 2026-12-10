@@ -41,11 +41,11 @@ final class CodiPhoneController {
     }
     return switch (data.path("op").asText("")) {
       case "probe" -> {
-        access.requireAcademy(owner);
+        access.requireWorkspace(owner);
         yield Map.of("enabled", true);
       }
       case "start" -> {
-        access.requireAcademy(owner);
+        access.requireWorkspace(owner);
         yield Map.of("run", sessions.start(owner.userId(), data.path("goal").asText("")));
       }
       case "step" -> {
@@ -66,7 +66,7 @@ final class CodiPhoneController {
             jpeg);
       }
       case "compare" -> {
-        access.requireAcademy(owner);
+        access.requireWorkspace(owner);
         var answers = CodiChiefCompare.answers(data.path("answers"));
         var report = sessions.compare(owner.userId(), runId(data), answers);
         yield Map.of(

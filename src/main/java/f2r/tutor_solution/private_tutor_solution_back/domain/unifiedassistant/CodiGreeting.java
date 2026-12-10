@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class CodiGreeting {
   record Greeting(List<String> lines, List<String> suggestions) {}
+  /** 학원 업무 공간이 없는 개인 비서의 첫 인사. 학원 항목(수업·출결·채점)은 넣지 않는다. */
+  static final Greeting PERSONAL = new Greeting(List.of("안녕하세요.", "오늘 무엇을 도와 드릴까요?"),
+      List.of("뭘 할 수 있어?", "오늘 할 일 정리해 줘"));
   private final CodiAppAccess access;
   private final EasyTutorAccessService businesses;
   private final CodiWidgetToday schedule;
@@ -26,7 +29,9 @@ class CodiGreeting {
 
   @Transactional(readOnly = true)
   public Greeting read(AuthenticatedPrincipal principal) {
-    var owner = principal.forCodiAcademy(access.requireAcademy(principal));
+    long workspace = access.requireWorkspace(principal);
+    if (workspace == CodiAppAccess.PERSONAL) return PERSONAL;
+    var owner = principal.forCodiAcademy(workspace);
     var business = businesses.allowedBusinesses(owner).stream().findFirst();
     if (business.isEmpty()) return new Greeting(
         List.of("안녕하세요.", "학원 세팅부터 함께 살펴볼까요?"), List.of("학원 세팅 확인해 줘"));

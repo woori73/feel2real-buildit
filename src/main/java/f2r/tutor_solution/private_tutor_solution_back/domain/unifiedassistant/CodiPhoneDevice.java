@@ -43,7 +43,6 @@ final class CodiPhoneDevice {
         || key == null
         || principal == null
         || !Objects.equals(principal.userId(), owner)
-        || !Set.of("ADMIN", "TUTOR").contains(principal.role())
         || timestamp < now.getEpochSecond() - 60
         || timestamp > now.getEpochSecond() + 60) throw denied();
     used.values().removeIf(expiry -> !expiry.isAfter(now));

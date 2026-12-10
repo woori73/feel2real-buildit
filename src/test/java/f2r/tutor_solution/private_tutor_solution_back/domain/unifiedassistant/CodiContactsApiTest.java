@@ -22,11 +22,16 @@ class CodiContactsApiTest {
   private final CodiContactMatch matcher = mock(CodiContactMatch.class);
   private final CodiAppAccess access = mock(CodiAppAccess.class);
   private final CodiSettingsService settings = mock(CodiSettingsService.class);
+  private final CodiContactAge ages = mock(CodiContactAge.class);
   private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(54L, "owner", "TUTOR");
   private final CodiContactsApi api = apiAt("2026-12-15T00:00:00+09:00");
 
+  CodiContactsApiTest() {
+    when(ages.matchable(54L)).thenReturn(true);
+  }
+
   private CodiContactsApi apiAt(String instant) {
-    return new CodiContactsApi(matcher, access, settings, START, Clock.fixed(Instant.parse(instant), KOREA));
+    return new CodiContactsApi(matcher, access, settings, ages, START, Clock.fixed(Instant.parse(instant), KOREA));
   }
 
   @Test void givenAllowedOwner_whenMatching_thenReturnsMatchedHashesWithoutCaching() {
@@ -36,7 +41,7 @@ class CodiContactsApiTest {
     // when
     var response = api.match(owner, new CodiContactsApi.MatchRequest(List.of(hash)));
     // then
-    verify(access).requireAcademy(owner);
+    verify(access).requireWorkspace(owner);
     assertThat(response.getBody().matched()).containsExactly(hash);
     assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
   }
@@ -68,6 +73,63 @@ class CodiContactsApiTest {
     verifyNoInteractions(matcher);
   }
 
+  @Test void givenMinorOrUnconfirmedStudent_whenMatchingOrTurningOn_thenForbiddenAndNothingRead() {
+    // given: 학교 기록이 있거나 나이를 아직 확인하지 않은 개인 코디 사용자.
+    var student = new AuthenticatedPrincipal(77L, "student", "STUDENT");
+    when(ages.matchable(77L)).thenReturn(false);
+    // when / then
+    assertThatThrownBy(() -> api.match(student, new CodiContactsApi.MatchRequest(List.of())))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    assertThatThrownBy(() -> api.discoverable(student, new CodiContactsApi.DiscoverableRequest(true)))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    verifyNoInteractions(matcher, settings);
+  }
+
+  @Test void givenMinor_whenTurningDiscoverableOff_thenAlwaysAllowed() {
+    // given
+    var student = new AuthenticatedPrincipal(77L, "student", "STUDENT");
+    when(ages.matchable(77L)).thenReturn(false);
+    when(settings.updateContactDiscoverable(77L, false)).thenReturn(false);
+    // when
+    var response = api.discoverable(student, new CodiContactsApi.DiscoverableRequest(false));
+    // then
+    assertThat(response.getBody()).containsEntry("discoverable", false);
+    verify(matcher).forget();
+  }
+
+  @Test void givenAdultStudent_whenMatching_thenMatchedLikeAnyCodiUser() {
+    // given
+    var student = new AuthenticatedPrincipal(78L, "adult", "STUDENT");
+    when(ages.matchable(78L)).thenReturn(true);
+    String hash = CodiContactMatch.hash("01033334444");
+    when(matcher.match(78L, List.of(hash))).thenReturn(Set.of(hash));
+    // when
+    var response = api.match(student, new CodiContactsApi.MatchRequest(List.of(hash)));
+    // then
+    assertThat(response.getBody().matched()).containsExactly(hash);
+  }
+
+  @Test void givenUnknownAge_whenConfirmingAdultFromSameOrigin_thenRecordedAndBackToContacts() {
+    // given
+    var student = new AuthenticatedPrincipal(79L, "unknown", "STUDENT");
+    // when
+    String view = api.confirmAdult(student, true, "same-origin", null);
+    // then
+    assertThat(view).isEqualTo("redirect:/codi/contacts");
+    verify(ages).confirmAdult(79L);
+  }
+
+  @Test void givenCrossSiteOrUncheckedBox_whenConfirmingAdult_thenRejectedAndNothingSaved() {
+    // given
+    var student = new AuthenticatedPrincipal(79L, "unknown", "STUDENT");
+    // when / then
+    assertThatThrownBy(() -> api.confirmAdult(student, true, "cross-site", "https://evil.example"))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    assertThatThrownBy(() -> api.confirmAdult(student, false, "same-origin", null))
+        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verify(ages, never()).confirmAdult(anyLong());
+  }
+
   @Test void givenKoreanStartDateWhileUtcIsStillTheDayBefore_whenCheckingSwitch_thenOpen() {
     // given: 2026-12-15 00:00 한국 시간 = UTC 14일 15:00
     var midnight = apiAt("2026-12-14T15:00:00Z");
@@ -85,7 +147,7 @@ class CodiContactsApiTest {
     // then
     assertThat(response.getBody()).containsEntry("discoverable", true);
     InOrder order = inOrder(access, settings, matcher);
-    order.verify(access).requireAcademy(owner);
+    order.verify(access).requireWorkspace(owner);
     order.verify(settings).updateContactDiscoverable(54L, true);
     order.verify(matcher).forget();
   }

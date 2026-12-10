@@ -26,6 +26,15 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiWikiScope wiki;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads wikiPrivacy;
+  /**
+   * 학원 업무 공간이 없는 개인 비서 대화에 연결하는 F2R 도구(원장 결정 2026-12-10). 학원 데이터를 읽거나 쓰지 않는 것만:
+   * 기억 카드 제안, 정부 지원 공고(시범 정책 그대로 — 관리자·허용 목록만 실제로 보인다), 입시 자료 검색.
+   * 이 목록 밖의 도구는 개인 비서 대화에서 목록에도 없고 호출도 거부된다.
+   */
+  public static final Set<String> PERSONAL_TOOLS =
+      Set.of(CodiMemories.TOOL, "f2r_gov_support_list", McpGateway.ADMISSIONS_SEARCH);
+  /** 개인 비서 대화의 내부 식별(호출 횟수 제한·감사 기록용). OAuth grant가 아니다. */
+  static final String PERSONAL_GRANT_PREFIX = "codi-personal-";
   private static final Set<String> WIKI_READS = Set.of("get_final_context", "get_jikbo_context",
       "get_material_pages", "get_csat_problem_context", "get_csat_weakness", "list_exam_contexts");
   private static final Set<String> WIKI_WRITES = Set.of("save_final", "save_jikbo", "save_generated_test",
@@ -77,6 +86,8 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
+    /** 개인 비서 대화면 요청한 사용자 본인(학원 grant 없음). 학원 대화면 null. */
+    private final AuthenticatedPrincipal personal;
     private final boolean coordinator, deviceControl;
     public boolean hasDeviceControl() { return deviceControl; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
@@ -101,13 +112,16 @@ public class CodiAgentMcp {
     public synchronized List<CodiViewCards.View> views() { return views.list(); }
 
 
-    private Turn(String grant, long owner, long academy, Set<String> scopes) {
+    private Turn(String grant, long owner, long academy, Set<String> scopes, AuthenticatedPrincipal personal) {
       this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
       this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;
+      this.personal = personal;
     }
+
+    public boolean isPersonal() { return personal != null; }
 
     public String bearer() {
       return bearer;
@@ -146,9 +160,27 @@ public class CodiAgentMcp {
 
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
-    var turn = new Turn(grant, owner.userId(), academy, identity.scopes());
+    var turn = new Turn(grant, owner.userId(), academy, identity.scopes(), null);
     live.put(turn.bearer, turn);
     return turn;
+  }
+
+  /** 개인 비서 대화: OAuth grant 없이 본인 도구({@link #PERSONAL_TOOLS})만 쓰는 턴. 학원 업무 공간이 있으면 쓰지 않는다. */
+  public Turn openPersonal(AuthenticatedPrincipal owner) {
+    var identity = personalIdentity(owner);
+    var turn = new Turn(null, owner.userId(), CodiAppAccess.PERSONAL, identity.scopes(), owner);
+    live.put(turn.bearer, turn);
+    return turn;
+  }
+
+  /**
+   * 개인 비서의 도구 신원. 학원 업무 공간 제한(forCodiAcademy)이 없는 본인 그대로다. 정부 지원 공고의 시범 확인
+   * (canUseCoordTool)이 coord:draft를 보므로 내부적으로 넣지만, 실제로 쓸 수 있는 도구는 {@link #PERSONAL_TOOLS}뿐이다.
+   */
+  private McpOAuth.Identity personalIdentity(AuthenticatedPrincipal owner) {
+    if (owner == null || owner.userId() == null || access.requireWorkspace(owner) != CodiAppAccess.PERSONAL)
+      throw McpOAuth.error(403, "invalid_owner");
+    return new McpOAuth.Identity(PERSONAL_GRANT_PREFIX + owner.userId(), owner, Set.of(McpOAuth.COORD_DRAFT));
   }
 
   Turn lookup(String header) {
@@ -160,6 +192,7 @@ public class CodiAgentMcp {
   }
 
   McpOAuth.Identity identity(Turn turn) {
+    if (turn.isPersonal()) return personalIdentity(turn.personal);
     return identity(turn.grant, turn.owner, turn.academy);
   }
 
@@ -190,6 +223,12 @@ public class CodiAgentMcp {
   }
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
+    if (turn != null && turn.isPersonal()) {
+      var personal = new ArrayList<Map<String, Object>>();
+      gateway.tools(identity).stream().filter(t -> PERSONAL_TOOLS.contains(t.get("name"))).forEach(personal::add);
+      personal.add(CodiMemories.definition());
+      return personal;
+    }
     var available = new ArrayList<>(gateway.tools(identity));
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
@@ -238,6 +277,8 @@ public class CodiAgentMcp {
 
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    // 개인 비서는 학원 도구를 목록에서도, 호출에서도 쓰지 못한다(학원 데이터 격리).
+    if (turn.isPersonal() && !PERSONAL_TOOLS.contains(name)) throw McpOAuth.error(403, "tool_not_granted");
     synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
     if (DEVICE_CONSENT.equals(name)) {
       synchronized (turn) {
@@ -385,6 +426,7 @@ public class CodiAgentMcp {
   }
 
   JsonNode wikiCall(Turn turn, McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    if (turn != null && turn.isPersonal()) throw McpOAuth.error(403, "tool_not_granted");
     if (!wikiConsent(identity)) throw McpOAuth.error(403, "wiki_consent_required");
     if (WIKI_READS.contains(name)) return wiki.rpc(identity, "read", name, args);
     if (!WIKI_WRITES.contains(name)) throw McpOAuth.error(403, "tool_not_granted");
@@ -407,6 +449,12 @@ public class CodiAgentMcp {
       AuthenticatedPrincipal p, long academy, String currentGrant, Decision decision)
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
+    if (academy == CodiAppAccess.PERSONAL && currentGrant == null) {
+      // 개인 비서가 승인할 수 있는 초안은 기억 카드뿐이다.
+      if (!CodiMemories.TOOL.equals(decision.tool())) throw McpOAuth.error(403, "tool_not_granted");
+      memories.approve(personalIdentity(p).principal(), decision.id(), decision.arguments());
+      return Map.of("saved", true);
+    }
     var i = identity(currentGrant, p.userId(), academy);
     if (WIKI_WRITES.contains(decision.tool())) {
       if (!wikiConsent(i)) throw McpOAuth.error(403, "wiki_consent_required");

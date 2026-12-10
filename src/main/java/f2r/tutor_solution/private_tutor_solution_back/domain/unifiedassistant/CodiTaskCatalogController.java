@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/dashboard/codi-agent/catalog")
-@PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+@PreAuthorize("isAuthenticated()")
 class CodiTaskCatalogController {
   private final CodiTaskCatalog catalog;
 

@@ -15,7 +15,7 @@ class CodiGreetingApi {
   private final CodiGreeting greeting;
 
   @GetMapping("/api/dashboard/codi-agent/greeting")
-  @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+  @PreAuthorize("isAuthenticated()")
   ResponseEntity<CodiGreeting.Greeting> read(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(greeting.read(principal));
   }

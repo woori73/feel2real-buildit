@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.controller;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.AuthenticatedUserResolver;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateMemberRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -22,6 +23,12 @@ public class UserController {
 
   private final UserService userService;
   private final AuthenticatedUserResolver authResolver;
+
+  /** 「코디 시작하기」 가입(학생·강사 구분 없음) — 인증 없이 호출 가능 (SecurityConfig에서 permitAll). */
+  @PostMapping("/members")
+  public ResponseEntity<UserResponse> createMember(@RequestBody CreateMemberRequest request) {
+    return ResponseEntity.ok(userService.createMember(request));
+  }
 
   /** 회원가입 — 인증 없이 호출 가능 (SecurityConfig에서 permitAll). */
   @PostMapping("/students")

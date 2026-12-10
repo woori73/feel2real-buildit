@@ -71,7 +71,7 @@ class CodiWidgetTodayTest {
     var access = mock(CodiAppAccess.class);
     var today = mock(CodiWidgetToday.class);
     var tutor = new AuthenticatedPrincipal(54L, "owner", "TUTOR");
-    when(access.requireAcademy(tutor)).thenThrow(new CodiAppAccess.NotReady());
+    when(access.requireWorkspace(tutor)).thenThrow(new CodiAppAccess.NotReady());
     var api = new CodiWidgetApi(access, today);
     // when / then
     Assertions.assertThatThrownBy(() -> api.today(tutor, new MockHttpServletResponse())).isInstanceOf(AccessDeniedException.class);
@@ -83,7 +83,7 @@ class CodiWidgetTodayTest {
     var access = mock(CodiAppAccess.class);
     var today = mock(CodiWidgetToday.class);
     var tutor = new AuthenticatedPrincipal(54L, "owner", "TUTOR");
-    when(access.requireAcademy(tutor)).thenReturn(12L);
+    when(access.requireWorkspace(tutor)).thenReturn(12L);
     when(today.read(any())).thenReturn(new CodiWidgetToday.Today(MONDAY, List.of("출결 기록 1건")));
     var response = new MockHttpServletResponse();
     // when
@@ -92,5 +92,19 @@ class CodiWidgetTodayTest {
     assertThat(result.lines()).containsExactly("출결 기록 1건");
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     verify(today).read(argThat(p -> Long.valueOf(12L).equals(p.codiAcademyId())));
+  }
+
+  @Test void givenPersonalUser_whenCallingWidgetApi_thenPersonalLineWithoutAcademyRead() {
+    // given: 학원이 없는 개인 코디 사용자
+    var access = mock(CodiAppAccess.class);
+    var today = mock(CodiWidgetToday.class);
+    var student = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+    when(access.requireWorkspace(student)).thenReturn(CodiAppAccess.PERSONAL);
+    when(today.personal()).thenReturn(new CodiWidgetToday.Today(MONDAY, List.of(CodiWidgetToday.EMPTY)));
+    // when
+    var result = new CodiWidgetApi(access, today).today(student, new MockHttpServletResponse());
+    // then
+    assertThat(result.lines()).containsExactly(CodiWidgetToday.EMPTY);
+    verify(today, never()).read(any());
   }
 }

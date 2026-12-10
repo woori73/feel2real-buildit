@@ -29,9 +29,25 @@ class CodiGreetingTest {
     var businesses = mock(EasyTutorAccessService.class);
     var tasks = mock(CodiWidgetToday.class);
     var grades = mock(EasyGradingRecordRepository.class);
-    when(access.requireAcademy(owner)).thenThrow(new CodiAppAccess.NotReady());
+    when(access.requireWorkspace(owner)).thenThrow(new CodiAppAccess.NotReady());
     assertThatThrownBy(() -> new CodiGreeting(access, businesses, tasks, grades).read(owner))
         .isInstanceOf(CodiAppAccess.NotReady.class);
+    verifyNoInteractions(businesses, tasks, grades);
+  }
+
+  @Test void givenPersonalUser_whenOpened_thenPlainGreetingAndNoAcademyReads() {
+    // given
+    var member = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+    var access = mock(CodiAppAccess.class);
+    var businesses = mock(EasyTutorAccessService.class);
+    var tasks = mock(CodiWidgetToday.class);
+    var grades = mock(EasyGradingRecordRepository.class);
+    when(access.requireWorkspace(member)).thenReturn(CodiAppAccess.PERSONAL);
+    // when
+    var greeting = new CodiGreeting(access, businesses, tasks, grades).read(member);
+    // then
+    assertThat(greeting).isEqualTo(CodiGreeting.PERSONAL);
+    assertThat(String.join(" ", greeting.lines()) + greeting.suggestions()).doesNotContain("학원", "학생", "채점", "출결");
     verifyNoInteractions(businesses, tasks, grades);
   }
 }

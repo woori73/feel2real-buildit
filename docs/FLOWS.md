@@ -134,6 +134,7 @@
 > - **임시 비밀번호 이메일 자동 발송(2026-11-30)**: 일반 학생·강사 가입 시 이메일 필수(서버 검증·소문자 정규화). `/admin/members` → 회원 확인 → 발급 → 가입 이메일로 무작위 임시 비밀번호 발송. 또는 회원이 `/signin/reset/password`에서 아이디+가입 이메일로 직접 요청한다. 비밀번호는 이메일에만 전달하고 API·관리자 화면·로그·클립보드에는 표시하지 않는다. SMTP 미설정/실패는 503이며 기존 비밀번호·발급 기록은 보존한다. 이메일 없는 기존 회원은 프로필에 등록해야 한다. 임시 비밀번호의 기간 제한은 없고, 로그인 후 새 비밀번호 설정 전까지는 다른 화면·API를 차단한다. V1148이 기존 임시 상태의 72시간 만료값도 제거한다. 재발급·새 비밀번호 설정 시 이전 임시 비밀번호는 무효. 메일 접수 후 DB 커밋 실패·메일 반송까지 원자적으로 보장하지는 않으며 재요청이 필요할 수 있다.
 > - `/home`은 로그인 여부와 무관하게 접근 가능한 최종 landing이다. 로그인 사용자가 `/home`에 진입해도 role dashboard로 자동 이동하지 않는다. role dashboard 이동은 account menu의 `홈` 항목으로만 제공한다.
 > - 로그인 성공 시 `sessionStorage.currentUser`를 UI 캐시로 갱신하고 현재 URL에 머문다. 토큰은 계속 HTTP-only Cookie로만 보관한다.
+> - **코디 시작하기(2026-12-10)**: 홈페이지 가입은 `/register` 「코디 시작하기」 하나다(카카오·네이버 또는 아이디). 학생·강사를 고르지 않고, 가입하면 개인 코디(`/codi`)가 열린다. 카카오·Google 간편 가입도 처음 가입이면 `/codi`로 보낸다. 학원 소속은 가입 뒤 초대 링크(`/s/{code}`, `/i/{code}`)나 승인 코드로 붙는다. 로그인한 모든 사용자는 개인 비서를 쓰고, 학원 도구는 허용 학원 원장(TUTOR·ADMIN)만 쓴다.
 > - 회원가입 버튼은 기존 `/register` 페이지로 이동하되 내부 path만 허용하는 `returnUrl`을 전달한다. 가입/자동 로그인 후 안전한 `returnUrl`로 복귀하고, 외부 URL·scheme-relative·backslash·인코딩 우회 값은 `/home`으로 fallback한다.
 > - 미로그인 상태의 public account area는 `.account-menu`를 숨기고 `[로그인, 회원가입]`을 노출한다. 로그인 후 account menu는 `[홈, 프로필, 로그아웃]`만 노출한다.
 > - account menu 홈: STUDENT `/stdt_dashboard`, TUTOR `/tutor/academy`, ADMIN `/admin/students`. ADMIN 표시 label은 `어드민 홈`.
@@ -160,7 +161,8 @@ POST /api/auth/login-id/find        → 아이디 찾기. body { email } → 200
 POST /api/auth/password-reset/request → 비밀번호 재설정 요청. body { loginId, email } → 200 { email, temporaryPassword } (운영 포함 임시 모드)
 POST /api/auth/password-reset/confirm → 토큰 검증 후 비밀번호 변경. body { token, newPassword } → 204
 POST /api/auth/admin/password-change → 운영 ADMIN(admin-f2r) 전용 변경. body { loginId, currentPassword, newPassword, confirmPassword } → 204 (403 비대상/401 현재비번 오류/400 검증/429 반복차단)
-POST /api/users/tutors            → 강사 회원가입 (인증 불필요)
+POST /api/users/tutors            → 강사 회원가입 (인증 불필요, 홈페이지에서는 더 이상 링크하지 않음)
+POST /api/users/members           → 「코디 시작하기」 일반 가입 (인증 불필요) → 자동 로그인 → /codi(개인 코디)
 GET  /api/users/students/me       → 학생 본인 프로필 (인증 필요). ADMIN은 ?targetUserId= 로 임퍼소네이트.
 ```
 

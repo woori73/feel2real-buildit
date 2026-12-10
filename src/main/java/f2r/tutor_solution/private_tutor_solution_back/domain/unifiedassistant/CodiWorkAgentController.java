@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/dashboard/codi-agent")
-@PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+@PreAuthorize("isAuthenticated()")
 @RequiredArgsConstructor
 public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
