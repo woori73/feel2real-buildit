@@ -244,7 +244,9 @@ public class CodiIntentsPlugin extends Plugin {
                 return;
               }
               if (found.kind == AppMatcher.Kind.NONE) {
-                call.resolve(new JSObject().put("opened", false).put("message", AppMatcher.notFound(name)));
+                // 없는 앱: 화면에 [설치하기] 버튼만 보인다. 스토어는 원장이 누를 때 installApp 으로 연다.
+                call.resolve(new JSObject().put("opened", false).put("message", AppMatcher.notFound(name))
+                    .put("install", AppMatcher.store(name) != null));
                 return;
               }
               JSArray candidates = new JSArray();
@@ -272,6 +274,31 @@ public class CodiIntentsPlugin extends Plugin {
                 }
               }
               call.resolve(new JSObject().put("opened", false).put("message", "고른 앱을 이 휴대폰에서 찾지 못했어요."));
+            });
+  }
+
+  /** [설치하기]: Play 스토어 앱(market://)을 열고, 없으면 웹 주소로 연다. 설치는 원장이 스토어에서 직접 누른다. */
+  @PluginMethod
+  public void installApp(PluginCall call) {
+    String name = call.getString("name", "");
+    getActivity()
+        .runOnUiThread(
+            () -> {
+              AppMatcher.Store store = name == null || name.length() > 40 ? null : AppMatcher.store(name);
+              if (!trusted() || store == null) {
+                call.reject("설치할 앱 이름을 확인하지 못했어요.");
+                return;
+              }
+              for (String uri : new String[] {store.market, store.web}) {
+                try {
+                  getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+                  call.resolve(new JSObject().put("store", true));
+                  return;
+                } catch (ActivityNotFoundException missing) {
+                  // 다음 주소.
+                }
+              }
+              call.resolve(new JSObject().put("store", false).put("message", "Play 스토어를 열지 못했어요."));
             });
   }
 

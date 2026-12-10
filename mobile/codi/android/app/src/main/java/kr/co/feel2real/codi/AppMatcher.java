@@ -1,5 +1,7 @@
 package kr.co.feel2real.codi;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,10 +49,28 @@ final class AppMatcher {
 
   /** 흔한 줄임말·한글/영문 이름. 값 중 하나라도 앱 이름과 같으면 맞는 앱이다(모두 정규화한 꼴). */
   private static final Map<String, List<String>> ALIASES = new HashMap<>();
+  /** 이 휴대폰에 없을 때 Play 스토어 상세 화면으로 보낼 수 있는 잘 알려진 앱(정규화한 이름 → 패키지). 없으면 스토어 검색. */
+  private static final Map<String, String> STORE = new HashMap<>();
   /** 종류 낱말 → 앱 이름에 들어 있으면 그 종류로 보는 낱말. */
   private static final Map<String, List<String>> CATEGORIES = new LinkedHashMap<>();
 
   static {
+    store("com.sampleapp", "배달의민족", "배민");
+    store("com.coupang.mobile.eats", "쿠팡이츠");
+    store("com.fineapp.yogiyo", "요기요");
+    store("com.kakao.talk", "카카오톡", "카톡");
+    store("net.daum.android.map", "카카오맵", "카맵", "카카오지도");
+    store("com.nhn.android.nmap", "네이버지도", "네이버맵");
+    store("com.kakaobank.channel", "카카오뱅크", "카뱅");
+    store("viva.republica.toss", "토스");
+    store("com.kbstar.kbbank", "kb스타뱅킹", "국민은행");
+    store("com.kakao.taxi", "카카오t", "카카오택시", "카택");
+    store("com.skt.tmap.ku", "티맵", "tmap");
+    store("com.coupang.mobile", "쿠팡");
+    store("com.towneers.www", "당근", "당근마켓");
+    store("com.google.android.youtube", "유튜브", "youtube");
+    store("com.instagram.android", "인스타그램", "인스타", "instagram");
+    store("com.netflix.mediaclient", "넷플릭스", "netflix");
     alias("배민", "배달의민족");
     alias("카톡", "카카오톡", "kakaotalk");
     alias("카카오톡", "kakaotalk");
@@ -125,6 +145,10 @@ final class AppMatcher {
 
   private static void alias(String spoken, String... names) {
     ALIASES.put(normalize(spoken), Arrays.asList(names));
+  }
+
+  private static void store(String pkg, String... names) {
+    for (String name : names) STORE.put(normalize(name), pkg);
   }
 
   private static void category(String word, String... keywords) {
@@ -204,6 +228,38 @@ final class AppMatcher {
     String shown = spoken == null ? "" : spoken.trim();
     if (shown.length() > 40) shown = shown.substring(0, 40);
     return "「" + shown + "」 앱을 이 휴대폰에서 찾지 못했어요. 앱 이름을 조금 다르게 말해 주세요.";
+  }
+
+  /** 이 휴대폰에 없는 앱의 설치 화면 주소. market 이 먼저, 안 열리면 web. 자동 설치는 하지 않는다(원장이 스토어에서 누른다). */
+  static final class Store {
+    final String market;
+    final String web;
+
+    Store(String market, String web) {
+      this.market = market;
+      this.web = web;
+    }
+  }
+
+  /** 알려진 앱이면 상세 화면(details?id=), 아니면 말한 이름(종류 낱말이면 「○○ 앱」)으로 스토어 검색. 이름이 비면 null. */
+  static Store store(String spoken) {
+    String name = spokenName(spoken);
+    if (name.isEmpty()) return null;
+    String pkg = STORE.get(name);
+    if (pkg == null) pkg = STORE.get(normalize(spoken));
+    if (pkg != null)
+      return new Store("market://details?id=" + pkg, "https://play.google.com/store/apps/details?id=" + pkg);
+    String query = CATEGORIES.containsKey(name) ? name + " 앱" : name;
+    String q = encode(query);
+    return new Store("market://search?q=" + q + "&c=apps", "https://play.google.com/store/search?q=" + q + "&c=apps");
+  }
+
+  private static String encode(String text) {
+    try {
+      return URLEncoder.encode(text, "UTF-8").replace("+", "%20");
+    } catch (UnsupportedEncodingException impossible) {
+      return "";
+    }
   }
 
   /** 열었을 때 원장에게 보일 한 줄. */

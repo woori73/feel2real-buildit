@@ -7,11 +7,15 @@
   // 기기 결과 → 화면에 보일 한 줄과 후보 버튼. 열었으면 「○○ 열었습니다.」.
   function describe(result, name) {
     if (!result || result.unsupported) return { text: UNSUPPORTED, candidates: [] };
+    if (result.store === true) return { text: 'Play 스토어를 열었어요. 설치는 스토어에서 직접 눌러 주세요.', candidates: [] };
+    if (result.store === false) return { text: result.message || 'Play 스토어를 열지 못했어요.', candidates: [] };
     if (result.opened) return { text: (result.label || name || '앱') + ' 열었습니다.', candidates: [] };
     const candidates = Array.isArray(result.candidates)
       ? result.candidates.filter(c => c && typeof c.label === 'string' && typeof c.key === 'string').slice(0, 6) : [];
     if (candidates.length) return { text: '어느 앱을 열까요?', candidates };
-    return { text: result.message || '「' + (name || '') + '」 앱을 이 휴대폰에서 찾지 못했어요.', candidates: [] };
+    // 없는 앱: 자동으로 설치하지 않고 [설치하기] 버튼만 보인다(누르면 Play 스토어).
+    return { text: result.message || '「' + (name || '') + '」 앱을 이 휴대폰에서 찾지 못했어요.', candidates: [],
+      ...(result.install === true ? { install: true } : {}) };
   }
 
   // 이 기기의 코디 앱이 앱 열기를 아는가. 예전 APK 는 CodiIntents 는 있어도 openApp 이 없다.
@@ -37,6 +41,7 @@
   }
   const openApp = name => call('openApp', { name: String(name || '').trim().slice(0, 40) });
   const launchApp = key => call('launchApp', { key });
+  const installApp = name => call('installApp', { name: String(name || '').trim().slice(0, 40) });
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { describe, supported, UNSUPPORTED };
   if (typeof document === 'undefined') return;
@@ -66,6 +71,17 @@
         list.append(button);
       }
       box.append(list);
+    }
+    if (view.install) {
+      const install = document.createElement('button');
+      install.type = 'button';
+      install.className = 'codi-open-app-install';
+      install.textContent = '설치하기';
+      install.addEventListener('click', async () => {
+        install.disabled = true;
+        show(container, await installApp(name), name);
+      });
+      box.append(install);
     }
     container.append(box);
     return view;

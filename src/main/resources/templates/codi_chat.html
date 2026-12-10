@@ -66,7 +66,6 @@
         <!-- 학원 이름은 위쪽 제목 대신 여기만. 대화 세션(academyName)으로 채우고, 업무 공간이 없으면 숨긴다. -->
         <p id="codiWorkspace" class="codi-workspace" hidden>내 업무 공간: <span id="codiWorkspaceName"></span></p>
         <nav id="codiMenu" aria-label="학원 업무 메뉴">
-          <button type="button" id="codiMenuOpenApp" aria-haspopup="dialog" aria-controls="codiOpenAppDialog">앱 열기 · 말로 앱 켜기</button>
           <th:block th:unless="${personal}">
           <!-- 둘러보기 카드는 학원 업무(catalog API가 requireAcademy) -->
           <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only>둘러보기</button>
@@ -90,6 +89,7 @@
           <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
           <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
           <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
+          <button type="button" id="codiMenuOpenApp" aria-haspopup="dialog" aria-controls="codiOpenAppDialog">앱 열기 · 말로 앱 켜기</button>
           <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
           <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->

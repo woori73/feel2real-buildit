@@ -156,4 +156,37 @@ public class AppMatcherTest {
     assertEquals("마을", AppMatcher.spokenName("마을"));
     assertEquals("카메라 열었습니다.", AppMatcher.opened("카메라"));
   }
+
+  @Test
+  public void givenKnownAppNotInstalled_whenStore_thenPlayStoreDetailsByPackage() {
+    // given: 이 휴대폰에 없는 「배민」
+    String spoken = "배민 켜 줘";
+    // when
+    AppMatcher.Store store = AppMatcher.store(spoken);
+    // then
+    assertEquals(AppMatcher.Kind.NONE, AppMatcher.match(spoken, Arrays.asList(new AppMatcher.App("카메라", "com.example.camera"))).kind);
+    assertEquals("market://details?id=com.sampleapp", store.market);
+    assertEquals("https://play.google.com/store/apps/details?id=com.sampleapp", store.web);
+  }
+
+  @Test
+  public void givenUnknownName_whenStore_thenPlayStoreSearchWithSpokenName() {
+    // given
+    String spoken = "예시 가계부 열어 줘";
+    // when
+    AppMatcher.Store store = AppMatcher.store(spoken);
+    // then
+    assertEquals("market://search?q=%EC%98%88%EC%8B%9C%EA%B0%80%EA%B3%84%EB%B6%80&c=apps", store.market);
+    assertTrue(store.web.startsWith("https://play.google.com/store/search?q="));
+  }
+
+  @Test
+  public void givenCategoryWordOrEmpty_whenStore_thenSearchCategoryAppOrNothing() {
+    // given / when
+    AppMatcher.Store category = AppMatcher.store("배달앱 켜 줘");
+    AppMatcher.Store empty = AppMatcher.store("  ");
+    // then
+    assertEquals("market://search?q=%EB%B0%B0%EB%8B%AC%20%EC%95%B1&c=apps", category.market);
+    assertEquals(null, empty);
+  }
 }

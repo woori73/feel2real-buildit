@@ -46,3 +46,20 @@ test('given native plugin headers when checking support then require the openApp
   assert.equal(supported(native(['open', 'openApp', 'launchApp'])), true);
   assert.equal(supported(native(['open'])), false);
 });
+
+test('given the app is not on this phone when describing then offer an install button without installing', () => {
+  // given
+  const result = { opened: false, message: '「배민」 앱을 이 휴대폰에서 찾지 못했어요.', install: true };
+  // when
+  const view = describe(result, '배민');
+  // then
+  assert.equal(view.install, true);
+  assert.match(view.text, /찾지 못했어요/);
+  assert.equal(describe({ opened: false, message: 'x' }, '배민').install, undefined);
+});
+
+test('given the store was opened or failed when describing then say the user installs it themselves', () => {
+  // given / when / then
+  assert.match(describe({ store: true }, '배민').text, /Play 스토어를 열었어요.*직접/);
+  assert.equal(describe({ store: false, message: 'Play 스토어를 열지 못했어요.' }, '배민').text, 'Play 스토어를 열지 못했어요.');
+});
