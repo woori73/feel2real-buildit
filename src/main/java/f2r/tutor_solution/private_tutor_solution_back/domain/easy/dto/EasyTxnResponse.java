@@ -27,7 +27,9 @@ public record EasyTxnResponse(
     String evidenceReview,
     String withholdingReview,
     Boolean expenseReversal,
-    String taxClassification
+    String taxClassification,
+    boolean scheduled,
+    Long fixedExpenseId
 ) {
   public static EasyTxnResponse from(EasyTransaction txn) {
     return new EasyTxnResponse(
@@ -54,6 +56,8 @@ public record EasyTxnResponse(
         txn.getEvidenceReview() == null ? null : txn.getEvidenceReview().name(),
         txn.getWithholdingReview() == null ? null : txn.getWithholdingReview().name(),
         txn.isReversal() ? Boolean.TRUE : null,
-        txn.getTaxClassification() == null ? null : txn.getTaxClassification().name());
+        txn.getTaxClassification() == null ? null : txn.getTaxClassification().name(),
+        txn.isLedgerScheduled(),
+        txn.getFixedExpenseId());
   }
 }

@@ -26,6 +26,62 @@
 
     <div class="easy-card">
       <div class="section-head">
+        <h2>예정 지출</h2>
+        <span class="s" id="upcomingTotal" style="font-size:12px;color:#a0aec0"></span>
+      </div>
+      <p class="desc">예정은 손익에 넣지 않습니다. 실제 날짜가 되거나 은행 거래가 수집되면 그때 장부에 기입합니다.</p>
+      <ul class="item-list" id="upcomingList"></ul>
+      <p class="desc" id="expectedProfit"></p>
+    </div>
+
+    <div class="easy-card">
+      <div class="section-head">
+        <h2>고정 지출</h2>
+      </div>
+      <p class="desc">월세처럼 매달 나가는 지출을 등록하면 거래가 들어오기 전에는 「예정」으로 보이고, 은행 거래가 들어오면 금액·날짜(±3일)·적요 단서로 짝지어 한 번만 기입합니다.</p>
+      <ul class="item-list" id="fixedList"></ul>
+      <div id="fixedForm">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fxName" class="required">이름</label>
+            <input type="text" id="fxName" maxlength="60" placeholder="예: 월세">
+          </div>
+          <div class="form-group">
+            <label for="fxAccount" class="required">항목</label>
+            <select id="fxAccount"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fxAmount" class="required">금액 (원)</label>
+            <input type="number" id="fxAmount" min="1" step="1">
+          </div>
+          <div class="form-group">
+            <label for="fxDay" class="required">매달 며칠</label>
+            <input type="number" id="fxDay" min="1" max="31" step="1" placeholder="예: 25">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fxHint">은행 적요·거래처 단서</label>
+            <input type="text" id="fxHint" maxlength="100" placeholder="예: 월세">
+          </div>
+          <div class="form-group">
+            <label for="fxStart" class="required">시작월</label>
+            <input type="month" id="fxStart">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="fxSave" type="button">고정 지출 등록</button>
+          <button class="btn-secondary" id="fxCancel" type="button" style="display:none">취소</button>
+        </div>
+        <p class="error-msg" id="fxError"></p>
+        <p class="success-msg" id="fxOk"></p>
+      </div>
+    </div>
+
+    <div class="easy-card">
+      <div class="section-head">
         <h2>장부 처리 상태</h2>
         <span class="s" id="closingBadge" style="font-size:12px;color:#a0aec0"></span>
       </div>

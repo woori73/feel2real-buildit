@@ -89,6 +89,9 @@ public class CoordinatorService {
   @Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxGrade taxGrade;
 
+  @Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyFixedExpenseService fixedExpenses;
+
   @Autowired
   private HitReports hitReports;
 
@@ -590,8 +593,41 @@ public class CoordinatorService {
       out.put("reviewMonths",tuition.monthlyReview(bid,end));
       out.put("reviewBasis","장부에 반영된 급여·강사비 합계, 고정비는 임차료·관리비 기준. 마지막 달은 through까지입니다.");
     }
+    if (fixedExpenses != null) putScheduled(out, bid, end, today);
     if (taxGrade != null) out.put("taxGrade", taxGrade.assess(bid, today));
     return out;
+  }
+
+  /**
+   * 예정 고정 지출·미래 날짜 지출(손익 제외)과 「예정 포함 예상 손익」, 「먼저 알리기」 후보 문구.
+   * headsUp은 문구만 준비한다. 언제·어떻게 먼저 말을 걸지는 먼저 알리기 기능(feat/codi-proactive-alerts)이 정한다.
+   */
+  private void putScheduled(Map<String, Object> out, Long bid, LocalDate end, LocalDate today) {
+    var month = java.time.YearMonth.from(end);
+    var upcoming = fixedExpenses.upcoming(bid, month, today);
+    var items = upcoming.items().stream().map(item -> {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("kind", item.kind());
+      row.put("date", item.date().toString());
+      row.put("name", item.name());
+      row.put("amount", item.amount());
+      row.put("label", item.label());
+      return row;
+    }).toList();
+    Map<String, Object> scheduled = new LinkedHashMap<>();
+    scheduled.put("month", month.toString());
+    scheduled.put("items", items);
+    scheduled.put("total", upcoming.total());
+    if (out.get("dashboard") instanceof Map<?, ?> screen && screen.get("profit") instanceof Number profit
+        && java.time.YearMonth.parse(String.valueOf(screen.get("months")).split("~")[0]).equals(month)) {
+      scheduled.put("expectedProfit", profit.longValue() - upcoming.total());
+    }
+    scheduled.put("message", items.isEmpty() ? "이번 달 예정 지출이 없습니다."
+        : "예정 " + items.size() + "건은 아직 손익에 넣지 않았습니다. 실제 날짜가 되거나 은행 거래가 수집되면 그때 장부에 기입합니다.");
+    out.put("scheduled", scheduled);
+    var heads = fixedExpenses.headsUps(bid, today).stream().map(h -> Map.<String, Object>of(
+        "dueDate", h.dueDate().toString(), "daysLeft", h.daysLeft(), "amount", h.amount(), "message", h.message())).toList();
+    if (!heads.isEmpty()) out.put("headsUp", heads);
   }
 
   public Long ledgerBusiness(AuthenticatedPrincipal p, Long businessId) {

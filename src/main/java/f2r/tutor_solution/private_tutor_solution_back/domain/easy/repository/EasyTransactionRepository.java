@@ -60,6 +60,13 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
       @Param("direction") EasyTxnDirection direction, @Param("amount") long amount, @Param("id") Long txnId, @Param("imported") boolean imported,
       @Param("posted") EasyJournalStatus posted);
 
+  /** 고정 지출 짝짓기·예정 표시용 — 기간 안 같은 방향 거래. */
+  List<EasyTransaction> findByBusiness_BusinessIdAndDirectionAndOccurredOnBetween(
+      Long businessId, EasyTxnDirection direction, LocalDate from, LocalDate to);
+
+  /** 날짜가 된 예정 거래(분개 대상). */
+  List<EasyTransaction> findByLedgerScheduledTrueAndOccurredOnLessThanEqualOrderByTxnIdAsc(LocalDate day);
+
   List<EasyTransaction> findByBusiness_BusinessIdAndLedgerQuestionIsNotNullAndOccurredOnBetweenOrderByOccurredOnAscTxnIdAsc(
       Long businessId, LocalDate from, LocalDate to, org.springframework.data.domain.Pageable limit);
 

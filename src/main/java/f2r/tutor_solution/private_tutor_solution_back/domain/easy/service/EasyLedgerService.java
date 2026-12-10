@@ -237,6 +237,7 @@ public class EasyLedgerService {
       }
     }
     Long previousAccount = txn.getAccount() == null ? null : txn.getAccount().getAccountId();
+    LocalDate previousDate = txn.getOccurredOn();
     if (!Objects.equals(txn.getCounterparty(), request.counterparty())) {
       txn.setLedgerMerchantKey(EasyLedgerAutopilot.merchantKey(request.counterparty()));
     }
@@ -267,6 +268,20 @@ public class EasyLedgerService {
         txn.isReversal() ? Boolean.TRUE : null);
     correctionService.record(business, txn, "UPDATE", before, EasyTxnSnapshot.of(txn), "admin");
     boolean accountChanged = !Objects.equals(previousAccount, request.accountId());
+    // 날짜를 미래로 옮기면 「예정」(기존 분개 무효화), 예정이던 거래의 날짜가 오늘 이전이 되면 그때 분개한다.
+    // 날짜를 바꾸지 않은 수정은 예정 여부를 건드리지 않는다(원장 결정 2026-12-10: 이미 분개된 미래 날짜 거래는 그대로 둔다).
+    if (autopilot != null && (txn.isLedgerScheduled() || !occurredOn.equals(previousDate))) {
+      boolean wasScheduled = txn.isLedgerScheduled();
+      txn.releaseSchedule();
+      if (autopilot.scheduleIfFuture(txn)) {
+        journalService.repost(txn);
+        return EasyTxnResponse.from(txn);
+      }
+      if (wasScheduled) {
+        autopilot.releaseNow(txn);
+        return EasyTxnResponse.from(txn);
+      }
+    }
     if (autopilot != null && accountChanged) autopilot.edited(txn);
     else if ((accountChanged || postingChanged) && txn.getLedgerQuestion() == null) journalService.repost(txn);
     return EasyTxnResponse.from(txn);
