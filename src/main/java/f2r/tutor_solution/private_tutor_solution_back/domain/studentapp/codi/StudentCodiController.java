@@ -46,13 +46,21 @@ public class StudentCodiController {
   @PostMapping(value = "/ask", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public StudentCodiService.Answer ask(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam String feature,
       @RequestParam(required = false) String text, @RequestParam(required = false) List<String> q,
-      @RequestParam(required = false) List<String> a, @RequestPart(required = false) MultipartFile photo) throws IOException {
+      @RequestParam(required = false) List<String> a, @RequestPart(required = false) MultipartFile photo,
+      @RequestParam(required = false) Boolean phoneReady) throws IOException {
     List<StudentCodiService.Turn> history = new ArrayList<>();
     if (q != null && a != null) {
       for (int i = 0; i < Math.min(q.size(), a.size()); i++) history.add(new StudentCodiService.Turn(q.get(i), a.get(i)));
     }
     byte[] bytes = photo == null || photo.isEmpty() ? null : photo.getBytes();
-    return codi.ask(p, feature, text, history, bytes);
+    return codi.ask(p, feature, text, history, bytes, Boolean.TRUE.equals(phoneReady));
+  }
+
+  /** 학생 비서실장: 내 외부 AI 비서 두 곳의 답 비교. answers=[{source:"비서 A"|"비서 B", text, ok}] 정확히 두 개. */
+  @PostMapping("/compare")
+  public ResponseEntity<Map<String, Object>> compare(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody tools.jackson.databind.JsonNode body) {
+    return privateJson(codi.compare(p, body == null ? null : body.path("answers")));
   }
 
   public record EventRequest(String feature, String outcome, Integer latencyMs) {}

@@ -40,6 +40,50 @@
         'DESCRIPTION:' + title + ' 하루 전', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     },
 
+    /** 시각이 있는 일정 파일(.ics, 기기 시간 그대로). when: yyyy-MM-ddTHH:mm, minutes: 길이(분). */
+    eventIcs(title, when, minutes, now) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(when || '');
+      if (!m) return null;
+      const start = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+      const end = new Date(start.getTime() + (Number(minutes) > 0 ? Number(minutes) : 60) * 60000);
+      const local = d => d.toISOString().slice(0, 16).replace(/[-:]/g, '') + '00';
+      const stamp = (now || new Date()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+      const name = String(title || '일정').replace(/[\r\n,;\\]/g, ' ');
+      return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//F2R//student-codi//KO', 'BEGIN:VEVENT',
+        'UID:event-' + local(start) + '@f2r-student-codi', 'DTSTAMP:' + stamp, 'DTSTART:' + local(start),
+        'DTEND:' + local(end), 'SUMMARY:' + name, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    },
+
+    /** 카드 링크는 같은 사이트 주소(/…) 또는 https만 연다. */
+    safeUrl(url) {
+      return typeof url === 'string' && (/^\/(?![/\\])/.test(url) || /^https:\/\/[^\s/@]+(\/|$)/.test(url));
+    },
+
+    /**
+     * 학생 도구 카드(STUDENT_LINKS·PHONE_ACTION) → 버튼. 원장 코디 카드와 같은 규칙: 서버는 실행하지 않고, 학생이 버튼을 눌러야 열리거나 보내진다.
+     * kind: link(주소 열기) · intent(코디 앱이 기본 앱을 엶) · ics(일정 파일) · share(공유로 보내기 — 누르는 것이 승인) · none(안내만).
+     */
+    cardButtons(card, intents) {
+      if (!card) return [];
+      if (card.type === 'STUDENT_LINKS') {
+        return (card.links || []).filter(l => SC.safeUrl(l.url)).map(l => ({ kind: 'link', label: l.label, url: l.url }));
+      }
+      if (card.type !== 'PHONE_ACTION' || !card.phone || !card.phone.app) return [];
+      const p = card.phone;
+      if (p.app === 'LINK' || p.app === 'OPEN_APP') {
+        return SC.safeUrl(p.url) ? [{ kind: 'link', label: p.app === 'LINK' ? '링크 열기' : '열기', url: p.url }] : [];
+      }
+      if (p.app === 'MAP') return [{ kind: 'link', label: '지도에서 찾기', url: 'https://map.naver.com/p/search/' + encodeURIComponent(p.target || '') }];
+      if (p.app === 'YOUTUBE') return [{ kind: 'link', label: '유튜브에서 찾기', url: 'https://m.youtube.com/results?search_query=' + encodeURIComponent(p.target || '') }];
+      if (['ALARM', 'TIMER', 'CALENDAR', 'NAVIGATE', 'PHONE', 'SMS', 'EMAIL'].includes(p.app)) {
+        if (intents) return [{ kind: 'intent', label: '휴대폰에서 직접 실행' }];
+        if (p.app === 'CALENDAR') return [{ kind: 'ics', label: '캘린더에 넣기' }];
+        if (p.app === 'SMS' || p.app === 'EMAIL') return [{ kind: 'share', label: '공유로 보내기', text: p.message || '' }];
+        return [{ kind: 'none', label: p.app === 'ALARM' || p.app === 'TIMER' ? '시계 앱에서 직접 맞춰 줘' : '휴대폰에서 직접 열어 줘' }];
+      }
+      return [{ kind: 'share', label: p.action === 'DELEGATE' ? '비서 앱에 맡기기(공유)' : '공유로 보내기', text: p.message || p.target || '' }];
+    },
+
     /** 최근 대화만 남긴다(서버는 대화를 저장하지 않음). */
     trimHistory(history) {
       return history.slice(Math.max(0, history.length - MAX_TURNS));
@@ -124,12 +168,84 @@
     try {
       const answer = await call('/ask', { method: 'POST', body: form });
       wait.textContent = answer.text;
+      (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
       showLimit(answer.usedToday, answer.dailyLimit);
     } catch (e) {
       wait.remove();
       if (e.status === 0) report(feature, 'FAIL', Date.now() - started);
       status(e.message, e.status === 429 ? null : () => ask(feature, text, photo));
+    }
+  }
+
+  // 학생 도구 카드(내 모의고사·학습 자료 링크, 휴대폰 카드). 저장하지 않고 방금 받은 답에만 붙는다.
+  function intentsReady() {
+    const native = window.Capacitor;
+    return !!(native && native.isNativePlatform && native.isNativePlatform() && native.isPluginAvailable
+      && native.isPluginAvailable('CodiIntents'));
+  }
+
+  function addToolCard(card) {
+    const buttons = SC.cardButtons(card, intentsReady());
+    if (!buttons.length && card.type !== 'PHONE_ACTION') return;
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool';
+    const summary = document.createElement('p');
+    summary.textContent = card.summary || '';
+    li.appendChild(summary);
+    const row = document.createElement('div');
+    row.className = 'sc-row sc-tool-actions';
+    buttons.forEach(b => {
+      if (b.kind === 'none') {
+        const hint = document.createElement('span');
+        hint.className = 'na-meta';
+        hint.textContent = b.label;
+        row.appendChild(hint);
+        return;
+      }
+      if (b.kind === 'link') {
+        const a = document.createElement('a');
+        a.className = 'na-btn is-line sc-small';
+        a.href = b.url;
+        if (/^https:/.test(b.url)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+        a.textContent = b.label;
+        a.addEventListener('click', () => report('PHONE_ACTION_RUN', 'OK'));
+        row.appendChild(a);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'na-btn sc-small';
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => runToolButton(card, b));
+      row.appendChild(btn);
+    });
+    li.appendChild(row);
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function runToolButton(card, b) {
+    const p = card.phone || {};
+    try {
+      if (b.kind === 'intent') {
+        const r = await window.Capacitor.Plugins.CodiIntents.open({ app: p.app, action: p.action, target: p.target || '',
+          message: p.message || '', when: p.when || '', minutes: p.minutes || '', subject: p.subject || '' });
+        if (r && r.opened === false) status(r.message || '');
+      } else if (b.kind === 'ics') {
+        const file = SC.eventIcs(p.target, p.when, p.minutes);
+        if (!file) { status('일정 날짜를 확인하지 못했어.'); return; }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([file], { type: 'text/calendar' }));
+        a.download = 'codi-event.ics';
+        a.click();
+      } else if (b.kind === 'share') {
+        if (!navigator.share) { status('이 브라우저에서는 공유창을 열 수 없어. 문장을 길게 눌러 복사해 줘.'); return; }
+        await navigator.share({ text: b.text });
+      }
+      report('PHONE_ACTION_RUN', 'OK');
+    } catch (e) {
+      if (e && e.name !== 'AbortError') status('휴대폰에서 열지 못했어. 다시 눌러 줘.');
     }
   }
 

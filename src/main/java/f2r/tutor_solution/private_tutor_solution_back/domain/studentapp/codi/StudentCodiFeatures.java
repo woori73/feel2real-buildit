@@ -21,6 +21,10 @@ final class StudentCodiFeatures {
   static final String FEEDBACK = "FEEDBACK";
   static final String HANDOFF = "HANDOFF";
   static final String VOTE = "VOTE";
+  /** 학생 비서실장: 내 외부 AI 비서 두 곳의 답 비교(AI 호출, 서버가 기록). */
+  static final String COMPARE = "ASSISTANT_COMPARE";
+  /** 학생 도구 카드의 [실행]·[열기]·[공유로 보내기]를 누름(화면이 기록). */
+  static final String PHONE_RUN = "PHONE_ACTION_RUN";
 
   /** 기능 이름 → 리포트에 보일 한국어 이름. */
   static final Map<String, String> LABELS;
@@ -49,6 +53,8 @@ final class StudentCodiFeatures {
     labels.put("PHONE_CALENDAR", "휴대폰 안내: 캘린더에 시험 일정");
     labels.put(FEEDBACK, "바라는 점·제안");
     labels.put(VOTE, "개선 후보 투표");
+    labels.put(COMPARE, "비서 답 비교");
+    labels.put(PHONE_RUN, "휴대폰 카드 실행");
     labels.put("EXAM_APP", "배정 시험 열기");
     labels.put("HOME", "첫 화면 열기");
     LABELS = Map.copyOf(labels);
@@ -59,7 +65,7 @@ final class StudentCodiFeatures {
 
   /** 화면이 보고하는 기능(AI 비용 없음). */
   static final Set<String> CLIENT = Set.of(EXAM_DAYS, "BRIEF_OPEN", "BRIEF_HIDE", HANDOFF, "PHONE_HOME", "PHONE_NOTIFY",
-      "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO);
+      "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN);
 
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";

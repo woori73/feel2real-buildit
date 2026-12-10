@@ -130,4 +130,14 @@ public class PhoneIntentTest {
     assertFalse(PhoneIntent.handles("KAKAOTALK"));
     assertTrue(PhoneIntent.handles("SMS"));
   }
+
+  @Test
+  public void givenCodiChatPaths_whenTrusted_thenOnlyOwnerAndStudentCodiScreens() {
+    // then
+    assertTrue(PhoneIntent.trustedPath("/codi"));
+    assertTrue(PhoneIntent.trustedPath("/naesintest/app/codi"));
+    assertFalse(PhoneIntent.trustedPath("/naesintest/app"));
+    assertFalse(PhoneIntent.trustedPath("/codi/../admin"));
+    assertFalse(PhoneIntent.trustedPath(null));
+  }
 }

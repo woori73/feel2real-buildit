@@ -187,7 +187,7 @@ class StudentCodiServiceTest {
   void chipAsksAndRecords() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    when(models.reply(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
       var build = (BiFunction<String, String, MessageCreateParams>) inv.getArgument(5);
       var params = build.apply("light-model", null);
       assertThat(params.messages().getLast().toString()).contains("오늘 할 공부를 정해 줘");
@@ -210,7 +210,7 @@ class StudentCodiServiceTest {
   void typedRequestBecomesCategory() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    when(models.reply(any(), any(), any(), any(), any(), any())).thenReturn(reply("알겠어!"));
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply("알겠어!"));
     // when
     service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "과학 문제도 풀어 줬으면 좋겠어", List.of(), null);
     // then
@@ -222,7 +222,7 @@ class StudentCodiServiceTest {
   void failureIsRecorded() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    when(models.reply(any(), any(), any(), any(), any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
     // when / then
     assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.WEAK, null, List.of(), null))
         .isInstanceOf(ResponseStatusException.class);
@@ -288,6 +288,62 @@ class StudentCodiServiceTest {
     assertThat(StudentCodiService.callName(null, "김하늘")).isEqualTo("하늘");
     assertThat(StudentCodiService.callName(null, "이안")).isEqualTo("이안");
     assertThat(StudentCodiService.trimTo("  a   b ", 20)).isEqualTo("a b");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @DisplayName("given 학생 도구 when 물으면 then 로그인한 학생 범위 도구가 넘어가고, 도구가 만든 카드가 답에 붙는다")
+  void askPassesStudentToolsAndReturnsCards() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var tools = new StudentCodiTools(
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository.class),
+        records, exams, new com.fasterxml.jackson.databind.ObjectMapper());
+    var withTools = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
+        StudentCodiSettings.defaults(), models, tools, Clock.systemDefaultZone());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+      var turn = (CodiStudentModels.Tools) inv.getArgument(6);
+      assertThat(turn.specs()).extracting(CodiStudentModels.ToolSpec::name)
+          .containsExactly("student_mock_exams", "student_materials", "student_phone_action");
+      turn.run("student_phone_action", Map.of("app", "TIMER", "action", "START", "minutes", 25, "target", "집중"));
+      return reply("25분 타이머 카드 만들었어!");
+    });
+    // when
+    var answer = withTools.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "25분 타이머 맞춰 줘", List.of(), null, false);
+    // then
+    assertThat(answer.cards()).singleElement().satisfies(card -> {
+      assertThat(card.get("type")).isEqualTo("PHONE_ACTION");
+      assertThat(card.get("phone").toString()).contains("TIMER", "25");
+    });
+  }
+
+  @Test
+  @DisplayName("given 원장·일반 회원 로그인 when 학생 코디에 묻거나 비서 답 비교를 하면 then 401이고 모델·도구를 부르지 않는다")
+  void nonStudentCannotAskOrCompare() {
+    // given
+    var owner = new AuthenticatedPrincipal(5L, "owner", "ADMIN", null);
+    // when / then
+    assertThatThrownBy(() -> service.ask(owner, StudentCodiFeatures.TYPED, "내 모의고사", List.of(), null, true))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("401");
+    assertThatThrownBy(() -> service.compare(owner, null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("401");
+    verifyNoInteractions(models);
+  }
+
+  @Test
+  @DisplayName("given 동의한 학생 when 비서 두 곳의 답을 비교하면 then 비교 결과를 돌려주고 하루 한도에 한 번으로 센다")
+  void compareCountsAsOneAiCall() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.compareAssistants(any())).thenReturn(new CodiStudentModels.Report("둘 다 금요일 (둘 다)", 100, 20));
+    // when
+    var out = service.compare(student(ME, CODE), null);
+    // then
+    assertThat(out.get("report")).isEqualTo("둘 다 금요일 (둘 다)");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().feature()).isEqualTo(StudentCodiFeatures.COMPARE);
   }
 
   static CodiStudentModels.Result reply(String text) {

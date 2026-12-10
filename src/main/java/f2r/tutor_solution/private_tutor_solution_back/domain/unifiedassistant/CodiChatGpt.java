@@ -147,12 +147,18 @@ final class CodiChatGpt {
         new CodiMessages.Usage(done.input() - done.cached(), done.output(), done.cached(), 0));
   }
 
+  Completion student(CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history, String question,
+      byte[] photo, String mime) {
+    return student(tier, instructions, history, question, photo, mime, null);
+  }
+
   /**
-   * 학생 코디 한 번(저장 안 함, 도구는 웹 검색만 — 학생 맥락은 instructions에 들어 있다). CHAT 자리면 extraRule을 끝에 붙이고,
+   * 학생 코디 한 턴(저장 안 함). 도구는 웹 검색 + 학생 본인 범위 도구(tools, 함수 호출)뿐 — 원장 F2R·Wiki 도구(MCP)는 붙지 않는다.
+   * 모델이 함수를 부르면 결과를 붙여 다시 묻는다(최대 CodiStudentModels.MAX_TOOL_ROUNDS). CHAT 자리면 extraRule을 끝에 붙이고,
    * 쓸 수 없으면(4xx) null. 거절이면 빈 글.
    */
   Completion student(CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history, String question,
-      byte[] photo, String mime) {
+      byte[] photo, String mime, CodiStudentModels.Tools tools) {
     boolean chat = tier == CodiBrain.Tier.CHAT;
     if (chat && !chatReady()) return null;
     String model = model(tier);
@@ -167,31 +173,64 @@ final class CodiChatGpt {
       content.addAll(text);
       input.set(input.size() - 1, Map.of("role", "user", "content", content));
     }
-    Map<String, Object> body = Map.of("model", model, "store", false,
-        "instructions", chat ? instructions + "\n" + CodiEscalation.STUDENT_RULE : instructions,
-        "input", input, "tools", List.of(Map.of("type", "web_search")),
-        "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-    JsonNode response;
-    try {
-      response = post(body, key(model));
-    } catch (CodiMessages.ModelFailure failure) {
-      if (!chat || !CodiQuota.modelUnavailable(failure.code)) throw failure;
-      unavailable(failure.code);
-      return null;
-    }
-    var text = new StringBuilder();
-    boolean refused = false;
-    for (var item : response.path("output")) {
-      if (!"message".equals(item.path("type").asText())) continue;
-      for (var part : item.path("content")) {
-        if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
-        if ("refusal".equals(part.path("type").asText())) refused = true;
+    var functions = new ArrayList<Map<String, Object>>();
+    functions.add(Map.of("type", "web_search"));
+    if (tools != null) tools.specs().forEach(spec -> functions.add(CodiStudentModels.openAiFunction(spec)));
+    long in = 0, out = 0, cached = 0;
+    String answered = model;
+    for (int round = 0; round <= CodiStudentModels.MAX_TOOL_ROUNDS; round++) {
+      var body = new java.util.LinkedHashMap<String, Object>();
+      body.put("model", model);
+      body.put("store", false);
+      body.put("instructions", chat ? instructions + "\n" + CodiEscalation.STUDENT_RULE : instructions);
+      body.put("input", input);
+      body.put("tools", functions);
+      if (tools != null) body.put("include", List.of("reasoning.encrypted_content"));
+      body.put("max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+      JsonNode response;
+      try {
+        response = post(body, key(model));
+      } catch (CodiMessages.ModelFailure failure) {
+        if (!chat || round > 0 || !CodiQuota.modelUnavailable(failure.code)) throw failure;
+        unavailable(failure.code);
+        return null;
       }
+      var usage = response.path("usage");
+      in += usage.path("input_tokens").asLong();
+      out += usage.path("output_tokens").asLong();
+      cached += usage.path("input_tokens_details").path("cached_tokens").asLong();
+      answered = response.path("model").asText(model);
+      var calls = new ArrayList<JsonNode>();
+      for (var item : response.path("output"))
+        if ("function_call".equals(item.path("type").asText())) calls.add(item);
+      if (!calls.isEmpty() && tools != null && round < CodiStudentModels.MAX_TOOL_ROUNDS) {
+        response.path("output").forEach(input::add);
+        for (var call : calls) {
+          Map<String, Object> arguments;
+          try {
+            arguments = json.readValue(call.path("arguments").asText("{}"),
+                new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+          } catch (tools.jackson.core.JacksonException e) {
+            arguments = Map.of();
+          }
+          input.add(Map.of("type", "function_call_output", "call_id", call.path("call_id").asText(),
+              "output", tools.run(call.path("name").asText(), arguments == null ? Map.of() : arguments)));
+        }
+        continue;
+      }
+      if (!calls.isEmpty()) throw failure("tool_rounds", null);
+      var text = new StringBuilder();
+      boolean refused = false;
+      for (var item : response.path("output")) {
+        if (!"message".equals(item.path("type").asText())) continue;
+        for (var part : item.path("content")) {
+          if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+          if ("refusal".equals(part.path("type").asText())) refused = true;
+        }
+      }
+      return new Completion(refused ? "" : text.toString(), answered, in, out, cached);
     }
-    var usage = response.path("usage");
-    return new Completion(refused ? "" : text.toString(), response.path("model").asText(model),
-        usage.path("input_tokens").asLong(), usage.path("output_tokens").asLong(),
-        usage.path("input_tokens_details").path("cached_tokens").asLong());
+    throw failure("tool_rounds", null);
   }
 
   private static List<Object> input(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos) {
