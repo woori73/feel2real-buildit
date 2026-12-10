@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','LEDGER_REVIEW','SUPPORT_LIST','LECTURE_STATUS']);
+  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','LEDGER_REVIEW','SUPPORT_LIST','LECTURE_STATUS','FOLLOW_UP_CHOICES']);
   function element(tag, value) {
     const node = document.createElement(tag);
     if (value != null) node.textContent = String(value);
@@ -105,11 +105,11 @@
     }
     if(view.type==='ATTENDANCE_VIEW' && view.attendance) dailySheet(card,view.attendance);
     else if(view.rows.length) card.append(table(view.rows,view.title,unit));
-    else card.append(element('p','조회한 항목이 없어요.'));
+    else if(view.type!=='FOLLOW_UP_CHOICES') card.append(element('p','조회한 항목이 없어요.'));
     if(Array.isArray(view.series) && view.series.length) {
       card.append(chart(view.series,true),table(view.series,'월별 남은 돈',()=> '원'));
     }
-    for(const action of (view.actions || []).slice(0,3)) {
+    for(const action of (view.actions || []).slice(0,view.type==='FOLLOW_UP_CHOICES' ? 4 : 3)) {
       const button=element('button',action.label);
       button.type='button';
       button.addEventListener('click',()=>{

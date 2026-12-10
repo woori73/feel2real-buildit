@@ -68,7 +68,49 @@ public final class CodiViewCards {
   public static final String MODEL_HINT =
       "보기 카드가 답 아래에 함께 보인다. 카드의 표를 글로 길게 반복하지 말고 요점만 말하라.";
 
+  static final String CHOICES_TOOL = "codi_show_choices";
+
+  static Map<String, Object> choicesDefinition() {
+    return Map.of(
+        "name", CHOICES_TOOL,
+        "description", "결과를 크게 바꾸는 질문 하나 또는 현실적인 대안을 2~4개 버튼으로 표시합니다. "
+            + "질문일 때는 가능한 경우 추천해 달라는 선택지도 넣으세요. 버튼은 입력창만 채웁니다. "
+            + "가린 이름과 공개 정보만 쓰고 연락처·계좌·실명·링크는 입력하지 마세요.",
+        "inputSchema", Map.of(
+            "type", "object",
+            "additionalProperties", false,
+            "required", List.of("heading", "options"),
+            "properties", Map.of(
+                "heading", Map.of("type", "string", "maxLength", 100),
+                "options", Map.of("type", "array", "minItems", 2, "maxItems", 4,
+                    "items", Map.of("type", "string", "maxLength", 80)))),
+        "annotations", Map.of("readOnlyHint", true));
+  }
+
   private final Map<String, View> latest = new LinkedHashMap<>();
+
+  boolean showChoices(JsonNode args) {
+    var options = args.path("options");
+    var heading = choiceText(args.path("heading"), 100);
+    if (heading == null || !options.isArray() || options.size() < 2 || options.size() > 4) return false;
+    var actions = new LinkedHashSet<Action>();
+    for (var option : options) {
+      var title = choiceText(option, 80);
+      if (title == null || !actions.add(new Action(title, title))) return false;
+    }
+    latest.put(CHOICES_TOOL, new View("FOLLOW_UP_CHOICES", heading, List.of(), List.of(),
+        List.copyOf(actions), null));
+    return true;
+  }
+
+  private static String choiceText(JsonNode value, int maxLength) {
+    if (!value.isTextual()) return null;
+    String text = value.asText().strip();
+    if (text.isEmpty() || text.length() > maxLength || text.codePoints().anyMatch(Character::isISOControl)
+        || !McpRedaction.text(text).equals(text)) return null;
+    if (text.contains("://") || text.contains("@")) return null;
+    return text;
+  }
 
   public List<View> list() {
     return List.copyOf(latest.values());
