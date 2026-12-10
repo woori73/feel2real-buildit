@@ -41,6 +41,9 @@ class McpToolParityTest {
     ReflectionTestUtils.setField(codi, "demo", new CodiDemoTools(null, tuition));
     ReflectionTestUtils.setField(codi, "absences", absences);
     ReflectionTestUtils.setField(controller, "codi", codi);
+    var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
+    when(privacy.providerPrivacy(any())).thenReturn(java.util.function.UnaryOperator.identity());
+    ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
     ReflectionTestUtils.setField(gateway, "lg", lg);
     when(access.requireAcademy(any())).thenReturn(12L);
     when(access.enabledAcademy(any())).thenReturn(12L);
@@ -72,6 +75,26 @@ class McpToolParityTest {
     var body = json.valueToTree(response.getBody());
     assertThat(body.has("error")).as(method).isFalse();
     return body.path("result");
+  }
+
+  @Test
+  void givenWikiConsent_whenBothReadersListTools_thenOnlyTheScopedWikiReadIsOnTheWikiEndpoint() {
+    var identity = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read"));
+    assertThat(catalog("fixture")).containsKeys("get_final_context", "f2r_lecture_request");
+    try (var turn = codi.open(identity.principal(), 12, "app")) {
+      assertThat(catalog(turn.bearer())).containsKeys("get_final_context", "f2r_lecture_request");
+      var request = json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1));
+      var wiki = new MockHttpServletRequest("POST", "/mcp/wiki");
+      wiki.addHeader("Authorization", "Bearer " + turn.bearer());
+      var response = controller.rpc(request, wiki);
+      assertThat(response.getStatusCode().value()).isEqualTo(200);
+      var tools = json.valueToTree(response.getBody()).path("result").path("tools");
+      assertThat(tools).hasSize(1);
+      assertThat(tools.get(0).path("name").asText()).isEqualTo("get_final_context");
+      var external = new MockHttpServletRequest("POST", "/mcp/wiki");
+      external.addHeader("Authorization", "Bearer fixture");
+      assertThat(controller.rpc(request, external).getStatusCode().value()).isEqualTo(403);
+    }
   }
 
   private Map<String, JsonNode> catalog(String bearer) {

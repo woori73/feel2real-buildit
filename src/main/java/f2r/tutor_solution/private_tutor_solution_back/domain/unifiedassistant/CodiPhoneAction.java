@@ -44,7 +44,6 @@ final class CodiPhoneAction {
   }
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다(캐시되는 고정 문구). */
-  static final String RULES = "휴대폰 작업의 실행 여부는 기기 상태와 원장의 승인으로 결정됩니다. 화면 녹화는 원장이 요청할 때만 합니다.";
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
   static final String HANDOFF_RULES = String.join("\n",

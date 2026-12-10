@@ -56,7 +56,7 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator, deviceControl, wiki;
+    private final boolean coordinator, deviceControl;
     public boolean hasDeviceControl() { return deviceControl; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
     public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
@@ -67,7 +67,6 @@ public class CodiAgentMcp {
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
-    public boolean hasWikiAccess() { return wiki; }
     private final Instant until = clock.instant().plusSeconds(300);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
@@ -79,7 +78,6 @@ public class CodiAgentMcp {
     private Turn(String grant, long owner, long academy, Set<String> scopes) {
       this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
       this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
-      this.wiki = scopes.contains("wiki:read") && oauth.scopeAllowed("wiki:read");
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;

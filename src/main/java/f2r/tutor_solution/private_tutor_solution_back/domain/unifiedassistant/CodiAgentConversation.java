@@ -26,6 +26,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
+  @org.springframework.beans.factory.annotation.Autowired private CodiChatGpt chatGpt;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -73,10 +74,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           return CodiApprovalReceipt.DEFAULT;
         }
       }
-      String visible = CodiToolPresentation.text(reply, decisions.stream().map(CodiAgentMcp.Decision::tool).toList(),
-          decisions.stream().flatMap(d -> d.arguments().propertyNames().stream()).collect(java.util.stream.Collectors.toSet()));
-      if (!visible.isBlank() || reply.isBlank()) return visible;
-      return decisions.isEmpty() ? "도구 사용 내역을 확인해 주세요." : "아래 초안을 확인해 주세요.";
+      return reply;
     }
   }
 
@@ -124,16 +122,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   private List<Card> cards(Turn t) {
-    if ("승인".equals(t.question()) && t.reply().startsWith("처리 결과\n")) {
-      try {
-        var receipt = RECEIPTS.readTree(t.reply().substring("처리 결과\n".length()));
-        if (receipt.hasNonNull("document")) {
-          var document = RECEIPTS.treeToValue(receipt.path("document"), Document.class);
-          return List.of(new Card(receipt.path("cardId").asText(), "NOTICE", document.title() + "\n" + document.preview(),
-              List.of(), "saved", false, List.of(), null, document));
-        }
-      } catch (tools.jackson.core.JacksonException ignored) { /* Previous reply formats still render. */ }
-    }
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
         .map(d -> new Card(d.id(), switch (d.tool()) {
@@ -158,7 +146,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         new RestoredConversation(
             room.conversation(),
             history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources(), t.created()))
+                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
                 .toList()));
   }
 
@@ -175,20 +163,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     });
   }
 
-  record Connections(boolean f2r, boolean wiki) {}
-
-  Connections connections(AuthenticatedPrincipal p, long academy) {
+  boolean connected(AuthenticatedPrincipal p, long academy) {
     var room = room(p, academy, false);
-    if (room == null || room.grant() == null) return new Connections(false, false);
+    if (room == null || room.grant() == null) return false;
     try (var turn = mcp.open(p, academy, room.grant())) {
-      return new Connections(turn.hasCoordinatorAccess(), turn.hasWikiAccess());
+      return turn.hasCoordinatorAccess();
     } catch (ResponseStatusException e) {
-      if (e.getStatusCode().value() == 401 || e.getStatusCode().value() == 403) return new Connections(false, false);
+      if (e.getStatusCode().value() == 401) return false;
       throw e;
     }
   }
-
-  boolean connected(AuthenticatedPrincipal p, long academy) { return connections(p, academy).f2r(); }
 
   public Answer send(
       AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos) {
@@ -202,7 +186,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = McpRedaction.text(CodiMemories.maskAccountInput(input.strip()));
+    input = McpRedaction.text(CodiMemories.maskAccountInput(CodiChatPrivacy.withoutCredentials(input.strip())));
     final String cleanedInput = input;
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
@@ -287,19 +271,28 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         if (turn != null) turn.bindOwnerRequest(question);
       } catch (ResponseStatusException e) {
         if (e.getStatusCode().value() != 401) throw e;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "F2R 연결을 다시 확인해 주세요.");
       }
     }
     try (var active = turn) {
       var activity = preview instanceof CodiToolActivity live ? live : new CodiToolActivity(preview, ignored -> {});
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
       var recall = memories.context(p, question, history.isEmpty());
-      var exchanges = modelHistory(history);
-      String prompt = body.sharedMaterial() == null ? recall.prompt() + body.assistantsNote()
+      var providerPrivacy = academy == CodiAppAccess.PERSONAL
+          ? (java.util.function.UnaryOperator<String>) McpRedaction::text
+          : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
+      var exchanges = modelHistory(history).stream().map(e -> new CodiMessages.Exchange(
+          providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(e.question())),
+          providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(e.answer())))).toList();
+      String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
-      var reply = Boolean.TRUE.equals(body.phoneReady())
-          ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
-          : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)
-          : messages.answer(exchanges, question, photos, active, activity, prompt);
+      String prompt = providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(recall.forTranscript(contentForModel)));
+      var reply = "chatgpt".equals(body.brain())
+          ? chatGpt.answer(exchanges, prompt, photos, active, activity)
+          : Boolean.TRUE.equals(body.phoneReady())
+              ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
+              : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)
+              : messages.answer(exchanges, question, photos, active, activity, prompt);
       if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
         String content = question + " " + reply.phone().message();
         if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL
@@ -316,7 +309,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 room,
                 body.requestId(),
                 question,
-                recall.forTranscript(answer.text()),
+                recall.forTranscript(CodiChatPrivacy.withoutCredentials(answer.text())),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             return new Answer(saved.conversationId(), saved.message(), withPhoneCard(saved.cards(), answer.phone()),
@@ -412,13 +405,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               } else if (CodiDemoTools.PAYMENT.equals(d.tool())) {
                 result = "시연별 (가명) · 예시 수강료 1,200원\n[카톡 공유 화면 열기](" + response.get("url").asText() + ")";
               } else if (d.noticeDraft()) {
-                result = "안내문을 저장했습니다.";
-                if (response.hasNonNull("draftId")) {
-                  String draftId = UUID.fromString(response.get("draftId").asText()).toString();
-                  var document = new Document(d.arguments().path("title").asText(), d.arguments().path("body").asText(),
-                      "/dashboard/parent-notices?draft=" + draftId);
-                  result = "처리 결과\n" + RECEIPTS.writeValueAsString(Map.of("message", result, "cardId", d.id(), "document", document));
-                }
+                result = "안내문 초안을 저장했습니다.";
+                if (response.hasNonNull("draftId"))
+                  result += "\n[안내문 열기](/dashboard/parent-notices?draft=" + UUID.fromString(response.get("draftId").asText()) + ")";
               } else
                 result = localAttendance || d.tool().equals("f2r_confirm")
                     ? CodiApprovalReceipt.recorded(response) : CodiApprovalReceipt.format(response);

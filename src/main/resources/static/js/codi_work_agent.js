@@ -110,38 +110,6 @@
   let attachments = [], agentEngine = false;
   const presence = $('codiPresence');
   let currentTurn;
-  const newConversation = $('codiNewConversation');
-  const kstDay = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
-  function viewCutoff() {
-    try { return Number(localStorage.getItem('codi-canvas-cutoff:' + principal)) || 0; }
-    catch (_) { return 0; }
-  }
-  function archive() {
-    let past = $('codiPast');
-    if (past) return past;
-    past = document.createElement('details'); past.id = 'codiPast';
-    const summary = document.createElement('summary'); summary.textContent = '지난 대화';
-    past.append(summary); log.prepend(past);
-    return past;
-  }
-  function foldFinished(turn) {
-    if (!turn?.isConnected || turn.querySelector('button[data-action="APPROVE"],button.codi-notice-send:not(:disabled)')) return;
-    const text = turn.querySelector('.codi-question')?.textContent?.trim();
-    if (!text) return;
-    const wrapper = document.createElement('details'); wrapper.className = 'codi-closed-turn';
-    const summary = document.createElement('summary'); summary.textContent = text;
-    turn.before(wrapper); wrapper.append(summary, turn);
-  }
-  newConversation?.addEventListener('click', () => {
-    if (!principal || pending || restoring) return;
-    try { localStorage.setItem('codi-canvas-cutoff:' + principal, String(Date.now())); } catch (_) { /* The current canvas can still clear. */ }
-    const past = archive();
-    for (const child of Array.from(log.children)) if (child !== past) past.append(child);
-    past.open = false;
-    currentTurn = null;
-    input.value = ''; resetPhotos(); persistDraft(); input.focus();
-    window.dispatchEvent(new Event('codi-canvas-clear'));
-  });
   function resetLog() {
     presence.hidden = true;
     log.before(presence);
@@ -149,7 +117,6 @@
     window.codiAttachments.close();
     window.codiAttachments.release(log);
     log.replaceChildren();
-    window.dispatchEvent(new Event('codi-canvas-clear'));
   }
   let principal = null, conversationId = null, pending = null, failed = null;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
@@ -440,10 +407,7 @@
   }
   function render(answer, replay = false, liveTrace, approved = false) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
-    const notice = answer.cards?.find(card => card.type === 'NOTICE');
-    const oldNotice = notice?.document && Array.from(log.querySelectorAll('[data-card]')).find(box => box.dataset.card === notice.id);
-    const row = oldNotice ? document.createElement('article') : bubble(false,
-      notice && !notice.document ? '안내문을 준비했어요.' : answer.message);
+    const row = bubble(false, answer.message);
     if (approved) {
       // The saved receipt is also used on reload. The repeatable action is navigation only.
       for (const link of row.querySelectorAll('a')) {
@@ -456,23 +420,14 @@
         card.setAttribute('aria-label','승인된 카톡 공유');
         link.replaceWith(card);
         link.removeAttribute('target');
-        link.textContent = '카톡으로 보내기';
+        link.textContent = '카톡 열기';
         card.append(link);
       }
     }
-    // Menu and human-approval actions remain interactive; other URLs stay out of the visible answer.
-    for (const link of row.querySelectorAll('a')) {
-      if (link.closest('.codi-work-card')) continue;
-      const label = link.textContent.trim();
-      if (/^https?:\/\/|열기$/.test(label)) link.remove();
-      else link.replaceWith(document.createTextNode(label));
-    }
     row.dataset.complete = 'true';
     row.toggleAttribute('data-asks-question', /[?？]\s*$/u.test(answer.message));
-    if (liveTrace) {
-      if (!app.classList.contains('debug-model')) liveTrace.card.remove();
-      else { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
-    } else if (answer.tools?.length && app.classList.contains('debug-model')) row.before(toolCard(answer.tools).card);
+    if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
+    else if (answer.tools?.length) row.before(toolCard(answer.tools).card);
     if (answer.model && principal?.startsWith('ADMIN/')) {
       const label = document.createElement('small');
       label.className = 'codi-model-info';
@@ -488,7 +443,7 @@
       if (box) row.append(box);
     }
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
-      for (const old of log.querySelectorAll('[data-card]')) if (old !== oldNotice && old.dataset.card === card.id) old.remove();
+      for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
       const summary = document.createElement('p');
@@ -537,30 +492,30 @@
           if (delegate) void assistantButtons(box, plan, text, answer.conversationId, card.id);
         }
       }
-      if (card.document?.actionUrl) {
-        const action = document.createElement('button');
-        action.type = 'button'; action.textContent = '카톡으로 보내기';
-        action.className = 'codi-result-primary';
-        action.addEventListener('click', () => {
-          const url = new URL(card.document.actionUrl, location.origin);
-          if (url.origin === location.origin && url.pathname === '/dashboard/parent-notices' && url.searchParams.has('draft')) {
-            location.assign(url.href);
-          }
+      if (card.type === 'NOTICE' && card.status !== 'review_required') {
+        const kakao = document.createElement('button');
+        kakao.type = 'button'; kakao.className = 'codi-kakao-send'; kakao.textContent = '카톡으로 보내기';
+        kakao.addEventListener('click', () => {
+          input.value = '방금 저장한 안내문을 카톡 단체방에 보내 줘';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
         });
-        box.append(action);
+        box.append(kakao);
       }
       const batch = card.type === 'ATTENDANCE_BATCH';
       if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
+        const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
         const labels = {
           PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
           NOTICE: '승인하고 저장', GRADING: '승인하고 저장'
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
-      } else if (!phone && !card.document) {
+        if (card.summary) shareButton(box, '공유', card.summary);
+      } else if (!phone) {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
         box.append(receipt);
@@ -582,8 +537,13 @@
           });
         } else if (card.undoable) button(card, '10분 내 출결 취소', { type: 'UNDO' }, box);
       }
-      if (oldNotice && card.id === notice.id) oldNotice.replaceWith(box);
-      else row.append(box);
+      row.append(box);
+    }
+    if (answer.message && !answer.cards?.some(card => card.type === 'PHONE_ACTION' || card.status === 'review_required')) {
+      const actions = document.createElement('div');
+      actions.className = 'codi-share-row';
+      shareButton(actions, '공유', answer.message);
+      row.after(actions);
     }
     if (Number.isSafeInteger(answer.monthlyConfirmed) && answer.monthlyConfirmed >= 0) {
       usageEpoch++; $('codiWorkUsage').textContent = answer.monthlyConfirmed > 0 ? '이번 달 안내문 ' + answer.monthlyConfirmed + '건' : '';
@@ -593,7 +553,7 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
-    if (!action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
+    if (!agentEngine && !action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
       input.value = ''; persistDraft();
       controls();
       return;
@@ -611,6 +571,7 @@
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
+    if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'claude';
     if (!action && !retry) persistDraft(false,request.requestId);
     if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
@@ -621,12 +582,11 @@
         box.dataset.conversation === token && box.querySelector('button:not(.codi-share-button):not([data-action="UNDO"]):not([data-stale="true"])'));
       request.replyToCardId = prompt?.dataset.card || '';
     }
-    const readReply = request.action ? null : window.codiReadAloud?.(request.message, token);
+    const readReply = window.codiReadAloud?.(request.message, token);
     pending = controller; failed = null; status.replaceChildren();
     if (!retry && (message || submission.photos)) {
       log.querySelector('.codi-first-message')?.remove();
       currentTurn?.classList.remove('current');
-      foldFinished(currentTurn);
       currentTurn = document.createElement('div');
       currentTurn.className = 'codi-turn current';
       log.append(currentTurn);
@@ -686,7 +646,7 @@
         if (principal !== owner || pending !== controller) return;
         if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else (currentTurn || log).append(trace.card); }
         trace.update(step);
-        trace.card.hidden = !app.classList.contains('debug-model');
+
       });
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
@@ -698,7 +658,7 @@
         if (pending === controller && principal === owner) await persistDraft();
       }
       if (pending !== controller || principal !== owner) return;
-      if(agentEngine && request.action && !answer.cards?.some(card => card.document)) {
+      if(agentEngine && request.action) {
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId;
@@ -778,14 +738,7 @@
       for (const el of document.querySelectorAll('[data-personal-only]')) if (session.personal) el.hidden = false;
       if (session.personal) input.placeholder = '예: 영어 이메일 정중하게 고쳐줘';
       const connect=$('codiAgentConnect'), memory=$('codiMemory');
-      if (connect) {
-        connect.hidden = Boolean(session.personal) || (session.toolsConnected && session.wikiAuthorized);
-        const list = $('codiConnectionsStatus');
-        list?.replaceChildren(...[
-          'F2R · ' + (session.toolsConnected ? '권한 연결' : '다시 연결 필요'),
-          '내신 Wiki · ' + (session.wikiAuthorized ? '권한 연결' : '읽기 동의 필요')
-        ].map(text => { const item = document.createElement('li'); item.textContent = text; return item; }));
-      }
+      if(connect) connect.hidden = !session.agentEngine || session.toolsConnected || Boolean(session.personal);
       if(memory) {
         const key='codi-history-tip:'+principal;
         let seen=false;
@@ -808,19 +761,10 @@
           resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; restoredPending = null;
         }
       }
-      if (newConversation) newConversation.disabled = false;
-      const cutoff = viewCutoff();
       for (const conversation of session.conversations) {
         conversationId = conversation.conversationId;
         for (const turn of conversation.turns) {
-          const time = turn.createdAt ? Date.parse(turn.createdAt) : NaN;
-          const prior = Number.isFinite(time) && (time <= cutoff || kstDay.format(time) !== kstDay.format());
-          if (prior) {
-            currentTurn = document.createElement('div');
-            currentTurn.className = 'codi-turn';
-            archive().append(currentTurn);
-          } else currentTurn = null;
-          if ((turn.question && turn.question !== '승인') || turn.attachmentSources?.length) {
+          if (turn.question || turn.attachmentSources?.length) {
             const question = bubble(true, turn.question || '');
             void restoreAttachments(question, principal, turn);
           }
@@ -874,12 +818,12 @@
   function showMenu(open) {
     if (!open && drawer?.open) drawer.close();
   }
-  $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
-  $('codiConnectionsOpen')?.addEventListener('click', () => {
-    showMenu(false);
-    $('codiAgentConnect').hidden = false;
-    $('codiConsent').focus();
+  const brain = $('codiBrain');
+  brain?.addEventListener('change', () => {
+    if (!principal) return;
+    try { localStorage.setItem('codi-brain:' + principal, brain.value); } catch (_) {}
   });
+  $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
   $('codiConsent')?.addEventListener('click', async event => {
     const owner = principal, button = event.currentTarget;
     button.disabled = true;
@@ -903,7 +847,14 @@
       clear(); showMenu(false); $('codiDebug').checked=false; app.classList.remove('debug-model');
       $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
     }
-    principal = next; controls();
+    principal = next;
+    if (brain) {
+      let stored = '';
+      try { if (next) stored = localStorage.getItem('codi-brain:' + next); } catch (_) {}
+      brain.value = stored === 'chatgpt' ? 'chatgpt' : 'claude';
+      brain.disabled = !next;
+    }
+    controls();
     const revision = ++draftRevision;
     if (next) {
       void restoreDraft(next,revision).then(() => {

@@ -39,13 +39,24 @@ public class CodiWorkReads {
   private final CoordIdentityRepository roster;
 
   public String maskAttachmentText(AuthenticatedPrincipal owner, String text) {
-    String clean = McpRedaction.text(text);
-    for (var business : access.allowedBusinesses(owner)) {
-      var names = roster.linkedNames(business.businessId()).stream()
-          .filter(n -> n != null && !n.isBlank()).sorted(Comparator.comparingInt(String::length).reversed()).toList();
-      for (String name : names) clean = clean.replace(name, CoordinatorService.maskName(name));
-    }
-    return clean;
+    return providerPrivacy(owner).apply(text);
+  }
+
+  public java.util.function.UnaryOperator<String> providerPrivacy(AuthenticatedPrincipal owner) {
+    var names = access.allowedBusinesses(owner).stream()
+        .flatMap(business -> roster.linkedNames(business.businessId()).stream())
+        .filter(name -> name != null && !name.isBlank())
+        .distinct().sorted(Comparator.comparingInt(String::length).reversed()).toList();
+    return text -> {
+      String clean = McpRedaction.text(text);
+      for (String name : names) {
+        String alias = CoordinatorService.maskName(name);
+        clean = clean.replace(name, alias);
+        if (name.length() > 1)
+          clean = clean.replace(String.join(" ", name.split("")), alias);
+      }
+      return clean;
+    };
   }
 
   public record Result(Map<String, Object> data, String answer) {}

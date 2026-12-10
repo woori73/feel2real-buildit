@@ -17,6 +17,8 @@ public class McpController {
   private final ObjectMapper json;
   private final McpConcurrency concurrency;
   @org.springframework.beans.factory.annotation.Autowired private CodiAgentMcp codi;
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads codiPrivacy;
   static final String SERVER_NAME = "F2R 코디";
   private static final List<String> VERSIONS = List.of("2025-03-26", "2025-06-18", "2025-11-25");
 
@@ -137,7 +139,7 @@ public class McpController {
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
             if (turn != null && !(value instanceof McpGateway.MultiImageBlocks) && !(value instanceof McpGateway.ImageBlocks))
-              value = gateway.redact(json.valueToTree(value));
+              value = gateway.redact(json.valueToTree(value), codiPrivacy.providerPrivacy(identity.principal()));
             toolResult = new LinkedHashMap<>();
             toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi

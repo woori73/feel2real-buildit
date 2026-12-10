@@ -34,7 +34,7 @@ final class CodiToolActivity implements Consumer<String> {
   public void accept(String value) { text.accept(value); }
 
   void start(String server, String id, String tool) {
-    if (!"f2r".equals(server) || calls.containsKey(id)) return;
+    if ((!server.equals("f2r") && !server.equals("wiki")) || calls.containsKey(id)) return;
     var step = new Step(calls.size()+1, LABELS.getOrDefault(tool,"F2R 도구"), "running", "");
     calls.put(id,step);
     notify.accept(step);

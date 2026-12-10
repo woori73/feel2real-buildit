@@ -199,36 +199,39 @@
     return playing;
   }
   const gate = createAudioGate({ stopPlayback });
-  const latestListen = document.getElementById('codiListenLatest');
-  let latestAnswer;
   function lockListenButtons(locked) {
-    if (latestListen) latestListen.disabled = locked;
+    for (const button of log.querySelectorAll('button.codi-listen')) {
+      button.disabled = locked;
+      button.title = locked ? '전화 중에는 쓸 수 없어요' : '';
+    }
   }
+
+  // ---------- 「소리로 듣기」 버튼 ----------
+  // 답 글 안에 넣으면 답 텍스트가 바뀌므로, 답 바로 아래 줄에 따로 둔다.
   function answerText(node) {
-    return Array.from(node.children)
-      .filter(el => el.matches('p,ul,ol,.codi-table-scroll,section.codi-work-card'))
-      .map(el => el.matches('section') ? el.querySelector(':scope > p')?.textContent : el.innerText || el.textContent)
-      .filter(Boolean).join('\n');
+    return Array.from(node.children).filter(el => el.matches('p,ul,ol,.codi-table-scroll'))
+      .map(el => el.innerText || el.textContent).join('\n');
   }
   function addListenButton(node) {
-    if (!latestListen || !(node instanceof HTMLElement)
-        || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
-    if (node.closest('#codiPast')) return;
-    latestAnswer = node;
-    latestListen.hidden = false;
-    return latestListen;
+    if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
+    const existing = node.querySelector('.codi-listen') || (node.nextElementSibling?.matches('.codi-listen-row') && node.nextElementSibling.querySelector('button'));
+    if (existing) return existing;
+    const row = document.createElement('div'); row.className = 'codi-listen-row';
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'codi-listen'; button.textContent = '🔊 소리로 듣기';
+    if (gate.isCalling()) { button.disabled = true; button.title = '전화 중에는 쓸 수 없어요'; }
+    button.addEventListener('click', async () => {
+      if (!gate.canListenAloud()) return;
+      const text = answerText(node);
+      button.textContent = '🔊 읽는 중…';
+      try { await speak(text); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
+      button.textContent = '🔊 소리로 듣기';
+    });
+    const suggestions = node.querySelector('.codi-answer-actions');
+    if (suggestions) suggestions.prepend(button);
+    else { row.append(button); node.after(row); }
+    return button;
   }
-  latestListen?.addEventListener('click', async () => {
-    if (!latestAnswer?.isConnected || !gate.canListenAloud()) return;
-    latestListen.textContent = '읽는 중…';
-    try { await speak(answerText(latestAnswer)); }
-    catch (_) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했어요. 잠시 뒤 다시 눌러 주세요.'; }
-    finally { latestListen.textContent = '소리로 듣기'; }
-  });
-  window.addEventListener('codi-canvas-clear', () => {
-    latestAnswer = null;
-    if (latestListen) latestListen.hidden = true;
-  });
 
   // 다음 코디 답을 기다린다(글 답 또는 승인 카드).
   function nextAnswer(timeoutMs = 110000) {

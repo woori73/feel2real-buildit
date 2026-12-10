@@ -158,7 +158,7 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenTwoToolsWhenOwnerRequestsJson_thenKeepAnswerJsonAndHideOnlyToolEnvelopes() throws Exception {
+  void givenTwoToolsWhenOwnerRequestsJson_thenKeepModelTextAndExcludeToolResultBlocks() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     String secret = "가상학생 010-0000-0000 987654원";
@@ -185,7 +185,8 @@ class CodiMessagesTest {
       var preview = new StringBuilder();
       var activity = new CodiToolActivity(preview::append,events::add);
       var reply = transport.answer(List.of(),"오늘 우리 학원 할 일을 JSON으로 줘",null,turn,activity);
-      assertThat(reply.text()).isEqualTo("조회가 끝났습니다.\n추가 확인은 필요 없습니다.\n" + good);
+      assertThat(reply.text()).isEqualTo("조회가 끝났습니다.\nf2r_attendance_check · {\n  \"requestId\":\"internal-only\"\n}\n추가 확인은 필요 없습니다.\n"
+          + privateBlock + "\n" + good).doesNotContain(secret);
       assertThat(preview.toString().strip()).isEqualTo(reply.text());
       assertThat(events).extracting(CodiToolActivity.Step::status).containsExactly("running","done","running","failed");
       assertThat(activity.steps()).extracting(CodiToolActivity.Step::summary)
@@ -234,8 +235,8 @@ class CodiMessagesTest {
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
-    assertThat(request.messages().toString()).contains("18:25", "한국 시간", "Send me the report");
-    assertThat(request.system().toString()).contains("인공지능 비서 코디").doesNotContain("학원 업무만");
+    assertThat(request.messages().toString()).contains("Send me the report");
+    assertThat(request.system().toString()).contains("18:25", "한국 시간").doesNotContain("학원 업무만");
   }
 
   @Test
@@ -257,7 +258,7 @@ class CodiMessagesTest {
     assertThat(request.mcpServers().orElseThrow()).hasSize(2);
     assertThat(request.tools().orElseThrow()).hasSize(5);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("인공지능 비서 코디", "마지막 승인 버튼").doesNotContain("인강", "대전");
+    assertThat(base.text()).contains("결제·송금·이체는 원장이 승인").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }

@@ -6353,8 +6353,8 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 
 대화 요청의 선택 필드 `assistantSlots`는 기기에 등록한 비서의 번호 목록이다. 등록 별칭·패키지는 전송하지 않는다. Android는 해당 앱의 공식 ACTION_SEND를 열고 보내기는 사용자가 누른다. 전송 여부를 외부 앱에서 관찰할 수 없어 진행 시각은 공유 화면을 연 때를 뜻한다. 상세 지시문·비교용 결과·검토 카드는 원장별 기기 IndexedDB에 7일 보관한다. 앱이 닫혀 있는 동안 만료된 건은 대화 복귀 시 진행 카드에서 안내한다.
 
-### 코디 대화 연결 상태
+### 코디 대화 모델 및 내신 Wiki 연결
 
-코디 대화의 `/api/dashboard/codi-agent/session`은 `toolsConnected`와 `wikiAuthorized`로 현재 원장·학원의 F2R 및 내신 Wiki 동의 여부를 반환한다. 코디의 모델 요청은 질문의 종류와 무관하게 현재 회차용 F2R·Wiki MCP를 함께 전달한다. 별도 Wiki 경로 `POST /mcp/wiki`는 코디 대화의 단기 자격 증명으로만 사용할 수 있고 기존 `wiki:read` 권한을 검사한 뒤 `get_final_context`를 제공한다. 이 경로는 Wiki의 학원 범위 조회를 재사용한다. OAuth 동의가 없거나 만료된 연결은 화면에 표시한다.
+`POST /api/dashboard/codi-agent/conversation`의 선택 항목 `brain`은 `claude` 또는 `chatgpt`다. 값이 없으면 Claude를 사용한다. 선택한 모델은 기기의 로그인 계정별로 저장하며 서버가 내용에 따라 다른 모델로 바꾸지 않는다. ChatGPT는 OpenAI Responses API를 사용한다. 서버의 `CODI_OPENAI_MODEL`과 `CODI_OPENAI_KEY_FILE`로 구성하고 키 값은 브라우저에 보내지 않는다. 설정이 없으면 503을 반환한다.
 
-코디의 대화 복원은 각 서버 회차의 `createdAt`으로 한국 날짜를 구분한다. 새 대화 화면은 이 기기의 보이는 대화만 비운다. 기존 회차와 기억은 그대로 조회할 수 있다. 안내문 저장 응답의 `cards[].document`에는 `title`, `preview`, 사람이 마지막으로 보낼 때 쓰는 `actionUrl`이 들어간다.
+F2R 연결에 동의한 방은 질문 종류와 관계없이 현재 회차의 F2R과 Wiki MCP를 함께 전달한다. 화면의 답변 텍스트는 모델에서 들어오는 대로 스트리밍하고 F2R 초안의 확정은 기존 승인 카드로 처리한다. `POST /mcp/wiki`는 코디 대화의 단기 자격 증명과 기존 `wiki:read` 권한을 검사하고 원장 범위로 `get_final_context`를 제공한다.

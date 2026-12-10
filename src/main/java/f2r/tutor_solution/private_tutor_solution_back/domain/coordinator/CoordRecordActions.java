@@ -78,7 +78,7 @@ public class CoordRecordActions implements CoordActions {
     return KINDS;
   }
 
-  /** 학생부 화면 주소(상대). 원장이 "그동안 기록 보여줘"라고 하면 AI가 이 링크를 준다. */
+  /** 학생부 화면 주소(상대). */
   static String bookPath(Long bid, Long studentId) {
     return "/easy/records?businessId=" + bid + "&studentId=" + studentId;
   }
@@ -89,7 +89,7 @@ public class CoordRecordActions implements CoordActions {
     b.put("displayName", CoordinatorService.maskName((String) b.remove("name")));
     b.remove("school");
     b.put("bookPath", bookPath(bid, studentId));
-    b.put("note", "이름은 가려서 보여 줍니다. 사진은 학생부 화면에서 봅니다. 원장에게 bookUrl을 주어 화면으로 보게 하세요.");
+    b.put("note", "사진은 학생부에서 확인할 수 있습니다.");
     return b;
   }
 
