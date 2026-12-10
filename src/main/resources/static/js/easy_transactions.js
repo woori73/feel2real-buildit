@@ -210,8 +210,11 @@
       return;
     }
     const wasEdit = !!editingId;
+    const saved = await res.json().catch(() => ({}));
+    const scheduled = !!(saved && saved.transaction && saved.transaction.scheduled);
     resetForm();
-    Easy.showOk('formOk', wasEdit ? '거래가 수정되었습니다.' : '거래가 등록되었습니다.');
+    Easy.showOk('formOk', (wasEdit ? '거래가 수정되었습니다.' : '거래가 등록되었습니다.')
+      + (scheduled ? ' 「예정」 — 미래 날짜라 손익에 넣지 않고 그날 장부에 기입합니다.' : ''));
     await search();
   }
 
@@ -296,6 +299,14 @@
       badge.className = 'badge ' + (t.direction === 'INCOME' ? 'in' : 'out');
       badge.textContent = t.direction === 'INCOME' ? '수입' : '지출';
       sub.appendChild(s);
+      if (t.scheduled) {
+        // 오늘보다 미래 날짜의 지출 — 손익에 넣지 않고 그날 기입한다.
+        const planned = document.createElement('span');
+        planned.className = 'badge';
+        planned.textContent = '예정';
+        planned.title = '손익에 아직 들어가지 않았습니다. 그날이 되면 장부에 기입합니다.';
+        sub.appendChild(planned);
+      }
       sub.appendChild(badge);
       const actions = document.createElement('div');
       actions.className = 'row';

@@ -141,6 +141,10 @@ public class EasyJournalService {
     for (EasyJournalEntry active : actives) {
       active.voidEntry();
     }
+    // 예정(오늘보다 미래 날짜의 지출)은 손익에 넣지 않는다 — 그날이 되면 EasyLedgerAutopilot.releaseDue가 분개한다.
+    if (txn.isLedgerScheduled()) {
+      return;
+    }
     // 자금 이동(EASYSHOP_FUNDS)은 P&L 분개 대상이 아니다 — 원본 보존만 하고 합산하지 않는다.
     if (EasyShopImportService.SOURCE_KIND_FUNDS.equals(txn.getSourceKind())) {
       return;
