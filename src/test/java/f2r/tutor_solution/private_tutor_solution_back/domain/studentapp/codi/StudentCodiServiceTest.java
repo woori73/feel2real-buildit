@@ -245,6 +245,20 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 새 화면 기능(답 비교 보내기·처음 안내·친구 초대) when 화면이 보고하면 then 받는다, 답 비교 성공은 서버만 기록")
+  void newClientEvents() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when
+    for (String f : List.of("ASSISTANT_SEND", "GUIDE_OPEN", "INVITE")) service.event(student(ME, CODE), f, "OK", 0);
+    // then
+    verify(usage, times(3)).record(any());
+    assertThat(StudentCodiFeatures.LABELS).containsKeys("ASSISTANT_SEND", "GUIDE_OPEN", "INVITE");
+    assertThatThrownBy(() -> service.event(student(ME, CODE), StudentCodiFeatures.COMPARE, "OK", 0))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   @DisplayName("given 제안 글에 전화번호·메일 when 보내면 then 가려서 학년·익명 ID로 남는다")
   void ideaIsRedacted() {
     // given

@@ -107,14 +107,17 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
    */
   Message studentAttempt(MessageCreateParams params, boolean deep) {
     requireAvailable();
+    var call = new CodiFailureLog.Call("Claude", params.model().asString());
     try {
       return generate(params, deep);
     } catch (com.anthropic.errors.AnthropicServiceException e) {
-      String detail = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class)
-          .path("error").path("message").asText("");
+      var error = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class).path("error");
+      String detail = error.path("message").asText("");
       String code = CodiMessages.providerErrorCode(e.statusCode(), detail);
-      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code);
-      throw new CodiMessages.ModelFailure(code, false);
+      String type = error.path("type").asText("");
+      String request = e.headers().values("request-id").stream().findFirst().orElse(null);
+      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code, call, type, request);
+      throw new CodiMessages.ModelFailure(code, false, call, type, request, e);
     }
   }
 

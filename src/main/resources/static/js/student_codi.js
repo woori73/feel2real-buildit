@@ -84,6 +84,61 @@
       return [{ kind: 'share', label: p.action === 'DELEGATE' ? '비서 앱에 맡기기(공유)' : '공유로 보내기', text: p.message || p.target || '' }];
     },
 
+    /** 친구 초대 문구(이름·학교·학원 없음). 링크는 따로 붙는다. */
+    INVITE_TEXT: '공부할 때 쓰는 AI 비서 「코디」 같이 써 보자! 모르는 문제 찍으면 풀어 주고, 알람·일정도 맞춰 줘.',
+
+    /** 내 초대 링크: 서버가 준 /i/{10자} 경로만 받는다(다른 모양이면 빈 값). */
+    inviteLink(origin, path) {
+      return typeof path === 'string' && /^\/i\/[a-z0-9]{10}$/.test(path) ? String(origin || '') + path : '';
+    },
+
+    /**
+     * 처음 열었을 때 보일 안내 카드(짧은 말 그대로 코디에게 묻거나 화면을 연다). caps: {intents, share}.
+     * 알람은 코디 앱(기본 앱을 직접 여는 곳)에서만, 웹에서는 캘린더 일정으로 대신한다. 초대는 공유·복사가 될 때만.
+     */
+    guideCards(caps) {
+      const c = caps || {};
+      const list = [
+        { id: 'MOCK', label: '내 모의고사 틀린 문제 설명해 줘', kind: 'ask', text: '내 디지털 모의고사에서 틀린 문제를 하나씩 쉽게 설명해 줘.' },
+        { id: 'COMPARE', label: '다른 AI랑 답 비교해 줘', kind: 'compare' },
+        c.intents
+          ? { id: 'ALARM', label: '내일 7시 단어 시험 알람', kind: 'ask', text: '내일 아침 7시에 「단어 시험」 알람 맞춰 줘.' }
+          : { id: 'ALARM', label: '내일 7시 단어 시험 일정 넣기', kind: 'ask', text: '내일 아침 7시에 「단어 시험」 일정을 캘린더에 넣어 줘.' }
+      ];
+      if (c.share) list.push({ id: 'INVITE', label: '친구 초대하기', kind: 'invite' });
+      return list;
+    },
+
+    /** 휴대폰 번호·메일이 보이는가(AI 앱으로 보내기 전에 막는다). */
+    hasContact(text) {
+      return /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}|[\w.+-]+@[\w-]+\.[\w.]+/.test(String(text || ''));
+    },
+
+    /** 「답 비교」 요청: 두 답이 모두 있고 4000자 이내일 때만 /compare 본문을 만든다. */
+    compareRequest(first, second) {
+      const a = String(first || '').trim(), b = String(second || '').trim();
+      if (!a || !b) return { error: '두 AI의 답을 모두 넣어 줘.' };
+      if (a.length > 4000 || b.length > 4000) return { error: '답은 4000자까지 비교할 수 있어. 중요한 부분만 남겨 줘.' };
+      return { body: { answers: [{ source: '비서 A', text: a, ok: true }, { source: '비서 B', text: b, ok: true }] } };
+    },
+
+    /** 휴대폰에 등록된 AI 앱 중 앞의 두 곳 → 첫 번째·두 번째 답 칸. */
+    assistantChoices(list) {
+      return (Array.isArray(list) ? list : []).filter(a => a && a.source).slice(0, 2)
+        .map((a, i) => ({ source: a.source, label: a.label || a.source, box: i }));
+    },
+
+    /**
+     * 공유로 돌아온 답을 넣을 칸(0·1). 방금 물어본 앱(hint)이 정한 칸이 있으면 그 칸, 없으면 빈 칸 중 첫째. 둘 다 차 있으면 null.
+     * sentTo: {앱 출처: 칸}, values: [첫 번째 답, 두 번째 답].
+     */
+    answerSlot(hint, sentTo, values) {
+      const v = values || [];
+      if (hint && sentTo && sentTo[hint] !== undefined && !String(v[sentTo[hint]] || '').trim()) return sentTo[hint];
+      const empty = [0, 1].find(i => !String(v[i] || '').trim());
+      return empty === undefined ? null : empty;
+    },
+
     /** 최근 대화만 남긴다(서버는 대화를 저장하지 않음). */
     trimHistory(history) {
       return history.slice(Math.max(0, history.length - MAX_TURNS));
@@ -164,6 +219,7 @@
     if (text) form.append('text', text);
     SC.trimHistory(history).forEach(t => { form.append('q', t.q); form.append('a', t.a); });
     if (photo) form.append('photo', photo);
+    if (intentsReady()) form.append('phoneReady', 'true');
     status('');
     try {
       const answer = await call('/ask', { method: 'POST', body: form });
@@ -251,6 +307,219 @@
 
   function showLimit(used, max) {
     if (max) $('scLimit').textContent = '오늘 ' + used + ' / ' + max + '번 썼어 (재원생 무료)';
+  }
+
+  /** 코디 앱(안드로이드) 안에서만 있는 기능. 웹에서는 null. */
+  function nativePlugin(name) {
+    const n = window.Capacitor;
+    return n && n.isNativePlatform && n.isNativePlatform() && n.isPluginAvailable && n.isPluginAvailable(name)
+      ? n.Plugins[name] : null;
+  }
+
+  function addButton(row, label, run, line) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'na-btn sc-small' + (line ? ' is-line' : '');
+    btn.textContent = label;
+    btn.addEventListener('click', run);
+    row.appendChild(btn);
+  }
+
+  // 처음 안내: 처음 열었을 때만 짧은 말 카드를 보여 준다(하나 누르거나 닫으면 다음부터 안 보임).
+  function canShareInvite() {
+    return !!(nativePlugin('CodiKakaoShare') || navigator.share || (navigator.clipboard && navigator.clipboard.writeText));
+  }
+
+  function guideSeen(set) {
+    try {
+      if (set) localStorage.setItem('scGuideSeen', '1');
+      return localStorage.getItem('scGuideSeen') === '1';
+    } catch (e) { return !!set; }
+  }
+
+  function renderGuide() {
+    const box = $('scGuide');
+    if (guideSeen()) { box.hidden = true; return; }
+    const chips = $('scGuideChips');
+    chips.innerHTML = '';
+    SC.guideCards({ intents: intentsReady(), share: canShareInvite() }).forEach(g => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sc-chip sc-guide-chip';
+      b.textContent = g.label;
+      b.addEventListener('click', () => {
+        guideSeen(true);
+        report('GUIDE_OPEN', 'OK');
+        if (g.kind === 'ask') ask('ASK_TYPED', g.text);
+        else if (g.kind === 'compare') openCompare();
+        else if (g.kind === 'invite') openInvite();
+      });
+      chips.appendChild(b);
+    });
+    box.hidden = false;
+  }
+
+  // 답 비교: 같은 질문을 내 AI 앱 두 곳에 보내고, 받은 답 두 개를 코디가 비교한다(원장 비서실장과 같은 공유 통로·같은 비교).
+  const sentTo = {};
+  let receiving = false;
+
+  function openCompare() {
+    const box = $('scCompare');
+    box.open = true;
+    if (!$('scCmpQ').value && history.length) $('scCmpQ').value = history[history.length - 1].q;
+    box.scrollIntoView({ block: 'start' });
+    $('scCmpQ').focus();
+  }
+
+  async function renderCompareSend() {
+    const row = $('scCmpSend');
+    const share = nativePlugin('CodiShare');
+    let choices = [];
+    if (share && share.assistants) {
+      try { choices = SC.assistantChoices((await share.assistants()).list); } catch (e) { choices = []; }
+    }
+    row.innerHTML = '';
+    choices.forEach(c => addButton(row, c.label + '에 물어보기', () => sendQuestion(c)));
+    if (!choices.length) addButton(row, share || navigator.share ? 'AI 앱에 보내기' : '질문 복사', () => sendQuestion(null));
+    if (share && share.registerAssistant) {
+      addButton(row, 'AI 앱 등록', async () => {
+        try { await share.registerAssistant(); } catch (e) { status((e && e.message) || '등록하지 못했어.'); }
+        renderCompareSend();
+      }, true);
+    }
+    $('scCmpHow').textContent = choices.length
+      ? '버튼을 누르면 그 AI 앱이 열려. 거기서 보내고, 답이 나오면 「공유 → 코디」를 눌러 줘. 답이 아래 칸에 들어와.'
+      : 'AI 앱 하나에 보내 답을 받고, 다른 AI 앱에도 한 번 더 보내 줘. 받은 답은 복사해서 아래 칸에 붙여 넣어.';
+  }
+
+  async function sendQuestion(choice) {
+    const text = $('scCmpQ').value.trim();
+    if (!text) { status('물어볼 것을 먼저 써 줘.'); $('scCmpQ').focus(); return; }
+    if (SC.hasContact(text)) { status('전화번호·메일은 빼고 보내 줘.'); return; }
+    const share = nativePlugin('CodiShare');
+    try {
+      if (choice && share) {
+        await share.handoff({ source: choice.source, text });
+        sentTo[choice.source] = choice.box;
+      } else if (share && share.open) await share.open({ text });
+      else if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); status('질문을 복사했어. AI 앱에 붙여 넣어 줘.'); }
+      report('ASSISTANT_SEND', 'OK');
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') status((e && e.message) || 'AI 앱을 열지 못했어. 다시 눌러 줘.');
+    }
+  }
+
+  async function compare() {
+    const req = SC.compareRequest($('scCmpA').value, $('scCmpB').value);
+    if (req.error) { status(req.error); return; }
+    const out = $('scCmpResult');
+    out.hidden = false;
+    $('scCmpReport').textContent = '비교하는 중…';
+    $('scCmpGo').disabled = true;
+    status('');
+    try {
+      const r = await call('/compare', json('POST', req.body));
+      $('scCmpReport').textContent = r.report;
+      showLimit(r.usedToday, r.dailyLimit);
+      out.scrollIntoView({ block: 'nearest' });
+    } catch (e) {
+      out.hidden = true;
+      status(e.message, e.status === 429 ? null : compare);
+    } finally {
+      $('scCmpGo').disabled = false;
+    }
+  }
+
+  /** AI 앱에서 「공유 → 코디」로 돌아온 글을 답 칸에 넣는다(코디 앱 안에서만). 학생이 보고 「답 비교」를 누른다. */
+  async function receive() {
+    const share = nativePlugin('CodiShare');
+    if (!share || !share.peek || !home || !home.consented || receiving) return;
+    receiving = true;
+    let again = false;
+    try {
+      const item = await share.peek();
+      if (!item || !item.id) return;
+      if (!item.text) {
+        await share.dismiss({ id: item.id });
+        status('답 비교에는 글만 받을 수 있어. 사진은 「모르는 문제 찍기」로 올려 줘.');
+        return;
+      }
+      const boxes = [$('scCmpA'), $('scCmpB')];
+      const slot = SC.answerSlot(item.handoff, sentTo, boxes.map(b => b.value));
+      $('scCompare').open = true;
+      if (slot === null) { status('답 칸이 다 찼어. 한 칸을 비우면 받은 답을 넣어 줄게.'); return; }
+      boxes[slot].value = item.text;
+      await share.dismiss({ id: item.id });
+      status('AI 답을 받았어. 두 답이 모이면 「답 비교」를 눌러 줘.');
+      boxes[slot].scrollIntoView({ block: 'center' });
+      again = true;
+    } catch (e) {
+      /* 대화 화면이 아니면 받지 않는다 */
+    } finally {
+      receiving = false;
+    }
+    if (again) receive();
+  }
+
+  // 친구 초대하기: 내 초대 링크(무작위 코드만)를 학생이 카카오톡·공유로 직접 보낸다. 코디는 아무에게도 먼저 보내지 않는다.
+  let inviteLink = '';
+
+  async function loadInvite() {
+    $('scInviteJoined').textContent = '불러오는 중…';
+    try {
+      const v = await call('/invite');
+      inviteLink = SC.inviteLink(location.origin, v.path);
+      $('scInviteLink').value = inviteLink;
+      const n = Number(v.joined) || 0;
+      $('scInviteJoined').textContent = n > 0 ? '내 링크로 ' + n + '명이 가입했어.' : '아직 내 링크로 가입한 친구가 없어.';
+    } catch (e) {
+      inviteLink = '';
+      $('scInviteJoined').textContent = e.message;
+    }
+  }
+
+  function openInvite() {
+    $('scInvite').open = true;
+    $('scInvite').scrollIntoView({ block: 'start' });
+    if (!inviteLink) loadInvite();
+  }
+
+  async function inviteKakao() {
+    if (!inviteLink) return;
+    const nativeKakao = nativePlugin('CodiKakaoShare');
+    try {
+      if (nativeKakao) await nativeKakao.open({ text: SC.INVITE_TEXT, url: inviteLink });
+      else {
+        const key = document.body.dataset.kakaoKey;
+        if (!key || !window.Kakao) throw new Error('kakao');
+        if (!window.Kakao.isInitialized()) window.Kakao.init(key);
+        window.Kakao.Share.sendDefault({ objectType: 'text', text: SC.INVITE_TEXT,
+          link: { mobileWebUrl: inviteLink, webUrl: inviteLink }, buttonTitle: '코디 보러 가기' });
+      }
+      report('INVITE', 'OK');
+    } catch (e) { inviteShare(); }
+  }
+
+  async function inviteShare() {
+    if (!inviteLink) return;
+    if (navigator.share) {
+      try { await navigator.share({ title: '코디 초대', text: SC.INVITE_TEXT, url: inviteLink }); report('INVITE', 'OK'); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    inviteCopy();
+  }
+
+  async function inviteCopy() {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(SC.INVITE_TEXT + '\n' + inviteLink);
+      report('INVITE', 'OK');
+      $('scInviteJoined').textContent = '복사했어. 카카오톡이나 문자에 붙여 넣어 줘.';
+    } catch (e) {
+      $('scInviteLink').select();
+      $('scInviteJoined').textContent = '링크를 길게 눌러 복사해 줘.';
+    }
   }
 
   function renderCards(cards) {
@@ -382,8 +651,10 @@
     showLimit(home.usedToday, home.dailyLimit);
     $('scExamTitle').value = home.examTitle || '';
     $('scExamDate').value = home.examDate || '';
+    renderGuide();
     renderSteps();
     renderMake();
+    receive();
     Object.entries(home.credits || {}).forEach(([feature, text]) => {
       const chip = document.querySelector('[data-feature="' + feature + '"]');
       if (chip && !chip.querySelector('.sc-credit')) chip.insertAdjacentHTML('beforeend', '<small class="sc-credit">' + SC.esc(text) + '</small>');
@@ -494,6 +765,25 @@
       try { await call('/records', { method: 'DELETE' }); status('지웠어.'); loadMine(); } catch (e) { status(e.message); }
     });
     document.querySelector('[data-feature-link]').addEventListener('click', () => report('EXAM_APP', 'OK'));
+    $('scGuideClose').addEventListener('click', () => { guideSeen(true); $('scGuide').hidden = true; });
+    $('scCompare').addEventListener('toggle', () => { if ($('scCompare').open) renderCompareSend(); });
+    $('scCmpGo').addEventListener('click', compare);
+    const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
+    document.querySelectorAll('[data-paste]').forEach(b => {
+      b.hidden = !canPaste;
+      b.addEventListener('click', async () => {
+        try { $(b.dataset.paste).value = await navigator.clipboard.readText(); }
+        catch (e) { status('칸을 길게 눌러 붙여 넣어 줘.'); }
+      });
+    });
+    ['scCmpA', 'scCmpB'].forEach(id => $(id).addEventListener('input', () => { if (!$(id).value.trim()) receive(); }));
+    $('scInvite').addEventListener('toggle', () => { if ($('scInvite').open && !inviteLink) loadInvite(); });
+    $('scInviteKakao').addEventListener('click', inviteKakao);
+    $('scInviteShare').addEventListener('click', inviteShare);
+    $('scInviteCopy').addEventListener('click', inviteCopy);
+    const share = nativePlugin('CodiShare');
+    if (share && share.addListener) share.addListener('incoming', receive);
+    window.addEventListener('pageshow', receive);
   }
 
   function profileBody(over) {

@@ -71,13 +71,14 @@ public class CodiSharePlugin extends Plugin {
         notifyListeners("incoming", new JSObject());
         String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
         String page = bridge.getWebView().getUrl();
-        if (page != null && page.startsWith(origin + "/") && !chatPage(page, origin))
-            bridge.getWebView().loadUrl(origin + "/codi");
+        String to = page != null && page.startsWith(origin + "/") ? CodiHandoff.receivePath(Uri.parse(page).getPath()) : null;
+        if (to != null) bridge.getWebView().loadUrl(origin + to);
         intent.setAction(null);
     }
 
+    /** 코디 대화 화면: 원장 /codi 와 학생 /naesintest/app/codi(원장 결정 2026-12-10 — 학생도 답 비교를 같은 공유 통로로). */
     private static boolean chatPage(String page, String origin) {
-        return page != null && page.startsWith(origin + "/") && "/codi".equals(Uri.parse(page).getPath());
+        return page != null && page.startsWith(origin + "/") && PhoneIntent.trustedPath(Uri.parse(page).getPath());
     }
 
     @PluginMethod

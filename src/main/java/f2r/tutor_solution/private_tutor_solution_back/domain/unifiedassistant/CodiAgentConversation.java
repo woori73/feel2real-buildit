@@ -248,14 +248,34 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               List.of(), List.of(), CodiSharedMaterial.IMAGE.equals(cleanedInput) ? Collections.singletonList(null) : List.of());
         });
       }
-      return generate(p, academy, room, claim.history(), body, input, photos, lease, preview, started);
+      return CodiFailureLog.withRequest(body.requestId(),
+          () -> generate(p, academy, room, claim.history(), body, cleanedInput, photos, lease, preview, started));
     } catch (RuntimeException failure) {
       if (body.sharedMaterial() == null || photos != null)
         CodiToolActivity.record(provider(body), CodiToolActivity.Outcome.FAILED, 0, started, clock.instant());
+      logGatewayFailure(failure, body, preview, started);
       throw failure;
     } finally {
       release(room, lease);
     }
+  }
+
+  /**
+   * 공급자 호출 밖(도구 연결·공유 검토 등)에서 생긴 502·503·504도 원인 한 줄을 남긴다. 공급자 실패(ModelFailure)와
+   * 설정 없음·한도 소진(CodiFailureLog.Logged)은 이미 그 자리에서 한 줄을 남겼으므로 건너뛴다.
+   */
+  private void logGatewayFailure(RuntimeException failure, Request body,
+      java.util.function.Consumer<String> preview, Instant started) {
+    if (!(failure instanceof ResponseStatusException status) || failure instanceof CodiMessages.ModelFailure
+        || failure instanceof CodiFailureLog.Logged) return;
+    int code = status.getStatusCode().value();
+    if (code != 502 && code != 503 && code != 504) return;
+    int tools = preview instanceof CodiToolActivity activity ? activity.steps().size() : 0;
+    long elapsed = Math.max(0, java.time.Duration.between(started, clock.instant()).toMillis());
+    CodiFailureLog.withRequest(body.requestId(), () -> {
+      CodiFailureLog.warn(code, "conversation", "gateway_" + code, provider(body), elapsed, tools, failure);
+      return null;
+    });
   }
 
   private record Claim(Room room, List<Turn> history, Answer answer) {}
