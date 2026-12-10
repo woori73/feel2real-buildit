@@ -19,7 +19,7 @@ class CodiWorkResumeController {
   private final CodiAgentConversation conversation;
 
   /** personal=true면 업무 공간 없는 개인 비서(academyName=null, 학원 도구 없음). */
-  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected, boolean personal) {}
+  record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected, boolean personal, boolean wikiAuthorized) {}
 
   @GetMapping("/api/dashboard/codi-agent/session")
   @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
@@ -27,10 +27,10 @@ class CodiWorkResumeController {
     response.setHeader("Cache-Control", "no-store");
     long academy = access.requireWorkspace(principal);
     if (academy == CodiAppAccess.PERSONAL) {
-      return new Session(null, conversation.resume(principal, academy), true, false, true);
+      return new Session(null, conversation.resume(principal, academy), true, false, true, false);
     }
     String name = academies.findById(academy).map(Academy::getName).orElseThrow(CodiAppAccess.NotReady::new);
-    return new Session(name, conversation.resume(principal, academy), true,
-        conversation.connected(principal, academy), false);
+    var connections = conversation.connections(principal, academy);
+    return new Session(name, conversation.resume(principal, academy), true, connections.f2r(), false, connections.wiki());
   }
 }

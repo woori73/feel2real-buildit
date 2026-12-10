@@ -66,8 +66,13 @@ public class CodiWorkAgent {
     }
   }
   public record Choice(String id, String label) {}
+  public record Document(String title, String preview, String actionUrl) {}
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
-      List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      List<CodiBatchAttendance.Row> rows, Map<String, String> phone, Document document) {
+    Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
+        List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      this(id, type, summary, choices, status, undoable, rows, phone, null);
+    }
     Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
         List<CodiBatchAttendance.Row> rows) {
       this(id, type, summary, choices, status, undoable, rows, null);
@@ -90,7 +95,11 @@ public class CodiWorkAgent {
       this(conversationId,message,cards,monthlyConfirmed,null);
     }
   }
-  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources) {
+  public record RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views, String requestId, List<UUID> attachmentSources, Instant createdAt) {
+    RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools,
+        List<View> views, String requestId, List<UUID> attachmentSources) {
+      this(question, reply, cards, model, tools, views, requestId, attachmentSources, null);
+    }
     RestoredTurn(String question, String reply, List<Card> cards, String model, List<CodiToolActivity.Step> tools, List<View> views) { this(question,reply,cards,model,tools,views,null,List.of()); }
     RestoredTurn(String question,String reply,List<Card> cards,String model,List<CodiToolActivity.Step> tools) { this(question,reply,cards,model,tools,List.of()); }
     RestoredTurn(String question, String reply, List<Card> cards, String model) { this(question,reply,cards,model,List.of()); }

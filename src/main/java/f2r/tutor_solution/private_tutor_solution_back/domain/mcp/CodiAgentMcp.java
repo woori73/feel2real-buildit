@@ -56,7 +56,7 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator, deviceControl;
+    private final boolean coordinator, deviceControl, wiki;
     public boolean hasDeviceControl() { return deviceControl; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
     public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
@@ -67,19 +67,19 @@ public class CodiAgentMcp {
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
+    public boolean hasWikiAccess() { return wiki; }
     private final Instant until = clock.instant().plusSeconds(300);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
-    private String noticeTable;
     private final CodiViewCards views = new CodiViewCards();
     public synchronized List<CodiViewCards.View> views() { return views.list(); }
 
-    public synchronized String noticeTable() { return noticeTable; }
 
     private Turn(String grant, long owner, long academy, Set<String> scopes) {
       this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
       this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
+      this.wiki = scopes.contains("wiki:read") && oauth.scopeAllowed("wiki:read");
       this.grant = grant;
       this.owner = owner;
       this.academy = academy;
@@ -93,9 +93,8 @@ public class CodiAgentMcp {
       return List.copyOf(decisions);
     }
 
-    public String url() {
-      return oauth.resource();
-    }
+    public String url() { return oauth.resource(); }
+
 
     public synchronized boolean hasPendingPhotos() { return !pendingPhotos.isEmpty(); }
 
@@ -117,7 +116,6 @@ public class CodiAgentMcp {
     public synchronized void close() {
       pendingPhotos.clear();
       forwarded.clear();
-      noticeTable = null;
       live.remove(bearer);
     }
   }
@@ -271,14 +269,11 @@ public class CodiAgentMcp {
       turn.views.begin(name);
       Object result = gateway.execute(i, name, args);
       boolean hasView = turn.views.accept(name, result, json);
-      if ("f2r_gov_support_list".equals(name) && result instanceof Map<?, ?> notices)
-        turn.noticeTable = CodiPublicNoticeTable.render(json.valueToTree(notices));
       if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {
         boolean delivered = turn.forwarded.contains(gradingId);
         if (!delivered) turn.pendingPhotos.putIfAbsent(gradingId, bundle);
         var metadata = new LinkedHashMap<String,Object>(bundle);
-        metadata.put("instruction", delivered ? "이미 받은 사진으로 현재 요청을 마치세요."
-            : "사진은 이 요청의 다음 모델 입력에 직접 첨부됩니다. 다시 조회하거나 사용자에게 업로드를 요청하지 마세요.");
+        metadata.put("imageDelivery", delivered ? "attached" : "pending_attachment");
         return new ToolReply(metadata, false);
       }
       Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;

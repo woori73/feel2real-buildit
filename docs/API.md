@@ -6352,3 +6352,9 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | POST /{room}/{id}/dismiss | 이 위임을 진행 카드와 결과 연결 후보에서 제거한다. |
 
 대화 요청의 선택 필드 `assistantSlots`는 기기에 등록한 비서의 번호 목록이다. 등록 별칭·패키지는 전송하지 않는다. Android는 해당 앱의 공식 ACTION_SEND를 열고 보내기는 사용자가 누른다. 전송 여부를 외부 앱에서 관찰할 수 없어 진행 시각은 공유 화면을 연 때를 뜻한다. 상세 지시문·비교용 결과·검토 카드는 원장별 기기 IndexedDB에 7일 보관한다. 앱이 닫혀 있는 동안 만료된 건은 대화 복귀 시 진행 카드에서 안내한다.
+
+### 코디 대화 연결 상태
+
+코디 대화의 `/api/dashboard/codi-agent/session`은 `toolsConnected`와 `wikiAuthorized`로 현재 원장·학원의 F2R 및 내신 Wiki 동의 여부를 반환한다. 코디의 모델 요청은 질문의 종류와 무관하게 현재 회차용 F2R·Wiki MCP를 함께 전달한다. 별도 Wiki 경로 `POST /mcp/wiki`는 코디 대화의 단기 자격 증명으로만 사용할 수 있고 기존 `wiki:read` 권한을 검사한 뒤 `get_final_context`를 제공한다. 이 경로는 Wiki의 학원 범위 조회를 재사용한다. OAuth 동의가 없거나 만료된 연결은 화면에 표시한다.
+
+코디의 대화 복원은 각 서버 회차의 `createdAt`으로 한국 날짜를 구분한다. 새 대화 화면은 이 기기의 보이는 대화만 비운다. 기존 회차와 기억은 그대로 조회할 수 있다. 안내문 저장 응답의 `cards[].document`에는 `title`, `preview`, 사람이 마지막으로 보낼 때 쓰는 `actionUrl`이 들어간다.

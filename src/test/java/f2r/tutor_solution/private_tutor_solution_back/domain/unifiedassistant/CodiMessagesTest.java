@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
   @Test
-  void givenCodiTurn_whenBuildingRequest_thenViewHintRequiresAnActualCard() {
+  void givenCodiTurnAndCard_whenBuildingRequest_thenBehaviorStaysWithModel() {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
     when(turn.bearer()).thenReturn("test-bearer");
@@ -20,12 +20,12 @@ class CodiMessagesTest {
     var messages = new CodiMessages(null, "quick", "deep", clock);
     assertThat(messages.request(List.of(), "출결", null, turn).system().toString()).doesNotContain(hint);
     when(turn.views()).thenReturn(List.of(new CodiViewCards.View("ATTENDANCE_VIEW", "출결", List.of(), List.of(), List.of(), null)));
-    assertThat(messages.request(List.of(), "출결", null, turn).system().toString()).contains(hint);
+    assertThat(messages.request(List.of(), "출결", null, turn).system().toString()).doesNotContain(hint);
     assertThat(messages.request(List.of(), "안녕", null, null).system().toString()).doesNotContain(hint);
   }
 
   @Test
-  void givenPromiseWithoutTools_whenStreaming_thenRequestResultOnceAndReturnIt() throws Exception {
+  void givenPromiseWithoutTools_whenStreaming_thenDoNotInventAServerFollowUp() throws Exception {
     var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/v1/messages", exchange -> {
@@ -36,9 +36,8 @@ class CodiMessagesTest {
     try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
         .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
         "quick", "deep", clock)) {
-      assertThat(transport.answer(List.of(), "오늘 할 일을 확인해 줘", null, null).text()).isEqualTo("확인된 결과입니다.");
-      assertThat(bodies).hasSize(2);
-      assertThat(bodies.getLast()).contains("다시 확인하겠습니다.", "지금 바로 확인해서 결과로 답하세요");
+      assertThat(transport.answer(List.of(), "오늘 할 일을 확인해 줘", null, null).text()).isEqualTo("다시 확인하겠습니다.");
+      assertThat(bodies).hasSize(1);
     } finally {
       server.stop(0);
     }
@@ -66,57 +65,29 @@ class CodiMessagesTest {
         .isEqualTo("provider_http_400");
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.CsvSource({
-      "true,400,Could not connect to MCP server,200,2",
-      "true,400,Could not connect to MCP server,400,2",
-      "true,400,MCP server returned HTTP 401 Unauthorized,200,2",
-      "true,400,Invalid request,400,1",
-      "false,400,Could not connect to MCP server,400,1"
-  })
-  void givenProviderFailure_whenSending_thenOnlyMcp400RetriesOnceWithoutTools(
-      boolean connected, int status, String detail, int secondStatus, int expectedCalls) throws Exception {
+  @Test
+  void givenMcpConnectionFailure_whenSending_thenReturnFailureWithoutDroppingTools() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
     server.createContext("/v1/messages", exchange -> {
       bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-      if (bodies.size() == 2 && secondStatus == 200) {
-        CodiAgentTransportTest.sendStream(exchange, false);
-      } else {
-        var error = ("{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"" + detail + "\"}}")
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
-        exchange.sendResponseHeaders(status, error.length);
-        try (var out = exchange.getResponseBody()) { out.write(error); }
-      }
+      var error = ("{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Could not connect to MCP server\"}}")
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(400, error.length);
+      try (var out = exchange.getResponseBody()) { out.write(error); }
     });
-    var turn = connected ? mock(CodiAgentMcp.Turn.class) : null;
-    if (connected) {
-      when(turn.url()).thenReturn("https://example.invalid/mcp");
-      when(turn.bearer()).thenReturn("pilot-test-bearer");
-    }
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic-turn");
     server.start();
     try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
         .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
         "quick", "deep", clock)) {
-      var history = List.of(new CodiMessages.Exchange("이전 문장", "이전 답"));
-      if (secondStatus == 200) {
-        assertThat(transport.answer(history, "교정해 줘", null, turn).text())
-            .isEqualTo("F2R 도구 연결이 잠시 안 됩니다\n\n최종 결과");
-      } else {
-        assertThatThrownBy(() -> transport.answer(history, "교정해 줘", null, turn))
-            .isInstanceOf(CodiMessages.ModelFailure.class);
-      }
-      assertThat(bodies).hasSize(expectedCalls);
-      if (expectedCalls == 2) {
-        verify(turn).close();
-        assertThat(bodies.get(0)).contains("mcp_servers", "pilot-test-bearer");
-        assertThat(bodies.get(1)).contains("교정해 줘", "이전 문장", "web_search")
-            .doesNotContain("mcp_servers","pilot-test-bearer","mcp_toolset");
-      }
-    } finally {
-      server.stop(0);
-    }
+      assertThatThrownBy(() -> transport.answer(List.of(), "교정해 줘", null, turn))
+          .isInstanceOf(CodiMessages.ModelFailure.class);
+      assertThat(bodies).singleElement().asString().contains("mcp_servers", "https://example.invalid/mcp/wiki");
+    } finally { server.stop(0); }
   }
 
   @Test
@@ -146,18 +117,10 @@ class CodiMessagesTest {
       assertThat(images.get(1).at("/source/data").asText()).isEqualTo("AQI=");
       assertThat(images.get(2).at("/source/data").asText()).isEqualTo("AwQ=");
       assertThat(images.get(2).at("/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(images.get(3).path("text").asText()).contains("f2r_grading_save");
+      assertThat(images.size()).isEqualTo(3);
       assertThat(second.path("model").asText()).isEqualTo("deep");
       assertThat(reply.text()).isEqualTo("최종 결과");
     } finally { server.stop(0); }
-  }
-
-  @Test
-  void givenModelEchoesStatusFromHistory_whenRenderingFallback_thenNoticeAppearsOnce() {
-    String notice = CodiMessages.TOOL_OUTAGE;
-    assertThat(CodiMessages.withOutageNotice(notice + "\n\n첫 문단\n\n둘째 문단"))
-        .isEqualTo(notice + "\n\n첫 문단\n\n둘째 문단");
-    assertThat(CodiMessages.withOutageNotice(notice)).isEqualTo(notice);
   }
 
   @Test
@@ -252,11 +215,11 @@ class CodiMessagesTest {
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
 
   @Test
-  void givenLongLearningMemory_whenOwnerGreets_thenMemoryDoesNotSelectExpensiveModel() {
+  void givenLongLearningMemory_whenOwnerGreets_thenUseTheSameModelAsOtherRequests() {
     String q="안녕";
     String withMemory=q+"\n참고 자료: "+"시험 분석과 채점 ".repeat(220);
     var req=messages.request(List.of(),q,null,null,withMemory);
-    assertThat(req.model().asString()).isEqualTo("claude-haiku-5-5");
+    assertThat(req.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(req.messages().toString()).contains("참고 자료");
   }
 
@@ -271,8 +234,8 @@ class CodiMessagesTest {
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.tools().orElseThrow()).hasSize(3);
     assertThat(request.maxTokens()).isEqualTo(CodiLimits.DEEP_OUTPUT_TOKENS);
-    assertThat(request.messages().toString()).contains("18:25", "Asia/Seoul", "Send me the report");
-    assertThat(request.system().toString()).contains("무엇이든").doesNotContain("학원 업무만");
+    assertThat(request.messages().toString()).contains("18:25", "한국 시간", "Send me the report");
+    assertThat(request.system().toString()).contains("인공지능 비서 코디").doesNotContain("학원 업무만");
   }
 
   @Test
@@ -291,10 +254,10 @@ class CodiMessagesTest {
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.thinking()).isPresent();
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
-    assertThat(request.mcpServers().orElseThrow()).hasSize(1);
-    assertThat(request.tools().orElseThrow()).hasSize(4);
+    assertThat(request.mcpServers().orElseThrow()).hasSize(2);
+    assertThat(request.tools().orElseThrow()).hasSize(5);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("답을 소리로 읽어", "전화 모드로 말로 대화", "phone_action");
+    assertThat(base.text()).contains("인공지능 비서 코디", "마지막 승인 버튼").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
@@ -340,9 +303,9 @@ class CodiMessagesTest {
       assertThat(reply.usage().output()).isEqualTo(15);
       assertThat(beta.get()).contains("mcp-client-2025-11-20");
       var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
-      assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_search_20260318");
-      assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_fetch_20260318");
-      assertThat(body.path("tools").get(2).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
+      assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_search_20260318");
+      assertThat(body.path("tools").get(3).path("type").asText()).isEqualTo("web_fetch_20260318");
+      assertThat(body.path("tools").get(3).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
       assertThat(body.path("stream").asBoolean()).isTrue();
       assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
       assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())

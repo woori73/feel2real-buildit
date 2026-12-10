@@ -305,3 +305,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-scroll-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(0, 0, 0, .08); border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .14); color: #1f2a24; cursor: pointer; }
 .codi-scroll-bottom[hidden] { display: none; }
 .codi-scroll-bottom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#codiNewConversation, #codiListenLatest { min-height: 44px; }
+#codiPast > summary, .codi-closed-turn > summary { min-height: 44px; padding: 8px 12px; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  #codiNewConversation, #codiListenLatest { font-size: .8rem; padding-inline: .55rem; }
+}
