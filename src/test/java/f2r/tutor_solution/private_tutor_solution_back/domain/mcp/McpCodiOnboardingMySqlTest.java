@@ -49,6 +49,7 @@ class McpCodiOnboardingMySqlTest {
   @Autowired McpGateway gateway;
   @Autowired CoordPcTaskService tasks;
   @Autowired JdbcTemplate jdbc;
+  @Autowired jakarta.persistence.EntityManager entityManager;
   @Autowired org.springframework.test.web.servlet.MockMvc mvc;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider jwt;
 
@@ -152,6 +153,61 @@ class McpCodiOnboardingMySqlTest {
     assertThatThrownBy(() -> call(identity, "f2r_student_change", JSON.createObjectNode().put("requestId", requestId())
         .put("action", "CREATE").put("name", "테스트").put("businessId", away)))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenTwoPseudonymStudents_whenOneTuitionBillIsApproved_thenOnlyThatStudentGetsTheLink() throws Exception {
+    // given
+    var owner = signup("한 명 청구 시험 학원");
+    var actor = consent(owner);
+    long business = business(owner);
+    long selected = billingStudent(business, "가명 새싹", 8000L, "ENROLLED");
+    long other = billingStudent(business, "가명 나무", 9000L, "ENROLLED");
+    String month = "2026-12";
+    var req = billRequest(business, month).put("studentId", selected).put("billedAmount", 1000);
+    var definition = gateway.tools(actor).stream().filter(tool -> "f2r_tuition_bill_month".equals(tool.get("name")))
+        .findFirst().orElseThrow();
+    var properties = JSON.valueToTree(definition).path("inputSchema").path("properties").propertyNames();
+    assertThat(properties).contains("studentId", "billedAmount").doesNotContain("bankName", "bankAccountNo", "bankAccountHolder");
+    var needsSetup = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
+    assertThat(needsSetup.has("jobId")).isFalse();
+    jdbc.update("UPDATE easy_businesses SET billing_bank_name=?,billing_account_no=?,billing_account_holder=? WHERE business_id=?",
+        "가명 은행", "000-000-0000", "가명 예금주", business);
+    // Setup is committed before the next request in the app. Drop the test transaction’s old account snapshot.
+    entityManager.flush();
+    entityManager.clear();
+
+    // when
+    var draft = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(draft.path("jobId").asText()).isNotBlank();
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(1000L);
+    assertThat(draft.at("/summary/counts/links").asLong()).isOne();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND target_month=?",
+        Long.class, business, month)).isZero();
+    var confirmed = call(actor, "f2r_confirm", approval(draft));
+    var retried = call(actor, "f2r_confirm", approval(draft));
+
+    // then
+    assertThat(confirmed.path("sendPageUrl").asText())
+        .as("청구 승인 상태 %s, 오류 %s", confirmed.path("status").asText(""), confirmed.path("error").asText(""))
+        .contains("/easy/billing/send/");
+    assertThat(retried.path("sendPageUrl")).isEqualTo(confirmed.path("sendPageUrl"));
+    assertThat(jdbc.queryForObject("SELECT billed_amount FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, selected, month)).isEqualTo(1000L);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, other, month)).isZero();
+    assertThat(jdbc.queryForObject("""
+        SELECT l.bank_account_no FROM easy_tuition_bill_links l JOIN easy_tuition_payments p USING (payment_id)
+        WHERE p.business_id=? AND p.student_id=? AND p.target_month=?
+        """, String.class, business, selected, month)).isEqualTo("000-000-0000");
+    var page = sendPage(owner, draft.path("jobId").asText())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+    @SuppressWarnings("unchecked")
+    var shared = (List<f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionSharePage.Row>)
+        page.getModelAndView().getModel().get("rows");
+    assertThat(shared).singleElement().satisfies(link -> assertThat(link.amount()).isEqualTo(1000L));
+    assertThat(confirmed.toString()).doesNotContain("000-000-0000", "가명 새싹", "가명 나무");
   }
 
   @Test

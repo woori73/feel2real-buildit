@@ -238,8 +238,8 @@ public class CodiAgentMcp {
     var def = definition(i, name);
     var annotations = def.get("annotations");
     boolean read = annotations instanceof Map<?, ?> a && Boolean.TRUE.equals(a.get("readOnlyHint"));
-    boolean draft =
-        Set.of("f2r_attendance_mark", "f2r_grading_save", "f2r_record_change", "f2r_ledger_answer", "f2r_ledger_rule_change").contains(name);
+    boolean draft = def.get("_meta") instanceof Map<?, ?> metadata
+        && Boolean.TRUE.equals(metadata.get(McpGateway.PREPARES_DRAFT));
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
       if ("lg_control".equals(name)) {
@@ -259,6 +259,11 @@ public class CodiAgentMcp {
         } else propose(turn, name, args, CodiToolPresentation.draft(name, args,
             Objects.toString(def.get("description"), "")));
         return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+      }
+      if ("f2r_tuition_bill_month".equals(name) && (args.has("bankAccountNo")
+          || args.has("bankAccountHolder") || args.has("bankName"))) {
+        return new ToolReply(Map.of("needsBankAccount", true, "setupUrl", "/codi/setup#billing-account",
+            "message", "원장이 설정 화면에서 수납 계좌를 직접 입력합니다."), false);
       }
       long gradingId = args.path("gradingId").asLong(0);
       if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))

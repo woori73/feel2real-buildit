@@ -16,10 +16,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CodiWorkAgentControllerTest {
   @Test void givenStreamRequest_whenModelFailsBeforeFirstText_thenReturnUsualJsonError() throws Exception {
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
-    when(agent.sendInAcademy(any(), anyLong(), any(), isNull()))
+    when(agent.send(any(), anyLong(), any(), isNull(), any()))
         .thenThrow(new CodiMessages.ModelFailure("provider_connection", false));
     MockMvcBuilders.standaloneSetup(controller).build()
         .perform(post("/api/dashboard/codi-agent/conversation?stream").header("Origin","https://codi.example")
@@ -29,7 +29,7 @@ class CodiWorkAgentControllerTest {
 
   @Test void givenPhoneInMultipartChat_whenSubmitted_thenReturnOnlyGuidanceBeforeImageProcessing() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var images = mock(ImageSanitizer.class);
     var controller = new CodiWorkAgentController(agent, images, academyAccess());
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
@@ -46,7 +46,7 @@ class CodiWorkAgentControllerTest {
   }
 
   @Test void givenForeignInboxFile_whenAttachingReference_thenAccessIsCheckedBeforeImageDecode() throws Exception {
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var images = mock(ImageSanitizer.class);
     var inbox = mock(f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService.class);
     var controller = new CodiWorkAgentController(agent, images, academyAccess());
@@ -75,14 +75,16 @@ class CodiWorkAgentControllerTest {
     var academies = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
     var academy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy.class);
     var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "ADMIN");
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var controller = new CodiWorkResumeController(access, academies, agent);
     var response = new org.springframework.mock.web.MockHttpServletResponse();
     when(access.requireWorkspace(owner)).thenReturn(12L).thenThrow(new CodiAppAccess.NotReady());
     when(academies.findById(12L)).thenReturn(java.util.Optional.of(academy));
     when(academy.getName()).thenReturn("원장님의 학원");
     // when / then
-    org.assertj.core.api.Assertions.assertThat(controller.session(owner, response).academyName()).isEqualTo("원장님의 학원");
+    var session = controller.session(owner, response);
+    org.assertj.core.api.Assertions.assertThat(session.academyName()).isEqualTo("원장님의 학원");
+    org.assertj.core.api.Assertions.assertThat(session.agentEngine()).isTrue();
     org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.session(owner, response)).isInstanceOf(CodiAppAccess.NotReady.class);
     verify(agent).resume(owner, 12);
@@ -90,9 +92,9 @@ class CodiWorkAgentControllerTest {
 
   @Test void givenApprovedOrigin_whenPost_thenNoStoreAndForeignOriginNeverReachesAgent() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    var agent = mock(CodiAgentConversation.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
     ReflectionTestUtils.setField(controller,"origins",List.of("https://codi.example"));
-    when(agent.sendInAcademy(any(), anyLong(), any(), isNull())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
+    when(agent.send(any(), anyLong(), any(), isNull())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     String body = "{\"requestId\":\""+UUID.randomUUID()+"\",\"message\":\"민수 결석\"}";
     // when / then
@@ -106,7 +108,7 @@ class CodiWorkAgentControllerTest {
 
   @Test void givenPhotoUpload_whenRedactionIsNotConfirmed_thenNoPhotoDecodeOrAgentWork() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var images = mock(ImageSanitizer.class);
     var controller = new CodiWorkAgentController(agent, images, academyAccess());
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
@@ -125,10 +127,10 @@ class CodiWorkAgentControllerTest {
 
   @Test void givenClientSuppliedAcademy_whenSubmitting_thenOnlyTheServerSelectedAcademyReachesAgent() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var access = mock(CodiAppAccess.class);
     when(access.requireWorkspace(any())).thenReturn(12L);
-    when(agent.sendInAcademy(any(), eq(12L), any(), isNull()))
+    when(agent.send(any(), eq(12L), any(), isNull()))
         .thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(), "승인 전", List.of(), null));
     var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), access);
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
@@ -139,13 +141,13 @@ class CodiWorkAgentControllerTest {
     mvc.perform(post("/api/dashboard/codi-agent/conversation").param("academyId","20")
         .header("Origin","https://codi.example").contentType("application/json").content(body))
         .andExpect(status().isOk());
-    verify(agent).sendInAcademy(any(), eq(12L), any(), isNull());
+    verify(agent).send(any(), eq(12L), any(), isNull());
     verifyNoMoreInteractions(agent);
   }
 
   @Test void givenExcludedAcademy_whenTextOrPhotoSubmitted_thenPreparingBeforeAgentOrDecode() throws Exception {
     // given
-    var agent = mock(CodiWorkAgent.class);
+    var agent = mock(CodiAgentConversation.class);
     var images = mock(ImageSanitizer.class);
     var access = mock(CodiAppAccess.class);
     when(access.requireWorkspace(any())).thenThrow(new CodiAppAccess.NotReady());
@@ -171,8 +173,7 @@ class CodiWorkAgentControllerTest {
     var academies = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
     var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(8L, "person", "TUTOR");
     var pilot = mock(CodiAgentConversation.class);
-    var controller = new CodiWorkResumeController(access, academies, mock(CodiWorkAgent.class));
-    ReflectionTestUtils.setField(controller, "pilot", pilot);
+    var controller = new CodiWorkResumeController(access, academies, pilot);
     when(access.requireWorkspace(owner)).thenReturn(CodiAppAccess.PERSONAL);
     when(pilot.resume(owner, CodiAppAccess.PERSONAL)).thenReturn(List.of());
     // when
@@ -185,21 +186,23 @@ class CodiWorkAgentControllerTest {
     verify(pilot, never()).connected(any(), anyLong());
   }
 
-  @Test void givenPersonalWorkspaceOnOldEngine_whenSending_thenNotReadyBecauseOldEngineIsAcademyOnly() {
+  @Test void givenPersonalWorkspace_whenSending_thenSameConversationEngineReceivesPersonalScope() {
     // given
     var access = mock(CodiAppAccess.class);
-    var agent = mock(CodiWorkAgent.class);
-    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), access);
+    var conversation = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(conversation, mock(ImageSanitizer.class), access);
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
-    when(access.requireWorkspace(any())).thenReturn(CodiAppAccess.PERSONAL);
     var request = new org.springframework.mock.web.MockHttpServletRequest();
     request.addHeader("Origin", "https://codi.example");
     var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(8L, "person", "TUTOR");
-    // when / then
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.send(owner,
-        new CodiWorkAgent.Request(java.util.UUID.randomUUID(), null, "안녕", null), request, new org.springframework.mock.web.MockHttpServletResponse()))
-        .isInstanceOf(CodiAppAccess.NotReady.class);
-    verifyNoInteractions(agent);
+    when(access.requireWorkspace(owner)).thenReturn(CodiAppAccess.PERSONAL);
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "안녕", null);
+
+    // when
+    controller.send(owner, body, request, new org.springframework.mock.web.MockHttpServletResponse());
+
+    // then
+    verify(conversation).send(owner, CodiAppAccess.PERSONAL, body, null);
   }
 
   /** 학원 업무 공간(12)이 열린 원장. 대화는 업무 공간 기준으로 연다. */

@@ -93,7 +93,6 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
-  engine: ${CODI_ENGINE:agent}
   # 코디 평소 목소리 = 무료 CPU 모델 Supertonic(여성 F1, 남성 M1). 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
   # demo-mode=true일 때만 여성이 ElevenLabs 미나(크레딧 사용). 원장 결정 12-07: 시연 때만 켠다.
   voice:

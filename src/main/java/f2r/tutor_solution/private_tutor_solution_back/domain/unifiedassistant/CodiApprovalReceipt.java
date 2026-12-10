@@ -20,18 +20,33 @@ final class CodiApprovalReceipt {
     if (!message.isEmpty()) lines.add(message);
     if (!status.isEmpty()) lines.add("상태 · " + STATUS.getOrDefault(status, status));
     if (lines.isEmpty()) lines.add(DEFAULT);
-    var links = new HashSet<String>();
-    for (String key : List.of("shareUrl","dashboardUrl","url")) {
-      String url = result.path(key).asString("");
-      if (!safeUrl(url) || !links.add(url)) continue;
-      String label = switch (key) {
-        case "shareUrl" -> "공유 화면 열기";
-        case "dashboardUrl" -> "대시보드 열기";
-        default -> "결과 열기";
-      };
-      lines.add("[" + label + "](" + url + ")");
-    }
+    lines.addAll(links(result));
     return String.join("\n", lines);
+  }
+
+  static String recorded(JsonNode result) {
+    var lines = new ArrayList<String>();
+    lines.add("승인한 내용을 기록했습니다.");
+    lines.addAll(links(result));
+    return String.join("\n", lines);
+  }
+
+  private static List<String> links(JsonNode result) {
+    var values = new LinkedHashMap<String,String>();
+    values.put("카톡 공유 화면 열기", result.path("sendPageUrl").asString(""));
+    values.put("공유 화면 열기", result.path("shareUrl").asString(""));
+    values.put("대시보드 열기", result.path("dashboardUrl").asString(""));
+    values.put("결과 열기", result.path("url").asString(""));
+    var details = result.path("result");
+    values.put("후속 작업 화면 열기", details.path("linkUrl").asString(""));
+    values.put("학생부 열기", details.path("bookUrl").asString(""));
+    values.put("학생 초대 화면 열기", details.path("inviteCardUrl").asString(""));
+    var seen = new HashSet<String>();
+    var lines = new ArrayList<String>();
+    values.forEach((label, url) -> {
+      if (safeUrl(url) && seen.add(url)) lines.add("[" + label + "](" + url + ")");
+    });
+    return lines;
   }
 
   private static String plain(JsonNode result, String key) {

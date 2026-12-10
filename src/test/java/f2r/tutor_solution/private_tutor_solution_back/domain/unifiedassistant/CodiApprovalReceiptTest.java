@@ -19,6 +19,19 @@ class CodiApprovalReceiptTest {
   }
 
   @Test
+  void givenConfirmedBilling_whenShowingReceipt_thenOwnerCanOpenShareScreenWithoutRawAccount() {
+    // given
+    var receipt = json.createObjectNode().put("sendPageUrl", "/easy/billing/send/job");
+    receipt.putObject("result").put("privateAccount", "private-fixture");
+
+    // when
+    var visible = CodiApprovalReceipt.recorded(receipt);
+
+    // then
+    assertThat(visible).isEqualTo("승인한 내용을 기록했습니다.\n[카톡 공유 화면 열기](/easy/billing/send/job)");
+  }
+
+  @Test
   void givenUnsafeLinksAndNestedDataWhenPresentingThenShowOnlyTheReceiptFallback() {
     var receipt = json.createObjectNode().put("shareUrl","javascript:alert(1)")
         .put("url","https://user:private@example.test").put("dashboardUrl","//example.test/path")

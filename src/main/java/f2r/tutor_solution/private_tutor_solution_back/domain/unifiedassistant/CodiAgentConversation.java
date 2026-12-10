@@ -12,7 +12,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards.V
 import java.time.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,7 +20,6 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-@ConditionalOnProperty(name = "codi.engine", havingValue = "agent", matchIfMissing = true)
 @RequiredArgsConstructor
 class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
@@ -492,7 +490,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 if (response.hasNonNull("draftId"))
                   result += "\n[안내문 열기](/dashboard/parent-notices?draft=" + UUID.fromString(response.get("draftId").asText()) + ")";
               } else
-                result = localAttendance || d.tool().equals("f2r_confirm") ? "승인한 내용을 기록했습니다." : CodiApprovalReceipt.format(response);
+                result = localAttendance || d.tool().equals("f2r_confirm")
+                    ? CodiApprovalReceipt.recorded(response) : CodiApprovalReceipt.format(response);
             } catch (ResponseStatusException e) {
               throw e;
             } catch (Exception e) {
