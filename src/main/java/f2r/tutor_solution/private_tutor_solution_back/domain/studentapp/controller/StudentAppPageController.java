@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,12 @@ import org.springframework.web.bind.annotation.GetMapping;
  */
 @Controller
 public class StudentAppPageController {
+  /** 학생 「친구 초대하기」의 카카오톡 공유 창(원장 코디와 같은 공개 JavaScript 키). 비우면 휴대폰 공유·복사로 대신한다. */
+  private final String kakaoKey;
+
+  public StudentAppPageController(@Value("${app.kakao.share.javascript-key:}") String kakaoKey) {
+    this.kakaoKey = kakaoKey == null ? "" : kakaoKey.strip();
+  }
 
   @GetMapping("/naesintest/app")
   public String app() {
@@ -25,7 +32,8 @@ public class StudentAppPageController {
   }
 
   @GetMapping("/naesintest/app/codi")
-  public String codi() {
+  public String codi(Model model) {
+    model.addAttribute("kakaoKey", kakaoKey);
     return "naesintest/codi";
   }
 

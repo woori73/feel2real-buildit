@@ -20,9 +20,11 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/naesintest/app/codi")
 public class StudentCodiController {
   private final StudentCodiService codi;
+  private final StudentCodiInvite invite;
 
-  public StudentCodiController(StudentCodiService codi) {
+  public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite) {
     this.codi = codi;
+    this.invite = invite;
   }
 
   @GetMapping("/home")
@@ -93,6 +95,12 @@ public class StudentCodiController {
   @GetMapping("/handoff")
   public ResponseEntity<Map<String, Object>> handoff(@AuthenticationPrincipal AuthenticatedPrincipal p) {
     return privateJson(codi.handoff(p));
+  }
+
+  /** 친구 초대하기: 내 초대 링크 경로(/i/{code})와 가입 수만. 개인정보 없음. */
+  @GetMapping("/invite")
+  public ResponseEntity<Map<String, Object>> invite(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return privateJson(invite.mine(p));
   }
 
   @DeleteMapping("/records")

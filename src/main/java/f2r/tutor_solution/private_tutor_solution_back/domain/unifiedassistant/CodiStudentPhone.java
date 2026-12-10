@@ -25,9 +25,14 @@ public final class CodiStudentPhone {
           + "서버는 실행하지 않습니다. 보내기·위임은 학생이 카드에서 한 번 승인해야 실행되므로 \"보냈어\"라고 말하지 말고 \"승인하면 보낼게\"라고 하세요. "
           + "전화번호·메일 주소는 넣지 않습니다(받는 사람은 휴대폰 연락처에서 학생이 고릅니다).";
 
-  /** 앱 이름 → 그 앱이 여는 공식 주소(설치돼 있으면 휴대폰이 앱으로 연다). 목록에 없으면 카드는 안내만 한다. */
+  /**
+   * 앱 이름 → 그 앱이 여는 공식 주소(설치돼 있으면 휴대폰이 앱으로 연다). 목록에 없으면 카드는 안내만 한다.
+   * 학생 앱(원장 결정 2026-12-10): 인스타그램(com.instagram.android)·틱톡(com.zhiliaoapp.musically)은 공식 https 주소가 앱 링크로 열린다.
+   */
   static final Map<String, String> APP_LINKS = Map.of(
       "유튜브", "https://www.youtube.com",
+      "인스타그램", "https://www.instagram.com",
+      "틱톡", "https://www.tiktok.com",
       "네이버", "https://m.naver.com",
       "구글 클래스룸", "https://classroom.google.com",
       "EBSi", "https://www.ebsi.co.kr",

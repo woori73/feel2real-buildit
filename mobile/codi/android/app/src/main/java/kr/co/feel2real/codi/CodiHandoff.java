@@ -66,6 +66,16 @@ final class CodiHandoff {
     return null;
   }
 
+  /**
+   * 공유가 들어왔을 때 열 대화 화면 경로. 이미 대화 화면(원장 /codi, 학생 /naesintest/app/codi)이면 null(그대로 둔다).
+   * 학생 앱 화면(/naesintest/app…)에서 받으면 학생 코디로, 그 밖의 사이트 화면이면 원장 코디로 간다.
+   */
+  static String receivePath(String path) {
+    if (PhoneIntent.trustedPath(path)) return null;
+    boolean studentApp = path != null && (path.equals("/naesintest/app") || path.startsWith("/naesintest/app/"));
+    return studentApp ? "/naesintest/app/codi" : "/codi";
+  }
+
   /** 가장 최근에 넘긴 비서 — 그 뒤 HINT_WINDOW 안에 공유로 돌아온 글이면 그 출처를 먼저 골라 둔다. */
   static String hint(String lastSource, long sentAt, long now) {
     if (lastSource == null || sentAt < 0 || now < sentAt || now - sentAt > HINT_WINDOW) return null;
