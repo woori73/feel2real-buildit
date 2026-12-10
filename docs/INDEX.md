@@ -14,6 +14,7 @@
 | **Claude 코드 세션에서 내신·수능 한 줄 지시 / 출제 검수 스크립트** | [exam/NAESIN_CODE_SESSION.md](exam/NAESIN_CODE_SESSION.md) + `scripts/naesin/exam_check.py`·`exam_build.py` |
 | **출제 기준(기출 형식·난이도·오답 선지·지문 변형·정답 유일성·검수·원장 반려 사유) / 수능 변형 수치 기준** | [exam/EXAM_CRITERIA_DETAIL.md](exam/EXAM_CRITERIA_DETAIL.md) |
 | **DB 스키마 / 마이그레이션 / Entity** | [WORKFLOW.md](WORKFLOW.md) §4 번호정책 + [DOMAIN.md](DOMAIN.md) |
+| **새로 합류한 개발자 첫날 (읽는 순서·실행·규칙)** | [ONBOARDING_DEVELOPER_r1.md](ONBOARDING_DEVELOPER_r1.md) |
 | **로컬 실행 / DB 자동 생성 / PR / 배포** | [WORKFLOW.md](WORKFLOW.md) |
 | **ChatGPT Work / Codex 세션에서 repo 열기 (stale checkout·`origin/main` 오판 방지)** | [WORK_GIT_WORKSPACE_WORKFLOW.md](WORK_GIT_WORKSPACE_WORKFLOW.md) |
 | **Windows에서 처음 환경 세팅 (WSL2/Docker/JDK)** | [LOCAL_SETUP_WINDOWS.md](LOCAL_SETUP_WINDOWS.md) |
