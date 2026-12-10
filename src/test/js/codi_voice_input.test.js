@@ -21,7 +21,7 @@ function fixture(overrides = {}, callbacks = {}) {
     schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
   return { controller, history, messages, writes, starts, value: () => value, stops: () => stops, removed: () => removed,
     edit: text => { value = text; }, invalidate: () => { current = false; },
-    result: matches => done({ matches }), fail: (error = 'not printed') => fail(new Error(error)), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
+    result: matches => done({ matches }), fail: (error = 'not printed') => fail(new Error(error)), failWith: error => fail(error), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function started(f) { const promise = f.controller.start(); await new Promise(resolve => setImmediate(resolve)); return { promise }; }
@@ -286,4 +286,84 @@ test('given 전화 모드 리스너 등록 중 취소 when 받아쓰기를 즉�
   released(); await Promise.all([talking, dictating]);
   assert.deepEqual(events.slice(4), ['stop', 'add partialResults', 'add listeningState', 'listen',
     'remove partialResults', 'remove listeningState', 'stop']);
+});
+
+// 앱을 새로 연 뒤 첫 마이크: 인식 서비스가 차가워 마이크가 늦게 열리거나, 열리기 전에 오류로 끝난다.
+function coldFixture(extra = {}) {
+  const handlers = {};
+  const f = fixture({
+    available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }),
+    addListener: async (name, fn) => { handlers[name] = fn; return { remove() {} }; }, ...extra
+  });
+  const failCode = (message, code) => f.failWith(Object.assign(new Error(message), { code }));
+  return { f, handlers, failCode };
+}
+
+test('given 첫 마이크 when Android가 아직 준비 전 then 「준비 중」이고 ready 뒤에만 「듣는 중」', async () => {
+  // given
+  const { f, handlers } = coldFixture();
+  // when
+  const { promise } = await started(f);
+  // then
+  assert.equal(f.history.at(-1), 'requesting');
+  assert.ok(!f.history.includes('listening'));
+  handlers.listeningState({ status: 'ready' });
+  assert.equal(f.history.at(-1), 'listening');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 첫 마이크 when 준비 전 오류(차가운 인식기) then 표준 인식기로 한 번 다시 시작해 받아쓴다', async () => {
+  // given
+  const { f, handlers, failCode } = coldFixture();
+  const { promise } = await started(f);
+  // when
+  failCode('error from server', 'SPEECH_BEFORE_READY_11'); await tick();
+  // then
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[0].preferOnDevice, undefined);
+  assert.equal(f.starts[1].preferOnDevice, false);
+  assert.deepEqual(f.messages, []);
+  handlers.listeningState({ status: 'ready' });
+  f.result(['내일 보강 안내']); await tick();
+  assert.equal(f.value(), '기존 메모 내일 보강 안내');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 표준 인식기로 바꾼 뒤 when 또 준비 전 오류 then 더 바꾸지 않고 기존 실패 처리로 끝난다', async () => {
+  const { f, failCode } = coldFixture();
+  const { promise } = await started(f);
+  failCode('error from server', 'SPEECH_BEFORE_READY_11'); await tick();
+  failCode('error from server', 'SPEECH_BEFORE_READY_11'); await tick();
+  failCode('error from server', 'SPEECH_BEFORE_READY_11'); await tick();
+  await promise;
+  assert.ok(f.starts.slice(1).every(options => options.preferOnDevice === false));
+  assert.ok(f.starts.length <= 3);
+  assert.equal(f.controller.isRunning(), false);
+  assert.deepEqual(f.messages, [fallback]);
+});
+
+test('given 준비된 뒤 when 오류 then 인식기를 바꾸지 않는다(침묵·실패는 기존 규칙)', async () => {
+  const { f, handlers, failCode } = coldFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  failCode('No speech input', 'SPEECH_6'); await tick();
+  f.timeout(300); await tick(); // 조용한 마이크는 잠깐 쉬고 같은 인식기로 다시 듣는다
+  assert.equal(f.starts.length, 2);
+  assert.ok(f.starts.every(options => options.preferOnDevice === undefined));
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 이번만 허용 권한 when 권한 창이 떠 있는 동안 then 화면 숨김으로 취소하지 않도록 대기 중임을 알린다', async () => {
+  // given
+  let grant;
+  const f = fixture({ checkPermissions: async () => ({ speechRecognition: 'prompt' }),
+    requestPermissions: () => new Promise(resolve => { grant = resolve; }) });
+  // when
+  const { promise } = await started(f);
+  // then
+  assert.equal(f.controller.awaitingPermission(), true);
+  grant({ speechRecognition: 'granted' }); await tick(); await tick();
+  assert.equal(f.controller.awaitingPermission(), false);
+  assert.equal(f.starts.length, 1);
+  f.controller.cancel(); f.result([]); await promise;
 });

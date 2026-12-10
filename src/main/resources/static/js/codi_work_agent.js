@@ -244,10 +244,28 @@
   }
   function bubble(question, text) {
     const row = document.createElement('article'); row.className = question ? 'codi-question' : 'codi-answer';
-    if (!question && window.codiMessageMarkup) window.codiMessageMarkup(row,text);
+    if (!question && window.codiMessageMarkup) window.codiMessageMarkup(row,text,{quoteActions});
     else { const p=document.createElement('p'); p.textContent=question ? text : text.replaceAll('**',''); row.append(p); }
     (currentTurn || log).append(row);
     return row;
+  }
+  // 답 속 인용 상자(「>」 줄): [복사]와 [카톡으로 보내기]. 보내기는 기존 공유 버튼 그대로 — 받는 사람과 전송은 원장이 고른다.
+  function quoteActions(box, text) {
+    const actions = document.createElement('div');
+    actions.className = 'codi-share-row codi-quote-actions';
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.className = 'codi-share-button'; copy.textContent = '복사';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = '인용한 글을 복사했어요.';
+      } catch (_) {
+        status.textContent = '복사하지 못했어요. 글을 길게 눌러 복사해 주세요.';
+      }
+    };
+    actions.append(copy);
+    shareButton(actions, '카톡으로 보내기', text);
+    box.append(actions);
   }
   function showAttachments(question, files) {
     const list = document.createElement('ul');

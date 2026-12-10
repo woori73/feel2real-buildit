@@ -71,6 +71,9 @@
     mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
     let generation = 0, running = false, handles = [], timer = null, silenceTimer = null;
     let waitingForReady = false, recognizing = false;
+    // First tap after launch: the recognition service may be cold. 「듣는 중」 is shown only after Android says the
+    // microphone is ready (speech before that is lost), and an error before ready retries once on the standard service.
+    let micReady = false, sessionReady = false, onDevice = true, askingPermission = false;
     let release;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
     function finish() {
@@ -134,6 +137,7 @@
         if (mode === 'talk') silenceTimer = schedule(timeout, 30000);
       }
       finishing=false; hasFinal=false; pendingSpeech=false; waitingForReady=false; recognizing=false;
+      micReady=false; sessionReady=false; onDevice=true;
       running = true; state('requesting');
       if (mode === 'talk') timer = schedule(timeout, 120000);
       try {
@@ -149,7 +153,11 @@
         if (availability.available === false) { message(unavailable); return; }
         const permission = await plugin.checkPermissions();
         if (!valid()) return;
-        const granted = permission.speechRecognition === 'granted' ? permission : await plugin.requestPermissions();
+        let granted = permission;
+        if (permission.speechRecognition !== 'granted') {
+          askingPermission = true; // The system dialog hides the page; that is not leaving the app.
+          try { granted = await plugin.requestPermissions(); } finally { askingPermission = false; }
+        }
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
         const registered = handles;
@@ -169,6 +177,7 @@
           if (!valid()) return;
           registered.push(await plugin.addListener('listeningState', event => {
             if (!valid()) return;
+            if (event.status === 'ready') { micReady = true; sessionReady = true; }
             if (event.status === 'started') {
               pendingSpeech=true; waitingForReady=false; unschedule(quiet);
               unschedule(silenceTimer);
@@ -189,11 +198,11 @@
         let expected = draft.value, transcript = '', failures = 0;
         waitForSpeech();
         while (valid()) {
-          state('listening');
+          state(availability.readyEvents && !micReady ? 'requesting' : 'listening');
           let phrase, recognitionError;
           try {
-            recognizing=true;
-            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}) });
+            recognizing=true; sessionReady=false;
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}) });
             phrase = result.matches?.[0]?.trim();
           } catch (error) {
             if (['Missing permission', 'Insufficient permissions', 'CANCELLED'].includes(error?.message)) throw error;
@@ -203,6 +212,12 @@
           if (readDraft().value !== expected) {
             message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
             return;
+          }
+          if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
+              String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
+            // The microphone never opened (cold service). Retry once on the standard recognizer; not a failure.
+            onDevice = false;
+            continue;
           }
           if (!phrase) {
             const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
@@ -264,7 +279,7 @@
         await release;
       }
     }
-    return { start, finish, cancel, isRunning: () => running };
+    return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, browserPlugin, fallback };
@@ -347,7 +362,10 @@
     controls();
   });
   window.addEventListener('pagehide', cancel);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  // The microphone permission dialog also hides the page; keep that tap alive so the first press works.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !recording?.controller.awaitingPermission?.()) cancel();
+  });
   // Session refresh removes .checking after its event; observe that exact transition.
   new MutationObserver(controls).observe(app, { attributes: true, attributeFilter: ['class'] });
   controls();
