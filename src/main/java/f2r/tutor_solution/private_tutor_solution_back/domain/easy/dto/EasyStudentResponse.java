@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import java.time.LocalDate;
 
@@ -24,7 +25,7 @@ public record EasyStudentResponse(
         student.getSchool(),
         student.getGrade(),
         student.getPhone(),
-        student.getParentPhone(),
+        ParentPhoneField.mask(student.getParentPhone()),
         student.getStatus().name(),
         student.getEnrolledOn(),
         student.getMemo(),

@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studio;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.V1205__encrypt_parent_phone;
 import static org.assertj.core.api.Assertions.*;
 
 import java.sql.*;
@@ -17,7 +19,8 @@ class FlywayStackUpgradeMySqlTest {
     var config =
         Flyway.configure()
             .dataSource(URL + schema, "root", "isolated_test_root")
-            .locations("classpath:db/migration");
+            .locations("classpath:db/migration")
+        .javaMigrations(new V1205__encrypt_parent_phone(new ParentPhoneField("migration-test-fixture", "")));
     if (target != null) config.target(target);
     return config.load();
   }

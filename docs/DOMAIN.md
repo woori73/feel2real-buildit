@@ -257,7 +257,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | school_name | VARCHAR(100) | 학교명 |
 | grade | TINYINT | 학년 |
 | parent_name | VARCHAR(30) | 학부모 이름 |
-| parent_phone | VARCHAR(20) | 학부모 전화번호 |
+| parent_phone | VARCHAR(192), NULL | 학부모 전화번호 AES-GCM 암호문. API에는 끝 4자리만 표시 |
 
 ### 4.4 subjects
 과목 마스터. MVP는 영어만 사용.
@@ -1406,6 +1406,13 @@ open-community 게시글의 원본 문서·이미지 첨부. BuildIt Wiki 변형
 - 상담신청 **완료**는 이벤트가 아니라 `academy_inquiries` 건수로 센다(`AdminAnalyticsEventsService`).
 - 클릭률 = (같은 방문에서 해당 섹션을 본 뒤 클릭한 방문 수) ÷ (섹션이 노출된 방문 수). 섹션 밖 버튼은 계산하지 않음.
 
+### 학부모 연락처 필드 암호화
+
+- `students.parent_phone`과 `easy_students.parent_phone`은 같은 JPA 변환기로 암호화한다. 인증 같은 기존 내부 비교는 복호화된 값을 쓰며, 조회 DTO에는 가린 값만 담는다.
+- V1204에서 두 nullable 필드를 확장하고 V1205 Java 마이그레이션에서 기존 원문을 일괄 변환한다. V1206에서 평문 입력을 막는 형태 제약을 적용한다. 적용된 V 파일은 수정하지 않는다.
+- AES-GCM은 값마다 새로운 nonce를 쓴다. `PARENT_PHONE_ENCRYPTION_KEY`를 별도로 주입하면 그 키로 목적별 키를 파생한다. 개발 환경에서 별도 키가 없으면 JWT 비밀에서 목적별 키를 파생한다. 운영에서 키가 없으면 오류를 기록하고 앱은 부팅한다. 연락처 접근은 503이며 기존 값 변환과 제약 적용은 키 설정 뒤로 보류한다. 최초 적용에 사용한 비밀을 유지해야 한다. 동일 키를 유지하지 않은 채 설정을 바꾸거나 JWT 키를 회전하면 복호화에 실패한다.
+- 평문 컬럼을 기대하는 이전 앱 버전은 그대로 롤백할 수 없다. 기존 개발 DB에서 변경된 repeatable 시드를 적용할 때는 로컬 DB 초기화 절차를 따른다.
+
 ### 4.49 easy_* ✅ Easy 회계·학생원장 v1 (V973)
 
 ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하지 않는 독립 원장이다. 금액은 전부 BIGINT(원) — 부동소수점 금지. 수납 상태(미납/일부납/완납)는 저장하지 않고 청구/납부 기준 앱에서 자동 계산한다.
@@ -1413,7 +1420,7 @@ ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하�
 | table | key columns |
 |---|---|
 | `easy_businesses` | `business_id` PK, `code` UNIQUE(ACADEMY/PUBLISHING 시드 — 추가 확장 가능), `name`, `active`, `sort_order` |
-| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone?`, `status`(ENROLLED/WITHDRAWN/GRADUATED), `enrolled_on?`, `memo?`, `monthly_fee BIGINT NULL`(학생별 기본 수강료, 0 이상 원 단위, NULL은 미설정) |
+| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone VARCHAR(192)?` (AES-GCM 암호문), `status`(ENROLLED/WITHDRAWN/GRADUATED), `enrolled_on?`, `memo?`, `monthly_fee BIGINT NULL`(학생별 기본 수강료, 0 이상 원 단위, NULL은 미설정) |
 | `easy_transactions` | `txn_id` PK, `business_id` FK NOT NULL(반드시 사업체 연결), `occurred_on`, `direction`(INCOME/EXPENSE), `amount` BIGINT CHECK≥0, `category`, `counterparty`, `description`, `pay_method`, `memo?`, `receipt_ref?`(증빙 참조 텍스트만) |
 | `easy_tuition_payments` | `payment_id` PK, `student_id` FK CASCADE, `business_id` FK, `target_month` CHAR(7) YYYY-MM, `billed_amount`/`paid_amount` BIGINT CHECK≥0, `paid_on?`, `pay_method`, UNIQUE(`student_id`,`business_id`,`target_month`) |
 | `easy_tuition_bill_links` (V1141) | `link_id` PK, `payment_id` FK CASCADE, `token_hash` UNIQUE(토큰 원문의 SHA-256, 원문 미저장), `depositor_code`(입금자명 확인 숫자 4자리), `bank_name`/`bank_account_no`/`bank_account_holder`(학원 수납 계좌 안내용), `status`(ACTIVE/REVOKED — 만료는 `expires_at`으로 계산), `expires_at`, `revoked_at?`. 수정 없음·삭제 대신 회수 |

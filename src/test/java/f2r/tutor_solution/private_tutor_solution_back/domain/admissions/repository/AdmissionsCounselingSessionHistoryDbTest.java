@@ -8,6 +8,9 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
+@org.springframework.context.annotation.Import({
+        f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField.class,
+        f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.V1205__encrypt_parent_phone.class})
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class AdmissionsCounselingSessionHistoryDbTest {
