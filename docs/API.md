@@ -5310,7 +5310,7 @@ MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 r
   - `f2r_lecture_finish {jobId, outcome(DONE 기본·FAILED), summary, actualSeconds, downloads[{label,url}]}` (쓰기, F2R 관리자) → `running` → `completed`/`failed`. DONE은 `downloads`(`https://feel2real.co.kr/` 링크, 최대 10개) 중 **이 인강에 `f2r_lecture_upload_begin`으로 올린 `/factory/files/{fileId}` 링크가 하나 이상**(다른 작업 파일은 거부)과 `actualSeconds`(1~86400) 필요. 완료 시 요청자 이메일(`deliverTo`·없으면 계정)로 `FactoryResultMailer`가 링크를 보내고 `CodiProductionUsage.recordLectureCompletion`으로 사용량(LECTURE_MINUTE, 초 단위)을 확정(`confirmed_qty`)하며 승인 때 잡아둔 예약(`reserved_qty`)을 환원한다. FAILED는 `summary`에 사유만(요금 차감 없음)이고 예약을 환원한다.
   - `f2r_lecture_cancel {jobId}` (쓰기) → `conti`·`approved`만 `cancelled`로 소프트 취소. `approved`였으면 예약(`reserved_qty`)을 환원한다. 렌더 중·완료는 취소하지 않는다(물리 삭제 없음).
 
-운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 스테이징 설정은 [코디 시험 서비스](../ops/codi-staging/README.md)를 참조한다.
+운영 허용 목록과 기존 OAuth 승인 범위는 그대로 적용되며 추가 범위는 다시 동의해야 한다. 코디 스테이징은 2026-12-10 폐지되어 운영 설정만 있다.
 
 MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·연결 안내와 검증 결과는 [통합 보고서](ai-agent-studio/REPORT.md), 전체 실제 페이지·API는 [서비스 조사](ai-agent-studio/SERVICE_INVENTORY.md)를 참조한다. 동적 페이지의 SSR 본문과 클라이언트 API 원천은 구분한다. 기존 서비스 권한/tenant 검사, 정확한 GET 경로에 15초로 묶은 내부 위임, 읽기 전용/rollback 트랜잭션을 거치며 사용자 role을 ADMIN으로 바꾸지 않는다. Wiki는 기존 workspace SQLite를 읽기 전용으로 열며 공유 관리자 MCP API key를 사용하지 않는다.
 
@@ -5341,7 +5341,7 @@ MCP는 `app.mcp.enabled=false` 기본값이다. 등록 범위·읽기 정책·�
 
 HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:null`, `data.document:{format,status,text,truncated,pageCount}`를 돌려준다. `format`은 HTML 또는 PDF, `pageCount`는 PDF 페이지 수 또는 null이다. `READ`이면 일반 문서에 본문 앞 최대 1,200자의 미리보기를 제공하며 잘린 경우 `truncated:true`다. 카드 가맹점명 변경 자료로 판별되면 본문 대신 `data.cardMerchantGuide:{rows:[{issuer,documents,inquiry,status}],note}`를 제공하고 `document.text`는 비워 둔다. 행의 모든 값과 note는 문자열이다. 빈 본문·손상·스캔은 HTTP 200과 각각 `EMPTY`, `FAILED`, `NEEDS_OCR` 및 실제 사유를 반환한다. 빈 파일·미지원 확장자와 PDF로 읽을 수 없고 PDF 헤더도 없는 .pdf 첨부는 400, 용량 초과는 413이다. HTML과 PDF는 대화 모델, 지시 해석, 승인, DB 저장, 외부 전송 경로를 호출하지 않는다.
 
-일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 코디 스테이징은 `CODI_CHAT_ENABLED=true`와 systemd의 `codi-anthropic-key` 자격 증명으로 자유대화만 활성화한다(ops/codi-staging/README.md). 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 서버 환경변수 `ANTHROPIC_BACKEND=aws`이면 모든 Claude 호출(코디 전용 키 설정 포함)이 Claude Platform on AWS로 간다: `AWS_REGION`·`ANTHROPIC_AWS_WORKSPACE_ID`와 EC2 IAM 역할 자격 증명을 쓰고 API 키는 쓰지 않는다. 기능(MCP 연결·웹 검색·웹 문서 열기·캐싱)은 같다. 비었거나 `direct`면 기존 Anthropic API. Amazon Bedrock은 MCP 연결·웹 검색이 없어 쓰지 않는다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
+일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 전용 키 설정(`buildit.codi-chat.dedicated`·`key-file`)은 코드에 남아 있으나 이를 쓰던 코디 스테이징은 2026-12-10 폐지되었다. 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 서버 환경변수 `ANTHROPIC_BACKEND=aws`이면 모든 Claude 호출(코디 전용 키 설정 포함)이 Claude Platform on AWS로 간다: `AWS_REGION`·`ANTHROPIC_AWS_WORKSPACE_ID`와 EC2 IAM 역할 자격 증명을 쓰고 API 키는 쓰지 않는다. 기능(MCP 연결·웹 검색·웹 문서 열기·캐싱)은 같다. 비었거나 `direct`면 기존 Anthropic API. Amazon Bedrock은 MCP 연결·웹 검색이 없어 쓰지 않는다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
 
 코디 Claude 어댑터는 요청 종류별로 다음 서버 설정을 사용한다. 환경변수를 바꾼 뒤 서버를 재시작하면 적용된다.
 
@@ -6184,11 +6184,9 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 시험 결제 스위치 두 개 및 FAKE 대행사가 있어야 링크가 생긴다.
 `GET /easy/billing/demo/{id}`는 해당 시연 학원 원장의 공유 화면이며 24시간 후에 닫힌다.
 원장이 카톡 수신자를 고르고 수신자가 시험 결제를 직접 완료한다.
-시험 DB의 준비용 SQL은 `ops/codi-staging/demo-payment-fixture.sql`에 있다.
+시험 DB 준비용 SQL(`ops/codi-staging/demo-payment-fixture.sql`)은 스테이징 폐지(2026-12-10)로 삭제했다.
 
-코디 시험 프로필의 시범 원장은 동일 출처에서 `POST /api/dashboard/codi-agent/acceptance/conversations`로
-새 시험 대화를 시작할 수 있다. 응답의 conversationId를 이후 입력·카드 확인에 사용한다.
-이전 기록과 OAuth 동의는 보존하며 모델과 세션에는 새 대화의 문답만 반환한다.
+`POST /api/dashboard/codi-agent/acceptance/conversations`(코디 시험 프로필 전용 새 시험 대화)는 스테이징 폐지(2026-12-10)로 **삭제**했다. 운영에서는 항상 403이던 경로다.
 
 `POST /mcp`에서 지원하지 않는 MCP-Protocol-Version은 HTTP 400 및 JSON-RPC -32022로 응답한다.
 error.data.requested와 supported를 보고 클라이언트가 기존 프로토콜로 다시 협상할 수 있다.
