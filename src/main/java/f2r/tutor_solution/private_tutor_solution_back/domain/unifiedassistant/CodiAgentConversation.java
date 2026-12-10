@@ -303,7 +303,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String input,
       CodiGradingPhotos photos,
       String lease, java.util.function.Consumer<String> preview, Instant started) {
-    String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
+    // 휴대폰 점검: 사용자가 승인한 요약에서 허용된 줄만 남겨 저장·전달한다.
+    boolean checkup = body.sharedMaterial() == null && photos == null && CodiPhoneCheckup.isSummary(input);
+    String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요."
+        : checkup ? CodiPhoneCheckup.clean(input) : input;
     CodiAgentMcp.Turn turn = null;
     if (room.grant() != null) {
       try {
@@ -324,7 +327,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var exchanges = modelHistory(history).stream().map(e -> new CodiMessages.Exchange(
           providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
           providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
-      String contentForModel = body.sharedMaterial() == null ? recall.prompt()
+      String contentForModel = checkup ? CodiPhoneCheckup.prompt(question)
+          : body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       var reply = "ChatGPT".equals(provider(body))

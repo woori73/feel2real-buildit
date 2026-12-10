@@ -38,6 +38,14 @@ class CodiAppPageController {
     return progress.ready() || later.equals(principal.userId() + "-" + workspace) ? "codi_chat" : "codi_setup";
   }
 
+  /** 휴대폰 점검(코디 안드로이드 앱의 CodiDeviceCheck 플러그인과 함께 쓴다). 학원·개인 비서 모두 쓸 수 있다. */
+  @GetMapping("/codi/phone-checkup")
+  String phoneCheckup(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    access.requireWorkspace(principal);
+    return "codi_phone_checkup";
+  }
+
   @GetMapping("/codi/setup")
   String setup(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");

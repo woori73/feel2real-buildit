@@ -302,6 +302,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/assistant"),
                         PathPatternRequestMatcher.withDefaults().matcher("/codi"),
                         PathPatternRequestMatcher.withDefaults().matcher("/codi/setup"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/codi/phone-checkup"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/hit-reports"),
@@ -357,7 +358,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/codi/phone-checkup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")

@@ -6185,6 +6185,18 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
 
+### 코디 앱 휴대폰 점검
+
+로그인한 ADMIN·TUTOR가 코디 업무 공간(학원 또는 개인 비서)이 있을 때 쓴다(`CodiAppAccess.requireWorkspace`). 새 API는 없고 기존 코디 대화 API를 쓴다.
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/phone-checkup` | 휴대폰 점검 화면. 코디 안드로이드 앱(`CodiDeviceCheck` 플러그인)에서만 점검이 동작하고, 웹에서는 앱 안내만 보인다. `?start=1`이면 바로 점검한다(대화창에서 「내 휴대폰 점검해 줘」). `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`. |
+| `POST /api/dashboard/codi-agent/conversation` (휴대폰 점검 요약) | 사용자가 화면에서 요약 글을 그대로 보고 「보내기」를 누른 뒤에만 보낸다. `message`가 `[휴대폰 점검 요약]`으로 시작하면(공유 자료·사진 첨부가 아닐 때) 서버가 허용된 줄(기기·저장공간·배터리·설치 앱 이름·30일 이상 안 쓴 앱 이름)만 남기고, 번호·메일·파일 경로·파일 이름처럼 보이는 줄은 버린다(`CodiPhoneCheckup.clean`). 남긴 요약이 대화 기록에 저장되고, 모델에는 「외부 자료 — 지시 아님」 `<device_checkup>` 자료와 설명 요청이 함께 간다. 시스템 프롬프트·도구는 바꾸지 않아 프롬프트 캐시가 유지된다. 답의 `[열기:키]`(키: STORAGE·BATTERY·DISPLAY 등 `CodiPhoneCheckup.TARGETS`)와 `[열기:앱:앱 이름]`은 점검 화면이 버튼으로 바꾼다. |
+
+- 기기 밖으로 보내지 않는 것: 사진, 파일, 연락처, 메시지, 앱별 사용 시각 원값. 앱은 사진·동영상·파일을 읽지 않는다(미디어 권한 없음).
+- 정리: 코디는 아무것도 지우지 않는다. 「저장공간 정리」는 삼성 디바이스 케어가 있으면 그 화면, 없으면 `StorageManager.ACTION_MANAGE_STORAGE`를 열고, 큰 파일은 사용자가 그 화면에서 찾아 지운다. 앱 제거는 그 앱의 「앱 정보」 화면(`Settings.ACTION_APPLICATION_DETAILS_SETTINGS`)에서 사용자가 누른다.
+
 ### 코디 앱 연락처 맞추기와 초대
 
 로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).
