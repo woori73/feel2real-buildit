@@ -50,8 +50,11 @@ class McpCoordinatorToolsTest {
   @Test
   void givenLectureGrantWithoutWiki_whenListingTools_thenDraftContractExplainsUnconfirmedScope() {
     // given
-    var gateway = new McpGateway(null, oauth("coord:draft wiki:read"), null, null, null, null, null);
-    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var oauth = oauth("coord:draft wiki:read");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var owner = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
     var grant = new McpOAuth.Identity("test-grant", owner, Set.of(McpOAuth.COORD_DRAFT));
 
     // when
