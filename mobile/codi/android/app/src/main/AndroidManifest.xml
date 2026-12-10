@@ -6,6 +6,18 @@
 
     <queries>
         <package android:name="com.anthropic.claude" />
+        <!-- 코디와 함께 일할 AI 비서(AssistantCatalog): 공유를 받지 않는 앱도 열 수 있게 패키지를 적는다. -->
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.microsoft.copilot" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="ai.x.grok" />
+        <!-- 패키지를 모르는 AI 비서(Muse·피클)는 런처 아이콘 이름으로 찾는다. 앱 목록은 기기 밖으로 보내지 않는다. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <!-- 코디 카드의 길 안내: 설치된 지도 앱 순서(네이버 지도 → 카카오맵 → geo:)로 연다. -->
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />

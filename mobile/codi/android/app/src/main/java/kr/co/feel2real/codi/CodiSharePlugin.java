@@ -180,21 +180,45 @@ public class CodiSharePlugin extends Plugin {
         return Intent.createChooser(send, null);
     }
 
+    /** 그 앱으로 글을 넘기는 길. 공유를 받으면 공유 화면, 아니면(예: Gemini 일부 버전) 앱을 열고 붙여넣기. */
+    private static AssistantCatalog.Route route(PackageManager pm, String pkg) {
+        return AssistantCatalog.route(!pm.queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty(),
+                pm.getLaunchIntentForPackage(pkg) != null);
+    }
+
+    /** 설치된 앱의 런처 아이콘(공식 MAIN/LAUNCHER 질의). 이름 비교에만 쓰고 기기 밖으로 보내지 않는다. */
+    private List<AssistantCatalog.Launcher> launchers(PackageManager pm, String pkg) {
+        var launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        if (pkg != null) launch.setPackage(pkg);
+        var list = new java.util.ArrayList<AssistantCatalog.Launcher>();
+        for (var app : pm.queryIntentActivities(launch, 0))
+            if (!app.activityInfo.packageName.equals(getContext().getPackageName()))
+                list.add(new AssistantCatalog.Launcher(app.activityInfo.packageName, app.loadLabel(pm).toString()));
+        return list;
+    }
+
+    /** 등록한 앱의 비서 이름: 패키지 목록에 없으면 그 앱 런처 아이콘 이름으로 찾는다(뮤즈·피클·모두의 AI 비서). */
+    private AssistantCatalog.Entry known(PackageManager pm, String pkg) {
+        if (AssistantCatalog.of(pkg) != null) return AssistantCatalog.of(pkg);
+        for (var l : launchers(pm, pkg)) {
+            var e = AssistantCatalog.match(pkg, l.label());
+            if (e != null) return e;
+        }
+        return null;
+    }
+
     private List<CodiHandoff.Assistant> assistants() {
         PackageManager pm = getContext().getPackageManager();
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
         var registered = new java.util.ArrayList<CodiHandoff.Assistant>();
         for (int slot = 1; slot <= 5; slot++) {
             String pkg = prefs.getString("pkg" + slot, "");
-            if (!pkg.isEmpty() && !pm.queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty())
+            if (!pkg.isEmpty() && route(pm, pkg) != null)
                 registered.add(new CodiHandoff.Assistant("비서 " + slot, pkg, prefs.getString("label" + slot, "비서 " + slot)));
         }
         if (!prefs.getAll().isEmpty()) return registered;
         return CodiHandoff.assistants(BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_A_LABEL,
-            BuildConfig.ASSISTANT_B_PKG, BuildConfig.ASSISTANT_B_LABEL, pkg -> {
-                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg);
-                return !pm.queryIntentActivities(send, 0).isEmpty();
-            });
+            BuildConfig.ASSISTANT_B_PKG, BuildConfig.ASSISTANT_B_LABEL, pkg -> route(pm, pkg) != null);
     }
 
     /** External AI assistant apps that accept a text share (configured at build time and installed). */
@@ -213,6 +237,9 @@ public class CodiSharePlugin extends Plugin {
             entry.put("durableReceipt", true);
             entry.put("source", a.source());
             entry.put("label", a.label());
+            // 서버에는 앱 종류 이름만 간다(원장이 붙인 별칭은 기기에만 둔다). 목록에 없는 앱이면 이름을 보내지 않는다.
+            AssistantCatalog.Entry known = known(getContext().getPackageManager(), a.pkg());
+            if (known != null) entry.put("name", known.name());
             entry.put("slot", a.source().equals(CodiHandoff.A) ? 1 : a.source().equals(CodiHandoff.B) ? 2
                     : Integer.parseInt(a.source().substring(3)));
             list.put(entry);
@@ -229,7 +256,7 @@ public class CodiSharePlugin extends Plugin {
                 && "/codi/settings".equals(Uri.parse(url).getPath()));
     }
 
-    /** The picker and its labels never leave the device. */
+    /** Only AI assistant apps from {@link AssistantCatalog} are offered. The owner's alias stays on the device. */
     @PluginMethod
     public void registerAssistant(PluginCall call) {
         getActivity().runOnUiThread(() -> {
@@ -244,18 +271,13 @@ public class CodiSharePlugin extends Plugin {
                 }
                 existing.apply();
             }
-            var choices = new java.util.LinkedHashMap<String,String>();
-            var intent = new Intent(Intent.ACTION_SEND).setType("text/plain");
-            for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
-                String pkg = app.activityInfo.packageName;
-                if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported)
-                    choices.put(pkg, app.loadLabel(pm).toString());
-            }
-            if (choices.isEmpty()) { call.reject("글 공유를 받는 앱이 없어요."); return; }
-            var packages = new java.util.ArrayList<>(choices.keySet());
-            new android.app.AlertDialog.Builder(getActivity()).setTitle("글을 받을 비서 앱")
-                .setItems(choices.values().toArray(new String[0]), (dialog, index) -> {
-                    String pkg = packages.get(index);
+            var choices = AssistantCatalog.choices(pkg -> route(pm, pkg) != null, launchers(pm, null));
+            new android.app.AlertDialog.Builder(getActivity()).setTitle("코디와 함께 일할 AI 비서")
+                .setItems(choices.stream().map(AssistantCatalog::row).toArray(String[]::new), (dialog, index) -> {
+                    var choice = choices.get(index);
+                    if (choice.entry() == null) { install(choice.spec()); call.resolve(); return; }
+                    var chosen = choice.entry();
+                    String pkg = chosen.pkg();
                     int free = 0;
                     for (int i = 1; i <= 5; i++) {
                         String previous = prefs.getString("pkg" + i, "");
@@ -267,17 +289,36 @@ public class CodiSharePlugin extends Plugin {
                     var input = new android.widget.EditText(getActivity());
                     input.setSingleLine();
                     input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-                    input.setText(prefs.getString("label" + slot, choices.get(pkg)));
-                    new android.app.AlertDialog.Builder(getActivity()).setTitle("비서 " + slot + "을 부를 이름")
+                    input.setText(pkg.equals(prefs.getString("pkg" + slot, "")) ? prefs.getString("label" + slot, chosen.name()) : chosen.name());
+                    new android.app.AlertDialog.Builder(getActivity()).setTitle(chosen.name() + " · 휴대폰에서 부를 이름")
                         .setView(input).setPositiveButton("등록", (d, w) -> {
                             String alias = input.getText().toString().trim();
                             prefs.edit().putString("pkg" + slot, pkg)
-                                .putString("label" + slot, alias.isEmpty() ? "비서 " + slot : alias).apply();
-                            var result = new JSObject(); result.put("slot", slot); call.resolve(result);
+                                .putString("label" + slot, alias.isEmpty() ? chosen.name() : alias).apply();
+                            var result = new JSObject(); result.put("slot", slot); result.put("name", chosen.name());
+                            call.resolve(result);
                         }).setNegativeButton("취소", (d, w) -> call.resolve())
                         .setOnCancelListener(d -> call.resolve()).show();
                 }).setOnCancelListener(d -> call.resolve()).show();
         });
+    }
+
+    /** 설치되지 않은 비서: 스토어 앱(market://), 안 되면 웹 스토어를 연다. 가입·로그인은 그 앱에서 원장이 직접 한다. */
+    private void install(AssistantCatalog.Spec spec) {
+        var links = AssistantCatalog.storeLinks(spec);
+        if (links.isEmpty()) {
+            android.widget.Toast.makeText(getContext(), spec.name() + "는 출시 예정이에요.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        for (String link : links) {
+            try {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                return;
+            } catch (android.content.ActivityNotFoundException next) {
+                // 스토어 앱이 없으면 다음 링크(웹)로 연다.
+            }
+        }
+        android.widget.Toast.makeText(getContext(), "스토어를 열지 못했어요.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** A WebView may be recreated while the recipient is in front. Keep only a random launch receipt. */
@@ -308,11 +349,20 @@ public class CodiSharePlugin extends Plugin {
             call.reject("넘길 비서 앱을 찾지 못했어요. 공유로 보내기를 눌러 주세요.");
             return;
         }
-        Intent send = handoffIntent(pkg, text);
+        PackageManager pm = getContext().getPackageManager();
+        // 공유를 받지 않는 비서(예: Gemini 일부 버전)는 공식 실행 intent 로 열고 글은 클립보드에 둔다. 보내기는 원장이 누른다.
+        boolean paste = route(pm, pkg) == AssistantCatalog.Route.PASTE;
+        Intent send = paste ? pm.getLaunchIntentForPackage(pkg) : handoffIntent(pkg, text);
         getActivity().runOnUiThread(() -> {
             try {
                 if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+                if (send == null) throw new IllegalStateException();
+                if (paste) {
+                    var clipboard = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("코디", text));
+                }
                 getActivity().startActivity(send);
+                if (paste) android.widget.Toast.makeText(getContext(), AssistantCatalog.PASTE_HINT, android.widget.Toast.LENGTH_LONG).show();
                 String id = call.getString("id","");
                 if (id.matches("[a-fA-F0-9-]{36}")) {
                     var prefs = launches();

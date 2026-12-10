@@ -64,7 +64,7 @@
         matches = await window.codiDelegations.incoming(owner,lastRoom);
       if (epoch !== generation || current !== item) return;
       for (const r of matches.choices) {
-        const option = new Option('비서 ' + r.slot + ' · ' + r.summary + ' · ' + new Date(r.sent).toLocaleTimeString('ko-KR'),r.id);
+        const option = new Option((r.label || '비서 ' + r.slot) + ' · ' + r.summary + ' · ' + new Date(r.sent).toLocaleTimeString('ko-KR'),r.id);
         option.dataset.delegation = ''; source.add(option);
       }
       for (const option of source.options) {

@@ -134,17 +134,29 @@ final class CodiPhoneAction {
       return "DELEGATE".equals(action) ? message + "\n\n" + HANDOFF_RULES : message;
     }
 
+    String assistantLabel(Map<Integer, String> names) {
+      if (app == App.ASSISTANTS)
+        return names.containsKey(1) && names.containsKey(2) ? names.get(1) + "·" + names.get(2) : app.label;
+      int slot = app == App.ASSISTANT_A ? 1 : app == App.ASSISTANT_B ? 2 : app.name().charAt(app.name().length() - 1) - '0';
+      return names.getOrDefault(slot, app.label);
+    }
+
     boolean needsApproval() {
       return "SEND".equals(action) || "DELEGATE".equals(action);
     }
 
     /** 채팅에 보이는 카드 문구. 보낼 문장은 전체를 보인다. */
     String summary() {
+      return summary(Map.of());
+    }
+
+    /** names: 기기에 등록한 비서의 자리 번호 → 앱 이름. 알면 「외부 AI 비서 A」 대신 앱 이름으로 보인다. */
+    String summary(Map<Integer, String> names) {
       return switch (app) {
         case KAKAOTALK -> "카카오톡 · 방: " + target + "\n보낼 문장:\n" + message + "\n" + howToSend();
         case MAP -> "네이버 지도에서 「" + target + "」을 찾습니다.";
         case YOUTUBE -> "유튜브에서 「" + target + "」을 찾습니다.";
-        case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + outgoing()
+        case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> assistantLabel(names) + "에게 맡길 지시:\n[코디 위임] " + outgoing()
             + "\n비서 앱이 열리면 직접 보내 주세요.";
         case ROBOT -> "로봇청소기: " + robotLabel(action);
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";

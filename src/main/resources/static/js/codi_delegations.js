@@ -6,10 +6,16 @@
     // ACTION_SEND gives no authenticated sender. With two possible replies the owner picks.
     return {choices, selected: choices.length === 1 && waiting.length === 1 ? waiting[0].id : null};
   }
-  if (typeof module !== 'undefined') module.exports = {candidates};
+  // 화면에는 기기에 등록한 비서의 앱 이름을 보인다. 모르면 자리 번호로 보인다.
+  function assistantLabel(slot, list) {
+    const known = (Array.isArray(list) ? list : []).find(a => a?.slot === slot && typeof a.name === 'string' && a.name);
+    return known ? known.name : '비서 ' + slot;
+  }
+  if (typeof module !== 'undefined') module.exports = {candidates, assistantLabel};
   if (typeof document === 'undefined') return;
   const local = () => window.codiLocalAttachments;
   const native = () => window.Capacitor?.Plugins?.CodiShare;
+  const assistantList = async () => native()?.assistants ? (await native().assistants().catch(() => null))?.list || [] : [];
   const cards = document.getElementById('codiDelegationCards');
   const notice = document.getElementById('codiDelegationNote');
   let owner, room, revision = 0, timer;
@@ -101,7 +107,7 @@
   }
   async function show(row, saved, box, epoch) {
     const title = document.createElement('p');
-    const label = '비서 ' + row.slot;
+    const label = assistantLabel(row.slot, await assistantList());
     title.textContent = label + ' · ' + row.summary + ' · ' +
       ({WAITING:'맡김 · 결과 기다리는 중',RETURNED:'검토 완료',EXPIRED:'30분 동안 결과가 돌아오지 않았어요.'}[row.state]);
     box.append(title);
@@ -135,7 +141,7 @@
         const others = list.filter(a => a.slot !== row.slot);
         if (!others.length) { notice.textContent = '설정에서 다른 비서를 추가해 주세요.'; return; }
         const choices = document.createElement('div');
-        for (const a of others) btn(choices,'비서 ' + a.slot + '에 맡기기',() => reopen(a));
+        for (const a of others) btn(choices,assistantLabel(a.slot,[a]) + '에 맡기기',() => reopen(a));
         box.querySelector('[data-others]')?.remove(); choices.dataset.others = ''; box.append(choices);
       });
     }
@@ -169,7 +175,8 @@
     const rows = await pendingRows(account,conversation);
     const available = [];
     for (const row of rows) if (await local().read(account,key(row.id))) available.push(row);
-    return candidates(available,Date.now());
+    const list = await assistantList();
+    return candidates(available.map(row => ({...row,label:assistantLabel(row.slot,list)})),Date.now());
   }
   async function review(account,conversation,id,inputId,text) {
     const rows = await pendingRows(account,conversation);
