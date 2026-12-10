@@ -437,7 +437,7 @@ public class CodiWorkAgent {
             String label = gate.choices().stream().filter(c -> c.id().equals(choiceId)).findFirst().orElseThrow().label();
             if (!(value instanceof Student)) context.businessLabel = label;
             context.choice = null;
-            userText = "원장이 후보 버튼으로 선택했습니다: " + label
+            userText = "사용자가 후보 버튼으로 선택했습니다: " + label
                 + (value instanceof Student student ? ", studentId=" + student.id() : ", businessId=" + ((Long) value));
           }
           case "APPROVE", "UNDO" -> {
@@ -468,7 +468,7 @@ public class CodiWorkAgent {
                   CodiAgentModel.Part.call("button", forced, Map.of("draftId", draft.id)));
               return remember(context, request, new Answer(token, result.message(), result.cards(), result.usage()));
             }
-            userText = "서버 확인 원장 버튼 행동: " + action.type() + ", draftId=" + draft.id;
+            userText = "서버 확인 사용자 버튼 행동: " + action.type() + ", draftId=" + draft.id;
           }
           case "DISCARD" -> {
             if (!Objects.equals(context.pending, action.cardId())) throw conflict("초안이 만료됐습니다.");
@@ -543,7 +543,7 @@ public class CodiWorkAgent {
         Outcome terminal = null;
         for (var call : calls) {
           if (terminal != null) {
-            results.add(CodiAgentModel.Part.result(call.id(), "원장 확인 후 계속합니다.", true));
+            results.add(CodiAgentModel.Part.result(call.id(), "사용자 확인 후 계속합니다.", true));
             continue;
           }
           Outcome outcome;
@@ -707,13 +707,13 @@ public class CodiWorkAgent {
         var card = new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, summary, List.of(),
             plan.cardStatus(), false, List.of(), plan.device());
         yield new Outcome(summary, List.of(card), null, Map.of("status", "PHONE_CARD_SHOWN",
-            "note", plan.needsApproval() ? "기기에서 원장 승인을 기다립니다. 아직 보내지 않았습니다." : "기기에서 앱을 엽니다."), true);
+            "note", plan.needsApproval() ? "기기에서 사용자 승인을 기다립니다. 아직 보내지 않았습니다." : "기기에서 앱을 엽니다."), true);
       }
       case "f2r_confirm", "f2r_undo" -> {
         boolean undo = "f2r_undo".equals(call.name());
         String id = field(args, "draftId", 100);
         if (action == null || !(undo ? "UNDO" : "APPROVE").equals(action.type()) || !id.equals(action.cardId())) {
-          throw conflict("원장 승인 버튼이 필요합니다.");
+          throw conflict("승인 버튼이 필요합니다.");
         }
         Draft draft = c.drafts.get(id);
         if (draft == null || !undo && (!draft.approveUntil.isAfter(Instant.now()) || !id.equals(c.pending)) || undo && draft.receipt == null) throw conflict("승인 대상을 확인해 주세요.");
@@ -780,7 +780,7 @@ public class CodiWorkAgent {
       message = "지금은 출결 기록 기능이 꺼져 있습니다. 관리자에게 사용 설정을 확인해 주세요.";
     } else if (error instanceof AccessDeniedException
         || error instanceof ResponseStatusException status && status.getStatusCode().value() == 403) {
-      message = "이 업무를 처리할 권한이 없습니다. 로그인한 원장 계정과 해당 사업체의 접근 권한을 확인해 주세요.";
+      message = "이 업무를 처리할 권한이 없습니다. 로그인한 계정과 해당 사업체의 접근 권한을 확인해 주세요.";
     } else {
       message = "업무 상태 또는 학생 정보가 달라졌습니다. 다시 요청해 주세요. 승인 없이 기록하지 않습니다.";
     }
@@ -1097,7 +1097,7 @@ public class CodiWorkAgent {
   }
 
   private Answer remember(Context c, Request request, Answer answer) {
-    String question = request.action() == null ? "학원 업무 요청" : "원장이 카드에서 선택한 작업";
+    String question = request.action() == null ? "학원 업무 요청" : "사용자가 카드에서 선택한 작업";
     return rememberGroup(c, request, answer, List.of(CodiAgentModel.Turn.text("user", question),
         CodiAgentModel.Turn.text("assistant", answer.message())), null);
   }
