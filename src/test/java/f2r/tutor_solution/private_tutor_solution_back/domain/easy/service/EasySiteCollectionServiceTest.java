@@ -17,6 +17,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Dataset;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRowsRequest;
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +36,8 @@ class EasySiteCollectionServiceTest {
   private static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
   private final EasyCollectionIngestService ingest = mock(EasyCollectionIngestService.class);
   private final EasyTutorAccessService access = mock(EasyTutorAccessService.class);
-  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access);
+  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access,
+      Clock.fixed(Instant.parse("2026-12-10T07:00:00Z"), KstTime.ZONE));
 
   private static SiteRow row(String date, String direction, long amount, String counterparty) {
     return new SiteRow(date, direction, amount, counterparty, "적요", null, null, null);
@@ -42,6 +46,53 @@ class EasySiteCollectionServiceTest {
   private static SiteRowsRequest bankRequest(List<SiteRow> rows, int count, long total, String key) {
     return new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "국민-운영통장", "2026-10-01",
         "2026-10-31", count, total, key, rows);
+  }
+
+  @Test
+  void givenFutureBankRowWithoutReservation_whenSaving_thenRequireSourceCheckBeforeAnyWrite() {
+    // given
+    var rows = List.of(row("2026-12-10", "IN", 1000, "입금"), row("2026-12-25", "OUT", 500, "확인 필요"));
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 2, 1500L, "scheduled-1", rows);
+
+    // when / then
+    assertThatThrownBy(() -> service.save(ADMIN, request))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("원본 날짜와 예약 여부");
+    verifyNoInteractions(ingest);
+  }
+
+  @Test
+  void givenExplicitScheduledBankRow_whenSaving_thenOnlyPostedRowsAreHandedOff() {
+    // given
+    var rows = List.of(row("2026-12-10", "IN", 1000, "입금"), row("2026-12-25", "OUT", 500, "예약이체"));
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 2, 1500L, "scheduled-1", rows, List.of(2));
+    when(ingest.ingestSiteRows(any(), anyString(), anyString(), anyString(), any()))
+        .thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionIngestResponse(null, List.of()));
+
+    // when
+    var result = service.save(ADMIN, request);
+
+    // then
+    assertThat(result.scheduledCount()).isEqualTo(1);
+    verify(ingest).ingestSiteRows(eq(7L), anyString(), anyString(), anyString(),
+        org.mockito.ArgumentMatchers.argThat(entries -> entries.size() == 1
+            && entries.getFirst().occurredOn().equals(LocalDate.of(2026, 12, 10))));
+  }
+
+  @Test
+  void givenOnlyScheduledRows_whenSaving_thenReturnScheduledCountWithoutAnyLedgerWrite() {
+    // given
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 1, 500L, "scheduled-2", List.of(row("2026-12-25", "OUT", 500, "예약이체")), List.of(1));
+
+    // when
+    var result = service.save(ADMIN, request);
+
+    // then
+    assertThat(result.scheduledCount()).isEqualTo(1);
+    assertThat(result.run()).isNull();
+    verifyNoInteractions(ingest);
   }
 
   @Test

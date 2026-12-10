@@ -4776,8 +4776,9 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
 - `GET /api/admin/easy/collections/freshness?businessId=` (ADMIN, 2026-11-23) — 매일 자료 수집 점검(반자동). 읽기만 한다. 자료 종류 3줄(`BANK_ACCOUNT` 은행 입출금 · `CARD_PURCHASE` 카드 사용 · `CARD_SALES` 카드 매출)마다 `{dataset, label, status(DONE_TODAY|DUE|LATE|NEVER), statusText, collectedOn(마지막으로 넣은 한국 날짜), latestTxnDate(들어온 마지막 거래일), daysSince, siteName, siteUrl, suggestFrom, suggestTo, prompt}`. 직접 로그인 수집(`MCP_SITE`)으로 들어온 연결만 본다. `LATE`는 3일 이상 밀림, `NEVER`는 처음(최근 30일을 권함). `prompt`는 원장이 로그인한 뒤 Claude에게 붙여 넣는 요청 문구다. 화면: `/admin/hub` "오늘 자료 수집". 코드: `EasyCollectionFreshnessService`.
 - MCP `easy_collection_sites` 응답에 `collectionStatus[{businessId, rows}]`(위와 같은 행)와 `collectionStatusGuide`가 붙는다(2026-11-23). "어제 자료 수집해 줘"라고 하면 Claude가 밀린 자료·기간을 바로 안다.
 - MCP `easy_collection_sites` — 위와 같은 내용. 인자 없음.
-- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
+- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, scheduledRows?, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
   - 행 수와 금액 합계(입출금을 상계하지 않은 합)가 `expectedCount`·`expectedTotal`(사이트 표시값)과 다르면, 날짜가 `from~to`(최대 1년) 밖이면, 사이트가 다루지 않는 dataset이면 **아무것도 저장하지 않고** `{saved:false, reason}`을 돌려준다. rows는 1~2,000행, 알 수 없는 행 칸(예: password)은 400.
+  - `scheduledRows`에는 기관 원본에서 예약·예정으로 표시한 행의 번호(1부터)를 보낸다. 사이트 건수·합계 검증에는 포함하고 장부에 저장하지 않는다. `scheduledCount`로 예정 건수를 반환하며 전부 예정이면 `run`은 null이다. 예정 표시 없는 미래 거래일이 있으면 원본 확인을 요청하고 저장하지 않는다. 수집 상태의 마지막 거래일은 한국 날짜 오늘까지의 거래로 계산한다.
   - `accountRef`는 불투명 참조(40자, 6자리 이상 연속 숫자 금지). 적요·거래처의 6자리 이상 숫자는 끝 4자리만 남긴다.
   - 연결 라벨 `MS_`+해시(사이트·자료·accountRef)로 원본 키 범위를 나눈다. `balance` 또는 `approvalNo`가 있으면 외부 ID로 같은 날 같은 금액 거래를 구분하고, 없으면 기존 tuple+순번 규칙을 쓴다.
   - 통장 행은 CODEF 경로와 같은 은행 판정(`primary_disposition`: 카드대금·카드정산·대출·지원금 등)을 붙인다. 카드 정산입금은 매출로, 카드대금 출금은 비용으로 다시 잡지 않는다.
@@ -5889,10 +5890,11 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 
 | 메서드 · 주소 | 하는 일 |
 |---|---|
-| `GET /api/admin/coord/factory` | 현황판. `{stages[{no, code, label, count}], jobs[…], options{tracks, schoolTracks, types, itemLabels, workers, reviewsRequired}, principle}`. jobs는 최근에 맡긴 것부터 100건 |
+| `GET /api/admin/coord/factory` | 현황판. `{stages[{no, code, label, count}], jobs[…], options{tracks, schoolTracks, types, itemLabels, workers, reviewsRequired}, principle}`. jobs는 최근에 맡긴 것부터 100건. 대기·처리 중 상태에서 24시간 동안 상태 또는 이력이 갱신되지 않으면 `stalled:true`와 「멈춤」 표시 |
 | `POST /api/admin/coord/factory` | 제작 요청 → 기존 대기열에 `queued`(201, 만든 작업 한 줄). 본문은 `f2r_pc_task_request`와 같다(`requestId` 필수 — 같은 번호는 같은 작업). `track` 필수, `type`은 `EXPECTED`·`WORKSHEET`·`JIKBO`·`WEEKLY`만(검수 없는 `OTHER`는 400) |
 | `GET /api/admin/coord/factory/{jobId}/brief` | 제작 지시서 `{briefMarkdown, briefHash}` — `f2r_pc_task_brief`와 같은 글 |
 | `POST /api/admin/coord/factory/{jobId}/cancel` | 대기 중인 요청 취소(누가 가져간 뒤에는 409) |
+| `POST /api/admin/coord/factory/cancel-stalled` `{jobIds}` | 선택한 내 작업(최대 100건)의 멈춤 상태를 다시 확인해 일괄 취소한다. `{cancelled, skipped}` 반환. 갱신된 작업은 제외하고 취소 기록을 남긴다. |
 | `POST /api/admin/coord/factory/{jobId}/publish/approve` | 원장 게시 승인. 완료(`completed`) + 검수 통과 1곳 이상인 작업만(아니면 409) → 「탑재 대기」 |
 | `POST /api/admin/coord/factory/{jobId}/publish/done` `{url}` | 학생 풀이 페이지에 올린 뒤 「게시됨」 표시. 승인된 작업만(409), `url`은 `/`로 시작하는 우리 사이트 주소만(400) |
 | `POST /api/admin/coord/factory/{jobId}/publish/upload` (본문 = 게시용 파일 JSON) | **화면에서 바로 탑재**. 승인된 내신(영어) 작업만(409). `{examCode(TP-NAESIN-<학교>-<연도학기>-R<회차>, 학생 페이지에 있는 학교만), title, subtitle?, description?, timeLimitSec?(기본 7200), questions[{prompt, body?, choices[5], answer(A~E, 복수는 "B,D"), points(1~20), explanation}](1~100)}` → `tp_exams`(kind NAESIN, PUBLISHED)·`tp_questions`에 넣고 바로 「게시됨」. 결과에 `uploaded{examCode, questionCount, totalPoints}`. 형식 오류는 400(문항 번호와 함께 모아서), 그림 문항(`[[img:`)·이미 있는 시험 코드는 거절 |

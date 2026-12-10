@@ -74,7 +74,10 @@ public class FactoryExamPublisher {
   /** (제작 세션) 처리 중 작업에 시험 묶음을 제출한다. 다시 내면 바뀌고, 그 앞의 검수 PASS는 게시에 세지 않는다. */
   @Transactional
   public Map<String, Object> submit(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordinatorService.requireAdmin(p);
+    CoordJob j = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, CoordPcTaskService.KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireOwner(p, j);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업에만 시험 묶음을 낼 수 있습니다(지금: " + j.getStatus() + ").");
     String track = track(j);
     JsonNode exam = a == null ? null : a.get("exam");
@@ -266,8 +269,12 @@ public class FactoryExamPublisher {
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
     CoordinatorService.requireAdmin(p);
     CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
-    if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
+    requireOwner(p, j);
     if (!CoordPcTaskService.KIND.equals(j.getKind())) throw new IllegalArgumentException("제작 작업이 아닙니다.");
     return j;
+  }
+
+  private static void requireOwner(AuthenticatedPrincipal p, CoordJob job) {
+    if (!job.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
   }
 }
