@@ -69,12 +69,12 @@ public class CodiWidgetLinesTest {
     @Test
     public void givenBuildAllowNavigation_whenResolvingOrigin_thenHttpsBuildHostAndVoicePath() {
         // given
-        String[] staging = { "codi-staging.feel2real.co.kr" };
+        String[] pilot = { "pilot.example.test" };
         // when
-        String origin = CodiWidgetLines.origin(staging);
+        String origin = CodiWidgetLines.origin(pilot);
         // then
-        assertEquals("https://codi-staging.feel2real.co.kr", origin);
-        assertEquals("https://codi-staging.feel2real.co.kr/codi?voice=1", CodiWidgetLines.voiceUrl(origin));
+        assertEquals("https://pilot.example.test", origin);
+        assertEquals("https://pilot.example.test/codi?voice=1", CodiWidgetLines.voiceUrl(origin));
     }
 
     @Test

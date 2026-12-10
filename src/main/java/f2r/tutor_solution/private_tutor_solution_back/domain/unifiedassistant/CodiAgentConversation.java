@@ -36,17 +36,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final TransactionTemplate tx;
   private final InstantSource clock;
 
-  @org.springframework.beans.factory.annotation.Autowired
-  private org.springframework.core.env.Environment environment;
-
-  private boolean acceptanceOwner(AuthenticatedPrincipal p) {
-    return "codi-env-pilot".equals(p.loginId())
-        && environment.matchesProfiles("codi-staging");
-  }
-
   private record Room(UUID id, String grant, UUID conversation, long firstTurn) {}
-  // The authenticated room retains its OAuth grant. An empty question is reserved for a
-  // staging conversation boundary; normal text and attachment-only requests always save a question.
+  // The authenticated room retains its OAuth grant. Normal text and attachment-only requests always save a question.
   private static final String CONNECTOR_DRAFT = "MCP_OWNER_DRAFT";
 
   @Override
@@ -55,8 +46,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(),
         "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.", CONNECTOR_DRAFT, drafts));
   }
-
-  private static final String BOUNDARY = "ACCEPTANCE_START";
 
   private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
 
@@ -89,14 +78,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           UUID.randomUUID().toString(),
           p.userId(),
           academy);
-    String query = acceptanceOwner(p)
-        ? """
-          SELECT r.id,r.grant_id,t.request_id,t.id FROM codi_agent_rooms r
-          LEFT JOIN codi_agent_turns t ON t.id=(SELECT MAX(b.id) FROM codi_agent_turns b
-              WHERE b.room_id=r.id AND b.question='' AND b.model='ACCEPTANCE_START')
-          WHERE r.owner_id=? AND r.academy_id=?
-          """
-        : "SELECT id,grant_id,NULL,0 FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?";
+    String query = "SELECT id,grant_id,NULL,0 FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?";
     return db.query(query + (lock ? " FOR UPDATE" : ""),
             (r,n) -> new Room(UUID.fromString(r.getString(1)), r.getString(2),
                 UUID.fromString(r.getString(3) == null ? r.getString(1) : r.getString(3)), r.getLong(4)),
@@ -153,14 +135,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 .toList()));
   }
 
-  /** 지난 대화 목록: 내 방의 대화를 한국 날짜별로 묶는다. 시험용 경계 줄은 빼고 센다. */
+  /** 지난 대화 목록: 내 방의 대화를 한국 날짜별로 묶는다. */
   List<CodiConversationDays.Day> days(AuthenticatedPrincipal p, long academy) {
     var room = room(p, academy, false);
     if (room == null) return List.of();
     return CodiConversationDays.group(db.query(
-        "SELECT created_at,question FROM codi_agent_turns WHERE room_id=? AND NOT (question='' AND model=?) ORDER BY id",
+        "SELECT created_at,question FROM codi_agent_turns WHERE room_id=? ORDER BY id",
         (r, n) -> new CodiConversationDays.Row(r.getTimestamp(1).toInstant(), r.getString(2)),
-        room.id().toString(), BOUNDARY));
+        room.id().toString()));
   }
 
   /**
@@ -186,19 +168,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           row[0], Timestamp.from(range.from()), Timestamp.from(range.until()));
     });
     return deleted == null ? 0 : deleted;
-  }
-
-  UUID startAcceptance(AuthenticatedPrincipal owner, long academy) {
-    if (!acceptanceOwner(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-    return tx.execute(status -> {
-      var room = room(owner, academy, true);
-      int busy = db.queryForObject("SELECT COUNT(*) FROM codi_agent_rooms WHERE id=? AND inflight_until>?",
-          Integer.class, room.id().toString(), Timestamp.from(clock.instant()));
-      if (busy != 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
-      var id = UUID.randomUUID();
-      save(room, id, "", "", BOUNDARY, List.of());
-      return id;
-    });
   }
 
   boolean connected(AuthenticatedPrincipal p, long academy) {

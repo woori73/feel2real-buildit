@@ -100,13 +100,6 @@ public class CodiWorkAgentController {
     return proactiveAlerts.briefing(principal);
   }
 
-  @PostMapping("/acceptance/conversations")
-  public Map<String,java.util.UUID> newAcceptanceConversation(
-      @AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request, HttpServletResponse response) {
-    requireOrigin(request, response);
-    return Map.of("conversationId", conversation.startAcceptance(principal, access.requireAcademy(principal)));
-  }
-
   /** 지난 대화 목록(한국 날짜별). 본인 방만. */
   @GetMapping("/conversations")
   public Map<String, List<CodiConversationDays.Day>> conversations(@AuthenticationPrincipal AuthenticatedPrincipal principal,

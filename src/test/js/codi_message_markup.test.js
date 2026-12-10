@@ -18,13 +18,13 @@ const links = root => root.children.flatMap(p => p.children).filter(c => c.tag =
 
 test('given 같은 서버의 공유 주소가 그대로 적힌 답 when 그리면 then 같은 창에서 열리는 링크가 된다', () => {
   // given
-  const render = load('https://codi-staging.feel2real.co.kr');
+  const render = load('https://feel2real.co.kr');
   const root = node('div');
   // when
-  render(root, '**공유 링크**: https://codi-staging.feel2real.co.kr/dashboard/parent-notices?draft=1bac5dce-47b6-3beb-a24d-20064c8ee01d');
+  render(root, '**공유 링크**: https://feel2real.co.kr/dashboard/parent-notices?draft=1bac5dce-47b6-3beb-a24d-20064c8ee01d');
   // then
   const [link] = links(root);
-  assert.equal(link.href, 'https://codi-staging.feel2real.co.kr/dashboard/parent-notices?draft=1bac5dce-47b6-3beb-a24d-20064c8ee01d');
+  assert.equal(link.href, 'https://feel2real.co.kr/dashboard/parent-notices?draft=1bac5dce-47b6-3beb-a24d-20064c8ee01d');
   assert.equal(link.target, undefined);
 });
 
@@ -58,7 +58,7 @@ const textOf = n => n.tag === '#text' ? n.text : n.textContent ?? (n.children ||
 
 test('given 「>」 줄이 이어진 답 when 그리면 then 한 인용 상자이고 빈 「>」 줄은 문단을 나눈다', () => {
   // given
-  const render = load('https://codi-staging.feel2real.co.kr');
+  const render = load('https://feel2real.co.kr');
   const root = node('div');
   const quotes = [];
   // when
@@ -80,7 +80,7 @@ test('given 「>」 줄이 이어진 답 when 그리면 then 한 인용 상자�
 });
 
 test('given 인용 속 HTML 같은 글 when 그리면 then 글자 그대로 텍스트 노드다', () => {
-  const render = load('https://codi-staging.feel2real.co.kr');
+  const render = load('https://feel2real.co.kr');
   const root = node('div');
   render(root, '> <img src=x onerror=alert(1)>');
   const [box] = root.children;
@@ -90,7 +90,7 @@ test('given 인용 속 HTML 같은 글 when 그리면 then 글자 그대로 텍�
 });
 
 test('given 따로 떨어진 두 인용 when 그리면 then 상자 두 개, 빈 인용은 그리지 않는다', () => {
-  const render = load('https://codi-staging.feel2real.co.kr');
+  const render = load('https://feel2real.co.kr');
   const root = node('div');
   render(root, '> 첫째\n\n> 둘째\n\n>\n> ');
   assert.deepEqual(root.children.map(c => c.tag), ['blockquote', 'blockquote']);
