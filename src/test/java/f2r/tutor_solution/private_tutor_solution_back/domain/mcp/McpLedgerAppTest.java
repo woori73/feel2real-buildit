@@ -157,6 +157,7 @@ class McpLedgerAppTest {
     assertThat(instructions).contains("묻지 말고 먼저 정답을 자동으로 찾습니다", "f2r_naesin_answer_key", "내신 Wiki",
         "Claude가 직접 풀어서 채점할까요?", "동의한 뒤에만", "Claude 풀이 기준");
     assertThat(instructions.indexOf("자동으로 찾습니다")).isLessThan(instructions.indexOf("Claude가 직접 풀어서 채점할까요?"));
+    assertThat(instructions).contains("가명 학생 수업 범위·숙제", "예: ○○혜→○○해");
   }
 
   @Test
