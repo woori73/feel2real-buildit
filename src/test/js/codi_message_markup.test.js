@@ -95,3 +95,15 @@ test('given 따로 떨어진 두 인용 when 그리면 then 상자 두 개, 빈 
   render(root, '> 첫째\n\n> 둘째\n\n>\n> ');
   assert.deepEqual(root.children.map(c => c.tag), ['blockquote', 'blockquote']);
 });
+
+test('given 수납 계좌 설정 링크 when 그리면 then 같은 앱의 설정 화면 링크가 된다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '수납 계좌는 학원 설정 화면에서 직접 입력해 주세요.\n\n[수납 계좌 설정](/codi/setup#billing-account)');
+  // then
+  const [link] = links(root);
+  assert.equal(link.href, '/codi/setup#billing-account');
+  assert.equal(link.textContent, '수납 계좌 설정');
+});

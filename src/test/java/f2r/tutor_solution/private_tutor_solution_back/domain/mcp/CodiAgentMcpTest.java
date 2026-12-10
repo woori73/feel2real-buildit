@@ -315,4 +315,39 @@ class CodiAgentMcpTest {
     assertThatThrownBy(() -> bridge.open(owner, 12, "other")).hasMessageContaining("403");
     verifyNoInteractions(gateway);
   }
+
+  @Test
+  void givenMissingBillingAccount_whenToolReplies_thenTurnRemembersAndScreenCanShowSetupLink() throws Exception {
+    // given
+    var grant = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), grant.scopes());
+    var name = "f2r_tuition_bill_month";
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.<String,Object>of("name", name, "_meta", Map.of(McpGateway.PREPARES_DRAFT, true))));
+    var args = json.createObjectNode().put("month", "2026-12");
+    when(gateway.execute(scoped, name, args)).thenReturn(Map.of("needsBankAccount", true, "setupUrl", "/codi/setup#billing-account"));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(turn.billingAccountMissing()).isFalse();
+      // when
+      bridge.call(turn, name, args);
+      // then
+      assertThat(turn.billingAccountMissing()).isTrue();
+      assertThat(turn.decisions()).isEmpty();
+    }
+  }
+
+  @Test
+  void givenNoticeDraftWaitingForOwner_whenToolReplies_thenModelIsToldTheShareButtonAppearsAndNotTheDashboard() {
+    // given
+    String notice = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
+    // when
+    var noticeReply = CodiAgentMcp.awaitingOwner(notice);
+    var otherReply = CodiAgentMcp.awaitingOwner("f2r_pc_task_request");
+    // then
+    assertThat(noticeReply).containsEntry("status", "AWAITING_OWNER_BUTTON");
+    assertThat(noticeReply.get("note").toString()).contains("카톡으로 보내기").contains("대시보드로 가라고 안내하지");
+    assertThat(otherReply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+  }
 }

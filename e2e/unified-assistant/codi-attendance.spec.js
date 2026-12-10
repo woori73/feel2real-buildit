@@ -203,7 +203,7 @@ test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개
   const state = await open(page, { width: 390, personal: true, agentEngine: true,
     personalReply: 'Dear Ms. Kim,\nThank you for your message. I would be glad to help.' });
   const header = page.locator('.codi-bar');
-  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('placeholder', '예: 영어 이메일 정중하게 고쳐줘');
+  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('placeholder', '코디에게 말하기');
   await expect(page.locator('#codiWorkCommand')).toBeEditable();
   // when
   await header.getByRole('button', { name: '메뉴 열기' }).click();

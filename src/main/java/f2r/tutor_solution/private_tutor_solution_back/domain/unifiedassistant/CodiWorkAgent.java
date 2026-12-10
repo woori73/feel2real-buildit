@@ -85,7 +85,14 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views) {
+  /** suggestions: 입력창 위 다음 지시 추천(누르면 입력창만 채움). 방금 받은 답에만 붙고 저장하지 않는다. */
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions) {
+    public Answer {
+      suggestions = suggestions == null ? List.of() : List.copyOf(suggestions);
+    }
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views) {
+      this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,views,List.of());
+    }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools) {
       this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,List.of());
     }
