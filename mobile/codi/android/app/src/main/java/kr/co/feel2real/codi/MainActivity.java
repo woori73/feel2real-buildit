@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiKakaoSharePlugin.class);
         registerPlugin(CodiIntentsPlugin.class);
         registerPlugin(CodiSharePlugin.class);
+        registerPlugin(CodiMorningPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -24,6 +25,17 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         openVoiceIfRequested(intent);
+        openBriefingIfRequested(intent);
+    }
+
+    // 아침 알림을 누르면(codi://briefing) 코디 대화가 열리고 브리핑 카드가 보인다.
+    private void openBriefingIfRequested(Intent intent) {
+        if (intent == null || getBridge() == null || !MorningBrief.isLink(intent.getDataString())) return;
+        WebView view = getBridge().getWebView();
+        String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+        if (view != null) view.loadUrl(MorningBrief.briefingUrl(origin));
+        intent.setData(null);
+        intent.setAction(Intent.ACTION_MAIN);
     }
 
     // Home-screen widget tap or app shortcut (codi://voice), or the default digital assistant gesture (ACTION_ASSIST),

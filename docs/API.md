@@ -6181,6 +6181,20 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 입력창 위 추천 칩으로 보이는 질문 1~2개다(누르면 입력창만 채우고 보내지 않는다). 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
 
+### 코디 먼저 알리기와 아침 브리핑
+
+원장 지시: 「코디는 사용자 지시를 기다리지 말고 우선적으로 필요한 기능을 발견하면 화면으로 알리도록」. 알림은 **제안**이다. 버튼은 입력창을 채우거나(자동 전송 없음) 화면을 열 뿐이고, 기록·발송은 원장이 승인한 뒤에만 한다. 모두 로그인한 원장 본인·본인 업무 공간만 다루고 원장·학원 ID를 요청에서 받지 않는다(`CodiAppAccess.requireWorkspace`). 모델 호출 없이 규칙으로만 만든다(비용 0). 응답은 `Cache-Control: no-store`.
+
+| Method | Path | 설명 |
+|---|---|---|
+| `GET` | `/api/dashboard/codi-agent/alerts` | `{"alerts":[{"kind":"GRADING","priority":70,"title":"선생님, 채점 기다리는 답지가 3건 있어요. 먼저 볼까요?","detail":"사진을 보고 제가 바로 채점해 드릴게요.","actions":[{"type":"ASK","label":"코디에게 맡기기","value":"채점 대기 목록 보여 줘"},{"type":"OPEN","label":"열기","value":"/easy/records"}],"hideKey":"GRADING"}]}` 숨기지 않은 것 중 우선순위 높은 순 최대 4개. 맨 앞 카드만 사용자가 코디 기억(OWNER 「호칭」 카드)에 정한 호칭으로 시작한다. 정한 호칭이 없으면 호칭 없이 쓴다. |
+| `POST` | `/api/dashboard/codi-agent/alerts/hide` | 본문 `{"key":"GRADING","scope":"TODAY"\|"KIND"}`. TODAY(「다음에」)는 그 키를 오늘(한국 날짜)만, KIND(「다시 보지 않기」)는 그 종류(`RELEASE:abc`면 `RELEASE`)를 계속 숨긴다. 204. 키 형식(`[A-Z_]{3,20}(:[a-z0-9-]{1,40})?`)·scope 오류 400, 다른 Origin 403. |
+| `GET` | `/api/dashboard/codi-agent/briefing` | 아침 브리핑. `{"title":"선생님, 좋은 아침이에요. 오늘 수업이 2개 있어요.","items":["첫 수업은 오후 4시 중2반이에요.","…"],"alerts":[…]}` 항목 1~5개(오늘 첫 수업 + 알림 제목). 학원 기록이 없는 사용자는 제목이 `좋은 아침이에요.`뿐이며 수업 줄(「예정된 수업이 없어요」 포함)을 만들지 않는다. 휴대폰 「아침 알림」이 기기 일정과 합쳐 알림 하나로 보여 주고, 누르면 `/codi?briefing=1`이 열려 같은 카드가 보인다. |
+
+알림 종류(`kind`, 우선순위): `APPROVAL`(90, 만료 전 승인 대기 초안 `coord_jobs.status=review_required` 건수), `STALLED`(80, ADMIN만, 제작 현황판과 같은 24시간 「멈춤」 규칙), `GOV_DEADLINE`(D-3 이내 75·D-7 이내 55, `f2r_gov_support_list`와 같은 서비스·같은 시범 허용 조건의 학원 대상 공고), `GRADING`(70, 채점 대기 건수), `TUITION`(60, 이번 달 완납 아닌 청구 **건수만**), `CLASS_PREP`(50, 내일 수업 수·첫 수업 시각·반 이름), `RELEASE`(30, 설정 `buildit.codi-alerts.releases`의 `키|제목|링크` 목록 — 코디 앱 새 버전·새 비서 앱). 학생 이름·연락처·계좌는 넣지 않는다. 문구는 코디가 1인칭으로 먼저 말을 거는 말투이며 죄책감·불안을 주는 말은 쓰지 않는다([CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) §4). 읽지 못한 원천은 0으로 두고 나머지 알림만 보여 준다. 개인 비서(학원 없음)와 학원 기록(사업장)이 없는 공간은 `GRADING`·`TUITION`·`CLASS_PREP`를 만들지 않는다(개인 비서는 `RELEASE`만 본다). 대화 프롬프트 요약은 「사용자가 … 승인한 뒤에만」으로 쓴다.
+
+대화 연결: 원장이 「뭐부터 할까?」처럼 물으면 같은 목록을 근거로 답하도록, Claude 요청의 캐시되지 않는 두 번째 시스템 블록(한국 시각 뒤)과 ChatGPT `instructions` 끝에 알림 제목 목록을 짧게 붙인다. 캐시되는 앞부분(도구·`SYSTEM`)은 바뀌지 않는다.
+
 ### 코디 시연용 홈택스 학원 PC 작업
 
 `f2r_demo_hometax_prepare {}`는 시연 학원에 연결된 원장의 코디 대화에서 `coord:draft` 동의가 있을 때만 노출한다. 입력 필드는 없다. 도구는 승인 카드를 만들고, 원장이 승인하면 기존 PC 대기열에 `HOMETAX_FILL` 한 건을 저장한다. 같은 승인 카드를 다시 처리하면 같은 작업 번호를 반환한다.

@@ -25,6 +25,15 @@
     return (unique.length ? unique : Array.from(fallback || [])).slice(0, MAX);
   }
 
+  // 입력창만 채운다(보내지 않음). 먼저 알리기 카드의 「코디에게 맡기기」도 같은 함수를 쓴다.
+  function fill(input, text) {
+    if (!input || input.readOnly) return false;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+    return true;
+  }
+
   function render(box, items, input) {
     if (!box) return;
     box.replaceChildren();
@@ -33,18 +42,13 @@
       chip.type = 'button';
       chip.className = 'codi-next-chip';
       chip.textContent = item;
-      chip.addEventListener('click', () => {
-        if (!input || input.readOnly) return;
-        input.value = item;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.focus();
-      });
+      chip.addEventListener('click', () => fill(input, item));
       box.append(chip);
     }
     box.hidden = !box.childElementCount;
   }
 
-  const api = { visibleText, pick, render, DEFAULTS, MAX };
+  const api = { visibleText, pick, render, fill, DEFAULTS, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.codiNextSteps = api;
 })(typeof window !== 'undefined' ? window : null);

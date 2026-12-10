@@ -23,6 +23,9 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
 
   List<CoordJob> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 
+  /** 코디 「먼저 알리기」: 아직 만료되지 않은 승인 대기 초안 수. */
+  long countByUserIdAndStatusAndExpiresAtAfter(Long userId, String status, java.time.LocalDateTime now);
+
   List<CoordJob> findTop50ByUserIdAndKindOrderByCreatedAtAsc(Long userId, String kind);
 
   List<CoordJob> findTop50ByUserIdAndKindAndStatusInOrderByCreatedAtAsc(Long userId, String kind, List<String> status);

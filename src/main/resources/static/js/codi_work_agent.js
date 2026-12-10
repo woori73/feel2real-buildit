@@ -828,6 +828,8 @@
       if (!log.querySelector('.codi-question')) nextSteps([], true);
       if (conversationId) pose('result');
       void greet(epoch);
+      // 들어올 때마다 「코디가 먼저 찾은 일」을 다시 읽는다(codi_proactive_alerts.js).
+      void window.codiAlerts?.refresh?.();
     } catch (_) {
       if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
     } finally {

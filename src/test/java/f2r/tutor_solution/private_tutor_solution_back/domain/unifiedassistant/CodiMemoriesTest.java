@@ -230,4 +230,48 @@ class CodiMemoriesTest {
     assertThat(saved).isEmpty();
     verify(repo, never()).save(any());
   }
+
+  @Test
+  void givenOwnerAddressCard_whenReadingAddress_thenReturnsTheStoredHonorificOnly() {
+    // given
+    var card = card("33333333-3333-3333-3333-333333333333", OWNER, "호칭");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(card));
+    when(cipher.decrypt(any(), eq(card.cipherContext()), eq(46L))).thenReturn("선생님이라고 불러 줘");
+
+    // when
+    String address = memories.address(owner);
+
+    // then
+    assertThat(address).isEqualTo("선생님");
+  }
+
+  @Test
+  void givenNoAddressCardOrOwnerMemoryOff_whenReadingAddress_thenEmptySoNoHonorificIsUsed() {
+    // given
+    var other = card("44444444-4444-4444-4444-444444444444", OWNER, "말투");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(other));
+
+    // when
+    String withoutCard = memories.address(owner);
+    var off = new CodiMemoryChoice();
+    off.id = 3L;
+    off.enabled = false;
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L, 12L, OWNER))
+        .thenReturn(Optional.of(off));
+    String whenOff = memories.address(owner);
+
+    // then
+    assertThat(withoutCard).isEmpty();
+    assertThat(whenOff).isEmpty();
+    verifyNoInteractions(cipher);
+  }
+
+  @Test
+  void givenVariousAddressNotes_whenCleaning_thenKeepsShortHonorificOrNothing() {
+    // given / when / then
+    assertThat(CodiMemories.addressOf("민수 쌤")).isEqualTo("민수 쌤");
+    assertThat(CodiMemories.addressOf("대표님이라고")).isEqualTo("대표님");
+    assertThat(CodiMemories.addressOf("")).isEmpty();
+    assertThat(CodiMemories.addressOf("저를 부를 때는 항상 이름 뒤에 님을 붙여서 불러 주세요")).isEmpty();
+  }
 }

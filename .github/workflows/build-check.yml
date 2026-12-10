@@ -136,6 +136,8 @@ jobs:
           src/test/js/student_codi.test.js
           src/test/js/codi_work_agent.test.js
           src/test/js/codi_next_steps.test.js
+          src/test/js/codi_proactive_alerts.test.js
+          src/test/js/codi_morning_brief.test.js
           src/test/js/codi_conversation_history.test.js
           src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
