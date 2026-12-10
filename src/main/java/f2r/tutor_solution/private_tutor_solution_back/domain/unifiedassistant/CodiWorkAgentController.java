@@ -42,6 +42,25 @@ public class CodiWorkAgentController {
     delegations.start(p.userId(),academy,body);
   }
 
+  @PostMapping("/delegations/consent")
+  public List<String> approveDelegation(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody CodiDelegations.Consent body, HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    long academy = workspace(p);
+    if (body == null || body.room() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    boolean owned = pilot != null ? pilot.ownsHandoffRoom(p, academy, body.room())
+        : agent.resume(p, academy).stream().anyMatch(r -> r.conversationId().equals(body.room()));
+    if (!owned) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return delegations.approve(p.userId(), academy, body);
+  }
+
+  @GetMapping("/delegations/{room}/history")
+  public List<CodiDelegations.Receipt> delegationHistory(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @PathVariable java.util.UUID room, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return delegations.history(p.userId(), workspace(p), room);
+  }
+
   @GetMapping("/delegations/{room}")
   public List<CodiDelegations.Receipt> delegations(@AuthenticationPrincipal AuthenticatedPrincipal p,
       @PathVariable java.util.UUID room,HttpServletResponse res) {

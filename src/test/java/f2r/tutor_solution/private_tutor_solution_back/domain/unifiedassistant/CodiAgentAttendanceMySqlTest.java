@@ -79,6 +79,47 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenThreeSelectedAssistants_whenApprovedOnce_thenOnlySharedRowsShowInHistoryAndAllRepliesCompare() {
+    // given
+    var chief = mock(CodiChiefCompare.class);
+    var budget = mock(AssistantModelBudget.class);
+    var store = new CodiDelegations(db, java.time.Clock.systemUTC(), chief, budget);
+    var room = UUID.randomUUID();
+    var card = UUID.randomUUID();
+    var purpose = CodiDelegations.Summary.일정조사;
+    String text = "12월 토요일 대전 당일치기 장소를 3명 기준으로 조사";
+    var targets = java.util.stream.IntStream.rangeClosed(1,3)
+        .mapToObj(slot -> new CodiDelegations.Target(UUID.randomUUID(),slot)).toList();
+    var consent = new CodiDelegations.Consent(UUID.randomUUID(),room,card,purpose,text,targets);
+    when(budget.tryAcquireCodi(7L)).thenReturn(true);
+    when(chief.review(anyString(),anyList())).thenReturn(new CodiChiefCompare.Report("비교 표",0,0));
+    // when / then
+    assertThat(store.approve(7,11,consent)).containsExactly("요청 문장","날짜·시간","인원","지역·장소");
+    assertThat(store.approve(7,11,consent)).hasSize(4);
+    assertThat(store.history(7,11,room)).isEmpty();
+    assertThat(store.list(7,11,room)).hasSize(3).allMatch(r -> r.state().equals("APPROVED"));
+    for (var target : targets) {
+      store.start(7,11,new CodiDelegations.Start(target.id(),room,card,target.slot(),purpose));
+    }
+    assertThat(store.history(7,11,room)).hasSize(3);
+    assertThat(store.history(8,11,room)).isEmpty();
+    for (var target : targets.subList(0,2)) {
+      store.review(7,11,room,target.id(),new CodiDelegations.Material(UUID.randomUUID(),text,"응답 "+target.slot(),null,null));
+    }
+    var peers = targets.subList(0,2).stream().map(t -> new CodiDelegations.Peer(t.id(),"응답 "+t.slot())).toList();
+    store.review(7,11,room,targets.getLast().id(),
+        new CodiDelegations.Material(UUID.randomUUID(),text,"응답 3",null,null,peers));
+    verify(chief).review(text,List.of(new CodiChiefCompare.Answer("비서 1","응답 1",true),
+        new CodiChiefCompare.Answer("비서 2","응답 2",true),new CodiChiefCompare.Answer("비서 3","응답 3",true)));
+    assertThat(db.queryForList("SELECT * FROM codi_delegations WHERE conversation_id=?",room.toString()).toString())
+        .doesNotContain(text,"응답 1","응답 3");
+    assertThatThrownBy(() -> store.approve(7,11,new CodiDelegations.Consent(UUID.randomUUID(),
+        room,card,purpose,"가명 학생 성적표와 계좌를 전달",targets)))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenWaitingAssistant_whenResultIsShared_thenOneNumberedReviewAgainstPlanAndNoRawResultStored() {
     var chief = mock(CodiChiefCompare.class);
     var budget = mock(AssistantModelBudget.class);

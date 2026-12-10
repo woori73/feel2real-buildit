@@ -11,7 +11,7 @@ async function android(page) {
     window.codiPhoneAction = (...args) => window.directCalls.push(args);
     window.Capacitor = {getPlatform:() => 'android', isPluginAvailable:name => name === 'CodiShare',
       Plugins:{CodiShare:{
-        assistants:async () => ({list:[1,2].map(slot => ({slot,source:'비서 '+slot,label:'가명 '+slot,durableReceipt:true}))}),
+        assistants:async () => ({list:[1,2,3].map(slot => ({slot,routeKey:'test-route-'+slot,source:'비서 '+slot,label:'가명 '+slot,durableReceipt:true}))}),
         launchReceipt:async ({id,ack}) => {
           const key='test-intent/'+id, t=localStorage.getItem(key);
           if(ack) localStorage.removeItem(key);
@@ -63,17 +63,31 @@ async function fixture(page, two = false) {
   const state = await open(page,{width:390,phoneCard:{id:'91111111-1111-4111-8111-111111111111',
     type:'PHONE_ACTION',status:'phone_share_only',summary:'대전 당일치기 교통과 일정 조사',
     phone:{app:two?'ASSISTANTS':'ASSISTANT_A',action:'DELEGATE',target:'',message:instruction}}});
-  const rows = [], reviews = [], notices = [];
+  const rows = [], reviews = [], notices = [], consents = [];
   await page.route('**/codi-agent/delegations**',async route => {
     const req = route.request(), path = new URL(req.url()).pathname.split('/'), op = path.at(-1);
-    if (req.method() === 'GET') return route.fulfill({json:rows});
+    if (req.method() === 'GET')
+      return route.fulfill({json:op === 'history' ? rows.filter(r=>r.shared) : rows.filter(r=>!r.dismissed)});
+    if (op === 'consent') {
+      const entry = req.postDataJSON(), fields = ['요청 문장','날짜·시간','지역·장소'];
+      consents.push(entry);
+      for (const target of entry.targets)
+        rows.push({...target,room:entry.room,card:entry.card,summary:entry.summary,
+          consentId:entry.id,fields,state:'APPROVED',sent:new Date().toISOString()});
+      return route.fulfill({json:fields});
+    }
     if (op === 'delegations') {
       const entry = req.postDataJSON();
-      if (!rows.some(r=>r.id===entry.id)) rows.push({...entry,state:'WAITING',sent:new Date().toISOString()});
+      const row = rows.find(r=>r.id===entry.id);
+      Object.assign(row,{state:'WAITING',shared:true,sent:new Date().toISOString()});
     } else if (op === 'review') {
       reviews.push(req.postDataJSON());
       rows.find(r=>r.id===path.at(-2)).state='RETURNED';
-      return route.fulfill({json:{report:'확인됨 · 공개 시간표 (비서 1)\n확인 필요 · 잔여 좌석'}});
+      const reply = reviews.at(-1);
+      const report = reply.peers.length === 2
+        ? '| 항목 | 비서 1 | 비서 2 | 비서 3 | 일치·차이 |\n| --- | --- | --- | --- | --- |\n| 공개 시간표 | 오전 | 오전 | 오후 | 일부 일치 |'
+        : '확인됨 · 공개 시간표 (비서 1)\n확인 필요 · 잔여 좌석';
+      return route.fulfill({json:{report}});
     } else if (op === 'notify') {
       const first = !notices.includes(path.at(-2)); if(first) notices.push(path.at(-2));
       return route.fulfill({json:first});
@@ -81,7 +95,7 @@ async function fixture(page, two = false) {
     return route.fulfill({status:204});
   });
   await say(page,trip);
-  return {state,rows,reviews,notices};
+  return {state,rows,reviews,notices,consents};
 }
 async function receive(page) {
   await page.evaluate(async () => {
@@ -92,11 +106,14 @@ async function receive(page) {
 }
 
 test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아서 준비해줘 then 계획과 안전 문구가 든 공유 입력, 보내기는 원장 한 번', async ({page}) => {
-  const {rows} = await fixture(page);
+  const {rows,consents} = await fixture(page);
   await expect(page.getByText('대전 당일치기 교통과 일정 조사',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'휴대폰에서 직접 실행'})).toHaveCount(0);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
-  await expect(page.getByText(/비서 1 · 일정조사 · 맡김/)).toBeVisible();
+  await page.getByRole('button',{name:'한 번 승인하고 넘기기'}).click();
+  await expect(page.getByText(/가명 1 · 일정조사 · 공유창에 전달/)).toBeVisible();
+  expect(consents).toHaveLength(1);
+  await page.getByText('외부 비서 전달 이력',{exact:true}).click();
+  await expect(page.locator('#codiDelegationCards')).toContainText('가명 1 · 일정 조사 · 요청 문장');
   expect(await page.evaluate(()=>window.handoffs)).toMatchObject([{source:'비서 1',text:'[코디 위임] '+instruction}]);
   expect(await page.evaluate(()=>window.directCalls)).toEqual([]);
   expect(rows[0]).not.toHaveProperty('text');
@@ -105,7 +122,7 @@ test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아
 
 test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then 자동 짝짓기와 확인됨·확인 필요 검토 한 장, 붙여넣기 0번', async ({page}) => {
   const {reviews,rows,state} = await fixture(page);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'한 번 승인하고 넘기기'}).click();
   await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
   const dialog = await receive(page);
   // Single unambiguous public result is reviewed on receipt, without pasting or another click.
@@ -118,7 +135,7 @@ test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then
 
 test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서·취소, 알림 1번',async ({page}) => {
   const {rows,notices} = await fixture(page);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'한 번 승인하고 넘기기'}).click();
   await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
   rows[0].state='EXPIRED'; rows[0].sent=new Date(Date.now()-1800000).toISOString();
   await page.reload();
@@ -130,28 +147,40 @@ test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서
   expect(notices).toHaveLength(1);
 });
 
-test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출처로 같은 계획의 두 답을 비교',async ({page}) => {
-  const {rows,reviews} = await fixture(page,true);
-  for (const slot of [1,2]) {
-    await page.getByRole('button',{name:'비서 '+slot+'에 맡기기'}).click();
-    await expect(page.getByText(new RegExp('비서 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
+test('given 비서 세 곳 when 한 번 승인해 차례로 열고 답을 돌려받으면 then 전달 이력과 비교 표',async ({page}, info) => {
+  const {rows,reviews,consents} = await fixture(page,true);
+  expect(await page.evaluate(()=>window.handoffs)).toBeUndefined();
+  for (const slot of [1,2,3]) await page.getByRole('checkbox',{name:'가명 '+slot}).check();
+  await expect(page.getByText(/넘기는 항목.*요청 문장.*날짜·시간/)).toBeVisible();
+  await page.screenshot({path:info.outputPath('assistant-consent-390.png')});
+  await page.getByRole('button',{name:'한 번 승인하고 넘기기'}).click();
+  for (const slot of [1,2,3]) {
+    if (slot > 1) {
+      await page.locator('#codiDelegationCards section').filter({hasText:new RegExp('가명 '+slot+' · 일정조사')})
+        .getByRole('button',{name:'승인한 비서 열기'}).click();
+    }
+    await expect(page.getByText(new RegExp('가명 '+slot+' · 일정조사 · 공유창에 전달'))).toBeVisible();
   }
-  for (const slot of [2,1]) {
+  expect(consents).toHaveLength(1);
+  expect(consents[0].targets).toHaveLength(3);
+  expect(JSON.stringify(consents)).not.toContain('가명 1','가명 2','가명 3');
+  for (const slot of [3,2,1]) {
     const dialog = await receive(page);
-    if (slot === 2) {
+    if (slot !== 1) {
       await expect(dialog.getByRole('button',{name:'대화에 추가'})).toBeDisabled();
-      await dialog.getByRole('combobox').selectOption(rows[1].id);
+      await dialog.getByRole('combobox').selectOption(rows[slot - 1].id);
       await dialog.getByRole('button',{name:'대화에 추가'}).click();
     }
     await expect(dialog).toBeHidden();
   }
-  expect(reviews[1]).toMatchObject({peerId:rows[1].id,peerText:reviews[0].text});
+  await expect(page.getByRole('table',{name:'외부 비서 답변 비교'})).toContainText('일부 일치');
+  expect(reviews[2].peers.map(peer=>peer.id)).toEqual(expect.arrayContaining([rows[1].id,rows[2].id]));
 });
 
 test('given 비서 앱을 연 뒤 WebView 재생성 when 코디로 복귀 then 최초 시각의 진행 카드 하나를 복원',async ({page}) => {
   const {rows} = await fixture(page);
   await page.evaluate(()=>{window.recreateDuringShare=true;});
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'한 번 승인하고 넘기기'}).click();
   await page.waitForFunction(()=>window.handoffs?.length===1);
   const id=await page.evaluate(()=>window.handoffs[0].id);
   await page.reload();

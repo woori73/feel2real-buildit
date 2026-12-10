@@ -213,6 +213,7 @@ public class CodiSharePlugin extends Plugin {
             entry.put("durableReceipt", true);
             entry.put("source", a.source());
             entry.put("label", a.label());
+            entry.put("routeKey", routeKey(a.pkg()));
             entry.put("slot", a.source().equals(CodiHandoff.A) ? 1 : a.source().equals(CodiHandoff.B) ? 2
                     : Integer.parseInt(a.source().substring(3)));
             list.put(entry);
@@ -298,13 +299,25 @@ public class CodiSharePlugin extends Plugin {
         });
     }
 
+    private static String routeKey(String pkg) {
+        try {
+            var hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(pkg.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE);
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
+
     /** Opens the chosen assistant's own share screen with the text. The owner reads it there and presses send. */
     @PluginMethod
     public void handoff(PluginCall call) {
         String text = call.getString("text", "");
         String source = call.getString("source", "");
         String pkg = CodiHandoff.target(source, assistants());
-        if (text.isBlank() || text.length() > CodiHandoff.MAX_TEXT || pkg == null) {
+        String approvedRoute = call.getString("routeKey", "");
+        if (!ChiefOfStaff.safeShare(text) || pkg == null ||
+                (!approvedRoute.isEmpty() && !routeKey(pkg).equals(approvedRoute))) {
             call.reject("넘길 비서 앱을 찾지 못했어요. 공유로 보내기를 눌러 주세요.");
             return;
         }

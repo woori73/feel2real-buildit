@@ -86,8 +86,7 @@
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
-  // 외부 AI 비서에게 넘기기: 위임 카드의 대상(비서 A·B·둘 다) 중 기기에 설치·설정된 비서만 버튼이 된다. 넘기는 길은 그 앱의
-  // 공식 공유 화면(ACTION_SEND)뿐이고, 보내기는 원장이 그 앱에서 직접 누른다.
+  // 서버의 위임 계획과 이 기기에 등록된 비서를 연결한다.
   function handoffTargets(plan, available) {
     if (plan?.action !== 'DELEGATE' || !Array.isArray(available)) return [];
     const wanted = { ASSISTANT_A: ['비서 A'], ASSISTANT_B: ['비서 B'], ASSISTANTS: ['비서 A', '비서 B'] }[plan.app] || [];
@@ -322,17 +321,21 @@
   }
   async function assistantButtons(box, plan, text, room, cardId) {
     const native = window.Capacitor;
-    if (!native?.isPluginAvailable?.('CodiShare')) return;
+    if (!native?.isPluginAvailable?.('CodiShare')) {
+      const notice = document.createElement('p');
+      notice.textContent = '등록된 비서는 코디 앱에서 선택할 수 있어요.';
+      box.append(notice);
+      return;
+    }
     const owner = principal;
     const list = (await native.Plugins.CodiShare.assistants().catch(() => ({}))).list || [];
     if (owner !== principal || !box.isConnected) return;
-    for (const assistant of handoffTargets(plan, list)) {
-      const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
-      const b = shareButton(box, '비서 ' + slot + '에 맡기기', text, null, async () => {
-        await window.codiDelegations.open({owner, room, cardId, slot, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
-      });
-      b.title = assistant.label;
-      b.classList.add('codi-phone-run');
+    const targets = handoffTargets(plan, list);
+    if (targets.length) window.codiDelegations.consentCard(box, owner, room, cardId, plan, text, targets);
+    else {
+      const notice = document.createElement('p');
+      notice.textContent = '코디 설정에 비서를 추가하면 받는 곳을 확인하고 넘길 수 있어요.';
+      box.append(notice);
     }
   }
   function shareButton(box, label, text, onOpened, openWith) {
@@ -461,6 +464,8 @@
         if (phone.intent) {
           hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
             : '휴대폰 코디 앱에서 열 수 있어요';
+        } else if (card.phone.action === 'DELEGATE') {
+          hint.textContent = '받는 비서와 전달 내용을 확인해 주세요.';
         } else {
           hint.textContent = phone.share && !phone.direct
             ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
@@ -481,15 +486,13 @@
         if (phone.share) {
           const plan = card.phone, delegate = plan.action === 'DELEGATE';
           const text = delegate ? '[코디 위임] ' + plan.message : plan.message || plan.target;
-          const share = shareButton(box, '공유로 보내기', text, null, delegate ? async () => {
-            const available = await window.codiDelegations.slots(plan,principal,answer.conversationId,card.id);
-            if (!available.length) throw Object.assign(Error('이 카드로 맡긴 일은 진행 카드에서 확인해 주세요.'),{name:'CodiBlocked'});
-            const slot = available[0];
-            await window.codiDelegations.open({owner:principal,room:answer.conversationId,cardId:card.id,slot,text});
-          } : null);
-          share.classList.add('codi-phone-run');
-          if (phone.primary === 'share') share.classList.add('codi-primary');
-          if (delegate) void assistantButtons(box, plan, text, answer.conversationId, card.id);
+          if (delegate) {
+            void assistantButtons(box, plan, text, answer.conversationId, card.id);
+          } else {
+            const share = shareButton(box, '공유로 보내기', text);
+            share.classList.add('codi-phone-run');
+            if (phone.primary === 'share') share.classList.add('codi-primary');
+          }
         }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {
