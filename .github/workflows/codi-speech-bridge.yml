@@ -6,6 +6,9 @@ on:
       - 'mobile/codi/capacitor.config.js'
       - 'mobile/codi/android/app/src/androidTest/**'
       - '.github/workflows/codi-speech-bridge.yml'
+      - 'mobile/codi/android/app/src/main/java/kr/co/feel2real/codi/CodiDictationPlugin.java'
+      - 'mobile/codi/android/app/src/main/java/kr/co/feel2real/codi/DictationPolicy.java'
+      - 'src/main/resources/static/js/codi_voice_input.js'
 permissions:
   contents: read
 jobs:
@@ -44,10 +47,10 @@ jobs:
           script: cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest
 
       - name: Keep instrumented-branch test APK
-        if: github.head_ref == 'fix/codi-fold-voice-segments' || github.head_ref == 'fix/codi-voice-and-tool-rounds' || github.head_ref == 'feat/codi-agent-pilot'
+        if: github.head_ref == 'fix/codi-mic-continuous' || github.head_ref == 'fix/codi-fold-voice-segments' || github.head_ref == 'fix/codi-voice-and-tool-rounds' || github.head_ref == 'feat/codi-agent-pilot'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.head_ref == 'fix/codi-fold-voice-segments' && 'codi-0.4.5-12-test' || github.head_ref == 'fix/codi-voice-and-tool-rounds' && 'codi-0.4.4-11-test' || 'codi-camera-0.4.2-test' }}
+          name: ${{ github.head_ref == 'fix/codi-mic-continuous' && 'codi-0.5.0-17-test' || github.head_ref == 'fix/codi-fold-voice-segments' && 'codi-0.4.5-12-test' || github.head_ref == 'fix/codi-voice-and-tool-rounds' && 'codi-0.4.4-11-test' || 'codi-camera-0.4.2-test' }}
           path: mobile/codi/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
