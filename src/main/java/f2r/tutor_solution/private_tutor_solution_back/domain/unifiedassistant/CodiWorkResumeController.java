@@ -22,7 +22,7 @@ class CodiWorkResumeController {
   record Session(String academyName, List<CodiWorkAgent.RestoredConversation> conversations, boolean agentEngine, boolean toolsConnected, boolean personal) {}
 
   @GetMapping("/api/dashboard/codi-agent/session")
-  @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+  @PreAuthorize("isAuthenticated()")
   public Session session(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
     long academy = access.requireWorkspace(principal);

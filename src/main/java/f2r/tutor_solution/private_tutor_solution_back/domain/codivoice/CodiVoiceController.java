@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** 코디 앱 목소리(TTS)와 전화 비서 통화 요약 카드. */
 @RestController
 @RequestMapping("/api/codi")
-@PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+@PreAuthorize("isAuthenticated()")
 @RequiredArgsConstructor
 public class CodiVoiceController {
   private final CodiVoiceTts tts;
@@ -47,6 +47,7 @@ public class CodiVoiceController {
   }
 
   @GetMapping("/calls")
+  @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
   public List<CodiCallSummary.Card> calls(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");

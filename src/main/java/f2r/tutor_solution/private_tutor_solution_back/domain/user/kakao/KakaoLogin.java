@@ -78,6 +78,8 @@ public class KakaoLogin {
                         res.sendRedirect("/auth/kakao/retry");
                         return;
                     }
+                    // 처음 가입한 사람은 바로 개인 코디로 간다(「코디 시작하기」, 2026-12-10). 기존 회원 로그인은 그대로 홈.
+                    boolean firstSignup = members.linked(subject).isEmpty();
                     User user;
                     try {
                         user = members.resolve(subject);
@@ -86,7 +88,7 @@ public class KakaoLogin {
                     }
                     cookies.writeAccessToken(res, tokens.issue(user.getUserId(), user.getLoginId(), user.getRole().name(),
                         user.getRole() == Role.ADMIN ? admins.stampFor(user.getUserId()) : null, user.isPasswordChangeRequired()));
-                    res.sendRedirect("/");
+                    res.sendRedirect(firstSignup ? "/codi" : "/");
                 })
                 .failureHandler((req, res, error) -> res.sendRedirect("/auth/kakao/retry")));
         return http.build();

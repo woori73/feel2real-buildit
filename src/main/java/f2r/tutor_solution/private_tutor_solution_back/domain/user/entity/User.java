@@ -58,6 +58,10 @@ public class User extends BaseEntity {
   @Column(name = "codi_contact_discoverable", nullable = false)
   private boolean codiContactDiscoverable = false;
 
+  /** 나이를 알 수 없는 계정이 코디 연락처 화면에서 「만 19세 이상입니다」를 확인한 시각(V1210). null이면 확인 전. */
+  @Column(name = "codi_adult_confirmed_at")
+  private java.time.LocalDateTime codiAdultConfirmedAt;
+
   @Builder
   public User(String loginId, String password, String name, String nickname, String email, String phone, Role role) {
     this.loginId = loginId;
@@ -98,6 +102,11 @@ public class User extends BaseEntity {
 
   public void updateCodiContactDiscoverable(boolean enabled) {
     this.codiContactDiscoverable = enabled;
+  }
+
+  /** 「만 19세 이상입니다」 확인. 처음 확인한 시각만 남긴다. */
+  public void confirmCodiAdult(java.time.LocalDateTime at) {
+    if (this.codiAdultConfirmedAt == null) this.codiAdultConfirmedAt = at;
   }
 
   public void updateCodiWikiAutoSave(boolean enabled) {

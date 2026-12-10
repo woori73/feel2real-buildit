@@ -138,7 +138,14 @@ public class GoogleJoinController {
         issue(user,res);
         req.getSession().invalidate();
         // 원장 가입은 바로 코디(클로드 커넥터) 연결 안내로 보낸다.
-        return "teacher".equals(f.kind()) && user.getRole()==Role.TUTOR ? "redirect:/mcp/connections" : "redirect:/";
+        if ("teacher".equals(f.kind()) && user.getRole()==Role.TUTOR) return "redirect:/mcp/connections";
+        // 「코디 시작하기」 일반 가입은 바로 개인 코디로 간다(2026-12-10). 재원생 승인 코드 가입은 그대로 홈.
+        return isCodiStart(f.kind(), invite) ? "redirect:/codi" : "redirect:/";
+    }
+
+    /** 승인 코드 없는 일반 가입(간편 가입·일반)이면 true. */
+    static boolean isCodiStart(String kind, Object invite) {
+        return invite == null && ("quick".equals(kind) || "general".equals(kind));
     }
 
     /** 원장 가입은 이용약관 제8조의2(의뢰 자료·제작물 저장·이용) 동의가 필수(2026-12-02). */

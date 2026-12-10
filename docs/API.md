@@ -1484,6 +1484,14 @@ LMS 주소가 성립하지 않는다(404).
   - `StudentSummaryResponse`
 
 
+### ✅ POST /api/users/members
+
+- 목적: 홈페이지 「코디 시작하기」 아이디 가입(원장 결정 2026-12-10). 학생·강사를 고르지 않는다. 학교·학년을 받지 않고 `users.role=STUDENT` 일반 계정만 만든다(학생 프로필 row 없음). 가입 뒤 자동 로그인하고 `/codi`(개인 코디)로 간다. 학원 소속은 초대 링크(`/s/{code}`·`/i/{code}`)·승인 코드로 붙는다.
+- 인증: 불필요(`permitAll`). `google-accounts` 프로필(운영)에서는 `LegacySignupTransition`이 410으로 막는다(운영 가입은 Google·카카오·네이버).
+- 요청: `{"loginId":"영문·숫자 4~20자","password":"8자 이상","name":"1~30자","email":"필수","over14":true}`
+- 응답: 200 `UserResponse`. 실패 400 text(만 14세 미확인, 아이디 형식·중복·예약어, 비밀번호 길이, 이름, 이메일).
+- 관련 코드: `UserController.createMember`, `UserService.createMember`, `CreateMemberRequest`, `templates/auth/register.html`
+
 ### ✅ POST /api/users/tutors
 
 - 목적: 강사 회원가입. 학생 row를 만들지 않고 `users.role=TUTOR` 사용자만 생성한다.
@@ -6189,16 +6197,17 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### 코디 앱 연락처 맞추기와 초대
 
-로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).
+로그인한 모든 코디 사용자(학원 원장·개인 비서, `CodiAppAccess.requireWorkspace`)가 화면을 연다. 맞추기와 「찾을 수 있게 하기」 켜기는 **만 19세 이상**만 된다(`CodiContactAge` — 미성년·나이 모름은 403 「연락처 맞추기는 만 19세 이상만 쓸 수 있어요.」, 끄기는 언제나 된다). 학생 등 다른 역할의 성인은 처리방침 개정 시행일(`codi.contacts.adults-from`, 기본 2026-12-17) 이후부터 맞춘다.
 
 | 요청 | 동작 |
 |---|---|
-| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
-| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 TUTOR 계정(본인 제외)의 번호 해시만. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
+| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`, `ageStatus`(ADULT·MINOR·UNKNOWN). `Cache-Control: private, no-store`. |
+| `POST /codi/contacts/adult` | 폼 `adult=true`. 나이를 모르는 계정의 「만 19세 이상입니다」 확인을 `users.codi_adult_confirmed_at`에 남기고 `302 /codi/contacts`. 같은 출처(`Sec-Fetch-Site: same-origin` 또는 허용 Origin)만, 아니면 403. 체크 없으면 400. 학교·학년 기록이 있는 계정은 403. |
+| `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 만 19세 이상 계정(본인 제외)의 번호 해시만. 찾는 사람이 미성년·나이 모름이면 403. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
 | `POST /api/dashboard/codi-agent/contacts/discoverable` | 본문 `{"enabled":true\|false}` → `{"discoverable":…}`. 본인 `users.codi_contact_discoverable`을 바꾸고 서버 번호 표 캐시를 비운다(끄면 바로 안 보임). `enabled` 없으면 400. |
 
 - 해시: 한국 휴대폰 번호를 `010xxxxxxxx` 꼴로 정규화(`+82`·하이픈·공백 제거, 휴대폰이 아니면 제외)한 뒤 SHA-256. 휴대폰 앱(`codi_contacts.js`)과 서버(`CodiContactMatch.normalize`)가 같은 규칙을 쓴다.
-- 이름은 받지 않는다. SHA-256 휴대폰 번호는 경우의 수가 작아 되돌려질 수 있으므로 「알아볼 수 없는 값」이라 쓰지 않는다. 서버는 받은 값을 맞추는 데만 쓰고 즉시 버리며 저장하지 않는다. 서버는 설정을 켠 TUTOR 번호 해시 표를 10분 동안 메모리에 둔다(설정 변경 시 비움). STUDENT 등 다른 역할은 맞추지 않는다.
+- 이름은 받지 않는다. SHA-256 휴대폰 번호는 경우의 수가 작아 되돌려질 수 있으므로 「알아볼 수 없는 값」이라 쓰지 않는다. 서버는 받은 값을 맞추는 데만 쓰고 즉시 버리며 저장하지 않는다. 서버는 설정을 켠 만 19세 이상 계정의 번호 해시 표를 10분 동안 메모리에 둔다(설정 변경 시 비움). 미성년·나이 모름 계정은 찾지도 찾아지지도 않는다.
 - 연락처는 안드로이드 앱의 `CodiContacts.list()`(READ_CONTACTS, 동의 화면 뒤 요청)로 읽는다. 앱 밖 브라우저는 Contact Picker가 있으면 그것을 쓰고, 없으면 앱 안내만 한다.
 - 초대: 「카카오톡 친구 여러 명에게 초대 보내기」는 카카오톡 공유 창(`Kakao.Share.sendDefault`, 친구·대화방 전체에서 원장이 선택), 사람별 「문자 초대」는 `sms:` 링크. 링크는 아래 나만의 초대 링크(`/i/{code}`)이고, 못 받으면 `/?from=codi-invite`.
 

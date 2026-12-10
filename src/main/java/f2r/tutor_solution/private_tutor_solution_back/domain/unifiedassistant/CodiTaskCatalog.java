@@ -46,9 +46,19 @@ class CodiTaskCatalog {
     toolMap = json.writeValueAsString(entries);
   }
 
+  /** 개인 비서(학원 업무 공간 없음)에 보일 카드: 개인 도구만 쓰고, 바로 시작할 수 있고(학원 PC·금고 로그인 불필요), 학원·학생 일을 말하지 않는 것만. */
+  static boolean personalCard(Card card) {
+    return f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.PERSONAL_TOOLS.containsAll(card.tools())
+        && "READY".equals(card.connect())
+        && ACADEMY_WORDS.stream().noneMatch(word -> (card.chip() + " " + card.title()).contains(word));
+  }
+
+  private static final List<String> ACADEMY_WORDS = List.of("학원", "학생", "학부모", "강사", "수강료", "교재", "출결", "채점");
+
   @Transactional(readOnly = true)
   Listing list(AuthenticatedPrincipal owner) {
-    long academy = access.requireAcademy(owner);
+    long academy = access.requireWorkspace(owner);
+    var visible = academy == CodiAppAccess.PERSONAL ? cards.stream().filter(CodiTaskCatalog::personalCard).toList() : cards;
     var personal = new LinkedHashSet<String>();
     var allowed = memories.catalogTopics(owner.userId(), academy, personal);
     // Older conversational summaries have no per-category provenance.
@@ -83,7 +93,11 @@ class CodiTaskCatalog {
         if (allowed.contains(CodiMemories.Category.OWNER) && label.equals("지원 공고 확인")) personal.add("academy-support");
       }
     }
-    return new Listing(cards, personal, counts());
+    var shown = visible.stream().map(Card::id).collect(java.util.stream.Collectors.toSet());
+    personal.retainAll(shown);
+    var counts = new HashMap<>(counts());
+    counts.keySet().retainAll(shown);
+    return new Listing(visible, personal, counts);
   }
 
   // Only curated IDs leave this function, never an excerpt, subject, name or number.
@@ -124,8 +138,10 @@ class CodiTaskCatalog {
 
   @Transactional
   void start(AuthenticatedPrincipal owner, String id) {
-    access.requireAcademy(owner);
+    long academy = access.requireWorkspace(owner);
     if (!ids.contains(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    if (academy == CodiAppAccess.PERSONAL && cards.stream().noneMatch(c -> c.id().equals(id) && personalCard(c)))
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     db.update("INSERT INTO codi_task_starts(card_id,owner_id) VALUES (?,?) ON DUPLICATE KEY UPDATE card_id=card_id",
         id, owner.userId());
   }

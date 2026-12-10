@@ -1,6 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
-import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -12,8 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * 코디 연락처 맞추기. 휴대폰이 주소록 번호를 정규화·SHA-256 해시로 바꿔 보내면, 코디를 쓰는 원장·강사(TUTOR) 계정의
- * 번호 해시와 맞춰 본 해시만 돌려준다. 받은 해시는 저장하지 않는다(이 클래스는 요청 값을 어디에도 남기지 않는다).
+ * 코디 연락처 맞추기. 휴대폰이 주소록 번호를 정규화·SHA-256 해시로 바꿔 보내면, 「나를 찾을 수 있게 하기」를 켠
+ * 만 19세 이상 코디 사용자({@link CodiContactAge}) 계정의 번호 해시와 맞춰 본 해시만 돌려준다. 미성년·나이 모름 계정은 맞추지 않는다. 받은 해시는 저장하지 않는다(이 클래스는 요청 값을 어디에도 남기지 않는다).
  */
 @Service
 class CodiContactMatch {
@@ -22,14 +21,15 @@ class CodiContactMatch {
   private static final long CACHE_MILLIS = 10 * 60 * 1000L;
 
   private final UserRepository users;
+  private final CodiContactAge ages;
   private final Clock clock;
   private volatile Map<String, Long> cached = Map.of();
   private volatile long cachedAt = Long.MIN_VALUE;
 
   @Autowired
-  CodiContactMatch(UserRepository users) { this(users, Clock.systemUTC()); }
+  CodiContactMatch(UserRepository users, CodiContactAge ages) { this(users, ages, Clock.systemUTC()); }
 
-  CodiContactMatch(UserRepository users, Clock clock) { this.users = users; this.clock = clock; }
+  CodiContactMatch(UserRepository users, CodiContactAge ages, Clock clock) { this.users = users; this.ages = ages; this.clock = clock; }
 
   /** 한국 휴대폰 번호만 「010xxxxxxxx」 꼴로 맞춘다. +82·하이픈·공백을 지우고, 휴대폰이 아니면 null. 휴대폰 앱 JS와 같은 규칙. */
   static String normalize(String raw) {
@@ -68,9 +68,11 @@ class CodiContactMatch {
     long now = clock.millis();
     if (cachedAt != Long.MIN_VALUE && now - cachedAt < CACHE_MILLIS) return cached;
     Map<String, Long> next = new HashMap<>();
-    for (Object[] row : users.findIdAndPhoneByRole(Role.TUTOR)) {
-      String phone = normalize((String) row[1]);
-      if (phone != null) next.putIfAbsent(hash(phone), (Long) row[0]);
+    for (Object[] row : users.findCodiContactCandidates()) {
+      var facts = CodiContactAge.Facts.of(row);
+      if (!ages.matchable(facts)) continue;
+      String phone = normalize(facts.phone());
+      if (phone != null) next.putIfAbsent(hash(phone), facts.userId());
     }
     cached = Map.copyOf(next);
     cachedAt = now;

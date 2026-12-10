@@ -319,6 +319,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         if (e.getStatusCode().value() != 401) throw e;
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "F2R 연결을 다시 확인해 주세요.");
       }
+    } else if (academy == CodiAppAccess.PERSONAL) {
+      // 개인 비서: 연결 동의 없이 본인 도구(기억·정부지원 공고·입시 검색)만 쓰는 턴. 학원 도구는 없다.
+      turn = mcp.openPersonal(p);
+      turn.bindOwnerRequest(question);
     }
     try (var active = turn) {
       var activity = preview instanceof CodiToolActivity live ? live : new CodiToolActivity(preview, ignored -> {});

@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateMemberRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -48,6 +49,44 @@ class UserServiceTest {
     entityManager = mock(EntityManager.class);
     service = new UserService(userRepository, studentRepository, passwordEncoder, mock(AcademyService.class));
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
+  }
+
+  @Test
+  @DisplayName("createMember — 코디 시작하기 가입은 학교·학년 없이 일반 계정만 만든다")
+  void createMember_creates_general_account_without_student_profile() {
+    // given
+    when(userRepository.existsByLoginId("codi1")).thenReturn(false);
+    when(passwordEncoder.encode("password1")).thenReturn("encodedPw");
+
+    // when
+    UserResponse response = service.createMember(new CreateMemberRequest("codi1", "password1", "이코디", "codi@example.com", true));
+
+    // then
+    ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+    verify(userRepository).save(captor.capture());
+    assertThat(captor.getValue().getRole()).isEqualTo(Role.STUDENT);
+    assertThat(captor.getValue().getPassword()).isEqualTo("encodedPw");
+    assertThat(captor.getValue().getEmail()).isEqualTo("codi@example.com");
+    assertThat(response.loginId()).isEqualTo("codi1");
+    verify(studentRepository, never()).save(org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  @DisplayName("createMember — 만 14세 미만·형식이 틀린 아이디·짧은 비밀번호·이미 쓰는 아이디는 저장하지 않는다")
+  void createMember_rejects_invalid_requests() {
+    // given
+    when(userRepository.existsByLoginId("taken1")).thenReturn(true);
+
+    // when / then
+    assertThatThrownBy(() -> service.createMember(new CreateMemberRequest("codi1", "password1", "이코디", "codi@example.com", false)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("14세");
+    assertThatThrownBy(() -> service.createMember(new CreateMemberRequest("ab", "password1", "이코디", "codi@example.com", true)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("아이디");
+    assertThatThrownBy(() -> service.createMember(new CreateMemberRequest("taken1", "password1", "이코디", "codi@example.com", true)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.createMember(new CreateMemberRequest("codi2", "short", "이코디", "codi@example.com", true)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("8자");
+    verify(userRepository, never()).save(org.mockito.ArgumentMatchers.any());
   }
 
   @Test

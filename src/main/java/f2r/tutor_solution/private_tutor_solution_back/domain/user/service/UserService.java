@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.AuditorContextHolder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateMemberRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -67,6 +68,49 @@ public class UserService {
       return false;
     }
     return !ReservedLoginIds.isReserved(loginId) && !userRepository.existsByLoginId(loginId.trim());
+  }
+
+  private static final Pattern LOGIN_ID_PATTERN = Pattern.compile("^[A-Za-z0-9]{4,20}$");
+
+  /**
+   * 「코디 시작하기」 일반 가입(2026-12-10). 학생·강사로 나누지 않는다. 역할은 기존 일반 회원과 같은 STUDENT이고
+   * 학생 프로필(학교·학년)은 만들지 않는다. 학원 소속은 가입 뒤 초대 링크·코드로 붙는다. 가입하면 개인 코디가 열린다.
+   */
+  @Transactional
+  public UserResponse createMember(CreateMemberRequest request) {
+    if (request == null || !request.over14()) {
+      throw new IllegalArgumentException("만 14세 이상만 가입할 수 있습니다.");
+    }
+    String loginId = request.loginId() == null ? "" : request.loginId().trim();
+    if (!LOGIN_ID_PATTERN.matcher(loginId).matches()) {
+      throw new IllegalArgumentException("아이디는 영문·숫자 4~20자로 입력해 주세요.");
+    }
+    if (ReservedLoginIds.isReserved(loginId) || userRepository.existsByLoginId(loginId)) {
+      throw new IllegalArgumentException("이미 사용 중이거나 쓸 수 없는 아이디입니다.");
+    }
+    if (request.password() == null || request.password().length() < 8) {
+      throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
+    }
+    String name = request.name() == null ? "" : request.name().trim();
+    if (name.isEmpty() || name.length() > 30) {
+      throw new IllegalArgumentException("이름을 30자 안으로 입력해 주세요.");
+    }
+    String email = AccountMailService.requireEmail(request.email());
+    try {
+      AuditorContextHolder.set(loginId);
+      User member = User.builder()
+          .loginId(loginId)
+          .password(passwordEncoder.encode(request.password()))
+          .name(name)
+          .nickname(NICKNAME_PATTERN.matcher(name).matches() ? name : null)
+          .email(email)
+          .role(Role.STUDENT)
+          .build();
+      userRepository.save(member);
+      return UserResponse.from(member);
+    } finally {
+      AuditorContextHolder.clear();
+    }
   }
 
   @Transactional

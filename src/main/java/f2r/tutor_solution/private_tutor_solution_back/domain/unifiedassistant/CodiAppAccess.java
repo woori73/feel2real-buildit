@@ -11,14 +11,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 코디 앱을 누구에게 여는지 정한다. 원장 승인 없이 아무 학원이나 열리지 않게, 열리는 길은 둘뿐이다.
+ * 코디 앱을 누구에게 여는지 정한다(원장 결정 2026-12-10: 코디는 모두의 것).
  * <ul>
- *   <li>「초대 가입」: 코디 사용자의 초대 링크로 새로 가입한 계정(codi_invite_joins에 기록됨).</li>
- *   <li>「관리자 켬」: 설정 {@code buildit.codi-app.academy-ids}에 넣은 학원.</li>
+ *   <li>개인 비서({@link #PERSONAL}): 로그인한 모든 사용자에게 연다. 역할(학생·강사·관리자 등)과 상관없다.</li>
+ *   <li>학원 업무 공간(학원 id): 학원 원장(TUTOR·ADMIN)에게만, 그리고 열리는 길은 둘뿐이다.
+ *     「초대 가입」(codi_invite_joins) 또는 「관리자 켬」(설정 {@code buildit.codi-app.academy-ids}).</li>
  * </ul>
- * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
+ * 학원 업무 공간이 열리지 않은 원장은 개인 비서로 연다. 학원 데이터는 업무 공간이 열린 학원에서만 쓴다.
+ * 설정 {@code buildit.codi-app.disabled-academy-ids}는 학원 관리자 강제 끄기로 가장 우선한다(그 원장은 개인 비서로도 내려가지 않는다).
  * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
- * 업무 공간(원장 학원)이 없는 초대 사용자는 {@link #PERSONAL}(개인 비서)로 연다. 학생·학부모 계정은 아직 열지 않는다.
  */
 @Service
 public class CodiAppAccess {
@@ -62,15 +63,23 @@ public class CodiAppAccess {
 
   /** 코디 업무 공간: 학원 id, {@link #PERSONAL}, 또는 열리지 않으면 null. */
   public Long workspace(AuthenticatedPrincipal principal) {
-    if (principal == null || principal.userId() == null
-        || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
+    if (principal == null || principal.userId() == null) return null;
     if (disabledUserIds.contains(principal.userId())) return null;
-    boolean byInvite = invited.test(principal.userId());
-    if (!byInvite && academyIds.isEmpty()) return null;
-    Long id = ownerAcademy(principal);
-    if (id == null) return byInvite && personalEnabled ? PERSONAL : null;
-    if (disabledIds.contains(id)) return null;
-    return byInvite || academyIds.contains(id) ? id : null;
+    if (academyRole(principal)) {
+      boolean byInvite = invited.test(principal.userId());
+      // 초대도 관리자 목록도 없으면 학원 업무 공간이 열릴 수 없으므로 학원 조회 없이 개인 비서로 간다.
+      Long id = byInvite || !academyIds.isEmpty() ? ownerAcademy(principal) : null;
+      if (id != null) {
+        if (disabledIds.contains(id)) return null;
+        if (byInvite || academyIds.contains(id)) return id;
+      }
+    }
+    return personalEnabled ? PERSONAL : null;
+  }
+
+  /** 학원 업무 공간을 가질 수 있는 역할. 개인 비서는 역할과 상관없이 연다. */
+  private static boolean academyRole(AuthenticatedPrincipal principal) {
+    return "TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role());
   }
 
   /** 학원 업무(출결·채점·수납·학생부 등)를 쓸 수 있는 학원 id. 개인 비서는 null. */

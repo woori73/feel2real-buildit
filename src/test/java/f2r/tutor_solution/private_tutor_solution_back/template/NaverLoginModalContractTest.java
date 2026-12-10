@@ -27,13 +27,14 @@ class NaverLoginModalContractTest {
   }
 
   @Test
-  @DisplayName("given 회원가입 화면 when 읽으면 then 네이버 간편 가입 버튼·복귀 주소 전달·스크립트가 있다")
-  void registerPageHasNaverSignup() throws Exception {
+  @DisplayName("given 코디 시작하기 가입 화면 when 읽으면 then 학생·강사 탭 없이 네이버·카카오·아이디 가입 하나로 코디에 들어간다")
+  void registerPageIsOneCodiStart() throws Exception {
     // given
     String html = Files.readString(ROOT.resolve("templates/auth/register.html"));
 
     // when & then
-    assertThat(html).contains("data-naver-login", "data-naver-role=\"tutor\"", "네이버로 강사 간편 가입",
-        "네이버로 학생 간편 가입", "/js/naver_login.js", "window.__f2rLoginReturnUrl = registerReturnUrl");
+    assertThat(html).contains("코디 시작하기", "data-naver-login", "_kakao_quick", "/api/users/members",
+        "/js/naver_login.js", "window.__f2rLoginReturnUrl = '/codi'", "location.href = '/codi'");
+    assertThat(html).doesNotContain("role-tab", "tabTutor", "강사 간편 가입", "학생 간편 가입", "/api/users/tutors");
   }
 }

@@ -194,7 +194,8 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
 | temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
-| codi_contact_discoverable | TINYINT(1) NOT NULL DEFAULT 0 | 코디 「연락처로 나를 찾을 수 있게 하기」(V1187). 1인 TUTOR만 연락처 맞추기 결과(「코디 사용 중」)에 나온다. 기본 꺼짐 |
+| codi_contact_discoverable | TINYINT(1) NOT NULL DEFAULT 0 | 코디 「연락처로 나를 찾을 수 있게 하기」(V1187). 1이고 **만 19세 이상**(아래 나이 기준)인 계정만 연락처 맞추기 결과(「코디 사용 중」)에 나온다. 기본 꺼짐 |
+| codi_adult_confirmed_at | DATETIME(6) NULL | 나이를 모르는 계정이 연락처 화면에서 「만 19세 이상입니다」를 확인한 일시(V1210, 머지 때 번호 재확인). 생일 칸이 없으므로 나이 기준은 `CodiContactAge`: TUTOR·ADMIN은 성인, 학생 프로필(`students`)·Google 학생 가입 기록이 있으면 미성년(초·중·고), 그 밖은 이 값이 있을 때만 성인. 학교 기록이 있는 계정은 확인을 받지 않는다 |
 | codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 1곳 PASS 뒤(2026-12-09 3곳 → 1곳) 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
 
 ### 4.1-b codi_invite_codes · codi_invite_joins (V1189)

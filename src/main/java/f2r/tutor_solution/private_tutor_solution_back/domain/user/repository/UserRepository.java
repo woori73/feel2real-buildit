@@ -21,10 +21,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
   Optional<User> findByLoginId(String loginId);
 
-  /** 코디 연락처 맞추기 — 해당 역할 중 「연락처로 나를 찾을 수 있게 하기」를 켠 계정의 [userId, phone]. 번호가 없는 계정은 뺀다. */
-  @Query("select u.userId, u.phone from User u where u.role = :role and u.codiContactDiscoverable = true"
-      + " and u.phone is not null and u.phone <> ''")
-  List<Object[]> findIdAndPhoneByRole(@Param("role") Role role);
+  /**
+   * 코디 연락처 맞추기 후보 — 「연락처로 나를 찾을 수 있게 하기」를 켜고 번호가 있는 모든 계정의
+   * [userId, phone, role, 학교 기록(학생 프로필·Google 학생 가입) 여부 0/1, 만 19세 이상 확인 여부 0/1].
+   * 나이 판단은 {@code CodiContactAge}가 한다.
+   */
+  @Query(value = CODI_AGE_COLUMNS + " WHERE u.codi_contact_discoverable = TRUE AND u.phone IS NOT NULL AND u.phone <> ''",
+      nativeQuery = true)
+  List<Object[]> findCodiContactCandidates();
+
+  /** 한 계정의 [userId, phone, role, 학교 기록 0/1, 만 19세 이상 확인 0/1]. */
+  @Query(value = CODI_AGE_COLUMNS + " WHERE u.user_id = :userId", nativeQuery = true)
+  List<Object[]> findCodiAgeFacts(@Param("userId") Long userId);
+
+  String CODI_AGE_COLUMNS = "SELECT u.user_id, u.phone, u.role,"
+      + " (EXISTS(SELECT 1 FROM students s WHERE s.user_id = u.user_id)"
+      + " OR EXISTS(SELECT 1 FROM google_signup_profiles g WHERE g.user_id = u.user_id AND g.kind = 'student')) AS school,"
+      + " (u.codi_adult_confirmed_at IS NOT NULL) AS adult_confirmed FROM users u";
 
   Optional<User> findByLoginIdAndEmail(String loginId, String email);
 
