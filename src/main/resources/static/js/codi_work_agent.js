@@ -416,6 +416,13 @@
   function render(answer, replay = false, liveTrace, approved = false) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
+    if (answer.compacted) {
+      // 자동 압축 표시. 원문 대화는 그대로 남고 모델에 넣는 앞부분만 요약으로 바뀌었다.
+      const note = document.createElement('p');
+      note.className = 'codi-compact-note';
+      note.textContent = '이전 대화를 정리했어요';
+      row.before(note);
+    }
     if (approved) {
       // The saved receipt is also used on reload. The repeatable action is navigation only.
       for (const link of row.querySelectorAll('a')) {
@@ -513,6 +520,37 @@
           input.focus();
         });
         box.append(kakao);
+      }
+      if (card.type === 'MEMORY_SAVED') {
+        // 자동 압축이 바로 저장한 기억. [취소]: 새 카드는 물리 삭제, 기존 카드를 갱신했으면 previous 값으로 되돌린다.
+        // 기억 화면에서도 언제든 고치고 지울 수 있다.
+        box.setAttribute('aria-label', '코디가 기억한 내용');
+        const category = card.choices?.[0]?.id;
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = '취소';
+        cancel.addEventListener('click', async () => {
+          cancel.disabled = true;
+          try {
+            const memories = '/api/dashboard/codi-agent/memories/cards/';
+            const before = card.previous;
+            const response = before
+              ? await fetch(memories + encodeURIComponent(card.id), { method: 'PUT', credentials: 'same-origin', cache: 'no-store',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ category: before.category, subject: before.subject, note: before.note }) })
+              : await fetch(memories + encodeURIComponent(category) + '/' + encodeURIComponent(card.id),
+                  { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' });
+            if (!response.ok && (before || response.status !== 404)) throw new Error();
+            summary.textContent = before ? '이전 기억으로 되돌렸어요.' : '기억을 취소했어요.';
+            cancel.remove();
+          } catch {
+            cancel.disabled = false;
+            status.textContent = '기억을 취소하지 못했어요. 기억 화면에서 지워 주세요.';
+          }
+        });
+        if (category) box.append(cancel);
+        row.append(box);
+        continue;
       }
       if (card.type === 'DEVICE_CONSENT') {
         const connect = document.createElement('button');
