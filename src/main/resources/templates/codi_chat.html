@@ -76,7 +76,7 @@
             <summary>고급 설정</summary>
             <label for="codiBrain">답변 모델
               <select id="codiBrain" disabled>
-                <option value="auto">자동</option>
+                <option value="auto" th:text="${autoBrainLabel} ?: '자동'">자동</option>
                 <option value="claude">Claude</option>
                 <option value="chatgpt">ChatGPT</option>
               </select>

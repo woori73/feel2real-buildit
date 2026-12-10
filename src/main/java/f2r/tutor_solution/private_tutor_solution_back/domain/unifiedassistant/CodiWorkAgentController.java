@@ -199,7 +199,9 @@ public class CodiWorkAgentController {
         response.setContentType("application/json");
         throw failure;
       }
-      writer.println(JSON.writeValueAsString(Map.of("error", "답변을 완료하지 못했습니다.")));
+      // 사용 한도 소진은 이미 글이 흐른 뒤에도 같은 안내를 보인다.
+      writer.println(JSON.writeValueAsString(Map.of("error",
+          CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.")));
     }
     writer.flush();
   }

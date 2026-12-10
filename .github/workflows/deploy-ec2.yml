@@ -678,6 +678,40 @@ jobs:
             echo '::warning::KIS staging files unavailable in S3; skipping KIS sync (deploy continues)'
           fi
 
+          # 코디 OpenAI 키(docs/codi/CODI_MODEL_POLICY_r1.md §3-1). 서울 리전 Parameter Store SecureString을 EC2 인스턴스 역할로 읽어
+          # root 전용 파일(0400)에 두고, systemd LoadCredential로 f2r-app에만 넘긴다(CODI_OPENAI_KEY_FILE=%d/codi-openai-key).
+          # soft-fail: 읽지 못하면 기존 파일을 유지하고, 파일이 없으면 drop-in도 두지 않는다(없는 자격 증명으로 서비스가 멈추지 않게).
+          # 키 값은 env·로그·배포 파라미터에 넣지 않는다.
+          CODI_OPENAI_PARAM=/f2r/codi-staging/openai-api-key
+          CODI_OPENAI_FILE=/etc/f2r/codi-openai-key
+          CODI_OPENAI_DROPIN=/etc/systemd/system/f2r-app.service.d/codi-openai.conf
+          install -d -m 755 /etc/f2r
+          if ( umask 077; aws ssm get-parameter --region ap-northeast-2 --name "$CODI_OPENAI_PARAM" --with-decryption \
+                --query Parameter.Value --output text --no-cli-pager > /tmp/codi-openai-key 2>/dev/null ) \
+              && grep -qE '^sk-[A-Za-z0-9_-]+$' /tmp/codi-openai-key; then
+            install -o root -g root -m 400 /tmp/codi-openai-key "$CODI_OPENAI_FILE.new"
+            mv "$CODI_OPENAI_FILE.new" "$CODI_OPENAI_FILE"
+            echo '[DEPLOY] synced Codi OpenAI key from Parameter Store (value hidden)'
+          else
+            echo "::warning::Codi OpenAI key not readable from Parameter Store ($CODI_OPENAI_PARAM); keeping existing key file if any"
+          fi
+          shred -u /tmp/codi-openai-key 2>/dev/null || rm -f /tmp/codi-openai-key
+          # EnvironmentFile이 Environment=보다 우선하므로 env 파일의 같은 이름은 지운다.
+          if [ -f /etc/f2r/env ] && grep -qE '^CODI_OPENAI_KEY_FILE=' /etc/f2r/env; then
+            grep -vE '^CODI_OPENAI_KEY_FILE=' /etc/f2r/env > /etc/f2r/env.tmp || true
+            mv /etc/f2r/env.tmp /etc/f2r/env
+            chmod 600 /etc/f2r/env
+          fi
+          if [ -s "$CODI_OPENAI_FILE" ]; then
+            install -d -m 755 "$(dirname "$CODI_OPENAI_DROPIN")"
+            printf '%s\n' '[Service]' 'LoadCredential=codi-openai-key:/etc/f2r/codi-openai-key' \
+              'Environment=CODI_OPENAI_KEY_FILE=%d/codi-openai-key' > "$CODI_OPENAI_DROPIN"
+          else
+            rm -f "$CODI_OPENAI_DROPIN"
+            echo '::warning::Codi OpenAI key file missing; Codi ChatGPT answers 503 until the parameter is readable'
+          fi
+          systemctl daemon-reload
+
           # 제작소 AI 작업 세션 토큰: 스테이징 파일이 있을 때만 동기화한다(soft-fail). 값은 출력하지 않는다.
           if aws s3 cp s3://feel2real-buildit-deploy/studio-agent-token /tmp/studio-agent-token 2>/dev/null; then
             STUDIO_AGENT_VALUE=$(cat /tmp/studio-agent-token)

@@ -18,6 +18,14 @@ class CodiAppPageController {
   // 위쪽 「초대」 버튼이 카카오톡 공유 창을 열 때 쓰는 공개 JavaScript 키(비밀값 아님). 없으면 휴대폰 공유·링크 복사로 대신한다.
   @Value("${app.kakao.share.javascript-key:}")
   private String kakaoKey = "";
+  // 「자동」이 실제로 쓰는 공급자(CodiBrain과 같은 설정). 고급 설정 선택 상자의 「자동」 글자에만 쓴다.
+  @Value("${codi.default-brain:chatgpt}")
+  private String defaultBrain = "chatgpt";
+
+  /** 서버 기본이 ChatGPT면 「자동 (ChatGPT)」, 아니면 「자동」. */
+  static String autoBrainLabel(String defaultBrain) {
+    return CodiBrain.CHATGPT.equalsIgnoreCase(defaultBrain == null ? "" : defaultBrain.strip()) ? "자동 (ChatGPT)" : "자동";
+  }
 
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
@@ -26,6 +34,7 @@ class CodiAppPageController {
     Long workspace = access.workspace(principal);
     if (workspace == null) return "codi_start";
     model.addAttribute("kakaoKey", kakaoKey.strip());
+    model.addAttribute("autoBrainLabel", autoBrainLabel(defaultBrain));
     model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
     if (workspace == CodiAppAccess.PERSONAL) {
       // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
