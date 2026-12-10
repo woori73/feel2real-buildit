@@ -49,3 +49,17 @@ test('given 「괜찮아요」를 누른 사용자 when ☰ 「사용법 다시 
   await next.click();
   await expect(sheet).toBeHidden();
 });
+
+test('given 폴드 커버처럼 짧은 화면 when 사용법 제안이 떠 있으면 then 입력창과 보내기 버튼을 덮지 않는다', async ({ page }) => {
+  // given
+  await open(page, { width: 320, height: 700, tour: true });
+  await expect(page.getByRole('article', { name: '코디 사용법 안내' })).toBeVisible();
+  await page.locator('#codiWorkCommand').fill('휴원 안내문');
+  // when
+  await page.setViewportSize({ width: 320, height: 310 });
+  // then
+  const send = page.locator('#codiWorkSend');
+  await expect(send).toBeInViewport();
+  expect(await send.evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b
+    || b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+});

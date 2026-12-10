@@ -414,7 +414,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiDrawer [data-icon="guide"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="sliders"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M4 17h4M12 17h8'/%3E%3Ccircle cx='16' cy='7' r='2'/%3E%3Ccircle cx='10' cy='17' r='2'/%3E%3C/svg%3E"); }
 /* 처음 사용법: 코디가 먼저 건네는 한 줄 + 넘겨 보는 카드(지난 대화 시트 모양). */
-.codi-tour-offer { margin: 8px 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+/* 짧은 화면(폴드 커버·키보드 올라옴)에서도 입력창을 덮지 않게 대화 칸 안에서 줄어들고 안쪽으로 스크롤한다. */
+.codi-tour-offer { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 8px 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
 .codi-tour-offer p { margin: 0 0 10px; line-height: 1.5; }
 .codi-tour-offer div { display: flex; flex-wrap: wrap; gap: 8px; }
 .codi-tour-offer button { min-height: 44px; padding: 0 18px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }

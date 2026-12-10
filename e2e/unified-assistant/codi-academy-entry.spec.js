@@ -123,19 +123,7 @@ test('given 목록에 든 원장 when 폴드 커버에서 코디를 열고 말�
   await input.fill('휴원 안내문');
   await page.setViewportSize({ width: 320, height: 310 });
   await expect(send).toBeInViewport();
-  try { await send.click({ timeout: 15000 }); } catch (error) {
-    console.log('DEBUG send', JSON.stringify(await page.evaluate(() => {
-      const b = document.getElementById('codiWorkSend'), r = () => b.getBoundingClientRect().toJSON();
-      const a = r(); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({ disabled: b.disabled, a, b: r(),
-        value: document.getElementById('codiWorkCommand').value, scrollY, inner: [innerWidth, innerHeight], html: document.documentElement.scrollHeight,
-        active: document.activeElement?.id, dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.id),
-        vis: getComputedStyle(b).visibility, op: getComputedStyle(b).opacity, cv: b.checkVisibility?.({ visibilityProperty: true, contentVisibilityAuto: true }),
-        top: document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2)?.outerHTML.slice(0, 160),
-        anc: (() => { const out = []; for (let e = b; e; e = e.parentElement) { const c = getComputedStyle(e); out.push(e.tagName + '#' + e.id + ' v=' + c.visibility + ' cv=' + c.contentVisibility + ' d=' + c.display + ' t=' + c.transform + ' anim=' + c.animationName); } return out; })() }))));
-    })));
-    console.log('DEBUG pw', await send.isVisible(), await send.isEnabled());
-    throw error;
-  }
+  await send.click();
   // then
   await expect(page.locator('#codiWorkLog')).toContainText('업무 요청을 확인했습니다.');
   expect(calls).toHaveLength(1);
