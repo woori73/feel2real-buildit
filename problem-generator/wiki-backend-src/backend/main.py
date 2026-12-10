@@ -872,7 +872,8 @@ init_db()
 migrate_schema()
 with get_db() as _legacy_conn:
     wiki_workspace.migrate_owned_tables(_legacy_conn, wiki_workspace.LEGACY_WORKSPACE_ID)
-seed_default_twins()
+if os.getenv("BUILDIT_WIKI_SEED_DEFAULT_TWINS", "1") != "0":
+    seed_default_twins()
 
 
 @app.middleware('http')
