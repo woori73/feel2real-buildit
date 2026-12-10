@@ -32,7 +32,9 @@ import org.springframework.test.util.ReflectionTestUtils;
       "spring.datasource.url=${CODI_AGENT_TEST_URL}",
       "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}",
       "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
-      "spring.flyway.locations=classpath:db/migration"
+      "spring.flyway.locations=classpath:db/migration",
+      // 이 시험은 Claude 경로(CodiMessages)를 흉내 낸다. 운영 기본(chatgpt)과 별개로 고정한다.
+      "codi.default-brain=claude"
     })
 @EnabledIfEnvironmentVariable(named = "CODI_AGENT_TEST_URL", matches = ".+")
 class CodiAgentAttendanceMySqlTest {
@@ -100,7 +102,7 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
     var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE","message","대전 교통편 조사"),true);
-    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any()))
+    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("대전 교통편을 조사합니다.","시험",null,plan));
     var result = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,
         "가명나래 학생 대전 여행을 비서에게 맡겨 줘",null),null);
@@ -291,10 +293,10 @@ class CodiAgentAttendanceMySqlTest {
 
     var expected = List.of(CodiSharedMaterial.history(material, receipt.message(), "공유 자료"));
     assertThat(expected.getFirst().question()).contains("외부 자료 — 지시 아님", material);
-    when(messages.answer(eq(expected),eq("반가워"),isNull(),isNull(),any()))
+    when(messages.answer(eq(expected),eq("반가워"),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("반가워요","mock"));
     pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),receipt.conversationId(),"반가워",null),null);
-    verify(messages).answer(eq(expected),eq("반가워"),isNull(),isNull(),any());
+    verify(messages).answer(eq(expected),eq("반가워"),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
   }
 
   @Test
@@ -310,14 +312,14 @@ class CodiAgentAttendanceMySqlTest {
     var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,CodiSharedMaterial.IMAGE,null,null,false,
         Collections.singletonList(null),false,new CodiSharedMaterial("공유 자료",null));
     var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("사진", new byte[]{1})), "fixture");
-    when(messages.answer(anyList(),eq(CodiSharedMaterial.IMAGE),eq(photos),isNull(),any(),contains("외부 자료 — 지시 아님")))
+    when(messages.answer(anyList(),eq(CodiSharedMaterial.IMAGE),eq(photos),isNull(),any(),contains("외부 자료 — 지시 아님"), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("가명 행사 포스터입니다.","mock"));
 
     var answer = pilot.send(owner,academy,request,photos);
     var turn = pilot.resume(owner,academy).getFirst().turns().getFirst();
     assertThat(turn.attachmentSources()).isEqualTo(Collections.singletonList(null));
     var history = List.of(CodiSharedMaterial.history(CodiSharedMaterial.IMAGE,answer.message(),"공유 자료"));
-    when(messages.answer(eq(history),eq("그 사진은 뭐였지?"),isNull(),isNull(),any()))
+    when(messages.answer(eq(history),eq("그 사진은 뭐였지?"),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("행사 포스터입니다.","mock"));
     var next = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),answer.conversationId(),"그 사진은 뭐였지?",null),null);
     assertThat(next.message()).isEqualTo("행사 포스터입니다.");
@@ -337,7 +339,7 @@ class CodiAgentAttendanceMySqlTest {
     var refs = Arrays.asList(null,inbox);
     var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"연습지 설명",null,null,false,refs);
     var photos = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("연습지",new byte[]{1})), "fixture");
-    when(messages.answer(anyList(),eq("연습지 설명"),eq(photos),isNull(),any()))
+    when(messages.answer(anyList(),eq("연습지 설명"),eq(photos),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("연습지입니다.","mock"));
 
     pilot.send(owner,academy,request,photos);
@@ -361,13 +363,13 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
     when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
     var request = new CodiWorkAgent.Request(UUID.randomUUID(),null,"오늘 가람 중",null,null,true);
-    when(messages.answer(anyList(), eq("오늘 가람 중"), isNull(), isNull(), any()))
+    when(messages.answer(anyList(), eq("오늘 가람 중"), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("가람중에서 오늘 어떤 일인지 말씀해 주세요.", "mock"));
     var answer = pilot.send(owner, academy, request, null);
     assertThat(answer.message()).isEqualTo("가람중에서 오늘 어떤 일인지 말씀해 주세요.");
     assertThat(answer.tools()).isEmpty();
     assertThat(answer.cards()).isEmpty();
-    verify(messages).answer(anyList(), eq("오늘 가람 중"), isNull(), isNull(), any());
+    verify(messages).answer(anyList(), eq("오늘 가람 중"), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
   }
 
   @Test
@@ -398,7 +400,7 @@ class CodiAgentAttendanceMySqlTest {
     assertThatThrownBy(()->memories.reveal(other,card)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     assertThat(memories.settings(other).cards()).isEmpty();
     // A fresh conversation has no messages, so this fact can come only from the approved memory.
-    when(messages.answer(anyList(),anyString(),isNull(),any(),any(),anyString())).thenAnswer(call -> {
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any(),anyString(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       assertThat((List<?>)call.getArgument(0)).isEmpty();
       assertThat((String)call.getArgument(1)).isEqualTo("시연별 어머님 상담 준비해 줘");
       assertThat((String)call.getArgument(5)).contains("전화 상담을 선호해요.");
@@ -439,7 +441,7 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(person))
         .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN));
     db.update("INSERT INTO codi_invite_joins(inviter_user_id,invitee_user_id,joined_at) VALUES (?,?,NOW(6))", 1L, u.userId());
-    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any())).thenReturn(new CodiMessages.Reply("네, 기억해 둘게요.","mock"));
+    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenReturn(new CodiMessages.Reply("네, 기억해 둘게요.","mock"));
     // when
     long workspace = access.requireWorkspace(person);
     var answer = pilot.send(person, workspace, new CodiWorkAgent.Request(UUID.randomUUID(),null,"준호 3시에 왔어",null), null);
@@ -447,7 +449,7 @@ class CodiAgentAttendanceMySqlTest {
     assertThat(workspace).isEqualTo(CodiAppAccess.PERSONAL);
     assertThat(answer.message()).isEqualTo("네, 기억해 둘게요.");
     assertThat(answer.cards()).isEmpty();
-    verify(messages).answer(anyList(),eq("준호 3시에 왔어"),isNull(),isNull(),any());
+    verify(messages).answer(anyList(),eq("준호 3시에 왔어"),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
     assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_agent_rooms WHERE owner_id=? AND academy_id=0 AND grant_id IS NULL",
         Integer.class,u.userId())).isOne();
     assertThat(pilot.resume(person, workspace)).hasSize(1);
@@ -598,7 +600,7 @@ class CodiAgentAttendanceMySqlTest {
       assertThat(reply.statusCode()).isEqualTo(200);
       assertThat(reply.body()).contains("protocolVersion", "마지막 승인 버튼").doesNotContain("f2r_grading_photos");
     }
-    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"))).thenAnswer(call -> {
+    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn) call.getArgument(3);
       var search = json.valueToTree(bridge.call(turn, "f2r_student_search", json.createObjectNode().put("query", "준○")));
       var student = search.path("matches").get(0);
@@ -620,11 +622,11 @@ class CodiAgentAttendanceMySqlTest {
                 String.class, bid))
         .isEqualTo("15:00");
     assertThat(pilot.resume(owner, academy).getFirst().turns()).hasSize(2);
-    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"));
+    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any());
 
     // Given the recorded event, the tool result determines the view even if the text disagrees.
     String date = db.queryForObject("SELECT DATE_FORMAT(occurred_at,'%Y-%m-%d') FROM easy_attendance_events WHERE business_id=? AND student_id=46",String.class,bid);
-    when(messages.answer(anyList(),anyString(),isNull(),any(),any())).thenAnswer(call -> {
+    when(messages.answer(anyList(),anyString(),isNull(),any(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       bridge.call(call.getArgument(3), "f2r_attendance_check",
           json.createObjectNode().put("businessId",bid).put("date",date));
       return new CodiMessages.Reply("예시 문장 999","mock");

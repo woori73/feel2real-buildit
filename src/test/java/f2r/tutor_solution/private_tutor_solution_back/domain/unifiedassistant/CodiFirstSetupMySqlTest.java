@@ -41,7 +41,9 @@ import org.springframework.test.util.ReflectionTestUtils;
     "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}", "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
     "spring.flyway.locations=classpath:db/migration", "app.jwt.secure-cookie=false",
     "app.security.admin-session-binding.enabled=false", "buildit.unified-assistant.allowed-origins=http://127.0.0.1:18176",
-    "app.mcp.enabled=true", "app.mcp.allowed-scopes=coord:draft", "app.mcp.public-base-url=http://127.0.0.1:18176"
+    "app.mcp.enabled=true", "app.mcp.allowed-scopes=coord:draft", "app.mcp.public-base-url=http://127.0.0.1:18176",
+    // 이 시험은 Claude 경로(CodiMessages)를 흉내 낸다. 운영 기본(chatgpt)과 별개로 고정한다.
+    "codi.default-brain=claude"
 })
 @EnabledIfEnvironmentVariable(named = "F2R_STUDIO_MYSQL_TEST", matches = "true")
 class CodiFirstSetupMySqlTest {
@@ -108,9 +110,7 @@ class CodiFirstSetupMySqlTest {
           .put("occurredAt", LocalDate.now(KstTime.ZONE) + "T16:00:00"));
       return new CodiMessages.Reply("출석 기록을 준비했습니다.", "fixture-model");
     };
-    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any()))
-        .thenAnswer(attendanceDraft);
-    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any(), any()))
+    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenAnswer(attendanceDraft);
 
     // when: the browser drives the production page, API and MySQL. Tokens stay in the child process environment.

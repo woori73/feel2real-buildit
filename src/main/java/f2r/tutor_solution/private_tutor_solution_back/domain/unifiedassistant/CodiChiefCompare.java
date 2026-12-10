@@ -44,9 +44,19 @@ final class CodiChiefCompare {
   record Report(String text, long input, long output) {}
 
   private final ClaudeCodiChatEngine engine;
+  private final CodiChatGpt chatGpt;
+  private final CodiBrain brain;
 
   CodiChiefCompare(ClaudeCodiChatEngine engine) {
+    this(engine, null, null);
+  }
+
+  /** 비서 위임 결과 비교는 업무 동작이다. 학원 핵심 업무(WORK) 자리 공급자가 OpenAI면 sol로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
+  @org.springframework.beans.factory.annotation.Autowired
+  CodiChiefCompare(ClaudeCodiChatEngine engine, CodiChatGpt chatGpt, CodiBrain brain) {
     this.engine = engine;
+    this.chatGpt = chatGpt;
+    this.brain = brain;
   }
 
   static String redact(String text) {
@@ -73,6 +83,25 @@ final class CodiChiefCompare {
   }
 
   static MessageCreateParams request(String model, List<Answer> answers, String plan) {
+    return MessageCreateParams.builder()
+        .model(model)
+        .maxTokens(1200)
+        .systemOfTextBlockParams(
+            List.of(
+                TextBlockParam.builder()
+                    .text(rules(plan))
+                    .cacheControl(CacheControlEphemeral.builder().build())
+                    .build()))
+        .addUserMessage(input(answers, plan))
+        .build();
+  }
+
+  static String rules(String plan) {
+    return plan == null ? SYSTEM : REVIEW_RULES;
+  }
+
+  /** 모델에 보낼 본문: [원래 계획] + 비서별 답. 공급자와 상관없이 같다. */
+  static String input(List<Answer> answers, String plan) {
     var body = new StringBuilder();
     if (plan != null) body.append("[원래 계획]\n").append(plan).append("\n\n");
     for (var a : answers)
@@ -82,25 +111,23 @@ final class CodiChiefCompare {
           .append("]\n")
           .append(a.text())
           .append("\n\n");
-    return MessageCreateParams.builder()
-        .model(model)
-        .maxTokens(1200)
-        .systemOfTextBlockParams(
-            List.of(
-                TextBlockParam.builder()
-                    .text(plan == null ? SYSTEM : REVIEW_RULES)
-                    .cacheControl(CacheControlEphemeral.builder().build())
-                    .build()))
-        .addUserMessage(body.toString())
-        .build();
+    return body.toString();
   }
 
   Report compare(List<Answer> answers) {
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) return chatGptReport(null, answers);
     return report(engine.chiefCompare(answers));
   }
 
   Report review(String plan, List<Answer> answers) {
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) return chatGptReport(plan, answers);
     return report(engine.chiefReview(plan, answers));
+  }
+
+  private Report chatGptReport(String plan, List<Answer> answers) {
+    var done = chatGpt.text(true, rules(plan), input(answers, plan), 1200);
+    if (done.text().isBlank()) throw new IllegalStateException("비교 결과가 비었습니다.");
+    return new Report(redact(done.text().strip()), done.input(), done.output());
   }
 
   private Report report(Message response) {
