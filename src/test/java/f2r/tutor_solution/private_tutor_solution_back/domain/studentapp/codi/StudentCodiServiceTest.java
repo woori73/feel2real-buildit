@@ -3,16 +3,11 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-import com.anthropic.models.messages.ContentBlock;
-import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.TextBlock;
-import com.anthropic.models.messages.Usage;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -23,7 +18,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
-import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.time.Clock;
@@ -34,7 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,14 +50,14 @@ class StudentCodiServiceTest {
   TpExamRepository exams = mock(TpExamRepository.class);
   StudentCodiUsage usage = mock(StudentCodiUsage.class);
   StudentCodiReport report = mock(StudentCodiReport.class);
-  ClaudeCodiChatEngine engine = mock(ClaudeCodiChatEngine.class);
+  CodiStudentModels models = mock(CodiStudentModels.class);
   StudentCodiService service;
   StudentCodiProfile profile;
 
   @BeforeEach
   void setUp() {
     service = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
-        StudentCodiSettings.defaults(), engine, Clock.systemDefaultZone());
+        StudentCodiSettings.defaults(), models, Clock.systemDefaultZone());
     var code = new StudentAppCode(BUSINESS, ME, "h", "AB", 1L, LocalDateTime.now());
     when(codes.activeSession(CODE, ME)).thenReturn(Optional.of(code));
     var student = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).build();
@@ -171,7 +166,7 @@ class StudentCodiServiceTest {
     // given / when / then
     assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-    verifyNoInteractions(engine);
+    verifyNoInteractions(models);
   }
 
   @Test
@@ -183,7 +178,7 @@ class StudentCodiServiceTest {
     // when / then
     assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429").hasMessageNotContaining("결제");
-    verifyNoInteractions(engine);
+    verifyNoInteractions(models);
   }
 
   @Test
@@ -192,9 +187,9 @@ class StudentCodiServiceTest {
   void chipAsksAndRecords() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    when(engine.studentReply(any(), anyBoolean())).thenAnswer(inv -> {
-      var build = (Function<String, MessageCreateParams>) inv.getArgument(0);
-      var params = build.apply("light-model");
+    when(models.reply(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+      var build = (BiFunction<String, String, MessageCreateParams>) inv.getArgument(5);
+      var params = build.apply("light-model", null);
       assertThat(params.messages().getLast().toString()).contains("오늘 할 공부를 정해 줘");
       return reply("오늘은 관계대명사 5문제!");
     });
@@ -215,8 +210,7 @@ class StudentCodiServiceTest {
   void typedRequestBecomesCategory() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    Message ok = reply("알겠어!");
-    when(engine.studentReply(any(), anyBoolean())).thenReturn(ok);
+    when(models.reply(any(), any(), any(), any(), any(), any())).thenReturn(reply("알겠어!"));
     // when
     service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "과학 문제도 풀어 줬으면 좋겠어", List.of(), null);
     // then
@@ -228,7 +222,7 @@ class StudentCodiServiceTest {
   void failureIsRecorded() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    when(engine.studentReply(any(), anyBoolean())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
+    when(models.reply(any(), any(), any(), any(), any(), any())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
     // when / then
     assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.WEAK, null, List.of(), null))
         .isInstanceOf(ResponseStatusException.class);
@@ -296,19 +290,7 @@ class StudentCodiServiceTest {
     assertThat(StudentCodiService.trimTo("  a   b ", 20)).isEqualTo("a b");
   }
 
-  static Message reply(String text) {
-    Message m = mock(Message.class);
-    ContentBlock block = mock(ContentBlock.class);
-    TextBlock t = mock(TextBlock.class);
-    when(t.text()).thenReturn(text);
-    when(block.text()).thenReturn(Optional.of(t));
-    when(m.content()).thenReturn(List.of(block));
-    Usage u = mock(Usage.class);
-    when(u.inputTokens()).thenReturn(1200L);
-    when(u.outputTokens()).thenReturn(300L);
-    when(u.cacheReadInputTokens()).thenReturn(Optional.of(3000L));
-    when(u.cacheCreationInputTokens()).thenReturn(Optional.of(0L));
-    when(m.usage()).thenReturn(u);
-    return m;
+  static CodiStudentModels.Result reply(String text) {
+    return new CodiStudentModels.Result(text, "fixture", "chat", 1200, 300, 3000);
   }
 }

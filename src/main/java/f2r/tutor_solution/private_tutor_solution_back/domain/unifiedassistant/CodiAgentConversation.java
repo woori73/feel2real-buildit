@@ -27,6 +27,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
   @org.springframework.beans.factory.annotation.Autowired private CodiChatGpt chatGpt;
+  @org.springframework.beans.factory.annotation.Autowired private CodiBrain brain;
+  @org.springframework.beans.factory.annotation.Autowired private CodiTurns turns;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   private final CodiAgentMcp mcp;
@@ -36,17 +38,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final TransactionTemplate tx;
   private final InstantSource clock;
 
-  @org.springframework.beans.factory.annotation.Autowired
-  private org.springframework.core.env.Environment environment;
-
-  private boolean acceptanceOwner(AuthenticatedPrincipal p) {
-    return "codi-env-pilot".equals(p.loginId())
-        && environment.matchesProfiles("codi-staging");
-  }
-
   private record Room(UUID id, String grant, UUID conversation, long firstTurn) {}
-  // The authenticated room retains its OAuth grant. An empty question is reserved for a
-  // staging conversation boundary; normal text and attachment-only requests always save a question.
+  // The authenticated room retains its OAuth grant. Normal text and attachment-only requests always save a question.
   private static final String CONNECTOR_DRAFT = "MCP_OWNER_DRAFT";
 
   @Override
@@ -55,8 +48,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(),
         "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.", CONNECTOR_DRAFT, drafts));
   }
-
-  private static final String BOUNDARY = "ACCEPTANCE_START";
 
   private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
 
@@ -89,14 +80,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           UUID.randomUUID().toString(),
           p.userId(),
           academy);
-    String query = acceptanceOwner(p)
-        ? """
-          SELECT r.id,r.grant_id,t.request_id,t.id FROM codi_agent_rooms r
-          LEFT JOIN codi_agent_turns t ON t.id=(SELECT MAX(b.id) FROM codi_agent_turns b
-              WHERE b.room_id=r.id AND b.question='' AND b.model='ACCEPTANCE_START')
-          WHERE r.owner_id=? AND r.academy_id=?
-          """
-        : "SELECT id,grant_id,NULL,0 FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?";
+    String query = "SELECT id,grant_id,NULL,0 FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?";
     return db.query(query + (lock ? " FOR UPDATE" : ""),
             (r,n) -> new Room(UUID.fromString(r.getString(1)), r.getString(2),
                 UUID.fromString(r.getString(3) == null ? r.getString(1) : r.getString(3)), r.getLong(4)),
@@ -153,14 +137,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 .toList()));
   }
 
-  /** 지난 대화 목록: 내 방의 대화를 한국 날짜별로 묶는다. 시험용 경계 줄은 빼고 센다. */
+  /** 지난 대화 목록: 내 방의 대화를 한국 날짜별로 묶는다. */
   List<CodiConversationDays.Day> days(AuthenticatedPrincipal p, long academy) {
     var room = room(p, academy, false);
     if (room == null) return List.of();
     return CodiConversationDays.group(db.query(
-        "SELECT created_at,question FROM codi_agent_turns WHERE room_id=? AND NOT (question='' AND model=?) ORDER BY id",
+        "SELECT created_at,question FROM codi_agent_turns WHERE room_id=? ORDER BY id",
         (r, n) -> new CodiConversationDays.Row(r.getTimestamp(1).toInstant(), r.getString(2)),
-        room.id().toString(), BOUNDARY));
+        room.id().toString()));
   }
 
   /**
@@ -186,19 +170,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           row[0], Timestamp.from(range.from()), Timestamp.from(range.until()));
     });
     return deleted == null ? 0 : deleted;
-  }
-
-  UUID startAcceptance(AuthenticatedPrincipal owner, long academy) {
-    if (!acceptanceOwner(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-    return tx.execute(status -> {
-      var room = room(owner, academy, true);
-      int busy = db.queryForObject("SELECT COUNT(*) FROM codi_agent_rooms WHERE id=? AND inflight_until>?",
-          Integer.class, room.id().toString(), Timestamp.from(clock.instant()));
-      if (busy != 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
-      var id = UUID.randomUUID();
-      save(room, id, "", "", BOUNDARY, List.of());
-      return id;
-    });
   }
 
   boolean connected(AuthenticatedPrincipal p, long academy) {
@@ -297,8 +268,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         lease);
   }
 
-  private static String provider(Request body) {
-    return "chatgpt".equals(body.brain()) ? "ChatGPT" : "Claude";
+  /** 화면 선택이 auto·없음이면 서버 기본값(codi.default-brain)을 따른다. */
+  private String provider(Request body) {
+    return brain.provider(body.brain());
+  }
+
+  /** 이 턴의 ChatGPT 자리(자유대화 luna → terra/sol, 학원 핵심 업무 sol). 근거: CODI_MODEL_POLICY_r1 §3-1. */
+  static CodiBrain.Route route(long academy, CodiAgentMcp.Turn turn, CodiGradingPhotos photos, Request body) {
+    return CodiBrain.route(academy != CodiAppAccess.PERSONAL && turn != null && turn.hasCoordinatorAccess(),
+        photos != null || !body.attachmentSources().isEmpty(),
+        body.replyToCardId() != null && !body.replyToCardId().isBlank());
   }
 
   private Answer generate(
@@ -328,7 +307,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var providerPrivacy = academy == CodiAppAccess.PERSONAL
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
-      boolean chat = "ChatGPT".equals(provider(body));
       var stored = compaction.load(room.id().toString());
       if (stored != null && stored.throughTurnId() <= room.firstTurn()) stored = null;
       long through = stored == null ? room.firstTurn() : stored.throughTurnId();
@@ -336,12 +314,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           .map(e -> new CodiCompaction.Item(e.id(),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
-      CodiCompaction.Summarizer summarizer = chat ? chatGpt::summarize : messages::summarize;
+      // 자동 압축 요약·기억 후보는 백그라운드 호출이다. 일반 업무(LIGHT) 자리의 공급자·모델로 보낸다.
+      boolean chatSummary = CodiBrain.OPENAI.equals(brain.provider(CodiBrain.Tier.LIGHT, body.brain()));
+      String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
+      CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
+          : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
       var compacted = compaction.context(stored, pending, summarizer,
           () -> memories.subjects(p),
           next -> tx.executeWithoutResult(status -> {
             checkLease(room, lease);
-            compaction.store(room.id().toString(), next, provider(body));
+            compaction.store(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
           }));
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
@@ -349,12 +331,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       // 「뭐부터 할까?」에 화면 카드와 같은 근거로 답하도록 먼저 알리기 요약을 캐시 밖 블록에 붙인다.
       String situation = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
-      var reply = CodiMessages.withSituation(situation, () -> chat
-          ? chatGpt.answer(exchanges, prompt, photos, active, activity)
-          : Boolean.TRUE.equals(body.phoneReady())
-              ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
-              : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)
-              : messages.answer(exchanges, question, photos, active, activity, prompt));
+      var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
+          route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
+          Boolean.TRUE.equals(body.phoneReady())));
       if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
         String content = question + " " + reply.phone().message();
         if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL

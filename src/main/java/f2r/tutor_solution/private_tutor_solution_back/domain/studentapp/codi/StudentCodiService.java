@@ -1,7 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
-import com.anthropic.models.messages.Message;
-import com.anthropic.models.messages.TextBlock;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -11,7 +9,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
-import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiPhotoPayload;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -35,7 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>학생은 원장이 보낸 초대 카드(7일 1회 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
  *   <li>학원 학생부는 <b>로그인한 접속 코드의 사업체·학생 번호</b>로만 읽는다. 요청에서 학생 번호를 받지 않으므로
  *       다른 학생 자료는 볼 수 없다.</li>
- *   <li>학생 자료는 이 학생의 코디 대화(Claude API)에만 쓰고, 기록에는 익명 ID·학년·숫자만 남긴다.</li>
+ *   <li>학생 자료는 이 학생의 코디 대화(자유대화·공부 자리의 공급자 — Claude 또는 OpenAI, CODI_MODEL_POLICY_r1 §4)에만 쓰고,
+ *       기록에는 익명 ID·학년·숫자만 남긴다.</li>
  * </ul>
  */
 @Service
@@ -54,20 +53,20 @@ public class StudentCodiService {
   private final StudentCodiUsage usage;
   private final StudentCodiReport report;
   private final StudentCodiSettings settings;
-  private final ClaudeCodiChatEngine engine;
+  private final CodiStudentModels models;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, ClaudeCodiChatEngine engine) {
-    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, engine, Clock.systemDefaultZone());
+      StudentCodiSettings settings, CodiStudentModels models) {
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, Clock.systemDefaultZone());
   }
 
   StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, ClaudeCodiChatEngine engine, Clock clock) {
+      StudentCodiSettings settings, CodiStudentModels models, Clock clock) {
     this.codes = codes;
     this.profiles = profiles;
     this.students = students;
@@ -76,7 +75,7 @@ public class StudentCodiService {
     this.usage = usage;
     this.report = report;
     this.settings = settings;
-    this.engine = engine;
+    this.models = models;
     this.clock = clock;
   }
 
@@ -270,23 +269,27 @@ public class StudentCodiService {
         : history.stream().map(t -> new StudentCodiPrompt.Turn(t.question(), t.answer())).toList();
     final String asked = question;
     final StudentCodiPrompt.Photo shot = image;
-    Message reply;
+    CodiStudentModels.Result reply;
     try {
-      reply = engine.studentReply(model -> StudentCodiPrompt.params(model, context, turns, asked, shot), deep);
+      // 학생은 자유대화(기본 luna)·공부(기본 terra) 자리만 쓴다. 사진·긴 풀이는 공부 자리, 그 밖은 자유대화가 먼저(§3-1).
+      var exchanges = StudentCodiPrompt.recent(turns).stream()
+          .map(t -> new CodiStudentModels.Exchange(StudentCodiPrompt.clip(t.question()), StudentCodiPrompt.clip(t.answer())))
+          .toList();
+      reply = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
+          shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(),
+          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule));
     } catch (RuntimeException e) {
       usage.record(StudentCodiUsage.Event.simple(me.businessId(), anon, me.grade(), feature, "FAIL",
           (int) (System.currentTimeMillis() - started)));
       throw e;
     }
-    String answer = reply.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
-        .collect(Collectors.joining("\n\n")).strip();
-    var u = reply.usage();
-    long in = u.inputTokens() + u.cacheCreationInputTokens().orElse(0L);
-    long cacheRead = u.cacheReadInputTokens().orElse(0L);
-    var rates = deep ? settings.deep : settings.light;
+    String answer = reply.text();
+    long in = reply.input();
+    long cacheRead = reply.cacheRead();
+    var rates = deep || "light".equals(reply.tier()) ? settings.deep : settings.light;
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
-        (int) (System.currentTimeMillis() - started), (int) in, (int) u.outputTokens(), (int) cacheRead,
-        rates.milliwon(in, u.outputTokens(), cacheRead)));
+        (int) (System.currentTimeMillis() - started), (int) in, (int) reply.output(), (int) cacheRead,
+        rates.milliwon(in, reply.output(), cacheRead)));
     if (pf.getFirstUseAt() == null) {
       pf.markFirstUse(now());
       profiles.save(pf);

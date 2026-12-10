@@ -65,9 +65,43 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
           .toList();
 
   private final ClaudeCodiChatEngine engine;
+  private final CodiChatGpt chatGpt;
+  private final CodiBrain brain;
 
   CodiPhonePlanner(ClaudeCodiChatEngine engine) {
+    this(engine, null, null);
+  }
+
+  /** 화면 조작은 업무 동작이다. 학원 핵심 업무(WORK) 자리 공급자가 OpenAI면 sol로 보낸다(CODI_MODEL_POLICY_r1 §3-1). */
+  @org.springframework.beans.factory.annotation.Autowired
+  CodiPhonePlanner(ClaudeCodiChatEngine engine, CodiChatGpt chatGpt, CodiBrain brain) {
     this.engine = engine;
+    this.chatGpt = chatGpt;
+    this.brain = brain;
+  }
+
+  /** Claude 도구와 같은 이름·인자를 OpenAI 함수 정의로 옮긴다(이름순). */
+  static List<Map<String, Object>> functions() {
+    return SCHEMAS.entrySet().stream()
+        .sorted(Map.Entry.comparingByKey())
+        .map(e -> {
+          var props = new LinkedHashMap<String, Object>();
+          e.getValue().entrySet().stream().sorted(Map.Entry.comparingByKey())
+              .forEach(field -> props.put(field.getKey(), Map.of("type", field.getValue())));
+          Map<String, Object> parameters = Map.of("type", "object", "properties", props,
+              "required", List.copyOf(props.keySet()), "additionalProperties", false);
+          return Map.<String, Object>of("type", "function", "name", e.getKey(), "parameters", parameters,
+              "strict", false);
+        })
+        .toList();
+  }
+
+  /** 목표·관찰 자료·화면 사진을 OpenAI 입력 블록으로 만든다. */
+  static List<Map<String, Object>> evidence(String goal, String observation, String jpeg) {
+    var content = new ArrayList<Map<String, Object>>();
+    content.add(Map.of("type", "input_text", "text", goal + "\n\n현재 기기의 관찰 자료(JSON)\n" + observation));
+    if (jpeg != null) content.add(Map.of("type", "input_image", "image_url", "data:image/jpeg;base64," + jpeg));
+    return content;
   }
 
   static MessageCreateParams request(String model, String goal, String observation, String jpeg) {
@@ -99,6 +133,12 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
   }
 
   Move next(String goal, String observation, String jpeg) {
+    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) {
+      var call = chatGpt.call(true, SYSTEM, evidence(goal, observation, jpeg), functions());
+      if (!SCHEMAS.containsKey(call.name())) throw new IllegalStateException("동작을 확인할 수 없습니다.");
+      return new Move(call.name(), call.arguments(),
+          new Usage(call.input() - call.cached(), call.output(), call.cached(), 0));
+    }
     var response = engine.phoneStep(goal, observation, jpeg);
     var blocks = response.content().stream().flatMap(b -> b.toolUse().stream()).toList();
     if (blocks.size() != 1 || !SCHEMAS.containsKey(blocks.getFirst().name()))

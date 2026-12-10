@@ -100,7 +100,7 @@
             <!-- 답변 AI 고르기(원장 요청 2026-12-10: 한쪽 사용량이 다 떨어지면 바로 바꿀 수 있게 설정 묶음에 한 줄로). 값은 사용자별로 기억한다. -->
             <label for="codiBrain" class="codi-brain-row" data-icon="assistant">답변 AI
               <select id="codiBrain" aria-label="답변 AI" disabled>
-                <option value="auto">자동</option>
+                <option value="auto" th:text="${autoBrainLabel} ?: '자동'">자동</option>
                 <option value="claude">Claude</option>
                 <option value="chatgpt">ChatGPT</option>
               </select>
