@@ -143,7 +143,7 @@ class ExamAssignmentMySqlTest {
     assertThat(mvc.perform(post(invitePath).header("Sec-Fetch-Site", "cross-site"))
         .andReturn().getResponse().getRedirectedUrl()).isEqualTo("/s/expired");
     var destination = redeem(invitePath, "192.0.2.20");
-    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(destination.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
     assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/s/expired");
     em.clear(); // The next request reads the consumed link in a fresh persistence context in production.
@@ -191,7 +191,7 @@ class ExamAssignmentMySqlTest {
     assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
     assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
     mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
-    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(login(originalAppCode)).isNotNull();
     for (int i = 0; i < 5; i++) {
       assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
@@ -230,7 +230,7 @@ class ExamAssignmentMySqlTest {
     List<Callable<MockHttpServletResponse>> entrances = new ArrayList<>();
     for (String link : links) entrances.add(() -> redeem(link, wifi));
     var results = concurrently(entrances);
-    assertThat(results).filteredOn(result -> "/naesintest/app".equals(result.getRedirectedUrl())).hasSize(20)
+    assertThat(results).filteredOn(result -> "/naesintest/app/codi".equals(result.getRedirectedUrl())).hasSize(20)
         .allSatisfy(result -> assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull());
     assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/s/expired");
 
@@ -268,7 +268,7 @@ class ExamAssignmentMySqlTest {
     jdbc.update("update student_invite_batches set expires_at=utc_timestamp(6) - interval 1 second where batch_id=?", batch);
     em.clear();
     assertThat(cardHtml(card, owner)).doesNotContain(validLink);
-    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     var draft = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "expiry-renewed",
         owner.id(), null, List.of(first.getStudentId()), StudentInvites.Mode.REISSUE, ""));
     String renewedCard = as(owner, () -> confirmResult(owner, draft)).path("inviteCardUrl").asText();
@@ -340,8 +340,10 @@ class ExamAssignmentMySqlTest {
       driver.findElement(By.cssSelector("[data-copy-invite]")).click();
       assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
       driver.get(base + java.net.URI.create(shared).getPath());
+      // 초대 링크는 학원 전용 코디로 들어오고(2026-12-26 파일럿), 배정 시험은 기존 앱 화면에 그대로 있다.
+      wait.until(d -> d.getCurrentUrl().equals(base + "/naesintest/app/codi"));
+      driver.get(base + "/naesintest/app");
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
-      assertThat(driver.getCurrentUrl()).isEqualTo(base + "/naesintest/app");
       assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isTrue();
       driver.navigate().refresh();
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
