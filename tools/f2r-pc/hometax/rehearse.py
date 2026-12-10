@@ -58,12 +58,12 @@ def vault_certificate_ready(items, today):
         return False
 
 
-def check_staging_vault():
+def check_vault():
     token = os.environ.get("F2R_VAULT_DEVICE_TOKEN", "")
     if not token.startswith("cv_") or not re.fullmatch(r"[A-Za-z0-9_-]+", token):
         raise ValueError("시험 학원 PC 연결을 확인해 주세요.")
-    # Fixed staging origin. No redirects or transfers to the browser.
-    connection = http.client.HTTPSConnection("codi-staging.feel2real.co.kr", timeout=8)
+    # Fixed production origin (staging abolished 2026-12-10). No redirects or transfers to the browser.
+    connection = http.client.HTTPSConnection("feel2real.co.kr", timeout=8)
     try:
         connection.request("GET", "/api/codi-vault-worker/items",
                            headers={"Authorization": "Bearer " + token})
@@ -93,7 +93,7 @@ def live_publisher(job_id):
         if page.url != "about:blank":
             raise ValueError("연습 화면만 공유할 수 있습니다.")
         jpeg = page.screenshot(type="jpeg", quality=70, animations="disabled")
-        client = http.client.HTTPSConnection("codi-staging.feel2real.co.kr", timeout=5)
+        client = http.client.HTTPSConnection("feel2real.co.kr", timeout=5)
         try:
             client.request("POST", f"/api/codi-demo-worker/screens/{id_text}/frames/{sequence}", jpeg,
                            {"Content-Type": "image/jpeg", "X-Codi-Screen-Ticket": ticket})
@@ -132,7 +132,7 @@ def main():
     with args.ledger.open(encoding="utf-8-sig", newline="") as stream:
         totals, count = fixture_totals(stream)
     if args.check_vault:
-        check_staging_vault()
+        check_vault()
     publish = live_publisher(args.live_job) if args.live_job else None
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chromium, headless=bool(args.screenshot))
