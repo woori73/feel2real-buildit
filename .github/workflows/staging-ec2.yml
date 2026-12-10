@@ -6,15 +6,15 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace, lecture-grants, prepare-openai-key]
+        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace, lecture-grants, verify-openai-key]
 permissions:
   contents: read
   id-token: write
   actions: read
 concurrency: codi-staging-8083
 jobs:
-  prepare-openai-key:
-    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'prepare-openai-key'
+  verify-openai-key:
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'verify-openai-key'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,22 +22,26 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
           aws-region: ap-northeast-2
-      - name: Reserve the staging-only OpenAI SecureString
+      - name: Verify staging key metadata and host read access
         shell: bash
         run: |
           set -euo pipefail
           test "$(aws sts get-caller-identity --query Account --output text)" = 425805163960
           name=/f2r/codi-staging/openai-api-key
-          if output=$(aws ssm put-parameter --name "$name" --type SecureString --tier Standard \
-              --description 'OpenAI project codi-staging API key (staging only)' \
-              --value 'PENDING_OPENAI_KEY' --no-overwrite --query Version --output text 2>&1); then
-            printf 'Created %s (version %s)\n' "$name" "$output"
-          elif [[ "$output" == *ParameterAlreadyExists* ]]; then
-            printf 'Already exists: %s\n' "$name"
+          if aws ssm get-parameter --name "$name" --query Parameter.Type --output text | grep -x SecureString; then
+            echo 'deployment_role_read=allowed'
           else
-            printf '%s\n' "$output" >&2
-            exit 1
+            echo 'deployment_role_read=unavailable'
           fi
+          jq -n '{commands: ["aws ssm get-parameter --region ap-northeast-2 --name /f2r/codi-staging/openai-api-key --query Parameter.Type --output text"]}' > "$RUNNER_TEMP/key-metadata.json"
+          id=$(aws ssm send-command --instance-ids i-0414de33d2803c723 --document-name AWS-RunShellScript \
+            --parameters "file://$RUNNER_TEMP/key-metadata.json" --query Command.CommandId --output text)
+          aws ssm wait command-executed --instance-id i-0414de33d2803c723 --command-id "$id" || true
+          out=$(aws ssm get-command-invocation --instance-id i-0414de33d2803c723 --command-id "$id" \
+            --output json --query '{status:Status,output:StandardOutputContent,error:StandardErrorContent}')
+          jq -r '.status' <<< "$out"
+          jq -r '.output | select(test("^SecureString\\n?$"))' <<< "$out"
+          jq -r '.error' <<< "$out" | grep -oiE 'AccessDeniedException|ParameterNotFound|Unable to locate credentials|command not found' | sort -u || true
   deploy:
     if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build' || inputs.mode == 'reconcile-room' || (inputs.mode == 'phone-rehearsal' || inputs.mode == 'lecture-candidate'))
     runs-on: ubuntu-latest
