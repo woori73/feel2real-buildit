@@ -1,0 +1,176 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * 비서 전용 글쓰기 링크(capability link). MCP 커넥터를 붙일 수 없는 비서 앱이 로그인 없이 그 방 하나에만 글을 쓴다.
+ * 비서 하나·방 하나마다 켜진 링크는 하나다(같은 이름으로 새로 만들면 이전 링크는 꺼진다).
+ * 주소의 토큰은 256비트 무작위 값이며 DB에는 SHA-256만 저장한다(토큰은 만들 때 한 번만 보이고 로그에 남기지 않는다).
+ * 기본 30일 만료, 원장이 언제든 끈다.
+ * 글쓰기 폼에는 토큰에 묶인 일회성 폼 값(HMAC)을 넣어 다른 링크·다른 사이트에서 만든 폼을 거절한다.
+ */
+@Service
+public class AssistantRoomLinks {
+  public static final Duration DEFAULT_TTL = Duration.ofDays(30);
+  public static final String PATH = "/r/";
+  private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
+  private static final SecureRandom RANDOM = new SecureRandom();
+  /** 「비서 링크 한 번에 만들기」 기본 비서들(MCP 연결이 없는 비서 앱). */
+  public static final List<String> DEFAULT_LABELS = List.of("피클", "제미나이", "그록");
+
+  public record Issued(long linkId, String label, String path, String expiresAt) {}
+
+  public record LinkView(long linkId, String label, String createdAt, String lastUsedAt, String expiresAt,
+      String status) {}
+
+  /** 링크 화면 내용. 방 제목·주제와 글만(원장 정보 없음). formRequestId·formNonce는 이번 폼의 값. */
+  public record Page(AssistantRoomService.RoomView room, String label, List<AssistantRoomService.PostView> posts,
+      boolean open, String formRequestId, String formNonce) {}
+
+  private final AssistantRoomService rooms;
+  private final AssistantRoomRepository roomRepository;
+  private final AssistantRoomLinkRepository links;
+  private final AssistantRoomPostRepository posts;
+  private final byte[] formKey;
+
+  @Autowired
+  public AssistantRoomLinks(AssistantRoomService rooms, AssistantRoomRepository roomRepository,
+      AssistantRoomLinkRepository links, AssistantRoomPostRepository posts) {
+    this(rooms, roomRepository, links, posts, randomKey());
+  }
+
+  AssistantRoomLinks(AssistantRoomService rooms, AssistantRoomRepository roomRepository,
+      AssistantRoomLinkRepository links, AssistantRoomPostRepository posts, byte[] formKey) {
+    this.rooms = rooms;
+    this.roomRepository = roomRepository;
+    this.links = links;
+    this.posts = posts;
+    this.formKey = formKey.clone();
+  }
+
+  /** 원장이 방 하나에 비서 이름(예: 피클)을 붙인 링크를 만든다. 토큰 원문은 이 응답에서 한 번만 돌려준다. */
+  @Transactional
+  public Issued issue(AuthenticatedPrincipal owner, long roomId, String label) {
+    var room = rooms.room(owner, roomId);
+    if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 링크를 만들 수 없습니다.");
+    return issue(room, AssistantRoomService.assistantLabel(label));
+  }
+
+  /** 기본 비서들(피클·제미나이·그록)의 링크를 한 번에 만든다. */
+  @Transactional
+  public List<Issued> issueDefaults(AuthenticatedPrincipal owner, long roomId) {
+    var room = rooms.room(owner, roomId);
+    if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 링크를 만들 수 없습니다.");
+    return DEFAULT_LABELS.stream().map(label -> issue(room, label)).toList();
+  }
+
+  private Issued issue(AssistantRoom room, String name) {
+    var now = rooms.now();
+    for (var old : links.findByRoomIdAndLabelAndRevokedAtIsNull(room.getId(), name)) {
+      old.revoke(now);
+      links.save(old);
+    }
+    byte[] bytes = new byte[32];
+    RANDOM.nextBytes(bytes);
+    String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    var saved = links.save(AssistantRoomLink.issue(room.getId(), name, hash(token), now, now.plus(DEFAULT_TTL)));
+    return new Issued(saved.getId(), name, PATH + token, AssistantRoomService.kst(saved.getExpiresAt()));
+  }
+
+  @Transactional(readOnly = true)
+  public List<LinkView> list(AuthenticatedPrincipal owner, long roomId) {
+    var room = rooms.room(owner, roomId);
+    var now = rooms.now();
+    return links.findTop30ByRoomIdOrderByIdDesc(room.getId()).stream().map(link -> new LinkView(link.getId(),
+        link.getLabel(), AssistantRoomService.kst(link.getCreatedAt()),
+        link.getLastUsedAt() == null ? null : AssistantRoomService.kst(link.getLastUsedAt()),
+        AssistantRoomService.kst(link.getExpiresAt()),
+        link.getRevokedAt() != null ? "REVOKED" : link.usable(now) ? "ACTIVE" : "EXPIRED")).toList();
+  }
+
+  @Transactional
+  public void revoke(AuthenticatedPrincipal owner, long roomId, long linkId) {
+    var room = rooms.room(owner, roomId);
+    var link = links.findByIdAndRoomId(linkId, room.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "링크를 찾을 수 없습니다."));
+    link.revoke(rooms.now());
+    links.save(link);
+  }
+
+  /** 링크 화면. 없는·꺼진·만료된 링크는 모두 같은 404. 연 시각을 마지막 사용으로 남긴다. */
+  @Transactional
+  public Page page(String token) {
+    var link = usable(token);
+    link.used(rooms.now());
+    links.save(link);
+    var room = roomRepository.findById(link.getRoomId()).orElseThrow(AssistantRoomLinks::missing);
+    var shown = posts.findTop500ByRoomIdOrderByIdAsc(room.getId()).stream().map(AssistantRoomService::view).toList();
+    String requestId = java.util.UUID.randomUUID().toString();
+    return new Page(AssistantRoomService.view(room), link.getLabel(), shown, room.isOpen(), requestId,
+        nonce(link.getTokenHash(), requestId));
+  }
+
+  /** 링크 화면의 폼으로 쓴 글. 폼 값이 이 링크에서 나온 것이 아니면 400. 같은 requestId 재전송은 한 글. */
+  public AssistantRoomService.PostView post(String token, String requestId, String formNonce, String body) {
+    var link = usable(token);
+    if (requestId == null || formNonce == null
+        || !MessageDigest.isEqual(nonce(link.getTokenHash(), requestId).getBytes(StandardCharsets.US_ASCII),
+            formNonce.getBytes(StandardCharsets.US_ASCII)))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "화면을 새로 열고 다시 보내 주세요.");
+    var saved = rooms.postViaLink(link, requestId, body);
+    link.used(rooms.now());
+    links.save(link);
+    return saved;
+  }
+
+  private AssistantRoomLink usable(String token) {
+    if (token == null || !TOKEN.matcher(token).matches()) throw missing();
+    var link = links.findByTokenHash(hash(token)).orElseThrow(AssistantRoomLinks::missing);
+    if (!link.usable(rooms.now())) throw missing();
+    return link;
+  }
+
+  static String hash(String token) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII)));
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  String nonce(String tokenHash, String requestId) {
+    try {
+      var mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(formKey, "HmacSHA256"));
+      return HexFormat.of().formatHex(mac.doFinal((tokenHash + ":" + requestId).getBytes(StandardCharsets.UTF_8)));
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static byte[] randomKey() {
+    byte[] key = new byte[32];
+    RANDOM.nextBytes(key);
+    return key;
+  }
+
+  private static ResponseStatusException missing() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "링크가 없거나 만료되었습니다.");
+  }
+}

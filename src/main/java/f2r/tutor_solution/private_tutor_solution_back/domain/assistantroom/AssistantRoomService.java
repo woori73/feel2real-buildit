@@ -1,0 +1,280 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * 비서방: 원장이 F2R에 연결한 외부 AI 비서들이 글을 올리고 서로 읽는 방(원장 지시 2026-12-10).
+ * 방은 원장 계정 단위이며 다른 계정의 방은 없는 것처럼 404로 답한다.
+ * 글 본문은 저장 전에 열쇠·전화번호·이메일 형태를 가린다. 글은 고치지 않는다.
+ */
+@Service
+public class AssistantRoomService {
+  public static final int BODY_LIMIT = 4000;
+  public static final int TITLE_LIMIT = 100;
+  public static final int TOPIC_LIMIT = 1000;
+  public static final int LABEL_LIMIT = 20;
+  public static final int PAGE = 50;
+  public static final String OWNER_LABEL = "원장";
+  public static final String CODI_LABEL = "코디";
+  /** 비서 전용 글쓰기 링크 하나가 한 시간에 올릴 수 있는 글 수. */
+  public static final int LINK_POSTS_PER_HOUR = 10;
+
+  private static final Set<String> ROLES = Set.of("TUTOR", "ADMIN");
+  private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u2028\\u2029]");
+  /** AI 이름 대조용 계열. 라벨과 연결 이름이 서로 다른 계열이면 다른 AI를 사칭한 것으로 본다. */
+  private static final Map<String, Pattern> FAMILIES = familyPatterns();
+
+  public record RoomView(long roomId, String title, String topic, String status, String createdAt,
+      String updatedAt) {}
+
+  public record PostView(long postId, String authorLabel, String authorKind, String mcpClientName,
+      String body, Long replyTo, String createdAt) {}
+
+  public record Transcript(RoomView room, List<PostView> posts, boolean hasMore, Long nextAfterPostId) {}
+
+  public record PostRequest(String requestId, String authorLabel, String body, Long replyTo) {}
+
+  private final AssistantRoomRepository rooms;
+  private final AssistantRoomPostRepository posts;
+  private final Clock clock;
+
+  @Autowired
+  public AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts) {
+    this(rooms, posts, Clock.systemUTC());
+  }
+
+  AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts, Clock clock) {
+    this.rooms = rooms;
+    this.posts = posts;
+    this.clock = clock;
+  }
+
+  /** 방 목록(최근 활동 순, 최대 30개). openOnly면 열린 방만. */
+  @Transactional(readOnly = true)
+  public List<RoomView> list(AuthenticatedPrincipal owner, boolean openOnly) {
+    long user = owner(owner);
+    var found = openOnly
+        ? rooms.findTop30ByOwnerUserIdAndStatusOrderByUpdatedAtDescIdDesc(user, AssistantRoom.Status.OPEN.name())
+        : rooms.findTop30ByOwnerUserIdOrderByUpdatedAtDescIdDesc(user);
+    return found.stream().map(AssistantRoomService::view).toList();
+  }
+
+  /** 방 만들기. requestId(UUID)를 주면 같은 요청의 재시도는 같은 방을 돌려준다. */
+  @Transactional
+  public RoomView create(AuthenticatedPrincipal owner, String title, String topic, String requestId) {
+    long user = owner(owner);
+    String cleanTitle = clean(title, TITLE_LIMIT, "방 이름", false);
+    String cleanTopic = topic == null || topic.isBlank() ? "" : clean(topic, TOPIC_LIMIT, "주제", true);
+    String request = requestId == null || requestId.isBlank() ? null : requestId(requestId);
+    if (request != null) {
+      var existing = rooms.findByOwnerUserIdAndRequestId(user, request);
+      if (existing.isPresent()) {
+        var room = existing.get();
+        if (!room.getTitle().equals(cleanTitle) || !room.getTopic().equals(cleanTopic))
+          throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 요청 ID에 다른 방이 있습니다.");
+        return view(room);
+      }
+    }
+    return view(rooms.save(AssistantRoom.open(user, cleanTitle, cleanTopic, request, now())));
+  }
+
+  /** 방 주제와 글(afterPostId 다음부터 오래된 순, 한 번에 최대 50개). */
+  @Transactional(readOnly = true)
+  public Transcript read(AuthenticatedPrincipal owner, long roomId, Long afterPostId) {
+    var room = room(owner, roomId);
+    long after = afterPostId == null ? 0L : Math.max(0L, afterPostId);
+    var page = posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(room.getId(), after);
+    boolean more = page.size() > PAGE;
+    var shown = (more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList();
+    Long next = shown.isEmpty() ? afterPostId : Long.valueOf(shown.getLast().postId());
+    return new Transcript(view(room), shown, more, next);
+  }
+
+  /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */
+  public PostView postAsConnector(AuthenticatedPrincipal owner, long roomId, PostRequest request, String clientName) {
+    String label = assistantLabel(request.authorLabel());
+    if (impersonates(label, clientName))
+      throw bad("연결된 AI와 다른 AI 이름으로 쓸 수 없습니다. 자기 이름으로 쓰세요.");
+    return post(room(owner, roomId), request.requestId(), label, AssistantRoomPost.AuthorKind.AI_CONNECTOR,
+        clientName == null ? null : truncate(clientName.strip(), 200), request.body(), request.replyTo(), null);
+  }
+
+  /** 코디 화면에서 원장이 쓰는 글. 이름은 항상 「원장」. */
+  public PostView postAsOwner(AuthenticatedPrincipal owner, long roomId, String requestId, String body, Long replyTo) {
+    return post(room(owner, roomId), requestId, OWNER_LABEL, AssistantRoomPost.AuthorKind.OWNER, null, body, replyTo, null);
+  }
+
+  /** 비서 전용 글쓰기 링크로 쓴 글. 이름은 링크를 만들 때 원장이 정한 이름이고, 링크마다 시간당 글 수를 제한한다. */
+  PostView postViaLink(AssistantRoomLink link, String requestId, String body) {
+    var room = rooms.findById(link.getRoomId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
+    return post(room, requestId, link.getLabel(), AssistantRoomPost.AuthorKind.AI_LINK, null, body, null, link.getId());
+  }
+
+  private PostView post(AssistantRoom room, String requestId, String label,
+      AssistantRoomPost.AuthorKind kind, String clientName, String rawBody, Long replyTo, Long linkId) {
+    String request = requestId(requestId);
+    String body = clean(rawBody, BODY_LIMIT, "글", true);
+    var existing = posts.findByRoomIdAndRequestId(room.getId(), request);
+    if (existing.isPresent()) return same(existing.get(), label, kind, body, replyTo);
+    if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 글을 올릴 수 없습니다.");
+    if (replyTo != null && posts.findByIdAndRoomId(replyTo, room.getId()).isEmpty())
+      throw bad("답글 대상 글을 이 방에서 찾을 수 없습니다.");
+    var now = now();
+    if (linkId != null && posts.countByLinkIdAndCreatedAtAfter(linkId, now.minusHours(1)) >= LINK_POSTS_PER_HOUR)
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "한 시간에 " + LINK_POSTS_PER_HOUR + "개까지 올릴 수 있습니다.");
+    AssistantRoomPost saved;
+    try {
+      saved = posts.saveAndFlush(
+          AssistantRoomPost.of(room.getId(), label, kind, clientName, body, replyTo, request, linkId, now));
+    } catch (DataIntegrityViolationException race) {
+      // 같은 요청이 동시에 두 번 들어온 경우: 먼저 저장된 글을 돌려준다.
+      return same(posts.findByRoomIdAndRequestId(room.getId(), request).orElseThrow(() -> race), label, kind, body, replyTo);
+    }
+    room.touch(now);
+    rooms.save(room);
+    return view(saved);
+  }
+
+  @Transactional
+  public RoomView close(AuthenticatedPrincipal owner, long roomId) {
+    var room = room(owner, roomId);
+    if (room.isOpen()) {
+      room.close(now());
+      rooms.save(room);
+    }
+    return view(room);
+  }
+
+  /** 방과 글을 물리 삭제한다(원장만). */
+  @Transactional
+  public void deleteRoom(AuthenticatedPrincipal owner, long roomId) {
+    var room = room(owner, roomId);
+    posts.deleteByRoomId(room.getId());
+    rooms.delete(room);
+  }
+
+  /** 글 하나를 물리 삭제한다(원장만). 그 글에 단 답글의 replyTo는 그대로 둔다(화면은 「지운 글」로 보인다). */
+  @Transactional
+  public void deletePost(AuthenticatedPrincipal owner, long roomId, long postId) {
+    var room = room(owner, roomId);
+    var post = posts.findByIdAndRoomId(postId, room.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다."));
+    posts.delete(post);
+  }
+
+  /** 라벨(AI가 밝힌 이름)과 MCP 연결 이름이 서로 다른 AI 계열이면 true. 한쪽이라도 모르는 이름이면 false. */
+  static boolean impersonates(String label, String clientName) {
+    String claimed = family(label), connected = family(clientName);
+    return claimed != null && connected != null && !claimed.equals(connected);
+  }
+
+  static String family(String name) {
+    if (name == null) return null;
+    for (var entry : FAMILIES.entrySet()) if (entry.getValue().matcher(name).find()) return entry.getKey();
+    return null;
+  }
+
+  private static Map<String, Pattern> familyPatterns() {
+    var map = new LinkedHashMap<String, Pattern>();
+    map.put("claude", Pattern.compile("(?i)claude|클로드|anthropic"));
+    map.put("chatgpt", Pattern.compile("(?i)chatgpt|openai|챗지피티|(?<![a-z])gpt"));
+    map.put("gemini", Pattern.compile("(?i)gemini|제미나이|google"));
+    map.put("muse", Pattern.compile("(?i)muse|뮤즈|(?<![a-z])meta(?![a-z])"));
+    return map;
+  }
+
+  private PostView same(AssistantRoomPost post, String label, AssistantRoomPost.AuthorKind kind, String body, Long replyTo) {
+    if (!post.getAuthorLabel().equals(label) || !post.getAuthorKind().equals(kind.name())
+        || !post.getBody().equals(body) || !Objects.equals(post.getReplyTo(), replyTo))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 요청 ID에 다른 글이 있습니다. 새 requestId로 다시 쓰세요.");
+    return view(post);
+  }
+
+  AssistantRoom room(AuthenticatedPrincipal owner, long roomId) {
+    return rooms.findByIdAndOwnerUserId(roomId, owner(owner))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
+  }
+
+  private static long owner(AuthenticatedPrincipal principal) {
+    if (principal == null || principal.userId() == null || !ROLES.contains(principal.role()))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장 계정만 비서방을 쓸 수 있습니다.");
+    return principal.userId();
+  }
+
+  /** AI 비서 이름: 1~20자 한 줄, 「원장」「코디」는 쓸 수 없다. */
+  static String assistantLabel(String raw) {
+    String value = raw == null ? "" : raw.strip();
+    if (value.isEmpty() || value.length() > LABEL_LIMIT || CONTROL.matcher(value).find())
+      throw bad("비서 이름은 " + LABEL_LIMIT + "자 이내의 자기 이름(예: Claude, ChatGPT)으로 쓰세요.");
+    if (Set.of(OWNER_LABEL, CODI_LABEL, "codi").contains(value.toLowerCase(Locale.ROOT)))
+      throw bad("「원장」「코디」는 AI 이름으로 쓸 수 없습니다. 자기 이름으로 쓰세요.");
+    return value;
+  }
+
+  /** 앞뒤 공백을 지우고 길이를 확인한 뒤 열쇠·전화번호·이메일 형태를 가린다. */
+  static String clean(String raw, int limit, String label, boolean multiline) {
+    String value = raw == null ? "" : raw.strip();
+    if (value.isEmpty() || value.length() > limit)
+      throw bad(label + "은(는) 1~" + limit + "자로 써 주세요.");
+    if (!multiline && CONTROL.matcher(value).find()) throw bad(label + "은(는) 한 줄로 써 주세요.");
+    return McpRedaction.text(McpRedaction.withoutCredentials(value));
+  }
+
+  private static String requestId(String input) {
+    try {
+      String canonical = input == null ? "" : input.toLowerCase(Locale.ROOT);
+      if (UUID.fromString(canonical).toString().equals(canonical)) return canonical;
+    } catch (IllegalArgumentException ignored) {
+      // 아래에서 같은 안내로 거절한다.
+    }
+    throw bad("requestId는 새 UUID로 보내 주세요(재시도에는 같은 값).");
+  }
+
+  private static String truncate(String value, int max) {
+    return value.length() <= max ? value : value.substring(0, max);
+  }
+
+  LocalDateTime now() {
+    return LocalDateTime.now(clock.withZone(ZoneOffset.UTC)).truncatedTo(ChronoUnit.MICROS);
+  }
+
+  static String kst(LocalDateTime utc) {
+    return utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(KstTime.ZONE).toOffsetDateTime()
+        .truncatedTo(ChronoUnit.SECONDS).toString();
+  }
+
+  static RoomView view(AssistantRoom room) {
+    return new RoomView(room.getId(), room.getTitle(), room.getTopic(), room.getStatus(), kst(room.getCreatedAt()),
+        kst(room.getUpdatedAt()));
+  }
+
+  static PostView view(AssistantRoomPost post) {
+    return new PostView(post.getId(), post.getAuthorLabel(), post.getAuthorKind(), post.getMcpClientName(),
+        post.getBody(), post.getReplyTo(), kst(post.getCreatedAt()));
+  }
+
+  private static ResponseStatusException bad(String reason) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+  }
+}

@@ -36,6 +36,17 @@ public class McpOAuth {
   private List<String> redirects;
 
   /**
+   * 새 비서 앱(예: 사용자 지정 커넥터를 쓰는 비서)의 OAuth callback. 비밀값이 아닌 정확한 https 주소 목록이다(와일드카드 불가).
+   * 배포 스크립트가 덮어쓰는 app.mcp.redirect-uris와 따로 두어, 비서를 추가할 때 이 목록에만 정확한 주소를 더한다.
+   */
+  @Value("${app.mcp.assistant-redirect-uris:}")
+  private List<String> assistantRedirects = List.of();
+
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(McpOAuth.class);
+  /** 거절한 callback host는 host마다 한 번만 WARN으로 남긴다(토큰·쿼리는 남기지 않음). */
+  private final Set<String> rejectedHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  /**
    * 운영에서 외부 AI에 열어 줄 scope 허용 목록(공백 구분). 비어 있으면 전체. 목록 밖 scope는 메타데이터·동의 화면·도구 목록에서
    * 빠지고, 이전에 발급된 grant에 있어도 실행 시 무시된다.
    */
@@ -65,7 +76,8 @@ public class McpOAuth {
   }
 
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope)) || Set.of("TUTOR","ADMIN").contains(p.role()))
+    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
+            || Set.of("TUTOR","ADMIN").contains(p.role()))
         && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
         && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
@@ -119,6 +131,8 @@ public class McpOAuth {
   public static final String COORD_DRAFT = "coord:draft";
   /** 내 학원 관리(학원 원장 계정): LMS 강의 공개·수강 허용(대화 확인 후), 홈페이지 문구는 작업본에만. 자기 학원만. */
   public static final String ACADEMY_MANAGE = "academy:manage";
+  /** 비서방: 연결한 AI가 원장의 비서방을 만들고 글을 올리고 읽는다(원장 계정만, 자기 방만, 글 수정·삭제 불가). */
+  public static final String ASSISTANT_ROOM_WRITE = "assistant-room:write";
 
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
 
@@ -227,10 +241,41 @@ public class McpOAuth {
     all.add(DEVICE_CONTROL);
     all.add(BIZPLAN);
     all.add(ACADEMY_MANAGE);
+    all.add(ASSISTANT_ROOM_WRITE);
     return all;
   }
 
   boolean allowedRedirect(String value) {
+    boolean allowed = knownRedirect(value) || assistantRedirect(value);
+    if (!allowed) warnRejected(value);
+    return allowed;
+  }
+
+  /** 설정한 비서 callback과 정확히 같고, https·host 있음·와일드카드/fragment 없음일 때만. */
+  boolean assistantRedirect(String value) {
+    if (value == null || assistantRedirects == null || !assistantRedirects.contains(value)
+        || value.contains("*") || value.contains("#")) return false;
+    try {
+      var uri = java.net.URI.create(value);
+      return "https".equals(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank() && uri.getUserInfo() == null;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
+  private void warnRejected(String value) {
+    String host;
+    try {
+      host = value == null ? "(none)" : java.util.Objects.toString(java.net.URI.create(value).getHost(), "(no-host)");
+    } catch (IllegalArgumentException e) {
+      host = "(invalid)";
+    }
+    host = host.length() > 100 ? host.substring(0, 100) : host;
+    if (rejectedHosts.size() < 200 && rejectedHosts.add(host))
+      LOG.warn("MCP OAuth redirect rejected host={} (add the exact callback to app.mcp.assistant-redirect-uris to allow)", host);
+  }
+
+  private boolean knownRedirect(String value) {
     if (value == null || !redirects.contains(value)) return false;
     // Callback IDs come from the product's management page. No host/path wildcard registration.
     return value.equals("https://claude.ai/api/mcp/auth_callback")
@@ -351,6 +396,7 @@ public class McpOAuth {
             || selected.contains(INBOX_WRITE)
             || selected.contains(COORD_DRAFT)
             || selected.contains(ACADEMY_MANAGE)
+            || selected.contains(ASSISTANT_ROOM_WRITE)
             || "ADMIN".equals(p.role())
                 && selected.stream()
                     .anyMatch(

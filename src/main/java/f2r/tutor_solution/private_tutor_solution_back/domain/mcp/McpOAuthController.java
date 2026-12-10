@@ -121,6 +121,7 @@ public class McpOAuthController {
             Map.entry("device:control", "기기 제어 · 내 학원 LG 청소기의 상태를 확인하고 요청한 동작 실행"),
             Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
             Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
+            Map.entry("assistant-room:write", "비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 (방 만들기·글 올리기·다른 AI 글 읽기, 글 수정·삭제 불가)"),
             Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
             Map.entry("offline_access", "30일 동안 연결 자동 갱신")));
     List<String> scopes =
