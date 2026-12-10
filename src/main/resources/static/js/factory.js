@@ -25,6 +25,9 @@
       if (b) { b.querySelector('b').textContent = s.count; b.setAttribute('aria-pressed', String(stage === s.code)); }
     });
     const shown = PF.filter(board.jobs, { stage, track: $('track').value, word: $('search').value, showClosed: $('showClosed').checked });
+    const stalled = shown.filter(j => j.stalled);
+    $('cancelStalled').hidden = stalled.length === 0;
+    $('cancelStalled').textContent = '멈춘 작업 ' + stalled.length + '건 취소';
     $('list').innerHTML = shown.map(row).join('');
     $('empty').hidden = shown.length > 0;
     $('empty').textContent = board.jobs.length ? '조건에 맞는 작업이 없습니다.' : '제작 작업이 없습니다. 「제작 요청」으로 시작해 보세요.';
@@ -211,6 +214,25 @@
     $('formClose').addEventListener('click', () => { $('form').hidden = true; });
     $('detailClose').addEventListener('click', () => { $('detail').hidden = true; openId = ''; });
     $('requestForm').addEventListener('submit', submit);
+    $('cancelStalled').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const jobIds = PF.filter(board.jobs, { stage, track: $('track').value, word: $('search').value,
+        showClosed: $('showClosed').checked }).filter(j => j.stalled).map(j => j.jobId);
+      if (!jobIds.length || !confirm('표시된 멈춘 제작 작업 ' + jobIds.length + '건을 취소할까요? 작업 기록은 남습니다.')) return;
+      button.disabled = true;
+      try {
+        const result = await WS.json(API + '/cancel-stalled', Object.assign({
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({jobIds})
+        }, quiet));
+        await load();
+        if (openId && !$('detail').hidden) detail(openId);
+        msg(result.cancelled.length + '건 취소' + (result.skipped ? ' · ' + result.skipped + '건 상태 변경으로 제외' : ''), true);
+      } catch (error) {
+        msg(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
     $('reloadBtn').addEventListener('click', () => load().then(() => { if (openId && !$('detail').hidden) detail(openId); }).catch(e => msg(e.message)));
     ['track', 'showClosed'].forEach(id => $(id).addEventListener('change', render));
     $('search').addEventListener('input', render);

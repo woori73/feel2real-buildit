@@ -130,6 +130,41 @@ public class CoordFactoryService {
     return one(p, jobId);
   }
 
+  /** 현황판에서 확인한 작업만 다시 검사해 취소한다. 처리 중 갱신되면 그대로 둔다. */
+  @Transactional
+  public Map<String, Object> cancelStalled(AuthenticatedPrincipal p, List<String> jobIds) {
+    CoordinatorService.requireAdmin(p);
+    if (jobIds == null || jobIds.isEmpty() || jobIds.size() > 100
+        || jobIds.stream().anyMatch(id -> id == null || !id.matches("[0-9a-fA-F-]{36}"))) {
+      throw new IllegalArgumentException("취소할 멈춘 작업을 골라 주세요.");
+    }
+    var locked = jobIds.stream().distinct().sorted()
+        .map(id -> jobs.findLockedByJobIdAndKind(id, CoordPcTaskService.KIND)
+            .filter(job -> job.getUserId().equals(p.userId()))
+            .orElseThrow(() -> new AccessDeniedException("본인 작업만 취소할 수 있습니다.")))
+        .toList();
+    // 모두 잠근 뒤 처음 이력 스냅샷을 읽어 최근 단계 보고와 취소가 엇갈리지 않게 한다.
+    LocalDateTime now = LocalDateTime.now(clock);
+    List<String> cancelled = new ArrayList<>();
+    for (CoordJob job : locked) {
+      if (!stalled(job, events.findAllByJobIdOrderByAtAscEventIdAsc(job.getJobId()), now)) continue;
+      String previous = job.getStatus();
+      job.moveTo(CoordJob.CANCELLED, now);
+      events.save(new CoordJobEvent(job.getJobId(), now, "WEB", p.loginId(),
+          previous, CoordJob.CANCELLED, "원장이 멈춘 제작 작업을 취소"));
+      cancelled.add(job.getJobId());
+    }
+    return Map.of("cancelled", cancelled, "skipped", locked.size() - cancelled.size());
+  }
+
+  static boolean stalled(CoordJob job, List<CoordJobEvent> history, LocalDateTime now) {
+    if (CodiHometaxJobs.SOURCE.equals(job.getSource())
+        || !(CoordJob.QUEUED.equals(job.getStatus()) || CoordJob.RUNNING.equals(job.getStatus()))) return false;
+    LocalDateTime cutoff = now.minusHours(24);
+    return !job.getUpdatedAt().isAfter(cutoff)
+        && history.stream().noneMatch(event -> event.getAt().isAfter(cutoff));
+  }
+
   /**
    * 원장 게시 승인: 완료 + 검수 통과 수를 채운 작업만. 시험 묶음이 있으면 학생 풀이 페이지에 바로 올리고 「게시됨」이 된다
    * (묶음을 낸 뒤의 검수 통과가 1곳이어야 한다). 묶음이 없으면 「탑재 대기」가 된다.
@@ -333,7 +368,7 @@ public class CoordFactoryService {
   }
 
   /** 작업 한 건을 현황판 한 줄로. */
-  static Map<String, Object> row(CoordJob j, List<CoordJobEvent> history) {
+  private Map<String, Object> row(CoordJob j, List<CoordJobEvent> history) {
     JsonNode plan = JSON.readTree(j.getPlanJson());
     String type = plan.path("type").asText();
     boolean reviewed = CoordPcTaskService.REVIEWED_TYPES.contains(type);
@@ -362,7 +397,9 @@ public class CoordFactoryService {
     out.put("stageNo", stage.no());
     out.put("stageLabel", stage.stage() == null ? "" : FactoryStage.LABEL.get(stage.stage()));
     out.put("state", stage.state());
-    out.put("stateLabel", stage.label());
+    boolean stalled = stalled(j, history, LocalDateTime.now(clock));
+    out.put("stalled", stalled);
+    out.put("stateLabel", stalled ? "멈춤" : stage.label());
     List<String> passed = CoordPcTaskService.passedReviewers(history);
     out.put("reviewed", reviewed);
     out.put("reviewsPassed", passed.size());

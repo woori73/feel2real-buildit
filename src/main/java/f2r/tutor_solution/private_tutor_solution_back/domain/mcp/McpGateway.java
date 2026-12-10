@@ -427,10 +427,14 @@ public class McpGateway {
     out.add(writeTool("save_easy_site_rows","사용자가 직접 로그인한 기관 사이트에서 내려받은 거래를 행 단위로 F2R 장부에 저장합니다(원본 보존·중복 제외·자동분류·예외 검토)."
         + " 사이트에 표시된 조회 건수(expectedCount)와 금액 합계(expectedTotal, 입출금을 빼지 않고 모두 더한 값)가 rows와 다르면 아무것도 저장하지 않습니다."
         + " rows 항목: {date:YYYY-MM-DD, direction:IN|OUT, amount:원 단위 양의 정수, counterparty, description, approvalNo, balance, cancelOfDate(카드 취소의 원승인일)}. 카드 취소는 사용 IN·매출 OUT으로 보내며 approvalNo+cancelOfDate가 있으면 원거래와 연결됩니다. 계좌·카드 전체 번호는 넣지 않습니다."
-        + " 같은 idempotencyKey 재시도는 다시 저장하지 않습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다.",
-        Map.of("businessId",integer(1,Integer.MAX_VALUE),"siteCode",string(),"dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES")),
-            "accountRef",string(),"from",string(),"to",string(),"expectedCount",integer(1,2000),"expectedTotal",Map.of("type","integer","minimum",1),
-            "idempotencyKey",string(),"rows",Map.of("type","array","maxItems",2000,"items",Map.of("type","object"))),
+        + " 기관이 예약·예정으로 표시한 행의 번호(1부터)만 scheduledRows에 넣으세요. 이 행은 장부에 저장되지 않으며 예정 건수로 표시합니다."
+        + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다.",
+        Map.ofEntries(Map.entry("businessId",integer(1,Integer.MAX_VALUE)), Map.entry("siteCode",string()),
+            Map.entry("dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES"))),
+            Map.entry("accountRef",string()), Map.entry("from",string()), Map.entry("to",string()),
+            Map.entry("expectedCount",integer(1,2000)), Map.entry("expectedTotal",Map.of("type","integer","minimum",1)),
+            Map.entry("idempotencyKey",string()), Map.entry("rows",Map.of("type","array","maxItems",2000,"items",Map.of("type","object"))),
+            Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000)))),
         List.of("businessId","siteCode","dataset","accountRef","from","to","expectedCount","expectedTotal","idempotencyKey","rows")));
 
     out.add(
@@ -1528,8 +1532,8 @@ public class McpGateway {
       try {
         var request = siteRowsRequest(args);
         var saved = sites.save(identity.principal(), request);
-        if (!"BANK_ACCOUNT".equalsIgnoreCase(request.dataset())) return saved;
-        return Map.of("run", saved.run(), "rowErrors",saved.rowErrors(),
+        if (!"BANK_ACCOUNT".equalsIgnoreCase(request.dataset()) || saved.run() == null) return saved;
+        return Map.of("run", saved.run(), "rowErrors",saved.rowErrors(), "scheduledCount", saved.scheduledCount(),
             "next","입금 확인도 할까요? → f2r_tuition_deposit_check");
       } catch (IllegalArgumentException | IllegalStateException e) {
         // 검증 실패 사유(건수·합계 불일치 등)는 AI가 고쳐 다시 보낼 수 있게 그대로 돌려준다. 아무것도 저장되지 않았다.
@@ -1879,10 +1883,15 @@ public class McpGateway {
           text(row, "date"), text(row, "direction"), longValue(row, "amount"), text(row, "counterparty"),
           text(row, "description"), text(row, "approvalNo"), longValue(row, "balance"), text(row, "cancelOfDate")));
     }
+    var scheduledRows = new ArrayList<Integer>();
+    for (JsonNode index : args.path("scheduledRows")) {
+      if (!index.isIntegralNumber() || !index.canConvertToInt()) throw McpOAuth.error(400, "invalid_argument_type:scheduledRows");
+      scheduledRows.add(index.asInt());
+    }
     return new f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRowsRequest(
         longValue(args, "businessId"), text(args, "siteCode"), text(args, "dataset"), text(args, "accountRef"),
         text(args, "from"), text(args, "to"), args.path("expectedCount").isIntegralNumber() ? args.get("expectedCount").asInt() : null,
-        longValue(args, "expectedTotal"), text(args, "idempotencyKey"), rows);
+        longValue(args, "expectedTotal"), text(args, "idempotencyKey"), rows, scheduledRows);
   }
 
   private static Long longValue(JsonNode args, String key) {
