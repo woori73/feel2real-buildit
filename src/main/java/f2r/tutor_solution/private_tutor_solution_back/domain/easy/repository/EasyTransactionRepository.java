@@ -90,18 +90,20 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
    */
   @org.springframework.data.jpa.repository.Query("""
       select max(t.createdAt), max(t.occurredOn) from EasyTransaction t
-      where t.business.businessId = :businessId
+      where t.business.businessId = :businessId and t.occurredOn <= :today
         and t.direction = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection.EXPENSE
         and (t.evidenceType = f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType.CREDIT_CARD
              or t.payMethod like '%카드%')
       """)
-  List<Object[]> latestImportedCardPurchase(@org.springframework.data.repository.query.Param("businessId") Long businessId);
+  List<Object[]> latestImportedCardPurchase(@org.springframework.data.repository.query.Param("businessId") Long businessId,
+      @org.springframework.data.repository.query.Param("today") LocalDate today);
 
   /** 장부에 들어온 은행 계좌 거래(입출금)의 마지막 저장 시각과 마지막 거래일. 원장 지시 2026-12-02: 은행 자료도 수집 상태에 반영. */
   @org.springframework.data.jpa.repository.Query("""
       select max(t.createdAt), max(t.occurredOn) from EasyTransaction t
-      where t.business.businessId = :businessId
+      where t.business.businessId = :businessId and t.occurredOn <= :today
         and (t.payMethod like '%계좌%' or t.payMethod like '%이체%' or t.payMethod like '%은행%')
       """)
-  List<Object[]> latestImportedBankAccount(@org.springframework.data.repository.query.Param("businessId") Long businessId);
+  List<Object[]> latestImportedBankAccount(@org.springframework.data.repository.query.Param("businessId") Long businessId,
+      @org.springframework.data.repository.query.Param("today") LocalDate today);
 }

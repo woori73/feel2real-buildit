@@ -9,17 +9,21 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySi
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Site;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.LocalDate;
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -30,7 +34,6 @@ import org.springframework.stereotype.Service;
  * 아무것도 저장하지 않는다.
  */
 @Service
-@RequiredArgsConstructor
 public class EasySiteCollectionService {
 
   static final int MAX_ROWS = 2000;
@@ -42,6 +45,18 @@ public class EasySiteCollectionService {
 
   private final EasyCollectionIngestService ingestService;
   private final EasyTutorAccessService accessService;
+  private final Clock clock;
+
+  @Autowired
+  public EasySiteCollectionService(EasyCollectionIngestService ingestService, EasyTutorAccessService accessService) {
+    this(ingestService, accessService, Clock.system(KstTime.ZONE));
+  }
+
+  EasySiteCollectionService(EasyCollectionIngestService ingestService, EasyTutorAccessService accessService, Clock clock) {
+    this.ingestService = ingestService;
+    this.accessService = accessService;
+    this.clock = clock;
+  }
 
   /** 기관 사이트에서 내려받은 한 행. direction은 IN(입금·매출·취소환불) 또는 OUT(출금·사용·매출취소). */
   public record SiteRow(String date, String direction, Long amount, String counterparty,
@@ -49,7 +64,12 @@ public class EasySiteCollectionService {
 
   public record SiteRowsRequest(Long businessId, String siteCode, String dataset,
       String accountRef, String from, String to, Integer expectedCount, Long expectedTotal,
-      String idempotencyKey, List<SiteRow> rows) {}
+      String idempotencyKey, List<SiteRow> rows, List<Integer> scheduledRows) {
+    public SiteRowsRequest(Long businessId, String siteCode, String dataset, String accountRef, String from, String to,
+        Integer expectedCount, Long expectedTotal, String idempotencyKey, List<SiteRow> rows) {
+      this(businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, rows, List.of());
+    }
+  }
 
   /** MCP 목록 도구 응답: 기관 링크·순서·안전 규칙과 이 사용자가 저장할 수 있는 사업체. */
   public Map<String, Object> catalog(AuthenticatedPrincipal principal) {
@@ -112,14 +132,32 @@ public class EasySiteCollectionService {
     String scope = "MS_" + sha256(site.code() + "|" + dataset + "|" + accountRef).substring(0, 24);
     List<CollectionParsedRow> parsed = new ArrayList<>();
     Map<String, Integer> occurrence = new HashMap<>();
-    for (int i = 0; i < rows.size(); i++) {
-      parsed.add(toParsedRow(i + 1, rows.get(i), site, dataset, accountRef, from, to, occurrence));
+    Set<Integer> scheduled = new HashSet<>(request.scheduledRows() == null ? List.of() : request.scheduledRows());
+    if (scheduled.stream().anyMatch(index -> index == null || index < 1 || index > rows.size())) {
+      throw new IllegalArgumentException("예정 거래의 행 번호를 다시 확인해 주세요.");
     }
+    LocalDate today = LocalDate.now(clock);
+    for (int i = 0; i < rows.size(); i++) {
+      int rowNo = i + 1;
+      if (scheduled.contains(rowNo)) {
+        toParsedRow(rowNo, rows.get(i), site, dataset, accountRef, from, to, new HashMap<>());
+        continue;
+      }
+      var row = toParsedRow(rowNo, rows.get(i), site, dataset, accountRef, from, to, occurrence);
+      if (row.occurredOn().isAfter(today)) {
+        throw new IllegalArgumentException(rowNo + "번째 행은 미래 거래일입니다. 원본 날짜와 예약 여부를 확인해 주세요. 저장하지 않았습니다.");
+      }
+      parsed.add(row);
+    }
+    if (parsed.isEmpty()) return new EasyCollectionIngestResponse(null, List.of(), scheduled.size());
     String keyHash = sha256(request.businessId() + "|" + request.idempotencyKey()).substring(0, 24);
-    String contentHash = sha256(scope + "|" + from + "|" + to + "|" + rowsFingerprint(rows)).substring(0, 16);
+    String scheduleFingerprint = scheduled.isEmpty() ? "" : "|scheduled=" + scheduled.stream().sorted().toList();
+    String contentHash = sha256(scope + "|" + from + "|" + to + "|" + rowsFingerprint(rows) + scheduleFingerprint)
+        .substring(0, 16);
     String prefix = "mcp-site-" + keyHash;
-    return ingestService.ingestSiteRows(request.businessId(), scope, prefix,
-        prefix + "-" + contentHash, parsed);
+    var saved = ingestService.ingestSiteRows(request.businessId(), scope, prefix, prefix + "-" + contentHash, parsed);
+    return scheduled.isEmpty() ? saved
+        : new EasyCollectionIngestResponse(saved.run(), saved.rowErrors(), scheduled.size());
   }
 
   /** 행 수와 금액 합계(입출금을 서로 빼지 않은 합)가 사이트 표시값과 같은지 확인한다. */

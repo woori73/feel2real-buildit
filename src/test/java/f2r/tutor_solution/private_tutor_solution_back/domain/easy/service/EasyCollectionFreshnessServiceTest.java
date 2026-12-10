@@ -137,7 +137,7 @@ class EasyCollectionFreshnessServiceTest {
     var raw = mock(EasyCollectionRawRecord.class);
     when(raw.getRawPayload()).thenReturn("{\"site\":\"KB_BANK\",\"dataset\":\"BANK_ACCOUNT\"}");
     when(raws.findFirstByRun_RunIdOrderByRawIdAsc(11L)).thenReturn(Optional.of(raw));
-    when(raws.findLatestOccurredOn(1L)).thenReturn(LocalDate.of(2026, 11, 21));
+    when(raws.findLatestOccurredOn(1L, TODAY)).thenReturn(LocalDate.of(2026, 11, 21));
     var service = new EasyCollectionFreshnessService(connections, runs, raws);
     // when
     List<Row> rows = service.check(7L, TODAY);
@@ -169,7 +169,7 @@ class EasyCollectionFreshnessServiceTest {
     var earlier = mock(EasyCollectionRawRecord.class);
     when(earlier.getRawPayload()).thenReturn("{\"site\":\"SHINHAN_CARD\",\"dataset\":\"CARD_PURCHASE\"}");
     when(raws.findFirstByConnection_ConnectionIdOrderByRawIdDesc(3L)).thenReturn(Optional.of(earlier));
-    when(raws.findLatestOccurredOn(3L)).thenReturn(LocalDate.of(2026, 11, 22));
+    when(raws.findLatestOccurredOn(3L, TODAY)).thenReturn(LocalDate.of(2026, 11, 22));
     var service = new EasyCollectionFreshnessService(connections, runs, raws);
 
     // when
@@ -191,7 +191,7 @@ class EasyCollectionFreshnessServiceTest {
     var raws = mock(EasyCollectionRawRecordRepository.class);
     var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
     when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
-    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {
+    when(txns.latestImportedCardPurchase(7L, TODAY)).thenReturn(List.<Object[]>of(new Object[] {
         KstTime.fromKst(LocalDateTime.of(2026, 11, 23, 9, 0)), LocalDate.of(2026, 11, 22)}));
     var service = new EasyCollectionFreshnessService(connections, runs, raws);
     service.setTransactions(txns);
@@ -214,8 +214,8 @@ class EasyCollectionFreshnessServiceTest {
     var connections = mock(EasyCollectionConnectionRepository.class);
     var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
     when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
-    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
-    when(txns.latestImportedBankAccount(7L)).thenReturn(List.<Object[]>of(new Object[] {
+    when(txns.latestImportedCardPurchase(7L, TODAY)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
+    when(txns.latestImportedBankAccount(7L, TODAY)).thenReturn(List.<Object[]>of(new Object[] {
         KstTime.fromKst(LocalDateTime.of(2026, 11, 24, 18, 0)), LocalDate.of(2026, 11, 24)}));
     var service = new EasyCollectionFreshnessService(connections, mock(EasyCollectionRunRepository.class),
         mock(EasyCollectionRawRecordRepository.class));
@@ -232,13 +232,26 @@ class EasyCollectionFreshnessServiceTest {
   }
 
   @Test
+  void givenFutureLegacyDate_whenEvaluatingDecember10_thenItIsNeverTheLastTransaction() {
+    // given
+    var future = new Snapshot("BANK_ACCOUNT", "KB_BANK", LocalDate.of(2026, 12, 9), LocalDate.of(2026, 12, 25));
+
+    // when
+    var bank = row(EasyCollectionFreshnessService.evaluate(List.of(future), LocalDate.of(2026, 12, 10)), "BANK_ACCOUNT");
+
+    // then
+    assertThat(bank.latestTxnDate()).isNull();
+    assertThat(bank.suggestFrom()).isEqualTo(LocalDate.of(2026, 12, 9));
+  }
+
+  @Test
   @DisplayName("given 파일로 넣은 카드 사용 거래 없음 when check then 기존처럼 한 번도 안 넣음")
   void noFileImportStaysNever() {
     // given
     var connections = mock(EasyCollectionConnectionRepository.class);
     var txns = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository.class);
     when(connections.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(7L)).thenReturn(List.of());
-    when(txns.latestImportedCardPurchase(7L)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
+    when(txns.latestImportedCardPurchase(7L, TODAY)).thenReturn(List.<Object[]>of(new Object[] {null, null}));
     var service = new EasyCollectionFreshnessService(connections, mock(EasyCollectionRunRepository.class),
         mock(EasyCollectionRawRecordRepository.class));
     service.setTransactions(txns);

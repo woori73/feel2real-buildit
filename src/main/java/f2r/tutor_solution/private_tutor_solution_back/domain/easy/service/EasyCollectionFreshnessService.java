@@ -77,10 +77,10 @@ public class EasyCollectionFreshnessService {
     List<Snapshot> snapshots = new ArrayList<>();
     for (EasyCollectionConnection connection
         : connectionRepository.findAllByBusiness_BusinessIdOrderByConnectionIdAsc(businessId)) {
-      snapshotOf(connection).ifPresent(snapshots::add);
+      snapshotOf(connection, today).ifPresent(snapshots::add);
     }
-    fileCardPurchase(businessId).ifPresent(snapshots::add);
-    fileBankAccount(businessId).ifPresent(snapshots::add);
+    fileCardPurchase(businessId, today).ifPresent(snapshots::add);
+    fileBankAccount(businessId, today).ifPresent(snapshots::add);
     return evaluate(snapshots, today);
   }
 
@@ -92,15 +92,15 @@ public class EasyCollectionFreshnessService {
     this.transactions = transactions;
   }
 
-  Optional<Snapshot> fileCardPurchase(Long businessId) {
+  Optional<Snapshot> fileCardPurchase(Long businessId, LocalDate today) {
     return transactions == null ? Optional.empty()
-        : ledgerSnapshot(Kind.CARD_PURCHASE, "CARD_FILE", transactions.latestImportedCardPurchase(businessId));
+        : ledgerSnapshot(Kind.CARD_PURCHASE, "CARD_FILE", transactions.latestImportedCardPurchase(businessId, today));
   }
 
   /** 장부에 들어온 은행 계좌 거래(파일·대화 입력 포함). */
-  Optional<Snapshot> fileBankAccount(Long businessId) {
+  Optional<Snapshot> fileBankAccount(Long businessId, LocalDate today) {
     return transactions == null ? Optional.empty()
-        : ledgerSnapshot(Kind.BANK_ACCOUNT, "BANK_FILE", transactions.latestImportedBankAccount(businessId));
+        : ledgerSnapshot(Kind.BANK_ACCOUNT, "BANK_FILE", transactions.latestImportedBankAccount(businessId, today));
   }
 
   private static Optional<Snapshot> ledgerSnapshot(Kind kind, String siteCode, List<Object[]> rows) {
@@ -118,7 +118,7 @@ public class EasyCollectionFreshnessService {
     return check(businessId, LocalDate.now(KstTime.ZONE));
   }
 
-  private Optional<Snapshot> snapshotOf(EasyCollectionConnection connection) {
+  private Optional<Snapshot> snapshotOf(EasyCollectionConnection connection, LocalDate today) {
     Optional<EasyCollectionRun> latest =
         runRepository.findFirstByConnection_ConnectionIdOrderByRunIdDesc(connection.getConnectionId());
     if (latest.isEmpty()
@@ -133,7 +133,7 @@ public class EasyCollectionFreshnessService {
         .map(pair -> new Snapshot(pair[1], pair[0],
             connection.getLastSuccessAt() == null ? null
                 : KstTime.toKst(connection.getLastSuccessAt()).toLocalDate(),
-            rawRepository.findLatestOccurredOn(connection.getConnectionId())));
+            rawRepository.findLatestOccurredOn(connection.getConnectionId(), today)));
   }
 
   /** 원본 JSON에서 [기관 코드, 자료 종류]를 읽는다. 읽을 수 없으면 비어 있다. */
@@ -176,12 +176,14 @@ public class EasyCollectionFreshnessService {
       default -> days + "일째 안 들어왔습니다";
     };
     // 마지막 거래일부터 다시 받는다(겹치는 거래는 장부에서 중복으로 걸러진다). 거래일을 모르면 마지막 수집일부터.
-    LocalDate from = snapshot.latestTxnDate() != null ? snapshot.latestTxnDate() : snapshot.collectedOn();
+    LocalDate latestTxnDate = snapshot.latestTxnDate();
+    if (latestTxnDate != null && latestTxnDate.isAfter(today)) latestTxnDate = null;
+    LocalDate from = latestTxnDate != null ? latestTxnDate : snapshot.collectedOn();
     if (from.isAfter(today)) {
       from = today;
     }
     return new Row(kind.name(), kind.label, status, text, snapshot.collectedOn(),
-        snapshot.latestTxnDate(), days, siteName, siteUrl, from, today,
+        latestTxnDate, days, siteName, siteUrl, from, today,
         prompt(siteName, kind, from, today));
   }
 

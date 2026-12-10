@@ -409,7 +409,7 @@ public class CoordPcTaskService {
    */
   @Transactional
   public Map<String, Object> review(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordJob j = lockTask(p, jobId);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 검수할 수 있습니다(지금: " + j.getStatus() + ").");
     String expectedHash = briefHash(brief(JSON.readTree(j.getPlanJson()), j.getJobId()));
     if (!expectedHash.equals(text(a, "briefHash"))) {
@@ -453,7 +453,7 @@ public class CoordPcTaskService {
    */
   @Transactional
   public Map<String, Object> stage(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordJob j = lockTask(p, jobId);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 단계를 남길 수 있습니다(지금: " + j.getStatus() + ").");
     String stage = text(a, "stage").toUpperCase();
     if (!FactoryStage.REPORTABLE.contains(stage)) throw new IllegalArgumentException("stage는 SCOPE·DRAFT·REVIEW 중 하나입니다.");
@@ -912,6 +912,14 @@ public class CoordPcTaskService {
     return "school='" + e.path("school").asText() + "', grade='" + e.path("grade").asText() + "', year="
         + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'"
         + (subject.isEmpty() ? "" : ", subject=" + JSON.writeValueAsString(subject));
+  }
+
+  private CoordJob lockTask(AuthenticatedPrincipal p, String jobId) {
+    CoordinatorService.requireAdmin(p);
+    CoordJob job = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireWorkerOwns(p, job);
+    return job;
   }
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
