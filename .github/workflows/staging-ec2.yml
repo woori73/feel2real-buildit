@@ -6,7 +6,7 @@ on:
         description: "Inspect the Codi pilot prerequisites on port 8083"
         type: choice
         required: true
-        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace, lecture-grants, verify-openai-key]
+        options: [investigate, setup, acceptance, latency, lecture, lecture-evidence, diagnose, transport, host-ingress, install-8083, measure-build, check-alb-health, disk-check, share-backups, align-scope, check-room-migrations, reconcile-room, phone-rehearsal, phone-backups, lecture-candidate, lecture-trace, lecture-grants, verify-openai-key, smoke-openai-key]
 permissions:
   contents: read
   id-token: write
@@ -42,6 +42,36 @@ jobs:
           jq -r '.status' <<< "$out"
           jq -r '.output | select(test("^SecureString\\n?$"))' <<< "$out"
           jq -r '.error' <<< "$out" | grep -oiE 'AccessDeniedException|ParameterNotFound|Unable to locate credentials|command not found' | sort -u || true
+  smoke-openai-key:
+    if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && inputs.mode == 'smoke-openai-key'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/codi-staging
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::425805163960:role/github-actions-f2r-deploy
+          aws-region: ap-northeast-2
+      - name: Test only the opt-in staging project with a synthetic prompt
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = 425805163960
+          jq -Rs '{commands: ["python3 - <<\u0027PILOT\u0027\n" + . + "\nPILOT"]}' \
+            ops/codi-staging/openai-key-smoke.py > "$RUNNER_TEMP/key-smoke.json"
+          id=$(aws ssm send-command --instance-ids i-0414de33d2803c723 --document-name AWS-RunShellScript \
+            --parameters "file://$RUNNER_TEMP/key-smoke.json" --query Command.CommandId --output text)
+          for attempt in $(seq 1 36); do
+            status=$(aws ssm get-command-invocation --instance-id i-0414de33d2803c723 --command-id "$id" --query Status --output text 2>/dev/null || true)
+            case "$status" in Success|Failed|TimedOut|Cancelled) break;; esac
+            sleep 5
+          done
+          aws ssm get-command-invocation --instance-id i-0414de33d2803c723 --command-id "$id" --query StandardOutputContent --output text | \
+            grep -E '^(openai_key_decryption=ok|openai_test_model=gpt-6[.]1-(sol|terra)|openai_http=[0-9]{3} code=[a-zA-Z0-9_]+|openai_completed=(True|False) input=[0-9]+ output=[0-9]+ cached=([0-9]+|None))$' || true
+          test "$status" = Success
   deploy:
     if: github.ref == 'refs/heads/ops/codi-agent-staging-pilot' && (inputs.mode == 'setup' || inputs.mode == 'measure-build' || inputs.mode == 'reconcile-room' || (inputs.mode == 'phone-rehearsal' || inputs.mode == 'lecture-candidate'))
     runs-on: ubuntu-latest
