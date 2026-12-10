@@ -1,0 +1,132 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+/** 코디 화면(/codi) 「비서방」: 원장이 방 목록·글을 보고, 「원장」으로 글을 쓰고, 방을 닫거나 지운다. */
+@RestController
+@RequestMapping(AssistantRoomApi.API)
+@PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+@RequiredArgsConstructor
+class AssistantRoomApi {
+  static final String API = "/api/dashboard/codi-agent/assistant-rooms";
+
+  private final AssistantRoomService rooms;
+  private final AssistantRoomLinks links;
+
+  @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
+  private String base = "https://feel2real.co.kr";
+
+  @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
+  private List<String> origins = List.of();
+
+  record Create(String title, String topic, String requestId) {}
+
+  record Post(String requestId, String body, Long replyTo) {}
+
+  record LinkRequest(String label) {}
+
+  /** 새 링크. url은 이 응답에서 한 번만 보인다(서버는 토큰의 해시만 저장). */
+  record IssuedLink(long linkId, String label, String url, String expiresAt) {}
+
+  @GetMapping
+  List<AssistantRoomService.RoomView> list(@AuthenticationPrincipal AuthenticatedPrincipal owner, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return rooms.list(owner, false);
+  }
+
+  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+  AssistantRoomService.RoomView create(@AuthenticationPrincipal AuthenticatedPrincipal owner, @RequestBody Create body,
+      HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return rooms.create(owner, body.title(), body.topic(), body.requestId());
+  }
+
+  @GetMapping("/{roomId}")
+  AssistantRoomService.Transcript read(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @RequestParam(required = false) Long after, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return rooms.read(owner, roomId, after);
+  }
+
+  @PostMapping(value = "/{roomId}/posts", consumes = MediaType.APPLICATION_JSON_VALUE)
+  AssistantRoomService.PostView post(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @RequestBody Post body, HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return rooms.postAsOwner(owner, roomId, body.requestId(), body.body(), body.replyTo());
+  }
+
+  @PostMapping("/{roomId}/close")
+  AssistantRoomService.RoomView close(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return rooms.close(owner, roomId);
+  }
+
+  @DeleteMapping("/{roomId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void delete(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    rooms.deleteRoom(owner, roomId);
+  }
+
+  @DeleteMapping("/{roomId}/posts/{postId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void deletePost(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @PathVariable long postId, HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    rooms.deletePost(owner, roomId, postId);
+  }
+
+  @PostMapping(value = "/{roomId}/links", consumes = MediaType.APPLICATION_JSON_VALUE)
+  IssuedLink issueLink(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @RequestBody LinkRequest body, HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return url(links.issue(owner, roomId, body.label()));
+  }
+
+  /** 「비서 링크 한 번에 만들기」: 피클·제미나이·그록 링크를 한 번에. 같은 이름의 이전 링크는 꺼진다. */
+  @PostMapping("/{roomId}/links/defaults")
+  List<IssuedLink> issueDefaultLinks(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return links.issueDefaults(owner, roomId).stream().map(this::url).toList();
+  }
+
+  private IssuedLink url(AssistantRoomLinks.Issued issued) {
+    return new IssuedLink(issued.linkId(), issued.label(), base + issued.path(), issued.expiresAt());
+  }
+
+  @GetMapping("/{roomId}/links")
+  List<AssistantRoomLinks.LinkView> links(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return links.list(owner, roomId);
+  }
+
+  @DeleteMapping("/{roomId}/links/{linkId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void revokeLink(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @PathVariable long linkId, HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    links.revoke(owner, roomId, linkId);
+  }
+
+  private void requireOrigin(HttpServletRequest request, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    String origin = request.getHeader("Origin");
+    if (origin == null || !origins.contains(origin))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
+  }
+}

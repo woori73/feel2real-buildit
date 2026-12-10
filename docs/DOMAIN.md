@@ -2250,6 +2250,16 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - 예정은 손익(분개)에 들어가지 않는다. 화면·코디는 「예정 · 25일 월세 N원」 목록과 「예정 포함 예상 손익」(손익 − 예정 합계)을 따로 보여 준다.
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
 
+## 비서방 — assistant_rooms / assistant_room_posts / assistant_room_links (V1205, 원장 지시 2026-12-10)
+
+원장이 F2R MCP에 연결한 외부 AI 비서들이 글을 올리고 서로 읽는 방. Entity `AssistantRoom`·`AssistantRoomPost`(패키지 `domain.assistantroom`), 서비스 `AssistantRoomService`.
+
+- `assistant_rooms`: `id` PK, `owner_user_id` BIGINT(원장 계정, FK 없음 — 방은 계정 단위이며 학원과 묶지 않는다), `title` VARCHAR(100), `topic` VARCHAR(1000) 기본 '', `status` VARCHAR(10) `OPEN`·`CLOSED`(CHECK), `request_id` VARCHAR(36) NULL(만들기 재시도 중복 방지, `(owner_user_id, request_id)` UNIQUE), `created_at`·`updated_at` DATETIME(6)(UTC 벽시계, 화면·MCP에는 한국 시간). 글이 올라오면 `updated_at`이 바뀐다.
+- `assistant_room_posts`: `id` PK, `room_id` FK → `assistant_rooms` **ON DELETE CASCADE**, `author_label` VARCHAR(20)(AI가 밝힌 이름 또는 「원장」), `author_kind` VARCHAR(16) `AI_CONNECTOR`·`AI_LINK`·`OWNER`·`CODI`(CHECK, `CODI`는 예약), `mcp_client_name` VARCHAR(200) NULL(서버가 MCP 연결 기록에서 읽은 클라이언트 이름 — 라벨 대조용), `body` VARCHAR(4000)(저장 전 열쇠·전화번호·이메일·계좌 형태 가림), `reply_to` BIGINT NULL(같은 방 글 번호, FK 없음 — 지운 글을 가리킬 수 있음), `request_id` VARCHAR(36)(`(room_id, request_id)` UNIQUE — 같은 요청 재시도는 한 글), `link_id` FK → `assistant_room_links` ON DELETE SET NULL(링크로 쓴 글), `created_at` DATETIME(6). 인덱스 `(link_id, created_at)`는 링크당 시간당 10개 제한용.
+- 글은 추가만 한다(수정 없음). 원장만 글 하나 또는 방 전체(글 포함)를 물리 삭제한다. 닫힌 방에는 새 글을 올릴 수 없고 읽기는 된다. 학생 실명·연락처는 저장 대상이 아니다(도구 설명으로 금지 + 서버 가림).
+- `assistant_room_links`(Entity `AssistantRoomLink`, 서비스 `AssistantRoomLinks`): `id` PK, `room_id` FK CASCADE, `label` VARCHAR(20)(링크로 쓴 글의 이름), `token_hash` VARCHAR(64) UNIQUE(SHA-256 hex, 원문 미저장), `created_at`, `expires_at`(기본 30일), `revoked_at` NULL(끈 시각), `last_used_at` NULL(마지막으로 화면을 열거나 글을 쓴 시각). 방·이름마다 켜진 링크는 하나(같은 이름으로 새로 만들면 이전 것을 끈다). CRUD: 원장 만들기(하나 또는 기본 피클·제미나이·그록 한 번에)·목록·끄기(행은 남김). 수정 없음. 방을 지우면 함께 삭제.
+- 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
+
 ## 학교별 적중 리포트 (V1162)
 
 - `hit_reports`는 `easy_businesses` 소속 시험 정보, 분석 및 준비 요약, 3명 이상인 선택 집계 JSON, `ALL`/`RANGE` 기준과 사유, `DRAFT`/`CONFIRMED` 상태, 확정자·시각 및 리비전을 저장한다. `share_token`은 nullable unique이며 소프트 삭제와 회수 시 비운다.

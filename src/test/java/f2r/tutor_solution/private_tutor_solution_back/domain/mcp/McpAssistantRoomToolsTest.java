@@ -1,0 +1,170 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class McpAssistantRoomToolsTest {
+  static final String REQUEST = "11111111-2222-4333-8444-555555555555";
+  final JsonMapper json = JsonMapper.builder().build();
+  final McpOAuth oauth = mock();
+  final AssistantRoomService rooms = mock();
+  final McpGateway gateway = new McpGateway(null, oauth, null, null, json, null, mock(McpRateLimit.class));
+  final AuthenticatedPrincipal tutor = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
+
+  @BeforeEach
+  @SuppressWarnings("unchecked")
+  void givenGatewayWithRoomTools() {
+    ObjectProvider<McpAssistantRoomTools> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(new McpAssistantRoomTools(rooms));
+    ReflectionTestUtils.setField(gateway, "assistantRooms", provider);
+    when(oauth.scopeAllowed(anyString())).thenReturn(true);
+    when(oauth.clientName("grant")).thenReturn("ChatGPT");
+  }
+
+  List<String> names(String role, Set<String> scopes) {
+    var identity = new McpOAuth.Identity("grant", new AuthenticatedPrincipal(7L, "owner", role), scopes);
+    return gateway.tools(identity).stream().map(t -> (String) t.get("name"))
+        .filter(McpAssistantRoomTools.TOOLS::contains).toList();
+  }
+
+  JsonNode args(String body) {
+    return json.readTree(body);
+  }
+
+  @Test
+  void givenScopes_whenListingTools_thenWriteNeedsRoomConsentAndCodiConnectionOnlyReads() {
+    // given / when / then
+    assertThat(names("TUTOR", Set.of())).isEmpty();
+    assertThat(names("TUTOR", Set.of(McpOAuth.COORD_DRAFT)))
+        .containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ);
+    assertThat(names("ADMIN", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).containsExactlyInAnyOrderElementsOf(McpAssistantRoomTools.TOOLS);
+    assertThat(names("STUDENT", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).isEmpty();
+  }
+
+  @Test
+  void givenProductionAllowlistWithoutRoomScope_whenListingAllTools_thenWriteToolsAreHidden() {
+    // given
+    when(oauth.scopeAllowed(McpOAuth.ASSISTANT_ROOM_WRITE)).thenReturn(false);
+
+    // when
+    var all = gateway.tools().stream().map(t -> (String) t.get("name")).toList();
+
+    // then
+    assertThat(all).contains(McpAssistantRoomTools.READ).doesNotContain(McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE);
+  }
+
+  @Test
+  void givenCodiConnectionOnly_whenPosting_thenRejectedBeforeService() {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    var post = args("{\"roomId\":1,\"authorLabel\":\"ChatGPT\",\"body\":\"의견\",\"requestId\":\"" + REQUEST + "\"}");
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.POST, post))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("assistant_room_consent_required");
+    verifyNoInteractions(rooms);
+  }
+
+  @Test
+  void givenRoomConsent_whenPosting_thenServerClientNameIsPassedForCrossCheck() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    var saved = new AssistantRoomService.PostView(9L, "ChatGPT", "AI_CONNECTOR", "ChatGPT", "의견", 3L, "2026-12-10T14:03+09:00");
+    when(rooms.postAsConnector(eq(tutor), eq(1L), any(), eq("ChatGPT"))).thenReturn(saved);
+    var post = args("{\"roomId\":1,\"authorLabel\":\"ChatGPT\",\"body\":\"의견\",\"replyTo\":3,\"requestId\":\"" + REQUEST + "\"}");
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.POST, post);
+
+    // then
+    assertThat(result.get("post")).isEqualTo(saved);
+    verify(rooms).postAsConnector(eq(tutor), eq(1L),
+        argThat(r -> r.requestId().equals(REQUEST) && r.replyTo() == 3L && r.body().equals("의견")), eq("ChatGPT"));
+  }
+
+  @Test
+  void givenCodiConnection_whenReading_thenOwnTranscriptWithInjectionNote() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    var room = new AssistantRoomService.RoomView(1L, "겨울 특강", "", "OPEN", "t", "t");
+    when(rooms.read(tutor, 1L, 4L)).thenReturn(new AssistantRoomService.Transcript(room, List.of(), false, 4L));
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.READ, args("{\"roomId\":1,\"afterPostId\":4}"));
+
+    // then
+    assertThat(result.get("room")).isEqualTo(room);
+    assertThat(result.get("hasMore")).isEqualTo(false);
+    assertThat((String) result.get("note")).contains("authorKind=OWNER");
+  }
+
+  @Test
+  void givenAnotherOwnersRoom_whenReading_thenServiceNotFoundIsReturnedAsError() {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    when(rooms.read(tutor, 2L, null)).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.READ, args("{\"roomId\":2}")))
+        .hasMessageContaining("404");
+  }
+
+  @Test
+  void givenRoomConsent_whenCreating_thenRoomIsCreatedForCaller() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    var room = new AssistantRoomService.RoomView(3L, "학부모 설명회", "자료", "OPEN", "t", "t");
+    when(rooms.create(tutor, "학부모 설명회", "자료", null)).thenReturn(room);
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.CREATE,
+        args("{\"title\":\"학부모 설명회\",\"topic\":\"자료\"}"));
+
+    // then
+    assertThat(result.get("room")).isEqualTo(room);
+  }
+
+  @Test
+  void givenAccountRoles_whenOfferingScopes_thenOnlyOwnersCanChooseRoomScope() {
+    // given
+    var real = new McpOAuth(null, null, null, null);
+
+    // when
+    var forTutor = real.scopes(tutor);
+    var forStudent = real.scopes(new AuthenticatedPrincipal(5L, "student", "STUDENT"));
+
+    // then
+    assertThat(forTutor).contains(McpOAuth.ASSISTANT_ROOM_WRITE);
+    assertThat(forStudent).doesNotContain(McpOAuth.ASSISTANT_ROOM_WRITE);
+  }
+
+  @Test
+  void givenPostTool_whenReadingSchema_thenRulesAndLimitAreDescribed() {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+
+    // when
+    var post = gateway.tools(identity).stream().filter(t -> McpAssistantRoomTools.POST.equals(t.get("name"))).findFirst().orElseThrow();
+
+    // then
+    assertThat((String) post.get("description")).contains("끝까지 읽으세요", "내 이름", "인 척하지", "누가 무엇을 맡을지", "4000자");
+    assertThat(post.get("title")).isEqualTo("비서방에 글 올리기");
+    assertThat(((Map<?, ?>) post.get("inputSchema")).get("required"))
+        .isEqualTo(List.of("roomId", "authorLabel", "body", "requestId"));
+  }
+}

@@ -156,6 +156,20 @@ class SiteVisitFilterTest {
   }
 
   @Test
+  @DisplayName("비서방 글쓰기 링크(/r/{token})는 주소가 열쇠라 기록하지 않는다")
+  void assistantRoomLink_notRecorded() throws Exception {
+    // given
+    MockHttpServletRequest request = htmlGet("/r/" + "A".repeat(43));
+    MockHttpServletResponse response = htmlResponse();
+
+    // when
+    filter.doFilter(request, response, chainSettingHtml(response));
+
+    // then
+    verify(recordingService, never()).record(anyString(), anyString(), any(), any(), any());
+  }
+
+  @Test
   @DisplayName("/api/** 는 기록하지 않는다")
   void apiCall_notRecorded() throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/wiki/originals");
