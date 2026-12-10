@@ -27,6 +27,34 @@ class CodiWorkAgentControllerTest {
         .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("provider_connection"));
   }
 
+  @Test void givenHideFromOtherSite_whenPosted_thenRejectedBeforeSaving() throws Exception {
+    // given
+    var alerts = mock(CodiProactiveAlerts.class);
+    var controller = new CodiWorkAgentController(mock(CodiAgentConversation.class), mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    ReflectionTestUtils.setField(controller, "proactiveAlerts", alerts);
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    // when / then
+    mvc.perform(post("/api/dashboard/codi-agent/alerts/hide").header("Origin", "https://evil.example")
+            .contentType("application/json").content("{\"key\":\"GRADING\",\"scope\":\"TODAY\"}"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(alerts);
+  }
+
+  @Test void givenUnknownHideScope_whenPosted_thenBadRequest() throws Exception {
+    // given
+    var alerts = mock(CodiProactiveAlerts.class);
+    doThrow(new IllegalArgumentException("숨기는 방식을 확인해 주세요.")).when(alerts).hide(any(), any(), any());
+    var controller = new CodiWorkAgentController(mock(CodiAgentConversation.class), mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    ReflectionTestUtils.setField(controller, "proactiveAlerts", alerts);
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    // when / then
+    mvc.perform(post("/api/dashboard/codi-agent/alerts/hide").header("Origin", "https://codi.example")
+            .contentType("application/json").content("{\"key\":\"GRADING\",\"scope\":\"FOREVER\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
   @Test void givenPhoneInMultipartChat_whenSubmitted_thenReturnOnlyGuidanceBeforeImageProcessing() throws Exception {
     // given
     var agent = mock(CodiAgentConversation.class);

@@ -321,3 +321,26 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-history-list li span { flex: 1 1 12rem; min-width: 0; }
 .codi-history-list button, .codi-history-clear { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }
 .codi-history-clear { margin-top: 10px; }
+/* 코디가 먼저 찾은 일: 입력창 위에 조용히. 목록은 높이를 묶어 대화를 밀지 않는다(360px 폭 포함). */
+.codi-alerts { margin: 0 0 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font-size: .9rem; }
+.codi-alerts[hidden] { display: none; }
+.codi-alerts-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.codi-alerts-head::-webkit-details-marker { display: none; }
+.codi-alerts-head > span:first-of-type { flex: 1 1 auto; min-width: 0; }
+.codi-alerts-count { flex: none; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--leaf); color: white; font-size: .8rem; text-align: center; }
+.codi-alerts-lead { margin: 0 12px 4px; color: var(--muted); overflow-wrap: anywhere; }
+.codi-alert-list { list-style: none; margin: 0; padding: 0 8px 6px; max-height: 34vh; overflow-y: auto; }
+.codi-alert { display: flex; gap: 8px; padding: 8px 4px; border-top: 1px solid var(--line); }
+.codi-alert-face { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.codi-alert-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.codi-alert-body strong { display: block; font-weight: 600; }
+.codi-alert-body p { margin: 2px 0 0; color: var(--muted); }
+.codi-alert-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.codi-alert-ask, .codi-alert-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #cad5ce; border-radius: 22px; background: white; color: var(--ink); font: inherit; text-decoration: none; }
+.codi-alert-hide { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .82rem; }
+#codiMorning { width: min(24rem, 94vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); overflow-wrap: anywhere; }
+#codiMorning label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+#codiMorning button { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }
+
+/* 자동 압축 표시: 답 위의 작은 한 줄 */
+.codi-compact-note { margin: 4px 0; text-align: center; font-size: .78rem; color: #8a7f70; }

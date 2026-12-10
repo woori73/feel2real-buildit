@@ -240,6 +240,25 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenAlertSummary_whenBuildingRequest_thenItGoesOnlyIntoTheUncachedBlockAfterSystem() {
+    // given
+    String situation = "\n코디가 먼저 찾은 일(화면 카드와 같은 목록, 우선순위 순):\n- 채점 기다리는 답지가 2건 있어요.";
+
+    // when
+    var request = CodiMessages.withSituation(situation, () -> messages.request(List.of(), "뭐부터 할까?", null, null));
+    var after = messages.request(List.of(), "뭐부터 할까?", null, null);
+
+    // then
+    var blocks = request.system().orElseThrow().asBetaTextBlockParams();
+    assertThat(blocks).hasSize(2);
+    assertThat(blocks.get(0).text()).isEqualTo(CodiMessages.SYSTEM);
+    assertThat(blocks.get(0).cacheControl()).isPresent();
+    assertThat(blocks.get(1).text()).contains("한국 시간", "채점 기다리는 답지가 2건");
+    assertThat(blocks.get(1).cacheControl()).isEmpty();
+    assertThat(after.system().orElseThrow().asBetaTextBlockParams().get(1).text()).doesNotContain("먼저 찾은 일");
+  }
+
+  @Test
   void
       givenPriorTurnAndPhoto_whenBuildingMessage_thenAttachCompleteRemoteToolsetAndCacheBoundaries() {
     var turn = mock(CodiAgentMcp.Turn.class);
@@ -258,7 +277,7 @@ class CodiMessagesTest {
     assertThat(request.mcpServers().orElseThrow()).hasSize(2);
     assertThat(request.tools().orElseThrow()).hasSize(5);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("결제·송금·이체는 원장이 승인").doesNotContain("인강", "대전");
+    assertThat(base.text()).contains("결제·송금·이체는 사용자가 승인").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }

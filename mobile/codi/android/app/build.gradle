@@ -72,6 +72,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // 아침 알림을 하루 한 번 실행한다(기기가 재시작돼도 예약 유지).
+    implementation "androidx.work:work-runtime:2.10.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

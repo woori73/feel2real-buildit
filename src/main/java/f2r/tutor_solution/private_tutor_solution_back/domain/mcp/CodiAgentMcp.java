@@ -301,7 +301,7 @@ public class CodiAgentMcp {
           || args.has("bankAccountHolder") || args.has("bankName"))) {
         turn.billingAccountMissing = true;
         return new ToolReply(Map.of("needsBankAccount", true, "setupUrl", "/codi/setup#billing-account",
-            "message", "원장이 설정 화면에서 수납 계좌를 직접 입력합니다."), false);
+            "message", "사용자가 설정 화면에서 수납 계좌를 직접 입력합니다."), false);
       }
       long gradingId = args.path("gradingId").asLong(0);
       if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
@@ -337,7 +337,7 @@ public class CodiAgentMcp {
   static Map<String, Object> awaitingOwner(String tool) {
     if (McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool))
       return Map.of("status", "AWAITING_OWNER_BUTTON",
-          "note", "원장이 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
+          "note", "사용자가 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
     return Map.of("status", "AWAITING_OWNER_BUTTON");
   }
 

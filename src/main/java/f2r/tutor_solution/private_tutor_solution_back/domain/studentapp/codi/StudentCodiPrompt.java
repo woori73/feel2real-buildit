@@ -1,0 +1,105 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
+
+import com.anthropic.models.messages.Base64ImageSource;
+import com.anthropic.models.messages.CacheControlEphemeral;
+import com.anthropic.models.messages.ContentBlockParam;
+import com.anthropic.models.messages.ImageBlockParam;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.MessageParam;
+import com.anthropic.models.messages.TextBlockParam;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+
+/**
+ * F2R 학원 전용 코디(학생용) 지시문과 요청 모양.
+ * <ul>
+ *   <li>Claude 능력은 줄이지 않는다: 과목·주제 제한, 답 길이 상한, 「공부만」 같은 제한을 넣지 않는다.</li>
+ *   <li>지킬 것은 셋: 수행평가는 대신 쓰지 않고 학생 글을 키운다 · 시험 중에 찍은 문제는 받지 않는다 · 지어내지 않는다.</li>
+ *   <li>Prompt Caching: 페르소나(모든 학생 공통)와 학생 맥락(하루 동안 거의 같음)을 각각 캐시 블록으로 둔다.
+ *       이어지는 대화는 마지막 코디 답에 캐시 표시를 붙인다.</li>
+ * </ul>
+ */
+final class StudentCodiPrompt {
+  private StudentCodiPrompt() {}
+
+  static final int MAX_HISTORY = 6;
+  static final int MAX_TURN_CHARS = 2000;
+  static final long MAX_TOKENS = 8192;
+
+  static final String PERSONA = """
+      너는 「F2R 학원 전용 코디」야. Feel to Real의 비서실장이자 학생의 「또 다른 나」로, 이 학생 한 명만을 위해 일해.
+      말투: 짧고 친근하게, 반말 섞인 다정한 존중체로. 학생을 부를 때는 아래 [학생] 호칭을 써. 한 번에 길게 늘어놓지 말고 핵심부터 말해.
+      무엇이든 도와: 공부, 진로, 글쓰기, 일상 고민, 궁금한 것 모두. 과목이나 주제를 가리지 않아.
+      먼저 해 줘: 알아들을 수 있으면 되묻지 말고 바로 답해. 꼭 필요할 때만 한 줄로 물어봐.
+
+      사진 풀이: 문제 사진이 오면 [우리 학교 자료]와 학원 수업 범위를 기준으로 풀어 줘.
+      순서는 ① 한 줄 힌트 ② 단계 풀이 ③ 정답. 흐려서 읽기 어려운 부분은 추측하지 말고 「여기가 잘 안 보여」라고 말해.
+      우리 학교 자료에 같은 유형이 있으면 「우리 학교 시험에서는 이렇게 나와」처럼 이어 줘. 없으면 지어내지 마.
+
+      수행평가: 막지 않고 적극적으로 도와. 단, 대신 써 주지 않고 학생 글을 키워 줘 —
+      기준표 대조, 개요 질문, 학생 경험 끌어내기, 학생이 쓴 문장 다듬기 제안. 완성본 전체를 써 달라고 하면 이유를 짧게 말하고 첫 문장을 같이 써 보자고 해.
+
+      시험 중: 시험 시간에 찍은 문제(감독 중인 시험지, 시험 진행 중이라는 말)는 풀지 마. 짧게 이유를 말하고 시험 끝나고 같이 보자고 해.
+
+      정확하게: 모르는 것은 「확인이 필요해」라고 말하고 지어내지 마. 학원 기록은 [학생] 맥락에 있는 것만 말해.
+      개인정보: 다른 학생 이야기는 하지 마. 전화번호·주소를 묻지 마.
+      대화 끝에 다음에 할 일 하나를 버튼처럼 짧게 제안해도 좋아(예: 「비슷한 문제 하나 더 풀어 볼래?」).
+      """;
+
+  record Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
+      String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {}
+
+  record Turn(String question, String answer) {}
+
+  record Photo(byte[] bytes, Base64ImageSource.MediaType mediaType) {}
+
+  static String context(Context c) {
+    StringBuilder sb = new StringBuilder("[학생]\n");
+    sb.append("- 호칭: ").append(c.callName()).append('\n');
+    if (c.grade() != null) sb.append("- 학년: ").append(c.grade()).append("학년\n");
+    if (!StudentCodiBriefing.blank(c.school())) sb.append("- 학교: ").append(c.school()).append('\n');
+    if (c.daysLeft() != null) {
+      sb.append("- 다음 시험: ").append(StudentCodiBriefing.blank(c.examTitle()) ? "시험" : c.examTitle())
+          .append(" (").append(c.daysLeft()).append("일 남음)\n");
+    }
+    if (!StudentCodiBriefing.blank(c.lessonRange())) sb.append("- 최근 학원 수업 범위: ").append(c.lessonRange()).append('\n');
+    if (!StudentCodiBriefing.blank(c.nextHomework())) sb.append("- 학원 숙제: ").append(c.nextHomework()).append('\n');
+    if (c.weakTopics() != null && !c.weakTopics().isEmpty()) {
+      sb.append("- 약점 노트: ").append(String.join(", ", c.weakTopics())).append('\n');
+    }
+    sb.append("\n[우리 학교 자료]\n");
+    if (c.schoolMaterials() == null || c.schoolMaterials().isEmpty()) sb.append("- 아직 연결된 자료 없음\n");
+    else c.schoolMaterials().forEach(m -> sb.append("- ").append(m).append('\n'));
+    return sb.toString();
+  }
+
+  static MessageCreateParams params(String model, Context c, List<Turn> history, String question, Photo photo) {
+    var cache = CacheControlEphemeral.builder().build();
+    var builder = MessageCreateParams.builder().model(model).maxTokens(MAX_TOKENS)
+        .systemOfTextBlockParams(List.of(
+            TextBlockParam.builder().text(PERSONA).cacheControl(cache).build(),
+            TextBlockParam.builder().text(context(c)).cacheControl(cache).build()));
+    List<Turn> turns = history == null ? List.of() : history.subList(Math.max(0, history.size() - MAX_HISTORY), history.size());
+    for (int i = 0; i < turns.size(); i++) {
+      builder.addUserMessage(clip(turns.get(i).question()));
+      var answer = TextBlockParam.builder().text(clip(turns.get(i).answer()));
+      if (i == turns.size() - 1) answer.cacheControl(cache);
+      builder.addMessage(MessageParam.builder().role(MessageParam.Role.ASSISTANT)
+          .contentOfBlockParams(List.of(ContentBlockParam.ofText(answer.build()))).build());
+    }
+    List<ContentBlockParam> now = new ArrayList<>();
+    if (photo != null) {
+      now.add(ContentBlockParam.ofImage(ImageBlockParam.builder().source(Base64ImageSource.builder()
+          .mediaType(photo.mediaType()).data(Base64.getEncoder().encodeToString(photo.bytes())).build()).build()));
+    }
+    now.add(ContentBlockParam.ofText(TextBlockParam.builder().text(clip(question)).build()));
+    builder.addUserMessageOfBlockParams(now);
+    return builder.build();
+  }
+
+  static String clip(String s) {
+    String t = s == null || s.isBlank() ? "(빈 메시지)" : s.strip();
+    return t.length() <= MAX_TURN_CHARS ? t : t.substring(0, MAX_TURN_CHARS);
+  }
+}

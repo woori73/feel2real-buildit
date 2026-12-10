@@ -1,9 +1,27 @@
+## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
+
+화면: `/naesintest/app/codi`(학생, 공개 빈 틀 — 데이터는 아래 API), `/easy/student-codi`(원장 주간 리포트, ADMIN). 설치 정보 `GET /manifest-codi-student.json`(start_url `/naesintest/app/codi`).
+
+**학생 API** `/api/naesintest/app/codi`(쿠키 `F2R_STUDENT_APP`, role `STUDENT_APP`). 학생·사업체 번호는 받지 않고 로그인 코드로만 정한다. 응답 `Cache-Control: private, no-store`.
+- `GET /home` → `{brand, callName, grade, consented, usageNotice, ideaNotice, nickname, creditOk, betaOk, promoOk, examTitle, examDate, cards[{kind, title, body, action{label, feature}}](1~3, 동의 뒤), daysLeft, dailyLimit, usedToday, candidates[], credits{feature: 문구}, assistants[]}`.
+- `POST /consent {age14Plus, guardianConfirmed}` → home. 만 14세 미만인데 보호자 확인이 없으면 409.
+- `PUT /profile {nickname, creditOk, betaOk, promoOk, examTitle, examDate}` → home.
+- `POST /ask` multipart `feature`(PHOTO_SOLVE·CHIP_TODAY·CHIP_PERFORMANCE·CHIP_WEAK·ASK_TYPED·ASK_VOICE), `text?`, `q[]`·`a[]`(최근 6턴), `photo?` → `{text, usedToday, dailyLimit}`. 동의 전 403, 하루 한도 초과 429, Claude 비활성 503, 연결 실패 502. 성공·실패·응답 시간·비용은 서버가 익명 ID로 기록한다.
+- `POST /events {feature, outcome, latencyMs}` → 204. AI 없는 화면 기능(카드 누름·숨김, 휴대폰 안내 단계, 시험까지 며칠, 비서 앱에 맡기기 등)과 AI 기능의 ABANDON/FAIL만. 정해진 기능 이름이 아니면 400.
+- `POST /ideas {kind: FEEDBACK|SUGGESTION|ISSUE, text?, rating?}` → 204. `POST /votes {candidateKey}`(이번 주 후보만) → 204. `GET /contributions` → 내가 한 기여 `[{kind, summary, adopted, status, reflectedOn, releaseRef, at}]`.
+- `GET /handoff` → `{text, approvalRequired: true}`(비서 앱에 건넬 시험·범위·약점 정리, 이름·연락처 없음). `DELETE /records` → 204(내 원본 사용 기록·제안·투표 삭제 + 익명 ID 교체, 주간 집계는 남음).
+
+**원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
+- `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
+- `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
+- `GET /consents` → 가린 이름·학년·동의 종류. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+
 ## 학생 초대와 직접 카톡 공유
 
 - `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
 - `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 앱을 이미 사용한 학생을 건너뛴다. `REISSUE`는 링크를 다시 만들고 같은 사업체·학생의 이전 미사용 링크를 만료시킨다. 기존 앱 접속 코드와 세션은 유지한다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
 - 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
-- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app`으로 이동한다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app/codi`(학원 전용 코디, 2026-12-26 파일럿)로 이동한다. 시험 앱은 그 화면의 링크로 연다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
 - `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
 
 ## 홈페이지 공개 경로와 역할 (2026-12-02)
@@ -6102,7 +6120,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 ### 코디 대화와 공지 공유 (2026-12-07)
 
-코디 대화에는 고정 글자 수 제한이 없다. 기본 엔진은 원장·학원별 대화를 DB에 보관하고 최근 64문답과 앞선 대화 요약을 모델에 보낸다. 호환 엔진의 서버 메모리는 최근 64문답과 앞선 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
+코디 대화에는 고정 글자 수 제한이 없다. 기본 엔진은 원장·학원별 대화를 DB에 보관하고 앞선 대화의 자동 압축 요약과 최근 문답을 모델에 보낸다(아래 「자동 압축」). 호환 엔진의 서버 메모리는 최근 64문답과 앞선 요약을 최대 24시간 보관한다. 서버 재시작이나 용량에 따른 퇴출 시에는 새 대화를 시작한다. 기록 승인은 발급 후 30분 이내의 현재 카드에서만 가능하다.
 
 업무 대화 multipart의 `photos`는 JPEG·PNG·WebP·PDF다. 기기에서 선택하는 파일은 최대 12MiB, 전송할 사진은 긴 변 2,000px·5MiB 이하이며 서버는 사진의 압축된 픽셀을 보존하고 메타데이터를 제거한다. 정리한 첨부는 전체 20MiB까지다. PDF는 파일당 8쪽, 이미지와 PDF 쪽을 합해 20장이다. 빈 메시지와 첨부만 보내면 다음 작업을 묻는다. 학부모 공지는 제목 80자, 본문 1,000자까지 저장한다.
 
@@ -6132,9 +6150,11 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 | `DELETE` | `/api/dashboard/codi-agent/conversations/{day}` | `day`=`YYYY-MM-DD`(한국 날짜). 그날 대화 글(`codi_agent_turns`)만 물리 삭제하고 `{"deleted":n}`. 형식 오류 400. |
 | `DELETE` | `/api/dashboard/codi-agent/conversations` | 내 방의 대화 글을 모두 물리 삭제하고 `{"deleted":n}`. |
 
-삭제 정책: 대화 글만 지운다. 그 대화에서 승인해 이미 기록된 출결·장부·수납·학생부·안내문 초안과 원장이 저장한 기억 카드(`codi_person_memories`)·위임 기록은 다른 표에 있어 그대로 남는다. 방(`codi_agent_rooms`)과 F2R 연결(grant)도 남는다. 지운 대화 안의 승인 대기 카드는 함께 사라진다. 답을 만드는 중(inflight)이면 409. DELETE는 같은 Origin만 허용한다(다르면 403). 화면은 확인 창 「대화만 지워지고 승인된 기록·기억은 남습니다」를 띄운 뒤에만 호출한다. 스키마 변경 없음(마이그레이션 없음).
+삭제 정책: 대화 글만 지운다. 그 대화에서 승인해 이미 기록된 출결·장부·수납·학생부·안내문 초안과 원장이 저장한 기억 카드(`codi_person_memories`)·위임 기록은 다른 표에 있어 그대로 남는다. 방(`codi_agent_rooms`)과 F2R 연결(grant)도 남는다. 지운 대화 안의 승인 대기 카드는 함께 사라진다. 답을 만드는 중(inflight)이면 409. DELETE는 같은 Origin만 허용한다(다르면 403). 화면은 확인 창 「대화만 지워지고 승인된 기록·기억은 남습니다」를 띄운 뒤에만 호출한다. 지운 대화를 담은 자동 압축 요약(`codi_agent_compactions`, V1201)도 함께 물리 삭제한다.
 
 **다음 지시 추천 `suggestions`**: `POST /api/dashboard/codi-agent/conversation`(및 `?stream`의 최종 `answer`) 응답에 `suggestions`(문자열 0~3개)가 붙는다. 같은 모델 호출에서 시스템 지시로 답 끝에 `[[다음: … | …]]` 줄을 받아 서버가 화면 글(`message`)에서 지우고 따로 돌려준다(Claude·ChatGPT 공통, 모델 추가 호출 없음). 학생 이름(명단과 일치)·가린 이름(○)·긴 숫자·「결석」「미납」으로 시작하는 항목은 서버가 뺀다. 저장하지 않으므로 복원 응답에는 없다. 화면은 입력창 위 칩으로 보여 주고 누르면 입력창만 채운다(자동 전송 없음). 대화가 없을 때는 `greeting.suggestions` 또는 기본 칩을 쓴다.
+
+**자동 압축 `compacted`**: 요약 뒤에 쌓인 대화가 기준(추정 100,000토큰 또는 64문답, `codi.compact.*`)을 넘으면 서버가 답을 만들기 전에 같은 모델(Claude·ChatGPT 공통, 요약 호출 1회 추가)로 앞부분을 「결정된 일·진행 중인 일·원장의 선호·말투·미해결 질문」 요약 하나로 바꾸고(`codi_agent_compactions`), 최근 16문답(30,000토큰 안)은 원문으로 둔다. 모델 입력 순서는 시스템 → 요약(캐시) → 최근 턴이다. 이때 `POST /api/dashboard/codi-agent/conversation`(및 `?stream`의 최종 `answer`) 응답에 `compacted:true`가 붙고 화면은 답 위에 「이전 대화를 정리했어요」 한 줄만 보인다. 저장하지 않으므로 복원 응답에는 없다. 원문 대화는 지우지 않아 지난 대화 화면에 그대로 보인다. 요약 실패 시 기존 발췌 요약으로 대신 답한다. 압축 때 고른 오래 남길 사실(최대 3개)은 바로 기억 카드로 저장하고(원장 결정, 같은 대상 카드는 갱신, 연락처·계좌·성적·꺼진 항목 제외) `cards`에 `type:"MEMORY_SAVED"`, `id`=기억 카드 id, `summary`=「기억했어요: 대상 · 내용」, `choices:[{"id":"<항목>","label":"취소"}]`로 붙는다. 새로 만든 기억이면 `previous`는 null이고, 화면의 [취소]는 `DELETE /api/dashboard/codi-agent/memories/cards/{항목}/{id}`로 그 카드를 물리 삭제한다. 같은 대상의 기존 카드를 갱신했으면 `previous:{"category","subject","note"}`에 갱신 전 값이 담기고, [취소]는 `PUT /api/dashboard/codi-agent/memories/cards/{id}`에 그 값을 보내 이전 내용으로 되돌린다(카드는 지우지 않음). 새 테이블·컬럼 없이 응답 카드로만 전달하며, 이 카드는 저장하지 않으므로 복원 응답에는 없다. 다른 카드 종류의 `previous`는 null이다. 대화 삭제 시 지운 대화를 담은 요약도 물리 삭제하고 기억 카드는 남는다.
 
 **계좌 비수집**: 코디 답이 은행·계좌·예금주를 대화로 묻는 줄은 서버가 「수납 계좌는 학원 설정 화면에서 직접 입력해 주세요.」로 바꾸고, 그때나 청구 도구가 `needsBankAccount`를 돌려준 답에는 `[수납 계좌 설정](/codi/setup#billing-account)` 링크를 붙인다.
 
@@ -6172,6 +6192,20 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 ### 코디 첫 인사
 `GET /api/dashboard/codi-agent/greeting`은 허용 학원의 로그인한 원장에게 한국 날짜 기준 오늘 수업·출결 또는 채점 대기·최근 30일 안 최신 채점 10건의 오답 주제를 안내한다. 서버가 학원과 연결 사업체를 결정한다. 응답의 `lines`는 2~3줄, `suggestions`는 입력창 위 추천 칩으로 보이는 질문 1~2개다(누르면 입력창만 채우고 보내지 않는다). 모델 호출이나 기록 없이 조회하며 응답은 캐시하지 않는다.
+
+### 코디 먼저 알리기와 아침 브리핑
+
+원장 지시: 「코디는 사용자 지시를 기다리지 말고 우선적으로 필요한 기능을 발견하면 화면으로 알리도록」. 알림은 **제안**이다. 버튼은 입력창을 채우거나(자동 전송 없음) 화면을 열 뿐이고, 기록·발송은 원장이 승인한 뒤에만 한다. 모두 로그인한 원장 본인·본인 업무 공간만 다루고 원장·학원 ID를 요청에서 받지 않는다(`CodiAppAccess.requireWorkspace`). 모델 호출 없이 규칙으로만 만든다(비용 0). 응답은 `Cache-Control: no-store`.
+
+| Method | Path | 설명 |
+|---|---|---|
+| `GET` | `/api/dashboard/codi-agent/alerts` | `{"alerts":[{"kind":"GRADING","priority":70,"title":"선생님, 채점 기다리는 답지가 3건 있어요. 먼저 볼까요?","detail":"사진을 보고 제가 바로 채점해 드릴게요.","actions":[{"type":"ASK","label":"코디에게 맡기기","value":"채점 대기 목록 보여 줘"},{"type":"OPEN","label":"열기","value":"/easy/records"}],"hideKey":"GRADING"}]}` 숨기지 않은 것 중 우선순위 높은 순 최대 4개. 맨 앞 카드만 사용자가 코디 기억(OWNER 「호칭」 카드)에 정한 호칭으로 시작한다. 정한 호칭이 없으면 호칭 없이 쓴다. |
+| `POST` | `/api/dashboard/codi-agent/alerts/hide` | 본문 `{"key":"GRADING","scope":"TODAY"\|"KIND"}`. TODAY(「다음에」)는 그 키를 오늘(한국 날짜)만, KIND(「다시 보지 않기」)는 그 종류(`RELEASE:abc`면 `RELEASE`)를 계속 숨긴다. 204. 키 형식(`[A-Z_]{3,20}(:[a-z0-9-]{1,40})?`)·scope 오류 400, 다른 Origin 403. |
+| `GET` | `/api/dashboard/codi-agent/briefing` | 아침 브리핑. `{"title":"선생님, 좋은 아침이에요. 오늘 수업이 2개 있어요.","items":["첫 수업은 오후 4시 중2반이에요.","…"],"alerts":[…]}` 항목 1~5개(오늘 첫 수업 + 알림 제목). 학원 기록이 없는 사용자는 제목이 `좋은 아침이에요.`뿐이며 수업 줄(「예정된 수업이 없어요」 포함)을 만들지 않는다. 휴대폰 「아침 알림」이 기기 일정과 합쳐 알림 하나로 보여 주고, 누르면 `/codi?briefing=1`이 열려 같은 카드가 보인다. |
+
+알림 종류(`kind`, 우선순위): `APPROVAL`(90, 만료 전 승인 대기 초안 `coord_jobs.status=review_required` 건수), `STALLED`(80, ADMIN만, 제작 현황판과 같은 24시간 「멈춤」 규칙), `GOV_DEADLINE`(D-3 이내 75·D-7 이내 55, `f2r_gov_support_list`와 같은 서비스·같은 시범 허용 조건의 학원 대상 공고), `GRADING`(70, 채점 대기 건수), `TUITION`(60, 이번 달 완납 아닌 청구 **건수만**), `CLASS_PREP`(50, 내일 수업 수·첫 수업 시각·반 이름), `RELEASE`(30, 설정 `buildit.codi-alerts.releases`의 `키|제목|링크` 목록 — 코디 앱 새 버전·새 비서 앱). 학생 이름·연락처·계좌는 넣지 않는다. 문구는 코디가 1인칭으로 먼저 말을 거는 말투이며 죄책감·불안을 주는 말은 쓰지 않는다([CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) §4). 읽지 못한 원천은 0으로 두고 나머지 알림만 보여 준다. 개인 비서(학원 없음)와 학원 기록(사업장)이 없는 공간은 `GRADING`·`TUITION`·`CLASS_PREP`를 만들지 않는다(개인 비서는 `RELEASE`만 본다). 대화 프롬프트 요약은 「사용자가 … 승인한 뒤에만」으로 쓴다.
+
+대화 연결: 원장이 「뭐부터 할까?」처럼 물으면 같은 목록을 근거로 답하도록, Claude 요청의 캐시되지 않는 두 번째 시스템 블록(한국 시각 뒤)과 ChatGPT `instructions` 끝에 알림 제목 목록을 짧게 붙인다. 캐시되는 앞부분(도구·`SYSTEM`)은 바뀌지 않는다.
 
 ### 코디 시연용 홈택스 학원 PC 작업
 
