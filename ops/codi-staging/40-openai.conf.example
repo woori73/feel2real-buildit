@@ -1,0 +1,9 @@
+# Install only for the staging service once its signed test fixture and OpenAI egress are verified.
+[Unit]
+Requires=codi-openai-key.socket
+After=codi-openai-key.socket
+
+[Service]
+# Switch this one value to claude and restart codi-staging.service to revert.
+Environment=CODI_BRAIN=openai
+LoadCredential=codi-openai-key:/run/f2r-codi-openai-key.sock

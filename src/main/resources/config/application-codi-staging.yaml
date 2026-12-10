@@ -87,3 +87,8 @@ anthropic:
 publishing:
   storage-root: ./publishing
   worker-enabled: false
+
+codi:
+  brain: ${CODI_BRAIN:claude}
+  openai:
+    key-file: ${CODI_OPENAI_KEY_FILE:}

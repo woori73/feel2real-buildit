@@ -202,6 +202,27 @@ public class CodiAgentMcp {
     return CodiDemoTools.EXAM.equals(name) || CodiDemoTools.PAYMENT.equals(name) || CodiDemoTools.HOMETAX.equals(name);
   }
 
+  public List<Map<String,Object>> modelTools(Turn turn) {
+    if (lookup("Bearer " + turn.bearer()) != turn) throw McpOAuth.error(401, "invalid_token");
+    return tools(turn, identity(turn));
+  }
+
+  public JsonNode modelCall(Turn turn, String name, JsonNode args) throws Exception {
+    if (lookup("Bearer " + turn.bearer()) != turn) throw McpOAuth.error(401, "invalid_token");
+    var principal = identity(turn);
+    var start = System.nanoTime();
+    try {
+      var reply = callForModel(turn, name, args);
+      Object value = reply.value() instanceof McpCodiApps.Result app ? app.text() : reply.value();
+      var safeValue = gateway.redact(json.valueToTree(value));
+      oauth.audit(principal, name, "codi-openai", "ALLOW", (System.nanoTime() - start) / 1000000);
+      return safeValue;
+    } catch (Exception failure) {
+      oauth.audit(principal, name, "codi-openai", "DENY", (System.nanoTime() - start) / 1000000);
+      throw failure;
+    }
+  }
+
   public Object call(Turn turn, String name, JsonNode args) throws Exception {
     return callForModel(turn, name, args).value();
   }

@@ -66,8 +66,11 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 원장이 �
 
   private final ClaudeCodiChatEngine engine;
 
-  CodiPhonePlanner(ClaudeCodiChatEngine engine) {
+  private final CodiStagingOpenAi openAi;
+
+  CodiPhonePlanner(ClaudeCodiChatEngine engine, CodiStagingOpenAi openAi) {
     this.engine = engine;
+    this.openAi = openAi;
   }
 
   static MessageCreateParams request(String model, String goal, String observation, String jpeg) {
@@ -99,6 +102,36 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 원장이 �
   }
 
   Move next(String goal, String observation, String jpeg) {
+    if (openAi.enabled()) {
+      var json = tools.jackson.databind.json.JsonMapper.builder().build();
+      var functions = new ArrayList<Map<String, Object>>();
+      for (var tool : TOOLS) {
+        var parameters = new java.util.LinkedHashMap<String, Object>();
+        parameters.put("type", "object");
+        var props = new java.util.LinkedHashMap<String, Map<String, Object>>();
+        SCHEMAS.get(tool.name()).forEach((key, value) -> props.put(key, Map.of("type", value)));
+        parameters.put("properties", props);
+        parameters.put("required", props.keySet());
+        parameters.put("additionalProperties", false);
+        functions.add(CodiStagingOpenAi.function(tool.name(), "", parameters));
+      }
+      var evidence = new ArrayList<Map<String, Object>>();
+      evidence.add(Map.of("type", "input_text", "text", goal + "\n현재 기기의 관찰 자료(JSON)\n" + observation));
+      if (jpeg != null)
+        evidence.add(Map.of("type", "input_image", "image_url", "data:image/jpeg;base64," + jpeg));
+      var response = openAi.specialist(SYSTEM, evidence, functions);
+      var calls = new ArrayList<tools.jackson.databind.JsonNode>();
+      for (var item : response.path("output"))
+        if ("function_call".equals(item.path("type").asText())) calls.add(item);
+      if (calls.size() != 1 || !SCHEMAS.containsKey(calls.getFirst().path("name").asText()))
+        throw new IllegalStateException("동작을 확인할 수 없습니다.");
+      var call = calls.getFirst();
+      Map<String, Object> args = json.readValue(call.path("arguments").asText(), new tools.jackson.core.type.TypeReference<>() {});
+      var usage = response.path("usage");
+      long cached = usage.path("input_tokens_details").path("cached_tokens").asLong();
+      return new Move(call.path("name").asText(), args,
+          new Usage(usage.path("input_tokens").asLong() - cached, usage.path("output_tokens").asLong(), cached, 0));
+    }
     var response = engine.phoneStep(goal, observation, jpeg);
     var blocks = response.content().stream().flatMap(b -> b.toolUse().stream()).toList();
     if (blocks.size() != 1 || !SCHEMAS.containsKey(blocks.getFirst().name()))

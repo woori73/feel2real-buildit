@@ -38,8 +38,11 @@ final class CodiChiefCompare {
 
   private final ClaudeCodiChatEngine engine;
 
-  CodiChiefCompare(ClaudeCodiChatEngine engine) {
+  private final CodiStagingOpenAi openAi;
+
+  CodiChiefCompare(ClaudeCodiChatEngine engine, CodiStagingOpenAi openAi) {
     this.engine = engine;
+    this.openAi = openAi;
   }
 
   static String redact(String text) {
@@ -61,7 +64,7 @@ final class CodiChiefCompare {
     return List.copyOf(out);
   }
 
-  static MessageCreateParams request(String model, List<Answer> answers) {
+  private static String comparisonInput(List<Answer> answers) {
     var body = new StringBuilder();
     for (var a : answers)
       body.append("[")
@@ -70,6 +73,10 @@ final class CodiChiefCompare {
           .append("]\n")
           .append(a.text())
           .append("\n\n");
+    return body.toString();
+  }
+
+  static MessageCreateParams request(String model, List<Answer> answers) {
     return MessageCreateParams.builder()
         .model(model)
         .maxTokens(1200)
@@ -79,11 +86,19 @@ final class CodiChiefCompare {
                     .text(SYSTEM)
                     .cacheControl(CacheControlEphemeral.builder().build())
                     .build()))
-        .addUserMessage(body.toString())
+        .addUserMessage(comparisonInput(answers))
         .build();
   }
 
   Report compare(List<Answer> answers) {
+    if (openAi.enabled()) {
+      var result = openAi.specialist(SYSTEM, List.of(Map.of("type", "input_text", "text", comparisonInput(answers))), List.of());
+      var answer = new StringBuilder();
+      for (var item : result.path("output")) CodiStagingOpenAi.collectAnswer(item, answer, new LinkedHashSet<>());
+      if (answer.isEmpty()) throw new IllegalStateException("비교 결과가 비었습니다.");
+      return new Report(redact(answer.toString()), result.path("usage").path("input_tokens").asLong(),
+          result.path("usage").path("output_tokens").asLong());
+    }
     var response = engine.chiefCompare(answers);
     String text =
         response.content().stream()

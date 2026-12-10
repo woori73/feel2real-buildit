@@ -1,0 +1,11 @@
+[Unit]
+Description=F2R Codi staging OpenAI service credential
+
+[Socket]
+ListenStream=/run/f2r-codi-openai-key.sock
+SocketMode=0600
+SocketUser=root
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

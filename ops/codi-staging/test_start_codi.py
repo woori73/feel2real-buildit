@@ -32,6 +32,22 @@ class StagingLaunchTest(unittest.TestCase):
             "SPRING_CONFIG_LOCATION": "classpath:/config/application-codi-staging.yaml",
         })
 
+    def test_given_staging_credential_when_switching_brain_then_openai_is_opt_in_and_rollback_uses_claude(self):
+        with tempfile.TemporaryDirectory() as directory:
+            credential = Path(directory) / "codi-openai-key"
+            credential.write_text("test-only")
+            source = dict(self.required, CREDENTIALS_DIRECTORY=directory, CODI_BRAIN="openai",
+                          OPENAI_API_KEY="not-the-staging-credential")
+            with patch.dict(os.environ, source, clear=True), patch.object(os, "execve") as launch:
+                launcher.main()
+            env = launch.call_args.args[2]
+            self.assertEqual(env["CODI_OPENAI_KEY_FILE"], str(credential))
+            self.assertNotIn("OPENAI_API_KEY", env)
+            credential.unlink()
+            with patch.dict(os.environ, {**source, "CODI_BRAIN": "claude"}, clear=True), patch.object(os, "execve") as launch:
+                launcher.main()
+            self.assertNotIn("CODI_OPENAI_KEY_FILE", launch.call_args.args[2])
+
     def test_given_pilot_academy_when_starting_then_only_that_academy_is_enabled(self):
         with patch.dict(os.environ, dict(self.required, CODI_APP_PILOT_ACADEMY_ID="12"), clear=True), patch.object(os, "execve") as launch:
             launcher.main()
