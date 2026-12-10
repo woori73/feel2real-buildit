@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.response;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Student;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 
@@ -50,6 +51,6 @@ public record MyProfileResponse(
         student.getSchoolName(),
         student.getGrade(),
         student.getParentName(),
-        student.getParentPhone());
+        ParentPhoneField.mask(student.getParentPhone()));
   }
 }

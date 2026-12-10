@@ -28,7 +28,7 @@ INSERT INTO `users` (`login_id`, `password`, `name`, `nickname`, `email`, `phone
      '테스트학생', 'student', 'test_student@example.com', '010-0000-0000', 'STUDENT');
 
 INSERT INTO `students` (`user_id`, `school_name`, `grade`, `parent_name`, `parent_phone`) VALUES
-    (LAST_INSERT_ID(), '현대고등학교', 2, '테스트학부모', '010-1111-2222');
+    (LAST_INSERT_ID(), '현대고등학교', 2, '테스트학부모', NULL);
 
 -- ============================================================
 -- (3) student 더미 시계열 데이터 (대시보드 radar/line 검증용)

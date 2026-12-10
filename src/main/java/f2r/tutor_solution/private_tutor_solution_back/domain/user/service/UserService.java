@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
 import f2r.tutor_solution.private_tutor_solution_back.config.AuditorContextHolder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
@@ -201,7 +202,9 @@ public class UserService {
       if (request.parentName() != null || request.parentPhone() != null) {
         student.updateParentInfo(
             request.parentName() != null ? request.parentName() : student.getParentName(),
-            request.parentPhone() != null ? request.parentPhone() : student.getParentPhone());
+            request.parentPhone() != null
+                ? ParentPhoneField.forUpdate(request.parentPhone(), student.getParentPhone())
+                : student.getParentPhone());
       }
       return MyProfileResponse.from(user, student);
     }

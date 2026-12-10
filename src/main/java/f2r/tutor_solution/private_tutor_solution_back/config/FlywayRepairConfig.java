@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.privacy.ParentPhoneField;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,9 +26,16 @@ import org.springframework.context.annotation.Configuration;
 public class FlywayRepairConfig {
 
     @Bean
-    public FlywayMigrationStrategy flywayMigrationStrategy() {
+    public FlywayMigrationStrategy flywayMigrationStrategy(ParentPhoneField parentPhone) {
         return flyway -> {
             flyway.repair();
+            var current = flyway.info().current();
+            MigrationVersion expanded = MigrationVersion.fromVersion("1204");
+            if (!parentPhone.ready() && (current == null || current.getVersion() == null
+                    || current.getVersion().compareTo(expanded) <= 0)) {
+                Flyway.configure().configuration(flyway.getConfiguration()).target(expanded).load().migrate();
+                return;
+            }
             flyway.migrate();
         };
     }
