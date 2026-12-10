@@ -1,6 +1,5 @@
 apply plugin: 'com.android.application'
 
-def phoneDemo = providers.gradleProperty('codiPhoneDemo').isPresent()
 // 비서실장 시연: 원장 휴대폰에 이미 설치된 외부 AI 비서 앱 두 개. 공개 저장소라 패키지·이름은 여기 적지 않고
 // 저장소 Secrets(CODI_ASSISTANT_A_PKG 등)나 -PcodiAssistantAPkg=... 로만 받는다. 비어 있으면 시나리오가 꺼진다.
 def assistantPkg = { String key ->
@@ -18,13 +17,10 @@ def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.androi
 
 android {
     buildFeatures { buildConfig = true }
-    if (phoneDemo) sourceSets.debug.manifest.srcFile 'src/phoneDemo/AndroidManifest.xml'
-    // 시연 debug 빌드는 패키지가 .demo 라 앱 바로가기(shortcuts.xml)의 targetPackage 를 덮어쓴다.
-    if (phoneDemo) sourceSets.debug.res.srcDirs += 'src/phoneDemo/res'
-
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        // 휴대폰 시연(.demo) 빌드는 스테이징과 함께 폐지(2026-12-10). 스토어 앱에서는 항상 false.
         buildConfigField "boolean", "PHONE_DEMO", "false"
         buildConfigField "String", "ASSISTANT_A_PKG", "\"${assistantA}\""
         buildConfigField "String", "ASSISTANT_B_PKG", "\"${assistantB}\""
@@ -46,13 +42,6 @@ android {
         }
     }
     buildTypes {
-        debug {
-            if (phoneDemo) {
-                applicationIdSuffix ".demo"
-                versionNameSuffix "-phone-demo"
-                buildConfigField "boolean", "PHONE_DEMO", "true"
-            }
-        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

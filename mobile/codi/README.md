@@ -54,10 +54,9 @@ npm test
 npm run sync
 ```
 
-기본 빌드는 `https://feel2real.co.kr`을 엽니다. M2-a Android 개발판 0.2.1(5)는 아래 명령으로 스테이징 주소를 지정해 빌드합니다. 학원 Wi-Fi에서 앱을 열면 해당 서버의 로그인과 `/codi`를 사용합니다. M1 대화 화면과 실제 AI 응답을 확인하려면 스테이징에 M1 서버 코드와 대화 엔진 설정이 반영되어 있어야 합니다.
+기본 빌드는 운영 `https://feel2real.co.kr`을 엽니다. **코디 스테이징(codi-staging)과 휴대폰 시연 앱(`kr.co.feel2real.codi.demo`)은 2026-12-10 원장 결정으로 폐지되었습니다.** 모든 빌드·검수는 운영 주소 기준입니다. 로컬 서버 등 다른 HTTPS 주소를 시험할 때만 `F2R_CODI_ORIGIN`을 지정합니다.
 
 ```sh
-F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
 F2R_CODI_ORIGIN=https://pilot.example.org npm run sync
 npm run open:ios
 ```
@@ -90,7 +89,7 @@ Android는 기기의 글자 크기를 WebView의 절대 글자 배율과 맞추�
 ```sh
 npm ci
 npm test
-F2R_CODI_ORIGIN=https://codi-staging.feel2real.co.kr npm run build:android
+npm run build:android
 ```
 
 원장 배포용은 F2R_CODI_ORIGIN 지정 금지.

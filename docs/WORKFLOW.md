@@ -13,6 +13,8 @@
 | **local** | `main` | `local` | Docker MySQL `localhost:3308` / `f2r_db` | `./scripts/run-local.sh` | `db/migration` + `db/dev-seed` | 개발·테스트 기본 환경 |
 | **prd** | remote `main` | `prd` | EC2/RDS 환경변수 | GitHub Actions 자동 배포·수동 재실행 | `db/migration`만 | 운영 |
 
+> **스테이징 전면 폐지 (원장 결정 2026-12-10).** 원격 스테이징은 두지 않는다. 코디 스테이징(`codi-staging.feel2real.co.kr`, 8083, `codi-staging.service`, 프로필 `codi-staging`, DB `feel2real_codi_staging`), 휴대폰 시연 앱(`kr.co.feel2real.codi.demo`, `codi-phone-demo.yml`), 출판 스테이징(`buildit-staging.service`, `staging-ec2.yml`, DB `feel2real_staging`)을 모두 없앴다. 모든 기능은 **운영(prd)에서만** 실행하고, 새 기능은 기존처럼 운영 스위치(기본 OFF·허용 계정)로 연다. 로컬 `stg` 프로필(아래 §6, Docker 3310)은 원격 환경이 아니라 마이그레이션 검증용 로컬 도구라 그대로 둔다. AWS 자원 정리는 저장소 밖 철거 런북으로 원장이 진행한다.
+
 ### 로컬 DB 자동 생성/재사용
 
 > Windows에서 처음 세팅한다면 [LOCAL_SETUP_WINDOWS.md](LOCAL_SETUP_WINDOWS.md)를 먼저 본다.
