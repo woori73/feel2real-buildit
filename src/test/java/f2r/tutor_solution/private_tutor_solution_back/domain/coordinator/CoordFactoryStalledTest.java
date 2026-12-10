@@ -24,7 +24,7 @@ class CoordFactoryStalledTest {
   private static final String SECOND = "10000000-0000-0000-0000-000000000002";
   private final CoordJobRepository jobs = mock(CoordJobRepository.class);
   private final CoordJobEventRepository events = mock(CoordJobEventRepository.class);
-  private final CoordFactoryService factory = new CoordFactoryService(null, jobs, events, null, null,
+  private final CoordFactoryService factory = new CoordFactoryService(null, jobs, events, mock(FactoryExamPublisher.class), null,
       Clock.fixed(NOW.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE));
 
   @Test
