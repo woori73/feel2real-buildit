@@ -34,6 +34,7 @@ class CoordMonthlyBillingTest {
     when(student.getStudentId()).thenReturn(11L);
     when(student.getName()).thenReturn("가명");
     when(student.getFee()).thenReturn(5000L);
+    when(student.getPaymentId()).thenReturn(null);
     when(roster.monthlyRoster(eq(8L), eq("2026-12"), any(), eq(11L))).thenReturn(List.of(student));
     var args = json.createObjectNode().put("month", "2026-12").put("studentId", 11)
         .put("billedAmount", 1000).put("withLinks", false);

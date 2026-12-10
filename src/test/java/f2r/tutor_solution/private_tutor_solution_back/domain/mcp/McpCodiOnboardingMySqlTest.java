@@ -186,8 +186,12 @@ class McpCodiOnboardingMySqlTest {
         Long.class, business, selected, month)).isEqualTo(1000L);
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
         Long.class, business, other, month)).isZero();
-    assertThat(sharePage.rows(owner, draft.path("jobId").asText())).singleElement()
-        .satisfies(link -> assertThat(link.amount()).isEqualTo(1000L));
+    var page = sendPage(owner, draft.path("jobId").asText())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+    @SuppressWarnings("unchecked")
+    var shared = (List<f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionSharePage.Row>)
+        page.getModelAndView().getModel().get("rows");
+    assertThat(shared).singleElement().satisfies(link -> assertThat(link.amount()).isEqualTo(1000L));
     assertThat(confirmed.toString()).doesNotContain("000-000-0000", "가명 새싹", "가명 나무");
   }
 
