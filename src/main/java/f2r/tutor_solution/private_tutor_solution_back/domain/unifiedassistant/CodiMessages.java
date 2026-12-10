@@ -193,8 +193,7 @@ class CodiMessages implements AutoCloseable {
 
   /** 자동 압축 요약·기억 후보를 정한 모델(일반 업무 자리)로. */
   String summarize(String instruction, String transcript, String model) {
-    if (client == null)
-      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
+    if (client == null) throw notConfigured(model);
     var params = MessageCreateParams.builder().model(model).maxTokens(CodiCompaction.SUMMARY_TOKENS)
         .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder().text(instruction)
             .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
@@ -261,8 +260,7 @@ class CodiMessages implements AutoCloseable {
   /** LIGHT·WORK 자리의 전체 답(정한 모델). */
   Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       java.util.function.Consumer<String> preview, String userContent, boolean phoneReady, String model) {
-    if (client == null)
-      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
+    if (client == null) throw notConfigured(model);
     return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model, null);
   }
 
@@ -272,8 +270,7 @@ class CodiMessages implements AutoCloseable {
    */
   Reply chat(List<Exchange> history, String question, java.util.function.Consumer<String> preview, String userContent,
       String model) {
-    if (client == null)
-      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "코디 AI 연결을 확인해 주세요.");
+    if (client == null) throw notConfigured(model);
     try {
       return withinContext(history, question, null, null, new CodiEscalation.Guard(preview), userContent, false, model,
           CodiEscalation.RULE);
@@ -281,6 +278,20 @@ class CodiMessages implements AutoCloseable {
       if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
       LOG.warn("Codi Claude chat model unavailable ({}); using the next tier", failure.code);
       return null;
+    }
+  }
+
+  private static ResponseStatusException notConfigured(String model) {
+    CodiFailureLog.warn(503, "config", "not_configured", CodiFailureLog.Call.before("Claude", model), null, null, null);
+    return new CodiFailureLog.Logged("코디 AI 연결을 확인해 주세요.");
+  }
+
+  /** 실패 줄에 남길 내부 사유(고정 값). 호출한 쪽에는 지금까지처럼 incomplete_response 로만 보인다. */
+  private static final class Incomplete extends IllegalStateException {
+    final String kind;
+    Incomplete(String kind) {
+      super(kind);
+      this.kind = kind;
     }
   }
 
@@ -321,6 +332,7 @@ class CodiMessages implements AutoCloseable {
       boolean phoneReady, String model, boolean chat) {
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
+    var call = new CodiFailureLog.Call("Claude", model);
     var text = new StringBuilder();
     long input = 0, output = 0, cacheRead = 0, cacheWrite = 0;
     boolean continued = false;
@@ -331,6 +343,13 @@ class CodiMessages implements AutoCloseable {
         try (var stream = messages.createStreaming(params)) {
           stream.stream().forEachOrdered(event -> {
             accumulator.accumulate(event);
+            event.contentBlockStart().ifPresent(start -> {
+              var block = start.contentBlock();
+              if (block.mcpToolUse().isPresent() || block.serverToolUse().isPresent() || block.toolUse().isPresent())
+                call.tool();
+              block.mcpToolResult().filter(result -> result._isError().asKnown().orElse(false))
+                  .ifPresent(failed -> call.toolError());
+            });
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {
               var block = start.contentBlock();
               block.mcpToolUse().ifPresent(use -> activity.start(use.serverName(),use.id(),use.name()));
@@ -366,7 +385,7 @@ class CodiMessages implements AutoCloseable {
           return new Reply("", response.model().asString(), new Usage(input, output, cacheRead, cacheWrite));
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
-            throw new IllegalStateException();
+            throw new Incomplete("empty_response");
           return new Reply(
               text.toString(), response.model().asString(),
               new Usage(input, output, cacheRead, cacheWrite));
@@ -375,7 +394,7 @@ class CodiMessages implements AutoCloseable {
           // 로컬 도구는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(원장이 카드에서 방식을 고르고 승인).
           var uses = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
           if (uses.isEmpty() || uses.stream().anyMatch(use -> !CodiPhoneAction.TOOL.equals(use.name())))
-            throw new IllegalStateException();
+            throw new Incomplete("unexpected_tool_use");
           var use = uses.getFirst();
           Map<String, Object> args = use._input().convert(
               new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
@@ -398,24 +417,30 @@ class CodiMessages implements AutoCloseable {
           }
         }
         if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))
-          throw new IllegalStateException();
+          throw new Incomplete("stop_" + stop.asString());
         var next = params.toBuilder().addMessage(response.toParam());
         if (stop.equals(BetaStopReason.MAX_TOKENS)) next.addUserMessage("앞 답변이 끊긴 곳부터 이어 주세요.");
         params = next.build();
         continued = true;
       } while (System.nanoTime() < deadline);
-      throw new IllegalStateException();
+      throw new Incomplete("deadline");
     } catch (com.anthropic.errors.AnthropicServiceException e) {
-      String detail = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class)
-          .path("error").path("message").asText("");
+      var body = e.body().convert(com.fasterxml.jackson.databind.JsonNode.class);
+      var error = body == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : body.path("error");
+      String detail = error.path("message").asText("");
       String code = providerErrorCode(e.statusCode(), detail);
       if ("provider_context".equals(code)) throw new ContextFull(continued);
-      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code);
-      throw new ModelFailure(code, turn != null);
+      // 공급자 오류 type(authentication_error·overloaded_error 등)과 요청 id만 남긴다. message 는 원문이 섞일 수 있어 남기지 않는다.
+      String type = error.path("type").asText(body == null ? "" : body.path("type").asText(""));
+      String request = e.headers().values("request-id").stream().findFirst().orElse(null);
+      if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code, call, type, request);
+      throw new ModelFailure(code, turn != null, call, type, request, e);
     } catch (com.anthropic.errors.AnthropicIoException e) {
-      throw new ModelFailure("provider_connection", turn != null);
+      throw new ModelFailure("provider_connection", turn != null, call,
+          CodiFailureLog.timedOut(e) ? "provider_timeout" : "io", null, e);
     } catch (RuntimeException e) {
-      throw new ModelFailure("incomplete_response", turn != null);
+      throw new ModelFailure("incomplete_response", turn != null, call,
+          e instanceof Incomplete incomplete ? incomplete.kind : null, null, e);
     }
   }
 
@@ -441,9 +466,14 @@ class CodiMessages implements AutoCloseable {
   static final class ModelFailure extends ResponseStatusException {
     final String code;
     ModelFailure(String code, boolean withMcp) {
+      this(code, withMcp, null, null, null, null);
+    }
+
+    /** call·detail·request·cause: 실패 한 줄(CodiFailureLog)에만 쓰인다. 화면 문구·code 는 그대로다. */
+    ModelFailure(String code, boolean withMcp, CodiFailureLog.Call call, String detail, String request, Throwable cause) {
       super(HttpStatus.BAD_GATEWAY, "코디 답변을 완료하지 못했습니다.");
       this.code = code;
-      LOG.warn("Codi model HTTP 502 route={} code={}", withMcp ? "mcp" : "general", code);
+      CodiFailureLog.warn(502, withMcp ? "mcp" : "general", code, call, detail, request, cause);
     }
   }
 

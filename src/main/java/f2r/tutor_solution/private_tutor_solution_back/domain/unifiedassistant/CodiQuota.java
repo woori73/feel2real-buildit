@@ -1,8 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -14,8 +11,6 @@ final class CodiQuota {
 
   /** 사용 한도 소진 안내(학생·원장 공통, 짧고 쉬운 말). */
   static final String MESSAGE = "이번 달 AI 사용 한도를 다 썼습니다. 관리자에게 알려 주세요.";
-  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiQuota.class);
-  private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
 
   /** OpenAI 한도 소진 코드(insufficient_quota·billing_hard_limit_reached) 또는 null. 일반 429(rate_limit_exceeded)는 null. */
   static String openAiCode(int status, String detail) {
@@ -30,10 +25,17 @@ final class CodiQuota {
     return code != null && code.endsWith("_billing");
   }
 
-  /** 안내 예외를 만들고 공급자·코드별로 한 번만 WARN을 남긴다. */
+  /** 안내 예외를 만들고 실패 한 줄(CodiFailureLog, 503)을 남긴다. */
   static ResponseStatusException exhausted(String provider, String code) {
-    if (LOGGED.add(provider + ":" + code)) LOG.warn("Codi {} quota exhausted: {}", provider, code);
-    return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MESSAGE);
+    return exhausted(provider, code, null, null, null);
+  }
+
+  /** call·errorType·request: 실패 한 줄에만 쓰인다(모델·걸린 시간·도구 수·공급자 오류 코드·공급자 요청 id). */
+  static ResponseStatusException exhausted(String provider, String code, CodiFailureLog.Call call, String errorType,
+      String request) {
+    CodiFailureLog.warn(503, "quota", code, call == null ? CodiFailureLog.Call.before(provider, null) : call,
+        errorType, request, null);
+    return new CodiFailureLog.Logged(MESSAGE);
   }
 
   static boolean isExhausted(Throwable failure) {

@@ -122,7 +122,8 @@ final class CodiChatGpt {
     if (!chatReady()) return null;
     try {
       long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.RULE).reply();
+      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.RULE,
+          new CodiFailureLog.Call("OpenAI", chatModel)).reply();
     } catch (CodiMessages.ModelFailure failure) {
       if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
       unavailable(failure.code);
@@ -140,9 +141,10 @@ final class CodiChatGpt {
   CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier) {
     long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
-    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null);
+    var call = new CodiFailureLog.Call("OpenAI", model(tier));
+    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null, call);
     if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
-      throw failure("empty_response", turn);
+      throw failure("empty_response", turn, call, null, null, null);
     return new CodiMessages.Reply(done.text(), done.model(),
         new CodiMessages.Usage(done.input() - done.cached(), done.output(), done.cached(), 0));
   }
@@ -173,7 +175,7 @@ final class CodiChatGpt {
         "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
     JsonNode response;
     try {
-      response = post(body, key(model));
+      response = post(body, key(model), new CodiFailureLog.Call("OpenAI", model));
     } catch (CodiMessages.ModelFailure failure) {
       if (!chat || !CodiQuota.modelUnavailable(failure.code)) throw failure;
       unavailable(failure.code);
@@ -210,7 +212,7 @@ final class CodiChatGpt {
 
   /** rule != null: 자유대화(도구는 웹 검색만, 지시문 끝에 rule, 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않음). */
   private Attempt attempt(String model, List<Object> input, CodiAgentMcp.Turn turn, CodiToolActivity activity,
-      long deadline, String rule) {
+      long deadline, String rule, CodiFailureLog.Call call) {
     boolean chat = rule != null;
     String key = key(model);
     var tools = new ArrayList<Map<String, Object>>();
@@ -228,7 +230,7 @@ final class CodiChatGpt {
           "instructions", instructions,
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-      var response = stream(request, key, deadline, turn, live, chat);
+      var response = stream(request, key, deadline, turn, live, chat, call);
       var usage = response.path("usage");
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
@@ -262,7 +264,7 @@ final class CodiChatGpt {
       return new Attempt(answer.toString(), refused && chat, response.path("model").asText(model),
           inputTokens, outputTokens, cachedTokens);
     }
-    throw failure("provider_timeout", turn);
+    throw failure("provider_timeout", turn, call, "deadline", null, null);
   }
 
   /** 자동 압축 요약·기억 후보(가벼운 모델, 저장 안 함). 지시문을 instructions 맨 앞에 둬 공급자 자동 캐시가 앞부분을 재사용한다. */
@@ -275,7 +277,7 @@ final class CodiChatGpt {
     String model = model(work);
     Map<String, Object> body = Map.of("model", model, "store", false, "instructions", instruction,
         "input", input, "max_output_tokens", maxTokens);
-    var response = post(body, key(model));
+    var response = post(body, key(model), new CodiFailureLog.Call("OpenAI", model));
     var text = new StringBuilder();
     for (var item : response.path("output")) {
       if (!"message".equals(item.path("type").asText())) continue;
@@ -299,11 +301,12 @@ final class CodiChatGpt {
     body.put("tool_choice", "required");
     body.put("parallel_tool_calls", false);
     body.put("max_output_tokens", 1024);
-    var response = post(body, key(model));
+    var call = new CodiFailureLog.Call("OpenAI", model);
+    var response = post(body, key(model), call);
     var calls = new ArrayList<JsonNode>();
     for (var item : response.path("output"))
       if ("function_call".equals(item.path("type").asText())) calls.add(item);
-    if (calls.size() != 1) throw failure("function_call", null);
+    if (calls.size() != 1) throw failure("function_call", null, call, "calls_" + calls.size(), null, null);
     var usage = response.path("usage");
     try {
       Map<String, Object> arguments = json.readValue(calls.getFirst().path("arguments").asText("{}"),
@@ -312,11 +315,11 @@ final class CodiChatGpt {
           usage.path("input_tokens").asLong(), usage.path("output_tokens").asLong(),
           usage.path("input_tokens_details").path("cached_tokens").asLong());
     } catch (tools.jackson.core.JacksonException e) {
-      throw failure("function_arguments", null);
+      throw failure("function_arguments", null, call, null, null, e);
     }
   }
 
-  private JsonNode post(Map<String, Object> body, String key) {
+  private JsonNode post(Map<String, Object> body, String key, CodiFailureLog.Call call) {
     try {
       var request = HttpRequest.newBuilder(endpoint)
           .timeout(Duration.ofSeconds(120))
@@ -324,18 +327,19 @@ final class CodiChatGpt {
           .header("Authorization", "Bearer " + key)
           .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
       var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() != 200) throw httpFailure(response.statusCode(), response.body(), null);
+      if (response.statusCode() != 200)
+        throw httpFailure(response.statusCode(), response.body(), null, call, response.headers());
       return json.readTree(response.body());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw failure("provider_connection", null);
+      throw failure("provider_connection", null, call, "interrupted", null, e);
     } catch (IOException | tools.jackson.core.JacksonException e) {
-      throw failure("provider_connection", null);
+      throw failure("provider_connection", null, call, CodiFailureLog.timedOut(e) ? "provider_timeout" : "io", null, e);
     }
   }
 
   private JsonNode stream(Map<String, Object> body, String key, long deadline,
-      CodiAgentMcp.Turn turn, CodiToolActivity activity, boolean quietRefusal) {
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, boolean quietRefusal, CodiFailureLog.Call call) {
     try {
       long timeout = Math.max(1, deadline - System.nanoTime());
       var request = HttpRequest.newBuilder(endpoint)
@@ -347,7 +351,8 @@ final class CodiChatGpt {
       var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
       try (var input = response.body()) {
         if (response.statusCode() != 200)
-          throw httpFailure(response.statusCode(), new String(input.readNBytes(4096), StandardCharsets.UTF_8), turn);
+          throw httpFailure(response.statusCode(), new String(input.readNBytes(4096), StandardCharsets.UTF_8), turn, call,
+              response.headers());
         java.util.concurrent.CompletableFuture.delayedExecutor(Math.max(1, deadline - System.nanoTime()),
             TimeUnit.NANOSECONDS).execute(() -> {
               try { input.close(); } catch (IOException ignored) { }
@@ -371,16 +376,21 @@ final class CodiChatGpt {
               }
               case "response.output_item.added" -> {
                 var item = event.path("item");
-                if ("mcp_call".equals(item.path("type").asText()))
+                String type = item.path("type").asText();
+                if (type.equals("mcp_call") || type.equals("web_search_call") || type.equals("function_call")) call.tool();
+                if ("mcp_call".equals(type))
                   activity.start(item.path("server_label").asText(), item.path("id").asText(), item.path("name").asText());
               }
               case "response.output_item.done" -> {
                 var item = event.path("item");
-                if ("mcp_call".equals(item.path("type").asText()))
+                if ("mcp_call".equals(item.path("type").asText())) {
+                  if (item.hasNonNull("error")) call.toolError();
                   activity.result(item.path("id").asText(), item.hasNonNull("error"), "도구에서 결과를 받았습니다.");
+                }
               }
               case "response.completed" -> { return event.required("response"); }
-              case "response.failed", "response.incomplete", "error" -> throw failure("incomplete_response", turn);
+              case "response.failed", "response.incomplete", "error" ->
+                  throw failure("incomplete_response", turn, call, streamErrorType(event), null, null);
               default -> { }
             }
           }
@@ -388,11 +398,20 @@ final class CodiChatGpt {
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw failure("provider_connection", turn);
+      throw failure("provider_connection", turn, call, "interrupted", null, e);
     } catch (IOException | tools.jackson.core.JacksonException e) {
-      throw failure("provider_connection", turn);
+      throw failure("provider_connection", turn, call, CodiFailureLog.timedOut(e) ? "provider_timeout" : "io", null, e);
     }
-    throw failure("incomplete_response", turn);
+    throw failure("incomplete_response", turn, call, "stream_ended", null, null);
+  }
+
+  /** 스트림 실패 이벤트의 고정 분류만(오류 code·type, 미완료 사유). message 는 원문이 섞일 수 있어 쓰지 않는다. */
+  private static String streamErrorType(JsonNode event) {
+    for (var value : List.of(event.path("response").path("error").path("code"),
+        event.path("response").path("incomplete_details").path("reason"),
+        event.path("error").path("code"), event.path("code"), event.path("error").path("type")))
+      if (value.isString() && !value.asText().isBlank()) return value.asText();
+    return event.path("type").asText();
   }
 
   private static Map<String, Object> server(String name, String url, String bearer) {
@@ -412,20 +431,35 @@ final class CodiChatGpt {
         if (key.matches("sk-[A-Za-z0-9_-]+")) return key;
       }
     } catch (IOException ignored) { }
-    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ChatGPT 연결 설정을 확인해 주세요.");
+    CodiFailureLog.warn(503, "config", "key_missing", CodiFailureLog.Call.before("OpenAI", model), null, null, null);
+    throw new CodiFailureLog.Logged("ChatGPT 연결 설정을 확인해 주세요.");
   }
 
   /**
    * 키의 사용 한도를 다 썼다(insufficient_quota·billing_hard_limit_reached): 다시 시도하거나 다른 모델로 넘기지 않고
    * 짧은 안내만 낸다(CodiQuota). 그 밖의 오류(일반 429 rate_limit_exceeded 포함)는 지금까지와 같다.
    */
-  private RuntimeException httpFailure(int status, String detail, CodiAgentMcp.Turn turn) {
+  private RuntimeException httpFailure(int status, String detail, CodiAgentMcp.Turn turn, CodiFailureLog.Call call,
+      java.net.http.HttpHeaders headers) {
+    String request = headers.firstValue("x-request-id").orElse(null);
     String code = CodiQuota.openAiCode(status, detail);
-    if (code != null) return CodiQuota.exhausted("OpenAI", code);
-    return failure(CodiMessages.providerErrorCode(status, detail), turn);
+    if (code != null) return CodiQuota.exhausted("OpenAI", code, call, code, request);
+    return failure(CodiMessages.providerErrorCode(status, detail), turn, call, errorType(detail), request, null);
   }
 
-  private static CodiMessages.ModelFailure failure(String code, CodiAgentMcp.Turn turn) {
-    return new CodiMessages.ModelFailure("openai_" + code, turn != null);
+  /** OpenAI 오류 본문의 error.code(없으면 error.type)만. 읽을 수 없으면 null. */
+  private String errorType(String detail) {
+    try {
+      var error = json.readTree(detail).path("error");
+      String code = error.path("code").isString() ? error.path("code").asText() : "";
+      return code.isBlank() ? error.path("type").asText("") : code;
+    } catch (RuntimeException unreadable) {
+      return null;
+    }
+  }
+
+  private static CodiMessages.ModelFailure failure(String code, CodiAgentMcp.Turn turn, CodiFailureLog.Call call,
+      String detail, String request, Throwable cause) {
+    return new CodiMessages.ModelFailure("openai_" + code, turn != null, call, detail, request, cause);
   }
 }
