@@ -68,9 +68,9 @@ class CodiVaultApprovalServiceTest {
 
   At at(Instant instant) {
     Clock clock = Clock.fixed(instant, ZoneId.of("Asia/Seoul"));
-    CodiVaultService vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, clock);
-    return new At(vault, new CodiVaultMemoryService(vault, items, sites, events, approvals, cipher, clock),
-        new CodiVaultApprovalService(vault, items, approvals, events, clock));
+    CodiVaultService vault = new CodiVaultService(settings, items, events, devices, sites, approvals, cipher, org.mockito.Mockito.mock(CodiVaultSecurityNotices.class), clock);
+    return new At(vault, new CodiVaultMemoryService(vault, items, sites, approvals, cipher, clock),
+        new CodiVaultApprovalService(vault, items, approvals, clock));
   }
 
   @BeforeEach

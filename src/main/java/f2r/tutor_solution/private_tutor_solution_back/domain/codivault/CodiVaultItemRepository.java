@@ -9,6 +9,17 @@ public interface CodiVaultItemRepository extends JpaRepository<CodiVaultItem, St
   @org.springframework.data.jpa.repository.Query(value = "SELECT academy_id FROM academies WHERE academy_id = :academy FOR UPDATE", nativeQuery = true)
   Long lockAcademy(long academy);
 
+  interface NoticeTarget {
+    Long getAcademyId();
+    String getSite();
+    String getSiteCode();
+  }
+
+  @org.springframework.data.jpa.repository.Query("""
+      select i.academyId as academyId, i.site as site, i.siteCode as siteCode from CodiVaultItem i where i.id = :id
+      """)
+  Optional<NoticeTarget> findNoticeTarget(@org.springframework.data.repository.query.Param("id") String id);
+
   List<CodiVaultItem> findByAcademyIdOrderByCreatedAtDesc(Long academyId);
   Optional<CodiVaultItem> findByIdAndAcademyId(String id, Long academyId);
   List<CodiVaultItem> findByAcademyIdAndKindOrderByCreatedAtAsc(Long academyId, CodiVaultKind kind);

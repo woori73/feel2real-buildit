@@ -47,7 +47,7 @@ class CodiVaultServiceTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(Instant.parse("2026-12-07T01:00:00Z"), ZoneId.of("Asia/Seoul"));
-    service = new CodiVaultService(settings, items, events, devices, sites, approvals, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY), clock);
+    service = new CodiVaultService(settings, items, events, devices, sites, approvals, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY), org.mockito.Mockito.mock(CodiVaultSecurityNotices.class), clock);
     when(settings.findById(anyLong())).thenAnswer(a -> Optional.ofNullable(settingStore.get(a.<Long>getArgument(0))));
     when(settings.save(any())).thenAnswer(a -> {
       CodiVaultSetting s = a.getArgument(0);

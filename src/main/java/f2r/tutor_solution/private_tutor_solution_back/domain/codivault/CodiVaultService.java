@@ -49,19 +49,20 @@ public class CodiVaultService {
   private final CodiVaultSiteRepository sites;
   private final CodiVaultApprovalRepository approvals;
   private final CodiVaultCipher cipher;
+  private final CodiVaultSecurityNotices notices;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items,
       CodiVaultEventRepository events, CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites,
-      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher) {
-    this(settings, items, events, devices, sites, approvals, cipher, Clock.system(KstTime.ZONE));
+      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, CodiVaultSecurityNotices notices) {
+    this(settings, items, events, devices, sites, approvals, cipher, notices, Clock.system(KstTime.ZONE));
   }
 
   CodiVaultService(CodiVaultSettingRepository settings, CodiVaultItemRepository items, CodiVaultEventRepository events,
       CodiVaultDeviceRepository devices, CodiVaultSiteRepository sites, CodiVaultApprovalRepository approvals,
-      CodiVaultCipher cipher, Clock clock) {
+      CodiVaultCipher cipher, CodiVaultSecurityNotices notices, Clock clock) {
     this.settings = settings;
     this.items = items;
     this.events = events;
@@ -69,6 +70,7 @@ public class CodiVaultService {
     this.sites = sites;
     this.approvals = approvals;
     this.cipher = cipher;
+    this.notices = notices;
     this.clock = clock;
   }
 
@@ -98,7 +100,7 @@ public class CodiVaultService {
 
   // ───────────── 원장 화면 ─────────────
 
-  @Transactional(readOnly = true)
+  @Transactional
   public Overview overview(Owner o) {
     CodiVaultSetting s = setting(o.academyId());
     LocalDateTime now = now();
@@ -108,6 +110,7 @@ public class CodiVaultService {
     List<CodiVaultItem> all = saved.stream().filter(i -> !isMemory(i.getKind())).toList();
     long usedToday = events.countByAcademyIdAndActionAndCreatedAtGreaterThanEqual(o.academyId(), "USE",
         now.toLocalDate().atStartOfDay());
+    recordEvent(new CodiVaultEvent(o.academyId(), null, "VIEW", null, null, o.actor(), now));
     return new Overview(cipher.ready(), switches(s), all.stream().map(i -> view(i, s)).toList(), alerts(all),
         devices.findByAcademyIdAndRevokedAtIsNullOrderByCreatedAtDesc(o.academyId()).stream()
             .map(d -> new DeviceView(d.getId(), d.getName(), d.getCreatedAt(), d.getLastUsedAt())).toList(),
@@ -119,7 +122,7 @@ public class CodiVaultService {
     CodiVaultSetting s = settings.findById(o.academyId()).orElseGet(() -> new CodiVaultSetting(o.academyId()));
     s.update(password, card, certificate, o.userId(), now());
     settings.save(s);
-    events.save(new CodiVaultEvent(o.academyId(), null, "SETTING", summary(switches(s)), null, o.actor(), now()));
+    recordEvent(new CodiVaultEvent(o.academyId(), null, "SETTING", summary(switches(s)), null, o.actor(), now()));
     return switches(s);
   }
 
@@ -162,7 +165,7 @@ public class CodiVaultService {
       java.util.Arrays.fill(bytes, (byte) 0);
     }
     items.save(item);
-    events.save(new CodiVaultEvent(owner.academyId(), item, "SAVE", null, null, owner.actor(), now));
+    recordEvent(new CodiVaultEvent(owner.academyId(), item, "SAVE", null, null, owner.actor(), now));
   }
 
   /** Only the ThinQ transport consumes these bytes. End the DB transaction before contacting LG. */
@@ -174,7 +177,7 @@ public class CodiVaultService {
     if (row.isEmpty()) return null;
     var item = row.get();
     item.used(now());
-    events.save(new CodiVaultEvent(owner.academyId(), item, "USE", "LG 청소기", null, owner.actor(), now()));
+    recordEvent(new CodiVaultEvent(owner.academyId(), item, "USE", "LG 청소기", null, owner.actor(), now()));
     return cipher.open(item.getCipherText(), item.aad());
   }
 
@@ -222,7 +225,7 @@ public class CodiVaultService {
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, o.academyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
     items.delete(item);
-    events.save(new CodiVaultEvent(o.academyId(), item, "DELETE", null, null, o.actor(), now()));
+    recordEvent(new CodiVaultEvent(o.academyId(), item, "DELETE", null, null, o.actor(), now()));
   }
 
   /** 전체 삭제: 항목 전부(내 정보·로그인 유지 포함) 삭제 + 사이트 설정 삭제 + 학원 PC 연결 해제 + 모든 항목 끄기. 기록(메타)은 남긴다. */
@@ -236,7 +239,7 @@ public class CodiVaultService {
     CodiVaultSetting s = settings.findById(o.academyId()).orElseGet(() -> new CodiVaultSetting(o.academyId()));
     s.update(false, false, false, o.userId(), now);
     settings.save(s);
-    events.save(new CodiVaultEvent(o.academyId(), null, "DELETE_ALL", all.size() + "개", null, o.actor(), now));
+    recordEvent(new CodiVaultEvent(o.academyId(), null, "DELETE_ALL", all.size() + "개", null, o.actor(), now));
     return all.size();
   }
 
@@ -256,7 +259,7 @@ public class CodiVaultService {
     random.nextBytes(raw);
     String token = TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
     CodiVaultDevice d = devices.save(new CodiVaultDevice(o.academyId(), deviceName, sha256(token), o.userId(), now()));
-    events.save(new CodiVaultEvent(o.academyId(), null, "DEVICE_ADD", deviceName, null, o.actor(), now()));
+    recordEvent(new CodiVaultEvent(o.academyId(), null, "DEVICE_ADD", deviceName, null, o.actor(), now()));
     return new IssuedDevice(d.getId(), deviceName, token,
         "이 열쇠는 지금 한 번만 보입니다. 학원 PC의 F2R_VAULT_DEVICE_TOKEN 환경변수에만 넣고 대화·메신저에 붙이지 마세요.");
   }
@@ -266,7 +269,7 @@ public class CodiVaultService {
     CodiVaultDevice d = devices.findByIdAndAcademyId(deviceId, o.academyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "연결된 PC를 찾을 수 없습니다."));
     d.revoke(now());
-    events.save(new CodiVaultEvent(o.academyId(), null, "DEVICE_REMOVE", d.getName(), null, o.actor(), now()));
+    recordEvent(new CodiVaultEvent(o.academyId(), null, "DEVICE_REMOVE", d.getName(), null, o.actor(), now()));
   }
 
   // ───────────── 코디(Claude)가 보는 메타 ─────────────
@@ -315,6 +318,7 @@ public class CodiVaultService {
     CodiVaultDevice d = device(deviceToken);
     CodiVaultSetting s = setting(d.getAcademyId());
     LocalDateTime now = now();
+    recordEvent(new CodiVaultEvent(d.getAcademyId(), null, "VIEW", null, null, "DEVICE:" + d.getName(), now));
     return items.findByAcademyIdOrderByCreatedAtDesc(d.getAcademyId()).stream()
         .filter(i -> i.getKind() != CodiVaultKind.LG_PAT && !i.expired(now))
         .map(i -> view(i, s)).toList();
@@ -336,7 +340,7 @@ public class CodiVaultService {
   @Transactional
   public Map<String, Object> workerSecret(String deviceToken, String itemId, String purpose, String jobId,
       String approvalId) {
-    CodiVaultDevice d = device(deviceToken);
+    CodiVaultDevice d = device(deviceToken, itemId, approvalId);
     String job = CodiVaultRules.jobId(jobId);
     CodiVaultItem item = items.findByIdAndAcademyId(itemId, d.getAcademyId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "금고 항목을 찾을 수 없습니다."));
@@ -361,7 +365,7 @@ public class CodiVaultService {
     JsonNode secret = JSON.readTree(cipher.open(item.getCipherText(), item.aad()));
     item.used(now);
     d.used(now);
-    events.save(new CodiVaultEvent(d.getAcademyId(), item, "USE", why, job, "DEVICE:" + d.getName(), now));
+    recordEvent(new CodiVaultEvent(d.getAcademyId(), item, "USE", why, job, "DEVICE:" + d.getName(), now));
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("itemId", item.getId());
     out.put("kind", item.getKind().name());
@@ -390,16 +394,27 @@ public class CodiVaultService {
     item.siteCode(site);
     item.seal(cipher.seal(JSON.writeValueAsBytes(secret), item.aad()), CodiVaultCipher.KEY_VERSION);
     items.save(item);
-    events.save(new CodiVaultEvent(o.academyId(), item, "SAVE", null, null, o.actor(), now()));
+    recordEvent(new CodiVaultEvent(o.academyId(), item, "SAVE", null, null, o.actor(), now()));
     return view(item, s);
   }
 
+  void recordEvent(CodiVaultEvent event) {
+    events.save(event);
+    notices.count(event);
+  }
+
   CodiVaultDevice device(String token) {
-    if (token == null || !token.startsWith(TOKEN_PREFIX) || token.length() > 80) {
-      throw new AccessDeniedException("학원 PC 금고 열쇠가 필요합니다.");
+    return device(token, null, null);
+  }
+
+  CodiVaultDevice device(String token, String itemId, String approvalId) {
+    String hash = token != null && token.startsWith(TOKEN_PREFIX) && token.length() <= 80 ? sha256(token) : null;
+    if (hash != null) {
+      var device = devices.findByTokenHashAndRevokedAtIsNull(hash);
+      if (device.isPresent()) return device.get();
     }
-    return devices.findByTokenHashAndRevokedAtIsNull(sha256(token))
-        .orElseThrow(() -> new AccessDeniedException("연결이 끊긴 PC입니다. 「코디 금고」에서 다시 연결해 주세요."));
+    notices.denied(hash, itemId, approvalId);
+    throw new AccessDeniedException("등록된 학원 PC 금고 열쇠가 필요합니다.");
   }
 
   private static boolean isMemory(CodiVaultKind kind) {
@@ -450,6 +465,8 @@ public class CodiVaultService {
 
   private static String actionLabel(String action) {
     return switch (action) {
+      case "VIEW" -> "열람";
+      case "DEVICE_DENIED" -> "미등록 기기 차단";
       case "SAVE" -> "저장";
       case "USE" -> "PC 작업에 사용";
       case "DELETE" -> "삭제";

@@ -43,7 +43,6 @@ public class CodiVaultMemoryService {
   private final CodiVaultService vault;
   private final CodiVaultItemRepository items;
   private final CodiVaultSiteRepository sites;
-  private final CodiVaultEventRepository events;
   private final CodiVaultApprovalRepository approvals;
   private final CodiVaultCipher cipher;
   private final Clock clock;
@@ -52,24 +51,23 @@ public class CodiVaultMemoryService {
 
   @Autowired
   public CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher,
+      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher,
       PlatformTransactionManager transactions) {
-    this(vault, items, sites, events, approvals, cipher, Clock.system(KstTime.ZONE), new TransactionTemplate(transactions));
+    this(vault, items, sites, approvals, cipher, Clock.system(KstTime.ZONE), new TransactionTemplate(transactions));
   }
 
   CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock) {
-    this(vault, items, sites, events, approvals, cipher, clock, TransactionOperations.withoutTransaction());
+      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock) {
+    this(vault, items, sites, approvals, cipher, clock, TransactionOperations.withoutTransaction());
   }
 
   CodiVaultMemoryService(CodiVaultService vault, CodiVaultItemRepository items, CodiVaultSiteRepository sites,
-      CodiVaultEventRepository events, CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock,
+      CodiVaultApprovalRepository approvals, CodiVaultCipher cipher, Clock clock,
       TransactionOperations tx) {
     this.tx = tx;
     this.vault = vault;
     this.items = items;
     this.sites = sites;
-    this.events = events;
     this.approvals = approvals;
     this.cipher = cipher;
     this.clock = clock;
@@ -149,7 +147,7 @@ public class CodiVaultMemoryService {
     }
     target.seal(cipher.seal(JSON.writeValueAsBytes(secret), target.aad()), CodiVaultCipher.KEY_VERSION);
     items.save(target);
-    events.save(new CodiVaultEvent(o.academyId(), target, action, null, null, o.actor(), now));
+    vault.recordEvent(new CodiVaultEvent(o.academyId(), target, action, null, null, o.actor(), now));
     return new ProfileValue(target.getId(), target.getLabel(), target.getHint(), now);
   }
 
@@ -162,8 +160,8 @@ public class CodiVaultMemoryService {
     LocalDateTime now = now();
     s.keepLogin(keep, now);
     if (!keep) dropSession(o.academyId(), site, "SESSION_OFF", o.actor(), now);
-    events.save(new CodiVaultEvent(o.academyId(), CodiVaultKind.SESSION, s.getLabel(), keep ? "KEEP_ON" : "KEEP_OFF",
-        null, null, o.actor(), now));
+    vault.recordEvent(new CodiVaultEvent(o.academyId(), CodiVaultKind.SESSION, s.getLabel(), keep ? "KEEP_ON" : "KEEP_OFF",
+        null, null, o.actor(), now).forNotice(CodiVaultSecurityNotices.site(null, site)));
     return memory(o).sites().stream().filter(v -> v.site().equals(site)).findFirst().orElseThrow();
   }
 
@@ -205,8 +203,8 @@ public class CodiVaultMemoryService {
     boolean yes = a.equals("YES");
     boolean later = s.answer(yes, now);
     if (!yes && !later) dropSession(o.academyId(), site, "SESSION_OFF", o.actor(), now);
-    events.save(new CodiVaultEvent(o.academyId(), CodiVaultKind.SESSION, s.getLabel(), yes ? "OFFER_YES" : "OFFER_NO",
-        null, null, o.actor(), now));
+    vault.recordEvent(new CodiVaultEvent(o.academyId(), CodiVaultKind.SESSION, s.getLabel(), yes ? "OFFER_YES" : "OFFER_NO",
+        null, null, o.actor(), now).forNotice(CodiVaultSecurityNotices.site(null, site)));
     return memory(o).sites().stream().filter(v -> v.site().equals(site)).findFirst().orElseThrow();
   }
 
@@ -272,7 +270,7 @@ public class CodiVaultMemoryService {
     item.seal(cipher.seal(packed, item.aad()), CodiVaultCipher.KEY_VERSION);
     items.save(item);
     d.used(now);
-    events.save(new CodiVaultEvent(d.getAcademyId(), item, "SESSION_SAVE", null, null, "DEVICE:" + d.getName(), now));
+    vault.recordEvent(new CodiVaultEvent(d.getAcademyId(), item, "SESSION_SAVE", null, null, "DEVICE:" + d.getName(), now));
     out.put("saved", true);
     out.put("expiresAt", expiresAt);
     return out;
@@ -295,7 +293,7 @@ public class CodiVaultMemoryService {
   @Transactional(noRollbackFor = ResponseStatusException.class)
   public Map<String, Object> workerOpenSession(String deviceToken, String rawSite, String purpose, String jobId,
       String approvalId) {
-    CodiVaultDevice d = vault.device(deviceToken);
+    CodiVaultDevice d = vault.device(deviceToken, null, approvalId);
     String site = site(rawSite);
     String code = CodiVaultSiteCode.fromHost(site);
     String why = CodiVaultSiteCode.purpose(code, purpose);
@@ -314,13 +312,13 @@ public class CodiVaultMemoryService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "저장된 로그인 상태가 없습니다."));
     if (item.expired(now)) {
       items.delete(item);
-      events.save(new CodiVaultEvent(d.getAcademyId(), item, "EXPIRE", null, null, "SYSTEM", now));
+      vault.recordEvent(new CodiVaultEvent(d.getAcademyId(), item, "EXPIRE", null, null, "SYSTEM", now));
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "로그인 유지 기간이 끝났습니다. 다시 로그인해 주세요.");
     }
     JsonNode state = JSON.readTree(cipher.open(item.getCipherText(), item.aad()));
     item.used(now);
     d.used(now);
-    events.save(new CodiVaultEvent(d.getAcademyId(), item, "USE", why, job, "DEVICE:" + d.getName(), now));
+    vault.recordEvent(new CodiVaultEvent(d.getAcademyId(), item, "USE", why, job, "DEVICE:" + d.getName(), now));
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("site", site);
     out.put("label", item.getLabel());
@@ -354,7 +352,7 @@ public class CodiVaultMemoryService {
       i.used(now);
     }
     d.used(now);
-    events.save(new CodiVaultEvent(d.getAcademyId(), CodiVaultKind.PROFILE, "내 정보 " + all.size() + "칸", "USE", why, job,
+    vault.recordEvent(new CodiVaultEvent(d.getAcademyId(), CodiVaultKind.PROFILE, "내 정보 " + all.size() + "칸", "USE", why, job,
         "DEVICE:" + d.getName(), now));
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("fields", fields);
@@ -394,7 +392,7 @@ public class CodiVaultMemoryService {
     List<CodiVaultItem> expired = items.findByKindAndExpiresAtLessThanEqual(CodiVaultKind.SESSION, now);
     for (CodiVaultItem i : expired) {
       items.delete(i);
-      events.save(new CodiVaultEvent(i.getAcademyId(), i, "EXPIRE", null, null, "SYSTEM", now));
+      vault.recordEvent(new CodiVaultEvent(i.getAcademyId(), i, "EXPIRE", null, null, "SYSTEM", now));
     }
     int dropped = 0;
     // 「아니요」인데 작업 끝 신호가 오지 않은 사이트(워커가 꺼졌을 때 등).
@@ -453,7 +451,7 @@ public class CodiVaultMemoryService {
     Optional<CodiVaultItem> item = items.findFirstByAcademyIdAndKindAndSite(academyId, CodiVaultKind.SESSION, site);
     item.ifPresent(i -> {
       items.delete(i);
-      events.save(new CodiVaultEvent(academyId, i, action, null, null, actor, now));
+      vault.recordEvent(new CodiVaultEvent(academyId, i, action, null, null, actor, now));
     });
     return item.isPresent();
   }

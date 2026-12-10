@@ -741,10 +741,13 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SET GLOBAL max_connections=500"
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SHOW VARIABLES LIKE 'max_connections'"
       - name: Prepare isolated schemas for notice metering and onboarding tests
-        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_agent_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_agent_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_vault_test_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - name: Run MySQL integration tests
         env:
           F2R_STUDIO_MYSQL_TEST: 'true'
+          CODI_VAULT_TEST_JDBC_URL: jdbc:mysql://127.0.0.1:3306/codi_vault_test_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
+          CODI_VAULT_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
+          CODI_VAULT_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
           CODI_AGENT_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_agent_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_onboarding_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
@@ -778,6 +781,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiFirstSetupMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiVaultSecurityNoticesMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AssistantSwitchOffMySqlTest"
