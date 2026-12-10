@@ -285,7 +285,7 @@ class CodiAgentAttendanceMySqlTest {
     // then
     assertThat(answer.message()).contains("[열기:DISPLAY]");
     assertThat(pilot.resume(owner,academy).getFirst().turns().getFirst().question()).isEqualTo(cleaned);
-    verify(messages).answer(anyList(),eq(cleaned),isNull(),any(),any(),contains("자동으로 지우지 않습니다"));
+    verify(messages).answer(anyList(),eq(cleaned),isNull(),any(),any(),contains("큰 파일은 이 화면에서 찾아 지울 수 있어요"));
   }
 
   @Test

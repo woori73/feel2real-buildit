@@ -1,76 +1,52 @@
 package kr.co.feel2real.codi;
 
-import android.Manifest;
 import android.app.AppOpsManager;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
-import android.content.ContentResolver;
-import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Process;
 import android.os.StatFs;
-import android.provider.MediaStore;
 import android.provider.Settings;
-import androidx.activity.result.ActivityResult;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.IntentSenderRequest;
-import androidx.activity.result.contract.ActivityResultContracts;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
-import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.json.JSONException;
 
 /**
  * 「휴대폰 점검」(/codi/phone-checkup 화면 전용). 공식 API 만 쓴다: Build·StatFs·배터리 방송·런처 앱 목록(queries MAIN/LAUNCHER)·
- * MediaStore(사진·동영상 권한)·UsageStats(사용자가 설정에서 허용했을 때만). 접근성·모든 파일 접근·루트는 쓰지 않는다.
+ * UsageStats(사용자가 설정에서 허용했을 때만). 사진·동영상·파일은 읽지 않고(미디어 권한 없음), 접근성·모든 파일 접근·루트도 쓰지 않는다.
  *
- * <p>원자료(파일 이름·사진·앱별 사용 시각)는 이 화면으로도 넘기지 않는다. 화면에는 요약 글과 삭제 후보의 id·크기·날짜만 준다. 지우기는
- * MediaStore.createDeleteRequest 의 시스템 확인 창에서, 앱 제거는 시스템 제거 화면에서 사용자가 직접 누른다.
+ * <p>앱별 사용 시각은 이 화면으로도 넘기지 않는다. 큰 파일 정리는 저장공간 관리 화면(삼성 디바이스 케어 또는
+ * StorageManager.ACTION_MANAGE_STORAGE), 앱 제거는 그 앱의 「앱 정보」 화면에서 사용자가 직접 누른다.
  */
-@CapacitorPlugin(
-    name = "CodiDeviceCheck",
-    permissions = {
-      @Permission(strings = {Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO}, alias = "media"),
-      @Permission(strings = {Manifest.permission.READ_EXTERNAL_STORAGE}, alias = "legacyMedia")
-    })
+@CapacitorPlugin(name = "CodiDeviceCheck")
 public class CodiDeviceCheckPlugin extends Plugin {
   static final String PAGE = "/codi/phone-checkup";
 
   private String origin;
-  /** 마지막 점검의 삭제 후보(id → 종류)와 런처 앱 패키지. 화면이 보낸 id·패키지가 여기 있을 때만 다룬다. */
-  private final Map<Long, PhoneCheckup.Kind> candidates = new HashMap<>();
+  /** 마지막 점검의 런처 앱 패키지. 화면이 보낸 패키지가 여기 있을 때만 다룬다. */
   private final Set<String> launcherPackages = new HashSet<>();
-  private ActivityResultLauncher<IntentSenderRequest> deleteLauncher;
-  private PluginCall pendingDelete;
 
   @Override
   public void load() {
     origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
-    deleteLauncher = getActivity().registerForActivityResult(
-        new ActivityResultContracts.StartIntentSenderForResult(), this::onDeleteResult);
   }
 
   /** 휴대폰 점검 화면에서 부른 것만 처리한다. WebView 는 UI 스레드에서만 읽는다. */
@@ -86,22 +62,11 @@ public class CodiDeviceCheckPlugin extends Plugin {
     });
   }
 
-  private String mediaAlias() { return Build.VERSION.SDK_INT >= 33 ? "media" : "legacyMedia"; }
-
-  /** 점검. media=true 이면 사진·동영상 권한을 묻는다(거부해도 나머지는 점검한다). */
+  /** 점검. 권한을 묻지 않는다(오래 안 쓴 앱은 사용자가 설정에서 사용 기록 접근을 켰을 때만). */
   @PluginMethod
   public void scan(PluginCall call) {
-    onPage(call, () -> {
-      if (call.getBoolean("media", false) && getPermissionState(mediaAlias()) != PermissionState.GRANTED) {
-        requestPermissionForAlias(mediaAlias(), call, "afterMediaPermission");
-        return;
-      }
-      scanInBackground(call);
-    });
+    onPage(call, () -> scanInBackground(call));
   }
-
-  @PermissionCallback
-  private void afterMediaPermission(PluginCall call) { scanInBackground(call); }
 
   private void scanInBackground(PluginCall call) {
     new Thread(() -> {
@@ -121,33 +86,19 @@ public class CodiDeviceCheckPlugin extends Plugin {
     StatFs data = new StatFs(Environment.getDataDirectory().getPath());
     PhoneCheckup.Storage storage = new PhoneCheckup.Storage(data.getTotalBytes(), data.getAvailableBytes());
     PhoneCheckup.Battery battery = battery(context);
-    boolean mediaAccess = getPermissionState(mediaAlias()) == PermissionState.GRANTED;
-    List<PhoneCheckup.Media> media = mediaAccess ? media(context.getContentResolver()) : null;
     boolean usageAccess = usageAccess(context);
     List<PhoneCheckup.App> apps = launcherApps(context, usageAccess ? lastUsed(context, now) : null);
     List<PhoneCheckup.App> stale = usageAccess ? PhoneCheckup.staleApps(apps, now, context.getPackageName()) : null;
 
     JSObject result = new JSObject();
-    result.put("summary", PhoneCheckup.summary(device, storage, battery, media, apps, stale, now));
+    result.put("summary", PhoneCheckup.summary(device, storage, battery, apps, stale));
     result.put("device", new JSObject().put("manufacturer", device.manufacturer()).put("model", device.model())
         .put("release", device.release()).put("oneUi", device.oneUi()));
     result.put("storage", new JSObject().put("total", storage.totalBytes()).put("free", storage.freeBytes()));
     result.put("battery", new JSObject().put("percent", battery.percent()).put("charging", battery.charging()));
-    result.put("mediaAccess", mediaAccess);
     result.put("usageAccess", usageAccess);
     result.put("deviceCare", deviceCareInstalled(context));
 
-    synchronized (candidates) {
-      candidates.clear();
-      JSArray items = new JSArray();
-      if (media != null)
-        for (PhoneCheckup.Candidate c : PhoneCheckup.deleteCandidates(media, now)) {
-          candidates.put(c.media().id(), c.media().kind());
-          items.put(new JSObject().put("id", String.valueOf(c.media().id())).put("kind", c.media().kind().name())
-              .put("bytes", c.media().bytes()).put("takenAt", c.media().takenAtMillis()).put("reason", c.reason().name()));
-        }
-      result.put("candidates", items);
-    }
     synchronized (launcherPackages) {
       launcherPackages.clear();
       JSArray list = new JSArray();
@@ -191,35 +142,6 @@ public class CodiDeviceCheckPlugin extends Plugin {
     }
     int percent = level >= 0 && scale > 0 ? Math.round(level * 100f / scale) : -1;
     return new PhoneCheckup.Battery(percent, charging, health);
-  }
-
-  /** 사진·동영상의 id·크기·날짜·스크린샷/다운로드 여부만 읽는다. 파일 이름(DISPLAY_NAME)은 읽지 않는다. */
-  private static List<PhoneCheckup.Media> media(ContentResolver resolver) {
-    List<PhoneCheckup.Media> all = new ArrayList<>();
-    readMedia(resolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, PhoneCheckup.Kind.IMAGE, all);
-    readMedia(resolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, PhoneCheckup.Kind.VIDEO, all);
-    return all;
-  }
-
-  private static void readMedia(ContentResolver resolver, Uri table, PhoneCheckup.Kind kind, List<PhoneCheckup.Media> out) {
-    boolean relative = Build.VERSION.SDK_INT >= 29;
-    String[] columns = {
-      MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE, "datetaken", MediaStore.MediaColumns.DATE_ADDED,
-      "bucket_display_name", relative ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns._ID
-    };
-    try (Cursor cursor = resolver.query(table, columns, null, null, null)) {
-      while (cursor != null && cursor.moveToNext()) {
-        long taken = cursor.isNull(2) ? 0 : cursor.getLong(2);
-        if (taken <= 0 && !cursor.isNull(3)) taken = cursor.getLong(3) * 1000L;
-        String bucket = cursor.isNull(4) ? "" : cursor.getString(4).toLowerCase(Locale.ROOT);
-        String folder = relative && !cursor.isNull(5) ? cursor.getString(5).toLowerCase(Locale.ROOT) : "";
-        boolean screenshot = bucket.contains("screenshot") || bucket.contains("스크린샷") || folder.contains("screenshots/");
-        boolean download = bucket.equals("download") || folder.startsWith("download/");
-        out.add(new PhoneCheckup.Media(cursor.getLong(0), kind, cursor.getLong(1), taken, screenshot, download));
-      }
-    } catch (SecurityException | IllegalArgumentException unreadable) {
-      // 권한이 바뀌었거나 열 이름이 없는 기기: 이 종류만 건너뛴다.
-    }
   }
 
   private static boolean usageAccess(Context context) {
@@ -322,78 +244,7 @@ public class CodiDeviceCheckPlugin extends Plugin {
     });
   }
 
-  /** 삭제 후보 한 건을 시스템 보기 화면으로 연다(이름은 화면으로 넘기지 않는다). */
-  @PluginMethod
-  public void preview(PluginCall call) {
-    long id = parseId(call.getString("id", ""));
-    onPage(call, () -> {
-      PhoneCheckup.Kind kind;
-      synchronized (candidates) { kind = candidates.get(id); }
-      if (kind == null) {
-        call.reject("다시 점검한 뒤 골라 주세요.");
-        return;
-      }
-      Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri(kind, id), kind == PhoneCheckup.Kind.VIDEO ? "video/*" : "image/*")
-          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      if (start(view)) call.resolve(new JSObject().put("opened", true));
-      else call.reject("미리 볼 앱을 찾지 못했어요.");
-    });
-  }
-
-  /** 고른 사진·동영상 지우기: 시스템 확인 창(MediaStore.createDeleteRequest)에서 사용자가 승인해야 지워진다. */
-  @PluginMethod
-  public void deleteMedia(PluginCall call) {
-    onPage(call, () -> {
-      if (Build.VERSION.SDK_INT < 30) {
-        call.reject("이 안드로이드 버전에서는 갤러리 앱에서 직접 지워 주세요.");
-        return;
-      }
-      List<Uri> uris = new ArrayList<>();
-      try {
-        JSArray ids = call.getArray("ids", new JSArray());
-        synchronized (candidates) {
-          for (int i = 0; i < ids.length(); i++) {
-            long id = parseId(ids.getString(i));
-            PhoneCheckup.Kind kind = candidates.get(id);
-            if (kind != null) uris.add(uri(kind, id));
-          }
-        }
-      } catch (JSONException bad) {
-        uris.clear();
-      }
-      if (uris.isEmpty()) {
-        call.reject("지울 항목을 골라 주세요.");
-        return;
-      }
-      if (pendingDelete != null) {
-        call.reject("앞의 삭제 확인을 먼저 마쳐 주세요.");
-        return;
-      }
-      pendingDelete = call;
-      try {
-        askDelete(uris);
-      } catch (RuntimeException failed) {
-        pendingDelete = null;
-        call.reject("삭제 확인 창을 열지 못했어요.");
-      }
-    });
-  }
-
-  @androidx.annotation.RequiresApi(30)
-  private void askDelete(List<Uri> uris) {
-    deleteLauncher.launch(new IntentSenderRequest.Builder(
-        MediaStore.createDeleteRequest(getContext().getContentResolver(), uris).getIntentSender()).build());
-  }
-
-  private void onDeleteResult(ActivityResult result) {
-    PluginCall call = pendingDelete;
-    pendingDelete = null;
-    if (call == null) return;
-    boolean deleted = result.getResultCode() == android.app.Activity.RESULT_OK;
-    call.resolve(new JSObject().put("deleted", deleted));
-  }
-
-  /** 앱 제거: 시스템 제거 화면(ACTION_DELETE)에서 사용자가 누른다. 열 수 없으면 앱 정보 화면. */
+  /** 앱 제거: 그 앱의 「앱 정보」 화면(ACTION_APPLICATION_DETAILS_SETTINGS)을 연다. 제거는 사용자가 그 화면에서 누른다. */
   @PluginMethod
   public void uninstall(PluginCall call) {
     String pkg = call.getString("pkg", "");
@@ -403,23 +254,9 @@ public class CodiDeviceCheckPlugin extends Plugin {
         return;
       }
       Uri target = Uri.fromParts("package", pkg, null);
-      if (start(new Intent(Intent.ACTION_DELETE, target))
-          || start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, target)))
+      if (start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, target)))
         call.resolve(new JSObject().put("opened", true));
-      else call.reject("앱 제거 화면을 열지 못했어요.");
+      else call.reject("앱 정보 화면을 열지 못했어요.");
     });
-  }
-
-  private static Uri uri(PhoneCheckup.Kind kind, long id) {
-    return ContentUris.withAppendedId(kind == PhoneCheckup.Kind.VIDEO
-        ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
-  }
-
-  private static long parseId(String value) {
-    try {
-      return Long.parseLong(value);
-    } catch (NumberFormatException | NullPointerException bad) {
-      return -1;
-    }
   }
 }

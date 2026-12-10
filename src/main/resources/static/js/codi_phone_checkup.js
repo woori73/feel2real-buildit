@@ -1,6 +1,6 @@
 // 휴대폰 점검(/codi/phone-checkup). 점검은 코디 앱의 CodiDeviceCheck 플러그인이 휴대폰 안에서 한다.
 // 이 화면은 요약 글을 그대로 보여 주고, 사용자가 「보내기」를 눌렀을 때만 기존 코디 대화 API로 그 글을 보낸다.
-// 지우기·앱 제거는 휴대폰의 시스템 확인 창에서 사용자가 직접 승인한다.
+// 코디는 지우지 않는다. 큰 파일은 저장공간 정리 화면, 앱 제거는 그 앱의 「앱 정보」 화면에서 사용자가 직접 누른다.
 (() => {
   const CONVERSATION_API = '/api/dashboard/codi-agent/conversation';
   const OPEN = /\[열기:(앱:)?([^\]\n]{1,40})\]/g;
@@ -37,7 +37,6 @@
   const ready = !!plugin && window.Capacitor?.isNativePlatform?.() && window.Capacitor?.isPluginAvailable?.('CodiDeviceCheck');
   const status = text => { $('pcStatus').textContent = text || ''; };
   let scan = null, waitingUsage = false, sending = false;
-  const selected = new Set();
 
   if (!ready) {
     $('pcIntro').hidden = true;
@@ -45,8 +44,6 @@
     return;
   }
 
-  const day = millis => (millis > 0 ? new Date(millis).toLocaleDateString('ko-KR') : '날짜 모름');
-  const REASON = { BIG_VIDEO: '큰 동영상', BIG_IMAGE: '큰 사진', OLD_SCREENSHOT: '오래된 스크린샷' };
 
   function fact(list, term, value) {
     const dt = document.createElement('dt'); dt.textContent = term;
@@ -54,18 +51,18 @@
     list.append(dt, dd);
   }
 
-  async function run(askMedia) {
+  async function run() {
     status('휴대폰을 점검하고 있어요…');
     $('pcStart').disabled = true;
     try {
-      scan = await plugin.scan({ media: askMedia });
+      scan = await plugin.scan();
     } catch (error) {
       status(error?.message || '휴대폰을 점검하지 못했어요.');
       $('pcStart').disabled = false;
       return;
     }
     $('pcStart').disabled = false;
-    status(scan.mediaAccess || !askMedia ? '' : '사진·동영상 권한이 없어 그 항목은 건너뛰었어요.');
+    status('');
     showResult();
     showSend();
     showClean();
@@ -80,7 +77,6 @@
     if (scan.battery?.percent >= 0)
       fact(facts, '배터리', `${scan.battery.percent}%${scan.battery.charging ? ' · 충전 중' : ''}`);
     fact(facts, '홈 화면 앱', `${(scan.apps || []).length}개`);
-    if (scan.mediaAccess) fact(facts, '정리 후보 사진·동영상', `${(scan.candidates || []).length}개`);
     if (scan.usageAccess) fact(facts, '30일 이상 안 쓴 앱', `${(scan.stale || []).length}개`);
     $('pcUsage').hidden = !!scan.usageAccess;
     $('pcUsageHelp').hidden = !!scan.usageAccess;
@@ -105,36 +101,16 @@
   }
 
   function showClean() {
-    selected.clear();
-    const list = $('pcCandidates'); list.replaceChildren();
-    for (const item of scan.candidates || []) {
-      const li = document.createElement('li');
-      const label = document.createElement('label');
-      const box = document.createElement('input'); box.type = 'checkbox';
-      box.addEventListener('change', () => { box.checked ? selected.add(item.id) : selected.delete(item.id); count(); });
-      const text = document.createElement('span');
-      text.textContent = `${REASON[item.reason] || '정리 후보'} · ${size(item.bytes)} · ${day(item.takenAt)}`;
-      label.append(box, text);
-      li.append(label, button('보기', () => plugin.preview({ id: item.id }).catch(e => status(e?.message))));
-      list.append(li);
-    }
-    $('pcMediaBox').hidden = !(scan.candidates || []).length;
     const stale = $('pcStale'); stale.replaceChildren();
     for (const app of scan.stale || []) {
       const li = document.createElement('li');
       const name = document.createElement('span'); name.textContent = app.label;
       li.append(name, button('열기', () => open({ pkg: app.pkg })),
-        button('제거', () => plugin.uninstall({ pkg: app.pkg }).catch(e => status(e?.message))));
+        button('앱 정보', () => plugin.uninstall({ pkg: app.pkg }).catch(e => status(e?.message))));
       stale.append(li);
     }
     $('pcStaleBox').hidden = !(scan.stale || []).length;
     $('pcClean').hidden = false;
-    count();
-  }
-
-  function count() {
-    $('pcDelete').textContent = `선택한 ${selected.size}개 지우기`;
-    $('pcDelete').disabled = selected.size === 0;
   }
 
   // 모델 답: 글은 글자로만 넣고(HTML로 바꾸지 않음), [열기:키]·[열기:앱:이름]만 버튼으로 바꾼다.
@@ -180,11 +156,11 @@
     }
   }
 
-  $('pcStart').addEventListener('click', () => void run($('pcMedia').checked));
+  $('pcStart').addEventListener('click', () => void run());
   $('pcApprove').addEventListener('click', () => void send());
   $('pcDecline').addEventListener('click', () => {
     $('pcSend').hidden = true;
-    status('보내지 않았어요. 아래 정리 후보는 그대로 쓸 수 있어요.');
+    status('보내지 않았어요. 아래 정리하기는 그대로 쓸 수 있어요.');
   });
   $('pcUsage').addEventListener('click', async () => {
     try { await plugin.openUsageAccess(); waitingUsage = true; } catch (error) { status(error?.message); }
@@ -192,20 +168,10 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !waitingUsage) return;
     waitingUsage = false;
-    void run(!!scan?.mediaAccess);
+    void run();
   });
   $('pcStorage').addEventListener('click', () => void open({ target: 'STORAGE' }));
-  $('pcDelete').addEventListener('click', async () => {
-    if (!selected.size) return;
-    try {
-      const result = await plugin.deleteMedia({ ids: [...selected] });
-      if (result?.deleted) { status('지웠어요. 다시 점검합니다.'); await run(true); }
-      else status('지우지 않았어요.');
-    } catch (error) {
-      status(error?.message || '지우지 못했어요.');
-    }
-  });
 
-  // 대화에서 「내 휴대폰 점검해 줘」로 들어오면 바로 점검을 시작한다(사진·동영상 권한은 그때 묻는다).
-  if (new URLSearchParams(location.search).get('start') === '1') void run(true);
+  // 대화에서 「내 휴대폰 점검해 줘」로 들어오면 바로 점검을 시작한다(권한은 묻지 않는다).
+  if (new URLSearchParams(location.search).get('start') === '1') void run();
 })();

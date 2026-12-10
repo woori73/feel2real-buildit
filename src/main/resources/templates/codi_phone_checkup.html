@@ -21,11 +21,10 @@
       <h2 id="pcIntroTitle">코디가 이 휴대폰을 살펴보고 잘 쓰는 법을 알려 드려요</h2>
       <ul>
         <li>기기 모델·안드로이드 버전, 저장공간, 배터리, 홈 화면 앱 목록을 휴대폰 안에서 봅니다.</li>
-        <li>사진·동영상은 개수와 용량만 셉니다. 파일 이름과 사진 내용은 읽지 않습니다.</li>
+        <li>사진·동영상·파일은 보지 않습니다. 큰 파일은 「저장공간 정리」 화면에서 직접 찾아 지울 수 있어요.</li>
         <li>코디에게 보내기 전에 보낼 내용을 그대로 보여 드리고, 승인하신 요약만 보냅니다.</li>
-        <li>지우기는 직접 고르고 휴대폰의 확인 창에서 승인해야 합니다. 코디는 자동으로 지우지 않습니다.</li>
+        <li>코디는 아무것도 지우지 않습니다. 파일 정리와 앱 제거는 휴대폰의 설정 화면에서 직접 누릅니다.</li>
       </ul>
-      <label class="pc-check"><input type="checkbox" id="pcMedia" checked> 사진·동영상도 점검하기 (권한을 물어요)</label>
       <button type="button" id="pcStart" class="pc-primary">점검 시작</button>
     </section>
 
@@ -41,7 +40,7 @@
 
     <section id="pcSend" class="pc-card" aria-labelledby="pcSendTitle" hidden>
       <h2 id="pcSendTitle">이 내용을 코디에게 보내 분석할까요?</h2>
-      <p class="pc-help">아래 글만 그대로 보냅니다. 파일 이름·사진·연락처·메시지·앱별 사용 시간은 보내지 않습니다.</p>
+      <p class="pc-help">아래 글만 그대로 보냅니다. 사진·파일·연락처·메시지·앱별 사용 시간은 보내지 않습니다.</p>
       <pre id="pcSummary" tabindex="0"></pre>
       <div class="pc-actions">
         <button type="button" id="pcApprove" class="pc-primary">보내기</button>
@@ -56,17 +55,12 @@
     </section>
 
     <section id="pcClean" class="pc-card" aria-labelledby="pcCleanTitle" hidden>
-      <h2 id="pcCleanTitle">정리 후보</h2>
-      <button type="button" id="pcStorage" class="pc-secondary">저장공간 관리 화면 열기</button>
-      <div id="pcMediaBox" hidden>
-        <h3>큰 동영상·큰 사진·오래된 스크린샷</h3>
-        <p class="pc-help">지울 항목을 고르세요. 「지우기」를 누르면 휴대폰이 확인 창을 띄우고, 거기서 허용해야 지워집니다.</p>
-        <ul id="pcCandidates" class="pc-list"></ul>
-        <button type="button" id="pcDelete" class="pc-primary" disabled>선택한 0개 지우기</button>
-      </div>
+      <h2 id="pcCleanTitle">정리하기</h2>
+      <p class="pc-help">큰 파일은 이 화면에서 찾아 지울 수 있어요.</p>
+      <button type="button" id="pcStorage" class="pc-secondary">저장공간 정리</button>
       <div id="pcStaleBox" hidden>
         <h3>30일 이상 안 쓴 앱</h3>
-        <p class="pc-help">「제거」를 누르면 휴대폰의 앱 제거 화면이 열려요. 제거는 그 화면에서 직접 누릅니다.</p>
+        <p class="pc-help">「앱 정보」를 누르면 그 앱의 정보 화면이 열려요. 제거는 그 화면에서 직접 누릅니다.</p>
         <ul id="pcStale" class="pc-list"></ul>
       </div>
     </section>

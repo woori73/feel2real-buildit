@@ -6,65 +6,15 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 
-/** 휴대폰 점검 순수 로직(삭제 후보·오래 안 쓴 앱·요약·개인정보 필터). 시험 값은 모두 가짜다. */
+/** 휴대폰 점검 순수 로직(오래 안 쓴 앱·요약·개인정보 필터·열기 키). 시험 값은 모두 가짜다. */
 public class PhoneCheckupTest {
   static final long NOW = 1_800_000_000_000L;
   static final long DAY = PhoneCheckup.DAY_MILLIS;
   static final long MB = PhoneCheckup.MB;
 
-  static PhoneCheckup.Media video(long id, long mb, long daysAgo) {
-    return new PhoneCheckup.Media(id, PhoneCheckup.Kind.VIDEO, mb * MB, NOW - daysAgo * DAY, false, false);
-  }
-
-  static PhoneCheckup.Media shot(long id, long mb, long daysAgo) {
-    return new PhoneCheckup.Media(id, PhoneCheckup.Kind.IMAGE, mb * MB, NOW - daysAgo * DAY, true, false);
-  }
-
-  static PhoneCheckup.Media photo(long id, long mb, boolean download) {
-    return new PhoneCheckup.Media(id, PhoneCheckup.Kind.IMAGE, mb * MB, NOW - DAY, false, download);
-  }
-
   static final PhoneCheckup.Device FOLD = new PhoneCheckup.Device("samsung", "SM-F000N", "15", 35, "7.0");
   static final PhoneCheckup.Storage STORAGE = new PhoneCheckup.Storage(512L * 1024 * MB, 128L * 1024 * MB);
   static final PhoneCheckup.Battery BATTERY = new PhoneCheckup.Battery(80, false, "양호");
-
-  @Test
-  public void givenMixedMedia_whenDeleteCandidates_thenBigVideosOldScreenshotsBigPhotosLargestFirst() {
-    // given
-    var media = List.of(video(1, 50, 1), video(2, 300, 1), shot(3, 2, 200), shot(4, 2, 10), photo(5, 12, false),
-        video(6, 150, 400), photo(7, 3, false));
-    // when
-    var candidates = PhoneCheckup.deleteCandidates(media, NOW);
-    // then
-    assertEquals(List.of(2L, 6L, 5L, 3L), candidates.stream().map(c -> c.media().id()).toList());
-    assertEquals(PhoneCheckup.Reason.BIG_VIDEO, candidates.get(0).reason());
-    assertEquals(PhoneCheckup.Reason.BIG_IMAGE, candidates.get(2).reason());
-    assertEquals(PhoneCheckup.Reason.OLD_SCREENSHOT, candidates.get(3).reason());
-  }
-
-  @Test
-  public void givenManyBigVideos_whenDeleteCandidates_thenCappedAndUnique() {
-    // given
-    var media = new ArrayList<PhoneCheckup.Media>();
-    for (long i = 0; i < 250; i++) media.add(video(i, 100 + i, 1));
-    media.add(video(0, 100, 1));
-    // when
-    var candidates = PhoneCheckup.deleteCandidates(media, NOW);
-    // then
-    assertEquals(PhoneCheckup.MAX_CANDIDATES, candidates.size());
-    assertEquals(249L, candidates.get(0).media().id());
-    assertEquals(candidates.size(), candidates.stream().map(c -> c.media().id()).distinct().count());
-  }
-
-  @Test
-  public void givenScreenshotWithoutDate_whenOldScreenshot_thenNotCandidate() {
-    // given
-    var undated = new PhoneCheckup.Media(9, PhoneCheckup.Kind.IMAGE, MB, 0, true, false);
-    // when
-    boolean old = PhoneCheckup.oldScreenshot(undated, NOW);
-    // then
-    assertFalse(old);
-  }
 
   @Test
   public void givenUsageAccess_whenStaleApps_thenOldOrUnusedAppsExceptNewAndSelf() {
@@ -119,37 +69,33 @@ public class PhoneCheckupTest {
   }
 
   @Test
-  public void givenFullScan_whenSummary_thenOnlyAggregatesAndAppNames() {
+  public void givenFullScan_whenSummary_thenOnlyDeviceStorageBatteryAndAppNames() {
     // given
-    var media = List.of(video(1, 300, 1), shot(2, 2, 200), photo(3, 4, true));
     var apps = List.of(new PhoneCheckup.App("메모", "example.memo", NOW - 400 * DAY, NOW - DAY),
         new PhoneCheckup.App("나침반", "example.compass", NOW - 400 * DAY, NOW - 60 * DAY));
     var stale = PhoneCheckup.staleApps(apps, NOW, "kr.co.feel2real.codi");
     // when
-    String summary = PhoneCheckup.summary(FOLD, STORAGE, BATTERY, media, apps, stale, NOW);
+    String summary = PhoneCheckup.summary(FOLD, STORAGE, BATTERY, apps, stale);
     // then
-    assertTrue(summary.startsWith(PhoneCheckup.HEADER + "\n기기: samsung SM-F000N · Android 15 (API 35) · One UI 7.0\n"));
-    assertTrue(summary.contains("저장공간: 전체 512.0GB · 남은 공간 128.0GB (25%)"));
-    assertTrue(summary.contains("배터리: 80% · 충전 중 아님 · 상태 양호"));
-    assertTrue(summary.contains("큰 동영상(100MB 이상): 1개 · 합계 300MB"));
-    assertTrue(summary.contains("오래된 스크린샷(90일 이상): 1개 · 합계 2MB"));
-    assertTrue(summary.contains("다운로드 폴더의 사진·동영상: 1개 · 합계 4MB"));
-    assertTrue(summary.contains("설치 앱(홈 화면 아이콘 있는 앱 2개): 나침반, 메모"));
-    assertTrue(summary.contains("30일 이상 안 쓴 앱(1개): 나침반"));
+    assertEquals(String.join("\n", PhoneCheckup.HEADER,
+        "기기: samsung SM-F000N · Android 15 (API 35) · One UI 7.0",
+        "저장공간: 전체 512.0GB · 남은 공간 128.0GB (25%)",
+        "배터리: 80% · 충전 중 아님 · 상태 양호",
+        "설치 앱(홈 화면 아이콘 있는 앱 2개): 나침반, 메모",
+        "30일 이상 안 쓴 앱(1개): 나침반"), summary);
     assertFalse(summary.contains("example."));
   }
 
   @Test
-  public void givenDeniedPermissions_whenSummary_thenThoseItemsSkipped() {
+  public void givenNoUsageAccessAndUnknownBattery_whenSummary_thenThoseItemsSkipped() {
     // given
     var apps = List.of(new PhoneCheckup.App("메모", "example.memo", 0, -1));
     // when
-    String summary = PhoneCheckup.summary(FOLD, STORAGE, new PhoneCheckup.Battery(-1, false, ""), null, apps, null, NOW);
+    String summary = PhoneCheckup.summary(FOLD, STORAGE, new PhoneCheckup.Battery(-1, false, ""), apps, null);
     // then
-    assertTrue(summary.contains("사진·동영상: 권한을 허용하지 않아 건너뜀"));
     assertTrue(summary.contains("30일 이상 안 쓴 앱: 사용 기록 권한을 허용하지 않아 건너뜀"));
     assertFalse(summary.contains("배터리:"));
-    assertFalse(summary.contains("큰 동영상"));
+    assertFalse(summary.contains("사진"));
   }
 
   @Test
@@ -158,7 +104,7 @@ public class PhoneCheckupTest {
     var apps = new ArrayList<PhoneCheckup.App>();
     for (int i = 0; i < 160; i++) apps.add(new PhoneCheckup.App(String.format("앱%03d", i), "example.a" + i, 0, -1));
     // when
-    String summary = PhoneCheckup.summary(FOLD, STORAGE, BATTERY, List.of(), apps, null, NOW);
+    String summary = PhoneCheckup.summary(FOLD, STORAGE, BATTERY, apps, null);
     // then
     assertTrue(summary.contains("앱149 외 10개"));
     assertFalse(summary.contains("앱150"));
