@@ -260,7 +260,7 @@ public class CodiSharePlugin extends Plugin {
     @PluginMethod
     public void registerAssistant(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+            if (!trustedPage()) { call.resolve(failed()); return; }
             var pm = getContext().getPackageManager();
             var prefs = getContext().getSharedPreferences("codi_assistants", 0);
             if (prefs.getAll().isEmpty()) {
@@ -271,21 +271,23 @@ public class CodiSharePlugin extends Plugin {
                 }
                 existing.apply();
             }
+            // 새 화면(코디 시트)에서 고른 앱: 설치된 AI 비서 목록에 있을 때만 바로 등록한다. 부를 이름은 그 비서의 한국어 이름.
+            String picked = call.getString("pkg");
+            if (picked != null) {
+                var chosen = AssistantCatalog.pick(installedAssistants(pm), picked);
+                call.resolve(chosen == null ? failed() : save(prefs, chosen, chosen.name()));
+                return;
+            }
+            // 예전 웹 화면: 기기 고르기 창. 어떤 결과든 결과 객체로 돌려준다(취소 = {cancelled:true}).
             var choices = AssistantCatalog.choices(pkg -> route(pm, pkg) != null, launchers(pm, null));
             new android.app.AlertDialog.Builder(getActivity()).setTitle("코디와 함께 일할 AI 비서")
                 .setItems(choices.stream().map(AssistantCatalog::row).toArray(String[]::new), (dialog, index) -> {
                     var choice = choices.get(index);
-                    if (choice.entry() == null) { install(choice.spec()); call.resolve(); return; }
+                    if (choice.entry() == null) { install(choice.spec()); call.resolve(cancelled()); return; }
                     var chosen = choice.entry();
                     String pkg = chosen.pkg();
-                    int free = 0;
-                    for (int i = 1; i <= 5; i++) {
-                        String previous = prefs.getString("pkg" + i, "");
-                        if (pkg.equals(previous)) { free = i; break; }
-                        if (free == 0 && previous.isEmpty()) free = i;
-                    }
-                    if (free == 0) { call.reject("비서는 5개까지 등록할 수 있어요."); return; }
-                    final int slot = free;
+                    final int slot = AssistantCatalog.slot(savedPackages(prefs), pkg);
+                    if (slot == 0) { var full = new JSObject(); full.put("full", true); call.resolve(full); return; }
                     var input = new android.widget.EditText(getActivity());
                     input.setSingleLine();
                     input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
@@ -293,14 +295,71 @@ public class CodiSharePlugin extends Plugin {
                     new android.app.AlertDialog.Builder(getActivity()).setTitle(chosen.name() + " · 휴대폰에서 부를 이름")
                         .setView(input).setPositiveButton("등록", (d, w) -> {
                             String alias = input.getText().toString().trim();
-                            prefs.edit().putString("pkg" + slot, pkg)
-                                .putString("label" + slot, alias.isEmpty() ? chosen.name() : alias).apply();
-                            var result = new JSObject(); result.put("slot", slot); result.put("name", chosen.name());
-                            call.resolve(result);
-                        }).setNegativeButton("취소", (d, w) -> call.resolve())
-                        .setOnCancelListener(d -> call.resolve()).show();
-                }).setOnCancelListener(d -> call.resolve()).show();
+                            call.resolve(save(prefs, chosen, alias.isEmpty() ? chosen.name() : alias));
+                        }).setNegativeButton("취소", (d, w) -> call.resolve(cancelled()))
+                        .setOnCancelListener(d -> call.resolve(cancelled())).show();
+                }).setOnCancelListener(d -> call.resolve(cancelled())).show();
         });
+    }
+
+    /** 이 기기에 설치돼 글을 넘길 수 있는 AI 비서(목록 순서). 아이콘은 작은 PNG(data URL)로만, 기기 밖(서버)으로 보내지 않는다. */
+    @PluginMethod
+    public void assistantChoices(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            var list = new com.getcapacitor.JSArray();
+            var result = new JSObject();
+            if (!trustedPage()) { result.put("list", list); call.resolve(result); return; }
+            var pm = getContext().getPackageManager();
+            for (var e : installedAssistants(pm)) {
+                var row = new JSObject();
+                row.put("pkg", e.pkg()); row.put("name", e.name()); row.put("role", e.role());
+                String icon = iconData(pm, e.pkg());
+                if (icon != null) row.put("icon", icon);
+                list.put(row);
+            }
+            result.put("list", list);
+            call.resolve(result);
+        });
+    }
+
+    private List<AssistantCatalog.Entry> installedAssistants(PackageManager pm) {
+        return AssistantCatalog.available(pkg -> route(pm, pkg) != null, launchers(pm, null));
+    }
+
+    private static List<String> savedPackages(android.content.SharedPreferences prefs) {
+        var saved = new java.util.ArrayList<String>();
+        for (int i = 1; i <= 5; i++) saved.add(prefs.getString("pkg" + i, ""));
+        return saved;
+    }
+
+    /** 칸에 저장하고 {slot, name}. 칸이 다 찼으면 {full:true}. 서버에는 앱 종류 이름만 가고 별칭은 기기에만 둔다. */
+    private static JSObject save(android.content.SharedPreferences prefs, AssistantCatalog.Entry chosen, String alias) {
+        int slot = AssistantCatalog.slot(savedPackages(prefs), chosen.pkg());
+        var result = new JSObject();
+        if (slot == 0) { result.put("full", true); return result; }
+        prefs.edit().putString("pkg" + slot, chosen.pkg()).putString("label" + slot, alias).apply();
+        result.put("slot", slot); result.put("name", chosen.name());
+        return result;
+    }
+
+    private static JSObject cancelled() { var r = new JSObject(); r.put("cancelled", true); return r; }
+
+    private static JSObject failed() { var r = new JSObject(); r.put("failed", true); return r; }
+
+    private static String iconData(PackageManager pm, String pkg) {
+        try {
+            var drawable = pm.getApplicationIcon(pkg);
+            int size = 96;
+            var bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            var canvas = new android.graphics.Canvas(bitmap);
+            drawable.setBounds(0, 0, size, size);
+            drawable.draw(canvas);
+            var out = new java.io.ByteArrayOutputStream();
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            return "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (PackageManager.NameNotFoundException | RuntimeException missing) {
+            return null;
+        }
     }
 
     /** 설치되지 않은 비서: 스토어 앱(market://), 안 되면 웹 스토어를 연다. 가입·로그인은 그 앱에서 원장이 직접 한다. */
