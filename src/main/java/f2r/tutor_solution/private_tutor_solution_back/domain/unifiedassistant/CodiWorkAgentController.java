@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
   @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
+  @org.springframework.beans.factory.annotation.Autowired private CodiProactiveAlerts proactiveAlerts;
   private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -65,6 +66,38 @@ public class CodiWorkAgentController {
       @PathVariable java.util.UUID id,@RequestBody CodiDelegations.Material body,HttpServletRequest req,HttpServletResponse res) {
     requireOrigin(req,res);
     return Map.of("report",delegations.review(p.userId(),access.requireWorkspace(p),room,id,body));
+  }
+
+  /** 코디가 먼저 찾은 일(규칙 기반, 모델 호출 없음). 숨긴 카드는 빼고 최대 4개. */
+  @GetMapping("/alerts")
+  public Map<String, List<CodiProactiveAlerts.Alert>> alerts(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    return Map.of("alerts", proactiveAlerts.read(principal));
+  }
+
+  public record AlertHide(String key, String scope) {}
+
+  /** 「다음에」(TODAY)는 오늘만, 「다시 보지 않기」(KIND)는 이 종류를 계속 숨긴다. */
+  @PostMapping("/alerts/hide")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void hideAlert(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody AlertHide body,
+      HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    if (body == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    try {
+      proactiveAlerts.hide(principal, body.key(), body.scope());
+    } catch (IllegalArgumentException invalid) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
+    }
+  }
+
+  /** 아침 브리핑: 제목 1줄 + 항목 3~5개. 휴대폰 아침 알림이 기기 일정과 합쳐 보여 준다. */
+  @GetMapping("/briefing")
+  public CodiProactiveAlerts.Briefing briefing(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    return proactiveAlerts.briefing(principal);
   }
 
   @PostMapping("/acceptance/conversations")

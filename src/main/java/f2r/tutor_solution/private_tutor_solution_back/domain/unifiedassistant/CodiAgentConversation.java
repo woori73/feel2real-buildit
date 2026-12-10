@@ -27,6 +27,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
   @org.springframework.beans.factory.annotation.Autowired private CodiChatGpt chatGpt;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -327,12 +328,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
-      var reply = "ChatGPT".equals(provider(body))
+      // 「뭐부터 할까?」에 화면 카드와 같은 근거로 답하도록 먼저 알리기 요약을 캐시 밖 블록에 붙인다.
+      String situation = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
+      var reply = CodiMessages.withSituation(situation, () -> "ChatGPT".equals(provider(body))
           ? chatGpt.answer(exchanges, prompt, photos, active, activity)
           : Boolean.TRUE.equals(body.phoneReady())
               ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
               : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)
-              : messages.answer(exchanges, question, photos, active, activity, prompt);
+              : messages.answer(exchanges, question, photos, active, activity, prompt));
       if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
         String content = question + " " + reply.phone().message();
         if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL

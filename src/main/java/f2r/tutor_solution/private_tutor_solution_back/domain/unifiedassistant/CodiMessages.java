@@ -75,10 +75,30 @@ class CodiMessages implements AutoCloseable {
     return "현재 한국 시간 " + KOREAN_NOW.format(ZonedDateTime.now(clock.withZone(KstTime.ZONE)));
   }
 
+  /** 이번 답에만 붙는 상황(먼저 알리기 요약). 캐시되는 SYSTEM 뒤, 매번 바뀌는 시각 블록에만 들어간다. */
+  private static final ThreadLocal<String> SITUATION = new ThreadLocal<>();
+
+  /** call 안에서 만드는 요청의 매번 바뀌는 블록 끝에 situation을 붙인다. 캐시 앞부분(도구·SYSTEM)은 그대로다. */
+  static <T> T withSituation(String situation, java.util.function.Supplier<T> call) {
+    String previous = SITUATION.get();
+    SITUATION.set(situation == null ? "" : situation);
+    try {
+      return call.get();
+    } finally {
+      if (previous == null) SITUATION.remove(); else SITUATION.set(previous);
+    }
+  }
+
+  /** 캐시 경계 밖(매번 바뀌는 부분): 한국 시각 + 이번 답의 상황. */
+  static String dynamicContext(InstantSource clock) {
+    String situation = SITUATION.get();
+    return today(clock) + (situation == null ? "" : situation);
+  }
+
   private List<BetaTextBlockParam> systemBlocks() {
     return List.of(BetaTextBlockParam.builder().text(SYSTEM)
         .cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
-        BetaTextBlockParam.builder().text(today(clock)).build());
+        BetaTextBlockParam.builder().text(dynamicContext(clock)).build());
   }
 
   MessageCreateParams request(

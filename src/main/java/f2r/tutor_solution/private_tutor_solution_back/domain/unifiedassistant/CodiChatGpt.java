@@ -77,7 +77,7 @@ final class CodiChatGpt {
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
     while (System.nanoTime() < deadline) {
       var request = Map.of("model", model, "store", false, "stream", true,
-          "instructions", CodiMessages.SYSTEM + "\n" + CodiMessages.today(clock),
+          "instructions", CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock),
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
       var response = stream(request, key, deadline, turn, activity);

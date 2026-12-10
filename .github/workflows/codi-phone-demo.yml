@@ -19,6 +19,8 @@ on:
       - 'mobile/codi/android/app/src/**/CodiHandoff*.java'
       - 'mobile/codi/android/app/src/**/CodiIntents*.java'
       - 'mobile/codi/android/app/src/**/AndroidManifest.xml'
+      - 'mobile/codi/android/app/src/**/MorningBrief*.java'
+      - 'mobile/codi/android/app/src/**/CodiMorning*.java'
       - '.github/workflows/codi-phone-demo.yml'
   workflow_dispatch:
 permissions:
