@@ -149,4 +149,51 @@ class CodiPhoneActionTest {
     assertThat(CodiPhoneAction.schema()).containsKeys("when", "minutes", "subject");
     assertThat(CodiPhoneAction.readinessNote(false)).contains("휴대폰 직접 조작 꺼짐", "알람·타이머·일정");
   }
+
+  // ── 말로 앱 찾아 켜기(APP OPEN): 이름만 기기로 가고, 설치된 앱 목록은 기기 밖으로 나가지 않는다 ──
+  @Test void givenOpenApp_whenPhoneOff_thenOpenAppCardWithNameOnlyAndNoApproval() {
+    // given: 직접 조작이 꺼진 앱(스토어)에서도 앱 열기는 쓸 수 있다.
+    var args = Map.<String, Object>of("app", "APP", "action", "OPEN", "target", "카카오맵");
+    // when
+    var plan = CodiPhoneAction.parse(args, false);
+    // then
+    assertThat(plan.cardStatus()).isEqualTo("phone_open_app");
+    assertThat(plan.needsApproval()).isFalse();
+    assertThat(plan.device()).containsEntry("app", "APP").containsEntry("action", "OPEN")
+        .containsEntry("target", "카카오맵").containsEntry("message", "");
+    assertThat(plan.summary()).contains("앱 열기", "카카오맵", "휴대폰 밖으로 보내지 않습니다");
+  }
+
+  @Test void givenOpenApp_whenCategoryWordWithMessage_thenMessageDroppedAndNameKept() {
+    // given: 모델이 message 를 붙여도 기기로는 이름만 간다.
+    var args = Map.<String, Object>of("app", "APP", "action", "OPEN", "target", " 배달앱 ", "message", "아무 말");
+    // when
+    var plan = CodiPhoneAction.parse(args, true);
+    // then
+    assertThat(plan.target()).isEqualTo("배달앱");
+    assertThat(plan.message()).isEmpty();
+  }
+
+  @Test void givenOpenApp_whenWrongActionEmptyLongOrContact_thenRejected() {
+    // given
+    for (var args : List.<Map<String, Object>>of(
+        Map.of("app", "APP", "action", "SEND", "target", "카카오톡"),
+        Map.of("app", "APP", "action", "OPEN", "target", ""),
+        Map.of("app", "APP", "action", "OPEN", "target", "가".repeat(41)),
+        Map.of("app", "APP", "action", "OPEN", "target", "010-0000-0000"))) {
+      // when / then
+      assertThatThrownBy(() -> CodiPhoneAction.parse(args, true)).as(args.toString())
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test void givenSchemaAndRules_thenOpenAppDescribedForModel() {
+    // given / when
+    var schema = CodiPhoneAction.schema();
+    // then
+    assertThat(schema.get("app").get("enum").toString()).contains("APP");
+    assertThat(schema.get("action").get("enum").toString()).contains("OPEN");
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("app=APP", "action=OPEN");
+    assertThat(CodiPhoneAction.readinessNote(false)).contains("APP OPEN");
+  }
 }

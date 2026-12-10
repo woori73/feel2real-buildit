@@ -96,3 +96,13 @@ test('given a non-delegate card or no device list when choosing handoff targets 
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), []);
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, both).map(a => a.label), ['예시']);
 });
+
+test('given an open-app card when choosing buttons then the device opens it without approval or share buttons', () => {
+  // given
+  const { phoneButtons } = require('../../main/resources/static/js/codi_work_agent.js');
+  const card = { type: 'PHONE_ACTION', status: 'phone_open_app', phone: { app: 'APP', action: 'OPEN', target: '카카오맵' } };
+  // when
+  const buttons = phoneButtons(card, false, false);
+  // then
+  assert.deepEqual(buttons, { direct: false, share: false, primary: 'direct', openApp: true });
+});

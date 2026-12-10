@@ -179,4 +179,24 @@ class CodiMessagesPhoneTest {
     assertThat(tools.get(tools.size() - 1).path("description").asText())
         .contains("알람·타이머·일정", "권한이 없어도");
   }
+
+  @Test
+  void givenStoreApp_whenOwnerAsksToOpenApp_thenOpenAppCardCarriesOnlyTheSpokenName() throws Exception {
+    // given: 「배달앱 켜 줘」 → 모델이 APP OPEN 을 부른다. 서버로는 말한 이름만 오고 설치된 앱 목록은 오지 않는다.
+    var open = Map.<String, Object>of("app", "APP", "action", "OPEN", "target", "배달앱");
+    var bodies = new CopyOnWriteArrayList<JsonNode>();
+    // when
+    var reply = withServer(bodies, (exchange, call) -> sendToolUse(exchange, open), transport ->
+        transport.answer(List.of(), "배달앱 켜 줘", null, null));
+    var cards = CodiAgentConversation.withPhoneCard(List.of(), reply.phone());
+    // then
+    assertThat(reply.phone().cardStatus()).isEqualTo("phone_open_app");
+    assertThat(reply.text()).contains("앱 열기", "배달앱");
+    assertThat(cards.getFirst().type()).isEqualTo("PHONE_ACTION");
+    assertThat(cards.getFirst().status()).isEqualTo("phone_open_app");
+    assertThat(cards.getFirst().phone()).containsEntry("app", "APP").containsEntry("action", "OPEN")
+        .containsEntry("target", "배달앱");
+    var tools = bodies.getFirst().path("tools");
+    assertThat(tools.get(tools.size() - 1).path("description").asText()).contains("app=APP");
+  }
 }

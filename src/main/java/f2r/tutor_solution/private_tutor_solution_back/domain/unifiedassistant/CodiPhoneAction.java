@@ -21,20 +21,22 @@ final class CodiPhoneAction {
   static final String DESCRIPTION =
       "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
           + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
-          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 원장이 카드에서 확인합니다.";
+          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 원장이 카드에서 확인합니다. "
+          + "설치된 앱을 켜 달라고 하면 app=APP, action=OPEN, target=말한 앱 이름으로 부르며 코디 앱이 휴대폰 안에서 찾아 바로 엽니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
     var fields = new LinkedHashMap<String, Map<String, Object>>();
     fields.put("app", Map.of("type", "string", "enum",
         java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANT_3", "ASSISTANT_4", "ASSISTANT_5", "ASSISTANTS", "ROBOT",
-            "ALARM", "TIMER", "CALENDAR", "NAVIGATE", "PHONE", "SMS", "EMAIL")));
+            "ALARM", "TIMER", "CALENDAR", "NAVIGATE", "PHONE", "SMS", "EMAIL", "APP")));
     fields.put("action", Map.of("type", "string", "enum",
-        java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE"),
+        java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE", "OPEN"),
         "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
-            + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
+            + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE, APP=OPEN"));
     fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(원장 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
-        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 원장이 말한 그대로, 80자 이내"));
+        + " 알람·타이머 이름, 일정 제목, 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지), 또는 열 앱 이름·종류(예: 카카오맵, 배달앱)."
+        + " 원장이 말한 그대로, 80자 이내"));
     fields.put("message", Map.of("type", "string", "description", "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시. 1000자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "원장이 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
@@ -75,7 +77,9 @@ final class CodiPhoneAction {
     NAVIGATE("지도", true),
     PHONE("전화", true),
     SMS("문자", true),
-    EMAIL("메일", true);
+    EMAIL("메일", true),
+    /** 설치된 앱 열기. 앱 목록은 기기 밖으로 나가지 않고, 기기가 이름(target)만으로 찾는다. 되돌릴 수 있는 일이라 승인 없이 바로 연다. */
+    APP("앱 열기");
 
     final String label;
     /** 휴대폰 기본 앱을 Android 공식 intent 로 여는 기능(화면 조작·접근성 없음, 시연·스토어 앱 공통). */
@@ -113,6 +117,7 @@ final class CodiPhoneAction {
     String cardStatus() {
       if ("DELEGATE".equals(action)) return "phone_share_only";
       if (app.intent) return "phone_intent";
+      if (app == App.APP) return "phone_open_app";
       return !direct ? "phone_share_only" : share ? "phone_share" : "phone_direct";
     }
 
@@ -147,6 +152,7 @@ final class CodiPhoneAction {
         case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + outgoing()
             + "\n비서 앱이 열리면 직접 보내 주세요.";
         case ROBOT -> "로봇청소기: " + robotLabel(action);
+        case APP -> "앱 열기: 「" + target + "」\n코디 앱이 이 휴대폰에서 찾아 엽니다. 앱 목록은 휴대폰 밖으로 보내지 않습니다.";
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
         case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
         case CALENDAR -> "일정 「" + target + "」 " + when.replace('T', ' ') + " (" + minutes + "분)"
@@ -222,6 +228,9 @@ final class CodiPhoneAction {
       case ALARM, TIMER, CALENDAR, NAVIGATE, PHONE, SMS, EMAIL -> {
         return intentPlan(app, action, target, message, args);
       }
+      case APP -> {
+        return openAppPlan(action, target);
+      }
     }
     // 화면 녹화는 원장이 원할 때만(뜻으로 판단). 기기에서 시스템 동의창을 한 번 더 거친다.
     boolean record = Boolean.TRUE.equals(args.get("record")) || "true".equals(String.valueOf(args.get("record")));
@@ -290,6 +299,15 @@ final class CodiPhoneAction {
     return new Plan(app, action, target, message, false, true, false, when, minutes, subject);
   }
 
+  /** 앱 열기: 이름만 받는다(40자 이내). 직접 조작 설정과 상관없이 코디 앱이 공식 방법(실행 화면 열기)으로 연다. */
+  static Plan openAppPlan(String action, String target) {
+    require("OPEN".equals(action), "앱은 열기만 할 수 있어요.");
+    require(!target.isEmpty(), "열 앱 이름을 알려 주세요.");
+    require(target.length() <= 40, "앱 이름은 40자 이내로 알려 주세요.");
+    noContacts(target);
+    return new Plan(App.APP, action, target, "", false, true, false);
+  }
+
   private static String alarmTime(String when) {
     try {
       String time = when.contains("T") ? when.substring(when.indexOf('T') + 1) : when;
@@ -337,6 +355,6 @@ final class CodiPhoneAction {
     return ready
         ? "\n\n[기기 상태] 원장 휴대폰 조작 사용 가능(phone_action)."
         : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·외부 비서 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
-            + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
+            + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있고, 설치된 앱 열기(APP OPEN)도 쓸 수 있습니다.";
   }
 }
