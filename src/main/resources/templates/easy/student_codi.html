@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>F2R 학원 전용 코디 - 주간 리포트</title>
+  <th:block th:replace="~{fragments/_admin_topnav :: head}"></th:block>
+  <link rel="stylesheet" href="/css/easy.css">
+  <style>
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
+    .kpi b { display: block; font-size: 22px; }
+    .kpi span { font-size: 12px; color: #4a5568; }
+    .lst { list-style: none; margin: 6px 0; padding: 0; }
+    .lst li { border-top: 1px solid #edf2f7; padding: 8px 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+    .lst li button, .row-btns button { width: auto; margin: 0; padding: 4px 10px; font-size: 12px; }
+    .muted { color: #718096; font-size: 12px; }
+    .summary { background: #f7fafc; border-radius: 10px; padding: 12px; line-height: 1.7; }
+    .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    #msg { color: #c53030; font-size: 13px; min-height: 1em; }
+  </style>
+</head>
+<body data-no-assistant-welcome>
+<th:block th:replace="~{fragments/_admin_topnav :: topnav('easy')}"></th:block>
+<main class="easy-container">
+  <h1 class="easy-title">F2R 학원 전용 코디 — 주간 리포트</h1>
+  <p class="muted">숫자·학년·익명 번호만 보입니다(학생 실명 없음). 다음 주 개선 후보는 규칙으로 고릅니다(모델 호출 없음).</p>
+  <div class="easy-card">
+    <div class="form-group"><label for="business">사업체</label><select id="business"></select></div>
+    <div class="form-group"><label for="week">주(월요일)</label><input id="week" type="date"></div>
+    <button type="button" id="reload">불러오기</button>
+    <p id="msg" role="status"></p>
+  </div>
+  <div class="easy-card"><h2>실증 요약 3줄(사업계획서용)</h2><div class="summary" id="summary"></div></div>
+  <div class="easy-card"><h2>핵심 숫자</h2><div class="kpis" id="kpis"></div></div>
+  <div class="easy-card"><h2>다음 주 개선 후보 3개</h2><ol class="lst" id="candidates"></ol></div>
+  <div class="easy-card"><h2>기능별 사용 순위</h2><ol class="lst" id="ranking"></ol></div>
+  <div class="easy-card"><h2>자주 시도하다 그만두는 곳(이탈 지점)</h2><ul class="lst" id="dropoffs"></ul></div>
+  <div class="easy-card"><h2>요청은 많은데 아직 없는 기능</h2><ul class="lst" id="missing"></ul></div>
+  <div class="easy-card"><h2>학생 목소리(바라는 점·제안·불편)</h2><ul class="lst" id="voices"></ul></div>
+  <div class="easy-card"><h2>학생 제안 → 반영됨</h2><ul class="lst" id="reflected"></ul></div>
+  <div class="easy-card"><h2>홍보용 성과 요약(동의한 학생만, 숫자만)</h2><div class="summary" id="promo"></div></div>
+  <div class="easy-card"><h2>보호자 동의 확인(만 14세 미만)</h2>
+    <p class="muted">서면 동의서를 받은 학생만 「서면 동의 받음」을 누르세요. 보호자 연락처는 받지 않습니다.</p>
+    <ul class="lst" id="consents"></ul></div>
+</main>
+<script src="/js/api.js"></script><script src="/js/easy_api.js"></script>
+<script src="/js/student_codi_report.js?v=20261226-1"></script>
+</body>
+</html>

@@ -115,6 +115,35 @@ final class CodiChatGpt {
     throw failure("provider_timeout", turn);
   }
 
+  /** 자동 압축 요약(같은 모델, 저장 안 함). 지시문을 instructions 맨 앞에 둬 공급자 자동 캐시가 앞부분을 재사용한다. */
+  String summarize(String instruction, String transcript) {
+    String key = key();
+    var body = Map.of("model", model, "store", false, "instructions", instruction,
+        "input", transcript, "max_output_tokens", CodiCompaction.SUMMARY_TOKENS);
+    try {
+      var request = HttpRequest.newBuilder(endpoint)
+          .timeout(Duration.ofSeconds(120))
+          .header("Content-Type", "application/json")
+          .header("Authorization", "Bearer " + key)
+          .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+      var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() != 200)
+        throw failure(CodiMessages.providerErrorCode(response.statusCode(), ""), null);
+      var text = new StringBuilder();
+      for (var item : json.readTree(response.body()).path("output")) {
+        if (!"message".equals(item.path("type").asText())) continue;
+        for (var part : item.path("content"))
+          if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+      }
+      return text.toString();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw failure("provider_connection", null);
+    } catch (IOException | tools.jackson.core.JacksonException e) {
+      throw failure("provider_connection", null);
+    }
+  }
+
   private JsonNode stream(Map<String, Object> body, String key, long deadline,
       CodiAgentMcp.Turn turn, CodiToolActivity activity) {
     try {

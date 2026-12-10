@@ -16,6 +16,19 @@ buildit:
     # 개인 비서(업무 공간 0) 전체 끄기 / 계정별 끄기(쉼표 id)
     personal-enabled: ${CODI_APP_PERSONAL_ENABLED:true}
     disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
+  # F2R 학원 전용 코디(재원생 파일럿, 2026-12-26~). 학생은 무료, 결제·한도 구매 화면 없음.
+  student-codi:
+    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 10~15명 파일럿이라 넉넉하게.
+    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:60}
+    # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
+    pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
+    retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
+    # 1인당 AI 비용 추정 단가(100만 토큰당 원). light = 대화, deep = 사진 풀이.
+    won-per-mtok:
+      light-input: ${STUDENT_CODI_WON_LIGHT_IN:1500}
+      light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
+      deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}
+      deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
 
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
@@ -99,6 +112,12 @@ codi:
   openai:
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
+  # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
+  # 최근 keep-turns문답·keep-tokens 안쪽은 원문 그대로 둔다. 200K 창에서 도구·지시·사진·출력 여유를 빼고도 넉넉하게 잡았다.
+  compact:
+    trigger-tokens: ${CODI_COMPACT_TRIGGER_TOKENS:100000}
+    keep-tokens: ${CODI_COMPACT_KEEP_TOKENS:30000}
+    keep-turns: ${CODI_COMPACT_KEEP_TURNS:16}
   # 코디 평소 목소리 = 무료 CPU 모델 Supertonic(여성 F1, 남성 M1). 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
   # demo-mode=true일 때만 여성이 ElevenLabs 미나(크레딧 사용). 원장 결정 12-07: 시연 때만 켠다.
   voice:

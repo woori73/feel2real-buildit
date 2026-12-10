@@ -31,6 +31,8 @@ public class StudentAppCodeService {
   static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   static final int LENGTH = 8;
   public static final String APP_PATH = "/naesintest/app";
+  /** F2R 학원 전용 코디(재원생 파일럿 2026-12-26). 초대 링크로 들어온 학생의 첫 화면. */
+  public static final String CODI_PATH = "/naesintest/app/codi";
 
   private final StudentAppCodeRepository codes;
   private final EasyStudentRepository students;

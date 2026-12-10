@@ -341,3 +341,6 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiMorning { width: min(24rem, 94vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); overflow-wrap: anywhere; }
 #codiMorning label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 #codiMorning button { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }
+
+/* 자동 압축 표시: 답 위의 작은 한 줄 */
+.codi-compact-note { margin: 4px 0; text-align: center; font-size: .78rem; color: #8a7f70; }

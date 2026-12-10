@@ -1,0 +1,82 @@
+const { test, expect } = require('@playwright/test');
+
+// 학원 전용 코디(학생용) 기본 흐름. 실제 페이지(/naesintest/app/codi)에 합성 응답만 넣는다(실제 학생 자료·AI 호출 없음).
+const origin = process.env.F2R_E2E_BASE_URL || 'http://localhost:8080';
+test.use({ baseURL: origin, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+function homeBody(consented) {
+  return {
+    brand: 'F2R 학원 전용 코디', callName: '하늘', grade: 2, consented,
+    usageNotice: '서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요.',
+    ideaNotice: '', nickname: null, creditOk: false, betaOk: false, promoOk: false,
+    examTitle: '기말고사', examDate: '2027-01-09', daysLeft: 12, dailyLimit: 60, usedToday: 0,
+    cards: consented ? [
+      { kind: 'EXAM', title: '시험 D-12', body: '하늘, 기말고사 12일 남았어. 오늘은 약점인 관계대명사 5문제 + 학원 진도 복습 20분.', action: { label: '오늘 할 공부 보기', feature: 'CHIP_TODAY' } },
+      { kind: 'HOMEWORK', title: '학원 숙제', body: '워크북 p.40', action: { label: '숙제 모르는 문제 찍기', feature: 'PHOTO_SOLVE' } }
+    ] : [],
+    candidates: [], credits: {}, assistants: []
+  };
+}
+
+async function mockApi(page, events) {
+  let consented = false;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('**/api/naesintest/app/codi/**', async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace('/api/naesintest/app/codi', '');
+    const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/home') return json(homeBody(consented));
+    if (path === '/consent') { consented = true; return json(homeBody(true)); }
+    if (path === '/events') { events.push(route.request().postDataJSON().feature); return route.fulfill({ status: 204 }); }
+    if (path === '/ask') return json({ text: '오늘은 관계대명사 5문제부터 풀자!', usedToday: 1, dailyLimit: 60 });
+    if (path === '/contributions') return json([]);
+    return json({});
+  });
+}
+
+async function noHorizontalScroll(page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+test('given 초대 링크로 들어온 학생 when 동의하고 칩 하나를 누르면 then 먼저 알리기 카드와 답이 바로 보인다', async ({ page }) => {
+  // given
+  const events = [];
+  await mockApi(page, events);
+  await page.goto('/naesintest/app/codi');
+  await expect(page.locator('h1')).toHaveText('F2R 학원 전용 코디');
+  await expect(page.locator('#scConsent')).toBeVisible();
+  await expect(page.locator('#scUsageNotice')).toContainText('익명');
+
+  // when
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+
+  // then
+  await expect(page.locator('#scCards li')).toHaveCount(2);
+  await expect(page.locator('#scCards')).toContainText('시험 D-12');
+  await page.getByRole('button', { name: '오늘 할 공부', exact: true }).click();
+  await expect(page.locator('#scLog')).toContainText('오늘은 관계대명사 5문제부터 풀자!');
+  await expect(page.locator('#scLimit')).toContainText('1 / 60');
+  await page.getByRole('button', { name: '시험까지 며칠?' }).click();
+  await expect(page.locator('#scLog')).toContainText('D-12');
+  await expect.poll(() => events).toContain('CHIP_EXAM_DAYS');
+  await noHorizontalScroll(page);
+});
+
+test('given 360px 화면에 글자 200% when 첫 화면을 보면 then 가로로 넘치지 않는다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  await expect(page.locator('#scCards li')).toHaveCount(2);
+
+  // when
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+
+  // then
+  await noHorizontalScroll(page);
+  await expect(page.locator('#scSteps li')).toHaveCount(5);
+  await expect(page.getByRole('button', { name: '수행평가 도와줘' })).toBeVisible();
+});
