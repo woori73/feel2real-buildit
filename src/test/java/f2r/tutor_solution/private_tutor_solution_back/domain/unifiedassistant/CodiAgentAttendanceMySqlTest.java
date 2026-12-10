@@ -108,6 +108,31 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenRepeatedSharedResult_whenReviewing_thenClaimReturnedBeforeCallingModelOnlyOnce() {
+    var chief = mock(CodiChiefCompare.class);
+    var budget = mock(AssistantModelBudget.class);
+    var store = new CodiDelegations(db, java.time.Clock.systemUTC(), chief, budget);
+    var start = new CodiDelegations.Start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
+        CodiDelegations.Summary.일정조사);
+    store.start(7, 11, start);
+    var material = new CodiDelegations.Material(UUID.randomUUID(), "가명 행사 일정 조사", "오전 개장", null, null);
+    when(budget.tryAcquireCodi(7L)).thenReturn(true);
+    when(chief.review(anyString(), anyList())).thenAnswer(call -> {
+      assertThat(store.list(7, 11, start.room())).singleElement()
+          .extracting(CodiDelegations.Receipt::state).isEqualTo("RETURNED");
+      return new CodiChiefCompare.Report("검토 완료", 0, 0);
+    });
+
+    assertThat(store.review(7, 11, start.room(), start.id(), material)).isEqualTo("검토 완료");
+    assertThatThrownBy(() -> store.review(7, 11, start.room(), start.id(), material))
+        .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+            error -> assertThat(error.getStatusCode().value()).isEqualTo(409));
+    verify(chief, times(1)).review(anyString(), anyList());
+    verify(budget, times(1)).tryAcquireCodi(7L);
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenThirtyMinutesWithoutReturn_whenProgressIsOpenedTwice_thenExpiredAndOneNotification() {
     var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-09T07:00:00Z"),java.time.ZoneOffset.UTC);
     var start = new CodiDelegations.Start(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,CodiDelegations.Summary.일정조사);

@@ -78,10 +78,11 @@ class CodiDelegations {
         + " AND id=? AND state<>'RETURNED'",owner,academy,room.toString(),id.toString());
   }
 
+  @Transactional
   String review(long owner, long academy, UUID room, UUID id, Material m) {
     if (m == null || m.inputId == null || m.plan == null || m.plan.isBlank() || m.plan.length()>1800) throw bad();
     var target = receipt(owner,academy,room,id);
-    if ("RETURNED".equals(target.state) && !sameReturn(owner,academy,room,id,m.inputId)) throw bad();
+    if ("RETURNED".equals(target.state)) throw alreadyReturned();
     var answers = new ArrayList<CodiChiefCompare.Answer>();
     if (m.peerId != null) {
       var peer = receipt(owner,academy,room,m.peerId);
@@ -89,17 +90,16 @@ class CodiDelegations {
       answers.add(answer(peer.slot, m.peerText));
     }
     answers.add(answer(target.slot,m.text));
-    if (!budget.tryAcquireCodi(owner)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-    String report = chief.review(m.plan,answers).text();
     int claimed = db.update("UPDATE " + TABLE + " SET state='RETURNED',return_id=? WHERE " + SCOPE
         + " AND id=? AND state<>'RETURNED'" + ACTIVE,m.inputId.toString(),owner,academy,room.toString(),id.toString());
-    if (claimed == 0 && !sameReturn(owner,academy,room,id,m.inputId)) throw new ResponseStatusException(HttpStatus.CONFLICT);
-    return report;
+    if (claimed == 0) throw alreadyReturned();
+    if (!budget.tryAcquireCodi(owner)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+    // Keep the claim transactional so a failed review can be retried.
+    return chief.review(m.plan,answers).text();
   }
 
-  private boolean sameReturn(long owner,long academy,UUID room,UUID id,UUID input) {
-    return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM " + TABLE + " WHERE " + SCOPE
-        + " AND id=? AND return_id=?" + ACTIVE + ")",Boolean.class,owner,academy,room.toString(),id.toString(),input.toString()));
+  private static ResponseStatusException alreadyReturned() {
+    return new ResponseStatusException(HttpStatus.CONFLICT, "이미 검토한 위임 결과입니다.");
   }
 
   private static CodiChiefCompare.Answer answer(int slot,String text) {
