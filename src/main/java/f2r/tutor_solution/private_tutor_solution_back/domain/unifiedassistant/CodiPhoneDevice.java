@@ -62,6 +62,6 @@ final class CodiPhoneDevice {
   }
 
   private static AccessDeniedException denied() {
-    return new AccessDeniedException("허용된 원장 기기에서 시작해 주세요.");
+    return new AccessDeniedException("허용된 기기에서 시작해 주세요.");
   }
 }
