@@ -25,6 +25,7 @@ const folder = process.env.SETUP_EVIDENCE;
       click('저장하고 다음')
     ]);
     expect(profileSaved.ok()).toBeTruthy();
+    await expect(page.getByLabel('반 이름')).toBeVisible();
     await page.getByRole('button', {name:'학원 정보', exact:true}).click();
     await page.getByLabel('은행', {exact:true}).fill('시험은행');
     await page.getByLabel('새 계좌번호').fill('0'.repeat(6) + '5678');
