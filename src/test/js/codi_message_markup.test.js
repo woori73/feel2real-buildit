@@ -53,3 +53,45 @@ test('given 마크다운 링크 when 그리면 then 기존처럼 이름이 보�
   assert.equal(found.length, 1);
   assert.equal(found[0].textContent, '안내 보기');
 });
+
+const textOf = n => n.tag === '#text' ? n.text : n.textContent ?? (n.children || []).map(textOf).join('');
+
+test('given 「>」 줄이 이어진 답 when 그리면 then 한 인용 상자이고 빈 「>」 줄은 문단을 나눈다', () => {
+  // given
+  const render = load('https://codi-staging.feel2real.co.kr');
+  const root = node('div');
+  const quotes = [];
+  // when
+  render(root, '안내문 초안입니다.\n> 안녕하세요, **예시학원**입니다.\n> 내일은 휴강입니다.\n>\n> 감사합니다.\n끝.',
+    { quoteActions: (box, text) => quotes.push({ box, text }) });
+  // then
+  const [intro, box, outro] = root.children;
+  assert.equal(intro.tag, 'p');
+  assert.equal(box.tag, 'blockquote');
+  assert.equal(box.className, 'codi-quote');
+  assert.equal(outro.tag, 'p');
+  const paragraphs = box.children.filter(c => c.tag === 'p');
+  assert.equal(paragraphs.length, 2);
+  assert.ok(paragraphs[0].children.some(c => c.tag === 'br'));
+  assert.ok(paragraphs[0].children.some(c => c.tag === 'strong' && textOf(c) === '예시학원'));
+  assert.equal(quotes.length, 1);
+  assert.equal(quotes[0].text, '안녕하세요, 예시학원입니다.\n내일은 휴강입니다.\n\n감사합니다.');
+  assert.ok(!textOf(root).includes('>'));
+});
+
+test('given 인용 속 HTML 같은 글 when 그리면 then 글자 그대로 텍스트 노드다', () => {
+  const render = load('https://codi-staging.feel2real.co.kr');
+  const root = node('div');
+  render(root, '> <img src=x onerror=alert(1)>');
+  const [box] = root.children;
+  assert.equal(box.tag, 'blockquote');
+  assert.equal(textOf(box), '<img src=x onerror=alert(1)>');
+  assert.ok(!JSON.stringify(box).includes('"tag":"img"'));
+});
+
+test('given 따로 떨어진 두 인용 when 그리면 then 상자 두 개, 빈 인용은 그리지 않는다', () => {
+  const render = load('https://codi-staging.feel2real.co.kr');
+  const root = node('div');
+  render(root, '> 첫째\n\n> 둘째\n\n>\n> ');
+  assert.deepEqual(root.children.map(c => c.tag), ['blockquote', 'blockquote']);
+});

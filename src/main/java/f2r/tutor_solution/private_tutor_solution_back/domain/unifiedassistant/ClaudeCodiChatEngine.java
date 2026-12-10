@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.models.messages.*;
@@ -30,7 +31,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
       @Value("${buildit.codi-chat.key-file:}") String keyFile,
       @Value("${buildit.codi-chat.model:claude-haiku-5-5}") String chatModel,
       @Value("${buildit.codi-chat.grading-model:claude-sonnet-5-5}") String gradingModel) {
-    this(dedicated ? dedicatedClient(keyFile) : (globalEnabled ? AnthropicOkHttpClient.fromEnv() : null),
+    this(dedicated ? dedicatedClient(keyFile) : (globalEnabled ? ClaudeClients.fromEnv() : null),
         chatModel, gradingModel);
   }
 
@@ -41,6 +42,8 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   static AnthropicClient dedicatedClient(String keyFile) {
+    // AWS 통로에서는 코디도 같은 AWS 자격 증명을 쓴다(전용 Anthropic 키 파일 불필요).
+    if (ClaudeClients.backend() == ClaudeClients.Backend.AWS) return ClaudeClients.fromEnv();
     if (keyFile.isBlank()) throw new IllegalStateException("코디 전용 Claude 자격 증명을 설정해 주세요.");
     String key;
     try {

@@ -1,7 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.helpers.BetaMessageAccumulator;
 import com.anthropic.models.beta.messages.*;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
@@ -59,7 +59,7 @@ class CodiMessages implements AutoCloseable {
     this(
         dedicated
             ? ClaudeCodiChatEngine.dedicatedClient(keyFile)
-            : global ? AnthropicOkHttpClient.fromEnv() : null,
+            : global ? ClaudeClients.fromEnv() : null,
         quick,
         deep,
         clock);
