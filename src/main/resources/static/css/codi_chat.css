@@ -445,3 +445,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiAgentConnect details { color: var(--muted); font-size: .875rem; }
 #codiAgentConnect summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 #codiConsent { width: 100%; min-height: 48px; border: 0; border-radius: 24px; background: var(--ink); color: #fff; font-weight: 700; cursor: pointer; }
+/* ☰ 설정: 「답변 AI  자동 ▾」 한 줄. 진단 정보가 없는 사용자에게는 빈 「고급 설정」을 숨긴다. */
+#codiDrawer .codi-brain-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 16px; cursor: pointer; }
+#codiDrawer .codi-brain-row select { margin-left: auto; min-height: 44px; max-width: 60%; padding: 0 6px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+#codiAdvanced:has(> #codiDebugOption[hidden]) { display: none; }

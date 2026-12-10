@@ -22,10 +22,10 @@ test('given a delayed conversation script when the page opens then session resto
 test('given automatic selection when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
   const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
   const menu = page.getByRole('button', {name:'메뉴 열기'});
-  const model = page.getByRole('combobox', {name:'답변 모델'});
+  const model = page.getByRole('combobox', {name:'답변 AI'});
   await menu.click();
-  await expect(model).toBeHidden();
-  await page.getByText('고급 설정', {exact:true}).click();
+  // 설정 묶음에 한 줄로 바로 보인다(고급 설정을 열지 않아도 됨).
+  await expect(model).toBeVisible();
   await expect(model).toHaveValue('auto');
   expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await model.selectOption('chatgpt');
@@ -35,7 +35,6 @@ test('given automatic selection when choosing ChatGPT then the next turn and a r
 
   await page.reload();
   await menu.click();
-  await page.getByText('고급 설정', {exact:true}).click();
   await expect(model).toHaveValue('chatgpt');
 });
 

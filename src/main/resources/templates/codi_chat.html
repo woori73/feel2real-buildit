@@ -11,7 +11,7 @@
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-sheet-3-menu-2">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-sheet-3-menu-3">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=card-1">
@@ -95,18 +95,19 @@
           <section id="codiMenuSettings" class="codi-menu-group" aria-labelledby="codiMenuSettingsTitle">
             <h2 id="codiMenuSettingsTitle">설정</h2>
             <!-- 목소리 버튼은 codi_voice_talk.js 가 맨 앞에 붙인다. -->
+            <!-- 답변 AI 고르기(원장 요청 2026-12-10: 한쪽 사용량이 다 떨어지면 바로 바꿀 수 있게 설정 묶음에 한 줄로). 값은 사용자별로 기억한다. -->
+            <label for="codiBrain" class="codi-brain-row" data-icon="assistant">답변 AI
+              <select id="codiBrain" aria-label="답변 AI" disabled>
+                <option value="auto">자동</option>
+                <option value="claude">Claude</option>
+                <option value="chatgpt">ChatGPT</option>
+              </select>
+            </label>
             <button type="button" id="codiTourOpen" data-icon="guide">사용법 다시 보기</button>
             <a href="/codi/privacy" data-icon="shield">데이터와 개인 정보</a>
-            <!-- 답변 모델 수동 선택은 고급 설정에만 둔다(CLAUDE.md 코디 최고 강령: 수동 모델 선택은 고급 설정으로만). -->
+            <!-- 고급 설정: 답변 진단 정보(운영자용). -->
             <details id="codiAdvanced">
               <summary data-icon="sliders">고급 설정</summary>
-              <label for="codiBrain">답변 모델
-                <select id="codiBrain" disabled>
-                  <option value="auto">자동</option>
-                  <option value="claude">Claude</option>
-                  <option value="chatgpt">ChatGPT</option>
-                </select>
-              </label>
               <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
             </details>
           </section>
