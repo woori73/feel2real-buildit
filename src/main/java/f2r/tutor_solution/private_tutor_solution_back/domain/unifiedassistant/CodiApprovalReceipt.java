@@ -24,6 +24,30 @@ final class CodiApprovalReceipt {
     return String.join("\n", lines);
   }
 
+  static final String NOTICE_SAVED = "안내문 초안을 저장했습니다.";
+
+  /** 학부모 안내문 승인 결과: 저장 사실과 그 초안을 바로 여는 「카톡으로 보내기」 링크만. */
+  static String notice(JsonNode result) {
+    String path = noticeSharePath(result);
+    return path == null ? NOTICE_SAVED : NOTICE_SAVED + "\n[카톡으로 보내기](" + path + ")";
+  }
+
+  static String noticeSharePath(JsonNode result) {
+    try {
+      if (result.hasNonNull("draftId"))
+        return NOTICE_PATH + "?draft=" + UUID.fromString(result.get("draftId").asString(""));
+    } catch (IllegalArgumentException invalid) { /* shareUrl below */ }
+    try {
+      var url = URI.create(result.path("shareUrl").asString(""));
+      String query = url.getRawQuery();
+      if (NOTICE_PATH.equals(url.getPath()) && query != null && query.startsWith("draft="))
+        return NOTICE_PATH + "?draft=" + UUID.fromString(query.substring("draft=".length()));
+    } catch (IllegalArgumentException invalid) { /* no share link */ }
+    return null;
+  }
+
+  private static final String NOTICE_PATH = "/dashboard/parent-notices";
+
   static String recorded(JsonNode result) {
     var lines = new ArrayList<String>();
     lines.add("승인한 내용을 기록했습니다.");
@@ -49,10 +73,46 @@ final class CodiApprovalReceipt {
     return lines;
   }
 
-  private static String plain(JsonNode result, String key) {
+  /**
+   * 도구 결과의 message에는 사람용 문장과 모델에게 주는 안내가 섞여 올 수 있다(예: 「사용자에게 shareUrl을 주고 … 안내하세요」).
+   * 화면에는 사람용 문장만 남긴다: 문장 단위로 보고, 필드 이름·도구 이름·모델 지시가 든 문장은 뺀다.
+   */
+  static String plain(JsonNode result, String key) {
     String text = result.path(key).asString("").strip();
-    if (text.matches("(?s).*(?:[{}<>\\[\\]]|\\b(?:requestId|planHash|[a-z]+(?:_[a-z0-9]+)+)\\b|://).*")) return "";
-    return McpRedaction.text(text);
+    if (text.matches("(?s).*(?:[{}<>]|://).*")) return "";
+    var kept = new ArrayList<String>();
+    for (String sentence : text.split("(?<=[.!?。])\\s+|\\n+")) {
+      String part = sentence.strip();
+      if (!part.isEmpty() && !modelFacing(part)) kept.add(part);
+    }
+    return McpRedaction.text(String.join(" ", kept));
+  }
+
+  private static final java.util.regex.Pattern MODEL_FACING = java.util.regex.Pattern.compile(
+      "[\\[\\]]|(?<![A-Za-z0-9])(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)"
+          + "|사용자에게|원장에게|원장님께|안내하세요|호출하세요|부르세요|물으세요|하라고");
+
+  private static final java.util.regex.Pattern LINK_LINE = java.util.regex.Pattern.compile("\\[[^\\]\\n]+\\]\\([^\\s()]+\\)");
+
+  /** 이미 저장된 승인 결과(예전 형식 포함)를 다시 보일 때도 모델용 문장은 빼고 링크 줄은 그대로 둔다. */
+  static String stored(String reply) {
+    var lines = new ArrayList<String>();
+    for (String line : reply.split("\n")) {
+      String trimmed = line.strip();
+      if (LINK_LINE.matcher(trimmed).matches()) { lines.add(trimmed); continue; }
+      var kept = new ArrayList<String>();
+      for (String sentence : trimmed.split("(?<=[.!?。])\\s+")) {
+        String part = sentence.strip();
+        if (!part.isEmpty() && !modelFacing(LINK_LINE.matcher(part).replaceAll(""))) kept.add(part);
+      }
+      if (!kept.isEmpty()) lines.add(String.join(" ", kept));
+    }
+    return lines.isEmpty() ? DEFAULT : String.join("\n", lines);
+  }
+
+  /** 모델에게 하는 말(필드·도구 이름, 「사용자에게 … 안내하세요」 같은 지시)인가. */
+  static boolean modelFacing(String sentence) {
+    return MODEL_FACING.matcher(sentence).find();
   }
 
   private static boolean safeUrl(String value) {

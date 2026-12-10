@@ -86,6 +86,9 @@ public class CodiAgentMcp {
     private boolean robotCommandUsed;
     private boolean deviceConsentRequested;
     public synchronized boolean deviceConsentRequested() { return deviceConsentRequested; }
+    private boolean billingAccountMissing;
+    /** 이번 답에서 수납 계좌가 설정되지 않았다는 도구 결과를 받았는가(화면에 설정 링크를 붙인다). */
+    public synchronized boolean billingAccountMissing() { return billingAccountMissing; }
 
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
@@ -292,10 +295,11 @@ public class CodiAgentMcp {
           propose(turn, name, args, "인강 제작 요청 · " + args.path("concept").asText());
         } else propose(turn, name, args, CodiToolPresentation.draft(name, args,
             Objects.toString(def.get("description"), "")));
-        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+        return new ToolReply(awaitingOwner(name), false);
       }
       if ("f2r_tuition_bill_month".equals(name) && (args.has("bankAccountNo")
           || args.has("bankAccountHolder") || args.has("bankName"))) {
+        turn.billingAccountMissing = true;
         return new ToolReply(Map.of("needsBankAccount", true, "setupUrl", "/codi/setup#billing-account",
             "message", "원장이 설정 화면에서 수납 계좌를 직접 입력합니다."), false);
       }
@@ -313,6 +317,8 @@ public class CodiAgentMcp {
         return new ToolReply(metadata, false);
       }
       Object draftData = result instanceof McpCodiApps.Result card ? card.text() : result;
+      if (draftData instanceof Map<?, ?> reply && Boolean.TRUE.equals(reply.get("needsBankAccount")))
+        turn.billingAccountMissing = true;
       if (draft
           && draftData instanceof Map<?, ?> plan
           && plan.get("jobId") instanceof String job
@@ -325,6 +331,14 @@ public class CodiAgentMcp {
       }
       return new ToolReply(result, hasView);
     }
+  }
+
+  /** 승인 카드로 넘긴 쓰기 도구의 모델용 결과. 화면에는 나가지 않는다. */
+  static Map<String, Object> awaitingOwner(String tool) {
+    if (McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool))
+      return Map.of("status", "AWAITING_OWNER_BUTTON",
+          "note", "원장이 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
+    return Map.of("status", "AWAITING_OWNER_BUTTON");
   }
 
   private String draftSummary(Object summary) {

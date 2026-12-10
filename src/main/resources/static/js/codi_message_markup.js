@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const LINK = /(!?\[[^\]\n]+\]\((?:[^\s()]|\([^\s()]*\))+\)|`[^`\n]+`|\*\*[^*\n]+\*\*|(?:https?:\/\/|www\.)[^\s<>()\[\]"'`]+)/g;
-  const APP_LINK = /^(?:\/codi\/(?:agent\/connect|settings|memories|work-screen\/[\da-f-]{36})|\/codi|\/dashboard\/parent-notices|\/pay\/[\w-]+)(?:[?#].*)?$/;
+  const APP_LINK = /^(?:\/codi\/(?:agent\/connect|settings|setup|memories|work-screen\/[\da-f-]{36})|\/codi|\/dashboard\/parent-notices|\/pay\/[\w-]+)(?:[?#].*)?$/;
   const INTERNAL = /(?:^|\/)(?:api|mcp)(?:\/|$)/i;
 
   function appendLink(element, label, address, links, named) {

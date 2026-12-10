@@ -206,6 +206,53 @@ class CodiWorkAgentControllerTest {
   }
 
   /** 학원 업무 공간(12)이 열린 원장. 대화는 업무 공간 기준으로 연다. */
+  @Test void givenOwnConversations_whenListing_thenDaysComeFromServerWithoutCache() throws Exception {
+    // given
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    when(agent.days(any(), eq(12L))).thenReturn(List.of(new CodiConversationDays.Day("2026-12-10", "오늘 출결 보여 줘", 2)));
+    // when / then
+    MockMvcBuilders.standaloneSetup(controller).build()
+        .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/dashboard/codi-agent/conversations"))
+        .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.days[0].day").value("2026-12-10"))
+        .andExpect(jsonPath("$.days[0].title").value("오늘 출결 보여 줘"))
+        .andExpect(jsonPath("$.days[0].turns").value(2));
+  }
+
+  @Test void givenSameOrigin_whenDeletingOneDayOrAll_thenOnlyConversationTextIsDeletedForOwnWorkspace() throws Exception {
+    // given
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    when(agent.deleteTurns(any(), eq(12L), eq(java.time.LocalDate.parse("2026-12-10")))).thenReturn(3);
+    when(agent.deleteTurns(any(), eq(12L), isNull())).thenReturn(9);
+    // when / then
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations/2026-12-10")
+            .header("Origin", "https://codi.example"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(3));
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations")
+            .header("Origin", "https://codi.example"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(9));
+  }
+
+  @Test void givenForeignOriginOrBadDay_whenDeleting_thenNothingIsDeleted() throws Exception {
+    // given
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    // when / then
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations")
+            .header("Origin", "https://evil.example"))
+        .andExpect(status().isForbidden());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations/12-10")
+            .header("Origin", "https://codi.example"))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(agent);
+  }
+
   private static CodiAppAccess academyAccess() {
     var access = mock(CodiAppAccess.class);
     when(access.requireWorkspace(any())).thenReturn(12L);

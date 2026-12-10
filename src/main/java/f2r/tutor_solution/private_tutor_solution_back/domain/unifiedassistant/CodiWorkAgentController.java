@@ -74,6 +74,36 @@ public class CodiWorkAgentController {
     return Map.of("conversationId", conversation.startAcceptance(principal, access.requireAcademy(principal)));
   }
 
+  /** 지난 대화 목록(한국 날짜별). 본인 방만. */
+  @GetMapping("/conversations")
+  public Map<String, List<CodiConversationDays.Day>> conversations(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    return Map.of("days", conversation.days(principal, access.requireWorkspace(principal)));
+  }
+
+  /** 그날 대화 글만 지운다. 승인된 기록·기억 카드는 남는다. */
+  @DeleteMapping("/conversations/{day}")
+  public Map<String, Integer> deleteConversation(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @PathVariable String day, HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    java.time.LocalDate date;
+    try {
+      date = java.time.LocalDate.parse(day);
+    } catch (java.time.format.DateTimeParseException invalid) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "날짜를 확인해 주세요.");
+    }
+    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), date));
+  }
+
+  /** 내 대화 글을 모두 지운다. 승인된 기록·기억 카드는 남는다. */
+  @DeleteMapping("/conversations")
+  public Map<String, Integer> deleteConversations(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), null));
+  }
+
   @PostMapping(value = "/conversation", consumes = MediaType.APPLICATION_JSON_VALUE)
   public CodiWorkAgent.Answer send(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestBody CodiWorkAgent.Request body, HttpServletRequest request, HttpServletResponse response) {
