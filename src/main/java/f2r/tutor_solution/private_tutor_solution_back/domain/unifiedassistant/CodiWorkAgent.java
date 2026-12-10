@@ -75,8 +75,13 @@ public class CodiWorkAgent {
     }
   }
   public record Choice(String id, String label) {}
+  /** previous: 자동 저장 기억(MEMORY_SAVED)이 기존 카드를 갱신했을 때 이전 값 {category,subject,note}. [취소]가 이 값으로 되돌린다. */
   public record Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
-      List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      List<CodiBatchAttendance.Row> rows, Map<String, String> phone, Map<String, String> previous) {
+    Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
+        List<CodiBatchAttendance.Row> rows, Map<String, String> phone) {
+      this(id, type, summary, choices, status, undoable, rows, phone, null);
+    }
     Card(String id, String type, String summary, List<Choice> choices, String status, boolean undoable,
         List<CodiBatchAttendance.Row> rows) {
       this(id, type, summary, choices, status, undoable, rows, null);
@@ -85,10 +90,16 @@ public class CodiWorkAgent {
       this(id, type, summary, choices, status, undoable, List.of());
     }
   }
-  /** suggestions: 입력창 위 다음 지시 추천(누르면 입력창만 채움). 방금 받은 답에만 붙고 저장하지 않는다. */
-  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions) {
+  /**
+   * suggestions: 입력창 위 다음 지시 추천(누르면 입력창만 채움). 방금 받은 답에만 붙고 저장하지 않는다.
+   * compacted: 이 답을 만들기 전에 이전 대화를 요약으로 정리했다(화면의 작은 「이전 대화를 정리했어요」 표시).
+   */
+  public record Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions, boolean compacted) {
     public Answer {
       suggestions = suggestions == null ? List.of() : List.copyOf(suggestions);
+    }
+    public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views, List<String> suggestions) {
+      this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,views,suggestions,false);
     }
     public Answer(UUID conversationId, String message, List<Card> cards, Long monthlyConfirmed, String model, CodiMessages.Usage usage, List<CodiToolActivity.Step> tools, List<View> views) {
       this(conversationId,message,cards,monthlyConfirmed,model,usage,tools,views,List.of());

@@ -1937,6 +1937,16 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - 응시 자체는 기존 `tp_attempts`/`tp_attempt_answers`를 쓴다. 앱 학생의 `tp_attempts.user_id`는 **-student_id**(회원 번호와 겹치지 않는 음수, FK 없음).
 - 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다.
 
+## 학원 전용 코디(학생용 파일럿) — student_codi_* (V1202, 2026-12-26 파일럿)
+
+재원생이 초대 링크(`/s/{code}`)로 들어오면 `/naesintest/app/codi`(「F2R 학원 전용 코디」)가 첫 화면이다. 학생 식별은 접속 코드(`student_app_codes`)로만 정하며, 학생 API는 학생·사업체 번호를 받지 않는다. 학원 학생부(`EasyLessonRecordService.studentBook`)에서는 학생 본인의 수업 범위·다음 숙제·약점만 읽는다(원장 메모·출결·다른 학생 없음). 대화 원문과 사진은 서버에 저장하지 않는다.
+
+- `student_codi_profiles`: `profile_id` PK, `business_id`, `student_id`, `anon_id` VARCHAR(16) UNIQUE(리포트·사용 기록용 익명 ID, 학생이 기록을 지우면 새로 바뀜), `nickname`(학생이 정한 별명, 표시 허락용), `credit_ok`(「○○ 학생 제안으로 만들었어요」에 별명 표시 허락), `beta_ok`, `promo_ok`(홍보용 성과 요약 포함 허락), `consent_kind` SELF/GUARDIAN/ACADEMY_PAPER(만 14세 미만은 보호자 확인 또는 원장이 서면 동의 확인), `consent_at`, `exam_title`·`exam_date`(학생이 입력한 다음 시험), `created_at`, `first_use_at`. UNIQUE(business_id, student_id).
+- `student_codi_events`: 익명 사용 기록 원본. `anon_id`, `grade`, `feature`(정해진 기능 이름만), `channel` BUTTON/PHOTO/TYPED/VOICE, `outcome` OK/FAIL/ABANDON, `latency_ms`, 토큰 수, `cost_milliwon`, `created_at`. 대화 원문·사진 없음. 보관: 파일럿 끝(`buildit.student-codi.pilot-end`) + `retention-days`(기본 90일)가 지나면 매일 새벽 삭제. 학생이 「내 기록 지우기」로 직접 삭제 가능.
+- `student_codi_usage_weekly`: 주(월요일)·기능별 집계(uses·fails·abandons·응답 시간 합·비용 합). PK(business_id, week_start, feature). 원본을 지워도 남는다(학생 식별 정보 없음).
+- `student_codi_contributions`: 코디 함께 만들기 — `kind` FEEDBACK/SUGGESTION/ISSUE/REQUEST(대화에서 감지한 요구 분류 이름만), `summary`(전화번호·메일 가림, 200자), `rating` ±1, `status` NEW/ADOPTED/REFLECTED/DECLINED, `feature_key`, `release_ref`(PR·릴리스 번호), `reflected_on`. 학년·익명 ID로만.
+- `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
+
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
 
 - `tp_exam_versions`: `version_id` PK, `exam_id` FK, 시험별 증가하는 `version_no`, `content_hash` SHA-256, `snapshot_json`, `created_at`. JSON은 문항 ID·순서·발문·지문·고정 보기 ID·정답·배점·해설과 F2R 문항 그림의 바이트를 고정한다. 제작 공장 두 게시 경로와 관리자의 원본 문항 수정 API에서 저장한다. 이미 게시된 시험 및 DB 마이그레이션으로 반영된 문항 수정은 다음 배정 초안 시 원본을 비교해 기록한다. 같은 내용이면 최신 버전을 재사용한다.
@@ -2274,6 +2284,14 @@ V1196의 `attachment_sources`는 보낸 첨부 순서대로 받은 자료함 UUI
 ### 코디 결석 알림 예약 (V1181)
 
 `codi_absence_schedules`는 (원장, 학원)마다 서울 시각의 일일 알림 하나를 보관한다. `minute_of_day`는 자정부터 센 분, `next_run`은 다음 조회 시각이다. 완료 후 `reported_at`과 `absent_count`에 마지막 조회 시각과 서로 다른 결석 학생 수를 함께 저장한다. 해제하면 해당 예약과 마지막 집계를 삭제한다. 원 출결 기록은 기존 출결부에 있다.
+
+### 코디 자동 압축 요약 (V1201)
+
+- `codi_agent_compactions`는 코디 대화방(`codi_agent_rooms`)마다 한 행이다. `through_turn_id` 이하의 `codi_agent_turns`를 같은 모델이 요약한 글(`summary`), 요약한 공급자(`model`), 갱신 시각을 둔다. 방을 지우면 함께 삭제된다(FK CASCADE).
+- 요약 뒤에 쌓인 턴의 추정 토큰이 `codi.compact.trigger-tokens`(기본 100,000) 또는 64문답을 넘으면 최근 `keep-turns`(16)문답·`keep-tokens`(30,000) 안쪽만 원문으로 두고 앞부분을 요약에 합쳐 이 행을 덮어쓴다. 모델 입력 순서는 시스템 → 요약 → 최근 턴이다.
+- 요약은 모델에 보내기 전 기존 providerPrivacy·자격 정보 제거를 거친 글로 만들고, 저장 전에 다시 연락처·계좌·자격 정보를 가린다. 원문 대화(`codi_agent_turns`)는 압축으로 지우지 않는다.
+- 원장이 대화를 모두 지우면 이 행을 물리 삭제한다. 날짜별로 지울 때는 지운 대화가 요약 범위(`through_turn_id` 이하)에 있으면 물리 삭제한다. 다음 호출에서 남은 대화로 다시 요약한다. 기억 카드(`codi_person_memories`)는 남는다.
+- 압축 때 모델이 고른 오래 남길 사실(최대 3개: 선호·운영 규칙·반복 지시·사람·관계·호칭·말투 예시·자주 쓰는 표현·판단 기준·목표)은 승인 카드 없이 **바로** `codi_person_memories`에 저장한다(원장 결정 2026-12-10, 「승인된 것만 기록」의 예외: 기억은 업무 기록이 아니라 사용자를 아는 것이고 언제든 취소·삭제할 수 있다). 답 아래 「기억했어요: 대상 · 내용」 줄의 [취소]는 새 카드면 물리 삭제하고, 기존 카드를 갱신한 경우면 응답에 담긴 이전 값으로 되돌리며(새 컬럼 없음), 기억 화면에서 언제든 보고·고치고·지울 수 있다. 같은 항목·대상 카드가 있으면 새 카드를 만들지 않고 그 카드를 갱신한다. 연락처·계좌·꺼진 항목·기존 검사(긴 숫자·주민번호·비밀값)에 걸린 값·학생 성적 원문은 저장하지 않는다. 목표(반복해서 바라는 목표·고민)는 OWNER 항목 안에 대상 「목표 · 짧은 이름」으로 둔다(따로 켜고 끄는 설정 없음).
 
 ### 코디 사람별 기억 (V1182)
 

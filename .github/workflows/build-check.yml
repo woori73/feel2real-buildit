@@ -133,6 +133,7 @@ jobs:
           src/test/js/exam_security_lens.test.js
           src/test/js/codi_voice_input.test.js
           src/test/js/codi_chat.test.js
+          src/test/js/student_codi.test.js
           src/test/js/codi_work_agent.test.js
           src/test/js/codi_next_steps.test.js
           src/test/js/codi_conversation_history.test.js

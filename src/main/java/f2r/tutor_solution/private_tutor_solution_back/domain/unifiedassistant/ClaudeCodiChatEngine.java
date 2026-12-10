@@ -101,6 +101,22 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return generate(CodiChiefCompare.request(chatModel, answers), false);
   }
 
+  /**
+   * F2R 학원 전용 코디(학생용)도 같은 Claude 연결을 쓴다. deep=true(사진 풀이)는 깊은 모델과 생각하기,
+   * 그 밖에는 대화 모델. 지시문·맥락은 호출한 쪽(studentapp.codi)이 정한다.
+   */
+  public Message studentReply(java.util.function.Function<String, MessageCreateParams> build, boolean deep) {
+    requireAvailable();
+    try {
+      Message response = generate(build.apply(deep ? gradingModel : chatModel), deep);
+      if (response.stopReason().filter(StopReason.END_TURN::equals).isEmpty()) throw new IllegalStateException();
+      return response;
+    } catch (RuntimeException e) {
+      // 제공자 오류에는 학생 입력이 섞일 수 있어 그대로 돌려주거나 남기지 않는다.
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "코디 연결이 잠깐 끊겼어. 다시 눌러 줘.");
+    }
+  }
+
   /** General Codi chat uses only explicitly public turns. No tutor files, student snapshot or F2R tools. */
   @Override
   public PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch) {
