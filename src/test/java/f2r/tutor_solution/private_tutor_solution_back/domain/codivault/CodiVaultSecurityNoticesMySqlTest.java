@@ -21,8 +21,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@SpringBootTest(properties = "spring.flyway.locations=classpath:db/migration")
-@EnabledIfEnvironmentVariable(named = "F2R_STUDIO_MYSQL_TEST", matches = "true")
+@SpringBootTest(properties = {
+    "spring.flyway.locations=classpath:db/migration",
+    "spring.datasource.url=${CODI_VAULT_TEST_JDBC_URL}",
+    "spring.datasource.username=${CODI_VAULT_TEST_USER}",
+    "spring.datasource.password=${CODI_VAULT_TEST_PASSWORD}"
+})
+@EnabledIfEnvironmentVariable(named = "CODI_VAULT_TEST_JDBC_URL", matches = ".+")
 class CodiVaultSecurityNoticesMySqlTest {
   @org.springframework.test.context.DynamicPropertySource
   static void properties(org.springframework.test.context.DynamicPropertyRegistry registry) {
