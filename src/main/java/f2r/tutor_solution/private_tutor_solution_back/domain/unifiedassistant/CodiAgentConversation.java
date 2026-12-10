@@ -186,7 +186,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
     if (body.action() == null && input.isBlank() && photos == null) throw invalid();
-    input = McpRedaction.text(CodiMemories.maskAccountInput(CodiChatPrivacy.withoutCredentials(input.strip())));
+    input = McpRedaction.text(CodiMemories.maskAccountInput(McpRedaction.withoutCredentials(input.strip())));
     final String cleanedInput = input;
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
@@ -282,11 +282,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
       var exchanges = modelHistory(history).stream().map(e -> new CodiMessages.Exchange(
-          providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(e.question())),
-          providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(e.answer())))).toList();
+          providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
+          providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
-      String prompt = providerPrivacy.apply(CodiChatPrivacy.withoutCredentials(recall.forTranscript(contentForModel)));
+      String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       var reply = "chatgpt".equals(body.brain())
           ? chatGpt.answer(exchanges, prompt, photos, active, activity)
           : Boolean.TRUE.equals(body.phoneReady())
@@ -309,7 +309,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 room,
                 body.requestId(),
                 question,
-                recall.forTranscript(CodiChatPrivacy.withoutCredentials(answer.text())),
+                recall.forTranscript(McpRedaction.withoutCredentials(answer.text())),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             return new Answer(saved.conversationId(), saved.message(), withPhoneCard(saved.cards(), answer.phone()),

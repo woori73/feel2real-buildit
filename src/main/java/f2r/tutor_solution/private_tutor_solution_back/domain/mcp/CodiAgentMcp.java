@@ -23,6 +23,13 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
   @org.springframework.beans.factory.annotation.Autowired private CodiScheduledAbsences absences;
+  @org.springframework.beans.factory.annotation.Autowired private CodiWikiScope wiki;
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads wikiPrivacy;
+  private static final Set<String> WIKI_READS = Set.of("get_final_context", "get_jikbo_context",
+      "get_material_pages", "get_csat_problem_context", "get_csat_weakness");
+  private static final Set<String> WIKI_WRITES = Set.of("save_final", "save_jikbo", "save_generated_test",
+      "save_generated_questions", "save_class_insights", "register_weekly_exam_draft");
   private final McpOAuth oauth;
   private final McpGateway gateway;
   private final CodiAppAccess access;
@@ -322,11 +329,46 @@ public class CodiAgentMcp {
               McpRedaction.text(summary)));
   }
 
+  JsonNode wikiTools(McpOAuth.Identity identity) throws Exception {
+    if (!wikiConsent(identity)) return json.createArrayNode();
+    return wiki.rpc(identity, "list", "", json.createObjectNode()).required("tools");
+  }
+
+  private boolean wikiConsent(McpOAuth.Identity identity) {
+    return oauth.scopeAllowed("wiki:read") && identity.scopes().contains("wiki:read")
+        && Set.of("ADMIN", "TUTOR").contains(identity.principal().role());
+  }
+
+  JsonNode wikiCall(Turn turn, McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    if (!wikiConsent(identity)) throw McpOAuth.error(403, "wiki_consent_required");
+    if (WIKI_READS.contains(name)) return wiki.rpc(identity, "read", name, args);
+    if (!WIKI_WRITES.contains(name)) throw McpOAuth.error(403, "tool_not_granted");
+    if (args.has("confirm_token")) throw McpOAuth.error(403, "use_draft_approval_card");
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      var scopedPrivacy = wikiPrivacy.providerPrivacy(identity.principal());
+      var draft = gateway.redact(args, text -> scopedPrivacy.apply(McpRedaction.withoutCredentials(text)));
+      var prepared = wiki.rpc(identity, "prepare", name, draft);
+      if (prepared.path("isError").asBoolean()) return prepared;
+      String summary = prepared.required("summary").asText();
+      propose(turn, name, draft, summary);
+      return json.valueToTree(Map.of("isError", false, "content",
+          List.of(Map.of("type", "text", "text", json.writeValueAsString(
+              Map.of("saved", false, "status", "needs_confirmation", "summary", summary))))));
+    }
+  }
+
   public Object approve(
       AuthenticatedPrincipal p, long academy, String currentGrant, Decision decision)
       throws Exception {
     if (!Objects.equals(currentGrant, decision.grant())) throw McpOAuth.error(403, "grant_changed");
     var i = identity(currentGrant, p.userId(), academy);
+    if (WIKI_WRITES.contains(decision.tool())) {
+      if (!wikiConsent(i)) throw McpOAuth.error(403, "wiki_consent_required");
+      var saved = wiki.rpc(i, "apply", decision.tool(), decision.arguments());
+      if (saved.path("isError").asBoolean()) throw McpOAuth.error(409, "wiki_save_failed");
+      return Map.of("saved", true, "message", "내신 Wiki에 저장했습니다.");
+    }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
       memories.approve(i.principal(),decision.id(),decision.arguments());

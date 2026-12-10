@@ -37,6 +37,16 @@ public final class McpRedaction {
       Pattern.compile(
           "(?i).*(phone|mobile|tel|email|account.?(no|number)|card.?(no|number)|resident|rrn|ssn).*");
 
+  private static final Pattern EXPLICIT_CREDENTIAL =
+      Pattern.compile("(?i)((?:비밀번호|암호|password|api[ _-]?key|api[ _-]?키|secret[ _-]?key) *[:=] *)[^\\s,;]+");
+  private static final Pattern PROVIDER_KEY =
+      Pattern.compile("(?<![A-Za-z0-9_-])(?:sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16})(?![A-Za-z0-9_-])");
+
+  public static String withoutCredentials(String text) {
+    String clean = EXPLICIT_CREDENTIAL.matcher(text).replaceAll("$1[가림]");
+    return PROVIDER_KEY.matcher(clean).replaceAll("[가림]");
+  }
+
   static boolean sensitiveKey(String key) {
     return key != null && PII_KEY.matcher(key).matches();
   }

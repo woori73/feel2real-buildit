@@ -599,7 +599,7 @@
     presence.hidden = false;
     pose('read'); controls();
     if (!retry && !action && currentTurn) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
-    let preview, trace;
+    let preview, trace, streamingText = '';
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
@@ -641,7 +641,10 @@
       const answer = await readAnswer(response, text => {
         if (principal !== owner || pending !== controller) return;
         if (!preview) preview = bubble(false, '');
-        preview.append(document.createTextNode(text));
+        streamingText += text;
+        preview.replaceChildren();
+        if (window.codiMessageMarkup) window.codiMessageMarkup(preview, streamingText);
+        else preview.textContent = streamingText;
       }, step => {
         if (principal !== owner || pending !== controller) return;
         if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else (currentTurn || log).append(trace.card); }

@@ -88,8 +88,9 @@ public class McpTransportSecurity {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;
                       rate.check("transport-user:" + identity.principal().userId(), 300);
+                      boolean wiki = "/mcp/wiki".equals(req.getRequestURI()) && identity.scopes().contains("wiki:read");
                       limit =
-                          identity.scopes().contains(McpOAuth.STUDIO_PROPOSE)
+                          wiki || identity.scopes().contains(McpOAuth.STUDIO_PROPOSE)
                               ? PROPOSE_BODY_LIMIT
                               : BODY_LIMIT;
                     } catch (org.springframework.web.server.ResponseStatusException e) {

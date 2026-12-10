@@ -118,3 +118,27 @@ test('given an admin agent session when a long answer streams then usage appears
   await expect(page.locator('.codi-model-info')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
   await expect(page.locator('#codiWorkLog')).not.toContainText('중간 본문');
 });
+
+
+test('given split Markdown on a 390px phone when the answer ends then headings, list, table, and one named safe link render', async ({page}) => {
+  await open(page, {agentEngine:true, toolsConnected:true, width:390});
+  const url = 'https://example.test/long-reference';
+  const chunks = ['##', '# 자료 확인\n- **수업** `1회`\n', '| 항목 | 내용 |\n| --- | --- |\n',
+    '| 확인 | ' + '가'.repeat(140) + ' |\n', '```html\n<button onfocus="alert(1)">예시</button>\n```\n',
+    url + '\n[출처 확인](' + url + ')\n[위험](javascript:alert(1))'];
+  const answer = {conversationId:'sample', message:chunks.join(''), cards:[]};
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
+    route => route.fulfill({contentType:'application/x-ndjson',body:
+      [...chunks.map(text => ({text})), {answer}].map(frame => JSON.stringify(frame)).join('\n') + '\n'}));
+  await say(page, '이 자료를 확인해 줘');
+  const message = page.locator('#codiWorkLog .codi-answer').last();
+  await expect(message.getByRole('heading', {name:'자료 확인'})).toBeVisible();
+  await expect(message.locator('li strong')).toHaveText('수업');
+  await expect(message.locator('pre code')).toContainText('<button');
+  await expect(message.locator('pre button')).toHaveCount(0);
+  await expect(message.getByRole('link', {name:'출처 확인'})).toHaveAttribute('href', url);
+  await expect(message.getByRole('link')).toHaveCount(1);
+  await expect(message).not.toContainText(/###|\*\*|\| --- \||https:\/\//);
+  expect(await page.locator('html').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await message.locator('.codi-table-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+});

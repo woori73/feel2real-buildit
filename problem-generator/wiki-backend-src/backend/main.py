@@ -881,6 +881,9 @@ async def authenticated_workspace(request: Request, call_next):
     # carry the short-lived identity assertion created by the authenticated Spring proxy.
     if request.url.path == '/api/health':
         return await call_next(request)
+    if request.url.path == '/api/codi/mcp':
+        from mcp_server import scoped_codi_rpc
+        return await scoped_codi_rpc(request, DB_PATH)
     if request.url.path in ('/api/mcp', '/api/mcp/'):
         # External MCP clients authenticate with MCP_API_KEY rather than the browser JWT.
         # They intentionally operate on the admin/modu legacy workspace; the outer exact-path

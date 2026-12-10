@@ -315,7 +315,7 @@ class UserServiceTest {
     assertThat(student.getSchoolName()).isEqualTo("새학교");
     assertThat(student.getGrade()).isEqualTo((byte) 2);
     assertThat(student.getParentName()).isEqualTo("새부모");
-    assertThat(result.parentPhone()).isEqualTo("010-7777-8888");
+    assertThat(result.parentPhone()).isEqualTo("••••-8888");
   }
 
   @Test
