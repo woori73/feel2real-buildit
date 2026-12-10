@@ -1,0 +1,314 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+import com.anthropic.models.messages.ContentBlock;
+import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.TextBlock;
+import com.anthropic.models.messages.Usage;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.LessonView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WeaknessTopic;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WeaknessView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+/** 학원 전용 코디 학생 쪽: 학생 본인 범위만, 동의, 하루 한도, 요구 후보, 사용 기록. */
+class StudentCodiServiceTest {
+  static final long BUSINESS = 1L, ME = 7L, OTHER = 8L, CODE = 3L;
+
+  StudentAppCodeService codes = mock(StudentAppCodeService.class);
+  StudentCodiProfileRepository profiles = mock(StudentCodiProfileRepository.class);
+  EasyStudentRepository students = mock(EasyStudentRepository.class);
+  EasyLessonRecordService records = mock(EasyLessonRecordService.class);
+  TpExamRepository exams = mock(TpExamRepository.class);
+  StudentCodiUsage usage = mock(StudentCodiUsage.class);
+  StudentCodiReport report = mock(StudentCodiReport.class);
+  ClaudeCodiChatEngine engine = mock(ClaudeCodiChatEngine.class);
+  StudentCodiService service;
+  StudentCodiProfile profile;
+
+  @BeforeEach
+  void setUp() {
+    service = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
+        StudentCodiSettings.defaults(), engine, Clock.systemDefaultZone());
+    var code = new StudentAppCode(BUSINESS, ME, "h", "AB", 1L, LocalDateTime.now());
+    when(codes.activeSession(CODE, ME)).thenReturn(Optional.of(code));
+    var student = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).build();
+    ReflectionTestUtils.setField(student, "studentId", ME);
+    when(students.findById(ME)).thenReturn(Optional.of(student));
+    profile = new StudentCodiProfile(BUSINESS, ME, "anon1234abcd", LocalDateTime.now());
+    when(profiles.findByBusinessIdAndStudentId(BUSINESS, ME)).thenReturn(Optional.of(profile));
+    when(usage.todayKst()).thenReturn(LocalDate.of(2026, 12, 28));
+    Map<String, Object> book = new HashMap<>();
+    book.put("name", "김하늘");
+    book.put("lessons", List.of(new LessonView(1L, ME, null, null, "2026-12-27", "관계대명사 p.30~42", null, null, null,
+        "워크북 p.40", "원장 메모: 집중력 낮음", "WEB")));
+    book.put("weakness", new WeaknessView(1L, "요약", List.of(new WeaknessTopic("관계대명사 what", "HIGH", "3번")), "WEB", ""));
+    book.put("wrongTopics", List.of());
+    when(records.studentBook(BUSINESS, ME)).thenReturn(book);
+    Map<String, Object> weekly = new HashMap<>();
+    weekly.put("candidates", List.of());
+    weekly.put("reflected", List.of());
+    when(report.weekly(eq(BUSINESS), any())).thenReturn(weekly);
+  }
+
+  static AuthenticatedPrincipal student(long studentId, long codeId) {
+    return new AuthenticatedPrincipal(-studentId, "app:" + codeId, "STUDENT_APP", null);
+  }
+
+  @Test
+  @DisplayName("given 학생 A로 로그인 when 첫 화면을 열면 then 학원 학생부는 A의 사업체·학생 번호로만 읽힌다")
+  void homeReadsOnlyMe() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when
+    var home = service.home(student(ME, CODE));
+    // then
+    verify(records).studentBook(BUSINESS, ME);
+    verify(records, never()).studentBook(anyLong(), eq(OTHER));
+    assertThat(home.get("brand")).isEqualTo("F2R 학원 전용 코디");
+    assertThat(home.get("callName")).isEqualTo("하늘");
+    assertThat(home.toString()).doesNotContain("원장 메모").doesNotContain("김하늘");
+  }
+
+  @Test
+  @DisplayName("given 다른 학생 번호로 위조한 로그인 when 첫 화면을 열면 then 코드 주인이 아니어서 401이고 학생부를 읽지 않는다")
+  void forgedOtherStudentIsRejected() {
+    // given: 코드 3번은 학생 7의 것. 학생 8로 바꾼 토큰
+    when(codes.activeSession(CODE, OTHER)).thenReturn(Optional.empty());
+    // when / then
+    assertThatThrownBy(() -> service.home(student(OTHER, CODE)))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("401");
+    verify(records, never()).studentBook(anyLong(), anyLong());
+  }
+
+  @Test
+  @DisplayName("given 원장·일반 회원 로그인 when 학생 코디를 열면 then 학생 앱 로그인이 아니어서 401")
+  void nonStudentIsRejected() {
+    // given
+    var owner = new AuthenticatedPrincipal(5L, "owner", "ADMIN", null);
+    // when / then
+    assertThatThrownBy(() -> service.home(owner)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("401");
+  }
+
+  @Test
+  @DisplayName("given 학생 API when 요청 모양을 보면 then 어떤 요청도 학생 번호를 받지 않는다(로그인 코드로만 정해짐)")
+  void noEndpointTakesStudentId() {
+    // given
+    Method[] handlers = StudentCodiController.class.getDeclaredMethods();
+    // when
+    List<String> names = new ArrayList<>();
+    for (Method m : handlers) {
+      for (Parameter p : m.getParameters()) {
+        var rp = p.getAnnotation(RequestParam.class);
+        var pv = p.getAnnotation(PathVariable.class);
+        if (rp != null || pv != null) names.add(p.getName().toLowerCase());
+      }
+    }
+    // then
+    assertThat(names).noneMatch(n -> n.contains("student") || n.contains("business"));
+  }
+
+  @Test
+  @DisplayName("given 학생부 when 학생에게 보일 것만 고르면 then 수업 범위·숙제·약점만 있고 원장 메모는 없다")
+  void academyPicksOnlyStudentFacing() {
+    // given
+    var book = records.studentBook(BUSINESS, ME);
+    // when
+    var a = StudentCodiService.academy(book);
+    // then
+    assertThat(a.lessonRange()).isEqualTo("관계대명사 p.30~42");
+    assertThat(a.nextHomework()).isEqualTo("워크북 p.40");
+    assertThat(a.weakTopics()).containsExactly("관계대명사 what");
+    assertThat(a.toString()).doesNotContain("원장 메모");
+  }
+
+  @Test
+  @DisplayName("given 만 14세 미만 when 보호자 확인 없이 시작하면 then 409, 보호자 확인이 있으면 보호자 동의로 시작")
+  void under14NeedsGuardian() {
+    // given / when / then
+    assertThatThrownBy(() -> service.consent(student(ME, CODE), new StudentCodiService.Consent(false, false)))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+    service.consent(student(ME, CODE), new StudentCodiService.Consent(false, true));
+    assertThat(profile.getConsentKind()).isEqualTo(StudentCodiProfile.GUARDIAN);
+  }
+
+  @Test
+  @DisplayName("given 동의 전 when 질문하면 then 403이고 AI를 부르지 않는다")
+  void askNeedsConsent() {
+    // given / when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    verifyNoInteractions(engine);
+  }
+
+  @Test
+  @DisplayName("given 오늘 한도를 다 씀 when 칩을 누르면 then 429 안내이고 결제 안내는 없다")
+  void dailyLimit() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.aiCallsToday("anon1234abcd")).thenReturn(60);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429").hasMessageNotContaining("결제");
+    verifyNoInteractions(engine);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @DisplayName("given 칩 「오늘 할 공부」 when 누르면 then 서버가 정한 문장으로 묻고 비용·응답 시간을 익명 ID로 기록한다")
+  void chipAsksAndRecords() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(engine.studentReply(any(), anyBoolean())).thenAnswer(inv -> {
+      var build = (Function<String, MessageCreateParams>) inv.getArgument(0);
+      var params = build.apply("light-model");
+      assertThat(params.messages().getLast().toString()).contains("오늘 할 공부를 정해 줘");
+      return reply("오늘은 관계대명사 5문제!");
+    });
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("오늘은 관계대명사 5문제!");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().anonId()).isEqualTo("anon1234abcd");
+    assertThat(event.getValue().outcome()).isEqualTo("OK");
+    assertThat(event.getValue().costMilliwon()).isPositive();
+    assertThat(profile.getFirstUseAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("given 직접 입력에 불편·요청 when 물으면 then 요구 후보는 분류 이름만 남고 문장은 남지 않는다")
+  void typedRequestBecomesCategory() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    Message ok = reply("알겠어!");
+    when(engine.studentReply(any(), anyBoolean())).thenReturn(ok);
+    // when
+    service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "과학 문제도 풀어 줬으면 좋겠어", List.of(), null);
+    // then
+    verify(usage).contribute(BUSINESS, "anon1234abcd", 2, "REQUEST", "SUBJECT_MORE", null);
+  }
+
+  @Test
+  @DisplayName("given AI 연결 실패 when 물으면 then 실패와 걸린 시간이 기록되고 오류가 화면으로 간다")
+  void failureIsRecorded() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(engine.studentReply(any(), anyBoolean())).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.WEAK, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class);
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().outcome()).isEqualTo("FAIL");
+  }
+
+  @Test
+  @DisplayName("given 화면 보고 when AI 기능 성공을 보고하면 then 거절(성공은 서버만 기록), 중단·휴대폰 안내는 받는다")
+  void clientEvents() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when / then
+    assertThatThrownBy(() -> service.event(student(ME, CODE), StudentCodiFeatures.PHOTO, "OK", 10))
+        .isInstanceOf(IllegalArgumentException.class);
+    service.event(student(ME, CODE), StudentCodiFeatures.PHOTO, "ABANDON", 10);
+    service.event(student(ME, CODE), "PHONE_NOTIFY", "OK", 0);
+    verify(usage, times(2)).record(any());
+  }
+
+  @Test
+  @DisplayName("given 제안 글에 전화번호·메일 when 보내면 then 가려서 학년·익명 ID로 남는다")
+  void ideaIsRedacted() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when
+    service.contribute(student(ME, CODE), new StudentCodiService.Idea("SUGGESTION", "010-1234-5678로 알려 줘 a@b.co", null));
+    // then
+    verify(usage).contribute(BUSINESS, "anon1234abcd", 2, "SUGGESTION", "[번호]로 알려 줘 [메일]", null);
+  }
+
+  @Test
+  @DisplayName("given 비서 앱에 맡기기 when 맥락을 정리하면 then 시험·범위·약점은 있고 이름은 없으며 학생 승인이 필요하다")
+  void handoffHasNoName() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    profile.update(null, false, false, false, "기말고사", LocalDate.of(2027, 1, 9));
+    // when
+    var brief = service.handoff(student(ME, CODE));
+    // then
+    assertThat((String) brief.get("text")).contains("D-12", "관계대명사 p.30~42", "관계대명사 what").doesNotContain("하늘");
+    assertThat(brief.get("approvalRequired")).isEqualTo(true);
+  }
+
+  @Test
+  @DisplayName("given 학생이 기록 지우기 when 누르면 then 원본을 지우고 익명 ID가 바뀐다")
+  void deleteRotatesAnon() {
+    // given
+    String before = profile.getAnonId();
+    // when
+    service.deleteMine(student(ME, CODE));
+    // then
+    verify(usage).deleteStudent(before);
+    assertThat(profile.getAnonId()).isNotEqualTo(before).hasSize(12);
+  }
+
+  @Test
+  @DisplayName("given 이름·별명 when 호칭을 정하면 then 별명 우선, 없으면 성을 뺀 이름")
+  void callName() {
+    // given / when / then
+    assertThat(StudentCodiService.callName("하늘이", "김하늘")).isEqualTo("하늘이");
+    assertThat(StudentCodiService.callName(null, "김하늘")).isEqualTo("하늘");
+    assertThat(StudentCodiService.callName(null, "이안")).isEqualTo("이안");
+    assertThat(StudentCodiService.trimTo("  a   b ", 20)).isEqualTo("a b");
+  }
+
+  static Message reply(String text) {
+    Message m = mock(Message.class);
+    ContentBlock block = mock(ContentBlock.class);
+    TextBlock t = mock(TextBlock.class);
+    when(t.text()).thenReturn(text);
+    when(block.text()).thenReturn(Optional.of(t));
+    when(m.content()).thenReturn(List.of(block));
+    Usage u = mock(Usage.class);
+    when(u.inputTokens()).thenReturn(1200L);
+    when(u.outputTokens()).thenReturn(300L);
+    when(u.cacheReadInputTokens()).thenReturn(Optional.of(3000L));
+    when(u.cacheCreationInputTokens()).thenReturn(Optional.of(0L));
+    when(m.usage()).thenReturn(u);
+    return m;
+  }
+}

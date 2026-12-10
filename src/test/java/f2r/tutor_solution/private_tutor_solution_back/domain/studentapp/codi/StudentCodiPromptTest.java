@@ -1,0 +1,55 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.anthropic.models.messages.Base64ImageSource;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class StudentCodiPromptTest {
+  static final StudentCodiPrompt.Context CTX = new StudentCodiPrompt.Context("하늘", 2, "가명중", "기말고사", 12L,
+      "p.30~42", "워크북 p.40", List.of("관계대명사"), List.of("디지털 내신문제: 가명중 2학년 기말"));
+
+  @Test
+  @DisplayName("given 대화 기록 when 요청을 만들면 then 시스템 2블록·마지막 답에 캐시가 걸리고 최근 6턴만 보낸다")
+  void cachesSystemAndHistory() {
+    // given
+    List<StudentCodiPrompt.Turn> history = new ArrayList<>();
+    for (int i = 0; i < 8; i++) history.add(new StudentCodiPrompt.Turn("q" + i, "a" + i));
+    // when
+    var params = StudentCodiPrompt.params("m", CTX, history, "다음 문제", null);
+    // then
+    var system = params.system().orElseThrow().asTextBlockParams();
+    assertThat(system).hasSize(2).allSatisfy(b -> assertThat(b.cacheControl()).isPresent());
+    assertThat(system.get(0).text()).contains("F2R 학원 전용 코디");
+    assertThat(system.get(1).text()).contains("기말고사", "관계대명사").doesNotContain("q0");
+    var messages = params.messages();
+    assertThat(messages).hasSize(13);
+    assertThat(messages.get(0).toString()).contains("q2");
+    assertThat(messages.get(11).toString()).contains("a7", "CacheControlEphemeral");
+    assertThat(messages.get(9).toString()).doesNotContain("CacheControlEphemeral");
+  }
+
+  @Test
+  @DisplayName("given 문제 사진 when 요청을 만들면 then 이미지 블록 뒤에 질문 글이 붙는다")
+  void photoBlock() {
+    // given
+    var photo = new StudentCodiPrompt.Photo(new byte[] {1, 2, 3}, Base64ImageSource.MediaType.IMAGE_JPEG);
+    // when
+    var params = StudentCodiPrompt.params("m", CTX, List.of(), "풀어 줘", photo);
+    // then
+    var blocks = params.messages().get(0).content().asBlockParams();
+    assertThat(blocks).hasSize(2);
+    assertThat(blocks.get(0).isImage()).isTrue();
+    assertThat(blocks.get(1).asText().text()).isEqualTo("풀어 줘");
+  }
+
+  @Test
+  @DisplayName("given 페르소나 when 읽으면 then 수행평가 대신 쓰지 않기·시험 중 촬영 거부·다른 학생 얘기 금지가 있다")
+  void personaRules() {
+    // given / when / then
+    assertThat(StudentCodiPrompt.PERSONA).contains("수행평가", "시험 중", "다른 학생");
+  }
+}

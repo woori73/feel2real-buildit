@@ -1,9 +1,27 @@
+## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
+
+화면: `/naesintest/app/codi`(학생, 공개 빈 틀 — 데이터는 아래 API), `/easy/student-codi`(원장 주간 리포트, ADMIN). 설치 정보 `GET /manifest-codi-student.json`(start_url `/naesintest/app/codi`).
+
+**학생 API** `/api/naesintest/app/codi`(쿠키 `F2R_STUDENT_APP`, role `STUDENT_APP`). 학생·사업체 번호는 받지 않고 로그인 코드로만 정한다. 응답 `Cache-Control: private, no-store`.
+- `GET /home` → `{brand, callName, grade, consented, usageNotice, ideaNotice, nickname, creditOk, betaOk, promoOk, examTitle, examDate, cards[{kind, title, body, action{label, feature}}](1~3, 동의 뒤), daysLeft, dailyLimit, usedToday, candidates[], credits{feature: 문구}, assistants[]}`.
+- `POST /consent {age14Plus, guardianConfirmed}` → home. 만 14세 미만인데 보호자 확인이 없으면 409.
+- `PUT /profile {nickname, creditOk, betaOk, promoOk, examTitle, examDate}` → home.
+- `POST /ask` multipart `feature`(PHOTO_SOLVE·CHIP_TODAY·CHIP_PERFORMANCE·CHIP_WEAK·ASK_TYPED·ASK_VOICE), `text?`, `q[]`·`a[]`(최근 6턴), `photo?` → `{text, usedToday, dailyLimit}`. 동의 전 403, 하루 한도 초과 429, Claude 비활성 503, 연결 실패 502. 성공·실패·응답 시간·비용은 서버가 익명 ID로 기록한다.
+- `POST /events {feature, outcome, latencyMs}` → 204. AI 없는 화면 기능(카드 누름·숨김, 휴대폰 안내 단계, 시험까지 며칠, 비서 앱에 맡기기 등)과 AI 기능의 ABANDON/FAIL만. 정해진 기능 이름이 아니면 400.
+- `POST /ideas {kind: FEEDBACK|SUGGESTION|ISSUE, text?, rating?}` → 204. `POST /votes {candidateKey}`(이번 주 후보만) → 204. `GET /contributions` → 내가 한 기여 `[{kind, summary, adopted, status, reflectedOn, releaseRef, at}]`.
+- `GET /handoff` → `{text, approvalRequired: true}`(비서 앱에 건넬 시험·범위·약점 정리, 이름·연락처 없음). `DELETE /records` → 204(내 원본 사용 기록·제안·투표 삭제 + 익명 ID 교체, 주간 집계는 남음).
+
+**원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
+- `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
+- `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
+- `GET /consents` → 가린 이름·학년·동의 종류. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+
 ## 학생 초대와 직접 카톡 공유
 
 - `f2r_exam_assign {inviteStudents?}`는 생략하면 계정 설정을 따른다(기본 켜짐). 초안에 예상 발급·건너뛸 수를 표시한다. 동의 뒤 확정하면 배정과 초대 카드를 한 트랜잭션으로 생성한다.
 - `f2r_student_invite {requestId,businessId?,classId?,studentIds?,mode?}`는 반 또는 학생 목록 하나를 받는다. `MISSING_ONLY`가 기본이며 앱을 이미 사용한 학생을 건너뛴다. `REISSUE`는 링크를 다시 만들고 같은 사업체·학생의 이전 미사용 링크를 만료시킨다. 기존 앱 접속 코드와 세션은 유지한다. 실제 발급은 대화에서 동의한 뒤 `f2r_confirm`이 처리한다.
 - 확정 결과는 `inviteCardUrl`, `created`, `skippedActive`, `expiresAt`을 제공한다. `GET /dashboard/student-invites/{batchId}?notStarted=true`는 해당 사업체 원장과 관리자만 열며 다른 사업체에는 404다. 배정 카드의 미응시 필터에 한해 같은 링크를 다시 공유한다.
-- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app`으로 이동한다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
+- `GET /s/{code}`는 입장 화면을 연다. 사용자 브라우저에서 같은 출처의 `POST /s/{code}`가 실행되면 유효한 링크를 한 번만 사용하고, 앱 쿠키 발급 후 `/naesintest/app/codi`(학원 전용 코디, 2026-12-26 파일럿)로 이동한다. 시험 앱은 그 화면의 링크로 연다. 미사용 링크는 7일째 만료된다. 카드의 `expiresAt`은 24시간 공유 가능 시각이다. 잘못되거나 사용된 링크는 `/s/expired`로 이동한다. 접속 코드 로그인과 링크 입장은 IP별 10분에 실패 10회를 공유하며 제한 중인 링크는 `/s/wait`(429)로 이동한다. 응답은 캐시·색인·리퍼러 전달을 막는다.
 - `POST /api/mcp/settings/student-invite`는 동일 출처의 원장·관리자 본인 설정을 변경한다. 요청 `{enabled: boolean}`, 응답 `{studentInvite: boolean}`. 카톡 공유는 기존 `app.kakao.share.javascript-key`와 사이트 설정을 사용한다.
 
 ## 홈페이지 공개 경로와 역할 (2026-12-02)
