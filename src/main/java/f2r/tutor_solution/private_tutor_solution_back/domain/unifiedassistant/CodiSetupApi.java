@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverBillingReauth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -22,6 +23,7 @@ import tools.jackson.databind.JsonNode;
 class CodiSetupApi {
   private final CodiAppAccess access;
   private final CodiFirstSetup setup;
+  private final NaverBillingReauth naverReauth;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
@@ -36,6 +38,12 @@ class CodiSetupApi {
   @GetMapping
   CodiFirstSetup.Details details(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) { return setup.details(owner); }
 
+  @GetMapping("/billing-account/reauth")
+  Map<String, Boolean> billingReauth(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner,
+      HttpServletRequest request) {
+    return Map.of("verified", naverReauth.recentlyVerified(request, owner.userId()));
+  }
+
   @PostMapping("/later")
   void later(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, HttpServletResponse response, HttpServletRequest request) {
     response.addHeader("Set-Cookie", ResponseCookie.from("codi_setup_later", owner.userId() + "-" + owner.codiAcademyId())
@@ -48,8 +56,8 @@ class CodiSetupApi {
   }
   @PutMapping("/billing-account")
   void requestBillingAccount(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner,
-      @RequestBody CodiFirstSetup.AccountChange input) {
-    setup.requestBillingAccount(owner, input);
+      @RequestBody CodiFirstSetup.AccountChange input, HttpServletRequest request) {
+    setup.requestBillingAccount(owner, input, naverReauth.recentlyVerified(request, owner.userId()));
   }
 
   @DeleteMapping("/billing-account")
@@ -94,6 +102,12 @@ class CodiSetupApi {
   }
   @PostMapping("/students/{id}/withdraw")
   void withdraw(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) { setup.editStudent(owner, id, null, true); }
+
+  @ExceptionHandler(CodiFirstSetup.BillingReauthRequired.class)
+  @ResponseStatus(HttpStatus.FORBIDDEN)
+  Map<String, String> verifyBillingAccount(CodiFirstSetup.BillingReauthRequired error) {
+    return Map.of("message", error.getMessage());
+  }
 
   @ExceptionHandler(IllegalArgumentException.class)
   @ResponseStatus(HttpStatus.BAD_REQUEST)

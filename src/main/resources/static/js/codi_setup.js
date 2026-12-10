@@ -33,7 +33,10 @@
     if (response.status === 401) { location.replace('/codi'); throw new Error('로그인이 필요합니다.'); }
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(response.status === 403 ? '이 학원의 원장만 사용할 수 있습니다.' : error.message || '저장하지 못했습니다. 입력한 값을 확인해 주세요.');
+      const failure = new Error(error.message || (response.status === 403
+        ? '이 학원의 원장만 사용할 수 있습니다.' : '저장하지 못했습니다. 입력한 값을 확인해 주세요.'));
+      failure.status = response.status;
+      throw failure;
     }
     const text = await response.text();
     return text ? JSON.parse(text) : null;
@@ -143,7 +146,11 @@
     lastImport = data.recentImportId;
     $('undo').hidden = !lastImport;
     $('profile').elements.name.value = data.profile.name || '';
-    const {account, pendingAccount, pendingEffectiveAt} = data.profile;
+    const {account, pendingAccount, pendingEffectiveAt, billingAccountRequestedAt} = data.profile;
+    $('billingAccountNotice').hidden = !billingAccountRequestedAt;
+    $('billingAccountNotice').textContent = billingAccountRequestedAt
+      ? '수납 계좌 변경 요청 알림 · ' + billingAccountRequestedAt.slice(0, 16).replace('T', ' ') + ' (한국 시간)' : '';
+    await refreshBillingReauth();
     const description = value => [value.bank, value.maskedNumber, value.holder].join(' · ');
     $('activeBillingAccount').textContent = account ? '사용 중 · ' + description(account) : '사용 중인 수납 계좌가 없습니다.';
     $('pendingBillingAccount').hidden = !pendingAccount;
@@ -171,6 +178,41 @@
       $('roster').append(details);
     }
     $('finish').disabled = data.students.length === 0;
+  }
+  async function refreshBillingReauth() {
+    const naver = data.profile.billingReauthMethod === 'NAVER';
+    const password = $('billing-account').elements.password;
+    $('billingPassword').hidden = naver;
+    password.disabled = naver;
+    password.required = !naver;
+    $('naverBillingReauth').hidden = !naver;
+    $('requestBillingAccount').disabled = naver;
+    if (!naver) return;
+    const native = window.Capacitor?.isNativePlatform?.();
+    const login = $('naverBillingLogin');
+    if (native) {
+      const settings = new URL('/codi/setup?billingReauth=browser#billing-account', location.origin);
+      login.href = settings.href;
+      const launcher = window.Capacitor.Plugins?.AppLauncher;
+      if (launcher) login.onclick = event => {
+        event.preventDefault();
+        run(async () => {
+          if (!(await launcher.openUrl({url: settings.href})).completed) {
+            throw new Error('브라우저에서 코디 학원 설정을 열어 주세요.');
+          }
+        });
+      };
+      $('billingReauthStatus').textContent = '휴대폰 브라우저에서 네이버로 다시 로그인하고 수납 계좌를 등록해 주세요.';
+      return;
+    }
+    const {verified} = await api('/billing-account/reauth');
+    $('requestBillingAccount').disabled = !verified;
+    const failed = new URLSearchParams(location.search).get('billingReauth') === 'failed';
+    $('billingReauthStatus').textContent = verified ? '네이버 재로그인을 확인했습니다. 5분 안에 요청해 주세요.'
+      : failed ? '같은 네이버 계정으로 다시 로그인해 주세요.' : '네이버로 다시 로그인한 뒤 5분 안에 요청해 주세요.';
+    if (location.hash === '#billing-account' || new URLSearchParams(location.search).get('billingReauth') === 'browser') {
+      $('billing-account').scrollIntoView({block: 'start'});
+    }
   }
   function studentForm(s) {
     const form = el('div'), inputs = {};
@@ -213,8 +255,12 @@
     const f = form.elements;
     try {
       await api('/billing-account', 'PUT', {
-        bank:f.bank.value.trim(), number:f.number.value.trim(), holder:f.holder.value.trim(), password:f.password.value
+        bank:f.bank.value.trim(), number:f.number.value.trim(), holder:f.holder.value.trim(),
+        ...(!f.password.disabled && {password:f.password.value})
       });
+    } catch (error) {
+      if (error.status === 403 && data.profile.billingReauthMethod === 'NAVER') await refreshBillingReauth();
+      throw error;
     } finally {
       f.password.value = '';
       f.number.value = '';

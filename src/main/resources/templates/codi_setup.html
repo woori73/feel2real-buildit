@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex,nofollow"><title>첫 세팅 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css">
   <script defer src="/vendor/read-excel-file-5.8.8/read-excel-file.min.js"></script>
-  <script defer src="/js/codi_setup.js?v=billing-account-1"></script>
+  <script defer src="/js/codi_setup.js?v=billing-account-2"></script>
 </head>
 <body>
 <header><strong>F2R 코디</strong><button id="later" type="button">나중에</button></header>
@@ -21,12 +21,17 @@
         <p id="activeBillingAccount"></p>
         <p id="pendingBillingAccount" hidden></p>
         <button type="button" id="cancelBillingAccount" hidden>변경 요청 취소</button>
-        <p>현재 비밀번호를 확인한 뒤 계정 이메일로 알립니다. 새 계좌는 24시간 뒤 적용됩니다.</p>
+        <p>본인 확인 뒤 변경 요청을 코디에 표시하고, 이메일이 있으면 메일로도 알립니다. 새 계좌는 24시간 뒤 적용됩니다.</p>
+        <p id="billingAccountNotice" role="status" hidden></p>
+        <div id="naverBillingReauth" hidden>
+          <a id="naverBillingLogin" href="/oauth2/authorization/naver?billingAccountReauth=true">네이버로 다시 로그인</a>
+          <p id="billingReauthStatus" role="status"></p>
+        </div>
         <label>은행<input name="bank" required maxlength="40"></label>
         <label>새 계좌번호<input name="number" type="password" required maxlength="40" inputmode="numeric" autocomplete="off"></label>
         <label>예금주<input name="holder" required maxlength="40"></label>
-        <label>현재 비밀번호<input name="password" type="password" required autocomplete="current-password"></label>
-        <button>수납 계좌 변경 요청</button>
+        <label id="billingPassword" hidden>현재 비밀번호<input name="password" type="password" disabled autocomplete="current-password"></label>
+        <button id="requestBillingAccount" disabled>수납 계좌 변경 요청</button>
       </fieldset>
     </form>
   </section>

@@ -33,6 +33,7 @@ const folder = process.env.SETUP_EVIDENCE;
     await page.getByLabel('현재 비밀번호').fill(process.env.SETUP_TEST_PASSWORD);
     await click('수납 계좌 변경 요청');
     await expect(page.locator('#pendingBillingAccount')).toContainText('적용 대기 · 시험은행 · ****5678');
+    await expect(page.locator('#billingAccountNotice')).toContainText('수납 계좌 변경 요청 알림');
     await expect(page.getByLabel('새 계좌번호')).toHaveValue('');
     await expect(page.getByLabel('현재 비밀번호')).toHaveValue('');
     await page.getByRole('button', {name:'반', exact:true}).click();

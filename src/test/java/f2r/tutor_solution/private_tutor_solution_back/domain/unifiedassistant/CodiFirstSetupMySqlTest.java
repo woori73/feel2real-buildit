@@ -16,6 +16,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.UserService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.SocialAccount;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.SocialAccountRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.SocialProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiBatchAttendance;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,6 +50,7 @@ class CodiFirstSetupMySqlTest {
   @Autowired CodiAppAccess access;
   @Autowired JwtTokenProvider tokens;
   @Autowired CodiFirstSetup setup;
+  @Autowired SocialAccountRepository socialAccounts;
   @Autowired CodiBatchAttendance batches;
   @Autowired CodiWorkAgent workAgent;
   @Autowired EasyAttendanceService attendance;
@@ -109,20 +113,62 @@ class CodiFirstSetupMySqlTest {
     String fixture = "0".repeat(6) + "5678";
     // when / then
     assertThatThrownBy(() -> setup.requestBillingAccount(scoped,
-        new CodiFirstSetup.AccountChange("시험은행", fixture, "가명 학원", "wrong-test-password")))
+        new CodiFirstSetup.AccountChange("시험은행", fixture, "가명 학원", "wrong-test-password"), false))
         .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     assertThat(setup.details(scoped).profile().pendingAccount()).isNull();
     org.mockito.Mockito.verifyNoInteractions(accountMail);
     var request = new CodiFirstSetup.AccountChange("시험은행", fixture, "가명 학원", "sample-Test-123");
-    setup.requestBillingAccount(scoped, request);
-    setup.requestBillingAccount(scoped, request);
+    setup.requestBillingAccount(scoped, request, false);
+    setup.requestBillingAccount(scoped, request, false);
     org.mockito.Mockito.verify(accountMail).sendNotice(
         org.mockito.ArgumentMatchers.eq(owner.loginId() + "@example.test"),
         org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.argThat(body -> !body.contains(fixture)));
+    assertThat(setup.details(scoped).profile().billingReauthMethod()).isEqualTo("PASSWORD");
     assertThat(setup.details(scoped).profile().account()).isNull();
     assertThat(setup.details(scoped).profile().pendingAccount().maskedNumber()).isEqualTo("****5678");
     setup.cancelBillingAccount(scoped);
     assertThat(setup.details(scoped).profile().pendingAccount()).isNull();
+  }
+
+  @Test void givenNaverOwnerWithoutEmail_whenRecentlyVerified_thenChangeAndInAppNoticeArePersisted() {
+    // given
+    var owner = naverOwnerWithoutEmail();
+    var request = new CodiFirstSetup.AccountChange("시험은행", "0".repeat(6) + "2468", "가명 학원", null);
+    // when
+    setup.requestBillingAccount(owner, request, true);
+    // then
+    var profile = setup.details(owner).profile();
+    assertThat(profile.billingReauthMethod()).isEqualTo("NAVER");
+    assertThat(profile.account()).isNull();
+    assertThat(profile.pendingAccount().maskedNumber()).isEqualTo("****2468");
+    assertThat(profile.billingAccountRequestedAt().plusHours(24)).isEqualTo(profile.pendingEffectiveAt());
+    org.mockito.Mockito.verifyNoInteractions(accountMail);
+    setup.cancelBillingAccount(owner);
+    assertThat(setup.details(owner).profile().billingAccountRequestedAt()).isEqualTo(profile.billingAccountRequestedAt());
+  }
+
+  @Test void givenNaverOwnerWithoutRecentVerification_whenRequestingEvenWithAPassword_thenNothingIsScheduled() {
+    // given
+    var owner = naverOwnerWithoutEmail();
+    var request = new CodiFirstSetup.AccountChange("시험은행", "0".repeat(6) + "9753", "가명 학원", "sample-Test-123");
+    // when / then
+    assertThatThrownBy(() -> setup.requestBillingAccount(owner, request, false))
+        .isInstanceOf(CodiFirstSetup.BillingReauthRequired.class).hasMessageContaining("5분");
+    var profile = setup.details(owner).profile();
+    assertThat(profile.pendingAccount()).isNull();
+    assertThat(profile.billingAccountRequestedAt()).isNull();
+    org.mockito.Mockito.verifyNoInteractions(accountMail);
+  }
+
+  private AuthenticatedPrincipal naverOwnerWithoutEmail() {
+    var owner = signup("네이버 수납 시험 학원");
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var scoped = owner.forCodiAcademy(academy);
+    when(externalAcademy.codiOwnerAcademyId(scoped)).thenReturn(academy);
+    setup.saveProfile(scoped, new CodiFirstSetup.ProfileInput("네이버 수납 시험 학원"));
+    db.update("UPDATE users SET email=NULL WHERE user_id=?", owner.userId());
+    socialAccounts.save(new SocialAccount(owner.userId(), SocialProvider.NAVER, UUID.randomUUID().toString(), null));
+    return scoped;
   }
 
   @Test void givenLegacyWithdrawals_whenConfirmingCleanup_thenOnlyOwnAssignmentsAreReleasedWithoutLosingHistory() {

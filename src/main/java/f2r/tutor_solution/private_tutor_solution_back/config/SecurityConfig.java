@@ -13,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteVisitRecordingService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.CookieOAuth2AuthorizationRequestRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverBillingReauth;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginFailureHandler;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginSuccessHandler;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wemade.oauth.WemadeOAuth2LoginSuccessHandler;
@@ -103,6 +104,7 @@ public class SecurityConfig {
       // local/dev/stg/테스트 슬라이스에서는 oauth2Login을 아예 구성하지 않고 기존과 동일하게 둔다.
       org.springframework.beans.factory.ObjectProvider<ClientRegistrationRepository>
           clientRegistrationRepositoryProvider,
+      org.springframework.beans.factory.ObjectProvider<NaverBillingReauth> naverBillingReauthProvider,
       // STEP 2. JPA 레포를 갖고 있어 @WebMvcTest 슬라이스엔 없을 수 있다 — 다른 JPA 의존 빈들과
       // 동일하게 ObjectProvider로 지연 조회한다.
       org.springframework.beans.factory.ObjectProvider<
@@ -299,6 +301,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/assistant"),
                         PathPatternRequestMatcher.withDefaults().matcher("/codi"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/codi/setup"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/hit-reports"),
@@ -704,23 +707,34 @@ public class SecurityConfig {
     ClientRegistrationRepository clientRegistrationRepository =
         clientRegistrationRepositoryProvider.getIfAvailable();
     if (clientRegistrationRepository != null) {
+      var billingReauth = naverBillingReauthProvider.getIfAvailable();
+      var normalSuccess = new WemadeOAuth2LoginSuccessHandler(
+          naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
+          newStartMemberProfileServiceProvider.getIfAvailable(),
+          new NaverOAuth2LoginSuccessHandler(
+              naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
+              newStartMemberProfileServiceProvider.getIfAvailable()));
+      var normalFailure = new NaverOAuth2LoginFailureHandler();
       http.oauth2Login(oauth2 -> oauth2
           .clientRegistrationRepository(clientRegistrationRepository)
-          .authorizationEndpoint(endpoint -> endpoint.authorizationRequestRepository(
-              // HttpSession 대신 단명 쿠키에 저장 — 앱 전역 STATELESS 정책을 유지한다.
-              new CookieOAuth2AuthorizationRequestRepository(jwtProperties.secureCookie())))
-          // 기본값(HttpSessionOAuth2AuthorizedClientRepository)은 access token을 세션에 저장한다.
-          // response.id만 쓰고 버리면 되므로 access token을 어디에도 남기지 않는다 — STATELESS 유지.
+          .authorizationEndpoint(endpoint -> {
+            endpoint.authorizationRequestRepository(new CookieOAuth2AuthorizationRequestRepository(jwtProperties.secureCookie()));
+            if (billingReauth != null) endpoint.authorizationRequestResolver(billingReauth.resolver(clientRegistrationRepository));
+          })
+          // Only the provider identity is needed, so do not save the provider access token in an HTTP session.
           .authorizedClientRepository(new NoOpOAuth2AuthorizedClientRepository())
           .userInfoEndpoint(userInfo -> userInfo.userService(new NaverOAuth2UserService()))
-          .successHandler(new WemadeOAuth2LoginSuccessHandler(
-              naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
-              newStartMemberProfileServiceProvider.getIfAvailable(),
-              // 기존 naver 플로우는 delegate가 그대로 처리 — 동작 변경 없음
-              new NaverOAuth2LoginSuccessHandler(
-                  naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
-                  newStartMemberProfileServiceProvider.getIfAvailable())))
-          .failureHandler(new NaverOAuth2LoginFailureHandler()));
+          .successHandler((request, response, authentication) -> {
+            if (billingReauth != null && billingReauth.isCallback(request)) {
+              billingReauth.complete(request, response, authentication);
+            } else {
+              normalSuccess.onAuthenticationSuccess(request, response, authentication);
+            }
+          })
+          .failureHandler((request, response, failure) -> {
+            if (billingReauth != null && billingReauth.isCallback(request)) billingReauth.fail(response);
+            else normalFailure.onAuthenticationFailure(request, response, failure);
+          }));
     }
 
     return http.build();

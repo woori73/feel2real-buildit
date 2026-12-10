@@ -6057,9 +6057,10 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 
 | 메서드 | 경로 (공통 경로 기준) | 동작 |
 |---|---|---|
-| GET | / | 학원 이름, 현재 및 적용 대기 계좌의 끝 네 자리, 적용 시각, 반·재원생 명단 조회 |
+| GET | / | 학원 이름, 현재 및 적용 대기 계좌의 끝 네 자리, 적용 시각, 반·재원생 명단 조회. `profile.billingReauthMethod`는 `NAVER` 또는 `PASSWORD`, `profile.billingAccountRequestedAt`은 본인 학원의 최근 변경 요청 알림 시각이다. |
 | PUT | /profile | 학원 표시 이름 저장, 사업체가 없으면 같은 트랜잭션으로 생성·연결 |
-| PUT | /billing-account | 원장의 현재 비밀번호와 새 계좌 입력으로 변경을 요청한다. 계정 이메일로 즉시 알림을 발송하며 새 계좌는 24시간 뒤 적용된다. |
+| GET | /billing-account/reauth | 같은 로그인에서 완료한 네이버 재인증이 아직 5분 이내인지 `{verified}`로 반환한다. |
+| PUT | /billing-account | 새 계좌 입력과 본인 확인으로 변경을 요청한다. 네이버 연결 계정은 서버가 확인한 5분 이내 재인증, 그 밖의 계정은 현재 비밀번호가 필요하다. 코디 설정에 알림을 남기고 계정 이메일이 있으면 메일도 보낸다. 새 계좌는 24시간 뒤 적용된다. |
 | DELETE | /billing-account | 아직 적용되지 않은 변경을 원장이 취소한다. |
 | POST | /later | 이 원장·학원의 첫 세팅을 나중으로 미루기 |
 | POST, PUT, DELETE | /classes, /classes/{id} | 반 생성·수정·종료. 학생이 있으면 종료 거부 |
@@ -6068,6 +6069,8 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |
 | GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
 | POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |
+
+네이버 재인증은 `GET /oauth2/authorization/naver?billingAccountReauth=true`로 시작한다. 네이버에서 재로그인을 마친 뒤 같은 연결 계정과 현재 로그인 세션이 일치하면 서버가 수납 계좌 전용 HttpOnly 쿠키를 발급한다. 클라이언트가 보내는 인증 시각은 사용하지 않는다. 코디 앱에서 누르면 휴대폰 브라우저로 학원 설정을 연다.
 
 ### 코디 홈 화면 위젯 — 오늘 할 일 (2026-12-07)
 
