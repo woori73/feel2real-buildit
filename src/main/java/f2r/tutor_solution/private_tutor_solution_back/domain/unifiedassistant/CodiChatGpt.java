@@ -1,0 +1,199 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+final class CodiChatGpt {
+  private final String model;
+  private final String keyFile;
+  private final InstantSource clock;
+  private final ObjectMapper json;
+  private final HttpClient http;
+  private final URI endpoint;
+
+  @Autowired
+  CodiChatGpt(@Value("${codi.openai.model:}") String model,
+      @Value("${codi.openai.key-file:}") String keyFile, InstantSource clock, ObjectMapper json) {
+    this(model, keyFile, clock, json, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+        URI.create("https://api.openai.com/v1/responses"));
+  }
+
+  CodiChatGpt(String model, String keyFile, InstantSource clock, ObjectMapper json, HttpClient http, URI endpoint) {
+    this.model = model;
+    this.keyFile = keyFile;
+    this.clock = clock;
+    this.json = json;
+    this.http = http;
+    this.endpoint = endpoint;
+  }
+
+  CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
+      CodiAgentMcp.Turn turn, CodiToolActivity activity) {
+    String key = key();
+    var input = new ArrayList<Object>();
+    for (var exchange : history) {
+      if (!exchange.question().isBlank()) input.add(Map.of("role", "user", "content", exchange.question()));
+      if (!exchange.answer().isBlank()) input.add(Map.of("role", "assistant", "content", exchange.answer()));
+    }
+    var content = new ArrayList<Map<String, Object>>();
+    content.add(Map.of("type", "input_text", "text", prompt));
+    if (photos != null)
+      for (var photo : photos.items()) content.add(image(photo.bytes(), photo.mediaType().asString()));
+    input.add(Map.of("role", "user", "content", content));
+
+    var tools = new ArrayList<Map<String, Object>>();
+    if (turn != null) {
+      tools.add(server("f2r", turn.url(), turn.bearer()));
+      tools.add(server("wiki", turn.url() + "/wiki", turn.bearer()));
+    }
+    tools.add(Map.of("type", "web_search"));
+
+    long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
+    long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
+    while (System.nanoTime() < deadline) {
+      var request = Map.of("model", model, "store", false, "stream", true,
+          "instructions", CodiMessages.SYSTEM + "\n" + CodiMessages.today(clock),
+          "include", List.of("reasoning.encrypted_content"),
+          "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+      var response = stream(request, key, deadline, turn, activity);
+      var usage = response.path("usage");
+      inputTokens += usage.path("input_tokens").asLong();
+      outputTokens += usage.path("output_tokens").asLong();
+      cachedTokens += usage.path("input_tokens_details").path("cached_tokens").asLong();
+
+      var groups = turn == null ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
+      if (!groups.isEmpty()) {
+        response.path("output").forEach(input::add);
+        for (var group : groups) {
+          var images = new ArrayList<Map<String, Object>>();
+          images.add(Map.of("type", "input_text", "text", "f2r_grading_photos · gradingId=" + group.gradingId()));
+          for (byte[] bytes : group.images()) images.add(image(bytes, "image/jpeg"));
+          input.add(Map.of("role", "user", "content", images));
+        }
+        continue;
+      }
+
+      var answer = new StringBuilder();
+      for (var item : response.path("output")) {
+        if (!"message".equals(item.path("type").asText())) continue;
+        for (var part : item.path("content")) {
+          String type = part.path("type").asText();
+          if ("output_text".equals(type)) answer.append(part.path("text").asText());
+          if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
+        }
+      }
+      if (answer.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
+        throw failure("empty_response", turn);
+      return new CodiMessages.Reply(answer.toString(), response.path("model").asText(model),
+          new CodiMessages.Usage(inputTokens - cachedTokens, outputTokens, cachedTokens, 0));
+    }
+    throw failure("provider_timeout", turn);
+  }
+
+  private JsonNode stream(Map<String, Object> body, String key, long deadline,
+      CodiAgentMcp.Turn turn, CodiToolActivity activity) {
+    try {
+      long timeout = Math.max(1, deadline - System.nanoTime());
+      var request = HttpRequest.newBuilder(endpoint)
+          .timeout(Duration.ofNanos(timeout))
+          .header("Content-Type", "application/json")
+          .header("Accept", "text/event-stream")
+          .header("Authorization", "Bearer " + key)
+          .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+      var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+      try (var input = response.body()) {
+        if (response.statusCode() != 200)
+          throw failure(CodiMessages.providerErrorCode(response.statusCode(), ""), turn);
+        java.util.concurrent.CompletableFuture.delayedExecutor(Math.max(1, deadline - System.nanoTime()),
+            TimeUnit.NANOSECONDS).execute(() -> {
+              try { input.close(); } catch (IOException ignored) { }
+            });
+        var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+        var data = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) {
+          if (line.startsWith("data:")) {
+            if (!data.isEmpty()) data.append('\n');
+            data.append(line.substring(5).stripLeading());
+          } else if (line.isEmpty() && !data.isEmpty()) {
+            var event = json.readTree(data.toString());
+            data.setLength(0);
+            switch (event.path("type").asText()) {
+              case "response.output_text.delta", "response.refusal.delta" -> {
+                if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
+              }
+              case "response.output_item.added" -> {
+                var item = event.path("item");
+                if ("mcp_call".equals(item.path("type").asText()))
+                  activity.start(item.path("server_label").asText(), item.path("id").asText(), item.path("name").asText());
+              }
+              case "response.output_item.done" -> {
+                var item = event.path("item");
+                if ("mcp_call".equals(item.path("type").asText()))
+                  activity.result(item.path("id").asText(), item.hasNonNull("error"), "도구에서 결과를 받았습니다.");
+              }
+              case "response.completed" -> { return event.required("response"); }
+              case "response.failed", "response.incomplete", "error" -> throw failure("incomplete_response", turn);
+              default -> { }
+            }
+          }
+        }
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw failure("provider_connection", turn);
+    } catch (IOException | tools.jackson.core.JacksonException e) {
+      throw failure("provider_connection", turn);
+    }
+    throw failure("incomplete_response", turn);
+  }
+
+  private static Map<String, Object> server(String name, String url, String bearer) {
+    // The F2R engine retains its own authenticated draft and confirmation card.
+    return Map.of("type", "mcp", "server_label", name, "server_url", url,
+        "authorization", bearer, "require_approval", "never");
+  }
+
+  private static Map<String, Object> image(byte[] bytes, String mime) {
+    return Map.of("type", "input_image", "image_url", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes));
+  }
+
+  private String key() {
+    try {
+      if (!keyFile.isBlank() && !model.isBlank()) {
+        String key = Files.readString(Path.of(keyFile)).strip();
+        if (key.matches("sk-[A-Za-z0-9_-]+")) return key;
+      }
+    } catch (IOException ignored) { }
+    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ChatGPT 연결 설정을 확인해 주세요.");
+  }
+
+  private static CodiMessages.ModelFailure failure(String code, CodiAgentMcp.Turn turn) {
+    return new CodiMessages.ModelFailure("openai_" + code, turn != null);
+  }
+}

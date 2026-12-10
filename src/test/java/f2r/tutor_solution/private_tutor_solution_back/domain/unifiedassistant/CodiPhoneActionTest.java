@@ -147,7 +147,6 @@ class CodiPhoneActionTest {
 
   @Test void givenSchemaAndRules_thenBasicFeaturesDescribedWithoutContactValues() {
     assertThat(CodiPhoneAction.schema()).containsKeys("when", "minutes", "subject");
-    assertThat(CodiPhoneAction.RULES).contains("ALARM SET", "CALENDAR ADD", "PHONE DIAL", "SMS COMPOSE", "전화번호·메일 주소는 절대 넣지 마세요");
     assertThat(CodiPhoneAction.readinessNote(false)).contains("휴대폰 직접 조작 꺼짐", "알람·타이머·일정");
   }
 }

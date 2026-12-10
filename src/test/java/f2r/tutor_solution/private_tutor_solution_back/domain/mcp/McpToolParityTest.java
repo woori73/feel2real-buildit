@@ -29,9 +29,26 @@ class McpToolParityTest {
   final CodiDemoTuition tuition = mock();
   final CodiScheduledAbsences absences = mock();
   final McpGateway gateway = new McpGateway(null, oauth, null, null, json, null, rate);
+  final CodiWikiScope wikiScope = mock();
   final CodiAgentMcp codi = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
   final McpController controller = new McpController(oauth, gateway, rate, json, new McpConcurrency(1));
   final Set<String> scopes = Set.copyOf(new McpOAuth(null, null, null, null).scopes());
+
+  @Test
+  void givenSavedDraftBeforeMetrics_whenReading_thenItHasNoModelAndZeroApprovalClicks() {
+    // given
+    String saved = """
+        {"id":"draft","grant":"fixture","tool":"f2r_attendance_mark","arguments":{},"summary":"출석"}
+        """;
+
+    // when
+    var decision = json.readValue(saved, CodiAgentMcp.Decision.class);
+
+    // then
+    assertThat(decision.id()).isEqualTo("draft");
+    assertThat(decision.processingModel()).isNull();
+    assertThat(decision.approvalClicks()).isZero();
+  }
 
   @BeforeEach
   void givenBothMcpClients() {
@@ -41,6 +58,11 @@ class McpToolParityTest {
     ReflectionTestUtils.setField(codi, "demo", new CodiDemoTools(null, tuition));
     ReflectionTestUtils.setField(codi, "absences", absences);
     ReflectionTestUtils.setField(controller, "codi", codi);
+    ReflectionTestUtils.setField(codi, "wiki", wikiScope);
+    var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
+    when(privacy.providerPrivacy(any())).thenReturn(java.util.function.UnaryOperator.identity());
+    ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
+    ReflectionTestUtils.setField(codi, "wikiPrivacy", privacy);
     ReflectionTestUtils.setField(gateway, "lg", lg);
     when(access.requireAcademy(any())).thenReturn(12L);
     when(access.enabledAcademy(any())).thenReturn(12L);
@@ -72,6 +94,64 @@ class McpToolParityTest {
     var body = json.valueToTree(response.getBody());
     assertThat(body.has("error")).as(method).isFalse();
     return body.path("result");
+  }
+
+  @Test
+  void givenNoDeviceConsent_whenModelRequestsConsent_thenOnlyShowTheCard() throws Exception {
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT)).principal();
+    try (var turn = codi.open(owner, 12, "app")) {
+      var result = call(turn.bearer(), CodiAgentMcp.DEVICE_CONSENT, Map.of());
+      assertThat(result.path("isError").asBoolean()).isFalse();
+      assertThat(turn.deviceConsentRequested()).isTrue();
+      assertThat(turn.hasDeviceControl()).isFalse();
+      verify(lg, never()).call(any(), anyString(), any());
+    }
+  }
+
+  @Test
+  void givenWikiConsent_whenBothReadersListTools_thenAllCanonicalToolsAreOnTheWikiEndpoint() throws Exception {
+    var identity = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read"));
+    var names = List.of("get_final_context", "get_jikbo_context", "get_material_pages", "get_csat_problem_context",
+        "get_csat_weakness", "list_exam_contexts", "save_final", "save_jikbo", "save_generated_test", "save_generated_questions",
+        "save_class_insights", "register_weekly_exam_draft");
+    when(wikiScope.rpc(any(), eq("list"), eq(""), any()))
+        .thenReturn(json.valueToTree(Map.of("tools", names.stream().map(name -> Map.of("name", name)).toList())));
+    assertThat(catalog("fixture")).containsKeys("get_final_context", "f2r_lecture_request");
+    try (var turn = codi.open(identity.principal(), 12, "app")) {
+      assertThat(catalog(turn.bearer())).containsKeys("get_final_context", "f2r_lecture_request");
+      var request = json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1));
+      var wiki = new MockHttpServletRequest("POST", "/mcp/wiki");
+      wiki.addHeader("Authorization", "Bearer " + turn.bearer());
+      var response = controller.rpc(request, wiki);
+      assertThat(response.getStatusCode().value()).isEqualTo(200);
+      var tools = json.valueToTree(response.getBody()).path("result").path("tools");
+      assertThat(tools).hasSize(names.size());
+      var external = new MockHttpServletRequest("POST", "/mcp/wiki");
+      external.addHeader("Authorization", "Bearer fixture");
+      assertThat(controller.rpc(request, external).getStatusCode().value()).isEqualTo(403);
+    }
+  }
+
+  @Test
+  void givenWikiSave_whenModelRequestsAndOwnerApproves_thenApplyOnlyAfterCardWithoutExposingTokens() throws Exception {
+    var owner = connect("TUTOR", Set.of("wiki:read")).principal();
+    var args = json.createObjectNode().put("title", "예상 시험 자료");
+    when(wikiScope.rpc(any(), eq("prepare"), eq("save_final"), eq(args)))
+        .thenReturn(json.createObjectNode().put("summary", "예상 시험 자료 저장"));
+    when(wikiScope.rpc(any(), eq("apply"), eq("save_final"), eq(args)))
+        .thenReturn(json.createObjectNode().put("isError", false));
+    try (var turn = codi.open(owner, 12, "app")) {
+      var identity = codi.identity(turn);
+      var result = codi.wikiCall(turn, identity, "save_final", args);
+      assertThat(result.toString()).contains("needs_confirmation").doesNotContain("confirm_token");
+      verify(wikiScope, never()).rpc(any(), eq("apply"), anyString(), any());
+      var forged = args.deepCopy().put("confirm_token", "model-cannot-confirm");
+      assertThatThrownBy(() -> codi.wikiCall(turn, identity, "save_final", forged))
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+      assertThat(turn.decisions()).hasSize(1);
+      codi.approve(owner, 12, "app", turn.decisions().getFirst());
+      verify(wikiScope).rpc(any(), eq("apply"), eq("save_final"), eq(args));
+    }
   }
 
   private Map<String, JsonNode> catalog(String bearer) {
@@ -109,6 +189,9 @@ class McpToolParityTest {
         var external = catalog("fixture");
         try (var turn = codi.open(identity.principal(), 12, "app")) {
           var app = catalog(turn.bearer());
+          var consentCard = app.remove(CodiAgentMcp.DEVICE_CONSENT);
+          assertThat(consentCard != null).isEqualTo(!grant.contains(McpOAuth.DEVICE_CONTROL));
+          assertThat(external).doesNotContainKey(CodiAgentMcp.DEVICE_CONSENT);
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());

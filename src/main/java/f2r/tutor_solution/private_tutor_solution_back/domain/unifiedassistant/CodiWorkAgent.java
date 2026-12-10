@@ -31,7 +31,13 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots) {
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
+        List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
+          sharedMaterial, assistantSlots, null);
+    }
+
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
         List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial) {
       this(requestId,conversationId,message,action,replyToCardId,voiceInput,attachmentSources,phoneReady,sharedMaterial,List.of());
@@ -50,6 +56,9 @@ public class CodiWorkAgent {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, List.of());
     }
     public Request {
+      brain = brain == null ? "auto" : brain;
+      if (!Set.of("auto", "claude", "chatgpt").contains(brain))
+        throw new IllegalArgumentException("지원하지 않는 모델입니다.");
       assistantSlots = assistantSlots == null ? List.of() : assistantSlots.stream()
           .filter(n -> n != null && n >= 1 && n <= 5).distinct().sorted().toList();
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));

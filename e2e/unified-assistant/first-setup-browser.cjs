@@ -78,6 +78,15 @@ const folder = process.env.SETUP_EVIDENCE;
     await page.getByRole('button',{name:'메뉴 열기'}).click();
     await expect(page.getByRole('link',{name:'세팅 3/3 완료'})).toBeVisible();
     await page.keyboard.press('Escape'); await expect(page.locator('#codiDrawer')).toBeHidden();
+    const connection = page.getByRole('button', {name:'동의하고 연결'});
+    await expect(connection).toBeVisible();
+    const [consent] = await Promise.all([
+      page.waitForResponse(response => response.url() === root + '/codi/agent/connect'
+          && response.request().method() === 'POST'),
+      connection.click()
+    ]);
+    expect(consent.ok(), 'F2R 연결 HTTP ' + consent.status()).toBeTruthy();
+    await expect(connection).toBeHidden();
     await page.locator('#codiWorkCommand').fill('호준 출석');
     await page.getByRole('button',{name:'학원 업무 메시지 보내기',exact:true}).click();
     await expect(page.getByRole('button',{name:'승인하고 기록',exact:true})).toBeVisible();

@@ -19,7 +19,9 @@ final class CodiPhoneAction {
   static final String TOOL = "phone_action";
   static final String CARD = "PHONE_ACTION";
   static final String DESCRIPTION =
-      "원장 휴대폰의 앱을 조작할 카드를 띄웁니다. 실행은 원장이 카드에서 방식을 고르고 승인해야 하며, 서버는 아무것도 보내지 않습니다.";
+      "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
+          + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
+          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 원장이 카드에서 확인합니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -44,22 +46,6 @@ final class CodiPhoneAction {
   }
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다(캐시되는 고정 문구). */
-  static final String RULES = String.join(" ",
-      "원장 휴대폰의 앱으로 보내기·검색·위임·기본 기능은 phone_action 하나로 합니다. 사용자 차례 끝의 [기기 상태]가 꺼져 있으면 카톡·외부 비서 카드는 공유로 보내기만 됩니다.",
-      "원장이 「공유로」라고 하면 mode=SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 mode=DIRECT로 부르세요.",
-      "특정 낱말이 없어도 뜻으로 판단하세요. 예: 「휴강 안내 카톡으로 넣어 줘」「단톡방에 공지 올려」「중2반 방에 내일 휴강이라고 전해 줘」는 모두 KAKAOTALK SEND,",
-      "「근처 카페 찾아서 알려 줘」처럼 코디가 지도 결과를 읽어 와야 하면 MAP SEARCH, 「관계대명사 강의 틀어 줘」는 YOUTUBE SEARCH, 「다른 비서들한테 설명회 일정 알아보라고 해」는 ASSISTANTS DELEGATE, 「청소 돌려」는 ROBOT START.",
-      "카톡은 단체 채팅방이나 원장 혼자 있는 「나와의 채팅」에만 보냅니다. 「내 카톡」「나한테」처럼 원장 본인에게 보내라는 뜻이면 target을 「나와의 채팅」으로 하세요. 방 이름(target)이 없으면 먼저 물으세요. 보낼 문장(message)은 원장 요청의 사실로만 완성하고 날짜·시간·연락처를 지어내지 마세요.",
-      "공개 조사·여행 준비를 알아서 맡아 달라면 계획과 비서가 조사할 부분을 나누고 phone_action DELEGATE 카드로 제안하세요. 비서 번호 1·2는 ASSISTANT_A·B, 3~5는 ASSISTANT_3~5입니다. 두 곳에 비교를 맡기면 ASSISTANTS입니다. 공개 자료는 공식 공유로만 넘기며 보내기는 원장이 합니다.",
-      "외부 비서에게는 공개 정보 검색만 맡기고 학생 이름·성적·출결·장부 같은 학원 자료를 넣지 마세요. 화면 녹화는 원장이 원할 때만 record=true.",
-      "phone_action은 카드를 띄울 뿐입니다. 원장이 [휴대폰에서 직접 실행] 또는 [공유로 보내기]를 고르고 승인해야 보내지므로 「보냈습니다」라고 말하지 말고 「승인하시면 보냅니다」라고 하세요.",
-      "원장이 문장을 고치면 새로 phone_action을 호출하세요. 이전 승인은 새 문장에 쓰이지 않습니다.",
-      "휴대폰 기본 기능은 공식 방법으로 기본 앱을 열 뿐 화면을 조작하지 않으며 시연 앱·스토어 앱 모두 됩니다:",
-      "「내일 7시 반 알람」은 ALARM SET when=07:30, 「5분 타이머」는 TIMER START minutes=5,",
-      "「금요일 3시 학부모 상담 일정 넣어 줘」는 CALENDAR ADD target=일정 제목 when=그 날짜T15:00,",
-      "「학원 위치 지도에서 열어 줘」는 NAVIGATE SEARCH, 「학원까지 길 안내해 줘」는 NAVIGATE ROUTE,",
-      "「예시 어머님께 전화 걸어 줘」는 PHONE DIAL, 「보강 안내 문자 써 줘」는 SMS COMPOSE, 「설명회 안내 메일 써 줘」는 EMAIL COMPOSE.",
-      "전화번호·메일 주소는 절대 넣지 마세요. 받는 사람은 원장이 휴대폰 연락처에서 직접 고르고, 통화·전송·저장 버튼도 원장이 누릅니다. target에는 받는 사람을 부르는 말만 적으세요.");
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
   static final String HANDOFF_RULES = String.join("\n",

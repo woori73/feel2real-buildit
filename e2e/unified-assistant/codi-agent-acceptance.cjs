@@ -23,7 +23,7 @@ const {chromium,expect}=require('@playwright/test');
       const start=performance.now();
       await send.click();
       await expect(approve).toBeVisible();
-      await expect(page.locator('#codiWorkLog')).toContainText('준호 15:00 등원 초안입니다.');
+      await expect(page.locator('#codiWorkLog')).toContainText(/준호 · \d{4}-\d{2}-\d{2} 15:00 · 등원/);
       console.log('draftMs='+Math.round(performance.now()-start));
     } else {
       await expect(approve).toBeEnabled();

@@ -35,6 +35,7 @@ public class McpTransportSecurity {
       throws Exception {
     http.securityMatcher(
             "/mcp",
+            "/mcp/wiki",
             "/.well-known/oauth-protected-resource",
             "/.well-known/oauth-protected-resource/mcp",
             "/.well-known/oauth-authorization-server",
@@ -82,13 +83,14 @@ public class McpTransportSecurity {
                   // 기본 64 KiB. studio:propose 동의 토큰만 개선 파일(base64 8 MiB) 등록용으로 상한을 올린다.
                   final int limit;
                   McpOAuth.Identity caller = null;
-                  if ("/mcp".equals(req.getRequestURI()) && auth != null) {
+                  if (("/mcp".equals(req.getRequestURI()) || "/mcp/wiki".equals(req.getRequestURI())) && auth != null) {
                     try {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;
                       rate.check("transport-user:" + identity.principal().userId(), 300);
+                      boolean wiki = "/mcp/wiki".equals(req.getRequestURI()) && identity.scopes().contains("wiki:read");
                       limit =
-                          identity.scopes().contains(McpOAuth.STUDIO_PROPOSE)
+                          wiki || identity.scopes().contains(McpOAuth.STUDIO_PROPOSE)
                               ? PROPOSE_BODY_LIMIT
                               : BODY_LIMIT;
                     } catch (org.springframework.web.server.ResponseStatusException e) {

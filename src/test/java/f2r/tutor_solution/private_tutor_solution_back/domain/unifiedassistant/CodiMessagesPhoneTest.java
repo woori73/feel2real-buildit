@@ -89,7 +89,7 @@ class CodiMessagesPhoneTest {
       assertThat(reply.text()).contains("중2 예시반 공지방").contains("아직 보내지 않았습니다");
     }
     assertThat(first.device()).containsOnlyKeys("app", "action", "target", "message", "record");
-    // 도구와 시스템 문구는 모든 요청에서 같다(캐시 유지). 기기 상태는 사용자 차례 끝에만 붙는다.
+    // 도구와 시스템 문구는 모든 요청에서 같다(캐시 유지). 사용자 문장은 그대로 전달한다.
     String tools = bodies.getFirst().path("tools").toString();
     String system = bodies.getFirst().path("system").toString();
     for (int i = 0; i < paraphrases.size(); i++) {
@@ -97,7 +97,9 @@ class CodiMessagesPhoneTest {
       assertThat(body.path("tools").toString()).isEqualTo(tools);
       assertThat(body.path("system").toString()).isEqualTo(system);
       assertThat(body.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
-      assertThat(lastUserText(body)).contains(paraphrases.get(i)).contains("[기기 상태] 원장 휴대폰 조작 사용 가능");
+      assertThat(lastUserText(body)).isEqualTo(paraphrases.get(i));
+      assertThat(body.path("tools").get(body.path("tools").size() - 1).path("description").asText())
+          .contains("카카오톡", "공유로 엽니다");
     }
     var toolList = bodies.getFirst().path("tools");
     assertThat(toolList.get(toolList.size() - 1).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
@@ -112,7 +114,7 @@ class CodiMessagesPhoneTest {
     // then: 같은 도구 목록, 카드는 공유만
     var toolList = bodies.getFirst().path("tools");
     assertThat(toolList.get(toolList.size() - 1).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
-    assertThat(lastUserText(bodies.getFirst())).contains("휴대폰 직접 조작 꺼짐");
+    assertThat(lastUserText(bodies.getFirst())).isEqualTo("단톡방에 공지 올려");
     assertThat(reply.phone().cardStatus()).isEqualTo("phone_share_only");
     assertThat(reply.text()).contains("[공유로 보내기]").doesNotContain("직접 실행");
   }
@@ -172,6 +174,9 @@ class CodiMessagesPhoneTest {
       assertThat(reply.phone().cardStatus()).isEqualTo("phone_intent");
       assertThat(reply.phone().device()).containsEntry("app", "ALARM").containsEntry("when", "07:30");
     }
-    assertThat(lastUserText(bodies.getFirst())).contains("알람·타이머·일정");
+    assertThat(lastUserText(bodies.getFirst())).isEqualTo("내일 7시 반에 깨워 줘");
+    var tools = bodies.getFirst().path("tools");
+    assertThat(tools.get(tools.size() - 1).path("description").asText())
+        .contains("알람·타이머·일정", "권한이 없어도");
   }
 }

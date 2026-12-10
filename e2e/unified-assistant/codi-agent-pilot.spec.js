@@ -17,6 +17,26 @@ test('given a delayed conversation script when the page opens then session resto
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 
+test('given automatic selection when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
+  const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
+  const menu = page.getByRole('button', {name:'메뉴 열기'});
+  const model = page.getByRole('combobox', {name:'답변 모델'});
+  await menu.click();
+  await expect(model).toBeHidden();
+  await page.getByText('고급 설정', {exact:true}).click();
+  await expect(model).toHaveValue('auto');
+  expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await model.selectOption('chatgpt');
+  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  await say(page, '이번 달 장부를 확인해 줘');
+  await expect.poll(() => calls.at(-1)?.brain).toBe('chatgpt');
+
+  await page.reload();
+  await menu.click();
+  await page.getByText('고급 설정', {exact:true}).click();
+  await expect(model).toHaveValue('chatgpt');
+});
+
 test('given a deadline table when Claude answers then render safe links, emphasis and cells',async ({page})=>{
   await open(page);
   await page.route('**/api/dashboard/codi-agent/conversation',route=>route.fulfill({json:{
@@ -81,7 +101,7 @@ test('given a captured photo when asking for a description then the general conv
   expect(multipart).not.toContain('studentId');
 });
 
-test('given an admin agent session when a long answer streams then usage appears only after enabling diagnostics', async ({page}) => {
+test('given an admin agent session when a long answer streams then usage appears in expanded details after enabling diagnostics', async ({page}) => {
   await open(page, {agentEngine:true,role:"ADMIN"});
   const question = '자료 '.repeat(4000);
   await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
@@ -96,8 +116,36 @@ test('given an admin agent session when a long answer streams then usage appears
   await expect(page.locator('#codiWorkLog')).toContainText('최종 답변');
   await expect(page.locator('.codi-model-info')).toBeHidden();
   await page.locator('#codiMenuButton').click();
+  await page.getByText('고급 설정', {exact:true}).click();
   await page.getByLabel('답변 진단 정보').check();
+  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  await expect(page.locator('.codi-model-info')).toBeHidden();
+  await page.getByText('처리 내역', {exact:true}).click();
   await expect(page.locator('.codi-model-info')).toBeVisible();
-  await expect(page.locator('.codi-model-info')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
+  await expect(page.locator('.codi-model-usage')).toContainText('입력 101 · 출력 17 · 캐시 읽기 90 · 캐시 쓰기 8');
   await expect(page.locator('#codiWorkLog')).not.toContainText('중간 본문');
+});
+
+
+test('given split Markdown on a 390px phone when the answer ends then headings, list, table, and one named safe link render', async ({page}) => {
+  await open(page, {agentEngine:true, toolsConnected:true, width:390});
+  const url = 'https://example.test/long-reference';
+  const chunks = ['##', '# 자료 확인\n- **수업** `1회`\n', '| 항목 | 내용 |\n| --- | --- |\n',
+    '| 확인 | ' + '가'.repeat(140) + ' |\n', '```html\n<button onfocus="alert(1)">예시</button>\n```\n',
+    url + '\n[출처 확인](' + url + ')\n[위험](javascript:alert(1))'];
+  const answer = {conversationId:'sample', message:chunks.join(''), cards:[]};
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation') && url.searchParams.has('stream'),
+    route => route.fulfill({contentType:'application/x-ndjson',body:
+      [...chunks.map(text => ({text})), {answer}].map(frame => JSON.stringify(frame)).join('\n') + '\n'}));
+  await say(page, '이 자료를 확인해 줘');
+  const message = page.locator('#codiWorkLog .codi-answer').last();
+  await expect(message.getByRole('heading', {name:'자료 확인'})).toBeVisible();
+  await expect(message.locator('li strong')).toHaveText('수업');
+  await expect(message.locator('pre code')).toContainText('<button');
+  await expect(message.locator('pre button')).toHaveCount(0);
+  await expect(message.getByRole('link', {name:'출처 확인'})).toHaveAttribute('href', url);
+  await expect(message.getByRole('link')).toHaveCount(1);
+  await expect(message).not.toContainText(/###|\*\*|\| --- \||https:\/\//);
+  expect(await page.locator('html').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await message.locator('.codi-table-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
 });

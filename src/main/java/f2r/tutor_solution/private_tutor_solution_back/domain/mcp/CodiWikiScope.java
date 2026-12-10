@@ -49,6 +49,25 @@ class CodiWikiScope {
     }
   }
 
+  JsonNode rpc(McpOAuth.Identity identity, String phase, String tool, JsonNode args) throws Exception {
+    if (!identity.scopes().contains("wiki:read")
+        || !Set.of("ADMIN", "TUTOR").contains(identity.principal().role()))
+      throw McpOAuth.error(403, "wiki_consent_required");
+    byte[] bytes = json.writeValueAsBytes(Map.of("phase", phase, "tool", tool, "arguments", args));
+    var request = HttpRequest.newBuilder(URI.create(base + "/api/codi/mcp"))
+        .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofByteArray(bytes));
+    signer.signCodiRpc(request, identity.principal(), bytes);
+    var response = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+    try (var stream = response.body()) {
+      if (response.statusCode() == 409) throw McpOAuth.error(409, "wiki_workspace_not_provisioned");
+      if (response.statusCode() != 200) throw McpOAuth.error(502, "wiki_connection_unavailable");
+      byte[] result = stream.readNBytes(32 * 1024 * 1024 + 1);
+      if (result.length > 32 * 1024 * 1024) throw McpOAuth.error(422, "wiki_response_too_large");
+      return json.readTree(result);
+    }
+  }
+
   static Object evidence(JsonNode context, String source) {
     var materials = new ArrayList<Map<String,String>>();
     for (var item : context.path("school_prints")) {

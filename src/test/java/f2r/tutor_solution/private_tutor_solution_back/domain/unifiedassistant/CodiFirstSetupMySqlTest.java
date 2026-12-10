@@ -40,7 +40,8 @@ import org.springframework.test.util.ReflectionTestUtils;
     "spring.datasource.url=${CODI_ONBOARDING_TEST_URL:jdbc:mysql://127.0.0.1:3318/f2r_studio_test}",
     "spring.datasource.username=${CODI_ONBOARDING_TEST_USER:f2r_test}", "spring.datasource.password=${CODI_ONBOARDING_TEST_PASSWORD:isolated_test_password}",
     "spring.flyway.locations=classpath:db/migration", "app.jwt.secure-cookie=false",
-    "app.security.admin-session-binding.enabled=false", "buildit.unified-assistant.allowed-origins=http://127.0.0.1:18176"
+    "app.security.admin-session-binding.enabled=false", "buildit.unified-assistant.allowed-origins=http://127.0.0.1:18176",
+    "app.mcp.enabled=true", "app.mcp.allowed-scopes=coord:draft", "app.mcp.public-base-url=http://127.0.0.1:18176"
 })
 @EnabledIfEnvironmentVariable(named = "F2R_STUDIO_MYSQL_TEST", matches = "true")
 class CodiFirstSetupMySqlTest {
@@ -58,6 +59,9 @@ class CodiFirstSetupMySqlTest {
   @Autowired CoordinatorService coordinator;
   @Autowired CoordIdentityRepository identities;
   @MockitoBean AcademyAssistantAdapter externalAcademy;
+  @MockitoBean CodiMessages messages;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp bridge;
+  @Autowired tools.jackson.databind.ObjectMapper json;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AccountMailService accountMail;
 
   @Test void givenTwoOwnersAndMissingLink_whenSettingUpInTheBrowser_thenOnlyOwnStudentsAndAttendanceDraftAreVisible() throws Exception {
@@ -70,6 +74,11 @@ class CodiFirstSetupMySqlTest {
     when(externalAcademy.codiOwnerAcademyId(any())).thenAnswer(call -> {
       AuthenticatedPrincipal p = call.getArgument(0);
       return p.userId().equals(owner.userId()) ? academy : away;
+    });
+    when(externalAcademy.context(any(AuthenticatedPrincipal.class))).thenAnswer(call -> {
+      AuthenticatedPrincipal p = call.getArgument(0);
+      return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+          .put("role", "ACADEMY_OWNER").put("academyId", p.userId().equals(owner.userId()) ? academy : away);
     });
     db.update("DELETE FROM academy_easy_business_links WHERE academy_id=?", academy);
     db.update("DELETE FROM easy_businesses WHERE code=?", "ACADEMY-" + academy);
@@ -85,6 +94,25 @@ class CodiFirstSetupMySqlTest {
       }
       book.write(out);
     }
+    // Mock only the paid model transport. The browser grants access and the real engine makes a draft.
+    org.mockito.stubbing.Answer<CodiMessages.Reply> attendanceDraft = invocation -> {
+      var turn = invocation.<f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn>getArgument(3);
+      Long business = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?", Long.class, academy);
+      var results = json.valueToTree(bridge.call(turn, "f2r_student_search",
+          json.createObjectNode().put("businessId", business).put("query", "호○")));
+      var student = results.path("matches").required(0);
+      bridge.call(turn, "f2r_attendance_mark", json.createObjectNode()
+          .put("requestId", UUID.randomUUID().toString())
+          .put("businessId", business).put("studentId", student.path("studentId").asLong())
+          .put("studentRef", student.path("studentRef").asText()).put("eventType", "CHECK_IN")
+          .put("occurredAt", LocalDate.now(KstTime.ZONE) + "T16:00:00"));
+      return new CodiMessages.Reply("출석 기록을 준비했습니다.", "fixture-model");
+    };
+    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any()))
+        .thenAnswer(attendanceDraft);
+    when(messages.answer(any(), org.mockito.ArgumentMatchers.eq("호준 출석"), any(), any(), any(), any()))
+        .thenAnswer(attendanceDraft);
+
     // when: the browser drives the production page, API and MySQL. Tokens stay in the child process environment.
     var process = new ProcessBuilder("node", "e2e/unified-assistant/first-setup-browser.cjs");
     process.environment().put("SETUP_OWNER_TOKEN", tokens.issue(owner.userId(), owner.loginId(), owner.role()));

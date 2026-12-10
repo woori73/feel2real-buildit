@@ -55,4 +55,20 @@ public class WikiIdentitySigner {
     } catch (java.security.GeneralSecurityException e) { throw new IllegalStateException(e); }
   }
 
+  public void signCodiRpc(HttpRequest.Builder builder, JwtTokenProvider.AuthenticatedPrincipal principal, byte[] body) {
+    sign(builder, principal);
+    try {
+      var hex = java.util.HexFormat.of();
+      String timestamp = Long.toString(Instant.now().getEpochSecond());
+      String digest = hex.formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
+      String payload = "codi-wiki-rpc\n" + principal.userId() + "\n" + timestamp + "\n" + digest;
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(identitySecret, "HmacSHA256"));
+      builder.header("X-BuildIt-Codi-Time", timestamp);
+      builder.header("X-BuildIt-Codi-Signature", hex.formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8))));
+    } catch (java.security.GeneralSecurityException e) {
+      throw new IllegalStateException("Wiki 요청에 서명하지 못했습니다.", e);
+    }
+  }
+
 }

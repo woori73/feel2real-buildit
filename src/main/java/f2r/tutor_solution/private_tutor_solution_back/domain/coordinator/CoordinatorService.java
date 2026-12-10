@@ -276,18 +276,21 @@ public class CoordinatorService {
     String q = query == null ? "" : query.strip();
     if (q.isEmpty()) throw new IllegalArgumentException("학생 이름을 입력해 주세요.");
     List<StudentOverviewRow> all = attendance.studentOverview(bid);
+    boolean alias = ownerScreen && q.contains("○");
     List<StudentOverviewRow> matching = all.stream()
-        .filter(r -> r.name() != null && compact(r.name()).contains(compact(q))).toList();
+        .filter(r -> r.name() != null && (alias
+            ? compact(maskName(r.name())).equals(compact(q))
+            : compact(r.name()).contains(compact(q)))).toList();
     // 같은 이름이 없으면 말로 할 때 생기는 받아쓰기 오류(전동혜→전동해, 김지오→김지호)를 감안해 비슷한 이름을 찾는다(원장 지시 2026-12-02).
     boolean similar = false;
-    if (matching.isEmpty()) {
+    if (matching.isEmpty() && !alias) {
       matching = all.stream().filter(r -> r.name() != null && soundsAlike(r.name(), q))
           .sorted(java.util.Comparator.comparingInt(r -> jamoDistance(compact(r.name()), compact(q)))).toList();
       similar = !matching.isEmpty();
     }
     var classes = identities.classes(bid, matching.stream().map(StudentOverviewRow::studentId).toList(), linkedOnly);
     var rows = matching.stream().filter(r -> classes.containsKey(r.studentId())).toList();
-    long exact = rows.stream().filter(r -> compact(r.name()).equals(compact(q))).count();
+    long exact = rows.stream().filter(r -> compact(alias ? maskName(r.name()) : r.name()).equals(compact(q))).count();
     List<Map<String, Object>> matches = new ArrayList<>();
     for (StudentOverviewRow r : rows.stream().limit(MAX_MATCHES).toList()) {
       Map<String, Object> m = new LinkedHashMap<>();

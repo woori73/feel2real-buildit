@@ -379,6 +379,7 @@
     const card = document.createElement('details');
     card.className = 'codi-tool-trace';
     const title = document.createElement('summary'), list = document.createElement('ul');
+    title.textContent = '처리 내역';
     card.append(title,list);
     const latest = new Map();
     function update(step) {
@@ -396,7 +397,6 @@
         description.textContent = step.summary;
         item.append(description);
       }
-      title.textContent = list.children.length === 1 ? heading : 'F2R 도구 ' + list.children.length + '개 사용';
     }
     for (const step of steps) update(step);
     return {card, update, failOpen() {
@@ -426,17 +426,21 @@
     }
     row.dataset.complete = 'true';
     row.toggleAttribute('data-asks-question', /[?？]\s*$/u.test(answer.message));
-    if (liveTrace) { for (const step of answer.tools || []) liveTrace.update(step); row.before(liveTrace.card); }
-    else if (answer.tools?.length) row.before(toolCard(answer.tools).card);
-    if (answer.model && principal?.startsWith('ADMIN/')) {
+    const details = liveTrace || toolCard([]);
+    for (const step of answer.tools || []) details.update(step);
+    if (answer.model) {
       const label = document.createElement('small');
+      const model = answer.model;
       label.className = 'codi-model-info';
-      label.textContent = '답한 모델 · ' + answer.model;
-      if (answer.usage) {
-        const { input, output, cacheRead, cacheWrite } = answer.usage;
-        label.textContent += ' · 입력 ' + input + ' · 출력 ' + output + ' · 캐시 읽기 ' + cacheRead + ' · 캐시 쓰기 ' + cacheWrite + ' 토큰';
+      label.textContent = '처리한 AI · ' + (model.startsWith('claude-') ? 'Claude' : /^gpt-|^o[1-9]/.test(model) ? 'ChatGPT' : model);
+      details.card.append(label);
+      if (answer.usage && principal?.startsWith('ADMIN/')) {
+        const usage = document.createElement('small');
+        const {input: sent, output, cacheRead, cacheWrite} = answer.usage;
+        usage.className = 'codi-model-usage';
+        usage.textContent = '입력 ' + sent + ' · 출력 ' + output + ' · 캐시 읽기 ' + cacheRead + ' · 캐시 쓰기 ' + cacheWrite + ' 토큰';
+        details.card.append(usage);
       }
-      row.append(label);
     }
     for (const view of answer.views || []) {
       const box = window.CodiViewCards.render(view,input);
@@ -502,6 +506,15 @@
         });
         box.append(kakao);
       }
+      if (card.type === 'DEVICE_CONSENT') {
+        const connect = document.createElement('button');
+        connect.type = 'button';
+        connect.textContent = '기기 제어 동의';
+        connect.addEventListener('click', () => window.openCodiLgConsent?.());
+        box.append(connect);
+        row.append(box);
+        continue;
+      }
       const batch = card.type === 'ATTENDANCE_BATCH';
       if (batch && card.rows?.length) box.append(attendanceTable(card));
       if (card.status === 'choice_required') {
@@ -539,7 +552,8 @@
       }
       row.append(box);
     }
-    if (answer.message && !answer.cards?.some(card => card.type === 'PHONE_ACTION' || card.status === 'review_required')) {
+    if (liveTrace || answer.tools?.length || answer.model) row.append(details.card);
+    if (answer.message && !answer.cards?.some(card => ['PHONE_ACTION', 'DEVICE_CONSENT'].includes(card.type) || card.status === 'review_required')) {
       const actions = document.createElement('div');
       actions.className = 'codi-share-row';
       shareButton(actions, '공유', answer.message);
@@ -553,7 +567,7 @@
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
     if (failed?.request.action && !retry) return;
-    if (!action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
+    if (!agentEngine && !action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
       input.value = ''; persistDraft();
       controls();
       return;
@@ -571,6 +585,7 @@
     const submission = retry || { request: payload(crypto.randomUUID(), token, message, action),
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
+    if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'auto';
     if (!action && !retry) persistDraft(false,request.requestId);
     if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
@@ -598,7 +613,7 @@
     presence.hidden = false;
     pose('read'); controls();
     if (!retry && !action && currentTurn) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
-    let preview, trace;
+    let preview, trace, streamingText = '';
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     try {
@@ -640,10 +655,13 @@
       const answer = await readAnswer(response, text => {
         if (principal !== owner || pending !== controller) return;
         if (!preview) preview = bubble(false, '');
-        preview.append(document.createTextNode(text));
+        streamingText += text;
+        preview.replaceChildren();
+        if (window.codiMessageMarkup) window.codiMessageMarkup(preview, streamingText);
+        else preview.textContent = streamingText;
       }, step => {
         if (principal !== owner || pending !== controller) return;
-        if (!trace) { trace = toolCard([]); if (preview) preview.before(trace.card); else (currentTurn || log).append(trace.card); }
+        if (!trace) trace = toolCard([]);
         trace.update(step);
 
       });
@@ -817,6 +835,11 @@
   function showMenu(open) {
     if (!open && drawer?.open) drawer.close();
   }
+  const brain = $('codiBrain');
+  brain?.addEventListener('change', () => {
+    if (!principal) return;
+    try { localStorage.setItem('codi-brain:' + principal, brain.value); } catch (_) {}
+  });
   $('codiDebug').addEventListener('change',event => app.classList.toggle('debug-model',principal?.startsWith('ADMIN/') && event.target.checked));
   $('codiConsent')?.addEventListener('click', async event => {
     const owner = principal, button = event.currentTarget;
@@ -838,10 +861,17 @@
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) {
-      clear(); showMenu(false); $('codiDebug').checked=false; app.classList.remove('debug-model');
+      clear(); showMenu(false); if ($('codiAdvanced')) $('codiAdvanced').open = false; $('codiDebug').checked=false; app.classList.remove('debug-model');
       $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
     }
-    principal = next; controls();
+    principal = next;
+    if (brain) {
+      let stored = '';
+      try { if (next) stored = localStorage.getItem('codi-brain:' + next); } catch (_) {}
+      brain.value = ['claude', 'chatgpt'].includes(stored) ? stored : 'auto';
+      brain.disabled = !next;
+    }
+    controls();
     const revision = ++draftRevision;
     if (next) {
       void restoreDraft(next,revision).then(() => {
