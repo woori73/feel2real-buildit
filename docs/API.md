@@ -5309,6 +5309,8 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 
 일반 대화는 서버의 엔진 어댑터를 통해 Claude를 호출한다. 코디 스테이징은 `CODI_CHAT_ENABLED=true`와 systemd의 `codi-anthropic-key` 자격 증명으로 자유대화만 활성화한다(ops/codi-staging/README.md). 기존 전역 Claude 설정을 쓰는 환경은 `anthropic.enabled=true` 및 서버 측 `ANTHROPIC_API_KEY`를 사용한다. 서버 환경변수 `ANTHROPIC_BACKEND=aws`이면 모든 Claude 호출(코디 전용 키 설정 포함)이 Claude Platform on AWS로 간다: `AWS_REGION`·`ANTHROPIC_AWS_WORKSPACE_ID`와 EC2 IAM 역할 자격 증명을 쓰고 API 키는 쓰지 않는다. 기능(MCP 연결·웹 검색·웹 문서 열기·캐싱)은 같다. 비었거나 `direct`면 기존 Anthropic API. Amazon Bedrock은 MCP 연결·웹 검색이 없어 쓰지 않는다. 웹 검색을 요청하는 학원별 호출에는 모델의 검색 권한이 필요하다. 입력은 1~2000자이며 연락처·식별자 형식이 있으면 외부 호출 전에 400을 반환한다. 비활성 503, 제공자 실패 502, 모델 사용 한도 429다. 사용한 토큰은 응답의 최신 `conversationId`로 교체한다. 문맥은 서버 인스턴스 메모리에 최대 30분·256개로 보관한다. 만료·재시작·다른 사용자나 학원·퇴출은 410이며 새 일반 대화로 시작할 수 있다. 기존 업무 호출은 mode 생략 또는 `work`다.
 
+12월 스테이징 에이전트 대화는 서버 설정 `codi.brain=openai`로 OpenAI 어댑터를 선택할 수 있다. `codi-staging` 프로필과 시험 원장과 지정한 가명 쓰기 대상 학생이 필요하다. 시연용 학생 ID는 1이며 나머지 가명 학생은 조회만 허용한다. 도구 호출과 승인 카드는 기존 형식을 사용한다. 기록의 `usage.input`은 일반 입력 토큰, `usage.cacheRead`는 캐시 입력 토큰이다. OpenAI는 입력 토큰을 먼저 확인하고, 272,000개를 초과하면 모델 답변 생성을 시작하기 전에 413을 반환한다. `codi.brain=claude`가 기본이며 운영 프로필은 Claude를 사용한다.
+
 코디 Claude 어댑터는 요청 종류별로 다음 서버 설정을 사용한다. 환경변수를 바꾼 뒤 서버를 재시작하면 적용된다.
 
 | 요청 | 전용 속성 | 환경변수 | 기본 모델 |

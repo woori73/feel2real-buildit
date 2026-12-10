@@ -105,3 +105,9 @@ Anthropic MCP 커넥터의 발신 IPv4 범위는 2026-12-07 확인 기준 `160.7
 코디에서 만든 영어 5문항을 게시 승인한 뒤 시연 학원 시험 목록에서 확인한다.
 결제 안내 카드를 열고 원장이 카톡 수신자를 고르면 학부모 역할 참가자가 1,200원 시험 결제를 완료한다.
 같은 달에 다시 준비 SQL을 실행해도 완료한 시험 납부 기록은 보존된다.
+
+### 12월 스테이징 OpenAI
+
+원장은 서울 리전 Parameter Store의 `/f2r/codi-staging/openai-api-key` SecureString을 관리한다. 스테이징 호스트에서 `codi-openai-key.socket`과 `codi-openai-key@.service`를 설치하면 root 전용 소켓을 통해 systemd가 매번 자격 증명을 읽는다. 키 값은 환경변수, 배포 파라미터, 로그에 출력하지 않는다. `40-openai.conf.example`을 스테이징 서비스 drop-in으로만 설치한다. 변경 전 스테이징 서비스에서 OpenAI HTTPS 연결과 가명 원장 학원의 쓰기 전용 학생 ID 1을 확인한다. 다른 가명 학생은 조회만 허용한다.
+
+되돌릴 때는 drop-in의 `Environment=CODI_BRAIN=openai`를 `Environment=CODI_BRAIN=claude`로 바꾸고 `systemctl daemon-reload`와 `systemctl restart codi-staging.service`를 실행한다. 스테이징 헬스와 Claude 응답을 확인한다. OpenAI 키 없이도 되돌리려면 스테이징 OpenAI drop-in을 단위에서 제거하고 데몬을 다시 읽는다. 운영 서비스에는 이 drop-in과 별도의 네트워크 규칙을 설치하지 않는다.

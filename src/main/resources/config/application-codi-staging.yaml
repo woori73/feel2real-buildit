@@ -87,3 +87,9 @@ anthropic:
 publishing:
   storage-root: ./publishing
   worker-enabled: false
+
+codi:
+  brain: ${CODI_BRAIN:claude}
+  staging-write-student-id: ${CODI_STAGING_WRITE_STUDENT_ID:0}
+  openai:
+    key-file: ${CODI_OPENAI_KEY_FILE:}

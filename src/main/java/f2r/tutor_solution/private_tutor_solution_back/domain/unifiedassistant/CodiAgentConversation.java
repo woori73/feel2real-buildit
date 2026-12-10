@@ -29,6 +29,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
   private final DashboardAttendanceService ownerAttendance;
   private final CodiMessages messages;
+  private final CodiStagingOpenAi openAi;
+  private final CodiFirstSetup firstSetup;
+  private final CodiStagingStudentWrites stagingWrites;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -182,6 +185,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   Answer send(AuthenticatedPrincipal p, long academy, Request body, CodiGradingPhotos photos,
       java.util.function.Consumer<String> preview) {
     if (body == null || body.requestId() == null) throw invalid();
+    if (openAi.enabled()) {
+      if (!acceptanceOwner(p) || academy == CodiAppAccess.PERSONAL)
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "스테이징 시험 원장 계정으로 사용해 주세요.");
+      var students = firstSetup.details(p.forCodiAcademy(academy)).students();
+      long testStudent = stagingWrites.studentId();
+      if (testStudent <= 0 || students.stream().noneMatch(student -> student.id() == testStudent))
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "가명 쓰기 전용 학생의 명단을 확인해 주세요.");
+    }
     if (body.sharedMaterial() != null) body.sharedMaterial().validate(body, photos != null);
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
@@ -293,7 +304,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var privateEntry = photos == null ? CodiMemories.privateEntry(question) : null;
       var reply = privateEntry != null
           ? new CodiMessages.Reply("원장님이 직접 입력해 주세요.\n[코디 기억 설정](/codi/memories#" + privateEntry.name() + ")", "기억 설정")
-          : photos == null && academy != CodiAppAccess.PERSONAL
+          : !openAi.enabled() && stagingWrites.studentId() == 0 && photos == null && academy != CodiAppAccess.PERSONAL
           ? attendance(p.forCodiAcademy(academy), active, question, body.requestId(), decisions) : null;
       if (reply == null && photos == null && LgThinQ.isRobotOrder(question)) {
         if (!LgThinQ.pilotAcademy(academy))
@@ -303,12 +314,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       if (reply == null && academy != CodiAppAccess.PERSONAL && requiresAcademyData(question) && (active == null || !active.hasCoordinatorAccess()))
         reply = new CodiMessages.Reply("F2R 도구 연결이 필요합니다. [연결](/codi/agent/connect)", null);
-      var recall = reply == null ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
+      var recall = reply == null && !openAi.enabled() ? memories.context(p,question,history.isEmpty()) : new CodiMemories.Recall(question,List.of());
       if (reply == null) {
         var exchanges=modelHistory(history);
         // phone_action 은 항상 모델 도구에 있다. 직접 조작 가능 여부만 요청마다 알린다(꺼져 있으면 공유 카드만).
         String prompt = body.sharedMaterial() == null ? recall.prompt() : CodiSharedMaterial.DESCRIBE_IMAGE;
-        reply = Boolean.TRUE.equals(body.phoneReady())
+        reply = openAi.enabled()
+            ? openAi.answer(exchanges, question, photos, active, activity, prompt, Boolean.TRUE.equals(body.phoneReady()))
+            : Boolean.TRUE.equals(body.phoneReady())
             ? messages.answer(exchanges,question,photos,active,activity,prompt,true)
             : question.equals(prompt)
             ? messages.answer(exchanges,question,photos,active,activity)
@@ -444,6 +457,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           if (a.type().equals("APPROVE")) {
             try {
               boolean localAttendance = OWNER_ATTENDANCE.equals(d.tool()) && d.grant() == null;
+              if (localAttendance) stagingWrites.checkTool(p.userId(), "f2r_confirm", d.arguments());
               var receipt = localAttendance
                   ? ownerAttendance.confirm(p.forCodiAcademy(academy),
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
