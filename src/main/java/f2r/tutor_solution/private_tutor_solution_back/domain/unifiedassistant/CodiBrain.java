@@ -18,7 +18,7 @@ final class CodiBrain {
   static final String CHATGPT = "chatgpt";
   static final String OPENAI = "openai";
 
-  /** CHAT=자유대화, LIGHT=일반 업무·백그라운드·학생 공부, WORK=학원 핵심 업무(학생은 쓰지 않음). */
+  /** CHAT=자유대화, LIGHT=일반 업무·백그라운드·학생 공부, WORK=학원 핵심 업무·사진·비서 비교(학생도 자기 자료로 쓴다). */
   enum Tier { CHAT, LIGHT, WORK }
 
   /** first: 이 턴을 먼저 받는 자리. escalation: 자유대화가 넘기거나(<<ESCALATE>>) 쓸 수 없을 때 다시 돌리는 자리. */
@@ -121,11 +121,13 @@ final class CodiBrain {
   }
 
   /**
-   * 학생 코디: 자유대화(CHAT)와 공부(LIGHT)만 쓴다(WORK 없음). 사진·긴 여러 단계 풀이(기존 longTask 신호)는 바로 LIGHT,
-   * 그 밖에는 CHAT이 먼저 받고 넘기면 LIGHT.
+   * 학생 코디(원장 결정 2026-12-10): 원장과 같은 세 자리. 사진·첨부는 WORK(원장과 같음), 긴 여러 단계 풀이(기존 longTask 신호)는
+   * 바로 LIGHT, 그 밖에는 CHAT이 먼저 받고 넘기면 LIGHT(학생은 학원 도구가 붙지 않는 턴이라 원장의 비학원 턴과 같다).
+   * 학생에게 닫힌 것은 자리가 아니라 자료 범위다(원장 F2R 도구·다른 학생 자료 없음).
    */
   static Route studentRoute(boolean photo, boolean longTask) {
-    if (photo || longTask) return new Route(Tier.LIGHT, Tier.LIGHT);
+    if (photo) return new Route(Tier.WORK, Tier.WORK);
+    if (longTask) return new Route(Tier.LIGHT, Tier.LIGHT);
     return new Route(Tier.CHAT, Tier.LIGHT);
   }
 }

@@ -52,6 +52,14 @@ final class PhoneIntent {
     this.endMillis = endMillis;
   }
 
+  /**
+   * 기본 기능을 열어도 되는 코디 대화 화면 경로: 원장 코디(/codi)와 학생 코디(/naesintest/app/codi, 원장 결정 2026-12-10 — 학생도
+   * 원장 앱의 휴대폰 기능을 같은 카드·같은 승인 규칙으로 쓴다).
+   */
+  static boolean trustedPath(String path) {
+    return "/codi".equals(path) || "/naesintest/app/codi".equals(path);
+  }
+
   /** 기본 기능 앱인가(이 클래스가 맡는가). */
   static boolean handles(String app) {
     switch (app == null ? "" : app) {
