@@ -28,3 +28,5 @@ header a{color:#205c41}.lead,.note{color:#40564a;line-height:1.55;font-size:.93r
 .codi-page-body .danger { min-height: 48px; padding: 0 20px; border: 1px solid #d9a19a; border-radius: 24px; background: transparent; color: #a12a1f; font-weight: 600; }
 .codi-page-body .warn, .codi-page-body #alerts p { border-radius: 14px; }
 .codi-page-body .codi-switch input { width: 46px; height: 28px; }
+/* 글자 200%: 칸이 화면 밖으로 나가지 않게 한 줄 폭에 맞춘다. */
+.codi-page-body label { grid-template-columns: minmax(0, 1fr); }

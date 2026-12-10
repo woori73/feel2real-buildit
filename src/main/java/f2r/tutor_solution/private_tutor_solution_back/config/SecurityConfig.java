@@ -397,7 +397,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
             .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
                 "/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
-                "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
+                "/codi/memories", "/codi/privacy", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
                 "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.

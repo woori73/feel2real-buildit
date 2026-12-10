@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>데이터와 개인 정보</title>
+<meta name="theme-color" content="#f3eee6"><link rel="stylesheet" href="/css/codi_page.css?v=privacy-1">
+</head><body class="codi-page-body"><main class="codi-privacy">
+<!-- 코디가 지금 실제로 하는 일만 적는다(없는 기능은 쓰지 않는다). 각 화면에는 제목·한 줄·버튼만 두고 설명은 여기 모은다. -->
+<header th:replace="~{fragments/_codi_page_bar :: bar('/codi', '코디로 돌아가기', '데이터와 개인 정보', '', '')}"></header>
+<p class="codi-page-lead">코디가 무엇을 기억하고, 어떻게 지키는지 한곳에 모았어요.</p>
+
+<section class="codi-card" aria-labelledby="pvRemember">
+  <h2 id="pvRemember">코디가 기억하는 것</h2>
+  <ul class="codi-facts">
+    <li>대화 내용과 승인한 기록</li>
+    <li>기억 카드: 나에 대한 것, 학생, 연락처, 계정 — 종류마다 켜고 끌 수 있어요</li>
+    <li>회의 기록은 받아쓴 글과 요약만 남기고, 원래 녹음·영상은 받아쓰기가 끝나면 지워요</li>
+  </ul>
+</section>
+
+<section class="codi-card" aria-labelledby="pvCollect">
+  <h2 id="pvCollect">모으는 정보와 이유</h2>
+  <ul class="codi-facts">
+    <li>보낸 말과 사진: 답을 만들기 위해서예요. 입력한 내용은 AI 학습에 쓰이지 않습니다.</li>
+    <li th:unless="${personal}">연락처: 이 휴대폰에서만 보여 줘요. 코디 사용자를 찾을 때 번호를 알아볼 수 없게 바꿔 보내고, 서버는 확인한 뒤 버려요. 이름은 보내지 않아요.</li>
+    <li th:unless="${personal}">금고: 학원 PC가 대신 일할 때 쓸 정보만 잠가서 보관해요.</li>
+  </ul>
+</section>
+
+<section class="codi-card" aria-labelledby="pvWho">
+  <h2 id="pvWho">누가 무엇을 볼 수 있나</h2>
+  <ul class="codi-facts">
+    <li>내 대화와 기억은 나만 봐요.</li>
+    <li th:unless="${personal}">금고 값은 화면에 끝자리·만료일만 보여요. 코디 대화에는 「인증서 있음」 같은 사실만 전해요.</li>
+    <li th:unless="${personal}">금고 값은 연결된 학원 PC 작업만 받을 수 있고, 쓰기 전에 내 승인을 받아요.</li>
+    <li th:unless="${personal}">「연락처로 나를 찾을 수 있게 하기」는 처음엔 꺼져 있어요.</li>
+  </ul>
+</section>
+
+<section class="codi-card" aria-labelledby="pvNever">
+  <h2 id="pvNever">코디가 절대 하지 않는 일</h2>
+  <ul class="codi-facts">
+    <li>승인 없이 보내거나 기록하지 않아요.</li>
+    <li>먼저 메시지를 보내지 않아요. 초대는 내가 직접 보내요.</li>
+    <li th:unless="${personal}">주민번호, 카드 CVC·비밀번호는 저장하지 않아요.</li>
+    <li>간편인증·문자 인증·결제·최종 제출 버튼은 내가 직접 눌러요.</li>
+  </ul>
+</section>
+
+<section class="codi-card" aria-labelledby="pvControl">
+  <h2 id="pvControl">내가 정할 수 있는 것</h2>
+  <nav class="codi-links" aria-labelledby="pvControl">
+    <a href="/codi/memories">기억 설정</a>
+    <a href="/codi/settings" th:unless="${personal}">금고</a>
+    <a href="/codi/contacts" th:unless="${personal}">연락처</a>
+    <a href="/codi#history">지난 대화</a>
+  </nav>
+</section>
+
+<section class="codi-card" aria-labelledby="pvDelete">
+  <h2 id="pvDelete">데이터 삭제</h2>
+  <ul class="codi-facts">
+    <li>지난 대화: 날짜별 또는 「대화 모두 지우기」. 승인된 기록·기억은 남아요.</li>
+    <li>기억: 항목마다 또는 종류별로 지울 수 있어요.</li>
+    <li th:unless="${personal}">금고: 항목마다 또는 한 번에 모두 지울 수 있어요.</li>
+    <li>계정: 회원탈퇴하면 계정과 내 데이터가 지워져요.</li>
+  </ul>
+  <a class="codi-pill" href="/my/profile">회원탈퇴 화면 열기</a>
+</section>
+</main></body></html>

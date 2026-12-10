@@ -3,15 +3,21 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>코디 금고 · F2R 코디</title>
-  <meta name="theme-color" content="#f3eee6"><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_page.css?v=1"><link rel="stylesheet" href="/css/codi_settings.css?v=page-1">
+  <meta name="theme-color" content="#f3eee6"><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_page.css?v=privacy-1"><link rel="stylesheet" href="/css/codi_settings.css?v=page-2">
   <script defer src="/js/codi_settings.js?v=lg-vault-1-chips-1"></script>
   <script defer src="/js/codi_vault_memory.js?v=approvals-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=1"></script>
 </head>
 <body class="codi-page-body">
-<main>
+<main class="codi-connect">
   <header th:replace="~{fragments/_codi_page_bar :: bar('/codi', '코디 대화로 돌아가기', '코디 금고', '', '')}"></header>
-  <p class="codi-page-lead">값은 알아볼 수 없게 잠가 두고, 코디는 「있음」만 알아요. 쓰기 전에 꼭 물어봐요.</p>
+  <p class="codi-page-lead">학원 PC가 대신 일할 때 쓸 정보를 잠가 두는 곳이에요.</p>
+  <ul class="codi-abilities">
+    <li><span aria-hidden="true">🖥️</span><b>학원 PC가 대신 로그인</b><small>홈택스·카드사 일을 PC가 이어서 해요</small></li>
+    <li><span aria-hidden="true">✅</span><b>쓰기 전에 물어봐요</b><small>같은 사이트는 그날 한 번만 승인해요</small></li>
+  </ul>
+  <div class="codi-safety"><h2>안전하게 지키는 방법</h2><p>값은 알아볼 수 없게 잠가 두고 화면엔 끝자리만 보여요. 코디는 「있음」만 알아요.</p></div>
+  <a class="codi-privacy-link" href="/codi/privacy">내 정보는 어떻게 지켜지나요?</a>
   <p id="vaultSummary" class="codi-chips" role="status"></p>
   <p id="notReady" class="warn" hidden>금고가 아직 준비되지 않아 저장할 수 없어요.</p>
   <div id="alerts" role="status"></div>

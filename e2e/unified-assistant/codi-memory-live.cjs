@@ -32,7 +32,7 @@ const out = path.resolve('build/reports/codi-person-memory');
     const openMs=Math.round(performance.now()-start);
     await page.screenshot({path:path.join(out,'person-card-390.png')});
     const contact=page.locator('#CONTACT');
-    await contact.getByRole('button',{name:'학부모 연락처 기억'}).click();
+    await contact.getByRole('switch',{name:'학부모 연락처 기억'}).click();
     await contact.getByRole('button',{name:'카드 추가'}).click();
     await page.getByLabel('대상',{exact:true}).fill('시연별 어머님');
     await page.getByLabel('기억할 내용').fill('010-0000-0046');

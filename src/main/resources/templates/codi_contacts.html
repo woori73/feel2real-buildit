@@ -7,7 +7,8 @@
   <meta name="robots" content="noindex,nofollow">
   <title>연락처 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_contacts.css?v=book-1">
+  <link rel="stylesheet" href="/css/codi_page.css?v=privacy-1">
+  <link rel="stylesheet" href="/css/codi_contacts.css?v=book-1-detail-1">
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_contacts.js?v=book-1"></script>
@@ -21,8 +22,13 @@
 
     <section id="ccConsent" class="cc-card" aria-labelledby="ccConsentTitle">
       <h2 id="ccConsentTitle">아는 사람 중 코디를 쓰는 분을 찾아 드려요</h2>
-      <p class="cc-lead">주소록은 이 휴대폰 화면에만 보여요.</p>
-      <button type="button" id="ccLoad" class="cc-primary">동의하고 불러오기</button>
+      <ul class="codi-abilities">
+        <li><span aria-hidden="true">👥</span><b>주소록 그대로 보기</b><small>이름·번호로 찾고 가나다순으로 봐요</small></li>
+        <li><span aria-hidden="true">✉️</span><b>바로 초대하기</b><small>문자·카카오톡으로 내 초대 링크를 보내요</small></li>
+      </ul>
+      <div class="codi-safety"><h3>안전하게 지키는 방법</h3><p>주소록은 이 휴대폰 화면에만 보여요. 이름은 서버로 보내지 않아요.</p></div>
+      <button type="button" id="ccLoad" class="cc-primary codi-black">동의하고 불러오기</button>
+      <a class="codi-privacy-link" href="/codi/privacy">내 정보는 어떻게 지켜지나요?</a>
     </section>
 
     <section id="ccFindMe" class="cc-card" aria-labelledby="ccFindMeTitle">

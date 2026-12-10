@@ -3,7 +3,7 @@ const { open } = require('./codi-agent-fixture.cjs');
 
 test.use({ isMobile: true, hasTouch: true });
 
-const LINKS = ['받은 자료함', '기억', '금고', 'AI 연결', '연락처 · 초대'];
+const LINKS = ['받은 자료함', '기억', '금고', 'AI 연결', '연락처 · 초대', '데이터와 개인 정보'];
 
 for (const width of [360, 390]) {
   for (const scale of [100, 130, 150, 200]) {
@@ -27,6 +27,8 @@ for (const width of [360, 390]) {
       await expect(links).toHaveText(LINKS);
       await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
       for (const link of await links.all()) {
+        // 맨 아래 「설정」 묶음(데이터와 개인 정보)은 서랍을 세로로 내려서 본다. 위쪽 자료·연결 링크는 내리지 않고 보인다.
+        if ((await link.textContent()) === '데이터와 개인 정보') await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
         await expect(link).toBeInViewport({ ratio: 1 });
         expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
       }

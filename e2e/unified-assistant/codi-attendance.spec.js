@@ -210,7 +210,7 @@ test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개
   // then: 학원 이름 줄·학원 도구(세팅·자료함·AI 연결·연락처·F2R 도구 연결) 0개, 기억 설정·친구 초대는 남는다(원장 결정 12-08)
   await expect(page.locator('#codiWorkspace')).toBeHidden();
   await expect(page.locator('[data-academy-only]:visible')).toHaveCount(0);
-  await expect(page.locator('#codiMenu a:visible')).toHaveText(['기억']);
+  await expect(page.locator('#codiMenu a:visible')).toHaveText(['기억', '데이터와 개인 정보']);
   await expect(page.locator('#codiMenu').getByRole('button', { name: '친구 초대' })).toBeVisible();
   await expect(header.getByRole('button', { name: '초대', exact: true })).toBeVisible();
   await drawerSettled(page);

@@ -38,6 +38,14 @@ class CodiAppPageController {
     return progress.ready() || later.equals(principal.userId() + "-" + workspace) ? "codi_chat" : "codi_setup";
   }
 
+  /** ☰ 설정 「데이터와 개인 정보」: 코디가 실제로 하는 일만 쉬운 말로. 개인 비서면 학원용 줄(금고·연락처)은 숨긴다. */
+  @GetMapping("/codi/privacy")
+  String privacy(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response, Model model) {
+    response.setHeader("Cache-Control", "private, no-store");
+    model.addAttribute("personal", access.requireWorkspace(principal) == CodiAppAccess.PERSONAL);
+    return "codi_privacy";
+  }
+
   @GetMapping("/codi/setup")
   String setup(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");

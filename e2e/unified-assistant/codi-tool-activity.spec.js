@@ -60,7 +60,7 @@ test('given 미연결 원장 when 첫 동의 then 화면 이동 없이 연결하
     return route.fulfill({json:{connected:true}});
   });
   await expect(page.locator('#codiAgentConnect')).toBeVisible();
-  await page.getByRole('button',{name:'동의하고 연결'}).click();
+  await page.getByRole('button',{name:'연결하기',exact:true}).click();
   await expect(page.locator('#codiAgentConnect')).toBeHidden();
   await page.reload();
   await expect(page.locator('#codiWorkCommand')).toBeEditable();

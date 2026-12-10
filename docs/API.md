@@ -6211,7 +6211,8 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 요청 | 동작 |
 |---|---|
-| `GET /codi/contacts` | 연락처 화면. 동의 안내 → 「동의하고 연락처 불러오기」 → 「코디 사용 중」/「초대할 수 있는 사람」 목록, 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `GET /codi/contacts` | 연락처 화면. 「동의하고 불러오기」 → 이 휴대폰 주소록 전체(이름·번호·검색·가나다순), 「코디 사용 중」 칩 / 줄마다 「초대」(문자·카카오톡 시트), 「연락처로 나를 찾을 수 있게 하기」 스위치. 모델 `discoverable`, `matchOpen`, `matchFromText`. `Cache-Control: private, no-store`. |
+| `GET /codi/privacy` | ☰ 설정 「데이터와 개인 정보」 화면(ADMIN·TUTOR, 코디 업무 공간 필요). 코디가 기억하는 것·모으는 정보·누가 보나·하지 않는 일·내가 정할 수 있는 것(기억·금고·연락처·지난 대화 링크)·데이터 삭제. 모델 `personal`(개인 비서면 금고·연락처 줄 숨김). `Cache-Control: private, no-store`. |
 | `POST /api/dashboard/codi-agent/contacts/match` | 본문 `{"hashes":["<64자 소문자 hex>", …]}`(최대 3,000개). 응답 `{"matched":[…]}`는 보낸 해시 중 「연락처로 나를 찾을 수 있게 하기」를 켠 TUTOR 계정(본인 제외)의 번호 해시만. 시작일(`codi.contacts.match-from`, 기본 2026-12-15, 한국 날짜) 전에는 503. 형식 오류·개수 초과 400, 계정별 1시간 5회 초과 429, `Cache-Control: no-store`. |
 | `POST /api/dashboard/codi-agent/contacts/discoverable` | 본문 `{"enabled":true\|false}` → `{"discoverable":…}`. 본인 `users.codi_contact_discoverable`을 바꾸고 서버 번호 표 캐시를 비운다(끄면 바로 안 보임). `enabled` 없으면 400. |
 

@@ -405,6 +405,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiDrawer [data-icon="meeting"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M6 11a6 6 0 0 0 12 0M12 17v4'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="memory"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4h10v16l-5-3-5 3z'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="vault"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='10' width='14' height='10' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); }
+#codiDrawer [data-icon="shield"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="link"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="assistant"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'/%3E%3C/svg%3E"); }
 #codiDrawer [data-icon="people"] { --mi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3'/%3E%3Cpath d='M3 19a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 19a6 6 0 0 0-3-5'/%3E%3C/svg%3E"); }
@@ -434,3 +435,13 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 
 /* 자동 압축 표시: 답 위의 작은 한 줄 */
 .codi-compact-note { margin: 4px 0; text-align: center; font-size: .78rem; color: #8a7f70; }
+/* 대화 속 연결 카드: 흰 둥근 카드 + 아이콘·굵은 이름 + 회색 한 줄 + 꽉 찬 검정 알약 「연결하기」. */
+#codiAgentConnect:not([hidden]) { display: grid; gap: 8px; margin: 10px 12px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: #fff;
+  box-shadow: 0 1px 2px rgba(60, 40, 20, .06), 0 3px 10px rgba(60, 40, 20, .06); }
+#codiAgentConnect .codi-connect-head { display: flex; align-items: center; gap: 10px; }
+#codiAgentConnect .codi-connect-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--leaf); color: #fff; font-size: .75rem; font-weight: 800; }
+#codiAgentConnect strong { font-size: 1.0625rem; }
+#codiAgentConnect p { margin: 0; color: var(--muted); font-size: .9375rem; }
+#codiAgentConnect details { color: var(--muted); font-size: .875rem; }
+#codiAgentConnect summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+#codiConsent { width: 100%; min-height: 48px; border: 0; border-radius: 24px; background: var(--ink); color: #fff; font-weight: 700; cursor: pointer; }
