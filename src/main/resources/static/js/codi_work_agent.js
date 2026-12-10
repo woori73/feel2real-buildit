@@ -99,7 +99,13 @@
     }
     return available.filter(a => wanted.includes(a?.source));
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets };
+  // 기기에 등록한 비서: 번호와 앱 종류 이름만 보낸다(원장이 붙인 별칭은 보내지 않는다). 이름은 서버가 목록과 다시 대조한다.
+  function assistantRequest(list) {
+    const mine = (Array.isArray(list) ? list : []).filter(a => Number.isInteger(a?.slot) && a.slot >= 1 && a.slot <= 5);
+    const named = mine.filter(a => typeof a.name === 'string' && a.name).map(a => ({ slot: a.slot, name: a.name }));
+    return { assistantSlots: mine.map(a => a.slot), ...(named.length ? { assistants: named } : {}) };
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, assistantRequest };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -328,7 +334,7 @@
     if (owner !== principal || !box.isConnected) return;
     for (const assistant of handoffTargets(plan, list)) {
       const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
-      const b = shareButton(box, '비서 ' + slot + '에 맡기기', text, null, async () => {
+      const b = shareButton(box, (assistant.name || '비서 ' + slot) + '에 맡기기', text, null, async () => {
         await window.codiDelegations.open({owner, room, cardId, slot, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
       });
       b.title = assistant.label;
@@ -620,8 +626,7 @@
       if (!action && !retry && window.Capacitor?.isPluginAvailable?.('CodiShare')) {
         const plugin = window.Capacitor.Plugins.CodiShare;
         const result = plugin.assistants ? await plugin.assistants().catch(() => null) : null;
-        if (result?.list?.length) request.assistantSlots = result.list.map(a => a.slot)
-          .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 5);
+        if (result?.list?.length) Object.assign(request, assistantRequest(result.list));
       }
       if (submission.photos && !submission.prepared) {
         submission.previews = await thumbnailRecords(submission.originals);

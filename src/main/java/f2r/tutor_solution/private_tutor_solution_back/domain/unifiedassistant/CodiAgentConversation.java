@@ -295,13 +295,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
       String contentForModel = body.sharedMaterial() == null ? recall.prompt()
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
-      String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
+      // 등록한 비서의 이름·역할은 서버 목록에서만 붙인다(모델에게만 보이고 저장하지 않는다).
+      String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)))
+          + body.assistantsNote();
       var reply = "ChatGPT".equals(provider(body))
           ? chatGpt.answer(exchanges, prompt, photos, active, activity)
           : Boolean.TRUE.equals(body.phoneReady())
               ? messages.answer(exchanges, question, photos, active, activity, prompt, true)
               : question.equals(prompt) ? messages.answer(exchanges, question, photos, active, activity)
               : messages.answer(exchanges, question, photos, active, activity, prompt);
+      if (reply.phone() != null && !body.assistantNames().isEmpty())
+        reply = new CodiMessages.Reply(reply.text().replace(reply.phone().summary(),
+            reply.phone().summary(body.assistantNames())), reply.model(), reply.usage(), reply.phone());
       if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
         String content = question + " " + reply.phone().message();
         if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL

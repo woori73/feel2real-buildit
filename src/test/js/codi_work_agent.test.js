@@ -96,3 +96,22 @@ test('given a non-delegate card or no device list when choosing handoff targets 
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), []);
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, both).map(a => a.label), ['예시']);
 });
+
+test('given registered assistants when building request then slots and catalog names only (no alias)', () => {
+  // given
+  const { assistantRequest } = require('../../main/resources/static/js/codi_work_agent.js');
+  const list = [{ slot: 1, name: 'Claude', label: '내 글쓰기 비서' }, { slot: 3, label: '이름 없는 앱' }, { slot: 9, name: 'Gemini' }];
+  // when
+  const body = assistantRequest(list);
+  // then
+  assert.deepEqual(body, { assistantSlots: [1, 3], assistants: [{ slot: 1, name: 'Claude' }] });
+  assert.equal(JSON.stringify(body).includes('내 글쓰기 비서'), false);
+});
+
+test('given no named assistants when building request then old slot list only', () => {
+  // given
+  const { assistantRequest } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.deepEqual(assistantRequest([{ slot: 2 }]), { assistantSlots: [2] });
+  assert.deepEqual(assistantRequest(null), { assistantSlots: [] });
+});
