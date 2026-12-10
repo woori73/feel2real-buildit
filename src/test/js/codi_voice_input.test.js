@@ -367,3 +367,144 @@ test('given 이번만 허용 권한 when 권한 창이 떠 있는 동안 then �
   assert.equal(f.starts.length, 1);
   f.controller.cancel(); f.result([]); await promise;
 });
+
+// ── Android CodiDictation: one native session per tap ─────────────────────────
+const { createNativeDictation } = require('../../main/resources/static/js/codi_voice_input.js');
+
+function nativeFixture(overrides = {}, initial = '기존 메모') {
+  let value = initial, current = true;
+  const listeners = new Map(), timers = new Map();
+  const history = [], messages = [], writes = [], calls = [];
+  const plugin = {
+    available: async () => ({ available: true }),
+    checkPermissions: async () => ({ microphone: 'granted' }),
+    requestPermissions: async () => { calls.push('requestPermissions'); return { microphone: 'granted' }; },
+    addListener: async (name, callback) => { listeners.set(name, callback); return { remove: async () => { calls.push('remove:' + name); listeners.delete(name); } }; },
+    removeAllListeners: async () => { calls.push('removeAll'); },
+    start: async options => { calls.push('start:' + options.language); },
+    finish: async () => { calls.push('finish'); },
+    stop: async () => { calls.push('stop'); }, ...overrides
+  };
+  const controller = createNativeDictation({ plugin, maxLength: 30, current: () => current,
+    readDraft: () => ({ value, start: value.length, end: value.length }),
+    writeDraft: text => { value = text; writes.push(text); }, state: s => history.push(s), message: s => messages.push(s),
+    schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
+  return { controller, history, messages, writes, calls, plugin, value: () => value, edit: text => { value = text; },
+    emit: (name, event) => listeners.get(name)?.(event), listening: () => listeners.size, timeout: ms => timers.get(ms)() };
+}
+
+test('given 네이티브 받아쓰기 when 준비 후 듣기 then 준비 중 → 듣는 중 순서로 표시', async () => {
+  // given
+  const f = nativeFixture();
+  // when
+  await f.controller.start();
+  f.emit('state', { state: 'preparing' });
+  f.emit('state', { state: 'listening' });
+  // then
+  assert.deepEqual(f.history, ['requesting', 'requesting', 'listening']);
+  assert.deepEqual(f.calls, ['stop', 'removeAll', 'start:ko-KR']);
+  assert.equal(f.controller.isRunning(), true);
+});
+test('given 듣는 중 when 문장이 여러 번 도착 then 같은 세션에서 모두 이어 붙이고 전송하지 않음', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start(); f.emit('state', { state: 'listening' });
+  // when
+  f.emit('text', { text: '민수 결석' }); f.emit('text', { text: '  ' }); f.emit('text', { text: '내일 보강' });
+  // then
+  assert.deepEqual(f.writes, ['기존 메모 민수 결석', '기존 메모 민수 결석 내일 보강']);
+  assert.equal(f.calls.filter(c => c.startsWith('start')).length, 1);
+  assert.equal(f.controller.isRunning(), true);
+});
+test('given 받아쓴 문장 when 마이크 재탭(finish) then 네이티브 finish 후 stopped(user)에서 true로 종료', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start(); f.emit('text', { text: '확인' });
+  // when
+  const finished = f.controller.finish();
+  f.emit('state', { state: 'stopped', reason: 'user' });
+  // then
+  assert.equal(await finished, true);
+  assert.ok(f.calls.includes('finish'));
+  assert.equal(f.controller.isRunning(), false);
+  assert.equal(f.history.at(-1), 'idle');
+  assert.deepEqual(f.messages, ['받아쓴 내용을 확인해 주세요.']);
+});
+test('given 듣는 중 when 말이 없어 stopped(silence) then 안내·입력 보존·리스너 제거', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start(); f.emit('text', { text: '숙제' });
+  // when
+  f.emit('state', { state: 'stopped', reason: 'silence' }); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 숙제');
+  assert.match(f.messages[0], /말이 없어/);
+  assert.ok(f.calls.includes('remove:text') && f.calls.includes('remove:state'));
+  assert.equal(f.calls.filter(c => c === 'stop').length, 1); // only the pre-start release
+});
+test('given 듣는 중 when 사용자가 직접 수정 후 문장 도착 then 원문 보존·네이티브 중지', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start();
+  // when
+  f.edit('직접 고친 글'); f.emit('text', { text: '음성 결과' }); await tick();
+  // then
+  assert.equal(f.value(), '직접 고친 글'); assert.deepEqual(f.writes, []);
+  assert.match(f.messages[0], /입력 내용이 바뀌어/);
+  assert.equal(f.calls.filter(c => c === 'stop').length, 2);
+});
+test('given 취소 when 늦은 문장 then 입력 변경 없음', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start();
+  // when
+  f.controller.cancel(); f.emit('text', { text: '늦은 결과' }); await tick();
+  // then
+  assert.deepEqual(f.writes, []); assert.equal(f.controller.isRunning(), false);
+});
+test('given 최대 길이 when 넘치는 문장 then 넣지 않고 안내 후 중지', async () => {
+  // given
+  const f = nativeFixture({}, '');
+  await f.controller.start(); f.emit('text', { text: '가'.repeat(20) });
+  // when
+  f.emit('text', { text: '나'.repeat(20) }); await tick();
+  // then
+  assert.deepEqual(f.writes, ['가'.repeat(20)]); assert.match(f.messages[0], /30자까지 입력할 수 있습니다/);
+  assert.equal(f.controller.isRunning(), false);
+});
+test('given 권한 미허용 when 시작 then 마이크 권한을 한 번 요청하고 거절이면 안내', async () => {
+  // given
+  const f = nativeFixture({ checkPermissions: async () => ({ microphone: 'prompt' }), requestPermissions: async () => ({ microphone: 'denied' }) });
+  // when
+  await f.controller.start();
+  // then
+  assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']);
+  assert.ok(!f.calls.some(c => c.startsWith('start'))); assert.equal(f.controller.isRunning(), false);
+});
+test('given 네이티브 오류 when stopped(error) then 일반 안내만 노출', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start();
+  // when
+  f.emit('state', { state: 'stopped', reason: 'error:2' });
+  // then
+  assert.deepEqual(f.messages, [fallback]); assert.equal(f.controller.isRunning(), false);
+});
+test('given 시작 거절 when Missing permission then 권한 안내', async () => {
+  // given
+  const f = nativeFixture({ start: async () => { throw new Error('Missing permission'); } });
+  // when
+  await f.controller.start();
+  // then
+  assert.deepEqual(f.messages, ['설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요']); assert.equal(f.controller.isRunning(), false);
+});
+test('given finish 응답 없음 when 5초 then 안내 후 네이티브 중지', async () => {
+  // given
+  const f = nativeFixture();
+  await f.controller.start();
+  // when
+  const finished = f.controller.finish(); f.timeout(5000);
+  // then
+  assert.equal(await finished, false); assert.match(f.messages[0], /마지막 말을 확인하지 못했습니다/);
+  await tick(); assert.equal(f.calls.filter(c => c === 'stop').length, 2);
+});

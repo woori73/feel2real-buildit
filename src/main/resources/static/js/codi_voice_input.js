@@ -282,7 +282,116 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, browserPlugin, fallback };
+  // Android 0.5.0+: the CodiDictation plugin keeps one microphone session open across utterances and sends each final
+  // sentence as a `text` event. This controller only places those sentences into the draft. It never sends.
+  function createNativeDictation({ plugin, current, readDraft, writeDraft, state, message, maxLength,
+    schedule = setTimeout, unschedule = clearTimeout }) {
+    let generation = 0, running = false, handles = [], askingPermission = false;
+    let finishing = false, settled = null, deadline = null, hasFinal = false, release;
+    function settle(value) { if (settled) { settled(value); settled = null; } }
+    function close(stopNative) {
+      if (!running) return;
+      generation++;
+      running = false;
+      unschedule(deadline);
+      settle(false);
+      const registered = handles;
+      handles = [];
+      release = useBridge(plugin, async () => {
+        try {
+          await Promise.allSettled(registered.map(handle => Promise.resolve().then(() => handle.remove())));
+        } finally {
+          if (stopNative) await plugin.stop();
+        }
+      }).catch(() => {});
+      state('idle');
+      return release;
+    }
+    const cancel = () => close(true);
+    function finish() {
+      if (!running || finishing) return Promise.resolve(false);
+      finishing = true;
+      const result = new Promise(resolve => { settled = resolve; });
+      Promise.resolve(plugin.finish()).catch(() => {});
+      deadline = schedule(() => { message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
+      return result;
+    }
+    async function start() {
+      if (running) { cancel(); message('음성 입력을 취소했습니다. 기존 입력은 유지됩니다.'); return; }
+      if (!current()) return;
+      const turn = ++generation, draft = readDraft();
+      const valid = () => running && turn === generation && current();
+      const abandon = () => { if (turn === generation) cancel(); };
+      running = true; finishing = false; hasFinal = false; state('requesting');
+      try {
+        await useBridge(plugin, async () => {
+          // A reloaded WebView no longer has handles from the previous document.
+          await plugin.stop();
+          await plugin.removeAllListeners?.();
+        });
+        if (!valid()) return abandon();
+        const availability = await plugin.available();
+        if (!valid()) return abandon();
+        if (availability.available === false) { message(unavailable); cancel(); return; }
+        let permission = await plugin.checkPermissions();
+        if (!valid()) return abandon();
+        if (permission.microphone !== 'granted') {
+          askingPermission = true; // The system dialog hides the page; that is not leaving the app.
+          try { permission = await plugin.requestPermissions({ permissions: ['microphone'] }); } finally { askingPermission = false; }
+        }
+        if (!valid()) return abandon();
+        if (permission.microphone !== 'granted') { message(permissionDenied); cancel(); return; }
+        let expected = draft.value, transcript = '';
+        const registered = handles;
+        await useBridge(plugin, async () => {
+          if (!valid()) return abandon();
+          registered.push(await plugin.addListener('text', event => {
+            if (!valid()) return;
+            const phrase = typeof event?.text === 'string' ? event.text.trim() : '';
+            if (!phrase) return;
+            if (readDraft().value !== expected) {
+              message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.'); cancel(); return;
+            }
+            const next = transcript ? transcript + ' ' + phrase : phrase;
+            const value = insertTranscript(draft, [next], maxLength);
+            if (value === null) {
+              message(maxLength.toLocaleString('ko-KR') + '자까지 입력할 수 있습니다. 지금까지 받아쓴 내용을 확인해 주세요.'); cancel(); return;
+            }
+            transcript = next; expected = value; hasFinal = true;
+            writeDraft(value);
+            if (value.length === maxLength) {
+              message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.'); cancel();
+            }
+          }));
+          if (!valid()) return abandon();
+          registered.push(await plugin.addListener('state', event => {
+            if (!valid()) return;
+            if (event?.state === 'preparing') { state('requesting'); return; }
+            if (event?.state === 'listening') { state('listening'); return; }
+            if (event?.state !== 'stopped') return;
+            const reason = String(event.reason || '');
+            if (reason === 'user') message(hasFinal ? '받아쓴 내용을 확인해 주세요.' : '음성 입력을 멈췄습니다. 기존 입력은 유지됩니다.');
+            else if (reason === 'silence') message('말이 없어 받아쓰기를 멈췄습니다. 받아쓴 내용을 확인해 주세요.');
+            else if (reason === 'error:9') message(permissionDenied);
+            else if (reason.startsWith('error:')) message(fallback);
+            settle(hasFinal);
+            close(false); // Android already released the microphone.
+          }));
+        });
+        if (!valid()) return abandon();
+        await plugin.start({ language: 'ko-KR' });
+      } catch (error) {
+        if (valid()) {
+          const denied = error?.message === 'Missing permission';
+          message(denied ? permissionDenied : fallback);
+          cancel();
+        }
+      }
+    }
+    return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, createNativeDictation, insertTranscript, browserPlugin, fallback };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
@@ -324,8 +433,10 @@
         return;
       }
       const owner = principal;
-      const plugin = speechPlugin();
-      const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
+      // Android 0.5.0+ keeps listening natively; older APKs and browsers use the segment loop below.
+      const dictation = window.Capacitor?.isPluginAvailable?.('CodiDictation') ? window.Capacitor.Plugins?.CodiDictation : null;
+      const plugin = dictation || speechPlugin();
+      const controller = (dictation ? createNativeDictation : createVoiceInput)({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
         writeDraft: value => {
