@@ -23,8 +23,9 @@
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=ledger-review-1"></script>
-  <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
-  <script defer src="/js/codi_catalog.js?v=2"></script>
+  <link rel="stylesheet" href="/css/codi_catalog.css?v=templates-1">
+  <script defer src="/js/codi_catalog_templates.js?v=1"></script>
+  <script defer src="/js/codi_catalog.js?v=templates-1"></script>
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
@@ -88,6 +89,8 @@
           <button type="button" id="codiExploreClose">닫기</button>
         </div>
         <nav class="codi-catalog-chips" aria-label="일 분류"></nav>
+        <button type="button" id="codiTemplateManage" hidden>내 틀과 사본</button>
+        <section id="codiTemplatePanel" hidden aria-label="틀"></section>
         <section class="codi-catalog-list" aria-live="polite" aria-label="맡길 수 있는 일"></section>
       </dialog>
       <dialog id="codiInviteSheet" aria-labelledby="codiInviteTitle">

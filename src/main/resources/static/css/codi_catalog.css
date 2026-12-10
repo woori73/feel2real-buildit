@@ -13,3 +13,12 @@
 .codi-task-card h3 { font-size:1rem; }
 .codi-task-card p, .codi-task-foot, .codi-task-card small { font-size:.875rem; }
 .codi-task-foot button { margin-inline-start:auto; }
+#codiTemplateManage { align-self: start; margin: 0 0 8px; }
+#codiTemplatePanel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 8px; }
+#codiTemplatePanel label, #codiTemplatePanel textarea, #codiTemplatePanel select { display: block; max-width: 100%; min-width: 0; }
+#codiTemplatePanel textarea { box-sizing: border-box; width: 100%; font: inherit; }
+#codiTemplatePanel fieldset { min-width: 0; margin: 8px 0; }
+#codiTemplatePanel label input[type=radio] { display: inline-block; margin-inline-end: 8px; }
+#codiTemplatePanel button:not(:last-child) { margin-inline-end: 8px; }
+.codi-template-outline, .codi-template-result { white-space: pre-wrap; overflow-wrap: anywhere; }
+#codiTemplatePanel details { margin: 8px 0; }
