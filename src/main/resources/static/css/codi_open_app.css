@@ -1,0 +1,17 @@
+/* 말로 앱 찾아 켜기: 위쪽 [앱 열기] 아이콘 버튼과 이름 입력 창, 결과 한 줄·후보 버튼. 360px·글자 200%에서도 줄바꿈으로 버틴다. */
+.codi-open-app-button { margin-left: auto; width: 44px; padding: 0; }
+.codi-open-app-button + .codi-invite { margin-left: 0; }
+#codiOpenAppDialog { width: min(94vw, 520px); max-height: 90dvh; padding: 16px; border: 0; border-radius: 24px;
+  background: var(--paper, #fff); color: var(--ink, #222); overflow-wrap: anywhere; }
+#codiOpenAppDialog[open] { display: flex; flex-direction: column; gap: 12px; }
+#codiOpenAppDialog::backdrop { background: rgba(30, 24, 18, .38); }
+#codiOpenAppDialog p { margin: 0; }
+.codi-open-app-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.codi-open-app-form label { flex-basis: 100%; font-weight: 600; }
+.codi-open-app-form input { flex: 1 1 10em; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid #c9bfae; border-radius: 14px; font: inherit; }
+.codi-open-app-form button, .codi-open-app-choices button { min-height: 48px; padding: 0 16px; border: 0; border-radius: 14px;
+  background: var(--leaf, #2f6b45); color: #fff; font: inherit; font-weight: 700; }
+.codi-open-app-result { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.codi-open-app-result p { margin: 0; font-weight: 600; }
+.codi-open-app-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.codi-open-app-choices button { background: #fff; color: var(--ink, #222); border: 1px solid #c9bfae; max-width: 100%; }

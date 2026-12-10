@@ -2,6 +2,8 @@ package kr.co.feel2real.codi;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.AlarmClock;
@@ -9,12 +11,15 @@ import android.provider.CalendarContract;
 import android.provider.ContactsContract;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.TimeZone;
 
 /**
@@ -23,6 +28,10 @@ import java.util.TimeZone;
  * <p>시연 앱·스토어 앱 공통이고 접근성·화면 조작을 쓰지 않는다. 기본 앱을 열기만 하며 저장·통화·전송은 원장이 그 앱에서 누른다. 전화·문자·메일의
  * 받는 사람은 연락처 선택 화면(ACTION_PICK)에서 원장이 고르고, 고른 번호·주소는 이 기기 안에서 intent 를 만드는 데만 쓴다(웹 페이지·서버로
  * 돌려주지 않는다). 연락처 읽기 권한은 필요 없다: 선택 화면이 고른 한 건만 읽게 해 준다.
+ *
+ * <p>말로 앱 찾아 켜기(openApp·launchApp): 실행 화면이 있는 앱만 공식 방법(매니페스트 queries 의 MAIN/LAUNCHER +
+ * queryIntentActivities)으로 보고, 원장이 말한 이름과 기기 안에서 맞춰 실행 화면을 연다. QUERY_ALL_PACKAGES·접근성은 쓰지 않는다. 앱
+ * 목록은 서버로 보내지 않고, 웹 페이지에는 후보 몇 개의 이름과 기기 안 열쇠만 돌려준다.
  */
 @CapacitorPlugin(name = "CodiIntents")
 public class CodiIntentsPlugin extends Plugin {
@@ -216,5 +225,82 @@ public class CodiIntentsPlugin extends Plugin {
     } catch (java.io.IOException | RuntimeException unavailable) {
       return null;
     }
+  }
+
+  /** 말한 이름으로 앱을 찾는다. 1개면 바로 열고, 여러 개면 후보(이름·열쇠)를, 없으면 안내 문구를 돌려준다. */
+  @PluginMethod
+  public void openApp(PluginCall call) {
+    String name = call.getString("name", "");
+    getActivity()
+        .runOnUiThread(
+            () -> {
+              if (!trusted() || name == null || name.trim().isEmpty() || name.length() > 40) {
+                call.reject("열 앱 이름을 확인하지 못했어요. 다시 말씀해 주세요.");
+                return;
+              }
+              AppMatcher.Result found = AppMatcher.match(name, launcherApps());
+              if (found.kind == AppMatcher.Kind.OPEN) {
+                startApp(call, found.apps.get(0));
+                return;
+              }
+              if (found.kind == AppMatcher.Kind.NONE) {
+                call.resolve(new JSObject().put("opened", false).put("message", AppMatcher.notFound(name)));
+                return;
+              }
+              JSArray candidates = new JSArray();
+              for (AppMatcher.App app : found.apps)
+                candidates.put(new JSObject().put("label", app.label).put("key", app.key));
+              call.resolve(new JSObject().put("opened", false).put("candidates", candidates));
+            });
+  }
+
+  /** 후보 버튼에서 고른 앱을 연다. 열쇠가 이 휴대폰의 실행 앱일 때만 연다. */
+  @PluginMethod
+  public void launchApp(PluginCall call) {
+    String key = call.getString("key", "");
+    getActivity()
+        .runOnUiThread(
+            () -> {
+              if (!trusted() || key == null || key.isEmpty()) {
+                call.reject("고른 앱을 확인하지 못했어요.");
+                return;
+              }
+              for (AppMatcher.App app : launcherApps()) {
+                if (app.key.equals(key)) {
+                  startApp(call, app);
+                  return;
+                }
+              }
+              call.resolve(new JSObject().put("opened", false).put("message", "고른 앱을 이 휴대폰에서 찾지 못했어요."));
+            });
+  }
+
+  /** 홈 화면에 아이콘이 있는 앱(MAIN/LAUNCHER). 코디 자신은 뺀다. */
+  private List<AppMatcher.App> launcherApps() {
+    PackageManager pm = getContext().getPackageManager();
+    Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    List<AppMatcher.App> apps = new ArrayList<>();
+    String self = getContext().getPackageName();
+    for (ResolveInfo info : pm.queryIntentActivities(launcher, 0)) {
+      if (info.activityInfo == null || self.equals(info.activityInfo.packageName)) continue;
+      CharSequence label = info.loadLabel(pm);
+      apps.add(new AppMatcher.App(label == null ? "" : label.toString(), info.activityInfo.packageName));
+    }
+    return apps;
+  }
+
+  private void startApp(PluginCall call, AppMatcher.App app) {
+    Intent intent = getContext().getPackageManager().getLaunchIntentForPackage(app.key);
+    if (intent == null) {
+      call.resolve(new JSObject().put("opened", false).put("message", AppMatcher.notFound(app.label)));
+      return;
+    }
+    try {
+      getActivity().startActivity(intent);
+    } catch (ActivityNotFoundException missing) {
+      call.resolve(new JSObject().put("opened", false).put("message", AppMatcher.notFound(app.label)));
+      return;
+    }
+    call.resolve(new JSObject().put("opened", true).put("label", app.label));
   }
 }

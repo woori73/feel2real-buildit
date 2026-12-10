@@ -28,7 +28,7 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-open-app-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -39,6 +39,8 @@
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_open_app.css?v=1">
+  <script defer src="/js/codi_open_app.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=1"></script>
 </head>
@@ -49,6 +51,10 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
       <h1><img src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36"><span>코디</span></h1>
+      <!-- 말로 앱 찾아 켜기: 아이콘 위치가 바뀌어도 이름만 말하면 코디 앱이 찾아 연다(codi_open_app.js). -->
+      <button type="button" id="codiOpenAppButton" class="codi-round codi-open-app-button" aria-label="앱 열기" title="앱 열기" aria-haspopup="dialog" aria-controls="codiOpenAppDialog">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>
+      </button>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
       <dialog id="codiDrawer" aria-label="코디 메뉴">
         <div class="codi-drawer-head">
@@ -60,6 +66,7 @@
         <!-- 학원 이름은 위쪽 제목 대신 여기만. 대화 세션(academyName)으로 채우고, 업무 공간이 없으면 숨긴다. -->
         <p id="codiWorkspace" class="codi-workspace" hidden>내 업무 공간: <span id="codiWorkspaceName"></span></p>
         <nav id="codiMenu" aria-label="학원 업무 메뉴">
+          <button type="button" id="codiMenuOpenApp" aria-haspopup="dialog" aria-controls="codiOpenAppDialog">앱 열기 · 말로 앱 켜기</button>
           <th:block th:unless="${personal}">
           <!-- 둘러보기 카드는 학원 업무(catalog API가 requireAcademy) -->
           <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only>둘러보기</button>
@@ -99,6 +106,21 @@
         </div>
         <nav class="codi-catalog-chips" aria-label="일 분류"></nav>
         <section class="codi-catalog-list" aria-live="polite" aria-label="맡길 수 있는 일"></section>
+      </dialog>
+      <dialog id="codiOpenAppDialog" aria-labelledby="codiOpenAppTitle" aria-describedby="codiOpenAppLead">
+        <div class="codi-drawer-head">
+          <strong id="codiOpenAppTitle">앱 열기</strong>
+          <button type="button" id="codiOpenAppClose" class="codi-round" aria-label="앱 열기 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p id="codiOpenAppLead">열 앱 이름을 적어 주세요. 대화창에서 「카카오맵 켜 줘」「배달앱 켜 줘」라고 말해도 돼요. 앱 목록은 휴대폰 밖으로 보내지 않아요.</p>
+        <form id="codiOpenAppForm" class="codi-open-app-form">
+          <label for="codiOpenAppName">앱 이름</label>
+          <input id="codiOpenAppName" type="text" maxlength="40" autocomplete="off" enterkeyhint="go" placeholder="예: 카카오맵, 은행 앱, 배달앱">
+          <button type="submit">열기</button>
+        </form>
+        <div id="codiOpenAppArea" aria-live="polite"></div>
       </dialog>
       <dialog id="codiInviteSheet" aria-labelledby="codiInviteTitle">
         <div class="codi-drawer-head">

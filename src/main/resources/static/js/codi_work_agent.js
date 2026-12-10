@@ -80,6 +80,8 @@
   const INTENT_APPS = new Set(['ALARM', 'TIMER', 'CALENDAR', 'NAVIGATE', 'PHONE', 'SMS', 'EMAIL']);
   function phoneButtons(card, ready, intents) {
     if (card?.type !== 'PHONE_ACTION' || !card.phone?.app) return null;
+    // 앱 열기: 코디 앱이 기기 안에서 찾아 바로 연다(codi_open_app.js). 승인·공유 버튼 없음.
+    if (card.phone.app === 'APP') return { direct: false, share: false, primary: 'direct', openApp: true };
     // 기본 기능: 코디 앱(CodiIntents)이 있을 때만 [휴대폰에서 직접 실행]. 공유는 쓰지 않는다.
     if (INTENT_APPS.has(card.phone.app)) return { direct: intents === true, share: false, primary: 'direct', intent: true };
     const direct = card.phone.action !== 'DELEGATE' && ready === true && card.status !== 'phone_share_only';
@@ -460,7 +462,8 @@
       } else summary.textContent = card.summary;
       box.append(summary);
       const phone = phoneButtons(card, globalThis.codiPhoneReady, globalThis.codiIntentsReady);
-      if (phone) {
+      if (phone?.openApp) globalThis.codiOpenAppCard?.(box, card.phone.target, !replay);
+      else if (phone) {
         const hint = document.createElement('p');
         if (phone.intent) {
           hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
