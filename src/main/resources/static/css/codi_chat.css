@@ -240,6 +240,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiDrawer #codiMenu { position: static; inset: auto; z-index: auto; width: auto; max-width: none; max-height: none; overflow: visible;
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #codiDrawer nav label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; }
+#codiBrain { min-height: 44px; max-width: 100%; font: inherit; color: inherit; }
 #codiDrawer nav label[hidden] { display: none; }
 .codi-invite { margin-left: auto; font-weight: 700; }
 #codiDrawer { position: fixed; inset: 0 auto 0 0; width: min(82vw, 320px); height: 100dvh; max-width: none; max-height: none; margin: 0;

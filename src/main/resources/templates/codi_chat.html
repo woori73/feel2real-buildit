@@ -11,7 +11,7 @@
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
@@ -68,11 +68,12 @@
           <a href="/codi/inbox" data-academy-only>받은 자료함</a>
           <a href="/codi/inbox/connect" data-academy-only>내 AI 연결하기</a>
           </th:block>
-          <label for="codiBrain">답변 모델</label>
-          <select id="codiBrain" disabled>
-            <option value="claude">Claude</option>
-            <option value="chatgpt">ChatGPT</option>
-          </select>
+          <label for="codiBrain">답변 모델
+            <select id="codiBrain" disabled>
+              <option value="claude">Claude</option>
+              <option value="chatgpt">ChatGPT</option>
+            </select>
+          </label>
           <a href="/codi/memories">코디 기억 설정</a>
           <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
           <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>

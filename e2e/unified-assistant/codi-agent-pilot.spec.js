@@ -17,6 +17,23 @@ test('given a delayed conversation script when the page opens then session resto
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 
+test('given a Claude default when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
+  const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
+  const menu = page.getByRole('button', {name:'메뉴 열기'});
+  const model = page.getByRole('combobox', {name:'답변 모델'});
+  await menu.click();
+  await expect(model).toHaveValue('claude');
+  expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await model.selectOption('chatgpt');
+  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  await say(page, '이번 달 장부를 확인해 줘');
+  await expect.poll(() => calls.at(-1)?.brain).toBe('chatgpt');
+
+  await page.reload();
+  await menu.click();
+  await expect(model).toHaveValue('chatgpt');
+});
+
 test('given a deadline table when Claude answers then render safe links, emphasis and cells',async ({page})=>{
   await open(page);
   await page.route('**/api/dashboard/codi-agent/conversation',route=>route.fulfill({json:{
