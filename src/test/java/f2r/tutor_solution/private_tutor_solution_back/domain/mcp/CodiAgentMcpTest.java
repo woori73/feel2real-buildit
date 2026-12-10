@@ -19,6 +19,27 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenGrantedLectureTool_whenDiscoveredAndCalled_thenKeepSharedDescriptionAndReturnPendingOwnerCard() throws Exception {
+    String name = "f2r_lecture_request";
+    var grant = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), grant.scopes());
+    Map<String,Object> tool = Map.of("name",name,"description","인강 작업 생성","inputSchema",Map.of("type","object"));
+    when(gateway.tools(scoped)).thenReturn(List.of(tool));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "ownerDraftInbox",
+        mock(org.springframework.beans.factory.ObjectProvider.class));
+    try (var turn = bridge.open(owner,12,"grant")) {
+      assertThat(bridge.tools(null,scoped)).containsExactly(tool);
+      assertThat(bridge.tools(turn,scoped)).containsExactly(tool);
+      var args = json.createObjectNode().put("concept","가명 학교 확인 범위").put("lengthSec",60).put("requestId","synthetic");
+      bridge.call(turn,name,args);
+      assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.tool()).isEqualTo(name));
+      verify(gateway,never()).execute(any(),eq(name),any());
+    }
+  }
+
+  @Test
   void givenNoticeWithTransportFields_whenProposedOrReopened_thenCardShowsOnlyTitleAndBody() throws Exception {
     String name = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
     var identity = new McpOAuth.Identity("grant", owner, Set.of("parent-notice:draft"));

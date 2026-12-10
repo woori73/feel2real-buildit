@@ -829,7 +829,7 @@ public class McpGateway {
         Map.of("school", string(), "grade", string(), "year", integer(2000, 2100), "semester", string(), "exam", string(), "subject", string()),
         List.of("school", "grade", "year", "semester", "exam")));
     out.add(writeTool("f2r_lecture_request",
-        "인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
+        "코디 앱에서는 이 도구를 호출해 원장의 승인 카드를 먼저 엽니다. 승인 후 인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, '여성'이라고만 하면 경쾌하고 분명한 F1, 없으면 M1),"
             + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
             + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, f2r_lecture_order로 요금을 확인·승인하면 렌더 대기열에 오릅니다."
