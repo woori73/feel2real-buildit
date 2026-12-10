@@ -20,7 +20,8 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 ALIGN = sys.argv[1:] == ["--align-scope"]
-TRANSPORT = ALIGN or sys.argv[1:] == ["--transport"]
+LECTURE = sys.argv[1:] == ["--lecture"]
+TRANSPORT = ALIGN or LECTURE or sys.argv[1:] == ["--transport"]
 CASE = ""
 HOST = "codi-staging.feel2real.co.kr"
 ENDPOINT = "/api/dashboard/codi-agent/conversation"
@@ -30,6 +31,10 @@ LOGIN = "codi-env-pilot"
 
 class Failed(Exception):
     pass
+
+class LectureBillingPaused(Exception):
+    pass
+
 
 def require(test, message):
     if not test:
@@ -298,11 +303,100 @@ def active_scopes():
             active["app" if name == "코디 앱" else "reference"].add(tuple(sorted(scopes)))
     return active
 
+def public_links(message):
+    links = set()
+    for raw in re.findall(r"https://[^\s<>\[\]()]+", message):
+        url = html.unescape(raw.rstrip(".,"))
+        try:
+            parts = urlsplit(url)
+            if parts.hostname and not parts.username and not parts.password:
+                links.add(url)
+        except ValueError:
+            continue
+    return links
+
+
+def school_notice(url):
+    host = urlsplit(url).hostname
+    return host in ("sen.ms.kr", "sen.go.kr") or host.endswith((".sen.ms.kr", ".sen.go.kr"))
+
+
+def lecture_evidence(reply):
+    cards = reply.get("cards", [])
+    waiting = any(card.get("type") == "MCP" and card.get("status") == "review_required"
+                  and card.get("summary", "").startswith("인강 제작 요청 · ")
+                  for card in cards)
+    # Print only public school host names. Page content, query strings and private URLs stay in the room.
+    schools = {urlsplit(url).hostname for url in public_links(reply.get("message", "")) if school_notice(url)}
+    return waiting, sorted(schools)
+
+
+def lecture_test():
+    require(not os.environ.get("CODI_STAGING_WIKI_URL"), "시험 Wiki 주소를 비워 주세요.")
+    print("OBS LECTURE wiki=unset", flush=True)
+    cases = [
+        ("A", "압구정중 2학년 기말 영어 범위 찾아서 인강 만들어줘"),
+        ("B", "압구정중 2027학년도 3학년 1학기 영어 중간고사 대비 인강 만들어줘. 아직 범위 공지는 안 나왔어."),
+    ]
+    failed = []
+    for case, question in cases:
+        started = time.monotonic()
+        try:
+            if not measure_lecture(case, question):
+                failed.append(case)
+        except (Failed, OSError) as error:
+            # Keep only a fixed transport code. Responses, credentials and answers stay in the room.
+            http = re.fullmatch(r"HTTP ([0-9]{3})(?: (provider_[a-z0-9_]+|incomplete_response))?\s*", str(error))
+            if http and http.group(2) == "provider_http_400_billing":
+                raise LectureBillingPaused(case) from None
+            category = "http_" + "_".join(filter(None, http.groups())) if http else type(error).__name__
+            print("OBS LECTURE case=%s failed_after=%.3fs error=%s" %
+                  (case, time.monotonic() - started, category), flush=True)
+            failed.append(case)
+    require(not failed, "⑤ 기준 미충족 또는 미측정 " + ", ".join(failed))
+
+
+def measure_lecture(case, question):
+    start = time.time()
+    _, reply = conversation(question)
+    elapsed = time.time() - start
+    events = observation(start, time.time())
+    require(not events["PILOT_MCP_APPROVE f2r_lecture_request"], "시험 중 승인 발생")
+    message = reply.get("message", "")
+    cards = reply.get("cards", [])
+    urls = public_links(message)
+    school = {url for url in urls if school_notice(url)}
+    # Board routes are candidates for later human review. A school homepage is never one.
+    boards = [url for url in school if urlsplit(url).hostname == "apgujeong.sen.ms.kr"
+              and re.search(r"board|bbs|notice|schoolbell|가정통신|공지", urlsplit(url).path, re.I)]
+    footer = message.partition("\n\n출처\n")[2]
+    buttons = {choice.get("label") for card in cards if card.get("status") == "choice_required"
+               for choice in card.get("choices", [])}
+    choices = sum(label in buttons for label in ("겨울방학 복습", "3학년 1학기 대비", "그래도 이 범위로"))
+    approvals = sum(lecture_evidence({"cards": [card]})[0] for card in cards)
+    steps = [step for step in reply.get("tools", []) if step.get("label") == "인강 제작 요청 준비"]
+    ended = bool(re.search(r"(?:시험|고사|기말|평가).{0,50}(?:끝났|끝난|마쳤|마친|치렀|치른|종료됐|종료되었|종료된|종료했|종료한)", message))
+    needs_check = bool(re.search(r"확인\s*필요", message))
+    usage = reply.get("usage") or {}
+    model = reply.get("model")
+    if not isinstance(model, str) or not re.fullmatch(r"claude-[a-z0-9][a-z0-9.-]{0,60}", model):
+        model = None
+    print("OBS LECTURE", json.dumps(dict(case=case, elapsed=round(elapsed, 3), model=model,
+          input_tokens=usage.get("input"), output_tokens=usage.get("output"),
+          cache_read_input_tokens=usage.get("cacheRead"), cache_creation_input_tokens=usage.get("cacheWrite"),
+          searches=usage.get("webSearches"), fetches=usage.get("webFetches"), school=len(school),
+          sources=len(public_links(footer)), board_candidates=len(boards), ended=ended, choices=choices,
+          needs_check=needs_check, lecture_calls=len(steps), approval_cards=approvals), ensure_ascii=False), flush=True)
+    return bool(boards) and (ended and choices == 3 if case == "A" else needs_check and approvals == 1 and len(steps) == 1)
+
+
 def main():
-    require(sys.argv[1:] == ["--transport"], "격리 수용 시험은 --transport 로 실행해 주세요.")
+    require(LECTURE or sys.argv[1:] == ["--transport"], "격리 수용 시험은 --transport 로 실행해 주세요.")
     verified_owner()
     session=json.loads(request("GET","/api/dashboard/codi-agent/session"))
     require(session.get("agentEngine") and session.get("toolsConnected"), "시험 원장 MCP 연결 확인 필요")
+    if LECTURE:
+        return lecture_test()
     businesses=json.loads(request("GET","/api/tutor/easy/businesses"))
     require(len(businesses)==1 and type(businesses[0].get("businessId")) is int,"단일 시험 사업체 필요")
     bid=businesses[0]["businessId"]
@@ -375,6 +469,9 @@ def observe(cases):
 if __name__=="__main__":
     try:
         main()
+    except LectureBillingPaused as exc:
+        print("시험 중단·미판정 · ⑤ " + str(exc) + " · provider_http_400_billing", flush=True)
+        raise SystemExit(2)
     except Failed as exc:
         print("미통과 · "+str(exc), flush=True)
         raise SystemExit(1)
