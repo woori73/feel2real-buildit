@@ -353,7 +353,7 @@ class CodiWorkAgentTest {
     // when
     var answer = agent.send(owner, message(null, "시험학생 출석"));
     // then
-    assertThat(answer.message()).contains("원장 계정", "접근 권한").doesNotContain("private-detail", "시험학생");
+    assertThat(answer.message()).contains("로그인한 계정", "접근 권한").doesNotContain("private-detail", "시험학생");
     assertThat(answer.cards()).isEmpty();
     verify(attendance, never()).confirm(any(), any());
     verifyNoInteractions(model, budget);
@@ -910,15 +910,16 @@ class CodiWorkAgentTest {
     verify(attendance, never()).confirm(any(), any());
   }
 
-  @Test void givenOffTopicMessage_whenSent_thenModelDeclinesWithoutWrites() {
+  @Test void givenOffTopicMessage_whenSent_thenModelAnswersLikeGeneralAssistantWithoutWrites() {
     // given
     when(model.workReply(anyList(), anyInt(), isNull()))
-        .thenReturn(List.of(CodiAgentModel.Part.text("학원 업무만 도와드려요.")));
+        .thenReturn(List.of(CodiAgentModel.Part.text("이번 주말엔 가족 영화 두 편을 추천해요.")));
     // when
     var reply = agent.send(owner, message(null, "주말 영화 추천해 줘"));
     // then
-    assertThat(CodiAgentPrompt.SYSTEM).contains("학원과 전혀 무관한 요청에만 도구를 호출하지 말고");
-    assertThat(reply.message()).endsWith("학원 업무만 도와드려요.");
+    assertThat(CodiAgentPrompt.SYSTEM).contains("학원 도구를 호출하지 말고 일반 비서처럼 바로 답하세요")
+        .doesNotContain("학원 업무만");
+    assertThat(reply.message()).endsWith("이번 주말엔 가족 영화 두 편을 추천해요.");
     assertThat(reply.cards()).isEmpty();
     verify(model).workReply(anyList(), anyInt(), isNull());
     verifyNoInteractions(attendance, ledger);
@@ -958,7 +959,7 @@ class CodiWorkAgentTest {
     verify(model, times(paraphrases.size())).workReply(turns.capture(), anyInt(), any());
     for (int i = 0; i < paraphrases.size(); i++) {
       var last = turns.getAllValues().get(i).getLast().parts().getFirst().text();
-      assertThat(last).startsWith(paraphrases.get(i)).contains("[기기 상태] 원장 휴대폰 조작 사용 가능");
+      assertThat(last).startsWith(paraphrases.get(i)).contains("[기기 상태] 사용자 휴대폰 조작 사용 가능");
     }
     verify(notices, never()).saveForAcademy(any(), any(), any(), any());
     verifyNoInteractions(attendance, ledger);

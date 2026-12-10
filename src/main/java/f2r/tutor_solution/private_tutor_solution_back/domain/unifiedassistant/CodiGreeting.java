@@ -29,7 +29,7 @@ class CodiGreeting {
     var owner = principal.forCodiAcademy(access.requireAcademy(principal));
     var business = businesses.allowedBusinesses(owner).stream().findFirst();
     if (business.isEmpty()) return new Greeting(
-        List.of("안녕하세요, 원장님.", "학원 세팅부터 함께 살펴볼까요?"), List.of("학원 세팅 확인해 줘"));
+        List.of("안녕하세요.", "학원 세팅부터 함께 살펴볼까요?"), List.of("학원 세팅 확인해 줘"));
     long id = business.get().businessId();
     var today = LocalDate.now(KstTime.ZONE);
     var tasks = schedule.forBusiness(id, today).lines();
