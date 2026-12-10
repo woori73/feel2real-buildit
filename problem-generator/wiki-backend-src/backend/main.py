@@ -881,6 +881,9 @@ async def authenticated_workspace(request: Request, call_next):
     # carry the short-lived identity assertion created by the authenticated Spring proxy.
     if request.url.path == '/api/health':
         return await call_next(request)
+    if request.url.path == '/api/codi/mcp':
+        from mcp_server import scoped_codi_rpc
+        return await scoped_codi_rpc(request, DB_PATH)
     if request.url.path in ('/api/mcp', '/api/mcp/'):
         # External MCP clients authenticate with MCP_API_KEY rather than the browser JWT.
         # They intentionally operate on the admin/modu legacy workspace; the outer exact-path
@@ -3593,8 +3596,17 @@ def _insight_context_items(school: str, grade: str, year: int, semester: str, ex
     return items
 
 
+def _stored_exam_context(school, grade, year, semester, exam, subject):
+    from exam_lookup import resolve_exam_context
+    match = resolve_exam_context(list_material_contexts(), school, grade, year, semester, exam, subject)
+    if match:
+        return tuple(match[key] for key in ('school', 'grade', 'year', 'semester', 'exam', 'subject'))
+    return school, grade, year or datetime.now().year, semester, exam, subject
+
+
 @app.get('/api/workspaces/final/context')
-def get_final_workspace_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
+def get_final_workspace_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어'):
+    school, grade, year, semester, exam, subject = _stored_exam_context(school, grade, year, semester, exam, subject)
     with get_db() as conn:
         digital_twin = _match_digital_twin(conn, school, grade, exam, subject=subject)
         school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam, subject=subject)
@@ -3625,10 +3637,11 @@ def get_final_workspace_context(school: str, grade: str, year: int, semester: st
 
 
 @app.get('/api/workspaces/jikbo/context')
-def get_jikbo_workspace_context(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
+def get_jikbo_workspace_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어'):
     """직보는 학교 프린트(학습지 원본)를 근거로 만든다(2026-11 변경 — FINAL이 없어도 동작).
     학교 프린트 원본 → FINAL 완성본(있으면) → FINAL 이후 수업 인사이트 → 학생 반복 오답을 담는다.
     제작 문제/Digital Twin 전체는 담지 않는다. ready는 학교 프린트나 FINAL 중 하나라도 있으면 True."""
+    school, grade, year, semester, exam, subject = _stored_exam_context(school, grade, year, semester, exam, subject)
     with get_db() as conn:
         school_prints = _material_context_items(conn, 'school_print', school, grade, year, semester, exam, subject=subject)
         school_prints = [item for item in school_prints if item['material_type'] not in ('PAST_EXAM', 'AI_WORK_LOG', 'EXAM_ANALYSIS')]

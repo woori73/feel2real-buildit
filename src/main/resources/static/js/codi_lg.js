@@ -11,6 +11,7 @@
     grant.checked = false;
     dialog.showModal();
   }
+  window.openCodiLgConsent = open;
   window.codiLgConnect = message => {
     if (!/^(?:코디야[, ]*)?(?:LG|엘지)\s*(?:로봇)?청소기\s*연결(?:해\s*(?:줘|주세요))?[.! ]*$/i.test(message.trim())) return false;
     open();

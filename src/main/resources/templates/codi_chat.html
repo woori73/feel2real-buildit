@@ -11,15 +11,15 @@
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
-  <script defer src="/js/codi_lg.js?v=server-pat"></script>
+  <script defer src="/js/codi_lg.js?v=consent-card-2"></script>
   <script defer src="/js/codi_voice_input.js?v=voice-lifecycle-1-cold-mic-1"></script>
   <script defer src="/js/codi_chat.js?v=local-draft-voice-1"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
-  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1"></script>
+  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_view_cards.css?v=1">
   <script defer src="/js/codi_view_cards.js?v=ledger-review-1"></script>
@@ -28,7 +28,7 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -68,6 +68,17 @@
           <a href="/codi/inbox" data-academy-only>받은 자료함</a>
           <a href="/codi/inbox/connect" data-academy-only>내 AI 연결하기</a>
           </th:block>
+          <details id="codiAdvanced">
+            <summary>고급 설정</summary>
+            <label for="codiBrain">답변 모델
+              <select id="codiBrain" disabled>
+                <option value="auto">자동</option>
+                <option value="claude">Claude</option>
+                <option value="chatgpt">ChatGPT</option>
+              </select>
+            </label>
+            <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
+          </details>
           <a href="/codi/memories">코디 기억 설정</a>
           <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
           <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
@@ -79,7 +90,6 @@
     <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
           <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>
-          <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
         </nav>
       </dialog>
       <dialog id="codiExplore" aria-labelledby="codiExploreTitle">

@@ -159,9 +159,11 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }
 
 .codi-table-scroll { max-width: 100%; overflow-x: auto; }
-.codi-table-scroll table { border-collapse: collapse; }
+.codi-table-scroll table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .codi-table-scroll th, .codi-table-scroll td { padding: .35em .55em; border: 1px solid #cad5ce; text-align: start; }
 .codi-answer { min-width: 0; overflow-wrap: anywhere; }
+.codi-answer pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+.codi-message-link { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 0 .65em; border: 1px solid #cad5ce; border-radius: 8px; white-space: normal; }
 
 .codi-first-message button { margin: .45rem .4rem 0 0; padding: .35rem .7rem; border: 1px solid currentColor; border-radius: 1rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 
@@ -183,7 +185,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-tool-trace summary { cursor: pointer; }
 .codi-tool-trace ul { padding-inline-start: 1em; list-style: none; }
 .codi-tool-trace small { display: block; color: var(--muted); }
-#codiChat:not(.debug-model) .codi-model-info { display: none; }
+#codiChat:not(.debug-model) .codi-model-usage { display: none; }
 /* 새 코디 화면(2026-12): 따뜻한 중간톤, 얼굴 있는 비서, 말풍선 없는 답 + 카드. 배치만 바꾸고 동작은 그대로 둔다. */
 .codi-bar { padding-block: 6px 8px; }
 .codi-bar nav .codi-setup-badge { color: var(--leaf); font-weight: 600; }
@@ -240,6 +242,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiDrawer #codiMenu { position: static; inset: auto; z-index: auto; width: auto; max-width: none; max-height: none; overflow: visible;
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #codiDrawer nav label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; }
+#codiAdvanced > summary { min-height: 44px; padding: 10px 14px; cursor: pointer; }
+#codiBrain { min-height: 44px; max-width: 100%; font: inherit; color: inherit; }
 #codiDrawer nav label[hidden] { display: none; }
 .codi-invite { margin-left: auto; font-weight: 700; }
 #codiDrawer { position: fixed; inset: 0 auto 0 0; width: min(82vw, 320px); height: 100dvh; max-width: none; max-height: none; margin: 0;

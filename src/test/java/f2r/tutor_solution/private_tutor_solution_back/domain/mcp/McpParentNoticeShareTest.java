@@ -69,7 +69,7 @@ class McpParentNoticeShareTest {
     // then
     assertThat(out).containsEntry("shareUrl", "https://f2r.test/dashboard/parent-notices?draft=" + ID)
         .containsEntry("status", "DRAFT");
-    assertThat((String) out.get("message")).contains("공유 버튼");
+    assertThat(out).containsEntry("message", "안내문 초안을 저장했습니다.");
   }
 
   @Test
