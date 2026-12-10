@@ -829,9 +829,11 @@ public class McpGateway {
         Map.of("school", string(), "grade", string(), "year", integer(2000, 2100), "semester", string(), "exam", string(), "subject", string()),
         List.of("school", "grade", "year", "semester", "exam")));
     out.add(writeTool("f2r_lecture_request",
-        "코디 앱에서는 이 도구를 호출해 원장의 승인 카드를 먼저 엽니다. 승인 후 인강 만들기 시작: 코디 인강 작업을 콘티(conti) 상태로 만듭니다(바로 렌더 안 함). concept(무엇을 가르칠지),"
+        "원장이 인강이나 강의 영상 제작을 요청할 때 이 도구로 시작합니다. 코디 앱에서는 원장의 승인 카드를 먼저 엽니다."
+            + " 승인된 인강 작업은 콘티(conti) 상태로 시작합니다(바로 렌더 안 함). requestId(새 UUID, 같은 요청의 재시도에는 같은 값), concept(무엇을 가르칠지),"
             + " lengthSec(20~600 목표 길이 초), style(CHALK 칠판형 기본·SLIDE·CHARACTER·MIX), voice(선택: 무료 목소리 id F1·F3·F4 여성·M1·M2·M3 남성, '여성'이라고만 하면 경쾌하고 분명한 F1, 없으면 M1),"
-            + " source(선택: 문제제작 jobId·내신 Wiki 자료 등 근거), deliverTo(선택: 완성 링크 받을 이메일)."
+            + " source(선택 객체: 문제제작 jobId·내신 Wiki 자료·학교 공지 링크 등 확인한 근거), deliverTo(선택: 완성 링크 받을 이메일)."
+            + " 시험 범위가 전부 또는 일부 아직 확인되지 않았어도 대비 초안을 만들 수 있습니다. concept에 확인 필요 사항을 표시하고 승인 전에 원장이 고칠 수 있게 안내합니다."
             + " 만든 뒤 f2r_lecture_conti_save로 장면별 콘티를 저장하고, f2r_lecture_order로 요금을 확인·승인하면 렌더 대기열에 오릅니다."
             + " 관리자·학원 원장이 쓸 수 있습니다(학원 원장은 자기 학원 작업만).",
         Map.ofEntries(Map.entry("requestId", string()), Map.entry("concept", string()),

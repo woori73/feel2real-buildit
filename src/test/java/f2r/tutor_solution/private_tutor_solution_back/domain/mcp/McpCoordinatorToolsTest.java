@@ -48,6 +48,26 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenLectureGrantWithoutWiki_whenListingTools_thenDraftContractExplainsUnconfirmedScope() {
+    // given
+    var gateway = new McpGateway(null, oauth("coord:draft wiki:read"), null, null, null, null, null);
+    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var grant = new McpOAuth.Identity("test-grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when
+    var tools = gateway.tools(grant);
+    var lecture = JsonMapper.builder().build().valueToTree(tools.stream()
+        .filter(tool -> "f2r_lecture_request".equals(tool.get("name"))).findFirst().orElseThrow());
+
+    // then
+    assertThat(tools).extracting(t -> t.get("name")).doesNotContain("get_final_context");
+    assertThat(lecture.path("description").asText()).contains("원장의 승인 카드", "같은 요청의 재시도에는 같은 값",
+        "학교 공지 링크", "대비 초안", "확인 필요");
+    assertThat(lecture.at("/inputSchema/required").toString())
+        .isEqualTo("[\"requestId\",\"concept\",\"lengthSec\"]");
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given

@@ -32,6 +32,25 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenUpcomingExamWithoutPublishedScope_whenBuildingRequest_thenPromptAllowsAnUnconfirmedDraft() {
+    // given
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-bearer");
+    var messages = new CodiMessages(null, "quick", "deep", clock);
+
+    // when
+    var request = messages.request(List.of(), "가명중 다음 영어 시험 대비 인강 만들어줘. 범위 공지는 아직 없어.", null, turn);
+    var system = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
+
+    // then
+    assertThat(system.text()).contains("확인된 학교 공지 게시판 링크", "전부 또는 일부 미확인이라도",
+        "답과 초안에 「확인 필요」", "f2r_lecture_request를 호출해 실제 승인 카드",
+        "서울 기준 오늘 날짜보다 앞선 시험으로 확인되면");
+    assertThat(system.cacheControl()).isPresent();
+  }
+
+  @Test
   void givenCodiTurn_whenBuildingRequest_thenViewHintRequiresAnActualCard() {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
