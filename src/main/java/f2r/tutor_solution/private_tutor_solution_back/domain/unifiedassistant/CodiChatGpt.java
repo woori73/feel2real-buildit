@@ -103,10 +103,33 @@ final class CodiChatGpt {
     return model(work ? CodiBrain.Tier.WORK : CodiBrain.Tier.LIGHT);
   }
 
-  private record Attempt(String text, boolean refused, String model, long input, long output, long cached) {
+  private record Attempt(String text, boolean refused, String model, long input, long output, long cached,
+      CodiPhoneAction.Plan phone) {
     CodiMessages.Reply reply() {
-      return new CodiMessages.Reply(refused ? "" : text, model, new CodiMessages.Usage(input - cached, output, cached, 0));
+      return new CodiMessages.Reply(refused ? "" : text, model, new CodiMessages.Usage(input - cached, output, cached, 0),
+          refused ? null : phone);
     }
+  }
+
+  /**
+   * Claude 쪽 phoneTool()과 같은 이름·설명·입력 형식의 Responses 함수 도구. 세 자리 모두 마지막 도구로 둔다(앞부분 캐시 유지).
+   * 서버는 실행하지 않고 카드로 바꾼다 — 실행·전송은 사용자가 카드에서 승인한다.
+   */
+  static final Map<String, Object> PHONE_FUNCTION = phoneFunction();
+
+  private static Map<String, Object> phoneFunction() {
+    var parameters = new java.util.LinkedHashMap<String, Object>();
+    parameters.put("type", "object");
+    parameters.put("properties", CodiPhoneAction.schema());
+    parameters.put("required", List.of("app", "action"));
+    var tool = new java.util.LinkedHashMap<String, Object>();
+    tool.put("type", "function");
+    tool.put("name", CodiPhoneAction.TOOL);
+    tool.put("description", CodiPhoneAction.DESCRIPTION);
+    tool.put("parameters", parameters);
+    // 선택 인자(target·when 등)가 있어 strict 형식(모든 인자 필수)이 맞지 않는다.
+    tool.put("strict", false);
+    return java.util.Collections.unmodifiableMap(tool);
   }
 
   /** 자유대화 모델을 지금 시도할 수 있는가(설정 있음·4xx 뒤 대기 중 아님). */
@@ -119,10 +142,17 @@ final class CodiChatGpt {
    * 거절이면 빈 글(=넘김). 모델을 쓸 수 없으면(설정 없음·4xx) null — 호출한 쪽이 다음 자리로 보낸다. 한도 소진은 그대로 던진다.
    */
   CodiMessages.Reply chat(List<CodiMessages.Exchange> history, String prompt, CodiToolActivity activity) {
+    return chat(history, prompt, activity, false);
+  }
+
+  /** phoneReady: 이 요청을 보낸 앱에서 휴대폰 직접 조작이 준비됐는가. 자유대화도 휴대폰 카드(phone_action)는 바로 만든다. */
+  CodiMessages.Reply chat(List<CodiMessages.Exchange> history, String prompt, CodiToolActivity activity,
+      boolean phoneReady) {
     if (!chatReady()) return null;
     try {
       long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.RULE).reply();
+      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.PHONE_RULE,
+          phoneReady).reply();
     } catch (CodiMessages.ModelFailure failure) {
       if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
       unavailable(failure.code);
@@ -139,12 +169,18 @@ final class CodiChatGpt {
   /** LIGHT·WORK 자리의 전체 답(WORK·학원 원장이면 F2R·Wiki 도구, 사진). */
   CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier) {
+    return answer(history, prompt, photos, turn, activity, tier, false);
+  }
+
+  /** phoneReady: Claude 쪽과 같이 CodiPhoneAction.parse(args, phoneReady)로 카드 방식을 정한다. */
+  CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier, boolean phoneReady) {
     long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
-    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null);
+    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null, phoneReady);
     if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
       throw failure("empty_response", turn);
     return new CodiMessages.Reply(done.text(), done.model(),
-        new CodiMessages.Usage(done.input() - done.cached(), done.output(), done.cached(), 0));
+        new CodiMessages.Usage(done.input() - done.cached(), done.output(), done.cached(), 0), done.phone());
   }
 
   /**
@@ -208,9 +244,13 @@ final class CodiChatGpt {
     return input;
   }
 
-  /** rule != null: 자유대화(도구는 웹 검색만, 지시문 끝에 rule, 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않음). */
+  /**
+   * rule != null: 자유대화(도구는 웹 검색·휴대폰 카드만, 지시문 끝에 rule, 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않음).
+   * phone_action 함수 호출은 Claude 쪽(CodiMessages.receive)과 같이 카드로 바꿔 바로 돌려주고, 값이 맞지 않으면 그 이유를
+   * function_call_output으로 돌려 모델이 다시 묻게 한다.
+   */
   private Attempt attempt(String model, List<Object> input, CodiAgentMcp.Turn turn, CodiToolActivity activity,
-      long deadline, String rule) {
+      long deadline, String rule, boolean phoneReady) {
     boolean chat = rule != null;
     String key = key(model);
     var tools = new ArrayList<Map<String, Object>>();
@@ -219,6 +259,7 @@ final class CodiChatGpt {
       tools.add(server("wiki", turn.url() + "/wiki", turn.bearer()));
     }
     tools.add(Map.of("type", "web_search"));
+    tools.add(PHONE_FUNCTION);
     String instructions = CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock) + (chat ? "\n" + rule : "");
     var live = chat ? new CodiToolActivity(new CodiEscalation.Guard(activity), ignored -> {}) : activity;
 
@@ -248,7 +289,9 @@ final class CodiChatGpt {
 
       var answer = new StringBuilder();
       boolean refused = false;
+      var calls = new ArrayList<JsonNode>();
       for (var item : response.path("output")) {
+        if ("function_call".equals(item.path("type").asText())) calls.add(item);
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
           String type = part.path("type").asText();
@@ -259,10 +302,48 @@ final class CodiChatGpt {
           }
         }
       }
-      return new Attempt(answer.toString(), refused && chat, response.path("model").asText(model),
-          inputTokens, outputTokens, cachedTokens);
+      String answerModel = response.path("model").asText(model);
+      if (!calls.isEmpty() && !(refused && chat)) {
+        // 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
+        String rejection;
+        try {
+          if (!CodiPhoneAction.TOOL.equals(calls.getFirst().path("name").asText()))
+            throw new IllegalArgumentException("지원하지 않는 도구입니다.");
+          var plan = CodiPhoneAction.parse(arguments(calls.getFirst()), phoneReady);
+          String lead = answer.toString().strip();
+          return new Attempt((lead.isEmpty() ? "" : lead + "\n\n") + plan.summary(), false, answerModel,
+              inputTokens, outputTokens, cachedTokens, plan);
+        } catch (IllegalArgumentException | IllegalStateException rejected) {
+          if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
+            return new Attempt(CodiPhoneAction.PRIVATE_NOTICE, false, answerModel, inputTokens, outputTokens,
+                cachedTokens, null);
+          rejection = rejected.getMessage() == null ? "값을 확인해 주세요." : rejected.getMessage();
+        }
+        // 값이 맞지 않으면(방 이름 없음·연락처 포함 등) 모델이 사용자에게 다시 묻게 한다. 기기에는 아무것도 넘기지 않는다.
+        response.path("output").forEach(input::add);
+        for (var call : calls) {
+          var output = new java.util.LinkedHashMap<String, Object>();
+          output.put("type", "function_call_output");
+          output.put("call_id", call.path("call_id").asText());
+          output.put("output", rejection);
+          input.add(output);
+        }
+        continue;
+      }
+      return new Attempt(answer.toString(), refused && chat, answerModel,
+          inputTokens, outputTokens, cachedTokens, null);
     }
     throw failure("provider_timeout", turn);
+  }
+
+  private Map<String, Object> arguments(JsonNode call) {
+    try {
+      Map<String, Object> arguments = json.readValue(call.path("arguments").asText("{}"),
+          new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      return arguments == null ? Map.of() : arguments;
+    } catch (tools.jackson.core.JacksonException e) {
+      throw new IllegalArgumentException("도구 입력 형식이 맞지 않습니다.");
+    }
   }
 
   /** 자동 압축 요약·기억 후보(가벼운 모델, 저장 안 함). 지시문을 instructions 맨 앞에 둬 공급자 자동 캐시가 앞부분을 재사용한다. */

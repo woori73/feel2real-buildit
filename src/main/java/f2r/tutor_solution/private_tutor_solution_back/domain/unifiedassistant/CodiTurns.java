@@ -37,13 +37,13 @@ class CodiTurns {
       if (!model.isBlank() && !(provider.equals(brain.provider(tier, requested))
           && model.equals(model(provider, tier)))) {
         chat = CodiBrain.OPENAI.equals(provider)
-            ? chatGpt.chat(history, prompt, activity)
+            ? chatGpt.chat(history, prompt, activity, phoneReady)
             : messages.chat(history, question, activity, prompt, model);
         if (chat != null && !CodiEscalation.escalates(chat.text())) return chat;
       }
     }
     var done = CodiBrain.OPENAI.equals(brain.provider(tier, requested))
-        ? chatGpt.answer(history, prompt, photos, turn, activity, tier)
+        ? chatGpt.answer(history, prompt, photos, turn, activity, tier, phoneReady)
         : messages.answer(history, question, photos, turn, activity, prompt, phoneReady, brain.claudeModel(tier));
     return chat == null ? done : new CodiMessages.Reply(done.text(), done.model(), plus(done.usage(), chat.usage()),
         done.phone());
