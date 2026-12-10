@@ -43,3 +43,30 @@ test('given 개별 수업 when 날짜만 조회 then 학생별 줄 목록 한 �
   await expect(card.getByRole('listitem')).toHaveText('가○미기록');
   await expect(card.locator('details')).toHaveCount(0);
 });
+
+test('given 가명 대전 답변 when 대안 보기 선택 then 390px에서 입력창만 채움', async ({page}, info) => {
+  await open(page, {width:390,height:780,academyName:'가명 시연 학원'});
+  let sends = 0;
+  await page.route('**/codi-agent/conversation*', route => {
+    sends++;
+    return route.fulfill({json:{
+      conversationId:room, message:'대전 당일치기 동선을 알아볼게요. 출발역을 골라 주세요.', cards:[],
+      views:[{type:'FOLLOW_UP_CHOICES',title:'어디서 출발하세요?',rows:[],series:[],actions:[
+        {label:'서울역',fill:'서울역'}, {label:'수서역',fill:'수서역'},
+        {label:'광명역',fill:'광명역'}, {label:'편한 출발지를 추천해 줘',fill:'편한 출발지를 추천해 줘'}
+      ]}]
+    }});
+  });
+  await say(page, '대전 당일치기 알아서 준비해줘');
+  const card = page.getByRole('region', {name:'어디서 출발하세요?',exact:true});
+  await expect(card.getByRole('button')).toHaveCount(4);
+  await expect(card).not.toContainText('조회한 항목이 없어요.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const image = info.outputPath('390-daejeon-fixture.png');
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({path:image});
+  await info.attach('390px 가명 대전 UI 시험', {path:image,contentType:'image/png'});
+  await card.getByRole('button', {name:'편한 출발지를 추천해 줘'}).click();
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('편한 출발지를 추천해 줘');
+  expect(sends).toBe(1);
+});

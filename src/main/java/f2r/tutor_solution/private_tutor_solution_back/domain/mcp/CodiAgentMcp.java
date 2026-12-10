@@ -169,6 +169,7 @@ public class CodiAgentMcp {
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = new ArrayList<>(gateway.tools(identity));
+    if (turn != null) available.add(CodiViewCards.choicesDefinition());
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -210,6 +211,13 @@ public class CodiAgentMcp {
 
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
+    if (CodiViewCards.CHOICES_TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        boolean shown = turn.views.showChoices(args);
+        return new ToolReply(Map.of("shown", shown), shown);
+      }
+    }
     synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
     if (CodiMemories.TOOL.equals(name)) {
       synchronized (turn) {

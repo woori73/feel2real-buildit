@@ -31,11 +31,61 @@ class CodiAgentMcpTest {
         mock(org.springframework.beans.factory.ObjectProvider.class));
     try (var turn = bridge.open(owner,12,"grant")) {
       assertThat(bridge.tools(null,scoped)).containsExactly(tool);
-      assertThat(bridge.tools(turn,scoped)).containsExactly(tool);
+      assertThat(bridge.tools(turn,scoped)).containsExactly(tool, CodiViewCards.choicesDefinition());
       var args = json.createObjectNode().put("concept","가명 학교 확인 범위").put("lengthSec",60).put("requestId","synthetic");
       bridge.call(turn,name,args);
       assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.tool()).isEqualTo(name));
       verify(gateway,never()).execute(any(),eq(name),any());
+    }
+  }
+
+  @Test
+  void givenActiveCodiTurn_whenShowingPublicAlternatives_thenOnlyInputOptionsAppear() throws Exception {
+    // given
+    var grant = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), grant.scopes());
+    var choices = json.valueToTree(Map.of("heading", "어디서 출발하세요?", "options",
+        List.of("서울역", "수서역", "편한 출발지를 추천해 줘")));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var shown = bridge.callForModel(turn, CodiViewCards.CHOICES_TOOL, choices);
+
+      // then
+      assertThat(shown.hasView()).isTrue();
+      assertThat(turn.views()).singleElement().satisfies(view -> {
+        assertThat(view.type()).isEqualTo("FOLLOW_UP_CHOICES");
+        assertThat(view.actions()).extracting(CodiViewCards.Action::fill)
+            .containsExactly("서울역", "수서역", "편한 출발지를 추천해 줘");
+      });
+      assertThat(turn.decisions()).isEmpty();
+      assertThat(bridge.tools(null, scoped)).doesNotContain(CodiViewCards.choicesDefinition());
+      verify(gateway, never()).execute(any(), any(), any());
+    }
+  }
+
+  @Test
+  void givenContactOrRepeatedValues_whenShowingAlternatives_thenNoViewIsCreated() throws Exception {
+    // given
+    var grant = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(grant);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      for (var invalid : List.of(List.of("서울역", "010-0000-0000"), List.of("서울역", "서울역"))) {
+        var args = json.valueToTree(Map.of("heading", "어디서 출발하세요?", "options", invalid));
+
+        // when
+        var shown = bridge.callForModel(turn, CodiViewCards.CHOICES_TOOL, args);
+
+        // then
+        assertThat(shown.hasView()).isFalse();
+        assertThat(turn.views()).isEmpty();
+        assertThat(turn.decisions()).isEmpty();
+      }
+      verify(gateway, never()).execute(any(), any(), any());
     }
   }
 

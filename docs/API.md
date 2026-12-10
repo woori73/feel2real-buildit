@@ -6206,7 +6206,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
 
-`POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.
+`POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다. 대화 차례에만 노출되는 표시 도구 `codi_show_choices`는 `views`에 `FOLLOW_UP_CHOICES` 한 장을 제공한다. 선택지는 2~4개이며 버튼은 입력창만 채운다. 카드 자체에 기록·확정·발송 기능은 없다.
 
 ## 코디 금고 (2026-12-07, V1190)
 
