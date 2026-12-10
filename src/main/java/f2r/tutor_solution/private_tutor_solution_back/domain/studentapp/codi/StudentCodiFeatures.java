@@ -25,6 +25,12 @@ final class StudentCodiFeatures {
   static final String COMPARE = "ASSISTANT_COMPARE";
   /** 학생 도구 카드의 [실행]·[열기]·[공유로 보내기]를 누름(화면이 기록). */
   static final String PHONE_RUN = "PHONE_ACTION_RUN";
+  /** 답 비교: 질문을 내 AI 앱에 보냄(공유창·비서 앱 열기, 화면이 기록). */
+  static final String ASSISTANT_SEND = "ASSISTANT_SEND";
+  /** 처음 안내 카드를 누름(화면이 기록). */
+  static final String GUIDE_OPEN = "GUIDE_OPEN";
+  /** 친구 초대하기: 카카오톡·공유·복사 중 하나를 누름(화면이 기록, 받는 사람은 남기지 않음). */
+  static final String INVITE = "INVITE";
 
   /** 기능 이름 → 리포트에 보일 한국어 이름. */
   static final Map<String, String> LABELS;
@@ -55,6 +61,9 @@ final class StudentCodiFeatures {
     labels.put(VOTE, "개선 후보 투표");
     labels.put(COMPARE, "비서 답 비교");
     labels.put(PHONE_RUN, "휴대폰 카드 실행");
+    labels.put(ASSISTANT_SEND, "답 비교: AI 앱에 질문 보내기");
+    labels.put(GUIDE_OPEN, "처음 안내 카드 누름");
+    labels.put(INVITE, "친구 초대하기");
     labels.put("EXAM_APP", "배정 시험 열기");
     labels.put("HOME", "첫 화면 열기");
     LABELS = Map.copyOf(labels);
@@ -65,7 +74,8 @@ final class StudentCodiFeatures {
 
   /** 화면이 보고하는 기능(AI 비용 없음). */
   static final Set<String> CLIENT = Set.of(EXAM_DAYS, "BRIEF_OPEN", "BRIEF_HIDE", HANDOFF, "PHONE_HOME", "PHONE_NOTIFY",
-      "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN);
+      "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN, ASSISTANT_SEND, GUIDE_OPEN,
+      INVITE);
 
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";

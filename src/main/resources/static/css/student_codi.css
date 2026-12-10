@@ -46,3 +46,18 @@
 .sc-foot { text-align: center; margin: 14px 0 0; }
 .sc-tool p { margin: 0 0 8px; }
 .sc-tool-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.sc-guide { margin: 0 0 4px; padding: 14px; }
+.sc-guide h2 { font-size: 1.05rem; margin: 0; }
+.sc-guide-chip { font-weight: 600; font-size: .95rem; }
+.sc-compare summary, .sc-invite summary { cursor: pointer; list-style: none; }
+.sc-compare summary h2, .sc-invite summary h2 { display: inline; }
+.sc-compare label { display: block; font-size: .9rem; margin: 10px 0 4px; }
+.sc-compare .sc-row label { margin-bottom: 4px; }
+.sc-compare textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #C9D3DF; border-radius: 10px;
+  font: inherit; font-size: 1rem; resize: vertical; }
+.sc-compare .sc-tool-actions { margin-top: 10px; }
+.sc-cmp-result { margin-top: 12px; white-space: normal; }
+.sc-cmp-result p { margin: 6px 0 0; white-space: pre-wrap; }
+.sc-invite input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 1px solid #C9D3DF;
+  border-radius: 10px; font-size: .95rem; margin-bottom: 10px; }
+.na-btn.sc-kakao { background: #FEE500; color: #191919 !important; }

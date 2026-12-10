@@ -44,6 +44,23 @@ class CodiStudentPhoneTest {
   }
 
   @Test
+  void givenStudentSnsApps_whenOpenApp_thenInstagramAndTikTokOpenTheirOfficialLinks() {
+    // given
+    var instagram = Map.<String, Object>of("app", "OPEN_APP", "action", "OPEN", "target", "인스타그램");
+    var tiktok = Map.<String, Object>of("app", "OPEN_APP", "action", "OPEN", "target", "틱톡");
+    var kakao = Map.<String, Object>of("app", "OPEN_APP", "action", "OPEN", "target", "카카오톡");
+    // when
+    var a = CodiStudentPhone.card(instagram, false);
+    var b = CodiStudentPhone.card(tiktok, false);
+    var c = CodiStudentPhone.card(kakao, false);
+    // then
+    assertThat(a.phone()).containsEntry("url", "https://www.instagram.com");
+    assertThat(b.phone()).containsEntry("url", "https://www.tiktok.com");
+    assertThat(c.phone()).doesNotContainKey("url"); // 목록에 없는 앱은 지금처럼 「홈 화면에서 열어 줘」 안내
+    assertThat(c.summary()).contains("홈 화면");
+  }
+
+  @Test
   void givenHttpsLink_whenLink_thenOpenCardWithoutApproval() {
     // when
     var card = CodiStudentPhone.card(Map.of("app", "LINK", "action", "OPEN", "target", "EBS 강의",

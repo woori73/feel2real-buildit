@@ -88,3 +88,63 @@ test('given 시각이 있는 일정 when 일정 파일을 만들면 then 시작�
   assert.match(ics, /SUMMARY:단어 시험/);
   assert.equal(SC.eventIcs('x', '내일', 30), null);
 });
+
+test('given 서버가 준 초대 경로 when 링크를 만들면 then /i/{10자}만 받고 문구에 개인정보가 없다', () => {
+  // given / when / then
+  assert.equal(SC.inviteLink('https://f2r.example', '/i/k7m2p9x4qa'), 'https://f2r.example/i/k7m2p9x4qa');
+  assert.equal(SC.inviteLink('https://f2r.example', '/i/k7m2p9x4qa?name=하늘'), '');
+  assert.equal(SC.inviteLink('https://f2r.example', '//evil.example/i/k7m2p9x4qa'), '');
+  assert.equal(SC.inviteLink('https://f2r.example', null), '');
+  assert.doesNotMatch(SC.INVITE_TEXT, /학원|학교|\d{3}/);
+});
+
+test('given 기기 기능 when 처음 안내 카드를 고르면 then 앱에서는 알람, 웹에서는 일정, 공유가 되면 초대까지', () => {
+  // when
+  const app = SC.guideCards({ intents: true, share: true });
+  const web = SC.guideCards({ intents: false, share: false });
+  // then
+  assert.deepEqual(app.map(g => g.id), ['MOCK', 'COMPARE', 'ALARM', 'INVITE']);
+  assert.match(app[2].text, /알람/);
+  assert.deepEqual(web.map(g => g.id), ['MOCK', 'COMPARE', 'ALARM']);
+  assert.match(web[2].text, /일정/);
+  for (const g of app) assert.ok(g.label.length <= 20, g.label);
+});
+
+test('given 두 AI 답 when 답 비교 요청을 만들면 then 둘 다 있고 4000자 이내일 때만 비서 A·B로 보낸다', () => {
+  // when
+  const ok = SC.compareRequest(' 답 하나 ', '답 둘');
+  const missing = SC.compareRequest('답 하나', '  ');
+  const long = SC.compareRequest('x'.repeat(4001), '답 둘');
+  // then
+  assert.deepEqual(ok.body, { answers: [{ source: '비서 A', text: '답 하나', ok: true }, { source: '비서 B', text: '답 둘', ok: true }] });
+  assert.match(missing.error, /모두/);
+  assert.match(long.error, /4000자/);
+});
+
+test('given 등록된 AI 앱 when 보낼 곳을 고르면 then 앞의 두 곳이 첫째·둘째 답 칸이 된다', () => {
+  // given
+  const list = [{ source: '비서 1', label: '공부 AI', slot: 1 }, { source: '비서 2', slot: 2 }, { source: '비서 3', slot: 3 }, {}];
+  // when
+  const out = SC.assistantChoices(list);
+  // then
+  assert.deepEqual(out, [{ source: '비서 1', label: '공부 AI', box: 0 }, { source: '비서 2', label: '비서 2', box: 1 }]);
+  assert.deepEqual(SC.assistantChoices(undefined), []);
+});
+
+test('given 공유로 돌아온 답 when 넣을 칸을 고르면 then 물어본 앱의 칸, 없으면 빈 칸, 다 차면 null', () => {
+  // given
+  const sentTo = { '비서 2': 1 };
+  // when / then
+  assert.equal(SC.answerSlot('비서 2', sentTo, ['', '']), 1);
+  assert.equal(SC.answerSlot('비서 9', sentTo, ['', '']), 0);
+  assert.equal(SC.answerSlot(null, sentTo, ['첫 답', '']), 1);
+  assert.equal(SC.answerSlot('비서 2', sentTo, ['', '이미 있음']), 0);
+  assert.equal(SC.answerSlot(null, {}, ['a', 'b']), null);
+});
+
+test('given 질문 when 전화번호·메일이 있으면 then AI 앱으로 보내기 전에 막는다', () => {
+  // given / when / then
+  assert.equal(SC.hasContact('010-1234-5678로 연락해'), true);
+  assert.equal(SC.hasContact('메일 test@example.com'), true);
+  assert.equal(SC.hasContact('광합성 설명해 줘 2026년'), false);
+});
