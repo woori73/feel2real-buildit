@@ -10,10 +10,10 @@ import org.springframework.core.env.StandardEnvironment;
 class VaultBootKeysTest {
 
   @Test
-  @DisplayName("given 금고의 부팅 열쇠 when 속성으로 바꾸면 then 기존 환경변수 이름으로 들어가고 GitHub 전용·파일형 열쇠는 빠진다")
+  @DisplayName("given 금고의 부팅 열쇠 when 속성으로 바꾸면 then 기존 환경변수 이름으로 들어가고 파일형 열쇠는 빠진다")
   void mapsToEnvNames() {
     // given
-    Map<String, String> values = Map.of("SMTP_PASSWORD", "fake-mail", "CLAUDE_CODE_OAUTH_TOKEN", "fake-claude",
+    Map<String, String> values = Map.of("SMTP_PASSWORD", "fake-mail",
         "CODI_OPENAI_API_KEY", "sk-fake", "F2R_PAYMENT_WEBHOOK_SECRET", "fake-hook");
     // when
     Map<String, Object> props = VaultBootKeys.properties(values, null, null);

@@ -520,7 +520,12 @@ public class CodiSharePlugin extends Plugin {
         String text = call.getString("text", "");
         if (text.isBlank()) { call.reject("공유할 글을 확인해 주세요."); return; }
         try {
+            // 공유창으로 고른 앱이 글을 버려도(예: 일부 비서 앱) 붙여넣기로 이어지게 handoff와 같이 복사해 둔다.
+            var clipboard = (android.content.ClipboardManager)
+                getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("코디 공유", text));
             getActivity().startActivity(chooser(text));
+            android.widget.Toast.makeText(getContext(), CodiHandoff.OPEN_TOAST, android.widget.Toast.LENGTH_LONG).show();
             call.resolve();
         } catch (RuntimeException unavailable) {
             call.reject("공유창을 열지 못했어요. 다시 눌러 주세요.");

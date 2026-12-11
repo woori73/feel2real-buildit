@@ -5,6 +5,10 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBus
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.ResultView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.CheckBoard;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.CheckForm;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import java.util.List;
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,10 +24,13 @@ public class ExamResultsController {
 
   private final StudentExamAdminService admin;
   private final EasyBusinessRepository businesses;
+  private final StudentExamReviewService reviews;
 
-  public ExamResultsController(StudentExamAdminService admin, EasyBusinessRepository businesses) {
+  public ExamResultsController(StudentExamAdminService admin, EasyBusinessRepository businesses,
+      StudentExamReviewService reviews) {
     this.admin = admin;
     this.businesses = businesses;
+    this.reviews = reviews;
   }
 
   public record BusinessOption(Long businessId, String name) {}
@@ -49,5 +56,26 @@ public class ExamResultsController {
       @PathVariable Long resultId) {
     admin.requireViewer(p, businessId);
     return admin.check(businessId, resultId, p.userId());
+  }
+
+  /** 틀린 문항 점검 화면의 해설: 학생 해설과 같은 모양(ReviewView). */
+  @GetMapping("/{resultId}/review")
+  public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @PathVariable Long resultId) {
+    return reviews.review(p, businessId, resultId);
+  }
+
+  /** 틀린 문항별 점검(오답 이유·메모·점검 완료)과 진행(점검 n/m). */
+  @GetMapping("/{resultId}/checks")
+  public CheckBoard checks(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @PathVariable Long resultId) {
+    return reviews.board(p, businessId, resultId);
+  }
+
+  /** 한 문항의 점검 저장. 모든 틀린 문항이 점검 완료되면 응시 기록이 점검함으로 바뀐다. */
+  @PutMapping("/{resultId}/checks/{questionId}")
+  public CheckBoard saveCheck(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @PathVariable Long resultId, @PathVariable Long questionId, @RequestBody CheckForm form) {
+    return reviews.save(p, businessId, resultId, questionId, form);
   }
 }

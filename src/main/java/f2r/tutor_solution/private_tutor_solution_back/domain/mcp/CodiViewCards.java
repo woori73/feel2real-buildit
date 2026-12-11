@@ -34,7 +34,7 @@ public final class CodiViewCards {
     LEDGER_VIEW("장부 요약", "세무 자료 준비", "세무사에게 보낼 자료를 묶어 줘"),
     LEDGER_REVIEW("확인할 거래", "추천대로 검토", "추천 근거가 있는 거래를 모아서 승인 전에 보여 줘"),
     SUPPORT_LIST("지원 공고", "신청 준비", "이 공고들의 신청 준비물을 정리해 줘"),
-    LECTURE_STATUS("제작 현황", "완성 알림", "완성되면 알려 줘"),
+    LECTURE_STATUS("제작 현황", null, null),
     SCREEN_FIND("이 화면입니다", null, null);
 
     final String title;
@@ -140,7 +140,7 @@ public final class CodiViewCards {
                 kind.title,
                 List.copyOf(rows),
                 List.copyOf(series),
-                kind.actions,
+                kind == Kind.LECTURE_STATUS ? progressActions(rows) : kind.actions,
                 null));
     } catch (RuntimeException invalidResult) {
       // Optional presentation must never interrupt the answer. Payloads may include private fields.
@@ -287,6 +287,7 @@ public final class CodiViewCards {
       return;
     }
     Map<String, Long> counts = new LinkedHashMap<>();
+    List<Row> failures = new ArrayList<>();
     for (String group : List.of("open", "done"))
       for (var job : data.path(group)) {
         String stage = STAGES.get(job.path("status").asText(""));
@@ -294,8 +295,62 @@ public final class CodiViewCards {
         if ("제작 중".equals(stage) && Set.of("REVIEW", "REVISE").contains(phase)) stage = "검수";
         if ("제작 중".equals(stage) && "PUBLISH".equals(phase)) stage = "승인 대기";
         if (stage != null) counts.merge(stage, 1L, Long::sum);
+        // 실패는 숫자만으로는 무엇이 왜 안 됐는지 알 수 없다(원장 2026-12-11): 무엇을 만들던 작업인지와 이유 한 줄.
+        if ("실패".equals(stage) && failures.size() < 3)
+          failures.add(new Row(FAILED_JOB, null, jobLine(job, true), null));
       }
     counts.forEach((label, count) -> rows.add(new Row(label, count)));
+    rows.addAll(failures);
+  }
+
+  /** 실패한 작업 한 줄의 label. 화면(codi_view_cards.js)이 이 줄을 「실패한 작업」 목록으로 그린다. */
+  static final String FAILED_JOB = "실패한 작업";
+
+  private static final Map<String, String> JOB_TYPES =
+      Map.of(
+          "WORKSHEET", "학습지", "EXPECTED", "예상문제", "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료");
+
+  /** 「예상문제 · 가명중 2학년 기말 · 이유」. 사람이 쓴 글은 publicText로 거르고 짧게 자른다. */
+  static String jobLine(JsonNode job, boolean withReason) {
+    List<String> parts = new ArrayList<>();
+    parts.add(JOB_TYPES.getOrDefault(job.path("type").asText(""), "문제제작"));
+    var exam = job.path("exam");
+    String target =
+        String.join(
+                " ",
+                publicText(exam, "school"),
+                publicText(exam, "grade"),
+                publicText(exam, "semester"),
+                publicText(exam, "exam"))
+            .replaceAll("\\s+", " ")
+            .strip();
+    if (!target.isEmpty()) parts.add(clip(target, 40));
+    if (withReason) {
+      String reason = publicText(job, "error");
+      parts.add(reason.isEmpty() ? "이유 기록 없음" : "이유: " + clip(reason, 80));
+    }
+    return String.join(" · ", parts);
+  }
+
+  private static String clip(String text, int max) {
+    return text.length() <= max ? text : text.substring(0, max - 1) + "…";
+  }
+
+  /** 다음 일: 실패가 있으면 다시 맡기기, 아직 진행 중이면 완성 알림, 모두 끝났으면 단추 없음. */
+  private static List<Action> progressActions(List<Row> rows) {
+    boolean failed = rows.stream().anyMatch(r -> FAILED_JOB.equals(r.label()));
+    boolean open =
+        rows.stream()
+            .anyMatch(
+                r ->
+                    r.value() != null && r.value() > 0
+                        && Set.of("접수", "승인 대기", "제작 대기", "콘티", "제작 중", "검수").contains(r.label())
+                    || "현재 단계".equals(r.label())
+                        && !Set.of("완료", "실패", "취소", "만료", "반려").contains(r.detail()));
+    List<Action> out = new ArrayList<>();
+    if (failed) out.add(new Action("실패한 작업 다시 맡기기", "실패한 문제제작 작업의 이유를 확인하고 고쳐서 다시 맡겨 줘"));
+    if (open) out.add(new Action("완성 알림", "완성되면 알려 줘"));
+    return List.copyOf(out);
   }
 
   /** 화면 찾기: 이름·하는 일과 같은 사이트 안 주소만 담는다(화면 목록은 고정 데이터). */

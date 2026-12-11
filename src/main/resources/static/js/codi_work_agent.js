@@ -154,7 +154,32 @@
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
+  // 다시 붙기(보낸 턴의 상태 읽기)에서 다시 시도해도 되는 실패: 연결 없음(앱이 막 돌아와 망이 아직 안 붙음)과 서버 재시작 중.
+  // 이 실패로는 서버가 돌리는 턴을 포기하지 않는다.
+  function transientPoll(response) {
+    return !response || [502, 503, 504].includes(response.status);
+  }
+  // 일시 실패가 이어질수록 상태 읽기 간격을 늘린다(최대 10초).
+  function pollDelay(transient, everyMs) {
+    return Math.min(everyMs * 2 ** Math.min(transient, 4), 10000);
+  }
+  // 보낸 턴(기기 기록)을 아직 서버가 받지 못했으면 입력창 초안으로 되돌리지 않는다. 다시 붙기가 이 턴을 맡는다.
+  function draftHeldByTurn(draft, turn) {
+    return Boolean(draft?.pendingId) && turn?.requestId === draft.pendingId;
+  }
+  // 서버가 모르는 턴(404): 서버가 받은 적이 없으면 같은 requestId로 다시 보낸다(서버가 같은 턴을 두 번 돌리지 않음).
+  // 서버가 받은 뒤 잃었으면(재시작) 같은 일을 몰래 다시 돌리지 않고 원장이 「같은 요청 다시 확인」으로 고른다.
+  function missingTurnAction(turn) {
+    return turn?.accepted ? 'ask' : 'resend';
+  }
+  // 기기에 적어 둔 턴으로 같은 요청을 다시 만든다. 예전 기록(요청 본문 없음)은 글·첨부 출처로 만든다.
+  function resendSubmission(turn, files) {
+    const request = turn.request ? { ...turn.request } : payload(turn.requestId, null, turn.text || '');
+    request.requestId = turn.requestId;
+    if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
+    return { request, photos: files.length ? files : null, originals: files };
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -182,6 +207,8 @@
     log.replaceChildren();
   }
   let principal = null, conversationId = null, pending = null, failed = null;
+  // 메뉴 「새 대화」를 누른 뒤 첫 요청에만 newChat:true를 붙인다(서버 대화는 하나로 이어지므로 모델이 새 일인 줄 알게).
+  let freshChat = false;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   const LONG_WORK_MS = 2500; let runTick = 0;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
@@ -209,6 +236,9 @@
       const draft = await local.read(owner,'draft');
       if (!draft || principal !== owner || revision !== draftRevision) return;
       if (draft.pendingId && (acceptedRequests.has(draft.pendingId) || following.has(draft.pendingId))) return;
+      // 보낸 뒤 답을 받지 못한 턴이면 초안이 아니다. 다시 붙기(resumeTurn)가 서버의 턴을 이어 보이거나 다시 보낸다.
+      const turn = draft.pendingId ? await local.read(owner,'turn').catch(() => null) : null;
+      if (principal !== owner || revision !== draftRevision || draftHeldByTurn(draft, turn)) return;
       restoredPending = draft.pendingId;
       input.value = draft.text;
       if (draft.voiceDraft) input.dataset.voiceDraft = 'true';
@@ -303,7 +333,7 @@
     // 상태 읽기(다시 붙기)만 멈춘다. 다른 계정의 화면에는 owner 확인으로 그리지 않는다.
     pending?.follow?.abort();
     restoredPending = null; acceptedRequests.clear();
-    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false; freshChat = false;
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     if($('codiWorkspace')) { $('codiWorkspace').hidden=true; $('codiWorkspaceName').textContent=''; }
     pose('idle'); personal = false; nextSteps([]);
@@ -731,15 +761,18 @@
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
     if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'auto';
+    if (!retry && !action && freshChat) { request.newChat = true; freshChat = false; }
     if (!retry && !action) {
       // 「먼저 알리기」 단추(보강 안내문 만들기)로 채운 요청이면 그 결석 연결값을 숨겨 붙인다.
       const alertRef = window.codiAlerts?.takeRef?.(message);
       if (alertRef) request.alertRef = alertRef;
     }
     if (!action && !retry) persistDraft(false,request.requestId);
-    // 답을 받기 전에 화면을 떠나도 돌아와 이 턴에 다시 붙도록 턴 id·글·첨부를 기기에 적어 둔다(같은 요청 다시 확인 포함).
-    if (!request.action) void rememberTurn(owner, request.requestId, request.message, submission.originals || []);
     if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
+    // 답을 받기 전에 화면을 떠나도 돌아와 이 턴에 다시 붙도록 턴 id·글·첨부·요청을 기기에 적어 둔다(같은 요청 다시 확인 포함).
+    if (!request.action) void rememberTurn(owner, request, submission.originals || []);
+    // 사진 준비·올리기가 끝나 서버가 이 턴을 받을 때까지는 「보내는 중」이다. 그동안 다시 붙는 화면은 서버의 404를 기다린다.
+    sending.add(request.requestId);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
     delete input.dataset.voiceDraft;
     if (!retry && message && token && !submission.photos) {
@@ -815,15 +848,23 @@
         submission.photos = prepared;
         submission.prepared = true;
       }
-      if (controller.signal.aborted || principal !== owner) return;
+      // 사진 준비 중에 다른 앱으로 넘어가 화면이 잠시 세션을 내려놓아도(principal=null) 보내기는 이어 간다.
+      // 이 자리에서 멈추면 서버는 턴을 모르는데 화면은 「보냈다」고 적어 두어, 돌아왔을 때 요청이 초안으로 돌아왔다.
+      // 다른 계정으로 바뀐 경우에만 멈춘다.
+      if (controller.signal.aborted || (principal && principal !== owner)) return;
       let response;
-      sending.add(request.requestId);
       try {
         response = await fetchAfterRestart(() => fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
           signal: controller.signal, ...requestBody(request, submission.photos) }));
       } finally { sending.delete(request.requestId); }
-      if (pending !== controller || principal !== owner) return;
+      if (pending !== controller || principal !== owner) {
+        // 화면을 떠난 동안 서버에 닿은 턴: 돌아온 화면이 상태 읽기로 이어 붙는다. 남은 스트림만 닫는다(서버 작업은 계속).
+        if (response.ok) markAccepted(owner, request.requestId);
+        controller.abort();
+        return;
+      }
       if (auth(response)) return;
+      if (response.ok) markAccepted(owner, request.requestId);
       if (!response.ok) {
         if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
           const denial = [400, 403].includes(response.status) ? await response.json().catch(() => null) : null;
@@ -854,7 +895,7 @@
       });
       await complete(answer);
     } catch (caught) {
-      let error = caught;
+      let error = caught, keep = false;
       if (pending !== controller || principal !== owner) return;
       // 연결이 끊기거나(다른 앱·네트워크) 오래 걸려 화면이 기다림을 멈춰도 서버는 같은 턴을 끝까지 처리한다.
       // 다시 보내지 않고 같은 requestId의 상태만 읽어 이어 붙는다. 서버가 모르는 턴이면 아래 안내로 간다.
@@ -872,15 +913,16 @@
           if (outcome.answer) { await complete(outcome.answer); return; }
         } catch (unexpected) { error = unexpected; }
         if (outcome.error) error = new Error(outcome.error);
+        if (outcome.keep) keep = true;
       }
       if (pending !== controller || principal !== owner) return;
       trace?.failOpen();
-      void forgetTurn(owner, request.requestId);
+      if (!keep) void forgetTurn(owner, request.requestId);
       failed = submission;
-      status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
-      const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
-      retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton); pose('error');
+      offerRetry(submission, error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message);
+      pose('error');
     } finally {
+      sending.delete(request.requestId);
       preview?.remove();
       clearTimeout(timer); clearTimeout(longWork);
       if (pending === controller) {
@@ -891,9 +933,22 @@
       }
     }
   }
-  function rememberTurn(owner, requestId, text, originals) {
+  function rememberTurn(owner, request, originals) {
     const files = originals.map(file => ({file,name:file.name,source:inboxIds.get(file)}));
-    return local.turn(owner, {requestId, text:text || '', files}).catch(draftWarning);
+    acceptedTurns.delete(request.requestId); // 다시 보내는 턴은 새 기록이므로 서버가 받았는지 다시 적는다.
+    return local.turn(owner, {requestId:request.requestId, text:request.message || '', files, request:{...request}}).catch(draftWarning);
+  }
+  // 서버가 이 턴을 받았다(응답이 왔거나 상태 읽기가 RUNNING). 뒤에 서버가 이 턴을 모르면 몰래 다시 돌리지 않는다.
+  const acceptedTurns = new Set();
+  function markAccepted(owner, requestId) {
+    if (acceptedTurns.has(requestId)) return;
+    acceptedTurns.add(requestId);
+    void local.acceptTurn(owner, requestId).catch(() => {});
+  }
+  function offerRetry(submission, message) {
+    status.textContent = message;
+    const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
+    retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton);
   }
   function forgetTurn(owner, requestId) {
     return local.read(owner,'turn').then(turn => turn?.requestId === requestId ? local.turn(owner,null) : null).catch(() => {});
@@ -908,9 +963,10 @@
     const timer = setTimeout(resolve, ms);
     signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
   });
-  // 보낸 턴(requestId)에 다시 붙는다. 다시 보내지 않고 서버의 상태만 읽는다. 결과: {answer} · {error} · {missing} · null(멈춤)
+  // 보낸 턴(requestId)에 다시 붙는다. 다시 보내지 않고 서버의 상태만 읽는다.
+  // 결과: {answer} · {error, keep?} · {missing} · null(멈춤). keep=true면 턴 기록을 지우지 않는다(다음에 돌아오면 다시 붙음).
   async function followTurn(requestId, owner, signal, onProgress, everyMs = 2000) {
-    let misses = 0;
+    let misses = 0, transient = 0;
     while (!signal.aborted && principal === owner) {
       let response = null;
       try {
@@ -925,29 +981,38 @@
         if (signal.aborted || principal !== owner) return null;
         if (turn?.state === 'DONE' && turn.answer) return { answer: turn.answer };
         if (turn?.state === 'FAILED') return { error: turn.message || failure() };
-        if (turn?.state === 'RUNNING') { misses = 0; onProgress(turn); }
+        if (turn?.state === 'RUNNING') { misses = transient = 0; markAccepted(owner, requestId); onProgress(turn); }
       } else if (response?.status === 404) {
-        // 사진을 아직 올리는 중이면 서버가 이 턴을 모를 수 있다. 올리기가 끝날 때까지 기다린다.
+        // 사진을 아직 준비·올리는 중이면 서버가 이 턴을 모를 수 있다. 보내기가 끝날 때까지 기다린다.
         if (!sending.has(requestId)) return { missing: true };
+      } else if (transientPoll(response)) {
+        // 앱이 막 돌아와 망이 아직 안 붙었거나 서버가 재시작 중: 서버의 턴은 그대로 돌고 있으니 포기하지 않고 간격을 늘려 다시 읽는다.
+        if (++transient >= 60) return { error: failure(response?.status), keep: true };
       } else if (++misses >= 3) {
         return { error: failure(response?.status) };
       }
-      await wait(everyMs, signal);
+      await wait(pollDelay(transient, everyMs), signal);
     }
     return null;
   }
   // 앱이 다른 앱에서 돌아오거나 새로 열렸을 때: 답을 받지 못한 턴이 있으면 서버에 다시 붙어 「일하는 중」이나 끝난 답을 보인다.
+  // 서버가 받은 적 없는 턴은 같은 requestId로 다시 보낸다. 보낸 요청을 입력창 초안으로 되돌리지 않는다.
   async function resumeTurn(saved, owner, epoch) {
     if (pending || !saved?.requestId || principal !== owner) return;
     const controller = new AbortController();
     controller.follow = controller;
     pending = controller; controls();
-    let shown = false, trace, preview;
+    const files = (saved.files || []).map(entry => {
+      const file = new File([entry.file],entry.name,{type:entry.file.type});
+      if (entry.source) inboxIds.set(file,entry.source);
+      return file;
+    });
+    let shown = false, trace, preview, resend = null;
     const show = () => {
       if (shown) return;
       shown = true;
       following.add(saved.requestId);
-      if (restoredPending === saved.requestId || (input.value === saved.text && attachments.length === (saved.files?.length || 0))) {
+      if (restoredPending === saved.requestId || (input.value === saved.text && attachments.length === files.length)) {
         resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; restoredPending = null;
       }
       log.querySelector('.codi-first-message')?.remove();
@@ -955,11 +1020,6 @@
       currentTurn = document.createElement('div');
       currentTurn.className = 'codi-turn current';
       log.append(currentTurn);
-      const files = (saved.files || []).map(entry => {
-        const file = new File([entry.file],entry.name,{type:entry.file.type});
-        if (entry.source) inboxIds.set(file,entry.source);
-        return file;
-      });
       const question = bubble(true, files.length && !saved.text ? '첨부 · ' + files.length + '개' : saved.text);
       if (files.length) showAttachments(question, files);
       currentTurn.append(presence);
@@ -979,18 +1039,19 @@
         }
       });
       if (pending !== controller || principal !== owner || epoch !== sessionEpoch || !outcome) return;
-      if (outcome.missing) {
-        // 서버에 닿지 않은 턴(올리는 중 끊김·서버 재시작). 초안은 입력창에 남아 있으니 확인하고 다시 보내면 된다.
-        void forgetTurn(owner, saved.requestId);
-        if (!shown) status.textContent = '보내던 요청이 서버에 닿지 않았습니다. 입력창을 확인하고 다시 보내 주세요.';
-        else { status.textContent = '이 요청의 답을 찾지 못했습니다. 다시 보내 주세요.'; pose('error'); }
-        return;
-      }
       show();
+      if (outcome.missing) {
+        // 서버가 이 턴을 모른다. 받은 적이 없으면(사진 올리는 중 끊김 등) 같은 요청을 그대로 다시 보낸다.
+        // 받은 뒤 잃었으면(서버 재시작) 몰래 다시 돌리지 않고 「같은 요청 다시 확인」을 보인다. 턴 기록은 남긴다.
+        if (missingTurnAction(saved) === 'resend') { resend = resendSubmission(saved, files); return; }
+        trace?.failOpen();
+        offerRetry(resendSubmission(saved, files), '이 요청의 답을 찾지 못했습니다.');
+        pose('error'); return;
+      }
       if (outcome.error) {
         trace?.failOpen();
-        void forgetTurn(owner, saved.requestId);
-        status.textContent = outcome.error + ' 다시 보내 주세요.';
+        if (!outcome.keep) void forgetTurn(owner, saved.requestId);
+        offerRetry(resendSubmission(saved, files), outcome.error);
         pose('error'); return;
       }
       const answer = outcome.answer;
@@ -1017,7 +1078,15 @@
         log.before(presence);
         controls();
       }
+      // 서버가 받지 못한 턴: 같은 requestId로 다시 보낸다(질문 말풍선은 위 show()가 이미 그렸다).
+      if (resend && principal === owner && epoch === sessionEpoch) void send(null, null, resend);
     }
+  }
+  // 답을 받지 못한 턴이 기기에 있으면 다시 붙는다. 이전 대화 읽기가 실패해도 이 턴은 놓치지 않는다.
+  async function resumeUnanswered(owner, epoch) {
+    const unanswered = await local.read(owner,'turn').catch(() => null);
+    if (epoch !== sessionEpoch || principal !== owner || pending || !unanswered?.requestId || acceptedRequests.has(unanswered.requestId)) return;
+    void resumeTurn(unanswered, owner, epoch);
   }
   async function greet(epoch) {
     const owner = principal;
@@ -1049,6 +1118,8 @@
     const epoch = ++sessionEpoch;
     // 대화를 서버 기준으로 다시 그리면 지난 실패의 다시 확인 버튼도 사라지므로 실패 상태를 함께 비운다.
     failed = null; restoring = true; controls();
+    const owner = principal;
+    let resumeChecked = false;
     try {
       const response = await fetch('/api/dashboard/codi-agent/session', { credentials: 'same-origin', cache: 'no-store' });
       if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
@@ -1073,7 +1144,7 @@
       for (const conversation of session.conversations)
         for (const turn of conversation.turns) if (turn.requestId) acceptedRequests.add(turn.requestId);
       // The server may have accepted a send while Android was replacing the WebView.
-      const owner = principal, saved = await local.read(owner,'draft').catch(() => null);
+      const saved = await local.read(owner,'draft').catch(() => null);
       const unanswered = await local.read(owner,'turn').catch(() => null);
       if (epoch !== sessionEpoch) return;
       if (unanswered?.requestId && acceptedRequests.has(unanswered.requestId)) void forgetTurn(owner, unanswered.requestId);
@@ -1099,6 +1170,7 @@
       }
       window.codiDelegations?.restore(principal,conversationId);
       // 답을 받지 못하고 화면을 떠났던 턴: 다시 보내지 않고 서버에 다시 붙는다(일하는 중이면 진행, 끝났으면 답).
+      resumeChecked = true;
       if (unanswered?.requestId && !acceptedRequests.has(unanswered.requestId) && !pending) void resumeTurn(unanswered, owner, epoch);
       if (!log.querySelector('.codi-question')) nextSteps([], true);
       if (conversationId) pose('result');
@@ -1108,7 +1180,11 @@
     } catch (_) {
       if (epoch === sessionEpoch) status.textContent = '이전 대화를 불러오지 못했습니다.';
     } finally {
-      if (epoch === sessionEpoch) { restoring = false; controls(); }
+      if (epoch === sessionEpoch) {
+        restoring = false; controls();
+        // 이전 대화 읽기가 실패해도(앱이 막 돌아와 망이 불안정 등) 보낸 턴에는 다시 붙는다. 초안으로 되돌리지 않는다.
+        if (!resumeChecked && owner && principal === owner) void resumeUnanswered(owner, epoch);
+      }
     }
   }
   async function usage() {
@@ -1154,6 +1230,7 @@
     showMenu(false);
     if (!principal || pending || restoring) return;
     resetLog(); resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; persistDraft();
+    freshChat = true;
     status.replaceChildren(); pose('idle'); nextSteps([], true); controls(); input.focus();
   });
   const brain = $('codiBrain');

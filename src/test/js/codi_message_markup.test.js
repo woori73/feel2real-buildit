@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function node(tag) {
-  return { tag, children: [], attrs: {}, append(...items) { this.children.push(...items); },
+  return { tag, children: [], attrs: {}, append(...items) { this.children.push(...items); }, setAttribute(k, v) { this.attrs[k] = String(v); },
     createTHead() { return node('thead'); }, createTBody() { return node('tbody'); } };
 }
 function load(origin) {
@@ -106,4 +106,27 @@ test('given 수납 계좌 설정 링크 when 그리면 then 같은 앱의 설정
   const [link] = links(root);
   assert.equal(link.href, '/codi/setup#billing-account');
   assert.equal(link.textContent, '수납 계좌 설정');
+});
+
+test('given 두 칸 표 when 표 틀을 만들면 then 화면 너비에 맞춰 줄바꿈하는 틀이고 표는 표 그대로다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const table = { tag: 'table', children: [] };
+  // when
+  const frame = render.tableFrame(table, 2);
+  // then
+  assert.equal(frame.className, 'codi-table-scroll');
+  assert.equal(frame.children[0], table);
+  assert.equal(frame.attrs.role, 'region');
+});
+
+test('given 다섯 칸 표 when 표 틀을 만들면 then 옆으로 밀어 보는 넓은 표 틀이고 손가락·키보드로 밀 수 있다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  // when
+  const frame = render.tableFrame({ tag: 'table', children: [] }, 5);
+  // then
+  assert.equal(frame.className, 'codi-table-scroll codi-table-wide');
+  assert.equal(frame.tabIndex, 0);
+  assert.equal(frame.attrs['aria-label'], '표, 옆으로 밀어 보기');
 });

@@ -122,12 +122,16 @@ jobs:
           src/test/js/studio_catalog.test.js
           src/test/js/codi_scroll_bottom.test.js
           src/test/js/codi_message_markup.test.js
+          src/test/js/codi_view_cards.test.js
+          src/test/js/codi_app_update.test.js
           src/test/js/easy_attendance_view.test.js
           src/test/js/easy_connections_view.test.js
           src/test/js/hub_view.test.js
           src/test/js/coord_approvals_view.test.js
           src/test/js/easy_records_view.test.js
           src/test/js/pwa.test.js
+          src/test/js/exam_check.test.js
+          src/test/js/student_app_admin.test.js
           src/test/js/factory_summary.test.js
           src/test/js/wiki_materials.test.js
           src/test/js/exam_security_lens.test.js

@@ -10,12 +10,15 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService.AppMe;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.StudentNote;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptSummary;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SaveAnswerRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.Scorecard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SubmitRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -43,14 +46,16 @@ public class StudentAppController {
   private final StudentAppLoginThrottle throttle;
   private final JwtTokenProvider tokenProvider;
   private final JwtProperties jwtProperties;
+  private final StudentExamReviewService reviews;
 
   public StudentAppController(StudentAppCodeService codes, StudentExamAppService app, StudentAppLoginThrottle throttle,
-      JwtTokenProvider tokenProvider, JwtProperties jwtProperties) {
+      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews) {
     this.codes = codes;
     this.app = app;
     this.throttle = throttle;
     this.tokenProvider = tokenProvider;
     this.jwtProperties = jwtProperties;
+    this.reviews = reviews;
   }
 
   public record LoginRequest(String code) {}
@@ -103,7 +108,8 @@ public class StudentAppController {
 
   @GetMapping("/attempts/{attemptId}")
   public AttemptView resume(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
-    return app.resume(require(p), attemptId);
+    closeIfExpired(require(p), attemptId);
+    return app.resume(p, attemptId);
   }
 
   @PutMapping("/attempts/{attemptId}/answers")
@@ -116,12 +122,37 @@ public class StudentAppController {
   @PostMapping("/attempts/{attemptId}/submit")
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
       @RequestBody(required = false) SubmitRequest req) {
-    return app.submit(require(p), attemptId, req);
+    closeIfExpired(require(p), attemptId);
+    return app.submit(p, attemptId, req);
   }
 
   @GetMapping("/attempts/{attemptId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
     return app.review(require(p), attemptId);
+  }
+
+  /** 강사가 남긴 틀린 문항 점검(오답 이유·메모·점검 완료) — 내 응시만, 읽기 전용. */
+  @GetMapping("/attempts/{attemptId}/checks")
+  public List<StudentNote> checks(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
+    return reviews.studentNotes(require(p), attemptId);
+  }
+
+  /**
+   * 개인 배정 응시가 시간이 지나 다시 열리거나 자동 제출될 때(예: 5일 뒤 「이어 풀기」) 빈 답안을 0점으로 채점하지 않는다.
+   * 정리는 따로 커밋되고, 답이 없어 끝낸 응시면 410으로 알린다(학생은 앱 첫 화면에서 새로 시작).
+   */
+  void closeIfExpired(AuthenticatedPrincipal p, Long attemptId) {
+    if (TestPrepService.CLOSED_ABANDONED.equals(app.closeExpiredAttempt(p, attemptId))) throw new AttemptExpiredException();
+  }
+
+  /** 답 없이 시간이 끝난 응시. 운영은 오류 이유를 본문에 싣지 않으므로 안내 문구를 직접 보낸다(화면이 그대로 보여 준다). */
+  static final class AttemptExpiredException extends RuntimeException {
+    AttemptExpiredException() { super(StudentExamAppService.EXPIRED_MESSAGE); }
+  }
+
+  @ExceptionHandler(AttemptExpiredException.class)
+  ResponseEntity<Map<String, String>> expired(AttemptExpiredException e) {
+    return ResponseEntity.status(HttpStatus.GONE).body(Map.of("message", e.getMessage()));
   }
 
   private static AuthenticatedPrincipal require(AuthenticatedPrincipal p) {

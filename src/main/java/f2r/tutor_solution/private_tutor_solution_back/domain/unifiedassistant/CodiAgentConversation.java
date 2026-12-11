@@ -471,9 +471,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return CodiPhoneAction.readinessNote(Boolean.TRUE.equals(body.phoneReady())) + body.assistantsNote();
   }
 
-  /** 이번 턴 맥락(시스템의 캐시 밖 블록, 현재 시각 뒤): 먼저 알리기 요약 → 기억 자료 → 기기 상태·등록 비서 앱. */
+  /** 이번 턴 맥락(시스템의 캐시 밖 블록, 현재 시각 뒤): 먼저 알리기 요약 → 기억 자료 → 「새 대화」 한 줄 → 기기 상태·등록 비서 앱. */
   static String turnContext(String alerts, String memory, Request body) {
-    return (alerts == null ? "" : alerts) + (memory == null ? "" : memory) + deviceNote(body);
+    return (alerts == null ? "" : alerts) + (memory == null ? "" : memory) + body.newChatNote() + deviceNote(body);
   }
 
   /**

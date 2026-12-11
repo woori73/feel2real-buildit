@@ -78,18 +78,120 @@ test('given 보낸 턴이 일하는 중 when WebView가 새로 열리면 then �
   expect(sent).toHaveLength(1);
 });
 
-test('given 서버에 닿지 않은 턴 when 돌아오면 then 초안을 입력창에 남기고 다시 보내라고 안내한다', async ({ page }) => {
-  // given: 올리는 중에 앱이 끝나 서버가 이 턴을 모른다
-  const sent = [], held = [];
+test('given 서버에 닿지 않은 턴 when WebView가 새로 열리면 then 초안으로 되돌리지 않고 같은 requestId로 한 번 다시 보내 답을 보인다', async ({ page }) => {
+  // given: 보내는 중에 앱이 끝나 서버가 이 턴을 모른다(상태 읽기 404)
+  const sent = [], polls = [];
   await open(page, { agentEngine:true, toolsConnected:true, width:390 });
-  await page.route(url => url.pathname.endsWith('/codi-agent/conversation'), route => { sent.push(1); held.push(route); });
-  await page.route(url => url.pathname.includes('/codi-agent/conversation/turns/'), route => route.fulfill({ status:404, json:{} }));
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation'), route => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) return; // 첫 전송은 끊긴 채 응답이 없다
+    return route.fulfill({ contentType:'application/x-ndjson',
+      body:JSON.stringify({ answer:{ conversationId:room, message:'다시 보내 받은 답', cards:[] } }) + '\n' });
+  });
+  await page.route(url => url.pathname.includes('/codi-agent/conversation/turns/'), route => { polls.push(1); route.fulfill({ status:404, json:{} }); });
   await say(page, '보내다 끊긴 요청');
   await expect.poll(() => sent.length).toBe(1);
   // when
   await page.reload();
   // then
-  await expect(page.locator('#codiWorkCommand')).toHaveValue('보내다 끊긴 요청');
-  await expect(page.locator('#codiWorkStatus')).toContainText('다시 보내 주세요');
+  await expect(page.locator('#codiWorkLog')).toContainText('다시 보내 받은 답');
+  await expect(page.locator('#codiWorkLog .codi-question')).toContainText('보내다 끊긴 요청');
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  expect(sent).toHaveLength(2);
+  expect(sent[1].requestId).toBe(sent[0].requestId);
+  expect(sent[1].message).toBe('보내다 끊긴 요청');
+  await expect.poll(() => page.evaluate(() => window.codiLocalAttachments.read('TUTOR/7', 'turn'))).toBeUndefined();
+});
+
+test('given 서버가 받은 턴이 서버 재시작으로 사라짐 when 돌아오면 then 몰래 다시 돌리지 않고 질문과 다시 확인 단추를 보인다', async ({ page }) => {
+  // given: 서버가 받았다(RUNNING을 한 번 읽음) → 그 뒤 서버가 이 턴을 모른다
+  const sent = [], polls = [];
+  await open(page, { agentEngine:true, toolsConnected:true, width:390 });
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation'), route => { sent.push(1); });
+  await page.route(url => url.pathname.includes('/codi-agent/conversation/turns/'), route => {
+    polls.push(1);
+    if (polls.length === 1) return route.fulfill({ json:{ state:'RUNNING', elapsedSeconds:5, text:'', tools:[] } });
+    return route.fulfill({ status:404, json:{} });
+  });
+  await say(page, '비서방 대화 정리해 줘');
+  await expect.poll(() => sent.length).toBe(1);
+  await hideAndReturn(page);
+  await expect(page.locator('#codiWorkRunText')).toContainText('코디가 일하는 중');
+  // when: 다시 열린다
+  await page.reload();
+  // then
+  await expect(page.locator('#codiWorkStatus button')).toHaveText('같은 요청 다시 확인');
+  await expect(page.locator('#codiWorkLog .codi-question')).toContainText('비서방 대화 정리해 줘');
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  expect(sent).toHaveLength(1);
+});
+
+test('given 긴 요청이 일하는 중 when 앱 정지로 스트림이 끊기고 돌아오면 then 서버 작업에 다시 붙어 답을 보이고 초안을 되돌리지 않는다', async ({ page }) => {
+  // given
+  const sent = [], held = [], polls = [];
+  await open(page, { agentEngine:true, toolsConnected:true, width:390 });
+  await routeTurn(page, { held, polls, finishAfter:2, sent });
+  await say(page, '비서방 대화를 ① 요약 ② 누가 무엇을 제안 ③ 남은 질문 ④ 누가 맡을지로 정리해 줘');
+  await expect.poll(() => sent.length).toBe(1);
+  // when: 다른 앱으로 넘어가 WebView가 멈추며 스트림 연결이 끊기고, Capacitor resume이 늦게 한 번 더 온다
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable:true, value:true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await held[0].abort('connectionreset');
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  // then
+  await expect(page.locator('#codiWorkLog .codi-question')).toContainText('비서방 대화를 ① 요약');
+  await expect(page.locator('#codiWorkLog')).toContainText('6장 모두 채점했어요. 틀린 문항은 3개예요.');
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  expect(sent).toHaveLength(1);
+});
+
+test('given 사진을 준비하는 중 when 다른 앱으로 넘어갔다 돌아오면 then 보내기를 멈추지 않고 서버 턴에 다시 붙는다', async ({ page }) => {
+  // given: 사진 준비(크기 줄이기)가 오래 걸린다
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap;
+    window.createImageBitmap = (...args) => new Promise(resolve => setTimeout(resolve, 1200)).then(() => original(...args));
+  });
+  const sent = [], polls = [];
+  await open(page, { agentEngine:true, toolsConnected:true, width:390 });
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation'), route => { sent.push(1); });
+  await page.route(url => url.pathname.includes('/codi-agent/conversation/turns/'), route => {
+    polls.push(1);
+    if (!sent.length) return route.fulfill({ status:404, json:{} });
+    if (polls.length < 6) return route.fulfill({ json:{ state:'RUNNING', elapsedSeconds:3, text:'', tools:[] } });
+    return route.fulfill({ json:{ state:'DONE', answer:{ conversationId:room, message:'6장 모두 채점했어요. 틀린 문항은 3개예요.', cards:[] } } });
+  });
+  await page.locator('#codiPhotoToggle').click();
+  await page.locator('#codiPhotoInput').setInputFiles({ name:'exam.png', mimeType:'image/png', buffer:png });
+  await say(page, '6장 채점해 줘');
+  // when: 보내자마자 다른 앱으로 갔다가 사진 준비가 끝나기 전에 돌아온다
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable:true, value:true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  // then
+  await expect(page.locator('#codiWorkLog')).toContainText('6장 모두 채점했어요. 틀린 문항은 3개예요.', { timeout:20000 });
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
+  await expect(page.locator('#codiWorkStatus')).not.toContainText('닿지 않았습니다');
+  expect(sent).toHaveLength(1);
+});
+
+test('given 돌아온 직후 망이 불안정 when 이전 대화 읽기와 상태 읽기가 잠시 실패하면 then 턴을 버리지 않고 다시 붙어 답을 보인다', async ({ page }) => {
+  // given
+  const sent = [], held = [], polls = [];
+  await open(page, { agentEngine:true, toolsConnected:true, width:390 });
+  await page.route(url => url.pathname.endsWith('/codi-agent/conversation'), route => { sent.push(1); held.push(route); });
+  await say(page, '지난주 출결 분석해 줘');
+  await expect.poll(() => sent.length).toBe(1);
+  await page.route(url => url.pathname === '/api/dashboard/codi-agent/session', route => route.abort('internetdisconnected'));
+  await page.route(url => url.pathname.includes('/codi-agent/conversation/turns/'), route => {
+    polls.push(1);
+    if (polls.length <= 3) return polls.length === 2 ? route.fulfill({ status:503, json:{} }) : route.abort('internetdisconnected');
+    return route.fulfill({ json:{ state:'DONE', answer:{ conversationId:room, message:'지난주 출결을 정리했어요.', cards:[] } } });
+  });
+  // when
+  await hideAndReturn(page);
+  // then
+  await expect(page.locator('#codiWorkLog')).toContainText('지난주 출결을 정리했어요.', { timeout:30000 });
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
   expect(sent).toHaveLength(1);
 });
