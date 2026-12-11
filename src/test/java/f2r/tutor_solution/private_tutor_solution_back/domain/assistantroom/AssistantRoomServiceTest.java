@@ -228,6 +228,60 @@ class AssistantRoomServiceTest {
   }
 
   @Test
+  void givenCodiPost_whenSaved_thenKindIsCodiAndLabelIsAlwaysCodi() {
+    // given
+    String body = "원장님 승인: Claude는 문제, ChatGPT는 안내문을 맡아 주세요.";
+
+    // when
+    var saved = service.postAsCodi(owner, 1L, REQUEST, body, null);
+
+    // then
+    assertThat(saved.authorLabel()).isEqualTo("코디");
+    assertThat(saved.authorKind()).isEqualTo("CODI");
+    assertThat(saved.mcpClientName()).isNull();
+    assertThat(saved.body()).isEqualTo(body);
+    verify(rooms).save(room);
+  }
+
+  @Test
+  void givenCodiRetriesSameRequestId_whenPosted_thenFirstPostIsReturnedWithoutSecondSave() {
+    // given
+    var first = withId(AssistantRoomPost.of(1L, "코디", AssistantRoomPost.AuthorKind.CODI, null,
+        "정리했습니다.", null, REQUEST, null, NOW), 77L);
+    when(posts.findByRoomIdAndRequestId(1L, REQUEST)).thenReturn(Optional.of(first));
+
+    // when
+    var again = service.postAsCodi(owner, 1L, REQUEST, "정리했습니다.", null);
+
+    // then
+    assertThat(again.postId()).isEqualTo(77L);
+    verify(posts, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void givenCodiRepostsSameBodyWithNewRequestId_whenPosted_thenLatestCodiPostIsReturned() {
+    // given
+    var first = earlier("코디", AssistantRoomPost.AuthorKind.CODI, "정리했습니다.", NOW.minusMinutes(1));
+    when(posts.findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(1L, "코디", "CODI"))
+        .thenReturn(Optional.of(first));
+
+    // when
+    var saved = service.postAsCodi(owner, 1L, REQUEST, "정리했습니다.", null);
+
+    // then
+    assertThat(saved.postId()).isEqualTo(50L);
+    verify(posts, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void givenConnectorUsesKoreanCodiLabel_whenPosted_thenBadRequest() {
+    // given / when / then
+    assertThatThrownBy(() -> service.postAsConnector(owner, 1L, request("코디", "지시"), "ChatGPT"))
+        .hasMessageContaining("400");
+    verify(posts, never()).saveAndFlush(any());
+  }
+
+  @Test
   void givenFiftyOnePostsAfterCursor_whenRead_thenFiftyShownWithNextCursor() {
     // given
     var page = new ArrayList<AssistantRoomPost>();

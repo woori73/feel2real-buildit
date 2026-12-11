@@ -44,6 +44,42 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenCodiPostsToAssistantRoom_whenModelCalls_thenApprovalCardShowsBodyAndPostRunsOnlyOnApprove() throws Exception {
+    // given
+    String name = McpAssistantRoomTools.POST;
+    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), identity.scopes());
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", name,
+        "annotations", Map.of("readOnlyHint", false))));
+    var args = json.createObjectNode().put("roomId", 1).put("authorLabel", "Claude")
+        .put("body", "Claude는 문제, ChatGPT는 안내문을 맡아 주세요.").put("requestId", "fixture-internal-id");
+
+    // when
+    CodiAgentMcp.Decision card;
+    Object reply;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      reply = bridge.call(turn, name, args);
+      card = turn.decisions().getFirst();
+    }
+
+    // then: 모델 호출은 승인 카드만 만들고 글은 올리지 않는다
+    assertThat(reply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+    assertThat(card.displaySummary()).isEqualTo("비서방에 글 올리기\nClaude는 문제, ChatGPT는 안내문을 맡아 주세요.")
+        .doesNotContain(name, "requestId", "fixture-internal-id");
+    verify(gateway, never()).execute(any(), eq(name), any());
+
+    // when: 원장이 승인 버튼을 누르면
+    when(gateway.execute(scoped, name, args)).thenReturn(Map.of("note", "올렸습니다."));
+    when(gateway.redact(any())).thenAnswer(call -> call.getArgument(0));
+    bridge.approve(owner, 12, "grant", card);
+
+    // then
+    verify(gateway).execute(scoped, name, args);
+  }
+
+  @Test
   void givenOtherTools_whenReopeningSerializedSummary_thenNoRawArgumentsReachCard() {
     var args = json.createObjectNode().put("requestId","internal-id").put("title","검토할 작업");
     for (String name : List.of("academy_homepage_publish", "another_future_tool")) {
