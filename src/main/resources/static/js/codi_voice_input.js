@@ -15,14 +15,37 @@
   }
 
   // A recognizer can end a segment (short pause, long utterance) with no final or a final that drops the
-  // last words it already showed as a partial. Heard words are kept: the longer partial wins only when the
-  // final is its beginning, so a final that corrected the partial is still used.
-  function segmentText(final, partial) {
-    const heard = typeof partial === 'string' ? partial.trim() : '';
+  // last words it already showed as a partial. Heard words are kept: the longer partial wins when the final is its
+  // beginning or its end, so a final that corrected the partial is still used.
+  // Long dictation (about ten words or a short pause inside one segment): the recognizer can restart its running
+  // text, so later partials hold only the new words (chunks keeps the words heard before), and its final can carry
+  // only the words after that point. The final then replaces nothing that was heard before it.
+  const plain = text => text.replace(/[\s.,!?。]/g, '');
+  function segmentText(final, partial, chunks = []) {
+    const latest = typeof partial === 'string' ? partial.trim() : '';
     const said = typeof final === 'string' ? final.trim() : '';
+    const head = chunks.join(' ').trim();
+    const heard = head && latest ? head + ' ' + latest : head || latest;
     if (!said) return heard;
-    const plain = text => text.replace(/[\s.,!?。]/g, '');
-    return heard.length > said.length && plain(heard).startsWith(plain(said)) ? heard : said;
+    const words = plain(said), shown = plain(heard);
+    if (shown.length > words.length && (shown.startsWith(words) || shown.endsWith(words))) return heard;
+    // A final that starts like the first heard words is the whole segment (possibly corrected); otherwise it is the
+    // latest part only, and the earlier chunks stay in front of it.
+    if (head && !words.startsWith(plain(head).slice(0, 2))) return head + ' ' + segmentText(said, latest);
+    return head ? said : latest.length > said.length && plain(latest).startsWith(words) ? latest : said;
+  }
+
+  // Tracks the running partial of one segment. A partial that is much shorter and starts differently is a restart of
+  // the recognizer's running text, not a correction: the words heard so far move to chunks. A shorter repeat of the
+  // beginning keeps the longer text that was already heard.
+  function trackPartial(chunks, heard, text) {
+    const said = typeof text === 'string' ? text.trim() : '';
+    const before = plain(heard || ''), now = plain(said);
+    if (!now) return { chunks, heard };
+    if (!before) return { chunks, heard: said };
+    if (before.startsWith(now)) return { chunks, heard };
+    if (!now.startsWith(before.slice(0, 2)) && now.length < before.length * 0.7) return { chunks: chunks.concat(heard), heard: said };
+    return { chunks, heard: said };
   }
 
   // Android 13+ continuous dictation sends each segment once, while partials keep coming. Whatever the recognizer
@@ -112,8 +135,9 @@
     let micReady = false, sessionReady = false, onDevice = true, askingPermission = false;
     let release;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
-    // The last partial of the running segment, and the words of this tap already written to the draft.
-    let heard = '', transcript = '';
+    // The last partial of the running segment (chunks: its words before the recognizer restarted its running text),
+    // and the words of this tap already written to the draft.
+    let heard = '', chunks = [], transcript = '';
     // Continuous session (Android 13+): words its segments already wrote, and the last segment.
     let continuous = false, segmentedSuspect = false, sessionText = '', lastSegment = '';
     function finish() {
@@ -235,9 +259,10 @@
               silenceTimer = null;
               pendingSpeech = true;
               armQuiet();
-              heard = said;
+              ({ chunks, heard } = trackPartial(chunks, heard, said));
+              const spoken = segmentText('', heard, chunks);
               // Show everything said in this tap, not only the running segment, so a restart does not look frozen.
-              interim(transcript ? transcript + ' ' + heard : heard);
+              interim(transcript ? transcript + ' ' + spoken : spoken);
             }));
           }
           if (!valid()) return;
@@ -245,8 +270,8 @@
             // A segment is final: write it now, so a later pause, error or restart cannot lose it.
             registered.push(await plugin.addListener('segmentResults', event => {
               if (!valid()) return;
-              const phrase = segmentText(sessionTail(sessionText, lastSegment, event.matches?.[0]), heard);
-              heard = '';
+              const phrase = segmentText(sessionTail(sessionText, lastSegment, event.matches?.[0]), heard, chunks);
+              heard = ''; chunks = [];
               if (!phrase) return;
               if (readDraft().value !== expected) {
                 message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
@@ -292,7 +317,7 @@
           let phrase, recognitionError, sessionEnded = false;
           const segmentStarted = now();
           try {
-            recognizing=true; sessionReady=false; heard=''; sessionText=''; lastSegment='';
+            recognizing=true; sessionReady=false; heard=''; chunks=[]; sessionText=''; lastSegment='';
             const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true} : {}) });
             sessionEnded = result.segmented === true;
             phrase = sessionTail(sessionText, lastSegment, result.matches?.[0]);
@@ -319,8 +344,8 @@
           }
           const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
           // A turn that abandons on a real error (talk, onFailure) stays empty; dictation keeps every word it showed.
-          if (noSpeech || (mode === 'dictation' && !onFailure)) phrase = segmentText(phrase, heard);
-          heard = '';
+          if (noSpeech || (mode === 'dictation' && !onFailure)) phrase = segmentText(phrase, heard, chunks);
+          heard = ''; chunks = [];
           if (!phrase && sessionEnded) {
             // The continuous session ended (long silence, cap or finish) after writing its segments.
             pendingSpeech = false;
@@ -384,7 +409,7 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, sessionTail, useContinuous, browserPlugin, fallback };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, fallback };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
