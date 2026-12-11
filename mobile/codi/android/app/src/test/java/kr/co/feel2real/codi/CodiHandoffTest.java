@@ -214,7 +214,7 @@ public class CodiHandoffTest {
     assertEquals(10, CodiHandoff.MAX_ASSISTANTS);
     assertEquals(0, slot);
     assertTrue(CodiHandoff.full(slots));
-    assertEquals("비서는 10개까지예요. 하나를 빼고 추가해 주세요.", CodiHandoff.FULL_NOTICE);
+    assertEquals("비서는 10개까지예요. 하나를 삭제하고 추가해 주세요.", CodiHandoff.FULL_NOTICE);
   }
 
   @Test

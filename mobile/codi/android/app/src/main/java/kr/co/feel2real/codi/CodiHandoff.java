@@ -36,7 +36,7 @@ final class CodiHandoff {
 
   /** 등록할 수 있는 비서 칸 수(원장 실사용 2026-12-11: 5 → 10). 칸 1~5는 예전 뜻 그대로다. */
   static final int MAX_ASSISTANTS = 10;
-  static final String FULL_NOTICE = "비서는 " + MAX_ASSISTANTS + "개까지예요. 하나를 빼고 추가해 주세요.";
+  static final String FULL_NOTICE = "비서는 " + MAX_ASSISTANTS + "개까지예요. 하나를 삭제하고 추가해 주세요.";
 
   /** 「새 비서 추가」의 제미나이 줄: 제미나이 앱으로 / 휴대폰 기본 비서로 / 보이지 않음. */
   enum GeminiEntry {

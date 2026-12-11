@@ -53,7 +53,7 @@
       '~' + timeLabel(link?.expiresAt)].join(' · ');
   }
 
-  // 비서방 목록에는 지금 쓰는 링크만 보인다(뺀 비서·만료된 링크는 목록에서 사라진다).
+  // 비서방 목록에는 지금 쓰는 링크만 보인다(삭제한 비서·만료된 링크는 목록에서 사라진다).
   function visibleLinks(list) {
     return (Array.isArray(list) ? list : []).filter(link => link?.status === 'ACTIVE');
   }
@@ -150,11 +150,11 @@
       item.append(text);
       const off = doc.createElement('button');
       off.type = 'button';
-      off.textContent = '빼기';
+      off.textContent = '삭제';
       off.addEventListener('click', async () => {
-        if (busy || !root.confirm(link.label + '을(를) 비서방에서 뺄까요? 그 비서는 더 읽거나 쓸 수 없어요. 필요하면 새 링크로 다시 부를 수 있어요.')) return;
+        if (busy || !root.confirm(link.label + '을(를) 비서방에서 삭제할까요? 그 비서는 더 읽거나 쓸 수 없어요. 필요하면 새 링크로 다시 부를 수 있어요.')) return;
         busy = true;
-        try { await call('/' + current.roomId + '/links/' + link.linkId, { method: 'DELETE' }); await loadLinks(); say(link.label + '을(를) 비서방에서 뺐어요.'); }
+        try { await call('/' + current.roomId + '/links/' + link.linkId, { method: 'DELETE' }); await loadLinks(); say(link.label + '을(를) 비서방에서 삭제했어요.'); }
         catch (error) { say(error.message); } finally { busy = false; }
       });
       item.append(off);

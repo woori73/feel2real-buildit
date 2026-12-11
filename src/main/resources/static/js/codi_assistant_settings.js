@@ -31,8 +31,8 @@
   const plugin = window.Capacitor?.Plugins?.CodiShare;
   if (!button || !window.Capacitor?.isPluginAvailable?.('CodiShare') || !plugin.registerAssistant) return;
   button.hidden = false;
-  // 등록한 비서는 이름 바꾸기·빼기, 새 비서는 설치된 AI 비서 앱 가운데서 고른다.
-  button.title = '등록한 비서의 이름을 바꾸거나 빼고, 설치된 AI 비서 앱을 새로 추가해요.';
+  // 등록한 비서는 이름 바꾸기·삭제, 새 비서는 설치된 AI 비서 앱 가운데서 고른다.
+  button.title = '등록한 비서의 이름을 바꾸거나 삭제하고, 설치된 AI 비서 앱을 새로 추가해요.';
   const names = document.createElement('p');
   names.className = 'codi-assistant-names';
   names.setAttribute('role', 'status');
