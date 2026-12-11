@@ -51,7 +51,15 @@ class CodiProactiveAlerts {
 
   /** 알림을 만드는 건수. 못 읽은 항목은 0으로 둔다(없는 일을 지어내지 않음). academy=false면 학원 기록이 없는 사용자. */
   record Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
-      int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases) {}
+      int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases,
+      int inboxWaiting) {
+    /** inboxWaiting: 다른 AI(F2R 연결·자료함 메일)가 보내 사용자가 아직 고르지 않은 자료 수. */
+    Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
+        int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases) {
+      this(admin, academy, pendingApprovals, stalledJobs, govDeadlines, govNearestDays, unpaid, gradingPending, today,
+          tomorrow, releases, 0);
+    }
+  }
 
   record Hide(String scope, String key, LocalDate on) {}
 
@@ -167,14 +175,20 @@ class CodiProactiveAlerts {
     int approvals = count(() -> jobs.pendingApprovals(principal.userId()));
     int stalled = admin ? count(() -> jobs.stalledJobs(principal.userId())) : 0;
     var gov = govDeadlines(owner);
+    int inbox = count(() -> {
+      Integer waiting = db.queryForObject("SELECT COUNT(*) FROM codi_inbox_items WHERE owner_id=? AND academy_id=?"
+          + " AND state='PENDING'", Integer.class, principal.userId(), academy);
+      return waiting == null ? 0 : waiting;
+    });
     if (business == null)
-      return new Facts(admin, false, approvals, stalled, gov.size(), nearest(gov), 0, 0, List.of(), List.of(), releases);
+      return new Facts(admin, false, approvals, stalled, gov.size(), nearest(gov), 0, 0, List.of(), List.of(), releases,
+          inbox);
     var list = safe(() -> classes.listClasses(business, false), List.<ClassView>of());
     int unpaid = count(() -> ((Number) coordinator.getObject().tuitionStatus(owner, business, null, null)
         .getOrDefault("notFullyPaidCount", 0)).intValue());
     int grading = count(() -> records.pending(business).size());
     return new Facts(admin, true, approvals, stalled, gov.size(), nearest(gov), unpaid, grading,
-        slots(list, today), slots(list, today.plusDays(1)), releases);
+        slots(list, today), slots(list, today.plusDays(1)), releases, inbox);
   }
 
   /** 마감 {@link #GOV_DAYS}일 안의 학원 대상 공고의 남은 날 수. 시범 허용 계정만(도구와 같은 조건). */
@@ -233,6 +247,10 @@ class CodiProactiveAlerts {
       out.add(new Alert("GRADING", 70, "채점 기다리는 답지가 " + f.gradingPending() + "건 있어요. 먼저 볼까요?",
           "사진을 보고 제가 바로 채점해 드릴게요.",
           List.of(Action.ask("코디에게 맡기기", "채점 대기 목록 보여 줘"), Action.open("/easy/records")), "GRADING"));
+    if (f.inboxWaiting() > 0)
+      out.add(new Alert("INBOX", 65, "다른 AI가 보낸 자료 " + f.inboxWaiting() + "건이 기다려요.",
+          "챗GPT·클로드에서 보낸 파일이에요. 어디에 쓸지 골라 주세요.",
+          List.of(Action.open("/codi/inbox")), "INBOX"));
     if (f.govDeadlines() > 0 && f.govNearestDays() != null) {
       long d = f.govNearestDays();
       String when = d == 0 ? "오늘 마감" : "마감 " + d + "일 전";

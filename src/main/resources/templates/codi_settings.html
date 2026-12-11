@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_settings.css?v=approvals-1">
   <script defer src="/js/codi_settings.js?v=lg-vault-1"></script>
   <script defer src="/js/codi_vault_memory.js?v=approvals-1"></script>
-  <script defer src="/js/codi_assistant_settings.js?v=5"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=6"></script>
 </head>
 <body>
 <header><strong>F2R 코디</strong><a href="/codi">대화로 돌아가기</a></header>
@@ -20,7 +20,7 @@
   <p id="notReady" class="warn" hidden>서버에 금고 키가 아직 설정되지 않아 저장할 수 없습니다.</p>
   <div id="alerts" role="status"></div>
 
-  <button type="button" id="codiRegisterAssistant" hidden>비서 설정</button>
+  <button type="button" id="codiRegisterAssistant" hidden><span class="codi-row-label">비서 설정</span> <small id="codiAssistantNames"></small></button>
     <fieldset id="lg-thinq" th:if="${lgPilot}"><legend>LG 청소기</legend>
     <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer">LG에서 열쇠 만들기</a>
     <form id="lgKeyForm" autocomplete="off">

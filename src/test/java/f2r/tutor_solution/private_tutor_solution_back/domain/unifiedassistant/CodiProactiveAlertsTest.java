@@ -62,6 +62,29 @@ class CodiProactiveAlertsTest {
   }
 
   @Test
+  void givenFilesFromOtherAis_whenComposing_thenOneCardCountsThemAndOpensTheInbox() {
+    // given
+    var f = new CodiProactiveAlerts.Facts(false, true, 0, 0, 0, null, 0, 0,
+        List.of(), List.of(), List.of(), 2);
+
+    // when
+    var alerts = CodiProactiveAlerts.compose(f);
+
+    // then
+    assertThat(alerts).singleElement().satisfies(a -> {
+      assertThat(a.kind()).isEqualTo("INBOX");
+      assertThat(a.title()).isEqualTo("다른 AI가 보낸 자료 2건이 기다려요.");
+      assertThat(a.actions()).containsExactly(new CodiProactiveAlerts.Action("OPEN", "열기", "/codi/inbox"));
+    });
+  }
+
+  @Test
+  void givenNoWaitingFiles_whenComposing_thenNoInboxCard() {
+    // given / when / then
+    assertThat(CodiProactiveAlerts.compose(facts(0, 0, 0, 0))).noneMatch(a -> "INBOX".equals(a.kind()));
+  }
+
+  @Test
   void givenAskAction_whenComposing_thenItIsOnlyACommandForTheInputBox() {
     // given / when
     var approval = CodiProactiveAlerts.compose(facts(1, 0, 0, 0)).getFirst();

@@ -13,28 +13,33 @@ test('given a delayed conversation script when the page opens then session resto
     await opening;
   }
   await menu.click();
-  await expect(page.getByRole('link', {name:'세팅 3/3 완료'})).toBeVisible();
+  await expect(page.getByRole('navigation', {name:'메뉴'}).getByRole('button', {name:'설정'})).toBeVisible();
   await expect(page.locator('#codiWorkspaceName')).toHaveText('원장님의 학원');
 });
 
 test('given automatic selection when choosing ChatGPT then the next turn and a reload keep that choice', async ({page}) => {
   const {calls} = await open(page, {agentEngine:true, toolsConnected:true, width:390});
   const menu = page.getByRole('button', {name:'메뉴 열기'});
-  const model = page.getByRole('combobox', {name:'답변 모델'});
-  await menu.click();
-  await expect(model).toBeHidden();
-  await page.getByText('고급 설정', {exact:true}).click();
-  await expect(model).toHaveValue('auto');
-  expect((await model.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  await model.selectOption('chatgpt');
-  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  // 답변 AI는 설정 → 접힌 「고급」 안의 세 단추(자동·Claude·ChatGPT). 자동 글자는 짧게 「자동」.
+  const choices = page.getByRole('radiogroup', {name:/답변 AI/}).getByRole('radio');
+  const openAdvanced = async () => {
+    await menu.click();
+    await page.locator('#codiSettingsOpen').click();
+    await expect(choices.first()).toBeHidden();
+    await page.locator('#codiAdvanced > summary').click();
+  };
+  await openAdvanced();
+  await expect(choices).toHaveText(['자동', 'Claude', 'ChatGPT']);
+  await expect(choices.first()).toHaveAttribute('aria-checked', 'true');
+  expect((await choices.first().boundingBox()).height).toBeGreaterThanOrEqual(40);
+  await choices.nth(2).click();
+  await page.getByRole('button', {name:'설정 닫기'}).click();
   await say(page, '이번 달 장부를 확인해 줘');
   await expect.poll(() => calls.at(-1)?.brain).toBe('chatgpt');
 
   await page.reload();
-  await menu.click();
-  await page.getByText('고급 설정', {exact:true}).click();
-  await expect(model).toHaveValue('chatgpt');
+  await openAdvanced();
+  await expect(choices.nth(2)).toHaveAttribute('aria-checked', 'true');
 });
 
 test('given a deadline table when Claude answers then render safe links, emphasis and cells',async ({page})=>{
@@ -116,9 +121,10 @@ test('given an admin agent session when a long answer streams then usage appears
   await expect(page.locator('#codiWorkLog')).toContainText('최종 답변');
   await expect(page.locator('.codi-model-info')).toBeHidden();
   await page.locator('#codiMenuButton').click();
-  await page.getByText('고급 설정', {exact:true}).click();
+  await page.locator('#codiSettingsOpen').click();
+  await page.locator('#codiAdvanced > summary').click();
   await page.getByLabel('답변 진단 정보').check();
-  await page.getByRole('button', {name:'메뉴 닫기'}).click();
+  await page.getByRole('button', {name:'설정 닫기'}).click();
   await expect(page.locator('.codi-model-info')).toBeHidden();
   await page.getByText('처리 내역', {exact:true}).click();
   await expect(page.locator('.codi-model-info')).toBeVisible();

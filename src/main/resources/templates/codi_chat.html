@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#f3eee6">
   <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1-chief-1-names-1-empty-1">
-  <script defer src="/js/codi_meeting_record.js?v=1"></script>
+  <script defer src="/js/codi_meeting_record.js?v=2-one-button"></script>
   <script defer src="/js/codi_delegations.js?v=3"></script>
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-2">
-  <link rel="stylesheet" href="/css/codi_voice_talk.css?v=1">
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-2-menu-minimal-1">
+  <link rel="stylesheet" href="/css/codi_voice_talk.css?v=2-row">
   <link rel="stylesheet" href="/css/codi_widget.css?v=1">
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
   <script defer src="/js/codi_lg.js?v=consent-card-2"></script>
@@ -28,12 +28,13 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=1"></script>
-  <script defer src="/js/codi_next_steps.js?v=2"></script>
+  <script defer src="/js/codi_next_steps.js?v=3-starters"></script>
   <script defer src="/js/codi_proactive_alerts.js?v=1"></script>
-  <script defer src="/js/codi_morning_brief.js?v=1"></script>
+  <script defer src="/js/codi_morning_brief.js?v=2-row"></script>
   <script defer src="/js/codi_conversation_history.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1"></script>
-  <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
+  <script defer src="/js/codi_screens.js?v=1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1"></script>
+  <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-row-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
@@ -43,8 +44,8 @@
   <script defer src="/js/codi_vault_offer.js?v=2"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
-  <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
-  <script defer src="/js/codi_assistant_settings.js?v=5"></script>
+  <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=6"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=1">
   <script defer src="/js/codi_assistant_room.js?v=2"></script>
 </head>
@@ -65,42 +66,60 @@
         </div>
         <!-- 학원 이름은 위쪽 제목 대신 여기만. 대화 세션(academyName)으로 채우고, 업무 공간이 없으면 숨긴다. -->
         <p id="codiWorkspace" class="codi-workspace" hidden>내 업무 공간: <span id="codiWorkspaceName"></span></p>
-        <nav id="codiMenu" aria-label="학원 업무 메뉴">
-          <th:block th:unless="${personal}">
-          <!-- 둘러보기 카드는 학원 업무(catalog API가 requireAcademy) -->
-          <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only>둘러보기</button>
-          <a class="codi-setup-badge" data-academy-only href="/codi/setup" th:text="|세팅 ${setupCount}/3 완료|">세팅</a>
-          <button type="button" id="meetingOpen" data-academy-only>회의·강의 기록</button>
-          <a href="/codi/inbox" data-academy-only>받은 자료함</a>
-          <a href="/codi/inbox/connect" data-academy-only>내 AI 연결하기</a>
-          </th:block>
-          <details id="codiAdvanced">
-            <summary>고급 설정</summary>
-            <label for="codiBrain">답변 모델
-              <select id="codiBrain" disabled>
-                <option value="auto" th:text="${autoBrainLabel} ?: '자동'">자동</option>
-                <option value="claude">Claude</option>
-                <option value="chatgpt">ChatGPT</option>
-              </select>
-            </label>
-            <label id="codiDebugOption" hidden><input id="codiDebug" type="checkbox">답변 진단 정보</label>
-          </details>
-          <a href="/codi/memories">코디 기억 설정</a>
-          <!-- 코디 금고는 학원 PC 워커용(학원 업무 공간 전용) -->
-          <a href="/codi/settings" data-academy-only th:unless="${personal}">코디 금고</a>
-          <a href="/codi/contacts" data-academy-only th:unless="${personal}">연락처 · 초대</a>
-          <!-- 개인 비서: 연락처(학원용) 대신 초대 창만 연다. -->
-          <button type="button" id="codiMenuInvite" class="codi-menu-invite" data-personal-only hidden th:if="${personal}">친구 초대</button>
+        <!-- 메뉴는 네 줄만(원장 2026-12-11: 기능을 나열하지 않는다). 다른 화면은 코디에게 말하면 「열기」 카드로 연다(codi_screens.js). -->
+        <nav id="codiMenu" aria-label="메뉴">
+          <button type="button" id="codiNewChat" class="codi-row">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="codi-row-label">새 대화</span>
+          </button>
+          <button type="button" id="codiHistoryOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiHistory">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg><span class="codi-row-label">지난 대화</span>
+          </button>
           <!-- 비서방: 연결한 AI 비서들이 올린 글을 보고 원장으로 쓰고 코디에게 정리를 부탁한다. -->
-          <button type="button" id="codiRoomOpen" aria-haspopup="dialog" aria-controls="codiRoom">비서방</button>
-          <!-- 지난 대화(날짜별) 보기·지우기. 링크 목록을 밀지 않게 메뉴 끝에 둔다. -->
-          <button type="button" id="codiHistoryOpen" aria-haspopup="dialog" aria-controls="codiHistory">지난 대화</button>
-          <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
-          <button type="button" id="codiRegisterAssistant" hidden>비서 설정</button>
-    <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
-          <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
-          <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>
+          <button type="button" id="codiRoomOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiRoom">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14v9H9l-4 3z"/></svg><span class="codi-row-label">비서방</span>
+          </button>
+          <button type="button" id="codiSettingsOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiSettings">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span class="codi-row-label">설정</span>
+          </button>
         </nav>
+        <!-- 메뉴에 두지 않는 화면의 여는 단추(코디의 「열기」 카드·첫 화면 추천이 누른다). 각 스크립트가 id로 찾는다. -->
+        <div hidden>
+          <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only th:unless="${personal}">둘러보기</button>
+          <button type="button" id="meetingOpen" data-academy-only th:unless="${personal}">회의·강의 기록</button>
+        </div>
+      </dialog>
+      <!-- 설정: 사용자가 실제로 바꾸는 것만(비서·목소리·아침 알림). 목소리·아침 알림 줄은 각 스크립트가 #codiSettingsMain에 넣는다. -->
+      <dialog id="codiSettings" class="codi-sheet" aria-labelledby="codiSettingsTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiSettingsTitle">설정</strong>
+          <button type="button" id="codiSettingsClose" class="codi-round" aria-label="설정 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div id="codiSettingsMain" class="codi-group">
+          <button type="button" id="codiRegisterAssistant" class="codi-row" hidden><span class="codi-row-label">비서</span><span class="codi-row-value" id="codiAssistantNames"></span></button>
+        </div>
+        <details id="codiAdvanced" class="codi-group codi-advanced">
+          <summary class="codi-row"><span class="codi-row-label">고급<small class="codi-row-hint">보통은 건드리지 않아도 돼요</small></span></summary>
+          <div class="codi-row codi-row-stack">
+            <span class="codi-row-label" id="codiBrainLabel">답변 AI<small class="codi-row-hint">코디가 일에 맞게 골라요</small></span>
+            <div class="codi-segment" role="radiogroup" aria-labelledby="codiBrainLabel">
+              <button type="button" role="radio" data-brain="auto" aria-checked="true">자동</button>
+              <button type="button" role="radio" data-brain="claude" aria-checked="false">Claude</button>
+              <button type="button" role="radio" data-brain="chatgpt" aria-checked="false">ChatGPT</button>
+            </div>
+            <select id="codiBrain" disabled hidden aria-hidden="true" tabindex="-1">
+              <option value="auto">자동</option>
+              <option value="claude">Claude</option>
+              <option value="chatgpt">ChatGPT</option>
+            </select>
+          </div>
+          <label id="codiDebugOption" class="codi-row" hidden><span class="codi-row-label">답변 진단 정보</span><input id="codiDebug" type="checkbox"></label>
+          <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
+          <button type="button" id="codiPhoneSetup" class="codi-row" hidden>휴대폰 시연 설정</button>
+          <button type="button" id="codiPhoneStart" class="codi-row" hidden>휴대폰으로 실행</button>
+          <button type="button" id="codiPhoneDiagnose" class="codi-row" hidden>카톡 화면 진단</button>
+        </details>
       </dialog>
       <dialog id="codiHistory" aria-labelledby="codiHistoryTitle">
         <div class="codi-drawer-head">
@@ -269,31 +288,47 @@
       <span>새싹 코디</span>
     </div>
   </main>
-  <button id="meetingDone" data-academy-only type="button" hidden aria-live="polite">회의·강의 정리가 끝났어요. 기록 보기</button>
-  <dialog id="meetingDialog" aria-labelledby="meetingTitle" style="max-width:min(40rem,94vw);max-height:88vh">
-    <h2 id="meetingTitle">회의·강의 기록</h2>
-    <label>사업체 <select id="meetingBusiness"></select></label>
-    <section id="meetingConsent" hidden>
-      <h3>참석자 모두 녹화·기록에 동의했나요?</h3>
-      <p>학생 수업 녹음은 제외해 주세요. 받아쓰기가 끝나면 원본을 삭제합니다.</p>
-      <button type="button" id="meetingAccept">예, 기록 시작</button>
-      <button type="button" id="meetingDecline">아니요</button>
+  <button id="meetingDone" class="codi-done-card" data-academy-only type="button" hidden aria-live="polite">회의 정리가 끝났어요 · 정리 보기</button>
+  <!-- 회의·강의 기록: 한 화면, 한 버튼(원장 2026-12-11). 양식(공고 서식)은 접힌 「고급」 안에 둔다. -->
+  <dialog id="meetingDialog" class="codi-sheet" aria-labelledby="meetingTitle">
+    <div class="codi-drawer-head">
+      <strong id="meetingTitle">회의 기록</strong>
+      <button type="button" id="meetingClose" class="codi-round" aria-label="회의 기록 닫기">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="codi-sheet-lead">말하는 내용을 받아 적고, 끝나면 코디가 정리해 드려요.</p>
+    <label id="meetingBusinessRow" class="codi-row" hidden><span class="codi-row-label">사업체</span><select id="meetingBusiness"></select></label>
+    <!-- 앱에서 바로 녹음: 참석자 동의를 받은 뒤 누른다. 녹음 중에는 시간과 「끝내기」만 보인다. -->
+    <section id="meetingStart">
+      <p class="codi-row-hint">참석자 모두 녹음에 동의했을 때만 눌러 주세요. 학생 수업은 녹음하지 않아요.</p>
+      <button type="button" id="meetingRecord" class="codi-primary-big">기록 시작</button>
     </section>
-    <section>
-      <h3>공고 양식</h3>
-      <select aria-label="공고 양식" id="meetingForms"></select>
-      <button type="button" id="meetingReview">프로필 보기</button>
-      <details><summary>새 기수 양식 등록</summary>
-        <p><label>사업·양식 구분 이름 <input id="meetingSeries" maxlength="100" placeholder="같은 양식을 찾을 때 쓰는 이름"></label></p>
-        <p><label>빈 HWPX 양식 <input id="meetingTemplate" type="file" accept=".hwpx"></label></p>
-        <label>공고문 또는 작성 안내 <textarea id="meetingNotice" maxlength="64000"></textarea></label>
-        <button type="button" id="meetingRegister">작성 기준 읽기</button>
-      </details>
-      <section id="meetingProfile"></section>
+    <section id="meetingLive" hidden aria-live="polite">
+      <p class="codi-rec"><span class="codi-rec-dot" aria-hidden="true"></span><span>녹음 중</span> <strong id="meetingTimer">0:00</strong></p>
+      <button type="button" id="meetingStop" class="codi-primary-big">끝내기</button>
+    </section>
+    <!-- 다른 앱에서 공유받은 녹음 파일 -->
+    <section id="meetingConsent" hidden>
+      <p><strong>참석자 모두 녹화·기록에 동의했나요?</strong></p>
+      <p class="codi-row-hint">학생 수업 녹음은 제외해 주세요. 받아쓰기가 끝나면 원본을 삭제합니다.</p>
+      <button type="button" id="meetingAccept" class="codi-primary-big">예, 기록 시작</button>
+      <button type="button" id="meetingDecline" class="codi-row">아니요</button>
     </section>
     <p id="meetingStatus" role="status"></p>
-    <section id="meetingJobs" aria-label="내 기록"></section>
-    <button type="button" id="meetingClose">닫기</button>
+    <section id="meetingJobs" aria-label="지난 기록"></section>
+    <details class="codi-group codi-advanced">
+      <summary class="codi-row"><span class="codi-row-label">고급<small class="codi-row-hint">정부지원 공고 서식에 맞춰 정리할 때만</small></span></summary>
+      <label class="codi-row"><span class="codi-row-label">정리할 서식</span><select aria-label="공고 양식" id="meetingForms"></select></label>
+      <button type="button" id="meetingReview" class="codi-row">서식 기준 보기</button>
+      <details><summary class="codi-row">새 서식 등록</summary>
+        <p><label>서식 이름 <input id="meetingSeries" maxlength="100" placeholder="같은 서식을 찾을 때 쓰는 이름"></label></p>
+        <p><label>빈 HWPX 서식 <input id="meetingTemplate" type="file" accept=".hwpx"></label></p>
+        <label>공고문 또는 작성 안내 <textarea id="meetingNotice" maxlength="64000"></textarea></label>
+        <button type="button" id="meetingRegister" class="codi-row">서식 기준 읽기</button>
+      </details>
+      <section id="meetingProfile"></section>
+    </details>
   </dialog>
   <dialog id="codiReceive" aria-labelledby="codiReceiveTitle">
     <h2 id="codiReceiveTitle">공유받은 자료</h2>

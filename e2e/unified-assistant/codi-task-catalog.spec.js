@@ -15,8 +15,8 @@ for (const [label,facts,connection] of [
     await page.route('**/api/codi/vault/facts',route=>facts ? route.fulfill({json:{facts}}) : route.fulfill({status:503}));
     await page.reload();
     await expect(page.getByRole('region',{name:'추천하는 일'}).locator('article')).toHaveCount(3);
-    await page.getByRole('button',{name:'메뉴 열기'}).click();
-    await page.getByRole('button',{name:'둘러보기'}).click();
+    // 둘러보기는 메뉴에 두지 않는다. 코디의 「맡길 수 있는 일 보기」 카드가 여는 것과 같은 길로 연다.
+    await page.evaluate(() => window.codiScreens.openScreen('explore'));
     const dialog=page.getByRole('dialog',{name:'둘러보기'});
     await expect(dialog.locator('.codi-task-card').first()).toContainText('원장님 대화에서');
     await expect(dialog.getByText('10명이 맡겼어요')).toHaveCount(1);

@@ -4,16 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '../../main/resources');
 
-test('given the Codi menu when looking for assistant settings then the button says just 비서 설정', () => {
+test('given the settings sheet when looking for assistant settings then the row says just 비서 with a grey names value', () => {
   // given
   const chat = fs.readFileSync(path.join(root, 'templates/codi_chat.html'), 'utf8');
   // when
-  const button = chat.match(/<button[^>]*id="codiRegisterAssistant"[^>]*>([^<]*)<\/button>/);
+  const button = chat.match(/<button[^>]*id="codiRegisterAssistant"[^>]*>(.*?)<\/button>/);
   // then
-  assert.equal(button[1], '비서 설정');
+  assert.match(button[1], /<span class="codi-row-label">비서<\/span>/);
+  assert.match(button[1], /<span class="codi-row-value" id="codiAssistantNames"><\/span>/);
+  assert.ok(chat.indexOf('id="codiRegisterAssistant"') > chat.indexOf('id="codiSettingsMain"'));
 });
 
-const { summary, shortName, buttonLabel } = require('../../main/resources/static/js/codi_assistant_settings.js');
+const { summary, shortSummary, shortName, buttonLabel } = require('../../main/resources/static/js/codi_assistant_settings.js');
 
 test('given an assistant saved when the button updates then the button keeps its short text', () => {
   // given 앱이 칸 번호를 돌려줌
@@ -21,7 +23,7 @@ test('given an assistant saved when the button updates then the button keeps its
   // when
   const text = buttonLabel(result);
   // then: 원장에게 번호로 말하지 않는다
-  assert.equal(text, '비서 설정');
+  assert.equal(text, '비서');
   assert.doesNotMatch(text, /7/);
 });
 
@@ -31,9 +33,9 @@ test('given the settings dialog closed without data when the button updates then
   // when
   const text = buttonLabel(result);
   // then 오류 문구 없이 원래 글
-  assert.equal(text, '비서 설정');
-  assert.equal(buttonLabel({}), '비서 설정');
-  assert.equal(buttonLabel({ removed: true }), '비서 설정');
+  assert.equal(text, '비서');
+  assert.equal(buttonLabel({}), '비서');
+  assert.equal(buttonLabel({ removed: true }), '비서');
 });
 
 test('given a script error when the button updates then the raw message is never shown', () => {
@@ -80,4 +82,15 @@ test('given share-screen names like Muse에게 질문하기 when summarizing the
   assert.equal(text, 'Muse · Claude · DeepSeek · 피클');
   assert.equal(shortName('Copilot에 공유'), 'Copilot');
   assert.equal(shortName('에게 질문하기'), '');
+});
+
+test('given many registered assistants when making the grey value then only two names and the rest count are shown', () => {
+  // given
+  const list = [{ label: 'Muse에게 질문하기' }, { label: 'Claude' }, { label: 'DeepSeek' }, { label: '피클' }];
+  // when
+  const text = shortSummary(list);
+  // then
+  assert.equal(text, 'Muse · Claude 외 2');
+  assert.equal(shortSummary([{ label: 'ChatGPT' }]), 'ChatGPT');
+  assert.equal(shortSummary([]), '');
 });

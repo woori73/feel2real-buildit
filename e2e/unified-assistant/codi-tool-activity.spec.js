@@ -91,6 +91,7 @@ test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then �
   }
   await expect(card.locator('li')).toHaveCount(3);
   await page.locator('#codiMenuButton').click();
+  await page.locator('#codiSettingsOpen').click();
   await page.locator('#codiAdvanced > summary').click();
   await page.getByLabel('답변 진단 정보').check();
   await expect(page.locator('.codi-model-info')).toContainText('시연 모델');

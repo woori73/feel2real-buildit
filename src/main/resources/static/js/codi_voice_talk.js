@@ -122,10 +122,15 @@
   // ---------- 목소리 고르기: female = 평소 Supertonic F1, 시연 모드 미나(ElevenLabs), male = Supertonic M1 ----------
   let voice = 'female';
   try { if (localStorage.getItem('codiVoice') === 'male') voice = 'male'; } catch (error) { /* 기본 여성 */ }
+  // 설정 시트의 한 줄: 「목소리」 + 오른쪽 회색 값(여성·남성). 누르면 바뀐다.
   const voicePick = document.createElement('button');
-  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick';
+  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick codi-row';
+  const voiceName = document.createElement('span'), voiceValue = document.createElement('span');
+  voiceName.className = 'codi-row-label'; voiceName.textContent = '목소리';
+  voiceValue.className = 'codi-row-value';
+  voicePick.append(voiceName, voiceValue);
   function showVoice() {
-    voicePick.textContent = voice === 'male' ? '목소리: 남성' : '목소리: 여성';
+    voiceValue.textContent = voice === 'male' ? '남성' : '여성';
     voicePick.setAttribute('aria-label', '코디 목소리 바꾸기, 지금 ' + (voice === 'male' ? '남성' : '여성'));
   }
   voicePick.addEventListener('click', () => {
@@ -133,7 +138,7 @@
     try { localStorage.setItem('codiVoice', voice); } catch (error) { /* 저장 못 해도 이번 화면에서는 적용 */ }
   });
   showVoice();
-  ($('codiMenu') || form).append(voicePick);
+  ($('codiSettingsMain') || form).append(voicePick);
 
   // ---------- 소리 내기 ----------
   function deviceSpeak(text) {

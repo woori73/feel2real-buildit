@@ -16,9 +16,9 @@ test('가명 학원의 오늘 안내를 먼저 보여 주고 제안은 입력창
   const image = await page.screenshot();
   await info.attach('390px', {body:image,contentType:'image/png'});
   if (process.env.CODI_GREETING_CAPTURE) require('node:fs').writeFileSync(process.env.CODI_GREETING_CAPTURE, image);
-  // 제안은 입력창 위 추천 칩이 되고, 누르면 입력창만 채운다(자동 전송 없음).
+  // 제안은 입력창 위 추천 칩이 되고, 누르면 입력창만 채운다(자동 전송 없음). 학원은 마지막에 「회의 녹음해서 정리」(최대 3개).
   const chips = page.getByRole('group', {name:'다음 지시 추천'});
-  await expect(chips.getByRole('button')).toHaveText(greeting.suggestions);
+  await expect(chips.getByRole('button')).toHaveText([...greeting.suggestions, '회의 녹음해서 정리']);
   await chips.getByRole('button', {name:greeting.suggestions[0]}).click();
   await expect(page.locator('#codiWorkCommand')).toHaveValue(greeting.suggestions[0]);
   expect(session.calls).toHaveLength(0);
