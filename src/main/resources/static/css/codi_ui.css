@@ -160,14 +160,13 @@
   color: var(--codi-muted); font: inherit; font-size: var(--codi-t-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 
-/* ---------- 답 아래 한 줄(소리로 듣기 · 공유 · 복사): 작은 글 단추, 모두 같은 모양 ---------- */
-#codiWorkLog .codi-listen-row, .codi-share-row, .codi-quote-actions { display: flex; flex-wrap: wrap; gap: var(--codi-s1); margin: calc(-1 * var(--codi-s2)) 0 var(--codi-s3); }
-#codiWorkLog .codi-listen-row + .codi-share-row { margin-top: calc(-1 * var(--codi-s3)); }
-#codiWorkLog button.codi-listen, .codi-share-row > .codi-share-button, .codi-quote-actions > .codi-share-button {
+/* ---------- 답 아래 한 줄(공유 · 복사): 작은 글 단추, 모두 같은 모양 ---------- */
+.codi-share-row, .codi-quote-actions { display: flex; flex-wrap: wrap; gap: var(--codi-s1); margin: calc(-1 * var(--codi-s2)) 0 var(--codi-s3); }
+.codi-share-row > .codi-share-button, .codi-quote-actions > .codi-share-button {
   min-height: 36px; margin: 0; padding: 0 var(--codi-s3); border: 0; border-radius: var(--codi-r-pill);
   background: transparent; color: var(--codi-muted); font: inherit; font-size: var(--codi-t-sm); cursor: pointer;
 }
-#codiWorkLog button.codi-listen:hover, .codi-share-row > .codi-share-button:hover { background: var(--codi-hover); color: var(--codi-ink); }
+.codi-share-row > .codi-share-button:hover { background: var(--codi-hover); color: var(--codi-ink); }
 
 /* ---------- 1. 대화 한 화면 ---------- */
 body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }

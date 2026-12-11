@@ -295,8 +295,7 @@
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
     for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
-      const phoneOwnsAudio = button.classList.contains('codi-listen') && app.classList.contains('talk-active');
-      button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true' || phoneOwnsAudio;
+      button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
     }
   }
   function clear() {
@@ -537,7 +536,7 @@
       const box = window.CodiViewCards.render(view,input);
       if (box) row.append(box);
     }
-    // 카드 단추는 주·보조 두 개까지. 초안 「공유」는 카드 밖 답 아래 줄(소리로 듣기와 같은 줄 모양)로 둔다.
+    // 카드 단추는 주·보조 두 개까지. 초안 「공유」는 카드 밖 답 아래 줄(복사와 같은 작은 글 단추)로 둔다.
     const draftShares = [];
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
