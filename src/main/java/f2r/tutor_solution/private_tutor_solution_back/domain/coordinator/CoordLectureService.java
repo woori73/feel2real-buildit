@@ -70,6 +70,14 @@ public class CoordLectureService {
   /** 완성 mp4(coord_job_files). finish의 다운로드 링크가 이 작업에 올린 파일인지 확인한다. */
   private FactoryFiles factoryFiles;
 
+  /** 클라우드 작업자 바로 깨우기(승인 = 렌더 대기열에 오름). 없거나 설정이 없으면 지금처럼 대기만. */
+  private CodiWorkerDispatch workerDispatch;
+
+  @Autowired(required = false)
+  void setWorkerDispatch(CodiWorkerDispatch workerDispatch) {
+    this.workerDispatch = workerDispatch;
+  }
+
   @Autowired(required = false)
   void setMailer(FactoryResultMailer mailer) {
     this.mailer = mailer;
@@ -279,6 +287,7 @@ public class CoordLectureService {
     job.moveTo(CoordJob.APPROVED, now());
     jobs.save(job);
     log(job, p.loginId(), CONTI, CoordJob.APPROVED, "승인 · " + minutes + "분(" + seconds + "초) · 렌더 대기");
+    if (workerDispatch != null) workerDispatch.jobReady(job.getJobId(), KIND, CoordJob.APPROVED);
     Map<String, Object> out = view(job, false);
     out.put("summary", summary);
     out.put("message", "승인했습니다(상태 approved). F2R 작업자가 렌더해 완성 링크를 이메일·앱으로 보냅니다.");
@@ -493,6 +502,10 @@ public class CoordLectureService {
     if (withScenes) out.put("scenes", JSON.convertValue(plan.path("scenes"), List.class));
     if (job.getResultJson() != null) out.put("result", JSON.convertValue(JSON.readTree(job.getResultJson()), Map.class));
     if (job.getError() != null) out.put("error", job.getError());
+    if (CoordJob.APPROVED.equals(job.getStatus()) && workerDispatch != null
+        && events.existsByJobIdAndActor(job.getJobId(), CodiWorkerDispatch.ACTOR)) {
+      out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+    }
     return out;
   }
 

@@ -197,6 +197,7 @@ public class McpOAuthController {
     model.addAttribute("checkedAt", java.time.Instant.now());
     model.addAttribute("connectorUrl", oauth.resource());
     model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
+    if ("ADMIN".equals(p.role())) model.addAttribute("workerCredentials", workerCredentials.list(p));
     if (canSetStudentInvite(p)) {
       model.addAttribute("studentInvite", settings.studentInvite(p.userId()));
       try {
@@ -231,6 +232,34 @@ public class McpOAuthController {
       HttpServletRequest req) {
     sameOrigin(req);
     oauth.disconnect(p, id);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private McpWorkerCredentials workerCredentials;
+
+  /** 클라우드 작업자 열쇠 목록(관리자 본인). 열쇠 값은 돌려주지 않는다. */
+  @GetMapping("/api/mcp/worker-credentials")
+  public ResponseEntity<?> workerCredentials(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workerCredentials.list(p));
+  }
+
+  /** 새 클라우드 작업자 열쇠. 응답의 token은 이때 한 번만 보인다. */
+  @PostMapping("/api/mcp/worker-credentials")
+  public ResponseEntity<?> createWorkerCredential(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
+    sameOrigin(req);
+    Object label = body == null ? null : body.get("label");
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(workerCredentials.create(p, label instanceof String text ? text : null));
+  }
+
+  @PostMapping("/api/mcp/worker-credentials/{id}/revoke")
+  @ResponseBody
+  public Map<String, Object> revokeWorkerCredential(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @PathVariable long id, HttpServletRequest req) {
+    sameOrigin(req);
+    workerCredentials.revoke(p, id);
+    return Map.of("revoked", true);
   }
 
   /** 코디 설정: 제작 완료 후 내신 Wiki 자동 저장 켜기/끄기. 본인 계정만. */

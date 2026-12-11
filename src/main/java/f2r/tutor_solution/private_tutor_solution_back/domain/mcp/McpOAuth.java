@@ -599,6 +599,16 @@ public class McpOAuth {
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }
 
+  /** 클라우드 작업자 열쇠(f2rw_…). 없거나 운영 허용 목록에서 coord:draft가 빠졌으면 401. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private McpWorkerCredentials workers;
+
+  Identity authenticateWorker(String header) {
+    enabled();
+    if (workers == null || !scopeAllowed(COORD_DRAFT)) throw error(401, "invalid_token");
+    return workers.authenticate(header);
+  }
+
   public Identity authenticate(String header) {
     enabled();
     if (header == null || !header.startsWith("Bearer ") || header.length() > 200)

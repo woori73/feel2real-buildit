@@ -106,7 +106,7 @@ public class McpController {
           break;
         case "tools/list":
           try {
-            result = Map.of("tools", wiki ? codi.wikiTools(identity) : codi.tools(turn, identity));
+            result = Map.of("tools", wiki ? codi.wikiTools(identity) : workerTools(identity, codi.tools(turn, identity)));
           } catch (Exception e) {
             String message = e instanceof org.springframework.web.server.ResponseStatusException r
                 ? r.getReason() : "내신 Wiki 연결을 확인해 주세요.";
@@ -135,6 +135,12 @@ public class McpController {
             return ResponseEntity.ok(error(id, -32602, "arguments too long"));
           Map<String, Object> toolResult;
           Object value = null;
+          if (!McpWorkerCredentials.allows(identity, name)) {
+            // 클라우드 작업자 열쇠는 제작 대기열 도구만 쓴다.
+            oauth.audit(identity, name, endpoint, "DENY", 0);
+            result = Map.of("content", List.of(Map.of("type", "text", "text", "worker_tool_not_allowed")), "isError", true);
+            break;
+          }
           try {
             if (wiki) {
               var wikiResult = codi.wikiCall(turn, identity, name, args);
@@ -200,6 +206,12 @@ public class McpController {
     } finally {
       concurrency.release();
     }
+  }
+
+  /** 클라우드 작업자 열쇠면 대기열 도구만 목록에 남긴다. 다른 연결은 그대로. */
+  static List<Map<String, Object>> workerTools(McpOAuth.Identity identity, List<Map<String, Object>> tools) {
+    if (!McpWorkerCredentials.isWorker(identity)) return tools;
+    return tools.stream().filter(t -> McpWorkerCredentials.TOOLS.contains(String.valueOf(t.get("name")))).toList();
   }
 
   // MCP 2026-07-28, UnsupportedProtocolVersionError. Legacy clients can retry initialize.

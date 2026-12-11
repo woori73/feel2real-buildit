@@ -5327,7 +5327,12 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
+| `/api/mcp/worker-credentials` | GET | 관리자 본인의 클라우드 작업자 열쇠 목록 `[{id,label,created_at,last_used_at,revoked_at}]`(열쇠 값 없음). `no-store`, 비로그인 401·관리자 아님 403 |
+| `/api/mcp/worker-credentials` | POST JSON | 새 작업자 열쇠. body `{"label"?: string(≤60)}` → `{id,label,token,message}` — `token`(`f2rw_…`)은 이 응답에서 한 번만. 같은 출처만, 관리자만, 활성 5개 초과 409 `worker_credential_limit` |
+| `/api/mcp/worker-credentials/{id}/revoke` | POST | 본인 열쇠 폐기 → `{revoked:true}`. 없거나 이미 폐기 404. 같은 출처만 |
 | `/api/mcp/settings/wiki-auto-save` | POST | 본인 코디 설정 「제작 완료 후 내신 Wiki 자동 저장」 변경. body `{"enabled": true\|false}` → `{"wikiAutoSave": …}`. 같은 출처(Origin)만, 로그인 필요 |
+
+**클라우드 작업자 열쇠·바로 깨우기(2026-12-11)**: `/mcp`는 OAuth access token 외에 `Authorization: Bearer f2rw_…`(작업자 열쇠)도 받는다. 이 연결은 `tools/list`에 제작 대기열 도구(`f2r_pc_task_list·claim·brief·stage·upload_begin·exam_submit·exam_read·review·finish·publish`, `f2r_lecture_status·conti_read·claim·progress·upload_begin·finish`)만 보이고, 그 밖의 `tools/call`은 `isError:true`, `worker_tool_not_allowed`(감사 DENY)다. `/mcp/wiki`는 거절(403 `codi_session_required`)한다 — 작업자는 기존 Wiki API-key endpoint를 쓴다. 폐기·역할 변경·비밀번호 변경 열쇠는 401. 서버 환경변수 `F2R_WORKER_REPO`·`F2R_WORKER_DISPATCH_TOKEN`이 모두 있으면, 제작 작업이 대기(처리 기기 CLOUD·ANY)로 만들어지거나 인강이 승인될 때 커밋 뒤 `POST https://api.github.com/repos/{F2R_WORKER_REPO}/dispatches` `{"event_type":"f2r-work","client_payload":{"jobId","kind"}}`를 보낸다(작업마다 동시 1건, 성공 시 `coord_job_events` actor `DISPATCH`, 실패는 5분마다 재시도, 미설정이면 호출 없음). 이후 `f2r_pc_task_request` 응답 message가 바로 시작 안내로 바뀌고, 대기 작업 보기·인강 현황에 `progress:"제작 시작됨"`이 붙는다. 작업자 저장소 설정: [codi/WORKER_WORKFLOW_r1.md](codi/WORKER_WORKFLOW_r1.md).
 
 MCP 연결 유지(2026-12-04): access token 15분. `offline_access` 동의 시 refresh로 자동 갱신하며, refresh 성공마다 연결(`mcp_grants.expires_at`)을 `min(지금+30일, created_at+180일)`로 연장한다(쓰는 동안 유지·30일 미사용 시 만료·최대 180일). 최대 180일 7일 전부터 `tools/call` 성공 결과 `content` 끝에 다시 연결 안내 텍스트 블록을 붙인다. 비밀번호·권한 변경, 연결 해제, refresh 재사용 감지 시 즉시 끊는 규칙은 그대로다.
 
