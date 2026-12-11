@@ -76,6 +76,7 @@
 | `f2r_pc_task_upload_begin` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_person_memory_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_record_change` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_screen_find` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_book` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_change` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_import` | 등록 | 등록 | 실기기 비교 대기 |
