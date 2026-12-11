@@ -25,6 +25,29 @@
     return heard.length > said.length && plain(heard).startsWith(plain(said)) ? heard : said;
   }
 
+  // Android 13+ continuous dictation sends each segment once, while partials keep coming. Whatever the recognizer
+  // repeats (a late partial of the segment just written, or a running text of the whole session) is cut to the new
+  // words, so nothing is written twice. Word comparison ignores spaces and punctuation like segmentText.
+  function sessionTail(written, last, text) {
+    const said = typeof text === 'string' ? text.trim() : '';
+    if (!said || !written) return said;
+    const ignored = /[\s.,!?。]/, plain = value => value.replace(/[\s.,!?。]/g, '');
+    const heard = plain(said), before = plain(written);
+    if (!heard || plain(last).startsWith(heard)) return '';
+    if (!heard.startsWith(before)) return said;
+    let kept = 0, index = 0;
+    while (index < said.length && kept < before.length) { if (!ignored.test(said[index])) kept++; index++; }
+    return said.slice(index).replace(/^[\s.,!?。]+/, '').trim();
+  }
+
+  // The continuous session is used only for dictation on a bridge that offers it, and not after the recognizer
+  // refused it once in this page.
+  const refusedSegmented = new WeakSet();
+  function useContinuous(plugin, availability, mode) {
+    return mode === 'dictation' && Boolean(availability?.partialWithFinal && availability?.segmentedSession) &&
+      !refusedSegmented.has(plugin);
+  }
+
   // Interim events are previews. The controller writes one only when its segment ends without a longer final.
   function browserPlugin(Recognition) {
     if (!Recognition) return null;
@@ -91,6 +114,8 @@
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
     // The last partial of the running segment, and the words of this tap already written to the draft.
     let heard = '', transcript = '';
+    // Continuous session (Android 13+): words its segments already wrote, and the last segment.
+    let continuous = false, segmentedSuspect = false, sessionText = '', lastSegment = '';
     function finish() {
       if (!running || finishing) return Promise.resolve(false);
       finishing = true;
@@ -175,26 +200,75 @@
         }
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
+        continuous = useContinuous(plugin, availability, mode); segmentedSuspect = false;
+        let expected = draft.value, failures = 0;
+        transcript = '';
+        // Writes one finished phrase after the words of this tap. Returns the new draft, or null when it is too long.
+        function append(phrase) {
+          transcript = transcript ? transcript + ' ' + phrase : phrase;
+          const value = insertTranscript(draft, [transcript], maxLength);
+          if (value === null) {
+            message(maxLength.toLocaleString('ko-KR') + '자까지 입력할 수 있습니다. 지금까지 받아쓴 내용을 확인해 주세요.');
+            return null;
+          }
+          expected = value;
+          writeDraft(value);
+          hasFinal=true; pendingSpeech=false;
+          return value;
+        }
+        const full = value => {
+          if (value.length < maxLength) return false;
+          message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
+          return true;
+        };
         const registered = handles;
         await useBridge(plugin, async () => {
           if (!valid()) return;
           if (availability.partialWithFinal) {
             registered.push(await plugin.addListener('partialResults', event => {
               if (!valid() || !event.matches?.[0]) return;
+              // In a continuous session only words its segments have not written yet are new.
+              const said = continuous ? sessionTail(sessionText, lastSegment, event.matches[0]) : event.matches[0];
+              if (!said) return;
               waitingForReady = false;
               unschedule(silenceTimer);
               silenceTimer = null;
               pendingSpeech = true;
               armQuiet();
-              heard = event.matches[0];
+              heard = said;
               // Show everything said in this tap, not only the running segment, so a restart does not look frozen.
               interim(transcript ? transcript + ' ' + heard : heard);
             }));
           }
           if (!valid()) return;
+          if (continuous) {
+            // A segment is final: write it now, so a later pause, error or restart cannot lose it.
+            registered.push(await plugin.addListener('segmentResults', event => {
+              if (!valid()) return;
+              const phrase = segmentText(sessionTail(sessionText, lastSegment, event.matches?.[0]), heard);
+              heard = '';
+              if (!phrase) return;
+              if (readDraft().value !== expected) {
+                message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
+                cancel();
+                return;
+              }
+              sessionText = sessionText ? sessionText + ' ' + phrase : phrase;
+              lastSegment = phrase;
+              failures = 0;
+              const value = append(phrase);
+              if (value === null || full(value)) { cancel(); return; }
+              interim(transcript);
+            }));
+          }
+          if (!valid()) return;
           registered.push(await plugin.addListener('listeningState', event => {
             if (!valid()) return;
-            if (event.status === 'ready') { micReady = true; sessionReady = true; }
+            if (event.status === 'ready') {
+              micReady = true; sessionReady = true;
+              // The plain session worked right after the segmented one failed before ready: do not ask again.
+              if (segmentedSuspect) { refusedSegmented.add(plugin); segmentedSuspect = false; }
+            }
             if (event.status === 'started') {
               pendingSpeech=true; waitingForReady=false; unschedule(quiet);
               unschedule(silenceTimer);
@@ -212,17 +286,16 @@
           }));
         });
         if (!valid()) return;
-        let expected = draft.value, failures = 0;
-        transcript = '';
         waitForSpeech();
         while (valid()) {
           state(availability.readyEvents && !micReady ? 'requesting' : 'listening');
-          let phrase, recognitionError;
+          let phrase, recognitionError, sessionEnded = false;
           const segmentStarted = now();
           try {
-            recognizing=true; sessionReady=false; heard='';
-            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}) });
-            phrase = result.matches?.[0]?.trim();
+            recognizing=true; sessionReady=false; heard=''; sessionText=''; lastSegment='';
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true} : {}) });
+            sessionEnded = result.segmented === true;
+            phrase = sessionTail(sessionText, lastSegment, result.matches?.[0]);
           } catch (error) {
             if (['Missing permission', 'Insufficient permissions', 'CANCELLED'].includes(error?.message)) throw error;
             recognitionError = error;
@@ -231,6 +304,12 @@
           if (readDraft().value !== expected) {
             message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
             return;
+          }
+          if (!phrase && recognitionError && continuous && !sessionReady && !finishing && !sessionText &&
+              String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
+            // The recognizer may refuse a segmented session. Retry once with the plain segment loop.
+            continuous = false; segmentedSuspect = true;
+            continue;
           }
           if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
               String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
@@ -242,6 +321,16 @@
           // A turn that abandons on a real error (talk, onFailure) stays empty; dictation keeps every word it showed.
           if (noSpeech || (mode === 'dictation' && !onFailure)) phrase = segmentText(phrase, heard);
           heard = '';
+          if (!phrase && sessionEnded) {
+            // The continuous session ended (long silence, cap or finish) after writing its segments.
+            pendingSpeech = false;
+            if (finishing) {
+              if (hasFinal) completeFinal(); else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
+              return;
+            }
+            if (now() - segmentStarted < 1000) await new Promise(resolve => schedule(resolve, 300));
+            continue;
+          }
           if (!phrase) {
             if (!noSpeech) {
               unschedule(quiet);
@@ -270,25 +359,15 @@
             return;
           }
           failures = 0;
-          transcript = transcript ? transcript + ' ' + phrase : phrase;
-          const value = insertTranscript(draft, [transcript], maxLength);
-          if (value === null) {
-            message(maxLength.toLocaleString('ko-KR') + '자까지 입력할 수 있습니다. 지금까지 받아쓴 내용을 확인해 주세요.');
-            return;
-          }
-          expected = value;
-          writeDraft(value);
-          hasFinal=true; pendingSpeech=false;
+          const value = append(phrase);
+          if (value === null) return;
           if (finishing) { completeFinal(); return; }
           // On current bridges wait for the next session to actually hear speech.
           // Older APKs do not signal readiness; use the application timer after final.
           unschedule(quiet);
           waitingForReady = Boolean(availability.readyEvents);
           if (!waitingForReady) armQuiet();
-          if (value.length === maxLength) {
-            message(maxLength.toLocaleString('ko-KR') + '자까지 받아썼습니다. 내용을 확인해 주세요.');
-            return;
-          }
+          if (full(value)) return;
           waitForSpeech();
         }
       } catch (error) {
@@ -305,7 +384,7 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, browserPlugin, fallback };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, sessionTail, useContinuous, browserPlugin, fallback };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');

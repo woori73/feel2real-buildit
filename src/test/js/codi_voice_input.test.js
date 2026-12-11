@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createVoiceInput, insertTranscript, segmentText, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
+const { createVoiceInput, insertTranscript, segmentText, sessionTail, useContinuous, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
@@ -21,7 +21,7 @@ function fixture(overrides = {}, callbacks = {}) {
     schedule: (callback, ms) => { timers.set(ms, callback); return ms; }, unschedule: id => timers.delete(id) });
   return { controller, history, messages, writes, starts, value: () => value, stops: () => stops, removed: () => removed,
     edit: text => { value = text; }, invalidate: () => { current = false; },
-    result: matches => done({ matches }), fail: (error = 'not printed') => fail(new Error(error)), failWith: error => fail(error), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
+    result: (matches, extra) => done({ matches, ...extra }), fail: (error = 'not printed') => fail(new Error(error)), failWith: error => fail(error), event: status => listener({ status }), timeout: (ms = 30000) => timers.get(ms)() };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function started(f) { const promise = f.controller.start(); await new Promise(resolve => setImmediate(resolve)); return { promise }; }
@@ -509,4 +509,148 @@ test('given 브라우저 인식 when 앞부분 확정·뒷부분 미확정 then 
   recognizer.onresult({ results: [part('오늘 우리 학원', true), part('할 일', false)] });
   // then
   assert.deepEqual(previews, ['오늘 우리 학원 할 일']);
+});
+
+// Android 13+ continuous dictation: one session through pauses, each segment written as it arrives.
+function continuousFixture(extra = {}, callbacks = {}) {
+  return partialFixture({
+    available: async () => ({ available: true, partialWithFinal: true, readyEvents: true, segmentedSession: true }),
+    finish: async () => {}, ...extra
+  }, callbacks);
+}
+const segment = (handlers, text) => handlers.segmentResults({ matches: [text] });
+const ended = { segmented: true }; // what the bridge resolves when a segmented session ends
+
+test('given sessionTail when 늦은 중간 결과·누적 텍스트·새 말이 오면 then 아직 쓰지 않은 말만 돌려준다', () => {
+  // given
+  const written = '오늘 가람중 2학년', last = '2학년';
+  // when / then
+  assert.equal(sessionTail('', '', '  첫 말  '), '첫 말');
+  assert.equal(sessionTail(written, last, '2학년'), '');
+  assert.equal(sessionTail(written, last, '2학'), '');
+  assert.equal(sessionTail(written, last, '오늘 가람중 2학년, 직보 수업'), '직보 수업');
+  assert.equal(sessionTail(written, last, '직보 수업'), '직보 수업');
+  assert.equal(sessionTail(written, last, undefined), '');
+});
+
+test('given useContinuous when 받아쓰기·안드로이드 13 다리면 then 연속 모드, 아니면 기존 구간 반복', () => {
+  // given
+  const plugin = {};
+  const modern = { partialWithFinal: true, segmentedSession: true };
+  // when / then
+  assert.equal(useContinuous(plugin, modern, 'dictation'), true);
+  assert.equal(useContinuous(plugin, modern, 'talk'), false);
+  assert.equal(useContinuous(plugin, { partialWithFinal: true }, 'dictation'), false);
+  assert.equal(useContinuous(plugin, { partialWithFinal: true, segmentedSession: false }, 'dictation'), false);
+  assert.equal(useContinuous(plugin, undefined, 'dictation'), false);
+});
+
+test('given 연속 모드 when 쉬어 가며 말해 구간이 차례로 오면 then 순서대로 바로 입력하고 한 세션을 유지한다', async () => {
+  // given
+  const { f, handlers, partial, previews } = continuousFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial('오늘 가람중'); segment(handlers, '오늘 가람중 2학년');
+  partial('직보 수업은'); segment(handlers, '직보 수업은 3시');
+  partial('보강도');
+  // then
+  assert.equal(f.value(), '기존 메모 오늘 가람중 2학년 직보 수업은 3시');
+  assert.equal(f.starts.length, 1);
+  assert.equal(f.starts[0].segmented, true);
+  assert.equal(previews.at(-1), '오늘 가람중 2학년 직보 수업은 3시 보강도');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 중간 결과 뒤 같은 구간 확정·늦은 같은 중간 결과가 오면 then 두 번 쓰지 않는다', async () => {
+  // given
+  const { f, handlers, partial, previews } = continuousFixture();
+  const { promise } = await started(f);
+  // when
+  partial('민수 결석했어'); segment(handlers, '민수 결석했어');
+  partial('민수 결석했어'); segment(handlers, '민수 결석했어');
+  // then
+  assert.equal(f.value(), '기존 메모 민수 결석했어');
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(previews, ['민수 결석했어', '민수 결석했어']);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 세션이 끝날 때 확정 안 된 중간 결과가 남으면 then 그 말도 넣고 다음 세션을 바로 연다', async () => {
+  // given
+  const { f, handlers, partial } = continuousFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  segment(handlers, '내일 보강 안내');
+  // when
+  partial('문자 써 줘'); f.result([], ended); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 내일 보강 안내 문자 써 줘');
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.controller.isRunning(), true);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 오래 조용해 세션이 끝나면 then 실패로 보지 않고 다음 세션을 연다', async () => {
+  // given
+  let clock = 0;
+  const { f, handlers } = continuousFixture({}, { now: () => clock });
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  segment(handlers, '첫째 말'); handlers.partialResults({ matches: ['첫째 말'] });
+  // when: 세 번 연달아 조용히 끝난다
+  for (let i = 0; i < 3; i++) { clock += 10000; f.result([], ended); await tick(); }
+  // then
+  assert.equal(f.value(), '기존 메모 첫째 말');
+  assert.equal(f.starts.length, 4);
+  assert.ok(!f.messages.some(text => /두 번 연속/.test(text)));
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 마이크를 다시 눌러 끝내면 then 받아쓴 구간을 지키고 완료한다', async () => {
+  // given
+  const { f, handlers } = continuousFixture();
+  const { promise } = await started(f);
+  segment(handlers, '학부모 상담 일정 잡아 줘');
+  // when
+  const done = f.controller.finish(); f.result([], ended);
+  // then
+  assert.equal(await done, true);
+  await promise;
+  assert.equal(f.value(), '기존 메모 학부모 상담 일정 잡아 줘');
+  assert.equal(f.controller.isRunning(), false);
+});
+
+test('given 연속 모드를 인식기가 준비 전에 거부 when 시작하면 then 기존 구간 반복으로 다시 듣고, 다음 탭도 기존 방식', async () => {
+  // given
+  const { f, handlers } = continuousFixture();
+  const { promise } = await started(f);
+  // when
+  f.failWith(Object.assign(new Error('Client side error'), { code: 'SPEECH_BEFORE_READY_5' })); await tick();
+  handlers.listeningState({ status: 'ready' });
+  f.result(['결석 기록해 줘']); await tick();
+  // then
+  assert.equal(f.starts[0].segmented, true);
+  assert.equal(f.starts[1].segmented, undefined);
+  assert.equal(f.starts[1].preferOnDevice, undefined);
+  assert.equal(f.value(), '기존 메모 결석 기록해 줘');
+  f.controller.cancel(); f.result([]); await promise;
+  // when: 같은 다리로 다시 누른다
+  const again = await started(f);
+  // then
+  assert.equal(f.starts.at(-1).segmented, undefined);
+  f.controller.cancel(); f.result([]); await again.promise;
+});
+
+test('given 연속 모드를 못 쓰는 다리 when 받아쓰면 then 기존 구간 반복을 쓰고 segmented를 보내지 않는다', async () => {
+  // given
+  const { f, partial } = partialFixture();
+  const { promise } = await started(f);
+  // when
+  partial('오늘 수업'); f.result(['오늘 수업']); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 오늘 수업');
+  assert.equal(f.starts.length, 2);
+  for (const options of f.starts) assert.equal(options.segmented, undefined);
+  f.controller.cancel(); f.result([]); await promise;
 });
