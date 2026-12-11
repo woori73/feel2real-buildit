@@ -1935,7 +1935,8 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_exam_results`: `result_id` PK, `business_id`, `student_id`, `attempt_id` UNIQUE FK(tp_attempts), `grading_id` FK NULL(easy_grading_records, ON DELETE SET NULL), `exam_code`, `exam_title`, `attempt_no`(같은 회차 몇 번째 응시), `started_at`, `submitted_at`, `duration_sec`, `score`/`max_score`(배점 합), `total_count`, `correct_count`, `wrong_items` TEXT JSON `[{no, topic, reason}]`(topic = 해설의 '어법 포인트' 또는 첫 줄 유형, reason = 내 답·정답), `checked_by`/`checked_at`(NULL이면 '새 응시 기록'), `created_at`. 제출하면 바로 만들어지고 지우는 기능은 없다(퇴원 후에도 남음).
 - `student_exam_viewers`: `viewer_id` PK, `business_id`, `user_id` FK(users, TUTOR·ADMIN만 지정), `granted_by`, `granted_at`, `revoked_at`(해제 = 표시만). UNIQUE(business_id, user_id).
 - 응시 자체는 기존 `tp_attempts`/`tp_attempt_answers`를 쓴다. 앱 학생의 `tp_attempts.user_id`는 **-student_id**(회원 번호와 겹치지 않는 음수, FK 없음).
-- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다.
+- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다. 정답 키가 없는 문항(녹음·서술형, `auto_score=false` 또는 정답 없음)은 전체·맞은 수·틀린 문항에 넣지 않고 피드백에 「채점 대상 아님 N문항」으로만 적는다(2026-12-11).
+  - 학생부 읽기 파생 상태(DB `status`는 GRADED 그대로, 마이그레이션 없음): APP 기록 중 응시 마감(`tp_attempts.deadline_at`) + 30초 뒤에 제출된 것은 `TIMEOUT`(시간 초과), 정답 있는 문항을 하나도 풀지 않은 것(맞은 0, 틀린 문항 이유가 모두 「내 답 없음」)은 `NOT_TAKEN`(미응시)으로 보이고 `totalCount`·`correctCount`·`wrongItems`를 비워 점수·오답 집계에서 뺀다. 예전 기록의 「… · 정답 없음」 틀린 문항도 읽을 때 빼고 전체 수에서 덜어 낸다.
 
 ## 학원 전용 코디(학생용 파일럿) — student_codi_* (V1202, 2026-12-26 파일럿)
 
