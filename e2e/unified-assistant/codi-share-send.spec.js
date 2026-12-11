@@ -96,7 +96,7 @@ test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아
   await expect(page.getByText('대전 당일치기 교통과 일정 조사',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'휴대폰에서 직접 실행'})).toHaveCount(0);
   await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
-  await expect(page.getByText(/비서 1 · 일정조사 · 맡김/)).toBeVisible();
+  await expect(page.getByText(/가명 1 · 일정조사 · 맡김/)).toBeVisible();
   expect(await page.evaluate(()=>window.handoffs)).toMatchObject([{source:'비서 1',text:'[코디 위임] '+instruction}]);
   expect(await page.evaluate(()=>window.directCalls)).toEqual([]);
   expect(rows[0]).not.toHaveProperty('text');
@@ -134,7 +134,7 @@ test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출
   const {rows,reviews} = await fixture(page,true);
   for (const slot of [1,2]) {
     await page.getByRole('button',{name:'가명 '+slot+'에 맡기기'}).click();
-    await expect(page.getByText(new RegExp('비서 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
+    await expect(page.getByText(new RegExp('가명 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
   }
   for (const slot of [2,1]) {
     const dialog = await receive(page);
@@ -178,6 +178,7 @@ test('given 웹 초안과 일반 답 when 공유를 취소하고 재시도하면
   expect(await page.evaluate(() => window.shared)).toEqual(Array(2).fill('금요일 휴원 안내\n금요일은 휴원합니다.'));
   await page.getByRole('button',{name:'초안 취소'}).click();
   await expect(page.getByText('초안을 취소했습니다. 기록하지 않았습니다.',{exact:true})).toBeVisible();
-  await page.locator('.codi-share-row').last().getByRole('button',{name:'공유',exact:true}).click();
-  expect(await page.evaluate(() => window.shared.at(-1))).toBe('초안을 취소했습니다. 기록하지 않았습니다.');
+  // 승인 버튼 결과 문구에는 따로 「공유」 줄을 붙이지 않는다(원장 실사용 2026-12-11).
+  await expect(page.locator('.codi-share-row')).toHaveCount(0);
+  expect(await page.evaluate(() => window.shared)).toHaveLength(2);
 });
