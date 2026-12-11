@@ -1,6 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.StudentOverviewRow;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
@@ -9,15 +11,25 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A day sheet has two independent sources: expected lessons and attendance actually recorded. */
+/**
+ * A day sheet has two independent sources: expected lessons and attendance actually recorded.
+ *
+ * <p>Expected students come from the same weekday rule as the admin dashboard and student search
+ * ({@link EasyAttendanceService#studentOverview(Long, LocalDate)}): a manual weekday override wins;
+ * otherwise a class meeting that day or the student's recent check-in weekdays both make the student
+ * expected, so a regular who stopped coming still shows up as unrecorded.
+ */
 @Service
 public class DailyAttendance {
   private final JdbcTemplate db;
   private final CoordIdentityRepository identities;
+  private final EasyAttendanceService overview;
 
-  public DailyAttendance(JdbcTemplate db, CoordIdentityRepository identities) {
+  public DailyAttendance(
+      JdbcTemplate db, CoordIdentityRepository identities, EasyAttendanceService overview) {
     this.db = db;
     this.identities = identities;
+    this.overview = overview;
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -34,9 +46,21 @@ public class DailyAttendance {
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Sheet(String date, List<Student> students, List<Group> groups, String notice) {}
 
-  record Lesson(long student, String name, Long group, String personalDays, String classDays) {
-    boolean expected(String weekday) {
-      String days = personalDays != null ? personalDays : classDays;
+  /**
+   * One class seat (or a class-less row when group is null). studentDays are the student's own
+   * weekdays from the shared rule; manual means the owner fixed them and class days are ignored.
+   */
+  record Lesson(
+      long student, String name, Long group, String studentDays, String classDays, boolean manual) {
+    boolean classMeets(String weekday) {
+      return !manual && has(classDays, weekday);
+    }
+
+    boolean studentComes(String weekday) {
+      return has(studentDays, weekday);
+    }
+
+    private static boolean has(String days, String weekday) {
       return days != null && Arrays.asList(days.split(",")).contains(weekday);
     }
   }
@@ -44,6 +68,39 @@ public class DailyAttendance {
   record Event(long student, String name, Long group, String type, LocalTime at) {}
 
   record Seat(Long group, long student) {}
+
+  record ClassSeat(long student, String name, long group, String classDays) {}
+
+  /**
+   * Joins class seats with each student's weekdays from the shared rule. Students without a class
+   * get one class-less row; the overview only gives them weekdays from this business's own data.
+   */
+  static List<Lesson> lessons(List<ClassSeat> seats, List<StudentOverviewRow> students) {
+    Map<Long, StudentOverviewRow> byId = new HashMap<>();
+    for (StudentOverviewRow row : students) byId.put(row.studentId(), row);
+    var out = new ArrayList<Lesson>();
+    Set<Long> seated = new HashSet<>();
+    for (ClassSeat seat : seats) {
+      seated.add(seat.student());
+      var row = byId.get(seat.student());
+      out.add(new Lesson(seat.student(), seat.name(), seat.group(), ownDays(row), seat.classDays(),
+          row != null && "MANUAL".equals(row.weekdaySource())));
+    }
+    for (StudentOverviewRow row : students) {
+      String days = ownDays(row);
+      if (seated.contains(row.studentId()) || days == null) continue;
+      out.add(new Lesson(row.studentId(), row.name(), null, days, null,
+          "MANUAL".equals(row.weekdaySource())));
+    }
+    return out;
+  }
+
+  /** CLASS-sourced weekdays are already the seat's class days; only own weekdays are kept here. */
+  private static String ownDays(StudentOverviewRow row) {
+    if (row == null || row.weekdays() == null || row.weekdays().isEmpty()) return null;
+    if (!"MANUAL".equals(row.weekdaySource()) && !"ATTENDANCE".equals(row.weekdaySource())) return null;
+    return String.join(",", row.weekdays());
+  }
 
   @Transactional(readOnly = true)
   public Sheet read(long business, LocalDate date, Long filter) {
@@ -73,34 +130,25 @@ public class DailyAttendance {
       if (classes.isEmpty()) return new Sheet(date.toString(), List.of(), null, "반이 없는 학원입니다");
       if (!classes.containsKey(filter)) throw new AccessDeniedException("이 학원의 반만 조회할 수 있습니다.");
     }
-    // Both sides of the union are tenant scoped. Never start with the shared easy_students master.
-    var lessons =
+    // Class seats are tenant scoped. Never start with the shared easy_students master.
+    var seats =
         db.query(
             """
-WITH members AS (
-  SELECT DISTINCT m.student_id,c.class_id,c.weekdays FROM easy_class_members m
-  JOIN easy_classes c ON c.class_id=m.class_id WHERE c.business_id=? AND m.assigned_on<=?
-  AND (m.released_on IS NULL OR m.released_on>?) AND (c.status='ACTIVE' OR (c.status='ENDED' AND DATE(c.ended_at)>=?))
-), personal AS (SELECT student_id,weekdays FROM easy_student_weekday_schedules WHERE business_id=?),
-roster AS (SELECT student_id FROM members UNION SELECT student_id FROM personal)
-SELECT s.student_id,s.name,m.class_id,p.weekdays,m.weekdays FROM roster r
-JOIN easy_students s ON s.student_id=r.student_id LEFT JOIN members m ON m.student_id=r.student_id
-LEFT JOIN personal p ON p.student_id=r.student_id
-WHERE s.status='ENROLLED' AND (s.enrolled_on IS NULL OR s.enrolled_on<=?) ORDER BY s.name,s.student_id,m.class_id
+SELECT DISTINCT m.student_id,s.name,c.class_id,c.weekdays FROM easy_class_members m
+JOIN easy_classes c ON c.class_id=m.class_id JOIN easy_students s ON s.student_id=m.student_id
+WHERE c.business_id=? AND m.assigned_on<=? AND (m.released_on IS NULL OR m.released_on>?)
+AND (c.status='ACTIVE' OR (c.status='ENDED' AND DATE(c.ended_at)>=?))
+AND s.status='ENROLLED' AND (s.enrolled_on IS NULL OR s.enrolled_on<=?)
+ORDER BY s.name,m.student_id,c.class_id
 """,
             (rs, i) ->
-                new Lesson(
-                    rs.getLong(1),
-                    rs.getString(2),
-                    rs.getObject(3, Long.class),
-                    rs.getString(4),
-                    rs.getString(5)),
+                new ClassSeat(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getString(4)),
             business,
             date,
             date,
             date,
-            business,
             date);
+    var lessons = lessons(seats, overview.studentOverview(business, date));
     var events =
         db.query(
             """
@@ -142,12 +190,21 @@ WHERE e.business_id=? AND e.occurred_on=? AND e.superseded=FALSE ORDER BY e.occu
     Map<Long, List<Long>> memberships = new HashMap<>();
     Map<Long, List<Long>> plannedGroups = new HashMap<>();
     Map<Seat, Student> students = new LinkedHashMap<>();
+    Set<Long> classToday = new HashSet<>();
+    for (Lesson lesson : lessons) if (lesson.classMeets(weekday)) classToday.add(lesson.student());
     for (Lesson lesson : lessons) {
       if (lesson.group() != null)
         memberships
             .computeIfAbsent(lesson.student(), unused -> new ArrayList<>())
             .add(lesson.group());
-      if (!lesson.expected(weekday)) continue;
+      // A class meeting today seats the student there. Own weekdays (manual or recent check-ins)
+      // seat the student in every class they belong to, or class-less when they have none.
+      boolean expected =
+          lesson.manual()
+              ? lesson.studentComes(weekday)
+              : lesson.classMeets(weekday)
+                  || (lesson.studentComes(weekday) && !classToday.contains(lesson.student()));
+      if (!expected) continue;
       if (lesson.group() != null)
         plannedGroups
             .computeIfAbsent(lesson.student(), unused -> new ArrayList<>())
