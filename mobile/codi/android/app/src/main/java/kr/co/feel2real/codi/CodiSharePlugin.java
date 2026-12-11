@@ -230,7 +230,10 @@ public class CodiSharePlugin extends Plugin {
                 && "/codi/settings".equals(Uri.parse(url).getPath()));
     }
 
-    /** The picker and its labels never leave the device. */
+    /**
+     * The picker and the registered package names never leave the device. Only the owner-chosen display name (label) is
+     * sent with a Codi request, so Codi can call each assistant by name instead of by slot number.
+     */
     @PluginMethod
     public void registerAssistant(PluginCall call) {
         getActivity().runOnUiThread(() -> {

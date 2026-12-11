@@ -107,11 +107,22 @@
     await wait(delayMs);
     return send();
   }
+  // 원장이 비서 설정에서 붙인 이름(별칭). 기본값 「비서 N」이나 빈 이름은 이름이 없는 것으로 본다. 앱 패키지는 쓰지 않는다.
+  function assistantName(label) {
+    const name = String(label ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 20).trim();
+    return !name || /^비서\s*[1-5AB]$/.test(name) ? '' : name;
+  }
+  // 서버로 보내는 비서 목록: 번호(1~5)와 원장이 붙인 이름만. 이름이 없는 비서는 번호만 assistantSlots로 간다.
+  function assistantNames(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(a => Number.isInteger(a?.slot) && a.slot >= 1 && a.slot <= 5)
+      .map(a => ({ slot: a.slot, name: assistantName(a.label) })).filter(a => a.name);
+  }
   // 실패한 승인·선택이 있어도 입력창은 잠그지 않는다. 다시 확인 버튼은 남고, 새 말은 바로 보낼 수 있다.
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked, fetchAfterRestart };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -348,7 +359,7 @@
     if (owner !== principal || !box.isConnected) return;
     for (const assistant of handoffTargets(plan, list)) {
       const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
-      const b = shareButton(box, '비서 ' + slot + '에 맡기기', text, null, async () => {
+      const b = shareButton(box, (assistantName(assistant.label) || '비서 ' + slot) + '에 맡기기', text, null, async () => {
         await window.codiDelegations.open({owner, room, cardId, slot, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
       });
       b.title = assistant.label;
@@ -677,8 +688,12 @@
       if (!action && !retry && window.Capacitor?.isPluginAvailable?.('CodiShare')) {
         const plugin = window.Capacitor.Plugins.CodiShare;
         const result = plugin.assistants ? await plugin.assistants().catch(() => null) : null;
-        if (result?.list?.length) request.assistantSlots = result.list.map(a => a.slot)
-          .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 5);
+        if (result?.list?.length) {
+          request.assistantSlots = result.list.map(a => a.slot)
+            .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 5);
+          const named = assistantNames(result.list);
+          if (named.length) request.assistants = named;
+        }
       }
       if (submission.photos && !submission.prepared) {
         submission.previews = await thumbnailRecords(submission.originals);

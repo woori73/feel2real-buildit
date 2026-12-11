@@ -171,10 +171,10 @@ class CodiChatGptPhoneTest {
     turns(provider).answer("auto", ACADEMY_CHAT, List.of(), "휴대폰 기능 찾아보겠니", prompt, null, null, quiet(), true);
     // then
     assertThat(CodiAgentConversation.deviceNote(body))
-        .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[기기에 등록한 비서 번호] [1, 3]");
+        .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[기기에 등록한 비서] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
     String input = requests.getFirst().path("input").toString();
     assertThat(input).contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).");
-    assertThat(input).contains("[기기에 등록한 비서 번호] [1, 3]");
+    assertThat(input).contains("[기기에 등록한 비서] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
   }
 
   @Test

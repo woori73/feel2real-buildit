@@ -95,7 +95,7 @@ test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아
   const {rows} = await fixture(page);
   await expect(page.getByText('대전 당일치기 교통과 일정 조사',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'휴대폰에서 직접 실행'})).toHaveCount(0);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
   await expect(page.getByText(/비서 1 · 일정조사 · 맡김/)).toBeVisible();
   expect(await page.evaluate(()=>window.handoffs)).toMatchObject([{source:'비서 1',text:'[코디 위임] '+instruction}]);
   expect(await page.evaluate(()=>window.directCalls)).toEqual([]);
@@ -105,7 +105,7 @@ test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아
 
 test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then 자동 짝짓기와 확인됨·확인 필요 검토 한 장, 붙여넣기 0번', async ({page}) => {
   const {reviews,rows,state} = await fixture(page);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
   await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
   const dialog = await receive(page);
   // Single unambiguous public result is reviewed on receipt, without pasting or another click.
@@ -118,7 +118,7 @@ test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then
 
 test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서·취소, 알림 1번',async ({page}) => {
   const {rows,notices} = await fixture(page);
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
   await expect(page.getByText(/결과 기다리는 중/)).toBeVisible();
   rows[0].state='EXPIRED'; rows[0].sent=new Date(Date.now()-1800000).toISOString();
   await page.reload();
@@ -133,7 +133,7 @@ test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서
 test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출처로 같은 계획의 두 답을 비교',async ({page}) => {
   const {rows,reviews} = await fixture(page,true);
   for (const slot of [1,2]) {
-    await page.getByRole('button',{name:'비서 '+slot+'에 맡기기'}).click();
+    await page.getByRole('button',{name:'가명 '+slot+'에 맡기기'}).click();
     await expect(page.getByText(new RegExp('비서 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
   }
   for (const slot of [2,1]) {
@@ -151,7 +151,7 @@ test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출
 test('given 비서 앱을 연 뒤 WebView 재생성 when 코디로 복귀 then 최초 시각의 진행 카드 하나를 복원',async ({page}) => {
   const {rows} = await fixture(page);
   await page.evaluate(()=>{window.recreateDuringShare=true;});
-  await page.getByRole('button',{name:'비서 1에 맡기기'}).click();
+  await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
   await page.waitForFunction(()=>window.handoffs?.length===1);
   const id=await page.evaluate(()=>window.handoffs[0].id);
   await page.reload();
