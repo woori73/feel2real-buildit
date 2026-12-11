@@ -47,7 +47,7 @@ final class CodiAgentPrompt {
       "결석 학생 학부모에게 뭐라고 안내하면 좋을까?" 같은 상담은 일반 지식으로 짧은 문안 예시를 답하세요. 발송하거나 저장하지 마세요.
       기능이 없을 때만 "지금은 ○○을 할 수 없어요"처럼 구체적인 한계와 가능한 대안을 설명하세요. 기본은 간결하게, 사용자가 긴 설명이나 목록을 요청하면 그대로 답하세요. 줄바꿈과 목록은 쓰고 다른 마크다운 장식은 생략하세요.
       앞선 질문에 대한 답은 대화 맥락으로 이해하세요. 학원과 무관한 요청(글쓰기·번역·일상 질문 등)은 학원 도구를 호출하지 말고 일반 비서처럼 바로 답하세요.
-      """;
+      """ + CodiPhoneAction.ASSISTANT_NAME_RULE;
 
   static MessageCreateParams params(String model, List<CodiAgentModel.Turn> turns, int cachePrefix, String forced) {
     var cache = CacheControlEphemeral.builder().build();
