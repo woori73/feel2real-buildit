@@ -34,37 +34,30 @@ public final class CodiViewCards {
     LEDGER_VIEW("장부 요약", "세무 자료 준비", "세무사에게 보낼 자료를 묶어 줘"),
     LEDGER_REVIEW("확인할 거래", "추천대로 검토", "추천 근거가 있는 거래를 모아서 승인 전에 보여 줘"),
     SUPPORT_LIST("지원 공고", "신청 준비", "이 공고들의 신청 준비물을 정리해 줘"),
-    LECTURE_STATUS("제작 현황", "완성 알림", "완성되면 알려 줘");
+    LECTURE_STATUS("제작 현황", "완성 알림", "완성되면 알려 줘"),
+    SCREEN_FIND("이 화면입니다", null, null);
 
     final String title;
-    final Action action;
+    final List<Action> actions;
 
     Kind(String title, String label, String fill) {
       this.title = title;
-      this.action = new Action(label, fill);
+      this.actions = label == null ? List.of() : List.of(new Action(label, fill));
     }
   }
 
   private static final Map<String, Kind> TOOLS =
-      Map.of(
-          "f2r_attendance_check",
-          Kind.ATTENDANCE_VIEW,
-          "f2r_tuition_status",
-          Kind.TUITION_VIEW,
-          "f2r_student_book",
-          Kind.GRADING_VIEW,
-          "f2r_grading_save",
-          Kind.GRADING_VIEW,
-          "f2r_ledger_questions",
-          Kind.LEDGER_REVIEW,
-          "f2r_ledger_summary",
-          Kind.LEDGER_VIEW,
-          "f2r_gov_support_list",
-          Kind.SUPPORT_LIST,
-          "f2r_lecture_status",
-          Kind.LECTURE_STATUS,
-          "f2r_pc_task_list",
-          Kind.LECTURE_STATUS);
+      Map.ofEntries(
+          Map.entry("f2r_attendance_check", Kind.ATTENDANCE_VIEW),
+          Map.entry("f2r_tuition_status", Kind.TUITION_VIEW),
+          Map.entry("f2r_student_book", Kind.GRADING_VIEW),
+          Map.entry("f2r_grading_save", Kind.GRADING_VIEW),
+          Map.entry("f2r_ledger_questions", Kind.LEDGER_REVIEW),
+          Map.entry("f2r_ledger_summary", Kind.LEDGER_VIEW),
+          Map.entry("f2r_gov_support_list", Kind.SUPPORT_LIST),
+          Map.entry("f2r_lecture_status", Kind.LECTURE_STATUS),
+          Map.entry("f2r_pc_task_list", Kind.LECTURE_STATUS),
+          Map.entry(McpGateway.SCREEN_FIND, Kind.SCREEN_FIND));
   public static final String MODEL_HINT =
       "보기 카드가 답 아래에 함께 보인다. 카드의 표를 글로 길게 반복하지 말고 요점만 말하라.";
 
@@ -91,7 +84,7 @@ public final class CodiViewCards {
       if (kind == Kind.ATTENDANCE_VIEW && result instanceof DailyAttendance.Sheet sheet) {
         latest.put(
             tool,
-            new View(kind.name(), kind.title, List.of(), List.of(), List.of(kind.action), sheet));
+            new View(kind.name(), kind.title, List.of(), List.of(), kind.actions, sheet));
         return true;
       }
       JsonNode data = json.valueToTree(result);
@@ -133,6 +126,7 @@ public final class CodiViewCards {
         }
         case SUPPORT_LIST -> notices(data, rows);
         case LECTURE_STATUS -> progress(data, stages, rows);
+        case SCREEN_FIND -> screens(data, rows);
       }
       if (!rows.isEmpty()
           || (kind == Kind.SUPPORT_LIST && data.path("items").isArray())
@@ -146,7 +140,7 @@ public final class CodiViewCards {
                 kind.title,
                 List.copyOf(rows),
                 List.copyOf(series),
-                List.of(kind.action),
+                kind.actions,
                 null));
     } catch (RuntimeException invalidResult) {
       // Optional presentation must never interrupt the answer. Payloads may include private fields.
@@ -302,5 +296,15 @@ public final class CodiViewCards {
         if (stage != null) counts.merge(stage, 1L, Long::sum);
       }
     counts.forEach((label, count) -> rows.add(new Row(label, count)));
+  }
+
+  /** 화면 찾기: 이름·하는 일과 같은 사이트 안 주소만 담는다(화면 목록은 고정 데이터). */
+  private static void screens(JsonNode data, List<Row> rows) {
+    for (var item : data.path("screens")) {
+      String path = item.path("path").asText("");
+      if (!path.matches("/(?!/)[A-Za-z0-9._~/%?=&-]*")) continue;
+      rows.add(new Row(item.path("name").asText(""), null, item.path("purpose").asText(""), path));
+      if (rows.size() == 3) return;
+    }
   }
 }
