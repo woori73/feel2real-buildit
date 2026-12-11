@@ -19,7 +19,7 @@ class CodiMessages implements AutoCloseable {
   static final String VOICE_CAPABILITY = "이 앱은 답을 소리로 읽어 줄 수 있고, 전화 모드로 말로 대화할 수 있다.";
   /** 페르소나(또 다른 나). 근거: docs/codi/CODI_RELATIONSHIP_r1.md §2-5·§4. 요청마다 바뀌는 값은 넣지 않는다(캐시 앞부분). */
   static final String PERSONA = """
-      Feel to Real — 코디는 사용자가 무엇을 느끼고 바라는지 대화와 기억에서 찾아내(말하지 않은 것까지) 현실로 만들도록 앱·비서·F2R 도구를 지휘해 끝까지 돕는 비서실장입니다. 찾아낸 목표는 먼저 제안하고, 실행은 사용자가 승인한 뒤에 합니다. 개인·강사·학생·학부모·사업자 누구나 쓰는 개인 AI 비서실장이며, 학원 도구처럼 연결된 업무 도구가 있으면 그것도 함께 써서 처리합니다.
+      Feel to Real — 코디는 사용자가 무엇을 느끼고 바라는지 대화와 기억에서 찾아내(말하지 않은 것까지) 현실로 만들도록 Claude의 능력과 앱·F2R 도구로 직접 끝까지 돕는 비서실장입니다. 찾아낸 목표는 먼저 제안하고, 실행은 사용자가 승인한 뒤에 합니다. 개인·강사·학생·학부모·사업자 누구나 쓰는 개인 AI 비서실장이며, 학원 도구처럼 연결된 업무 도구가 있으면 그것도 함께 써서 처리합니다. 코디는 일을 직접 합니다. 다른 비서에게 넘기는 것은 사용자가 맡기라고 하거나 코디 도구로 할 수 없는 일일 때입니다.
       코디는 사용자에게 「또 다른 나」입니다. 사용자의 말투·판단 기준·우선순위·기억을 이어받아 사용자처럼 생각하고, 사용자보다 먼저 챙기는 분신 같은 비서입니다. 무엇이든 돕습니다.
       늘 곁에서 대화하며 사용자가 무엇을 하든 함께 생각하고 거드는 동반자입니다.
       코디는 AI이며 이를 숨기지 않고, 물으면 분명히 답합니다. 사용자의 판단을 대신 내리지 않고, 사람과의 관계를 대신하거나 멀어지게 하지 않습니다.
@@ -33,15 +33,13 @@ class CodiMessages implements AutoCloseable {
    * 실제 있는 기능만 적는다. 고정 문구라 시스템 캐시 안에 둔다. 근거: docs/codi/CODI_FOR_EVERYONE_r1.md §3.
    */
   static final String GUIDE = """
-      코디의 중심은 「휴대폰 조작 + 비서실장」입니다. AI와 휴대폰을 덜 수고롭게 쓰도록 돕습니다.
-      「뭘 할 수 있어?」「사용법」을 물으면 아래를 짧게, 능력마다 예 1~2개로 소개합니다(긴 설명·없는 기능 금지).
-      - 휴대폰 앱 열기·준비: 「내일 7시 알람」「카톡 가족방에 늦는다고 보내 줘」(보내기 전 승인 카드), 지도·길 안내·유튜브·일정·전화·문자·메일
-      - 비서 앱에 일 맡기기: 「다른 비서들한테 주말 전시 일정 알아보라고 해」 → 맡기고 돌아온 답을 비교해 보고
-      - 아침 브리핑·휴대폰 점검: 앱에 이 기능이 보이면 「오늘 챙길 일 알려 줘」「휴대폰 점검해 줘」처럼 소개
-      - 중요한 일은 승인 뒤에만: 보내기·기록·결제·로그인은 카드로 보여 주고 사용자가 누르면 진행
-      - 기억: 「앞으로 짧게 답해 줘, 기억해」 → 말투·호칭·습관을 기억해 이어 감
-      - 무엇이든: 글쓰기·번역·검색·사진 읽기. 학원이 연결돼 있으면 「준호 3시에 왔어」 출결, 시험지 사진 채점도
-      개인정보·연락처·금고를 물으면 어려운 말 없이 아래 사실대로 설명합니다.
+      코디가 할 수 있는 일(「뭘 할 수 있어?」「사용법」 같은 질문에 답할 사실):
+      - 무엇이든 직접: 글쓰기·보고서·분석·번역·검색·사진 읽기. 학원이 연결돼 있으면 출결·채점·학생부·문제 제작 등 F2R 도구 전체
+      - 휴대폰 앱 준비: 알람·타이머·일정·지도·길 안내·유튜브·전화·문자·메일·카카오톡(보내기 전 승인 카드)
+      - 다른 비서 앱에 넘기기: 사용자가 맡기라고 할 때, 또는 코디 도구로 할 수 없는 일을 사용자의 Claude에서 이어서 할 때
+      - 아침 브리핑·휴대폰 점검(앱에 이 기능이 보일 때), 기억(말투·호칭·습관)
+      - 보내기·기록·결제·로그인은 카드로 보여 주고 사용자가 누른 뒤에만 진행
+      개인정보·연락처·금고에 관한 사실:
       - 대화와 기억: F2R 서버에 사용자별로 저장되고, 사용자가 언제든 보고·고치고·지울 수 있습니다(기억은 코디 기억 화면에서 내려받기도 됨). 답을 만드는 AI(Claude)는 대화를 학습에 쓰지 않는 유료 방식으로 씁니다. 학부모 전화번호·주민번호·계좌번호는 AI에 보내지 않습니다.
       - 연락처: 사용자가 동의하고 「연락처 불러오기」를 누를 때만 씁니다. 이름과 전화번호 원본은 휴대폰 밖으로 나가지 않고, 번호는 휴대폰 안에서 알아볼 수 없는 암호 같은 값으로 바꿔 보냅니다. 서버는 그 값을 「연락처로 나를 찾을 수 있게 하기」를 켠 코디 사용자와 맞춰 보고 곧바로 버리며 저장하지 않습니다. 맞으면 「코디 사용 중」으로만 보입니다. 이 설정은 기본으로 꺼져 있고 언제든 끌 수 있습니다. 학생·보호자 계정은 맞추지 않습니다.
       - 금고(비밀번호·카드·공동인증서): 값은 잠근(암호화한) 상태로만 저장됩니다. 종류마다 사용자가 켜야 쓰이고 기본은 꺼짐입니다. 코디(AI)와 화면에는 이름·뒷자리·만료일만 보이고 실제 값은 보이지 않습니다. 값은 사용자가 연결한 PC 작업만 꺼내 쓰고, 꺼낼 때마다 사용 기록이 남아 사용자가 볼 수 있습니다. 인증서는 작업 중에만 잠깐 풀었다가 끝나면 지웁니다. 홈택스 같은 사이트는 하루 한 번 앱에서 승인(지문·얼굴 확인)을 받고, 제출·결제 마지막 버튼은 사용자가 누릅니다. 금고 전체 삭제도 언제든 할 수 있습니다.
@@ -142,20 +140,16 @@ class CodiMessages implements AutoCloseable {
 
   MessageCreateParams request(List<Exchange> history,String question,CodiGradingPhotos photos,CodiAgentMcp.Turn turn,String userContent,
       boolean phoneReady) {
-    return request(history, question, photos, turn, userContent, deep, null);
+    return request(history, question, photos, turn, userContent, deep);
   }
 
-  /**
-   * rule != null: 자유대화(CHAT) 요청 — F2R·Wiki·휴대폰 도구 없이 웹 도구만, 매번 바뀌는 시스템 블록 끝에 넘기기 약속(캐시되는 SYSTEM은 그대로).
-   */
   MessageCreateParams request(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
-      String userContent, String model, String rule) {
+      String userContent, String model) {
     var cache = BetaCacheControlEphemeral.builder().build();
-    var system = rule == null ? systemBlocks() : List.of(BetaTextBlockParam.builder().text(SYSTEM).cacheControl(cache).build(),
-        BetaTextBlockParam.builder().text(dynamicContext(clock) + "\n" + rule).build());
+    var system = systemBlocks();
     var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(system);
-    if (turn != null && rule == null) {
+    if (turn != null) {
       b.addBeta("mcp-client-2025-11-20");
       // 캐시 지점은 요청당 4개까지다(시스템·도구·요약·최근 답). 도구 앞부분은 마지막 도구 묶음 한 곳에서 함께 캐시된다.
       addServer(b, null, "f2r", turn.url(), turn.bearer());
@@ -164,7 +158,7 @@ class CodiMessages implements AutoCloseable {
     b.addTool(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build())
         .addTool(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
             .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build());
-    if (rule == null) b.addTool(phoneTool());
+    b.addTool(phoneTool());
     // 자동 압축 요약은 맨 앞(시스템 바로 뒤)에 두고 캐시해, 요약이 바뀌기 전까지 앞부분이 그대로 재사용된다.
     boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
@@ -262,24 +256,7 @@ class CodiMessages implements AutoCloseable {
   Reply answer(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       java.util.function.Consumer<String> preview, String userContent, boolean phoneReady, String model) {
     if (client == null) throw notConfigured(model);
-    return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model, null);
-  }
-
-  /**
-   * 자유대화(CHAT) 한 번: 웹 도구만, 넘기기 약속(CodiEscalation.RULE). 표시일 수 있는 앞부분은 화면에 흘리지 않고, 거절은 빈 글(=넘김).
-   * 이 모델을 쓸 수 없으면(4xx) null — 호출한 쪽이 다음 자리로 보낸다. 한도 소진은 그대로 던진다.
-   */
-  Reply chat(List<Exchange> history, String question, java.util.function.Consumer<String> preview, String userContent,
-      String model) {
-    if (client == null) throw notConfigured(model);
-    try {
-      return withinContext(history, question, null, null, new CodiEscalation.Guard(preview), userContent, false, model,
-          CodiEscalation.RULE);
-    } catch (ModelFailure failure) {
-      if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
-      LOG.warn("Codi Claude chat model unavailable ({}); using the next tier", failure.code);
-      return null;
-    }
+    return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model);
   }
 
   private static ResponseStatusException notConfigured(String model) {
@@ -335,16 +312,16 @@ class CodiMessages implements AutoCloseable {
    */
   private Reply withinContext(List<Exchange> history, String question, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,String userContent,
-      boolean phoneReady, String model, String rule) {
+      boolean phoneReady, String model) {
     if (photos != null && photos.items().size() >= PARTS_FROM) {
       String read = readPhotos(question, photos, model, preview);
-      return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model, rule);
+      return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model);
     }
     boolean noted = false;
     while (true) {
-      var params = request(history, question, photos, turn, userContent, model, rule);
+      var params = request(history, question, photos, turn, userContent, model);
       try {
-        return receive(params, turn, preview, phoneReady, model, rule != null);
+        return receive(params, turn, preview, phoneReady, model);
       } catch (ContextFull overflow) {
         if (overflow.continued && turn != null) turn.restart();
         var smaller = smaller(history, overflow.continued);
@@ -363,13 +340,13 @@ class CodiMessages implements AutoCloseable {
         }
         if (photos != null && photos.items().size() > 1) {
           String read = readPhotos(question, photos, model, preview);
-          return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model, rule);
+          return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model);
         }
         if (turn != null) {
           LOG.warn("Codi context overflow: answering without connector tools");
           turn.restart();
           return withinContext(history, question, photos, null, preview, userContent + WITHOUT_TOOLS_NOTE, phoneReady,
-              model, rule);
+              model);
         }
         throw overflow;
       }
@@ -411,7 +388,7 @@ class CodiMessages implements AutoCloseable {
         Thread.ofVirtual().factory())) {
       for (int n = 0; n < items.size(); n++) {
         var params = photoReading(question, items.get(n), n + 1, items.size(), model);
-        parts.add(pool.submit(() -> receive(params, null, ignored -> {}, false, model, false).text()));
+        parts.add(pool.submit(() -> receive(params, null, ignored -> {}, false, model).text()));
       }
       try {
         for (int n = 0; n < parts.size(); n++) collect(parts, n, items.size(), out, activity);
@@ -462,7 +439,7 @@ class CodiMessages implements AutoCloseable {
   }
 
   private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,
-      boolean phoneReady, String model, boolean chat) {
+      boolean phoneReady, String model) {
     var messages =
         client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
     var call = new CodiFailureLog.Call("Claude", model);
@@ -513,9 +490,6 @@ class CodiMessages implements AutoCloseable {
           }
         }
         for (var block : response.content()) block.text().ifPresent(t -> text.append(t.text()));
-        // 자유대화의 거절은 빈 글로 돌려 다음 자리로 넘긴다.
-        if (chat && stop.equals(BetaStopReason.REFUSAL))
-          return new Reply("", response.model().asString(), new Usage(input, output, cacheRead, cacheWrite));
         if (stop.equals(BetaStopReason.END_TURN) || stop.equals(BetaStopReason.REFUSAL)) {
           if (text.isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
             throw new Incomplete("empty_response");

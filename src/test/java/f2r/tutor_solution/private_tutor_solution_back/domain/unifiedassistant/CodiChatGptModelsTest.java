@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** ChatGPT 세 자리(자유대화 luna·일반 업무 terra·학원 핵심 업무 sol)와 넘기기·대체·한도 소진. 모델 응답은 로컬 서버로 흉내 낸다. */
+/** ChatGPT 자리(일반 업무 terra·학원 핵심 업무 sol, 가벼운 첫 단계 없음)와 한도 소진. 모델 응답은 로컬 서버로 흉내 낸다. */
 class CodiChatGptModelsTest {
   @TempDir Path directory;
   final JsonMapper json = JsonMapper.builder().build();
@@ -41,8 +41,8 @@ class CodiChatGptModelsTest {
   HttpServer server;
   volatile String reply = "{}";
 
-  static final CodiBrain.Route FREE_CHAT = CodiBrain.route(false, false, false);
-  static final CodiBrain.Route ACADEMY_CHAT = CodiBrain.route(true, false, false);
+  static final CodiBrain.Route FREE = CodiBrain.route(false, false, false);
+  static final CodiBrain.Route ACADEMY = CodiBrain.route(true, false, false);
   static final CodiBrain.Route ATTACHMENTS = CodiBrain.route(false, true, false);
 
   @BeforeEach
@@ -111,54 +111,29 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenFreeChat_whenLunaAnswers_thenOnlyLunaIsCalledWithWebSearchAndTheEscalationRule() throws Exception {
-    // given
-    texts.put("luna", "안녕하세요!");
+  void givenFreeTurn_whenAnswering_thenTerraAnswersInOneCallWithNoLunaFirst() throws Exception {
+    // given: 가벼운 첫 단계(CHAT)는 없다(원장 결정 2026-12-11)
+    texts.put("terra", "안녕하세요!");
     var provider = provider();
     // when
-    var reply = turns(provider).answer("auto", ACADEMY_CHAT, List.of(), "안녕", "안녕", null, academyTools(), quiet(), false);
+    var reply = turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false);
     // then
-    assertThat(models()).containsExactly("luna");
+    assertThat(models()).containsExactly("terra");
     assertThat(reply.text()).isEqualTo("안녕하세요!");
-    assertThat(reply.model()).isEqualTo("luna");
-    var tools = requests.getFirst().path("tools");
-    assertThat(tools).hasSize(2);
-    assertThat(tools.get(0).path("type").asText()).isEqualTo("web_search");
-    assertThat(tools.get(1).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
-    assertThat(requests.getFirst().path("instructions").asText()).endsWith(CodiEscalation.PHONE_RULE);
+    assertThat(reply.usage()).isEqualTo(new CodiMessages.Usage(6, 2, 4, 0));
   }
 
   @Test
-  void givenNonAcademyTurn_whenLunaEscalates_thenTerraAnswersWithoutTheMarkerAndUsageIsSummed() throws Exception {
+  void givenAcademyOwnerTurn_whenAnswering_thenSolAnswersFirstWithAcademyTools() throws Exception {
     // given
-    texts.put("luna", CodiEscalation.MARKER);
-    texts.put("terra", "보관함에서 찾았어요.");
-    var provider = provider();
-    var shown = new StringBuilder();
-    // when
-    var reply = turns(provider).answer("auto", FREE_CHAT, List.of(), "보관함에서 계약서 찾아줘", "보관함에서 계약서 찾아줘",
-        null, null, new CodiToolActivity(shown::append, ignored -> {}), false);
-    // then
-    assertThat(models()).containsExactly("luna", "terra");
-    assertThat(reply.text()).isEqualTo("보관함에서 찾았어요.");
-    assertThat(reply.model()).isEqualTo("terra");
-    assertThat(shown.toString()).isEqualTo("보관함에서 찾았어요.").doesNotContain(CodiEscalation.MARKER);
-    assertThat(reply.usage()).isEqualTo(new CodiMessages.Usage(12, 4, 8, 0));
-    assertThat(requests.get(1).path("instructions").asText()).doesNotContain(CodiEscalation.PHONE_RULE);
-  }
-
-  @Test
-  void givenAcademyOwnerTurn_whenLunaEscalates_thenSolAnswersWithAcademyTools() throws Exception {
-    // given
-    texts.put("luna", "  " + CodiEscalation.MARKER);
     texts.put("sol", "출결 초안을 만들었어요.");
     var provider = provider();
     // when
-    var reply = turns(provider).answer("auto", ACADEMY_CHAT, List.of(), "민수 출석", "민수 출석", null, academyTools(), quiet(), false);
+    var reply = turns(provider).answer("auto", ACADEMY, List.of(), "민수 출석", "민수 출석", null, academyTools(), quiet(), false);
     // then
-    assertThat(models()).containsExactly("luna", "sol");
+    assertThat(models()).containsExactly("sol");
     assertThat(reply.text()).isEqualTo("출결 초안을 만들었어요.");
-    assertThat(requests.get(1).path("tools").get(0).path("server_url").asText()).isEqualTo("https://example.test/mcp");
+    assertThat(requests.getFirst().path("tools").get(0).path("server_url").asText()).isEqualTo("https://example.test/mcp");
   }
 
   @Test
@@ -173,22 +148,6 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenLunaNotAllowedInProject_whenFreeChat_thenTerraAnswersAndLunaIsSkippedForAWhile() throws Exception {
-    // given
-    errors.put("luna", Map.entry(404, "{\"error\":{\"message\":\"The model `luna` does not exist or you do not have"
-        + " access to it.\",\"code\":\"model_not_found\"}}"));
-    texts.put("terra", "네, 말씀하세요.");
-    var provider = provider();
-    // when
-    var first = turns(provider).answer("auto", FREE_CHAT, List.of(), "안녕", "안녕", null, null, quiet(), false);
-    var second = turns(provider).answer("auto", FREE_CHAT, List.of(), "고마워", "고마워", null, null, quiet(), false);
-    // then
-    assertThat(first.text()).isEqualTo("네, 말씀하세요.");
-    assertThat(second.model()).isEqualTo("terra");
-    assertThat(models()).containsExactly("luna", "terra", "terra");
-  }
-
-  @Test
   void givenProjectAccessDenied_whenClassifying_thenOnlyModelAccess4xxFallsBack() {
     // given / when / then
     assertThat(CodiQuota.modelUnavailable("openai_provider_http_403_model_access")).isTrue();
@@ -198,18 +157,18 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenQuotaExhausted_whenLunaIsCalled_thenShortNoticeWithoutRetryOrFallback() throws Exception {
+  void givenQuotaExhausted_whenTerraIsCalled_thenShortNoticeWithoutRetryOrFallback() throws Exception {
     // given
-    errors.put("luna", Map.entry(429, "{\"error\":{\"message\":\"You exceeded your current quota.\","
+    errors.put("terra", Map.entry(429, "{\"error\":{\"message\":\"You exceeded your current quota.\","
         + "\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"));
     var provider = provider();
     // when / then
-    assertThatThrownBy(() -> turns(provider).answer("auto", FREE_CHAT, List.of(), "안녕", "안녕", null, null, quiet(), false))
+    assertThatThrownBy(() -> turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false))
         .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
           assertThat(e.getStatusCode().value()).isEqualTo(503);
           assertThat(e.getReason()).isEqualTo(CodiQuota.MESSAGE);
         });
-    assertThat(models()).containsExactly("luna");
+    assertThat(models()).containsExactly("terra");
   }
 
   @Test
@@ -225,45 +184,26 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenPlainRateLimit_whenLunaIsCalled_thenNormalModelFailureAndNoFallback() throws Exception {
+  void givenPlainRateLimit_whenTerraIsCalled_thenNormalModelFailureAndNoFallback() throws Exception {
     // given
-    errors.put("luna", Map.entry(429, "{\"error\":{\"message\":\"Rate limit reached for requests\","
+    errors.put("terra", Map.entry(429, "{\"error\":{\"message\":\"Rate limit reached for requests\","
         + "\"code\":\"rate_limit_exceeded\"}}"));
     var provider = provider();
     // when / then
-    assertThatThrownBy(() -> turns(provider).answer("auto", FREE_CHAT, List.of(), "안녕", "안녕", null, null, quiet(), false))
+    assertThatThrownBy(() -> turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false))
         .isInstanceOfSatisfying(CodiMessages.ModelFailure.class,
             failure -> assertThat(failure.code).startsWith("openai_provider_http_429"));
-    assertThat(models()).containsExactly("luna");
+    assertThat(models()).containsExactly("terra");
   }
 
   @Test
-  void givenLegacySingleModel_whenFreeChat_thenNoLunaAttemptAndNoEscalationRule() throws Exception {
+  void givenLegacySingleModel_whenFreeTurn_thenOnlyTheLegacyModelIsCalled() throws Exception {
     // given
     var provider = provider("legacy", "legacy", "legacy");
     // when
-    turns(provider).answer("auto", FREE_CHAT, List.of(), "안녕", "안녕", null, null, quiet(), false);
+    turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false);
     // then
     assertThat(models()).containsExactly("legacy");
-    assertThat(requests.getFirst().path("instructions").asText()).doesNotContain(CodiEscalation.MARKER);
-  }
-
-  @Test
-  void givenStreamedChatText_whenItMightBeTheMarker_thenGuardHoldsItAndReleasesNormalText() {
-    // given
-    var marker = new StringBuilder();
-    var normal = new StringBuilder();
-    var holding = new CodiEscalation.Guard(marker::append);
-    var passing = new CodiEscalation.Guard(normal::append);
-    // when
-    holding.accept(" <<ESC");
-    holding.accept("ALATE>>");
-    passing.accept("<");
-    passing.accept("b>안녕");
-    passing.accept("하세요");
-    // then
-    assertThat(marker.toString()).isEmpty();
-    assertThat(normal.toString()).isEqualTo("<b>안녕하세요");
   }
 
   @Test

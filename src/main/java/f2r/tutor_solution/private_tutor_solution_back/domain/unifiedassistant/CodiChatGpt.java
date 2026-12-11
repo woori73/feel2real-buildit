@@ -12,14 +12,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,16 +29,12 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 final class CodiChatGpt {
-  /** 자유대화 모델을 쓸 수 없다는 4xx를 받으면 이 시간 동안 바로 다음 자리로 보낸다(프로젝트에서 허용하면 재시작 없이 돌아온다). */
-  static final Duration CHAT_RETRY = Duration.ofHours(1);
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiChatGpt.class);
 
   /** 자유대화(luna)·일반 업무(terra)·학원 핵심 업무(sol). 모델 이름은 환경변수로만 바꾼다(코드 허용 목록 없음). */
   private final String chatModel;
   private final String lightModel;
   private final String workModel;
-  private final AtomicBoolean chatUnavailableLogged = new AtomicBoolean();
-  private volatile Instant chatBlockedUntil = Instant.MIN;
   private final String keyFile;
   private final InstantSource clock;
   private final ObjectMapper json;
@@ -103,13 +97,7 @@ final class CodiChatGpt {
     return model(work ? CodiBrain.Tier.WORK : CodiBrain.Tier.LIGHT);
   }
 
-  private record Attempt(String text, boolean refused, String model, long input, long output, long cached,
-      CodiPhoneAction.Plan phone) {
-    CodiMessages.Reply reply() {
-      return new CodiMessages.Reply(refused ? "" : text, model, new CodiMessages.Usage(input - cached, output, cached, 0),
-          refused ? null : phone);
-    }
-  }
+  private record Attempt(String text, String model, long input, long output, long cached, CodiPhoneAction.Plan phone) {}
 
   /**
    * Claude 쪽 phoneTool()과 같은 이름·설명·입력 형식의 Responses 함수 도구. 세 자리 모두 마지막 도구로 둔다(앞부분 캐시 유지).
@@ -132,40 +120,6 @@ final class CodiChatGpt {
     return java.util.Collections.unmodifiableMap(tool);
   }
 
-  /** 자유대화 모델을 지금 시도할 수 있는가(설정 있음·4xx 뒤 대기 중 아님). */
-  boolean chatReady() {
-    return !chatModel.isBlank() && !clock.instant().isBefore(chatBlockedUntil);
-  }
-
-  /**
-   * 자유대화(CHAT) 한 번: 도구는 웹 검색만, 지시문 끝에 넘기기 약속. 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않는다.
-   * 거절이면 빈 글(=넘김). 모델을 쓸 수 없으면(설정 없음·4xx) null — 호출한 쪽이 다음 자리로 보낸다. 한도 소진은 그대로 던진다.
-   */
-  CodiMessages.Reply chat(List<CodiMessages.Exchange> history, String prompt, CodiToolActivity activity) {
-    return chat(history, prompt, activity, false);
-  }
-
-  /** phoneReady: 이 요청을 보낸 앱에서 휴대폰 직접 조작이 준비됐는가. 자유대화도 휴대폰 카드(phone_action)는 바로 만든다. */
-  CodiMessages.Reply chat(List<CodiMessages.Exchange> history, String prompt, CodiToolActivity activity,
-      boolean phoneReady) {
-    if (!chatReady()) return null;
-    try {
-      long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-      return attempt(chatModel, input(history, prompt, null), null, activity, deadline, CodiEscalation.PHONE_RULE,
-          phoneReady, new CodiFailureLog.Call("OpenAI", chatModel)).reply();
-    } catch (CodiMessages.ModelFailure failure) {
-      if (!CodiQuota.modelUnavailable(failure.code)) throw failure;
-      unavailable(failure.code);
-      return null;
-    }
-  }
-
-  private void unavailable(String code) {
-    chatBlockedUntil = clock.instant().plus(CHAT_RETRY);
-    if (chatUnavailableLogged.compareAndSet(false, true))
-      LOG.warn("Codi chat model {} is not available to this OpenAI project ({}); using the next tier", chatModel, code);
-  }
-
   /** LIGHT·WORK 자리의 전체 답(WORK·학원 원장이면 F2R·Wiki 도구, 사진). */
   CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier) {
@@ -177,7 +131,7 @@ final class CodiChatGpt {
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier, boolean phoneReady) {
     long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
     var call = new CodiFailureLog.Call("OpenAI", model(tier));
-    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, null, phoneReady, call);
+    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, phoneReady, call);
     if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
       throw failure("empty_response", turn, call, null, null, null);
     return new CodiMessages.Reply(done.text(), done.model(),
@@ -196,8 +150,6 @@ final class CodiChatGpt {
    */
   Completion student(CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history, String question,
       byte[] photo, String mime, CodiStudentModels.Tools tools) {
-    boolean chat = tier == CodiBrain.Tier.CHAT;
-    if (chat && !chatReady()) return null;
     String model = model(tier);
     var input = input(history, question, null);
     if (photo != null) {
@@ -220,19 +172,12 @@ final class CodiChatGpt {
       var body = new java.util.LinkedHashMap<String, Object>();
       body.put("model", model);
       body.put("store", false);
-      body.put("instructions", chat ? instructions + "\n" + CodiEscalation.STUDENT_RULE : instructions);
+      body.put("instructions", instructions);
       body.put("input", input);
       body.put("tools", functions);
       if (tools != null) body.put("include", List.of("reasoning.encrypted_content"));
       body.put("max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-      JsonNode response;
-      try {
-        response = post(body, key(model), studentCall);
-      } catch (CodiMessages.ModelFailure failure) {
-        if (!chat || round > 0 || !CodiQuota.modelUnavailable(failure.code)) throw failure;
-        unavailable(failure.code);
-        return null;
-      }
+      JsonNode response = post(body, key(model), studentCall);
       var usage = response.path("usage");
       in += usage.path("input_tokens").asLong();
       out += usage.path("output_tokens").asLong();
@@ -286,23 +231,21 @@ final class CodiChatGpt {
   }
 
   /**
-   * rule != null: 자유대화(도구는 웹 검색·휴대폰 카드만, 지시문 끝에 rule, 표시일 수 있는 앞부분과 거절은 화면에 흘리지 않음).
    * phone_action 함수 호출은 Claude 쪽(CodiMessages.receive)과 같이 카드로 바꿔 바로 돌려주고, 값이 맞지 않으면 그 이유를
    * function_call_output으로 돌려 모델이 다시 묻게 한다.
    */
   private Attempt attempt(String model, List<Object> input, CodiAgentMcp.Turn turn, CodiToolActivity activity,
-      long deadline, String rule, boolean phoneReady, CodiFailureLog.Call call) {
-    boolean chat = rule != null;
+      long deadline, boolean phoneReady, CodiFailureLog.Call call) {
     String key = key(model);
     var tools = new ArrayList<Map<String, Object>>();
-    if (turn != null && !chat) {
+    if (turn != null) {
       tools.add(server("f2r", turn.url(), turn.bearer()));
       tools.add(server("wiki", turn.url() + "/wiki", turn.bearer()));
     }
     tools.add(Map.of("type", "web_search"));
     tools.add(PHONE_FUNCTION);
-    String instructions = CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock) + (chat ? "\n" + rule : "");
-    var live = chat ? new CodiToolActivity(new CodiEscalation.Guard(activity), ignored -> {}) : activity;
+    String instructions = CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock);
+    var live = activity;
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
     while (System.nanoTime() < deadline) {
@@ -310,13 +253,13 @@ final class CodiChatGpt {
           "instructions", instructions,
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-      var response = stream(request, key, deadline, turn, live, chat, call);
+      var response = stream(request, key, deadline, turn, live, call);
       var usage = response.path("usage");
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
       cachedTokens += usage.path("input_tokens_details").path("cached_tokens").asLong();
 
-      var groups = turn == null || chat ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
+      var groups = turn == null ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
       if (!groups.isEmpty()) {
         response.path("output").forEach(input::add);
         for (var group : groups) {
@@ -329,7 +272,6 @@ final class CodiChatGpt {
       }
 
       var answer = new StringBuilder();
-      boolean refused = false;
       var calls = new ArrayList<JsonNode>();
       for (var item : response.path("output")) {
         if ("function_call".equals(item.path("type").asText())) calls.add(item);
@@ -337,14 +279,11 @@ final class CodiChatGpt {
         for (var part : item.path("content")) {
           String type = part.path("type").asText();
           if ("output_text".equals(type)) answer.append(part.path("text").asText());
-          if ("refusal".equals(type)) {
-            refused = true;
-            answer.append(part.path("refusal").asText());
-          }
+          if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
         }
       }
       String answerModel = response.path("model").asText(model);
-      if (!calls.isEmpty() && !(refused && chat)) {
+      if (!calls.isEmpty()) {
         // 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
         String rejection;
         try {
@@ -352,11 +291,11 @@ final class CodiChatGpt {
             throw new IllegalArgumentException("지원하지 않는 도구입니다.");
           var plan = CodiPhoneAction.parse(arguments(calls.getFirst()), phoneReady);
           String lead = answer.toString().strip();
-          return new Attempt((lead.isEmpty() ? "" : lead + "\n\n") + plan.summary(), false, answerModel,
+          return new Attempt((lead.isEmpty() ? "" : lead + "\n\n") + plan.summary(), answerModel,
               inputTokens, outputTokens, cachedTokens, plan);
         } catch (IllegalArgumentException | IllegalStateException rejected) {
           if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
-            return new Attempt(CodiPhoneAction.PRIVATE_NOTICE, false, answerModel, inputTokens, outputTokens,
+            return new Attempt(CodiPhoneAction.PRIVATE_NOTICE, answerModel, inputTokens, outputTokens,
                 cachedTokens, null);
           rejection = rejected.getMessage() == null ? "값을 확인해 주세요." : rejected.getMessage();
         }
@@ -371,7 +310,7 @@ final class CodiChatGpt {
         }
         continue;
       }
-      return new Attempt(answer.toString(), refused && chat, answerModel,
+      return new Attempt(answer.toString(), answerModel,
           inputTokens, outputTokens, cachedTokens, null);
     }
     throw failure("provider_timeout", turn, call, "deadline", null, null);
@@ -459,7 +398,7 @@ final class CodiChatGpt {
   }
 
   private JsonNode stream(Map<String, Object> body, String key, long deadline,
-      CodiAgentMcp.Turn turn, CodiToolActivity activity, boolean quietRefusal, CodiFailureLog.Call call) {
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiFailureLog.Call call) {
     try {
       long timeout = Math.max(1, deadline - System.nanoTime());
       var request = HttpRequest.newBuilder(endpoint)
@@ -492,7 +431,7 @@ final class CodiChatGpt {
                 if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
               }
               case "response.refusal.delta" -> {
-                if (!quietRefusal && (turn == null || !turn.hasPendingPhotos())) activity.accept(event.path("delta").asText());
+                if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
               }
               case "response.output_item.added" -> {
                 var item = event.path("item");

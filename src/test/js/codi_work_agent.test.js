@@ -37,6 +37,28 @@ test('given split UTF-8 frames when streaming then preview text before the final
   assert.deepEqual(await answer, {message:'완료',cards:[]});
 });
 
+test('given a stream cut before the final answer when reading then the error is marked lost so the screen re-attaches instead of resending', async () => {
+  // given: 진행 글만 오고 연결이 끊긴 스트림(다른 앱으로 넘어감·네트워크 끊김)
+  const { readAnswer } = require('../../main/resources/static/js/codi_work_agent.js');
+  const response = new Response('{"text":"사진 읽는 중"}\n', {headers: {'Content-Type': 'application/x-ndjson'}});
+  // when
+  const error = await readAnswer(response, () => {}).catch(failure => failure);
+  // then
+  assert.equal(error.lost, true);
+  assert.match(error.message, /같은 요청/);
+});
+
+test('given a server error frame when reading then the failure is not treated as a lost connection', async () => {
+  // given
+  const { readAnswer } = require('../../main/resources/static/js/codi_work_agent.js');
+  const response = new Response('{"error":"답변을 완료하지 못했습니다."}\n', {headers: {'Content-Type': 'application/x-ndjson'}});
+  // when
+  const error = await readAnswer(response, () => {}).catch(failure => failure);
+  // then
+  assert.equal(error.lost, undefined);
+  assert.equal(error.message, '답변을 완료하지 못했습니다.');
+});
+
 test('given phone control ready when building payload then only a flag is added and no words are inspected', () => {
   const { payload } = require('../../main/resources/static/js/codi_work_agent.js');
   globalThis.codiPhoneReady = true;
@@ -240,4 +262,47 @@ test('given a share-screen name when sending assistant names then only the app n
   // when / then
   assert.equal(assistantName('Claude에게 질문하기'), 'Claude');
   assert.equal(assistantName('피클'), '피클');
+});
+
+test('given ten registered assistants and a card for one when laying out the handoff card then one main button and the rest folded', () => {
+  // given: 원장 실사용(2026-12-11) — 위임 카드에 비서 단추가 10개 가까이 줄지어 나온 일
+  const { handoffLayout } = require('../../main/resources/static/js/codi_work_agent.js');
+  const available = Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, label: '가명 ' + (i + 1) }));
+  // when
+  const named = handoffLayout({ app: 'ASSISTANT_4', action: 'DELEGATE' }, available);
+  const both = handoffLayout({ app: 'ASSISTANTS', action: 'DELEGATE' }, available);
+  // then: 부른 비서 하나만 큰 단추, 나머지 9개는 「다른 비서」 안
+  assert.equal(named.main.slot, 4);
+  assert.equal(named.others.length, 9);
+  assert.ok(!named.others.includes(named.main));
+  assert.equal(both.main.slot, 1);
+  assert.equal(both.others.length, 9);
+});
+
+test('given the named assistant is not on the device when laying out the handoff card then no main button and everything folded', () => {
+  // given
+  const { handoffLayout } = require('../../main/resources/static/js/codi_work_agent.js');
+  const available = [{ slot: 1, label: '가명 1' }, { slot: 2, label: '가명 2' }];
+  // when
+  const layout = handoffLayout({ app: 'ASSISTANT_7', action: 'DELEGATE' }, available);
+  // then
+  assert.equal(layout.main, null);
+  assert.equal(layout.others.length, 2);
+  assert.deepEqual(handoffLayout({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), { main: null, others: [] });
+});
+
+test('given a handoff card when choosing its guidance then one short line that never asks to pick the app', () => {
+  // given
+  const { handoffHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const claude = handoffHint('Claude');
+  const other = handoffHint('가명 1');
+  const shareOnly = handoffHint(null);
+  // then: Claude는 사용자 요금제로 이어서 처리, 다른 비서는 보내기만, 줄바꿈 없는 한 줄
+  assert.equal(claude, 'Claude에서 이어서 합니다 · 내 Claude 요금제로 처리');
+  assert.equal(other, '누르면 가명 1에 지시가 채워져요 · 보내기만 눌러 주세요');
+  for (const line of [claude, other, shareOnly]) {
+    assert.ok(!line.includes('\n'));
+    assert.ok(!/받을 앱과 대상|비서 앱이 열리면/.test(line));
+  }
 });

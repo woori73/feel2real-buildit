@@ -234,6 +234,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     Instant started = clock.instant();
+    // 사진 나눠 읽기처럼 몇 분 걸리는 턴도 끝까지 이 요청의 차례로 둔다. 서버가 죽으면 갱신이 멈춰 300초 뒤 풀린다.
+    var keeper = LEASE_KEEPER.scheduleWithFixedDelay(() -> renewLease(room.id(), lease),
+        LEASE_RENEW.toSeconds(), LEASE_RENEW.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
     try {
       if (body.sharedMaterial() != null && photos == null) {
         var share = body.sharedMaterial();
@@ -256,8 +259,46 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       logGatewayFailure(failure, body, preview, started);
       throw failure;
     } finally {
+      keeper.cancel(false);
       release(room, lease);
     }
+  }
+
+  /** 답을 만드는 동안 차례(lease)를 늘리는 간격. 차례 길이(300초)보다 짧아야 한다. */
+  static final Duration LEASE_RENEW = Duration.ofSeconds(60);
+  private static final java.util.concurrent.ScheduledExecutorService LEASE_KEEPER =
+      java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task -> {
+        var thread = new Thread(task, "codi-lease-keeper");
+        thread.setDaemon(true);
+        return thread;
+      });
+
+  /** 아직 이 요청이 차례를 쥐고 있으면 300초 더 늘린다. 다른 요청이 가져갔으면 아무것도 바꾸지 않는다. */
+  boolean renewLease(UUID room, String lease) {
+    try {
+      return db.update("UPDATE codi_agent_rooms SET inflight_until=? WHERE id=? AND inflight_id=?",
+          Timestamp.from(clock.instant().plusSeconds(300)), room.toString(), lease) == 1;
+    } catch (RuntimeException failure) {
+      org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+          .warn("Codi lease renewal skipped: {}", failure.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  /** 다시 붙기: 이 requestId의 답이 대화에 저장됐으면 화면에 보일 답, 아니면 null. */
+  Answer savedAnswer(AuthenticatedPrincipal p, long academy, UUID requestId) {
+    var room = room(p, academy, false);
+    if (room == null) return null;
+    return history(room).stream().filter(t -> t.request().equals(requestId.toString())).findFirst()
+        .map(t -> new Answer(room.conversation(), t.displayReply(), cards(t), null, t.model(), null, t.tools(), t.views()))
+        .orElse(null);
+  }
+
+  /** 내 방에서 지금 답을 만드는 요청이 있는지(차례가 아직 유효한지). 다른 서버가 돌리는 턴도 여기서 보인다. */
+  boolean working(AuthenticatedPrincipal p, long academy) {
+    var until = db.query("SELECT inflight_until FROM codi_agent_rooms WHERE owner_id=? AND academy_id=? AND inflight_id IS NOT NULL",
+        (r, n) -> r.getTimestamp(1), p.userId(), academy);
+    return !until.isEmpty() && until.getFirst() != null && until.getFirst().toInstant().isAfter(clock.instant());
   }
 
   /**
@@ -293,7 +334,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return brain.provider(body.brain());
   }
 
-  /** 이 턴의 ChatGPT 자리(자유대화 luna → terra/sol, 학원 핵심 업무 sol). 근거: CODI_MODEL_POLICY_r1 §3-1. */
+  /** 이 턴의 자리(학원 도구·첨부·카드 답 = WORK, 그 밖 = LIGHT, 가벼운 첫 단계 없음). 근거: CODI_MODEL_POLICY_r1 §3-1. */
   static CodiBrain.Route route(long academy, CodiAgentMcp.Turn turn, CodiGradingPhotos photos, Request body) {
     return CodiBrain.route(academy != CodiAppAccess.PERSONAL && turn != null && turn.hasCoordinatorAccess(),
         photos != null || !body.attachmentSources().isEmpty(),

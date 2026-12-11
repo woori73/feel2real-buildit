@@ -111,7 +111,7 @@ class CodiAssistantNamesTest {
     // given: 지시문에 기기 상태·등록 비서 목록이 들어간 일(2026-12-11)
     String rule = CodiPhoneAction.ASSISTANT_NAME_RULE;
     // when / then
-    assertThat(rule).contains("맡길 지시문에는 사용자가 시킨 일만 쓰고, 기기 상태·등록 비서 목록·내부 이름표");
+    assertThat(rule).contains("카드 대상 값과 기기 상태는 코디 안쪽 값입니다");
     assertThat(CodiAgentPrompt.SYSTEM).contains(rule);
     assertThat(CodiMessages.SYSTEM).contains(rule);
   }
@@ -148,7 +148,7 @@ class CodiAssistantNamesTest {
     String work = CodiAgentPrompt.SYSTEM;
     String agent = CodiMessages.SYSTEM;
     // then
-    assertThat(rule).contains("이름으로만").contains("비서 설정").contains("번호로 말하지 마세요");
+    assertThat(rule).contains("사용자가 붙인 비서 이름").contains("그 이름으로 말합니다");
     assertThat(work).contains(rule);
     assertThat(agent).contains(rule);
   }

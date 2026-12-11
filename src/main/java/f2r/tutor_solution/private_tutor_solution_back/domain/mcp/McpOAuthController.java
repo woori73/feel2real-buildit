@@ -16,6 +16,42 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @lombok.extern.slf4j.Slf4j
 public class McpOAuthController {
+  /** 동의 화면의 항목 이름. 도구 권한 오류 문장(McpToolErrors)도 같은 이름을 쓴다. */
+  static final Map<String, String> SCOPE_LABELS =
+      Map.ofEntries(
+          Map.entry("catalog:read", "전체 서비스·페이지 목록"),
+          Map.entry("studio:read", "AI AGENT 제작 자료"),
+          Map.entry("academy:read", "AcademyCraft 학생·반·출결·상담·공지"),
+          Map.entry("easy:read", "F2R 장부 금융·거래 자료"),
+          Map.entry("admissions:read", "입시상담 자료와 상담 이력"),
+          Map.entry("wiki:read", "내신·모의고사 위키 자료"),
+          Map.entry("grammar:read", "문법 문제은행"),
+          Map.entry("buildit:read", "BUILD IT 홈페이지·작업 이력"),
+          Map.entry("chart:read", "BUILD IT CHART"),
+          Map.entry("newstart:read", "NewStart·지피지기 자료"),
+          Map.entry("members:read", "회원·학원 정보"),
+          Map.entry("content:read", "콘텐츠·상담·공지·출판 자료"),
+          Map.entry("learning:read", "수업·학습·시험·영상 자료"),
+          Map.entry("analytics:read", "서비스 이용 현황"),
+          Map.entry("wemade:read", "위메이드 저장 분석 자료"),
+          Map.entry("choonggi:read", "CHOONGGI 콘텐츠"),
+          Map.entry("originals:read", "원본·이미지 파생본을 마스킹 없이 외부 AI에 제공 (별도 경고 확인 필요)"),
+          Map.entry(
+              "studio:propose",
+              "AI AGENT 제작소에 검수 의견·수정 작업·새 버전 파일 등록 (승인·삭제·공개 불가, 별도 경고 확인 필요)"),
+          Map.entry("academy-move:write", "학원이사 글 등록·AI 정리·대화 읽기 (관리자 전용, 원문 파일 제외)"),
+          Map.entry("student-roster:read", "학생명단(시간표) 집계로 학원 발전 방안 논의 (관리자 전용, 실명·원본 파일 제외, 가명 S001…)"),
+          Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
+          Map.entry("cafe:write", "카페 글 등록: 개인워크아웃 게시판에 새 글 등록·등록 이력 조회 (관리자 전용, 외부 카페에 게시, 수정·삭제 불가)"),
+          Map.entry("bizplan:write","내 사업체의 회의 기록·양식을 확인하고 고른 조언을 문서에 반영"),
+          Map.entry("inbox:write","내 코디 자료함에 파일 보내기와 처리 상태 확인"),
+          Map.entry("device:control", "기기 제어 · 내 학원 LG 청소기의 상태를 확인하고 요청한 동작 실행"),
+          Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
+          Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
+          Map.entry("assistant-room:write", "비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 (방 만들기·글 올리기·다른 AI 글 읽기, 글 수정·삭제 불가)"),
+          Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
+          Map.entry("offline_access", "30일 동안 연결 자동 갱신"));
+
   private final McpOAuth oauth;
   private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiSettingsService settings;
 
@@ -89,41 +125,7 @@ public class McpOAuthController {
     model.addAttribute("serverName", McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
-    model.addAttribute(
-        "scopeLabels",
-        Map.ofEntries(
-            Map.entry("catalog:read", "전체 서비스·페이지 목록"),
-            Map.entry("studio:read", "AI AGENT 제작 자료"),
-            Map.entry("academy:read", "AcademyCraft 학생·반·출결·상담·공지"),
-            Map.entry("easy:read", "F2R 장부 금융·거래 자료"),
-            Map.entry("admissions:read", "입시상담 자료와 상담 이력"),
-            Map.entry("wiki:read", "내신·모의고사 위키 자료"),
-            Map.entry("grammar:read", "문법 문제은행"),
-            Map.entry("buildit:read", "BUILD IT 홈페이지·작업 이력"),
-            Map.entry("chart:read", "BUILD IT CHART"),
-            Map.entry("newstart:read", "NewStart·지피지기 자료"),
-            Map.entry("members:read", "회원·학원 정보"),
-            Map.entry("content:read", "콘텐츠·상담·공지·출판 자료"),
-            Map.entry("learning:read", "수업·학습·시험·영상 자료"),
-            Map.entry("analytics:read", "서비스 이용 현황"),
-            Map.entry("wemade:read", "위메이드 저장 분석 자료"),
-            Map.entry("choonggi:read", "CHOONGGI 콘텐츠"),
-            Map.entry("originals:read", "원본·이미지 파생본을 마스킹 없이 외부 AI에 제공 (별도 경고 확인 필요)"),
-            Map.entry(
-                "studio:propose",
-                "AI AGENT 제작소에 검수 의견·수정 작업·새 버전 파일 등록 (승인·삭제·공개 불가, 별도 경고 확인 필요)"),
-            Map.entry("academy-move:write", "학원이사 글 등록·AI 정리·대화 읽기 (관리자 전용, 원문 파일 제외)"),
-            Map.entry("student-roster:read", "학생명단(시간표) 집계로 학원 발전 방안 논의 (관리자 전용, 실명·원본 파일 제외, 가명 S001…)"),
-            Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
-            Map.entry("cafe:write", "카페 글 등록: 개인워크아웃 게시판에 새 글 등록·등록 이력 조회 (관리자 전용, 외부 카페에 게시, 수정·삭제 불가)"),
-            Map.entry("bizplan:write","내 사업체의 회의 기록·양식을 확인하고 고른 조언을 문서에 반영"),
-            Map.entry("inbox:write","내 코디 자료함에 파일 보내기와 처리 상태 확인"),
-            Map.entry("device:control", "기기 제어 · 내 학원 LG 청소기의 상태를 확인하고 요청한 동작 실행"),
-            Map.entry("coord:draft", "F2R 코디네이터: 학생 검색·등록 초안, 제작 요청·사용량 조회 (자기 학원만). 출결·채점 사진·수납은 관리자와 허용된 시험 원장"),
-            Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
-            Map.entry("assistant-room:write", "비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 (방 만들기·글 올리기·다른 AI 글 읽기, 글 수정·삭제 불가)"),
-            Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
-            Map.entry("offline_access", "30일 동안 연결 자동 갱신")));
+    model.addAttribute("scopeLabels", SCOPE_LABELS);
     List<String> scopes =
         details.get("scope").isBlank()
             ? oauth.scopes(p)

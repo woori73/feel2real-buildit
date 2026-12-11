@@ -24,6 +24,7 @@ public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
   @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
   @org.springframework.beans.factory.annotation.Autowired private CodiProactiveAlerts proactiveAlerts;
+  @org.springframework.beans.factory.annotation.Autowired private CodiTurnJobs jobs = new CodiTurnJobs();
   private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -136,7 +137,7 @@ public class CodiWorkAgentController {
     requireOrigin(request, response);
     long academy = access.requireWorkspace(principal);
     checkReferences(principal, body, List.of());
-    return conversation.send(principal, academy, body, null);
+    return job(principal, academy, body, null).await();
   }
 
   @PostMapping(value = "/conversation", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -149,7 +150,49 @@ public class CodiWorkAgentController {
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
     var attachments = CodiGradingPhotos.read(images, photos);
-    return conversation.send(principal, academy, body, attachments);
+    return job(principal, academy, body, attachments).await();
+  }
+
+  /**
+   * 다시 붙기: 화면이 다른 앱에서 돌아오거나 연결이 끊긴 뒤, 보낸 턴(requestId)의 상태만 읽는다. 다시 보내지 않는다.
+   * 이 서버가 돌리는 중이면 RUNNING과 지금까지의 글·단계, 끝났으면 DONE과 답, 실패면 FAILED와 안내 한 줄.
+   * 서버 메모리에 없으면 대화에 저장된 답(DONE) → 방이 아직 일하는 중(RUNNING) → 모름(404) 순으로 확인한다.
+   */
+  @GetMapping("/conversation/turns/{requestId}")
+  public Map<String, Object> turn(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @PathVariable java.util.UUID requestId, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    long academy = access.requireWorkspace(principal);
+    var job = jobs.find(new CodiTurnJobs.Key(principal.userId(), academy, requestId));
+    if (job != null) {
+      var now = job.snapshot();
+      var body = new java.util.LinkedHashMap<String, Object>();
+      body.put("state", now.state().name());
+      body.put("elapsedSeconds", now.elapsedSeconds());
+      body.put("text", now.text());
+      body.put("tools", now.tools());
+      if (now.answer() != null) body.put("answer", now.answer());
+      if (now.failure() != null) body.put("message", failureMessage(now.failure()));
+      return body;
+    }
+    var saved = conversation.savedAnswer(principal, academy, requestId);
+    if (saved != null) return Map.of("state", CodiTurnJobs.State.DONE.name(), "answer", saved);
+    if (conversation.working(principal, academy))
+      return Map.of("state", CodiTurnJobs.State.RUNNING.name(), "text", "", "tools", List.of());
+    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 요청을 찾지 못했습니다. 다시 보내 주세요.");
+  }
+
+  /** 이 턴을 서버 작업으로 돌린다(같은 requestId면 같은 작업). 화면 연결이 끊겨도 답은 끝까지 만들어 저장한다. */
+  private CodiTurnJobs.Job job(AuthenticatedPrincipal principal, long academy, CodiWorkAgent.Request body,
+      CodiGradingPhotos photos) {
+    if (body == null || body.requestId() == null)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대화 요청을 확인해 주세요.");
+    return jobs.start(new CodiTurnJobs.Key(principal.userId(), academy, body.requestId()),
+        activity -> conversation.send(principal, academy, body, photos, activity));
+  }
+
+  private static String failureMessage(RuntimeException failure) {
+    return CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.";
   }
 
   @PostMapping(value = "/conversation", params = "stream", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -184,26 +227,42 @@ public class CodiWorkAgentController {
 
   private void stream(AuthenticatedPrincipal principal, long academy, CodiWorkAgent.Request body,
       CodiGradingPhotos photos, HttpServletResponse response) throws java.io.IOException {
+    var job = job(principal, academy, body, photos);
     response.setHeader("X-Accel-Buffering", "no");
     response.setCharacterEncoding("UTF-8");
     response.setContentType("application/x-ndjson");
     var writer = new java.io.PrintWriter(response.getOutputStream(), false, java.nio.charset.StandardCharsets.UTF_8);
+    var events = job.subscribe();
     try {
-      var answer = conversation.send(principal, academy, body, photos, new CodiToolActivity(
-              text -> { writer.println(JSON.writeValueAsString(Map.of("text", text))); writer.flush(); },
-              step -> { writer.println(JSON.writeValueAsString(Map.of("tool", step))); writer.flush(); }));
-      writer.println(JSON.writeValueAsString(Map.of("answer", answer)));
-    } catch (RuntimeException failure) {
-      if (!response.isCommitted()) {
-        response.resetBuffer();
-        response.setContentType("application/json");
-        throw failure;
+      while (true) {
+        CodiTurnJobs.Event event;
+        try {
+          event = events.take();
+        } catch (InterruptedException stopping) {
+          Thread.currentThread().interrupt();
+          return;
+        }
+        if (event.end()) {
+          if (event.failure() == null) writer.println(JSON.writeValueAsString(Map.of("answer", event.answer())));
+          else if (!response.isCommitted()) {
+            response.resetBuffer();
+            response.setContentType("application/json");
+            throw event.failure();
+          } else {
+            // 사용 한도 소진은 이미 글이 흐른 뒤에도 같은 안내를 보인다.
+            writer.println(JSON.writeValueAsString(Map.of("error", failureMessage(event.failure()))));
+          }
+          writer.flush();
+          return;
+        }
+        writer.println(JSON.writeValueAsString(event.text() != null ? Map.of("text", event.text()) : Map.of("tool", event.tool())));
+        writer.flush();
+        // 화면이 떠났다(다른 앱·연결 끊김). 작업은 서버에서 계속 돌아 답을 저장하고, 화면은 돌아와 다시 붙는다.
+        if (writer.checkError()) return;
       }
-      // 사용 한도 소진은 이미 글이 흐른 뒤에도 같은 안내를 보인다.
-      writer.println(JSON.writeValueAsString(Map.of("error",
-          CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.")));
+    } finally {
+      job.unsubscribe(events);
     }
-    writer.flush();
   }
 
   @ExceptionHandler(CodiMessages.ModelFailure.class)

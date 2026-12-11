@@ -116,7 +116,7 @@ class McpCoordinatorToolsTest {
     var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_pc_task_claim",
         JsonMapper.builder().build().createObjectNode().put("jobId", "example").put("worker", "CLOUD")))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_role_required");
     assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext()).isSameAs(previous);
   }
 
@@ -323,8 +323,8 @@ class McpCoordinatorToolsTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.CsvSource({"6,coord:draft", "5,catalog:read"})
-  void givenUnlistedTutorOrMissingConsent_whenCallingGovSupport_thenDenied(long uid, String scope) {
+  @org.junit.jupiter.params.provider.CsvSource({"6,coord:draft,coord_role_required", "5,catalog:read,coord_admin_consent_required"})
+  void givenUnlistedTutorOrMissingConsent_whenCallingGovSupport_thenDenied(long uid, String scope, String reason) {
     // given
     var oauth = oauth("coord:draft");
     ReflectionTestUtils.setField(oauth, "tutorPolicy",
@@ -336,7 +336,7 @@ class McpCoordinatorToolsTest {
     assertThat(gateway.tools(identity)).extracting(t -> t.get("name")).doesNotContain("f2r_gov_support_list");
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_gov_support_list",
         JsonMapper.builder().build().createObjectNode()))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining(reason);
   }
 
   @org.junit.jupiter.params.ParameterizedTest

@@ -38,7 +38,7 @@ public class CodiStudentModels {
 
   public record Exchange(String question, String answer) {}
 
-  /** tier: 실제로 답한 자리(chat|light|work). 사용량은 넘긴 경우·도구 반복을 모두 더한 값. input은 캐시 읽기 제외. */
+  /** tier: 실제로 답한 자리(light|work). 사용량은 도구 반복을 모두 더한 값. input은 캐시 읽기 제외. */
   public record Result(String text, String model, String tier, long input, long output, long cacheRead) {}
 
   /** 학생 도구 정의 한 개: 이름·설명·JSON 스키마(object). 두 공급자가 같은 정의를 쓴다. */
@@ -75,34 +75,21 @@ public class CodiStudentModels {
   }
 
   /**
-   * 사진은 바로 학원 핵심 업무 자리(원장과 같음), 긴 여러 단계 풀이(기존 longTask 신호)는 일반 업무 자리, 그 밖에는 자유대화가 먼저 답하고
-   * <<ESCALATE>>·빈 답·거절이거나 그 모델을 쓸 수 없으면 일반 업무 자리로 다시 돌린다. 사용 한도 소진은 넘기지 않고 짧은 안내로 끝난다.
-   * 학생 도구(tools)는 세 자리 모두에서 쓸 수 있다.
+   * 사진은 학원 핵심 업무 자리(원장과 같음), 그 밖에는 일반 업무 자리에서 한 번에 받는다(가벼운 첫 단계 없음, 원장 결정 2026-12-11).
+   * 사용 한도 소진은 짧은 안내로 끝난다. 학생 도구(tools)는 두 자리 모두에서 쓸 수 있다.
    *
    * @param instructions 학생 지시문 + 학생 맥락(OpenAI용; Claude는 claude가 캐시 블록으로 만든다)
-   * @param claude (모델, 자유대화 약속 또는 null) → Claude 요청
+   * @param claude (모델, 덧붙일 지시 — 지금은 늘 null) → Claude 요청
    * @param tools 학생 본인 범위 도구(없으면 null)
    */
   public Result reply(String instructions, List<Exchange> history, String question, byte[] photo, String mime,
       BiFunction<String, String, MessageCreateParams> claude, Tools tools) {
-    var route = CodiBrain.studentRoute(photo != null, ClaudeCodiChatEngine.longTask(question));
+    var tier = CodiBrain.studentRoute(photo != null).first();
     var exchanges = history == null ? List.<CodiMessages.Exchange>of()
         : history.stream().map(t -> new CodiMessages.Exchange(t.question(), t.answer())).toList();
-    Result chat = null;
-    if (route.first() == CodiBrain.Tier.CHAT) {
-      String provider = brain.provider(CodiBrain.Tier.CHAT);
-      String model = model(provider, CodiBrain.Tier.CHAT);
-      var next = route.escalation();
-      if (!model.isBlank() && !(provider.equals(brain.provider(next)) && model.equals(model(provider, next)))) {
-        chat = call(provider, CodiBrain.Tier.CHAT, instructions, exchanges, question, null, null, claude, tools);
-        if (chat != null && !CodiEscalation.escalates(chat.text())) return chat;
-      }
-    }
-    var tier = route.first() == CodiBrain.Tier.CHAT ? route.escalation() : route.first();
     var done = call(brain.provider(tier), tier, instructions, exchanges, question, photo, mime, claude, tools);
-    if (done.text().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
-    return chat == null ? done : new Result(done.text(), done.model(), done.tier(), done.input() + chat.input(),
-        done.output() + chat.output(), done.cacheRead() + chat.cacheRead());
+    if (done == null || done.text().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
+    return done;
   }
 
   /**
@@ -121,10 +108,6 @@ public class CodiStudentModels {
     }
   }
 
-  private String model(String provider, CodiBrain.Tier tier) {
-    return CodiBrain.OPENAI.equals(provider) ? chatGpt.model(tier) : brain.claudeModel(tier);
-  }
-
   private static String label(CodiBrain.Tier tier) {
     return switch (tier) {
       case CHAT -> "chat";
@@ -133,10 +116,8 @@ public class CodiStudentModels {
     };
   }
 
-  /** CHAT 자리를 쓸 수 없으면 null. */
   private Result call(String provider, CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history,
       String question, byte[] photo, String mime, BiFunction<String, String, MessageCreateParams> claude, Tools tools) {
-    boolean chat = tier == CodiBrain.Tier.CHAT;
     String label = label(tier);
     if (!CodiBrain.OPENAI.equals(provider)) engine.requireAvailable();
     try {
@@ -145,10 +126,8 @@ public class CodiStudentModels {
         if (done == null) return null;
         return new Result(done.text(), done.model(), label, done.input() - done.cached(), done.output(), done.cached());
       }
-      return claudeTurn(claude.apply(brain.claudeModel(tier), chat ? CodiEscalation.STUDENT_RULE : null), !chat, chat,
-          label, tools);
+      return claudeTurn(claude.apply(brain.claudeModel(tier), null), label, tools);
     } catch (CodiMessages.ModelFailure failure) {
-      if (chat && CodiQuota.modelUnavailable(failure.code)) return null;
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
     } catch (ResponseStatusException e) {
       throw e;
@@ -158,11 +137,11 @@ public class CodiStudentModels {
   }
 
   /** Claude 한 턴: 도구 정의는 캐시(마지막 도구에 캐시 표시), 도구를 부르면 결과를 붙여 다시 묻는다. */
-  private Result claudeTurn(MessageCreateParams base, boolean deep, boolean chat, String label, Tools tools) {
+  private Result claudeTurn(MessageCreateParams base, String label, Tools tools) {
     var params = withTools(base, tools);
     long input = 0, output = 0, cacheRead = 0;
     for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      Message reply = engine.studentAttempt(params, deep);
+      Message reply = engine.studentAttempt(params, true);
       var u = reply.usage();
       input += u.inputTokens() + u.cacheCreationInputTokens().orElse(0L);
       output += u.outputTokens();
@@ -175,10 +154,9 @@ public class CodiStudentModels {
         continue;
       }
       boolean refused = reply.stopReason().filter(StopReason.REFUSAL::equals).isPresent();
-      if (!refused && reply.stopReason().filter(StopReason.END_TURN::equals).isEmpty())
+      if (refused || reply.stopReason().filter(StopReason.END_TURN::equals).isEmpty())
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
-      if (refused && !chat) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
-      String text = refused ? "" : reply.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
+      String text = reply.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
           .collect(Collectors.joining("\n\n")).strip();
       return new Result(text, reply.model().asString(), label, input, output, cacheRead);
     }
