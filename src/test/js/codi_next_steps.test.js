@@ -57,3 +57,30 @@ test('given 추천 칩 when 누르면 then 입력창만 채우고 보내지 않�
   assert.equal(input.value, '오늘 수업 정리해 줘');
   assert.deepEqual(events, ['input', 'focus']);
 });
+
+const { starters, STARTERS } = require('../../main/resources/static/js/codi_next_steps.js');
+
+test('given 화면 줄이 붙은 답 when 미리보기를 그리면 then 화면 줄도 보이지 않는다', () => {
+  // given / when
+  const shown = visibleText('비서방을 열어 드릴게요.\n[[화면: room]]');
+  // then
+  assert.equal(shown, '비서방을 열어 드릴게요.');
+});
+
+test('given 학원 첫 화면 when 추천을 고르면 then 최대 3개이고 마지막은 회의 녹음 정리다', () => {
+  // given / when
+  const academy = starters([], false), fromGreeting = starters(['가', '나', '다', '회의 녹음해서 정리'], false);
+  // then
+  assert.equal(academy.length, 3);
+  assert.equal(academy.at(-1), '회의 녹음해서 정리');
+  assert.deepEqual(fromGreeting, ['가', '나', '회의 녹음해서 정리']);
+  assert.equal(STARTERS['회의 녹음해서 정리'], 'meeting');
+});
+
+test('given 개인 비서 첫 화면 when 추천을 고르면 then 학원 회의 기록은 넣지 않는다', () => {
+  // given / when
+  const personal = starters([], true);
+  // then
+  assert.deepEqual(personal, [...DEFAULTS.personal]);
+  assert.ok(!personal.includes('회의 녹음해서 정리'));
+});

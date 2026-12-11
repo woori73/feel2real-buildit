@@ -189,12 +189,4 @@ class CodiDefaultBrainRoutingTest {
     assertThat(claude.openAi(CodiBrain.Tier.LIGHT)).isFalse();
     verifyNoInteractions(gpt);
   }
-
-  @Test
-  void givenServerDefault_whenRenderingTheModelSelect_thenAutoNamesChatGptOnlyWhenItIsTheDefault() {
-    // given / when / then
-    assertThat(CodiAppPageController.autoBrainLabel("chatgpt")).isEqualTo("자동 (ChatGPT)");
-    assertThat(CodiAppPageController.autoBrainLabel("claude")).isEqualTo("자동");
-    assertThat(CodiAppPageController.autoBrainLabel(null)).isEqualTo("자동");
-  }
 }

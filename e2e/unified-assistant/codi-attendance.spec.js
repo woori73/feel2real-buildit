@@ -183,7 +183,7 @@ for (const width of [360, 390]) {
     const line = page.locator('#codiWorkspace');
     await expect(line).toBeVisible();
     await expect(line).toHaveText(`내 업무 공간: ${academyName}`);
-    const lineBox = await line.boundingBox(), firstLink = await page.locator('#codiMenu a').first().boundingBox();
+    const lineBox = await line.boundingBox(), firstLink = await page.locator('#codiMenu button').first().boundingBox();
     expect(lineBox.y).toBeLessThan(firstLink.y);
     expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(width);
     if (width === 390) {
@@ -206,16 +206,17 @@ test('given 업무 공간 없는 초대 사용자 when 코디를 열면 then 개
   await expect(page.locator('#codiWorkCommand')).toBeEditable();
   // when
   await header.getByRole('button', { name: '메뉴 열기' }).click();
-  // then: 학원 이름 줄·학원 도구(세팅·자료함·AI 연결·연락처·F2R 도구 연결) 0개, 기억 설정·친구 초대는 남는다(원장 결정 12-08)
+  // then: 학원 이름 줄·학원 도구 0개, 메뉴는 학원과 같은 네 줄(원장 결정 12-11). 친구 초대는 위쪽 「초대」 단추.
   await expect(page.locator('#codiWorkspace')).toBeHidden();
   await expect(page.locator('[data-academy-only]:visible')).toHaveCount(0);
-  await expect(page.locator('#codiMenu a:visible')).toHaveText(['코디 기억 설정']);
-  await expect(page.locator('#codiMenu').getByRole('button', { name: '친구 초대' })).toBeVisible();
+  await expect(page.locator('#codiMenu a:visible')).toHaveCount(0);
+  await expect(page.locator('#codiMenu button:visible')).toHaveText(['새 대화', '지난 대화', '비서방', '설정']);
   await expect(header.getByRole('button', { name: '초대', exact: true })).toBeVisible();
   await drawerSettled(page);
   await page.screenshot({ path: SHOTS + '/03-personal-drawer-390.png' });
-  // when: 메뉴의 친구 초대
-  await page.locator('#codiMenu').getByRole('button', { name: '친구 초대' }).click();
+  // when: 위쪽 초대 단추
+  await page.locator('#codiMenuClose').click();
+  await header.getByRole('button', { name: '초대', exact: true }).click();
   // then: 내 초대 링크는 받고, 학원용 주소록 찾기는 없다
   const sheet = page.locator('#codiInviteSheet');
   await expect(sheet.locator('#codiInviteLink')).toHaveValue(/\/i\/k7m2p9x4qa$/);

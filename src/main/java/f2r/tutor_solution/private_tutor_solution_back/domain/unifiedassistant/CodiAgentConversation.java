@@ -367,7 +367,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var assistantNames = body.assistantNameMap();
       // 추천 줄은 화면 글에서 떼어 버튼으로만 보이고, 계좌를 묻는 줄은 설정 화면 링크로 바꾼다.
       var tail = CodiNextSteps.split(CodiPhoneAction.named(answer.text(), answer.phone(), assistantNames), providerPrivacy);
-      String visible = CodiNextSteps.withAccountSetup(tail.text(), active != null && active.billingAccountMissing());
+      // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
+      var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
+      String visible = CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing());
       String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
@@ -393,7 +395,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(McpRedaction.withoutCredentials(visible)),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
-            var cards = withRememberedCards(withPhoneCard(saved.cards(), answer.phone(), assistantNames), rememberedCards);
+            var cards = CodiScreens.withScreenCards(
+                withRememberedCards(withPhoneCard(saved.cards(), answer.phone(), assistantNames), rememberedCards),
+                screens.screens());
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
               cards.add(new Card(UUID.randomUUID().toString(), "DEVICE_CONSENT",

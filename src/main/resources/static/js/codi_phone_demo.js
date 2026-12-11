@@ -5,7 +5,8 @@
   const input = document.getElementById('codiWorkCommand'), status = document.getElementById('codiWorkStatus');
   const diagnose = document.getElementById('codiPhoneDiagnose');
   if (!setup || !start || !input || !status) return;
-  const close = () => document.getElementById('codiMenuClose')?.click();
+  // 시연 단추는 설정 시트의 「고급」 안에 있다. 누르면 설정을 닫고 대화 화면으로 돌아간다.
+  const close = () => { document.getElementById('codiSettings')?.close(); document.getElementById('codiDrawer')?.close(); };
   let active = false, epoch = 0;
   window.addEventListener('codi-session', async event => {
     const generation = ++epoch;

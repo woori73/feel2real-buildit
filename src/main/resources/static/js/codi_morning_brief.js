@@ -1,4 +1,4 @@
-// 코디 앱 메뉴의 「아침 알림」 켜기·끄기·시각(안드로이드 CodiMorning 플러그인이 있을 때만 보인다).
+// 코디 설정 시트의 「아침 알림」 줄 켜기·끄기·시각(안드로이드 CodiMorning 플러그인이 있을 때만 보인다).
 // 기본은 꺼짐, 켤 때 기본 07:30. 켤 때 알림 권한을 묻고, 일정 권한은 선택이다(일정은 기기 안 알림에만 쓴다).
 (function (root) {
   'use strict';
@@ -9,8 +9,9 @@
     return match ? match[1].padStart(2, '0') + ':' + match[2] : DEFAULT_TIME;
   }
 
-  function label(state) {
-    return state && state.enabled ? '아침 알림 · ' + validTime(state.time) : '아침 알림 · 꺼짐';
+  /** 설정 줄 오른쪽에 회색으로 보이는 지금 상태: 「켜짐 07:30」 또는 「꺼짐」. */
+  function statusValue(state) {
+    return state && state.enabled ? '켜짐 ' + validTime(state.time) : '꺼짐';
   }
 
   function message(state, error) {
@@ -24,11 +25,16 @@
 
   function bind(win, doc) {
     const plugin = win.Capacitor?.Plugins?.CodiMorning;
-    const nav = doc.getElementById('codiMenu');
+    const nav = doc.getElementById('codiSettingsMain');
     if (!plugin?.status || !nav || doc.getElementById('codiMorningOpen')) return;
     const button = doc.createElement('button');
     button.type = 'button';
     button.id = 'codiMorningOpen';
+    button.className = 'codi-row';
+    const name = doc.createElement('span'), value = doc.createElement('span');
+    name.className = 'codi-row-label'; name.textContent = '아침 알림';
+    value.className = 'codi-row-value';
+    button.append(name, value);
     const dialog = doc.createElement('dialog');
     dialog.id = 'codiMorning';
     dialog.setAttribute('aria-labelledby', 'codiMorningTitle');
@@ -44,7 +50,7 @@
     const time = dialog.querySelector('#codiMorningTime');
     const status = dialog.querySelector('#codiMorningStatus');
     const show = state => {
-      button.textContent = label(state);
+      value.textContent = statusValue(state);
       on.checked = Boolean(state?.enabled);
       time.value = validTime(state?.time);
     };
@@ -63,7 +69,7 @@
     });
   }
 
-  const api = { validTime, label, message, DEFAULT_TIME };
+  const api = { validTime, statusValue, message, DEFAULT_TIME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) {
     root.codiMorningBrief = api;

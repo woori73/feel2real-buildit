@@ -154,8 +154,8 @@
   function nextSteps(list, useDefaults = false) {
     const steps = window.codiNextSteps;
     if (!steps) return;
-    const fallback = useDefaults ? steps.DEFAULTS[personal ? 'personal' : 'academy'] : [];
-    steps.render($('codiNextSteps'), steps.pick(list, fallback), input);
+    // 빈 대화의 첫 화면 추천은 starters(학원이면 「회의 녹음해서 정리」 포함), 답 뒤 추천은 그 답의 것만.
+    steps.render($('codiNextSteps'), useDefaults && steps.starters ? steps.starters(list, personal) : steps.pick(list, []), input);
   }
   let currentTurn;
   function resetLog() {
@@ -506,6 +506,12 @@
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
+      if (card.type === 'SCREEN') {
+        // 「비서방 열어줘」: 주소 글 없이 「○○ 열기」 단추 하나(codi_screens.js). 모르는 화면은 그리지 않는다.
+        const open = window.codiScreens?.cardButton(card);
+        if (open) { box.classList.add('codi-screen-card'); box.setAttribute('aria-label', '화면 열기'); box.append(open); row.append(box); }
+        continue;
+      }
       const summary = document.createElement('p');
       if (card.type === 'NOTICE') {
         const [title, ...body] = card.summary.split('\n');
@@ -919,6 +925,13 @@
   function showMenu(open) {
     if (!open && drawer?.open) drawer.close();
   }
+  // 메뉴 「새 대화」: 화면을 비우고 첫 화면 추천을 다시 보인다. 지난 글은 「지난 대화」에 그대로 남는다(지우지 않음).
+  $('codiNewChat')?.addEventListener('click', () => {
+    showMenu(false);
+    if (!principal || pending || restoring) return;
+    resetLog(); resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; persistDraft();
+    status.replaceChildren(); pose('idle'); nextSteps([], true); controls(); input.focus();
+  });
   const brain = $('codiBrain');
   brain?.addEventListener('change', () => {
     if (!principal) return;

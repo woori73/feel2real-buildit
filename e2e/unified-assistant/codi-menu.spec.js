@@ -1,13 +1,14 @@
 const { test, expect } = require('@playwright/test');
-const { open } = require('./codi-agent-fixture.cjs');
+const { open, say } = require('./codi-agent-fixture.cjs');
 
 test.use({ isMobile: true, hasTouch: true });
 
-const LINKS = ['세팅 3/3 완료', '받은 자료함', '내 AI 연결하기', '코디 기억 설정', '코디 금고', '연락처 · 초대'];
+// 메뉴는 네 줄만(원장 2026-12-11). 기능 목록·링크는 두지 않는다.
+const ROWS = ['새 대화', '지난 대화', '비서방', '설정'];
 
 for (const width of [360, 390]) {
   for (const scale of [100, 130, 150, 200]) {
-    test(`given ${width}px 글자 ${scale}% when 왼쪽 메뉴 버튼을 누르면 then 서랍 안 링크가 스크롤 없이 보인다`, async ({ page }, testInfo) => {
+    test(`given ${width}px 글자 ${scale}% when 왼쪽 메뉴 버튼을 누르면 then 서랍의 네 줄이 같은 높이로 스크롤 없이 보인다`, async ({ page }, testInfo) => {
       // given
       await open(page, { width, academyName: '코디 검증용 학원' });
       await page.evaluate(scale => { document.documentElement.style.webkitTextSizeAdjust = scale + '%'; }, scale);
@@ -22,14 +23,19 @@ for (const width of [360, 390]) {
       await menuButton.tap();
 
       // then
-      const nav = page.getByRole('dialog', { name: '코디 메뉴' }).getByRole('navigation', { name: '학원 업무 메뉴' });
-      const links = nav.getByRole('link');
-      await expect(links).toHaveText(LINKS);
+      const nav = page.getByRole('dialog', { name: '코디 메뉴' }).getByRole('navigation', { name: '메뉴' });
+      const rows = nav.getByRole('button');
+      await expect(rows).toHaveText(ROWS);
+      await expect(nav.getByRole('link')).toHaveCount(0);
       await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
-      for (const link of await links.all()) {
-        await expect(link).toBeInViewport({ ratio: 1 });
-        expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      const heights = [];
+      for (const row of await rows.all()) {
+        await expect(row).toBeInViewport({ ratio: 1 });
+        heights.push(Math.round((await row.boundingBox()).height));
+        expect(await row.evaluate(el => getComputedStyle(el).textDecorationLine)).toBe('none');
       }
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+      if (scale === 100) expect(new Set(heights).size).toBe(1);
       for (const area of [nav, page.locator('#codiChat'), page.locator('html')]) {
         expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       }
@@ -56,6 +62,74 @@ test('given 열린 서랍 when 닫기·바깥·Esc then 닫히고 메뉴 버튼�
   await menuButton.click(); await expect(drawer).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden(); await expect(menuButton).toBeFocused();
+});
+
+test('given 설정 when 390px에서 열면 then 비서·목소리·고급만 같은 줄 모양으로 보이고 답변 AI는 자동·Claude·ChatGPT 세 단추', async ({ page }, testInfo) => {
+  // given
+  await open(page, { width: 390 });
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
+  // when
+  await page.getByRole('navigation', { name: '메뉴' }).getByRole('button', { name: '설정' }).click();
+  // then
+  const sheet = page.getByRole('dialog', { name: '설정' });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '코디 메뉴' })).toBeHidden();
+  await expect(sheet.getByRole('link')).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: /코디 목소리 바꾸기/ })).toHaveText('목소리여성');
+  await expect(sheet).not.toContainText(/코디 금고|연락처|받은 자료|세팅|둘러보기|고급 설정/);
+  await sheet.locator('#codiAdvanced > summary').click();
+  await expect(sheet.getByText('보통은 건드리지 않아도 돼요')).toBeVisible();
+  const choices = sheet.getByRole('radiogroup', { name: /답변 AI/ }).getByRole('radio');
+  await expect(choices).toHaveText(['자동', 'Claude', 'ChatGPT']);
+  await expect(choices.first()).toHaveAttribute('aria-checked', 'true');
+  // when: Claude를 고르면 then 숨은 선택 상자도 같이 바뀐다
+  await choices.nth(1).click();
+  await expect(choices.nth(1)).toHaveAttribute('aria-checked', 'true');
+  expect(await page.locator('#codiBrain').inputValue()).toBe('claude');
+  expect(await sheet.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await testInfo.attach('settings-390', { body: await page.screenshot(), contentType: 'image/png' });
+  // when: 닫기
+  await sheet.getByRole('button', { name: '설정 닫기' }).click();
+  await expect(sheet).toBeHidden();
+});
+
+test('given 코디가 화면 카드로 답 when 「비서방 열기」를 누르면 then 주소 글 없이 그 자리에서 비서방이 열린다', async ({ page }) => {
+  // given
+  await open(page, { width: 390, phoneCard: { id: 'screen-room', type: 'SCREEN', summary: '비서방 열기',
+    choices: [{ id: 'room', label: '비서방 열기' }], status: 'screen', undoable: false } });
+  await say(page, '비서방 열어줘');
+  const card = page.locator('.codi-screen-card');
+  await expect(card.getByRole('button')).toHaveText('비서방 열기');
+  await expect(card).not.toContainText('/');
+  // when
+  await card.getByRole('button', { name: '비서방 열기' }).click();
+  // then
+  await expect(page.getByRole('dialog', { name: '비서방' })).toBeVisible();
+});
+
+test('given 모르는 화면 키 when 카드를 그리면 then 단추를 만들지 않는다', async ({ page }) => {
+  // given / when
+  await open(page, { width: 390, phoneCard: { id: 'screen-x', type: 'SCREEN', summary: '열기',
+    choices: [{ id: 'https://example.com', label: '열기' }], status: 'screen', undoable: false } });
+  await say(page, '이상한 화면 열어줘');
+  await expect(page.locator('#codiWorkLog article.codi-answer[data-complete]').last()).toBeVisible();
+  // then
+  await expect(page.locator('.codi-screen-card')).toHaveCount(0);
+});
+
+test('given 대화가 있는 화면 when 메뉴의 새 대화 then 화면을 비우고 첫 화면 추천을 다시 보인다', async ({ page }) => {
+  // given
+  await open(page, { width: 390 });
+  await say(page, '민수 결석했어');
+  await expect(page.locator('#codiWorkLog .codi-question')).toHaveCount(1);
+  // when
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
+  await page.getByRole('navigation', { name: '메뉴' }).getByRole('button', { name: '새 대화' }).click();
+  // then
+  await expect(page.locator('#codiWorkLog .codi-question')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '코디 메뉴' })).toBeHidden();
+  await expect(page.getByRole('group', { name: '다음 지시 추천' }).getByRole('button')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: '회의 녹음해서 정리' })).toBeVisible();
 });
 
 test('given 카카오 키 when 초대 화면에서 카카오톡으로 보내기 then 나만의 초대 링크를 공유 창에 넘긴다', async ({ page }) => {

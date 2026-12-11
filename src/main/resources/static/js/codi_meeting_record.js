@@ -1,10 +1,22 @@
 (() => {
   'use strict';
+  /** 녹음 시간 「분:초」(1시간 넘으면 「시:분:초」). */
+  function clock(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = String(total % 60).padStart(2, '0');
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s;
+  }
+  /** 앱에서 녹음한 파일 형식 → 서버가 받는 이름(webm·m4a). 모르는 형식은 null. */
+  function recordingFormat(mime) {
+    const type = String(mime || '').split(';')[0].trim().toLowerCase();
+    return type === 'audio/webm' || type === 'video/webm' ? 'webm' : type === 'audio/mp4' || type === 'audio/x-m4a' ? 'm4a' : null;
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { clock, recordingFormat }; return; }
   const el = id => document.getElementById('meeting' + id);
   const root = '/api/dashboard/codi-agent/meeting-records';
   const dialog = el('Dialog'), business = el('Business'), forms = el('Forms'), status = el('Status');
   let principal, generation = 0, incoming, release, timer, uploading = false;
-  let noteTimer, readyNotice;
+  let noteTimer, readyNotice, recorder = null, chunks = [], started = 0, tick;
   async function notifications() {
     clearTimeout(noteTimer);
     const account=principal;
@@ -46,6 +58,7 @@
     const items=await request(root+'/businesses');
     if(epoch!==generation) return;
     business.replaceChildren(...items.map(b=>new Option(b.name,String(b.businessId))));
+    el('BusinessRow').hidden=items.length<2;
     await refreshForms(); await jobs();
   }
   async function refreshForms(selected) {
@@ -169,10 +182,11 @@
   el('Open')?.addEventListener('click',run(open));
   function reset() {
     ++generation;clearTimeout(timer);dialog.close();el('Jobs').replaceChildren();el('Profile').replaceChildren();
-    el('Consent').hidden=true;el('Series').value=el('Notice').value=el('Template').value='';status.textContent='';
+    el('Consent').hidden=true;el('Start').hidden=false;el('Series').value=el('Notice').value=el('Template').value='';status.textContent='';
     forms.replaceChildren();business.replaceChildren();incoming=release=null;
   }
   async function dismiss() {
+    if(recorder) {status.textContent='「끝내기」를 먼저 눌러 주세요.';return;}
     if(uploading) return;
     const done=release;reset();if(done) await done();
   }
@@ -190,7 +204,43 @@
     } finally {uploading=false;el('Accept').disabled=business.disabled=false;}
   });
   window.addEventListener('pageshow',notifications);
-  window.codiMeeting={receive:async (item,done)=>{incoming=item;release=done;el('Consent').hidden=false;await open();}};
+  window.codiMeeting={receive:async (item,done)=>{incoming=item;release=done;el('Consent').hidden=false;el('Start').hidden=true;await open();}};
+  // 앱 안에서 바로 녹음: 「기록 시작」 → 시간 + 「끝내기」 → 올리고 정리가 끝나면 「정리 보기」 카드로 알린다.
+  function live(on) {
+    el('Start').hidden=on;el('Live').hidden=!on;el('Close').disabled=on;business.disabled=on;
+    clearInterval(tick);
+    if(on) {el('Timer').textContent=clock(0);tick=setInterval(()=>{el('Timer').textContent=clock((Date.now()-started)/1000);},1000);}
+  }
+  el('Record').onclick=run(async ()=>{
+    if(recorder || uploading || !business.value) return;
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+      throw Error('이 기기에서는 바로 녹음할 수 없어요. 녹음 앱에서 파일을 코디로 공유해 주세요.');
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const type=['audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported?.(t));
+    recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);chunks=[];
+    recorder.ondataavailable=e=>{if(e.data?.size) chunks.push(e.data);};
+    recorder.start(1000);started=Date.now();status.textContent='';live(true);
+  });
+  el('Stop').onclick=run(async ()=>{
+    const r=recorder;
+    if(!r) return;
+    const stopped=new Promise(resolve=>{r.onstop=resolve;});
+    r.stop();r.stream.getTracks().forEach(t=>t.stop());
+    await stopped;recorder=null;live(false);
+    const blob=new Blob(chunks,{type:r.mimeType||'audio/webm'});chunks=[];
+    const format=recordingFormat(blob.type), epoch=generation;
+    if(!format || blob.size<8) throw Error('녹음이 비어 있어요. 다시 시작해 주세요.');
+    uploading=true;el('Record').disabled=true;status.textContent='올리는 중';
+    try {
+      const ticket=await request(collection(),post({consent:true,studentLesson:false,format,bytes:blob.size,formId:forms.value||undefined}));
+      const put=await fetch(ticket.uploadUrl,{method:'PUT',body:blob});
+      if(!put.ok) throw Error('녹음을 올리지 못했어요. 연결을 확인해 주세요.');
+      await api(collection()+'/'+ticket.id+'/uploaded',{method:'POST'});
+      if(epoch!==generation) return;
+      status.textContent='받았어요. 정리가 끝나면 알려 드릴게요.';
+      await jobs();void notifications();
+    } finally {uploading=false;el('Record').disabled=false;}
+  });
   window.addEventListener('codi-session',event=>{
     const next=event.detail?.principal;
     if(principal && principal!==next) reset();
