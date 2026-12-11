@@ -39,6 +39,7 @@ jobs:
       - name: Run read-only f2r-app journal diagnosis through SSM
         shell: bash
         run: |
+          # SSM 출력은 앞쪽 24KB만 남으므로 짧은 코디 실패 기록을 긴 예외 검색보다 먼저 둔다.
           cat > /tmp/f2r-app-diagnose-params.json <<'PARAMS'
           {"commands":[
             "set +e",
@@ -46,7 +47,6 @@ jobs:
             "systemctl is-active f2r-app.service",
             "echo \"=== f2r-app status ===\"",
             "systemctl status f2r-app.service --no-pager -l | head -30 || true",
-            # SSM 출력은 앞쪽 24KB만 남으므로 짧은 코디 실패 기록을 긴 예외 검색보다 먼저 둔다.
             "echo \"=== codi model failures (last 12h) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'Codi model HTTP' | tail -40 || true",
             "echo \"=== exception search (last 12h, max 5000 lines) ===\"",
