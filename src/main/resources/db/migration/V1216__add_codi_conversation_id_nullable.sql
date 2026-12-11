@@ -5,8 +5,8 @@
 -- 지금 대화. NULL이면 예전 대화(방 id). 「새 대화」 뒤 첫 요청이나 지난 대화에서 보낸 요청이 이 값을 바꾼다. 이 컬럼은 NULL을 계속 허용한다.
 ALTER TABLE codi_agent_rooms ADD COLUMN conversation_id VARCHAR(36) NULL;
 
--- 턴이 속한 대화(V1216에서 채우고 V1217에서 NOT NULL).
+-- 턴이 속한 대화(V1217에서 채우고 V1218에서 NOT NULL).
 ALTER TABLE codi_agent_turns ADD COLUMN conversation_id VARCHAR(36) NULL;
 
--- 자동 압축 요약도 대화마다 한 행으로 바꾼다(V1216에서 채우고 V1217에서 기본키).
+-- 자동 압축 요약도 대화마다 한 행으로 바꾼다(V1217에서 채우고 V1218에서 기본키).
 ALTER TABLE codi_agent_compactions ADD COLUMN conversation_id VARCHAR(36) NULL;

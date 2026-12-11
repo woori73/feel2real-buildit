@@ -55,10 +55,13 @@ final class CodiPhoneAction {
     return fields;
   }
 
-  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 등록 비서 줄이 무엇인지(사실만, 상황별 대본 없음 — 2026-12-11). */
+  /** 등록 비서 앱 줄 머리말. 이 이름의 앱은 코디 밖의 다른 AI 앱이라 이 대화와 자료를 보지 못한다(사실). */
+  static final String ASSISTANTS_LABEL = "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함]";
+
+  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 등록 비서 앱 줄이 무엇인지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_NAME_RULE = """
-      사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다. 사용자에게는 비서를 그 이름으로 말합니다. 카드 대상 값과 기기 상태는 코디 안쪽 값입니다.
-      """;
+      이번 턴 맥락의 %s에는 사용자가 붙인 앱 이름과 그 앱의 카드 대상(phone_action app 값)이 있습니다. 사용자에게는 그 이름으로 말합니다. 카드 대상 값과 기기 상태는 코디 안쪽 값입니다.
+      """.formatted(ASSISTANTS_LABEL);
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방이 무엇이고 글이 어떻게 올라가는지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_ROOM_RULE = """
@@ -95,7 +98,8 @@ final class CodiPhoneAction {
     return QUESTION_RULE;
   }
 
-  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
+  private static final Pattern INTERNAL_MARKER =
+      Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]|" + Pattern.quote(ASSISTANTS_LABEL));
   private static final Pattern INTERNAL_CODE =
       Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
 
@@ -475,11 +479,35 @@ final class CodiPhoneAction {
     };
   }
 
-  /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 사용자 차례에만 붙는다). */
+  /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 이번 턴 맥락 블록에만 붙는다). */
   static String readinessNote(boolean ready) {
     return ready
-        ? "\n\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
-        : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·외부 비서 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
+        ? "\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
+        : "\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·비서 앱 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
             + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
+  }
+
+  /** 저장된 답에서 카드 문구 앞에 붙는 표시. 모델 기록에는 카드 내용이 남고, 방금 받은 답의 화면 글에서는 이 표시부터 떼어 카드로만 보인다. */
+  static final String CARD_RECORD = "[phone_action 카드 — 화면에는 카드로만 보임]\n";
+  /** 모델이 카드만 만들고 글을 쓰지 않았을 때 화면 글. */
+  static final String CARD_BELOW = "아래 카드에서 확인해 주세요.";
+
+  /** 모델 글(lead)과 카드 문구를 저장용 한 글로 잇는다. 카드 문구는 CARD_RECORD 뒤에 온다. */
+  static String withCard(String lead, Plan plan) {
+    String text = lead == null ? "" : lead.strip();
+    return (text.isEmpty() ? "" : text + "\n\n") + CARD_RECORD + plan.summary();
+  }
+
+  /**
+   * 저장된 답을 화면 글로. live(방금 받은 답 — 카드가 함께 나감)면 카드 문구를 떼어 모델 글만(없으면 CARD_BELOW),
+   * 다시 연 대화(카드는 저장하지 않음)면 표시만 빼고 카드 문구를 글로 남긴다. 표시가 없으면 그대로.
+   */
+  static String visibleReply(String reply, boolean live) {
+    if (reply == null) return null;
+    int at = reply.indexOf(CARD_RECORD);
+    if (at < 0) return reply;
+    String lead = reply.substring(0, at).strip();
+    if (live) return lead.isEmpty() ? CARD_BELOW : lead;
+    return (lead.isEmpty() ? "" : lead + "\n\n") + reply.substring(at + CARD_RECORD.length());
   }
 }

@@ -11,7 +11,7 @@ class CodiAgentTurn {
   Long id;
 
   String roomId;
-  /** 턴이 속한 대화(V1215~V1217). 예전 대화는 방 id. */
+  /** 턴이 속한 대화(V1216~V1218). 예전 대화는 방 id. */
   @Column(length = 36, nullable = false)
   String conversationId;
   String requestId;

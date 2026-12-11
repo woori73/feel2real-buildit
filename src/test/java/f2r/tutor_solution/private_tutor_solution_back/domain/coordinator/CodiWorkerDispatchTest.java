@@ -219,7 +219,7 @@ class CodiWorkerDispatchTest {
   }
 
   @Test
-  @DisplayName("given 저장된 두 토큰 / when 「시험 실행」 / then TEST 작업 열쇠로 해 없는 시험 작업을 보내고 보낸 시각을 남긴다")
+  @DisplayName("given GitHub 토큰만 저장(Claude 토큰은 F2R에 없음) / when 「시험 실행」 / then TEST 작업 열쇠로 해 없는 시험 작업을 보내고 보낸 시각을 남긴다")
   void testRunSendsHarmlessTestJob() {
     // given
     var dispatch = dispatcher();
@@ -268,6 +268,23 @@ class CodiWorkerDispatchTest {
     verify(connection).testPassed(7L);
     verify(connection).markDisconnected(7L, CodiWorkerConnection.REASON_CLAUDE);
     verify(tokens, org.mockito.Mockito.times(2)).revoke("w-test");
+  }
+
+  @Test
+  @DisplayName("given 작업자 저장소에 Claude 토큰 secret이 없음 / when 시험 세션이 claude_token_missing을 알림 / then 「GitHub에 직접 넣어 주세요」 이유로 끊김")
+  void reportMissingClaudeTokenSaysSoPlainly() {
+    // given
+    var dispatch = dispatcher();
+    when(tokens.verify("Bearer t")).thenReturn(new McpWorkerJobTokens.Grant("w-test", "TEST-1", "TEST", 0, ADMIN));
+
+    // when
+    dispatch.report("Bearer t", CodiWorkerConnection.OUTCOME_CLAUDE_TOKEN_MISSING);
+
+    // then
+    verify(connection).markDisconnected(7L, CodiWorkerConnection.REASON_CLAUDE_MISSING);
+    assertThat(CodiWorkerConnection.REASON_CLAUDE_MISSING).contains("CLAUDE_CODE_OAUTH_TOKEN").contains("GitHub").contains("직접");
+    assertThat(CodiWorkerConnection.REASON_CLAUDE).contains("만료").contains("GitHub").contains("직접");
+    verify(tokens).revoke("w-test");
   }
 
   @Test

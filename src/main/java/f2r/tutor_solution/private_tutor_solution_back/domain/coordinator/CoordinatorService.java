@@ -1018,10 +1018,14 @@ public class CoordinatorService {
     }
     JsonNode result = JSON.readTree(j.getResultJson());
     String what;
+    Map<String, Integer> cleanupCounts = null;
     if (KIND_ATTENDANCE.equals(j.getKind())) {
       long eventId = result.get("eventId").asLong();
       attendance.cancel(j.getBusinessId(), eventId);
       what = "출결 #" + eventId;
+    } else if (CoordGradingCleanup.KIND.equals(j.getKind())) {
+      cleanupCounts = ((CoordGradingCleanup) forKind(j.getKind())).undoCounted(JSON.readTree(j.getPlanJson()), result);
+      what = j.getKind() + " " + cleanupCounts;
     } else {
       forKind(j.getKind()).undo(j.getKind(), JSON.readTree(j.getPlanJson()), result);
       what = j.getKind();
@@ -1031,8 +1035,22 @@ public class CoordinatorService {
     log(j, actor, p.loginId(), CoordJob.COMPLETED, CoordJob.CANCELLED,
         ("CHAT".equals(actor) ? "대화창 취소 " : "앱 출결 취소 ") + what + " · " + why);
     Map<String, Object> out = view(j, baseUrl, false);
-    out.put("message", KIND_ATTENDANCE.equals(j.getKind()) ? "출결 기록을 취소했습니다." : "되돌렸습니다.");
+    if (cleanupCounts != null) {
+      out.put("undoCounts", cleanupCounts);
+      out.put("message", gradingCleanupUndoMessage(cleanupCounts));
+    } else {
+      out.put("message", KIND_ATTENDANCE.equals(j.getKind()) ? "출결 기록을 취소했습니다." : "되돌렸습니다.");
+    }
     return out;
+  }
+
+  /** 채점 기록 정리 되돌리기 결과 문구: 돌린 수와, 선생님이 고쳐서·예전 백업이라 건너뛴 수. */
+  static String gradingCleanupUndoMessage(Map<String, Integer> c) {
+    int changed = c.getOrDefault("skippedChanged", 0);
+    int old = c.getOrDefault("skippedOldBackup", 0);
+    return "채점 기록 " + c.getOrDefault("restored", 0) + "건을 정리 전 값으로 되돌렸습니다."
+        + (changed == 0 ? "" : " 정리 뒤 선생님이 고친 기록 " + changed + "건은 덮어쓰지 않고 그대로 두었습니다.")
+        + (old == 0 ? "" : " 고친 뒤 값이 남지 않은 예전 백업 " + old + "건은 안전한지 확인할 수 없어 되돌리지 않았습니다.");
   }
 
   void confirmDashboardAttendance(AuthenticatedPrincipal p, CoordJob job, String hash) {

@@ -129,7 +129,8 @@ class CodiChatGptPhoneTest {
     // then
     var expected = CodiPhoneAction.parse(args, true);
     assertThat(reply.phone()).isEqualTo(expected);
-    assertThat(reply.text()).isEqualTo(expected.summary());
+    assertThat(reply.text()).isEqualTo(CodiPhoneAction.withCard("", expected));
+    assertThat(CodiPhoneAction.visibleReply(reply.text(), true)).isEqualTo(CodiPhoneAction.CARD_BELOW);
     assertThat(reply.model()).isEqualTo("terra");
     assertThat(requests).hasSize(1);
     var cards = CodiAgentConversation.withPhoneCard(List.of(), reply.phone());
@@ -181,20 +182,25 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
-  void givenAssistantSlotsAndPhoneReady_whenPromptIsBuilt_thenDeviceLinesReachOpenAiInput() throws Exception {
+  void givenAssistantSlotsAndPhoneReady_whenTurnIsSent_thenDeviceLinesAreInInstructionsAndInputIsOnlyTheUserText() throws Exception {
     // given
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "휴대폰 기능 찾아보겠니", null, null, false, List.of(),
         true, null, List.of(3, 1));
-    String prompt = "휴대폰 기능 찾아보겠니" + CodiAgentConversation.deviceNote(body);
+    String situation = CodiAgentConversation.turnContext("", "", body);
     var provider = provider();
     // when
-    turns(provider).answer("auto", ACADEMY, List.of(), "휴대폰 기능 찾아보겠니", prompt, null, null, quiet(), true);
-    // then
+    CodiMessages.withSituation(situation, () -> turns(provider).answer("auto", ACADEMY, List.of(), "휴대폰 기능 찾아보겠니",
+        "휴대폰 기능 찾아보겠니", null, null, quiet(), true));
+    // then: 기기 상태·등록 비서 앱 줄은 이번 턴 맥락(instructions 끝)에, 사용자 차례에는 사용자 글만
     assertThat(CodiAgentConversation.deviceNote(body))
-        .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[기기에 등록한 비서] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
-    String input = requests.getFirst().path("input").toString();
-    assertThat(input).contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).");
-    assertThat(input).contains("[기기에 등록한 비서] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
+        .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
+    var request = requests.getFirst();
+    assertThat(request.path("instructions").asText())
+        .startsWith(CodiMessages.CORE)
+        .contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).",
+            "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
+    String input = request.path("input").toString();
+    assertThat(input).contains("휴대폰 기능 찾아보겠니").doesNotContain("[기기 상태]", "다른 비서 앱");
   }
 
   @Test
@@ -210,6 +216,6 @@ class CodiChatGptPhoneTest {
     assertThat(requests.getFirst().path("model").asText()).isEqualTo("terra");
     assertThat(phoneFunction(requests.getFirst())).isNotNull();
     assertThat(reply.phone()).isEqualTo(CodiPhoneAction.parse(args, false));
-    assertThat(reply.text()).isEqualTo(reply.phone().summary());
+    assertThat(reply.text()).isEqualTo(CodiPhoneAction.withCard("", reply.phone()));
   }
 }

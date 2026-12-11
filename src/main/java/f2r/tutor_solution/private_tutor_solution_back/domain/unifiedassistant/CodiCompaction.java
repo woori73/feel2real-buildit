@@ -228,7 +228,7 @@ class CodiCompaction {
     return new Context(List.copyOf(exchanges), compacted, memories);
   }
 
-  /** 한 대화의 요약(대화마다 한 행, V1215~V1217). 예전 대화의 id는 방 id다. */
+  /** 한 대화의 요약(대화마다 한 행, V1216~V1218). 예전 대화의 id는 방 id다. */
   Stored load(String roomId, String conversationId) {
     return db.query("SELECT through_turn_id,summary FROM codi_agent_compactions WHERE room_id=? AND conversation_id=?",
             (r, n) -> new Stored(r.getLong(1), r.getString(2)), roomId, conversationId)

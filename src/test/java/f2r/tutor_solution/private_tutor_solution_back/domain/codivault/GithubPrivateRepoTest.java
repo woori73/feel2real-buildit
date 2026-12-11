@@ -3,54 +3,20 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.goterl.lazysodium.interfaces.Box;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class GithubPrivateRepoTest {
-  private static final byte[] PK = new byte[Box.PUBLICKEYBYTES];
-  private static final byte[] SK = new byte[Box.SECRETKEYBYTES];
-
-  static {
-    GithubPrivateRepo.Sodium.BOX.cryptoBoxKeypair(PK, SK);
-  }
-
-  static String publicKey() {
-    return Base64.getEncoder().encodeToString(PK);
-  }
-
   @Test
-  @DisplayName("given 비공개 저장소 when syncToGithub then 저장소 공개키로 봉인한 값만 보내고 GitHub 쪽 열쇠로만 열린다")
-  void syncSealsForPrivateRepo() throws Exception {
-    // given
-    FakeGitHub gh = new FakeGitHub();
-    gh.privateRepos.put("owner/worker", true);
-    gh.publicKey = publicKey();
-    // when
-    String reason = new GithubPrivateRepo(gh).syncToGithub("owner/worker", "SOME_SECRET", "fake-secret-value", "t");
-    // then
-    assertThat(reason).isNull();
-    String body = gh.secretBodies.get("SOME_SECRET");
-    assertThat(body).doesNotContain("fake-secret-value");
-    byte[] sealed = Base64.getDecoder().decode(FakeGitHub.JSON.readTree(body).path("encrypted_value").asText());
-    byte[] opened = new byte[sealed.length - Box.SEALBYTES];
-    assertThat(GithubPrivateRepo.Sodium.BOX.cryptoBoxSealOpen(opened, sealed, sealed.length, PK, SK)).isTrue();
-    assertThat(new String(opened, StandardCharsets.UTF_8)).isEqualTo("fake-secret-value");
-  }
-
-  @Test
-  @DisplayName("given 공개 저장소 when secret 넣기·파일 올리기 then GitHub의 private 값을 확인하고 아무것도 보내지 않는다")
+  @DisplayName("given 공개 저장소 when 파일 올리기 then GitHub의 private 값을 확인하고 아무것도 보내지 않는다")
   void refusesPublicRepo() {
     // given
     FakeGitHub gh = new FakeGitHub();
     gh.privateRepos.put("owner/public-site", false);
     GithubPrivateRepo repo = new GithubPrivateRepo(gh);
-    // when
-    String reason = repo.syncToGithub("owner/public-site", "SOME_SECRET", "fake", "t");
-    // then
-    assertThat(reason).isEqualTo(GithubPrivateRepo.REASON_PUBLIC);
+    // when / then
     assertThatThrownBy(() -> repo.putFile("owner/public-site", "vault/backup.enc", new byte[] {1}, "m", "t"))
         .isInstanceOf(GithubPrivateRepo.Failure.class).hasMessage(GithubPrivateRepo.REASON_PUBLIC);
     assertThat(gh.calls).containsOnly("GET /repos/owner/public-site");
@@ -74,10 +40,42 @@ class GithubPrivateRepoTest {
   }
 
   @Test
-  @DisplayName("given GitHub 열쇠 없음 when 넣기 then 이유 한 줄을 돌려주고 호출하지 않는다")
+  @DisplayName("given GitHub 열쇠 없음 when secret 확인·지우기 then 이유 한 줄로 실패하고 호출하지 않는다")
   void noToken() {
+    // given
     FakeGitHub gh = new FakeGitHub();
-    assertThat(new GithubPrivateRepo(gh).syncToGithub("owner/worker", "S", "v", null)).isEqualTo(GithubPrivateRepo.REASON_NO_TOKEN);
+    GithubPrivateRepo repo = new GithubPrivateRepo(gh);
+    // when / then
+    assertThatThrownBy(() -> repo.secretUpdatedAt("owner/worker", "S", null)).hasMessage(GithubPrivateRepo.REASON_NO_TOKEN);
+    assertThatThrownBy(() -> repo.deleteSecret("owner/worker", "S", " ")).hasMessage(GithubPrivateRepo.REASON_NO_TOKEN);
     assertThat(gh.calls).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given secret이 있음 when 변경 시각 확인 후 지우기 then 시각을 읽고 DELETE 한 번, 다시 확인하면 없음(null)")
+  void secretMetadataAndDelete() {
+    // given
+    FakeGitHub gh = new FakeGitHub();
+    gh.secretUpdatedAt.put("SOME_SECRET", "2026-12-11T03:00:00Z");
+    GithubPrivateRepo repo = new GithubPrivateRepo(gh);
+    // when
+    Instant at = repo.secretUpdatedAt("owner/worker", "SOME_SECRET", "t");
+    repo.deleteSecret("owner/worker", "SOME_SECRET", "t");
+    // then
+    assertThat(at).isEqualTo(Instant.parse("2026-12-11T03:00:00Z"));
+    assertThat(gh.calls).contains("DELETE /repos/owner/worker/actions/secrets/SOME_SECRET");
+    assertThat(repo.secretUpdatedAt("owner/worker", "SOME_SECRET", "t")).isNull();
+    assertThat(gh.puts()).isZero();
+  }
+
+  @Test
+  @DisplayName("given Secrets 권한 없는 열쇠(403) when secret 확인 then 권한 부족 이유로 실패한다")
+  void secretPermissionMissing() {
+    // given
+    FakeGitHub gh = new FakeGitHub();
+    gh.secretStatus = 403;
+    // when / then
+    assertThatThrownBy(() -> new GithubPrivateRepo(gh).secretUpdatedAt("owner/worker", "SOME_SECRET", "t"))
+        .isInstanceOf(GithubPrivateRepo.Failure.class).hasMessage(GithubPrivateRepo.REASON_PERMISSION);
   }
 }

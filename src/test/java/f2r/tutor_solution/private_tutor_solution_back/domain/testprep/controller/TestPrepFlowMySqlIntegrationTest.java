@@ -1048,4 +1048,31 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(mockMvc.perform(get("/naesin/apgujeong-m2-2026-2/r01/q01.webp").cookie(general)).andReturn().getResponse().getStatus()).isEqualTo(200);
     assertThat(mockMvc.perform(get("/naesin/apgujeong-m2-2026-2/r02/q01.webp").cookie(roster)).andReturn().getResponse().getStatus()).isEqualTo(200);
   }
+
+  @Test
+  @DisplayName("given 원장이 지정한 응시 기록 열람 강사(전 회차 권한 없음), when 내신 그림을 받으면 then 그 학원 응시 기록에 있는 회차 그림만 200이고 다른 회차·지정 해제 뒤는 403이다")
+  void naesinImage_designatedViewer_onlyExamsInAcademyResults() throws Exception {
+    // given — 가명 학원, 그 학원 응시 기록에 압구정중2 2회가 있고, 강사가 열람자로 지정됨
+    String login = "exam-viewer-" + System.nanoTime();
+    jdbc.update("INSERT INTO users (login_id, password, name, nickname, role) VALUES (?, 'pw', '가명강사', '가명강사', 'TUTOR')", login);
+    long tutorId = jdbc.queryForObject("SELECT user_id FROM users WHERE login_id = ?", Long.class, login);
+    jdbc.update("INSERT INTO easy_businesses (code, name, active, sort_order) VALUES (?, '가명 열람학원', TRUE, 99)", "E2E-VIEW-" + System.nanoTime() % 100000);
+    long businessId = jdbc.queryForObject("SELECT MAX(business_id) FROM easy_businesses WHERE name = '가명 열람학원'", Long.class);
+    long examId = jdbc.queryForObject("SELECT exam_id FROM tp_exams WHERE exam_code = 'TP-NAESIN-APM2-2602-R02'", Long.class);
+    jdbc.update("INSERT INTO tp_attempts (user_id, exam_id, status, started_at, deadline_at) VALUES (-990001, ?, 'SUBMITTED', NOW(), NOW())", examId);
+    long attemptId = jdbc.queryForObject("SELECT MAX(attempt_id) FROM tp_attempts WHERE user_id = -990001", Long.class);
+    jdbc.update("INSERT INTO easy_students (name, school, grade, status) VALUES ('가명 열람학생', '가명중', 2, 'ENROLLED')");
+    long studentId = jdbc.queryForObject("SELECT MAX(student_id) FROM easy_students WHERE name = '가명 열람학생'", Long.class);
+    jdbc.update("INSERT INTO student_exam_results (business_id, student_id, attempt_id, exam_code, exam_title, attempt_no, started_at, submitted_at,"
+        + " duration_sec, total_count, correct_count, created_at) VALUES (?, ?, ?, 'TP-NAESIN-APM2-2602-R02', '가명 시험', 1, NOW(), NOW(), 60, 40, 30, NOW())",
+        businessId, studentId, attemptId);
+    jdbc.update("INSERT INTO student_exam_viewers (business_id, user_id, granted_at) VALUES (?, ?, NOW())", businessId, tutorId);
+    Cookie tutor = new Cookie("ACCESS_TOKEN", tokenProvider.issue(tutorId, login, "TUTOR"));
+
+    // when / then — 그 학원 기록의 2회 그림만 열린다
+    assertThat(mockMvc.perform(get("/naesin/apgujeong-m2-2026-2/r02/q01.webp").cookie(tutor)).andReturn().getResponse().getStatus()).isEqualTo(200);
+    assertThat(mockMvc.perform(get("/naesin/apgujeong-m2-2026-2/r03/q01.webp").cookie(tutor)).andReturn().getResponse().getStatus()).isEqualTo(403);
+    jdbc.update("UPDATE student_exam_viewers SET revoked_at = NOW() WHERE business_id = ? AND user_id = ?", businessId, tutorId);
+    assertThat(mockMvc.perform(get("/naesin/apgujeong-m2-2026-2/r02/q01.webp").cookie(tutor)).andReturn().getResponse().getStatus()).isEqualTo(403);
+  }
 }

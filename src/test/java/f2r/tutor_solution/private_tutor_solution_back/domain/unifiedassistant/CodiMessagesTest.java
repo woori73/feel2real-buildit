@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -251,7 +252,7 @@ class CodiMessagesTest {
     // then
     var blocks = request.system().orElseThrow().asBetaTextBlockParams();
     assertThat(blocks).hasSize(2);
-    assertThat(blocks.get(0).text()).isEqualTo(CodiMessages.SYSTEM);
+    assertThat(blocks.get(0).text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
     assertThat(blocks.get(0).cacheControl()).isPresent();
     assertThat(blocks.get(1).text()).contains("한국 시간", "채점 기다리는 답지가 2건");
     assertThat(blocks.get(1).cacheControl()).isEmpty();
@@ -280,6 +281,26 @@ class CodiMessagesTest {
     assertThat(base.text()).contains("결제·송금·이체는 사용자가 승인").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
+  }
+
+  @Test
+  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemCarriesTheSameConnectorGuideAsTheClaudeApp() {
+    // given
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
+    when(turn.bearer()).thenReturn("synthetic");
+
+    // when
+    var connected = messages.request(List.of(), "적중 분석해 줘", null, turn).system().orElseThrow()
+        .asBetaTextBlockParams().getFirst();
+    var personal = messages.request(List.of(), "안녕", null, null).system().orElseThrow()
+        .asBetaTextBlockParams().getFirst();
+
+    // then: F2R·Wiki 커넥터 안내문(적중 리포트·내신 Wiki 사용법)이 캐시되는 고정 블록에 들어가고, 도구 없는 대화는 그대로다
+    assertThat(connected.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, true))
+        .contains("f2r_hit_report_draft", "get_jikbo_context");
+    assertThat(connected.cacheControl()).isPresent();
+    assertThat(personal.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
   }
 
   @Test

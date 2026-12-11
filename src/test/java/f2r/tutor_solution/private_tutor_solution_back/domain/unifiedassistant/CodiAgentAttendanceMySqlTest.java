@@ -407,7 +407,9 @@ class CodiAgentAttendanceMySqlTest {
     when(messages.answer(anyList(),anyString(),isNull(),any(),any(),anyString(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       assertThat((List<?>)call.getArgument(0)).isEmpty();
       assertThat((String)call.getArgument(1)).isEqualTo("시연별 어머님 상담 준비해 줘");
-      assertThat((String)call.getArgument(5)).contains("전화 상담을 선호해요.");
+      // 사용자 차례에는 사용자 글만 가고, 승인된 기억은 이번 턴 맥락(캐시 밖 시스템 블록)으로 모델에 간다.
+      assertThat((String)call.getArgument(5)).isEqualTo("시연별 어머님 상담 준비해 줘");
+      assertThat(CodiMessages.dynamicContext(java.time.InstantSource.system())).contains("[코디 기억]", "전화 상담을 선호해요.");
       return new CodiMessages.Reply("시연별 어머님께는 전화 상담을 제안하세요.","mock");
     });
     var answer=pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,"시연별 어머님 상담 준비해 줘",null),null);
@@ -602,9 +604,15 @@ class CodiAgentAttendanceMySqlTest {
               "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")).build();
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
-      assertThat(reply.body()).contains("protocolVersion", "마지막 승인 버튼").doesNotContain("f2r_grading_photos");
+      assertThat(reply.body()).contains("protocolVersion");
+      // 코디 턴도 Claude 앱(외부 커넥터)과 같은 F2R 안내문을 받는다(적중 리포트·채점·승인 절차 포함)
+      assertThat(json.readTree(reply.body()).path("result").path("instructions").asText())
+          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R)
+          .contains("f2r_hit_report_draft", "f2r_confirm");
     }
-    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), org.mockito.ArgumentMatchers.startsWith("준○ 3시에 왔어\n\n[기기 상태]"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
+    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
+      // 사용자 차례에는 (가린) 사용자 글만, 기기 상태 줄은 이번 턴 맥락(캐시 밖 시스템 블록)에 있다.
+      assertThat(CodiMessages.dynamicContext(java.time.InstantSource.system())).contains("[기기 상태]");
       var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn) call.getArgument(3);
       var search = json.valueToTree(bridge.call(turn, "f2r_student_search", json.createObjectNode().put("query", "준○")));
       var student = search.path("matches").get(0);
@@ -626,7 +634,7 @@ class CodiAgentAttendanceMySqlTest {
                 String.class, bid))
         .isEqualTo("15:00");
     assertThat(pilot.resume(owner, academy).getFirst().turns()).hasSize(2);
-    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), org.mockito.ArgumentMatchers.startsWith("준○ 3시에 왔어\n\n[기기 상태]"), org.mockito.ArgumentMatchers.anyBoolean(), any());
+    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any());
 
     // Given the recorded event, the tool result determines the view even if the text disagrees.
     String date = db.queryForObject("SELECT DATE_FORMAT(occurred_at,'%Y-%m-%d') FROM easy_attendance_events WHERE business_id=? AND student_id=46",String.class,bid);

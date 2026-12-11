@@ -30,7 +30,7 @@
   }
   function table(rows, caption, unit) {
     const t=element('table');
-    t.append(element('caption',caption));
+    if (caption) t.append(element('caption',caption));
     for (const r of rows) {
       const tr=element('tr'), th=element('th',r.label), value=element('td');
       th.scope='row';
@@ -79,11 +79,57 @@
     if(!sheet.students?.length && !sheet.groups?.length && !sheet.notice)
       card.append(element('p','조회한 출결이 없어요.'));
   }
-  window.CodiViewCards = {render(view,field) {
+  // 제작 현황(문제제작 대기열): 막대·단계 표 대신 「무엇이 몇 건, 실패는 무엇이 왜, 다음에 할 일」을 글로(원장 2026-12-11).
+  const FAILED_JOB='실패한 작업', OPEN=['접수','승인 대기','제작 대기','콘티','제작 중','검수'];
+  function productionSummary(rows) {
+    const counts=rows.filter(r=>Number.isSafeInteger(r.value) && r.value>0);
+    const total=counts.reduce((sum,r)=>sum+r.value,0);
+    const failures=rows.filter(r=>r.label===FAILED_JOB && r.detail).map(r=>r.detail);
+    const done=counts.find(r=>r.label==='완료')?.value || 0;
+    const failed=counts.find(r=>r.label==='실패')?.value || 0;
+    const open=counts.filter(r=>OPEN.includes(r.label)).reduce((sum,r)=>sum+r.value,0);
+    const parts=counts.map(r=>r.label+' '+r.value+'건');
+    let headline='최근 맡긴 문제제작 '+total+'건: '+parts.join(' · ');
+    if (total && done===total) headline='문제제작 '+total+'건 모두 완료';
+    if (!total) headline='진행 중인 문제제작이 없어요.';
+    const steps=[];
+    if (open) steps.push('진행 중인 '+open+'건은 끝나면 제작 현황판에 올라와요.');
+    if (done && done!==total) steps.push('완료된 '+done+'건은 「결과 보기」에서 내려받거나 학생 풀이 페이지 게시를 승인할 수 있어요.');
+    if (failed) steps.push(failures.length ? '실패한 '+failed+'건은 아래 이유를 보고 고쳐서 다시 맡기면 돼요.'
+      : '실패한 '+failed+'건의 이유는 「결과 보기」에서 확인하고 다시 맡기면 돼요.'); // 이유 줄이 없는 지난 대화 카드
+    return {headline,steps,failures,total,open,collapsed:Boolean(total) && done===total};
+  }
+  function factoryLink() {
+    const a=element('a','결과 보기'); a.href='/dashboard/factory'; return a;
+  }
+  function production(card,view) {
+    const info=productionSummary(view.rows);
+    if (info.collapsed) {
+      // 모두 끝났고 할 일이 없으면 한 줄로 접는다.
+      card.classList.add('codi-view-line');
+      const line=element('p',info.headline+' · ');
+      line.append(factoryLink());
+      card.append(line);
+      return;
+    }
+    card.append(element('h3',view.title),element('p',info.headline));
+    for (const step of info.steps) card.append(element('p',step));
+    if (info.failures.length) {
+      const list=element('ul'); list.className='codi-view-failures'; list.setAttribute('aria-label','실패한 작업');
+      for (const line of info.failures) list.append(element('li',line));
+      card.append(list);
+    }
+    if (info.total) card.append(factoryLink());
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { productionSummary };
+  if (typeof window === 'undefined') return;
+  window.CodiViewCards = {productionSummary, render(view,field) {
     if (!types.has(view?.type) || !Array.isArray(view.rows)) return null;
     const card=element('section');
     card.className='codi-view-card'; card.setAttribute('aria-label',view.title);
-    card.append(element('h3',view.title));
+    const queue=view.type==='LECTURE_STATUS' && view.rows[0]?.label!=='현재 단계';
+    if (queue) production(card,view);
+    else card.append(element('h3',view.title));
     function unit(r) {
       if(view.type==='TUITION_VIEW') return r.label==='미납 인원' ? '명' : '원';
       return ['LEDGER_VIEW','LEDGER_REVIEW'].includes(view.type) ? '원' : '';
@@ -91,7 +137,7 @@
     let bars=view.rows.filter(r=>Number.isSafeInteger(r.value));
     if(view.type==='TUITION_VIEW') bars=bars.filter(r=>unit(r)==='원');
     if(view.type==='GRADING_VIEW') bars=bars.filter(r=>r.label.endsWith('오답'));
-    if (['TUITION_VIEW','GRADING_VIEW','LECTURE_STATUS'].includes(view.type) && bars.length) card.append(chart(bars,false));
+    if (['TUITION_VIEW','GRADING_VIEW'].includes(view.type) && bars.length) card.append(chart(bars,false));
     if (view.type==='LECTURE_STATUS' && view.rows[0]?.label==='현재 단계') {
       const current=view.rows[0].detail;
       const stages=['접수','제작 중','검수','완료'];
@@ -108,12 +154,16 @@
       }
     }
     if(view.type==='ATTENDANCE_VIEW' && view.attendance) dailySheet(card,view.attendance);
-    else if(view.rows.length) card.append(table(view.rows,view.title,unit));
+    else if(queue) { /* production()이 글로 그렸다 */ }
+    else if(view.rows.length) card.append(table(view.rows,null,unit)); // 제목(h3)을 표 제목으로 한 번 더 쓰지 않는다
     else card.append(element('p','조회한 항목이 없어요.'));
     if(Array.isArray(view.series) && view.series.length) {
       card.append(chart(view.series,true),table(view.series,'월별 남은 돈',()=> '원'));
     }
-    for(const action of (view.actions || []).slice(0,2)) { // 카드 단추는 두 개까지(codi_ui.css)
+    let actions=view.actions || [];
+    // 지난 대화에 저장된 카드에도 「완성 알림」이 남아 있다. 진행 중인 작업이 없으면 보이지 않는다.
+    if (queue) { const info=productionSummary(view.rows); actions=info.collapsed ? [] : actions.filter(a=>a.label!=='완성 알림' || info.open); }
+    for(const action of actions.slice(0,2)) { // 카드 단추는 두 개까지(codi_ui.css)
       const button=element('button',action.label);
       button.type='button';
       button.addEventListener('click',()=>{

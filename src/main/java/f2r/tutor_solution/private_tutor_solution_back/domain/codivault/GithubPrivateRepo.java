@@ -1,7 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.codivault;
 
-import com.goterl.lazysodium.SodiumJava;
-import com.goterl.lazysodium.interfaces.Box;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -9,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -19,22 +18,22 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 비공개 GitHub 저장소(기본 woori73/f2r-worker)에 금고 값을 보내는 한 곳.
+ * 비공개 GitHub 저장소(기본 woori73/f2r-worker)와 주고받는 한 곳.
  *
  * <ul>
- *   <li>{@link #syncToGithub}: Actions secret 넣기(저장소 공개키 + libsodium sealed box, GitHub가 요구하는 방식).
  *   <li>{@link #putFile}/{@link #getFile}: 금고 백업 파일(암호문만) 올리기·읽기(contents API).
  *   <li>모든 쓰기 전에 저장소의 {@code private} 값을 확인하고, 공개 저장소면 아무것도 보내지 않는다(feel2real-buildit은 공개).
+ *   <li>F2R은 GitHub Actions secret을 넣지 않는다. Claude 구독 토큰은 원장이 GitHub에 직접 넣는다(docs/codi/KEYS_ONE_PLACE_r1.md).
+ *       {@link #secretUpdatedAt}/{@link #deleteSecret}은 예전에 F2R이 넣었던 secret을 한 번 치우는 데만 쓴다
+ *       ({@link CodiWorkerLegacySecretCleanup}).
  *   <li>값·토큰은 로그·예외 메시지에 넣지 않는다. 실패는 원장이 읽을 이유 한 줄로 돌려준다.
  * </ul>
- *
- * <p>설계는 PR #1690(CodiWorkerConnection)의 sealed box 방식을 그대로 따른다. #1690이 합쳐지면 그쪽 secret 넣기도 이 도우미를 쓰면 된다.
  */
 @Component
 public class GithubPrivateRepo {
   public static final String REASON_PUBLIC = "공개 저장소라 보내지 않음(비공개 저장소만 허용)";
   public static final String REASON_AUTH = "GitHub 열쇠가 만료되었거나 맞지 않음";
-  public static final String REASON_PERMISSION = "GitHub 열쇠 권한이 부족함(Contents·Secrets 읽기/쓰기 필요)";
+  public static final String REASON_PERMISSION = "GitHub 열쇠 권한이 부족함(Contents 읽기/쓰기 필요)";
   public static final String REASON_NOT_FOUND = "저장소를 찾지 못함(열쇠가 이 저장소를 볼 수 있는지 확인)";
   public static final String REASON_UNREACHABLE = "GitHub에 연결하지 못함 — 잠시 뒤 다시";
   public static final String REASON_NO_TOKEN = "GitHub 열쇠가 아직 없음";
@@ -64,25 +63,47 @@ public class GithubPrivateRepo {
     this.github = github;
   }
 
-  /** 비공개 저장소의 Actions secret {@code name}에 값을 넣는다. 성공이면 null, 아니면 이유 한 줄. */
-  public String syncToGithub(String repo, String name, String value, String token) {
-    if (name == null || !NAME.matcher(name).matches()) return "secret 이름이 맞지 않음";
+  /**
+   * Actions secret {@code name}의 마지막 변경 시각(값은 GitHub도 돌려주지 않는다). 없으면 null.
+   *
+   * @throws Failure 권한·연결 실패(Secrets 읽기 권한이 없으면 403)
+   */
+  public Instant secretUpdatedAt(String repo, String name, String token) {
+    requireRepoAndName(repo, name, token);
     try {
-      requirePrivate(repo, token);
-      GitHub.Reply key = github.call("GET", "/repos/" + repo + "/actions/secrets/public-key", token, null);
-      if (key.status() != 200) return reasonFor(key.status());
-      JsonNode node = JSON.readTree(key.body());
-      String keyId = node.path("key_id").asText("");
-      String publicKey = node.path("key").asText("");
-      if (keyId.isEmpty() || publicKey.isEmpty()) return REASON_UNREACHABLE;
-      String body = JSON.writeValueAsString(Map.of("encrypted_value", sealedBox(publicKey, value), "key_id", keyId));
-      GitHub.Reply put = github.call("PUT", "/repos/" + repo + "/actions/secrets/" + name, token, body);
-      return put.status() == 201 || put.status() == 204 ? null : reasonFor(put.status());
+      GitHub.Reply reply = github.call("GET", "/repos/" + repo + "/actions/secrets/" + name, token, null);
+      if (reply.status() == 404) return null;
+      if (reply.status() != 200) throw new Failure(reasonFor(reply.status()));
+      String at = JSON.readTree(reply.body()).path("updated_at").asText("");
+      if (at.isEmpty()) throw new Failure(REASON_UNREACHABLE);
+      return Instant.parse(at);
     } catch (Failure f) {
-      return f.getMessage();
+      throw f;
     } catch (Exception e) {
-      return REASON_UNREACHABLE;
+      throw new Failure(REASON_UNREACHABLE);
     }
+  }
+
+  /**
+   * Actions secret {@code name}을 지운다. 이미 없으면 그대로 성공.
+   *
+   * @throws Failure 권한·연결 실패(Secrets 쓰기 권한이 없으면 403)
+   */
+  public void deleteSecret(String repo, String name, String token) {
+    requireRepoAndName(repo, name, token);
+    GitHub.Reply reply;
+    try {
+      reply = github.call("DELETE", "/repos/" + repo + "/actions/secrets/" + name, token, null);
+    } catch (Exception e) {
+      throw new Failure(REASON_UNREACHABLE);
+    }
+    if (reply.status() != 204 && reply.status() != 404) throw new Failure(reasonFor(reply.status()));
+  }
+
+  private static void requireRepoAndName(String repo, String name, String token) {
+    if (repo == null || !REPO.matcher(repo).matches()) throw new Failure(REASON_NOT_FOUND);
+    if (name == null || !NAME.matcher(name).matches()) throw new Failure(REASON_NOT_FOUND);
+    if (token == null || token.isBlank()) throw new Failure(REASON_NO_TOKEN);
   }
 
   /**
@@ -169,21 +190,6 @@ public class GithubPrivateRepo {
     } catch (Exception e) {
       throw new IllegalStateException(e);
     }
-  }
-
-  /** libsodium sealed box(crypto_box_seal). 저장소 공개키로만 봉인되고 GitHub만 연다. */
-  static String sealedBox(String publicKeyBase64, String value) {
-    byte[] pk = Base64.getDecoder().decode(publicKeyBase64);
-    if (pk.length != Box.PUBLICKEYBYTES) throw new IllegalStateException("PUBLIC_KEY_INVALID");
-    byte[] message = value.getBytes(StandardCharsets.UTF_8);
-    byte[] sealed = new byte[message.length + Box.SEALBYTES];
-    if (!Sodium.BOX.cryptoBoxSeal(sealed, message, message.length, pk)) throw new IllegalStateException("SEAL_FAILED");
-    return Base64.getEncoder().encodeToString(sealed);
-  }
-
-  /** 네이티브 libsodium은 처음 쓸 때 한 번만 올린다(부팅에는 영향 없음). */
-  static final class Sodium {
-    static final Box.Native BOX = new com.goterl.lazysodium.LazySodiumJava(new SodiumJava());
   }
 
   static final class HttpGitHub implements GitHub {

@@ -54,7 +54,7 @@ class VaultBackupTest {
 
   VaultBackup backup(JdbcTemplate db) {
     gh.privateRepos.put(REPO, true);
-    ServiceKeys keys = new ServiceKeys(mock(ServiceKeySecretRepository.class), cipher, new GithubPrivateRepo(gh), REPO,
+    ServiceKeys keys = new ServiceKeys(mock(ServiceKeySecretRepository.class), cipher, REPO,
         name -> name.equals("F2R_WORKER_DISPATCH_TOKEN") ? "fake-env-token" : null, Clock.systemUTC());
     return new VaultBackup(db, cipher, new GithubPrivateRepo(gh), keys);
   }
@@ -105,7 +105,7 @@ class VaultBackupTest {
     JdbcTemplate fresh = emptyDb();
     CodiVaultCipher other = new CodiVaultCipher(Base64.getEncoder().encodeToString(new byte[] {
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32}));
-    ServiceKeys keys = new ServiceKeys(mock(ServiceKeySecretRepository.class), other, new GithubPrivateRepo(gh), REPO,
+    ServiceKeys keys = new ServiceKeys(mock(ServiceKeySecretRepository.class), other, REPO,
         name -> "fake-env-token", Clock.systemUTC());
     VaultBackup target = new VaultBackup(fresh, other, new GithubPrivateRepo(gh), keys);
     // when / then
@@ -125,6 +125,40 @@ class VaultBackupTest {
     assertThat(status).contains(GithubPrivateRepo.REASON_PUBLIC);
     assertThat(gh.puts()).isZero();
     assertThat(gh.files).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given DB에 남은 예전 Claude 구독 토큰 줄 when 백업 파일을 만들면 then 그 줄은 이름·암호문 모두 빠진다")
+  void backupExcludesClaudeSubscriptionToken() {
+    // given
+    JdbcTemplate db = seededDb();
+    String sealed = cipher.seal("fake-claude-oauth-0003".getBytes(StandardCharsets.UTF_8),
+        ServiceKeySecret.aad("CLAUDE_CODE_OAUTH_TOKEN"));
+    db.update("INSERT INTO service_keys VALUES (?,?,?,?,?,NULL,NULL)", "CLAUDE_CODE_OAUTH_TOKEN", 1, sealed, 1L,
+        "2026-12-11 10:00:00");
+    VaultBackup backup = backup(db);
+    // when
+    backup.pushQuietly();
+    String text = new String(gh.files.get(REPO + ":" + VaultBackup.PATH), StandardCharsets.UTF_8);
+    // then
+    assertThat(text).doesNotContain("CLAUDE_CODE_OAUTH_TOKEN").doesNotContain(sealed).contains("ANTHROPIC_API_KEY");
+  }
+
+  @Test
+  @DisplayName("given 예전 백업에 Claude 구독 토큰 줄이 있음 when 되살리기 then 그 줄은 넣지 않고 건너뛴다")
+  void restoreSkipsClaudeSubscriptionToken() {
+    // given
+    String sealed = cipher.seal("fake-claude-oauth-0004".getBytes(StandardCharsets.UTF_8),
+        ServiceKeySecret.aad("CLAUDE_CODE_OAUTH_TOKEN"));
+    String old = "{\"format\":\"" + VaultBackup.FORMAT + "\",\"version\":1,\"service_keys\":[{\"key_name\":"
+        + "\"CLAUDE_CODE_OAUTH_TOKEN\",\"key_version\":1,\"cipher_text\":\"" + sealed + "\",\"updated_by\":1,"
+        + "\"updated_at\":\"2026-12-11T10:00\"}],\"codi_vault_items\":[]}";
+    JdbcTemplate fresh = emptyDb();
+    // when
+    VaultBackup.Restored restored = backup(fresh).restore(old.getBytes(StandardCharsets.UTF_8));
+    // then
+    assertThat(restored).isEqualTo(new VaultBackup.Restored(0, 0, 1));
+    assertThat(fresh.queryForObject("SELECT COUNT(*) FROM service_keys", Integer.class)).isZero();
   }
 
   @Test

@@ -78,7 +78,7 @@ class CodiNextStepsTest {
   @Test
   void givenSharedSystemPrompt_whenBothProvidersUseIt_thenItAsksForBlockAndForbidsAccountQuestions() {
     // given / when
-    String system = CodiMessages.SYSTEM;
+    String system = CodiMessages.system(CodiMessages.CLAUDE, false);
     // then
     assertThat(system).contains("[[다음:").contains("/codi/setup#billing-account").contains("계좌번호·카드번호는 대화에서 묻거나 받지 않습니다");
   }

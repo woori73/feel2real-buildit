@@ -19,6 +19,12 @@ import tools.jackson.databind.ObjectMapper;
 public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
+  /**
+   * 한 턴 열쇠의 최대 수명. 열쇠는 턴이 끝나면(close) 바로 지워지므로, 이 값은 닫히지 않은 열쇠를 막는 상한일 뿐이다.
+   * 예전 5분(턴을 연 때부터)은 사진 여러 장 나눠 읽기(한 번 최대 235초)·긴 대조·넘침 재시도가 이어지는 턴 중간에
+   * 끝날 수 있었고, 그 뒤의 F2R·Wiki 호출은 모두 401(「연결이 만료됐거나 끊겼어요」)로 거절됐다. 턴 전체가 같은 열쇠로 끝까지 가게 한다.
+   */
+  static final Duration TURN_LIMIT = Duration.ofMinutes(30);
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
@@ -93,7 +99,7 @@ public class CodiAgentMcp {
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
-    private final Instant until = clock.instant().plusSeconds(300);
+    private final Instant until = clock.instant().plus(TURN_LIMIT);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();
@@ -197,8 +203,31 @@ public class CodiAgentMcp {
     return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name);
   }
 
+  /**
+   * 코디 대화 턴에서 빼는 도구(원장 승인 2026-12-11): 제작·렌더·검수 세션(Claude Code 작업자)만 쓰는 단계 도구.
+   * 대화 사용자는 맡기기·현황·취소·게시 승인(f2r_pc_task_request·list·cancel·publish, f2r_lecture_request·status·cancel 등)만 쓴다.
+   * 외부 커넥터(Claude 앱·작업 세션)의 목록은 그대로다.
+   */
+  static final Set<String> CODI_CHAT_HIDDEN = Set.of(
+      "f2r_pc_task_claim", "f2r_pc_task_upload_begin", "f2r_pc_task_brief", "f2r_pc_task_stage",
+      "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish",
+      "f2r_lecture_claim", "f2r_lecture_upload_begin", "f2r_lecture_progress", "f2r_lecture_finish",
+      "f2r_lecture_usage_record",
+      "begin_studio_upload", "upload_studio_asset", "submit_studio_review", "create_studio_task", "update_studio_task");
+  /** 같은 이름이 내신 Wiki에도 있는 도구. 코디 대화 턴에 Wiki가 붙으면 Wiki 쪽(전체 Context)만 둔다(원장 승인 2026-12-11). */
+  static final String WIKI_FINAL_CONTEXT = "get_final_context";
+
+  /** 코디 대화 턴의 도구 목록: 작업 세션 전용 도구를 빼고, Wiki가 붙으면 같은 이름의 f2r get_final_context를 뺀다. */
+  static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
+    return tools.stream()
+        .filter(t -> !CODI_CHAT_HIDDEN.contains(String.valueOf(t.get("name"))))
+        .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
+        .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+  }
+
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
-    var available = new ArrayList<>(gateway.tools(identity));
+    var available = turn == null ? new ArrayList<>(gateway.tools(identity))
+        : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",

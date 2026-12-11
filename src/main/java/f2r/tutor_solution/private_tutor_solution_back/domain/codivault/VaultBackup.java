@@ -25,6 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>열쇠·금고 항목이 바뀌면 올린다. 화면에서 바꾸면 바로, 그 밖의 금고 변경(웹사이트 로그인 등)은 1분 안에 같은 파일 내용을 비교해 올린다.
  *       내용이 같으면 커밋하지 않는다. 로그인 유지(SESSION)는 자주 바뀌고 90일이면 사라지므로 넣지 않는다.
  *   <li>공개 저장소에는 올리지 않는다({@link GithubPrivateRepo}가 저장소 private 값을 확인).
+ *   <li>{@link ServiceKey}에 있는 열쇠만 넣고 되살린다. Claude 구독 토큰(CLAUDE_CODE_OAUTH_TOKEN)처럼 목록에 없는 이름은
+ *       DB에 남아 있거나 예전 백업에 들어 있어도 백업·되살리기 모두에서 빠진다(F2R은 그 토큰을 보관하지 않는다).
  *   <li>「백업에서 되살리기」는 빈(또는 새) DB에 없는 줄만 넣는다. 이미 있는 줄은 덮어쓰지 않는다. 같은 마스터 키로 열리는지 먼저 확인한다.
  * </ul>
  */
@@ -68,7 +70,8 @@ public class VaultBackup {
     doc.put("version", 1);
     doc.put("cipher", "AES-256-GCM (CODI_VAULT_KEY, key_version)");
     doc.put("service_keys", rows("SELECT " + String.join(",", KEY_COLUMNS)
-        + " FROM service_keys WHERE cipher_text IS NOT NULL ORDER BY key_name", KEY_COLUMNS));
+        + " FROM service_keys WHERE cipher_text IS NOT NULL ORDER BY key_name", KEY_COLUMNS).stream()
+        .filter(r -> known(r.get("key_name"))).toList());
     doc.put("codi_vault_items", rows("SELECT " + String.join(",", ITEM_COLUMNS)
         + " FROM codi_vault_items WHERE kind <> 'SESSION' ORDER BY id", ITEM_COLUMNS));
     return JSON.writeValueAsBytes(doc);
@@ -143,6 +146,7 @@ public class VaultBackup {
     JsonNode doc = JSON.readTree(bytes);
     if (!FORMAT.equals(doc.path("format").asText())) throw new IllegalArgumentException("금고 백업 파일이 아닙니다.");
     for (JsonNode k : doc.path("service_keys")) {
+      if (!known(k.path("key_name").asText())) continue;
       verify(k.path("cipher_text").asText(), ServiceKeySecret.aad(k.path("key_name").asText()));
     }
     for (JsonNode i : doc.path("codi_vault_items")) {
@@ -151,13 +155,22 @@ public class VaultBackup {
     }
     int keysIn = 0, itemsIn = 0, skipped = 0;
     for (JsonNode k : doc.path("service_keys")) {
-      if (insert("service_keys", "key_name", KEY_COLUMNS, k)) keysIn++; else skipped++;
+      if (known(k.path("key_name").asText()) && insert("service_keys", "key_name", KEY_COLUMNS, k)) keysIn++; else skipped++;
     }
     for (JsonNode i : doc.path("codi_vault_items")) {
       if (insert("codi_vault_items", "id", ITEM_COLUMNS, i)) itemsIn++; else skipped++;
     }
     LOG.info("vault restored serviceKeys={} items={} skipped={}", keysIn, itemsIn, skipped);
     return new Restored(keysIn, itemsIn, skipped);
+  }
+
+  /** 「열쇠 한곳」 목록에 있는 이름인가. 목록에 없는 열쇠(예: 예전 Claude 구독 토큰)는 백업·되살리기에서 뺀다. */
+  static boolean known(Object keyName) {
+    if (keyName == null) return false;
+    for (ServiceKey key : ServiceKey.values()) {
+      if (key.name().equals(keyName.toString())) return true;
+    }
+    return false;
   }
 
   private void verify(String sealed, String aad) {
