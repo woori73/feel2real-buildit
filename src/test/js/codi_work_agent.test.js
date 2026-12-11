@@ -126,12 +126,38 @@ test('given owner-named assistants when building the assistant list then only sl
 test('given invalid slots or a long name when building the assistant list then drop bad slots and cut the name at 20 chars', () => {
   // given
   const { assistantNames } = require('../../main/resources/static/js/codi_work_agent.js');
-  const list = [{ slot: 0, label: '제미나이' }, { slot: 6, label: '제미나이' }, { slot: '2', label: '제미나이' },
+  const list = [{ slot: 0, label: '제미나이' }, { slot: 11, label: '제미나이' }, { slot: '2', label: '제미나이' },
     { slot: 5, label: '가'.repeat(25) }, null];
   // when
   const result = assistantNames(list);
   // then
   assert.deepEqual(result, [{ slot: 5, name: '가'.repeat(20) }]);
+});
+
+test('given ten registered assistants when building the list then slots 6 to 10 are sent and 11 is dropped', () => {
+  // given: 비서 칸 10개(2026-12-11)
+  const { assistantNames, assistantName } = require('../../main/resources/static/js/codi_work_agent.js');
+  const list = [{ slot: 6, label: '예시 비서' }, { slot: 10, label: '다른 비서' }, { slot: 11, label: '넘친 비서' },
+    { slot: 9, label: '비서 9' }];
+  // when
+  const result = assistantNames(list);
+  // then: 기본 이름 「비서 9」·「비서 10」은 이름 없음
+  assert.deepEqual(result, [{ slot: 6, name: '예시 비서' }, { slot: 10, name: '다른 비서' }]);
+  assert.equal(assistantName('비서 10'), '');
+});
+
+test('given a card target for slot 10 when choosing handoff targets then slot 10 only, not slot 1', () => {
+  // given: 끝 글자만 읽어 ASSISTANT_10을 1번으로 보던 길
+  const { handoffTargets, assistantSlot } = require('../../main/resources/static/js/codi_work_agent.js');
+  const available = [{ slot: 1, label: 'ChatGPT' }, { slot: 10, label: '예시 비서' }];
+  // when
+  const result = handoffTargets({ app: 'ASSISTANT_10', action: 'DELEGATE' }, available);
+  // then
+  assert.deepEqual(result.map(a => a.slot), [10]);
+  assert.equal(assistantSlot('ASSISTANT_A'), 1);
+  assert.equal(assistantSlot('ASSISTANT_B'), 2);
+  assert.equal(assistantSlot('ASSISTANT_7'), 7);
+  assert.equal(assistantSlot('ASSISTANT_11'), 0);
 });
 
 test('given no plugin list when building the assistant list then send nothing', () => {
@@ -176,4 +202,34 @@ test('given two 502 responses when sending then retry only once and keep the sec
   const response = await fetchAfterRestart(async () => { calls++; return { status: 502 }; }, async () => {});
   // then
   assert.equal(response.status, 502); assert.equal(calls, 2);
+});
+
+test('given an approval result when deciding the share row then no lone 공유 button is added', () => {
+  // given: 승인 뒤 입력창 위에 「공유」 한 줄만 남던 일(2026-12-11)
+  const { shareRowWanted } = require('../../main/resources/static/js/codi_work_agent.js');
+  const receipt = { message: '출결을 기록했어요.', cards: [] };
+  // when
+  const afterAction = shareRowWanted(receipt, true);
+  // then
+  assert.equal(afterAction, false);
+});
+
+test('given an empty or card-only answer when deciding the share row then it is hidden', () => {
+  // given
+  const { shareRowWanted } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(shareRowWanted({ message: '   ', cards: [] }), false);
+  assert.equal(shareRowWanted({ message: undefined }), false);
+  assert.equal(shareRowWanted(undefined), false);
+  assert.equal(shareRowWanted({ message: '맡길게요', cards: [{ type: 'PHONE_ACTION' }] }), false);
+  assert.equal(shareRowWanted({ message: '확인해 주세요', cards: [{ type: 'NOTICE', status: 'review_required' }] }), false);
+});
+
+test('given a normal answer with content when deciding the share row then 공유 is offered', () => {
+  // given
+  const { shareRowWanted } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const wanted = shareRowWanted({ message: '설명회 일정을 정리했어요.', cards: [] });
+  // then
+  assert.equal(wanted, true);
 });

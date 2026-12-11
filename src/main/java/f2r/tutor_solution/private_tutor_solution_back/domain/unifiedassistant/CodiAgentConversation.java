@@ -364,8 +364,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       activity.finish();
       var answer = reply;
+      var assistantNames = body.assistantNameMap();
       // 추천 줄은 화면 글에서 떼어 버튼으로만 보이고, 계좌를 묻는 줄은 설정 화면 링크로 바꾼다.
-      var tail = CodiNextSteps.split(answer.text(), providerPrivacy);
+      var tail = CodiNextSteps.split(CodiPhoneAction.named(answer.text(), answer.phone(), assistantNames), providerPrivacy);
       String visible = CodiNextSteps.withAccountSetup(tail.text(), active != null && active.billingAccountMissing());
       String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
@@ -392,7 +393,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(McpRedaction.withoutCredentials(visible)),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
-            var cards = withRememberedCards(withPhoneCard(saved.cards(), answer.phone()), rememberedCards);
+            var cards = withRememberedCards(withPhoneCard(saved.cards(), answer.phone(), assistantNames), rememberedCards);
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
               cards.add(new Card(UUID.randomUUID().toString(), "DEVICE_CONSENT",
@@ -421,9 +422,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
    * 저장하지 않는다 — 지난 대화를 다시 열어도 기기로 넘어가지 않게, 방금 받은 답에만 붙는다.
    */
   static List<Card> withPhoneCard(List<Card> cards, CodiPhoneAction.Plan plan) {
+    return withPhoneCard(cards, plan, Map.of());
+  }
+
+  /** names: 원장이 붙인 비서 이름(칸 번호 → 이름). 위임 카드는 「비서 N」 대신 그 이름으로 보인다. */
+  static List<Card> withPhoneCard(List<Card> cards, CodiPhoneAction.Plan plan, Map<Integer, String> names) {
     if (plan == null) return cards;
     var all = new ArrayList<Card>(cards == null ? List.of() : cards);
-    all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, plan.summary(), List.of(),
+    all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, plan.summary(names), List.of(),
         plan.cardStatus(), false, List.of(), plan.device()));
     return List.copyOf(all);
   }

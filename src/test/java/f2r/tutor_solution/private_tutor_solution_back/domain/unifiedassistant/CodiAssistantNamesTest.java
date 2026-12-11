@@ -34,7 +34,7 @@ class CodiAssistantNamesTest {
     names.add(null);
     names.add(new NamedAssistant(null, "예시 비서"));
     names.add(new NamedAssistant(0, "예시 비서"));
-    names.add(new NamedAssistant(6, "예시 비서"));
+    names.add(new NamedAssistant(11, "예시 비서"));
     names.add(new NamedAssistant(3, "   "));
     names.add(new NamedAssistant(3, "예시\u0007비서"));
     names.add(new NamedAssistant(4, "가".repeat(21)));
@@ -46,6 +46,64 @@ class CodiAssistantNamesTest {
     // then
     assertThat(body.assistants()).containsExactly(new NamedAssistant(5, "예시 비서"));
     assertThat(body.assistantsNote()).isEqualTo("\n[기기에 등록한 비서] 「예시 비서」=ASSISTANT_5");
+  }
+
+  @Test
+  void givenTenRegisteredAssistants_whenRequestIsBuilt_thenSlotsSixToTenMapToTheirCardTargets() {
+    // given: 비서 칸 10개(원장 실사용 2026-12-11), 1~5는 예전 뜻 그대로
+    var names = List.of(new NamedAssistant(1, "ChatGPT"), new NamedAssistant(10, "예시 비서"));
+    // when
+    var body = request(List.of(1, 6, 10, 11), names);
+    // then: 11은 버린다
+    assertThat(body.assistantSlots()).containsExactly(1, 6, 10);
+    assertThat(body.assistantsNote()).isEqualTo(
+        "\n[기기에 등록한 비서] 「ChatGPT」=ASSISTANT_A, 이름 없음=ASSISTANT_6, 「예시 비서」=ASSISTANT_10");
+    assertThat(body.assistantNameMap()).containsExactly(java.util.Map.entry(1, "ChatGPT"), java.util.Map.entry(10, "예시 비서"));
+  }
+
+  @Test
+  void givenSlotEleven_whenRequestIsBuilt_thenItIsRejected() {
+    // given
+    var names = List.of(new NamedAssistant(11, "예시 비서"));
+    // when
+    var body = request(List.of(11), names);
+    // then
+    assertThat(body.assistants()).isEmpty();
+    assertThat(body.assistantSlots()).isEmpty();
+    assertThat(body.assistantsNote()).isEmpty();
+  }
+
+  @Test
+  void givenNamedAssistant_whenDelegationCardIsWritten_thenItUsesTheNameAndFallsBackToNumber() {
+    // given: 맡김 카드가 「비서 4」처럼 번호로만 보이던 일(2026-12-11)
+    var plan = CodiPhoneAction.parse(java.util.Map.of("app", "ASSISTANT_4", "action", "DELEGATE",
+        "message", "이번 주 공개 설명회 일정 찾아 줘"), true);
+    var names = java.util.Map.of(4, "예시 비서");
+    // when
+    String named = plan.summary(names);
+    String unnamed = plan.summary(java.util.Map.of());
+    // then
+    assertThat(named).startsWith("예시 비서에게 맡길 지시:").doesNotContain("비서 4");
+    assertThat(unnamed).startsWith("비서 4에게 맡길 지시:");
+    assertThat(CodiPhoneAction.named("먼저 정리했어요.\n\n" + unnamed, plan, names))
+        .isEqualTo("먼저 정리했어요.\n\n" + named);
+    assertThat(CodiPhoneAction.named("다른 답", plan, names)).isEqualTo("다른 답");
+    assertThat(CodiAgentConversation.withPhoneCard(List.of(), plan, names).getFirst().summary()).isEqualTo(named);
+  }
+
+  @Test
+  void givenSlotTenTarget_whenParsed_thenItIsAnAssistantCardForSlotTen() {
+    // given
+    var args = java.util.Map.<String, Object>of("app", "ASSISTANT_10", "action", "DELEGATE", "message", "공개 자료 찾아 줘");
+    // when
+    var plan = CodiPhoneAction.parse(args, true);
+    // then
+    assertThat(plan.app().slot()).isEqualTo(10);
+    assertThat(CodiPhoneAction.App.ASSISTANT_A.slot()).isEqualTo(1);
+    assertThat(CodiPhoneAction.App.ASSISTANT_B.slot()).isEqualTo(2);
+    assertThat(CodiPhoneAction.App.ASSISTANTS.slot()).isZero();
+    assertThat(NamedAssistant.target(10)).isEqualTo("ASSISTANT_10");
+    assertThat(plan.summary(java.util.Map.of(10, "예시 비서"))).startsWith("예시 비서에게 맡길 지시:");
   }
 
   @Test

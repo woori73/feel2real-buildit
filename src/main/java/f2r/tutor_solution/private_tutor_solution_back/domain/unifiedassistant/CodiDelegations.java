@@ -34,7 +34,7 @@ class CodiDelegations {
   @Transactional
   void start(long owner, long academy, Start start) {
     if (start == null || start.room == null || start.id == null || start.card == null ||
-        start.slot < 1 || start.slot > 5 || start.summary == null) throw bad();
+        start.slot < 1 || start.slot > CodiPhoneAction.MAX_ASSISTANTS || start.summary == null) throw bad();
     Instant now = clock.instant();
     Instant sent = start.openedAt == null || start.openedAt.isAfter(now) ? now : start.openedAt;
     if (sent.isBefore(now.minus(Duration.ofDays(8)))) throw bad();

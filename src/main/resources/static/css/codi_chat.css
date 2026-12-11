@@ -159,8 +159,10 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-attendance-table input { width: 1em; height: 1em; margin-inline-end: .25em; }
 
 .codi-table-scroll { max-width: 100%; overflow-x: auto; }
-.codi-table-scroll table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.codi-table-scroll table { min-width: 100%; table-layout: auto; border-collapse: collapse; }
 .codi-table-scroll th, .codi-table-scroll td { padding: .35em .55em; border: 1px solid #cad5ce; text-align: start; }
+/* 좁은 휴대폰 화면: 칸을 눌러 줄이지 않고 옆으로 밀어 본다(한 글자씩 끊기던 일, 2026-12-11). */
+.codi-table-scroll th, .codi-table-scroll td { min-width: 8em; white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 .codi-answer { min-width: 0; overflow-wrap: anywhere; }
 .codi-answer pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
 .codi-message-link { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 0 .65em; border: 1px solid #cad5ce; border-radius: 8px; white-space: normal; }

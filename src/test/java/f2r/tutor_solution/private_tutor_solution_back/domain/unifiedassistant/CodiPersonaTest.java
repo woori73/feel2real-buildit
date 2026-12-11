@@ -120,6 +120,19 @@ class CodiPersonaTest {
   }
 
   @Test
+  void givenAssistantRoomSummaryOnPhone_whenReadingBothEnginePrompts_thenOneLinePerPostInsteadOfTable() {
+    // given: 비서방 정리를 3열 표로 만들어 휴대폰에서 한 글자씩 끊겨 읽을 수 없던 일(2026-12-11)
+    String chat = CodiMessages.SYSTEM;
+    // when
+    String agent = CodiAgentPrompt.SYSTEM;
+    // then: 두 엔진 모두 표 대신 한 줄 목록, 표는 짧은 비교에만
+    for (String system : java.util.List.of(chat, agent)) {
+      assertThat(system).contains("비서방 글 정리·긴 문장 요약은 표로 만들지 말고",
+          "「#번호 · 시각 · 작성자 — 요지」 한 줄씩 목록으로", "표는 짧은 숫자·단어만 비교할 때만");
+    }
+  }
+
+  @Test
   void givenSystemPrompt_whenCheckingForPerRequestValues_thenNoDateOrTimeIsMixedIn() {
     // given
     String system = CodiMessages.SYSTEM;
