@@ -79,6 +79,18 @@ class CodiPersonaTest {
   }
 
   @Test
+  void givenAssistantRoomRequest_whenReadingSystemPrompt_thenRoomIsF2RNotKakaoAndPostsNeedConsent() {
+    // given: 「비서방에 나 대신 글 써」를 카카오톡 카드로 잘못 준비한 일(2026-12-11)
+    String system = CodiMessages.SYSTEM;
+    // when
+    String phone = CodiPhoneAction.DESCRIPTION;
+    // then
+    assertThat(system).contains("비서방은 카카오톡 방이 아니라 F2R 안에서", "assistant_room_* 도구로 읽고 쓰며",
+        "카카오톡 공유·휴대폰 카드로 보내지 않습니다", "사용자가 내용을 확인하고 동의한 뒤에만");
+    assertThat(phone).contains("F2R 비서방은 카카오톡 방이 아니므로");
+  }
+
+  @Test
   void givenSystemPrompt_whenCheckingForPerRequestValues_thenNoDateOrTimeIsMixedIn() {
     // given
     String system = CodiMessages.SYSTEM;
