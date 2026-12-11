@@ -33,6 +33,7 @@
 }
 #codiDelegationCards:empty, #codiDelegationNote:empty { display: none; }
 #codiDelegationCards button, #codiRegisterAssistant { min-height: 44px; }
+.codi-assistant-names { margin: 4px 0 0; font-size: .85em; opacity: .75; }
 
 /* 답 속 인용(「>」 줄): 연한 배경 상자, 연속된 줄은 한 상자. */
 .codi-quote {

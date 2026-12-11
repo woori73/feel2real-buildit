@@ -6,6 +6,18 @@
 
     <queries>
         <package android:name="com.anthropic.claude" />
+        <!-- 비서 설정 「새 비서 추가」: 글 공유를 받지 않는 AI 비서 앱도 설치돼 있으면 보인다(CodiHandoff.KNOWN_ASSISTANTS 와 같게). -->
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.microsoft.copilot" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="ai.x.grok" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="com.samsung.android.bixby.agent" />
+        <!-- 제미나이 앱이 따로 없을 때(삼성 등) 구글 앱·기본 비서로 「제미나이(기본 비서)」를 연다. -->
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <intent><action android:name="android.intent.action.ASSIST" /></intent>
+        <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
         <!-- 코디 카드의 길 안내: 설치된 지도 앱 순서(네이버 지도 → 카카오맵 → geo:)로 연다. -->
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />
