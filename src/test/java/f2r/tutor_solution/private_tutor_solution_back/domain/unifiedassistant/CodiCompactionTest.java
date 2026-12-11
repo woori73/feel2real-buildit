@@ -214,27 +214,27 @@ class CodiCompactionTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void givenStoredRow_whenLoading_thenRoomRowIsReturned() {
+  void givenStoredRow_whenLoading_thenThatConversationRowIsReturned() {
     // given
     var db = mock(JdbcTemplate.class);
     var withDb = new CodiCompaction(100, 40, 2, db, InstantSource.fixed(Instant.EPOCH));
-    when(db.query(contains("FROM codi_agent_compactions"), any(RowMapper.class), eq("room")))
+    when(db.query(contains("WHERE room_id=? AND conversation_id=?"), any(RowMapper.class), eq("room"), eq("chat")))
         .thenReturn(List.of(new CodiCompaction.Stored(7, "요약")));
     // when
-    var stored = withDb.load("room");
+    var stored = withDb.load("room", "chat");
     // then
     assertThat(stored).isEqualTo(new CodiCompaction.Stored(7, "요약"));
   }
 
   @Test
-  void givenNewSummary_whenStoring_thenUpsertsOneRowPerRoom() {
+  void givenNewSummary_whenStoring_thenUpsertsOneRowPerConversation() {
     // given
     var db = mock(JdbcTemplate.class);
     var withDb = new CodiCompaction(100, 40, 2, db, InstantSource.fixed(Instant.EPOCH));
     // when
-    withDb.store("room", new CodiCompaction.Stored(9, "요약"), "Claude");
+    withDb.store("room", "chat", new CodiCompaction.Stored(9, "요약"), "Claude");
     // then
-    verify(db).update(contains("ON DUPLICATE KEY UPDATE"), eq("room"), eq(9L), eq("요약"), eq("Claude"),
+    verify(db).update(contains("ON DUPLICATE KEY UPDATE"), eq("room"), eq("chat"), eq(9L), eq("요약"), eq("Claude"),
         eq(Timestamp.from(Instant.EPOCH)));
   }
 

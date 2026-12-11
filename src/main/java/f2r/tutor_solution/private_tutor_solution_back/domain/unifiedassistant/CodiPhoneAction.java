@@ -95,7 +95,7 @@ final class CodiPhoneAction {
     return QUESTION_RULE;
   }
 
-  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]|\\[새 대화]");
+  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
   private static final Pattern INTERNAL_CODE =
       Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
 

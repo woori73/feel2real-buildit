@@ -11,6 +11,15 @@ test('given human approval when building action then no mutable title student id
 test('given first message when building payload then omit old public conversation id', () => {
   assert.deepEqual(payload('request',null,'안내문'), { requestId:'request', message:'안내문' });
 });
+test('given 지금 대화 또는 지난 대화에서 연 대화 when 복원 주소를 만들면 then 연 대화 id만 붙는다', () => {
+  // given
+  const { sessionUrl } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(sessionUrl(null), '/api/dashboard/codi-agent/session');
+  assert.equal(sessionUrl('0f8fad5b-d9cb-469f-a165-70867728950e'),
+    '/api/dashboard/codi-agent/session?conversation=0f8fad5b-d9cb-469f-a165-70867728950e');
+  assert.equal(sessionUrl('a&b'), '/api/dashboard/codi-agent/session?conversation=a%26b');
+});
 test('given errors when describing failure then no success or unsafe automatic retry claim', () => {
   assert.match(failure(403),/권한/); assert.match(failure(409),/새 요청/); assert.match(failure(410),/만료/);
   assert.match(failure(502),/같은 요청/); assert.match(failure(429),/한도/);
