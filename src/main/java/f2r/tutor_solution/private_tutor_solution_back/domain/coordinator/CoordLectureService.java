@@ -502,9 +502,9 @@ public class CoordLectureService {
     if (withScenes) out.put("scenes", JSON.convertValue(plan.path("scenes"), List.class));
     if (job.getResultJson() != null) out.put("result", JSON.convertValue(JSON.readTree(job.getResultJson()), Map.class));
     if (job.getError() != null) out.put("error", job.getError());
-    if (CoordJob.APPROVED.equals(job.getStatus()) && workerDispatch != null
-        && events.existsByJobIdAndActor(job.getJobId(), CodiWorkerDispatch.ACTOR)) {
-      out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+    if (CoordJob.APPROVED.equals(job.getStatus()) && workerDispatch != null) {
+      if (events.existsByJobIdAndActor(job.getJobId(), CodiWorkerDispatch.ACTOR)) out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+      workerDispatch.disconnectedNotice().ifPresent(notice -> out.put("autoStart", notice));
     }
     return out;
   }

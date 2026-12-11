@@ -55,6 +55,25 @@ public class WikiIdentitySigner {
     } catch (java.security.GeneralSecurityException e) { throw new IllegalStateException(e); }
   }
 
+  /**
+   * F2R가 작업 열쇠(f2rj_…)를 확인한 클라우드 작업 세션의 Wiki MCP 요청. 신원 서명에 작업자 서명을 더한다 —
+   * Wiki는 이 두 서명이 맞으면 API 키 없이 그 신원의 작업 공간으로 연다.
+   */
+  public void signWorker(HttpRequest.Builder builder, JwtTokenProvider.AuthenticatedPrincipal principal) {
+    sign(builder, principal);
+    try {
+      String timestamp = Long.toString(Instant.now().getEpochSecond());
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(identitySecret, "HmacSHA256"));
+      String payload = "mcp-worker\n" + principal.userId() + "\n" + timestamp;
+      builder.header("X-BuildIt-Worker-Time", timestamp);
+      builder.header("X-BuildIt-Worker-Signature",
+          java.util.HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8))));
+    } catch (java.security.GeneralSecurityException e) {
+      throw new IllegalStateException("Wiki 작업자 서명 생성 실패", e);
+    }
+  }
+
   public void signCodiRpc(HttpRequest.Builder builder, JwtTokenProvider.AuthenticatedPrincipal principal, byte[] body) {
     sign(builder, principal);
     try {

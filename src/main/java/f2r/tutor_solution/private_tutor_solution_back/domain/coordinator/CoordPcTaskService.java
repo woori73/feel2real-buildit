@@ -132,7 +132,11 @@ public class CoordPcTaskService {
   }
 
   private boolean autoStart(String preferred) {
-    return workerDispatch != null && workerDispatch.configured() && ("CLOUD".equals(preferred) || "ANY".equals(preferred));
+    return workerDispatch != null && cloud(preferred) && workerDispatch.configured();
+  }
+
+  private static boolean cloud(String preferred) {
+    return "CLOUD".equals(preferred) || "ANY".equals(preferred);
   }
 
   /** 원장 설정(Wiki 자동 저장). 없으면 기본값 켜짐. */
@@ -246,6 +250,8 @@ public class CoordPcTaskService {
             : autoStart
                 ? "클라우드 작업 세션을 바로 부릅니다(제작 → 다른 세션 검수 1곳 → 완료). 세션이 시작되면 「" + CodiWorkerDispatch.STARTED_LABEL
                     + "」으로 보이고, 끝나면 받을 이메일로 내려받기 링크가 갑니다."
+                : cloud(preferred) && workerDispatch != null && workerDispatch.disconnectedNotice().isPresent()
+                ? workerDispatch.disconnectedNotice().get()
                 : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 1곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
                 + " 바로 시작하려면 Claude 앱 → Code → 새 세션에서 「F2R 대기 작업 처리해줘(worker=CLOUD)」라고 하면 됩니다.")
         + " 진행은 f2r_pc_task_list로 봅니다.");
@@ -852,9 +858,9 @@ public class CoordPcTaskService {
     out.put("updatedAt", j.getUpdatedAt().format(MINUTE));
     boolean running = CoordJob.RUNNING.equals(j.getStatus());
     boolean reviewed = REVIEWED_TYPES.contains(plan.path("type").asText());
-    if (CoordJob.QUEUED.equals(j.getStatus()) && workerDispatch != null
-        && events.existsByJobIdAndActor(j.getJobId(), CodiWorkerDispatch.ACTOR)) {
-      out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+    if (CoordJob.QUEUED.equals(j.getStatus()) && workerDispatch != null && cloud(plan.path("preferredWorker").asText())) {
+      if (events.existsByJobIdAndActor(j.getJobId(), CodiWorkerDispatch.ACTOR)) out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+      workerDispatch.disconnectedNotice().ifPresent(notice -> out.put("autoStart", notice));
     }
     if (running && (reviewed || cardStages != null)) {
       var history = events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId());

@@ -108,4 +108,24 @@ class CoordPcTaskWorkerDispatchTest {
     assertThat(view.get("progress")).isEqualTo("제작 시작됨");
     assertThat(view.get("status")).isEqualTo(CoordJob.QUEUED);
   }
+
+  @Test
+  @DisplayName("given 자동 시작이 끊김 / when 클라우드 작업을 맡기고 볼 때 / then 대기열에 그대로 두고 끊김·다시 연결 한 줄을 준다")
+  void disconnectedConnectionSaysSoInOneLine() {
+    // given
+    String line = "자동 시작이 끊겨 있습니다(Claude 토큰이 만료되었거나 맞지 않음). 작업은 대기열에 그대로 있고, "
+        + "/mcp/connections 「자동 제작 연결」에서 「다시 연결」하면 남은 작업을 바로 시작합니다.";
+    when(dispatch.configured()).thenReturn(false);
+    when(dispatch.disconnectedNotice()).thenReturn(Optional.of(line));
+
+    // when
+    var out = service.request(ADMIN, "Claude", worksheet("req-dispatch-0005", null));
+    var view = service.view(store.get((String) out.get("jobId")), false);
+
+    // then
+    verify(dispatch, never()).jobReady(anyString(), anyString(), anyString());
+    assertThat(out.get("status")).isEqualTo(CoordJob.QUEUED);
+    assertThat((String) out.get("message")).contains(line).doesNotContain("매시간");
+    assertThat(view.get("autoStart")).isEqualTo(line);
+  }
 }

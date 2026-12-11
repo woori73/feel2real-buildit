@@ -19,15 +19,15 @@ record McpRequestIdentity(McpOAuth.Identity identity, CodiAgentMcp.Turn turn) {
         code = "turn_grant_invalid";
         return new McpRequestIdentity(codi.identity(turn), turn);
       }
-      if (McpWorkerCredentials.looksLikeWorker(header)) {
-        code = "worker_credential_invalid";
+      if (McpWorkerJobTokens.looksLike(header)) {
+        code = "worker_job_token_invalid";
         return new McpRequestIdentity(oauth.authenticateWorker(header), null);
       }
       return new McpRequestIdentity(oauth.authenticate(header), null);
     } catch (ResponseStatusException e) {
       if (e.getStatusCode().value() == 401)
         LOG.warn("MCP_AUTH denied layer={} credential={} code={}", layer,
-            header == null ? "missing" : turnCredential ? "turn" : McpWorkerCredentials.looksLikeWorker(header) ? "worker" : "access", code);
+            header == null ? "missing" : turnCredential ? "turn" : McpWorkerJobTokens.looksLike(header) ? "worker" : "access", code);
       throw e;
     }
   }

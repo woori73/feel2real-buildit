@@ -185,6 +185,15 @@ public class McpOAuthController {
 
   record LedgerSetting(Long businessId, String name, boolean enabled) {}
 
+  /** 「자동 제작 연결」(관리자만). 없으면 화면에 섹션을 그리지 않는다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiWorkerConnection workerConnection;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkerDispatch workerDispatch;
+
+  record WorkerConnectionSave(String claudeToken, String githubToken) {}
+
   @GetMapping("/mcp/connections")
   public String connections(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -197,7 +206,8 @@ public class McpOAuthController {
     model.addAttribute("checkedAt", java.time.Instant.now());
     model.addAttribute("connectorUrl", oauth.resource());
     model.addAttribute("wikiAutoSave", settings.wikiAutoSave(p.userId()));
-    if ("ADMIN".equals(p.role())) model.addAttribute("workerCredentials", workerCredentials.list(p));
+    if ("ADMIN".equals(p.role()) && workerConnection != null)
+      model.addAttribute("workerConnection", workerConnection.status(p));
     if (canSetStudentInvite(p)) {
       model.addAttribute("studentInvite", settings.studentInvite(p.userId()));
       try {
@@ -232,34 +242,6 @@ public class McpOAuthController {
       HttpServletRequest req) {
     sameOrigin(req);
     oauth.disconnect(p, id);
-  }
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private McpWorkerCredentials workerCredentials;
-
-  /** 클라우드 작업자 열쇠 목록(관리자 본인). 열쇠 값은 돌려주지 않는다. */
-  @GetMapping("/api/mcp/worker-credentials")
-  public ResponseEntity<?> workerCredentials(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workerCredentials.list(p));
-  }
-
-  /** 새 클라우드 작업자 열쇠. 응답의 token은 이때 한 번만 보인다. */
-  @PostMapping("/api/mcp/worker-credentials")
-  public ResponseEntity<?> createWorkerCredential(@AuthenticationPrincipal AuthenticatedPrincipal p,
-      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
-    sameOrigin(req);
-    Object label = body == null ? null : body.get("label");
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(workerCredentials.create(p, label instanceof String text ? text : null));
-  }
-
-  @PostMapping("/api/mcp/worker-credentials/{id}/revoke")
-  @ResponseBody
-  public Map<String, Object> revokeWorkerCredential(@AuthenticationPrincipal AuthenticatedPrincipal p,
-      @PathVariable long id, HttpServletRequest req) {
-    sameOrigin(req);
-    workerCredentials.revoke(p, id);
-    return Map.of("revoked", true);
   }
 
   /** 코디 설정: 제작 완료 후 내신 Wiki 자동 저장 켜기/끄기. 본인 계정만. */
@@ -300,6 +282,35 @@ public class McpOAuthController {
     ledgerAccess.requireAllowedBusiness(p, businessId);
     ledger.configure(businessId, enabled);
     return Map.of("businessId", businessId, "enabled", enabled);
+  }
+
+  /** 「자동 제작 연결」 상태 한 줄(연결됨/끊김 + 이유). 토큰 값은 돌려주지 않는다. */
+  @GetMapping(value = "/api/mcp/worker-connection", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<?> workerConnectionStatus(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(requireWorkerConnection().status(p));
+  }
+
+  /** 두 값 붙여 넣기(처음·다시 연결). 저장 직후 작업자 저장소 secret을 맞추고 상태를 돌려준다. */
+  @PostMapping(value = "/api/mcp/worker-connection", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<?> workerConnectionSave(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody WorkerConnectionSave body, HttpServletRequest req) {
+    sameOrigin(req);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(requireWorkerConnection().save(p, body.claudeToken(), body.githubToken()));
+  }
+
+  /** 「시험 실행」: 해 없는 시험 작업을 보낸다. */
+  @PostMapping(value = "/api/mcp/worker-connection/test", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<?> workerConnectionTest(@AuthenticationPrincipal AuthenticatedPrincipal p, HttpServletRequest req) {
+    sameOrigin(req);
+    requireWorkerConnection();
+    if (workerDispatch == null) throw McpOAuth.error(503, "worker_dispatch_unavailable");
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workerDispatch.dispatchTest(p));
+  }
+
+  private f2r.tutor_solution.private_tutor_solution_back.domain.codivault.CodiWorkerConnection requireWorkerConnection() {
+    if (workerConnection == null) throw McpOAuth.error(503, "worker_connection_unavailable");
+    return workerConnection;
   }
 
   private static boolean canSetStudentInvite(AuthenticatedPrincipal p) {

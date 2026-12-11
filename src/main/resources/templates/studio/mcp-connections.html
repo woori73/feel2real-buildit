@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/agent_studio.css" />
     <link rel="stylesheet" href="/css/codi_start.css" />
     <script defer src="/js/codi_guide.js"></script>
-    <script src="/js/mcp_connections.js?v=worker-key-1" defer></script>
+    <script src="/js/mcp_connections.js?v=worker-connect" defer></script>
   </head>
   <body>
     <main>
@@ -73,23 +73,32 @@
           </label>
         </div>
       </section>
-      <section class="panel" th:if="${workerCredentials != null}">
-        <h2>클라우드 작업자 열쇠</h2>
+      <section class="panel" id="worker-connection" th:if="${workerConnection != null}">
+        <h2>자동 제작 연결</h2>
         <p>
-          문제제작·인강을 맡기면 F2R이 원장님 GitHub 작업자 저장소의 Claude 세션을 바로 깨웁니다. 그 세션이 쓰는 열쇠입니다.
-          제작 대기열 도구만 쓸 수 있고, 만든 직후 한 번만 보입니다. 작업자 저장소의 secret <code>F2R_WORKER_TOKEN</code>에 붙여 넣으세요.
+          코디에게 문제제작·인강을 맡기면 원장님 Claude 요금제로 작업 세션이 바로 시작됩니다.
+          두 값을 한 번만 붙여 넣으면 됩니다.
         </p>
-        <button type="button" id="worker-credential-create">새 열쇠 만들기</button>
-        <p><output id="worker-credential-token"></output></p>
-        <article class="card" th:each="credential : ${workerCredentials}">
-          <h3 th:text="${credential.label}"></h3>
-          <p>
-            만든 날 <span th:text="${credential.created_at}"></span>
-            · 마지막 사용 <span th:text="${credential.last_used_at != null ? credential.last_used_at : '없음'}"></span>
-            <strong th:if="${credential.revoked_at != null}"> · 폐기됨</strong>
-          </p>
-          <button th:if="${credential.revoked_at == null}" th:attr="data-worker-revoke=${credential.id}">폐기</button>
-        </article>
+        <p>
+          <strong id="worker-status" th:text="${workerConnection.label}"></strong>
+          <span id="worker-reason" th:text="${workerConnection.reason != null ? ' — ' + workerConnection.reason : ''}"></span>
+        </p>
+        <p th:if="${workerConnection.testPassedAt != null}"
+           th:text="'시험 실행 성공 ' + ${workerConnection.testPassedAt}"></p>
+        <button type="button" id="worker-reconnect" th:text="${workerConnection.connected ? '토큰 바꾸기' : '다시 연결'}"></button>
+        <form id="worker-form" th:hidden="${workerConnection.connected}" autocomplete="off">
+          <label>
+            Claude 토큰 (터미널에서 <code>claude setup-token</code> 실행 결과)
+            <input type="password" name="claudeToken" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            GitHub 토큰 (<span th:text="${workerConnection.repo}"></span> 하나만 · Contents·Secrets 읽기/쓰기, Actions 읽기)
+            <input type="password" name="githubToken" autocomplete="off" spellcheck="false" />
+          </label>
+          <p>이미 저장한 값은 빈 칸으로 두면 그대로 씁니다.</p>
+          <button type="submit">저장하고 연결</button>
+        </form>
+        <button type="button" id="worker-test">시험 실행</button>
       </section>
       <p id="connection-message" role="status"></p>
     </main>
