@@ -14,7 +14,18 @@
     return value.length <= maxLength ? value : null;
   }
 
-  // Interim events are previews. Only a final result may edit the draft.
+  // A recognizer can end a segment (short pause, long utterance) with no final or a final that drops the
+  // last words it already showed as a partial. Heard words are kept: the longer partial wins only when the
+  // final is its beginning, so a final that corrected the partial is still used.
+  function segmentText(final, partial) {
+    const heard = typeof partial === 'string' ? partial.trim() : '';
+    const said = typeof final === 'string' ? final.trim() : '';
+    if (!said) return heard;
+    const plain = text => text.replace(/[\s.,!?。]/g, '');
+    return heard.length > said.length && plain(heard).startsWith(plain(said)) ? heard : said;
+  }
+
+  // Interim events are previews. The controller writes one only when its segment ends without a longer final.
   function browserPlugin(Recognition) {
     if (!Recognition) return null;
     let recognizer;
@@ -40,7 +51,8 @@
             (item.isFinal ? words : partial).push(item[0].transcript);
           }
           final=words.join(' ').trim(); pending=partial.length>0;
-          if (pending) notify('partialResults',{matches:[partial.join(' ')]});
+          // The preview carries the whole utterance so far, finished parts included.
+          if (pending) notify('partialResults',{matches:[words.concat(partial).join(' ').trim()]});
         };
         r.onend=()=>{ if(recognizer===r) recognizer=null; resolve({matches:pending ? [] : [final]}); };
         r.onerror=e=>reject(new Error(e.error==='not-allowed'?'Missing permission':e.error==='no-speech'?'No speech input':e.error));
@@ -68,7 +80,8 @@
 
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
-    mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout }) {
+    mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout,
+    now = Date.now }) {
     let generation = 0, running = false, handles = [], timer = null, silenceTimer = null;
     let waitingForReady = false, recognizing = false;
     // First tap after launch: the recognition service may be cold. 「듣는 중」 is shown only after Android says the
@@ -76,6 +89,8 @@
     let micReady = false, sessionReady = false, onDevice = true, askingPermission = false;
     let release;
     let finishing = false, settled, pendingSpeech = false, hasFinal = false, quiet, deadline;
+    // The last partial of the running segment, and the words of this tap already written to the draft.
+    let heard = '', transcript = '';
     function finish() {
       if (!running || finishing) return Promise.resolve(false);
       finishing = true;
@@ -171,7 +186,9 @@
               silenceTimer = null;
               pendingSpeech = true;
               armQuiet();
-              interim(event.matches[0]);
+              heard = event.matches[0];
+              // Show everything said in this tap, not only the running segment, so a restart does not look frozen.
+              interim(transcript ? transcript + ' ' + heard : heard);
             }));
           }
           if (!valid()) return;
@@ -195,13 +212,15 @@
           }));
         });
         if (!valid()) return;
-        let expected = draft.value, transcript = '', failures = 0;
+        let expected = draft.value, failures = 0;
+        transcript = '';
         waitForSpeech();
         while (valid()) {
           state(availability.readyEvents && !micReady ? 'requesting' : 'listening');
           let phrase, recognitionError;
+          const segmentStarted = now();
           try {
-            recognizing=true; sessionReady=false;
+            recognizing=true; sessionReady=false; heard='';
             const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}) });
             phrase = result.matches?.[0]?.trim();
           } catch (error) {
@@ -219,8 +238,11 @@
             onDevice = false;
             continue;
           }
+          const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
+          // A turn that abandons on a real error (talk, onFailure) stays empty; dictation keeps every word it showed.
+          if (noSpeech || (mode === 'dictation' && !onFailure)) phrase = segmentText(phrase, heard);
+          heard = '';
           if (!phrase) {
-            const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
             if (!noSpeech) {
               unschedule(quiet);
               if (mode === 'talk' || onFailure || finishing || ++failures >= 2) {
@@ -235,8 +257,9 @@
             }
             if (!pendingSpeech && (mode === 'dictation' || hasFinal) &&
                 (recognitionError?.message === 'No speech input' || (availability.readyEvents && noSpeech))) {
-              // Providers can time out an idle microphone. Avoid a tight retry loop.
-              await new Promise(resolve => schedule(resolve, 300));
+              // Providers can time out an idle microphone. Only an immediate end can spin; after a normal listening
+              // window restart at once, because speech before the next ready is lost.
+              if (now() - segmentStarted < 1000) await new Promise(resolve => schedule(resolve, 300));
               continue;
             }
             if (++failures < 2) {
@@ -282,7 +305,7 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, browserPlugin, fallback };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, browserPlugin, fallback };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
@@ -307,8 +330,10 @@
     mode.mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 취소' : '음성 입력'));
     if (busy) {
       app.classList.add('voice-active');
-      mode.status.textContent = value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 멈춥니다. 자동으로 전송하지 않습니다.';
+      // While words are coming in, keep showing them instead of a label between segments.
+      mode.status.textContent = mode.preview && value !== 'requesting' ? mode.preview : value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 멈춥니다. 자동으로 전송하지 않습니다.';
     } else {
+      mode.preview = '';
       app.classList.remove('voice-active');
       if (recording?.mode === mode) recording = null;
     }
@@ -325,6 +350,7 @@
       }
       const owner = principal;
       const plugin = speechPlugin();
+      mode.preview = '';
       const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
@@ -335,6 +361,7 @@
           mode.input.focus();
         },
         state: value => setState(mode, value),
+        interim: value => { mode.preview = value; mode.status.textContent = value; },
         message: value => { mode.status.textContent = value; }
       });
       recording = { mode, controller }; void controller.start();
