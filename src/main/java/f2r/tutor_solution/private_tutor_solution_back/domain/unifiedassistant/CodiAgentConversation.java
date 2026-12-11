@@ -391,7 +391,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
       // 기기 상태(휴대폰 조작 가능 여부)와 기기에 등록한 비서(이름·번호)를 두 공급자에 같은 줄로 붙인다(캐시 경계 뒤, 사용자 차례).
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)))
-          + deviceNote(body);
+          + body.newChatNote() + deviceNote(body);
       // 「뭐부터 할까?」에 화면 카드와 같은 근거로 답하도록 먼저 알리기 요약을 캐시 밖 블록에 붙인다.
       String situation = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
