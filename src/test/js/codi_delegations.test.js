@@ -46,3 +46,12 @@ test('given one waiting delegation when a reply returns then it is preselected',
   // then
   assert.equal(result.selected, 'a');
 });
+
+test('given a share-screen name when labeling a delegation then only the app name is shown', () => {
+  // given
+  const list = [{ slot: 2, label: 'Muse에게 질문하기' }];
+  // when
+  const label = delegationLabel(2, undefined, list);
+  // then
+  assert.equal(label, 'Muse');
+});

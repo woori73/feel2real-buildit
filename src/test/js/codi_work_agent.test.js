@@ -233,3 +233,11 @@ test('given a normal answer with content when deciding the share row then 공유
   // then
   assert.equal(wanted, true);
 });
+
+test('given a share-screen name when sending assistant names then only the app name goes to Codi', () => {
+  // given
+  const { assistantName } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(assistantName('Claude에게 질문하기'), 'Claude');
+  assert.equal(assistantName('피클'), '피클');
+});

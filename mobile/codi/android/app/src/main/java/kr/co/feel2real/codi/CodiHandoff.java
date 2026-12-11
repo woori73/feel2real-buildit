@@ -36,7 +36,7 @@ final class CodiHandoff {
 
   /** 등록할 수 있는 비서 칸 수(원장 실사용 2026-12-11: 5 → 10). 칸 1~5는 예전 뜻 그대로다. */
   static final int MAX_ASSISTANTS = 10;
-  static final String FULL_NOTICE = "비서는 " + MAX_ASSISTANTS + "개까지예요. 하나를 빼고 추가해 주세요.";
+  static final String FULL_NOTICE = "비서는 " + MAX_ASSISTANTS + "개까지예요. 하나를 삭제하고 추가해 주세요.";
 
   /** 「새 비서 추가」의 제미나이 줄: 제미나이 앱으로 / 휴대폰 기본 비서로 / 보이지 않음. */
   enum GeminiEntry {
@@ -159,6 +159,15 @@ final class CodiHandoff {
   }
 
   /** 비서 설정 목록 한 줄: 「부를 이름 · 앱 이름」(둘이 같으면 이름만). */
+  private static final java.util.regex.Pattern SHARE_SUFFIX =
+      java.util.regex.Pattern.compile("\\s*(?:에게|한테|에)\\s*(?:질문하기|물어보기|보내기|공유하기|공유|묻기)$");
+  /** 공유 화면 이름(「Muse에게 질문하기」)은 앱 이름(「Muse」)만 남긴다. 다 지워지면 원래 이름. */
+  static String shortName(String label) {
+    if (label == null) return "";
+    String trimmed = label.trim(), cut = SHARE_SUFFIX.matcher(trimmed).replaceFirst("").trim();
+    return cut.isEmpty() ? trimmed : cut;
+  }
+
   static String row(String label, String appName) {
     if (appName == null || appName.trim().isEmpty() || appName.trim().equals(label)) return label;
     return label + " · " + appName.trim();

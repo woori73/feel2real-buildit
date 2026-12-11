@@ -214,7 +214,7 @@ public class CodiHandoffTest {
     assertEquals(10, CodiHandoff.MAX_ASSISTANTS);
     assertEquals(0, slot);
     assertTrue(CodiHandoff.full(slots));
-    assertEquals("비서는 10개까지예요. 하나를 빼고 추가해 주세요.", CodiHandoff.FULL_NOTICE);
+    assertEquals("비서는 10개까지예요. 하나를 삭제하고 추가해 주세요.", CodiHandoff.FULL_NOTICE);
   }
 
   @Test
@@ -259,5 +259,15 @@ public class CodiHandoffTest {
     assertTrue(share.contains("붙여넣기"));
     assertTrue(paste.contains("붙여넣기"));
     assertEquals(CodiHandoff.PASTE_TOAST, CodiHandoff.toast(CodiHandoff.Route.PASTE_ASSIST));
+  }
+
+  @Test
+  public void givenShareScreenLabel_whenShortening_thenOnlyAppNameRemains() {
+    // given / when / then
+    assertEquals("Muse", CodiHandoff.shortName("Muse에게 질문하기"));
+    assertEquals("Claude", CodiHandoff.shortName(" Claude에게 질문하기 "));
+    assertEquals("피클", CodiHandoff.shortName("피클"));
+    assertEquals("에게 질문하기", CodiHandoff.shortName("에게 질문하기"));
+    assertEquals("", CodiHandoff.shortName(null));
   }
 }

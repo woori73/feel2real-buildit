@@ -17,7 +17,8 @@
   }
   // 원장이 붙인 이름(기본 「비서 N」·빈 이름·제어문자는 이름 없음으로 본다).
   function cleanName(value) {
-    const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 20).trim();
+    const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
+      .replace(/\s*(?:에게|한테|에)\s*(?:질문하기|물어보기|보내기|공유하기|공유|묻기)$/, '').trim().slice(0, 20).trim();
     return !name || /^비서\s*(?:10|[1-9AB])$/.test(name) ? '' : name;
   }
   // 진행 카드에 보일 비서 이름: 맡길 때 저장한 이름 → 지금 기기에 등록된 같은 칸의 이름 → 「비서 N」.

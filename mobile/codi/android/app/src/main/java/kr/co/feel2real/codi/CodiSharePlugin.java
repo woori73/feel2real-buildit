@@ -288,7 +288,7 @@ public class CodiSharePlugin extends Plugin {
         });
     }
 
-    /** 「비서 설정」: 등록한 비서 한 줄씩(이름 바꾸기 · 빼기), 맨 아래 「＋ 새 비서 추가」. */
+    /** 「비서 설정」: 등록한 비서 한 줄씩(이름 바꾸기 · 삭제), 맨 아래 「＋ 새 비서 추가」. */
     private void showSettings(PluginCall call) {
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
         var slots = new java.util.ArrayList<Integer>();
@@ -312,11 +312,11 @@ public class CodiSharePlugin extends Plugin {
         String pkg = prefs.getString("pkg" + slot, "");
         String label = prefs.getString("label" + slot, "비서 " + slot);
         new android.app.AlertDialog.Builder(getActivity()).setTitle(label)
-            .setItems(new String[]{"이름 바꾸기", "빼기"}, (dialog, index) -> {
+            .setItems(new String[]{"이름 바꾸기", "삭제"}, (dialog, index) -> {
                 if (index == 0) { askName(call, slot, pkg, label); return; }
-                new android.app.AlertDialog.Builder(getActivity()).setTitle("「" + label + "」을 뺄까요?")
+                new android.app.AlertDialog.Builder(getActivity()).setTitle("「" + label + "」을 삭제할까요?")
                     .setMessage("코디가 이 비서에게 일을 넘기지 않아요. 나중에 다시 추가할 수 있어요.")
-                    .setPositiveButton("빼기", (d, w) -> {
+                    .setPositiveButton("삭제", (d, w) -> {
                         prefs.edit().remove("pkg" + slot).remove("label" + slot).putBoolean("configured", true).apply();
                         var result = new JSObject(); result.put("removed", true); call.resolve(result);
                     }).setNegativeButton("취소", (d, w) -> call.resolve())
@@ -437,7 +437,7 @@ public class CodiSharePlugin extends Plugin {
         for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
             String pkg = app.activityInfo.packageName;
             if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported && !choices.containsKey(pkg))
-                choices.put(pkg, app.loadLabel(pm).toString());
+                choices.put(pkg, CodiHandoff.shortName(app.loadLabel(pm).toString()));
         }
         return choices;
     }
