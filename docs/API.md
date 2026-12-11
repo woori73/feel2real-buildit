@@ -35,6 +35,8 @@
 **새 비서 앱의 OAuth callback 추가** (`assistant-room:write` 동의를 받으려는 새 비서, 예: 사용자 지정 커넥터)
 - `assistant-room:write`는 `/.well-known/oauth-authorization-server`의 `scopes_supported`에 있고 DCR 클라이언트가 요청할 수 있다. 동의 화면 문구: 「비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 …」. 이미 `studio:read` 등으로 연결된 클라이언트에 조용히 붙지 않는다 — 새 동의(재연결)가 필요하다.
 - `app.mcp.redirect-uris`(배포 워크플로가 `APP_MCP_REDIRECT_URIS`로 덮어씀)는 Claude·ChatGPT 모양만 통과시키는 고정 검사가 함께 있어 새 비서 callback을 넣어도 거절된다. 새 비서는 **`app.mcp.assistant-redirect-uris`**(환경변수 `APP_MCP_ASSISTANT_REDIRECT_URIS`, 쉼표 구분, 비밀값 아님)에 **정확한 https callback 주소**를 넣는다. 와일드카드·`http`·fragment·userinfo는 거절.
+- 코드에 고정된 비서 callback(`McpOAuth.BUILT_IN_ASSISTANT_REDIRECTS`)은 env 목록과 **합쳐서** 본다 — env가 비거나 다른 주소만 있어도 유지된다. 현재: `https://agent.meta.ai/api/hatch/oauth/callback`(Muse).
+- **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다.
 - 추가 순서: ① 비서 앱에서 커넥터를 한 번 연결 시도 → ② 서버 로그 `MCP OAuth redirect rejected host=...` WARN(호스트만, host마다 1회)으로 호스트 확인 → ③ 그 비서의 공식 문서·개발자 화면에서 정확한 callback 주소 확인 → ④ `APP_MCP_ASSISTANT_REDIRECT_URIS`에 추가 후 재시작. callback 주소를 추측해서 넣지 않는다.
 
 ## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
@@ -5323,7 +5325,7 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/.well-known/oauth-authorization-server` | GET | OAuth metadata, S256 PKCE·DCR 지원 |
 | `/mcp/oauth/register` | POST JSON | 정확한 redirect URI 허용 목록의 public client 등록 |
 | `/mcp/oauth/authorize` | GET / POST form | 기존 홈페이지 로그인·일회용 동의 nonce·서비스 범위 승인 |
-| `/mcp/oauth/token` | POST form | code 교환·resource audience 검사·refresh 교체 |
+| `/mcp/oauth/token` | POST form | code 교환·resource audience 검사·refresh 교체. 모든 클라이언트는 공개 클라이언트(PKCE 필수)라 `client_secret`(본문)·`Authorization: Basic`의 비밀값은 받더라도 버린다 — Basic은 `client_id`만 읽고, 본문 `client_id`와 다르면 400 `invalid_client` |
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |

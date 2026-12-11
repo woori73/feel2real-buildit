@@ -89,8 +89,11 @@ public class McpOAuthController {
 
   @PostMapping(value = "/mcp/oauth/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
   @ResponseBody
-  public Object token(@RequestParam Map<String, String> params) {
-    return oauth.token(params);
+  public Object token(
+      @RequestParam Map<String, String> params,
+      @org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false)
+          String authorization) {
+    return oauth.token(McpOAuth.publicClientParams(params, authorization));
   }
 
   @PostMapping(value = "/mcp/oauth/revoke", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)

@@ -42,6 +42,14 @@ public class McpOAuth {
   @Value("${app.mcp.assistant-redirect-uris:}")
   private List<String> assistantRedirects = List.of();
 
+  /**
+   * 코드에 고정한 비서 callback. 운영 env(APP_MCP_ASSISTANT_REDIRECT_URIS)가 비어 있거나 다른 비서 주소만 들어 있어도
+   * 사라지지 않도록 설정 목록과 합쳐서 본다. 정확한 https 주소만(와일드카드·다른 경로 불가).
+   * Muse(Meta AI) 사용자 지정 커넥터 — 고정 공개 클라이언트 f2r-meta-ai(V1215).
+   */
+  static final List<String> BUILT_IN_ASSISTANT_REDIRECTS =
+      List.of("https://agent.meta.ai/api/hatch/oauth/callback");
+
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(McpOAuth.class);
   /** 거절한 callback host는 host마다 한 번만 WARN으로 남긴다(토큰·쿼리는 남기지 않음). */
   private final Set<String> rejectedHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -253,7 +261,9 @@ public class McpOAuth {
 
   /** 설정한 비서 callback과 정확히 같고, https·host 있음·와일드카드/fragment 없음일 때만. */
   boolean assistantRedirect(String value) {
-    if (value == null || assistantRedirects == null || !assistantRedirects.contains(value)
+    if (value == null
+        || !(BUILT_IN_ASSISTANT_REDIRECTS.contains(value)
+            || (assistantRedirects != null && assistantRedirects.contains(value)))
         || value.contains("*") || value.contains("#")) return false;
     try {
       var uri = java.net.URI.create(value);
@@ -486,6 +496,30 @@ public class McpOAuth {
         + encode(q.get("state").asText())
         + "&iss="
         + encode(base());
+  }
+
+  /**
+   * 토큰 요청의 클라이언트 인증 정리. 우리 클라이언트는 모두 공개 클라이언트(PKCE)라 비밀값을 발급하지 않는다.
+   * 비서 앱이 빈 값이나 임의 값을 client_secret(client_secret_post) 또는 Authorization: Basic(client_secret_basic)으로
+   * 보내도 그것만으로 거절하지 않고 비밀값은 버린다. Basic에서는 client_id만 읽는다. 양쪽 client_id가 다르면 거절.
+   * PKCE·redirect_uri·resource·code와 client 일치 검사는 token()에서 그대로 한다.
+   */
+  static Map<String, String> publicClientParams(Map<String, String> params, String authorization) {
+    var out = new LinkedHashMap<>(params);
+    out.remove("client_secret");
+    if (authorization == null || !authorization.regionMatches(true, 0, "Basic ", 0, 6)) return out;
+    String id;
+    try {
+      String decoded = new String(Base64.getDecoder().decode(authorization.substring(6).trim()), StandardCharsets.UTF_8);
+      int colon = decoded.indexOf(':');
+      id = java.net.URLDecoder.decode(colon < 0 ? decoded : decoded.substring(0, colon), StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      throw error(400, "invalid_client");
+    }
+    if (id.isBlank() || (out.containsKey("client_id") && !id.equals(out.get("client_id"))))
+      throw error(400, "invalid_client");
+    out.put("client_id", id);
+    return out;
   }
 
   @Transactional(noRollbackFor = ResponseStatusException.class)
