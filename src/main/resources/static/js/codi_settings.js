@@ -90,7 +90,15 @@
     $(id).addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const form = ev.target;
-      try { await send(form); form.reset(); say('저장했습니다.'); load(); } catch (e) { say(e.message); }
+      try {
+        await send(form);
+        // 「열쇠 한곳」에서 바꾸기로 연 경우: 새 값을 저장한 뒤 예전 항목을 지운다.
+        const old = form.dataset.replaces;
+        delete form.dataset.replaces;
+        if (old) await api('/items/' + encodeURIComponent(old), { method: 'DELETE' });
+        form.reset(); say('저장했습니다.'); load();
+        document.dispatchEvent(new CustomEvent('codi-vault-changed'));
+      } catch (e) { say(e.message); }
     });
   }
   const fields = (form) => Object.fromEntries(new FormData(form).entries());

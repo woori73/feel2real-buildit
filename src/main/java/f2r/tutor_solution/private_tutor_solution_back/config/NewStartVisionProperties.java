@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -37,7 +40,7 @@ public class NewStartVisionProperties {
   }
 
   public String getApiKey() {
-    return apiKey;
+    return ServiceKeys.lookup(ServiceKey.META_VISION_API_KEY, apiKey);
   }
 
   public void setApiKey(String value) {

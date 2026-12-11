@@ -2130,6 +2130,36 @@
    ]
   },
   {
+   "id": "codi-settings",
+   "path": "/codi/settings",
+   "name": "코디 금고 · 열쇠 한곳",
+   "purpose": "코디가 쓰는 열쇠·비밀번호·웹사이트 로그인을 한 화면에서 넣고 바꿉니다(서버 열쇠 줄은 관리자만).",
+   "actions": [
+    "열쇠 넣기·바꾸기",
+    "웹사이트 로그인 저장",
+    "금고 백업"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "금고",
+    "열쇠",
+    "열쇠 한곳",
+    "API 키",
+    "비밀번호",
+    "비밀값",
+    "LG 열쇠",
+    "백업"
+   ],
+   "related": [
+    "codi",
+    "codi-setup"
+   ]
+  },
+  {
    "id": "codi-memories",
    "path": "/codi/memories",
    "name": "코디 기억 설정",

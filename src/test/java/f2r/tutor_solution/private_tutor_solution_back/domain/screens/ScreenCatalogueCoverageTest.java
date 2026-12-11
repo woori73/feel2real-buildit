@@ -57,7 +57,7 @@ class ScreenCatalogueCoverageTest {
         "/lms/*/midterm-live", "/admin/sns/*", "/admin/landing/preview", "/academies/*/preview", "/designcraft",
         "/builder/entry", "/tutor/academy/preview", "/tutor/academy/editor", "/help/academycraft/*"))
       ALLOWED.put(p, detail);
-    for (String p : List.of("/codi/settings", "/my/profile", "/academycraft", "/academycraft/", "/conversation/dashboard",
+    for (String p : List.of("/my/profile", "/academycraft", "/academycraft/", "/conversation/dashboard",
         "/conversation/dashboard.html", "/tutor/conversations/*", "/program/intro", "/program/notice", "/grammar-items/",
         "/easy/evidence", "/wemade/login"))
       ALLOWED.put(p, redirect);

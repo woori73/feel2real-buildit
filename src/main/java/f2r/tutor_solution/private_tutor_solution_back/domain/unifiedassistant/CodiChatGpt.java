@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -484,6 +487,9 @@ final class CodiChatGpt {
   }
 
   private String key(String model) {
+    // 「열쇠 한곳」(금고)의 ChatGPT 열쇠가 먼저, 없으면 지금처럼 CODI_OPENAI_KEY_FILE.
+    String vault = ServiceKeys.lookup(ServiceKey.CODI_OPENAI_API_KEY, null);
+    if (vault != null && !model.isBlank() && vault.matches("sk-[A-Za-z0-9_-]+")) return vault;
     try {
       if (!keyFile.isBlank() && !model.isBlank()) {
         String key = Files.readString(Path.of(keyFile)).strip();

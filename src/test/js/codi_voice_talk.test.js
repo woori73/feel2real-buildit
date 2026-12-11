@@ -107,7 +107,7 @@ test('given 승인 카드나 직전 질문 when 그거 해 then 짧은 답을 �
   assert.deepEqual(sent, ['그거 해']);
 });
 
-test('given 「소리로 듣기」 재생 중 when 전화 버튼 then 소리를 먼저 멈추고 기다린 뒤 듣기 시작', async () => {
+test('given 답 읽기 재생 중 when 전화 버튼 then 소리를 먼저 멈추고 기다린 뒤 듣기 시작', async () => {
   // given: 재생 중인 소리
   const order = [];
   let playing = true;
@@ -138,7 +138,7 @@ test('given 재생 중인 소리 없음 when 전화 버튼 then 기다리지 않
   assert.deepEqual(order[0], 'listen');
 });
 
-test('given 전화 중 when 「소리로 듣기」 then 잠겨 있고, 전화가 끝나면 다시 쓸 수 있다', async () => {
+test('given 전화 중 when 답 읽기 then 잠겨 있고, 전화가 끝나면 다시 읽을 수 있다', async () => {
   // given
   const gate = createAudioGate({ stopPlayback: () => false });
   assert.equal(gate.canListenAloud(), true);

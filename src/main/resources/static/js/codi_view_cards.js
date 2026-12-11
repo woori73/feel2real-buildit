@@ -113,7 +113,7 @@
     if(Array.isArray(view.series) && view.series.length) {
       card.append(chart(view.series,true),table(view.series,'월별 남은 돈',()=> '원'));
     }
-    for(const action of (view.actions || []).slice(0,3)) {
+    for(const action of (view.actions || []).slice(0,2)) { // 카드 단추는 두 개까지(codi_ui.css)
       const button=element('button',action.label);
       button.type='button';
       button.addEventListener('click',()=>{

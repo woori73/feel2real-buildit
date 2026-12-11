@@ -8,3 +8,5 @@ header a{color:#205c41}.lead,.note{color:#40564a;line-height:1.55;font-size:.93r
 .list.profile li{flex-wrap:wrap}.list.profile li span{flex:1 1 140px}.list.profile form{flex:1 1 220px;margin:0}.list.profile form input{min-width:0}
 #sites .switch{margin:0;flex:none;white-space:nowrap}#sites li span{flex:1 1 auto;min-width:0}
 .summary{margin:-4px 0 12px;font-weight:700;color:#205c41}select{min-height:44px;width:100%;font:inherit}
+
+.list.keys li{flex-wrap:wrap}.list.keys li>span{flex:1 1 200px}.list.keys .actions{display:flex;gap:6px;flex:none}.list.keys form{flex:1 1 100%;margin:0}.list.keys form input{flex:1 1 180px;min-width:0}.list.keys .warn{margin:4px 0;font-size:.86rem}
