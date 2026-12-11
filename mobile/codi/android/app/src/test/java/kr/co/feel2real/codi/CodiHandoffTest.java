@@ -153,4 +153,43 @@ public class CodiHandoffTest {
     assertEquals("ChatGPT", CodiHandoff.row("ChatGPT", "ChatGPT"));
     assertEquals("비서 1", CodiHandoff.row("비서 1", null));
   }
+
+  @Test
+  public void givenGeminiWithoutShare_whenCandidates_thenLaunchableAssistantAddedAfterShareTargets() {
+    // given 제미나이 앱은 글 공유를 받지 않지만 설치돼 있다
+    List<String> share = List.of("com.example.mail", "com.openai.chatgpt");
+    List<String> launchable = List.of("com.openai.chatgpt", CodiHandoff.GEMINI_PKG);
+    // when
+    var list = CodiHandoff.addable(CodiHandoff.candidates(share, launchable), Set.of());
+    // then 비서 앱만, 중복 없이
+    assertEquals(List.of("com.openai.chatgpt", CodiHandoff.GEMINI_PKG), list);
+  }
+
+  @Test
+  public void givenNoGeminiAppButGoogleOrAssist_whenOffering_thenDefaultAssistOnlyOnce() {
+    // given / when / then — 삼성 등: 제미나이는 구글 앱·측면 버튼(기본 비서)으로 열린다
+    assertTrue(CodiHandoff.offerDefaultAssist(false, true, Set.of()));
+    assertFalse(CodiHandoff.offerDefaultAssist(true, true, Set.of()));
+    assertFalse(CodiHandoff.offerDefaultAssist(false, false, Set.of()));
+    assertFalse(CodiHandoff.offerDefaultAssist(false, true, Set.of(CodiHandoff.ASSIST_DEFAULT)));
+  }
+
+  @Test
+  public void givenAppKinds_whenRouting_thenShareOrCopyAndOpen() {
+    // given / when / then
+    assertEquals(CodiHandoff.Route.SHARE, CodiHandoff.route("com.openai.chatgpt", true));
+    assertEquals(CodiHandoff.Route.PASTE_APP, CodiHandoff.route(CodiHandoff.GEMINI_PKG, false));
+    assertEquals(CodiHandoff.Route.PASTE_ASSIST, CodiHandoff.route(CodiHandoff.ASSIST_DEFAULT, true));
+  }
+
+  @Test
+  public void givenDefaultAssistSlot_whenChoosingSlotAndTarget_thenMarkerWorksLikePackage() {
+    // given 기본 비서를 칸 2에 등록했다
+    List<String> slots = java.util.Arrays.asList(PKG_A, CodiHandoff.ASSIST_DEFAULT, "", "", "");
+    var registered = List.of(new CodiHandoff.Assistant("비서 2", CodiHandoff.ASSIST_DEFAULT, CodiHandoff.ASSIST_NAME));
+    // when / then — 다시 고르면 같은 칸, 넘기기는 표시값으로 찾는다
+    assertEquals(2, CodiHandoff.slotFor(slots, CodiHandoff.ASSIST_DEFAULT));
+    assertEquals(CodiHandoff.ASSIST_DEFAULT, CodiHandoff.target("비서 2", registered));
+    assertFalse(CodiHandoff.isAssistant(CodiHandoff.GOOGLE_PKG));
+  }
 }

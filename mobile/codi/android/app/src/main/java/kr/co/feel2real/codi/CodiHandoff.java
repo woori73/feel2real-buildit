@@ -51,7 +51,42 @@ final class CodiHandoff {
       "com.deepseek.chat",
       "com.samsung.android.bixby.agent");
 
+  /** 제미나이 앱이 따로 없을 때(삼성 등) 휴대폰 기본 비서(ACTION_ASSIST)로 여는 칸의 표시. 패키지가 아니다. */
+  static final String ASSIST_DEFAULT = "assist:default";
+  static final String ASSIST_NAME = "제미나이";
+  static final String GEMINI_PKG = "com.google.android.apps.bard";
+  static final String GOOGLE_PKG = "com.google.android.googlequicksearchbox";
+  static final String PASTE_TOAST = "지시문을 복사했어요. 입력창을 길게 눌러 붙여넣기 하세요";
+
+  /** 글을 넘기는 길: 공유로 바로 / 복사 뒤 앱 열기 / 복사 뒤 기본 비서 열기. */
+  enum Route {
+    SHARE,
+    PASTE_APP,
+    PASTE_ASSIST
+  }
+
   private CodiHandoff() {}
+
+  /** 공유를 받는 앱은 공유로, 받지 않는 비서 앱은 복사 뒤 열기, 기본 비서 칸은 복사 뒤 기본 비서 열기. */
+  static Route route(String pkg, boolean takesShare) {
+    if (ASSIST_DEFAULT.equals(pkg)) return Route.PASTE_ASSIST;
+    return takesShare ? Route.SHARE : Route.PASTE_APP;
+  }
+
+  /**
+   * 「제미나이(기본 비서)」를 새 비서 추가에 보일까: 제미나이 앱이 따로 없고, 구글 앱이나 기본 비서가 있으며, 아직 등록하지 않았을 때.
+   */
+  static boolean offerDefaultAssist(
+      boolean geminiInstalled, boolean googleOrAssistAvailable, Collection<String> registered) {
+    return !geminiInstalled && googleOrAssistAvailable && !registered.contains(ASSIST_DEFAULT);
+  }
+
+  /** 넘길 후보: 공유를 받는 앱(설치 순서) 뒤에, 공유는 안 받지만 설치된(열 수 있는) 비서 앱. 중복 없이. */
+  static List<String> candidates(Collection<String> shareTargets, Collection<String> launchable) {
+    Set<String> list = new LinkedHashSet<>(shareTargets);
+    list.addAll(launchable);
+    return new ArrayList<>(list);
+  }
 
   /** 알려진 AI 비서 앱이거나 빌드 때 받은 비서(A·B) 패키지인가. */
   static boolean isAssistant(String pkg, String... configured) {
@@ -62,9 +97,9 @@ final class CodiHandoff {
   }
 
   /**
-   * 「새 비서 추가」 목록: 글 공유를 받는 설치된 앱 가운데 AI 비서 앱만, 이미 등록한 앱은 빼고, 설치 목록 순서대로.
+   * 「새 비서 추가」 목록: 설치된 앱 가운데 AI 비서 앱만, 이미 등록한 앱은 빼고, 받은 순서대로.
    *
-   * @param shareTargets 글 공유(ACTION_SEND text/plain)를 받는 설치된 앱 패키지
+   * @param shareTargets 설치된 앱 패키지(글 공유를 받는 앱과 열 수 있는 비서 앱, {@link #candidates})
    * @param registered 이미 등록한 비서 패키지
    * @param configured 빌드 때 받은 비서 A·B 패키지(비어 있을 수 있음)
    */

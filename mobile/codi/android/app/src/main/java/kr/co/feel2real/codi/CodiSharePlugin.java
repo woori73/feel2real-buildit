@@ -187,7 +187,7 @@ public class CodiSharePlugin extends Plugin {
         var registered = new java.util.ArrayList<CodiHandoff.Assistant>();
         for (int slot = 1; slot <= 5; slot++) {
             String pkg = prefs.getString("pkg" + slot, "");
-            if (!pkg.isEmpty() && !pm.queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty())
+            if (!pkg.isEmpty() && usable(pkg))
                 registered.add(new CodiHandoff.Assistant("비서 " + slot, pkg, prefs.getString("label" + slot, "비서 " + slot)));
         }
         if (!prefs.getAll().isEmpty()) return registered;
@@ -196,6 +196,26 @@ public class CodiSharePlugin extends Plugin {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg);
                 return !pm.queryIntentActivities(send, 0).isEmpty();
             });
+    }
+
+    /** 넘길 수 있는가: 글 공유를 받거나, 열 수 있는 앱이거나, 기본 비서(ACTION_ASSIST)가 있는 칸. */
+    private boolean usable(String pkg) {
+        if (CodiHandoff.ASSIST_DEFAULT.equals(pkg)) return assistIntent() != null;
+        return takesShare(pkg) || getContext().getPackageManager().getLaunchIntentForPackage(pkg) != null;
+    }
+
+    private boolean takesShare(String pkg) {
+        return !getContext().getPackageManager().queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty();
+    }
+
+    /** 휴대폰 기본 비서(삼성은 측면 버튼의 제미나이 등): ACTION_ASSIST, 없으면 ACTION_VOICE_COMMAND. */
+    private Intent assistIntent() {
+        var pm = getContext().getPackageManager();
+        for (String action : new String[]{Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND}) {
+            Intent intent = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(pm) != null) return intent;
+        }
+        return null;
     }
 
     /** External AI assistant apps that accept a text share (configured at build time and installed). */
@@ -293,14 +313,25 @@ public class CodiSharePlugin extends Plugin {
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
         var registered = registeredPackages(prefs);
         var shareTargets = shareTargets();
-        var packages = CodiHandoff.addable(shareTargets.keySet(), registered,
-            BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_B_PKG);
+        var launchable = new java.util.ArrayList<String>();
+        for (String pkg : CodiHandoff.KNOWN_ASSISTANTS) if (usable(pkg)) launchable.add(pkg);
+        var packages = new java.util.ArrayList<>(CodiHandoff.addable(
+            CodiHandoff.candidates(shareTargets.keySet(), launchable), registered,
+            BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_B_PKG));
         var rows = new java.util.ArrayList<String>();
-        for (String pkg : packages) rows.add(shareTargets.get(pkg));
+        for (String pkg : packages) rows.add(shareTargets.containsKey(pkg) ? shareTargets.get(pkg) : appName(pkg));
+        // 삼성 등: 제미나이 앱이 따로 없고 구글 앱·측면 버튼(기본 비서)으로 열린다.
+        var pm = getContext().getPackageManager();
+        if (CodiHandoff.offerDefaultAssist(pm.getLaunchIntentForPackage(CodiHandoff.GEMINI_PKG) != null,
+                pm.getLaunchIntentForPackage(CodiHandoff.GOOGLE_PKG) != null || assistIntent() != null, registered)) {
+            packages.add(CodiHandoff.ASSIST_DEFAULT);
+            rows.add(CodiHandoff.ASSIST_NAME + "(기본 비서)");
+        }
         rows.add("목록에 없는 비서 앱 찾기");
         new android.app.AlertDialog.Builder(getActivity()).setTitle("새 비서 추가")
             .setItems(rows.toArray(new String[0]), (dialog, index) -> {
-                if (index < packages.size()) addAssistant(call, packages.get(index), rows.get(index));
+                if (index < packages.size()) addAssistant(call, packages.get(index),
+                    CodiHandoff.ASSIST_DEFAULT.equals(packages.get(index)) ? CodiHandoff.ASSIST_NAME : rows.get(index));
                 else showAllShareTargets(call, shareTargets, registered);
             }).setOnCancelListener(d -> call.resolve()).show();
     }
@@ -371,6 +402,7 @@ public class CodiSharePlugin extends Plugin {
     }
 
     private String appName(String pkg) {
+        if (CodiHandoff.ASSIST_DEFAULT.equals(pkg)) return "기본 비서";
         var pm = getContext().getPackageManager();
         try {
             return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
@@ -407,11 +439,25 @@ public class CodiSharePlugin extends Plugin {
             call.reject("넘길 비서 앱을 찾지 못했어요. 공유로 보내기를 눌러 주세요.");
             return;
         }
-        Intent send = handoffIntent(pkg, text);
+        CodiHandoff.Route route = CodiHandoff.route(pkg, !CodiHandoff.ASSIST_DEFAULT.equals(pkg) && takesShare(pkg));
+        Intent send = switch (route) {
+            case SHARE -> handoffIntent(pkg, text);
+            case PASTE_APP -> getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            case PASTE_ASSIST -> assistIntent();
+        };
+        if (send == null) { call.reject("비서 앱을 열지 못했어요. 공유로 보내기를 눌러 주세요."); return; }
         getActivity().runOnUiThread(() -> {
             try {
                 if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+                if (route != CodiHandoff.Route.SHARE) {
+                    // 공유를 받지 않는 비서: 지시문을 복사해 두고 앱만 연다. 원장이 붙여 넣고 보내기를 누른다.
+                    var clipboard = (android.content.ClipboardManager)
+                        getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("코디 지시문", text));
+                }
                 getActivity().startActivity(send);
+                if (route != CodiHandoff.Route.SHARE)
+                    android.widget.Toast.makeText(getContext(), CodiHandoff.PASTE_TOAST, android.widget.Toast.LENGTH_LONG).show();
                 String id = call.getString("id","");
                 if (id.matches("[a-fA-F0-9-]{36}")) {
                     var prefs = launches();
