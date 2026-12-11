@@ -31,7 +31,35 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain) {
+  /** 원장이 기기 비서 설정에서 붙인 비서 이름(표시 이름만, 앱 패키지는 받지 않는다). slot 1~5는 카드 대상 ASSISTANT_A·B·3·4·5. */
+  public record NamedAssistant(Integer slot, String name) {
+    static final int MAX_NAME = 20;
+    private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u0080-\\u009f]");
+
+    /** 번호 1~5, 앞뒤 공백을 뺀 이름 1~20자, 제어문자 없음. 아니면 버린다(같은 번호는 처음 것만). */
+    static List<NamedAssistant> valid(List<NamedAssistant> given) {
+      if (given == null) return List.of();
+      var bySlot = new TreeMap<Integer, NamedAssistant>();
+      for (var a : given) {
+        if (a == null || a.slot() == null || a.slot() < 1 || a.slot() > 5 || a.name() == null) continue;
+        String name = a.name().strip();
+        if (name.isEmpty() || name.length() > MAX_NAME || CONTROL.matcher(name).find()) continue;
+        bySlot.putIfAbsent(a.slot(), new NamedAssistant(a.slot(), name));
+      }
+      return List.copyOf(bySlot.values());
+    }
+
+    /** 휴대폰 카드 대상 값(CodiPhoneAction.App 이름). */
+    static String target(int slot) {
+      return slot == 1 ? "ASSISTANT_A" : slot == 2 ? "ASSISTANT_B" : "ASSISTANT_" + slot;
+    }
+  }
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
+        List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
+          sharedMaterial, assistantSlots, brain, null);
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
         List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
@@ -43,8 +71,15 @@ public class CodiWorkAgent {
       this(requestId,conversationId,message,action,replyToCardId,voiceInput,attachmentSources,phoneReady,sharedMaterial,List.of());
     }
 
+    /** 기기에 등록한 비서를 원장이 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
     String assistantsNote() {
-      return assistantSlots.isEmpty() ? "" : "\n[기기에 등록한 비서 번호] " + assistantSlots;
+      var names = new TreeMap<Integer, String>();
+      for (int slot : assistantSlots) names.put(slot, "이름 없음");
+      for (var a : assistants) names.put(a.slot(), "「" + a.name() + "」");
+      if (names.isEmpty()) return "";
+      var lines = new StringJoiner(", ", "\n[기기에 등록한 비서] ", "");
+      names.forEach((slot, name) -> lines.add(name + "=" + NamedAssistant.target(slot)));
+      return lines.toString();
     }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady, null);
@@ -61,6 +96,7 @@ public class CodiWorkAgent {
         throw new IllegalArgumentException("지원하지 않는 모델입니다.");
       assistantSlots = assistantSlots == null ? List.of() : assistantSlots.stream()
           .filter(n -> n != null && n >= 1 && n <= 5).distinct().sorted().toList();
+      assistants = NamedAssistant.valid(assistants);
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
       phoneReady = Boolean.TRUE.equals(phoneReady);

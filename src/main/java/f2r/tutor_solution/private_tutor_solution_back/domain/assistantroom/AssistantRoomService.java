@@ -124,6 +124,11 @@ public class AssistantRoomService {
     return post(room(owner, roomId), requestId, OWNER_LABEL, AssistantRoomPost.AuthorKind.OWNER, null, body, replyTo, null);
   }
 
+  /** 코디(원장의 비서)가 원장 승인 뒤에 쓰는 글. 이름은 항상 「코디」, 종류는 CODI. */
+  public PostView postAsCodi(AuthenticatedPrincipal owner, long roomId, String requestId, String body, Long replyTo) {
+    return post(room(owner, roomId), requestId, CODI_LABEL, AssistantRoomPost.AuthorKind.CODI, null, body, replyTo, null);
+  }
+
   /** 비서 전용 글쓰기 링크로 쓴 글. 이름은 링크를 만들 때 원장이 정한 이름이고, 링크마다 시간당 글 수를 제한한다. */
   PostView postViaLink(AssistantRoomLink link, String requestId, String body) {
     var room = rooms.findById(link.getRoomId())

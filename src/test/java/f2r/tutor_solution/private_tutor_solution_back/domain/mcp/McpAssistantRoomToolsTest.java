@@ -81,6 +81,71 @@ class McpAssistantRoomToolsTest {
   }
 
   @Test
+  void givenCodiAppConnection_whenListingTools_thenWriteToolsAreOfferedUnderCoordDraft() {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+
+    // when
+    var tutorTools = names("TUTOR", Set.of(McpOAuth.COORD_DRAFT));
+    var studentTools = names("STUDENT", Set.of(McpOAuth.COORD_DRAFT));
+
+    // then
+    assertThat(tutorTools).containsExactlyInAnyOrderElementsOf(McpAssistantRoomTools.TOOLS);
+    assertThat(studentTools).isEmpty();
+  }
+
+  @Test
+  void givenCodiAppConnection_whenPosting_thenStoredAsCodiIgnoringLabelArgument() throws Exception {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    var saved = new AssistantRoomService.PostView(10L, "코디", "CODI", null, "원장님 지시", null, "2026-12-11T09:00+09:00");
+    when(rooms.postAsCodi(tutor, 1L, REQUEST, "원장님 지시", null)).thenReturn(saved);
+    var post = args("{\"roomId\":1,\"authorLabel\":\"Claude\",\"body\":\"원장님 지시\",\"requestId\":\"" + REQUEST + "\"}");
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.POST, post);
+
+    // then
+    assertThat(result.get("post")).isEqualTo(saved);
+    verify(rooms).postAsCodi(tutor, 1L, REQUEST, "원장님 지시", null);
+    verify(rooms, never()).postAsConnector(any(), anyLong(), any(), any());
+    verify(oauth, never()).clientName(anyString());
+  }
+
+  @Test
+  void givenCodiAppConnection_whenCreatingRoom_thenAllowedUnderCoordDraft() throws Exception {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    var room = new AssistantRoomService.RoomView(4L, "설명회 준비", "", "OPEN", "t", "t");
+    when(rooms.create(tutor, "설명회 준비", null, null)).thenReturn(room);
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.CREATE, args("{\"title\":\"설명회 준비\"}"));
+
+    // then
+    assertThat(result.get("room")).isEqualTo(room);
+  }
+
+  @Test
+  void givenCodiGrantWithoutCoordDraft_whenCheckingPermission_thenWriteIsRefused() {
+    // given / when / then
+    assertThat(McpAssistantRoomTools.allowed(Set.of("studio:read"), "TUTOR", McpAssistantRoomTools.POST, true)).isFalse();
+    assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.POST, false)).isFalse();
+    assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.POST, true)).isTrue();
+  }
+
+  @Test
+  void givenReadNote_whenReading_thenOnlyOwnerOrCodiRelayedInstructionsAreFollowed() {
+    // given
+    String note = McpAssistantRoomTools.READ_NOTE;
+
+    // when / then
+    assertThat(note).contains("authorKind=OWNER", "authorKind=CODI", "원장 승인 뒤", "끝까지 읽으세요");
+  }
+
+  @Test
   void givenRoomConsent_whenPosting_thenServerClientNameIsPassedForCrossCheck() throws Exception {
     // given
     var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));

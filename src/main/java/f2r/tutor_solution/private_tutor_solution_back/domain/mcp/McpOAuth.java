@@ -686,6 +686,13 @@ public class McpOAuth {
         .orElse("MCP client");
   }
 
+  /** 이 연결(grant)이 코디 앱 내부 연결(client_id=f2r-codi-agent)인가. 클라이언트 이름이 아닌 등록 id로 판단한다. */
+  public boolean codiGrant(String grantId) {
+    return grantId != null && db != null
+        && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
+            .stream().anyMatch(CodiAgentConsent.CLIENT::equals);
+  }
+
   public List<Map<String, Object>> history(Identity i) {
     return db.queryForList(
         "SELECT id,tool,endpoint_id,outcome,duration_ms,created_at FROM mcp_audit WHERE user_id=?"

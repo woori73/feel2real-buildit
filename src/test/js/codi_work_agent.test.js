@@ -107,3 +107,40 @@ test('given a failed approval when the composer state is checked then a new mess
   assert.equal(composerBlocked({ ...afterFailedApproval, restoring: true }), true);
   assert.equal(composerBlocked({ ...afterFailedApproval, pending: {} }), true);
 });
+
+test('given owner-named assistants when building the assistant list then only slot and cleaned name are sent', () => {
+  // given
+  const { assistantNames } = require('../../main/resources/static/js/codi_work_agent.js');
+  const list = [
+    { slot: 1, label: '  ChatGPT ', source: '비서 1', durableReceipt: true },
+    { slot: 2, label: '예시\u0007 비서', source: '비서 2' },
+    { slot: 3, label: '비서 3', source: '비서 3' },
+    { slot: 4, label: '   ', source: '비서 4' },
+  ];
+  // when
+  const result = assistantNames(list);
+  // then
+  assert.deepEqual(result, [{ slot: 1, name: 'ChatGPT' }, { slot: 2, name: '예시 비서' }]);
+});
+
+test('given invalid slots or a long name when building the assistant list then drop bad slots and cut the name at 20 chars', () => {
+  // given
+  const { assistantNames } = require('../../main/resources/static/js/codi_work_agent.js');
+  const list = [{ slot: 0, label: '제미나이' }, { slot: 6, label: '제미나이' }, { slot: '2', label: '제미나이' },
+    { slot: 5, label: '가'.repeat(25) }, null];
+  // when
+  const result = assistantNames(list);
+  // then
+  assert.deepEqual(result, [{ slot: 5, name: '가'.repeat(20) }]);
+});
+
+test('given no plugin list when building the assistant list then send nothing', () => {
+  // given
+  const { assistantNames, assistantName } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const result = assistantNames(undefined);
+  // then
+  assert.deepEqual(result, []);
+  assert.equal(assistantName(undefined), '');
+  assert.equal(assistantName('비서 2'), '');
+});

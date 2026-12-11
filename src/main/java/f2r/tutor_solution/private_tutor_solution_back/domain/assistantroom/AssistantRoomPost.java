@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 public class AssistantRoomPost {
   /**
    * AI_CONNECTOR: MCP로 연결한 외부 AI, AI_LINK: 비서 전용 글쓰기 링크로 쓴 비서, OWNER: 원장(코디 화면),
-   * CODI: 코디(예약, 이번 범위에서는 쓰지 않음).
+   * CODI: 코디 앱이 원장 승인 뒤에 원장 대신 쓴 글(이름 「코디」).
    */
   public enum AuthorKind { AI_CONNECTOR, AI_LINK, OWNER, CODI }
 

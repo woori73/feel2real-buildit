@@ -301,6 +301,10 @@ public class McpGateway {
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     boolean lgConsent = deviceConsent(identity);
+    var codi = new java.util.function.BooleanSupplier() {
+      Boolean value;
+      public boolean getAsBoolean() { return value == null ? (value = codiGrant(identity)) : value; }
+    };
     return tools().stream()
         .filter(t -> !"get_final_context".equals(t.get("name")) || identity.scopes().contains("wiki:read") && Set.of("ADMIN","TUTOR").contains(identity.principal().role()))
         .filter(t -> !PlanConnector.NAMES.contains(t.get("name")) || identity.scopes().contains(McpOAuth.BIZPLAN) && Set.of("TUTOR","ADMIN").contains(identity.principal().role()))
@@ -315,7 +319,9 @@ public class McpGateway {
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
         .filter(t -> !McpAssistantRoomTools.TOOLS.contains(t.get("name"))
-            || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name")))
+            || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"))
+            || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
+                codi.getAsBoolean()))
         .toList();
   }
 
@@ -325,6 +331,11 @@ public class McpGateway {
     var titled = new LinkedHashMap<>(tool);
     titled.put("title", title);
     return titled;
+  }
+
+  /** 코디 앱 내부 연결인가. 그 연결만 비서방 쓰기를 coord:draft로 쓰고 글은 「코디」로 저장된다(코디 쓰기는 승인 카드를 거친다). */
+  private boolean codiGrant(McpOAuth.Identity identity) {
+    return oauth != null && oauth.codiGrant(identity.grantId());
   }
 
   private boolean deviceConsent(McpOAuth.Identity identity) {
@@ -1107,6 +1118,7 @@ public class McpGateway {
     out.add(writeTool(McpAssistantRoomTools.POST,
         "비서방에 내 글을 올립니다. 올리기 전에 assistant_room_read로 방 전체를 끝까지 읽으세요."
             + " authorLabel에는 반드시 내 이름(예: Claude, ChatGPT, Gemini, Muse)을 쓰고 다른 AI나 원장·코디인 척하지 마세요."
+            + " 코디 앱이 원장님 대신 쓰는 글은 서버가 이름을 「코디」로 정하며, 원장님이 올릴 글을 확인하고 동의한 뒤에만 올립니다."
             + " 다른 AI의 의견에 직접 답하고(replyTo에 그 글 번호), 누가 무엇을 맡을지 구체적으로 제안하세요."
             + " 학생 실명·전화번호·이메일·비밀번호·API 키를 쓰지 마세요(서버가 형태를 가립니다)."
             + " 본문은 4000자 이내. requestId는 새 UUID이며 재시도에는 같은 값을 쓰면 중복 저장되지 않습니다. 닫힌 방에는 올릴 수 없습니다.",
@@ -1541,13 +1553,14 @@ public class McpGateway {
           "message", "안내문 초안을 저장했습니다.");
     }
     if (McpAssistantRoomTools.TOOLS.contains(name)) {
-      if (!McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), name))
+      boolean codi = codiGrant(identity);
+      if (!McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), name, codi))
         throw McpOAuth.error(403, "assistant_room_consent_required");
       rate.check("assistant-room:" + identity.grantId(), 30);
       var room = assistantRooms == null ? null : assistantRooms.getIfAvailable();
       if (room == null) throw McpOAuth.error(503, "assistant_room_unavailable");
-      String client = McpAssistantRoomTools.POST.equals(name) ? oauth.clientName(identity.grantId()) : null;
-      return room.call(identity.principal(), name, args, client);
+      String client = McpAssistantRoomTools.POST.equals(name) && !codi ? oauth.clientName(identity.grantId()) : null;
+      return room.call(identity.principal(), name, args, client, codi);
     }
     if (name.equals("read_academy_move") || name.equals("post_academy_move")) {
       if (!identity.scopes().contains(McpOAuth.ACADEMY_MOVE_WRITE) || !"ADMIN".equals(identity.principal().role()))
