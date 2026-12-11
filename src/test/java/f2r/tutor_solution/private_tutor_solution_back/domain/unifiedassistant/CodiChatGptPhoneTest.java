@@ -161,6 +161,26 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
+  void givenDelegationWithOneWordNo_whenAnswering_thenFunctionOutputAsksForFullInstructionAndNoCard() throws Exception {
+    // given: 운영(2026-12-11) 「Claude에게 맡길 지시: [코디 위임] NO」. 모델은 도구 오류를 듣고 직접 답한다.
+    outputs.add(phoneCall("call_no", Map.of("app", "ASSISTANT_A", "action", "DELEGATE", "message", "NO")));
+    outputs.add(message("오늘 수업 정리입니다."));
+    var provider = provider();
+    // when
+    var reply = provider.answer(List.of(), "오늘 수업 정리해 줘", null, null, quiet(), CodiBrain.Tier.WORK, true);
+    // then
+    assertThat(reply.phone()).isNull();
+    assertThat(reply.text()).isEqualTo("오늘 수업 정리입니다.");
+    assertThat(requests).hasSize(2);
+    JsonNode output = null;
+    for (var item : requests.get(1).path("input"))
+      if ("function_call_output".equals(item.path("type").asText())) output = item;
+    assertThat(output).isNotNull();
+    assertThat(output.path("call_id").asText()).isEqualTo("call_no");
+    assertThat(output.path("output").asText()).contains("지시 전문", "「NO」, 낱말 1개", "직접 하세요");
+  }
+
+  @Test
   void givenAssistantSlotsAndPhoneReady_whenPromptIsBuilt_thenDeviceLinesReachOpenAiInput() throws Exception {
     // given
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "휴대폰 기능 찾아보겠니", null, null, false, List.of(),

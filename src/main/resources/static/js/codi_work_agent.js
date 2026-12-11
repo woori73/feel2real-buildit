@@ -207,6 +207,8 @@
     log.replaceChildren();
   }
   let principal = null, conversationId = null, pending = null, failed = null;
+  // 메뉴 「새 대화」를 누른 뒤 첫 요청에만 newChat:true를 붙인다(서버 대화는 하나로 이어지므로 모델이 새 일인 줄 알게).
+  let freshChat = false;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   const LONG_WORK_MS = 2500; let runTick = 0;
   function pose(value) { window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: value })); }
@@ -331,7 +333,7 @@
     // 상태 읽기(다시 붙기)만 멈춘다. 다른 계정의 화면에는 owner 확인으로 그리지 않는다.
     pending?.follow?.abort();
     restoredPending = null; acceptedRequests.clear();
-    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
+    agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false; freshChat = false;
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
     if($('codiWorkspace')) { $('codiWorkspace').hidden=true; $('codiWorkspaceName').textContent=''; }
     pose('idle'); personal = false; nextSteps([]);
@@ -759,6 +761,7 @@
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
     if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'auto';
+    if (!retry && !action && freshChat) { request.newChat = true; freshChat = false; }
     if (!retry && !action) {
       // 「먼저 알리기」 단추(보강 안내문 만들기)로 채운 요청이면 그 결석 연결값을 숨겨 붙인다.
       const alertRef = window.codiAlerts?.takeRef?.(message);
@@ -1227,6 +1230,7 @@
     showMenu(false);
     if (!principal || pending || restoring) return;
     resetLog(); resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; persistDraft();
+    freshChat = true;
     status.replaceChildren(); pose('idle'); nextSteps([], true); controls(); input.focus();
   });
   const brain = $('codiBrain');

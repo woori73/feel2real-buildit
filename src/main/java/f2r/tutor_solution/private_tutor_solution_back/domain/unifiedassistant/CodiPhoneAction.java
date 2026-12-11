@@ -25,9 +25,11 @@ final class CodiPhoneAction {
           + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
           + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
+          + "코디에 F2R 도구가 연결돼 있으면 사용자의 Claude에 연결된 것과 같은 F2R 도구입니다. "
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
           + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
-          + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다.";
+          + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다. "
+          + "target은 외부 비서에게 가지 않습니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -93,7 +95,7 @@ final class CodiPhoneAction {
     return QUESTION_RULE;
   }
 
-  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
+  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]|\\[새 대화]");
   private static final Pattern INTERNAL_CODE =
       Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
 
@@ -146,6 +148,11 @@ final class CodiPhoneAction {
     App(String label, boolean intent) {
       this.label = label;
       this.intent = intent;
+    }
+
+    /** 외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기는 카드 대상인가. */
+    boolean assistant() {
+      return this == ASSISTANTS || slot() > 0;
     }
 
     /** 외부 비서 카드 대상의 칸 번호(ASSISTANT_A=1, B=2, ASSISTANT_n=n). 그 밖(ASSISTANTS 포함)은 0. */
@@ -281,6 +288,28 @@ final class CodiPhoneAction {
               + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|(?:학생|학부모|보호자)[:：]\\s*[가-힣]{2,4}|[가-힣]{2,4}\\s*(?:어머님|아버님)|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
               + "|[가-힣]{2,4}\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
 
+  /** 위임 지시의 최소 낱말 수. 받는 비서가 그 글만 보고 할 일을 알려면 적어도 대상·할 일·결과가 있어야 한다. */
+  static final int DELEGATE_MIN_WORDS = 3;
+  /** 띄어 쓰지 않는 글(일본어·중국어 등)은 낱말 수 대신 공백을 뺀 글자 수로 본다. */
+  static final int DELEGATE_MIN_CHARS = 12;
+
+  /**
+   * 위임 message가 받는 비서 혼자 할 수 있는 지시 글이 아니면(낱말 {@value #DELEGATE_MIN_WORDS}개 미만이면서 공백 뺀 글자
+   * {@value #DELEGATE_MIN_CHARS}자 미만) 모델에 돌려줄 도구 오류 글, 맞으면 null.
+   * 사용자에게 막는 글이 아니라 모델이 지시 전문을 다시 쓰거나 직접 하게 하는 값 오류다. 지시가 「NO」 한 낱말·학교 이름 한 줄로 넘어간
+   * 일(2026-12-11) — 값이 비어 있지만 않으면 무엇이든 카드·기기 글이 됐다. 낱말 뜻은 보지 않는다.
+   */
+  static String notInstruction(String message, String target) {
+    String text = message == null ? "" : message.strip();
+    int words = text.isEmpty() ? 0 : text.split("\\s+").length;
+    if (words >= DELEGATE_MIN_WORDS || text.replaceAll("\\s+", "").length() >= DELEGATE_MIN_CHARS) return null;
+    String shown = text.length() > 40 ? text.substring(0, 40) + "…" : text;
+    return "message는 받는 비서에게 가는 지시 전문이어야 합니다(지금 「" + shown + "」, 낱말 " + words + "개)."
+        + " 받는 비서는 이 대화·첨부·F2R 자료를 보지 못하고 message 글만 받습니다."
+        + " 맡길 일이면 할 일·필요한 자료·원하는 결과를 문장으로 써서 다시 부르고, 코디 도구로 할 수 있는 일이면 이 도구를 부르지 말고 직접 하세요."
+        + (target == null || target.isBlank() ? "" : " target 값은 받는 비서에게 가지 않습니다.");
+  }
+
   /** phoneReady=false(스토어 앱 등)여도 카드는 만든다: 공유로 보내기만 보인다. 공유할 수 없는 로봇청소기만 거절한다. */
   static Plan parse(Map<String, Object> args, boolean phoneReady) {
     App app;
@@ -290,7 +319,8 @@ final class CodiPhoneAction {
       throw new IllegalArgumentException("지원하지 않는 앱입니다.");
     }
     String action = text(args, "action", 20).toUpperCase(Locale.ROOT);
-    String target = text(args, "target", 80).strip();
+    // 위임에서 target은 쓰지 않는다(받는 비서에게 가지 않음). 모델이 지시를 target에 적어도 길이 오류로 헷갈리지 않게 한도를 message와 같게 둔다.
+    String target = text(args, "target", app.assistant() ? MESSAGE_MAX : 80).strip();
     String message = text(args, "message", MESSAGE_MAX).strip();
     switch (app) {
       case KAKAOTALK -> {
@@ -312,6 +342,8 @@ final class CodiPhoneAction {
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
         require(!restricted(target + " " + message), PRIVATE_NOTICE);
+        String unclear = notInstruction(message, target);
+        if (unclear != null) throw new IllegalArgumentException(unclear);
         noContacts(message);
         target = "";
       }
@@ -426,6 +458,9 @@ final class CodiPhoneAction {
    */
   private static String text(Map<String, Object> args, String key, int max) {
     Object value = args.get(key);
+    // 참·거짓·목록·객체가 글자로 바뀌어 지시·문장이 되지 않게 한다(예: message=false → 「false」).
+    if (value instanceof Boolean || value instanceof Map || value instanceof java.util.Collection)
+      throw new IllegalArgumentException(key + "는 글(문자열)로 넣어 주세요.");
     String s = value == null ? "" : value.toString();
     if (s.length() > max)
       throw new IllegalArgumentException(key + "는 " + max + "자 이내여야 합니다(지금 " + s.length() + "자). 내용은 지키고 길이만 줄여 다시 불러 주세요.");
