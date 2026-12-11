@@ -602,7 +602,11 @@ class CodiAgentAttendanceMySqlTest {
               "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")).build();
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
-      assertThat(reply.body()).contains("protocolVersion", "마지막 승인 버튼").doesNotContain("f2r_grading_photos");
+      assertThat(reply.body()).contains("protocolVersion");
+      // 코디 턴도 Claude 앱(외부 커넥터)과 같은 F2R 안내문을 받는다(적중 리포트·채점·승인 절차 포함)
+      assertThat(json.readTree(reply.body()).path("result").path("instructions").asText())
+          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R)
+          .contains("f2r_hit_report_draft", "f2r_confirm");
     }
     when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), org.mockito.ArgumentMatchers.startsWith("준○ 3시에 왔어\n\n[기기 상태]"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn) call.getArgument(3);
