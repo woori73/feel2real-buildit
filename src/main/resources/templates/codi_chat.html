@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1-chief-1-names-1-empty-1">
   <script defer src="/js/codi_meeting_record.js?v=1"></script>
-  <script defer src="/js/codi_delegations.js?v=2"></script>
+  <script defer src="/js/codi_delegations.js?v=3"></script>
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
@@ -32,7 +32,7 @@
   <script defer src="/js/codi_proactive_alerts.js?v=1"></script>
   <script defer src="/js/codi_morning_brief.js?v=1"></script>
   <script defer src="/js/codi_conversation_history.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=1"></script>
@@ -44,9 +44,9 @@
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1"></script>
-  <script defer src="/js/codi_assistant_settings.js?v=4"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=5"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=1">
-  <script defer src="/js/codi_assistant_room.js?v=1"></script>
+  <script defer src="/js/codi_assistant_room.js?v=2"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -96,7 +96,7 @@
           <!-- 지난 대화(날짜별) 보기·지우기. 링크 목록을 밀지 않게 메뉴 끝에 둔다. -->
           <button type="button" id="codiHistoryOpen" aria-haspopup="dialog" aria-controls="codiHistory">지난 대화</button>
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
-          <button type="button" id="codiRegisterAssistant" hidden>비서 설정 · 이름 붙이기</button>
+          <button type="button" id="codiRegisterAssistant" hidden>비서 설정</button>
     <button type="button" id="codiPhoneSetup" hidden>휴대폰 시연 설정</button>
           <button type="button" id="codiPhoneStart" hidden>휴대폰으로 실행</button>
           <button type="button" id="codiPhoneDiagnose" hidden>카톡 화면 진단</button>

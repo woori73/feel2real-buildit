@@ -85,3 +85,14 @@ test('given 비서방 화면 when 방을 열면 then 비서 링크 칸이 처음
   // then
   assert.match(tag, /\sopen>$/);
 });
+
+test('given active, revoked and expired links when listing then only active assistants are shown', () => {
+  // given
+  const { visibleLinks } = require('../../main/resources/static/js/codi_assistant_room.js');
+  const list = [{ label: '제미나이', status: 'ACTIVE' }, { label: 'DeepSeek', status: 'REVOKED' }, { label: '뮤즈', status: 'EXPIRED' }];
+  // when
+  const shown = visibleLinks(list);
+  // then
+  assert.deepEqual(shown.map(l => l.label), ['제미나이']);
+  assert.deepEqual(visibleLinks(undefined), []);
+});

@@ -118,7 +118,9 @@
   }
   // 원장이 비서 설정에서 붙인 이름(별칭). 기본값 「비서 N」이나 빈 이름은 이름이 없는 것으로 본다. 앱 패키지는 쓰지 않는다.
   function assistantName(label) {
-    const name = String(label ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 20).trim();
+    // 공유 화면 이름(「Muse에게 질문하기」)은 앱 이름만 남긴다.
+    const name = String(label ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
+      .replace(/\s*(?:에게|한테|에)\s*(?:질문하기|물어보기|보내기|공유하기|공유|묻기)$/, '').trim().slice(0, 20).trim();
     return !name || /^비서\s*(?:10|[1-9AB])$/.test(name) ? '' : name;
   }
   // 서버로 보내는 비서 목록: 번호(1~10)와 원장이 붙인 이름만. 이름이 없는 비서는 번호만 assistantSlots로 간다.

@@ -53,7 +53,12 @@
       '~' + timeLabel(link?.expiresAt)].join(' · ');
   }
 
-  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, LINK_STATUS, API };
+  // 비서방 목록에는 지금 쓰는 링크만 보인다(뺀 비서·만료된 링크는 목록에서 사라진다).
+  function visibleLinks(list) {
+    return (Array.isArray(list) ? list : []).filter(link => link?.status === 'ACTIVE');
+  }
+
+  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, LINK_STATUS, API };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -138,23 +143,21 @@
   async function loadLinks() {
     const box = $('codiRoomLinkList');
     box.replaceChildren();
-    for (const link of await call('/' + current.roomId + '/links')) {
+    for (const link of visibleLinks(await call('/' + current.roomId + '/links'))) {
       const item = doc.createElement('li');
       const text = doc.createElement('span');
       text.textContent = linkLine(link);
       item.append(text);
-      if (link.status === 'ACTIVE') {
-        const off = doc.createElement('button');
-        off.type = 'button';
-        off.textContent = '끄기';
-        off.addEventListener('click', async () => {
-          if (busy || !root.confirm(link.label + ' 링크를 끌까요? 그 주소로는 더 읽거나 쓸 수 없어요.')) return;
-          busy = true;
-          try { await call('/' + current.roomId + '/links/' + link.linkId, { method: 'DELETE' }); await loadLinks(); say('링크를 껐어요.'); }
-          catch (error) { say(error.message); } finally { busy = false; }
-        });
-        item.append(off);
-      }
+      const off = doc.createElement('button');
+      off.type = 'button';
+      off.textContent = '빼기';
+      off.addEventListener('click', async () => {
+        if (busy || !root.confirm(link.label + '을(를) 비서방에서 뺄까요? 그 비서는 더 읽거나 쓸 수 없어요. 필요하면 새 링크로 다시 부를 수 있어요.')) return;
+        busy = true;
+        try { await call('/' + current.roomId + '/links/' + link.linkId, { method: 'DELETE' }); await loadLinks(); say(link.label + '을(를) 비서방에서 뺐어요.'); }
+        catch (error) { say(error.message); } finally { busy = false; }
+      });
+      item.append(off);
       box.append(item);
     }
   }

@@ -159,6 +159,15 @@ final class CodiHandoff {
   }
 
   /** 비서 설정 목록 한 줄: 「부를 이름 · 앱 이름」(둘이 같으면 이름만). */
+  private static final java.util.regex.Pattern SHARE_SUFFIX =
+      java.util.regex.Pattern.compile("\\s*(?:에게|한테|에)\\s*(?:질문하기|물어보기|보내기|공유하기|공유|묻기)$");
+  /** 공유 화면 이름(「Muse에게 질문하기」)은 앱 이름(「Muse」)만 남긴다. 다 지워지면 원래 이름. */
+  static String shortName(String label) {
+    if (label == null) return "";
+    String trimmed = label.trim(), cut = SHARE_SUFFIX.matcher(trimmed).replaceFirst("").trim();
+    return cut.isEmpty() ? trimmed : cut;
+  }
+
   static String row(String label, String appName) {
     if (appName == null || appName.trim().isEmpty() || appName.trim().equals(label)) return label;
     return label + " · " + appName.trim();

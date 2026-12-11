@@ -3,27 +3,29 @@
   function summary(list) {
     const names = [];
     for (const item of Array.isArray(list) ? list : []) {
-      const name = typeof item?.label === 'string' ? item.label.trim() : '';
+      const name = typeof item?.label === 'string' ? shortName(item.label) : '';
       if (name && !names.includes(name)) names.push(name);
     }
-    return names.length ? '등록된 비서: ' + names.join(', ') : '';
+    return names.join(' · ');
   }
-  const BUTTON = '비서 설정 · 이름 붙이기';
+  /** 공유 화면 이름(「Muse에게 질문하기」)은 앱 이름(「Muse」)만 남긴다. */
+  function shortName(label) {
+    return String(label ?? '').trim().replace(/\s*(?:에게|한테|에)\s*(?:질문하기|물어보기|보내기|공유하기|공유|묻기)$/, '').trim();
+  }
+  const BUTTON = '비서 설정';
   /**
-   * 비서 설정 창을 닫은 뒤 버튼 글. 앱이 아무것도 돌려주지 않으면(취소) 그대로 두고,
-   * 오류는 앱이 보낸 한국어 안내만 보여 준다(자바스크립트 오류 문구는 「저장하지 못했어요.」로 바꾼다).
+   * 비서 설정 창을 닫은 뒤 버튼 글은 늘 「비서 설정」(저장 결과는 아래 이름 줄이 바로 보여 준다).
+   * 오류만 잠깐 앱이 보낸 한국어 안내로 바꾼다(자바스크립트 오류 문구는 「저장하지 못했어요.」로 바꾼다).
    */
   function buttonLabel(result, error) {
     if (error) {
       const message = typeof error?.message === 'string' ? error.message.trim() : '';
       const friendly = /[가-힣]/.test(message) && !/[A-Za-z]{3,}/.test(message) ? message : '저장하지 못했어요.';
-      return friendly + ' · ' + BUTTON;
+      return friendly;
     }
-    if (result?.slot) return '저장했어요 · ' + BUTTON;
-    if (result?.removed) return '뺐어요 · ' + BUTTON;
     return BUTTON;
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { summary, buttonLabel }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { summary, shortName, buttonLabel }; return; }
 
   const button = document.getElementById('codiRegisterAssistant');
   const plugin = window.Capacitor?.Plugins?.CodiShare;
@@ -50,6 +52,7 @@
       button.textContent = buttonLabel(await plugin.registerAssistant());
     } catch (error) {
       button.textContent = buttonLabel(undefined, error);
+      setTimeout(() => { button.textContent = BUTTON; }, 4000);
     } finally {
       button.disabled = false;
       refresh();

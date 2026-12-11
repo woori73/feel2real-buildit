@@ -437,7 +437,7 @@ public class CodiSharePlugin extends Plugin {
         for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
             String pkg = app.activityInfo.packageName;
             if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported && !choices.containsKey(pkg))
-                choices.put(pkg, app.loadLabel(pm).toString());
+                choices.put(pkg, CodiHandoff.shortName(app.loadLabel(pm).toString()));
         }
         return choices;
     }
