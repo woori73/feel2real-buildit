@@ -204,7 +204,9 @@ test('given 웹 초안과 일반 답 when 공유를 취소하고 재시도하면
   });
   const state = await open(page,{width:390,notice:true});
   await say(page,'금요일 휴원 안내문');
-  const draft = page.locator('.codi-work-card').getByRole('button',{name:'공유',exact:true});
+  // 카드 단추는 승인·취소 두 개. 초안 공유는 카드 바로 아래 줄에 있다.
+  await expect(page.locator('.codi-work-card').getByRole('button')).toHaveText(['승인하고 저장','초안 취소']);
+  const draft = page.locator('.codi-draft-share').getByRole('button',{name:'공유',exact:true});
   await draft.click();
   await expect(draft).toBeEnabled();
   await draft.click();
@@ -213,6 +215,6 @@ test('given 웹 초안과 일반 답 when 공유를 취소하고 재시도하면
   await page.getByRole('button',{name:'초안 취소'}).click();
   await expect(page.getByText('초안을 취소했습니다. 기록하지 않았습니다.',{exact:true})).toBeVisible();
   // 승인 버튼 결과 문구에는 따로 「공유」 줄을 붙이지 않는다(원장 실사용 2026-12-11).
-  await expect(page.locator('.codi-share-row')).toHaveCount(0);
+  await expect(page.locator('.codi-share-row:not(.codi-draft-share)')).toHaveCount(0);
   expect(await page.evaluate(() => window.shared)).toHaveLength(2);
 });

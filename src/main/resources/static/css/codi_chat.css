@@ -330,9 +330,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 #codiPresence:has(.long) #codiActivity { display: none; }
 #codiPresence #codiWorkRunText { font-size: .85rem; }
 #codiWorkLog .codi-answer-actions { display: flex; gap: .4rem; align-items: center; overflow-x: auto; }
-/* 추천 버튼·읽어 주기: 손가락 터치 44px, 버튼으로 보이게 테두리 */
-#codiWorkLog :is(.codi-answer-actions button, .codi-listen) { flex: none; min-height: 44px; font-size: .9rem; padding: 0 14px; margin: 0; background: transparent; color: var(--ink); border: 1px solid #d8cdbc; border-radius: 22px; }
-#codiWorkLog .codi-listen-row { margin: -.6rem 0 .5rem; }
+/* 추천 버튼: 손가락 터치 44px, 버튼으로 보이게 테두리 */
+#codiWorkLog .codi-answer-actions button { flex: none; min-height: 44px; font-size: .9rem; padding: 0 14px; margin: 0; background: transparent; color: var(--ink); border: 1px solid #d8cdbc; border-radius: 22px; }
 .codi-composer-notes { margin: 0; }
 .codi-composer-notes p:not(:has(a,button)) { white-space: nowrap; overflow-x: auto; overflow-y: hidden; text-align: start; }
 @media (max-height: 420px) {
