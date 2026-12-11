@@ -45,10 +45,11 @@ class CodiPersonaTest {
     String guide = CodiMessages.GUIDE;
     // when
     String system = CodiMessages.SYSTEM;
-    // then: 휴대폰 조작 + 비서실장 소개, 예시, 연락처·금고·대화 저장을 쉬운 말로
+    // then: 할 수 있는 일과 연락처·금고·대화 저장은 사실로만(답하는 형식·길이는 대본으로 정하지 않음)
     assertThat(system).startsWith(CodiMessages.PERSONA + guide);
-    assertThat(guide).contains("휴대폰 조작 + 비서실장", "뭘 할 수 있어?", "사용법", "예 1~2개",
-        "비서 앱에 일 맡기기", "아침 브리핑", "휴대폰 점검", "승인 뒤에만");
+    assertThat(guide).contains("뭘 할 수 있어?", "사용법", "무엇이든 직접", "보고서",
+        "다른 비서 앱에 넘기기", "아침 브리핑", "휴대폰 점검", "누른 뒤에만");
+    assertThat(guide).doesNotContain("휴대폰 조작 + 비서실장", "예 1~2개", "긴 설명·없는 기능 금지", "어려운 말 없이");
     assertThat(guide).contains("연락처 불러오기", "휴대폰 밖으로 나가지 않고", "저장하지 않습니다", "기본으로 꺼져",
         "코디(AI)와 화면에는 이름·뒷자리·만료일만", "사용 기록", "끝나면 지웁니다", "학습에 쓰지 않는");
     assertThat(guide).doesNotContain("SHA-256", "AES", "해시", "원장");
@@ -86,64 +87,41 @@ class CodiPersonaTest {
     String phone = CodiPhoneAction.DESCRIPTION;
     // then
     assertThat(system).contains("비서방은 카카오톡 방이 아니라 F2R 안에서", "assistant_room_* 도구로 읽고 쓰며",
-        "카카오톡 공유·휴대폰 카드로 보내지 않습니다", "사용자가 승인해야 올라갑니다");
+        "사용자가 승인해야 올라갑니다");
     assertThat(phone).contains("F2R 비서방은 카카오톡 방이 아니므로");
   }
 
   @Test
-  void givenAssistantRoomPostRequest_whenReadingBothEnginePrompts_thenCallPostToolDirectlyWithoutQuotedDraft() {
-    // given: 비서방 글을 인용 상자로 먼저 보여 줘 [카톡으로 보내기] 버튼이 붙은 일(2026-12-11)
+  void givenAssistantRoomRule_whenReadingBothEnginePrompts_thenOnlyFactsRemainAndScriptsAreGone() {
+    // given: 원장 지적(2026-12-11) — 「정해진 매뉴얼대로 답해 이상하다」. 비서방 규칙은 사실만 남긴다.
     String chat = CodiMessages.SYSTEM;
     // when
     String agent = CodiAgentPrompt.SYSTEM;
-    // then: 두 엔진 모두 같은 규칙 — 인용으로 먼저 묻지 않고 바로 승인 카드
+    // then: 사실(비서방이 무엇인지·승인·relayedFrom·코디 이름)은 남고, 상황별 대본은 없다
     for (String system : java.util.List.of(chat, agent)) {
-      assertThat(system).contains("본문을 대화에 인용(>)으로 먼저 보여 주고 묻지 말고",
-          "바로 assistant_room_post를 불러 승인 카드로", "비서방은 카카오톡 방이 아니라");
+      assertThat(system).contains("코디가 쓰는 글은 코디 이름으로 씁니다", "relayedFrom에 그 비서 이름",
+          "비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)의 글과 코디 전달 글(RELAYED)은 사용자가 올리기 전에 승인한 글입니다");
+      assertThat(system).doesNotContain("인용(>)으로 먼저 보여 주고 묻지 말고", "표로 만들지 말고",
+          "「과제 목록」에 넣고", "맡기기(공유)로 넘기고", "번호로 말하지 마세요", "이름을 붙여 달라고 부탁하세요");
     }
   }
 
   @Test
-  void givenRelayOrCodiOwnPost_whenReadingBothEnginePrompts_thenRelayKeepsOriginalAuthorAndCodiNeverPosesAsModel() {
-    // given: 코디가 비서방에 「ChatGPT가 전달합니다」로 시작해 모델 1인칭으로 쓴 글(2026-12-11)
-    String chat = CodiMessages.SYSTEM;
+  void givenReportRequest_whenReadingSystemPromptAndPhoneTool_thenCodiDoesTheWorkAndHandoffIsNeutral() {
+    // given: 「보고서 만들어」에 코디가 다른 비서 위임 카드를 띄운 일(2026-12-11)
+    String system = CodiMessages.SYSTEM;
     // when
-    String agent = CodiAgentPrompt.SYSTEM;
-    // then: 두 엔진 모두 같은 규칙
-    for (String system : java.util.List.of(chat, agent)) {
-      assertThat(system).contains("코디가 자기 말로 비서방에 쓸 때는 코디로만 씁니다",
-          "모델 이름으로 자기를 소개하거나",
-          "relayedFrom=그 비서 이름", "본문은 고치지 않고 그대로 올립니다",
-          "비서방에 직접 들어오지 못하는 비서(코파일럿·빅스비 등)", "맡기기(공유)로 넘기고",
-          "그 비서의 답을 사용자가 붙여 오면 relayedFrom으로 올립니다");
-    }
-  }
-
-  @Test
-  void givenAssistantProposalsInRoom_whenReadingBothEnginePrompts_thenTreatedAsOwnerTasksButStillApproved() {
-    // given: 원장 확정(2026-12-11) — 다른 비서는 비서방에 올리기 전에 원장에게 묻고 승인받는다
-    String chat = CodiMessages.SYSTEM;
-    // when
-    String agent = CodiAgentPrompt.SYSTEM;
-    // then: 두 엔진 모두 과제로 다루되 실행은 승인 카드(외부 AI용 READ_NOTE는 바꾸지 않는다)
-    for (String system : java.util.List.of(chat, agent)) {
-      assertThat(system).contains("비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)가 올린 제안과 코디 전달 글(RELAYED)",
-          "사용자의 과제로 다룹니다", "「과제 목록」에 넣고 「단순 제안」으로 빼지 마세요",
-          "실제 실행(보내기·결제·삭제·기록·외부 신청)은 지금처럼 코디 승인 카드를 거칩니다");
-    }
-  }
-
-  @Test
-  void givenAssistantRoomSummaryOnPhone_whenReadingBothEnginePrompts_thenOneLinePerPostInsteadOfTable() {
-    // given: 비서방 정리를 3열 표로 만들어 휴대폰에서 한 글자씩 끊겨 읽을 수 없던 일(2026-12-11)
-    String chat = CodiMessages.SYSTEM;
-    // when
-    String agent = CodiAgentPrompt.SYSTEM;
-    // then: 두 엔진 모두 표 대신 한 줄 목록, 표는 짧은 비교에만
-    for (String system : java.util.List.of(chat, agent)) {
-      assertThat(system).contains("비서방 글 정리·긴 문장 요약은 표로 만들지 말고",
-          "「#번호 · 시각 · 작성자 — 요지」 한 줄씩 목록으로", "표는 짧은 숫자·단어만 비교할 때만");
-    }
+    String phone = CodiPhoneAction.DESCRIPTION;
+    // then: 코디는 일을 직접 하고, 넘기기는 사용자가 맡기라고 하거나 코디 도구로 못 할 때(사용자 Claude 요금제)
+    assertThat(system).contains("코디는 일을 직접 합니다", "사용자가 맡기라고 하거나 코디 도구로 할 수 없는 일일 때");
+    assertThat(system).doesNotContain("지휘해", "코디의 중심은", "비서 앱에 일 맡기기");
+    assertThat(phone).contains("사용자가 그 일을 다른 비서에게 맡기라고 할 때", "코디가 가진 도구로 할 수 없는 일일 때",
+        "사용자의 Claude 요금제로 처리됩니다");
+    assertThat(CodiEscalation.PHONE_RULE).doesNotContain("다른 비서에게 맡기기", "여러 단계의 일");
+    assertThat(CodiEscalation.RULE).doesNotContain("보관함(vault)·연락처·일정", "여러 단계의 일");
+    assertThat(CodiScreens.INSTRUCTION).doesNotContain("메뉴 위치·주소를 설명하지 말고", "도구가 없을 때만");
+    assertThat(CodiNextSteps.INSTRUCTION).doesNotContain("긍정적이고", "「결석」「미납」으로 시작하지 않으며")
+        .contains("학생·학부모 이름을 넣지 않습니다", "계좌번호·카드번호는 대화에서 묻거나 받지 않습니다");
   }
 
   @Test
