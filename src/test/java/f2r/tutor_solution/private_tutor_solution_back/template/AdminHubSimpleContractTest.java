@@ -80,18 +80,20 @@ class AdminHubSimpleContractTest {
   }
 
   @Test
-  @DisplayName("given 상단 메뉴 when 읽으면 then 업무 대시보드 복귀와 기존 주요 링크를 유지하고 나머지는 전체 메뉴에 둔다")
+  @DisplayName("given 상단 메뉴 when 읽으면 then 업무 대시보드 복귀와 기존 주요 링크를 유지하고 나머지는 「전체 기능」 화면에 둔다")
   void topnavPreservesDashboardAndExistingMainLinks() throws Exception {
     // given
     String nav = read("templates/fragments/_admin_topnav.html");
+    String catalogue = read("screens/screen-catalogue.json");
     // when
-    int more = nav.indexOf("<details class=\"admin-nav-more\"");
-    String visible = nav.substring(0, more);
+    int all = nav.indexOf("href=\"/dashboard/features\"");
+    String visible = nav.substring(0, all);
     // then
-    assertThat(more).isPositive();
-    assertThat(visible.split("admin-nav-main", -1).length - 1).isEqualTo(6);
+    assertThat(all).isPositive();
+    assertThat(nav).doesNotContain("<details", "admin-nav-groups");
+    assertThat(visible.split("admin-nav-main", -1).length - 1).isEqualTo(7);
     assertThat(visible).contains("href=\"/dashboard\"", "href=\"/admin/hub\"", "href=\"/dashboard/assistant\"", "href=\"/easy\"",
         "href=\"/easy/attendance\"", "href=\"/admin/student-roster\"");
-    assertThat(nav.substring(more)).contains("학원 운영", "장부·출결", "콘텐츠·제작", "새출발", "관리");
+    assertThat(catalogue).contains("학생·수업", "시험·채점·오답", "제작", "돈·장부", "홈페이지·홍보", "설정·연결");
   }
 }

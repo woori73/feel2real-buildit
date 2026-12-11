@@ -86,6 +86,7 @@
 - **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
 - **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
 - **코디 실사용 검증 원칙(먼저 읽기, 원장 확정 12.10)**: [CODI_REAL_USE_r1](codi/CODI_REAL_USE_r1.md) — 모델 능력 그대로 + 실제 사용이 곧 실험. 가상 시험 통과는 완료가 아니고, 실제로 써서 된 것만 완료.
+- **전체 기능·화면 목록·코디 화면 찾기(원장 요청 12.11)**: 「○○ 어디서 해?」 — 화면 목록 단일 출처 `src/main/resources/screens/screen-catalogue.json`, 화면 `/dashboard/features`, MCP `f2r_screen_find`, 새 화면 빠짐 방지 테스트 `ScreenCatalogueCoverageTest`. [API](API.md) 「전체 기능 화면 · 화면 목록 · 코디 화면 찾기」 절. **새 화면(@GetMapping 화면·뷰)을 만들면 목록에 함께 넣는다.**
 - **코디 둘러보기(맡길 수 있는 일, 12.8)**: [CODI_TASK_CATALOG_r1](codi/CODI_TASK_CATALOG_r1.md) — 다른 원장들이 맡긴 일을 카드로. 숫자는 실제 집계만, 10 미만 숨김. 피클 화면 복제 금지.
 - **코디 화면 카드(글 대신 화면, 12.8)**: [CODI_UI_CARDS_r1](codi/CODI_UI_CARDS_r1.md) — 서버가 도구 결과로 만드는 보기 카드 6종. AI가 화면 코드를 만들지 않음, 버튼은 입력창 채우기만.
 - **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
