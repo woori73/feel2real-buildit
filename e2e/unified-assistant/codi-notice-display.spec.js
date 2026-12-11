@@ -9,7 +9,7 @@ test('given 빈 대화 when 휴강 안내문을 요청하고 다시 열면 then 
   const session = await open(page, {width:390, height:844, agentEngine:true, toolsConnected:true,
     academyName:'가명 시험 학원', notice:true, noticeSummary:heading+'\n'+body});
   await expect(page.getByLabel('코디의 오늘 안내')).toBeVisible();
-  await expect(page.getByLabel('추천하는 일')).toBeVisible();
+  await expect(page.getByLabel('추천하는 일')).toHaveCount(0); // 첫 화면에 일 목록 타일 없음(화면 통일 2026-12-11)
   await say(page,'내일 휴강 안내문');
   const card = page.getByLabel('코디 업무 확인');
   for (const restored of [false,true]) {

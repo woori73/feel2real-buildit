@@ -1,5 +1,10 @@
 const {test} = require('@playwright/test');
 const {open, expect} = require('./codi-agent-fixture.cjs');
+// 카메라는 입력창의 ＋(사진·파일 첨부) 안에 있다(Claude 앱처럼). 열고 누른다.
+async function tapCamera(page) {
+  if (await page.locator('#codiGradingPhotos').isHidden()) await page.getByRole('button', {name:'사진·파일 첨부', exact:true}).click();
+  await page.getByRole('button', {name:'사진 찍기', exact:true}).click();
+}
 
 async function camera(page) {
   await page.evaluate(() => {
@@ -14,7 +19,7 @@ async function camera(page) {
     const data = canvas.toDataURL('image/jpeg').split(',')[1];
     window.Capacitor = {isNativePlatform:()=>true, Plugins:{Camera:{getPhoto:async()=>({base64String:data})}}};
   });
-  await page.getByRole('button',{name:'사진 찍기',exact:true}).click();
+  await tapCamera(page);
 }
 
 test('given 카메라 when 사진 촬영과 삭제 then 닫힌 패널 위에서 미리보기·확대·첨부 해제', async ({page}, info) => {
