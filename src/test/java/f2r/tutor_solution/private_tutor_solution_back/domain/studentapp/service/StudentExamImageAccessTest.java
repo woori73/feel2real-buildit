@@ -33,7 +33,7 @@ class StudentExamImageAccessTest {
   }
 
   @Test
-  @DisplayName("given 지정 안 됐거나 해제됐거나 다른 학원 시험의 그림(조회 0건) when 확인하면 then 거부")
+  @DisplayName("given 지정 안 된 회원이거나 해제됐거나 다른 학원 시험의 그림(조회 0건) when 확인하면 then 거부")
   void notDesignatedOrOtherAcademy_denied() {
     // given
     when(jdbc.queryForObject(eq(StudentExamImageAccess.SQL), eq(Long.class), any(Object[].class))).thenReturn(0L);
@@ -42,13 +42,11 @@ class StudentExamImageAccessTest {
   }
 
   @Test
-  @DisplayName("given 강사가 아닌 계정(일반 회원·재원생 앱)·로그인 없음 when 확인하면 then DB를 보지 않고 거부")
-  void otherRoles_deniedWithoutQuery() {
+  @DisplayName("given 재원생 앱 계정·로그인 없음 when 확인하면 then DB를 보지 않고 거부")
+  void appOrAnonymous_deniedWithoutQuery() {
     // given
-    AuthenticatedPrincipal user = new AuthenticatedPrincipal(22L, "u", "USER", null);
     AuthenticatedPrincipal app = new AuthenticatedPrincipal(-7L, "app:3", "STUDENT_APP", null);
     // when / then
-    assertThat(access.canView(user, IMG)).isFalse();
     assertThat(access.canView(app, IMG)).isFalse();
     assertThat(access.canView(null, IMG)).isFalse();
     verify(jdbc, never()).queryForObject(anyString(), eq(Long.class), any(Object[].class));

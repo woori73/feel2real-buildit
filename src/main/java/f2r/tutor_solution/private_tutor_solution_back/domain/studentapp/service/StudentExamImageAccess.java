@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 지정 강사의 내신 문항 그림 보기(틀린 문항 함께 점검, 2026-12-11). 원장(ADMIN)은 이미 전 회차를 본다.
- * 강사(TUTOR)는 자기가 지정된(해제되지 않은) 학원의 응시 기록에 있는 시험의 문항이 그 그림을 쓸 때만 본다.
- * 다른 학원·응시 기록에 없는 시험·학생 계정은 그대로 막힌다.
+ * 지정된 사람(강사)은 자기가 지정된(해제되지 않은) 학원의 응시 기록에 있는 시험의 문항이 그 그림을 쓸 때만 본다.
+ * 지정 안 된 회원·다른 학원·응시 기록에 없는 시험·재원생 앱 계정은 그대로 막힌다.
  */
 @Component
 public class StudentExamImageAccess implements NaesinImageViewerAccess {
@@ -29,7 +29,8 @@ public class StudentExamImageAccess implements NaesinImageViewerAccess {
 
   @Override
   public boolean canView(AuthenticatedPrincipal p, String imagePath) {
-    if (p == null || p.userId() == null || !"TUTOR".equals(p.role())) return false;
+    // 응시 기록 열람 규칙(StudentExamAdminService.requireViewer)과 같이 해제되지 않은 지정만 본다. 재원생 앱 계정(음수 id)은 지정될 수 없다.
+    if (p == null || p.userId() == null || p.userId() <= 0 || StudentAppPrincipals.ROLE.equals(p.role())) return false;
     if (imagePath == null || !imagePath.startsWith("/naesin/") || imagePath.contains("..")) return false;
     String like = "%" + escapeLike(imagePath) + "%";
     Long n = jdbc.queryForObject(SQL, Long.class, p.userId(), like, like, like, like);
