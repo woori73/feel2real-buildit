@@ -54,6 +54,7 @@ final class CodiPhoneAction {
       사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 비서 설정에서 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다.
       사용자에게는 외부 비서를 그 이름으로만 부르고 「1번 비서」「비서 3」처럼 번호로 말하지 마세요. 사용자가 이름으로 부르면 같은 이름의 카드 대상으로 phone_action을 준비하세요.
       이름 없음인 비서나 목록에 없는 이름은 추측하지 말고, 코디 비서 설정에서 그 비서에 이름을 붙여 달라고 부탁하세요. 답에는 카드 대상 값이나 도구 이름을 쓰지 마세요.
+      맡길 지시문에는 사용자가 시킨 일만 쓰고, 기기 상태·등록 비서 목록·내부 이름표(카드 대상 값)는 넣지 마세요. 다른 비서 이름도 사용자가 말하지 않았으면 넣지 않습니다.
       """;
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방은 카톡 방이 아니며, 글은 대화로 먼저 묻지 않고 바로 승인 카드로 보인다. */
@@ -67,12 +68,51 @@ final class CodiPhoneAction {
       """;
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
+  /** 메일·계정을 들여다보는 일: 모든 규칙(찾기만·광고 제외·계정 별칭·로그인은 사람·결과 공유). */
   static final String HANDOFF_RULES = String.join("\n",
       "찾기·정리만, 보내기·결제·예약·삭제 금지",
       "광고·뉴스레터 제외",
       "어느 계정을 봤는지 먼저 적어 주세요(주소 대신 별칭).",
       "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
       "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+  /** 웹에서 찾거나 예약·결제 화면에 닿을 수 있는 일: 안전 규칙·로그인·결과 공유만. */
+  static final String WEB_RULES = String.join("\n",
+      "찾기·정리만, 보내기·결제·예약·삭제 금지",
+      "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
+      "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+  /** 다른 AI에게 묻는 일반 질문: 답을 돌려 달라는 한 줄만(원장이 시킨 말과 다른 글이 붙지 않게, 2026-12-11). */
+  static final String QUESTION_RULE = "끝나면 답을 공유 → 코디로 보내 주세요";
+
+  private static final Pattern MAIL_TASK =
+      Pattern.compile("메일|받은\\s*편지|편지함|계정|로그인|지메일|아웃룩|(?i:gmail|outlook|inbox)");
+  private static final Pattern WEB_TASK = Pattern.compile(
+      "찾아|찾기|검색|조사|알아봐|알아보|예약|결제|구매|주문|신청|가입|송금|사이트|홈페이지|웹\\s*페이지|접속|교통|항공|숙소|가격|일정");
+
+  /** 지시문에 붙일 규칙: 메일·계정 일이면 전부, 웹 찾기·예약 일이면 안전 규칙, 그 밖의 질문이면 답 공유 한 줄. */
+  static String handoffRules(String message) {
+    if (message != null && MAIL_TASK.matcher(message).find()) return HANDOFF_RULES;
+    if (message != null && WEB_TASK.matcher(message).find()) return WEB_RULES;
+    return QUESTION_RULE;
+  }
+
+  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
+  private static final Pattern INTERNAL_CODE =
+      Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
+
+  /**
+   * 외부 비서에게 넘길 지시문에서 코디 안쪽 글을 뗀다: 기기 상태·등록 비서 줄은 그 표시부터 줄 끝까지, 카드 대상 값(ASSISTANT_*)·도구 이름은
+   * 낱말째. 모델이 사용자 차례 끝의 기기 정보를 지시문에 옮겨 적어 「딥시크가 왜 나오나」가 된 일(2026-12-11).
+   */
+  static String handoffText(String message) {
+    if (message == null) return "";
+    var lines = new java.util.ArrayList<String>();
+    for (String line : message.split("\n", -1)) {
+      var marker = INTERNAL_MARKER.matcher(line);
+      if (marker.find()) line = line.substring(0, marker.start());
+      lines.add(INTERNAL_CODE.matcher(line).replaceAll("").stripTrailing());
+    }
+    return String.join("\n", lines).replaceAll("\n{3,}", "\n\n").strip();
+  }
 
   static boolean restricted(String text) {
     return text != null && (PRIVATE.matcher(text).find()
@@ -177,7 +217,7 @@ final class CodiPhoneAction {
     }
 
     String outgoing() {
-      return "DELEGATE".equals(action) ? message + "\n\n" + HANDOFF_RULES : message;
+      return "DELEGATE".equals(action) ? message + "\n\n" + handoffRules(message) : message;
     }
 
     boolean needsApproval() {
@@ -259,6 +299,7 @@ final class CodiPhoneAction {
       case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
             ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> {
         require("DELEGATE".equals(action), "외부 비서에게는 지시 보내기만 할 수 있어요.");
+        message = handoffText(message);
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty() && message.length() <= 480, "외부 비서에게 맡길 일을 500자 이내로 알려 주세요.");
         require(!restricted(target + " " + message), PRIVATE_NOTICE);

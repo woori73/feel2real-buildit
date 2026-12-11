@@ -107,6 +107,16 @@ class CodiAssistantNamesTest {
   }
 
   @Test
+  void givenBothEngines_whenSystemPromptsAreRead_thenHandoffTextCarriesOnlyTheOwnersTask() {
+    // given: 지시문에 기기 상태·등록 비서 목록이 들어간 일(2026-12-11)
+    String rule = CodiPhoneAction.ASSISTANT_NAME_RULE;
+    // when / then
+    assertThat(rule).contains("맡길 지시문에는 사용자가 시킨 일만 쓰고, 기기 상태·등록 비서 목록·내부 이름표");
+    assertThat(CodiAgentPrompt.SYSTEM).contains(rule);
+    assertThat(CodiMessages.SYSTEM).contains(rule);
+  }
+
+  @Test
   void givenNoAssistants_whenRequestIsBuilt_thenNoContextLine() {
     // given
     var oldClient = new CodiWorkAgent.Request(UUID.randomUUID(), null, "안녕", null);
