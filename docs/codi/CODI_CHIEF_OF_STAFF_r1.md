@@ -225,7 +225,7 @@
 | LMS | 있음 | `academy_lms_overview`·`academy_lms_enrollments`·`academy_lms_change` | [academy-lms-design](../academy-lms-design.md) |
 | 홈페이지 | 있음 | `academy_homepage_read`·`academy_homepage_draft`·`academy_homepage_publish` | [HOMEPAGE_RESTRUCTURE_r1](HOMEPAGE_RESTRUCTURE_r1.md) |
 | 수납·장부 | 있음 | `f2r_tuition_status`·`f2r_tuition_change`·`f2r_tuition_bill_month`·`f2r_tuition_deposit_check`·`f2r_tuition_deposit_decide`·`f2r_ledger_*` | [M3B_LEDGER_SPEC_r1](M3B_LEDGER_SPEC_r1.md) · [EASY_LEDGER_AUTOPILOT_r1](EASY_LEDGER_AUTOPILOT_r1.md) |
-| KICC 이지톡페이(카톡 수강료 청구·결제) | 없음 — 공개 API 미확인, 설계만. 그 전엔 코디 청구 목록 → 원장이 이지톡페이에서 발송 → 결제 목록 올려 수납 맞추기 | (향후, API 확인 뒤) | [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) |
+| KICC 이지톡페이(카드 수강료 결제) | 부분 — 조사·설계 완료(12/05), API 제공 확인(12/11), 구현 대기(안정화 뒤) | (향후, 서버 거래등록·승인) | [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) · [TUITION_PAYMENT_RESEARCH §2.9](../easy/payment/TUITION_PAYMENT_RESEARCH.md) |
 | 학원 기기 | 부분(진행 중) — LG 기기 조회·제어, 학원별 열쇠 분리 진행 중(#1560) | `lg_devices`·`lg_status`·`lg_control` | [CODI_PHONE_AGENT_r1](CODI_PHONE_AGENT_r1.md) |
 | 화면 목록 | 부분(진행 중) — 별도 PR | — | — |
 | 비서방 | 있음 | `assistant_room_list`·`assistant_room_read`·`assistant_room_post`·`assistant_room_create` | 이 문서 14-2 H2-1 |
@@ -273,7 +273,7 @@
 - **동의 받은 맥락 수집**: 휴대폰 일정·알림·앱 사용 같은 일상 맥락을 항목별 동의(기존 기억 켜기·끄기 방식) 뒤에만 남긴다. 끄면 다음 요청부터 빼고, 지우기·내보내기 가능.
 - **F2R + AWS 저장**: 위 기록을 F2R DB(구조 자료)와 AWS(원본·미디어)로 나눠 두고, 같은 가림 규칙·학원 격리를 적용한다.
 - **가장 싼 능력자에게 맡기기**: 코디 자신 → 사용자의 Claude(사용자 요금제) → 비서방의 다른 비서 중 그 일을 해낼 수 있는 가장 싼 쪽을 Claude가 고른다(§9, 규칙 목록 없음). 사용량은 12/26 학생 파일럿에서 정한 방식(기능·통로·결과·응답 시간·토큰·원가를 이벤트로 남기고 주별 집계)으로 재서 고르는 근거로 쓴다.
-- **KICC 이지톡페이**: [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) 7절 답을 원장이 KICC에서 받아 오면 구현(API 있으면 서버 발송·결제 알림, 없으면 파일 왕복).
+- **KICC 이지톡페이**: 원장이 월요일 KICC 통화에서 [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) 5절 답을 받아 오면, 안정화 뒤 §2.9 D안대로 구현.
 
 ## 관련
 
