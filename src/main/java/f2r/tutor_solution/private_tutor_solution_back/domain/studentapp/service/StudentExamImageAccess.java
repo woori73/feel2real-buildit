@@ -1,0 +1,43 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.NaesinImageViewerAccess;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * 지정 강사의 내신 문항 그림 보기(틀린 문항 함께 점검, 2026-12-11). 원장(ADMIN)은 이미 전 회차를 본다.
+ * 강사(TUTOR)는 자기가 지정된(해제되지 않은) 학원의 응시 기록에 있는 시험의 문항이 그 그림을 쓸 때만 본다.
+ * 다른 학원·응시 기록에 없는 시험·학생 계정은 그대로 막힌다.
+ */
+@Component
+public class StudentExamImageAccess implements NaesinImageViewerAccess {
+
+  static final String SQL = "SELECT COUNT(*) FROM student_exam_viewers v"
+      + " JOIN student_exam_results r ON r.business_id = v.business_id"
+      + " JOIN tp_exams e ON e.exam_code = r.exam_code"
+      + " JOIN tp_questions q ON q.exam_id = e.exam_id"
+      + " WHERE v.user_id = ? AND v.revoked_at IS NULL"
+      + " AND (q.prompt LIKE ? ESCAPE '!' OR q.body_text LIKE ? ESCAPE '!' OR q.choices_json LIKE ? ESCAPE '!'"
+      + " OR q.explanation LIKE ? ESCAPE '!')";
+
+  private final JdbcTemplate jdbc;
+
+  public StudentExamImageAccess(JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  @Override
+  public boolean canView(AuthenticatedPrincipal p, String imagePath) {
+    if (p == null || p.userId() == null || !"TUTOR".equals(p.role())) return false;
+    if (imagePath == null || !imagePath.startsWith("/naesin/") || imagePath.contains("..")) return false;
+    String like = "%" + escapeLike(imagePath) + "%";
+    Long n = jdbc.queryForObject(SQL, Long.class, p.userId(), like, like, like, like);
+    return n != null && n > 0;
+  }
+
+  /** LIKE 특수 문자(%·_)를 글자 그대로 찾게 한다. 그림 파일 이름에는 _가 흔하다. */
+  static String escapeLike(String v) {
+    return v.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+  }
+}

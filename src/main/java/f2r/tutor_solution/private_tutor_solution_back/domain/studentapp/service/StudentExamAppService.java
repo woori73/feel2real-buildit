@@ -157,7 +157,8 @@ public class StudentExamAppService {
     Optional<Long> inProgress = testPrep.history(p).stream()
         .filter(h -> a.getExamCode().equals(h.examCode()) && "IN_PROGRESS".equals(h.status()))
         .map(AttemptSummary::attemptId).findFirst();
-    if (inProgress.isPresent()) return testPrep.resume(p, inProgress.get());
+    if (inProgress.isPresent() && closeExpired(p, inProgress.get()) == null) return testPrep.resume(p, inProgress.get());
+    // 시간이 끝난 응시는 정리했으므로(답이 있으면 마감 시각 채점·기록, 없으면 ABANDONED) 새 응시를 시작한다.
     return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
   }
 
@@ -203,6 +204,30 @@ public class StudentExamAppService {
     versioned.finalizeExpiredForStudent(code.getBusinessId(), code.getStudentId(), null);
     return testPrep.history(p, a -> a.getAssignmentId() == null
         || versioned.visibleToStudent(a.getAssignmentId(), code.getBusinessId(), code.getStudentId()));
+  }
+
+  public static final String EXPIRED_MESSAGE = "시험 시간이 지나 답 없이 끝난 응시입니다. 앱 첫 화면에서 다시 시작해 주세요.";
+
+  /**
+   * 응시를 열거나 제출하기 전에 컨트롤러가 먼저 부른다(따로 커밋되므로 뒤에서 410을 던져도 정리 결과가 남는다).
+   * 답 없이 시간이 끝난 응시면 ABANDONED로 끝내고 410. 저장된 답이 있으면 마감 시각에 채점·기록한 뒤 이어서
+   * 열기(→ 해설로 이동)·제출(→ 저장된 결과)이 진행된다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public String closeExpiredAttempt(AuthenticatedPrincipal p, Long attemptId) {
+    return closeExpired(p, attemptId);
+  }
+
+  /**
+   * 개인 배정(버전 없는) 응시가 마감 + 유예를 넘겼으면 정리한다({@link TestPrepService#closeExpiredUnversioned}).
+   * 저장된 답으로 마감 시각에 채점했으면 응시 기록·학생부 기록을 남긴다.
+   * @return null(정리 안 함) · {@link TestPrepService#CLOSED_GRADED} · {@link TestPrepService#CLOSED_ABANDONED}
+   */
+  String closeExpired(AuthenticatedPrincipal p, Long attemptId) {
+    if (requireAssignmentTenant(p, attemptId)) return null; // 버전 배정 응시는 기존 규칙(마감 시각 자동 채점) 그대로
+    String closed = testPrep.closeExpiredUnversioned(p, attemptId);
+    if (TestPrepService.CLOSED_GRADED.equals(closed)) record(p, attemptId);
+    return closed;
   }
 
   private void finalizeExpiredForRead(AuthenticatedPrincipal p, Long attemptId) {

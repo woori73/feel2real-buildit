@@ -193,6 +193,38 @@ public class TestPrepService {
     return toScorecard(attempt, exam, version);
   }
 
+  /** {@link #closeExpiredUnversioned} 결과: 저장된 답으로 마감 시각에 채점함. */
+  public static final String CLOSED_GRADED = "GRADED";
+  /** {@link #closeExpiredUnversioned} 결과: 답이 하나도 없어 응시를 끝냄(ABANDONED, 점수·기록 없음). */
+  public static final String CLOSED_ABANDONED = "ABANDONED";
+
+  /**
+   * 재원생 앱의 개인 배정 응시(배정 버전 없음)가 마감 + 유예(30초)를 넘긴 채 다시 열리거나 제출될 때 정리한다(2026-12-11).
+   * 예전에는 며칠 뒤 「이어 풀기」로 열면 남은 시간 0초에서 화면 타이머가 빈 답안을 자동 제출해 0점·「걸린 시간 7543분」 기록이 남았다.
+   * <ul>
+   *   <li>저장된 답이 있으면 버전 배정 시험과 같이 그 답으로 <b>마감 시각에</b> 채점한다(걸린 시간 = 제한 시간). 요청의 새 답은 받지 않는다.</li>
+   *   <li>답이 하나도 없으면 ABANDONED로 끝낸다(채점·점수 없음). 학생은 새 응시를 시작한다.</li>
+   * </ul>
+   * 마감 전, 이미 끝난 응시, 버전 배정 응시는 건드리지 않고 null을 돌려준다.
+   */
+  @Transactional
+  public String closeExpiredUnversioned(AuthenticatedPrincipal principal, Long attemptId) {
+    TpAttempt attempt = ownedAttempt(principal, attemptId, true);
+    if (attempt.getAssignmentId() != null || !"IN_PROGRESS".equals(attempt.getStatus()) || attempt.getDeadlineAt() == null
+        || now(attempt).isBefore(attempt.getDeadlineAt().plusSeconds(ASSIGNED_SUBMISSION_GRACE_SEC))) {
+      return null;
+    }
+    boolean answered = answerRepository.findByAttemptId(attemptId).stream()
+        .anyMatch(a -> a.getAnswerText() != null && !a.getAnswerText().isBlank());
+    if (!answered) {
+      attempt.setStatus(CLOSED_ABANDONED);
+      attemptRepository.save(attempt);
+      return CLOSED_ABANDONED;
+    }
+    grade(attempt, examOf(attempt, null), null, null, attempt.getDeadlineAt());
+    return CLOSED_GRADED;
+  }
+
   void finalizeExpiredAssignment(Long attemptId, LocalDateTime cutoff) {
     var attempt = attemptRepository.findForUpdate(attemptId).orElse(null);
     if (attempt == null || attempt.getAssignmentId() == null || !"IN_PROGRESS".equals(attempt.getStatus())

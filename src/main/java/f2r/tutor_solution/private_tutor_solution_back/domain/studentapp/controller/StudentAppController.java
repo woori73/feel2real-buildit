@@ -18,6 +18,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SaveAnswerRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.Scorecard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SubmitRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -107,7 +108,8 @@ public class StudentAppController {
 
   @GetMapping("/attempts/{attemptId}")
   public AttemptView resume(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
-    return app.resume(require(p), attemptId);
+    closeIfExpired(require(p), attemptId);
+    return app.resume(p, attemptId);
   }
 
   @PutMapping("/attempts/{attemptId}/answers")
@@ -120,7 +122,8 @@ public class StudentAppController {
   @PostMapping("/attempts/{attemptId}/submit")
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
       @RequestBody(required = false) SubmitRequest req) {
-    return app.submit(require(p), attemptId, req);
+    closeIfExpired(require(p), attemptId);
+    return app.submit(p, attemptId, req);
   }
 
   @GetMapping("/attempts/{attemptId}/review")
@@ -132,6 +135,24 @@ public class StudentAppController {
   @GetMapping("/attempts/{attemptId}/checks")
   public List<StudentNote> checks(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
     return reviews.studentNotes(require(p), attemptId);
+  }
+
+  /**
+   * 개인 배정 응시가 시간이 지나 다시 열리거나 자동 제출될 때(예: 5일 뒤 「이어 풀기」) 빈 답안을 0점으로 채점하지 않는다.
+   * 정리는 따로 커밋되고, 답이 없어 끝낸 응시면 410으로 알린다(학생은 앱 첫 화면에서 새로 시작).
+   */
+  void closeIfExpired(AuthenticatedPrincipal p, Long attemptId) {
+    if (TestPrepService.CLOSED_ABANDONED.equals(app.closeExpiredAttempt(p, attemptId))) throw new AttemptExpiredException();
+  }
+
+  /** 답 없이 시간이 끝난 응시. 운영은 오류 이유를 본문에 싣지 않으므로 안내 문구를 직접 보낸다(화면이 그대로 보여 준다). */
+  static final class AttemptExpiredException extends RuntimeException {
+    AttemptExpiredException() { super(StudentExamAppService.EXPIRED_MESSAGE); }
+  }
+
+  @ExceptionHandler(AttemptExpiredException.class)
+  ResponseEntity<Map<String, String>> expired(AttemptExpiredException e) {
+    return ResponseEntity.status(HttpStatus.GONE).body(Map.of("message", e.getMessage()));
   }
 
   private static AuthenticatedPrincipal require(AuthenticatedPrincipal p) {

@@ -7,7 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 틀린 문항 함께 점검(V1211 student_exam_item_checks). 응시 기록 한 줄의 틀린 문항마다 한 줄.
+ * 틀린 문항 함께 점검(V1212 student_exam_item_checks). 응시 기록 한 줄의 틀린 문항마다 한 줄.
  * 오답 이유·메모·점검 완료를 강사가 남기고, 학생은 자기 응시 해설에서 읽기만 한다. 지우는 기능은 없다.
  */
 @Entity
