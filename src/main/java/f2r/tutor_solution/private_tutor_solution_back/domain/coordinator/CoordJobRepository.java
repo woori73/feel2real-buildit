@@ -49,6 +49,32 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
       @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
 
 
+  /**
+   * 클라우드 작업자 호출이 아직 성공하지 못한 작업(호출 재시도용): 클라우드·아무 기기가 바로 가져갈 대기 제작 작업과 승인된 인강.
+   * 성공 호출은 coord_job_events(actor DISPATCH)로 남는다.
+   */
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT j.* FROM coord_jobs j
+      WHERE ((j.kind='PC_TASK' AND j.status='queued' AND j.source <> 'HOMETAX_DEMO'
+              AND JSON_UNQUOTE(JSON_EXTRACT(j.plan_json, '$.preferredWorker')) IN ('CLOUD', 'ANY'))
+          OR (j.kind='LECTURE' AND j.status='approved'))
+        AND j.expires_at > :now
+        AND NOT EXISTS (SELECT 1 FROM coord_job_events e WHERE e.job_id=j.job_id AND e.actor='DISPATCH')
+      ORDER BY j.created_at, j.job_id LIMIT 20
+      """, nativeQuery = true)
+  List<CoordJob> findUndispatchedCloudJobs(@org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
+  /** 다시 연결·시험 성공 뒤 다시 부를 작업: 위와 같은 대상 중 아직 대기(인강은 승인) 상태인 것 전부(예전 호출 기록과 상관없이). */
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT j.* FROM coord_jobs j
+      WHERE ((j.kind='PC_TASK' AND j.status='queued' AND j.source <> 'HOMETAX_DEMO'
+              AND JSON_UNQUOTE(JSON_EXTRACT(j.plan_json, '$.preferredWorker')) IN ('CLOUD', 'ANY'))
+          OR (j.kind='LECTURE' AND j.status='approved'))
+        AND j.expires_at > :now
+      ORDER BY j.created_at, j.job_id LIMIT 20
+      """, nativeQuery = true)
+  List<CoordJob> findOpenCloudJobs(@org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
   /** 제작 현황판: 최근에 맡긴 것부터 100건. */
   List<CoordJob> findTop100ByUserIdAndKindOrderByCreatedAtDesc(Long userId, String kind);
 }

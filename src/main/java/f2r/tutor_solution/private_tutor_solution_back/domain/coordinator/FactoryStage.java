@@ -37,7 +37,11 @@ final class FactoryStage {
   }
 
   static Result of(String status, boolean reviewed, List<CoordJobEvent> history) {
-    if (CoordJob.QUEUED.equals(status)) return new Result("ANALYSIS", "WAITING", "대기 중 — 아직 맡은 세션이 없습니다");
+    if (CoordJob.QUEUED.equals(status)) {
+      return CodiWorkerDispatch.started(history)
+          ? new Result("ANALYSIS", "STARTING", CodiWorkerDispatch.STARTED_LABEL + " — 클라우드 작업 세션을 불렀습니다")
+          : new Result("ANALYSIS", "WAITING", "대기 중 — 아직 맡은 세션이 없습니다");
+    }
     if (CoordJob.COMPLETED.equals(status)) {
       return switch (publishState(history)) {
         case "PUBLISHED" -> new Result("PUBLISH", "PUBLISHED", "게시됨 — 학생 풀이 페이지에 올라감");

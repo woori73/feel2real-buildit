@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 /**
  * 매통조 OpenAPI 이용기관 자격증명(client_id/secret) 제공자.
  * 자격증명은 DB·Git·로그에 절대 저장하지 않으며, 운영에서는 프로세스 환경변수
@@ -43,7 +46,7 @@ public interface CrefiaCredentialProvider {
   /** 운영 기본값: 환경변수에서 읽는다. */
   static CrefiaCredentialProvider env() {
     return () -> new Credentials(
-        System.getenv("CREFIA_CLIENT_ID"),
-        System.getenv("CREFIA_CLIENT_SECRET"));
+        ServiceKeys.lookup(ServiceKey.CREFIA_CLIENT_ID, System.getenv("CREFIA_CLIENT_ID")),
+        ServiceKeys.lookup(ServiceKey.CREFIA_CLIENT_SECRET, System.getenv("CREFIA_CLIENT_SECRET")));
   }
 }

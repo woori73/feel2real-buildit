@@ -299,3 +299,10 @@ body.codi-page dialog { border: 0; border-radius: var(--codi-r-card); background
 body.codi-page .diagram { background: var(--codi-accent-soft); color: var(--codi-accent); }
 body.codi-page .warn, body.codi-page #alerts p { border: 1px solid var(--codi-line); border-radius: var(--codi-r-field); background: var(--codi-surface); color: var(--codi-ink); }
 body.codi-page .list li { border-color: var(--codi-line); }
+
+/* 열쇠 한곳(금고 화면): 이름 한 줄 + 작은 회색 설명, 단추는 보조 단추 */
+body.codi-page .list.keys li { gap: var(--codi-s2); padding: var(--codi-s3) 0; }
+body.codi-page .list.keys li > span:first-child b { display: block; font-size: var(--codi-t-md); font-weight: 600; }
+body.codi-page .list.keys li > span:first-child small { display: block; margin-top: 2px; color: var(--codi-muted); font-size: var(--codi-t-xs); line-height: 1.45; }
+body.codi-page .list.keys .actions { gap: var(--codi-s2); }
+body.codi-page #backupBox { margin-top: var(--codi-s3); padding-top: var(--codi-s3); border-top: 1px solid var(--codi-line); }

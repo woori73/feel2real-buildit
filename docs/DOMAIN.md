@@ -2068,6 +2068,8 @@ Easy 대화형 Agent의 홈페이지 채팅과 분리된 전용 감사 모델이
   - 자동 차단(보관·삭제 공통): 최신본(head, ITEM 예외 제외), 승인본, 원본(`source-*` 또는 origin ORIGINAL), 진행 중인 JOB(WAITING·WORKING·REVIEW), 현재 기준 자료(`project-memory`, 작업 ID에 PRINCIPLES·CONTI·BLOCKING_MAP·FACE_SHEET·_REF·HANDOFF·PRODUCTION_LOG가 들어간 것), studio_tasks가 참조하는 버전과 그 검수 보고서, 다른 자료 본문이 버전 ID를 적어 둔 버전.
   - 정리 대상에서 빠지는 프로젝트: `naesin-*`, `student-roster`, `academy-relocation`(다른 서비스가 같은 표를 쓰기 때문).
 - `mcp_clients`, `mcp_pending`, `mcp_grants`, `mcp_codes`, `mcp_tokens`: 사용자 OAuth 동의, S256 PKCE, 일회용 코드, hash-only opaque token, 15분 access·최대 30일 갱신·refresh 재사용 시 연결 폐기. 사용자 role·자격 증명 stamp를 매 호출 재검사한다. OAuth 행은 제한된 JDBC 명령으로 관리하며 외부 DTO에 비밀값을 넣지 않는다.
+- `codi_worker_connections`(V1209, 2026-12-11): 「자동 제작 연결」. `user_id` PK·FK users(관리자), `claude_token_sealed`·`github_token_sealed`(코디 금고 키 AES-256-GCM 봉투, AAD `worker-connection:{userId}:claude|github` — 원문 저장 없음), `status`(`CONNECTED`/`DISCONNECTED`), `status_reason`(끊긴 이유 한 줄, 값 없음), `secret_synced_at`(작업자 저장소 `CLAUDE_CODE_OAUTH_TOKEN` 등록), `test_sent_at`·`test_passed_at`(시험 실행), `updated_at`. 관리자 본인만 저장·교체(같은 행 덮어씀). 삭제 API 없음 — 끊으려면 토큰을 GitHub·Claude에서 폐기하면 다음 호출에서 끊김이 된다.
+- `codi_worker_job_tokens`(V1209): 작업마다 서버가 만드는 작업 열쇠. `token_hash` CHAR(64) PK(SHA-256, 원문 저장 없음), `grant_key` UNIQUE(MCP 감사용 연결 id `w-…`), `job_id`(coord_jobs.job_id 또는 시험 `TEST-…`), `kind`(`PC_TASK`/`LECTURE`/`TEST`), `user_id` FK users(연결 주인), `academy_id`(그 작업 plan_json.academyId), `expires_at`(만든 때 + 3시간, 시험 45분), `revoked_at`(결과 알림·보내기 실패·작업 종료 확인 시 설정, 행 삭제 없음), `created_at`. 그 작업이 대기·승인·처리 중일 때만 유효. MCP Identity 범위는 연결 주인의 일반 OAuth 연결과 같다(따로 좁히지 않음). 설계: [codi/WORKER_WORKFLOW_r1.md](codi/WORKER_WORKFLOW_r1.md).
 - `mcp_audit`, `mcp_rate_limits`: 원문/토큰/검색문을 제외한 감사 이력과 DB 기반 호출 상한. 새 RDS·서버·유료 AI/임베딩 API 없음.
 
 설계·실측·실제 연결 미검증 범위: [통합 보고서](ai-agent-studio/REPORT.md). 운영 DB에 이 마이그레이션을 적용하지 않았다. 병합 직전 최신 main과 V번호 충돌을 재확인한다.
@@ -2173,7 +2175,7 @@ AI가 MCP로 만든 업무 초안과 사람 승인 기록. 1단계는 출결(`ki
 | 테이블 | 핵심 칸 | 비고 |
 |---|---|---|
 | `coord_jobs` | job_id(UUID), user_id, business_id, request_id(UNIQUE user_id+request_id), kind(`ATTENDANCE`/`STUDENT_CREATE`/`STUDENT_UPDATE`/`CLASS_CREATE`/`CLASS_ASSIGN`/`CLASS_MOVE`/`CLASS_RELEASE`/`WEEKDAYS`/`TUITION_BILL`/`TUITION_PAY`/`LESSON_RECORD`/`GRADING_RECORD`/`GRADING_RESULT`/`WEAKNESS_SAVE`/`PC_TASK`/`LECTURE`), status(`review_required`/`approved`/`completed`/`cancelled`/`rejected`/`expired`/`failed`/`queued`/`running`/`conti`; `cancelled` = 대화창 기록 후 10분 안 취소 또는 PC 작업 대기 중 취소, `queued`·`running` = 학원 PC 작업 대기·처리 중(business_id 0, expires_at 생성 + 14일), `conti` = 코디 인강 콘티 작업 중(승인 전, 2026-12-02)), source(`MCP`; 제작 현황판 화면에서 올린 PC 작업은 `WEB`), client_name(MCP grant id; 화면은 「제작 현황판」), plan_json(실명 포함 계획 — 승인 화면에만 표시), plan_hash(SHA-256), result_json, error, version(낙관적 잠금), created_at·updated_at·expires_at(생성 + 30분) | 승인은 plan_hash 일치 + 대기 상태에서만. 삭제·수정 API 없음 |
-| `coord_job_events` | event_id, job_id(FK), at, actor(`MCP`/`USER`(승인 화면)/`CHAT`(대화창 확인·취소)/`SERVER`/`PC`(PC 작업 가져감·끝냄, 제작 세션 이름 기록)/`REVIEW`(PC 작업 검수 `PASS·FIX · 검수 세션 · 메모`)/`STAGE`(PC 작업 제작 세션의 공정 단계 보고 `SCOPE·DRAFT·REVIEW · 메모`, 2026-11-22)/`PUBLISH`(완료된 PC 작업의 게시 기록 `APPROVED` · `PUBLISHED · /학생 페이지 주소[ · 화면에서 올린 시험 코드]` · `WITHDRAWN · 사유`, 2026-11-22)/`WEB`(제작 현황판 화면에서 맡김)), actor_login_id, from_status, to_status, message | 감사 기록. 삭제·수정 API 없음 |
+| `coord_job_events` | event_id, job_id(FK), at, actor(`MCP`/`USER`(승인 화면)/`CHAT`(대화창 확인·취소)/`SERVER`/`PC`(PC 작업 가져감·끝냄, 제작 세션 이름 기록)/`REVIEW`(PC 작업 검수 `PASS·FIX · 검수 세션 · 메모`)/`STAGE`(PC 작업 제작 세션의 공정 단계 보고 `SCOPE·DRAFT·REVIEW · 메모`, 2026-11-22)/`PUBLISH`(완료된 PC 작업의 게시 기록 `APPROVED` · `PUBLISHED · /학생 페이지 주소[ · 화면에서 올린 시험 코드]` · `WITHDRAWN · 사유`, 2026-11-22)/`WEB`(제작 현황판 화면에서 맡김)/`DISPATCH`(클라우드 작업자 호출 성공 `제작 시작됨 · …`, 2026-12-11 — 있으면 재시도하지 않음, 다시 연결·시험 성공 뒤에는 대기 작업을 다시 부름)), actor_login_id, from_status, to_status, message | 감사 기록. 삭제·수정 API 없음 |
 
 학생·수업·채점·출결·수납 작업의 이벤트 메시지 첫 부분에는 사업체와 실제 귀속 대상 ID, 학생의 가린 이름·학년을 저장한다. 생성된 기록 ID는 완료·취소 이벤트에서 확인한다. 기존 일반 텍스트 이벤트도 그대로 조회할 수 있다. 약점 정리 직접 저장은 같은 트랜잭션에서 완료 작업과 귀속 이벤트를 기록한다.
 
@@ -2183,7 +2185,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 코디 인강(2026-12-02): 인강 작업(`kind=LECTURE`)은 `coord_jobs`·`coord_job_events`(actor `LECTURE`)를 재사용한다. `plan_json` = `{concept, lengthSec, style(CHALK·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?, academyId, contiVersion, scenes[{no,sec,screen,narration,visual?}], lectureReservedSec?, lectureReservedPeriod?}`(뒤 두 키는 승인 시 잡은 예약량·예약 월, 환원하면 지운다). 상태 흐름 `conti`→`approved`(승인·렌더 대기)→`running`→`completed`/`failed`, 콘티·승인은 `cancelled`로 소프트 취소. 승인(`f2r_lecture_order`, confirm_token = 현재 콘티 plan_hash)·렌더 작업자(claim/progress/finish)·완성 메일(`FactoryResultMailer`)·사용량(`CodiProductionUsage.recordLectureCompletion`, LECTURE_MINUTE 초 단위)을 `CoordLectureService`가 다룬다. **학원별 월 인강 한도**(`academies.lecture_minute_limit`, null이면 설정 `codi.lecture.default-monthly-minute-limit` 기본 60분, 0 이하·academy_id=0은 무제한): 승인 시 한도 검사 후 예상 길이를 `codi_usage_counter.reserved_qty`에 예약 → 완료 시 `confirmed_qty`로 확정하고 예약 환원 → 실패·취소·재승인(콘티 변경) 시 예약 환원. 요청·콘티·승인·취소는 관리자·학원 원장(자기 학원만, academyId로 격리), 작업자 도구는 F2R 관리자 전용. 승인 뒤 콘티 변경 시 재승인. 마이그레이션 `V1157`(academies.lecture_minute_limit 추가). 설계: [codi/LECTURE_VIDEO_SPEC_r2.md](codi/LECTURE_VIDEO_SPEC_r2.md).
 
-제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 3곳(`CoordPcTaskService.REQUIRED_REVIEWS`). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 1곳(`CoordPcTaskService.REQUIRED_REVIEWS`, 2026-12-09 원장 지시). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 
 제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
 
@@ -2241,7 +2243,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 제작 세션이 학생 풀이 페이지(디지털 모의고사)에 올릴 시험 묶음을 작업마다 하나 둔다. 설계: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md) §5.
 
 - `job_id` PK·FK(coord_jobs), `track`(NAESIN/KOREAN/MATH/SOCIAL/SCIENCE), `exam_code`(게시할 `tp_exams.exam_code`), `package_json` MEDIUMTEXT(검증을 통과한 제목·문항), `package_hash`(SHA-256, 검수한 판), `question_count`, `submitted_by`, `submitted_at`(마지막 제출), `exam_id` NULL(게시한 `tp_exams.exam_id`), `published_at`.
-- 다시 내면 같은 줄을 덮어쓴다(게시 뒤에는 거절). 게시 승인은 마지막 제출 기록(`coord_job_events` actor STAGE, `EXAM · …`) 뒤의 서로 다른 검수 PASS 3곳이 있어야 한다.
+- 다시 내면 같은 줄을 덮어쓴다(게시 뒤에는 거절). 게시 승인은 마지막 제출 기록(`coord_job_events` actor STAGE, `EXAM · …`) 뒤의 서로 다른 검수 PASS가 `REQUIRED_REVIEWS`(1곳) 이상 있어야 한다.
 - 게시 = `tp_exams`(kind=NAESIN, status=PUBLISHED) 1행 + `tp_questions`(audio_mode NONE, auto_score 1) N행. 내림 = `tp_exams.status=ARCHIVED`(행·응시 기록 보존), 다시 승인하면 PUBLISHED. 삭제 기능 없음.
 
 ### 장부 자동 정리
@@ -2351,6 +2353,14 @@ LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저�
 - 이벤트 추가: UPDATE·SESSION_SAVE·SESSION_OFF·EXPIRE·KEEP_ON·KEEP_OFF·OFFER_YES·OFFER_NO. 「내 정보」 읽기는 `kind=PROFILE`, `label="내 정보 n칸"`인 USE 한 줄.
 - 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
 - 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.
+
+#### 열쇠 한곳 (V1211)
+
+근거: [codi/KEYS_ONE_PLACE_r1.md](codi/KEYS_ONE_PLACE_r1.md). 서버 API 열쇠·비밀값·비공개 작업자 저장소 secret을 코디 금고 키(CODI_VAULT_KEY, AES-256-GCM)로 봉인해 한곳에 둔다. 쓰는 곳은 「금고 값 먼저, 비어 있으면 기존 환경변수」.
+
+- `service_keys`: 열쇠 하나당 한 행. `key_name`(PK, `ServiceKey` 이름: ANTHROPIC_API_KEY·CODI_OPENAI_API_KEY·OPENROUTER_API_KEY·NVIDIA_API_KEY·META_VISION_API_KEY·META_JIPJIGI_API_KEY·NEWSTART_CAFE_NAVER_CLIENT_ID/SECRET·SNS_META_APP_ID/SECRET·SMTP_PASSWORD·F2R_WORKER_GITHUB_TOKEN·CLAUDE_CODE_OAUTH_TOKEN·JWT_SECRET·SNS_TOKEN_KEY_BASE64·NEWSTART_CAFE_TOKEN_KEY_BASE64·GOOGLE_CLIENT_ID/SECRET·F2R_PAYMENT_WEBHOOK_SECRET), `key_version`, `cipher_text`(봉투 base64, AAD `service-key:v1:{key_name}`; **NULL = 지움 → 환경변수 사용**, 바꾼 날은 남김), `updated_by`, `updated_at`, `github_synced_at`·`github_status`(GitHub 전용 열쇠를 비공개 저장소 secret으로 보낸 결과 한 줄, 값 없음). 엔티티 `ServiceKeySecret`.
+- 지우기는 값만 비운다(행·바꾼 날 유지). 관리자(ADMIN)만 넣기·바꾸기·지우기. 화면·API·로그에 값은 없다.
+- 백업: 바뀔 때마다 비공개 작업자 저장소 `vault/backup.enc`에 `service_keys`(값 있는 줄)와 `codi_vault_items`(SESSION 제외)의 암호문·메타만 올린다. 「백업에서 되살리기」는 같은 마스터 키로 열리는지 먼저 본 뒤 없는 줄만 넣는다.
 
 #### 승인 한 번 · 로그인 뒤 한 번 묻기 · 목적 제한 (V1192)
 

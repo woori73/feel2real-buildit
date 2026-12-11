@@ -165,6 +165,11 @@ const vaultMemory = { ready: true,
   profile: [{ field: 'OWNER_NAME', label: '원장 이름', multiple: false, values: [{ itemId: 'p1', label: '원장 이름', hint: '김*수' }] },
     { field: 'SHIPPING_ADDRESS', label: '배송지', multiple: true, values: [] }],
   sites: [{ site: 'hometax.go.kr', label: '홈택스', keepLogin: true, saved: true, expiresAt: '2027-03-07T10:00:00', lastUsedAt: null }] };
+// 열쇠 한곳(가짜 값): 서버 열쇠 두 줄 + 백업 상태
+const serviceKeys = { keys: [
+  { name: 'DEMO_API_KEY', label: '답변 AI 열쇠', usedFor: '코디 답변', status: 'SET', statusLabel: '넣음', updatedAt: '2026-12-10T09:00:00' },
+  { name: 'DEMO_MAIL_KEY', label: '메일 보내기 열쇠', usedFor: '안내 메일', status: 'EMPTY', statusLabel: '서버 설정 사용' }],
+  backup: { repo: 'example/worker', status: '어제 백업' } };
 async function openPage(page, url, template) {
   await page.setViewportSize({ width: W, height: H });
   await page.route('**/*', async route => {
@@ -172,12 +177,14 @@ async function openPage(page, url, template) {
     if (target.origin !== origin) return route.abort();
     if (target.pathname === url) {
       const html = (await fs.readFile(nodePath.join(resources, 'templates', template + '.html'), 'utf8'))
-        .replace(/<article[^>]*th:each[\s\S]*?<\/article>/g, '').replace(/<nav th:if="\$\{page[\s\S]*?<\/nav>/g, '');
+        .replace(/<article[^>]*th:each[\s\S]*?<\/article>/g, '').replace(/<nav th:if="\$\{page[\s\S]*?<\/nav>/g, '')
+        .replace('th:attr="data-admin=${serviceKeysAdmin}"', 'data-admin="true"');
       return route.fulfill({ contentType: 'text/html', body: html });
     }
     const p = target.pathname;
     if (p === '/api/dashboard/codi-agent/memories') return route.fulfill({ json: memoryData });
     if (p === '/api/codi/vault') return route.fulfill({ json: { ready: true, switches: {}, items: [], alerts: [], devices: [], savedCount: 2, usedToday: 1 } });
+    if (p === '/api/admin/service-keys') return route.fulfill({ json: serviceKeys });
     if (p === '/api/codi/vault/memory') return route.fulfill({ json: vaultMemory });
     if (p === '/api/codi/vault/approvals' || p === '/api/codi/vault/events') return route.fulfill({ json: [] });
     if (p === '/api/dashboard/codi-agent/invite') return route.fulfill({ json: { path: '/i/k7m2p9x4qa', joined: 0 } });

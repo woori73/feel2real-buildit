@@ -3,6 +3,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -17,6 +19,7 @@ public class AccountMailService {
   private static final Pattern EMAIL = Pattern.compile("^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$");
   private final JavaMailSender sender;
   private final String from;
+  private final String envPassword;
 
   @Autowired
   public AccountMailService(
@@ -27,18 +30,24 @@ public class AccountMailService {
       @Value("${app.account-mail.starttls:true}") boolean startTls,
       @Value("${app.account-mail.ssl:false}") boolean ssl,
       @Value("${app.account-mail.from:}") String from) {
-    this(configureSender(host, port, username, password, startTls, ssl), from);
+    this(configureSender(host, port, username, password, startTls, ssl), from, password);
   }
 
   AccountMailService(JavaMailSender sender, String from) {
+    this(sender, from, null);
+  }
+
+  AccountMailService(JavaMailSender sender, String from, String envPassword) {
     this.sender = sender;
     this.from = from;
+    this.envPassword = envPassword;
   }
 
   // A private transport keeps account credentials and TLS policy separate from exam notifications.
   private static JavaMailSender configureSender(String host, int port, String username,
       String password, boolean startTls, boolean ssl) {
-    if (host.isBlank() || username.isBlank() || password.isBlank() || (!startTls && !ssl)) {
+    // 비밀번호는 「열쇠 한곳」(금고)에 있을 수 있으므로 보낼 때 정한다(send).
+    if (host.isBlank() || username.isBlank() || (!startTls && !ssl)) {
       return null;
     }
 
@@ -92,6 +101,14 @@ public class AccountMailService {
     String recipient = requireEmail(email);
     if (sender == null || from == null || from.isBlank()) {
       throw new DeliveryException("이메일 발송 연결이 준비되지 않았습니다. 관리자에게 문의해 주세요.");
+    }
+    if (sender instanceof JavaMailSenderImpl impl) {
+      // 금고 값이 먼저, 없으면 서버 설정(ACCOUNT_MAIL_PASSWORD/NEWSTART_SMTP_PASSWORD). 바꾸면 다음 메일부터 쓴다.
+      String password = ServiceKeys.lookup(ServiceKey.SMTP_PASSWORD, envPassword);
+      if (password == null || password.isBlank()) {
+        throw new DeliveryException("이메일 발송 연결이 준비되지 않았습니다. 관리자에게 문의해 주세요.");
+      }
+      impl.setPassword(password);
     }
     SimpleMailMessage message = new SimpleMailMessage();
     message.setFrom(requireEmail(from));
