@@ -12,10 +12,10 @@ index d31e442..e85f2a8 100644
  }
  
 diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-index a99ea69..0a05e0b 100644
+index a99ea69..7e98a06 100644
 --- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
 +++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-@@ -42,17 +42,55 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -42,17 +42,62 @@ public class SpeechRecognition extends Plugin implements Constants {
  
      private JSONArray previousPartialResults = new JSONArray();
  
@@ -24,6 +24,12 @@ index a99ea69..0a05e0b 100644
 +    // Diagnostics for logcat only (no transcript): when the session started and whether Android said it was ready.
 +    private long sessionStartedAt;
 +    private boolean sessionReady;
++    // Android 13+ segmented session: one tap keeps one recognition session through short pauses.
++    // Each segment goes to the page as it is ready; the call resolves only when the session ends.
++    private static final long SEGMENTED_COMPLETE_SILENCE_MS = 5000L;
++    private static final long SEGMENTED_POSSIBLY_COMPLETE_SILENCE_MS = 3000L;
++    private static final long SEGMENTED_MAX_SESSION_MS = 180000L;
++    private final android.os.Handler sessionTimer = new android.os.Handler(android.os.Looper.getMainLooper());
 +
 +    // Create only on an explicit microphone tap. Android 12+ prefers its local model unless the page
 +    // asks for the standard service (after a cold on-device recognizer failed before it was ready).
@@ -43,6 +49,7 @@ index a99ea69..0a05e0b 100644
 +            SpeechRecognizer recognizer = speechRecognizer;
 +            activeCall = null;
 +            speechRecognizer = null;
++            sessionTimer.removeCallbacksAndMessages(null);
 +            listening(false);
 +            try {
 +                if (pending != null) pending.reject("CANCELLED");
@@ -81,16 +88,17 @@ index a99ea69..0a05e0b 100644
      }
  
      @PluginMethod
-@@ -61,6 +99,8 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -61,6 +106,9 @@ public class SpeechRecognition extends Plugin implements Constants {
          boolean val = isSpeechRecognitionAvailable();
          JSObject result = new JSObject();
          result.put("available", val);
 +        result.put("partialWithFinal", true);
 +        result.put("readyEvents", true);
++        result.put("segmentedSession", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU);
          call.resolve(result);
      }
  
-@@ -84,13 +124,16 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -84,13 +132,16 @@ public class SpeechRecognition extends Plugin implements Constants {
          beginListening(language, maxResults, prompt, partialResults, popup, call);
      }
  
@@ -112,7 +120,7 @@ index a99ea69..0a05e0b 100644
      }
  
      @PluginMethod
-@@ -144,7 +187,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -144,7 +195,9 @@ public class SpeechRecognition extends Plugin implements Constants {
      }
  
      private boolean isSpeechRecognitionAvailable() {
@@ -123,18 +131,28 @@ index a99ea69..0a05e0b 100644
      }
  
      private void listening(boolean value) {
-@@ -165,6 +210,10 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -165,6 +218,20 @@ public class SpeechRecognition extends Plugin implements Constants {
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
          intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxResults);
-+        // This is a preference for older/system providers, not a guarantee of offline use.
-+        intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
-+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
++        final boolean segmented = !showPopup && partialResults && call.getBoolean("segmented", false) &&
++            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU;
++        if (segmented) {
++            // The session ends only after 5s of silence (or stop/cap); shorter pauses become segment results.
++            intent.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS);
++            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
++            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SEGMENTED_COMPLETE_SILENCE_MS);
++            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SEGMENTED_POSSIBLY_COMPLETE_SILENCE_MS);
++        } else {
++            // This is a preference for older/system providers, not a guarantee of offline use.
++            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
++            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
++            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
++        }
          intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, bridge.getActivity().getPackageName());
          intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults);
          intent.putExtra("android.speech.extra.DICTATION_MODE", partialResults);
-@@ -182,23 +231,33 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -182,23 +249,41 @@ public class SpeechRecognition extends Plugin implements Constants {
                      try {
                          SpeechRecognition.this.lock.lock();
  
@@ -160,11 +178,19 @@ index a99ea69..0a05e0b 100644
                          SpeechRecognitionListener listener = new SpeechRecognitionListener();
                          listener.setCall(call);
                          listener.setPartialResults(partialResults);
++                        listener.setSegmented(segmented);
                          speechRecognizer.setRecognitionListener(listener);
 +                        activeCall = call;
++                        sessionTimer.removeCallbacksAndMessages(null);
                          speechRecognizer.startListening(intent);
                          SpeechRecognition.this.listening(true);
 -                        if (partialResults) {
++                        if (segmented) {
++                            // A long session still ends: ask for the last segment after the cap; the page may start another.
++                            sessionTimer.postDelayed(() -> {
++                                if (activeCall == call) SpeechRecognition.this.stopListening();
++                            }, SEGMENTED_MAX_SESSION_MS);
++                        }
 +                        if (partialResults && !call.getBoolean("waitForFinal", false)) {
                              call.resolve();
                          }
@@ -173,7 +199,26 @@ index a99ea69..0a05e0b 100644
                          call.reject(ex.getMessage());
                      } finally {
                          SpeechRecognition.this.lock.unlock();
-@@ -239,10 +298,19 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -229,6 +314,18 @@ public class SpeechRecognition extends Plugin implements Constants {
+ 
+         private PluginCall call;
+         private boolean partialResults;
++        private boolean segmented;
++
++        public void setSegmented(boolean segmented) {
++            this.segmented = segmented;
++        }
++
++        // The session is over: release the call once, with no transcript (segments were already sent).
++        private void endSession() {
++            activeCall = null;
++            sessionTimer.removeCallbacksAndMessages(null);
++            SpeechRecognition.this.listening(false);
++        }
+ 
+         public void setCall(PluginCall call) {
+             this.call = call;
+@@ -239,10 +336,19 @@ public class SpeechRecognition extends Plugin implements Constants {
          }
  
          @Override
@@ -194,7 +239,7 @@ index a99ea69..0a05e0b 100644
              try {
                  SpeechRecognition.this.lock.lock();
                  // Notify listeners that recording has started
-@@ -262,11 +330,13 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -262,12 +368,15 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onEndOfSpeech() {
@@ -204,18 +249,20 @@ index a99ea69..0a05e0b 100644
                  .post(() -> {
                      try {
                          SpeechRecognition.this.lock.lock();
+-                        SpeechRecognition.this.listening(false);
 +                        if (this.call != activeCall) return;
-                         SpeechRecognition.this.listening(false);
++                        // In a segmented session end of speech is a pause, not the end: finish must still stop it.
++                        if (!this.segmented) SpeechRecognition.this.listening(false);
  
                          JSObject ret = new JSObject();
-@@ -280,23 +350,32 @@ public class SpeechRecognition extends Plugin implements Constants {
+                         ret.put("status", "stopped");
+@@ -280,23 +389,31 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onError(int error) {
 -            SpeechRecognition.this.stopListening();
 +            if (this.call != activeCall) return;
-+            activeCall = null;
-+            SpeechRecognition.this.listening(false);
++            endSession();
              String errorMssg = getErrorText(error);
 +            Logger.info(getLogTag(), "Speech error " + error + " after " +
 +                (android.os.SystemClock.elapsedRealtime() - sessionStartedAt) + "ms ready=" + sessionReady +
@@ -230,9 +277,9 @@ index a99ea69..0a05e0b 100644
  
          @Override
          public void onResults(Bundle results) {
++            // A recognizer that ignores segmented mode answers here once, like the non-segmented path.
 +            if (this.call != activeCall) return;
-+            activeCall = null;
-+            SpeechRecognition.this.listening(false);
++            endSession();
              ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
  
              try {
@@ -244,7 +291,7 @@ index a99ea69..0a05e0b 100644
                          this.call.resolve(new JSObject().put("status", "success").put("matches", jsArray));
                      } else {
                          JSObject ret = new JSObject();
-@@ -311,6 +390,7 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -311,6 +428,7 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onPartialResults(Bundle partialResults) {
@@ -252,3 +299,31 @@ index a99ea69..0a05e0b 100644
              ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
              JSArray matchesJSON = new JSArray(matches);
  
+@@ -324,6 +442,27 @@ public class SpeechRecognition extends Plugin implements Constants {
+             } catch (Exception ex) {}
+         }
+ 
++        @Override
++        public void onSegmentResults(Bundle segmentResults) {
++            if (this.call != activeCall) return;
++            ArrayList<String> matches = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
++            if (matches == null || matches.isEmpty()) return;
++            // The next segment's partials start fresh, even if they repeat this text.
++            previousPartialResults = new JSONArray();
++            JSObject ret = new JSObject();
++            ret.put("matches", new JSArray(matches));
++            notifyListeners("segmentResults", ret);
++        }
++
++        @Override
++        public void onEndOfSegmentedSession() {
++            if (this.call != activeCall) return;
++            endSession();
++            Logger.info(getLogTag(), "Segmented session ended after " +
++                (android.os.SystemClock.elapsedRealtime() - sessionStartedAt) + "ms");
++            if (this.call != null) this.call.resolve(new JSObject().put("status", "success").put("matches", new JSArray()).put("segmented", true));
++        }
++
+         @Override
+         public void onEvent(int eventType, Bundle params) {}
+     }
