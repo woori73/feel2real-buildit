@@ -144,3 +144,36 @@ test('given no plugin list when building the assistant list then send nothing', 
   assert.equal(assistantName(undefined), '');
   assert.equal(assistantName('비서 2'), '');
 });
+
+test('given a 502 while the server restarts when sending then wait once and send the same request again', async () => {
+  // given: 첫 응답은 배포 중 502, 두 번째는 정상
+  const { fetchAfterRestart } = require('../../main/resources/static/js/codi_work_agent.js');
+  const statuses = [502, 200]; const waits = [];
+  // when
+  const response = await fetchAfterRestart(async () => ({ status: statuses.shift() }), async ms => { waits.push(ms); });
+  // then: 4초 한 번 기다린 뒤 두 번째 응답을 쓴다
+  assert.equal(response.status, 200);
+  assert.deepEqual(waits, [4000]);
+});
+
+test('given a normal or client error response when sending then no retry', async () => {
+  // given
+  const { fetchAfterRestart } = require('../../main/resources/static/js/codi_work_agent.js');
+  for (const status of [200, 409, 429]) {
+    let calls = 0;
+    // when
+    const response = await fetchAfterRestart(async () => { calls++; return { status }; }, async () => {});
+    // then
+    assert.equal(response.status, status); assert.equal(calls, 1);
+  }
+});
+
+test('given two 502 responses when sending then retry only once and keep the second failure', async () => {
+  // given
+  const { fetchAfterRestart } = require('../../main/resources/static/js/codi_work_agent.js');
+  let calls = 0;
+  // when
+  const response = await fetchAfterRestart(async () => { calls++; return { status: 502 }; }, async () => {});
+  // then
+  assert.equal(response.status, 502); assert.equal(calls, 2);
+});

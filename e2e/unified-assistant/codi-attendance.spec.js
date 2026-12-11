@@ -52,14 +52,13 @@ test('given 여러 사업체 when 업무 요청 then 가명 사업체·학생 �
   await expect(page.getByRole('button',{ name:'승인하고 기록',exact:true })).toBeVisible();
   expect(state.calls[1].action).toMatchObject({ type:'SELECT_BUSINESS',choiceId:'biz-b' }); expect(state.rows()).toBe(0);
 });
-test('given 승인 응답 유실 when 같은 요청 재확인 then 요청 ID·카드 유지 추가 기록 0', async ({ page }) => {
+test('given 승인 응답 유실 when 코디가 같은 요청을 자동으로 한 번 재확인 then 요청 ID·카드 유지 추가 기록 0', async ({ page }) => {
   // given
   const state = await open(page,{ single:true,lost:true }); await say(page,'민수 결석');
+  // when: 첫 승인 응답이 502로 끊기면 코디가 잠시 뒤 같은 요청을 한 번 다시 보낸다
   await page.getByRole('button',{ name:'승인하고 기록',exact:true }).click();
-  // when
-  await page.getByRole('button',{ name:'같은 요청 다시 확인' }).click();
   // then
-  await expect(page.getByRole('button',{ name:'10분 내 출결 취소' })).toBeVisible();
+  await expect(page.getByRole('button',{ name:'10분 내 출결 취소' })).toBeVisible({ timeout:15000 });
   const approvals = state.calls.filter(c => c.action?.type === 'APPROVE');
   expect(approvals).toHaveLength(2); expect(approvals[0]).toEqual(approvals[1]); expect(state.rows()).toBe(1);
 });
