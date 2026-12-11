@@ -37,3 +37,41 @@ test('given a short conversation without scrolling, when checking, then the arro
   // then
   assert.equal(show, false);
 });
+
+const { restoreTarget } = require('../../main/resources/static/js/codi_scroll_bottom.js');
+
+test('given 처음 연 대화(기억 없음) when 자리를 정하면 then 최신 답이 보이는 맨 아래', () => {
+  // given
+  const saved = null;
+  // when
+  const target = restoreTarget(saved, 8);
+  // then
+  assert.equal(target, 'bottom');
+});
+
+test('given 중간을 읽다 다른 앱에 감 when 같은 대화로 돌아오면 then 읽던 자리', () => {
+  // given
+  const saved = { answers: 8, atBottom: false, index: 3, offset: -20 };
+  // when
+  const target = restoreTarget(saved, 8);
+  // then
+  assert.equal(target, 'anchor');
+});
+
+test('given 맨 아래에 있다 다른 앱에 감 when 돌아오면 then 맨 아래 그대로', () => {
+  // given
+  const saved = { answers: 8, atBottom: true };
+  // when
+  const target = restoreTarget(saved, 8);
+  // then
+  assert.equal(target, 'bottom');
+});
+
+test('given 자리를 비운 사이 새 답이 옴 when 돌아오면 then 새 질문의 시작', () => {
+  // given
+  const saved = { answers: 8, atBottom: false };
+  // when
+  const target = restoreTarget(saved, 9);
+  // then
+  assert.equal(target, 'newest');
+});

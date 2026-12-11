@@ -247,7 +247,7 @@ final class CodiChatGpt {
     }
     tools.add(Map.of("type", "web_search"));
     tools.add(PHONE_FUNCTION);
-    String instructions = CodiMessages.SYSTEM + "\n" + CodiMessages.dynamicContext(clock);
+    String instructions = CodiMessages.system(turn != null) + "\n" + CodiMessages.dynamicContext(clock);
     var live = activity;
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;

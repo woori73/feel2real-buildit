@@ -35,6 +35,8 @@
 **새 비서 앱의 OAuth callback 추가** (`assistant-room:write` 동의를 받으려는 새 비서, 예: 사용자 지정 커넥터)
 - `assistant-room:write`는 `/.well-known/oauth-authorization-server`의 `scopes_supported`에 있고 DCR 클라이언트가 요청할 수 있다. 동의 화면 문구: 「비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 …」. 이미 `studio:read` 등으로 연결된 클라이언트에 조용히 붙지 않는다 — 새 동의(재연결)가 필요하다.
 - `app.mcp.redirect-uris`(배포 워크플로가 `APP_MCP_REDIRECT_URIS`로 덮어씀)는 Claude·ChatGPT 모양만 통과시키는 고정 검사가 함께 있어 새 비서 callback을 넣어도 거절된다. 새 비서는 **`app.mcp.assistant-redirect-uris`**(환경변수 `APP_MCP_ASSISTANT_REDIRECT_URIS`, 쉼표 구분, 비밀값 아님)에 **정확한 https callback 주소**를 넣는다. 와일드카드·`http`·fragment·userinfo는 거절.
+- 코드에 고정된 비서 callback(`McpOAuth.BUILT_IN_ASSISTANT_REDIRECTS`)은 env 목록과 **합쳐서** 본다 — env가 비거나 다른 주소만 있어도 유지된다. 현재: `https://agent.meta.ai/api/hatch/oauth/callback`(Muse).
+- **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다.
 - 추가 순서: ① 비서 앱에서 커넥터를 한 번 연결 시도 → ② 서버 로그 `MCP OAuth redirect rejected host=...` WARN(호스트만, host마다 1회)으로 호스트 확인 → ③ 그 비서의 공식 문서·개발자 화면에서 정확한 callback 주소 확인 → ④ `APP_MCP_ASSISTANT_REDIRECT_URIS`에 추가 후 재시작. callback 주소를 추측해서 넣지 않는다.
 
 ## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
@@ -5323,7 +5325,7 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/.well-known/oauth-authorization-server` | GET | OAuth metadata, S256 PKCE·DCR 지원 |
 | `/mcp/oauth/register` | POST JSON | 정확한 redirect URI 허용 목록의 public client 등록 |
 | `/mcp/oauth/authorize` | GET / POST form | 기존 홈페이지 로그인·일회용 동의 nonce·서비스 범위 승인 |
-| `/mcp/oauth/token` | POST form | code 교환·resource audience 검사·refresh 교체 |
+| `/mcp/oauth/token` | POST form | code 교환·resource audience 검사·refresh 교체. 모든 클라이언트는 공개 클라이언트(PKCE 필수)라 `client_secret`(본문)·`Authorization: Basic`의 비밀값은 받더라도 버린다 — Basic은 `client_id`만 읽고, 본문 `client_id`와 다르면 400 `invalid_client` |
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |
 | `/api/mcp/connections/{id}/revoke` | POST | 기존 사용자 세션의 본인 연결 폐기 |
@@ -6442,7 +6444,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | GRADING_VIEW | `rows:[{label:"문법 오답",value:1},{label:"틀린 번호",detail:"2"}]` |
 | LEDGER_VIEW | `rows:[{label:"남은 돈",value:10000}],series:[{label:"2026-12",value:10000}]` |
 | SUPPORT_LIST | `rows:[{label:"예시 공고",detail:"2026-12-15 · 소상공인",url:null}]` |
-| LECTURE_STATUS | `rows:[{label:"현재 단계",detail:"제작 중"}]` |
+| LECTURE_STATUS | 인강 한 건: `rows:[{label:"현재 단계",detail:"제작 중"}]`. 문제제작 대기열(f2r_pc_task_list): 단계별 건수 `rows:[{label:"완료",value:7},{label:"실패",value:3},{label:"실패한 작업",detail:"직보 · 가명고 1학년 기말 · 이유: …"}]`(실패한 작업은 최대 3줄, 종류·시험·이유 한 줄). `actions`는 실패가 있으면 「실패한 작업 다시 맡기기」, 진행 중이 있으면 「완성 알림」, 모두 끝났으면 빈 배열(화면은 한 줄로 접고 「결과 보기」→`/dashboard/factory`) |
 
 각 카드는 `{type,title,rows,series,actions:[{label,fill}]}`를 갖는다. 출결 전체 조회는 추가 필드 `attendance`를 사용한다. 버튼은 서버가 정한 다음 문장을 입력창에 채운다. 전송과 기록 승인은 사용자가 직접 한다.
 
@@ -6513,5 +6515,7 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 F2R 연결에 동의한 방은 질문 종류와 관계없이 현재 회차의 F2R과 Wiki MCP를 함께 전달한다. 화면의 답변 텍스트는 모델에서 들어오는 대로 스트리밍하고 F2R 초안의 확정은 기존 승인 카드로 처리한다. `POST /mcp/wiki`는 코디 대화의 단기 자격 증명과 기존 `wiki:read` 권한을 검사하고 Wiki에 등록된 조회 6종과 저장 6종의 모델 도구 정의를 그대로 제공한다. 시험 범위, 직보, 원본 쪽, 수능 문제 맥락과 약점과 작업 공간 시험 목록을 조회하고 FINAL·직보·제작 시험·제작 문항·수업 인사이트·주간 시험을 저장할 수 있다.
 
 `list_exam_contexts`는 원장 작업 공간의 학교·학년·연도·학기·시험·과목과 건수를 반환한다. `get_final_context`와 `get_jikbo_context`는 확인된 학교 별칭과 학년·학기·시험 표기를 정규화한다. 연도나 학기를 생략하면 해당 조건에 맞는 최신 자료를 조회한다. 저장된 이름과 자료는 변경하지 않는다.
+
+**코디 연결 안내문·턴 열쇠 수명(2026-12-11)**: `/mcp`와 `/mcp/wiki`의 `initialize` 응답 `instructions`는 코디 턴과 외부 커넥터(Claude 앱 등)가 같은 글이다 — `/mcp`는 `McpServerGuide.F2R`(적중 리포트·정답 찾기·초안 승인 절차 전체), `/mcp/wiki`는 `McpServerGuide.WIKI`(Wiki 서버 안내문과 같은 글). 예전에는 코디 턴에만 한 줄 안내가 갔다. 코디는 F2R 연결 턴에서 같은 두 안내문을 고정 시스템 블록(Claude는 캐시 블록, ChatGPT는 `instructions`) 뒤에 붙여 받고, 확정 단계는 승인 카드가 대신한다는 한 줄을 더한다. 코디 턴 열쇠(`codi-turn.…`)는 턴이 끝나면 바로 폐기되고, 닫히지 않은 열쇠의 상한은 30분이다(예전 5분 — 사진 나눠 읽기·긴 응답 뒤 같은 턴의 F2R·Wiki 호출이 401로 끊겼다).
 
 Wiki 내부 요청은 본문에 묶인 단기 원장 서명으로 현재 원장의 기존 작업 공간에서 실행된다. 코디가 새 작업 공간을 만들거나 브라우저의 작업 공간 재지정을 전달하지 않는다. 저장 도구는 앱 승인 카드를 먼저 만들고 현재 원장이 누른 뒤 실행한다. Wiki가 `confirm_token`을 요구하는 세 도구는 승인 후 같은 인자에 대한 토큰을 내부에서 발급받아 사용한다. 토큰은 모델·브라우저·대화 저장소에 전달하지 않는다. F2R 승인 흐름도 유지한다.
