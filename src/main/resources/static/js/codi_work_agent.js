@@ -99,7 +99,11 @@
     }
     return available.filter(a => wanted.includes(a?.source));
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets };
+  // 실패한 승인·선택이 있어도 입력창은 잠그지 않는다. 다시 확인 버튼은 남고, 새 말은 바로 보낼 수 있다.
+  function composerBlocked(state) {
+    return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -228,7 +232,7 @@
     if (!pending) runCard(false);
     input.readOnly = !principal;
     input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
-    const blocked = !principal || restoring || Boolean(pending) || Boolean(failed?.request.action);
+    const blocked = composerBlocked({principal, restoring, pending});
     $('codiCapture').disabled = blocked;
     photoToggle.disabled = blocked;
     for (const field of [photoInput,$('codiPdf')]) field.disabled = blocked;
@@ -612,7 +616,6 @@
   }
   async function send(message, action, retry, token = conversationId) {
     if (!principal || restoring || pending || (!action && !retry && !message?.trim() && !attachments.length)) return;
-    if (failed?.request.action && !retry) return;
     if (!agentEngine && !action && !retry && !attachments.length && message && window.codiLgConnect?.(message)) {
       input.value = ''; persistDraft();
       controls();
@@ -777,7 +780,8 @@
   const acceptedRequests = new Set();
   async function restoreSession() {
     const epoch = ++sessionEpoch;
-    restoring = true; controls();
+    // 대화를 서버 기준으로 다시 그리면 지난 실패의 다시 확인 버튼도 사라지므로 실패 상태를 함께 비운다.
+    failed = null; restoring = true; controls();
     try {
       const response = await fetch('/api/dashboard/codi-agent/session', { credentials: 'same-origin', cache: 'no-store' });
       if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
