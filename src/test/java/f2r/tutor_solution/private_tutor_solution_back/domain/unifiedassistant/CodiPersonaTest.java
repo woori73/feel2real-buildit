@@ -86,8 +86,21 @@ class CodiPersonaTest {
     String phone = CodiPhoneAction.DESCRIPTION;
     // then
     assertThat(system).contains("비서방은 카카오톡 방이 아니라 F2R 안에서", "assistant_room_* 도구로 읽고 쓰며",
-        "카카오톡 공유·휴대폰 카드로 보내지 않습니다", "사용자가 내용을 확인하고 동의한 뒤에만");
+        "카카오톡 공유·휴대폰 카드로 보내지 않습니다", "사용자가 승인해야 올라갑니다");
     assertThat(phone).contains("F2R 비서방은 카카오톡 방이 아니므로");
+  }
+
+  @Test
+  void givenAssistantRoomPostRequest_whenReadingBothEnginePrompts_thenCallPostToolDirectlyWithoutQuotedDraft() {
+    // given: 비서방 글을 인용 상자로 먼저 보여 줘 [카톡으로 보내기] 버튼이 붙은 일(2026-12-11)
+    String chat = CodiMessages.SYSTEM;
+    // when
+    String agent = CodiAgentPrompt.SYSTEM;
+    // then: 두 엔진 모두 같은 규칙 — 인용으로 먼저 묻지 않고 바로 승인 카드
+    for (String system : java.util.List.of(chat, agent)) {
+      assertThat(system).contains("본문을 대화에 인용(>)으로 먼저 보여 주고 묻지 말고",
+          "바로 assistant_room_post를 불러 승인 카드로", "비서방은 카카오톡 방이 아니라");
+    }
   }
 
   @Test
