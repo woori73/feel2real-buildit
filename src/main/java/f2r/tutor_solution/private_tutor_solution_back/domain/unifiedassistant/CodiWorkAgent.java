@@ -56,7 +56,17 @@ public class CodiWorkAgent {
       return slot == 1 ? "ASSISTANT_A" : slot == 2 ? "ASSISTANT_B" : "ASSISTANT_" + slot;
     }
   }
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants) {
+  /**
+   * alertRef: 「먼저 알리기」 카드 단추(「보강 안내문 만들기」)로 채운 요청이면 화면이 숨겨 붙이는 연결값(ABSENCE_MAKEUP:10-11).
+   * 이 대화에서 만든 안내문을 승인·저장하면 그 결석만 해결로 남긴다. 형식이 다르면 버린다.
+   */
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants, String alertRef) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
+        List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain,
+        List<NamedAssistant> assistants) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
+          sharedMaterial, assistantSlots, brain, assistants, null);
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
         List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain) {
       this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
@@ -109,6 +119,7 @@ public class CodiWorkAgent {
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
       phoneReady = Boolean.TRUE.equals(phoneReady);
+      alertRef = CodiProactiveAlerts.refIds(alertRef).isEmpty() ? null : alertRef;
     }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {
       this(requestId, conversationId, message, action, replyToCardId, false);
@@ -216,12 +227,15 @@ public class CodiWorkAgent {
     this.proactiveAlerts = proactiveAlerts;
   }
 
-  /** 저장한 안내문이 보강 안내면 「보강이 안 잡힌 결석」 알림을 해결로 남긴다. 실패해도 저장 결과는 그대로다. */
-  void resolveAbsenceAlert(AuthenticatedPrincipal p, Long academy, ParentNoticeService.Request notice) {
+  /**
+   * 저장한 안내문이 알림의 「보강 안내문 만들기」에서 시작됐으면 그 결석만 해결로 남긴다.
+   * 연결 없는 안내문(「보강」이 들어간 일반 공지 포함)은 아무 결석도 해결하지 않는다. 실패해도 저장 결과는 그대로다.
+   */
+  void resolveAbsenceAlert(AuthenticatedPrincipal p, Long academy, List<Long> absenceIds) {
     var alerts = proactiveAlerts == null ? null : proactiveAlerts.getIfAvailable();
-    if (alerts == null || academy == null || notice == null) return;
+    if (alerts == null || academy == null || absenceIds == null || absenceIds.isEmpty()) return;
     try {
-      alerts.resolveByNotice(p, academy, notice.title(), notice.body());
+      alerts.resolveByNotice(p, academy, absenceIds);
     } catch (RuntimeException ignored) {
       // 알림 해결 기록은 부가 기능이다. 안내문 저장은 이미 끝났다.
     }
@@ -241,6 +255,8 @@ public class CodiWorkAgent {
     boolean phoneReady;
     /** 이번 요청을 보낸 기기에서 원장이 붙인 비서 이름(칸 번호 → 이름). */
     Map<Integer, String> assistantNames = Map.of();
+    /** 「보강 안내문 만들기」로 시작한 대화면 그 결석 id. 이 대화의 안내문 초안에 붙고, 승인·저장하면 비운다. */
+    List<Long> absenceLink = List.of();
     final Map<Long, Student> verified = new LinkedHashMap<>();
     final Set<Long> rosterIds = new LinkedHashSet<>();
     final List<String> missing = new ArrayList<>();
@@ -273,6 +289,8 @@ public class CodiWorkAgent {
     final DashboardGradingService.Plan gradingPlan;
     final DashboardLedgerService.Plan ledgerPlan;
     List<CodiBatchAttendance.Row> rows = List.of();
+    /** 안내문 초안이 「보강 안내문 만들기」에서 시작됐으면 그 결석 id(승인·저장 때 이것만 해결로 남긴다). */
+    List<Long> absenceIds = List.of();
     Answer receipt;
     Draft(String kind, String summary, DashboardAttendanceService.Decision decision, ParentNoticeService.Request notice) {
       this.kind = kind; this.summary = summary; this.decision = decision; this.notice = notice;
@@ -429,6 +447,7 @@ public class CodiWorkAgent {
       context.ownerRequest = request.message();
       context.phoneReady = Boolean.TRUE.equals(request.phoneReady());
       context.assistantNames = request.assistantNameMap();
+      if (request.alertRef() != null) context.absenceLink = CodiProactiveAlerts.refIds(request.alertRef());
       ShortReply reply = ShortReply.from(userText);
       if (reply != null && request.replyToCardId() != null) {
         String current = context.choice != null ? context.choice.id() : Objects.toString(context.pending, "");
@@ -723,8 +742,10 @@ public class CodiWorkAgent {
         String title = field(args, "title", 80), body = field(args, "body", ParentNoticeService.BODY_LIMIT);
         if (ParentNoticeService.advertising(title) || ParentNoticeService.advertising(body) || AssistantIntentAnalyzer.containsContact(title + " " + body)
             || (title + body).matches("(?s).*\\d{6}[- ]?[1-8]\\d{6}.*")) throw bad("공지만 작성하고 개인정보는 제외해 주세요.");
-        yield stage(c, new Draft("NOTICE", title + "\n" + body, null,
-            new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, title, body)));
+        var noticeDraft = new Draft("NOTICE", title + "\n" + body, null,
+            new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, title, body));
+        noticeDraft.absenceIds = c.absenceLink;
+        yield stage(c, noticeDraft);
       }
       case "f2r_tuition_status", "f2r_ledger_summary" -> {
         if (c.business == null) {
@@ -810,7 +831,8 @@ public class CodiWorkAgent {
         } else if ("NOTICE".equals(draft.kind)) {
           if (undo) throw bad("안내문은 출결 취소 대상이 아닙니다.");
           notices.saveForAcademy(p, draft.notice, ParentNoticeService.Source.DASHBOARD, c.scope.academy());
-          resolveAbsenceAlert(p, c.scope.academy(), draft.notice);
+          resolveAbsenceAlert(p, c.scope.academy(), draft.absenceIds);
+          if (!draft.absenceIds.isEmpty() && draft.absenceIds.equals(c.absenceLink)) c.absenceLink = List.of();
           // 휴대폰 조작이 켜져 있으면 카톡 단체방으로 보내는 길을 안내한다(보내기는 휴대폰에서 원장 승인 뒤에만).
           message = c.phoneReady
               ? "승인한 안내문 초안을 저장했습니다. 아직 보내지 않았습니다. 카톡 단체방에 올리려면 [카톡으로 보내기]를 누르거나 방 이름을 말씀해 주세요."

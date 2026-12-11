@@ -48,7 +48,7 @@ public class TestPrepService {
   public static final String TASK_SAT_SPR = "SAT_MATH_SPR";
   /** 내신 "~을 모두 고르면?" 문항. answerKey는 정답 기호를 쉼표로 잇는다(예: "B,D"). */
   public static final String TASK_NAESIN_MULTI = "NAESIN_MC5_MULTI";
-  static final int ASSIGNED_SUBMISSION_GRACE_SEC = 30;
+  public static final int ASSIGNED_SUBMISSION_GRACE_SEC = 30;
 
   private static final List<String> PRACTICE_SECTION_ORDER =
       List.of("READING", "LISTENING", "WRITING", "SPEAKING", "RW", "MATH", "EN");

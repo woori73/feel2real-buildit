@@ -136,12 +136,51 @@ class StudentExamAppServiceTest {
     assertThat(form.getValue().wrongItems()).extracting(w -> w.no() + "|" + w.topic() + "|" + w.reason())
         .containsExactly("1|발음부호|내 답 ① · 정답 ②", "3|관계대명사 what|내 답 ① · 정답 ②");
     assertThat(form.getValue().feedback()).contains("2번째 응시", "점수 4/11", "걸린 시간 12분 34초");
+    assertThat(form.getValue().feedback()).doesNotContain("채점 대상 아님");
     ArgumentCaptor<StudentExamResult> saved = ArgumentCaptor.forClass(StudentExamResult.class);
     verify(results).save(saved.capture());
     assertThat(saved.getValue().getAttemptNo()).isEqualTo(2);
     assertThat(saved.getValue().getDurationSec()).isEqualTo(754);
     assertThat(saved.getValue().getGradingId()).isEqualTo(99L);
     assertThat(saved.getValue().getCheckedAt()).isNull();
+  }
+
+  @Test
+  @DisplayName("given 정답 키 없는 녹음·서술형 문항이 섞인 응시 when 기록하면 then 그 문항은 전체·틀린 문항에서 빠지고 「채점 대상 아님」으로 적힌다")
+  void submit_excludesKeylessItems() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    TpAttempt attempt = new TpAttempt();
+    attempt.setUserId(-7L); attempt.setExamId(11L); attempt.setStatus("SUBMITTED");
+    LocalDateTime start = LocalDateTime.of(2026, 12, 9, 16, 0, 0);
+    attempt.setStartedAt(start); attempt.setSubmittedAt(start.plusSeconds(300));
+    when(attempts.findById(51L)).thenReturn(Optional.of(attempt));
+    TpExam exam = mock(TpExam.class);
+    when(exam.getExamCode()).thenReturn("TP-X");
+    when(exam.getTitle()).thenReturn("기말 1회");
+    when(exams.findById(11L)).thenReturn(Optional.of(exam));
+    ReviewItem recording = new ReviewItem(3L, "S", "SPEAKING", null, null, null, List.of(), "[녹음 응답 저장됨 — 길이 9KB]",
+        null, null, false, null, 3, null, null);
+    ReviewItem essay = new ReviewItem(4L, "S", "NAESIN_ESSAY", null, null, null, List.of(), "free text", null, null,
+        false, null, 4, null, null);
+    when(testPrep.review(p, 51L)).thenReturn(new ReviewView(51L, "t", "NAESIN", null, false, null, null, List.of(),
+        List.of(item(1, false, "정답 ②"), item(2, true, "정답 ②"), recording, essay), null, 3, 6));
+    when(results.findByAttemptId(51L)).thenReturn(Optional.empty());
+    when(lessonRecords.createGrading(eq(1L), eq(7L), any(GradingForm.class), eq("APP"))).thenReturn(
+        new GradingView(100L, 7L, null, "2026-12-09", null, null, 2, 1, List.of(), null, "GRADED", "APP", List.of()));
+    when(results.save(any(StudentExamResult.class))).thenAnswer(i -> i.getArgument(0));
+    // when
+    service.submit(p, 51L, null);
+    // then
+    ArgumentCaptor<GradingForm> form = ArgumentCaptor.forClass(GradingForm.class);
+    verify(lessonRecords).createGrading(eq(1L), eq(7L), form.capture(), eq("APP"));
+    assertThat(form.getValue().totalCount()).isEqualTo(2);
+    assertThat(form.getValue().correctCount()).isEqualTo(1);
+    assertThat(form.getValue().wrongItems()).extracting(w -> w.no()).containsExactly("1");
+    assertThat(form.getValue().feedback()).contains("채점 대상 아님 2문항");
+    ArgumentCaptor<StudentExamResult> saved = ArgumentCaptor.forClass(StudentExamResult.class);
+    verify(results).save(saved.capture());
+    assertThat(saved.getValue().getTotalCount()).isEqualTo(2);
   }
 
   @Test
