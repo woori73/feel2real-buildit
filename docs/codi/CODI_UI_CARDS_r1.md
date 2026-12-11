@@ -31,6 +31,7 @@ Claude 능력은 줄이지 않는다. 글 답은 지금처럼 Claude가 자유�
 | `LEDGER_VIEW` | f2r_ledger_summary | 수입·지출·남은 돈 3칸 + 달별 꺾은선 | 「세무사에게 보낼 자료 묶어 줘」 |
 | `SUPPORT_LIST` | f2r_gov_support_list | 마감 순 공고 카드(사업명·마감·대상·링크) | 「○○ 신청 준비해 줘」 |
 | `LECTURE_STATUS` | f2r_lecture_status · f2r_pc_task_list | 진행 단계 막대(접수→제작→검수→완료) | 「완성되면 알려 줘」 |
+| `SCREEN_FIND` (12.11) | f2r_screen_find | 「이 화면입니다」 — 화면 이름·한 줄 설명·사이트 안 「열기」 링크(최대 3줄) | 없음(단계별 설명은 답 글에서) |
 
 - 버튼은 카드마다 **최대 2개**(주 1 + 보조 1, 2026-12-11 화면 통일 [ui-unify](ui-unify/README.md)). 서버는 지금 1개를 보낸다. 누르면 입력창에 문장이 들어가고, **보내기는 원장님이 누른다**(둘러보기 카드와 같은 규칙).
 - 다음 단계 카드(2차): 일정표(`SCHEDULE_VIEW`), 학교별 시험 범위(`EXAM_RANGE`), 이미지 결과(`IMAGE_RESULT`, studio_image).
