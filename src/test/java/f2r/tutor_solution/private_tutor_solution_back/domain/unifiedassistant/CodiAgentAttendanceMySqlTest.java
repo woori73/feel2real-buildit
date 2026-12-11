@@ -700,7 +700,8 @@ class CodiAgentAttendanceMySqlTest {
     when(messages.answer(anyList(), anyString(), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenAnswer(call -> {
           histories.add(List.copyOf((List<CodiMessages.Exchange>) call.getArgument(0)));
-          contents.add(call.getArgument(5));
+          // 사용자 차례 글 + 이번 턴 맥락(기억은 캐시 밖 시스템 블록으로 간다)
+          contents.add(call.getArgument(5) + "\n" + CodiMessages.dynamicContext(java.time.Clock.systemUTC()));
           return new CodiMessages.Reply("답", "mock");
         });
     var first = pilot.send(owner, academy, said(UUID.randomUUID(), null, "민수 결석했어", false), null);
@@ -718,7 +719,8 @@ class CodiAgentAttendanceMySqlTest {
 
     // then: 모델에는 앞 대화의 턴·요약이 하나도 없고, 기억 카드는 간다
     assertThat(histories.getLast()).isEmpty();
-    assertThat(contents.getLast()).contains("오전에 교재를 점검").doesNotContain("민수").doesNotContain("옛 대화 요약");
+    assertThat(contents.getLast()).contains("오전에 교재를 점검").doesNotContain("민수").doesNotContain("옛 대화 요약")
+        .doesNotContain("[새 대화]");
     assertThat(answer.conversationId()).isNotEqualTo(old);
     // then: 다시 열면(새 대화를 누르지 않고) 새 대화가 이어지고, 지난 대화 목록에 두 대화가 따로 보인다
     var current = pilot.resume(owner, academy).getFirst();
