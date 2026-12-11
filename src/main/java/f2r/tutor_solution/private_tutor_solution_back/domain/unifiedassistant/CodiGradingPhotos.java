@@ -19,6 +19,11 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
   static final long MAX_PIXELS = 32_000_000;
   static final int MAX_PHOTOS = 20;
   static final int MAX_PDF_PAGES = 8;
+  /** 모델에 보내는 사진의 긴 변. 시험지 글자가 읽히는 크기이면서 여러 장이 한 요청에 들어가게 한다. */
+  static final int MODEL_EDGE = 1600;
+  /** 이보다 크면 같은 크기라도 JPEG로 다시 줄인다. */
+  static final int MODEL_BYTES = 600 * 1024;
+  static final float MODEL_QUALITY = 0.85f;
   record Photo(String role, byte[] bytes, com.anthropic.models.messages.Base64ImageSource.MediaType mediaType) {
     Photo(String role, byte[] jpeg) { this(role, jpeg, com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG); }
   }
@@ -94,15 +99,56 @@ record CodiGradingPhotos(List<Photo> items, String digest) {
       var photo = CodiPhotoPayload.clean(role, original);
       var dimension = sanitizer.readDimension(photo.bytes());
       if (dimension == null || dimension.pixels() > MAX_PIXELS) throw invalid();
-      if (Math.max(dimension.width(), dimension.height()) > 2000)
-        throw tooLarge("사진의 긴 변을 2,000픽셀 이하로 줄여 주세요.");
       var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(photo.bytes()));
       if (decoded == null) throw invalid();
-      decoded.flush();
-      return photo;
+      try {
+        return forModel(photo, decoded);
+      } finally {
+        decoded.flush();
+      }
     } catch (IOException | IllegalArgumentException e) {
       throw invalid();
     }
+  }
+
+  /**
+   * 모델에 보낼 크기로 맞춘다: 긴 변이 MODEL_EDGE를 넘으면 비율을 지켜 줄이고, 크거나 무거우면 JPEG(MODEL_QUALITY)로 다시 쓴다.
+   * 이미 작고 가벼운 사진은 원래 픽셀 그대로 둔다. 다시 썼는데 더 무거워지면(줄이지 않은 경우) 원래 것을 쓴다.
+   */
+  static Photo forModel(Photo photo, java.awt.image.BufferedImage image) throws IOException {
+    int w = image.getWidth(), h = image.getHeight(), longest = Math.max(w, h);
+    boolean shrink = longest > MODEL_EDGE;
+    if (!shrink && photo.bytes().length <= MODEL_BYTES) return photo;
+    double scale = shrink ? (double) MODEL_EDGE / longest : 1;
+    int nw = Math.max(1, (int) Math.round(w * scale)), nh = Math.max(1, (int) Math.round(h * scale));
+    var rgb = new java.awt.image.BufferedImage(nw, nh, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    var g = rgb.createGraphics();
+    try {
+      g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+      g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+      g.drawImage(image, 0, 0, nw, nh, java.awt.Color.WHITE, null);
+    } finally {
+      g.dispose();
+    }
+    byte[] jpeg = jpeg(rgb, MODEL_QUALITY);
+    rgb.flush();
+    if (!shrink && jpeg.length >= photo.bytes().length) return photo;
+    return new Photo(photo.role(), jpeg);
+  }
+
+  private static byte[] jpeg(java.awt.image.BufferedImage image, float quality) throws IOException {
+    var writer = javax.imageio.ImageIO.getImageWritersByFormatName("jpeg").next();
+    var param = writer.getDefaultWriteParam();
+    param.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+    param.setCompressionQuality(quality);
+    var out = new java.io.ByteArrayOutputStream();
+    try (var stream = javax.imageio.ImageIO.createImageOutputStream(out)) {
+      writer.setOutput(stream);
+      writer.write(null, new javax.imageio.IIOImage(image, null, null), param);
+    } finally {
+      writer.dispose();
+    }
+    return out.toByteArray();
   }
 
   private static ResponseStatusException invalid() {
