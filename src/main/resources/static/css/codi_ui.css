@@ -1,0 +1,302 @@
+/*
+ * 코디 화면 한 벌(원장 2026-12-11: 「통일성 없이 기능 나열」). 모든 코디 화면이 맨 마지막에 이 파일을 읽는다.
+ * 기준은 Claude 앱: 대화 한 화면 · 입력창 · 서랍(새 대화·지난 대화·설정).
+ * 여기서 정하는 것은 모양뿐이다(색·간격·글자 크기·카드·단추). 동작·기능은 각 스크립트가 그대로 한다.
+ *
+ * 1. 토큰       색·간격·글자·둥글기는 아래 변수만 쓴다.
+ * 2. 카드       카드는 한 가지: 바탕 --codi-surface, 1px 선, 둥글기 16px, 안 여백 16px, 그림자 없음.
+ * 3. 단추       카드 안 단추는 두 가지: 주(초록 채움) · 보조(선만). 한 카드에 두 개까지.
+ * 4. 시트       메뉴 밖 화면(설정·지난 대화·비서방·초대·둘러보기·회의 기록 등)은 아래에서 올라오는 시트 한 가지.
+ * 5. 따로 열리는 코디 화면(금고·자료함·연결·기억·연락처·학원 설정·PC 화면)은 body.codi-page 로 같은 색과 카드를 쓴다.
+ */
+:root {
+  --codi-paper: #f3eee6;
+  --codi-surface: #fbf9f5;
+  --codi-raised: #ffffff;
+  --codi-ink: #2a2521;
+  --codi-muted: #5e554c;
+  --codi-line: #e4dccf;
+  --codi-line-strong: #d8cdbc;
+  --codi-accent: #207a58;
+  --codi-accent-ink: #ffffff;
+  --codi-accent-soft: #e3f1ea;
+  --codi-warn: #a8402f;
+  --codi-hover: #ebe3d6;
+
+  --codi-s1: 4px;
+  --codi-s2: 8px;
+  --codi-s3: 12px;
+  --codi-s4: 16px;
+  --codi-s5: 24px;
+
+  --codi-t-xs: .8125rem;  /* 13px 보조 글 */
+  --codi-t-sm: .875rem;   /* 14px 카드 보조·단추 */
+  --codi-t-md: 1rem;      /* 16px 본문 */
+  --codi-t-lg: 1.125rem;  /* 18px 카드 제목 */
+  --codi-t-xl: 1.25rem;   /* 20px 시트 제목 */
+
+  --codi-r-card: 16px;
+  --codi-r-pill: 22px;
+  --codi-r-field: 12px;
+  --codi-r-sheet: 22px;
+  --codi-tap: 44px;
+
+  /* 예전 이름(코디 화면 스크립트·CSS가 쓰는 것)을 같은 값으로 묶는다. */
+  --paper: var(--codi-paper);
+  --ink: var(--codi-ink);
+  --muted: var(--codi-muted);
+  --line: var(--codi-line);
+  --leaf: var(--codi-accent);
+  --card: var(--codi-surface);
+  --codi-card-bg: var(--codi-surface);
+}
+
+/* ---------- 2. 카드 한 가지 ---------- */
+.codi-work-card,
+.codi-view-card,
+.codi-tool-trace,
+.codi-alerts,
+.codi-task-card,
+.codi-vault-offer,
+.codi-call-card,
+#codiAgentConnect,
+#codiDelegationCards > *,
+#meetingJobs article,
+#codiWorkRun.long {
+  box-sizing: border-box;
+  margin: var(--codi-s3) 0;
+  padding: var(--codi-s4);
+  border: 1px solid var(--codi-line);
+  border-radius: var(--codi-r-card);
+  background: var(--codi-surface);
+  color: var(--codi-ink);
+  box-shadow: none;
+  font-size: var(--codi-t-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* 카드 첫 줄(무엇을 기록하는지)은 본문 굵기 한 단계 위 */
+.codi-work-card > p:first-child { color: var(--codi-ink); font-weight: 500; }
+/* 먼저 찾은 일 묶음은 안쪽 줄이 따로 여백을 가진다 */
+.codi-alerts { padding: var(--codi-s2); }
+/* 승인이 필요한 일만 왼쪽에 초록 줄 하나(색 대신 위치로 구분, 경고색 없음). */
+.codi-vault-approval { border-color: var(--codi-line); background: var(--codi-surface); box-shadow: inset 3px 0 0 var(--codi-accent); }
+.codi-call-card { border-left: 1px solid var(--codi-line); }
+.codi-work-card > p, .codi-vault-offer > p, #codiDelegationCards > * > p { margin: 0 0 var(--codi-s2); }
+.codi-work-card > p:last-of-type { margin-bottom: 0; }
+/* 카드 안 보조 한 줄(「승인 전 · 미기록」 등) */
+.codi-work-card > p + p, .codi-vault-offer-note, .codi-vault-offer-status, .codi-alert-body p, .codi-task-card p, .codi-task-card small {
+  color: var(--codi-muted); font-size: var(--codi-t-sm);
+}
+.codi-vault-offer-q, .codi-alert-body strong, .codi-task-card h3, .codi-view-card h3 {
+  color: var(--codi-ink); font-size: var(--codi-t-md); font-weight: 600;
+}
+.codi-vault-offer { margin: var(--codi-s3) 0; }
+.codi-vault-offer-actions, .codi-alert-actions, .codi-task-foot { display: flex; flex-wrap: wrap; gap: var(--codi-s2); align-items: center; margin-top: var(--codi-s3); }
+.codi-view-card { gap: var(--codi-s2); }
+.codi-view-card th, .codi-view-card td, .codi-attendance-students li { border-color: var(--codi-line); }
+.codi-view-card svg, .codi-view-card a { color: var(--codi-accent); }
+@media (prefers-color-scheme: dark) {
+  /* 코디 화면은 밝은 화면 한 가지다. 보기 카드만 어둡게 바뀌던 것을 맞춘다. */
+  .codi-view-card { background: var(--codi-surface); color: var(--codi-ink); }
+  .codi-view-card a, .codi-view-card button, .codi-view-card svg { color: var(--codi-accent); }
+}
+
+/* ---------- 3. 단추 두 가지 ---------- */
+/* 보조(기본): 선만 있는 둥근 단추 */
+.codi-work-card button,
+.codi-view-card button,
+.codi-vault-offer-actions button,
+.codi-alert-ask, .codi-alert-open,
+.codi-task-card button,
+#codiDelegationCards button,
+#meetingJobs button,
+.codi-history-list button, .codi-history-clear,
+.codi-room-new button, .codi-room-write button, .codi-room-actions button, .codi-room-more, .codi-room-back,
+.codi-handoff-fold > summary,
+#codiMorning button,
+#codiReceive footer button,
+#codiAttachmentDialog nav button,
+#codiLgConnect button,
+.codi-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--codi-s2);
+  box-sizing: border-box; min-height: var(--codi-tap); min-width: var(--codi-tap); margin: 0;
+  padding: 0 var(--codi-s4); border: 1px solid var(--codi-line-strong); border-radius: var(--codi-r-pill);
+  background: transparent; color: var(--codi-ink); font: inherit; font-size: var(--codi-t-sm); font-weight: 500;
+  line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer;
+}
+/* 주: 초록 채움. 한 카드에 하나 */
+.codi-work-card button[data-action=APPROVE],
+.codi-work-card .codi-primary,
+.codi-screen-open,
+.codi-vault-offer-actions button[data-answer=YES],
+.codi-vault-offer-actions button[data-decision=APPROVE],
+.codi-alert-ask,
+.codi-task-card .codi-task-foot button, #codiExplore .codi-task-foot button,
+.codi-room-primary, .codi-room-new button[type=submit], .codi-room-write button[type=submit],
+#codiConsent,
+#codiReceiveAdd,
+.codi-btn-primary {
+  border-color: var(--codi-accent); background: var(--codi-accent); color: var(--codi-accent-ink); font-weight: 600;
+}
+.codi-work-card button:disabled, .codi-btn:disabled, .codi-vault-offer-actions button:disabled { opacity: .5; cursor: default; }
+/* 카드 안 단추 줄: 한 줄, 좁으면 접힌다 */
+.codi-work-card > button { margin: var(--codi-s3) var(--codi-s2) 0 0; }
+/* 학생 고르기 같은 선택지는 단추가 아니라 목록 줄로 보인다(몇 개든 한 줄씩). */
+.codi-work-card > button[data-action^=SELECT] {
+  display: flex; justify-content: flex-start; width: 100%; margin: var(--codi-s2) 0 0; border-radius: var(--codi-r-field);
+  background: var(--codi-raised); color: var(--codi-ink); font-size: var(--codi-t-md); text-align: left;
+}
+/* 「다른 비서」 접기: 보조 단추 모양, 펼치면 같은 보조 단추 목록 */
+.codi-handoff-fold { display: inline-block; margin: var(--codi-s3) 0 0; vertical-align: top; }
+.codi-handoff-fold > summary { list-style: none; display: inline-flex; }
+.codi-handoff-fold > summary::-webkit-details-marker { display: none; }
+.codi-handoff-fold[open] > summary { background: var(--codi-hover); }
+.codi-handoff-more { display: flex; flex-wrap: wrap; gap: var(--codi-s2); margin-top: var(--codi-s2); }
+.codi-handoff-more button { margin: 0; }
+/* 「다음에」·「다시 보지 않기」처럼 카드를 치우는 일은 단추가 아니라 작은 글 링크 */
+.codi-alert-hide, .codi-room-remove, #codiRoom #codiRoomDelete {
+  min-height: var(--codi-tap); padding: 0 var(--codi-s1); border: 0; background: transparent;
+  color: var(--codi-muted); font: inherit; font-size: var(--codi-t-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+/* ---------- 답 아래 한 줄(소리로 듣기 · 공유 · 복사): 작은 글 단추, 모두 같은 모양 ---------- */
+#codiWorkLog .codi-listen-row, .codi-share-row, .codi-quote-actions { display: flex; flex-wrap: wrap; gap: var(--codi-s1); margin: calc(-1 * var(--codi-s2)) 0 var(--codi-s3); }
+#codiWorkLog .codi-listen-row + .codi-share-row { margin-top: calc(-1 * var(--codi-s3)); }
+#codiWorkLog button.codi-listen, .codi-share-row > .codi-share-button, .codi-quote-actions > .codi-share-button {
+  min-height: 36px; margin: 0; padding: 0 var(--codi-s3); border: 0; border-radius: var(--codi-r-pill);
+  background: transparent; color: var(--codi-muted); font: inherit; font-size: var(--codi-t-sm); cursor: pointer;
+}
+#codiWorkLog button.codi-listen:hover, .codi-share-row > .codi-share-button:hover { background: var(--codi-hover); color: var(--codi-ink); }
+
+/* ---------- 1. 대화 한 화면 ---------- */
+body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }
+.codi-bar h1 { font-size: var(--codi-t-xl); }
+/* 화면 아래 「새싹 코디」 이름표는 대화 화면에서 빼고(Claude 앱처럼), 움직임은 위쪽 상태 줄이 보여 준다. */
+#codiCharacter { display: none; }
+/* 대화 위의 안내 한 줄(이 대화는 이어집니다 · 이번 달 안내문 n건)은 작은 회색 글 */
+#codiMemory:not([hidden]), #codiWorkUsage { display: block; margin: 0 0 var(--codi-s2); color: var(--codi-muted); font-size: var(--codi-t-xs); }
+#codiWorkUsage:empty { display: none; }
+#codiWorkLog .codi-question { background: var(--codi-hover); }
+/* 첫 화면 추천(최대 3개)과 다음 지시 칩: 한 모양 */
+.codi-next-chip, .codi-first-message button {
+  min-height: 40px; margin: 0; padding: var(--codi-s1) var(--codi-s3); border: 1px solid var(--codi-line-strong); border-radius: var(--codi-r-pill);
+  background: var(--codi-raised); color: var(--codi-ink); font: inherit; font-size: var(--codi-t-sm);
+}
+.codi-next-steps { gap: var(--codi-s2); }
+
+/* 입력창: 글 칸 + [첨부] [마이크] [음성 대화] … [보내기] */
+#codiWorkForm { border: 1px solid var(--codi-line-strong); background: var(--codi-raised); box-shadow: none; }
+#codiWorkForm:focus-within { border-color: var(--codi-accent); box-shadow: 0 0 0 1px var(--codi-accent); }
+.codi-mic { border: 0; background: transparent; color: var(--codi-ink); }
+.codi-mic:hover { background: var(--codi-hover); }
+.codi-mic[aria-pressed=true], #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: var(--codi-accent-soft); color: var(--codi-accent); border: 0; }
+#codiWorkSend { background: var(--codi-accent); color: var(--codi-accent-ink); }
+#codiWorkSend:disabled { background: var(--codi-hover); color: var(--codi-muted); }
+/* 첨부 고르기: 카메라 · 사진 · 파일 세 칸(같은 크기, 아이콘 + 글) */
+#codiGradingPhotos {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--codi-s2); margin: 0 0 var(--codi-s2); padding: var(--codi-s2);
+  border: 1px solid var(--codi-line); border-radius: var(--codi-r-card); background: var(--codi-surface); max-height: none; overflow: visible;
+}
+#codiGradingPhotos[hidden] { display: none; }
+#codiGradingPhotos .codi-photo-add, #codiGradingPhotos #codiCapture {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--codi-s1);
+  min-height: 72px; width: 100%; margin: 0; padding: var(--codi-s2); border: 0; border-radius: var(--codi-r-field);
+  background: var(--codi-raised); color: var(--codi-ink); font: inherit; font-size: var(--codi-t-sm); cursor: pointer;
+}
+#codiGradingPhotos .codi-photo-add:hover, #codiGradingPhotos #codiCapture:hover { background: var(--codi-hover); }
+#codiGradingPhotos svg { width: 24px; height: 24px; color: var(--codi-accent); }
+#codiGradingPhotos #codiCapture:disabled { opacity: .5; }
+
+/* ---------- 4. 시트 한 가지 ---------- */
+#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect {
+  position: fixed; inset: auto 0 0 0; box-sizing: border-box; width: 100%; max-width: 520px; max-height: 90dvh; margin: 0 auto; overflow: auto;
+  padding: var(--codi-s4) var(--codi-s4) calc(var(--codi-s4) + env(safe-area-inset-bottom));
+  border: 0; border-radius: var(--codi-r-sheet) var(--codi-r-sheet) 0 0; background: var(--codi-paper); color: var(--codi-ink);
+}
+:is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect)[open] {
+  display: flex; flex-direction: column; gap: var(--codi-s3); animation: codi-sheet-in .2s ease-out;
+}
+:is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect, #codiAttachmentDialog)::backdrop,
+#codiDrawer::backdrop { background: rgba(30, 24, 18, .38); }
+@keyframes codi-sheet-in { from { transform: translateY(24px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { :is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect)[open] { animation: none; } }
+/* 시트 머리: 제목 + 둥근 닫기(×) 하나 */
+.codi-drawer-head, .codi-catalog-head, #codiAttachmentDialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--codi-s2); }
+.codi-drawer-head strong, .codi-catalog-head h2, #codiReceive h2, #codiLgConnect h2, #codiAttachmentDialog h2 { margin: 0; font-size: var(--codi-t-xl); font-weight: 700; }
+#codiDrawer .codi-drawer-head strong { font-size: var(--codi-t-xl); }
+.codi-round { box-shadow: none; border: 1px solid var(--codi-line); background: var(--codi-raised); }
+#codiExplore #codiExploreClose, #codiAttachmentDialog [data-close] {
+  display: inline-grid; place-items: center; width: var(--codi-tap); min-width: var(--codi-tap); height: var(--codi-tap); padding: 0;
+  border: 1px solid var(--codi-line); border-radius: 50%; background: var(--codi-raised); color: var(--codi-ink); font: inherit;
+}
+.codi-history-note, .codi-sheet-lead, .codi-invite-lead, .codi-invite-help { margin: 0; color: var(--codi-muted); font-size: var(--codi-t-sm); line-height: 1.5; }
+.codi-history-list li { border-color: var(--codi-line); }
+/* 시트 안 입력칸 */
+.codi-room-new input, .codi-room-new textarea, .codi-room-write textarea, .codi-invite-link input, #codiReceive textarea {
+  box-sizing: border-box; width: 100%; min-height: var(--codi-tap); padding: var(--codi-s2) var(--codi-s3); border: 1px solid var(--codi-line-strong);
+  border-radius: var(--codi-r-field); background: var(--codi-raised); color: var(--codi-ink); font: inherit;
+}
+/* 초대 시트: 주 단추 하나(카카오톡), 나머지는 보조 */
+.codi-invite-actions button, .codi-invite-contacts { border-radius: var(--codi-r-pill); border-color: var(--codi-line-strong); background: transparent; font-weight: 500; }
+.codi-invite-joined { background: var(--codi-surface); border: 1px solid var(--codi-line); }
+/* 둘러보기 분류 칩 */
+#codiExplore .codi-catalog-chips button { min-height: 40px; padding: 0 var(--codi-s3); border: 1px solid var(--codi-line-strong); border-radius: var(--codi-r-pill); background: transparent; }
+#codiExplore .codi-catalog-chips [aria-pressed=true] { border-color: var(--codi-accent); background: var(--codi-accent-soft); color: var(--codi-accent); }
+#codiExplore .codi-task-card { margin: 0; }
+/* 첨부 미리보기 창 */
+#codiAttachmentDialog { border: 0; border-radius: var(--codi-r-card); background: var(--codi-paper); }
+
+/* 서랍: 위 새 대화·지난 대화, 아래 끝에 설정 하나 */
+#codiDrawer { background: var(--codi-paper); box-shadow: none; }
+#codiDrawer nav { flex: 1 1 auto; }
+#codiDrawer nav #codiSettingsOpen { margin-top: auto; }
+.codi-row:hover, .codi-row:focus-visible { background: var(--codi-hover); }
+.codi-group { background: var(--codi-surface); border-color: var(--codi-line); border-radius: var(--codi-r-card); }
+a.codi-row { color: var(--codi-ink); }
+a.codi-row::after, .codi-row[aria-haspopup]::after { content: "›"; margin-left: auto; color: #a2978a; }
+
+/* ---------- 5. 따로 열리는 코디 화면 ---------- */
+body.codi-page {
+  margin: 0; background: var(--codi-paper); color: var(--codi-ink);
+  font: var(--codi-t-md)/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif;
+}
+body.codi-page > header, body.codi-page main > nav:first-child {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--codi-s3);
+  margin: 0; padding: var(--codi-s3) var(--codi-s4); border: 0; background: transparent;
+}
+body.codi-page > header strong { color: var(--codi-ink); }
+body.codi-page main { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: var(--codi-s4) var(--codi-s4) 48px; }
+body.codi-page main > nav:first-child { padding-inline: 0; }
+body.codi-page a { color: var(--codi-accent); }
+body.codi-page h1 { margin: var(--codi-s2) 0 var(--codi-s3); font-size: 1.5rem; letter-spacing: -.02em; color: var(--codi-ink); }
+body.codi-page h2 { font-size: var(--codi-t-lg); color: var(--codi-ink); }
+body.codi-page p, body.codi-page .lead, body.codi-page .note { color: var(--codi-muted); font-size: var(--codi-t-sm); }
+body.codi-page fieldset, body.codi-page .card, body.codi-page section.card, body.codi-page article.card {
+  box-sizing: border-box; min-width: 0; margin: 0 0 var(--codi-s3); padding: var(--codi-s4);
+  border: 1px solid var(--codi-line); border-radius: var(--codi-r-card); background: var(--codi-surface); box-shadow: none;
+}
+body.codi-page legend { padding: 0 var(--codi-s1); background: transparent; color: var(--codi-ink); font-weight: 600; }
+body.codi-page legend small, body.codi-page small { color: var(--codi-muted); }
+body.codi-page input:not([type=checkbox]):not([type=radio]):not([type=file]), body.codi-page select, body.codi-page textarea {
+  box-sizing: border-box; min-height: var(--codi-tap); padding: var(--codi-s2) var(--codi-s3); border: 1px solid var(--codi-line-strong);
+  border-radius: var(--codi-r-field); background: var(--codi-raised); color: var(--codi-ink); font: inherit;
+}
+/* 화면 자체 모양 클래스가 있는 단추(연락처 cc-*, 단계 탭 등)는 그 화면 것을 따른다. */
+body.codi-page button:not([class]):not([data-step]), body.codi-page details > summary:not([class]), body.codi-page .button {
+  min-height: var(--codi-tap); padding: 0 var(--codi-s4); border: 1px solid var(--codi-line-strong); border-radius: var(--codi-r-pill);
+  background: transparent; color: var(--codi-ink); font: inherit; font-size: var(--codi-t-sm); font-weight: 500; cursor: pointer;
+}
+body.codi-page button.primary, body.codi-page .primary, body.codi-page button[type=submit]:not([class]), body.codi-page button[aria-pressed=true]:not([class]) {
+  min-height: var(--codi-tap); padding: 0 var(--codi-s4); border: 1px solid var(--codi-accent); border-radius: var(--codi-r-pill);
+  background: var(--codi-accent); color: var(--codi-accent-ink); font-weight: 600;
+}
+body.codi-page button.danger, body.codi-page .danger { border-color: var(--codi-line-strong); color: var(--codi-warn); }
+body.codi-page .quiet { min-height: var(--codi-tap); padding: 0 var(--codi-s3); border: 0; border-radius: var(--codi-r-pill); background: transparent; color: var(--codi-muted); font-size: var(--codi-t-sm); }
+body.codi-page details > summary:not([class]) { display: inline-flex; align-items: center; list-style: none; }
+body.codi-page main > section:not([class]) { border-color: var(--codi-line); }
+body.codi-page main article:not([class]) { border: 1px solid var(--codi-line); border-radius: var(--codi-r-card); background: var(--codi-surface); padding: var(--codi-s4); }
+body.codi-page dialog { border: 0; border-radius: var(--codi-r-card); background: var(--codi-paper); color: var(--codi-ink); }
+body.codi-page .diagram { background: var(--codi-accent-soft); color: var(--codi-accent); }
+body.codi-page .warn, body.codi-page #alerts p { border: 1px solid var(--codi-line); border-radius: var(--codi-r-field); background: var(--codi-surface); color: var(--codi-ink); }
+body.codi-page .list li { border-color: var(--codi-line); }

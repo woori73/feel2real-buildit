@@ -537,8 +537,11 @@
       const box = window.CodiViewCards.render(view,input);
       if (box) row.append(box);
     }
+    // 카드 단추는 주·보조 두 개까지. 초안 「공유」는 카드 밖 답 아래 줄(소리로 듣기와 같은 줄 모양)로 둔다.
+    const draftShares = [];
     for (const card of Array.isArray(answer.cards) ? answer.cards : []) {
       for (const old of log.querySelectorAll('[data-card]')) if (old.dataset.card === card.id) old.remove();
+      for (const old of log.querySelectorAll('.codi-draft-share')) if (old.dataset.shareCard === card.id) old.remove();
       const box = document.createElement('section'); box.className = 'codi-work-card'; box.dataset.card = card.id; box.dataset.conversation = answer.conversationId;
       box.setAttribute('aria-label', '코디 업무 확인');
       if (card.type === 'SCREEN') {
@@ -663,7 +666,7 @@
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);
-        if (card.summary) shareButton(box, '공유', card.summary);
+        if (card.summary) draftShares.push(card);
       } else if (!phone) {
         const receipt = document.createElement('p');
         receipt.textContent = card.status === 'cancelled' ? '취소됨 · 원본 기록 보존' : card.status === 'ALREADY_RECORDED' ? '중복 · 추가 기록 없음' : '서버 확인 완료';
@@ -689,6 +692,14 @@
       row.append(box);
     }
     if (liveTrace || answer.tools?.length || answer.model) row.append(details.card);
+    for (const card of draftShares.reverse()) {
+      const actions = document.createElement('div');
+      actions.className = 'codi-share-row codi-draft-share';
+      actions.dataset.shareCard = card.id;
+      actions.setAttribute('aria-label', '초안 공유');
+      shareButton(actions, '공유', card.summary);
+      row.after(actions);
+    }
     if (shareRowWanted(answer, fromAction)) {
       const actions = document.createElement('div');
       actions.className = 'codi-share-row';
@@ -1026,8 +1037,8 @@
         row.append(text);
       }
       log.append(row);
+      // 첫 화면은 인사와 추천 말 칩만(Claude 앱처럼). 맡길 수 있는 일 목록은 코디의 「맡길 수 있는 일 보기」 카드로 연다.
       nextSteps(greeting.suggestions, true);
-      window.CodiCatalog?.recommend(row, group => row.append(group));
       controls();
     } catch (_) {
       // Conversation remains available when the optional read fails.

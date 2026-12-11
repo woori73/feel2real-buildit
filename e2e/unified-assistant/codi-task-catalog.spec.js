@@ -14,7 +14,9 @@ for (const [label,facts,connection] of [
     await page.route(api+'/hometax/start',route=>{ clicks.push(route.request().method()); return route.fulfill({status:204}); });
     await page.route('**/api/codi/vault/facts',route=>facts ? route.fulfill({json:{facts}}) : route.fulfill({status:503}));
     await page.reload();
-    await expect(page.getByRole('region',{name:'추천하는 일'}).locator('article')).toHaveCount(3);
+    // 첫 화면에는 일 목록 타일을 두지 않는다(원장 2026-12-11: 기능 나열 금지). 목록은 둘러보기 시트에서만.
+    await expect(page.locator('#codiWorkLog .codi-first-message')).toBeVisible();
+    await expect(page.getByRole('region',{name:'추천하는 일'})).toHaveCount(0);
     // 둘러보기는 메뉴에 두지 않는다. 코디의 「맡길 수 있는 일 보기」 카드가 여는 것과 같은 길로 연다.
     await page.evaluate(() => window.codiScreens.openScreen('explore'));
     const dialog=page.getByRole('dialog',{name:'둘러보기'});
