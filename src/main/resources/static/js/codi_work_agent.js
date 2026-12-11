@@ -70,7 +70,7 @@
     return ({ 400: '연락처와 개인 식별 정보를 빼고 요청을 확인해 주세요.', 403: '원장·사업체 권한을 확인해 주세요.',
       409: '업무 상태가 달라졌습니다. 새 요청으로 다시 확인해 주세요.', 410: '학원 업무 대화가 만료됐습니다. 새 메시지로 시작해 주세요.',
       429: '지금은 AI 사용 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',
-      502: '업무 AI 응답을 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.',
+      502: '코디를 새로 고치는 중일 수 있습니다. 몇 초 뒤 같은 요청으로 다시 확인해 주세요.',
       503: '학원 업무 서비스가 아직 연결되지 않았습니다.' })[status] || '연결을 확인하고 같은 요청을 다시 확인해 주세요.';
   }
   // 휴대폰 카드(PHONE_ACTION, 공유 방식과 공용 형식 phone={app,action,target,message,record})의 버튼.
@@ -99,11 +99,19 @@
     }
     return available.filter(a => wanted.includes(a?.source));
   }
+  // 배포로 서버가 몇 초 재시작되는 동안 오는 502·503·504는 한 번만 잠시 뒤 다시 보낸다.
+  // 같은 requestId라 서버가 이미 처리했다면 「이미 처리한 요청」(409)으로 막혀 두 번 실행되지 않는다.
+  async function fetchAfterRestart(send, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), delayMs = 4000) {
+    const first = await send();
+    if (![502, 503, 504].includes(first.status)) return first;
+    await wait(delayMs);
+    return send();
+  }
   // 실패한 승인·선택이 있어도 입력창은 잠그지 않는다. 다시 확인 버튼은 남고, 새 말은 바로 보낼 수 있다.
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked, fetchAfterRestart };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -680,8 +688,8 @@
         submission.prepared = true;
       }
       if (controller.signal.aborted || principal !== owner) return;
-      const response = await fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        signal: controller.signal, ...requestBody(request, submission.photos) });
+      const response = await fetchAfterRestart(() => fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        signal: controller.signal, ...requestBody(request, submission.photos) }));
       if (pending !== controller || principal !== owner) return;
       if (auth(response)) return;
       if (!response.ok) {
