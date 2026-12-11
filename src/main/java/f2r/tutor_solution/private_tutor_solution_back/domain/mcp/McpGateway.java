@@ -154,7 +154,7 @@ public class McpGateway {
       "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
+      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
       "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
@@ -166,8 +166,9 @@ public class McpGateway {
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
       "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
-      "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo", "f2r_job_status");
+      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_lecture_request", "f2r_lecture_conti_save",
+      "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo",
+      "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
@@ -803,12 +804,19 @@ public class McpGateway {
         List.of("gradingId")));
     out.add(writeTool("f2r_weakness_save",
         "학생 약점 정리를 학생부에 저장합니다(쌓이고 최신 것이 현재 정리). 채점·수업 기록(f2r_student_book)을 근거로 summary(3000자 이내)와"
-            + " topics=[{topic, level(HIGH·MEDIUM·LOW), evidence(근거: 날짜·문항)}]를 정리하세요. 채점을 저장한 뒤 갱신하는 것이 기본입니다.",
+            + " topics=[{topic, level(HIGH·MEDIUM·LOW), evidence(근거: 날짜·문항)}]를 정리하세요. 채점을 저장한 뒤 갱신하는 것이 기본입니다."
+            + " 학원 원장은 자기 학원 학생만 저장할 수 있습니다.",
         Map.of("studentId", id, "summary", string(),
             "topics", Map.of("type", "array", "items", Map.of("type", "object", "properties",
                 Map.of("topic", string(), "level", string(), "evidence", string()))),
             "businessId", id),
         List.of("studentId", "summary")));
+    out.add(draftTool("f2r_grading_cleanup",
+        "디지털 모의고사 예전 채점 기록 정리 초안을 만듭니다(아직 바꾸지 않음). 내 학원의 재원생 앱 응시 기록 중 시간 초과·미응시 응시와"
+            + " 정답 없는 문항(녹음·서술형)이 틀린 것으로 들어간 기록의 건수만 셉니다. summary.title(건수)을 그대로 보여 주고 사용자가 동의하면"
+            + " f2r_confirm으로 한 번에 고칩니다(바꾸기 전 값은 백업). status=NOTHING_TO_CLEAN이면 정리할 것이 없습니다. 확인 뒤"
+            + " result.weaknessStudentIds의 학생마다 f2r_student_book을 보고 f2r_weakness_save로 약점 정리를 새로 하세요.",
+        Map.of("requestId", string(), "businessId", id), List.of("requestId")));
     out.add(tool("f2r_naesin_answer_key",
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
             + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
@@ -1394,6 +1402,8 @@ public class McpGateway {
             yield new McpCodiApps.Result(grading.text(), grading.card());
           }
           case "f2r_weakness_save" -> coord.weaknessSave(identity.principal(), bid, args, oauth.base());
+          case "f2r_grading_cleanup" -> coord.requestGradingCleanup(identity.principal(), identity.grantId(),
+              text(args, "requestId"), bid, oauth.base());
           case "f2r_record_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "RECORD",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),

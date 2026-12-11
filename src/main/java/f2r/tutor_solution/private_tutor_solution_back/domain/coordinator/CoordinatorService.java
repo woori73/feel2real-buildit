@@ -113,7 +113,7 @@ public class CoordinatorService {
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
       CoordMonthlyBilling.BILL, CoordMonthlyBilling.CHECK, CoordMonthlyBilling.DECIDE, CoordStudentActions.STUDENT_FEE,
       CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
-      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT);
+      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT, CoordGradingCleanup.KIND);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -128,6 +128,11 @@ public class CoordinatorService {
 
   private static boolean ledgerChange(String kind) {
     return CoordLedgerActions.ANSWER.equals(kind) || CoordLedgerActions.RULE.equals(kind);
+  }
+
+  /** 학생 한 명에 묶인 초안(원장 MCP는 연결된 학생 확인). 학원 단위 작업(온보딩·채점 기록 정리)은 아니다. */
+  private static boolean studentBound(String kind) {
+    return !onboardingKind(kind) && !CoordGradingCleanup.KIND.equals(kind);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -524,8 +529,13 @@ public class CoordinatorService {
   /** 약점 정리 바로 저장. */
   @Transactional
   public Map<String, Object> weaknessSave(AuthenticatedPrincipal p, Long businessId, JsonNode args, String baseUrl) {
-    requireAdmin(p);
     Long bid = business(p, businessId);
+    if (args == null || !args.path("studentId").canConvertToLong())
+      throw new IllegalArgumentException("studentId가 필요합니다. 먼저 f2r_student_search로 찾으세요.");
+    // 원장(TUTOR)은 자기 학원의 연결된 학생만, 관리자도 그 학원 학생만(다른 학원 학생은 거절).
+    long studentId = args.get("studentId").asLong();
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
+    else identities.describe(bid, studentId);
     Map<String, Object> result = records().saveWeakness(bid, args);
     // This direct write has no approval job. Store only its bound target in the audit job.
     Map<String, Object> plan = new LinkedHashMap<>();
@@ -702,6 +712,37 @@ public class CoordinatorService {
   }
 
   /**
+   * 디지털 모의고사 예전 채점 기록 정리 초안(f2r_grading_cleanup). 그 학원 것만 세고 쓰지 않는다. 고칠 것이 없으면 초안을 만들지 않는다.
+   * 사용자가 대화에서 동의하면 f2r_confirm으로 한 번에 고친다({@link CoordGradingCleanup}).
+   */
+  @Transactional
+  public Map<String, Object> requestGradingCleanup(AuthenticatedPrincipal p, String clientName, String requestId,
+      Long businessId, String baseUrl) {
+    requireOperator(p);
+    Long bid = allowedBusiness(p, businessId);
+    if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
+    String req = requireRequestId(requestId);
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      requireTutorJob(p, existing.get());
+      access.requireAllowedBusiness(p, existing.get().getBusinessId());
+      if (!bid.equals(existing.get().getBusinessId()) || !CoordGradingCleanup.KIND.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(existing.get(), baseUrl, false);
+    }
+    var handler = (CoordGradingCleanup) forArea(CoordGradingCleanup.KIND);
+    CoordActions.Draft d = handler.prepare(CoordGradingCleanup.KIND, bid, null, null);
+    if (handler.nothingToClean(d)) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("status", "NOTHING_TO_CLEAN");
+      out.put("summary", Map.of("title", d.aiTitle(), "counts", d.plan().get("counts")));
+      out.put("message", "정리할 채점 기록이 없습니다.");
+      return out;
+    }
+    return saveDraft(p, "MCP", clientName, req, bid, d, baseUrl);
+  }
+
+  /**
    * 학생(area=STUDENT)·반(area=CLASS)·수강료(area=TUITION) 변경 초안. 기록하지 않는다 — 출결과 같이 대화창 확인(f2r_confirm) 또는 승인 화면에서 실행.
    * 같은 계정·같은 requestId는 같은 작업.
    */
@@ -838,7 +879,7 @@ public class CoordinatorService {
         throw new AccessDeniedException("허용된 학원 업무만 초안으로 만들 수 있습니다.");
       if (CoordStudentActions.STUDENT_CREATE.equals(d.kind())) {
         plan.put("bindCreatedStudent", true);
-      } else if (!onboardingKind(d.kind())) {
+      } else if (studentBound(d.kind())) {
         Long studentId = ((Number) plan.get("studentId")).longValue();
         plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
       }
@@ -925,6 +966,10 @@ public class CoordinatorService {
         out.put("message", "이미 저장된 채점 기록입니다.");
       } else if (CoordGradingResultActions.KIND.equals(j.getKind())) {
         out.put("message", "채점 결과를 확인했습니다. 학생부 화면에서 결과를 정정할 수 있습니다.");
+      } else if (CoordGradingCleanup.KIND.equals(j.getKind())) {
+        int n = JSON.readTree(j.getResultJson()).path("weaknessStudentIds").size();
+        out.put("message", "채점 기록을 정리했습니다. 바꾸기 전 값은 백업해 두었습니다."
+            + (n == 0 ? "" : " 약점 정리를 다시 할 학생 " + n + "명: 학생마다 f2r_student_book을 보고 f2r_weakness_save로 새로 정리하세요."));
       } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
         out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다."
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
@@ -1058,7 +1103,7 @@ public class CoordinatorService {
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "학생 안내 카드 완료");
       return;
     }
-    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && !onboardingKind(j.getKind()))
+    if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && studentBound(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
     if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordMonthlyBilling.DECIDE.equals(j.getKind())) {
@@ -1072,7 +1117,9 @@ public class CoordinatorService {
       billing.requireEnabled();
       identities.requireLinkedStudent(j.getBusinessId(),plan.path("studentId").longValue());
     }
-    if (ledgerChange(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
+    // 실패하면 예외를 그대로 올려 트랜잭션 전체를 되돌린다(일부만 기록되지 않게).
+    if (ledgerChange(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())
+        || CoordGradingCleanup.KIND.equals(j.getKind())) {
       var result = forKind(j.getKind()).execute(j.getKind(), plan);
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
@@ -1178,6 +1225,7 @@ public class CoordinatorService {
         summary.put("rows", plan.get("preview"));
         summary.put("counts", plan.get("counts"));
       }
+      if (CoordGradingCleanup.KIND.equals(j.getKind())) summary.put("counts", plan.get("counts"));
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
       out.put("summary", summary);
@@ -1192,6 +1240,10 @@ public class CoordinatorService {
         if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && r.hasNonNull("gradingId")) {
           brief.put("gradingId", r.get("gradingId").asLong());
           brief.put("reused", r.path("reused").asBoolean(false));
+        }
+        if (CoordGradingCleanup.KIND.equals(j.getKind())) {
+          brief.put("counts", r.get("counts"));
+          brief.put("weaknessStudentIds", r.get("weaknessStudentIds"));
         }
         if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
           brief.put("assignmentId", r.path("assignmentId").asLong());

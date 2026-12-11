@@ -38,6 +38,7 @@
 | `f2r_grading_pending` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_grading_photos` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_grading_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_grading_cleanup` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_hit_report_decide` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_hit_report_draft` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_hit_report_prepare_confirmation` | 등록 | 등록 | 실기기 비교 대기 |

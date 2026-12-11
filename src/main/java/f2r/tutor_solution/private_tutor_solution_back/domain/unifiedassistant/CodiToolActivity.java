@@ -48,6 +48,14 @@ final class CodiToolActivity implements Consumer<String> {
     notify.accept(step);
   }
 
+  /** 서버가 정한 진행 단계(예: 사진 나눠 읽기). label·summary에는 서버 고정 문구만 넣는다. 같은 id면 같은 줄을 고친다. */
+  void progress(String id, String label, String summary, boolean done) {
+    var old = calls.get(id);
+    var step = new Step(old == null ? calls.size() + 1 : old.index(), label, done ? "done" : "running", summary);
+    calls.put(id, step);
+    notify.accept(step);
+  }
+
   // Only structural counts may leave this boundary. Never use provider text as a label or summary.
   static String summarize(com.anthropic.models.beta.messages.BetaMcpToolResultBlock result) {
     var content = result._content().asKnown().orElse(null);

@@ -201,10 +201,46 @@ class CodiPhotoGradingTest {
         .isInstanceOf(ResponseStatusException.class);
   }
 
+  @Test void givenLargeExamPhoto_whenPreparing_thenLongSideBecomes1600AndBytesShrink() throws Exception {
+    // given: 긴 변 2400픽셀 시험지 사진(서버가 직접 줄인다. 예전에는 2,000픽셀을 넘으면 거절).
+    var image = new BufferedImage(2400, 1800, BufferedImage.TYPE_INT_RGB);
+    var g = image.createGraphics();
+    g.setColor(java.awt.Color.WHITE);
+    g.fillRect(0, 0, 2400, 1800);
+    g.setColor(java.awt.Color.BLACK);
+    g.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 28));
+    for (int y = 40; y < 1800; y += 36) g.drawString("1. Which of the following best fits the passage? (A) (B) (C) " + y, 40, y);
+    g.dispose();
+    var png = new ByteArrayOutputStream();
+    ImageIO.write(image, "jpeg", png);
+
+    // when
+    var photo = CodiGradingPhotos.read(new ImageSanitizer(), List.of(new MockMultipartFile("photos", png.toByteArray()))).items().getFirst();
+
+    // then
+    var size = new ImageSanitizer().readDimension(photo.bytes());
+    assertThat(size.width()).isEqualTo(1600);
+    assertThat(size.height()).isEqualTo(1200);
+    assertThat(photo.mediaType().asString()).isEqualTo("image/jpeg");
+    assertThat(photo.bytes().length).isLessThan(png.size());
+  }
+
+  @Test void givenSmallLightPhoto_whenFittingForModel_thenKeepOriginalPixels() throws Exception {
+    // given
+    var image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB);
+    var original = new CodiGradingPhotos.Photo("사진 1", new byte[]{1, 2, 3});
+
+    // when
+    var fitted = CodiGradingPhotos.forModel(original, image);
+
+    // then
+    assertThat(fitted).isSameAs(original);
+  }
+
   @Test void givenJpegCommentAndTrailingBytes_whenPreparing_thenKeepOriginalCodedPixelsOnly() throws Exception {
     // given
     var jpeg = new ByteArrayOutputStream();
-    ImageIO.write(new BufferedImage(1800,20,BufferedImage.TYPE_INT_RGB),"jpeg",jpeg);
+    ImageIO.write(new BufferedImage(1500,20,BufferedImage.TYPE_INT_RGB),"jpeg",jpeg);
     byte[] pixels = jpeg.toByteArray();
     var file = new ByteArrayOutputStream();
     file.write(pixels,0,2);
@@ -213,8 +249,8 @@ class CodiPhotoGradingTest {
     file.write(new byte[]{7,8,9});
     // when
     var photo = CodiGradingPhotos.read(new ImageSanitizer(),List.of(new MockMultipartFile("photos",file.toByteArray()))).items().getFirst();
-    // then: even the 1800-pixel edge and entropy-coded JPEG data survive unchanged
-    assertThat(new ImageSanitizer().readDimension(photo.bytes()).width()).isEqualTo(1800);
+    // then: a light photo within the 1600-pixel model edge keeps its entropy-coded JPEG data unchanged
+    assertThat(new ImageSanitizer().readDimension(photo.bytes()).width()).isEqualTo(1500);
     assertThat(CodiPhotoPayload.clean("test",pixels).bytes()).containsExactly(photo.bytes());
     assertThat(photo.mediaType().asString()).isEqualTo("image/jpeg");
   }
