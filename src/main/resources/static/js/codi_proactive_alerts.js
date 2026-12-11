@@ -6,6 +6,9 @@
   const FACE = '/img/agents/codi/idle.webp?v=codi-3d-1';
   const KEY = /^[A-Z_]{3,20}(:[a-z0-9-]{1,40})?$/;
   const DEFAULT_HIDES = [{ scope: 'TODAY', label: '다음에' }, { scope: 'KIND', label: '다시 보지 않기' }];
+  // ASK 단추가 숨겨 붙이는 연결값(예: 보강 안내문 → 그 학생 결석 id). 화면에는 보이지 않고 다음 대화 요청에만 붙는다.
+  const REF = /^[A-Z_]{3,20}:[0-9]{1,18}(-[0-9]{1,18}){0,19}$/;
+  let pendingRef = null;
 
   // 서버가 준 목록에서 그릴 수 있는 것만 남긴다. 링크는 같은 사이트 경로나 https만.
   function normalize(list) {
@@ -20,8 +23,9 @@
         actions: (Array.isArray(a.actions) ? a.actions : [])
           .filter(x => x && (x.type === 'ASK' && typeof x.value === 'string' && x.value.trim()
             || x.type === 'OPEN' && safeHref(x.value)))
-          .slice(0, 2)
-          .map(x => ({ type: x.type, label: String(x.label || (x.type === 'ASK' ? '코디에게 맡기기' : '열기')), value: x.value.trim() })),
+          .slice(0, 3)
+          .map(x => ({ type: x.type, label: String(x.label || (x.type === 'ASK' ? '코디에게 맡기기' : '열기')), value: x.value.trim(),
+            ...(x.type === 'ASK' && typeof x.ref === 'string' && REF.test(x.ref) ? { ref: x.ref } : {}) })),
         hides: hideButtons(a.actions)
       }));
   }
@@ -96,7 +100,10 @@
       } else {
         const ask = el(doc, 'button', 'codi-alert-ask', action.label);
         ask.type = 'button';
-        ask.addEventListener('click', () => (opts.fill || root?.codiNextSteps?.fill)?.(opts.input, action.value));
+        ask.addEventListener('click', () => {
+          pendingRef = action.ref || null;
+          (opts.fill || root?.codiNextSteps?.fill)?.(opts.input, action.value);
+        });
         actions.append(ask);
       }
     }
@@ -115,6 +122,16 @@
     row.append(face(doc, 'codi-alert-face'), body);
     return row;
   }
+
+  // 단추로 채운 요청을 보낼 때 그 단추의 연결값을 한 번만 돌려준다. 보낼 글이 없으면 붙이지 않는다.
+  function takeRef(message) {
+    const ref = pendingRef;
+    pendingRef = null;
+    return ref && typeof message === 'string' && message.trim() ? ref : null;
+  }
+
+  // 입력창을 비우면 단추로 시작한 일이 아니므로 연결값을 버린다.
+  function dropRef() { pendingRef = null; }
 
   // 화면 연결: 처음 들어왔을 때·새 대화에서 불러오고, 원장이 보내면 접어서 대화를 밀지 않는다.
   function bind(win, doc) {
@@ -145,10 +162,11 @@
       }
     }
     doc.getElementById('codiWorkForm')?.addEventListener('submit', () => { box.open = false; });
-    return { refresh, collapse() { box.open = false; } };
+    input?.addEventListener('input', () => { if (!input.value.trim()) dropRef(); });
+    return { refresh, collapse() { box.open = false; }, takeRef };
   }
 
-  const api = { normalize, hideButtons, safeHref, wantsBriefing, render, bind, MAX };
+  const api = { normalize, hideButtons, safeHref, wantsBriefing, render, bind, takeRef, dropRef, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) root.codiAlerts = bind(root, root.document) || api;
 })(typeof window !== 'undefined' ? window : null);

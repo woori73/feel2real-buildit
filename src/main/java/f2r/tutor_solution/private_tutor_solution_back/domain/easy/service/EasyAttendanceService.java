@@ -428,8 +428,14 @@ public class EasyAttendanceService {
    */
   @Transactional(readOnly = true)
   public List<StudentOverviewRow> studentOverview(Long businessId) {
+    return studentOverview(businessId, LocalDate.now(clock));
+  }
+
+  /** 기준일(asOf) 시점의 같은 규칙. 오늘 출결부(f2r_attendance_check)가 현황판과 같은 요일 근거를 쓰게 한다. */
+  @Transactional(readOnly = true)
+  public List<StudentOverviewRow> studentOverview(Long businessId, LocalDate asOf) {
     requireBusiness(businessId);
-    LocalDate today = LocalDate.now(clock);
+    LocalDate today = asOf;
     LocalDate recentFrom = today.minusDays(RECENT_DAYS - 1L);
     LocalDate monthFrom = today.withDayOfMonth(1);
     LocalDate from = recentFrom.isBefore(monthFrom) ? recentFrom : monthFrom;
