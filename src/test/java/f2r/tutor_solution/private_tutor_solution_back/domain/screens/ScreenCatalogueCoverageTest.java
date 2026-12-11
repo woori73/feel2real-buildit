@@ -62,6 +62,8 @@ class ScreenCatalogueCoverageTest {
         "/easy/evidence", "/wemade/login"))
       ALLOWED.put(p, redirect);
     ALLOWED.put("/error", "오류 안내 화면(스프링 기본)");
+    ALLOWED.put("/dashboard/exam-results/*/review",
+        "시험 결과 한 건의 함께 점검 화면(#1693) — 「학생 시험 결과·오답」 목록에서 오답 번호를 눌러 들어감");
     ALLOWED.put("/easy/exam-security/lens", "시연 전용 화면(시험 보안 검사대 시연)");
     for (String p : List.of("/stdt_dashboard", "/tutor_dashboard", "/exam_review", "/conversation/**", "/wiki/analysis",
         "/wiki/originals", "/wiki/archive", "/wiki/questions", "/admin/analyzes", "/admin/wiki-originals", "/admin/wiki-analysis",
