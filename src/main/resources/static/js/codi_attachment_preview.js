@@ -139,7 +139,7 @@
       if (remove) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'codi-photo-remove';
-        button.setAttribute('aria-label', label + ' 빼기'); button.textContent = '✕';
+        button.setAttribute('aria-label', label + ' 삭제'); button.textContent = '✕';
         button.addEventListener('click', () => remove(index)); item.append(button);
       }
       list.append(item);
