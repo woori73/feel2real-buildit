@@ -16,6 +16,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -204,6 +206,25 @@ public class CodiWorkAgent {
     this.vision = vision;
     this.ledger = ledger;
     this.reads = reads;
+  }
+
+  /** 먼저 알리기(보강 알림 해결 기록). 생성자를 늘리지 않으려고 따로 받는다. 없으면 기록하지 않는다. */
+  private ObjectProvider<CodiProactiveAlerts> proactiveAlerts;
+
+  @Autowired(required = false)
+  void proactiveAlerts(ObjectProvider<CodiProactiveAlerts> proactiveAlerts) {
+    this.proactiveAlerts = proactiveAlerts;
+  }
+
+  /** 저장한 안내문이 보강 안내면 「보강이 안 잡힌 결석」 알림을 해결로 남긴다. 실패해도 저장 결과는 그대로다. */
+  void resolveAbsenceAlert(AuthenticatedPrincipal p, Long academy, ParentNoticeService.Request notice) {
+    var alerts = proactiveAlerts == null ? null : proactiveAlerts.getIfAvailable();
+    if (alerts == null || academy == null || notice == null) return;
+    try {
+      alerts.resolveByNotice(p, academy, notice.title(), notice.body());
+    } catch (RuntimeException ignored) {
+      // 알림 해결 기록은 부가 기능이다. 안내문 저장은 이미 끝났다.
+    }
   }
   private static final class Context {
     String summary = "";
@@ -789,6 +810,7 @@ public class CodiWorkAgent {
         } else if ("NOTICE".equals(draft.kind)) {
           if (undo) throw bad("안내문은 출결 취소 대상이 아닙니다.");
           notices.saveForAcademy(p, draft.notice, ParentNoticeService.Source.DASHBOARD, c.scope.academy());
+          resolveAbsenceAlert(p, c.scope.academy(), draft.notice);
           // 휴대폰 조작이 켜져 있으면 카톡 단체방으로 보내는 길을 안내한다(보내기는 휴대폰에서 원장 승인 뒤에만).
           message = c.phoneReady
               ? "승인한 안내문 초안을 저장했습니다. 아직 보내지 않았습니다. 카톡 단체방에 올리려면 [카톡으로 보내기]를 누르거나 방 이름을 말씀해 주세요."

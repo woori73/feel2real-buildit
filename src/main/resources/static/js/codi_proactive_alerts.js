@@ -5,6 +5,7 @@
   const MAX = 4;
   const FACE = '/img/agents/codi/idle.webp?v=codi-3d-1';
   const KEY = /^[A-Z_]{3,20}(:[a-z0-9-]{1,40})?$/;
+  const DEFAULT_HIDES = [{ scope: 'TODAY', label: '다음에' }, { scope: 'KIND', label: '다시 보지 않기' }];
 
   // 서버가 준 목록에서 그릴 수 있는 것만 남긴다. 링크는 같은 사이트 경로나 https만.
   function normalize(list) {
@@ -20,8 +21,19 @@
           .filter(x => x && (x.type === 'ASK' && typeof x.value === 'string' && x.value.trim()
             || x.type === 'OPEN' && safeHref(x.value)))
           .slice(0, 2)
-          .map(x => ({ type: x.type, label: String(x.label || (x.type === 'ASK' ? '코디에게 맡기기' : '열기')), value: x.value.trim() }))
+          .map(x => ({ type: x.type, label: String(x.label || (x.type === 'ASK' ? '코디에게 맡기기' : '열기')), value: x.value.trim() })),
+        hides: hideButtons(a.actions)
       }));
+  }
+
+  // 서버가 HIDE 동작(ITEM 「이번 건만 넘기기」·KIND 「이 알림 끄기」)을 주면 그 단추를, 없으면 기본 「다음에」·「다시 보지 않기」.
+  function hideButtons(actions) {
+    const custom = (Array.isArray(actions) ? actions : [])
+      .filter(x => x && x.type === 'HIDE' && (x.value === 'ITEM' || x.value === 'KIND')
+        && typeof x.label === 'string' && x.label.trim())
+      .slice(0, 2)
+      .map(x => ({ scope: x.value, label: x.label.trim() }));
+    return custom.length ? custom : DEFAULT_HIDES;
   }
 
   function safeHref(href) {
@@ -88,7 +100,7 @@
         actions.append(ask);
       }
     }
-    for (const [scope, label] of [['TODAY', '다음에'], ['KIND', '다시 보지 않기']]) {
+    for (const { scope, label } of alert.hides || DEFAULT_HIDES) {
       const hide = el(doc, 'button', 'codi-alert-hide', label);
       hide.type = 'button';
       hide.addEventListener('click', () => {
@@ -136,7 +148,7 @@
     return { refresh, collapse() { box.open = false; } };
   }
 
-  const api = { normalize, safeHref, wantsBriefing, render, bind, MAX };
+  const api = { normalize, hideButtons, safeHref, wantsBriefing, render, bind, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) root.codiAlerts = bind(root, root.document) || api;
 })(typeof window !== 'undefined' ? window : null);

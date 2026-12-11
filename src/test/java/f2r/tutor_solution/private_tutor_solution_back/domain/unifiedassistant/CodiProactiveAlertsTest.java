@@ -374,6 +374,235 @@ class CodiProactiveAlertsTest {
     assertThat(brief.items()).containsExactly("오늘은 제가 먼저 챙길 일이 없어요. 필요한 게 생기면 말씀해 주세요.");
   }
 
+  // ---------------------------------------------------------------- 보강이 안 잡힌 결석(ABSENCE_MAKEUP)
+
+  private static CodiProactiveAlerts.Absence absence(long id, long student, String name, String klass, int day) {
+    return new CodiProactiveAlerts.Absence(id, student, name, klass, LocalDate.of(2026, 12, day),
+        LocalDate.of(2026, 12, day).atTime(16, 0));
+  }
+
+  private static CodiProactiveAlerts.Facts absenceFacts(List<CodiProactiveAlerts.Absence> absences) {
+    return new CodiProactiveAlerts.Facts(false, true, 0, 0, 0, null, 0, 0, List.of(), List.of(), List.of(), 0, absences);
+  }
+
+  @Test
+  void givenAbsenceWithoutMakeup_whenComposing_thenOneCardWithMaskedNamesClassDateAndThreeActions() {
+    // given
+    var open = CodiProactiveAlerts.unresolved(
+        List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9)), List.of(), 0);
+
+    // when
+    var alerts = CodiProactiveAlerts.compose(absenceFacts(open));
+
+    // then
+    assertThat(alerts).singleElement().satisfies(a -> {
+      assertThat(a.kind()).isEqualTo("ABSENCE_MAKEUP");
+      assertThat(a.title()).isEqualTo("최근 일주일 결석 2명, 보강이 아직 안 잡혔어요.");
+      assertThat(a.detail()).startsWith("김○수(중2반, 12월 8일), 이○(고1반, 12월 9일).");
+      assertThat(a.title() + a.detail() + a.actions()).doesNotContain("김민수", "이수(");
+      assertThat(a.hideKey()).isEqualTo("ABSENCE_MAKEUP:12");
+      assertThat(a.actions()).extracting(CodiProactiveAlerts.Action::type, CodiProactiveAlerts.Action::label)
+          .containsExactly(org.assertj.core.groups.Tuple.tuple("ASK", "보강 안내문 만들기"),
+              org.assertj.core.groups.Tuple.tuple("HIDE", "이번 건만 넘기기"),
+              org.assertj.core.groups.Tuple.tuple("HIDE", "이 알림 끄기"));
+      assertThat(a.actions().get(1).value()).isEqualTo("ITEM");
+      assertThat(a.actions().get(2).value()).isEqualTo("KIND");
+      assertThat(a.actions().getFirst().value()).contains("김○수(중2반, 12월 8일)", "보강 안내문 초안", "실명은 넣지 말고");
+    });
+    assertThat(CodiProactiveAlerts.KEY.matcher(alerts.getFirst().hideKey()).matches()).isTrue();
+  }
+
+  @Test
+  void givenAbsenceAndOtherAlerts_whenComposing_thenBelowUrgentAboveRoutinePrep() {
+    // given
+    var f = new CodiProactiveAlerts.Facts(true, true, 1, 0, 0, null, 2, 3, List.of(),
+        List.of(new CodiProactiveAlerts.ClassSlot("16:00", "중2반")), List.of(), 1,
+        List.of(absence(10, 1, "김민수", "중2반", 8)));
+
+    // when
+    var kinds = CodiProactiveAlerts.compose(f).stream().map(CodiProactiveAlerts.Alert::kind).toList();
+
+    // then
+    assertThat(kinds).containsExactly("APPROVAL", "ABSENCE_MAKEUP", "GRADING", "INBOX", "TUITION", "CLASS_PREP");
+  }
+
+  @Test
+  void givenSameStudentAbsentTwiceAndManyStudents_whenComposing_thenOneLinePerStudentAndRestCounted() {
+    // given
+    var open = List.of(absence(1, 1, "김민수", "중2반", 7), absence(2, 1, "김민수", "중2반", 9),
+        absence(3, 2, "박지은", null, 8), absence(4, 3, "최하늘", "중3반", 8), absence(5, 4, "정우", "중3반", 9));
+
+    // when
+    var alert = CodiProactiveAlerts.absenceAlert(open);
+
+    // then
+    assertThat(alert.title()).isEqualTo("최근 일주일 결석 4명, 보강이 아직 안 잡혔어요.");
+    assertThat(alert.detail()).startsWith("김○수(중2반, 12월 7일·12월 9일), 박○은(12월 8일), 최○늘(중3반, 12월 8일) 외 1명.");
+  }
+
+  @Test
+  void givenMakeupCheckInAfterAbsence_whenFiltering_thenThatAbsenceIsResolved() {
+    // given: 1번 학생은 결석 뒤 「보강」 등원이 있고, 같은 날짜의 메모는 보강으로 보지 않는다
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 8), absence(11, 2, "이수", "고1반", 9));
+    var makeups = List.of(new CodiProactiveAlerts.Makeup(1, LocalDate.of(2026, 12, 9)),
+        new CodiProactiveAlerts.Makeup(2, LocalDate.of(2026, 12, 9)));
+
+    // when
+    var open = CodiProactiveAlerts.unresolved(absences, makeups, 0);
+
+    // then
+    assertThat(open).extracting(CodiProactiveAlerts.Absence::eventId).containsExactly(11L);
+  }
+
+  @Test
+  void givenAbsenceSetSkipped_whenComposingAgain_thenNoCard() {
+    // given: 「이번 건만 넘기기」는 KIND 줄에 전체 키를 남긴다
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9));
+    var hides = List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:12", TODAY.minusDays(1)));
+
+    // when
+    var open = CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides));
+
+    // then
+    assertThat(open).isEmpty();
+    assertThat(CodiProactiveAlerts.compose(absenceFacts(open))).isEmpty();
+  }
+
+  @Test
+  void givenSkippedSetAndNewAbsence_whenComposing_thenAlertsAgainWithOnlyTheNewOneAndANewKey() {
+    // given
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9),
+        absence(15, 3, "최하늘", "중3반", 10));
+    var hides = List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:12", TODAY),
+        new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:7", TODAY));
+
+    // when
+    var alerts = CodiProactiveAlerts.visible(CodiProactiveAlerts.compose(absenceFacts(
+        CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides)))), hides, TODAY);
+
+    // then
+    assertThat(alerts).singleElement().satisfies(a -> {
+      assertThat(a.hideKey()).isEqualTo("ABSENCE_MAKEUP:15");
+      assertThat(a.title()).isEqualTo("최근 일주일 결석 1명, 보강이 아직 안 잡혔어요.");
+      assertThat(a.detail()).startsWith("최○늘(중3반, 12월 10일).");
+    });
+  }
+
+  @Test
+  void givenAbsenceAlertTurnedOff_whenFiltering_thenHiddenEvenForNewAbsences() {
+    // given
+    var alerts = CodiProactiveAlerts.compose(absenceFacts(List.of(absence(20, 1, "김민수", "중2반", 9))));
+    var hides = List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP", TODAY.minusDays(3)));
+
+    // when / then
+    assertThat(CodiProactiveAlerts.visible(alerts, hides, TODAY)).isEmpty();
+    assertThat(CodiProactiveAlerts.absenceWatermark(hides)).isZero();
+  }
+
+  @Test
+  void givenUserWithoutAcademy_whenComposing_thenNoAbsenceCard() {
+    // given
+    var f = new CodiProactiveAlerts.Facts(false, false, 0, 0, 0, null, 0, 0, List.of(), List.of(), List.of(), 0,
+        List.of(absence(10, 1, "김민수", "중2반", 8)));
+
+    // when / then
+    assertThat(CodiProactiveAlerts.compose(f)).isEmpty();
+  }
+
+  @Test
+  void givenItemHide_whenHiding_thenStoresTheFullKeyAsPersistentRow() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var access = mock(CodiAppAccess.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+
+    // when
+    service(access, mock(EasyTutorAccessService.class), db).hide(OWNER, "ABSENCE_MAKEUP:12", "ITEM");
+
+    // then
+    verify(db).update(anyString(), eq(7L), eq(3L), eq("KIND"), eq("ABSENCE_MAKEUP:12"), any(java.sql.Date.class));
+  }
+
+  @Test
+  void givenItemHideWithoutItemKey_whenHiding_thenRejectedWithoutWriting() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var access = mock(CodiAppAccess.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+
+    // when / then
+    assertThatThrownBy(() -> service(access, mock(EasyTutorAccessService.class), db).hide(OWNER, "ABSENCE_MAKEUP", "ITEM"))
+        .isInstanceOf(IllegalArgumentException.class);
+    verifyNoInteractions(db);
+  }
+
+  @Test
+  void givenKeyOfSkippedCard_whenSelectingUpTo_thenOnlyAbsencesThatWereShown() {
+    // given
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9),
+        absence(15, 3, "최하늘", "중3반", 10));
+
+    // when / then
+    assertThat(CodiProactiveAlerts.upTo(absences, "ABSENCE_MAKEUP:12")).extracting(CodiProactiveAlerts.Absence::eventId)
+        .containsExactly(10L, 12L);
+    assertThat(CodiProactiveAlerts.upTo(absences, "ABSENCE_MAKEUP:x")).isEmpty();
+  }
+
+  @Test
+  void givenNoticeTexts_whenCheckingMakeup_thenOnlyNoticesAboutMakeupCount() {
+    // given / when / then
+    assertThat(CodiProactiveAlerts.mentionsMakeup("보강 안내", "")).isTrue();
+    assertThat(CodiProactiveAlerts.mentionsMakeup("안내", "다음 주 보강 수업을 잡아 드릴게요.")).isTrue();
+    assertThat(CodiProactiveAlerts.mentionsMakeup("휴원 안내", null)).isFalse();
+    assertThat(CodiProactiveAlerts.mentionsMakeup(null, null)).isFalse();
+  }
+
+  @Test
+  void givenResolvedAbsences_whenWritingMetric_thenMinutesFromEarliestRecordAndNoNames() {
+    // given
+    var resolved = List.of(absence(10, 1, "김민수", "중2반", 8), absence(11, 1, "김민수", "중2반", 9),
+        absence(12, 2, "이수", "고1반", 9));
+    var now = LocalDate.of(2026, 12, 8).atTime(18, 30);
+
+    // when
+    var line = CodiProactiveAlerts.resolution("NOTICE_DRAFT", resolved, now);
+
+    // then
+    assertThat(line).isEqualTo("codi-metric alert_resolved kind=ABSENCE_MAKEUP via=NOTICE_DRAFT absences=3 students=2"
+        + " minutesFromAlert=150");
+    assertThat(line).doesNotContain("김", "이수");
+  }
+
+  @Test
+  void givenMakeupNoticeButAlertTurnedOff_whenResolvingByNotice_thenNothingIsWritten() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var access = mock(CodiAppAccess.class);
+    when(db.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(7L), eq(3L)))
+        .thenReturn(List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP", TODAY)));
+    var businesses = mock(EasyTutorAccessService.class);
+
+    // when
+    service(access, businesses, db).resolveByNotice(OWNER, 3L, "보강 안내", "보강 날짜를 알려 드릴게요.");
+
+    // then
+    verify(db, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), any(), any());
+    verifyNoInteractions(businesses);
+  }
+
+  @Test
+  void givenNoticeNotAboutMakeup_whenResolvingByNotice_thenNothingIsReadOrWritten() {
+    // given
+    var db = mock(JdbcTemplate.class);
+
+    // when
+    service(mock(CodiAppAccess.class), mock(EasyTutorAccessService.class), db)
+        .resolveByNotice(OWNER, 3L, "휴원 안내", "다음 주 월요일은 쉽니다.");
+
+    // then
+    verifyNoInteractions(db);
+  }
+
   private static CodiProactiveAlerts service(CodiAppAccess access, EasyTutorAccessService businesses, JdbcTemplate db) {
     return new CodiProactiveAlerts(access, businesses, mock(EasyAttendanceService.class),
         mock(EasyLessonRecordService.class), mock(CodiAlertReads.class), provider(mock(CoordinatorService.class)),
