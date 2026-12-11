@@ -94,4 +94,63 @@ public class CodiHandoffTest {
     assertNull(CodiHandoff.hint(null, sent, sent));
     assertNull(CodiHandoff.hint(CodiHandoff.B, -1, sent));
   }
+
+  @Test
+  public void givenMailMessengerAndAiApps_whenListingAddable_thenOnlyAiAssistantsInInstallOrder() {
+    // given 글 공유를 받는 앱: 메일·메신저·메모와 AI 비서 앱이 섞여 있다
+    List<String> shareTargets = List.of("com.example.mail", "com.anthropic.claude", "com.example.messenger",
+        "com.openai.chatgpt", "com.example.notes", "com.google.android.apps.bard");
+    // when
+    var list = CodiHandoff.addable(shareTargets, Set.of());
+    // then 비서 앱만, 설치 목록 순서대로
+    assertEquals(List.of("com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard"), list);
+  }
+
+  @Test
+  public void givenAlreadyRegistered_whenListingAddable_thenRegisteredLeftOut() {
+    // given ChatGPT 는 이미 등록했다
+    List<String> shareTargets = List.of("com.openai.chatgpt", "ai.perplexity.app.android");
+    // when
+    var list = CodiHandoff.addable(shareTargets, Set.of("com.openai.chatgpt"));
+    // then
+    assertEquals(List.of("ai.perplexity.app.android"), list);
+  }
+
+  @Test
+  public void givenBuildConfiguredAssistant_whenListingAddable_thenItCountsAsAssistant() {
+    // given 빌드 때 받은 비서 A 는 알려진 목록에 없다
+    List<String> shareTargets = List.of(PKG_A, "com.example.mail", PKG_B);
+    // when 비서 B 칸이 비어 있어도
+    var list = CodiHandoff.addable(shareTargets, Set.of(), PKG_A, "");
+    // then
+    assertEquals(List.of(PKG_A), list);
+  }
+
+  @Test
+  public void givenSearchAppOrBlank_whenCheckingAssistant_thenNot() {
+    // given / when / then — 구글 검색 앱은 공유가 검색으로 열릴 수 있어 넣지 않는다
+    assertFalse(CodiHandoff.isAssistant("com.google.android.googlequicksearchbox"));
+    assertFalse(CodiHandoff.isAssistant(""));
+    assertFalse(CodiHandoff.isAssistant(null, ""));
+    assertTrue(CodiHandoff.isAssistant("com.microsoft.copilot"));
+    assertTrue(CodiHandoff.isAssistant("ai.x.grok"));
+  }
+
+  @Test
+  public void givenSlots_whenChoosingSlot_thenSameAppKeepsSlotElseFirstEmptyElseZero() {
+    // given 칸 1·3 이 차 있다
+    List<String> slots = java.util.Arrays.asList(PKG_A, "", PKG_B, null, "");
+    // when / then
+    assertEquals(3, CodiHandoff.slotFor(slots, PKG_B));
+    assertEquals(2, CodiHandoff.slotFor(slots, "com.openai.chatgpt"));
+    assertEquals(0, CodiHandoff.slotFor(List.of("a", "b", "c", "d", "e"), "com.openai.chatgpt"));
+  }
+
+  @Test
+  public void givenLabelAndAppName_whenRow_thenNameDotApp() {
+    // given / when / then
+    assertEquals("제미나이 · Gemini", CodiHandoff.row("제미나이", "Gemini"));
+    assertEquals("ChatGPT", CodiHandoff.row("ChatGPT", "ChatGPT"));
+    assertEquals("비서 1", CodiHandoff.row("비서 1", null));
+  }
 }

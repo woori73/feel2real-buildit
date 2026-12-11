@@ -238,7 +238,6 @@ public class CodiSharePlugin extends Plugin {
     public void registerAssistant(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
-            var pm = getContext().getPackageManager();
             var prefs = getContext().getSharedPreferences("codi_assistants", 0);
             if (prefs.getAll().isEmpty()) {
                 var existing = prefs.edit();
@@ -246,42 +245,138 @@ public class CodiSharePlugin extends Plugin {
                     int slot = a.source().equals(CodiHandoff.A) ? 1 : 2;
                     existing.putString("pkg" + slot, a.pkg()).putString("label" + slot,a.label());
                 }
-                existing.apply();
+                // 빌드 때 받은 비서를 모두 빼도 다시 살아나지 않게, 한 번 연 뒤로는 저장된 목록만 쓴다.
+                existing.putBoolean("configured", true).apply();
             }
-            var choices = new java.util.LinkedHashMap<String,String>();
-            var intent = new Intent(Intent.ACTION_SEND).setType("text/plain");
-            for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
-                String pkg = app.activityInfo.packageName;
-                if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported)
-                    choices.put(pkg, app.loadLabel(pm).toString());
-            }
-            if (choices.isEmpty()) { call.reject("글 공유를 받는 앱이 없어요."); return; }
-            var packages = new java.util.ArrayList<>(choices.keySet());
-            new android.app.AlertDialog.Builder(getActivity()).setTitle("글을 받을 비서 앱")
-                .setItems(choices.values().toArray(new String[0]), (dialog, index) -> {
-                    String pkg = packages.get(index);
-                    int free = 0;
-                    for (int i = 1; i <= 5; i++) {
-                        String previous = prefs.getString("pkg" + i, "");
-                        if (pkg.equals(previous)) { free = i; break; }
-                        if (free == 0 && previous.isEmpty()) free = i;
-                    }
-                    if (free == 0) { call.reject("비서는 5개까지 등록할 수 있어요."); return; }
-                    final int slot = free;
-                    var input = new android.widget.EditText(getActivity());
-                    input.setSingleLine();
-                    input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-                    input.setText(prefs.getString("label" + slot, choices.get(pkg)));
-                    new android.app.AlertDialog.Builder(getActivity()).setTitle("비서 " + slot + "을 부를 이름")
-                        .setView(input).setPositiveButton("등록", (d, w) -> {
-                            String alias = input.getText().toString().trim();
-                            prefs.edit().putString("pkg" + slot, pkg)
-                                .putString("label" + slot, alias.isEmpty() ? "비서 " + slot : alias).apply();
-                            var result = new JSObject(); result.put("slot", slot); call.resolve(result);
-                        }).setNegativeButton("취소", (d, w) -> call.resolve())
-                        .setOnCancelListener(d -> call.resolve()).show();
-                }).setOnCancelListener(d -> call.resolve()).show();
+            showSettings(call);
         });
+    }
+
+    /** 「비서 설정」: 등록한 비서 한 줄씩(이름 바꾸기 · 빼기), 맨 아래 「＋ 새 비서 추가」. */
+    private void showSettings(PluginCall call) {
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        var slots = new java.util.ArrayList<Integer>();
+        var rows = new java.util.ArrayList<String>();
+        for (int slot = 1; slot <= CodiHandoff.MAX_ASSISTANTS; slot++) {
+            String pkg = prefs.getString("pkg" + slot, "");
+            if (pkg.isEmpty()) continue;
+            slots.add(slot);
+            rows.add(CodiHandoff.row(prefs.getString("label" + slot, "비서 " + slot), appName(pkg)));
+        }
+        rows.add("＋ 새 비서 추가");
+        new android.app.AlertDialog.Builder(getActivity()).setTitle("비서 설정")
+            .setItems(rows.toArray(new String[0]), (dialog, index) -> {
+                if (index < slots.size()) showAssistantMenu(call, slots.get(index));
+                else showAddable(call);
+            }).setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    private void showAssistantMenu(PluginCall call, int slot) {
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        String pkg = prefs.getString("pkg" + slot, "");
+        String label = prefs.getString("label" + slot, "비서 " + slot);
+        new android.app.AlertDialog.Builder(getActivity()).setTitle(label)
+            .setItems(new String[]{"이름 바꾸기", "빼기"}, (dialog, index) -> {
+                if (index == 0) { askName(call, slot, pkg, label); return; }
+                new android.app.AlertDialog.Builder(getActivity()).setTitle("「" + label + "」을 뺄까요?")
+                    .setMessage("코디가 이 비서에게 일을 넘기지 않아요. 나중에 다시 추가할 수 있어요.")
+                    .setPositiveButton("빼기", (d, w) -> {
+                        prefs.edit().remove("pkg" + slot).remove("label" + slot).putBoolean("configured", true).apply();
+                        var result = new JSObject(); result.put("removed", true); call.resolve(result);
+                    }).setNegativeButton("취소", (d, w) -> call.resolve())
+                    .setOnCancelListener(d -> call.resolve()).show();
+            }).setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    /** 「새 비서 추가」: 설치된 AI 비서 앱만. 목록에 없는 비서는 맨 아래 「목록에 없는 비서 앱 찾기」로 고른다. */
+    private void showAddable(PluginCall call) {
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        var registered = registeredPackages(prefs);
+        var shareTargets = shareTargets();
+        var packages = CodiHandoff.addable(shareTargets.keySet(), registered,
+            BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_B_PKG);
+        var rows = new java.util.ArrayList<String>();
+        for (String pkg : packages) rows.add(shareTargets.get(pkg));
+        rows.add("목록에 없는 비서 앱 찾기");
+        new android.app.AlertDialog.Builder(getActivity()).setTitle("새 비서 추가")
+            .setItems(rows.toArray(new String[0]), (dialog, index) -> {
+                if (index < packages.size()) addAssistant(call, packages.get(index), rows.get(index));
+                else showAllShareTargets(call, shareTargets, registered);
+            }).setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    /** 예전 전체 목록(글 공유를 받는 모든 앱). 원장이 직접 찾아 들어왔을 때만 보인다. */
+    private void showAllShareTargets(PluginCall call, java.util.Map<String,String> shareTargets,
+                                     java.util.Set<String> registered) {
+        var packages = new java.util.ArrayList<String>();
+        var rows = new java.util.ArrayList<String>();
+        for (var entry : shareTargets.entrySet()) {
+            if (registered.contains(entry.getKey())) continue;
+            packages.add(entry.getKey());
+            rows.add(entry.getValue());
+        }
+        if (packages.isEmpty()) { call.reject("글 공유를 받는 앱이 없어요."); return; }
+        new android.app.AlertDialog.Builder(getActivity()).setTitle("글을 받을 비서 앱")
+            .setItems(rows.toArray(new String[0]), (dialog, index) -> addAssistant(call, packages.get(index), rows.get(index)))
+            .setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    private void addAssistant(PluginCall call, String pkg, String appName) {
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        var slots = new java.util.ArrayList<String>();
+        for (int i = 1; i <= CodiHandoff.MAX_ASSISTANTS; i++) slots.add(prefs.getString("pkg" + i, ""));
+        int slot = CodiHandoff.slotFor(slots, pkg);
+        if (slot == 0) { call.reject("비서는 " + CodiHandoff.MAX_ASSISTANTS + "개까지 등록할 수 있어요."); return; }
+        askName(call, slot, pkg, prefs.getString("label" + slot, appName));
+    }
+
+    /** 부를 이름을 받아 그 칸에 저장한다(이름 바꾸기도 같은 칸 그대로). */
+    private void askName(PluginCall call, int slot, String pkg, String current) {
+        var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        var input = new android.widget.EditText(getActivity());
+        input.setSingleLine();
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+        input.setText(current);
+        new android.app.AlertDialog.Builder(getActivity()).setTitle("비서를 부를 이름")
+            .setView(input).setPositiveButton("저장", (d, w) -> {
+                String alias = input.getText().toString().trim();
+                prefs.edit().putString("pkg" + slot, pkg)
+                    .putString("label" + slot, alias.isEmpty() ? "비서 " + slot : alias)
+                    .putBoolean("configured", true).apply();
+                var result = new JSObject(); result.put("slot", slot); call.resolve(result);
+            }).setNegativeButton("취소", (d, w) -> call.resolve())
+            .setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    private java.util.Set<String> registeredPackages(android.content.SharedPreferences prefs) {
+        var registered = new java.util.HashSet<String>();
+        for (int i = 1; i <= CodiHandoff.MAX_ASSISTANTS; i++) {
+            String pkg = prefs.getString("pkg" + i, "");
+            if (!pkg.isEmpty()) registered.add(pkg);
+        }
+        return registered;
+    }
+
+    /** 글 공유를 받는 설치된 앱(패키지 → 앱 이름). 코디 자신은 뺀다. */
+    private java.util.Map<String,String> shareTargets() {
+        var pm = getContext().getPackageManager();
+        var choices = new java.util.LinkedHashMap<String,String>();
+        var intent = new Intent(Intent.ACTION_SEND).setType("text/plain");
+        for (var app : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
+            String pkg = app.activityInfo.packageName;
+            if (!pkg.equals(getContext().getPackageName()) && app.activityInfo.exported && !choices.containsKey(pkg))
+                choices.put(pkg, app.loadLabel(pm).toString());
+        }
+        return choices;
+    }
+
+    private String appName(String pkg) {
+        var pm = getContext().getPackageManager();
+        try {
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException missing) {
+            return "설치 안 됨";
+        }
     }
 
     /** A WebView may be recreated while the recipient is in front. Keep only a random launch receipt. */

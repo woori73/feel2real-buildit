@@ -1,7 +1,10 @@
 package kr.co.feel2real.codi;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -31,7 +34,68 @@ final class CodiHandoff {
 
   record Assistant(String source, String pkg, String label) {}
 
+  /** 등록할 수 있는 비서 칸 수. */
+  static final int MAX_ASSISTANTS = 5;
+
+  /**
+   * 「새 비서 추가」에 바로 보이는 AI 비서 앱(패키지 이름). 메일·메신저·메모처럼 글 공유만 받는 앱은 넣지 않는다.
+   * 구글 앱(검색)은 공유가 제미나이가 아닌 검색으로 열릴 수 있어 넣지 않고, 「목록에 없는 비서 앱 찾기」로 고른다.
+   */
+  static final List<String> KNOWN_ASSISTANTS = List.of(
+      "com.openai.chatgpt",
+      "com.google.android.apps.bard",
+      "com.anthropic.claude",
+      "com.microsoft.copilot",
+      "ai.perplexity.app.android",
+      "ai.x.grok",
+      "com.deepseek.chat",
+      "com.samsung.android.bixby.agent");
+
   private CodiHandoff() {}
+
+  /** 알려진 AI 비서 앱이거나 빌드 때 받은 비서(A·B) 패키지인가. */
+  static boolean isAssistant(String pkg, String... configured) {
+    if (pkg == null || pkg.trim().isEmpty()) return false;
+    if (KNOWN_ASSISTANTS.contains(pkg)) return true;
+    for (String c : configured) if (pkg.equals(c)) return true;
+    return false;
+  }
+
+  /**
+   * 「새 비서 추가」 목록: 글 공유를 받는 설치된 앱 가운데 AI 비서 앱만, 이미 등록한 앱은 빼고, 설치 목록 순서대로.
+   *
+   * @param shareTargets 글 공유(ACTION_SEND text/plain)를 받는 설치된 앱 패키지
+   * @param registered 이미 등록한 비서 패키지
+   * @param configured 빌드 때 받은 비서 A·B 패키지(비어 있을 수 있음)
+   */
+  static List<String> addable(
+      Collection<String> shareTargets, Collection<String> registered, String... configured) {
+    Set<String> list = new LinkedHashSet<>();
+    for (String pkg : shareTargets)
+      if (isAssistant(pkg, configured) && !registered.contains(pkg)) list.add(pkg);
+    return new ArrayList<>(list);
+  }
+
+  /**
+   * 이 앱을 넣을 칸(1부터). 같은 앱이 이미 있으면 그 칸(이름만 바뀐다), 아니면 첫 빈 칸, 다 찼으면 0.
+   *
+   * @param slots 칸 1..n 에 저장된 패키지(빈 칸은 "" 또는 null)
+   */
+  static int slotFor(List<String> slots, String pkg) {
+    int free = 0;
+    for (int i = 0; i < slots.size(); i++) {
+      String previous = slots.get(i);
+      if (pkg.equals(previous)) return i + 1;
+      if (free == 0 && (previous == null || previous.isEmpty())) free = i + 1;
+    }
+    return free;
+  }
+
+  /** 비서 설정 목록 한 줄: 「부를 이름 · 앱 이름」(둘이 같으면 이름만). */
+  static String row(String label, String appName) {
+    if (appName == null || appName.trim().isEmpty() || appName.trim().equals(label)) return label;
+    return label + " · " + appName.trim();
+  }
 
   /** 공유 글 또는 선택한 글. 다른 동작·빈 글·너무 긴 글은 null 이다(사진은 공유 쪽에서 따로 본다). */
   static Inbound inbound(String action, String type, CharSequence shared, CharSequence selected) {
