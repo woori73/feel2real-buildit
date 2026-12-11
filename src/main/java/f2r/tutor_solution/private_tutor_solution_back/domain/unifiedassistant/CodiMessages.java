@@ -6,6 +6,7 @@ import com.anthropic.helpers.BetaMessageAccumulator;
 import com.anthropic.models.beta.messages.*;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -123,8 +124,13 @@ class CodiMessages implements AutoCloseable {
     return today(clock) + (situation == null ? "" : situation);
   }
 
-  private List<BetaTextBlockParam> systemBlocks() {
-    return List.of(BetaTextBlockParam.builder().text(SYSTEM)
+  /** 학원 도구가 붙은 턴의 고정 지시: SYSTEM + Claude 앱이 커넥터에서 받는 것과 같은 F2R·Wiki 안내문. */
+  static String system(boolean connected) {
+    return connected ? SYSTEM + McpServerGuide.forCodi() : SYSTEM;
+  }
+
+  private List<BetaTextBlockParam> systemBlocks(boolean connected) {
+    return List.of(BetaTextBlockParam.builder().text(system(connected))
         .cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
         BetaTextBlockParam.builder().text(dynamicContext(clock)).build());
   }
@@ -146,7 +152,7 @@ class CodiMessages implements AutoCloseable {
   MessageCreateParams request(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       String userContent, String model) {
     var cache = BetaCacheControlEphemeral.builder().build();
-    var system = systemBlocks();
+    var system = systemBlocks(turn != null);
     var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(system);
     if (turn != null) {
