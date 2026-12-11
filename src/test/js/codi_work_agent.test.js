@@ -306,3 +306,67 @@ test('given a handoff card when choosing its guidance then one short line that n
     assert.ok(!/받을 앱과 대상|비서 앱이 열리면/.test(line));
   }
 });
+
+test('given a poll with no network or a restarting server when deciding then keep following the server turn', () => {
+  // given
+  const { transientPoll } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(transientPoll(null), true);
+  for (const status of [502, 503, 504]) assert.equal(transientPoll({ status }), true);
+  for (const status of [403, 500]) assert.equal(transientPoll({ status }), false);
+});
+
+test('given repeated transient poll failures when waiting then the interval grows up to ten seconds', () => {
+  // given
+  const { pollDelay } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const delays = [0, 1, 2, 3, 10].map(n => pollDelay(n, 2000));
+  // then
+  assert.deepEqual(delays, [2000, 4000, 8000, 10000, 10000]);
+});
+
+test('given a draft saved for a sent turn when the device still holds that unanswered turn then the draft is not put back in the composer', () => {
+  // given
+  const { draftHeldByTurn } = require('../../main/resources/static/js/codi_work_agent.js');
+  const draft = { text: '비서방 대화 정리해 줘', pendingId: 'turn-1', files: [] };
+  // when / then
+  assert.equal(draftHeldByTurn(draft, { requestId: 'turn-1' }), true);
+  assert.equal(draftHeldByTurn(draft, { requestId: 'other' }), false);
+  assert.equal(draftHeldByTurn(draft, null), false);
+  assert.equal(draftHeldByTurn({ text: '쓰던 글', pendingId: null }, { requestId: 'turn-1' }), false);
+});
+
+test('given the server does not know a turn when deciding then resend only turns the server never accepted', () => {
+  // given
+  const { missingTurnAction } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(missingTurnAction({ requestId: 'turn-1' }), 'resend');
+  assert.equal(missingTurnAction({ requestId: 'turn-1', accepted: true }), 'ask');
+});
+
+test('given a saved unanswered turn when resending then the same request id, text and photo sources go out again', () => {
+  // given
+  const { resendSubmission } = require('../../main/resources/static/js/codi_work_agent.js');
+  const photo = new File([new Uint8Array([1])], 'exam.jpg', { type: 'image/jpeg' });
+  const saved = { requestId: 'turn-1', text: '채점해 줘', files: [{ file: photo, name: 'exam.jpg', source: 'inbox-1' }],
+    request: { requestId: 'turn-1', conversationId: 'room', message: '채점해 줘', brain: 'auto', attachmentSources: ['inbox-1'] } };
+  // when
+  const submission = resendSubmission(saved, [photo]);
+  // then
+  assert.deepEqual(submission.request, saved.request);
+  assert.notEqual(submission.request, saved.request);
+  assert.deepEqual(submission.photos, [photo]);
+  assert.deepEqual(submission.originals, [photo]);
+});
+
+test('given an older saved turn without the request body when resending then rebuild it from the text and attachment sources', () => {
+  // given
+  const { resendSubmission } = require('../../main/resources/static/js/codi_work_agent.js');
+  const photo = new File([new Uint8Array([1])], 'exam.jpg', { type: 'image/jpeg' });
+  // when
+  const withPhoto = resendSubmission({ requestId: 'turn-2', text: '', files: [{ file: photo, name: 'exam.jpg' }] }, [photo]);
+  const textOnly = resendSubmission({ requestId: 'turn-3', text: '지난주 출결 분석해 줘', files: [] }, []);
+  // then
+  assert.deepEqual(withPhoto.request, { requestId: 'turn-2', message: '', attachmentSources: [null] });
+  assert.deepEqual(textOnly, { request: { requestId: 'turn-3', message: '지난주 출결 분석해 줘' }, photos: null, originals: [] });
+});

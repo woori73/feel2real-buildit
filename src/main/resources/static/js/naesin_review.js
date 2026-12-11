@@ -5,7 +5,9 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  let data = null, filter = 'wrong', examCode = null;
+  let data = null, filter = 'wrong', examCode = null, attemptId = null;
+  // 강사 함께 점검 화면(/dashboard/exam-results/{id}/review)은 응시 기록의 해설 API를 쓴다(ExamCheck, 2026-12-11).
+  const staff = () => window.ExamCheck && ExamCheck.mode() === 'staff';
 
 
   function itemHtml(it, n) {
@@ -13,7 +15,7 @@
     const auto = !data.versionHash || it.autoScore;
     const state = !auto ? '' : it.isCorrect ? 'is-right' : 'is-wrong';
     const mine = it.yourAnswer ? (it.choices.length ? NT.circ(it.yourAnswer) : it.yourAnswer) : '안 씀';
-    return '<article class="nt-item ' + state + '" id="q' + n + '">'
+    return '<article class="nt-item ' + state + '" id="q' + n + '" data-qid="' + NT.esc(it.questionId) + '" data-order="' + NT.esc(it.orderNo) + '">'
       + '<div class="nt-item-head"><span class="nt-qno" aria-label="' + number + '번 ' + (!auto ? '교사 채점' : it.isCorrect ? '맞음' : '틀림') + '">' + number + '</span>'
       + '<span class="nt-ans">내 답 <b>' + NT.esc(mine) + '</b></span>'
       + '<span class="nt-ans">정답 <b class="nt-right">' + (auto ? NT.esc(NT.circ(it.correctAnswer)) : '교사 채점') + '</b></span>'
@@ -37,11 +39,11 @@
       + '<div class="nt-score">'
       + '<div class="nt-score-pen" aria-label="점수 ' + data.totalScaled + '점, 만점 ' + data.totalMax + '점"><b>' + (data.totalScaled == null ? '-' : data.totalScaled) + '</b><span>/ ' + (data.totalMax == null ? '-' : data.totalMax) + '</span></div>'
       + '<div class="nt-score-text"><p class="nt-score-big">' + items.length + '문항 중 ' + right + '문항 맞음 · ' + wrong + '문항 틀림</p>'
-      + (blank ? '<p>답하지 않은 문항 ' + blank + '개는 틀린 것으로 채점했습니다.</p>' : '')
+      + (blank ? '<p>틀린 ' + wrong + '문항 = 오답 ' + (wrong - blank) + ' + 무응답(답 안 함) ' + blank + '</p>' : '')
       + (data.overtime ? '<p>시험 시간이 끝난 뒤 제출되었습니다.</p>' : '')
       + '<p><small>' + NT.esc(data.bandDisclaimer || '') + (sec && sec.accuracy != null ? ' 정답률 ' + sec.accuracy + '%' : '') + '</small></p></div></div>'
       + '<section class="nt-ox" aria-labelledby="nt-ox-t"><h2 id="nt-ox-t">문항별 채점</h2><div class="nt-ox-grid">'
-      + items.map((it, k) => '<button type="button" class="nt-ox-cell' + (it.yourAnswer ? '' : ' is-blank') + '" data-jump="' + (k + 1) + '" aria-label="' + (k + 1) + '번 ' + (it.isCorrect ? '맞음' : '틀림') + '">' + (k + 1) + '<span>' + (it.isCorrect ? '○' : '╱') + '</span></button>').join('')
+      + items.map((it, k) => '<button type="button" class="nt-ox-cell' + (it.yourAnswer ? '' : ' is-blank') + '" data-jump="' + (k + 1) + '" aria-label="' + (k + 1) + '번 ' + (it.isCorrect ? '맞음' : it.yourAnswer ? '틀림' : '무응답') + '">' + (k + 1) + '<span>' + (it.isCorrect ? '○' : '╱') + '</span></button>').join('')
       + '</div></section>'
       + '<div class="nt-filter" role="group" aria-label="복습할 문항">'
       + '<button type="button" data-filter="wrong" aria-pressed="' + (filter === 'wrong') + '">틀린 문제 ' + wrong + '</button>'
@@ -58,9 +60,11 @@
       if (filter === 'wrong' && items[n - 1].isCorrect) { filter = 'all'; render(); }
       const el = $('q' + n); if (el) el.scrollIntoView({ block: 'start' });
     }));
-    if (data.versionHash) $('nt-again').remove();
+    if (data.versionHash || staff()) $('nt-again').remove();
+    if (staff()) { $('nt-list').textContent = '새 응시 기록으로'; $('nt-list').href = ExamCheck.backUrl() || '/dashboard/exam-results'; const back = $('nt-back'); if (back) back.href = $('nt-list').href; }
     else $('nt-again').addEventListener('click', again);
-    if (examCode) { $('nt-list').href = NT.listUrl(examCode); const back = $('nt-back'); if (back) back.href = NT.listUrl(examCode); }
+    if (examCode && !staff()) { $('nt-list').href = NT.listUrl(examCode); const back = $('nt-back'); if (back) back.href = NT.listUrl(examCode); }
+    if (window.ExamCheck) ExamCheck.decorate($('review'), data.items, { attemptId, toggles: false, chips: false });
   }
 
   async function again() {
@@ -73,15 +77,19 @@
 
   async function boot() {
     const id = new URLSearchParams(location.search).get('attempt');
-    if (!id) { location.href = NT.pageBase(); return; }
-    try { data = await NT.api(NT.attemptsApi() + '/' + encodeURIComponent(id) + '/review'); }
+    attemptId = id;
+    if (!id && !staff()) { location.href = NT.pageBase(); return; }
+    const own = NT.attemptsApi() + '/' + encodeURIComponent(id) + '/review';
+    try { data = await NT.api(window.ExamCheck ? ExamCheck.reviewApi(own) : own); }
     catch (e) {
       $('review').innerHTML = '<p class="nt-msg">채점 결과를 열 수 없습니다. ' + NT.esc(e.message) + '</p><p class="nt-msg"><a class="nt-btn" href="' + NT.pageBase() + '">목록으로</a></p>';
       return;
     }
     if (data.kind !== 'NAESIN') { location.replace(NT.pageBase()); return; }
     // 채점 결과에는 시험 코드가 없어 응시 기록에서 찾는다(학교 페이지로 돌아가기·다시 풀기에 쓴다).
-    try { const me = (await NT.api(NT.attemptsApi())).find(h => h.attemptId === data.attemptId); examCode = me && me.examCode; } catch (e) { /* 목록 주소는 기본값 */ }
+    if (!staff()) {
+      try { const me = (await NT.api(NT.attemptsApi())).find(h => h.attemptId === data.attemptId); examCode = me && me.examCode; } catch (e) { /* 목록 주소는 기본값 */ }
+    }
     data.items.sort((a, b) => (a.orderNo || 0) - (b.orderNo || 0));
     if (!data.items.some(i => !i.isCorrect)) filter = 'all';
     document.title = '채점 결과 · ' + data.examTitle;

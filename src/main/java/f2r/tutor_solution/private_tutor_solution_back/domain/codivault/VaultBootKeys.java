@@ -95,12 +95,11 @@ public class VaultBootKeys implements EnvironmentPostProcessor, Ordered {
     return values;
   }
 
-  /** 금고 값 → 환경변수 이름의 속성. 파일 경로형(ChatGPT)·GitHub 전용 열쇠는 넣지 않는다. */
+  /** 금고 값 → 환경변수 이름의 속성. 파일 경로형(ChatGPT) 열쇠는 넣지 않는다. */
   static Map<String, Object> properties(Map<String, String> values, String envJwt, String wikiSecret) {
     Map<String, Object> props = new HashMap<>();
     values.forEach((name, value) -> {
       ServiceKey key = ServiceKey.valueOf(name);
-      if (key.githubSecret()) return;
       for (String env : key.envNames()) props.put(env, value);
     });
     if (values.containsKey("JWT_SECRET") && (wikiSecret == null || wikiSecret.isBlank())

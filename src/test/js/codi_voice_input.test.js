@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createVoiceInput, insertTranscript, segmentText, sessionTail, useContinuous, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
+const { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
@@ -652,5 +652,89 @@ test('given 연속 모드를 못 쓰는 다리 when 받아쓰면 then 기존 구
   assert.equal(f.value(), '기존 메모 오늘 수업');
   assert.equal(f.starts.length, 2);
   for (const options of f.starts) assert.equal(options.segmented, undefined);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+// 긴 받아쓰기(약 10단어): 인식기가 중간 결과를 새로 시작하거나, 확정에 마지막 부분만 담아 보내도 앞말을 잃지 않는다.
+const FIRST = '오늘 가람중 2학년 직보 수업은 세 시에 시작하고 교재는 기출 모음집으로';
+const SECOND = '숙제는 30쪽까지 내 줘';
+
+test('given segmentText when 확정이 들린 말의 끝부분만이면 then 앞말을 지우지 않는다', () => {
+  // given
+  const heard = FIRST + ' ' + SECOND;
+  // when / then
+  assert.equal(segmentText(SECOND, heard), heard);
+  assert.equal(segmentText('숙제는 30쪽까지 내 줘.', heard), heard);
+  assert.equal(segmentText(SECOND, SECOND, [FIRST]), FIRST + ' ' + SECOND);
+  assert.equal(segmentText('숙제는 서른 쪽까지 내 줘', '숙제는 30쪽까지', [FIRST]), FIRST + ' 숙제는 서른 쪽까지 내 줘');
+  assert.equal(segmentText(FIRST + ' ' + SECOND, '숙제는', [FIRST]), FIRST + ' ' + SECOND);
+  assert.equal(segmentText('', SECOND, [FIRST]), FIRST + ' ' + SECOND);
+});
+
+test('given trackPartial when 중간 결과가 처음부터 다시 시작되면 then 앞말을 덩어리로 보관하고, 고침·짧은 반복은 덩어리로 보지 않는다', () => {
+  // given
+  const empty = [];
+  // when / then: 처음 듣는 말
+  assert.deepEqual(trackPartial(empty, '', '오늘'), { chunks: [], heard: '오늘' });
+  // when / then: 이어 말함
+  assert.deepEqual(trackPartial(empty, '오늘', '오늘 가람중'), { chunks: [], heard: '오늘 가람중' });
+  // when / then: 인식기가 새로 시작(짧고 다르게 시작)
+  assert.deepEqual(trackPartial(empty, FIRST, '숙제는'), { chunks: [FIRST], heard: '숙제는' });
+  // when / then: 앞부분만 다시 온 늦은 결과는 더 긴 말을 유지
+  assert.deepEqual(trackPartial(empty, FIRST, '오늘 가람중'), { chunks: [], heard: FIRST });
+  // when / then: 비슷한 길이의 고침은 바꿔 쓴다
+  assert.deepEqual(trackPartial(empty, '이 정 확인해', '일정 확인해'), { chunks: [], heard: '일정 확인해' });
+  assert.deepEqual(trackPartial(empty, FIRST, '  '), { chunks: [], heard: FIRST });
+});
+
+test('given 구간 반복 받아쓰기 when 약 10단어 뒤 중간 결과가 새로 시작되고 확정에 뒷말만 오면 then 기존 입력 뒤에 전부 남는다', async () => {
+  // given
+  const { f, partial, previews } = partialFixture();
+  const { promise } = await started(f);
+  // when
+  partial('오늘 가람중 2학년'); partial(FIRST); partial('숙제는'); partial(SECOND);
+  f.result([SECOND]); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 ' + FIRST + ' ' + SECOND);
+  assert.equal(previews.at(-1), FIRST + ' ' + SECOND);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 구간 반복 받아쓰기 when 중간 결과는 전부인데 확정이 뒷말만이면 then 전부 넣고 다음 구간도 뒤에 붙인다', async () => {
+  // given
+  const { f, partial } = partialFixture();
+  const { promise } = await started(f);
+  // when: 1구간
+  partial(FIRST); partial(FIRST + ' ' + SECOND); f.result([SECOND]); await tick();
+  // when: 인식기 재시작 뒤 2구간
+  partial('그리고 내일은'); f.result(['그리고 내일은 휴강']); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 ' + FIRST + ' ' + SECOND + ' 그리고 내일은 휴강');
+  assert.equal(f.starts.length, 3);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 한 구간 안에서 중간 결과가 새로 시작되고 구간 확정이 뒷말만이면 then 앞말을 지우지 않고 다음 구간을 잇는다', async () => {
+  // given
+  const { f, handlers, partial } = continuousFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial(FIRST); partial('숙제는'); partial(SECOND); segment(handlers, SECOND);
+  partial('그리고'); segment(handlers, '그리고 내일은 휴강');
+  // then
+  assert.equal(f.value(), '기존 메모 ' + FIRST + ' ' + SECOND + ' 그리고 내일은 휴강');
+  assert.equal(f.starts.length, 1);
+  f.controller.cancel(); f.result([], ended); await promise;
+});
+
+test('given 전화 모드 when 긴 말 뒤 확정이 뒷말만이면 then 그 차례에 말 전체가 들어간다', async () => {
+  // given
+  const { f, partial } = partialFixture({}, { mode: 'talk' });
+  const { promise } = await started(f);
+  // when
+  partial(FIRST); partial('숙제는'); f.result([SECOND]); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 ' + FIRST + ' ' + SECOND);
   f.controller.cancel(); f.result([]); await promise;
 });
