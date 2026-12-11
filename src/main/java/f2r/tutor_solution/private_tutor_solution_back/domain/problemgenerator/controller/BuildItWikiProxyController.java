@@ -44,6 +44,9 @@ public class BuildItWikiProxyController {
   private final WikiIdentitySigner identitySigner;
   private final QuestionWikiRepository questionWikiRepository;
   private final ConcurrentMap<Long, Deque<Instant>> questionWikiAiSuccesses = new ConcurrentHashMap<>();
+  /** 클라우드 작업 세션의 작업 열쇠(f2rj_…) 확인. 없으면(테스트 등) 작업 열쇠를 받지 않는다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpWorkerJobTokens workerJobTokens;
 
   public BuildItWikiProxyController(
       AuthenticatedUserResolver authenticatedUserResolver,
@@ -59,6 +62,19 @@ public class BuildItWikiProxyController {
     String prefix = "/problem-generator/wiki";
     String targetPath = request.getRequestURI().substring(prefix.length());
     JwtTokenProvider.AuthenticatedPrincipal principal = authenticatedUserResolver.currentPrincipal().orElse(null);
+    JwtTokenProvider.AuthenticatedPrincipal worker = null;
+    if (isMcpPath(targetPath) && f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpWorkerJobTokens
+        .looksLike(request.getHeader("Authorization"))) {
+      // 작업 열쇠는 F2R가 확인하고, Wiki에는 열쇠 대신 연결 주인 신원 + 작업자 서명을 넘긴다(열쇠 원문은 Wiki로 가지 않음).
+      try {
+        if (workerJobTokens == null) throw new IllegalStateException();
+        worker = workerJobTokens.verify(request.getHeader("Authorization")).owner();
+      } catch (RuntimeException e) {
+        return ResponseEntity.status(401).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .body("{\"error\":\"unauthorized\"}".getBytes(StandardCharsets.UTF_8));
+      }
+      principal = null;
+    }
     if (principal == null && !isMcpPath(targetPath)) {
       return normalizedGatewayError(HttpStatus.UNAUTHORIZED.value(), "로그인이 필요합니다.");
     }
@@ -92,8 +108,10 @@ public class BuildItWikiProxyController {
       String workspaceOverride = request.getHeader(WIKI_WORKSPACE_HEADER);
       if (workspaceOverride != null && !workspaceOverride.isBlank()) builder.header(WIKI_WORKSPACE_HEADER, workspaceOverride);
     }
+    if (worker != null) identitySigner.signWorker(builder, worker);
     if (isMcpPath(targetPath)) {
       for (String headerName : MCP_FORWARDED_REQUEST_HEADERS) {
+        if (worker != null && ("Authorization".equals(headerName) || "X-Api-Key".equals(headerName))) continue;
         String value = request.getHeader(headerName);
         if (value != null) builder.header(headerName, value);
       }

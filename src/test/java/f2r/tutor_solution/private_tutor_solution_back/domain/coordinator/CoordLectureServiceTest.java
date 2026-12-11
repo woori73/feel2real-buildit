@@ -209,6 +209,24 @@ class CoordLectureServiceTest {
   }
 
   @Test
+  @DisplayName("given 클라우드 작업자 호출이 설정됨 / when 콘티를 최종 승인 / then 그 인강 id·LECTURE로 작업자를 부르고 요금 확인 단계에서는 부르지 않는다")
+  void approve_dispatchesCloudWorkerOnlyWhenApproved() {
+    // given
+    CodiWorkerDispatch dispatch = org.mockito.Mockito.mock(CodiWorkerDispatch.class);
+    service.setWorkerDispatch(dispatch);
+    String jobId = requested(20);
+    service.contiSave(ADMIN, jobId, JSON.createObjectNode().set("scenes", scenes(8, 8, 4)));
+    String token = (String) service.approve(ADMIN, jobId, null).get("confirm_token");
+    org.mockito.Mockito.verifyNoInteractions(dispatch);
+
+    // when
+    service.approve(ADMIN, jobId, token);
+
+    // then
+    org.mockito.Mockito.verify(dispatch).jobReady(jobId, CoordLectureService.KIND, CoordJob.APPROVED);
+  }
+
+  @Test
   @DisplayName("given 콘티 미저장 / when 승인 / then 거부한다")
   void approve_requiresConti() {
     // given + when + then

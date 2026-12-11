@@ -79,7 +79,7 @@
 - 공개 홈(`/`) AI Coordinator 중심 개편(2026-11-21, 섹션 순서·메뉴 4묶음·부정행위 방지 소개): [검증](verification/home-coordinator-20261121/README.md).
 - 공개 홈 맞춤문제 삭제·「서비스 도입 문의」(전화·이메일) 연결(2026-11-23): [FLOWS.md](FLOWS.md) 「공개 홈 서비스 도입 문의」.
 - 수업 준비 › 학습지(`/dashboard/worksheets`, V1138) 현황 표·CRUD 범위·대표 결정 목록·2차 이후 순서: [lesson-prep/README.md](lesson-prep/README.md).
-- F2R 학습 사이트 두 페이지 구조(학생 풀이 / Claude와 함께 제작): [lesson-prep/SITE_PLAN.md](lesson-prep/SITE_PLAN.md). 제작 공장(`/dashboard/factory`, 공정 6단계·검수 3곳·게시 절차·CRUD 범위): [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+- F2R 학습 사이트 두 페이지 구조(학생 풀이 / Claude와 함께 제작): [lesson-prep/SITE_PLAN.md](lesson-prep/SITE_PLAN.md). 제작 공장(`/dashboard/factory`, 공정 6단계·검수 1곳·게시 절차·CRUD 범위): [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 - 학생이 문제 푸는 페이지(`/learn`, 과목·시험 탭 → 풀기, TOEIC 파트·유형별, 타과목 게시 계약): [learn-hub/README.md](learn-hub/README.md).
 - 수강료 청구 링크·입금 자동 대조·결제창 뼈대(시험 모드, 스위치 기본 OFF): [방식 비교](easy/payment/TUITION_PAYMENT_RESEARCH.md), [설계·대표 결정 목록](easy/payment/TUITION_PAYMENT_DESIGN.md), [화면](verification/tuition-payment-20261122/README.md).
 - 매일 자료 수집(반자동, 2026-11-23): `/admin/hub` "오늘 자료 수집" 점검 칸·Claude 요청 문구 — [11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md) 9절. 결제선생은 자동수집 목록에서 빼고 `/admin/hub` "자주 가는 곳" 바로가기로(같은 문서 8절).
@@ -89,6 +89,7 @@
 - **코디 둘러보기(맡길 수 있는 일, 12.8)**: [CODI_TASK_CATALOG_r1](codi/CODI_TASK_CATALOG_r1.md) — 다른 원장들이 맡긴 일을 카드로. 숫자는 실제 집계만, 10 미만 숨김. 피클 화면 복제 금지.
 - **코디 화면 카드(글 대신 화면, 12.8)**: [CODI_UI_CARDS_r1](codi/CODI_UI_CARDS_r1.md) — 서버가 도구 결과로 만드는 보기 카드 6종. AI가 화면 코드를 만들지 않음, 버튼은 입력창 채우기만.
 - **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
+- **자동 제작 연결·클라우드 작업자 바로 깨우기(12.11)**: [WORKER_WORKFLOW_r1](codi/WORKER_WORKFLOW_r1.md) — 문제제작·인강을 맡기면 서버가 원장 작업자 저장소에 repository_dispatch → 원장 Claude 요금제 세션이 바로 처리. 설정은 /mcp/connections 「자동 제작 연결」에 두 값(Claude 토큰·GitHub 토큰) 한 번. 작업마다 짧은 작업 열쇠(F2R·Wiki MCP 공통, 범위 = 원장 연결). 끊기면 한 줄로 알리고 다시 연결하면 남은 작업 재시작.
 - **코디 앞으로 할 일(12월 결선까지)**: [CODI_ROADMAP_r1](codi/CODI_ROADMAP_r1.md) — 순위·담당·마감·의존 관계 표, 경쟁 서비스 확인 기록, 5층 진행 상태.
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
 - **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
