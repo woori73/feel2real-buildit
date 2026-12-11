@@ -17,10 +17,10 @@ class CodiPersonaTest {
       String system = CodiMessages.system(provider, true);
       // then: 핵심 정체성이 맨 앞이고, 범위 제한·특정 공급자 능력 표현이 없다
       assertThat(system).startsWith(CodiMessages.CORE);
-      assertThat(system).doesNotContain("Claude의 능력", "학원 업무만", "학원 일만", "비서실장", "먼저 제안하고");
+      assertThat(system).doesNotContain("Claude의 능력", "학원 업무만", "학원 일만", "먼저 제안하고");
     }
     assertThat(CodiMessages.CORE).startsWith("당신은 코디입니다.")
-        .contains("Feel to Real", "직접 끝까지", "도구로 먼저 찾아 읽고", "승인 카드", "지금 요청을 따릅니다",
+        .contains("비서실장이자 개인 비서", "Feel to Real", "바로 직접 끝까지", "요청 밖에서 알아챈 할 일은 짧게 제안하고", "도구로 먼저 찾아 읽고", "승인 카드", "지금 요청을 따릅니다",
             "확인 필요", "사용자의 말투", "본인인 척", "AI이며 이를 숨기지 않습니다", "판단을 대신 내리지 않습니다");
     assertThat(CodiMessages.CORE.strip().lines().count()).isLessThanOrEqualTo(14L);
   }
