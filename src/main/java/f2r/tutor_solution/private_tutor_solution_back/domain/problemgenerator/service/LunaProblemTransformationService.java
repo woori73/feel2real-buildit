@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.problemgenerator.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,7 +37,7 @@ public class LunaProblemTransformationService {
       if (!result.ok()) throw new IllegalStateException(result.errorMessage());
       return stripCodeFence(result.text());
     }
-    String apiKey = System.getenv("OPENAI_API_KEY");
+    String apiKey = ServiceKeys.lookup(ServiceKey.OPENAI_API_KEY, System.getenv("OPENAI_API_KEY"));
     if (apiKey == null || apiKey.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY 서버 환경변수가 설정되지 않았습니다.");
     }
