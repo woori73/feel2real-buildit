@@ -13,9 +13,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class StudentExamImageAccess implements NaesinImageViewerAccess {
 
+  /** 지정이 하나도 없는 회원(대부분)은 그림마다 무거운 조회를 하지 않는다. */
+  static final String VIEWER_SQL = "SELECT COUNT(*) FROM student_exam_viewers WHERE user_id = ? AND revoked_at IS NULL";
+
+  /**
+   * tp_exams는 V1076에서 정렬 규칙을 적지 않아 DB 기본값(새 MySQL 8 DB면 utf8mb4_0900_ai_ci)을 따르고,
+   * student_exam_results는 utf8mb4_unicode_ci다. 그래서 시험 코드 비교에 정렬 규칙을 명시한다(없으면 Illegal mix of collations).
+   */
   static final String SQL = "SELECT COUNT(*) FROM student_exam_viewers v"
       + " JOIN student_exam_results r ON r.business_id = v.business_id"
-      + " JOIN tp_exams e ON e.exam_code = r.exam_code"
+      + " JOIN tp_exams e ON e.exam_code = r.exam_code COLLATE utf8mb4_unicode_ci"
       + " JOIN tp_questions q ON q.exam_id = e.exam_id"
       + " WHERE v.user_id = ? AND v.revoked_at IS NULL"
       + " AND (q.prompt LIKE ? ESCAPE '!' OR q.body_text LIKE ? ESCAPE '!' OR q.choices_json LIKE ? ESCAPE '!'"
@@ -32,6 +39,8 @@ public class StudentExamImageAccess implements NaesinImageViewerAccess {
     // 응시 기록 열람 규칙(StudentExamAdminService.requireViewer)과 같이 해제되지 않은 지정만 본다. 재원생 앱 계정(음수 id)은 지정될 수 없다.
     if (p == null || p.userId() == null || p.userId() <= 0 || StudentAppPrincipals.ROLE.equals(p.role())) return false;
     if (imagePath == null || !imagePath.startsWith("/naesin/") || imagePath.contains("..")) return false;
+    Long viewer = jdbc.queryForObject(VIEWER_SQL, Long.class, p.userId());
+    if (viewer == null || viewer == 0) return false;
     String like = "%" + escapeLike(imagePath) + "%";
     Long n = jdbc.queryForObject(SQL, Long.class, p.userId(), like, like, like, like);
     return n != null && n > 0;

@@ -2,6 +2,12 @@
   'use strict';
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   const box = document.getElementById('rv-items');
+  // exam_check.js가 없는 곳(예: 단위 테스트의 가짜 화면)에서는 점검 기능 없이 예전 해설만 그린다.
+  const ExamCheck = window.ExamCheck || {
+    mode: () => null, reviewApi: own => own, backUrl: () => null, decorate: () => {},
+    isBlank: it => !it || it.yourAnswer == null || String(it.yourAnswer).trim() === '',
+    isWrong: it => !!it && it.autoScore !== false && it.correctAnswer != null && String(it.correctAnswer).trim() !== '' && it.isCorrect !== true
+  };
 
   async function boot() {
     const id = new URLSearchParams(location.search).get('attempt');

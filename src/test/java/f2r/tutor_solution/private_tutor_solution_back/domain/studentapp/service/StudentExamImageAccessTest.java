@@ -27,6 +27,7 @@ class StudentExamImageAccessTest {
   void designatedTutor_imageInAcademyResults_allowed() {
     // given
     String like = "%/naesin/demo-m2-2026-2/r03/q01!_a.webp%";
+    when(jdbc.queryForObject(StudentExamImageAccess.VIEWER_SQL, Long.class, 21L)).thenReturn(1L);
     when(jdbc.queryForObject(StudentExamImageAccess.SQL, Long.class, 21L, like, like, like, like)).thenReturn(1L);
     // when / then
     assertThat(access.canView(tutor, IMG)).isTrue();
@@ -36,9 +37,20 @@ class StudentExamImageAccessTest {
   @DisplayName("given 지정 안 된 회원이거나 해제됐거나 다른 학원 시험의 그림(조회 0건) when 확인하면 then 거부")
   void notDesignatedOrOtherAcademy_denied() {
     // given
+    when(jdbc.queryForObject(StudentExamImageAccess.VIEWER_SQL, Long.class, 21L)).thenReturn(1L);
     when(jdbc.queryForObject(eq(StudentExamImageAccess.SQL), eq(Long.class), any(Object[].class))).thenReturn(0L);
     // when / then
     assertThat(access.canView(tutor, IMG)).isFalse();
+  }
+
+  @Test
+  @DisplayName("given 어느 학원에도 지정되지 않은 회원 when 그림을 확인하면 then 시험 문항 조회 없이 거부한다")
+  void noViewerRow_deniedWithoutJoinQuery() {
+    // given
+    when(jdbc.queryForObject(StudentExamImageAccess.VIEWER_SQL, Long.class, 21L)).thenReturn(0L);
+    // when / then
+    assertThat(access.canView(tutor, IMG)).isFalse();
+    verify(jdbc, never()).queryForObject(eq(StudentExamImageAccess.SQL), eq(Long.class), any(Object[].class));
   }
 
   @Test
