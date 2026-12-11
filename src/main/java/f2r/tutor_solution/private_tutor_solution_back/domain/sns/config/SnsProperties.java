@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.sns.config;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -52,6 +55,15 @@ public class SnsProperties {
     private String authorizeUrl = "https://www.instagram.com/oauth/authorize";
     private String tokenUrl = "https://api.instagram.com/oauth/access_token";
     private int timeoutSeconds = 30;
+
+    /** 「열쇠 한곳」(금고) 값이 먼저, 없으면 설정값. */
+    public String getAppId() {
+      return ServiceKeys.lookup(ServiceKey.SNS_META_APP_ID, appId);
+    }
+
+    public String getAppSecret() {
+      return ServiceKeys.lookup(ServiceKey.SNS_META_APP_SECRET, appSecret);
+    }
   }
 
   public boolean budgetConfigured() {
@@ -59,7 +71,7 @@ public class SnsProperties {
   }
 
   public boolean metaConfigured() {
-    return notBlank(meta.appId) && notBlank(meta.appSecret);
+    return notBlank(meta.getAppId()) && notBlank(meta.getAppSecret());
   }
 
   public String effectiveRedirectUri() {

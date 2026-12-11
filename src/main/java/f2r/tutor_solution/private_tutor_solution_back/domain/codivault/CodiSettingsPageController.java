@@ -22,6 +22,8 @@ class CodiSettingsPageController {
     response.setHeader("Cache-Control", "no-store");
     try {
       model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(access.requireAcademy(principal)));
+      // 「열쇠 한곳」의 서버 열쇠 줄은 관리자에게만 보인다(API도 관리자만).
+      model.addAttribute("serviceKeysAdmin", "ADMIN".equals(principal.role()));
     } catch (AccessDeniedException e) {
       return "redirect:/codi";
     }
