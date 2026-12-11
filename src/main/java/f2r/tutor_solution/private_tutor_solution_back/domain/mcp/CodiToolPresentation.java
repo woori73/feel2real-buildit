@@ -96,6 +96,8 @@ public final class CodiToolPresentation {
     var lines = new java.util.ArrayList<String>();
     lines.add(action);
     if (!title.isEmpty()) lines.add(title);
+    // 비서방 글은 원장이 올릴 본문을 그대로 보고 승인한다.
+    if (McpAssistantRoomTools.POST.equals(tool)) lines.add(field(tool, args, "body"));
     String month = field(tool, args, "month");
     if (!month.isEmpty()) lines.add("대상 월 · " + month);
     for (String key : java.util.List.of("amount", "paidAmount", "billedAmount")) {
