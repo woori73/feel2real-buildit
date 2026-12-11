@@ -126,7 +126,7 @@ final class CodiAgentPrompt {
                 "month", field("string", "대상 월 YYYY-MM 또는 MM. 생략하면 이번 달"),
                 "amount", field("integer", "사용자가 말한 원 단위 금액. 추측 금지"),
                 "paidOn", field("string", "지정한 납부일 YYYY-MM-DD. 생략하면 오늘")), "studentId", "action"),
-        tool("f2r_attendance_check", "유효한 출결을 조회합니다. 오늘 학원 전체는 studentId 생략. 이번 주·기간(최대 366일)·마지막 출석은 선택한 학생만.",
+        tool("f2r_attendance_check", "유효한 출결을 조회합니다. 오늘 학원 전체는 studentId 생략(오늘 올 학생 전원과 상태, 미기록은 결석 아님). 이번 주·기간(최대 366일)·마지막 출석은 선택한 학생만.",
             Map.of("studentId", field("integer", "먼저 검색한 학생 ID"),
                 "period", Map.of("type", "string", "enum", List.of("TODAY", "THIS_WEEK", "RANGE", "LAST_CHECK_IN")),
                 "from", field("string", "RANGE 시작일 YYYY-MM-DD"), "to", field("string", "RANGE 종료일 YYYY-MM-DD"),

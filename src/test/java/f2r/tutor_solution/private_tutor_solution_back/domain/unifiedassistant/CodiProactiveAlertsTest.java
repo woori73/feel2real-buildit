@@ -377,8 +377,7 @@ class CodiProactiveAlertsTest {
   // ---------------------------------------------------------------- 보강이 안 잡힌 결석(ABSENCE_MAKEUP)
 
   private static CodiProactiveAlerts.Absence absence(long id, long student, String name, String klass, int day) {
-    return new CodiProactiveAlerts.Absence(id, student, name, klass, LocalDate.of(2026, 12, day),
-        LocalDate.of(2026, 12, day).atTime(16, 0));
+    return new CodiProactiveAlerts.Absence(id, student, name, klass, LocalDate.of(2026, 12, day));
   }
 
   private static CodiProactiveAlerts.Facts absenceFacts(List<CodiProactiveAlerts.Absence> absences) {
@@ -386,10 +385,10 @@ class CodiProactiveAlertsTest {
   }
 
   @Test
-  void givenAbsenceWithoutMakeup_whenComposing_thenOneCardWithMaskedNamesClassDateAndThreeActions() {
+  void givenAbsenceWithoutMakeup_whenComposing_thenOneCardWithMaskedNamesClassDateAndPerStudentActions() {
     // given
     var open = CodiProactiveAlerts.unresolved(
-        List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9)), List.of(), 0);
+        List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9)), List.of(), 0, java.util.Set.of());
 
     // when
     var alerts = CodiProactiveAlerts.compose(absenceFacts(open));
@@ -402,12 +401,17 @@ class CodiProactiveAlertsTest {
       assertThat(a.title() + a.detail() + a.actions()).doesNotContain("김민수", "이수(");
       assertThat(a.hideKey()).isEqualTo("ABSENCE_MAKEUP:12");
       assertThat(a.actions()).extracting(CodiProactiveAlerts.Action::type, CodiProactiveAlerts.Action::label)
-          .containsExactly(org.assertj.core.groups.Tuple.tuple("ASK", "보강 안내문 만들기"),
+          .containsExactly(org.assertj.core.groups.Tuple.tuple("ASK", "김○수 안내문"),
+              org.assertj.core.groups.Tuple.tuple("ASK", "이○ 안내문"),
               org.assertj.core.groups.Tuple.tuple("HIDE", "이번 건만 넘기기"),
               org.assertj.core.groups.Tuple.tuple("HIDE", "이 알림 끄기"));
-      assertThat(a.actions().get(1).value()).isEqualTo("ITEM");
-      assertThat(a.actions().get(2).value()).isEqualTo("KIND");
-      assertThat(a.actions().getFirst().value()).contains("김○수(중2반, 12월 8일)", "보강 안내문 초안", "실명은 넣지 말고");
+      assertThat(a.actions().get(2).value()).isEqualTo("ITEM");
+      assertThat(a.actions().get(3).value()).isEqualTo("KIND");
+      assertThat(a.actions().getFirst().value()).contains("김○수(중2반, 12월 8일)", "보강 안내문 초안", "실명은 넣지 말고")
+          .doesNotContain("이○");
+      assertThat(a.actions().getFirst().ref()).isEqualTo("ABSENCE_MAKEUP:10");
+      assertThat(a.actions().get(1).ref()).isEqualTo("ABSENCE_MAKEUP:12");
+      assertThat(a.actions().get(2).ref()).isNull();
     });
     assertThat(CodiProactiveAlerts.KEY.matcher(alerts.getFirst().hideKey()).matches()).isTrue();
   }
@@ -448,7 +452,7 @@ class CodiProactiveAlertsTest {
         new CodiProactiveAlerts.Makeup(2, LocalDate.of(2026, 12, 9)));
 
     // when
-    var open = CodiProactiveAlerts.unresolved(absences, makeups, 0);
+    var open = CodiProactiveAlerts.unresolved(absences, makeups, 0, java.util.Set.of());
 
     // then
     assertThat(open).extracting(CodiProactiveAlerts.Absence::eventId).containsExactly(11L);
@@ -461,7 +465,7 @@ class CodiProactiveAlertsTest {
     var hides = List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:12", TODAY.minusDays(1)));
 
     // when
-    var open = CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides));
+    var open = CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides), java.util.Set.of());
 
     // then
     assertThat(open).isEmpty();
@@ -478,7 +482,7 @@ class CodiProactiveAlertsTest {
 
     // when
     var alerts = CodiProactiveAlerts.visible(CodiProactiveAlerts.compose(absenceFacts(
-        CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides)))), hides, TODAY);
+        CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides), java.util.Set.of()))), hides, TODAY);
 
     // then
     assertThat(alerts).singleElement().satisfies(a -> {
@@ -549,41 +553,103 @@ class CodiProactiveAlertsTest {
   }
 
   @Test
-  void givenNoticeTexts_whenCheckingMakeup_thenOnlyNoticesAboutMakeupCount() {
-    // given / when / then
-    assertThat(CodiProactiveAlerts.mentionsMakeup("보강 안내", "")).isTrue();
-    assertThat(CodiProactiveAlerts.mentionsMakeup("안내", "다음 주 보강 수업을 잡아 드릴게요.")).isTrue();
-    assertThat(CodiProactiveAlerts.mentionsMakeup("휴원 안내", null)).isFalse();
-    assertThat(CodiProactiveAlerts.mentionsMakeup(null, null)).isFalse();
+  void givenOneStudent_whenComposing_thenSingleMakeupButtonCarriesAllOfThatStudentsAbsences() {
+    // given
+    var open = List.of(absence(10, 1, "김민수", "중2반", 7), absence(11, 1, "김민수", "중2반", 9));
+
+    // when
+    var alert = CodiProactiveAlerts.absenceAlert(open);
+
+    // then
+    assertThat(alert.actions().getFirst().label()).isEqualTo("보강 안내문 만들기");
+    assertThat(alert.actions().getFirst().ref()).isEqualTo("ABSENCE_MAKEUP:10-11");
+    assertThat(CodiProactiveAlerts.refIds(alert.actions().getFirst().ref())).containsExactly(10L, 11L);
   }
 
   @Test
-  void givenResolvedAbsences_whenWritingMetric_thenMinutesFromEarliestRecordAndNoNames() {
-    // given
-    var resolved = List.of(absence(10, 1, "김민수", "중2반", 8), absence(11, 1, "김민수", "중2반", 9),
+  void givenOddLinkValues_whenReadingRefIds_thenOnlyWellFormedAbsenceLinksCount() {
+    // given / when / then
+    assertThat(CodiProactiveAlerts.refIds("ABSENCE_MAKEUP:10-10-12")).containsExactly(10L, 12L);
+    assertThat(CodiProactiveAlerts.refIds("ABSENCE_MAKEUP:")).isEmpty();
+    assertThat(CodiProactiveAlerts.refIds("GRADING:10")).isEmpty();
+    assertThat(CodiProactiveAlerts.refIds("ABSENCE_MAKEUP:10;DROP")).isEmpty();
+    assertThat(CodiProactiveAlerts.refIds(null)).isEmpty();
+  }
+
+  @Test
+  void givenPerAbsenceRows_whenFiltering_thenOnlyThoseAbsencesLeaveAndOthersStay() {
+    // given: A(10·11) 결석은 결석마다 해결로 남겼고, B(12)는 남지 않았다
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 8), absence(11, 1, "김민수", "중2반", 9),
         absence(12, 2, "이수", "고1반", 9));
-    var now = LocalDate.of(2026, 12, 8).atTime(18, 30);
+    var hides = List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:event-10", TODAY),
+        new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:event-11", TODAY));
 
     // when
-    var line = CodiProactiveAlerts.resolution("NOTICE_DRAFT", resolved, now);
+    var open = CodiProactiveAlerts.unresolved(absences, List.of(), CodiProactiveAlerts.absenceWatermark(hides),
+        CodiProactiveAlerts.resolvedEvents(hides));
+    var alerts = CodiProactiveAlerts.visible(CodiProactiveAlerts.compose(absenceFacts(open)), hides, TODAY);
+
+    // then: 결석마다 남긴 줄은 「이번 건만 넘기기」 워터마크로 읽히지 않는다
+    assertThat(CodiProactiveAlerts.absenceWatermark(hides)).isZero();
+    assertThat(CodiProactiveAlerts.resolvedEvents(hides)).containsExactlyInAnyOrder(10L, 11L);
+    assertThat(alerts).singleElement().satisfies(a -> {
+      assertThat(a.title()).isEqualTo("최근 일주일 결석 1명, 보강이 아직 안 잡혔어요.");
+      assertThat(a.detail()).startsWith("이○(고1반, 12월 9일).");
+      assertThat(a.hideKey()).isEqualTo("ABSENCE_MAKEUP:12");
+    });
+  }
+
+  @Test
+  void givenMakeupAttendance_whenSelectingMadeUp_thenOnlyNewOnesNotSkippedOrAlreadyRecorded() {
+    // given: 10은 넘김(워터마크 10), 11은 이미 남김, 12는 새로 보강 등원, 13은 보강 없음
+    var absences = List.of(absence(10, 1, "김민수", "중2반", 7), absence(11, 2, "이수", "고1반", 7),
+        absence(12, 3, "최하늘", "중3반", 8), absence(13, 4, "정우", "중3반", 8));
+    var makeups = List.of(new CodiProactiveAlerts.Makeup(1, LocalDate.of(2026, 12, 9)),
+        new CodiProactiveAlerts.Makeup(2, LocalDate.of(2026, 12, 9)), new CodiProactiveAlerts.Makeup(3, LocalDate.of(2026, 12, 9)));
+
+    // when
+    var madeUp = CodiProactiveAlerts.madeUp(absences, makeups, 10, java.util.Set.of(11L));
 
     // then
-    assertThat(line).isEqualTo("codi-metric alert_resolved kind=ABSENCE_MAKEUP via=NOTICE_DRAFT absences=3 students=2"
-        + " minutesFromAlert=150");
-    assertThat(line).doesNotContain("김", "이수");
+    assertThat(madeUp).extracting(CodiProactiveAlerts.Absence::eventId).containsExactly(12L);
+  }
+
+  @Test
+  void givenResolvedAbsences_whenWritingMetric_thenCountsOnlyAndNoMinutesOrNames() {
+    // given
+    var resolved = List.of(absence(10, 1, "김민수", "중2반", 8), absence(11, 1, "김민수", "중2반", 9));
+
+    // when
+    var line = CodiProactiveAlerts.resolution("NOTICE_DRAFT", resolved);
+
+    // then
+    assertThat(line).isEqualTo("codi-metric alert_resolved kind=ABSENCE_MAKEUP via=NOTICE_DRAFT absences=2 students=1");
+    assertThat(line).doesNotContain("minutes", "김");
+  }
+
+  @Test
+  void givenSkippedAbsences_whenWritingMetric_thenSeparateSkipLineNotAResolution() {
+    // given
+    var skipped = List.of(absence(10, 1, "김민수", "중2반", 8), absence(12, 2, "이수", "고1반", 9));
+
+    // when
+    var line = CodiProactiveAlerts.skip(skipped);
+
+    // then
+    assertThat(line).isEqualTo("codi-metric alert_skipped kind=ABSENCE_MAKEUP absences=2 students=2");
+    assertThat(line).doesNotContain("alert_resolved");
   }
 
   @Test
   void givenMakeupNoticeButAlertTurnedOff_whenResolvingByNotice_thenNothingIsWritten() {
     // given
     var db = mock(JdbcTemplate.class);
-    var access = mock(CodiAppAccess.class);
     when(db.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(7L), eq(3L)))
         .thenReturn(List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP", TODAY)));
     var businesses = mock(EasyTutorAccessService.class);
 
     // when
-    service(access, businesses, db).resolveByNotice(OWNER, 3L, "보강 안내", "보강 날짜를 알려 드릴게요.");
+    service(mock(CodiAppAccess.class), businesses, db).resolveByNotice(OWNER, 3L, List.of(10L));
 
     // then
     verify(db, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), any(), any());
@@ -591,16 +657,109 @@ class CodiProactiveAlertsTest {
   }
 
   @Test
-  void givenNoticeNotAboutMakeup_whenResolvingByNotice_thenNothingIsReadOrWritten() {
-    // given
+  void givenNoticeWithoutAlertLink_whenResolvingByNotice_thenNothingIsReadOrWritten() {
+    // given: 「보강」이 들어간 일반 공지라도 알림 단추에서 시작하지 않았으면 연결 id가 없다
     var db = mock(JdbcTemplate.class);
 
     // when
-    service(mock(CodiAppAccess.class), mock(EasyTutorAccessService.class), db)
-        .resolveByNotice(OWNER, 3L, "휴원 안내", "다음 주 월요일은 쉽니다.");
+    service(mock(CodiAppAccess.class), mock(EasyTutorAccessService.class), db).resolveByNotice(OWNER, 3L, List.of());
 
     // then
     verifyNoInteractions(db);
+  }
+
+  private static final List<CodiProactiveAlerts.Absence> A_AND_B = List.of(absence(10, 1, "김민수", "중2반", 8),
+      absence(11, 1, "김민수", "중2반", 9), absence(12, 2, "이수", "고1반", 9));
+
+  /** 결석 알림을 읽는 db 흉내: 숨김 줄·결석·보강 등원. */
+  @SuppressWarnings("unchecked")
+  private static JdbcTemplate absenceDb(List<CodiProactiveAlerts.Hide> hides, List<CodiProactiveAlerts.Absence> absences,
+      List<CodiProactiveAlerts.Makeup> makeups) {
+    var db = mock(JdbcTemplate.class);
+    var rows = org.springframework.jdbc.core.RowMapper.class;
+    when(db.query(org.mockito.ArgumentMatchers.startsWith("SELECT scope"), any(rows), eq(7L), eq(3L))).thenReturn(hides);
+    when(db.query(org.mockito.ArgumentMatchers.startsWith("SELECT e.event_id"), any(rows), any(), any(), any()))
+        .thenReturn(absences);
+    when(db.query(org.mockito.ArgumentMatchers.startsWith("SELECT student_id"), any(rows), any(), any(), any(), any()))
+        .thenReturn(makeups);
+    return db;
+  }
+
+  private static EasyTutorAccessService oneBusiness() {
+    var businesses = mock(EasyTutorAccessService.class);
+    when(businesses.allowedBusinesses(any())).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse(8L, "b", "학원")));
+    return businesses;
+  }
+
+  @Test
+  @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void givenNoticeLinkedToStudentA_whenResolvingByNotice_thenOnlyAsAbsencesResolvedAndBStays(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    // given
+    var db = absenceDb(List.of(), A_AND_B, List.of());
+
+    // when: A 학생 단추(10·11)에서 만든 안내문을 승인·저장
+    service(mock(CodiAppAccess.class), oneBusiness(), db).resolveByNotice(OWNER, 3L, List.of(10L, 11L));
+
+    // then
+    verify(db).update(anyString(), eq(7L), eq(3L), eq("KIND"), eq("ABSENCE_MAKEUP:event-10"), any(java.sql.Date.class));
+    verify(db).update(anyString(), eq(7L), eq(3L), eq("KIND"), eq("ABSENCE_MAKEUP:event-11"), any(java.sql.Date.class));
+    verify(db, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), eq("ABSENCE_MAKEUP:event-12"), any());
+    verify(db, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), eq("ABSENCE_MAKEUP:12"), any());
+    assertThat(output.getAll())
+        .contains("codi-metric alert_resolved kind=ABSENCE_MAKEUP via=NOTICE_DRAFT absences=2 students=1")
+        .doesNotContain("minutesFromAlert");
+  }
+
+  @Test
+  void givenLinkToAbsenceNotOnAlert_whenResolvingByNotice_thenNothingIsWritten() {
+    // given: 이미 해결됐거나 다른 곳의 id
+    var db = absenceDb(List.of(new CodiProactiveAlerts.Hide("KIND", "ABSENCE_MAKEUP:event-10", TODAY)), A_AND_B, List.of());
+
+    // when
+    service(mock(CodiAppAccess.class), oneBusiness(), db).resolveByNotice(OWNER, 3L, List.of(10L, 99L));
+
+    // then
+    verify(db, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void givenShownAbsences_whenSkippingThisOne_thenHiddenButCountedAsSkipNotResolution(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    // given
+    var db = absenceDb(List.of(), A_AND_B, List.of());
+    var access = mock(CodiAppAccess.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+
+    // when
+    service(access, oneBusiness(), db).hide(OWNER, "ABSENCE_MAKEUP:12", "ITEM");
+
+    // then
+    verify(db).update(anyString(), eq(7L), eq(3L), eq("KIND"), eq("ABSENCE_MAKEUP:12"), any(java.sql.Date.class));
+    assertThat(output.getAll()).contains("codi-metric alert_skipped kind=ABSENCE_MAKEUP absences=3 students=2")
+        .doesNotContain("alert_resolved");
+  }
+
+  @Test
+  @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void givenMakeupCheckInAfterAbsence_whenReadingAlerts_thenThatAbsenceRecordedOnceAsMakeupResolution(
+      org.springframework.boot.test.system.CapturedOutput output) {
+    // given: A 학생은 결석(8일) 뒤 9일에 「보강」 등원
+    var db = absenceDb(List.of(), A_AND_B.subList(0, 1),
+        List.of(new CodiProactiveAlerts.Makeup(1, LocalDate.of(2026, 12, 9))));
+    var access = mock(CodiAppAccess.class);
+    when(access.requireWorkspace(OWNER)).thenReturn(3L);
+
+    // when
+    var alerts = service(access, oneBusiness(), db).read(OWNER);
+
+    // then
+    assertThat(alerts).noneMatch(a -> "ABSENCE_MAKEUP".equals(a.kind()));
+    verify(db).update(anyString(), eq(7L), eq(3L), eq("KIND"), eq("ABSENCE_MAKEUP:event-10"), any(java.sql.Date.class));
+    assertThat(output.getAll())
+        .contains("codi-metric alert_resolved kind=ABSENCE_MAKEUP via=MAKEUP_ATTENDANCE absences=1 students=1");
   }
 
   private static CodiProactiveAlerts service(CodiAppAccess access, EasyTutorAccessService businesses, JdbcTemplate db) {

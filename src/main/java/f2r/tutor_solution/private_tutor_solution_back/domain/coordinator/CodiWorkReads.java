@@ -37,6 +37,7 @@ public class CodiWorkReads {
   private final CoordRecordActions records;
   private final CoordStudentActions classes;
   private final CoordIdentityRepository roster;
+  private final DailyAttendance daily;
 
   public String maskAttachmentText(AuthenticatedPrincipal owner, String text) {
     return providerPrivacy(owner).apply(text);
@@ -158,6 +159,11 @@ public class CodiWorkReads {
       default -> throw new IllegalArgumentException("조회 기간을 확인해 주세요.");
     }
     var type = args.containsKey("eventType") ? EasyAttendanceEvent.Type.valueOf(String.valueOf(args.get("eventType"))) : null;
+    if (selected == null && type == null) {
+      // 오늘 학원 전체: 기록된 사람만이 아니라 오늘 올 학생 전원(현황판과 같은 요일 근거)과 그 상태를 준다.
+      Map<String, Object> sheet = JSON.convertValue(daily.read(business, today, null), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      return new Result(sheet, null);
+    }
     var history = selected == null ? events.findByBusiness_BusinessIdAndOccurredOnAndSupersededFalseOrderByOccurredAtDesc(business, today)
         : events.findByBusiness_BusinessIdAndStudent_StudentIdAndOccurredOnBetweenAndSupersededFalseOrderByOccurredAtDesc(
             business, selected.studentId(), from, to);
