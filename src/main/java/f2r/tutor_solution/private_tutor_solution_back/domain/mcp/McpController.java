@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class McpController {
   private final McpOAuth oauth;
   private final McpGateway gateway;
@@ -182,10 +183,9 @@ public class McpController {
                 "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(details))));
           } catch (Exception e) {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
-            String message =
-                e instanceof org.springframework.web.server.ResponseStatusException r
-                    ? r.getReason()
-                    : "조회 실패: 서비스 연결 상태를 확인하세요.";
+            if (!(e instanceof org.springframework.web.server.ResponseStatusException))
+              log.warn("MCP tool failed tool={} type={}", name, e.getClass().getName(), e);
+            String message = McpToolErrors.message(e);
             toolResult = Map.of(
                 "content", List.of(Map.of("type", "text", "text", message)), "isError", true);
           }

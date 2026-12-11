@@ -973,7 +973,7 @@ class McpStudioMySqlTest {
         connect("https://claude.ai/api/mcp/auth_callback", editor, Set.of("studio:read"));
     var denied = rpc(defaultToken, "read_studio", args);
     assertTrue(denied.path("isError").asBoolean(), denied.toString());
-    assertTrue(denied.toString().contains("originals_scope_required"));
+    assertTrue(denied.toString().contains(consentDenied("originals:read")), denied.toString());
     assertFalse(denied.toString().contains("base64"));
 
     var client =
@@ -1039,7 +1039,7 @@ class McpStudioMySqlTest {
         connect("https://claude.ai/api/mcp/auth_callback", editor, Set.of("studio:read"));
     var denied = rpc(basic, "studio_image", Map.of("fileId", imageId));
     assertTrue(denied.path("isError").asBoolean());
-    assertTrue(denied.toString().contains("originals_scope_required"));
+    assertTrue(denied.toString().contains(consentDenied("originals:read")), denied.toString());
     String allowed =
         connect(
             "https://claude.ai/api/mcp/auth_callback",
@@ -1135,5 +1135,10 @@ class McpStudioMySqlTest {
                 originalId,
                 "proposalId",
                 proposalId)));
+  }
+
+  /** 동의 부족 거절 문구(McpToolErrors): 「권한 없음 · 필요한 동의: 이름(scope)」. */
+  static String consentDenied(String scope) {
+    return McpToolErrors.DENIED + " · 필요한 동의: " + McpToolErrors.consentName(scope);
   }
 }
