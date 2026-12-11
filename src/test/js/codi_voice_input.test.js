@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createVoiceInput, insertTranscript, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
+const { createVoiceInput, insertTranscript, segmentText, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
@@ -366,4 +366,147 @@ test('given 이번만 허용 권한 when 권한 창이 떠 있는 동안 then �
   assert.equal(f.controller.awaitingPermission(), false);
   assert.equal(f.starts.length, 1);
   f.controller.cancel(); f.result([]); await promise;
+});
+
+// 실사용(폴드6): 열 단어쯤에서 말풍선이 멈추고, 그 사이 말이 빠졌다. 들린 말은 버리지 않는다.
+function partialFixture(extra = {}, callbacks = {}) {
+  const handlers = {}, previews = [];
+  const f = fixture({
+    available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }),
+    addListener: async (name, fn) => { handlers[name] = fn; return { remove() {} }; }, ...extra
+  }, { interim: text => previews.push(text), ...callbacks });
+  return { f, handlers, previews, partial: text => handlers.partialResults({ matches: [text] }) };
+}
+
+test('given segmentText when 확정이 비었거나 중간 결과의 앞부분뿐이면 then 들린 말을 쓰고, 고친 확정은 확정을 쓴다', () => {
+  // given / when / then
+  assert.equal(segmentText(undefined, '오늘 가람중 2학년'), '오늘 가람중 2학년');
+  assert.equal(segmentText('', '  '), '');
+  assert.equal(segmentText('오늘 가람중', '오늘 가람중 2학년 직보'), '오늘 가람중 2학년 직보');
+  assert.equal(segmentText('오늘가람중.', '오늘 가람중 2학년'), '오늘 가람중 2학년');
+  assert.equal(segmentText('일정 확인', '이 정 확인해'), '일정 확인');
+  assert.equal(segmentText('오늘 가람중 2학년 수업', '오늘 가람중'), '오늘 가람중 2학년 수업');
+});
+
+test('given 중간 결과가 보인 구간 when 확정 없이 No match로 끝나면 then 그 말을 넣고 바로 다음 구간을 듣는다', async () => {
+  // given
+  const { f, handlers, partial } = partialFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial('오늘 가람중 2학년 직보 수업은'); f.fail('No match'); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 오늘 가람중 2학년 직보 수업은');
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.controller.isRunning(), true);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 중간 결과 뒤 No match가 두 번 when 계속 말하면 then 실패로 멈추지 않고 두 구간 모두 넣는다', async () => {
+  // given
+  const { f, partial } = partialFixture();
+  const { promise } = await started(f);
+  // when
+  partial('첫째 말'); f.fail('No match'); await tick();
+  partial('둘째 말'); f.result([]); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 첫째 말 둘째 말');
+  assert.equal(f.controller.isRunning(), true);
+  assert.ok(!f.messages.some(text => /두 번 연속/.test(text)));
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 중간 결과가 더 긴 구간 when 확정이 앞부분만 오면 then 끝 단어까지 넣는다', async () => {
+  // given
+  const { f, partial } = partialFixture();
+  const { promise } = await started(f);
+  // when
+  partial('내일 보강 안내 문자 써 줘'); f.result(['내일 보강 안내']); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 내일 보강 안내 문자 써 줘');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 한 구간 확정 뒤 when 다음 구간 중간 결과 then 미리보기는 받아쓴 말과 지금 말을 함께 보여 준다', async () => {
+  // given
+  const { f, partial, previews } = partialFixture();
+  const { promise } = await started(f);
+  partial('오늘 가람중'); f.result(['오늘 가람중 2학년']); await tick();
+  // when
+  partial('직보 수업');
+  // then
+  assert.deepEqual(previews, ['오늘 가람중', '오늘 가람중 2학년 직보 수업']);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 듣던 인식기가 오래 조용했다 when 말 없이 끝나면 then 기다리지 않고, 바로 끝나면 0.3초 쉰다', async () => {
+  // given
+  let clock = 0;
+  const { f, handlers } = partialFixture({}, { now: () => clock });
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when: 5초 들은 뒤 침묵 종료
+  clock = 5000; f.fail('No match'); await tick();
+  // then
+  assert.equal(f.starts.length, 2);
+  // when: 시작하자마자 침묵 종료
+  f.fail('No speech input'); await tick();
+  // then
+  assert.equal(f.starts.length, 2);
+  f.timeout(300); await tick();
+  assert.equal(f.starts.length, 3);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 중간 결과만 보인 채 when 마이크를 다시 눌러 끝내고 확정이 비면 then 그 말을 넣고 완료', async () => {
+  // given
+  const { f, partial } = partialFixture({ finish: async () => {} });
+  const { promise } = await started(f);
+  partial('학부모 상담 일정 잡아 줘');
+  // when
+  const ended = f.controller.finish(); f.fail('No match');
+  // then
+  assert.equal(await ended, true);
+  await promise;
+  assert.equal(f.value(), '기존 메모 학부모 상담 일정 잡아 줘');
+});
+
+test('given 전화 모드 중간 결과 when 네트워크 오류 then 그 차례를 버리고 입력은 그대로', async () => {
+  // given
+  const { f, partial } = partialFixture({}, { mode: 'talk' });
+  const { promise } = await started(f);
+  partial('내일 수업');
+  // when
+  f.fail('Network error'); await promise;
+  // then
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.messages, [fallback]);
+});
+
+test('given 받아쓰기 중간 결과 when 네트워크 오류 then 들린 말은 넣고 계속 듣는다', async () => {
+  // given
+  const { f, partial } = partialFixture();
+  const { promise } = await started(f);
+  partial('수납 현황 보여');
+  // when
+  f.fail('Network error'); await tick();
+  // then
+  assert.equal(f.value(), '기존 메모 수납 현황 보여');
+  assert.equal(f.starts.length, 2);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 브라우저 인식 when 앞부분 확정·뒷부분 미확정 then 미리보기는 전체 문장', () => {
+  // given
+  const { browserPlugin } = require('../../main/resources/static/js/codi_voice_input.js');
+  let recognizer; const previews = [];
+  class Speech { start() { recognizer = this; } }
+  const plugin = browserPlugin(Speech);
+  plugin.addListener('partialResults', event => previews.push(event.matches[0]));
+  void plugin.start();
+  const part = (transcript, isFinal) => Object.assign([{ transcript }], { isFinal });
+  // when
+  recognizer.onresult({ results: [part('오늘 우리 학원', true), part('할 일', false)] });
+  // then
+  assert.deepEqual(previews, ['오늘 우리 학원 할 일']);
 });
