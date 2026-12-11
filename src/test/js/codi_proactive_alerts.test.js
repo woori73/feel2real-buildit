@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalize, safeHref, wantsBriefing, render, MAX } = require('../../main/resources/static/js/codi_proactive_alerts.js');
+const { normalize, hideButtons, safeHref, wantsBriefing, render, MAX } = require('../../main/resources/static/js/codi_proactive_alerts.js');
 
 // 아주 작은 DOM 흉내: 만든 요소와 클릭 처리만 기록한다.
 function fakeDoc() {
@@ -109,4 +109,57 @@ test('given 알림이 없는 날 when 그리면 then 자리를 차지하지 않�
   // then
   assert.equal(box.hidden, true);
   assert.equal(box.children.length, 0);
+});
+
+const ABSENCE = {
+  kind: 'ABSENCE_MAKEUP', priority: 72, title: '최근 일주일 결석 2명, 보강이 아직 안 잡혔어요.',
+  detail: '김○수(중2반, 12월 8일), 이○(고1반, 12월 9일). 보강 안내문 초안은 제가 쓸게요. 보내기는 직접 해 주세요.',
+  hideKey: 'ABSENCE_MAKEUP:12',
+  actions: [{ type: 'ASK', label: '보강 안내문 만들기', value: '보강 안내문 초안 써 줘' },
+    { type: 'HIDE', label: '이번 건만 넘기기', value: 'ITEM' }, { type: 'HIDE', label: '이 알림 끄기', value: 'KIND' }]
+};
+
+test('given HIDE 동작이 없는 알림 when 숨기기 단추를 고르면 then 기본 「다음에」·「다시 보지 않기」', () => {
+  // given / when
+  const buttons = hideButtons(ALERT.actions);
+  // then
+  assert.deepEqual(buttons, [{ scope: 'TODAY', label: '다음에' }, { scope: 'KIND', label: '다시 보지 않기' }]);
+});
+
+test('given 이상한 HIDE 동작 when 숨기기 단추를 고르면 then ITEM·KIND만 받고 없으면 기본 단추', () => {
+  // given
+  const odd = [{ type: 'HIDE', label: '영원히', value: 'FOREVER' }, { type: 'HIDE', label: ' ', value: 'ITEM' }];
+  // when / then
+  assert.deepEqual(hideButtons(odd).map(b => b.scope), ['TODAY', 'KIND']);
+  assert.deepEqual(hideButtons(null).map(b => b.scope), ['TODAY', 'KIND']);
+});
+
+test('given 보강 알림 when 그리면 then 「보강 안내문 만들기」 하나와 서버가 준 숨기기 단추 둘만 보인다', () => {
+  // given
+  const doc = fakeDoc();
+  const box = doc.createElement('details');
+  const filled = [];
+  // when
+  render(box, [ABSENCE], { input: 'INPUT', box, fill: (input, text) => filled.push([input, text]) });
+  all(box).find(n => n.className === 'codi-alert-ask').listeners.click();
+  // then
+  const labels = all(box).filter(n => n.tag === 'button').map(n => n.textContent);
+  assert.deepEqual(labels, ['보강 안내문 만들기', '이번 건만 넘기기', '이 알림 끄기']);
+  assert.deepEqual(filled, [['INPUT', '보강 안내문 초안 써 줘']]);
+  assert.ok(!texts(box).includes('다음에'));
+});
+
+test('given 보강 알림 when 「이번 건만 넘기기」·「이 알림 끄기」를 누르면 then ITEM·KIND로 서버에 알린다', () => {
+  // given
+  const hidden = [];
+  for (const label of ['이번 건만 넘기기', '이 알림 끄기']) {
+    const doc = fakeDoc();
+    const box = doc.createElement('details');
+    render(box, [ABSENCE], { box, onHide: (key, scope) => hidden.push([key, scope]) });
+    // when
+    all(box).find(n => n.textContent === label).listeners.click();
+    // then
+    assert.equal(box.hidden, true);
+  }
+  assert.deepEqual(hidden, [['ABSENCE_MAKEUP:12', 'ITEM'], ['ABSENCE_MAKEUP:12', 'KIND']]);
 });

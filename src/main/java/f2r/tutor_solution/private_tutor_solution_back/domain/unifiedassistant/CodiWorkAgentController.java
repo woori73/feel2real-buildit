@@ -78,7 +78,7 @@ public class CodiWorkAgentController {
 
   public record AlertHide(String key, String scope) {}
 
-  /** 「다음에」(TODAY)는 오늘만, 「다시 보지 않기」(KIND)는 이 종류를 계속 숨긴다. */
+  /** 「다음에」(TODAY)는 오늘만, 「다시 보지 않기」(KIND)는 이 종류를, 「이번 건만 넘기기」(ITEM)는 그 키 하나를 계속 숨긴다. */
   @PostMapping("/alerts/hide")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void hideAlert(@AuthenticationPrincipal AuthenticatedPrincipal principal, @RequestBody AlertHide body,
