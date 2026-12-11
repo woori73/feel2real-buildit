@@ -263,3 +263,46 @@ test('given a share-screen name when sending assistant names then only the app n
   assert.equal(assistantName('Claude에게 질문하기'), 'Claude');
   assert.equal(assistantName('피클'), '피클');
 });
+
+test('given ten registered assistants and a card for one when laying out the handoff card then one main button and the rest folded', () => {
+  // given: 원장 실사용(2026-12-11) — 위임 카드에 비서 단추가 10개 가까이 줄지어 나온 일
+  const { handoffLayout } = require('../../main/resources/static/js/codi_work_agent.js');
+  const available = Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, label: '가명 ' + (i + 1) }));
+  // when
+  const named = handoffLayout({ app: 'ASSISTANT_4', action: 'DELEGATE' }, available);
+  const both = handoffLayout({ app: 'ASSISTANTS', action: 'DELEGATE' }, available);
+  // then: 부른 비서 하나만 큰 단추, 나머지 9개는 「다른 비서」 안
+  assert.equal(named.main.slot, 4);
+  assert.equal(named.others.length, 9);
+  assert.ok(!named.others.includes(named.main));
+  assert.equal(both.main.slot, 1);
+  assert.equal(both.others.length, 9);
+});
+
+test('given the named assistant is not on the device when laying out the handoff card then no main button and everything folded', () => {
+  // given
+  const { handoffLayout } = require('../../main/resources/static/js/codi_work_agent.js');
+  const available = [{ slot: 1, label: '가명 1' }, { slot: 2, label: '가명 2' }];
+  // when
+  const layout = handoffLayout({ app: 'ASSISTANT_7', action: 'DELEGATE' }, available);
+  // then
+  assert.equal(layout.main, null);
+  assert.equal(layout.others.length, 2);
+  assert.deepEqual(handoffLayout({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), { main: null, others: [] });
+});
+
+test('given a handoff card when choosing its guidance then one short line that never asks to pick the app', () => {
+  // given
+  const { handoffHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const claude = handoffHint('Claude');
+  const other = handoffHint('가명 1');
+  const shareOnly = handoffHint(null);
+  // then: Claude는 사용자 요금제로 이어서 처리, 다른 비서는 보내기만, 줄바꿈 없는 한 줄
+  assert.equal(claude, 'Claude에서 이어서 합니다 · 내 Claude 요금제로 처리');
+  assert.equal(other, '누르면 가명 1에 지시가 채워져요 · 보내기만 눌러 주세요');
+  for (const line of [claude, other, shareOnly]) {
+    assert.ok(!line.includes('\n'));
+    assert.ok(!/받을 앱과 대상|비서 앱이 열리면/.test(line));
+  }
+});

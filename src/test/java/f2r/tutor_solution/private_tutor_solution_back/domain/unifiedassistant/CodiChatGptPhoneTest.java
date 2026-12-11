@@ -36,8 +36,8 @@ class CodiChatGptPhoneTest {
   final ConcurrentLinkedQueue<String> outputs = new ConcurrentLinkedQueue<>();
   HttpServer server;
 
-  static final CodiBrain.Route FREE_CHAT = CodiBrain.route(false, false, false);
-  static final CodiBrain.Route ACADEMY_CHAT = CodiBrain.route(true, false, false);
+  static final CodiBrain.Route FREE = CodiBrain.route(false, false, false);
+  static final CodiBrain.Route ACADEMY = CodiBrain.route(true, false, false);
 
   @BeforeEach
   void start() throws Exception {
@@ -168,7 +168,7 @@ class CodiChatGptPhoneTest {
     String prompt = "휴대폰 기능 찾아보겠니" + CodiAgentConversation.deviceNote(body);
     var provider = provider();
     // when
-    turns(provider).answer("auto", ACADEMY_CHAT, List.of(), "휴대폰 기능 찾아보겠니", prompt, null, null, quiet(), true);
+    turns(provider).answer("auto", ACADEMY, List.of(), "휴대폰 기능 찾아보겠니", prompt, null, null, quiet(), true);
     // then
     assertThat(CodiAgentConversation.deviceNote(body))
         .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[기기에 등록한 비서] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
@@ -178,18 +178,17 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
-  void givenChatTierPhoneRequest_whenLunaCallsPhoneFunction_thenCardWithoutEscalation() throws Exception {
+  void givenFreeTurnPhoneRequest_whenLightTierCallsPhoneFunction_thenCardInOneCallWithNoChatFirst() throws Exception {
     // given
     Map<String, Object> args = Map.of("app", "TIMER", "action", "START", "minutes", 10);
     outputs.add(phoneCall("call_t", args));
     var provider = provider();
     // when
-    var reply = turns(provider).answer("auto", FREE_CHAT, List.of(), "10분 타이머", "10분 타이머", null, null, quiet(), false);
+    var reply = turns(provider).answer("auto", FREE, List.of(), "10분 타이머", "10분 타이머", null, null, quiet(), false);
     // then
     assertThat(requests).hasSize(1);
-    assertThat(requests.getFirst().path("model").asText()).isEqualTo("luna");
+    assertThat(requests.getFirst().path("model").asText()).isEqualTo("terra");
     assertThat(phoneFunction(requests.getFirst())).isNotNull();
-    assertThat(requests.getFirst().path("instructions").asText()).endsWith(CodiEscalation.PHONE_RULE);
     assertThat(reply.phone()).isEqualTo(CodiPhoneAction.parse(args, false));
     assertThat(reply.text()).isEqualTo(reply.phone().summary());
   }

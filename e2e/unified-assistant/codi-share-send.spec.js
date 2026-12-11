@@ -11,7 +11,8 @@ async function android(page) {
     window.codiPhoneAction = (...args) => window.directCalls.push(args);
     window.Capacitor = {getPlatform:() => 'android', isPluginAvailable:name => name === 'CodiShare',
       Plugins:{CodiShare:{
-        assistants:async () => ({list:[1,2].map(slot => ({slot,source:'비서 '+slot,label:'가명 '+slot,durableReceipt:true}))}),
+        assistants:async () => ({list:Array.from({length:window.tenAssistants?10:2},(_,i)=>i+1)
+          .map(slot => ({slot,source:'비서 '+slot,label:slot===1&&window.firstLabel?window.firstLabel:'가명 '+slot,durableReceipt:true}))}),
         launchReceipt:async ({id,ack}) => {
           const key='test-intent/'+id, t=localStorage.getItem(key);
           if(ack) localStorage.removeItem(key);
@@ -103,6 +104,37 @@ test('given 비서 1 등록 when 다음 주 토요일 대전 당일치기 알아
   expect(JSON.stringify(rows)).not.toContain('가명 1');
 });
 
+test('given 비서 열 곳 등록 when 한 비서에게 맡길 카드 then 큰 단추 하나·안내 한 줄·나머지는 다른 비서 접기', async ({page}) => {
+  await page.addInitScript(() => { window.tenAssistants = true; });
+  await fixture(page);
+  const card = page.locator('[data-card="91111111-1111-4111-8111-111111111111"]');
+  const main = card.getByRole('button',{name:'가명 1에 맡기기'});
+  await expect(main).toBeVisible();
+  await expect(main).toHaveClass(/codi-primary/);
+  // 안내는 한 줄: 앱·대상을 고르라는 말, 「비서 앱이 열리면」 반복 없음
+  await expect(card).toContainText('누르면 가명 1에 지시가 채워져요 · 보내기만 눌러 주세요');
+  await expect(card).not.toContainText('받을 앱과 대상');
+  await expect(card).not.toContainText('비서 앱이 열리면');
+  // 나머지 비서와 공유창은 접혀 있다
+  const fold = card.locator('details.codi-handoff-fold');
+  await expect(fold.locator('summary')).toHaveText('다른 비서');
+  await expect(card.getByRole('button',{name:'가명 5에 맡기기'})).toBeHidden();
+  await expect(card.getByRole('button',{name:'공유로 보내기'})).toBeHidden();
+  await fold.locator('summary').click();
+  await expect(fold.getByRole('button')).toHaveCount(10); // 공유로 보내기 + 가명 2~10
+  await main.click();
+  await page.waitForFunction(()=>window.handoffs?.length===1);
+  expect(await page.evaluate(()=>window.handoffs)).toMatchObject([{source:'비서 1',text:'[코디 위임] '+instruction}]);
+});
+
+test('given Claude 등록 when Claude에게 맡길 카드 then 사용자 Claude 요금제로 이어서 한다는 한 줄', async ({page}) => {
+  await page.addInitScript(() => { window.firstLabel = 'Claude'; });
+  await fixture(page);
+  const card = page.locator('[data-card="91111111-1111-4111-8111-111111111111"]');
+  await expect(card.getByRole('button',{name:'Claude에 맡기기'})).toBeVisible();
+  await expect(card).toContainText('Claude에서 이어서 합니다 · 내 Claude 요금제로 처리');
+});
+
 test('given 비서 1이 결과를 공유로 돌려줌 when 코디가 받음 then 자동 짝짓기와 확인됨·확인 필요 검토 한 장, 붙여넣기 0번', async ({page}) => {
   const {reviews,rows,state} = await fixture(page);
   await page.getByRole('button',{name:'가명 1에 맡기기'}).click();
@@ -133,6 +165,8 @@ test('given 30분 무응답 when 진행 카드 then 다시 열기·다른 비서
 test('given 두 비서 대기 when 역순으로 공유 then 사람이 고른 출처로 같은 계획의 두 답을 비교',async ({page}) => {
   const {rows,reviews} = await fixture(page,true);
   for (const slot of [1,2]) {
+    // 두 번째 비서는 「다른 비서」 접기 안에 있다.
+    if (slot === 2) await page.locator('.codi-handoff-fold summary').click();
     await page.getByRole('button',{name:'가명 '+slot+'에 맡기기'}).click();
     await expect(page.getByText(new RegExp('가명 '+slot+' · 일정조사 · 맡김'))).toBeVisible();
   }

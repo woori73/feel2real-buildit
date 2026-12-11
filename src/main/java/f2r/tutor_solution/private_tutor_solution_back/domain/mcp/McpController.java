@@ -18,6 +18,7 @@ public class McpController {
   private final ObjectMapper json;
   private final McpConcurrency concurrency;
   @org.springframework.beans.factory.annotation.Autowired private CodiAgentMcp codi;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private McpWorkerJobTokens jobTokens;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads codiPrivacy;
   static final String SERVER_NAME = "F2R 코디";
@@ -136,6 +137,12 @@ public class McpController {
             return ResponseEntity.ok(error(id, -32602, "arguments too long"));
           Map<String, Object> toolResult;
           Object value = null;
+          if (!workerJobAllowed(identity, args)) {
+            // 작업 열쇠는 자기 작업과 같은 학원의 작업만 다룬다(도구는 원장 연결과 같다).
+            oauth.audit(identity, name, endpoint, "DENY", 0);
+            result = Map.of("content", List.of(Map.of("type", "text", "text", "worker_job_other_academy")), "isError", true);
+            break;
+          }
           try {
             if (wiki) {
               var wikiResult = codi.wikiCall(turn, identity, name, args);
@@ -200,6 +207,12 @@ public class McpController {
     } finally {
       concurrency.release();
     }
+  }
+
+  /** 작업 열쇠 연결이 jobId를 넘기면 그 작업이 열쇠의 작업과 같은 학원이어야 한다. 다른 연결은 그대로. */
+  boolean workerJobAllowed(McpOAuth.Identity identity, JsonNode args) {
+    if (!McpWorkerJobTokens.isWorkerGrant(identity.grantId()) || !args.path("jobId").isTextual()) return true;
+    return jobTokens != null && jobTokens.allowsJob(identity.grantId(), args.path("jobId").asText());
   }
 
   // MCP 2026-07-28, UnsupportedProtocolVersionError. Legacy clients can retry initialize.

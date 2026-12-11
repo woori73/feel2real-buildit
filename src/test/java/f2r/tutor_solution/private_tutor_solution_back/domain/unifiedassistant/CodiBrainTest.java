@@ -46,16 +46,15 @@ class CodiBrainTest {
   }
 
   @Test
-  void givenTurnSignals_whenRouting_thenAttachmentsAndCardRepliesGoToWorkAndPlainTextStartsOnChat() {
+  void givenTurnSignals_whenRouting_thenAcademyToolsAttachmentsAndCardRepliesGoToWorkAndPlainTextToLightWithNoChatFirst() {
     // given
     var work = new CodiBrain.Route(CodiBrain.Tier.WORK, CodiBrain.Tier.WORK);
-    // when / then
+    var light = new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT);
+    // when / then: 가벼운 첫 단계(CHAT)는 없다(원장 결정 2026-12-11)
     assertThat(CodiBrain.route(false, true, false)).isEqualTo(work);
     assertThat(CodiBrain.route(true, false, true)).isEqualTo(work);
-    assertThat(CodiBrain.route(false, false, false))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT));
-    assertThat(CodiBrain.route(true, false, false))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.WORK));
+    assertThat(CodiBrain.route(true, false, false)).isEqualTo(work);
+    assertThat(CodiBrain.route(false, false, false)).isEqualTo(light);
   }
 
   private static CodiBrain brain(String defaultBrain, String chat, String light, String work) {
@@ -91,14 +90,12 @@ class CodiBrainTest {
   }
 
   @Test
-  void givenStudentSignals_whenRouting_thenStudentsMirrorOwnersWithoutAcademyTools() {
-    // given / when / then: 글 턴은 자유대화 → 넘기면 일반 업무(학원 도구 없는 턴), 사진은 원장처럼 학원 핵심 업무 자리
-    assertThat(CodiBrain.studentRoute(false, false))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT))
+  void givenStudentSignals_whenRouting_thenTextStartsOnLightAndPhotoOnWorkWithNoChatFirst() {
+    // given / when / then: 글 턴은 학원 도구 없는 원장 턴과 같은 LIGHT, 사진은 원장처럼 WORK
+    assertThat(CodiBrain.studentRoute(false))
+        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT))
         .isEqualTo(CodiBrain.route(false, false, false));
-    assertThat(CodiBrain.studentRoute(true, false))
+    assertThat(CodiBrain.studentRoute(true))
         .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.WORK, CodiBrain.Tier.WORK));
-    assertThat(CodiBrain.studentRoute(false, true))
-        .isEqualTo(new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT));
   }
 }

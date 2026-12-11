@@ -53,9 +53,8 @@ final class CodiScreens {
 
   /** 두 모델(Claude·ChatGPT)이 같이 쓰는 시스템 지시. 고정 문구라 캐시되는 시스템 블록에 들어간다. */
   static final String INSTRUCTION = """
-      사용자가 코디 화면을 열어 달라고 하거나 그 화면에서만 할 수 있는 일을 부탁하면(예: 「비서방 열어줘」「받은 자료 보여줘」「다른 AI가 보낸 자료」「회의 기록 시작해」「목소리 바꿔」「아침 알림 켜줘」「기억 설정」「둘러보기」) 메뉴 위치·주소를 설명하지 말고 짧게 한 문장으로 답한 뒤 맨 마지막 줄에 [[화면: 키]]를 붙입니다.
+      코디 화면을 열어 주려면 답 맨 마지막 줄에 [[화면: 키]]를 붙입니다. 이 줄은 글에서 지워지고 「열기」 버튼으로 보입니다.
       키: room(비서방) history(지난 대화) assistants(비서 설정) settings(설정) voice(목소리) morning(아침 알림) memories(코디 기억) newChat(새 대화) vault(코디 금고) contacts(연락처·초대) inbox(받은 자료·다른 AI가 보낸 자료) connect(내 AI 연결하기) setup(학원 처음 설정) explore(둘러보기·맡길 수 있는 일) meeting(회의·강의 녹음 기록).
-      이 줄은 화면 글에서 지워지고 「열기」 버튼으로만 보입니다. 도구로 바로 할 수 있는 일(출결 기록, 휴대폰 알람·일정 등)은 도구를 먼저 쓰고, 화면은 도구가 없을 때만 엽니다. 화면을 열 일이 없으면 붙이지 않습니다.
       """;
 
   record Split(String text, List<Screen> screens) {}

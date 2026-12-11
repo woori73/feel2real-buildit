@@ -599,6 +599,17 @@ public class McpOAuth {
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }
 
+  /** 작업 열쇠(f2rj_…, 작업마다 서버가 만듦). 연결 주인(관리자) 계정, 범위는 그 계정의 일반 연결과 같다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private McpWorkerJobTokens jobTokens;
+
+  Identity authenticateWorker(String header) {
+    enabled();
+    if (jobTokens == null) throw error(401, "invalid_token");
+    var grant = jobTokens.verify(header);
+    return new Identity(grant.grantKey(), grant.owner(), Set.copyOf(scopes(grant.owner())));
+  }
+
   public Identity authenticate(String header) {
     enabled();
     if (header == null || !header.startsWith("Bearer ") || header.length() > 200)

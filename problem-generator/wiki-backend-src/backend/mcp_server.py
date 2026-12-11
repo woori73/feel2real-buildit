@@ -673,6 +673,39 @@ async def scoped_codi_rpc(request, database_path):
         wiki_workspace.reset_current_workspace(workspace_token)
 
 
+WORKER_SIGNATURE_PURPOSE = 'mcp-worker'
+
+
+def verify_worker_identity(headers, *, now: int | None = None):
+    """F2R가 작업 열쇠(f2rj_…)를 확인한 클라우드 작업 세션의 요청이면 그 신원을, 아니면 None.
+
+    F2R 프록시는 열쇠 원문 대신 신원 서명(X-BuildIt-*)과 작업자 서명(X-BuildIt-Worker-*)을 붙인다.
+    둘 다 같은 서버 간 비밀(identity_secret)로 확인하고, 5분이 지난 서명은 받지 않는다.
+    """
+    try:
+        identity = wiki_workspace.verify_identity(headers, now=now)
+    except ValueError:
+        return None
+    timestamp = str(headers.get('x-buildit-worker-time', '')).strip()
+    supplied = str(headers.get('x-buildit-worker-signature', '')).strip().lower()
+    secret = wiki_workspace.identity_secret()
+    if not secret or not timestamp or not supplied:
+        return None
+    try:
+        issued_at = int(timestamp)
+    except ValueError:
+        return None
+    if abs((now or int(time.time())) - issued_at) > 300:
+        return None
+    payload = f'{WORKER_SIGNATURE_PURPOSE}\n{identity.user_id}\n{timestamp}'.encode()
+    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+    return identity if hmac.compare_digest(expected, supplied) else None
+
+
+def _scope_headers(scope: Scope) -> dict:
+    return {name.decode('latin-1').lower(): value.decode('latin-1') for name, value in (scope.get('headers') or [])}
+
+
 class _BearerAuthMiddleware:
     """운영 로그인 세션과 무관한 MCP 전용 인증. `Authorization: Bearer <key>` 또는
     `X-Api-Key: <key>` 중 하나만 정확히 일치하면 통과시킨다(constant-time 비교).
@@ -685,6 +718,10 @@ class _BearerAuthMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope['type'] != 'http':
+            await self.app(scope, receive, send)
+            return
+        if verify_worker_identity(_scope_headers(scope)) is not None:
+            # F2R가 확인한 작업 열쇠 요청(API 키 대신 서명).
             await self.app(scope, receive, send)
             return
         if not self.api_key:
@@ -745,12 +782,21 @@ class McpEndpointMiddleware:
             mcp_scope = dict(scope)
             mcp_scope['path'] = '/'
             mcp_scope['raw_path'] = b'/'
-            token = wiki_workspace.set_current_workspace(self.workspace) if self.workspace else None
+            workspace = self.workspace
+            identity_token = None
+            worker = verify_worker_identity(_scope_headers(scope)) if self.workspace else None
+            if worker is not None:
+                # 작업 열쇠 요청은 그 연결 주인의 작업 공간(관리자는 legacy)으로 연다.
+                workspace = wiki_workspace.resolve_workspace(worker, self.workspace.database_path)
+                identity_token = wiki_workspace.set_current_identity(worker)
+            token = wiki_workspace.set_current_workspace(workspace) if workspace else None
             try:
                 await self.mcp_app(mcp_scope, receive, send)
             finally:
                 if token is not None:
                     wiki_workspace.reset_current_workspace(token)
+                if identity_token is not None:
+                    wiki_workspace.reset_current_identity(identity_token)
             return
         await self.app(scope, receive, send)
 

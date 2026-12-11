@@ -334,7 +334,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return brain.provider(body.brain());
   }
 
-  /** 이 턴의 ChatGPT 자리(자유대화 luna → terra/sol, 학원 핵심 업무 sol). 근거: CODI_MODEL_POLICY_r1 §3-1. */
+  /** 이 턴의 자리(학원 도구·첨부·카드 답 = WORK, 그 밖 = LIGHT, 가벼운 첫 단계 없음). 근거: CODI_MODEL_POLICY_r1 §3-1. */
   static CodiBrain.Route route(long academy, CodiAgentMcp.Turn turn, CodiGradingPhotos photos, Request body) {
     return CodiBrain.route(academy != CodiAppAccess.PERSONAL && turn != null && turn.hasCoordinatorAccess(),
         photos != null || !body.attachmentSources().isEmpty(),
