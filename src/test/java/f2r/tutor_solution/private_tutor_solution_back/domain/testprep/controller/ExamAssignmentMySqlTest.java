@@ -109,6 +109,7 @@ class ExamAssignmentMySqlTest {
   @Autowired CoordinatorService codi;
   @Autowired CodiSettingsService settings;
   @Autowired TransactionTemplate tx;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord learning;
   @LocalServerPort int port;
 
   @Test
@@ -351,6 +352,87 @@ class ExamAssignmentMySqlTest {
     } finally {
       driver.quit();
     }
+  }
+
+  @Test
+  void givenIbtSetDraftConfirmedForClass_whenStudentSubmitsBlank_thenAppListsItAndOwnerBookLinksOnlyOwnAcademyReview()
+      throws Exception {
+    // given: 학원 A의 반에 iBT 세트를 코디 초안 → 대화 동의 → 확정으로 배정(기간 없음)
+    Owner own = owner("set");
+    Owner foreign = owner("set-foreign");
+    var student = student("세트가나다");
+    var group = clazz(own, "세트 반", student);
+    String code = "SET-" + UUID.randomUUID().toString().substring(0, 8);
+    var set = exams.saveAndFlush(TpExam.create(code, "PRACTICE", "iBT 검증 세트", null, null, 900, "PUBLISHED"));
+    var item = TpQuestion.create(set.getExamId(), "READING", "MC4",
+        "모의 문항", "모의 지문", "[\"A\",\"B\",\"C\",\"D\"]", "B", "모의 해설", 1, 1);
+    item.setAutoScore(true);
+    questions.saveAndFlush(item);
+    var req = new ExamAssignments.Request(own.id(), code, group.getClassId(), null, null, null, null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "set-draft", req, false, ""));
+    assertThat(draft.toString()).contains("iBT 세트", "기간 없이");
+    assertThat(jdbc.queryForObject("select count(*) from student_exam_assignments where exam_code=?", Integer.class, code)).isZero();
+    var confirmed = as(own, () -> confirmResult(own, draft));
+    assertThat(confirmed.path("examCode").asText()).isEqualTo(code);
+
+    // when: 학생 앱 목록에서 시작하고 답 없이 제출
+    Cookie cookie = app(own, student);
+    var me = response(mvc.perform(get(APP + "/me").cookie(cookie)).andExpect(status().isOk()).andReturn());
+    assertThat(me.path("exams").get(0).path("kind").asText()).isEqualTo("PRACTICE");
+    long attempt = response(mvc.perform(post(APP + "/attempts").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn())
+        .path("attemptId").asLong();
+    mvc.perform(post(APP + "/attempts/" + attempt + "/submit").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("answers", List.of())))).andExpect(status().isOk());
+    em.flush();
+
+    // then: 학습 기록에 무응답 문항, 원장 학생부에 이 학원 결과 검토 링크. 다른 학원은 학생부를 못 본다.
+    var record = learning.build(own.id(), student.getStudentId(), true);
+    assertThat(record.get("attempts").toString()).contains("iBT 검증 세트", "UNANSWERED");
+    assertThat(learning.build(foreign.id(), student.getStudentId(), false).get("attempts").toString()).isEqualTo("[]");
+    var book = as(own, () -> codi.studentBook(own.principal(), own.id(), student.getStudentId(), "https://f2r.test"));
+    assertThat(book.get("latestReviewUrl")).isEqualTo("https://f2r.test/dashboard/exam-results?businessId=" + own.id()
+        + "&attempt=" + attempt + "&q=1");
+    assertThatThrownBy(() -> as(foreign, () -> codi.studentBook(foreign.principal(), own.id(), student.getStudentId(), "")))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenClassNaesinAssignmentNotStarted_whenLearningRecordIsRead_thenItIsAssignedUnfinished() {
+    // given
+    Owner own = owner("record");
+    var student = student("기록가나다");
+    var group = clazz(own, "기록 반", student);
+    assign(own, request(own, simpleExam(), group.getClassId(), null), "record-unfinished");
+    em.flush();
+
+    // when
+    var record = learning.build(own.id(), student.getStudentId(), false);
+
+    // then
+    assertThat(record.get("assignedUnfinished").toString()).contains("초대 검증 시험", "NOT_STARTED");
+    assertThat(record.get("attempts").toString()).isEqualTo("[]");
+  }
+
+  @Test
+  void givenClassNaesinAssignmentSubmittedBlank_whenLearningRecordIsRead_thenVersionedAttemptHasUnansweredItem()
+      throws Exception {
+    // given
+    Owner own = owner("record-done");
+    var student = student("제출가나다");
+    var group = clazz(own, "제출 반", student);
+    long assignment = assign(own, request(own, simpleExam(), group.getClassId(), null), "record-done");
+    Cookie cookie = app(own, student);
+    long attempt = start(cookie, assignment).path("attemptId").asLong();
+    submit(cookie, attempt, List.of());
+    em.flush();
+
+    // when
+    var record = learning.build(own.id(), student.getStudentId(), false);
+
+    // then
+    assertThat(record.get("attempts").toString()).contains("CLASS", "assignmentId=" + assignment, "UNANSWERED");
+    assertThat(record.get("assignedUnfinished").toString()).isEqualTo("[]");
   }
 
   private String simpleExam() {

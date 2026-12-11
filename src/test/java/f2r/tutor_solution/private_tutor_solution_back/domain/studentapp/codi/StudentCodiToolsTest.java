@@ -195,7 +195,7 @@ class StudentCodiToolsTest {
     // then
     assertThat(out).contains("error");
     assertThat(turn.specs()).extracting(s -> s.name())
-        .containsExactly("student_mock_exams", "student_materials", "student_phone_action");
+        .containsExactly("student_mock_exams", "student_materials", "my_attempt_review", "my_learning_record", "student_phone_action");
     verify(examApp, never()).me(any());
     verify(lessons, never()).studentBook(anyLong(), anyLong());
   }

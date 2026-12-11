@@ -11,6 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExamAssignment;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpAttemptRepository;
@@ -53,12 +54,31 @@ public class ExamAssignments {
   private final JdbcTemplate jdbc;
   private final StudentAppCodeService appCodes;
   private final ObjectMapper json;
+  private final StudentExamAdminService studentSets;
 
   public record Request(Long businessId, String examCode, Long classId, String groupName,
       List<Long> studentIds, LocalDateTime opensAt, LocalDateTime closesAt) {}
 
+  /**
+   * kind: 시험 종류. NAESIN(디지털 모의고사)은 버전을 고정한 배정(tp_exam_assignments)이고, TestPrep 세트(TOEIC·iBT·어휘·SAT)는
+   * 학생 앱 회차 배정(V1126 student_exam_assignments)으로 학생마다 들어간다. 예전 초안(kind 없음)은 NAESIN이다.
+   */
   public record Draft(Request request, Long versionId, int versionNo, String versionHash, String examTitle,
-      String cohortName, List<Long> studentIds, List<String> maskedNames) {}
+      String cohortName, List<Long> studentIds, List<String> maskedNames, String kind) {
+    public Draft(Request request, Long versionId, int versionNo, String versionHash, String examTitle,
+        String cohortName, List<Long> studentIds, List<String> maskedNames) {
+      this(request, versionId, versionNo, versionHash, examTitle, cohortName, studentIds, maskedNames, TestPrepService.KIND_NAESIN);
+    }
+
+    /** TestPrep 세트 초안이면 true(버전 없음, 기간 없이 학생 앱 목록에 들어간다). */
+    public boolean testPrepSet() {
+      return kind != null && !TestPrepService.KIND_NAESIN.equals(kind);
+    }
+  }
+
+  /** TestPrep 세트 배정 결과: 대상 수와 새로 들어간 수(이미 배정된 학생은 그대로). */
+  public record SetResult(String examCode, String examTitle, String kind, String kindLabel, int targets, int added,
+      List<Long> studentIds) {}
 
   public record Status(Long assignmentId, String examCode, String examTitle, int versionNo, String versionHash,
       Long classId, String cohortName, LocalDateTime opensAt, LocalDateTime closesAt, int targets, int notStarted,
@@ -81,6 +101,13 @@ public class ExamAssignments {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Draft prepare(AuthenticatedPrincipal principal, Request req) {
     access.requireAllowedBusiness(principal, req.businessId());
+    String kind = publishedKind(req.examCode());
+    if (isTestPrepKind(kind)) {
+      Cohort target = cohort(req);
+      return new Draft(req, null, 0, null, publishedTitle(req.examCode()), target.name(), target.ids(),
+          students.findAllById(target.ids()).stream().map(s -> CoordinatorService.maskName(s.getName())).sorted().toList(),
+          kind);
+    }
     validateWindow(req);
     Cohort target = cohort(req);
     var version = versions.captureLatest(req.examCode());
@@ -91,7 +118,53 @@ public class ExamAssignments {
 
   @Transactional
   public Status confirm(AuthenticatedPrincipal principal, Draft draft) {
+    if (draft.testPrepSet()) throw new IllegalArgumentException("TestPrep 세트는 confirmSet으로 확정합니다.");
     return confirm(principal, draft, null, null);
+  }
+
+  /** TestPrep 세트 초안 확정: 같은 대상에게 학생 앱 회차 배정을 넣는다(이미 있으면 그대로, 뺐던 배정은 다시 연다). */
+  @Transactional
+  public SetResult confirmSet(AuthenticatedPrincipal principal, Draft draft) {
+    Request req = draft.request();
+    access.requireAllowedBusiness(principal, req.businessId());
+    if (!draft.testPrepSet() || !draft.kind().equals(publishedKind(req.examCode()))) {
+      throw new IllegalArgumentException("배정 초안의 시험을 다시 확인해 주세요.");
+    }
+    Cohort target = cohort(req);
+    if (!target.ids().equals(draft.studentIds()) || !target.name().equals(draft.cohortName())) {
+      throw new IllegalArgumentException("배정 대상이 바뀌었습니다. 배정 초안을 다시 만들어 주세요.");
+    }
+    int added = studentSets.assignAll(req.businessId(), target.ids(), req.examCode(), principal.userId());
+    return new SetResult(req.examCode(), draft.examTitle(), draft.kind(), StudentExamAdminService.KIND_LABELS.get(draft.kind()),
+        target.ids().size(), added, target.ids());
+  }
+
+  /** 웹 화면의 TestPrep 세트 배정(초안을 만들고 바로 확정 — 같은 대상에 다시 보내도 결과는 같다). */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public SetResult assignSetFromWeb(AuthenticatedPrincipal principal, Request req) {
+    var draft = prepare(principal, req);
+    if (!draft.testPrepSet()) throw new IllegalArgumentException("내신 시험은 버전을 확인해 배정해 주세요.");
+    return confirmSet(principal, draft);
+  }
+
+  /** 배정할 수 있는 게시 시험 전부(내신 → TOEIC → iBT → 어휘 → SAT). */
+  public List<StudentExamAdminService.ExamOption> assignableExams() {
+    return studentSets.exams();
+  }
+
+  static boolean isTestPrepKind(String kind) {
+    return kind != null && !TestPrepService.KIND_NAESIN.equals(kind) && StudentExamAdminService.ASSIGNABLE_KINDS.contains(kind);
+  }
+
+  private String publishedKind(String examCode) {
+    if (examCode == null || examCode.isBlank()) throw new IllegalArgumentException("시험 코드를 입력해 주세요.");
+    var kinds = jdbc.queryForList("select kind from tp_exams where exam_code=? and status='PUBLISHED'", String.class, examCode);
+    if (kinds.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시된 시험을 찾을 수 없습니다.");
+    return kinds.getFirst();
+  }
+
+  private String publishedTitle(String examCode) {
+    return jdbc.queryForObject("select title from tp_exams where exam_code=? and status='PUBLISHED'", String.class, examCode);
   }
 
   private Status confirm(AuthenticatedPrincipal principal, Draft draft, String webRequestId, String webRequestHash) {
@@ -381,14 +454,27 @@ public class ExamAssignments {
             order by student_id
             """, Long.class, row.getAssignmentId()).stream().filter(linked::contains).toList()))
         .filter(group -> !group.studentIds().isEmpty()).distinct().toList();
-    return new Options(testPrep.listExams(TestPrepService.KIND_NAESIN), options, activeClasses, groups);
+    // 내신(디지털 모의고사) → TOEIC → iBT → 어휘 → SAT 순(학생 앱 배정 화면과 같은 순서).
+    var exams = StudentExamAdminService.ASSIGNABLE_KINDS.stream().flatMap(k -> testPrep.listExams(k).stream()).toList();
+    return new Options(exams, options, activeClasses, groups);
   }
 
-  public record Preview(int versionNo, String versionHash, int questionCount) {}
+  /** kind가 NAESIN이 아니면 버전 없이(versionNo 0, versionHash null) 문항 수만 준다. */
+  public record Preview(int versionNo, String versionHash, int questionCount, String kind) {
+    public Preview(int versionNo, String versionHash, int questionCount) {
+      this(versionNo, versionHash, questionCount, TestPrepService.KIND_NAESIN);
+    }
+  }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Preview preview(AuthenticatedPrincipal principal, Long businessId, String examCode) {
     access.requireAllowedBusiness(principal, businessId);
+    String kind = publishedKind(examCode);
+    if (isTestPrepKind(kind)) {
+      Integer count = jdbc.queryForObject("select count(*) from tp_questions q join tp_exams e on e.exam_id=q.exam_id"
+          + " where e.exam_code=? and e.status='PUBLISHED'", Integer.class, examCode);
+      return new Preview(0, null, count == null ? 0 : count, kind);
+    }
     var version = versions.captureLatest(examCode);
     return new Preview(version.number(), version.hash(), version.snapshot().questions().size());
   }

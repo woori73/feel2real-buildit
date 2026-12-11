@@ -131,7 +131,7 @@ final class CodiAgentPrompt {
                 "period", Map.of("type", "string", "enum", List.of("TODAY", "THIS_WEEK", "RANGE", "LAST_CHECK_IN")),
                 "from", field("string", "RANGE 시작일 YYYY-MM-DD"), "to", field("string", "RANGE 종료일 YYYY-MM-DD"),
                 "eventType", Map.of("type", "string", "enum", List.of("ABSENT", "CHECK_IN", "CHECK_OUT", "LATE", "EARLY_LEAVE"))), "period"),
-        tool("f2r_student_book", "선택한 학생의 최근 수업·숙제·채점·약점을 조회합니다.",
+        tool("f2r_student_book", "선택한 학생의 최근 수업·숙제·채점·약점과 학습 기록(최근 응시·틀린 문항 태그·무응답/오답·미완료 배정·결과 검토 링크)을 조회합니다.",
             Map.of("studentId", field("integer", "검색 결과에서 선택된 학생 ID")), "studentId"),
         tool("f2r_class_list", "반 목록을 조회합니다. 목록에 있는 classId로 다시 조회하면 학생 배정을 볼 수 있습니다.",
             Map.of("classId", field("integer", "조회한 반 ID"))),

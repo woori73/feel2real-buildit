@@ -765,7 +765,9 @@ public class McpGateway {
         List.of("requestId", "action")));
     out.add(tool("f2r_student_book",
         "학생부를 봅니다: 최근 출결 30건, 수업 기록(날짜·수업 범위·숙제 확인·해 온 것·낸 숙제·메모), 채점 기록(분야·교재·맞은 수/전체·"
-            + "틀린 문항 번호·유형·이유·피드백·사진), 오답 기록(유형별 틀린 횟수), 약점 정리(최신+이전).",
+            + "틀린 문항 번호·유형·이유·피드백·사진), 오답 기록(유형별 틀린 횟수), 약점 정리(최신+이전),"
+            + " learningRecord(최근 TestPrep·디지털 모의고사 응시 점수, 틀린 문항 tag·outcome(UNANSWERED 무응답/WRONG 오답)·teacherNote,"
+            + " assignedUnfinished 배정됐지만 아직 안 낸 시험), latestReviewUrl(가장 최근 결과 검토 화면).",
         Map.of("studentId", id, "businessId", id), List.of("studentId")));
     out.add(draftTool("f2r_record_change",
         "학생부 기록 초안을 만듭니다(아직 저장하지 않음). action: LESSON(수업 기록: studentId, lessonDate(YYYY-MM-DD, 없으면 오늘),"
@@ -993,14 +995,15 @@ public class McpGateway {
         "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(draftTool("f2r_exam_assign",
-        "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
-            + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
+        "게시된 디지털 모의고사(내신) 또는 TestPrep 세트(TOEIC·iBT·어휘·SAT)를 반(classId) 또는 학생 묶음(groupName, studentIds)에"
+            + " 배정할 초안을 만듭니다. 내신은 opensAt·closesAt(ISO 날짜와 시각, KST, 예: 2026-12-02T15:00)이 필요하고,"
+            + " TestPrep 세트는 기간 없이 학생 앱·학생 코디 목록에 바로 들어갑니다. examCode는 testprep_overview 등에서 확인합니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
             + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
             + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
             "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
-            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
+            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode")));
     out.add(draftTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
             + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
@@ -1009,7 +1012,8 @@ public class McpGateway {
             "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
     out.add(tool("f2r_assignment_status",
         "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
-            + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다.",
+            + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다."
+            + " assignableExams는 f2r_exam_assign에 쓸 수 있는 게시 시험(디지털 모의고사·TOEIC·iBT·어휘·SAT의 examCode·제목·종류·문항 수)입니다.",
         Map.of("businessId", positiveId(), "assignmentId", positiveId()), List.of()));
     var verdict = Map.of("type", "string", "enum", List.of("SAME", "SIMILAR", "MISS", "UNVERIFIED"));
     var evidence = Map.of("type", "object", "additionalProperties", false, "required", List.of("round", "question"),
@@ -1494,11 +1498,13 @@ public class McpGateway {
                 new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
                     bid, text(args, "examCode"), classId,
                     args.path("groupName").asString(null), studentIds,
-                    java.time.LocalDateTime.parse(text(args, "opensAt")), java.time.LocalDateTime.parse(text(args, "closesAt"))),
+                    args.hasNonNull("opensAt") ? java.time.LocalDateTime.parse(text(args, "opensAt")) : null,
+                    args.hasNonNull("closesAt") ? java.time.LocalDateTime.parse(text(args, "closesAt")) : null),
                 include.isBoolean() ? include.asBoolean() : null, oauth.base());
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
-              args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()));
+              args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()),
+              "assignableExams", coord.assignableExams(identity.principal()));
           case "f2r_hit_report_draft" -> hitReportSummary(hitReports.create(identity.principal(),
               HitReports.decode(args, HitReports.Create.class)));
           case "f2r_hit_report_decide" -> hitReportSummary(hitReports.decide(identity.principal(),

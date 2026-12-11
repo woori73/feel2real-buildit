@@ -319,7 +319,7 @@ class StudentCodiServiceTest {
     when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
       var turn = (CodiStudentModels.Tools) inv.getArgument(6);
       assertThat(turn.specs()).extracting(CodiStudentModels.ToolSpec::name)
-          .containsExactly("student_mock_exams", "student_materials", "student_phone_action");
+          .containsExactly("student_mock_exams", "student_materials", "my_attempt_review", "my_learning_record", "student_phone_action");
       turn.run("student_phone_action", Map.of("app", "TIMER", "action", "START", "minutes", 25, "target", "집중"));
       return reply("25분 타이머 카드 만들었어!");
     });
