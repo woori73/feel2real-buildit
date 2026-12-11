@@ -96,3 +96,14 @@ test('given a non-delegate card or no device list when choosing handoff targets 
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, undefined), []);
   assert.deepEqual(handoffTargets({ app: 'ASSISTANT_A', action: 'DELEGATE' }, both).map(a => a.label), ['예시']);
 });
+
+test('given a failed approval when the composer state is checked then a new message can still be sent', () => {
+  // given: 승인 요청이 502로 실패해 다시 확인 버튼만 남은 상태
+  const { composerBlocked } = require('../../main/resources/static/js/codi_work_agent.js');
+  const afterFailedApproval = { principal: 'ACADEMY/1', restoring: false, pending: null };
+  // when / then: 입력창은 열려 있고, 로그인 전·복원 중·응답 대기 중에만 잠긴다
+  assert.equal(composerBlocked(afterFailedApproval), false);
+  assert.equal(composerBlocked({ ...afterFailedApproval, principal: null }), true);
+  assert.equal(composerBlocked({ ...afterFailedApproval, restoring: true }), true);
+  assert.equal(composerBlocked({ ...afterFailedApproval, pending: {} }), true);
+});
