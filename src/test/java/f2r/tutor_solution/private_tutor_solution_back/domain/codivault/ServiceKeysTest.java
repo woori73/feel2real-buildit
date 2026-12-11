@@ -29,7 +29,6 @@ class ServiceKeysTest {
 
   final Map<String, ServiceKeySecret> table = new HashMap<>();
   final Map<String, String> env = new HashMap<>();
-  final FakeGitHub fakeGitHub = new FakeGitHub();
   ServiceKeySecretRepository repository;
   ServiceKeys keys;
 
@@ -42,7 +41,7 @@ class ServiceKeysTest {
       table.put(s.getKeyName(), s);
       return s;
     });
-    keys = new ServiceKeys(repository, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY), new GithubPrivateRepo(fakeGitHub),
+    keys = new ServiceKeys(repository, new CodiVaultCipher(CodiVaultCipherTest.TEST_KEY),
         "owner/private-worker", env::get, Clock.fixed(Instant.parse("2026-12-11T01:00:00Z"), ZoneId.of("Asia/Seoul")));
     keys.register();
   }
@@ -153,30 +152,18 @@ class ServiceKeysTest {
   }
 
   @Test
-  @DisplayName("given GitHub 전용 열쇠 when 넣기 then 비공개 작업자 저장소 secret으로 보내고 상태를 남긴다")
-  void githubSecretSyncedToPrivateRepo() {
+  @DisplayName("given Claude 구독 토큰 when 열쇠 목록·넣기 then ServiceKey에 없고 「열쇠 한곳」에 보이지 않으며 저장도 거절된다")
+  void claudeSubscriptionTokenIsNotAServiceKey() {
     // given
-    fakeGitHub.privateRepos.put("owner/private-worker", true);
-    fakeGitHub.publicKey = GithubPrivateRepoTest.publicKey();
-    keys.save(ADMIN, "F2R_WORKER_GITHUB_TOKEN", "fake-github-token-123456");
+    String name = "CLAUDE_CODE_OAUTH_TOKEN";
     // when
-    ServiceKeys.Row row = keys.save(ADMIN, "CLAUDE_CODE_OAUTH_TOKEN", "fake-claude-token-123456");
+    var names = java.util.Arrays.stream(ServiceKey.values()).map(Enum::name).toList();
+    var rows = keys.rows(ADMIN);
     // then
-    assertThat(row.note()).isEqualTo("GitHub에 넣음");
-    assertThat(fakeGitHub.calls).contains("PUT /repos/owner/private-worker/actions/secrets/CLAUDE_CODE_OAUTH_TOKEN");
-    assertThat(fakeGitHub.secretBodies.get("CLAUDE_CODE_OAUTH_TOKEN")).doesNotContain("fake-claude-token");
-  }
-
-  @Test
-  @DisplayName("given 작업자 저장소가 공개 when GitHub 전용 열쇠 넣기 then secret을 보내지 않고 이유를 남긴다")
-  void githubSecretRefusedForPublicRepo() {
-    // given
-    fakeGitHub.privateRepos.put("owner/private-worker", false);
-    env.put("F2R_WORKER_DISPATCH_TOKEN", "fake-env-token");
-    // when
-    ServiceKeys.Row row = keys.save(ADMIN, "CLAUDE_CODE_OAUTH_TOKEN", "fake-claude-token-123456");
-    // then
-    assertThat(row.note()).isEqualTo(GithubPrivateRepo.REASON_PUBLIC);
-    assertThat(fakeGitHub.puts()).isZero();
+    assertThat(names).doesNotContain(name);
+    assertThat(rows).extracting(ServiceKeys.Row::name).doesNotContain(name);
+    assertThatThrownBy(() -> ServiceKey.parse(name)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> keys.save(ADMIN, name, "fake-claude-token-123456")).isInstanceOf(IllegalArgumentException.class);
+    assertThat(table).isEmpty();
   }
 }

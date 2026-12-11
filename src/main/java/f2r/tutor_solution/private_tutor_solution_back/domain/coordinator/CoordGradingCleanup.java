@@ -8,10 +8,15 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +40,8 @@ import tools.jackson.databind.node.ArrayNode;
  *   <li>정답 없는 문항(이유가 「정답 없음」으로 끝남 — 녹음·서술형): 틀린 문항에서 빼고 전체 수에서 덜어 낸다. 응시 기록도 같게(점수는 그대로).
  *   <li>약점 정리는 고치지 않는다. 다시 정리할 학생 수와 studentId만 돌려준다.
  * </ul>
+ *
+ * 되돌리기는 줄마다 지금 값이 정리 직후 값(백업 afterHash)과 같을 때만 돌린다 — 정리 뒤 선생님이 고친 기록은 덮어쓰지 않고 건수로 알린다.
  *
  * 다시 실행하면 0건이다(고친 기록은 더 이상 GRADED+정답 없는 문항/시간 초과/미응시가 아니다).
  */
@@ -151,19 +158,26 @@ public class CoordGradingCleanup implements CoordActions {
     LocalDateTime now = LocalDateTime.now(clock);
     for (Fix f : scan.fixes()) {
       EasyGradingRecord g = f.row();
-      backups.save(new GradingCleanupBackup(batch, bid, GradingCleanupBackup.GRADING, g.getGradingId(), g.getStatus(),
-          g.getTotalCount(), g.getCorrectCount(), g.getWrongItems(), now));
+      String beforeStatus = g.getStatus();
+      Integer beforeTotal = g.getTotalCount();
+      Integer beforeCorrect = g.getCorrectCount();
+      String beforeWrong = g.getWrongItems();
       boolean excluded = !GRADED.equals(f.status());
-      Integer total = excluded ? null : minus(g.getTotalCount(), f.keyless());
-      Integer correct = excluded ? null : g.getCorrectCount();
+      Integer total = excluded ? null : minus(beforeTotal, f.keyless());
+      Integer correct = excluded ? null : beforeCorrect;
       g.update(g.getLessonRecord(), g.getGradedOn(), g.getSubjectArea(), g.getMaterial(), total, correct,
           excluded ? "[]" : JSON.writeValueAsString(f.kept()), g.getFeedback(), f.status());
+      backups.save(new GradingCleanupBackup(batch, bid, GradingCleanupBackup.GRADING, g.getGradingId(), beforeStatus,
+          beforeTotal, beforeCorrect, beforeWrong, fingerprint(g), now));
     }
     for (ResultFix r : scan.resultFixes()) {
       StudentExamResult e = r.row();
+      Integer beforeTotal = e.getTotalCount();
+      Integer beforeCorrect = e.getCorrectCount();
+      String beforeWrong = e.getWrongItems();
+      e.rescore(minus(beforeTotal, r.keyless()), beforeCorrect, JSON.writeValueAsString(r.kept()));
       backups.save(new GradingCleanupBackup(batch, bid, GradingCleanupBackup.EXAM_RESULT, e.getResultId(), null,
-          e.getTotalCount(), e.getCorrectCount(), e.getWrongItems(), now));
-      e.rescore(minus(e.getTotalCount(), r.keyless()), e.getCorrectCount(), JSON.writeValueAsString(r.kept()));
+          beforeTotal, beforeCorrect, beforeWrong, fingerprint(e), now));
     }
     Map<String, Object> counts = scan.counts(weaknesses, bid);
     List<Long> regenerate = scan.students().stream()
@@ -176,35 +190,85 @@ public class CoordGradingCleanup implements CoordActions {
     return result;
   }
 
-  /** 10분 안 되돌리기: 이 묶음의 백업 값으로 그대로 돌린다. */
+  /**
+   * 10분 안 되돌리기: 이 묶음의 백업 값으로 돌린다. 단, 지금 값이 정리 직후 값(afterHash)과 같은 줄만 — 정리 뒤 선생님이 고친
+   * 기록은 그대로 둔다. 건너뛴 수는 {@link #undoCounted}가 돌려준다.
+   */
   @Override
   @Transactional
   public void undo(String kind, JsonNode plan, JsonNode result) {
-    Long bid = plan.get("businessId").asLong();
-    restore(bid, result.path("batchId").asText(""));
+    undoCounted(plan, result);
   }
 
-  /** 백업 묶음 하나를 되돌린다. 돌린 줄 수. */
-  int restore(Long bid, String batch) {
+  /** {@link #undo}와 같고, 건수 {restored, skippedChanged, skippedOldBackup}를 돌려준다. */
+  @Transactional
+  public Map<String, Integer> undoCounted(JsonNode plan, JsonNode result) {
+    Long bid = plan.get("businessId").asLong();
+    return restore(bid, result.path("batchId").asText(""));
+  }
+
+  /**
+   * 백업 묶음 하나를 되돌린다. 줄마다: afterHash가 없으면(V1213 전 백업) 안전한지 알 수 없어 건너뛰고(skippedOldBackup),
+   * 지금 값이 afterHash와 다르거나 줄이 없거나 다른 학원이면 건너뛴다(skippedChanged). 같을 때만 돌린다(restored).
+   */
+  Map<String, Integer> restore(Long bid, String batch) {
     List<GradingCleanupBackup> saved = backups.findByBatchIdAndBusinessId(batch, bid);
     if (saved.isEmpty()) throw new IllegalStateException("되돌릴 정리 기록을 찾을 수 없습니다.");
     Map<Long, GradingCleanupBackup> grading = new HashMap<>();
     Map<Long, GradingCleanupBackup> exam = new HashMap<>();
+    int restored = 0;
+    int changed = 0;
+    int old = 0;
     for (GradingCleanupBackup b : saved) {
+      if (b.getAfterHash() == null) {
+        old++;
+        continue;
+      }
       (GradingCleanupBackup.GRADING.equals(b.getTargetTable()) ? grading : exam).put(b.getRowId(), b);
     }
-    for (EasyGradingRecord g : gradings.findAllById(grading.keySet())) {
-      if (!g.getBusiness().getBusinessId().equals(bid)) continue;
-      GradingCleanupBackup b = grading.get(g.getGradingId());
+    for (EasyGradingRecord g : grading.isEmpty() ? List.<EasyGradingRecord>of() : gradings.findAllById(new ArrayList<>(grading.keySet()))) {
+      GradingCleanupBackup b = grading.remove(g.getGradingId());
+      if (b == null || !g.getBusiness().getBusinessId().equals(bid) || !b.getAfterHash().equals(fingerprint(g))) {
+        if (b != null) changed++;
+        continue;
+      }
       g.update(g.getLessonRecord(), g.getGradedOn(), g.getSubjectArea(), g.getMaterial(), b.getTotalCount(),
           b.getCorrectCount(), b.getWrongItems(), g.getFeedback(), b.getStatus());
+      restored++;
     }
-    for (StudentExamResult e : results.findAllById(exam.keySet())) {
-      if (!e.getBusinessId().equals(bid)) continue;
-      GradingCleanupBackup b = exam.get(e.getResultId());
+    for (StudentExamResult e : exam.isEmpty() ? List.<StudentExamResult>of() : results.findAllById(new ArrayList<>(exam.keySet()))) {
+      GradingCleanupBackup b = exam.remove(e.getResultId());
+      if (b == null || !bid.equals(e.getBusinessId()) || !b.getAfterHash().equals(fingerprint(e))) {
+        if (b != null) changed++;
+        continue;
+      }
       e.rescore(b.getTotalCount(), b.getCorrectCount(), b.getWrongItems());
+      restored++;
     }
-    return saved.size();
+    changed += grading.size() + exam.size(); // 지워진 줄
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    counts.put("restored", restored);
+    counts.put("skippedChanged", changed);
+    counts.put("skippedOldBackup", old);
+    return counts;
+  }
+
+  /** 정리 직후 값의 지문: SHA-256(hex) of JSON [status, total, correct, wrongItems]. */
+  static String fingerprint(EasyGradingRecord g) {
+    return fingerprint(g.getStatus(), g.getTotalCount(), g.getCorrectCount(), g.getWrongItems());
+  }
+
+  static String fingerprint(StudentExamResult e) {
+    return fingerprint(null, e.getTotalCount(), e.getCorrectCount(), e.getWrongItems());
+  }
+
+  static String fingerprint(String status, Integer total, Integer correct, String wrongItems) {
+    String canonical = JSON.writeValueAsString(Arrays.asList(status, total, correct, wrongItems));
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException(ex);
+    }
   }
 
   /* ---------------- 판정 ---------------- */

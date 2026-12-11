@@ -713,6 +713,47 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 확인한 채점 기록 정리 when 관리자가 10분 안 되돌리기 then 돌린 수와 선생님이 고쳐 건너뛴 수를 알린다")
+  void gradingCleanup_undoReportsSkippedRows() {
+    // given
+    withRecordAndCleanupActions();
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", Map.of("gradingRows", 2), "gradingIds", List.of(1L, 2L), "resultGradingIds", List.of()), "정리", "정리");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.execute(eq(CoordGradingCleanup.KIND), any())).thenReturn(Map.of("label", "정리",
+        "batchId", "b-1", "counts", Map.of(), "weaknessStudentIds", List.of()));
+    when(cleanupActions.undoCounted(any(), any())).thenReturn(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    var view = service.requestGradingCleanup(ADMIN, "grant", REQ, 3L, "");
+    service.confirmFromChat(ADMIN, (String) view.get("jobId"), (String) view.get("planHash"), "");
+
+    // when
+    var undone = service.undoFromChat(ADMIN, (String) view.get("jobId"), null, "");
+
+    // then
+    assertThat(undone.get("status")).isEqualTo("cancelled");
+    assertThat((String) undone.get("message")).contains("1건을 정리 전 값으로", "선생님이 고친 기록 1건은 덮어쓰지 않고")
+        .doesNotContain("예전 백업");
+    assertThat(undone.get("undoCounts")).isEqualTo(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    verify(cleanupActions, never()).undo(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 되돌리기 건수 when 문구 then 건너뛴 것이 없으면 돌린 수만, 예전 백업은 따로 알린다")
+  void gradingCleanupUndoMessage() {
+    // given
+    Map<String, Integer> clean = Map.of("restored", 3, "skippedChanged", 0, "skippedOldBackup", 0);
+    Map<String, Integer> old = Map.of("restored", 0, "skippedChanged", 0, "skippedOldBackup", 2);
+
+    // when
+    String a = CoordinatorService.gradingCleanupUndoMessage(clean);
+    String b = CoordinatorService.gradingCleanupUndoMessage(old);
+
+    // then
+    assertThat(a).isEqualTo("채점 기록 3건을 정리 전 값으로 되돌렸습니다.");
+    assertThat(b).contains("0건을", "예전 백업 2건은 안전한지 확인할 수 없어 되돌리지 않았습니다.").doesNotContain("선생님");
+  }
+
+  @Test
   @DisplayName("given 정리할 기록 없음 when 채점 기록 정리 초안 then 초안을 만들지 않고 NOTHING_TO_CLEAN")
   void gradingCleanup_nothingToClean() {
     // given
