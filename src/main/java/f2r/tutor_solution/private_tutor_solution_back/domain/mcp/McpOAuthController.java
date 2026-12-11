@@ -194,8 +194,6 @@ public class McpOAuthController {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkerDispatch workerDispatch;
 
-  record WorkerConnectionSave(String claudeToken, String githubToken) {}
-
   @GetMapping("/mcp/connections")
   public String connections(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -292,13 +290,16 @@ public class McpOAuthController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(requireWorkerConnection().status(p));
   }
 
-  /** 두 값 붙여 넣기(처음·다시 연결). 저장 직후 작업자 저장소 secret을 맞추고 상태를 돌려준다. */
+  /**
+   * GitHub 호출 토큰 붙여 넣기(처음·다시 연결). 저장 직후 작업자 저장소를 볼 수 있는지 확인하고 상태를 돌려준다.
+   * Claude 토큰 필드가 값과 함께 오면 저장하지 않고 400(F2R은 Claude 구독 토큰을 받지 않는다).
+   */
   @PostMapping(value = "/api/mcp/worker-connection", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<?> workerConnectionSave(@AuthenticationPrincipal AuthenticatedPrincipal p,
-      @RequestBody WorkerConnectionSave body, HttpServletRequest req) {
+      @RequestBody Map<String, Object> body, HttpServletRequest req) {
     sameOrigin(req);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(requireWorkerConnection().save(p, body.claudeToken(), body.githubToken()));
+        .body(requireWorkerConnection().save(p, body));
   }
 
   /** 「시험 실행」: 해 없는 시험 작업을 보낸다. */
