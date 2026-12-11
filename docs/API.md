@@ -5798,7 +5798,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
 - `f2r_attendance_check {date?, studentId?, classId?, businessId?}`는 Claude 앱·코디가 공통으로 쓰는 읽기 도구다. `coord:draft`, 단일 학생 조회와 같은 사업체 권한 검사를 적용한다. Claude 앱의 ADMIN은 `businessId`로 조회할 사업체를 선택할 수 있다. 날짜 기본값은 한국의 오늘이다.
   - 학생 한 명을 지정하면 기존 `{businessId,studentId,date,events:[{eventId,eventType,label,at,source}]}`를 그대로 반환한다.
-  - 학생 없이 날짜만 보내면 원장 본인 학원의 예정 명단과 그날의 유효 기록을 한 번에 읽는다. 개인이 지정한 요일 또는 배정된 반의 수업 요일이 기준이다. 일정이 없으면 그날 기록된 학생만 반환하며 `notice`는 「오늘 예정된 학생 정보 없음」이다.
+  - 학생 없이 날짜만 보내면 원장 본인 학원의 예정 명단과 그날의 유효 기록을 한 번에 읽는다. 예정 근거는 학원 현황(`read_admin_dashboard`)·학생 검색과 같은 요일 규칙(`EasyAttendanceService.studentOverview(businessId, 날짜)`)이다: 원장이 직접 정한 요일(MANUAL)이 있으면 그것만, 없으면 그날 수업하는 반의 학생과 최근 4주 실제 등원 요일(ATTENDANCE)에 그날이 든 학생을 합친다(수업 요일이 비어 있는 가져온 반·반 없는 학생 포함). 재원(ENROLLED)만, 퇴원생 제외. 일정이 없으면 그날 기록된 학생만 반환하며 `notice`는 「오늘 예정된 학생 정보 없음」이다.
   - 반 없는 학원은 `{date,students:[{displayName,status,time?}],notice?}`. 반이 있으면 `{date,groups:[{className,present,absent,late,unrecorded,students}],notice?}`이며 개별 학생은 「반 없음」에 포함한다. 상태는 등원·결석·지각·미기록, 시각은 기록이 있을 때만 HH:mm이다. 등원 수에는 지각이 포함되며 결석은 명시된 결석 기록만 센다. 반이 지정되지 않은 등원은 그 학생의 당일 예정 반마다 표시한다. 종료일이 지난 반은 목록에서 제외한다. 여러 반에 배정된 학생의 반별 수는 학원 고유 학생 수와 다를 수 있다.
   - `classId`는 자기 학원의 한 반으로 좁힌다. 반이 없는 학원에는 「반이 없는 학원입니다」를 반환한다. 다른 학원의 반은 거부한다. 학생과 반을 동시에 지정할 수 없다. 학생 이름은 가리며 학부모·연락처 필드는 없다.
 - `f2r_attendance_mark {requestId, studentId, eventType?, classId?, occurredAt?, businessId?}` → `{jobId, status:"review_required", approvalUrl, expiresAt, summary(가린 이름)}`. **기록하지 않는다.** 같은 계정·같은 `requestId`(8~64자)는 같은 작업. 그날 같은 구분의 유효한 기록이 있으면 `{status:"ALREADY_RECORDED", eventId, message}`로 초안을 만들지 않는다. `eventType` 기본 `CHECK_IN`(CHECK_IN·CHECK_OUT·ABSENT·LATE·EARLY_LEAVE). 시각은 한국 시간, 없으면 요청 시각(분 단위). 승인 유효시간 30분. 확인 대기 중이면 응답에 `planHash`가 들어 있다(대화창 확인용, 실명·학교는 여전히 없음).
@@ -6043,7 +6043,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 | 업무 도구 | 조회 범위 |
 | --- | --- |
-| `f2r_attendance_check` | 한국 날짜 기준 오늘 현황과 출결 구분별 목록, 학생별 이번 주(월요일부터 오늘) 또는 지정 기간(최대 366일) 이력, 마지막 등원. 취소·정정된 원본을 제외한다. 결석은 기록된 결석만 센다. |
+| `f2r_attendance_check` | 한국 날짜 기준 오늘 현황(학생·구분 없이 TODAY면 위 날짜별 명단과 같은 `{date,groups 또는 students,notice?}` — 오늘 올 학생 전원과 상태)과 출결 구분별 목록, 학생별 이번 주(월요일부터 오늘) 또는 지정 기간(최대 366일) 이력, 마지막 등원. 취소·정정된 원본을 제외한다. 결석은 기록된 결석만 센다. |
 | `f2r_student_book` | 선택한 학생의 최근 수업·숙제·채점, 자주 틀린 유형, 최근 약점 요약 |
 | `f2r_class_list` | 운영 중인 반과 배정 인원. 반을 지정하면 가린 학생 이름과 학년·배정일 |
 | `f2r_grading_pending` | 학원 전체 또는 선택한 학생의 채점 대기 자료 |
