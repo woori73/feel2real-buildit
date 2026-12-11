@@ -327,6 +327,10 @@ class CodiAgentMcpTest {
       });
       bridge.call(turn, "f2r_grading_photos", args);
       assertThat(turn.takeGradingPhotos()).isEmpty();
+      // when the same turn restarts after an overflow, the photos are attached again to the new request
+      turn.restart();
+      bridge.call(turn, "f2r_grading_photos", args);
+      assertThat(turn.takeGradingPhotos()).singleElement().satisfies(group -> assertThat(group.gradingId()).isEqualTo(7));
       bridge.call(other, "f2r_grading_photos", args);
       other.close();
       assertThat(other.takeGradingPhotos()).isEmpty();

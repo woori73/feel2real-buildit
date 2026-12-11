@@ -318,7 +318,11 @@ class CodiAgentAttendanceMySqlTest {
     var answer = pilot.send(owner,academy,request,photos);
     var turn = pilot.resume(owner,academy).getFirst().turns().getFirst();
     assertThat(turn.attachmentSources()).isEqualTo(Collections.singletonList(null));
-    var history = List.of(CodiSharedMaterial.history(CodiSharedMaterial.IMAGE,answer.message(),"공유 자료"));
+    // 지난 턴의 사진은 다시 보내지 않고 한 줄 표시만 남긴다. 사진 설명(답)은 인용 자료 안에 그대로 남는다.
+    var shared = CodiSharedMaterial.history(CodiSharedMaterial.IMAGE,answer.message(),"공유 자료");
+    assertThat(shared.question()).contains("가명 행사 포스터입니다.");
+    var history = List.of(new CodiMessages.Exchange(
+        CodiAgentConversation.withEarlierAttachments(shared.question(),1), shared.answer()));
     when(messages.answer(eq(history),eq("그 사진은 뭐였지?"),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
         .thenReturn(new CodiMessages.Reply("행사 포스터입니다.","mock"));
     var next = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),answer.conversationId(),"그 사진은 뭐였지?",null),null);
