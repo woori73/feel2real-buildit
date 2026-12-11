@@ -24,8 +24,10 @@ final class CodiPhoneAction {
           + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
           + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
+          + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
-          + "message에는 받는 비서가 바로 이어서 할 수 있는 지시를 씁니다.";
+          + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
+          + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -40,7 +42,8 @@ final class CodiPhoneAction {
             + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
     fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(사용자 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
         + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 사용자가 말한 그대로, 80자 이내"));
-    fields.put("message", Map.of("type", "string", "description", "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시. 1000자 이내"));
+    fields.put("message", Map.of("type", "string", "description",
+        "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시 전문(받는 비서는 이 글만 받음). " + MESSAGE_MAX + "자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "사용자가 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
         "description", "사용자가 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
@@ -157,6 +160,18 @@ final class CodiPhoneAction {
       String name = names == null || slot() == 0 ? null : names.get(slot());
       return name == null || name.isBlank() ? label : name;
     }
+  }
+
+  /** message 최대 길이. 위임 지시는 앞에 「[코디 위임] 」, 뒤에 규칙 줄이 붙어도 위임 검토(plan 1800자) 안에 든다. */
+  static final int MESSAGE_MAX = 1000;
+
+  /** 위임 카드에 붙는 사실 한 줄: 이번 턴에 첨부가 있었으면 그 첨부는 받는 비서에게 가지 않는다(공유는 글만 넘긴다). */
+  static final String ATTACHMENTS_STAY = "첨부한 사진·파일은 함께 가지 않습니다. 받는 비서에게 필요하면 그 앱에서 직접 첨부해 주세요.";
+
+  /** 위임(DELEGATE)이고 이번 턴에 첨부가 있었으면 글 끝에 ATTACHMENTS_STAY를 붙인다. 그 밖에는 그대로. */
+  static String withAttachmentNote(String text, Plan plan, boolean attached) {
+    if (text == null || plan == null || !attached || !"DELEGATE".equals(plan.action())) return text;
+    return text + "\n" + ATTACHMENTS_STAY;
   }
 
   /** 외부 비서 칸 수(기기 비서 설정과 같다). 1~5는 예전 뜻 그대로다. */
@@ -276,7 +291,7 @@ final class CodiPhoneAction {
     }
     String action = text(args, "action", 20).toUpperCase(Locale.ROOT);
     String target = text(args, "target", 80).strip();
-    String message = text(args, "message", 1000).strip();
+    String message = text(args, "message", MESSAGE_MAX).strip();
     switch (app) {
       case KAKAOTALK -> {
         require("SEND".equals(action), "카카오톡은 채팅방에 보내기만 할 수 있어요.");
@@ -405,10 +420,15 @@ final class CodiPhoneAction {
     if (!ok) throw new IllegalArgumentException(message);
   }
 
+  /**
+   * 길이를 넘으면 한도와 지금 길이를 함께 돌려준다. 「값이 너무 깁니다」만 돌려주자 모델이 다시 부르면서 지시문을 학교 이름 한 낱말로
+   * 줄여 버린 일(2026-12-11) — 얼마나 줄이면 되는지 알면 내용을 지키며 줄인다.
+   */
   private static String text(Map<String, Object> args, String key, int max) {
     Object value = args.get(key);
     String s = value == null ? "" : value.toString();
-    if (s.length() > max) throw new IllegalArgumentException(key + " 값이 너무 깁니다.");
+    if (s.length() > max)
+      throw new IllegalArgumentException(key + "는 " + max + "자 이내여야 합니다(지금 " + s.length() + "자). 내용은 지키고 길이만 줄여 다시 불러 주세요.");
     return s;
   }
 
