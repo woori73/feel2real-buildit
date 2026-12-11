@@ -39,7 +39,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 학생 코디(원장 결정 2026-12-10): 원장과 같은 세 자리(자유대화 luna → 넘기면 terra, 사진·비서 비교 sol), 학생 도구 세 개, 원장 F2R 도구 없음.
+ * 학생 코디(원장 결정 2026-12-10·12-11): 글은 terra, 사진·비서 비교는 sol(가벼운 첫 단계 없음), 학생 도구 세 개, 원장 F2R 도구 없음.
  * 두 공급자 모두. OpenAI는 로컬 서버로 흉내 낸다.
  */
 class CodiStudentModelsTest {
@@ -157,18 +157,18 @@ class CodiStudentModelsTest {
   }
 
   @Test
-  void givenStudentMockExamQuestion_whenAsked_thenLunaAnswersWithStudentContextAndOnlyStudentTools() throws Exception {
-    // given
-    texts.put("luna", "3회 모의고사는 금요일이야!");
+  void givenStudentMockExamQuestion_whenAsked_thenTerraAnswersFirstWithStudentContextAndOnlyStudentTools() throws Exception {
+    // given: 가벼운 첫 단계(CHAT)는 없다(원장 결정 2026-12-11)
+    texts.put("terra", "3회 모의고사는 금요일이야!");
     var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
     // when
     var result = models.reply(INSTRUCTIONS, List.of(), "디지털 모의고사 언제야?", null, null, claudeParams);
     // then
-    assertThat(models()).containsExactly("luna");
-    assertThat(result.tier()).isEqualTo("chat");
+    assertThat(models()).containsExactly("terra");
+    assertThat(result.tier()).isEqualTo("light");
     assertThat(result.text()).isEqualTo("3회 모의고사는 금요일이야!");
     var request = requests.getFirst();
-    assertThat(request.path("instructions").asText()).startsWith(INSTRUCTIONS).endsWith(CodiEscalation.STUDENT_RULE);
+    assertThat(request.path("instructions").asText()).startsWith(INSTRUCTIONS);
     assertThat(request.path("tools")).hasSize(1);
     assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search");
     assertThat(request.path("store").asBoolean(true)).isFalse();
@@ -176,7 +176,7 @@ class CodiStudentModelsTest {
   }
 
   @Test
-  void givenStudentProblemPhoto_whenAsked_thenSolSolvesItLikeOwnersWithoutLuna() throws Exception {
+  void givenStudentProblemPhoto_whenAsked_thenSolSolvesItLikeOwners() throws Exception {
     // given
     texts.put("sol", "① 힌트 ② 풀이 ③ 정답");
     var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
@@ -187,50 +187,47 @@ class CodiStudentModelsTest {
     assertThat(result.tier()).isEqualTo("work");
     var content = requests.getFirst().path("input").get(0).path("content");
     assertThat(content.get(0).path("type").asText()).isEqualTo("input_image");
-    assertThat(requests.getFirst().path("instructions").asText()).doesNotContain(CodiEscalation.MARKER);
   }
 
   @Test
-  void givenLunaEscalatesFromAcademyFreeStudentContext_whenAsked_thenTerraAnswersAndUsageIsSummed() throws Exception {
+  void givenStudentHistory_whenAsked_thenTerraAnswersInOneCallAndUsageExcludesCacheReads() throws Exception {
     // given
-    texts.put("luna", CodiEscalation.MARKER);
     texts.put("terra", "단계별로 보자.");
     var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
     // when
     var result = models.reply(INSTRUCTIONS, List.of(new CodiStudentModels.Exchange("안녕", "안녕!")), "이차함수 설명해 줘",
         null, null, claudeParams);
     // then
-    assertThat(models()).containsExactly("luna", "terra");
+    assertThat(models()).containsExactly("terra");
     assertThat(result.text()).isEqualTo("단계별로 보자.");
-    assertThat(result.input()).isEqualTo(12);
-    assertThat(result.cacheRead()).isEqualTo(8);
+    assertThat(result.input()).isEqualTo(6);
+    assertThat(result.cacheRead()).isEqualTo(4);
   }
 
   @Test
-  void givenStudentEscalates_whenAsked_thenItGoesToLightNotWorkEvenIfWorkIsAnotherProvider() throws Exception {
-    // given: 학생 글 턴은 학원 도구가 없는 턴이라 넘기면 일반 업무(terra) — 원장의 비학원 턴과 같다
-    texts.put("luna", CodiEscalation.MARKER);
+  void givenWorkOnAnotherProvider_whenStudentTextTurn_thenItGoesToLightNotWork() throws Exception {
+    // given: 학생 글 턴은 학원 도구가 없는 턴이라 일반 업무(terra) — 원장의 비학원 턴과 같다
     var brain = new CodiBrain("chatgpt", "", "", "claude", "claude-chat", "claude-light", "claude-work");
     var models = new CodiStudentModels(brain, openAi(), engine);
     // when
     models.reply(INSTRUCTIONS, List.of(), "질문", null, null, claudeParams);
     // then
-    assertThat(models()).containsExactly("luna", "terra");
+    assertThat(models()).containsExactly("terra");
     verifyNoInteractions(engine);
   }
 
   @Test
-  void givenStudentMockExamQuestion_whenLunaCallsTheTool_thenStudentMockExamsRunsOnChatTier() throws Exception {
-    // given: luna가 student_mock_exams를 부르고(인자에 다른 학생 번호를 넣어도) 결과를 받아 답한다
-    calls.put("luna", "student_mock_exams");
-    texts.put("luna", "3회는 아직 안 봤어. 링크 눌러서 시작해!");
+  void givenStudentMockExamQuestion_whenTerraCallsTheTool_thenStudentMockExamsRunsOnLightTier() throws Exception {
+    // given: terra가 student_mock_exams를 부르고(인자에 다른 학생 번호를 넣어도) 결과를 받아 답한다
+    calls.put("terra", "student_mock_exams");
+    texts.put("terra", "3회는 아직 안 봤어. 링크 눌러서 시작해!");
     var tools = new RecordingTools();
     var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
     // when
     var result = models.reply(INSTRUCTIONS, List.of(), "내 디지털 모의고사 뭐 남았어?", null, null, claudeParams, tools);
     // then
-    assertThat(models()).containsExactly("luna", "luna");
-    assertThat(result.tier()).isEqualTo("chat");
+    assertThat(models()).containsExactly("terra", "terra");
+    assertThat(result.tier()).isEqualTo("light");
     assertThat(result.text()).contains("3회");
     assertThat(tools.ran).containsExactly("student_mock_exams");
     assertThat(tools.arguments.getFirst()).containsEntry("studentId", 99);
@@ -271,13 +268,13 @@ class CodiStudentModelsTest {
   }
 
   @Test
-  void givenClaudeStudentChatCallsMockExamTool_whenAsked_thenToolResultGoesBackAndToolDefinitionsAreCached() {
+  void givenClaudeStudentCallsMockExamTool_whenAsked_thenToolResultGoesBackAndToolDefinitionsAreCached() {
     // given
     var brain = new CodiBrain("claude", "", "", "", "claude-chat", "claude-light", "claude-work");
     var use = claudeToolUse("student_mock_exams");
-    var done = claudeReply("3회 남았어!", "claude-chat");
+    var done = claudeReply("3회 남았어!", "claude-light");
     var seen = new java.util.ArrayList<MessageCreateParams>();
-    when(engine.studentAttempt(any(), eq(false))).thenAnswer(inv -> {
+    when(engine.studentAttempt(any(), eq(true))).thenAnswer(inv -> {
       seen.add(inv.getArgument(0));
       return seen.size() == 1 ? use : done;
     });
@@ -287,7 +284,7 @@ class CodiStudentModelsTest {
     var result = models.reply(INSTRUCTIONS, List.of(), "내 모의고사 점수 알려 줘", null, null, claudeParams, tools);
     // then
     assertThat(result.text()).isEqualTo("3회 남았어!");
-    assertThat(result.tier()).isEqualTo("chat");
+    assertThat(result.tier()).isEqualTo("light");
     assertThat(tools.ran).containsExactly("student_mock_exams");
     var first = seen.get(0);
     assertThat(first.tools().orElseThrow()).hasSize(3);
@@ -299,37 +296,22 @@ class CodiStudentModelsTest {
   }
 
   @Test
-  void givenDefaultBrainClaude_whenStudentAsks_thenClaudeChatModelAnswersAndOpenAiIsNotCalled() throws Exception {
+  void givenDefaultBrainClaude_whenStudentAsks_thenClaudeLightModelAnswersAndOpenAiIsNotCalled() throws Exception {
     // given
     var brain = new CodiBrain("claude", "", "", "", "claude-chat", "claude-light", "claude-work");
     var gpt = mock(CodiChatGpt.class);
-    var reply = claudeReply("안녕 하늘!", "claude-chat");
+    var reply = claudeReply("안녕 하늘!", "claude-light");
     when(engine.studentAttempt(any(), anyBoolean())).thenReturn(reply);
     var models = new CodiStudentModels(brain, gpt, engine);
     // when
-    var result = models.reply(INSTRUCTIONS, List.of(), "안녕", null, null, claudeParams);
-    // then
-    assertThat(result.model()).isEqualTo("claude-chat");
-    verify(engine).studentAttempt(any(), eq(false));
-    verify(gpt, org.mockito.Mockito.never()).student(any(), any(), any(), any(), any(), any(), any());
-  }
-
-  @Test
-  void givenClaudeStudentChatEscalates_whenAsked_thenClaudeLightModelAnswers() {
-    // given
-    var brain = new CodiBrain("claude", "", "", "", "claude-chat", "claude-light", "claude-work");
-    var marker = claudeReply(CodiEscalation.MARKER, "claude-chat");
-    var light = claudeReply("풀이야.", "claude-light");
-    when(engine.studentAttempt(any(), eq(false))).thenReturn(marker);
-    when(engine.studentAttempt(any(), eq(true))).thenReturn(light);
-    var models = new CodiStudentModels(brain, mock(CodiChatGpt.class), engine);
-    // when
-    var result = models.reply(INSTRUCTIONS, List.of(), "질문", null, null, (model, rule) -> {
-      assertThat(model).isNotEqualTo("claude-work");
+    var result = models.reply(INSTRUCTIONS, List.of(), "안녕", null, null, (model, rule) -> {
+      assertThat(model).isEqualTo("claude-light");
       return claudeParams.apply(model, rule);
     });
     // then
     assertThat(result.model()).isEqualTo("claude-light");
-    assertThat(result.input()).isEqualTo(200);
+    verify(engine).studentAttempt(any(), eq(true));
+    verify(gpt, org.mockito.Mockito.never()).student(any(), any(), any(), any(), any(), any(), any());
   }
+
 }

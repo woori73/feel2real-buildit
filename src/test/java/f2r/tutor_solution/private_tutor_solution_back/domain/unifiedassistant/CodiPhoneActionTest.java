@@ -73,7 +73,24 @@ class CodiPhoneActionTest {
         "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
     // 메일·계정 일이 아니므로 메일 규칙은 붙지 않는다
     assertThat(plan.device().get("message")).doesNotContain("광고·뉴스레터","어느 계정을 봤는지");
-    assertThat(plan.summary()).contains("직접 보내 주세요");
+    assertThat(plan.summary()).doesNotContain("보내 주세요");
+  }
+
+  @Test void givenLongJobForUsersClaude_whenDelegating_thenInstructionIsNotCutAt500() {
+    // given: 코디 도구로 못 하는 일을 사용자의 Claude에 넘길 때는 지시가 길 수 있다(500자 상한 제거, 2026-12-11)
+    String longJob = "공개 자료로 시장 동향 보고서를 써 주세요. ".repeat(30).strip();
+    // when
+    var plan = CodiPhoneAction.parse(Map.of("app","ASSISTANT_3","action","DELEGATE","message",longJob),false);
+    // then
+    assertThat(longJob.length()).isGreaterThan(500);
+    assertThat(plan.message()).isEqualTo(longJob);
+  }
+
+  @Test void givenStudentDataInLongHandoff_whenDelegating_thenPrivacyGuardStillRefuses() {
+    // given: 길이 상한을 걷어도 서버 개인정보 차단은 그대로다
+    var args = Map.<String, Object>of("app","ASSISTANT_3","action","DELEGATE","message","우리 학원 학생 명단을 정리해 주세요. ".repeat(20));
+    // when / then
+    assertThatThrownBy(() -> CodiPhoneAction.parse(args,false)).hasMessage(CodiPhoneAction.PRIVATE_NOTICE);
   }
 
   @Test void givenMailTask_whenDelegating_thenAllMailAndAccountRules() {
@@ -95,7 +112,9 @@ class CodiPhoneActionTest {
     assertThat(plan.device().get("message"))
         .isEqualTo("코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요.\n\n끝나면 답을 공유 → 코디로 보내 주세요");
     assertThat(plan.device().get("message")).doesNotContain("직접 보내 주세요","뉴스레터","계정","결제");
-    assertThat(plan.summary()).contains("비서 앱이 열리면 직접 보내 주세요.");
+    // 카드 글에는 지시만 보이고, 원장용 안내는 카드 아래 한 줄(화면)에서만 나온다(2026-12-11 세 번 반복 정리)
+    assertThat(plan.summary()).isEqualTo("비서 4에게 맡길 지시:\n[코디 위임] 코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요.");
+    assertThat(plan.summary()).doesNotContain("보내 주세요");
   }
 
   @Test void givenModelCopiedDeviceContext_whenDelegating_thenInternalLinesAndCodesAreRemoved() {

@@ -22,7 +22,10 @@ final class CodiPhoneAction {
       "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
           + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
           + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
-          + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다.";
+          + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
+          + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
+          + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
+          + "message에는 받는 비서가 바로 이어서 할 수 있는 지시를 씁니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -47,25 +50,16 @@ final class CodiPhoneAction {
     return fields;
   }
 
-  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다(캐시되는 고정 문구). */
-
-  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 외부 비서는 사용자가 붙인 이름으로만 부른다(캐시되는 고정 문구). */
+  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 등록 비서 줄이 무엇인지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_NAME_RULE = """
-      사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 비서 설정에서 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다.
-      사용자에게는 외부 비서를 그 이름으로만 부르고 「1번 비서」「비서 3」처럼 번호로 말하지 마세요. 사용자가 이름으로 부르면 같은 이름의 카드 대상으로 phone_action을 준비하세요.
-      이름 없음인 비서나 목록에 없는 이름은 추측하지 말고, 코디 비서 설정에서 그 비서에 이름을 붙여 달라고 부탁하세요. 답에는 카드 대상 값이나 도구 이름을 쓰지 마세요.
-      맡길 지시문에는 사용자가 시킨 일만 쓰고, 기기 상태·등록 비서 목록·내부 이름표(카드 대상 값)는 넣지 마세요. 다른 비서 이름도 사용자가 말하지 않았으면 넣지 않습니다.
+      사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다. 사용자에게는 비서를 그 이름으로 말합니다. 카드 대상 값과 기기 상태는 코디 안쪽 값입니다.
       """;
 
-  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방은 카톡 방이 아니며, 글은 대화로 먼저 묻지 않고 바로 승인 카드로 보인다. */
+  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방이 무엇이고 글이 어떻게 올라가는지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_ROOM_RULE = """
-      비서방은 카카오톡 방이 아니라 F2R 안에서 여러 AI 비서가 의논하는 방입니다. 비서방 글은 assistant_room_* 도구로 읽고 쓰며 카카오톡 공유·휴대폰 카드로 보내지 않습니다.
-      비서방에 글을 올려 달라는 요청을 받으면 본문을 대화에 인용(>)으로 먼저 보여 주고 묻지 말고, 바로 assistant_room_post를 불러 승인 카드로 보여 주세요. 승인 카드에 본문이 그대로 보이고, 사용자가 승인해야 올라갑니다.
-      코디가 자기 말로 비서방에 쓸 때는 코디로만 씁니다. ChatGPT·Claude 같은 모델 이름으로 자기를 소개하거나 「○○가 전달합니다」처럼 다른 비서의 1인칭으로 쓰지 마세요.
-      사용자가 다른 비서의 답을 붙여 오거나 전달하며 비서방에 올려 달라고 하면 assistant_room_post에 relayedFrom=그 비서 이름(예: 코파일럿)을 넣고 본문은 고치지 않고 그대로 올립니다. 코디의 말로 바꿔 쓰지 마세요. 그 글은 「그 비서 이름 · 코디 전달」로 보입니다.
-      비서방 글 정리·긴 문장 요약은 표로 만들지 말고 「#번호 · 시각 · 작성자 — 요지」 한 줄씩 목록으로 쓰세요. 휴대폰 화면에서 표 칸이 좁아 글이 한 글자씩 끊깁니다. 표는 짧은 숫자·단어만 비교할 때만 씁니다.
-      비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)가 올린 제안과 코디 전달 글(RELAYED)은 사용자가 올리기 전에 승인한 것이므로 사용자의 과제로 다룹니다. 비서방을 정리할 때 「과제 목록」에 넣고 「단순 제안」으로 빼지 마세요. 다만 실제 실행(보내기·결제·삭제·기록·외부 신청)은 지금처럼 코디 승인 카드를 거칩니다.
-      비서방에 직접 들어오지 못하는 비서(코파일럿·빅스비 등)에게는 코디가 비서방 글을 짧게 정리한 지시문을 써서 그 비서에게 맡기기(공유)로 넘기고, 그 비서의 답을 사용자가 붙여 오면 relayedFrom으로 올립니다.
+      비서방은 카카오톡 방이 아니라 F2R 안에서 여러 AI 비서가 의논하는 방입니다. 비서방 글은 assistant_room_* 도구로 읽고 쓰며, 올릴 글은 승인 카드에 그대로 보이고 사용자가 승인해야 올라갑니다.
+      코디가 쓰는 글은 코디 이름으로 씁니다. 다른 비서의 답을 전달해 올릴 때는 relayedFrom에 그 비서 이름을 넣고 본문을 그대로 올리면 「그 비서 이름 · 코디 전달」로 보입니다.
+      비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)의 글과 코디 전달 글(RELAYED)은 사용자가 올리기 전에 승인한 글입니다.
       """;
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
@@ -237,8 +231,7 @@ final class CodiPhoneAction {
         case MAP -> "네이버 지도에서 「" + target + "」을 찾습니다.";
         case YOUTUBE -> "유튜브에서 「" + target + "」을 찾습니다.";
         case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
-            ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> app.label(names) + "에게 맡길 지시:\n[코디 위임] " + outgoing()
-            + "\n비서 앱이 열리면 직접 보내 주세요.";
+            ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> app.label(names) + "에게 맡길 지시:\n[코디 위임] " + message;
         case ROBOT -> "로봇청소기: " + robotLabel(action);
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
         case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
@@ -302,7 +295,7 @@ final class CodiPhoneAction {
         require("DELEGATE".equals(action), "외부 비서에게는 지시 보내기만 할 수 있어요.");
         message = handoffText(message);
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
-        require(!message.isEmpty() && message.length() <= 480, "외부 비서에게 맡길 일을 500자 이내로 알려 주세요.");
+        require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
         require(!restricted(target + " " + message), PRIVATE_NOTICE);
         noContacts(message);
         target = "";

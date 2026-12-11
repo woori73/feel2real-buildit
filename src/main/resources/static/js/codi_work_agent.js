@@ -109,6 +109,20 @@
     }
     return available.filter(a => wanted.includes(a?.source));
   }
+  // 넘기기 카드 단추 배치: 사용자가 부른 비서(카드 대상) 하나만 큰 단추, 기기에 등록된 나머지 비서는 「다른 비서」 접기 안에.
+  // ASSISTANTS(두 곳)는 대상 중 첫 비서가 큰 단추다. 대상이 기기에 없으면 큰 단추 없이 모두 접기 안에 둔다.
+  function handoffLayout(plan, available) {
+    const list = Array.isArray(available) ? available.filter(a => Number.isInteger(a?.slot) || a?.source) : [];
+    const main = handoffTargets(plan, list)[0] || null;
+    return { main, others: list.filter(a => a !== main) };
+  }
+  // 넘기기 카드 안내는 한 줄. 단추가 그 앱을 열고 지시를 채우므로 앱·대상을 고르라고 하지 않는다.
+  // Claude로 넘기면 그 일은 사용자의 Claude 요금제로 처리된다(F2R API가 아님).
+  function handoffHint(mainLabel) {
+    if (mainLabel == null) return '공유창에서 비서 앱을 고르면 지시가 채워져요.';
+    if (/claude/i.test(String(mainLabel))) return 'Claude에서 이어서 합니다 · 내 Claude 요금제로 처리';
+    return '누르면 ' + mainLabel + '에 지시가 채워져요 · 보내기만 눌러 주세요';
+  }
   // 배포로 서버가 몇 초 재시작되는 동안 오는 502·503·504는 한 번만 잠시 뒤 다시 보낸다.
   // 같은 requestId라 서버가 이미 처리했다면 「이미 처리한 요청」(409)으로 막혀 두 번 실행되지 않는다.
   async function fetchAfterRestart(send, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), delayMs = 4000) {
@@ -140,7 +154,7 @@
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -376,21 +390,34 @@
     }
     return table;
   }
-  async function assistantButtons(box, plan, text, room, cardId) {
+  // 넘기기 카드: 큰 단추 하나(부른 비서) + 「다른 비서」 접기(나머지 등록 비서·공유창). 단추는 그 앱을 열고 지시를 채운다(보내기는 사용자).
+  async function assistantButtons(box, plan, text, room, cardId, hint, share, fold) {
     const native = window.Capacitor;
     if (!native?.isPluginAvailable?.('CodiShare')) return;
     const owner = principal;
     const list = (await native.Plugins.CodiShare.assistants().catch(() => ({}))).list || [];
     if (owner !== principal || !box.isConnected) return;
-    for (const assistant of handoffTargets(plan, list)) {
+    const {main, others} = handoffLayout(plan, list);
+    const add = (assistant, into) => {
       const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
       const name = assistantName(assistant.label);
-      const b = shareButton(box, (name || '비서 ' + slot) + '에 맡기기', text, null, async () => {
+      const b = shareButton(into, (name || '비서 ' + slot) + '에 맡기기', text, null, async () => {
         await window.codiDelegations.open({owner, room, cardId, slot, name, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
       });
       b.title = assistant.label;
       b.classList.add('codi-phone-run');
+      return {b, name: name || '비서 ' + slot};
+    };
+    if (main) {
+      const {b, name} = add(main, box);
+      b.classList.add('codi-primary');
+      box.insertBefore(b, fold);
+      hint.textContent = handoffHint(name);
+      share.classList.remove('codi-primary');
+      fold.querySelector('.codi-handoff-more').prepend(share);
+      fold.hidden = false;
     }
+    for (const assistant of others) { add(assistant, fold.querySelector('.codi-handoff-more')); fold.hidden = false; }
   }
   function shareButton(box, label, text, onOpened, openWith) {
     const element = document.createElement('button');
@@ -535,6 +562,8 @@
         if (phone.intent) {
           hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
             : '휴대폰 코디 앱에서 열 수 있어요';
+        } else if (card.phone.action === 'DELEGATE') {
+          hint.textContent = handoffHint(null);
         } else {
           hint.textContent = phone.share && !phone.direct
             ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
@@ -563,7 +592,13 @@
           } : null);
           share.classList.add('codi-phone-run');
           if (phone.primary === 'share') share.classList.add('codi-primary');
-          if (delegate) void assistantButtons(box, plan, text, answer.conversationId, card.id);
+          if (delegate) {
+            // 「다른 비서」 접기: 큰 단추가 생기면 공유창 단추와 나머지 비서가 이 안으로 들어간다.
+            const fold = document.createElement('details'), title = document.createElement('summary'), more = document.createElement('div');
+            fold.className = 'codi-handoff-fold'; title.textContent = '다른 비서'; more.className = 'codi-handoff-more';
+            fold.append(title, more); fold.hidden = true; box.append(fold);
+            void assistantButtons(box, plan, text, answer.conversationId, card.id, hint, share, fold);
+          }
         }
       }
       if (card.type === 'NOTICE' && card.status !== 'review_required') {
