@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 클라우드 작업자 바로 깨우기(원장 결정 2026-12-11). 원장이 코디에게 문제제작·인강을 맡기면 대기열에 올리는 것은 그대로 두고,
  * 서버가 원장의 비공개 작업자 저장소에 GitHub {@code repository_dispatch}(event {@value #EVENT})를 보내 Claude 작업 세션을 바로 시작한다.
- * 세션은 원장 본인의 Claude 요금제(작업자 저장소 secret CLAUDE_CODE_OAUTH_TOKEN)로 돈다 — F2R API 키를 쓰지 않는다.
+ * 세션은 원장 본인의 Claude 요금제(원장이 작업자 저장소 secret CLAUDE_CODE_OAUTH_TOKEN에 직접 넣은 토큰)로 돈다 — F2R API 키를 쓰지 않고,
+ * F2R은 그 Claude 토큰을 받거나 보관·전달하지 않는다. F2R이 쓰는 것은 GitHub 호출 토큰 하나뿐이다.
  *
  * <ul>
  *   <li>설정은 「자동 제작 연결」({@link CodiWorkerConnection}) 한 곳. 연결이 없거나 끊겼으면 호출하지 않는다(작업은 대기열에 그대로).</li>
@@ -176,7 +177,7 @@ public class CodiWorkerDispatch {
     connection.status(p); // 관리자 확인
     var access = connection.accessFor(p.userId());
     if (access.isEmpty())
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "먼저 Claude 토큰과 GitHub 토큰을 붙여 넣고 저장해 주세요.");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "먼저 GitHub 토큰을 붙여 넣고 저장해 주세요.");
     String jobId = TEST_PREFIX + UUID.randomUUID();
     String token = tokens.mint(p.userId(), jobId, McpWorkerJobTokens.TEST_KIND, 0);
     int code = send(access.get(), jobId, McpWorkerJobTokens.TEST_KIND, token);
@@ -197,25 +198,29 @@ public class CodiWorkerDispatch {
   }
 
   /**
-   * 작업 세션의 마지막 알림(작업 열쇠로 인증). outcome은 Claude 단계의 결과(success/failure/cancelled).
-   * 시험 작업: 성공 → 연결됨 + 남은 작업 다시 부르기, 실패 → 끊김(Claude 토큰). 실제 작업: Claude 단계가 실패했는데 작업이 아직
-   * 아무도 가져가지 않은 상태면 세션이 시작되지 못한 것으로 보고 끊김. 어느 경우든 그 작업 열쇠는 폐기한다.
+   * 작업 세션의 마지막 알림(작업 열쇠로 인증). outcome은 Claude 단계의 결과(success/failure/cancelled), 또는 작업자 저장소에
+   * Claude 토큰 secret이 비어 있으면 {@value CodiWorkerConnection#OUTCOME_CLAUDE_TOKEN_MISSING}.
+   * 시험 작업: 성공 → 연결됨 + 남은 작업 다시 부르기, 실패 → 끊김(GitHub의 Claude 토큰 없음/만료를 그대로 알림). 실제 작업: Claude 단계가
+   * 실패했는데 작업이 아직 아무도 가져가지 않은 상태면 세션이 시작되지 못한 것으로 보고 끊김. 어느 경우든 그 작업 열쇠는 폐기한다.
    */
   public void report(String authorization, String outcome) {
     var grant = tokens.verify(authorization);
     tokens.revoke(grant.grantKey());
     long owner = grant.owner().userId();
     boolean success = "success".equals(outcome);
+    boolean missing = CodiWorkerConnection.OUTCOME_CLAUDE_TOKEN_MISSING.equals(outcome);
+    String claudeReason = missing ? CodiWorkerConnection.REASON_CLAUDE_MISSING : CodiWorkerConnection.REASON_CLAUDE;
     if (McpWorkerJobTokens.TEST_KIND.equals(grant.kind())) {
       if (success) connection.testPassed(owner);
-      else connection.markDisconnected(owner, CodiWorkerConnection.REASON_CLAUDE);
-    } else if ("failure".equals(outcome)) {
+      else connection.markDisconnected(owner, claudeReason);
+    } else if ("failure".equals(outcome) || missing) {
       var job = jobs.findById(grant.jobId());
       if (job.isPresent() && Set.of(CoordJob.QUEUED, CoordJob.APPROVED).contains(job.get().getStatus())) {
-        connection.markDisconnected(owner, CodiWorkerConnection.REASON_CLAUDE);
+        connection.markDisconnected(owner, claudeReason);
       }
     }
-    LOG.info("codi-metric worker_report kind={} outcome={}", grant.kind(), success ? "success" : "failure");
+    LOG.info("codi-metric worker_report kind={} outcome={}", grant.kind(),
+        success ? "success" : missing ? CodiWorkerConnection.OUTCOME_CLAUDE_TOKEN_MISSING : "failure");
   }
 
   private int send(CodiWorkerConnection.Access access, String jobId, String kind, String token) {

@@ -22,6 +22,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.reposito
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptSummary;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpAttempt;
@@ -53,8 +54,9 @@ class StudentExamAppServiceTest {
   private final TpAttemptRepository attempts = mock(TpAttemptRepository.class);
   private final EasyLessonRecordService lessonRecords = mock(EasyLessonRecordService.class);
   private final EasyStudentRepository students = mock(EasyStudentRepository.class);
+  private final ExamAssignments versioned = mock(ExamAssignments.class);
   private final StudentExamAppService service = new StudentExamAppService(codes, assignments, results, testPrep, exams,
-      questions, attempts, lessonRecords, students, new ObjectMapper(), mock(ExamAssignments.class));
+      questions, attempts, lessonRecords, students, new ObjectMapper(), versioned);
 
   private final StudentAppCode code = code();
   private final AuthenticatedPrincipal p = StudentAppPrincipals.of(code);
@@ -237,5 +239,122 @@ class StudentExamAppServiceTest {
       assertThat(e.kind()).isEqualTo("TOEIC");
     });
     assertThat(me.results()).singleElement().satisfies(r -> assertThat(r.kind()).isEqualTo("NAESIN"));
+  }
+
+  @Test
+  @DisplayName("given 내 응시 기록과 다른 학생 기록 when ownResult로 찾으면 then 내 것만 돌려준다")
+  void ownResult_onlySameBusinessAndStudent() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    LocalDateTime t = LocalDateTime.of(2026, 12, 1, 10, 0);
+    StudentExamResult mine = StudentExamResult.builder().businessId(1L).studentId(7L).attemptId(11L).examCode("X").examTitle("X")
+        .attemptNo(1).startedAt(t).submittedAt(t).durationSec(0).totalCount(1).correctCount(0).createdAt(t).build();
+    StudentExamResult other = StudentExamResult.builder().businessId(1L).studentId(8L).attemptId(12L).examCode("X").examTitle("X")
+        .attemptNo(1).startedAt(t).submittedAt(t).durationSec(0).totalCount(1).correctCount(0).createdAt(t).build();
+    when(results.findByAttemptId(11L)).thenReturn(Optional.of(mine));
+    when(results.findByAttemptId(12L)).thenReturn(Optional.of(other));
+    // when / then
+    assertThat(service.ownResult(p, 11L)).contains(mine);
+    assertThat(service.ownResult(p, 12L)).isEmpty();
+    assertThat(service.ownResult(p, 13L)).isEmpty();
+  }
+
+  // ── 시간이 지난 개인 배정 응시(0/120·「걸린 시간 7543분」 기록의 원인) ──
+  // 실제 사례: 90분 시험을 시작하고 닫은 뒤 7543분(약 5일) 뒤 「이어 풀기」로 열자, 남은 시간 0초에서 화면 타이머가
+  // 빈 답안을 자동 제출했고 0점·걸린 시간 7543분 기록이 남았다.
+
+  private void assignedExam(String examCode) {
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, examCode))
+        .thenReturn(Optional.of(new StudentExamAssignment(1L, 7L, examCode, 9L, LocalDateTime.now())));
+    when(testPrep.history(p)).thenReturn(List.of(new AttemptSummary(60L, examCode, "NAESIN", "기말 1회", "IN_PROGRESS",
+        null, null, null, null, 20, null, null, null, null)));
+  }
+
+  @Test
+  @DisplayName("given 7543분 전에 시작해 답 없이 닫은 개인 배정 응시 when 앱에서 그 시험을 다시 시작하면 then 응시를 ABANDONED로 끝내고 새 응시를 시작하며 0점 기록은 남기지 않는다")
+  void start_expiredEmptyAttempt_startsFreshWithoutRecord() {
+    // given
+    assignedExam("NT-1");
+    when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(TestPrepService.CLOSED_ABANDONED);
+    // when
+    service.start(p, "NT-1");
+    // then
+    verify(testPrep).start(eq(p), any());
+    verify(testPrep, never()).resume(any(), any());
+    verify(results, never()).save(any());
+    verify(lessonRecords, never()).createGrading(any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 아직 시간이 남은 개인 배정 응시 when 다시 시작하면 then 정리하지 않고 이어서 푼다")
+  void start_liveAttempt_resumes() {
+    // given
+    assignedExam("NT-1");
+    when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(null);
+    // when
+    service.start(p, "NT-1");
+    // then
+    verify(testPrep).resume(p, 60L);
+    verify(testPrep, never()).start(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 답을 일부 저장하고 7543분 뒤 다시 연 응시 when 정리하면 then 마감 시각에 채점된 그대로 기록해 걸린 시간은 제한 시간 90분이다(7543분이 아님)")
+  void closeExpired_gradedAtDeadline_recordsTimeLimitDuration() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(testPrep.closeExpiredUnversioned(p, 61L)).thenReturn(TestPrepService.CLOSED_GRADED);
+    LocalDateTime started = LocalDateTime.now().minusMinutes(7543);
+    TpAttempt attempt = new TpAttempt();
+    attempt.setUserId(-7L); attempt.setExamId(11L); attempt.setStatus("SUBMITTED");
+    attempt.setStartedAt(started); attempt.setSubmittedAt(started.plusMinutes(90)); // closeExpiredUnversioned가 마감 시각으로 채점
+    when(attempts.findById(61L)).thenReturn(Optional.of(attempt));
+    TpExam exam = mock(TpExam.class);
+    when(exam.getExamCode()).thenReturn("NT-1");
+    when(exam.getTitle()).thenReturn("기말 1회");
+    when(exams.findById(11L)).thenReturn(Optional.of(exam));
+    when(testPrep.review(p, 61L)).thenReturn(new ReviewView(61L, "t", "NAESIN", null, false, null, null, List.of(),
+        List.of(item(1, true, "정답 ②"), item(2, false, "정답 ②")), null, 3, 6));
+    when(results.findByAttemptId(61L)).thenReturn(Optional.empty());
+    when(lessonRecords.createGrading(eq(1L), eq(7L), any(GradingForm.class), eq("APP"))).thenReturn(
+        new GradingView(101L, 7L, null, "2026-12-11", null, null, 2, 1, List.of(), null, "GRADED", "APP", List.of()));
+    when(results.save(any(StudentExamResult.class))).thenAnswer(i -> i.getArgument(0));
+    // when
+    String closed = service.closeExpiredAttempt(p, 61L);
+    // then
+    assertThat(closed).isEqualTo(TestPrepService.CLOSED_GRADED);
+    ArgumentCaptor<StudentExamResult> saved = ArgumentCaptor.forClass(StudentExamResult.class);
+    verify(results).save(saved.capture());
+    assertThat(saved.getValue().getDurationSec()).isEqualTo(90 * 60);
+    assertThat(saved.getValue().getDurationSec()).isNotEqualTo(7543 * 60);
+    assertThat(saved.getValue().getCorrectCount()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("given 답 없이 시간이 끝난 응시 when 정리하면 then ABANDONED만 돌려주고 응시 기록·학생부 기록을 만들지 않는다")
+  void closeExpired_abandoned_noRecord() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(testPrep.closeExpiredUnversioned(p, 62L)).thenReturn(TestPrepService.CLOSED_ABANDONED);
+    // when
+    String closed = service.closeExpiredAttempt(p, 62L);
+    // then
+    assertThat(closed).isEqualTo(TestPrepService.CLOSED_ABANDONED);
+    verify(results, never()).save(any());
+    verify(lessonRecords, never()).createGrading(any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 버전 배정(원장 배정 버전) 응시 when 정리를 부르면 then 손대지 않는다(기존 마감 시각 자동 채점 규칙 그대로)")
+  void closeExpired_versionAssigned_untouched() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(versioned.verifyAttemptBusiness(63L, p.userId(), 1L)).thenReturn(true);
+    // when
+    String closed = service.closeExpiredAttempt(p, 63L);
+    // then
+    assertThat(closed).isNull();
+    verify(testPrep, never()).closeExpiredUnversioned(any(), any());
   }
 }

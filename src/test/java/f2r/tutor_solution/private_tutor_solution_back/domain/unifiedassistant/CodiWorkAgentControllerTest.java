@@ -388,9 +388,34 @@ class CodiWorkAgentControllerTest {
     org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     // when / then: 저장 전이지만 방이 아직 일하는 중
     org.assertj.core.api.Assertions.assertThat(controller.turn(owner, otherTurn, response)).containsEntry("state", "RUNNING");
-    // when / then: 아무도 모르는 턴은 404(화면은 초안을 남기고 다시 보내라고 안내)
+    // when / then: 아무도 모르는 턴은 404(화면은 받은 적 없는 턴이면 같은 requestId로 다시 보낸다)
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.turn(owner, otherTurn, response))
         .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("404");
+  }
+
+  @Test void givenUploadNeverReachedServer_whenClientResendsSameRequestId_thenTurnRunsOnceAndReattachSeesIt() throws Exception {
+    // given: 사진 준비·올리기 중에 앱을 떠나 서버가 이 턴을 모른다
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "6장 채점해 줘", null);
+    when(agent.working(owner, 12L)).thenReturn(false);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.turn(owner, body.requestId(),
+        new org.springframework.mock.web.MockHttpServletResponse())).hasMessageContaining("404");
+    when(agent.send(eq(owner), eq(12L), eq(body), isNull(), any()))
+        .thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(), "6장 채점 끝", List.of(), null));
+    // when: 돌아온 화면이 같은 requestId로 다시 보내고, 연결이 다시 끊겨도
+    controller.stream(owner, body, sameOrigin(), disconnected());
+    // then: 다시 붙는 화면은 그 턴의 답을 받고, 작업은 한 번만 돈다
+    Map<String, Object> turn = Map.of();
+    for (int i = 0; i < 200 && !"DONE".equals(turn.get("state")); i++) {
+      turn = controller.turn(owner, body.requestId(), new org.springframework.mock.web.MockHttpServletResponse());
+      if (!"DONE".equals(turn.get("state"))) Thread.sleep(25);
+    }
+    org.assertj.core.api.Assertions.assertThat(turn.get("state")).isEqualTo("DONE");
+    org.assertj.core.api.Assertions.assertThat(((CodiWorkAgent.Answer) turn.get("answer")).message()).isEqualTo("6장 채점 끝");
+    verify(agent, times(1)).send(eq(owner), eq(12L), eq(body), isNull(), any());
   }
 
   @Test void givenAnotherOwnersTurn_whenReattaching_thenTheJobIsNotVisible() throws Exception {

@@ -19,6 +19,12 @@ import tools.jackson.databind.ObjectMapper;
 public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
   static final String PREFIX = "codi-turn.";
+  /**
+   * 한 턴 열쇠의 최대 수명. 열쇠는 턴이 끝나면(close) 바로 지워지므로, 이 값은 닫히지 않은 열쇠를 막는 상한일 뿐이다.
+   * 예전 5분(턴을 연 때부터)은 사진 여러 장 나눠 읽기(한 번 최대 235초)·긴 대조·넘침 재시도가 이어지는 턴 중간에
+   * 끝날 수 있었고, 그 뒤의 F2R·Wiki 호출은 모두 401(「연결이 만료됐거나 끊겼어요」)로 거절됐다. 턴 전체가 같은 열쇠로 끝까지 가게 한다.
+   */
+  static final Duration TURN_LIMIT = Duration.ofMinutes(30);
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
@@ -93,7 +99,7 @@ public class CodiAgentMcp {
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
-    private final Instant until = clock.instant().plusSeconds(300);
+    private final Instant until = clock.instant().plus(TURN_LIMIT);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
     private final Set<Long> forwarded = new HashSet<>();

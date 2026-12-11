@@ -81,6 +81,9 @@ class CodiChatGptTest {
       assertThat(result.usage()).isEqualTo(new CodiMessages.Usage(25, 8, 75, 0));
 
       assertThat(request.get().path("instructions").asText()).contains("2026-12-10 목요일 18:25");
+      // 학원 도구가 붙은 턴은 Claude 앱이 커넥터에서 받는 것과 같은 F2R·Wiki 안내문을 받는다
+      assertThat(request.get().path("instructions").asText())
+          .contains(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.forCodi());
       assertThat(request.get().path("store").asBoolean()).isFalse();
       var tools = request.get().path("tools");
       assertThat(tools.get(0).path("server_url").asText()).isEqualTo("https://example.test/mcp");
