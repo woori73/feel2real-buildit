@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import lombok.Getter;
@@ -16,6 +19,15 @@ public class CafeProperties {
   private String clientId = "";
   private String clientSecret = "";
   private String tokenKeyBase64 = "";
+
+  /** 「열쇠 한곳」(금고) 값이 먼저, 없으면 설정값. */
+  public String getClientId() {
+    return ServiceKeys.lookup(ServiceKey.NEWSTART_CAFE_NAVER_CLIENT_ID, clientId);
+  }
+
+  public String getClientSecret() {
+    return ServiceKeys.lookup(ServiceKey.NEWSTART_CAFE_NAVER_CLIENT_SECRET, clientSecret);
+  }
 
   public String base() {
     return publicBaseUrl.replaceAll("/+$", "");

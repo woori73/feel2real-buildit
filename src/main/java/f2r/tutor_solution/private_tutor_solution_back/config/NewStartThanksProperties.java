@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +29,7 @@ public class NewStartThanksProperties {
   private String consultationAdminUrl = "https://feel2real.co.kr/admin/newstart/consultations";
 
   public boolean mailConfigured() {
-    return notBlank(alertTo) && notBlank(smtpHost) && notBlank(smtpUsername) && notBlank(smtpPassword);
+    return notBlank(alertTo) && notBlank(smtpHost) && notBlank(smtpUsername) && notBlank(getSmtpPassword());
   }
 
   private static boolean notBlank(String v) {
@@ -45,7 +48,7 @@ public class NewStartThanksProperties {
   public void setSmtpPort(int v) { smtpPort = v; }
   public String getSmtpUsername() { return smtpUsername; }
   public void setSmtpUsername(String v) { smtpUsername = v; }
-  public String getSmtpPassword() { return smtpPassword; }
+  public String getSmtpPassword() { return ServiceKeys.lookup(ServiceKey.SMTP_PASSWORD, smtpPassword); }
   public void setSmtpPassword(String v) { smtpPassword = v; }
   public String getAdminUrl() { return adminUrl; }
   public void setAdminUrl(String v) { adminUrl = v; }

@@ -6374,6 +6374,18 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 오류: 꺼진 종류 저장 400, 주민등록번호 꼴 400, 서버 키 없음 503, 다른 학원 항목 404.
 
+### 열쇠 한곳 (V1211, ADMIN 전용)
+
+근거: [codi/KEYS_ONE_PLACE_r1.md](codi/KEYS_ONE_PLACE_r1.md). 화면은 `/codi/settings` 「열쇠 한곳」(서버 열쇠 줄은 ADMIN에게만, 웹사이트 로그인·카드·인증서 줄은 `/api/codi/vault` 항목을 함께 보여 줌). `Cache-Control: no-store`, GET 이외는 허용된 `Origin` 필요, 관리자가 아니면 403. **응답·로그에 값은 없다.**
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/api/admin/service-keys` | `{keys[{name,label,usedFor,apply,status,statusLabel,updatedAt,note,warning}], backup{repo,path,status}}`. `status`: `SET`(넣음)·`ENV`(비어 있음 — 서버 설정 사용 중)·`EMPTY`(비어 있음). `apply`: 바로 적용·재시작 때 적용·GitHub(비공개 저장소). `note`: 재시작형은 「적용 중」/「다음 서버 재시작 때 적용」, GitHub형은 보낸 결과 한 줄 |
+| PUT | `/api/admin/service-keys/{name}` | `{value}` 넣기·바꾸기(앞뒤 공백 제거, 1~8192자, 줄바꿈 금지, 모르는 이름 400) → 그 줄(값 없음). GitHub 전용 열쇠는 비공개 작업자 저장소 Actions secret으로 보냄(공개 저장소면 보내지 않고 이유). 저장 뒤 백업 |
+| DELETE | `/api/admin/service-keys/{name}` | 금고 값만 지움(환경변수로 돌아감, GitHub secret은 그대로) → 그 줄. 저장 뒤 백업 |
+| POST | `/api/admin/service-keys/backup` | 지금 백업 → `{status}`(내용이 같으면 커밋 안 함) |
+| POST | `/api/admin/service-keys/restore` | `{githubToken?}`(빈 DB에서만 필요, 저장 안 함) → `{serviceKeys,vaultItems,skipped}`. 비공개 저장소의 `vault/backup.enc`를 읽어 같은 마스터 키로 열리는지 모두 확인한 뒤 없는 줄만 넣음(있는 줄은 덮어쓰지 않음). 열리지 않으면 400·아무것도 안 넣음 |
+
 ### 학원 PC 워커 전용 (값을 꺼내는 유일한 길)
 
 로그인 대신 `Authorization: Bearer cv_…`(학원 PC 열쇠). MCP·코디 대화에는 이 길이 없다. 계약: [codi/CODI_VAULT_WORKER_r1.md](codi/CODI_VAULT_WORKER_r1.md)

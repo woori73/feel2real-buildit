@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.config;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -64,7 +67,7 @@ public class NewStartLlmProperties {
     public void setBaseUrl(String value) { baseUrl = value; }
     public String getModel() { return model; }
     public void setModel(String value) { model = value; }
-    public String getApiKey() { return apiKey; }
+    public String getApiKey() { return ServiceKeys.lookup(ServiceKey.NVIDIA_API_KEY, apiKey); }
     public void setApiKey(String value) { apiKey = value; }
     public double getTemperature() { return temperature; }
     public void setTemperature(double value) { temperature = value; }
@@ -91,7 +94,7 @@ public class NewStartLlmProperties {
     public void setBaseUrl(String value) { baseUrl = value; }
     public String getModel() { return model; }
     public void setModel(String value) { model = value; }
-    public String getApiKey() { return apiKey; }
+    public String getApiKey() { return ServiceKeys.lookup(ServiceKey.OPENROUTER_API_KEY, apiKey); }
     public void setApiKey(String value) { apiKey = value; }
     public double getTemperature() { return temperature; }
     public void setTemperature(double value) { temperature = value; }
@@ -117,7 +120,7 @@ public class NewStartLlmProperties {
     public void setBaseUrl(String value) { baseUrl = value; }
     public String getModel() { return model; }
     public void setModel(String value) { model = value; }
-    public String getApiKey() { return apiKey; }
+    public String getApiKey() { return ServiceKeys.lookup(ServiceKey.META_JIPJIGI_API_KEY, apiKey); }
     public void setApiKey(String value) { apiKey = value; }
     public double getTemperature() { return temperature; }
     public void setTemperature(double value) { temperature = value; }

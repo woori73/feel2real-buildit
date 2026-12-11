@@ -2356,6 +2356,14 @@ LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저�
 - 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
 - 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.
 
+#### 열쇠 한곳 (V1211)
+
+근거: [codi/KEYS_ONE_PLACE_r1.md](codi/KEYS_ONE_PLACE_r1.md). 서버 API 열쇠·비밀값·비공개 작업자 저장소 secret을 코디 금고 키(CODI_VAULT_KEY, AES-256-GCM)로 봉인해 한곳에 둔다. 쓰는 곳은 「금고 값 먼저, 비어 있으면 기존 환경변수」.
+
+- `service_keys`: 열쇠 하나당 한 행. `key_name`(PK, `ServiceKey` 이름: ANTHROPIC_API_KEY·CODI_OPENAI_API_KEY·OPENROUTER_API_KEY·NVIDIA_API_KEY·META_VISION_API_KEY·META_JIPJIGI_API_KEY·NEWSTART_CAFE_NAVER_CLIENT_ID/SECRET·SNS_META_APP_ID/SECRET·SMTP_PASSWORD·F2R_WORKER_GITHUB_TOKEN·CLAUDE_CODE_OAUTH_TOKEN·JWT_SECRET·SNS_TOKEN_KEY_BASE64·NEWSTART_CAFE_TOKEN_KEY_BASE64·GOOGLE_CLIENT_ID/SECRET·F2R_PAYMENT_WEBHOOK_SECRET), `key_version`, `cipher_text`(봉투 base64, AAD `service-key:v1:{key_name}`; **NULL = 지움 → 환경변수 사용**, 바꾼 날은 남김), `updated_by`, `updated_at`, `github_synced_at`·`github_status`(GitHub 전용 열쇠를 비공개 저장소 secret으로 보낸 결과 한 줄, 값 없음). 엔티티 `ServiceKeySecret`.
+- 지우기는 값만 비운다(행·바꾼 날 유지). 관리자(ADMIN)만 넣기·바꾸기·지우기. 화면·API·로그에 값은 없다.
+- 백업: 바뀔 때마다 비공개 작업자 저장소 `vault/backup.enc`에 `service_keys`(값 있는 줄)와 `codi_vault_items`(SESSION 제외)의 암호문·메타만 올린다. 「백업에서 되살리기」는 같은 마스터 키로 열리는지 먼저 본 뒤 없는 줄만 넣는다.
+
 #### 승인 한 번 · 로그인 뒤 한 번 묻기 · 목적 제한 (V1192)
 
 근거: [codi/CODI_LOGIN_HANDOFF_r1.md](codi/CODI_LOGIN_HANDOFF_r1.md) §0-1·§2·§3-2·§4. 매번 입력은 불편하니 저장해 두고, 홈택스·카드사·인증서는 원장 승인 한 번 뒤에만 학원 PC가 쓴다.
