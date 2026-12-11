@@ -678,6 +678,11 @@
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
     if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'auto';
+    if (!retry && !action) {
+      // 「먼저 알리기」 단추(보강 안내문 만들기)로 채운 요청이면 그 결석 연결값을 숨겨 붙인다.
+      const alertRef = window.codiAlerts?.takeRef?.(message);
+      if (alertRef) request.alertRef = alertRef;
+    }
     if (!action && !retry) persistDraft(false,request.requestId);
     if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
