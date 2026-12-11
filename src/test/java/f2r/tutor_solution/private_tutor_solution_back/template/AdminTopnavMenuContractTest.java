@@ -21,9 +21,11 @@ class AdminTopnavMenuContractTest {
   void removedMenusAreNotExposed() throws Exception {
     // given
     String nav = read("resources/templates/fragments/_admin_topnav.html");
+    String catalogue = read("resources/screens/screen-catalogue.json");
     // when / then
     assertThat(nav).doesNotContain("href=\"/admin/analyzes\"", "href=\"/admin/wiki-originals\"", "href=\"/admin/wiki-analysis\"");
     assertThat(nav).doesNotContain("시험 분석 자료 관리", "모의고사 원본", ">분석 자료<");
+    assertThat(catalogue).doesNotContain("\"/admin/analyzes\"", "\"/admin/wiki-originals\"", "\"/admin/wiki-analysis\"");
   }
 
   @Test
@@ -39,14 +41,16 @@ class AdminTopnavMenuContractTest {
   }
 
   @Test
-  @DisplayName("given 상단 메뉴 when 읽으면 then 서비스 6개와 기존 ADMIN 메뉴는 유지되고 AcademyCraft 가짜 링크는 없다")
+  @DisplayName("given 상단 메뉴와 「전체 기능」 화면 목록 when 읽으면 then 서비스와 기존 ADMIN 메뉴는 모두 남고 AcademyCraft 가짜 링크는 없다")
   void keepsServiceAndAdminMenus() throws Exception {
     // given
     String nav = read("resources/templates/fragments/_admin_topnav.html");
+    String catalogue = read("resources/screens/screen-catalogue.json");
     // when / then
+    assertThat(nav).contains("href=\"/dashboard/features\"", "href=\"/easy\"", "href=\"/admin/hub\"");
     for (String href : new String[] {"/easy", "/wemade", "/choonggi/admin", "/builder", "/problem-generator", "/testprep",
         "/admin/hub", "/admin/students", "/admin/members", "/admin/analytics", "/admin/academies", "/admin/landing"}) {
-      assertThat(nav).contains("href=\"" + href + "\"");
+      assertThat(catalogue).contains("\"path\": \"" + href + "\"");
     }
     assertThat(nav).doesNotContain("href=\"/lms\"").doesNotContain(">AcademyCraft<");
   }

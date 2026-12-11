@@ -1,0 +1,2628 @@
+{
+ "groups": [
+  {
+   "id": "start",
+   "name": "자주 쓰는 화면"
+  },
+  {
+   "id": "students",
+   "name": "학생·수업"
+  },
+  {
+   "id": "exams",
+   "name": "시험·채점·오답"
+  },
+  {
+   "id": "production",
+   "name": "제작"
+  },
+  {
+   "id": "money",
+   "name": "돈·장부"
+  },
+  {
+   "id": "homepage",
+   "name": "홈페이지·홍보"
+  },
+  {
+   "id": "settings",
+   "name": "설정·연결"
+  },
+  {
+   "id": "other",
+   "name": "다른 사업·관리자"
+  }
+ ],
+ "screens": [
+  {
+   "id": "dashboard",
+   "path": "/dashboard",
+   "name": "업무 대시보드",
+   "purpose": "오늘 수업·재원생 수·이번 달 장부·챙길 학생을 한 화면에서 봅니다.",
+   "actions": [
+    "오늘 수업 보기",
+    "요일별 학생 보기",
+    "업무 바로가기 열기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "start",
+   "keywords": [
+    "대시보드",
+    "홈",
+    "오늘",
+    "재원생",
+    "업무"
+   ],
+   "related": [
+    "features",
+    "codi"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다."
+   ]
+  },
+  {
+   "id": "features",
+   "path": "/dashboard/features",
+   "name": "전체 기능",
+   "purpose": "모든 기능을 일 종류별로 모아 보고, 검색해서 바로 엽니다.",
+   "actions": [
+    "기능 검색",
+    "묶음별로 보기",
+    "화면 열기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "start",
+   "keywords": [
+    "전체 기능",
+    "전체 메뉴",
+    "메뉴",
+    "기능 목록"
+   ],
+   "related": [
+    "dashboard"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「전체 기능」을 누릅니다."
+   ]
+  },
+  {
+   "id": "codi",
+   "path": "/codi",
+   "name": "F2R 코디",
+   "purpose": "말이나 사진으로 출결·채점·수납 같은 일을 코디에게 맡깁니다.",
+   "actions": [
+    "말로 지시하기",
+    "사진 올리기",
+    "승인 카드 누르기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "start",
+   "keywords": [
+    "코디",
+    "AI",
+    "비서",
+    "대화",
+    "채팅"
+   ],
+   "related": [
+    "assistant",
+    "codi-setup"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「F2R 코디」를 누릅니다."
+   ]
+  },
+  {
+   "id": "assistant",
+   "path": "/dashboard/assistant",
+   "name": "AI 업무 비서",
+   "purpose": "예전 AI 대화·초안·승인 화면과 직접 입력 도구를 씁니다.",
+   "actions": [
+    "AI에게 부탁하기",
+    "초안 승인",
+    "CSV·TXT 첨부"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "start",
+   "keywords": [
+    "AI 업무 비서",
+    "비서",
+    "초안",
+    "직접 입력"
+   ],
+   "related": [
+    "codi"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「AI 업무 비서」를 누릅니다. (강사 화면은 「전체 기능」에서 찾습니다)"
+   ]
+  },
+  {
+   "id": "hub",
+   "path": "/admin/hub",
+   "name": "통합 대시보드",
+   "purpose": "장부·출결·접수 숫자를 모아 보고 AI에게 할 일을 부탁합니다.",
+   "actions": [
+    "숫자 눌러 장부 보기",
+    "AI에게 부탁하기",
+    "자주 가는 곳 열기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "start",
+   "keywords": [
+    "통합 대시보드",
+    "허브",
+    "현황"
+   ],
+   "related": [
+    "dashboard",
+    "easy"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「통합 대시보드」를 누릅니다."
+   ]
+  },
+  {
+   "id": "easy-app",
+   "path": "/easy/app",
+   "name": "학원 관리 홈",
+   "purpose": "장부·출결·학생 원장으로 가는 학원 관리 첫 화면입니다.",
+   "actions": [
+    "장부 열기",
+    "출결부 열기",
+    "학생 원장 열기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "start",
+   "keywords": [
+    "학원 관리 홈",
+    "학원 관리"
+   ],
+   "related": [
+    "easy",
+    "attendance-book"
+   ],
+   "steps": [
+    "화면 맨 위 검은 줄에서 「‹ 학원 관리 홈」을 누릅니다."
+   ]
+  },
+  {
+   "id": "info",
+   "path": "/dashboard/info",
+   "name": "올린 자료 읽기",
+   "purpose": "이미 올린 자료를 다시 올리지 않고 글로 읽습니다.",
+   "actions": [
+    "자료 고르기",
+    "원문 읽기",
+    "원본 파일 열기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "start",
+   "keywords": [
+    "자료",
+    "올린 자료",
+    "정보",
+    "문서"
+   ],
+   "related": [
+    "codi-inbox"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「자료」를 누릅니다."
+   ]
+  },
+  {
+   "id": "coord-approvals",
+   "path": "/admin/coord/approvals",
+   "name": "AI 요청 승인",
+   "purpose": "AI가 만든 출결 기록 초안을 확인하고 승인하거나 거절합니다.",
+   "actions": [
+    "초안 확인",
+    "승인",
+    "거절"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "start",
+   "keywords": [
+    "승인",
+    "AI 요청",
+    "초안 승인",
+    "출결 초안"
+   ],
+   "related": [
+    "codi"
+   ]
+  },
+  {
+   "id": "ac-students",
+   "path": "/academycraft/screens/MBR-01-student-list.html",
+   "name": "학생 관리",
+   "purpose": "재원생을 등록·수정하고 반 배정과 연락 정보를 관리합니다.",
+   "actions": [
+    "학생 등록",
+    "학생 정보 수정",
+    "반 배정 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생",
+    "재원생",
+    "학생 등록",
+    "원생",
+    "퇴원"
+   ],
+   "related": [
+    "ac-classes",
+    "records"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「학생」을 누릅니다."
+   ]
+  },
+  {
+   "id": "ac-classes",
+   "path": "/academycraft/screens/CLS-01-class-list.html",
+   "name": "반·수업 관리",
+   "purpose": "반을 만들고 요일·시간과 학생 배정을 관리합니다.",
+   "actions": [
+    "반 만들기",
+    "요일·시간 바꾸기",
+    "학생 배정"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "반",
+    "수업",
+    "시간표",
+    "요일",
+    "반 만들기"
+   ],
+   "related": [
+    "ac-students",
+    "ac-attendance"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「반/수업」을 누릅니다."
+   ]
+  },
+  {
+   "id": "ac-attendance",
+   "path": "/academycraft/screens/ATT-03-attendance-roster.html",
+   "name": "출결 기록",
+   "purpose": "반과 날짜를 골라 등원·결석·지각을 기록합니다.",
+   "actions": [
+    "반·날짜 고르기",
+    "등원·결석 기록",
+    "정정"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "출결",
+    "출석",
+    "등원",
+    "결석",
+    "지각",
+    "하원"
+   ],
+   "related": [
+    "attendance-book",
+    "ac-classes"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「출결」을 누릅니다."
+   ]
+  },
+  {
+   "id": "ac-inquiries",
+   "path": "/academycraft/screens/CNS-03-inquiry-inbox.html",
+   "name": "상담 문의함",
+   "purpose": "학부모·학생 문의를 보고 답변합니다.",
+   "actions": [
+    "문의 읽기",
+    "답변하기",
+    "상담 기록"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "상담",
+    "문의",
+    "학부모 문의",
+    "답변"
+   ],
+   "related": [
+    "parent-notices"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「상담」을 누릅니다."
+   ]
+  },
+  {
+   "id": "attendance-book",
+   "path": "/easy/attendance",
+   "name": "출결부(장부)",
+   "purpose": "F2R 장부의 반별·날짜별 출결과 반 관리를 합니다.",
+   "actions": [
+    "날짜별 출결 기록",
+    "월별 보기",
+    "반 관리",
+    "명단 가져오기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "students",
+   "keywords": [
+    "출결부",
+    "출결",
+    "출석부",
+    "반 관리"
+   ],
+   "related": [
+    "ac-attendance",
+    "roster"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「출결부」를 누릅니다."
+   ]
+  },
+  {
+   "id": "roster",
+   "path": "/admin/student-roster",
+   "name": "학생명단(시간표)",
+   "purpose": "연도별 학생명단·시간표 Word 파일을 올리고 봅니다.",
+   "actions": [
+    "파일 올리기",
+    "연도별 보기",
+    "2쪽 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생명단",
+    "시간표",
+    "명단",
+    "진행표"
+   ],
+   "related": [
+    "attendance-book"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「학생명단(시간표)」를 누릅니다."
+   ]
+  },
+  {
+   "id": "records",
+   "path": "/easy/records",
+   "name": "학생부",
+   "purpose": "학생 한 명의 출결·수업 기록·채점 기록·오답 기록을 한곳에서 보고 적습니다.",
+   "actions": [
+    "학생 고르기",
+    "수업 기록 쓰기",
+    "채점 사진 올리기",
+    "오답 기록 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생부",
+    "학생 기록",
+    "채점 기록",
+    "오답 기록",
+    "수업 기록",
+    "숙제",
+    "약점"
+   ],
+   "related": [
+    "exam-results",
+    "ac-students"
+   ]
+  },
+  {
+   "id": "parent-notices",
+   "path": "/dashboard/parent-notices",
+   "name": "학부모 카카오톡 안내",
+   "purpose": "학부모에게 보낼 공지·홍보 문구 초안을 만들고 카카오톡으로 공유합니다.",
+   "actions": [
+    "초안 쓰기",
+    "카카오톡 공유",
+    "지난 초안 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학부모",
+    "카카오톡",
+    "카톡",
+    "공지",
+    "안내문",
+    "가정통신문"
+   ],
+   "related": [
+    "ac-inquiries"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 가운데 「학부모 카카오톡」 칸의 「열기」를 누릅니다."
+   ]
+  },
+  {
+   "id": "enrolled-approvals",
+   "path": "/academy/enrolled-approvals",
+   "name": "재원생 가입 승인",
+   "purpose": "학생이 Google로 가입하며 낸 재원생 승인 요청을 확인합니다.",
+   "actions": [
+    "요청 보기",
+    "승인",
+    "거절"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "가입 승인",
+    "재원생 승인",
+    "승인 코드"
+   ],
+   "related": [
+    "ac-students"
+   ]
+  },
+  {
+   "id": "admissions",
+   "path": "/admissions/workspace",
+   "name": "입시상담",
+   "purpose": "입시 자료를 근거로 학생·학부모 입시 상담을 준비합니다.",
+   "actions": [
+    "질문하기",
+    "근거 자료 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "입시",
+    "입시상담",
+    "대입",
+    "수시",
+    "정시"
+   ],
+   "related": [
+    "admissions-articles"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 업무 바로가기에서 「입시상담」을 누릅니다."
+   ]
+  },
+  {
+   "id": "admin-students",
+   "path": "/admin/students",
+   "name": "학생 목록(회원)",
+   "purpose": "가입한 학생 회원을 고르고 그 학생의 학습 대시보드를 봅니다.",
+   "actions": [
+    "학생 고르기",
+    "학습 대시보드 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생 목록",
+    "학생 회원",
+    "학습 현황"
+   ],
+   "related": [
+    "members"
+   ]
+  },
+  {
+   "id": "student-codi-report",
+   "path": "/easy/student-codi",
+   "name": "학생 코디 주간 리포트",
+   "purpose": "학원 전용 학생 코디를 학생들이 어떻게 썼는지 주간 리포트로 보고 개선 제안을 반영합니다.",
+   "actions": [
+    "주간 리포트 보기",
+    "제안 반영",
+    "보호자 동의 확인"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생 코디",
+    "주간 리포트",
+    "사용 현황"
+   ],
+   "related": [
+    "naesintest-codi"
+   ]
+  },
+  {
+   "id": "tutor-conversations",
+   "path": "/tutor/conversation_dashboard",
+   "name": "학생 대화 기록(강사)",
+   "purpose": "강사가 담당 학생과 AI 대화 기록을 봅니다.",
+   "actions": [
+    "대화 목록 보기",
+    "대화 열기"
+   ],
+   "roles": [
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "대화 기록",
+    "학생 대화"
+   ],
+   "related": [
+    "tutor-chat"
+   ]
+  },
+  {
+   "id": "tutor-chat",
+   "path": "/tutor/conversation/chat",
+   "name": "강사 AI 채팅",
+   "purpose": "강사용 AI 대화 화면입니다.",
+   "actions": [
+    "질문하기"
+   ],
+   "roles": [
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "강사 채팅",
+    "AI 채팅"
+   ],
+   "related": [
+    "tutor-conversations"
+   ]
+  },
+  {
+   "id": "tutor-conversation-detail",
+   "path": "/tutor/conversation/dashboard",
+   "name": "강사 대화 대시보드",
+   "purpose": "학생 한 명과의 대화 내용을 자세히 봅니다.",
+   "actions": [
+    "대화 자세히 보기"
+   ],
+   "roles": [
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "대화 대시보드"
+   ],
+   "related": [
+    "tutor-conversations"
+   ]
+  },
+  {
+   "id": "tutor-materials",
+   "path": "/tutor/conversation/materials",
+   "name": "강사 업로드 자료",
+   "purpose": "강사가 올린 학습 자료를 관리합니다.",
+   "actions": [
+    "자료 올리기",
+    "자료 보기"
+   ],
+   "roles": [
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "업로드 자료",
+    "강사 자료"
+   ],
+   "related": [
+    "tutor-conversations"
+   ]
+  },
+  {
+   "id": "exam-results",
+   "path": "/dashboard/exam-results",
+   "name": "학생 시험 결과·오답 (새 응시 기록)",
+   "purpose": "재원생 앱에서 학생이 끝낸 시험의 점수와 틀린 문항(오답)을 확인하고 점검 표시를 합니다.",
+   "actions": [
+    "새 기록 보기",
+    "전체 기록 보기",
+    "틀린 문항 보기",
+    "점검 완료 표시"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "오답",
+    "틀린 문제",
+    "시험 결과",
+    "응시 기록",
+    "채점 결과",
+    "점수",
+    "성적"
+   ],
+   "related": [
+    "records",
+    "exam-assignments",
+    "student-app"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 업무 바로가기에서 「새 응시 기록」을 누릅니다."
+   ]
+  },
+  {
+   "id": "exam-assignments",
+   "path": "/dashboard/exam-assignments",
+   "name": "내신 시험 배정",
+   "purpose": "학생이나 반에 디지털 내신 시험을 배정하고 응시 상황을 봅니다.",
+   "actions": [
+    "시험 배정",
+    "응시 현황 보기",
+    "문제지·답지 PDF"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "시험 배정",
+    "배정",
+    "내신 시험",
+    "숙제 시험"
+   ],
+   "related": [
+    "exam-results",
+    "student-app"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 업무 바로가기에서 「내신 시험 배정」을 누릅니다."
+   ]
+  },
+  {
+   "id": "student-app",
+   "path": "/easy/student-app",
+   "name": "재원생 앱 관리",
+   "purpose": "학생마다 접속 코드를 만들고 시험을 배정합니다.",
+   "actions": [
+    "접속 코드 만들기",
+    "시험 배정",
+    "결과 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "exams",
+   "keywords": [
+    "재원생 앱",
+    "접속 코드",
+    "학생 앱",
+    "초대"
+   ],
+   "related": [
+    "exam-results",
+    "naesintest-app"
+   ]
+  },
+  {
+   "id": "hit-reports",
+   "path": "/dashboard/hit-reports",
+   "name": "학교별 적중 리포트",
+   "purpose": "실제 시험과 예상문제를 문항별로 비교한 적중 리포트를 확인하고 학부모와 공유합니다.",
+   "actions": [
+    "리포트 보기",
+    "문항별 판정",
+    "공유 링크 만들기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "적중",
+    "적중 리포트",
+    "적중률"
+   ],
+   "related": [
+    "factory"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 가운데 「학교별 적중 리포트」 칸의 「열기」를 누릅니다."
+   ]
+  },
+  {
+   "id": "exam-requests",
+   "path": "/admin/hub/exam-requests",
+   "name": "맞춤문제 접수 관리",
+   "purpose": "학부모·학생이 신청한 맞춤문제 접수를 확인하고 처리합니다.",
+   "actions": [
+    "접수 보기",
+    "상태 바꾸기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "exams",
+   "keywords": [
+    "맞춤문제",
+    "접수",
+    "접수관리",
+    "신청"
+   ],
+   "related": [
+    "exam-bank",
+    "exam-guardians"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「접수관리」를 누릅니다."
+   ]
+  },
+  {
+   "id": "exam-guardians",
+   "path": "/admin/hub/exam-guardians",
+   "name": "법정대리인 동의 확인",
+   "purpose": "맞춤문제 신청의 법정대리인(보호자) 동의 상태를 확인합니다.",
+   "actions": [
+    "동의 상태 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "exams",
+   "keywords": [
+    "보호자 동의",
+    "법정대리인",
+    "동의"
+   ],
+   "related": [
+    "exam-requests"
+   ]
+  },
+  {
+   "id": "wrong-notes",
+   "path": "/problem-generator/wrong-notes",
+   "name": "내신위키 학생 자료",
+   "purpose": "내신위키에 올린 학생 자료와 오답 노트를 봅니다.",
+   "actions": [
+    "학생 자료 보기",
+    "오답 노트 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "오답노트",
+    "오답 노트",
+    "학생 자료"
+   ],
+   "related": [
+    "naesin-wiki",
+    "exam-results"
+   ]
+  },
+  {
+   "id": "naesintest-app",
+   "path": "/naesintest/app",
+   "name": "학생 디지털 모의고사 앱",
+   "purpose": "학생이 접속 코드로 들어가 배정받은 시험을 풀고 결과를 봅니다.",
+   "actions": [
+    "접속 코드로 시작",
+    "배정된 시험 풀기",
+    "내 응시 기록 보기"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "학생 앱",
+    "모의고사 앱",
+    "디지털 시험",
+    "시험 보기"
+   ],
+   "related": [
+    "naesintest-review",
+    "student-app"
+   ],
+   "steps": [
+    "원장님께 받은 초대 링크를 누르거나 이 주소를 엽니다.",
+    "「접속 코드로 시작하기」에 코드를 넣습니다."
+   ]
+  },
+  {
+   "id": "naesintest-review",
+   "path": "/naesintest/app/review",
+   "name": "내 채점 결과·오답 보기(학생)",
+   "purpose": "학생이 끝낸 시험의 채점 결과와 틀린 문제를 다시 봅니다.",
+   "actions": [
+    "채점 결과 보기",
+    "틀린 문제 다시 보기"
+   ],
+   "roles": [
+    "STUDENT"
+   ],
+   "group": "exams",
+   "keywords": [
+    "오답",
+    "틀린 문제",
+    "채점 결과",
+    "내 점수"
+   ],
+   "related": [
+    "naesintest-app"
+   ],
+   "steps": [
+    "학생 앱(/naesintest/app)을 엽니다.",
+    "「내 응시 기록」에서 시험을 누르면 채점 결과가 열립니다."
+   ]
+  },
+  {
+   "id": "naesintest-codi",
+   "path": "/naesintest/app/codi",
+   "name": "학생 코디(공부 비서)",
+   "purpose": "학생이 자기 공부를 코디에게 묻고 도움을 받습니다.",
+   "actions": [
+    "질문하기",
+    "공부 계획 묻기"
+   ],
+   "roles": [
+    "STUDENT"
+   ],
+   "group": "exams",
+   "keywords": [
+    "학생 코디",
+    "공부 비서"
+   ],
+   "related": [
+    "naesintest-app"
+   ],
+   "steps": [
+    "학생 앱(/naesintest/app)을 엽니다.",
+    "「학원 전용 코디」를 누릅니다."
+   ]
+  },
+  {
+   "id": "naesintest",
+   "path": "/naesintest",
+   "name": "디지털 영어 기말고사(학교 고르기)",
+   "purpose": "학교를 골라 디지털 영어 기말고사 연습을 시작합니다.",
+   "actions": [
+    "학교 고르기",
+    "시험 시작"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "기말고사",
+    "학교별 시험",
+    "내신 연습"
+   ],
+   "related": [
+    "naesintest-app"
+   ],
+   "steps": [
+    "F2R 홈페이지 위쪽 메뉴에서 시험 연습을 누르거나 이 주소를 엽니다."
+   ]
+  },
+  {
+   "id": "learn",
+   "path": "/learn",
+   "name": "학생 문제 풀기",
+   "purpose": "과목·시험을 고르고 「풀기」를 누르면 바로 문제를 풉니다.",
+   "actions": [
+    "과목 고르기",
+    "풀기"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "문제 풀기",
+    "연습 문제",
+    "풀이"
+   ],
+   "related": [
+    "testprep"
+   ],
+   "steps": [
+    "F2R 홈페이지에서 「문제 풀기」 구역을 누르거나 이 주소를 엽니다."
+   ]
+  },
+  {
+   "id": "testprep",
+   "path": "/testprep",
+   "name": "TESTPREP",
+   "purpose": "TOEFL·SAT·TOEIC 연습 시험과 어휘 퀴즈를 풉니다.",
+   "actions": [
+    "연습 시험",
+    "어휘 퀴즈",
+    "점수 보기"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "TESTPREP",
+    "토플",
+    "TOEFL",
+    "SAT",
+    "토익",
+    "TOEIC"
+   ],
+   "related": [
+    "testprep-scores"
+   ],
+   "steps": [
+    "F2R 홈페이지 메뉴에서 「TESTPREP」을 누르거나 이 주소를 엽니다."
+   ]
+  },
+  {
+   "id": "testprep-scores",
+   "path": "/testprep/scores",
+   "name": "TESTPREP 내 점수",
+   "purpose": "내가 본 시험·퀴즈 점수를 모두 보고 오답 해설을 엽니다.",
+   "actions": [
+    "점수 보기",
+    "오답 해설 열기"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "토플 점수",
+    "TESTPREP 점수",
+    "오답 해설"
+   ],
+   "related": [
+    "testprep",
+    "testprep-learning"
+   ],
+   "steps": [
+    "TESTPREP(/testprep)을 엽니다.",
+    "위쪽 「My Scores」를 누릅니다."
+   ]
+  },
+  {
+   "id": "testprep-learning",
+   "path": "/testprep/learning",
+   "name": "TESTPREP 내 학습",
+   "purpose": "연습 진도와 틀린 문제 모음을 보고 다시 풉니다.",
+   "actions": [
+    "진도 보기",
+    "틀린 문제 다시 풀기"
+   ],
+   "roles": [
+    "STUDENT",
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "exams",
+   "keywords": [
+    "오답 모음",
+    "틀린 문제 다시",
+    "학습 진도"
+   ],
+   "related": [
+    "testprep-scores"
+   ],
+   "steps": [
+    "TESTPREP(/testprep)을 엽니다.",
+    "위쪽 「My Learning」을 누릅니다."
+   ]
+  },
+  {
+   "id": "factory",
+   "path": "/dashboard/factory",
+   "name": "제작 공장(문제 제작)",
+   "purpose": "Claude와 함께 학습지·예상문제·직보 제작을 맡기고 진행 단계를 봅니다.",
+   "actions": [
+    "제작 요청",
+    "진행 단계 보기",
+    "완성본 게시"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "문제 제작",
+    "제작 공장",
+    "예상문제",
+    "직보",
+    "학습지 제작"
+   ],
+   "related": [
+    "worksheets",
+    "naesin-wiki"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「문제 제작」을 누릅니다."
+   ]
+  },
+  {
+   "id": "worksheets",
+   "path": "/dashboard/worksheets",
+   "name": "학습지",
+   "purpose": "만든 학습지 목록을 보고 인쇄하거나 학생에게 배정합니다.",
+   "actions": [
+    "학습지 보기",
+    "인쇄",
+    "배정"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "학습지",
+    "워크시트",
+    "인쇄"
+   ],
+   "related": [
+    "worksheet-edit",
+    "worksheet-library"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「학습지」를 누릅니다."
+   ]
+  },
+  {
+   "id": "worksheet-edit",
+   "path": "/dashboard/worksheets/edit",
+   "name": "학습지 만들기",
+   "purpose": "새 학습지를 단계별로 만들거나 고칩니다.",
+   "actions": [
+    "학습지 만들기",
+    "문항 고르기",
+    "저장"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "학습지 만들기",
+    "새 학습지"
+   ],
+   "related": [
+    "worksheets"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「학습지」를 누릅니다.",
+    "「학습지 만들기」를 누릅니다."
+   ]
+  },
+  {
+   "id": "worksheet-library",
+   "path": "/dashboard/worksheets/library",
+   "name": "학습지 자료실",
+   "purpose": "내신위키에 올린 자료를 시험별로 보고 학습지 재료로 씁니다.",
+   "actions": [
+    "시험별 자료 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "자료실",
+    "기출 자료"
+   ],
+   "related": [
+    "worksheets",
+    "naesin-wiki"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「학습지」를 누릅니다.",
+    "「자료실」을 누릅니다."
+   ]
+  },
+  {
+   "id": "naesin-wiki",
+   "path": "/problem-generator",
+   "name": "내신위키",
+   "purpose": "학교별 기출·교과서·문항을 모아 보고 내신 문제를 만듭니다.",
+   "actions": [
+    "학교 고르기",
+    "기출 보기",
+    "문항 만들기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "내신위키",
+    "위키",
+    "기출",
+    "내신"
+   ],
+   "related": [
+    "digital-twin",
+    "factory"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 업무 바로가기에서 「내신위키 · 문제 제작」을 누릅니다."
+   ]
+  },
+  {
+   "id": "digital-twin",
+   "path": "/problem-generator/digital-twin",
+   "name": "학교 Digital Twin 자료 올리기",
+   "purpose": "새 학교 기출·프린트를 올려 학교별 출제 경향을 분석합니다.",
+   "actions": [
+    "자료 올리기",
+    "분석 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "디지털 트윈",
+    "Digital Twin",
+    "기출 올리기",
+    "자료 올리기"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "wiki-schools",
+   "path": "/problem-generator/schools",
+   "name": "내신위키 학교별 보기",
+   "purpose": "학교별로 모은 시험 자료를 봅니다.",
+   "actions": [
+    "학교 고르기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "학교별",
+    "학교 자료"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "wiki-questions",
+   "path": "/problem-generator/questions",
+   "name": "내신위키 문항",
+   "purpose": "내신위키 문항을 찾아보고 고릅니다.",
+   "actions": [
+    "문항 검색"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "문항",
+    "문제 은행"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "wiki-exam",
+   "path": "/problem-generator/exam",
+   "name": "내신위키 시험지",
+   "purpose": "문항을 모아 시험지를 만듭니다.",
+   "actions": [
+    "시험지 만들기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "시험지",
+    "시험지 만들기"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "wiki-textbooks",
+   "path": "/problem-generator/textbooks",
+   "name": "내신위키 교과서",
+   "purpose": "교과서별 본문과 자료를 봅니다.",
+   "actions": [
+    "교과서 고르기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "교과서",
+    "본문"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "naesin-published",
+   "path": "/naesin-wiki/published",
+   "name": "내신위키 승인 완성본",
+   "purpose": "검수와 게시 승인을 마친 학습지·예상문제를 내려받습니다.",
+   "actions": [
+    "완성본 보기",
+    "내려받기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR",
+    "STUDENT"
+   ],
+   "group": "production",
+   "keywords": [
+    "완성본",
+    "게시본",
+    "예상문제 다운로드"
+   ],
+   "related": [
+    "factory"
+   ]
+  },
+  {
+   "id": "naesin-production",
+   "path": "/naesin-production-studio",
+   "name": "내신 문제 제작소",
+   "purpose": "관리자·운영 계정이 내신 제작 프로젝트 파일과 수정본을 관리합니다.",
+   "actions": [
+    "프로젝트 보기",
+    "수정본 올리기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "제작소",
+    "내신 제작"
+   ],
+   "related": [
+    "factory"
+   ]
+  },
+  {
+   "id": "studio",
+   "path": "/ai-agent-studio",
+   "name": "AI AGENT 제작협업실",
+   "purpose": "영상·이미지 제작 자료와 검수 의견, 작업을 함께 관리합니다.",
+   "actions": [
+    "자료 보기",
+    "검수 의견",
+    "작업 만들기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "제작협업실",
+    "스튜디오",
+    "AI AGENT"
+   ],
+   "related": [
+    "studio-projects"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 「AI AGENT 제작협업실」을 누릅니다(권한이 있을 때만 보입니다)."
+   ]
+  },
+  {
+   "id": "studio-projects",
+   "path": "/studio-projects",
+   "name": "제작 프로젝트",
+   "purpose": "제작협업실의 프로젝트 목록을 봅니다.",
+   "actions": [
+    "프로젝트 고르기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "제작 프로젝트"
+   ],
+   "related": [
+    "studio"
+   ]
+  },
+  {
+   "id": "designcraft",
+   "path": "/designcraft/editor",
+   "name": "출판 편집기(DesignCraft)",
+   "purpose": "교재·인쇄물을 편집합니다.",
+   "actions": [
+    "편집",
+    "인쇄용 저장"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "production",
+   "keywords": [
+    "편집기",
+    "교재 편집",
+    "출판"
+   ],
+   "related": [
+    "worksheets"
+   ]
+  },
+  {
+   "id": "grammar-items",
+   "path": "/grammar-items",
+   "name": "문법 문제은행",
+   "purpose": "문법 문항을 검토하고 관리합니다(허용된 계정만).",
+   "actions": [
+    "문항 검토"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "문법",
+    "문제은행"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "admin-dashboard",
+   "path": "/admin/dashboard",
+   "name": "문제 자료 업로드(관리자)",
+   "purpose": "답지가 있는 문제 자료를 올려 문제와 정답을 추출하고 방문 지표를 봅니다.",
+   "actions": [
+    "자료 업로드",
+    "추출 결과 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "문제 업로드",
+    "정답 추출"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "wiki",
+   "path": "/wiki",
+   "name": "BuildIt Wiki",
+   "purpose": "공개 학습 Wiki를 관리자 화면으로 봅니다.",
+   "actions": [
+    "자료 보기",
+    "업로드"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "production",
+   "keywords": [
+    "BuildIt Wiki",
+    "모의고사 자료"
+   ],
+   "related": [
+    "naesin-wiki"
+   ]
+  },
+  {
+   "id": "easy",
+   "path": "/easy",
+   "name": "F2R 영어 장부",
+   "purpose": "수강료·경비·미수금과 장부 처리 상태를 한눈에 봅니다.",
+   "actions": [
+    "이번 달 손익 보기",
+    "미수금 보기",
+    "장부 처리 상태"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "장부",
+    "손익",
+    "수입",
+    "지출",
+    "미수금"
+   ],
+   "related": [
+    "transactions",
+    "payments",
+    "ledger"
+   ],
+   "steps": [
+    "화면 위쪽 메뉴에서 「F2R 영어 장부」를 누릅니다."
+   ]
+  },
+  {
+   "id": "ledger",
+   "path": "/ledger",
+   "name": "장부·수납 관리",
+   "purpose": "월간 재무 현황과 수납을 원장 화면에서 봅니다.",
+   "actions": [
+    "월간 현황",
+    "수납 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "money",
+   "keywords": [
+    "장부",
+    "수납",
+    "월간 재무",
+    "원장 장부"
+   ],
+   "related": [
+    "easy",
+    "payments"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "위쪽 업무 메뉴에서 「장부」를 누릅니다."
+   ]
+  },
+  {
+   "id": "transactions",
+   "path": "/easy/transactions",
+   "name": "거래 관리",
+   "purpose": "수강료·교재비·환불과 강사료·임차료 같은 거래를 기간·분류로 찾아봅니다.",
+   "actions": [
+    "기간 고르기",
+    "분류로 거르기",
+    "거래 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "거래",
+    "입출금",
+    "지출 내역",
+    "통장"
+   ],
+   "related": [
+    "easy",
+    "reviews"
+   ]
+  },
+  {
+   "id": "easy-students",
+   "path": "/easy/students",
+   "name": "학생 정보·수납 원장",
+   "purpose": "학생별 수납 내역을 봅니다(회계용 원장).",
+   "actions": [
+    "학생 고르기",
+    "수납 내역 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "수납 원장",
+    "학생 원장",
+    "학생별 수납"
+   ],
+   "related": [
+    "payments"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 「학생 정보·수납 원장」을 누릅니다."
+   ]
+  },
+  {
+   "id": "payments",
+   "path": "/easy/payments",
+   "name": "수납 관리",
+   "purpose": "달마다 청구·납부·미납을 학생별로 봅니다.",
+   "actions": [
+    "대상 월 고르기",
+    "미납 보기",
+    "납부 기록"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "수납",
+    "미납",
+    "수강료",
+    "납부",
+    "청구"
+   ],
+   "related": [
+    "billing",
+    "easy-students"
+   ]
+  },
+  {
+   "id": "billing",
+   "path": "/easy/billing",
+   "name": "수강료 청구 링크·입금 대조",
+   "purpose": "학부모에게 보낼 청구 안내 링크를 만들고 통장 입금과 맞춰 봅니다.",
+   "actions": [
+    "청구 링크 만들기",
+    "입금 대조"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "청구서",
+    "청구 링크",
+    "입금 확인",
+    "입금 대조"
+   ],
+   "related": [
+    "payments"
+   ]
+  },
+  {
+   "id": "card-review",
+   "path": "/easy/card-review",
+   "name": "카드 사용 검토",
+   "purpose": "검토 대기 중인 카드 사용 건의 계정을 정하고 승인합니다.",
+   "actions": [
+    "계정 정하기",
+    "승인"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "카드",
+    "카드 검토",
+    "카드 사용"
+   ],
+   "related": [
+    "reviews"
+   ]
+  },
+  {
+   "id": "reviews",
+   "path": "/easy/reviews",
+   "name": "장부 검토함",
+   "purpose": "확인이 필요한 거래를 수정·정정·승인하거나 보류합니다.",
+   "actions": [
+    "승인",
+    "보류",
+    "정정"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "검토함",
+    "확인할 거래",
+    "증빙"
+   ],
+   "related": [
+    "transactions",
+    "card-review"
+   ]
+  },
+  {
+   "id": "accounting",
+   "path": "/easy/accounting",
+   "name": "회계장부(시산표)",
+   "purpose": "승인된 분개로 시산표와 분개 균형을 봅니다.",
+   "actions": [
+    "시산표 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "회계장부",
+    "시산표",
+    "분개",
+    "세무"
+   ],
+   "related": [
+    "easy"
+   ]
+  },
+  {
+   "id": "connections",
+   "path": "/easy/connections",
+   "name": "자동수집 연결",
+   "purpose": "은행·카드·홈택스 연결 상태를 보고, 연결 안 되는 곳은 파일로 넣습니다.",
+   "actions": [
+    "연결 상태 보기",
+    "파일 올리기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "자동수집",
+    "은행 연결",
+    "카드 연결",
+    "홈택스",
+    "수집"
+   ],
+   "related": [
+    "easy"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 「은행·카드·홈택스 자료 연결」을 누릅니다."
+   ]
+  },
+  {
+   "id": "exam-bank",
+   "path": "/admin/hub/exam-bank",
+   "name": "입금 계좌 사전 등록(맞춤문제)",
+   "purpose": "맞춤문제 결제용 입금 계좌를 미리 등록합니다.",
+   "actions": [
+    "계좌 등록"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "입금 계좌",
+    "계좌 등록"
+   ],
+   "related": [
+    "exam-requests"
+   ]
+  },
+  {
+   "id": "builder",
+   "path": "/builder",
+   "name": "홈페이지 관리(빌더)",
+   "purpose": "학원 홈페이지를 말로 고치고 미리 본 뒤 게시합니다.",
+   "actions": [
+    "수정 요청",
+    "미리보기",
+    "게시"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "홈페이지",
+    "빌더",
+    "학원 사이트",
+    "게시"
+   ],
+   "related": [
+    "tutor-academy",
+    "academy-posts"
+   ],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 업무 바로가기에서 「홈페이지 관리」를 누릅니다."
+   ]
+  },
+  {
+   "id": "tutor-academy",
+   "path": "/tutor/academy",
+   "name": "내 Academy",
+   "purpose": "내 학원 소개 페이지(Academy)와 수업을 관리합니다.",
+   "actions": [
+    "Academy 보기",
+    "수업 관리"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "Academy",
+    "학원 소개"
+   ],
+   "related": [
+    "builder",
+    "lesson-editor"
+   ]
+  },
+  {
+   "id": "academy-setup",
+   "path": "/tutor/academy/setup",
+   "name": "Academy 만들기",
+   "purpose": "처음 학원 소개 페이지(Academy)를 만듭니다.",
+   "actions": [
+    "Academy 만들기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "Academy 만들기",
+    "학원 등록"
+   ],
+   "related": [
+    "tutor-academy"
+   ]
+  },
+  {
+   "id": "lesson-editor",
+   "path": "/tutor/academy/lessons/editor",
+   "name": "수업상품 편집기",
+   "purpose": "공개할 수업 상품을 구성하고 고칩니다.",
+   "actions": [
+    "수업 만들기",
+    "가격·소개 고치기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "수업상품",
+    "수업 등록",
+    "강좌"
+   ],
+   "related": [
+    "tutor-academy"
+   ]
+  },
+  {
+   "id": "academy-videos",
+   "path": "/tutor/academy/videos",
+   "name": "수업 영상 관리",
+   "purpose": "수업 영상을 올리고 관리합니다.",
+   "actions": [
+    "영상 올리기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "영상",
+    "수업 영상",
+    "동영상"
+   ],
+   "related": [
+    "tutor-academy"
+   ]
+  },
+  {
+   "id": "academy-inquiries",
+   "path": "/tutor/academy/inquiries",
+   "name": "Academy 상담 문의 관리",
+   "purpose": "학원 소개 페이지로 들어온 상담 문의를 봅니다.",
+   "actions": [
+    "문의 보기",
+    "답변"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "Academy 문의",
+    "홈페이지 문의"
+   ],
+   "related": [
+    "ac-inquiries"
+   ]
+  },
+  {
+   "id": "academy-posts",
+   "path": "/tutor/academy/posts",
+   "name": "학원 블로그 관리",
+   "purpose": "학원 블로그 글을 쓰고 관리합니다.",
+   "actions": [
+    "글 목록",
+    "새 글 쓰기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "블로그",
+    "글쓰기",
+    "홍보 글"
+   ],
+   "related": [
+    "academy-post-new"
+   ]
+  },
+  {
+   "id": "academy-post-new",
+   "path": "/tutor/academy/posts/new",
+   "name": "학원 블로그 글 쓰기",
+   "purpose": "새 블로그 글을 씁니다.",
+   "actions": [
+    "글 쓰기",
+    "저장"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "블로그 글쓰기",
+    "새 글"
+   ],
+   "related": [
+    "academy-posts"
+   ]
+  },
+  {
+   "id": "sns",
+   "path": "/admin/sns",
+   "name": "인스타 자동 피드",
+   "purpose": "매일 만든 인스타그램 이미지·문구를 검토하고 발행합니다.",
+   "actions": [
+    "후보 검토",
+    "발행",
+    "계정 연결"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "인스타",
+    "인스타그램",
+    "SNS",
+    "피드"
+   ],
+   "related": [
+    "landing"
+   ]
+  },
+  {
+   "id": "landing",
+   "path": "/admin/landing",
+   "name": "랜딩 페이지 관리",
+   "purpose": "F2R 첫 화면(랜딩) 내용을 관리합니다.",
+   "actions": [
+    "내용 고치기",
+    "미리보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "랜딩",
+    "첫 화면",
+    "메인 페이지"
+   ],
+   "related": [
+    "sns"
+   ]
+  },
+  {
+   "id": "academies",
+   "path": "/admin/academies",
+   "name": "Academy 노출 관리",
+   "purpose": "숨김 상태를 포함한 모든 Academy와 수업 노출을 관리합니다.",
+   "actions": [
+    "노출 켜기·끄기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "Academy 노출",
+    "학원 노출"
+   ],
+   "related": [
+    "tutor-academy"
+   ]
+  },
+  {
+   "id": "admin-chart",
+   "path": "/admin/chart",
+   "name": "BUILD IT CHART",
+   "purpose": "동네 영어 선생님 차트를 관리합니다.",
+   "actions": [
+    "차트 관리"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "차트",
+    "BUILD IT CHART"
+   ],
+   "related": []
+  },
+  {
+   "id": "lesson-communities",
+   "path": "/admin/lesson-communities",
+   "name": "커뮤니티 검색",
+   "purpose": "수업 커뮤니티 글을 찾아봅니다.",
+   "actions": [
+    "검색"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "커뮤니티"
+   ],
+   "related": []
+  },
+  {
+   "id": "admissions-articles",
+   "path": "/admin/admissions/articles",
+   "name": "바뀌는 입시 글 관리",
+   "purpose": "입시 안내 글을 쓰고 고칩니다.",
+   "actions": [
+    "글 쓰기",
+    "고치기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "homepage",
+   "keywords": [
+    "입시 글",
+    "바뀌는 입시"
+   ],
+   "related": [
+    "admissions"
+   ]
+  },
+  {
+   "id": "codi-setup",
+   "path": "/codi/setup",
+   "name": "코디 첫 세팅",
+   "purpose": "학생 명단·수강료·수납 계좌 같은 처음 설정을 합니다.",
+   "actions": [
+    "학생 명단 넣기",
+    "수강료 정하기",
+    "수납 계좌 입력"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "첫 세팅",
+    "설정",
+    "수납 계좌",
+    "계좌"
+   ],
+   "related": [
+    "codi"
+   ]
+  },
+  {
+   "id": "codi-settings",
+   "path": "/codi/settings",
+   "name": "코디 금고 · 열쇠 한곳",
+   "purpose": "코디가 쓰는 열쇠·비밀번호·웹사이트 로그인을 한 화면에서 넣고 바꿉니다(서버 열쇠 줄은 관리자만).",
+   "actions": [
+    "열쇠 넣기·바꾸기",
+    "웹사이트 로그인 저장",
+    "금고 백업"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "금고",
+    "열쇠",
+    "열쇠 한곳",
+    "API 키",
+    "비밀번호",
+    "비밀값",
+    "LG 열쇠",
+    "백업"
+   ],
+   "related": [
+    "codi",
+    "codi-setup"
+   ]
+  },
+  {
+   "id": "codi-memories",
+   "path": "/codi/memories",
+   "name": "코디 기억 설정",
+   "purpose": "코디가 기억하는 내용을 보고 고치거나 지웁니다.",
+   "actions": [
+    "기억 보기",
+    "고치기",
+    "지우기",
+    "내보내기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "기억",
+    "코디 기억",
+    "메모"
+   ],
+   "related": [
+    "codi"
+   ]
+  },
+  {
+   "id": "codi-contacts",
+   "path": "/codi/contacts",
+   "name": "연락처",
+   "purpose": "아는 원장님 중 코디를 쓰는 분을 찾습니다.",
+   "actions": [
+    "연락처 찾기",
+    "초대"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "연락처",
+    "초대"
+   ],
+   "related": [
+    "codi"
+   ]
+  },
+  {
+   "id": "codi-inbox",
+   "path": "/codi/inbox",
+   "name": "받은 자료함",
+   "purpose": "다른 AI나 메일로 보낸 자료가 처리됐는지 봅니다.",
+   "actions": [
+    "자료 보기",
+    "처리 상태 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "자료함",
+    "받은 자료",
+    "첨부"
+   ],
+   "related": [
+    "codi-inbox-connect",
+    "info"
+   ]
+  },
+  {
+   "id": "codi-inbox-connect",
+   "path": "/codi/inbox/connect",
+   "name": "내 AI 연결하기",
+   "purpose": "평소 쓰는 ChatGPT·Claude에서 F2R로 자료를 보내도록 연결합니다.",
+   "actions": [
+    "연결 방법 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "AI 연결",
+    "챗GPT",
+    "클로드"
+   ],
+   "related": [
+    "mcp-connections"
+   ]
+  },
+  {
+   "id": "mcp-connections",
+   "path": "/mcp/connections",
+   "name": "AI 앱 연결 관리",
+   "purpose": "Claude 앱 등 외부 AI와 F2R의 연결·동의를 보고 끊습니다.",
+   "actions": [
+    "연결 보기",
+    "연결 끊기",
+    "자동 제작 연결"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "연결",
+    "커넥터",
+    "MCP",
+    "클로드 앱",
+    "자동 제작 연결"
+   ],
+   "related": [
+    "codi-inbox-connect"
+   ]
+  },
+  {
+   "id": "help",
+   "path": "/help/academycraft",
+   "name": "사용 도움말",
+   "purpose": "학원 관리 화면 사용법 도움말을 읽습니다.",
+   "actions": [
+    "도움말 읽기",
+    "도움말 AI에게 묻기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "도움말",
+    "사용법",
+    "매뉴얼"
+   ],
+   "related": [
+    "features"
+   ]
+  },
+  {
+   "id": "account",
+   "path": "/admin/account",
+   "name": "계정 보안",
+   "purpose": "관리자 로그인 ID와 비밀번호를 바꿉니다.",
+   "actions": [
+    "ID 바꾸기",
+    "비밀번호 바꾸기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "settings",
+   "keywords": [
+    "비밀번호",
+    "계정",
+    "로그인 ID",
+    "보안"
+   ],
+   "related": []
+  },
+  {
+   "id": "google-login",
+   "path": "/admin/google-login-setup",
+   "name": "Google 로그인 연결",
+   "purpose": "Google 간편 로그인 연결 정보를 설정합니다.",
+   "actions": [
+    "연결 설정"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "settings",
+   "keywords": [
+    "구글 로그인",
+    "Google"
+   ],
+   "related": []
+  },
+  {
+   "id": "academy-move",
+   "path": "/admin/academy-move",
+   "name": "학원이사 / 모두의창업2기",
+   "purpose": "학원 이전·창업 준비 이슈별 글과 AI 정리를 봅니다.",
+   "actions": [
+    "이슈별 글 보기",
+    "글 올리기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "학원이사",
+    "이사",
+    "창업",
+    "모두의창업"
+   ],
+   "related": [],
+   "steps": [
+    "화면 위쪽 「업무 대시보드」(강사 화면은 「대시보드」)를 누릅니다.",
+    "화면 아래 「학원이사 · 사업 준비」를 누릅니다."
+   ]
+  },
+  {
+   "id": "members",
+   "path": "/admin/members",
+   "name": "회원 전체",
+   "purpose": "가입한 회원 전체와 가입일·구분을 봅니다.",
+   "actions": [
+    "회원 보기",
+    "임시 비밀번호 보내기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "회원",
+    "가입자"
+   ],
+   "related": [
+    "admin-students"
+   ]
+  },
+  {
+   "id": "analytics",
+   "path": "/admin/analytics",
+   "name": "통합 Analytics",
+   "purpose": "F2R·Wiki·NewStart 방문과 자료 다운로드 통계를 봅니다.",
+   "actions": [
+    "방문 통계",
+    "다운로드 통계"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "통계",
+    "방문자",
+    "Analytics"
+   ],
+   "related": [
+    "home-access"
+   ]
+  },
+  {
+   "id": "home-access",
+   "path": "/admin/home-access",
+   "name": "로그인 안내 집계",
+   "purpose": "로그인이 필요해 홈으로 안내된 횟수를 봅니다.",
+   "actions": [
+    "집계 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "로그인 집계"
+   ],
+   "related": [
+    "analytics"
+   ]
+  },
+  {
+   "id": "newstart",
+   "path": "/admin/newstart",
+   "name": "새출발 관리",
+   "purpose": "새출발기금 서비스를 관리합니다.",
+   "actions": [
+    "서비스 화면 보기",
+    "회원 채팅 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "새출발",
+    "새출발기금"
+   ],
+   "related": [
+    "newstart-updates",
+    "newstart-wiki"
+   ]
+  },
+  {
+   "id": "newstart-updates",
+   "path": "/admin/newstart/updates",
+   "name": "새출발 업데이트",
+   "purpose": "관련 기관 공시 업데이트를 관리합니다.",
+   "actions": [
+    "업데이트 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "새출발 업데이트",
+    "공시"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "newstart-wiki",
+   "path": "/admin/newstart/wiki",
+   "name": "부실차주 Wiki",
+   "purpose": "부실차주 Wiki 자료를 관리합니다.",
+   "actions": [
+    "자료 관리"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "부실차주",
+    "부실차주 Wiki"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "jipijigi",
+   "path": "/admin/newstart/jipijigi",
+   "name": "지피지기 Agent",
+   "purpose": "지피지기 Agent 게시판·명령을 관리합니다.",
+   "actions": [
+    "게시판 보기",
+    "명령 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "지피지기"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "newstart-consultations",
+   "path": "/admin/newstart/consultations",
+   "name": "감사회원 1:1 상담함",
+   "purpose": "새출발 감사회원 1:1 상담을 봅니다.",
+   "actions": [
+    "상담 보기",
+    "답변"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "감사회원 상담",
+    "1:1 상담"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "newstart-thanks-roster",
+   "path": "/admin/newstart/thanks-roster",
+   "name": "감사회원 명단 관리",
+   "purpose": "새출발 감사회원 명단을 관리합니다.",
+   "actions": [
+    "명단 관리"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "감사회원 명단"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "newstart-thanks-exceptions",
+   "path": "/admin/newstart/thanks-exceptions",
+   "name": "감사회원 인증 예외",
+   "purpose": "감사회원 인증 예외를 관리합니다.",
+   "actions": [
+    "예외 관리"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "인증 예외"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "newstart-cafe",
+   "path": "/admin/newstart/cafe",
+   "name": "개인워크아웃 카페 연결",
+   "purpose": "카페 글쓰기 연결을 설정합니다.",
+   "actions": [
+    "카페 연결"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "카페",
+    "네이버 카페"
+   ],
+   "related": [
+    "newstart"
+   ]
+  },
+  {
+   "id": "wemade",
+   "path": "/wemade",
+   "name": "위메이드",
+   "purpose": "위메이드 서비스 화면으로 갑니다.",
+   "actions": [
+    "서비스 열기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "위메이드"
+   ],
+   "related": []
+  },
+  {
+   "id": "choonggi",
+   "path": "/choonggi/admin",
+   "name": "충기",
+   "purpose": "충기 기록 관리 화면입니다.",
+   "actions": [
+    "기록 올리기",
+    "여정 보기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "충기",
+    "CHOONGGI"
+   ],
+   "related": []
+  }
+ ]
+}

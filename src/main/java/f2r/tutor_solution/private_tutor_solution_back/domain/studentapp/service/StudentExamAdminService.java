@@ -6,13 +6,17 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStu
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamAssignment;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamItemCheck;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamViewer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamAssignmentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamItemCheckRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamViewerRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService.CodeStatus;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpAttemptRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
@@ -20,6 +24,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +57,13 @@ public class StudentExamAdminService {
   private final TpQuestionRepository questions;
   private final UserRepository users;
   private final ObjectMapper objectMapper;
+  private final TpAttemptRepository attempts;
+  private final StudentExamItemCheckRepository itemChecks;
 
   public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
       StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
-      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper) {
+      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper,
+      TpAttemptRepository attempts, StudentExamItemCheckRepository itemChecks) {
     this.assignments = assignments;
     this.results = results;
     this.viewers = viewers;
@@ -65,6 +73,8 @@ public class StudentExamAdminService {
     this.questions = questions;
     this.users = users;
     this.objectMapper = objectMapper;
+    this.attempts = attempts;
+    this.itemChecks = itemChecks;
   }
 
   /**
@@ -87,9 +97,14 @@ public class StudentExamAdminService {
   public record StudentPanel(Long studentId, String name, String status, CodeStatus code, List<AssignedExam> assignments,
       List<ResultView> results) {}
 
+  /**
+   * 응시 기록 한 줄. 2026-12-11: 틀린 문항 함께 점검 진행(reviewDone/reviewTotal), 무응답 수(unansweredCount),
+   * 시간 초과(timedOut: 마감+유예 뒤 제출)·제한 시간(timeLimitSec)을 더했다. durationSec은 저장된 값 그대로다.
+   */
   public record ResultView(Long resultId, Long studentId, String studentName, String examCode, String examTitle,
       int attemptNo, String submittedAt, int durationSec, Integer score, Integer maxScore, int totalCount, int correctCount,
-      List<WrongItem> wrongItems, String checkedAt, Long gradingId) {}
+      List<WrongItem> wrongItems, String checkedAt, Long gradingId, int unansweredCount, boolean timedOut,
+      Integer timeLimitSec, int reviewDone, int reviewTotal) {}
 
   public record ViewerView(Long userId, String loginId, String name, String role, String grantedAt) {}
 
@@ -173,7 +188,12 @@ public class StudentExamAdminService {
         : results.findTop200ByBusinessIdOrderBySubmittedAtDesc(businessId);
     Map<Long, String> names = students.findAllById(list.stream().map(StudentExamResult::getStudentId).distinct().toList())
         .stream().collect(Collectors.toMap(EasyStudent::getStudentId, s -> String.valueOf(s.getName())));
-    return list.stream().map(r -> view(r, names.getOrDefault(r.getStudentId(), ""))).toList();
+    Map<Long, TpAttempt> byAttempt = attempts.findAllById(list.stream().map(StudentExamResult::getAttemptId).toList())
+        .stream().collect(Collectors.toMap(TpAttempt::getAttemptId, Function.identity(), (a, b) -> a));
+    Map<Long, Long> done = itemChecks.findByResultIdIn(list.stream().map(StudentExamResult::getResultId).toList()).stream()
+        .filter(StudentExamItemCheck::isDone).collect(Collectors.groupingBy(StudentExamItemCheck::getResultId, Collectors.counting()));
+    return list.stream().map(r -> view(r, names.getOrDefault(r.getStudentId(), ""), byAttempt.get(r.getAttemptId()),
+        done.getOrDefault(r.getResultId(), 0L).intValue())).toList();
   }
 
   @Transactional(readOnly = true)
@@ -222,16 +242,37 @@ public class StudentExamAdminService {
     return new ViewerView(u.getUserId(), u.getLoginId(), u.getName(), u.getRole().name(), str(v.getGrantedAt()));
   }
 
-  ResultView view(StudentExamResult r, String name) {
-    List<WrongItem> wrong;
-    try {
-      wrong = r.getWrongItems() == null ? List.of() : objectMapper.readValue(r.getWrongItems(), WRONG);
-    } catch (Exception e) {
-      wrong = List.of();
-    }
+  public ResultView view(StudentExamResult r, String name) {
+    int done = (int) itemChecks.findByResultId(r.getResultId()).stream().filter(StudentExamItemCheck::isDone).count();
+    return view(r, name, attempts.findById(r.getAttemptId()).orElse(null), done);
+  }
+
+  public ResultView view(StudentExamResult r, String name, TpAttempt attempt, int done) {
+    List<WrongItem> wrong = wrongItems(r);
+    LocalDateTime deadline = attempt == null ? null : attempt.getDeadlineAt();
+    Integer limit = deadline == null || r.getStartedAt() == null ? null
+        : (int) Math.max(0, Duration.between(r.getStartedAt(), deadline).getSeconds());
     return new ResultView(r.getResultId(), r.getStudentId(), name, r.getExamCode(), r.getExamTitle(), r.getAttemptNo(),
         str(r.getSubmittedAt()), r.getDurationSec(), r.getScore(), r.getMaxScore(), r.getTotalCount(), r.getCorrectCount(),
-        wrong, str(r.getCheckedAt()), r.getGradingId());
+        wrong, str(r.getCheckedAt()), r.getGradingId(), (int) wrong.stream().filter(StudentExamAdminService::unanswered).count(),
+        StudentExamTimeouts.late(deadline, r.getSubmittedAt()), limit, Math.min(done, wrong.size()), wrong.size());
+  }
+
+  /** 저장된 틀린 문항 목록(JSON). 읽지 못하면 빈 목록. */
+  public List<WrongItem> wrongItems(StudentExamResult r) {
+    try {
+      return r.getWrongItems() == null ? List.of() : objectMapper.readValue(r.getWrongItems(), WRONG);
+    } catch (Exception e) {
+      return List.of();
+    }
+  }
+
+  /**
+   * 답을 고르지 않은 문항(무응답). 응시 기록을 남길 때 틀린 문항 이유를 「내 답 없음 · 정답 ③」으로 쓴다
+   * (StudentExamAppService.wrongItem·circ). 답한 오답은 「내 답 ② · 정답 ③」.
+   */
+  public static boolean unanswered(WrongItem w) {
+    return w != null && w.reason() != null && w.reason().startsWith("내 답 없음");
   }
 
   private List<TpExam> assignableExams() {

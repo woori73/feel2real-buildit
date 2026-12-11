@@ -406,8 +406,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       activity.finish();
       var answer = reply;
       var assistantNames = body.assistantNameMap();
+      // 위임 카드는 글만 넘긴다. 이번 턴에 첨부가 있었으면 그 첨부가 함께 가지 않는다는 사실을 글과 카드에 붙인다.
+      boolean attached = photos != null || !body.attachmentSources().isEmpty();
       // 추천 줄은 화면 글에서 떼어 버튼으로만 보이고, 계좌를 묻는 줄은 설정 화면 링크로 바꾼다.
-      var tail = CodiNextSteps.split(CodiPhoneAction.named(answer.text(), answer.phone(), assistantNames), providerPrivacy);
+      var tail = CodiNextSteps.split(CodiPhoneAction.withAttachmentNote(
+          CodiPhoneAction.named(answer.text(), answer.phone(), assistantNames), answer.phone(), attached), providerPrivacy);
       // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
       String visible = CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing());
@@ -437,7 +440,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources());
             var cards = CodiScreens.withScreenCards(
-                withRememberedCards(withPhoneCard(saved.cards(), answer.phone(), assistantNames), rememberedCards),
+                withRememberedCards(withPhoneCard(saved.cards(), answer.phone(), assistantNames, attached), rememberedCards),
                 screens.screens());
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
@@ -472,9 +475,15 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
   /** names: 원장이 붙인 비서 이름(칸 번호 → 이름). 위임 카드는 「비서 N」 대신 그 이름으로 보인다. */
   static List<Card> withPhoneCard(List<Card> cards, CodiPhoneAction.Plan plan, Map<Integer, String> names) {
+    return withPhoneCard(cards, plan, names, false);
+  }
+
+  /** attached: 이번 턴에 사진·파일을 첨부했는가. 위임 카드면 그 첨부가 함께 가지 않는다는 줄이 붙는다. */
+  static List<Card> withPhoneCard(List<Card> cards, CodiPhoneAction.Plan plan, Map<Integer, String> names, boolean attached) {
     if (plan == null) return cards;
     var all = new ArrayList<Card>(cards == null ? List.of() : cards);
-    all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, plan.summary(names), List.of(),
+    all.add(new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD,
+        CodiPhoneAction.withAttachmentNote(plan.summary(names), plan, attached), List.of(),
         plan.cardStatus(), false, List.of(), plan.device()));
     return List.copyOf(all);
   }

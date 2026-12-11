@@ -81,6 +81,12 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService> admissionsChat;
 
+  /** 「○○ 어디서 해?」 — 화면 목록에서 부른 사람의 역할이 열 수 있는 화면을 찾는다(읽기 전용, 고정 데이터). */
+  static final String SCREEN_FIND = "f2r_screen_find";
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenCatalogue> screenCatalogue;
+
   /** TESTPREP 현황(관리자만, 읽기). 지문·정답은 읽지 않는다. */
   static final String TESTPREP_OVERVIEW = "testprep_overview";
 
@@ -94,6 +100,7 @@ public class McpGateway {
   /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
   static final Map<String, String> TOOL_TITLES = Map.ofEntries(
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
+      Map.entry(SCREEN_FIND, "F2R 화면 찾기(어디서 하나요)"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
       Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
@@ -423,6 +430,9 @@ public class McpGateway {
                 "limit",
                 integer(1, 20000)),
             List.of("fileId")));
+    out.add(tool(SCREEN_FIND,
+        "F2R 웹사이트에서 어떤 기능이 어느 화면에 있는지 찾습니다. 부른 사람의 역할로 열 수 있는 화면만 주소·가는 길·하는 일·주요 버튼과 함께 돌려줍니다.",
+        Map.of("query", string(), "limit", integer(1, 10)), List.of("query")));
     studioTools(out);
     cafeTools(out);
     coordTools(out);
@@ -1208,6 +1218,35 @@ public class McpGateway {
             false));
   }
 
+  /** 화면 찾기 결과. 주소(path)와 바로 여는 절대 주소(url), 가는 길(steps)을 함께 준다. */
+  Map<String, Object> screenFind(String role, String query, int limit) {
+    var screens = screenCatalogue == null ? null : screenCatalogue.getIfAvailable();
+    var catalogue = screens == null
+        ? new f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenCatalogue() : screens;
+    String base = oauth == null ? "" : oauth.base();
+    List<Map<String, Object>> found = new ArrayList<>();
+    for (var s : catalogue.find(query, role, Math.max(1, Math.min(10, limit)))) {
+      var item = new LinkedHashMap<String, Object>();
+      item.put("name", s.name());
+      item.put("path", s.path());
+      item.put("url", base + s.path());
+      item.put("group", catalogue.groupName(s.group()));
+      item.put("purpose", s.purpose());
+      item.put("actions", s.actions());
+      item.put("steps", catalogue.steps(s));
+      item.put("related", s.related().stream().flatMap(r -> catalogue.byId(r).stream())
+          .filter(r -> r.openableBy(role)).map(r -> Map.of("name", r.name(), "path", r.path())).toList());
+      if (s.screenshot() != null) item.put("screenshot", base + s.screenshot());
+      found.add(item);
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("query", query);
+    out.put("screens", found);
+    if (Set.of("ADMIN", "TUTOR").contains(role))
+      out.put("allFeaturesUrl", base + "/dashboard/features?q=" + URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8));
+    return out;
+  }
+
   /** 학부모 안내 화면에서 그 초안을 바로 띄우는 링크. */
   String parentNoticeShareUrl(String draftId) {
     return oauth.base() + "/dashboard/parent-notices?draft=" + draftId;
@@ -1291,6 +1330,11 @@ public class McpGateway {
       return result;
     }
     if (McpInbox.tool(name)) return inbox.getObject().call(name,identity,args);
+    if (SCREEN_FIND.equals(name)) {
+      rate.check("screens:" + identity.grantId(), 60);
+      return screenFind(identity.principal().role(), text(args, "query"),
+          args.hasNonNull("limit") ? args.get("limit").asInt() : 3);
+    }
     if (TESTPREP_OVERVIEW.equals(name)) {
       if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
       rate.check("testprep:" + identity.grantId(), 30);

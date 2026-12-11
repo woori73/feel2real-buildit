@@ -38,7 +38,6 @@ public class ServiceKeys {
 
   private final ServiceKeySecretRepository repository;
   private final CodiVaultCipher cipher;
-  private final GithubPrivateRepo github;
   private final String workerRepo;
   private final Function<String, String> env;
   private final Clock clock;
@@ -51,16 +50,15 @@ public class ServiceKeys {
       LocalDateTime updatedAt, String note, String warning) {}
 
   @Autowired
-  public ServiceKeys(ServiceKeySecretRepository repository, CodiVaultCipher cipher, GithubPrivateRepo github,
+  public ServiceKeys(ServiceKeySecretRepository repository, CodiVaultCipher cipher,
       @Value("${codi.worker.repo:${F2R_WORKER_REPO:woori73/f2r-worker}}") String workerRepo) {
-    this(repository, cipher, github, workerRepo, System::getenv, Clock.system(KstTime.ZONE));
+    this(repository, cipher, workerRepo, System::getenv, Clock.system(KstTime.ZONE));
   }
 
-  ServiceKeys(ServiceKeySecretRepository repository, CodiVaultCipher cipher, GithubPrivateRepo github, String workerRepo,
+  ServiceKeys(ServiceKeySecretRepository repository, CodiVaultCipher cipher, String workerRepo,
       Function<String, String> env, Clock clock) {
     this.repository = repository;
     this.cipher = cipher;
-    this.github = github;
     this.workerRepo = workerRepo == null ? "" : workerRepo.strip();
     this.env = env;
     this.clock = clock;
@@ -114,7 +112,7 @@ public class ServiceKeys {
     return rows;
   }
 
-  /** 넣기·바꾸기. GitHub 열쇠면 비공개 작업자 저장소 secret에도 넣는다. 돌려주는 줄에는 값이 없다. */
+  /** 넣기·바꾸기. 목록에 있는 열쇠만 받는다(Claude 구독 토큰은 목록에 없어 거절된다). 돌려주는 줄에는 값이 없다. */
   public Row save(AuthenticatedPrincipal principal, String name, String value) {
     requireAdmin(principal);
     ServiceKey key = ServiceKey.parse(name);
@@ -124,16 +122,11 @@ public class ServiceKeys {
         CodiVaultCipher.KEY_VERSION, principal.userId(), now());
     repository.save(secret);
     cache.remove(key);
-    if (key.githubSecret()) {
-      String reason = github.syncToGithub(workerRepo, key.name(), clean, githubToken());
-      secret.github(reason == null ? "GitHub에 넣음" : reason, reason == null ? now() : null);
-      repository.save(secret);
-    }
     LOG.info("service-key saved name={} by={}", key.name(), principal.userId());
     return row(key, secret);
   }
 
-  /** 지우기. 금고 값만 지우고 서버 환경변수로 돌아간다. GitHub secret은 그대로 둔다. */
+  /** 지우기. 금고 값만 지우고 서버 환경변수로 돌아간다. */
   public Row clear(AuthenticatedPrincipal principal, String name) {
     requireAdmin(principal);
     ServiceKey key = ServiceKey.parse(name);
@@ -164,13 +157,10 @@ public class ServiceKeys {
     String note = null;
     if (set && key.apply() == ServiceKey.Apply.RESTART) {
       note = VaultBootKeys.loaded(key.name()) ? "적용 중" : "다음 서버 재시작 때 적용";
-    } else if (set && key.githubSecret()) {
-      note = secret.getGithubStatus();
     }
     String apply = switch (key.apply()) {
       case NOW -> "바로 적용";
       case RESTART -> "재시작 때 적용";
-      case GITHUB -> "GitHub(비공개 저장소)";
     };
     return new Row(key.name(), key.label(), key.usedFor(), apply, status, statusLabel,
         secret == null ? null : secret.getUpdatedAt(), note, key.warning());

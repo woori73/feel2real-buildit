@@ -52,15 +52,8 @@ public class ServiceKeySecret {
     this.updatedAt = now;
   }
 
-  void github(String status, LocalDateTime syncedAt) {
-    this.githubStatus = status;
-    this.githubSyncedAt = syncedAt;
-  }
-
   boolean hasValue() { return cipherText != null && !cipherText.isEmpty(); }
   String getKeyName() { return keyName; }
   String getCipherText() { return cipherText; }
   LocalDateTime getUpdatedAt() { return updatedAt; }
-  LocalDateTime getGithubSyncedAt() { return githubSyncedAt; }
-  String getGithubStatus() { return githubStatus; }
 }

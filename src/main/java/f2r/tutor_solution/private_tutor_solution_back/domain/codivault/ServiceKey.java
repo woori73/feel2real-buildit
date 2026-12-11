@@ -8,11 +8,13 @@ import java.util.List;
  * <ul>
  *   <li>{@link Apply#NOW}: 넣거나 바꾸면 다음 호출부터 바로 쓴다(재시작 없음).
  *   <li>{@link Apply#RESTART}: 부팅 때 한 번 읽는 값(로그인 서명·토큰 암호화 키·Google 로그인 등). 다음 재시작부터 쓴다.
- *   <li>{@link Apply#GITHUB}: 서버는 쓰지 않고 비공개 작업자 저장소의 GitHub Actions secret으로만 보낸다.
  * </ul>
  *
  * <p>환경에 남는 것은 DB 접속 비밀번호와 금고 마스터 키(CODI_VAULT_KEY)뿐이다 — 금고를 여는 데 필요하기 때문이다.
  * 자세한 이유는 docs/codi/KEYS_ONE_PLACE_r1.md.
+ *
+ * <p>Claude 구독 토큰({@code CLAUDE_CODE_OAUTH_TOKEN}, {@code claude setup-token})은 여기에 없다. F2R은 그 토큰을 받거나 보관·백업·전달하지 않는다 —
+ * 원장이 작업자 저장소 GitHub secret에 직접 넣는다(KEYS_ONE_PLACE_r1 「F2R이 보관하지 않는 것」).
  */
 public enum ServiceKey {
   ANTHROPIC_API_KEY("Claude 열쇠", "코디·채점·시험지 분석(Claude)", Apply.NOW, null, "ANTHROPIC_API_KEY"),
@@ -27,9 +29,8 @@ public enum ServiceKey {
   SNS_META_APP_SECRET("인스타 앱 비밀", "인스타 자동 게시", Apply.NOW, null, "SNS_META_APP_SECRET"),
   SMTP_PASSWORD("메일 보내기 비밀번호", "비밀번호 찾기 메일·상담 알림 메일", Apply.NOW, null,
       "ACCOUNT_MAIL_PASSWORD", "NEWSTART_SMTP_PASSWORD"),
-  F2R_WORKER_GITHUB_TOKEN("GitHub 열쇠(비공개 작업자 저장소)", "작업자 저장소 secret 넣기·금고 백업", Apply.NOW, null,
+  F2R_WORKER_GITHUB_TOKEN("GitHub 열쇠(비공개 작업자 저장소)", "자동 제작 호출·금고 백업", Apply.NOW, null,
       "F2R_WORKER_DISPATCH_TOKEN"),
-  CLAUDE_CODE_OAUTH_TOKEN("작업자 Claude 열쇠", "비공개 작업자 저장소(GitHub)", Apply.GITHUB, null),
   JWT_SECRET("로그인 서명 열쇠", "로그인 유지·초대 링크 서명", Apply.RESTART,
       "바꾸면 다음 재시작 때 모든 사람이 로그아웃되고, 보내 둔 학생 초대 링크도 다시 보내야 합니다.", "JWT_SECRET"),
   SNS_TOKEN_KEY_BASE64("인스타 토큰 잠금 열쇠", "연결된 인스타 계정 토큰 보관", Apply.RESTART,
@@ -55,7 +56,7 @@ public enum ServiceKey {
   CREFIA_CLIENT_ID("여신협회 앱 ID", "카드 매출 모으기", Apply.NOW, null, "CREFIA_CLIENT_ID"),
   CREFIA_CLIENT_SECRET("여신협회 앱 비밀", "카드 매출 모으기", Apply.NOW, null, "CREFIA_CLIENT_SECRET");
 
-  public enum Apply { NOW, RESTART, GITHUB }
+  public enum Apply { NOW, RESTART }
 
   private final String label;
   private final String usedFor;
@@ -81,8 +82,6 @@ public enum ServiceKey {
   List<String> fallbackEnvNames() { return envNames; }
   /** 환경변수가 값이 아니라 값이 든 파일 경로인 열쇠. */
   boolean fileEnv() { return this == CODI_OPENAI_API_KEY; }
-  /** 비공개 작업자 저장소 GitHub Actions secret으로 보내는 열쇠. */
-  boolean githubSecret() { return apply == Apply.GITHUB; }
 
   public static ServiceKey parse(String name) {
     try {
