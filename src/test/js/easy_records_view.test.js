@@ -41,3 +41,12 @@ test('statusText·weaknessLine·levelLabel: 채점 전 안내와 약점 한 줄'
   assert.equal(V.weaknessLine({ topic: '관계대명사', level: 'HIGH', evidence: '11/20 3·7번' }), '관계대명사 (많이 약함) — 11/20 3·7번');
   assert.equal(V.levelLabel('X'), 'X');
 });
+
+test('statusText: 미응시·시간 초과는 채점 완료가 아님을 알린다', () => {
+  // given
+  const notTaken = { status: 'NOT_TAKEN', photos: [] };
+  const timeout = { status: 'TIMEOUT', photos: [] };
+  // when & then
+  assert.match(V.statusText(notTaken), /^미응시/);
+  assert.match(V.statusText(timeout), /^시간 초과/);
+});

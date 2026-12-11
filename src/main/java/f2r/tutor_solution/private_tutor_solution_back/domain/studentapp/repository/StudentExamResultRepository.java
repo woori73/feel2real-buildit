@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StudentExamResultRepository extends JpaRepository<StudentExamResult, Long> {
   Optional<StudentExamResult> findByAttemptId(Long attemptId);
+  List<StudentExamResult> findByGradingIdIn(java.util.Collection<Long> gradingIds);
   long countByBusinessIdAndStudentIdAndExamCode(Long businessId, Long studentId, String examCode);
   List<StudentExamResult> findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(Long businessId, Long studentId);
   List<StudentExamResult> findTop200ByBusinessIdOrderBySubmittedAtDesc(Long businessId);
