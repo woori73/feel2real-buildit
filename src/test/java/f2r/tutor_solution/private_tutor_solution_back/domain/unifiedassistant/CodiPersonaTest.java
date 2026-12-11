@@ -120,6 +120,33 @@ class CodiPersonaTest {
   }
 
   @Test
+  void givenAssistantProposalsInRoom_whenReadingBothEnginePrompts_thenTreatedAsOwnerTasksButStillApproved() {
+    // given: 원장 확정(2026-12-11) — 다른 비서는 비서방에 올리기 전에 원장에게 묻고 승인받는다
+    String chat = CodiMessages.SYSTEM;
+    // when
+    String agent = CodiAgentPrompt.SYSTEM;
+    // then: 두 엔진 모두 과제로 다루되 실행은 승인 카드(외부 AI용 READ_NOTE는 바꾸지 않는다)
+    for (String system : java.util.List.of(chat, agent)) {
+      assertThat(system).contains("비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)가 올린 제안과 코디 전달 글(RELAYED)",
+          "사용자의 과제로 다룹니다", "「과제 목록」에 넣고 「단순 제안」으로 빼지 마세요",
+          "실제 실행(보내기·결제·삭제·기록·외부 신청)은 지금처럼 코디 승인 카드를 거칩니다");
+    }
+  }
+
+  @Test
+  void givenAssistantRoomSummaryOnPhone_whenReadingBothEnginePrompts_thenOneLinePerPostInsteadOfTable() {
+    // given: 비서방 정리를 3열 표로 만들어 휴대폰에서 한 글자씩 끊겨 읽을 수 없던 일(2026-12-11)
+    String chat = CodiMessages.SYSTEM;
+    // when
+    String agent = CodiAgentPrompt.SYSTEM;
+    // then: 두 엔진 모두 표 대신 한 줄 목록, 표는 짧은 비교에만
+    for (String system : java.util.List.of(chat, agent)) {
+      assertThat(system).contains("비서방 글 정리·긴 문장 요약은 표로 만들지 말고",
+          "「#번호 · 시각 · 작성자 — 요지」 한 줄씩 목록으로", "표는 짧은 숫자·단어만 비교할 때만");
+    }
+  }
+
+  @Test
   void givenSystemPrompt_whenCheckingForPerRequestValues_thenNoDateOrTimeIsMixedIn() {
     // given
     String system = CodiMessages.SYSTEM;

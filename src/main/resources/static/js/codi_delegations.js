@@ -6,7 +6,26 @@
     // ACTION_SEND gives no authenticated sender. With two possible replies the owner picks.
     return {choices, selected: choices.length === 1 && waiting.length === 1 ? waiting[0].id : null};
   }
-  if (typeof module !== 'undefined') module.exports = {candidates};
+  const MAX_ASSISTANTS = 10;
+  // 카드 대상 → 맡길 칸 번호. ASSISTANTS(두 곳)는 1·2, ASSISTANT_A·B는 1·2, ASSISTANT_n은 n(3~10).
+  function targetSlots(app) {
+    if (app === 'ASSISTANTS') return [1,2];
+    if (app === 'ASSISTANT_A') return [1];
+    if (app === 'ASSISTANT_B') return [2];
+    const n = Number(/^ASSISTANT_(\d+)$/.exec(app || '')?.[1]);
+    return Number.isInteger(n) && n >= 1 && n <= MAX_ASSISTANTS ? [n] : [];
+  }
+  // 원장이 붙인 이름(기본 「비서 N」·빈 이름·제어문자는 이름 없음으로 본다).
+  function cleanName(value) {
+    const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 20).trim();
+    return !name || /^비서\s*(?:10|[1-9AB])$/.test(name) ? '' : name;
+  }
+  // 진행 카드에 보일 비서 이름: 맡길 때 저장한 이름 → 지금 기기에 등록된 같은 칸의 이름 → 「비서 N」.
+  function delegationLabel(slot, savedName, list) {
+    const live = Array.isArray(list) ? list.find(a => a?.slot === slot)?.label : '';
+    return cleanName(savedName) || cleanName(live) || '비서 ' + slot;
+  }
+  if (typeof module !== 'undefined') module.exports = {candidates, targetSlots, delegationLabel};
   if (typeof document === 'undefined') return;
   const local = () => window.codiLocalAttachments;
   const native = () => window.Capacitor?.Plugins?.CodiShare;
@@ -43,7 +62,7 @@
   async function slots(plan, account, conversation, cardId) {
     if (owner !== account) throw Error();
     const rows = await pendingRows(account,conversation);
-    const targets = plan.app === 'ASSISTANTS' ? [1,2] : [Number(plan.app.slice(-1)) || (plan.app === 'ASSISTANT_B' ? 2 : 1)];
+    const targets = targetSlots(plan.app);
     return targets.filter(slot => !rows.some(r => r.slot === slot && r.card === cardId && r.state !== 'EXPIRED'));
   }
   const opening = new Set();
@@ -53,7 +72,7 @@
     opening.add(key);
     try { await openOnce(args); } finally { opening.delete(key); }
   }
-  async function openOnce({owner:account,room:conversation,cardId,slot,source,text,durableReceipt}) {
+  async function openOnce({owner:account,room:conversation,cardId,slot,name,source,text,durableReceipt}) {
     if (owner !== account || !account || !conversation) throw Error();
     bind(account, conversation);
     const epoch = revision;
@@ -66,7 +85,7 @@
     const group = previous.filter(r => r.card === cardId && r.state !== 'EXPIRED');
     if (group.some(r => r.slot === slot) || new Set(group.map(r => r.slot)).size >= 2)
       throw Object.assign(Error('이미 맡긴 일입니다. 진행 카드를 확인해 주세요.'), {name:'CodiBlocked'});
-    const record = {start, text, source, durableReceipt};
+    const record = {start, text, source, durableReceipt, name: cleanName(name) || undefined};
     if (durableReceipt) await local().handoff(account,id,{...record,launching:true});
     if (epoch !== revision) return;
     if (source) await native().handoff({source,text,id});
@@ -99,9 +118,9 @@
     if (owner !== account) throw Error();
     return api('/' + conversation);
   }
-  async function show(row, saved, box, epoch) {
+  async function show(row, saved, box, epoch, list) {
     const title = document.createElement('p');
-    const label = '비서 ' + row.slot;
+    const label = delegationLabel(row.slot, saved?.name, list);
     title.textContent = label + ' · ' + row.summary + ' · ' +
       ({WAITING:'맡김 · 결과 기다리는 중',RETURNED:'검토 완료',EXPIRED:'30분 동안 결과가 돌아오지 않았어요.'}[row.state]);
     box.append(title);
@@ -119,23 +138,24 @@
     if (saved) {
       async function reopen(a) {
         if (epoch !== revision) return;
-        await open({owner,room,cardId:row.card,slot:a.slot,source:a.source,text:saved.text,durableReceipt:a.durableReceipt});
+        await open({owner,room,cardId:row.card,slot:a.slot,name:a.label,source:a.source,text:saved.text,durableReceipt:a.durableReceipt});
         if (epoch === revision) await dismiss();
       }
       btn(box,'다시 열기',async () => {
-        if (!saved.source) { await reopen({slot:row.slot}); return; }
+        if (!saved.source) { await reopen({slot:row.slot,label:saved.name}); return; }
         const {list} = await native().assistants();
         const selected = list.find(a => a.slot === row.slot);
         if (!selected) throw Error();
         await reopen(selected);
       });
       btn(box,'다른 비서에 맡기기',async () => {
-        const {list} = native()?.assistants ? await native().assistants() : {list:[1,2,3,4,5].map(slot=>({slot}))};
+        const {list} = native()?.assistants ? await native().assistants()
+          : {list:Array.from({length:MAX_ASSISTANTS},(_,i)=>({slot:i + 1}))};
         if (epoch !== revision) return;
         const others = list.filter(a => a.slot !== row.slot);
         if (!others.length) { notice.textContent = '설정에서 다른 비서를 추가해 주세요.'; return; }
         const choices = document.createElement('div');
-        for (const a of others) btn(choices,'비서 ' + a.slot + '에 맡기기',() => reopen(a));
+        for (const a of others) btn(choices,delegationLabel(a.slot,'',[a]) + '에 맡기기',() => reopen(a));
         box.querySelector('[data-others]')?.remove(); choices.dataset.others = ''; box.append(choices);
       });
     }
@@ -151,12 +171,15 @@
     try {
       const rows = await pendingRows(account,room);
       if (epoch !== revision || n !== fetchNumber) return;
+      // 기기에 등록된 비서 이름(맡길 때 이름을 저장하지 못한 예전 기록에 쓴다).
+      const list = rows.length && native()?.assistants ? (await native().assistants().catch(() => null))?.list : null;
+      if (epoch !== revision || n !== fetchNumber) return;
       const fragment = document.createDocumentFragment();
       for (const row of rows) {
         const saved = await local().read(account,key(row.id));
         if (epoch !== revision || n !== fetchNumber) return;
         const box = document.createElement('section'); box.className = 'codi-work-card';
-        await show(row,saved,box,epoch); fragment.append(box);
+        await show(row,saved,box,epoch,list); fragment.append(box);
       }
       if (epoch === revision && n === fetchNumber) cards.replaceChildren(fragment);
     } finally {

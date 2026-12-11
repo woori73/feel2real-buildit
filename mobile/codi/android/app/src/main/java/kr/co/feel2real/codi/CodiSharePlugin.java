@@ -185,7 +185,7 @@ public class CodiSharePlugin extends Plugin {
         PackageManager pm = getContext().getPackageManager();
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
         var registered = new java.util.ArrayList<CodiHandoff.Assistant>();
-        for (int slot = 1; slot <= 5; slot++) {
+        for (int slot = 1; slot <= CodiHandoff.MAX_ASSISTANTS; slot++) {
             String pkg = prefs.getString("pkg" + slot, "");
             if (!pkg.isEmpty() && usable(pkg))
                 registered.add(new CodiHandoff.Assistant("비서 " + slot, pkg, prefs.getString("label" + slot, "비서 " + slot)));
@@ -208,14 +208,30 @@ public class CodiSharePlugin extends Plugin {
         return !getContext().getPackageManager().queryIntentActivities(handoffIntent(pkg, ""), 0).isEmpty();
     }
 
-    /** 휴대폰 기본 비서(삼성은 측면 버튼의 제미나이 등): ACTION_ASSIST, 없으면 ACTION_VOICE_COMMAND. */
+    /**
+     * 휴대폰 기본 비서(삼성은 측면 버튼의 제미나이 등): ACTION_ASSIST, 없으면 ACTION_VOICE_COMMAND, 그것도 없으면 제미나이 앱·구글 앱을 연다.
+     */
     private Intent assistIntent() {
         var pm = getContext().getPackageManager();
         for (String action : new String[]{Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND}) {
             Intent intent = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (intent.resolveActivity(pm) != null) return intent;
         }
+        for (String pkg : new String[]{CodiHandoff.GEMINI_PKG, CodiHandoff.GOOGLE_PKG}) {
+            Intent launch = pm.getLaunchIntentForPackage(pkg);
+            if (launch != null) return launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
         return null;
+    }
+
+    /** 패키지가 설치돼 있는가(실행 화면 유무와 별개). 보이지 않거나 없으면 false. */
+    private boolean installed(String pkg) {
+        try {
+            getContext().getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Exception missing) {
+            return false;
+        }
     }
 
     /** External AI assistant apps that accept a text share (configured at build time and installed). */
@@ -308,30 +324,50 @@ public class CodiSharePlugin extends Plugin {
             }).setOnCancelListener(d -> call.resolve()).show();
     }
 
-    /** 「새 비서 추가」: 설치된 AI 비서 앱만. 목록에 없는 비서는 맨 아래 「목록에 없는 비서 앱 찾기」로 고른다. */
+    /**
+     * 「새 비서 추가」: 맨 위에 제미나이(앱 또는 기본 비서), 그 아래 설치된 AI 비서 앱, 맨 아래 「목록에 없는 비서 앱 찾기」.
+     * 칸이 다 찼으면 목록 대신 하나를 빼 달라고 먼저 알린다.
+     */
     private void showAddable(PluginCall call) {
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
+        if (CodiHandoff.full(slotPackages(prefs))) {
+            new android.app.AlertDialog.Builder(getActivity()).setTitle("비서 설정")
+                .setMessage(CodiHandoff.FULL_NOTICE)
+                .setPositiveButton("확인", (d, w) -> call.resolve())
+                .setOnCancelListener(d -> call.resolve()).show();
+            return;
+        }
         var registered = registeredPackages(prefs);
         var shareTargets = shareTargets();
         var launchable = new java.util.ArrayList<String>();
         for (String pkg : CodiHandoff.KNOWN_ASSISTANTS) if (usable(pkg)) launchable.add(pkg);
-        var packages = new java.util.ArrayList<>(CodiHandoff.addable(
-            CodiHandoff.candidates(shareTargets.keySet(), launchable), registered,
-            BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_B_PKG));
+        var packages = new java.util.ArrayList<String>();
         var rows = new java.util.ArrayList<String>();
-        for (String pkg : packages) rows.add(shareTargets.containsKey(pkg) ? shareTargets.get(pkg) : appName(pkg));
-        // 삼성 등: 제미나이 앱이 따로 없고 구글 앱·측면 버튼(기본 비서)으로 열린다.
+        // 제미나이는 등록하지 않았으면 늘 맨 위에: 앱을 열 수 있으면 앱, 아니면(설치만 됐거나 없음) 기본 비서로.
         var pm = getContext().getPackageManager();
-        if (CodiHandoff.offerDefaultAssist(pm.getLaunchIntentForPackage(CodiHandoff.GEMINI_PKG) != null,
-                pm.getLaunchIntentForPackage(CodiHandoff.GOOGLE_PKG) != null || assistIntent() != null, registered)) {
+        var gemini = CodiHandoff.geminiEntry(installed(CodiHandoff.GEMINI_PKG), usable(CodiHandoff.GEMINI_PKG),
+            assistIntent() != null || pm.getLaunchIntentForPackage(CodiHandoff.GOOGLE_PKG) != null, registered);
+        if (gemini == CodiHandoff.GeminiEntry.BARD) {
+            packages.add(CodiHandoff.GEMINI_PKG);
+            rows.add(CodiHandoff.ASSIST_NAME);
+        } else if (gemini == CodiHandoff.GeminiEntry.ASSIST) {
             packages.add(CodiHandoff.ASSIST_DEFAULT);
             rows.add(CodiHandoff.ASSIST_NAME + "(기본 비서)");
+        }
+        for (String pkg : CodiHandoff.addable(CodiHandoff.candidates(shareTargets.keySet(), launchable), registered,
+                BuildConfig.ASSISTANT_A_PKG, BuildConfig.ASSISTANT_B_PKG)) {
+            if (packages.contains(pkg) || CodiHandoff.GEMINI_PKG.equals(pkg)) continue;
+            packages.add(pkg);
+            rows.add(shareTargets.containsKey(pkg) ? shareTargets.get(pkg) : appName(pkg));
         }
         rows.add("목록에 없는 비서 앱 찾기");
         new android.app.AlertDialog.Builder(getActivity()).setTitle("새 비서 추가")
             .setItems(rows.toArray(new String[0]), (dialog, index) -> {
-                if (index < packages.size()) addAssistant(call, packages.get(index),
-                    CodiHandoff.ASSIST_DEFAULT.equals(packages.get(index)) ? CodiHandoff.ASSIST_NAME : rows.get(index));
+                if (index < packages.size()) {
+                    String pkg = packages.get(index);
+                    boolean geminiRow = CodiHandoff.ASSIST_DEFAULT.equals(pkg) || CodiHandoff.GEMINI_PKG.equals(pkg);
+                    addAssistant(call, pkg, geminiRow ? CodiHandoff.ASSIST_NAME : rows.get(index));
+                }
                 else showAllShareTargets(call, shareTargets, registered);
             }).setOnCancelListener(d -> call.resolve()).show();
     }
@@ -354,10 +390,8 @@ public class CodiSharePlugin extends Plugin {
 
     private void addAssistant(PluginCall call, String pkg, String appName) {
         var prefs = getContext().getSharedPreferences("codi_assistants", 0);
-        var slots = new java.util.ArrayList<String>();
-        for (int i = 1; i <= CodiHandoff.MAX_ASSISTANTS; i++) slots.add(prefs.getString("pkg" + i, ""));
-        int slot = CodiHandoff.slotFor(slots, pkg);
-        if (slot == 0) { call.reject("비서는 " + CodiHandoff.MAX_ASSISTANTS + "개까지 등록할 수 있어요."); return; }
+        int slot = CodiHandoff.slotFor(slotPackages(prefs), pkg);
+        if (slot == 0) { call.reject(CodiHandoff.FULL_NOTICE); return; }
         askName(call, slot, pkg, prefs.getString("label" + slot, appName));
     }
 
@@ -377,6 +411,13 @@ public class CodiSharePlugin extends Plugin {
                 var result = new JSObject(); result.put("slot", slot); call.resolve(result);
             }).setNegativeButton("취소", (d, w) -> call.resolve())
             .setOnCancelListener(d -> call.resolve()).show();
+    }
+
+    /** 칸 1..MAX_ASSISTANTS 에 저장된 패키지(빈 칸은 ""). */
+    private java.util.List<String> slotPackages(android.content.SharedPreferences prefs) {
+        var slots = new java.util.ArrayList<String>();
+        for (int i = 1; i <= CodiHandoff.MAX_ASSISTANTS; i++) slots.add(prefs.getString("pkg" + i, ""));
+        return slots;
     }
 
     private java.util.Set<String> registeredPackages(android.content.SharedPreferences prefs) {

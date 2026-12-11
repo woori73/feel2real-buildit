@@ -31,17 +31,17 @@ public class CodiWorkAgent {
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
-  /** 원장이 기기 비서 설정에서 붙인 비서 이름(표시 이름만, 앱 패키지는 받지 않는다). slot 1~5는 카드 대상 ASSISTANT_A·B·3·4·5. */
+  /** 원장이 기기 비서 설정에서 붙인 비서 이름(표시 이름만, 앱 패키지는 받지 않는다). slot 1~10은 카드 대상 ASSISTANT_A·B·3~10. */
   public record NamedAssistant(Integer slot, String name) {
     static final int MAX_NAME = 20;
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u0080-\\u009f]");
 
-    /** 번호 1~5, 앞뒤 공백을 뺀 이름 1~20자, 제어문자 없음. 아니면 버린다(같은 번호는 처음 것만). */
+    /** 번호 1~10, 앞뒤 공백을 뺀 이름 1~20자, 제어문자 없음. 아니면 버린다(같은 번호는 처음 것만). */
     static List<NamedAssistant> valid(List<NamedAssistant> given) {
       if (given == null) return List.of();
       var bySlot = new TreeMap<Integer, NamedAssistant>();
       for (var a : given) {
-        if (a == null || a.slot() == null || a.slot() < 1 || a.slot() > 5 || a.name() == null) continue;
+        if (a == null || a.slot() == null || a.slot() < 1 || a.slot() > CodiPhoneAction.MAX_ASSISTANTS || a.name() == null) continue;
         String name = a.name().strip();
         if (name.isEmpty() || name.length() > MAX_NAME || CONTROL.matcher(name).find()) continue;
         bySlot.putIfAbsent(a.slot(), new NamedAssistant(a.slot(), name));
@@ -71,6 +71,13 @@ public class CodiWorkAgent {
       this(requestId,conversationId,message,action,replyToCardId,voiceInput,attachmentSources,phoneReady,sharedMaterial,List.of());
     }
 
+    /** 칸 번호 → 원장이 붙인 이름(이름 있는 비서만). 위임 카드 문구에 쓴다. */
+    Map<Integer, String> assistantNameMap() {
+      var names = new TreeMap<Integer, String>();
+      for (var a : assistants) names.put(a.slot(), a.name());
+      return java.util.Collections.unmodifiableMap(names);
+    }
+
     /** 기기에 등록한 비서를 원장이 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
     String assistantsNote() {
       var names = new TreeMap<Integer, String>();
@@ -95,7 +102,7 @@ public class CodiWorkAgent {
       if (!Set.of("auto", "claude", "chatgpt").contains(brain))
         throw new IllegalArgumentException("지원하지 않는 모델입니다.");
       assistantSlots = assistantSlots == null ? List.of() : assistantSlots.stream()
-          .filter(n -> n != null && n >= 1 && n <= 5).distinct().sorted().toList();
+          .filter(n -> n != null && n >= 1 && n <= CodiPhoneAction.MAX_ASSISTANTS).distinct().sorted().toList();
       assistants = NamedAssistant.valid(assistants);
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
@@ -211,6 +218,8 @@ public class CodiWorkAgent {
     /** 이번 요청을 보낸 기기에서 휴대폰 조작을 쓸 수 있는지(요청마다 기기가 알려 준다). */
     String ownerRequest;
     boolean phoneReady;
+    /** 이번 요청을 보낸 기기에서 원장이 붙인 비서 이름(칸 번호 → 이름). */
+    Map<Integer, String> assistantNames = Map.of();
     final Map<Long, Student> verified = new LinkedHashMap<>();
     final Set<Long> rosterIds = new LinkedHashSet<>();
     final List<String> missing = new ArrayList<>();
@@ -398,6 +407,7 @@ public class CodiWorkAgent {
       Action action = request.action();
       context.ownerRequest = request.message();
       context.phoneReady = Boolean.TRUE.equals(request.phoneReady());
+      context.assistantNames = request.assistantNameMap();
       ShortReply reply = ShortReply.from(userText);
       if (reply != null && request.replyToCardId() != null) {
         String current = context.choice != null ? context.choice.id() : Objects.toString(context.pending, "");
@@ -739,7 +749,7 @@ public class CodiWorkAgent {
           yield new Outcome(rejected.getMessage(), List.of(), null,
               Map.of("error", "PHONE_ACTION_REJECTED", "reason", rejected.getMessage()), false);
         }
-        String summary = plan.summary();
+        String summary = plan.summary(c.assistantNames);
         var card = new Card(UUID.randomUUID().toString(), CodiPhoneAction.CARD, summary, List.of(),
             plan.cardStatus(), false, List.of(), plan.device());
         yield new Outcome(summary, List.of(card), null, Map.of("status", "PHONE_CARD_SHOWN",

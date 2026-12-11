@@ -34,8 +34,16 @@ final class CodiHandoff {
 
   record Assistant(String source, String pkg, String label) {}
 
-  /** 등록할 수 있는 비서 칸 수. */
-  static final int MAX_ASSISTANTS = 5;
+  /** 등록할 수 있는 비서 칸 수(원장 실사용 2026-12-11: 5 → 10). 칸 1~5는 예전 뜻 그대로다. */
+  static final int MAX_ASSISTANTS = 10;
+  static final String FULL_NOTICE = "비서는 " + MAX_ASSISTANTS + "개까지예요. 하나를 빼고 추가해 주세요.";
+
+  /** 「새 비서 추가」의 제미나이 줄: 제미나이 앱으로 / 휴대폰 기본 비서로 / 보이지 않음. */
+  enum GeminiEntry {
+    BARD,
+    ASSIST,
+    NONE
+  }
 
   /**
    * 「새 비서 추가」에 바로 보이는 AI 비서 앱(패키지 이름). 메일·메신저·메모처럼 글 공유만 받는 앱은 넣지 않는다.
@@ -81,11 +89,28 @@ final class CodiHandoff {
   }
 
   /**
-   * 「제미나이(기본 비서)」를 새 비서 추가에 보일까: 제미나이 앱이 따로 없고, 구글 앱이나 기본 비서가 있으며, 아직 등록하지 않았을 때.
+   * 「새 비서 추가」에 제미나이를 어떻게 보일까. 이미 등록했으면(앱이든 기본 비서 칸이든) 보이지 않는다. 제미나이 앱을 열 수 있으면 그 앱,
+   * 설치는 됐지만 열 수 없거나(일부 기기는 실행 화면이 없다) 설치가 안 됐으면 기본 비서(ASSIST·음성 명령·구글 앱)로 연다.
+   *
+   * @param bardInstalled 제미나이 앱 패키지가 있다(열 수 있는지와 별개)
+   * @param bardLaunchable 제미나이 앱이 글 공유를 받거나 열 수 있다
+   * @param assistAvailable 기본 비서(ACTION_ASSIST·VOICE_COMMAND) 또는 구글 앱으로 열 수 있다
+   * @param registered 이미 등록한 비서 패키지
    */
-  static boolean offerDefaultAssist(
-      boolean geminiInstalled, boolean googleOrAssistAvailable, Collection<String> registered) {
-    return !geminiInstalled && googleOrAssistAvailable && !registered.contains(ASSIST_DEFAULT);
+  static GeminiEntry geminiEntry(
+      boolean bardInstalled, boolean bardLaunchable, boolean assistAvailable, Collection<String> registered) {
+    if (registered.contains(GEMINI_PKG) || registered.contains(ASSIST_DEFAULT)) return GeminiEntry.NONE;
+    if (bardLaunchable) return GeminiEntry.BARD;
+    // 설치만 됐고 열 수 없는 제미나이도, 설치가 안 된 기기도 기본 비서 길로 간다.
+    if (assistAvailable) return GeminiEntry.ASSIST;
+    return GeminiEntry.NONE;
+  }
+
+  /** 칸이 모두 찼는가(빈 칸이 없다). 다 찼으면 「새 비서 추가」 목록을 보이기 전에 알린다. */
+  static boolean full(List<String> slots) {
+    int used = 0;
+    for (String pkg : slots) if (pkg != null && !pkg.isEmpty()) used++;
+    return used >= MAX_ASSISTANTS;
   }
 
   /** 넘길 후보: 공유를 받는 앱(설치 순서) 뒤에, 공유는 안 받지만 설치된(열 수 있는) 비서 앱. 중복 없이. */

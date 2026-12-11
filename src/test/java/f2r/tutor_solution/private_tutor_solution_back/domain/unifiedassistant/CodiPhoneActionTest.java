@@ -70,9 +70,63 @@ class CodiPhoneActionTest {
         "message","다음 주 토요일 대전 당일치기 교통과 공개 일정을 찾아 주세요."),true);
     assertThat(plan.cardStatus()).isEqualTo("phone_share_only");
     assertThat(plan.device().get("message")).contains("대전 당일치기","찾기·정리만, 보내기·결제·예약·삭제 금지",
-        "광고·뉴스레터 제외","로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
-        "어느 계정을 봤는지 먼저","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+        "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃","끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+    // 메일·계정 일이 아니므로 메일 규칙은 붙지 않는다
+    assertThat(plan.device().get("message")).doesNotContain("광고·뉴스레터","어느 계정을 봤는지");
     assertThat(plan.summary()).contains("직접 보내 주세요");
+  }
+
+  @Test void givenMailTask_whenDelegating_thenAllMailAndAccountRules() {
+    // given
+    var args = Map.<String, Object>of("app","ASSISTANT_A","action","DELEGATE","message","받은 메일함에서 이번 주 설명회 안내 메일을 정리해 주세요.");
+    // when
+    var plan = CodiPhoneAction.parse(args, true);
+    // then
+    assertThat(plan.device().get("message")).endsWith(CodiPhoneAction.HANDOFF_RULES)
+        .contains("광고·뉴스레터 제외","어느 계정을 봤는지 먼저","찾기·정리만, 보내기·결제·예약·삭제 금지");
+  }
+
+  @Test void givenPlainQuestionToAnotherAi_whenDelegating_thenOnlyAskForTheAnswerBack() {
+    // given: 「피클에게 코디와 협업할 수 있는 기능을 물어봐」에 메일 규칙이 붙어 원장이 시킨 말과 달라 보인 일(2026-12-11)
+    var args = Map.<String, Object>of("app","ASSISTANT_4","action","DELEGATE","message","코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요.");
+    // when
+    var plan = CodiPhoneAction.parse(args, false);
+    // then: 답 공유 한 줄만, 원장용 안내(직접 보내 주세요)는 복사되는 글에 없다
+    assertThat(plan.device().get("message"))
+        .isEqualTo("코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요.\n\n끝나면 답을 공유 → 코디로 보내 주세요");
+    assertThat(plan.device().get("message")).doesNotContain("직접 보내 주세요","뉴스레터","계정","결제");
+    assertThat(plan.summary()).contains("비서 앱이 열리면 직접 보내 주세요.");
+  }
+
+  @Test void givenModelCopiedDeviceContext_whenDelegating_thenInternalLinesAndCodesAreRemoved() {
+    // given: 지시문에 기기 상태·등록 비서 목록이 그대로 들어가 「딥시크가 왜 나오나」가 된 일(2026-12-11)
+    String leaked = "코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요."
+        + CodiPhoneAction.readinessNote(false)
+        + "\n[기기에 등록한 비서] 「예시 비서」=ASSISTANT_A, 「다른 비서」=ASSISTANT_3, 「피클」=ASSISTANT_4";
+    var args = Map.<String, Object>of("app","ASSISTANT_4","action","DELEGATE","message",leaked);
+    // when
+    var plan = CodiPhoneAction.parse(args, false);
+    // then
+    assertThat(plan.message()).isEqualTo("코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요.");
+    assertThat(plan.device().get("message")).doesNotContain("[기기 상태]","[기기에 등록한 비서]","ASSISTANT_",
+        "다른 비서","공유로 보내기");
+  }
+
+  @Test void givenInlineCardCode_whenCleaningHandoffText_thenOnlyTheCodeIsDropped() {
+    // given
+    String text = "「피클」=ASSISTANT_4 에게 묻는 말: 오늘 할 일 정리 방법을 알려 줘 (phone_action)";
+    // when
+    String clean = CodiPhoneAction.handoffText(text);
+    // then
+    assertThat(clean).isEqualTo("「피클」 에게 묻는 말: 오늘 할 일 정리 방법을 알려 줘 ()");
+    assertThat(CodiPhoneAction.handoffText(null)).isEmpty();
+  }
+
+  @Test void givenTaskKinds_whenChoosingRules_thenMailWebOrQuestion() {
+    // given / when / then
+    assertThat(CodiPhoneAction.handoffRules("지메일 받은편지함 정리")).isEqualTo(CodiPhoneAction.HANDOFF_RULES);
+    assertThat(CodiPhoneAction.handoffRules("제주 항공권 가격을 찾아 줘")).isEqualTo(CodiPhoneAction.WEB_RULES);
+    assertThat(CodiPhoneAction.handoffRules("너는 어떤 걸 잘해?")).isEqualTo(CodiPhoneAction.QUESTION_RULE);
   }
 
   @Test void givenStudentParentOrLedgerInformation_whenDelegating_thenNoticeWithoutCard() {

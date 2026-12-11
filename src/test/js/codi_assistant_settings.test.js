@@ -13,17 +13,45 @@ test('given the Codi menu when looking for assistant settings then the button sa
   assert.equal(button[1], '비서 설정 · 이름 붙이기');
 });
 
+const { summary, buttonLabel } = require('../../main/resources/static/js/codi_assistant_settings.js');
+
 test('given an assistant saved when the button updates then no slot number is shown', () => {
-  // given
-  const script = fs.readFileSync(path.join(root, 'static/js/codi_assistant_settings.js'), 'utf8');
+  // given 앱이 칸 번호를 돌려줌
+  const result = { slot: 7 };
   // when
-  const saved = script.match(/if \(result\.slot\) button\.textContent = ([^;]*);/)[1];
+  const text = buttonLabel(result);
   // then: 원장에게 번호로 말하지 않는다
-  assert.equal(saved, "'저장했어요 · 비서 설정 · 이름 붙이기'");
-  assert.doesNotMatch(saved, /result\.slot/);
+  assert.equal(text, '저장했어요 · 비서 설정 · 이름 붙이기');
+  assert.doesNotMatch(text, /7/);
 });
 
-const { summary } = require('../../main/resources/static/js/codi_assistant_settings.js');
+test('given the settings dialog closed without data when the button updates then it keeps its text', () => {
+  // given 앱이 call.resolve() 만 함(취소·하위 메뉴 닫기) → result 는 undefined
+  const result = undefined;
+  // when
+  const text = buttonLabel(result);
+  // then 오류 문구 없이 원래 글
+  assert.equal(text, '비서 설정 · 이름 붙이기');
+  assert.equal(buttonLabel({}), '비서 설정 · 이름 붙이기');
+  assert.equal(buttonLabel({ removed: true }), '뺐어요 · 비서 설정 · 이름 붙이기');
+});
+
+test('given a script error when the button updates then the raw message is never shown', () => {
+  // given
+  const error = new TypeError("Cannot read properties of undefined (reading 'slot')");
+  // when
+  const text = buttonLabel(undefined, error);
+  // then
+  assert.equal(text, '저장하지 못했어요. · 비서 설정 · 이름 붙이기');
+  assert.equal(buttonLabel(undefined, {}), '저장하지 못했어요. · 비서 설정 · 이름 붙이기');
+});
+
+test('given a Korean notice from the app when the button updates then it is shown', () => {
+  // given
+  const error = new Error('비서는 10개까지 등록할 수 있어요.');
+  // when / then
+  assert.equal(buttonLabel(undefined, error), '비서는 10개까지 등록할 수 있어요. · 비서 설정 · 이름 붙이기');
+});
 
 test('given registered assistants when summarizing then only names are shown in order', () => {
   // given 앱이 돌려준 목록(번호·출처 포함)

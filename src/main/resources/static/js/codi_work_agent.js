@@ -88,13 +88,22 @@
   }
   // 외부 AI 비서에게 넘기기: 위임 카드의 대상(비서 A·B·둘 다) 중 기기에 설치·설정된 비서만 버튼이 된다. 넘기는 길은 그 앱의
   // 공식 공유 화면(ACTION_SEND)뿐이고, 보내기는 원장이 그 앱에서 직접 누른다.
+  // 외부 비서 칸 수(기기 비서 설정과 같다). 1~5는 예전 뜻 그대로다.
+  const MAX_ASSISTANTS = 10;
+  // 카드 대상 → 칸 번호: ASSISTANT_A=1, ASSISTANT_B=2, ASSISTANT_n=n(3~10). 그 밖은 0.
+  function assistantSlot(app) {
+    if (app === 'ASSISTANT_A') return 1;
+    if (app === 'ASSISTANT_B') return 2;
+    const n = Number(/^ASSISTANT_(\d+)$/.exec(app || '')?.[1]);
+    return Number.isInteger(n) && n >= 1 && n <= MAX_ASSISTANTS ? n : 0;
+  }
   function handoffTargets(plan, available) {
     if (plan?.action !== 'DELEGATE' || !Array.isArray(available)) return [];
     const wanted = { ASSISTANT_A: ['비서 A'], ASSISTANT_B: ['비서 B'], ASSISTANTS: ['비서 A', '비서 B'] }[plan.app] || [];
     const numbered = available.filter(a => Number.isInteger(a.slot));
     if (numbered.length) {
       if (plan.app === 'ASSISTANTS') return numbered;
-      const slot = Number(plan.app?.slice(-1)) || (plan.app === 'ASSISTANT_B' ? 2 : 1);
+      const slot = assistantSlot(plan.app);
       return numbered.filter(a => a.slot === slot);
     }
     return available.filter(a => wanted.includes(a?.source));
@@ -110,19 +119,25 @@
   // 원장이 비서 설정에서 붙인 이름(별칭). 기본값 「비서 N」이나 빈 이름은 이름이 없는 것으로 본다. 앱 패키지는 쓰지 않는다.
   function assistantName(label) {
     const name = String(label ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 20).trim();
-    return !name || /^비서\s*[1-5AB]$/.test(name) ? '' : name;
+    return !name || /^비서\s*(?:10|[1-9AB])$/.test(name) ? '' : name;
   }
-  // 서버로 보내는 비서 목록: 번호(1~5)와 원장이 붙인 이름만. 이름이 없는 비서는 번호만 assistantSlots로 간다.
+  // 서버로 보내는 비서 목록: 번호(1~10)와 원장이 붙인 이름만. 이름이 없는 비서는 번호만 assistantSlots로 간다.
   function assistantNames(list) {
     if (!Array.isArray(list)) return [];
-    return list.filter(a => Number.isInteger(a?.slot) && a.slot >= 1 && a.slot <= 5)
+    return list.filter(a => Number.isInteger(a?.slot) && a.slot >= 1 && a.slot <= MAX_ASSISTANTS)
       .map(a => ({ slot: a.slot, name: assistantName(a.label) })).filter(a => a.name);
+  }
+  // 답 아래 [공유]: 내용이 있는 답에만. 승인·취소·선택 버튼의 결과(「기록했어요」 같은 확인 글)나 빈 답에는 붙이지 않는다 —
+  // 입력창 바로 위에 「공유」 한 줄만 덩그러니 남던 일(2026-12-11).
+  function shareRowWanted(answer, fromAction = false) {
+    if (fromAction || typeof answer?.message !== 'string' || !answer.message.trim()) return false;
+    return !answer.cards?.some(card => ['PHONE_ACTION', 'DEVICE_CONSENT'].includes(card.type) || card.status === 'review_required');
   }
   // 실패한 승인·선택이 있어도 입력창은 잠그지 않는다. 다시 확인 버튼은 남고, 새 말은 바로 보낼 수 있다.
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -359,8 +374,9 @@
     if (owner !== principal || !box.isConnected) return;
     for (const assistant of handoffTargets(plan, list)) {
       const slot = assistant.slot || (assistant.source === '비서 A' ? 1 : 2);
-      const b = shareButton(box, (assistantName(assistant.label) || '비서 ' + slot) + '에 맡기기', text, null, async () => {
-        await window.codiDelegations.open({owner, room, cardId, slot, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
+      const name = assistantName(assistant.label);
+      const b = shareButton(box, (name || '비서 ' + slot) + '에 맡기기', text, null, async () => {
+        await window.codiDelegations.open({owner, room, cardId, slot, name, source:assistant.source, text,durableReceipt:assistant.durableReceipt});
       });
       b.title = assistant.label;
       b.classList.add('codi-phone-run');
@@ -436,7 +452,7 @@
       }
     }};
   }
-  function render(answer, replay = false, liveTrace, approved = false) {
+  function render(answer, replay = false, liveTrace, approved = false, fromAction = false) {
     if (!replay && !agentEngine) stalePrompts(answer.conversationId);
     const row = bubble(false, answer.message);
     if (answer.compacted) {
@@ -622,7 +638,7 @@
       row.append(box);
     }
     if (liveTrace || answer.tools?.length || answer.model) row.append(details.card);
-    if (answer.message && !answer.cards?.some(card => ['PHONE_ACTION', 'DEVICE_CONSENT'].includes(card.type) || card.status === 'review_required')) {
+    if (shareRowWanted(answer, fromAction)) {
       const actions = document.createElement('div');
       actions.className = 'codi-share-row';
       shareButton(actions, '공유', answer.message);
@@ -690,7 +706,7 @@
         const result = plugin.assistants ? await plugin.assistants().catch(() => null) : null;
         if (result?.list?.length) {
           request.assistantSlots = result.list.map(a => a.slot)
-            .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 5);
+            .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= MAX_ASSISTANTS);
           const named = assistantNames(result.list);
           if (named.length) request.assistants = named;
         }
@@ -752,7 +768,7 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId;
-      const row = render(answer, false, trace, request.action?.type === 'APPROVE');
+      const row = render(answer, false, trace, request.action?.type === 'APPROVE', Boolean(request.action));
       nextSteps(answer.suggestions);
       readReply?.(conversationId, row);
       if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));

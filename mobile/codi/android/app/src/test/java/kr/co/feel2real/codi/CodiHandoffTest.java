@@ -166,12 +166,68 @@ public class CodiHandoffTest {
   }
 
   @Test
-  public void givenNoGeminiAppButGoogleOrAssist_whenOffering_thenDefaultAssistOnlyOnce() {
+  public void givenGeminiAppLaunchable_whenOffering_thenGeminiAppRow() {
+    // given 제미나이 앱을 열 수 있다
+    boolean installed = true, launchable = true, assist = true;
+    // when
+    var entry = CodiHandoff.geminiEntry(installed, launchable, assist, Set.of());
+    // then
+    assertEquals(CodiHandoff.GeminiEntry.BARD, entry);
+  }
+
+  @Test
+  public void givenGeminiInstalledWithoutLaunchIntent_whenOffering_thenAssistRoute() {
+    // given 폴드6 실사용: 제미나이 앱은 설치·로그인돼 있는데 목록에 안 보이던 일(2026-12-11)
+    boolean installed = true, launchable = false, assist = true;
+    // when
+    var entry = CodiHandoff.geminiEntry(installed, launchable, assist, Set.of());
+    // then
+    assertEquals(CodiHandoff.GeminiEntry.ASSIST, entry);
+  }
+
+  @Test
+  public void givenNoGeminiAppButGoogleOrAssist_whenOffering_thenAssistRoute() {
     // given / when / then — 삼성 등: 제미나이는 구글 앱·측면 버튼(기본 비서)으로 열린다
-    assertTrue(CodiHandoff.offerDefaultAssist(false, true, Set.of()));
-    assertFalse(CodiHandoff.offerDefaultAssist(true, true, Set.of()));
-    assertFalse(CodiHandoff.offerDefaultAssist(false, false, Set.of()));
-    assertFalse(CodiHandoff.offerDefaultAssist(false, true, Set.of(CodiHandoff.ASSIST_DEFAULT)));
+    assertEquals(CodiHandoff.GeminiEntry.ASSIST, CodiHandoff.geminiEntry(false, false, true, Set.of()));
+    assertEquals(CodiHandoff.GeminiEntry.NONE, CodiHandoff.geminiEntry(false, false, false, Set.of()));
+    assertEquals(CodiHandoff.GeminiEntry.NONE, CodiHandoff.geminiEntry(true, false, false, Set.of()));
+  }
+
+  @Test
+  public void givenGeminiAlreadyRegistered_whenOffering_thenNoRow() {
+    // given 앱으로든 기본 비서 칸으로든 이미 등록
+    // when / then
+    assertEquals(CodiHandoff.GeminiEntry.NONE,
+        CodiHandoff.geminiEntry(true, true, true, Set.of(CodiHandoff.GEMINI_PKG)));
+    assertEquals(CodiHandoff.GeminiEntry.NONE,
+        CodiHandoff.geminiEntry(true, true, true, Set.of(CodiHandoff.ASSIST_DEFAULT)));
+  }
+
+  @Test
+  public void givenTenSlots_whenAddingTheEleventh_thenFullAndNoSlot() {
+    // given 비서 칸 10개(원장 실사용 2026-12-11)
+    var slots = new java.util.ArrayList<String>();
+    for (int i = 1; i <= 10; i++) slots.add("com.example.app" + i);
+    // when
+    int slot = CodiHandoff.slotFor(slots, "com.openai.chatgpt");
+    // then
+    assertEquals(10, CodiHandoff.MAX_ASSISTANTS);
+    assertEquals(0, slot);
+    assertTrue(CodiHandoff.full(slots));
+    assertEquals("비서는 10개까지예요. 하나를 빼고 추가해 주세요.", CodiHandoff.FULL_NOTICE);
+  }
+
+  @Test
+  public void givenFiveUsedOfTen_whenAdding_thenSixthSlotAndNotFull() {
+    // given 예전 5칸이 다 찬 기기(칸 1~5 뜻은 그대로)
+    var slots = new java.util.ArrayList<String>(List.of("a", "b", "c", "d", "e"));
+    while (slots.size() < 10) slots.add("");
+    // when
+    int slot = CodiHandoff.slotFor(slots, "com.openai.chatgpt");
+    // then
+    assertEquals(6, slot);
+    assertFalse(CodiHandoff.full(slots));
+    assertEquals(3, CodiHandoff.slotFor(slots, "c"));
   }
 
   @Test

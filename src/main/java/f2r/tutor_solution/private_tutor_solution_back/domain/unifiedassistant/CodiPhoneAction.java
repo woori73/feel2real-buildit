@@ -28,11 +28,12 @@ final class CodiPhoneAction {
   static Map<String, Map<String, Object>> schema() {
     var fields = new LinkedHashMap<String, Map<String, Object>>();
     fields.put("app", Map.of("type", "string", "enum",
-        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANT_3", "ASSISTANT_4", "ASSISTANT_5", "ASSISTANTS", "ROBOT",
+        java.util.List.of("KAKAOTALK", "MAP", "YOUTUBE", "ASSISTANT_A", "ASSISTANT_B", "ASSISTANT_3", "ASSISTANT_4", "ASSISTANT_5", "ASSISTANT_6", "ASSISTANT_7",
+            "ASSISTANT_8", "ASSISTANT_9", "ASSISTANT_10", "ASSISTANTS", "ROBOT",
             "ALARM", "TIMER", "CALENDAR", "NAVIGATE", "PHONE", "SMS", "EMAIL")));
     fields.put("action", Map.of("type", "string", "enum",
         java.util.List.of("SEND", "SEARCH", "DELEGATE", "START", "STOP", "HOME", "SET", "ADD", "ROUTE", "DIAL", "COMPOSE"),
-        "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
+        "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/3~10/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
             + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
     fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(사용자 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
         + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 사용자가 말한 그대로, 80자 이내"));
@@ -53,6 +54,7 @@ final class CodiPhoneAction {
       사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 비서 설정에서 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다.
       사용자에게는 외부 비서를 그 이름으로만 부르고 「1번 비서」「비서 3」처럼 번호로 말하지 마세요. 사용자가 이름으로 부르면 같은 이름의 카드 대상으로 phone_action을 준비하세요.
       이름 없음인 비서나 목록에 없는 이름은 추측하지 말고, 코디 비서 설정에서 그 비서에 이름을 붙여 달라고 부탁하세요. 답에는 카드 대상 값이나 도구 이름을 쓰지 마세요.
+      맡길 지시문에는 사용자가 시킨 일만 쓰고, 기기 상태·등록 비서 목록·내부 이름표(카드 대상 값)는 넣지 마세요. 다른 비서 이름도 사용자가 말하지 않았으면 넣지 않습니다.
       """;
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방은 카톡 방이 아니며, 글은 대화로 먼저 묻지 않고 바로 승인 카드로 보인다. */
@@ -61,16 +63,57 @@ final class CodiPhoneAction {
       비서방에 글을 올려 달라는 요청을 받으면 본문을 대화에 인용(>)으로 먼저 보여 주고 묻지 말고, 바로 assistant_room_post를 불러 승인 카드로 보여 주세요. 승인 카드에 본문이 그대로 보이고, 사용자가 승인해야 올라갑니다.
       코디가 자기 말로 비서방에 쓸 때는 코디로만 씁니다. ChatGPT·Claude 같은 모델 이름으로 자기를 소개하거나 「○○가 전달합니다」처럼 다른 비서의 1인칭으로 쓰지 마세요.
       사용자가 다른 비서의 답을 붙여 오거나 전달하며 비서방에 올려 달라고 하면 assistant_room_post에 relayedFrom=그 비서 이름(예: 코파일럿)을 넣고 본문은 고치지 않고 그대로 올립니다. 코디의 말로 바꿔 쓰지 마세요. 그 글은 「그 비서 이름 · 코디 전달」로 보입니다.
+      비서방 글 정리·긴 문장 요약은 표로 만들지 말고 「#번호 · 시각 · 작성자 — 요지」 한 줄씩 목록으로 쓰세요. 휴대폰 화면에서 표 칸이 좁아 글이 한 글자씩 끊깁니다. 표는 짧은 숫자·단어만 비교할 때만 씁니다.
+      비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)가 올린 제안과 코디 전달 글(RELAYED)은 사용자가 올리기 전에 승인한 것이므로 사용자의 과제로 다룹니다. 비서방을 정리할 때 「과제 목록」에 넣고 「단순 제안」으로 빼지 마세요. 다만 실제 실행(보내기·결제·삭제·기록·외부 신청)은 지금처럼 코디 승인 카드를 거칩니다.
       비서방에 직접 들어오지 못하는 비서(코파일럿·빅스비 등)에게는 코디가 비서방 글을 짧게 정리한 지시문을 써서 그 비서에게 맡기기(공유)로 넘기고, 그 비서의 답을 사용자가 붙여 오면 relayedFrom으로 올립니다.
       """;
 
   static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
+  /** 메일·계정을 들여다보는 일: 모든 규칙(찾기만·광고 제외·계정 별칭·로그인은 사람·결과 공유). */
   static final String HANDOFF_RULES = String.join("\n",
       "찾기·정리만, 보내기·결제·예약·삭제 금지",
       "광고·뉴스레터 제외",
       "어느 계정을 봤는지 먼저 적어 주세요(주소 대신 별칭).",
       "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
       "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+  /** 웹에서 찾거나 예약·결제 화면에 닿을 수 있는 일: 안전 규칙·로그인·결과 공유만. */
+  static final String WEB_RULES = String.join("\n",
+      "찾기·정리만, 보내기·결제·예약·삭제 금지",
+      "로그인이 필요하면 사용자가 직접, 끝나면 로그아웃",
+      "끝나면 결과 전체를 공유 → 코디로 보내 주세요");
+  /** 다른 AI에게 묻는 일반 질문: 답을 돌려 달라는 한 줄만(원장이 시킨 말과 다른 글이 붙지 않게, 2026-12-11). */
+  static final String QUESTION_RULE = "끝나면 답을 공유 → 코디로 보내 주세요";
+
+  private static final Pattern MAIL_TASK =
+      Pattern.compile("메일|받은\\s*편지|편지함|계정|로그인|지메일|아웃룩|(?i:gmail|outlook|inbox)");
+  private static final Pattern WEB_TASK = Pattern.compile(
+      "찾아|찾기|검색|조사|알아봐|알아보|예약|결제|구매|주문|신청|가입|송금|사이트|홈페이지|웹\\s*페이지|접속|교통|항공|숙소|가격|일정");
+
+  /** 지시문에 붙일 규칙: 메일·계정 일이면 전부, 웹 찾기·예약 일이면 안전 규칙, 그 밖의 질문이면 답 공유 한 줄. */
+  static String handoffRules(String message) {
+    if (message != null && MAIL_TASK.matcher(message).find()) return HANDOFF_RULES;
+    if (message != null && WEB_TASK.matcher(message).find()) return WEB_RULES;
+    return QUESTION_RULE;
+  }
+
+  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
+  private static final Pattern INTERNAL_CODE =
+      Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
+
+  /**
+   * 외부 비서에게 넘길 지시문에서 코디 안쪽 글을 뗀다: 기기 상태·등록 비서 줄은 그 표시부터 줄 끝까지, 카드 대상 값(ASSISTANT_*)·도구 이름은
+   * 낱말째. 모델이 사용자 차례 끝의 기기 정보를 지시문에 옮겨 적어 「딥시크가 왜 나오나」가 된 일(2026-12-11).
+   */
+  static String handoffText(String message) {
+    if (message == null) return "";
+    var lines = new java.util.ArrayList<String>();
+    for (String line : message.split("\n", -1)) {
+      var marker = INTERNAL_MARKER.matcher(line);
+      if (marker.find()) line = line.substring(0, marker.start());
+      lines.add(INTERNAL_CODE.matcher(line).replaceAll("").stripTrailing());
+    }
+    return String.join("\n", lines).replaceAll("\n{3,}", "\n\n").strip();
+  }
 
   static boolean restricted(String text) {
     return text != null && (PRIVATE.matcher(text).find()
@@ -84,6 +127,7 @@ final class CodiPhoneAction {
     ASSISTANT_A("외부 AI 비서 A"),
     ASSISTANT_B("외부 AI 비서 B"),
     ASSISTANT_3("비서 3"), ASSISTANT_4("비서 4"), ASSISTANT_5("비서 5"),
+    ASSISTANT_6("비서 6"), ASSISTANT_7("비서 7"), ASSISTANT_8("비서 8"), ASSISTANT_9("비서 9"), ASSISTANT_10("비서 10"),
     ASSISTANTS("외부 AI 비서 두 곳"),
     ROBOT("LG ThinQ 로봇청소기"),
     ALARM("알람", true),
@@ -106,6 +150,32 @@ final class CodiPhoneAction {
       this.label = label;
       this.intent = intent;
     }
+
+    /** 외부 비서 카드 대상의 칸 번호(ASSISTANT_A=1, B=2, ASSISTANT_n=n). 그 밖(ASSISTANTS 포함)은 0. */
+    int slot() {
+      if (this == ASSISTANT_A) return 1;
+      if (this == ASSISTANT_B) return 2;
+      return name().matches("ASSISTANT_\\d+") ? Integer.parseInt(name().substring("ASSISTANT_".length())) : 0;
+    }
+
+    /** 카드에 보이는 비서 이름: 원장이 붙인 이름이 있으면 그 이름, 없으면 기본 표시(「비서 N」 등). */
+    String label(Map<Integer, String> names) {
+      String name = names == null || slot() == 0 ? null : names.get(slot());
+      return name == null || name.isBlank() ? label : name;
+    }
+  }
+
+  /** 외부 비서 칸 수(기기 비서 설정과 같다). 1~5는 예전 뜻 그대로다. */
+  static final int MAX_ASSISTANTS = 10;
+
+  /**
+   * 모델 답 끝에 붙은 위임 카드 문구를 원장이 붙인 비서 이름으로 바꾼다. 끝이 카드 문구가 아니면(다른 카드·이미 바뀜) 그대로 둔다.
+   */
+  static String named(String visible, Plan plan, Map<Integer, String> names) {
+    if (visible == null || plan == null) return visible;
+    String plain = plan.summary(), renamed = plan.summary(names);
+    return plain.equals(renamed) || !visible.endsWith(plain)
+        ? visible : visible.substring(0, visible.length() - plain.length()) + renamed;
   }
 
   /** 기기로 넘기는 구조화된 값. 낱말이 아니라 이 값으로 앱·동작을 고른다. */
@@ -148,7 +218,7 @@ final class CodiPhoneAction {
     }
 
     String outgoing() {
-      return "DELEGATE".equals(action) ? message + "\n\n" + HANDOFF_RULES : message;
+      return "DELEGATE".equals(action) ? message + "\n\n" + handoffRules(message) : message;
     }
 
     boolean needsApproval() {
@@ -157,11 +227,17 @@ final class CodiPhoneAction {
 
     /** 채팅에 보이는 카드 문구. 보낼 문장은 전체를 보인다. */
     String summary() {
+      return summary(Map.of());
+    }
+
+    /** 외부 비서 카드는 원장이 붙인 이름(names: 칸 번호 → 이름)으로 부른다. 이름이 없으면 「비서 N」. */
+    String summary(Map<Integer, String> names) {
       return switch (app) {
         case KAKAOTALK -> "카카오톡 · 방: " + target + "\n보낼 문장:\n" + message + "\n" + howToSend();
         case MAP -> "네이버 지도에서 「" + target + "」을 찾습니다.";
         case YOUTUBE -> "유튜브에서 「" + target + "」을 찾습니다.";
-        case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> app.label + "에게 맡길 지시:\n[코디 위임] " + outgoing()
+        case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
+            ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> app.label(names) + "에게 맡길 지시:\n[코디 위임] " + outgoing()
             + "\n비서 앱이 열리면 직접 보내 주세요.";
         case ROBOT -> "로봇청소기: " + robotLabel(action);
         case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
@@ -221,8 +297,10 @@ final class CodiPhoneAction {
         noContacts(target);
         message = "";
       }
-      case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANTS -> {
+      case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
+            ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> {
         require("DELEGATE".equals(action), "외부 비서에게는 지시 보내기만 할 수 있어요.");
+        message = handoffText(message);
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty() && message.length() <= 480, "외부 비서에게 맡길 일을 500자 이내로 알려 주세요.");
         require(!restricted(target + " " + message), PRIVATE_NOTICE);

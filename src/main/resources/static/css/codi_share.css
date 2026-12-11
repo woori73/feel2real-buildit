@@ -17,6 +17,7 @@
 #codiReceive button, #codiReceive select { min-height: 44px; padding: 8px 16px; font: inherit; border: 1px solid #c8ceca; border-radius: 8px; background: white; }
 #codiReceiveAdd { color: #207a58; }
 .codi-share-button { min-height: 44px; min-width: 44px; }
+.codi-share-row:empty { display: none; }
 .codi-share-row > .codi-share-button {
   margin-top: 8px;
   border: 0;
