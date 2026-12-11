@@ -247,7 +247,7 @@ final class CodiChatGpt {
     }
     tools.add(Map.of("type", "web_search"));
     tools.add(PHONE_FUNCTION);
-    String instructions = CodiMessages.system(turn != null) + "\n" + CodiMessages.dynamicContext(clock);
+    String instructions = CodiMessages.system(CodiMessages.OPENAI, turn != null) + "\n" + CodiMessages.dynamicContext(clock);
     var live = activity;
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
@@ -294,7 +294,7 @@ final class CodiChatGpt {
             throw new IllegalArgumentException("지원하지 않는 도구입니다.");
           var plan = CodiPhoneAction.parse(arguments(calls.getFirst()), phoneReady);
           String lead = answer.toString().strip();
-          return new Attempt((lead.isEmpty() ? "" : lead + "\n\n") + plan.summary(), answerModel,
+          return new Attempt(CodiPhoneAction.withCard(lead, plan), answerModel,
               inputTokens, outputTokens, cachedTokens, plan);
         } catch (IllegalArgumentException | IllegalStateException rejected) {
           if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))

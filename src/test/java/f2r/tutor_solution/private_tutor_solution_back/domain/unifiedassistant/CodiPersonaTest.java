@@ -6,53 +6,60 @@ import java.time.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 페르소나(또 다른 나) 지시와 캐시 앞부분 안정성. */
+/** 핵심 정체성 지시와 캐시 앞부분 안정성. */
 class CodiPersonaTest {
   @Test
-  void givenSystemPrompt_whenReading_thenPersonaLeadsAndNoScopeLimitIsAdded() {
+  void givenEitherProvider_whenBuildingSystem_thenCoreIdentityLeadsAndNoScopeLimitIsAdded() {
     // given
-    String system = CodiMessages.SYSTEM;
-    // when
-    boolean personaFirst = system.startsWith(CodiMessages.PERSONA);
-    // then
-    assertThat(personaFirst).isTrue();
-    assertThat(CodiMessages.PERSONA).startsWith("Feel to Real — 코디는")
-        .contains("비서실장", "느끼고 바라는지", "말하지 않은 것까지", "먼저 제안하고", "승인한 뒤에");
-    assertThat(CodiMessages.PERSONA).contains("또 다른 나", "호칭", "확인 필요", "사용자의 말투", "승인 뒤에만",
-        "본인인 척", "지난번 말씀하신 대로", "무엇이든 돕습니다", "동반자", "AI이며 이를 숨기지 않고",
-        "판단을 대신 내리지 않고", "관계를 대신하거나 멀어지게 하지 않습니다");
-    assertThat(CodiMessages.PERSONA.strip().lines().count()).isBetween(4L, 8L);
-    assertThat(system).doesNotContain("학원 업무만", "학원 일만");
+    var providers = List.of(CodiMessages.CLAUDE, CodiMessages.OPENAI);
+    for (String provider : providers) {
+      // when
+      String system = CodiMessages.system(provider, true);
+      // then: 핵심 정체성이 맨 앞이고, 범위 제한·특정 공급자 능력 표현이 없다
+      assertThat(system).startsWith(CodiMessages.CORE);
+      assertThat(system).doesNotContain("Claude의 능력", "학원 업무만", "학원 일만", "비서실장", "먼저 제안하고");
+    }
+    assertThat(CodiMessages.CORE).startsWith("당신은 코디입니다.")
+        .contains("Feel to Real", "직접 끝까지", "도구로 먼저 찾아 읽고", "승인 카드", "지금 요청을 따릅니다",
+            "확인 필요", "사용자의 말투", "본인인 척", "AI이며 이를 숨기지 않습니다", "판단을 대신 내리지 않습니다");
+    assertThat(CodiMessages.CORE.strip().lines().count()).isLessThanOrEqualTo(14L);
   }
 
   @Test
-  void givenAnyUser_whenReadingSystemPrompt_thenAddressIsNeutralAndAcademyIsOnePluggedInContext() {
-    // given: 개인·강사·학생·학부모·사업자 누구나 같은 지시문을 받는다(원장 2026-12-10)
-    String system = CodiMessages.SYSTEM;
+  void givenProvider_whenBuildingSystem_thenPrivacyLineNamesThatProviderOnly() {
+    // given
+    String claude = CodiMessages.system(CodiMessages.CLAUDE, false);
     // when
-    String persona = CodiMessages.PERSONA;
-    // then: 정한 호칭이 없으면 직함·존칭 없이, 학원은 연결된 도구 중 하나
-    assertThat(persona).contains("누구나 쓰는 개인 AI 비서실장", "학원 도구처럼 연결된 업무 도구",
-        "사용자가 정한 이름이나 직함", "직함·존칭 없이", "짐작해 붙이지 않음");
-    assertThat(persona).doesNotContain("원장님이라 부릅니다", "원장님이라 부른다");
-    assertThat(system).doesNotContain("원장이", "원장에게", "원장의", "원장 ");
+    String openai = CodiMessages.system(CodiMessages.OPENAI, false);
+    // then
+    assertThat(claude).contains("지금 답을 만드는 AI는 Anthropic의 Claude이며").doesNotContain("OpenAI");
+    assertThat(openai).contains("지금 답을 만드는 AI는 OpenAI의 GPT이며").doesNotContain("Claude");
+    assertThat(openai).contains("학습에 쓰지 않는", "금고").doesNotContain("SHA-256", "AES", "해시");
+  }
+
+  @Test
+  void givenAnyUser_whenReadingSystemPrompt_thenAddressIsNeutralAndNoDirectorIsAssumed() {
+    // given: 개인·강사·학생·학부모·사업자 누구나 같은 지시문을 받는다(원장 2026-12-10)
+    String system = CodiMessages.system(CodiMessages.OPENAI, true);
+    // when
+    String core = CodiMessages.CORE;
+    // then
+    assertThat(core).contains("사용자가 정한 이름이나 직함", "직함 없이");
+    assertThat(system).doesNotContain("원장님", "원장이", "원장에게", "원장의", "원장 ");
     assertThat(CodiNextSteps.INSTRUCTION).doesNotContain("원장");
   }
 
   @Test
-  void givenWhatCanYouDoOrPrivacyQuestion_whenReadingSystemPrompt_thenPitchAndPlainPrivacyFactsAreInCachedBlock() {
-    // given: 화면의 긴 설명을 대화로 옮겼다(원장 2026-12-10)
-    String guide = CodiMessages.GUIDE;
-    // when
-    String system = CodiMessages.SYSTEM;
-    // then: 할 수 있는 일과 연락처·금고·대화 저장은 사실로만(답하는 형식·길이는 대본으로 정하지 않음)
-    assertThat(system).startsWith(CodiMessages.PERSONA + guide);
-    assertThat(guide).contains("뭘 할 수 있어?", "사용법", "무엇이든 직접", "보고서",
-        "다른 비서 앱에 넘기기", "아침 브리핑", "휴대폰 점검", "누른 뒤에만");
-    assertThat(guide).doesNotContain("휴대폰 조작 + 비서실장", "예 1~2개", "긴 설명·없는 기능 금지", "어려운 말 없이");
-    assertThat(guide).contains("연락처 불러오기", "휴대폰 밖으로 나가지 않고", "저장하지 않습니다", "기본으로 꺼져",
-        "코디(AI)와 화면에는 이름·뒷자리·만료일만", "사용 기록", "끝나면 지웁니다", "학습에 쓰지 않는");
-    assertThat(guide).doesNotContain("SHA-256", "AES", "해시", "원장");
+  void givenEitherProvider_whenReadingSystem_thenDelegationIsOnlyDescribedInPhoneActionTool() {
+    // given
+    var providers = List.of(CodiMessages.CLAUDE, CodiMessages.OPENAI);
+    for (String provider : providers) {
+      // when
+      String system = CodiMessages.system(provider, true);
+      // then: 다른 비서 앱에 맡기는 일은 시스템 어디에도 없고 phone_action 설명에만 있다
+      assertThat(system).doesNotContain("위임", "DELEGATE", "넘기", "다른 비서에게", "외부 비서", "맡기라고");
+    }
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("다른 비서에게 맡기라고 할 때", "message 글만 받습니다");
   }
 
   @Test
@@ -82,7 +89,7 @@ class CodiPersonaTest {
   @Test
   void givenAssistantRoomRequest_whenReadingSystemPrompt_thenRoomIsF2RNotKakaoAndPostsNeedConsent() {
     // given: 「비서방에 나 대신 글 써」를 카카오톡 카드로 잘못 준비한 일(2026-12-11)
-    String system = CodiMessages.SYSTEM;
+    String system = CodiMessages.system(CodiMessages.OPENAI, false);
     // when
     String phone = CodiPhoneAction.DESCRIPTION;
     // then
@@ -94,7 +101,7 @@ class CodiPersonaTest {
   @Test
   void givenAssistantRoomRule_whenReadingBothEnginePrompts_thenOnlyFactsRemainAndScriptsAreGone() {
     // given: 원장 지적(2026-12-11) — 「정해진 매뉴얼대로 답해 이상하다」. 비서방 규칙은 사실만 남긴다.
-    String chat = CodiMessages.SYSTEM;
+    String chat = CodiMessages.system(CodiMessages.OPENAI, false);
     // when
     String agent = CodiAgentPrompt.SYSTEM;
     // then: 사실(비서방이 무엇인지·승인·relayedFrom·코디 이름)은 남고, 상황별 대본은 없다
@@ -109,17 +116,15 @@ class CodiPersonaTest {
   @Test
   void givenReportRequest_whenReadingSystemPromptAndPhoneTool_thenCodiDoesTheWorkAndHandoffIsNeutral() {
     // given: 「보고서 만들어」에 코디가 다른 비서 위임 카드를 띄운 일(2026-12-11)
-    String system = CodiMessages.SYSTEM;
+    String system = CodiMessages.system(CodiMessages.OPENAI, true);
     // when
     String phone = CodiPhoneAction.DESCRIPTION;
-    // then: 코디는 일을 직접 하고, 넘기기는 사용자가 맡기라고 하거나 코디 도구로 못 할 때(사용자 Claude 요금제)
-    assertThat(system).contains("코디는 일을 직접 합니다", "사용자가 맡기라고 하거나 코디 도구로 할 수 없는 일일 때");
+    // then: 코디는 일을 직접 하고, 넘기기 사실은 도구 설명 한 곳에만 있다
+    assertThat(system).contains("직접 끝까지", "보고서", "시험 분석과 적중 리포트");
     assertThat(system).doesNotContain("지휘해", "코디의 중심은", "비서 앱에 일 맡기기");
     assertThat(phone).contains("사용자가 그 일을 다른 비서에게 맡기라고 할 때", "코디가 가진 도구로 할 수 없는 일일 때",
         "사용자의 Claude 요금제로 처리됩니다");
-    // 2026-12-11: 코디가 가진 도구(사진 읽기·보고서 작성)와 받는 비서가 글만 받는다는 사실을 적는다(위임 쪽으로 기울이지 않게)
     assertThat(phone).contains("첨부 사진·파일 읽기, 분석·보고서·문서 작성", "message 글만 받습니다");
-    assertThat(CodiMessages.GUIDE).contains("시험 분석과 적중 리포트", "지시 글만 가고");
     assertThat(CodiScreens.INSTRUCTION).doesNotContain("메뉴 위치·주소를 설명하지 말고", "도구가 없을 때만");
     assertThat(CodiNextSteps.INSTRUCTION).doesNotContain("긍정적이고", "「결석」「미납」으로 시작하지 않으며")
         .contains("학생·학부모 이름을 넣지 않습니다", "계좌번호·카드번호는 대화에서 묻거나 받지 않습니다");
@@ -128,7 +133,7 @@ class CodiPersonaTest {
   @Test
   void givenSystemPrompt_whenCheckingForPerRequestValues_thenNoDateOrTimeIsMixedIn() {
     // given
-    String system = CodiMessages.SYSTEM;
+    String system = CodiMessages.system(CodiMessages.OPENAI, true);
     // when
     boolean hasDate = system.matches("(?s).*(?:20[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}|현재 한국 시간).*");
     // then
@@ -146,7 +151,7 @@ class CodiPersonaTest {
     // then
     assertThat(a.getFirst()).isEqualTo(b.getFirst());
     assertThat(a.getFirst().cacheControl()).isPresent();
-    assertThat(a.getFirst().text()).isEqualTo(CodiMessages.SYSTEM);
+    assertThat(a.getFirst().text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
     assertThat(a.get(1).text()).startsWith("현재 한국 시간").isNotEqualTo(b.get(1).text());
     assertThat(a.get(1).cacheControl()).isEmpty();
   }

@@ -203,8 +203,31 @@ public class CodiAgentMcp {
     return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name);
   }
 
+  /**
+   * 코디 대화 턴에서 빼는 도구(원장 승인 2026-12-11): 제작·렌더·검수 세션(Claude Code 작업자)만 쓰는 단계 도구.
+   * 대화 사용자는 맡기기·현황·취소·게시 승인(f2r_pc_task_request·list·cancel·publish, f2r_lecture_request·status·cancel 등)만 쓴다.
+   * 외부 커넥터(Claude 앱·작업 세션)의 목록은 그대로다.
+   */
+  static final Set<String> CODI_CHAT_HIDDEN = Set.of(
+      "f2r_pc_task_claim", "f2r_pc_task_upload_begin", "f2r_pc_task_brief", "f2r_pc_task_stage",
+      "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish",
+      "f2r_lecture_claim", "f2r_lecture_upload_begin", "f2r_lecture_progress", "f2r_lecture_finish",
+      "f2r_lecture_usage_record",
+      "begin_studio_upload", "upload_studio_asset", "submit_studio_review", "create_studio_task", "update_studio_task");
+  /** 같은 이름이 내신 Wiki에도 있는 도구. 코디 대화 턴에 Wiki가 붙으면 Wiki 쪽(전체 Context)만 둔다(원장 승인 2026-12-11). */
+  static final String WIKI_FINAL_CONTEXT = "get_final_context";
+
+  /** 코디 대화 턴의 도구 목록: 작업 세션 전용 도구를 빼고, Wiki가 붙으면 같은 이름의 f2r get_final_context를 뺀다. */
+  static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
+    return tools.stream()
+        .filter(t -> !CODI_CHAT_HIDDEN.contains(String.valueOf(t.get("name"))))
+        .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
+        .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+  }
+
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
-    var available = new ArrayList<>(gateway.tools(identity));
+    var available = turn == null ? new ArrayList<>(gateway.tools(identity))
+        : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",

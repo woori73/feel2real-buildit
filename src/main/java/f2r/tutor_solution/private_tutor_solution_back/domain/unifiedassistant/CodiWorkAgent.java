@@ -90,13 +90,13 @@ public class CodiWorkAgent {
       return java.util.Collections.unmodifiableMap(names);
     }
 
-    /** 기기에 등록한 비서를 원장이 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
+    /** 휴대폰에 등록한 다른 비서 앱을 사용자가 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
     String assistantsNote() {
       var names = new TreeMap<Integer, String>();
       for (int slot : assistantSlots) names.put(slot, "이름 없음");
       for (var a : assistants) names.put(a.slot(), "「" + a.name() + "」");
       if (names.isEmpty()) return "";
-      var lines = new StringJoiner(", ", "\n[기기에 등록한 비서] ", "");
+      var lines = new StringJoiner(", ", "\n" + CodiPhoneAction.ASSISTANTS_LABEL + " ", "");
       names.forEach((slot, name) -> lines.add(name + "=" + NamedAssistant.target(slot)));
       return lines.toString();
     }

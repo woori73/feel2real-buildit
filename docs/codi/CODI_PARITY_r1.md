@@ -18,10 +18,10 @@
 | `assistant_room_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_post` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_read` | 등록 | 등록 | 실기기 비교 대기 |
-| `begin_studio_upload` | 등록 | 등록 | 실기기 비교 대기 |
+| `begin_studio_upload` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `cafe_publication_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `cafe_status` | 등록 | 등록 | 실기기 비교 대기 |
-| `create_studio_task` | 등록 | 등록 | 실기기 비교 대기 |
+| `create_studio_task` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `easy_collection_sites` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_assignment_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_attendance_check` | 원장 확인 | 원장 확인 | 같은 질문 ‘오늘 출결 보여 줘’ → Claude 앱(F2R 연결)·코디 앱 모두 23명 조회, 기록 0건 (원장 확인 12-08) |
@@ -46,34 +46,34 @@
 | `f2r_inbox_upload_begin` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_job_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_lecture_cancel` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_lecture_claim` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_lecture_claim` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_lecture_conti_read` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_lecture_conti_save` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_lecture_finish` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_lecture_finish` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_lecture_order` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_lecture_progress` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_lecture_progress` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_lecture_request` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_lecture_status` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_lecture_upload_begin` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_lecture_usage_record` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_lecture_upload_begin` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_lecture_usage_record` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_ledger_answer` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_export` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_questions` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_rule_change` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_summary` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_naesin_answer_key` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_brief` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_pc_task_brief` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_pc_task_cancel` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_claim` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_exam_read` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_exam_submit` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_finish` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_pc_task_claim` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_pc_task_exam_read` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_pc_task_exam_submit` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_pc_task_finish` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_pc_task_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_pc_task_publish` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_pc_task_request` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_review` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_stage` | 등록 | 등록 | 실기기 비교 대기 |
-| `f2r_pc_task_upload_begin` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_pc_task_review` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_pc_task_stage` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `f2r_pc_task_upload_begin` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_person_memory_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_record_change` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_screen_find` | 등록 | 등록 | 실기기 비교 대기 |
@@ -94,7 +94,7 @@
 | `f2r_weakness_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `fetch` | 등록 | 등록 | 실기기 비교 대기 |
 | `get_asset_versions` | 등록 | 등록 | 실기기 비교 대기 |
-| `get_final_context` | 등록 | 등록 | 실기기 비교 대기 |
+| `get_final_context` | 등록 | Wiki 쪽 하나만(같은 이름의 f2r 도구 숨김) | 실기기 비교 대기 |
 | `lg_control` | 등록 | 등록 | 원장 금고 등록 후 실물 확인 예정 |
 | `lg_devices` | 등록 | 등록 | 원장 금고 등록 후 실물 확인 예정 |
 | `lg_status` | 등록 | 등록 | 원장 금고 등록 후 실물 확인 예정 |
@@ -128,10 +128,10 @@
 | `search` | 등록 | 등록 | 실기기 비교 대기 |
 | `studio_document` | 등록 | 등록 | 실기기 비교 대기 |
 | `studio_image` | 등록 | 등록 | 실기기 비교 대기 |
-| `submit_studio_review` | 등록 | 등록 | 실기기 비교 대기 |
+| `submit_studio_review` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `testprep_overview` | 등록 | 등록 | 실기기 비교 대기 |
-| `update_studio_task` | 등록 | 등록 | 실기기 비교 대기 |
-| `upload_studio_asset` | 등록 | 등록 | 실기기 비교 대기 |
+| `update_studio_task` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
+| `upload_studio_asset` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_bizplan_form_begin` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_form_read` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_mentoring_add` | 등록 | 등록 | 실기기 비교 대기 |
@@ -140,5 +140,7 @@
 ## 자동 검사와 실물 확인
 
 CI는 같은 원장 권한과 동의 범위로 외부 커넥터와 코디 턴 각각에 JSON-RPC `tools/list`를 보내 이름과 정의를 대조한다. 목록 중복, 문서 누락, 코디 전용 도구는 실패다. Claude에서 먼저 제공하고 코디로 이관 중인 도구만 이름·이유·목표일을 허용 목록에 기록한다. 만료되거나 이관이 끝난 예외도 검사가 잡는다. [이관 허용 목록](CODI_PARITY_ALLOWLIST.tsv)
+
+코디 대화 턴에서 일부러 빼는 도구(원장 승인 2026-12-11, `CodiAgentMcp.CODI_CHAT_HIDDEN`): 제작·렌더·검수 세션(작업자)만 쓰는 단계 도구 18개와, 내신 Wiki가 붙은 턴의 f2r `get_final_context`(같은 이름의 Wiki 도구가 전체 Context를 준다). 대화 사용자는 맡기기·현황·취소·게시 승인 도구를 그대로 쓴다. 외부 커넥터(Claude 앱·작업 세션)의 목록은 그대로이며, CI 대조는 이 목록을 허용된 차이로 본다.
 
 LG 실물 검증은 원장이 `/codi/settings`의 학원 금고에 열쇠를 한 번 저장하고 두 앱에서 기기 제어에 동의한 뒤 진행한다. 두 앱 각각에서 기기와 상태를 확인한 뒤 “학원 청소기 청소 시작해 줘”라고 말한다. Claude 앱에서 실제 출발과 상태 변화를 확인한 뒤 청소기를 같은 시작 상태에 두고 코디 앱에서 반복한다. 두 번의 출발을 기기 상태와 촬영으로 확인한 날에 표를 갱신한다.

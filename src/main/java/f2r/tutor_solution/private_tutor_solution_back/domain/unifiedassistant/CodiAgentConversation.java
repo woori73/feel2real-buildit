@@ -68,7 +68,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         }
       }
       if ("승인".equals(question)) return CodiApprovalReceipt.stored(reply);
-      return reply;
+      return CodiPhoneAction.visibleReply(reply, false);
+    }
+
+    /** 방금 받은 답: 휴대폰 카드가 함께 나가므로 카드 문구는 글에서 뗀다. */
+    String liveReply() {
+      return "승인".equals(question) ? displayReply() : CodiPhoneAction.visibleReply(reply, true);
     }
   }
 
@@ -387,13 +392,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             compaction.store(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
           }));
       var exchanges = compacted.exchanges();
-      String contentForModel = body.sharedMaterial() == null ? recall.prompt()
+      String contentForModel = body.sharedMaterial() == null ? question
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
-      // 기기 상태(휴대폰 조작 가능 여부)와 기기에 등록한 비서(이름·번호)를 두 공급자에 같은 줄로 붙인다(캐시 경계 뒤, 사용자 차례).
-      String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)))
-          + deviceNote(body);
-      // 「뭐부터 할까?」에 화면 카드와 같은 근거로 답하도록 먼저 알리기 요약을 캐시 밖 블록에 붙인다.
-      String situation = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
+      // 사용자 차례에는 사용자가 쓴 글만 간다. 기억·기기 상태·등록 비서 앱·먼저 알리기 요약은 이번 턴 맥락(캐시 밖 시스템 블록)으로 간다.
+      String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
+      String memory = body.sharedMaterial() == null
+          ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question)))) : "";
+      String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
+      String situation = turnContext(alerts, memory, body);
       var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
           Boolean.TRUE.equals(body.phoneReady())));
@@ -463,6 +469,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   /** 이 요청을 보낸 기기의 휴대폰 조작 준비 상태와 등록한 비서 이름·번호(CodiWorkAgent와 같은 문구). */
   static String deviceNote(Request body) {
     return CodiPhoneAction.readinessNote(Boolean.TRUE.equals(body.phoneReady())) + body.assistantsNote();
+  }
+
+  /** 이번 턴 맥락(시스템의 캐시 밖 블록, 현재 시각 뒤): 먼저 알리기 요약 → 기억 자료 → 기기 상태·등록 비서 앱. */
+  static String turnContext(String alerts, String memory, Request body) {
+    return (alerts == null ? "" : alerts) + (memory == null ? "" : memory) + deviceNote(body);
   }
 
   /**
@@ -652,7 +663,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         views.isEmpty() ? null : json.writeValueAsString(views),
         sources.isEmpty() ? null : json.writeValueAsString(sources));
     var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views, sources);
-    return new Answer(room.conversation(), turn.displayReply(), cards(turn), null, model, null, tools, views);
+    return new Answer(room.conversation(), turn.liveReply(), cards(turn), null, model, null, tools, views);
   }
 
   private static ResponseStatusException invalid() {
