@@ -101,7 +101,7 @@ public class CodiWorkAgentController {
     return proactiveAlerts.briefing(principal);
   }
 
-  /** 지난 대화 목록(한국 날짜별). 본인 방만. */
+  /** 지난 대화 목록(대화마다 한국 날짜별). 본인 방만. */
   @GetMapping("/conversations")
   public Map<String, List<CodiConversationDays.Day>> conversations(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       HttpServletResponse response) {
@@ -109,10 +109,11 @@ public class CodiWorkAgentController {
     return Map.of("days", conversation.days(principal, access.requireWorkspace(principal)));
   }
 
-  /** 그날 대화 글만 지운다. 승인된 기록·기억 카드는 남는다. */
+  /** 그날 대화 글만 지운다(conversation이 있으면 그 대화의 그날 글만). 승인된 기록·기억 카드는 남는다. */
   @DeleteMapping("/conversations/{day}")
   public Map<String, Integer> deleteConversation(@AuthenticationPrincipal AuthenticatedPrincipal principal,
-      @PathVariable String day, HttpServletRequest request, HttpServletResponse response) {
+      @PathVariable String day, @RequestParam(name = "conversation", required = false) java.util.UUID chat,
+      HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     java.time.LocalDate date;
     try {
@@ -120,7 +121,7 @@ public class CodiWorkAgentController {
     } catch (java.time.format.DateTimeParseException invalid) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "날짜를 확인해 주세요.");
     }
-    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), date));
+    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), date, chat));
   }
 
   /** 내 대화 글을 모두 지운다. 승인된 기록·기억 카드는 남는다. */

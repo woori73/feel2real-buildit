@@ -228,18 +228,20 @@ class CodiCompaction {
     return new Context(List.copyOf(exchanges), compacted, memories);
   }
 
-  Stored load(String roomId) {
-    return db.query("SELECT through_turn_id,summary FROM codi_agent_compactions WHERE room_id=?",
-            (r, n) -> new Stored(r.getLong(1), r.getString(2)), roomId)
+  /** 한 대화의 요약(대화마다 한 행, V1216~V1218). 예전 대화의 id는 방 id다. */
+  Stored load(String roomId, String conversationId) {
+    return db.query("SELECT through_turn_id,summary FROM codi_agent_compactions WHERE room_id=? AND conversation_id=?",
+            (r, n) -> new Stored(r.getLong(1), r.getString(2)), roomId, conversationId)
         .stream().findFirst().orElse(null);
   }
 
-  void store(String roomId, Stored stored, String model) {
+  void store(String roomId, String conversationId, Stored stored, String model) {
     var now = Timestamp.from(clock.instant());
-    db.update("INSERT INTO codi_agent_compactions(room_id,through_turn_id,summary,model,updated_at) VALUES (?,?,?,?,?)"
+    db.update("INSERT INTO codi_agent_compactions(room_id,conversation_id,through_turn_id,summary,model,updated_at)"
+            + " VALUES (?,?,?,?,?,?)"
             + " ON DUPLICATE KEY UPDATE through_turn_id=VALUES(through_turn_id),summary=VALUES(summary),"
             + "model=VALUES(model),updated_at=VALUES(updated_at)",
-        roomId, stored.throughTurnId(), stored.summary(), model, now);
+        roomId, conversationId, stored.throughTurnId(), stored.summary(), model, now);
   }
 
   /** 대화를 모두 지우면 요약도 물리 삭제한다. */

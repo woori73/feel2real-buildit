@@ -30,10 +30,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class CodiWorkAgent {
   @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
 
-  /** 「새 대화」 뒤 첫 요청에 붙는 사실 한 줄. 앞 대화는 지우지 않고(끝나지 않는 대화) 새 일이 시작됐다는 것만 알린다. */
-  static final String NEW_CHAT_NOTE =
-      "\n\n[새 대화] 사용자가 화면에서 새 대화를 시작하고 이 요청을 보냈습니다. 앞의 대화는 지난 대화(참고 맥락)이고, 이 요청은 새로 시작한 일입니다.";
-
   public record Action(String type, String cardId, String choiceId, List<Long> excluded) {
     public Action(String type, String cardId, String choiceId) { this(type, cardId, choiceId, List.of()); }
   }
@@ -65,8 +61,8 @@ public class CodiWorkAgent {
    * 이 대화에서 만든 안내문을 승인·저장하면 그 결석만 해결로 남긴다. 형식이 다르면 버린다.
    */
   /**
-   * newChat: 사용자가 화면 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청이면 true. 서버 대화는 하나로 이어지므로(지난 턴이 모델에 그대로 간다),
-   * 모델이 앞 대화와 새 일을 구분하도록 사실 한 줄을 붙인다(코디 대화는 이번 턴 맥락 블록, 예전 업무 엔진은 사용자 차례 끝).
+   * newChat: 사용자가 화면 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청이면 true. 서버가 새 대화를 만들어 그 대화에 저장하고,
+   * 모델에는 앞 대화의 턴·요약을 보내지 않는다(CodiAgentConversation, V1216~V1218). 기억 카드는 그대로 쓴다.
    */
   public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants, String alertRef, Boolean newChat) {
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
@@ -102,11 +98,6 @@ public class CodiWorkAgent {
       var names = new TreeMap<Integer, String>();
       for (var a : assistants) names.put(a.slot(), a.name());
       return java.util.Collections.unmodifiableMap(names);
-    }
-
-    /** 「새 대화」 뒤 첫 요청이면 모델에 알리는 사실 한 줄(코디 대화는 이번 턴 맥락 블록, 예전 업무 엔진은 사용자 차례 끝. 둘 다 캐시 경계 뒤). 아니면 빈 글. */
-    String newChatNote() {
-      return Boolean.TRUE.equals(newChat) ? NEW_CHAT_NOTE : "";
     }
 
     /** 휴대폰에 등록한 다른 비서 앱을 사용자가 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
@@ -609,8 +600,7 @@ public class CodiWorkAgent {
       context.history.forEach(messages::addAll);
       int prefix = messages.size() - 1;
       int start = messages.size();
-      messages.add(CodiAgentModel.Turn.text("user", userText + request.newChatNote()
-          + CodiPhoneAction.readinessNote(context.phoneReady) + request.assistantsNote()));
+      messages.add(CodiAgentModel.Turn.text("user", userText + CodiPhoneAction.readinessNote(context.phoneReady) + request.assistantsNote()));
       model.requireAvailable();
       boolean askedForResult = false;
       long deadline = System.nanoTime() + Duration.ofSeconds(210).toNanos();

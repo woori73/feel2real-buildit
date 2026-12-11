@@ -190,20 +190,17 @@ class CodiStaleDelegationTest {
   }
 
   @Test
-  void givenNewChatRequest_whenBuildingTurnContext_thenNewChatNoteIsInContextBeforeDeviceLinesAndNotInUserTurn() {
-    // given: 「새 대화」 뒤 첫 요청
-    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
+  void givenNewChatRequest_whenBuildingTurnContext_thenNoNewChatLineIsAddedAndTheContextMatchesAContinuedRequest() {
+    // given: 「새 대화」 뒤 첫 요청과 이어지는 요청(새 대화는 서버에서 대화를 실제로 나누므로 알리는 줄이 필요 없다)
+    var fresh = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
         true, null, List.of(), null, List.of(), null, true);
-    String memory = CodiMemories.RECALL_HEADER + "[]";
-    // when
-    String context = CodiAgentConversation.turnContext("", memory, body);
-    // then: [새 대화]는 기억 뒤·기기 상태 앞의 이번 턴 맥락에 있고, 사용자 차례(요청 글)에는 붙지 않는다
-    assertThat(context).contains(CodiWorkAgent.NEW_CHAT_NOTE);
-    assertThat(context.indexOf("[코디 기억]")).isLessThan(context.indexOf("[새 대화]"));
-    assertThat(context.indexOf("[새 대화]")).isLessThan(context.indexOf("[기기 상태]"));
-    assertThat(body.message()).doesNotContain("[새 대화]");
     var continued = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
         true, null, List.of(), null, List.of(), null, false);
-    assertThat(CodiAgentConversation.turnContext("", "", continued)).doesNotContain("[새 대화]");
+    String memory = CodiMemories.RECALL_HEADER + "[]";
+    // when
+    String context = CodiAgentConversation.turnContext("", memory, fresh);
+    // then
+    assertThat(context).doesNotContain("[새 대화]").contains("[코디 기억]", "[기기 상태]");
+    assertThat(context).isEqualTo(CodiAgentConversation.turnContext("", memory, continued));
   }
 }

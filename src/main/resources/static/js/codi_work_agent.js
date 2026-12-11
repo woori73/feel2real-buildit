@@ -6,6 +6,10 @@
     return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }),
       ...(globalThis.codiPhoneReady === true ? { phoneReady: true } : {}) };
   }
+  // 지금 대화(conversation 없음) 또는 지난 대화 목록에서 연 대화를 읽는 주소.
+  function sessionUrl(conversation) {
+    return '/api/dashboard/codi-agent/session' + (conversation ? '?conversation=' + encodeURIComponent(conversation) : '');
+  }
   function requestBody(request, photos) {
     if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
     const body = new FormData();
@@ -179,7 +183,7 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -207,7 +211,8 @@
     log.replaceChildren();
   }
   let principal = null, conversationId = null, pending = null, failed = null;
-  // 메뉴 「새 대화」를 누른 뒤 첫 요청에만 newChat:true를 붙인다(서버 대화는 하나로 이어지므로 모델이 새 일인 줄 알게).
+  // 메뉴 「새 대화」를 누른 뒤 첫 요청에만 newChat:true를 붙인다. 서버가 새 대화를 만들고 앞 대화의 턴·요약을 모델에 보내지 않는다.
+  // 그 요청의 답을 받을 때까지 유지한다(실패 뒤 다시 보내도 새 대화로 간다).
   let freshChat = false;
   let composing = false, compositionEnded = -Infinity, usageEpoch = 0, sessionEpoch = 0, restoring = false;
   const LONG_WORK_MS = 2500; let runTick = 0;
@@ -761,7 +766,7 @@
       photos: attached.length ? attached : null, originals: attached };
     const request = submission.request;
     if (!retry && !action && agentEngine) request.brain = $('codiBrain')?.value || 'auto';
-    if (!retry && !action && freshChat) { request.newChat = true; freshChat = false; }
+    if (!retry && !action && freshChat) request.newChat = true;
     if (!retry && !action) {
       // 「먼저 알리기」 단추(보강 안내문 만들기)로 채운 요청이면 그 결석 연결값을 숨겨 붙인다.
       const alertRef = window.codiAlerts?.takeRef?.(message);
@@ -824,6 +829,7 @@
         for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
       }
       conversationId = answer.conversationId;
+      if (request.newChat) freshChat = false;
       const row = render(answer, false, trace, request.action?.type === 'APPROVE', Boolean(request.action));
       nextSteps(answer.suggestions);
       readReply?.(conversationId, row);
@@ -1114,14 +1120,15 @@
   }
 
   const acceptedRequests = new Set();
-  async function restoreSession() {
+  // opened: 지난 대화 목록에서 연 대화 id(없으면 서버의 지금 대화). 화면이 서버 대화를 다시 그리므로 「새 대화」 표시는 지운다.
+  async function restoreSession(opened) {
     const epoch = ++sessionEpoch;
     // 대화를 서버 기준으로 다시 그리면 지난 실패의 다시 확인 버튼도 사라지므로 실패 상태를 함께 비운다.
-    failed = null; restoring = true; controls();
+    failed = null; restoring = true; freshChat = false; controls();
     const owner = principal;
     let resumeChecked = false;
     try {
-      const response = await fetch('/api/dashboard/codi-agent/session', { credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetch(sessionUrl(opened), { credentials: 'same-origin', cache: 'no-store' });
       if (epoch !== sessionEpoch || auth(response) || !response.ok) return;
       const session = await response.json();
       if (epoch !== sessionEpoch) return;
@@ -1171,7 +1178,8 @@
       window.codiDelegations?.restore(principal,conversationId);
       // 답을 받지 못하고 화면을 떠났던 턴: 다시 보내지 않고 서버에 다시 붙는다(일하는 중이면 진행, 끝났으면 답).
       resumeChecked = true;
-      if (unanswered?.requestId && !acceptedRequests.has(unanswered.requestId) && !pending) void resumeTurn(unanswered, owner, epoch);
+      // 지난 대화를 연 화면에는 붙지 않는다(그 턴은 지금 대화를 다시 열 때 붙는다).
+      if (!opened && unanswered?.requestId && !acceptedRequests.has(unanswered.requestId) && !pending) void resumeTurn(unanswered, owner, epoch);
       if (!log.querySelector('.codi-question')) nextSteps([], true);
       if (conversationId) pose('result');
       void greet(epoch);
@@ -1183,7 +1191,7 @@
       if (epoch === sessionEpoch) {
         restoring = false; controls();
         // 이전 대화 읽기가 실패해도(앱이 막 돌아와 망이 불안정 등) 보낸 턴에는 다시 붙는다. 초안으로 되돌리지 않는다.
-        if (!resumeChecked && owner && principal === owner) void resumeUnanswered(owner, epoch);
+        if (!opened && !resumeChecked && owner && principal === owner) void resumeUnanswered(owner, epoch);
       }
     }
   }
@@ -1225,12 +1233,13 @@
   function showMenu(open) {
     if (!open && drawer?.open) drawer.close();
   }
-  // 메뉴 「새 대화」: 화면을 비우고 첫 화면 추천을 다시 보인다. 지난 글은 「지난 대화」에 그대로 남는다(지우지 않음).
+  // 메뉴 「새 대화」: 화면을 비우고 첫 화면 추천을 다시 보인다. 다음 요청이 서버에 새 대화를 만든다.
+  // 앞 대화는 지우지 않고 「지난 대화」에 남으며, 거기서 열면 그 대화를 이어 간다.
   $('codiNewChat')?.addEventListener('click', () => {
     showMenu(false);
     if (!principal || pending || restoring) return;
     resetLog(); resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; persistDraft();
-    freshChat = true;
+    freshChat = true; conversationId = null;
     status.replaceChildren(); pose('idle'); nextSteps([], true); controls(); input.focus();
   });
   const brain = $('codiBrain');
@@ -1319,6 +1328,11 @@
   window.addEventListener('codi-session', restoreSelection);
   // 지난 대화를 지우면(codi_conversation_history.js) 화면 대화도 서버 기준으로 다시 불러온다.
   window.addEventListener('codi-conversations-deleted', () => { if (principal && !pending) void restoreSession(); });
+  // 지난 대화 「열기」(codi_conversation_history.js): 그 대화를 서버에서 읽어 그리고, 다음 요청은 그 대화로 이어 간다.
+  window.addEventListener('codi-open-conversation', event => {
+    if (!principal || pending || restoring || typeof event.detail !== 'string') return;
+    void restoreSession(event.detail);
+  });
   window.setInterval(() => { if (principal) void local.purge().catch(() => {}); },60000);
   for (const field of [photoInput,$('codiPdf'),$('codiWebCapture')].filter(Boolean)) {
     field.addEventListener('click', beginPicker);

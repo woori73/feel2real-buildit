@@ -127,28 +127,17 @@ class CodiDelegationInstructionTest {
   }
 
   @Test
-  void givenNewChatFlag_whenBuildingTheUserTurnNote_thenOneFactLineOnlyForTheFirstRequestAfterNewChat() {
-    // given
-    var fresh = new CodiWorkAgent.Request(UUID.randomUUID(), null, REQUEST, null, null, false, List.of(), true, null,
-        List.of(1), "auto", List.of(), null, true);
-    var continued = new CodiWorkAgent.Request(UUID.randomUUID(), null, REQUEST, null, null, false, List.of(), true, null,
-        List.of(1), "auto", List.of(), null);
-    // when / then: 새 대화 뒤 첫 요청에만 사실 한 줄이 붙고, 모델이 그 줄을 지시문에 옮겨 적어도 넘기는 글에서는 떨어진다
-    assertThat(fresh.newChatNote()).isEqualTo(CodiWorkAgent.NEW_CHAT_NOTE).contains("[새 대화]", "새로 시작한 일");
-    assertThat(continued.newChat()).isFalse();
-    assertThat(continued.newChatNote()).isEmpty();
-    assertThat(CodiPhoneAction.handoffText(FULL_INSTRUCTION + CodiWorkAgent.NEW_CHAT_NOTE)).isEqualTo(FULL_INSTRUCTION);
-  }
-
-  @Test
-  void givenNewChatJson_whenDeserializingRequest_thenFlagIsRead() throws Exception {
-    // given: 앱이 보내는 요청 본문
-    String body = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"" + REQUEST + "\",\"newChat\":true}";
+  void givenNewChatJson_whenDeserializingRequest_thenFlagIsReadAndMissingMeansFalse() throws Exception {
+    // given: 앱이 보내는 요청 본문(새 대화 뒤 첫 요청과 이어지는 요청)
+    var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+    String fresh = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"" + REQUEST + "\",\"newChat\":true}";
+    String continued = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"" + REQUEST + "\"}";
     // when
-    var request = tools.jackson.databind.json.JsonMapper.builder().build().readValue(body, CodiWorkAgent.Request.class);
-    // then
-    assertThat(request.newChat()).isTrue();
-    assertThat(request.newChatNote()).isEqualTo(CodiWorkAgent.NEW_CHAT_NOTE);
+    var first = mapper.readValue(fresh, CodiWorkAgent.Request.class);
+    var next = mapper.readValue(continued, CodiWorkAgent.Request.class);
+    // then: 서버가 새 대화를 만드는 표시일 뿐, 모델에 붙는 글은 없다(대화가 실제로 나뉘므로)
+    assertThat(first.newChat()).isTrue();
+    assertThat(next.newChat()).isFalse();
   }
 
   @Test

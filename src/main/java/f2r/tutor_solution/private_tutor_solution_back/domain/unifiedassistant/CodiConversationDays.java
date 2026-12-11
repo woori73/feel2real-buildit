@@ -10,27 +10,52 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 코디 대화는 끝나지 않는 한 방이다. 지난 대화 목록은 한국 날짜별 묶음으로 보여 주고, 지울 때도 그 날짜 범위만 지운다.
+ * 코디 대화방(원장+업무 공간) 하나에 대화가 여럿 있다(「새 대화」, V1216~V1218). 지난 대화 목록은 대화마다 한국 날짜별로 묶어 보여 주고,
+ * 지울 때도 그 대화의 그 날짜 범위만 지운다. 예전 대화(방 id)는 지금까지처럼 날짜별로 나뉘어 보인다.
  */
 final class CodiConversationDays {
   static final int TITLE_LIMIT = 40;
   private static final Set<String> CONTROL_QUESTIONS = Set.of("", "승인", "초안 취소");
 
-  record Row(Instant created, String question) {}
+  /** conversation: 턴이 속한 대화 id. */
+  record Row(Instant created, String question, String conversation) {
+    Row(Instant created, String question) { this(created, question, ""); }
+  }
 
-  /** day: YYYY-MM-DD(한국 날짜), title: 그날 첫 질문(없으면 기본 제목), turns: 그날 주고받은 수. 최신 날짜가 먼저. */
-  record Day(String day, String title, int turns) {}
+  /**
+   * day: YYYY-MM-DD(한국 날짜), title: 그 대화의 그날 첫 질문(없으면 기본 제목), turns: 주고받은 수,
+   * conversationId: 열기·지우기에 쓰는 대화 id, current: 지금 이어 가는 대화인가. 최신 날짜가 먼저, 같은 날은 최근 대화가 먼저.
+   */
+  record Day(String day, String title, int turns, String conversationId, boolean current) {
+    Day(String day, String title, int turns) { this(day, title, turns, "", false); }
+  }
 
   record Range(Instant from, Instant until) {}
+
+  private record Key(LocalDate day, String conversation) {}
 
   private CodiConversationDays() {}
 
   static List<Day> group(List<Row> rows) {
-    var days = new LinkedHashMap<LocalDate, List<Row>>();
-    for (var row : rows) days.computeIfAbsent(LocalDate.ofInstant(row.created(), KstTime.ZONE), d -> new ArrayList<>()).add(row);
+    return group(rows, "");
+  }
+
+  /** rows는 턴 순서(id 오름차순). current: 지금 대화 id. */
+  static List<Day> group(List<Row> rows, String current) {
+    var groups = new LinkedHashMap<Key, List<Row>>();
+    var last = new java.util.HashMap<Key, Integer>();
+    for (int i = 0; i < rows.size(); i++) {
+      var row = rows.get(i);
+      var key = new Key(LocalDate.ofInstant(row.created(), KstTime.ZONE), row.conversation());
+      groups.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
+      last.put(key, i);
+    }
+    var keys = new ArrayList<>(groups.keySet());
+    keys.sort(java.util.Comparator.comparing(Key::day).thenComparing(last::get).reversed());
     var out = new ArrayList<Day>();
-    days.forEach((day, list) -> out.add(new Day(day.toString(), title(list), list.size())));
-    out.sort((a, b) -> b.day().compareTo(a.day()));
+    for (var key : keys)
+      out.add(new Day(key.day().toString(), title(groups.get(key)), groups.get(key).size(), key.conversation(),
+          !key.conversation().isEmpty() && key.conversation().equals(current)));
     return List.copyOf(out);
   }
 
