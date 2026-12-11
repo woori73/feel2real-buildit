@@ -9,3 +9,10 @@ INSERT INTO academy_easy_business_links(academy_id,business_id,created_at) VALUE
 
 UPDATE easy_businesses SET name='새봄 학원 장부 (테스트)' WHERE business_id=1;
 UPDATE easy_businesses SET name='다른 사업체 격리검증' WHERE business_id=2;
+
+-- 틀린 문항 함께 점검(exam-review.spec.js): fixtures/exam-review.sql과 같은 가명 사업체·가명 재원생. CI는 이 파일만 넣는다.
+INSERT INTO easy_businesses (code, name, active, sort_order) VALUES ('E2E_REVIEW', '가명 점검학원', TRUE, 99)
+  ON DUPLICATE KEY UPDATE active = TRUE;
+INSERT INTO easy_students (name, school, grade, status)
+  SELECT '가명 점검학생', '가명중', 2, 'ENROLLED' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM easy_students WHERE name = '가명 점검학생');
