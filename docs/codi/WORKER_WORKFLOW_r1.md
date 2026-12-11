@@ -3,7 +3,8 @@
 > 원장 결정 2026-12-11. 원장이 코디에게 문제제작(`f2r_pc_task_request`)·인강(`f2r_lecture_order` 승인)을 맡기면 대기열에 올리는 것은 그대로 두고,
 > F2R 서버가 원장의 **비공개 작업자 저장소**(`woori73/f2r-worker`)에 GitHub `repository_dispatch`를 보내 Claude 작업 세션을 **바로** 시작한다.
 > 사람이 세션을 열 필요도, 매시간 확인할 필요도 없다. 세션은 **원장 본인의 Claude 요금제**(`CLAUDE_CODE_OAUTH_TOKEN`)로 돈다 — F2R API 키를 쓰지 않는다.
-> 설정은 F2R 화면 한 곳(**/mcp/connections → 「자동 제작 연결」**)에 두 값을 한 번 붙여 넣는 것뿐이다.
+> **F2R은 Claude 구독 토큰을 받지도, 보관·백업·전달하지도 않는다**(원장 결정 2026-12-11, 정책 준수). 원장이 자기 GitHub 작업자 저장소 secret에 **직접** 넣는다 —
+> 공식 문서가 안내하는 claude-code-action 방식 그대로다. F2R 화면(**/mcp/connections → 「자동 제작 연결」**)에는 GitHub 호출 토큰 하나만 붙여 넣는다.
 
 ## 1. 흐름
 
@@ -33,10 +34,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 붙여 넣는 값 | ① Claude 토큰(`claude setup-token` 결과) ② GitHub fine-grained 토큰(`woori73/f2r-worker` 하나만 · Contents 읽기/쓰기 · Secrets 읽기/쓰기 · Actions 읽기) |
-| 저장 | 두 값 모두 코디 금고 키(`CODI_VAULT_KEY`, AES-256-GCM)로 봉인해 `codi_worker_connections`에 저장. 화면·API에는 「연결됨」/「끊김」과 이유 한 줄만 보인다(값은 다시 보이지 않음) |
-| secret 동기화 | 저장·교체할 때마다 서버가 GitHub secrets API로 작업자 저장소 secret `CLAUDE_CODE_OAUTH_TOKEN`을 넣는다(저장소 공개키 + libsodium sealed box) |
-| 다시 연결 | 「다시 연결」을 눌러 바뀐 값만 붙여 넣는다(빈 칸은 저장된 값을 그대로 씀) |
+| 붙여 넣는 값 | GitHub fine-grained 호출 토큰 **하나**(`woori73/f2r-worker` 하나만 · **Contents: Read and write**). Claude 토큰 칸은 없다 |
+| Claude 토큰 | F2R에 넣지 않는다. 원장이 GitHub → `woori73/f2r-worker` → Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN`에 직접 넣는다. 화면에는 늘 「Claude 토큰은 GitHub에서 직접 관리합니다」가 보인다. API에 Claude 토큰 필드(`claudeToken` 등)가 값과 함께 오면 저장하지 않고 400 |
+| 저장 | GitHub 토큰을 코디 금고 키(`CODI_VAULT_KEY`, AES-256-GCM)로 봉인해 `codi_worker_connections`에 저장. 화면·API에는 「연결됨」/「끊김」과 이유 한 줄만 보인다(값은 다시 보이지 않음) |
+| 연결 확인 | 저장할 때 `GET /repos/{repo}`로 저장소를 볼 수 있는지만 확인한다. F2R은 GitHub secret을 쓰지 않는다 |
+| 다시 연결 | 「다시 연결」을 눌러 새 토큰을 붙여 넣는다(빈 칸은 저장된 값을 그대로 쓰고 다시 확인만 함) |
 | 시험 실행 | 해 없는 시험 작업(kind `TEST`)을 보낸다. 시험 세션이 F2R·Wiki 연결을 확인하고 성공을 알리면 「시험 실행 성공 …」이 보인다 |
 | 저장소 | `codi.worker.repo`(base yaml 기본 `woori73/f2r-worker`). 환경변수 `F2R_WORKER_REPO`가 있으면 그 값 |
 | 호출 토큰 | 금고의 GitHub 토큰. 환경변수 `F2R_WORKER_DISPATCH_TOKEN`이 있으면 그 값이 이긴다(선택) |
@@ -45,7 +47,8 @@
 ### 끊김과 자동 재시작
 
 - GitHub가 401·403·404로 거절하면(토큰 만료·권한 부족·저장소 없음) 연결이 **끊김**이 되고 이유가 한 줄로 남는다. 작업은 **대기열에 그대로** 있다.
-- 작업 세션의 Claude 단계가 실패했는데 작업이 아직 아무도 가져가지 않은 상태면(세션이 시작되지 못함) 「Claude 토큰이 만료되었거나 맞지 않음」으로 끊김.
+- 작업자 저장소에 Claude 토큰 secret이 비어 있으면 워크플로가 `claude_token_missing`을 알리고, 끊김 이유는 「GitHub 작업자 저장소에 Claude 토큰(CLAUDE_CODE_OAUTH_TOKEN)이 없음 — … GitHub에 직접 넣어 주세요」.
+- 작업 세션의 Claude 단계가 실패했는데 작업이 아직 아무도 가져가지 않은 상태면(세션이 시작되지 못함) 「작업 세션이 Claude에 로그인하지 못함 — GitHub의 Claude 토큰이 만료되었거나 맞지 않을 수 있습니다. … GitHub에 직접 새로 넣어 주세요」로 끊김. 「시험 실행」 실패도 같은 이유를 그대로 보인다.
 - 끊긴 동안 코디가 그 작업을 답할 때 한 줄을 붙인다: 「자동 시작이 끊겨 있습니다(이유). 작업은 대기열에 그대로 있고, /mcp/connections 「자동 제작 연결」에서 「다시 연결」하면 남은 작업을 바로 시작합니다.」(작업 보기의 `autoStart` 필드)
 - **다시 연결**(저장 성공) 또는 **시험 실행 성공** 뒤 서버가 아직 대기 중인 작업(제작 `queued` CLOUD·ANY, 인강 `approved`)을 다시 부른다.
 - 일시 오류(5xx·연결 끊김)는 끊김으로 바꾸지 않고 5분마다 다시 부른다.
@@ -69,14 +72,36 @@
 - (`worker.txt` 첫 줄 `CLOUD`도 함께 넣어 두면 좋다.)
 
 **그다음 4단계**
-1. 원장 컴퓨터 터미널에서 `claude setup-token`을 실행하고 나온 값을 복사한다.
-2. GitHub → Settings → Developer settings → Fine-grained tokens → 새 토큰:
-   Repository access = **`woori73/f2r-worker` 하나만**, Permissions = **Contents: Read and write · Secrets: Read and write · Actions: Read**. 만료일을 정한다.
-3. F2R **/mcp/connections → 「자동 제작 연결」**에 두 값을 붙여 넣고 「저장하고 연결」. 「연결됨」이 보이면 된다.
-4. 「시험 실행」을 누르고 1~3분 뒤 새로 고쳐 「시험 실행 성공」을 확인한다.
+- (a) 원장 컴퓨터 터미널에서 `claude setup-token`을 실행하고 나온 값을 복사한다. **이 값은 F2R 어디에도 붙여 넣지 않는다.**
+- (b) GitHub → `woori73/f2r-worker` → Settings → Secrets and variables → Actions → New repository secret →
+  이름 `CLAUDE_CODE_OAUTH_TOKEN`, 값은 (a)에서 복사한 것을 **직접** 붙여 넣는다(이미 있으면 Update).
+- (c) GitHub → Settings → Developer settings → Fine-grained tokens → 새 토큰:
+  Repository access = **`woori73/f2r-worker` 하나만**, Repository permissions = **Contents: Read and write**(Metadata: Read는 자동으로 붙음). 만료일을 정한다.
+  F2R **/mcp/connections → 「자동 제작 연결」**에 이 GitHub 토큰을 붙여 넣고 「저장하고 연결」. 「연결됨」이 보이면 된다.
+- (d) 「시험 실행」을 누르고 1~3분 뒤 새로 고쳐 「시험 실행 성공」을 확인한다.
 
-- 토큰이 만료되면 「끊김 — 이유」가 보인다. 그 값만 새로 만들어 「다시 연결」에 붙여 넣으면 남은 작업이 바로 시작된다.
+GitHub 호출 토큰 최소 권한(F2R 코드가 실제로 부르는 API 기준):
+
+| F2R이 부르는 GitHub API | 필요한 fine-grained 권한 |
+|---|---|
+| `POST /repos/{repo}/dispatches`(작업 깨우기·시험 실행) | **Contents: Read and write**(GitHub 문서의 repository_dispatch 요구 권한) |
+| `GET`·`PUT /repos/{repo}/contents/vault/backup.enc`(금고 백업·되살리기) | Contents: Read and write |
+| `GET /repos/{repo}`(연결 확인·비공개 확인) | Metadata: Read(모든 fine-grained 토큰에 자동) |
+
+- **Secrets 권한은 이제 필요 없다**(F2R은 secret을 넣지 않는다). **Actions: Read도 F2R 코드가 쓰지 않는다**(실행 기록을 읽지 않고, 결과는 워크플로가 `/api/codi-worker/report`로 알린다). 예전 토큰에 Secrets·Actions 권한이 있었으면 새 최소 토큰으로 바꾸는 것을 권한다.
+- 예전 토큰(Secrets 읽기/쓰기)이 남아 있는 동안에는 부팅 뒤 정리기가 「예전에 F2R이 넣었던 `CLAUDE_CODE_OAUTH_TOKEN`」을 **F2R이 넣은 값 그대로일 때만** 지운다(아래). 그래서 (b)를 먼저 하거나, 지워졌다는 안내가 보이면 (b)를 다시 한다.
+- Claude 토큰이 만료되면 「시험 실행」·작업이 「끊김 — GitHub의 Claude 토큰…」을 보인다. (a)·(b)를 다시 하고 「시험 실행」을 누르면 남은 작업이 바로 시작된다.
+- GitHub 토큰이 만료되면 「끊김 — 이유」가 보인다. 새로 만들어 「다시 연결」에 붙여 넣으면 남은 작업이 바로 시작된다.
 - 잘 되면 예전 「매시간 대기열 확인」 예약 세션은 꺼도 된다(남겨 두면 이미 가져간 작업은 건너뛴다).
+
+### 예전에 F2R이 넣었던 Claude 토큰 정리(#1690·#1691 이후 한 번)
+
+- 마이그레이션 V1214가 F2R DB의 Claude 토큰(`codi_worker_connections.claude_token_sealed`, `service_keys` 의 `CLAUDE_CODE_OAUTH_TOKEN` 줄)을 물리적으로 지우고,
+  F2R이 마지막으로 그 secret을 넣은 시각만 `codi_worker_legacy_claude_secret`에 남긴다. 금고 백업(`vault/backup.enc`)은 다음 백업(부팅 2분 뒤)부터 그 줄이 빠진 내용으로 다시 올라간다.
+- 부팅 1분 뒤 `CodiWorkerLegacySecretCleanup`이 GitHub secret의 변경 시각을 본다. F2R이 넣은 시각(+2분) 이하면 F2R이 넣은 값 그대로이므로 지우고
+  「예전에 F2R이 GitHub에 넣었던 Claude 토큰을 지웠습니다. GitHub 작업자 저장소 secret에 직접 다시 넣어 주세요.」를 보인다(시험 실행이 성공하면 사라짐).
+  그 뒤에 바뀌었으면 원장이 직접 넣은 값이라 건드리지 않는다. 확인할 수 없으면(GitHub 토큰 없음·Secrets 권한 없음·연결 실패) **자동으로 지우지 않고** 한 줄만 보인다:
+  「예전에 F2R이 GitHub 작업자 저장소에 넣은 Claude 토큰이 남아 있을 수 있습니다. GitHub에서 직접 지우고 새로 넣어 주세요.」
 
 ## 5. `.github/workflows/f2r-worker.yml` (작업자 저장소에 그대로)
 
@@ -140,11 +165,14 @@ jobs:
             --max-turns 300
 
       # 결과 알림(작업 열쇠로 인증). 서버가 그 열쇠를 폐기하고, 시험이면 연결 상태를 바꾼다.
+      # Claude 토큰 secret이 비어 있으면 그 이유를 그대로 알린다(값은 꺼내지 않고 비었는지만 본다).
       - name: Report
         if: always()
         env:
           OUTCOME: ${{ steps.claude.outcome }}
+          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
+          [ "$HAS_CLAUDE_TOKEN" = "true" ] || OUTCOME=claude_token_missing
           JOB_TOKEN=$(jq -r '.client_payload.token // ""' "$GITHUB_EVENT_PATH")
           curl -sS -o /dev/null --max-time 20 -X POST "https://feel2real.co.kr/api/codi-worker/report" \
             -H "Authorization: Bearer $JOB_TOKEN" -H "Content-Type: application/json" \
@@ -152,11 +180,11 @@ jobs:
 ```
 
 - 주소는 이미 공개 문서에 있는 운영 주소만 쓴다(`/mcp`, `/problem-generator/wiki/api/mcp`, `/api/codi-worker/report`).
-- 저장소 secret은 `CLAUDE_CODE_OAUTH_TOKEN` 하나(F2R가 넣는다). 작업 열쇠는 payload로만 오고, 로그에서는 가려지며, MCP 설정 파일은 실행기 임시 폴더(`RUNNER_TEMP`, 권한 600)에만 만든다.
+- 저장소 secret은 `CLAUDE_CODE_OAUTH_TOKEN` 하나(**원장이 직접 넣는다. F2R은 넣지도 읽지도 않는다**). 작업 열쇠는 payload로만 오고, 로그에서는 가려지며, MCP 설정 파일은 실행기 임시 폴더(`RUNNER_TEMP`, 권한 600)에만 만든다.
 - 결과 파일은 서버 지시대로 `f2r_pc_task_upload_begin`/`f2r_lecture_upload_begin`으로 F2R에 올린다. 실행기 파일은 실행이 끝나면 사라진다.
 
 ## 6. 관련
-- 코드: `CodiWorkerConnection`(두 값 봉인·secret 동기화·상태), `CodiWorkerDispatch`(호출·재시도·시험·결과 알림), `McpWorkerJobTokens`(작업 열쇠),
-  `McpOAuth.authenticateWorker`(범위 = 주인 연결), `WikiIdentitySigner.signWorker` + `mcp_server.verify_worker_identity`(Wiki), `V1209__codi_worker_connection.sql`
+- 코드: `CodiWorkerConnection`(GitHub 토큰 봉인·연결 확인·상태, Claude 토큰 거절), `CodiWorkerLegacySecretCleanup`(예전 secret 정리), `CodiWorkerDispatch`(호출·재시도·시험·결과 알림), `McpWorkerJobTokens`(작업 열쇠),
+  `McpOAuth.authenticateWorker`(범위 = 주인 연결), `WikiIdentitySigner.signWorker` + `mcp_server.verify_worker_identity`(Wiki), `V1209__codi_worker_connection.sql`, `V1214__remove_claude_token_from_f2r.sql`
 - API: [API.md](../API.md) 「자동 제작 연결·클라우드 작업자 바로 깨우기」 · 스키마: [DOMAIN.md](../DOMAIN.md) `codi_worker_connections`·`codi_worker_job_tokens`
 - [lesson-prep/FACTORY.md](../lesson-prep/FACTORY.md) · `tools/f2r-pc/CLAUDE.md`
