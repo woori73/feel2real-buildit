@@ -51,10 +51,12 @@ class CodiStaleDelegationTest {
     when(cipher.decrypt(any(), anyString(), anyLong())).thenReturn("분석 업무는 외부 비서에게 맡김");
     var memories = new CodiMemories(access, repo, choices, cipher, Clock.systemUTC(), JsonMapper.builder().build());
     // when
-    String prompt = memories.context(owner, LATER_REQUEST, false).prompt();
-    // then: 지금 요청이 맨 앞, 기억은 날짜가 붙은 참고 자료이고 「승인한」 지시로 불리지 않으며 지금 요청이 우선이라고 적혀 있다
-    assertThat(prompt).startsWith(LATER_REQUEST + CodiMemories.RECALL_HEADER);
-    assertThat(prompt).contains("\"저장일\":\"2026-12-09\"", "위 요청이 기억과 다르면 위 요청을 따릅니다")
+    var recall = memories.context(owner, LATER_REQUEST, false);
+    String memory = recall.memory(LATER_REQUEST);
+    // then: 기억 자료는 요청과 떨어진 맥락 블록용 글이고, 날짜가 붙은 참고 자료이며 「승인한」 지시로 불리지 않고 지금 요청이 우선이라고 적혀 있다
+    assertThat(recall.prompt()).isEqualTo(LATER_REQUEST + memory);
+    assertThat(memory).startsWith(CodiMemories.RECALL_HEADER).doesNotContain(LATER_REQUEST);
+    assertThat(memory).contains("\"저장일\":\"2026-12-09\"", "지금 요청이 기억과 다르면 지금 요청을 따릅니다")
         .doesNotContain("사용자가 승인한");
   }
 
@@ -92,7 +94,7 @@ class CodiStaleDelegationTest {
         transport -> transport.answer(history, LATER_REQUEST, null, null, ignored -> {}, LATER_REQUEST, true));
     // then: 시스템은 지난 처리 방식이 그 일의 기록이고 지금 말이 우선이라는 사실을, 위임 도구는 받는 비서가 글만 받는다는 사실을 담는다
     var body = bodies.getFirst();
-    assertThat(body.path("system").toString()).contains("그 일의 기록이고, 사용자가 지금 하는 말이 그와 다르면 지금 말을 따릅니다");
+    assertThat(body.path("system").toString()).contains("지난 대화 요약과 기억은 그때까지의 기록입니다. 지금 요청이 그와 다르면 지금 요청을 따릅니다.");
     var tools = body.path("tools");
     assertThat(tools.get(tools.size() - 1).path("description").asText())
         .contains("message 글만 받습니다", "첨부 사진·파일 읽기, 분석·보고서·문서 작성");
@@ -161,5 +163,47 @@ class CodiStaleDelegationTest {
     assertThat(withoutPhotos.summary()).isEqualTo(delegate.summary());
     assertThat(kakaoWithPhotos.summary()).isEqualTo(kakao.summary());
     assertThat(CodiPhoneAction.withAttachmentNote("답", null, true)).isEqualTo("답");
+  }
+
+  @Test
+  void givenMemoryAndDeviceContext_whenClaudeTurnIsSent_thenUserMessageIsOnlyTheRequestAndContextIsInSystem() throws Exception {
+    // given: 기억 자료와 기기 상태·등록 비서 앱이 있는 턴
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
+        true, null, List.of(1), null, List.of(new CodiWorkAgent.NamedAssistant(1, "예시 비서")));
+    String memory = CodiMemories.RECALL_HEADER + "[{\"대상\":\"호칭\",\"내용\":\"대표님\"}]";
+    String situation = CodiAgentConversation.turnContext("\n코디가 먼저 찾은 일: 수납 확인", memory, body);
+    var bodies = new CopyOnWriteArrayList<JsonNode>();
+    // when
+    CodiMessagesPhoneTest.withServer(bodies,
+        (exchange, call) -> CodiAgentTransportTest.sendStream(exchange, false, "만들었습니다."),
+        transport -> CodiMessages.withSituation(situation,
+            () -> transport.answer(List.of(), LATER_REQUEST, null, null, ignored -> {}, LATER_REQUEST, true)));
+    // then: 사용자 차례에는 요청 글만, 맥락은 시스템 둘째 블록(시각 뒤)에 순서대로
+    var sent = bodies.getFirst();
+    assertThat(CodiMessagesPhoneTest.lastUserText(sent)).isEqualTo(LATER_REQUEST);
+    String context = sent.path("system").get(1).path("text").asText();
+    assertThat(context).startsWith("현재 한국 시간").contains("수납 확인", "[코디 기억]", "대표님", "[기기 상태]",
+        "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「예시 비서」=ASSISTANT_A");
+    assertThat(context.indexOf("수납 확인")).isLessThan(context.indexOf("[코디 기억]"));
+    assertThat(context.indexOf("[코디 기억]")).isLessThan(context.indexOf("[기기 상태]"));
+    assertThat(sent.path("system").get(0).path("text").asText()).startsWith(CodiMessages.CORE);
+  }
+
+  @Test
+  void givenNewChatRequest_whenBuildingTurnContext_thenNewChatNoteIsInContextBeforeDeviceLinesAndNotInUserTurn() {
+    // given: 「새 대화」 뒤 첫 요청
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
+        true, null, List.of(), null, List.of(), null, true);
+    String memory = CodiMemories.RECALL_HEADER + "[]";
+    // when
+    String context = CodiAgentConversation.turnContext("", memory, body);
+    // then: [새 대화]는 기억 뒤·기기 상태 앞의 이번 턴 맥락에 있고, 사용자 차례(요청 글)에는 붙지 않는다
+    assertThat(context).contains(CodiWorkAgent.NEW_CHAT_NOTE);
+    assertThat(context.indexOf("[코디 기억]")).isLessThan(context.indexOf("[새 대화]"));
+    assertThat(context.indexOf("[새 대화]")).isLessThan(context.indexOf("[기기 상태]"));
+    assertThat(body.message()).doesNotContain("[새 대화]");
+    var continued = new CodiWorkAgent.Request(UUID.randomUUID(), null, LATER_REQUEST, null, null, false, List.of(),
+        true, null, List.of(), null, List.of(), null, false);
+    assertThat(CodiAgentConversation.turnContext("", "", continued)).doesNotContain("[새 대화]");
   }
 }

@@ -26,14 +26,28 @@ class McpServerGuideTest {
   }
 
   @Test
-  void givenCodiTurn_whenBuildingItsConnectorGuide_thenItCarriesTheSameHitReportAndWikiGuidance() {
+  void givenCodiTurn_whenBuildingItsConnectorGuide_thenItCarriesHitReportAndWikiUsageWithCardsInsteadOfConfirmSteps() {
     // given
     String guide = McpServerGuide.forCodi();
 
-    // when / then: Claude 앱이 커넥터에서 받는 두 안내문을 그대로 담고, 코디의 승인 카드만 덧붙인다
-    assertThat(guide).contains(McpServerGuide.F2R, McpServerGuide.WIKI, "승인 카드");
-    assertThat(McpServerGuide.F2R).contains("f2r_hit_report_draft", "get_final_context", "f2r_naesin_answer_key",
-        "f2r_hit_report_prepare_confirmation");
-    assertThat(McpServerGuide.WIKI).contains("get_jikbo_context");
+    // when / then: 적중 리포트·정답 찾기·Wiki 사용법은 같고, 확정 단계는 승인 카드 한 줄로 바뀐다
+    assertThat(guide).contains("승인 카드", "f2r_hit_report_draft", "get_final_context", "get_material_pages",
+        "f2r_naesin_answer_key", "f2r_hit_report_prepare_confirmation", "get_jikbo_context", "save_generated_test",
+        "직접 풀어서 채점할까요", "직접 풀이 기준");
+    assertThat(guide).doesNotContain("confirm_token", "f2r_confirm", "workInstructions", "Claude가 직접", "Claude 풀이",
+        "Claude 앱", "Code → 새 세션", "원장님", "원장이", "원장의", "studio:propose", "academy-move", "student-roster",
+        "cafe", "assistant_room_post", "f2r_pc_task_upload_begin");
+  }
+
+  @Test
+  void givenExternalConnector_whenReadingItsGuide_thenTheOriginalTextIsUnchanged() {
+    // given
+    String external = McpServerGuide.F2R;
+    // when
+    String codi = McpServerGuide.forCodi();
+    // then: 외부 /mcp 안내문은 예전 그대로(확정 절차 포함)이고 코디 판에 섞이지 않는다
+    assertThat(external).contains("f2r_confirm", "confirm_token", "Claude가 직접 풀어서");
+    assertThat(McpServerGuide.WIKI).contains("confirm_token");
+    assertThat(codi).doesNotContain(external).doesNotContain(McpServerGuide.WIKI);
   }
 }
