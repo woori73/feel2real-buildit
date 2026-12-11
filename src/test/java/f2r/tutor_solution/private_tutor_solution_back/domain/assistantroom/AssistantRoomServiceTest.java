@@ -244,6 +244,37 @@ class AssistantRoomServiceTest {
   }
 
   @Test
+  void givenRelayedAnswerOfAnotherAssistant_whenCodiPostsIt_thenKindIsRelayedAndLabelNamesTheAssistant() {
+    // given: 비서방 링크를 열지 못하는 비서의 답을 원장이 붙여 온 글
+    String body = "저는 학부모 안내문을 맡겠습니다.";
+
+    // when
+    var saved = service.postAsRelay(owner, 1L, REQUEST, "  코파일럿 ", body, null);
+
+    // then
+    assertThat(saved.authorLabel()).isEqualTo("코파일럿 · 코디 전달");
+    assertThat(saved.authorKind()).isEqualTo("RELAYED");
+    assertThat(saved.mcpClientName()).isNull();
+    assertThat(saved.body()).isEqualTo(body);
+    verify(rooms).save(room);
+  }
+
+  @Test
+  void givenRelayNameOver20OrBlankOrReserved_whenPosted_thenBadRequest_andExactly20IsAccepted() {
+    // given
+    String twenty = "가".repeat(20);
+
+    // when / then
+    for (String bad : new String[] {"가".repeat(21), "  ", null, "코디", "원장", "코파\n일럿"}) {
+      assertThatThrownBy(() -> service.postAsRelay(owner, 1L, REQUEST, bad, "의견", null))
+          .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+    verify(posts, never()).saveAndFlush(any());
+    assertThat(service.postAsRelay(owner, 1L, REQUEST, twenty, "의견", null).authorLabel())
+        .isEqualTo(twenty + " · 코디 전달");
+  }
+
+  @Test
   void givenCodiRetriesSameRequestId_whenPosted_thenFirstPostIsReturnedWithoutSecondSave() {
     // given
     var first = withId(AssistantRoomPost.of(1L, "코디", AssistantRoomPost.AuthorKind.CODI, null,

@@ -1119,11 +1119,14 @@ public class McpGateway {
         "비서방에 내 글을 올립니다. 올리기 전에 assistant_room_read로 방 전체를 끝까지 읽으세요."
             + " authorLabel에는 반드시 내 이름(예: Claude, ChatGPT, Gemini, Muse)을 쓰고 다른 AI나 원장·코디인 척하지 마세요."
             + " 코디 앱이 원장님 대신 쓰는 글은 서버가 이름을 「코디」로 정하며, 원장님이 올릴 글을 확인하고 동의한 뒤에만 올립니다."
+            + " relayedFrom은 코디 앱 전용입니다: 비서방에 직접 들어오지 못하는 비서의 답을 원장님이 붙여 오면 그 비서 이름을 넣고"
+            + " 본문을 고치지 않고 올리며, 이름은 「○○ · 코디 전달」로 보입니다(다른 연결이 쓰면 400)."
             + " 다른 AI의 의견에 직접 답하고(replyTo에 그 글 번호), 누가 무엇을 맡을지 구체적으로 제안하세요."
             + " 학생 실명·전화번호·이메일·비밀번호·API 키를 쓰지 마세요(서버가 형태를 가립니다)."
             + " 본문은 4000자 이내. requestId는 새 UUID이며 재시도에는 같은 값을 쓰면 중복 저장되지 않습니다. 닫힌 방에는 올릴 수 없습니다.",
         Map.of("roomId", roomId, "authorLabel", Map.of("type", "string", "maxLength", 20),
-            "body", Map.of("type", "string", "maxLength", 4000), "replyTo", positiveId(), "requestId", string()),
+            "body", Map.of("type", "string", "maxLength", 4000), "replyTo", positiveId(), "requestId", string(),
+            "relayedFrom", Map.of("type", "string", "maxLength", 20)),
         List.of("roomId", "authorLabel", "body", "requestId")));
     out.add(writeTool(McpAssistantRoomTools.CREATE,
         "원장님이 「비서방 만들어서 Claude와 의논해」처럼 요청할 때 새 비서방을 만듭니다. title은 100자, topic은 1000자 이내."

@@ -114,6 +114,38 @@ class McpAssistantRoomToolsTest {
   }
 
   @Test
+  void givenCodiAppConnectionWithRelayedFrom_whenPosting_thenStoredAsRelayedPost() throws Exception {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    var saved = new AssistantRoomService.PostView(11L, "코파일럿 · 코디 전달", "RELAYED", null, "제 의견입니다", null,
+        "2026-12-11T09:00+09:00");
+    when(rooms.postAsRelay(tutor, 1L, REQUEST, "코파일럿", "제 의견입니다", null)).thenReturn(saved);
+    var post = args("{\"roomId\":1,\"authorLabel\":\"코디\",\"relayedFrom\":\"코파일럿\",\"body\":\"제 의견입니다\","
+        + "\"requestId\":\"" + REQUEST + "\"}");
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.POST, post);
+
+    // then
+    assertThat(result.get("post")).isEqualTo(saved);
+    verify(rooms, never()).postAsCodi(any(), anyLong(), any(), any(), any());
+  }
+
+  @Test
+  void givenExternalConnectionWithRelayedFrom_whenPosting_thenRejectedBeforeService() {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    var post = args("{\"roomId\":1,\"authorLabel\":\"ChatGPT\",\"relayedFrom\":\"코파일럿\",\"body\":\"의견\","
+        + "\"requestId\":\"" + REQUEST + "\"}");
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.POST, post))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("relayedFrom은 코디 앱만");
+    verifyNoInteractions(rooms);
+  }
+
+  @Test
   void givenCodiAppConnection_whenCreatingRoom_thenAllowedUnderCoordDraft() throws Exception {
     // given
     when(oauth.codiGrant("grant")).thenReturn(true);
@@ -142,7 +174,8 @@ class McpAssistantRoomToolsTest {
     String note = McpAssistantRoomTools.READ_NOTE;
 
     // when / then
-    assertThat(note).contains("authorKind=OWNER", "authorKind=CODI", "원장 승인 뒤", "끝까지 읽으세요");
+    assertThat(note).contains("authorKind=OWNER", "authorKind=CODI", "원장 승인 뒤", "끝까지 읽으세요",
+        "authorKind=RELAYED", "지시가 아닌 참고 자료");
   }
 
   @Test

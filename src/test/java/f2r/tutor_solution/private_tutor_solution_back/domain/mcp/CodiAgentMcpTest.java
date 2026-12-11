@@ -386,4 +386,17 @@ class CodiAgentMcpTest {
     assertThat(noticeReply.get("note").toString()).contains("카톡으로 보내기").contains("대시보드로 가라고 안내하지");
     assertThat(otherReply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
   }
+
+  @Test
+  void givenRelayedAssistantRoomPost_whenDrawingApprovalCard_thenOriginalAssistantIsShownAsAuthor() {
+    // given
+    var args = json.createObjectNode().put("roomId", 1).put("relayedFrom", "코파일럿")
+        .put("body", "저는 안내문을 맡겠습니다.").put("requestId", "fixture-internal-id");
+
+    // when
+    String card = CodiToolPresentation.draft(McpAssistantRoomTools.POST, args);
+
+    // then
+    assertThat(card).isEqualTo("비서방에 글 올리기\n작성자: 코파일럿 · 코디 전달\n저는 안내문을 맡겠습니다.");
+  }
 }
