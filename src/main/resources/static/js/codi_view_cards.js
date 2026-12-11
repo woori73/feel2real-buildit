@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','LEDGER_REVIEW','SUPPORT_LIST','LECTURE_STATUS']);
+  const types = new Set(['ATTENDANCE_VIEW','TUITION_VIEW','GRADING_VIEW','LEDGER_VIEW','LEDGER_REVIEW','SUPPORT_LIST','LECTURE_STATUS','SCREEN_FIND']);
   function element(tag, value) {
     const node = document.createElement(tag);
     if (value != null) node.textContent = String(value);
@@ -36,7 +36,11 @@
       th.scope='row';
       if (Number.isSafeInteger(r.value)) value.append(element('strong',r.value.toLocaleString('ko-KR')+unit(r)));
       if (r.detail) value.append(element('span',r.detail));
-      if (r.url) {
+      if (r.url && /^\/(?!\/)/.test(r.url)) {
+        // 화면 찾기: 같은 사이트 안 화면만 「열기」로 연다.
+        const url=new URL(r.url,location.origin);
+        if (url.origin===location.origin) { const a=element('a','열기'); a.href=url.href; value.append(a); }
+      } else if (r.url) {
         const a=element('a','공고 보기');
         try {
           const url=new URL(r.url);
@@ -109,7 +113,7 @@
     if(Array.isArray(view.series) && view.series.length) {
       card.append(chart(view.series,true),table(view.series,'월별 남은 돈',()=> '원'));
     }
-    for(const action of (view.actions || []).slice(0,3)) {
+    for(const action of (view.actions || []).slice(0,2)) { // 카드 단추는 두 개까지(codi_ui.css)
       const button=element('button',action.label);
       button.type='button';
       button.addEventListener('click',()=>{

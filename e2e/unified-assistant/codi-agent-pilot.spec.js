@@ -1,5 +1,10 @@
 const {test,expect}=require('@playwright/test');
 const {open,say}=require('./codi-agent-fixture.cjs');
+// 카메라는 입력창의 ＋(사진·파일 첨부) 안에 있다(Claude 앱처럼). 열고 누른다.
+async function tapCamera(page) {
+  if (await page.locator('#codiGradingPhotos').isHidden()) await page.getByRole('button', {name:'사진·파일 첨부', exact:true}).click();
+  await page.getByRole('button', {name:'사진 찍기', exact:true}).click();
+}
 
 test('given a delayed conversation script when the page opens then session restore and the first menu click work', async ({page}) => {
   let release;
@@ -63,14 +68,14 @@ test('given a native camera when it returns after session revalidation then reta
     }}}};
   });
   await expect(page.locator('#codiGradingPhotos')).toBeHidden();
-  await page.getByRole('button', {name:'사진 찍기',exact:true}).click();
+  await tapCamera(page);
   // Same authenticated owner returns from the native Activity.
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(1);
-  await page.locator('#codiCapture').click();
+  await tapCamera(page);
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(2);
-  await page.locator('#codiCapture').click();
+  await tapCamera(page);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('codi-session',{detail:{principal:'different-owner'}})));
   await expect(page.locator('#codiPhotoList li')).toHaveCount(0);
 });
@@ -78,7 +83,7 @@ test('given a native camera when it returns after session revalidation then reta
 test('given a web phone when the camera is tapped then the rear camera picker opens without sending', async ({page}) => {
   const {calls} = await open(page, {width:360});
   const picker = page.waitForEvent('filechooser');
-  await page.getByRole('button', {name:'사진 찍기',exact:true}).click();
+  await tapCamera(page);
   const chooser = await picker;
   expect(await chooser.element().getAttribute('capture')).toBe('environment');
   await chooser.setFiles({name:'sample.jpg',mimeType:'image/jpeg',buffer:Buffer.from('example')});
@@ -97,7 +102,7 @@ test('given a captured photo when asking for a description then the general conv
     multipart=route.request().postDataBuffer().toString('utf8');
     await route.fulfill({json:{conversationId:'sample',message:'사진 설명입니다.',cards:[]}});
   });
-  await page.getByRole('button',{name:'사진 찍기',exact:true}).click();
+  await tapCamera(page);
   await expect(page.locator('#codiPhotoList li')).toHaveCount(1);
   expect(multipart).toBeUndefined();
   await say(page,'이 사진을 설명해 줘');

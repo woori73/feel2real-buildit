@@ -5703,7 +5703,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 | 경로 | 화면 | 비고 |
 |---|---|---|
-| `/dashboard` | `dashboard` 학원 홈 | ADMIN·TUTOR. 기존 업무 바로가기·관리자 공통 전체 메뉴·재원생 n명·이번 달 장부(수납·지출·미수금/목록)·오늘 수업·학생 챙기기·중점 업무. AI 대화·캐릭터·승인 카운터는 별도 화면 |
+| `/dashboard` | `dashboard` 학원 홈 | ADMIN·TUTOR. 기존 업무 바로가기·「전체 기능」 버튼·재원생 n명·이번 달 장부(수납·지출·미수금/목록)·오늘 수업·학생 챙기기·중점 업무. AI 대화·캐릭터·승인 카운터는 별도 화면 |
 | `/dashboard/assistant` | `dashboard_assistant` AI 업무 비서 | 예전 `/dashboard` 전체(대화·초안·승인·CSV/TXT 첨부·장부 위젯)를 그대로 옮김. 기본 보기 AI 대화, `#all`=업무 도구 |
 | `/dashboard/info` | `dashboard_info` 정보(올린 자료 읽기) | 제목 → 원문 → 원본 파일 순 |
 
@@ -5716,10 +5716,20 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ### 대시보드 기능 접근 복구 (2026-11-12)
 
-- `/dashboard`에서 학생·반/수업·출결·상담·자료·장부·접수관리로 직접 진입한다. ADMIN은 공통 `_admin_topnav`의 전체 메뉴와 계정 메뉴도 유지한다. 내신위키·TESTPREP·홈페이지·입시상담·학원이사·학생명단·제작협업실 등 기존 상세 화면을 업무 바로가기에 연결한다. 역할별 표시와 기존 서버 권한은 유지한다.
+- `/dashboard`에서 학생·반/수업·출결·상담·자료·장부·접수관리로 직접 진입한다. ADMIN은 공통 `_admin_topnav`의 「전체 기능」 버튼(→ `/dashboard/features`, 2026-12-11)과 계정 메뉴도 유지한다. 내신위키·TESTPREP·홈페이지·입시상담·학원이사·학생명단·제작협업실 등 기존 상세 화면을 업무 바로가기에 연결한다. 역할별 표시와 기존 서버 권한은 유지한다.
 - `GET /api/dashboard/businesses`, `GET /api/dashboard/widgets?businessId=[&refresh=true]`를 재사용해 선택한 **장부 사업체**의 수납·지출·미수금, 미수 원생·최근 거래를 표시한다. 실패·누락 금액은 `조회 불가`이고 정상 0원과 구분한다. 장부 위젯의 `원생 수`는 쓰지 않으며 재원생 수는 위 학생 원장 기준을 유지한다.
 - ADMIN의 반·수업 바로가기 = `/easy/attendance?businessId=&tab=classes`. 기존 `businessId`, `classId`, `date`에 선택적 `tab=sheet|month|classes|import`를 더한다. 미지정·미지원 탭은 기존 출결부(`sheet`)로 열린다. 반 관리는 별도 클릭 없이 바로 열고 출결 저장을 실행하지 않는다.
 - `/dashboard/assistant#all`로 기존 전체 업무 도구(직접 입력·자료 분석 등)를 계속 열 수 있다. `/dashboard#ai`, `?ask=` 호환 동작은 유지한다. 현황 조회는 GET만 수행하며, 학생 요일 수정은 아래 전용 PUT을 사용자가 저장할 때만 실행한다.
+
+### 전체 기능 화면 · 화면 목록 · 코디 화면 찾기 (2026-12-11)
+
+- **단일 출처**: `src/main/resources/screens/screen-catalogue.json`(`ScreenCatalogue`). 화면마다 `id`·`path`·`name`(쉬운 이름)·`purpose`(한 줄)·`actions`(주요 버튼)·`roles`(ADMIN/TUTOR/STUDENT 중 열 수 있는 역할)·`group`·`steps`(위쪽 메뉴에서 가는 길, 없으면 「전체 기능 → 묶음 → 이름」을 만들어 줌)·`related`(관련 화면 id)·`keywords`(사람들이 쓰는 말)·`screenshot`(선택, 사이트 안 경로). 묶음: 자주 쓰는 화면 / 학생·수업 / 시험·채점·오답 / 제작 / 돈·장부 / 홈페이지·홍보 / 설정·연결 / 다른 사업·관리자.
+- 로드 시 검사: id·path 중복, 없는 묶음·관련 화면, 빈 이름·하는 일, 알 수 없는 역할, 학생 전용인데 가는 길 없음 → 부팅 실패.
+- **`GET /dashboard/features`**(`dashboard_features`, ADMIN·TUTOR, 기존 `/dashboard/**` 규칙): 로그인 역할이 열 수 있는 화면만 묶음별로, 이름·한 줄 설명·「열기」. 검색 칸은 이름·하는 일·찾는 말·버튼을 띄어 쓴 말 모두 포함으로 거른다(브라우저 안, 서버 호출 없음). `?q=`로 검색어를 채워 연다.
+- `_admin_topnav`의 「전체 메뉴」 펼침 목록을 없애고 같은 자리에 「전체 기능」 버튼을 둔다. 기존 주요 버튼 6개(업무 대시보드·통합 대시보드·AI 업무 비서·F2R 영어 장부·출결부·학생명단)는 그대로다. `/dashboard` 업무 메뉴 줄에도 「전체 기능」을 더했다. 예전 메뉴의 모든 화면은 목록에 있다(메뉴에서 일부러 뺀 `/admin/analyzes`·`/admin/wiki-originals`·`/admin/wiki-analysis`는 계속 빼 둔다).
+- **MCP `f2r_screen_find`**(읽기 전용, 별도 동의 없음, grant당 분당 60회): `{query, limit?(1~10, 기본 3)}` → `{query, screens:[{name,path,url(절대 주소),group,purpose,actions,steps,related:[{name,path}],screenshot?}], allFeaturesUrl?}`. 부른 사람의 역할이 열 수 있는 화면만 준다(학생에게 원장·강사 화면은 나오지 않음). `allFeaturesUrl`은 ADMIN·TUTOR에게만. 순위: 이름 > 찾는 말 > 하는 일·버튼 > 주소(조사가 붙어도 맞음).
+- 코디 앱은 이 결과로 보기 카드 `SCREEN_FIND`(「이 화면입니다」, 최대 3줄, 이름·한 줄 설명·같은 사이트 안 「열기」 링크, 다음 일 버튼 없음)를 붙인다. 설명(단계별 안내)은 모델이 결과의 `steps`·`actions`로 직접 쓴다. 지시문에 정해진 답 틀은 넣지 않았다.
+- **빠짐 방지 테스트**: `ScreenCatalogueCoverageTest`가 모든 `@Controller` GET 화면과 `WebMvcConfig` 뷰 주소를 읽어, 목록에 없고 예외(공개 홍보·로그인 절차·상세·리다이렉트·옛 화면, 이유 필수)에도 없으면 실패한다. 새 화면을 만들면 목록에 넣는다.
 
 ### 제공 진행표의 이번 주 예정 일정 (2026-11-12)
 
@@ -6031,7 +6041,7 @@ MCP(제작·검수 세션, 원장 계정 연결):
   - `male`: 무료 CPU 모델 Supertonic M1(인강 칠판과 같음). 서버가 `codi.voice.supertonic.command`(운영은 `/opt/f2r-voice/tts`, 환경변수 `CODI_SUPERTONIC_COMMAND` — 배포 입력 `codi_voice=on`이 설치·설정한다)에 `--conti <임시 JSON> --out <임시 wav> --voice M1`(여성은 F1)을 붙여 실행한다(90초 제한, 임시 파일은 바로 삭제). `codi.voice.supertonic.enabled`(기본 false, `CODI_SUPERTONIC_ENABLED`) 꺼짐·명령 없음이면 503.
 - `GET /api/codi/calls` (ADMIN·TUTOR, 코디 허용 학원) — 그 학원의 통화 요약 카드 최신 20건 `[{id, callerName, purpose, callbackTime, summary, callerLast4, callStartedAt, durationSecs, receivedAt}]`, `Cache-Control: no-store`. 값이 없으면 null.
 - `POST /internal/elevenlabs/post-call` (로그인 없음, 서명 필수) — ElevenLabs 통화 종료 webhook. 헤더 `ElevenLabs-Signature: t=<unix초>,v0=<hex>`, `v0 = HMAC-SHA256(ELEVENLABS_WEBHOOK_SECRET, "<t>.<원문 본문>")`. 서명 불일치·헤더 없음·시각 차 30분 초과는 401, 본문 2MB 초과 413. `type=post_call_transcription`이고 `data.agent_id`가 `elevenlabs.phone-agent.id`(기본 `agent_7501m981rmfeerqtse6msdbn42nt`)일 때만 저장한다. 에이전트 분석 항목 `caller_name`·`call_purpose`·`preferred_callback_time`을 이름·용건·회신 시간으로, `analysis.transcript_summary`를 요약으로 쓴다(용건이 비면 요약으로 대신). 발신 번호는 뒷 4자리만 저장한다. 저장 학원은 `elevenlabs.phone-agent.academy-id`(환경변수 `CODI_PHONE_ACADEMY_ID`), 비어 있으면 저장하지 않는다. 같은 `conversation_id` 재전송은 저장하지 않는다. 응답 `{result: SAVED|DUPLICATE|IGNORED}`.
-- 코디 앱(`/codi`)은 「목소리: 여성/남성」 버튼(기본 여성)(이 기기에만 기억), 답마다 「소리로 듣기」 버튼, 입력창 옆 전화 모양 「음성 대화」 버튼(받아쓰기 → 보내기 → 답을 코디 목소리로 읽기 → 다시 듣기), 상단 「전화 비서가 받은 전화」 카드(30초마다 갱신)를 보인다. TTS가 503이면 기기 목소리로 대신 읽는다.
+- 코디 앱(`/codi`)은 「목소리: 여성/남성」 버튼(기본 여성)(이 기기에만 기억), 「소리로 답해」·「읽어 줘」라고 말하면 그 답을 읽기(답 아래 「소리로 듣기」 단추는 원장 결정 2026-12-11로 없앰, 「소리 꺼 줘」로 끄기), 입력창 옆 전화 모양 「음성 대화」 버튼(받아쓰기 → 보내기 → 답을 코디 목소리로 읽기 → 다시 듣기), 상단 「전화 비서가 받은 전화」 카드(30초마다 갱신)를 보인다. TTS가 503이면 기기 목소리로 대신 읽는다.
 
 ## 코디 Android M3-a — Claude 업무 에이전트 (2026-11-29)
 
