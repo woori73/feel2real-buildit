@@ -1935,7 +1935,8 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_exam_results`: `result_id` PK, `business_id`, `student_id`, `attempt_id` UNIQUE FK(tp_attempts), `grading_id` FK NULL(easy_grading_records, ON DELETE SET NULL), `exam_code`, `exam_title`, `attempt_no`(같은 회차 몇 번째 응시), `started_at`, `submitted_at`, `duration_sec`, `score`/`max_score`(배점 합), `total_count`, `correct_count`, `wrong_items` TEXT JSON `[{no, topic, reason}]`(topic = 해설의 '어법 포인트' 또는 첫 줄 유형, reason = 내 답·정답), `checked_by`/`checked_at`(NULL이면 '새 응시 기록'), `created_at`. 제출하면 바로 만들어지고 지우는 기능은 없다(퇴원 후에도 남음).
 - `student_exam_viewers`: `viewer_id` PK, `business_id`, `user_id` FK(users, TUTOR·ADMIN만 지정), `granted_by`, `granted_at`, `revoked_at`(해제 = 표시만). UNIQUE(business_id, user_id).
 - 응시 자체는 기존 `tp_attempts`/`tp_attempt_answers`를 쓴다. 앱 학생의 `tp_attempts.user_id`는 **-student_id**(회원 번호와 겹치지 않는 음수, FK 없음).
-- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다.
+- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다. 정답 키가 없는 문항(녹음·서술형, `auto_score=false` 또는 정답 없음)은 전체·맞은 수·틀린 문항에 넣지 않고 피드백에 「채점 대상 아님 N문항」으로만 적는다(2026-12-11).
+  - 학생부 읽기 파생 상태(DB `status`는 GRADED 그대로, 마이그레이션 없음): APP 기록 중 응시 마감(`tp_attempts.deadline_at`) + 30초 뒤에 제출된 것은 `TIMEOUT`(시간 초과), 정답 있는 문항을 하나도 풀지 않은 것(맞은 0, 틀린 문항 이유가 모두 「내 답 없음」)은 `NOT_TAKEN`(미응시)으로 보이고 `totalCount`·`correctCount`·`wrongItems`를 비워 점수·오답 집계에서 뺀다. 예전 기록의 「… · 정답 없음」 틀린 문항도 읽을 때 빼고 전체 수에서 덜어 낸다.
 
 ## 학원 전용 코디(학생용 파일럿) — student_codi_* (V1202, 2026-12-26 파일럿)
 
@@ -2370,7 +2371,7 @@ V1197의 `codi_plan_forms`는 원장·학원·사업체별 빈 HWPX, 양식 구�
 
 ### 코디 먼저 알리기 숨김
 
-V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 「이번 건만 넘기기」(API scope `ITEM`)는 표를 바꾸지 않고 `scope=KIND` 줄에 종류 대신 전체 키(예: `ABSENCE_MAKEUP:42`)를 넣어 그 키 하나만 계속 숨긴다. 보강 알림(`ABSENCE_MAKEUP`)은 이 줄들 중 가장 큰 숫자(= 이미 해결한 마지막 결석 `easy_attendance_events.event_id`)보다 새 결석만 다시 알리며, 코디 대화에서 승인해 저장한 보강 안내문도 같은 줄을 남긴다(새 마이그레이션 없음). 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
+V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 「이번 건만 넘기기」(API scope `ITEM`)는 표를 바꾸지 않고 `scope=KIND` 줄에 종류 대신 전체 키(예: `ABSENCE_MAKEUP:42`)를 넣어 그 키 하나만 계속 숨긴다. 보강 알림(`ABSENCE_MAKEUP`)은 이 줄들 중 가장 큰 숫자(= 넘긴 마지막 결석 `easy_attendance_events.event_id`)보다 새 결석만 다시 알린다. 결석 하나를 해결로 남길 때(알림 단추에서 시작해 승인·저장한 안내문, 또는 「보강」 등원·지각)는 `scope=KIND` 줄에 `ABSENCE_MAKEUP:event-<event_id>`를 결석마다 넣어 그 결석만 빼며, 이 줄은 넘기기 기준 숫자로 읽지 않는다(새 마이그레이션 없음). 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
 
 ### 코디 외부 비서 위임
 

@@ -230,9 +230,12 @@ public class StudentExamAppService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "응시를 찾을 수 없습니다."));
     TpExam exam = exams.findById(attempt.getExamId()).orElseThrow();
     ReviewView review = testPrep.review(p, attemptId);
-    int total = review.items().size();
-    int correct = (int) review.items().stream().filter(i -> Boolean.TRUE.equals(i.isCorrect())).count();
-    List<WrongItem> wrong = review.items().stream().filter(i -> !Boolean.TRUE.equals(i.isCorrect()))
+    // 정답 키가 없는 문항(녹음·서술형)은 채점 대상이 아니므로 전체·맞은 수·틀린 문항에 넣지 않는다.
+    List<ReviewItem> keyed = review.items().stream().filter(StudentExamAppService::hasKey).toList();
+    int ungraded = review.items().size() - keyed.size();
+    int total = keyed.size();
+    int correct = (int) keyed.stream().filter(i -> Boolean.TRUE.equals(i.isCorrect())).count();
+    List<WrongItem> wrong = keyed.stream().filter(i -> !Boolean.TRUE.equals(i.isCorrect()))
         .map(StudentExamAppService::wrongItem).toList();
     int attemptNo = (int) results.countByBusinessIdAndStudentIdAndExamCode(code.getBusinessId(), code.getStudentId(), exam.getExamCode()) + 1;
     LocalDateTime submittedAt = attempt.getSubmittedAt();
@@ -240,7 +243,8 @@ public class StudentExamAppService {
     String title = clip(exam.getTitle(), 150);
     String feedback = "재원생 앱 자동 기록 · " + attemptNo + "번째 응시"
         + (review.totalScaled() == null ? "" : " · 점수 " + review.totalScaled() + "/" + review.totalMax())
-        + " · 걸린 시간 " + minSec(durationSec);
+        + " · 걸린 시간 " + minSec(durationSec)
+        + (ungraded == 0 ? "" : " · 채점 대상 아님 " + ungraded + "문항(녹음·서술형)");
     var grading = lessonRecords.createGrading(code.getBusinessId(), code.getStudentId(), new GradingForm(null,
         submittedAt.toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
         "GRADED"), SOURCE);
@@ -255,6 +259,11 @@ public class StudentExamAppService {
   StudentAppCode session(AuthenticatedPrincipal p) {
     return codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "접속 코드로 다시 로그인해 주세요."));
+  }
+
+  /** 자동 채점 문항이고 정답 키가 있으면 채점 대상. */
+  static boolean hasKey(ReviewItem i) {
+    return i.autoScore() && i.correctAnswer() != null && !i.correctAnswer().isBlank();
   }
 
   static WrongItem wrongItem(ReviewItem i) {

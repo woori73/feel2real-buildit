@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalize, hideButtons, safeHref, wantsBriefing, render, MAX } = require('../../main/resources/static/js/codi_proactive_alerts.js');
+const { normalize, hideButtons, safeHref, wantsBriefing, render, takeRef, dropRef, MAX } = require('../../main/resources/static/js/codi_proactive_alerts.js');
 
 // 아주 작은 DOM 흉내: 만든 요소와 클릭 처리만 기록한다.
 function fakeDoc() {
@@ -162,4 +162,44 @@ test('given 보강 알림 when 「이번 건만 넘기기」·「이 알림 끄�
     assert.equal(box.hidden, true);
   }
   assert.deepEqual(hidden, [['ABSENCE_MAKEUP:12', 'ITEM'], ['ABSENCE_MAKEUP:12', 'KIND']]);
+});
+
+const TWO_STUDENTS = {
+  ...ABSENCE,
+  actions: [{ type: 'ASK', label: '김○수 안내문', value: '김○수(중2반, 12월 8일) 보강 안내문 초안 써 줘', ref: 'ABSENCE_MAKEUP:10' },
+    { type: 'ASK', label: '이○ 안내문', value: '이○(고1반, 12월 9일) 보강 안내문 초안 써 줘', ref: 'ABSENCE_MAKEUP:12' },
+    { type: 'HIDE', label: '이번 건만 넘기기', value: 'ITEM' }, { type: 'HIDE', label: '이 알림 끄기', value: 'KIND' }]
+};
+
+test('given 학생별 보강 단추 when A 학생 단추를 누르고 보내면 then A 학생 결석 연결값만 한 번 붙는다', () => {
+  // given
+  dropRef();
+  const doc = fakeDoc();
+  const box = doc.createElement('details');
+  render(box, [TWO_STUDENTS], { input: 'INPUT', box, fill: () => {} });
+  // when
+  all(box).find(n => n.textContent === '김○수 안내문').listeners.click();
+  const first = takeRef('김○수(중2반, 12월 8일) 보강 안내문 초안 써 줘');
+  const second = takeRef('다른 일');
+  // then
+  assert.deepEqual(all(box).filter(n => n.tag === 'button').map(n => n.textContent),
+    ['김○수 안내문', '이○ 안내문', '이번 건만 넘기기', '이 알림 끄기']);
+  assert.equal(first, 'ABSENCE_MAKEUP:10');
+  assert.equal(second, null);
+});
+
+test('given 단추로 채운 뒤 when 입력창을 비우거나 연결값이 이상하면 then 아무것도 붙지 않는다', () => {
+  // given
+  const doc = fakeDoc();
+  const box = doc.createElement('details');
+  const odd = { ...ABSENCE, actions: [{ type: 'ASK', label: '안내문', value: '보강 안내문', ref: 'ABSENCE_MAKEUP:1;DROP' }] };
+  render(box, [TWO_STUDENTS], { input: 'INPUT', box, fill: () => {} });
+  all(box).find(n => n.textContent === '이○ 안내문').listeners.click();
+  // when
+  dropRef();
+  const afterClear = takeRef('일반 공지 써 줘');
+  // then
+  assert.equal(afterClear, null);
+  assert.equal(normalize([odd])[0].actions[0].ref, undefined);
+  assert.equal(normalize([ALERT])[0].actions[0].ref, undefined);
 });

@@ -26,6 +26,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -64,6 +66,7 @@ public class EasyLessonRecordService {
   private final FileStorage storage;
   private final EasyWeaknessNoteRepository weaknesses;
   private final ImageSanitizer sanitizer;
+  private AppTimeouts appTimeouts;
 
   public EasyLessonRecordService(EasyLessonRecordRepository lessons, EasyGradingRecordRepository gradings,
       EasyGradingPhotoRepository photos, EasyStudentRepository students, EasyBusinessRepository businesses,
@@ -80,6 +83,22 @@ public class EasyLessonRecordService {
     this.weaknesses = weaknesses;
     this.sanitizer = sanitizer;
   }
+
+  /** 재원생 앱 응시(source=APP) 중 시간 제한을 넘겨 제출된 것을 알려 준다(studentapp이 구현). 없으면 시간 초과를 가리지 않는다. */
+  public interface AppTimeouts {
+    Set<Long> timedOut(List<Long> gradingIds);
+  }
+
+  @Autowired(required = false)
+  void setAppTimeouts(AppTimeouts appTimeouts) {
+    this.appTimeouts = appTimeouts;
+  }
+
+  /** 재원생 앱이 남긴 채점 기록의 source(StudentExamAppService.SOURCE와 같은 값). */
+  static final String APP_SOURCE = "APP";
+  /** 학생부에서만 보이는 파생 상태(DB에는 GRADED로 남아 있음): 미응시·시간 초과는 채점 완료로 세지 않는다. */
+  public static final String NOT_TAKEN = "NOT_TAKEN";
+  public static final String TIMEOUT = "TIMEOUT";
 
   /* ---------------- 요청·응답 ---------------- */
 
@@ -327,7 +346,8 @@ public class EasyLessonRecordService {
         .stream().map(this::view).toList();
     List<GradingView> gradingViews = gradings
         .findByBusiness_BusinessIdAndStudent_StudentIdOrderByGradedOnDescGradingIdDesc(businessId, studentId)
-        .stream().map(this::view).toList();
+        .stream().map(this::view).map(EasyLessonRecordService::appOutcome).toList();
+    gradingViews = withTimeouts(gradingViews);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("studentId", s.getStudentId());
     out.put("name", s.getName());
@@ -343,6 +363,49 @@ public class EasyLessonRecordService {
     out.put("weakness", notes.isEmpty() ? null : notes.get(0));
     out.put("weaknessHistory", notes.size() > 1 ? notes.subList(1, notes.size()) : List.of());
     return out;
+  }
+
+  /**
+   * 재원생 앱 응시 기록(APP)을 학생부에 보일 모양으로 바꾼다. 정답이 없는 문항(녹음·서술형 — 이유가 「정답 없음」)은 틀린 문항·전체 수에서
+   * 빼고, 정답 있는 문항을 하나도 풀지 않았으면(맞은 0, 틀린 문항이 모두 「내 답 없음」) 미응시로 둔다. 다른 기록은 그대로.
+   */
+  static GradingView appOutcome(GradingView g) {
+    if (!APP_SOURCE.equals(g.source()) || !"GRADED".equals(g.status())) return g;
+    List<WrongItem> keyed = g.wrongItems().stream().filter(w -> !keyless(w)).toList();
+    int keyless = g.wrongItems().size() - keyed.size();
+    boolean noneAnswered = !keyed.isEmpty() && (g.correctCount() == null || g.correctCount() == 0)
+        && keyed.stream().allMatch(EasyLessonRecordService::unanswered);
+    if (noneAnswered) return notGraded(g, NOT_TAKEN);
+    if (keyless == 0) return g;
+    Integer total = g.totalCount() == null ? null : Math.max(0, g.totalCount() - keyless);
+    return new GradingView(g.gradingId(), g.studentId(), g.lessonRecordId(), g.gradedOn(), g.subjectArea(), g.material(),
+        total, g.correctCount(), keyed, g.feedback(), g.status(), g.source(), g.photos());
+  }
+
+  /** 시간 제한을 넘겨 제출된 앱 응시는 시간 초과로 둔다(미응시보다 우선). */
+  private List<GradingView> withTimeouts(List<GradingView> views) {
+    if (appTimeouts == null) return views;
+    List<Long> ids = views.stream().filter(g -> APP_SOURCE.equals(g.source())
+        && ("GRADED".equals(g.status()) || NOT_TAKEN.equals(g.status()))).map(GradingView::gradingId).toList();
+    if (ids.isEmpty()) return views;
+    Set<Long> late = appTimeouts.timedOut(ids);
+    if (late.isEmpty()) return views;
+    return views.stream().map(g -> late.contains(g.gradingId()) ? notGraded(g, TIMEOUT) : g).toList();
+  }
+
+  /** 채점 완료로 세지 않는 기록: 점수·틀린 문항을 비워 평균·오답 집계에서 빠지게 한다(피드백 글은 남긴다). */
+  static GradingView notGraded(GradingView g, String status) {
+    return new GradingView(g.gradingId(), g.studentId(), g.lessonRecordId(), g.gradedOn(), g.subjectArea(), g.material(),
+        null, null, List.of(), g.feedback(), status, g.source(), g.photos());
+  }
+
+  /** 앱 기록의 이유 「내 답 ① · 정답 없음」 = 정답 키가 없는 문항(채점 대상 아님). */
+  static boolean keyless(WrongItem w) {
+    return w.reason() != null && w.reason().strip().endsWith("정답 없음");
+  }
+
+  static boolean unanswered(WrongItem w) {
+    return w.reason() != null && w.reason().strip().startsWith("내 답 없음");
   }
 
   /** 틀린 문항을 분야·유형(topic)별로 모은다. topic이 없으면 채점 분야, 그것도 없으면 "분류 없음". 많이 틀린 순. */

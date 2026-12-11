@@ -11,9 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTu
 import f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -40,21 +38,28 @@ class CodiProactiveAlerts {
   static final int BRIEF_ITEMS = 5;
   static final int GOV_DAYS = 7;
   static final Pattern KEY = Pattern.compile("[A-Z_]{3,20}(?::[a-z0-9-]{1,40})?");
-  /** 결석 뒤 보강이 아직 안 잡힌 학생 알림. hideKey는 「ABSENCE_MAKEUP:<보인 결석 중 가장 큰 출결 id>」. */
+  /** 결석 뒤 보강이 아직 안 잡힌 학생 알림. hideKey는 「ABSENCE_MAKEUP:<보인 결석 중 가장 큰 출결 id>」(「이번 건만 넘기기」용). */
   static final String ABSENCE = "ABSENCE_MAKEUP";
   static final int ABSENCE_DAYS = 7;
   static final int ABSENCE_NAMES = 3;
   static final String MAKEUP_WORD = "보강";
+  /** 결석 한 건을 해결로 남긴 줄의 키 앞부분: 「ABSENCE_MAKEUP:event-<출결 id>」(scope=KIND, 그 결석만 계속 숨김). */
+  static final String ABSENCE_EVENT = ABSENCE + ":event-";
+  /** 「보강 안내문 만들기」가 대화 요청에 붙여 돌려보내는 연결값: 「ABSENCE_MAKEUP:<출결 id>-<출결 id>…」(화면에 보이지 않음). */
+  static final Pattern REF = Pattern.compile(ABSENCE + ":([0-9]{1,18}(?:-[0-9]{1,18}){0,19})");
 
-  record Action(String type, String label, String value) {
+  /** ref: ASK 단추가 대화 요청에 숨겨 붙이는 연결값(없으면 null, JSON에서 빠짐). */
+  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+  record Action(String type, String label, String value, String ref) {
+    Action(String type, String label, String value) { this(type, label, value, null); }
     static Action ask(String label, String command) { return new Action("ASK", label, command); }
     static Action open(String href) { return new Action("OPEN", "열기", href); }
     /** 카드의 숨기기 단추를 바꾼다. value = ITEM(이 건만 계속) 또는 KIND(이 종류 계속). 없으면 기본 「다음에」·「다시 보지 않기」. */
     static Action hide(String label, String scope) { return new Action("HIDE", label, scope); }
   }
 
-  /** 최근 결석 한 건(정정되지 않은 ABSENT). recordedAt은 출결을 기록한 시각(지표용, 없을 수 있음). */
-  record Absence(long eventId, long studentId, String student, String className, LocalDate on, LocalDateTime recordedAt) {}
+  /** 최근 결석 한 건(정정되지 않은 ABSENT). */
+  record Absence(long eventId, long studentId, String student, String className, LocalDate on) {}
 
   /** 「보강」이라고 메모한 등원·지각 기록. 결석 뒤 날짜에 있으면 그 결석은 보강이 잡힌 것으로 본다. */
   record Makeup(long studentId, LocalDate on) {}
@@ -181,21 +186,22 @@ class CodiProactiveAlerts {
         ? upTo(safe(() -> absences(principal, workspace, hides(principal, workspace)), List.<Absence>of()), key)
         : List.of();
     store(principal, workspace, stored, target);
-    if (!skipped.isEmpty()) LOG.info(resolution("SKIP", skipped, LocalDateTime.now(clock)));
+    // 넘기기는 해결이 아니다: 해결 지표(alert_resolved)에 세지 않고 따로 남긴다.
+    if (!skipped.isEmpty()) LOG.info(skip(skipped));
   }
 
   /**
-   * 코디 대화에서 원장이 승인해 저장한 학부모 안내문이 보강 안내면, 지금 알림에 있는 결석을 해결로 기록한다(이번 건 숨김과 같은 줄).
-   * 「알림에서 해결까지」 지표 한 줄을 남긴다. 보강 안내가 아니거나 남은 결석이 없으면 아무것도 하지 않는다.
+   * 알림의 「보강 안내문 만들기」에서 시작해 원장이 승인·저장한 안내문이면, 그 단추에 연결된 결석만 해결로 남긴다(결석마다 한 줄).
+   * 안내문 내용(「보강」이라는 낱말)으로는 판단하지 않는다. 연결된 결석 중 지금 알림에 남은 것만 쓴다(다른 결석·다른 학원 id는 무시).
    */
-  void resolveByNotice(AuthenticatedPrincipal principal, long academy, String title, String body) {
-    if (academy == CodiAppAccess.PERSONAL || !mentionsMakeup(title, body)) return;
+  void resolveByNotice(AuthenticatedPrincipal principal, long academy, List<Long> eventIds) {
+    if (academy == CodiAppAccess.PERSONAL || eventIds == null || eventIds.isEmpty()) return;
     var hides = hides(principal, academy);
     if (hides.stream().anyMatch(h -> "KIND".equals(h.scope()) && ABSENCE.equals(h.key()))) return; // 알림을 끈 사람
-    var open = absences(principal, academy, hides);
-    if (open.isEmpty()) return;
-    store(principal, academy, "KIND", absenceKey(open));
-    LOG.info(resolution("NOTICE_DRAFT", open, LocalDateTime.now(clock)));
+    var linked = absences(principal, academy, hides).stream().filter(a -> eventIds.contains(a.eventId())).toList();
+    if (linked.isEmpty()) return;
+    for (var a : linked) store(principal, academy, "KIND", ABSENCE_EVENT + a.eventId());
+    LOG.info(resolution("NOTICE_DRAFT", linked));
   }
 
   private void store(AuthenticatedPrincipal principal, long workspace, String scope, String key) {
@@ -243,8 +249,7 @@ class CodiProactiveAlerts {
     int unpaid = count(() -> ((Number) coordinator.getObject().tuitionStatus(owner, business, null, null)
         .getOrDefault("notFullyPaidCount", 0)).intValue());
     int grading = count(() -> records.pending(business).size());
-    var absences = safe(() -> unresolved(absenceRows(business, today), makeupRows(business, today), absenceWatermark(hides)),
-        List.<Absence>of());
+    var absences = safe(() -> openAbsences(principal, academy, business, today, hides), List.<Absence>of());
     return new Facts(admin, true, approvals, stalled, gov.size(), nearest(gov), unpaid, grading,
         slots(list, today), slots(list, today.plusDays(1)), releases, inbox, absences);
   }
@@ -254,22 +259,36 @@ class CodiProactiveAlerts {
     var owner = principal.forCodiAcademy(academy);
     Long business = businesses.allowedBusinesses(owner).stream().findFirst().map(b -> b.businessId()).orElse(null);
     if (business == null) return List.of();
-    LocalDate today = LocalDate.now(clock);
-    return unresolved(absenceRows(business, today), makeupRows(business, today), absenceWatermark(hides));
+    return openAbsences(principal, academy, business, LocalDate.now(clock), hides);
+  }
+
+  /**
+   * 알림에 남길 결석. 그 사이 「보강」 등원·지각으로 해결된 결석은 결석마다 한 줄로 남기고 해결 지표(MAKEUP_ATTENDANCE)를 한 번 쓴다.
+   * 같은 결석은 다음 번에 이미 남긴 줄로 걸러져 두 번 세지 않는다. 알림을 끈 사람은 남기지 않는다.
+   */
+  private List<Absence> openAbsences(AuthenticatedPrincipal principal, long academy, long business, LocalDate today,
+      List<Hide> hides) {
+    var rows = absenceRows(business, today);
+    var makeups = makeupRows(business, today);
+    long watermark = absenceWatermark(hides);
+    var resolved = resolvedEvents(hides);
+    var madeUp = madeUp(rows, makeups, watermark, resolved);
+    if (!madeUp.isEmpty() && hides.stream().noneMatch(h -> "KIND".equals(h.scope()) && ABSENCE.equals(h.key()))) {
+      for (var a : madeUp) store(principal, academy, "KIND", ABSENCE_EVENT + a.eventId());
+      LOG.info(resolution("MAKEUP_ATTENDANCE", madeUp));
+    }
+    return unresolved(rows, makeups, watermark, resolved);
   }
 
   /** 최근 {@link #ABSENCE_DAYS}일(한국 날짜, 오늘 포함) 정정되지 않은 결석. 퇴원·졸업 학생은 뺀다. */
   private List<Absence> absenceRows(long business, LocalDate today) {
-    return db.query("SELECT e.event_id,e.student_id,s.name,c.name,e.occurred_on,e.created_at"
+    return db.query("SELECT e.event_id,e.student_id,s.name,c.name,e.occurred_on"
             + " FROM easy_attendance_events e JOIN easy_students s ON s.student_id=e.student_id"
             + " LEFT JOIN easy_classes c ON c.class_id=e.class_id"
             + " WHERE e.business_id=? AND e.event_type='ABSENT' AND e.superseded=0 AND s.status='ENROLLED'"
             + " AND e.occurred_on BETWEEN ? AND ? ORDER BY e.occurred_on,e.event_id LIMIT 200",
-        (row, n) -> {
-          var recorded = row.getTimestamp(6);
-          return new Absence(row.getLong(1), row.getLong(2), row.getString(3), row.getString(4),
-              row.getDate(5).toLocalDate(), recorded == null ? null : recorded.toLocalDateTime());
-        },
+        (row, n) -> new Absence(row.getLong(1), row.getLong(2), row.getString(3), row.getString(4),
+            row.getDate(5).toLocalDate()),
         business, java.sql.Date.valueOf(today.minusDays(ABSENCE_DAYS - 1)), java.sql.Date.valueOf(today));
   }
 
@@ -389,11 +408,32 @@ class CodiProactiveAlerts {
         + (byStudent.size() > ABSENCE_NAMES ? " 외 " + (byStudent.size() - ABSENCE_NAMES) + "명" : "");
     String title = "최근 일주일 결석 " + byStudent.size() + "명, 보강이 아직 안 잡혔어요.";
     String detail = who + ". 보강 안내문 초안은 제가 쓸게요. 보내기는 직접 해 주세요.";
-    String ask = "최근 일주일 결석했는데 보강이 아직 안 잡힌 " + who
-        + " 학부모님께 보낼 보강 안내문 초안 써 줘. 학생 실명은 넣지 말고 보강 날짜·시간은 비워 둬.";
-    return new Alert(ABSENCE, 72, title, detail,
-        List.of(Action.ask("보강 안내문 만들기", ask), Action.hide("이번 건만 넘기기", "ITEM"), Action.hide("이 알림 끄기", "KIND")),
-        absenceKey(absences));
+    var actions = new ArrayList<Action>();
+    // 안내문은 학생마다 따로 만든다. 단추마다 그 학생의 결석 id를 숨겨 붙여, 승인·저장하면 그 학생 결석만 해결로 남긴다.
+    for (var same : byStudent.values().stream().limit(ABSENCE_NAMES).toList()) {
+      String line = absenceLine(same);
+      String ask = "최근 일주일 결석했는데 보강이 아직 안 잡힌 " + line
+          + " 학부모님께 보낼 보강 안내문 초안 써 줘. 학생 실명은 넣지 말고 보강 날짜·시간은 비워 둬.";
+      String label = byStudent.size() == 1 ? "보강 안내문 만들기"
+          : CoordinatorService.maskName(same.getFirst().student()) + " 안내문";
+      actions.add(new Action("ASK", label, ask, absenceRef(same)));
+    }
+    actions.add(Action.hide("이번 건만 넘기기", "ITEM"));
+    actions.add(Action.hide("이 알림 끄기", "KIND"));
+    return new Alert(ABSENCE, 72, title, detail, List.copyOf(actions), absenceKey(absences));
+  }
+
+  /** 한 학생 결석들의 연결값: ABSENCE_MAKEUP:10-11. */
+  static String absenceRef(List<Absence> sameStudent) {
+    return ABSENCE + ":" + String.join("-", sameStudent.stream().map(a -> String.valueOf(a.eventId())).toList());
+  }
+
+  /** 대화 요청이 돌려준 연결값의 출결 id. 형식이 다르면 빈 목록. */
+  static List<Long> refIds(String ref) {
+    if (ref == null) return List.of();
+    var m = REF.matcher(ref);
+    if (!m.matches()) return List.of();
+    return java.util.Arrays.stream(m.group(1).split("-")).map(Long::parseLong).distinct().toList();
   }
 
   /** 김○수(중2반, 12월 8일·12월 10일). 반이 없으면 날짜만. */
@@ -409,20 +449,39 @@ class CodiProactiveAlerts {
     return ABSENCE + ":" + absences.stream().mapToLong(Absence::eventId).max().orElse(0);
   }
 
-  /** 이미 해결(이번 건 넘기기·보강 안내문 저장)한 결석의 가장 큰 출결 id. 그보다 큰 id(새 결석)만 다시 알린다. */
+  /** 「이번 건만 넘기기」로 넘긴 카드의 가장 큰 출결 id. 그보다 큰 id(새 결석)만 다시 알린다(event- 줄은 세지 않는다). */
   static long absenceWatermark(List<Hide> hides) {
     return hides.stream().filter(h -> "KIND".equals(h.scope()) && h.key().startsWith(ABSENCE + ":"))
         .map(h -> h.key().substring(ABSENCE.length() + 1)).filter(id -> id.matches("[0-9]{1,18}"))
         .mapToLong(Long::parseLong).max().orElse(0);
   }
 
+  /** 결석마다 해결로 남긴 줄(ABSENCE_MAKEUP:event-<id>)의 출결 id. */
+  static java.util.Set<Long> resolvedEvents(List<Hide> hides) {
+    return hides.stream().filter(h -> "KIND".equals(h.scope()) && h.key().startsWith(ABSENCE_EVENT))
+        .map(h -> h.key().substring(ABSENCE_EVENT.length())).filter(id -> id.matches("[0-9]{1,18}"))
+        .map(Long::parseLong).collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
   /**
-   * 해결 안 된 결석: 워터마크보다 새 결석 중, 같은 학생이 결석일 뒤에 「보강」 메모가 있는 등원·지각을 하지 않은 것.
+   * 해결 안 된 결석: 워터마크보다 새 결석 중, 결석마다 해결로 남기지 않았고,
+   * 같은 학생이 결석일 뒤에 「보강」 메모가 있는 등원·지각을 하지 않은 것.
    */
-  static List<Absence> unresolved(List<Absence> absences, List<Makeup> makeups, long watermark) {
-    return absences.stream().filter(a -> a.eventId() > watermark)
-        .filter(a -> makeups.stream().noneMatch(m -> m.studentId() == a.studentId() && m.on().isAfter(a.on())))
+  static List<Absence> unresolved(List<Absence> absences, List<Makeup> makeups, long watermark, java.util.Set<Long> resolved) {
+    return absences.stream().filter(a -> a.eventId() > watermark && !resolved.contains(a.eventId()))
+        .filter(a -> !madeUpLater(a, makeups))
         .toList();
+  }
+
+  /** 아직 해결로 남기지 않았는데 「보강」 등원·지각이 생긴 결석(넘긴 것·이미 남긴 것 제외). 해결 지표에 한 번만 센다. */
+  static List<Absence> madeUp(List<Absence> absences, List<Makeup> makeups, long watermark, java.util.Set<Long> resolved) {
+    return absences.stream().filter(a -> a.eventId() > watermark && !resolved.contains(a.eventId()))
+        .filter(a -> madeUpLater(a, makeups))
+        .toList();
+  }
+
+  private static boolean madeUpLater(Absence a, List<Makeup> makeups) {
+    return makeups.stream().anyMatch(m -> m.studentId() == a.studentId() && m.on().isAfter(a.on()));
   }
 
   /** 「이번 건만 넘기기」를 누른 카드에 있던 결석(키의 id 이하). */
@@ -433,20 +492,21 @@ class CodiProactiveAlerts {
     return absences.stream().filter(a -> a.eventId() <= last).toList();
   }
 
-  static boolean mentionsMakeup(String title, String body) {
-    return (title != null && title.contains(MAKEUP_WORD)) || (body != null && body.contains(MAKEUP_WORD));
-  }
-
   /**
-   * 「알림에서 해결까지」 지표 한 줄(운영 로그). 알림은 결석이 기록되는 순간 생기므로 가장 이른 결석 기록 시각부터 해결까지의 분을 쓴다.
+   * 해결 지표 한 줄(운영 로그). via = NOTICE_DRAFT(알림 단추에서 만든 안내문 승인·저장) 또는 MAKEUP_ATTENDANCE(「보강」 등원·지각).
+   * 알림을 원장에게 처음 보인 시각은 저장하지 않으므로 걸린 분은 쓰지 않는다(결석 기록 시각은 원장 작업 시간이 아님).
    * 학생 이름·id는 넣지 않고 건수만 쓴다.
    */
-  static String resolution(String via, List<Absence> resolved, LocalDateTime now) {
-    var recorded = resolved.stream().map(Absence::recordedAt).filter(java.util.Objects::nonNull).min(Comparator.naturalOrder());
-    String minutes = recorded.map(at -> String.valueOf(Math.max(0, Duration.between(at, now).toMinutes()))).orElse("-");
+  static String resolution(String via, List<Absence> resolved) {
     long students = resolved.stream().map(Absence::studentId).distinct().count();
     return "codi-metric alert_resolved kind=" + ABSENCE + " via=" + via + " absences=" + resolved.size()
-        + " students=" + students + " minutesFromAlert=" + minutes;
+        + " students=" + students;
+  }
+
+  /** 「이번 건만 넘기기」 지표 한 줄. 해결이 아니므로 alert_resolved와 이름을 나눈다. */
+  static String skip(List<Absence> skipped) {
+    long students = skipped.stream().map(Absence::studentId).distinct().count();
+    return "codi-metric alert_skipped kind=" + ABSENCE + " absences=" + skipped.size() + " students=" + students;
   }
 
   /** 맨 앞 카드만 호칭으로 시작해 한 사람이 먼저 말을 거는 느낌을 준다. */

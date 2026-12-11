@@ -22,7 +22,8 @@ class CodiWorkReadsTest {
   final CoordRecordActions records = mock(CoordRecordActions.class);
   final CoordStudentActions classes = mock(CoordStudentActions.class);
   final CoordIdentityRepository roster = mock(CoordIdentityRepository.class);
-  final CodiWorkReads service = new CodiWorkReads(access, identities, events, records, classes, roster);
+  final DailyAttendance daily = mock(DailyAttendance.class);
+  final CodiWorkReads service = new CodiWorkReads(access, identities, events, records, classes, roster, daily);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "ADMIN").forCodiAcademy(12);
   final CoordStudentIdentity.Candidate selected = new CoordStudentIdentity.Candidate(46L, "김○우", 2, List.of(), "ref");
   final LocalDate friday = LocalDate.of(2026, 12, 4);
@@ -54,6 +55,20 @@ class CodiWorkReadsTest {
     // then
     assertThat(result.data()).containsEntry("total", 1);
     assertThat(result.data().toString()).contains("김○우", "결석", "14:20").doesNotContain("등원", "김진우");
+  }
+
+  @Test void givenWholeAcademyToday_whenNoEventType_thenReturnTheExpectedRosterNotOnlyRecordedEvents() {
+    // given
+    when(daily.read(8L, friday, null)).thenReturn(new DailyAttendance.Sheet(friday.toString(), null,
+        List.of(new DailyAttendance.Group("금요반", 1, 0, 0, 1, List.of(
+            new DailyAttendance.Student("김○우", "등원", "14:20"), new DailyAttendance.Student("이○나", "미기록", null)))),
+        null));
+    // when
+    var result = service.attendance(8L, null, Map.of("period", "TODAY"), friday);
+    // then
+    assertThat(result.data()).containsEntry("date", "2026-12-04").doesNotContainKey("students");
+    assertThat(result.data().toString()).contains("금요반", "김○우", "이○나", "미기록", "unrecorded=1");
+    verifyNoInteractions(events);
   }
 
   @Test void givenSelectedStudent_whenReadingWeekAndDateRange_thenLimitQueryToThatStudentAndThoseDays() {

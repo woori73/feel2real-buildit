@@ -467,6 +467,27 @@ class EasyAttendanceServiceTest {
   }
 
   @Test
+  @DisplayName("given 4주 전 등원만 있는 학생 when 기준일을 옮겨 학생 요약 then 그 기준일의 4주로 다시 보고 반 요일로 돌아간다")
+  void studentOverviewAsOf() {
+    // given — 11-02(월) 등원 기록, 반 요일은 월·수
+    Long classId = newClass("A반", null);
+    EasyStudent ganada = student("가나");
+    service.assign(BIZ, classId, ganada.getStudentId());
+    members.forEach(m -> ReflectionTestUtils.setField(m, "assignedOn", LocalDate.of(2026, 10, 1)));
+    service.record(BIZ, new RecordForm(classId, ganada.getStudentId(), "CHECK_IN", "2026-11-02T15:00", null));
+
+    // when
+    var near = service.studentOverview(BIZ, LocalDate.of(2026, 11, 10)).getFirst();
+    var later = service.studentOverview(BIZ, LocalDate.of(2026, 12, 11)).getFirst();
+
+    // then
+    assertThat(near.weekdaySource()).isEqualTo("ATTENDANCE");
+    assertThat(near.weekdays()).containsExactly("MON");
+    assertThat(later.weekdaySource()).isEqualTo("CLASS");
+    assertThat(later.weekdays()).containsExactly("MON", "WED");
+  }
+
+  @Test
   @DisplayName("given 없는 사업체 when 학생 요약 then 거절한다")
   void studentOverviewNeedsBusiness() {
     // when / then
