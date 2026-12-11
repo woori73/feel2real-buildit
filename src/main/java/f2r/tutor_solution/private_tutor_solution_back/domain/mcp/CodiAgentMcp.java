@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsences;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemories;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codidevice.CodiDevices;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
+  @org.springframework.beans.factory.annotation.Autowired private CodiDevices devices;
   static final String PREFIX = "codi-turn.";
   @org.springframework.beans.factory.annotation.Autowired private CodiDemoTools demo;
   @org.springframework.beans.factory.annotation.Autowired
@@ -194,7 +196,26 @@ public class CodiAgentMcp {
   }
 
   static boolean ownerDraftTool(String name) {
-    return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name);
+    return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name)
+        || CodiDevices.DRAFTS.contains(name);
+  }
+
+  /** 학원 기기 읽기(외부 연결도 코디 연결 coord:draft로). 원장 학원의 기기만. */
+  Object connectorRead(McpOAuth.Identity identity, String name, JsonNode args) {
+    if (!CodiDevices.READS.contains(name) || !identity.scopes().contains(McpOAuth.COORD_DRAFT))
+      throw McpOAuth.error(403, "tool_not_granted");
+    var owner = identity.principal();
+    return deviceRead(owner.forCodiAcademy(access.requireAcademy(owner)), name, args);
+  }
+
+  private Object deviceRead(AuthenticatedPrincipal p, String name, JsonNode args) {
+    try {
+      return CodiDevices.LIST.equals(name) ? devices.list(p) : devices.read(p, args.path("deviceId").asText(null));
+    } catch (IllegalArgumentException e) {
+      return Map.of("error", e.getMessage());
+    } catch (org.springframework.web.server.ResponseStatusException e) {
+      return Map.of("error", Objects.toString(e.getReason(), "invalid_request"));
+    }
   }
 
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
@@ -213,6 +234,7 @@ public class CodiAgentMcp {
       if (demo.allowed(name, academy, identity)) available.add(demo.definition(name));
     }
     available.add(CodiMemories.definition());
+    available.addAll(CodiDevices.definitions());
     if (canSchedule(identity, academy)) available.add(CodiScheduledAbsences.definition());
     return available;
   }
@@ -224,7 +246,9 @@ public class CodiAgentMcp {
     var owner = identity.principal();
     long academy = access.requireAcademy(owner);
     try (var turn = open(owner, academy, identity.grantId())) {
-      callForModel(turn, name, args);
+      var reply = callForModel(turn, name, args).value();
+      // 학원 기기 초안은 검사에 걸리면 카드 없이 이유만 돌려준다(대기함에 빈 카드를 두지 않는다).
+      if (reply instanceof Map<?, ?> map && map.containsKey("error")) return reply;
       inbox.store(owner, academy, turn.decisions());
     }
     return Map.of("status", "AWAITING_OWNER_BUTTON", "reviewUrl", oauth.base() + "/codi");
@@ -263,6 +287,26 @@ public class CodiAgentMcp {
         var draft=memories.prepare(i.principal(),args);
         propose(turn,name,draft,draft.path("subject").asText()+" · "+draft.path("note").asText());
         return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+      }
+    }
+    if (CodiDevices.READS.contains(name) || CodiDevices.DRAFTS.contains(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || !i.scopes().contains(McpOAuth.COORD_DRAFT))
+          throw McpOAuth.error(403, "tool_not_granted");
+        if (CodiDevices.READS.contains(name)) return new ToolReply(deviceRead(i.principal(), name, args), false);
+        CodiDevices.Prepared draft;
+        try {
+          draft = CodiDevices.SAVE.equals(name) ? devices.prepare(i.principal(), args) : devices.prepareAsk(i.principal(), args);
+        } catch (IllegalArgumentException e) {
+          return new ToolReply(Map.of("error", e.getMessage()), false);
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+          return new ToolReply(Map.of("error", Objects.toString(e.getReason(), "invalid_request")), false);
+        }
+        propose(turn, name, draft.args(), draft.summary());
+        return new ToolReply(draft.vaultSuggested()
+            ? Map.of("status", "AWAITING_OWNER_BUTTON", "vaultSuggested", true,
+                "note", "비밀값은 저장하지 않았습니다. 코디 금고(/codi/settings)에 넣도록 권하고, 금고 항목 이름만 vaultItemName에 연결하세요.")
+            : Map.of("status", "AWAITING_OWNER_BUTTON"), false);
       }
     }
     if (CodiScheduledAbsences.TOOL.equals(name)) {
@@ -426,6 +470,12 @@ public class CodiAgentMcp {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
       memories.approve(i.principal(),decision.id(),decision.arguments());
       return Map.of("saved",true);
+    }
+    if (CodiDevices.DRAFTS.contains(decision.tool())) {
+      if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403, "tool_not_granted");
+      return CodiDevices.SAVE.equals(decision.tool())
+          ? devices.apply(i.principal(), decision.arguments())
+          : devices.applyAsk(i.principal(), decision.id(), decision.arguments());
     }
     if (CodiScheduledAbsences.TOOL.equals(decision.tool())) {
       if (!canSchedule(i, academy)) throw McpOAuth.error(403, "tool_not_granted");

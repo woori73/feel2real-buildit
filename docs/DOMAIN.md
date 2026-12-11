@@ -2272,6 +2272,17 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `assistant_room_links`(Entity `AssistantRoomLink`, 서비스 `AssistantRoomLinks`): `id` PK, `room_id` FK CASCADE, `label` VARCHAR(20)(링크로 쓴 글의 이름), `token_hash` VARCHAR(64) UNIQUE(SHA-256 hex, 원문 미저장), `created_at`, `expires_at`(기본 30일), `revoked_at` NULL(끈 시각), `last_used_at` NULL(마지막으로 화면을 열거나 글을 쓴 시각). 방·이름마다 켜진 링크는 하나(같은 이름으로 새로 만들면 이전 것을 끈다). CRUD: 원장 만들기(하나 또는 기본 피클·제미나이·그록 한 번에)·목록·끄기(행은 남김). 수정 없음. 방을 지우면 함께 삭제.
 - 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
 
+## 학원 기기 — codi_academy_devices (V1213, 원장 지시 2026-12-11)
+
+원장이 학원 전자기기(카드단말기·인터넷·인터넷전화·프린터·컴퓨터·로봇청소기 등)를 코디에 등록하면 코디가 사용법·A/S 연락처·고장 대처를 기억하고, 비서방에 조사를 부탁해 답을 출처와 함께 합친다. Entity `CodiAcademyDevice`, 서비스 `CodiDevices`(패키지 `domain.codidevice`).
+
+- 왜 새 표인가: 코디 기억 카드(`codi_person_memories`)는 원장별 「대상 + 메모 한 칸(1000자, 8자리 이상 숫자 거절)」이라 A/S 대표번호(예: 1588-0000)·칸별 출처·첨부를 담을 수 없다. 연락처 화면은 휴대폰 해시 맞추기라 맞지 않는다. 기기는 원장 한 사람이 아니라 학원 단위다.
+- 칸: `id` VARCHAR(36) PK, `academy_id` BIGINT(코디 학원 — `CodiAppAccess.requireAcademy`), `name` VARCHAR(60), `kind` VARCHAR(30), `maker_model` VARCHAR(100), `location` VARCHAR(60), `installed_on`·`warranty_until` DATE NULL, `service_contact` VARCHAR(200)(공개 대표번호·웹사이트 — 개인 휴대폰 번호면 거절), `contract_note` VARCHAR(1000), `usage_note` VARCHAR(2000), `troubleshooting_note` TEXT(4000자), `vault_item_name` VARCHAR(60)(코디 금고 항목 **이름만**), `attachment_ids` VARCHAR(400)(코디 자료함 `codi_inbox_items.id` JSON 배열, 최대 5 — 저장 때 내 자료함 파일인지 확인), `sources` TEXT(칸별 출처 JSON 배열 `{field, by: OWNER·CODI·ASSISTANT, label, roomId?, postId?, at}`, 최근 60개), `created_by`, `created_at`·`updated_at` DATETIME(6). 인덱스 `(academy_id, name)`. 학원당 200대.
+- 비밀값: 공유기 관리자 암호·단말기 PIN·카드번호처럼 보이는 값은 저장 전에 「[코디 금고]」로 바꾸고 승인 카드·도구 결과에 `vaultSuggested`를 붙인다(코디가 금고를 권함). 개인 휴대폰 번호는 「[개인 번호 뺌]」, 주민번호는 지운다.
+- 출처: 비서방 답을 반영할 때 서버가 그 글(`assistant_room_posts`, 원장 계정 방)을 찾아 작성자 이름을 `label`로 정한다(AI가 이름을 지어낼 수 없음). 원장·코디 글이면 OWNER·CODI.
+- CRUD: 만들기·고치기·지우기 모두 코디 초안 → 원장 승인 카드(코디 기억과 같은 흐름). 고치기·지우기는 초안 때의 `updated_at`과 다르면 409. 원장 화면에서 바로 지우기도 된다. **삭제는 코디 기억·비서방과 같이 물리 삭제**(되살릴 이력 없음, 원장이 언제든 지울 수 있어야 함). 학원이 다르면 404.
+- 번호: 작성 시점 main 운영 마이그레이션 max는 V1211(#1691), 열린 PR이 V1210(#1653)·V1212(#1693)를 쓰고 있어 V1213. 병합 순서에 따라 번호를 다시 맞춘다. 신규 표 하나라 1단계.
+
 ## 학교별 적중 리포트 (V1162)
 
 - `hit_reports`는 `easy_businesses` 소속 시험 정보, 분석 및 준비 요약, 3명 이상인 선택 집계 JSON, `ALL`/`RANGE` 기준과 사유, `DRAFT`/`CONFIRMED` 상태, 확정자·시각 및 리비전을 저장한다. `share_token`은 nullable unique이며 소프트 삭제와 회수 시 비운다.

@@ -76,3 +76,12 @@ test('given 설정 시트 when 열면 then 비서·고급만 템플릿에 있고
   assert.match(sheet, /<option value="auto">자동<\/option>/);
   assert.match(sheet, /data-brain="auto" aria-checked="true">자동</);
 });
+
+test('given 학원 기기 키 when 고르면 then 학원 기기 화면을 열고 개인 비서에서는 열지 않는다', () => {
+  // given / when
+  const devices = target('devices', false);
+  // then
+  assert.equal(devices.href, '/codi/devices');
+  assert.equal(devices.label, '학원 기기 보기');
+  assert.equal(target('devices', true), null);
+});

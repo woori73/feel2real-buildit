@@ -6312,6 +6312,22 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 - 세지 않는 경우: 자기 링크(같은 계정 또는 초대한 원장과 같은 휴대폰 번호), 이미 귀속된 계정, 같은 휴대폰 번호의 다른 계정이 이미 귀속된 경우(같은 사람 중복 가입), 링크를 누르기 전부터 있던 계정, 없는 코드.
 - 초대 화면: 코디 첫 화면 오른쪽 위 「초대」 → 시트 `#codiInviteSheet`(내 초대 링크·링크 복사·카카오톡으로 보내기·휴대폰 공유·「내 링크로 n명이 가입했어요」·주소록에서 찾기 `/codi/contacts`). 보내기는 원장이 버튼을 눌러 직접 한다. 코디는 자동으로 보내지 않고 학부모·학생 연락처로 초대하지 않는다. 보상 문구·남은 초대 수 제한은 없다(보상은 `CodiInviteService.grantReward` 자리만, 원장 결정 대기).
 
+### 학원 기기 (V1213, 2026-12-11)
+
+로그인한 ADMIN·TUTOR 원장의 학원(`CodiAppAccess.requireAcademy`)만. 학원이 다른 기기는 404.
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/devices` | 「학원 기기」 화면. 기기마다 카드 하나(이름·종류·제조사/모델·위치·A/S·보증·금고 항목 이름·고장 대처/사용법/계약 메모 접기·첨부·출처). 코디 답의 화면 카드 키 `devices`(「학원 기기 보기」)로 연다. 업무 학원이 없으면 `/codi`로 302. |
+| `GET /api/dashboard/codi-agent/devices` | `[{deviceId,name,kind,makerModel,location,warrantyUntil,serviceContact,updatedAt,installedOn,usageNote,troubleshootingNote,contractNote,vaultItemName,attachmentIds[],sourceLabels[]}]` 이름 순. `Cache-Control: no-store`. |
+| `DELETE /api/dashboard/codi-agent/devices/{id}` | 204. 물리 삭제. |
+
+**MCP 도구**(코디 연결 `coord:draft`. 코디 앱과 외부 Claude 앱 연결이 같은 목록을 본다)
+- `f2r_device_list {}` → `{devices:[…위 목록의 요약 칸], screenUrl:"/codi/devices"}`.
+- `f2r_device_read {deviceId}` → 기기 전체 칸 + `attachments:[{inboxId,url:"/codi/inbox/{id}/file"}]` + `sources:[{field,by,label,roomId?,postId?,at}]` + `note`.
+- `f2r_device_save {action: CREATE|UPDATE|DELETE, deviceId?, fields?:{name,kind,makerModel,location,installedOn,warrantyUntil,serviceContact,contractNote,usageNote,troubleshootingNote,vaultItemName,attachmentIds[]}, source?:{by: OWNER|CODI|ASSISTANT, roomId?, postId?}}` → 쓰지 않고 원장 승인 카드만 만든다 `{status:"AWAITING_OWNER_BUTTON", vaultSuggested?:true, note?}`. 원장이 [승인]하면 카드에 보인 값 그대로 저장한다(`{message,deviceId}`). 외부 연결은 코디 화면의 승인 대기함으로 간다(`reviewUrl`). 날짜 형식·글자 수·모르는 칸·남의 첨부는 `{error}`, A/S 칸의 개인 휴대폰 번호는 거절. 비밀값은 「[코디 금고]」로 바뀌어 저장되지 않는다.
+- `f2r_device_ask {deviceId, symptom?(≤500), needs?:[MANUAL|SERVICE_CONTACT|FIX_STEPS], roomId?}` → 승인 카드(올릴 본문 그대로 표시). 본문은 서버가 만든다: 기기 종류·제조사/모델·증상·필요한 것·「공식 출처를 적고 확인 못 한 것은 확인 필요」·요청 번호(기기 id 앞 8자). 이름·위치·메모·A/S·금고 이름은 넣지 않고 증상의 휴대폰 번호·비밀값은 뺀다. 승인하면 `roomId`가 없을 때 「학원 기기 조사」 방을 만들거나(원장당 하나, 같은 요청 키) 다시 써서 「코디」 이름으로 올린다 → `{message, roomId, postId}`. 답은 `assistant_room_read`로 읽고, 합칠 때 `f2r_device_save`의 `source`에 그 글을 넣는다.
+
 ### 사람별 기억 카드와 코디 기억 설정
 
 로그인한 ADMIN·TUTOR 원장의 학원을 서버에서 정한다. 코디 앱 연결의 `coord:draft` 범위에서 `f2r_person_memory_prepare {category,subject,note}`가 원장 또는 학생·보호자에 관한 일반 메모의 초안을 반환한다. 원장 승인 후 저장한다. 초안을 만든 뒤 해당 기억 설정이 바뀌면 다시 승인을 받아야 한다. 연락처·계좌는 별도 기억 설정에서 직접 입력한다.

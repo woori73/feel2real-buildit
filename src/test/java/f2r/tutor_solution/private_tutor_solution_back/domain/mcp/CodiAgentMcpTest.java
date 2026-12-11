@@ -403,4 +403,41 @@ class CodiAgentMcpTest {
     // then
     assertThat(card).isEqualTo("비서방에 글 올리기\n작성자: 코파일럿 · 코디 전달\n저는 안내문을 맡겠습니다.");
   }
+
+  @Test
+  void givenDeviceSave_whenModelCalls_thenOnlyOwnerButtonSavesAndReadsRunDirectly() throws Exception {
+    // given
+    var devices = mock(f2r.tutor_solution.private_tutor_solution_back.domain.codidevice.CodiDevices.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "devices", devices);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT)));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scoped = owner.forCodiAcademy(12L);
+    var args = json.createObjectNode().put("action", "CREATE");
+    var prepared = json.createObjectNode().put("action", "CREATE").put("deviceId", "fixed");
+    when(devices.prepare(scoped, args)).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.codidevice.CodiDevices.Prepared(prepared, "학원 기기 새로 저장 · 프린터", true));
+    when(devices.list(scoped)).thenReturn(Map.of("devices", List.of()));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      Object reply = bridge.call(turn, "f2r_device_save", args);
+      Object list = bridge.call(turn, "f2r_device_list", json.createObjectNode());
+
+      // then: 초안 카드만 만들고 저장은 하지 않는다
+      assertThat(reply).isInstanceOf(Map.class);
+      assertThat(((Map<?, ?>) reply).get("status")).isEqualTo("AWAITING_OWNER_BUTTON");
+      assertThat(((Map<?, ?>) reply).get("vaultSuggested")).isEqualTo(true);
+      assertThat(list).isEqualTo(Map.of("devices", List.of()));
+      var card = turn.decisions().getFirst();
+      assertThat(card.arguments()).isEqualTo(prepared);
+      assertThat(card.displaySummary()).isEqualTo("학원 기기 새로 저장 · 프린터");
+      verify(devices, never()).apply(any(), any());
+
+      // when: 원장이 승인하면
+      bridge.approve(owner, 12, "grant", card);
+
+      // then
+      verify(devices).apply(scoped, prepared);
+    }
+  }
 }

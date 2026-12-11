@@ -1,0 +1,36 @@
+/* 색·간격·카드 모양은 codi_ui.css(마지막에 읽음)의 --codi-* 토큰을 쓴다. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid #3e775a; outline-offset: 2px; }
+#codiDevices { max-width: 640px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 16px 32px; }
+.cd-bar { display: flex; align-items: center; gap: 12px; }
+.cd-bar h1 { margin: 0; font-size: 1.75rem; }
+.cd-round { display: grid; place-items: center; width: var(--codi-tap); height: var(--codi-tap); border-radius: var(--codi-r-pill);
+  border: 1px solid var(--codi-line); background: var(--codi-raised); color: var(--codi-ink); }
+.cd-lead { margin: 12px 4px 0; color: var(--muted); font-size: .9375rem; }
+#cdStatus { margin: 8px 4px; color: var(--muted); }
+#cdStatus:empty { display: none; }
+.cd-list { margin: 0; padding: 0; list-style: none; }
+.cd-card { margin-top: var(--codi-s3); padding: var(--codi-s4); border: 1px solid var(--codi-line); border-radius: var(--codi-r-card); background: var(--codi-surface); }
+.cd-empty p { margin: 0; color: var(--muted); }
+.cd-head { display: flex; align-items: center; gap: 8px; }
+.cd-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.cd-kind { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--codi-accent-soft); color: var(--codi-accent); font-size: .8125rem; font-weight: 700; }
+.cd-meta { margin: 4px 0 0; color: var(--muted); font-size: .9375rem; overflow-wrap: anywhere; }
+.cd-facts { margin: 10px 0 0; display: grid; gap: 4px; }
+.cd-facts div { display: flex; gap: 10px; }
+.cd-facts dt { flex: none; width: 5.5em; color: var(--muted); font-size: .875rem; }
+.cd-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+details { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+summary { min-height: 32px; cursor: pointer; font-weight: 600; }
+.cd-card .cd-note { font-size: var(--codi-t-md); margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--ink); }
+.cd-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.cd-files a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--codi-raised); border: 1px solid var(--codi-line);
+  color: var(--codi-ink); text-decoration: none; font-size: .875rem; }
+.cd-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.cd-source { flex: 1; min-width: 0; color: var(--muted); }
+.cd-delete { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--codi-line-strong); background: transparent; color: var(--codi-warn); cursor: pointer; }

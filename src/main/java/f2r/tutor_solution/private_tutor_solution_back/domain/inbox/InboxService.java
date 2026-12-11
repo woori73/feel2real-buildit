@@ -154,6 +154,13 @@ public class InboxService {
     return read(owned(owner(p), id, false));
   }
 
+  /** 내 자료함에 남아 있는 파일인가(학원 기기 첨부 확인용). 파일 이름을 돌려주고, 아니면 거절한다. */
+  public String requireOwnedFile(AuthenticatedPrincipal p, String id) {
+    var item = owned(owner(p), id, false);
+    if (item.storageKey == null || "DISCARDED".equals(item.state)) throw denied();
+    return item.filename;
+  }
+
   private InboxItem gradingItem(AuthenticatedPrincipal p, String id) {
     var item = owned(owner(p), id, false);
     if (!"GRADING".equals(item.purpose) || item.storageKey == null || "DISCARDED".equals(item.state)) throw denied();
