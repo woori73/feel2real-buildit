@@ -29,7 +29,7 @@ test('given 카메라 when 사진 촬영과 삭제 then 닫힌 패널 위에서 
   await list.getByRole('button',{name:/크게 보기/}).click();
   await expect(page.getByRole('dialog').locator('img')).toBeVisible();
   await page.getByRole('button',{name:'닫기',exact:true}).click();
-  await list.getByRole('button',{name:/빼기/}).click();
+  await list.getByRole('button',{name:/삭제/}).click();
   await expect(list).toBeHidden();
   await expect(page.locator('#codiWorkSend')).toBeDisabled();
   expect(state.calls).toHaveLength(0);

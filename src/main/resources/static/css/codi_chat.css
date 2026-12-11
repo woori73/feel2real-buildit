@@ -133,7 +133,8 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-photo-add input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 .codi-photo-list { list-style: none; display: flex; align-items: flex-start; gap: 8px;
   max-width: 100%; min-width: 0; overflow-x: auto; margin: 0; padding: 4px 0; }
-.codi-photo-list li { display: flex; flex: none; align-items: center; border-radius: 8px; }
+.codi-photo-list li { position: relative; display: flex; flex: none; align-items: center; border-radius: 8px;
+  padding: 6px 6px 0 0; }
 .codi-attachment-tile { display: grid; align-content: center; width: 64px; height: 64px; padding: 0;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
   overflow: hidden; cursor: zoom-in; font: inherit; }
@@ -141,8 +142,14 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-attachment-tile:has(small) { width: 104px; padding: 4px; text-align: left; }
 .codi-attachment-tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
 .codi-attachment-tile small { color: var(--muted); font-size: .7rem; }
-.codi-photo-remove, #codiAttachmentDialog button { min-width: 44px; min-height: 44px; color: var(--ink);
+#codiAttachmentDialog button { min-width: 44px; min-height: 44px; color: var(--ink);
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+/* 사진 삭제: 썸네일 오른쪽 위 작은 원(누르는 범위는 ::before로 36px 유지) */
+.codi-photo-remove { position: absolute; top: 0; right: 0; display: grid; place-items: center;
+  width: 22px; height: 22px; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--card); border-radius: 50%;
+  background: rgba(20, 20, 20, .78); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.codi-photo-remove::before { content: ""; position: absolute; inset: -7px; }
+.codi-photo-remove:disabled { opacity: .4; cursor: default; }
 #codiAttachmentDialog { max-width: 94vw; max-height: 90dvh; border: 1px solid var(--line);
   border-radius: 16px; background: var(--card); color: var(--ink); padding: 12px; }
 #codiAttachmentDialog :is(header, nav) { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
