@@ -18,9 +18,8 @@ const folder = process.env.SETUP_EVIDENCE;
     await Promise.all([page.waitForEvent('framenavigated', {
       predicate: frame => frame === page.mainFrame() && frame.url() === root + '/codi'
     }), click('나중에')]);
-    const settingsLink = page.locator('a.codi-setup-badge[href="/codi/setup"]');
-    await expect(settingsLink).toHaveCount(1);
-    await page.goto(root + await settingsLink.getAttribute('href'));
+    // 메뉴에서 세팅 링크는 빠졌다(코디에게 「세팅 열어줘」로 연다). 같은 주소로 바로 연다.
+    await page.goto(root + '/codi/setup');
     // The initial profile response fills the form. Wait for it before entering bank details.
     await expect(page.getByLabel('학원 이름')).toHaveValue('새봄 영어교실');
     const [profileSaved] = await Promise.all([
@@ -75,9 +74,7 @@ const folder = process.env.SETUP_EVIDENCE;
     await click('닫기');
     await click('세팅 완료'); await expect(page.locator('#step4')).toBeVisible(); await shot('4-complete');
     await Promise.all([page.waitForURL(root+'/codi'), page.getByRole('link',{name:'업무 화면으로'}).click()]);
-    await page.getByRole('button',{name:'메뉴 열기'}).click();
-    await expect(page.getByRole('link',{name:'세팅 3/3 완료'})).toBeVisible();
-    await page.keyboard.press('Escape'); await expect(page.locator('#codiDrawer')).toBeHidden();
+    // 메뉴에는 세팅 진행 표시가 없다(완료 결과는 MySQL 시험이 DB로 확인한다).
     const connection = page.getByRole('button', {name:'동의하고 연결'});
     await expect(connection).toBeVisible();
     const [consent] = await Promise.all([
