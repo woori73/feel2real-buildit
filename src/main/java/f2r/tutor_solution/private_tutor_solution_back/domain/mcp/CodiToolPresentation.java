@@ -97,7 +97,12 @@ public final class CodiToolPresentation {
     lines.add(action);
     if (!title.isEmpty()) lines.add(title);
     // 비서방 글은 원장이 올릴 본문을 그대로 보고 승인한다.
-    if (McpAssistantRoomTools.POST.equals(tool)) lines.add(field(tool, args, "body"));
+    // 다른 비서의 답을 코디가 대신 올리면 원래 비서 이름을 함께 보인다.
+    if (McpAssistantRoomTools.POST.equals(tool)) {
+      String relayedFrom = field(tool, args, "relayedFrom");
+      if (!relayedFrom.isEmpty()) lines.add("작성자: " + relayedFrom.replace('\n', ' ') + " · 코디 전달");
+      lines.add(field(tool, args, "body"));
+    }
     String month = field(tool, args, "month");
     if (!month.isEmpty()) lines.add("대상 월 · " + month);
     for (String key : java.util.List.of("amount", "paidAmount", "billedAmount")) {

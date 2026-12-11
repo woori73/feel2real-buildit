@@ -36,6 +36,8 @@ public class AssistantRoomService {
   public static final int PAGE = 50;
   public static final String OWNER_LABEL = "원장";
   public static final String CODI_LABEL = "코디";
+  /** 코디가 대신 올린 다른 비서의 글 이름 뒤에 붙는 표시. */
+  public static final String RELAY_SUFFIX = " · 코디 전달";
   /** 비서 전용 글쓰기 링크 하나가 한 시간에 올릴 수 있는 글 수. */
   public static final int LINK_POSTS_PER_HOUR = 10;
 
@@ -127,6 +129,26 @@ public class AssistantRoomService {
   /** 코디(원장의 비서)가 원장 승인 뒤에 쓰는 글. 이름은 항상 「코디」, 종류는 CODI. */
   public PostView postAsCodi(AuthenticatedPrincipal owner, long roomId, String requestId, String body, Long replyTo) {
     return post(room(owner, roomId), requestId, CODI_LABEL, AssistantRoomPost.AuthorKind.CODI, null, body, replyTo, null);
+  }
+
+  /**
+   * 비서방에 직접 들어오지 못하는 비서의 답을 코디가 원장 승인 뒤 대신 올리는 글(코디 앱 내부 연결만 부른다).
+   * 이름은 「{relayedFrom} · 코디 전달」, 종류는 RELAYED — 다른 AI 글과 같은 참고 자료이며 지시가 아니다.
+   */
+  public PostView postAsRelay(AuthenticatedPrincipal owner, long roomId, String requestId, String relayedFrom,
+      String body, Long replyTo) {
+    String label = relayName(relayedFrom) + RELAY_SUFFIX;
+    return post(room(owner, roomId), requestId, label, AssistantRoomPost.AuthorKind.RELAYED, null, body, replyTo, null);
+  }
+
+  /** 전달하는 비서 이름: 1~20자 한 줄, 「원장」「코디」는 쓸 수 없다. */
+  static String relayName(String raw) {
+    String value = raw == null ? "" : raw.strip();
+    if (value.isEmpty() || value.length() > LABEL_LIMIT || CONTROL.matcher(value).find())
+      throw bad("relayedFrom은 " + LABEL_LIMIT + "자 이내의 원래 비서 이름(예: 코파일럿)으로 쓰세요.");
+    if (Set.of(OWNER_LABEL, CODI_LABEL, "codi").contains(value.toLowerCase(Locale.ROOT)))
+      throw bad("relayedFrom에는 「원장」「코디」가 아닌 원래 비서 이름을 쓰세요.");
+    return value;
   }
 
   /** 비서 전용 글쓰기 링크로 쓴 글. 이름은 링크를 만들 때 원장이 정한 이름이고, 링크마다 시간당 글 수를 제한한다. */

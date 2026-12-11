@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const API = '/api/dashboard/codi-agent/assistant-rooms';
-  const KIND_LABEL = Object.freeze({ AI_CONNECTOR: 'AI', AI_LINK: '비서', OWNER: '원장', CODI: '코디' });
+  const KIND_LABEL = Object.freeze({ AI_CONNECTOR: 'AI', AI_LINK: '비서', OWNER: '원장', CODI: '코디', RELAYED: '코디 전달' });
   const LINK_STATUS = Object.freeze({ ACTIVE: '켜짐', REVOKED: '꺼짐', EXPIRED: '만료' });
 
   // 코디에게 보낼 정리 요청 문장. 방 번호를 넣어 코디가 assistant_room_read로 처음부터 끝까지 읽게 한다.

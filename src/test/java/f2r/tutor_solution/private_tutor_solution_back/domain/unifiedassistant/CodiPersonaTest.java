@@ -104,6 +104,22 @@ class CodiPersonaTest {
   }
 
   @Test
+  void givenRelayOrCodiOwnPost_whenReadingBothEnginePrompts_thenRelayKeepsOriginalAuthorAndCodiNeverPosesAsModel() {
+    // given: 코디가 비서방에 「ChatGPT가 전달합니다」로 시작해 모델 1인칭으로 쓴 글(2026-12-11)
+    String chat = CodiMessages.SYSTEM;
+    // when
+    String agent = CodiAgentPrompt.SYSTEM;
+    // then: 두 엔진 모두 같은 규칙
+    for (String system : java.util.List.of(chat, agent)) {
+      assertThat(system).contains("코디가 자기 말로 비서방에 쓸 때는 코디로만 씁니다",
+          "모델 이름으로 자기를 소개하거나",
+          "relayedFrom=그 비서 이름", "본문은 고치지 않고 그대로 올립니다",
+          "비서방에 직접 들어오지 못하는 비서(코파일럿·빅스비 등)", "맡기기(공유)로 넘기고",
+          "그 비서의 답을 사용자가 붙여 오면 relayedFrom으로 올립니다");
+    }
+  }
+
+  @Test
   void givenSystemPrompt_whenCheckingForPerRequestValues_thenNoDateOrTimeIsMixedIn() {
     // given
     String system = CodiMessages.SYSTEM;
