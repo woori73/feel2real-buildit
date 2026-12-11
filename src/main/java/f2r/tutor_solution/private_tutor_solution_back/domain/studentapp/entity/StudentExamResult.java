@@ -95,6 +95,13 @@ public class StudentExamResult {
     this.createdAt = createdAt;
   }
 
+  /** 채점 기록 정리(f2r_grading_cleanup)와 그 되돌리기만 쓴다: 전체·맞은 수·틀린 문항을 바꾼다(점수는 그대로). */
+  public void rescore(Integer totalCount, Integer correctCount, String wrongItems) {
+    this.totalCount = totalCount;
+    this.correctCount = correctCount;
+    this.wrongItems = wrongItems;
+  }
+
   public void check(Long by, LocalDateTime now) {
     if (checkedAt != null) return;
     this.checkedBy = by;

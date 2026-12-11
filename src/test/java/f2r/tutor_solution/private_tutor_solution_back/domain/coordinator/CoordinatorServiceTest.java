@@ -315,8 +315,6 @@ class CoordinatorServiceTest {
         .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "CLASS", REQ, 3L, "CREATE", null, ""))
         .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
-    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, null, ""))
-        .isInstanceOf(AccessDeniedException.class).hasMessage("관리자만 쓸 수 있습니다.");
     assertThat(adminJob.getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
     verify(jobs, never()).save(any());
     verify(events, never()).save(any());
@@ -611,5 +609,124 @@ class CoordinatorServiceTest {
     assertThat(undone.get("status")).isEqualTo("cancelled");
     verify(actions).undo(eq(CoordStudentActions.CLASS_ASSIGN), any(), any());
     assertThat(store.get(draft.get("jobId")).getKind()).isEqualTo(CoordStudentActions.CLASS_ASSIGN);
+  }
+
+  /* ---------------- 약점 정리(원장 허용)·채점 기록 정리 ---------------- */
+
+  private CoordRecordActions recordActions;
+  private CoordGradingCleanup cleanupActions;
+
+  private void withRecordAndCleanupActions() {
+    recordActions = mock(CoordRecordActions.class);
+    when(recordActions.areas()).thenReturn(java.util.Set.of("RECORD"));
+    when(recordActions.kinds()).thenReturn(java.util.Set.of(CoordRecordActions.GRADING_RECORD));
+    cleanupActions = mock(CoordGradingCleanup.class);
+    when(cleanupActions.areas()).thenReturn(java.util.Set.of(CoordGradingCleanup.KIND));
+    when(cleanupActions.kinds()).thenReturn(java.util.Set.of(CoordGradingCleanup.KIND));
+    service = new CoordinatorService(jobs, events, attendance, access, identities, List.of(recordActions, cleanupActions),
+        clock(NOW));
+  }
+
+  private static tools.jackson.databind.JsonNode weaknessArgs(long studentId) {
+    return tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(Map.of("studentId", studentId,
+        "summary", "관계대명사 약함", "topics", List.of(Map.of("topic", "관계대명사", "level", "HIGH", "evidence", "12/1 3번"))));
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) 자기 학원 학생 when 약점 정리 저장 then 저장하고 기록을 남긴다")
+  void weaknessSave_ownerOwnStudent() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    var args = weaknessArgs(11L);
+    when(recordActions.saveWeakness(3L, args)).thenReturn(Map.of("studentId", 11L, "displayName", "김○수",
+        "studentGrade", 2, "saved", true, "noteId", 70L, "bookPath", "/easy/records?studentId=11"));
+
+    // when
+    var result = service.weaknessSave(PILOT, 3L, args, "https://f2r.test");
+
+    // then
+    assertThat(result).containsEntry("saved", true).containsEntry("bookUrl", "https://f2r.test/easy/records?studentId=11");
+    verify(identities).requireLinkedStudent(3L, 11L);
+    verify(jobs).save(org.mockito.ArgumentMatchers.argThat(j -> "WEAKNESS_SAVE".equals(j.getKind())));
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) when 다른 학원 학생·다른 학원으로 약점 정리 저장 then 거절하고 쓰지 않는다")
+  void weaknessSave_ownerOtherAcademyRefused() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    when(identities.requireLinkedStudent(3L, 99L)).thenThrow(new IllegalArgumentException("이 사업체에서 대상 학생을 찾을 수 없습니다."));
+    org.mockito.Mockito.doThrow(new AccessDeniedException("다른 학원")).when(access).requireAllowedBusiness(PILOT, 9L);
+
+    // when & then
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, weaknessArgs(99L), ""))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 9L, weaknessArgs(11L), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(recordActions, never()).saveWeakness(any(), any());
+    verify(jobs, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("given 관리자 when 그 학원 학생이 아닌 학생의 약점 정리 then 거절한다")
+  void weaknessSave_adminOtherAcademyStudentRefused() {
+    // given
+    withRecordAndCleanupActions();
+    identities = mock(CoordStudentIdentity.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "identities", identities);
+    when(identities.describe(3L, 99L)).thenThrow(new IllegalArgumentException("이 사업체에서 대상 학생을 찾을 수 없습니다."));
+
+    // when & then
+    assertThatThrownBy(() -> service.weaknessSave(ADMIN, 3L, weaknessArgs(99L), ""))
+        .isInstanceOf(IllegalArgumentException.class);
+    verify(recordActions, never()).saveWeakness(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) when 채점 기록 정리 초안 → 대화 확인 then 학생 선택 없이 학원 단위로 실행하고 약점 다시 정리할 학생 수를 알린다")
+  void gradingCleanup_ownerDraftThenConfirm() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    Map<String, Object> counts = Map.of("timeoutRows", 1L, "notTakenRows", 0L, "keylessRows", 2L, "keylessItems", 3,
+        "gradingRows", 2, "examResultRows", 1, "studentsAffected", 2, "weaknessToRegenerate", 1L);
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", counts, "gradingIds", List.of(1L, 2L), "resultGradingIds", List.of(2L)), "정리 요약", "정리 요약");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.execute(eq(CoordGradingCleanup.KIND), any())).thenReturn(Map.of("label", "디지털 모의고사 채점 기록 정리",
+        "batchId", "b-1", "counts", counts, "weaknessStudentIds", List.of(11L)));
+
+    // when
+    var view = service.requestGradingCleanup(PILOT, "grant", REQ, 3L, "");
+    @SuppressWarnings("unchecked") var summary = (Map<String, Object>) view.get("summary");
+    var done = service.confirmFromChat(PILOT, (String) view.get("jobId"), (String) view.get("planHash"), "");
+
+    // then
+    assertThat(summary.get("title")).isEqualTo("정리 요약");
+    assertThat(summary.get("counts").toString()).contains("timeoutRows");
+    assertThat(done.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat((String) done.get("message")).contains("백업", "약점 정리를 다시 할 학생 1명");
+    verify(cleanupActions).execute(eq(CoordGradingCleanup.KIND), any());
+    verify(identities, never()).requireLinkedStudent(anyLong(), anyLong());
+  }
+
+  @Test
+  @DisplayName("given 정리할 기록 없음 when 채점 기록 정리 초안 then 초안을 만들지 않고 NOTHING_TO_CLEAN")
+  void gradingCleanup_nothingToClean() {
+    // given
+    withRecordAndCleanupActions();
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", Map.of("gradingRows", 0), "gradingIds", List.of(), "resultGradingIds", List.of()), "0건", "0건");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.nothingToClean(draft)).thenReturn(true);
+
+    // when
+    var out = service.requestGradingCleanup(ADMIN, "grant", REQ, 3L, "");
+
+    // then
+    assertThat(out).containsEntry("status", "NOTHING_TO_CLEAN");
+    verify(jobs, never()).save(any());
   }
 }
