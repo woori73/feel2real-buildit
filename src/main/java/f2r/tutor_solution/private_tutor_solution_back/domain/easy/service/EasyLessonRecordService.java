@@ -400,11 +400,11 @@ public class EasyLessonRecordService {
   }
 
   /** 앱 기록의 이유 「내 답 ① · 정답 없음」 = 정답 키가 없는 문항(채점 대상 아님). */
-  static boolean keyless(WrongItem w) {
+  public static boolean keyless(WrongItem w) {
     return w.reason() != null && w.reason().strip().endsWith("정답 없음");
   }
 
-  static boolean unanswered(WrongItem w) {
+  public static boolean unanswered(WrongItem w) {
     return w.reason() != null && w.reason().strip().startsWith("내 답 없음");
   }
 

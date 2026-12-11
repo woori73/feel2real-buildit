@@ -43,4 +43,8 @@ public interface EasyGradingRecordRepository extends JpaRepository<EasyGradingRe
   List<EasyGradingRecord> findByLessonRecord_LessonRecordId(Long lessonRecordId);
 
   List<EasyGradingRecord> findByBusiness_BusinessIdAndStatusOrderByGradedOnDescGradingIdDesc(Long businessId, String status);
+
+  /** 채점 기록 정리(f2r_grading_cleanup): 한 학원의 특정 출처·상태 기록. */
+  List<EasyGradingRecord> findByBusiness_BusinessIdAndSourceAndStatusOrderByGradingIdAsc(Long businessId, String source,
+      String status);
 }

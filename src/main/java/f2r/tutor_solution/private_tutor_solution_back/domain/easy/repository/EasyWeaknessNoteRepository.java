@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyWeaknessNoteRepository extends JpaRepository<EasyWeaknessNote, Long> {
   List<EasyWeaknessNote> findTop10ByBusiness_BusinessIdAndStudent_StudentIdOrderByNoteIdDesc(Long businessId, Long studentId);
+
+  boolean existsByBusiness_BusinessIdAndStudent_StudentId(Long businessId, Long studentId);
 }
