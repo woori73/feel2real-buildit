@@ -312,4 +312,61 @@ class AssistantRoomServiceTest {
     // then
     assertThat(listed).extracting(AssistantRoomService.RoomView::roomId).containsExactly(1L);
   }
+
+  AssistantRoomPost earlier(String label, AssistantRoomPost.AuthorKind kind, String body, LocalDateTime at) {
+    return withId(AssistantRoomPost.of(1L, label, kind, null, body, null,
+        "99999999-2222-4333-8444-555555555555", null, at), 50L);
+  }
+
+  @Test
+  void givenSameAuthorRepostsSameBodyWithNewRequestId_whenPosted_thenFirstPostIsReturnedWithoutSecondSave() {
+    // given: 웹 화면을 새로 열어 같은 글을 다시 보냄 (줄바꿈만 \r\n으로 다름)
+    var first = earlier("그록", AssistantRoomPost.AuthorKind.AI_CONNECTOR, "사례 조사 결과\n1. 첫째", NOW.minusMinutes(2));
+    when(posts.findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(1L, "그록", "AI_CONNECTOR"))
+        .thenReturn(Optional.of(first));
+
+    // when
+    var saved = service.postAsConnector(owner, 1L, request("그록", "사례 조사 결과\r\n1. 첫째 "), "그록");
+
+    // then
+    assertThat(saved.postId()).isEqualTo(50L);
+    verify(posts, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void givenSameAuthorWithDifferentBody_whenPosted_thenNewPostIsSaved() {
+    // given
+    var first = earlier("그록", AssistantRoomPost.AuthorKind.AI_CONNECTOR, "첫 의견", NOW.minusMinutes(2));
+    when(posts.findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(1L, "그록", "AI_CONNECTOR"))
+        .thenReturn(Optional.of(first));
+
+    // when
+    var saved = service.postAsConnector(owner, 1L, request("그록", "두 번째 의견"), "그록");
+
+    // then
+    assertThat(saved.postId()).isNotEqualTo(50L);
+    verify(posts).saveAndFlush(any());
+  }
+
+  @Test
+  void givenSameBodyOlderThanOneDay_whenPosted_thenNewPostIsSaved() {
+    // given
+    var first = earlier("그록", AssistantRoomPost.AuthorKind.AI_CONNECTOR, "매일 점검 이상 없음", NOW.minusHours(25));
+    when(posts.findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(1L, "그록", "AI_CONNECTOR"))
+        .thenReturn(Optional.of(first));
+
+    // when
+    service.postAsConnector(owner, 1L, request("그록", "매일 점검 이상 없음"), "그록");
+
+    // then
+    verify(posts).saveAndFlush(any());
+  }
+
+  @Test
+  void givenTextsDifferingOnlyInLineEndsAndEdges_whenCompared_thenSame() {
+    // given / when / then
+    assertThat(AssistantRoomService.sameText("a\r\nb ", " a\nb")).isTrue();
+    assertThat(AssistantRoomService.sameText("a b", "a  b")).isFalse();
+    assertThat(AssistantRoomService.sameText(null, "a")).isFalse();
+  }
 }

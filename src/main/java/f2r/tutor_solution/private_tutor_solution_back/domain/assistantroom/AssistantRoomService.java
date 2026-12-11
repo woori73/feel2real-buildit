@@ -141,6 +141,8 @@ public class AssistantRoomService {
     if (replyTo != null && posts.findByIdAndRoomId(replyTo, room.getId()).isEmpty())
       throw bad("답글 대상 글을 이 방에서 찾을 수 없습니다.");
     var now = now();
+    var repeated = repeatOfLatest(room.getId(), label, kind, body, replyTo, now);
+    if (repeated.isPresent()) return view(repeated.get());
     if (linkId != null && posts.countByLinkIdAndCreatedAtAfter(linkId, now.minusHours(1)) >= LINK_POSTS_PER_HOUR)
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "한 시간에 " + LINK_POSTS_PER_HOUR + "개까지 올릴 수 있습니다.");
     AssistantRoomPost saved;
@@ -202,6 +204,22 @@ public class AssistantRoomService {
     map.put("gemini", Pattern.compile("(?i)gemini|제미나이|google"));
     map.put("muse", Pattern.compile("(?i)muse|뮤즈|(?<![a-z])meta(?![a-z])"));
     return map;
+  }
+
+  /**
+   * 같은 작성자가 바로 앞 글과 같은 본문을 하루 안에 다시 보내면(웹 화면을 새로 열어 다시 보내기 등) 새 글을 만들지 않고 앞 글을 돌려준다.
+   * 요청 ID가 달라도 같은 글로 본다. 줄바꿈(\r\n·\n)과 앞뒤 공백 차이는 같은 본문으로 본다.
+   */
+  private java.util.Optional<AssistantRoomPost> repeatOfLatest(Long roomId, String label,
+      AssistantRoomPost.AuthorKind kind, String body, Long replyTo, LocalDateTime now) {
+    return posts.findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(roomId, label, kind.name())
+        .filter(last -> last.getCreatedAt() != null && last.getCreatedAt().isAfter(now.minusHours(24)))
+        .filter(last -> Objects.equals(last.getReplyTo(), replyTo))
+        .filter(last -> sameText(last.getBody(), body));
+  }
+
+  static boolean sameText(String a, String b) {
+    return a != null && b != null && a.replace("\r\n", "\n").strip().equals(b.replace("\r\n", "\n").strip());
   }
 
   private PostView same(AssistantRoomPost post, String label, AssistantRoomPost.AuthorKind kind, String body, Long replyTo) {
