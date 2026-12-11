@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,19 +16,13 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 자리(CHAT·LIGHT·WORK)×공급자(OpenAI·Claude) 섞어 쓰기와 넘기기. 두 공급자는 흉내(mock)다. */
+/** 자리(LIGHT·WORK)×공급자(OpenAI·Claude) 섞어 쓰기. 가벼운 첫 단계(CHAT)는 없다. 두 공급자는 흉내(mock)다. */
 class CodiTurnsTest {
   final CodiChatGpt gpt = mock(CodiChatGpt.class);
   final CodiMessages claude = mock(CodiMessages.class);
   final CodiToolActivity activity = new CodiToolActivity(ignored -> {}, ignored -> {});
-  static final CodiBrain.Route OWNER_CHAT = CodiBrain.route(true, false, false);
-  static final CodiBrain.Route FREE_CHAT = CodiBrain.route(false, false, false);
-
-  {
-    when(gpt.model(CodiBrain.Tier.CHAT)).thenReturn("luna");
-    when(gpt.model(CodiBrain.Tier.LIGHT)).thenReturn("terra");
-    when(gpt.model(CodiBrain.Tier.WORK)).thenReturn("sol");
-  }
+  static final CodiBrain.Route OWNER = CodiBrain.route(true, false, false);
+  static final CodiBrain.Route FREE = CodiBrain.route(false, false, false);
 
   private static CodiBrain brain(String defaultBrain, String chat, String light, String work) {
     return new CodiBrain(defaultBrain, chat, light, work, "claude-chat", "claude-light", "claude-work");
@@ -43,86 +37,56 @@ class CodiTurnsTest {
   }
 
   @Test
-  void givenChatOnOpenAiAndWorkOnClaude_whenLunaEscalatesForAnOwner_thenClaudeWorkModelAnswersWithSummedUsage() {
+  void givenWorkOnClaude_whenOwnerTurnWithAcademyTools_thenClaudeWorkModelAnswersInOneCallWithoutOpenAi() {
     // given
     var brain = brain("chatgpt", "openai", "", "claude");
-    when(gpt.chat(anyList(), anyString(), any(), anyBoolean())).thenReturn(reply(CodiEscalation.MARKER, "luna", 5));
     when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), eq("claude-work")))
         .thenReturn(reply("출결 초안을 만들었어요.", "claude-work", 40));
     // when
-    var done = answer(brain, OWNER_CHAT);
+    var done = answer(brain, OWNER);
     // then
     assertThat(done.text()).isEqualTo("출결 초안을 만들었어요.");
-    assertThat(done.model()).isEqualTo("claude-work");
-    assertThat(done.usage()).isEqualTo(new CodiMessages.Usage(45, 2, 0, 0));
-    verify(gpt, never()).answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean());
-  }
-
-  @Test
-  void givenClaudeDefaultButChatProviderOpenAi_whenFreeChat_thenLunaAnswersAndClaudeIsNotCalled() {
-    // given
-    var brain = brain("claude", "openai", "", "");
-    when(gpt.chat(anyList(), anyString(), any(), anyBoolean())).thenReturn(reply("안녕하세요!", "luna", 5));
-    // when
-    var done = answer(brain, FREE_CHAT);
-    // then
-    assertThat(done.model()).isEqualTo("luna");
-    verifyNoInteractions(claude);
-  }
-
-  @Test
-  void givenClaudeDefaultButChatProviderOpenAi_whenLunaEscalates_thenClaudeLightModelAnswers() {
-    // given
-    var brain = brain("claude", "openai", "", "");
-    when(gpt.chat(anyList(), anyString(), any(), anyBoolean())).thenReturn(reply("", "luna", 5));
-    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), eq("claude-light")))
-        .thenReturn(reply("조사했어요.", "claude-light", 30));
-    // when
-    var done = answer(brain, FREE_CHAT);
-    // then
-    assertThat(done.model()).isEqualTo("claude-light");
-  }
-
-  @Test
-  void givenDefaultBrainClaude_whenFreeChatAndEscalation_thenClaudeChatThenClaudeLightAndNoOpenAiCall() {
-    // given
-    var brain = new CodiBrain("claude");
-    when(claude.chat(anyList(), anyString(), any(), anyString(), eq("claude-haiku-5-5")))
-        .thenReturn(reply(" " + CodiEscalation.MARKER, "claude-haiku-5-5", 3));
-    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), eq("claude-sonnet-5-5")))
-        .thenReturn(reply("보관함에서 찾았어요.", "claude-sonnet-5-5", 20));
-    // when
-    var done = answer(brain, FREE_CHAT);
-    // then
-    assertThat(done.text()).isEqualTo("보관함에서 찾았어요.");
-    assertThat(done.usage().input()).isEqualTo(23);
+    assertThat(done.usage()).isEqualTo(new CodiMessages.Usage(40, 1, 0, 0));
     verifyNoInteractions(gpt);
   }
 
   @Test
-  void givenClaudeChatModelUnavailable_whenFreeChat_thenNextTierAnswers() {
+  void givenDefaultBrainClaude_whenFreeTurn_thenClaudeLightModelAnswersWithFullToolsAndNoOpenAiCall() {
     // given
     var brain = new CodiBrain("claude");
-    when(claude.chat(anyList(), anyString(), any(), anyString(), anyString())).thenReturn(null);
-    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString()))
-        .thenReturn(reply("네.", "claude-sonnet-5-5", 20));
+    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), eq("claude-sonnet-5-5")))
+        .thenReturn(reply("보고서를 썼어요.", "claude-sonnet-5-5", 20));
     // when
-    var done = answer(brain, FREE_CHAT);
+    var done = answer(brain, FREE);
     // then
-    assertThat(done.usage().input()).isEqualTo(20);
+    assertThat(done.text()).isEqualTo("보고서를 썼어요.");
+    verifyNoInteractions(gpt);
   }
 
   @Test
-  void givenQuotaExhaustedOnTheChatTier_whenFreeChat_thenNoticeWithoutFallbackOnEitherProvider() {
+  void givenDefaultBrainChatGpt_whenFreeTurn_thenOpenAiAnswersOnTheLightTierAndClaudeIsNotCalled() {
     // given
-    when(gpt.chat(anyList(), anyString(), any(), anyBoolean())).thenThrow(CodiQuota.exhausted("OpenAI", "insufficient_quota"));
-    when(claude.chat(anyList(), anyString(), any(), anyString(), anyString()))
+    when(gpt.answer(anyList(), anyString(), any(), any(), any(), eq(CodiBrain.Tier.LIGHT), anyBoolean()))
+        .thenReturn(reply("네.", "terra", 5));
+    // when
+    var done = answer(new CodiBrain("chatgpt"), FREE);
+    // then
+    assertThat(done.model()).isEqualTo("terra");
+    verifyNoInteractions(claude);
+  }
+
+  @Test
+  void givenQuotaExhausted_whenFreeTurn_thenNoticeWithoutFallbackOnTheOtherProvider() {
+    // given
+    when(gpt.answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean()))
+        .thenThrow(CodiQuota.exhausted("OpenAI", "insufficient_quota"));
+    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString()))
         .thenThrow(CodiQuota.exhausted("Claude", "provider_http_400_billing"));
     // when / then
-    assertThatThrownBy(() -> answer(new CodiBrain("chatgpt"), FREE_CHAT)).hasMessageContaining(CodiQuota.MESSAGE);
-    assertThatThrownBy(() -> answer(new CodiBrain("claude"), FREE_CHAT)).hasMessageContaining(CodiQuota.MESSAGE);
-    verify(gpt, never()).answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean());
-    verify(claude, never()).answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString());
+    assertThatThrownBy(() -> answer(new CodiBrain("chatgpt"), FREE)).hasMessageContaining(CodiQuota.MESSAGE);
+    assertThatThrownBy(() -> answer(new CodiBrain("claude"), FREE)).hasMessageContaining(CodiQuota.MESSAGE);
+    verify(gpt, times(1)).answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean());
+    verify(claude, times(1)).answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString());
   }
 
   @Test
@@ -135,7 +99,7 @@ class CodiTurnsTest {
     var done = answer(brain, CodiBrain.route(false, true, false));
     // then
     assertThat(done.model()).isEqualTo("claude-work");
-    verify(gpt, never()).chat(anyList(), anyString(), any());
+    verifyNoInteractions(gpt);
   }
 
   @Test

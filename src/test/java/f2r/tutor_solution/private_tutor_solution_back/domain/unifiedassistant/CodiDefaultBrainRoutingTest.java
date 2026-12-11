@@ -146,7 +146,7 @@ class CodiDefaultBrainRoutingTest {
   }
 
   @Test
-  void givenTurns_whenRouting_thenFreeChatStartsOnChatAndAttachmentsOrCardRepliesUseWorkModel() {
+  void givenTurns_whenRouting_thenAcademyToolsAttachmentsOrCardRepliesUseWorkAndOtherTurnsUseLightWithNoChatFirst() {
     // given
     var tools = mock(CodiAgentMcp.Turn.class);
     when(tools.hasCoordinatorAccess()).thenReturn(true);
@@ -154,13 +154,12 @@ class CodiDefaultBrainRoutingTest {
     var cardReply = new CodiWorkAgent.Request(UUID.randomUUID(), null, "네", null, "card-1");
     var attached = new CodiWorkAgent.Request(UUID.randomUUID(), null, "", null, null, false, List.of(UUID.randomUUID()));
     long academy = 12L;
-    var chatThenWork = new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.WORK);
-    var chatThenLight = new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.LIGHT);
+    var light = new CodiBrain.Route(CodiBrain.Tier.LIGHT, CodiBrain.Tier.LIGHT);
     var work = new CodiBrain.Route(CodiBrain.Tier.WORK, CodiBrain.Tier.WORK);
     // when / then
-    assertThat(CodiAgentConversation.route(academy, tools, null, plain)).isEqualTo(chatThenWork);
-    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, tools, null, plain)).isEqualTo(chatThenLight);
-    assertThat(CodiAgentConversation.route(academy, null, null, plain)).isEqualTo(chatThenLight);
+    assertThat(CodiAgentConversation.route(academy, tools, null, plain)).isEqualTo(work);
+    assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, tools, null, plain)).isEqualTo(light);
+    assertThat(CodiAgentConversation.route(academy, null, null, plain)).isEqualTo(light);
     assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, null, cardReply)).isEqualTo(work);
     assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, null, attached)).isEqualTo(work);
     assertThat(CodiAgentConversation.route(CodiAppAccess.PERSONAL, null, mock(CodiGradingPhotos.class), plain))

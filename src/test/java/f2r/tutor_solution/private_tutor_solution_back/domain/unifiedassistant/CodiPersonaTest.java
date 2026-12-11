@@ -117,8 +117,6 @@ class CodiPersonaTest {
     assertThat(system).doesNotContain("지휘해", "코디의 중심은", "비서 앱에 일 맡기기");
     assertThat(phone).contains("사용자가 그 일을 다른 비서에게 맡기라고 할 때", "코디가 가진 도구로 할 수 없는 일일 때",
         "사용자의 Claude 요금제로 처리됩니다");
-    assertThat(CodiEscalation.PHONE_RULE).doesNotContain("다른 비서에게 맡기기", "여러 단계의 일");
-    assertThat(CodiEscalation.RULE).doesNotContain("보관함(vault)·연락처·일정", "여러 단계의 일");
     assertThat(CodiScreens.INSTRUCTION).doesNotContain("메뉴 위치·주소를 설명하지 말고", "도구가 없을 때만");
     assertThat(CodiNextSteps.INSTRUCTION).doesNotContain("긍정적이고", "「결석」「미납」으로 시작하지 않으며")
         .contains("학생·학부모 이름을 넣지 않습니다", "계좌번호·카드번호는 대화에서 묻거나 받지 않습니다");
