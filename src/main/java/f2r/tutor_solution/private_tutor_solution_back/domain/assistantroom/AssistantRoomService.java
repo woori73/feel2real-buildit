@@ -256,6 +256,14 @@ public class AssistantRoomService {
     return view(post);
   }
 
+  /** 내 방의 글 하나(출처 확인용). 다른 계정의 방·없는 글은 404. */
+  @Transactional(readOnly = true)
+  public PostView post(AuthenticatedPrincipal owner, long roomId, long postId) {
+    var room = room(owner, roomId);
+    return posts.findByIdAndRoomId(postId, room.getId()).map(AssistantRoomService::view)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방 글을 찾을 수 없습니다."));
+  }
+
   AssistantRoom room(AuthenticatedPrincipal owner, long roomId) {
     return rooms.findByIdAndOwnerUserId(roomId, owner(owner))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));

@@ -31,4 +31,12 @@ class CodiToolActivityTest {
       capture.stop();
     }
   }
+
+  @org.junit.jupiter.api.Test
+  void givenDeviceTools_whenLabelled_thenOwnerSeesKoreanStepNames() {
+    // given / when / then
+    org.assertj.core.api.Assertions.assertThat(CodiToolActivity.knownLabel("f2r_device_list")).isEqualTo("학원 기기 목록 확인");
+    org.assertj.core.api.Assertions.assertThat(CodiToolActivity.knownLabel("f2r_device_read")).isEqualTo("학원 기기 기록 확인");
+    org.assertj.core.api.Assertions.assertThat(CodiToolActivity.knownLabel("f2r_device_ask")).isEqualTo("비서방 조사 요청 준비");
+  }
 }

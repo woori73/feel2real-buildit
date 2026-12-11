@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codidevice.CodiDevices;
+
 import jakarta.servlet.http.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -154,6 +156,7 @@ public class McpController {
             var reply = turn == null ? null : codi.callForModel(turn, name, args);
             if (turn != null) value = reply.value();
             else if (CodiAgentMcp.ownerDraftTool(name)) value = codi.connectorDraft(identity, name, args);
+            else if (CodiDevices.READS.contains(name)) value = codi.connectorRead(identity, name, args);
             else value = gateway.execute(identity, name, args);
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;

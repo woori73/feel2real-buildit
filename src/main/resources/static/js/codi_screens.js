@@ -15,6 +15,7 @@
     newChat: { label: '새 대화 시작', open: 'codiNewChat' },
     vault: { label: '코디 금고 열기', href: '/codi/settings', academy: true },
     contacts: { label: '연락처 열기', href: '/codi/contacts', academy: true },
+    devices: { label: '학원 기기 보기', href: '/codi/devices', academy: true },
     inbox: { label: '다른 AI가 보낸 자료 보기', href: '/codi/inbox', academy: true },
     connect: { label: '내 AI 연결하기', href: '/codi/inbox/connect', academy: true },
     setup: { label: '학원 설정 열기', href: '/codi/setup', academy: true },

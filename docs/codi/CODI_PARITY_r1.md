@@ -33,6 +33,10 @@
 | `f2r_demo_exam_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_demo_hometax_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_demo_payment_prepare` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_device_ask` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_device_list` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_device_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_device_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_exam_assign` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_gov_support_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_grading_pending` | 등록 | 등록 | 실기기 비교 대기 |

@@ -19,7 +19,9 @@ final class CodiToolActivity implements Consumer<String> {
       Map.entry("f2r_grading_pending","채점 대기 확인"), Map.entry("f2r_grading_photos","채점 자료 확인"),
       Map.entry("f2r_grading_save","채점 초안 준비"), Map.entry("f2r_attendance_mark","출결 초안 준비"),
       Map.entry("f2r_gov_support_list","지원 공고 확인"), Map.entry("get_final_context","시험 범위 확인"),
-      Map.entry("f2r_lecture_request","인강 제작 요청 준비"));
+      Map.entry("f2r_lecture_request","인강 제작 요청 준비"),
+      Map.entry("f2r_device_list","학원 기기 목록 확인"), Map.entry("f2r_device_read","학원 기기 기록 확인"),
+      Map.entry("f2r_device_save","학원 기기 초안 준비"), Map.entry("f2r_device_ask","비서방 조사 요청 준비"));
   static String knownLabel(String tool) { return LABELS.get(tool); }
 
   private final Map<String,Step> calls = new LinkedHashMap<>();
