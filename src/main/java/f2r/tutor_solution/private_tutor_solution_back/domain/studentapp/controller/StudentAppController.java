@@ -10,6 +10,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppPrincipals;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService.AppMe;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.StudentNote;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptSummary;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
@@ -43,14 +45,16 @@ public class StudentAppController {
   private final StudentAppLoginThrottle throttle;
   private final JwtTokenProvider tokenProvider;
   private final JwtProperties jwtProperties;
+  private final StudentExamReviewService reviews;
 
   public StudentAppController(StudentAppCodeService codes, StudentExamAppService app, StudentAppLoginThrottle throttle,
-      JwtTokenProvider tokenProvider, JwtProperties jwtProperties) {
+      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews) {
     this.codes = codes;
     this.app = app;
     this.throttle = throttle;
     this.tokenProvider = tokenProvider;
     this.jwtProperties = jwtProperties;
+    this.reviews = reviews;
   }
 
   public record LoginRequest(String code) {}
@@ -122,6 +126,12 @@ public class StudentAppController {
   @GetMapping("/attempts/{attemptId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
     return app.review(require(p), attemptId);
+  }
+
+  /** 강사가 남긴 틀린 문항 점검(오답 이유·메모·점검 완료) — 내 응시만, 읽기 전용. */
+  @GetMapping("/attempts/{attemptId}/checks")
+  public List<StudentNote> checks(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
+    return reviews.studentNotes(require(p), attemptId);
   }
 
   private static AuthenticatedPrincipal require(AuthenticatedPrincipal p) {

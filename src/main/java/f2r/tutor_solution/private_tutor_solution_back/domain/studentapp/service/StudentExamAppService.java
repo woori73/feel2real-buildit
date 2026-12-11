@@ -255,6 +255,14 @@ public class StudentExamAppService {
         .wrongItems(json(wrong)).createdAt(LocalDateTime.now()).build());
   }
 
+  /** 학생 자기 응시의 응시 기록(같은 사업체·같은 학생만). 틀린 문항 점검을 학생 해설에 보여 줄 때 쓴다. */
+  @Transactional(readOnly = true)
+  public Optional<StudentExamResult> ownResult(AuthenticatedPrincipal p, Long attemptId) {
+    StudentAppCode code = session(p);
+    return results.findByAttemptId(attemptId)
+        .filter(r -> r.getBusinessId().equals(code.getBusinessId()) && r.getStudentId().equals(code.getStudentId()));
+  }
+
   /** 요청마다 코드가 아직 쓰이는지 확인한다(폐기·재발급·퇴원이면 401). */
   StudentAppCode session(AuthenticatedPrincipal p) {
     return codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))

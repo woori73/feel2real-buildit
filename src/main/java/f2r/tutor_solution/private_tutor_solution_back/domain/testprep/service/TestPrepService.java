@@ -296,7 +296,21 @@ public class TestPrepService {
 
   @Transactional(readOnly = true)
   public ReviewView review(AuthenticatedPrincipal principal, Long attemptId) {
-    TpAttempt attempt = ownedAttempt(principal, attemptId);
+    return reviewOf(ownedAttempt(principal, attemptId));
+  }
+
+  /**
+   * 원장·지정 강사가 학생과 함께 보는 해설(2026-12-11 틀린 문항 점검). 권한은 호출자(StudentExamReviewService)가
+   * 응시 기록(student_exam_results)의 사업체로 확인한 뒤에만 부른다. 화면은 학생 해설과 같은 모양을 받는다.
+   */
+  @Transactional(readOnly = true)
+  public ReviewView reviewForStaff(Long attemptId) {
+    return reviewOf(attemptRepository.findById(attemptId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "attempt not found")));
+  }
+
+  private ReviewView reviewOf(TpAttempt attempt) {
+    Long attemptId = attempt.getAttemptId();
     if (!"SUBMITTED".equals(attempt.getStatus())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attempt is not submitted yet");
     }

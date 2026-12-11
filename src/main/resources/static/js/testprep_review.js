@@ -5,18 +5,23 @@
 
   async function boot() {
     const id = new URLSearchParams(location.search).get('attempt');
-    if (!id) { box.innerHTML = '<p class="lead">No attempt specified.<span class="ko">응시 기록이 지정되지 않았습니다.</span></p>'; return; }
+    // 강사 함께 점검 화면(/dashboard/exam-results/{id}/review)은 응시 기록의 해설 API를 쓴다(ExamCheck.reviewApi).
+    const staff = ExamCheck.mode() === 'staff';
+    if (!id && !staff) { box.innerHTML = '<p class="lead">No attempt specified.<span class="ko">응시 기록이 지정되지 않았습니다.</span></p>'; return; }
     await TP.loadMe();
     let rv;
     try {
-      rv = await TP.api(TP.attemptsApi() + '/' + id + '/review');
+      rv = await TP.api(ExamCheck.reviewApi(TP.attemptsApi() + '/' + id + '/review'));
     } catch (err) { box.innerHTML = '<p class="lead">Cannot load review: ' + TP.esc(err.message) + '<span class="ko">복습 화면을 불러오지 못했습니다: ' + TP.esc(err.message) + '</span></p>'; return; }
 
     const titleEl = document.getElementById('rv-title');
     titleEl.innerHTML = TP.esc(rv.examTitle) + '<span class="ko">정답 복습</span>';
+    const wrongAll = rv.items.filter(ExamCheck.isWrong);
+    const blankCount = wrongAll.filter(ExamCheck.isBlank).length;
     document.getElementById('rv-sub').innerHTML =
       TP.esc((rv.submittedAt || '') + ' · ' + rv.items.length + ' questions' + (rv.overtime ? ' · submitted after time limit' : ''))
-      + '<span class="ko">' + TP.esc(rv.submittedAt || '') + ' · 문항 ' + rv.items.length + '개' + (rv.overtime ? ' · 시간 제한 종료 후 제출' : '') + '</span>';
+      + '<span class="ko">' + TP.esc(rv.submittedAt || '') + ' · 문항 ' + rv.items.length + '개 · 오답 ' + (wrongAll.length - blankCount) + ' · 무응답 ' + blankCount
+      + (rv.overtime ? ' · 시간 제한 종료 후 제출' : '') + '</span>';
 
     const isSat = rv.kind === 'SAT' && window.SATRich;
     const isToeic = rv.kind === 'TOEIC';
@@ -74,9 +79,9 @@
         answerHtml = '<div class="opts">' + it.choices.map((c, i) => {
           const isKey = it.correctAnswer === LETTERS[i];
           const isYours = it.yourAnswer === LETTERS[i];
-          const cls = isKey ? 'sel' : '';
+          const cls = isKey ? 'sel' : isYours ? 'yours-wrong' : '';
           return '<div class="opt ' + cls + '"><span><strong>' + LETTERS[i] + '.</strong> ' + richInline(c) + ' '
-            + (isKey ? '✔ key / 정답' : '') + (isYours && !isKey ? ' (your answer / 당신의 답)' : '') + '</span></div>';
+            + (isKey ? '✔ key / 정답' : '') + (isYours && !isKey ? ' ✘ (your answer / 당신의 답)' : '') + '</span></div>';
         }).join('') + '</div>';
       } else if (it.taskType === 'BUILD_SENTENCE') {
         answerHtml = '<p style="margin:6px 0"><strong>Your order:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">당신의 배열: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
@@ -87,7 +92,7 @@
       } else {
         answerHtml = '<div class="q-body">' + TP.esc(it.yourAnswer || '(no response recorded)') + '<span class="ko">작성한 답변: ' + TP.esc(it.yourAnswer || '(기록된 응답 없음)') + '</span></div>';
       }
-      return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}">
+      return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}" data-qid="${TP.esc(it.questionId)}" data-order="${TP.esc(it.orderNo)}">
         <div class="q-type">${isToeic ? TP.esc(TP.questionLabel(it, idx)) : TP.esc(isSat ? (SEC[it.section] || it.section) : it.section) + ' · ' + TP.esc(isSat ? (it.taskType === 'SAT_MATH_SPR' ? 'Student-produced response' : 'Multiple choice') : it.taskType.replace(/_/g, ' ')) + ' · Q' + (idx + 1)}</div>
         ${isSat && it.bodyText ? rich(it.bodyText) : ''}
         ${withBody && isToeic && it.bodyText ? bodyHtml(it) : ''}
@@ -105,11 +110,13 @@
       : '<div class="rv-group"><div class="q-card rv-passage"><div class="q-type">' + TP.esc(TP.groupLabel(g)) + '</div>' + bodyHtml(g.questions[0]) + '</div>'
         + g.questions.map((it, i) => itemHtml(it, g.start + i, false)).join('') + '</div>').join('')
       + '<div style="display:flex;gap:10px;margin:18px 0 40px">'
-      + (TP.isApp() ? '<a class="btn btn-primary" href="/naesintest/app">앱 첫 화면으로</a>'
+      + (staff ? '<a class="btn btn-primary" href="' + TP.esc(ExamCheck.backUrl() || '/dashboard/exam-results') + '">새 응시 기록으로</a>'
+        : TP.isApp() ? '<a class="btn btn-primary" href="/naesintest/app">앱 첫 화면으로</a>'
         : (isSat ? '<a class="btn btn-primary" href="/testprep/sat">Back to Digital SAT</a>'
           : isToeic ? '<a class="btn btn-primary" href="/testprep/toeic">Back to TOEIC</a>' : '<a class="btn btn-primary" href="/testprep/learning">Practice wrong words again</a>')
           + '<a class="btn btn-outline" href="/testprep/scores">Back to My Scores</a>')
       + '</div>';
+    ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true });
   }
   boot();
 })();

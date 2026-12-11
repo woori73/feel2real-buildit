@@ -238,4 +238,22 @@ class StudentExamAppServiceTest {
     });
     assertThat(me.results()).singleElement().satisfies(r -> assertThat(r.kind()).isEqualTo("NAESIN"));
   }
+
+  @Test
+  @DisplayName("given 내 응시 기록과 다른 학생 기록 when ownResult로 찾으면 then 내 것만 돌려준다")
+  void ownResult_onlySameBusinessAndStudent() {
+    // given
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    LocalDateTime t = LocalDateTime.of(2026, 12, 1, 10, 0);
+    StudentExamResult mine = StudentExamResult.builder().businessId(1L).studentId(7L).attemptId(11L).examCode("X").examTitle("X")
+        .attemptNo(1).startedAt(t).submittedAt(t).durationSec(0).totalCount(1).correctCount(0).createdAt(t).build();
+    StudentExamResult other = StudentExamResult.builder().businessId(1L).studentId(8L).attemptId(12L).examCode("X").examTitle("X")
+        .attemptNo(1).startedAt(t).submittedAt(t).durationSec(0).totalCount(1).correctCount(0).createdAt(t).build();
+    when(results.findByAttemptId(11L)).thenReturn(Optional.of(mine));
+    when(results.findByAttemptId(12L)).thenReturn(Optional.of(other));
+    // when / then
+    assertThat(service.ownResult(p, 11L)).contains(mine);
+    assertThat(service.ownResult(p, 12L)).isEmpty();
+    assertThat(service.ownResult(p, 13L)).isEmpty();
+  }
 }
