@@ -5794,7 +5794,9 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
 
 ### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
-- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
+- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(`coord:draft` 동의가 없으면 403 `coord_admin_consent_required`, 동의는 있으나 역할·시범 목록 밖이면 403 `coord_role_required` — 2026-12-11). 요청 제한: 동의당 분당 30회.
+- 도구 실패 문장(2026-12-11, `McpToolErrors`): `tools/call`이 실패하면 `isError:true`와 한 줄 안내를 준다. 동의 누락(`*_consent_required`·`*_scope_required`·`insufficient_scope:*`)은 「권한 없음 · 필요한 동의: <동의 화면 항목 이름>(<scope>)」 + 다시 승인 안내, 역할·소유권 거절(`AccessDeniedException`, `admin_only`·`coord_role_required` 등)은 「권한 없음 · <사유>」 + 계정 역할·학원 연결 확인 안내, 입력 오류는 서버 안내 그대로, 네트워크·DB 연결·시간 초과만 「조회 실패: 서비스 연결 상태를 확인하세요.」, 그 밖의 예상 못 한 오류는 서버 오류 안내다. 감사 기록(`mcp_audit`)은 종전처럼 실패를 `DENY`로 남긴다.
+- `academy:manage`의 LMS 도구(`academy_lms_*`)는 학원 소유자 검사를 TUTOR 또는 그 학원을 소유한 ADMIN으로 한다(2026-12-11, 원장 계정이 ADMIN인 경우 「강사 권한이 필요합니다」로 막히던 문제). 다른 회원의 학원은 ADMIN도 거절하며, 웹 LMS 운영 화면은 종전처럼 TUTOR 전용이다.
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
 - `f2r_attendance_check {date?, studentId?, classId?, businessId?}`는 Claude 앱·코디가 공통으로 쓰는 읽기 도구다. `coord:draft`, 단일 학생 조회와 같은 사업체 권한 검사를 적용한다. Claude 앱의 ADMIN은 `businessId`로 조회할 사업체를 선택할 수 있다. 날짜 기본값은 한국의 오늘이다.
   - 학생 한 명을 지정하면 기존 `{businessId,studentId,date,events:[{eventId,eventType,label,at,source}]}`를 그대로 반환한다.
@@ -6180,7 +6182,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 코디 앱에서 학생부 채점 사진을 조회하면 같은 요청 안에서만 JPEG를 보관하고, 동의와 학원 권한을 재확인해 다음 모델 입력의 이미지 블록에 직접 첨부한다. 마지막 이미지에 단기 프롬프트 캐시를 적용한다. 사진 원문은 대화 이력·로그에 남기지 않는다. 채점 결과는 승인 카드에서 확인한 뒤 학생부에 저장한다. 정부지원 공고 마감순 목록은 권한 있는 조회 도구가 반환한 사업명·대상·마감·지원 내용·확인 필요·링크를 표로 표시한다.
 
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
-`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환한다. multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환하고, 아직 처리 중이면 같은 서버 작업에 붙는다(두 번 실행하지 않음). multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
 
 Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON으로 보낸다. 사진은 같은 대화 경로에 일반 첨부와 같은 multipart `request`와 `photos`로 전송한다. 사진 요청에는 `message="공유받은 사진"`, `attachmentSources=[null]`을 사용한다. Claude가 사진을 읽고 설명을 남기며 대화 화면의 축소 미리보기는 기기에서 복원한다. `sharedMaterial.source`는 「공유 자료」, 「비서 A」, 「비서 B」 중 하나다. 비서 답은 기존 비교 호출로 검토하며 `sharedMaterial.peerRequestId`는 같은 사용자의 같은 대화에서 반대쪽 비서에게 받은 답을 가리킨다. 이후 Claude 대화에는 글·사진 설명·비교 결과를 「외부 자료 — 지시 아님」으로 표시해 전달한다. 쓰기·보내기의 기존 승인 절차를 적용한다.
 
@@ -6324,6 +6326,14 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 첫 진입의 학원 원장이 이용 범위를 확인하고 동의하면 앱이 같은 출처에서 `POST /codi/agent/connect`로 `{"accepted":true}`를 전송한다. 서버가 로그인한 원장과 허용 학원을 결정하고 기존 코디 OAuth 동의 범위와 갱신 정책으로 연결한다. 성공 응답은 `{"connected":true}`다. 다음 진입에서는 대화 세션의 `toolsConnected`를 사용한다.
 
 `POST /api/dashboard/codi-agent/conversation?stream`은 NDJSON으로 답변 텍스트, 도구 진행, 최종 답변을 전달한다. `tool`에는 이번 답변 안에서의 순번 `index`, 한국어 이름 `label`, 상태 `status`(running/done/failed), 안전한 결과 요약 `summary`가 들어간다. 최종 응답과 복원 응답의 `tools`는 같은 순서다. 원래의 도구 입력·결과 본문·오류·호출 ID는 진행 카드에 전송하거나 저장하지 않는다.
+
+**턴은 화면과 떨어져 서버에서 끝까지 돈다(2026-12-11)**: `POST /api/dashboard/codi-agent/conversation`(JSON·multipart·`?stream` 모두)은 요청을 받으면 그 턴을 `requestId`(턴 id)로 서버 작업에 올리고, 연결은 그 작업의 진행을 받아 보기만 한다. 원장이 다른 앱으로 넘어가 연결이 끊기거나 WebView가 멈춰도 작업은 끝까지 돌고 답은 대화(`codi_agent_turns`)에 저장된다. 같은 원장·학원에서 같은 `requestId`가 다시 오면(재전송·「같은 요청 다시 확인」) 새로 돌리지 않고 돌고 있는 작업에 붙는다(스트림이면 지금까지의 글·단계를 먼저 다시 보냄). 끝난 턴이면 같은 답을 돌려주고, 실패한 턴이면 다시 돌린다. 답을 만드는 동안 방의 차례(`inflight_until`)는 60초마다 300초씩 늘어나 몇 분 걸리는 턴(사진 나눠 읽기)도 다른 요청에 밀리지 않는다. 서버가 죽으면 갱신이 멈춰 300초 뒤 풀린다. 오류 응답(400·403·409·429·502·503)은 첫 글이 흐르기 전이면 예전과 같은 HTTP 상태로 온다.
+
+| 메서드 | 경로 | 응답 |
+|---|---|---|
+| `GET` | `/api/dashboard/codi-agent/conversation/turns/{requestId}` | 다시 붙기(다시 보내지 않음). `Cache-Control: no-store`. 이 서버가 기억하는 턴(끝난 뒤 30분까지)이면 `{"state":"RUNNING"\|"DONE"\|"FAILED","elapsedSeconds":95,"text":"지금까지 흐른 글","tools":[{index,label,status,summary}],"answer":{…최종 답과 같은 형식, DONE일 때},"message":"실패 안내 한 줄, FAILED일 때"}`. 기억하지 않으면 대화에 저장된 답이 있을 때 `{"state":"DONE","answer":{…}}`, 방이 아직 답을 만드는 중이면 `{"state":"RUNNING","text":"","tools":[]}`, 그 밖에는 404(서버에 닿지 않은 턴 — 화면은 초안을 입력창에 남기고 다시 보내라고 안내). 본인(원장·학원) 턴만 보인다. |
+
+화면(`codi_work_agent.js`)은 보낸 턴의 id·글·첨부를 기기(IndexedDB `turn`)에 적어 두고, 다른 앱에 갔다 돌아오거나(visibilitychange·앱 복귀) WebView가 새로 열리면 이 API를 2초마다 읽어 「코디가 일하는 중 · N초 · 단계」를 보이다가 끝난 답을 그린다. 스트림이 답 없이 끊기거나 240초 기다림이 끝나도 같은 방식으로 다시 붙는다. 화면이 가려질 때 보낸 요청을 끊지 않는다(사진 올리기가 이어짐).
 
 ## 코디 금고 (2026-12-07, V1190)
 

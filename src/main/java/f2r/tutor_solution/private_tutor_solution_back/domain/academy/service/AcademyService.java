@@ -745,7 +745,9 @@ public class AcademyService {
   }
 
   /**
-   * handle로 지정된 Academy를 소유한 TUTOR만 통과시킨다. 학원 LMS 운영 화면이 사용한다.
+   * handle로 지정된 Academy의 소유자만 통과시킨다(TUTOR 또는 그 학원을 소유한 ADMIN). 학원 LMS 운영 화면과
+   * MCP {@code academy:manage} 도구가 사용한다. 웹 화면은 SecurityConfig가 TUTOR로 먼저 막으므로 ADMIN은
+   * MCP 연결에서만 여기까지 온다. 다른 회원의 학원은 ADMIN이어도 거절한다(소유권 보호 유지).
    *
    * <p><b>{@link #requireMyAcademy}와 목적이 다르다.</b> 그쪽은 principal로 "내 Academy"를 찾으므로
    * URL의 handle을 아예 보지 않는다 — 학원 B의 URL로 들어온 학원 A 강사에게 A의 화면을 렌더해 주는
@@ -759,7 +761,7 @@ public class AcademyService {
   public Academy requireOwnedAcademyByHandle(String handle) {
     Academy academy = academyRepository.findByHandle(handle)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Academy를 찾을 수 없습니다."));
-    authResolver.verifyOwnsAcademy(academy);
+    authResolver.verifyOwnsAcademyForBuilder(academy);
     return academy;
   }
 

@@ -107,5 +107,7 @@
       };
     }),
     delegation, draft:(owner,value) => write(owner,'draft',value,DAY),
+    // 서버에 보낸 뒤 아직 답을 받지 못한 턴(requestId·글·첨부). 화면이 돌아오면 다시 보내지 않고 이 턴에 다시 붙는다.
+    turn:(owner,value) => write(owner,'turn',value,DAY),
     purge:() => transaction((active,session,items) => prune(items))};
 })(globalThis);
