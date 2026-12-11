@@ -57,6 +57,8 @@ final class CodiHandoff {
   static final String GEMINI_PKG = "com.google.android.apps.bard";
   static final String GOOGLE_PKG = "com.google.android.googlequicksearchbox";
   static final String PASTE_TOAST = "지시문을 복사했어요. 입력창을 길게 눌러 붙여넣기 하세요";
+  /** 공유를 받는다고 하고 글을 버리는 앱(예: 일부 비서 앱)이 있어, 공유로 넘길 때도 복사해 둔다. */
+  static final String SHARE_TOAST = "지시문도 복사해 두었어요. 입력창이 비어 있으면 길게 눌러 붙여넣기 하세요";
 
   /** 글을 넘기는 길: 공유로 바로 / 복사 뒤 앱 열기 / 복사 뒤 기본 비서 열기. */
   enum Route {
@@ -66,6 +68,11 @@ final class CodiHandoff {
   }
 
   private CodiHandoff() {}
+
+  /** 넘긴 뒤 띄울 안내. 어느 길이든 지시문은 클립보드에도 있다. */
+  static String toast(Route route) {
+    return route == Route.SHARE ? SHARE_TOAST : PASTE_TOAST;
+  }
 
   /** 공유를 받는 앱은 공유로, 받지 않는 비서 앱은 복사 뒤 열기, 기본 비서 칸은 복사 뒤 기본 비서 열기. */
   static Route route(String pkg, boolean takesShare) {

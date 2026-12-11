@@ -449,15 +449,12 @@ public class CodiSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
-                if (route != CodiHandoff.Route.SHARE) {
-                    // 공유를 받지 않는 비서: 지시문을 복사해 두고 앱만 연다. 원장이 붙여 넣고 보내기를 누른다.
-                    var clipboard = (android.content.ClipboardManager)
-                        getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("코디 지시문", text));
-                }
+                // 어느 길이든 지시문을 복사해 둔다. 공유를 받는다면서 글을 버리는 앱도 붙여넣기로 이어진다.
+                var clipboard = (android.content.ClipboardManager)
+                    getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("코디 지시문", text));
                 getActivity().startActivity(send);
-                if (route != CodiHandoff.Route.SHARE)
-                    android.widget.Toast.makeText(getContext(), CodiHandoff.PASTE_TOAST, android.widget.Toast.LENGTH_LONG).show();
+                android.widget.Toast.makeText(getContext(), CodiHandoff.toast(route), android.widget.Toast.LENGTH_LONG).show();
                 String id = call.getString("id","");
                 if (id.matches("[a-fA-F0-9-]{36}")) {
                     var prefs = launches();

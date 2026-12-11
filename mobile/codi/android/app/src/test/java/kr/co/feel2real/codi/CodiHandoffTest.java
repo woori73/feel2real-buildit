@@ -192,4 +192,16 @@ public class CodiHandoffTest {
     assertEquals(CodiHandoff.ASSIST_DEFAULT, CodiHandoff.target("비서 2", registered));
     assertFalse(CodiHandoff.isAssistant(CodiHandoff.GOOGLE_PKG));
   }
+
+  @Test
+  public void givenAnyRoute_whenChoosingToast_thenAlwaysMentionsPaste() {
+    // given 공유를 받는다고 하고 글을 버리는 앱이 있다
+    // when
+    String share = CodiHandoff.toast(CodiHandoff.Route.SHARE);
+    String paste = CodiHandoff.toast(CodiHandoff.Route.PASTE_APP);
+    // then 어느 길이든 붙여넣기 안내가 나간다
+    assertTrue(share.contains("붙여넣기"));
+    assertTrue(paste.contains("붙여넣기"));
+    assertEquals(CodiHandoff.PASTE_TOAST, CodiHandoff.toast(CodiHandoff.Route.PASTE_ASSIST));
+  }
 }
