@@ -474,8 +474,19 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var e = CodiSharedMaterial.imported(t.model())
           ? CodiSharedMaterial.history(t.question(), t.displayReply(), t.model())
           : new CodiMessages.Exchange(t.question(), "승인".equals(t.question()) ? t.displayReply() : t.reply());
-      return new CodiCompaction.Item(t.id(), e.question(), e.answer());
+      return new CodiCompaction.Item(t.id(), withEarlierAttachments(e.question(), t.attachmentSources().size()),
+          e.answer());
     }).toList();
+  }
+
+  /**
+   * 지난 턴의 사진·첨부는 모델에 다시 보내지 않는다(이전 대화는 글만). 대신 첨부가 있었다는 사실만 한 줄로 남긴다.
+   * 사진을 매 턴 다시 보내면 대화가 길어질수록 한 번에 읽을 분량을 넘는다.
+   */
+  static String withEarlierAttachments(String question, int count) {
+    if (count <= 0) return question;
+    String note = "(사진·첨부 " + count + "장 — 이전 대화, 다시 보내지 않음)";
+    return question == null || question.isBlank() ? note : question + "\n" + note;
   }
 
   private Answer decide(

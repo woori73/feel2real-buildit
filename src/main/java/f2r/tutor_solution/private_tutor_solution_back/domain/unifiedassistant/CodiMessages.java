@@ -297,36 +297,168 @@ class CodiMessages implements AutoCloseable {
   }
 
   static final class ContextFull extends ResponseStatusException {
+    /** 도구 결과·채점 사진을 받은 뒤(같은 턴을 이어 가다가) 넘쳤는가. 이때는 이번 턴의 도구 결과가 커진 것이다. */
     final boolean continued;
     ContextFull(boolean continued) {
-      super(HttpStatus.PAYLOAD_TOO_LARGE, "모델이 한 번에 읽을 수 있는 분량을 넘었습니다. 자료를 나눠 주세요.");
+      super(HttpStatus.PAYLOAD_TOO_LARGE, "자료가 많아 한 번에 처리하지 못했어요. 사진을 몇 장씩 나눠 보내 주세요.");
       this.continued = continued;
     }
   }
 
+  /** 넘친 뒤 다시 시도할 때 이번 요청 끝에 붙이는 한 줄(지시 제한이 아니라 상황 알림). */
+  static final String OVERFLOW_NOTE = "\n\n(앞선 시도에서 읽은 자료가 한 번에 읽을 수 있는 분량을 넘었습니다."
+      + " 큰 자료는 필요한 범위만 나눠 읽고, 읽은 내용은 짧게 정리하며 이어 가 주세요.)";
+  /** 도구 결과까지 넣으면 끝내 넘칠 때 마지막으로 도구 없이 답할 때 붙이는 한 줄. */
+  static final String WITHOUT_TOOLS_NOTE = "\n\n(F2R·Wiki 도구 결과가 한 번에 읽을 수 있는 분량을 넘어, 이번 답은 도구 없이"
+      + " 위 내용으로 합니다. 답 끝에 이 점과, 시험 하나나 문항 범위처럼 범위를 좁혀 다시 말하면 도구 자료까지 대조한다는 것을 한 줄로 알려 주세요.)";
+  /** 이번 사진이 이만큼 이상이면 처음부터 한 장씩 먼저 읽어 요약한 뒤 그 글로 분석한다(넘침 예방). */
+  static final int PARTS_FROM = 5;
+  /** 사진 읽기를 동시에 몇 개까지 보낼지. */
+  static final int READERS = 4;
+  static final String PHOTO_STEP = "photo-reading";
+  static final String PHOTO_LABEL = "사진 나눠 읽기";
+  static final String PHOTO_READING = """
+      너는 코디의 사진 읽기 단계다. 사용자 요청에 답하려고 첨부 사진을 한 장씩 먼저 글로 옮긴다. 판단·분석은 다음 단계에서 한다.
+      첫 줄은 이 쪽의 요약이다: 「문항 번호 · 유형 · 지문 출처 · 정답(표시된 경우) · 학교·시험 정보」.
+      그 아래에 요청에 필요한 내용을 빠짐없이 옮긴다: 문항별 발문·지문 핵심·선택지·보기, 표·그림 설명, 정답·채점 표시.
+      읽기 어려운 곳은 「확인 필요」라고 적고 지어내지 않는다.
+      """;
+
+  /**
+   * 넘침(provider_context)을 막고 회복하는 순서. 어느 단계든 성공하면 그 답을 낸다.
+   * ⓪ 이번 사진이 많으면(PARTS_FROM 이상) 한 장씩 먼저 읽어 쪽별 요약을 만들고, 사진 대신 그 글로 분석한다.
+   * ① 넘치면 이전 대화를 요약으로 줄인다(턴 도중 넘쳤으면 한 번에 요약 하나로). 이전 대화는 글만 있고 사진은 다시 보내지 않는다.
+   * ② 턴 도중(도구 결과) 넘쳤으면 「나눠 읽기」 알림 한 줄을 붙여 한 번 더.
+   * ③ 그래도 넘치고 이번 사진이 여러 장이면 ⓪처럼 나눠 읽어 다시.
+   * ④ 그래도 넘치면 도구 없이 지금까지 읽은 내용으로 답하고, 범위를 좁히면 도구 자료까지 대조한다고 알린다.
+   * 사용자가 직접 보낸 글 하나가 모델 한도보다 길 때만 ContextFull(무엇을 하면 되는지 한 줄)이 남는다.
+   */
   private Reply withinContext(List<Exchange> history, String question, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,String userContent,
       boolean phoneReady, String model, String rule) {
+    if (photos != null && photos.items().size() >= PARTS_FROM) {
+      String read = readPhotos(question, photos, model, preview);
+      return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model, rule);
+    }
+    boolean noted = false;
     while (true) {
       var params = request(history, question, photos, turn, userContent, model, rule);
       try {
         return receive(params, turn, preview, phoneReady, model, rule != null);
       } catch (ContextFull overflow) {
-        if (overflow.continued || history.isEmpty()) throw overflow;
-        int cut = history.size() / 2 + 1;
-        var smaller = new ArrayList<Exchange>();
-        if (history.size() != 1 || !history.getFirst().question().equals(CodiCompaction.LABEL)) {
-          String summary = "";
-          for (var exchange : history.subList(0, cut)) {
-            if (summary.isEmpty() && exchange.question().equals(CodiCompaction.LABEL)) summary = exchange.answer();
-            else summary = CodiConversationSummary.add(summary, exchange.question(), exchange.answer());
+        if (overflow.continued && turn != null) turn.restart();
+        var smaller = smaller(history, overflow.continued);
+        if (smaller != null) {
+          history = smaller;
+          if (overflow.continued && !noted) {
+            userContent += OVERFLOW_NOTE;
+            noted = true;
           }
-          smaller.add(new Exchange(CodiCompaction.LABEL, summary));
+          continue;
         }
-        smaller.addAll(history.subList(cut, history.size()));
-        history = smaller;
+        if (overflow.continued && !noted) {
+          userContent += OVERFLOW_NOTE;
+          noted = true;
+          continue;
+        }
+        if (photos != null && photos.items().size() > 1) {
+          String read = readPhotos(question, photos, model, preview);
+          return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model, rule);
+        }
+        if (turn != null) {
+          LOG.warn("Codi context overflow: answering without connector tools");
+          turn.restart();
+          return withinContext(history, question, photos, null, preview, userContent + WITHOUT_TOOLS_NOTE, phoneReady,
+              model, rule);
+        }
+        throw overflow;
       }
     }
+  }
+
+  /**
+   * 넘쳤을 때 줄인 이전 대화. all이면 모두 요약 하나로, 아니면 앞 절반을 요약으로 접는다.
+   * 더 줄일 것이 없으면(비었음) null.
+   */
+  static List<Exchange> smaller(List<Exchange> history, boolean all) {
+    if (history.isEmpty()) return null;
+    if (history.size() == 1 && history.getFirst().question().equals(CodiCompaction.LABEL)) return List.of();
+    int cut = all ? history.size() : history.size() / 2 + 1;
+    String summary = "";
+    for (var exchange : history.subList(0, cut)) {
+      if (summary.isEmpty() && exchange.question().equals(CodiCompaction.LABEL)) summary = exchange.answer();
+      else summary = CodiConversationSummary.add(summary, exchange.question(), exchange.answer());
+    }
+    var out = new ArrayList<Exchange>();
+    out.add(new Exchange(CodiCompaction.LABEL, summary));
+    out.addAll(history.subList(cut, history.size()));
+    return List.copyOf(out);
+  }
+
+  /**
+   * 사진을 한 장씩 같은 모델로 읽어 쪽별 요약과 내용을 글로 옮긴다(READERS개씩 동시에). 반환: 이번 요청 끝에 붙일 글.
+   * 한 장이 그 자체로 넘치면 그 쪽만 「확인 필요」로 두고 나머지를 이어서 읽는다. 진행은 활동 줄로 보인다.
+   */
+  String readPhotos(String question, CodiGradingPhotos photos, String model, java.util.function.Consumer<String> preview) {
+    var items = photos.items();
+    LOG.info("Codi photos read in parts: {}", items.size());
+    var activity = preview instanceof CodiToolActivity live ? live : null;
+    if (activity != null) activity.progress(PHOTO_STEP, PHOTO_LABEL, items.size() + "장을 한 장씩 읽겠습니다.", false);
+    var parts = new ArrayList<java.util.concurrent.Future<String>>();
+    var out = new StringBuilder("\n\n첨부 사진 ").append(items.size())
+        .append("장은 코디가 한 장씩 먼저 읽어 아래 글로 옮겼습니다. 쪽별 요약과 내용을 근거로 답해 주세요.");
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(READERS, items.size()),
+        Thread.ofVirtual().factory())) {
+      for (int n = 0; n < items.size(); n++) {
+        var params = photoReading(question, items.get(n), n + 1, items.size(), model);
+        parts.add(pool.submit(() -> receive(params, null, ignored -> {}, false, model, false).text()));
+      }
+      try {
+        for (int n = 0; n < parts.size(); n++) collect(parts, n, items.size(), out, activity);
+      } catch (RuntimeException failure) {
+        pool.shutdownNow();
+        throw failure;
+      }
+    }
+    return out.toString();
+  }
+
+  private static void collect(List<java.util.concurrent.Future<String>> parts, int n, int total, StringBuilder out,
+      CodiToolActivity activity) {
+    String text;
+    try {
+      text = parts.get(n).get().strip();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ModelFailure("incomplete_response", false);
+    } catch (java.util.concurrent.ExecutionException e) {
+      if (!(e.getCause() instanceof ContextFull)) {
+        if (e.getCause() instanceof RuntimeException failure) throw failure;
+        throw new ModelFailure("incomplete_response", false);
+      }
+      text = "확인 필요: 이 사진은 한 번에 읽을 수 있는 분량을 넘어 읽지 못했습니다.";
+    }
+    out.append("\n\n[사진 ").append(n + 1).append("]\n").append(text);
+    if (activity != null) activity.progress(PHOTO_STEP, PHOTO_LABEL, readProgress(n + 1, total), n + 1 == total);
+  }
+
+  /** 사진 읽기 진행 한 줄(서버 고정 문구). */
+  static String readProgress(int read, int total) {
+    return read >= total ? total + "장을 모두 읽었습니다."
+        : read + "장까지 읽었습니다. 남은 사진을 이어서 읽겠습니다.";
+  }
+
+  /** 사진 한 장 읽기 요청. 도구 없이, 고정 지시문은 캐시한다. */
+  MessageCreateParams photoReading(String question, CodiGradingPhotos.Photo photo, int index, int total, String model) {
+    var blocks = new ArrayList<BetaContentBlockParam>();
+    blocks.add(imageBlock(photo.bytes(), photo.mediaType().asString(), false));
+    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(
+        "사용자 요청: " + question + "\n위 사진은 전체 " + total + "장 중 " + index + "번째입니다.").build()));
+    return MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+        .thinking(BetaThinkingConfigAdaptive.builder().build())
+        .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder().text(PHOTO_READING)
+            .cacheControl(BetaCacheControlEphemeral.builder().build()).build()))
+        .addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
   private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,

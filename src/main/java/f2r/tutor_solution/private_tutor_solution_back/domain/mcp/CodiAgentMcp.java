@@ -137,6 +137,14 @@ public class CodiAgentMcp {
       return List.copyOf(groups);
     }
 
+    /**
+     * 분량이 넘쳐 같은 턴을 처음부터 다시 보낼 때. 앞선 요청에 붙였던 채점 사진은 새 요청에 없으므로
+     * 다시 부르면 또 붙도록 「붙임」 표시만 지운다. 초안(decisions)은 같은 도구·인자면 겹치지 않으므로 그대로 둔다.
+     */
+    public synchronized void restart() {
+      forwarded.clear();
+    }
+
     public synchronized void close() {
       pendingPhotos.clear();
       forwarded.clear();
