@@ -6438,7 +6438,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | GRADING_VIEW | `rows:[{label:"문법 오답",value:1},{label:"틀린 번호",detail:"2"}]` |
 | LEDGER_VIEW | `rows:[{label:"남은 돈",value:10000}],series:[{label:"2026-12",value:10000}]` |
 | SUPPORT_LIST | `rows:[{label:"예시 공고",detail:"2026-12-15 · 소상공인",url:null}]` |
-| LECTURE_STATUS | `rows:[{label:"현재 단계",detail:"제작 중"}]` |
+| LECTURE_STATUS | 인강 한 건: `rows:[{label:"현재 단계",detail:"제작 중"}]`. 문제제작 대기열(f2r_pc_task_list): 단계별 건수 `rows:[{label:"완료",value:7},{label:"실패",value:3},{label:"실패한 작업",detail:"직보 · 가명고 1학년 기말 · 이유: …"}]`(실패한 작업은 최대 3줄, 종류·시험·이유 한 줄). `actions`는 실패가 있으면 「실패한 작업 다시 맡기기」, 진행 중이 있으면 「완성 알림」, 모두 끝났으면 빈 배열(화면은 한 줄로 접고 「결과 보기」→`/dashboard/factory`) |
 
 각 카드는 `{type,title,rows,series,actions:[{label,fill}]}`를 갖는다. 출결 전체 조회는 추가 필드 `attendance`를 사용한다. 버튼은 서버가 정한 다음 문장을 입력창에 채운다. 전송과 기록 승인은 사용자가 직접 한다.
 

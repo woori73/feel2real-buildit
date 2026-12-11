@@ -64,6 +64,17 @@
     return line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/)
       .map(value => value.trim().replace(/\\\|/g, '|'));
   }
+  // 휴대폰에서 표는 표 그대로 두고 표 안에서만 옆으로 민다(Claude 앱처럼, 원장 2026-12-11).
+  // 두 칸 표는 화면 너비에 맞춰 줄바꿈하고, 세 칸 이상은 칸마다 읽을 만한 너비를 주고 옆으로 민다.
+  function tableFrame(table, columns) {
+    const frame = document.createElement('div');
+    frame.className = columns >= 3 ? 'codi-table-scroll codi-table-wide' : 'codi-table-scroll';
+    frame.tabIndex = 0;
+    frame.setAttribute('role', 'region');
+    frame.setAttribute('aria-label', columns >= 3 ? '표, 옆으로 밀어 보기' : '표');
+    frame.append(table);
+    return frame;
+  }
   const QUOTE = /^\s*>/;
   // Consecutive 「>」 lines are one quote box; an empty 「>」 line starts a new paragraph inside it.
   // The box text (without 「>」 and **) goes to options.quoteActions so the page can add copy/share buttons.
@@ -116,14 +127,15 @@
       if (line.includes('|') && i<lines.length && lines[i].includes('|') && cells(lines[i]).every(v => /^:?-{3,}:?$/.test(v))) {
         const table = document.createElement('table');
         const row = table.createTHead().insertRow();
-        for (const value of cells(line)) { const th = document.createElement('th'); th.scope='col'; inline(th,value,links); row.append(th); }
+        const header = cells(line);
+        for (const value of header) { const th = document.createElement('th'); th.scope='col'; inline(th,value,links); row.append(th); }
         i++;
         const body = table.createTBody();
         while(i<lines.length && lines[i].includes('|')) {
           const tr=body.insertRow();
           for(const value of cells(lines[i++])) inline(tr.insertCell(),value,links);
         }
-        const frame=document.createElement('div'); frame.className='codi-table-scroll'; frame.append(table); element.append(frame);
+        element.append(tableFrame(table, header.length));
         continue;
       }
       const list = /^\s*(?:[-*+] |\d+[.)] )/.exec(line);
@@ -144,4 +156,5 @@
     }
   }
   root.codiMessageMarkup = render;
+  root.codiMessageMarkup.tableFrame = tableFrame;
 })(globalThis);
