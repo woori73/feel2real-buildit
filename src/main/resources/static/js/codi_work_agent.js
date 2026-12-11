@@ -62,7 +62,8 @@
         if (done) break;
       }
     } finally { reader.releaseLock(); }
-    if (!answer || pending.trim()) throw new Error(failure());
+    // 답 없이 끝난 스트림은 연결이 끊긴 것이다. 서버는 같은 턴을 계속 처리하므로 화면은 다시 붙는다(lost).
+    if (!answer || pending.trim()) throw Object.assign(new Error(failure()), { lost: true });
     return answer;
   }
   function failure(status, code) {
@@ -173,6 +174,10 @@
   const local = window.codiLocalAttachments;
   const inboxIds = new WeakMap();
   let draftRevision = 0, restoredPending = null;
+  // 응답 머리를 아직 받지 못한 전송(사진 올리는 중). 서버가 아직 이 턴을 모를 수 있으므로 다시 붙을 때 기다린다.
+  const sending = new Set();
+  // 서버가 일하는 중이라고 확인한 턴. 입력창 초안으로 되돌리지 않는다.
+  const following = new Set();
   function draftWarning() { status.textContent = '기기에 임시 저장할 수 없습니다. 화면을 닫기 전에 확인해 주세요.'; }
   function persistDraft(discard = false, pendingId = null) {
     restoredPending = null;
@@ -189,7 +194,7 @@
       await local.activate(owner);
       const draft = await local.read(owner,'draft');
       if (!draft || principal !== owner || revision !== draftRevision) return;
-      if (draft.pendingId && acceptedRequests.has(draft.pendingId)) return;
+      if (draft.pendingId && (acceptedRequests.has(draft.pendingId) || following.has(draft.pendingId))) return;
       restoredPending = draft.pendingId;
       input.value = draft.text;
       if (draft.voiceDraft) input.dataset.voiceDraft = 'true';
@@ -252,14 +257,15 @@
     photoPanel.hidden = true;
     input.placeholder = '코디에게 말하기';
   }
-  function runCard(on) {
+  // elapsedMs: 서버가 알려 준 이 턴의 경과 시간(다시 붙을 때). step: 지금 하는 단계 이름(서버 고정 문구).
+  function runCard(on, elapsedMs = 0, step = '') {
     const card = $('codiWorkRun'), label = $('codiWorkRunText');
     clearInterval(runTick);
     if (!card || !label) return;
     card.classList.toggle('long', on);
     if (!on) return;
-    const start = Date.now() - LONG_WORK_MS;
-    const draw = () => { label.textContent = '코디가 일하는 중 · ' + Math.round((Date.now() - start) / 1000) + '초'; };
+    const start = Date.now() - Math.max(LONG_WORK_MS, elapsedMs);
+    const draw = () => { label.textContent = '코디가 일하는 중 · ' + Math.round((Date.now() - start) / 1000) + '초' + (step ? ' · ' + step : ''); };
     draw(); runTick = setInterval(draw, 1000);
   }
   function controls() {
@@ -280,7 +286,9 @@
     }
   }
   function clear() {
-    if (pending) pending.abort();
+    // 보낸 요청은 끊지 않는다. 다른 앱으로 넘어가도 사진 올리기와 서버 작업이 이어지고, 돌아오면 다시 붙는다.
+    // 상태 읽기(다시 붙기)만 멈춘다. 다른 계정의 화면에는 owner 확인으로 그리지 않는다.
+    pending?.follow?.abort();
     restoredPending = null; acceptedRequests.clear();
     agentEngine=false; pending = null; failed = null; conversationId = null; usageEpoch++; sessionEpoch++; restoring = false;
     if($('codiAgentConnect')) $('codiAgentConnect').hidden=true;
@@ -684,6 +692,8 @@
       if (alertRef) request.alertRef = alertRef;
     }
     if (!action && !retry) persistDraft(false,request.requestId);
+    // 답을 받기 전에 화면을 떠나도 돌아와 이 턴에 다시 붙도록 턴 id·글·첨부를 기기에 적어 둔다(같은 요청 다시 확인 포함).
+    if (!request.action) void rememberTurn(owner, request.requestId, request.message, submission.originals || []);
     if (submission.photos && !retry) request.attachmentSources = attached.map(file => inboxIds.get(file) || null);
     if (!retry && !action && message === input.value.trim() && input.dataset.voiceDraft === 'true') request.voiceInput = true;
     delete input.dataset.voiceDraft;
@@ -713,6 +723,35 @@
     let preview, trace, streamingText = '';
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
+    const drawPreview = () => {
+      if (!preview) preview = bubble(false, '');
+      preview.replaceChildren();
+      const shown = window.codiNextSteps ? window.codiNextSteps.visibleText(streamingText) : streamingText;
+      if (window.codiMessageMarkup) window.codiMessageMarkup(preview, shown);
+      else preview.textContent = shown;
+    };
+    const complete = async answer => {
+      if (principal !== owner || pending !== controller) return;
+      if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
+      if (submission.photos) {
+        resetPhotos();
+      }
+      if (!request.action) {
+        await local.sent(owner,request.requestId,submission.previews || []).catch(draftWarning);
+        void forgetTurn(owner, request.requestId);
+        if (pending === controller && principal === owner) await persistDraft();
+      }
+      if (pending !== controller || principal !== owner) return;
+      if(agentEngine && request.action) {
+        for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
+      }
+      conversationId = answer.conversationId;
+      const row = render(answer, false, trace, request.action?.type === 'APPROVE', Boolean(request.action));
+      nextSteps(answer.suggestions);
+      readReply?.(conversationId, row);
+      if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
+      pose('result');
+    };
     try {
       if (!action && !retry && window.Capacitor?.isPluginAvailable?.('CodiShare')) {
         const plugin = window.Capacitor.Plugins.CodiShare;
@@ -732,14 +771,19 @@
         submission.prepared = true;
       }
       if (controller.signal.aborted || principal !== owner) return;
-      const response = await fetchAfterRestart(() => fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        signal: controller.signal, ...requestBody(request, submission.photos) }));
+      let response;
+      sending.add(request.requestId);
+      try {
+        response = await fetchAfterRestart(() => fetch(agentEngine ? endpoint + '?stream' : endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          signal: controller.signal, ...requestBody(request, submission.photos) }));
+      } finally { sending.delete(request.requestId); }
       if (pending !== controller || principal !== owner) return;
       if (auth(response)) return;
       if (!response.ok) {
         if ([400, 403, 409, 410, 413, 415].includes(response.status)) {
           const denial = [400, 403].includes(response.status) ? await response.json().catch(() => null) : null;
           if (pending !== controller || principal !== owner) return;
+          void forgetTurn(owner, request.requestId);
           if (denial?.message === window.codiChatPrivacy.notice) {
             status.textContent = window.codiChatPrivacy.notice;
             pose('result'); return;
@@ -755,40 +799,38 @@
       }
       const answer = await readAnswer(response, text => {
         if (principal !== owner || pending !== controller) return;
-        if (!preview) preview = bubble(false, '');
         streamingText += text;
-        preview.replaceChildren();
-        const shown = window.codiNextSteps ? window.codiNextSteps.visibleText(streamingText) : streamingText;
-        if (window.codiMessageMarkup) window.codiMessageMarkup(preview, shown);
-        else preview.textContent = shown;
+        drawPreview();
       }, step => {
         if (principal !== owner || pending !== controller) return;
         if (!trace) trace = toolCard([]);
         trace.update(step);
 
       });
-      if (principal !== owner || pending !== controller) return;
-      if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
-      if (submission.photos) {
-        resetPhotos();
-      }
-      if (!request.action) {
-        await local.sent(owner,request.requestId,submission.previews || []).catch(draftWarning);
-        if (pending === controller && principal === owner) await persistDraft();
-      }
+      await complete(answer);
+    } catch (caught) {
+      let error = caught;
       if (pending !== controller || principal !== owner) return;
-      if(agentEngine && request.action) {
-        for(const old of log.querySelectorAll('[data-card]')) if(old.dataset.card===request.action.cardId) old.remove();
+      // 연결이 끊기거나(다른 앱·네트워크) 오래 걸려 화면이 기다림을 멈춰도 서버는 같은 턴을 끝까지 처리한다.
+      // 다시 보내지 않고 같은 requestId의 상태만 읽어 이어 붙는다. 서버가 모르는 턴이면 아래 안내로 간다.
+      if (error instanceof TypeError || error.name === 'AbortError' || error.lost) {
+        const follow = new AbortController();
+        controller.follow = follow;
+        const outcome = await followTurn(request.requestId, owner, follow.signal, turn => {
+          if (principal !== owner || pending !== controller) return;
+          showProgress(turn);
+          if (turn.tools?.length) { if (!trace) trace = toolCard([]); for (const step of turn.tools) trace.update(step); }
+          if (turn.text && turn.text !== streamingText) { streamingText = turn.text; drawPreview(); }
+        });
+        if (pending !== controller || principal !== owner || !outcome) return;
+        try {
+          if (outcome.answer) { await complete(outcome.answer); return; }
+        } catch (unexpected) { error = unexpected; }
+        if (outcome.error) error = new Error(outcome.error);
       }
-      conversationId = answer.conversationId;
-      const row = render(answer, false, trace, request.action?.type === 'APPROVE', Boolean(request.action));
-      nextSteps(answer.suggestions);
-      readReply?.(conversationId, row);
-      if (request.action?.type === 'APPROVE') window.dispatchEvent(new Event('codi-approval-completed'));
-      pose('result');
-    } catch (error) {
       if (pending !== controller || principal !== owner) return;
       trace?.failOpen();
+      void forgetTurn(owner, request.requestId);
       failed = submission;
       status.textContent = error instanceof TypeError || error instanceof SyntaxError || error.name === 'AbortError' ? failure() : error.message;
       const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
@@ -804,6 +846,134 @@
       }
     }
   }
+  function rememberTurn(owner, requestId, text, originals) {
+    const files = originals.map(file => ({file,name:file.name,source:inboxIds.get(file)}));
+    return local.turn(owner, {requestId, text:text || '', files}).catch(draftWarning);
+  }
+  function forgetTurn(owner, requestId) {
+    return local.read(owner,'turn').then(turn => turn?.requestId === requestId ? local.turn(owner,null) : null).catch(() => {});
+  }
+  function showProgress(turn) {
+    const steps = Array.isArray(turn.tools) ? turn.tools : [];
+    const running = steps.filter(step => step.status === 'running').pop();
+    pose('work');
+    runCard(true, Number.isFinite(turn.elapsedSeconds) ? turn.elapsedSeconds * 1000 : 0, running?.label || '');
+  }
+  const wait = (ms, signal) => new Promise(resolve => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+  // 보낸 턴(requestId)에 다시 붙는다. 다시 보내지 않고 서버의 상태만 읽는다. 결과: {answer} · {error} · {missing} · null(멈춤)
+  async function followTurn(requestId, owner, signal, onProgress, everyMs = 2000) {
+    let misses = 0;
+    while (!signal.aborted && principal === owner) {
+      let response = null;
+      try {
+        response = await fetch(endpoint + '/turns/' + encodeURIComponent(requestId), { credentials: 'same-origin', cache: 'no-store', signal });
+      } catch (_) {
+        if (signal.aborted) return null;
+      }
+      if (signal.aborted || principal !== owner) return null;
+      if (response && auth(response)) return null;
+      if (response?.ok) {
+        const turn = await response.json().catch(() => null);
+        if (signal.aborted || principal !== owner) return null;
+        if (turn?.state === 'DONE' && turn.answer) return { answer: turn.answer };
+        if (turn?.state === 'FAILED') return { error: turn.message || failure() };
+        if (turn?.state === 'RUNNING') { misses = 0; onProgress(turn); }
+      } else if (response?.status === 404) {
+        // 사진을 아직 올리는 중이면 서버가 이 턴을 모를 수 있다. 올리기가 끝날 때까지 기다린다.
+        if (!sending.has(requestId)) return { missing: true };
+      } else if (++misses >= 3) {
+        return { error: failure(response?.status) };
+      }
+      await wait(everyMs, signal);
+    }
+    return null;
+  }
+  // 앱이 다른 앱에서 돌아오거나 새로 열렸을 때: 답을 받지 못한 턴이 있으면 서버에 다시 붙어 「일하는 중」이나 끝난 답을 보인다.
+  async function resumeTurn(saved, owner, epoch) {
+    if (pending || !saved?.requestId || principal !== owner) return;
+    const controller = new AbortController();
+    controller.follow = controller;
+    pending = controller; controls();
+    let shown = false, trace, preview;
+    const show = () => {
+      if (shown) return;
+      shown = true;
+      following.add(saved.requestId);
+      if (restoredPending === saved.requestId || (input.value === saved.text && attachments.length === (saved.files?.length || 0))) {
+        resetPhotos(); input.value = ''; delete input.dataset.voiceDraft; restoredPending = null;
+      }
+      log.querySelector('.codi-first-message')?.remove();
+      currentTurn?.classList.remove('current');
+      currentTurn = document.createElement('div');
+      currentTurn.className = 'codi-turn current';
+      log.append(currentTurn);
+      const files = (saved.files || []).map(entry => {
+        const file = new File([entry.file],entry.name,{type:entry.file.type});
+        if (entry.source) inboxIds.set(file,entry.source);
+        return file;
+      });
+      const question = bubble(true, files.length && !saved.text ? '첨부 · ' + files.length + '개' : saved.text);
+      if (files.length) showAttachments(question, files);
+      currentTurn.append(presence);
+      presence.hidden = false;
+      currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
+    };
+    try {
+      const outcome = await followTurn(saved.requestId, owner, controller.signal, turn => {
+        if (pending !== controller || principal !== owner || epoch !== sessionEpoch) return;
+        show(); showProgress(turn);
+        if (turn.tools?.length) { if (!trace) trace = toolCard([]); for (const step of turn.tools) trace.update(step); }
+        if (turn.text) {
+          if (!preview) preview = bubble(false, '');
+          const text = window.codiNextSteps ? window.codiNextSteps.visibleText(turn.text) : turn.text;
+          preview.replaceChildren();
+          if (window.codiMessageMarkup) window.codiMessageMarkup(preview, text); else preview.textContent = text;
+        }
+      });
+      if (pending !== controller || principal !== owner || epoch !== sessionEpoch || !outcome) return;
+      if (outcome.missing) {
+        // 서버에 닿지 않은 턴(올리는 중 끊김·서버 재시작). 초안은 입력창에 남아 있으니 확인하고 다시 보내면 된다.
+        void forgetTurn(owner, saved.requestId);
+        if (!shown) status.textContent = '보내던 요청이 서버에 닿지 않았습니다. 입력창을 확인하고 다시 보내 주세요.';
+        else { status.textContent = '이 요청의 답을 찾지 못했습니다. 다시 보내 주세요.'; pose('error'); }
+        return;
+      }
+      show();
+      if (outcome.error) {
+        trace?.failOpen();
+        void forgetTurn(owner, saved.requestId);
+        status.textContent = outcome.error + ' 다시 보내 주세요.';
+        pose('error'); return;
+      }
+      const answer = outcome.answer;
+      if (!answer.conversationId || typeof answer.message !== 'string') return;
+      acceptedRequests.add(saved.requestId);
+      const previews = [];
+      for (const entry of saved.files || []) previews.push(entry.source ? null : await window.codiAttachments.thumbnail(entry.file));
+      await local.sent(owner, saved.requestId, previews).catch(draftWarning);
+      void forgetTurn(owner, saved.requestId);
+      if (pending !== controller || principal !== owner) return;
+      preview?.remove(); preview = null;
+      conversationId = answer.conversationId;
+      render(answer, false, trace);
+      nextSteps(answer.suggestions);
+      pose('result');
+    } catch (_) {
+      if (pending === controller && principal === owner) status.textContent = '진행 상태를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+    } finally {
+      preview?.remove();
+      following.delete(saved.requestId);
+      if (pending === controller) {
+        pending = null;
+        presence.hidden = true;
+        log.before(presence);
+        controls();
+      }
+    }
+  }
   async function greet(epoch) {
     const owner = principal;
     if (log.querySelector('.codi-question')) return;
@@ -811,7 +981,7 @@
       const response = await fetch('/api/dashboard/codi-agent/greeting', { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) return;
       const greeting = await response.json();
-      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length || log.querySelector('.codi-question')) return;
+      if (epoch !== sessionEpoch || owner !== principal || !greeting.lines?.length || log.querySelector('.codi-question') || pending) return;
       const row = document.createElement('article');
       row.className = 'codi-answer codi-first-message';
       row.setAttribute('aria-label', '코디의 오늘 안내');
@@ -859,7 +1029,9 @@
         for (const turn of conversation.turns) if (turn.requestId) acceptedRequests.add(turn.requestId);
       // The server may have accepted a send while Android was replacing the WebView.
       const owner = principal, saved = await local.read(owner,'draft').catch(() => null);
+      const unanswered = await local.read(owner,'turn').catch(() => null);
       if (epoch !== sessionEpoch) return;
+      if (unanswered?.requestId && acceptedRequests.has(unanswered.requestId)) void forgetTurn(owner, unanswered.requestId);
       if (saved?.pendingId && acceptedRequests.has(saved.pendingId)) {
         const previews = [];
         for (const entry of saved.files) previews.push(entry.source ? null : await window.codiAttachments.thumbnail(entry.file));
@@ -881,6 +1053,8 @@
         }
       }
       window.codiDelegations?.restore(principal,conversationId);
+      // 답을 받지 못하고 화면을 떠났던 턴: 다시 보내지 않고 서버에 다시 붙는다(일하는 중이면 진행, 끝났으면 답).
+      if (unanswered?.requestId && !acceptedRequests.has(unanswered.requestId) && !pending) void resumeTurn(unanswered, owner, epoch);
       if (!log.querySelector('.codi-question')) nextSteps([], true);
       if (conversationId) pose('result');
       void greet(epoch);

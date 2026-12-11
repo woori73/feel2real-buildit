@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.image.ImageSanitizer;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ class CodiWorkAgentControllerTest {
         .thenThrow(new CodiMessages.ModelFailure("provider_connection", false));
     MockMvcBuilders.standaloneSetup(controller).build()
         .perform(post("/api/dashboard/codi-agent/conversation?stream").header("Origin","https://codi.example")
-            .contentType("application/json").content("{\"message\":\"질문\"}"))
+            .contentType("application/json").content("{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"질문\"}"))
         .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("provider_connection"));
   }
 
@@ -122,7 +123,7 @@ class CodiWorkAgentControllerTest {
     // given
     var agent = mock(CodiAgentConversation.class); var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
     ReflectionTestUtils.setField(controller,"origins",List.of("https://codi.example"));
-    when(agent.send(any(), anyLong(), any(), isNull())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
+    when(agent.send(any(), anyLong(), any(), isNull(), any())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(),"승인 전",List.of(),null));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     String body = "{\"requestId\":\""+UUID.randomUUID()+"\",\"message\":\"민수 결석\"}";
     // when / then
@@ -158,7 +159,7 @@ class CodiWorkAgentControllerTest {
     var agent = mock(CodiAgentConversation.class);
     var access = mock(CodiAppAccess.class);
     when(access.requireWorkspace(any())).thenReturn(12L);
-    when(agent.send(any(), eq(12L), any(), isNull()))
+    when(agent.send(any(), eq(12L), any(), isNull(), any()))
         .thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(), "승인 전", List.of(), null));
     var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), access);
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
@@ -169,7 +170,7 @@ class CodiWorkAgentControllerTest {
     mvc.perform(post("/api/dashboard/codi-agent/conversation").param("academyId","20")
         .header("Origin","https://codi.example").contentType("application/json").content(body))
         .andExpect(status().isOk());
-    verify(agent).send(any(), eq(12L), any(), isNull());
+    verify(agent).send(any(), eq(12L), any(), isNull(), any());
     verifyNoMoreInteractions(agent);
   }
 
@@ -230,7 +231,7 @@ class CodiWorkAgentControllerTest {
     controller.send(owner, body, request, new org.springframework.mock.web.MockHttpServletResponse());
 
     // then
-    verify(conversation).send(owner, CodiAppAccess.PERSONAL, body, null);
+    verify(conversation).send(eq(owner), eq(CodiAppAccess.PERSONAL), eq(body), isNull(), any());
   }
 
   /** 학원 업무 공간(12)이 열린 원장. 대화는 업무 공간 기준으로 연다. */
@@ -279,6 +280,132 @@ class CodiWorkAgentControllerTest {
             .header("Origin", "https://codi.example"))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(agent);
+  }
+
+  /** 화면이 떠난 연결: 첫 글을 쓰는 순간 끊긴다(다른 앱으로 넘어감·WebView 멈춤). */
+  private static jakarta.servlet.http.HttpServletResponse disconnected() {
+    return new jakarta.servlet.http.HttpServletResponseWrapper(new org.springframework.mock.web.MockHttpServletResponse()) {
+      @Override public jakarta.servlet.ServletOutputStream getOutputStream() {
+        return new jakarta.servlet.ServletOutputStream() {
+          @Override public void write(int b) throws java.io.IOException { throw new java.io.IOException("client left"); }
+          @Override public boolean isReady() { return true; }
+          @Override public void setWriteListener(jakarta.servlet.WriteListener listener) {}
+        };
+      }
+    };
+  }
+
+  private static org.springframework.mock.web.MockHttpServletRequest sameOrigin() {
+    var request = new org.springframework.mock.web.MockHttpServletRequest();
+    request.addHeader("Origin", "https://codi.example");
+    return request;
+  }
+
+  private static void awaitLatch(java.util.concurrent.CountDownLatch latch) {
+    try {
+      if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  @Test void givenClientDisconnectsMidTurn_whenWorkFinishes_thenReplyIsStillSavedAndReattachReturnsIt() throws Exception {
+    // given: 사진 6장 채점 턴이 진행 글을 보내는 중에 원장이 다른 앱으로 넘어간다
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "6장 채점해 줘", null);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var saved = new java.util.concurrent.atomic.AtomicBoolean();
+    var room = UUID.randomUUID();
+    when(agent.send(eq(owner), eq(12L), eq(body), isNull(), any())).thenAnswer(call -> {
+      CodiToolActivity activity = call.getArgument(4);
+      activity.accept("사진 1~3장 읽는 중");
+      awaitLatch(release);
+      saved.set(true); // 실제 서비스는 여기서 대화에 답을 저장한다
+      return new CodiWorkAgent.Answer(room, "6장 채점 끝", List.of(), null);
+    });
+    // when: 스트림 연결이 첫 글에서 끊긴다
+    controller.stream(owner, body, sameOrigin(), disconnected());
+    // then: 요청은 돌아왔지만 서버 작업은 계속 돈다
+    var running = controller.turn(owner, body.requestId(), new org.springframework.mock.web.MockHttpServletResponse());
+    org.assertj.core.api.Assertions.assertThat(running.get("state")).isEqualTo("RUNNING");
+    org.assertj.core.api.Assertions.assertThat(running.get("text")).isEqualTo("사진 1~3장 읽는 중");
+    org.assertj.core.api.Assertions.assertThat(saved).isFalse();
+    // when: 작업이 화면 없이 끝난다
+    release.countDown();
+    // then: 답은 저장되고, 돌아온 화면이 다시 붙으면 끝난 답을 받는다
+    Map<String, Object> done = running;
+    for (int i = 0; i < 200 && !"DONE".equals(done.get("state")); i++) {
+      Thread.sleep(25);
+      done = controller.turn(owner, body.requestId(), new org.springframework.mock.web.MockHttpServletResponse());
+    }
+    org.assertj.core.api.Assertions.assertThat(done.get("state")).isEqualTo("DONE");
+    org.assertj.core.api.Assertions.assertThat(((CodiWorkAgent.Answer) done.get("answer")).message()).isEqualTo("6장 채점 끝");
+    org.assertj.core.api.Assertions.assertThat(saved).isTrue();
+    verify(agent, times(1)).send(eq(owner), eq(12L), eq(body), isNull(), any());
+  }
+
+  @Test void givenTurnRunning_whenSameRequestIdIsSubmittedAgain_thenItAttachesInsteadOfRunningTwice() throws Exception {
+    // given: 첫 전송이 아직 일하는 중
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "분석해 줘", null);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    when(agent.send(eq(owner), eq(12L), any(), isNull(), any())).thenAnswer(call -> {
+      ((CodiToolActivity) call.getArgument(4)).accept("분석 중");
+      awaitLatch(release);
+      return new CodiWorkAgent.Answer(UUID.randomUUID(), "분석 끝", List.of(), null);
+    });
+    controller.stream(owner, body, sameOrigin(), disconnected());
+    // when: 같은 턴 id로 다시 보낸다(JSON 요청)
+    var again = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+        controller.send(owner, body, sameOrigin(), new org.springframework.mock.web.MockHttpServletResponse()));
+    release.countDown();
+    // then: 같은 답을 받고 모델 작업은 한 번만 돈다
+    org.assertj.core.api.Assertions.assertThat(again.get(10, java.util.concurrent.TimeUnit.SECONDS).message()).isEqualTo("분석 끝");
+    verify(agent, times(1)).send(any(), anyLong(), any(), any(), any());
+  }
+
+  @Test void givenTurnNotInServerMemory_whenReattaching_thenSavedAnswerThenWorkingThenNotFound() {
+    // given: 서버가 다시 켜져 메모리에는 없는 턴
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var savedTurn = UUID.randomUUID();
+    var otherTurn = UUID.randomUUID();
+    var answer = new CodiWorkAgent.Answer(UUID.randomUUID(), "저장된 답", List.of(), null);
+    when(agent.savedAnswer(owner, 12L, savedTurn)).thenReturn(answer);
+    when(agent.working(owner, 12L)).thenReturn(true, false);
+    var response = new org.springframework.mock.web.MockHttpServletResponse();
+    // when / then: 대화에 저장된 답
+    org.assertj.core.api.Assertions.assertThat(controller.turn(owner, savedTurn, response))
+        .containsEntry("state", "DONE").containsEntry("answer", answer);
+    org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+    // when / then: 저장 전이지만 방이 아직 일하는 중
+    org.assertj.core.api.Assertions.assertThat(controller.turn(owner, otherTurn, response)).containsEntry("state", "RUNNING");
+    // when / then: 아무도 모르는 턴은 404(화면은 초안을 남기고 다시 보내라고 안내)
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.turn(owner, otherTurn, response))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("404");
+  }
+
+  @Test void givenAnotherOwnersTurn_whenReattaching_thenTheJobIsNotVisible() throws Exception {
+    // given: 원장 7의 턴이 돌고 있다
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var stranger = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(8L, "other", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "질문", null);
+    when(agent.send(eq(owner), eq(12L), any(), isNull(), any())).thenReturn(new CodiWorkAgent.Answer(UUID.randomUUID(), "답", List.of(), null));
+    controller.send(owner, body, sameOrigin(), new org.springframework.mock.web.MockHttpServletResponse());
+    // when / then: 다른 원장은 같은 턴 id로 상태를 읽을 수 없다
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.turn(stranger, body.requestId(),
+        new org.springframework.mock.web.MockHttpServletResponse())).hasMessageContaining("404");
   }
 
   private static CodiAppAccess academyAccess() {

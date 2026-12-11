@@ -37,6 +37,28 @@ test('given split UTF-8 frames when streaming then preview text before the final
   assert.deepEqual(await answer, {message:'완료',cards:[]});
 });
 
+test('given a stream cut before the final answer when reading then the error is marked lost so the screen re-attaches instead of resending', async () => {
+  // given: 진행 글만 오고 연결이 끊긴 스트림(다른 앱으로 넘어감·네트워크 끊김)
+  const { readAnswer } = require('../../main/resources/static/js/codi_work_agent.js');
+  const response = new Response('{"text":"사진 읽는 중"}\n', {headers: {'Content-Type': 'application/x-ndjson'}});
+  // when
+  const error = await readAnswer(response, () => {}).catch(failure => failure);
+  // then
+  assert.equal(error.lost, true);
+  assert.match(error.message, /같은 요청/);
+});
+
+test('given a server error frame when reading then the failure is not treated as a lost connection', async () => {
+  // given
+  const { readAnswer } = require('../../main/resources/static/js/codi_work_agent.js');
+  const response = new Response('{"error":"답변을 완료하지 못했습니다."}\n', {headers: {'Content-Type': 'application/x-ndjson'}});
+  // when
+  const error = await readAnswer(response, () => {}).catch(failure => failure);
+  // then
+  assert.equal(error.lost, undefined);
+  assert.equal(error.message, '답변을 완료하지 못했습니다.');
+});
+
 test('given phone control ready when building payload then only a flag is added and no words are inspected', () => {
   const { payload } = require('../../main/resources/static/js/codi_work_agent.js');
   globalThis.codiPhoneReady = true;
