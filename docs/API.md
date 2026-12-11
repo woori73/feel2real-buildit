@@ -5794,7 +5794,9 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
 
 ### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
-- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(없으면 403 `coord_admin_consent_required`). 요청 제한: 동의당 분당 30회.
+- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(`coord:draft` 동의가 없으면 403 `coord_admin_consent_required`, 동의는 있으나 역할·시범 목록 밖이면 403 `coord_role_required` — 2026-12-11). 요청 제한: 동의당 분당 30회.
+- 도구 실패 문장(2026-12-11, `McpToolErrors`): `tools/call`이 실패하면 `isError:true`와 한 줄 안내를 준다. 동의 누락(`*_consent_required`·`*_scope_required`·`insufficient_scope:*`)은 「권한 없음 · 필요한 동의: <동의 화면 항목 이름>(<scope>)」 + 다시 승인 안내, 역할·소유권 거절(`AccessDeniedException`, `admin_only`·`coord_role_required` 등)은 「권한 없음 · <사유>」 + 계정 역할·학원 연결 확인 안내, 입력 오류는 서버 안내 그대로, 네트워크·DB 연결·시간 초과만 「조회 실패: 서비스 연결 상태를 확인하세요.」, 그 밖의 예상 못 한 오류는 서버 오류 안내다. 감사 기록(`mcp_audit`)은 종전처럼 실패를 `DENY`로 남긴다.
+- `academy:manage`의 LMS 도구(`academy_lms_*`)는 학원 소유자 검사를 TUTOR 또는 그 학원을 소유한 ADMIN으로 한다(2026-12-11, 원장 계정이 ADMIN인 경우 「강사 권한이 필요합니다」로 막히던 문제). 다른 회원의 학원은 ADMIN도 거절하며, 웹 LMS 운영 화면은 종전처럼 TUTOR 전용이다.
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
 - `f2r_attendance_check {date?, studentId?, classId?, businessId?}`는 Claude 앱·코디가 공통으로 쓰는 읽기 도구다. `coord:draft`, 단일 학생 조회와 같은 사업체 권한 검사를 적용한다. Claude 앱의 ADMIN은 `businessId`로 조회할 사업체를 선택할 수 있다. 날짜 기본값은 한국의 오늘이다.
   - 학생 한 명을 지정하면 기존 `{businessId,studentId,date,events:[{eventId,eventType,label,at,source}]}`를 그대로 반환한다.

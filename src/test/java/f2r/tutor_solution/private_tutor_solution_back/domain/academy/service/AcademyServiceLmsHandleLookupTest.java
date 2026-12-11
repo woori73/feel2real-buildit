@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAc
 
 import f2r.tutor_solution.private_tutor_solution_back.config.PublicSiteProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.AuthenticatedUserResolver;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.AcademyStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRegionRepository;
@@ -22,8 +23,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,17 +82,17 @@ class AcademyServiceLmsHandleLookupTest {
 
     // then
     assertThat(found).isSameAs(academy);
-    verify(authResolver).verifyOwnsAcademy(academy);
+    verify(authResolver).verifyOwnsAcademyForBuilder(academy);
   }
 
   @Test
   @DisplayName("requireOwnedAcademyByHandle: 소유자가 아니면 403")
   void requireOwnedAcademyByHandle_throwsWhenNotOwner() {
-    // given: 다른 학원의 TUTOR — 단일 지점(verifyOwnsAcademy)이 거절한다
+    // given: 다른 학원의 TUTOR — 단일 지점(verifyOwnsAcademyForBuilder)이 거절한다
     Academy academy = academy();
     when(academyRepository.findByHandle("edu-holic")).thenReturn(Optional.of(academy));
     doThrow(new AccessDeniedException("자기 Academy만 수정할 수 있습니다."))
-        .when(authResolver).verifyOwnsAcademy(any());
+        .when(authResolver).verifyOwnsAcademyForBuilder(any());
 
     // when & then
     assertThatThrownBy(() -> service.requireOwnedAcademyByHandle("edu-holic"))
@@ -123,6 +127,45 @@ class AcademyServiceLmsHandleLookupTest {
   }
 
   @Test
+  @DisplayName("given 학원을 소유한 ADMIN(원장) 계정 when requireOwnedAcademyByHandle then 강사 권한 오류 없이 통과한다")
+  void requireOwnedAcademyByHandle_allowsAdminWhoOwnsAcademy() {
+    // given: 실제 권한 검사기 + 원장 계정이 ADMIN 역할로 자기 학원을 소유
+    AuthenticatedUserResolver realResolver = realResolver();
+    AcademyService real = serviceWith(realResolver);
+    Academy academy = academyOwnedBy(7L);
+    when(academyRepository.findByHandle("edu-holic")).thenReturn(Optional.of(academy));
+    login(new JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", Role.ADMIN.name()));
+
+    try {
+      // when
+      Academy found = real.requireOwnedAcademyByHandle("edu-holic");
+
+      // then
+      assertThat(found).isSameAs(academy);
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  @DisplayName("given 다른 회원 학원 when ADMIN이 requireOwnedAcademyByHandle then 403(소유권 보호 유지)")
+  void requireOwnedAcademyByHandle_rejectsAdminOnOthersAcademy() {
+    // given
+    AcademyService real = serviceWith(realResolver());
+    Academy others = academyOwnedBy(8L);
+    when(academyRepository.findByHandle("edu-holic")).thenReturn(Optional.of(others));
+    login(new JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", Role.ADMIN.name()));
+
+    try {
+      // when & then
+      assertThatThrownBy(() -> real.requireOwnedAcademyByHandle("edu-holic"))
+          .isInstanceOf(AccessDeniedException.class);
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
   @DisplayName("getPublishedEntityByHandle: 공개 학원이면 돌려준다")
   void getPublishedEntityByHandle_returnsPublishedAcademy() {
     // given
@@ -149,6 +192,41 @@ class AcademyServiceLmsHandleLookupTest {
         .isInstanceOf(ResponseStatusException.class)
         .extracting(e -> ((ResponseStatusException) e).getStatusCode())
         .isEqualTo(HttpStatus.NOT_FOUND);
+  }
+
+  private AcademyService serviceWith(AuthenticatedUserResolver resolver) {
+    return new AcademyService(
+        academyRepository,
+        mock(AcademyRegionRepository.class),
+        mock(LessonProductRepository.class),
+        mock(LessonApplicationRepository.class),
+        mock(SubjectRepository.class),
+        mock(UserRepository.class),
+        mock(FileStorage.class),
+        mock(ImageSanitizer.class),
+        resolver,
+        new PublicSiteProperties(null),
+        mock(AcademyVideoDeletionGuard.class),
+        mock(AcademyHandleHistoryService.class), mock(EasyAcademyProvisioning.class));
+  }
+
+  private static AuthenticatedUserResolver realResolver() {
+    return new AuthenticatedUserResolver(
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.StudentRepository.class),
+        mock(LessonApplicationRepository.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.conversation.repository.ConversationSourceRepository.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.conversation.repository.ConversationRepository.class));
+  }
+
+  private static void login(JwtTokenProvider.AuthenticatedPrincipal p) {
+    SecurityContextHolder.getContext().setAuthentication(
+        new UsernamePasswordAuthenticationToken(p, null, List.of()));
+  }
+
+  private static Academy academyOwnedBy(long ownerId) {
+    User owner = mock(User.class);
+    when(owner.getUserId()).thenReturn(ownerId);
+    return Academy.builder().tutor(owner).handle("edu-holic").build();
   }
 
   private Academy academy() {

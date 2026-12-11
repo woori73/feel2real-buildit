@@ -1311,7 +1311,8 @@ public class McpGateway {
     }
     if (COORD_TOOLS.contains(name)) {
       if (!canUseCoordTool(identity, name))
-        throw McpOAuth.error(403, "coord_admin_consent_required");
+        throw McpOAuth.error(403, identity.scopes().contains(McpOAuth.COORD_DRAFT)
+            ? "coord_role_required" : "coord_admin_consent_required");
       rate.check("coord:" + identity.grantId(), 30);
       var coord = coordinator == null ? null : coordinator.getIfAvailable();
       if (coord == null) throw McpOAuth.error(503, "coord_unavailable");
