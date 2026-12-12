@@ -241,7 +241,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     var room = room(p, academy, false);
     if (room == null || room.grant() == null) return false;
     try (var turn = mcp.open(p, academy, room.grant())) {
-      return turn.hasCoordinatorAccess();
+      // 코디 묶음 중 빠진 범위가 있으면(예: 운영에서 새로 연 wiki:read) 연결 카드를 다시 보여 원장이 동의하게 한다.
+      return turn.hasCoordinatorAccess() && turn.hasCodiPreset();
     } catch (ResponseStatusException e) {
       if (e.getStatusCode().value() == 401) return false;
       throw e;

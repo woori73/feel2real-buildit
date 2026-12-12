@@ -83,8 +83,14 @@ public class CodiAgentMcp {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
     private final long owner, academy;
-    private final boolean coordinator, deviceControl;
+    private final boolean coordinator, deviceControl, codiPresetComplete;
     public boolean hasDeviceControl() { return deviceControl; }
+    /**
+     * 이 연결이 지금 계정에 허용된 코디 묶음(「동의하고 연결」 카드가 약속하는 범위)을 모두 가졌는가.
+     * 운영 허용 목록이 넓어져(예: wiki:read) 예전 연결에 빠진 범위가 생기면 false → 화면이 동의 카드를 다시 보인다.
+     * 서버가 몰래 범위를 넓히지 않고, 원장이 카드를 눌러야 새 연결이 발급된다.
+     */
+    public boolean hasCodiPreset() { return codiPresetComplete; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
     public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
 
@@ -107,8 +113,9 @@ public class CodiAgentMcp {
     public synchronized List<CodiViewCards.View> views() { return views.list(); }
 
 
-    private Turn(String grant, long owner, long academy, Set<String> scopes) {
+    private Turn(String grant, long owner, long academy, Set<String> scopes, boolean codiPresetComplete) {
       this.coordinator = scopes.contains(McpOAuth.COORD_DRAFT);
+      this.codiPresetComplete = codiPresetComplete;
       this.deviceControl = scopes.contains(McpOAuth.DEVICE_CONTROL);
       this.grant = grant;
       this.owner = owner;
@@ -160,7 +167,8 @@ public class CodiAgentMcp {
 
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
-    var turn = new Turn(grant, owner.userId(), academy, identity.scopes());
+    var turn = new Turn(grant, owner.userId(), academy, identity.scopes(),
+        identity.scopes().containsAll(McpOAuthController.codiScopes(oauth.scopes(owner))));
     live.put(turn.bearer, turn);
     return turn;
   }
