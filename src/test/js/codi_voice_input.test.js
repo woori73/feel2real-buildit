@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, fallback } = require('../../main/resources/static/js/codi_voice_input.js');
+const { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, fallback, offlineStop } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
@@ -810,4 +810,124 @@ test('given 연속 모드 when 마이크를 다시 눌러 끝내고 마지막 �
   await promise;
   assert.equal(f.value(), '기존 메모 코디에게 비서방 대화 요약해줘');
   assert.equal(f.starts.length, 1);
+});
+
+// Claude-app-like dictation (live): words go into the draft as they are heard, pauses do not end the tap,
+// a busy recognizer is retried quietly and the end of a tap adds no status line.
+function liveFixture(extra = {}) {
+  const { f, handlers, partial } = continuousFixture(extra, { live: true });
+  const failCode = (message, code) => f.failWith(Object.assign(new Error(message), { code }));
+  return { f, handlers, partial, failCode };
+}
+
+test('given 실시간 받아쓰기 when 말하는 중 중간 결과가 오면 then 입력창에 바로 보이고 확정이 그 자리를 바꾼다', async () => {
+  // given
+  const { f, handlers, partial } = liveFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial('오늘 가람중');
+  const shown = f.value();
+  partial('오늘 가람중 이 학년');
+  segment(handlers, '오늘 가람중 2학년');
+  // then
+  assert.equal(shown, '기존 메모 오늘 가람중');
+  assert.equal(f.value(), '기존 메모 오늘 가람중 2학년');
+  assert.deepEqual(f.messages, []);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 실시간 받아쓰기 when 쉬었다가 이어 말하면 then 세션 하나로 앞말 뒤에 쌓이고 계속 듣는다', async () => {
+  // given
+  const { f, handlers, partial } = liveFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial('내일 보강'); segment(handlers, '내일 보강');
+  partial('안내문 써 줘');
+  // then
+  assert.equal(f.value(), '기존 메모 내일 보강 안내문 써 줘');
+  assert.equal(f.starts.length, 1);
+  assert.equal(f.controller.isRunning(), true);
+  assert.equal(f.history.at(-1), 'listening');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 받아쓰기 when 인식을 시작하면 then 알림음을 끄는 quiet를 함께 요청한다', async () => {
+  // given
+  const { f } = liveFixture();
+  // when
+  const { promise } = await started(f);
+  // then
+  assert.equal(f.starts[0].segmented, true);
+  assert.equal(f.starts[0].quiet, true);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 실시간 받아쓰기 when 인식기가 바쁨(8) 오류로 끊기면 then 안내 없이 잠깐 뒤 다시 듣고 받아쓴 말은 남는다', async () => {
+  // given
+  const { f, handlers, partial, failCode } = liveFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  segment(handlers, '오늘 출결');
+  // when
+  failCode('RecognitionService busy', 'SPEECH_BEFORE_READY_8'); await tick();
+  f.timeout(300); await tick();
+  // then
+  assert.equal(f.starts.length, 2);
+  assert.deepEqual(f.messages, []);
+  assert.equal(f.controller.isRunning(), true);
+  partial('정리해 줘');
+  assert.equal(f.value(), '기존 메모 오늘 출결 정리해 줘');
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 실시간 받아쓰기 when 인터넷이 끊겨(2) 다시 들어도 또 끊기면 then 짧은 한 줄만 보이고 받아쓴 글은 그대로 둔다', async () => {
+  // given
+  const { f, handlers, partial, failCode } = liveFixture({ available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }) });
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  partial('학부모 상담');
+  // when
+  failCode('Network error', 'SPEECH_2'); await tick();
+  failCode('Network error', 'SPEECH_2'); await tick();
+  failCode('Network error', 'SPEECH_2'); await promise;
+  // then
+  assert.deepEqual(f.messages, [offlineStop]);
+  assert.equal(f.value(), '기존 메모 학부모 상담');
+  assert.equal(f.controller.isRunning(), false);
+});
+
+test('given 실시간 받아쓰기 when 마이크로 멈춰 마지막 확정이 오면 then 확인 안내 줄 없이 끝난다', async () => {
+  // given
+  const { f, handlers, partial } = liveFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  partial('민수 결석');
+  // when
+  const done = f.controller.finish();
+  segment(handlers, '민수 결석했어'); f.result([], ended);
+  // then
+  assert.equal(await done, true);
+  await promise;
+  assert.equal(f.value(), '기존 메모 민수 결석했어');
+  assert.deepEqual(f.messages, []);
+  assert.equal(f.controller.isRunning(), false);
+});
+
+test('given 실시간 받아쓰기 when 멈춘 뒤 확정이 오지 않으면 then 보이던 글을 두고 조용히 끝난다', async () => {
+  // given
+  const { f, handlers, partial } = liveFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  partial('수업 자료');
+  // when
+  const done = f.controller.finish();
+  f.timeout(2000);
+  // then
+  assert.equal(await done, false);
+  f.result([]); await promise;
+  assert.equal(f.value(), '기존 메모 수업 자료');
+  assert.deepEqual(f.messages, []);
+  assert.equal(f.controller.isRunning(), false);
 });

@@ -70,7 +70,7 @@ jobs:
               sys.exit('Unexpected WebView destination')
           PY
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='22' versionName='0.4.15'" <<< "$badging"
+          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='24' versionName='0.4.17'" <<< "$badging"
           grep -Fxq "application-label:'코디'" <<< "$badging"
 
       - name: Sign with the director's release key
@@ -89,7 +89,7 @@ jobs:
           printf '%s' "$CODI_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset CODI_KEYSTORE_BASE64
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          output="$RUNNER_TEMP/codi-0.4.15-22.apk"
+          output="$RUNNER_TEMP/codi-0.4.17-24.apk"
           "$signer" sign --ks "$keystore" --ks-key-alias "$CODI_KEY_ALIAS" \
             --ks-pass env:CODI_KEYSTORE_PASSWORD --key-pass env:CODI_KEYSTORE_PASSWORD \
             --v4-signing-enabled false --out "$output" \
@@ -98,8 +98,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: codi-0.4.15-22
-          path: ${{ runner.temp }}/codi-0.4.15-22.apk
+          name: codi-0.4.17-24
+          path: ${{ runner.temp }}/codi-0.4.17-24.apk
           if-no-files-found: error
 
       - name: Publish fixed download link (release codi-app)
@@ -108,7 +108,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/codi-0.4.15-22.apk" "$RUNNER_TEMP/codi.apk"
+          cp "$RUNNER_TEMP/codi-0.4.17-24.apk" "$RUNNER_TEMP/codi.apk"
           # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/codi-app/codi.apk
           # 저장소의 다른 릴리스(latest 표시)는 건드리지 않는다.
           if ! gh release view codi-app >/dev/null 2>&1; then

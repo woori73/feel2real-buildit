@@ -404,3 +404,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 
 /* 자동 압축 표시: 답 위의 작은 한 줄 */
 .codi-compact-note { margin: 4px 0; text-align: center; font-size: .78rem; color: #8a7f70; }
+/* 받아쓰는 중: 입력창 옆 마이크가 천천히 숨 쉬듯 빛난다(그림자만 바뀌어 화면 배치는 움직이지 않음). */
+#codiChat.voice-active #codiWorkMic[aria-pressed=true] { animation: codi-mic-listen 1.4s ease-in-out infinite; }
+@keyframes codi-mic-listen { 50% { box-shadow: 0 0 0 6px rgb(31 174 136 / .2); } }
+@media (prefers-reduced-motion: reduce) { #codiChat.voice-active #codiWorkMic { animation: none; } }

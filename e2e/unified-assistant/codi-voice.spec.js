@@ -30,7 +30,10 @@ test('given 원장 음성 when 결석 입력 then 자동전송 0·선택 승인 
   await dictate(page, '민수 결석했어');
   // then
   expect(state.calls).toHaveLength(0); expect(state.general).toHaveLength(0); expect(state.rows()).toBe(0);
-  await expect(page.locator('#codiWorkVoiceStatus')).toContainText('자동으로 전송하지 않습니다');
+  // 듣는 상태는 입력창 안(안내 문구·눌린 마이크)에만 보이고 위에 줄이 생기지 않는다. 전송은 ↑ 를 누를 때만.
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#codiWorkCommand')).toHaveAttribute('placeholder', /다 말하면 ↑ 를 누르세요/);
+  await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
   await page.locator('#codiWorkSend').click(); await choose(page); expect(state.rows()).toBe(0);
   await page.getByRole('button', { name: '승인하고 기록', exact: true }).click();
   await expect(page.getByRole('button', { name: '10분 내 출결 취소' })).toBeVisible(); expect(state.rows()).toBe(1);
@@ -117,15 +120,17 @@ test('given 인식 오류 when 실패 then 전사 로그 0·44px·작은 화면 
   await page.locator('#codiWorkMic').click(); await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('given 폴드6 좁은 화면 when 음성 입력 안내 표시 then 고지와 겹치지 않고 가로가 잘리지 않음', async ({ page }) => {
+test('given 폴드6 좁은 화면 when 받아쓰는 중 then 입력창·마이크가 가로로 잘리지 않고 화면 안에 있다', async ({ page }) => {
   // given / when
   await speech(page);
   await open(page, { width:320, height:640 });
   await dictate(page, '민수 채점');
   // then
-  const voice = await page.locator('#codiWorkVoiceStatus').boundingBox();
+  const input = await page.locator('#codiWorkCommand').boundingBox();
+  const mic = await page.locator('#codiWorkMic').boundingBox();
   const footer = await page.locator('#codiWorkComposer').boundingBox();
-  expect(voice.x + voice.width).toBeLessThanOrEqual(320);
+  expect(input.x + input.width).toBeLessThanOrEqual(320);
+  expect(mic.x + mic.width).toBeLessThanOrEqual(320);
   expect(footer.y + footer.height).toBeLessThanOrEqual(640);
 });
 
@@ -286,4 +291,103 @@ test('given 폴드 커버 받아쓰기 when 두 구간 사이에 쉬어도 then 
   await page.locator('#codiWorkSend').click();
   await expect.poll(()=>state.calls.length).toBe(1);
   expect(state.calls[0].voiceInput).toBe(true);
+});
+
+// 안드로이드 13+ 연속 받아쓰기 다리(가짜): 중간 결과·구간 확정을 보내고, 세션은 멈출 때까지 이어진다.
+async function continuousSpeech(page) {
+  await page.addInitScript(() => {
+    const handlers = {}; let resolve;
+    window.liveMock = { starts: [], finishes: 0, stops: 0,
+      ready: () => handlers.listeningState?.({ status: 'ready' }),
+      partial: text => handlers.partialResults?.({ matches: [text] }),
+      segment: text => handlers.segmentResults?.({ matches: [text] }),
+      end: () => resolve?.({ matches: [], segmented: true }) };
+    window.Capacitor = { getPlatform: () => 'android', Plugins: { SpeechRecognition: {
+      available: async () => ({ available: true, partialWithFinal: true, readyEvents: true, segmentedSession: true }),
+      checkPermissions: async () => ({ speechRecognition: 'granted' }),
+      addListener: async (name, callback) => { handlers[name] = callback; return { remove: async () => { delete handlers[name]; } }; },
+      removeAllListeners: async () => {},
+      start: async options => { window.liveMock.starts.push(options); return new Promise(done => { resolve = done; }); },
+      finish: async () => { window.liveMock.finishes++; },
+      stop: async () => { window.liveMock.stops++; }
+    } } };
+  });
+}
+async function listen(page) {
+  await page.locator('#codiWorkMic').click();
+  await expect.poll(() => page.evaluate(() => window.liveMock.starts.length)).toBe(1);
+  await page.evaluate(() => window.liveMock.ready());
+}
+
+test('given 연속 받아쓰기 when 말하는 중 then 말이 입력창에 바로 들어가고 쉬어도 끝나지 않으며 키보드를 띄우지 않는다', async ({ page }) => {
+  // given
+  await continuousSpeech(page);
+  const state = await open(page, { width:390 });
+  await listen(page);
+  const input = page.locator('#codiWorkCommand');
+  // when
+  await page.evaluate(() => window.liveMock.partial('오늘 가람중'));
+  // then: 확정 전에도 입력창에 보인다
+  await expect(input).toHaveValue('오늘 가람중');
+  await expect(page.locator('#codiWorkSend')).toBeEnabled();
+  // when: 쉼(구간 확정) 뒤 이어 말한다
+  await page.evaluate(() => { window.liveMock.segment('오늘 가람중 2학년'); window.liveMock.partial('직보 수업'); });
+  await page.waitForTimeout(3000);
+  // then
+  await expect(input).toHaveValue('오늘 가람중 2학년 직보 수업');
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.liveMock.starts.length)).toBe(1);
+  expect(await page.evaluate(() => window.liveMock.starts[0].quiet)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('codiWorkCommand');
+  await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
+  expect(state.calls).toHaveLength(0);
+});
+
+test('given 연속 받아쓰기 중 when 화살표를 한 번 누르면 then 받아쓰기를 멈추고 보이는 전체 문장을 한 번만 보낸다', async ({ page }) => {
+  // given
+  await continuousSpeech(page);
+  const state = await open(page, { width:390 });
+  await listen(page);
+  await page.evaluate(() => { window.liveMock.segment('내일 보강 안내문'); window.liveMock.partial('써 줘'); });
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('내일 보강 안내문 써 줘');
+  // when
+  await page.locator('#codiWorkSend').click();
+  // then
+  await expect.poll(() => state.calls.length).toBe(1);
+  expect(state.calls[0].message).toBe('내일 보강 안내문 써 줘');
+  expect(state.calls[0].voiceInput).toBe(true);
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.liveMock.finishes)).toBe(1);
+  // 늦게 온 결과는 다시 보내거나 입력창에 넣지 않는다
+  await page.evaluate(() => { window.liveMock.segment('늦은 결과'); window.liveMock.end(); });
+  await page.waitForTimeout(1500);
+  expect(state.calls).toHaveLength(1);
+  await expect(page.locator('#codiWorkCommand')).not.toHaveValue(/늦은 결과/);
+});
+
+test('given 대화가 있는 화면 when 받아쓰기를 시작하고 마이크로 멈추면 then 대화 목록 위치와 입력창 위치가 튀지 않는다', async ({ page }) => {
+  // given
+  await continuousSpeech(page);
+  await open(page, { width:390, height:780 });
+  const position = () => page.evaluate(() => {
+    const log = document.getElementById('codiWorkLog'), form = document.getElementById('codiWorkForm');
+    return { logTop: Math.round(log.getBoundingClientRect().top), logHeight: Math.round(log.getBoundingClientRect().height),
+      scroll: log.scrollTop, formTop: Math.round(form.getBoundingClientRect().top), formBottom: Math.round(form.getBoundingClientRect().bottom) };
+  });
+  const before = await position();
+  // when
+  await listen(page);
+  await page.evaluate(() => window.liveMock.partial('민수 결석'));
+  const during = await position();
+  await page.evaluate(() => window.liveMock.segment('민수 결석했어'));
+  await page.locator('#codiWorkMic').click();
+  await page.evaluate(() => window.liveMock.end());
+  await expect(page.locator('#codiWorkMic')).toHaveAttribute('aria-pressed', 'false');
+  await page.waitForTimeout(3500);
+  const after = await position();
+  // then
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('민수 결석했어');
+  expect(during).toEqual(before);
+  expect(after).toEqual(before);
+  await expect(page.locator('#codiWorkVoiceStatus')).toBeEmpty();
 });
