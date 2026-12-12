@@ -43,6 +43,21 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         openVoiceIfRequested(intent);
         openBriefingIfRequested(intent);
+        openPhoneIfRequested(intent);
+    }
+
+    // 「코디 도우미」의 「코디에서 연결하기」·접근성을 켠 뒤 돌아오기(codi://phone) → 코디의 「내 폰 연결」 화면.
+    // 이미 그 화면이면 새로 읽지 않고 앞으로만 가져온다(화면이 이어서 연결을 확인한다).
+    private void openPhoneIfRequested(Intent intent) {
+        if (intent == null || getBridge() == null || !HelperLink.isPhoneLink(intent.getDataString())) return;
+        WebView view = getBridge().getWebView();
+        String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+        if (view != null && !HelperLink.onPhonePage(view.getUrl(), origin)) {
+            CodiCallService.stop();
+            view.loadUrl(HelperLink.phoneUrl(origin));
+        }
+        intent.setData(null);
+        intent.setAction(Intent.ACTION_MAIN);
     }
 
     // 아침 알림을 누르면(codi://briefing) 코디 대화가 열리고 브리핑 카드가 보인다.

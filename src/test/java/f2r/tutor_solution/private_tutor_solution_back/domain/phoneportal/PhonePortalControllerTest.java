@@ -120,6 +120,35 @@ class PhonePortalControllerTest {
   }
 
   @Test
+  void givenIssuedButPhoneOffline_whenPhoneTaskNeeded_thenOfflineCardOnceWithResumeGoal() {
+    // given
+    access.issue(7, true);
+    access.markNeeded(7, "카톡 열어서 사진 보내 줘");
+    var controller = controller("", "");
+
+    // when
+    var first = controller.offer(me).getBody();
+    var second = controller.offer(me).getBody();
+
+    // then
+    assertThat(first).containsEntry("show", true).containsEntry("reason", "offline")
+        .containsEntry("resume", "카톡 열어서 사진 보내 줘");
+    assertThat(second).containsEntry("show", false).containsEntry("resume", null);
+  }
+
+  @Test
+  void givenNotConnectedAndConnectOnlyRequest_whenCheckingOffer_thenNewCardWithoutResume() {
+    // given
+    access.markNeeded(7, "");
+
+    // when
+    var offer = controller("", "").offer(me).getBody();
+
+    // then
+    assertThat(offer).containsEntry("show", true).containsEntry("reason", "new").containsEntry("resume", null);
+  }
+
+  @Test
   void givenNonAdmin_whenFlippingGlobalSwitch_thenRefused() {
     // given / when / then
     assertThatThrownBy(() -> controller("", "").setGlobalSwitch(me, request("https", "feel2real.co.kr", 443),

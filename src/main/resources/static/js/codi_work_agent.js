@@ -1347,6 +1347,12 @@
     addPhotos(files); controls(); persistDraft();
   }
   window.addEventListener('codi-session', restoreSelection);
+  // 「내 폰 연결」을 마치고 돌아오면(codi_phone_offer.js) 연결 전에 시킨 휴대폰 일을 이어서 보낸다. 대화를 불러오는 동안은 기다린다.
+  window.codiSendWhenReady = (text, tries = 40) => {
+    if (!text) return;
+    if (principal && !restoring && !pending) { void send(text); return; }
+    if (tries > 0) setTimeout(() => window.codiSendWhenReady(text, tries - 1), 500);
+  };
   // 지난 대화를 지우면(codi_conversation_history.js) 화면 대화도 서버 기준으로 다시 불러온다.
   window.addEventListener('codi-conversations-deleted', () => { if (principal && !pending) void restoreSession(); });
   // 지난 대화 「열기」(codi_conversation_history.js): 그 대화를 서버에서 읽어 그리고, 다음 요청은 그 대화로 이어 간다.

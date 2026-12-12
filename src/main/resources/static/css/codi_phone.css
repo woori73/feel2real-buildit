@@ -11,3 +11,5 @@
 .copy-row code{flex:1;min-width:0;overflow-wrap:anywhere;background:#f1f4f0;border-radius:6px;padding:8px}
 button.danger{color:#8a2f1d;border-color:#d8b0a6}
 @media (max-width:480px){main{padding:18px 16px 48px}}
+button.link{background:none;border:0;padding:4px 0;min-height:auto;color:#526a59;text-decoration:underline;font-size:.9rem}
+#autoStart{width:100%}

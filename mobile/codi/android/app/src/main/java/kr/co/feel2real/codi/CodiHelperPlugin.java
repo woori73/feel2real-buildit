@@ -1,15 +1,31 @@
 package kr.co.feel2real.codi;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.Settings;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -19,17 +35,35 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * 「내 폰 연결」 화면의 휴대폰 쪽 버튼: 도우미 설치 화면 열기, 접근성·앱 정보·배터리 설정 열기, 도우미와 자동 연결.
+ * 「내 폰 연결」 화면의 휴대폰 쪽 버튼: 도우미 설치(코디가 직접 받아 시스템 설치 창), 접근성·앱 정보·배터리 설정 열기, 도우미와 자동 연결.
  *
- * <p>공식 설정 intent 와 명시적 intent 만 쓴다. 코디 앱은 접근성 권한·설치 권한을 쓰지 않는다. 연결 열쇠는 이 기기 안에서 도우미에게만 넘긴다.
+ * <p>공식 설정 intent 와 명시적 intent, PackageInstaller 세션만 쓴다. 코디 앱은 접근성 권한을 쓰지 않는다. 설치 권한은 도우미 APK 하나
+ * (빌드 설정의 서명 지문과 같은 것)를 설치하는 데만 쓰고, 「설치」는 시스템 창에서 사람이 누른다. 연결 열쇠는 이 기기 안에서 도우미에게만 넘긴다.
  */
 @CapacitorPlugin(name = "CodiHelper")
 public class CodiHelperPlugin extends Plugin {
+  private static final String INSTALL_DONE = "kr.co.feel2real.codi.HELPER_INSTALL_DONE";
+  private final ExecutorService io = Executors.newSingleThreadExecutor();
   private String origin;
+  private String installCallId;
+  private BroadcastReceiver installReceiver;
 
   @Override
   public void load() {
     origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+  }
+
+  @Override
+  protected void handleOnDestroy() {
+    if (installReceiver != null) {
+      try {
+        getContext().unregisterReceiver(installReceiver);
+      } catch (IllegalArgumentException ignored) {
+        // 이미 풀림
+      }
+      installReceiver = null;
+    }
+    io.shutdownNow();
   }
 
   /** 코디 서버의 「내 폰 연결」·대화 화면에서 부른 것만 받는다. */
@@ -80,7 +114,33 @@ public class CodiHelperPlugin extends Plugin {
     JSObject out = new JSObject();
     out.put("installed", pkg != null);
     out.put("canConnect", HelperLink.FORK_PACKAGE.equals(pkg) && forkTrusted());
+    out.put("forkInstalled", HelperLink.FORK_PACKAGE.equals(pkg));
+    out.put("canInstall", canInstall());
+    out.put("installAllowed", installAllowed());
+    out.put("accessibilityOn", HelperLink.accessibilityOn(
+        Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)));
     call.resolve(out);
+  }
+
+  /** 코디가 직접 설치할 수 있는가: 지문이 빌드에 있고, 이 빌드가 설치 권한을 선언했다(스토어판에서 빼면 브라우저 설치로 돌아간다). */
+  private boolean canInstall() {
+    if (BuildConfig.HELPER_CERT_SHA256.isEmpty()) return false;
+    try {
+      String[] requested = getContext().getPackageManager()
+          .getPackageInfo(getContext().getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+      if (requested == null) return false;
+      for (String permission : requested) {
+        if ("android.permission.REQUEST_INSTALL_PACKAGES".equals(permission)) return true;
+      }
+    } catch (PackageManager.NameNotFoundException ignored) {
+      // 자기 자신은 늘 있다
+    }
+    return false;
+  }
+
+  /** 「출처를 알 수 없는 앱 설치」가 코디에 허용됐는가(안드로이드 8+는 앱마다 사람이 켠다). */
+  private boolean installAllowed() {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getContext().getPackageManager().canRequestPackageInstalls();
   }
 
   private void open(PluginCall call, Intent intent) {
@@ -107,9 +167,194 @@ public class CodiHelperPlugin extends Plugin {
     open(call, new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
   }
 
+  /**
+   * 접근성 화면. 도우미 항목 자세히 보기(ACTION_ACCESSIBILITY_DETAILS_SETTINGS)는 시스템·설치기 전용(signature|installer)이라
+   * 일반 접근성 목록을 열되, 설정 앱이 지원하면 도우미 줄로 바로 스크롤·강조하는 표준 인자(:settings:fragment_args_key)를 함께 준다.
+   */
   @PluginMethod
   public void openAccessibility(PluginCall call) {
-    open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    Bundle args = new Bundle();
+    args.putString(":settings:fragment_args_key", HelperLink.ACCESSIBILITY_SERVICE);
+    open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .putExtra(":settings:fragment_args_key", HelperLink.ACCESSIBILITY_SERVICE)
+        .putExtra(":settings:show_fragment_args", args));
+  }
+
+  /** 코디의 「이 출처 허용」 스위치 화면. 돌아오면 allowed 로 결과를 준다. */
+  @PluginMethod
+  public void openUnknownSources(PluginCall call) {
+    if (!trusted()) {
+      call.reject("코디 화면에서 다시 눌러 주세요.");
+      return;
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || installAllowed()) {
+      JSObject out = new JSObject();
+      out.put("allowed", installAllowed());
+      call.resolve(out);
+      return;
+    }
+    Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+    try {
+      startActivityForResult(call, intent, "onUnknownSources");
+    } catch (ActivityNotFoundException missing) {
+      call.reject("이 휴대폰에서 그 화면을 열지 못했어요.");
+    }
+  }
+
+  @ActivityCallback
+  private void onUnknownSources(PluginCall call, ActivityResult result) {
+    if (call == null) return;
+    JSObject out = new JSObject();
+    out.put("allowed", installAllowed());
+    call.resolve(out);
+  }
+
+  /**
+   * 도우미 설치: 설치 주소의 APK 를 받아 → 패키지 이름·서명 지문이 빌드 설정과 같은지 보고 → 시스템 설치 창을 띄운다(「설치」는 사람).
+   * 결과 {installed}. 지문이 다르거나 받지 못하면 설치하지 않고 reject(화면은 브라우저 설치로 돌아간다).
+   */
+  @PluginMethod
+  public void install(PluginCall call) {
+    String url = call.getString("url", "");
+    if (!trusted() || !HelperLink.apkUrl(url, origin) || !canInstall()) {
+      call.reject("설치 주소를 확인하지 못했어요.");
+      return;
+    }
+    if (!installAllowed()) {
+      call.reject("needs_source_permission");
+      return;
+    }
+    if (installCallId != null) {
+      call.reject("설치가 이미 진행 중이에요.");
+      return;
+    }
+    call.setKeepAlive(true);
+    getBridge().saveCall(call);
+    installCallId = call.getCallbackId();
+    io.execute(() -> {
+      File apk = new File(getContext().getCacheDir(), "codi-helper.apk");
+      try {
+        download(url, apk);
+        if (!trustedArchive(apk)) throw new IOException("서명이 코디 도우미와 달라요.");
+        commit(apk);
+      } catch (IOException | RuntimeException failed) {
+        apk.delete();
+        finishInstall(false, failed.getMessage());
+      }
+    });
+  }
+
+  private static void download(String url, File target) throws IOException {
+    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    connection.setInstanceFollowRedirects(true);
+    connection.setConnectTimeout(15000);
+    connection.setReadTimeout(30000);
+    try {
+      if (connection.getResponseCode() != 200 || !"https".equals(connection.getURL().getProtocol()))
+        throw new IOException("도우미를 받지 못했어요.");
+      long total = 0;
+      try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(target)) {
+        byte[] buffer = new byte[64 * 1024];
+        for (int n; (n = in.read(buffer)) > 0; ) {
+          total += n;
+          if (total > HelperLink.MAX_APK_BYTES) throw new IOException("도우미 파일이 너무 커요.");
+          out.write(buffer, 0, n);
+        }
+      }
+    } finally {
+      connection.disconnect();
+    }
+  }
+
+  /** 받은 APK 가 도우미 포크(패키지 이름)이고 서명 지문이 빌드 설정과 같은가. */
+  @SuppressWarnings("deprecation")
+  private boolean trustedArchive(File apk) {
+    PackageManager pm = getContext().getPackageManager();
+    String path = apk.getAbsolutePath();
+    Signature[] signatures;
+    PackageInfo info;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      info = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES);
+      if (info == null || info.signingInfo == null || info.signingInfo.hasMultipleSigners()) return false;
+      signatures = info.signingInfo.getSigningCertificateHistory();
+    } else {
+      info = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
+      if (info == null) return false;
+      signatures = info.signatures;
+    }
+    if (!HelperLink.FORK_PACKAGE.equals(info.packageName) || signatures == null || signatures.length == 0) return false;
+    return HelperLink.trustedCert(BuildConfig.HELPER_CERT_SHA256,
+        HelperLink.certDigest(signatures[signatures.length - 1].toByteArray()));
+  }
+
+  private void commit(File apk) throws IOException {
+    Context context = getContext();
+    PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+    PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+    params.setAppPackageName(HelperLink.FORK_PACKAGE);
+    params.setSize(apk.length());
+    // 정직한 출처 표시: 앱 스토어도 브라우저도 아닌 「그 밖의 설치기」(코디가 짝 앱 하나만 설치).
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_OTHER);
+    int sessionId = installer.createSession(params);
+    try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+      try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("codi-helper.apk", 0, apk.length())) {
+        byte[] buffer = new byte[64 * 1024];
+        for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        session.fsync(out);
+      }
+      listenInstall();
+      Intent done = new Intent(INSTALL_DONE).setPackage(context.getPackageName());
+      int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+      session.commit(PendingIntent.getBroadcast(context, sessionId, done, flags).getIntentSender());
+    } catch (IOException | RuntimeException failed) {
+      installer.abandonSession(sessionId);
+      throw failed;
+    } finally {
+      apk.delete();
+    }
+  }
+
+  private void listenInstall() {
+    if (installReceiver != null) return;
+    installReceiver = new BroadcastReceiver() {
+      @Override
+      @SuppressWarnings("deprecation")
+      public void onReceive(Context context, Intent intent) {
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+          Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+          if (confirm == null) {
+            finishInstall(false, null);
+            return;
+          }
+          try {
+            getActivity().startActivity(confirm);
+          } catch (ActivityNotFoundException | SecurityException missing) {
+            finishInstall(false, null);
+          }
+          return;
+        }
+        finishInstall(status == PackageInstaller.STATUS_SUCCESS, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+      }
+    };
+    IntentFilter filter = new IntentFilter(INSTALL_DONE);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      getContext().registerReceiver(installReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+    } else {
+      getContext().registerReceiver(installReceiver, filter);
+    }
+  }
+
+  private void finishInstall(boolean installed, String reason) {
+    String id = installCallId;
+    installCallId = null;
+    PluginCall call = id == null ? null : getBridge().getSavedCall(id);
+    if (call == null) return;
+    JSObject out = new JSObject();
+    out.put("installed", installed);
+    if (!installed && reason != null) out.put("reason", reason);
+    call.resolve(out);
+    getBridge().releaseCall(call);
   }
 
   @PluginMethod

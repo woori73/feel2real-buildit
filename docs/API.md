@@ -6575,12 +6575,12 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
 | DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
 | PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
-| GET `/api/codi/phone/offer` | 코디 대화 화면의 설치 카드용 `{show, needed}`. `needed`는 연결 전에 휴대폰 작업을 시켰을 때 한 번 true. |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). |
 | GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
 | GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
 | WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |
 
-코디 대화 턴 전용 도구 `phone_task {goal}`(외부 커넥터 목록에는 없음): 서버가 화면 읽기 → 두뇌의 다음 동작 → 안전 검사 → 명령을 되풀이하고 `{status, summary, steps}`(+ 가린 화면 사진 최대 3장 이미지 블록)를 돌려준다. status: DONE·NEEDS_APPROVAL·HUMAN_INPUT·STEP_LIMIT·TIMEOUT·NOT_CONNECTED(`setupUrl:/codi/phone`)·OFFLINE·OFF·BUSY·FAILED. NEEDS_APPROVAL이면 승인 카드 `phone_task_approve {pending}`가 생기고, 원장이 누르면 그 동작 하나만 실행한다(모델이 직접 부르면 403 `use_draft_approval_card`).
+코디 대화 턴 전용 도구 `phone_task {goal}`(외부 커넥터 목록에는 없음): 서버가 화면 읽기 → 두뇌의 다음 동작 → 안전 검사 → 명령을 되풀이하고 `{status, summary, steps}`(+ 가린 화면 사진 최대 3장 이미지 블록)를 돌려준다. status: DONE·NEEDS_APPROVAL·HUMAN_INPUT·STEP_LIMIT·TIMEOUT·NOT_CONNECTED·OFFLINE(둘 다 `setupUrl:/codi/phone`, 대화에 연결 카드가 뜬다)·OFF·BUSY·FAILED. goal이 「내 폰 연결해 줘」 같은 연결 요청이면 이미 연결돼 있을 때 DONE(「이미 연결돼 있어요」). NEEDS_APPROVAL이면 승인 카드 `phone_task_approve {pending}`가 생기고, 원장이 누르면 그 동작 하나만 실행한다(모델이 직접 부르면 403 `use_draft_approval_card`).
 
 ### 코디 대화 모델 및 내신 Wiki 연결
 

@@ -76,25 +76,40 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return access.globalEnabled();
   }
 
-  /** 시작할 수 있는 상태인가. 안 되면 그 이유의 결과, 되면 null. */
-  private Result blocked(long userId) {
+  /** 시작할 수 있는 상태인가. 안 되면 그 이유의 결과, 되면 null. 연결이 필요하면 대화 화면에 연결 카드가 뜬다(offer의 needed). */
+  private Result blocked(long userId, String goal) {
     if (!access.globalEnabled()) return Result.of(Status.OFF, "휴대폰 조작이 지금 꺼져 있어요.");
     var status = access.status(userId);
+    String later = connectOnly(goal) ? "" : goal;
     if (!status.issued()) {
-      access.markNeeded(userId);
-      return Result.of(Status.NOT_CONNECTED, "아직 휴대폰이 연결되지 않았어요. 코디 설정의 「내 폰 연결」에서 한 번만 연결하면 바로 할 수 있어요.");
+      access.markNeeded(userId, later);
+      return Result.of(Status.NOT_CONNECTED, "아직 휴대폰이 연결되지 않았어요. 화면에 뜬 「코디 도우미 설치하고 연결」 카드(또는 설정의 「내 폰 연결」)에서"
+          + " 버튼 하나만 누르면 설치부터 연결까지 이어서 하고, 연결되면 하던 일을 바로 이어 가요.");
     }
     if (!status.enabled()) return Result.of(Status.OFF, "「내 폰 연결」 스위치가 꺼져 있어요.");
-    if (!links.online(userId))
-      return Result.of(Status.OFFLINE, "휴대폰이 지금 연결돼 있지 않아요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.");
+    if (!links.online(userId)) {
+      access.markNeeded(userId, later);
+      return Result.of(Status.OFFLINE, "휴대폰의 「코디 도우미」가 지금 연결돼 있지 않아요. 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면"
+          + " 다시 이어 주고, 연결되면 하던 일을 바로 이어 가요.");
+    }
     return null;
+  }
+
+  private static final java.util.regex.Pattern CONNECT_ONLY = java.util.regex.Pattern.compile(
+      "(내|제|나의)?(휴대)?폰(을|좀|에)?(코디(도우미)?)?(연결|설치)(해줘|해주세요|해줄래|해|하기|할래|부탁해)?[.!?~]*"
+          + "|(코디)?도우미(를|좀)?(설치|연결)(하고연결)?(해줘|해주세요|해|하기)?[.!?~]*");
+
+  /** 「내 폰 연결해 줘」처럼 연결 자체가 목표인가(이어서 할 일이 따로 없다). 띄어쓰기는 보지 않는다. */
+  static boolean connectOnly(String goal) {
+    return goal != null && CONNECT_ONLY.matcher(goal.replaceAll("\\s+", "")).matches();
   }
 
   @Override
   public Result run(long userId, String goal) {
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
-    var stop = blocked(userId);
+    var stop = blocked(userId, goal);
     if (stop != null) return stop;
+    if (connectOnly(goal)) return Result.of(Status.DONE, "휴대폰이 이미 연결돼 있어요. 휴대폰에서 할 일을 말씀해 주세요.");
     if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요. 끝나면 다시 할게요.");
     String runId = UUID.randomUUID().toString();
     var shots = new ArrayDeque<Shot>();
@@ -214,7 +229,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var waiting = pendingId == null ? null : pending.get(pendingId);
     if (waiting == null || waiting.userId() != userId)
       return Result.of(Status.FAILED, "승인할 휴대폰 동작을 찾지 못했어요. 다시 시켜 주세요.");
-    var stop = blocked(userId);
+    var stop = blocked(userId, "");
     if (stop != null) return stop;
     if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요.");
     try {
