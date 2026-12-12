@@ -81,6 +81,7 @@ class PhonePortalController {
     body.put("connected", status.issued());
     body.put("enabled", status.enabled());
     body.put("online", status.online());
+    body.put("reconnecting", access.reconnecting(status));
     body.put("tokenHint", status.tokenHint());
     body.put("lastSeen", status.lastSeen() == null ? null : status.lastSeen().toString());
     body.put("url", socketUrl(request));
@@ -91,6 +92,7 @@ class PhonePortalController {
   /**
    * 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용. 연결 전이면 늘 show, 열쇠는 있는데 휴대폰이 접속해 있지 않으면 휴대폰 작업이
    * 막 필요했을 때(needed)만 show. reason=new(처음 연결)|offline(다시 잇기). resume=연결 뒤 이어서 할 목표(한 번만, 없으면 null).
+   * reconnecting=방금까지 붙어 있던 도우미가 스스로 다시 붙는 중(카드는 「다시 연결 중」으로 보이고 붙으면 저절로 닫힌다).
    */
   @GetMapping("/api/codi/phone/offer")
   @ResponseBody
@@ -102,6 +104,7 @@ class PhonePortalController {
     body.put("show", status.available() && (!status.issued() || (needed && offline)));
     body.put("needed", needed);
     body.put("reason", status.issued() ? "offline" : "new");
+    body.put("reconnecting", access.reconnecting(status));
     body.put("resume", needed ? access.takeResume(principal.userId()) : null);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
   }

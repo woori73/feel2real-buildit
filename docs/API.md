@@ -6590,11 +6590,11 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | 메서드·경로 | 입력과 결과 |
 |---|---|
 | GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
-| GET `/api/codi/phone` | `{available, connected, enabled, online, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, reconnecting, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
 | POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
 | DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
 | PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
-| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, reconnecting, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). `reconnecting`이면 카드는 「다시 연결 중」으로 보이고 도우미가 붙으면 저절로 닫힌 뒤 `resume`을 이어서 보낸다. |
 | GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
 | GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
 | WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |

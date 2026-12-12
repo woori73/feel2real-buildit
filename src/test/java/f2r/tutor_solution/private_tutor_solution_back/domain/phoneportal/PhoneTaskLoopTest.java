@@ -173,6 +173,22 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenHelperDroppedMomentsAgo_whenRunningOffline_thenSaysReconnectingNotNewKey() {
+    // given: 배포·다른 앱 사용 중 방금 끊긴 도우미(마지막 접속 1분 전)
+    access.issue(7, true);
+    store.touch(7, now.minusSeconds(60));
+
+    // when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(result.summary()).contains("다시 연결하는 중").doesNotContain("카드의 버튼");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
   void givenNoPhoneConnected_whenRunning_thenAsksToConnectOnce() {
     // given / when
     var result = loop(5, 60).run(7, "카톡 열어 줘");

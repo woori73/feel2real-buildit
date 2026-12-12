@@ -11,7 +11,7 @@
   let state = null;
   // 한 번에 하나만 돈다. 다른 화면(설치 창·접근성)에 갔다 돌아오면 이어 간다.
   const auto = {available: false, active: false, running: false, paired: false, askedAccess: false, manual: false,
-    mayIssue: false, fromChat: params.get('auto') === '1', sourceAsked: false, handoffFailed: false};
+    mayIssue: false, fromChat: params.get('auto') === '1', sourceAsked: false, handoffFailed: false, waitSince: 0};
 
   // 안내는 맨 아래 한 줄과 함께, 누른 버튼 바로 밑에도 보인다(아래쪽 버튼을 눌렀는데 「아무 일도 없는」 것처럼 보이지 않게).
   const say = (text, near) => {
@@ -57,7 +57,8 @@
     $('autoBox').hidden = !auto.available || !state.available || (state.online && !auto.active)
       || (!state.connected && !auto.active);
     $('stateDot').className = 'dot ' + (state.online ? 'on' : 'off');
-    $('stateText').textContent = state.online ? '연결됨' : (state.enabled ? '휴대폰 연결을 기다리는 중' : '꺼 둠');
+    $('stateText').textContent = state.online ? '연결됨'
+      : (!state.enabled ? '꺼 둠' : (state.reconnecting || auto.waitSince ? '다시 연결 중' : '휴대폰 연결을 기다리는 중'));
     $('stateNote').textContent = state.online ? '코디에게 말하면 내 휴대폰에서 바로 해요.' : when(state.lastSeen);
     $('enabledSwitch').checked = !!state.enabled;
     $('urlValue').textContent = state.url || '';
@@ -72,6 +73,7 @@
   async function refresh() {
     try {
       state = await send('GET', '/api/codi/phone');
+      if (state.online) auto.waitSince = 0;
       render();
       if (auto.active && state.online) await runAuto();
       if (state.online && token) { token = ''; render(); }
@@ -202,9 +204,10 @@
       for (let guard = 0; guard < 6 && auto.active; guard++) {
         const info = await h.status();
         const step = Setup.nextStep(info, {online: !!state?.online, paired: auto.paired, hasToken: !!token,
-          mayIssue: auto.mayIssue, askedAccess: auto.askedAccess});
+          mayIssue: auto.mayIssue, askedAccess: auto.askedAccess, issued: !!state?.connected, graceOver: graceOver()});
         showAuto(step);
         if (step === 'done') { finishAuto(); return; }
+        if (step === 'reconnecting') { waitForReconnect(); return; }
         if (step === 'allowSource') {
           if (auto.sourceAsked) { say('「이 출처 허용」을 켜야 설치할 수 있어요. 버튼을 다시 눌러 주세요.', $('autoStart')); auto.active = false; return; }
           auto.sourceAsked = true;
@@ -235,6 +238,17 @@
       say(e.message === 'needs_source_permission' ? Setup.SAY.allowSource : (e.message || '잠시 뒤 다시 해 주세요.'), $('autoStart'));
       auto.active = false;
     } finally { auto.running = false; }
+  }
+  // 열쇠가 이미 있으면(다른 앱에 갔다 돌아옴·배포 직후) 새 열쇠를 바로 만들지 않는다: 도우미가 쥔 열쇠로 스스로 다시 붙기를 먼저 기다린다.
+  // 그사이 붙으면 5초 확인(refresh)이 끝내고, 끝내 안 붙으면 그때만 새 열쇠로 다시 잇는다.
+  function graceOver() {
+    return auto.waitSince > 0 && Date.now() - auto.waitSince >= Setup.RECONNECT_GRACE_MS;
+  }
+  function waitForReconnect() {
+    if (auto.waitSince) return;
+    auto.waitSince = Date.now();
+    render();
+    setTimeout(() => refresh().then(runAuto), Setup.RECONNECT_GRACE_MS + 500);
   }
   function useManual(message) {
     auto.active = false; auto.manual = true;
