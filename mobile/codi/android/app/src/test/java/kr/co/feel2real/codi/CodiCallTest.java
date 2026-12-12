@@ -100,4 +100,24 @@ public class CodiCallTest {
         assertEquals("화면 보여주기", CodiCall.SHOW_SCREEN);
         assertEquals("화면 1장을 코디에게 보냈어요", CodiCall.SCREEN_SENT);
     }
+
+    @Test
+    public void givenAndroid14OrLater_whenMicAndPlaybackRefused_thenShortServiceIsLastResort() {
+        // given
+        int sdk = 34;
+        // when
+        int type = CodiCall.lastResortType(sdk);
+        // then
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE, type);
+    }
+
+    @Test
+    public void givenAndroid13OrEarlier_whenMicAndPlaybackRefused_thenNoLastResortType() {
+        // given
+        int sdk = 33;
+        // when
+        int type = CodiCall.lastResortType(sdk);
+        // then
+        assertEquals(-1, type);
+    }
 }

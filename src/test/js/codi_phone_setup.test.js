@@ -57,3 +57,49 @@ test('given 이어서 할 일 when 돌아갈 곳 then 할 일이 있으면 대�
   assert.equal(returnUrl('', true), '/codi');
   assert.equal(returnUrl('', false), null);
 });
+
+const setup = require('../../main/resources/static/js/codi_phone_setup.js');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('given 열쇠 없음 when 코디 도우미와 연결 then 거절하지 않고 새 열쇠를 받은 뒤 바로 넘긴다', () => {
+  // given / when / then
+  assert.deepEqual(setup.connectSteps(false), ['issue', 'connect']);
+  assert.deepEqual(setup.connectSteps(true), ['connect']);
+});
+
+test('given 넘기기 결과 when 화면에 보일 것 then 성공은 안내만, 실패는 이유와 복사 줄', () => {
+  // given
+  const reason = '설치된 코디 도우미의 서명이 코디와 달라요. 도우미를 지우고 다시 설치해 주세요.';
+
+  // when
+  const ok = setup.handoffOutcome({ connected: true }, null);
+  const refused = setup.handoffOutcome({ connected: false, reason }, null);
+  const silent = setup.handoffOutcome({ connected: false }, null);
+  const thrown = setup.handoffOutcome(null, new Error('코디 화면에서 다시 눌러 주세요.'));
+
+  // then
+  assert.deepEqual(ok, { connected: true, showCopy: false, message: setup.HANDED_OFF });
+  assert.deepEqual(refused, { connected: false, showCopy: true, message: reason });
+  assert.deepEqual(silent, { connected: false, showCopy: true, message: setup.COPY_FALLBACK });
+  assert.deepEqual(thrown, { connected: false, showCopy: true, message: '코디 화면에서 다시 눌러 주세요.' });
+});
+
+test('given 코디 앱 자동 연결 when 넘기기가 실패했거나 열쇠가 없음 then 복사 줄을 앱 안에서도 보인다', () => {
+  // given / when / then
+  assert.equal(setup.copyHidden(true, true, false), true);
+  assert.equal(setup.copyHidden(true, true, true), false);
+  assert.equal(setup.copyHidden(true, false, false), false);
+  assert.equal(setup.copyHidden(false, true, false), false);
+});
+
+test('given 내 폰 연결 화면 when 연결 버튼 처리 then 열쇠 없다고 거절하지 않고 누른 버튼 밑에 안내한다', () => {
+  // given
+  const page = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/codi_phone.js'), 'utf8');
+
+  // when / then
+  assert.ok(!page.includes('「다시 연결하기」로 새 열쇠를 받은 뒤 눌러 주세요.'));
+  assert.match(page, /Setup\.connectSteps\(!!token\)/);
+  assert.match(page, /showHandoff\(result, error, button\)/);
+  assert.match(page, /insertAdjacentElement\('afterend', note\)/);
+});

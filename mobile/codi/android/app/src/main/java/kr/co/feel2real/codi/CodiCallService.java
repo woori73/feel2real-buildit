@@ -153,8 +153,8 @@ public final class CodiCallService extends Service {
       // 끝내는 중에 도착한 시작 요청: 약속대로 알림을 한 번 띄운 뒤 바로 내린다. 웹 화면이 다음 듣기에서 다시 시작한다.
       try {
         foreground(CodiCall.serviceTypes(Build.VERSION.SDK_INT, false, false));
-      } catch (RuntimeException ignored) {
-        // 띄우지 못해도 멈춘다.
+      } catch (RuntimeException refused) {
+        lastResortForeground();
       }
       stopForeground(STOP_FOREGROUND_REMOVE);
       stopSelf();
@@ -162,6 +162,8 @@ public final class CodiCallService extends Service {
     }
     if (!promote()) {
       // 포그라운드 서비스를 띄우지 못하면 통화를 이어 갈 수 없다. 웹 화면 루프는 앱 안에서는 그대로 돈다.
+      // startForeground 없이 멈추면 시스템이 앱을 강제 종료하므로, 권한 조건이 없는 종류로 잠깐 띄운 뒤 내린다.
+      lastResortForeground();
       end(false);
       return START_NOT_STICKY;
     }
@@ -204,6 +206,17 @@ public final class CodiCallService extends Service {
       } catch (RuntimeException refused) {
         return false;
       }
+    }
+  }
+
+  /** startForeground 한 번은 반드시 부르기 위한 마지막 시도. 실패해도 더 할 수 있는 일은 없다. */
+  private void lastResortForeground() {
+    int type = CodiCall.lastResortType(Build.VERSION.SDK_INT);
+    if (type < 0) return;
+    try {
+      foreground(type);
+    } catch (RuntimeException ignored) {
+      // 이 기기에서는 띄울 수 없다.
     }
   }
 

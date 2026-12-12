@@ -66,13 +66,26 @@ public class CodiHelperPlugin extends Plugin {
     io.shutdownNow();
   }
 
-  /** 코디 서버의 「내 폰 연결」·대화 화면에서 부른 것만 받는다. */
+  /**
+   * 코디 서버의 「내 폰 연결」·대화 화면에서 부른 것만 받는다. WebView 는 메인 스레드에서만 읽을 수 있다(다른 스레드면
+   * RuntimeException). 그래서 이 함수는 {@link #onUi} 안에서만 부른다.
+   */
   private boolean trusted() {
-    String location = getBridge().getWebView().getUrl();
-    if (location == null) return false;
-    Uri uri = Uri.parse(location);
-    String path = uri.getPath() == null ? "" : uri.getPath();
-    return origin.equals(uri.getScheme() + "://" + uri.getAuthority()) && (path.equals("/codi") || path.equals("/codi/phone"));
+    return HelperLink.trustedPage(getBridge().getWebView().getUrl(), origin);
+  }
+
+  /**
+   * 플러그인 메서드는 Capacitor 의 「CapacitorPlugins」 스레드에서 돌고, 거기서 나온 예외는 앱 전체를 멈춘다(Bridge 가 다시 던짐).
+   * 웹뷰를 읽는 일은 메인 스레드로 옮기고, 어떤 실행 오류도 앱을 멈추지 않고 짧은 안내로 거절한다.
+   */
+  private void onUi(PluginCall call, Runnable task) {
+    getActivity().runOnUiThread(() -> {
+      try {
+        task.run();
+      } catch (RuntimeException failed) {
+        call.reject(HelperLink.NATIVE_FAILED, "native_failed");
+      }
+    });
   }
 
   private String installed() {
@@ -110,6 +123,10 @@ public class CodiHelperPlugin extends Plugin {
 
   @PluginMethod
   public void status(PluginCall call) {
+    onUi(call, () -> status0(call));
+  }
+
+  private void status0(PluginCall call) {
     String pkg = installed();
     JSObject out = new JSObject();
     out.put("installed", pkg != null);
@@ -144,17 +161,19 @@ public class CodiHelperPlugin extends Plugin {
   }
 
   private void open(PluginCall call, Intent intent) {
-    if (!trusted()) {
-      call.reject("코디 화면에서 다시 눌러 주세요.");
-      return;
-    }
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    try {
-      getContext().startActivity(intent);
-      call.resolve();
-    } catch (ActivityNotFoundException missing) {
-      call.reject("이 휴대폰에서 그 화면을 열지 못했어요.");
-    }
+    onUi(call, () -> {
+      if (!trusted()) {
+        call.reject(HelperLink.PAGE_UNTRUSTED);
+        return;
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      try {
+        getContext().startActivity(intent);
+        call.resolve();
+      } catch (ActivityNotFoundException | SecurityException missing) {
+        call.reject("이 휴대폰에서 그 화면을 열지 못했어요.");
+      }
+    });
   }
 
   @PluginMethod
@@ -183,8 +202,12 @@ public class CodiHelperPlugin extends Plugin {
   /** 코디의 「이 출처 허용」 스위치 화면. 돌아오면 allowed 로 결과를 준다. */
   @PluginMethod
   public void openUnknownSources(PluginCall call) {
+    onUi(call, () -> openUnknownSources0(call));
+  }
+
+  private void openUnknownSources0(PluginCall call) {
     if (!trusted()) {
-      call.reject("코디 화면에서 다시 눌러 주세요.");
+      call.reject(HelperLink.PAGE_UNTRUSTED);
       return;
     }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || installAllowed()) {
@@ -196,7 +219,7 @@ public class CodiHelperPlugin extends Plugin {
     Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
     try {
       startActivityForResult(call, intent, "onUnknownSources");
-    } catch (ActivityNotFoundException missing) {
+    } catch (ActivityNotFoundException | SecurityException missing) {
       call.reject("이 휴대폰에서 그 화면을 열지 못했어요.");
     }
   }
@@ -215,6 +238,10 @@ public class CodiHelperPlugin extends Plugin {
    */
   @PluginMethod
   public void install(PluginCall call) {
+    onUi(call, () -> install0(call));
+  }
+
+  private void install0(PluginCall call) {
     String url = call.getString("url", "");
     if (!trusted() || !HelperLink.apkUrl(url, origin) || !canInstall()) {
       call.reject("설치 주소를 확인하지 못했어요.");
@@ -231,17 +258,22 @@ public class CodiHelperPlugin extends Plugin {
     call.setKeepAlive(true);
     getBridge().saveCall(call);
     installCallId = call.getCallbackId();
-    io.execute(() -> {
-      File apk = new File(getContext().getCacheDir(), "codi-helper.apk");
-      try {
-        download(url, apk);
-        if (!trustedArchive(apk)) throw new IOException("서명이 코디 도우미와 달라요.");
-        commit(apk);
-      } catch (IOException | RuntimeException failed) {
-        apk.delete();
-        finishInstall(false, failed.getMessage());
-      }
-    });
+    try {
+      io.execute(() -> {
+        File apk = new File(getContext().getCacheDir(), "codi-helper.apk");
+        try {
+          download(url, apk);
+          if (!trustedArchive(apk)) throw new IOException("서명이 코디 도우미와 달라요.");
+          commit(apk);
+        } catch (IOException | RuntimeException failed) {
+          apk.delete();
+          finishInstall(false, failed.getMessage());
+        }
+      });
+    } catch (RuntimeException rejected) {
+      // 화면이 닫히는 중(실행기 종료) 등: 앱을 멈추지 않고 이번 설치만 실패로 돌려준다.
+      finishInstall(false, HelperLink.NATIVE_FAILED);
+    }
   }
 
   private static void download(String url, File target) throws IOException {
@@ -329,7 +361,7 @@ public class CodiHelperPlugin extends Plugin {
           }
           try {
             getActivity().startActivity(confirm);
-          } catch (ActivityNotFoundException | SecurityException missing) {
+          } catch (RuntimeException missing) {
             finishInstall(false, null);
           }
           return;
@@ -361,7 +393,7 @@ public class CodiHelperPlugin extends Plugin {
   public void openAppInfo(PluginCall call) {
     String pkg = installed();
     if (pkg == null) {
-      call.reject("「코디 도우미」를 먼저 설치해 주세요.");
+      call.reject(HelperLink.NOT_INSTALLED);
       return;
     }
     open(call, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
@@ -372,19 +404,28 @@ public class CodiHelperPlugin extends Plugin {
     open(call, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
   }
 
-  /** 도우미 포크의 연결 화면을 연다. 사용자가 거기서 「연결」을 누르면 connected=true. 지원하지 않으면 connected=false(복사 연결). */
+  /**
+   * 도우미 포크의 연결 화면을 연다. 사용자가 거기서 「연결」을 누르면 connected=true. 넘기지 못하면 connected=false 와 함께
+   * reason(짧은 한국어 이유)을 준다. 화면은 그때 주소·열쇠 복사 줄을 보여 준다.
+   */
   @PluginMethod
   public void connect(PluginCall call) {
+    onUi(call, () -> connect0(call));
+  }
+
+  private void connect0(PluginCall call) {
     String url = call.getString("url", "");
     String token = call.getString("token", "");
-    if (!trusted() || !HelperLink.socketUrl(url, origin) || !HelperLink.token(token)) {
-      call.reject("연결 정보를 확인하지 못했어요. 다시 해 주세요.");
+    String problem = HelperLink.connectProblem(trusted(), url, token, origin);
+    if (problem != null) {
+      call.reject(problem);
       return;
     }
-    if (!HelperLink.FORK_PACKAGE.equals(installed()) || !forkTrusted()) {
-      JSObject out = new JSObject();
-      out.put("connected", false);
-      call.resolve(out);
+    String pkg = installed();
+    problem = HelperLink.handoffProblem(pkg, BuildConfig.HELPER_CERT_SHA256,
+        HelperLink.FORK_PACKAGE.equals(pkg) && forkTrusted());
+    if (problem != null) {
+      notConnected(call, problem);
       return;
     }
     Intent intent = new Intent()
@@ -393,18 +434,27 @@ public class CodiHelperPlugin extends Plugin {
         .putExtra(HelperLink.EXTRA_TOKEN, token);
     try {
       startActivityForResult(call, intent, "onConnected");
-    } catch (ActivityNotFoundException missing) {
-      JSObject out = new JSObject();
-      out.put("connected", false);
-      call.resolve(out);
+    } catch (ActivityNotFoundException | SecurityException missing) {
+      notConnected(call, HelperLink.NO_CONNECT_SCREEN);
     }
+  }
+
+  private static void notConnected(PluginCall call, String reason) {
+    JSObject out = new JSObject();
+    out.put("connected", false);
+    out.put("reason", reason);
+    call.resolve(out);
   }
 
   @ActivityCallback
   private void onConnected(PluginCall call, ActivityResult result) {
     if (call == null) return;
+    if (result.getResultCode() != Activity.RESULT_OK) {
+      notConnected(call, HelperLink.HELPER_DECLINED);
+      return;
+    }
     JSObject out = new JSObject();
-    out.put("connected", result.getResultCode() == Activity.RESULT_OK);
+    out.put("connected", true);
     call.resolve(out);
   }
 }
