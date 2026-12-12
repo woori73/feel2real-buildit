@@ -1,0 +1,51 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import java.util.List;
+
+/** 코디 도구 phone_task: 사용자 휴대폰에서 화면을 보고 눌러 목표를 끝까지 한다(서버 두뇌 + Portal 손). */
+public interface PhoneTaskRunner {
+  enum Status {
+    /** 목표를 끝냈다. */
+    DONE,
+    /** 마지막 버튼 앞에서 멈췄다. 승인 카드의 pendingId로 그 동작 하나만 이어 간다. */
+    NEEDS_APPROVAL,
+    /** 비밀번호·인증번호처럼 사람이 직접 넣어야 한다. */
+    HUMAN_INPUT,
+    STEP_LIMIT,
+    TIMEOUT,
+    /** 내 폰 연결이 아직 없다(연결 화면 안내). */
+    NOT_CONNECTED,
+    /** 열쇠는 있지만 휴대폰이 지금 접속해 있지 않다. */
+    OFFLINE,
+    /** 관리자 또는 본인 스위치가 꺼져 있다. */
+    OFF,
+    /** 같은 휴대폰에서 다른 작업이 진행 중이다. */
+    BUSY,
+    FAILED
+  }
+
+  record Result(Status status, String summary, String pendingId, List<byte[]> screenshots, List<String> screenshotIds,
+      int steps) {
+    public Result {
+      screenshots = List.copyOf(screenshots);
+      screenshotIds = List.copyOf(screenshotIds);
+    }
+
+    public static Result of(Status status, String summary) {
+      return new Result(status, summary, null, List.of(), List.of(), 0);
+    }
+
+    @Override
+    public String toString() {
+      return "Result[" + status + ", steps=" + steps + "]";
+    }
+  }
+
+  /** 이 사용자에게 phone_task를 보여 줄까(관리자 스위치가 켜져 있으면 연결 전에도 보여 연결 안내를 받게 한다). */
+  boolean offered(long userId);
+
+  Result run(long userId, String goal);
+
+  /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
+  Result approve(long userId, String pendingId);
+}

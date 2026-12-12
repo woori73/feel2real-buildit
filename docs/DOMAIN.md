@@ -1907,6 +1907,7 @@ HOME practical grid는 5개 진입점으로 고정: 금감원 민원·추심 대
 ## academy_easy_business_links (V1072)
 
 Academy와 Easy 사업체의 권한 연결표다. `link_id` PK, `academy_id` FK → `academies`, `business_id` FK → `easy_businesses`, `(academy_id, business_id)` UNIQUE, 감사시각을 저장한다. 양쪽 FK는 삭제 시 연결 row만 CASCADE한다. 기존 Easy 사업체는 연결 row가 없어도 ADMIN API에서 그대로 동작한다. TUTOR 접근은 활성·공개 Academy의 소유자이고 활성 EasyBusiness 연결 row가 있을 때만 허용한다.
+- V1221(2026-12-12): 교습소(business 1)와 연결된 학원에 출판사 장부(business 2)를 연결하는 데이터 행 하나를 넣는다(대상이 없거나 이미 있으면 무변경).
 
 
 ## F2R 출결부 — easy_classes / easy_class_members / easy_attendance_events (V1106)
@@ -2280,6 +2281,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - **기본 방 「내 비서방」(2026-12-12, 스키마 변경 없음)**: 사용자(TUTOR·ADMIN)마다 하나. `request_id`에 사용자별 고정 UUID(`AssistantRoomService.defaultRequestId`)를 넣어 기존 `(owner_user_id, request_id)` UNIQUE로 하나만 생기게 한다. 처음 필요할 때(☰ 「비서방」, 「비서 모으기」 [방에 초대], 코디 연결의 `assistant_room_list`) 저절로 만든다. 닫혀 있으면 다시 열고, 지우면 다음에 새로 만든다. 다른 방과 똑같이 계정 단위로 분리되며 삭제 정책도 같다(원장 물리 삭제, 글·링크 CASCADE).
 - **비서 목록**은 테이블이 아니라 설정 파일 `codi/assistant-catalog.json`(서비스 `AssistantCatalog`)이다. 바꾸려면 파일을 고쳐 배포한다(화면에서 고치지 않음).
 - 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
+- `assistant_room_attachments`(V1219, Entity `AssistantRoomAttachment`, 서비스 `AssistantRoomAttachments`, 원장 결정 2026-12-12): 바깥 비서가 사이트에서 내려받아 글에 붙인 파일. `id` PK, `room_id` FK CASCADE, `post_id` FK → `assistant_room_posts` CASCADE, `filename` VARCHAR(180)(경로 제거·긴 숫자 가림), `content_type` VARCHAR(100)(서버가 확장자로 정함), `byte_size` BIGINT(≤10MB), `sha256` CHAR(64), `storage_key` VARCHAR(500) NULL(비공개 저장소 키 — 보관 기간이 지나면 파일을 지우고 NULL), `created_at`, `expires_at`(올린 뒤 30일). 글 하나에 5개. CRUD: 만들기 — 링크 화면 폼·MCP 올리기 열쇠(자기 글만). 읽기(내려받기) — 방 주인만(원장 화면·코디 대화 턴). 수정 없음. 삭제 — 글·방 삭제 시 행 CASCADE + 저장소 파일은 커밋 뒤 삭제, 30일 뒤 저장소 파일 자동 삭제(`purgeExpired`, 매시간). 번호: main max V1218, 열린 PR이 쓰는 번호(≤V1213)와 겹치지 않는 V1219.
 
 ## 학교별 적중 리포트 (V1162)
 
@@ -2400,6 +2402,15 @@ V1197의 `codi_plan_forms`는 원장·학원·사업체별 빈 HWPX, 양식 구�
 ### 코디 먼저 알리기 숨김
 
 V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 「이번 건만 넘기기」(API scope `ITEM`)는 표를 바꾸지 않고 `scope=KIND` 줄에 종류 대신 전체 키(예: `ABSENCE_MAKEUP:42`)를 넣어 그 키 하나만 계속 숨긴다. 보강 알림(`ABSENCE_MAKEUP`)은 이 줄들 중 가장 큰 숫자(= 넘긴 마지막 결석 `easy_attendance_events.event_id`)보다 새 결석만 다시 알린다. 결석 하나를 해결로 남길 때(알림 단추에서 시작해 승인·저장한 안내문, 또는 「보강」 등원·지각)는 `scope=KIND` 줄에 `ABSENCE_MAKEUP:event-<event_id>`를 결석마다 넣어 그 결석만 빼며, 이 줄은 넘기기 기준 숫자로 읽지 않는다(새 마이그레이션 없음). 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
+
+### 코디 내 폰 연결 (V1220)
+
+JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md.
+- `phone_portal_devices`: 사용자(`user_id` PK)당 한 줄. `token_hash`(SHA-256, UNIQUE, 끊으면 NULL)·`token_hint`(끝 4자)·`enabled`(본인 스위치)·`consented_at`·`created_at`·`revoked_at`·`last_seen_at`(최대 5분마다 갱신). 열쇠 원문은 저장하지 않는다.
+- `phone_portal_events`: 휴대폰 동작 기록. `user_id`·`run_id`·`step`·`action`(tap·type·scroll·back·open_app·pause_tap 등)·`outcome`·`created_at`. 화면 글은 넣지 않는다.
+- `phone_portal_screens`: 가린 화면 사진(JPEG `MEDIUMBLOB`)·`user_id`·`run_id`·`expires_at`(24시간). 시간마다 지운다. 본인만 읽는다.
+- `phone_portal_switch`: 관리자 전체 스위치 한 줄(`id=1`).
+연결 목록·승인 대기(10분)·「설치 카드 다시 보이기」 표시는 서버 메모리에만 있다(EC2 한 대 전제).
 
 ### 코디 외부 비서 위임
 

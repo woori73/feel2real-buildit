@@ -1,0 +1,13 @@
+.phone-card{background:#fff;border:1px solid #d6e0d5;border-radius:12px;padding:18px;margin:0 0 16px}
+.phone-card h2{margin:0 0 10px}
+.phone-state{display:flex;align-items:center;gap:8px;font-size:1.1rem}
+.dot{width:10px;height:10px;border-radius:50%;background:#b9c4bc}.dot.on{background:#2f8a5b}.dot.off{background:#c9853b}
+.note{font-size:.9rem;color:#5b6b61}.warn{color:#703826;font-weight:600}
+.facts{padding-left:18px;margin:0 0 14px}.facts li{margin:0 0 8px;line-height:1.55;color:#33463b}
+.agree,.switch{display:flex;align-items:center;gap:8px;margin:12px 0}.agree input,.switch input{min-height:auto;width:20px;height:20px}
+.steps{padding-left:22px;margin:0}.steps>li{background:#fff;border:1px solid #d6e0d5;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.steps>li::marker{font-weight:700;color:#205c41}.steps h2{margin:0 0 6px}
+.copy-row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}.copy-row span{min-width:34px;color:#526a59}
+.copy-row code{flex:1;min-width:0;overflow-wrap:anywhere;background:#f1f4f0;border-radius:6px;padding:8px}
+button.danger{color:#8a2f1d;border-color:#d8b0a6}
+@media (max-width:480px){main{padding:18px 16px 48px}}

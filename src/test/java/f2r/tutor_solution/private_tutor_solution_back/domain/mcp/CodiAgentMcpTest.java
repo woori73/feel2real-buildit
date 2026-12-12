@@ -403,4 +403,222 @@ class CodiAgentMcpTest {
     // then
     assertThat(card).isEqualTo("비서방에 글 올리기\n작성자: 코파일럿 · 코디 전달\n저는 안내문을 맡겠습니다.");
   }
+
+  @Test
+  void givenPhoneTaskPausesAtSend_whenOwnerApprovesCard_thenRunnerApprovesExactlyThatPendingOnceForOwner() throws Exception {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    when(runner.run(1L, "엄마에게 사진 보내 줘")).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL,
+        "「전송」 누를까요? 사람 확인이 필요해요.", "pending-1", List.of(), List.of(), 3));
+    when(runner.approve(1L, "pending-1")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "눌렀어요."));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "엄마에게 사진 보내 줘")));
+
+      // then
+      assertThat(reply.path("status").asText()).isEqualTo("NEEDS_APPROVAL");
+      assertThat(turn.decisions()).singleElement().satisfies(card -> {
+        assertThat(card.tool()).isEqualTo(CodiAgentMcp.PHONE_APPROVE);
+        assertThat(card.summary()).contains("전송").doesNotContain("Portal");
+      });
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PHONE_APPROVE, json.createObjectNode().put("pending", "pending-1")));
+      verify(runner, never()).approve(anyLong(), anyString());
+      bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      verify(runner, times(1)).approve(1L, "pending-1");
+    }
+  }
+
+  @Test
+  void givenPhoneTasksOffered_whenListingCodiTurnTools_thenPhoneTaskAppearsOnlyInsideTurn() {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.tools(turn, identity)).anySatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_TASK));
+    }
+    assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_TASK));
+  }
+
+  /** 비서방 첨부 받기(V1219) 시험 준비: 코디 연결(coord:draft) + 가짜 첨부 서비스·장부 파일 연결. */
+  @SuppressWarnings("unchecked")
+  f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments roomFiles(
+      CodiAgentMcp.StatementFileHandoff handoff) {
+    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(oauth.scopeAllowed(anyString())).thenReturn(true);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var files = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class);
+    org.springframework.beans.factory.ObjectProvider<Object> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(files);
+    when(provider.getObject()).thenReturn(files);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "roomAttachments", provider);
+    org.springframework.beans.factory.ObjectProvider<Object> statements = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(statements.getIfAvailable()).thenReturn(handoff);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "statementFiles", statements);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "ownerDraftInbox",
+        mock(org.springframework.beans.factory.ObjectProvider.class));
+    return files;
+  }
+
+  static final byte[] CSV = "승인일,카드번호,금액\n2026-12-01,9410123456789012,33000\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+  @Test
+  void givenRoomAttachment_whenCodiFetches_thenFileIsBoundToTurnAndHandedToLedgerToolWithoutContentInReply() throws Exception {
+    // given
+    var handoff = mock(CodiAgentMcp.StatementFileHandoff.class);
+    var files = roomFiles(handoff);
+    var scoped = owner.forCodiAcademy(12L);
+    when(files.download(scoped, 3L, 301L)).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Download(
+            "12월 카드.csv", "text/csv", CSV, "a".repeat(64), 20L, "피클"));
+    when(handoff.stage(1L, "room-3-301", "csv", CSV, "비서방 #20 · 피클")).thenReturn("sf-1234abcd");
+    var args = json.createObjectNode().put("roomId", 3).put("attachmentId", 301);
+
+    // when
+    Object reply;
+    List<CodiAgentMcp.TurnFile> bound;
+    List<String> listed;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      listed = bridge.tools(turn, bridge.identity(turn)).stream().map(t -> (String) t.get("name")).toList();
+      reply = bridge.call(turn, McpAssistantRoomTools.FETCH, args);
+      bound = turn.files();
+    }
+
+    // then
+    assertThat(listed).contains(McpAssistantRoomTools.FETCH).doesNotContain(McpAssistantRoomTools.ATTACH_BEGIN);
+    assertThat(bound).singleElement().satisfies(f -> {
+      assertThat(f.bytes()).isEqualTo(CSV);
+      assertThat(f.origin()).isEqualTo("비서방 #20 · 피클");
+    });
+    assertThat((Map<String, Object>) reply).containsEntry("ledgerFileId", "sf-1234abcd").containsEntry("attached", true);
+    assertThat(json.writeValueAsString(reply)).doesNotContain("33000", "9410123456789012");
+    verify(gateway, never()).execute(any(), any(), any());
+  }
+
+  @Test
+  void givenOwnerCommandWithoutPostNumber_whenCodiFetchesAndPrepares_thenLatestFileGoesToLedgerCardInOneTurn() throws Exception {
+    // given: 「비서방에 피클이 올린 카드매출 파일 가져와서 장부에 넣어」 — 원장은 글 번호를 말하지 않는다
+    var handoff = mock(CodiAgentMcp.StatementFileHandoff.class);
+    var files = roomFiles(handoff);
+    var scopedOwner = owner.forCodiAcademy(12L);
+    var scoped = new McpOAuth.Identity("grant", scopedOwner, Set.of(McpOAuth.COORD_DRAFT));
+    when(files.latestMatches(scopedOwner, null, "피클", "spreadsheet", false)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Candidate(
+            3L, 303L, 22L, "피클", "카드매출_12월.csv", "2026-12-12 11:00", "교습소 카드매출")));
+    when(files.download(scopedOwner, 3L, 303L)).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Download(
+            "카드매출_12월.csv", "text/csv", CSV, "a".repeat(64), 22L, "피클"));
+    when(handoff.stage(1L, "room-3-303", "csv", CSV, "비서방 #22 · 피클")).thenReturn("sf-5678abcd");
+    String prepare = "f2r_ledger_file_prepare";
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", prepare, "annotations", Map.of("readOnlyHint", false),
+        "_meta", Map.of(McpGateway.PREPARES_DRAFT, true))));
+    var card = Map.of("status", "AWAITING_CONFIRMATION", "summary", Map.of("count", 1, "approvalTotal", 33000));
+    var prepareArgs = json.createObjectNode().put("fileId", "sf-5678abcd");
+    when(gateway.execute(scoped, prepare, prepareArgs)).thenReturn(card);
+
+    // when: 한 턴 안에서 받기 → 장부 초안
+    Object fetched;
+    Object prepared;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      fetched = bridge.call(turn, McpAssistantRoomTools.FETCH,
+          json.createObjectNode().put("author", "피클").put("fileType", "spreadsheet"));
+      prepared = bridge.call(turn, prepare,
+          json.createObjectNode().put("fileId", (String) ((Map<String, Object>) fetched).get("ledgerFileId")));
+    }
+
+    // then: 가장 최근 맞는 첨부가 출처 「비서방 #22 · 피클」로 장부 파일 도구에 넘어가고, 건수·합계 카드가 나온다
+    assertThat((Map<String, Object>) fetched).containsEntry("ledgerFileId", "sf-5678abcd")
+        .containsEntry("origin", "비서방 #22 · 피클").containsEntry("attachmentId", 303L);
+    assertThat(prepared).isEqualTo(card);
+    verify(handoff).stage(1L, "room-3-303", "csv", CSV, "비서방 #22 · 피클");
+  }
+
+  @Test
+  void givenTwoMatchingFilesInLatestPost_whenCodiFetchesWithoutIds_thenAsksInsteadOfGuessing() throws Exception {
+    // given
+    var files = roomFiles(mock(CodiAgentMcp.StatementFileHandoff.class));
+    var scopedOwner = owner.forCodiAcademy(12L);
+    when(files.latestMatches(scopedOwner, null, "피클", null, false)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Candidate(
+            3L, 311L, 30L, "피클", "A카드.csv", "2026-12-12 11:00", null),
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Candidate(
+            3L, 312L, 30L, "피클", "B카드.xlsx", "2026-12-12 11:00", null)));
+
+    // when
+    Object reply;
+    List<CodiAgentMcp.TurnFile> bound;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      reply = bridge.call(turn, McpAssistantRoomTools.FETCH, json.createObjectNode().put("author", "피클"));
+      bound = turn.files();
+    }
+
+    // then
+    assertThat((Map<String, Object>) reply).containsEntry("ambiguous", true);
+    assertThat(bound).isEmpty();
+    verify(files, never()).download(any(), anyLong(), anyLong());
+  }
+
+  @Test
+  void givenFetchedCsv_whenCodiPostsItsRowsToRoom_thenRefusedButSummaryIsDrafted() throws Exception {
+    // given
+    var files = roomFiles(null);
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), Set.of(McpOAuth.COORD_DRAFT));
+    when(files.download(owner.forCodiAcademy(12L), 3L, 301L)).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.Download(
+            "카드.csv", "text/csv", CSV, "a".repeat(64), 20L, "피클"));
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", McpAssistantRoomTools.POST,
+        "annotations", Map.of("readOnlyHint", false))));
+    var echo = json.createObjectNode().put("roomId", 3).put("requestId", "r")
+        .put("body", "받았어요: 2026-12-01,9410123456789012,33000");
+    var summary = json.createObjectNode().put("roomId", 3).put("requestId", "r2")
+        .put("body", "피클님 고마워요. 12월 카드 파일 1개(1건) 받았고 원장님 확인 뒤 장부에 넣을게요.");
+
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      bridge.call(turn, McpAssistantRoomTools.FETCH, json.createObjectNode().put("roomId", 3).put("attachmentId", 301));
+      assertThatThrownBy(() -> bridge.call(turn, McpAssistantRoomTools.POST, echo))
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("옮겨 쓰지 않습니다");
+      assertThat(bridge.call(turn, McpAssistantRoomTools.POST, summary)).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+      assertThat(turn.decisions()).hasSize(1);
+    }
+  }
+
+  @Test
+  void givenNoCoordConsent_whenFetchingRoomFile_thenNotGrantedAndNothingDownloaded() throws Exception {
+    // given
+    var files = roomFiles(null);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of()));
+
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThatThrownBy(() -> bridge.call(turn, McpAssistantRoomTools.FETCH,
+          json.createObjectNode().put("roomId", 3).put("attachmentId", 301)))
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("tool_not_granted");
+    }
+    verifyNoInteractions(files);
+  }
+
+  @Test
+  void givenFileNames_whenCheckingLedgerFormat_thenOnlySpreadsheetsAndCsvGoToLedgerTool() {
+    // given / when / then
+    assertThat(CodiAgentMcp.statementExtension("12월 카드.XLSX")).isEqualTo("xlsx");
+    assertThat(CodiAgentMcp.statementExtension("은행.csv")).isEqualTo("csv");
+    assertThat(CodiAgentMcp.statementExtension("명세서.pdf")).isNull();
+    assertThat(CodiAgentMcp.statementExtension(null)).isNull();
+  }
 }

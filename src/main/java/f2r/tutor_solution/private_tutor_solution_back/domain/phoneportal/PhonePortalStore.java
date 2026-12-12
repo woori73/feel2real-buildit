@@ -1,0 +1,41 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import java.time.Instant;
+import java.util.Optional;
+
+/** 내 폰 연결 저장소(V1220). 모든 읽기·쓰기는 사용자 id로 묶인다. */
+public interface PhonePortalStore {
+  /** 사용자 한 명의 휴대폰 한 대. tokenHash가 null이거나 revokedAt이 있으면 연결이 끊긴 상태다. */
+  record Device(long userId, String tokenHash, String tokenHint, boolean enabled, Instant revokedAt, Instant lastSeen) {
+    public boolean active() {
+      return tokenHash != null && revokedAt == null;
+    }
+  }
+
+  Optional<Device> device(long userId);
+
+  Optional<Device> deviceByTokenHash(String tokenHash);
+
+  /** 새 열쇠를 저장한다(있던 열쇠는 덮어써 무효가 된다). 동의 시각을 찍고 사용자 스위치를 켠다. */
+  void saveToken(long userId, String tokenHash, String tokenHint, Instant now);
+
+  void revoke(long userId, Instant now);
+
+  void setEnabled(long userId, boolean enabled);
+
+  void touch(long userId, Instant now);
+
+  boolean globalEnabled();
+
+  void setGlobal(boolean enabled, long adminId, Instant now);
+
+  /** 동작 기록. 화면 글은 넣지 않는다(동작 종류·결과만). */
+  void logEvent(long userId, String runId, int step, String action, String outcome, Instant now);
+
+  void saveScreen(String id, long userId, String runId, byte[] jpeg, Instant now, Instant expiresAt);
+
+  /** 본인 것이고 아직 만료되지 않은 화면 사진만 준다. */
+  Optional<byte[]> screen(String id, long userId, Instant now);
+
+  int purgeScreens(Instant now);
+}

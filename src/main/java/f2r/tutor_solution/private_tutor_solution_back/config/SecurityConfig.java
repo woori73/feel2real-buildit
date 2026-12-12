@@ -377,6 +377,10 @@ public class SecurityConfig {
             .requestMatchers("/codi/settings", "/api/codi/vault", "/api/codi/vault/**").hasAnyRole("ADMIN", "TUTOR")
             // 학원 PC 워커는 로그인 대신 금고 PC 열쇠(Bearer cv_…)를 컨트롤러가 검사한다.
             .requestMatchers("/api/codi-vault-worker/**").permitAll()
+            // 내 폰 연결: 휴대폰(Portal)은 로그인 대신 내 폰 연결 열쇠(Bearer f2rp_…)를 handshake에서 검사한다.
+            // 화면·API는 로그인한 코디 사용자 누구나(자기 휴대폰만). 관리자 전체 스위치는 아래 /api/admin/**.
+            .requestMatchers("/ws/phone-portal").permitAll()
+            .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
@@ -498,7 +502,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
-                "/mcp/inbox/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+                "/mcp/inbox/uploads", "/mcp/assistant-room/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",

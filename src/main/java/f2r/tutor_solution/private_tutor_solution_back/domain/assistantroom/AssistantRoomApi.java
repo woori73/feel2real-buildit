@@ -3,10 +3,15 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +28,7 @@ class AssistantRoomApi {
 
   private final AssistantRoomService rooms;
   private final AssistantRoomLinks links;
+  private final AssistantRoomAttachments attachments;
 
   @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
   private String base = "https://feel2real.co.kr";
@@ -79,6 +85,24 @@ class AssistantRoomApi {
       HttpServletRequest req, HttpServletResponse res) {
     requireOrigin(req, res);
     return rooms.close(owner, roomId);
+  }
+
+  /**
+   * 글 첨부 내려받기(V1219, 원장만). 다른 계정의 방은 404, 보관 기간이 지났으면 410.
+   * 브라우저가 열거나 실행하지 않게 항상 내려받기(octet-stream·nosniff·sandbox)로 준다.
+   */
+  @GetMapping("/{roomId}/attachments/{attachmentId}")
+  ResponseEntity<byte[]> download(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
+      @PathVariable long attachmentId) throws IOException {
+    var file = attachments.download(owner, roomId, attachmentId);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", "sandbox; default-src 'none'")
+        .header("Content-Disposition", ContentDisposition.attachment()
+            .filename(file.filename(), StandardCharsets.UTF_8).build().toString())
+        .body(file.bytes());
   }
 
   @DeleteMapping("/{roomId}")

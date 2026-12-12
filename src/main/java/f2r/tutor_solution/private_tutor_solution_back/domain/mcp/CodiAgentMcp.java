@@ -45,6 +45,23 @@ public class CodiAgentMcp {
   private final Map<String, Turn> live = new ConcurrentHashMap<>();
 
   public static final String DEVICE_CONSENT = "request_device_control_consent";
+  /** 내 폰 연결(코디 도우미) 작업 도구. 코디 대화 턴 전용(외부 커넥터 목록에는 없다). */
+  public static final String PHONE_TASK = "phone_task";
+  /** phone_task가 마지막 버튼 앞에서 멈췄을 때 승인 카드가 실행하는 동작 하나. 모델은 부를 수 없다(카드 전용). */
+  static final String PHONE_APPROVE = "phone_task_approve";
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
+
+  static Map<String, Object> phoneTaskDefinition() {
+    return Map.of("name", PHONE_TASK,
+        "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
+            + " goal에는 사용자가 원하는 결과를 그대로 적습니다. 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
+            + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
+            + " 휴대폰이 아직 연결되지 않았으면 연결 안내 결과가 돌아옵니다. 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과")),
+            "required", List.of("goal"), "additionalProperties", false));
+  }
 
   public record Decision(String id, String grant, String tool, JsonNode arguments, String summary,
       String processingModel, Instant startedAt, Integer approvalClicks) {
@@ -80,6 +97,19 @@ public class CodiAgentMcp {
     @Override public String toString() { return "GradingImages"; }
   }
 
+  /**
+   * 이번 턴에 받아 둔 파일(원장 결정 2026-12-12). 지금은 비서방 글 첨부(source=ASSISTANT_ROOM)를 assistant_room_attachment_fetch로 받는다.
+   * 장부 파일 도구처럼 턴 첨부를 읽는 도구가 {@link Turn#files()}로 꺼내 쓴다. 턴이 끝나면 지운다.
+   */
+  public record TurnFile(String fileId, String source, String filename, String contentType, byte[] bytes, String sha256,
+      String origin) {
+    @Override public String toString() { return "TurnFile[" + fileId + "]"; }
+  }
+
+  /** 한 턴에 받아 둘 수 있는 파일 수(파일 하나 10MB). */
+  static final int MAX_TURN_FILES = 5;
+  static final String ROOM_ECHO = "첨부 파일 내용은 비서방 글에 옮겨 쓰지 않습니다. 파일 이름·건수·합계 같은 요약만 쓰세요.";
+
   public final class Turn implements AutoCloseable {
     private final String bearer = PREFIX + McpOAuth.random();
     private final String grant;
@@ -114,6 +144,9 @@ public class CodiAgentMcp {
     private final Instant until = clock.instant().plus(TURN_LIMIT);
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<Long, McpGateway.MultiImageBlocks> pendingPhotos = new LinkedHashMap<>();
+    private final List<TurnFile> files = new ArrayList<>();
+    /** 이번 턴에 받아 둔 파일(비서방 첨부 등). */
+    public synchronized List<TurnFile> files() { return List.copyOf(files); }
     private final Set<Long> forwarded = new HashSet<>();
     private final CodiViewCards views = new CodiViewCards();
     public synchronized List<CodiViewCards.View> views() { return views.list(); }
@@ -166,6 +199,7 @@ public class CodiAgentMcp {
 
     public synchronized void close() {
       pendingPhotos.clear();
+      files.clear();
       forwarded.clear();
       live.remove(bearer);
     }
@@ -244,12 +278,14 @@ public class CodiAgentMcp {
         : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity))
       available.add(CodiWikiMaterials.definition());
+    if (turn != null && phoneTasks != null && phoneTasks.offered(turn.owner)) available.add(phoneTaskDefinition());
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",
           "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
           "annotations", Map.of("readOnlyHint", true)));
     }
+    if (turn != null && roomFileAccess(identity)) available.add(McpAssistantRoomTools.fetchDefinition());
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -301,6 +337,8 @@ public class CodiAgentMcp {
         return new ToolReply(Map.of("consentCard", true), false);
       }
     }
+    if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
+    if (PHONE_APPROVE.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
@@ -332,6 +370,12 @@ public class CodiAgentMcp {
           throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, demo.preview(name, args));
         return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+      }
+    }
+    if (McpAssistantRoomTools.FETCH.equals(name)) return fetchRoomFile(turn, i, args);
+    if (McpAssistantRoomTools.POST.equals(name)) {
+      synchronized (turn) {
+        if (echoesFile(args.path("body").asText(""), turn.files)) throw McpOAuth.error(409, ROOM_ECHO);
       }
     }
     var def = definition(i, name);
@@ -393,6 +437,156 @@ public class CodiAgentMcp {
       }
       return new ToolReply(result, hasView);
     }
+  }
+
+  /**
+   * 휴대폰 작업은 오래 걸리므로 턴 잠금 밖에서 돌리고, 멈춘 동작만 잠금 안에서 승인 카드로 올린다.
+   * 사용자 id는 턴(서버가 연 열쇠)에서만 가져온다. 모델이 다른 사용자를 고를 길이 없다.
+   */
+  private ToolReply phoneTask(Turn turn, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
+    String goal = args.path("goal").asText("").strip();
+    if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
+    var result = phoneTasks.run(turn.owner, goal);
+    var metadata = new LinkedHashMap<String, Object>();
+    metadata.put("status", result.status().name());
+    metadata.put("summary", result.summary());
+    metadata.put("steps", result.steps());
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        propose(turn, PHONE_APPROVE, json.valueToTree(Map.of("pending", result.pendingId())), result.summary());
+      }
+      metadata.put("note", "사용자가 승인 카드에서 누르면 그 동작 하나만 실행합니다. 아직 누르지 않았습니다.");
+    }
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NOT_CONNECTED)
+      metadata.put("setupUrl", "/codi/phone");
+    if (result.screenshots().isEmpty()) return new ToolReply(metadata, false);
+    metadata.put("images", result.screenshots().size());
+    return new ToolReply(new McpGateway.MultiImageBlocks(metadata, result.screenshots()), false);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<
+          f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments> roomAttachments;
+
+  /**
+   * 턴에 받은 거래내역 파일(xlsx·xls·csv)을 장부 파일 도구에 맡기는 연결(#1720 CoordStatementFiles.stage(owner, requestId,
+   * extension, bytes, origin)). #1720이 main에 들어오면 이 인터페이스를 그 메서드로 잇는 빈 하나만 더하면 된다.
+   * 빈이 없으면 파일은 턴({@link Turn#files()})에만 둔다. 돌려주는 값은 f2r_ledger_file_prepare의 fileId.
+   */
+  public interface StatementFileHandoff {
+    String stage(long owner, String requestId, String extension, byte[] bytes, String origin);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<StatementFileHandoff> statementFiles;
+
+  /** 장부 파일 도구가 읽는 형식(xlsx·xls·csv)이면 그 확장자, 아니면 null. */
+  static String statementExtension(String filename) {
+    if (filename == null) return null;
+    String name = filename.strip().toLowerCase(java.util.Locale.ROOT);
+    for (String ext : List.of("xlsx", "xls", "csv")) if (name.endsWith("." + ext)) return ext;
+    return null;
+  }
+
+  /** 코디 턴에서 비서방 첨부를 받을 수 있는가: 비서방 읽기와 같은 동의(코디 연결 coord:draft 또는 assistant-room:write). */
+  private boolean roomFileAccess(McpOAuth.Identity identity) {
+    return roomAttachments != null && roomAttachments.getIfAvailable() != null
+        && McpAssistantRoomTools.exposed(oauth, McpAssistantRoomTools.READ)
+        && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), McpAssistantRoomTools.READ, true);
+  }
+
+  /**
+   * assistant_room_attachment_fetch: 원장의 비서방 글 첨부를 이번 턴의 파일로 받는다(원장 계정의 방만, 다른 계정은 404).
+   * 모델에는 파일 정보와 fileId만 돌려주고 파일 바이트는 턴에 둔다 — 장부 파일 도구가 {@link Turn#files()}로 읽는다.
+   */
+  private ToolReply fetchRoomFile(Turn turn, McpOAuth.Identity i, JsonNode args) throws Exception {
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (!roomFileAccess(i)) throw McpOAuth.error(403, "tool_not_granted");
+    }
+    var attachments = roomAttachments.getObject();
+    Long room = args.path("roomId").canConvertToLong() ? args.get("roomId").asLong() : null;
+    long roomId, attachmentId;
+    if (args.path("attachmentId").canConvertToLong()) {
+      if (room == null) throw McpOAuth.error(400, "attachmentId에는 roomId가 함께 필요합니다.");
+      roomId = room;
+      attachmentId = args.get("attachmentId").asLong();
+    } else {
+      // 원장은 글 번호를 말하지 않는다: 작성자·파일 종류에 맞는 가장 최근 첨부를 고르고, 한 글에 여럿이면 묻게 한다.
+      boolean all = args.path("all").asBoolean(false);
+      var picks = attachments.latestMatches(i.principal(), room, args.path("author").asString(null),
+          args.path("fileType").asString(null), all);
+      if (all || picks.size() > 1) {
+        var out = new LinkedHashMap<String, Object>();
+        out.put("ambiguous", !all);
+        out.put("candidates", picks);
+        out.put("note", "맞는 파일이 여럿입니다. 원장 지시에 맞는 파일(파일 이름·postHint의 사업체·기간)을 고르고, 가릴 수 없으면 파일 이름을"
+            + " 보여 주고 원장에게 물으세요. 고른 파일마다 roomId·attachmentId로 한 번씩 받고, 장부 파일은 파일마다"
+            + " f2r_ledger_file_prepare를 따로 불러 초안을 하나씩 만듭니다.");
+        return new ToolReply(out, false);
+      }
+      roomId = picks.getFirst().roomId();
+      attachmentId = picks.getFirst().attachmentId();
+    }
+    String fileId = "room-" + roomId + "-" + attachmentId;
+    var file = attachments.download(i.principal(), roomId, attachmentId);
+    synchronized (turn) {
+      if (turn.files.stream().noneMatch(f -> f.fileId().equals(fileId))) {
+        if (turn.files.size() >= MAX_TURN_FILES)
+          throw McpOAuth.error(409, "이번 대화에서 받을 수 있는 파일은 " + MAX_TURN_FILES + "개까지입니다.");
+        turn.files.add(new TurnFile(fileId, "ASSISTANT_ROOM", file.filename(), file.contentType(), file.bytes(), file.sha256(),
+            file.origin()));
+      }
+    }
+    String ledgerFileId = null;
+    String ext = statementExtension(file.filename());
+    var handoff = statementFiles == null ? null : statementFiles.getIfAvailable();
+    if (ext != null && handoff != null)
+      ledgerFileId = handoff.stage(i.principal().userId(), fileId, ext, file.bytes(), file.origin());
+    var out = new LinkedHashMap<String, Object>();
+    out.put("attached", true);
+    out.put("fileId", fileId);
+    out.put("filename", file.filename());
+    out.put("contentType", file.contentType());
+    out.put("byteSize", file.bytes().length);
+    out.put("origin", file.origin());
+    if (file.postHint() != null) out.put("postHint", file.postHint());
+    out.put("roomId", roomId);
+    out.put("attachmentId", attachmentId);
+    if (ledgerFileId != null) {
+      out.put("ledgerFileId", ledgerFileId);
+      out.put("note", "거래내역 파일을 이번 대화의 첨부로 받았습니다. f2r_ledger_file_prepare(fileId=" + ledgerFileId
+          + ")로 기관·기간·건수·합계를 보여 주고 원장 승인 뒤 저장하세요. 사업체가 여럿이면 파일 이름·postHint로 맞는 businessId를"
+          + " 넣고, 가릴 수 없으면 원장에게 물으세요. 파일 내용은 비서방 글에 옮겨 쓰지 마세요.");
+    } else {
+      out.put("note", "파일을 이번 대화의 첨부로 받았습니다. 파일 내용은 비서방 글에 옮겨 쓰지 마세요.");
+    }
+    return new ToolReply(out, false);
+  }
+
+  /**
+   * 비서방 글 본문이 이번 턴에 받은 파일 내용을 옮겨 쓰는가. CSV는 한 줄(12자 이상) 또는 숫자 10개 이상인 칸(카드·계좌·승인 번호 형태)이
+   * 본문에 그대로 있으면 true. 엑셀·PDF·사진은 서버가 내용을 풀지 않으므로 여기서 보지 않는다(도구 설명으로 안내).
+   */
+  static boolean echoesFile(String body, List<TurnFile> files) {
+    if (body == null || body.isBlank() || files.isEmpty()) return false;
+    String compact = body.replace("\r\n", "\n");
+    for (var f : files) {
+      if (!"text/csv".equals(f.contentType())) continue;
+      String text = new String(f.bytes(), java.nio.charset.StandardCharsets.UTF_8);
+      for (String line : text.split("\\r?\\n")) {
+        String row = line.strip();
+        if (row.length() >= 12 && row.contains(",") && compact.contains(row)) return true;
+        for (String cell : row.split(",")) {
+          String value = cell.strip().replace("\"", "");
+          if (value.chars().filter(Character::isDigit).count() >= 10 && compact.contains(value)) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** 승인 카드로 넘긴 쓰기 도구의 모델용 결과. 화면에는 나가지 않는다. */
@@ -479,6 +673,11 @@ public class CodiAgentMcp {
     if (CodiWikiMaterials.TOOL.equals(decision.tool())) {
       if (!wikiConsent(i) || wikiMaterials == null) throw McpOAuth.error(403, "wiki_consent_required");
       return wikiMaterials.apply(i.principal(), decision.arguments());
+    }
+    if (PHONE_APPROVE.equals(decision.tool())) {
+      if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
+      var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
+      return Map.of("status", done.status().name(), "message", done.summary());
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

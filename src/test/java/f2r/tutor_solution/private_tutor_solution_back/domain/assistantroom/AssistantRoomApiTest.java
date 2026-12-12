@@ -16,7 +16,8 @@ class AssistantRoomApiTest {
   static final String ORIGIN = "https://feel2real.co.kr";
   final AssistantRoomService rooms = mock();
   final AssistantRoomLinks links = mock();
-  final AssistantRoomApi api = new AssistantRoomApi(rooms, links);
+  final AssistantRoomAttachments attachments = mock();
+  final AssistantRoomApi api = new AssistantRoomApi(rooms, links, attachments);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
 
   AssistantRoomApiTest() {
@@ -112,5 +113,34 @@ class AssistantRoomApiTest {
     assertThat(opened).isEqualTo(room);
     assertThatThrownBy(() -> api.ensureDefault(owner, from(null), new MockHttpServletResponse()))
         .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenOwnersAttachment_whenDownloading_thenForcedDownloadWithNosniffAndNoStore() throws Exception {
+    // given
+    when(attachments.download(owner, 1L, 301L)).thenReturn(new AssistantRoomAttachments.Download(
+        "12월 카드.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[] {1, 2}, "a", 20L, "피클"));
+
+    // when
+    var response = api.download(owner, 1L, 301L);
+
+    // then
+    assertThat(response.getBody()).containsExactly(1, 2);
+    assertThat(response.getHeaders().getContentType().toString()).isEqualTo("application/octet-stream");
+    assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+    assertThat(response.getHeaders().getFirst("Content-Disposition")).startsWith("attachment;");
+    assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+  }
+
+  @Test
+  void givenAnotherAccountsRoom_whenDownloading_thenServiceNotFoundPropagates() throws Exception {
+    // given
+    var stranger = new AuthenticatedPrincipal(8L, "other", "TUTOR");
+    when(attachments.download(stranger, 1L, 301L))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
+
+    // when / then
+    assertThatThrownBy(() -> api.download(stranger, 1L, 301L)).isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("404");
   }
 }

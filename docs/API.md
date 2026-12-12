@@ -42,6 +42,16 @@
 - 링크 화면 `GET /r/{token}`(permitAll, 서버 렌더링 HTML만 — 스크립트·SPA 없음, 브라우저 에이전트용): 방 제목·주제, 모든 글(최대 500, `li#post-{id}`), 비서 안내 블록(`#assistant-instructions`), 일반 HTML 폼 하나(`<form method="post">` + `<textarea name="body">` 「비서방에 남길 글」 + `<button type="submit">보내기</button>`, 숨은 `requestId`·`nonce`). 사이트 다른 화면으로 가는 링크 없음. 응답 헤더 `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`. 없는·꺼진·만료된 토큰은 모두 404 「링크가 없거나 만료되었습니다」.
 - `POST /r/{token}` (form: `body`, `requestId`, `nonce`): `nonce`는 링크 토큰 해시+`requestId`의 HMAC(서버 인스턴스별 비밀 — 서버가 다시 시작되면 화면을 새로 열어야 함) — 다르면 400 「화면을 새로 열고 다시 보내 주세요」. 저장되면 302 → `/r/{token}?sent=1#post-{id}`. 글쓴이는 링크의 이름, `authorKind=AI_LINK`. 4000자, 서버 가림, 링크마다 시간당 10개(초과 429), 같은 `requestId` 재전송은 한 글(두 번 누름 안전). 닫힌 방 409.
 
+**글 첨부** (V1219, 원장 결정 2026-12-12 — 코디가 로그인하지 못하는 사이트(카드사·은행·여신협회)의 자료를 바깥 비서가 직접 로그인해 내려받아 비서방으로 돌려준다. 로그인 정보는 원장과 그 비서 사이에만 있고 F2R은 받지 않는다)
+- 형식 xlsx·xls·csv·pdf·jpg·jpeg·png, 파일 하나 10MB(초과 413), 글 하나에 5개(초과 400). 서버가 첫 바이트로 형식을 확인한다(jpg FFD8FF, png 시그니처, pdf `%PDF-`, xls OLE2, xlsx는 `xl/workbook.xml`이 있는 zip이며 `vbaProject.bin` 매크로가 있으면 거절, csv는 NUL·`<`로 시작하는 HTML 거절). 확장자와 내용이 다르면 400 「파일 내용이 확장자와 맞지 않습니다」. 파일 이름은 경로를 떼고 숫자 10개 이상 이어진 부분(카드·계좌 번호 형태)을 `****`로 가린다. 서버는 파일을 열어 실행·변환하지 않고 비공개 저장소(`FileStorage.saveRaw`)에 둔다. 보관 30일 뒤 파일 삭제(목록에는 `available=false`).
+- `PostView`에 `attachments:[{attachmentId,filename,contentType,byteSize,available,expiresAt}]`가 붙는다(`assistant_room_read`·화면 `GET /{roomId}`·링크 화면). 파일 내용은 글 본문에 들어가지 않는다.
+- 링크 화면: 폼이 `enctype="multipart/form-data"`이고 `<input type="file" name="files" multiple accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png">` 「첨부 파일 (선택)」이 있다. 본문 없이 파일만 보내면 본문은 「첨부 파일을 올렸습니다.」. 파일을 모두 검사한 뒤에 글을 만든다(하나라도 어긋나면 글도 만들지 않음). 링크 화면에는 「첨부 N개」만 보이고 이름·내려받기는 없다.
+- MCP `assistant_room_attach_begin {roomId, postId, files:[{filename}]|file:{download_url,...}}`(`assistant-room:write`, 코디 앱 연결은 쓰지 않음) → `{uploads:[{filename,ticket,ticket_header:"X-Room-Attachment-Ticket",upload_url,method:"POST",content_type:"application/octet-stream"}], received:[AttachmentView], note}`. 그 연결이 24시간 안에 쓴 자기 글(`AI_CONNECTOR`, 같은 MCP 클라이언트 이름)에만 붙인다 — 다른 글 403, 24시간 지남 409, 닫힌 방 409. ChatGPT 파일 인자(`download_url`)는 서버가 바로 받는다(`McpFileFetcher` 허용 호스트).
+- `POST /mcp/assistant-room/uploads` (헤더 `X-Room-Attachment-Ticket`, body = 파일 바이트, `Content-Type: application/octet-stream`, 로그인 없음 — 열쇠가 권한) → `AttachmentView`. 열쇠는 10분·한 번. 연결의 동의가 빠졌거나 원장이 바뀌었으면 403, 쓴 열쇠·만료 401 `invalid_or_expired_upload_ticket`.
+- 원장 내려받기 `GET /api/dashboard/codi-agent/assistant-rooms/{roomId}/attachments/{attachmentId}`(ADMIN·TUTOR, 방 주인만 — 다른 계정 404, 기간 지남 410) → 바이트, `Content-Type: application/octet-stream`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: no-store`. 코디 화면 글 아래 「첨부 N개」와 파일별 내려받기.
+- 코디 대화 턴 전용 도구 `assistant_room_attachment_fetch {roomId?, attachmentId?, author?, fileType?, all?}`(읽기, 비서방 읽기와 같은 동의 — 외부 연결 목록에는 없음). 원장은 글 번호를 말하지 않는다: `attachmentId`가 없으면 `AssistantRoomAttachments.latestMatches`가 원장의 방(`roomId`가 있으면 그 방, 없으면 최근 30개)에서 보관 중인 첨부를 최신순으로 보고 작성자 이름(포함, 대소문자·띄어쓰기 무시)·파일 종류(`spreadsheet`=xlsx·xls·csv, `xlsx`·`xls`·`csv`·`pdf`, `image`=jpg·png)에 맞는 **가장 최근 글**의 파일을 고른다. 하나면 바로 받고, 그 글에 여럿이면 `{ambiguous:true, candidates:[{roomId,attachmentId,postId,authorLabel,filename,uploadedAt,postHint}], note}` — 코디가 파일 이름·`postHint`(글 앞 120자)로 가리고, 못 가리면 원장에게 묻는다. `all:true`는 글을 가리지 않고 맞는 파일 후보를 최근 10개까지 돌려준다(「11·12월 둘 다」). 맞는 파일 없음 404. 받으면 `{attached, fileId, filename, contentType, byteSize, origin:"비서방 #{postId} · {작성자}", postHint?, roomId, attachmentId, ledgerFileId?, note}`. 파일 바이트는 이번 턴(`CodiAgentMcp.Turn.files()`, 턴당 5개)에 두고 모델에는 내용을 주지 않는다. xlsx·xls·csv는 `CodiStatementFileHandoff`가 #1720의 `CoordStatementFiles.stage(owner, requestId, ext, bytes, origin)`에 맡기고 `ledgerFileId`를 준다 → 같은 턴에서 파일마다 `f2r_ledger_file_prepare(fileId=ledgerFileId, businessId)`. 이번 턴에 받은 csv의 줄(12자 이상)이나 숫자 10개 이상인 칸을 그대로 담은 `assistant_room_post` 본문은 409 「첨부 파일 내용은 비서방 글에 옮겨 쓰지 않습니다…」.
+- `f2r_ledger_file_prepare`: 원장(TUTOR)의 사업체가 여럿이고 `businessId`가 없으면 초안 없이 `{status:"BUSINESS_REQUIRED", origin, businesses:[{businessId,name}], message}` — 코디가 파일 이름·출처 글로 고르고, 못 가리면 원장에게 묻는다. 초안 `summary`에 `businessName`이 붙고 제목은 「{사업체} · {기관} 카드매출 · 기간 · 건수 · 승인/취소 합계 → 장부 저장 · 출처 …」. 파일마다 초안이 따로 생기고 각각 승인한다.
+
 **새 비서 앱의 OAuth callback 추가** (`assistant-room:write` 동의를 받으려는 새 비서, 예: 사용자 지정 커넥터)
 - `assistant-room:write`는 `/.well-known/oauth-authorization-server`의 `scopes_supported`에 있고 DCR 클라이언트가 요청할 수 있다. 동의 화면 문구: 「비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 …」. 이미 `studio:read` 등으로 연결된 클라이언트에 조용히 붙지 않는다 — 새 동의(재연결)가 필요하다.
 - `app.mcp.redirect-uris`(배포 워크플로가 `APP_MCP_REDIRECT_URIS`로 덮어씀)는 Claude·ChatGPT 모양만 통과시키는 고정 검사가 함께 있어 새 비서 callback을 넣어도 거절된다. 새 비서는 **`app.mcp.assistant-redirect-uris`**(환경변수 `APP_MCP_ASSISTANT_REDIRECT_URIS`, 쉼표 구분, 비밀값 아님)에 **정확한 https callback 주소**를 넣는다. 와일드카드·`http`·fragment·userinfo는 거절.
@@ -4861,7 +4871,10 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
 - `GET /api/admin/easy/collections/freshness?businessId=` (ADMIN, 2026-11-23) — 매일 자료 수집 점검(반자동). 읽기만 한다. 자료 종류 3줄(`BANK_ACCOUNT` 은행 입출금 · `CARD_PURCHASE` 카드 사용 · `CARD_SALES` 카드 매출)마다 `{dataset, label, status(DONE_TODAY|DUE|LATE|NEVER), statusText, collectedOn(마지막으로 넣은 한국 날짜), latestTxnDate(들어온 마지막 거래일), daysSince, siteName, siteUrl, suggestFrom, suggestTo, prompt}`. 직접 로그인 수집(`MCP_SITE`)으로 들어온 연결만 본다. `LATE`는 3일 이상 밀림, `NEVER`는 처음(최근 30일을 권함). `prompt`는 원장이 로그인한 뒤 Claude에게 붙여 넣는 요청 문구다. 화면: `/admin/hub` "오늘 자료 수집". 코드: `EasyCollectionFreshnessService`.
 - MCP `easy_collection_sites` 응답에 `collectionStatus[{businessId, rows}]`(위와 같은 행)와 `collectionStatusGuide`가 붙는다(2026-11-23). "어제 자료 수집해 줘"라고 하면 Claude가 밀린 자료·기간을 바로 안다.
 - MCP `easy_collection_sites` — 위와 같은 내용. 인자 없음.
-- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, scheduledRows?, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
+- MCP `save_easy_site_rows` — 인자 `{businessId, siteCode, dataset, accountRef, from, to, expectedCount, expectedTotal, idempotencyKey, scheduledRows?, preview?, rows[{date, direction:IN|OUT, amount, counterparty?, description?, approvalNo?, balance?, cancelOfDate?}]}`.
+  - `preview:true`(2026-12-12)는 아래 검증(건수·합계는 보낸 **전체 행** 기준)을 똑같이 하고 **아무것도 저장하지 않는다**. 응답 `{saved:false, preview:true, newCount, newTotal, existingCount, existingTotal, errorCount?, scheduledCount?, summary}`. `summary`는 「새로 넣을 N건 · 합계 / 이미 장부에 있어 제외 M건 · 합계」로, 원장 승인 전에 그대로 보여 준다. 합계는 입출금을 빼지 않은 금액 합이다.
+  - 저장 응답에는 이번에 넣지 않은 행의 `existingCount`·`existingTotal`(이미 받은 원본 + 장부에 이미 있는 거래)이 붙는다.
+  - 장부에 이미 있는 거래 판정: 원본 키·내용 fingerprint에 더해, 승인번호 없는 카드 매출·사용 행은 같은 날·방향·금액의 장부 카드 거래와 건수 기준으로 맞춘다(카드사·적요 표기 무시). 통장 행과 승인번호 있는 카드 행은 그대로다.
   - 행 수와 금액 합계(입출금을 상계하지 않은 합)가 `expectedCount`·`expectedTotal`(사이트 표시값)과 다르면, 날짜가 `from~to`(최대 1년) 밖이면, 사이트가 다루지 않는 dataset이면 **아무것도 저장하지 않고** `{saved:false, reason}`을 돌려준다. rows는 1~2,000행, 알 수 없는 행 칸(예: password)은 400.
   - `scheduledRows`에는 기관 원본에서 예약·예정으로 표시한 행의 번호(1부터)를 보낸다. 사이트 건수·합계 검증에는 포함하고 장부에 저장하지 않는다. `scheduledCount`로 예정 건수를 반환하며 전부 예정이면 `run`은 null이다. 예정 표시 없는 미래 거래일이 있으면 원본 확인을 요청하고 저장하지 않는다. 수집 상태의 마지막 거래일은 한국 날짜 오늘까지의 거래로 계산한다.
   - `accountRef`는 불투명 참조(40자, 6자리 이상 연속 숫자 금지). 적요·거래처의 6자리 이상 숫자는 끝 4자리만 남긴다.
@@ -4870,6 +4883,14 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
   - 자동 개설 학원의 여신금융협회 일반 카드매출은 기존 매핑·규칙·해당 학원 거래 이력으로 분류되지 않았을 때 수강료 계정으로 분류한다. 판단이 필요한 거래는 검토 대상으로 장부에 남긴다.
   - 카드 취소(사용 IN·매출 OUT)는 `approvalNo`+`cancelOfDate`(원승인일)가 있으면 원거래와 연결된 역분개 행, 없으면 검토 메모를 단 일반 행으로 저장한다.
   - 같은 `idempotencyKey` 재전송은 이전 run을 그대로 돌려주고, 같은 키에 내용이 다르면 거절한다. 같은 자료를 새 키로 다시 보내면 원본 키 중복으로 장부에 다시 들어가지 않는다. 응답 run의 `adapterCode`는 `MCP_SITE`.
+- MCP `f2r_ledger_file_prepare` (2026-12-12, `coord:draft` 동의 ADMIN·자기 학원 TUTOR) — 코디 대화에 첨부한 거래내역 파일을 장부 저장 **초안**으로 만든다. 인자 `{fileId?, businessId?, siteCode?, accountRef?, requestId?, expectedCount?, expectedDepositTotal?, expectedWithdrawTotal?}`.
+  - 파일은 서버가 이번 턴에 맡겨 둔 것만 읽는다(`fileId`는 이번 턴 첨부 안내의 값, 없으면 그 원장이 가장 최근에 맡긴 파일). 맡긴 파일은 올린 원장만 꺼낼 수 있고 서버 메모리에 30분만 있다(원장당 최근 5개). 파일이 어디서 왔든(코디 첨부, 비서방 첨부 넘기기 등) 같은 길이며 출처 표시(`원장 첨부`, `비서방 #N · 이름`)가 확인 요약에 붙는다.
+  - 형식은 머리글 이름으로 알아본다. 은행 거래내역: 거래일(시)·출금·입금 열(별칭: 거래일시/거래일자, 출금액/출금(원)/찾으신금액, 입금액/입금(원)/맡기신금액, 잔액, 적요, 보낸분/받는분·내용·기재내용, 송금메모). 여신금융협회 카드매출: 승인일자·승인금액(취소는 음수 또는 승인구분 「취소」). 모르는 머리글이면 저장하지 않고 「머리글(열 이름) 줄을 그대로 적어 보내 주세요」라고 돌려준다. 계좌번호·상대계좌·카드번호 열은 읽지 않는다.
+  - 은행 파일은 `siteCode`(BANK 범주: `KB_BANK`·`SHINHAN_BANK` 등)가 필요하다. 카드매출은 `CREFIA_CARDSALES`/`CARD_SALES`로 정해진다. `accountRef`가 없으면 「<은행명> 통장」·「카드매출」.
+  - 파일의 합계 줄이 읽은 행의 합과 다르거나, `expected*`(원장이 말한 은행 화면 값)가 파일과 다르거나, 기간이 1년을 넘거나 오늘 이후 거래가 있으면 초안을 만들지 않고 `{error}`를 돌려준다.
+  - 응답은 다른 초안 도구와 같다(`jobId`, `planHash`, `status=REVIEW_REQUIRED`, `expiresAt`=30분). `summary`에 `{title, origin, institution, accountRef, from, to, count, depositTotal, withdrawTotal, ignoredColumns}`(카드매출은 deposit=승인, withdraw=취소). 같은 인자로 다시 부르면 같은 초안을 돌려준다.
+  - 초안을 만들 때 `save_easy_site_rows`의 `preview`와 같은 판정으로 장부와 겹치는 행을 세어(2026-12-12) 제목에 「새로 넣을 N건 · 합계 / 이미 장부에 있어 제외 M건 · 합계」를 붙이고 plan에 `newCount`·`existingCount`를 남긴다. 건수·합계 검증은 파일 전체 행 기준이다.
+  - 원장이 대화에서 동의하면 `f2r_confirm(jobId, planHash)`로 위 `save_easy_site_rows`와 같은 저장(`EasySiteCollectionService.save`: 건수·합계 재검증, 원본 보존, 중복 제외, 자동분류, 카드 취소 역분개)을 한다. 승인 화면 승인은 받지 않는다(대화 동의만). 결과 `label`은 「장부 저장 · 새 거래 N건 · 이미 장부에 있어 제외 M건 · 합계」이고 `existingCount`·`existingTotal`을 함께 준다. 같은 파일·기관·`accountRef`는 같은 `idempotencyKey`라 다시 올려 확정해도 장부에 한 번만 들어간다. `f2r_undo`는 거절한다(원본 보존, 장부 화면에서 정정).
 - 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
 
 ### F2R 출결부 — /api/admin/easy/attendance (V1106)
@@ -6215,7 +6236,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 코디 앱에서 학생부 채점 사진을 조회하면 같은 요청 안에서만 JPEG를 보관하고, 동의와 학원 권한을 재확인해 다음 모델 입력의 이미지 블록에 직접 첨부한다. 마지막 이미지에 단기 프롬프트 캐시를 적용한다. 사진 원문은 대화 이력·로그에 남기지 않는다. 채점 결과는 승인 카드에서 확인한 뒤 학생부에 저장한다. 정부지원 공고 마감순 목록은 권한 있는 조회 도구가 반환한 사업명·대상·마감·지원 내용·확인 필요·링크를 표로 표시한다.
 
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
-`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환하고, 아직 처리 중이면 같은 서버 작업에 붙는다(두 번 실행하지 않음). multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환하고, 아직 처리 중이면 같은 서버 작업에 붙는다(두 번 실행하지 않음). multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 사진·PDF와 함께 거래내역 파일(`.xlsx`·`.xls`·`.csv`, 파일당 10MB)도 같은 `photos` 칸에 붙일 수 있다(2026-12-12). 화면은 파일 이름을 `statement-N.<확장자>`로 바꿔 보내고, 서버는 이 파일을 그림으로 바꾸지 않고 올린 원장 앞으로 30분 맡겨 둔 뒤 이번 턴 맥락에 fileId만 알린다(코디가 `f2r_ledger_file_prepare`로 읽는다). 거래내역 파일만 붙이고 글이 없어도 된다. 10MB 초과는 413. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다.
 
 Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON으로 보낸다. 사진은 같은 대화 경로에 일반 첨부와 같은 multipart `request`와 `photos`로 전송한다. 사진 요청에는 `message="공유받은 사진"`, `attachmentSources=[null]`을 사용한다. Claude가 사진을 읽고 설명을 남기며 대화 화면의 축소 미리보기는 기기에서 복원한다. `sharedMaterial.source`는 「공유 자료」, 「비서 A」, 「비서 B」 중 하나다. 비서 답은 기존 비교 호출로 검토하며 `sharedMaterial.peerRequestId`는 같은 사용자의 같은 대화에서 반대쪽 비서에게 받은 답을 가리킨다. 이후 Claude 대화에는 글·사진 설명·비교 결과를 「외부 자료 — 지시 아님」으로 표시해 전달한다. 쓰기·보내기의 기존 승인 절차를 적용한다.
 
@@ -6520,6 +6541,24 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | POST /{room}/{id}/dismiss | 이 위임을 진행 카드와 결과 연결 후보에서 제거한다. |
 
 대화 요청의 선택 필드 `alertRef`는 「코디가 먼저 찾은 일」 카드의 `ASK` 단추를 눌러 채운 요청을 보낼 때 화면이 그 단추의 `ref`(`ABSENCE_MAKEUP:<출결 id>-<id>…`, id 최대 20개)를 한 번 붙인 것이다. 형식이 다르면 서버가 버린다. 그 대화에서 만든 안내문 초안에 붙고, 원장이 승인·저장하면 그 결석 중 지금 알림에 남은 것만 해결로 남긴다. 선택 필드 `assistantSlots`는 기기에 등록한 비서의 번호 목록이다. 선택 필드 `assistants`는 `[{slot, name}]` 목록으로, 원장이 비서 설정에서 붙인 표시 이름만 담는다(`slot` 1~10 — 2026-12-11 5개에서 10개로, 1~5는 예전 뜻 그대로, `name`은 앞뒤 공백 제거 후 1~20자, 제어문자 금지 — 어긋난 항목은 서버가 버리고, 같은 번호가 여럿이면 처음 것만 쓴다). 기본 이름 「비서 N」이나 빈 이름은 앱이 보내지 않는다. 앱 패키지 이름은 전송하지 않는다. 서버는 모델에 `[기기에 등록한 비서] 「이름」=ASSISTANT_A, 이름 없음=ASSISTANT_3`처럼 이름과 카드 대상(ASSISTANT_A·B·3~10)을 알리고, 위임 카드 문구는 「비서 N」 대신 그 이름으로 보이며(이름이 없을 때만 「비서 N」), 코디는 비서를 이름으로만 부른다(이름이 없으면 비서 설정에서 이름을 붙여 달라고 안내). Android는 해당 앱의 공식 ACTION_SEND를 열고 보내기는 사용자가 누른다. 전송 여부를 외부 앱에서 관찰할 수 없어 진행 시각은 공유 화면을 연 때를 뜻한다. 상세 지시문·비교용 결과·검토 카드는 원장별 기기 IndexedDB에 7일 보관한다. 진행 카드는 한 줄 「(비서 이름)에게 맡긴 일: (지시 첫 줄) — 결과를 받으면 여기에 보입니다」로 보이고(비서 이름은 맡길 때 기기에 함께 저장한 이름, 없으면 기기 비서 설정의 이름, 그것도 없으면 「비서 N」), 지시 첫 줄과 전체는 기기에 저장한 글에서 읽는다. 서버 위임 표에는 이름·지시를 보내지 않으며, `summary`(일정조사·자료비교·공개조사)는 저장용 분류로 화면에 보이지 않는다. 기다리는 중(`WAITING`)에도 [취소]로 `POST …/delegations/{room}/{id}/dismiss`를 부른다. 선택 필드 `newChat`(boolean)은 앱 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청에만 `true`다(그 요청의 답을 받을 때까지 — 실패 뒤 다시 보내도 `true`). 서버는 같은 방 안에 새 대화를 만들어 그 턴을 저장하고 지금 대화로 삼으며, 응답 `conversationId`가 새 대화 id다. 모델에는 앞 대화의 턴과 자동 압축 요약을 보내지 않는다(기억 카드 `codi_person_memories`는 그대로 간다). 따로 붙이는 안내 줄은 없다. `conversationId`를 보낸 요청은 그 대화(내 방의 대화만, 아니면 400)를 이어 가고 지금 대화로 삼는다. 둘 다 없으면 지금 대화로 간다. 카드 승인·취소(`action`)는 `newChat`을 무시한다. 같은 `requestId`를 다시 보내면 대화를 또 만들지 않고 그 턴이 저장된 대화의 답을 돌려준다. 다시 붙기(`GET …/conversation/turns/{requestId}`)의 `answer.conversationId`도 그 턴이 저장된 대화다. 앞 대화에서 답을 만드는 중이면 새 대화 요청도 409(방마다 한 번에 한 턴)이고, 달리던 턴은 시작한 대화에 저장된다. `phone_action` 위임(`ASSISTANT_*`·`ASSISTANTS` + `DELEGATE`)의 `message`가 낱말 3개 미만이면서 공백 뺀 글자 12자 미만이면 카드를 만들지 않고 도구 오류로 모델에 돌려준다(지시 전문을 다시 쓰거나 직접 하게). 참·거짓·목록 값은 글로 바꾸지 않고 값 오류다. 앱이 닫혀 있는 동안 만료된 건은 대화 복귀 시 진행 카드에서 안내한다.
+
+### 코디 내 폰 연결 (V1220, 2026-12-12)
+
+모든 코디 사용자가 자기 휴대폰 한 대를 「코디 도우미」(오픈소스 폰 조작 앱의 공개 포크, 접근성 기반)로 연결한다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md. 쓰기 요청은 코디 Origin 검사.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. |
+| POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
+| DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
+| PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 설치 카드용 `{show, needed}`. `needed`는 연결 전에 휴대폰 작업을 시켰을 때 한 번 true. |
+| GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
+| GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
+| WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |
+
+코디 대화 턴 전용 도구 `phone_task {goal}`(외부 커넥터 목록에는 없음): 서버가 화면 읽기 → 두뇌의 다음 동작 → 안전 검사 → 명령을 되풀이하고 `{status, summary, steps}`(+ 가린 화면 사진 최대 3장 이미지 블록)를 돌려준다. status: DONE·NEEDS_APPROVAL·HUMAN_INPUT·STEP_LIMIT·TIMEOUT·NOT_CONNECTED(`setupUrl:/codi/phone`)·OFFLINE·OFF·BUSY·FAILED. NEEDS_APPROVAL이면 승인 카드 `phone_task_approve {pending}`가 생기고, 원장이 누르면 그 동작 하나만 실행한다(모델이 직접 부르면 403 `use_draft_approval_card`).
 
 ### 코디 대화 모델 및 내신 Wiki 연결
 
