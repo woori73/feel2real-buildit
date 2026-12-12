@@ -10,6 +10,7 @@
   let library, documentTask, drawing, page = 1, generation = 0;
 
   const isPdf = file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const sheetKind = file => file?.name?.match(/\.(xlsx|xls|csv)$/i)?.[1]?.toUpperCase() || null;
   async function pdfDocument(file) {
     if (!library) library = new Promise((resolve, reject) => {
       const script = document.createElement('script');
@@ -34,6 +35,7 @@
   }
   async function thumbnail(file) {
     let bitmap, doc;
+    if (sheetKind(file)) return null;
     try {
       const canvas = document.createElement('canvas');
       let pages;
@@ -101,6 +103,7 @@
     caption.textContent = label;
     dialog.querySelector('nav').hidden = true;
     if (!dialog.open) dialog.showModal();
+    if (sheetKind(file)) { content.textContent = '거래내역 파일은 코디가 읽어 건수·합계로 보여 드려요.'; return; }
     if (!isPdf(file)) { content.append(photo(file,label)); return; }
     content.textContent = 'PDF를 여는 중…';
     try {
@@ -125,10 +128,16 @@
         item.textContent = '미리보기 만료'; item.className = 'codi-preview-expired'; list.append(item); return;
       }
       const saved = storedPdf.get(file), pdf = saved || isPdf(file);
-      const label = saved?.pdfName || (pdf ? file.name : '첨부 사진 ' + (index + 1));
+      const label = saved?.pdfName || (pdf || sheetKind(file) ? file.name : '첨부 사진 ' + (index + 1));
       tile.type = 'button'; tile.className = 'codi-attachment-tile';
       tile.setAttribute('aria-label', label + ' 크게 보기');
-      if (pdf) {
+      const sheet = !saved && sheetKind(file);
+      if (sheet) {
+        const name = document.createElement('span'), kind = document.createElement('small');
+        name.textContent = file.name; kind.textContent = sheet === 'CSV' ? 'CSV' : '엑셀';
+        tile.append(name,kind);
+        tile.setAttribute('aria-label', file.name + ' 거래내역 파일');
+      } else if (pdf) {
         const name = document.createElement('span'), pages = document.createElement('small');
         name.textContent = label; pages.textContent = 'PDF';
         tile.append(name,pages);

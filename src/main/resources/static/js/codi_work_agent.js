@@ -10,6 +10,11 @@
   function sessionUrl(conversation) {
     return '/api/dashboard/codi-agent/session' + (conversation ? '?conversation=' + encodeURIComponent(conversation) : '');
   }
+  // 거래내역 파일(엑셀·CSV)은 그림으로 바꾸지 않고 확장자만 살려 보낸다. 서버가 장부 초안 도구로 읽는다.
+  function statementExtension(file) {
+    return file?.name?.match(/\.(xlsx|xls|csv)$/i)?.[1]?.toLowerCase() || null;
+  }
+  window.codiStatementExtension = statementExtension;
   function requestBody(request, photos) {
     if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
     const body = new FormData();
@@ -17,13 +22,14 @@
     // A generic part name strips the original filename, which can carry a student's name.
     let index = 0;
     for (const file of photos) {
-      const suffix = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[file.type] || 'bin';
-      body.append('photos', file, 'photo-' + (++index) + '.' + suffix);
+      const statement = statementExtension(file);
+      const suffix = statement || {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[file.type] || 'bin';
+      body.append('photos', file, (statement ? 'statement-' : 'photo-') + (++index) + '.' + suffix);
     }
     return { body };
   }
   async function preparePhoto(file) {
-    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return file;
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name) || statementExtension(file)) return file;
     const bitmap = await createImageBitmap(file);
     try {
       const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
@@ -190,7 +196,7 @@
   const app = $('codiChat'), log = $('codiWorkLog'), input = $('codiWorkCommand'), status = $('codiWorkStatus');
   const photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
   const photoInput = $('codiPhotoInput'), photoList = $('codiPhotoList');
-  const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20;
+  const maxPhotoBytes = 12 * 1024 * 1024, maxPhotos = 20, maxStatementBytes = 10 * 1024 * 1024;
   let attachments = [], agentEngine = false;
   const presence = $('codiPresence');
   // 입력창 위 다음 지시 추천. 누르면 입력창만 채운다(codi_next_steps.js).
@@ -291,6 +297,7 @@
   function addPhotos(fileList) {
     for (const file of Array.from(fileList || [])) {
       if (attachments.length >= maxPhotos) { status.textContent = '사진은 한 번에 ' + maxPhotos + '장까지 올릴 수 있습니다.'; break; }
+      if (statementExtension(file) && file.size > maxStatementBytes) { status.textContent = '거래내역 파일은 10MB까지 읽을 수 있습니다. 기간을 나눠 주세요.'; continue; }
       if (file.size > maxPhotoBytes) { status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; continue; }
       attachments.push(file);
     }
@@ -299,6 +306,13 @@
     renderPhotos();
   }
   // 코디 통화 중 떠 있는 코디의 「화면 보여주기」 한 장(codi_voice_talk.js): 다음에 말하는 턴과 함께 보낸다.
+  // 다른 앱에서 공유받은 거래내역 파일(codi_share_receive.js): 입력창 첨부에 붙여 두고, 원장이 한마디와 함께 보낸다.
+  window.codiAttachFile = file => {
+    if (!principal) return false;
+    const before = attachments.length;
+    addPhotos([file]); controls(); persistDraft();
+    return attachments.length > before;
+  };
   window.codiAttachScreen = file => {
     if (!principal) return false;
     const before = attachments.length;
@@ -890,7 +904,7 @@
           if (submission.photos) input.value = request.message;
           if (response.status === 410) { conversationId = null; stalePrompts(); }
           status.textContent = submission.photos && response.status === 400
-            ? 'JPG·PNG·WebP 또는 PDF를 확인해 주세요.'
+            ? 'JPG·PNG·WebP·PDF 또는 엑셀·CSV 파일을 확인해 주세요.'
             : response.status === 413 ? '한 번에 읽을 수 있는 분량을 넘었습니다. 글이나 첨부를 나눠 주세요.' : failure(response.status, denial?.code);
           pose('error'); return;
         }

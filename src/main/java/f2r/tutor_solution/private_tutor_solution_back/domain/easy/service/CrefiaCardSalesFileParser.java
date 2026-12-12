@@ -37,6 +37,11 @@ public final class CrefiaCardSalesFileParser {
   private CrefiaCardSalesFileParser() {}
 
   public static Result parse(byte[] bytes, String filename) {
+    return toResult(readTable(bytes, filename));
+  }
+
+  /** 엑셀(.xlsx·.xls)·CSV 파일을 글자 표로 읽는다. 은행 거래내역 변환기({@link EasyStatementFileParser})도 같이 쓴다. */
+  static List<List<String>> readTable(byte[] bytes, String filename) {
     if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES) {
       throw new IllegalArgumentException("파일이 비었거나 10MB를 넘습니다.");
     }
@@ -52,7 +57,7 @@ public final class CrefiaCardSalesFileParser {
     } else {
       throw new IllegalArgumentException("엑셀(.xlsx, .xls) 또는 CSV 파일만 읽습니다.");
     }
-    return toResult(table);
+    return table;
   }
 
   /**

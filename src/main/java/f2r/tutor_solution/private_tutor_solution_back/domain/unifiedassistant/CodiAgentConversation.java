@@ -31,6 +31,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired private CodiTurns turns;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentMcp mcp;
   private final McpRateLimit rate;
   private final ObjectMapper json;
@@ -259,7 +261,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (body.sharedMaterial() != null) body.sharedMaterial().validate(body, photos != null);
     String input = Objects.toString(body.message(), "");
     CodiChatPrivacy.rejectMobileNumber(input);
-    if (body.action() == null && input.isBlank() && photos == null) throw invalid();
+    if (body.action() == null && input.isBlank() && photos == null && statements(p, body).isEmpty()) throw invalid();
     input = McpRedaction.text(CodiMemories.maskAccountInput(McpRedaction.withoutCredentials(input.strip())));
     final String cleanedInput = input;
     rate.check("codi-agent:" + p.userId(), 30);
@@ -417,7 +419,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String input,
       CodiGradingPhotos photos,
       String lease, java.util.function.Consumer<String> preview, Instant started) {
-    String question = input.isBlank() ? "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요." : input;
+    var statements = statements(p, body);
+    String question = !input.isBlank() ? input : photos == null && !statements.isEmpty()
+        ? "첨부한 거래내역 파일을 확인해 주세요." : "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요.";
     CodiAgentMcp.Turn turn = null;
     if (room.grant() != null) {
       try {
@@ -461,7 +465,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String memory = body.sharedMaterial() == null
           ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question)))) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
-      String situation = turnContext(alerts, memory, body);
+      String situation = turnContext(alerts, memory, body)
+          + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
           Boolean.TRUE.equals(body.phoneReady())));
@@ -534,6 +539,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   /** 이번 턴 맥락(시스템의 캐시 밖 블록, 현재 시각 뒤): 먼저 알리기 요약 → 기억 자료 → 기기 상태·등록 비서 앱. 「새 대화」는 대화를 실제로 나누므로 따로 알리는 줄이 없다. */
+  /** 이번 턴에 첨부한 거래내역 파일(엑셀·CSV). 파일은 컨트롤러가 미리 맡겨 둔다. */
+  private List<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.Staged> statements(
+      AuthenticatedPrincipal p, Request body) {
+    return statementFiles == null || body.requestId() == null ? List.of()
+        : statementFiles.forTurn(p.userId(), body.requestId().toString());
+  }
+
   static String turnContext(String alerts, String memory, Request body) {
     return (alerts == null ? "" : alerts) + (memory == null ? "" : memory) + deviceNote(body);
   }

@@ -95,6 +95,12 @@ public class CoordinatorService {
   @Autowired
   private HitReports hitReports;
 
+  @Autowired(required = false)
+  private CoordLedgerFileImport ledgerFiles;
+
+  @Autowired(required = false)
+  private CoordStatementFiles statementFiles;
+
   @Autowired
   private CodiSettingsService settings;
 
@@ -113,7 +119,8 @@ public class CoordinatorService {
       CoordGradingResultActions.KIND, CoordTuitionActions.TUITION_BILL, CoordTuitionActions.TUITION_PAY,
       CoordMonthlyBilling.BILL, CoordMonthlyBilling.CHECK, CoordMonthlyBilling.DECIDE, CoordStudentActions.STUDENT_FEE,
       CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
-      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT, CoordGradingCleanup.KIND);
+      CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT, CoordGradingCleanup.KIND,
+      CoordLedgerFileImport.KIND);
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -127,7 +134,8 @@ public class CoordinatorService {
   }
 
   private static boolean ledgerChange(String kind) {
-    return CoordLedgerActions.ANSWER.equals(kind) || CoordLedgerActions.RULE.equals(kind);
+    return CoordLedgerActions.ANSWER.equals(kind) || CoordLedgerActions.RULE.equals(kind)
+        || CoordLedgerFileImport.KIND.equals(kind);
   }
 
   /** 학생 한 명에 묶인 초안(원장 MCP는 연결된 학생 확인). 학원 단위 작업(온보딩·채점 기록 정리)은 아니다. */
@@ -802,6 +810,39 @@ public class CoordinatorService {
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }
 
+  /**
+   * 코디에 첨부한 거래내역 파일을 읽어 장부 저장 초안을 만든다(f2r_ledger_file_prepare). 파일은 올린 사람만 꺼낼 수 있고,
+   * 초안은 {@value #APPROVAL_MINUTES}분 안에 원장이 대화에서 동의해야 f2r_confirm으로 저장된다. requestId가 없으면
+   * 파일·사업체·기관·계좌 이름으로 정해 같은 요청을 다시 불러도 초안이 하나만 생긴다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestLedgerFile(AuthenticatedPrincipal p, String grant, Long businessId, JsonNode args,
+      String baseUrl) {
+    requireOnboardingOperator(p);
+    if (ledgerFiles == null || statementFiles == null) throw new IllegalStateException("거래내역 파일 읽기를 쓸 수 없습니다.");
+    Long bid = allowedBusiness(p, businessId);
+    var file = statementFiles.find(p.userId(), args.path("fileId").asString(null));
+    String siteCode = args.path("siteCode").asString(null);
+    String accountRef = args.path("accountRef").asString(null);
+    var expected = new CoordLedgerFileImport.Expected(
+        args.path("expectedCount").isIntegralNumber() ? args.get("expectedCount").asInt() : null,
+        args.path("expectedDepositTotal").isIntegralNumber() ? args.get("expectedDepositTotal").asLong() : null,
+        args.path("expectedWithdrawTotal").isIntegralNumber() ? args.get("expectedWithdrawTotal").asLong() : null);
+    String req = args.hasNonNull("requestId") ? requireRequestId(args.get("requestId").asString())
+        : "lf-" + sha256(file.fileId() + "|" + bid + "|" + siteCode + "|" + accountRef + "|" + expected).substring(0, 40);
+    jobs.lockDraftOwner(p.userId());
+    var previous = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (previous.isPresent()) {
+      var job = previous.get();
+      if (!bid.equals(job.getBusinessId()) || !CoordLedgerFileImport.KIND.equals(job.getKind()))
+        throw new IllegalArgumentException("다른 업무에 사용된 요청 ID입니다.");
+      expireIfNeeded(job, LocalDateTime.now(clock));
+      return view(job, baseUrl, false);
+    }
+    var draft = ledgerFiles.prepare(file, siteCode, accountRef, expected);
+    return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
+  }
+
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> requestBilling(
       AuthenticatedPrincipal p,
@@ -1004,6 +1045,8 @@ public class CoordinatorService {
       throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
     }
     if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
+    if (CoordLedgerFileImport.KIND.equals(j.getKind()))
+      throw new IllegalStateException("장부에 저장한 거래는 원본과 함께 보존합니다. 장부 화면에서 정정해 주세요.");
     if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()) && !CoordStudentImport.KIND.equals(j.getKind()))
       throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
@@ -1135,6 +1178,13 @@ public class CoordinatorService {
       billing.requireEnabled();
       identities.requireLinkedStudent(j.getBusinessId(),plan.path("studentId").longValue());
     }
+    if (CoordLedgerFileImport.KIND.equals(j.getKind())) {
+      // 저장 검증(건수·합계·기간·계좌 이름)에 걸리면 예외를 올려 아무것도 저장하지 않는다.
+      var result = ledgerFiles.execute(p, j.getBusinessId(), plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, result.get("label").toString());
+      return;
+    }
     // 실패하면 예외를 그대로 올려 트랜잭션 전체를 되돌린다(일부만 기록되지 않게).
     if (ledgerChange(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())
         || CoordGradingCleanup.KIND.equals(j.getKind())) {
@@ -1246,6 +1296,11 @@ public class CoordinatorService {
       if (CoordGradingCleanup.KIND.equals(j.getKind())) summary.put("counts", plan.get("counts"));
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
+      if (CoordLedgerFileImport.KIND.equals(j.getKind())) {
+        for (String key : List.of("origin", "institution", "accountRef", "from", "to", "count", "depositTotal", "withdrawTotal",
+            "ignoredColumns"))
+          summary.put(key, JSON.convertValue(plan.get(key), Object.class));
+      }
       out.put("summary", summary);
       if (forHuman || CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) out.put("planHash", j.getPlanHash());
       if (forHuman) { out.put("source", j.getSource()); out.put("clientName", j.getClientName()); }
@@ -1288,6 +1343,9 @@ public class CoordinatorService {
           out.put("message","원장에게 초안 요약과 금액을 보여 주세요. 동의하면 f2r_confirm(jobId, planHash)을 호출하세요.");
         } else if (CoordStudentImport.KIND.equals(j.getKind())) {
           out.put("message", "아직 등록하지 않았습니다. 행별 상태와 합계를 보여 주고 동의한 뒤 f2r_confirm을 호출하세요.");
+        } else if (CoordLedgerFileImport.KIND.equals(j.getKind())) {
+          out.put("message", "아직 장부에 넣지 않았습니다. 출처·기관·기간·건수·입금 합계·출금 합계를 그대로 보여 주고 '장부에 넣을까요?'라고"
+              + " 물으세요. 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요.");
         } else out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
             + " 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 사용자 답 없이 부르지 마세요.");
       }

@@ -25,6 +25,8 @@ public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
   @org.springframework.beans.factory.annotation.Autowired private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiTurnJobs jobs = new CodiTurnJobs();
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -150,7 +152,7 @@ public class CodiWorkAgentController {
     long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
-    var attachments = CodiGradingPhotos.read(images, photos);
+    var attachments = attachments(principal, body, photos);
     return job(principal, academy, body, attachments).await();
   }
 
@@ -213,7 +215,34 @@ public class CodiWorkAgentController {
     long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
-    stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
+    stream(principal, academy, body, attachments(principal, body, photos), response);
+  }
+
+  /**
+   * 첨부를 두 갈래로 나눈다. 거래내역 파일(.xlsx·.xls·.csv)은 그림으로 바꾸지 않고 올린 사람 앞으로 잠깐 맡겨 두어 코디가 장부
+   * 초안 도구로 읽게 하고, 사진·PDF는 지금처럼 그림으로 읽는다. 사진·PDF가 없으면 null.
+   */
+  CodiGradingPhotos attachments(AuthenticatedPrincipal principal, CodiWorkAgent.Request body, List<MultipartFile> files) {
+    var rest = new java.util.ArrayList<MultipartFile>();
+    int staged = 0;
+    for (MultipartFile file : files == null ? List.<MultipartFile>of() : files) {
+      String extension = file == null || file.isEmpty() || statementFiles == null || body == null || body.requestId() == null
+          ? null : f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.extension(file.getOriginalFilename());
+      if (extension == null) {
+        rest.add(file);
+        continue;
+      }
+      if (file.getSize() > f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.MAX_BYTES)
+        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "거래내역 파일은 10MB까지 읽습니다.");
+      try {
+        statementFiles.stage(principal.userId(), body.requestId().toString(), extension, file.getBytes());
+        staged++;
+      } catch (java.io.IOException | IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "거래내역 파일(.xlsx·.xls·.csv)을 확인해 주세요.");
+      }
+    }
+    if (staged > 0 && rest.stream().allMatch(file -> file == null || file.isEmpty())) return null;
+    return CodiGradingPhotos.read(images, rest);
   }
 
   private void checkReferences(AuthenticatedPrincipal owner, CodiWorkAgent.Request request, List<MultipartFile> files) {

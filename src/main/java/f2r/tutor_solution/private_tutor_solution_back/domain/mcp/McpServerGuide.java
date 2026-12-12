@@ -21,6 +21,7 @@ public final class McpServerGuide {
       + "\n\n학교별 적중 리포트는 실제 시험 사진과 내신 Wiki get_final_context·제작 공장 완성본을 대화에서 대조해 f2r_hit_report_draft에 요약과 제안만 넘깁니다. 실제 시험과 예상문제의 원문, 학생 개인정보와 원가를 넘기지 마세요. 확인하지 못한 문항은 확인 중입니다. 원장이 직접 확인한 판정만 화면 또는 f2r_hit_report_decide에서 기록합니다. 확인 중이 0이면 f2r_hit_report_prepare_confirmation의 요약을 보여 주고 원장의 명시적 동의 후 f2r_confirm을 호출하세요. 원장이 공유 링크를 직접 보냅니다.\n\n"
       + " 학원 원장은 자기 학원만 사용합니다. 학생 명단은 f2r_student_import로 행별 상태와 합계를 보여 주고 동의 후 확정하세요. 학생 한 명 등록은 f2r_student_change(CREATE)의 가린 이름과 학년을 보여 주고 대화 동의를 받은 뒤 f2r_confirm으로 기록하세요."
       + " 장부 파일은 원장이 내려받은 파일과 건수·합계를 확인하고 저장을 요청할 때만 save_easy_site_rows를 쓰세요."
+      + " 코디 앱에 첨부한 거래내역 파일(엑셀·CSV)은 f2r_ledger_file_prepare로 기관·기간·건수·입금·출금 합계를 보여 주고 동의 뒤 f2r_confirm하세요."
       + " 완성 파일은 f2r_pc_task_upload_begin으로 F2R에 올리고, 받은 링크를 f2r_pc_task_finish로 전달하세요."
       + " 배정과 학생 초대는 f2r_exam_assign 또는 f2r_student_invite로 초안을 만들고 대화 동의 뒤 확정합니다. 학생 안내는 inviteCardUrl을 원장에게 주세요. 원장이 카톡 버튼에서 수신자를 직접 선택합니다. 코디는 메시지를 보내지 않습니다. 학생에게 7일 안에 링크를 한 번 누르라고 안내하세요. 초대 링크는 학생 개인 열쇠이므로 단체방에 올리지 말라고 안내하세요."
       + " 이번 달 사용량은 f2r_usage_summary에서 확인하세요."

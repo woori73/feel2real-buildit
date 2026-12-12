@@ -57,6 +57,7 @@
 | `f2r_lecture_upload_begin` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_lecture_usage_record` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_ledger_answer` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_ledger_file_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_export` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_questions` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_rule_change` | 등록 | 등록 | 실기기 비교 대기 |

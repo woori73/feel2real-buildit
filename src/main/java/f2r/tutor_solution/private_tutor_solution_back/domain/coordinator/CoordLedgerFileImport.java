@@ -1,0 +1,167 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRow;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRowsRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyStatementFileParser;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.text.NumberFormat;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 코디에 첨부한 거래내역 파일 → 장부 저장 초안(f2r_ledger_file_prepare) → 원장이 대화에서 건수·합계를 보고 동의 → 기존 사이트 수집
+ * 저장 경로({@link EasySiteCollectionService#save}: 건수·합계 검증, 원본 보존, 중복 제외, 자동분류, 카드 취소 역분개)로 저장한다.
+ *
+ * <p>계획(plan)에는 행 값만 들어가고 계좌번호·카드번호 열은 처음부터 읽지 않는다. 적요·거래처의 긴 숫자는 저장 단계에서 끝 4자리만 남긴다.
+ */
+@Component
+public class CoordLedgerFileImport {
+
+  static final String KIND = "LEDGER_FILE_IMPORT";
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  private final EasySiteCollectionService sites;
+  private final Clock clock;
+
+  @Autowired
+  CoordLedgerFileImport(EasySiteCollectionService sites) {
+    this(sites, Clock.system(KstTime.ZONE));
+  }
+
+  CoordLedgerFileImport(EasySiteCollectionService sites, Clock clock) {
+    this.sites = sites;
+    this.clock = clock;
+  }
+
+  /** 원장이 함께 알려 준 사이트 화면 값. 하나라도 있으면 파일과 같아야 초안을 만든다. */
+  record Expected(Integer count, Long depositTotal, Long withdrawTotal) {}
+
+  CoordActions.Draft prepare(CoordStatementFiles.Staged file, String siteCode, String accountRef, Expected expected) {
+    var parsed = EasyStatementFileParser.parse(file.bytes(), "statement." + file.extension());
+    EasySiteCollectionCatalog.Site site = site(parsed.format(), siteCode);
+    String dataset = parsed.format() == EasyStatementFileParser.Format.BANK ? "BANK_ACCOUNT" : "CARD_SALES";
+    String ref = accountRef == null || accountRef.isBlank()
+        ? (parsed.format() == EasyStatementFileParser.Format.BANK ? site.name() + " 통장" : "카드매출")
+        : accountRef.strip();
+    ref = EasySiteCollectionService.requireAccountRef(ref);
+    checkExpected(parsed, expected);
+    if (ChronoUnit.DAYS.between(parsed.from(), parsed.to()) >= 366) {
+      throw new IllegalArgumentException("거래 기간이 1년을 넘습니다. 기간을 나눠 내려받아 주세요.");
+    }
+    if (parsed.to().isAfter(LocalDate.now(clock))) {
+      throw new IllegalArgumentException("오늘 이후 날짜의 거래가 있습니다. 예약 거래를 빼고 다시 내려받아 주세요.");
+    }
+    long gross = Math.addExact(parsed.depositTotal(), parsed.withdrawTotal());
+    String fileHash = sha256Hex(file.bytes());
+    // 같은 파일·같은 기관·같은 계좌 이름이면 같은 열쇠 → 두 번 올려도 장부에는 한 번만 들어간다.
+    String key = "file-" + sha256Hex((site.code() + "|" + dataset + "|" + ref + "|" + fileHash)
+        .getBytes(StandardCharsets.UTF_8)).substring(0, 40);
+
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("origin", file.origin());
+    plan.put("siteCode", site.code());
+    plan.put("institution", site.name());
+    plan.put("dataset", dataset);
+    plan.put("accountRef", ref);
+    plan.put("from", parsed.from().toString());
+    plan.put("to", parsed.to().toString());
+    plan.put("count", parsed.count());
+    plan.put("depositTotal", parsed.depositTotal());
+    plan.put("withdrawTotal", parsed.withdrawTotal());
+    plan.put("grossTotal", gross);
+    plan.put("idempotencyKey", key);
+    plan.put("ignoredColumns", parsed.ignoredColumns());
+    plan.put("rows", parsed.rows());
+    String title = title(site.name(), parsed, dataset) + " · 출처 " + file.origin();
+    return new CoordActions.Draft(KIND, plan, title, title);
+  }
+
+  /** 승인 뒤 실행. 저장 서비스가 권한·건수·합계를 다시 확인한다. 같은 열쇠의 저장은 앞선 결과를 그대로 돌려준다. */
+  Map<String, Object> execute(AuthenticatedPrincipal p, Long businessId, JsonNode plan) {
+    List<SiteRow> rows = JSON.convertValue(plan.get("rows"),
+        JSON.getTypeFactory().constructCollectionType(List.class, SiteRow.class));
+    var request = new SiteRowsRequest(businessId, plan.path("siteCode").asText(), plan.path("dataset").asText(),
+        plan.path("accountRef").asText(), plan.path("from").asText(), plan.path("to").asText(),
+        plan.path("count").asInt(), plan.path("grossTotal").asLong(), plan.path("idempotencyKey").asText(), rows);
+    var saved = sites.save(p, request);
+    var run = saved.run();
+    Map<String, Object> result = new LinkedHashMap<>();
+    if (run != null) {
+      result.put("runId", run.runId());
+      result.put("accepted", run.acceptedCount());
+      result.put("duplicates", run.duplicateCount());
+      result.put("errors", run.errorCount());
+      result.put("ledgerSaved", run.ledgerSavedCount());
+      result.put("review", run.ledgerReviewCount());
+      result.put("label", "장부 저장 · 새 거래 " + run.acceptedCount() + "건 · 이미 있던 거래 " + run.duplicateCount()
+          + "건" + (run.errorCount() == 0 ? "" : " · 확인 필요 " + run.errorCount() + "건"));
+    } else {
+      result.put("label", "장부 저장 · 새로 넣을 거래가 없습니다");
+    }
+    if (!saved.rowErrors().isEmpty()) {
+      result.put("rowErrors", saved.rowErrors().stream().limit(5).toList());
+    }
+    return result;
+  }
+
+  static EasySiteCollectionCatalog.Site site(EasyStatementFileParser.Format format, String siteCode) {
+    if (format == EasyStatementFileParser.Format.CREFIA_CARDSALES) {
+      return EasySiteCollectionCatalog.find("CREFIA_CARDSALES").orElseThrow();
+    }
+    if (siteCode == null || siteCode.isBlank()) {
+      throw new IllegalArgumentException("은행 거래내역입니다. 어느 은행 파일인지 원장님께 물어 siteCode(예: KB_BANK, SHINHAN_BANK)를"
+          + " 넣어 다시 불러 주세요.");
+    }
+    var site = EasySiteCollectionCatalog.find(siteCode.strip().toUpperCase(Locale.ROOT))
+        .filter(s -> s.category() == EasySiteCollectionCatalog.Category.BANK)
+        .orElseThrow(() -> new IllegalArgumentException("은행 siteCode가 아닙니다(예: KB_BANK, SHINHAN_BANK)."));
+    return site;
+  }
+
+  static void checkExpected(EasyStatementFileParser.Parsed parsed, Expected expected) {
+    if (expected == null) {
+      return;
+    }
+    boolean countDiffers = expected.count() != null && expected.count() != parsed.count();
+    boolean inDiffers = expected.depositTotal() != null && expected.depositTotal() != parsed.depositTotal();
+    boolean outDiffers = expected.withdrawTotal() != null && expected.withdrawTotal() != parsed.withdrawTotal();
+    if (countDiffers || inDiffers || outDiffers) {
+      throw new IllegalArgumentException("파일(" + parsed.count() + "건 · 입금 " + won(parsed.depositTotal()) + " · 출금 "
+          + won(parsed.withdrawTotal()) + ")과 알려 주신 화면 값이 다릅니다. 저장하지 않았습니다. 조회 기간과 파일을 다시 확인해 주세요.");
+    }
+  }
+
+  static String title(String institution, EasyStatementFileParser.Parsed parsed, String dataset) {
+    boolean card = "CARD_SALES".equals(dataset);
+    return institution + (card ? " 카드매출" : " 거래내역") + " · " + parsed.from() + " ~ " + parsed.to() + " · "
+        + parsed.count() + "건 · " + (card ? "승인 " : "입금 ") + won(parsed.depositTotal()) + " · "
+        + (card ? "취소 " : "출금 ") + won(parsed.withdrawTotal()) + " → 장부 저장";
+  }
+
+  static String won(long amount) {
+    return NumberFormat.getNumberInstance(Locale.KOREA).format(amount) + "원";
+  }
+
+  private static String sha256Hex(byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}
