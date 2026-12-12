@@ -121,11 +121,11 @@ public class McpAssistantRoomTools {
       throw McpOAuth.error(400, "relayedFrom은 코디 앱만 쓸 수 있습니다. 내 글은 authorLabel에 내 이름으로 올리세요.");
     return switch (name) {
       case LIST -> {
-        // 코디가 바깥 비서에게 일을 넘기려면 넘길 방이 있어야 한다: 코디 연결이면 기본 방 「내 비서방」을 먼저 (없으면 만들어) 둔다.
+        // 코디가 바깥 비서에게 일을 넘기려면 넘길 방이 있어야 한다: 코디 연결이면 기본 방을 먼저 (없으면 쓰던 방으로 정하거나 만들어) 둔다.
         if (codi) rooms.ensureDefault(owner);
         yield Map.of("rooms", rooms.list(owner, true),
-            "note", "열린 비서방만 최근 활동 순으로 보입니다. 「" + AssistantRoomService.DEFAULT_TITLE
-                + "」은 사용자의 기본 방입니다. assistant_room_read로 roomId의 글을 끝까지 읽으세요.");
+            "note", "열린 비서방만 최근 활동 순으로 보입니다. 사용자의 기본 방도 이 목록에 있습니다(이름은 방마다 다를 수 있음)."
+                + " assistant_room_read로 roomId의 글을 끝까지 읽으세요.");
       }
       case CATALOG -> Map.of("assistants", catalog.entries().stream().map(McpAssistantRoomTools::catalogRow).toList(),
           "loginGuide", catalog.view().loginTitle(), "note", CATALOG_NOTE);

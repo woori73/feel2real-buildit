@@ -37,10 +37,24 @@ class PersonalAssistantRoomTest {
   final List<AssistantRoomPost> postStore = new ArrayList<>();
   final List<AssistantRoomLink> linkStore = new ArrayList<>();
   final AtomicLong ids = new AtomicLong(10);
+  /** saveAndFlush가 불린 순서대로 「방 ID=요청 ID」(유일 키 충돌 순서 확인용). */
+  final List<String> flushedRequestIds = new ArrayList<>();
 
   @BeforeEach
   void givenInMemoryStores() {
-    when(rooms.saveAndFlush(any())).thenAnswer(call -> store(call.getArgument(0)));
+    when(rooms.saveAndFlush(any())).thenAnswer(call -> {
+      AssistantRoom room = call.getArgument(0);
+      flushedRequestIds.add(room.getId() + "=" + room.getRequestId());
+      return store(room);
+    });
+    when(rooms.findTop30ByOwnerUserIdAndStatusOrderByUpdatedAtDescIdDesc(anyLong(), anyString()))
+        .thenAnswer(call -> roomStore.stream()
+            .filter(r -> r.getOwnerUserId().equals(call.getArgument(0)) && r.getStatus().equals(call.getArgument(1)))
+            .sorted(java.util.Comparator.comparing(AssistantRoom::getUpdatedAt).thenComparing(AssistantRoom::getId)
+                .reversed())
+            .toList());
+    when(posts.existsByRoomId(anyLong())).thenAnswer(call -> postStore.stream()
+        .anyMatch(p -> p.getRoomId().equals(call.getArgument(0))));
     when(rooms.save(any())).thenAnswer(call -> store(call.getArgument(0)));
     when(rooms.findByOwnerUserIdAndRequestId(anyLong(), anyString())).thenAnswer(call -> roomStore.stream()
         .filter(r -> r.getOwnerUserId().equals(call.getArgument(0)) && call.getArgument(1).equals(r.getRequestId()))
@@ -193,5 +207,119 @@ class PersonalAssistantRoomTest {
     assertThat(postStore).hasSize(1);
     assertThat(postStore.get(0).getRoomId()).isEqualTo(roomA).isNotEqualTo(roomB);
     assertThat(postStore.get(0).getAuthorKind()).isEqualTo("AI_LINK");
+  }
+
+  /** 사용자가 직접 만든 방(요청 ID 없음)에 글 한 개를 넣어 둔다. */
+  AssistantRoom givenUserRoom(long owner, String title, java.time.LocalDateTime updatedAt, boolean withPost) {
+    var room = store(AssistantRoom.open(owner, title, "여러 AI가 의논하는 방", null, updatedAt));
+    if (withPost)
+      postStore.add(AssistantRoomServiceTest.withId(AssistantRoomPost.of(room.getId(), "Claude",
+          AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "제가 맡을게요.", null,
+          java.util.UUID.randomUUID().toString(), null, updatedAt), ids.incrementAndGet()));
+    return room;
+  }
+
+  @Test
+  void givenExistingOpenRoomWithPosts_whenEnsuringDefault_thenAdoptedWithoutNewRoomAndTitleKept() {
+    // given: 앞선 버전부터 쓰던 「F2R 비서방」
+    var older = givenUserRoom(7L, "옛 방", java.time.LocalDateTime.of(2026, 12, 1, 0, 0), true);
+    var active = givenUserRoom(7L, "F2R 비서방", java.time.LocalDateTime.of(2026, 12, 11, 0, 0), true);
+
+    // when
+    var room = service.ensureDefault(userA);
+
+    // then
+    assertThat(room.roomId()).isEqualTo(active.getId());
+    assertThat(room.title()).isEqualTo("F2R 비서방");
+    assertThat(active.getRequestId()).isEqualTo(AssistantRoomService.defaultRequestId(7L));
+    assertThat(older.getRequestId()).isNull();
+    assertThat(roomStore).hasSize(2);
+  }
+
+  @Test
+  void givenAdoptedRoom_whenEnsuringAgain_thenSameRoomIdempotent() {
+    // given
+    var active = givenUserRoom(7L, "F2R 비서방", java.time.LocalDateTime.of(2026, 12, 11, 0, 0), true);
+    var first = service.ensureDefault(userA);
+
+    // when
+    var again = service.ensureDefault(userA);
+    var third = service.ensureDefault(userA);
+
+    // then
+    assertThat(first.roomId()).isEqualTo(active.getId());
+    assertThat(again.roomId()).isEqualTo(active.getId());
+    assertThat(third.roomId()).isEqualTo(active.getId());
+    assertThat(roomStore).hasSize(1);
+  }
+
+  @Test
+  void givenEmptyAutoDefaultAndActiveRoomWithPosts_whenEnsuring_thenDefaultMovedAndEmptyRoomClosedNotDeleted() {
+    // given: 쓰던 방(글 있음, 활동은 빈 방이 생기기 전)과 앞선 버전이 새로 만든 빈 「내 비서방」
+    var active = givenUserRoom(7L, "F2R 비서방", java.time.LocalDateTime.of(2026, 12, 11, 0, 0), true);
+    var empty = store(AssistantRoom.open(7L, AssistantRoomService.DEFAULT_TITLE, AssistantRoomService.DEFAULT_TOPIC,
+        AssistantRoomService.defaultRequestId(7L), java.time.LocalDateTime.of(2026, 12, 12, 1, 0)));
+
+    // when
+    var room = service.ensureDefault(userA);
+
+    // then
+    assertThat(room.roomId()).isEqualTo(active.getId());
+    assertThat(room.title()).isEqualTo("F2R 비서방");
+    assertThat(active.getRequestId()).isEqualTo(AssistantRoomService.defaultRequestId(7L));
+    assertThat(empty.getStatus()).isEqualTo("CLOSED");
+    assertThat(empty.getRequestId()).isNotNull().isNotEqualTo(AssistantRoomService.defaultRequestId(7L));
+    assertThat(roomStore).hasSize(2);
+    // 유일 키가 겹치지 않게 빈 방의 요청 ID를 먼저 바꿔 반영한 뒤 쓰던 방에 기본 요청 ID를 준다.
+    assertThat(flushedRequestIds).containsExactly(empty.getId() + "=" + empty.getRequestId(),
+        active.getId() + "=" + AssistantRoomService.defaultRequestId(7L));
+  }
+
+  @Test
+  void givenMovedDefault_whenEnsuringAgain_thenStaysOnActiveRoom() {
+    // given
+    var active = givenUserRoom(7L, "F2R 비서방", java.time.LocalDateTime.of(2026, 12, 11, 0, 0), true);
+    store(AssistantRoom.open(7L, AssistantRoomService.DEFAULT_TITLE, AssistantRoomService.DEFAULT_TOPIC,
+        AssistantRoomService.defaultRequestId(7L), java.time.LocalDateTime.of(2026, 12, 12, 1, 0)));
+    service.ensureDefault(userA);
+    flushedRequestIds.clear();
+
+    // when
+    var again = service.ensureDefault(userA);
+
+    // then
+    assertThat(again.roomId()).isEqualTo(active.getId());
+    assertThat(flushedRequestIds).isEmpty();
+  }
+
+  @Test
+  void givenDefaultRoomWithPosts_whenAnotherRoomIsMoreActive_thenDefaultUnchanged() {
+    // given: 기본 방에 이미 글이 있다
+    var made = service.ensureDefault(userA);
+    service.postAsOwner(userA, made.roomId(), REQUEST, "이 방에서 일해요.", null);
+    var other = givenUserRoom(7L, "다른 방", java.time.LocalDateTime.of(2026, 12, 13, 0, 0), true);
+
+    // when
+    var again = service.ensureDefault(userA);
+
+    // then
+    assertThat(again.roomId()).isEqualTo(made.roomId());
+    assertThat(again.title()).isEqualTo("내 비서방");
+    assertThat(other.getRequestId()).isNull();
+    assertThat(other.isOpen()).isTrue();
+  }
+
+  @Test
+  void givenEmptyAutoDefaultAndOtherRoomsWithoutPosts_whenEnsuring_thenDefaultUnchanged() {
+    // given: 다른 방에 글이 없으면 옮길 이유가 없다
+    var made = service.ensureDefault(userA);
+    var other = givenUserRoom(7L, "빈 다른 방", java.time.LocalDateTime.of(2026, 12, 13, 0, 0), false);
+
+    // when
+    var again = service.ensureDefault(userA);
+
+    // then
+    assertThat(again.roomId()).isEqualTo(made.roomId());
+    assertThat(other.getRequestId()).isNull();
   }
 }
