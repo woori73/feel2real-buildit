@@ -22,6 +22,11 @@ public interface PhoneTaskRunner {
     OFF,
     /** 같은 휴대폰에서 다른 작업이 진행 중이다. */
     BUSY,
+    /**
+     * 기다린 시간 안에 끝나지 않아 휴대폰에서 계속 진행 중이다(같은 대화 턴의 작업). 같은 목표로 다시 부르면 이어서 기다리고,
+     * 턴이 끝나도 작업은 계속되며 끝나면 결과가 대화에 올라온다.
+     */
+    RUNNING,
     /** 사용자가 멈췄거나, 멈춘 듯한 작업을 새 작업이 넘겨받아 이 작업을 멈췄다. */
     CANCELLED,
     FAILED
@@ -52,7 +57,12 @@ public interface PhoneTaskRunner {
    * accessibilityOff: 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절했다(다음에 성공하면 지워진다).
    * runningGoal·runningSince: 지금 돌고 있는 휴대폰 작업(없으면 null).
    */
-  record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince) {
+  record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
+      String runningLast) {
+    public Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince) {
+      this(ready, accessibilityOff, runningGoal, runningSince, 0, null);
+    }
+
     public static Snapshot of(boolean ready) {
       return new Snapshot(ready, false, null, null);
     }
@@ -75,7 +85,19 @@ public interface PhoneTaskRunner {
     return false;
   }
 
+  /** 끝날 때까지 기다린다(배경 일: 도우미 설치 등). 진행 중인 다른 작업이 있으면 바로 BUSY. */
   Result run(long userId, String goal);
+
+  /**
+   * 대화 턴의 휴대폰 작업. 작업은 서버 배경에서 돌고, 이 호출은 wait만큼만 기다린다.
+   * origin: 부른 쪽(대화 턴) 표지. 같은 origin의 작업이 이미 돌고 있으면 새로 시작하지 않고 그 작업에 붙어 기다린다(BUSY 아님).
+   * 다른 origin의 작업이면 wait 동안 그 작업에 붙어 기다리고, 그래도 안 끝나면 BUSY(그 작업의 진행 상황 포함).
+   * 끝나기 전에 돌려주면 RUNNING(진행 상황 포함). 그 뒤 아무도 기다리지 않을 때 끝나면 late로 결과를 한 번 넘긴다(대화에 올리기).
+   */
+  default Result start(long userId, String goal, String origin, java.time.Duration wait,
+      java.util.function.Consumer<Result> late) {
+    return run(userId, goal);
+  }
 
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);

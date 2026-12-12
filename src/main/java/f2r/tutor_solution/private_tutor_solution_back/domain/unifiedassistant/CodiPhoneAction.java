@@ -503,7 +503,11 @@ final class CodiPhoneAction {
         line.append(" 단, 마지막 시도에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함).");
       if (helper.runningGoal() != null)
         line.append(" 지금 진행 중인 휴대폰 작업: 「").append(helper.runningGoal()).append("」(")
-            .append(HH_MM.format(helper.runningSince())).append("부터). 다른 일을 하려면 phone_task의 stopRunning=true로 멈추고 시작합니다.");
+            .append(HH_MM.format(helper.runningSince())).append("부터")
+            .append(helper.runningStep() > 0 ? ", " + helper.runningStep() + "걸음째" : "")
+            .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "")
+            .append("). 끝나면 결과가 대화에 올라옵니다. 같은 일이면 같은 goal로 phone_task를 불러 진행 상황·결과를 받고,"
+                + " 다른 일을 하려면 phone_task의 stopRunning=true로 멈추고 시작합니다.");
       line.append(" phone_action 카드는 사용자가 카드·공유를 원할 때 씁니다.");
     } else {
       line.append("「코디 도우미」 연결 안 됨: 휴대폰 앱 일은 phone_action 카드로 준비합니다. 사용자가 휴대폰에서 직접 해 달라고 하거나 연결을 원하면 phone_task를 부르면 연결 카드가 뜹니다.");

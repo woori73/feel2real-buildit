@@ -493,4 +493,103 @@ class PhoneTaskLoopTest {
     assertThat(store.events).contains("7:tap:ok", "7:done:ok");
     assertThat(String.join(" ", store.events)).doesNotContain("엄마", "검색");
   }
+
+  /** 두뇌가 release가 열릴 때까지 첫 걸음에서 기다린다(오래 걸리는 휴대폰 작업 재현). 열리면 끝낸다. */
+  PhoneTaskLoop slowLoop(java.util.concurrent.CountDownLatch release) {
+    PhoneBrain slow = (goal, observation, jpeg) -> {
+      try {
+        release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+      return new PhoneBrain.Move("phone_done", Map.of("result", "가장 빠른 길: 52분"));
+    };
+    return new PhoneTaskLoop(slow, connections, access, store, screenshots, clock, 5, 600, 0);
+  }
+
+  @Test
+  void givenTaskStartedInThisTurn_whenSameTurnCallsAgain_thenAttachesToItsOwnTaskInsteadOfBusy() throws Exception {
+    // given: 같은 턴(origin)이 시작한 작업이 도구 기다림 안에 안 끝난다
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new ArrayList<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    // when: 같은 턴이 (도구 호출이 끊겨) 다시 부른다
+    var again = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    release.countDown();
+    var third = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofSeconds(5), posted::add);
+    // then: 실패(BUSY)가 아니라 자기 작업의 진행 상황, 그리고 끝난 결과
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(first.summary()).contains("「경찰병원에서 서울대 가는 길」", "끝나면 결과를 이 대화에 올려 드려요");
+    assertThat(again.status()).isEqualTo(Status.RUNNING);
+    assertThat(third.status()).isEqualTo(Status.DONE);
+    assertThat(third.summary()).contains("52분");
+    // then: 기다린 호출이 결과를 받았으니 대화에 따로 올리지 않는다
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenToolWaitEnded_whenTaskFinishesWithNobodyWaiting_thenResultIsPostedOnceAndLockReleased() throws Exception {
+    // given: 도구 호출은 RUNNING으로 돌아갔고 턴이 끝났다(작업은 멈추지 않는다)
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new java.util.concurrent.LinkedBlockingQueue<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), posted::add);
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(loop.snapshot(7).runningGoal()).isEqualTo("경찰병원에서 서울대 가는 길");
+    // when
+    release.countDown();
+    var late = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+    // then
+    assertThat(late).isNotNull();
+    assertThat(late.status()).isEqualTo(Status.DONE);
+    assertThat(late.summary()).contains("52분");
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenAnotherTurnsTaskRunning_whenNewTurnCalls_thenWaitsThenBusyWithLiveProgress() {
+    // given
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), r -> {});
+    try {
+      // when
+      var other = loop.start(7, "견적서 찾아 줘", "turn-2", Duration.ofMillis(100), r -> {});
+      // then
+      assertThat(other.status()).isEqualTo(Status.BUSY);
+      assertThat(other.summary()).contains("「경찰병원에서 서울대 가는 길」", "1걸음째", "결과가 대화에 올라와요");
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test
+  void givenDeepLink_whenBrainOpensIt_thenPortalGetsDeepLinkAndUnsafeSchemesAreRefused() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+    moves.add(move("phone_open_link", "url", "intent://scan/#Intent;scheme=zxing;end"));
+    moves.add(move("phone_open_link", "url", "nmap://search?query=%EC%84%9C%EC%9A%B8%EB%8C%80&appname=kr.co.feel2real.codi"));
+    moves.add(move("phone_done", "result", "열었어요"));
+    // when
+    var result = loop(5, 60).run(7, "네이버 지도에서 서울대 찾기");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var links = phone.sent.stream().filter(n -> "app/deep-link".equals(n.path("method").asText())).toList();
+    assertThat(links).singleElement().satisfies(n ->
+        assertThat(n.path("params").path("deepLink").asText()).startsWith("nmap://search"));
+    assertThat(observations.get(1)).contains("열 수 없는 주소");
+    assertThat(observations.get(2)).contains("주소로 열었음", "\"step\":\"3/5\"");
+    assertThat(PhoneTaskLoop.openableLink("https://map.naver.com")).isTrue();
+    assertThat(PhoneTaskLoop.openableLink("file:///sdcard/a.pdf")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("javascript:alert(1)")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("없는주소")).isFalse();
+  }
 }

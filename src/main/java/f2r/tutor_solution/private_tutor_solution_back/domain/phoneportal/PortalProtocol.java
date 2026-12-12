@@ -46,6 +46,11 @@ public final class PortalProtocol {
     return new Command("app", ordered("package", packageName, "stopBeforeLaunch", false));
   }
 
+  /** 앱 딥링크·웹 주소를 ACTION_VIEW로 연다(Portal app/deep-link). 앱 화면을 여러 번 누르는 대신 바로 원하는 화면으로 간다. */
+  static Command deepLink(String uri) {
+    return new Command("app/deep-link", ordered("deepLink", uri));
+  }
+
   /** 입력칸 글 넣기. Portal은 base64(UTF-8) 글을 받고 clear=true면 칸을 비운 뒤 넣는다. */
   static Command input(String text) {
     return new Command("keyboard/input",

@@ -413,7 +413,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
-    when(runner.run(1L, "엄마에게 사진 보내 줘")).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq("엄마에게 사진 보내 줘"), anyString(), any(), any())).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL,
         "「전송」 누를까요? 사람 확인이 필요해요.", "pending-1", List.of(), List.of(), 3));
     when(runner.approve(1L, "pending-1")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
@@ -486,7 +486,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
-    when(runner.run(1L, "내 파일에서 견적서 찾아 줘")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq("내 파일에서 견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.BUSY,
             "휴대폰에서 다른 작업(「퍼플렉시티 설치」, 08:44부터)이 진행 중이에요."));
     when(runner.cancel(1L)).thenReturn(true);
@@ -524,7 +524,7 @@ class CodiAgentMcpTest {
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
     when(runner.cancel(1L)).thenReturn(true);
-    when(runner.run(1L, "견적서 찾아 줘")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq("견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "찾았어요."));
 
     try (var turn = bridge.open(owner, 12, "grant")) {
@@ -534,10 +534,65 @@ class CodiAgentMcpTest {
       // then
       var order = inOrder(runner);
       order.verify(runner).cancel(1L);
-      order.verify(runner).run(1L, "견적서 찾아 줘");
+      order.verify(runner).start(eq(1L), eq("견적서 찾아 줘"), anyString(), any(), any());
       assertThat(reply.path("stoppedRunning").asBoolean()).isTrue();
       assertThat(turn.decisions()).isEmpty();
     }
+  }
+
+  @Test
+  void givenPhoneTaskStillRunningWhenToolWaitEnds_whenItFinishesAfterTheTurn_thenResultIsPostedToTheChat() throws Exception {
+    // given: 작업이 도구 기다림 안에 안 끝나 RUNNING
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    org.springframework.beans.factory.ObjectProvider<Object> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(inbox);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "ownerDraftInbox", provider);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    @SuppressWarnings("unchecked")
+    org.mockito.ArgumentCaptor<java.util.function.Consumer<f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result>> late =
+        org.mockito.ArgumentCaptor.forClass(java.util.function.Consumer.class);
+    when(runner.start(eq(1L), eq("네이버 지도에서 경찰병원에서 서울대 가는 길 찾기"), anyString(), any(), late.capture()))
+        .thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING, "휴대폰에서 작업을 계속하는 중이에요(「…」, 7걸음째)."));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "네이버 지도에서 경찰병원에서 서울대 가는 길 찾기")));
+      // then: 모델은 실패가 아닌 진행 중과 이어 기다리는 길을 받는다
+      assertThat(reply.path("status").asText()).isEqualTo("RUNNING");
+      assertThat(reply.path("note").asText()).contains("같은 goal", "자동으로 올라옵니다");
+      assertThat(turn.decisions()).isEmpty();
+    }
+    // when: 턴이 끝난 뒤 작업이 끝난다
+    late.getValue().accept(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "가장 빠른 길: 지하철 4호선 → 2호선, 52분"));
+    // then: 결과가 대화에 코디의 말로 올라온다(승인 카드 없음)
+    verify(inbox).post(argThat(p -> p != null && p.userId() == 1L), eq(12L), argThat(text -> text.contains("마쳤어요") && text.contains("52분")), eq(List.of()));
+  }
+
+  @Test
+  void givenLateResultNeedsApproval_whenPosted_thenApprovalCardGoesWithItForThisTurnsGrant() {
+    // given
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    org.springframework.beans.factory.ObjectProvider<Object> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(inbox);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "ownerDraftInbox", provider);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of()));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+
+    // when
+    bridge.postPhoneResult("grant", 1L, 12L, new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL,
+        "「전송」 누를까요? 사람 확인이 필요해요.", "pending-9", List.of(), List.of(), 9));
+
+    // then
+    verify(inbox).post(argThat(p -> p != null && p.userId() == 1L), eq(12L), argThat(text -> text.contains("카드에서 확인")),
+        argThat(drafts -> drafts.size() == 1 && drafts.getFirst().tool().equals(CodiAgentMcp.PHONE_APPROVE)
+            && drafts.getFirst().grant().equals("grant")
+            && drafts.getFirst().arguments().path("pending").asText().equals("pending-9")));
   }
 
   @Test

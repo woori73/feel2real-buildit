@@ -65,6 +65,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         CONNECTOR_DRAFT, drafts));
   }
 
+  /** 대화 턴이 끝난 뒤 끝난 휴대폰 작업의 결과(와 승인 카드)를 코디의 말로 올린다. 사용자 말풍선은 없다(question ""). */
+  @Override
+  public void post(AuthenticatedPrincipal owner, long academy, String reply, List<CodiAgentMcp.Decision> drafts) {
+    if (reply == null || reply.isBlank() || drafts.size() > 1) throw invalid();
+    tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(), "", reply, CONNECTOR_DRAFT,
+        List.copyOf(drafts)));
+  }
+
   private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
 
   private record Turn(
