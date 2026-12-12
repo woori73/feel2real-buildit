@@ -1,21 +1,28 @@
 // 코디 얼굴(원장 2026-12-12): 대화 화면 위쪽 가운데의 큰 원형 영상과 「코디」 이름표.
-// 9가지 모습(인사·듣는 중·생각 중·일하는 중·완료·승인 기다림·미안해요·휴대폰 조작 중·쉬는 중)은
-// /video/codi/character/manifest.json 이 정한다. 영상이 아직 없는 모습은 인사(hello)로 보인다.
-// 다른 스크립트는 CodiCharacter.set('working') 또는 window 의 'codi-character' 이벤트로 모습만 바꾼다.
+// 처음 열 때 인사(hello) 뒤 9가지 모습(대기·듣는 중·생각 중·답 쓰는 중·작업 중·휴대폰 조작 중·다시 시도·오류·완료)은
+// /video/codi/character/manifest.json 이 정한다. 영상이 없는 모습은 대기(idle)로 보인다.
+// 다른 스크립트는 CodiCharacter.set('phone') 또는 window 의 'codi-character' 이벤트로 모습만 바꾼다.
 (function (root) {
   'use strict';
   const BASE = '/video/codi/character/';
-  const STATES = Object.freeze(['hello', 'listening', 'thinking', 'working', 'done', 'approval', 'sorry', 'phone', 'sleep']);
-  const FALLBACK = 'hello';
-  // 기존 몸짓 이벤트(codi-work-pose · codi-voice-pose) → 얼굴 모습. 대화 내용은 이벤트에 싣지 않는다.
-  const POSES = Object.freeze({ idle: 'hello', input: 'listening', read: 'thinking', work: 'working', result: 'done', error: 'sorry' });
+  const STATES = Object.freeze(['hello', 'idle', 'input', 'read', 'write', 'work', 'phone', 'repair', 'error', 'result']);
+  // 처음 설계한 이름도 받는다(승인 카드는 완료 모습).
+  const ALIASES = Object.freeze({ listening: 'input', thinking: 'read', working: 'work', done: 'result', approval: 'result', sorry: 'error', sleep: 'idle' });
+  const FALLBACK = 'idle';
+  // 기존 몸짓 이벤트(codi-work-pose · codi-voice-pose)의 이름이 곧 모습 이름이다. 대화 내용은 이벤트에 싣지 않는다.
+  const POSES = Object.freeze(['idle', 'input', 'read', 'write', 'work', 'result', 'error']);
   const COMPACT_AT = 48;   // 대화를 이만큼 내리면 얼굴을 작게
-  const SLEEP_MS = 90000;  // 아무 일 없이 이만큼 지나면 쉬는 모습
-  const BACK_MS = 5000;    // 완료·미안해요 뒤 인사로 돌아가기
+  const BACK_MS = 5000;    // 인사·완료·오류 한 바퀴(5초) 뒤 대기로
 
+  // 모습 이름 정리: 별칭은 바꾸고 모르는 이름은 null.
+  function normalize(state) {
+    if (typeof state !== 'string') return null;
+    if (STATES.includes(state)) return state;
+    return Object.hasOwn(ALIASES, state) ? ALIASES[state] : null;
+  }
   function known(state) { return STATES.includes(state); }
 
-  // 모습 → 파일. 목록에 없거나 아직 영상이 없으면 fallback(인사). fallback 마저 없으면 null.
+  // 모습 → 파일. 목록에 없거나 아직 영상이 없으면 fallback(대기). fallback 마저 없으면 null.
   function resolve(manifest, state) {
     const states = manifest && typeof manifest.states === 'object' ? manifest.states : {};
     const fallback = typeof manifest?.fallback === 'string' ? manifest.fallback : FALLBACK;
@@ -48,10 +55,23 @@
   }
 
   // 몸짓 이벤트 이름 → 모습. 모르는 값은 null(무시).
-  function fromPose(pose) { return Object.hasOwn(POSES, pose) ? POSES[pose] : null; }
+  function fromPose(pose) { return POSES.includes(pose) ? pose : null; }
+
+  // 다음 모습 고르기(대화 상태 규칙).
+  // - 처음 인사·승인 카드(완료)는 잠깐 오는 「대기」 몸짓에 끊기지 않는다(입력·작업은 끊는다).
+  // - 다시 시도 중에는 생각·작업 몸짓이 와도 다시 시도 모습을 지킨다(답·오류가 오면 끝).
+  // - 답이 왔는데 승인 카드가 떠 있으면 완료 모습.
+  function decide(current, next, ctx) {
+    const want = normalize(next);
+    if (!want) return null;
+    if (want === 'idle' && current === 'hello') return current;
+    if (want === 'idle' && ctx?.waiting) return 'result';
+    if (current === 'repair' && (want === 'read' || want === 'work')) return current;
+    return want;
+  }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { STATES, BASE, resolve, shouldPlay, source, nextScrolled, sizeFor, fromPose };
+    module.exports = { STATES, BASE, normalize, resolve, shouldPlay, source, nextScrolled, sizeFor, fromPose, decide };
   }
   if (!root || !root.document) return;
 
@@ -63,9 +83,8 @@
   const log = doc.getElementById('codiWorkLog');
   const reduce = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false, addEventListener() {} };
   const canWebm = Boolean(video.canPlayType && video.canPlayType('video/webm; codecs="vp9"'));
-  let manifest = { fallback: FALLBACK, states: { hello: { file: 'hello' } } };
-  let state = FALLBACK, entry = resolve(manifest, state), started = false, scrolled = false, frame = 0;
-  let sleepTimer = 0, backTimer = 0;
+  let manifest = { fallback: FALLBACK, states: Object.fromEntries(STATES.map(name => [name, { file: name }])) };
+  let state = 'hello', entry = resolve(manifest, state), started = false, scrolled = false, frame = 0, backTimer = 0;
 
   video.muted = true; video.defaultMuted = true; video.loop = true; video.playsInline = true;
 
@@ -91,7 +110,7 @@
     });
   }
 
-  // webm 을 못 읽으면 mp4, 그것도 안 되면 인사 그림으로.
+  // webm 을 못 읽으면 mp4, 그것도 안 되면 대기 영상으로.
   video.addEventListener('error', () => {
     const src = video.getAttribute('src') || '';
     if (entry && src === entry.webm) { video.setAttribute('src', entry.mp4); video.play()?.catch?.(() => {}); return; }
@@ -100,23 +119,32 @@
   });
 
   function restartTimers() {
-    clearTimeout(sleepTimer); clearTimeout(backTimer);
-    if (state === 'done' || state === 'sorry') backTimer = setTimeout(() => set(waiting() ? 'approval' : 'hello'), BACK_MS);
-    if (state === 'hello') sleepTimer = setTimeout(() => set('sleep'), SLEEP_MS);
+    clearTimeout(backTimer); backTimer = 0;
+    if (state === 'hello' || state === 'error' || (state === 'result' && !waiting())) backTimer = setTimeout(() => apply(waiting() ? 'result' : 'idle'), BACK_MS);
   }
-
-  function set(next) {
-    if (!known(next)) return false;
-    // 승인 카드가 떠 있으면 「완료」 대신 「승인 기다림」.
-    if (next === 'done' && waiting()) next = 'approval';
+  function apply(next) {
     const changed = next !== state;
     state = next;
     if (changed) show();
     restartTimers();
+  }
+
+  function set(next) {
+    const want = decide(state, next, { waiting: waiting() });
+    if (!want) return false;
+    apply(want);
     return true;
   }
 
-  // 마지막 대화 묶음에 승인 단추가 있으면 승인 기다림.
+  // 다른 스크립트가 직접 정한 모습은 규칙 없이 그대로(이름만 정리).
+  function choose(next) {
+    const want = normalize(next);
+    if (!want) return false;
+    apply(want);
+    return true;
+  }
+
+  // 마지막 대화 묶음에 승인 단추가 있으면(승인 기다림) 완료 모습을 지킨다.
   function waiting() {
     const turns = log ? log.querySelectorAll('.codi-turn') : [];
     const last = turns.length ? turns[turns.length - 1] : log;
@@ -136,7 +164,14 @@
       face.dataset.animate = face.dataset.size !== 'stage' && size !== 'stage' ? 'on' : '';
       face.dataset.size = size;
     }
-    if (state === 'approval' && !waiting()) set('hello');
+    // 생각·작업 중에 답 글자가 들어오기 시작하면 「답을 쓰는 중」.
+    if ((state === 'read' || state === 'work') && writing()) apply('write');
+    if (state === 'result' && !waiting() && !backTimer) restartTimers();
+  }
+  function writing() {
+    const turns = log.querySelectorAll('.codi-turn');
+    const answer = turns.length ? turns[turns.length - 1].querySelector('.codi-answer:not([data-complete])') : null;
+    return Boolean(answer && answer.textContent.trim());
   }
   function schedule() { if (!frame) frame = root.requestAnimationFrame ? root.requestAnimationFrame(measure) : setTimeout(measure, 16); }
 
@@ -151,9 +186,12 @@
     root.addEventListener(name, event => { const next = fromPose(event.detail); if (next) set(next); });
   }
   // 휴대폰 조작·승인처럼 다른 스크립트가 직접 알려 주는 모습.
-  root.addEventListener('codi-character', event => { set(typeof event.detail === 'string' ? event.detail : event.detail?.state); });
-  // 쉬다가 손이 닿으면 다시 인사.
-  doc.addEventListener('pointerdown', () => { if (state === 'sleep') set('hello'); }, { passive: true });
+  root.addEventListener('codi-character', event => { choose(typeof event.detail === 'string' ? event.detail : event.detail?.state); });
+  // 「다시 확인」·「다시 시도」 단추를 누르면 다시 시도 모습(답이나 오류가 올 때까지).
+  doc.addEventListener('click', event => {
+    const button = event.target?.closest?.('button');
+    if (button && /^(같은 요청 )?다시 (확인|시도|보내기)/.test(button.textContent.trim())) set('repair');
+  }, true);
   doc.addEventListener('visibilitychange', show);
   reduce.addEventListener?.('change', show);
 
@@ -162,7 +200,7 @@
   const idle = cb => (root.requestIdleCallback ? root.requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 300));
   if (doc.readyState === 'complete') idle(start); else root.addEventListener('load', () => idle(start), { once: true });
 
-  fetch(BASE + 'manifest.json?v=1', { credentials: 'same-origin' })
+  fetch(BASE + 'manifest.json?v=2', { credentials: 'same-origin' })
     .then(response => (response.ok ? response.json() : null))
     .then(data => { if (data && typeof data.states === 'object') { manifest = data; show(); } })
     .catch(() => {});
@@ -170,5 +208,5 @@
   app?.classList.add('codi-face-on');
   measure();
   restartTimers();
-  root.CodiCharacter = Object.freeze({ set, get: () => state, states: STATES });
+  root.CodiCharacter = Object.freeze({ set: choose, get: () => state, states: STATES });
 })(typeof window !== 'undefined' ? window : null);

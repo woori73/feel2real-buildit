@@ -13,7 +13,7 @@
   margin-top: calc(-1 * var(--codi-face-bar)); padding-bottom: 18px;
   pointer-events: none; user-select: none; -webkit-user-select: none;
 }
-.codi-face[data-size="stage"] { --codi-face: min(212px, 28vh); }
+.codi-face[data-size="stage"] { --codi-face: min(200px, 28vh); }
 .codi-face[data-size="compact"] { --codi-face: 48px; padding-bottom: 0; }
 .codi-face-ring {
   width: var(--codi-face); height: var(--codi-face); border-radius: 50%; overflow: hidden;
