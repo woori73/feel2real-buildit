@@ -228,6 +228,11 @@ public class CodiAgentMcp {
 
   public interface OwnerDraftInbox {
     void store(AuthenticatedPrincipal owner, long academy, List<Decision> drafts);
+
+    /** question·reply: 승인 카드 위에 보일 요청·안내 문장. */
+    default void store(AuthenticatedPrincipal owner, long academy, List<Decision> drafts, String question, String reply) {
+      store(owner, academy, drafts);
+    }
   }
 
   static boolean ownerDraftTool(String name) {
