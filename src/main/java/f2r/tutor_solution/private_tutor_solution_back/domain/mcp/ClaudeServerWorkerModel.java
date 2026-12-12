@@ -24,7 +24,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 서버 작업자 모델(Claude). anthropic.enabled=false면 클라이언트를 만들지 않는다(키 없이 부팅, 작업은 「지금 처리할 수 없음」으로 끝남).
+ * 서버 작업자 모델(Claude). server-worker.enabled(없으면 anthropic.enabled)가 false면 클라이언트를 만들지 않는다
+ * (키 없이 부팅, 작업은 「지금 처리할 수 없음」으로 끝남). 다른 Claude 서비스와 따로 켤 수 있다.
  * 시스템·도구 목록·직전 대화까지 캐시한다(같은 작업의 다음 단계에서 다시 읽음).
  */
 @Component
@@ -34,9 +35,20 @@ class ClaudeServerWorkerModel implements ServerWorkerModel, AutoCloseable {
   private final String model;
 
   @Autowired
-  ClaudeServerWorkerModel(@Value("${anthropic.enabled:false}") boolean enabled,
+  ClaudeServerWorkerModel(@Value("${server-worker.enabled:${anthropic.enabled:false}}") boolean enabled,
       @Value("${server-worker.model:claude-sonnet-5-5}") String model) {
-    this(enabled ? ClaudeClients.fromEnv() : null, model);
+    this(enabled ? clientOrNull() : null, model);
+  }
+
+  /** 열쇠·설정이 없어 클라이언트를 못 만들면 부팅을 멈추지 않고 작업자만 꺼 둔다(작업은 「지금 처리할 수 없음」). */
+  static AnthropicClient clientOrNull() {
+    try {
+      return ClaudeClients.fromEnv();
+    } catch (RuntimeException e) {
+      org.slf4j.LoggerFactory.getLogger(ClaudeServerWorkerModel.class).warn("server worker model unavailable: {}",
+          e.getClass().getSimpleName());
+      return null;
+    }
   }
 
   ClaudeServerWorkerModel(AnthropicClient client, String model) {
