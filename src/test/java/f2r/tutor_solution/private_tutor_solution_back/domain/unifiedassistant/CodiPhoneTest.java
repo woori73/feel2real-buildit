@@ -116,5 +116,18 @@ class CodiPhoneTest {
     assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache");
     assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(9);
   }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItKnowsOfficialMapDeepLinksAndCandidateChoice() {
+    // given / when
+    var demo = CodiPhonePlanner.request("test", "경찰병원에서 서울대 가는 가장 빠른 길", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "경찰병원에서 서울대 가는 가장 빠른 길", "{}", null, true);
+    // then: 도우미 두뇌만 공식 바로가기와 후보 고르기 안내를 받는다(검색어별 대본 없이 능력 지식만)
+    assertThat(portal.system().toString())
+        .contains("nmap://route/public?slat=", "route/car", "route/walk", "appname=kr.co.feel2real.codi",
+            "kakaomap://route?sp=", "by=PUBLICTRANSIT", "kakaomap://search?q=", "tel:", "sms:", "geo:",
+            "후보가 여럿이면", "정말 비슷할 때만");
+    assertThat(demo.system().toString()).doesNotContain("kakaomap://", "nmap://");
+  }
 }
 

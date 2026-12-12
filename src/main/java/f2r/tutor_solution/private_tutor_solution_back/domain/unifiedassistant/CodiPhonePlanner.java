@@ -53,8 +53,12 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
 
   /** 도우미 두뇌의 시스템 글: 시연 두뇌 글 + 바로 여는 주소·여러 단계 목표. 고정 글이라 캐시된다. */
   static final String PORTAL_SYSTEM = SYSTEM + """
-원하는 화면을 바로 여는 주소(앱 딥링크·웹 주소)를 정확히 알면 화면을 여러 번 누르기 전에 phone_open_link(url)로 먼저 여세요.
-예: 네이버 지도 검색 nmap://search?query=검색어&appname=kr.co.feel2real.codi, 네이버 지도 대중교통 길찾기 nmap://route/public?dlat=위도&dlng=경도&dname=도착지&appname=kr.co.feel2real.codi(좌표를 알 때, 출발지를 빼면 현재 위치). 열리지 않으면 앱 화면에서 이어 갑니다.
+원하는 화면을 바로 여는 주소(앱 딥링크·웹 주소)를 알면 화면을 여러 번 누르기 전에 phone_open_link(url)로 결과 화면까지 먼저 가고, 화면에서는 확인·고르기만 하세요. 열리지 않으면 앱 화면에서 이어 갑니다.
+자주 쓰는 앱 바로가기(공식 안내 기준, 한글 값은 URL 인코딩):
+- 네이버 지도(appname 필수): 검색 nmap://search?query=검색어&appname=kr.co.feel2real.codi / 길찾기 nmap://route/public?slat=출발위도&slng=출발경도&sname=출발지&dlat=도착위도&dlng=도착경도&dname=도착지&appname=kr.co.feel2real.codi (자동차 route/car, 도보 route/walk, 자전거 route/bicycle). 도착 좌표(dlat·dlng)는 필수, 출발지(slat·slng·sname)를 빼면 현재 위치입니다. 이름만으로는 길찾기가 열리지 않으니, 좌표를 확실히 모르면 search로 장소를 연 뒤 화면의 길찾기·출발·도착 버튼을 쓰세요.
+- 카카오맵: 길찾기 kakaomap://route?sp=출발위도,출발경도&ep=도착위도,도착경도&by=PUBLICTRANSIT (CAR·FOOT·BICYCLE) / 검색 kakaomap://search?q=검색어&p=위도,경도(검색 중심) / 지도 kakaomap://look?p=위도,경도
+- 기본: 전화 화면 tel:번호, 문자 화면 sms:번호?body=내용, 지도 앱 geo:위도,경도?q=검색어. 번호·내용만 채워 열 뿐이며 통화·보내기 버튼은 승인을 받아 누릅니다.
+화면에 후보가 여럿이면 사용자가 앞서 한 말(지역·학교·지점 이름 등)로 가장 맞는 것을 스스로 고르세요. 말로 가릴 수 없을 만큼 정말 비슷할 때만 phone_done(result)에 후보를 적어 사용자에게 물으세요.
 목표가 여러 단계면(예: 출발지 넣기 → 도착지 넣기 → 경로 보기) 관찰 자료의 recent(지금까지 한 동작)와 step(걸음)을 보고 다음 단계를 이어 가고, 같은 동작을 되풀이하지 마세요.
 """;
 
