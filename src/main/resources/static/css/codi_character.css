@@ -1,0 +1,36 @@
+/* 코디 얼굴(원장 2026-12-12): 위쪽 가운데 큰 원형 영상 + 「코디」 이름표. codi_character.js 가 data-size·data-state 를 바꾼다.
+   - stage: 빈 대화(가장 크게) · head: 대화 중 · compact: 대화를 내렸거나 키보드로 화면이 낮을 때(위 줄 가운데 작은 얼굴)
+   - 얼굴은 위 줄(메뉴·초대 단추 사이)에 겹쳐 앉고 누름을 가로채지 않는다(pointer-events: none). */
+.codi-bar:has(+ .codi-face) h1 {
+  /* 제목은 화면 읽기용으로만 남기고(이름표가 대신 보인다) 줄 가운데를 얼굴에 비운다. */
+  width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.codi-face {
+  --codi-face: min(176px, 24vh);
+  --codi-face-bar: 54px; /* 위 줄 높이(단추 44 + 위아래 여백): 얼굴 윗변을 위 줄 윗변에 맞춘다 */
+  position: relative; z-index: 2; flex: none; align-self: center;
+  display: flex; flex-direction: column; align-items: center;
+  margin-top: calc(-1 * var(--codi-face-bar)); padding-bottom: 18px;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.codi-face[data-size="stage"] { --codi-face: min(200px, 28vh); }
+.codi-face[data-size="compact"] { --codi-face: 48px; padding-bottom: 0; }
+.codi-face-ring {
+  width: var(--codi-face); height: var(--codi-face); border-radius: 50%; overflow: hidden;
+  background: #e4f3ec; box-shadow: 0 0 0 3px var(--codi-raised, #fff), 0 8px 24px rgb(36 84 64 / .16);
+}
+.codi-face-ring video { display: block; width: 100%; height: 100%; object-fit: cover; background: transparent; }
+.codi-face-name {
+  position: absolute; top: calc(var(--codi-face) - 12px); left: 50%; transform: translateX(-50%);
+  padding: 3px 14px; border-radius: 999px; background: var(--codi-raised, #fff); color: var(--codi-ink, #2a2521);
+  font-size: var(--codi-t-sm, .875rem); font-weight: 700; line-height: 1.4; white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(42 37 33 / .12);
+}
+/* 머리 ↔ 작게(대화를 내리고 올릴 때)만 부드럽게. codi_character.js 가 data-animate 를 켠다. */
+.codi-face[data-animate="on"] { transition: padding-bottom .28s ease; }
+.codi-face[data-animate="on"] .codi-face-ring { transition: width .28s ease, height .28s ease; }
+.codi-face[data-animate="on"] .codi-face-name { transition: top .28s ease, opacity .2s ease; }
+.codi-face[data-size="compact"] .codi-face-name { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .codi-face[data-animate="on"], .codi-face[data-animate="on"] .codi-face-ring, .codi-face[data-animate="on"] .codi-face-name { transition: none; }
+}

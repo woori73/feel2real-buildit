@@ -54,6 +54,9 @@
   <script defer src="/js/codi_menu_assistants.js?v=2-followup"></script>
   <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_ui.css?v=4-phone">
+  <!-- 코디 얼굴(9가지 모습 영상). codi_ui.css 뒤에 둔다. -->
+  <link rel="stylesheet" href="/css/codi_character.css?v=2-nine">
+  <script defer src="/js/codi_character.js?v=2-nine"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -236,6 +239,15 @@
         <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 <span data-academy-only th:unless="${personal}">원장님이</span><span data-personal-only hidden th:if="${personal}">직접</span> 고릅니다.</p>
       </dialog>
     </header>
+    <!-- 코디 얼굴(원장 2026-12-12): 위쪽 가운데 큰 원형 영상 + 이름표. 처음엔 그림만, 화면이 뜬 뒤 영상 하나만 받는다(codi_character.js).
+         처음엔 인사, 그 뒤 9가지 모습 파일은 /video/codi/character/manifest.json(없는 모습은 대기 영상). -->
+    <div id="codiFace" class="codi-face" data-size="stage" data-state="hello" aria-hidden="true">
+      <div class="codi-face-ring">
+        <video id="codiFaceVideo" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback
+          width="480" height="480" poster="/video/codi/character/hello-480.webp"></video>
+      </div>
+      <span class="codi-face-name">코디</span>
+    </div>
     <section hidden id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
         <picture class="codi-pose-image">
