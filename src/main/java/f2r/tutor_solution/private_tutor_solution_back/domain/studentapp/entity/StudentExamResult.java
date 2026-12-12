@@ -7,7 +7,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 재원생 앱 응시 기록(V1126 student_exam_results). 제출 한 번에 한 줄, 삭제 기능 없음. checkedAt이 비면 '새 응시 기록'. */
+/**
+ * 재원생 앱 응시 기록(V1126 student_exam_results). 제출 한 번에 한 줄, 삭제 기능 없음. checkedAt이 비면 '새 응시 기록'.
+ * 예비고1 모의고사 기록(V1224)은 attemptId가 비고 attemptKey(세션 응시 UUID)·answerSheet(문항별 답 JSON)를 가진다.
+ */
 @Entity
 @Table(name = "student_exam_results")
 @Getter
@@ -25,8 +28,12 @@ public class StudentExamResult {
   @Column(name = "student_id", nullable = false)
   private Long studentId;
 
-  @Column(name = "attempt_id", nullable = false)
+  @Column(name = "attempt_id")
   private Long attemptId;
+
+  /** 예비고1 응시 번호(UUID). TestPrep 응시 기록은 null. */
+  @Column(name = "attempt_key", length = 64)
+  private String attemptKey;
 
   @Column(name = "grading_id")
   private Long gradingId;
@@ -64,6 +71,10 @@ public class StudentExamResult {
   @Column(name = "wrong_items", columnDefinition = "TEXT")
   private String wrongItems;
 
+  /** 예비고1 답안지(JSON). TestPrep 응시 기록은 null. */
+  @Column(name = "answer_sheet", columnDefinition = "MEDIUMTEXT")
+  private String answerSheet;
+
   @Column(name = "checked_by")
   private Long checkedBy;
 
@@ -76,7 +87,8 @@ public class StudentExamResult {
   @Builder
   private StudentExamResult(Long businessId, Long studentId, Long attemptId, Long gradingId, String examCode,
       String examTitle, Integer attemptNo, LocalDateTime startedAt, LocalDateTime submittedAt, Integer durationSec,
-      Integer score, Integer maxScore, Integer totalCount, Integer correctCount, String wrongItems, LocalDateTime createdAt) {
+      Integer score, Integer maxScore, Integer totalCount, Integer correctCount, String wrongItems, LocalDateTime createdAt,
+      String attemptKey, String answerSheet) {
     this.businessId = businessId;
     this.studentId = studentId;
     this.attemptId = attemptId;
@@ -93,6 +105,13 @@ public class StudentExamResult {
     this.correctCount = correctCount;
     this.wrongItems = wrongItems;
     this.createdAt = createdAt;
+    this.attemptKey = attemptKey;
+    this.answerSheet = answerSheet;
+  }
+
+  /** 예비고1 모의고사 기록인지(세션 응시라 tp_attempts가 없다). */
+  public boolean isPreHigh() {
+    return attemptKey != null;
   }
 
   /** 채점 기록 정리(f2r_grading_cleanup)와 그 되돌리기만 쓴다: 전체·맞은 수·틀린 문항을 바꾼다(점수는 그대로). */

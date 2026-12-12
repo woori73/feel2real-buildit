@@ -17,17 +17,21 @@ public final class PreHighGrammarAttempt {
   private final UUID id = UUID.randomUUID();
   private final Exam exam;
   private final int[] answers;
+  private final Instant startedAt;
   private Instant deadline;
   private int index;
   private long elapsedMillis;
 
   public PreHighGrammarAttempt(Exam exam, Instant now) {
     this.exam = exam;
+    this.startedAt = now;
     answers = new int[exam.questions().size()];
     deadline = now.plusSeconds(QUESTION_SECONDS);
   }
 
   public UUID id() { return id; }
+  /** 응시를 시작한 때(새 응시 기록의 응시 일시·걸린 시간). */
+  public Instant startedAt() { return startedAt; }
   public boolean finished() { return index == answers.length; }
 
   public State act(String action, int number, int choice, Instant now) {

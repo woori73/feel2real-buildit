@@ -5,7 +5,7 @@
  *  - 무응답(답을 고르지 않은 문항)과 오답 구분 표시
  *  - 해설이 지문 문장을 따옴표로 그대로 인용한 경우에만 지문의 그 문장을 형광 표시(없으면 표시하지 않음)
  *  - 강사(원장·지정 강사, <body data-staff-review>): 문항마다 오답 이유·메모·점검 완료 저장
- *  - 학생(재원생 앱): 강사가 남긴 이유·메모를 읽기만
+ *  - 학생(재원생 앱, 예비고1 내 응시 기록 <body data-notes-api>): 강사가 남긴 이유·메모를 읽기만
  * 문항 카드는 data-qid(문항 id)·data-order(문항 번호)를 가진다.
  */
 (function () {
@@ -87,7 +87,7 @@
     const b = body();
     if (!b) return null;
     if (b.hasAttribute('data-staff-review')) return 'staff';
-    if (b.hasAttribute('data-tp-app') || b.hasAttribute('data-nt-app')) return 'student';
+    if (b.hasAttribute('data-tp-app') || b.hasAttribute('data-nt-app') || b.hasAttribute('data-notes-api')) return 'student';
     return null;
   };
   /** 해설 API: 강사 화면이면 응시 기록의 해설 API, 아니면 원래 주소. */
@@ -110,6 +110,9 @@
   async function loadNotes(attemptId) {
     const mode = EC.mode();
     if (mode === 'staff') return { board: await call(body().getAttribute('data-checks-api')) };
+    if (mode === 'student' && body().getAttribute('data-notes-api')) {
+      try { return { notes: await call(body().getAttribute('data-notes-api')) }; } catch (e) { return { notes: [] }; }
+    }
     if (mode === 'student' && attemptId) {
       try { return { notes: await call('/api/naesintest/app/attempts/' + encodeURIComponent(attemptId) + '/checks') }; }
       catch (e) { return { notes: [] }; }

@@ -94,10 +94,14 @@ test('given 6부 1회를 일부 틀리고 비운 응시 when 결과에서 칩을
   // 결과로 돌아가기
   await page.locator('[data-qid="r1"] [data-ph-back]').click();
   await expect(page.locator('#ph-rv-top')).toBeInViewport();
-  // 틀린 문항만 → 맞힌 24번 카드는 숨는다
-  await page.locator('#ec-bar [data-ec-filter="wrong"]').click();
+  // 처음 보기는 「틀린 문항만」(1~7부 공통) → 맞힌 24번 카드는 숨고, 「전체 문항」에서 보인다
+  await expect(page.locator('#ec-bar [data-ec-filter="wrong"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-qid="r7"]')).toBeHidden();
   await expect(page.locator('[data-qid="r3"]')).toBeVisible();
+  await page.locator('#ec-bar [data-ec-filter="all"]').click();
+  await expect(page.locator('[data-qid="r7"]')).toBeVisible();
+  await page.locator('#ec-bar [data-ec-filter="wrong"]').click();
+  await expect(page.locator('[data-qid="r7"]')).toBeHidden();
   expect(await noHorizontalScroll(page)).toBeTruthy();
 });
 
@@ -111,7 +115,8 @@ test('given 같은 방식의 응시(새 브라우저 세션) when 390px 휴대�
   await page.locator('[data-action="start"]').click();
   // then
   const card = page.locator('[data-qid="r2"]');
-  await expect(card).toHaveClass(/ec-focus/);
+  // 결과(문항 그림 포함)를 처음 그리는 데 CI에서 5초를 넘길 때가 있다
+  await expect(card).toHaveClass(/ec-focus/, { timeout: 20000 });
   await expect(card).toBeInViewport();
   await expect(page.locator('#ec-bar')).toContainText('19번');
   expect(await noHorizontalScroll(page)).toBeTruthy();
@@ -156,6 +161,7 @@ test('given 어법(3부)·어휘(4부) 응시 when 결과에서 오답 칩을 �
   await expect(vcard.locator('.ph-rv-yours')).toContainText('✘ 내 답');
   await expect(vcard.locator('.ph-rv-key')).toContainText('✔ 정답');
   await expect(vcard.locator('.ph-explanation')).toContainText('뜻');
+  await expect(page.locator('#ec-bar [data-ec-filter="wrong"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await noHorizontalScroll(page)).toBeTruthy();
   if (SHOTS) await page.screenshot({ path: SHOTS + '/vocabulary-detail-390.png' });
 });

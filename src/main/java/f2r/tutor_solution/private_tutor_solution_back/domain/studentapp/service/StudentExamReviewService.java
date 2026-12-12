@@ -12,6 +12,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighReviewBuilder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>권한: 새 응시 기록과 같다({@link StudentExamAdminService#requireViewer}). 다른 사업체의 기록은 찾을 수 없다.</li>
  *   <li>틀린 문항은 해설(채점 대상 문항 중 정답이 아닌 것)에서 다시 구한다. 답을 고르지 않은 문항은 무응답으로 따로 표시한다.</li>
  *   <li>틀린 문항을 모두 점검 완료하면 응시 기록에 점검 표시(checked_at)를 남긴다. 기록은 지우지 않는다.</li>
+ *   <li>예비고1 모의고사 기록(2026-12-12)은 TestPrep 응시가 없으므로 답안지로 만든 해설({@link PreHighExamRecordService#review})을 쓴다.
+ *       문항 id는 답안지 순서(1, 2, 3…)다.</li>
  * </ul>
  */
 @Service
@@ -55,9 +58,11 @@ public class StudentExamReviewService {
   private final EasyStudentRepository students;
   private final TpExamRepository exams;
   private final TestPrepService testPrep;
+  private final PreHighExamRecordService preHigh;
 
   public StudentExamReviewService(StudentExamAdminService admin, StudentExamAppService app, StudentExamResultRepository results,
-      StudentExamItemCheckRepository checks, EasyStudentRepository students, TpExamRepository exams, TestPrepService testPrep) {
+      StudentExamItemCheckRepository checks, EasyStudentRepository students, TpExamRepository exams, TestPrepService testPrep,
+      PreHighExamRecordService preHigh) {
     this.admin = admin;
     this.app = app;
     this.results = results;
@@ -65,6 +70,7 @@ public class StudentExamReviewService {
     this.students = students;
     this.exams = exams;
     this.testPrep = testPrep;
+    this.preHigh = preHigh;
   }
 
   /** 틀린 문항 한 개의 점검 상태. reason은 저장 전이면 무응답 문항만 BLANK로 미리 채운다(reasonSaved=false). */
@@ -92,7 +98,7 @@ public class StudentExamReviewService {
   /** 학생 해설과 같은 모양(ReviewView)으로 그 응시의 해설을 준다. */
   @Transactional(readOnly = true)
   public ReviewView review(AuthenticatedPrincipal p, Long businessId, Long resultId) {
-    return testPrep.reviewForStaff(result(p, businessId, resultId).getAttemptId());
+    return reviewOf(result(p, businessId, resultId), true);
   }
 
   @Transactional(readOnly = true)
@@ -108,7 +114,7 @@ public class StudentExamReviewService {
     if (reason != null && !REASONS.containsKey(reason)) throw new IllegalArgumentException("오답 이유를 다시 골라 주세요.");
     String memo = form.memo() == null ? null : form.memo().strip();
     if (memo != null && memo.length() > MEMO_MAX) throw new IllegalArgumentException("메모는 " + MEMO_MAX + "자까지 적을 수 있습니다.");
-    List<ReviewItem> wrong = wrongOf(testPrep.reviewForStaff(r.getAttemptId()));
+    List<ReviewItem> wrong = wrongOf(reviewOf(r, false));
     ReviewItem item = wrong.stream().filter(i -> i.questionId().equals(questionId)).findFirst()
         .orElseThrow(() -> new IllegalArgumentException("이 응시의 틀린 문항이 아닙니다."));
     LocalDateTime now = LocalDateTime.now();
@@ -133,11 +139,21 @@ public class StudentExamReviewService {
   /** 학생 자기 응시의 강사 점검(읽기 전용). 남의 응시·기록 없는 응시는 빈 목록. */
   @Transactional(readOnly = true)
   public List<StudentNote> studentNotes(AuthenticatedPrincipal p, Long attemptId) {
-    return app.ownResult(p, attemptId).map(r -> checks.findByResultId(r.getResultId()).stream()
+    return app.ownResult(p, attemptId).map(r -> notesOf(r.getResultId())).orElse(List.of());
+  }
+
+  /** 예비고1 학생 자기 기록의 강사 점검(읽기 전용). 남의 기록은 404. */
+  @Transactional(readOnly = true)
+  public List<StudentNote> preHighNotes(AuthenticatedPrincipal p, Long resultId) {
+    return notesOf(preHigh.myResult(p, resultId).getResultId());
+  }
+
+  private List<StudentNote> notesOf(Long resultId) {
+    return checks.findByResultId(resultId).stream()
         .filter(c -> c.getReason() != null || (c.getMemo() != null && !c.getMemo().isBlank()) || c.isDone())
         .map(c -> new StudentNote(c.getQuestionId(), c.getOrderNo(), c.getReason(), REASONS.get(c.getReason()), c.getMemo(),
             c.isDone()))
-        .toList()).orElse(List.of());
+        .toList();
   }
 
   /* ---------------- 내부 ---------------- */
@@ -152,7 +168,12 @@ public class StudentExamReviewService {
   }
 
   private CheckBoard board(StudentExamResult r) {
-    return board(r, wrongOf(testPrep.reviewForStaff(r.getAttemptId())), byQuestion(r.getResultId()));
+    return board(r, wrongOf(reviewOf(r, false)), byQuestion(r.getResultId()));
+  }
+
+  /** 응시 기록의 해설: 예비고1은 답안지로, 그 밖은 TestPrep 응시로. */
+  private ReviewView reviewOf(StudentExamResult r, boolean withImages) {
+    return r.isPreHigh() ? preHigh.review(r, withImages) : testPrep.reviewForStaff(r.getAttemptId());
   }
 
   private CheckBoard board(StudentExamResult r, List<ReviewItem> wrong, Map<Long, StudentExamItemCheck> saved) {
@@ -183,6 +204,7 @@ public class StudentExamReviewService {
   }
 
   private String kindOf(StudentExamResult r) {
+    if (r.isPreHigh()) return PreHighReviewBuilder.KIND;
     return exams.findByExamCode(r.getExamCode()).map(TpExam::getKind).orElse(TestPrepService.KIND_NAESIN);
   }
 

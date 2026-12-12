@@ -176,7 +176,11 @@ public class SecurityConfig {
 
     http
         .csrf(AbstractHttpConfigurer::disable)
-        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        // STATELESS(JWT)에서는 SessionManagementFilter가 매 요청을 「새 로그인」으로 보고 세션 ID를 바꾼다.
+        // 동시에 나간 요청(화면·CSS·JS)이 서로 다른 새 ID를 받아 브라우저 세션 응시(예비고1 등)가 사라지므로
+        // 이 체인의 로그인은 세션이 아닌 JWT 쿠키라 세션 고정 보호가 지킬 것이 없다 → 세션 ID를 바꾸지 않는다(2026-12-12).
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            .sessionFixation(fixation -> fixation.none()))
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin())

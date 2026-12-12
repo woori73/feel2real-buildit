@@ -139,6 +139,7 @@ jobs:
           src/test/js/pwa.test.js
           src/test/js/exam_check.test.js
           src/test/js/pre_high_review.test.js
+          src/test/js/pre_high_records.test.js
           src/test/js/naesin_common.test.js
           src/test/js/student_app_admin.test.js
           src/test/js/factory_summary.test.js
@@ -546,6 +547,10 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6StoreTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighPart6ControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.PreHighPart6TemplateTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighReviewBuilderTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheetTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighRecorderHookTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighVocabularyControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ReturnUrlPolicyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.AcademyLmsSecurityIntegrationTest"
@@ -804,6 +809,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionConfirmBypassIndependentMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionReviewHashMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.ExamAssignmentMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighExamRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepFlowMySqlIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepPagesMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramPublicEntryMySqlTest"

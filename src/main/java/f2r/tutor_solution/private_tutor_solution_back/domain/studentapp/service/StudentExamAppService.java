@@ -108,7 +108,9 @@ public class StudentExamAppService {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public AppMe me(AuthenticatedPrincipal p) {
     StudentAppCode code = session(p);
-    List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId());
+    // 예비고1 모의고사 기록(attemptId 없음)은 회원 화면(/naesintest/pre-high)에서 본다. 앱 목록에는 넣지 않는다.
+    List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId())
+        .stream().filter(r -> !r.isPreHigh()).toList();
     List<AttemptSummary> history = testPrep.history(p);
     List<AppExam> list = new ArrayList<>();
     for (StudentExamAssignment a : assignments.findByBusinessIdAndStudentIdAndRemovedAtIsNullOrderByAssignedAtDesc(

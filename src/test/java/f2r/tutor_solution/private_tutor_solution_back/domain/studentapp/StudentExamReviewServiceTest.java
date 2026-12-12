@@ -18,6 +18,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.reposito
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamItemCheckRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamViewerRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.PreHighExamRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
@@ -57,8 +58,9 @@ class StudentExamReviewServiceTest {
   private final StudentExamAdminService admin = new StudentExamAdminService(mock(StudentExamAssignmentRepository.class),
       results, viewers, mock(StudentAppCodeService.class), students, exams, mock(TpQuestionRepository.class),
       mock(UserRepository.class), new ObjectMapper(), attempts, checks);
+  private final PreHighExamRecordService preHigh = mock(PreHighExamRecordService.class);
   private final StudentExamReviewService service =
-      new StudentExamReviewService(admin, app, results, checks, students, exams, testPrep);
+      new StudentExamReviewService(admin, app, results, checks, students, exams, testPrep, preHigh);
 
   /** 저장소처럼 동작하는 점검 목록(save → 이후 findBy…에서 보인다). */
   private final List<StudentExamItemCheck> saved = new ArrayList<>();
@@ -223,5 +225,78 @@ class StudentExamReviewServiceTest {
     assertThat(own.get(0).memo()).isEqualTo("다시 보기");
     assertThat(own.get(0).orderNo()).isEqualTo(5);
     assertThat(other).isEmpty();
+  }
+
+  /* ---------------- 예비고1 모의고사 기록(2026-12-12) ---------------- */
+
+  /** 예비고1 기록: TestPrep 응시 없이 답안지(attemptKey). 1번 맞음, 2번 오답, 3번 무응답. */
+  private StudentExamResult preHighResult(long id, long businessId) {
+    StudentExamResult r = StudentExamResult.builder().businessId(businessId).studentId(7L).attemptKey("k-" + id)
+        .examCode("prehigh:p6:r1").examTitle("예비고1 영어 6부 · 고2 실전 독해 1회").attemptNo(1)
+        .startedAt(LocalDateTime.of(2026, 12, 12, 10, 0)).submittedAt(LocalDateTime.of(2026, 12, 12, 10, 50)).durationSec(3000)
+        .score(1).maxScore(3).totalCount(3).correctCount(1).wrongItems("[]").answerSheet("[]")
+        .createdAt(LocalDateTime.of(2026, 12, 12, 10, 50)).build();
+    ReflectionTestUtils.setField(r, "resultId", id);
+    when(results.findById(id)).thenReturn(Optional.of(r));
+    ReviewView rv = new ReviewView(null, r.getExamTitle(), "NAESIN", "2026-12-12T10:50:00", false, null, null, List.of(),
+        List.of(item(1L, 1, "C", true), item(2L, 2, "A", false), item(3L, 3, null, false)), "", 1, 3);
+    when(preHigh.review(org.mockito.ArgumentMatchers.eq(r), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(rv);
+    return r;
+  }
+
+  @Test
+  @DisplayName("given 예비고1 기록 when 원장이 해설·점검판을 열면 then 답안지로 만든 해설을 쓰고 TestPrep 응시는 찾지 않는다")
+  void preHigh_reviewAndBoard_useAnswerSheet() {
+    // given
+    StudentExamResult r = preHighResult(5L, 1L);
+    // when
+    ReviewView rv = service.review(who(1, "ADMIN"), 1L, 5L);
+    CheckBoard board = service.board(who(20, "TUTOR"), 1L, 5L);
+    // then
+    assertThat(rv.items()).hasSize(3);
+    assertThat(board.kind()).isEqualTo("NAESIN");
+    assertThat(board.items()).extracting(StudentExamReviewService.ItemCheck::orderNo).containsExactly(2, 3);
+    assertThat(board.unansweredCount()).isEqualTo(1);
+    verify(preHigh).review(r, true);
+    verify(testPrep, never()).reviewForStaff(any());
+    verify(exams, never()).findByExamCode(any());
+  }
+
+  @Test
+  @DisplayName("given 예비고1 기록 when 지정 강사가 두 틀린 문항을 점검 완료하면 then 문항 점검이 저장되고 기록이 점검함이 된다")
+  void preHigh_save_marksChecked() {
+    // given
+    StudentExamResult r = preHighResult(5L, 1L);
+    // when
+    service.save(who(20, "TUTOR"), 1L, 5L, 2L, new CheckForm("MISTAKE", "보기 다시", true));
+    CheckBoard board = service.save(who(20, "TUTOR"), 1L, 5L, 3L, new CheckForm(null, null, true));
+    // then
+    assertThat(board.reviewDone()).isEqualTo(2);
+    assertThat(saved).extracting(StudentExamItemCheck::getOrderNo).containsExactly(2, 3);
+    assertThat(saved.get(1).getReason()).isEqualTo("BLANK");
+    assertThat(r.getCheckedAt()).isNotNull();
+    assertThatThrownBy(() -> service.save(who(20, "TUTOR"), 1L, 5L, 1L, new CheckForm("MISTAKE", null, null)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("given 예비고1 기록 when 다른 학원 강사가 열면 then 막고, 학생은 자기 기록의 점검만 읽는다")
+  void preHigh_authAndStudentNotes() {
+    // given
+    StudentExamResult r = preHighResult(5L, 1L);
+    AuthenticatedPrincipal kid = who(11, "STUDENT");
+    when(preHigh.myResult(kid, 5L)).thenReturn(r);
+    StudentExamItemCheck c = new StudentExamItemCheck(5L, 2L, 2, 20L, LocalDateTime.now());
+    c.note("CONCEPT", "다시 보기", 20L, LocalDateTime.now());
+    saved.add(c);
+    // when / then
+    assertThatThrownBy(() -> service.board(who(30, "TUTOR"), 1L, 5L)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.review(who(30, "TUTOR"), 2L, 5L)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.review(who(40, "STUDENT"), 1L, 5L)).isInstanceOf(AccessDeniedException.class);
+    List<StudentNote> notes = service.preHighNotes(kid, 5L);
+    assertThat(notes).singleElement().satisfies(n -> {
+      assertThat(n.reasonLabel()).isEqualTo("개념");
+      assertThat(n.orderNo()).isEqualTo(2);
+    });
   }
 }

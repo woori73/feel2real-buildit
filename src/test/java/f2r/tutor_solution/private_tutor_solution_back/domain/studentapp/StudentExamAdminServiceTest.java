@@ -235,4 +235,33 @@ class StudentExamAdminServiceTest {
     assertThat(list.get(0).reviewDone()).isEqualTo(1);
     assertThat(list.get(0).reviewTotal()).isEqualTo(2);
   }
+
+  @Test
+  @DisplayName("given TestPrep 응시가 없는 예비고1 기록 when 목록·한 줄을 그리면 then 응시를 찾지 않고 시간 제한 없이 그린다")
+  void results_preHighWithoutAttempt() {
+    // given
+    LocalDateTime start = LocalDateTime.of(2026, 12, 12, 10, 0);
+    StudentExamResult r = StudentExamResult.builder().businessId(1L).studentId(7L).attemptKey("k-1")
+        .examCode("prehigh:p6:r1").examTitle("예비고1 영어 6부 · 고2 실전 독해 1회").attemptNo(1).startedAt(start)
+        .submittedAt(start.plusMinutes(50)).durationSec(3000).score(1).maxScore(2).totalCount(2).correctCount(1)
+        .wrongItems("[{\"no\":\"2\",\"topic\":\"독해 19번\",\"reason\":\"내 답 없음 · 정답 ②\"}]")
+        .answerSheet("[]").createdAt(start).build();
+    org.springframework.test.util.ReflectionTestUtils.setField(r, "resultId", 9L);
+    when(results.findByBusinessIdAndCheckedAtIsNullOrderBySubmittedAtDesc(1L)).thenReturn(java.util.List.of(r));
+    when(students.findAllById(any())).thenReturn(java.util.List.of());
+    when(attempts.findAllById(any())).thenReturn(java.util.List.of());
+    when(itemChecks.findByResultIdIn(any())).thenReturn(java.util.List.of());
+    // when
+    var list = service.results(1L, true);
+    var one = service.view(r, "가명 학생C");
+    // then
+    assertThat(list).singleElement().satisfies(v -> {
+      assertThat(v.unansweredCount()).isEqualTo(1);
+      assertThat(v.timeLimitSec()).isNull();
+      assertThat(v.timedOut()).isFalse();
+    });
+    assertThat(one.examCode()).isEqualTo("prehigh:p6:r1");
+    org.mockito.Mockito.verify(attempts).findAllById(java.util.List.of());
+    org.mockito.Mockito.verify(attempts, org.mockito.Mockito.never()).findById(any());
+  }
 }

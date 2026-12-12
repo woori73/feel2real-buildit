@@ -509,3 +509,10 @@ body.nt-body {
 @media (max-width: 640px) {
   .ph-mark-answer b { left: auto; right: 0; top: 0; transform: translateY(-100%); }
 }
+
+/* 예비고1 첫 화면 「내 응시 기록」(2026-12-12): 휴대폰에서도 가로 스크롤 없이 한 줄씩 */
+.ph-records { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ph-records a { display: block; padding: 10px 12px; border: 1px solid #d8d2c4; border-radius: 8px; color: inherit; text-decoration: none; background: #fff; overflow-wrap: anywhere; }
+.ph-records a:hover, .ph-records a:focus-visible { border-color: #2D6590; }
+.ph-records b { display: block; }
+.ph-records span { display: block; font-size: 14px; color: #5f5a50; margin-top: 2px; }

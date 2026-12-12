@@ -211,7 +211,7 @@ class StudentExamAppServiceTest {
   }
 
   @Test
-  @DisplayName("given TOEIC 회차 배정과 내신 응시 기록 when 첫 화면 정보를 읽으면 then 시험·기록마다 종류(kind)가 담겨 앱이 맞는 화면을 고른다")
+  @DisplayName("given TOEIC 회차 배정과 내신·예비고1 응시 기록 when 첫 화면 정보를 읽으면 then 시험·기록마다 종류(kind)가 담기고 예비고1 기록은 앱 목록에서 빠진다")
   void me_carriesKindForExamsAndResults() {
     // given
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
@@ -228,7 +228,11 @@ class StudentExamAppServiceTest {
     StudentExamResult done = StudentExamResult.builder().businessId(1L).studentId(7L).attemptId(11L).examCode("NT-1")
         .examTitle("내신 1회").attemptNo(1).startedAt(LocalDateTime.now()).submittedAt(LocalDateTime.now()).durationSec(60)
         .totalCount(10).correctCount(9).createdAt(LocalDateTime.now()).build();
-    when(results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(1L, 7L)).thenReturn(List.of(done));
+    // 예비고1 모의고사 기록(응시 없음)은 앱 목록에 넣지 않는다(회원 화면에서 본다)
+    StudentExamResult preHigh = StudentExamResult.builder().businessId(1L).studentId(7L).attemptKey("k-1")
+        .examCode("prehigh:p6:r1").examTitle("예비고1 영어 6부").attemptNo(1).startedAt(LocalDateTime.now())
+        .submittedAt(LocalDateTime.now()).durationSec(60).totalCount(2).correctCount(1).createdAt(LocalDateTime.now()).build();
+    when(results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(1L, 7L)).thenReturn(List.of(preHigh, done));
     when(testPrep.history(p)).thenReturn(List.of());
     when(students.findById(7L)).thenReturn(Optional.empty());
     // when
