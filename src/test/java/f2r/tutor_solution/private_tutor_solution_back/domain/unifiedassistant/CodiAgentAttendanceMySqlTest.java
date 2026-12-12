@@ -92,6 +92,40 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
+  void givenCalendarPhoneCard_whenConversationIsRedrawnAfterReturningFromAnotherApp_thenSameCardWithButtonsComesBack() {
+    // given: 모델이 일정 카드를 만든 턴(2026-12-12 실사용: 다른 앱에 갔다 오면 카드가 글로 바뀜)
+    String login = "phonecard" + UUID.randomUUID().toString().substring(0,8);
+    var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
+        login+"@example.test",null,"가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(),login,"TUTOR",stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
+    ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
+    var plan = CodiPhoneAction.parse(Map.of("app","CALENDAR","action","ADD","target","상담","when","2026-12-13T15:00"),true);
+    when(messages.answer(anyList(),anyString(),isNull(),isNull(),any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenReturn(new CodiMessages.Reply(CodiPhoneAction.withCard("", plan),"시험",null,plan));
+    var live = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,
+        "내일 오후 3시에 '상담' 일정 만들어 줘",null),null);
+    var shown = live.cards().stream().filter(c -> CodiPhoneAction.CARD.equals(c.type())).findFirst().orElseThrow();
+
+    // when: 앱이 돌아와 대화를 서버 기준으로 다시 그린다
+    var restored = pilot.resume(owner, academy).getFirst().turns().getLast();
+
+    // then: 같은 id·같은 값의 카드가 오고, 글에는 카드 문구가 겹치지 않는다
+    assertThat(live.message()).isEqualTo(CodiPhoneAction.CARD_BELOW);
+    assertThat(restored.reply()).isEqualTo(CodiPhoneAction.CARD_BELOW);
+    assertThat(restored.cards()).singleElement().satisfies(card -> {
+      assertThat(card.id()).isEqualTo(shown.id());
+      assertThat(card.type()).isEqualTo(CodiPhoneAction.CARD);
+      assertThat(card.status()).isEqualTo("phone_intent");
+      assertThat(card.summary()).contains("일정 「상담」 2026-12-13 15:00");
+      assertThat(card.phone()).containsEntry("app","CALENDAR").containsEntry("when","2026-12-13T15:00").containsEntry("minutes","60");
+    });
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
   void givenStudentNameInInstruction_whenModelProposesPublicHandoff_thenNoticeAndZeroHandoffs() {
     String login = "handoff" + UUID.randomUUID().toString().substring(0,8);
     var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,

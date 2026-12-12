@@ -49,20 +49,76 @@ public class CodiAgentMcp {
   public static final String PHONE_TASK = "phone_task";
   /** phone_task가 마지막 버튼 앞에서 멈췄을 때 승인 카드가 실행하는 동작 하나. 모델은 부를 수 없다(카드 전용). */
   static final String PHONE_APPROVE = "phone_task_approve";
+  /** 진행 중인 휴대폰 작업을 멈추는 카드(BUSY일 때 뜬다). 모델은 부를 수 없다(카드 전용, 모델은 phone_task의 stopRunning을 쓴다). */
+  public static final String PHONE_CANCEL = "phone_task_cancel";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
+
+  /**
+   * 이번 턴의 휴대폰 손 상태: null = phone_task를 쓰지 않는 턴, ready=true = 「코디 도우미」가 지금 접속해 있어 phone_task로 바로 조작,
+   * ready=false = phone_task는 있지만 도우미가 연결 전이거나 끊김(부르면 연결 카드가 뜬다). 진행 중 작업·접근성 거절도 함께 담는다.
+   * 사용자 id는 서버가 연 턴에서만 가져온다.
+   */
+  public f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot phoneHelper(Turn turn) {
+    if (turn == null || phoneTasks == null) return null;
+    try {
+      if (!phoneTasks.offered(turn.owner)) return null;
+      return phoneTasks.snapshot(turn.owner);
+    } catch (RuntimeException failure) {
+      return f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
+    }
+  }
+
+  /** 한 번의 phone_task 호출이 결과를 기다리는 시간. 공급자(호스티드 MCP)의 도구 호출 한도보다 짧게 두고, 넘으면 RUNNING을 준다. */
+  @org.springframework.beans.factory.annotation.Value("${codi.phone-portal.tool-wait-seconds:40}")
+  void phoneToolWaitSeconds(long seconds) {
+    phoneToolWait = java.time.Duration.ofSeconds(Math.max(1, seconds));
+  }
+
+  java.time.Duration phoneToolWait = java.time.Duration.ofSeconds(40);
+
+  /** 턴이 끝난 뒤 끝난 휴대폰 작업: 결과를 대화에 올리고, 승인이 필요하면 승인 카드도 함께 올린다. */
+  void postPhoneResult(String grant, long owner, long academy, f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result result) {
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) return;
+    var principal = identity(grant, owner, academy).principal();
+    List<Decision> drafts = List.of();
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL && result.pendingId() != null)
+      drafts = List.of(new Decision(UUID.randomUUID().toString(), grant, PHONE_APPROVE,
+          json.valueToTree(Map.of("pending", result.pendingId())), McpRedaction.text(result.summary())));
+    inbox.post(principal, academy, phoneResultText(result), drafts);
+  }
+
+  /** 대화에 올릴 한 줄: 끝났으면 결과, 멈췄으면 어디까지 했고 왜 멈췄는지(요약에 들어 있다). */
+  static String phoneResultText(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result result) {
+    String summary = result.summary() == null ? "" : result.summary().strip();
+    String head = switch (result.status()) {
+      case DONE -> "휴대폰 작업을 마쳤어요.";
+      case NEEDS_APPROVAL -> "휴대폰 작업이 마지막 버튼 앞에서 기다리고 있어요. 아래 카드에서 확인해 주세요.";
+      default -> "휴대폰 작업이 멈췄어요.";
+    };
+    return summary.isEmpty() ? head : head + "\n" + summary;
+  }
 
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
         "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
-            + " goal에는 사용자가 원하는 결과를 그대로 적습니다. 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
+            + " 일정 만들기, 카카오톡 방을 찾아 메시지 보내기, 앱 설정 바꾸기처럼 여러 화면을 거치는 일도 휴대폰에서 직접 끝냅니다."
+            + " 이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 지금 바로 조작할 수 있습니다."
+            + " goal에는 사용자가 원하는 결과를 그대로 적습니다(날짜는 YYYY-MM-DD처럼 정확한 값으로). 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
             + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
             + " 사용자가 「내 폰 연결해 줘」처럼 연결 자체를 원해도 그 말을 goal에 넣어 부릅니다."
             + " 휴대폰이 연결 전이거나 접속이 끊겼으면(NOT_CONNECTED·OFFLINE) 대화 화면에 「코디 도우미 설치하고 연결」 버튼 카드가 자동으로 뜨고,"
             + " 연결되면 그 목표를 이어서 합니다. 그때 답은 카드의 버튼을 누르면 된다는 한 줄로 하고, 앱을 직접 켜라는 안내는 쓰지 않습니다."
+            + " 작업은 서버에서 계속 돌고, 이 호출은 잠시만 기다립니다. 그 안에 안 끝나면 RUNNING과 진행 상황(몇 걸음째·마지막 동작)이 옵니다."
+            + " RUNNING이면 같은 goal로 다시 불러 이어서 기다리거나, 진행 상황을 사용자에게 알리고 답을 마쳐도 됩니다(끝나면 결과가 대화에 자동으로 올라옵니다)."
+            + " 같은 휴대폰에서 다른 대화의 작업이 진행 중이면 잠시 기다린 뒤 BUSY와 그 작업의 진행 상황이 오고, 사용자 화면에는 「진행 중인 작업 멈추기」 카드가 뜹니다."
             + " 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
         "inputSchema", Map.of("type", "object",
-            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과")),
+            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
+                "stopRunning", Map.of("type", "boolean", "description",
+                    "true면 이 휴대폰에서 진행 중인 다른 작업을 먼저 멈추고 goal을 시작합니다."
+                        + " 사용자가 멈추라고 했거나, [기기 상태]·BUSY 결과의 진행 중 작업이 사용자가 지금 원하는 일과 다를 때 씁니다.")),
             "required", List.of("goal"), "additionalProperties", false));
   }
 
@@ -253,6 +309,9 @@ public class CodiAgentMcp {
     default void store(AuthenticatedPrincipal owner, long academy, List<Decision> drafts, String question, String reply) {
       store(owner, academy, drafts);
     }
+
+    /** 대화 턴이 끝난 뒤 끝난 휴대폰 작업의 결과를 대화에 코디의 말로 올린다(사용자 말풍선 없음). drafts: 함께 띄울 승인 카드(0~1개). */
+    default void post(AuthenticatedPrincipal owner, long academy, String reply, List<Decision> drafts) {}
   }
 
   static boolean ownerDraftTool(String name) {
@@ -346,7 +405,7 @@ public class CodiAgentMcp {
       }
     }
     if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
-    if (PHONE_APPROVE.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
+    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
@@ -456,11 +515,28 @@ public class CodiAgentMcp {
     if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
-    var result = phoneTasks.run(turn.owner, goal);
+    boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(turn.owner);
+    // 작업은 배경에서 돌고 여기서는 phoneToolWait만 기다린다(공급자의 도구 호출 시간 한도 안). 같은 턴이 다시 부르면 그 작업에 붙는다.
+    // 턴이 끝나도 작업은 이어 가고, 끝나면 결과를 대화에 올린다.
+    String grant = turn.grant;
+    long owner = turn.owner, academy = turn.academy;
+    var result = phoneTasks.start(owner, goal, turn.bearer, phoneToolWait,
+        late -> postPhoneResult(grant, owner, academy, late));
     var metadata = new LinkedHashMap<String, Object>();
     metadata.put("status", result.status().name());
     metadata.put("summary", result.summary());
     metadata.put("steps", result.steps());
+    if (stopped) metadata.put("stoppedRunning", true);
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING)
+      metadata.put("note", "작업은 휴대폰에서 계속 진행 중입니다. 같은 goal로 다시 부르면 이어서 기다려 결과를 받습니다."
+          + " 답을 마쳐도 작업은 계속되고, 끝나면 결과가 대화에 자동으로 올라옵니다.");
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.BUSY) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        propose(turn, PHONE_CANCEL, json.createObjectNode(), "진행 중인 휴대폰 작업 멈추기\n" + result.summary());
+      }
+      metadata.put("note", "사용자 화면에 「진행 중인 작업 멈추기」 카드를 띄웠습니다. 지금 요청이 우선이면 stopRunning=true로 다시 부를 수 있습니다.");
+    }
     if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
@@ -687,6 +763,12 @@ public class CodiAgentMcp {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
       var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
       return Map.of("status", done.status().name(), "message", done.summary());
+    }
+    if (PHONE_CANCEL.equals(decision.tool())) {
+      if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
+      boolean stopped = phoneTasks.cancel(i.principal().userId());
+      return Map.of("status", stopped ? "CANCELLED" : "IDLE",
+          "message", stopped ? "진행 중이던 휴대폰 작업을 멈췄어요. 다시 시켜 주세요." : "진행 중인 휴대폰 작업이 없어요. 다시 시켜 주세요.");
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

@@ -86,8 +86,13 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   Message phoneStep(String goal, String observation, String jpeg) {
+    return phoneStep(goal, observation, jpeg, false);
+  }
+
+  /** portal=true: 「코디 도우미」 두뇌 요청(phone_open_link 포함). */
+  Message phoneStep(String goal, String observation, String jpeg, boolean portal) {
     requireAvailable();
-    return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg), false);
+    return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg, portal), false);
   }
 
   /** 비서실장 시연: 외부 비서 두 곳의 답(번호·메일 가림)을 한 번 비교한다. 도구·학원 자료 없음. */

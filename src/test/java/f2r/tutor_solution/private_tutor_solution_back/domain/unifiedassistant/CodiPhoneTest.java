@@ -102,4 +102,19 @@ class CodiPhoneTest {
         .containsKey("phone_ask_approval")
         .doesNotContainKey("phone_approve");
   }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenOnlyItGetsOpenLinkAndMultiStepGuidance() {
+    // given / when
+    var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link까지 9개
+    assertThat(demo.tools().orElseThrow()).hasSize(8);
+    assertThat(portal.tools().orElseThrow()).hasSize(9);
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_open_link");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKey("phone_open_link").containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
+    assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache");
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(9);
+  }
 }
+

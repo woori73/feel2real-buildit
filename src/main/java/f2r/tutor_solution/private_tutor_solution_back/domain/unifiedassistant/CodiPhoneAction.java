@@ -29,7 +29,9 @@ final class CodiPhoneAction {
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
           + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
           + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다. "
-          + "target은 외부 비서에게 가지 않습니다.";
+          + "target은 외부 비서에게 가지 않습니다. "
+          + "이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 휴대폰에서 끝까지 할 일(일정 만들기·카카오톡 보내기 등)은 phone_task가 직접 하고, "
+          + "이 카드는 도우미가 연결되지 않았을 때나 사용자가 카드·공유를 원할 때 씁니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -477,6 +479,42 @@ final class CodiPhoneAction {
       case "STOP" -> "청소 정지";
       default -> "충전대 복귀";
     };
+  }
+
+  /** 도우미가 할 수 있는 일(사실). 모델이 「권한이 꺼져 있다」고 짐작하지 않게 연결됨 줄에 붙인다. */
+  static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·내 파일·갤러리·설정 앱 탐색 포함)."
+      + " 보내기·결제·삭제·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 넣습니다.";
+  private static final java.time.format.DateTimeFormatter HH_MM =
+      java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
+
+  /**
+   * helper: 「코디 도우미」(내 폰 연결) 상태. null = 이 턴에 phone_task 없음(기존 한 줄만). 연결 여부·접근성 거절·진행 중 작업·할 수 있는 일을
+   * 사실로만 알리고, 어느 도구를 쓸지는 모델이 정한다(낱말로 고르지 않는다). 도우미가 있는 턴의 ready=false(스토어 앱 등) 줄은 phone_action
+   * 카드의 직접 실행만 꺼졌다는 뜻이라, 휴대폰 권한이 꺼진 것으로 읽히지 않게 따로 적는다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답).
+   */
+  static String readinessNote(boolean ready,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
+    if (helper == null) return readinessNote(ready);
+    var line = new StringBuilder("\n[기기 상태] ");
+    if (helper.ready()) {
+      line.append("「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기·파일 찾기처럼 여러 단계인 일 포함). ")
+          .append(HELPER_CAN);
+      if (helper.accessibilityOff())
+        line.append(" 단, 마지막 시도에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함).");
+      if (helper.runningGoal() != null)
+        line.append(" 지금 진행 중인 휴대폰 작업: 「").append(helper.runningGoal()).append("」(")
+            .append(HH_MM.format(helper.runningSince())).append("부터")
+            .append(helper.runningStep() > 0 ? ", " + helper.runningStep() + "걸음째" : "")
+            .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "")
+            .append("). 끝나면 결과가 대화에 올라옵니다. 같은 일이면 같은 goal로 phone_task를 불러 진행 상황·결과를 받고,"
+                + " 다른 일을 하려면 phone_task의 stopRunning=true로 멈추고 시작합니다.");
+      line.append(" phone_action 카드는 사용자가 카드·공유를 원할 때 씁니다.");
+    } else {
+      line.append("「코디 도우미」 연결 안 됨: 휴대폰 앱 일은 phone_action 카드로 준비합니다. 사용자가 휴대폰에서 직접 해 달라고 하거나 연결을 원하면 phone_task를 부르면 연결 카드가 뜹니다.");
+    }
+    if (ready) return line + readinessNote(true);
+    return line + "\n[기기 상태] 이 앱에서는 phone_action 카드의 [휴대폰에서 직접 실행](시연 앱 기능)만 꺼져 있어 카톡·비서 앱 카드는 [공유로 보내기]로 보냅니다."
+        + " 「코디 도우미」 조작과는 별개입니다. 알람·타이머·일정·지도·전화·문자·메일 카드는 코디 앱에서 기본 앱으로 열 수 있습니다.";
   }
 
   /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 이번 턴 맥락 블록에만 붙는다). */
