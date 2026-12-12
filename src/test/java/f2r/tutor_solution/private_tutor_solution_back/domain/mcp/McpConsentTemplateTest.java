@@ -99,4 +99,34 @@ class McpConsentTemplateTest {
     assertThat(boxes.eachAttr("value")).containsExactly("catalog:read", "studio:read", "coord:draft", "offline_access");
     assertThat(boxes.select("[checked]").eachAttr("value")).containsExactly("studio:read", "offline_access");
   }
+
+  @Test
+  void givenOutsideClientWithoutCodiPreset_whenConsentRendered_thenNoQuickButtonListOpenAndRequestedPreChecked()
+      throws Exception {
+    // given: Muse 같은 외부 비서 — 컨트롤러가 codiScopes를 비워 넘긴다
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var context = new Context();
+    context.setVariable("scopes", List.of("catalog:read", "studio:read", "coord:draft", "offline_access"));
+    context.setVariable("checkedScopes", Set.of("studio:read", "offline_access"));
+    context.setVariable("codiScopes", List.of());
+    context.setVariable("scopeLabels", Map.of());
+    context.setVariable("clientName", "Synthetic outside assistant");
+    context.setVariable("nonce", "synthetic");
+    context.setVariable("adminAccount", false);
+    String template =
+        Files.readString(Path.of("src/main/resources/templates/studio/mcp-consent.html"))
+            .replace("<th:block th:replace=\"~{fragments/_head :: favicon}\"></th:block>", "");
+
+    // when
+    var page = org.jsoup.Jsoup.parse(engine.process(template, context));
+
+    // then
+    assertThat(page.select(".codi-quick")).isEmpty();
+    assertThat(page.text()).doesNotContain("코디 연결하기");
+    assertThat(page.selectFirst("details#codiScopeDetail").hasAttr("open")).isTrue();
+    assertThat(page.select("input[type=checkbox][name=scopes]").eachAttr("value")).hasSize(4);
+    assertThat(page.select("input[type=checkbox][name=scopes][checked]").eachAttr("value"))
+        .containsExactly("studio:read", "offline_access");
+  }
 }

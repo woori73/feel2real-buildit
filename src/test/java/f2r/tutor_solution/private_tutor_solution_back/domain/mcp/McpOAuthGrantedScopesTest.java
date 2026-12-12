@@ -135,7 +135,42 @@ class McpOAuthGrantedScopesTest {
     var checked = (Set<String>) model.get("checkedScopes");
     assertThat(shown).containsExactlyElementsOf(oauth.scopes(ADMIN)).contains("coord:draft", "wiki:read");
     assertThat(checked).containsExactlyInAnyOrder("studio:read", "offline_access");
+    assertThat(model.get("codiScopes")).as("Muse에는 코디 묶음 버튼 없음").isEqualTo(List.of());
+  }
+
+  @Test
+  void givenClaudeConnectorOrCodiApp_whenCheckingQuickButton_thenOnlyThoseGetCodiPreset() {
+    // given
+    String claude = "https://claude.ai/api/mcp/auth_callback";
+    String chatgpt = "https://chatgpt.com/connector_platform_oauth_redirect";
+
+    // when / then
+    assertThat(McpOAuthController.codiQuickClient("dcr-client-1", claude)).isTrue();
+    assertThat(McpOAuthController.codiQuickClient(CodiAgentConsent.CLIENT, "https://feel2real.co.kr/codi/agent/authorized")).isTrue();
+    assertThat(McpOAuthController.codiQuickClient(CLIENT, CALLBACK)).isFalse();
+    assertThat(McpOAuthController.codiQuickClient("dcr-client-2", chatgpt)).isFalse();
+  }
+
+  @Test
+  void givenClaudeConnectorRequest_whenConsentPageOpened_thenCodiPresetOffered() {
+    // given: Claude 앱 맞춤 커넥터(동적 등록 client)
+    var oauth = oauth();
+    String claude = "https://claude.ai/api/mcp/auth_callback";
+    ReflectionTestUtils.setField(oauth, "redirects", List.of(claude));
+    put("mcp_clients", "dcr-claude", Map.of("id", "dcr-claude", "name", "Claude", "redirect_uris", "[\"" + claude + "\"]"));
+    var q = museQuery();
+    q.put("client_id", "dcr-claude");
+    q.put("redirect_uri", claude);
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(ADMIN, q, model, new MockHttpServletResponse());
+
+    // then
+    @SuppressWarnings("unchecked")
+    var shown = (List<String>) model.get("scopes");
     assertThat(model.get("codiScopes")).isEqualTo(McpOAuthController.codiScopes(shown));
+    assertThat((List<?>) model.get("codiScopes")).isNotEmpty();
   }
 
   @Test

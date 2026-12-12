@@ -134,7 +134,10 @@ public class McpOAuthController {
     List<String> scopes = oauth.scopes(p);
     model.addAttribute("scopes", scopes);
     model.addAttribute("checkedScopes", preChecked(details.get("scope"), scopes));
-    model.addAttribute("codiScopes", codiScopes(scopes));
+    // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
+    model.addAttribute(
+        "codiScopes",
+        codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
     return "studio/mcp-consent";
   }
 
@@ -184,6 +187,14 @@ public class McpOAuthController {
     wanted.add("offline_access");
     wanted.retainAll(grantable);
     return wanted;
+  }
+
+  /** Claude 앱 맞춤 커넥터 callback(동적 등록 client라 id 대신 검증된 callback으로 구분). */
+  static final String CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+
+  /** 「코디 연결하기」 묶음 버튼을 보여 줄 연결인가: Claude 앱 맞춤 커넥터 또는 코디 앱 고정 client. */
+  static boolean codiQuickClient(String clientId, String redirect) {
+    return CodiAgentConsent.CLIENT.equals(clientId) || CLAUDE_CALLBACK.equals(redirect);
   }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
