@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "fallback": "hello",
+  "states": {
+    "hello": { "label": "인사", "file": "hello" },
+    "listening": { "label": "듣는 중", "file": null },
+    "thinking": { "label": "생각 중", "file": null },
+    "working": { "label": "일하는 중", "file": null },
+    "done": { "label": "완료", "file": null },
+    "approval": { "label": "승인 기다림", "file": null },
+    "sorry": { "label": "미안해요", "file": null },
+    "phone": { "label": "휴대폰 조작 중", "file": null },
+    "sleep": { "label": "쉬는 중", "file": null }
+  }
+}
