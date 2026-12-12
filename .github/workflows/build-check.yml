@@ -84,6 +84,10 @@ jobs:
         # 표준 라이브러리만: 사람 눈·카메라 모형, 좌석 코드, 다이내믹 덴서티 배정 — docs/exam-security/PAPER_MARK.md
         run: python3 -m unittest discover -s scripts/exam_security -p 'test_*.py' -v
 
+      - name: Pre-high mock exam missing explanation census tests
+        # 예비고1 모의고사 1~7부 해설 빠진 문항 세기 — docs/temp/csat-missing-explanations.md
+        run: python3 -m unittest discover -s scripts/prehigh -p 'test_missing_explanations.py' -v
+
       - name: Naesin Library classification and production import guard
         run: python3 -m unittest discover -s scripts/naesin -p 'test_*.py' -v
 
@@ -133,6 +137,8 @@ jobs:
           src/test/js/easy_records_view.test.js
           src/test/js/pwa.test.js
           src/test/js/exam_check.test.js
+          src/test/js/pre_high_review.test.js
+          src/test/js/naesin_common.test.js
           src/test/js/student_app_admin.test.js
           src/test/js/factory_summary.test.js
           src/test/js/wiki_materials.test.js

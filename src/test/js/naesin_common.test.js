@@ -117,6 +117,7 @@ test('given 예비고1 채점 결과, when 해설을 열면, then 정답과 핵�
       body: { classList },
     },
     NT: { ...NT, api: async () => state },
+    PHReview: require(JS + 'pre_high_review.js'),
     performance: { now: () => 0 },
     window: { setInterval() {} },
   };
@@ -129,7 +130,8 @@ test('given 예비고1 채점 결과, when 해설을 열면, then 정답과 핵�
   // then
   const html = elements['ph-body'].innerHTML;
   const key = text => '<span class="ph-review-key">' + text + '</span>';
-  assert.ok(html.includes('내 답 ② · ' + key('정답 ①')));
+  assert.ok(html.includes('<span class="ph-rv-yours">✘ 내 답 ②</span><span class="ph-rv-key">✔ 정답 ①</span>'));
+  assert.ok(html.includes('data-qid="r1"') && html.includes('data-ec-jump="r1"'));
   assert.ok(html.includes(key('① 생각과 행동 · 정답 근거') + ': ' + key('“영향”')));
   assert.ok(html.includes('<p>② 다른 내용 · 오답 근거: 글의 소재와 다르다.</p>'));
   assert.ok(html.includes('<strong>주제</strong> 생각과 행동'));

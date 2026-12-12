@@ -473,3 +473,39 @@ body.nt-body {
 .ph-timed .ph-grammar-pdf { display: none; }
 .ph-grammar-pdf-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .ph-grammar-pdf-links .nt-btn { min-width: 48px; }
+
+/* 예비고1 모의고사 1~7부 채점 결과 — 틀린 문항 칩·문항 상세(pre_high_review.js, exam_check.css와 함께) */
+.ph-rv-summary h2 { margin: 0 0 6px; }
+.ph-rv-help { margin: 0 0 10px; color: var(--nt-muted); font-size: 15px; }
+.ph-rv-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ph-rv-legend .ec-chip { min-width: 0; min-height: 0; padding: 0 6px; font-size: 13px; cursor: default; }
+.ec-chips.ph-rv-chips { display: block; }
+.ph-rv-chiprow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.ph-rv-chiprow > b { min-width: 34px; font-size: 15px; }
+.ph-rv-chiplabel { font-size: 13px; color: var(--nt-muted); margin-left: 4px; }
+.ph-rv-allright { color: #1f7a45; font-weight: 700; font-size: 15px; }
+.ph-rv-section { padding-bottom: 8px !important; }
+.ph-rv-section h2 { margin: 0; }
+.ph-rv-item { font-size: 17px; line-height: 1.65; overflow-wrap: anywhere; }
+.ph-rv-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 18px; }
+.ph-rv-answers { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+.ph-rv-answers > span { padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+.ph-rv-yours { background: #fde8e7; color: #b42318; }
+.ph-rv-yours.is-blank { background: #fff4d6; color: #8a5a00; border: 1px dashed #c58a00; }
+.ph-rv-key { background: #e3f5ea; color: #1f7a45; }
+.ph-rv-choices { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.ph-rv-choices li { padding: 8px 12px; border: 1px solid #d9dee5; border-radius: 10px; background: #fff; }
+.ph-rv-choices li p { margin: 4px 0 0; font-size: 15px; color: #4a5568; }
+.ph-rv-choices li.is-key { border: 2px solid #1f7a45; background: #f0faf3; }
+.ph-rv-choices li.is-key .ph-rv-choice { color: #1f7a45; }
+.ph-rv-choices li.is-yours { border: 2px solid #b42318; background: #fdf1f0; }
+.ph-rv-choices li.is-yours .ph-rv-choice { color: #b42318; }
+.ph-rv-mark { white-space: nowrap; }
+.ph-rv-pending { margin-top: 14px; padding: 12px 14px; border-left: 3px solid #a0aec0; background: #f7f7f8; color: #4a5568; font-weight: 700; }
+.ph-rv-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+.ph-rv-foot .nt-btn { min-height: 44px; }
+.ph-rv-item.ec-focus { scroll-margin-top: 12px; }
+/* 휴대폰: 그림 오른쪽 밖에 붙던 「정답」 표시가 화면을 넘어 가로 스크롤을 만들지 않도록 표시 칸 위 오른쪽 안으로 옮긴다. */
+@media (max-width: 640px) {
+  .ph-mark-answer b { left: auto; right: 0; top: 0; transform: translateY(-100%); }
+}

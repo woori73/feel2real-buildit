@@ -39,7 +39,7 @@
   let current, deadline = 0, active = 0, pending = false;
   // 2부·6부(실전 독해)는 채점 뒤 문제지 전체(28문항)의 근거 표시와 해설을 먼저 보여 준다.
   const isGrade2 = exam.dataset.part === '5';
-  let wrongOnly = exam.dataset.part !== '2' && exam.dataset.part !== '6';
+  const wrongOnly = exam.dataset.part !== '2' && exam.dataset.part !== '6';
   let readingImages, zoomed = false;
 
   function hasPassage(number) {
@@ -170,30 +170,46 @@
 
   function correct(result) { return result.chosen === result.answer; }
 
-  function renderReview() {
+  // 채점 결과: 점수 → 틀린 문항 칩(오답·무응답 구분) → 문항 카드(지문·문항 그림, 내 답 ✘·정답 ✔, 해설).
+  // 칩·이전/다음 틀린 문항·전체/틀린 문항만·?q= 이동은 새 응시 기록과 같은 exam_check.js(PHReview.mount)가 맡는다.
+  function reviewSections() {
+    return [
+      { label: '독해', items: current.readingResults.map(r => ({ qid: 'r' + r.number, num: no(r.number - 1), chosen: r.chosen, answer: r.answer, result: r })) },
+      { label: '어휘', items: current.wordResults.map(r => ({ qid: 'w' + r.number, num: r.number, order: '어휘 ' + r.number, chosen: r.chosen, answer: r.answer, result: r })) }
+    ];
+  }
+
+  function readingCard(it) {
+    const r = it.result;
+    const inner = (hasPassage(r.number - 1) ? reviewImage(r, 'passage') : '') + reviewImage(r, 'question')
+      + PHReview.answerLineHtml(r.chosen, r.answer)
+      + PHReview.explanationOr(PHReview.hasText(r.explanation) ? explanation(r.explanation, r.answer) : '');
+    return PHReview.cardHtml(it, '독해 ' + it.num + '번', inner);
+  }
+
+  function wordCard(it) {
+    const r = it.result;
+    const inner = '<p class="ph-grammar-instruction">다음 단어의 뜻으로 알맞은 것을 고르세요.</p>'
+      + '<p class="ph-grammar-sentence" lang="en">' + NT.esc(r.word) + '</p>'
+      + (r.choices ? PHReview.choicesHtml(r.choices, r.chosen, r.answer) : '')
+      + PHReview.answerLineHtml(r.chosen, r.answer, r.choices)
+      + PHReview.explanationOr(PHReview.hasText(r.meaning) ? '<div class="ph-explanation"><p><strong>단어 뜻</strong>'
+        + NT.esc(r.word) + ' = ' + NT.esc(r.meaning) + '</p></div>' : '');
+    return PHReview.cardHtml(it, '어휘 ' + it.num + '번', inner);
+  }
+
+  function renderReview(sections) {
     const reading = current.readingResults;
     const words = current.wordResults;
     const score = results => results.filter(correct).length;
-    const details = (label, results) => {
-      const shown = wrongOnly ? results.filter(result => !correct(result)) : results;
-      return '<section class="nt-page"><h2>' + label + ' ' + score(results) + ' / ' + results.length + '</h2>'
-        + (shown.length ? shown.map((result, index) => '<details class="nt-exp"' + (index === 0 ? ' open' : '') + '><summary>'
-          + (result.word ? result.number : no(result.number - 1)) + '번' + (result.word ? ' · ' + NT.esc(result.word) : '') + ' · ' + (correct(result) ? '정답' : result.chosen ? '오답' : '미응답')
-          + '</summary><p>내 답 ' + (circle[result.chosen - 1] || '미응답') + ' · '
-          + reviewKey('정답 ' + circle[result.answer - 1]) + '</p>'
-          + (result.explanation ? (hasPassage(result.number - 1) ? reviewImage(result, 'passage') : '')
-            + reviewImage(result, 'question') + explanation(result.explanation, result.answer) : '')
-          + (result.meaning ? '<p>' + NT.esc(result.meaning) + '</p>' : '')
-          + '</details>').join('') : '<p>틀린 문항이 없습니다.</p>') + '</section>';
-    };
+    const cards = (label, list, card) => '<section class="nt-page ph-rv-section"><h2>' + label + ' ' + score(list.map(it => it.result))
+      + ' / ' + list.length + '</h2></section>' + list.map(card).join('');
     return '<section class="nt-page nt-score"><div class="nt-score-pen"><b>' + (score(reading) + score(words))
       + '</b><span>/ ' + (reading.length + words.length) + '</span></div><div class="nt-score-text">'
       + '<p class="nt-score-big">채점 결과</p><p>독해 ' + score(reading) + ' / ' + reading.length
       + ' · 어휘 ' + score(words) + ' / ' + words.length + '</p></div></section>'
-      + '<div class="nt-page nt-review-actions"><button type="button" class="nt-btn nt-btn-line" data-toggle="filter">'
-      + (wrongOnly ? '전체 문항 보기' : '틀린 문항만 보기') + '</button>'
-      + '<button type="button" class="nt-btn" data-action="restart">이 회차 다시 풀기</button></div>'
-      + details('독해', reading) + details('어휘', words);
+      + PHReview.summaryHtml(sections, '<div class="nt-review-actions"><button type="button" class="nt-btn" data-action="restart">이 회차 다시 풀기</button></div>')
+      + cards('독해', sections[0].items, readingCard) + cards('어휘', sections[1].items, wordCard);
   }
 
   function render() {
@@ -204,9 +220,14 @@
     }[phase];
     $('ph-section').textContent = { READING: '독해', WORD_READY: '어휘', WORDS: '어휘', REVIEW: '채점 결과' }[phase];
     if (phase !== 'READING') document.body.classList.remove('omr-open');
+    if (phase !== 'REVIEW') PHReview.leave();
     if (phase === 'READING') body.innerHTML = renderReading();
     else if (phase === 'WORDS') body.innerHTML = renderWords();
-    else if (phase === 'REVIEW') body.innerHTML = renderReview();
+    else if (phase === 'REVIEW') {
+      const sections = reviewSections();
+      body.innerHTML = renderReview(sections);
+      PHReview.mount(body, sections, { onlyWrong: wrongOnly });
+    }
     else body.innerHTML = '<section class="nt-page"><h2>독해 답안 제출 완료</h2><p>어휘 ' + current.wordCount
       + '문항이 이어집니다. 각 단어의 뜻을 5초 안에 하나 고르세요.</p>'
       + '<button class="nt-btn" type="button" data-action="words-start">어휘 시작</button></section>';
@@ -222,7 +243,7 @@
         method: 'POST', body: JSON.stringify({ action, attempt: current?.id, number, choice })
       });
       if (current.images) readingImages = current.images;
-      if (action === 'restart') { active = 0; wrongOnly = true; zoomed = false; }
+      if (action === 'restart') { active = 0; zoomed = false; }
       deadline = performance.now() + current.remainingMillis;
       if (action === 'read-answer' && current.phase === 'READING') updateReadingChoices();
       else render();
@@ -255,7 +276,6 @@
       render();
     }
     if (data.toggle === 'open' || data.toggle === 'close') document.body.classList.toggle('omr-open', data.toggle === 'open');
-    if (data.toggle === 'filter') { wrongOnly = !wrongOnly; render(); }
     if (data.toggle === 'zoom') {
       zoomed = !zoomed;
       button.setAttribute('aria-pressed', zoomed);

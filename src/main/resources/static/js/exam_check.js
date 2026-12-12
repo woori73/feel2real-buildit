@@ -221,16 +221,25 @@
     });
   }
 
+  /** 새 응시로 결과 화면을 처음부터 다시 그릴 때(예비고1 모의고사 「다시 풀기」) 이동 막대와 상태를 지운다. */
+  EC.reset = function () {
+    state = null;
+    if (typeof document === 'undefined') return;
+    const bar = document.getElementById('ec-bar');
+    if (bar) bar.remove();
+    if (document.body) document.body.classList.remove('has-ec-bar');
+  };
+
   /**
    * 해설 화면이 문항 카드를 그린 뒤 부른다(다시 그릴 때마다 다시 불러도 된다).
-   * opts: { attemptId, toggles(TestPrep 전체/틀린 문항만), chips(맨 위 틀린 문항 번호) }
+   * opts: { attemptId, toggles(TestPrep 전체/틀린 문항만), chips(맨 위 틀린 문항 번호), onlyWrong(처음 보기를 틀린 문항만으로) }
    */
   EC.decorate = async function (root, items, opts) {
     opts = opts || {};
     if (!root || !items) return;
     const first = !state;
     if (first) {
-      state = { onlyWrong: false, index: -1 };
+      state = { onlyWrong: !!opts.onlyWrong, index: -1 };
       try { Object.assign(state, await loadNotes(opts.attemptId)); } catch (e) { state.error = e.message; }
     }
     const mode = EC.mode();
