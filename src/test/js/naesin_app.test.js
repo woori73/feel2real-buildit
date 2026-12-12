@@ -94,9 +94,39 @@ test('given 학생 앱 화면 when 읽으면 then 학생용 manifest·코드 입
   assert.ok(!/manifest\.json"/.test(html.replace('manifest-naesintest.json', '')), '원장 앱 manifest를 쓰지 않는다');
   assert.equal((html.match(/<input /g) || []).length, 1, '입력 칸은 접속 코드 하나');
   assert.ok(!/name="(name|phone|tel)"|type="tel"/.test(html));
-  assert.match(html, /안드로이드\(크롬\)/);
-  assert.match(html, /아이폰\(사파리\)/);
+  assert.match(html, /안드로이드 휴대폰·태블릿/);
+  assert.match(html, /아이폰·아이패드\(사파리\)/);
+  assert.match(html, /id="naGuideInapp"/, "다른 앱 안 브라우저 안내");
   assert.match(html, /<meta name="apple-mobile-web-app-title" content="코디">/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/img\/pwa\/codi-180.png">/);
   assert.match(html, /<h1>코디 학습관<\/h1>/);
+});
+
+test('given 여러 기기의 브라우저 정보, when device를 부르면, then 설치 안내 종류를 고른다', () => {
+  // given
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const galaxy = 'Mozilla/5.0 (Linux; Android 14; SM-F956N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const kakao = galaxy + ' KAKAOTALK 10.8.5';
+  const insta = iphone + ' Instagram 300.0';
+  const pc = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+  // when / then
+  assert.strictEqual(NA.device(iphone, false), 'ios');
+  assert.strictEqual(NA.device(ipad, false), 'ios');
+  assert.strictEqual(NA.device(galaxy, false), 'android');
+  assert.strictEqual(NA.device(kakao, false), 'kakao');
+  assert.strictEqual(NA.device(insta, false), 'inapp');
+  assert.strictEqual(NA.device(pc, false), 'other');
+  assert.strictEqual(NA.device(galaxy, true), 'standalone');
+});
+
+test('given 카카오톡에서 연 QR 주소, when kakaoExternalUrl을 부르면, then 코드 조각까지 담아 기본 브라우저로 여는 주소를 만든다', () => {
+  // given
+  const href = 'https://feel2real.co.kr/naesintest/app#code=AB12CD34';
+  // when
+  const url = NA.kakaoExternalUrl(href);
+  // then
+  assert.strictEqual(url, 'kakaotalk://web/openExternal?url=' + encodeURIComponent(href));
+  assert.strictEqual(NA.displayCode('AB12CD34'), 'AB12-CD34');
+  assert.strictEqual(NA.displayCode(null), '');
 });

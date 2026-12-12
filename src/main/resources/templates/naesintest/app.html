@@ -12,9 +12,9 @@
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="코디">
-  <link rel="stylesheet" href="/css/naesin_app.css?v=20261121-1">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-qr">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/naesin_app.js?v=student-invite"></script>
+  <script defer src="/js/naesin_app.js?v=20261212-qr"></script>
 </head>
 <body class="na-body">
 <header class="na-top">
@@ -48,13 +48,22 @@
   </section>
 
   <section class="na-card na-install" id="naInstall" hidden aria-labelledby="naInstallTitle">
-    <h2 id="naInstallTitle">휴대폰 홈 화면에 코디 설치</h2>
-    <button type="button" class="na-btn" id="naInstallBtn" hidden>지금 홈 화면에 추가</button>
-    <div class="na-guide">
-      <h3>안드로이드(크롬)</h3>
-      <ol><li>크롬으로 이 화면을 엽니다.</li><li>오른쪽 위 ⋮ 메뉴 → <b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 누릅니다.</li><li>홈 화면의 <b>코디</b> 아이콘으로 열고, 처음 한 번 접속 코드를 넣습니다.</li></ol>
-      <h3>아이폰(사파리)</h3>
-      <ol><li>사파리로 이 화면을 엽니다(다른 앱 안의 브라우저에서는 안 됩니다).</li><li>아래쪽 공유 버튼(□↑) → <b>홈 화면에 추가</b>를 누릅니다.</li><li>홈 화면의 <b>코디</b> 아이콘으로 열고, 처음 한 번 접속 코드를 넣습니다.</li></ol>
+    <h2 id="naInstallTitle">홈 화면에 코디 설치</h2>
+    <p class="na-note">설치하면 휴대폰·태블릿 바탕화면의 <b>코디</b> 아이콘을 눌러 바로 들어옵니다.</p>
+    <button type="button" class="na-btn na-install-btn" id="naInstallBtn" hidden>홈 화면에 설치</button>
+    <p class="na-note" id="naInstallDone" hidden>설치했습니다. 이제 바탕화면의 코디 아이콘으로 여세요.</p>
+    <div class="na-guide" id="naGuideAndroid">
+      <h3>안드로이드 휴대폰·태블릿</h3>
+      <ol><li>위 <b>홈 화면에 설치</b> 버튼을 누르고 <b>설치</b>를 누릅니다.</li><li>버튼이 없으면 오른쪽 위 ⋮ 메뉴 → <b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 누릅니다.</li><li>바탕화면의 <b>코디</b> 아이콘으로 열면 바로 들어옵니다.</li></ol>
+    </div>
+    <div class="na-guide" id="naGuideIos" hidden>
+      <h3>아이폰·아이패드(사파리)</h3>
+      <ol><li>화면 아래(아이패드는 위) 공유 버튼(□↑)을 누릅니다.</li><li><b>홈 화면에 추가</b> → <b>추가</b>를 누릅니다.</li><li>바탕화면의 <b>코디</b> 아이콘으로 열고, 처음 한 번만 접속 코드를 넣습니다.</li></ol>
+      <p class="na-code-line" id="naIosCode" hidden>내 접속 코드: <b id="naIosCodeValue"></b></p>
+    </div>
+    <div class="na-guide" id="naGuideInapp" hidden>
+      <h3>지금은 다른 앱 안에서 열려 있어요</h3>
+      <ol><li>오른쪽 위(또는 아래) 메뉴에서 <b>다른 브라우저로 열기</b>를 누르거나, 휴대폰 <b>카메라 앱</b>으로 QR을 다시 찍어 주세요.</li><li>크롬(안드로이드)이나 사파리(아이폰)에서 열리면 설치 버튼이 나옵니다.</li></ol>
     </div>
   </section>
 </main>
