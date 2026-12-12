@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
@@ -387,6 +388,64 @@ public class CodiHelperPlugin extends Plugin {
     if (!installed && reason != null) out.put("reason", reason);
     call.resolve(out);
     getBridge().releaseCall(call);
+  }
+
+  /**
+   * 코디 통화 중 다른 앱으로 갔을 때 도우미에게 「떠 있는 코디」를 띄워 달라고 한다(원장 2026-12-12, woori73/codi-helper #7).
+   * 도우미의 ContentProvider(content://kr.co.feel2real.codi.helper.bubble) 에 call(SHOW_CODI_BUBBLE, reason=call).
+   * 결과 {sent, error?}. 도우미가 없거나 오래돼 provider 가 없으면 sent=false(오류 아님 — 화면은 그대로 통화를 이어 간다).
+   */
+  @PluginMethod
+  public void showBubble(PluginCall call) {
+    String reason = HelperLink.bubbleReason(call.getString("reason", HelperLink.REASON_CALL));
+    if (reason == null) {
+      call.reject("모르는 까닭이에요.");
+      return;
+    }
+    onUi(call, () -> bubble(call, HelperLink.METHOD_SHOW_BUBBLE, reason));
+  }
+
+  /** 통화가 끝나면 도우미의 떠 있는 코디를 거둔다(코디로 돌아올 때는 도우미가 스스로 숨긴다). 결과 {sent, error?}. */
+  @PluginMethod
+  public void hideBubble(PluginCall call) {
+    onUi(call, () -> bubble(call, HelperLink.METHOD_HIDE_BUBBLE, HelperLink.REASON_CALL));
+  }
+
+  private void bubble(PluginCall call, String method, String reason) {
+    if (!trusted()) {
+      call.reject(HelperLink.PAGE_UNTRUSTED);
+      return;
+    }
+    JSObject out = new JSObject();
+    out.put("sent", false);
+    ProviderInfo provider = getContext().getPackageManager().resolveContentProvider(HelperLink.BUBBLE_AUTHORITY, 0);
+    String owner = provider == null ? null : provider.packageName;
+    boolean pinned = !BuildConfig.HELPER_CERT_SHA256.isEmpty();
+    if (!HelperLink.canAskBubble(owner, BuildConfig.HELPER_CERT_SHA256, pinned && HelperLink.FORK_PACKAGE.equals(owner) && forkTrusted())) {
+      call.resolve(out);
+      return;
+    }
+    // 도우미가 느리면 웹 화면이 멈추지 않게 바깥 실행기에서 부른다.
+    try {
+      io.execute(() -> {
+        Bundle extras = new Bundle();
+        extras.putString(HelperLink.EXTRA_REASON, reason);
+        try {
+          Bundle result = getContext().getContentResolver().call(Uri.parse(HelperLink.BUBBLE_URI), method, null, extras);
+          String error = result == null ? HelperLink.RESULT_ERROR
+              : HelperLink.bubbleError(result.getString(HelperLink.RESULT), result.getString(HelperLink.RESULT_ERROR_KEY));
+          out.put("sent", error == null);
+          if (error != null) out.put("error", error);
+        } catch (RuntimeException missing) {
+          // provider 없음(도우미 없음·오래됨)·도우미 오류: 아무 일도 하지 않은 것으로
+          out.put("error", "not_available");
+        }
+        call.resolve(out);
+      });
+    } catch (RuntimeException rejected) {
+      out.put("error", "not_available");
+      call.resolve(out);
+    }
   }
 
   @PluginMethod
