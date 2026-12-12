@@ -49,6 +49,27 @@
 - **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다. Muse에는 scope 입력 칸이 없어 `scope=studio:read`(때로 `offline_access`)만 보내므로, 동의 화면이 허용 가능한 범위 전부를 보여 주고 원장이 고른 범위로 발급한다(아래 `/mcp/oauth/authorize`).
 - 추가 순서: ① 비서 앱에서 커넥터를 한 번 연결 시도 → ② 서버 로그 `MCP OAuth redirect rejected host=...` WARN(호스트만, host마다 1회)으로 호스트 확인 → ③ 그 비서의 공식 문서·개발자 화면에서 정확한 callback 주소 확인 → ④ `APP_MCP_ASSISTANT_REDIRECT_URIS`에 추가 후 재시작. callback 주소를 추측해서 넣지 않는다.
 
+## 비서방 맡긴 일·서버 작업 (V1222, 2026-12-12)
+
+**MCP 도구**
+- `assistant_task_assign {assignee(≤20), instruction(≤1000), expectedOutput?(TEXT|FILE|LEDGER_FILE, 기본 TEXT), dueMinutes?(10~4320, 기본 120), roomId?, requestId(UUID)}` → `{task, woken, handoffMessage, next?}`. 쓰기 도구(코디 대화에서는 승인 카드 뒤 실행). 동의: `assistant-room:write`, 또는 코디 앱 내부 연결의 `coord:draft`. `roomId`가 없으면 가장 최근 열린 방, 없으면 「내 비서방」을 만든다. 방에 `[코디 위임 #작업-<code>] <assignee>에게 …` 글(authorKind=CODI)을 올린다. `instruction`에 열쇠·비밀번호·전화번호·이메일 형태가 있으면 400. 같은 `requestId`는 같은 일을 돌려준다. `handoffMessage`는 `phone_action DELEGATE`로 그 비서 앱에 넘길 글.
+- `assistant_task_status {taskId?}` → `{task}` 또는 `{tasks}`(최근 20). 읽기. 동의: `assistant-room:write` 또는 `coord:draft`.
+- task: `{taskId, code, roomId, taskPostId, assignee, instruction, expectedOutput, status(REQUESTED|IN_PROGRESS|DONE|FAILED|TIMED_OUT), resultPostId, resultAuthor, resultPreview, dueAt, createdAt, updatedAt}`. 완료: 같은 방에서 맡긴 글 뒤에 `AI_CONNECTOR`·`AI_LINK`·`RELAYED` 글이 맡긴 글에 답글(`replyTo`)이거나 본문에 `#작업-<code>`를 적으면 DONE. `OWNER`·`CODI` 글은 세지 않는다. 기한이 지나면 TIMED_OUT(늦게 온 답도 DONE), 방이 닫히면 FAILED.
+- `f2r_task_request {type(LEDGER|WIKI), instructions(≤3000), source?(≤300), requestId(UUID)}` → `{jobId, type, title, status}`. 쓰기 도구. 동의: `coord:draft`, 역할 TUTOR·ADMIN. 작업 열쇠(`f2rj_`) 연결은 403. `coord_jobs kind=SERVER_TASK`로 대기열에 올리고 서버 작업자가 바로 시작한다.
+- `f2r_task_list {}` → `{tasks:[{jobId,type,title,status,summary?,approvals?,error?}]}` 본인 최근 10건.
+
+**서버 작업자 처리**
+- 작업을 맡긴 연결(grant)의 권한으로 도구를 부른다. 종류별 허용 도구: LEDGER = `f2r_ledger_summary`·`f2r_ledger_questions`·`f2r_ledger_answer`·`f2r_ledger_rule_change`·`f2r_ledger_file_prepare` + 읽기(`f2r_inbox_list`·`assistant_room_list`·`assistant_room_read`·`assistant_task_status`), WIKI = 내신 Wiki `list_exam_contexts`·`get_final_context`·`get_jikbo_context`·`get_material_pages`·`save_final`·`save_jikbo`·`save_generated_test`·`save_generated_questions`·`register_weekly_exam_draft` + 같은 읽기. `f2r_confirm`·`f2r_undo`는 부를 수 없다.
+- 쓰기·초안 도구는 실행하지 않고 승인 결정으로 남는다. 끝나면 결정마다 사용자의 코디 대화에 승인 카드(CONNECTOR_DRAFT 턴)를 하나씩 넣는다. 기록은 사용자가 승인한 뒤 서버가 한다.
+- 상한: `server-worker.max-steps`(기본 12), `server-worker.max-minutes`(10), `server-worker.max-cost-krw`(3000). 단계마다 `coord_job_events`(actor=SERVER)에 진행 줄, `server_task_usage`에 토큰·금액을 더한다. `anthropic.enabled=false`면 작업은 바로 FAILED.
+- 설정: `server-worker.model`, `server-worker.price.{input,output,cache-read,cache-write}-krw-per-mtok`, `server-worker.billing.enabled`(기본 false — 화면에는 「청구 예정 … (MVP 기간 무료)」).
+- 작업자 지시문은 `${f2r.core.dir}/prompts/<key>.md`(기본 `/opt/f2r/core-private`, key: `ledger_worker`·`wiki_worker`·`production_worker`·`routing`)가 있으면 그것을, 없거나 읽지 못하면 짧은 기본 문장을 쓴다. 처음 읽은 값을 기억한다(`WorkerInstructions`).
+
+**화면 API**
+- `GET /api/dashboard/codi-agent/assistant-rooms/tasks` → `[task]`(ADMIN·TUTOR, 본인 것만).
+- `POST /api/dashboard/codi-agent/assistant-rooms/tasks/{taskId}/sent` → task(REQUESTED → IN_PROGRESS). `POST …/{taskId}/fail` → task(열린 일 → FAILED). 같은 출처 `Origin`만, 다른 계정의 일은 404.
+- `GET /api/dashboard/codi-agent/alerts` 응답 카드에 맡긴 일 카드가 앞에 붙는다(일반 카드 최대 4개와 따로 최대 3개). `kind`: `WORK`(제작·인강·서버 작업 상태, `hideKey` `WORK:<jobId>`·`WORK_DONE:<jobId>`), `ATASK`(맡긴 일 결과·시간 초과, `ATASK:<taskId>`·`ATASK_LATE:<taskId>`). 카드에 `more`(펼침 줄: 금액·작업 번호) 배열이 추가됐다(다른 카드는 빈 배열). 화면은 보일 때 30초마다 다시 읽는다.
+
 ## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
 
 화면: `/naesintest/app/codi`(학생, 공개 빈 틀 — 데이터는 아래 API), `/easy/student-codi`(원장 주간 리포트, ADMIN). 설치 정보 `GET /manifest-codi-student.json`(start_url `/naesintest/app/codi`).

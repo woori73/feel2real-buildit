@@ -133,7 +133,11 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.READ, "비서방 읽기"),
       Map.entry(McpAssistantRoomTools.POST, "비서방에 글 올리기"),
       Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
-      Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"));
+      Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"),
+      Map.entry(McpAssistantTaskTools.ASSIGN, "비서에게 일 맡기기"),
+      Map.entry(McpAssistantTaskTools.STATUS, "맡긴 일 상태"),
+      Map.entry(McpServerTaskTools.REQUEST, "세븐에게 맡기기"),
+      Map.entry(McpServerTaskTools.LIST, "세븐에게 맡긴 일 현황"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -149,6 +153,12 @@ public class McpGateway {
   /** 비서방(assistant-room:write, 읽기는 코디 연결 coord:draft로도). 원장 계정의 자기 방만. */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<McpAssistantRoomTools> assistantRooms;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<McpAssistantTaskTools> assistantTasks;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<McpServerTaskTools> serverTasks;
 
   /** 내 학원 관리(academy:manage, 학원 원장 계정). LMS 공개·수강은 대화 확인 후, 홈페이지는 작업본만. */
   static final Set<String> ACADEMY_TOOLS = Set.of("academy_lms_overview", "academy_lms_enrollments", "academy_lms_change",
@@ -285,6 +295,8 @@ public class McpGateway {
             if (McpInbox.tool(name)) return !oauth.scopeAllowed(McpOAuth.INBOX_WRITE);
             if (name.equals("read_academy_move") || name.equals("post_academy_move")) return !oauth.scopeAllowed(McpOAuth.ACADEMY_MOVE_WRITE);
             if (McpAssistantRoomTools.TOOLS.contains(name)) return !McpAssistantRoomTools.exposed(oauth, name);
+            if (McpAssistantTaskTools.TOOLS.contains(name)) return !McpAssistantTaskTools.exposed(oauth, name);
+            if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
@@ -335,6 +347,11 @@ public class McpGateway {
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
                 codi.getAsBoolean()))
+        .filter(t -> !McpAssistantTaskTools.TOOLS.contains(t.get("name"))
+            || McpAssistantTaskTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
+                codi.getAsBoolean()))
+        .filter(t -> !McpServerTaskTools.TOOLS.contains(t.get("name"))
+            || McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
         .toList();
   }
 
@@ -454,6 +471,7 @@ public class McpGateway {
         "최근 학부모 안내 초안 10건을 봅니다. parent-notice:draft 별도 동의가 필요합니다.",
         Map.of(), List.of()));
     assistantRoomTools(out);
+    taskTools(out);
     out.add(tool("read_academy_move","학원이사 이슈별 글·AI 정리·대화를 읽습니다. 관리자와 academy-move:write 별도 동의가 필요합니다. 원문 파일은 제외합니다.",Map.of(),List.of()));
     out.add(writeTool("post_academy_move","학원이사 글을 해당 이슈에 올리고 AI가 핵심·미확정 사항·다음 행동을 정리해 함께 답합니다. 같은 idempotencyKey 재시도는 중복 저장하지 않습니다. 관리자와 academy-move:write 별도 동의가 필요합니다.",
         Map.of("title",string(),"content",string(),"issue",Map.of("type","string","enum",List.of("원상복구","교습소 전환","명칭·로고")),"idempotencyKey",string()),List.of("content","issue","idempotencyKey")));
@@ -1189,6 +1207,26 @@ public class McpGateway {
     out.add(attach);
   }
 
+  /** 비서방 맡긴 일·서버 작업 도구. */
+  private void taskTools(List<Map<String, Object>> out) {
+    out.add(writeTool(McpAssistantTaskTools.ASSIGN,
+        "비서방에서 비서 하나에게 일을 맡깁니다. 학생 실명·연락처·비밀번호는 넣지 마세요.",
+        Map.of("assignee", Map.of("type", "string", "maxLength", 20),
+            "instruction", Map.of("type", "string", "maxLength", 1000),
+            "expectedOutput", Map.of("type", "string", "enum", List.of("TEXT", "FILE", "LEDGER_FILE")),
+            "dueMinutes", integer(10, 4320), "roomId", positiveId(), "requestId", string()),
+        List.of("assignee", "instruction", "requestId")));
+    out.add(tool(McpAssistantTaskTools.STATUS, "맡긴 일의 상태와 결과를 봅니다. taskId가 없으면 최근 목록.",
+        Map.of("taskId", positiveId()), List.of()));
+    out.add(writeTool(McpServerTaskTools.REQUEST,
+        "장부 입력·분개(LEDGER) 또는 내신 Wiki 자료 올리기(WIKI)를 맡깁니다. 결과는 승인 카드로 돌아옵니다.",
+        Map.of("type", Map.of("type", "string", "enum", List.of("LEDGER", "WIKI")),
+            "instructions", Map.of("type", "string", "maxLength", 3000),
+            "source", Map.of("type", "string", "maxLength", 300), "requestId", string()),
+        List.of("type", "instructions", "requestId")));
+    out.add(tool(McpServerTaskTools.LIST, "맡긴 일 최근 10건의 상태.", Map.of(), List.of()));
+  }
+
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */
   private Map<String, Object> draftTool(
       String name, String description, Map<String, Object> props, List<String> required) {
@@ -1645,6 +1683,22 @@ public class McpGateway {
       return Map.of("draftId", draft.id(), "status", "DRAFT", "dashboardUrl", oauth.base() + "/dashboard/parent-notices",
           "shareUrl", parentNoticeShareUrl(draft.id()),
           "message", "안내문 초안을 저장했습니다.");
+    }
+    if (McpAssistantTaskTools.TOOLS.contains(name)) {
+      if (!McpAssistantTaskTools.allowed(identity.scopes(), identity.principal().role(), name, codiGrant(identity)))
+        throw McpOAuth.error(403, "assistant_room_consent_required");
+      rate.check("assistant-task:" + identity.grantId(), 30);
+      var board = assistantTasks == null ? null : assistantTasks.getIfAvailable();
+      if (board == null) throw McpOAuth.error(503, "assistant_room_unavailable");
+      return board.call(identity.principal(), name, args);
+    }
+    if (McpServerTaskTools.TOOLS.contains(name)) {
+      if (!McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
+        throw McpOAuth.error(403, "coord_consent_required");
+      rate.check("server-task:" + identity.grantId(), 20);
+      var server = serverTasks == null ? null : serverTasks.getIfAvailable();
+      if (server == null) throw McpOAuth.error(503, "server_task_unavailable");
+      return server.call(identity, name, args);
     }
     if (McpAssistantRoomTools.TOOLS.contains(name)) {
       boolean codi = codiGrant(identity);

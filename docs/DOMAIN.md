@@ -2281,6 +2281,13 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
 - `assistant_room_attachments`(V1219, Entity `AssistantRoomAttachment`, 서비스 `AssistantRoomAttachments`, 원장 결정 2026-12-12): 바깥 비서가 사이트에서 내려받아 글에 붙인 파일. `id` PK, `room_id` FK CASCADE, `post_id` FK → `assistant_room_posts` CASCADE, `filename` VARCHAR(180)(경로 제거·긴 숫자 가림), `content_type` VARCHAR(100)(서버가 확장자로 정함), `byte_size` BIGINT(≤10MB), `sha256` CHAR(64), `storage_key` VARCHAR(500) NULL(비공개 저장소 키 — 보관 기간이 지나면 파일을 지우고 NULL), `created_at`, `expires_at`(올린 뒤 30일). 글 하나에 5개. CRUD: 만들기 — 링크 화면 폼·MCP 올리기 열쇠(자기 글만). 읽기(내려받기) — 방 주인만(원장 화면·코디 대화 턴). 수정 없음. 삭제 — 글·방 삭제 시 행 CASCADE + 저장소 파일은 커밋 뒤 삭제, 30일 뒤 저장소 파일 자동 삭제(`purgeExpired`, 매시간). 번호: main max V1218, 열린 PR이 쓰는 번호(≤V1213)와 겹치지 않는 V1219.
 
+## 비서방 맡긴 일·서버 작업 사용량 — assistant_tasks / server_task_usage (V1222)
+
+- `assistant_tasks`(Entity `AssistantTask`, 서비스 `AssistantTaskBoard`): `id` PK, `owner_user_id` BIGINT, `room_id` FK → `assistant_rooms` ON DELETE CASCADE, `task_post_id` BIGINT(맡긴 글), `code` VARCHAR(12)(`#작업-<code>`, `(owner_user_id, code)` UNIQUE), `assignee` VARCHAR(20), `instruction` VARCHAR(1000), `expected_output` `TEXT`·`FILE`·`LEDGER_FILE`(CHECK), `status` `REQUESTED`·`IN_PROGRESS`·`DONE`·`FAILED`·`TIMED_OUT`(CHECK), `result_post_id` BIGINT NULL, `request_id` VARCHAR(36)(`(owner_user_id, request_id)` UNIQUE), `due_at`, `created_at`, `updated_at` DATETIME(6)(UTC). CRUD: 만들기(MCP `assistant_task_assign`)·읽기·상태 변경(보냄·그만두기·답글 자동 완료·시간 초과). 수정·삭제 API 없음 — 방을 지우면 함께 삭제.
+- `server_task_usage`(서비스 `ServerTaskUsage`): `job_id` PK FK → `coord_jobs`, `user_id`, `input_tokens`·`output_tokens`·`cache_read_tokens`·`cache_write_tokens` BIGINT, `steps` INT, `cost_krw` DECIMAL(12,2), `created_at`, `updated_at`. 인덱스 `(user_id, created_at)`(월 합계). 단계마다 더하기만 한다.
+- `coord_jobs.kind=SERVER_TASK`(서비스 `ServerTaskService`): `business_id=0`, `plan_json` `{academyId, action, type(LEDGER|WIKI), title, instructions, source, grant, role}`, `result_json` `{summary, approvals}`. 상태 queued → running → completed/failed. 이벤트 actor `SERVER`.
+- `AssistantRoomService`는 새 글을 저장하면 `AssistantRoomPosted(roomId, postId)` 이벤트를 낸다(맡긴 일 완료 판정용).
+
 ## 학교별 적중 리포트 (V1162)
 
 - `hit_reports`는 `easy_businesses` 소속 시험 정보, 분석 및 준비 요약, 3명 이상인 선택 집계 JSON, `ALL`/`RANGE` 기준과 사유, `DRAFT`/`CONFIRMED` 상태, 확정자·시각 및 리비전을 저장한다. `share_token`은 nullable unique이며 소프트 삭제와 회수 시 비운다.

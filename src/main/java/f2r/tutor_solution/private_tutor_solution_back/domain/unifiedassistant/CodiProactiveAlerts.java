@@ -64,7 +64,17 @@ class CodiProactiveAlerts {
   /** 「보강」이라고 메모한 등원·지각 기록. 결석 뒤 날짜에 있으면 그 결석은 보강이 잡힌 것으로 본다. */
   record Makeup(long studentId, LocalDate on) {}
 
-  record Alert(String kind, int priority, String title, String detail, List<Action> actions, String hideKey) {}
+  /** more: 펼쳐야 보이는 줄(금액·작업 번호 등). */
+  record Alert(String kind, int priority, String title, String detail, List<Action> actions, String hideKey,
+      List<String> more) {
+    Alert {
+      more = more == null ? List.of() : List.copyOf(more);
+    }
+
+    Alert(String kind, int priority, String title, String detail, List<Action> actions, String hideKey) {
+      this(kind, priority, title, detail, actions, hideKey, List.of());
+    }
+  }
 
   record ClassSlot(String time, String name) {}
 
@@ -139,7 +149,19 @@ class CodiProactiveAlerts {
     LocalDate today = LocalDate.now(clock);
     var hides = hides(principal, workspace);
     Facts facts = workspace == CodiAppAccess.PERSONAL ? personalFacts() : facts(principal, workspace, today, hides);
-    return greet(visible(compose(facts), hides, today), address(principal));
+    var shown = new ArrayList<>(visible(live(principal), hides, today));
+    shown.addAll(visible(compose(facts), hides, today));
+    return greet(List.copyOf(shown), address(principal));
+  }
+
+  @Autowired(required = false)
+  private ObjectProvider<CodiLiveCards> liveCards;
+
+  /** 맡긴 일 카드(상태·결과). 일반 알림 수({@link #MAX})와 따로 센다. */
+  private List<Alert> live(AuthenticatedPrincipal principal) {
+    var cards = liveCards == null ? null : liveCards.getIfAvailable();
+    if (cards == null) return List.of();
+    return safe(() -> cards.read(principal), List.of());
   }
 
   /** 아침 브리핑: 같은 알림 목록에 오늘 수업을 더한 제목 1줄 + 항목 3~5개. */
@@ -515,7 +537,7 @@ class CodiProactiveAlerts {
     var out = new ArrayList<>(alerts);
     var first = out.getFirst();
     out.set(0, new Alert(first.kind(), first.priority(), address + ", " + first.title(), first.detail(),
-        first.actions(), first.hideKey()));
+        first.actions(), first.hideKey(), first.more()));
     return List.copyOf(out);
   }
 
