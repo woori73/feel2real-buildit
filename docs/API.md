@@ -6528,6 +6528,24 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 
 대화 요청의 선택 필드 `alertRef`는 「코디가 먼저 찾은 일」 카드의 `ASK` 단추를 눌러 채운 요청을 보낼 때 화면이 그 단추의 `ref`(`ABSENCE_MAKEUP:<출결 id>-<id>…`, id 최대 20개)를 한 번 붙인 것이다. 형식이 다르면 서버가 버린다. 그 대화에서 만든 안내문 초안에 붙고, 원장이 승인·저장하면 그 결석 중 지금 알림에 남은 것만 해결로 남긴다. 선택 필드 `assistantSlots`는 기기에 등록한 비서의 번호 목록이다. 선택 필드 `assistants`는 `[{slot, name}]` 목록으로, 원장이 비서 설정에서 붙인 표시 이름만 담는다(`slot` 1~10 — 2026-12-11 5개에서 10개로, 1~5는 예전 뜻 그대로, `name`은 앞뒤 공백 제거 후 1~20자, 제어문자 금지 — 어긋난 항목은 서버가 버리고, 같은 번호가 여럿이면 처음 것만 쓴다). 기본 이름 「비서 N」이나 빈 이름은 앱이 보내지 않는다. 앱 패키지 이름은 전송하지 않는다. 서버는 모델에 `[기기에 등록한 비서] 「이름」=ASSISTANT_A, 이름 없음=ASSISTANT_3`처럼 이름과 카드 대상(ASSISTANT_A·B·3~10)을 알리고, 위임 카드 문구는 「비서 N」 대신 그 이름으로 보이며(이름이 없을 때만 「비서 N」), 코디는 비서를 이름으로만 부른다(이름이 없으면 비서 설정에서 이름을 붙여 달라고 안내). Android는 해당 앱의 공식 ACTION_SEND를 열고 보내기는 사용자가 누른다. 전송 여부를 외부 앱에서 관찰할 수 없어 진행 시각은 공유 화면을 연 때를 뜻한다. 상세 지시문·비교용 결과·검토 카드는 원장별 기기 IndexedDB에 7일 보관한다. 진행 카드는 한 줄 「(비서 이름)에게 맡긴 일: (지시 첫 줄) — 결과를 받으면 여기에 보입니다」로 보이고(비서 이름은 맡길 때 기기에 함께 저장한 이름, 없으면 기기 비서 설정의 이름, 그것도 없으면 「비서 N」), 지시 첫 줄과 전체는 기기에 저장한 글에서 읽는다. 서버 위임 표에는 이름·지시를 보내지 않으며, `summary`(일정조사·자료비교·공개조사)는 저장용 분류로 화면에 보이지 않는다. 기다리는 중(`WAITING`)에도 [취소]로 `POST …/delegations/{room}/{id}/dismiss`를 부른다. 선택 필드 `newChat`(boolean)은 앱 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청에만 `true`다(그 요청의 답을 받을 때까지 — 실패 뒤 다시 보내도 `true`). 서버는 같은 방 안에 새 대화를 만들어 그 턴을 저장하고 지금 대화로 삼으며, 응답 `conversationId`가 새 대화 id다. 모델에는 앞 대화의 턴과 자동 압축 요약을 보내지 않는다(기억 카드 `codi_person_memories`는 그대로 간다). 따로 붙이는 안내 줄은 없다. `conversationId`를 보낸 요청은 그 대화(내 방의 대화만, 아니면 400)를 이어 가고 지금 대화로 삼는다. 둘 다 없으면 지금 대화로 간다. 카드 승인·취소(`action`)는 `newChat`을 무시한다. 같은 `requestId`를 다시 보내면 대화를 또 만들지 않고 그 턴이 저장된 대화의 답을 돌려준다. 다시 붙기(`GET …/conversation/turns/{requestId}`)의 `answer.conversationId`도 그 턴이 저장된 대화다. 앞 대화에서 답을 만드는 중이면 새 대화 요청도 409(방마다 한 번에 한 턴)이고, 달리던 턴은 시작한 대화에 저장된다. `phone_action` 위임(`ASSISTANT_*`·`ASSISTANTS` + `DELEGATE`)의 `message`가 낱말 3개 미만이면서 공백 뺀 글자 12자 미만이면 카드를 만들지 않고 도구 오류로 모델에 돌려준다(지시 전문을 다시 쓰거나 직접 하게). 참·거짓·목록 값은 글로 바꾸지 않고 값 오류다. 앱이 닫혀 있는 동안 만료된 건은 대화 복귀 시 진행 카드에서 안내한다.
 
+### 코디 내 폰 연결 (V1220, 2026-12-12)
+
+모든 코디 사용자가 자기 휴대폰 한 대를 「코디 도우미」(오픈소스 폰 조작 앱의 공개 포크, 접근성 기반)로 연결한다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md. 쓰기 요청은 코디 Origin 검사.
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. |
+| POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
+| DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
+| PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 설치 카드용 `{show, needed}`. `needed`는 연결 전에 휴대폰 작업을 시켰을 때 한 번 true. |
+| GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
+| GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
+| WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |
+
+코디 대화 턴 전용 도구 `phone_task {goal}`(외부 커넥터 목록에는 없음): 서버가 화면 읽기 → 두뇌의 다음 동작 → 안전 검사 → 명령을 되풀이하고 `{status, summary, steps}`(+ 가린 화면 사진 최대 3장 이미지 블록)를 돌려준다. status: DONE·NEEDS_APPROVAL·HUMAN_INPUT·STEP_LIMIT·TIMEOUT·NOT_CONNECTED(`setupUrl:/codi/phone`)·OFFLINE·OFF·BUSY·FAILED. NEEDS_APPROVAL이면 승인 카드 `phone_task_approve {pending}`가 생기고, 원장이 누르면 그 동작 하나만 실행한다(모델이 직접 부르면 403 `use_draft_approval_card`).
+
 ### 코디 대화 모델 및 내신 Wiki 연결
 
 `POST /api/dashboard/codi-agent/conversation`의 선택 항목 `brain`은 `auto`(기본), `claude`, `chatgpt`다. `auto`와 값 없음은 서버 설정 `CODI_DEFAULT_BRAIN`(기본 `chatgpt`, `claude`로 되돌림)을 따르고, 화면의 「자동」 글자는 기본이 ChatGPT일 때 「자동 (ChatGPT)」로 보인다. `claude`·`chatgpt`를 직접 고르면 그 선택을 따른다. 선택한 모델은 기기의 로그인 계정별로 저장한다. 서버는 턴을 세 자리(자유대화·일반 업무·학원 핵심 업무)로 나누고 자리마다 공급자(`CODI_CHAT_PROVIDER`·`CODI_LIGHT_PROVIDER`·`CODI_WORK_PROVIDER`, 빈 값이면 `CODI_DEFAULT_BRAIN`)와 모델(`CODI_OPENAI_*_MODEL`·`CODI_CLAUDE_*_MODEL`)을 쓴다. 자유대화가 내부 표시로 넘기면 같은 턴을 다음 자리로 다시 돌리며 표시는 응답에 나오지 않는다(docs/codi/CODI_MODEL_POLICY_r1.md §3-1). ChatGPT는 OpenAI Responses API를 사용한다(예전 `CODI_OPENAI_MODEL`이 있으면 OpenAI 세 자리 모두 그 값). AI 사용 한도를 다 쓰면 503과 「이번 달 AI 사용 한도를 다 썼습니다. 관리자에게 알려 주세요.」를 반환한다(스트림 중이면 `error`에 같은 문장). 키는 `CODI_OPENAI_KEY_FILE`로 구성하고 키 값은 브라우저에 보내지 않는다. 설정이 없으면 503을 반환한다. 요청·응답 형식은 바뀌지 않았다.

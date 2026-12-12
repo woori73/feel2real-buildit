@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>내 폰 연결 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+  <link rel="stylesheet" href="/css/codi_phone.css?v=1">
+  <script defer src="/js/codi_phone.js?v=1"></script>
+</head>
+<body class="codi-page" th:attr="data-install-url=${installUrl},data-from-play=${fromPlay}">
+<header><strong>F2R 코디</strong><a href="/codi">‹ 코디</a></header>
+<main>
+  <h1>내 폰 연결</h1>
+  <p class="lead">한 번만 연결하면 「카톡 열어서 ○○방에 사진 보내 줘」처럼 말만 해도 코디가 내 휴대폰에서 직접 해요.
+    휴대폰에는 「코디 도우미」 앱이 함께 설치돼요.</p>
+  <p id="phoneOff" class="warn" hidden>휴대폰 조작이 지금 꺼져 있어요. 잠시 뒤 다시 열어 주세요.</p>
+
+  <section id="stateBox" class="phone-card" hidden aria-live="polite">
+    <div class="phone-state"><span id="stateDot" class="dot"></span><b id="stateText">확인 중…</b></div>
+    <p id="stateNote" class="note"></p>
+    <label class="switch"><input type="checkbox" id="enabledSwitch"> 코디가 내 휴대폰을 쓸 수 있게 하기</label>
+    <div class="actions">
+      <button type="button" id="reconnect">다시 연결하기</button>
+      <button type="button" id="disconnect" class="danger">연결 끊기</button>
+    </div>
+  </section>
+
+  <section id="consentBox" class="phone-card" hidden>
+    <h2>연결하기 전에 알려 드려요</h2>
+    <ul class="facts">
+      <li><b>보는 것</b> — 코디에게 일을 시켰을 때만, 휴대폰 화면에 보이는 글·버튼과 필요할 때 화면 사진을 봐요.</li>
+      <li><b>휴대폰에 남는 것</b> — 비밀번호·인증번호는 코디가 넣지 않아요. 그 칸은 직접 넣어 주세요.
+        화면 사진은 비밀번호 칸과 맨 위 알림줄을 가려 24시간만 보관하고, 본인만 볼 수 있어요.</li>
+      <li><b>꼭 먼저 묻는 것</b> — 결제·송금·주문·삭제·보내기·로그인 버튼은 누르기 전에 멈추고 「사람 확인 필요」 카드를 띄워요.
+        승인하면 그 동작 하나만 해요.</li>
+      <li><b>끊는 방법</b> — 이 화면의 「연결 끊기」 한 번이면 바로 끊겨요. 휴대폰에서 「코디 도우미」를 지워도 돼요.</li>
+    </ul>
+    <label class="agree"><input type="checkbox" id="agree"> 위 내용을 읽었고 연결에 동의해요</label>
+    <button type="button" id="start" class="primary" disabled>동의하고 연결 시작</button>
+  </section>
+
+  <ol id="steps" class="steps" hidden>
+    <li id="stepInstall">
+      <h2>「코디 도우미」 설치</h2>
+      <p>아래 버튼을 누르면 설치 화면이 열려요. 「설치」를 누르세요.</p>
+      <p id="sideloadNote" class="note" hidden>스토어 밖에서 받는 앱이라 「이 출처 허용」이 나오면 허용한 뒤 「설치」를 누르세요.</p>
+      <a id="installLink" class="primary" target="_blank" rel="noopener">코디 도우미 설치</a>
+    </li>
+    <li id="stepAccess">
+      <h2>접근성 켜기</h2>
+      <p>휴대폰 설정 → 접근성 → 설치된 앱 → 「코디 도우미」 → 켜기.</p>
+      <p class="note">안드로이드 13 이상에서 「제한된 설정」이라고 막히면: 설정 → 애플리케이션 → 「코디 도우미」 → 오른쪽 위 ⋮ →
+        「제한된 설정 허용」을 누른 뒤 다시 켜세요.</p>
+      <div class="actions native-only" hidden>
+        <button type="button" id="openAccess">접근성 화면 열기</button>
+        <button type="button" id="openAppInfo">앱 정보 열기</button>
+      </div>
+    </li>
+    <li id="stepBattery">
+      <h2>배터리 「제한 없음」</h2>
+      <p>설정 → 애플리케이션 → 「코디 도우미」 → 배터리 → 「제한 없음」. 그래야 화면이 꺼져도 연결이 이어져요.</p>
+      <div class="actions native-only" hidden><button type="button" id="openBattery">배터리 설정 열기</button></div>
+    </li>
+    <li id="stepConnect">
+      <h2>코디와 연결</h2>
+      <div id="autoConnect" hidden>
+        <p>버튼을 누르고 휴대폰에 뜨는 「코디와 연결할까요?」에서 「연결」을 누르세요.</p>
+        <button type="button" id="connectNative" class="primary">코디 도우미와 연결</button>
+      </div>
+      <div id="copyConnect">
+        <p id="copyWhy" class="note">「코디 도우미」 앱을 열고 설정의 연결 칸(Reverse Connection)에 아래 두 값을 붙여 넣은 뒤,
+          연결을 켜고 「Reconnect After Restart」도 켜세요.</p>
+        <div class="copy-row"><span>주소</span><code id="urlValue"></code><button type="button" data-copy="urlValue">복사</button></div>
+        <div class="copy-row" id="tokenRow"><span>열쇠</span><code id="tokenValue"></code><button type="button" data-copy="tokenValue">복사</button></div>
+        <p id="tokenGone" class="note" hidden>열쇠는 처음 한 번만 보여요. 다시 필요하면 「다시 연결하기」로 새 열쇠를 받으세요(이전 열쇠는 바로 막혀요).</p>
+      </div>
+    </li>
+    <li id="stepDone">
+      <h2>확인</h2>
+      <p>연결되면 위에 「연결됨」이 떠요. 그다음엔 코디에게 말만 하면 돼요.</p>
+      <a class="primary" href="/codi">코디로 돌아가기</a>
+    </li>
+  </ol>
+  <p id="message" class="note" role="status"></p>
+</main>
+</body>
+</html>

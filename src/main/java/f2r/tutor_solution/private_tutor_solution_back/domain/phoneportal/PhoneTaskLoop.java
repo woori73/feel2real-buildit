@@ -1,0 +1,389 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 서버 쪽 휴대폰 작업 고리: 화면 읽기(접근성 트리 먼저, 필요할 때만 사진) → 두뇌가 다음 동작 하나 → 안전 검사 → 휴대폰에 명령 → 되풀이.
+ *
+ * <p>걸음 상한·시간 상한이 있다. 마지막 버튼 앞에서는 멈추고 그 동작 하나를 승인 대기로 둔다(승인하면 그 하나만 실행).
+ * 비밀번호·인증번호 칸에는 절대 입력하지 않는다. 결과로는 짧은 요약과 가린 화면 사진 최대 3장만 돌려준다.
+ */
+@Slf4j
+@Service
+public class PhoneTaskLoop implements PhoneTaskRunner {
+  static final int MAX_SCREENSHOTS = 3;
+  static final Duration APPROVAL_WINDOW = Duration.ofMinutes(10);
+  static final int RESULT_LIMIT = 500;
+
+  record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires) {
+    @Override
+    public String toString() {
+      return "Pending[" + kind + "]";
+    }
+  }
+
+  private record Shot(byte[] jpeg, String id) {}
+
+  private final PhoneBrain brain;
+  private final PhonePortalConnections links;
+  private final PhonePortalAccess access;
+  private final PhonePortalStore store;
+  private final PhoneScreenshots screenshots;
+  private final InstantSource clock;
+  private final int maxSteps;
+  private final Duration taskLimit;
+  private final long settleMs;
+  private final Set<Long> busy = ConcurrentHashMap.newKeySet();
+  private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+
+  PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
+      PhoneScreenshots screenshots, InstantSource clock,
+      @Value("${codi.phone-portal.max-steps:25}") int maxSteps,
+      @Value("${codi.phone-portal.task-seconds:100}") long taskSeconds,
+      @Value("${codi.phone-portal.settle-ms:700}") long settleMs) {
+    this.brain = brain;
+    this.links = links;
+    this.access = access;
+    this.store = store;
+    this.screenshots = screenshots;
+    this.clock = clock;
+    this.maxSteps = maxSteps;
+    this.taskLimit = Duration.ofSeconds(taskSeconds);
+    this.settleMs = settleMs;
+  }
+
+  @Override
+  public boolean offered(long userId) {
+    return access.globalEnabled();
+  }
+
+  /** 시작할 수 있는 상태인가. 안 되면 그 이유의 결과, 되면 null. */
+  private Result blocked(long userId) {
+    if (!access.globalEnabled()) return Result.of(Status.OFF, "휴대폰 조작이 지금 꺼져 있어요.");
+    var status = access.status(userId);
+    if (!status.issued()) {
+      access.markNeeded(userId);
+      return Result.of(Status.NOT_CONNECTED, "아직 휴대폰이 연결되지 않았어요. 코디 설정의 「내 폰 연결」에서 한 번만 연결하면 바로 할 수 있어요.");
+    }
+    if (!status.enabled()) return Result.of(Status.OFF, "「내 폰 연결」 스위치가 꺼져 있어요.");
+    if (!links.online(userId))
+      return Result.of(Status.OFFLINE, "휴대폰이 지금 연결돼 있지 않아요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.");
+    return null;
+  }
+
+  @Override
+  public Result run(long userId, String goal) {
+    if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
+    var stop = blocked(userId);
+    if (stop != null) return stop;
+    if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요. 끝나면 다시 할게요.");
+    String runId = UUID.randomUUID().toString();
+    var shots = new ArrayDeque<Shot>();
+    int step = 0;
+    try {
+      Instant deadline = clock.instant().plus(taskLimit);
+      Deque<String> recent = new ArrayDeque<>();
+      List<JsonNode> apps = null;
+      boolean wantImage = false;
+      for (step = 1; step <= maxSteps; step++) {
+        if (clock.instant().isAfter(deadline)) {
+          log(userId, runId, step, "loop", "timeout");
+          return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요. 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
+        }
+        var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+        String jpeg = null;
+        if (wantImage) {
+          wantImage = false;
+          var shot = capture(userId, runId, screen, shots);
+          if (shot != null) jpeg = Base64.getEncoder().encodeToString(shot.jpeg());
+        }
+        var move = brain.next(goal, observation(screen, recent), jpeg);
+        var args = move.args() == null ? Map.<String, Object>of() : move.args();
+        String tool = move.tool() == null ? "" : move.tool();
+        switch (tool) {
+          case "phone_screen" -> {
+            wantImage = true;
+            log(userId, runId, step, "screen", "ok");
+            continue;
+          }
+          case "phone_done" -> {
+            capture(userId, runId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
+            log(userId, runId, step, "done", "ok");
+            return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
+          }
+          case "phone_ask_approval", "phone_tap" -> {
+            var node = screen.node(number(args.get("node")));
+            if (node == null) {
+              remember(recent, "없는 번호를 골랐어요");
+              log(userId, runId, step, "tap", "missing");
+              continue;
+            }
+            if ("phone_ask_approval".equals(tool) || PhoneSafety.finalAction(node))
+              return pause(userId, runId, step, "tap", node, null, screen, shots);
+            links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+            remember(recent, "눌렀음: " + describe(node));
+            log(userId, runId, step, "tap", "ok");
+          }
+          case "phone_type" -> {
+            var node = screen.node(number(args.get("node")));
+            String value = text(args.get("text"));
+            if (node == null) {
+              remember(recent, "없는 번호를 골랐어요");
+              log(userId, runId, step, "type", "missing");
+              continue;
+            }
+            if (PhoneSafety.passwordField(node)) {
+              capture(userId, runId, screen, shots);
+              log(userId, runId, step, "type", "human_input");
+              return result(Status.HUMAN_INPUT, "비밀번호·인증번호 칸이에요. 이 칸은 직접 넣어 주세요. 넣은 뒤 다시 말씀해 주시면 이어서 할게요.",
+                  null, shots, step);
+            }
+            if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
+            type(userId, node, value);
+            remember(recent, "입력했음: " + describe(node));
+            log(userId, runId, step, "type", "ok");
+          }
+          case "phone_scroll" -> {
+            scroll(userId, screen, text(args.get("dir")));
+            remember(recent, "넘겼음: " + text(args.get("dir")));
+            log(userId, runId, step, "scroll", "ok");
+          }
+          case "phone_back" -> {
+            links.call(userId, PortalProtocol.back());
+            remember(recent, "뒤로 갔음");
+            log(userId, runId, step, "back", "ok");
+          }
+          case "phone_open_app" -> {
+            if (apps == null) apps = list(links.call(userId, PortalProtocol.packages()));
+            String name = text(args.get("name"));
+            String target = packageFor(apps, name);
+            if (target == null) {
+              remember(recent, "앱을 찾지 못했음: " + clip(name, 40));
+              log(userId, runId, step, "open_app", "missing");
+              continue;
+            }
+            links.call(userId, PortalProtocol.launch(target));
+            remember(recent, "앱을 열었음: " + clip(name, 40));
+            log(userId, runId, step, "open_app", "ok");
+          }
+          default -> {
+            log(userId, runId, step, "unknown", "refused");
+            return result(Status.FAILED, "다음 동작을 정하지 못했어요. 다시 말씀해 주세요.", null, shots, step);
+          }
+        }
+        settle();
+      }
+      log(userId, runId, maxSteps, "loop", "step_limit");
+      return result(Status.STEP_LIMIT, "정한 걸음 안에 끝내지 못해 멈췄어요. 이어서 하려면 다시 말씀해 주세요.", null, shots, maxSteps);
+    } catch (PhonePortalConnections.Offline offline) {
+      log(userId, runId, step, "loop", "offline");
+      return result(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.", null, shots, step);
+    } catch (PhonePortalConnections.Refused refused) {
+      log(userId, runId, step, "loop", "refused");
+      return result(Status.FAILED, refusal(refused.getMessage()), null, shots, step);
+    } catch (RuntimeException failed) {
+      log.warn("phone task failed type={}", failed.getClass().getSimpleName());
+      log(userId, runId, step, "loop", "failed");
+      return result(Status.FAILED, "휴대폰 작업을 끝내지 못했어요. 다시 말씀해 주세요.", null, shots, step);
+    } finally {
+      busy.remove(userId);
+    }
+  }
+
+  @Override
+  public Result approve(long userId, String pendingId) {
+    var waiting = pendingId == null ? null : pending.get(pendingId);
+    if (waiting == null || waiting.userId() != userId)
+      return Result.of(Status.FAILED, "승인할 휴대폰 동작을 찾지 못했어요. 다시 시켜 주세요.");
+    var stop = blocked(userId);
+    if (stop != null) return stop;
+    if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요.");
+    try {
+      // 승인은 한 번만: 먼저 꺼낸 쪽만 실행한다.
+      if (!pending.remove(pendingId, waiting)) return Result.of(Status.FAILED, "이미 처리한 승인이에요.");
+      if (!waiting.expires().isAfter(clock.instant())) return Result.of(Status.FAILED, "승인 시간이 지났어요. 다시 시켜 주세요.");
+      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      var target = screen.find(waiting.target());
+      if (target == null) {
+        log(userId, waiting.runId(), 0, "approve", "screen_changed");
+        return Result.of(Status.FAILED, "화면이 바뀌어 누르지 않았어요. 다시 시켜 주세요.");
+      }
+      if ("type".equals(waiting.kind())) {
+        if (PhoneSafety.passwordField(target))
+          return Result.of(Status.HUMAN_INPUT, "비밀번호·인증번호 칸이에요. 이 칸은 직접 넣어 주세요.");
+        type(userId, target, waiting.text());
+      } else {
+        links.call(userId, PortalProtocol.tap(target.centerX(), target.centerY()));
+      }
+      log(userId, waiting.runId(), 0, "approve_" + waiting.kind(), "ok");
+      settle();
+      var shots = new ArrayDeque<Shot>();
+      capture(userId, waiting.runId(), PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
+      String what = target.label().isEmpty() ? "승인한 동작" : "「" + clip(target.label(), 40) + "」";
+      return result(Status.DONE, what + ("type".equals(waiting.kind()) ? " 칸에 입력했어요." : "을(를) 눌렀어요."), null, shots, 1);
+    } catch (PhonePortalConnections.Offline offline) {
+      return Result.of(Status.OFFLINE, "휴대폰 연결이 끊어졌어요.");
+    } catch (PhonePortalConnections.Refused refused) {
+      return Result.of(Status.FAILED, refusal(refused.getMessage()));
+    } finally {
+      busy.remove(userId);
+    }
+  }
+
+  private Result pause(long userId, String runId, int step, String kind, PhoneScreen.Node node, String value,
+      PhoneScreen screen, Deque<Shot> shots) {
+    String id = UUID.randomUUID().toString();
+    pending.put(id, new Pending(id, userId, runId, kind, node, value, clock.instant().plus(APPROVAL_WINDOW)));
+    capture(userId, runId, screen, shots);
+    log(userId, runId, step, "pause_" + kind, "awaiting_approval");
+    String what = node.label().isEmpty() ? "이 버튼" : "「" + clip(node.label(), 40) + "」";
+    String summary = "type".equals(kind) ? what + " 칸에 입력할까요? 사람 확인이 필요해요." : what + " 누를까요? 사람 확인이 필요해요.";
+    return result(Status.NEEDS_APPROVAL, summary, id, shots, step);
+  }
+
+  private Result result(Status status, String summary, String pendingId, Deque<Shot> shots, int steps) {
+    var images = new ArrayList<byte[]>();
+    var ids = new ArrayList<String>();
+    for (var shot : shots) {
+      images.add(shot.jpeg());
+      ids.add(shot.id());
+    }
+    return new Result(status, summary, pendingId, images, ids, Math.max(0, steps));
+  }
+
+  /** 가린 화면 사진 한 장을 찍어 보관하고 최근 3장 목록에 넣는다. 화면을 찍을 수 없는 앱이면 건너뛴다. */
+  private Shot capture(long userId, String runId, PhoneScreen screen, Deque<Shot> shots) {
+    try {
+      var png = links.call(userId, PortalProtocol.screenshot());
+      byte[] jpeg = PhoneScreenshots.masked(png.asText(""), screen.width(), screen.height(), screen.passwordRects());
+      if (jpeg == null) return null;
+      var shot = new Shot(jpeg, screenshots.keep(userId, runId, jpeg));
+      shots.addLast(shot);
+      while (shots.size() > MAX_SCREENSHOTS) shots.removeFirst();
+      return shot;
+    } catch (PhonePortalConnections.Refused unavailable) {
+      return null;
+    }
+  }
+
+  private void type(long userId, PhoneScreen.Node node, String value) {
+    links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+    links.call(userId, PortalProtocol.input(value == null ? "" : value));
+  }
+
+  private void scroll(long userId, PhoneScreen screen, String dir) {
+    int w = Math.max(screen.width(), 1), h = Math.max(screen.height(), 1);
+    int cx = w / 2, cy = h / 2;
+    var command = switch (dir == null ? "" : dir.strip().toLowerCase(Locale.ROOT)) {
+      case "up", "위" -> PortalProtocol.swipe(cx, h * 3 / 10, cx, h * 7 / 10, 300);
+      case "left", "왼쪽" -> PortalProtocol.swipe(w * 3 / 10, cy, w * 8 / 10, cy, 300);
+      case "right", "오른쪽" -> PortalProtocol.swipe(w * 8 / 10, cy, w * 2 / 10, cy, 300);
+      default -> PortalProtocol.swipe(cx, h * 7 / 10, cx, h * 3 / 10, 300);
+    };
+    links.call(userId, command);
+  }
+
+  private static List<JsonNode> list(JsonNode packages) {
+    var apps = new ArrayList<JsonNode>();
+    if (packages != null && packages.isArray()) packages.forEach(apps::add);
+    return apps;
+  }
+
+  /** 앱 이름(사용자가 부르는 이름)으로 설치된 앱 패키지를 찾는다: 이름이 같은 것 → 이름에 들어 있는 것 → 패키지 이름. */
+  static String packageFor(List<JsonNode> apps, String name) {
+    String wanted = name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+    if (wanted.isEmpty()) return null;
+    for (var app : apps)
+      if (app.path("label").asText("").strip().toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
+    for (var app : apps) {
+      String label = app.path("label").asText("").strip().toLowerCase(Locale.ROOT);
+      if (!label.isEmpty() && (label.contains(wanted) || wanted.contains(label))) return app.path("packageName").asText(null);
+    }
+    for (var app : apps)
+      if (app.path("packageName").asText("").toLowerCase(Locale.ROOT).contains(wanted)) return app.path("packageName").asText(null);
+    return null;
+  }
+
+  private static String observation(PhoneScreen screen, Deque<String> recent) {
+    var body = new LinkedHashMap<String, Object>(screen.observation());
+    if (!recent.isEmpty()) body.put("recent", List.copyOf(recent));
+    return PortalProtocol.JSON.writeValueAsString(body);
+  }
+
+  private static void remember(Deque<String> recent, String line) {
+    recent.addLast(line);
+    while (recent.size() > 5) recent.removeFirst();
+  }
+
+  private static String describe(PhoneScreen.Node node) {
+    return node.n() + (node.label().isEmpty() ? "" : " " + clip(PhoneSafety.passwordField(node) ? "(비밀번호 칸)" : node.label(), 30));
+  }
+
+  private static String refusal(String message) {
+    String text = message == null ? "" : message;
+    if (text.contains("Accessibility"))
+      return "휴대폰의 「코디 도우미」 접근성 권한이 꺼져 있어요. 「내 폰 연결」 화면의 2단계를 다시 해 주세요.";
+    if (text.contains("phone_no_answer")) return "휴대폰이 답하지 않아요. 화면을 켜고 다시 말씀해 주세요.";
+    return "휴대폰이 이 동작을 받지 못했어요. 다시 말씀해 주세요.";
+  }
+
+  private static int number(Object value) {
+    if (value instanceof Number number) return number.intValue();
+    try {
+      return value == null ? -1 : Integer.parseInt(value.toString().strip());
+    } catch (NumberFormatException wrong) {
+      return -1;
+    }
+  }
+
+  private static String text(Object value) {
+    return value == null ? "" : value.toString();
+  }
+
+  private static String clip(String text, int limit) {
+    String flat = text == null ? "" : text.strip();
+    return flat.length() > limit ? flat.substring(0, limit) : flat;
+  }
+
+  private void settle() {
+    if (settleMs <= 0) return;
+    try {
+      Thread.sleep(settleMs);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private void log(long userId, String runId, int step, String action, String outcome) {
+    try {
+      store.logEvent(userId, runId, step, action, outcome, clock.instant());
+    } catch (RuntimeException failed) {
+      log.debug("phone portal event log failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+
+  @Scheduled(fixedDelay = 60_000)
+  void expire() {
+    var now = clock.instant();
+    pending.values().removeIf(p -> !p.expires().isAfter(now));
+  }
+}

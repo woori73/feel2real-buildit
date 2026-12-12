@@ -27,6 +27,9 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- 「내 폰 연결」: 휴대폰 조작 앱 「코디 도우미」(공개 포크) 또는 그 원본이 설치돼 있는지 본다. -->
+        <package android:name="kr.co.feel2real.codi.helper" />
+        <package android:name="com.mobilerun.portal" />
     </queries>
 
     <application

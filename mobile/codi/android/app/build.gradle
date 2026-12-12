@@ -12,6 +12,9 @@ def assistantLabel = { String key ->
     if (!(v ==~ /[\p{L}\p{N} ]{0,20}/)) throw new GradleException("Invalid ${key}")
     v
 }
+// 「코디 도우미」(공개 포크) 서명 인증서 SHA-256. 비어 있으면 자동 연결을 끄고 복사 연결로 안내한다.
+def helperCert = providers.gradleProperty('codiHelperCertSha256').getOrElse('').trim()
+if (!(helperCert ==~ /|([0-9A-Fa-f]{2}:?){32}/)) throw new GradleException("Invalid codiHelperCertSha256")
 def assistantA = assistantPkg('codiAssistantAPkg'), assistantB = assistantPkg('codiAssistantBPkg')
 def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.android.youtube', 'com.lgeha.nuts'] + [assistantA, assistantB].findAll { it }
 
@@ -22,6 +25,7 @@ android {
     defaultConfig {
         // 휴대폰 시연(.demo) 빌드는 스테이징과 함께 폐지(2026-12-10). 스토어 앱에서는 항상 false.
         buildConfigField "boolean", "PHONE_DEMO", "false"
+        buildConfigField "String", "HELPER_CERT_SHA256", "\"${helperCert}\""
         buildConfigField "String", "ASSISTANT_A_PKG", "\"${assistantA}\""
         buildConfigField "String", "ASSISTANT_B_PKG", "\"${assistantB}\""
         buildConfigField "String", "ASSISTANT_A_LABEL", "\"${assistantLabel('codiAssistantALabel')}\""

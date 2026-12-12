@@ -1,0 +1,189 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 사용자별 살아 있는 휴대폰 연결. 사용자 한 명에 연결 하나(새 연결이 오면 예전 연결을 닫는다), 서버 전체 상한은 설정값.
+ *
+ * <p>연결마다 스레드를 붙잡지 않는다. 명령은 id를 붙여 보내고 답은 같은 id의 CompletableFuture로 받는다.
+ * 다른 사용자의 연결은 사용자 id로만 찾으므로 섞이지 않는다.
+ */
+@Slf4j
+@Component
+public class PhonePortalConnections {
+  /** 휴대폰이 꺼졌거나 연결되지 않았다. */
+  public static final class Offline extends RuntimeException {
+    Offline() {
+      super("phone_offline");
+    }
+  }
+
+  /** 휴대폰이 명령을 거절했다(접근성 꺼짐·화면 캡처 막힘 등). */
+  public static final class Refused extends RuntimeException {
+    Refused(String message) {
+      super(message);
+    }
+  }
+
+  static final int CLOSE_REPLACED = 4000;
+  static final int CLOSE_REVOKED = 4001;
+  static final int CLOSE_FULL = 1013;
+
+  private final class Link {
+    final long userId;
+    final PortalLink portal;
+    final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    volatile Instant touched;
+    volatile Instant written;
+
+    Link(long userId, PortalLink portal, Instant now) {
+      this.userId = userId;
+      this.portal = portal;
+      this.touched = now;
+      this.written = now;
+    }
+
+    void fail(RuntimeException reason) {
+      pending.values().forEach(f -> f.completeExceptionally(reason));
+      pending.clear();
+    }
+  }
+
+  private final Map<Long, Link> links = new ConcurrentHashMap<>();
+  private final PhonePortalStore store;
+  private final InstantSource clock;
+  private final int maxConnections;
+  private final Duration commandTimeout;
+
+  PhonePortalConnections(PhonePortalStore store, InstantSource clock,
+      @Value("${codi.phone-portal.max-connections:2000}") int maxConnections,
+      @Value("${codi.phone-portal.command-timeout-seconds:20}") long commandTimeoutSeconds) {
+    this.store = store;
+    this.clock = clock;
+    this.maxConnections = maxConnections;
+    this.commandTimeout = Duration.ofSeconds(commandTimeoutSeconds);
+  }
+
+  /** 새 연결을 받을 자리가 있는가. 같은 사용자의 다시 연결은 자리를 하나 바꿀 뿐이라 늘 받는다. */
+  public boolean hasRoom(long userId) {
+    return links.containsKey(userId) || links.size() < maxConnections;
+  }
+
+  /** 연결을 등록한다. 자리가 없으면 false. 같은 사용자의 예전 연결은 닫는다. */
+  public boolean open(long userId, PortalLink portal) {
+    if (!hasRoom(userId)) return false;
+    var now = clock.instant();
+    var previous = links.put(userId, new Link(userId, portal, now));
+    if (previous != null && previous.portal != portal) {
+      previous.fail(new Offline());
+      previous.portal.close(CLOSE_REPLACED, "replaced");
+    }
+    touch(userId, now);
+    return true;
+  }
+
+  public void closed(long userId, PortalLink portal) {
+    var link = links.get(userId);
+    if (link != null && link.portal == portal && links.remove(userId, link)) {
+      link.fail(new Offline());
+      touch(userId, clock.instant());
+    }
+  }
+
+  /** 휴대폰에서 온 글. 기다리던 답이면 그 명령을 끝낸다. 알림(events/device)과 모르는 답은 버린다(저장하지 않음). */
+  public void message(long userId, PortalLink portal, String text) {
+    var link = links.get(userId);
+    if (link == null || link.portal != portal) return;
+    link.touched = clock.instant();
+    PortalProtocol.decode(text).ifPresent(reply -> {
+      var future = link.pending.remove(reply.id());
+      if (future == null) return;
+      if (reply.ok()) future.complete(reply.result());
+      else future.completeExceptionally(new Refused(reply.error()));
+    });
+  }
+
+  public boolean online(long userId) {
+    return links.containsKey(userId);
+  }
+
+  public int size() {
+    return links.size();
+  }
+
+  /** 명령을 보내고 답을 기다린다(이 사용자 휴대폰에만). */
+  public JsonNode call(long userId, PortalProtocol.Command command) {
+    var link = links.get(userId);
+    if (link == null) throw new Offline();
+    String id = UUID.randomUUID().toString();
+    var future = new CompletableFuture<JsonNode>();
+    link.pending.put(id, future);
+    try {
+      link.portal.send(PortalProtocol.encode(id, command));
+      return future.get(commandTimeout.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (IOException | TimeoutException failed) {
+      throw new Refused("phone_no_answer");
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new Refused("interrupted");
+    } catch (ExecutionException failed) {
+      if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
+      throw new Refused("phone_error");
+    } finally {
+      link.pending.remove(id);
+    }
+  }
+
+  /** 열쇠를 끊거나 스위치를 끈 사용자의 연결을 바로 닫는다. */
+  public void disconnect(long userId) {
+    var link = links.remove(userId);
+    if (link == null) return;
+    link.fail(new Offline());
+    link.portal.close(CLOSE_REVOKED, "revoked");
+  }
+
+  public void disconnectAll() {
+    links.keySet().forEach(this::disconnect);
+  }
+
+  /** 30초마다 ping: 끊긴 연결을 일찍 알아채고 중간 장비의 무활동 끊김을 막는다. 마지막 접속 시각은 연결마다 5분에 한 번만 쓴다. */
+  @Scheduled(fixedDelayString = "${codi.phone-portal.ping-ms:30000}")
+  void ping() {
+    var now = clock.instant();
+    links.values().forEach(link -> {
+      try {
+        link.portal.ping();
+      } catch (IOException | RuntimeException failed) {
+        closed(link.userId, link.portal);
+        return;
+      }
+      if (!link.written.isAfter(now.minusSeconds(300))) {
+        link.written = now;
+        touch(link.userId, now);
+      }
+    });
+  }
+
+  private void touch(long userId, Instant now) {
+    try {
+      store.touch(userId, now);
+    } catch (RuntimeException failed) {
+      log.debug("phone portal last-seen update failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+}

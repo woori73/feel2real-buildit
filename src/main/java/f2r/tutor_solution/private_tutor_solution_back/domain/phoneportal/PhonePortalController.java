@@ -1,0 +1,171 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * 「내 폰 연결」 화면과 API. 모든 코디 사용자가 자기 계정에 자기 휴대폰 한 대를 연결한다(다른 사람 것은 보이지도 않는다).
+ * 관리자 전체 스위치는 /api/admin/phone-portal/switch(관리자만, SecurityConfig의 /api/admin/**).
+ */
+@Controller
+class PhonePortalController {
+  /**
+   * 설치 주소 기본값: 오픈소스 원본의 공식 릴리스(Play 스토어에 없음, 2026-12-12 확인).
+   * 「코디 도우미」 포크를 공개 배포하면 codi.phone-portal.install-url(Play 페이지 또는 포크 릴리스)로 바꾼다.
+   */
+  static final String OFFICIAL_RELEASE = "https://github.com/droidrun/mobilerun-portal/releases/latest";
+
+  private final PhonePortalAccess access;
+  private final PhoneScreenshots screenshots;
+  private final List<String> origins;
+  private final String publicUrl;
+  private final String installOverride;
+
+  PhonePortalController(PhonePortalAccess access, PhoneScreenshots screenshots,
+      @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins,
+      @Value("${codi.phone-portal.public-url:}") String publicUrl,
+      @Value("${codi.phone-portal.install-url:}") String installUrl) {
+    this.access = access;
+    this.screenshots = screenshots;
+    this.origins = origins;
+    this.publicUrl = publicUrl == null ? "" : publicUrl.strip();
+    this.installOverride = installUrl == null ? "" : installUrl.strip();
+  }
+
+  @GetMapping("/codi/phone")
+  String page(HttpServletResponse response, Model model) {
+    response.setHeader("Cache-Control", "no-store");
+    model.addAttribute("installUrl", installUrl());
+    model.addAttribute("fromPlay", installUrl().startsWith("https://play.google.com/"));
+    return "codi_phone";
+  }
+
+  String installUrl() {
+    return installOverride.isEmpty() ? OFFICIAL_RELEASE : installOverride;
+  }
+
+  /** 휴대폰 앱에 넣을 주소: 설정값이 있으면 그 값, 없으면 지금 접속한 주소의 wss 판. */
+  String socketUrl(HttpServletRequest request) {
+    if (!publicUrl.isEmpty()) return publicUrl;
+    String scheme = "https".equalsIgnoreCase(request.getScheme()) ? "wss" : "ws";
+    int port = request.getServerPort();
+    boolean defaultPort = port <= 0 || port == 80 || port == 443;
+    return scheme + "://" + request.getServerName() + (defaultPort ? "" : ":" + port) + PhonePortalSocket.PATH;
+  }
+
+  private void sameSite(HttpServletRequest request) {
+    if (!origins.contains(Objects.toString(request.getHeader("Origin"), "")))
+      throw new AccessDeniedException("코디 화면에서 다시 시도해 주세요.");
+  }
+
+  private Map<String, Object> view(long userId, HttpServletRequest request) {
+    var status = access.status(userId);
+    var body = new LinkedHashMap<String, Object>();
+    body.put("available", status.available());
+    body.put("connected", status.issued());
+    body.put("enabled", status.enabled());
+    body.put("online", status.online());
+    body.put("tokenHint", status.tokenHint());
+    body.put("lastSeen", status.lastSeen() == null ? null : status.lastSeen().toString());
+    body.put("url", socketUrl(request));
+    body.put("installUrl", installUrl());
+    return body;
+  }
+
+  /** 코디 대화 화면의 「코디 도우미 설치」 카드용: 연결 전인지, 휴대폰 작업이 막 필요했는지. */
+  @GetMapping("/api/codi/phone/offer")
+  @ResponseBody
+  ResponseEntity<Map<String, Object>> offer(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
+    var status = access.status(principal.userId());
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        "show", status.available() && !status.issued(), "needed", access.takeNeeded(principal.userId())));
+  }
+
+  @GetMapping("/api/codi/phone")
+  @ResponseBody
+  ResponseEntity<Map<String, Object>> status(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletRequest request) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(view(principal.userId(), request));
+  }
+
+  record TokenInput(Boolean consent) {}
+
+  /** 동의 뒤 열쇠 발급. 열쇠 글은 이 응답에서 한 번만 나온다. */
+  @PostMapping("/api/codi/phone/token")
+  @ResponseBody
+  ResponseEntity<Map<String, Object>> issue(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletRequest request, @RequestBody TokenInput input) {
+    sameSite(request);
+    PhonePortalAccess.Issued issued;
+    try {
+      issued = access.issue(principal.userId(), input != null && Boolean.TRUE.equals(input.consent()));
+    } catch (IllegalArgumentException missingConsent) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "먼저 내용을 읽고 동의해 주세요.");
+    } catch (IllegalStateException off) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "휴대폰 조작이 지금 꺼져 있어요.");
+    }
+    var body = view(principal.userId(), request);
+    body.put("token", issued.token());
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+  }
+
+  /** 「연결 끊기」. */
+  @DeleteMapping("/api/codi/phone")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void revoke(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request) {
+    sameSite(request);
+    access.revoke(principal.userId());
+  }
+
+  record SwitchInput(boolean enabled) {}
+
+  /** 본인 스위치(끄면 휴대폰 접속을 받지 않는다). */
+  @PutMapping("/api/codi/phone/enabled")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void enable(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request,
+      @RequestBody SwitchInput input) {
+    sameSite(request);
+    access.setEnabled(principal.userId(), input.enabled());
+  }
+
+  /** 가린 화면 사진(본인 것, 24시간). */
+  @GetMapping("/api/codi/phone/screens/{id}")
+  ResponseEntity<byte[]> screen(@AuthenticationPrincipal AuthenticatedPrincipal principal, @PathVariable String id) {
+    if (!id.matches("[0-9a-f-]{36}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return screenshots.read(principal.userId(), id)
+        .map(bytes -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG).body(bytes))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
+  @GetMapping("/api/admin/phone-portal/switch")
+  @ResponseBody
+  Map<String, Object> globalSwitch() {
+    return Map.of("enabled", access.globalEnabled());
+  }
+
+  @PutMapping("/api/admin/phone-portal/switch")
+  @ResponseBody
+  Map<String, Object> setGlobalSwitch(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request,
+      @RequestBody SwitchInput input) {
+    sameSite(request);
+    if (!"ADMIN".equals(principal.role())) throw new AccessDeniedException("관리자만 바꿀 수 있어요.");
+    access.setGlobal(principal.userId(), input.enabled());
+    return Map.of("enabled", access.globalEnabled());
+  }
+}
