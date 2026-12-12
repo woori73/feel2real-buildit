@@ -49,7 +49,7 @@
       + omissions + '개</p></div></section>'
       + PHReview.summaryHtml(sections, '<div class="nt-review-actions"><button type="button" class="nt-btn" data-action="restart">다시 풀기</button></div>')
       + sections[0].items.map(vocabularyCard).join('');
-    PHReview.mount(body, sections, { onlyWrong: false });
+    PHReview.mount(body, sections, { onlyWrong: true });
   }
 
   function tick() {

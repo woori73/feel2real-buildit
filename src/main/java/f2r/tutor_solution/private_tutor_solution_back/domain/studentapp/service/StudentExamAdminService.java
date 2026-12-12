@@ -188,7 +188,9 @@ public class StudentExamAdminService {
         : results.findTop200ByBusinessIdOrderBySubmittedAtDesc(businessId);
     Map<Long, String> names = students.findAllById(list.stream().map(StudentExamResult::getStudentId).distinct().toList())
         .stream().collect(Collectors.toMap(EasyStudent::getStudentId, s -> String.valueOf(s.getName())));
-    Map<Long, TpAttempt> byAttempt = attempts.findAllById(list.stream().map(StudentExamResult::getAttemptId).toList())
+    // 예비고1 기록은 TestPrep 응시가 없다(attemptId null).
+    Map<Long, TpAttempt> byAttempt = attempts.findAllById(list.stream().map(StudentExamResult::getAttemptId)
+            .filter(java.util.Objects::nonNull).toList())
         .stream().collect(Collectors.toMap(TpAttempt::getAttemptId, Function.identity(), (a, b) -> a));
     Map<Long, Long> done = itemChecks.findByResultIdIn(list.stream().map(StudentExamResult::getResultId).toList()).stream()
         .filter(StudentExamItemCheck::isDone).collect(Collectors.groupingBy(StudentExamItemCheck::getResultId, Collectors.counting()));
@@ -244,7 +246,7 @@ public class StudentExamAdminService {
 
   public ResultView view(StudentExamResult r, String name) {
     int done = (int) itemChecks.findByResultId(r.getResultId()).stream().filter(StudentExamItemCheck::isDone).count();
-    return view(r, name, attempts.findById(r.getAttemptId()).orElse(null), done);
+    return view(r, name, r.getAttemptId() == null ? null : attempts.findById(r.getAttemptId()).orElse(null), done);
   }
 
   public ResultView view(StudentExamResult r, String name, TpAttempt attempt, int done) {

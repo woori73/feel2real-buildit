@@ -24,6 +24,7 @@ public final class PreHighEnglishAttempt {
   private final int[] readingAnswers;
   private final int[] wordAnswers;
   private final int readingSeconds;
+  private final Instant startedAt;
   private Phase phase = Phase.READING;
   private Instant deadline;
   private int wordIndex;
@@ -37,12 +38,15 @@ public final class PreHighEnglishAttempt {
   public PreHighEnglishAttempt(Round round, Instant now, int readingSeconds) {
     this.round = round;
     this.readingSeconds = readingSeconds;
+    this.startedAt = now;
     this.readingAnswers = new int[round.reading().size()];
     this.wordAnswers = new int[round.words().size()];
     deadline = now.plusSeconds(readingSeconds);
   }
 
   public UUID id() { return id; }
+  /** 응시를 시작한 때(새 응시 기록의 응시 일시·걸린 시간). */
+  public Instant startedAt() { return startedAt; }
   public Round round() { return round; }
 
   public synchronized State act(String action, int number, int choice, Instant now) {

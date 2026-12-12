@@ -9,9 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&amp;family=Noto+Sans+KR:wght@400;500;700&amp;family=Noto+Serif+KR:wght@400;600;700&amp;display=swap">
-  <link rel="stylesheet" href="/css/naesin.css?v=pre-high-parts-2">
+  <link rel="stylesheet" href="/css/naesin.css?v=pre-high-records-1">
   <script defer src="/js/naesin_common.js"></script>
   <script defer src="/js/pre_high_english.js?v=6"></script>
+  <script defer src="/js/pre_high_records.js?v=1"></script>
 </head>
 <body class="nt-body nt-home"
       th:with="part=${param != null and param.part != null ? param.part[0] : ''}, partSelected=${part == '1' or part == '2' or part == '3' or part == '4' or part == '5' or part == '6' or part == '7'}">
@@ -68,6 +69,12 @@
             </tr>
           </tbody>
         </table>
+      </section>
+      <!-- 내 응시 기록(2026-12-12): 학원에 연결된 학생만 채워진다. 기록이 없으면 숨긴 채로 둔다. -->
+      <section class="nt-group" id="ph-records" th:if="${loggedIn}" hidden aria-labelledby="ph-records-title">
+        <h2 id="ph-records-title">내 응시 기록</h2>
+        <p class="nt-lead">학원 선생님이 틀린 문항을 함께 점검합니다. 기록을 누르면 해설과 선생님 점검을 볼 수 있습니다.</p>
+        <ul class="ph-records" id="ph-records-list"></ul>
       </section>
     </th:block>
     <section class="nt-group" th:if="${part == '1' or part == '5'}" th:with="readingRounds=${part == '5' ? grade2Rounds : rounds}" aria-labelledby="ph-reading-title">

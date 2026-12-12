@@ -39,7 +39,6 @@
   let current, deadline = 0, active = 0, pending = false;
   // 2부·6부(실전 독해)는 채점 뒤 문제지 전체(28문항)의 근거 표시와 해설을 먼저 보여 준다.
   const isGrade2 = exam.dataset.part === '5';
-  const wrongOnly = exam.dataset.part !== '2' && exam.dataset.part !== '6';
   let readingImages, zoomed = false;
 
   function hasPassage(number) {
@@ -226,7 +225,7 @@
     else if (phase === 'REVIEW') {
       const sections = reviewSections();
       body.innerHTML = renderReview(sections);
-      PHReview.mount(body, sections, { onlyWrong: wrongOnly });
+      PHReview.mount(body, sections, { onlyWrong: true });
     }
     else body.innerHTML = '<section class="nt-page"><h2>독해 답안 제출 완료</h2><p>어휘 ' + current.wordCount
       + '문항이 이어집니다. 각 단어의 뜻을 5초 안에 하나 고르세요.</p>'

@@ -68,3 +68,21 @@ test('given 틀린 문항 목록 when 앞뒤·진행·칩을 구하면 then 처�
   assert.match(chips, /data-ec-jump="1" aria-label="5번 오답">5/);
   assert.match(chips, /class="ec-chip is-blank" data-ec-jump="2" aria-label="37번 무응답">37/);
 });
+
+test('given 예비고1 내 응시 기록 화면(<body data-notes-api>) when 보기 방식을 정하면 then 학생 읽기 전용, 강사 화면이 먼저다', () => {
+  // given
+  const saved = global.document;
+  const page = attrs => ({ body: { hasAttribute: n => n in attrs, getAttribute: n => (n in attrs ? attrs[n] : null) } });
+  try {
+    // when / then
+    global.document = page({ 'data-notes-api': '/api/naesintest/pre-high/records/5/checks', 'data-review-api': '/r' });
+    assert.equal(EC.mode(), 'student');
+    assert.equal(EC.reviewApi('/own'), '/r');
+    global.document = page({ 'data-staff-review': 'true', 'data-notes-api': '/x' });
+    assert.equal(EC.mode(), 'staff');
+    global.document = page({});
+    assert.equal(EC.mode(), null);
+  } finally {
+    global.document = saved;
+  }
+});
