@@ -19,11 +19,11 @@ function makeBuild(t, origin) {
   const script = ['entry.js', 'launch.js'].map(name => readFileSync(path.join(dir, config.webDir, name), 'utf8')).join('\n');
   return { config, script };
 }
-function openPage(script, retryButton) {
+function openPage(script, retryButton, timers = []) {
   const navigations = [];
   runInNewContext(script, {
     document: { getElementById: () => retryButton },
-    window: { location: { replace: url => navigations.push(url) } }
+    window: { location: { replace: url => navigations.push(url) }, setTimeout: (run, ms) => timers.push({ run, ms }) }
   });
   return navigations;
 }
@@ -55,4 +55,18 @@ test('given a native speech build when launching then recognized speech cannot e
   // then
   assert.equal(config.loggingBehavior, 'none');
   assert.equal(config.android.webContentsDebuggingEnabled, false);
+});
+
+test('given the offline screen during a deploy restart when nobody taps retry then it reconnects to Codi by itself', t => {
+  // given
+  const { script } = makeBuild(t, 'https://pilot.example.test');
+  const timers = [];
+  // when
+  const visits = openPage(script, { addEventListener() {} }, timers);
+  // then
+  assert.equal(visits.length, 0);
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0].ms >= 3000 && timers[0].ms <= 10000);
+  timers[0].run();
+  assert.deepEqual(visits, ['https://pilot.example.test/codi']);
 });
