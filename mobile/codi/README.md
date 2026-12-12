@@ -122,6 +122,13 @@ npm run build:android
 - 플러그인(패치): `start({record:true})`, `takeRecording()` → `{audio: base64 WAV, mime}` 또는 `{}`, `available().recording`. 예전 APK는 `record`를 무시하고 `takeRecording`이 없어 실시간 글만 쓴다.
 - 검증: `./gradlew :app:testDebugUnitTest`(`DictationAudioTest` — WAV 머리, 3분 제한, 재시작 틈 소리, 인식기 못 들음 판정). 실기기에서 위 문장을 말해 실시간 글 → 마친 뒤 서버 글로 바뀌는지, 쉼 뒤 첫 말이 빠지지 않는지, 받아쓰기 중 고친 글은 그대로인지 확인한다.
 
+## 통화 중 다른 앱에서 도우미의 떠 있는 코디 0.4.19(26)
+
+- 원장 2026-12-12: 코디와 전화(음성 대화) 중 다른 앱으로 가면 「코디 도우미」가 떠 있는 코디를 띄우고, 통화가 끝나면 거둔다. 코디로 돌아오면 도우미가 스스로 숨긴다.
+- `CodiHelper.showBubble({reason:'call'})`·`hideBubble()`: 도우미의 ContentProvider(`content://kr.co.feel2real.codi.helper.bubble`)에 `call("SHOW_CODI_BUBBLE"|"HIDE_CODI_BUBBLE", reason=call)`(woori73/codi-helper #7). 결과 Bundle `result=ok|error`, `error=untrusted_caller|bad_request|accessibility_off|not_ready`를 `{sent, error}`로 돌려준다. 주소의 주인이 도우미 포크가 아니거나(서명 지문이 빌드에 있으면 그것도 대조) provider 가 없으면(도우미 없음·오래됨) `{sent:false}`로 아무 일도 하지 않는다.
+- 코디 자신의 떠 있는 코디(「다른 앱 위에 표시」 허용)가 이미 뜨면 도우미에게는 부탁하지 않는다(두 개가 겹치지 않게).
+- 검증: `./gradlew :app:testDebugUnitTest`(`HelperLinkTest.givenReasonsFromPage_*`, `givenProviderOwner_*`, `givenHelperProviderContract_*`, `givenHelperAnswers_*`).
+
 ## 비서 설치·초대 실기기 보정 0.4.18(25)
 
 - 폴드6 실기기(2026-12-12): 메뉴에서 퍼플렉시티를 누르면 Play가 검색 모양 화면(검색창에 패키지 이름, 위에 광고 앱)으로 열리고 아무것도 설치되지 않았다. 원인은 서버의 코디 도우미 작업이 모델에게 「Play에서 그 앱을 열라」고 맡겨, 모델이 Play를 직접 열어 패키지 이름으로 검색한 것(휴대폰 손에는 주소를 여는 명령이 없다). 광고가 위에 뜬 화면에서 승인 대기로 멈췄고, 그 결과는 서버 기록에만 남았다(운영 로그 `status=FAILED`, `status=NEEDS_APPROVAL`).
