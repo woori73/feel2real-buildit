@@ -76,6 +76,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return access.globalEnabled();
   }
 
+  @Override
+  public boolean ready(long userId) {
+    if (!access.globalEnabled()) return false;
+    var status = access.status(userId);
+    return status.issued() && status.enabled() && status.online();
+  }
+
   /** 시작할 수 있는 상태인가. 안 되면 그 이유의 결과, 되면 null. 연결이 필요하면 대화 화면에 연결 카드가 뜬다(offer의 needed). */
   private Result blocked(long userId, String goal) {
     if (!access.globalEnabled()) return Result.of(Status.OFF, "휴대폰 조작이 지금 꺼져 있어요.");

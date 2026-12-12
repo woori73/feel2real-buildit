@@ -44,6 +44,14 @@ public interface PhoneTaskRunner {
   /** 이 사용자에게 phone_task를 보여 줄까(관리자 스위치가 켜져 있으면 연결 전에도 보여 연결 안내를 받게 한다). */
   boolean offered(long userId);
 
+  /**
+   * 지금 바로 이 사용자의 휴대폰을 조작할 수 있는가(관리자·본인 스위치 켜짐 + 「코디 도우미」가 지금 접속해 있음).
+   * 이번 턴 맥락의 기기 상태 한 줄에 사실로 들어간다. 모르면 false.
+   */
+  default boolean ready(long userId) {
+    return false;
+  }
+
   Result run(long userId, String goal);
 
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */

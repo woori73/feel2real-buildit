@@ -97,6 +97,28 @@
     const share = card.phone.app !== 'ROBOT'; // 로봇청소기는 공유할 수 없다.
     return { direct, share, primary: direct && card.status === 'phone_direct' ? 'direct' : 'share' };
   }
+  // 휴대폰 카드를 한 번 열었는지(이 기기에만, 카드 id별). 앱이 다른 앱에 갔다 돌아와 대화를 서버 기준으로 다시 그려도
+  // 카드·버튼은 그대로 두고 「열었음」 상태만 이어 보인다. 저장소를 못 쓰면 열지 않은 것으로 본다(카드는 그대로 보임).
+  const PHONE_OPENED = 'codi-phone-opened:';
+  function phoneCardOpened(id, storage = globalThis.localStorage) {
+    try { return Boolean(id) && storage?.getItem(PHONE_OPENED + id) === '1'; } catch (_) { return false; }
+  }
+  function markPhoneCardOpened(id, storage = globalThis.localStorage) {
+    try { if (id) storage?.setItem(PHONE_OPENED + id, '1'); } catch (_) { /* 표시만 못 남긴다 */ }
+  }
+  // 휴대폰 카드 아래 한 줄. opened면 이미 연 상태를 알린다(버튼은 남아 다시 열 수 있다).
+  function phoneHint(card, phone, opened) {
+    if (phone.intent) {
+      if (!phone.direct) return '휴대폰 코디 앱에서 열 수 있어요';
+      return opened ? '열었음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
+        : '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요';
+    }
+    if (card.phone.action === 'DELEGATE') return handoffHint(null);
+    if (opened) return '열었음 · 받을 앱에서 직접 보내 주세요. 다시 열려면 버튼을 누르세요.';
+    return phone.share && !phone.direct
+      ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
+      : '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
+  }
   // 외부 AI 비서에게 넘기기: 위임 카드의 대상(비서 A·B·둘 다) 중 기기에 설치·설정된 비서만 버튼이 된다. 넘기는 길은 그 앱의
   // 공식 공유 화면(ACTION_SEND)뿐이고, 보내기는 원장이 그 앱에서 직접 누른다.
   // 외부 비서 칸 수(기기 비서 설정과 같다). 1~5는 예전 뜻 그대로다.
@@ -189,7 +211,7 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -617,22 +639,24 @@
       const phone = phoneButtons(card, globalThis.codiPhoneReady, globalThis.codiIntentsReady);
       if (phone) {
         const hint = document.createElement('p');
-        if (phone.intent) {
-          hint.textContent = phone.direct ? '아직 열지 않음 · 저장·통화·전송은 열린 앱에서 직접 눌러 주세요'
-            : '휴대폰 코디 앱에서 열 수 있어요';
-        } else if (card.phone.action === 'DELEGATE') {
-          hint.textContent = handoffHint(null);
-        } else {
-          hint.textContent = phone.share && !phone.direct
-            ? '공유창에서 받을 앱과 대상을 고른 뒤 직접 보내 주세요.'
-            : '아직 보내지 않음 · 방식을 고르고 승인해 주세요';
-        }
+        hint.className = 'codi-phone-hint';
+        const opened = () => {
+          markPhoneCardOpened(card.id);
+          box.dataset.phoneOpened = 'true';
+          hint.textContent = phoneHint(card, phone, true);
+        };
+        if (phoneCardOpened(card.id)) box.dataset.phoneOpened = 'true';
+        hint.textContent = phoneHint(card, phone, phoneCardOpened(card.id));
         box.append(hint);
         const add = (label, primary, run) => {
           const b = document.createElement('button');
           b.type = 'button'; b.textContent = label;
           b.className = primary ? 'codi-phone-run codi-primary' : 'codi-phone-run';
-          b.addEventListener('click', () => { b.disabled = true; void run(); });
+          // 기본 앱 열기는 다시 눌러도 되므로 연 뒤에 다시 누를 수 있게 둔다. 실패하면 그대로 다시 누를 수 있다.
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            try { if (await run()) opened(); } finally { b.disabled = false; }
+          });
           box.append(b);
         };
         // 직접 실행: 기기로 구조화된 값만 넘긴다. 보내기·위임은 기기에서 다시 승인(대상+문장 전체+1회).
@@ -642,7 +666,7 @@
         if (phone.share) {
           const plan = card.phone, delegate = plan.action === 'DELEGATE';
           const text = delegate ? '[코디 위임] ' + plan.message : plan.message || plan.target;
-          const share = shareButton(box, '공유로 보내기', text, null, delegate ? async () => {
+          const share = shareButton(box, '공유로 보내기', text, delegate ? null : async () => opened(), delegate ? async () => {
             const available = await window.codiDelegations.slots(plan,principal,answer.conversationId,card.id);
             if (!available.length) throw Object.assign(Error('이 카드로 맡긴 일은 진행 카드에서 확인해 주세요.'),{name:'CodiBlocked'});
             const slot = available[0];

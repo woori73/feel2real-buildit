@@ -29,7 +29,9 @@ final class CodiPhoneAction {
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
           + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
           + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다. "
-          + "target은 외부 비서에게 가지 않습니다.";
+          + "target은 외부 비서에게 가지 않습니다. "
+          + "이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 휴대폰에서 끝까지 할 일(일정 만들기·카카오톡 보내기 등)은 phone_task가 직접 하고, "
+          + "이 카드는 도우미가 연결되지 않았을 때나 사용자가 카드·공유를 원할 때 씁니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -477,6 +479,19 @@ final class CodiPhoneAction {
       case "STOP" -> "청소 정지";
       default -> "충전대 복귀";
     };
+  }
+
+  /**
+   * helper: 「코디 도우미」(내 폰 연결) 상태. null = 이 턴에 phone_task 없음(기존 한 줄만), true = 지금 접속해 있음, false = 연결 전·끊김.
+   * 무엇이 연결돼 있는지 사실만 알리고, 어느 도구를 쓸지는 모델이 정한다(낱말로 고르지 않는다).
+   */
+  static String readinessNote(boolean ready, Boolean helper) {
+    if (helper == null) return readinessNote(ready);
+    String hand = helper
+        ? "\n[기기 상태] 「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기처럼 여러 단계인 일 포함)."
+            + " 보내기·결제·삭제 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄웁니다. phone_action 카드는 사용자가 카드·공유를 원할 때 씁니다."
+        : "\n[기기 상태] 「코디 도우미」 연결 안 됨: 휴대폰 앱 일은 phone_action 카드로 준비합니다. 사용자가 휴대폰에서 직접 해 달라고 하거나 연결을 원하면 phone_task를 부르면 연결 카드가 뜹니다.";
+    return hand + readinessNote(ready);
   }
 
   /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 이번 턴 맥락 블록에만 붙는다). */

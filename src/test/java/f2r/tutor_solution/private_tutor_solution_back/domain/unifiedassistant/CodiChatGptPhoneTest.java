@@ -182,6 +182,23 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
+  void givenHelperConnected_whenTurnIsSentToChatGpt_thenInstructionsSayPhoneTaskCanDoItAndInputIsOnlyUserText() throws Exception {
+    // given: 「코디 도우미」가 접속해 있는 턴
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "내일 오후 3시에 상담 일정 만들어 줘", null, null, false, List.of(),
+        true, null, List.of());
+    String situation = CodiAgentConversation.turnContext("", "", body, true);
+    var provider = provider();
+    // when
+    CodiMessages.withSituation(situation, () -> turns(provider).answer("auto", ACADEMY, List.of(), "내일 오후 3시에 상담 일정 만들어 줘",
+        "내일 오후 3시에 상담 일정 만들어 줘", null, null, quiet(), true));
+    // then
+    var request = requests.getFirst();
+    assertThat(request.path("instructions").asText())
+        .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 도우미」 연결됨: phone_task");
+    assertThat(request.path("input").toString()).doesNotContain("[기기 상태]", "코디 도우미");
+  }
+
+  @Test
   void givenAssistantSlotsAndPhoneReady_whenTurnIsSent_thenDeviceLinesAreInInstructionsAndInputIsOnlyTheUserText() throws Exception {
     // given
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "휴대폰 기능 찾아보겠니", null, null, false, List.of(),

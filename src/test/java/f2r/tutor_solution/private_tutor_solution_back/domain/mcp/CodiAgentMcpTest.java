@@ -454,6 +454,37 @@ class CodiAgentMcpTest {
     assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_TASK));
   }
 
+  @Test
+  void givenHelperConnectedOrNot_whenAskingTurnPhoneHelper_thenReportsReadyOnlyForThisTurnOwner() {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    when(runner.ready(1L)).thenReturn(true, false);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when / then: 도우미 접속 중 → true, 끊김 → false
+      assertThat(bridge.phoneHelper(turn)).isTrue();
+      assertThat(bridge.phoneHelper(turn)).isFalse();
+      // when / then: 관리자 스위치가 꺼지면 phone_task가 없는 턴(null)
+      when(runner.offered(1L)).thenReturn(false);
+      assertThat(bridge.phoneHelper(turn)).isNull();
+    }
+    // when / then: 연결 없는 턴
+    assertThat(bridge.phoneHelper(null)).isNull();
+  }
+
+  @Test
+  void givenPhoneTaskDefinition_whenListed_thenDescribesMultiStepPhoneWorkAndHelperState() {
+    // given / when
+    String description = String.valueOf(CodiAgentMcp.phoneTaskDefinition().get("description"));
+    // then
+    assertThat(description).contains("일정 만들기", "카카오톡", "「코디 도우미」 연결됨", "승인 카드");
+  }
+
   /** 비서방 첨부 받기(V1219) 시험 준비: 코디 연결(coord:draft) + 가짜 첨부 서비스·장부 파일 연결. */
   @SuppressWarnings("unchecked")
   f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments roomFiles(

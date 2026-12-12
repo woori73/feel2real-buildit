@@ -52,10 +52,26 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
 
+  /**
+   * 이번 턴의 휴대폰 손 상태: null = phone_task를 쓰지 않는 턴, true = 「코디 도우미」가 지금 접속해 있어 phone_task로 바로 조작,
+   * false = phone_task는 있지만 도우미가 연결 전이거나 끊김(부르면 연결 카드가 뜬다). 사용자 id는 서버가 연 턴에서만 가져온다.
+   */
+  public Boolean phoneHelper(Turn turn) {
+    if (turn == null || phoneTasks == null) return null;
+    try {
+      if (!phoneTasks.offered(turn.owner)) return null;
+      return phoneTasks.ready(turn.owner);
+    } catch (RuntimeException failure) {
+      return false;
+    }
+  }
+
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
         "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
-            + " goal에는 사용자가 원하는 결과를 그대로 적습니다. 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
+            + " 일정 만들기, 카카오톡 방을 찾아 메시지 보내기, 앱 설정 바꾸기처럼 여러 화면을 거치는 일도 휴대폰에서 직접 끝냅니다."
+            + " 이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 지금 바로 조작할 수 있습니다."
+            + " goal에는 사용자가 원하는 결과를 그대로 적습니다(날짜는 YYYY-MM-DD처럼 정확한 값으로). 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
             + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
             + " 사용자가 「내 폰 연결해 줘」처럼 연결 자체를 원해도 그 말을 goal에 넣어 부릅니다."
             + " 휴대폰이 연결 전이거나 접속이 끊겼으면(NOT_CONNECTED·OFFLINE) 대화 화면에 「코디 도우미 설치하고 연결」 버튼 카드가 자동으로 뜨고,"

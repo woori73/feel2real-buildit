@@ -46,6 +46,22 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenHelperStates_whenAskingReady_thenTrueOnlyWhileIssuedEnabledAndOnline() {
+    // given
+    var loop = loop(5, 60);
+    // when / then: 연결 전
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 열쇠는 있지만 접속 전
+    access.issue(7, true);
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 코디 도우미가 접속해 있다
+    phone(7, state("홈", button("설정", 300)));
+    assertThat(loop.ready(7)).isTrue();
+    // when / then: 다른 사용자는 여전히 아니다
+    assertThat(loop.ready(8)).isFalse();
+  }
+
+  @Test
   void givenNoPhoneConnected_whenRunning_thenAsksToConnectOnce() {
     // given / when
     var result = loop(5, 60).run(7, "카톡 열어 줘");

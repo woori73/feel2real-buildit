@@ -245,4 +245,33 @@ class CodiPhoneActionTest {
     assertThat(reopened).isEqualTo(plan.summary()).doesNotContain(CodiPhoneAction.CARD_RECORD);
     assertThat(CodiPhoneAction.visibleReply("그냥 답", true)).isEqualTo("그냥 답");
   }
+
+  @Test void givenHelperConnected_whenBuildingDeviceLine_thenModelIsToldPhoneTaskCanDoItDirectlyAndCardIsFallback() {
+    // given / when
+    String connected = CodiPhoneAction.readinessNote(true, true);
+    String disconnected = CodiPhoneAction.readinessNote(true, false);
+    String noHelper = CodiPhoneAction.readinessNote(true, null);
+    // then
+    assertThat(connected).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "승인 카드")
+        .endsWith(CodiPhoneAction.readinessNote(true));
+    assertThat(disconnected).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
+    assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
+  }
+
+  @Test void givenPhoneActionDescription_thenCardIsFallbackWhenHelperIsNotConnected() {
+    // given / when / then
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("「코디 도우미」 연결됨", "phone_task", "도우미가 연결되지 않았을 때");
+  }
+
+  @Test void givenStoredCardTurn_whenReopened_thenOnlyLeadTextBecauseCardIsRedrawn() {
+    // given: 일정 카드가 저장된 턴
+    var plan = CodiPhoneAction.parse(Map.of("app", "CALENDAR", "action", "ADD", "target", "상담", "when", "2026-12-13T15:00"), true);
+    String stored = CodiPhoneAction.withCard("", plan);
+    // when
+    String withCard = CodiPhoneAction.visibleReply(stored, true);
+    String legacy = CodiPhoneAction.visibleReply(stored, false);
+    // then: 카드가 함께 오면 카드 문구는 글에 겹치지 않는다. 카드가 없는 예전 턴만 글로 남긴다.
+    assertThat(withCard).isEqualTo(CodiPhoneAction.CARD_BELOW);
+    assertThat(legacy).contains("일정 「상담」 2026-12-13 15:00");
+  }
 }
