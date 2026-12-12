@@ -32,13 +32,11 @@
 
   class RecognitionNotice extends Error {}
 
-  const shortReplies = new Set(['네', '응', '예', '맞아', '맞아요', '그래', '아니', '아니요', '아니오', '아냐', '취소']);
-
   /**
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
-  function createTalkLoop({ listen, send, speak, state, message, expectsReply = () => false, maxMisses = 2,
+  function createTalkLoop({ listen, send, speak, state, message, maxMisses = 2,
     prepare = async () => {} }) {
     let running = false, generation = 0;
     async function run(turn) {
@@ -54,14 +52,10 @@
           break;
         }
         if (!running || turn !== generation) return;
-        if (!heard) {
+        // 한국어는 한두 어절도 온전한 대답이다(「관악캠퍼스가 맞다」「응」). 글자가 있으면 보내고 판단은 코디가 한다.
+        if (!heard.replace(/[\p{P}\s]+/gu, '')) {
           if (++misses >= maxMisses) { notice = '말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'; break; }
           continue;
-        }
-        const words = heard.replace(/[\p{P}\s]+$/gu, '');
-        if (!words || (words.split(/\s+/).length <= 2 && !shortReplies.has(words) && !readCommand(words) && !expectsReply())) {
-          notice = '짧게 들렸어요. 입력 내용을 확인해 주세요.';
-          break;
         }
         misses = 0;
         state('thinking');
@@ -336,12 +330,6 @@
   const loop = createTalkLoop({
     listen,
     prepare: () => gate.beginCall(),
-    expectsReply: () => {
-      const answers = log.querySelectorAll('article.codi-answer[data-complete]');
-      if (answers[answers.length - 1]?.hasAttribute('data-asks-question')) return true;
-      return Array.from(log.querySelectorAll('.codi-work-card button[data-action="APPROVE"]:enabled:not([data-stale="true"])'))
-        .some(button => button.getClientRects().length > 0);
-    },
     send: async (text, sameTurn) => {
       const owner=principal;
       // 앱의 통화 알림이 켜져 있으면 다른 앱 위에서도 보낸다.
