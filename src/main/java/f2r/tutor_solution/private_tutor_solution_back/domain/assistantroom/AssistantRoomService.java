@@ -93,6 +93,14 @@ public class AssistantRoomService {
     this.events = events;
   }
 
+  /** 기본 방 옮기기를 한 트랜잭션으로 묶는다. 단위 테스트처럼 없으면 그대로 실행한다. */
+  private org.springframework.transaction.support.TransactionTemplate transactions;
+
+  @Autowired(required = false)
+  void setTransactions(org.springframework.transaction.PlatformTransactionManager manager) {
+    this.transactions = manager == null ? null : new org.springframework.transaction.support.TransactionTemplate(manager);
+  }
+
   @Autowired
   public AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts) {
     this(rooms, posts, Clock.systemUTC());
@@ -134,10 +142,13 @@ public class AssistantRoomService {
   }
 
   /**
-   * 사용자마다 하나뿐인 기본 방 「내 비서방」(원장 지시 2026-12-12). 처음 필요할 때(코디가 바깥 비서에게 일을 넘기거나 사용자가 「내 비서방」을 열 때)
-   * 저절로 만들고, 다시 불러도 같은 방을 돌려준다. 사용자별 고정 요청 ID(이름 기반 UUID)와 (owner_user_id, request_id) 유일 키로
-   * 동시에 두 번 불려도 방은 하나다. 닫혀 있으면 다시 연다(일을 넘길 곳이 늘 있어야 한다). 지우면 다음에 새로 만든다.
-   * 동시 생성 충돌을 잡아 이미 만든 방을 돌려주도록 바깥 트랜잭션을 두지 않는다(저장 한 번이 한 트랜잭션).
+   * 사용자마다 하나뿐인 기본 방(원장 지시 2026-12-12). 처음 필요할 때(코디가 바깥 비서에게 일을 넘기거나 사용자가 ☰ 「비서방」을 열 때)
+   * 정하고, 다시 불러도 같은 방을 돌려준다. 사용자별 고정 요청 ID(이름 기반 UUID)와 (owner_user_id, request_id) 유일 키로
+   * 동시에 두 번 불려도 기본 방은 하나다. 닫혀 있으면 다시 연다(일을 넘길 곳이 늘 있어야 한다). 지우면 다음에 새로 정한다.
+   * <p>이미 쓰던 열린 방이 있으면 새 빈 방을 만들지 않고 가장 최근에 활동한 열린 방을 기본 방으로 삼는다(이름은 그대로).
+   * 앞선 버전이 쓰던 방을 두고 빈 「내 비서방」을 만든 사용자는, 그 빈 방을 닫고 글이 있는 가장 최근 방으로 기본 방을 옮긴다
+   * (마이그레이션 없이 다음 열기에 고쳐진다. 빈 방은 지우지 않는다).
+   * <p>동시 충돌을 잡아 이미 정해진 방을 돌려주도록 바깥 트랜잭션을 두지 않는다(바꾸기 한 번이 한 트랜잭션).
    */
   public RoomView ensureDefault(AuthenticatedPrincipal owner) {
     long user = owner(owner);
@@ -145,17 +156,64 @@ public class AssistantRoomService {
     var existing = rooms.findByOwnerUserIdAndRequestId(user, request);
     if (existing.isPresent()) {
       var room = existing.get();
+      var moved = emptyAutoRoom(room) ? activeRoomWithPosts(user, room.getId()) : java.util.Optional.<AssistantRoom>empty();
+      if (moved.isPresent()) return switchDefault(user, request, room, moved.get());
       if (!room.isOpen()) {
         room.reopen(now());
         rooms.save(room);
       }
       return view(room);
     }
+    var open = rooms.findTop30ByOwnerUserIdAndStatusOrderByUpdatedAtDescIdDesc(user, AssistantRoom.Status.OPEN.name());
     try {
+      if (!open.isEmpty()) {
+        var adopted = open.getFirst();
+        return view(inTransaction(() -> {
+          adopted.assignRequestId(request);
+          return rooms.saveAndFlush(adopted);
+        }));
+      }
       return view(rooms.saveAndFlush(AssistantRoom.open(user, DEFAULT_TITLE, DEFAULT_TOPIC, request, now())));
     } catch (DataIntegrityViolationException race) {
       return view(rooms.findByOwnerUserIdAndRequestId(user, request).orElseThrow(() -> race));
     }
+  }
+
+  /** 앞선 버전이 저절로 만든 빈 기본 방인가(이름·주제가 기본값 그대로이고 글이 하나도 없다). */
+  private boolean emptyAutoRoom(AssistantRoom room) {
+    return DEFAULT_TITLE.equals(room.getTitle()) && DEFAULT_TOPIC.equals(room.getTopic())
+        && !posts.existsByRoomId(room.getId());
+  }
+
+  /** 기본 방이 아닌 열린 방 가운데 글이 있는 가장 최근 활동 방. */
+  private java.util.Optional<AssistantRoom> activeRoomWithPosts(long user, long defaultRoomId) {
+    return rooms.findTop30ByOwnerUserIdAndStatusOrderByUpdatedAtDescIdDesc(user, AssistantRoom.Status.OPEN.name())
+        .stream()
+        .filter(r -> r.getId() != defaultRoomId && posts.existsByRoomId(r.getId()))
+        .findFirst();
+  }
+
+  /**
+   * 빈 기본 방을 닫고 기본 방을 target으로 옮긴다. 유일 키가 겹치지 않도록 빈 방의 요청 ID를 먼저 새 값으로 바꿔 반영한 뒤
+   * target에 기본 요청 ID를 준다. 둘은 한 트랜잭션이다. 동시에 다른 요청이 먼저 옮겼으면 그 결과를 돌려준다.
+   */
+  private RoomView switchDefault(long user, String request, AssistantRoom empty, AssistantRoom target) {
+    try {
+      return view(inTransaction(() -> {
+        empty.assignRequestId(UUID.randomUUID().toString());
+        if (empty.isOpen()) empty.close(now());
+        rooms.saveAndFlush(empty);
+        target.assignRequestId(request);
+        return rooms.saveAndFlush(target);
+      }));
+    } catch (DataIntegrityViolationException race) {
+      return view(rooms.findByOwnerUserIdAndRequestId(user, request).orElseThrow(() -> race));
+    }
+  }
+
+  /** 트랜잭션 관리자가 있으면(운영) 한 트랜잭션으로, 없으면(단위 테스트) 그대로 실행한다. */
+  private <T> T inTransaction(java.util.function.Supplier<T> work) {
+    return transactions == null ? work.get() : transactions.execute(status -> work.get());
   }
 
   /** 사용자별 기본 방의 고정 요청 ID. 다른 사용자와 겹치지 않고, 같은 사용자는 늘 같은 값이다. */

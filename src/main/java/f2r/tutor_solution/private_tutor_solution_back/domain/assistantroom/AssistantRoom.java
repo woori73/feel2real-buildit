@@ -70,6 +70,11 @@ public class AssistantRoom {
     updatedAt = now;
   }
 
+  /** 기본 방 정하기·옮기기에서만 요청 ID를 바꾼다(ensureDefault). */
+  void assignRequestId(String requestId) {
+    this.requestId = requestId;
+  }
+
   void touch(LocalDateTime now) {
     updatedAt = now;
   }

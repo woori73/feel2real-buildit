@@ -13,6 +13,8 @@ interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, L
 
   void deleteByRoomId(Long roomId);
 
+  boolean existsByRoomId(Long roomId);
+
   List<AssistantRoomPost> findTop500ByRoomIdOrderByIdAsc(Long roomId);
 
   long countByLinkIdAndCreatedAtAfter(Long linkId, java.time.LocalDateTime after);
