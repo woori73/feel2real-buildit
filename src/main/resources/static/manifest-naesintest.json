@@ -1,17 +1,32 @@
 {
   "id": "/naesintest/app",
-  "name": "F2R 디지털 모의고사",
-  "short_name": "F2R 모의고사",
-  "description": "F2R 영어교습소 재원생용 디지털 모의고사. 원장님이 발급한 접속 코드로 로그인합니다.",
+  "name": "코디",
+  "short_name": "코디",
+  "description": "F2R 영어 재원생용 코디 학습관. 원장님께 받은 접속 코드로 들어가 배정된 문제를 풉니다.",
   "start_url": "/naesintest/app",
   "scope": "/naesintest/",
   "display": "standalone",
-  "background_color": "#F6F7F9",
+  "background_color": "#CFF1E4",
   "theme_color": "#2D6590",
   "lang": "ko",
   "icons": [
-    { "src": "/img/pwa/exam-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/img/pwa/exam-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/img/pwa/exam-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/img/pwa/codi-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/pwa/codi-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/pwa/codi-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
