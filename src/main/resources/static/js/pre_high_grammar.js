@@ -9,7 +9,7 @@
   const status = $('ph-grammar-status');
   const api = exam.dataset.api;
   const maxSeconds = Number(exam.dataset.seconds);
-  let current, deadline, pending = false, wrongOnly = true, retryAfter = 0;
+  let current, deadline, pending = false, retryAfter = 0;
 
   function content(question) {
     return '<p class="ph-grammar-instruction">' + NT.esc(question.instruction) + '</p>'
@@ -26,35 +26,38 @@
       + '</div></section>';
   }
 
+  // 채점 결과: 점수 → 틀린 문항 칩(오답·무응답 구분) → 문항 카드(문제·보기 ✘/✔·해설). 이동·보기 전환은 exam_check.js(PHReview.mount).
+  function grammarExplanation(question) {
+    const rows = [['완성 문장', question.completed], ['문장 해석', question.translation], ['어법 원리', question.principle],
+      ['유형별 풀이 전략', question.strategy], ['이 문항의 판단 근거', question.evidence]]
+      .filter(([, text]) => PHReview.hasText(text));
+    return rows.length ? '<div class="ph-explanation">' + rows.map(([label, text]) => '<p><strong>' + label + '</strong>'
+      + NT.esc(text) + '</p>').join('') + '</div>' : '';
+  }
+
+  function grammarCard(it) {
+    const question = it.result.question;
+    const notes = question.choices.map((choice, i) => (PHReview.hasText(question.choiceTranslations?.[i]) ? '<p>' + NT.esc(question.choiceTranslations[i]) + '</p>' : '')
+      + (PHReview.hasText(question.reasons?.[i]) ? '<p>' + NT.esc(question.reasons[i]) + '</p>' : ''));
+    const inner = content(question)
+      + PHReview.choicesHtml(question.choices, it.chosen, it.answer, { notes })
+      + PHReview.answerLineHtml(it.chosen, it.answer, question.choices)
+      + PHReview.explanationOr(grammarExplanation(question));
+    return PHReview.cardHtml(it, it.num + '번 · ' + (question.topic || '어법'), inner);
+  }
+
   function renderReview() {
     const isCorrect = result => result.chosen === result.question.answer;
     const score = current.results.filter(isCorrect).length;
-    const shown = wrongOnly ? current.results.filter(result => !isCorrect(result)) : current.results;
-    const details = shown.map(({ number, chosen, question }, index) => {
-      const verdict = chosen === question.answer ? '정답' : chosen ? '오답' : '미응답';
-      return '<details class="nt-exp"' + (index === 0 ? ' open' : '') + '><summary>' + number
-        + '번 · ' + NT.esc(question.topic) + ' · ' + verdict + '</summary>'
-        + content(question)
-        + '<p>내 답 ' + (circle[chosen - 1] || '미응답') + ' · 정답 ' + circle[question.answer - 1] + '</p>'
-        + '<div class="ph-explanation"><p><strong>완성 문장</strong>' + NT.esc(question.completed) + '</p>'
-        + '<p><strong>문장 해석</strong>' + NT.esc(question.translation) + '</p>'
-        + '<p><strong>어법 원리</strong>' + NT.esc(question.principle) + '</p>'
-        + '<p><strong>유형별 풀이 전략</strong>' + NT.esc(question.strategy) + '</p>'
-        + '<p><strong>이 문항의 판단 근거</strong>' + NT.esc(question.evidence) + '</p></div>'
-        + '<ol class="ph-grammar-review-options">' + question.choices.map((choice, i) =>
-          '<li><b>' + circle[i] + ' ' + NT.esc(choice) + (i + 1 === question.answer ? ' · 정답' : '')
-          + '</b>' + (question.choiceTranslations[i] ? '<p>' + NT.esc(question.choiceTranslations[i]) + '</p>' : '')
-          + '<p>' + NT.esc(question.reasons[i]) + '</p></li>').join('') + '</ol></details>';
-    }).join('');
+    const sections = [{ label: '어법', items: current.results.map(result => ({
+      qid: 'g' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer, result })) }];
     body.innerHTML = '<section class="nt-page nt-score"><div class="nt-score-pen"><b>' + score
       + '</b><span>/ ' + current.count + '</span></div><div class="nt-score-text">'
       + '<p class="nt-score-big">채점 결과</p><p>맞힌 문항 ' + score + '개 · 미응답 '
       + current.results.filter(result => !result.chosen).length + '개</p></div></section>'
-      + '<div class="nt-page nt-review-actions"><button class="nt-btn nt-btn-line" type="button" data-action="filter">'
-      + (wrongOnly ? '전체 문항 보기' : '틀린 문항만 보기') + '</button>'
-      + '<button class="nt-btn" type="button" data-action="restart">다시 풀기</button></div>'
-      + '<section class="nt-page"><h2>문항별 해설</h2>'
-      + (details || '<p>틀린 문항이 없습니다.</p>') + '</section>';
+      + PHReview.summaryHtml(sections, '<div class="nt-review-actions"><button class="nt-btn" type="button" data-action="restart">다시 풀기</button></div>')
+      + sections[0].items.map(grammarCard).join('');
+    PHReview.mount(body, sections, { onlyWrong: true });
   }
 
   function tick() {
@@ -82,10 +85,10 @@
       deadline = performance.now() + current.remainingMillis;
       retryAfter = 0;
       status.hidden = true;
-      if (action === 'restart') wrongOnly = true;
       exam.classList.toggle('ph-timed', Boolean(current.item));
       $('ph-grammar-time-label').textContent = current.item ? '현재 문항 남은 시간' : '총 풀이 시간';
       if (current.item) {
+        PHReview.leave();
         if (!body.querySelector('[data-choice]') || previous !== current.item.number || action === 'restart') {
           renderQuestion();
           if (focusWasInExam || action === 'start' || action === 'restart' || action === 'answer') {
@@ -111,11 +114,7 @@
   body.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || pending) return;
-    if (button.dataset.action === 'filter') {
-      wrongOnly = !wrongOnly;
-      renderReview();
-      body.querySelector('[data-action="filter"]')?.focus();
-    } else if (button.dataset.choice && current?.item) {
+    if (button.dataset.choice && current?.item) {
       send('answer', Number(button.dataset.choice));
     } else if (button.dataset.action) {
       send(button.dataset.action);

@@ -9,7 +9,7 @@
   const status = $('ph-vocab-status');
   const timer = $('ph-vocab-timer');
   const escaped = NT.esc;
-  let state, deadline, pending = false, retryAt = 0, wrongOnly = false;
+  let state, deadline, pending = false, retryAt = 0;
 
   function renderItem(item) {
     const instruction = item.cloze ? '빈칸에 들어갈 표현을 고르세요.' : '영어 단어의 뜻을 고르세요.';
@@ -22,31 +22,34 @@
     body.querySelector('[data-choice]')?.focus({ preventScroll: true });
   }
 
+  // 채점 결과: 점수 → 틀린 문항 칩(오답·무응답 구분) → 문항 카드(문제·보기 ✘/✔·뜻·완성 문장). 이동·보기 전환은 exam_check.js(PHReview.mount).
+  function vocabularyCard(it) {
+    const { question, completed } = it.result;
+    const explanation = (PHReview.hasText(question.meaning) ? '<p><strong>' + (question.idiom ? '숙어 뜻' : '단어 뜻') + '</strong>'
+        + escaped(question.term) + ' = ' + escaped(question.meaning) + '</p>' : '')
+      + (completed ? '<p><strong>완성 문장</strong><span lang="en">' + escaped(completed) + '</span></p>' : '')
+      + (PHReview.hasText(question.translation) ? '<p><strong>문장 번역</strong>' + escaped(question.translation) + '</p>' : '');
+    const cloze = Boolean(question.sentence);
+    const inner = '<p class="ph-grammar-instruction">' + (cloze ? '빈칸에 들어갈 표현을 고르세요.' : '영어 단어의 뜻을 고르세요.') + '</p>'
+      + '<p class="ph-grammar-sentence" lang="en">' + escaped(cloze ? question.sentence : question.term) + '</p>'
+      + PHReview.choicesHtml(question.choices, it.chosen, it.answer, cloze ? { lang: 'en' } : {})
+      + PHReview.answerLineHtml(it.chosen, it.answer, question.choices)
+      + PHReview.explanationOr(explanation ? '<div class="ph-explanation">' + explanation + '</div>' : '');
+    return PHReview.cardHtml(it, it.num + '번 · ' + question.term, inner);
+  }
+
   function renderReview() {
     const wrong = state.results.filter(r => r.chosen !== r.question.answer);
     const omissions = wrong.filter(r => r.chosen === 0).length;
-    const shown = wrongOnly ? wrong : state.results;
-    const details = shown.map(({ number, chosen, question, completed }, i) => {
-      const correctChoice = question.answer - 1;
-      const verdict = chosen === question.answer ? '정답' : chosen ? '오답' : '미응답';
-      const response = chosen ? '내 답 ' + circle[chosen - 1] + ' ' + escaped(question.choices[chosen - 1]) : '내 답 미응답';
-      const translation = completed ? '<p><strong>완성 문장</strong><span lang="en">' + escaped(completed)
-        + '</span></p><p><strong>문장 번역</strong>' + escaped(question.translation) + '</p>' : '';
-      return '<details class="nt-exp"' + (i === 0 ? ' open' : '') + '><summary>' + number + '번 · '
-        + escaped(question.term) + ' · ' + verdict + '</summary><div class="ph-explanation">'
-        + '<p>' + response + '</p><p><strong>정답</strong>' + circle[correctChoice] + ' '
-        + escaped(question.choices[correctChoice]) + '</p><p><strong>'
-        + (question.idiom ? '숙어 뜻' : '단어 뜻') + '</strong>' + escaped(question.meaning) + '</p>'
-        + translation + '</div></details>';
-    }).join('');
+    const sections = [{ label: '어휘', items: state.results.map(result => ({
+      qid: 'v' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer, result })) }];
     body.innerHTML = '<section class="nt-page nt-score"><div class="nt-score-pen"><b>' + state.score
       + '</b><span>/ 100</span></div><div class="nt-score-text"><h2 class="nt-score-big" tabindex="-1">채점 결과</h2>'
       + '<p>정답 ' + (state.count - wrong.length) + '개 · 오답 ' + (wrong.length - omissions) + '개 · 미응답 '
-      + omissions + '개</p></div></section><div class="nt-page nt-review-actions">'
-      + '<button type="button" class="nt-btn nt-btn-line" data-action="filter">'
-      + (wrongOnly ? '전체 문항 보기' : '오답·미응답 보기') + '</button>'
-      + '<button type="button" class="nt-btn" data-action="restart">다시 풀기</button></div>'
-      + '<section class="nt-page"><h2>문항별 해설</h2>' + (details || '<p>오답과 미응답이 없습니다.</p>') + '</section>';
+      + omissions + '개</p></div></section>'
+      + PHReview.summaryHtml(sections, '<div class="nt-review-actions"><button type="button" class="nt-btn" data-action="restart">다시 풀기</button></div>')
+      + sections[0].items.map(vocabularyCard).join('');
+    PHReview.mount(body, sections, { onlyWrong: false });
   }
 
   function tick() {
@@ -70,6 +73,7 @@
       status.hidden = true;
       exam.classList.toggle('ph-timed', Boolean(state.item));
       if (state.item) {
+        PHReview.leave();
         const item = state.item;
         deadline = performance.now() + state.remainingMillis;
         $('ph-vocab-progress').textContent = item.number + ' / ' + state.count;
@@ -77,7 +81,6 @@
         if (previous !== item.number || action === 'start' || action === 'restart') renderItem(item);
         tick();
       } else {
-        wrongOnly = false;
         $('ph-vocab-progress').textContent = '총 ' + state.count + '문항';
         $('ph-vocab-kind').textContent = '시험 완료';
         $('nt-timer-box').classList.remove('is-low');
@@ -100,11 +103,7 @@
   body.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || pending) return;
-    if (button.dataset.action === 'filter') {
-      wrongOnly = !wrongOnly;
-      renderReview();
-      body.querySelector('[data-action="filter"]')?.focus();
-    } else if (button.dataset.choice && state?.item) {
+    if (button.dataset.choice && state?.item) {
       send('answer', Number(button.dataset.choice));
     } else if (button.dataset.action) {
       send(button.dataset.action);
