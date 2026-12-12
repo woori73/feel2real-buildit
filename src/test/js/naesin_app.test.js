@@ -66,7 +66,7 @@ test('given TOEIC 배정 시험과 TOEIC 응시 기록 when 그리면 then 목�
   assert.match(html, /href="\/naesintest\/app\/tp-review\?attempt=9"/);
 });
 
-test('given 학생용 manifest when 읽으면 then 원장 앱과 id·이름·아이콘이 겹치지 않고 범위는 /naesintest/', () => {
+test('given 학생용 manifest when 읽으면 then 설치 이름은 코디이고 원장 앱과 id·이름·아이콘이 겹치지 않으며 범위는 /naesintest/', () => {
   // given
   const app = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest-naesintest.json'), 'utf8'));
   const admin = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest.json'), 'utf8'));
@@ -74,7 +74,10 @@ test('given 학생용 manifest when 읽으면 then 원장 앱과 id·이름·아
   assert.equal(app.id, '/naesintest/app');
   assert.equal(app.start_url, '/naesintest/app');
   assert.equal(app.scope, '/naesintest/');
-  assert.equal(app.name, 'F2R 디지털 모의고사');
+  assert.equal(app.name, '코디');
+  assert.equal(app.short_name, '코디');
+  assert.ok(app.icons.every(i => i.src.startsWith('/img/pwa/codi-')), '코디 아이콘');
+  assert.ok(app.icons.some(i => i.purpose === 'maskable'));
   assert.notEqual(app.id, admin.id);
   assert.notEqual(app.short_name, admin.short_name);
   for (const icon of app.icons) {
@@ -93,4 +96,7 @@ test('given 학생 앱 화면 when 읽으면 then 학생용 manifest·코드 입
   assert.ok(!/name="(name|phone|tel)"|type="tel"/.test(html));
   assert.match(html, /안드로이드\(크롬\)/);
   assert.match(html, /아이폰\(사파리\)/);
+  assert.match(html, /<meta name="apple-mobile-web-app-title" content="코디">/);
+  assert.match(html, /<link rel="apple-touch-icon" href="\/img\/pwa\/codi-180.png">/);
+  assert.match(html, /<h1>코디 학습관<\/h1>/);
 });
