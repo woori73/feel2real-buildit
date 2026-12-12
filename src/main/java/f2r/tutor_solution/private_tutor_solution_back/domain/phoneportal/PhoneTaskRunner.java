@@ -99,6 +99,15 @@ public interface PhoneTaskRunner {
     return run(userId, goal);
   }
 
+  /**
+   * 학원(업무 공간)을 아는 대화 턴의 휴대폰 작업. academyId는 미리 허용한 AI 비서 채널에 질문을 승인 없이 보내기 전에
+   * 그 학원 학생 명단으로 개인정보를 확인하는 데만 쓴다(개인 비서는 0). 학원을 모르는 시작은 자동 보내기를 하지 않는다.
+   */
+  default Result start(long userId, long academyId, String goal, String origin, java.time.Duration wait,
+      java.util.function.Consumer<Result> late) {
+    return start(userId, goal, origin, wait, late);
+  }
+
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);
 

@@ -82,6 +82,14 @@ class JdbcPhonePortalStore implements PhonePortalStore {
   }
 
   @Override
+  public void recordAiChannelSend(long userId, String runId, String appPackage, String channelName, String textSha256,
+      int textLength, String question, Instant now) {
+    db.update("INSERT INTO phone_ai_channel_sends(user_id,run_id,app_package,channel_name,text_sha256,text_length,question_text,created_at)"
+            + " VALUES (?,?,?,?,?,?,?,?)",
+        userId, runId, appPackage, channelName, textSha256, textLength, question, Timestamp.from(now));
+  }
+
+  @Override
   public void saveScreen(String id, long userId, String runId, byte[] jpeg, Instant now, Instant expiresAt) {
     db.update("INSERT INTO phone_portal_screens(id,user_id,run_id,image,created_at,expires_at) VALUES (?,?,?,?,?,?)",
         id, userId, runId, jpeg, Timestamp.from(now), Timestamp.from(expiresAt));
