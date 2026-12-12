@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # 고정 다운로드 링크(릴리스 codi-app)에 APK 올리기
 
 jobs:
   release:
@@ -101,3 +101,18 @@ jobs:
           name: codi-0.4.12-19
           path: ${{ runner.temp }}/codi-0.4.12-19.apk
           if-no-files-found: error
+
+      - name: Publish fixed download link (release codi-app)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/codi-0.4.12-19.apk" "$RUNNER_TEMP/codi.apk"
+          # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/codi-app/codi.apk
+          # 저장소의 다른 릴리스(latest 표시)는 건드리지 않는다.
+          if ! gh release view codi-app >/dev/null 2>&1; then
+            gh release create codi-app --title "코디 앱" --notes "코디 앱 최신 설치 파일" --latest=false
+          fi
+          gh release upload codi-app "$RUNNER_TEMP/codi.apk" --clobber
+          echo "download: https://github.com/${GH_REPO}/releases/download/codi-app/codi.apk"
