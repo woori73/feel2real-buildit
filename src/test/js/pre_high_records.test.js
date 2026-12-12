@@ -28,3 +28,12 @@ test('given 다 맞힌 기록 when 그리면 then 「모두 맞혔습니다」',
   assert.match(html, /모두 맞혔습니다/);
   assert.equal((html.match(/<li>/g) || []).length, 1);
 });
+
+test('given 기록 번호 when 해설 주소를 만들면 then 로그인 전용 기록 화면 주소이고 번호는 인코딩한다', () => {
+  // given / when
+  const url = PR.recordUrl(7);
+  const odd = PR.recordUrl('1/2');
+  // then
+  assert.equal(url, '/naesintest/pre-high/records/7');
+  assert.equal(odd, '/naesintest/pre-high/records/1%2F2');
+});

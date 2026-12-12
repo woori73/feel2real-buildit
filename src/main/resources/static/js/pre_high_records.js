@@ -14,10 +14,13 @@
     return m ? Number(m[2]) + '월 ' + Number(m[3]) + '일 ' + m[4] + ':' + m[5] : '';
   };
 
+  /** 내 기록 해설 화면 주소(로그인 전용 화면). */
+  PR.recordUrl = id => '/naesintest/pre-high/records/' + encodeURIComponent(id);
+
   /** 기록 한 줄: 제목 · 일시 · 점수 · 틀린 문항 수(누르면 해설). */
   PR.itemHtml = function (r) {
     const wrong = r.wrongCount ? '틀린 문항 ' + r.wrongCount + '개' : '모두 맞혔습니다';
-    return '<li><a href="/naesintest/pre-high/records/' + encodeURIComponent(r.resultId) + '">'
+    return '<li><a href="' + esc(PR.recordUrl(r.resultId)) + '">'
       + '<b>' + esc(r.examTitle) + '</b>'
       + '<span>' + esc(PR.when(r.submittedAt)) + ' · ' + esc(r.score) + ' / ' + esc(r.maxScore) + '점 · ' + esc(wrong) + '</span>'
       + '</a></li>';
