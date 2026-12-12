@@ -395,6 +395,9 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-alert-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .codi-alert-ask, .codi-alert-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #cad5ce; border-radius: 22px; background: white; color: var(--ink); font: inherit; text-decoration: none; }
 .codi-alert-hide { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .82rem; }
+.codi-alert-more { margin-top: 4px; color: var(--muted); font-size: .82rem; }
+.codi-alert-more > summary { cursor: pointer; }
+.codi-alert-more > p { margin: 2px 0 0; }
 #codiMorning { width: min(24rem, 94vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); overflow-wrap: anywhere; }
 #codiMorning label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 #codiMorning button { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px; background: transparent; color: var(--ink); font: inherit; }

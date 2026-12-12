@@ -182,3 +182,8 @@ newstart:
     vector-limit: 20
     model-version: embeddinggemma-2
     dimension: 768
+
+# 서버 작업자(장부·Wiki 일 맡기기). 다른 Claude 서비스(anthropic.enabled)와 따로 켠다.
+# 열쇠가 없으면 부팅은 계속되고 작업자만 「지금 처리할 수 없음」으로 끝난다.
+server-worker:
+  enabled: true

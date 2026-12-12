@@ -20,6 +20,8 @@
 | `assistant_room_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_post` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `assistant_task_assign` | 등록 | 등록 | 실기기 비교 대기 |
+| `assistant_task_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `begin_studio_upload` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `cafe_publication_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `cafe_status` | 등록 | 등록 | 실기기 비교 대기 |
@@ -85,6 +87,8 @@
 | `f2r_student_import` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_invite` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_search` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_task_list` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_task_request` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_tax_accountant_pack` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_tax_filing_pack` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_tuition_bill_month` | 등록 | 등록 | 실기기 비교 대기 |

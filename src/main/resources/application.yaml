@@ -118,7 +118,7 @@ codi:
     task-seconds: 100
     settle-ms: 700
     public-url: ${CODI_PHONE_PORTAL_URL:}      # 빈 값이면 접속 주소로 wss://…/ws/phone-portal
-    install-url: ${CODI_PHONE_HELPER_INSTALL_URL:}  # 빈 값이면 원본 공식 릴리스
+    install-url: ${CODI_PHONE_HELPER_INSTALL_URL:https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk}  # 코디 도우미(공개 포크) 최신 서명 릴리스
   # 자동 제작 연결(원장 결정 2026-12-11): 작업 호출을 받는 비공개 작업자 저장소. 토큰은 여기 두지 않는다(/mcp/connections에서 붙여 넣어 금고에 봉인).
   worker:
     repo: ${F2R_WORKER_REPO:woori73/f2r-worker}

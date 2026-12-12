@@ -85,6 +85,14 @@ public class AssistantRoomService {
     this.attachments = attachments;
   }
 
+  /** 새 글 알림(맡긴 일 판이 답글을 찾아 완료로 바꾼다). 없으면 알리지 않는다. */
+  private org.springframework.context.ApplicationEventPublisher events;
+
+  @Autowired(required = false)
+  void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+    this.events = events;
+  }
+
   @Autowired
   public AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts) {
     this(rooms, posts, Clock.systemUTC());
@@ -237,6 +245,7 @@ public class AssistantRoomService {
     }
     room.touch(now);
     rooms.save(room);
+    if (events != null) events.publishEvent(new AssistantRoomPosted(room.getId(), saved.getId()));
     return view(saved);
   }
 
@@ -318,6 +327,11 @@ public class AssistantRoomService {
         || !post.getBody().equals(body) || !Objects.equals(post.getReplyTo(), replyTo))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 요청 ID에 다른 글이 있습니다. 새 requestId로 다시 쓰세요.");
     return view(post);
+  }
+
+  /** 맡긴 일 판: 이미 원장 확인을 거친 일의 방(닫힘 확인용). */
+  java.util.Optional<AssistantRoom> roomById(long roomId) {
+    return rooms.findById(roomId);
   }
 
   AssistantRoom room(AuthenticatedPrincipal owner, long roomId) {

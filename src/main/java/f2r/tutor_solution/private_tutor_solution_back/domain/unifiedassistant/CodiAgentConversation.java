@@ -54,9 +54,15 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
   @Override
   public void store(AuthenticatedPrincipal owner, long academy, List<CodiAgentMcp.Decision> drafts) {
+    store(owner, academy, drafts, "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.");
+  }
+
+  @Override
+  public void store(AuthenticatedPrincipal owner, long academy, List<CodiAgentMcp.Decision> drafts, String question,
+      String reply) {
     if (drafts.size() != 1) throw invalid();
-    tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(),
-        "F2R 커넥터에서 요청한 초안", "내용을 확인하고 승인해 주세요.", CONNECTOR_DRAFT, drafts));
+    tx.executeWithoutResult(status -> save(room(owner, academy, true), UUID.randomUUID(), question, reply,
+        CONNECTOR_DRAFT, drafts));
   }
 
   private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
