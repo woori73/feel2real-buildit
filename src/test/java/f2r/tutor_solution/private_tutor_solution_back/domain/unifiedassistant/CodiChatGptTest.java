@@ -147,6 +147,21 @@ class CodiChatGptTest {
     return server;
   }
 
+  @Test
+  void givenTurnRunsDetachedFromScreen_whenProviderIsCreated_thenLongWorkIsNotCutAtOldScreenTimeout() throws Exception {
+    // given: 턴은 화면 연결과 떨어져 서버 작업으로 돈다(CodiTurnJobs) — 예전 화면 대기 240초에 맞춘 225초 한계는 긴 일을 자른다
+    var server = serve(List.of(events(COMPLETED)), new java.util.concurrent.CopyOnWriteArrayList<>());
+    try {
+      // when
+      var provider = provider(server, new ArrayList<>());
+      // then: Claude·ChatGPT가 같은 턴 시간을 쓰고, 4분을 넘는 일도 끝까지 한다
+      assertThat(provider.turnBudget).isEqualTo(CodiLimits.TURN_BUDGET);
+      assertThat(CodiLimits.TURN_BUDGET).isGreaterThan(java.time.Duration.ofMinutes(4));
+    } finally {
+      server.stop(0);
+    }
+  }
+
   private CodiChatGpt provider(HttpServer server, List<Long> sleeps) throws Exception {
     var keyFile = Files.writeString(directory.resolve("fixture"), "sk-fixture");
     var provider = new CodiChatGpt("fixture-model", keyFile.toString(), clock, json, HttpClient.newHttpClient(),
