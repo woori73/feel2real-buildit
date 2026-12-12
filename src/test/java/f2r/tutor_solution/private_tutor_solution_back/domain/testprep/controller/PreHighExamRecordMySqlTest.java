@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 예비고1 응시 기록(V1223) 실제 MySQL 흐름. 기록은 새 트랜잭션(REQUIRES_NEW)으로 남으므로
+ * 예비고1 응시 기록(V1224) 실제 MySQL 흐름. 기록은 새 트랜잭션(REQUIRES_NEW)으로 남으므로
  * 테스트 전체를 한 트랜잭션으로 묶지 않고, 끝나면 만든 행을 지운다. 이름은 모두 가명이다.
  */
 @SpringBootTest

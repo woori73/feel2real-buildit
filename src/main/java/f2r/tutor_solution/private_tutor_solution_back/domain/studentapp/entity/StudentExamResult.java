@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 재원생 앱 응시 기록(V1126 student_exam_results). 제출 한 번에 한 줄, 삭제 기능 없음. checkedAt이 비면 '새 응시 기록'.
- * 예비고1 모의고사 기록(V1223)은 attemptId가 비고 attemptKey(세션 응시 UUID)·answerSheet(문항별 답 JSON)를 가진다.
+ * 예비고1 모의고사 기록(V1224)은 attemptId가 비고 attemptKey(세션 응시 UUID)·answerSheet(문항별 답 JSON)를 가진다.
  */
 @Entity
 @Table(name = "student_exam_results")
