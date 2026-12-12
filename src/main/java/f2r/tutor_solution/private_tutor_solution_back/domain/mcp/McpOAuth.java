@@ -428,11 +428,10 @@ public class McpOAuth {
             Timestamp.from(Instant.now()));
     if (rows.isEmpty()) throw error(400, "consent_expired");
     var q = json.readTree((String) rows.getFirst().get("request_json"));
+    // 원장이 동의 화면에서 고른 범위를 그대로 발급한다. 요청 scope의 부분집합일 필요는 없다
+    // (RFC 6749 §3.3: 요청과 다른 범위를 발급할 수 있고, 토큰 응답의 scope에 실제 범위를 적는다).
+    // 이 계정이 허용할 수 있는 범위(운영 허용 목록·역할 포함) 밖이거나 알 수 없는 scope는 거절한다.
     if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
-    String requested = q.get("scope").asText();
-    if (!requested.isBlank()
-        && !new HashSet<>(List.of(requested.split(" +"))).containsAll(selected))
-      throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
     if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {

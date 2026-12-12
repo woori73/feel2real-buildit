@@ -58,7 +58,21 @@
     return (Array.isArray(list) ? list : []).filter(link => link?.status === 'ACTIVE');
   }
 
-  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, LINK_STATUS, API };
+  // 글 첨부(바깥 비서가 사이트에서 내려받아 돌려준 파일): 「첨부 N개」와 원장만 쓰는 내려받기 주소. 기간이 지난 파일은 주소 없이.
+  function attachmentLinks(roomId, post) {
+    const files = Array.isArray(post?.attachments) ? post.attachments : [];
+    return {
+      label: files.length ? '첨부 ' + files.length + '개' : '',
+      files: files.map(file => ({
+        name: String(file.filename || '파일'),
+        size: Math.max(1, Math.round(Number(file.byteSize || 0) / 1024)) + 'KB',
+        href: file.available && Number.isInteger(roomId) && Number.isInteger(file.attachmentId)
+          ? API + '/' + roomId + '/attachments/' + file.attachmentId : ''
+      }))
+    };
+  }
+
+  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks, LINK_STATUS, API };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -123,6 +137,21 @@
     const body = doc.createElement('p');
     body.textContent = post.body;
     item.append(head, body);
+    const attached = attachmentLinks(current?.roomId, post);
+    if (attached.label) {
+      const box = doc.createElement('div');
+      box.className = 'codi-room-files';
+      const title = doc.createElement('small');
+      title.textContent = attached.label;
+      box.append(title);
+      for (const file of attached.files) {
+        const line = doc.createElement(file.href ? 'a' : 'span');
+        line.textContent = file.name + ' · ' + file.size + (file.href ? '' : ' · 기간 지남');
+        if (file.href) { line.href = file.href; line.setAttribute('download', file.name); }
+        box.append(line);
+      }
+      item.append(box);
+    }
     return item;
   }
 

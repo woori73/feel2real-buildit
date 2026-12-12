@@ -820,8 +820,21 @@ public class CoordinatorService {
       String baseUrl) {
     requireOnboardingOperator(p);
     if (ledgerFiles == null || statementFiles == null) throw new IllegalStateException("거래내역 파일 읽기를 쓸 수 없습니다.");
-    Long bid = allowedBusiness(p, businessId);
     var file = statementFiles.find(p.userId(), args.path("fileId").asString(null));
+    if (businessId == null && "TUTOR".equals(p.role())) {
+      // 사업체가 여럿(교습소·출판사 등)이면 코디가 파일 이름·비서방 글로 고르게 목록을 준다. 가릴 수 없을 때만 원장에게 묻는다.
+      var list = access.allowedBusinesses(p);
+      if (list.size() > 1) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "BUSINESS_REQUIRED");
+        out.put("origin", file.origin());
+        out.put("businesses", list.stream().map(b -> Map.of("businessId", b.businessId(), "name", b.name())).toList());
+        out.put("message", "어느 사업체 장부인지 정해야 합니다. 파일 이름·출처 글에서 사업체를 알 수 있으면 그 businessId로 다시 부르고,"
+            + " 알 수 없으면 사업체 이름을 보여 주고 원장에게 물으세요.");
+        return out;
+      }
+    }
+    Long bid = allowedBusiness(p, businessId);
     String siteCode = args.path("siteCode").asString(null);
     String accountRef = args.path("accountRef").asString(null);
     var expected = new CoordLedgerFileImport.Expected(
@@ -840,6 +853,9 @@ public class CoordinatorService {
       return view(job, baseUrl, false);
     }
     var draft = ledgerFiles.prepare(file, siteCode, accountRef, expected);
+    String business = businessName(p, bid);
+    if (!business.isBlank()) // 사업체가 여럿일 때 카드만 보고도 어느 장부인지 알게 맨 앞에 사업체 이름
+      draft = new CoordActions.Draft(draft.kind(), draft.plan(), business + " · " + draft.title(), business + " · " + draft.aiTitle());
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }
 
@@ -1297,7 +1313,7 @@ public class CoordinatorService {
       if (plan.hasNonNull("inviteCounts")) summary.put("invite", plan.get("inviteCounts"));
       if (CoordLedgerActions.ANSWER.equals(j.getKind())) summary.put("choices", plan.get("choices"));
       if (CoordLedgerFileImport.KIND.equals(j.getKind())) {
-        for (String key : List.of("origin", "institution", "accountRef", "from", "to", "count", "depositTotal", "withdrawTotal",
+        for (String key : List.of("businessName", "origin", "institution", "accountRef", "from", "to", "count", "depositTotal", "withdrawTotal",
             "ignoredColumns"))
           summary.put(key, JSON.convertValue(plan.get(key), Object.class));
       }
@@ -1344,7 +1360,7 @@ public class CoordinatorService {
         } else if (CoordStudentImport.KIND.equals(j.getKind())) {
           out.put("message", "아직 등록하지 않았습니다. 행별 상태와 합계를 보여 주고 동의한 뒤 f2r_confirm을 호출하세요.");
         } else if (CoordLedgerFileImport.KIND.equals(j.getKind())) {
-          out.put("message", "아직 장부에 넣지 않았습니다. 출처·기관·기간·건수·입금 합계·출금 합계를 그대로 보여 주고 '장부에 넣을까요?'라고"
+          out.put("message", "아직 장부에 넣지 않았습니다. 사업체·출처·기관·기간·건수·입금 합계·출금 합계를 그대로 보여 주고 '장부에 넣을까요?'라고"
               + " 물으세요. 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요.");
         } else out.put("message", "아직 바꾸지 않았습니다. 대화에서 사용자에게 summary.title을 보여 주고 '이대로 할까요?'라고 물으세요."
             + " 사용자가 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 사용자 답 없이 부르지 마세요.");

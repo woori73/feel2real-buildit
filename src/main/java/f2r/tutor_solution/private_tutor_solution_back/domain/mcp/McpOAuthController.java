@@ -129,12 +129,15 @@ public class McpOAuthController {
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);
-    List<String> scopes =
-        details.get("scope").isBlank()
-            ? oauth.scopes(p)
-            : List.of(details.get("scope").split(" +")).stream().filter(oauth.scopes(p)::contains).toList();
+    // 요청 scope와 상관없이 이 계정이 허용할 수 있는 범위를 모두 보여 주고, 요청한 범위는 미리 체크한다.
+    // (scope 칸이 없는 비서는 scopes_supported의 첫 항목 하나만 보내기도 한다 — 원장이 화면에서 고른다.)
+    List<String> scopes = oauth.scopes(p);
     model.addAttribute("scopes", scopes);
-    model.addAttribute("codiScopes", codiScopes(scopes));
+    model.addAttribute("checkedScopes", preChecked(details.get("scope"), scopes));
+    // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
+    model.addAttribute(
+        "codiScopes",
+        codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
     return "studio/mcp-consent";
   }
 
@@ -170,6 +173,29 @@ public class McpOAuthController {
           McpOAuth.ACADEMY_MANAGE,
           McpOAuth.BIZPLAN,
           "offline_access");
+
+  /** 요청이 scope를 비워 보냈을 때 미리 체크하는 기본 범위. */
+  static final List<String> DEFAULT_CHECKED = List.of("catalog:read", "studio:read");
+
+  /**
+   * 동의 화면에서 미리 체크할 범위: 요청한 범위(없으면 기본 범위) ∩ 허용 가능 범위, 그리고 「30일 동안 연결 자동 갱신」.
+   * 원장이 체크를 바꾸면 고른 범위 그대로 발급한다(OAuth는 요청과 다른 범위를 발급할 수 있다).
+   */
+  static Set<String> preChecked(String requested, List<String> grantable) {
+    var wanted = new LinkedHashSet<String>(
+        requested == null || requested.isBlank() ? DEFAULT_CHECKED : List.of(requested.trim().split(" +")));
+    wanted.add("offline_access");
+    wanted.retainAll(grantable);
+    return wanted;
+  }
+
+  /** Claude 앱 맞춤 커넥터 callback(동적 등록 client라 id 대신 검증된 callback으로 구분). */
+  static final String CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+
+  /** 「코디 연결하기」 묶음 버튼을 보여 줄 연결인가: Claude 앱 맞춤 커넥터 또는 코디 앱 고정 client. */
+  static boolean codiQuickClient(String clientId, String redirect) {
+    return CodiAgentConsent.CLIENT.equals(clientId) || CLAUDE_CALLBACK.equals(redirect);
+  }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
   static List<String> codiScopes(List<String> allowed) {
