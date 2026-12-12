@@ -77,6 +77,7 @@
   }
   $('codiSettingsOpen')?.addEventListener('click', openSettings);
   $('codiSettingsClose')?.addEventListener('click', () => settings?.close());
+  $('codiPhoneConnect')?.addEventListener('click', () => { location.href = '/codi/phone'; });
   settings?.addEventListener('click', event => { if (event.target === settings) settings.close(); });
   // 설정 안의 줄이 다른 창을 열면 설정은 닫는다(창이 겹치지 않게).
   settings?.addEventListener('click', event => {
