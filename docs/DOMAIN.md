@@ -2278,6 +2278,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - 글은 추가만 한다(수정 없음). 원장만 글 하나 또는 방 전체(글 포함)를 물리 삭제한다. 닫힌 방에는 새 글을 올릴 수 없고 읽기는 된다. 학생 실명·연락처는 저장 대상이 아니다(도구 설명으로 금지 + 서버 가림).
 - `assistant_room_links`(Entity `AssistantRoomLink`, 서비스 `AssistantRoomLinks`): `id` PK, `room_id` FK CASCADE, `label` VARCHAR(20)(링크로 쓴 글의 이름), `token_hash` VARCHAR(64) UNIQUE(SHA-256 hex, 원문 미저장), `created_at`, `expires_at`(기본 30일), `revoked_at` NULL(끈 시각), `last_used_at` NULL(마지막으로 화면을 열거나 글을 쓴 시각). 방·이름마다 켜진 링크는 하나(같은 이름으로 새로 만들면 이전 것을 끈다). CRUD: 원장 만들기(하나 또는 기본 피클·제미나이·그록 한 번에)·목록·끄기(행은 남김). 수정 없음. 방을 지우면 함께 삭제.
 - 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
+- `assistant_room_attachments`(V1219, Entity `AssistantRoomAttachment`, 서비스 `AssistantRoomAttachments`, 원장 결정 2026-12-12): 바깥 비서가 사이트에서 내려받아 글에 붙인 파일. `id` PK, `room_id` FK CASCADE, `post_id` FK → `assistant_room_posts` CASCADE, `filename` VARCHAR(180)(경로 제거·긴 숫자 가림), `content_type` VARCHAR(100)(서버가 확장자로 정함), `byte_size` BIGINT(≤10MB), `sha256` CHAR(64), `storage_key` VARCHAR(500) NULL(비공개 저장소 키 — 보관 기간이 지나면 파일을 지우고 NULL), `created_at`, `expires_at`(올린 뒤 30일). 글 하나에 5개. CRUD: 만들기 — 링크 화면 폼·MCP 올리기 열쇠(자기 글만). 읽기(내려받기) — 방 주인만(원장 화면·코디 대화 턴). 수정 없음. 삭제 — 글·방 삭제 시 행 CASCADE + 저장소 파일은 커밋 뒤 삭제, 30일 뒤 저장소 파일 자동 삭제(`purgeExpired`, 매시간). 번호: main max V1218, 열린 PR이 쓰는 번호(≤V1213)와 겹치지 않는 V1219.
 
 ## 학교별 적중 리포트 (V1162)
 

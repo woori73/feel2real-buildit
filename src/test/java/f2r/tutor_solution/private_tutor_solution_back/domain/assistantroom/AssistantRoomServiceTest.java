@@ -454,4 +454,27 @@ class AssistantRoomServiceTest {
     assertThat(AssistantRoomService.sameText("a b", "a  b")).isFalse();
     assertThat(AssistantRoomService.sameText(null, "a")).isFalse();
   }
+
+  @Test
+  void givenPostWithAttachment_whenOwnerReadsAndThenDeletesPost_thenMetadataShownAndFilesDiscarded() {
+    // given
+    var files = mock(AssistantRoomAttachments.class);
+    service.setAttachments(files);
+    var post = withId(AssistantRoomPost.of(1L, "피클", AssistantRoomPost.AuthorKind.AI_LINK, null, "첨부 파일을 올렸습니다.",
+        null, REQUEST, null, NOW), 20L);
+    when(posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(1L, 0L)).thenReturn(List.of(post));
+    when(posts.findByIdAndRoomId(20L, 1L)).thenReturn(Optional.of(post));
+    var view = new AssistantRoomAttachments.AttachmentView(301L, "카드.csv", "text/csv", 30, true, "t");
+    when(files.views(List.of(20L))).thenReturn(java.util.Map.of(20L, List.of(view)));
+
+    // when
+    var read = service.read(owner, 1L, null);
+    service.deletePost(owner, 1L, 20L);
+
+    // then: 글 본문은 그대로이고 첨부는 정보만 붙는다
+    assertThat(read.posts().getFirst().attachments()).containsExactly(view);
+    assertThat(read.posts().getFirst().body()).isEqualTo("첨부 파일을 올렸습니다.");
+    verify(files).discardForPost(20L);
+    verify(posts).delete(post);
+  }
 }

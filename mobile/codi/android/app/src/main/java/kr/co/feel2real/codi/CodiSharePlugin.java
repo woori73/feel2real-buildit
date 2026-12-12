@@ -24,7 +24,9 @@ import java.util.UUID;
  */
 @CapacitorPlugin(name = "CodiShare")
 public class CodiSharePlugin extends Plugin {
-    private record Item(String id, String text, Uri image, String recording, long received, String origin, String handoff) {}
+    /** document: 공유받은 거래내역·PDF 파일의 확장자(StatementShare). 그때 image는 그 파일의 주소다. */
+    private record Item(String id, String text, Uri image, String recording, long received, String origin, String handoff,
+                        String document) {}
     // Accessed on the activity thread. Multiple assistants may return before the first item is accepted.
     private final ArrayDeque<Item> queue = new ArrayDeque<>();
 
@@ -48,11 +50,12 @@ public class CodiSharePlugin extends Plugin {
         String text = null;
         Uri image = null;
         String recording = selection ? null : MeetingUpload.format(type);
+        String document = selection ? null : StatementShare.extension(type);
         if ("text/plain".equals(type) || selection) {
             CodiHandoff.Inbound in = CodiHandoff.inbound(action, type,
                 intent.getCharSequenceExtra(Intent.EXTRA_TEXT), intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT));
             if (in != null) text = in.text();
-        } else if (type != null && (type.startsWith("image/") || recording != null)) {
+        } else if (type != null && (type.startsWith("image/") || recording != null || document != null)) {
             Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream instanceof Uri uri && "content".equals(uri.getScheme())
                     && uri.getAuthority() != null && !uri.getAuthority().contains("@")
@@ -67,7 +70,8 @@ public class CodiSharePlugin extends Plugin {
         }
         long now = SystemClock.elapsedRealtime();
         String hint = selection || text == null ? null : CodiHandoff.hint(lastHandoff, lastHandoffAt, now);
-        queue.add(new Item(UUID.randomUUID().toString(), text, image, recording, now, selection ? "selection" : "share", hint));
+        queue.add(new Item(UUID.randomUUID().toString(), text, image, recording, now, selection ? "selection" : "share", hint,
+            image == null ? null : document));
         notifyListeners("incoming", new JSObject());
         String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());
         String page = bridge.getWebView().getUrl();
@@ -103,6 +107,21 @@ public class CodiSharePlugin extends Plugin {
         try {
             if (item.text() != null && !item.text().isBlank()) result.put("text", item.text());
             else if (item.recording() != null && item.image() != null) result.put("recording",item.recording());
+            else if (item.document() != null && item.image() != null) {
+                try (var input = getContext().getContentResolver().openInputStream(item.image());
+                     var bytes = new ByteArrayOutputStream()) {
+                    if (input == null) throw new IOException();
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (bytes.size() + count > StatementShare.MAX_BYTES) throw new IOException();
+                        bytes.write(buffer, 0, count);
+                    }
+                    if (bytes.size() == 0) throw new IOException();
+                    result.put("extension", item.document());
+                    result.put("document", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                }
+            }
             else if (item.image() != null) {
                 try (var input = getContext().getContentResolver().openInputStream(item.image());
                      var bytes = new ByteArrayOutputStream()) {
@@ -126,7 +145,8 @@ public class CodiSharePlugin extends Plugin {
                 }
             } else throw new IOException();
         } catch (IOException | RuntimeException invalid) {
-            result.put("error", "글의 길이 또는 사진 형식을 확인해 주세요. 사진은 JPG·PNG·WebP 12MB까지 받을 수 있어요.");
+            result.put("error", item.document() != null ? "파일 크기를 확인해 주세요. 엑셀·CSV·PDF는 10MB까지 받을 수 있어요."
+                : "글의 길이 또는 사진 형식을 확인해 주세요. 사진은 JPG·PNG·WebP 12MB까지 받을 수 있어요.");
         }
         getActivity().runOnUiThread(() -> {
             String origin = CodiWidgetLines.origin(bridge.getConfig().getAllowNavigation());

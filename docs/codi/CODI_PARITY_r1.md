@@ -14,6 +14,7 @@
 | `academy_lms_overview` | 등록 | 등록 | 실기기 비교 대기 |
 | `activity_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `admissions_search` | 등록 | 등록 | 실기기 비교 대기 |
+| `assistant_room_attach_begin` | 등록 | 코디 앱 연결에는 없음(바깥 비서가 파일을 돌려줄 때 쓴다. 코디는 비서방 첨부를 대화 턴 도구로 받는다) | 실기기 비교 대기 |
 | `assistant_room_create` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_post` | 등록 | 등록 | 실기기 비교 대기 |
@@ -57,6 +58,7 @@
 | `f2r_lecture_upload_begin` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_lecture_usage_record` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `f2r_ledger_answer` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_ledger_file_prepare` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_export` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_questions` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_ledger_rule_change` | 등록 | 등록 | 실기기 비교 대기 |

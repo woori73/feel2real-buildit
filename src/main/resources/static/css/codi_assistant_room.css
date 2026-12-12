@@ -18,6 +18,9 @@
 .codi-room-post p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .codi-room-post-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .codi-room-post-head small { color: var(--muted); }
+.codi-room-files { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(0,0,0,.04)); }
+.codi-room-files small { color: var(--muted); font-weight: 700; }
+.codi-room-files a, .codi-room-files span { overflow-wrap: anywhere; }
 .codi-room-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #ebe3d6; font-weight: 650; font-size: .9rem; }
 .codi-room-owner .codi-room-chip { background: var(--leaf); color: #fff; }
 #codiRoom .codi-room-remove { min-height: 32px; margin-left: auto; padding: 0 10px; font-size: .85rem; color: var(--muted); }

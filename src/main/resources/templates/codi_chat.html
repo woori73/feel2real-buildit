@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1-chief-1-names-1-empty-1">
   <script defer src="/js/codi_meeting_record.js?v=2-one-button"></script>
   <script defer src="/js/codi_delegations.js?v=4"></script>
-  <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1"></script>
+  <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1-statement-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-3-menu-minimal-1-photo-x-1-no-listen-1">
@@ -27,13 +27,13 @@
   <script defer src="/js/codi_catalog.js?v=2"></script>
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1-turn-2"></script>
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/codi_attachment_preview.js?v=2"></script>
+  <script defer src="/js/codi_attachment_preview.js?v=2-statement-1"></script>
   <script defer src="/js/codi_next_steps.js?v=3-starters"></script>
   <script defer src="/js/codi_proactive_alerts.js?v=3"></script>
   <script defer src="/js/codi_morning_brief.js?v=2-row"></script>
   <script defer src="/js/codi_conversation_history.js?v=2-open"></script>
   <script defer src="/js/codi_screens.js?v=1"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1-statement-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-row-1-no-listen-1-call-bg-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
   <script defer src="/js/codi_scroll_bottom.js?v=keep-place-1"></script>
@@ -48,8 +48,8 @@
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
-  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=1">
-  <script defer src="/js/codi_assistant_room.js?v=2"></script>
+  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=2">
+  <script defer src="/js/codi_assistant_room.js?v=3"></script>
   <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_ui.css?v=3">
 </head>
@@ -256,7 +256,7 @@
         </label>
         <label class="codi-photo-add">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>파일
-          <input type="file" id="codiPdf" multiple accept="application/pdf">
+          <input type="file" id="codiPdf" multiple accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
         </label>
       </section>
       <dialog th:if="${lgPilot}" id="codiLgConnect" aria-labelledby="codiLgTitle">

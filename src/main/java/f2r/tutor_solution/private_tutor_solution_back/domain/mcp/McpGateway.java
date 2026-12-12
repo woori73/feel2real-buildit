@@ -109,6 +109,7 @@ public class McpGateway {
       Map.entry("f2r_ledger_questions", "확인할 장부 거래"),
       Map.entry("f2r_ledger_answer", "거래 확인 답안 초안"),
       Map.entry("f2r_ledger_rule_change", "장부 자동 정리 규칙 초안"),
+      Map.entry("f2r_ledger_file_prepare", "거래내역 파일 → 장부 저장 초안"),
       Map.entry("f2r_ledger_export", "장부 원장 내보내기"),
       Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
       Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
@@ -131,7 +132,8 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.LIST, "비서방 목록"),
       Map.entry(McpAssistantRoomTools.READ, "비서방 읽기"),
       Map.entry(McpAssistantRoomTools.POST, "비서방에 글 올리기"),
-      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"));
+      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
+      Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -158,7 +160,7 @@ public class McpGateway {
    */
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
-      "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
@@ -181,7 +183,7 @@ public class McpGateway {
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
-      "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
+      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
 
   /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
@@ -326,6 +328,9 @@ public class McpGateway {
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
+        .filter(t -> !McpAssistantRoomTools.ATTACH_BEGIN.equals(t.get("name"))
+            || !codi.getAsBoolean() && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(),
+                McpAssistantRoomTools.ATTACH_BEGIN))
         .filter(t -> !McpAssistantRoomTools.TOOLS.contains(t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
@@ -754,6 +759,18 @@ public class McpGateway {
                 "required",List.of("txnId","choice","remember"))),
             "rules",Map.of("type","array","items",Map.of("type","object","properties",condition,
                 "required",List.of("txnId","target","direction","choice")))),List.of("requestId","answers")));
+    out.add(draftTool("f2r_ledger_file_prepare",
+        "원장이 코디 대화에 첨부한 거래내역 파일(은행 거래내역 엑셀·CSV, 여신금융협회 카드매출 엑셀·CSV)을 읽어 장부 저장 초안을 만듭니다."
+            + " 형식은 머리글 이름으로 알아봅니다. 결과 summary의 기관·기간·건수·입금 합계·출금 합계(카드매출은 승인·취소)를 그대로 보여 주고"
+            + " 동의하면 f2r_confirm으로 저장합니다(원본 보존·중복 제외·자동분류·카드 취소 역분개). fileId는 이번 턴 첨부 안내의 값이고,"
+            + " 없으면 가장 최근 첨부 파일을 씁니다. 은행 파일은 siteCode(KB_BANK·SHINHAN_BANK 등)가 필요합니다. accountRef는 「국민-운영통장」처럼"
+            + " 계좌를 구분하는 짧은 이름이며 계좌번호는 넣지 않습니다. 원장이 은행 화면의 건수·합계를 말했으면 expected 값으로 넣어 대조합니다."
+            + " 머리글을 못 찾으면 원장에게 파일 맨 위 열 이름 줄을 그대로 알려 달라고 하세요. 비밀번호·계좌번호·카드번호는 묻지 않습니다.",
+        Map.of("fileId", string(), "businessId", id, "siteCode", string(), "accountRef", string(), "requestId", string(),
+            "expectedCount", Map.of("type", "integer", "minimum", 0),
+            "expectedDepositTotal", Map.of("type", "integer", "minimum", 0),
+            "expectedWithdrawTotal", Map.of("type", "integer", "minimum", 0)),
+        List.of()));
     var ruleFields = new LinkedHashMap<String,Object>(condition);
     ruleFields.putAll(Map.of("businessId",id,"requestId",string(),"merchant",string(),"remove",Map.of("type","boolean")));
     out.add(draftTool("f2r_ledger_rule_change", "선택한 가맹점·이체 상대·요일 조건 규칙을 변경합니다. 기존 merchant 또는 현재 사업체의 txnId를 사용하세요. PAYEE·TRANSFER는 이체 거래 번호가 필요하며 TRANSFER는 weekday 필수. remove=true면 동일 조건만 없앱니다. 동의 뒤 f2r_confirm.",
@@ -1062,7 +1079,7 @@ public class McpGateway {
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
-            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change"
+            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
             + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
@@ -1122,7 +1139,7 @@ public class McpGateway {
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
 
-  /** 비서방 4개 도구. 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
+  /** 비서방 5개 도구(목록·읽기·글·방 만들기·파일 붙이기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
     var roomId = positiveId();
     out.add(tool(McpAssistantRoomTools.LIST,
@@ -1153,6 +1170,20 @@ public class McpGateway {
         Map.of("title", Map.of("type", "string", "maxLength", 100), "topic", Map.of("type", "string", "maxLength", 1000),
             "requestId", string()),
         List.of("title")));
+    var roomFile = Map.<String, Object>of("type", "object", "properties", Map.of("filename", string(), "name", string(),
+        "file_id", string(), "download_url", string(), "mime_type", string()));
+    var attach = new LinkedHashMap<>(writeTool(McpAssistantRoomTools.ATTACH_BEGIN,
+        "원장님이 맡긴 사이트 자료(카드·은행·여신협회 내역 등)를 내가 직접 로그인해 내려받았으면, 파일을 F2R로 돌려줄 때 씁니다."
+            + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
+            + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
+            + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
+            + " 형식은 xlsx·xls·csv·pdf·jpg·png, 파일 하나 10MB, 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
+        Map.of("roomId", roomId, "postId", positiveId(),
+            "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
+        List.of("roomId", "postId")));
+    attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
+    out.add(attach);
   }
 
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */
@@ -1399,6 +1430,8 @@ public class McpGateway {
               coord.requestBilling(identity.principal(),identity.grantId(),name.substring(4).toUpperCase(java.util.Locale.ROOT),bid,args,oauth.base());
           case "f2r_student_import" -> coord.requestStudentImport(identity.principal(), identity.grantId(),
               text(args, "requestId"), bid, args, oauth.base());
+          case "f2r_ledger_file_prepare" -> coord.requestLedgerFile(identity.principal(), identity.grantId(), bid, args,
+              oauth.base());
           case "f2r_student_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "STUDENT",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_class_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "CLASS",
@@ -1617,7 +1650,9 @@ public class McpGateway {
       rate.check("assistant-room:" + identity.grantId(), 30);
       var room = assistantRooms == null ? null : assistantRooms.getIfAvailable();
       if (room == null) throw McpOAuth.error(503, "assistant_room_unavailable");
-      String client = McpAssistantRoomTools.POST.equals(name) && !codi ? oauth.clientName(identity.grantId()) : null;
+      String client = (McpAssistantRoomTools.POST.equals(name) || McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) && !codi
+          ? oauth.clientName(identity.grantId()) : null;
+      if (McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) return room.beginUpload(identity, args, client);
       return room.call(identity.principal(), name, args, client, codi);
     }
     if (name.equals("read_academy_move") || name.equals("post_academy_move")) {
