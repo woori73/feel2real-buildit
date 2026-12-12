@@ -1,0 +1,190 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * 미리 허용한 AI 비서 채널에 질문 보내기(원장 결정 B안 2026-12-12). 보내기는 원래 사람 승인이지만, 아래를 모두 만족할 때만 코디가 바로 누른다.
+ * 하나라도 어긋나면 지금처럼 승인 카드로 멈춘다. 모델은 이 판단을 바꿀 수 없다(서버 코드가 화면 트리와 보낼 글을 직접 본다).
+ *
+ * <ul>
+ *   <li>허용 목록이 비어 있지 않다(기본은 비어 있음 = 늘 승인).</li>
+ *   <li>지금 앞에 뜬 앱 패키지와, 화면 위쪽 제목(대화방·채널 이름)이 목록의 한 줄과 둘 다 정확히 같다(띄어쓰기만 하나로 맞춤).</li>
+ *   <li>누르려는 단추가 보내기 단추이고 결제·삭제·로그인 같은 다른 마지막 동작 글이 섞여 있지 않다. 화면에 비밀번호·로그인 칸이 없다.</li>
+ *   <li>보낼 글은 이번 작업에서 코디가 입력칸에 넣은 글이고, 입력칸에 지금 그 글이 그대로 들어 있다.</li>
+ *   <li>그 글에 학생 이름(원장 학원 명단)·전화번호·이메일·주민번호·계좌·점수·등급이 없다. 명단을 확인할 수 없으면 승인.</li>
+ * </ul>
+ *
+ * <p>허용 목록은 설정 {@code codi.phone.ai-channels}(환경변수 {@code CODI_PHONE_AI_CHANNELS})에 「앱패키지|채널 이름」을 쉼표로 이어 넣는다.
+ * 실제 서비스 이름은 저장소에 넣지 않는다. 보낼 글과 학생 이름은 로그에 남기지 않는다.
+ */
+@Slf4j
+@Component
+public class PhoneAiChannels {
+  /** 허용 목록 한 줄: 앱 패키지 + 화면에 보이는 채널(대화방) 이름. */
+  public record Channel(String pkg, String name) {}
+
+  /** 판단 결과. auto면 바로 보내도 된다. reason은 기록용 짧은 영문 낱말(글·이름 없음). */
+  public record Verdict(boolean auto, String reason, Channel channel) {
+    static Verdict approval(String reason) {
+      return new Verdict(false, reason, null);
+    }
+  }
+
+  /** 제목으로 보는 화면 위쪽 범위(화면 높이 대비). 아래쪽 대화 글·입력칸에 같은 글이 있어도 제목으로 치지 않는다. */
+  static final double TITLE_AREA = 0.2;
+
+  private static final Pattern SEND_WORDS = Pattern.compile("(?i)보내기|전송|질문하기|\\b(send|submit|ask)\\b");
+  private static final Pattern LANDLINE =
+      Pattern.compile("(?<!\\d)0(?:2|[3-6][1-5]|70)[ .-]*\\d{3,4}[ .-]*\\d{4}(?!\\d)");
+  private static final Pattern MOBILE = Pattern.compile("01[016789](?:[ .-]*\\d){7,8}");
+  private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+  /** 점수·등급·석차(학생 성적으로 볼 수 있는 글). 일반 질문도 걸릴 수 있지만, 걸리면 승인으로 갈 뿐이다. */
+  private static final Pattern SCORE = Pattern.compile(
+      "(?<![\\d.])\\d{1,3}(?:\\.\\d+)?\\s*점(?![심선])|\\d\\s*등급|석차|등수|성적표|\\d{1,3}\\s*/\\s*\\d{1,3}\\s*점");
+  /** 이름(성 뺀 부분) 뒤에 붙으면 사람을 부르는 말로 보는 꼬리. */
+  private static final String CALL_SUFFIX = "(학생|씨|님|군|양|이가|이는|이를|이의|이랑|이한테|이에게|이도|이만|가|는|를|의|한테|에게)";
+
+  private final List<Channel> channels;
+  private final PhoneStudentNames roster;
+
+  @Autowired
+  public PhoneAiChannels(@Value("${codi.phone.ai-channels:}") List<String> entries, PhoneStudentNames roster) {
+    this.channels = parse(entries);
+    this.roster = roster;
+  }
+
+  /** 허용 목록이 비어 있는 구성(시험·기본값). 늘 승인. */
+  static PhoneAiChannels none() {
+    return new PhoneAiChannels(List.of(), academy -> List.of());
+  }
+
+  static List<Channel> parse(Collection<String> entries) {
+    var out = new ArrayList<Channel>();
+    if (entries == null) return List.of();
+    for (String entry : entries) {
+      if (entry == null) continue;
+      int bar = entry.indexOf('|');
+      if (bar <= 0) continue;
+      String pkg = entry.substring(0, bar).strip();
+      String name = normalize(entry.substring(bar + 1));
+      if (pkg.isEmpty() || name.isEmpty()) continue;
+      out.add(new Channel(pkg, name));
+    }
+    return List.copyOf(out);
+  }
+
+  public boolean configured() {
+    return !channels.isEmpty();
+  }
+
+  /** 띄어쓰기를 하나로 맞추고 앞뒤를 자른다(대소문자는 그대로 = 정확히 같은 이름만). */
+  static String normalize(String text) {
+    return text == null ? "" : text.replaceAll("\\s+", " ").strip();
+  }
+
+  /** 지금 화면이 허용된 채널 대화방인가: 패키지가 같고, 위쪽 제목 글 하나가 채널 이름과 정확히 같다. */
+  Channel channelOn(PhoneScreen screen) {
+    if (screen == null || channels.isEmpty()) return null;
+    int limit = screen.height() > 0 ? (int) (screen.height() * TITLE_AREA) : Integer.MAX_VALUE;
+    for (var channel : channels) {
+      if (!channel.pkg().equals(screen.packageName())) continue;
+      for (var node : screen.nodes()) {
+        if (node.editable() || node.top() > limit) continue;
+        if (normalize(node.label()).equals(channel.name())) return channel;
+      }
+    }
+    return null;
+  }
+
+  /** 보내기 단추이고, 보내기 낱말을 빼면 다른 마지막 동작(결제·삭제·로그인·가격 등) 글이 없다. */
+  static boolean sendOnly(PhoneScreen.Node node) {
+    if (!PhoneSafety.sendButton(node)) return false;
+    var rest = new PhoneScreen.Node(node.n(), node.type(), strip(node.label()), strip(node.hint()), strip(node.resourceId()),
+        node.left(), node.top(), node.right(), node.bottom(), node.clickable(), node.editable(), node.password(),
+        node.scrollable());
+    return !PhoneSafety.finalAction(rest);
+  }
+
+  private static String strip(String text) {
+    return SEND_WORDS.matcher(text == null ? "" : text.replace('_', ' ')).replaceAll(" ");
+  }
+
+  /**
+   * 이 보내기를 사람 승인 없이 해도 되는가.
+   *
+   * @param academy 이번 작업의 학원 id(개인 비서는 0). null이면 명단을 확인할 수 없으므로 승인.
+   * @param typed 이번 작업에서 코디가 마지막으로 입력칸에 넣은 글(없으면 null)
+   */
+  public Verdict check(Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed) {
+    if (channels.isEmpty()) return Verdict.approval("no_allowlist");
+    var channel = channelOn(screen);
+    if (channel == null) return Verdict.approval("not_allowed_chat");
+    if (button == null || !sendOnly(button)) return Verdict.approval("not_send_button");
+    if (screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n)))
+      return Verdict.approval("login_screen");
+    if (typed == null || typed.isBlank()) return Verdict.approval("no_typed_text");
+    if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
+    if (personal(typed)) return Verdict.approval("pii_pattern");
+    if (academy == null) return Verdict.approval("roster_unknown");
+    List<String> names;
+    try {
+      names = academy <= 0 ? List.of() : roster.names(academy);
+    } catch (RuntimeException failed) {
+      log.warn("phone ai channel roster failed type={}", failed.getClass().getSimpleName());
+      return Verdict.approval("roster_unknown");
+    }
+    if (names == null) return Verdict.approval("roster_unknown");
+    if (mentionsStudent(typed, names)) return Verdict.approval("pii_student");
+    return new Verdict(true, "auto", channel);
+  }
+
+  /** 입력칸(비밀번호·로그인 칸이 아닌 첫 칸)에 지금 그 글이 그대로 있는가. 화면 글은 100자에서 잘리므로 잘린 경우 앞부분으로 본다. */
+  static boolean fieldHolds(PhoneScreen screen, String typed) {
+    var field = PhoneTaskLoop.chatField(screen);
+    if (field == null) return false;
+    String have = normalize(field.label());
+    String want = normalize(typed);
+    if (have.isEmpty() || want.isEmpty()) return false;
+    if (have.equals(want)) return true;
+    return have.length() >= PhoneScreen.MAX_TEXT && want.startsWith(have);
+  }
+
+  /** 전화번호·이메일·주민번호·카드·계좌 형태, 점수·등급 글이 있는가. */
+  static boolean personal(String text) {
+    if (text == null) return false;
+    return !text.equals(McpRedaction.text(text)) || LANDLINE.matcher(text).find() || MOBILE.matcher(text).find()
+        || EMAIL.matcher(text).find() || SCORE.matcher(text).find();
+  }
+
+  /**
+   * 학생 이름이 들어 있는가(띄어쓰기 무시). 성까지 쓴 이름은 어디에 있어도, 세 글자 이상 이름의 성 뺀 부분은 홀로 쓰였거나
+   * 「학생·씨·이가…」처럼 사람을 부르는 꼬리가 붙었을 때 이름으로 본다.
+   */
+  static boolean mentionsStudent(String text, Collection<String> names) {
+    if (text == null || names == null || names.isEmpty()) return false;
+    String compact = text.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    var words = text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+");
+    for (String raw : names) {
+      if (raw == null) continue;
+      String name = raw.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+      if (name.length() < 2) continue;
+      if (compact.contains(name)) return true;
+      if (name.length() >= 3) {
+        String given = name.substring(1);
+        for (String word : words) if (word.equals(given)) return true;
+        if (Pattern.compile("(?<![\\p{L}])" + Pattern.quote(given) + CALL_SUFFIX).matcher(text.toLowerCase(Locale.ROOT)).find())
+          return true;
+      }
+    }
+    return false;
+  }
+}

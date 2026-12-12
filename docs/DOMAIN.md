@@ -2420,6 +2420,7 @@ JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/C
 - `phone_portal_events`: 휴대폰 동작 기록. `user_id`·`run_id`·`step`·`action`(tap·type·scroll·back·open_app·pause_tap 등)·`outcome`·`created_at`. 화면 글은 넣지 않는다.
 - `phone_portal_screens`: 가린 화면 사진(JPEG `MEDIUMBLOB`)·`user_id`·`run_id`·`expires_at`(24시간). 시간마다 지운다. 본인만 읽는다.
 - `phone_portal_switch`: 관리자 전체 스위치 한 줄(`id=1`).
+- `phone_ai_channel_sends`(V1225): 미리 허용한 AI 비서 채널에 코디가 승인 없이 보낸 질문 한 건당 한 줄. `user_id`·`run_id`·`app_package`·`channel_name`·`text_sha256`·`text_length`·`question_text`(개인정보 검사를 통과한 질문만, NULL 가능)·`created_at`. 보내기 전에 먼저 기록하고, 기록에 실패하면 보내지 않고 승인 카드로 멈춘다. 허용 목록은 설정 `codi.phone.ai-channels`(환경변수 `CODI_PHONE_AI_CHANNELS`)이며 DB에 두지 않는다.
 연결 목록·승인 대기(10분)·「설치 카드 다시 보이기」 표시는 서버 메모리에만 있다(EC2 한 대 전제).
 
 ### 코디 외부 비서 위임

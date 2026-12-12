@@ -53,6 +53,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final Duration taskLimit;
   private final long settleMs;
   private final Duration reconnectWait;
+  private final PhoneAiChannels aiChannels;
   /**
    * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
    * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
@@ -61,6 +62,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final class Task {
     final String goal;
     final String origin;
+    /** 이번 작업의 학원 id(개인 비서 0). 모르면 null — AI 비서 채널 자동 보내기를 하지 않는다(늘 승인). */
+    volatile Long academy;
     final Instant since;
     final java.util.function.Consumer<Result> late;
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -101,13 +104,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   /** reconnectSeconds: 열쇠가 있고 켜져 있는데 지금 접속이 없으면 다시 붙기를 이만큼 기다린 뒤에 연결 카드를 띄운다(배포 직후 끊김). */
+  PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
+      PhoneScreenshots screenshots, InstantSource clock, int maxSteps, long taskSeconds, long settleMs, long reconnectSeconds) {
+    this(brain, links, access, store, screenshots, clock, maxSteps, taskSeconds, settleMs, reconnectSeconds,
+        PhoneAiChannels.none());
+  }
+
+  /** aiChannels: 미리 허용한 AI 비서 채널에는 승인 없이 질문을 보낸다(서버가 채널·글을 확인, {@link PhoneAiChannels}). */
   @org.springframework.beans.factory.annotation.Autowired
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
       PhoneScreenshots screenshots, InstantSource clock,
       @Value("${codi.phone-portal.max-steps:60}") int maxSteps,
       @Value("${codi.phone-portal.task-seconds:300}") long taskSeconds,
       @Value("${codi.phone-portal.settle-ms:700}") long settleMs,
-      @Value("${codi.phone-portal.reconnect-wait-seconds:25}") long reconnectSeconds) {
+      @Value("${codi.phone-portal.reconnect-wait-seconds:25}") long reconnectSeconds,
+      PhoneAiChannels aiChannels) {
+    this.aiChannels = aiChannels == null ? PhoneAiChannels.none() : aiChannels;
     this.reconnectWait = Duration.ofSeconds(Math.max(0, reconnectSeconds));
     this.brain = brain;
     this.links = links;
@@ -231,6 +243,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   @Override
   public Result start(long userId, String goal, String origin, Duration wait, java.util.function.Consumer<Result> late) {
+    return begin(userId, null, goal, origin, wait, late);
+  }
+
+  @Override
+  public Result start(long userId, long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late) {
+    return begin(userId, academyId, goal, origin, wait, late);
+  }
+
+  private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late) {
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
@@ -247,6 +270,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       return Result.of(Status.BUSY, "휴대폰에서 다른 작업(" + where(other) + ")이 진행 중이에요."
           + " 그 작업이 끝나면 결과가 대화에 올라와요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
     }
+    task.academy = academyId;
     try {
       workers.execute(() -> finish(userId, task));
     } catch (java.util.concurrent.RejectedExecutionException closing) {
@@ -319,6 +343,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       Deque<String> recent = new ArrayDeque<>();
       List<JsonNode> apps = null;
       boolean wantImage = false;
+      // 이번 작업에서 코디가 입력칸에 마지막으로 넣은 글(AI 비서 채널 자동 보내기 확인용). 로그에 남기지 않는다.
+      String typed = null;
       for (step = 1; step <= maxSteps; step++) {
         if (task.cancelled) {
           log(userId, runId, step, "loop", "cancelled");
@@ -369,8 +395,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               log(userId, runId, step, "tap", "sponsored_refused");
               continue;
             }
-            if ("phone_ask_approval".equals(tool) || PhoneSafety.finalAction(node))
+            if ("phone_ask_approval".equals(tool))
               return pause(userId, runId, step, "tap", node, null, screen, shots);
+            if (PhoneSafety.finalAction(node)) {
+              var verdict = aiChannels.check(task.academy, screen, node, typed);
+              if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
+                if (aiChannels.configured()) log(userId, runId, step, "ai_channel", verdict.reason());
+                return pause(userId, runId, step, "tap", node, null, screen, shots);
+              }
+              links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+              typed = null;
+              remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
+              log(userId, runId, step, "ai_channel_send", "ok");
+              task.last = recent.peekLast();
+              settle();
+              continue;
+            }
             links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
             remember(recent, "눌렀음: " + describe(node));
             log(userId, runId, step, "tap", "ok");
@@ -391,6 +431,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             }
             if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
             type(userId, node, value);
+            typed = value;
             remember(recent, "입력했음: " + describe(node));
             log(userId, runId, step, "type", "ok");
           }
@@ -456,6 +497,21 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log.warn("phone task failed type={}", failed.getClass().getSimpleName());
       log(userId, runId, step, "loop", "failed");
       return result(Status.FAILED, "휴대폰 작업을 끝내지 못했어요" + reached(task) + ". 다시 말씀해 주세요.", null, shots, step);
+    }
+  }
+
+  /**
+   * AI 비서 채널 자동 질문을 보내기 전에 기록한다(누가·언제·채널·글 sha256·길이, 검사를 통과한 질문 원문). 기록하지 못하면 false → 승인으로.
+   */
+  private boolean recordAiSend(long userId, String runId, PhoneAiChannels.Channel channel, String text) {
+    try {
+      var digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      store.recordAiChannelSend(userId, runId, clip(channel.pkg(), 200), clip(channel.name(), 100),
+          java.util.HexFormat.of().formatHex(digest), text.length(), text, clock.instant());
+      return true;
+    } catch (java.security.NoSuchAlgorithmException | RuntimeException failed) {
+      log.warn("phone ai channel record failed type={}", failed.getClass().getSimpleName());
+      return false;
     }
   }
 

@@ -520,7 +520,7 @@ public class CodiAgentMcp {
     // 턴이 끝나도 작업은 이어 가고, 끝나면 결과를 대화에 올린다.
     String grant = turn.grant;
     long owner = turn.owner, academy = turn.academy;
-    var result = phoneTasks.start(owner, goal, turn.bearer, phoneToolWait,
+    var result = phoneTasks.start(owner, academy, goal, turn.bearer, phoneToolWait,
         late -> postPhoneResult(grant, owner, academy, late));
     var metadata = new LinkedHashMap<String, Object>();
     metadata.put("status", result.status().name());
