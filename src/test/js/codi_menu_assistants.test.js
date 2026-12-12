@@ -54,3 +54,19 @@ test('given 설치를 기다리던 비서 when 돌아와서 다시 보면 then �
   assert.deepEqual(ready.map(i => i.id), ['a']);
   assert.deepEqual(m.newlyInstalled(waiting, items, {}), []);
 });
+
+test('given 읽기만 하는 비서 when 작은 글을 만들면 then 방에서 하는 일을 한 줄 덧붙인다', () => {
+  // given / when / then
+  assert.equal(m.subline(item('p', { join: 'READ', goodAt: '최신 정보' })), '최신 정보 · 읽고 답하면 코디가 옮겨요');
+  assert.equal(m.subline(item('c', { join: 'MCP', goodAt: '문서 정리' })), '문서 정리');
+  assert.equal(m.subline(null), '');
+});
+
+test('given 초대한 비서 when 돌아와서 이어 갈 일을 정하면 then 읽기만은 답 가져오기, 안 들어왔으면 다시 보내기', () => {
+  // given / when / then
+  assert.equal(m.followUp(item('p', { join: 'READ', state: 'ACTIVE' })), 'relay');
+  assert.equal(m.followUp(item('g', { join: 'LINK', state: 'NONE' })), 'retry');
+  assert.equal(m.followUp(item('c', { join: 'MCP', state: 'ACTIVE' })), 'done');
+  assert.equal(m.followUp(null), 'done');
+  assert.match(m.retryText({ name: '퍼플렉시티' }), /퍼플렉시티 첫 화면 때문에.*\[다시 보내기\].*붙여넣기 하면 돼요/);
+});

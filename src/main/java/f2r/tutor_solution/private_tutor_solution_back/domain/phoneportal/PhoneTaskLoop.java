@@ -152,6 +152,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               log(userId, runId, step, "tap", "missing");
               continue;
             }
+            if (PhoneSafety.sponsoredInstall(screen, node)) {
+              remember(recent, "광고 줄의 설치 단추는 다른 앱이라 누르지 않았어요");
+              log(userId, runId, step, "tap", "sponsored_refused");
+              continue;
+            }
             if ("phone_ask_approval".equals(tool) || PhoneSafety.finalAction(node))
               return pause(userId, runId, step, "tap", node, null, screen, shots);
             links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
@@ -262,6 +267,187 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } finally {
       busy.remove(userId);
     }
+  }
+
+  static final String PLAY_STORE = "com.android.vending";
+  static final String CODI_APP = "kr.co.feel2real.codi";
+  /** Play 상세 화면이 뜨기를 기다리는 횟수(한 번에 settle-ms, 운영 약 0.7초 + 왕복). */
+  static final int PAGE_POLLS = 30;
+  static final int INSTALL_POLLS = 200;
+  static final int INVITE_POLLS = 40;
+  /** 다른 앱이 이만큼 계속 앞에 있으면 비서 앱을 직접 연다. */
+  static final int FOREIGN_POLLS = 6;
+  /** 기본 비서 고르기 같은 시스템 화면: 뒤로(=취소)만 눌러 사용자의 지금 설정을 그대로 둔다. */
+  static final Set<String> SYSTEM_SCREENS = Set.of("com.android.settings", "com.android.permissioncontroller",
+      "com.google.android.permissioncontroller", "com.samsung.android.app.settings");
+  private static final java.util.regex.Pattern LOGIN_SCREEN = java.util.regex.Pattern.compile(
+      "(?i)로\\s*계속하기|로\\s*로그인|continue\\s+with|sign\\s*in|log\\s*in|로그인|가입");
+
+  private interface Work {
+    Result run(String runId);
+  }
+
+  /** 정해진 순서 작업 공통: 연결 확인 → 한 휴대폰 한 작업 → 끊김·거절은 짧은 안내로. */
+  private Result exclusive(long userId, String goal, Work work) {
+    var stop = blocked(userId, goal);
+    if (stop != null) return stop;
+    if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요. 끝나면 다시 할게요.");
+    String runId = UUID.randomUUID().toString();
+    try {
+      return work.run(runId);
+    } catch (PhonePortalConnections.Offline offline) {
+      log(userId, runId, 0, "loop", "offline");
+      return Result.of(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.");
+    } catch (PhonePortalConnections.Refused refused) {
+      log(userId, runId, 0, "loop", "refused");
+      return Result.of(Status.FAILED, refusal(refused.getMessage()));
+    } catch (RuntimeException failed) {
+      log.warn("phone fixed task failed type={}", failed.getClass().getSimpleName());
+      log(userId, runId, 0, "loop", "failed");
+      return Result.of(Status.FAILED, "휴대폰 작업을 끝내지 못했어요. 직접 눌러 주세요.");
+    } finally {
+      busy.remove(userId);
+    }
+  }
+
+  @Override
+  public Result installApp(long userId, String pkg, String appName) {
+    if (pkg == null || pkg.isBlank() || appName == null || appName.isBlank())
+      return Result.of(Status.FAILED, "설치할 앱을 알 수 없어요.");
+    return exclusive(userId, appName + " 설치", runId -> installSteps(userId, runId, pkg, appName));
+  }
+
+  private Result installSteps(long userId, String runId, String pkg, String appName) {
+    var shots = new ArrayDeque<Shot>();
+    boolean tapped = false;
+    for (int poll = 1; poll <= INSTALL_POLLS; poll++) {
+      if ((poll == 1 || tapped) && installed(userId, pkg)) {
+        links.call(userId, PortalProtocol.launch(CODI_APP));
+        log(userId, runId, poll, "install", tapped ? "installed" : "already");
+        return result(Status.DONE, "「" + appName + "」 설치를 마쳤어요.", null, shots, poll);
+      }
+      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      boolean play = PLAY_STORE.equals(screen.packageName());
+      if (play && stopForPerson(screen)) {
+        capture(userId, runId, screen, shots);
+        log(userId, runId, poll, "install", "human_input");
+        return result(Status.HUMAN_INPUT, "가격·계정 고르기 화면이라 멈췄어요. 이 화면은 직접 눌러 주세요.", null, shots, poll);
+      }
+      if (!tapped) {
+        var button = play ? PhoneSafety.installButton(screen, appName) : null;
+        if (button != null) {
+          links.call(userId, PortalProtocol.tap(button.centerX(), button.centerY()));
+          tapped = true;
+          log(userId, runId, poll, "install_tap", "ok");
+        } else if (poll >= PAGE_POLLS) {
+          capture(userId, runId, screen, shots);
+          log(userId, runId, poll, "install", play ? "no_button" : "no_store");
+          return result(Status.TIMEOUT, play ? "「" + appName + "」의 설치 단추를 찾지 못했어요. 「설치」를 직접 눌러 주세요."
+              : "Play 스토어 화면이 열리지 않았어요. 「설치」를 직접 눌러 주세요.", null, shots, poll);
+        }
+      }
+      settle();
+    }
+    log(userId, runId, INSTALL_POLLS, "install", "timeout");
+    return result(Status.TIMEOUT, "설치가 오래 걸려요. 끝나면 코디로 돌아와 주세요.", null, shots, INSTALL_POLLS);
+  }
+
+  /** Play 화면에서 사람이 눌러야 하는 단추(가격·구매·계정 고르기)가 보이는가. */
+  private static boolean stopForPerson(PhoneScreen screen) {
+    return screen.nodes().stream().anyMatch(n -> n.clickable() && PhoneSafety.finalAction(n) && !n.scrollable());
+  }
+
+  private boolean installed(long userId, String pkg) {
+    for (var app : list(links.call(userId, PortalProtocol.packages())))
+      if (pkg.equals(app.path("packageName").asText(""))) return true;
+    return false;
+  }
+
+  @Override
+  public Result deliverInvite(long userId, String pkg, String appName, String text) {
+    if (pkg == null || pkg.isBlank() || text == null || text.isBlank() || text.indexOf('\n') >= 0)
+      return Result.of(Status.FAILED, "보낼 지시문이 없어요.");
+    String name = appName == null || appName.isBlank() ? "비서" : appName;
+    return exclusive(userId, name + " 초대", runId -> inviteSteps(userId, runId, pkg, name, text.strip()));
+  }
+
+  private Result inviteSteps(long userId, String runId, String pkg, String name, String text) {
+    var shots = new ArrayDeque<Shot>();
+    int foreign = 0, typedAt = 0;
+    for (int poll = 1; poll <= INVITE_POLLS; poll++) {
+      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      if (!pkg.equals(screen.packageName())) {
+        foreign++;
+        if (SYSTEM_SCREENS.contains(screen.packageName())) {
+          // 기본 디지털 어시스턴트 고르기 등: 뒤로(취소)만. 사용자의 지금 기본 비서는 그대로 둔다.
+          links.call(userId, PortalProtocol.back());
+          log(userId, runId, poll, "invite_back", "system");
+        } else if (foreign % FOREIGN_POLLS == 0) {
+          links.call(userId, PortalProtocol.launch(pkg));
+          log(userId, runId, poll, "invite_open", "ok");
+        }
+        settle();
+        continue;
+      }
+      if (typedAt > 0) {
+        var send = screen.nodes().stream().filter(PhoneSafety::sendButton).findFirst().orElse(null);
+        if (send != null) {
+          links.call(userId, PortalProtocol.tap(send.centerX(), send.centerY()));
+          log(userId, runId, poll, "invite_send", "ok");
+          settle();
+          capture(userId, runId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
+          links.call(userId, PortalProtocol.launch(CODI_APP));
+          return result(Status.DONE, "「" + name + "」에 지시문을 보냈어요.", null, shots, poll);
+        }
+        if (poll - typedAt >= 3) {
+          capture(userId, runId, screen, shots);
+          log(userId, runId, poll, "invite_send", "missing");
+          return result(Status.HUMAN_INPUT, "「" + name + "」 입력칸에 지시문을 넣어 뒀어요. 보내기만 눌러 주세요.", null, shots, poll);
+        }
+        settle();
+        continue;
+      }
+      var field = chatField(screen);
+      if (field != null) {
+        if (!sameStart(field.label(), text)) type(userId, field, text);
+        typedAt = poll;
+        log(userId, runId, poll, "invite_type", "ok");
+        settle();
+        continue;
+      }
+      var close = screen.nodes().stream().filter(PhoneSafety::dismissButton).findFirst().orElse(null);
+      if (close != null) {
+        links.call(userId, PortalProtocol.tap(close.centerX(), close.centerY()));
+        log(userId, runId, poll, "invite_dismiss", "ok");
+        settle();
+        continue;
+      }
+      if (screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n)
+          || n.clickable() && LOGIN_SCREEN.matcher(n.label()).find())) {
+        capture(userId, runId, screen, shots);
+        log(userId, runId, poll, "invite", "login");
+        return result(Status.HUMAN_INPUT, "「" + name + "」 로그인 화면이에요. 로그인은 직접 해 주시고, 끝나면 코디에서 [다시 보내기]를 눌러 주세요.",
+            null, shots, poll);
+      }
+      settle();
+    }
+    log(userId, runId, INVITE_POLLS, "invite", "timeout");
+    return result(Status.TIMEOUT, "「" + name + "」 입력칸을 찾지 못했어요. 지시문은 복사돼 있어요. 입력칸을 길게 눌러 붙여넣기 해 주세요.", null, shots,
+        INVITE_POLLS);
+  }
+
+  /** 지시문을 넣을 대화 입력칸: 글을 넣을 수 있고, 비밀번호·로그인 아이디 칸이 아닌 첫 칸. */
+  static PhoneScreen.Node chatField(PhoneScreen screen) {
+    return screen.nodes().stream()
+        .filter(n -> n.editable() && !PhoneSafety.passwordField(n) && !PhoneSafety.loginField(n))
+        .findFirst().orElse(null);
+  }
+
+  /** 공유로 이미 채워진 칸인가(앞 20자가 같으면 다시 넣지 않는다). */
+  private static boolean sameStart(String label, String text) {
+    String have = label == null ? "" : label.replaceAll("\\s+", "");
+    String want = text.replaceAll("\\s+", "");
+    return !want.isEmpty() && have.startsWith(want.substring(0, Math.min(20, want.length())));
   }
 
   private Result pause(long userId, String runId, int step, String kind, PhoneScreen.Node node, String value,

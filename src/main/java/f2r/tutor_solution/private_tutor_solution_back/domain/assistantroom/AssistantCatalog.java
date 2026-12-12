@@ -34,7 +34,12 @@ public class AssistantCatalog {
       Pattern.compile("(?i)(비밀번호|password|인증번호|otp)[^.。]{0,12}(입력해|알려|보내|적어|말해|주세요)");
 
   /** 비서방에 들어오는 길: 비서 전용 글쓰기 링크(/r/…) 또는 F2R 연결(MCP 커넥터). */
-  public enum Join { LINK, MCP }
+  /**
+   * LINK: 비서 전용 링크로 읽고 링크 화면 폼으로 글을 쓴다 · MCP: F2R 연결 도구로 읽고 쓴다 ·
+   * READ: 링크로 읽기만 하고(폼을 보낼 수 없는 앱, 예: 퍼플렉시티 앱 2026-12-12 실기기) 답은 그 앱 대화에 남긴다.
+   * 사용자가 그 답을 코디에 붙이면 코디가 「{방 이름} · 코디 전달」(RELAYED)로 대신 올린다.
+   */
+  public enum Join { LINK, MCP, READ }
 
   /** AVAILABLE: 지금 설치해 부를 수 있음 · COMING: 곧 나옴(설치·초대 단추 없음). */
   public enum Status { AVAILABLE, COMING }

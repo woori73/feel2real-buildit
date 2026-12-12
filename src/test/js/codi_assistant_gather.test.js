@@ -44,3 +44,13 @@ test('given 초대 결과 when 안내를 만들면 then 보내기만 누르라�
   assert.match(g.invitedMessage({ room: { title: '내 비서방' }, join: 'LINK' }, 'SHARE'), /보내기만/);
   assert.match(g.invitedMessage({ join: 'MCP' }, 'COPIED'), /F2R 연결/);
 });
+
+test('given 도우미·읽기만 초대 when 안내를 만들면 then 도우미가 보내기까지 하고 읽기만 비서는 답을 옮긴다고 말한다', () => {
+  // given / when
+  const helper = g.invitedMessage({ room: { title: '내 비서방' }, join: 'LINK', helper: true }, 'SHARE');
+  const read = g.invitedMessage({ join: 'READ' }, 'SHARE');
+  // then
+  assert.match(helper, /코디가 그 앱에 지시문을 넣고 보내기까지/);
+  assert.match(read, /첫 화면이 먼저 나오면 닫고 입력칸에 붙여넣기/);
+  assert.match(read, /읽고 답만 해요/);
+});

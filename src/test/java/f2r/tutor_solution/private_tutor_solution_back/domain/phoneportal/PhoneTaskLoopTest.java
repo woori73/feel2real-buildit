@@ -366,4 +366,165 @@ class PhoneTaskLoopTest {
     assertThat(store.events).contains("7:tap:ok", "7:done:ok");
     assertThat(String.join(" ", store.events)).doesNotContain("엄마", "검색");
   }
+
+  /** 화면을 차례로 보여 주는 휴대폰(마지막 화면은 계속). packages는 installedAfter번째 목록 요청부터 그 앱이 들어 있다. */
+  FakePortal steppingPhone(long user, List<String> states, String pkg, int installedAfter) {
+    access.issue(user, true);
+    var queue = new ArrayDeque<>(states);
+    int[] listed = {0};
+    var phone = new FakePortal().attach(connections, user)
+        .answer("state", params -> queue.size() > 1 ? queue.removeFirst() : queue.peekFirst())
+        .answer("screenshot", params -> PNG)
+        .answer("packages", params -> ++listed[0] >= installedAfter && pkg != null
+            ? "[{\"packageName\":\"" + pkg + "\",\"label\":\"앱\"}]" : "[]");
+    connections.open(user, phone);
+    return phone;
+  }
+
+  List<String> taps(FakePortal phone) {
+    return phone.sent.stream().filter(n -> "tap".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("y").asInt() + "").toList();
+  }
+
+  List<String> launches(FakePortal phone) {
+    return phone.sent.stream().filter(n -> "app".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("package").asText()).toList();
+  }
+
+  static final String PKG = "ai.perplexity.app.android";
+
+  @Test
+  void givenCodiThenPlaySearchWithAdOnTop_whenInstallingApp_thenWaitsTapsAppsOwnInstallAndReturnsToCodi() {
+    // given: 처음엔 코디 화면, 다음에 Play(위에 광고 줄), 설치 뒤 목록에 앱이 생긴다
+    var playPage = stateIn("com.android.vending", "Play 스토어", text("광고", 150), text("AI Chat Pro", 200),
+        button("설치", 260), text("Perplexity - Ask Anything", 500), button("설치", 560));
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디"), playPage, playPage), PKG, 3);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then: 광고 줄(260)은 누르지 않고 앱 자기 설치(610=560+50 중심)만, 끝나면 코디로
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly("610");
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+    assertThat(store.events).contains("7:install_tap:ok", "7:install:installed");
+  }
+
+  @Test
+  void givenAlreadyInstalled_whenInstallingApp_thenNoTapAndBackToCodi() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디")), PKG, 1);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).isEmpty();
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+  }
+
+  @Test
+  void givenPaidAppPriceButton_whenInstallingApp_thenStopsForPersonWithoutTapping() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("com.android.vending", "Play 스토어", text("Perplexity", 200), button("₩3,300", 300))),
+        PKG, 99);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(taps(phone)).isEmpty();
+  }
+
+  @Test
+  void givenPlayNeverOpens_whenInstallingApp_thenTimesOutAskingPersonToTapInstall() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디")), PKG, 9999);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.TIMEOUT);
+    assertThat(result.summary()).contains("직접");
+    assertThat(taps(phone)).isEmpty();
+    assertThat(launches(phone)).isEmpty();
+  }
+
+  @Test
+  void givenBrainPicksSponsoredInstall_whenRunning_thenRefusedInCode() {
+    // given
+    var phone = phone(7, state("Play 스토어", text("광고", 150), button("설치", 260)));
+    moves.add(move("phone_tap", "node", 2));
+    moves.add(move("phone_done", "result", "끝"));
+
+    // when
+    var result = loop(5, 60).run(7, "퍼플렉시티 설치");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(store.events).contains("7:tap:sponsored_refused");
+  }
+
+  static final String INVITE = "https://feel2real.co.kr/r/abc 이 링크는 내 F2R 비서방이야. 열어서 끝까지 읽고 답해 줘.";
+
+  @Test
+  void givenUpsellAndDefaultAssistantPicker_whenDeliveringInvite_thenClosesThemTypesAndSendsThenBackToCodi() {
+    // given: 구독 권유(닫기·구독하기) → 기본 비서 고르기(설정 화면) → 대화 화면
+    var upsell = stateIn(PKG, "Perplexity", button("Pro 구독하기", 300), button("닫기", 100));
+    var picker = stateIn("com.android.settings", "설정", button("기본 디지털 어시스턴트 앱으로 설정", 300));
+    var chat = stateIn(PKG, "Perplexity", field("무엇이든 물어보세요", "", 2000, false), button("보내기", 2100));
+    var phone = steppingPhone(7, List.of(upsell, picker, chat, chat, chat), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then: 닫기(150)만, 구독(350)·기본 설정은 누르지 않고 뒤로, 지시문 그대로 넣고 보내기(2150) 뒤 코디로
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly("150", "2050", "2150");
+    assertThat(phone.methods()).contains("global", "keyboard/input");
+    var typed = phone.sent.stream().filter(n -> "keyboard/input".equals(n.path("method").asText())).findFirst().orElseThrow();
+    assertThat(new String(java.util.Base64.getDecoder().decode(typed.path("params").path("base64_text").asText()),
+        java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(INVITE);
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+  }
+
+  @Test
+  void givenLoginScreenWithoutChatBox_whenDeliveringInvite_thenStopsForPersonWithoutTyping() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn(PKG, "Perplexity", button("Google로 계속하기", 300))), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("로그인", "다시 보내기");
+    assertThat(phone.methods()).doesNotContain("tap", "keyboard/input");
+  }
+
+  @Test
+  void givenSharedTextAlreadyInBoxButNoSendButton_whenDeliveringInvite_thenDoesNotRetypeAndAsksToTapSend() {
+    // given: 공유로 이미 채워진 입력칸
+    var chat = stateIn(PKG, "Perplexity", node("android.widget.EditText", INVITE, "", "", 2000, true, true, false));
+    var phone = steppingPhone(7, List.of(chat), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("보내기만");
+    assertThat(phone.methods()).doesNotContain("keyboard/input", "tap");
+  }
+
+  @Test
+  void givenMultilineOrEmptyText_whenDeliveringInvite_thenRefusedBeforePhone() {
+    // given / when / then
+    assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", "첫 줄\n둘째 줄").status()).isEqualTo(Status.FAILED);
+    assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", " ").status()).isEqualTo(Status.FAILED);
+  }
 }

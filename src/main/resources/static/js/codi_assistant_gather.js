@@ -54,10 +54,13 @@
 
   /** 초대 뒤 안내. */
   function invitedMessage(invite, route) {
-    const how = route === 'SHARE' ? '열린 화면에서 보내기만 누르세요.' : route === 'COPIED' ? '지시문을 복사했어요. 그 앱에 붙여 넣고 보내세요.'
+    const how = invite?.helper ? '코디가 그 앱에 지시문을 넣고 보내기까지 눌러요(첫 안내 화면은 닫고 이어 가요).'
+      : route === 'SHARE' ? '열린 화면에서 보내기만 누르세요. 첫 화면이 먼저 나오면 닫고 입력칸에 붙여넣기 하면 돼요.'
+      : route === 'COPIED' ? '지시문을 복사했어요. 그 앱에 붙여 넣고 보내세요.'
       : '고른 앱에서 보내기만 누르세요.';
     const mcp = invite?.join === 'MCP' ? ' F2R 연결이 아직이면 그 비서가 연결 방법을 알려 줘요.' : '';
-    return '「' + (invite?.room?.title || '내 비서방') + '」에 부를 준비가 됐어요. ' + how + mcp;
+    const read = invite?.join === 'READ' ? ' 이 비서는 읽고 답만 해요. 답을 코디로 가져오면 비서방에 옮겨요.' : '';
+    return '「' + (invite?.room?.title || '내 비서방') + '」에 부를 준비가 됐어요. ' + how + mcp + read;
   }
 
   const api = { API, platformOf, storeUrl, installState, actionsFor, badge, sharePayload, invitedMessage };
@@ -106,12 +109,17 @@
       if (plugin && payload.pkg) {
         try { route = (await plugin.invite(payload))?.route || 'SHARE'; } catch (_) { route = ''; }
       }
+      // 그 앱의 첫 화면(구독 권유·처음 안내)이 공유 글을 지워도 붙여넣기로 이어 가게 늘 복사해 둔다(코디 앱은 기기에서 이미 복사).
+      if (route !== 'SHARE' && route !== 'PASTE_APP') {
+        try { await root.navigator.clipboard?.writeText(payload.text); } catch (_) { /* 복사 못 함 */ }
+      }
       if (!route && root.navigator.share) {
         try { await root.navigator.share({ text: payload.text }); route = 'CHOOSER'; } catch (_) { /* 닫음 */ }
       }
-      if (!route) { await root.navigator.clipboard?.writeText(payload.text); route = 'COPIED'; }
+      if (!route) route = 'COPIED';
       report(invitedMessage(made, route));
-    } catch (error) { report(error.message); } finally { busy = false; }
+      return made;
+    } catch (error) { report(error.message); return null; } finally { busy = false; }
   }
 
   // 로그인 돕기: 코디 도우미(휴대폰 손)가 있으면 앱을 열고 소셜 로그인 단추까지만 누르게 맡기고(loginPlan.stopBefore 앞에서 멈춤),

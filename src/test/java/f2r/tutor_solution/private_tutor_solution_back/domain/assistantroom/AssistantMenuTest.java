@@ -108,31 +108,73 @@ class AssistantMenuTest {
   }
 
   @Test
-  void givenEntry_whenBuildingGoal_thenOnlyFreeInstallAndStopRules() {
-    // given / when
-    String goal = AssistantMenu.installGoal(entry("perplexity"));
+  void givenHelperOnline_whenInstalling_thenFixedInstallStepsQueuedInBackground() {
+    // given
+    when(phone.status(7L)).thenReturn(helper(true));
+    when(phoneTasks.installApp(anyLong(), anyString(), anyString()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
 
-    // then
-    assertThat(goal).contains("ai.perplexity.app.android", "무료 「설치」 단추 하나만", "가격", "결제", "계정 고르기", "비밀번호",
-        "멈춰", "「코디」 앱으로 돌아와");
+    // when
+    var plan = menu.install(owner, "perplexity");
+
+    // then: 응답은 바로, 작업은 뒤에서. 모델 목표(run)가 아니라 정해진 설치 순서(installApp)
+    assertThat(plan.route()).isEqualTo(Route.HELPER);
+    assertThat(plan.note()).doesNotContain("알려 드려요");
+    verifyNoInteractions(phoneTasks);
+    queued.forEach(Runnable::run);
+    verify(phoneTasks).installApp(7L, "ai.perplexity.app.android", "Perplexity");
+    verify(phoneTasks, never()).run(anyLong(), anyString());
+  }
+
+  static AssistantInvites.Invite invite(String pkg) {
+    return new AssistantInvites.Invite(null, "perplexity", "Perplexity", AssistantCatalog.Join.READ, "u", "e", "한 줄 지시문", pkg,
+        false);
   }
 
   @Test
-  void givenHelperOnline_whenInstalling_thenPhoneTaskQueuedInBackground() {
-    // given
+  void givenHelperOnline_whenDelivering_thenHelperTypesAndSendsInviteAndRetriesWhileBusy() {
+    // given: 설치 작업이 막 끝나는 중이라 처음 한 번은 BUSY
     when(phone.status(7L)).thenReturn(helper(true));
-    when(phoneTasks.run(anyLong(), anyString())).thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
+    when(phoneTasks.deliverInvite(7L, "ai.perplexity.app.android", "Perplexity", "한 줄 지시문"))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.BUSY, "busy"))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
 
     // when
-    var plan = menu.install(owner, "gemini");
-
-    // then: 응답은 바로, 작업은 뒤에서
-    assertThat(plan.route()).isEqualTo(Route.HELPER);
-    verifyNoInteractions(phoneTasks);
+    var reply = menu.deliver(owner, invite("ai.perplexity.app.android"));
     queued.forEach(Runnable::run);
-    var goal = ArgumentCaptor.forClass(String.class);
-    verify(phoneTasks).run(eq(7L), goal.capture());
-    assertThat(goal.getValue()).contains("com.google.android.apps.bard");
+
+    // then
+    assertThat(reply.helper()).isTrue();
+    verify(phoneTasks, times(2)).deliverInvite(7L, "ai.perplexity.app.android", "Perplexity", "한 줄 지시문");
+  }
+
+  @Test
+  void givenHelperOfflineOrNoPackage_whenDelivering_thenInviteUnchangedAndNoPhoneTask() {
+    // given
+    when(phone.status(7L)).thenReturn(helper(false));
+
+    // when
+    var offline = menu.deliver(owner, invite("ai.perplexity.app.android"));
+    var noPackage = menu.deliver(owner, invite(null));
+
+    // then
+    assertThat(offline.helper()).isFalse();
+    assertThat(noPackage.helper()).isFalse();
+    assertThat(queued).isEmpty();
+    verifyNoInteractions(phoneTasks);
+  }
+
+  @Test
+  void givenCatalog_whenListingMine_thenJoinTellsReadOnlyAssistant() {
+    // given
+    when(phone.status(7L)).thenReturn(helper(false));
+
+    // when
+    var mine = menu.mine(owner);
+
+    // then
+    assertThat(mine.assistants()).filteredOn(i -> i.id().equals("perplexity")).extracting(AssistantMenu.Item::join)
+        .containsExactly(AssistantCatalog.Join.READ);
   }
 
   @Test

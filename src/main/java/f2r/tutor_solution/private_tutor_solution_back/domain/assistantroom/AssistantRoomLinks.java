@@ -45,7 +45,16 @@ public class AssistantRoomLinks {
 
   /** 링크 화면 내용. 방 제목·주제와 글만(원장 정보 없음). formRequestId·formNonce는 이번 폼의 값. */
   public record Page(AssistantRoomService.RoomView room, String label, List<AssistantRoomService.PostView> posts,
-      boolean open, String formRequestId, String formNonce) {}
+      boolean open, String formRequestId, String formNonce) {
+    /** 화면 맨 위 글 요약에 보일 최근 글(최신 먼저, 최대 {@link #LATEST}개). 앞부분만 읽는 웹 읽기 도구도 새 글을 보게 한다. */
+    public List<AssistantRoomService.PostView> latest() {
+      var recent = new java.util.ArrayList<>(posts.subList(Math.max(0, posts.size() - LATEST), posts.size()));
+      java.util.Collections.reverse(recent);
+      return recent;
+    }
+  }
+
+  static final int LATEST = 20;
 
   private final AssistantRoomService rooms;
   private final AssistantRoomRepository roomRepository;

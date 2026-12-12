@@ -54,4 +54,19 @@ public class AssistantInviteTest {
     assertNull(AssistantInvite.storeUri("com.example.bank", true));
     assertNull(AssistantInvite.storeUri(null, false));
   }
+
+  @Test
+  public void givenKnownAssistant_whenStoreTargets_thenPlayDetailsFirstNeverSearch() {
+    // given
+    String pkg = "ai.perplexity.app.android";
+    // when
+    String[][] targets = AssistantInvite.storeTargets(pkg);
+    // then: Play 앱에 상세 주소를 바로 넘기고, 검색 주소는 없다
+    assertEquals(3, targets.length);
+    assertArrayEquals(new String[] {"market://details?id=" + pkg, "com.android.vending"}, targets[0]);
+    assertArrayEquals(new String[] {"https://play.google.com/store/apps/details?id=" + pkg, "com.android.vending"}, targets[1]);
+    assertArrayEquals(new String[] {"https://play.google.com/store/apps/details?id=" + pkg, null}, targets[2]);
+    for (String[] target : targets) assertFalse(target[0].contains("search"));
+    assertEquals(0, AssistantInvite.storeTargets("com.example.bank").length);
+  }
 }

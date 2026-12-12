@@ -65,3 +65,7 @@
 .codi-assist-more { color: var(--muted); font-size: .875rem; }
 .codi-assist-note { margin: 0 14px 6px; color: var(--muted); font-size: .8125rem; line-height: 1.4; }
 .codi-assist-note[hidden] { display: none; }
+.codi-assist-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.codi-assist-note > span { flex: 1 1 100%; }
+.codi-assist-act { min-height: 44px; padding: 0 14px; border: 1px solid #b9ab95; border-radius: 22px; background: #fff; color: inherit; font: inherit; font-weight: 600; }
+.codi-assist-relay { flex: 1 1 100%; box-sizing: border-box; min-height: 6rem; padding: 8px; border: 1px solid #b9ab95; border-radius: 10px; font: inherit; color: inherit; background: #fff; }

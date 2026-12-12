@@ -17,8 +17,16 @@ public class AssistantInvites {
   static final int SHARE_LIMIT = 600;
 
   /** url·expiresAt은 링크로 들어오는 비서만 있다(MCP는 null). androidPackage는 코디 앱이 공유 화면을 열 앱. */
+  /** helper: 코디 도우미가 그 앱에 지시문을 넣고 보내기까지 맡았는가(연결돼 있을 때만). */
   public record Invite(AssistantRoomService.RoomView room, String assistantId, String assistantName,
-      AssistantCatalog.Join join, String url, String expiresAt, String shareText, String androidPackage) {}
+      AssistantCatalog.Join join, String url, String expiresAt, String shareText, String androidPackage, boolean helper) {
+    public Invite withHelper(boolean started) {
+      return new Invite(room, assistantId, assistantName, join, url, expiresAt, shareText, androidPackage, started);
+    }
+  }
+
+  /** 링크로 읽기만 하는 비서(READ)의 답을 사용자가 붙여 넣어 올릴 때 한 번에 받는 최대 길이. */
+  static final int RELAY_LIMIT = 4000;
 
   private final AssistantRoomService rooms;
   private final AssistantRoomLinks links;
@@ -39,12 +47,35 @@ public class AssistantInvites {
     var room = rooms.ensureDefault(owner);
     if (entry.join() == AssistantCatalog.Join.MCP) {
       String text = shareText(mcpInstruction(entry, room));
-      return new Invite(room, entry.id(), entry.name(), entry.join(), null, null, text, entry.androidPackage());
+      return new Invite(room, entry.id(), entry.name(), entry.join(), null, null, text, entry.androidPackage(), false);
     }
     var issued = links.issue(owner, room.roomId(), entry.roomLabel());
     String url = base + issued.path();
     return new Invite(room, entry.id(), entry.name(), entry.join(), url, issued.expiresAt(),
-        shareText(linkInstruction(entry, url)), entry.androidPackage());
+        shareText(entry.join() == AssistantCatalog.Join.READ ? readInstruction(entry, url) : linkInstruction(entry, url)),
+        entry.androidPackage(), false);
+  }
+
+  /**
+   * 읽기만 하는 비서(READ)의 답 가져오기: 사용자가 그 앱의 답을 붙여 넣고 누르면 내 비서방에 「{방 이름} · 코디 전달」(RELAYED)로 올린다.
+   * 사용자가 누른 것이 승인이다. 같은 requestId 재전송은 한 글.
+   */
+  public AssistantRoomService.PostView relay(AuthenticatedPrincipal owner, String assistantId, String requestId, String body) {
+    var entry = catalog.find(assistantId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서 목록에 없는 비서입니다."));
+    if (entry.join() != AssistantCatalog.Join.READ)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, entry.name() + "는 비서방에 직접 글을 써요.");
+    if (body == null || body.isBlank() || body.length() > RELAY_LIMIT)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "붙여 넣은 답이 비었거나 너무 길어요(" + RELAY_LIMIT + "자 이내).");
+    var room = rooms.ensureDefault(owner);
+    return rooms.postAsRelay(owner, room.roomId(), requestId, entry.roomLabel(), body, null);
+  }
+
+  /** 링크로 읽기만 하는 비서에게 보낼 한 줄: 읽고 이 대화에 답하면 사용자가 코디로 옮긴다. */
+  static String readInstruction(AssistantCatalog.Entry entry, String url) {
+    return url + " 이 링크는 내 F2R 비서방이야. 열어서 글을 끝까지 읽고 「" + entry.roomLabel()
+        + "」로서 네가 맡을 수 있는 일과 의견을 이 대화에 답해 줘. 글이 없으면 인사와 맡을 수 있는 일만 답해 줘."
+        + " 비서방에는 내가 코디로 옮길게. 학생 이름·연락처·비밀번호는 쓰지 마.";
   }
 
   /** 링크로 들어오는 비서에게 보낼 한 줄. 링크 하나가 그 방 하나에만 글을 쓰게 한다. */
