@@ -87,6 +87,7 @@
 | `f2r_student_import` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_invite` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_search` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_task_cancel` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_task_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_task_request` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_tax_accountant_pack` | 등록 | 등록 | 실기기 비교 대기 |
