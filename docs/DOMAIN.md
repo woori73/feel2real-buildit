@@ -1907,6 +1907,7 @@ HOME practical grid는 5개 진입점으로 고정: 금감원 민원·추심 대
 ## academy_easy_business_links (V1072)
 
 Academy와 Easy 사업체의 권한 연결표다. `link_id` PK, `academy_id` FK → `academies`, `business_id` FK → `easy_businesses`, `(academy_id, business_id)` UNIQUE, 감사시각을 저장한다. 양쪽 FK는 삭제 시 연결 row만 CASCADE한다. 기존 Easy 사업체는 연결 row가 없어도 ADMIN API에서 그대로 동작한다. TUTOR 접근은 활성·공개 Academy의 소유자이고 활성 EasyBusiness 연결 row가 있을 때만 허용한다.
+- V1221(2026-12-12): 교습소(business 1)와 연결된 학원에 출판사 장부(business 2)를 연결하는 데이터 행 하나를 넣는다(대상이 없거나 이미 있으면 무변경).
 
 
 ## F2R 출결부 — easy_classes / easy_class_members / easy_attendance_events (V1106)
