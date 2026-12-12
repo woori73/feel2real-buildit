@@ -20,6 +20,7 @@ final class CodiScreens {
   /** 화면 키(클라이언트 codi_screens.js와 같은 목록)와 버튼 글. academy=true면 학원 업무 공간에서만 보인다. */
   enum Screen {
     ROOM("room", "비서방 열기", false),
+    GATHER("gather", "준비하기", false),
     HISTORY("history", "지난 대화 보기", false),
     ASSISTANTS("assistants", "비서 설정 열기", false),
     SETTINGS("settings", "설정 열기", false),
@@ -54,7 +55,7 @@ final class CodiScreens {
   /** 두 모델(Claude·ChatGPT)이 같이 쓰는 시스템 지시. 고정 문구라 캐시되는 시스템 블록에 들어간다. */
   static final String INSTRUCTION = """
       코디 화면을 열어 주려면 답 맨 마지막 줄에 [[화면: 키]]를 붙입니다. 이 줄은 글에서 지워지고 「열기」 버튼으로 보입니다.
-      키: room(비서방) history(지난 대화) assistants(비서 설정) settings(설정) voice(목소리) morning(아침 알림) memories(코디 기억) newChat(새 대화) vault(코디 금고) contacts(연락처·초대) inbox(받은 자료·다른 AI가 보낸 자료) connect(내 AI 연결하기) setup(학원 처음 설정) explore(둘러보기·맡길 수 있는 일) meeting(회의·강의 녹음 기록).
+      키: room(비서방) gather(일을 더 빨리 끝낼 비서 준비하기: 설치·비서방에 초대) history(지난 대화) assistants(비서 설정) settings(설정) voice(목소리) morning(아침 알림) memories(코디 기억) newChat(새 대화) vault(코디 금고) contacts(연락처·초대) inbox(받은 자료·다른 AI가 보낸 자료) connect(내 AI 연결하기) setup(학원 처음 설정) explore(둘러보기·맡길 수 있는 일) meeting(회의·강의 녹음 기록).
       """;
 
   record Split(String text, List<Screen> screens) {}

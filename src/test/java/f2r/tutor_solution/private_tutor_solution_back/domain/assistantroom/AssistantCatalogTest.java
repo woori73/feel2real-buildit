@@ -1,0 +1,95 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class AssistantCatalogTest {
+  static AssistantCatalog.Raw raw(String id, String pkg, String ios, String status) {
+    return new AssistantCatalog.Raw(id, "비서", "자료 찾기", pkg, ios, "LINK", status, null, "비서", List.of("Google"));
+  }
+
+  static AssistantCatalog.CatalogFile file(List<String> lines, AssistantCatalog.Raw... entries) {
+    return new AssistantCatalog.CatalogFile(new AssistantCatalog.Guide("같은 계정으로 바로 시작하기", lines), List.of(entries));
+  }
+
+  @Test
+  void givenBundledCatalog_whenLoaded_thenAvailableEntriesHaveStoreLinksAndComingEntriesHaveNone() {
+    // given / when
+    var catalog = new AssistantCatalog();
+
+    // then
+    assertThat(catalog.entries()).isNotEmpty();
+    assertThat(catalog.view().loginTitle()).isEqualTo("같은 계정으로 바로 시작하기");
+    for (var entry : catalog.entries()) {
+      if (entry.status() == AssistantCatalog.Status.AVAILABLE)
+        assertThat(entry.playUrl() != null || entry.iosUrl() != null).as(entry.id()).isTrue();
+      if (entry.playUrl() != null)
+        assertThat(entry.playUrl()).isEqualTo(AssistantCatalog.PLAY + entry.androidPackage());
+      assertThat(entry.loginPlan().stopBefore()).contains("PASSWORD", "ACCOUNT_PICKER", "BIOMETRIC");
+    }
+    assertThat(catalog.entries()).anyMatch(e -> e.status() == AssistantCatalog.Status.COMING);
+    assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.MCP);
+    assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.LINK);
+  }
+
+  @Test
+  void givenBundledGuide_whenRead_thenSaysNoPasswordAndSocialLogin() {
+    // given / when
+    var lines = String.join(" ", new AssistantCatalog().view().loginLines());
+
+    // then
+    assertThat(lines).contains("비밀번호를 묻거나 받거나 저장하지 않아요").contains("카카오로 계속하기");
+  }
+
+  @Test
+  void givenLoginPlan_whenBuilt_thenOnlyButtonTextsAndNoCredentialFields() {
+    // given / when
+    var plan = new AssistantCatalog(file(List.of("앱 안에서 로그인해요."),
+        raw("demo", "com.example.demo", null, "AVAILABLE"))).find("DEMO").orElseThrow().loginPlan();
+
+    // then
+    assertThat(plan.androidPackage()).isEqualTo("com.example.demo");
+    assertThat(plan.buttonTexts()).containsExactly("Google로 계속하기", "Google로 로그인", "Continue with Google", "Sign in with Google");
+    assertThat(AssistantCatalog.LoginPlan.class.getRecordComponents())
+        .extracting(c -> c.getName().toLowerCase()).noneMatch(n -> n.contains("password") || n.contains("account"));
+  }
+
+  @Test
+  void givenGuideAskingForPassword_whenValidated_thenRejected() {
+    // given
+    var bad = file(List.of("비밀번호를 여기에 입력해 주세요."), raw("demo", "com.example.demo", null, "AVAILABLE"));
+
+    // when / then
+    assertThatThrownBy(() -> new AssistantCatalog(bad)).hasMessageContaining("비밀번호");
+  }
+
+  @Test
+  void givenBrokenEntries_whenValidated_thenRejected() {
+    // given / when / then
+    var guide = List.of("앱 안에서 로그인해요.");
+    assertThatThrownBy(() -> new AssistantCatalog(file(guide, raw("a", null, null, "AVAILABLE"))))
+        .hasMessageContaining("설치 주소");
+    assertThatThrownBy(() -> new AssistantCatalog(file(guide, raw("a", "x", null, "AVAILABLE"))))
+        .hasMessageContaining("androidPackage");
+    assertThatThrownBy(() -> new AssistantCatalog(file(guide, raw("a", null, "https://evil.example/app", "AVAILABLE"))))
+        .hasMessageContaining("iosUrl");
+    assertThatThrownBy(() -> new AssistantCatalog(file(guide, raw("a", "com.x.y", null, "LATER"))))
+        .hasMessageContaining("status");
+    assertThatThrownBy(() -> new AssistantCatalog(file(guide, raw("a", "com.x.y", null, "AVAILABLE"),
+        raw("a", "com.x.z", null, "AVAILABLE")))).hasMessageContaining("같은 id");
+  }
+
+  @Test
+  void givenComingEntryWithoutLinks_whenValidated_thenAccepted() {
+    // given / when
+    var entry = new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), raw("soon", null, null, "coming")))
+        .find("soon").orElseThrow();
+
+    // then
+    assertThat(entry.status()).isEqualTo(AssistantCatalog.Status.COMING);
+    assertThat(entry.playUrl()).isNull();
+  }
+}

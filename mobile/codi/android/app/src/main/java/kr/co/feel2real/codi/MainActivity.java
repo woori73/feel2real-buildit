@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiSharePlugin.class);
         registerPlugin(CodiMorningPlugin.class);
         registerPlugin(CodiCallPlugin.class);
+        registerPlugin(CodiAssistantsPlugin.class);
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

@@ -58,6 +58,14 @@ class AssistantRoomApi {
     return rooms.create(owner, body.title(), body.topic(), body.requestId());
   }
 
+  /** 「내 비서방」: 사용자의 기본 방을 (없으면 만들어) 돌려준다. 여러 번 불러도 같은 방. */
+  @PostMapping("/default")
+  AssistantRoomService.RoomView ensureDefault(@AuthenticationPrincipal AuthenticatedPrincipal owner,
+      HttpServletRequest req, HttpServletResponse res) {
+    requireOrigin(req, res);
+    return rooms.ensureDefault(owner);
+  }
+
   @GetMapping("/{roomId}")
   AssistantRoomService.Transcript read(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
       @RequestParam(required = false) Long after, HttpServletResponse res) {

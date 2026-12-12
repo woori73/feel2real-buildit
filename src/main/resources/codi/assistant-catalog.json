@@ -1,0 +1,75 @@
+{
+  "loginGuide": {
+    "title": "같은 계정으로 바로 시작하기",
+    "lines": [
+      "가입·로그인은 각 비서 앱 안에서 직접 해요. 코디와 F2R은 비밀번호를 묻거나 받거나 저장하지 않아요.",
+      "앱 첫 화면의 「Google로 계속하기」「카카오로 계속하기」「네이버로 계속하기」 중 이미 쓰는 계정을 누르면 몇 초 만에 끝나요.",
+      "휴대폰이 저장된 계정·패스키를 보여 주면 그대로 고르세요. 계정 고르기·지문·얼굴 확인은 본인이 눌러요."
+    ]
+  },
+  "assistants": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "goodAt": "긴 글 읽기·문서 정리·깊이 생각해야 하는 일",
+      "androidPackage": "com.anthropic.claude",
+      "iosUrl": "https://apps.apple.com/app/id6473753684",
+      "join": "MCP",
+      "status": "AVAILABLE",
+      "roomLabel": "Claude",
+      "socialLogins": ["Google", "Apple"]
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "goodAt": "그림 만들기·음성 대화·폭넓은 질문",
+      "androidPackage": "com.openai.chatgpt",
+      "iosUrl": "https://apps.apple.com/app/id6448311069",
+      "join": "MCP",
+      "status": "AVAILABLE",
+      "roomLabel": "ChatGPT",
+      "socialLogins": ["Google", "Apple", "Microsoft"]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "goodAt": "구글 일정·메일·지도와 이어지는 일",
+      "androidPackage": "com.google.android.apps.bard",
+      "iosUrl": "https://apps.apple.com/app/id6477489729",
+      "join": "LINK",
+      "status": "AVAILABLE",
+      "roomLabel": "제미나이",
+      "socialLogins": ["Google"]
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "goodAt": "출처가 붙은 최신 정보 찾기",
+      "androidPackage": "ai.perplexity.app.android",
+      "iosUrl": "https://apps.apple.com/app/id1668000334",
+      "join": "LINK",
+      "status": "AVAILABLE",
+      "roomLabel": "퍼플렉시티",
+      "socialLogins": ["Google", "Apple"]
+    },
+    {
+      "id": "naver-assistant",
+      "name": "네이버 AI 비서",
+      "goodAt": "검색·예약·쇼핑 같은 생활 서비스",
+      "join": "LINK",
+      "status": "COMING",
+      "roomLabel": "네이버 비서",
+      "socialLogins": ["네이버"]
+    },
+    {
+      "id": "public-ai",
+      "name": "공공 AI 비서",
+      "goodAt": "정부·공공 서비스 안내와 민원 준비",
+      "join": "LINK",
+      "status": "COMING",
+      "availableFrom": "2026-12-15",
+      "roomLabel": "공공 비서",
+      "socialLogins": ["카카오", "네이버"]
+    }
+  ]
+}

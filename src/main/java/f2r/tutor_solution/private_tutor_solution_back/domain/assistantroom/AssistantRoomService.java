@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -36,6 +37,9 @@ public class AssistantRoomService {
   public static final int PAGE = 50;
   public static final String OWNER_LABEL = "원장";
   public static final String CODI_LABEL = "코디";
+  /** 사용자마다 하나씩 저절로 생기는 기본 방 이름과 주제. */
+  public static final String DEFAULT_TITLE = "내 비서방";
+  public static final String DEFAULT_TOPIC = "코디와 내가 부른 비서들이 함께 일을 나누고 결과를 모으는 방";
   /** 코디가 대신 올린 다른 비서의 글 이름 뒤에 붙는 표시. */
   public static final String RELAY_SUFFIX = " · 코디 전달";
   /** 비서 전용 글쓰기 링크 하나가 한 시간에 올릴 수 있는 글 수. */
@@ -127,6 +131,36 @@ public class AssistantRoomService {
       }
     }
     return view(rooms.save(AssistantRoom.open(user, cleanTitle, cleanTopic, request, now())));
+  }
+
+  /**
+   * 사용자마다 하나뿐인 기본 방 「내 비서방」(원장 지시 2026-12-12). 처음 필요할 때(코디가 바깥 비서에게 일을 넘기거나 사용자가 「내 비서방」을 열 때)
+   * 저절로 만들고, 다시 불러도 같은 방을 돌려준다. 사용자별 고정 요청 ID(이름 기반 UUID)와 (owner_user_id, request_id) 유일 키로
+   * 동시에 두 번 불려도 방은 하나다. 닫혀 있으면 다시 연다(일을 넘길 곳이 늘 있어야 한다). 지우면 다음에 새로 만든다.
+   * 동시 생성 충돌을 잡아 이미 만든 방을 돌려주도록 바깥 트랜잭션을 두지 않는다(저장 한 번이 한 트랜잭션).
+   */
+  public RoomView ensureDefault(AuthenticatedPrincipal owner) {
+    long user = owner(owner);
+    String request = defaultRequestId(user);
+    var existing = rooms.findByOwnerUserIdAndRequestId(user, request);
+    if (existing.isPresent()) {
+      var room = existing.get();
+      if (!room.isOpen()) {
+        room.reopen(now());
+        rooms.save(room);
+      }
+      return view(room);
+    }
+    try {
+      return view(rooms.saveAndFlush(AssistantRoom.open(user, DEFAULT_TITLE, DEFAULT_TOPIC, request, now())));
+    } catch (DataIntegrityViolationException race) {
+      return view(rooms.findByOwnerUserIdAndRequestId(user, request).orElseThrow(() -> race));
+    }
+  }
+
+  /** 사용자별 기본 방의 고정 요청 ID. 다른 사용자와 겹치지 않고, 같은 사용자는 늘 같은 값이다. */
+  static String defaultRequestId(long userId) {
+    return UUID.nameUUIDFromBytes(("f2r-default-assistant-room:" + userId).getBytes(StandardCharsets.UTF_8)).toString();
   }
 
   /** 방 주제와 글(afterPostId 다음부터 오래된 순, 한 번에 최대 50개). */

@@ -233,11 +233,18 @@
     else $('codiRoomLinks').open = true;
   }
 
+  // 「내 비서방」: 기본 방을 (없으면 서버가 만들어) 바로 연다. 따로 방을 만들 필요가 없다. 실패하면 방 목록으로.
+  async function openDefault() {
+    say('여는 중…');
+    try { await showRoom(await call('/default', { method: 'POST' })); }
+    catch (_) { await showList(); }
+  }
   opener.addEventListener('click', () => {
     $('codiDrawer')?.close();
     if (!dialog.open) dialog.showModal();
-    void showList();
+    void openDefault();
   });
+  root.codiOpenDefaultRoom = () => { if (!dialog.open) dialog.showModal(); return openDefault(); };
   $('codiRoomClose').addEventListener('click', () => dialog.close());
   $('codiRoomBack').addEventListener('click', () => void showList());
   more.addEventListener('click', async () => { try { await loadPosts(false); } catch (error) { say(error.message); } });

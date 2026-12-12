@@ -32,7 +32,7 @@
   <script defer src="/js/codi_proactive_alerts.js?v=4"></script>
   <script defer src="/js/codi_morning_brief.js?v=2-row"></script>
   <script defer src="/js/codi_conversation_history.js?v=2-open"></script>
-  <script defer src="/js/codi_screens.js?v=1"></script>
+  <script defer src="/js/codi_screens.js?v=2-gather"></script>
   <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1-statement-1"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-row-1-no-listen-1-call-bg-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
@@ -48,8 +48,9 @@
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
-  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=2">
-  <script defer src="/js/codi_assistant_room.js?v=3"></script>
+  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=3-gather-attach">
+  <script defer src="/js/codi_assistant_room.js?v=4-default-room-attach"></script>
+  <script defer src="/js/codi_assistant_gather.js?v=1"></script>
   <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_ui.css?v=3">
 </head>
@@ -118,6 +119,8 @@
               <option value="chatgpt">ChatGPT</option>
             </select>
           </div>
+          <!-- 비서 모으기: 보통은 코디가 일에 필요할 때 「준비하기」 카드로 연다. 여기서는 직접 볼 때만. -->
+          <button type="button" id="codiGatherOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiGather"><span class="codi-row-label">비서 모으기<small class="codi-row-hint">내 비서방에 부를 다른 AI 비서</small></span></button>
           <label id="codiDebugOption" class="codi-row" hidden><span class="codi-row-label">답변 진단 정보</span><input id="codiDebug" type="checkbox"></label>
           <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
           <button type="button" id="codiPhoneSetup" class="codi-row" hidden>휴대폰 시연 설정</button>
@@ -136,6 +139,21 @@
         <ul id="codiHistoryList" class="codi-history-list" aria-label="날짜별 대화"></ul>
         <p id="codiHistoryStatus" role="status"></p>
         <button type="button" id="codiHistoryClear" class="codi-history-clear" hidden>대화 모두 지우기</button>
+      </dialog>
+      <dialog id="codiGather" aria-labelledby="codiGatherTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiGatherTitle">비서 모으기</strong>
+          <button type="button" id="codiGatherClose" class="codi-round" aria-label="비서 모으기 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-history-note">내 비서방에 부르면 코디가 일을 나누고 결과를 모아 드려요.</p>
+        <ul id="codiGatherList" class="codi-gather-list" aria-label="부를 수 있는 비서"></ul>
+        <details id="codiGatherLogin" class="codi-gather-login">
+          <summary id="codiGatherLoginTitle">같은 계정으로 바로 시작하기</summary>
+          <ul id="codiGatherLoginLines"></ul>
+        </details>
+        <p id="codiGatherStatus" role="status"></p>
       </dialog>
       <dialog id="codiRoom" aria-labelledby="codiRoomTitle">
         <div class="codi-drawer-head">

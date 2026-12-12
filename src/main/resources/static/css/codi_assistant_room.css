@@ -32,3 +32,18 @@
 .codi-room-link-cards { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .codi-room-link-cards li { padding: 10px; border: 1px solid var(--line, #e4dccf); border-radius: 12px; }
 .codi-room-link-cards textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font: inherit; font-size: .9rem; }
+/* 「비서 모으기」 창: 비서 한 줄 = 이름·상태 칩·잘하는 일·단추. */
+#codiGather { width: min(30rem, 96vw); max-height: 92dvh; padding: 16px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--ink); box-sizing: border-box; overflow-y: auto; }
+#codiGather::backdrop { background: rgba(30, 24, 18, .38); }
+#codiGather button:not(.codi-round) { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px;
+  background: transparent; color: var(--ink); font: inherit; }
+.codi-gather-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.codi-gather-item { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.codi-gather-item p { margin: 4px 0 0; color: var(--muted); }
+.codi-gather-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.codi-gather-chip { padding: 2px 10px; border-radius: 999px; background: #ebe3d6; font-size: .85rem; }
+.codi-gather-login { margin: 10px 0; padding: 8px 12px; border: 1px dashed #d8cdbc; border-radius: 12px; }
+.codi-gather-login summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+.codi-gather-login li { margin: 4px 0; line-height: 1.5; }
+#codiGatherStatus { color: var(--muted); min-height: 1.2em; }

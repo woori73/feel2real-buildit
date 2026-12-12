@@ -51,7 +51,7 @@ class McpAssistantRoomToolsTest {
     // given / when / then
     assertThat(names("TUTOR", Set.of())).isEmpty();
     assertThat(names("TUTOR", Set.of(McpOAuth.COORD_DRAFT)))
-        .containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ);
+        .containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ, McpAssistantRoomTools.CATALOG);
     assertThat(names("ADMIN", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).containsExactlyInAnyOrderElementsOf(McpAssistantRoomTools.TOOLS);
     assertThat(names("STUDENT", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).isEmpty();
   }
@@ -91,7 +91,7 @@ class McpAssistantRoomToolsTest {
 
     // then: 코디 앱은 파일 붙이기(바깥 비서용)를 쓰지 않는다
     assertThat(tutorTools).containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ,
-        McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE);
+        McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE, McpAssistantRoomTools.CATALOG);
     assertThat(studentTools).isEmpty();
   }
 
@@ -265,6 +265,53 @@ class McpAssistantRoomToolsTest {
     assertThat(post.get("title")).isEqualTo("비서방에 글 올리기");
     assertThat(((Map<?, ?>) post.get("inputSchema")).get("required"))
         .isEqualTo(List.of("roomId", "authorLabel", "body", "requestId"));
+  }
+
+  @Test
+  void givenCodiAppConnection_whenListingRooms_thenDefaultRoomEnsuredFirst() throws Exception {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    when(rooms.list(tutor, true)).thenReturn(List.of());
+
+    // when
+    gateway.execute(identity, McpAssistantRoomTools.LIST, args("{}"));
+
+    // then
+    var order = inOrder(rooms);
+    order.verify(rooms).ensureDefault(tutor);
+    order.verify(rooms).list(tutor, true);
+  }
+
+  @Test
+  void givenExternalConnection_whenListingRooms_thenNoRoomIsCreated() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    when(rooms.list(tutor, true)).thenReturn(List.of());
+
+    // when
+    gateway.execute(identity, McpAssistantRoomTools.LIST, args("{}"));
+
+    // then
+    verify(rooms, never()).ensureDefault(any());
+  }
+
+  @Test
+  void givenCatalogTool_whenCalled_thenEntriesWithoutInstallLinksAndNoPasswordAsk() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.CATALOG, args("{}"));
+
+    // then
+    var rows = (List<?>) result.get("assistants");
+    assertThat(rows).isNotEmpty();
+    for (var row : rows) assertThat(((Map<?, ?>) row).keySet()).map(String::valueOf)
+        .contains("id", "name", "goodAt", "join", "status")
+        .doesNotContain("playUrl", "iosUrl", "androidPackage", "loginPlan");
+    assertThat((String) result.get("note")).contains("[[화면: gather]]").contains("비밀번호·인증번호를 묻거나 받지 마세요");
+    verifyNoInteractions(rooms);
   }
 
   /** 파일 붙이기(V1219) 시험용: 실제 도구 + 가짜 첨부 서비스. */

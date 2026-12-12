@@ -65,6 +65,11 @@ public class AssistantRoom {
     updatedAt = now;
   }
 
+  void reopen(LocalDateTime now) {
+    status = Status.OPEN.name();
+    updatedAt = now;
+  }
+
   void touch(LocalDateTime now) {
     updatedAt = now;
   }
