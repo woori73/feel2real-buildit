@@ -2230,7 +2230,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 | 테이블 | 키와 필드 | 기록 기준 |
 |---|---|---|
 | `codi_usage_counter` | `id` BIGINT PK. `(academy_id, period_start, task_type)` UNIQUE. `period_start`·`period_end` DATE, `task_type` VARCHAR(32), `confirmed_qty`·`reserved_qty` BIGINT, `plan_version` VARCHAR(32) NULL | 한국 시간 기준 월의 첫날과 마지막 날을 포함한다. `PARENT_NOTICE`·`EXAM_SET`은 확정 수량만 증가한다. `LECTURE_MINUTE`(초 단위)는 인강 승인 시 `reserved_qty`에 예약, 완료 시 `confirmed_qty`로 확정하며 예약을 깎고, 실패·취소·재승인 시 예약을 `GREATEST(reserved_qty-?,0)`로 환원한다(학원별 월 한도 비교 분모 = confirmed+reserved). 두 수량의 기본값은 0이고 음수는 허용하지 않는다. |
-| `codi_task_ledger` | `id` BIGINT PK. `task_id` CHAR(36) UUID UNIQUE, `academy_id` BIGINT, `task_type` VARCHAR(32), `channel` VARCHAR(16), `request_key`·`result_id` VARCHAR(100) 각각 UNIQUE, `result_kind` VARCHAR(32), `qty` INT 기본 1, `status` VARCHAR(16), `created_at` DATETIME(UTC) | 업무는 `PARENT_NOTICE`, 채널은 `DASHBOARD` 또는 `MCP`다. 요청 키와 결과 ID에는 저장된 초안 ID를 사용한다. 결과 종류는 `PARENT_NOTICE_DRAFT`, 수량은 1, 상태는 `CONFIRMED`다. |
+| `codi_task_ledger` | `id` BIGINT PK. `task_id` CHAR(36) UUID UNIQUE, `academy_id` BIGINT, `task_type` VARCHAR(32), `channel` VARCHAR(16), `request_key`·`result_id` VARCHAR(100) 각각 UNIQUE, `result_kind` VARCHAR(32), `qty` INT 기본 1, `status` VARCHAR(16), `created_at` DATETIME(UTC) | 업무는 `PARENT_NOTICE`, 채널은 `DASHBOARD` 또는 `MCP`다. 요청 키와 결과 ID에는 저장된 초안 ID를 사용한다. 결과 종류는 `PARENT_NOTICE_DRAFT`, 수량은 1, 상태는 `CONFIRMED`다. 인강 사용량(`LECTURE_MINUTE`)은 원장이 취소한 인강이면 행을 지우지 않고 `VOIDED`로 바꾸며 그 달 `codi_usage_counter.confirmed_qty`에서 뺀다(2026-12-12, 마이그레이션 없음). |
 
 기본 학원은 AcademyCraft 원장 컨텍스트에서 결정한다. 선택 가능한 학원이 여러 곳이면 해당 기본 학원에 귀속하고 모호성을 로그에 표시한다. ADMIN의 개인 초안은 학원 집계에서 제외한다.
 

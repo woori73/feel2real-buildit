@@ -17,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 코디 「맡긴 일」 카드(제작·인강·서버 작업)를 대화에서 보고 취소한다. 취소는 종류마다 기존 규칙을 그대로 쓴다:
- * 제작 = 대기 중 또는 하루 넘게 멈춘 처리 중, 인강 = 콘티·승인(렌더 대기, 예약 환원), 서버 작업 = 대기 중. 본인 작업만.
+ * 제작 = 대기 중 또는 하루 넘게 멈춘 처리 중, 인강 = 콘티·승인(렌더 대기) 또는 하루 넘게 멈춘 렌더 중(예약 환원·청구 없음),
+ * 서버 작업 = 대기 중. 본인 작업만.
  */
 @Service
 public class CodiWorkCancel {
@@ -78,7 +79,8 @@ public class CodiWorkCancel {
     String status = j.getStatus();
     return switch (j.getKind()) {
       case CoordPcTaskService.KIND -> CoordJob.QUEUED.equals(status) || CoordFactoryService.stalled(j, history, now);
-      case CoordLectureService.KIND -> CoordLectureService.CONTI.equals(status) || CoordJob.APPROVED.equals(status);
+      case CoordLectureService.KIND -> CoordLectureService.CONTI.equals(status) || CoordJob.APPROVED.equals(status)
+          || CoordFactoryService.stalled(j, history, now);
       case ServerTaskService.KIND -> CoordJob.QUEUED.equals(status);
       default -> false;
     };

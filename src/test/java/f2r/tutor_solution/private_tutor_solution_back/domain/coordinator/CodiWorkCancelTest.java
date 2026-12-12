@@ -58,7 +58,7 @@ class CodiWorkCancelTest {
 
   @Test
   void givenCardsOfEveryKind_whenOpen_thenListsJobIdKindAndWhichMayBeCancelled() {
-    // given — 지금은 이틀 뒤라 처리 중 제작은 멈춘 상태
+    // given — 지금은 이틀 뒤라 처리 중 제작·렌더 중 인강은 멈춘 상태
     job("pc-queued", 7L, CoordPcTaskService.KIND, CoordJob.QUEUED, "{\"title\":\"제작 작업 · 중2 학습지\"}");
     job("pc-stalled", 7L, CoordPcTaskService.KIND, CoordJob.RUNNING, "{\"title\":\"직보\"}");
     job("lecture", 7L, CoordLectureService.KIND, CoordJob.APPROVED, "{\"concept\":\"Lesson 8\"}");
@@ -72,9 +72,22 @@ class CodiWorkCancelTest {
     // then
     assertThat(open).extracting(r -> r.get("jobId"))
         .containsExactly("pc-queued", "pc-stalled", "lecture", "lecture-render", "server");
-    assertThat(open).extracting(r -> r.get("cancellable")).containsExactly(true, true, true, false, true);
+    assertThat(open).extracting(r -> r.get("cancellable")).containsExactly(true, true, true, true, true);
     assertThat(open.get(2)).containsEntry("kind", CoordLectureService.KIND).containsEntry("title", "인강 · Lesson 8")
         .containsEntry("phase", "QUEUED");
+  }
+
+  @Test
+  void givenLectureRenderingWithRecentChange_whenOpen_thenNotCancellable() {
+    // given — 렌더 시작이 지금(2026-12-14) 직전이라 멈춤 아님
+    var fresh = job("lecture-fresh", 7L, CoordLectureService.KIND, CoordJob.RUNNING, "{\"concept\":\"Lesson 10\"}");
+    fresh.moveTo(CoordJob.RUNNING, LocalDateTime.of(2026, 12, 14, 9, 0));
+
+    // when
+    var open = work.open(owner);
+
+    // then
+    assertThat(open).singleElement().satisfies(r -> assertThat(r).containsEntry("cancellable", false));
   }
 
   @Test

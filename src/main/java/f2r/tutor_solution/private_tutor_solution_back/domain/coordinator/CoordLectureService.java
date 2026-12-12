@@ -347,6 +347,7 @@ public class CoordLectureService {
   @Transactional
   public Map<String, Object> progress(AuthenticatedPrincipal p, String jobId, Integer percent, String note) {
     CoordJob job = requireWorkerJob(p, jobId, false);
+    if (CoordJob.CANCELLED.equals(job.getStatus())) throw cancelledByOwner();
     if (!CoordJob.RUNNING.equals(job.getStatus())) {
       throw new IllegalStateException("렌더 중인 인강만 진행률을 남길 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -364,6 +365,7 @@ public class CoordLectureService {
   @Transactional
   public Map<String, Object> finish(AuthenticatedPrincipal p, String jobId, JsonNode a) {
     CoordJob job = requireWorkerJob(p, jobId, true);
+    if (CoordJob.CANCELLED.equals(job.getStatus())) throw cancelledByOwner();
     if (!CoordJob.RUNNING.equals(job.getStatus())) {
       throw new IllegalStateException("렌더 중인 인강만 끝낼 수 있습니다(현재: " + job.getStatus() + ").");
     }
@@ -411,23 +413,45 @@ public class CoordLectureService {
     return view(job, false);
   }
 
-  /** 인강 취소(소프트): 콘티·승인 상태에서만. 렌더 중·완료는 취소하지 않는다. */
+  /**
+   * 인강 취소(소프트): 콘티·승인 상태, 또는 렌더 중인데 하루 넘게 아무 변화(진행률 보고 포함)가 없는 인강(원장 결정 2026-12-12).
+   * 예약은 환원하고 청구도 남기지 않는다(잘못 남은 사용량은 무효 처리). 완료·한창 렌더 중인 인강은 취소하지 않는다.
+   */
   @Transactional
   public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
     CoordJob job = requireOwnJob(p, jobId, true);
-    if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus())) {
-      throw new IllegalStateException("콘티·승인 상태의 인강만 취소할 수 있습니다(현재: " + job.getStatus() + ").");
+    boolean stalled = CoordJob.RUNNING.equals(job.getStatus())
+        && CoordFactoryService.stalled(job, events.findAllByJobIdOrderByAtAscEventIdAsc(job.getJobId()), LocalDateTime.now(clock));
+    if (!CONTI.equals(job.getStatus()) && !CoordJob.APPROVED.equals(job.getStatus()) && !stalled) {
+      throw new IllegalStateException("콘티·승인 상태이거나 하루 넘게 멈춘 렌더 중 인강만 취소할 수 있습니다(현재: " + job.getStatus() + ").");
     }
     String from = job.getStatus();
     LocalDateTime now = now();
-    releaseReservationForJob(job, now); // 승인 상태였으면 예약 환원(콘티 상태면 예약 없음 → 무동작)
+    releaseReservationForJob(job, now); // 승인·렌더 중이었으면 예약 환원(콘티 상태면 예약 없음 → 무동작)
+    usage.voidLectureUsage(job.getJobId()); // 취소 = 청구 없음: 잘못 남은 사용량이 있으면 무효(보통 없음 → 무동작)
     job.moveTo(CoordJob.CANCELLED, now);
     jobs.save(job);
-    log(job, p.loginId(), from, CoordJob.CANCELLED, "인강 취소");
+    log(job, p.loginId(), from, CoordJob.CANCELLED, stalled ? "멈춘 인강 취소(예약 환원·청구 없음)" : "인강 취소");
     return view(job, false);
   }
 
+  /**
+   * (렌더 작업자·관리자 전용 f2r_lecture_usage_record) 완료 사용량 기록. 원장이 취소한 인강이면 기록하지 않는다 —
+   * 늦게 끝난 작업자가 취소된 인강을 청구하지 못하게. coord_jobs에 없는 작업 ID(외부 파이프라인)는 그대로 기록한다.
+   */
+  @Transactional
+  public void recordWorkerUsage(String jobId, long academyId, int actualSeconds) {
+    findLectureJob(jobId, true).ifPresent(job -> {
+      if (CoordJob.CANCELLED.equals(job.getStatus())) throw cancelledByOwner();
+    });
+    usage.recordLectureCompletion(academyId, jobId, actualSeconds);
+  }
+
   // --- 내부 ---
+
+  private static IllegalStateException cancelledByOwner() {
+    return new IllegalStateException("원장이 취소한 인강입니다. 렌더를 멈추세요(상태·사용량은 기록하지 않습니다).");
+  }
 
   /** job의 plan_json에 걸린 인강 예약을 환원하고(있으면) 예약 표시를 지운 plan으로 교체한다. */
   private void releaseReservationForJob(CoordJob job, LocalDateTime now) {

@@ -912,7 +912,7 @@ public class McpGateway {
         List.of("requestId", "type")));
     out.add(writeTool("f2r_lecture_usage_record",
         "F2R 관리자 작업자 전용. 렌더 완료 뒤 작업 UUID와 실제 영상 길이(초)로 사용량을 기록합니다."
-            + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
+            + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다(원장이 취소한 인강은 거절).",
         Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
         List.of("jobId", "actualSeconds")));
     out.add(tool("get_final_context", "로그인한 원장의 내신 Wiki에서 같은 학교·학년·연도·학기·시험의 학교 자료로 범위를 대조합니다. 자료가 없으면 범위를 추측하지 않습니다.",
@@ -972,7 +972,8 @@ public class McpGateway {
                 Map.of("label", string(), "url", string())))),
         List.of("jobId", "summary")));
     out.add(writeTool("f2r_lecture_cancel",
-        "인강 취소(소프트): 콘티·승인 상태의 인강만 취소합니다(cancelled). 렌더 중·완료된 인강은 취소하지 않습니다.",
+        "인강 취소(소프트): 콘티·승인 상태 또는 하루 넘게 멈춘 렌더 중 인강을 취소합니다(cancelled, 예약 환원·청구 없음)."
+            + " 한창 렌더 중·완료된 인강은 취소하지 않습니다.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
@@ -1235,7 +1236,7 @@ public class McpGateway {
         Map.of(), List.of()));
     out.add(writeTool(McpServerTaskTools.CANCEL,
         "맡긴 일 취소: f2r_task_list의 open에서 cancellable=true인 jobIds를 한 번에 취소합니다(본인 작업만)."
-            + " 제작은 대기 중·하루 넘게 멈춘 것, 인강은 렌더 시작 전(예약 환원), 서버 작업은 시작 전만. 안 되는 것은 skipped에 이유가 옵니다.",
+            + " 제작은 대기 중·하루 넘게 멈춘 것, 인강은 렌더 시작 전·하루 넘게 멈춘 렌더(예약 환원·청구 없음), 서버 작업은 시작 전만. 안 되는 것은 skipped에 이유가 옵니다.",
         Map.of("jobIds", Map.of("type", "array", "items", string(), "maxItems", 50)), List.of("jobIds")));
   }
 
@@ -1546,9 +1547,8 @@ public class McpGateway {
               args.hasNonNull("limit") ? args.get("limit").asInt() : null);
           case "f2r_lecture_usage_record" -> {
             String jobId = java.util.UUID.fromString(text(args, "jobId")).toString();
-            productionUsage.getObject().recordLectureCompletion(
-                args.hasNonNull("academyId") ? args.get("academyId").asLong() : 0L,
-                jobId, args.get("actualSeconds").asInt());
+            lectures.getObject().recordWorkerUsage(jobId,
+                args.hasNonNull("academyId") ? args.get("academyId").asLong() : 0L, args.get("actualSeconds").asInt());
             yield Map.of("recorded", true, "jobId", jobId);
           }
           case "f2r_lecture_request" -> lectures.getObject().request(identity.principal(), identity.grantId(), args);
