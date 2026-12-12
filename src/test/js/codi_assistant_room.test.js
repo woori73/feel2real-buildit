@@ -96,3 +96,23 @@ test('given active, revoked and expired links when listing then only active assi
   assert.deepEqual(shown.map(l => l.label), ['제미나이']);
   assert.deepEqual(visibleLinks(undefined), []);
 });
+
+test('given 첨부가 붙은 글 when 첨부 줄을 만들면 then 「첨부 N개」와 원장 내려받기 주소, 기간 지난 파일은 주소 없음', () => {
+  // given
+  const post = { attachments: [
+    { attachmentId: 5, filename: '카드내역.xlsx', byteSize: 2048, available: true },
+    { attachmentId: 6, filename: '은행.pdf', byteSize: 10, available: false }
+  ] };
+  // when
+  const shown = require('../../main/resources/static/js/codi_assistant_room.js').attachmentLinks(3, post);
+  // then
+  assert.equal(shown.label, '첨부 2개');
+  assert.equal(shown.files[0].href, '/api/dashboard/codi-agent/assistant-rooms/3/attachments/5');
+  assert.equal(shown.files[0].size, '2KB');
+  assert.equal(shown.files[1].href, '');
+});
+
+test('given 첨부 없는 글 when 첨부 줄을 만들면 then 아무것도 보이지 않는다', () => {
+  // given / when / then
+  assert.equal(require('../../main/resources/static/js/codi_assistant_room.js').attachmentLinks(3, { body: 'x' }).label, '');
+});

@@ -498,7 +498,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
-                "/mcp/inbox/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+                "/mcp/inbox/uploads", "/mcp/assistant-room/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",

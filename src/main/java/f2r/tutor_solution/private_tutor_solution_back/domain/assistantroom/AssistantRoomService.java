@@ -49,8 +49,22 @@ public class AssistantRoomService {
   public record RoomView(long roomId, String title, String topic, String status, String createdAt,
       String updatedAt) {}
 
+  /** attachments: 글에 붙은 파일 정보(V1219, 내용 없음). 첨부가 없으면 빈 목록. */
   public record PostView(long postId, String authorLabel, String authorKind, String mcpClientName,
-      String body, Long replyTo, String createdAt) {}
+      String body, Long replyTo, String createdAt, List<AssistantRoomAttachments.AttachmentView> attachments) {
+    public PostView {
+      attachments = attachments == null ? List.of() : List.copyOf(attachments);
+    }
+
+    public PostView(long postId, String authorLabel, String authorKind, String mcpClientName, String body, Long replyTo,
+        String createdAt) {
+      this(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, List.of());
+    }
+
+    PostView withAttachments(List<AssistantRoomAttachments.AttachmentView> files) {
+      return new PostView(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, files);
+    }
+  }
 
   public record Transcript(RoomView room, List<PostView> posts, boolean hasMore, Long nextAfterPostId) {}
 
@@ -59,6 +73,13 @@ public class AssistantRoomService {
   private final AssistantRoomRepository rooms;
   private final AssistantRoomPostRepository posts;
   private final Clock clock;
+  /** 글 첨부(V1219). 단위 테스트처럼 없으면 첨부 없이 동작한다. */
+  private AssistantRoomAttachments attachments;
+
+  @Autowired(required = false)
+  void setAttachments(AssistantRoomAttachments attachments) {
+    this.attachments = attachments;
+  }
 
   @Autowired
   public AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts) {
@@ -107,7 +128,7 @@ public class AssistantRoomService {
     long after = afterPostId == null ? 0L : Math.max(0L, afterPostId);
     var page = posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(room.getId(), after);
     boolean more = page.size() > PAGE;
-    var shown = (more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList();
+    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
     Long next = shown.isEmpty() ? afterPostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
   }
@@ -195,10 +216,18 @@ public class AssistantRoomService {
     return view(room);
   }
 
-  /** 방과 글을 물리 삭제한다(원장만). */
+  /** 글마다 첨부 정보(파일 내용 없음)를 붙인다. */
+  List<PostView> withAttachments(List<PostView> shown) {
+    if (attachments == null || shown.isEmpty()) return shown;
+    var files = attachments.views(shown.stream().map(PostView::postId).toList());
+    return shown.stream().map(p -> files.containsKey(p.postId()) ? p.withAttachments(files.get(p.postId())) : p).toList();
+  }
+
+  /** 방과 글을 물리 삭제한다(원장만). 첨부 파일도 저장소에서 지운다. */
   @Transactional
   public void deleteRoom(AuthenticatedPrincipal owner, long roomId) {
     var room = room(owner, roomId);
+    if (attachments != null) attachments.discardForRoom(room.getId());
     posts.deleteByRoomId(room.getId());
     rooms.delete(room);
   }
@@ -209,6 +238,7 @@ public class AssistantRoomService {
     var room = room(owner, roomId);
     var post = posts.findByIdAndRoomId(postId, room.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다."));
+    if (attachments != null) attachments.discardForPost(post.getId());
     posts.delete(post);
   }
 
@@ -261,7 +291,7 @@ public class AssistantRoomService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
   }
 
-  private static long owner(AuthenticatedPrincipal principal) {
+  static long owner(AuthenticatedPrincipal principal) {
     if (principal == null || principal.userId() == null || !ROLES.contains(principal.role()))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장 계정만 비서방을 쓸 수 있습니다.");
     return principal.userId();

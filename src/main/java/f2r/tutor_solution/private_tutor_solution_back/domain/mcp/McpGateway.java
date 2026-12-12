@@ -132,7 +132,8 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.LIST, "비서방 목록"),
       Map.entry(McpAssistantRoomTools.READ, "비서방 읽기"),
       Map.entry(McpAssistantRoomTools.POST, "비서방에 글 올리기"),
-      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"));
+      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
+      Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -327,6 +328,9 @@ public class McpGateway {
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
+        .filter(t -> !McpAssistantRoomTools.ATTACH_BEGIN.equals(t.get("name"))
+            || !codi.getAsBoolean() && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(),
+                McpAssistantRoomTools.ATTACH_BEGIN))
         .filter(t -> !McpAssistantRoomTools.TOOLS.contains(t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
@@ -1135,7 +1139,7 @@ public class McpGateway {
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
 
-  /** 비서방 4개 도구. 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
+  /** 비서방 5개 도구(목록·읽기·글·방 만들기·파일 붙이기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
     var roomId = positiveId();
     out.add(tool(McpAssistantRoomTools.LIST,
@@ -1166,6 +1170,20 @@ public class McpGateway {
         Map.of("title", Map.of("type", "string", "maxLength", 100), "topic", Map.of("type", "string", "maxLength", 1000),
             "requestId", string()),
         List.of("title")));
+    var roomFile = Map.<String, Object>of("type", "object", "properties", Map.of("filename", string(), "name", string(),
+        "file_id", string(), "download_url", string(), "mime_type", string()));
+    var attach = new LinkedHashMap<>(writeTool(McpAssistantRoomTools.ATTACH_BEGIN,
+        "원장님이 맡긴 사이트 자료(카드·은행·여신협회 내역 등)를 내가 직접 로그인해 내려받았으면, 파일을 F2R로 돌려줄 때 씁니다."
+            + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
+            + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
+            + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
+            + " 형식은 xlsx·xls·csv·pdf·jpg·png, 파일 하나 10MB, 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
+        Map.of("roomId", roomId, "postId", positiveId(),
+            "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
+        List.of("roomId", "postId")));
+    attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
+    out.add(attach);
   }
 
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */
@@ -1632,7 +1650,9 @@ public class McpGateway {
       rate.check("assistant-room:" + identity.grantId(), 30);
       var room = assistantRooms == null ? null : assistantRooms.getIfAvailable();
       if (room == null) throw McpOAuth.error(503, "assistant_room_unavailable");
-      String client = McpAssistantRoomTools.POST.equals(name) && !codi ? oauth.clientName(identity.grantId()) : null;
+      String client = (McpAssistantRoomTools.POST.equals(name) || McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) && !codi
+          ? oauth.clientName(identity.grantId()) : null;
+      if (McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) return room.beginUpload(identity, args, client);
       return room.call(identity.principal(), name, args, client, codi);
     }
     if (name.equals("read_academy_move") || name.equals("post_academy_move")) {
