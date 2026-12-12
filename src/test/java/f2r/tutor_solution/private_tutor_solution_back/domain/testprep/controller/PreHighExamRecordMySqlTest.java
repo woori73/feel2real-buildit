@@ -172,6 +172,26 @@ class PreHighExamRecordMySqlTest {
         .isEmpty();
   }
 
+  @Test
+  @DisplayName("given 로그인한 학생의 세션 응시 when 같은 세션으로 응시·화면 요청을 보내면 then 세션 ID가 바뀌지 않아 동시에 연 화면도 같은 응시를 이어 간다")
+  void loggedInRequests_keepTheSessionId() throws Exception {
+    // given
+    String tag = UUID.randomUUID().toString().substring(0, 8);
+    long learner = user("ph-keep-" + tag, "STUDENT");
+    Cookie me = cookie(learner, "ph-keep-" + tag, "STUDENT");
+    MockHttpSession session = new MockHttpSession();
+    String attempt = act(me, session, Map.of("action", "start")).get("id").asText();
+    String id = session.getId();
+
+    // when
+    mvc.perform(get("/naesintest/pre-high/grammar/1-1").cookie(me).session(session)).andExpect(status().isOk());
+    JsonNode again = act(me, session, Map.of("action", "start"));
+
+    // then
+    assertThat(session.getId()).isEqualTo(id);
+    assertThat(again.get("id").asText()).isEqualTo(attempt);
+  }
+
   private JsonNode act(Cookie cookie, MockHttpSession session, Map<String, Object> command) throws Exception {
     return body(mvc.perform(post(GRAMMAR).cookie(cookie).session(session).header("Origin", ORIGIN)
         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(command)))
