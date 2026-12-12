@@ -16,7 +16,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCol
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionRunStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionSource;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionTriggerType;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTransaction;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionConnectionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionRawRecordRepository;
@@ -480,12 +479,13 @@ public class EasyCollectionIngestService {
       connection.markSuccess(LocalDateTime.now());
     }
     return new EasyCollectionIngestResponse(EasyCollectionRunResponse.from(run),
-        outcome.rowErrors());
+        outcome.rowErrors(), 0, outcome.existingCount(), outcome.existingTotal());
   }
 
   /** 한 저장 단위의 결과. */
   record SaveOutcome(int accepted, int duplicate, int error, Long lastBatchId,
-      EasyImportService.CollectedLedgerResult ledger, List<String> rowErrors) {}
+      EasyImportService.CollectedLedgerResult ledger, List<String> rowErrors,
+      int existingCount, long existingTotal) {}
 
   /**
    * 원본 보존 → 최소 중복 방지 → 장부 저장(2,000행 단위 import 배치) → raw 상태 갱신. 호출자의 트랜잭션
@@ -494,18 +494,14 @@ public class EasyCollectionIngestService {
    * <p>중복 방지는 두 단계다. ① 원본 키(dedupe_key) — 같은 원본 재수집은 저장하지 않는다.
    * ② 기존 장부(수집 외 경로로 들어온 거래)와 내용 fingerprint가 같으면 그 건수만큼만 제외한다 —
    * 날짜·금액이 같은 서로 다른 실제 거래가 더 많이 들어오면 초과분은 저장한다(임의 병합 금지).
+   * 승인번호 없이 다시 보낸 카드 매출·사용 행은 카드사·적요 표기가 달라도 같은 날·방향·금액의 장부 카드 거래와
+   * 같은 건수 규칙으로 맞춘다({@link EasyLedgerOverlap}).
    */
   SaveOutcome saveParsedRows(EasyCollectionRun run, EasyCollectionConnection connection,
       EasyBusiness business, String sourceCode, String importSourceKind, String displayName,
       List<CollectionParsedRow> parsed) {
     Long businessId = business.getBusinessId();
-    Map<String, Integer> ledgerFingerprints = new HashMap<>();
-    Set<Long> postedDirect = business.isAutoLedger() && autopilot != null
-        ? new HashSet<>(txnRepository.postedManualTxnIds(businessId, EasyJournalStatus.POSTED)) : Set.of();
-    for (EasyTransaction txn : txnRepository.findByBusiness_BusinessIdAndFingerprintIsNotNull(businessId)) {
-      // 직접 입력과 겹치는 자료는 동일 원본으로 단정하지 않고, 장부에 남겨 원장에게 묻는다.
-      if (!postedDirect.contains(txn.getTxnId())) ledgerFingerprints.merge(txn.getFingerprint(), 1, Integer::sum);
-    }
+    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business);
 
     Map<String, Integer> seqByTuple = new HashMap<>();
     Set<String> seenKeys = new HashSet<>();
@@ -514,19 +510,16 @@ public class EasyCollectionIngestService {
     List<String> rowErrors = new ArrayList<>();
     int duplicate = 0;
     int error = 0;
+    long existingTotal = 0;
     Long connectionId = connection.getConnectionId();
 
     for (CollectionParsedRow row : parsed) {
-      String tupleHash = EasyCollectionDedupeKeys.tupleHash(sourceCode, businessId,
-          row.occurredOn(), row.direction(), row.amount(), row.counterparty(),
-          row.description(), row.payMethod());
-      int seq = seqByTuple.merge(tupleHash, 1, Integer::sum);
-      String dedupeKey = row.externalId() == null
-          ? EasyCollectionDedupeKeys.tuple(sourceCode, businessId, tupleHash, seq)
-          : EasyCollectionDedupeKeys.external(sourceCode, businessId, connectionId, row.externalId());
+      String tupleHash = tupleHash(sourceCode, businessId, row);
+      String dedupeKey = dedupeKey(sourceCode, businessId, connectionId, row, tupleHash, seqByTuple);
 
       if (!seenKeys.add(dedupeKey) || rawRepository.findByDedupeKey(dedupeKey).isPresent()) {
         duplicate++;
+        existingTotal += amountOf(row);
         continue;
       }
       EasyCollectionRawRecord raw = EasyCollectionRawRecord.builder()
@@ -550,13 +543,10 @@ public class EasyCollectionIngestService {
         rowErrors.add("행 " + row.rowNo() + ": " + row.error());
         continue;
       }
-      String fingerprint = EasyFingerprint.of(businessId, row.occurredOn(), row.direction(),
-          row.amount(), row.counterparty(), row.description(), row.payMethod());
-      Integer remaining = ledgerFingerprints.get(fingerprint);
-      if (remaining != null && remaining > 0) {
-        ledgerFingerprints.put(fingerprint, remaining - 1);
+      if (ledgerOverlap.consume(businessId, row)) {
         raw.markLedgerDuplicate();
         duplicate++;
+        existingTotal += amountOf(row);
         continue;
       }
       accepted.add(raw);
@@ -580,7 +570,76 @@ public class EasyCollectionIngestService {
       markLedgerOutcome(handoff);
     }
     return new SaveOutcome(accepted.size(), duplicate + ledger.duplicate(),
-        error + ledger.error(), lastBatchId, ledger, rowErrors);
+        error + ledger.error(), lastBatchId, ledger, rowErrors, duplicate, existingTotal);
+  }
+
+  /**
+   * 저장 전 미리보기 — 아무것도 쓰지 않고, 저장하면 새로 들어갈 행과 이미 받았거나 장부에 있어 빠질 행을 센다.
+   * 판정 규칙은 {@link #saveParsedRows}와 같다.
+   */
+  @Transactional(readOnly = true)
+  public LedgerPreview previewSiteRows(Long businessId, String connectionLabel,
+      List<CollectionParsedRow> parsed) {
+    EasyBusiness business = requireActiveBusiness(businessId);
+    Long connectionId = sourceRepository.findByCode(SOURCE_CODE)
+        .flatMap(source -> connectionRepository.findByBusiness_BusinessIdAndSource_SourceIdAndLabel(
+            businessId, source.getSourceId(), connectionLabel.trim()))
+        .map(EasyCollectionConnection::getConnectionId)
+        .orElse(null);
+    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business);
+    Map<String, Integer> seqByTuple = new HashMap<>();
+    Set<String> seenKeys = new HashSet<>();
+    int newCount = 0;
+    long newTotal = 0;
+    int existingCount = 0;
+    long existingTotal = 0;
+    int errorCount = 0;
+    for (CollectionParsedRow row : parsed) {
+      String tupleHash = tupleHash(connectionLabel, businessId, row);
+      String dedupeKey = dedupeKey(connectionLabel, businessId, connectionId, row, tupleHash, seqByTuple);
+      boolean seenSource = !seenKeys.add(dedupeKey) || rawRepository.findByDedupeKey(dedupeKey).isPresent();
+      if (seenSource || (row.isValid() && ledgerOverlap.consume(businessId, row))) {
+        existingCount++;
+        existingTotal += amountOf(row);
+      } else if (!row.isValid()) {
+        errorCount++;
+      } else {
+        newCount++;
+        newTotal += amountOf(row);
+      }
+    }
+    return new LedgerPreview(newCount, newTotal, existingCount, existingTotal, errorCount);
+  }
+
+  /** 저장 전 미리보기 결과. 합계는 입출금을 서로 빼지 않은 금액 합이다. */
+  public record LedgerPreview(int newCount, long newTotal, int existingCount, long existingTotal,
+      int errorCount) {}
+
+  private EasyLedgerOverlap ledgerOverlap(EasyBusiness business) {
+    Long businessId = business.getBusinessId();
+    // 직접 입력과 겹치는 자료는 동일 원본으로 단정하지 않고, 장부에 남겨 원장에게 묻는다.
+    Set<Long> postedDirect = business.isAutoLedger() && autopilot != null
+        ? new HashSet<>(txnRepository.postedManualTxnIds(businessId, EasyJournalStatus.POSTED)) : Set.of();
+    return EasyLedgerOverlap.of(txnRepository.findByBusiness_BusinessIdAndFingerprintIsNotNull(businessId),
+        postedDirect);
+  }
+
+  private static String tupleHash(String sourceCode, Long businessId, CollectionParsedRow row) {
+    return EasyCollectionDedupeKeys.tupleHash(sourceCode, businessId,
+        row.occurredOn(), row.direction(), row.amount(), row.counterparty(),
+        row.description(), row.payMethod());
+  }
+
+  private static String dedupeKey(String sourceCode, Long businessId, Long connectionId,
+      CollectionParsedRow row, String tupleHash, Map<String, Integer> seqByTuple) {
+    int seq = seqByTuple.merge(tupleHash, 1, Integer::sum);
+    return row.externalId() == null
+        ? EasyCollectionDedupeKeys.tuple(sourceCode, businessId, tupleHash, seq)
+        : EasyCollectionDedupeKeys.external(sourceCode, businessId, connectionId, row.externalId());
+  }
+
+  private static long amountOf(CollectionParsedRow row) {
+    return row.amount() == null ? 0 : row.amount();
   }
 
   /** 수집 원본 키 → import 행 → 장부 거래 id (취소 원거래 연결용). */

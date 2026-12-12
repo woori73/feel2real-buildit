@@ -464,13 +464,16 @@ public class McpGateway {
         + " 사이트에 표시된 조회 건수(expectedCount)와 금액 합계(expectedTotal, 입출금을 빼지 않고 모두 더한 값)가 rows와 다르면 아무것도 저장하지 않습니다."
         + " rows 항목: {date:YYYY-MM-DD, direction:IN|OUT, amount:원 단위 양의 정수, counterparty, description, approvalNo, balance, cancelOfDate(카드 취소의 원승인일)}. 카드 취소는 사용 IN·매출 OUT으로 보내며 approvalNo+cancelOfDate가 있으면 원거래와 연결됩니다. 계좌·카드 전체 번호는 넣지 않습니다."
         + " 기관이 예약·예정으로 표시한 행의 번호(1부터)만 scheduledRows에 넣으세요. 이 행은 장부에 저장되지 않으며 예정 건수로 표시합니다."
-        + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다.",
+        + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다."
+        + " 저장 전에 같은 값에 preview:true를 더해 부르면 저장하지 않고 summary(새로 넣을 건수·합계 / 이미 장부에 있어 제외할 건수·합계)를 돌려줍니다. 그 summary를 원장에게 보여 주고 동의하면 preview 없이 저장합니다."
+        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다). 관리자와 easy-collect:write 별도 동의가 필요합니다.",
         Map.ofEntries(Map.entry("businessId",integer(1,Integer.MAX_VALUE)), Map.entry("siteCode",string()),
             Map.entry("dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES"))),
             Map.entry("accountRef",string()), Map.entry("from",string()), Map.entry("to",string()),
             Map.entry("expectedCount",integer(1,2000)), Map.entry("expectedTotal",Map.of("type","integer","minimum",1)),
             Map.entry("idempotencyKey",string()), Map.entry("rows",Map.of("type","array","maxItems",2000,"items",Map.of("type","object"))),
-            Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000)))),
+            Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000))),
+            Map.entry("preview",Map.of("type","boolean"))),
         List.of("businessId","siteCode","dataset","accountRef","from","to","expectedCount","expectedTotal","idempotencyKey","rows")));
 
     out.add(
@@ -1672,10 +1675,19 @@ public class McpGateway {
       if(name.equals("easy_collection_sites")) return withFreshness(sites.catalog(identity.principal()));
       try {
         var request = siteRowsRequest(args);
+        if (args.path("preview").asBoolean(false)) return sites.preview(identity.principal(), request);
         var saved = sites.save(identity.principal(), request);
         if (!"BANK_ACCOUNT".equalsIgnoreCase(request.dataset()) || saved.run() == null) return saved;
-        return Map.of("run", saved.run(), "rowErrors",saved.rowErrors(), "scheduledCount", saved.scheduledCount(),
-            "next","입금 확인도 할까요? → f2r_tuition_deposit_check");
+        var out = new LinkedHashMap<String, Object>();
+        out.put("run", saved.run());
+        out.put("rowErrors", saved.rowErrors());
+        out.put("scheduledCount", saved.scheduledCount());
+        if (saved.existingCount() != null) {
+          out.put("existingCount", saved.existingCount());
+          out.put("existingTotal", saved.existingTotal());
+        }
+        out.put("next", "입금 확인도 할까요? → f2r_tuition_deposit_check");
+        return out;
       } catch (IllegalArgumentException | IllegalStateException e) {
         // 검증 실패 사유(건수·합계 불일치 등)는 AI가 고쳐 다시 보낼 수 있게 그대로 돌려준다. 아무것도 저장되지 않았다.
         return Map.of("saved",false,"reason",e.getMessage());
