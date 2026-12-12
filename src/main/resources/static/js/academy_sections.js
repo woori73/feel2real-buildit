@@ -929,6 +929,7 @@
             ${ctx.editableText({ tag: 'blockquote', className: 'hero-quote', anchor: 'text', draftKey: 'intro', value: view.intro, builderClass: 'builder-multiline-text', extraAttrs: 'data-reveal-item' })}
             <div class="hero-actions" data-reveal-item>
               <button type="button" class="btn" onclick="requestConsult()">상담 신청하기</button>
+              ${linkListHeroButton(view)}
               <button type="button" class="btn outline" onclick="scrollToId('sec-lessons')">대표 수업 보기</button>
             </div>
             <div class="hero-stats" data-reveal-item>${stats}</div>
@@ -1362,6 +1363,76 @@
           <h2 class="section-title">${escapeHtml(title)}</h2>
         </div>
         <ul class="bi-teachers__grid">${items.map(teacherCardHtml).join('')}</ul>
+      </div>
+    </section>`;
+  }
+
+  // ── sec-linklist (링크 목록, 2026-12-12) ────────────────────────────────────
+  // 여러 칸으로 나눈 바로가기 목록. 데이터 출처는 builderDraft.linkListJson(JSON 객체 문자열) 하나다:
+  //   {"title":"제목","heroButton":"첫 화면 버튼 글","columns":[{"heading":"칸 제목","items":[{"label":"이름","meta":"보조","url":"https://..."}]}],"notes":["안내"]}
+  // 값이 없거나 유효한 항목이 하나도 없으면 섹션도 첫 화면 버튼도 내지 않는다(기존 학원은 이 키가 없어 변화 없음).
+  // 서버(LinkListDraft)와 같은 한도·주소 규칙을 쓰되, 저장 값은 신뢰하지 않고 렌더 때 다시 거른다.
+  const LINKLIST_ID = 'sec-linklist';
+  const LINKLIST_MAX_COLUMNS = 4;
+  const LINKLIST_MAX_ITEMS = 12;
+  const LINKLIST_MAX_NOTES = 3;
+
+  /** https 주소 또는 같은 사이트 경로(/..., //는 제외)만 통과. */
+  function linkListUrl(url) {
+    const u = String(url == null ? '' : url).trim();
+    if (/[\s"'<>`\\]/.test(u)) return '';
+    return /^https:\/\/./i.test(u) || (/^\//.test(u) && !/^\/\//.test(u)) ? u : '';
+  }
+
+  /** builderDraft.linkListJson → {title, heroButton, columns[{heading, items[{label, meta, url}]}], notes[]} 또는 null. */
+  function linkListData(view) {
+    const raw = draftText(view, 'linkListJson', '');
+    if (!raw) return null;
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (_) { return null; }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.columns)) return null;
+    const columns = parsed.columns.slice(0, LINKLIST_MAX_COLUMNS).map((c) => {
+      if (!c || typeof c !== 'object' || !Array.isArray(c.items)) return null;
+      const items = c.items.map((it) => {
+        if (!it || typeof it !== 'object') return null;
+        const item = { label: textValue(it.label), meta: textValue(it.meta), url: linkListUrl(it.url) };
+        return item.label && item.url ? item : null;
+      }).filter(Boolean).slice(0, LINKLIST_MAX_ITEMS);
+      return items.length ? { heading: textValue(c.heading), items } : null;
+    }).filter(Boolean);
+    if (!columns.length) return null;
+    const notes = Array.isArray(parsed.notes) ? parsed.notes.map(textValue).filter(Boolean).slice(0, LINKLIST_MAX_NOTES) : [];
+    return { title: textValue(parsed.title), heroButton: textValue(parsed.heroButton), columns, notes };
+  }
+
+  /** 첫 화면(히어로) 버튼. 링크 목록이 보이고 heroButton 글이 있을 때만, 누르면 링크 목록으로 내려간다. */
+  function linkListHeroButton(view) {
+    if (!view.sectionVisible || !view.sectionVisible(LINKLIST_ID)) return '';
+    const data = linkListData(view);
+    if (!data || !data.heroButton) return '';
+    return `<button type="button" class="btn outline bi-linklist-hero-btn" data-linklist-jump onclick="scrollToId('${LINKLIST_ID}')">${escapeHtml(data.heroButton)}</button>`;
+  }
+
+  function renderLinkList(view) {
+    if (!view.sectionVisible(LINKLIST_ID)) return '';
+    const data = linkListData(view);
+    if (!data) return '';
+    const title = data.title || '바로가기';
+    const columns = data.columns.map((c) => `<div class="bi-linklist__col">
+          ${c.heading ? `<h3 class="bi-linklist__heading">${escapeHtml(c.heading)}</h3>` : ''}
+          <ul class="bi-linklist__items">${c.items.map((it) => `<li><a class="bi-linklist__item" href="${escapeAttr(it.url)}">
+            <span class="bi-linklist__label">${escapeHtml(it.label)}</span>
+            ${it.meta ? `<span class="bi-linklist__meta">${escapeHtml(it.meta)}</span>` : ''}
+            <span class="bi-linklist__arrow" aria-hidden="true">→</span></a></li>`).join('')}</ul>
+        </div>`).join('');
+    const notes = data.notes.length
+      ? `<ul class="bi-linklist__notes">${data.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`
+      : '';
+    return `<section id="${LINKLIST_ID}" data-builder-section-key="${LINKLIST_ID}" class="section-wrap bi-linklist" aria-labelledby="${LINKLIST_ID}-title">
+      <div class="section-inner bi-linklist__card">
+        <h2 class="bi-linklist__title" id="${LINKLIST_ID}-title">${escapeHtml(title)}</h2>
+        <div class="bi-linklist__cols">${columns}</div>
+        ${notes}
       </div>
     </section>`;
   }
@@ -1924,6 +1995,9 @@
     renderMiniLectures,
     teacherItems,
     renderTeachers,
+    linkListData,
+    linkListHeroButton,
+    renderLinkList,
     renderExternalServices,
     renderCta,
     renderLessons,

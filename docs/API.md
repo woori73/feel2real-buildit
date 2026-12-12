@@ -524,6 +524,19 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 섹션 ID `sec-teachers`는 `sec-principal` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다(계약 테스트가 5곳 일치를 검사). 숨김은 `sectionVisibility['sec-teachers']=false`일 때만(opt-in 아님 — 데이터가 있어야 보이므로 기존 학원 불변).
 - P0 입력 UI는 관리자 관리 화면. 회원 입력은 후속(같은 키를 회원 AI 대화가 수정 — 설계: BUILDIT_DESIGN_ASSET_INTEGRATION_DESIGN.md §10).
 
+### 링크 목록(sec-linklist) 데이터 계약 — `builderDraft.linkListJson` (2026-12-12)
+
+여러 칸으로 나눈 바로가기 목록을 보여 주는 범용 섹션. 신규 엔드포인트·DB 변경 없음. 저장·게시는 강사진과 같은 작업본 API(`pageSettings.builderDraft`)를 쓴다.
+
+| 키 | 형식 | 제한 |
+|---|---|---|
+| `linkListJson` | JSON 객체 문자열 `{"title":"섹션 제목","heroButton":"첫 화면 버튼 글(선택)","columns":[{"heading":"칸 제목","items":[{"label":"항목","meta":"보조 글","url":"https://..."}]}],"notes":["안내 한 줄"]}` | 전체 8,000자 이하. `title` 60자, `heroButton` 40자, 칸 1~4개(`heading` 40자), 칸마다 항목 1~12개(`label` 필수 60자, `meta` 30자, `url`은 `https://` 또는 `/`로 시작하는 같은 사이트 경로만·300자), `notes` 3줄 이하·각 100자. 허용 필드 외 키가 있으면 `400` |
+
+- 값이 없거나 비었거나 유효한 항목이 없으면 **섹션은 렌더되지 않는다**. 숨김은 `sectionVisibility['sec-linklist']=false`일 때만. 기존 학원은 키가 없어 변화 없다.
+- 렌더(`academy_sections.js` `renderLinkList`, 공개·빌더 미리보기 공용)는 저장 값을 다시 거르고 모든 문자열을 이스케이프한다. 스타일은 `academy_linklist.css`(`.bi-linklist` 격리, 640px 이하 한 줄에 항목 하나).
+- `heroButton`이 있고 섹션이 보이면 기본 히어로의 「상담 신청하기」 바로 옆에 같은 글의 버튼이 생겨 `#sec-linklist`로 스크롤한다(디자인 프리셋 히어로에는 넣지 않는다).
+- 섹션 ID `sec-linklist`는 `sec-hero` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다. 저장된 순서에 없으면 정규화 때 canonical 위치로 채워진다.
+
 - **향후(이번 범위 아님)**: 지금은 역할(TUTOR/ADMIN)에 BuildIt 이용 권한이 묶여 있다. 장기적으로는 역할과 분리된 '이용 권한(entitlement)'(예: 계정별 BuildIt 사용 권한 테이블 + 서버 검사)로 옮겨 STUDENT/기타 역할도 정책에 따라 부여할 수 있게 한다. 이때 소유권 검증(본인 학원만)은 그대로 유지한다.
 
 #### AI 제안·Agent API (V1058, 구현 완료)
