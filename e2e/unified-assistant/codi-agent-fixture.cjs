@@ -44,7 +44,7 @@ async function open(page, options = {}) {
       return route.fulfill({ json:options.menuAssistants || { assistants:[], helper:false } });
     if (/^\/api\/dashboard\/codi-agent\/assistant-catalog\/[^/]+\/install$/.test(url.pathname) && options.menuAssistants) {
       (options.menuInstalls || []).push(url.pathname.split('/')[5]);
-      return route.fulfill({ json:{ route:'USER', marketUrl:null, playUrl:null, note:'설치를 누르면 코디가 이어서 연결해요' } });
+      return route.fulfill({ json:options.menuInstallPlan || { route:'USER', marketUrl:null, playUrl:null, note:'설치를 누르면 코디가 이어서 연결해요' } });
     }
     // 코디가 먼저 찾은 일: 기본은 빈 목록. 숨김 요청은 options.alertHides에 남긴다.
     if (url.pathname === '/api/dashboard/codi-agent/alerts') return route.fulfill({ json:{ alerts:options.alerts || [] } });

@@ -84,4 +84,47 @@ class AssistantCatalogApiTest {
     verify(menu).mine(owner);
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
   }
+
+  @Test
+  void givenSameOrigin_whenRelaying_thenDelegatesBodyAndRequestIdNoStore() {
+    // given
+    var request = new MockHttpServletRequest();
+    request.addHeader("Origin", ORIGIN);
+    var response = new MockHttpServletResponse();
+
+    // when
+    api.relay(owner, "perplexity", new AssistantCatalogApi.RelayRequest("relay-1", "답"), request, response);
+
+    // then
+    verify(invites).relay(owner, "perplexity", "relay-1", "답");
+    assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+  }
+
+  @Test
+  void givenForeignOrigin_whenRelaying_thenForbiddenBeforeService() {
+    // given
+    var request = new MockHttpServletRequest();
+    request.addHeader("Origin", "https://other.example");
+
+    // when / then
+    assertThatThrownBy(() -> api.relay(owner, "perplexity", new AssistantCatalogApi.RelayRequest("r", "답"), request,
+        new MockHttpServletResponse())).hasMessageContaining("403");
+    verifyNoInteractions(invites);
+  }
+
+  @Test
+  void givenSameOrigin_whenInviting_thenMenuDecidesHelperDelivery() {
+    // given
+    var request = new MockHttpServletRequest();
+    request.addHeader("Origin", ORIGIN);
+    var made = new AssistantInvites.Invite(null, "gemini", "Gemini", AssistantCatalog.Join.LINK, null, null, "한 줄", "p", false);
+    when(invites.invite(owner, "gemini", "https://feel2real.co.kr")).thenReturn(made);
+    when(menu.deliver(owner, made)).thenReturn(made.withHelper(true));
+
+    // when
+    var reply = api.invite(owner, "gemini", request, new MockHttpServletResponse());
+
+    // then
+    assertThat(reply.helper()).isTrue();
+  }
 }

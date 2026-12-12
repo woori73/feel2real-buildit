@@ -130,6 +130,15 @@ final class PhonePortalFakes {
         """.formatted(String.join(",", nodes), app);
   }
 
+  /** 앞에 뜬 앱 패키지까지 정한 화면(Play 스토어·비서 앱·설정 화면 구분). */
+  static String stateIn(String packageName, String app, String... nodes) {
+    return state(app, nodes).replace("\"packageName\":\"com.example\"", "\"packageName\":\"" + packageName + "\"");
+  }
+
+  static String text(String text, int top) {
+    return node("android.widget.TextView", text, "", "", top, false, false, false);
+  }
+
   static String button(String text, int top) {
     return node("android.widget.Button", text, "", "", top, true, false, false);
   }

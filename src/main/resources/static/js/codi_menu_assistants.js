@@ -2,6 +2,8 @@
 // 활동 중(비서방에 들어와 일함) · 사용(이 휴대폰에 설치됨) · 표시 없음(설치 안 됨) · 곧(아직 안 나옴).
 // 설치 안 됨 → 스토어 화면을 열고(코디 도우미가 연결돼 있으면 「설치」까지 맡김), 코디로 돌아오면 설치를 다시 확인해 비서방 초대를 이어 간다.
 // 설치됨 → 기존 「방에 초대」 흐름(codi_assistant_gather.js). 활동 중 → 비서방. 목록·초대는 서버에서만 받는다.
+// 초대 뒤 코디로 돌아왔는데 그 비서가 아직 들어오지 않았으면(첫 화면 때문에 지시문이 빠진 경우) [다시 보내기] 줄을 보인다.
+// 읽기만 하는 비서(join READ, 예: 퍼플렉시티)는 그 앱의 답을 붙여 넣으면 코디가 비서방에 「· 코디 전달」로 옮긴다(2026-12-12 실기기).
 (function (root) {
   'use strict';
   const API = '/api/dashboard/codi-agent/assistant-catalog';
@@ -38,7 +40,28 @@
     return (items || []).filter(i => waiting.has(i.id) && i.androidPackage && installed?.[i.androidPackage] === true);
   }
 
-  const api = { API, MAX_ROWS, rowState, mark, tapAction, visibleRows, newlyInstalled };
+  /** 줄 아래 작은 글: 잘하는 일, 읽기만 하는 비서는 방에서 하는 일을 한 줄로 덧붙인다. */
+  function subline(item) {
+    return item?.join === 'READ' ? (item.goodAt ? item.goodAt + ' · ' : '') + '읽고 답하면 코디가 옮겨요' : item?.goodAt || '';
+  }
+
+  /**
+   * 초대한 뒤 돌아왔을 때 이어 갈 일: 읽기만 하는 비서는 답 가져오기(relay), 그 밖에 아직 활동 중이 아니면 다시 보내기(retry),
+   * 활동 중이면 끝(done).
+   */
+  function followUp(item) {
+    if (!item) return 'done';
+    if (item.join === 'READ') return 'relay';
+    return item.state === 'ACTIVE' ? 'done' : 'retry';
+  }
+
+  /** 다시 보내기 안내 한 줄. */
+  function retryText(item) {
+    const name = item?.name || '비서';
+    return name + ' 첫 화면 때문에 지시문이 안 들어갔다면 [다시 보내기]를 눌러 주세요. 입력칸에 붙여넣기 하면 돼요.';
+  }
+
+  const api = { API, MAX_ROWS, rowState, mark, tapAction, visibleRows, newlyInstalled, subline, followUp, retryText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiMenuAssistants = api;
@@ -48,12 +71,74 @@
   const list = $('codiMenuAssistants');
   if (!list) return;
   const gather = () => root.codiAssistantGather;
-  const waiting = new Set();
+  const waiting = new Set(), invited = new Set();
+  const notes = new Map(); // id → { text, actions } — 다시 그려도 안내가 남게
   let items = [], installed = {}, loading = null;
 
-  function line(id, text) {
+  function line(id, text, actions = []) {
+    if (text) notes.set(id, { text, actions }); else notes.delete(id);
+    paint(id);
+  }
+
+  function paint(id) {
     const note = list.querySelector('[data-note="' + id + '"]');
-    if (note) { note.textContent = text || ''; note.hidden = !text; }
+    if (!note) return;
+    const saved = notes.get(id);
+    note.replaceChildren();
+    note.hidden = !saved;
+    if (!saved) return;
+    const text = doc.createElement('span');
+    text.textContent = saved.text;
+    note.append(text);
+    for (const node of saved.actions) note.append(node);
+  }
+
+  function small(label, onClick) {
+    const b = doc.createElement('button');
+    b.type = 'button'; b.className = 'codi-assist-act'; b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  async function sendInvite(item) {
+    const made = await gather()?.invite?.(item, text => line(item.id, text));
+    if (made) invited.add(item.id);
+  }
+
+  // 읽기만 하는 비서의 답 가져오기: 붙여 넣은 답을 사용자가 「비서방에 올리기」로 누르면 RELAYED로 올린다.
+  async function relayForm(item) {
+    const box = doc.createElement('textarea');
+    box.className = 'codi-assist-relay';
+    box.rows = 4; box.maxLength = 4000;
+    box.setAttribute('aria-label', item.name + ' 답 붙여넣기');
+    box.placeholder = item.name + ' 답을 길게 눌러 복사한 뒤 여기에 붙여 넣으세요';
+    try { const copied = await root.navigator.clipboard?.readText?.(); if (copied && !copied.includes('/r/')) box.value = copied; } catch (_) { /* 직접 붙여넣기 */ }
+    const send = small('비서방에 올리기', async () => {
+      const body = box.value.trim();
+      if (!body) { box.focus(); return; }
+      send.disabled = true;
+      try {
+        const response = await fetch(API + '/' + encodeURIComponent(item.id) + '/relay', { method: 'POST', credentials: 'same-origin',
+          cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requestId: 'relay-' + item.id + '-' + Date.now(), body }) });
+        if (!response.ok) throw new Error();
+        invited.delete(item.id);
+        line(item.id, item.name + ' 답을 비서방에 옮겼어요.');
+      } catch (_) { send.disabled = false; line(item.id, '옮기지 못했어요. 잠시 후 다시 눌러 주세요.', [box, send]); }
+    });
+    line(item.id, item.name + ' 답을 붙여 넣고 올려 주세요.', [box, send]);
+    box.focus();
+  }
+
+  function offerFollowUp(item) {
+    const next = followUp(item);
+    if (next === 'done') { invited.delete(item.id); line(item.id, ''); return; }
+    if (next === 'relay') {
+      line(item.id, item.name + '가 답했으면 그 답을 코디로 가져와 비서방에 옮겨요.',
+        [small('답 가져오기', () => void relayForm(item)), small('다시 보내기', () => void sendInvite(item))]);
+      return;
+    }
+    line(item.id, retryText(item), [small('다시 보내기', () => void sendInvite(item))]);
   }
 
   async function openStore(item, plan) {
@@ -61,7 +146,6 @@
     if (plugin && item.androidPackage) {
       try { await plugin.openStore({ pkg: item.androidPackage }); return; } catch (_) { /* 아래로 */ }
     }
-    if (plan?.route === 'HELPER') return; // 웹: 휴대폰의 코디 도우미가 설치한다
     const url = gather()?.storeUrl?.(item, gather()?.platformOf?.(root.navigator?.userAgent)) || item.playUrl || item.iosUrl;
     if (url) root.open(url, '_blank', 'noopener');
   }
@@ -86,7 +170,7 @@
   function tap(item, state) {
     const action = tapAction(state);
     if (action === 'room') openRoom();
-    else if (action === 'invite') void gather()?.invite?.(item, text => line(item.id, text));
+    else if (action === 'invite') void sendInvite(item);
     else if (action === 'install') void install(item);
     else if (action === 'gather') $('codiGatherOpen')?.click();
   }
@@ -106,7 +190,7 @@
       const text = doc.createElement('span');
       text.className = 'codi-assist-text';
       const name = doc.createElement('strong'); name.textContent = item.name;
-      const good = doc.createElement('small'); good.textContent = item.goodAt;
+      const good = doc.createElement('small'); good.textContent = subline(item);
       text.append(name, good);
       button.append(text);
       const label = mark(state);
@@ -117,13 +201,14 @@
         button.append(chip);
       }
       button.addEventListener('click', () => tap(item, state));
-      const note = doc.createElement('p');
+      const note = doc.createElement('div');
       note.className = 'codi-assist-note';
       note.dataset.note = item.id;
       note.setAttribute('role', 'status');
       note.hidden = true;
       li.append(button, note);
       list.append(li);
+      paint(item.id);
     }
     if (more) {
       const li = doc.createElement('li');
@@ -142,25 +227,36 @@
     installed = (await gather()?.installedMap?.(items)) || {};
   }
 
+  async function fetchMine() {
+    const response = await fetch(API + '/mine', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) return false;
+    items = (await response.json())?.assistants || [];
+    return true;
+  }
+
   async function load() {
     try {
-      const response = await fetch(API + '/mine', { credentials: 'same-origin', cache: 'no-store' });
-      if (!response.ok) return;
-      items = (await response.json())?.assistants || [];
+      if (!(await fetchMine())) return;
       await checkInstalled();
       render();
     } catch (_) { /* 목록이 없으면 줄을 숨긴 채 둔다 */ }
   }
 
   // 스토어에서 돌아오면 설치를 다시 확인하고, 막 설치된 비서는 「사용」으로 바꾼 뒤 비서방 초대를 이어 간다.
+  // 초대한 비서 앱에서 돌아오면 활동을 다시 확인해, 아직 안 들어왔으면 [다시 보내기]·[답 가져오기]를 보인다.
   async function resumed() {
-    if (!waiting.size || doc.hidden) return;
+    if ((!waiting.size && !invited.size) || doc.hidden) return;
+    if (invited.size) { try { await fetchMine(); } catch (_) { /* 그대로 */ } }
     await checkInstalled();
     const ready = newlyInstalled(waiting, items, installed);
     render();
+    const follow = items.filter(item => invited.has(item.id) && !ready.includes(item));
+    for (const item of follow) offerFollowUp(item);
+    // 이어 갈 일이 있으면 서랍을 열어 그 줄을 바로 보이게 한다(돌아오면 서랍이 닫혀 있을 수 있다).
+    if (follow.some(item => invited.has(item.id)) && !$('codiDrawer')?.open) $('codiMenuButton')?.click();
     for (const item of ready) {
       waiting.delete(item.id);
-      await gather()?.invite?.(item, text => line(item.id, text));
+      await sendInvite(item);
     }
   }
 

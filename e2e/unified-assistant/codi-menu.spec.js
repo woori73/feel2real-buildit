@@ -128,6 +128,92 @@ test('given 코디 앱에서 설치 안 된 비서 when 누르고 설치 뒤 돌
   await expect(page.locator('#codiMenuAssistants [data-note=two]')).toContainText('내 비서방」에 부를 준비가 됐어요');
 });
 
+test('given 코디 도우미 연결·읽기만 하는 비서 when 설치·초대 뒤 돌아오면 then 스토어를 열고 답 가져오기로 비서방에 옮긴다', async ({ page }) => {
+  // given: 도우미가 연결돼 있어도(HELPER) 코디 앱이 Play 상세 화면을 직접 연다(2026-12-12 폴드6: 검색 화면으로 새던 문제)
+  await page.addInitScript(() => {
+    const installed = { 'com.example.reader': false };
+    window.__codiStore = []; window.__codiInvites = [];
+    const plugin = {
+      status: async ({ packages }) => ({ installed: Object.fromEntries(packages.filter(p => p in installed).map(p => [p, installed[p]])) }),
+      openStore: async ({ pkg }) => { window.__codiStore.push(pkg); installed[pkg] = true; },
+      invite: async payload => { window.__codiInvites.push(payload.pkg); return { route: 'SHARE' }; },
+    };
+    window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: name => name === 'CodiAssistants',
+      Plugins: { CodiAssistants: plugin } };
+  });
+  const installs = [], relays = [];
+  const reader = { id: 'reader', name: '읽는 비서', goodAt: '최신 정보', androidPackage: 'com.example.reader', playUrl: null, iosUrl: null,
+    status: 'AVAILABLE', availableFrom: null, state: 'NONE', join: 'READ' };
+  await open(page, { width: 390, menuInstalls: installs, menuAssistants: { helper: true, assistants: [reader] },
+    menuInstallPlan: { route: 'HELPER', marketUrl: null, playUrl: null, note: '코디가 설치를 눌러요. 안 되면 「설치」를 한 번 눌러 주세요.' } });
+  await page.route('**/assistant-catalog/reader/invite', route => route.fulfill({ json: { room: { roomId: 3, title: '내 비서방' },
+    assistantId: 'reader', assistantName: '읽는 비서', join: 'READ', shareText: '초대 한 줄', androidPackage: 'com.example.reader',
+    helper: true } }));
+  await page.route('**/assistant-catalog/reader/relay', route => {
+    relays.push(route.request().postDataJSON());
+    return route.fulfill({ json: { postId: 9, authorLabel: '읽는 비서 · 코디 전달', authorKind: 'RELAYED' } });
+  });
+  await page.getByRole('button', { name: '메뉴 열기' }).tap();
+  const row = page.locator('#codiMenuAssistants [data-assistant=reader]');
+  await expect(row).toContainText('읽고 답하면 코디가 옮겨요');
+
+  // when: 설치 안 된 비서를 누르면
+  await row.click();
+
+  // then: 도우미 길이어도 스토어(상세 화면)를 연다
+  await expect(page.getByText('코디가 설치를 눌러요. 안 되면 「설치」를 한 번 눌러 주세요.')).toBeVisible();
+  expect(installs).toEqual(['reader']);
+  expect(await page.evaluate(() => window.__codiStore)).toEqual(['com.example.reader']);
+
+  // when: 설치 뒤 돌아오면 초대가 이어지고(도우미가 보내기까지), 그 앱에서 다시 돌아오면
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect.poll(() => page.evaluate(() => window.__codiInvites)).toEqual(['com.example.reader']);
+  await expect(page.locator('#codiMenuAssistants [data-note=reader]')).toContainText('보내기까지');
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+
+  // then: 답 가져오기 → 붙여 넣고 올리면 RELAYED로 옮긴다
+  const note = page.locator('#codiMenuAssistants [data-note=reader]');
+  await note.getByRole('button', { name: '답 가져오기' }).click();
+  await note.getByRole('textbox', { name: '읽는 비서 답 붙여넣기' }).fill('자료 찾기는 제가 맡을게요.');
+  await note.getByRole('button', { name: '비서방에 올리기' }).click();
+  await expect(note).toContainText('답을 비서방에 옮겼어요');
+  expect(relays).toHaveLength(1);
+  expect(relays[0].body).toBe('자료 찾기는 제가 맡을게요.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('given 초대했지만 아직 안 들어온 비서 when 코디로 돌아오면 then 다시 보내기 한 줄이 보이고 누르면 다시 초대한다', async ({ page }) => {
+  // given
+  await page.addInitScript(() => {
+    window.__codiInvites = [];
+    const plugin = {
+      status: async ({ packages }) => ({ installed: Object.fromEntries(packages.map(p => [p, true])) }),
+      openStore: async () => {},
+      invite: async payload => { window.__codiInvites.push(payload.pkg); return { route: 'SHARE' }; },
+    };
+    window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: name => name === 'CodiAssistants',
+      Plugins: { CodiAssistants: plugin } };
+  });
+  const linker = { id: 'linker', name: '링크 비서', goodAt: '정리', androidPackage: 'com.example.linker', playUrl: null, iosUrl: null,
+    status: 'AVAILABLE', availableFrom: null, state: 'NONE', join: 'LINK' };
+  await open(page, { width: 390, menuInstalls: [], menuAssistants: { helper: false, assistants: [linker] } });
+  await page.route('**/assistant-catalog/linker/invite', route => route.fulfill({ json: { room: { roomId: 3, title: '내 비서방' },
+    assistantId: 'linker', assistantName: '링크 비서', join: 'LINK', shareText: '초대 한 줄', androidPackage: 'com.example.linker',
+    helper: false } }));
+  await page.getByRole('button', { name: '메뉴 열기' }).tap();
+  await page.locator('#codiMenuAssistants [data-assistant=linker]').click();
+  await expect.poll(() => page.evaluate(() => window.__codiInvites)).toEqual(['com.example.linker']);
+
+  // when: 그 앱 첫 화면 때문에 지시문이 빠진 채 돌아오면
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+
+  // then
+  const note = page.locator('#codiMenuAssistants [data-note=linker]');
+  await expect(note).toContainText('링크 비서 첫 화면 때문에 지시문이 안 들어갔다면');
+  await note.getByRole('button', { name: '다시 보내기' }).click();
+  await expect.poll(() => page.evaluate(() => window.__codiInvites)).toEqual(['com.example.linker', 'com.example.linker']);
+});
+
 test('given 열린 서랍 when 닫기·바깥·Esc then 닫히고 메뉴 버튼으로 초점이 돌아온다', async ({ page }) => {
   // given
   await open(page, { width: 390 });

@@ -24,6 +24,8 @@ class AssistantInvitesTest {
               "링크비서", List.of("Google")),
           new AssistantCatalog.Raw("connector", "연결 비서", "문서 정리", "com.example.connector", null, "MCP", "AVAILABLE", null,
               "연결비서", List.of("Google")),
+          new AssistantCatalog.Raw("reader", "읽는 비서", "최신 정보", "com.example.reader", null, "READ", "AVAILABLE", null,
+              "읽는비서", List.of("Google")),
           new AssistantCatalog.Raw("soon", "곧 비서", "민원", null, null, "LINK", "COMING", "2026-12-15", "곧비서", List.of()))));
   final AssistantInvites invites = new AssistantInvites(rooms, links, catalog);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner@example.com", "TUTOR");
@@ -77,5 +79,48 @@ class AssistantInvitesTest {
     assertThatThrownBy(() -> AssistantInvites.shareText("가".repeat(AssistantInvites.SHARE_LIMIT + 1)))
         .isInstanceOf(IllegalStateException.class);
     assertThat(AssistantInvites.shareText("첫 줄\n둘째 줄")).isEqualTo("첫 줄 둘째 줄");
+  }
+
+  @Test
+  void givenReadOnlyAssistant_whenInvited_thenLinkTextAsksToAnswerInChatNotPost() {
+    // given
+    when(rooms.ensureDefault(owner)).thenReturn(room);
+    when(links.issue(owner, 31L, "읽는비서")).thenReturn(new AssistantRoomLinks.Issued(6L, "읽는비서", TOKEN_PATH, "2027-01-11T14:00+09:00"));
+
+    // when
+    var invite = invites.invite(owner, "reader", BASE);
+
+    // then
+    assertThat(invite.join()).isEqualTo(AssistantCatalog.Join.READ);
+    assertThat(invite.helper()).isFalse();
+    assertThat(invite.shareText()).startsWith(BASE + TOKEN_PATH).contains("이 대화에 답해 줘", "코디로 옮길게")
+        .doesNotContain("새 글이 없으면 올리지 마");
+    assertThat(invite.shareText().length()).isLessThanOrEqualTo(AssistantInvites.SHARE_LIMIT);
+  }
+
+  @Test
+  void givenReadOnlyAssistantAnswer_whenRelayed_thenPostedAsRelayInDefaultRoomUnderRoomLabel() {
+    // given
+    when(rooms.ensureDefault(owner)).thenReturn(room);
+    var saved = new AssistantRoomService.PostView(90L, "읽는비서 · 코디 전달", "RELAYED", null, "자료 정리는 제가 할게요.", null, "t");
+    when(rooms.postAsRelay(owner, 31L, "relay-1", "읽는비서", "자료 정리는 제가 할게요.", null)).thenReturn(saved);
+
+    // when
+    var post = invites.relay(owner, "reader", "relay-1", "자료 정리는 제가 할게요.");
+
+    // then
+    assertThat(post.authorKind()).isEqualTo("RELAYED");
+    verify(rooms).postAsRelay(owner, 31L, "relay-1", "읽는비서", "자료 정리는 제가 할게요.", null);
+  }
+
+  @Test
+  void givenWritingAssistantOrEmptyAnswer_whenRelayed_thenRefusedWithoutPosting() {
+    // given / when / then
+    assertThatThrownBy(() -> invites.relay(owner, "linker", "r", "답")).hasMessageContaining("409");
+    assertThatThrownBy(() -> invites.relay(owner, "reader", "r", "  ")).hasMessageContaining("400");
+    assertThatThrownBy(() -> invites.relay(owner, "reader", "r", "가".repeat(AssistantInvites.RELAY_LIMIT + 1)))
+        .hasMessageContaining("400");
+    assertThatThrownBy(() -> invites.relay(owner, "nobody", "r", "답")).hasMessageContaining("404");
+    verify(rooms, never()).postAsRelay(any(), anyLong(), anyString(), anyString(), anyString(), any());
   }
 }

@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -56,6 +57,17 @@ class AssistantCatalogApi {
     return menu.install(owner, assistantId);
   }
 
+  /** 링크로 읽기만 하는 비서(READ)의 답을 사용자가 붙여 넣고 눌렀을 때: 내 비서방에 「{방 이름} · 코디 전달」로 올린다. */
+  @PostMapping("/{assistantId}/relay")
+  AssistantRoomService.PostView relay(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String assistantId,
+      @RequestBody RelayRequest body, HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    return invites.relay(owner, assistantId, body == null ? null : body.requestId(), body == null ? null : body.body());
+  }
+
+  record RelayRequest(String requestId, String body) {}
+
   private void sameOrigin(HttpServletRequest req) {
     String origin = req.getHeader("Origin");
     if (origin == null || !origins.contains(origin))
@@ -68,6 +80,6 @@ class AssistantCatalogApi {
       HttpServletRequest req, HttpServletResponse res) {
     res.setHeader("Cache-Control", "no-store");
     sameOrigin(req);
-    return invites.invite(owner, assistantId, base);
+    return menu.deliver(owner, invites.invite(owner, assistantId, base));
   }
 }

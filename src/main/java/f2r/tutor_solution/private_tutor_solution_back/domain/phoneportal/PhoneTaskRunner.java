@@ -101,4 +101,16 @@ public interface PhoneTaskRunner {
 
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);
+
+  /**
+   * 사이드 메뉴 「설치」(모델 없이 정해진 순서): 코디 앱이 연 Play 상세 화면을 기다려 그 앱 이름 아래 무료 「설치」 하나만 누르고
+   * (광고 줄의 설치는 누르지 않음), 설치가 끝나면 코디로 돌아온다. 가격·계정 고르기 화면이면 멈추고 사람에게 넘긴다.
+   */
+  Result installApp(long userId, String pkg, String appName);
+
+  /**
+   * 사용자가 누른 비서 초대: 그 비서 앱의 처음 안내·구독 권유는 닫기·나중에만 눌러 넘기고(구독·결제·기본 비서 바꾸기는 누르지 않음),
+   * 입력칸에 초대 지시문을 그대로 넣고 그 앱의 보내기를 한 번 누른 뒤 코디로 돌아온다. 로그인 화면이면 멈추고 사람에게 넘긴다.
+   */
+  Result deliverInvite(long userId, String pkg, String appName, String text);
 }

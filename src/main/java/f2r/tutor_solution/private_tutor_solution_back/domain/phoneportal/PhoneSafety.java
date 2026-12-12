@@ -10,6 +10,11 @@ import java.util.regex.Pattern;
  *   <li>마지막 버튼(결제·송금·주문·구매·삭제·전송·보내기·로그인·가격이 적힌 단추·계정 고르기 등)을 누르기 전: 멈추고 사람 확인.</li>
  *   <li>로그인 아이디 칸에 글 넣기 전: 멈추고 사람 확인.</li>
  *   <li>비밀번호·인증번호 칸: 절대 입력하지 않는다(승인으로도 풀리지 않음). 사람이 직접 넣는다.</li>
+ *   <li>광고 설치 단추: Play 스토어 목록의 「광고」 줄에 딸린 「설치」는 다른 앱이므로 누르지 않는다. 앱 설치는
+ *       {@link #installButton}이 고른, 그 앱 이름 바로 아래(같은 줄)의 「설치」 하나만 누른다(2026-12-12 폴드6 실기기).</li>
+ *   <li>비서 초대 첫 화면: 구독 권유·처음 안내는 {@link #dismissButton}(닫기·X·나중에·건너뛰기)만 누른다. 구독·결제·무료 체험·
+ *       가격 단추와 「기본 어시스턴트로 설정」은 누르지 않는다(사용자의 지금 기본 비서를 바꾸지 않는다). 보내기는 사용자가 줄을 눌러 시작한
+ *       초대 지시문을 코디가 그 앱 입력칸에 넣은 뒤 그 한 번만 {@link #sendButton}으로 누른다.</li>
  * </ul>
  */
 public final class PhoneSafety {
@@ -43,5 +48,88 @@ public final class PhoneSafety {
   /** 글을 넣기 전에 사람 확인이 필요한 칸인가(로그인 아이디). */
   public static boolean loginField(PhoneScreen.Node node) {
     return node != null && node.editable() && LOGIN_FIELD.matcher(haystack(node)).find();
+  }
+
+  private static final Pattern INSTALL = Pattern.compile("(?i)설치|install");
+  private static final Pattern AD = Pattern.compile("(?i)^(광고|스폰서|sponsored|ad|ads)($|[\\s·•:])");
+
+  /** Play 스토어의 무료 설치 단추(글이 「설치」·「Install」 그대로인 누를 수 있는 단추)인가. */
+  public static boolean installLabel(PhoneScreen.Node node) {
+    return node != null && node.clickable() && INSTALL.matcher(node.label().strip()).matches();
+  }
+
+  /** 광고 표시(「광고」·「Sponsored」·「Ad」 낱말로 시작하는 글)인가. 광고 줄 묶음(「광고 · 앱 이름 …」)에도 걸린다. */
+  static boolean adMarker(PhoneScreen.Node node) {
+    return node != null && AD.matcher(node.label().strip()).find();
+  }
+
+  /**
+   * 이 「설치」 단추가 광고 줄에 딸린 것인가: 화면 위→아래 순서에서 바로 앞 「설치」 단추 뒤로 광고 표시가 있었으면 광고 줄이다.
+   * 모델이 고른 단추도 여기서 걸러 누르지 않는다.
+   */
+  public static boolean sponsoredInstall(PhoneScreen screen, PhoneScreen.Node target) {
+    if (screen == null || !installLabel(target)) return false;
+    boolean ad = false;
+    for (var node : screen.nodes()) {
+      if (node.n() == target.n()) return ad;
+      if (adMarker(node)) ad = true;
+      else if (installLabel(node)) ad = false;
+    }
+    return false;
+  }
+
+  /**
+   * 그 앱의 「설치」 단추 하나를 고른다(없으면 null): 광고 줄이 아닌 곳에서 앱 이름이 든 제목을 찾고, 그 뒤 첫 「설치」 단추.
+   * 제목과 단추 사이에 광고 표시나 다른 앱 단추가 끼면 고르지 않는다. 앱 이름은 대소문자·띄어쓰기를 보지 않는다.
+   */
+  public static PhoneScreen.Node installButton(PhoneScreen screen, String appName) {
+    String wanted = squash(appName);
+    if (screen == null || wanted.isEmpty()) return null;
+    boolean ad = false, titled = false;
+    for (var node : screen.nodes()) {
+      if (adMarker(node)) {
+        ad = true;
+        titled = false;
+        continue;
+      }
+      if (installLabel(node)) {
+        if (titled) return node;
+        ad = false;
+        continue;
+      }
+      if (!ad && !titled && !node.scrollable() && squash(node.label()).contains(wanted)) titled = true;
+    }
+    return null;
+  }
+
+  private static String squash(String text) {
+    return text == null ? "" : text.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+  }
+
+  private static final Pattern DISMISS = Pattern.compile(
+      "(?i)x|×|✕|닫기|창\\s*닫기|나중에|다음에|건너뛰기|괜찮아요|아니요|아니오|취소|close|dismiss|skip|not\\s*now|later|maybe\\s*later|no\\s*thanks|cancel");
+  private static final Pattern DISMISS_ID = Pattern.compile("(?i)(close|dismiss|skip)");
+  private static final Pattern NEVER_DURING_INVITE = Pattern.compile(
+      "(?i)구독|결제|무료\\s*체험|체험\\s*시작|업그레이드|기본\\s*(디지털\\s*)?(어시스턴트|비서|앱)|활성화|subscribe|upgrade|trial|pro\\b|default\\s*assistant"
+          + "|[₩$€£]\\s*\\d|\\d[\\d,.]*\\s*원(?![가-힣])");
+  private static final Pattern SEND = Pattern.compile("(?i)보내기|전송|질문하기|\\b(send|submit|ask)\\b");
+
+  /**
+   * 처음 안내·구독 권유를 닫는 단추인가: 글(또는 설명)이 닫기·X·나중에·건너뛰기·취소 그대로이거나, 글 없는 그림 단추의 이름이 close·dismiss·skip.
+   * 구독·결제·체험·가격·「기본 어시스턴트」 글이 든 단추는 닫기 글이 섞여 있어도 아니다.
+   */
+  public static boolean dismissButton(PhoneScreen.Node node) {
+    if (node == null || !node.clickable() || node.editable()) return false;
+    String label = node.label().strip();
+    if (NEVER_DURING_INVITE.matcher(label).find()) return false;
+    if (DISMISS.matcher(label).matches()) return true;
+    return label.isEmpty() && DISMISS_ID.matcher(node.resourceId()).find();
+  }
+
+  /** 초대 지시문을 넣은 뒤 누를 그 앱의 보내기 단추인가(글·설명·이름이 보내기·send). 가격·구독 단추는 아니다. */
+  public static boolean sendButton(PhoneScreen.Node node) {
+    if (node == null || !node.clickable() || node.editable()) return false;
+    String text = haystack(node);
+    return SEND.matcher(text).find() && !NEVER_DURING_INVITE.matcher(node.label()).find();
   }
 }

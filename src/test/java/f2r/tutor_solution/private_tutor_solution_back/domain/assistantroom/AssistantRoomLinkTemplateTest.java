@@ -99,4 +99,35 @@ class AssistantRoomLinkTemplateTest {
     assertThat(html.select("input[type=file][name=files]").attr("accept")).isEqualTo(AssistantRoomFiles.ACCEPT);
     assertThat(html.select("input[type=file]").hasAttr("multiple")).isTrue();
   }
+
+  @Test
+  void givenManyPosts_whenLinkPageRendered_thenRawHtmlHasNewestFirstDigestWithoutScript() throws Exception {
+    // given: 웹 화면을 읽기만 하는 도구(자바스크립트 없음, 앞부분만 읽기)도 새 글을 보게
+    var posts = new java.util.ArrayList<AssistantRoomService.PostView>();
+    for (long id = 1; id <= 25; id++)
+      posts.add(new AssistantRoomService.PostView(id, "원장", "OWNER", null, "글 본문 " + id, null, "2026-12-12T10:00+09:00"));
+    var page = new AssistantRoomLinks.Page(ROOM, "퍼플렉시티", posts, true, "req", "nonce");
+
+    // when
+    var html = render(Map.of("page", page));
+    String digest = html.select("#room-digest pre").first().wholeText();
+
+    // then
+    assertThat(html.select("script")).isEmpty();
+    assertThat(digest).startsWith("#25 원장").contains("글 본문 25", "글 본문 6").doesNotContain("글 본문 5\n");
+    assertThat(digest.indexOf("#25")).isLessThan(digest.indexOf("#24"));
+    assertThat(html.select("#room-digest").first().elementSiblingIndex())
+        .isLessThan(html.select("#assistant-instructions").first().elementSiblingIndex());
+    assertThat(html.select("#assistant-instructions").text()).contains("reply in your chat");
+  }
+
+  @Test
+  void givenEmptyRoom_whenLinkPageRendered_thenDigestSaysNoPostsAndHowToStart() throws Exception {
+    // given / when
+    var html = render(Map.of("page", new AssistantRoomLinks.Page(ROOM, "퍼플렉시티", List.of(), true, "req", "nonce")));
+
+    // then
+    assertThat(html.select("#room-digest pre")).isEmpty();
+    assertThat(html.select("#room-digest").text()).contains("아직 글이 없습니다", "맡을 수 있는 일");
+  }
 }

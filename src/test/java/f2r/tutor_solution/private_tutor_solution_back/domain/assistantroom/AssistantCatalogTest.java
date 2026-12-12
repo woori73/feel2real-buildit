@@ -92,4 +92,18 @@ class AssistantCatalogTest {
     assertThat(entry.status()).isEqualTo(AssistantCatalog.Status.COMING);
     assertThat(entry.playUrl()).isNull();
   }
+
+  @Test
+  void givenBundledPerplexity_whenLoaded_thenReadOnlyJoinAndReadJoinParses() {
+    // given / when: 퍼플렉시티 앱은 비서방 링크를 읽기만 한다(2026-12-12 실기기)
+    var catalog = new AssistantCatalog();
+    var read = new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("reader", "비서", "자료 찾기",
+        "com.example.reader", null, "READ", "AVAILABLE", null, "읽는비서", List.of()))).find("reader").orElseThrow();
+
+    // then
+    assertThat(catalog.find("perplexity").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.READ);
+    assertThat(read.join()).isEqualTo(AssistantCatalog.Join.READ);
+    assertThatThrownBy(() -> new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("bad", "비서",
+        "자료 찾기", "com.example.bad", null, "WRITE", "AVAILABLE", null, "비서", List.of())))).hasMessageContaining("join");
+  }
 }
