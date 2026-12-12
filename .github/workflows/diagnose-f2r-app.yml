@@ -49,6 +49,8 @@ jobs:
             "systemctl status f2r-app.service --no-pager -l | head -30 || true",
             "echo \"=== codi model failures (last 12h) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'Codi model HTTP' | tail -40 || true",
+            "echo \"=== phone portal handshake rejects (last 12h) ===\"",
+            "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'phone portal handshake rejected' | tail -20 || true",
             "echo \"=== exception search (last 12h, max 5000 lines) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -n 5000 | grep -i -B5 -A60 -E 'EasyLedgerService|easy_transactions|DataIntegrityViolationException|ConstraintViolationException|SQLIntegrityConstraintViolationException|foreign key|Caused by|ERROR' | head -600 || true",
             "echo \"=== recent err level (last 12h) ===\"",

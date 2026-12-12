@@ -101,7 +101,7 @@ class AssistantCatalogTest {
         "com.example.reader", null, "READ", "AVAILABLE", null, "읽는비서", List.of()))).find("reader").orElseThrow();
 
     // then
-    assertThat(catalog.find("perplexity").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.READ);
+    assertThat(catalog.find("perplexity").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
     assertThat(read.join()).isEqualTo(AssistantCatalog.Join.READ);
     assertThatThrownBy(() -> new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("bad", "비서",
         "자료 찾기", "com.example.bad", null, "WRITE", "AVAILABLE", null, "비서", List.of())))).hasMessageContaining("join");

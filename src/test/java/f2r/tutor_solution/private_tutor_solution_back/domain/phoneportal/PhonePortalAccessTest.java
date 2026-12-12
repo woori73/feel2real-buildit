@@ -70,6 +70,36 @@ class PhonePortalAccessTest {
   }
 
   @Test
+  void givenKeyInUseAndHelperDroppedMomentsAgo_whenAskingReconnecting_thenTrueOnlyWithinRecentWindow() {
+    // given: 열쇠를 쓰던 도우미가 1분 전에 끊겼다
+    access.issue(7, true);
+    store.touch(7, clock.instant().minusSeconds(60));
+
+    // when
+    var status = access.status(7);
+
+    // then
+    assertThat(status.online()).isFalse();
+    assertThat(access.reconnecting(status)).isTrue();
+  }
+
+  @Test
+  void givenHelperNeverSeenOrLongGoneOrOnline_whenAskingReconnecting_thenFalse() {
+    // given
+    access.issue(7, true);
+    var neverSeen = access.status(7);
+    store.touch(7, clock.instant().minus(PhoneTaskLoop.RECENT).minusSeconds(1));
+    var longGone = access.status(7);
+    connections.open(7, new FakePortal().attach(connections, 7));
+    var online = access.status(7);
+
+    // when / then
+    assertThat(access.reconnecting(neverSeen)).isFalse();
+    assertThat(access.reconnecting(longGone)).isFalse();
+    assertThat(access.reconnecting(online)).isFalse();
+  }
+
+  @Test
   void givenReissuedToken_whenOldTokenUsed_thenRejected() {
     // given
     var first = access.issue(7, true);

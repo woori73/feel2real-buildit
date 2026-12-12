@@ -27,6 +27,16 @@ async function expectButtonsTappable(page) {
   }
 }
 
+// 얼굴 고리(커진 모습 포함)가 메뉴·초대 단추와 가로로 겹치지 않는다.
+async function expectButtonsNotCovered(page) {
+  const face = await ring(page).boundingBox();
+  for (const name of ['메뉴 열기', '초대']) {
+    const b = await page.locator('.codi-bar').getByRole('button', { name, exact: true }).boundingBox();
+    const apart = face.x + face.width <= b.x || b.x + b.width <= face.x;
+    expect(apart, name + ' 단추와 얼굴이 겹침').toBe(true);
+  }
+}
+
 test('given 빈 대화 when 열면 then 위쪽 가운데 큰 얼굴(무대)과 이름표가 보이고 위 줄 단추는 눌린다', async ({ page }) => {
   // given / when
   await open(page, { width: W, height: H });
@@ -45,7 +55,7 @@ test('given 빈 대화 when 열면 then 위쪽 가운데 큰 얼굴(무대)과 �
   await shot(page, '01-empty-390');
 });
 
-test('given 첫 말을 보냄 when 대화가 생기면 then 얼굴이 머리 크기로 줄고, 대화를 내리면 위 줄 가운데 작은 얼굴이 된다', async ({ page }) => {
+test('given 첫 말을 보냄 when 대화가 생기면 then 얼굴이 머리 크기로 줄고, 대화를 내리면 위 줄 가운데 작은 얼굴(80~96px)이 된다', async ({ page }) => {
   // given
   await open(page, { width: W, height: H });
   // when
@@ -62,7 +72,9 @@ test('given 첫 말을 보냄 when 대화가 생기면 then 얼굴이 머리 크
   await page.locator('#codiWorkLog').evaluate(log => { log.scrollTop = log.scrollHeight; });
   // then
   await expect(face(page)).toHaveAttribute('data-size', 'compact');
-  await expect.poll(async () => (await ring(page).boundingBox()).width).toBeLessThan(60);
+  // 원장 2026-12-12: 48px은 너무 작았다 → 88px, 위 줄 단추와 겹치지 않는다
+  await expect.poll(async () => Math.round((await ring(page).boundingBox()).width)).toBe(88);
+  await expectButtonsNotCovered(page);
   await expectButtonsTappable(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(W);
   await shot(page, '03-scrolled-390');
@@ -156,6 +168,74 @@ test('given 답을 기다리는 중 when 답 글자가 들어오기 시작하면
   await page.locator('#zzRetry').click();
   // then
   await expect(face(page)).toHaveAttribute('data-state', 'repair');
+});
+
+test('given 작은 얼굴 when 답을 쓰거나 소리로 읽는 동안 then 140px 쯤으로 커졌다가 끝나면 작은 얼굴로 돌아온다', async ({ page }) => {
+  // given: 대화를 내려 작은 얼굴
+  await open(page, { width: W, height: H });
+  for (let i = 0; i < 4; i++) await say(page, '가명 질문 ' + i + ' ' + '길게 '.repeat(24));
+  await page.locator('#codiWorkLog').evaluate(log => { log.scrollTop = log.scrollHeight; });
+  await expect(face(page)).toHaveAttribute('data-size', 'compact');
+  await expect(face(page)).not.toHaveAttribute('data-speaking', 'on');
+  // when: 생각하던 중 스트리밍 미리보기처럼 끝나지 않은 답이 붙으면(답을 쓰는 중)
+  await page.evaluate(() => window.CodiCharacter.set('read'));
+  await page.evaluate(() => { const turn = [...document.querySelectorAll('#codiWorkLog .codi-turn')].pop(); const a = document.createElement('article'); a.className = 'codi-answer'; a.id = 'zzStream'; a.textContent = '정리하고 있어요'; turn.append(a); });
+  // then
+  await expect(face(page)).toHaveAttribute('data-state', 'write');
+  await expect(face(page)).toHaveAttribute('data-speaking', 'on');
+  await expect.poll(async () => Math.round((await ring(page).boundingBox()).width)).toBeGreaterThanOrEqual(136);
+  await expect(face(page)).toHaveAttribute('data-size', 'compact'); // 대화 줄은 밀지 않는다
+  await expectButtonsNotCovered(page);
+  await expectButtonsTappable(page);
+  await shot(page, '04-speaking-390');
+  // when: 답이 끝나면
+  await page.evaluate(() => { document.getElementById('zzStream').dataset.complete = ''; window.dispatchEvent(new CustomEvent('codi-work-pose', { detail: 'result' })); });
+  // then
+  await expect(face(page)).not.toHaveAttribute('data-speaking', 'on');
+  await expect.poll(async () => Math.round((await ring(page).boundingBox()).width)).toBe(88);
+  // when: 답 읽기(소리)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-speaking', { detail: true })));
+  // then
+  await expect(face(page)).toHaveAttribute('data-speaking', 'on');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-speaking', { detail: false })));
+  await expect(face(page)).not.toHaveAttribute('data-speaking', 'on');
+});
+
+test('given 동작 줄이기 when 답을 쓰는 동안 then 작은 얼굴을 키우지 않는다', async ({ page }) => {
+  // given
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, { width: W, height: H });
+  for (let i = 0; i < 4; i++) await say(page, '가명 질문 ' + i + ' ' + '길게 '.repeat(24));
+  await page.locator('#codiWorkLog').evaluate(log => { log.scrollTop = log.scrollHeight; });
+  await expect(face(page)).toHaveAttribute('data-size', 'compact');
+  // when
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-speaking', { detail: true })));
+  // then
+  await expect(face(page)).toHaveAttribute('data-speaking', 'on');
+  expect(Math.round((await ring(page).boundingBox()).width)).toBe(88);
+});
+
+test('given 대화를 내린 작은 얼굴 when 전화(음성 대화)를 하면 then 통화 내내 크게, 끝나면 작은 얼굴로 돌아온다', async ({ page }) => {
+  // given
+  await open(page, { width: W, height: H });
+  for (let i = 0; i < 4; i++) await say(page, '가명 질문 ' + i + ' ' + '길게 '.repeat(24));
+  await page.locator('#codiWorkLog').evaluate(log => { log.scrollTop = log.scrollHeight; });
+  await expect(face(page)).toHaveAttribute('data-size', 'compact');
+  // when: 통화 루프가 듣기·생각·말하기를 알리면(codi_voice_talk.js 와 같은 이벤트)
+  for (const value of ['listening', 'thinking', 'speaking']) {
+    await page.evaluate(v => window.dispatchEvent(new CustomEvent('codi-voice-call', { detail: v })), value);
+    // then
+    await expect(face(page)).toHaveAttribute('data-size', 'call');
+    await expect.poll(async () => Math.round((await ring(page).boundingBox()).width)).toBeGreaterThanOrEqual(176);
+  }
+  await expectButtonsNotCovered(page);
+  await expectButtonsTappable(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(W);
+  await shot(page, '05-call-390');
+  // when: 통화가 끝나면
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('codi-voice-call', { detail: 'idle' })));
+  // then
+  await expect(face(page)).toHaveAttribute('data-size', 'compact');
 });
 
 // 각 모습을 390px 위쪽 화면으로 찍는다(CODI_CHARACTER_SHOTS=1 일 때만 저장).

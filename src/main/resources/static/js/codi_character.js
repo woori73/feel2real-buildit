@@ -47,11 +47,23 @@
     return !(top <= 2 && overflow > 0);
   }
 
-  // 빈 대화 = 무대(가장 크게), 대화 중 = 머리(크게), 내렸거나 키보드로 화면이 낮아지면 = 작게.
+  // 빈 대화 = 무대(가장 크게), 대화 중 = 머리(크게), 내렸거나 키보드로 화면이 낮아지면 = 작게(88px — 원장 2026-12-12: 48px은 너무 작았다).
+  // 전화(음성 대화) 중에는 통화 내내 크게(call): 빈 대화면 무대 그대로.
   function sizeFor(view) {
+    if (view?.call) return view.empty ? 'stage' : 'call';
     if (view?.short) return 'compact';
     if (view?.empty) return 'stage';
     return view?.scrolled ? 'compact' : 'head';
+  }
+
+  // 지금 코디가 말하는 중인가(작은 얼굴을 잠깐 키운다): 답 글자가 들어오는 중(write)·답 읽기(소리)·통화에서 말하는 중.
+  function speaking(ctx) {
+    return Boolean(ctx) && (ctx.state === 'write' || Boolean(ctx.reading) || ctx.call === 'speaking');
+  }
+
+  // 통화 상태 이벤트 값 정리: 듣는 중·생각 중·말하는 중만 통화로 보고 나머지는 끝(idle).
+  function callState(value) {
+    return ['listening', 'thinking', 'speaking'].includes(value) ? value : 'idle';
   }
 
   // 몸짓 이벤트 이름 → 모습. 모르는 값은 null(무시).
@@ -71,7 +83,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { STATES, BASE, normalize, resolve, shouldPlay, source, nextScrolled, sizeFor, fromPose, decide };
+    module.exports = { STATES, BASE, normalize, resolve, shouldPlay, source, nextScrolled, sizeFor, speaking, callState, fromPose, decide };
   }
   if (!root || !root.document) return;
 
@@ -85,6 +97,7 @@
   const canWebm = Boolean(video.canPlayType && video.canPlayType('video/webm; codecs="vp9"'));
   let manifest = { fallback: FALLBACK, states: Object.fromEntries(STATES.map(name => [name, { file: name }])) };
   let state = 'hello', entry = resolve(manifest, state), started = false, scrolled = false, frame = 0, backTimer = 0;
+  let call = 'idle', reading = false;
 
   video.muted = true; video.defaultMuted = true; video.loop = true; video.playsInline = true;
 
@@ -125,7 +138,7 @@
   function apply(next) {
     const changed = next !== state;
     state = next;
-    if (changed) show();
+    if (changed) { show(); schedule(); }
     restartTimers();
   }
 
@@ -158,12 +171,15 @@
     if (empty) scrolled = false;
     else scrolled = nextScrolled(scrolled, { scrollTop: log.scrollTop, overflow: log.scrollHeight - log.clientHeight });
     const short = (app?.clientHeight || root.innerHeight || 0) < 560;
-    const size = sizeFor({ empty, scrolled, short });
+    const size = sizeFor({ empty, scrolled, short, call: call !== 'idle' });
     if (face.dataset.size !== size) {
-      // 대화를 내리고 올릴 때(머리 ↔ 작게)만 부드럽게 줄인다. 첫 말·새 대화로 무대가 바뀔 때는 바로 바꿔 대화 줄이 흔들리지 않게.
+      // 대화를 내리고 올릴 때(머리 ↔ 작게)·통화 시작·끝만 부드럽게. 첫 말·새 대화로 무대가 바뀔 때는 바로 바꿔 대화 줄이 흔들리지 않게.
       face.dataset.animate = face.dataset.size !== 'stage' && size !== 'stage' ? 'on' : '';
       face.dataset.size = size;
     }
+    // 말하는 동안 작은 얼굴을 잠깐 키운다(CSS: 작게일 때만, 동작 줄이기면 그대로).
+    const talking = speaking({ state, reading, call }) ? 'on' : '';
+    if ((face.dataset.speaking || '') !== talking) face.dataset.speaking = talking;
     // 생각·작업 중에 답 글자가 들어오기 시작하면 「답을 쓰는 중」.
     if ((state === 'read' || state === 'work') && writing()) apply('write');
     if (state === 'result' && !waiting() && !backTimer) restartTimers();
@@ -185,6 +201,10 @@
   for (const name of ['codi-work-pose', 'codi-voice-pose']) {
     root.addEventListener(name, event => { const next = fromPose(event.detail); if (next) set(next); });
   }
+  // 전화(음성 대화) 상태(codi_voice_talk.js): 통화 내내 크게, 말하는 동안 더.
+  root.addEventListener('codi-voice-call', event => { call = callState(event.detail); schedule(); });
+  // 답 읽기(소리) 시작·끝.
+  root.addEventListener('codi-speaking', event => { reading = event.detail === true; schedule(); });
   // 휴대폰 조작·승인처럼 다른 스크립트가 직접 알려 주는 모습.
   root.addEventListener('codi-character', event => { choose(typeof event.detail === 'string' ? event.detail : event.detail?.state); });
   // 「다시 확인」·「다시 시도」 단추를 누르면 다시 시도 모습(답이나 오류가 올 때까지).

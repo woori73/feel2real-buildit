@@ -8,12 +8,16 @@
  *   메인 홈 「디지털 영어 기말고사」의 학교 표(범위·회차), 압구정중2 직보 AI 인강, 문제 풀기·재원생 앱을 함께 싣는다.
  *   (메인 홈은 광고용으로 그대로 둔다.)
  * - hostname gate: eduholic.feel2real.co.kr 에서만. 다른 학원 공개 페이지에는 나오지 않는다.
+ * - 2026-12-12 원장 지시: 「기말고사 내신 LIVE」 학교 카드 바로 아래에 「예비고1 디지털 영어 모의고사」 넓은 카드 1개.
+ *   카드 내용은 홈페이지 빌더의 링크 목록 섹션(#sec-linklist, builderDraft.linkListJson)이 그리고,
+ *   이 파일은 그 섹션을 학교 카드(.efb-schools) 바로 뒤로 옮기기만 한다(섹션이 없으면 아무것도 하지 않는다).
  */
 (function () {
   'use strict';
 
   var EDUHOLIC_HOST = 'eduholic.feel2real.co.kr';
   var BANNER_ID = 'eduholicFinalBanner';
+  var LINKLIST_ID = 'sec-linklist';
   var MAIN = 'https://feel2real.co.kr';
   var SCHOOLS = [
     { label: '압구정중 2학년', range: 'Lesson 7·8 · 16회', href: MAIN + '/naesintest/school/apgujeong-m2' },
@@ -177,7 +181,9 @@
       '.efb-more-item:hover{background:rgb(255 255 255/8%)}',
       '.efb-more-item:focus-visible{outline:3px solid #9fe3b8;outline-offset:2px}',
       '.efb-school:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgb(0 0 0/18%)}',
-      '.efb-school:focus-visible{outline:3px solid #9fe3b8;outline-offset:2px}'
+      '.efb-school:focus-visible{outline:3px solid #9fe3b8;outline-offset:2px}',
+      // 배너 안으로 옮긴 링크 목록: 흰 띠·좌우 여백 없이 학교 카드와 같은 폭으로 붙인다.
+      '.efb #sec-linklist.section-wrap{background:transparent;border-bottom:0;padding:12px 0 0;margin:0}'
     ].join('');
     document.head.appendChild(style);
   }
@@ -251,16 +257,27 @@
     if (v && !v.loop) v.loop = true; // 사진으로 돌아가지 않고 영상만 반복
   }
 
+  /** 링크 목록 섹션(#sec-linklist)을 학교 카드 바로 뒤로 옮긴다. 옮겼거나 이미 그 자리면 true. */
+  function placeLinkList() {
+    var list = document.getElementById(LINKLIST_ID);
+    var banner = document.getElementById(BANNER_ID);
+    var schools = banner && banner.querySelector('.efb-schools');
+    if (!list || !schools) return false;
+    if (schools.nextElementSibling !== list) schools.insertAdjacentElement('afterend', list);
+    return true;
+  }
+
   function tryInsert() {
     patchStyle();
     swapLogos();
     var heroNow = document.getElementById('sec-hero');
     if (heroNow) { swapHeroVideo(heroNow); patchHero(heroNow); }
-    if (document.getElementById(BANNER_ID)) return true;
+    if (document.getElementById(BANNER_ID)) { placeLinkList(); return true; }
     var hero = document.getElementById('sec-hero');
     if (!hero) return false;
     injectStyle();
     hero.insertAdjacentElement('afterend', build());
+    placeLinkList();
     return true;
   }
 

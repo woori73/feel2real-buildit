@@ -1,7 +1,9 @@
 // 코디 사이드 메뉴 「권장 비서」(원장 지시 2026-12-12): 비서방 아래에 권장 비서와 상태를 보이고, 한 번 누르면 다음 일로 이어 간다.
 // 활동 중(비서방에 들어와 일함) · 사용(이 휴대폰에 설치됨) · 표시 없음(설치 안 됨) · 곧(아직 안 나옴).
 // 설치 안 됨 → 스토어 화면을 열고(코디 도우미가 연결돼 있으면 「설치」까지 맡김), 코디로 돌아오면 설치를 다시 확인해 비서방 초대를 이어 간다.
-// 설치됨 → 기존 「방에 초대」 흐름(codi_assistant_gather.js). 활동 중 → 비서방. 목록·초대는 서버에서만 받는다.
+// 설치됨 → 「사용」: 누르면 그 비서 앱을 바로 연다(원장 2026-12-12 — 퍼플렉시티를 누르면 비서방으로 가던 것을 고침).
+//   비서방은 줄 오른쪽 작은 「비서방」(이미 활동 중) 또는 「초대」(아직 방에 없음, 기존 codi_assistant_gather.js 초대 흐름)로 따로 간다.
+// 설치 여부를 모르는 웹에서 활동 중 → 비서방. 목록·초대는 서버에서만 받는다.
 // 초대 뒤 코디로 돌아왔는데 그 비서가 아직 들어오지 않았으면(첫 화면 때문에 지시문이 빠진 경우) [다시 보내기] 줄을 보인다.
 // 읽기만 하는 비서(join READ, 예: 퍼플렉시티)는 그 앱의 답을 붙여 넣으면 코디가 비서방에 「· 코디 전달」로 옮긴다(2026-12-12 실기기).
 (function (root) {
@@ -9,13 +11,16 @@
   const API = '/api/dashboard/codi-agent/assistant-catalog';
   const MAX_ROWS = 6;
 
-  /** 줄 상태: active · installed · none · unknown(웹·아이폰은 설치 여부를 모름) · coming. */
+  /**
+   * 줄 상태: installed · none · active · unknown · coming.
+   * 휴대폰이 설치 여부를 알면 그것이 먼저다(설치된 비서는 활동 중이어도 「사용」 = 앱 열기). 2026-12-12 원장: 활동 중(ACTIVE)이
+   * 설치보다 앞서 퍼플렉시티를 누르면 비서방으로 갔다. 설치 여부를 모르는 웹·아이폰에서만 활동 중(→ 비서방)·모름을 쓴다.
+   */
   function rowState(item, installed) {
     if (item?.status !== 'AVAILABLE') return 'coming';
-    if (item.state === 'ACTIVE') return 'active';
     const pkg = item.androidPackage;
-    if (!pkg || !installed || !Object.prototype.hasOwnProperty.call(installed, pkg)) return 'unknown';
-    return installed[pkg] ? 'installed' : 'none';
+    if (pkg && installed && Object.prototype.hasOwnProperty.call(installed, pkg)) return installed[pkg] ? 'installed' : 'none';
+    return item.state === 'ACTIVE' ? 'active' : 'unknown';
   }
 
   /** 오른쪽 표시 글. 설치 안 됨·모름은 표시 없음. */
@@ -23,9 +28,19 @@
     return { active: '활동 중', installed: '사용', coming: '곧' }[state] || '';
   }
 
-  /** 한 번 눌렀을 때 할 일. 모르면 비서 모으기 화면(설치·초대 단추가 함께 있음). */
+  /** 한 번 눌렀을 때 할 일: 설치됨은 그 앱 열기. 모르면 비서 모으기 화면(설치·초대 단추가 함께 있음). */
   function tapAction(state) {
-    return { active: 'room', installed: 'invite', none: 'install', unknown: 'gather' }[state] || null;
+    return { active: 'room', installed: 'open', none: 'install', unknown: 'gather' }[state] || null;
+  }
+
+  /**
+   * 줄 오른쪽 작은 단추(비서방은 따로): 이미 비서방에서 활동 중이면 「비서방」(방 열기),
+   * 설치됐지만 아직 방에 없으면 「초대」(비서방 초대). 줄 자체가 비서방으로 가는 활동 중(웹)·곧·설치 안 됨은 없음.
+   */
+  function secondary(item, state) {
+    if (state !== 'installed' && state !== 'none') return null;
+    if (item?.state === 'ACTIVE') return { action: 'room', label: '비서방' };
+    return state === 'installed' ? { action: 'invite', label: '초대' } : null;
   }
 
   /** 지금 부를 수 있는 비서 먼저, 최대 MAX_ROWS줄. 넘치면 more. */
@@ -61,7 +76,7 @@
     return name + ' 첫 화면 때문에 지시문이 안 들어갔다면 [다시 보내기]를 눌러 주세요. 입력칸에 붙여넣기 하면 돼요.';
   }
 
-  const api = { API, MAX_ROWS, rowState, mark, tapAction, visibleRows, newlyInstalled, subline, followUp, retryText };
+  const api = { API, MAX_ROWS, rowState, mark, tapAction, secondary, visibleRows, newlyInstalled, subline, followUp, retryText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiMenuAssistants = api;
@@ -167,13 +182,24 @@
     $('codiRoomOpen')?.click();
   }
 
-  function tap(item, state) {
-    const action = tapAction(state);
+  // 「사용」: 그 비서 앱을 바로 연다(코디 앱의 CodiAssistants.openApp — 앱 실행 intent). 열지 못하면 한 줄 안내와 「초대」.
+  async function openApp(item) {
+    const plugin = gather()?.native?.();
+    if (plugin?.openApp && item.androidPackage) {
+      try { await plugin.openApp({ pkg: item.androidPackage }); line(item.id, ''); return; } catch (_) { /* 아래 안내 */ }
+    }
+    line(item.id, item.name + ' 앱을 열지 못했어요. 휴대폰에서 직접 열어 주세요.', [small('비서방 초대', () => void sendInvite(item))]);
+  }
+
+  function act(item, action) {
     if (action === 'room') openRoom();
+    else if (action === 'open') void openApp(item);
     else if (action === 'invite') void sendInvite(item);
     else if (action === 'install') void install(item);
     else if (action === 'gather') $('codiGatherOpen')?.click();
   }
+
+  function tap(item, state) { act(item, tapAction(state)); }
 
   function render() {
     const { rows, more } = visibleRows(items);
@@ -201,12 +227,26 @@
         button.append(chip);
       }
       button.addEventListener('click', () => tap(item, state));
+      const side = secondary(item, state);
+      const top = doc.createElement('div');
+      top.className = 'codi-assist-line';
+      top.append(button);
+      if (side) {
+        const link = doc.createElement('button');
+        link.type = 'button';
+        link.className = 'codi-assist-side';
+        link.dataset.action = side.action;
+        link.textContent = side.label;
+        link.setAttribute('aria-label', item.name + ' ' + (side.action === 'room' ? '비서방 열기' : '비서방에 초대'));
+        link.addEventListener('click', () => act(item, side.action));
+        top.append(link);
+      }
       const note = doc.createElement('div');
       note.className = 'codi-assist-note';
       note.dataset.note = item.id;
       note.setAttribute('role', 'status');
       note.hidden = true;
-      li.append(button, note);
+      li.append(top, note);
       list.append(li);
       paint(item.id);
     }

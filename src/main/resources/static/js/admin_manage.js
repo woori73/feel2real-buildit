@@ -28,7 +28,7 @@
     });
   }
   function toast(msg) { var t = $('ahToast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(function () { t.hidden = true; }, 3500); }
-  var FIELD_LABELS = { intro: '소개 문구', blogUrl: '블로그 주소', naverMapUrl: '네이버 지도 주소', heroYoutubeUrl: '대표 영상 주소', 'builderDraft.designPreset': '디자인', 'builderDraft.teachersJson': '강사진', 'builderDraft.teachersSectionTitle': '강사진 제목' };
+  var FIELD_LABELS = { intro: '소개 문구', blogUrl: '블로그 주소', naverMapUrl: '네이버 지도 주소', heroYoutubeUrl: '대표 영상 주소', 'builderDraft.designPreset': '디자인', 'builderDraft.teachersJson': '강사진', 'builderDraft.teachersSectionTitle': '강사진 제목', 'builderDraft.linkListJson': '링크 목록' };
   function labels(list) { return list.map(function (k) { return FIELD_LABELS[k] || k; }).join(', '); }
   function fmt(iso) { return iso ? String(iso).replace('T', ' ').slice(0, 16) : ''; }
   function draft(settings) { return (settings && settings.builderDraft) || {}; }
@@ -45,6 +45,7 @@
     var bd = draft(j.pageSettings);
     renderTeachers(parseTeachers(bd.teachersJson));
     $('amTeachersTitle').value = bd.teachersSectionTitle || '';
+    $('amLinkList').value = bd.linkListJson || '';
     $('amDirty').textContent = j.dirty ? '게시 안 된 변경 있음' : '공개와 같음';
     $('amLiveChanged').hidden = !j.liveChanged;
     $('amPublish').disabled = $('ahFullPublish').disabled = !!j.liveChanged;
@@ -71,6 +72,7 @@
     Object.keys(keys).sort().forEach(function (k) {
       if (k === 'homepage.renderMode') return;
       if (k === 'teachersJson') return add('강사진', teachersSummary(a[k]), teachersSummary(b[k]));
+      if (k === 'linkListJson') return add('링크 목록', linkListSummary(a[k]), linkListSummary(b[k]));
       add(k === 'designPreset' ? '디자인' : k === 'teachersSectionTitle' ? '강사진 제목' : k, a[k], b[k]);
     });
     return rows;
@@ -131,6 +133,22 @@
     }
     return named.length ? JSON.stringify(named) : null;
   }
+  /* 링크 목록(builderDraft.linkListJson): 형식은 서버(LinkListDraft)가 검사한다. 여기서는 JSON 모양만 확인하고 한 줄로 줄여 저장한다. */
+  function linkListPayload() {
+    var raw = $('amLinkList').value.trim();
+    if (!raw) return null;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch (e) { throw new Error('링크 목록 JSON 형식이 올바르지 않아요.'); }
+    return JSON.stringify(parsed);
+  }
+  function linkListSummary(json) {
+    if (!json) return '';
+    try {
+      var d = JSON.parse(json), n = 0;
+      (d.columns || []).forEach(function (c) { n += (c.items || []).length; });
+      return (d.title || '링크 목록') + ' · ' + n + '개 항목';
+    } catch (e) { return '링크 목록'; }
+  }
   function teachersSummary(json) {
     var list = parseTeachers(json);
     return list.length ? list.map(function (t) { return t.n + (t.r ? '(' + t.r + ')' : ''); }.bind(null)).join(', ') : '';
@@ -156,6 +174,8 @@
       if ((tj || '') !== (draft(cur).teachersJson || '')) bdPatch.teachersJson = tj;
       var tt = $('amTeachersTitle').value.trim();
       if (tt !== (draft(cur).teachersSectionTitle || '')) bdPatch.teachersSectionTitle = tt || null;
+      var ll = linkListPayload();
+      if ((ll || '') !== (draft(cur).linkListJson || '')) bdPatch.linkListJson = ll;
       if (Object.keys(bdPatch).length) ps.builderDraft = bdPatch;
       return api('PUT', '', { revision: S.revision, intro: $('amIntro').value, pageSettings: Object.keys(ps).length ? ps : null })
         .then(function (j) { applyState(j); $('amSaveMsg').textContent = '작업본을 저장했어요. 공개 홈페이지는 아직 그대로예요.'; toast('저장했어요'); return refreshLists(); });

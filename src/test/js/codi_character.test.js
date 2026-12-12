@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { STATES, BASE, normalize, resolve, shouldPlay, source, nextScrolled, sizeFor, fromPose, decide } = require('../../main/resources/static/js/codi_character.js');
+const { STATES, BASE, normalize, resolve, shouldPlay, source, nextScrolled, sizeFor, speaking, callState, fromPose, decide } = require('../../main/resources/static/js/codi_character.js');
 
 const manifestPath = path.join(__dirname, '../../main/resources/static/video/codi/character/manifest.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -115,6 +115,33 @@ test('given 빈 대화·대화 중·내림·낮은 화면 when 크기를 정하�
   assert.equal(sizeFor({ empty: false, scrolled: false }), 'head');
   assert.equal(sizeFor({ empty: false, scrolled: true }), 'compact');
   assert.equal(sizeFor({ empty: true, short: true }), 'compact');
+});
+
+test('given 전화(음성 대화) 중 when 크기를 정하면 then 내렸거나 화면이 낮아도 통화 내내 크게, 빈 대화면 무대', () => {
+  // given / when / then
+  assert.equal(sizeFor({ empty: false, scrolled: true, call: true }), 'call');
+  assert.equal(sizeFor({ empty: false, short: true, call: true }), 'call');
+  assert.equal(sizeFor({ empty: false, scrolled: false, call: true }), 'call');
+  assert.equal(sizeFor({ empty: true, call: true }), 'stage');
+  assert.equal(sizeFor({ empty: false, scrolled: true, call: false }), 'compact');
+});
+
+test('given 답 쓰는 중·답 읽기·통화에서 말하기 when 말하는 중인지 보면 then 셋 중 하나면 말하는 중', () => {
+  // given / when / then
+  assert.equal(speaking({ state: 'write', reading: false, call: 'idle' }), true);
+  assert.equal(speaking({ state: 'idle', reading: true, call: 'idle' }), true);
+  assert.equal(speaking({ state: 'read', reading: false, call: 'speaking' }), true);
+  assert.equal(speaking({ state: 'read', reading: false, call: 'thinking' }), false);
+  assert.equal(speaking({ state: 'result', reading: false, call: 'listening' }), false);
+  assert.equal(speaking(null), false);
+});
+
+test('given 통화 상태 이벤트 값 when 정리하면 then 듣기·생각·말하기만 통화이고 나머지는 끝', () => {
+  // given / when / then
+  for (const value of ['listening', 'thinking', 'speaking']) assert.equal(callState(value), value);
+  assert.equal(callState('idle'), 'idle');
+  assert.equal(callState(undefined), 'idle');
+  assert.equal(callState('toString'), 'idle');
 });
 
 test('given 기존 몸짓 이벤트 when 얼굴 모습으로 바꾸면 then 같은 이름의 모습이 되고 모르는 값은 무시한다', () => {

@@ -50,6 +50,7 @@ class PhonePortalSocket implements WebSocketConfigurer {
     registry.addHandler(handler, PATH).addInterceptors(handshake);
   }
 
+  @Slf4j
   @Component
   static class Handshake implements HandshakeInterceptor {
     private final PhonePortalAccess access;
@@ -65,6 +66,8 @@ class PhonePortalSocket implements WebSocketConfigurer {
         Map<String, Object> attributes) {
       var user = access.authenticate(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
       if (user.isEmpty()) {
+        // 열쇠 글은 남기지 않는다. 운영 진단(diagnose-f2r-app)이 이 줄로 「새 열쇠 때문에 끊긴 도우미」를 찾는다.
+        log.warn("phone portal handshake rejected status=401 reason=unknown_revoked_or_switched_off_key");
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         return false;
       }

@@ -63,6 +63,12 @@
 .codi-assist-row[data-state=installed] .codi-assist-mark { color: #207a58; }
 .codi-assist-row[data-state=installed] .codi-assist-mark::before { content: ""; width: 8px; height: 8px; border: 1.5px solid #207a58; border-radius: 50%; box-sizing: border-box; }
 .codi-assist-more { color: var(--muted); font-size: .875rem; }
+/* 「사용」 줄 오른쪽 작은 「비서방」·「초대」(원장 2026-12-12: 줄은 그 앱 열기, 비서방은 따로). */
+.codi-assist-line { display: flex; align-items: center; }
+.codi-assist-line > .codi-assist-row { flex: 1 1 auto; min-width: 0; }
+.codi-assist-side { flex: none; min-height: 44px; min-width: 44px; margin: 0 8px 0 0; padding: 0 10px; border: 0; border-radius: 22px; background: transparent;
+  color: #207a58; font: inherit; font-size: .8125rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.codi-assist-side:hover, .codi-assist-side:focus-visible { background: #ebe3d6; }
 .codi-assist-note { margin: 0 14px 6px; color: var(--muted); font-size: .8125rem; line-height: 1.4; }
 .codi-assist-note[hidden] { display: none; }
 .codi-assist-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

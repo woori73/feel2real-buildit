@@ -363,3 +363,67 @@ test('given 브라우저(앱 플러그인 없음) when 통화 상태 바뀜 then
   assert.equal(bridge.available, false);
   assert.equal(bridge.isActive(), false);
 });
+
+const { bubbleStep, createHelperBubble } = require('../../main/resources/static/js/codi_voice_talk.js');
+
+test('given 통화·화면 숨김·떠 있는 코디 상태 when 다음 할 일을 정하면 then 통화 중 숨으면 띄우고, 돌아오면 기억만 지우고, 끝나면 거둔다', () => {
+  // given / when / then
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: false }), 'show');
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: true }), null); // 코디 자신의 떠 있는 코디가 이미 뜸
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: true, ownBubble: false }), null);
+  assert.equal(bubbleStep({ calling: true, hidden: false, shown: true }), 'forget'); // 돌아오면 도우미가 스스로 숨긴다
+  assert.equal(bubbleStep({ calling: false, hidden: true, shown: true }), 'hide');
+  assert.equal(bubbleStep({ calling: false, hidden: true, shown: false }), null);
+  assert.equal(bubbleStep({ calling: true, hidden: false, shown: false }), null);
+});
+
+test('given 도우미 플러그인 when 통화 중 다른 앱으로 갔다 돌아오고 다시 갔다가 통화가 끝나면 then 갈 때마다 띄우고 끝날 때만 거둔다', async () => {
+  // given
+  const calls = [];
+  const plugin = { showBubble: async arg => { calls.push(['show', arg.reason]); return { sent: true }; },
+    hideBubble: async () => { calls.push(['hide']); return { sent: true }; } };
+  const bubble = createHelperBubble(plugin);
+  // when
+  await bubble.sync({ calling: true, hidden: true });
+  await bubble.sync({ calling: true, hidden: true });
+  const shownWhileAway = bubble.isShown();
+  await bubble.sync({ calling: true, hidden: false });
+  const shownAtHome = bubble.isShown();
+  await bubble.sync({ calling: true, hidden: true });
+  await bubble.sync({ calling: false, hidden: true });
+  // then
+  assert.equal(shownWhileAway, true);
+  assert.equal(shownAtHome, false);
+  assert.deepEqual(calls, [['show', 'call'], ['show', 'call'], ['hide']]);
+  assert.equal(bubble.isShown(), false);
+});
+
+test('given 도우미가 없거나(보내지 못함) 코디 자신의 떠 있는 코디가 뜰 때 when 통화 중 숨으면 then 도우미에게 거두라고도 하지 않는다', async () => {
+  // given
+  const calls = [];
+  const missing = { showBubble: async () => { calls.push('show'); return { sent: false }; }, hideBubble: async () => { calls.push('hide'); } };
+  const own = { showBubble: async () => { calls.push('own-show'); return { sent: true }; }, hideBubble: async () => { calls.push('own-hide'); } };
+  // when
+  const a = createHelperBubble(missing);
+  await a.sync({ calling: true, hidden: true });
+  await a.sync({ calling: false, hidden: false });
+  const b = createHelperBubble(own, { ownBubble: async () => true });
+  await b.sync({ calling: true, hidden: true });
+  await b.sync({ calling: true, hidden: false });
+  // then
+  assert.deepEqual(calls, ['show']);
+});
+
+test('given 오래된 코디 앱(showBubble 없음)·브라우저 when 동기화하면 then 아무것도 하지 않는다', async () => {
+  // given
+  const old = createHelperBubble({ status: async () => ({}) });
+  const web = createHelperBubble(null);
+  // when
+  const a = await old.sync({ calling: true, hidden: true });
+  const b = await web.sync({ calling: true, hidden: true });
+  // then
+  assert.equal(old.available, false);
+  assert.equal(web.available, false);
+  assert.equal(a, null);
+  assert.equal(b, null);
+});
