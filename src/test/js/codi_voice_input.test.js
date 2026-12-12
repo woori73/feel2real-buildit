@@ -971,6 +971,19 @@ test('given 전화 모드에서 말을 확정 when 다음 인식기가 바쁨·�
   }
 });
 
+test('given 전화 모드에서 말을 확정 when 다음 인식기가 네트워크 오류 then 보내지 않고 글은 입력창에 남긴다', async () => {
+  // given
+  const f = talkFixture('talk');
+  const running = f.controller.start(); await tick(); await tick();
+  await f.say('오늘 해야 하는');
+  // when: 인터넷이 끊기면 보내도 실패한다.
+  f.fail('Network error', 'SPEECH_2'); await running;
+  // then
+  assert.deepEqual(f.finalized, []);
+  assert.equal(f.draft(), '오늘 해야 하는');
+  assert.deepEqual(f.messages, [fallback]);
+});
+
 test('given 전화 모드에서 말을 확정 when 잡음으로 다시 말이 시작된 뒤 확인 없이 끝나면 then 확정된 말로 차례를 끝낸다', async () => {
   // given
   const f = talkFixture('talk');

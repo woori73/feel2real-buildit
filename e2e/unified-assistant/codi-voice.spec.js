@@ -4,7 +4,7 @@ async function speech(page, options = {}) {
   await page.addInitScript(options => {
     let resolve, reject, listener;
     window.voiceMock = { starts: 0, stops: 0,
-      result: text => resolve({ matches: [text] }), error: () => reject(new Error('PRIVATE_TRANSCRIPT_DO_NOT_LOG')),
+      result: text => resolve({ matches: [text] }), error: (message = 'PRIVATE_TRANSCRIPT_DO_NOT_LOG', code) => reject(Object.assign(new Error(message), code ? { code } : {})),
       ended: () => listener({ status: 'stopped' }) };
     window.Capacitor = { getPlatform: () => 'android', Plugins: { SpeechRecognition: {
       available: async () => ({ available: !options.unsupported }),
@@ -228,11 +228,25 @@ test('given 전화 대화 도중 일부 문장 확정 when 네트워크 오류 t
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.locator('#codiTalk').click();
   await page.evaluate(() => window.voiceMock.result('오늘 해야 하는'));
-  await page.evaluate(() => window.voiceMock.error());
+  // 인터넷이 끊기면 보내도 실패하므로 받아쓴 글을 입력창에 남긴다.
+  await page.evaluate(() => window.voiceMock.error('Network error', 'SPEECH_2'));
   await page.clock.runFor(5000);
   await expect(page.locator('#codiWorkCommand')).toHaveValue('오늘 해야 하는');
   await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
   expect(state.calls).toHaveLength(0);
+});
+
+test('given 전화 대화에서 말을 확정 when 다음 인식기 재시작이 바쁨 오류 then ↑ 없이 들은 말을 보낸다', async ({ page }) => {
+  await speech(page);
+  const state = await open(page);
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.locator('#codiTalk').click();
+  await page.evaluate(() => window.voiceMock.result('관악캠퍼스가 맞다'));
+  await page.evaluate(() => window.voiceMock.error('RecognitionService busy', 'SPEECH_BEFORE_READY_8'));
+  await page.clock.runFor(1000);
+  await expect.poll(() => state.calls.length).toBe(1);
+  expect(state.calls[0].message).toBe('관악캠퍼스가 맞다');
 });
 
 // 한국어는 한두 어절도 온전한 대답이라 짧아도 그대로 보낸다.

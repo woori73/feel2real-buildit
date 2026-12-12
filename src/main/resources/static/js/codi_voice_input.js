@@ -365,8 +365,9 @@
             return;
           }
           const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
-          // A call turn that already has words ends with them on a real error (often busy/client right after a restart).
-          if (!phrase && !noSpeech && keepHeard()) return;
+          // A call turn that already has words ends with them on a recognizer error (often busy/client right after a
+          // restart). Not when the network is down: sending would fail too, so the words stay in the box.
+          if (!phrase && !noSpeech && !offline(recognitionError) && keepHeard()) return;
           if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
               String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
             // The microphone never opened (cold service, or a local model without the segmented session). Retry once
