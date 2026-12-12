@@ -26,6 +26,7 @@ class AssistantCatalogApi {
 
   private final AssistantCatalog catalog;
   private final AssistantInvites invites;
+  private final AssistantMenu menu;
 
   @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
   private String base = "https://feel2real.co.kr";
@@ -39,14 +40,34 @@ class AssistantCatalogApi {
     return catalog.view();
   }
 
+  /** 사이드 메뉴 「권장 비서」: 목록 + 이 사용자의 활동 표시 + 코디 도우미 연결 여부. */
+  @GetMapping("/mine")
+  AssistantMenu.Mine mine(@AuthenticationPrincipal AuthenticatedPrincipal owner, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return menu.mine(owner);
+  }
+
+  /** 메뉴에서 설치 안 된 비서를 누름: 설치 길(코디 도우미·사용자)과 스토어 주소. 코디 도우미면 휴대폰 작업을 뒤에서 시작한다. */
+  @PostMapping("/{assistantId}/install")
+  AssistantMenu.InstallPlan install(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String assistantId,
+      HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    return menu.install(owner, assistantId);
+  }
+
+  private void sameOrigin(HttpServletRequest req) {
+    String origin = req.getHeader("Origin");
+    if (origin == null || !origins.contains(origin))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
+  }
+
   /** 링크는 이 응답에서 한 번만 보인다(서버는 토큰 해시만 저장). */
   @PostMapping("/{assistantId}/invite")
   AssistantInvites.Invite invite(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String assistantId,
       HttpServletRequest req, HttpServletResponse res) {
     res.setHeader("Cache-Control", "no-store");
-    String origin = req.getHeader("Origin");
-    if (origin == null || !origins.contains(origin))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
+    sameOrigin(req);
     return invites.invite(owner, assistantId, base);
   }
 }

@@ -48,9 +48,10 @@
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
-  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=3-gather-attach">
+  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=4-menu-assistants">
   <script defer src="/js/codi_assistant_room.js?v=4-default-room-attach"></script>
-  <script defer src="/js/codi_assistant_gather.js?v=1"></script>
+  <script defer src="/js/codi_assistant_gather.js?v=2-menu"></script>
+  <script defer src="/js/codi_menu_assistants.js?v=1"></script>
   <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_ui.css?v=4-phone">
 </head>
@@ -83,6 +84,8 @@
           <button type="button" id="codiRoomOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiRoom">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14v9H9l-4 3z"/></svg><span class="codi-row-label">비서방</span>
           </button>
+          <!-- 권장 비서(원장 2026-12-12): 비서방 바로 아래 작은 줄. 활동 중·사용 표시, 한 번 누르면 설치·초대·비서방으로(codi_menu_assistants.js). -->
+          <ul id="codiMenuAssistants" class="codi-menu-assistants" aria-label="권장 비서" hidden></ul>
           <button type="button" id="codiSettingsOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiSettings">
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span class="codi-row-label">설정</span>
           </button>

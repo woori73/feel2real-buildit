@@ -43,4 +43,15 @@ public class AssistantInviteTest {
     assertFalse(AssistantInvite.allowed(pkg, "가".repeat(AssistantInvite.MAX_TEXT + 1)));
     assertFalse(AssistantInvite.allowed(pkg, "   "));
   }
+
+  @Test
+  public void givenKnownOrUnknownPackage_whenStoreUri_thenOnlyKnownAssistantGetsPlayPage() {
+    // given
+    String pkg = "com.openai.chatgpt";
+    // when / then
+    assertEquals("market://details?id=com.openai.chatgpt", AssistantInvite.storeUri(pkg, true));
+    assertEquals("https://play.google.com/store/apps/details?id=com.openai.chatgpt", AssistantInvite.storeUri(pkg, false));
+    assertNull(AssistantInvite.storeUri("com.example.bank", true));
+    assertNull(AssistantInvite.storeUri(null, false));
+  }
 }

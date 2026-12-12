@@ -31,6 +31,12 @@ final class AssistantInvite {
     return out;
   }
 
+  /** 사이드 메뉴 「설치」: 알려진 비서 앱의 Play 스토어 화면 주소(market://, 없으면 https). 그 밖의 앱은 null. */
+  static String storeUri(String pkg, boolean market) {
+    if (!checkable(pkg)) return null;
+    return (market ? "market://details?id=" : "https://play.google.com/store/apps/details?id=") + pkg;
+  }
+
   /** 초대 지시문을 넘겨도 되는가: 알려진 비서 앱, 비어 있지 않은 한 줄, 600자 이내, 비밀값 모양 없음. */
   static boolean allowed(String pkg, String text) {
     if (!checkable(pkg) || text == null) return false;
