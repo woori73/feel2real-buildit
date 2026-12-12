@@ -355,6 +355,39 @@ class McpCodiOnboardingMySqlTest {
     assertThat(studentCount("백행학습자0")).isZero();
   }
 
+  @Test
+  void givenOwnerWithOneAcademy_whenBillingOneStudentWithoutBusinessId_thenDraftsInsteadOfServerError() throws Exception {
+    // given: 일일 점검과 같은 호출 — businessId 없이 month·studentId만 보낸다.
+    var owner = signup("사업체 생략 청구 시험 학원");
+    var actor = consent(owner);
+    long business = business(owner);
+    long student = billingStudent(business, "가명 하늘", 7000L, "ENROLLED");
+    var noAccount = JSON.createObjectNode().put("requestId", requestId()).put("month", "2026-12").put("studentId", student);
+
+    // when: 수납 계좌가 없을 때
+    var needsSetup = call(actor, "f2r_tuition_bill_month", noAccount);
+
+    // then: 서버 오류가 아니라 계좌 설정 안내
+    assertThat(needsSetup.path("needsBankAccount").asBoolean()).isTrue();
+    assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
+
+    // given: 계좌를 등록한 뒤 새 요청
+    registerTestAccount(business);
+    entityManager.flush();
+    entityManager.clear();
+    var req = JSON.createObjectNode().put("requestId", requestId()).put("month", "2026-12").put("studentId", student);
+
+    // when: 같은 requestId로 두 번 부른다
+    var draft = call(actor, "f2r_tuition_bill_month", req);
+    var replay = call(actor, "f2r_tuition_bill_month", req.deepCopy());
+
+    // then: 원장의 하나뿐인 학원으로 초안이 생기고 재시도는 같은 초안을 돌려준다
+    assertThat(draft.path("jobId").asText()).isNotBlank();
+    assertThat(draft.at("/summary/target/businessId").asLong()).isEqualTo(business);
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(7000L);
+    assertThat(replay.path("jobId").asText()).isEqualTo(draft.path("jobId").asText());
+  }
+
   private long billingStudent(long business, String name, Long fee, String status) {
     jdbc.update(
         "INSERT INTO easy_students(name,school,grade,status,monthly_fee) VALUES (?,'',1,?,?)",
