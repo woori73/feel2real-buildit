@@ -12,18 +12,39 @@
   const skipped = () => { try { return localStorage.getItem(SKIP) === '1'; } catch (_) { return false; } };
   const remember = (key, value, store) => { try { store.setItem(key, value); } catch (_) { /* 저장 못 해도 화면은 동작 */ } };
 
+  // 방금까지 붙어 있던 도우미가 다시 붙는 중이면(배포·다른 앱에 갔다 옴) 카드는 「다시 연결 중」으로 보이고,
+  // 붙으면 저절로 닫고 하던 일을 이어서 보낸다. 사람이 아무것도 누르지 않아도 된다.
+  const WATCH_MS = 5000;
+  const WATCH_LIMIT = 36; // 3분
+  function watchReconnect(box, offer) {
+    let tries = 0;
+    const timer = setInterval(async () => {
+      if (!box.isConnected || ++tries > WATCH_LIMIT) { clearInterval(timer); return; }
+      try {
+        const res = await fetch('/api/codi/phone', {credentials: 'same-origin', cache: 'no-store'});
+        if (!res.ok || !(await res.json()).online) return;
+        clearInterval(timer);
+        box.remove(); shown = false;
+        if (offer.resume) window.codiSendWhenReady?.(offer.resume);
+      } catch (_) { /* 다음 확인 때 */ }
+    }, WATCH_MS);
+  }
+
   function card(offer) {
     const again = offer.reason === 'offline';
+    const back = again && offer.reconnecting;
     const box = document.createElement('section');
     box.className = 'codi-vault-offer';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', '코디 도우미 설치');
     const q = document.createElement('p');
     q.className = 'codi-vault-offer-q';
-    q.textContent = again ? '휴대폰의 코디 도우미가 지금 연결돼 있지 않아요.' : '휴대폰 조작 도우미(코디 도우미)도 같이 설치할까요?';
+    q.textContent = back ? '휴대폰의 코디 도우미가 다시 연결하는 중이에요.'
+      : again ? '휴대폰의 코디 도우미가 지금 연결돼 있지 않아요.' : '휴대폰 조작 도우미(코디 도우미)도 같이 설치할까요?';
     const note = document.createElement('p');
     note.className = 'codi-vault-offer-note';
-    note.textContent = again ? '아래 버튼을 누르면 다시 이어 주고, 연결되면 하던 일을 바로 이어 가요.'
+    note.textContent = back ? '잠시 뒤 저절로 이어지고, 연결되면 하던 일을 바로 이어 가요. 오래 걸리면 아래 버튼을 눌러 주세요.'
+      : again ? '아래 버튼을 누르면 다시 이어 주고, 연결되면 하던 일을 바로 이어 가요.'
       : '설치하면 「카톡 열어서 사진 보내 줘」처럼 말만 해도 코디가 휴대폰에서 직접 해요. 일을 시켰을 때만 화면을 보고, '
       + '결제·송금·삭제·보내기·로그인은 누르기 전에 꼭 물어요. 비밀번호는 넣지 않아요. 버튼을 누르면 이 내용에 동의한 것으로 하고 '
       + '설치부터 연결까지 이어서 해요. 휴대폰이 묻는 「설치」·「연결」·「허용」만 직접 눌러 주세요.';
@@ -59,6 +80,7 @@
     later.addEventListener('click', () => { remember(SKIP, '1', localStorage); box.remove(); shown = false; });
     row.append(install, later);
     box.append(q, note, row, status);
+    if (again) watchReconnect(box, offer);
     return box;
   }
 

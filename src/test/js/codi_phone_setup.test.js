@@ -42,7 +42,8 @@ test('given 접근성 켜짐 when 서버가 아직 못 봄 then 기다리고, �
 
 test('given 모든 단계 when 화면 문구 then 한 줄 한국어가 있고 웹 부호가 없다', () => {
   // given
-  const steps = ['done', 'install', 'allowSource', 'connect', 'issue', 'accessibility', 'restricted', 'waitOnline', 'manual'];
+  const steps = ['done', 'install', 'allowSource', 'connect', 'issue', 'reconnecting', 'accessibility', 'restricted', 'waitOnline',
+    'manual'];
   // when / then
   for (const step of steps) {
     assert.ok(SAY[step], step);
@@ -102,4 +103,41 @@ test('given 내 폰 연결 화면 when 연결 버튼 처리 then 열쇠 없다�
   assert.match(page, /Setup\.connectSteps\(!!token\)/);
   assert.match(page, /showHandoff\(result, error, button\)/);
   assert.match(page, /insertAdjacentElement\('afterend', note\)/);
+});
+
+test('given 열쇠가 이미 있고 도우미가 잠깐 끊김(다른 앱에 갔다 옴) when 다음 단계 then 새 열쇠 대신 다시 연결 중으로 기다린다', () => {
+  // given
+  const ctx = { online: false, hasToken: false, mayIssue: true, issued: true };
+
+  // when
+  const waiting = nextStep(installed, ctx);
+  const afterGrace = nextStep(installed, { ...ctx, graceOver: true });
+  const firstTime = nextStep(installed, { ...ctx, issued: false });
+
+  // then
+  assert.equal(waiting, 'reconnecting');
+  assert.equal(afterGrace, 'issue');
+  assert.equal(firstTime, 'issue');
+  assert.ok(setup.RECONNECT_GRACE_MS > 36000, '도우미 최대 간격 30초+20%보다 길게 기다린다');
+});
+
+test('given 내 폰 연결 화면 when 다시 연결 중 then 기다린 뒤에만 새 열쇠를 받고 상태 글은 다시 연결 중', () => {
+  // given
+  const page = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/codi_phone.js'), 'utf8');
+
+  // when / then
+  assert.match(page, /issued: !!state\?\.connected, graceOver: graceOver\(\)/);
+  assert.match(page, /if \(step === 'reconnecting'\) \{ waitForReconnect\(\); return; \}/);
+  assert.match(page, /'다시 연결 중'/);
+});
+
+test('given 대화의 끊김 카드 when 도우미가 다시 붙는 중 then 다시 연결 중으로 보이고 붙으면 저절로 닫고 하던 일을 잇는다', () => {
+  // given
+  const offer = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/codi_phone_offer.js'), 'utf8');
+
+  // when / then
+  assert.match(offer, /offer\.reconnecting/);
+  assert.match(offer, /다시 연결하는 중이에요/);
+  assert.match(offer, /if \(again\) watchReconnect\(box, offer\)/);
+  assert.match(offer, /codiSendWhenReady\?\.\(offer\.resume\)/);
 });
