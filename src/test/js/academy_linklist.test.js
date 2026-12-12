@@ -123,3 +123,13 @@ test('given academy_linklist.css·템플릿 when 읽기 then bi-linklist 아래�
     assert.match(fs.readFileSync(path.join(TEMPLATES, file), 'utf8'), /\/css\/academy_linklist\.css/, file);
   }
 });
+
+test('given 관리자 학원 관리 화면 when 읽기 then 링크 목록 입력칸이 있고 저장 때 builderDraft.linkListJson으로 보낸다', () => {
+  // given
+  const html = fs.readFileSync(path.join(TEMPLATES, 'admin/academy_manage.html'), 'utf8');
+  const js = fs.readFileSync(path.resolve(__dirname, '../../main/resources/static/js/admin_manage.js'), 'utf8');
+  // when / then
+  assert.match(html, /<textarea[^>]*id="amLinkList"/);
+  assert.match(js, /bdPatch\.linkListJson = ll/);
+  assert.match(js, /\$\('amLinkList'\)\.value = bd\.linkListJson \|\| ''/);
+});

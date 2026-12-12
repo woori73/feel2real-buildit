@@ -535,6 +535,7 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 값이 없거나 비었거나 유효한 항목이 없으면 **섹션은 렌더되지 않는다**. 숨김은 `sectionVisibility['sec-linklist']=false`일 때만. 기존 학원은 키가 없어 변화 없다.
 - 렌더(`academy_sections.js` `renderLinkList`, 공개·빌더 미리보기 공용)는 저장 값을 다시 거르고 모든 문자열을 이스케이프한다. 스타일은 `academy_linklist.css`(`.bi-linklist` 격리, 640px 이하 한 줄에 항목 하나).
 - `heroButton`이 있고 섹션이 보이면 기본 히어로의 「상담 신청하기」 바로 옆에 같은 글의 버튼이 생겨 `#sec-linklist`로 스크롤한다(디자인 프리셋 히어로에는 넣지 않는다).
+- 입력 UI: 관리자 학원 관리 화면(`/admin/academies/{id}/builder`)의 「링크 목록」 JSON 칸 → 기존 `PUT /api/admin/academies/{id}/builder`의 `pageSettings.builderDraft.linkListJson`(비우면 `null`로 키 삭제). 저장은 작업본에만, 공개는 게시 버튼.
 - 섹션 ID `sec-linklist`는 `sec-hero` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다. 저장된 순서에 없으면 정규화 때 canonical 위치로 채워진다.
 
 - **향후(이번 범위 아님)**: 지금은 역할(TUTOR/ADMIN)에 BuildIt 이용 권한이 묶여 있다. 장기적으로는 역할과 분리된 '이용 권한(entitlement)'(예: 계정별 BuildIt 사용 권한 테이블 + 서버 검사)로 옮겨 STUDENT/기타 역할도 정책에 따라 부여할 수 있게 한다. 이때 소유권 검증(본인 학원만)은 그대로 유지한다.
