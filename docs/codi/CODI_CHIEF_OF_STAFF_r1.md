@@ -208,6 +208,79 @@
   - 비서 B(자체 브라우저형): 원장이 금고에 저장된 로그인을 허용해 메일 35건 정리, 쓰기 0건, 로그아웃함. 포털 2단계 인증은 첫 로그인에만 옴(신뢰 기기로 남음 → 끝나면 보안 설정에서 신뢰 기기 해제 권장). 「AI」 같은 넓은 낱말은 광고·뉴스레터가 섞임 → H2 「광고 제외」 문구.
   - 공개 에이전트 도구(PC 설치형): 설치 15.6분, F2R 로그인 통로가 Claude·ChatGPT 주소만 허용해 접속 불가 → 보류, 설치 삭제. PC 주소 로그인 허용은 하지 않는다.
 
+## 15. 원장 결정 2026-12-11 — 학원·학교·학생 맥락의 비서실장
+
+### 15-1. 맥락으로 앞선다
+
+> 코디가 대기업 개인비서 기능을 앞설 수는 없으나, 학원·학교·학생 맥락에서는 더 많은 정보와 엔진으로 비서실장 역할을 우선 하도록. KICC API 등 맥락에 맞는 장치를 활용해서 특정 맥락에서 가장 도움이 되는 비서실장이 되게. — 원장
+
+- **자리**: 코디는 대기업 범용 비서와 범용 기능으로 겨루지 않는다. 학원·학교·학생 맥락에서는 그들에게 없는 **자료와 도구**를 쥐고 있으므로, 이 맥락에서 가장 도움이 되는 비서실장이 된다.
+- **원칙**: 맥락 도구와 자료를 **더한다**. 스크립트·낱말 목록·키워드 길 나누기로 행동을 정하지 않는다. 무엇을 언제 쓸지는 Claude가 판단한다(Claude 능력은 깎지 않는다).
+- 돈은 다루지 않는다: 결제·환불·송금은 사람. 맥락 장치는 **읽기·초안·승인 뒤 기록**까지만.
+
+맥락 장치·자료 현황 (있음 / 부분 / 없음)
+
+| 장치·자료 | 상태 | 코디 도구 | 문서 |
+|---|---|---|---|
+| 출결 | 있음 | `f2r_attendance_check`·`f2r_attendance_mark`·`f2r_class_list`·`f2r_class_change` | [M2B_ATTENDANCE_SPEC_r1](M2B_ATTENDANCE_SPEC_r1.md) |
+| 학생·학생부 | 있음 | `f2r_student_search`·`f2r_student_change`·`f2r_student_import`·`f2r_student_book`·`f2r_record_change` | [M3B_GRADING_SPEC_r1](M3B_GRADING_SPEC_r1.md) |
+| 채점·약점 | 있음 | `f2r_grading_pending`·`f2r_grading_photos`·`f2r_grading_save`·`f2r_weakness_save`·`f2r_naesin_answer_key` | [M3B_GRADING_SPEC_r1](M3B_GRADING_SPEC_r1.md) |
+| TestPrep·내신 응시 | 부분 — 개요만 읽음, 문항별 응시 기록은 진행 중(#1693) | `testprep_overview` | [naesintest](../design/naesintest.md) · [testprep-toeic](../design/testprep-toeic.md) |
+| 내신 Wiki | 있음 | `get_final_context`·`get_jikbo_context`·`list_exam_contexts`·`save_final` 등(BuildIt Wiki) | [NAESIN_WIKI_MULTI_SUBJECT_r1](NAESIN_WIKI_MULTI_SUBJECT_r1.md) |
+| 제작 대기열 | 있음 | `f2r_pc_task_request`·`f2r_pc_task_list`·`f2r_pc_task_review` 등 | [WORKER_WORKFLOW_r1](WORKER_WORKFLOW_r1.md) |
+| LMS | 있음 | `academy_lms_overview`·`academy_lms_enrollments`·`academy_lms_change` | [academy-lms-design](../academy-lms-design.md) |
+| 홈페이지 | 있음 | `academy_homepage_read`·`academy_homepage_draft`·`academy_homepage_publish` | [HOMEPAGE_RESTRUCTURE_r1](HOMEPAGE_RESTRUCTURE_r1.md) |
+| 수납·장부 | 있음 | `f2r_tuition_status`·`f2r_tuition_change`·`f2r_tuition_bill_month`·`f2r_tuition_deposit_check`·`f2r_tuition_deposit_decide`·`f2r_ledger_*` | [M3B_LEDGER_SPEC_r1](M3B_LEDGER_SPEC_r1.md) · [EASY_LEDGER_AUTOPILOT_r1](EASY_LEDGER_AUTOPILOT_r1.md) |
+| KICC 이지톡페이(카드 수강료 결제) | 부분 — 조사·설계 완료(12/05), API 제공 확인(12/11), 구현 대기(안정화 뒤) | (향후, 서버 거래등록·승인) | [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) · [TUITION_PAYMENT_RESEARCH §2.9](../easy/payment/TUITION_PAYMENT_RESEARCH.md) |
+| 학원 기기 | 부분(진행 중) — LG 기기 조회·제어, 학원별 열쇠 분리 진행 중(#1560) | `lg_devices`·`lg_status`·`lg_control` | [CODI_PHONE_AGENT_r1](CODI_PHONE_AGENT_r1.md) |
+| 화면 목록 | 부분(진행 중) — 별도 PR | — | — |
+| 비서방 | 있음 | `assistant_room_list`·`assistant_room_read`·`assistant_room_post`·`assistant_room_create` | 이 문서 14-2 H2-1 |
+| 금고 | 있음(열쇠 한곳 진행 중, #1691) | 금고 사실(`codiFacts`, 값 없음) | [CODI_VAULT_WORKER_r1](CODI_VAULT_WORKER_r1.md) |
+
+### 15-2. 휴대폰 맥락을 기록해 세븐을 쓰게 한다
+
+> 코디는 사용자의 휴대폰에서 사용자의 작업과 일상 맥락을 최대한 기록에 남겨(f2r 엔진과 aws) 세븐의 능력을 발휘시키고 진화하는 비서들의 능력을 최대한 조합시켜서 최저 비용으로 사용자에게 인공지능 혜택을 최대한 받게 함 — 원장
+
+- 코디는 휴대폰에서 생기는 작업·일상 맥락을 F2R 엔진과 AWS에 남겨, 세븐(Claude + AWS)이 「나를 아는」 상태로 일하게 한다.
+- 그 맥락 위에서 일을 가장 싸게 잘하는 쪽(코디 자신, 사용자의 Claude, 다른 비서)에 나눠 맡기고 결과를 모은다.
+- 목표는 **최저 비용으로 최대 혜택**이다. 비용은 실제 사용량으로 잰다.
+- 기록은 기존 동의(기억 항목 켜기·끄기, 참석자 동의 등)와 개인정보 가림(연락처·계좌·카드번호 가림, 학생 정보 외부 비서 차단 §6)을 그대로 따른다.
+
+휴대폰에서 지금 남기는 것 (있음 / 부분 / 없음)
+
+| 기록 | 상태 | 저장 위치 |
+|---|---|---|
+| 대화 | 있음 | `codi_agent_rooms`·`codi_agent_turns`·`codi_agent_compactions`(F2R DB) |
+| 기억(사람·습관·목표) | 있음 | `codi_person_memories`(암호화)·`codi_memory_choices`(동의 이력) |
+| 사진·파일·받은 자료 | 있음 | `codi_inbox_items` + 파일 저장소(FileStorage), 대화 첨부 출처 `attachment_sources` |
+| 통화 요약 | 부분 — 전화 비서 통화만, 휴대폰 일반 통화는 없음 | `codi_call_summaries`(번호 뒷 4자리만) |
+| 회의·강의 녹음 요약 | 있음 | `codi_record_jobs`·`codi_plan_versions`(원본 미디어는 DB에 없음, AWS 처리) |
+| 휴대폰 동작(알람·일정·카톡·공유) | 부분 — 카드만, 실행 기록은 대화 `tool_steps` 수준 | `codi_agent_turns.tool_steps` |
+| 외부 비서 위임 | 있음 | `codi_delegations`(지시문·결과 원문 없음) |
+| 금고(열쇠·내 정보·로그인 유지) | 있음 | `codi_vault_*`(AES-GCM, 학원 격리) |
+| 먼저 알리기 숨김 | 있음 | `codi_alert_hides` |
+| 사용량·원가 | 부분 — 학원 월 수량, 학생 파일럿 이벤트 | `codi_usage_counter`, `student_codi_events`·`student_codi_usage_weekly` |
+| 휴대폰 일정·위치·앱 사용 등 일상 맥락 | 없음 | — |
+
+### 15-3. 안정화 먼저, 확장은 그다음
+
+> 비서실장 역할도 안정화 시키고 효율적인 방법을 찾은 이후에 다른 맥락으로 같이 진출. 우리는 llm 개발과 개인비서 경쟁이 아니라 진화하는 llm을 활용하고 개인비서 활용 — 원장
+
+- LLM을 만들거나 개인 비서로 경쟁하지 않고, 진화하는 LLM과 개인 비서들을 **활용**한다.
+- 비서실장 역할도 안정되고 효율적인 방법을 찾은 뒤에야 다른 맥락으로 함께 넓힌다.
+
+순서(원장, 같은 날):
+1. 코디 안정화 — 단순한 메뉴, 믿을 수 있는 기능.
+2. 학원·재원생 질문에 잘 답하기 — 기기 사용법, 디지털 모의고사 링크 포함.
+3. 1·2가 안정되고 효율적이 된 뒤에만 비서실장 역할과 함께 다른 맥락으로 확장.
+
+### 15-4. 향후 (이번 PR은 구현 없음)
+
+- **동의 받은 맥락 수집**: 휴대폰 일정·알림·앱 사용 같은 일상 맥락을 항목별 동의(기존 기억 켜기·끄기 방식) 뒤에만 남긴다. 끄면 다음 요청부터 빼고, 지우기·내보내기 가능.
+- **F2R + AWS 저장**: 위 기록을 F2R DB(구조 자료)와 AWS(원본·미디어)로 나눠 두고, 같은 가림 규칙·학원 격리를 적용한다.
+- **가장 싼 능력자에게 맡기기**: 코디 자신 → 사용자의 Claude(사용자 요금제) → 비서방의 다른 비서 중 그 일을 해낼 수 있는 가장 싼 쪽을 Claude가 고른다(§9, 규칙 목록 없음). 사용량은 12/26 학생 파일럿에서 정한 방식(기능·통로·결과·응답 시간·토큰·원가를 이벤트로 남기고 주별 집계)으로 재서 고르는 근거로 쓴다.
+- **KICC 이지톡페이**: 원장이 월요일 KICC 통화에서 [KICC_EASYTALKPAY_r1](KICC_EASYTALKPAY_r1.md) 5절 답을 받아 오면, 안정화 뒤 §2.9 D안대로 구현.
+
 ## 관련
 
 - 휴대폰 제어: [CODI_PHONE_AGENT_r1.md](CODI_PHONE_AGENT_r1.md), [CODI_PHONE_REHEARSAL.md](CODI_PHONE_REHEARSAL.md), #1555
