@@ -44,6 +44,27 @@ final class CodiChatGpt {
   private final HttpClient http;
   private final URI endpoint;
 
+  /** 분당 한도 초과(rate_limit_exceeded)를 기다리는 자리. 시험은 실제로 자지 않도록 바꿔 끼운다. */
+  interface Sleeper {
+    void sleep(long millis) throws InterruptedException;
+  }
+
+  Sleeper sleeper = Thread::sleep;
+  /** 한 턴(answer) 전체에 쓰는 시간. 시험만 줄인다. */
+  Duration turnBudget = Duration.ofSeconds(225);
+
+  static final String RATE_LIMIT = "rate_limit_exceeded";
+  static final int RATE_LIMIT_RETRIES = 2;
+  static final long RATE_LIMIT_DEFAULT_WAIT_MS = 10_000;
+  static final long RATE_LIMIT_MAX_WAIT_MS = 30_000;
+  /** 기다린 뒤에도 이만큼은 남아야 다시 묻는다(도구 여러 개를 다시 부를 시간). */
+  static final long RATE_LIMIT_MIN_REMAINING_MS = 60_000;
+  static final String RATE_LIMIT_STEP = "rate_limit_wait";
+  static final String RATE_LIMIT_LABEL = "잠시 기다림";
+  static final String RATE_LIMIT_NOTE = "요청이 많아 잠시 기다렸다 이어서 합니다.";
+  private static final java.util.regex.Pattern TRY_AGAIN =
+      java.util.regex.Pattern.compile("(?i)try again in\\s+(\\d+(?:\\.\\d+)?)\\s*(ms|s)\\b");
+
   record Completion(String text, String model, long input, long output, long cached) {}
 
   record Call(String name, Map<String, Object> arguments, long input, long output, long cached) {}
@@ -132,7 +153,7 @@ final class CodiChatGpt {
   /** phoneReady: Claude 쪽과 같이 CodiPhoneAction.parse(args, phoneReady)로 카드 방식을 정한다. */
   CodiMessages.Reply answer(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos,
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier, boolean phoneReady) {
-    long deadline = System.nanoTime() + Duration.ofSeconds(225).toNanos();
+    long deadline = System.nanoTime() + turnBudget.toNanos();
     var call = new CodiFailureLog.Call("OpenAI", model(tier));
     var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, phoneReady, call);
     if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
@@ -251,12 +272,30 @@ final class CodiChatGpt {
     var live = activity;
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
+    int retries = 0;
     while (System.nanoTime() < deadline) {
       var request = Map.of("model", model, "store", false, "stream", true,
           "instructions", instructions,
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
-      var response = stream(request, key, deadline, turn, live, call);
+      JsonNode response;
+      try {
+        response = stream(request, key, deadline, turn, live, call);
+      } catch (RateLimited limited) {
+        // 분당 한도: 앞 라운드까지 쌓인 input 은 그대로 두고 같은 요청을 다시 보낸다(store=false).
+        // 실패한 응답 안의 도구 호출은 사라져 모델이 다시 부를 수 있다 — F2R 쓰기는 f2r_confirm 이 있어 겹쳐 기록되지 않는다.
+        long remainingMs = (deadline - System.nanoTime()) / 1_000_000;
+        if (!retryAllowed(retries, limited.streamed, remainingMs, limited.waitMs)) throw limited.original.get();
+        retries++;
+        CodiFailureLog.retry("rate_limit", call, limited.type, limited.waitMs, retries);
+        if (live != null) {
+          live.finish(); // 실패한 응답에서 시작한 도구 줄은 결과를 받지 못했다
+          live.progress(RATE_LIMIT_STEP, RATE_LIMIT_LABEL, RATE_LIMIT_NOTE, false);
+        }
+        pause(limited.waitMs, turn, call);
+        if (live != null) live.progress(RATE_LIMIT_STEP, RATE_LIMIT_LABEL, "기다린 뒤 이어서 진행했습니다.", true);
+        continue;
+      }
       var usage = response.path("usage");
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
@@ -317,6 +356,65 @@ final class CodiChatGpt {
           inputTokens, outputTokens, cachedTokens, null);
     }
     throw failure("provider_timeout", turn, call, "deadline", null, null);
+  }
+
+  /**
+   * 분당 한도 초과를 다시 물어도 되는가: 한 턴에 RATE_LIMIT_RETRIES 번까지, 이번 응답에서 답 글이 아직 화면에 안 나갔고
+   * (이미 나간 글은 되돌릴 수 없다), 기다린 뒤에도 RATE_LIMIT_MIN_REMAINING_MS 이상 남을 때만.
+   */
+  static boolean retryAllowed(int retries, boolean streamed, long remainingMs, long waitMs) {
+    return retries < RATE_LIMIT_RETRIES && !streamed && remainingMs - waitMs >= RATE_LIMIT_MIN_REMAINING_MS;
+  }
+
+  /**
+   * 기다릴 시간(ms): OpenAI 가 준 retry-after-ms → retry-after(초) → 오류 문장의 「try again in 1.234s / 20ms」 숫자 순.
+   * 없으면 RATE_LIMIT_DEFAULT_WAIT_MS, 최대 RATE_LIMIT_MAX_WAIT_MS. 문장은 숫자만 읽고 어디에도 남기지 않는다.
+   */
+  static long rateLimitWaitMs(String retryAfterMs, String retryAfter, String message) {
+    Double hinted = number(retryAfterMs);
+    if (hinted == null && number(retryAfter) != null) hinted = number(retryAfter) * 1000;
+    if (hinted == null && message != null) {
+      var matcher = TRY_AGAIN.matcher(message);
+      if (matcher.find()) {
+        double value = Double.parseDouble(matcher.group(1));
+        hinted = "ms".equalsIgnoreCase(matcher.group(2)) ? value : value * 1000;
+      }
+    }
+    long wait = hinted == null ? RATE_LIMIT_DEFAULT_WAIT_MS : (long) Math.ceil(hinted);
+    return Math.max(0, Math.min(RATE_LIMIT_MAX_WAIT_MS, wait));
+  }
+
+  private static Double number(String value) {
+    if (value == null || !value.strip().matches("\\d+(\\.\\d+)?")) return null;
+    return Double.parseDouble(value.strip());
+  }
+
+  private void pause(long waitMs, CodiAgentMcp.Turn turn, CodiFailureLog.Call call) {
+    try {
+      sleeper.sleep(waitMs);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw failure("provider_connection", turn, call, "interrupted", null, e);
+    }
+  }
+
+  /**
+   * 분당 한도 초과(rate_limit_exceeded). attempt 가 기다렸다 다시 묻고, 못 하면 original(원래 실패, 502 한 줄)로 바꾼다.
+   * 원래 실패는 만들 때 실패 줄을 남기므로 다시 묻는 동안에는 만들지 않는다. type 은 고정 분류만이다.
+   */
+  private static final class RateLimited extends RuntimeException {
+    final long waitMs;
+    final boolean streamed;
+    final String type;
+    final java.util.function.Supplier<RuntimeException> original;
+
+    RateLimited(long waitMs, boolean streamed, java.util.function.Supplier<RuntimeException> original) {
+      super(null, null, false, false);
+      this.waitMs = waitMs;
+      this.streamed = streamed;
+      this.type = RATE_LIMIT;
+      this.original = original;
+    }
   }
 
   private Map<String, Object> arguments(JsonNode call) {
@@ -412,15 +510,23 @@ final class CodiChatGpt {
           .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
       var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
       try (var input = response.body()) {
-        if (response.statusCode() != 200)
-          throw httpFailure(response.statusCode(), new String(input.readNBytes(4096), StandardCharsets.UTF_8), turn, call,
-              response.headers());
+        if (response.statusCode() != 200) {
+          int status = response.statusCode();
+          String detail = new String(input.readNBytes(4096), StandardCharsets.UTF_8);
+          // 사용 한도 소진(insufficient_quota 등)은 CodiQuota 가 맡고 다시 묻지 않는다. 분당 한도만 기다렸다 다시 묻는다.
+          if (CodiQuota.openAiCode(status, detail) == null && RATE_LIMIT.equals(errorType(detail)))
+            throw new RateLimited(rateLimitWaitMs(response.headers().firstValue("retry-after-ms").orElse(null),
+                response.headers().firstValue("retry-after").orElse(null), errorMessage(detail)), false,
+                () -> httpFailure(status, detail, turn, call, response.headers()));
+          throw httpFailure(status, detail, turn, call, response.headers());
+        }
         java.util.concurrent.CompletableFuture.delayedExecutor(Math.max(1, deadline - System.nanoTime()),
             TimeUnit.NANOSECONDS).execute(() -> {
               try { input.close(); } catch (IOException ignored) { }
             });
         var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         var data = new StringBuilder();
+        boolean streamed = false;
         String line;
         while ((line = reader.readLine()) != null) {
           if (line.startsWith("data:")) {
@@ -430,11 +536,11 @@ final class CodiChatGpt {
             var event = json.readTree(data.toString());
             data.setLength(0);
             switch (event.path("type").asText()) {
-              case "response.output_text.delta" -> {
-                if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
-              }
-              case "response.refusal.delta" -> {
-                if (turn == null || !turn.hasPendingPhotos()) activity.accept(event.path("delta").asText());
+              case "response.output_text.delta", "response.refusal.delta" -> {
+                if (turn == null || !turn.hasPendingPhotos()) {
+                  activity.accept(event.path("delta").asText());
+                  streamed = true;
+                }
               }
               case "response.output_item.added" -> {
                 var item = event.path("item");
@@ -451,8 +557,15 @@ final class CodiChatGpt {
                 }
               }
               case "response.completed" -> { return event.required("response"); }
-              case "response.failed", "response.incomplete", "error" ->
-                  throw failure("incomplete_response", turn, call, streamErrorType(event), null, null);
+              case "response.failed", "response.incomplete", "error" -> {
+                String type = streamErrorType(event);
+                if (RATE_LIMIT.equals(type)) {
+                  boolean shown = streamed;
+                  throw new RateLimited(rateLimitWaitMs(null, null, streamErrorMessage(event)), shown,
+                      () -> failure("incomplete_response", turn, call, type, null, null));
+                }
+                throw failure("incomplete_response", turn, call, type, null, null);
+              }
               default -> { }
             }
           }
@@ -474,6 +587,14 @@ final class CodiChatGpt {
         event.path("error").path("code"), event.path("code"), event.path("error").path("type")))
       if (value.isString() && !value.asText().isBlank()) return value.asText();
     return event.path("type").asText();
+  }
+
+  /** 스트림 실패 이벤트의 오류 문장. 기다릴 시간 숫자를 읽는 데만 쓰고 남기지 않는다. */
+  private static String streamErrorMessage(JsonNode event) {
+    for (var value : List.of(event.path("response").path("error").path("message"),
+        event.path("error").path("message"), event.path("message")))
+      if (value.isString() && !value.asText().isBlank()) return value.asText();
+    return null;
   }
 
   private static Map<String, Object> server(String name, String url, String bearer) {
@@ -502,7 +623,8 @@ final class CodiChatGpt {
 
   /**
    * 키의 사용 한도를 다 썼다(insufficient_quota·billing_hard_limit_reached): 다시 시도하거나 다른 모델로 넘기지 않고
-   * 짧은 안내만 낸다(CodiQuota). 그 밖의 오류(일반 429 rate_limit_exceeded 포함)는 지금까지와 같다.
+   * 짧은 안내만 낸다(CodiQuota). 그 밖의 오류는 지금까지와 같다(분당 한도 rate_limit_exceeded 는 스트림 대화에서만
+   * stream 이 RateLimited 로 바꿔 attempt 가 기다렸다 다시 묻고, 못 하면 이 실패가 된다).
    */
   private RuntimeException httpFailure(int status, String detail, CodiAgentMcp.Turn turn, CodiFailureLog.Call call,
       java.net.http.HttpHeaders headers) {
@@ -518,6 +640,16 @@ final class CodiChatGpt {
       var error = json.readTree(detail).path("error");
       String code = error.path("code").isString() ? error.path("code").asText() : "";
       return code.isBlank() ? error.path("type").asText("") : code;
+    } catch (RuntimeException unreadable) {
+      return null;
+    }
+  }
+
+  /** OpenAI 오류 본문의 error.message. 기다릴 시간 숫자를 읽는 데만 쓰고 남기지 않는다. 읽을 수 없으면 null. */
+  private String errorMessage(String detail) {
+    try {
+      var message = json.readTree(detail).path("error").path("message");
+      return message.isString() ? message.asText() : null;
     } catch (RuntimeException unreadable) {
       return null;
     }
