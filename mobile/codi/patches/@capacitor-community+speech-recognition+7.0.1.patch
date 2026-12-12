@@ -12,10 +12,10 @@ index d31e442..e85f2a8 100644
  }
  
 diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-index a99ea69..8f026ba 100644
+index a99ea69..68c249f 100644
 --- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
 +++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-@@ -42,17 +42,71 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -42,17 +42,120 @@ public class SpeechRecognition extends Plugin implements Constants {
  
      private JSONArray previousPartialResults = new JSONArray();
  
@@ -47,6 +47,53 @@ index a99ea69..8f026ba 100644
 +        return SpeechRecognizer.createSpeechRecognizer(bridge.getContext());
 +    }
 +
++    // Set by the app: silences the recognizer's start/stop tones while a quiet (dictation) call is on.
++    // Every restart inside one tap (pause, long silence, busy recognizer) would otherwise beep again.
++    public interface SessionAudio {
++        void quiet(android.content.Context context);
++        void restore(android.content.Context context);
++    }
++
++    public static volatile SessionAudio sessionAudio;
++    // The stop tone plays just after the recognizer ends, and the page restarts a session within this delay.
++    private static final long EARCON_RESTORE_DELAY_MS = 1500L;
++    private final android.os.Handler earconTimer = new android.os.Handler(android.os.Looper.getMainLooper());
++
++    private void quietEarcons() {
++        earconTimer.removeCallbacksAndMessages(null);
++        SessionAudio audio = sessionAudio;
++        if (audio == null) return;
++        try {
++            audio.quiet(bridge.getContext());
++        } catch (RuntimeException ignored) {}
++    }
++
++    private void restoreEarcons(boolean now) {
++        earconTimer.removeCallbacksAndMessages(null);
++        final SessionAudio audio = sessionAudio;
++        if (audio == null) return;
++        Runnable restore = () -> {
++            try {
++                audio.restore(bridge.getContext());
++            } catch (RuntimeException ignored) {}
++        };
++        if (now) restore.run();
++        else earconTimer.postDelayed(restore, EARCON_RESTORE_DELAY_MS);
++    }
++
++    // A busy or broken recognition service answers every later start with the same error: use a new one next time.
++    private void discardRecognizer() {
++        final SpeechRecognizer recognizer = speechRecognizer;
++        if (recognizer == null) return;
++        speechRecognizer = null;
++        // Not on sessionTimer: ending the session right after this clears that handler.
++        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
++            try {
++                recognizer.destroy();
++            } catch (RuntimeException ignored) {}
++        });
++    }
++
 +    private void cancelRecognition(PluginCall completion) {
 +        bridge.getActivity().runOnUiThread(() -> {
 +            PluginCall pending = activeCall;
@@ -55,6 +102,7 @@ index a99ea69..8f026ba 100644
 +            speechRecognizer = null;
 +            sessionTimer.removeCallbacksAndMessages(null);
 +            listening(false);
++            restoreEarcons(false);
 +            try {
 +                if (pending != null) pending.reject("CANCELLED");
 +                if (recognizer != null) {
@@ -94,10 +142,11 @@ index a99ea69..8f026ba 100644
 +    @Override
 +    protected void handleOnDestroy() {
 +        cancelRecognition(null);
++        restoreEarcons(true);
      }
  
      @PluginMethod
-@@ -61,6 +115,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -61,6 +164,9 @@ public class SpeechRecognition extends Plugin implements Constants {
          boolean val = isSpeechRecognitionAvailable();
          JSObject result = new JSObject();
          result.put("available", val);
@@ -107,7 +156,7 @@ index a99ea69..8f026ba 100644
          call.resolve(result);
      }
  
-@@ -84,13 +141,17 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -84,13 +190,17 @@ public class SpeechRecognition extends Plugin implements Constants {
          beginListening(language, maxResults, prompt, partialResults, popup, call);
      }
  
@@ -130,7 +179,7 @@ index a99ea69..8f026ba 100644
      }
  
      @PluginMethod
-@@ -144,7 +205,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -144,7 +254,9 @@ public class SpeechRecognition extends Plugin implements Constants {
      }
  
      private boolean isSpeechRecognitionAvailable() {
@@ -141,7 +190,7 @@ index a99ea69..8f026ba 100644
      }
  
      private void listening(boolean value) {
-@@ -165,6 +228,20 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -165,6 +277,20 @@ public class SpeechRecognition extends Plugin implements Constants {
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
          intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
          intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxResults);
@@ -162,7 +211,7 @@ index a99ea69..8f026ba 100644
          intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, bridge.getActivity().getPackageName());
          intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults);
          intent.putExtra("android.speech.extra.DICTATION_MODE", partialResults);
-@@ -182,23 +259,45 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -182,23 +308,47 @@ public class SpeechRecognition extends Plugin implements Constants {
                      try {
                          SpeechRecognition.this.lock.lock();
  
@@ -194,6 +243,7 @@ index a99ea69..8f026ba 100644
 +                        activeIntent = intent;
 +                        finishRequested = false;
 +                        sessionTimer.removeCallbacksAndMessages(null);
++                        if (call.getBoolean("quiet", false)) quietEarcons();
                          speechRecognizer.startListening(intent);
                          SpeechRecognition.this.listening(true);
 -                        if (partialResults) {
@@ -210,10 +260,11 @@ index a99ea69..8f026ba 100644
                          }
                      } catch (Exception ex) {
 +                        activeCall = null;
++                        restoreEarcons(false);
                          call.reject(ex.getMessage());
                      } finally {
                          SpeechRecognition.this.lock.unlock();
-@@ -229,6 +328,67 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -229,6 +379,69 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          private PluginCall call;
          private boolean partialResults;
@@ -277,11 +328,13 @@ index a99ea69..8f026ba 100644
 +            activeCall = null;
 +            sessionTimer.removeCallbacksAndMessages(null);
 +            SpeechRecognition.this.listening(false);
++            // The page usually starts the next session at once, which keeps the tones off.
++            restoreEarcons(false);
 +        }
  
          public void setCall(PluginCall call) {
              this.call = call;
-@@ -239,10 +399,20 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -239,10 +452,20 @@ public class SpeechRecognition extends Plugin implements Constants {
          }
  
          @Override
@@ -303,7 +356,7 @@ index a99ea69..8f026ba 100644
              try {
                  SpeechRecognition.this.lock.lock();
                  // Notify listeners that recording has started
-@@ -262,12 +432,15 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -262,12 +485,15 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onEndOfSpeech() {
@@ -320,13 +373,16 @@ index a99ea69..8f026ba 100644
  
                          JSObject ret = new JSObject();
                          ret.put("status", "stopped");
-@@ -280,23 +453,45 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -280,23 +506,48 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onError(int error) {
 -            SpeechRecognition.this.stopListening();
 +            if (this.call != activeCall) return;
-+            if (this.segmented && sent && (finishRequested || error == SpeechRecognizer.ERROR_NO_MATCH ||
++            final boolean brokenService = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
++                error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED;
++            if (brokenService) discardRecognizer();
++            if (this.segmented && sent && (finishRequested || brokenService || error == SpeechRecognizer.ERROR_NO_MATCH ||
 +                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
 +                // Silence (or finish) after this call's segments were sent: the session ended, nothing failed.
 +                Logger.info(getLogTag(), "Segmented call ended with error " + error + " after its segments");
@@ -369,7 +425,7 @@ index a99ea69..8f026ba 100644
                          this.call.resolve(new JSObject().put("status", "success").put("matches", jsArray));
                      } else {
                          JSObject ret = new JSObject();
-@@ -311,7 +506,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -311,7 +562,9 @@ public class SpeechRecognition extends Plugin implements Constants {
  
          @Override
          public void onPartialResults(Bundle partialResults) {
@@ -379,7 +435,7 @@ index a99ea69..8f026ba 100644
              JSArray matchesJSON = new JSArray(matches);
  
              try {
-@@ -324,6 +521,24 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -324,6 +577,24 @@ public class SpeechRecognition extends Plugin implements Constants {
              } catch (Exception ex) {}
          }
  

@@ -5,6 +5,20 @@
   const reinstall = '앱을 최신 버전으로 다시 설치해 주세요';
   const unavailable = '이 휴대폰에서 음성 인식을 찾지 못했습니다. 키보드 마이크를 써 주세요';
   const permissionDenied = '설정 → 앱 → 코디 → 권한에서 마이크를 허용해 주세요';
+  const offlineStop = '인터넷이 끊겨 받아쓰기를 멈췄어요. 받아쓴 글은 그대로예요.';
+
+  // Android recognizer error codes the bridge sends as SPEECH_<n> / SPEECH_BEFORE_READY_<n> (older bridges: message only).
+  // Busy (8) and client (5) clear up on a fresh recognizer (a restart right after the last one often hits them);
+  // network (1, 2) and server (4) do not.
+  const errorCode = error => Number((/_(\d+)$/.exec(String(error?.code || '')) || [])[1]) || null;
+  function retryable(error) {
+    const code = errorCode(error);
+    return code ? [5, 8].includes(code) : ['RecognitionService busy', 'Client side error'].includes(error?.message);
+  }
+  function offline(error) {
+    const code = errorCode(error);
+    return code ? [1, 2, 4].includes(code) : ['Network error', 'Network timeout', 'error from server'].includes(error?.message);
+  }
 
   function insertTranscript(draft, matches, maxLength) {
     const text = Array.isArray(matches) && typeof matches[0] === 'string' ? matches[0].trim() : '';
@@ -127,7 +141,9 @@
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
     mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout,
-    now = Date.now }) {
+    now = Date.now, live = false }) {
+    // live: words appear in the draft itself as they are heard (like the Claude app), not only in a preview line.
+    // The draft is then always what the user sees and what send sends; the end of a tap adds no status line.
     let generation = 0, running = false, handles = [], timer = null, silenceTimer = null;
     let waitingForReady = false, recognizing = false;
     // First tap after launch: the recognition service may be cold. 「듣는 중」 is shown only after Android says the
@@ -151,14 +167,15 @@
       // On earlier APKs finish is unavailable. Keep the current recognition callback alive.
       if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
       unschedule(quiet); // The current recognition must acknowledge finish, even if an earlier segment is final.
-      deadline = schedule(() => { message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
+      deadline = live ? schedule(() => cancel(), 2000)
+        : schedule(() => { message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
       return result;
     }
     function completeFinal() {
       if (running && hasFinal && !pendingSpeech) onFinalized(readDraft().value);
       if (settled) { settled(hasFinal && !pendingSpeech); settled=null; }
       cancel();
-      message('받아쓴 내용을 확인해 주세요.');
+      if (!live) message('받아쓴 내용을 확인해 주세요.');
     }
     function armQuiet() {
       unschedule(quiet);
@@ -225,7 +242,7 @@
         if (!valid()) return;
         if (granted.speechRecognition !== 'granted') { message(permissionDenied); return; }
         continuous = useContinuous(plugin, availability, mode); segmentedSuspect = false;
-        let expected = draft.value, failures = 0;
+        let expected = draft.value, failures = 0, restarts = 0;
         transcript = '';
         // Writes one finished phrase after the words of this tap. Returns the new draft, or null when it is too long.
         function append(phrase) {
@@ -237,8 +254,16 @@
           }
           expected = value;
           writeDraft(value);
-          hasFinal=true; pendingSpeech=false;
+          hasFinal=true; pendingSpeech=false; restarts=0;
           return value;
+        }
+        // Live mode: the words heard so far replace the last live text (a final later replaces them again).
+        function show(text) {
+          if (!live || readDraft().value !== expected) return;
+          const value = insertTranscript(draft, [text], maxLength);
+          if (value === null || value === expected) return;
+          expected = value;
+          writeDraft(value);
         }
         const full = value => {
           if (value.length < maxLength) return false;
@@ -262,6 +287,7 @@
               ({ chunks, heard } = trackPartial(chunks, heard, said));
               const spoken = segmentText('', heard, chunks);
               // Show everything said in this tap, not only the running segment, so a restart does not look frozen.
+              show(transcript ? transcript + ' ' + spoken : spoken);
               interim(transcript ? transcript + ' ' + spoken : spoken);
             }));
           }
@@ -290,7 +316,7 @@
           registered.push(await plugin.addListener('listeningState', event => {
             if (!valid()) return;
             if (event.status === 'ready') {
-              micReady = true; sessionReady = true;
+              micReady = true; sessionReady = true; restarts = 0;
               // The plain session worked right after the segmented one failed before ready: do not ask again.
               if (segmentedSuspect) { refusedSegmented.add(plugin); segmentedSuspect = false; }
             }
@@ -318,7 +344,7 @@
           const segmentStarted = now();
           try {
             recognizing=true; sessionReady=false; heard=''; chunks=[]; sessionText=''; lastSegment='';
-            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true} : {}) });
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true, quiet:true} : {}) });
             sessionEnded = result.segmented === true;
             phrase = sessionTail(sessionText, lastSegment, result.matches?.[0]);
           } catch (error) {
@@ -356,7 +382,7 @@
             // The continuous session ended (long silence, cap or finish) after writing its segments.
             pendingSpeech = false;
             if (finishing) {
-              if (hasFinal) completeFinal(); else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
+              if (hasFinal) completeFinal(); else if (!live) message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
               return;
             }
             if (now() - segmentStarted < 1000) await new Promise(resolve => schedule(resolve, 300));
@@ -365,14 +391,23 @@
           if (!phrase) {
             if (!noSpeech) {
               unschedule(quiet);
+              if (mode === 'dictation' && !onFailure && !finishing) {
+                // A busy or restarting recognizer is retried quietly (the bridge opens a new one), so a hiccup in the
+                // middle of speech does not end dictation.
+                if (retryable(recognitionError) && ++restarts <= 3) {
+                  await new Promise(resolve => schedule(resolve, 300 * restarts));
+                  continue;
+                }
+              }
               if (mode === 'talk' || onFailure || finishing || ++failures >= 2) {
-                onFailure?.(); message(fallback); return;
+                // Dictation that lost the network says so in one short line; the words already written stay.
+                onFailure?.(); message(mode === 'dictation' && !onFailure && offline(recognitionError) ? offlineStop : fallback); return;
               }
               continue;
             }
             if (finishing) {
               if (!pendingSpeech && hasFinal) completeFinal();
-              else message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
+              else if (!live) message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
               return;
             }
             if (!pendingSpeech && (mode === 'dictation' || hasFinal) &&
@@ -415,7 +450,7 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, fallback };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, fallback, offlineStop };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
@@ -434,16 +469,19 @@
     previous.mode.status.textContent = '';
     app.classList.remove('voice-active'); controls();
   }
+  // The listening state lives in the composer itself (placeholder + pressed mic), like the Claude app: no status line
+  // appears or disappears around dictation, so the conversation above never shifts when it starts or ends.
+  const listeningHint = { requesting: '마이크 준비 중…', listening: '듣고 있어요. 다 말하면 ↑ 를 누르세요', converting: '듣고 있어요. 다 말하면 ↑ 를 누르세요' };
   function setState(mode, value) {
     const busy = value !== 'idle';
     mode.mic.setAttribute('aria-pressed', String(busy));
-    mode.mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 취소' : '음성 입력'));
+    mode.mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 멈추기' : '음성 입력'));
+    if (mode.placeholder === undefined) mode.placeholder = mode.input.placeholder;
+    mode.input.placeholder = busy ? listeningHint[value] || listeningHint.listening : mode.placeholder;
     if (busy) {
       app.classList.add('voice-active');
-      // While words are coming in, keep showing them instead of a label between segments.
-      mode.status.textContent = mode.preview && value !== 'requesting' ? mode.preview : value === 'requesting' ? '음성 인식 준비 중…' : value === 'converting' ? '텍스트로 변환 중…' : '듣는 중… 마이크를 다시 누르면 멈춥니다. 자동으로 전송하지 않습니다.';
+      mode.status.textContent = '';
     } else {
-      mode.preview = '';
       app.classList.remove('voice-active');
       if (recording?.mode === mode) recording = null;
     }
@@ -460,18 +498,18 @@
       }
       const owner = principal;
       const plugin = speechPlugin();
-      mode.preview = '';
-      const controller = createVoiceInput({ plugin, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
+      const controller = createVoiceInput({ plugin, live: true, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
         current: () => owner === principal && available(mode),
         readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
         writeDraft: value => {
           mode.input.value = value;
           mode.input.dataset.voiceDraft = 'true';
           mode.input.dispatchEvent(new Event('input', { bubbles: true }));
-          mode.input.focus();
+          // No focus(): focusing opened the keyboard after the first pause, which resized the screen (the jump the
+          // user saw when speech ended). Only the box's own text scrolls, to keep the newest words in view.
+          mode.input.scrollTop = mode.input.scrollHeight;
         },
         state: value => setState(mode, value),
-        interim: value => { mode.preview = value; mode.status.textContent = value; },
         message: value => { mode.status.textContent = value; }
       });
       recording = { mode, controller }; void controller.start();
@@ -482,15 +520,23 @@
       cancel();
       mode.status.textContent = '직접 입력을 시작해 받아쓰기를 멈췄습니다.';
     });
-    // A user pressing send always sends the visible draft, never a later STT result.
+    // Send while listening: one tap stops dictation and sends. The last words get a short moment to be confirmed, then
+    // the visible draft (live words included) is sent once; results after that are dropped.
     mode.form.addEventListener('submit', async event => {
-      if (recording?.mode !== mode) return;
+      if (recording?.mode !== mode && !mode.sending) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      const owner = principal;
-      if (!(await recording.controller.finish()) || owner !== principal || document.hidden) return;
-      const finalText=mode.input.value;
-      await new Promise(resolve => setTimeout(resolve,1500));
-      if (principal===owner && !document.hidden && !recording && mode.input.value===finalText && finalText.trim()) mode.form.requestSubmit();
+      if (mode.sending) return;
+      mode.sending = true;
+      const owner = principal, controller = recording.controller;
+      try {
+        await Promise.race([controller.finish(), new Promise(resolve => setTimeout(resolve, 1200))]);
+      } finally {
+        mode.sending = false;
+        if (recording?.controller === controller) cancel();
+      }
+      // In a new task: a quick finish settles inside this submit's dispatch, where the browser ignores requestSubmit.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (principal === owner && !document.hidden && !recording && mode.input.value.trim()) mode.form.requestSubmit();
     }, true);
   }
   window.addEventListener('codi-session', event => {
