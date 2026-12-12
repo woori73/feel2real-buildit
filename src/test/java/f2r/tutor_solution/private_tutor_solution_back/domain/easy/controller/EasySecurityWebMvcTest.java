@@ -13,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAccountService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAuditService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyBusinessCardAccountingService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyIncomeTaxEstimator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyReportService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyShopImportService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyBusinessService;
@@ -87,6 +88,7 @@ class EasySecurityWebMvcTest {
   @MockitoBean EasyExecutiveService executiveService;
   @MockitoBean EasyAuditService auditService;
   @MockitoBean EasyReportService reportService;
+  @MockitoBean EasyIncomeTaxEstimator incomeTaxEstimator;
   @MockitoBean EasyShopImportService shopImportService;
   @MockitoBean EasyCollectionIngestService collectionIngestService;
   @MockitoBean EasyCollectionManagementService collectionManagementService;
