@@ -150,6 +150,10 @@ codi:
     # 예전 단일 설정. 값이 있으면 위 세 자리를 모두 덮어쓴다(하위 호환).
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
+  # 받아쓰기 다듬기(POST /api/codi/dictation): 마이크 받아쓰기를 마치면 녹음을 OpenAI 받아쓰기 모델로 다시 받아쓴다. 열쇠는 위 ChatGPT 열쇠와 같다.
+  dictation:
+    enabled: ${CODI_DICTATION_ENABLED:true}
+    model: ${CODI_DICTATION_MODEL:gpt-transcribe}
   # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
   # 최근 keep-turns문답·keep-tokens 안쪽은 원문 그대로 둔다. 200K 창에서 도구·지시·사진·출력 여유를 빼고도 넉넉하게 잡았다.
   compact:

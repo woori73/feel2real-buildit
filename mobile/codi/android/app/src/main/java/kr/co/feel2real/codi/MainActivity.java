@@ -32,6 +32,9 @@ public class MainActivity extends BridgeActivity {
         // 받아쓰기 동안 인식기 알림음(삐 소리)을 끈다. 끝나면 코디가 끈 소리만 되돌린다.
         // 화면을 다시 만들 때도 같은 기록을 써야 끈 소리를 빠짐없이 되돌린다.
         if (SpeechRecognition.sessionAudio == null) SpeechRecognition.sessionAudio = new SpeechEarcons();
+        // 받아쓰기 녹음(Android 13+): 인식기와 같은 소리를 메모리에 모아, 마치면 서버가 정확한 글로 다시 받아쓴다.
+        if (SpeechRecognition.audioTap == null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU)
+            SpeechRecognition.audioTap = new DictationRecorder();
     }
 
     // 뒤로 가기: WebView 앞 화면(예: 학원 관리 홈 → 코디 대화)이 있으면 돌아가고, 없을 때만 앱을 뒤로 보낸다(종료하지 않음).
