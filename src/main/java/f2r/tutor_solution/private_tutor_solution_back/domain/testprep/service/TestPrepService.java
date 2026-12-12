@@ -37,10 +37,14 @@ public class TestPrepService {
   public static final String KIND_SAT = "SAT";
   public static final String KIND_NAESIN = "NAESIN";
   public static final String KIND_TOEIC = "TOEIC";
+  /** 예비고1·고2 디지털 영어 모의고사(1~7부)를 재원생 앱 배정용으로 옮긴 회차(2026-12-12). 맞힌 문항 수로 채점한다. */
+  public static final String KIND_PREHIGH = "PREHIGH";
   public static final String TOEIC_DISCLAIMER =
       "F2R internal score estimate — not an official ETS TOEIC score.";
   public static final String NAESIN_DISCLAIMER =
       "F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.";
+  public static final String PREHIGH_DISCLAIMER =
+      "F2R 예비고1 디지털 모의고사 연습 점수(맞힌 문항 수)입니다. 실제 모의고사 등급이 아닙니다.";
   public static final String FIRST_SET_ONLY_MESSAGE =
       "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
@@ -281,7 +285,8 @@ public class TestPrepService {
 
     String kind = exam.getKind();
     boolean sat = KIND_SAT.equals(kind);
-    boolean naesin = KIND_NAESIN.equals(kind);
+    // 예비고1 모의고사도 내신처럼 맞힌 문항의 배점 합(문항당 1점)으로 채점한다.
+    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
     List<SectionScore> sections = new ArrayList<>();
     for (TpQuestion q : questions) {
@@ -689,6 +694,7 @@ public class TestPrepService {
 
   static String disclaimerFor(String kind) {
     if (KIND_NAESIN.equals(kind)) return NAESIN_DISCLAIMER;
+    if (KIND_PREHIGH.equals(kind)) return PREHIGH_DISCLAIMER;
     if (KIND_TOEIC.equals(kind)) return TOEIC_DISCLAIMER;
     return KIND_SAT.equals(kind) ? SAT_DISCLAIMER : BAND_DISCLAIMER;
   }

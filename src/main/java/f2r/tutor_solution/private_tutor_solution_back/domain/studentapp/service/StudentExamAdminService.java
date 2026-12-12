@@ -26,10 +26,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,11 +63,21 @@ public class StudentExamAdminService {
   private final ObjectMapper objectMapper;
   private final TpAttemptRepository attempts;
   private final StudentExamItemCheckRepository itemChecks;
+  /** 예비고1 모의고사 1~7부 배정(2026-12-12). 없으면(단위 테스트) 1~7부는 배정 목록에 나오지 않는다. */
+  private final PreHighAppExams preHigh;
 
   public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
       StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
       TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper,
       TpAttemptRepository attempts, StudentExamItemCheckRepository itemChecks) {
+    this(assignments, results, viewers, codes, students, exams, questions, users, objectMapper, attempts, itemChecks, null);
+  }
+
+  @Autowired
+  public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
+      StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
+      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper,
+      TpAttemptRepository attempts, StudentExamItemCheckRepository itemChecks, PreHighAppExams preHigh) {
     this.assignments = assignments;
     this.results = results;
     this.viewers = viewers;
@@ -75,6 +89,7 @@ public class StudentExamAdminService {
     this.objectMapper = objectMapper;
     this.attempts = attempts;
     this.itemChecks = itemChecks;
+    this.preHigh = preHigh;
   }
 
   /**
@@ -84,6 +99,8 @@ public class StudentExamAdminService {
   public static final Map<String, String> KIND_LABELS = Map.of(
       TestPrepService.KIND_NAESIN, "내신", TestPrepService.KIND_TOEIC, "TOEIC", "PRACTICE", "iBT", "VOCAB", "어휘",
       TestPrepService.KIND_SAT, "SAT");
+  /** 예비고1 모의고사 묶음 이름 앞머리(원장 배정 목록). */
+  public static final String PREHIGH_LABEL = "예비고1 모의고사";
   /** 배정 목록에 보일 순서. */
   public static final List<String> ASSIGNABLE_KINDS =
       List.of(TestPrepService.KIND_NAESIN, TestPrepService.KIND_TOEIC, "PRACTICE", "VOCAB", TestPrepService.KIND_SAT);
@@ -131,21 +148,30 @@ public class StudentExamAdminService {
     return new StudentPanel(s.getStudentId(), s.getName(), s.getStatus().name(), codes.status(businessId, studentId), list, done);
   }
 
-  /** 배정할 수 있는 시험: 공개된 디지털 회차 전부(내신·TOEIC·iBT·어휘·SAT 순, 종류 안에서는 올라온 순서). */
+  /**
+   * 배정할 수 있는 시험: 공개된 디지털 회차 전부(내신·TOEIC·iBT·어휘·SAT 순, 종류 안에서는 올라온 순서),
+   * 그 뒤에 예비고1 모의고사 1~7부 회차(부마다 한 묶음, 2026-12-12).
+   */
   @Transactional(readOnly = true)
   public List<ExamOption> exams() {
-    return assignableExams().stream()
+    List<ExamOption> list = new ArrayList<>(assignableExams().stream()
         .map(e -> new ExamOption(e.getExamCode(), e.getTitle(), questions.countByExamId(e.getExamId()), e.getKind(),
             KIND_LABELS.get(e.getKind())))
-        .toList();
+        .toList());
+    if (preHigh != null) {
+      preHigh.options().forEach(o -> list.add(new ExamOption(o.examCode(), o.title(), o.questionCount(),
+          PreHighAppExams.KIND, PREHIGH_LABEL + " " + o.group())));
+    }
+    return list;
   }
 
   public StudentPanel assign(Long businessId, Long studentId, String examCode, Long by) {
     EasyStudent s = student(studentId);
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
-    TpExam exam = exams.findByExamCodeAndStatus(examCode, "PUBLISHED")
-        .filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()))
-        .orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 시험이 아닙니다."));
+    // 예비고1 모의고사 회차는 처음 배정할 때 그 회차만 시험으로 만든다(PreHighAppExams).
+    Optional<TpExam> found = preHigh != null && PreHighAppExams.isPreHigh(examCode) ? preHigh.ensure(examCode)
+        : exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()));
+    TpExam exam = found.orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 시험이 아닙니다."));
     LocalDateTime now = LocalDateTime.now();
     assignments.findByBusinessIdAndStudentIdAndExamCode(businessId, studentId, exam.getExamCode())
         .ifPresentOrElse(a -> { if (!a.isActive()) a.restore(by, now); },
@@ -280,7 +306,8 @@ public class StudentExamAdminService {
   }
 
   private Map<String, TpExam> examMap() {
-    return assignableExams().stream()
+    return Stream.concat(assignableExams().stream(),
+            exams.findByKindAndStatusOrderByExamIdAsc(PreHighAppExams.KIND, "PUBLISHED").stream())
         .collect(Collectors.toMap(TpExam::getExamCode, Function.identity(), (a, b) -> a));
   }
 

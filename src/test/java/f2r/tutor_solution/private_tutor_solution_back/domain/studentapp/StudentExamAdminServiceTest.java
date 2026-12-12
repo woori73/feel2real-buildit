@@ -17,6 +17,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.S
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamAssignmentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamViewerRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.PreHighAppExams;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam;
@@ -126,6 +127,61 @@ class StudentExamAdminServiceTest {
     // when / then
     assertThatThrownBy(() -> service.assign(1L, 7L, "TP-X-1", 1L)).isInstanceOf(IllegalArgumentException.class);
     verify(assignments, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("given 처음 배정하는 예비고1 모의고사 회차 when 재원생에게 배정하면 then 그 회차를 시험으로 만든 뒤 배정이 저장된다")
+  void assign_preHighCreatesRoundOnFirstAssignment() {
+    // given
+    PreHighAppExams preHigh = mock(PreHighAppExams.class);
+    StudentExamAdminService withPreHigh = new StudentExamAdminService(assignments, results, viewers,
+        mock(StudentAppCodeService.class), students, exams, mock(TpQuestionRepository.class), users, new ObjectMapper(),
+        attempts, itemChecks, preHigh);
+    enrolled(7L);
+    TpExam round = exam(40L, "PREHIGH-P4-R03", "PREHIGH", "예비고1 모의고사 4부 · 수능 어휘 3회");
+    when(preHigh.ensure("PREHIGH-P4-R03")).thenReturn(Optional.of(round));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "PREHIGH-P4-R03")).thenReturn(Optional.empty());
+    // when
+    withPreHigh.assign(1L, 7L, "PREHIGH-P4-R03", 1L);
+    // then
+    verify(preHigh).ensure("PREHIGH-P4-R03");
+    verify(assignments).save(any());
+  }
+
+  @Test
+  @DisplayName("given 없는 예비고1 회차 when 배정하면 then 거절되고 배정은 저장되지 않는다")
+  void assign_preHighRejectsMissingRound() {
+    // given
+    PreHighAppExams preHigh = mock(PreHighAppExams.class);
+    StudentExamAdminService withPreHigh = new StudentExamAdminService(assignments, results, viewers,
+        mock(StudentAppCodeService.class), students, exams, mock(TpQuestionRepository.class), users, new ObjectMapper(),
+        attempts, itemChecks, preHigh);
+    enrolled(7L);
+    when(preHigh.ensure("PREHIGH-P4-R99")).thenReturn(Optional.empty());
+    // when / then
+    assertThatThrownBy(() -> withPreHigh.assign(1L, 7L, "PREHIGH-P4-R99", 1L)).isInstanceOf(IllegalArgumentException.class);
+    verify(assignments, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("given 예비고1 모의고사 회차 목록 when 배정 목록을 보면 then 기존 시험 뒤에 부 이름 묶음으로 나온다")
+  void exams_appendsPreHighRoundsGroupedByPart() {
+    // given
+    PreHighAppExams preHigh = mock(PreHighAppExams.class);
+    StudentExamAdminService withPreHigh = new StudentExamAdminService(assignments, results, viewers,
+        mock(StudentAppCodeService.class), students, exams, mock(TpQuestionRepository.class), users, new ObjectMapper(),
+        attempts, itemChecks, preHigh);
+    TpExam naesin = exam(3L, "N1", "NAESIN", "내신 1");
+    when(exams.findByKindAndStatusOrderByExamIdAsc("NAESIN", "PUBLISHED")).thenReturn(java.util.List.of(naesin));
+    when(preHigh.options()).thenReturn(java.util.List.of(
+        new PreHighAppExams.Option("PREHIGH-P4-R01", "예비고1 모의고사 4부 · 수능 어휘 1회", 50, "4부 · 수능 어휘")));
+    // when
+    var list = withPreHigh.exams();
+    // then
+    assertThat(list).extracting(StudentExamAdminService.ExamOption::examCode).containsExactly("N1", "PREHIGH-P4-R01");
+    assertThat(list.get(1).kind()).isEqualTo("PREHIGH");
+    assertThat(list.get(1).kindLabel()).isEqualTo("예비고1 모의고사 4부 · 수능 어휘");
+    assertThat(list.get(1).questionCount()).isEqualTo(50);
   }
 
   @Test
