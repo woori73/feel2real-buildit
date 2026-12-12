@@ -33,7 +33,7 @@ class McpServerGuideTest {
     // when / then: 적중 리포트·정답 찾기·Wiki 사용법은 같고, 확정 단계는 승인 카드 한 줄로 바뀐다
     assertThat(guide).contains("승인 카드", "f2r_hit_report_draft", "get_final_context", "get_material_pages",
         "f2r_naesin_answer_key", "f2r_hit_report_prepare_confirmation", "get_jikbo_context", "save_generated_test",
-        "직접 풀어서 채점할까요", "직접 풀이 기준");
+        "직접 풀어서 채점할까요", "직접 풀이 기준", "save_wiki_material");
     assertThat(guide).doesNotContain("confirm_token", "f2r_confirm", "workInstructions", "Claude가 직접", "Claude 풀이",
         "Claude 앱", "Code → 새 세션", "원장님", "원장이", "원장의", "studio:propose", "academy-move", "student-roster",
         "cafe", "assistant_room_post", "f2r_pc_task_upload_begin");
