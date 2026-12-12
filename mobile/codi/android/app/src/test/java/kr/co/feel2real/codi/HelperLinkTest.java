@@ -53,4 +53,56 @@ public class HelperLinkTest {
         assertFalse(HelperLink.trustedCert("", actual));
         assertFalse(HelperLink.trustedCert(colons.toString(), HelperLink.certDigest(new byte[] {9})));
     }
+
+    @Test
+    public void givenDownloadUrls_whenCheckingApkUrl_thenOnlyHttpsReleaseOrOwnServerApkPasses() {
+        // given
+        String release = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
+
+        // when / then
+        assertTrue(HelperLink.apkUrl(release, ORIGIN));
+        assertTrue(HelperLink.apkUrl("https://feel2real.co.kr/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://github.com/woori73/codi-helper/releases/latest", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://play.google.com/store/apps/details.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("http://github.com/woori73/codi-helper/x.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://evil.example/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl(null, ORIGIN));
+    }
+
+    @Test
+    public void givenEnabledAccessibilityList_whenCheckingHelper_thenOnlyHelperPackageCounts() {
+        // given
+        String on = "com.other/.Svc:" + HelperLink.ACCESSIBILITY_SERVICE;
+        String shortForm = "kr.co.feel2real.codi.helper/com.mobilerun.portal.service.MobilerunAccessibilityService";
+        String upstreamOnly = "com.mobilerun.portal/com.mobilerun.portal.service.MobilerunAccessibilityService";
+
+        // when / then
+        assertTrue(HelperLink.accessibilityOn(on));
+        assertTrue(HelperLink.accessibilityOn(shortForm));
+        assertFalse(HelperLink.accessibilityOn(upstreamOnly));
+        assertFalse(HelperLink.accessibilityOn("kr.co.feel2real.codi.helperx/.Svc"));
+        assertFalse(HelperLink.accessibilityOn(""));
+        assertFalse(HelperLink.accessibilityOn(null));
+    }
+
+    @Test
+    public void givenLinks_whenCheckingPhoneLink_thenOnlyCodiPhoneOpensConnectScreen() {
+        // given / when / then
+        assertTrue(HelperLink.isPhoneLink("codi://phone"));
+        assertTrue(HelperLink.isPhoneLink("codi://phone?from=helper"));
+        assertFalse(HelperLink.isPhoneLink("codi://phonex"));
+        assertFalse(HelperLink.isPhoneLink("codi://voice"));
+        assertFalse(HelperLink.isPhoneLink(null));
+        assertEquals("https://feel2real.co.kr/codi/phone", HelperLink.phoneUrl(ORIGIN));
+    }
+
+    @Test
+    public void givenCurrentPage_whenReturningFromHelper_thenOnlyPhonePageIsKept() {
+        // given / when / then
+        assertTrue(HelperLink.onPhonePage("https://feel2real.co.kr/codi/phone", ORIGIN));
+        assertTrue(HelperLink.onPhonePage("https://feel2real.co.kr/codi/phone?auto=1", ORIGIN));
+        assertFalse(HelperLink.onPhonePage("https://feel2real.co.kr/codi", ORIGIN));
+        assertFalse(HelperLink.onPhonePage("https://feel2real.co.kr/codi/phonebook", ORIGIN));
+        assertFalse(HelperLink.onPhonePage(null, ORIGIN));
+    }
 }

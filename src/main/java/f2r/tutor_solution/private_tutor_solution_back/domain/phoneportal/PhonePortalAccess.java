@@ -38,6 +38,9 @@ public class PhonePortalAccess {
   private final boolean configEnabled;
   /** 휴대폰 작업이 필요했는데 아직 연결 전인 사용자(코디 화면이 설치 카드를 다시 띄운다). 메모리에만 둔다. */
   private final java.util.Set<Long> needed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  /** 연결 뒤 이어서 할 휴대폰 작업 목표(사용자당 하나, 메모리에만, 한 번 읽으면 지운다). */
+  private final java.util.Map<Long, String> resume = new java.util.concurrent.ConcurrentHashMap<>();
+  static final int MAX_RESUME = 300;
 
   PhonePortalAccess(PhonePortalStore store, PhonePortalConnections connections, InstantSource clock,
       @Value("${codi.phone-portal.enabled:true}") boolean configEnabled) {
@@ -114,9 +117,22 @@ public class PhonePortalAccess {
     needed.add(userId);
   }
 
+  /** 휴대폰 작업을 시켰는데 연결 전·접속 끊김이었다: 연결 카드를 띄우고, 연결되면 그 목표를 이어서 한다(빈 목표면 잇지 않음). */
+  public void markNeeded(long userId, String goal) {
+    needed.add(userId);
+    String text = goal == null ? "" : goal.strip();
+    if (text.isEmpty()) resume.remove(userId);
+    else resume.put(userId, text.length() > MAX_RESUME ? text.substring(0, MAX_RESUME) : text);
+  }
+
   /** 설치 카드를 다시 보여 줘야 하는가(한 번 읽으면 지운다). */
   public boolean takeNeeded(long userId) {
     return needed.remove(userId);
+  }
+
+  /** 연결 뒤 이어서 할 목표(한 번 읽으면 지운다). 없으면 null. */
+  public String takeResume(long userId) {
+    return resume.remove(userId);
   }
 
   public Status status(long userId) {

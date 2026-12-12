@@ -9,9 +9,10 @@ import java.util.Locale;
 /**
  * 「코디 도우미」(휴대폰 조작 앱)와의 연결 규칙. 안드로이드 화면 없이 시험할 수 있게 순수 Java 로 둔다.
  *
- * <p>코디 앱은 도우미 코드를 품지 않고, 설치 권한(REQUEST_INSTALL_PACKAGES)도 쓰지 않는다. 설치는 브라우저·스토어가 하고, 연결은
- * 도우미 포크가 공개하는 연결 화면(명시적 intent) 하나로만 한다. 그 화면은 코디 서명인지 확인한 뒤 「코디와 연결할까요?」를 묻는다.
- * 코디 쪽도 받는 앱의 서명 지문을 빌드 설정과 대조하고, 지문이 비어 있으면 자동 연결을 끄고 복사 연결로 안내한다.
+ * <p>코디 앱은 도우미 코드를 품지 않는다. 설치(원장 확정 2026-12-12, 설치 단계 줄이기): 서명 지문이 빌드 설정에 있으면 코디가 도우미
+ * APK 하나만 직접 받아 서명 지문을 대조한 뒤 시스템 설치 창(PackageInstaller 세션)을 띄운다(「설치」는 사람). 지문이 비어 있거나
+ * 설치 권한이 없으면 예전처럼 브라우저·스토어가 설치한다. 연결은 도우미 포크가 공개하는 연결 화면(명시적 intent) 하나로만 한다.
+ * 그 화면은 코디 서명인지 확인한 뒤 「코디와 연결할까요?」를 묻는다. 지문이 비어 있으면 자동 연결을 끄고 복사 연결로 안내한다.
  */
 final class HelperLink {
   private HelperLink() {}
@@ -23,6 +24,12 @@ final class HelperLink {
   static final String EXTRA_TOKEN = "token";
   /** 원본 오픈소스 앱(자동 연결 통로가 없어 복사 연결). */
   static final String UPSTREAM_PACKAGE = "com.mobilerun.portal";
+  /** 도우미의 접근성 서비스(포크는 코드 패키지를 원본 그대로 둔다). */
+  static final String ACCESSIBILITY_SERVICE = FORK_PACKAGE + "/com.mobilerun.portal.service.MobilerunAccessibilityService";
+  /** 도우미의 「코디에서 연결하기」가 여는 링크 → 코디의 「내 폰 연결」 화면. */
+  static final String PHONE_LINK = "codi://phone";
+  /** 코디가 직접 받는 APK 크기 상한(도우미 릴리스는 수십 MB). */
+  static final long MAX_APK_BYTES = 120L * 1024 * 1024;
 
   /** 설치 화면으로 열어도 되는 주소: https 의 Play 스토어·GitHub 릴리스·코디 서버만. */
   static boolean installUrl(String url, String origin) {
@@ -31,6 +38,39 @@ final class HelperLink {
     String host = uri.getHost().toLowerCase(Locale.ROOT);
     return host.equals("play.google.com") || host.equals("github.com")
         || (origin != null && origin.equals("https://" + host));
+  }
+
+  /** 코디가 직접 받아 설치할 APK 주소: https 의 GitHub 릴리스 또는 코디 서버의 .apk 만(Play 는 스토어가 설치). 받은 뒤 서명 지문을 다시 본다. */
+  static boolean apkUrl(String url, String origin) {
+    URI uri = parse(url);
+    if (!installUrl(url, origin) || uri.getPath() == null || !uri.getPath().endsWith(".apk")) return false;
+    return !"play.google.com".equals(uri.getHost().toLowerCase(Locale.ROOT));
+  }
+
+  /**
+   * 설정의 ENABLED_ACCESSIBILITY_SERVICES(「패키지/클래스」를 ':'로 이은 글)에 도우미 서비스가 켜져 있는가.
+   * 클래스는 짧은 꼴(.service.X)로 적히기도 해서 패키지로만 본다(도우미 접근성 서비스는 하나뿐).
+   */
+  static boolean accessibilityOn(String enabledServices) {
+    if (enabledServices == null) return false;
+    for (String entry : enabledServices.split(":")) {
+      if (entry.trim().startsWith(FORK_PACKAGE + "/")) return true;
+    }
+    return false;
+  }
+
+  static boolean isPhoneLink(String uri) {
+    return uri != null && (uri.equals(PHONE_LINK) || uri.startsWith(PHONE_LINK + "?") || uri.startsWith(PHONE_LINK + "/"));
+  }
+
+  static String phoneUrl(String origin) {
+    return origin + "/codi/phone";
+  }
+
+  /** 이미 「내 폰 연결」 화면이면 새로 읽지 않는다(설치·연결을 이어 가던 화면 상태를 지킨다). */
+  static boolean onPhonePage(String current, String origin) {
+    String page = phoneUrl(origin);
+    return current != null && (current.equals(page) || current.startsWith(page + "?") || current.startsWith(page + "#"));
   }
 
   /** 도우미에 넘겨도 되는 연결 주소: 코디 서버의 wss /ws/phone-portal 만. */

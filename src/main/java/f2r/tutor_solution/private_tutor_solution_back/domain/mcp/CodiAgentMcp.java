@@ -57,7 +57,10 @@ public class CodiAgentMcp {
         "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
             + " goal에는 사용자가 원하는 결과를 그대로 적습니다. 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
             + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
-            + " 휴대폰이 아직 연결되지 않았으면 연결 안내 결과가 돌아옵니다. 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
+            + " 사용자가 「내 폰 연결해 줘」처럼 연결 자체를 원해도 그 말을 goal에 넣어 부릅니다."
+            + " 휴대폰이 연결 전이거나 접속이 끊겼으면(NOT_CONNECTED·OFFLINE) 대화 화면에 「코디 도우미 설치하고 연결」 버튼 카드가 자동으로 뜨고,"
+            + " 연결되면 그 목표를 이어서 합니다. 그때 답은 카드의 버튼을 누르면 된다는 한 줄로 하고, 앱을 직접 켜라는 안내는 쓰지 않습니다."
+            + " 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과")),
             "required", List.of("goal"), "additionalProperties", false));
@@ -465,7 +468,8 @@ public class CodiAgentMcp {
       }
       metadata.put("note", "사용자가 승인 카드에서 누르면 그 동작 하나만 실행합니다. 아직 누르지 않았습니다.");
     }
-    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NOT_CONNECTED)
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NOT_CONNECTED
+        || result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.OFFLINE)
       metadata.put("setupUrl", "/codi/phone");
     if (result.screenshots().isEmpty()) return new ToolReply(metadata, false);
     metadata.put("images", result.screenshots().size());

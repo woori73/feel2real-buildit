@@ -88,13 +88,22 @@ class PhonePortalController {
     return body;
   }
 
-  /** 코디 대화 화면의 「코디 도우미 설치」 카드용: 연결 전인지, 휴대폰 작업이 막 필요했는지. */
+  /**
+   * 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용. 연결 전이면 늘 show, 열쇠는 있는데 휴대폰이 접속해 있지 않으면 휴대폰 작업이
+   * 막 필요했을 때(needed)만 show. reason=new(처음 연결)|offline(다시 잇기). resume=연결 뒤 이어서 할 목표(한 번만, 없으면 null).
+   */
   @GetMapping("/api/codi/phone/offer")
   @ResponseBody
   ResponseEntity<Map<String, Object>> offer(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
     var status = access.status(principal.userId());
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
-        "show", status.available() && !status.issued(), "needed", access.takeNeeded(principal.userId())));
+    boolean needed = access.takeNeeded(principal.userId());
+    boolean offline = status.issued() && !status.online();
+    var body = new LinkedHashMap<String, Object>();
+    body.put("show", status.available() && (!status.issued() || (needed && offline)));
+    body.put("needed", needed);
+    body.put("reason", status.issued() ? "offline" : "new");
+    body.put("resume", needed ? access.takeResume(principal.userId()) : null);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
   }
 
   @GetMapping("/api/codi/phone")

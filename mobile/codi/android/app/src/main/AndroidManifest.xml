@@ -90,6 +90,13 @@
                 <data android:scheme="codi" android:host="voice" />
             </intent-filter>
 
+            <!-- 「코디 도우미」의 「코디에서 연결하기」(codi://phone)가 코디의 「내 폰 연결」 화면을 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="codi" android:host="phone" />
+            </intent-filter>
+
             <!-- 기본 디지털 비서 후보: 설정 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화를 연다. -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
@@ -157,4 +164,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- 통화 중 다른 앱 위에 작은 코디를 띄운다. 사용자가 설정에서 직접 켤 때만(거부해도 통화는 알림으로 이어짐). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 「코디 도우미 설치하고 연결」: 서명 지문이 맞는 도우미 APK 하나만 시스템 설치 창으로 설치한다(「설치」는 사람).
+         스토어판에서 이 줄을 빼면 예전처럼 브라우저·스토어 설치로 돌아간다(CodiHelperPlugin.canInstall). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

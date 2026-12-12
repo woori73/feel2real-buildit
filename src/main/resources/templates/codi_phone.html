@@ -4,8 +4,9 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>내 폰 연결 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
-  <link rel="stylesheet" href="/css/codi_phone.css?v=1">
-  <script defer src="/js/codi_phone.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_phone.css?v=2-auto">
+  <script defer src="/js/codi_phone_setup.js?v=1"></script>
+  <script defer src="/js/codi_phone.js?v=2-auto"></script>
 </head>
 <body class="codi-page" th:attr="data-install-url=${installUrl},data-from-play=${fromPlay}">
 <header><strong>F2R 코디</strong><a href="/codi">‹ 코디</a></header>
@@ -37,6 +38,19 @@
     </ul>
     <label class="agree"><input type="checkbox" id="agree"> 위 내용을 읽었고 연결에 동의해요</label>
     <button type="button" id="start" class="primary" disabled>동의하고 연결 시작</button>
+  </section>
+
+  <section id="autoBox" class="phone-card" hidden aria-live="polite">
+    <h2>코디 도우미 설치하고 연결</h2>
+    <p id="autoText" class="note">버튼 하나로 설치부터 연결까지 이어서 해요. 휴대폰이 묻는 「설치」·「연결」·「허용」만 직접 눌러 주세요.</p>
+    <button type="button" id="autoStart" class="primary">코디 도우미 설치하고 연결</button>
+    <div id="restrictedBox" hidden>
+      <div class="actions">
+        <button type="button" id="restrictedInfo">앱 정보 열기</button>
+        <button type="button" id="restrictedAccess">접근성 다시 열기</button>
+      </div>
+    </div>
+    <p><button type="button" id="showManual" class="link">직접 할게요</button></p>
   </section>
 
   <ol id="steps" class="steps" hidden>

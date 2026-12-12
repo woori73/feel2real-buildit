@@ -53,6 +53,52 @@ class PhoneTaskLoopTest {
     // then
     assertThat(result.status()).isEqualTo(Status.NOT_CONNECTED);
     assertThat(result.summary()).contains("내 폰 연결");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenIssuedButPhoneNotOnline_whenRunning_thenOfflineAndCardRequestedWithGoal() {
+    // given
+    access.issue(7, true);
+
+    // when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(result.summary()).contains("카드");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenConnectRequest_whenNotConnected_thenCardWithoutResumeAndWhenOnline_thenAlreadyConnected() {
+    // given
+    var notYet = loop(5, 60).run(7, "내 폰 연결해 줘");
+    access.takeNeeded(7);
+    String resume = access.takeResume(7);
+    phone(8, "{}");
+
+    // when
+    var online = loop(5, 60).run(8, "내 폰 연결해 줘");
+
+    // then
+    assertThat(notYet.status()).isEqualTo(Status.NOT_CONNECTED);
+    assertThat(resume).isNull();
+    assertThat(online.status()).isEqualTo(Status.DONE);
+    assertThat(online.summary()).contains("이미 연결");
+  }
+
+  @Test
+  void givenGoals_whenCheckingConnectOnly_thenOnlyConnectRequestsMatch() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.connectOnly("내 폰 연결해 줘")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("휴대폰 연결")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("코디 도우미 설치해 줘")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("카톡 열어서 사진 보내 줘")).isFalse();
+    assertThat(PhoneTaskLoop.connectOnly("와이파이 연결해 줘")).isFalse();
+    assertThat(PhoneTaskLoop.connectOnly(null)).isFalse();
   }
 
   @Test
