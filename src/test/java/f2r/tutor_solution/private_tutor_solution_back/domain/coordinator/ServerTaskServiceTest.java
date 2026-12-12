@@ -120,4 +120,33 @@ class ServerTaskServiceTest {
     assertThat(cost).isEqualByComparingTo("6750");
     assertThat(label).isEqualTo("이번 일 약 6,750원 · 이번 달 청구 예정 12,345원 (MVP 기간 무료)");
   }
+
+  @Test
+  void givenOwnQueuedJob_whenCancel_thenCancelled() {
+    // given
+    var job = requested();
+    when(jobs.findLockedByJobIdAndKind(job.getJobId(), ServerTaskService.KIND)).thenReturn(Optional.of(job));
+
+    // when
+    var out = service.cancel(owner, job.getJobId());
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.CANCELLED);
+    assertThat(job.getStatus()).isEqualTo(CoordJob.CANCELLED);
+  }
+
+  @Test
+  void givenStartedOrOtherUsersJob_whenCancel_thenRefused() {
+    // given
+    var job = requested();
+    when(jobs.findLockedByJobIdAndKind(job.getJobId(), ServerTaskService.KIND)).thenReturn(Optional.of(job));
+    var stranger = new AuthenticatedPrincipal(8L, "other", "TUTOR");
+
+    // when / then
+    assertThatThrownBy(() -> service.cancel(stranger, job.getJobId())).isInstanceOf(AccessDeniedException.class);
+    service.claim(job.getJobId());
+    assertThatThrownBy(() -> service.cancel(owner, job.getJobId()))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("이미 시작한 일");
+    assertThat(job.getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
 }

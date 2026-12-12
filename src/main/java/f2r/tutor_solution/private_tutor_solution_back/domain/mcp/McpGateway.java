@@ -138,7 +138,8 @@ public class McpGateway {
       Map.entry(McpAssistantTaskTools.ASSIGN, "비서에게 일 맡기기"),
       Map.entry(McpAssistantTaskTools.STATUS, "맡긴 일 상태"),
       Map.entry(McpServerTaskTools.REQUEST, "세븐에게 맡기기"),
-      Map.entry(McpServerTaskTools.LIST, "세븐에게 맡긴 일 현황"));
+      Map.entry(McpServerTaskTools.LIST, "세븐에게 맡긴 일 현황"),
+      Map.entry(McpServerTaskTools.CANCEL, "세븐에게 맡긴 일 취소"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -986,7 +987,7 @@ public class McpGateway {
         List.of()));
     out.add(tool("f2r_pc_task_list",
         "문제제작 현황(제작 대기열): open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
-            + " includeDone=true면 최근 끝난 작업도. 학원 원장은 자기 요청만 봅니다.",
+            + " stalled=true는 하루 넘게 멈춘 작업(f2r_pc_task_cancel로 취소 가능). includeDone=true면 최근 끝난 작업도(요약은 짧게). 학원 원장은 자기 요청만 봅니다.",
         Map.of("worker", string(), "includeDone", Map.of("type", "boolean")), List.of()));
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
@@ -1039,7 +1040,7 @@ public class McpGateway {
             + " 같은 jobId + confirm_token으로 다시 부르세요. 원장님 답 없이 다시 부르지 마세요(토큰 30분).",
         Map.of("jobId", string(), "confirm_token", string()), List.of("jobId")));
     out.add(writeTool("f2r_pc_task_cancel",
-        "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
+        "본인 제작 작업을 취소합니다: 아직 아무 기기도 가져가지 않은 대기 작업, 또는 f2r_pc_task_list에서 stalled=true인(하루 넘게 멈춘) 처리 중 작업.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(draftTool("f2r_exam_assign",
         "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
@@ -1229,7 +1230,13 @@ public class McpGateway {
             "instructions", Map.of("type", "string", "maxLength", 3000),
             "source", Map.of("type", "string", "maxLength", 300), "requestId", string()),
         List.of("type", "instructions", "requestId")));
-    out.add(tool(McpServerTaskTools.LIST, "맡긴 일 최근 10건의 상태.", Map.of(), List.of()));
+    out.add(tool(McpServerTaskTools.LIST, "맡긴 일 현황: tasks(장부·Wiki 서버 작업 최근 10건),"
+        + " open(코디 「맡긴 일」 카드와 같은 끝나지 않은 제작·인강·서버 작업 전부 — jobId·kind·phase·title·cancellable).",
+        Map.of(), List.of()));
+    out.add(writeTool(McpServerTaskTools.CANCEL,
+        "맡긴 일 취소: f2r_task_list의 open에서 cancellable=true인 jobIds를 한 번에 취소합니다(본인 작업만)."
+            + " 제작은 대기 중·하루 넘게 멈춘 것, 인강은 렌더 시작 전(예약 환원), 서버 작업은 시작 전만. 안 되는 것은 skipped에 이유가 옵니다.",
+        Map.of("jobIds", Map.of("type", "array", "items", string(), "maxItems", 50)), List.of("jobIds")));
   }
 
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */

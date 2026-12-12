@@ -113,6 +113,21 @@ public class ServerTaskService {
         plan.path("source").asText("")));
   }
 
+  /** 본인의 대기 중 작업 취소. 작업자가 가져간 뒤(처리 중)에는 취소하지 않는다(멈춘 작업은 서버 작업자가 정리). */
+  @Transactional
+  public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
+    var job = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .filter(j -> p != null && j.getUserId().equals(p.userId()))
+        .orElseThrow(() -> new AccessDeniedException("본인 작업만 취소할 수 있습니다."));
+    if (!CoordJob.QUEUED.equals(job.getStatus())) {
+      throw new IllegalStateException("세븐이 이미 시작한 일이라 취소할 수 없어요.");
+    }
+    job.moveTo(CoordJob.CANCELLED, now());
+    jobs.save(job);
+    log(jobId, CoordJob.QUEUED, CoordJob.CANCELLED, "취소");
+    return view(job);
+  }
+
   /** 진행 기록(화면 상태 카드용). 내용·이름은 넣지 않는다. */
   @Transactional
   public void progress(String jobId, String message) {

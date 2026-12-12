@@ -371,6 +371,76 @@ class CoordPcTaskServiceTest {
     assertThatThrownBy(() -> service.cancel(ADMIN, b)).isInstanceOf(IllegalStateException.class);
   }
 
+  @Test
+  @DisplayName("given 하루 넘게 멈춘 처리 중 작업 when cancel then 현황판과 같은 규칙으로 취소된다")
+  void cancelStalledRunning() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+
+    // when
+    var out = service.cancel(ADMIN, id);
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.CANCELLED);
+    assertThat(history.getLast().getMessage()).isEqualTo("원장이 멈춘 제작 작업을 취소");
+  }
+
+  @Test
+  @DisplayName("given 방금 가져간 처리 중 작업 when cancel then 짧은 안내로 거절한다")
+  void cancelFreshRunningRefused() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(60);
+
+    // when & then
+    assertThatThrownBy(() -> service.cancel(ADMIN, id)).isInstanceOf(IllegalStateException.class)
+        .hasMessage("기기가 처리 중인 작업이라 취소할 수 없어요. 하루 넘게 멈추면 취소할 수 있어요.");
+    assertThat(store.get(id).getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 다른 사람의 멈춘 작업 when cancel then 본인 작업만 취소할 수 있다")
+  void cancelOthersStalledRefused() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+    var stranger = new AuthenticatedPrincipal(2L, "other", "ADMIN");
+
+    // when & then
+    assertThatThrownBy(() -> service.cancel(stranger, id)).isInstanceOf(AccessDeniedException.class);
+    assertThat(store.get(id).getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 멈춘 작업·긴 요약의 끝난 작업 when list then stalled 표시와 120자 요약")
+  void listMarksStalledAndTrimsDone() {
+    // given
+    String stalled = queued();
+    service.claim(ADMIN, stalled, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+    String fresh = (String) service.request(ADMIN, "c", expected("req-pc-0007")).get("jobId");
+    String finished = (String) service.request(ADMIN, "c", expected("req-pc-0008")).get("jobId");
+    String longSummary = "가".repeat(500);
+    store.get(finished).complete(JSON.writeValueAsString(Map.of("summary", longSummary)), LocalDateTime.now(clock));
+
+    // when
+    var out = service.list(ADMIN, true, null);
+
+    // then
+    var open = (List<Map<String, Object>>) out.get("open");
+    assertThat(open).filteredOn(v -> v.get("jobId").equals(stalled)).singleElement()
+        .satisfies(v -> assertThat(v).containsEntry("stalled", true));
+    assertThat(open).filteredOn(v -> v.get("jobId").equals(fresh)).singleElement()
+        .satisfies(v -> assertThat(v).doesNotContainKey("stalled"));
+    var done = (List<Map<String, Object>>) out.get("done");
+    var summary = (String) ((Map<String, Object>) done.getFirst().get("result")).get("summary");
+    assertThat(summary).hasSize(CoordPcTaskService.DONE_SUMMARY_MAX + 1).endsWith("…");
+  }
+
   /** 테스트에서 시간을 앞으로 돌리는 시계. */
   static final class MutableClock extends Clock {
     private Instant now;

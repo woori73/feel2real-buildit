@@ -101,6 +101,8 @@ public class CoordPcTaskService {
   /** 다운로드 링크는 F2R 사이트 주소만 받는다(다른 사이트 링크를 메일로 퍼뜨리지 않음). */
   static final List<String> DOWNLOAD_HOSTS = List.of("https://feel2real.co.kr/", "https://www.feel2real.co.kr/");
   static final int MAX_DOWNLOADS = 10;
+  /** 끝난 작업 목록에 싣는 요약 길이. */
+  static final int DONE_SUMMARY_MAX = 120;
 
   private final CodiProductionUsage usage;
 
@@ -302,9 +304,12 @@ public class CoordPcTaskService {
         if (!tutor && worker != null && !worker.isBlank() && CoordJob.QUEUED.equals(j.getStatus())) {
           v.put("claimable", waitLeftMinutes(j, worker.strip().toUpperCase()) == 0);
         }
+        if (CoordFactoryService.stalled(j, events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId()), LocalDateTime.now(clock))) {
+          v.put("stalled", true);
+        }
         open.add(v);
       }
-      else if (includeDone) done.add(view(j, false));
+      else if (includeDone) done.add(compactDone(view(j, false)));
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("open", open);
@@ -577,17 +582,49 @@ public class CoordPcTaskService {
     return out;
   }
 
-  /** 대기 중인 작업 취소(이미 처리 중이면 거절). */
+  /**
+   * 대기 중인 작업 취소. 처리 중이면 현황판 「멈춘 작업 취소」와 같은 규칙({@link CoordFactoryService#stalled})으로
+   * 하루 넘게 멈춘 것만 취소하고, 아직 움직이는 작업은 거절한다.
+   */
   @Transactional
   public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
     if (!CoordinatorMcpPolicy.allowsOnboarding(p)) throw new AccessDeniedException("원장 또는 관리자만 쓸 수 있습니다.");
     CoordJob j = findTask(jobId);
     if (!j.getUserId().equals(p.userId())
         || "TUTOR".equals(p.role()) && !tenantJob(j, usage.account(p))) throw new AccessDeniedException("본인 작업만 취소할 수 있습니다.");
+    if (CoordJob.RUNNING.equals(j.getStatus())) return cancelStalled(p, j);
     if (!CoordJob.QUEUED.equals(j.getStatus())) throw new IllegalStateException("대기 중인 작업만 취소할 수 있습니다.");
     j.moveTo(CoordJob.CANCELLED, LocalDateTime.now(clock));
     log(j, "MCP", p.loginId(), CoordJob.QUEUED, CoordJob.CANCELLED, "PC 작업 취소");
     return view(j, false);
+  }
+
+  /** 처리 중 작업은 잠근 뒤 이력을 읽어, 그사이 단계 보고가 들어왔으면 취소하지 않는다. */
+  private Map<String, Object> cancelStalled(AuthenticatedPrincipal p, CoordJob found) {
+    CoordJob j = jobs.findLockedByJobIdAndKind(found.getJobId(), KIND).orElse(found);
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (!CoordFactoryService.stalled(j, events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId()), now)) {
+      throw new IllegalStateException("기기가 처리 중인 작업이라 취소할 수 없어요. 하루 넘게 멈추면 취소할 수 있어요.");
+    }
+    j.moveTo(CoordJob.CANCELLED, now);
+    log(j, "MCP", p.loginId(), CoordJob.RUNNING, CoordJob.CANCELLED, "원장이 멈춘 제작 작업을 취소");
+    return view(j, false);
+  }
+
+  /** 끝난 작업 목록은 짧게: 요약·실패 이유를 줄여 대화 토큰을 아낀다(내려받기 링크는 그대로). */
+  private static Map<String, Object> compactDone(Map<String, Object> v) {
+    if (v.get("result") instanceof Map<?, ?> r && r.get("summary") instanceof String summary) {
+      Map<String, Object> result = new LinkedHashMap<>();
+      r.forEach((k, val) -> result.put(String.valueOf(k), val));
+      result.put("summary", shorten(summary));
+      v.put("result", result);
+    }
+    if (v.get("error") instanceof String error) v.put("error", shorten(error));
+    return v;
+  }
+
+  private static String shorten(String s) {
+    return s.length() > DONE_SUMMARY_MAX ? s.substring(0, DONE_SUMMARY_MAX) + "…" : s;
   }
 
   /* ---------------- 할 일 지시문 ---------------- */
