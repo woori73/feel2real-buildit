@@ -1390,6 +1390,15 @@ LMS 주소가 성립하지 않는다(404).
 - 규칙: `src/main/resources/easy/tax-rules/income-<연도>.json`(값마다 근거 조문). 규칙 파일이 없는 연도는 `400`. 다른 종합소득·감면·가산세·전자신고세액공제·부양가족 요건 판정은 넣지 않는다.
 - 관련 코드: `EasyReportController`, `EasyIncomeTaxEstimator`.
 
+### ✅ GET /api/admin/easy/tax-calendar?from&to&sincereCheck&semiAnnualWithholding
+
+- 목적: 학원(면세 개인사업자) **세무 달력**. 기간 안의 신고·납부 기한을 날짜순으로 준다. 기한이 토·일요일·공휴일이면 다음 날로 미룬다(국세기본법 제5조①).
+- Query: `from`·`to`(ISO 날짜, 생략 시 오늘(서울)부터 90일, 최대 400일), `sincereCheck`(성실신고확인대상이면 종소세 6월 30일, 기본 false), `semiAnnualWithholding`(원천세 반기납부 승인이면 매월 대신 1월·7월, 기본 false).
+- 항목: 원천세(매월 10일), 간이지급명세서(매월 말일), 사업장현황신고(2월 10일), 지급명세서(3월 10일), 종소세·지방소득세(5월 31일 / 성실 6월 30일), 원천세 반기납부(1월·7월 10일), 중간예납(11월 30일).
+- Response: `200 OK` — `from`, `to`, `items[]{date, originalDate, moved, key, title, basis, note, holidayChecked}`, `notes[]`. 거꾸로 된 기간·400일 초과는 `400`.
+- 규칙·공휴일: `src/main/resources/easy/tax-rules/tax-calendar.json`(2025~2027년 공휴일). 공휴일표가 없는 해는 주말만 반영하고 `holidayChecked=false`. 부가세 기한은 넣지 않는다(학원 교습 면세).
+- 관련 코드: `EasyReportController`, `EasyTaxCalendar`.
+
 ### ✅ POST /api/admin/easy/corrections/preview, GET /api/admin/easy/corrections/logs?businessId&txnId
 
 - 목적: AI 수정 계약 — preview는 미적용 before/after + 변경점/경고, logs는 append-only 감사 로그. 수정·resolve·삭제 시 자동 기록된다.

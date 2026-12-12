@@ -5,11 +5,15 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyFiling
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyFilingReferenceResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyIncomeTaxEstimateResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyIncomeTaxResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyTaxCalendarResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyYearPlResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyIncomeTaxEstimator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyReportService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxCalendar;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxGrade;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +35,7 @@ public class EasyReportController {
 
   private final EasyReportService reportService;
   private final EasyIncomeTaxEstimator incomeTaxEstimator;
+  private final EasyTaxCalendar taxCalendar;
 
   @GetMapping("/pl")
   public ResponseEntity<EasyYearPlResponse> yearPl(
@@ -84,5 +89,24 @@ public class EasyReportController {
     long businessIncome = reportService.incomeTax(fiscalYear).combinedProfit();
     return ResponseEntity.ok(incomeTaxEstimator.estimate(fiscalYear,
         new EasyIncomeTaxEstimator.Input(businessIncome, persons, yellowUmbrella, withheld)));
+  }
+
+  /** 학원 세무 달력 — 기간 안의 신고·납부 기한(휴일이면 다음 날). 기본 오늘부터 90일. */
+  @GetMapping("/tax-calendar")
+  public ResponseEntity<EasyTaxCalendarResponse> taxCalendar(
+      @RequestParam(value = "from", required = false)
+      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+      java.time.LocalDate from,
+      @RequestParam(value = "to", required = false)
+      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+      java.time.LocalDate to,
+      @RequestParam(value = "sincereCheck", defaultValue = "false") boolean sincereCheck,
+      @RequestParam(value = "semiAnnualWithholding", defaultValue = "false")
+      boolean semiAnnualWithholding) {
+    java.time.LocalDate start = from == null
+        ? java.time.LocalDate.now(EasyTaxGrade.SEOUL) : from;
+    java.time.LocalDate end = to == null ? start.plusDays(90) : to;
+    return ResponseEntity.ok(taxCalendar.between(start, end,
+        new EasyTaxCalendar.Options(sincereCheck, semiAnnualWithholding)));
   }
 }
