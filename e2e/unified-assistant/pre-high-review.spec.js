@@ -115,7 +115,8 @@ test('given 같은 방식의 응시(새 브라우저 세션) when 390px 휴대�
   await page.locator('[data-action="start"]').click();
   // then
   const card = page.locator('[data-qid="r2"]');
-  await expect(card).toHaveClass(/ec-focus/);
+  // 결과(문항 그림 포함)를 처음 그리는 데 CI에서 5초를 넘길 때가 있다
+  await expect(card).toHaveClass(/ec-focus/, { timeout: 20000 });
   await expect(card).toBeInViewport();
   await expect(page.locator('#ec-bar')).toContainText('19번');
   expect(await noHorizontalScroll(page)).toBeTruthy();
