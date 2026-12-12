@@ -27,7 +27,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p
 | `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
 | `CODI_KEY_ALIAS` | `codi-release` |
 
-이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.11-18**을 다운로드해 ZIP 안의 `codi-0.4.11-18.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.12-19**을 다운로드해 ZIP 안의 `codi-0.4.12-19.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 
@@ -40,7 +40,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. 폴드6에서 같은 정식 키로 서명된 0.4.11(18) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
+1. 폴드6에서 같은 정식 키로 서명된 0.4.12(19) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
@@ -108,6 +108,11 @@ npm run build:android
 - 검증: `npm test`(버튼·명령·딥링크 JS), `./gradlew :app:testDebugUnitTest`(문구·딥링크 규칙), PR의 **Codi Android home widget** 워크플로가 에뮬레이터에서 위젯을 실제로 그려 `codi-widget-render` 아티팩트로 남긴다. 실기기에서는 버튼 → 런처 확인창 → 홈 화면 위젯 → 탭 시 음성 대화 이동을 녹화한다.
 
 업무 마이크와 전화 대화는 최종 인식 결과를 입력창에 표시한 뒤 전송한다. Android 네이티브에서 약 2.5초의 문장 끝 무음 힌트와 마지막 결과를 기다리는 finish 동작을 쓰려면 이 브리지 패치를 포함해 APK를 다시 빌드한다. 전화 대화는 최종 문장을 1.5초 동안 보여 준다. 네·아니요·취소 같은 짧은 대답, 직전 질문이나 승인 카드에 대한 답은 일반 메시지로 전송한다. 그 밖의 한두 어절 조각이나 네트워크 오류 때는 입력창에 남긴다. 실제 무음 감지는 휴대폰의 인식 서비스에 따라 다를 수 있다.
+
+## 뒤로 가기 0.4.12(19)
+
+- 안드로이드 뒤로 가기는 먼저 앱 안의 앞 화면으로 돌아간다(예: 코디 카드 「열기」 → 승인함 → 학원 관리 홈에서 뒤로 가기 → 코디 대화). 앞 화면이 없을 때만 앱을 뒤로 보낸다(종료하지 않아 다시 열면 하던 대화 그대로).
+- 구현: `MainActivity`의 `OnBackPressedCallback` → `BackNavigation.onBack(webView.canGoBack())`. 검증: `npm test`(`test/back.test.mjs`), `./gradlew :app:testDebugUnitTest`(`BackNavigationTest`).
 
 받아쓰기(업무 마이크)는 Android 13+에서 한 번 누르면 한 세션으로 쉼을 지나 계속 듣는다(segmented session, 5초 침묵·3분 상한). 인식기가 이 세션을 무시하고 짧은 쉼에서 확정 한 번으로 끝내거나 세션을 일찍 닫으면, 패치된 플러그인이 그 말을 구간(`segmentResults`)으로 보내고 같은 인식기로 바로 다시 듣는다(같은 `start` 호출 유지, `finish`·3분 상한·취소 때만 끝남). 페이지(`codi_voice_input.js`)는 휴대폰 안 인식기가 연속 세션을 거부하거나 쉼에서 끝내면 표준 인식기로 연속 세션을 다시 연다. 다시 듣기 때 인식기 시작음이 나는지는 휴대폰 인식 서비스에 따라 다르다.
 

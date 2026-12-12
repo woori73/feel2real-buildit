@@ -5,6 +5,7 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -19,6 +20,19 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiMorningPlugin.class);
         registerPlugin(CodiCallPlugin.class);
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                goBackOrBackground();
+            }
+        });
+    }
+
+    // 뒤로 가기: WebView 앞 화면(예: 학원 관리 홈 → 코디 대화)이 있으면 돌아가고, 없을 때만 앱을 뒤로 보낸다(종료하지 않음).
+    private void goBackOrBackground() {
+        WebView view = getBridge() == null ? null : getBridge().getWebView();
+        if (BackNavigation.onBack(view != null && view.canGoBack()) == BackNavigation.Action.GO_BACK) view.goBack();
+        else moveTaskToBack(true);
     }
 
     // BridgeActivity.load() also routes the launch intent here, so cold starts are covered.

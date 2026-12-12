@@ -21,6 +21,7 @@
     .tile .ico { font-size: 26px; line-height: 1; }
     .tile strong { font-size: 16px; }
     .tile small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .tile.codi { grid-column: 1 / -1; background: #f3eee6; border-color: #e2d8c8; min-height: 0; }
     .tile.claude { grid-column: 1 / -1; background: #fdf6ee; border-color: #f2d7b8; min-height: 0; }
     .install { margin-top: 16px; padding: 14px; border-radius: 14px; background: #fff; border: 1px dashed #cbd5e0; font-size: 13px; color: #4a5568; }
     .install button { margin-top: 8px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-size: 15px; }
@@ -29,10 +30,12 @@
 <body data-no-assistant-welcome>
 <header>
   <h1><img src="/img/pwa/icon-192.png" alt="" width="28" height="28" style="border-radius:6px;background:#fff"> F2R 학원 관리</h1>
-  <p>화면으로 보고 고치는 곳입니다. 말로 시키는 일은 Claude 앱에서 하세요.</p>
+  <p>화면으로 보고 고치는 곳입니다. 말로 시키는 일은 코디에게 하세요.</p>
 </header>
 <main>
   <div class="grid">
+    <a class="tile codi" href="/codi"><span class="ico">💬</span><strong>코디와 대화</strong>
+      <small>말이나 사진으로 맡기면 코디가 처리하고, 기록은 승인한 것만 남깁니다.</small></a>
     <a class="tile" href="/easy/records"><span class="ico">📒</span><strong>학생부</strong><small>수업·채점·오답·약점 정리</small></a>
     <a class="tile" href="/easy/records#prep"><span class="ico">📷</span><strong>채점 준비</strong><small>문제지·정답지·학생 답안 찍어 올리기</small></a>
     <a class="tile" href="/easy/attendance"><span class="ico">✅</span><strong>출결부</strong><small>반별 등원·결석 기록</small></a>
