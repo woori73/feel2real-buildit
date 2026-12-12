@@ -67,6 +67,12 @@
     return Array.from(by.values());
   };
 
+  /**
+   * 수능 탭 예비고1 모의고사 부 바로가기(#prehigh-1 ~ #prehigh-7, 2026-12-12 교습소 홈페이지 카드).
+   * 맞는 주소 조각이면 그 줄의 id, 아니면 null.
+   */
+  LH.partAnchor = hash => { const m = /^#(prehigh-[1-7])$/.exec(String(hash || '')); return m ? m[1] : null; };
+
   LH.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
 
   function boot(doc) {
@@ -210,7 +216,23 @@
     })));
     doc.querySelectorAll('button[data-exam]').forEach(b => b.addEventListener('click', () => start(b)));
     showTab(tab, false);
+    openPartAnchor();
+    if (root.addEventListener) root.addEventListener('hashchange', openPartAnchor);
     decorate();
+
+    // 홈페이지 카드에서 #prehigh-N으로 들어오면 그 부의 「회차 고르기」를 펼쳐 그 줄로 내려간다.
+    function openPartAnchor() {
+      const id = LH.partAnchor(root.location && root.location.hash);
+      const row = id && doc.getElementById(id);
+      if (!row) return;
+      const more = row.querySelector('details.lh-more');
+      if (more) more.open = true;
+      // 상단 고정 메뉴에 부 제목이 가리지 않게 메뉴 높이만큼 띄운다.
+      const bar = doc.querySelector('header');
+      const barHeight = bar && bar.getBoundingClientRect ? Math.round(bar.getBoundingClientRect().height) : 0;
+      if (row.style) row.style.scrollMarginTop = (barHeight + 12) + 'px';
+      if (row.scrollIntoView) row.scrollIntoView({ block: 'start' });
+    }
   }
 
   root.LearnHub = LH;

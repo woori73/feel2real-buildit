@@ -191,6 +191,7 @@ final class AssistantRuleInterpreter {
       case "sec-intro" -> names.addAll(List.of("학원소개", "소개섹션"));
       case "sec-principal" -> names.addAll(List.of("원장소개", "원장님소개", "원장"));
       case "sec-teachers" -> names.addAll(List.of("강사진", "강사소개", "선생님소개"));
+      case "sec-linklist" -> names.addAll(List.of("링크목록", "바로가기"));
       case "sec-philosophy" -> names.addAll(List.of("학습철학", "교육철학", "철학"));
       case "sec-minilectures" -> names.addAll(List.of("미니강의", "미니특강"));
       case "sec-lessons" -> names.addAll(List.of("커리큘럼", "수업상품", "수업안내", "수업섹션"));

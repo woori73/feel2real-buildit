@@ -956,6 +956,7 @@
     if (id === 'sec-intro') return renderIntro(academy);
     if (id === 'sec-principal') return renderPrincipal(academy);
     if (id === 'sec-teachers') return renderTeachers(academy);
+    if (id === 'sec-linklist') return SECTIONS.renderLinkList(sectionView(academy));
     if (id === 'sec-philosophy') return renderPhilosophy(academy);
     if (id === 'sec-videos') return renderVideos(academy);
     if (id === 'sec-minilectures') return renderMiniLectures(academy);
@@ -1194,6 +1195,7 @@
 
   const DEFAULT_SECTION_ORDER = [
     'sec-hero',
+    'sec-linklist',
     'sec-featured',
     'sec-intro',
     'sec-principal',
@@ -1392,6 +1394,7 @@
   // setVideos는 모듈 지역 academyVideos를 주입하는 유일한 경로다(테스트에서 fetch를 태우지 않는다).
   window.F2RAcademyRenderTestHooks = Object.freeze({
     renderGnb,
+    renderLinkList(academy) { return SECTIONS.renderLinkList(sectionView(academy)); },
     renderHero,
     renderFeatured,
     renderAiProcess,

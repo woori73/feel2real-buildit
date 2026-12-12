@@ -15,6 +15,7 @@ const FUTURE_IDS = [
 ];
 const FULL_ORDER = [
   'sec-hero',
+  'sec-linklist',
   'sec-featured',
   'sec-intro',
   'sec-principal',
@@ -137,8 +138,8 @@ test('layout excludes future sections while orderedSectionIds retains the canoni
 
   // then
   assert.deepEqual(ordered, FULL_ORDER);
-  // sec-teachers는 데이터가 있을 때만 그려지는 섹션이라 레이아웃 목록에는 있으나 데이터 없으면 빈 렌더다.
-  assert.deepEqual(layout, ['sec-hero', 'sec-intro', 'sec-teachers', 'sec-philosophy', 'sec-videos', 'sec-lessons', 'sec-social', 'sec-footer']);
+  // sec-linklist·sec-teachers는 데이터가 있을 때만 그려지는 섹션이라 레이아웃 목록에는 있으나 데이터 없으면 빈 렌더다.
+  assert.deepEqual(layout, ['sec-hero', 'sec-linklist', 'sec-intro', 'sec-teachers', 'sec-philosophy', 'sec-videos', 'sec-lessons', 'sec-social', 'sec-footer']);
 });
 
 test('supported hidden section reappears in its saved slot without enabling future sections', () => {
@@ -154,7 +155,7 @@ test('supported hidden section reappears in its saved slot without enabling futu
 
   // then
   assert.ok(!hidden.includes('sec-principal'));
-  assert.equal(restored.indexOf('sec-principal'), 2);
+  assert.equal(restored.indexOf('sec-principal'), 3);
   FUTURE_IDS.forEach((id) => assert.ok(!restored.includes(id), id));
 });
 
