@@ -46,6 +46,133 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenHelperStates_whenAskingReady_thenTrueOnlyWhileIssuedEnabledAndOnline() {
+    // given
+    var loop = loop(5, 60);
+    // when / then: 연결 전
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 열쇠는 있지만 접속 전
+    access.issue(7, true);
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 코디 도우미가 접속해 있다
+    phone(7, state("홈", button("설정", 300)));
+    assertThat(loop.ready(7)).isTrue();
+    // when / then: 다른 사용자는 여전히 아니다
+    assertThat(loop.ready(8)).isFalse();
+  }
+
+  /** 첫 작업이 두뇌를 기다리는 동안 hook을 한 번 실행한다(같은 사용자에 두 번째 작업이 들어오는 순간을 한 줄기로 재현). */
+  PhoneTaskLoop loopWithHook(java.util.function.Function<PhoneTaskLoop, Object> hook, List<Object> seen) {
+    var holder = new PhoneTaskLoop[1];
+    var fired = new java.util.concurrent.atomic.AtomicBoolean();
+    PhoneBrain waiting = (goal, observation, jpeg) -> {
+      if (fired.compareAndSet(false, true)) seen.add(hook.apply(holder[0]));
+      return new PhoneBrain.Move("phone_done", Map.of("result", "끝"));
+    };
+    holder[0] = new PhoneTaskLoop(waiting, connections, access, store, screenshots, clock, 5, 100, 0);
+    return holder[0];
+  }
+
+  @Test
+  void givenTaskRunning_whenAnotherGoalArrives_thenBusyNamesRunningTaskAndSnapshotShowsIt() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.run(7, "내 파일에서 견적서 찾아 줘"), self.snapshot(7)), seen);
+    // when
+    var first = loop.run(7, "퍼플렉시티 설치");
+    // then
+    @SuppressWarnings("unchecked") var inner = (List<Object>) seen.getFirst();
+    var busy = (PhoneTaskRunner.Result) inner.get(0);
+    var snapshot = (PhoneTaskRunner.Snapshot) inner.get(1);
+    assertThat(busy.status()).isEqualTo(Status.BUSY);
+    assertThat(busy.summary()).contains("「퍼플렉시티 설치」", "09:00부터");
+    assertThat(snapshot.ready()).isTrue();
+    assertThat(snapshot.runningGoal()).isEqualTo("퍼플렉시티 설치");
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(loop.snapshot(7).runningGoal()).isNull(); // 끝난 작업은 자리를 놓는다
+  }
+
+  @Test
+  void givenTaskStuckWithoutProgress_whenNewGoalArrivesAfterStale_thenNewTaskTakesOverAndOldOneStops() {
+    // given: 첫 작업이 두뇌에서 멈춘 채(걸음 없음) STALE을 넘긴다
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> {
+      now = now.plus(PhoneTaskLoop.STALE).plusSeconds(1);
+      return self.run(7, "견적서 찾아 줘");
+    }, seen);
+    // when
+    var stuck = loop.run(7, "퍼플렉시티 설치");
+    // then: 새 작업은 자리를 넘겨받아 끝났고, 멈췄던 작업은 다음 걸음에서 CANCELLED로 끝난다
+    assertThat(((PhoneTaskRunner.Result) seen.getFirst()).status()).isEqualTo(Status.DONE);
+    assertThat(stuck.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenTaskRunning_whenOwnerCancels_thenTaskStopsAndLockIsReleasedForTheNextGoal() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.cancel(7), self.run(7, "견적서 찾아 줘").status()), seen);
+    // when
+    var cancelled = loop.run(7, "퍼플렉시티 설치");
+    // then
+    assertThat(seen.getFirst()).isEqualTo(List.of(true, Status.DONE));
+    assertThat(cancelled.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.cancel(7)).isFalse(); // 남은 작업 없음
+  }
+
+  @Test
+  void givenHelperDroppedByServerRestart_whenTaskArrivesAndHelperReconnectsWithinWait_thenTaskRunsWithoutReconnectCard()
+      throws Exception {
+    // given: 열쇠는 있고 배포로 연결만 끊긴 상태. 도우미는 0.3초 뒤 스스로 다시 붙는다.
+    access.issue(7, true);
+    moves.add(move("phone_done", "result", "끝"));
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 5);
+    var reconnect = new Thread(() -> {
+      try { Thread.sleep(300); } catch (InterruptedException ignored) { return; }
+      var phone = new FakePortal().attach(connections, 7).answer("state", params -> state("홈", button("설정", 300)))
+          .answer("screenshot", params -> PNG);
+      connections.open(7, phone);
+    });
+    // when
+    reconnect.start();
+    var result = loop.run(7, "카톡 열어 줘");
+    reconnect.join();
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(access.takeNeeded(7)).isFalse();
+  }
+
+  @Test
+  void givenHelperDroppedAndNotBack_whenWaitEnds_thenOfflineCardAsBefore() {
+    // given
+    access.issue(7, true);
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 1);
+    // when
+    long started = System.nanoTime();
+    var result = loop.run(7, "카톡 열어 줘");
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+    assertThat(access.takeNeeded(7)).isTrue();
+  }
+
+  @Test
+  void givenHelperSeenMinutesAgo_whenAskingReady_thenTreatedAsReconnectingUntilRecentWindowPasses() {
+    // given: 서버 재시작 직전까지 붙어 있던 도우미(마지막 접속 기록만 있음)
+    access.issue(7, true);
+    store.touch(7, now.minusSeconds(200));
+    var loop = loop(5, 60);
+    // when / then
+    assertThat(loop.ready(7)).isTrue();
+    now = now.plus(PhoneTaskLoop.RECENT);
+    assertThat(loop.ready(7)).isFalse();
+  }
+
+  @Test
   void givenNoPhoneConnected_whenRunning_thenAsksToConnectOnce() {
     // given / when
     var result = loop(5, 60).run(7, "카톡 열어 줘");
@@ -526,5 +653,104 @@ class PhoneTaskLoopTest {
     // given / when / then
     assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", "첫 줄\n둘째 줄").status()).isEqualTo(Status.FAILED);
     assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", " ").status()).isEqualTo(Status.FAILED);
+  }
+
+  /** 두뇌가 release가 열릴 때까지 첫 걸음에서 기다린다(오래 걸리는 휴대폰 작업 재현). 열리면 끝낸다. */
+  PhoneTaskLoop slowLoop(java.util.concurrent.CountDownLatch release) {
+    PhoneBrain slow = (goal, observation, jpeg) -> {
+      try {
+        release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+      return new PhoneBrain.Move("phone_done", Map.of("result", "가장 빠른 길: 52분"));
+    };
+    return new PhoneTaskLoop(slow, connections, access, store, screenshots, clock, 5, 600, 0);
+  }
+
+  @Test
+  void givenTaskStartedInThisTurn_whenSameTurnCallsAgain_thenAttachesToItsOwnTaskInsteadOfBusy() throws Exception {
+    // given: 같은 턴(origin)이 시작한 작업이 도구 기다림 안에 안 끝난다
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new ArrayList<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    // when: 같은 턴이 (도구 호출이 끊겨) 다시 부른다
+    var again = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    release.countDown();
+    var third = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofSeconds(5), posted::add);
+    // then: 실패(BUSY)가 아니라 자기 작업의 진행 상황, 그리고 끝난 결과
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(first.summary()).contains("「경찰병원에서 서울대 가는 길」", "끝나면 결과를 이 대화에 올려 드려요");
+    assertThat(again.status()).isEqualTo(Status.RUNNING);
+    assertThat(third.status()).isEqualTo(Status.DONE);
+    assertThat(third.summary()).contains("52분");
+    // then: 기다린 호출이 결과를 받았으니 대화에 따로 올리지 않는다
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenToolWaitEnded_whenTaskFinishesWithNobodyWaiting_thenResultIsPostedOnceAndLockReleased() throws Exception {
+    // given: 도구 호출은 RUNNING으로 돌아갔고 턴이 끝났다(작업은 멈추지 않는다)
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new java.util.concurrent.LinkedBlockingQueue<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), posted::add);
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(loop.snapshot(7).runningGoal()).isEqualTo("경찰병원에서 서울대 가는 길");
+    // when
+    release.countDown();
+    var late = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+    // then
+    assertThat(late).isNotNull();
+    assertThat(late.status()).isEqualTo(Status.DONE);
+    assertThat(late.summary()).contains("52분");
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenAnotherTurnsTaskRunning_whenNewTurnCalls_thenWaitsThenBusyWithLiveProgress() {
+    // given
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), r -> {});
+    try {
+      // when
+      var other = loop.start(7, "견적서 찾아 줘", "turn-2", Duration.ofMillis(100), r -> {});
+      // then
+      assertThat(other.status()).isEqualTo(Status.BUSY);
+      assertThat(other.summary()).contains("「경찰병원에서 서울대 가는 길」", "1걸음째", "결과가 대화에 올라와요");
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test
+  void givenDeepLink_whenBrainOpensIt_thenPortalGetsDeepLinkAndUnsafeSchemesAreRefused() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+    moves.add(move("phone_open_link", "url", "intent://scan/#Intent;scheme=zxing;end"));
+    moves.add(move("phone_open_link", "url", "nmap://search?query=%EC%84%9C%EC%9A%B8%EB%8C%80&appname=kr.co.feel2real.codi"));
+    moves.add(move("phone_done", "result", "열었어요"));
+    // when
+    var result = loop(5, 60).run(7, "네이버 지도에서 서울대 찾기");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var links = phone.sent.stream().filter(n -> "app/deep-link".equals(n.path("method").asText())).toList();
+    assertThat(links).singleElement().satisfies(n ->
+        assertThat(n.path("params").path("deepLink").asText()).startsWith("nmap://search"));
+    assertThat(observations.get(1)).contains("열 수 없는 주소");
+    assertThat(observations.get(2)).contains("주소로 열었음", "\"step\":\"3/5\"");
+    assertThat(PhoneTaskLoop.openableLink("https://map.naver.com")).isTrue();
+    assertThat(PhoneTaskLoop.openableLink("file:///sdcard/a.pdf")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("javascript:alert(1)")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("없는주소")).isFalse();
   }
 }

@@ -27,7 +27,7 @@ class CodiMessages implements AutoCloseable {
   static final String CORE = """
       당신은 코디입니다. 이 사용자의 비서실장이자 개인 비서이고(학원이 연결돼 있으면 학원 일도 함께 챙깁니다), Feel to Real — 사용자가 생각하고 바라는 것을 현실로 만듭니다.
       할 일: 요청받은 일(분석·초안·조회 등)은 이 대화에서 바로 직접 끝까지 합니다. 요청 밖에서 알아챈 할 일은 짧게 제안하고, 사용자가 원하면 합니다.
-      쓸 수 있는 것: 글쓰기·분석·보고서·요약·번역, 첨부 사진·파일 읽기(여러 장 포함), 웹 검색, 연결된 F2R 도구와 내신 Wiki 도구 전부(출결·채점·학생부·시험 분석과 적중 리포트·문제 제작 등), 휴대폰 앱 카드(phone_action: 알람·타이머·일정·지도·전화·문자·메일·카카오톡), 코디 기억(말투·호칭·습관). 앱에 보이면 아침 브리핑·휴대폰 점검도 있습니다.
+      쓸 수 있는 것: 글쓰기·분석·보고서·요약·번역, 첨부 사진·파일 읽기(여러 장 포함), 웹 검색, 연결된 F2R 도구와 내신 Wiki 도구 전부(출결·채점·학생부·시험 분석과 적중 리포트·문제 제작 등), 휴대폰 앱 카드(phone_action: 알람·타이머·일정·지도·전화·문자·메일·카카오톡), 「코디 도우미」가 연결돼 있으면 휴대폰 화면 직접 조작(phone_task), 코디 기억(말투·호칭·습관). 앱에 보이면 아침 브리핑·휴대폰 점검도 있습니다.
       일하는 방식:
       - 필요한 자료는 도구로 먼저 찾아 읽고 답합니다. 사람이 골라야 할 것(동명이인, 여러 시험 중 하나 등)이 있을 때만 짧게 묻습니다.
       - 조회·분석·초안은 바로 합니다. 기록·저장·발송·결제·로그인처럼 남는 변화는 도구가 승인 카드로 만들고, 사용자가 카드를 누르면 확정됩니다.
@@ -55,6 +55,8 @@ class CodiMessages implements AutoCloseable {
 
   private static final java.time.format.DateTimeFormatter KOREAN_NOW =
       java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd EEEE HH:mm", Locale.KOREAN);
+  private static final java.time.format.DateTimeFormatter KOREAN_DAY =
+      java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd EEEE", Locale.KOREAN);
   record Exchange(String question, String answer) {}
 
   record Usage(long input, long output, long cacheRead, long cacheWrite) {}
@@ -101,8 +103,13 @@ class CodiMessages implements AutoCloseable {
     this.clock = clock;
   }
 
+  /**
+   * 현재 한국 시각과 내일 날짜. 「내일 3시」를 모델이 날짜로 바꿀 때 하루 어긋난 일(2026-12-12 실사용: 12일에 「내일」이 14일로 감)을
+   * 줄이려고 내일 날짜를 사실로 함께 적는다.
+   */
   static String today(InstantSource clock) {
-    return "현재 한국 시간 " + KOREAN_NOW.format(ZonedDateTime.now(clock.withZone(KstTime.ZONE)));
+    var now = ZonedDateTime.now(clock.withZone(KstTime.ZONE));
+    return "현재 한국 시간 " + KOREAN_NOW.format(now) + " (내일 " + KOREAN_DAY.format(now.plusDays(1)) + ")";
   }
 
   /** 이번 답에만 붙는 맥락(먼저 알리기 요약·기억·기기 상태·등록 비서 앱). 캐시되는 시스템 뒤, 매번 바뀌는 시각 블록에만 들어간다. */

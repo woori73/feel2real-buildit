@@ -40,8 +40,29 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
           Map.of("node", "integer", "summary", "string"),
           "phone_done",
           Map.of("result", "string"));
-  private static final List<Tool> TOOLS =
-      SCHEMAS.entrySet().stream()
+  /**
+   * 「코디 도우미」(내 폰 연결) 두뇌에만 더 주는 동작. 시연 앱의 기기 조작 서비스는 이 동작을 모르므로 SCHEMAS에는 넣지 않는다.
+   */
+  static final Map<String, Map<String, String>> PORTAL_SCHEMAS = portalSchemas();
+
+  private static Map<String, Map<String, String>> portalSchemas() {
+    var all = new LinkedHashMap<>(SCHEMAS);
+    all.put("phone_open_link", Map.of("url", "string"));
+    return Map.copyOf(all);
+  }
+
+  /** 도우미 두뇌의 시스템 글: 시연 두뇌 글 + 바로 여는 주소·여러 단계 목표. 고정 글이라 캐시된다. */
+  static final String PORTAL_SYSTEM = SYSTEM + """
+원하는 화면을 바로 여는 주소(앱 딥링크·웹 주소)를 정확히 알면 화면을 여러 번 누르기 전에 phone_open_link(url)로 먼저 여세요.
+예: 네이버 지도 검색 nmap://search?query=검색어&appname=kr.co.feel2real.codi, 네이버 지도 대중교통 길찾기 nmap://route/public?dlat=위도&dlng=경도&dname=도착지&appname=kr.co.feel2real.codi(좌표를 알 때, 출발지를 빼면 현재 위치). 열리지 않으면 앱 화면에서 이어 갑니다.
+목표가 여러 단계면(예: 출발지 넣기 → 도착지 넣기 → 경로 보기) 관찰 자료의 recent(지금까지 한 동작)와 step(걸음)을 보고 다음 단계를 이어 가고, 같은 동작을 되풀이하지 마세요.
+""";
+
+  private static final List<Tool> TOOLS = tools(SCHEMAS);
+  private static final List<Tool> PORTAL_TOOLS = tools(PORTAL_SCHEMAS);
+
+  private static List<Tool> tools(Map<String, Map<String, String>> schemas) {
+    return schemas.entrySet().stream()
           .sorted(Map.Entry.comparingByKey())
           .map(
               e -> {
@@ -63,6 +84,7 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
                     .build();
               })
           .toList();
+  }
 
   private final ClaudeCodiChatEngine engine;
   private final CodiChatGpt chatGpt;
@@ -82,7 +104,11 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
 
   /** Claude 도구와 같은 이름·인자를 OpenAI 함수 정의로 옮긴다(이름순). */
   static List<Map<String, Object>> functions() {
-    return SCHEMAS.entrySet().stream()
+    return functions(SCHEMAS);
+  }
+
+  static List<Map<String, Object>> functions(Map<String, Map<String, String>> schemas) {
+    return schemas.entrySet().stream()
         .sorted(Map.Entry.comparingByKey())
         .map(e -> {
           var props = new LinkedHashMap<String, Object>();
@@ -105,16 +131,21 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
   }
 
   static MessageCreateParams request(String model, String goal, String observation, String jpeg) {
+    return request(model, goal, observation, jpeg, false);
+  }
+
+  static MessageCreateParams request(String model, String goal, String observation, String jpeg, boolean portal) {
     var cache = CacheControlEphemeral.builder().build();
+    var tools = portal ? PORTAL_TOOLS : TOOLS;
     var b =
         MessageCreateParams.builder()
             .model(model)
             .maxTokens(1024)
             .systemOfTextBlockParams(
-                List.of(TextBlockParam.builder().text(SYSTEM).cacheControl(cache).build()))
+                List.of(TextBlockParam.builder().text(portal ? PORTAL_SYSTEM : SYSTEM).cacheControl(cache).build()))
             .toolChoice(ToolChoiceAny.builder().disableParallelToolUse(true).build());
-    for (var tool : TOOLS)
-      b.addTool(tool == TOOLS.getLast() ? tool.toBuilder().cacheControl(cache).build() : tool);
+    for (var tool : tools)
+      b.addTool(tool == tools.getLast() ? tool.toBuilder().cacheControl(cache).build() : tool);
     var evidence = new ArrayList<ContentBlockParam>();
     evidence.add(
         ContentBlockParam.ofText(
@@ -133,15 +164,21 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
   }
 
   Move next(String goal, String observation, String jpeg) {
+    return next(goal, observation, jpeg, false);
+  }
+
+  /** portal=true: 「코디 도우미」 두뇌(phone_open_link와 도우미 시스템 글을 더 준다). */
+  Move next(String goal, String observation, String jpeg, boolean portal) {
+    var schemas = portal ? PORTAL_SCHEMAS : SCHEMAS;
     if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) {
-      var call = chatGpt.call(true, SYSTEM, evidence(goal, observation, jpeg), functions());
-      if (!SCHEMAS.containsKey(call.name())) throw new IllegalStateException("동작을 확인할 수 없습니다.");
+      var call = chatGpt.call(true, portal ? PORTAL_SYSTEM : SYSTEM, evidence(goal, observation, jpeg), functions(schemas));
+      if (!schemas.containsKey(call.name())) throw new IllegalStateException("동작을 확인할 수 없습니다.");
       return new Move(call.name(), call.arguments(),
           new Usage(call.input() - call.cached(), call.output(), call.cached(), 0));
     }
-    var response = engine.phoneStep(goal, observation, jpeg);
+    var response = portal ? engine.phoneStep(goal, observation, jpeg, true) : engine.phoneStep(goal, observation, jpeg);
     var blocks = response.content().stream().flatMap(b -> b.toolUse().stream()).toList();
-    if (blocks.size() != 1 || !SCHEMAS.containsKey(blocks.getFirst().name()))
+    if (blocks.size() != 1 || !schemas.containsKey(blocks.getFirst().name()))
       throw new IllegalStateException("동작을 확인할 수 없습니다.");
     var call = blocks.getFirst();
     Map<String, Object> args =

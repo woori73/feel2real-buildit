@@ -17,7 +17,7 @@ final class CodiPhoneBrain implements PhoneBrain {
 
   @Override
   public Move next(String goal, String observation, String jpegBase64) {
-    var move = planner.next(goal, observation, jpegBase64);
+    var move = planner.next(goal, observation, jpegBase64, true);
     return new Move(move.tool(), move.args());
   }
 }

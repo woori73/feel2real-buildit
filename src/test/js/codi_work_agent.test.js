@@ -379,3 +379,44 @@ test('given an older saved turn without the request body when resending then reb
   assert.deepEqual(withPhoto.request, { requestId: 'turn-2', message: '', attachmentSources: [null] });
   assert.deepEqual(textOnly, { request: { requestId: 'turn-3', message: '지난주 출결 분석해 줘' }, photos: null, originals: [] });
 });
+
+test('given 열어 둔 휴대폰 카드 when 앱이 돌아와 대화를 다시 그리면 then 저장된 열었음 상태를 읽어 같은 카드에 이어 보인다', () => {
+  // given
+  const { phoneCardOpened, markPhoneCardOpened, phoneHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const calendar = { id:'card-1', type:'PHONE_ACTION', status:'phone_intent', phone:{ app:'CALENDAR', action:'ADD', target:'상담' } };
+  const intent = { direct:true, share:false, primary:'direct', intent:true };
+  assert.equal(phoneCardOpened('card-1', storage), false);
+  assert.match(phoneHint(calendar, intent, false), /^아직 열지 않음/);
+  // when
+  markPhoneCardOpened('card-1', storage);
+  // then
+  assert.equal(phoneCardOpened('card-1', storage), true);
+  assert.equal(phoneCardOpened('card-2', storage), false);
+  assert.match(phoneHint(calendar, intent, true), /^열었음/);
+});
+
+test('given 저장소를 쓸 수 없는 기기 when 열었음 상태를 읽고 쓰면 then 오류 없이 열지 않은 것으로 본다', () => {
+  // given
+  const { phoneCardOpened, markPhoneCardOpened } = require('../../main/resources/static/js/codi_work_agent.js');
+  const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+  // when / then
+  assert.doesNotThrow(() => markPhoneCardOpened('card-1', broken));
+  assert.equal(phoneCardOpened('card-1', broken), false);
+  assert.equal(phoneCardOpened('', undefined), false);
+});
+
+test('given 카톡 공유 카드 when 공유창을 연 뒤 다시 그리면 then 공유 단추 안내가 열었음으로 바뀐다', () => {
+  // given
+  const { phoneButtons, phoneHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  const kakao = { id:'k', type:'PHONE_ACTION', status:'phone_share_only',
+    phone:{ app:'KAKAOTALK', action:'SEND', target:'우리 좋아', message:'테스트' } };
+  const phone = phoneButtons(kakao, false, false);
+  // when
+  const before = phoneHint(kakao, phone, false), after = phoneHint(kakao, phone, true);
+  // then
+  assert.deepEqual(phone, { direct:false, share:true, primary:'share' });
+  assert.match(before, /공유창에서/);
+  assert.match(after, /^열었음/);
+});

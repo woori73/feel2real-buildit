@@ -57,7 +57,8 @@ async function open(page, options = {}) {
       } });
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
-        cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
+        // 서버처럼 승인 전 카드와 휴대폰 카드(PHONE_ACTION, 턴과 함께 저장)는 다시 그릴 때도 돌려준다.
+        cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status) || c.type === 'PHONE_ACTION') }] : [];
       return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.personal ? null : (options.academyName || '원장님의 학원'), personal:Boolean(options.personal), conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname === '/api/dashboard/codi-agent/meeting-records/notifications') return route.fulfill({ json:options.meetingNotifications || [] });

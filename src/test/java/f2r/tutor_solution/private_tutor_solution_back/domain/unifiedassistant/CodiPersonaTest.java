@@ -141,6 +141,16 @@ class CodiPersonaTest {
   }
 
   @Test
+  void givenLateEveningInKorea_whenBuildingTimeLine_thenTomorrowIsTheNextKoreanDate() {
+    // given: 한국 2026-12-12(토) 23:30 = UTC 14:30
+    var clock = Clock.fixed(Instant.parse("2026-12-12T14:30:00Z"), ZoneOffset.UTC);
+    // when
+    String line = CodiMessages.today(clock);
+    // then
+    assertThat(line).isEqualTo("현재 한국 시간 2026-12-12 토요일 23:30 (내일 2026-12-13 일요일)");
+  }
+
+  @Test
   void givenTwoRequestsAtDifferentTimes_whenBuilding_thenCachedSystemBlockIsIdenticalAndTimeStaysOutside() {
     // given
     var morning = new CodiMessages(null, "quick", "deep", Clock.fixed(Instant.parse("2026-12-10T00:05:00Z"), ZoneOffset.UTC));

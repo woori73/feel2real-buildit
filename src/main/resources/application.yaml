@@ -114,8 +114,10 @@ codi:
     enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
     max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
     command-timeout-seconds: 20
-    max-steps: 25
-    task-seconds: 100
+    max-steps: 60                 # 여러 앱·여러 단계 목표(출발지→도착지→경로)도 끝까지
+    task-seconds: 300             # 작업은 배경에서 돈다(도구 호출은 tool-wait-seconds만 기다림)
+    tool-wait-seconds: 40         # phone_task 한 번이 결과를 기다리는 시간(호스티드 MCP 도구 한도보다 짧게). 넘으면 RUNNING, 끝나면 대화에 결과를 올린다
+    reconnect-wait-seconds: 25    # 끊긴 도우미가 다시 붙기를 기다린 뒤에만 연결 카드
     settle-ms: 700
     public-url: ${CODI_PHONE_PORTAL_URL:}      # 빈 값이면 접속 주소로 wss://…/ws/phone-portal
     install-url: ${CODI_PHONE_HELPER_INSTALL_URL:https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk}  # 코디 도우미(공개 포크) 최신 서명 릴리스
