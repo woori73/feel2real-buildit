@@ -49,3 +49,49 @@ test('학원 관리의 내부 메뉴는 각 화면에서 시작 화면으로 돌
   assert.equal(destinations.size, Object.keys(views).length);
   assert.match(app, /href="https:\/\/claude\.ai\/new" target="_blank" rel="noopener"/);
 });
+
+test('given 학원 관리 홈 when 머리말과 첫 칸을 보면 then 말로 시키는 일은 코디로 안내하고 코디 대화로 가는 칸이 있다', () => {
+  // given
+  const app = fs.readFileSync(path.resolve(STATIC, '../templates/easy/app.html'), 'utf8');
+  // when
+  const header = app.match(/<header>[\s\S]*?<\/header>/)[0];
+  // then
+  assert.ok(!header.includes('Claude 앱에서'), '코디 앱 사용자에게 다른 앱으로 가라고 하지 않는다');
+  assert.ok(header.includes('코디에게'));
+  assert.match(app, /<a class="tile codi" href="\/codi">/);
+});
+
+test('given 배포 중 앞단이 502·504를 줄 때 when 화면을 이동하면 then 자동 다시 연결 안내를 보여 준다', async () => {
+  // given
+  global.self = { addEventListener() {}, skipWaiting() {}, clients: { claim() {} } };
+  const sw = require(path.join(STATIC, 'sw.js'));
+  const offline = { status: 200, offline: true };
+  const net = status => ({ fetch: async () => ({ status }), caches: { match: async url => url === sw.OFFLINE_URL ? offline : undefined } });
+  // when / then
+  assert.equal(await sw.navigate({}, net(502)), offline);
+  assert.equal(await sw.navigate({}, net(504)), offline);
+  assert.deepEqual(await sw.navigate({}, net(200)), { status: 200 });
+  assert.deepEqual(await sw.navigate({}, net(503)), { status: 503 }, '서버가 직접 준 안내는 그대로');
+  assert.deepEqual(await sw.navigate({}, net(404)), { status: 404 });
+});
+
+test('given 인터넷이 끊겼을 때 when 화면을 이동하면 then 안내를 보여 주고, 안내가 아직 없으면 502를 그대로 둔다', async () => {
+  // given
+  const sw = require(path.join(STATIC, 'sw.js'));
+  const offline = { status: 200 };
+  const down = { fetch: async () => { throw new TypeError('offline'); }, caches: { match: async () => offline } };
+  const empty = { fetch: async () => ({ status: 502 }), caches: { match: async () => undefined } };
+  // when / then
+  assert.equal(await sw.navigate({}, down), offline);
+  assert.deepEqual(await sw.navigate({}, empty), { status: 502 });
+});
+
+test('given 연결 안내 화면 when 열리면 then 몇 초 뒤 같은 주소를 스스로 다시 연다', () => {
+  // given
+  const html = fs.readFileSync(path.join(STATIC, 'offline.html'), 'utf8');
+  // when / then
+  assert.match(html, /location\.reload\(\)/);
+  assert.match(html, /setInterval\(/);
+  assert.match(html, /addEventListener\('online'/);
+  assert.match(html, /새 버전으로 바뀌는 중/);
+});
