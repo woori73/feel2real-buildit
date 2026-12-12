@@ -36,7 +36,7 @@
 - `assistant-room:write`는 `/.well-known/oauth-authorization-server`의 `scopes_supported`에 있고 DCR 클라이언트가 요청할 수 있다. 동의 화면 문구: 「비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 …」. 이미 `studio:read` 등으로 연결된 클라이언트에 조용히 붙지 않는다 — 새 동의(재연결)가 필요하다.
 - `app.mcp.redirect-uris`(배포 워크플로가 `APP_MCP_REDIRECT_URIS`로 덮어씀)는 Claude·ChatGPT 모양만 통과시키는 고정 검사가 함께 있어 새 비서 callback을 넣어도 거절된다. 새 비서는 **`app.mcp.assistant-redirect-uris`**(환경변수 `APP_MCP_ASSISTANT_REDIRECT_URIS`, 쉼표 구분, 비밀값 아님)에 **정확한 https callback 주소**를 넣는다. 와일드카드·`http`·fragment·userinfo는 거절.
 - 코드에 고정된 비서 callback(`McpOAuth.BUILT_IN_ASSISTANT_REDIRECTS`)은 env 목록과 **합쳐서** 본다 — env가 비거나 다른 주소만 있어도 유지된다. 현재: `https://agent.meta.ai/api/hatch/oauth/callback`(Muse).
-- **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다.
+- **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다. Muse에는 scope 입력 칸이 없어 `scope=studio:read`(때로 `offline_access`)만 보내므로, 동의 화면이 허용 가능한 범위 전부를 보여 주고 원장이 고른 범위로 발급한다(아래 `/mcp/oauth/authorize`).
 - 추가 순서: ① 비서 앱에서 커넥터를 한 번 연결 시도 → ② 서버 로그 `MCP OAuth redirect rejected host=...` WARN(호스트만, host마다 1회)으로 호스트 확인 → ③ 그 비서의 공식 문서·개발자 화면에서 정확한 callback 주소 확인 → ④ `APP_MCP_ASSISTANT_REDIRECT_URIS`에 추가 후 재시작. callback 주소를 추측해서 넣지 않는다.
 
 ## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
@@ -5324,7 +5324,7 @@ AI 협업 MCP 도구(기존 `/mcp`): `list_studio_assets`·`read_studio_asset`·
 | `/.well-known/oauth-protected-resource/mcp` | GET | RFC 9728 resource metadata |
 | `/.well-known/oauth-authorization-server` | GET | OAuth metadata, S256 PKCE·DCR 지원 |
 | `/mcp/oauth/register` | POST JSON | 정확한 redirect URI 허용 목록의 public client 등록 |
-| `/mcp/oauth/authorize` | GET / POST form | 기존 홈페이지 로그인·일회용 동의 nonce·서비스 범위 승인 |
+| `/mcp/oauth/authorize` | GET / POST form | 기존 홈페이지 로그인·일회용 동의 nonce·서비스 범위 승인. **동의 화면은 요청 `scope`와 상관없이 이 계정이 허용할 수 있는 범위 전부(`McpOAuth.scopes(principal)`, 운영 허용 목록·역할 반영)를 보여 주고, 요청한 범위(요청에 scope가 없으면 `catalog:read`·`studio:read`)와 `offline_access`(「30일 동안 연결 자동 갱신」)를 미리 체크한다(2026-12-12).** POST `scopes`는 원장이 고른 그대로 발급하며 요청 scope의 부분집합일 필요가 없다(RFC 6749 §3.3). 검사: 비어 있으면·`scopes(principal)` 밖이면 400 `invalid_scope`, 민감 범위는 `sensitiveAcknowledged=true` 없으면 400 `sensitive_data_acknowledgement_required`. GET 요청의 알 수 없는 scope는 400 `invalid_scope`, 운영 허용 목록 밖의 알려진 scope는 요청에서 조용히 뺀다. token 응답의 `scope`, refresh 발급(`offline_access` 선택 시에만), refresh 후 범위, MCP 도구 목록은 모두 발급된 범위(`mcp_grants.scopes`)를 따른다 |
 | `/mcp/oauth/token` | POST form | code 교환·resource audience 검사·refresh 교체. 모든 클라이언트는 공개 클라이언트(PKCE 필수)라 `client_secret`(본문)·`Authorization: Basic`의 비밀값은 받더라도 버린다 — Basic은 `client_id`만 읽고, 본문 `client_id`와 다르면 400 `invalid_client` |
 | `/mcp/oauth/revoke` | POST form | 해당 token의 연결 폐기 |
 | `/mcp/connections` | GET | 본인 연결·범위·만료·폐기 화면 |

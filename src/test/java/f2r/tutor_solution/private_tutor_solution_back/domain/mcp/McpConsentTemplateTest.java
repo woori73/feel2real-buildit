@@ -73,4 +73,30 @@ class McpConsentTemplateTest {
     assertThat(page.select(".codi-quick")).isEmpty();
     assertThat(page.selectFirst("details.panel").hasAttr("open")).isTrue();
   }
+
+  @Test
+  void givenCheckedScopes_whenConsentRendered_thenOnlyThoseCheckboxesArePreChecked() throws Exception {
+    // given: 요청은 studio:read 하나지만 화면에는 허용 가능한 범위가 모두 나온다
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var context = new Context();
+    context.setVariable("scopes", List.of("catalog:read", "studio:read", "coord:draft", "offline_access"));
+    context.setVariable("checkedScopes", Set.of("studio:read", "offline_access"));
+    context.setVariable("codiScopes", List.of());
+    context.setVariable("scopeLabels", Map.of());
+    context.setVariable("clientName", "Synthetic client");
+    context.setVariable("nonce", "synthetic");
+    context.setVariable("adminAccount", false);
+    String template =
+        Files.readString(Path.of("src/main/resources/templates/studio/mcp-consent.html"))
+            .replace("<th:block th:replace=\"~{fragments/_head :: favicon}\"></th:block>", "");
+
+    // when
+    var page = org.jsoup.Jsoup.parse(engine.process(template, context));
+
+    // then
+    var boxes = page.select("input[type=checkbox][name=scopes]");
+    assertThat(boxes.eachAttr("value")).containsExactly("catalog:read", "studio:read", "coord:draft", "offline_access");
+    assertThat(boxes.select("[checked]").eachAttr("value")).containsExactly("studio:read", "offline_access");
+  }
 }

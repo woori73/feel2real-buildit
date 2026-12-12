@@ -129,11 +129,11 @@ public class McpOAuthController {
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);
-    List<String> scopes =
-        details.get("scope").isBlank()
-            ? oauth.scopes(p)
-            : List.of(details.get("scope").split(" +")).stream().filter(oauth.scopes(p)::contains).toList();
+    // 요청 scope와 상관없이 이 계정이 허용할 수 있는 범위를 모두 보여 주고, 요청한 범위는 미리 체크한다.
+    // (scope 칸이 없는 비서는 scopes_supported의 첫 항목 하나만 보내기도 한다 — 원장이 화면에서 고른다.)
+    List<String> scopes = oauth.scopes(p);
     model.addAttribute("scopes", scopes);
+    model.addAttribute("checkedScopes", preChecked(details.get("scope"), scopes));
     model.addAttribute("codiScopes", codiScopes(scopes));
     return "studio/mcp-consent";
   }
@@ -170,6 +170,21 @@ public class McpOAuthController {
           McpOAuth.ACADEMY_MANAGE,
           McpOAuth.BIZPLAN,
           "offline_access");
+
+  /** 요청이 scope를 비워 보냈을 때 미리 체크하는 기본 범위. */
+  static final List<String> DEFAULT_CHECKED = List.of("catalog:read", "studio:read");
+
+  /**
+   * 동의 화면에서 미리 체크할 범위: 요청한 범위(없으면 기본 범위) ∩ 허용 가능 범위, 그리고 「30일 동안 연결 자동 갱신」.
+   * 원장이 체크를 바꾸면 고른 범위 그대로 발급한다(OAuth는 요청과 다른 범위를 발급할 수 있다).
+   */
+  static Set<String> preChecked(String requested, List<String> grantable) {
+    var wanted = new LinkedHashSet<String>(
+        requested == null || requested.isBlank() ? DEFAULT_CHECKED : List.of(requested.trim().split(" +")));
+    wanted.add("offline_access");
+    wanted.retainAll(grantable);
+    return wanted;
+  }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
   static List<String> codiScopes(List<String> allowed) {
