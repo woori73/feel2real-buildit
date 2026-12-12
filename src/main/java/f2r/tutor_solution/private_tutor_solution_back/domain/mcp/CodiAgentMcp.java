@@ -45,6 +45,23 @@ public class CodiAgentMcp {
   private final Map<String, Turn> live = new ConcurrentHashMap<>();
 
   public static final String DEVICE_CONSENT = "request_device_control_consent";
+  /** 내 폰 연결(코디 도우미) 작업 도구. 코디 대화 턴 전용(외부 커넥터 목록에는 없다). */
+  public static final String PHONE_TASK = "phone_task";
+  /** phone_task가 마지막 버튼 앞에서 멈췄을 때 승인 카드가 실행하는 동작 하나. 모델은 부를 수 없다(카드 전용). */
+  static final String PHONE_APPROVE = "phone_task_approve";
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
+
+  static Map<String, Object> phoneTaskDefinition() {
+    return Map.of("name", PHONE_TASK,
+        "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
+            + " goal에는 사용자가 원하는 결과를 그대로 적습니다. 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
+            + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
+            + " 휴대폰이 아직 연결되지 않았으면 연결 안내 결과가 돌아옵니다. 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과")),
+            "required", List.of("goal"), "additionalProperties", false));
+  }
 
   public record Decision(String id, String grant, String tool, JsonNode arguments, String summary,
       String processingModel, Instant startedAt, Integer approvalClicks) {
@@ -244,6 +261,7 @@ public class CodiAgentMcp {
         : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity))
       available.add(CodiWikiMaterials.definition());
+    if (turn != null && phoneTasks != null && phoneTasks.offered(turn.owner)) available.add(phoneTaskDefinition());
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",
@@ -301,6 +319,8 @@ public class CodiAgentMcp {
         return new ToolReply(Map.of("consentCard", true), false);
       }
     }
+    if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
+    if (PHONE_APPROVE.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
@@ -395,6 +415,34 @@ public class CodiAgentMcp {
     }
   }
 
+  /**
+   * 휴대폰 작업은 오래 걸리므로 턴 잠금 밖에서 돌리고, 멈춘 동작만 잠금 안에서 승인 카드로 올린다.
+   * 사용자 id는 턴(서버가 연 열쇠)에서만 가져온다. 모델이 다른 사용자를 고를 길이 없다.
+   */
+  private ToolReply phoneTask(Turn turn, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
+    String goal = args.path("goal").asText("").strip();
+    if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
+    var result = phoneTasks.run(turn.owner, goal);
+    var metadata = new LinkedHashMap<String, Object>();
+    metadata.put("status", result.status().name());
+    metadata.put("summary", result.summary());
+    metadata.put("steps", result.steps());
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        propose(turn, PHONE_APPROVE, json.valueToTree(Map.of("pending", result.pendingId())), result.summary());
+      }
+      metadata.put("note", "사용자가 승인 카드에서 누르면 그 동작 하나만 실행합니다. 아직 누르지 않았습니다.");
+    }
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NOT_CONNECTED)
+      metadata.put("setupUrl", "/codi/phone");
+    if (result.screenshots().isEmpty()) return new ToolReply(metadata, false);
+    metadata.put("images", result.screenshots().size());
+    return new ToolReply(new McpGateway.MultiImageBlocks(metadata, result.screenshots()), false);
+  }
+
   /** 승인 카드로 넘긴 쓰기 도구의 모델용 결과. 화면에는 나가지 않는다. */
   static Map<String, Object> awaitingOwner(String tool) {
     if (McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool))
@@ -479,6 +527,11 @@ public class CodiAgentMcp {
     if (CodiWikiMaterials.TOOL.equals(decision.tool())) {
       if (!wikiConsent(i) || wikiMaterials == null) throw McpOAuth.error(403, "wiki_consent_required");
       return wikiMaterials.apply(i.principal(), decision.arguments());
+    }
+    if (PHONE_APPROVE.equals(decision.tool())) {
+      if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
+      var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
+      return Map.of("status", done.status().name(), "message", done.summary());
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

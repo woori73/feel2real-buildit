@@ -403,4 +403,54 @@ class CodiAgentMcpTest {
     // then
     assertThat(card).isEqualTo("비서방에 글 올리기\n작성자: 코파일럿 · 코디 전달\n저는 안내문을 맡겠습니다.");
   }
+
+  @Test
+  void givenPhoneTaskPausesAtSend_whenOwnerApprovesCard_thenRunnerApprovesExactlyThatPendingOnceForOwner() throws Exception {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    when(runner.run(1L, "엄마에게 사진 보내 줘")).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL,
+        "「전송」 누를까요? 사람 확인이 필요해요.", "pending-1", List.of(), List.of(), 3));
+    when(runner.approve(1L, "pending-1")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "눌렀어요."));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "엄마에게 사진 보내 줘")));
+
+      // then
+      assertThat(reply.path("status").asText()).isEqualTo("NEEDS_APPROVAL");
+      assertThat(turn.decisions()).singleElement().satisfies(card -> {
+        assertThat(card.tool()).isEqualTo(CodiAgentMcp.PHONE_APPROVE);
+        assertThat(card.summary()).contains("전송").doesNotContain("Portal");
+      });
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PHONE_APPROVE, json.createObjectNode().put("pending", "pending-1")));
+      verify(runner, never()).approve(anyLong(), anyString());
+      bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      verify(runner, times(1)).approve(1L, "pending-1");
+    }
+  }
+
+  @Test
+  void givenPhoneTasksOffered_whenListingCodiTurnTools_thenPhoneTaskAppearsOnlyInsideTurn() {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.tools(turn, identity)).anySatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_TASK));
+    }
+    assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_TASK));
+  }
 }

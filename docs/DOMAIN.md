@@ -2399,6 +2399,15 @@ V1197의 `codi_plan_forms`는 원장·학원·사업체별 빈 HWPX, 양식 구�
 
 V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 「이번 건만 넘기기」(API scope `ITEM`)는 표를 바꾸지 않고 `scope=KIND` 줄에 종류 대신 전체 키(예: `ABSENCE_MAKEUP:42`)를 넣어 그 키 하나만 계속 숨긴다. 보강 알림(`ABSENCE_MAKEUP`)은 이 줄들 중 가장 큰 숫자(= 넘긴 마지막 결석 `easy_attendance_events.event_id`)보다 새 결석만 다시 알린다. 결석 하나를 해결로 남길 때(알림 단추에서 시작해 승인·저장한 안내문, 또는 「보강」 등원·지각)는 `scope=KIND` 줄에 `ABSENCE_MAKEUP:event-<event_id>`를 결석마다 넣어 그 결석만 빼며, 이 줄은 넘기기 기준 숫자로 읽지 않는다(새 마이그레이션 없음). 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
 
+### 코디 내 폰 연결 (V1220)
+
+JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md.
+- `phone_portal_devices`: 사용자(`user_id` PK)당 한 줄. `token_hash`(SHA-256, UNIQUE, 끊으면 NULL)·`token_hint`(끝 4자)·`enabled`(본인 스위치)·`consented_at`·`created_at`·`revoked_at`·`last_seen_at`(최대 5분마다 갱신). 열쇠 원문은 저장하지 않는다.
+- `phone_portal_events`: 휴대폰 동작 기록. `user_id`·`run_id`·`step`·`action`(tap·type·scroll·back·open_app·pause_tap 등)·`outcome`·`created_at`. 화면 글은 넣지 않는다.
+- `phone_portal_screens`: 가린 화면 사진(JPEG `MEDIUMBLOB`)·`user_id`·`run_id`·`expires_at`(24시간). 시간마다 지운다. 본인만 읽는다.
+- `phone_portal_switch`: 관리자 전체 스위치 한 줄(`id=1`).
+연결 목록·승인 대기(10분)·「설치 카드 다시 보이기」 표시는 서버 메모리에만 있다(EC2 한 대 전제).
+
 ### 코디 외부 비서 위임
 
 V1199의 `codi_delegations`와 Entity `CodiDelegation`은 위임 1회마다 원장·학원·대화·계획 카드 UUID, 비서 번호(1~10, V1207에서 1~5 CHECK를 `ck_codi_delegations_slot` 1~10으로 넓힘), 계획의 구분 요약, 공유 화면을 연 시각을 보관한다. 같은 위임 UUID 재전송은 최초 시각을 유지한다. 설치 앱 이름·패키지·별칭은 기기에만 있다. 위임 표에는 지시문과 결과 원문을 넣는 열이 없다.

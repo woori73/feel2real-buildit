@@ -1,0 +1,121 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Mobilerun Portal 「Reverse Connection」 메시지 형식(공개 문서 docs/reverse-connection.md·docs/local-api.md 그대로).
+ *
+ * <p>서버 → 휴대폰: {@code {"id","method","params"}}. 휴대폰 → 서버: {@code {"id","status":"success","result"}} 또는
+ * {@code {"id","status":"error","error"}}. id 없는 {@code {"method":"events/device",...}}는 알림이라 기다리는 답이 아니다.
+ */
+public final class PortalProtocol {
+  private PortalProtocol() {}
+
+  static final JsonMapper JSON = JsonMapper.builder().build();
+
+  /** Android AccessibilityService.GLOBAL_ACTION_BACK. */
+  static final int GLOBAL_BACK = 1;
+
+  /** 휴대폰에 보내는 명령 하나. */
+  public record Command(String method, Map<String, Object> params) {
+    public Command {
+      params = Map.copyOf(params);
+    }
+  }
+
+  static Command tap(int x, int y) {
+    return new Command("tap", ordered("x", x, "y", y));
+  }
+
+  static Command swipe(int startX, int startY, int endX, int endY, int durationMs) {
+    return new Command("swipe", ordered("startX", startX, "startY", startY, "endX", endX, "endY", endY, "duration", durationMs));
+  }
+
+  static Command back() {
+    return new Command("global", ordered("action", GLOBAL_BACK));
+  }
+
+  static Command launch(String packageName) {
+    return new Command("app", ordered("package", packageName, "stopBeforeLaunch", false));
+  }
+
+  /** 입력칸 글 넣기. Portal은 base64(UTF-8) 글을 받고 clear=true면 칸을 비운 뒤 넣는다. */
+  static Command input(String text) {
+    return new Command("keyboard/input",
+        ordered("base64_text", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)), "clear", true));
+  }
+
+  /** 접근성 트리 + 휴대폰 상태. 역방향 연결에서 state는 전체 트리(state_full)를 준다. filter=true는 1% 미만 작은 요소를 뺀다. */
+  static Command state() {
+    return new Command("state", ordered("filter", true));
+  }
+
+  static Command screenshot() {
+    return new Command("screenshot", ordered("hideOverlay", true));
+  }
+
+  static Command packages() {
+    return new Command("packages", Map.of());
+  }
+
+  private static Map<String, Object> ordered(Object... pairs) {
+    var map = new LinkedHashMap<String, Object>();
+    for (int i = 0; i < pairs.length; i += 2) map.put((String) pairs[i], pairs[i + 1]);
+    return map;
+  }
+
+  /** 명령 하나를 보낼 글로 만든다. */
+  static String encode(String id, Command command) {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("id", id);
+    body.put("method", command.method());
+    body.put("params", command.params());
+    return JSON.writeValueAsString(body);
+  }
+
+  /** 휴대폰이 보낸 답. ok=false면 error에 이유가 있다. */
+  public record Reply(String id, boolean ok, JsonNode result, String error) {}
+
+  /** 받은 글을 답으로 읽는다. 알림(id 없음)·형식이 다른 글·요청 모양(method 있음)은 비어 있다. */
+  static Optional<Reply> decode(String text) {
+    JsonNode node;
+    try {
+      node = JSON.readTree(text);
+    } catch (JacksonException malformed) {
+      return Optional.empty();
+    }
+    if (node == null || !node.isObject()) return Optional.empty();
+    JsonNode id = node.get("id");
+    if (id == null || id.isNull() || node.hasNonNull("method")) return Optional.empty();
+    String status = node.path("status").asText("");
+    if ("error".equals(status) || (!node.has("result") && node.has("error"))) {
+      JsonNode error = node.get("error");
+      String message = error == null ? "error" : error.isString() ? error.asText() : error.toString();
+      return Optional.of(new Reply(id.asText(), false, null, message));
+    }
+    return Optional.of(new Reply(id.asText(), true, inner(node.get("result")), null));
+  }
+
+  /** 일부 결과는 JSON을 글자로 감싸 보낸다(예: state의 Success(String)). 그 경우 한 번 더 읽는다. */
+  private static JsonNode inner(JsonNode result) {
+    if (result == null) return tools.jackson.databind.node.NullNode.getInstance();
+    if (result.isString()) {
+      String text = result.asText().strip();
+      if (text.startsWith("{") || text.startsWith("[")) {
+        try {
+          return JSON.readTree(text);
+        } catch (JacksonException notJson) {
+          return result;
+        }
+      }
+    }
+    return result;
+  }
+}

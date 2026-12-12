@@ -1,0 +1,281 @@
+# 코디 「내 폰 연결」 — 실제 휴대폰 조작 (r1, 원장 확정 2026-12-12)
+
+> 원장 결정 12/12: 실제 휴대폰 조작은 코디와 함께 설치하는 오픈소스 폰 조작 앱(접근성 기반)이 맡고, 판단은 F2R 서버의 두뇌가 한다.
+> 코디 앱 자체는 접근성 권한을 쓰지 않는다(Play 정책 유지). 결제·송금·삭제·보내기·비밀번호 입력은 사람 승인 후에만 한다. OS 비서 경로는 함께 유지한다.
+>
+> 원천기술 연결: 테두리 5역할(감지→관계파악→조율→보존→재구성) · 팩트 인증(초안→승인→기록).
+
+사용자에게 보이는 이름은 어디서나 **「코디 도우미」**다. 원본 오픈소스 이름은 화면·대화·안내문에 쓰지 않는다(라이선스 화면과 이 문서 같은 개발 문서만 예외).
+
+## 1. 한눈에
+
+```
+[사용자 휴대폰]                                  [F2R 서버 (EC2 한 대)]
+ 코디 앱(WebView, 접근성 없음)  ──「내 폰 연결」──▶  /codi/phone · /api/codi/phone/*
+ 코디 도우미(접근성 서비스)     ──wss + Bearer──▶  /ws/phone-portal  (사용자당 1연결)
+                                                    │
+코디 대화 「카톡 열어서 ○○ 보내 줘」 ─▶ phone_task ─▶ PhoneTaskLoop
+                                                    ├ state(접근성 트리) → 필요할 때만 screenshot
+                                                    ├ 두뇌(CodiBrain WORK, Claude는 prompt caching)가 다음 동작 하나
+                                                    ├ 서버 코드 안전 검사(PhoneSafety) → 마지막 버튼이면 멈춤
+                                                    └ tap/swipe/input/app/global 명령 → 되풀이(걸음·시간 상한)
+결과: 짧은 요약 + 가린 화면 사진 최대 3장 / 멈추면 「사람 확인 필요」 승인 카드 → 승인 시 그 동작 하나만 실행
+```
+
+- 휴대폰이 서버로 **바깥 방향 연결**(Reverse Connection)을 연다. USB·같은 와이파이·포트 열기 없음.
+- 일은 서버가 한다. 휴대폰 앱은 화면 읽기·누르기만 한다. 외부 클라우드 로그인은 쓰지 않는다.
+
+## 2. 프로토콜 (원본 소스 11242feb 기준으로 확인)
+
+| 방향 | 모양 |
+|---|---|
+| 접속 | `GET /ws/phone-portal` Upgrade, 머리글 `Authorization: Bearer f2rp_…`(+ `X-Device-ID` 등, 서버는 쓰지 않음) |
+| 서버→폰 요청 | `{"id":"<uuid>","method":"tap","params":{"x":300,"y":2050}}` |
+| 폰→서버 답 | `{"id":"…","status":"success","result":…}` / `{"id":"…","status":"error","error":"…"}` |
+| 폰→서버 알림 | `{"method":"events/device","params":{…}}` (id 없음, 무시) |
+
+쓰는 method: `state{filter:true}`(전체 트리 + phone_state + device_context), `screenshot{hideOverlay:true}`(base64 PNG), `tap`, `swipe`, `global{action:1}`(뒤로), `app{package,stopBeforeLaunch:false}`, `keyboard/input{base64_text,clear:true}`, `packages`.
+시험 고정물: `PortalProtocolTest`. 휴대폰은 30초마다 WS ping, 서버도 30초마다 ping.
+
+## 3. 안전 (모두 서버 코드, 프롬프트 대본 없음)
+
+| 규칙 | 위치 |
+|---|---|
+| 결제·송금·이체·주문·구매·삭제·전송·보내기·발송·탈퇴·해지·신청·제출·로그인(영문 포함) 버튼은 누르기 전에 멈춤 → 승인 카드 | `PhoneSafety.finalAction` (글·힌트·resourceId 모두 봄, 그림 버튼의 `send_button`도 잡음) |
+| 비밀번호·인증번호·보안카드·카드번호·CVC 칸에는 절대 입력하지 않음 → 「직접 넣어 주세요」 | `PhoneSafety.passwordField` (isPassword 또는 칸 이름) |
+| 로그인 아이디 칸 입력은 승인 후 | `PhoneSafety.loginField` |
+| 승인은 정확히 한 동작: `pending.remove(id, value)`로 한 번만, 10분 안, 같은 자리·같은 글의 요소가 아직 있어야 실행 | `PhoneTaskLoop.approve` |
+| 걸음 상한 25, 작업 100초, 명령 답 20초 | `codi.phone-portal.*` |
+| 멈춤 스위치: 사용자 본인(「코디가 내 휴대폰을 쓸 수 있게 하기」), 관리자 전체(`/api/admin/phone-portal/switch`), 서버 설정(`codi.phone-portal.enabled`) | `PhonePortalAccess` |
+| 행동 기록은 동작·결과만(화면 글 없음) | `phone_portal_events` |
+| 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람 | `PhoneScreenshots`, `phone_portal_screens` |
+| 모델에게 주는 관찰: 비밀번호 칸 글은 「(비밀번호 칸)」으로 바꿈 | `PhoneScreen.observation` |
+
+## 4. 모든 사용자, 사용자별 분리
+
+- 열쇠: `f2rp_` + 32바이트 난수, 서버에는 SHA-256만 저장, 화면에 한 번만 보임. 새로 받으면 이전 열쇠·연결은 즉시 끊김. 「연결 끊기」= 열쇠 삭제 + 연결 닫기.
+- 사용자 id는 열쇠(휴대폰 쪽)나 코디 대화 턴(서버가 연 열쇠)에서만 정한다. 모델이 다른 사람을 고를 길이 없다.
+- 답은 그 사용자의 연결에서 온 것만 그 사용자의 요청을 끝낸다(다른 연결이 id를 흉내 내도 무시).
+- 연결당 스레드를 붙잡지 않는다(비동기 future + 타임아웃). 사용자당 1연결(두 번째 연결이 오면 이전 것을 4000으로 닫음), 전체 상한 `max-connections`(기본 2000, 넘으면 503).
+- 연결 목록은 서버 메모리에 있다 → **EC2 한 대 전제**. 여러 대로 늘리면 연결 고정(sticky) 또는 중계가 필요하다(향후).
+
+## 5. 화면 흐름 (사람이 누르는 것만)
+
+1. **코디 앱 첫 실행** 카드: 「휴대폰 조작 도우미(코디 도우미)도 같이 설치할까요?」 + 동의 문구 + [설치]/[나중에].
+   [설치] = 동의 → 열쇠 발급 → 설치 화면(브라우저/스토어) → 「내 폰 연결」로 이동. [나중에]면 다시 묻지 않다가, 휴대폰 작업이 처음 필요해진 순간 한 번 더 묻는다(`/api/codi/phone/offer`의 `needed`).
+2. **「내 폰 연결」**(`/codi/phone`, 설정 화면에서 링크): 동의 화면(보는 것·남는 것·꼭 먼저 묻는 것·끊는 방법) → 단계별 안내.
+   ① 설치 ② 접근성 켜기(안드로이드 13+: 앱 정보 → ⋮ → 「제한된 설정 허용」) ③ 배터리 「제한 없음」 ④ 연결 ⑤ 「연결됨」 확인.
+   코디 앱 안이면 ②③은 [접근성 화면 열기]·[앱 정보 열기]·[배터리 설정 열기] 버튼이 공식 설정 화면을 바로 연다.
+3. **연결 ④**
+   - 도우미 포크가 설치돼 있고 서명이 맞으면: [코디 도우미와 연결] 한 번 → 도우미가 「코디와 연결할까요?」를 묻고 → 「연결」 → 주소·열쇠 저장, 「다시 시작 후 자동 연결」 켜짐. **복사·붙여 넣기 없음.**
+   - 아니면(원본 앱이거나 웹 브라우저): 주소·열쇠 [복사] 버튼으로 붙여 넣기(지금의 기본 경로).
+4. 대화에서는 결과와 승인 버튼만 보인다. 어느 부품이 했는지는 펼쳐 볼 때만(코디 공통 규칙).
+
+### 안드로이드가 반드시 보이게 하는 것(없앨 수 없음)
+
+- 설치: 스토어 밖 설치면 「이 출처 허용」과 「설치」 누르기, 스토어면 「설치」 누르기. 코디는 설치 권한(REQUEST_INSTALL_PACKAGES)을 쓰지 않는다.
+- 접근성 켜기: 시스템 설정 화면에서 사람이 켜고, 시스템 경고(「이 앱이 화면을 보고 조작할 수 있음」)에 「허용」. 안드로이드 13+ 스토어 밖 설치는 「제한된 설정 허용」 한 번 더.
+- 상시 알림: 바깥 연결을 유지하는 동안 포그라운드 서비스 알림이 떠 있어야 한다(문구는 코디 말투로 바꿈, 숨길 수는 없음).
+- 배터리 최적화 예외는 사람이 설정에서 고른다.
+
+## 6. 「코디 도우미」 포크 계획 (이 저장소 밖, 공개 저장소)
+
+**지금 상태(사례 판정)**: 원본 앱에는 바깥에서 연결 설정을 넣을 통로가 없다.
+- ContentProvider는 exported지만 `ContentProviderAccessPolicy`가 자기 자신·shell(2000)·root(0) uid만 허용한다.
+- exported 화면은 MainActivity 하나이고 deep link·설정 extra가 없다. QR·로그인은 원본 클라우드용뿐이다.
+- Play 스토어에 없다(공식 GitHub 릴리스만).
+→ **지금은 복사 버튼 연결**, 자동 연결은 아래 포크가 나오면 켜진다(코디 앱 쪽 코드는 이미 들어가 있고, 빌드 설정 `codiHelperCertSha256`에 포크 서명 지문을 넣으면 켜진다).
+
+### 6-1. 원칙
+
+- 공개 저장소(예: `<org>/codi-helper`)에 원본을 fork하고 **우리 수정만** 얹는다. 소스 전체 공개(AGPL-3.0 그대로).
+- 원본 저작권·LICENSE·NOTICE는 그대로 둔다. 앱 안 「오픈소스 라이선스」 화면(설정 메뉴)에 원본 저작권 표시, AGPL 전문 링크, **우리 포크 소스 주소**를 둔다.
+- 코디 앱·F2R 서버는 별도 프로그램으로 남는다(포크 코드를 담지 않고, 공개 프로토콜로만 대화).
+- applicationId를 `kr.co.feel2real.codi.helper`로 바꾼다(원본과 따로 설치·서명). 코드 패키지(namespace)는 그대로 두어 원본 변경을 따라가기 쉽게 한다.
+
+### 6-2. 바꾸는 것
+
+| 항목 | 내용 |
+|---|---|
+| 이름·아이콘 | `app_name` = 「코디 도우미」(ko·기본 모두), 코디 스타일 아이콘(mipmap 교체) |
+| 접근성 설명(정직하게) | 아래 문구 |
+| 한국어 화면 | 사용자가 보는 몇 화면(첫 화면·권한 안내·연결 상태·알림)만 한국어 문구로 교체 |
+| 원본 클라우드 로그인 | 로그인 버튼·API 키 버튼·기기 로그인 QR 대화상자 숨김(`btnSignInBrowser`·`btnUseApiKey` 항상 GONE, 로그인 오류 버튼 문구 → 「코디에서 다시 연결」) |
+| 상시 알림 문구 | 「코디 도우미가 코디와 연결돼 있어요」 / 작업 중 「코디가 휴대폰에서 일하는 중」 + [멈추기] |
+| 연결 통로 | `ConnectFromCodiActivity` 하나(아래 diff) |
+| 권한 줄이기 | SMS·위치·연락처·전화 상태·저장소 전체·설치 권한 제거(코디 도우미는 화면 읽기·누르기만) |
+| 자체 업데이트 | 원본 업데이트 확인·설치 끔(포크 릴리스는 스토어/릴리스 페이지로 받음) |
+| 오픈소스 라이선스 화면 | 설정 메뉴에 추가(원본 저작권, AGPL, 포크 소스 링크) |
+
+접근성 설명 문구(`accessibility_service_description`, ko):
+
+> 코디 도우미는 사용자가 코디에게 휴대폰 일을 시켰을 때만, 그 일을 하는 동안 화면에 보이는 글과 버튼을 읽고 대신 누르거나 글을 넣습니다. 비밀번호·인증번호 칸에는 입력하지 않으며, 결제·송금·삭제·보내기 같은 마지막 버튼은 사용자가 코디에서 승인한 뒤에만 누릅니다. 읽은 화면 내용은 그 일을 하는 데만 코디(F2R 서버)로 보내고 광고·판매에 쓰지 않습니다. 코디 설정의 「연결 끊기」나 이 앱 삭제로 언제든 멈출 수 있습니다.
+
+### 6-3. 패치(diff) — 원본 `11242feb` 기준
+
+```diff
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ defaultConfig
+-        applicationId = "com.mobilerun.portal"
++        applicationId = "kr.co.feel2real.codi.helper"
++        // 코디 앱 서명 인증서 SHA-256(콜론 없이 대문자). 이 서명의 앱만 연결 화면을 열 수 있다.
++        buildConfigField("String", "CODI_PACKAGE", "\"kr.co.feel2real.codi\"")
++        buildConfigField("String", "CODI_CERT_SHA256", "\"${providers.gradleProperty("codiCertSha256").get()}\"")
+```
+
+```diff
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ permissions
+-    <uses-permission android:name="android.permission.SEND_SMS" />
+-    <uses-permission android:name="android.permission.READ_SMS" />
+-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+-    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+-    <uses-permission android:name="android.permission.READ_CONTACTS" />
+-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+@@ application
++        <!-- 코디 앱(서명 확인)만 여는 연결 화면. 다른 앱이 열면 아무것도 하지 않고 닫힌다. -->
++        <activity
++            android:name=".codi.ConnectFromCodiActivity"
++            android:exported="true"
++            android:excludeFromRecents="true"
++            android:theme="@style/Theme.Mobilerun" />
+-        <receiver android:name=".triggers.TriggerSmsReceiver" ... (블록 삭제)
+-        <receiver android:name=".update.UpdateInstallReceiver" ... (블록 삭제)
+```
+
+```diff
+--- /dev/null
++++ b/app/src/main/java/com/mobilerun/portal/codi/ConnectFromCodiActivity.kt
++package com.mobilerun.portal.codi
++
++import android.app.Activity
++import android.app.AlertDialog
++import android.content.ContentValues
++import android.content.pm.PackageManager
++import android.os.Bundle
++import com.mobilerun.portal.BuildConfig
++import com.mobilerun.portal.config.ConfigManager
++import com.mobilerun.portal.service.handleReverseConnectionConfigInsert
++import java.net.URI
++import java.security.MessageDigest
++
++/**
++ * 코디 앱이 startActivityForResult 로 부르는 연결 화면(이 포크의 유일한 추가 진입점).
++ * 1) 부른 앱이 코디 패키지이고 서명 SHA-256 이 빌드 값과 같은지 확인 2) 「코디와 연결할까요?」를 사람에게 묻고
++ * 3) 「연결」이면 주소·열쇠를 원본의 설정 저장 함수로 저장하고 연결을 켠 뒤 「다시 시작 후 자동 연결」을 켠다.
++ */
++class ConnectFromCodiActivity : Activity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        val caller = callingActivity?.packageName
++        val url = intent.getStringExtra("url").orEmpty()
++        val token = intent.getStringExtra("token").orEmpty()
++        if (caller != BuildConfig.CODI_PACKAGE || !trustedCaller(caller) || !validUrl(url) || !TOKEN.matches(token)) {
++            setResult(RESULT_CANCELED)
++            finish()
++            return
++        }
++        AlertDialog.Builder(this)
++            .setTitle("코디와 연결할까요?")
++            .setMessage("코디가 일을 시켰을 때만 이 휴대폰 화면을 읽고 대신 누릅니다.\n결제·송금·삭제·보내기는 코디에서 승인한 뒤에만 누릅니다.\n연결 주소: " + URI(url).host)
++            .setPositiveButton("연결") { _, _ -> connect(url, token) }
++            .setNegativeButton("취소") { _, _ -> setResult(RESULT_CANCELED); finish() }
++            .setOnCancelListener { setResult(RESULT_CANCELED); finish() }
++            .show()
++    }
++
++    private fun connect(url: String, token: String) {
++        val config = ConfigManager.getInstance(this)
++        val values = ContentValues().apply {
++            put("url", url)
++            put("token", token)
++            put("enabled", true)
++        }
++        val saved = handleReverseConnectionConfigInsert(this, config, values)
++        config.reconnectAfterRestartEnabled = true
++        setResult(if (saved.isSuccess()) RESULT_OK else RESULT_CANCELED)
++        finish()
++    }
++
++    @Suppress("DEPRECATION")
++    private fun trustedCaller(pkg: String): Boolean = try {
++        val info = packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
++        val signing = info.signingInfo ?: return false
++        if (signing.hasMultipleSigners()) return false
++        val cert = signing.signingCertificateHistory.last().toByteArray()
++        val digest = MessageDigest.getInstance("SHA-256").digest(cert).joinToString("") { "%02X".format(it) }
++        BuildConfig.CODI_CERT_SHA256.length == 64 && digest == BuildConfig.CODI_CERT_SHA256
++    } catch (e: PackageManager.NameNotFoundException) {
++        false
++    }
++
++    private fun validUrl(url: String): Boolean = runCatching {
++        val uri = URI(url)
++        uri.scheme == "wss" && uri.path == "/ws/phone-portal" && uri.userInfo == null && uri.host in ALLOWED_HOSTS
++    }.getOrDefault(false)
++
++    companion object {
++        private val TOKEN = Regex("f2rp_[A-Za-z0-9_-]{20,90}")
++        private val ALLOWED_HOSTS = setOf("feel2real.co.kr")
++    }
++}
+```
+
+`ApiResponse.isSuccess()`가 원본에 없으면 응답 객체의 성공 여부 필드로 바꾼다(원본 `handleReverseConnectionConfigInsert`는 실패 시 오류 응답을 돌려준다). minSdk가 28 미만이면 `GET_SIGNATURES` 분기를 더한다.
+
+```diff
+--- a/app/src/main/java/com/mobilerun/portal/ui/MainActivity.kt
++++ b/app/src/main/java/com/mobilerun/portal/ui/MainActivity.kt
+@@ (로그인 버튼 표시)
+-        binding.btnSignInBrowser.visibility = signInVisibility
+-        binding.btnUseApiKey.visibility = signInVisibility
++        binding.btnSignInBrowser.visibility = View.GONE   // 코디 도우미: 원본 클라우드 로그인 숨김
++        binding.btnUseApiKey.visibility = View.GONE
+```
+
+```diff
+--- a/app/src/main/res/values-ko/strings.xml (그리고 values/strings.xml 같은 키)
+-    <string name="app_name">Mobilerun Portal</string>
++    <string name="app_name">코디 도우미</string>
+-    <string name="accessibility_service_description">…</string>
++    <string name="accessibility_service_description">(6-2의 문구)</string>
+-    <string name="task_prompt_notification_default_message">Portal task is running.</string>
++    <string name="task_prompt_notification_default_message">코디가 휴대폰에서 일하는 중이에요.</string>
+```
+
+### 6-4. 배포·연결 순서
+
+1. 공개 포크 저장소 생성 → 위 패치 → 포크 서명 키로 릴리스 APK(가능하면 Play 등록 심사, 접근성 사용 신고서에 「사용자가 요청한 작업 대행」 명시).
+2. F2R 서버 설정 `codi.phone-portal.install-url` = Play 페이지 또는 포크 릴리스 주소.
+3. 코디 앱 빌드 속성 `-PcodiHelperCertSha256=<포크 서명 SHA-256>` → 자동 연결 켜짐. 포크 빌드 속성 `-PcodiCertSha256=<코디 앱 서명 SHA-256>`.
+4. 확인: 코디 앱 「내 폰 연결」 → [코디 도우미와 연결] → 「코디와 연결할까요?」 → 「연결」 → 「연결됨」.
+
+## 7. 서버 설정 (`application.yaml`, 비밀값 없음)
+
+| 키 | 기본 | 뜻 |
+|---|---|---|
+| `codi.phone-portal.enabled` | true | 서버 전체 끄기(관리자 스위치와 AND) |
+| `codi.phone-portal.max-connections` | 2000 | 전체 동시 연결 상한 |
+| `codi.phone-portal.command-timeout-seconds` | 20 | 명령 하나 답 기다림 |
+| `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 25 / 100 / 700 | 작업 고리 상한·동작 뒤 기다림 |
+| `codi.phone-portal.public-url` | (빈 값=접속 주소로 wss 생성) | 휴대폰에 넣을 연결 주소 |
+| `codi.phone-portal.install-url` | (빈 값=원본 공식 릴리스) | 설치 버튼 주소 |
+
+## 8. 운영 확인 (수동)
+
+- 앞단이 ALB면 WebSocket은 그대로 통과(`/ws/newstart-chat`이 이미 동작). ALB 유휴 시간 ≥ 60초(현재 180초 권장값)면 30초 ping으로 유지된다.
+- EC2에 nginx가 앞에 있으면 `location /ws/`에 `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; proxy_read_timeout 120s;`가 있어야 한다(배포 스크립트는 nginx 시간 설정만 쓰고 Upgrade 머리글은 쓰지 않는다 → 서버에서 한 번 확인).
+
+## 9. 아직 확인 못 한 것
+
+- 실제 휴대폰(원본 앱·포크)으로 끝까지 연결·조작해 본 적 없음(가짜 Portal로만 시험).
+- 운영 앞단(ALB/nginx)에서 `/ws/phone-portal` Upgrade 통과.
+- 코디 앱 `CodiHelperPlugin`은 이 환경에 Android SDK가 없어 빌드하지 못함(`HelperLink` 순수 Java 부분만 시험).
+- 포크는 계획·패치만 있고 아직 만들지 않음.
