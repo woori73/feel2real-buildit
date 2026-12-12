@@ -753,4 +753,20 @@ class PhoneTaskLoopTest {
     assertThat(PhoneTaskLoop.openableLink("javascript:alert(1)")).isFalse();
     assertThat(PhoneTaskLoop.openableLink("없는주소")).isFalse();
   }
+
+  @Test
+  void givenMapAndBasicAppLinks_whenCheckingOpenable_thenOfficialSchemesOpenAndUnsafeOnesStayRefused() {
+    // given
+    var open = java.util.List.of(
+        "nmap://route/public?slat=37.49&slng=127.12&sname=%EA%B2%BD%EC%B0%B0%EB%B3%91%EC%9B%90&dlat=37.46&dlng=126.95&dname=%EC%84%9C%EC%9A%B8%EB%8C%80&appname=kr.co.feel2real.codi",
+        "nmap://route/car?dlat=37.46&dlng=126.95&appname=kr.co.feel2real.codi",
+        "kakaomap://route?sp=37.49,127.12&ep=37.46,126.95&by=PUBLICTRANSIT",
+        "kakaomap://search?q=%EC%84%9C%EC%9A%B8%EB%8C%80&p=37.46,126.95",
+        "tel:01000000000", "sms:01000000000?body=hi", "geo:37.46,126.95?q=cafe");
+    var refused = java.util.List.of("intent://x#Intent;end", "content://a/b", "data:text/html,x",
+        "android-app://com.x", "package:com.x");
+    // when / then
+    assertThat(open).allMatch(PhoneTaskLoop::openableLink);
+    assertThat(refused).noneMatch(PhoneTaskLoop::openableLink);
+  }
 }
