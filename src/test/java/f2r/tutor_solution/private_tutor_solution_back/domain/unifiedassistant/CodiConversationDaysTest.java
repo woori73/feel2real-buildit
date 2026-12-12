@@ -25,6 +25,23 @@ class CodiConversationDaysTest {
   }
 
   @Test
+  void givenNewChatOnTheSameDay_whenGrouping_thenEachConversationIsItsOwnRowNewestFirstAndCurrentMarked() {
+    // given: 예전 대화(room)에서 이틀, 12-10 오후에 「새 대화」(chat)
+    var rows = List.of(
+        new CodiConversationDays.Row(Instant.parse("2026-12-09T05:00:00Z"), "어제 출결", "room"),
+        new CodiConversationDays.Row(Instant.parse("2026-12-10T01:00:00Z"), "아침 안내문", "room"),
+        new CodiConversationDays.Row(Instant.parse("2026-12-10T06:00:00Z"), "오후 새 일", "chat"),
+        new CodiConversationDays.Row(Instant.parse("2026-12-10T06:05:00Z"), "승인", "chat"));
+    // when
+    var days = CodiConversationDays.group(rows, "chat");
+    // then
+    assertThat(days).containsExactly(
+        new CodiConversationDays.Day("2026-12-10", "오후 새 일", 2, "chat", true),
+        new CodiConversationDays.Day("2026-12-10", "아침 안내문", 1, "room", false),
+        new CodiConversationDays.Day("2026-12-09", "어제 출결", 1, "room", false));
+  }
+
+  @Test
   void givenLongQuestionWithPhone_whenTitling_thenMaskedAndShortened() {
     // given
     String question = "010-1234-5678 번호로 연락 온 학부모 상담 내용을 정리해서 다음 주 일정까지 잡아 줘";

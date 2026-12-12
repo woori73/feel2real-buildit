@@ -81,7 +81,7 @@ class CodiScreensTest {
   @Test
   void givenSharedSystemPrompt_whenReading_thenScreenRuleIsInTheCachedBlock() {
     // given / when / then
-    assertThat(CodiMessages.SYSTEM).contains(CodiScreens.INSTRUCTION);
+    assertThat(CodiMessages.system(CodiMessages.CLAUDE, false)).contains(CodiScreens.INSTRUCTION);
     for (var screen : Screen.values()) assertThat(CodiScreens.INSTRUCTION).contains(screen.key + "(");
   }
 }

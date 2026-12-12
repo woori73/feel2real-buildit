@@ -60,7 +60,17 @@ public class CodiWorkAgent {
    * alertRef: 「먼저 알리기」 카드 단추(「보강 안내문 만들기」)로 채운 요청이면 화면이 숨겨 붙이는 연결값(ABSENCE_MAKEUP:10-11).
    * 이 대화에서 만든 안내문을 승인·저장하면 그 결석만 해결로 남긴다. 형식이 다르면 버린다.
    */
-  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants, String alertRef) {
+  /**
+   * newChat: 사용자가 화면 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청이면 true. 서버가 새 대화를 만들어 그 대화에 저장하고,
+   * 모델에는 앞 대화의 턴·요약을 보내지 않는다(CodiAgentConversation, V1216~V1218). 기억 카드는 그대로 쓴다.
+   */
+  public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants, String alertRef, Boolean newChat) {
+    public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
+        List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain,
+        List<NamedAssistant> assistants, String alertRef) {
+      this(requestId, conversationId, message, action, replyToCardId, voiceInput, attachmentSources, phoneReady,
+          sharedMaterial, assistantSlots, brain, assistants, alertRef, null);
+    }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
         List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain,
         List<NamedAssistant> assistants) {
@@ -90,13 +100,13 @@ public class CodiWorkAgent {
       return java.util.Collections.unmodifiableMap(names);
     }
 
-    /** 기기에 등록한 비서를 원장이 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
+    /** 휴대폰에 등록한 다른 비서 앱을 사용자가 붙인 이름과 카드 대상으로 알린다. 이름이 없는 비서는 「이름 없음」. */
     String assistantsNote() {
       var names = new TreeMap<Integer, String>();
       for (int slot : assistantSlots) names.put(slot, "이름 없음");
       for (var a : assistants) names.put(a.slot(), "「" + a.name() + "」");
       if (names.isEmpty()) return "";
-      var lines = new StringJoiner(", ", "\n[기기에 등록한 비서] ", "");
+      var lines = new StringJoiner(", ", "\n" + CodiPhoneAction.ASSISTANTS_LABEL + " ", "");
       names.forEach((slot, name) -> lines.add(name + "=" + NamedAssistant.target(slot)));
       return lines.toString();
     }
@@ -119,6 +129,7 @@ public class CodiWorkAgent {
       attachmentSources = attachmentSources == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(attachmentSources));
       voiceInput = Boolean.TRUE.equals(voiceInput);
       phoneReady = Boolean.TRUE.equals(phoneReady);
+      newChat = Boolean.TRUE.equals(newChat);
       alertRef = CodiProactiveAlerts.refIds(alertRef).isEmpty() ? null : alertRef;
     }
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId) {

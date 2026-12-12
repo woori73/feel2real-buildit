@@ -65,10 +65,10 @@ class CodiAgentAttendanceMySqlTest {
     String mine = UUID.randomUUID().toString(), theirs = UUID.randomUUID().toString();
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id,grant_id) VALUES (?,?,?,?)", mine, me, academy, "grant-fixture");
     db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES (?,?,?)", theirs, other, academy);
-    var insert = "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at) VALUES (?,?,?,?,?,'[]',?)";
-    db.update(insert, mine, UUID.randomUUID().toString(), "오늘 출결 보여 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-09T05:00:00Z")));
-    db.update(insert, mine, UUID.randomUUID().toString(), "안내문 써 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
-    db.update(insert, theirs, UUID.randomUUID().toString(), "남의 대화", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
+    var insert = "INSERT INTO codi_agent_turns(room_id,conversation_id,request_id,question,reply,model,decisions,created_at) VALUES (?,?,?,?,?,?,'[]',?)";
+    db.update(insert, mine, mine, UUID.randomUUID().toString(), "오늘 출결 보여 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-09T05:00:00Z")));
+    db.update(insert, mine, mine, UUID.randomUUID().toString(), "안내문 써 줘", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
+    db.update(insert, theirs, theirs, UUID.randomUUID().toString(), "남의 대화", "답", "시험", java.sql.Timestamp.from(java.time.Instant.parse("2026-12-10T05:00:00Z")));
     var owner = new AuthenticatedPrincipal(me, "fixture-owner", "TUTOR");
     try {
       assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::day).containsExactly("2026-12-10", "2026-12-09");
@@ -244,9 +244,9 @@ class CodiAgentAttendanceMySqlTest {
         var room=UUID.randomUUID().toString();
         db.update("INSERT INTO codi_agent_rooms(id,owner_id,academy_id) VALUES(?,?,?)",room,user.userId(),academy);
         db.update("""
-            INSERT INTO codi_agent_turns(room_id,request_id,question,reply,decisions,tool_steps)
-            VALUES(?,?,'','','[]','[{"label":"홈페이지 작업본 편집","status":"done"}]')
-            """, room,UUID.randomUUID().toString());
+            INSERT INTO codi_agent_turns(room_id,conversation_id,request_id,question,reply,decisions,tool_steps)
+            VALUES(?,?,?,'','','[]','[{"label":"홈페이지 작업본 편집","status":"done"}]')
+            """, room,room,UUID.randomUUID().toString());
       }
     }
     assertThat(catalog.counts().get("homepage")).isEqualTo(10L);
@@ -407,7 +407,9 @@ class CodiAgentAttendanceMySqlTest {
     when(messages.answer(anyList(),anyString(),isNull(),any(),any(),anyString(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       assertThat((List<?>)call.getArgument(0)).isEmpty();
       assertThat((String)call.getArgument(1)).isEqualTo("시연별 어머님 상담 준비해 줘");
-      assertThat((String)call.getArgument(5)).contains("전화 상담을 선호해요.");
+      // 사용자 차례에는 사용자 글만 가고, 승인된 기억은 이번 턴 맥락(캐시 밖 시스템 블록)으로 모델에 간다.
+      assertThat((String)call.getArgument(5)).isEqualTo("시연별 어머님 상담 준비해 줘");
+      assertThat(CodiMessages.dynamicContext(java.time.InstantSource.system())).contains("[코디 기억]", "전화 상담을 선호해요.");
       return new CodiMessages.Reply("시연별 어머님께는 전화 상담을 제안하세요.","mock");
     });
     var answer=pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,"시연별 어머님 상담 준비해 줘",null),null);
@@ -602,9 +604,15 @@ class CodiAgentAttendanceMySqlTest {
               "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")).build();
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
-      assertThat(reply.body()).contains("protocolVersion", "마지막 승인 버튼").doesNotContain("f2r_grading_photos");
+      assertThat(reply.body()).contains("protocolVersion");
+      // 코디 턴도 Claude 앱(외부 커넥터)과 같은 F2R 안내문을 받는다(적중 리포트·채점·승인 절차 포함)
+      assertThat(json.readTree(reply.body()).path("result").path("instructions").asText())
+          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R)
+          .contains("f2r_hit_report_draft", "f2r_confirm");
     }
-    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), org.mockito.ArgumentMatchers.startsWith("준○ 3시에 왔어\n\n[기기 상태]"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
+    when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
+      // 사용자 차례에는 (가린) 사용자 글만, 기기 상태 줄은 이번 턴 맥락(캐시 밖 시스템 블록)에 있다.
+      assertThat(CodiMessages.dynamicContext(java.time.InstantSource.system())).contains("[기기 상태]");
       var turn = (f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.Turn) call.getArgument(3);
       var search = json.valueToTree(bridge.call(turn, "f2r_student_search", json.createObjectNode().put("query", "준○")));
       var student = search.path("matches").get(0);
@@ -626,7 +634,7 @@ class CodiAgentAttendanceMySqlTest {
                 String.class, bid))
         .isEqualTo("15:00");
     assertThat(pilot.resume(owner, academy).getFirst().turns()).hasSize(2);
-    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), org.mockito.ArgumentMatchers.startsWith("준○ 3시에 왔어\n\n[기기 상태]"), org.mockito.ArgumentMatchers.anyBoolean(), any());
+    verify(messages).answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any());
 
     // Given the recorded event, the tool result determines the view even if the text disagrees.
     String date = db.queryForObject("SELECT DATE_FORMAT(occurred_at,'%Y-%m-%d') FROM easy_attendance_events WHERE business_id=? AND student_id=46",String.class,bid);
@@ -661,5 +669,120 @@ class CodiAgentAttendanceMySqlTest {
         "SELECT COUNT(*) FROM easy_attendance_events WHERE business_id=? AND student_id=46",
         Integer.class,
         bid);
+  }
+
+  /** 「새 대화」 시험용 원장(학원 도구 없음 — OAuth 동의 없이 Claude 답만). */
+  private AuthenticatedPrincipal newChatOwner() {
+    String login = "newchat" + UUID.randomUUID().toString().substring(0, 8);
+    var u = users.createTutor(new CreateTutorRequest(login, "sample-Test-123", "가명 원장", login,
+        login + "@example.test", null, "가명 학원"));
+    var owner = new AuthenticatedPrincipal(u.userId(), login, "TUTOR", stamps.stampFor(u.userId()));
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
+    when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
+    ReflectionTestUtils.setField(access, "academyIds", Set.of(academy));
+    return owner;
+  }
+
+  private static CodiWorkAgent.Request said(UUID requestId, UUID conversation, String message, boolean newChat) {
+    return new CodiWorkAgent.Request(requestId, conversation, message, null, null, false, List.of(), false, null,
+        List.of(), null, List.of(), null, newChat);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenEarlierTurnsSummaryAndMemory_whenSendingAfterNewChat_thenModelSeesOnlyMemoryAndOldConversationStaysResumable() {
+    // given: 앞 대화(턴 1개 + 자동 압축 요약)와 기억 카드 하나
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var histories = new ArrayList<List<CodiMessages.Exchange>>();
+    var contents = new ArrayList<String>();
+    when(messages.answer(anyList(), anyString(), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenAnswer(call -> {
+          histories.add(List.copyOf((List<CodiMessages.Exchange>) call.getArgument(0)));
+          // 사용자 차례 글 + 이번 턴 맥락(기억은 캐시 밖 시스템 블록으로 간다)
+          contents.add(call.getArgument(5) + "\n" + CodiMessages.dynamicContext(java.time.Clock.systemUTC()));
+          return new CodiMessages.Reply("답", "mock");
+        });
+    var first = pilot.send(owner, academy, said(UUID.randomUUID(), null, "민수 결석했어", false), null);
+    UUID old = first.conversationId();
+    String room = db.queryForObject("SELECT id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?", String.class,
+        owner.userId(), academy);
+    long firstTurn = db.queryForObject("SELECT MAX(id) FROM codi_agent_turns WHERE room_id=?", Long.class, room);
+    db.update("INSERT INTO codi_agent_compactions(room_id,conversation_id,through_turn_id,summary,model,updated_at)"
+        + " VALUES (?,?,?,?,'Claude',NOW(6))", room, old.toString(), firstTurn, "옛 대화 요약: 민수 결석 처리");
+    memories.remember(owner, List.of(new CodiMemories.Draft(CodiMemories.Category.OWNER, "수업 준비", "오전에 교재를 점검")));
+    UUID fresh = UUID.randomUUID();
+
+    // when: 메뉴 「새 대화」 뒤 첫 요청
+    var answer = pilot.send(owner, academy, said(fresh, old, "오늘 할 일 정리해 줘", true), null);
+
+    // then: 모델에는 앞 대화의 턴·요약이 하나도 없고, 기억 카드는 간다
+    assertThat(histories.getLast()).isEmpty();
+    assertThat(contents.getLast()).contains("오전에 교재를 점검").doesNotContain("민수").doesNotContain("옛 대화 요약")
+        .doesNotContain("[새 대화]");
+    assertThat(answer.conversationId()).isNotEqualTo(old);
+    // then: 다시 열면(새 대화를 누르지 않고) 새 대화가 이어지고, 지난 대화 목록에 두 대화가 따로 보인다
+    var current = pilot.resume(owner, academy).getFirst();
+    assertThat(current.conversationId()).isEqualTo(answer.conversationId());
+    assertThat(current.turns()).extracting(CodiWorkAgent.RestoredTurn::question).containsExactly("오늘 할 일 정리해 줘");
+    assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::conversationId, CodiConversationDays.Day::current)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(answer.conversationId().toString(), true),
+            org.assertj.core.groups.Tuple.tuple(old.toString(), false));
+    // then: 앞 대화를 열면 그 대화의 글만 보이고, 거기서 보내면 그 대화의 요약으로 이어진다
+    assertThat(pilot.resume(owner, academy, old).getFirst().turns()).extracting(CodiWorkAgent.RestoredTurn::question)
+        .containsExactly("민수 결석했어");
+    var resumed = pilot.send(owner, academy, said(UUID.randomUUID(), old, "그 결석 보강은?", false), null);
+    assertThat(resumed.conversationId()).isEqualTo(old);
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::answer).containsExactly("옛 대화 요약: 민수 결석 처리");
+    assertThat(pilot.resume(owner, academy).getFirst().conversationId()).isEqualTo(old);
+    // then: 새 대화 첫 요청을 다시 보내도(재시도) 대화를 또 만들지 않고 저장된 답을 그 대화로 돌려준다
+    var retried = pilot.send(owner, academy, said(fresh, old, "오늘 할 일 정리해 줘", true), null);
+    assertThat(retried.conversationId()).isEqualTo(answer.conversationId());
+    assertThat(db.queryForObject("SELECT COUNT(DISTINCT conversation_id) FROM codi_agent_turns WHERE room_id=?",
+        Integer.class, room)).isEqualTo(2);
+    assertThat(pilot.savedAnswer(owner, academy, fresh).conversationId()).isEqualTo(answer.conversationId());
+    // then: 남의 대화 id·없는 대화는 열 수도 이어 보낼 수도 없다
+    var stranger = UUID.randomUUID();
+    assertThatThrownBy(() -> pilot.resume(owner, academy, stranger)).hasMessageContaining("404");
+    assertThatThrownBy(() -> pilot.send(owner, academy, said(UUID.randomUUID(), stranger, "안녕", false), null))
+        .hasMessageContaining("400");
+  }
+
+  @Test
+  void givenTurnRunningInOldConversation_whenNewChatIsSentMeanwhile_thenItWaitsAndTheRunningTurnLandsInTheOldConversation() {
+    // given: 앞 대화에서 답을 만드는 중인 턴
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var meanwhile = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+    UUID running = UUID.randomUUID();
+    when(messages.answer(anyList(), anyString(), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenReturn(new CodiMessages.Reply("답", "mock"));
+    when(messages.answer(anyList(), eq("긴 보고서 써 줘"), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenAnswer(call -> {
+          // when: 그 사이 다른 화면에서 「새 대화」 뒤 첫 요청
+          try {
+            pilot.send(owner, academy, said(UUID.randomUUID(), null, "새 일", true), null);
+          } catch (Throwable refused) {
+            meanwhile.set(refused);
+          }
+          return new CodiMessages.Reply("보고서", "mock");
+        });
+    when(messages.answer(anyList(), eq("새 일"), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenReturn(new CodiMessages.Reply("새 답", "mock"));
+    var before = pilot.send(owner, academy, said(UUID.randomUUID(), null, "안녕", false), null);
+
+    var done = pilot.send(owner, academy, said(running, before.conversationId(), "긴 보고서 써 줘", false), null);
+
+    // then: 새 대화 요청은 409(앞 답을 마친 뒤), 달리던 턴은 앞 대화에 저장되고 다시 붙기도 앞 대화로 돌아간다
+    assertThat(meanwhile.get()).hasMessageContaining("409");
+    assertThat(done.conversationId()).isEqualTo(before.conversationId());
+    assertThat(pilot.savedAnswer(owner, academy, running).conversationId()).isEqualTo(before.conversationId());
+    // then: 앞 턴을 마친 뒤의 새 대화는 앞 대화를 바꾸지 않는다
+    var next = pilot.send(owner, academy, said(UUID.randomUUID(), before.conversationId(), "새 일", true), null);
+    assertThat(next.conversationId()).isNotEqualTo(before.conversationId());
+    assertThat(pilot.savedAnswer(owner, academy, running).conversationId()).isEqualTo(before.conversationId());
+    assertThat(pilot.resume(owner, academy, before.conversationId()).getFirst().turns())
+        .extracting(CodiWorkAgent.RestoredTurn::question).containsExactly("안녕", "긴 보고서 써 줘");
   }
 }

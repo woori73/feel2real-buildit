@@ -23,7 +23,7 @@ class CodiAssistantNamesTest {
     var body = request(List.of(1, 2, 3), names);
     // then
     assertThat(body.assistantsNote())
-        .isEqualTo("\n[기기에 등록한 비서] 「ChatGPT」=ASSISTANT_A, 「제미나이」=ASSISTANT_B, 이름 없음=ASSISTANT_3");
+        .isEqualTo("\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「ChatGPT」=ASSISTANT_A, 「제미나이」=ASSISTANT_B, 이름 없음=ASSISTANT_3");
     assertThat(body.assistantsNote()).doesNotContain("번호");
   }
 
@@ -45,7 +45,7 @@ class CodiAssistantNamesTest {
     var body = request(null, names);
     // then
     assertThat(body.assistants()).containsExactly(new NamedAssistant(5, "예시 비서"));
-    assertThat(body.assistantsNote()).isEqualTo("\n[기기에 등록한 비서] 「예시 비서」=ASSISTANT_5");
+    assertThat(body.assistantsNote()).isEqualTo("\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「예시 비서」=ASSISTANT_5");
   }
 
   @Test
@@ -57,7 +57,7 @@ class CodiAssistantNamesTest {
     // then: 11은 버린다
     assertThat(body.assistantSlots()).containsExactly(1, 6, 10);
     assertThat(body.assistantsNote()).isEqualTo(
-        "\n[기기에 등록한 비서] 「ChatGPT」=ASSISTANT_A, 이름 없음=ASSISTANT_6, 「예시 비서」=ASSISTANT_10");
+        "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「ChatGPT」=ASSISTANT_A, 이름 없음=ASSISTANT_6, 「예시 비서」=ASSISTANT_10");
     assertThat(body.assistantNameMap()).containsExactly(java.util.Map.entry(1, "ChatGPT"), java.util.Map.entry(10, "예시 비서"));
   }
 
@@ -113,7 +113,7 @@ class CodiAssistantNamesTest {
     // when / then
     assertThat(rule).contains("카드 대상 값과 기기 상태는 코디 안쪽 값입니다");
     assertThat(CodiAgentPrompt.SYSTEM).contains(rule);
-    assertThat(CodiMessages.SYSTEM).contains(rule);
+    assertThat(CodiMessages.system(CodiMessages.CLAUDE, false)).contains(rule);
   }
 
   @Test
@@ -137,7 +137,7 @@ class CodiAssistantNamesTest {
     var body = JsonMapper.builder().build().readValue(json, CodiWorkAgent.Request.class);
     // then
     assertThat(body.assistants()).containsExactly(new NamedAssistant(1, "ChatGPT"));
-    assertThat(body.assistantsNote()).isEqualTo("\n[기기에 등록한 비서] 「ChatGPT」=ASSISTANT_A, 이름 없음=ASSISTANT_B");
+    assertThat(body.assistantsNote()).isEqualTo("\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「ChatGPT」=ASSISTANT_A, 이름 없음=ASSISTANT_B");
   }
 
   @Test
@@ -146,9 +146,9 @@ class CodiAssistantNamesTest {
     String rule = CodiPhoneAction.ASSISTANT_NAME_RULE;
     // when
     String work = CodiAgentPrompt.SYSTEM;
-    String agent = CodiMessages.SYSTEM;
+    String agent = CodiMessages.system(CodiMessages.CLAUDE, false);
     // then
-    assertThat(rule).contains("사용자가 붙인 비서 이름").contains("그 이름으로 말합니다");
+    assertThat(rule).contains("사용자가 붙인 앱 이름").contains("그 이름으로 말합니다");
     assertThat(work).contains(rule);
     assertThat(agent).contains(rule);
   }

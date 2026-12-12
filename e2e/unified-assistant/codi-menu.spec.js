@@ -132,6 +132,21 @@ test('given 대화가 있는 화면 when 메뉴의 새 대화 then 화면을 비
   await expect(page.getByRole('button', { name: '회의 녹음해서 정리' })).toBeVisible();
 });
 
+test('given 메뉴의 새 대화 when 첫 요청을 보내면 then 그 요청에만 newChat 표시가 붙는다', async ({ page }) => {
+  // given: 서버 대화는 하나로 이어지므로, 새 대화 뒤 첫 요청이 새 일이라는 것을 모델이 알게 한다(2026-12-11 「[코디 위임] NO」)
+  const state = await open(page, { width: 390 });
+  await say(page, '민수 결석했어');
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
+  await page.getByRole('navigation', { name: '메뉴' }).getByRole('button', { name: '새 대화' }).click();
+  // when
+  await say(page, '오늘 수업 정리해 줘');
+  await say(page, '고마워');
+  // then
+  const sent = state.calls.filter(call => call.message);
+  expect(sent.map(call => call.message)).toEqual(['민수 결석했어', '오늘 수업 정리해 줘', '고마워']);
+  expect(sent.map(call => call.newChat === true)).toEqual([false, true, false]);
+});
+
 test('given 카카오 키 when 초대 화면에서 카카오톡으로 보내기 then 나만의 초대 링크를 공유 창에 넘긴다', async ({ page }) => {
   // given
   await open(page, { width: 390 });

@@ -111,12 +111,12 @@ class CodiWorkAgentControllerTest {
     when(academies.findById(12L)).thenReturn(java.util.Optional.of(academy));
     when(academy.getName()).thenReturn("원장님의 학원");
     // when / then
-    var session = controller.session(owner, response);
+    var session = controller.session(owner, null, response);
     org.assertj.core.api.Assertions.assertThat(session.academyName()).isEqualTo("원장님의 학원");
     org.assertj.core.api.Assertions.assertThat(session.agentEngine()).isTrue();
     org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.session(owner, response)).isInstanceOf(CodiAppAccess.NotReady.class);
-    verify(agent).resume(owner, 12);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.session(owner, null, response)).isInstanceOf(CodiAppAccess.NotReady.class);
+    verify(agent).resume(owner, 12, null);
   }
 
   @Test void givenApprovedOrigin_whenPost_thenNoStoreAndForeignOriginNeverReachesAgent() throws Exception {
@@ -204,9 +204,9 @@ class CodiWorkAgentControllerTest {
     var pilot = mock(CodiAgentConversation.class);
     var controller = new CodiWorkResumeController(access, academies, pilot);
     when(access.requireWorkspace(owner)).thenReturn(CodiAppAccess.PERSONAL);
-    when(pilot.resume(owner, CodiAppAccess.PERSONAL)).thenReturn(List.of());
+    when(pilot.resume(owner, CodiAppAccess.PERSONAL, null)).thenReturn(List.of());
     // when
-    var session = controller.session(owner, new org.springframework.mock.web.MockHttpServletResponse());
+    var session = controller.session(owner, null, new org.springframework.mock.web.MockHttpServletResponse());
     // then
     org.assertj.core.api.Assertions.assertThat(session.personal()).isTrue();
     org.assertj.core.api.Assertions.assertThat(session.academyName()).isNull();
@@ -255,7 +255,7 @@ class CodiWorkAgentControllerTest {
     var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
     ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
-    when(agent.deleteTurns(any(), eq(12L), eq(java.time.LocalDate.parse("2026-12-10")))).thenReturn(3);
+    when(agent.deleteTurns(any(), eq(12L), eq(java.time.LocalDate.parse("2026-12-10")), isNull())).thenReturn(3);
     when(agent.deleteTurns(any(), eq(12L), isNull())).thenReturn(9);
     // when / then
     mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations/2026-12-10")
@@ -264,6 +264,38 @@ class CodiWorkAgentControllerTest {
     mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/dashboard/codi-agent/conversations")
             .header("Origin", "https://codi.example"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(9));
+  }
+
+  @Test void givenConversationParam_whenDeletingOneListRow_thenOnlyThatConversationOfThatDayIsDeleted() throws Exception {
+    // given: 같은 날 「새 대화」로 나뉜 두 대화 중 한 줄의 [지우기]
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    var chat = java.util.UUID.randomUUID();
+    when(agent.deleteTurns(any(), eq(12L), eq(java.time.LocalDate.parse("2026-12-10")), eq(chat))).thenReturn(2);
+    // when / then
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .delete("/api/dashboard/codi-agent/conversations/2026-12-10").param("conversation", chat.toString())
+            .header("Origin", "https://codi.example"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(2));
+    verify(agent, never()).deleteTurns(any(), anyLong(), any(), isNull());
+  }
+
+  @Test void givenOpenedConversation_whenLoadingSession_thenThatConversationIsResumedForOwnWorkspace() {
+    // given: 지난 대화 목록에서 연 대화
+    var access = mock(CodiAppAccess.class);
+    var academies = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(8L, "person", "TUTOR");
+    var pilot = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkResumeController(access, academies, pilot);
+    var opened = java.util.UUID.randomUUID();
+    when(access.requireWorkspace(owner)).thenReturn(CodiAppAccess.PERSONAL);
+    when(pilot.resume(owner, CodiAppAccess.PERSONAL, opened)).thenReturn(List.of());
+    // when
+    controller.session(owner, opened, new org.springframework.mock.web.MockHttpServletResponse());
+    // then: 원장·학원은 로그인에서만 정하고, 연 대화 id만 넘긴다
+    verify(pilot).resume(owner, CodiAppAccess.PERSONAL, opened);
   }
 
   @Test void givenForeignOriginOrBadDay_whenDeleting_thenNothingIsDeleted() throws Exception {

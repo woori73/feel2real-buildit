@@ -15,6 +15,15 @@ test('given 하루 또는 전체 when 삭제 주소를 만들면 then 날짜 형
   assert.throws(() => deleteUrl('../memories'));
 });
 
+test('given 같은 날 새 대화로 나뉜 한 줄 when 삭제 주소를 만들면 then 그 대화 id만 붙고 대화 id 형식만 허용한다', () => {
+  // given
+  const chat = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  // when / then
+  assert.equal(deleteUrl('2026-12-09', chat), '/api/dashboard/codi-agent/conversations/2026-12-09?conversation=' + chat);
+  assert.equal(deleteUrl('2026-12-09', null), '/api/dashboard/codi-agent/conversations/2026-12-09');
+  assert.throws(() => deleteUrl('2026-12-09', 'x&day=all'));
+});
+
 test('given 삭제 확인 when 묻는 글을 만들면 then 승인된 기록·기억은 남는다고 알린다', () => {
   // given / when
   const one = confirmText('2026-12-09'), all = confirmText(null);
