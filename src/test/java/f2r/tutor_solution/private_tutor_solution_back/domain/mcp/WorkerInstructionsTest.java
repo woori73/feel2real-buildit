@@ -32,10 +32,25 @@ class WorkerInstructionsTest {
   }
 
   @Test
-  void givenUnsafeKey_whenClasspath_thenNothingRead() {
-    // given / when / then
-    assertThat(WorkerInstructions.classpath("../application")).isNull();
-    assertThat(WorkerInstructions.classpath("missing_key")).isNull();
+  void givenCoreDir_whenFileExistsOrMissing_thenReadOnceOrDefault(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+      throws Exception {
+    // given
+    java.nio.file.Files.createDirectories(dir.resolve("prompts"));
+    java.nio.file.Files.writeString(dir.resolve("prompts/ledger_worker.md"), "파일 지시문");
+    var instructions = new WorkerInstructions(dir.toString());
+
+    // when
+    String ledger = instructions.get("ledger_worker");
+    java.nio.file.Files.writeString(dir.resolve("prompts/ledger_worker.md"), "바뀐 지시문");
+    String cached = instructions.get("ledger_worker");
+    String wiki = instructions.get("wiki_worker");
+
+    // then
+    assertThat(ledger).isEqualTo("파일 지시문");
+    assertThat(cached).isEqualTo("파일 지시문");
+    assertThat(wiki).contains("승인 뒤에만");
+    assertThat(WorkerInstructions.file(dir, "../prompts/ledger_worker")).isNull();
+    assertThat(new WorkerInstructions("/nonexistent-dir").privateLoaded("ledger_worker")).isFalse();
   }
 
   @Test

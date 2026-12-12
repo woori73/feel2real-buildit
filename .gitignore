@@ -121,6 +121,3 @@ release-evidence/
 /results.json
 e2e/exam-intake/results.json
 e2e/exam-intake/test-results/
-
-### Private worker instructions (separate checkout) ###
-src/main/resources/core-private/

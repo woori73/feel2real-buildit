@@ -63,7 +63,7 @@
 - 쓰기·초안 도구는 실행하지 않고 승인 결정으로 남는다. 끝나면 결정마다 사용자의 코디 대화에 승인 카드(CONNECTOR_DRAFT 턴)를 하나씩 넣는다. 기록은 사용자가 승인한 뒤 서버가 한다.
 - 상한: `server-worker.max-steps`(기본 12), `server-worker.max-minutes`(10), `server-worker.max-cost-krw`(3000). 단계마다 `coord_job_events`(actor=SERVER)에 진행 줄, `server_task_usage`에 토큰·금액을 더한다. `anthropic.enabled=false`면 작업은 바로 FAILED.
 - 설정: `server-worker.model`, `server-worker.price.{input,output,cache-read,cache-write}-krw-per-mtok`, `server-worker.billing.enabled`(기본 false — 화면에는 「청구 예정 … (MVP 기간 무료)」).
-- 작업자 지시문은 `classpath:core-private/<key>.md`(key: `ledger_worker`·`wiki_worker`·`production_worker`·`routing`)가 있으면 그것을, 없으면 짧은 기본 문장을 쓴다(`WorkerInstructions`). `src/main/resources/core-private/`는 저장소에 넣지 않는다.
+- 작업자 지시문은 `${f2r.core.dir}/prompts/<key>.md`(기본 `/opt/f2r/core-private`, key: `ledger_worker`·`wiki_worker`·`production_worker`·`routing`)가 있으면 그것을, 없거나 읽지 못하면 짧은 기본 문장을 쓴다. 처음 읽은 값을 기억한다(`WorkerInstructions`).
 
 **화면 API**
 - `GET /api/dashboard/codi-agent/assistant-rooms/tasks` → `[task]`(ADMIN·TUTOR, 본인 것만).

@@ -1,20 +1,22 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 작업자 지시문 읽기. {@code classpath:core-private/<key>.md}가 있으면 그것을, 없으면 짧은 기본 문장을 쓴다.
- * 키: ledger_worker, wiki_worker, production_worker, routing.
+ * 작업자 지시문 읽기. {@code ${f2r.core.dir}/prompts/<key>.md}가 있으면 그것을, 없거나 읽지 못하면 짧은 기본 문장을 쓴다.
+ * 처음 읽은 값을 기억한다. 키: ledger_worker, wiki_worker, production_worker, routing.
  */
 @Component
 public class WorkerInstructions {
-  static final String LOCATION = "core-private/";
   static final Map<String, String> DEFAULTS = Map.of(
       "ledger_worker", "장부 일을 주어진 도구로 준비합니다. 기록은 사용자 승인 뒤에만 됩니다.",
       "wiki_worker", "내신 Wiki 자료를 주어진 도구로 준비합니다. 저장은 사용자 승인 뒤에만 됩니다.",
@@ -27,9 +29,11 @@ public class WorkerInstructions {
 
   private final Function<String, String> source;
   private final Map<String, String> cache = new ConcurrentHashMap<>();
+  private final Map<String, Boolean> loaded = new ConcurrentHashMap<>();
 
-  public WorkerInstructions() {
-    this(WorkerInstructions::classpath);
+  @Autowired
+  public WorkerInstructions(@Value("${f2r.core.dir:/opt/f2r/core-private}") String dir) {
+    this(key -> file(Path.of(dir), key));
   }
 
   WorkerInstructions(Function<String, String> source) {
@@ -40,22 +44,24 @@ public class WorkerInstructions {
   public String get(String key) {
     return cache.computeIfAbsent(key, k -> {
       String found = source.apply(k);
-      if (found != null && !found.isBlank()) return found.strip();
-      return (DEFAULTS.getOrDefault(k, "") + "\n" + COMMON).strip();
+      boolean ok = found != null && !found.isBlank();
+      loaded.put(k, ok);
+      return ok ? found.strip() : (DEFAULTS.getOrDefault(k, "") + "\n" + COMMON).strip();
     });
   }
 
-  /** 비공개 지시문이 붙어 있는가(운영 확인용). */
+  /** 비공개 지시문을 읽었는가(운영 확인용). */
   public boolean privateLoaded(String key) {
-    String found = source.apply(key);
-    return found != null && !found.isBlank();
+    get(key);
+    return loaded.getOrDefault(key, false);
   }
 
-  static String classpath(String key) {
-    if (!key.matches("[a-z_]{1,40}")) return null;
-    try (InputStream in = WorkerInstructions.class.getClassLoader().getResourceAsStream(LOCATION + key + ".md")) {
-      return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-    } catch (IOException e) {
+  static String file(Path dir, String key) {
+    if (key == null || !key.matches("[a-z_]{1,40}")) return null;
+    try {
+      Path path = dir.resolve("prompts").resolve(key + ".md");
+      return Files.isRegularFile(path) ? Files.readString(path, StandardCharsets.UTF_8) : null;
+    } catch (IOException | RuntimeException e) {
       return null;
     }
   }
