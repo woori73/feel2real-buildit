@@ -852,7 +852,7 @@ public class CoordinatorService {
       expireIfNeeded(job, LocalDateTime.now(clock));
       return view(job, baseUrl, false);
     }
-    var draft = ledgerFiles.prepare(file, siteCode, accountRef, expected);
+    var draft = ledgerFiles.prepare(p, bid, file, siteCode, accountRef, expected);
     String business = businessName(p, bid);
     if (!business.isBlank()) // 사업체가 여럿일 때 카드만 보고도 어느 장부인지 알게 맨 앞에 사업체 이름
       draft = new CoordActions.Draft(draft.kind(), draft.plan(), business + " · " + draft.title(), business + " · " + draft.aiTitle());

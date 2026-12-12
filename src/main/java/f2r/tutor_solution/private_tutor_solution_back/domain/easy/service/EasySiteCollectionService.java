@@ -106,6 +106,56 @@ public class EasySiteCollectionService {
 
   /** 검증을 모두 통과한 경우에만 기존 수집 경로로 저장한다. */
   public EasyCollectionIngestResponse save(AuthenticatedPrincipal principal, SiteRowsRequest request) {
+    Prepared prepared = prepare(principal, request);
+    List<SiteRow> rows = request.rows();
+    if (prepared.parsed().isEmpty()) return new EasyCollectionIngestResponse(null, List.of(), prepared.scheduledCount());
+    String keyHash = sha256(request.businessId() + "|" + request.idempotencyKey()).substring(0, 24);
+    String scheduleFingerprint = prepared.scheduledCount() == 0 ? ""
+        : "|scheduled=" + request.scheduledRows().stream().distinct().sorted().toList();
+    String contentHash = sha256(prepared.scope() + "|" + prepared.from() + "|" + prepared.to() + "|"
+        + rowsFingerprint(rows) + scheduleFingerprint).substring(0, 16);
+    String prefix = "mcp-site-" + keyHash;
+    var saved = ingestService.ingestSiteRows(request.businessId(), prepared.scope(), prefix, prefix + "-" + contentHash,
+        prepared.parsed());
+    return prepared.scheduledCount() == 0 ? saved : saved.withScheduledCount(prepared.scheduledCount());
+  }
+
+  /**
+   * 저장 전 승인용 요약 — 검증(건수·합계는 보낸 전체 행 기준)은 저장과 똑같이 하고, 아무것도 저장하지 않는다. 새로 넣을 행과 이미
+   * 장부에 있어 빠질 행의 건수·합계를 돌려준다.
+   */
+  public Map<String, Object> preview(AuthenticatedPrincipal principal, SiteRowsRequest request) {
+    Prepared prepared = prepare(principal, request);
+    var preview = prepared.parsed().isEmpty()
+        ? new EasyCollectionIngestService.LedgerPreview(0, 0, 0, 0, 0)
+        : ingestService.previewSiteRows(request.businessId(), prepared.scope(), prepared.parsed());
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("saved", false);
+    out.put("preview", true);
+    out.put("newCount", preview.newCount());
+    out.put("newTotal", preview.newTotal());
+    out.put("existingCount", preview.existingCount());
+    out.put("existingTotal", preview.existingTotal());
+    if (preview.errorCount() > 0) out.put("errorCount", preview.errorCount());
+    if (prepared.scheduledCount() > 0) out.put("scheduledCount", prepared.scheduledCount());
+    out.put("summary", previewSummary(preview));
+    return out;
+  }
+
+  /** 원장 승인 화면에 그대로 보여 줄 한 줄. */
+  static String previewSummary(EasyCollectionIngestService.LedgerPreview preview) {
+    return "새로 넣을 " + preview.newCount() + "건 · " + won(preview.newTotal()) + " / 이미 장부에 있어 제외 "
+        + preview.existingCount() + "건 · " + won(preview.existingTotal());
+  }
+
+  private static String won(long amount) {
+    return String.format("%,d원", amount);
+  }
+
+  private record Prepared(String scope, LocalDate from, LocalDate to, List<CollectionParsedRow> parsed,
+      int scheduledCount) {}
+
+  private Prepared prepare(AuthenticatedPrincipal principal, SiteRowsRequest request) {
     requireOperator(principal);
     accessService.requireAllowedBusiness(principal, request.businessId());
     Site site = EasySiteCollectionCatalog.find(request.siteCode())
@@ -149,15 +199,7 @@ public class EasySiteCollectionService {
       }
       parsed.add(row);
     }
-    if (parsed.isEmpty()) return new EasyCollectionIngestResponse(null, List.of(), scheduled.size());
-    String keyHash = sha256(request.businessId() + "|" + request.idempotencyKey()).substring(0, 24);
-    String scheduleFingerprint = scheduled.isEmpty() ? "" : "|scheduled=" + scheduled.stream().sorted().toList();
-    String contentHash = sha256(scope + "|" + from + "|" + to + "|" + rowsFingerprint(rows) + scheduleFingerprint)
-        .substring(0, 16);
-    String prefix = "mcp-site-" + keyHash;
-    var saved = ingestService.ingestSiteRows(request.businessId(), scope, prefix, prefix + "-" + contentHash, parsed);
-    return scheduled.isEmpty() ? saved
-        : new EasyCollectionIngestResponse(saved.run(), saved.rowErrors(), scheduled.size());
+    return new Prepared(scope, from, to, parsed, scheduled.size());
   }
 
   /** 행 수와 금액 합계(입출금을 서로 빼지 않은 합)가 사이트 표시값과 같은지 확인한다. */

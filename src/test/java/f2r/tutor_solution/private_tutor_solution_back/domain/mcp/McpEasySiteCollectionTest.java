@@ -94,6 +94,41 @@ class McpEasySiteCollectionTest {
   }
 
   @Test
+  @DisplayName("given preview:true when 저장 도구 호출 then 저장하지 않고 미리보기 요약을 돌려준다")
+  void previewDoesNotSave() throws Exception {
+    // given
+    var sites = mock(EasySiteCollectionService.class);
+    var identity = new McpOAuth.Identity("grant", ADMIN, Set.of(McpOAuth.EASY_COLLECT_WRITE));
+    Map<String, Object> summary = Map.of("saved", false, "preview", true, "newCount", 1);
+    when(sites.preview(eq(ADMIN), any())).thenReturn(summary);
+    String args = ARGS.replace("{\"businessId\":7", "{\"preview\":true,\"businessId\":7");
+
+    // when
+    var out = gateway("", sites).execute(identity, "save_easy_site_rows", JSON.readTree(args));
+
+    // then
+    assertEquals(summary, out);
+    verify(sites, never()).save(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 장부에 이미 있어 제외된 행 when 은행 자료 저장 then 제외 건수·합계를 함께 돌려준다")
+  void bankSaveReportsExcludedExisting() throws Exception {
+    // given
+    var sites = mock(EasySiteCollectionService.class);
+    var identity = new McpOAuth.Identity("grant", ADMIN, Set.of(McpOAuth.EASY_COLLECT_WRITE));
+    var run = mock(EasyCollectionRunResponse.class);
+    when(sites.save(eq(ADMIN), any())).thenReturn(new EasyCollectionIngestResponse(run, List.of(), 0, 1, 300_000L));
+
+    // when
+    var result = (Map<?, ?>) gateway("", sites).execute(identity, "save_easy_site_rows", JSON.readTree(ARGS));
+
+    // then
+    assertEquals(1, result.get("existingCount"));
+    assertEquals(300_000L, result.get("existingTotal"));
+  }
+
+  @Test
   @DisplayName("given 검증 실패 when 저장 then saved=false와 사유를 돌려준다")
   void validationFailureIsReported() throws Exception {
     // given

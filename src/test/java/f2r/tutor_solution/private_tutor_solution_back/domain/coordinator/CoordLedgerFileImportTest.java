@@ -46,7 +46,7 @@ class CoordLedgerFileImportTest {
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
 
     // when
-    var draft = importer.prepare(file, "KB_BANK", null, null);
+    var draft = importer.prepare(OWNER, 7L, file, "KB_BANK", null, null);
 
     // then
     assertThat(draft.kind()).isEqualTo(CoordLedgerFileImport.KIND);
@@ -62,9 +62,9 @@ class CoordLedgerFileImportTest {
     var file = files.stage(1L, "req-1", "xlsx", uncheck(StatementFixtures::shinhanStyleXlsx));
 
     // when & then
-    assertThatThrownBy(() -> importer.prepare(file, null, null, null)).isInstanceOf(IllegalArgumentException.class)
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, null, null, null)).isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("siteCode");
-    assertThatThrownBy(() -> importer.prepare(file, "SHINHAN_CARD", null, null))
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, "SHINHAN_CARD", null, null))
         .hasMessageContaining("은행 siteCode가 아닙니다");
   }
 
@@ -74,7 +74,7 @@ class CoordLedgerFileImportTest {
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
 
     // when & then
-    assertThatThrownBy(() -> importer.prepare(file, "KB_BANK", "123-456789-01", null))
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, "KB_BANK", "123-456789-01", null))
         .hasMessageContaining("전체 번호");
   }
 
@@ -84,7 +84,7 @@ class CoordLedgerFileImportTest {
     var file = files.stage(1L, "req-1", "xlsx", uncheck(StatementFixtures::cardSalesXlsx), "비서방 #3 · 시험비서");
 
     // when
-    var draft = importer.prepare(file, "KB_BANK", null, null);
+    var draft = importer.prepare(OWNER, 7L, file, "KB_BANK", null, null);
 
     // then
     assertThat(draft.plan()).containsEntry("siteCode", "CREFIA_CARDSALES").containsEntry("dataset", "CARD_SALES")
@@ -98,10 +98,10 @@ class CoordLedgerFileImportTest {
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
 
     // when & then
-    assertThatThrownBy(() -> importer.prepare(file, "KB_BANK", null,
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, "KB_BANK", null,
         new CoordLedgerFileImport.Expected(3, 1_100_000L, null)))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("저장하지 않았습니다");
-    assertThat(importer.prepare(file, "KB_BANK", null, new CoordLedgerFileImport.Expected(3, 1_000_000L, 2_000L)))
+    assertThat(importer.prepare(OWNER, 7L, file, "KB_BANK", null, new CoordLedgerFileImport.Expected(3, 1_000_000L, 2_000L)))
         .isNotNull();
   }
 
@@ -112,9 +112,9 @@ class CoordLedgerFileImportTest {
     var second = files.stage(1L, "req-2", "csv", StatementFixtures.kbStyleCsv());
 
     // when
-    var a = importer.prepare(first, "KB_BANK", null, null);
-    var b = importer.prepare(second, "KB_BANK", null, null);
-    var otherAccount = importer.prepare(second, "KB_BANK", "국민-적금", null);
+    var a = importer.prepare(OWNER, 7L, first, "KB_BANK", null, null);
+    var b = importer.prepare(OWNER, 7L, second, "KB_BANK", null, null);
+    var otherAccount = importer.prepare(OWNER, 7L, second, "KB_BANK", "국민-적금", null);
 
     // then
     assertThat(a.plan().get("idempotencyKey")).isEqualTo(b.plan().get("idempotencyKey"));
@@ -125,7 +125,7 @@ class CoordLedgerFileImportTest {
   void givenPreparedPlan_whenExecute_thenCallsExistingSaveWithCountAndGrossTotal() {
     // given
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
-    var plan = JSON.valueToTree(importer.prepare(file, "KB_BANK", "국민-운영통장", null).plan());
+    var plan = JSON.valueToTree(importer.prepare(OWNER, 7L, file, "KB_BANK", "국민-운영통장", null).plan());
     when(sites.save(eq(OWNER), any())).thenReturn(new EasyCollectionIngestResponse(null, List.of()));
 
     // when
@@ -149,10 +149,47 @@ class CoordLedgerFileImportTest {
   }
 
   @Test
+  void givenSomeRowsAlreadyInLedger_whenPrepare_thenCardTitleShowsNewAndExcludedCountsFromFullFileCheck() {
+    // given
+    var file = files.stage(1L, "req-1", "xlsx", uncheck(StatementFixtures::cardSalesXlsx));
+    when(sites.preview(eq(OWNER), any())).thenReturn(java.util.Map.of("newCount", 1, "existingCount", 2,
+        "summary", "새로 넣을 1건 · 100,000원 / 이미 장부에 있어 제외 2건 · 600,000원"));
+
+    // when
+    var draft = importer.prepare(OWNER, 7L, file, null, null, null);
+
+    // then
+    var captor = ArgumentCaptor.forClass(SiteRowsRequest.class);
+    verify(sites).preview(eq(OWNER), captor.capture());
+    assertThat(captor.getValue().businessId()).isEqualTo(7L);
+    assertThat(captor.getValue().expectedCount()).isEqualTo(captor.getValue().rows().size());
+    assertThat(draft.aiTitle()).contains("→ 장부 저장 · 새로 넣을 1건 · 100,000원 / 이미 장부에 있어 제외 2건 · 600,000원 · 출처");
+    assertThat(draft.plan()).containsEntry("newCount", 1).containsEntry("existingCount", 2);
+  }
+
+  @Test
+  void givenSaveExcludedExistingRows_whenExecute_thenLabelReportsExcludedCountAndTotal() {
+    // given
+    var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
+    var plan = JSON.valueToTree(importer.prepare(OWNER, 7L, file, "KB_BANK", null, null).plan());
+    var run = mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionRunResponse.class);
+    when(run.acceptedCount()).thenReturn(1);
+    when(run.duplicateCount()).thenReturn(2);
+    when(sites.save(eq(OWNER), any())).thenReturn(new EasyCollectionIngestResponse(run, List.of(), 0, 2, 1_000_000L));
+
+    // when
+    var result = importer.execute(OWNER, 7L, plan);
+
+    // then
+    assertThat(result.get("label")).asString().isEqualTo("장부 저장 · 새 거래 1건 · 이미 장부에 있어 제외 2건 · 1,000,000원");
+    assertThat(result).containsEntry("existingCount", 2).containsEntry("existingTotal", 1_000_000L);
+  }
+
+  @Test
   void givenMismatchedTotalsAtSave_whenExecute_thenSaveErrorPropagatesSoNothingIsStored() {
     // given
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());
-    var plan = (tools.jackson.databind.node.ObjectNode) JSON.valueToTree(importer.prepare(file, "KB_BANK", null, null).plan());
+    var plan = (tools.jackson.databind.node.ObjectNode) JSON.valueToTree(importer.prepare(OWNER, 7L, file, "KB_BANK", null, null).plan());
     plan.put("grossTotal", 999L);
     when(sites.save(eq(OWNER), any())).thenAnswer(inv -> {
       EasySiteCollectionService.SiteRowsRequest r = inv.getArgument(1);
