@@ -621,18 +621,22 @@ test('given 연속 모드 when 마이크를 다시 눌러 끝내면 then 받아�
   assert.equal(f.controller.isRunning(), false);
 });
 
-test('given 연속 모드를 인식기가 준비 전에 거부 when 시작하면 then 기존 구간 반복으로 다시 듣고, 다음 탭도 기존 방식', async () => {
+test('given 연속 모드를 두 인식기 모두 준비 전에 거부 when 시작하면 then 기존 구간 반복으로 다시 듣고, 다음 탭도 기존 방식', async () => {
   // given
   const { f, handlers } = continuousFixture();
   const { promise } = await started(f);
-  // when
-  f.failWith(Object.assign(new Error('Client side error'), { code: 'SPEECH_BEFORE_READY_5' })); await tick();
+  const refuse = () => f.failWith(Object.assign(new Error('Client side error'), { code: 'SPEECH_BEFORE_READY_5' }));
+  // when: 휴대폰 안 인식기와 표준 인식기가 차례로 연속 모드를 거부한다
+  refuse(); await tick();
+  refuse(); await tick();
   handlers.listeningState({ status: 'ready' });
   f.result(['결석 기록해 줘']); await tick();
   // then
   assert.equal(f.starts[0].segmented, true);
-  assert.equal(f.starts[1].segmented, undefined);
-  assert.equal(f.starts[1].preferOnDevice, undefined);
+  assert.equal(f.starts[1].segmented, true);
+  assert.equal(f.starts[1].preferOnDevice, false);
+  assert.equal(f.starts[2].segmented, undefined);
+  assert.equal(f.starts[2].preferOnDevice, false);
   assert.equal(f.value(), '기존 메모 결석 기록해 줘');
   f.controller.cancel(); f.result([]); await promise;
   // when: 같은 다리로 다시 누른다
@@ -737,4 +741,73 @@ test('given 전화 모드 when 긴 말 뒤 확정이 뒷말만이면 then 그 �
   // then
   assert.equal(f.value(), '기존 메모 ' + FIRST + ' ' + SECOND);
   f.controller.cancel(); f.result([]); await promise;
+});
+
+// 문장 중간의 짧은 쉼에서 받아쓰기가 끝나던 문제(「코디에게 비서방 대화 / 요약해줘」).
+test('given 연속 모드를 휴대폰 안 인식기가 준비 전에 거부 when 시작하면 then 연속 모드를 버리지 않고 표준 인식기로 연속 듣기를 한다', async () => {
+  // given
+  const { f, handlers, partial } = continuousFixture();
+  const { promise } = await started(f);
+  // when
+  f.failWith(Object.assign(new Error('Client side error'), { code: 'SPEECH_BEFORE_READY_5' })); await tick();
+  handlers.listeningState({ status: 'ready' });
+  partial('코디에게 비서방 대화'); segment(handlers, '코디에게 비서방 대화');
+  partial('요약해줘'); segment(handlers, '요약해줘');
+  // then
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[1].segmented, true);
+  assert.equal(f.starts[1].preferOnDevice, false);
+  assert.equal(f.value(), '기존 메모 코디에게 비서방 대화 요약해줘');
+  assert.deepEqual(f.messages, []);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 휴대폰 안 인식기가 짧은 쉼에서 확정 한 번으로 끝내면 then 그 말을 넣고 표준 인식기로 이어 듣는다', async () => {
+  // given: 0.4.11 앱의 휴대폰 안 인식기가 연속 모드를 무시하고 쉼에서 확정을 돌려준다
+  const { f, handlers, partial } = continuousFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  // when
+  partial('코디에게 비서방 대화'); f.result(['코디에게 비서방 대화']); await tick();
+  handlers.listeningState({ status: 'ready' });
+  partial('요약해줘'); segment(handlers, '요약해줘');
+  // then
+  assert.equal(f.value(), '기존 메모 코디에게 비서방 대화 요약해줘');
+  assert.equal(f.writes.length, 2);
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[0].preferOnDevice, undefined);
+  assert.equal(f.starts[1].segmented, true);
+  assert.equal(f.starts[1].preferOnDevice, false);
+  assert.equal(f.controller.isRunning(), true);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 오래 조용해 세션이 끝나면 then 인식기를 바꾸지 않는다', async () => {
+  // given
+  let clock = 0;
+  const { f, handlers } = continuousFixture({}, { now: () => clock });
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  segment(handlers, '보강 안내');
+  // when
+  clock += 10000; f.result([], ended); await tick();
+  // then
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[1].preferOnDevice, undefined);
+  f.controller.cancel(); f.result([]); await promise;
+});
+
+test('given 연속 모드 when 마이크를 다시 눌러 끝내고 마지막 확정이 오면 then 인식기를 바꾸지 않고 한 번만 쓴다', async () => {
+  // given: 앱(네이티브)이 쉼 뒤에도 같은 호출로 이어 듣고, 끝낼 때만 확정을 돌려준다
+  const { f, handlers } = continuousFixture();
+  const { promise } = await started(f);
+  handlers.listeningState({ status: 'ready' });
+  segment(handlers, '코디에게 비서방 대화'); segment(handlers, '요약해줘');
+  // when
+  const done = f.controller.finish(); f.result(['요약해줘']);
+  // then
+  assert.equal(await done, true);
+  await promise;
+  assert.equal(f.value(), '기존 메모 코디에게 비서방 대화 요약해줘');
+  assert.equal(f.starts.length, 1);
 });

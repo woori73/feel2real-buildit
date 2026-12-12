@@ -114,6 +114,8 @@ npm run build:android
 - 안드로이드 뒤로 가기는 먼저 앱 안의 앞 화면으로 돌아간다(예: 코디 카드 「열기」 → 승인함 → 학원 관리 홈에서 뒤로 가기 → 코디 대화). 앞 화면이 없을 때만 앱을 뒤로 보낸다(종료하지 않아 다시 열면 하던 대화 그대로).
 - 구현: `MainActivity`의 `OnBackPressedCallback` → `BackNavigation.onBack(webView.canGoBack())`. 검증: `npm test`(`test/back.test.mjs`), `./gradlew :app:testDebugUnitTest`(`BackNavigationTest`).
 
+받아쓰기(업무 마이크)는 Android 13+에서 한 번 누르면 한 세션으로 쉼을 지나 계속 듣는다(segmented session, 5초 침묵·3분 상한). 인식기가 이 세션을 무시하고 짧은 쉼에서 확정 한 번으로 끝내거나 세션을 일찍 닫으면, 패치된 플러그인이 그 말을 구간(`segmentResults`)으로 보내고 같은 인식기로 바로 다시 듣는다(같은 `start` 호출 유지, `finish`·3분 상한·취소 때만 끝남). 페이지(`codi_voice_input.js`)는 휴대폰 안 인식기가 연속 세션을 거부하거나 쉼에서 끝내면 표준 인식기로 연속 세션을 다시 연다. 다시 듣기 때 인식기 시작음이 나는지는 휴대폰 인식 서비스에 따라 다르다.
+
 ## 다른 앱에서도 이어지는 코디 통화 0.4.11(18)
 
 원장 결정(2026-12-11): 전화 버튼으로 켠 음성 대화는 다른 앱(예: Claude 앱)으로 넘어가도 끊기지 않는다. 코디가 계속 듣고, 보내고, 소리로 답하며, 대화 글은 평소처럼 코디 대화에 남는다.

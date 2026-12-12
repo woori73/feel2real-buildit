@@ -330,17 +330,23 @@
             message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
             return;
           }
+          if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
+              String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
+            // The microphone never opened (cold service, or a local model without the segmented session). Retry once
+            // on the standard recognizer, still continuous: dropping the session first left every pause ending the tap.
+            onDevice = false;
+            continue;
+          }
           if (!phrase && recognitionError && continuous && !sessionReady && !finishing && !sessionText &&
               String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
-            // The recognizer may refuse a segmented session. Retry once with the plain segment loop.
+            // The standard recognizer also refused the segmented session. Retry once with the plain segment loop.
             continuous = false; segmentedSuspect = true;
             continue;
           }
-          if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
-              String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
-            // The microphone never opened (cold service). Retry once on the standard recognizer; not a failure.
+          if (phrase && continuous && onDevice && !sessionEnded && !finishing) {
+            // A segmented session answers once with a final only when the local recognizer ignored the session and
+            // ended on a short pause. Listen through pauses on the standard recognizer from the next start.
             onDevice = false;
-            continue;
           }
           const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
           // A turn that abandons on a real error (talk, onFailure) stays empty; dictation keeps every word it showed.
