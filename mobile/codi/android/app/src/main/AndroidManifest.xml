@@ -121,11 +121,12 @@
         </receiver>
 
         <!-- 코디 통화: 전화 버튼으로 켠 동안만 돈다. 「코디 통화 중」 알림·끝내기, 다른 앱에서도 듣기(마이크)·답 읽기(소리),
-             떠 있는 코디의 「화면 보여주기」(누를 때 한 장, 통화마다 한 번 동의). -->
+             떠 있는 코디의 「화면 보여주기」(누를 때 한 장, 통화마다 한 번 동의).
+             shortService: 위 종류로 띄우지 못할 때 강제 종료를 피하려고 잠깐 띄웠다 바로 내리는 마지막 수단(권한 조건 없음). -->
         <service
             android:name=".CodiCallService"
             android:exported="false"
-            android:foregroundServiceType="microphone|mediaPlayback|mediaProjection" />
+            android:foregroundServiceType="microphone|mediaPlayback|mediaProjection|shortService" />
 
         <activity
             android:name=".ScreenConsentActivity"

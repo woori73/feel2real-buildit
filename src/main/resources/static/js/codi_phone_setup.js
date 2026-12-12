@@ -45,7 +45,36 @@
     return fromChat ? '/codi' : null;
   }
 
-  const api = { nextStep, SAY, returnUrl };
+  /** 자동 연결이 안 될 때 기본 안내(도우미가 이유를 주지 않았을 때). */
+  const COPY_FALLBACK = '자동 연결이 안 돼 아래 주소와 열쇠를 복사해 코디 도우미에 넣어 주세요.';
+  const HANDED_OFF = '연결했어요. 잠시 뒤 「연결됨」이 떠요.';
+  /** 넘겼는데도 접속이 없을 때(도우미 설정에 원본 주소가 그대로 보이는 경우). */
+  const NOT_ARRIVED = '도우미 연결 칸에 다른 주소(wss://api.mobilerun…)가 보이면 아래 주소와 열쇠를 복사해 넣어 주세요.';
+
+  /**
+   * 「코디 도우미와 연결」 한 번에 할 일. 열쇠가 없으면 거절하지 않고 새 열쇠를 받은 뒤 바로 넘긴다.
+   * @returns ['issue','connect'] 또는 ['connect']
+   */
+  function connectSteps(hasToken) {
+    return hasToken ? ['connect'] : ['issue', 'connect'];
+  }
+
+  /**
+   * 코디 앱의 연결 결과(CodiHelper.connect) → 화면에 보일 것. 넘기지 못하면 이유와 함께 주소·열쇠 복사 줄을 앱 안에서도 보인다.
+   * @param result {connected, reason} 또는 null, @param error 거절 오류(있으면)
+   */
+  function handoffOutcome(result, error) {
+    if (!error && result && result.connected) return { connected: true, showCopy: false, message: HANDED_OFF };
+    const reason = (result && result.reason) || (error && error.message) || '';
+    return { connected: false, showCopy: true, message: reason || COPY_FALLBACK };
+  }
+
+  /** 복사 줄을 숨겨도 되는가: 코디 앱이 자동으로 넘길 수 있고, 열쇠가 있고, 아직 넘기기가 실패하지 않았을 때만. */
+  function copyHidden(canConnect, hasToken, handoffFailed) {
+    return !!canConnect && !!hasToken && !handoffFailed;
+  }
+
+  const api = { nextStep, SAY, returnUrl, connectSteps, handoffOutcome, copyHidden, COPY_FALLBACK, HANDED_OFF, NOT_ARRIVED };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.CodiPhoneSetup = api;
 })();

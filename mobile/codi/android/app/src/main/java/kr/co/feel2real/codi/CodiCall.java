@@ -38,6 +38,15 @@ final class CodiCall {
   }
 
   /**
+   * 마이크·소리 종류로 포그라운드를 띄우지 못했을 때 마지막으로 쓸 종류. startForegroundService 로 시작한 서비스가 startForeground 없이
+   * 멈추면 시스템이 앱을 강제 종료한다(「계속 중단됨」). Android 14+ 의 shortService 는 권한 조건이 없어 잠깐 띄웠다 바로 내릴 수 있다.
+   * 그보다 낮은 버전은 없음(-1).
+   */
+  static int lastResortType(int sdk) {
+    return sdk >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE : -1;
+  }
+
+  /**
    * 웹뷰가 페이지에 알릴 창 보임 상태. 통화 중에는 다른 앱으로 가도 「보임」으로 알려 페이지가 멈추거나(visibilitychange) 소리·타이머가
    * 느려지지 않게 한다. 통화가 아니면 실제 상태 그대로.
    */

@@ -5,14 +5,27 @@
   const TOKEN_KEY = 'codiPhoneToken';
   const RESUME_KEY = 'codiPhoneResume';
   const helper = () => (window.Capacitor?.isPluginAvailable?.('CodiHelper') ? window.Capacitor.Plugins.CodiHelper : null);
+  const Setup = window.CodiPhoneSetup;
   const params = new URLSearchParams(location.search);
   let token = '';
   let state = null;
   // 한 번에 하나만 돈다. 다른 화면(설치 창·접근성)에 갔다 돌아오면 이어 간다.
   const auto = {available: false, active: false, running: false, paired: false, askedAccess: false, manual: false,
-    mayIssue: false, fromChat: params.get('auto') === '1', sourceAsked: false};
+    mayIssue: false, fromChat: params.get('auto') === '1', sourceAsked: false, handoffFailed: false};
 
-  const say = (text) => { $('message').textContent = text || ''; };
+  // 안내는 맨 아래 한 줄과 함께, 누른 버튼 바로 밑에도 보인다(아래쪽 버튼을 눌렀는데 「아무 일도 없는」 것처럼 보이지 않게).
+  const say = (text, near) => {
+    $('message').textContent = text || '';
+    if (!near || !near.insertAdjacentElement) return;
+    let note = near.nextElementSibling;
+    if (!note || !note.classList.contains('near-message')) {
+      note = document.createElement('p');
+      note.className = 'note near-message';
+      note.setAttribute('role', 'status');
+      near.insertAdjacentElement('afterend', note);
+    }
+    note.textContent = text || '';
+  };
   const send = (method, url, body) => fetch(url, {
     method, credentials: 'same-origin', headers: body ? {'Content-Type': 'application/json'} : {},
     body: body ? JSON.stringify(body) : undefined,
@@ -84,7 +97,7 @@
       if (auto.available) $('start').textContent = info.forkInstalled ? '동의하고 연결' : '동의하고 설치·연결';
       render();
       $('autoConnect').hidden = !info.canConnect;
-      $('copyConnect').hidden = !!info.canConnect && !!token;
+      $('copyConnect').hidden = Setup.copyHidden(info.canConnect, !!token, auto.handoffFailed);
       $('copyWhy').hidden = !!info.canConnect;
       if (info.installed) $('stepInstall').classList.add('done');
     } catch (_) { /* 복사로 연결 */ }
@@ -93,16 +106,17 @@
   $('agree').addEventListener('change', (e) => { $('start').disabled = !e.target.checked; });
   $('start').addEventListener('click', async () => {
     try {
-      await issue(); await prepareNative(); say('');
+      await issue(); await prepareNative(); say('', $('start'));
       if (auto.available) startAuto();
-    } catch (e) { say(e.message); }
+    } catch (e) { say(e.message, $('start')); }
   });
   $('reconnect').addEventListener('click', async () => {
     if (!confirm('새 열쇠를 받으면 지금 연결은 끊기고 휴대폰에서 다시 연결해야 해요. 계속할까요?')) return;
     try {
+      auto.handoffFailed = false;
       await issue(); await prepareNative();
       if (auto.available) startAuto(); else $('steps').hidden = false;
-    } catch (e) { say(e.message); }
+    } catch (e) { say(e.message, $('reconnect').parentElement); }
   });
   $('disconnect').addEventListener('click', async () => {
     if (!confirm('휴대폰 연결을 끊을까요? 코디가 더는 휴대폰을 쓰지 않아요.')) return;
@@ -121,24 +135,50 @@
     e.preventDefault();
     h.openInstall({url: $('installLink').href}).catch(() => window.open($('installLink').href, '_blank', 'noopener'));
   });
-  $('openAccess').addEventListener('click', () => helper()?.openAccessibility());
-  $('openAppInfo').addEventListener('click', () => helper()?.openAppInfo());
-  $('openBattery').addEventListener('click', () => helper()?.openBattery());
-  $('connectNative').addEventListener('click', async () => {
+  const nativeButton = (id, method) => $(id).addEventListener('click', () => {
     const h = helper();
-    if (!h || !token) { say('「다시 연결하기」로 새 열쇠를 받은 뒤 눌러 주세요.'); return; }
-    try {
-      const done = await h.connect({url: state.url, token});
-      if (done.connected) { say('연결했어요. 잠시 뒤 「연결됨」이 떠요.'); setTimeout(refresh, 3000); }
-      else { $('copyConnect').hidden = false; $('copyWhy').hidden = false; say('자동 연결이 안 돼 복사로 연결해 주세요.'); }
-    } catch (_) {
-      $('copyConnect').hidden = false; $('copyWhy').hidden = false;
-      say('자동 연결이 안 돼 복사로 연결해 주세요.');
+    if (!h) return;
+    h[method]().then(() => say('', $(id).parentElement)).catch((e) => say(e.message, $(id).parentElement));
+  });
+  nativeButton('openAccess', 'openAccessibility');
+  nativeButton('openAppInfo', 'openAppInfo');
+  nativeButton('openBattery', 'openBattery');
+
+  // 넘기지 못했으면 이유와 함께 주소·열쇠 복사 줄을 앱 안에서도 보인다.
+  function showCopy() {
+    auto.handoffFailed = true;
+    $('copyConnect').hidden = false; $('copyWhy').hidden = false;
+  }
+  function showHandoff(result, error, near) {
+    const out = Setup.handoffOutcome(result, error);
+    if (out.showCopy) showCopy();
+    say(out.message, near);
+    if (out.connected) {
+      setTimeout(refresh, 3000);
+      // 넘겼는데도 접속이 없으면(도우미에 원본 주소가 그대로) 복사로 넣게 한다.
+      setTimeout(() => { if (!state?.online) { showCopy(); say(Setup.NOT_ARRIVED, near); } }, 20000);
     }
+    return out;
+  }
+  // 「코디 도우미와 연결」: 열쇠가 없으면 거절하지 않고 새로 받아 한 번에 넘긴다(다시 연결하기와 같은 발급).
+  $('connectNative').addEventListener('click', async () => {
+    const button = $('connectNative');
+    const h = helper();
+    if (!h) { say('코디 앱에서 눌러 주세요.', button); return; }
+    if (!token && state?.online && !confirm('새 열쇠를 받으면 지금 연결은 끊기고 다시 연결해요. 계속할까요?')) return;
+    button.disabled = true;
+    let result = null;
+    let error = null;
+    try {
+      for (const step of Setup.connectSteps(!!token)) {
+        if (step === 'issue') { say(Setup.SAY.issue, button); await issue(); }
+        else result = await h.connect({url: state.url, token});
+      }
+    } catch (e) { error = e; } finally { button.disabled = false; }
+    showHandoff(result, error, button);
   });
 
   // ---- 「코디 도우미 설치하고 연결」: 다음 한 단계씩 ----
-  const Setup = window.CodiPhoneSetup;
   function showAuto(step) {
     $('autoText').textContent = Setup.SAY[step] || '';
     $('restrictedBox').hidden = step !== 'restricted';
@@ -166,20 +206,20 @@
         showAuto(step);
         if (step === 'done') { finishAuto(); return; }
         if (step === 'allowSource') {
-          if (auto.sourceAsked) { say('「이 출처 허용」을 켜야 설치할 수 있어요. 버튼을 다시 눌러 주세요.'); auto.active = false; return; }
+          if (auto.sourceAsked) { say('「이 출처 허용」을 켜야 설치할 수 있어요. 버튼을 다시 눌러 주세요.', $('autoStart')); auto.active = false; return; }
           auto.sourceAsked = true;
           await h.openUnknownSources();
           continue;
         }
         if (step === 'install') {
           const done = await h.install({url: state.installUrl || document.body.dataset.installUrl});
-          if (!done.installed) { say('설치를 마치지 못했어요. 버튼을 다시 눌러 주세요.'); auto.active = false; return; }
+          if (!done.installed) { say(done.reason || '설치를 마치지 못했어요. 버튼을 다시 눌러 주세요.', $('autoStart')); auto.active = false; return; }
           continue;
         }
         if (step === 'issue') { await issue(); continue; }
         if (step === 'connect') {
           const done = await h.connect({url: state.url, token});
-          if (!done.connected) { useManual('자동 연결이 안 돼 아래 순서로 연결해 주세요.'); return; }
+          if (!done.connected) { useManual(Setup.handoffOutcome(done).message); return; }
           auto.paired = true;
           continue;
         }
@@ -192,14 +232,14 @@
         return; // restricted · waitOnline: 돌아오거나 5초 확인 때 다시 본다
       }
     } catch (e) {
-      say(e.message === 'needs_source_permission' ? Setup.SAY.allowSource : (e.message || '잠시 뒤 다시 해 주세요.'));
+      say(e.message === 'needs_source_permission' ? Setup.SAY.allowSource : (e.message || '잠시 뒤 다시 해 주세요.'), $('autoStart'));
       auto.active = false;
     } finally { auto.running = false; }
   }
   function useManual(message) {
     auto.active = false; auto.manual = true;
-    $('copyConnect').hidden = false; $('copyWhy').hidden = false;
-    say(message); render();
+    showCopy();
+    say(message, message ? $('copyWhy') : null); render();
   }
   function startAuto() {
     auto.active = true; auto.mayIssue = true; auto.manual = false; auto.sourceAsked = false;

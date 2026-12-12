@@ -105,4 +105,43 @@ public class HelperLinkTest {
         assertFalse(HelperLink.onPhonePage("https://feel2real.co.kr/codi/phonebook", ORIGIN));
         assertFalse(HelperLink.onPhonePage(null, ORIGIN));
     }
+
+    @Test
+    public void givenWebViewLocations_whenCheckingTrustedPage_thenOnlyOwnCodiOrPhonePagePasses() {
+        // given / when / then
+        assertTrue(HelperLink.trustedPage("https://feel2real.co.kr/codi", ORIGIN));
+        assertTrue(HelperLink.trustedPage("https://feel2real.co.kr/codi/phone?auto=1", ORIGIN));
+        assertFalse(HelperLink.trustedPage("https://feel2real.co.kr/codi/settings", ORIGIN));
+        assertFalse(HelperLink.trustedPage("https://evil.example/codi/phone", ORIGIN));
+        assertFalse(HelperLink.trustedPage("https://feel2real.co.kr:8443/codi/phone", ORIGIN));
+        assertFalse(HelperLink.trustedPage(null, ORIGIN));
+        assertFalse(HelperLink.trustedPage("not a url", ORIGIN));
+    }
+
+    @Test
+    public void givenConnectRequest_whenSomethingIsMissing_thenSpecificReasonIsGiven() {
+        // given
+        String url = "wss://feel2real.co.kr/ws/phone-portal";
+        String token = "f2rp_" + "A".repeat(43);
+
+        // when / then
+        assertEquals(HelperLink.PAGE_UNTRUSTED, HelperLink.connectProblem(false, url, token, ORIGIN));
+        assertEquals(HelperLink.NO_TOKEN, HelperLink.connectProblem(true, url, "", ORIGIN));
+        assertEquals(HelperLink.NO_TOKEN, HelperLink.connectProblem(true, url, null, ORIGIN));
+        assertEquals(HelperLink.BAD_URL, HelperLink.connectProblem(true, "wss://other.example/ws/phone-portal", token, ORIGIN));
+        assertEquals(null, HelperLink.connectProblem(true, url, token, ORIGIN));
+    }
+
+    @Test
+    public void givenInstalledHelperAndPins_whenCheckingHandoff_thenEachFailureHasItsOwnReason() {
+        // given
+        String pin = "AA".repeat(32);
+
+        // when / then
+        assertEquals(HelperLink.NOT_INSTALLED, HelperLink.handoffProblem(null, pin, false));
+        assertEquals(HelperLink.UPSTREAM_ONLY, HelperLink.handoffProblem(HelperLink.UPSTREAM_PACKAGE, pin, false));
+        assertEquals(HelperLink.NO_PIN, HelperLink.handoffProblem(HelperLink.FORK_PACKAGE, "", false));
+        assertEquals(HelperLink.CERT_MISMATCH, HelperLink.handoffProblem(HelperLink.FORK_PACKAGE, pin, false));
+        assertEquals(null, HelperLink.handoffProblem(HelperLink.FORK_PACKAGE, pin, true));
+    }
 }
