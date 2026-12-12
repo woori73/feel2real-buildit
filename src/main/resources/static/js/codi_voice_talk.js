@@ -110,7 +110,70 @@
     return '';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand };
+  /**
+   * 화면이 숨겨질 때(다른 앱으로 감) 통화를 끝낼지. 앱의 통화 알림(마이크 서비스)이 켜져 있으면 다른 앱에서도 이어 가고,
+   * 그런 장치가 없는 브라우저에서는 예전처럼 끝낸다.
+   */
+  function endsWhenHidden({ calling, background }) {
+    return Boolean(calling) && !background;
+  }
+
+  const overlayQuestion = '코디 통화 중에 다른 앱을 쓰면 화면 가장자리에 작은 코디가 떠 있어요. ' +
+    '누르면 코디로 돌아오고, 「끝내기」로 통화를 끝내고, 「화면 보여주기」로 지금 화면 한 장을 코디에게 보여 줄 수 있어요.\n\n' +
+    '다음 화면에서 코디의 「다른 앱 위에 표시」를 켜 주세요. 켜지 않아도 통화는 알림으로 계속됩니다.';
+  const overlayLater = '「다른 앱 위에 표시」를 켠 뒤 돌아와 전화 버튼을 다시 눌러 주세요.';
+
+  /** 앱이 보낸 화면 한 장(JPEG Base64)을 입력창에 붙일 사진 파일로 만든다. */
+  function screenFile(image, mime = 'image/jpeg', now = Date.now()) {
+    const text = typeof image === 'string' ? image : '';
+    if (!text) return null;
+    const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    return new File([bytes], 'screen-' + now + '.jpg', { type: mime || 'image/jpeg' });
+  }
+
+  /**
+   * 앱의 코디 통화(「코디 통화 중」 알림·떠 있는 코디)와 대화 루프를 잇는다. 플러그인이 없으면(브라우저) 아무것도 하지 않는다.
+   * - 듣기를 시작할 때마다 start: 처음이면 알림을 띄우고, 마이크 권한을 막 받았으면 마이크 사용을 더한다.
+   * - 루프가 멈추면 stop: 알림·떠 있는 코디·화면 공유를 모두 거둔다.
+   * - 알림이나 떠 있는 코디의 「끝내기」는 hangUp, 「화면 보여주기」 한 장은 screen 으로 전한다(통화 중일 때만).
+   */
+  function createCallBridge(plugin, { hangUp, screen, confirm = () => false, asked = () => true, remember = () => {} }) {
+    let active = false;
+    if (plugin) {
+      void plugin.addListener?.('hangup', () => { if (active) hangUp(); });
+      void plugin.addListener?.('screen', event => { if (active && event?.image) screen(event); });
+    }
+    return {
+      available: Boolean(plugin),
+      isActive: () => active,
+      /** 전화 버튼을 누른 직후. 떠 있는 코디 권한을 처음 한 번만 설명하고 묻는다. 설정으로 갔으면 false(통화는 돌아와서). */
+      async prepare() {
+        if (!plugin || asked()) return true;
+        remember();
+        let status = null;
+        try { status = await plugin.overlayStatus(); } catch (_) { return true; }
+        if (!status || status.overlay) return true;
+        if (!confirm(overlayQuestion)) return true;
+        try { await plugin.openOverlaySettings(); } catch (_) { return true; }
+        return false;
+      },
+      async state(value) {
+        if (!plugin) return;
+        if (value === 'idle') {
+          if (!active) return;
+          active = false;
+          try { await plugin.stop(); } catch (_) { /* 이미 끝남 */ }
+          return;
+        }
+        if (value !== 'listening') return;
+        active = true;
+        try { await plugin.start(); } catch (_) { return; /* 알림 없이도 앱 안에서는 통화가 된다 */ }
+        if (!active) { try { await plugin.stop(); } catch (_) { /* 이미 끝남 */ } }
+      }
+    };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, overlayQuestion, overlayLater };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -281,7 +344,8 @@
     },
     send: async (text, sameTurn) => {
       const owner=principal;
-      if (!sameTurn() || owner!==principal || document.hidden || speakableText(input.value)!==text) return '';
+      // 앱의 통화 알림이 켜져 있으면 다른 앱 위에서도 보낸다.
+      if (!sameTurn() || owner!==principal || (document.hidden && !call.isActive()) || speakableText(input.value)!==text) return '';
       const answer = nextAnswer();
       form.requestSubmit();
       return answer;
@@ -293,12 +357,30 @@
       talk.setAttribute('aria-label', on ? '음성 대화 끝내기' : '코디와 음성 대화 시작');
       app.classList.toggle('talk-active', on);
       if (!on) gate.endCall();
+      void call.state(value);
       if (voiceStatus) voiceStatus.textContent = on ? '🎙 음성 대화 · ' + labels[value] + ' (전화 버튼을 다시 누르면 끝)' : '';
       window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: value === 'listening' ? 'input' : value === 'thinking' ? 'read' : 'idle' }));
     },
     message: text => { if (voiceStatus) voiceStatus.textContent = text; }
   });
   function endTalk() { loop.stop(); stopListening(); stopPlayback(); }
+  // 앱(코디 통화 알림·떠 있는 코디)과 잇기. 브라우저에서는 플러그인이 없어 예전 그대로다.
+  const callPlugin = window.Capacitor?.isPluginAvailable?.('CodiCall') ? window.Capacitor.Plugins.CodiCall : null;
+  const askedKey = 'codiBubbleAsked';
+  const call = createCallBridge(callPlugin, {
+    hangUp: endTalk,
+    screen: event => {
+      const file = screenFile(event.image, event.mime);
+      if (file && window.codiAttachScreen?.(file)) {
+        if (voiceStatus) voiceStatus.textContent = '화면 1장을 붙였어요. 이어서 말씀하시면 함께 보냅니다.';
+        void callPlugin.screenAttached().catch(() => {});
+      }
+    },
+    confirm: text => window.confirm(text),
+    asked: () => { try { return localStorage.getItem(askedKey) === '1'; } catch (_) { return false; } },
+    remember: () => { try { localStorage.setItem(askedKey, '1'); } catch (_) { /* 이번 화면만 */ } }
+  });
+  window.codiCallActive = () => loop.isRunning() && call.isActive();
 
   // Bind to a submitted turn. A history render, greeting or streaming preview never requests playback.
   let readRoom = null;
@@ -328,12 +410,17 @@
     if (loop.isRunning()) { endTalk(); return; }
     const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
     if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
-    // 답을 읽는 중이면 prepare 에서 멈추고 전화를 시작한다.
-    loop.start();
+    // 답을 읽는 중이면 prepare 에서 멈추고 전화를 시작한다. 앱에서는 처음 한 번 떠 있는 코디 권한을 설명한다.
+    void call.prepare().then(start => {
+      if (start) loop.start();
+      else if (voiceStatus) voiceStatus.textContent = overlayLater;
+    });
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
   window.addEventListener('pagehide', endTalk);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) endTalk(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && endsWhenHidden({ calling: loop.isRunning(), background: call.isActive() })) endTalk();
+  });
 
   // ---------- 전화 비서 통화 요약 카드 ----------
   const calls = document.createElement('section');

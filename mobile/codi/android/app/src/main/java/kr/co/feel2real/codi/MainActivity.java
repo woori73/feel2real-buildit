@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiIntentsPlugin.class);
         registerPlugin(CodiSharePlugin.class);
         registerPlugin(CodiMorningPlugin.class);
+        registerPlugin(CodiCallPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -33,6 +34,8 @@ public class MainActivity extends BridgeActivity {
         if (intent == null || getBridge() == null || !MorningBrief.isLink(intent.getDataString())) return;
         WebView view = getBridge().getWebView();
         String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+        // 페이지를 새로 열면 웹 화면의 통화 루프가 사라진다. 통화 알림도 함께 끝낸다.
+        CodiCallService.stop();
         if (view != null) view.loadUrl(MorningBrief.briefingUrl(origin));
         intent.setData(null);
         intent.setAction(Intent.ACTION_MAIN);
@@ -44,9 +47,23 @@ public class MainActivity extends BridgeActivity {
         if (intent == null || getBridge() == null || !CodiWidgetLines.opensVoice(intent.getAction(), intent.getDataString())) return;
         WebView view = getBridge().getWebView();
         String origin = CodiWidgetLines.origin(getBridge().getConfig().getAllowNavigation());
+        CodiCallService.stop();
         if (view != null) view.loadUrl(CodiWidgetLines.voiceUrl(origin));
         intent.setData(null);
         intent.setAction(Intent.ACTION_MAIN);
+    }
+
+    // 코디 통화 중 떠 있는 코디: 앱이 보이면 숨기고, 다른 앱으로 가면 띄운다.
+    @Override
+    public void onStart() {
+        super.onStart();
+        CodiCallService.appVisible(true);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        CodiCallService.appVisible(false);
     }
 
     @Override

@@ -298,6 +298,13 @@
     photoToggle.setAttribute('aria-expanded','false');
     renderPhotos();
   }
+  // 코디 통화 중 떠 있는 코디의 「화면 보여주기」 한 장(codi_voice_talk.js): 다음에 말하는 턴과 함께 보낸다.
+  window.codiAttachScreen = file => {
+    if (!principal) return false;
+    const before = attachments.length;
+    addPhotos([file]); controls(); persistDraft();
+    return attachments.length > before;
+  };
   function resetPhotos() {
     attachments = [];
     if (photoInput) photoInput.value = '';

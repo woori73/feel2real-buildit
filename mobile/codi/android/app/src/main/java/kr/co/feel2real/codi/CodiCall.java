@@ -1,0 +1,60 @@
+package kr.co.feel2real.codi;
+
+import android.content.pm.ServiceInfo;
+import android.view.View;
+
+/**
+ * 코디 통화(전화 버튼 음성 대화)를 다른 앱으로 넘어가도 이어 가기 위한 규칙. 안드로이드 객체 없이 단위 시험한다.
+ *
+ * <p>마이크는 사용자가 전화를 켠 동안에만 쓰고, 그동안 「코디 통화 중」 알림이 떠 있다. 화면은 사용자가 떠 있는 코디의
+ * 「화면 보여주기」를 누를 때마다 한 장만 가져간다(계속 찍지 않는다).
+ */
+final class CodiCall {
+  static final String CHANNEL = "codi_call";
+  static final String CHANNEL_NAME = "코디 통화";
+  static final String TITLE = "코디 통화 중";
+  static final String TEXT = "다른 앱을 써도 코디가 계속 듣고 답해요.";
+  static final String HANG_UP = "끝내기";
+  static final String SHOW_SCREEN = "화면 보여주기";
+  static final String OPEN = "코디 열기";
+  static final String SCREEN_SENT = "화면 1장을 코디에게 보냈어요";
+  static final String SCREEN_FAILED = "화면을 가져오지 못했어요. 다시 눌러 주세요.";
+  static final String SCREEN_DECLINED = "화면 보여주기를 취소했어요.";
+  /** 보낼 화면 사진의 긴 변 최대 픽셀(채팅 사진 한 장 크기). */
+  static final int MAX_EDGE = 1600;
+
+  private CodiCall() {}
+
+  /**
+   * 포그라운드 서비스 종류. 소리 내기(mediaPlayback)는 늘, 마이크는 녹음 권한이 있을 때(Android 11+), 화면 공유는 사용자가 동의한
+   * 뒤에만 넣는다. Android 10 미만은 종류를 쓰지 않는다(0).
+   */
+  static int serviceTypes(int sdk, boolean micGranted, boolean projecting) {
+    if (sdk < 29) return 0;
+    int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+    if (micGranted && sdk >= 30) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+    if (projecting) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+    return types;
+  }
+
+  /**
+   * 웹뷰가 페이지에 알릴 창 보임 상태. 통화 중에는 다른 앱으로 가도 「보임」으로 알려 페이지가 멈추거나(visibilitychange) 소리·타이머가
+   * 느려지지 않게 한다. 통화가 아니면 실제 상태 그대로.
+   */
+  static int reportedVisibility(boolean calling, int actual) {
+    return calling ? View.VISIBLE : actual;
+  }
+
+  /** 떠 있는 코디는 통화 중이고, 코디 앱이 화면에 없고, 다른 앱 위에 표시 권한이 있을 때만 보인다. */
+  static boolean bubbleShown(boolean calling, boolean appVisible, boolean overlayAllowed) {
+    return calling && !appVisible && overlayAllowed;
+  }
+
+  /** 긴 변이 maxEdge를 넘으면 비율을 지켜 줄인 {너비, 높이}. 넘지 않으면 그대로. */
+  static int[] scaled(int width, int height, int maxEdge) {
+    int edge = Math.max(width, height);
+    if (edge <= maxEdge || edge <= 0) return new int[] {width, height};
+    double ratio = (double) maxEdge / edge;
+    return new int[] {Math.max(1, (int) Math.round(width * ratio)), Math.max(1, (int) Math.round(height * ratio))};
+  }
+}

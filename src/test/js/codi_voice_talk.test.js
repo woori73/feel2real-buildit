@@ -180,3 +180,151 @@ test('given 원장의 말 when 답 읽기 방식을 선택하면 then 이번 답
   for (const text of ['소리 꺼 줘', '글로만 답해 주세요', '그만 읽어 줘' , '이제 읽지 마']) assert.equal(readCommand(text), 'off', text);
   for (const text of ['“읽어 줘”를 영어로 번역해', '정말로 해 줘', '오늘 수업 알려 줘']) assert.equal(readCommand(text), null, text);
 });
+
+// ---------- 코디 통화를 다른 앱에서도 이어 가기 ----------
+const { endsWhenHidden, screenFile, createCallBridge, overlayQuestion } = require('../../main/resources/static/js/codi_voice_talk.js');
+
+function fakeCallPlugin({ overlay = false } = {}) {
+  const listeners = {}, calls = [];
+  return {
+    calls, listeners,
+    addListener: async (name, callback) => { listeners[name] = callback; return { remove() {} }; },
+    start: async () => { calls.push('start'); return { overlay, active: true }; },
+    stop: async () => { calls.push('stop'); },
+    overlayStatus: async () => { calls.push('overlayStatus'); return { overlay }; },
+    openOverlaySettings: async () => { calls.push('openOverlaySettings'); return { overlay }; }
+  };
+}
+
+test('given 앱 통화 알림이 켜진 통화 when 다른 앱으로 가 화면이 숨겨짐 then 통화를 끝내지 않는다', () => {
+  // given
+  const state = { calling: true, background: true };
+  // when
+  const ends = endsWhenHidden(state);
+  // then
+  assert.equal(ends, false);
+});
+
+test('given 통화 알림 장치가 없는 브라우저 통화 when 화면이 숨겨짐 then 예전처럼 끝낸다', () => {
+  // given
+  const state = { calling: true, background: false };
+  // when
+  const ends = endsWhenHidden(state);
+  // then
+  assert.equal(ends, true);
+  assert.equal(endsWhenHidden({ calling: false, background: false }), false);
+});
+
+test('given 앱 통화 when 듣기 시작·다시 듣기·멈춤 then 듣기마다 start(마이크 갱신) 하고 멈추면 stop 한 번', async () => {
+  // given
+  const plugin = fakeCallPlugin({ overlay: true });
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: () => {} });
+  // when
+  await bridge.state('listening');
+  await bridge.state('thinking');
+  await bridge.state('speaking');
+  await bridge.state('listening');
+  const during = bridge.isActive();
+  await bridge.state('idle');
+  await bridge.state('idle');
+  // then
+  assert.equal(during, true);
+  assert.deepEqual(plugin.calls, ['start', 'start', 'stop']);
+  assert.equal(bridge.isActive(), false);
+});
+
+test('given 통화 중 when 알림 또는 떠 있는 코디의 「끝내기」(hangup 이벤트) then 통화를 끝낸다', async () => {
+  // given
+  const plugin = fakeCallPlugin();
+  let hungUp = 0;
+  const bridge = createCallBridge(plugin, { hangUp: () => { hungUp++; }, screen: () => {} });
+  await bridge.state('listening');
+  // when
+  plugin.listeners.hangup();
+  // then
+  assert.equal(hungUp, 1);
+});
+
+test('given 통화가 끝난 뒤 when 늦게 온 끝내기·화면 이벤트 then 무시한다', async () => {
+  // given
+  const plugin = fakeCallPlugin();
+  let hungUp = 0, screens = 0;
+  const bridge = createCallBridge(plugin, { hangUp: () => { hungUp++; }, screen: () => { screens++; } });
+  await bridge.state('listening');
+  await bridge.state('idle');
+  // when
+  plugin.listeners.hangup();
+  plugin.listeners.screen({ image: 'AAAA', mime: 'image/jpeg' });
+  // then
+  assert.equal(hungUp, 0);
+  assert.equal(screens, 0);
+});
+
+test('given 통화 중 when 떠 있는 코디의 「화면 보여주기」 한 장(screen 이벤트) then 화면 처리로 넘긴다', async () => {
+  // given
+  const plugin = fakeCallPlugin();
+  const received = [];
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: event => received.push(event) });
+  await bridge.state('listening');
+  // when
+  plugin.listeners.screen({ image: 'AAAA', mime: 'image/jpeg' });
+  plugin.listeners.screen({ mime: 'image/jpeg' });
+  // then
+  assert.equal(received.length, 1);
+  assert.equal(received[0].image, 'AAAA');
+});
+
+test('given 앱이 보낸 JPEG Base64 when 사진 파일로 then 입력창에 붙일 jpeg 파일', async () => {
+  // given
+  const image = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64');
+  // when
+  const file = screenFile(image, 'image/jpeg', 1700000000000);
+  // then
+  assert.equal(file.name, 'screen-1700000000000.jpg');
+  assert.equal(file.type, 'image/jpeg');
+  assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [0xff, 0xd8, 0xff, 0xd9]);
+  assert.equal(screenFile(''), null);
+});
+
+test('given 처음 통화·떠 있는 코디 권한 없음 when 설명에 동의 then 설정을 열고 통화는 돌아와서 시작', async () => {
+  // given
+  const plugin = fakeCallPlugin({ overlay: false });
+  let asked = false, shown = '';
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: () => {},
+    asked: () => asked, remember: () => { asked = true; }, confirm: text => { shown = text; return true; } });
+  // when
+  const startNow = await bridge.prepare();
+  const second = await bridge.prepare();
+  // then
+  assert.equal(startNow, false);
+  assert.equal(second, true);
+  assert.equal(shown, overlayQuestion);
+  assert.match(shown, /켜지 않아도 통화는 알림으로 계속됩니다/);
+  assert.deepEqual(plugin.calls, ['overlayStatus', 'openOverlaySettings']);
+});
+
+test('given 처음 통화 when 떠 있는 코디 설명을 거절 then 다시 묻지 않고 바로 통화', async () => {
+  // given
+  const plugin = fakeCallPlugin({ overlay: false });
+  let asked = false;
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: () => {},
+    asked: () => asked, remember: () => { asked = true; }, confirm: () => false });
+  // when
+  const startNow = await bridge.prepare();
+  // then
+  assert.equal(startNow, true);
+  assert.equal(asked, true);
+  assert.deepEqual(plugin.calls, ['overlayStatus']);
+});
+
+test('given 브라우저(앱 플러그인 없음) when 통화 상태 바뀜 then 아무것도 하지 않고 바로 시작', async () => {
+  // given
+  const bridge = createCallBridge(null, { hangUp: () => {}, screen: () => {} });
+  // when
+  const startNow = await bridge.prepare();
+  await bridge.state('listening');
+  // then
+  assert.equal(startNow, true);
+  assert.equal(bridge.available, false);
+  assert.equal(bridge.isActive(), false);
+});
