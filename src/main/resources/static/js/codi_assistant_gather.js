@@ -76,6 +76,9 @@
   };
   const platform = platformOf(root.navigator?.userAgent);
   let busy = false;
+  api.invite = (entry, report) => invite(entry, report);
+  api.installedMap = entries => installedMap(entries);
+  api.native = () => native();
 
   function say(text) { status.textContent = text || ''; }
 
@@ -88,9 +91,10 @@
     } catch (_) { return {}; }
   }
 
-  async function invite(entry) {
+  // 사이드 메뉴 「권장 비서」도 이 초대 흐름을 그대로 쓴다(report: 안내 한 줄을 보일 곳).
+  async function invite(entry, report = say) {
     if (busy) return;
-    busy = true; say('준비하는 중…');
+    busy = true; report('준비하는 중…');
     try {
       const response = await fetch(API + '/' + encodeURIComponent(entry.id) + '/invite',
         { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
@@ -106,8 +110,8 @@
         try { await root.navigator.share({ text: payload.text }); route = 'CHOOSER'; } catch (_) { /* 닫음 */ }
       }
       if (!route) { await root.navigator.clipboard?.writeText(payload.text); route = 'COPIED'; }
-      say(invitedMessage(made, route));
-    } catch (error) { say(error.message); } finally { busy = false; }
+      report(invitedMessage(made, route));
+    } catch (error) { report(error.message); } finally { busy = false; }
   }
 
   // 로그인 돕기: 코디 도우미(휴대폰 손)가 있으면 앱을 열고 소셜 로그인 단추까지만 누르게 맡기고(loginPlan.stopBefore 앞에서 멈춤),

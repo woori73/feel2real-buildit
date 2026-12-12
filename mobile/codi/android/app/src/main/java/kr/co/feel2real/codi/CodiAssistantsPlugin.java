@@ -91,4 +91,25 @@ public class CodiAssistantsPlugin extends Plugin {
             call.resolve();
         });
     }
+
+    /** 사이드 메뉴 「설치」: 그 비서 앱의 Play 스토어 화면을 연다(없으면 웹 Play). 설치 단추는 사용자 또는 코디 도우미가 누른다. */
+    @PluginMethod
+    public void openStore(PluginCall call) {
+        String pkg = call.getString("pkg", "");
+        String market = AssistantInvite.storeUri(pkg, true), web = AssistantInvite.storeUri(pkg, false);
+        if (market == null) { call.reject("이 앱은 열 수 없어요."); return; }
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("코디에서 열어 주세요."); return; }
+            for (String uri : new String[] {market, web}) {
+                try {
+                    getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    call.resolve();
+                    return;
+                } catch (android.content.ActivityNotFoundException missing) {
+                    // Play 스토어가 없으면 웹 Play로
+                }
+            }
+            call.reject("스토어를 열지 못했어요.");
+        });
+    }
 }

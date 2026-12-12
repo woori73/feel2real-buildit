@@ -39,6 +39,12 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/dashboard/codi-agent/catalog')
       return route.fulfill({ json:{ cards:require('../../src/main/resources/codi/task_catalog.json'), personal:[], counts:{} } });
     if (url.pathname === '/api/codi/vault/facts') return route.fulfill({ json:{ facts:[] } });
+    // 사이드 메뉴 권장 비서: 주면 그 목록, 없으면 404(줄을 숨긴다). 설치 누름은 options.menuInstalls에 남긴다.
+    if (url.pathname === '/api/dashboard/codi-agent/assistant-catalog/mine' && options.menuAssistants) return route.fulfill({ json:options.menuAssistants });
+    if (/^\/api\/dashboard\/codi-agent\/assistant-catalog\/[^/]+\/install$/.test(url.pathname) && options.menuAssistants) {
+      (options.menuInstalls || []).push(url.pathname.split('/')[5]);
+      return route.fulfill({ json:{ route:'USER', marketUrl:null, playUrl:null, note:'설치를 누르면 코디가 이어서 연결해요' } });
+    }
     // 코디가 먼저 찾은 일: 기본은 빈 목록. 숨김 요청은 options.alertHides에 남긴다.
     if (url.pathname === '/api/dashboard/codi-agent/alerts') return route.fulfill({ json:{ alerts:options.alerts || [] } });
     if (url.pathname === '/api/dashboard/codi-agent/alerts/hide') { (options.alertHides || []).push(request.postDataJSON()); return route.fulfill({ status:204, body:'' }); }

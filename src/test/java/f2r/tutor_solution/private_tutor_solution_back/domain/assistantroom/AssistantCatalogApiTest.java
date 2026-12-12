@@ -15,7 +15,8 @@ class AssistantCatalogApiTest {
   static final String ORIGIN = "https://feel2real.co.kr";
   final AssistantCatalog catalog = new AssistantCatalog();
   final AssistantInvites invites = mock();
-  final AssistantCatalogApi api = new AssistantCatalogApi(catalog, invites);
+  final AssistantMenu menu = mock();
+  final AssistantCatalogApi api = new AssistantCatalogApi(catalog, invites, menu);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
 
   AssistantCatalogApiTest() {
@@ -58,5 +59,29 @@ class AssistantCatalogApiTest {
 
     // then
     verify(invites).invite(owner, "gemini", "https://feel2real.co.kr");
+  }
+
+  @Test
+  void givenForeignOrigin_whenInstalling_thenForbiddenBeforeMenu() {
+    // given
+    var request = new MockHttpServletRequest();
+    request.addHeader("Origin", "https://other.example");
+
+    // when / then
+    assertThatThrownBy(() -> api.install(owner, "gemini", request, new MockHttpServletResponse())).hasMessageContaining("403");
+    verifyNoInteractions(menu);
+  }
+
+  @Test
+  void givenOwner_whenListingMine_thenDelegatesNoStore() {
+    // given
+    var response = new MockHttpServletResponse();
+
+    // when
+    api.mine(owner, response);
+
+    // then
+    verify(menu).mine(owner);
+    assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
   }
 }

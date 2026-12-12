@@ -44,6 +44,90 @@ for (const width of [360, 390]) {
   }
 }
 
+test('given 권장 비서 목록 when 메뉴를 열면 then 비서방 바로 아래 작은 줄에 활동 표시가 보이고 링크가 없다', async ({ page }, testInfo) => {
+  // given
+  const installs = [];
+  const assistant = (id, name, extra) => ({ id, name, goodAt: name + '가 잘하는 일', androidPackage: 'com.example.' + id,
+    playUrl: null, iosUrl: null, status: 'AVAILABLE', availableFrom: null, state: 'NONE', ...extra });
+  await open(page, { width: 390, menuInstalls: installs, menuAssistants: { helper: false, assistants: [
+    assistant('one', '비서 하나', { state: 'ACTIVE' }), assistant('two', '비서 둘'),
+    assistant('soon', '비서 셋', { status: 'COMING', androidPackage: null, availableFrom: '2026-12-15' })] } });
+  await page.evaluate(() => { window.open = () => null; });
+
+  // when
+  await page.getByRole('button', { name: '메뉴 열기' }).tap();
+
+  // then
+  const nav = page.getByRole('dialog', { name: '코디 메뉴' }).getByRole('navigation', { name: '메뉴' });
+  await expect(nav.locator(':scope > button')).toHaveText(ROWS);
+  const list = nav.getByRole('list', { name: '권장 비서' });
+  await expect(list).toBeVisible();
+  expect(await nav.evaluate(el => el.querySelector('#codiRoomOpen').nextElementSibling.id)).toBe('codiMenuAssistants');
+  const rows = list.locator('.codi-assist-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('활동 중');
+  await expect(rows.nth(1)).not.toContainText(/활동 중|사용/);
+  await expect(rows.nth(2)).toContainText('곧');
+  await expect(rows.nth(2)).toBeDisabled();
+  await expect(nav.getByRole('link')).toHaveCount(0);
+  await expect(list).not.toContainText(/\/|http|MCP/);
+  for (const area of [nav, page.locator('html')]) expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await testInfo.attach('menu-assistants-390', { body: await page.screenshot(), contentType: 'image/png' });
+
+  // when: 웹에서는 설치 여부를 모르므로 then 설치·초대 단추가 있는 비서 모으기 화면을 연다
+  await rows.nth(1).click();
+  await expect(page.getByRole('dialog', { name: '비서 모으기' })).toBeVisible();
+  expect(installs).toEqual([]);
+  await page.getByRole('button', { name: '비서 모으기 닫기' }).click();
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
+
+  // when: 활동 중인 비서를 누르면 then 비서방이 열린다
+  await rows.nth(0).click();
+  await expect(page.getByRole('dialog', { name: '비서방' })).toBeVisible();
+});
+
+test('given 코디 앱에서 설치 안 된 비서 when 누르고 설치 뒤 돌아오면 then 스토어를 열고 「사용」으로 바뀌어 초대가 이어진다', async ({ page }) => {
+  // given: 코디 앱(안드로이드) 플러그인 흉내 — two는 설치 안 됨, 스토어를 열면 설치된 것으로 바뀐다
+  await page.addInitScript(() => {
+    const installed = { 'com.example.one': true, 'com.example.two': false };
+    window.__codiStore = []; window.__codiInvites = [];
+    const plugin = {
+      status: async ({ packages }) => ({ installed: Object.fromEntries(packages.filter(p => p in installed).map(p => [p, installed[p]])) }),
+      openStore: async ({ pkg }) => { window.__codiStore.push(pkg); installed[pkg] = true; },
+      invite: async payload => { window.__codiInvites.push(payload.pkg); return { route: 'SHARE' }; },
+    };
+    window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: name => name === 'CodiAssistants',
+      Plugins: { CodiAssistants: plugin } };
+  });
+  const installs = [];
+  const assistant = (id, name, extra) => ({ id, name, goodAt: name + '가 잘하는 일', androidPackage: 'com.example.' + id,
+    playUrl: null, iosUrl: null, status: 'AVAILABLE', availableFrom: null, state: 'NONE', ...extra });
+  await open(page, { width: 390, menuInstalls: installs, menuAssistants: { helper: false, assistants: [
+    assistant('one', '비서 하나'), assistant('two', '비서 둘')] } });
+  await page.route('**/assistant-catalog/two/invite', route => route.fulfill({ json: { room: { roomId: 3, title: '내 비서방' },
+    assistantId: 'two', assistantName: '비서 둘', join: 'LINK', shareText: '초대 한 줄', androidPackage: 'com.example.two' } }));
+  await page.getByRole('button', { name: '메뉴 열기' }).tap();
+  const rows = page.getByRole('list', { name: '권장 비서' }).locator('.codi-assist-row');
+  await expect(rows.nth(0)).toContainText('사용');
+  await expect(rows.nth(1)).not.toContainText('사용');
+
+  // when: 설치 안 된 비서를 누르면
+  await rows.nth(1).click();
+
+  // then: 설치 길을 묻고 스토어를 열고 한 줄 안내
+  await expect(page.getByText('설치를 누르면 코디가 이어서 연결해요')).toBeVisible();
+  expect(installs).toEqual(['two']);
+  expect(await page.evaluate(() => window.__codiStore)).toEqual(['com.example.two']);
+
+  // when: 스토어에서 설치하고 코디로 돌아오면
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+
+  // then: 「사용」으로 바뀌고 비서방 초대가 이어진다(돌아오면 서랍은 닫혀 있을 수 있어 글로 확인)
+  await expect(page.locator('#codiMenuAssistants [data-assistant=two]')).toContainText('사용');
+  await expect.poll(() => page.evaluate(() => window.__codiInvites)).toEqual(['com.example.two']);
+  await expect(page.locator('#codiMenuAssistants [data-note=two]')).toContainText('내 비서방」에 부를 준비가 됐어요');
+});
+
 test('given 열린 서랍 when 닫기·바깥·Esc then 닫히고 메뉴 버튼으로 초점이 돌아온다', async ({ page }) => {
   // given
   await open(page, { width: 390 });

@@ -1,0 +1,172 @@
+// 코디 사이드 메뉴 「권장 비서」(원장 지시 2026-12-12): 비서방 아래에 권장 비서와 상태를 보이고, 한 번 누르면 다음 일로 이어 간다.
+// 활동 중(비서방에 들어와 일함) · 사용(이 휴대폰에 설치됨) · 표시 없음(설치 안 됨) · 곧(아직 안 나옴).
+// 설치 안 됨 → 스토어 화면을 열고(코디 도우미가 연결돼 있으면 「설치」까지 맡김), 코디로 돌아오면 설치를 다시 확인해 비서방 초대를 이어 간다.
+// 설치됨 → 기존 「방에 초대」 흐름(codi_assistant_gather.js). 활동 중 → 비서방. 목록·초대는 서버에서만 받는다.
+(function (root) {
+  'use strict';
+  const API = '/api/dashboard/codi-agent/assistant-catalog';
+  const MAX_ROWS = 6;
+
+  /** 줄 상태: active · installed · none · unknown(웹·아이폰은 설치 여부를 모름) · coming. */
+  function rowState(item, installed) {
+    if (item?.status !== 'AVAILABLE') return 'coming';
+    if (item.state === 'ACTIVE') return 'active';
+    const pkg = item.androidPackage;
+    if (!pkg || !installed || !Object.prototype.hasOwnProperty.call(installed, pkg)) return 'unknown';
+    return installed[pkg] ? 'installed' : 'none';
+  }
+
+  /** 오른쪽 표시 글. 설치 안 됨·모름은 표시 없음. */
+  function mark(state) {
+    return { active: '활동 중', installed: '사용', coming: '곧' }[state] || '';
+  }
+
+  /** 한 번 눌렀을 때 할 일. 모르면 비서 모으기 화면(설치·초대 단추가 함께 있음). */
+  function tapAction(state) {
+    return { active: 'room', installed: 'invite', none: 'install', unknown: 'gather' }[state] || null;
+  }
+
+  /** 지금 부를 수 있는 비서 먼저, 최대 MAX_ROWS줄. 넘치면 more. */
+  function visibleRows(items, max = MAX_ROWS) {
+    const list = Array.isArray(items) ? items : [];
+    const ordered = [...list.filter(i => i?.status === 'AVAILABLE'), ...list.filter(i => i?.status !== 'AVAILABLE')];
+    return { rows: ordered.slice(0, max), more: ordered.length > max };
+  }
+
+  /** 설치를 기다리던 비서 가운데 지금 설치된 것(돌아오면 초대를 이어 간다). */
+  function newlyInstalled(waiting, items, installed) {
+    return (items || []).filter(i => waiting.has(i.id) && i.androidPackage && installed?.[i.androidPackage] === true);
+  }
+
+  const api = { API, MAX_ROWS, rowState, mark, tapAction, visibleRows, newlyInstalled };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (!root || !root.document) return;
+  root.codiMenuAssistants = api;
+
+  const doc = root.document;
+  const $ = id => doc.getElementById(id);
+  const list = $('codiMenuAssistants');
+  if (!list) return;
+  const gather = () => root.codiAssistantGather;
+  const waiting = new Set();
+  let items = [], installed = {}, loading = null;
+
+  function line(id, text) {
+    const note = list.querySelector('[data-note="' + id + '"]');
+    if (note) { note.textContent = text || ''; note.hidden = !text; }
+  }
+
+  async function openStore(item, plan) {
+    const plugin = gather()?.native?.();
+    if (plugin && item.androidPackage) {
+      try { await plugin.openStore({ pkg: item.androidPackage }); return; } catch (_) { /* 아래로 */ }
+    }
+    if (plan?.route === 'HELPER') return; // 웹: 휴대폰의 코디 도우미가 설치한다
+    const url = gather()?.storeUrl?.(item, gather()?.platformOf?.(root.navigator?.userAgent)) || item.playUrl || item.iosUrl;
+    if (url) root.open(url, '_blank', 'noopener');
+  }
+
+  async function install(item) {
+    let plan = null;
+    try {
+      const response = await fetch(API + '/' + encodeURIComponent(item.id) + '/install',
+        { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+      if (response.ok) plan = await response.json();
+    } catch (_) { /* 스토어는 그대로 연다 */ }
+    waiting.add(item.id);
+    line(item.id, plan?.note || '설치를 누르면 코디가 이어서 연결해요');
+    await openStore(item, plan);
+  }
+
+  function openRoom() {
+    $('codiDrawer')?.close();
+    $('codiRoomOpen')?.click();
+  }
+
+  function tap(item, state) {
+    const action = tapAction(state);
+    if (action === 'room') openRoom();
+    else if (action === 'invite') void gather()?.invite?.(item, text => line(item.id, text));
+    else if (action === 'install') void install(item);
+    else if (action === 'gather') $('codiGatherOpen')?.click();
+  }
+
+  function render() {
+    const { rows, more } = visibleRows(items);
+    list.replaceChildren();
+    for (const item of rows) {
+      const state = rowState(item, installed);
+      const li = doc.createElement('li');
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'codi-assist-row';
+      button.dataset.state = state;
+      button.dataset.assistant = item.id;
+      if (state === 'coming') button.disabled = true;
+      const text = doc.createElement('span');
+      text.className = 'codi-assist-text';
+      const name = doc.createElement('strong'); name.textContent = item.name;
+      const good = doc.createElement('small'); good.textContent = item.goodAt;
+      text.append(name, good);
+      button.append(text);
+      const label = mark(state);
+      if (label) {
+        const chip = doc.createElement('span');
+        chip.className = 'codi-assist-mark';
+        chip.textContent = label;
+        button.append(chip);
+      }
+      button.addEventListener('click', () => tap(item, state));
+      const note = doc.createElement('p');
+      note.className = 'codi-assist-note';
+      note.dataset.note = item.id;
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      li.append(button, note);
+      list.append(li);
+    }
+    if (more) {
+      const li = doc.createElement('li');
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'codi-assist-more';
+      button.textContent = '더 보기';
+      button.addEventListener('click', () => $('codiGatherOpen')?.click());
+      li.append(button);
+      list.append(li);
+    }
+    list.hidden = rows.length === 0;
+  }
+
+  async function checkInstalled() {
+    installed = (await gather()?.installedMap?.(items)) || {};
+  }
+
+  async function load() {
+    try {
+      const response = await fetch(API + '/mine', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) return;
+      items = (await response.json())?.assistants || [];
+      await checkInstalled();
+      render();
+    } catch (_) { /* 목록이 없으면 줄을 숨긴 채 둔다 */ }
+  }
+
+  // 스토어에서 돌아오면 설치를 다시 확인하고, 막 설치된 비서는 「사용」으로 바꾼 뒤 비서방 초대를 이어 간다.
+  async function resumed() {
+    if (!waiting.size || doc.hidden) return;
+    await checkInstalled();
+    const ready = newlyInstalled(waiting, items, installed);
+    render();
+    for (const item of ready) {
+      waiting.delete(item.id);
+      await gather()?.invite?.(item, text => line(item.id, text));
+    }
+  }
+
+  doc.addEventListener('visibilitychange', () => void resumed());
+  doc.addEventListener('resume', () => void resumed());
+  // 서랍을 열 때마다 새로 그린다(다른 곳에서 비서가 들어왔을 수 있다).
+  $('codiMenuButton')?.addEventListener('click', () => { loading = loading || load().finally(() => { loading = null; }); });
+  loading = load().finally(() => { loading = null; });
+})(typeof window !== 'undefined' ? window : null);
