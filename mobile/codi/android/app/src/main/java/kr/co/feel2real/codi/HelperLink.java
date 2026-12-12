@@ -119,6 +119,43 @@ final class HelperLink {
     return null;
   }
 
+  // ---------- 통화 중 떠 있는 코디(도우미가 띄움) — 원장 2026-12-12, 도우미 쪽은 woori73/codi-helper #7 ----------
+  // 코디 통화 중 다른 앱으로 가면 도우미의 ContentProvider 에 SHOW_CODI_BUBBLE(reason=call), 통화가 끝나면 HIDE_CODI_BUBBLE.
+  // 코디로 돌아오면 도우미가 스스로 숨긴다. 도우미는 호출한 앱(Binder 호출자)이 코디 서명인지 보고, 아니면 error=untrusted_caller.
+  static final String BUBBLE_AUTHORITY = FORK_PACKAGE + ".bubble";
+  static final String BUBBLE_URI = "content://" + BUBBLE_AUTHORITY;
+  static final String METHOD_SHOW_BUBBLE = "SHOW_CODI_BUBBLE";
+  static final String METHOD_HIDE_BUBBLE = "HIDE_CODI_BUBBLE";
+  static final String EXTRA_REASON = "reason";
+  static final String RESULT = "result";
+  static final String RESULT_OK = "ok";
+  static final String RESULT_ERROR = "error";
+  /** 도우미가 돌려주는 error 값: untrusted_caller · bad_request · accessibility_off · not_ready. */
+  static final String RESULT_ERROR_KEY = "error";
+  /** 떠 있는 코디를 띄우는 까닭. 지금은 통화(call) 하나뿐. */
+  static final String REASON_CALL = "call";
+
+  /** 화면이 넘긴 까닭을 정리: 아는 값(call)만, 없으면 call, 모르는 값은 null(보내지 않음). */
+  static String bubbleReason(String reason) {
+    if (reason == null || reason.trim().isEmpty()) return REASON_CALL;
+    return REASON_CALL.equals(reason.trim()) ? REASON_CALL : null;
+  }
+
+  /**
+   * 그 주소(authority)를 가진 앱에게 부탁해도 되는가: 주소의 주인이 우리 도우미 포크이고, 빌드에 서명 지문이 있으면 그것까지 맞을 때.
+   * (지문이 비어 있는 시험 빌드는 패키지 이름만 본다 — 넘기는 것은 까닭 「call」 하나뿐이다.)
+   */
+  static boolean canAskBubble(String providerPackage, String pinnedCert, boolean certMatches) {
+    if (!FORK_PACKAGE.equals(providerPackage)) return false;
+    return pinnedCert == null || pinnedCert.trim().isEmpty() || certMatches;
+  }
+
+  /** 도우미 답(Bundle 의 result·error)을 화면에 줄 한 줄로: ok 면 null, 아니면 error 값(없으면 "error"). */
+  static String bubbleError(String result, String error) {
+    if (RESULT_OK.equals(result)) return null;
+    return error == null || error.isEmpty() ? RESULT_ERROR : error;
+  }
+
   private static URI parse(String url) {
     if (url == null || url.length() > 500) return null;
     try {
