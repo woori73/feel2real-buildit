@@ -52,6 +52,13 @@ test('given TOEIC·iBT·SAT·내신 시험 when 응시·해설 주소를 고르�
   assert.equal(NA.reviewUrl('TOEIC', 9), '/naesintest/app/tp-review?attempt=9');
 });
 
+test('given 예비고1 모의고사(PREHIGH) 배정 시험 when 응시·해설 주소와 종류 이름을 고르면 then TOEIC·iBT와 같은 앱 안 화면과 「예비고1 모의고사」 표시', () => {
+  // given / when / then
+  assert.equal(NA.runUrl('PREHIGH', 5), '/naesintest/app/tp-run?attempt=5');
+  assert.equal(NA.reviewUrl('PREHIGH', 9), '/naesintest/app/tp-review?attempt=9');
+  assert.equal(NA.kindLabel('PREHIGH'), '예비고1 모의고사');
+});
+
 test('given TOEIC 배정 시험과 TOEIC 응시 기록 when 그리면 then 목록에 TOEIC 표시가 붙고 해설 단추는 TOEIC 해설 화면으로 간다', () => {
   // given
   const exam = { examCode: 'TP-TOEIC-2', title: 'TOEIC 2회', questionCount: 200, attempts: 0, kind: 'TOEIC' };

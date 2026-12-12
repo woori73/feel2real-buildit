@@ -212,3 +212,32 @@ test('given 화자 2명의 Part 3 대화, when Play audio를 누르면, then 꼬
   assert.deepStrictEqual(run.speech.spoken, ['Questions 32 through 34 refer to the following conversation.', 'Hello.', 'Hi. Is it 9:30 yet?', 'Not yet.']);
   assert.deepStrictEqual(run.speech.pitches, [1, 1, 0.8, 1]);
 });
+
+test('given 예비고1(PREHIGH) 결과, when preHighScoreHtml을 부르면, then 맞힌 문항 수·영역별 정답 수만 있고 토플 밴드 문구는 없다', () => {
+  // given
+  const TP = loadTP();
+  const view = {
+    accuracy: 75, bandDisclaimer: 'F2R 예비고1 디지털 모의고사 연습 점수(맞힌 문항 수)입니다.',
+    sections: [{ section: 'READING', correct: 20, autoCount: 28 }, { section: 'VOCAB', correct: 40, autoCount: 50 }]
+  };
+  // when
+  const html = TP.preHighScoreHtml(view);
+  // then
+  assert.match(html, /60 \/ 78/);
+  assert.match(html, /독해/);
+  assert.match(html, /20 \/ 28/);
+  assert.match(html, /어휘/);
+  assert.match(html, /75%/);
+  assert.doesNotMatch(html, /TOEFL|band|밴드|—<\/b>/i);
+});
+
+test('given 영역이 하나인 예비고1 결과, when preHighScoreHtml을 부르면, then 합계만 한 번 보여 준다', () => {
+  // given
+  const TP = loadTP();
+  const view = { accuracy: 50, bandDisclaimer: '', sections: [{ section: 'GRAMMAR', correct: 10, autoCount: 20 }] };
+  // when
+  const html = TP.preHighScoreHtml(view);
+  // then
+  assert.strictEqual((html.match(/10 \/ 20/g) || []).length, 1);
+  assert.doesNotMatch(html, /어법/);
+});

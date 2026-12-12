@@ -360,6 +360,7 @@
 
   function showScorecard(card, auto) {
     if (card.kind === 'TOEIC') { showToeicScorecard(card, auto); return; }
+    if (card.kind === 'PREHIGH') { stage.innerHTML = TP.preHighScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
     const rows = (card.sections || []).map(s =>
       '<tr><td>' + TP.esc(s.section) + '</td><td>' + (s.band != null ? 'Band ' + s.band : 'manual review')
       + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—')
