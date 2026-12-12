@@ -3,8 +3,10 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.easy.controller;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyFilingCheckResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyFilingReferenceRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyFilingReferenceResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyIncomeTaxEstimateResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyIncomeTaxResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyYearPlResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyIncomeTaxEstimator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyReportService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EasyReportController {
 
   private final EasyReportService reportService;
+  private final EasyIncomeTaxEstimator incomeTaxEstimator;
 
   @GetMapping("/pl")
   public ResponseEntity<EasyYearPlResponse> yearPl(
@@ -68,5 +71,18 @@ public class EasyReportController {
       @RequestParam(value = "year", required = false) Integer year) {
     int fiscalYear = year == null ? java.time.LocalDate.now().getYear() : year;
     return ResponseEntity.ok(reportService.incomeTax(fiscalYear));
+  }
+
+  /** 종소세 참고 추정 — 장부 합산 손익에서 납부세액까지. 신고서가 아니다. */
+  @GetMapping("/income-tax/estimate")
+  public ResponseEntity<EasyIncomeTaxEstimateResponse> incomeTaxEstimate(
+      @RequestParam(value = "year", required = false) Integer year,
+      @RequestParam(value = "persons", defaultValue = "1") int persons,
+      @RequestParam(value = "yellowUmbrella", defaultValue = "0") long yellowUmbrella,
+      @RequestParam(value = "withheld", defaultValue = "0") long withheld) {
+    int fiscalYear = year == null ? java.time.LocalDate.now().getYear() : year;
+    long businessIncome = reportService.incomeTax(fiscalYear).combinedProfit();
+    return ResponseEntity.ok(incomeTaxEstimator.estimate(fiscalYear,
+        new EasyIncomeTaxEstimator.Input(businessIncome, persons, yellowUmbrella, withheld)));
   }
 }

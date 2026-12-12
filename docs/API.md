@@ -1379,6 +1379,14 @@ LMS 주소가 성립하지 않는다(404).
 - 목적: 종소세 준비 — 사업장별 분리 합산 + 주사업장(학원) 표시. `PREPARING`, 결정세액 미표시.
 - 관련 코드: `EasyReportController`, `EasyReportService`.
 
+### ✅ GET /api/admin/easy/income-tax/estimate?year&persons&yellowUmbrella&withheld
+
+- 목적: 종소세 **참고 추정**. `income-tax`의 합산 손익(`combinedProfit`)을 세무조정 전 사업소득금액으로 보고 과세표준 → 산출세액 → 결정세액 → 납부세액 → 지방소득세 추정까지 단계별로 계산한다. 신고서가 아니며 `income-tax`의 「결정세액 미표시」 계약은 그대로다.
+- Query: `year`(생략 시 올해), `persons`(기본공제 인원·본인 포함, 기본 1), `yellowUmbrella`(그해 노란우산 납입액, 기본 0), `withheld`(원천징수된 소득세 3%분, 기본 0).
+- Response: `200 OK` — `year`, `rulesStatus`(확정/잠정), `businessIncome`, `steps[]{label, amount, formula, basis}`, `payableIncomeTax`, `payableLocalTax`, `payableTotal`, `yellowUmbrellaSaving`(노란우산 납입이 없을 때보다 줄어든 합계), `notes[]`.
+- 규칙: `src/main/resources/easy/tax-rules/income-<연도>.json`(값마다 근거 조문). 규칙 파일이 없는 연도는 `400`. 다른 종합소득·감면·가산세·전자신고세액공제·부양가족 요건 판정은 넣지 않는다.
+- 관련 코드: `EasyReportController`, `EasyIncomeTaxEstimator`.
+
 ### ✅ POST /api/admin/easy/corrections/preview, GET /api/admin/easy/corrections/logs?businessId&txnId
 
 - 목적: AI 수정 계약 — preview는 미적용 before/after + 변경점/경고, logs는 append-only 감사 로그. 수정·resolve·삭제 시 자동 기록된다.

@@ -1,0 +1,30 @@
+{
+  "year": 2026,
+  "status": "잠정",
+  "source": "값과 근거 조문은 KR_tax_agent(github.com/kmk01-kr/KR_tax_agent, MIT, commit fbdf9f1) reference/rules/2026.json에서 옮겼다. 원문 대조는 법제처 국가법령정보센터.",
+  "brackets": {
+    "basis": "소득세법 제55조①",
+    "rows": [
+      {"over": 0, "base": 0, "rate": "0.06"},
+      {"over": 14000000, "base": 840000, "rate": "0.15"},
+      {"over": 50000000, "base": 6240000, "rate": "0.24"},
+      {"over": 88000000, "base": 15360000, "rate": "0.35"},
+      {"over": 150000000, "base": 37060000, "rate": "0.38"},
+      {"over": 300000000, "base": 94060000, "rate": "0.40"},
+      {"over": 500000000, "base": 174060000, "rate": "0.42"},
+      {"over": 1000000000, "base": 384060000, "rate": "0.45"}
+    ]
+  },
+  "basicDeduction": {"perPerson": 1500000, "basis": "소득세법 제50조①"},
+  "standardCredit": {"amount": 70000, "basis": "소득세법 제59조의4⑨2호 (근로소득 없는 사업자, 성실사업자 아님)"},
+  "yellowUmbrella": {
+    "basis": "조세특례제한법 제86조의3①",
+    "limits": [
+      {"incomeUpTo": 40000000, "limit": 6000000},
+      {"incomeUpTo": 60000000, "limit": 5000000},
+      {"incomeUpTo": 100000000, "limit": 4000000},
+      {"incomeUpTo": null, "limit": 2000000}
+    ]
+  },
+  "localTax": {"ratio": "0.10", "basis": "지방세법 제92조①, 지방세특례제한법 제167조의2① (결정세액 × 10% 추정)"}
+}
