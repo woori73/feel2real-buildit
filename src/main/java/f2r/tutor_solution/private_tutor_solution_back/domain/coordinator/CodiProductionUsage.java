@@ -92,6 +92,40 @@ public class CodiProductionUsage {
     record(academyId, jobId, "GPU", LECTURE, "LECTURE", actualSeconds);
   }
 
+  /**
+   * 취소된 인강의 확정 사용량을 무효로 돌린다(원장 결정 2026-12-12: 멈춘 인강 취소 = 청구 없음). 물리 삭제 대신 원장 행은
+   * status='VOIDED'로 남기고, 그 달 합계(confirmed_qty)에서 뺀다. 없으면 아무것도 하지 않는다. 무효로 돌린 초를 돌려준다.
+   */
+  @Transactional
+  public int voidLectureUsage(String jobId) {
+    var rows = jdbc.queryForList("""
+        SELECT academy_id, qty, created_at FROM codi_task_ledger
+        WHERE result_id=? AND task_type=? AND status='CONFIRMED' FOR UPDATE
+        """, jobId, LECTURE);
+    int voided = 0;
+    for (var row : rows) {
+      long academyId = ((Number) row.get("academy_id")).longValue();
+      int qty = ((Number) row.get("qty")).intValue();
+      LocalDateTime createdAt = toLocalDateTime(row.get("created_at"));
+      YearMonth month = YearMonth.from(createdAt.atOffset(ZoneOffset.UTC).atZoneSameInstant(KstTime.ZONE));
+      jdbc.update("""
+          UPDATE codi_task_ledger SET status='VOIDED'
+          WHERE result_id=? AND task_type=? AND status='CONFIRMED'
+          """, jobId, LECTURE);
+      jdbc.update("""
+          UPDATE codi_usage_counter SET confirmed_qty = GREATEST(confirmed_qty - ?, 0)
+          WHERE academy_id=? AND period_start=? AND task_type=?
+          """, qty, academyId, month.atDay(1), LECTURE);
+      voided += qty;
+    }
+    return voided;
+  }
+
+  private static LocalDateTime toLocalDateTime(Object value) {
+    if (value instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+    return (LocalDateTime) value;
+  }
+
   private void record(long academyId, String jobId, String channel, String task, String resultKind, int qty) {
     Instant completedAt = clock.instant();
     String requestKey = task + ":" + jobId;
