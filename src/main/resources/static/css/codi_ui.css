@@ -253,7 +253,7 @@ body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }
 .codi-row:hover, .codi-row:focus-visible { background: var(--codi-hover); }
 .codi-group { background: var(--codi-surface); border-color: var(--codi-line); border-radius: var(--codi-r-card); }
 a.codi-row { color: var(--codi-ink); }
-a.codi-row::after, .codi-row[aria-haspopup]::after { content: "›"; margin-left: auto; color: #a2978a; }
+a.codi-row::after, .codi-row[aria-haspopup]::after, .codi-row-go::after { content: "›"; margin-left: auto; color: #a2978a; }
 
 /* ---------- 5. 따로 열리는 코디 화면 ---------- */
 body.codi-page {
