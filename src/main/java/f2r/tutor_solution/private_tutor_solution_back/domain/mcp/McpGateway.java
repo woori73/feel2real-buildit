@@ -131,7 +131,8 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.LIST, "비서방 목록"),
       Map.entry(McpAssistantRoomTools.READ, "비서방 읽기"),
       Map.entry(McpAssistantRoomTools.POST, "비서방에 글 올리기"),
-      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"));
+      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
+      Map.entry(McpAssistantRoomTools.CATALOG, "비서 모으기 목록"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -1122,7 +1123,7 @@ public class McpGateway {
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
 
-  /** 비서방 4개 도구. 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
+  /** 비서방 5개 도구. 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
     var roomId = positiveId();
     out.add(tool(McpAssistantRoomTools.LIST,
@@ -1153,6 +1154,10 @@ public class McpGateway {
         Map.of("title", Map.of("type", "string", "maxLength", 100), "topic", Map.of("type", "string", "maxLength", 1000),
             "requestId", string()),
         List.of("title")));
+    out.add(tool(McpAssistantRoomTools.CATALOG,
+        "사용자가 비서방에 불러올 수 있는 바깥 AI 비서 목록(이름·잘하는 일·들어오는 길 LINK/MCP·상태 AVAILABLE/COMING)을 봅니다."
+            + " 지금 일이 다른 비서가 더 잘하는 일이면 이 목록에서 골라 제안하세요. 가입·로그인은 사용자가 그 앱에서 직접 하며 비밀번호를 묻지 않습니다.",
+        Map.of(), List.of()));
   }
 
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */

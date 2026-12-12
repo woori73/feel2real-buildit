@@ -14,6 +14,7 @@
 | `academy_lms_overview` | 등록 | 등록 | 실기기 비교 대기 |
 | `activity_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `admissions_search` | 등록 | 등록 | 실기기 비교 대기 |
+| `assistant_catalog` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_create` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_room_post` | 등록 | 등록 | 실기기 비교 대기 |

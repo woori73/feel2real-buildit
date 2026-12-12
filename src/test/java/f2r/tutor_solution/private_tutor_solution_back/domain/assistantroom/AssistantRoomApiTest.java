@@ -98,4 +98,19 @@ class AssistantRoomApiTest {
     verify(rooms).create(owner, "학부모 설명회", "자료", create.requestId());
     verify(rooms).read(owner, 1L, 9L);
   }
+
+  @Test
+  void givenSameOrigin_whenOpening내비서방_thenDefaultRoomEnsuredForCaller() {
+    // given
+    var room = new AssistantRoomService.RoomView(3L, "내 비서방", "", "OPEN", "t", "t");
+    when(rooms.ensureDefault(owner)).thenReturn(room);
+
+    // when
+    var opened = api.ensureDefault(owner, from(ORIGIN), new MockHttpServletResponse());
+
+    // then
+    assertThat(opened).isEqualTo(room);
+    assertThatThrownBy(() -> api.ensureDefault(owner, from(null), new MockHttpServletResponse()))
+        .isInstanceOf(ResponseStatusException.class);
+  }
 }
