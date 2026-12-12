@@ -51,7 +51,12 @@ public class CoordLedgerFileImport {
   /** 원장이 함께 알려 준 사이트 화면 값. 하나라도 있으면 파일과 같아야 초안을 만든다. */
   record Expected(Integer count, Long depositTotal, Long withdrawTotal) {}
 
-  CoordActions.Draft prepare(CoordStatementFiles.Staged file, String siteCode, String accountRef, Expected expected) {
+  /**
+   * 파일을 읽어 초안을 만든다. 저장과 같은 판정으로 「새로 넣을 N건 / 이미 장부에 있어 제외 M건」을 미리 세어 승인 카드 제목에 붙인다
+   * (원장은 새 거래만 넣는 것을 보고 승인한다). 건수·합계 검증은 파일 전체 행 기준이다.
+   */
+  CoordActions.Draft prepare(AuthenticatedPrincipal p, Long businessId, CoordStatementFiles.Staged file, String siteCode,
+      String accountRef, Expected expected) {
     var parsed = EasyStatementFileParser.parse(file.bytes(), "statement." + file.extension());
     EasySiteCollectionCatalog.Site site = site(parsed.format(), siteCode);
     String dataset = parsed.format() == EasyStatementFileParser.Format.BANK ? "BANK_ACCOUNT" : "CARD_SALES";
@@ -87,8 +92,21 @@ public class CoordLedgerFileImport {
     plan.put("idempotencyKey", key);
     plan.put("ignoredColumns", parsed.ignoredColumns());
     plan.put("rows", parsed.rows());
-    String title = title(site.name(), parsed, dataset) + " · 출처 " + file.origin();
+    Map<String, Object> preview = sites.preview(p, request(businessId, plan, parsed.rows()));
+    String overlap = "";
+    if (preview != null && preview.get("summary") instanceof String summary) {
+      plan.put("newCount", preview.get("newCount"));
+      plan.put("existingCount", preview.get("existingCount"));
+      overlap = " · " + summary;
+    }
+    String title = title(site.name(), parsed, dataset) + overlap + " · 출처 " + file.origin();
     return new CoordActions.Draft(KIND, plan, title, title);
+  }
+
+  private static SiteRowsRequest request(Long businessId, Map<String, Object> plan, List<SiteRow> rows) {
+    return new SiteRowsRequest(businessId, (String) plan.get("siteCode"), (String) plan.get("dataset"),
+        (String) plan.get("accountRef"), (String) plan.get("from"), (String) plan.get("to"),
+        (Integer) plan.get("count"), (Long) plan.get("grossTotal"), (String) plan.get("idempotencyKey"), rows);
   }
 
   /** 승인 뒤 실행. 저장 서비스가 권한·건수·합계를 다시 확인한다. 같은 열쇠의 저장은 앞선 결과를 그대로 돌려준다. */
@@ -108,8 +126,14 @@ public class CoordLedgerFileImport {
       result.put("errors", run.errorCount());
       result.put("ledgerSaved", run.ledgerSavedCount());
       result.put("review", run.ledgerReviewCount());
-      result.put("label", "장부 저장 · 새 거래 " + run.acceptedCount() + "건 · 이미 있던 거래 " + run.duplicateCount()
-          + "건" + (run.errorCount() == 0 ? "" : " · 확인 필요 " + run.errorCount() + "건"));
+      String existing = saved.existingCount() == null ? run.duplicateCount() + "건"
+          : saved.existingCount() + "건 · " + won(saved.existingTotal());
+      if (saved.existingCount() != null) {
+        result.put("existingCount", saved.existingCount());
+        result.put("existingTotal", saved.existingTotal());
+      }
+      result.put("label", "장부 저장 · 새 거래 " + run.acceptedCount() + "건 · 이미 장부에 있어 제외 " + existing
+          + (run.errorCount() == 0 ? "" : " · 확인 필요 " + run.errorCount() + "건"));
     } else {
       result.put("label", "장부 저장 · 새로 넣을 거래가 없습니다");
     }

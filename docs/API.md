@@ -4869,7 +4869,8 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
   - 은행 파일은 `siteCode`(BANK 범주: `KB_BANK`·`SHINHAN_BANK` 등)가 필요하다. 카드매출은 `CREFIA_CARDSALES`/`CARD_SALES`로 정해진다. `accountRef`가 없으면 「<은행명> 통장」·「카드매출」.
   - 파일의 합계 줄이 읽은 행의 합과 다르거나, `expected*`(원장이 말한 은행 화면 값)가 파일과 다르거나, 기간이 1년을 넘거나 오늘 이후 거래가 있으면 초안을 만들지 않고 `{error}`를 돌려준다.
   - 응답은 다른 초안 도구와 같다(`jobId`, `planHash`, `status=REVIEW_REQUIRED`, `expiresAt`=30분). `summary`에 `{title, origin, institution, accountRef, from, to, count, depositTotal, withdrawTotal, ignoredColumns}`(카드매출은 deposit=승인, withdraw=취소). 같은 인자로 다시 부르면 같은 초안을 돌려준다.
-  - 원장이 대화에서 동의하면 `f2r_confirm(jobId, planHash)`로 위 `save_easy_site_rows`와 같은 저장(`EasySiteCollectionService.save`: 건수·합계 재검증, 원본 보존, 중복 제외, 자동분류, 카드 취소 역분개)을 한다. 승인 화면 승인은 받지 않는다(대화 동의만). 결과 `label`은 「장부 저장 · 새 거래 N건 · 이미 있던 거래 M건」. 같은 파일·기관·`accountRef`는 같은 `idempotencyKey`라 다시 올려 확정해도 장부에 한 번만 들어간다. `f2r_undo`는 거절한다(원본 보존, 장부 화면에서 정정).
+  - 초안을 만들 때 `save_easy_site_rows`의 `preview`와 같은 판정으로 장부와 겹치는 행을 세어(2026-12-12) 제목에 「새로 넣을 N건 · 합계 / 이미 장부에 있어 제외 M건 · 합계」를 붙이고 plan에 `newCount`·`existingCount`를 남긴다. 건수·합계 검증은 파일 전체 행 기준이다.
+  - 원장이 대화에서 동의하면 `f2r_confirm(jobId, planHash)`로 위 `save_easy_site_rows`와 같은 저장(`EasySiteCollectionService.save`: 건수·합계 재검증, 원본 보존, 중복 제외, 자동분류, 카드 취소 역분개)을 한다. 승인 화면 승인은 받지 않는다(대화 동의만). 결과 `label`은 「장부 저장 · 새 거래 N건 · 이미 장부에 있어 제외 M건 · 합계」이고 `existingCount`·`existingTotal`을 함께 준다. 같은 파일·기관·`accountRef`는 같은 `idempotencyKey`라 다시 올려 확정해도 장부에 한 번만 들어간다. `f2r_undo`는 거절한다(원본 보존, 장부 화면에서 정정).
 - 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 30회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
 
 ### F2R 출결부 — /api/admin/easy/attendance (V1106)

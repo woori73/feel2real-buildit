@@ -839,7 +839,7 @@ public class CoordinatorService {
       expireIfNeeded(job, LocalDateTime.now(clock));
       return view(job, baseUrl, false);
     }
-    var draft = ledgerFiles.prepare(file, siteCode, accountRef, expected);
+    var draft = ledgerFiles.prepare(p, bid, file, siteCode, accountRef, expected);
     return saveDraft(p, "MCP", grant, req, bid, draft, baseUrl);
   }
 
