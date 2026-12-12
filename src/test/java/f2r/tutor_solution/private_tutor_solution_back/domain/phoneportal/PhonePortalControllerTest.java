@@ -137,6 +137,24 @@ class PhonePortalControllerTest {
   }
 
   @Test
+  void givenHelperDroppedMomentsAgo_whenCheckingStatusAndOffer_thenReconnectingInsteadOfHardDisconnect() {
+    // given: 열쇠를 쓰던 도우미가 1분 전에 끊겼고(배포·다른 앱), 그사이 휴대폰 작업이 필요했다
+    access.issue(7, true);
+    store.touch(7, clock.instant().minusSeconds(60));
+    access.markNeeded(7, "카톡 열어 줘");
+    var controller = controller("", "");
+
+    // when
+    var status = controller.status(me, request("https", "feel2real.co.kr", 443)).getBody();
+    var offer = controller.offer(me).getBody();
+
+    // then
+    assertThat(status).containsEntry("online", false).containsEntry("reconnecting", true);
+    assertThat(offer).containsEntry("show", true).containsEntry("reconnecting", true)
+        .containsEntry("resume", "카톡 열어 줘");
+  }
+
+  @Test
   void givenNotConnectedAndConnectOnlyRequest_whenCheckingOffer_thenNewCardWithoutResume() {
     // given
     access.markNeeded(7, "");

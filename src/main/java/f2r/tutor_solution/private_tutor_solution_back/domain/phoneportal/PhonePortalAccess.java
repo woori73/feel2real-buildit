@@ -135,6 +135,16 @@ public class PhonePortalAccess {
     return resume.remove(userId);
   }
 
+  /**
+   * 열쇠·스위치는 그대로인데 지금 접속만 없고, 방금(RECENT 안)까지 붙어 있었다 = 도우미가 스스로 다시 붙는 중이다.
+   * 배포·재시작, 다른 앱에 간 동안의 잠깐 끊김이 여기에 든다. 이때 화면은 「다시 연결 중」만 보이고 새 열쇠를 만들지 않는다
+   * (새 열쇠는 도우미가 쥔 열쇠를 무효로 만들어 오히려 연결을 끊는다).
+   */
+  public boolean reconnecting(Status status) {
+    return status.available() && status.issued() && status.enabled() && !status.online() && status.lastSeen() != null
+        && status.lastSeen().isAfter(clock.instant().minus(PhoneTaskLoop.RECENT));
+  }
+
   public Status status(long userId) {
     var device = store.device(userId);
     boolean issued = device.map(PhonePortalStore.Device::active).orElse(false);

@@ -34,6 +34,7 @@
   });
   const DEFAULT_SECTION_ORDER = [
     'sec-hero',
+    'sec-linklist',
     'sec-featured',
     'sec-intro',
     'sec-principal',
@@ -69,6 +70,7 @@
   ]);
   const OPT_IN_SECTIONS = new Set(OPT_IN_SECTION_IDS);
   const MANAGED_SECTION_IDS = [
+    'sec-linklist',
     'sec-featured',
     'sec-intro',
     'sec-principal',
@@ -125,6 +127,7 @@
     'sec-intro': '학원 소개',
     'sec-principal': '원장 소개',
     'sec-teachers': '강사진',
+    'sec-linklist': '링크 목록',
     'sec-philosophy': '학습 철학',
     'sec-videos': '수업 영상',
     'sec-minilectures': '미니 강의',
@@ -448,6 +451,7 @@
     if (id === 'sec-philosophy') return renderPhilosophy(academy);
     if (id === 'sec-videos') return renderVideos(academy);
     if (id === 'sec-teachers') return renderTeachers(academy);
+    if (id === 'sec-linklist') return SECTIONS.renderLinkList(sectionView(academy));
     if (id === 'sec-minilectures') return renderMiniLectures(academy);
     if (id === 'sec-digitaltwin') return renderAiProcess(academy);
     if (id === 'sec-lessons') return renderLessons(academy);
@@ -6455,6 +6459,7 @@
   // 읽으므로 테스트가 그 둘을 주입할 수 있어야 한다.
   window.F2RAcademyRenderTestHooks = Object.freeze({
     renderGnb,
+    renderLinkList(academy) { return SECTIONS.renderLinkList(sectionView(academy)); },
     renderHero,
     renderFeatured,
     renderAiProcess,

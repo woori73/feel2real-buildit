@@ -51,7 +51,7 @@ final class CodiChatGpt {
 
   Sleeper sleeper = Thread::sleep;
   /** 한 턴(answer) 전체에 쓰는 시간. 시험만 줄인다. */
-  Duration turnBudget = Duration.ofSeconds(225);
+  Duration turnBudget = CodiLimits.TURN_BUDGET;
 
   static final String RATE_LIMIT = "rate_limit_exceeded";
   static final int RATE_LIMIT_RETRIES = 2;

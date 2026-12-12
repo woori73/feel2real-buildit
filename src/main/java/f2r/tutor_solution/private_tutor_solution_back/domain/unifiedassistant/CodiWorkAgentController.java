@@ -169,6 +169,14 @@ public class CodiWorkAgentController {
     var job = jobs.find(new CodiTurnJobs.Key(principal.userId(), academy, requestId));
     if (job != null) {
       var now = job.snapshot();
+      if (now.state() == CodiTurnJobs.State.FAILED) {
+        // 이 실행은 실패했어도 같은 턴의 답이 대화에 저장됐으면(다른 실행·다른 서버가 끝냄) 그 답이 사실이다.
+        var saved = conversation.savedAnswer(principal, academy, requestId);
+        if (saved != null) return Map.of("state", CodiTurnJobs.State.DONE.name(), "answer", saved);
+        // 방을 다른 실행이 쥐고 있어 이 실행만 시작하지 못했다(같은 턴이 아직 도는 중) → 실패가 아니라 일하는 중.
+        if (busy(now.failure()) && conversation.working(principal, academy))
+          return Map.of("state", CodiTurnJobs.State.RUNNING.name(), "text", now.text(), "tools", now.tools());
+      }
       var body = new java.util.LinkedHashMap<String, Object>();
       body.put("state", now.state().name());
       body.put("elapsedSeconds", now.elapsedSeconds());
@@ -192,6 +200,12 @@ public class CodiWorkAgentController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대화 요청을 확인해 주세요.");
     return jobs.start(new CodiTurnJobs.Key(principal.userId(), academy, body.requestId()),
         activity -> conversation.send(principal, academy, body, photos, activity));
+  }
+
+  /** 방 차례(lease)를 얻지 못한 실패(409). 이 턴이 실패한 것이 아니라 다른 실행이 방을 쓰는 중이다. */
+  static boolean busy(RuntimeException failure) {
+    return failure instanceof ResponseStatusException status
+        && status.getStatusCode().value() == HttpStatus.CONFLICT.value();
   }
 
   private static String failureMessage(RuntimeException failure) {

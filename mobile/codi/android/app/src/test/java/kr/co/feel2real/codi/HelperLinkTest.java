@@ -144,4 +144,47 @@ public class HelperLinkTest {
         assertEquals(HelperLink.CERT_MISMATCH, HelperLink.handoffProblem(HelperLink.FORK_PACKAGE, pin, false));
         assertEquals(null, HelperLink.handoffProblem(HelperLink.FORK_PACKAGE, pin, true));
     }
+
+    @Test
+    public void givenReasonsFromPage_whenNormalizingBubbleReason_thenOnlyCallPassesAndEmptyMeansCall() {
+        // given / when / then
+        assertEquals("call", HelperLink.bubbleReason("call"));
+        assertEquals("call", HelperLink.bubbleReason(" call "));
+        assertEquals("call", HelperLink.bubbleReason(null));
+        assertEquals("call", HelperLink.bubbleReason(""));
+        assertEquals(null, HelperLink.bubbleReason("ad"));
+        assertEquals(null, HelperLink.bubbleReason("CALL"));
+    }
+
+    @Test
+    public void givenProviderOwner_whenAskingBubble_thenOnlyHelperForkWithMatchingPinIsAsked() {
+        // given
+        String pin = "AB".repeat(32);
+        // when / then
+        assertTrue(HelperLink.canAskBubble(HelperLink.FORK_PACKAGE, pin, true));
+        assertFalse(HelperLink.canAskBubble(HelperLink.FORK_PACKAGE, pin, false));
+        assertTrue(HelperLink.canAskBubble(HelperLink.FORK_PACKAGE, "", false)); // 지문 없는 시험 빌드
+        assertFalse(HelperLink.canAskBubble("com.evil.app", "", true));
+        assertFalse(HelperLink.canAskBubble(HelperLink.UPSTREAM_PACKAGE, pin, true));
+        assertFalse(HelperLink.canAskBubble(null, pin, true));
+    }
+
+    @Test
+    public void givenHelperProviderContract_whenReading_thenMatchesHelperPr7() {
+        // given / when / then
+        assertEquals("content://kr.co.feel2real.codi.helper.bubble", HelperLink.BUBBLE_URI);
+        assertEquals("SHOW_CODI_BUBBLE", HelperLink.METHOD_SHOW_BUBBLE);
+        assertEquals("HIDE_CODI_BUBBLE", HelperLink.METHOD_HIDE_BUBBLE);
+        assertEquals("reason", HelperLink.EXTRA_REASON);
+    }
+
+    @Test
+    public void givenHelperAnswers_whenReadingResult_thenOkIsNullAndOthersKeepErrorCode() {
+        // given / when / then
+        assertEquals(null, HelperLink.bubbleError("ok", null));
+        assertEquals("untrusted_caller", HelperLink.bubbleError("error", "untrusted_caller"));
+        assertEquals("accessibility_off", HelperLink.bubbleError("error", "accessibility_off"));
+        assertEquals("error", HelperLink.bubbleError(null, null));
+        assertEquals("error", HelperLink.bubbleError("error", ""));
+    }
 }

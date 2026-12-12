@@ -30,3 +30,8 @@ body.na-body { margin: 0; background: var(--na-bg); color: var(--na-ink); font-f
 .na-status:empty { display: none; }
 .na-guide h3 { margin: 12px 0 4px; font-size: 14px; }
 .na-guide ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; color: var(--na-sub); }
+
+/* QR 설치(2026-12-12): 설치 버튼은 한 줄 전체 폭, 아이폰 코드 줄은 크게. */
+.na-install-btn { width: 100%; margin: 4px 0 8px; }
+.na-code-line { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #eef4fa; font-size: 15px; }
+.na-code-line b { font-size: 20px; letter-spacing: 2px; }

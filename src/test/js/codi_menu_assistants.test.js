@@ -5,19 +5,21 @@ const m = require('../../main/resources/static/js/codi_menu_assistants.js');
 const item = (id, extra = {}) => ({ id, name: id, goodAt: id + ' 잘함', status: 'AVAILABLE', state: 'NONE',
   androidPackage: 'com.example.' + id, ...extra });
 
-test('given 서버 활동·휴대폰 설치 여부 when 줄 상태를 정하면 then 활동 중이 가장 강하고 모르면 unknown', () => {
+test('given 서버 활동·휴대폰 설치 여부 when 줄 상태를 정하면 then 휴대폰이 아는 설치가 먼저이고, 모를 때만 활동 중', () => {
   // given
   const installed = { 'com.example.a': true, 'com.example.b': false };
   // when / then
-  assert.equal(m.rowState(item('a', { state: 'ACTIVE' }), installed), 'active');
+  assert.equal(m.rowState(item('a', { state: 'ACTIVE' }), installed), 'installed'); // 2026-12-12 원장: 퍼플렉시티(설치·활동 중) → 사용
   assert.equal(m.rowState(item('a'), installed), 'installed');
   assert.equal(m.rowState(item('b'), installed), 'none');
+  assert.equal(m.rowState(item('b', { state: 'ACTIVE' }), installed), 'none');
+  assert.equal(m.rowState(item('c', { state: 'ACTIVE' }), installed), 'active'); // 웹·아이폰: 설치 여부를 모름
   assert.equal(m.rowState(item('c'), installed), 'unknown');
   assert.equal(m.rowState(item('a'), {}), 'unknown');
   assert.equal(m.rowState(item('d', { status: 'COMING', androidPackage: null }), installed), 'coming');
 });
 
-test('given 줄 상태 when 표시와 누름을 정하면 then 활동 중·사용·곧만 표시하고 한 번에 다음 일로', () => {
+test('given 줄 상태 when 표시와 누름을 정하면 then 사용은 그 앱 열기, 설치 안 됨은 설치, 활동 중(웹)은 비서방', () => {
   // given / when / then
   assert.equal(m.mark('active'), '활동 중');
   assert.equal(m.mark('installed'), '사용');
@@ -25,10 +27,23 @@ test('given 줄 상태 when 표시와 누름을 정하면 then 활동 중·사�
   assert.equal(m.mark('none'), '');
   assert.equal(m.mark('unknown'), '');
   assert.equal(m.tapAction('active'), 'room');
-  assert.equal(m.tapAction('installed'), 'invite');
+  assert.equal(m.tapAction('installed'), 'open');
   assert.equal(m.tapAction('none'), 'install');
   assert.equal(m.tapAction('unknown'), 'gather');
   assert.equal(m.tapAction('coming'), null);
+});
+
+test('given 설치·활동 상태 when 줄 오른쪽 작은 단추를 정하면 then 활동 중은 비서방, 설치만 됐으면 초대, 그 밖에는 없음', () => {
+  // given
+  const active = item('p', { state: 'ACTIVE' }), idle = item('g');
+  // when / then
+  assert.deepEqual(m.secondary(active, 'installed'), { action: 'room', label: '비서방' });
+  assert.deepEqual(m.secondary(active, 'none'), { action: 'room', label: '비서방' });
+  assert.deepEqual(m.secondary(idle, 'installed'), { action: 'invite', label: '초대' });
+  assert.equal(m.secondary(idle, 'none'), null);
+  assert.equal(m.secondary(active, 'active'), null); // 줄 자체가 비서방
+  assert.equal(m.secondary(idle, 'unknown'), null);
+  assert.equal(m.secondary(idle, 'coming'), null);
 });
 
 test('given 여덟 비서 when 보일 줄을 고르면 then 부를 수 있는 비서 먼저 여섯 줄과 더 보기', () => {

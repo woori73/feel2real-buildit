@@ -206,6 +206,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!status.enabled()) return Result.of(Status.OFF, "「내 폰 연결」 스위치가 꺼져 있어요.");
     if (!links.online(userId) && !links.awaitOnline(userId, reconnectWait)) {
       access.markNeeded(userId, later);
+      if (access.reconnecting(status))
+        return Result.of(Status.OFFLINE, "휴대폰의 「코디 도우미」가 다시 연결하는 중이에요(배포·다른 앱 사용 뒤 잠깐 끊김). 연결되면 하던 일을"
+            + " 바로 이어 가요. 새 열쇠를 받거나 다시 설치할 필요는 없어요.");
       return Result.of(Status.OFFLINE, "휴대폰의 「코디 도우미」가 지금 연결돼 있지 않아요. 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면"
           + " 다시 이어 주고, 연결되면 하던 일을 바로 이어 가요.");
     }

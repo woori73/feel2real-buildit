@@ -76,13 +76,48 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   assert.match(messages[0], /답을 받지 못해/);
 });
 
-test('given 전화 대화 when 한두 어절만 확정되면 then 글은 직접 확인하고 자동 전송하지 않는다',async()=>{
-  for(const fragment of ['오늘','오늘 수업']){
-    let sends=0;const messages=[];
-    const loop=createTalkLoop({listen:async()=>fragment,send:async()=>{sends++;},speak:async()=>{},state:()=>{},message:s=>messages.push(s)});
-    loop.start();await tick();
-    assert.equal(sends,0);assert.equal(loop.isRunning(),false);assert.match(messages[0],/입력 내용/);
+test('given 코디가 질문한 뒤 when 「관악캠퍼스가 맞다」 두 어절 대답 then 멈추지 않고 그대로 보낸다', async () => {
+  // given: 「서울대학교 관악캠퍼스로 가시는 게 맞나요?」에 대한 대답
+  const sent = [], messages = [];
+  const loop = createTalkLoop({
+    listen: async () => '관악캠퍼스가 맞다', send: async text => { sent.push(text); return ''; },
+    speak: async () => {}, state() {}, message: m => messages.push(m)
+  });
+  // when
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  // then: 짧다고 멈추지 않고 메시지로 보낸다(답이 비어 멈춘 안내만 남는다).
+  assert.deepEqual(sent, ['관악캠퍼스가 맞다']);
+  assert.ok(!messages.some(m => /짧게 들렸어요/.test(m)));
+});
+
+test('given 한 어절 대답·일반 짧은 말 when 전화 대화 then 그대로 보낸다', async () => {
+  for (const spoken of ['응', '오늘', '오늘 수업', '취소해']) {
+    // given
+    const sent = [];
+    const loop = createTalkLoop({
+      listen: async () => spoken, send: async text => { sent.push(text); return ''; },
+      speak: async () => {}, state() {}, message() {}
+    });
+    // when
+    loop.start(); await tick();
+    // then
+    assert.deepEqual(sent, [spoken]);
   }
+});
+
+test('given 빈 결과·문장부호만 두 번 when 전화 대화 then 보내지 않고 기존 안내로 멈춘다', async () => {
+  // given
+  const heard = ['', '…'], sent = [], messages = [];
+  const loop = createTalkLoop({
+    listen: async () => heard.shift() ?? '', send: async text => { sent.push(text); return '답'; },
+    speak: async () => {}, state() {}, message: m => messages.push(m)
+  });
+  // when
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  // then
+  assert.deepEqual(sent, []);
+  assert.equal(loop.isRunning(), false);
+  assert.deepEqual(messages, ['말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.']);
 });
 
 test('given 짧은 대답 when 끝 문장부호가 있어도 then 들은 말을 메시지로 전송', async () => {
@@ -100,7 +135,7 @@ test('given 짧은 대답 when 끝 문장부호가 있어도 then 들은 말을 
 test('given 승인 카드나 직전 질문 when 그거 해 then 짧은 답을 메시지로 한 번 전송', async () => {
   const sent = [];
   const loop = createTalkLoop({
-    expectsReply: () => true, listen: async () => '그거 해',
+    listen: async () => '그거 해',
     send: async text => { sent.push(text); return ''; }, speak: async () => {}, state() {}, message() {}
   });
   loop.start(); await tick();
@@ -327,4 +362,68 @@ test('given 브라우저(앱 플러그인 없음) when 통화 상태 바뀜 then
   assert.equal(startNow, true);
   assert.equal(bridge.available, false);
   assert.equal(bridge.isActive(), false);
+});
+
+const { bubbleStep, createHelperBubble } = require('../../main/resources/static/js/codi_voice_talk.js');
+
+test('given 통화·화면 숨김·떠 있는 코디 상태 when 다음 할 일을 정하면 then 통화 중 숨으면 띄우고, 돌아오면 기억만 지우고, 끝나면 거둔다', () => {
+  // given / when / then
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: false }), 'show');
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: true }), null); // 코디 자신의 떠 있는 코디가 이미 뜸
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: true, ownBubble: false }), null);
+  assert.equal(bubbleStep({ calling: true, hidden: false, shown: true }), 'forget'); // 돌아오면 도우미가 스스로 숨긴다
+  assert.equal(bubbleStep({ calling: false, hidden: true, shown: true }), 'hide');
+  assert.equal(bubbleStep({ calling: false, hidden: true, shown: false }), null);
+  assert.equal(bubbleStep({ calling: true, hidden: false, shown: false }), null);
+});
+
+test('given 도우미 플러그인 when 통화 중 다른 앱으로 갔다 돌아오고 다시 갔다가 통화가 끝나면 then 갈 때마다 띄우고 끝날 때만 거둔다', async () => {
+  // given
+  const calls = [];
+  const plugin = { showBubble: async arg => { calls.push(['show', arg.reason]); return { sent: true }; },
+    hideBubble: async () => { calls.push(['hide']); return { sent: true }; } };
+  const bubble = createHelperBubble(plugin);
+  // when
+  await bubble.sync({ calling: true, hidden: true });
+  await bubble.sync({ calling: true, hidden: true });
+  const shownWhileAway = bubble.isShown();
+  await bubble.sync({ calling: true, hidden: false });
+  const shownAtHome = bubble.isShown();
+  await bubble.sync({ calling: true, hidden: true });
+  await bubble.sync({ calling: false, hidden: true });
+  // then
+  assert.equal(shownWhileAway, true);
+  assert.equal(shownAtHome, false);
+  assert.deepEqual(calls, [['show', 'call'], ['show', 'call'], ['hide']]);
+  assert.equal(bubble.isShown(), false);
+});
+
+test('given 도우미가 없거나(보내지 못함) 코디 자신의 떠 있는 코디가 뜰 때 when 통화 중 숨으면 then 도우미에게 거두라고도 하지 않는다', async () => {
+  // given
+  const calls = [];
+  const missing = { showBubble: async () => { calls.push('show'); return { sent: false }; }, hideBubble: async () => { calls.push('hide'); } };
+  const own = { showBubble: async () => { calls.push('own-show'); return { sent: true }; }, hideBubble: async () => { calls.push('own-hide'); } };
+  // when
+  const a = createHelperBubble(missing);
+  await a.sync({ calling: true, hidden: true });
+  await a.sync({ calling: false, hidden: false });
+  const b = createHelperBubble(own, { ownBubble: async () => true });
+  await b.sync({ calling: true, hidden: true });
+  await b.sync({ calling: true, hidden: false });
+  // then
+  assert.deepEqual(calls, ['show']);
+});
+
+test('given 오래된 코디 앱(showBubble 없음)·브라우저 when 동기화하면 then 아무것도 하지 않는다', async () => {
+  // given
+  const old = createHelperBubble({ status: async () => ({}) });
+  const web = createHelperBubble(null);
+  // when
+  const a = await old.sync({ calling: true, hidden: true });
+  const b = await web.sync({ calling: true, hidden: true });
+  // then
+  assert.equal(old.available, false);
+  assert.equal(web.available, false);
+  assert.equal(a, null);
+  assert.equal(b, null);
 });

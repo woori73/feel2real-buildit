@@ -165,7 +165,7 @@ class AssistantMenuTest {
   }
 
   @Test
-  void givenCatalog_whenListingMine_thenJoinTellsReadOnlyAssistant() {
+  void givenCatalog_whenListingMine_thenPerplexityWritesThroughLink() {
     // given
     when(phone.status(7L)).thenReturn(helper(false));
 
@@ -174,7 +174,7 @@ class AssistantMenuTest {
 
     // then
     assertThat(mine.assistants()).filteredOn(i -> i.id().equals("perplexity")).extracting(AssistantMenu.Item::join)
-        .containsExactly(AssistantCatalog.Join.READ);
+        .containsExactly(AssistantCatalog.Join.LINK);
   }
 
   @Test

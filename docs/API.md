@@ -526,6 +526,20 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 섹션 ID `sec-teachers`는 `sec-principal` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다(계약 테스트가 5곳 일치를 검사). 숨김은 `sectionVisibility['sec-teachers']=false`일 때만(opt-in 아님 — 데이터가 있어야 보이므로 기존 학원 불변).
 - P0 입력 UI는 관리자 관리 화면. 회원 입력은 후속(같은 키를 회원 AI 대화가 수정 — 설계: BUILDIT_DESIGN_ASSET_INTEGRATION_DESIGN.md §10).
 
+### 링크 목록(sec-linklist) 데이터 계약 — `builderDraft.linkListJson` (2026-12-12)
+
+여러 칸으로 나눈 바로가기 목록을 보여 주는 범용 섹션. 신규 엔드포인트·DB 변경 없음. 저장·게시는 강사진과 같은 작업본 API(`pageSettings.builderDraft`)를 쓴다.
+
+| 키 | 형식 | 제한 |
+|---|---|---|
+| `linkListJson` | JSON 객체 문자열 `{"title":"섹션 제목","heroButton":"첫 화면 버튼 글(선택)","columns":[{"heading":"칸 제목","items":[{"label":"항목","meta":"보조 글","url":"https://..."}]}],"notes":["안내 한 줄"]}` | 전체 8,000자 이하. `title` 60자, `heroButton` 40자, 칸 1~4개(`heading` 40자), 칸마다 항목 1~12개(`label` 필수 60자, `meta` 30자, `url`은 `https://` 또는 `/`로 시작하는 같은 사이트 경로만·300자), `notes` 3줄 이하·각 100자. 허용 필드 외 키가 있으면 `400` |
+
+- 값이 없거나 비었거나 유효한 항목이 없으면 **섹션은 렌더되지 않는다**. 숨김은 `sectionVisibility['sec-linklist']=false`일 때만. 기존 학원은 키가 없어 변화 없다.
+- 렌더(`academy_sections.js` `renderLinkList`, 공개·빌더 미리보기 공용)는 저장 값을 다시 거르고 모든 문자열을 이스케이프한다. 스타일은 `academy_linklist.css`(`.bi-linklist` 격리, 640px 이하 한 줄에 항목 하나).
+- `heroButton`이 있고 섹션이 보이면 기본 히어로의 「상담 신청하기」 바로 옆에 같은 글의 버튼이 생겨 `#sec-linklist`로 스크롤한다(디자인 프리셋 히어로에는 넣지 않는다).
+- 입력 UI: 관리자 학원 관리 화면(`/admin/academies/{id}/builder`)의 「링크 목록」 JSON 칸 → 기존 `PUT /api/admin/academies/{id}/builder`의 `pageSettings.builderDraft.linkListJson`(비우면 `null`로 키 삭제). 저장은 작업본에만, 공개는 게시 버튼.
+- 섹션 ID `sec-linklist`는 `sec-hero` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다. 저장된 순서에 없으면 정규화 때 canonical 위치로 채워진다.
+
 - **향후(이번 범위 아님)**: 지금은 역할(TUTOR/ADMIN)에 BuildIt 이용 권한이 묶여 있다. 장기적으로는 역할과 분리된 '이용 권한(entitlement)'(예: 계정별 BuildIt 사용 권한 테이블 + 서버 검사)로 옮겨 STUDENT/기타 역할도 정책에 따라 부여할 수 있게 한다. 이때 소유권 검증(본인 학원만)은 그대로 유지한다.
 
 #### AI 제안·Agent API (V1058, 구현 완료)
@@ -1391,6 +1405,15 @@ LMS 주소가 성립하지 않는다(404).
 - Response: `200 OK` — `year`, `rulesStatus`(확정/잠정), `businessIncome`, `steps[]{label, amount, formula, basis}`, `payableIncomeTax`, `payableLocalTax`, `payableTotal`, `yellowUmbrellaSaving`(노란우산 납입이 없을 때보다 줄어든 합계), `notes[]`.
 - 규칙: `src/main/resources/easy/tax-rules/income-<연도>.json`(값마다 근거 조문). 규칙 파일이 없는 연도는 `400`. 다른 종합소득·감면·가산세·전자신고세액공제·부양가족 요건 판정은 넣지 않는다.
 - 관련 코드: `EasyReportController`, `EasyIncomeTaxEstimator`.
+
+### ✅ GET /api/admin/easy/tax-calendar?from&to&sincereCheck&semiAnnualWithholding
+
+- 목적: 학원(면세 개인사업자) **세무 달력**. 기간 안의 신고·납부 기한을 날짜순으로 준다. 기한이 토·일요일·공휴일이면 다음 날로 미룬다(국세기본법 제5조①).
+- Query: `from`·`to`(ISO 날짜, 생략 시 오늘(서울)부터 90일, 최대 400일), `sincereCheck`(성실신고확인대상이면 종소세 6월 30일, 기본 false), `semiAnnualWithholding`(원천세 반기납부 승인이면 매월 대신 1월·7월, 기본 false).
+- 항목: 원천세(매월 10일), 간이지급명세서(매월 말일), 사업장현황신고(2월 10일), 지급명세서(3월 10일), 종소세·지방소득세(5월 31일 / 성실 6월 30일), 원천세 반기납부(1월·7월 10일), 중간예납(11월 30일).
+- Response: `200 OK` — `from`, `to`, `items[]{date, originalDate, moved, key, title, basis, note, holidayChecked}`, `notes[]`. 거꾸로 된 기간·400일 초과는 `400`.
+- 규칙·공휴일: `src/main/resources/easy/tax-rules/tax-calendar.json`(2025~2027년 공휴일). 공휴일표가 없는 해는 주말만 반영하고 `holidayChecked=false`. 부가세 기한은 넣지 않는다(학원 교습 면세).
+- 관련 코드: `EasyReportController`, `EasyTaxCalendar`.
 
 ### ✅ POST /api/admin/easy/corrections/preview, GET /api/admin/easy/corrections/logs?businessId&txnId
 
@@ -5982,13 +6005,15 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 
 **학생 앱 API** `/api/naesintest/app` — 쿠키 `F2R_STUDENT_APP`(HttpOnly, SameSite=Lax, 180일, JWT role `STUDENT_APP`, subject = -학생번호, loginId = `app:{codeId}`). `StudentAppTokenFilter`가 이 경로와 문항 그림(`/naesin/**`·TOEIC·SAT 그림 `/testprep/img/**`, 다른 로그인이 없을 때)에서만 인증하고, 요청마다 코드가 아직 쓰이는지(폐기·재발급·퇴원) 확인한다. 그 밖의 경로에는 아무 권한도 주지 않는다.
 - `POST /login` `{code}` → 200 `{ok}` + 쿠키 / 401 `{message}`(틀림·폐기·퇴원) / 429(같은 IP 10분 10번 초과). 공개. `POST /logout` → 204(쿠키 지움). 공개.
-- `GET /me` → `{studentName, exams[{examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind}], results[{attemptId, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, kind}]}` — 배정된 시험과 내 기록만. `kind`(NAESIN·TOEIC·PRACTICE·VOCAB·SAT)로 앱이 응시·해설 화면을 고른다.
+- `GET /me` → `{studentName, exams[{examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind}], results[{attemptId, examCode, examTitle, attemptNo, submittedAt, durationSec, score, maxScore, totalCount, correctCount, kind}]}` — 배정된 시험과 내 기록만. `kind`(NAESIN·TOEIC·PRACTICE·VOCAB·SAT·PREHIGH)로 앱이 응시·해설 화면을 고른다(PREHIGH는 TOEIC·iBT와 같은 `tp-run`·`tp-review`).
 - `POST /attempts` `{examCode}` → `AttemptView`(배정 안 된 시험 403, 풀던 응시가 있으면 이어서). `GET /attempts` → 내 응시 목록. `GET /attempts/{id}` · `PUT /attempts/{id}/answers` · `POST /attempts/{id}/submit` → `/api/testprep/attempts`와 같은 모양. 제출하면 응시 기록·학생부 채점 기록(source=APP)을 남긴다(같은 응시 다시 제출해도 한 번). `GET /attempts/{id}/review` → 내 응시만(남의 응시 404). `GET /attempts/{id}/checks` → 강사가 남긴 틀린 문항 점검 `[{questionId, orderNo, reason, reasonLabel, memo, done}]`(내 응시 기록만, 남긴 것만, 읽기 전용 — 남의 응시나 기록 없는 응시는 `[]`, 2026-12-11). 해설 화면(`/naesintest/app/review`·`/naesintest/app/tp-review`)은 `?q=문항번호`로 그 문항으로 바로 간다.
 
 **원장 API** `/api/admin/easy/student-app`(ADMIN + `requireAllowedBusiness`, 모든 요청 `?businessId=`)
 - `GET /students` → 재원생 `[{studentId, name, school, grade, code{active, tail, issuedAt, lastUsedAt}, assignedCount}]`. `GET /students/{id}` → `{studentId, name, status, code, assignments[{examCode, title, assignedAt}], results[ResultView]}`.
 - `POST /students/{id}/code` → `{code(4-4 표시), appUrl(…/naesintest/app#code=…), qrSvg, status}` — 발급·재발급(이전 코드 바로 폐기). 코드 원문·QR은 이 응답에서만. 재원생만. `DELETE /students/{id}/code` → 폐기.
 - `GET /exams` → 배정할 수 있는 시험(PUBLISHED, 2026-11-24부터 내신만이 아니라 디지털 회차 전부) `[{examCode, title, questionCount, kind, kindLabel}]` — 내신 → TOEIC → iBT(PRACTICE) → 어휘(VOCAB) → SAT 순, 종류 안에서는 올라온 순서. 화면은 종류별 묶음(optgroup)으로 보인다. 회차 단위 배정만(파트만 골라 배정하지 않음). 배정한 회차는 코드 로그인 학생이 일반 회원의 「첫 세트만」 제한 없이 푼다. `POST /students/{id}/assignments` `{examCode}` · `DELETE /students/{id}/assignments?examCode=` → 패널.
+  - **예비고1 모의고사 1~7부 (2026-12-12, 스키마 변경 없음)**: 목록 맨 뒤에 `/learn?tab=csat`의 1~7부 회차가 `kind=PREHIGH`, `kindLabel=「예비고1 모의고사 N부 · 이름」`(부마다 한 묶음)으로 붙는다. `examCode` = `PREHIGH-P{부}-R{회차 2자리}`(1·2·4·5·6·7부), 3부 어법은 `PREHIGH-P3-C{단원 2자리}A|B`(단원 1부·2부)·`PREHIGH-P3-F{회차 2자리}`(마무리). 자료가 없는 회차(1·5부는 운영 서버 폴더 자료)는 빠진다. 원장이 그 회차를 **처음 배정할 때만** 그 회차 하나를 `tp_exams`(kind PREHIGH, PUBLISHED)·`tp_questions`(문항당 1점, ①~⑤ → A~E)로 옮겨 적고, 이후 응시·채점(맞힌 문항 수)·해설·학생부 기록은 다른 배정 시험과 같다. 없는 회차는 400. 원래 화면의 문항별 시간은 회차 전체 제한 시간 하나로 합친다(독해 1·5부 9분·2·6부 45분 + 어휘 5초×문항, 어법 20초×문항, 어휘 5·10초 합, 분 단위 올림).
+  - 독해 문항 그림: `GET /testprep/img/prehigh/p{1|2|5|6}/r{회차 2자리}/{번호}-question|passage.webp` → webp(로그인 회원·재원생 앱 코드 로그인, `/testprep/img/**` 규칙). 배정용으로 만든 회차만 200, 그 밖은 404.
 - `GET /viewers` · `POST /viewers` `{loginId}`(TUTOR·ADMIN 계정만) · `DELETE /viewers/{userId}` → `[{userId, loginId, name, role, grantedAt}]`.
 
 **새 응시 기록 API** `/api/exam-results`(ADMIN·TUTOR, 원장이 아니면 `student_exam_viewers`에 지정된 사람만 — 아니면 403)
@@ -6429,7 +6454,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 | 메서드 | 경로 | 응답 |
 |---|---|---|
-| `GET` | `/api/dashboard/codi-agent/conversation/turns/{requestId}` | 다시 붙기(다시 보내지 않음). `Cache-Control: no-store`. 이 서버가 기억하는 턴(끝난 뒤 30분까지)이면 `{"state":"RUNNING"\|"DONE"\|"FAILED","elapsedSeconds":95,"text":"지금까지 흐른 글","tools":[{index,label,status,summary}],"answer":{…최종 답과 같은 형식, DONE일 때},"message":"실패 안내 한 줄, FAILED일 때"}`. 기억하지 않으면 대화에 저장된 답이 있을 때 `{"state":"DONE","answer":{…}}`, 방이 아직 답을 만드는 중이면 `{"state":"RUNNING","text":"","tools":[]}`, 그 밖에는 404(서버가 모르는 턴 — 화면은 서버가 받은 적 없는 턴이면 같은 `requestId`로 한 번 다시 보내고, 받은 뒤 잃은 턴(서버 재시작)이면 질문과 「같은 요청 다시 확인」을 보인다. 보낸 요청을 입력창 초안으로 되돌리지 않는다). 본인(원장·학원) 턴만 보인다. |
+| `GET` | `/api/dashboard/codi-agent/conversation/turns/{requestId}` | 다시 붙기(다시 보내지 않음). `Cache-Control: no-store`. 이 서버가 기억하는 턴(끝난 뒤 30분까지)이면 `{"state":"RUNNING"\|"DONE"\|"FAILED","elapsedSeconds":95,"text":"지금까지 흐른 글","tools":[{index,label,status,summary}],"answer":{…최종 답과 같은 형식, DONE일 때},"message":"실패 안내 한 줄, FAILED일 때"}`. 이 서버의 실행이 FAILED여도 같은 턴의 답이 대화에 저장됐으면 `DONE`과 그 답, 방 차례를 얻지 못한 실패(409)이고 방이 아직 일하는 중이면 `RUNNING`(서버가 실제로 실패라고 볼 때만 FAILED). 기억하지 않으면 대화에 저장된 답이 있을 때 `{"state":"DONE","answer":{…}}`, 방이 아직 답을 만드는 중이면 `{"state":"RUNNING","text":"","tools":[]}`, 그 밖에는 404(서버가 모르는 턴 — 화면은 서버가 받은 적 없는 턴이면 같은 `requestId`로 한 번 다시 보내고, 받은 뒤 잃은 턴(서버 재시작)이면 질문과 「서버를 새로 고치는 동안 이 일이 멈췄어요」 안내·「다시 이어서」(같은 `requestId`로 다시 보냄)를 보인다. 스트림이 끊긴 뒤 같은 화면에서 다시 붙을 때도 같다. 보낸 요청을 입력창 초안으로 되돌리지 않는다). 본인(원장·학원) 턴만 보인다. |
 
 화면(`codi_work_agent.js`)은 보낸 턴의 id·글·첨부를 기기(IndexedDB `turn`)에 적어 두고, 다른 앱에 갔다 돌아오거나(visibilitychange·앱 복귀) WebView가 새로 열리면 이 API를 2초마다 읽어 「코디가 일하는 중 · N초 · 단계」를 보이다가 끝난 답을 그린다. 스트림이 답 없이 끊기거나 240초 기다림이 끝나도 같은 방식으로 다시 붙는다. 화면이 가려질 때 보낸 요청을 끊지 않는다(사진 올리기가 이어짐). 화면이 가려져도 사진 준비·올리기를 멈추지 않으며(2026-12-11 실사용: 사진 준비 중 앱 전환으로 요청이 서버에 가지 않고 초안으로 돌아오던 문제), 그동안 상태 읽기의 404는 「보내는 중」으로 기다린다. 서버가 응답했거나 RUNNING을 읽으면 기기 기록에 `accepted`를 적는다. 상태 읽기의 연결 실패·502·503·504는 턴을 버리지 않고 간격을 늘려(최대 10초) 다시 읽고, 이전 대화 읽기(`/session`)가 실패해도 보낸 턴에는 다시 붙는다.
 
@@ -6591,11 +6616,11 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | 메서드·경로 | 입력과 결과 |
 |---|---|
 | GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
-| GET `/api/codi/phone` | `{available, connected, enabled, online, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, reconnecting, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
 | POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
 | DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
 | PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
-| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, reconnecting, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). `reconnecting`이면 카드는 「다시 연결 중」으로 보이고 도우미가 붙으면 저절로 닫힌 뒤 `resume`을 이어서 보낸다. |
 | GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
 | GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
 | WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |
