@@ -141,7 +141,8 @@
   // This controller only edits a draft. It has no transport or approval capability.
   function createVoiceInput({ plugin, current, readDraft, writeDraft, state, message, maxLength,
     mode = 'dictation', onFinalized = () => {}, interim = () => {}, onFailure, schedule = setTimeout, unschedule = clearTimeout,
-    now = Date.now, live = false }) {
+    now = Date.now, live = false, record = false }) {
+    // record: the app also records the tap for the server's accuracy pass (polishDictation). Older APKs ignore it.
     // live: words appear in the draft itself as they are heard (like the Claude app), not only in a preview line.
     // The draft is then always what the user sees and what send sends; the end of a tap adds no status line.
     let generation = 0, running = false, handles = [], timer = null, silenceTimer = null;
@@ -352,7 +353,7 @@
           const segmentStarted = now();
           try {
             recognizing=true; sessionReady=false; heard=''; chunks=[]; sessionText=''; lastSegment='';
-            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true, quiet:true} : {}) });
+            const result = await plugin.start({ language: 'ko-KR', maxResults: 1, partialResults: Boolean(availability.partialWithFinal), popup: false, ...(availability.partialWithFinal ? {waitForFinal:true} : {}), ...(onDevice ? {} : {preferOnDevice:false}), ...(continuous ? {segmented:true, quiet:true} : {}), ...(record ? {record:true} : {}) });
             sessionEnded = result.segmented === true;
             phrase = sessionTail(sessionText, lastSegment, result.matches?.[0]);
           } catch (error) {
@@ -461,11 +462,43 @@
     return { start, finish, cancel, isRunning: () => running, awaitingPermission: () => askingPermission };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, fallback, offlineStop };
+  // Accuracy pass: the Android 13+ app recorded the whole tap (no restart gaps) and the server transcribes it again with a
+  // stronger model and Codi's names. Its text replaces the dictated words only when the box still shows exactly what
+  // dictation left there (the user did not edit it), so the live words stay as the instant preview.
+  async function polishDictation({ plugin, draft, written, readDraft, writeDraft, maxLength, transcribe }) {
+    if (typeof plugin?.takeRecording !== 'function') return false;
+    let recording, text;
+    try { recording = await plugin.takeRecording(); } catch { return false; }
+    if (!recording?.audio) return false;
+    try { text = String(await transcribe(recording.audio, recording.mime) || '').trim(); } catch { return false; }
+    if (!text || readDraft().value !== written) return false;
+    const value = insertTranscript(draft, [text], maxLength);
+    if (value === null || value === written) return false;
+    writeDraft(value);
+    return true;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, polishDictation, fallback, offlineStop };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
-  let principal = null, recording = null;
+  let principal = null, recording = null, dictationOff = false;
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Server accuracy pass for one recorded tap. Off for this page once the server says it is switched off (503).
+  async function transcribeRecording(audio, mime) {
+    if (dictationOff) return '';
+    const bytes = Uint8Array.from(atob(audio), c => c.charCodeAt(0));
+    const response = await fetch('/api/codi/dictation', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': mime || 'audio/wav' }, body: bytes });
+    if (response.status === 503) dictationOff = true;
+    if (!response.ok) return '';
+    return (await response.json()).text || '';
+  }
+  function startPolish(mode, active) {
+    const task = active.polish().catch(() => false).finally(() => { if (mode.polishing === task) mode.polishing = null; });
+    mode.polishing = task;
+    return task;
+  }
   const modes = [{ input: $('codiWorkCommand'), mic: $('codiWorkMic'), status: $('codiWorkVoiceStatus'),
     form: $('codiWorkForm'), footer: $('codiWorkComposer') }];
   function available(mode) { return Boolean(principal) && !app.classList.contains('checking') && !mode.footer.hidden; }
@@ -504,26 +537,33 @@
     mode.mic.addEventListener('click', () => {
       if (!available(mode) || app.classList.contains('talk-active')) return;
       if (recording) {
-        void recording.controller.finish();
+        // Mic tap stops dictation; then the server's transcript of the recording replaces the live words.
+        const active = recording;
+        void active.controller.finish().then(() => { if (!mode.sending) startPolish(mode, active); });
         return;
       }
       const owner = principal;
       const plugin = speechPlugin();
-      const controller = createVoiceInput({ plugin, live: true, maxLength: mode.input.maxLength > 0 ? mode.input.maxLength : Infinity,
+      const maxLength = mode.input.maxLength > 0 ? mode.input.maxLength : Infinity;
+      const readDraft = () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd });
+      const writeDraft = value => {
+        mode.input.value = value;
+        mode.input.dataset.voiceDraft = 'true';
+        mode.input.dispatchEvent(new Event('input', { bubbles: true }));
+        // No focus(): focusing opened the keyboard after the first pause, which resized the screen (the jump the
+        // user saw when speech ended). Only the box's own text scrolls, to keep the newest words in view.
+        mode.input.scrollTop = mode.input.scrollHeight;
+      };
+      const draft = readDraft();
+      const controller = createVoiceInput({ plugin, live: true, record: !dictationOff, maxLength,
         current: () => owner === principal && available(mode),
-        readDraft: () => ({ value: mode.input.value, start: mode.input.selectionStart, end: mode.input.selectionEnd }),
-        writeDraft: value => {
-          mode.input.value = value;
-          mode.input.dataset.voiceDraft = 'true';
-          mode.input.dispatchEvent(new Event('input', { bubbles: true }));
-          // No focus(): focusing opened the keyboard after the first pause, which resized the screen (the jump the
-          // user saw when speech ended). Only the box's own text scrolls, to keep the newest words in view.
-          mode.input.scrollTop = mode.input.scrollHeight;
-        },
+        readDraft, writeDraft,
         state: value => setState(mode, value),
         message: value => { mode.status.textContent = value; }
       });
-      recording = { mode, controller }; void controller.start();
+      const polish = () => polishDictation({ plugin, draft, written: mode.input.value, readDraft, writeDraft, maxLength,
+        transcribe: transcribeRecording });
+      recording = { mode, controller, polish }; void controller.start();
     });
     mode.input.addEventListener('beforeinput', () => {
       delete mode.input.dataset.voiceDraft;
@@ -531,22 +571,28 @@
       cancel();
       mode.status.textContent = '직접 입력을 시작해 받아쓰기를 멈췄습니다.';
     });
-    // Send while listening: one tap stops dictation and sends. The last words get a short moment to be confirmed, then
-    // the visible draft (live words included) is sent once; results after that are dropped.
+    // Send while listening: one tap stops dictation and sends. The last words get a short moment to be confirmed, the
+    // server's transcript of the recording gets a few seconds to replace them, then the visible draft is sent once.
+    // A slow server leaves the live words; results after that are dropped.
     mode.form.addEventListener('submit', async event => {
-      if (recording?.mode !== mode && !mode.sending) return;
+      if (recording?.mode !== mode && !mode.sending && !mode.polishing) return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (mode.sending) return;
       mode.sending = true;
-      const owner = principal, controller = recording.controller;
+      const owner = principal, active = recording?.mode === mode ? recording : null;
       try {
-        await Promise.race([controller.finish(), new Promise(resolve => setTimeout(resolve, 1200))]);
+        if (active) {
+          await Promise.race([active.controller.finish(), wait(1200)]);
+          if (recording === active) cancel();
+        }
+        await Promise.race([active ? startPolish(mode, active) : mode.polishing, wait(8000)]);
       } finally {
         mode.sending = false;
-        if (recording?.controller === controller) cancel();
+        mode.polishing = null;
+        if (active && recording === active) cancel();
       }
       // In a new task: a quick finish settles inside this submit's dispatch, where the browser ignores requestSubmit.
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await wait(0);
       if (principal === owner && !document.hidden && !recording && mode.input.value.trim()) mode.form.requestSubmit();
     }, true);
   }
