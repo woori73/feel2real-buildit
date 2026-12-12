@@ -244,4 +244,68 @@ class AssistantRoomLinksTest {
     assertThatThrownBy(() -> sut.issue(owner, 1L, "피클")).hasMessageContaining("409");
     assertThatThrownBy(() -> sut.issueDefaults(owner, 1L)).hasMessageContaining("409");
   }
+
+  /** 링크 글 첨부(V1219): 실제 첨부 서비스 + 가짜 저장소. */
+  AssistantRoomAttachmentRepository wireAttachments(java.util.Map<String, byte[]> stored) throws Exception {
+    AssistantRoomAttachmentRepository files = mock();
+    var storage = mock(f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.FileStorage.class);
+    when(storage.saveRaw(eq(7L), any(), any(), anyLong())).thenAnswer(call -> {
+      stored.put(call.getArgument(1), ((java.io.InputStream) call.getArgument(2)).readAllBytes());
+      return (String) call.getArgument(1);
+    });
+    when(files.save(any())).thenAnswer(call -> AssistantRoomServiceTest.withId(call.getArgument(0), ids.incrementAndGet()));
+    var attachments = new AssistantRoomAttachments(rooms, posts, files, storage,
+        Clock.fixed(Instant.parse("2026-12-10T05:03:00Z"), ZoneOffset.UTC));
+    sut.setAttachments(attachments);
+    service.setAttachments(attachments);
+    return files;
+  }
+
+  static org.springframework.mock.web.MockMultipartFile upload(String name, byte[] bytes) {
+    return new org.springframework.mock.web.MockMultipartFile("files", name, "application/octet-stream", bytes);
+  }
+
+  @Test
+  void givenLinkPostWithCsvOnly_whenSent_thenPostCreatedWithDefaultBodyAndFileStoredNotEchoed() throws Exception {
+    // given
+    var stored = new java.util.HashMap<String, byte[]>();
+    var files = wireAttachments(stored);
+    String token = issuedToken();
+    String nonce = sut.nonce(AssistantRoomLinks.hash(token), REQUEST);
+    byte[] csv = "승인일,카드번호,금액\n2026-12-01,9410-1234-5678-9012,33000\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+    // when
+    var saved = sut.post(token, REQUEST, nonce, "  ", List.of(upload("12월 카드.csv", csv)));
+
+    // then
+    var post = ArgumentCaptor.forClass(AssistantRoomPost.class);
+    verify(posts).saveAndFlush(post.capture());
+    assertThat(post.getValue().getBody()).isEqualTo(AssistantRoomLinks.FILES_ONLY_BODY).doesNotContain("33000", "9410");
+    assertThat(saved.attachments()).hasSize(1);
+    assertThat(saved.attachments().getFirst().filename()).isEqualTo("12월 카드.csv");
+    assertThat(stored.values()).containsExactly(csv);
+    var row = ArgumentCaptor.forClass(AssistantRoomAttachment.class);
+    verify(files).save(row.capture());
+    assertThat(row.getValue().getPostId()).isEqualTo(saved.postId());
+  }
+
+  @Test
+  void givenDisallowedOrFakeFile_whenLinkPosts_thenRejectedAndNoPostCreated() throws Exception {
+    // given
+    var stored = new java.util.HashMap<String, byte[]>();
+    wireAttachments(stored);
+    String token = issuedToken();
+    String nonce = sut.nonce(AssistantRoomLinks.hash(token), REQUEST);
+
+    // when / then
+    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", List.of(upload("virus.exe", new byte[] {1}))))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("xlsx");
+    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", List.of(upload("a.pdf", "MZ".getBytes()))))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
+    var six = java.util.stream.IntStream.range(0, 6).mapToObj(n -> (org.springframework.web.multipart.MultipartFile) upload(n + ".pdf", "%PDF-1".getBytes())).toList();
+    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", six))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("5개");
+    verify(posts, never()).saveAndFlush(any());
+    assertThat(stored).isEmpty();
+  }
 }

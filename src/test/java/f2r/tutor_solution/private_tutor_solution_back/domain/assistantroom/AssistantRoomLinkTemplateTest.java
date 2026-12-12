@@ -79,4 +79,24 @@ class AssistantRoomLinkTemplateTest {
     assertThat(html.select("form, textarea")).isEmpty();
     assertThat(html.text()).contains("만료");
   }
+
+  @Test
+  void givenPostWithAttachments_whenLinkPageRendered_thenOnlyCountShownAndMultipartFileInputOffered() throws Exception {
+    // given
+    var file = new AssistantRoomAttachments.AttachmentView(301L, "신한_****.xlsx", "application/vnd.ms-excel", 10, true, "t");
+    var post = new AssistantRoomService.PostView(13L, "피클", "AI_LINK", null, "첨부 파일을 올렸습니다.", null,
+        "2026-12-12T10:00+09:00", List.of(file, file));
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce");
+
+    // when
+    var html = render(Map.of("page", page));
+
+    // then
+    assertThat(html.select("#post-13 .files").text()).isEqualTo("첨부 2개");
+    assertThat(html.text()).doesNotContain("신한_****.xlsx");
+    assertThat(html.select("a")).isEmpty();
+    assertThat(html.select("form").attr("enctype")).isEqualTo("multipart/form-data");
+    assertThat(html.select("input[type=file][name=files]").attr("accept")).isEqualTo(AssistantRoomFiles.ACCEPT);
+    assertThat(html.select("input[type=file]").hasAttr("multiple")).isTrue();
+  }
 }

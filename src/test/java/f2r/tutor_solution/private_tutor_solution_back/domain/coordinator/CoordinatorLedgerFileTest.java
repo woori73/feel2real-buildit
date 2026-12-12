@@ -43,6 +43,7 @@ class CoordinatorLedgerFileTest {
   EasySiteCollectionService sites;
   CoordStatementFiles files;
   CoordinatorService service;
+  EasyTutorAccessService access;
 
   @BeforeEach
   void setUp() {
@@ -52,7 +53,7 @@ class CoordinatorLedgerFileTest {
     when(jobs.findById(anyString())).thenAnswer(inv -> Optional.ofNullable(store.get(inv.<String>getArgument(0))));
     when(jobs.findByUserIdAndRequestId(anyLong(), anyString())).thenAnswer(inv -> store.values().stream()
         .filter(j -> j.getUserId().equals(inv.getArgument(0)) && j.getRequestId().equals(inv.getArgument(1))).findFirst());
-    var access = mock(EasyTutorAccessService.class);
+    access = mock(EasyTutorAccessService.class);
     when(access.allowedBusinesses(any())).thenReturn(List.of(new EasyBusinessResponse(3L, "ACADEMY", "시험학원")));
     Clock clock = Clock.fixed(NOW.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
     service = new CoordinatorService(jobs, mock(CoordJobEventRepository.class), mock(EasyAttendanceService.class), access,
@@ -165,5 +166,33 @@ class CoordinatorLedgerFileTest {
     // when & then
     assertThatThrownBy(() -> prepare(OWNER, file.fileId())).hasMessageContaining("머리글(열 이름) 줄");
     assertThat(store).isEmpty();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenTwoBusinessesAndTwoRoomFiles_whenPrepareEach_thenBusinessAskedFirstThenOneNamedDraftPerFile() throws Exception {
+    // given: 교습소·출판사 두 사업체, 비서방에서 받은 카드매출 파일 두 개
+    when(access.allowedBusinesses(any())).thenReturn(List.of(new EasyBusinessResponse(3L, "ACADEMY", "시험교습소"),
+        new EasyBusinessResponse(4L, "COMPANY", "시험출판사")));
+    var nov = files.stage(1L, "room-1-331", "xlsx", StatementFixtures.cardSalesXlsx(), "비서방 #50 · 피클");
+    var dec = files.stage(1L, "room-1-332", "csv", StatementFixtures.kbStyleCsv(), "비서방 #50 · 피클");
+
+    // when: 사업체 없이 부르면 고를 목록, 사업체를 넣으면 파일마다 초안
+    var ask = service.requestLedgerFile(OWNER, "grant-1", null, JSON.valueToTree(Map.of("fileId", nov.fileId())),
+        "https://f2r.test");
+    var first = service.requestLedgerFile(OWNER, "grant-1", 3L, JSON.valueToTree(Map.of("fileId", nov.fileId())),
+        "https://f2r.test");
+    var second = service.requestLedgerFile(OWNER, "grant-1", 3L,
+        JSON.valueToTree(Map.of("fileId", dec.fileId(), "siteCode", "KB_BANK")), "https://f2r.test");
+
+    // then
+    assertThat(ask).containsEntry("status", "BUSINESS_REQUIRED").containsEntry("origin", "비서방 #50 · 피클");
+    assertThat((List<Map<String, Object>>) ask.get("businesses")).extracting(b -> b.get("name"))
+        .containsExactly("시험교습소", "시험출판사");
+    assertThat(first.get("jobId")).isNotEqualTo(second.get("jobId"));
+    assertThat(store).hasSize(2);
+    var summary = (Map<String, Object>) first.get("summary");
+    assertThat(summary).containsEntry("businessName", "시험교습소").containsEntry("origin", "비서방 #50 · 피클");
+    assertThat(summary.get("title").toString()).startsWith("시험교습소 · ");
   }
 }
