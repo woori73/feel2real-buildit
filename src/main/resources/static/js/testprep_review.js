@@ -61,6 +61,9 @@
         + '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>'
         + (rv.sections || []).map(s => '<div class="stat"><b>' + TP.esc(TP.scaledText(s.scaled, null)) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
         + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>';
+    } else if (rv.kind === 'PREHIGH') {
+      // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
+      document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);
     } else
     document.getElementById('rv-score').innerHTML =
       '<div class="stat-row">'
