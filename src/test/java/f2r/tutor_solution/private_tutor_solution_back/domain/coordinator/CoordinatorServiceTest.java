@@ -770,4 +770,43 @@ class CoordinatorServiceTest {
     assertThat(out).containsEntry("status", "NOTHING_TO_CLEAN");
     verify(jobs, never()).save(any());
   }
+
+  @Test
+  void givenNoBusinessId_whenOwnerAsksForOneStudentMonthlyBillDraft_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given: businessId is optional in f2r_tuition_bill_month. The owner has one business (3).
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12").put("studentId", 11);
+    when(billing.draft(3L, args)).thenReturn(new CoordActions.Draft(CoordMonthlyBilling.BILL,
+        Map.of("month", "2026-12", "studentId", 11L, "needsBankAccount", false), "가○수 · 12월", "가○수 · 12월"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+    var replay = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+
+    // then: a draft for business 3, and the same requestId returns the same draft
+    assertThat(out).containsEntry("status", CoordJob.REVIEW_REQUIRED).containsKey("jobId");
+    assertThat(store.get((String) out.get("jobId")).getBusinessId()).isEqualTo(3L);
+    assertThat(replay.get("jobId")).isEqualTo(out.get("jobId"));
+    verify(billing).draft(3L, args);
+    verify(billing, never()).businessForMatch(anyLong());
+  }
+
+  @Test
+  void givenNoBusinessId_whenOwnerChecksDeposits_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12");
+    when(billing.check(3L, java.time.YearMonth.of(2026, 12))).thenReturn(Map.of("label", "자동 기록 0건 · 확인 필요 0건 · 미납 0명"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.CHECK, null, args, "https://f2r.test");
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.COMPLETED);
+    verify(billing).check(3L, java.time.YearMonth.of(2026, 12));
+  }
 }

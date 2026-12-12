@@ -814,7 +814,9 @@ public class CoordinatorService {
     billing.requireEnabled();
     boolean decision = CoordMonthlyBilling.DECIDE.equals(kind);
     long matchId = args.path("matchId").asLong();
-    Long bid = allowedBusiness(p, decision ? billing.businessForMatch(matchId) : businessId);
+    // Long.valueOf: a bare `long : Long` ternary unboxes businessId, so an omitted businessId threw an NPE
+    // (500) instead of choosing the owner's only business.
+    Long bid = allowedBusiness(p, decision ? Long.valueOf(billing.businessForMatch(matchId)) : businessId);
     String req =
         decision
             ? UUID.randomUUID().toString()
