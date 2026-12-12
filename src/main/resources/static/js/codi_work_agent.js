@@ -14,7 +14,7 @@
   function statementExtension(file) {
     return file?.name?.match(/\.(xlsx|xls|csv)$/i)?.[1]?.toLowerCase() || null;
   }
-  window.codiStatementExtension = statementExtension;
+  globalThis.codiStatementExtension = statementExtension;
   function requestBody(request, photos) {
     if (!photos) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) };
     const body = new FormData();
