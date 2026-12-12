@@ -168,8 +168,16 @@
       if (plugin?.finish) Promise.resolve(plugin.finish()).catch(() => {});
       unschedule(quiet); // The current recognition must acknowledge finish, even if an earlier segment is final.
       deadline = live ? schedule(() => cancel(), 2000)
-        : schedule(() => { message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
+        : schedule(() => { if (keepHeard()) return; message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.'); cancel(); }, 5000);
       return result;
+    }
+    // Call (talk) mode: words already confirmed in this turn are the user's answer. A later restart error, an
+    // unconfirmed finish or silence ends the turn with them, so the call sends them instead of leaving them in the box.
+    function keepHeard() {
+      if (mode !== 'talk' || !running || !hasFinal) return false;
+      pendingSpeech = false;
+      completeFinal();
+      return true;
     }
     function completeFinal() {
       if (running && hasFinal && !pendingSpeech) onFinalized(readDraft().value);
@@ -210,7 +218,7 @@
       const turn = ++generation, draft = readDraft();
       const valid = () => running && turn === generation && current();
       function timeout() {
-        if (!valid()) return;
+        if (!valid() || keepHeard()) return;
         message('음성 입력 시간이 끝났습니다. 받아쓴 내용을 확인해 주세요.'); cancel();
       }
       function waitForSpeech() {
@@ -356,6 +364,9 @@
             message('입력 내용이 바뀌어 음성 결과를 넣지 않았습니다. 다시 눌러 주세요.');
             return;
           }
+          const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
+          // A call turn that already has words ends with them on a real error (often busy/client right after a restart).
+          if (!phrase && !noSpeech && keepHeard()) return;
           if (!phrase && recognitionError && onDevice && !sessionReady && !finishing &&
               String(recognitionError.code || '').startsWith('SPEECH_BEFORE_READY_')) {
             // The microphone never opened (cold service, or a local model without the segmented session). Retry once
@@ -374,7 +385,6 @@
             // ended on a short pause. Listen through pauses on the standard recognizer from the next start.
             onDevice = false;
           }
-          const noSpeech = !recognitionError || ['No match', 'No speech input'].includes(recognitionError.message);
           // A turn that abandons on a real error (talk, onFailure) stays empty; dictation keeps every word it showed.
           if (noSpeech || (mode === 'dictation' && !onFailure)) phrase = segmentText(phrase, heard, chunks);
           heard = ''; chunks = [];
@@ -391,9 +401,9 @@
           if (!phrase) {
             if (!noSpeech) {
               unschedule(quiet);
-              if (mode === 'dictation' && !onFailure && !finishing) {
+              if (!onFailure && !finishing) {
                 // A busy or restarting recognizer is retried quietly (the bridge opens a new one), so a hiccup in the
-                // middle of speech does not end dictation.
+                // middle of speech does not end dictation or a call.
                 if (retryable(recognitionError) && ++restarts <= 3) {
                   await new Promise(resolve => schedule(resolve, 300 * restarts));
                   continue;
@@ -407,7 +417,7 @@
             }
             if (finishing) {
               if (!pendingSpeech && hasFinal) completeFinal();
-              else if (!live) message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
+              else if (!keepHeard() && !live) message('마지막 말을 확인하지 못했습니다. 입력 내용을 확인해 주세요.');
               return;
             }
             if (!pendingSpeech && (mode === 'dictation' || hasFinal) &&

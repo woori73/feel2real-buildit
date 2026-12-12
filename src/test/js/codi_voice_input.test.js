@@ -931,3 +931,100 @@ test('given 실시간 받아쓰기 when 멈춘 뒤 확정이 오지 않으면 th
   assert.deepEqual(f.messages, []);
   assert.equal(f.controller.isRunning(), false);
 });
+
+// 전화 모드는 사용자가 말을 마치면 ↑ 없이 코디에 보낸다. 확정된 말이 있는 차례는 다음 재시작이 실패해도 그 말로 끝낸다.
+function talkFixture(mode) {
+  const handlers = {}, timers = new Map(), finalized = [], messages = [];
+  let resolve, reject, draft = '', starts = 0;
+  const plugin = {
+    available: async () => ({ available: true, partialWithFinal: true, readyEvents: true, segmentedSession: true }),
+    checkPermissions: async () => ({ speechRecognition: 'granted' }),
+    addListener: async (name, fn) => { handlers[name] = fn; return { remove() {} }; },
+    start: () => { starts++; return new Promise((ok, no) => { resolve = ok; reject = no; }); },
+    stop: async () => { resolve?.({ matches: [] }); }, finish: async () => {}
+  };
+  const controller = createVoiceInput({ plugin, mode, maxLength: 2000, current: () => true,
+    readDraft: () => ({ value: draft, start: draft.length, end: draft.length }), writeDraft: v => { draft = v; },
+    onFinalized: text => finalized.push(text), state() {}, message: m => messages.push(m),
+    schedule: (fn, ms) => { timers.set(ms, fn); return ms; }, unschedule: id => timers.delete(id) });
+  return { controller, handlers, timers, finalized, messages, draft: () => draft, starts: () => starts,
+    say: async words => {
+      handlers.listeningState({ status: 'ready' }); handlers.listeningState({ status: 'started' });
+      handlers.partialResults({ matches: [words] }); handlers.listeningState({ status: 'stopped' });
+      resolve({ matches: [words] }); await tick(); await tick();
+    },
+    fail: (message, code) => { const error = new Error(message); error.code = code; reject(error); } };
+}
+
+test('given 전화 모드에서 말을 확정 when 다음 인식기가 바쁨·클라이언트 오류로 끝나면 then 그 말로 차례를 끝내 자동 전송된다', async () => {
+  for (const [message, code] of [['RecognitionService busy', 'SPEECH_BEFORE_READY_8'], ['Client side error', 'SPEECH_5']]) {
+    // given
+    const f = talkFixture('talk');
+    const running = f.controller.start(); await tick(); await tick();
+    await f.say('관악캠퍼스가 맞다');
+    // when
+    f.fail(message, code); await running;
+    // then
+    assert.deepEqual(f.finalized, ['관악캠퍼스가 맞다']);
+    assert.ok(!f.messages.includes(fallback));
+    assert.equal(f.controller.isRunning(), false);
+  }
+});
+
+test('given 전화 모드에서 말을 확정 when 잡음으로 다시 말이 시작된 뒤 확인 없이 끝나면 then 확정된 말로 차례를 끝낸다', async () => {
+  // given
+  const f = talkFixture('talk');
+  const running = f.controller.start(); await tick(); await tick();
+  await f.say('응');
+  f.handlers.listeningState({ status: 'ready' }); f.handlers.listeningState({ status: 'started' });
+  f.handlers.listeningState({ status: 'stopped' });
+  // when: 2.5초 쉼 → 마지막 말 확인 요청 → 인식기는 「No match」
+  f.timers.get(2500)(); await tick();
+  f.fail('No match', 'SPEECH_7'); await running;
+  // then
+  assert.deepEqual(f.finalized, ['응']);
+  assert.ok(!f.messages.some(m => /마지막 말을 확인하지 못했습니다/.test(m)));
+});
+
+test('given 마이크(받아쓰기) 모드에서 말을 확정 when 다음 인식기가 바쁨 오류 then 자동 전송 없이 조용히 다시 듣는다', async () => {
+  // given
+  const f = talkFixture('dictation');
+  const running = f.controller.start(); await tick(); await tick();
+  await f.say('관악캠퍼스가 맞다');
+  // when
+  f.fail('RecognitionService busy', 'SPEECH_8'); await tick(); f.timers.get(300)(); await tick(); await tick();
+  // then: 글은 입력창에 그대로, 보내기는 사용자가 ↑ 로 한다.
+  assert.deepEqual(f.finalized, []);
+  assert.equal(f.draft(), '관악캠퍼스가 맞다');
+  assert.equal(f.controller.isRunning(), true);
+  assert.equal(f.starts(), 3);
+  f.controller.cancel(); await running;
+});
+
+test('given 전화 대화 when 말을 마치고 다음 인식기 재시작이 실패해도 then ↑ 없이 코디에 보내고 다음 듣기로 이어 간다', async () => {
+  // given: 화면과 같은 연결(createVoiceInput 전화 모드 → createTalkLoop)
+  const { createTalkLoop } = require('../../main/resources/static/js/codi_voice_talk.js');
+  const fixtures = [], sent = [], spoken = [], states = [];
+  // 화면의 listen()처럼 한 차례를 듣고 확정된 말로 끝나면 그 말을, 아니면 안내를 돌려준다.
+  const listen = () => {
+    const f = talkFixture('talk');
+    fixtures.push(f);
+    return f.controller.start().then(() => {
+      if (!f.finalized.length) throw new Error(f.messages.at(-1) || 'empty');
+      return f.finalized.at(-1);
+    });
+  };
+  const loop = createTalkLoop({ listen, send: async text => { sent.push(text); return '네, 관악캠퍼스로 안내할게요.'; },
+    speak: async text => { spoken.push(text); }, state: s => states.push(s), message() {}, maxMisses: 1 });
+  // when
+  loop.start(); await tick(); await tick(); await tick();
+  await fixtures[0].say('관악캠퍼스가 맞다');
+  fixtures[0].fail('RecognitionService busy', 'SPEECH_BEFORE_READY_8');
+  for (let i = 0; i < 10; i++) await tick();
+  // then
+  assert.deepEqual(sent, ['관악캠퍼스가 맞다']);
+  assert.deepEqual(spoken, ['네, 관악캠퍼스로 안내할게요.']);
+  assert.equal(fixtures.length, 2);
+  assert.equal(states.at(-1), 'listening');
+  loop.stop(); fixtures[1].controller.cancel(); await tick();
+});
