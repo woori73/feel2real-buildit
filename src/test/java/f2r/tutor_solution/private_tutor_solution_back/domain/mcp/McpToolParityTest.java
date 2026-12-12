@@ -296,4 +296,80 @@ class McpToolParityTest {
     assertThat(call("fixture", CodiDemoTools.PAYMENT, Map.of()).path("isError").asBoolean()).isTrue();
     verifyNoMoreInteractions(inbox);
   }
+
+  @Test
+  void givenEveryWikiWrite_whenCodiModelCallsWikiEndpointAndOwnerApproves_thenApplyRunsOnlyAfterCard() throws Exception {
+    // given: 내신 Wiki 동의가 있는 원장의 코디 대화 턴
+    var owner = connect("ADMIN", Set.of(McpOAuth.COORD_DRAFT, "wiki:read")).principal();
+    for (String tool : List.of("save_final", "save_jikbo", "save_generated_test", "save_generated_questions",
+        "save_class_insights", "register_weekly_exam_draft")) {
+      var args = json.createObjectNode().put("school", "가상고").put("exam", "기말");
+      when(wikiScope.rpc(any(), eq("prepare"), eq(tool), eq(args)))
+          .thenReturn(json.createObjectNode().put("summary", tool + " 요약"));
+      when(wikiScope.rpc(any(), eq("apply"), eq(tool), eq(args)))
+          .thenReturn(json.createObjectNode().put("isError", false));
+      try (var turn = codi.open(owner, 12, "app")) {
+        // when: 모델이 /mcp/wiki로 저장을 부른다
+        var http = new MockHttpServletRequest("POST", "/mcp/wiki");
+        http.addHeader("Authorization", "Bearer " + turn.bearer());
+        var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/call", "id", 1,
+            "params", Map.of("name", tool, "arguments", args))), http);
+
+        // then: 카드만 생기고, 원장이 누른 뒤에만 Wiki에 쓴다
+        assertThat(json.valueToTree(response.getBody()).toString()).contains("needs_confirmation");
+        verify(wikiScope, never()).rpc(any(), eq("apply"), eq(tool), any());
+        assertThat(turn.decisions()).singleElement().extracting(CodiAgentMcp.Decision::summary).isEqualTo(tool + " 요약");
+        assertThat(codi.approve(owner, 12, "app", turn.decisions().getFirst()).toString()).contains("내신 Wiki에 저장했습니다");
+        verify(wikiScope).rpc(any(), eq("apply"), eq(tool), eq(args));
+      }
+    }
+  }
+
+  @Test
+  void givenAttachedPhotosAndWikiConsent_whenModelSavesMaterial_thenOwnerCardThenUpload() throws Exception {
+    // given: 원장이 이 턴에 사진 두 장을 붙였고 내신 Wiki 동의가 있다
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read")).principal();
+    var staged = json.createObjectNode().put("school", "가상고").put("upload", "staged-key").put("files", 2);
+    when(materials.stage(any(), any(), any()))
+        .thenReturn(new CodiWikiMaterials.Draft(staged, "내신 Wiki 자료 올리기 · 가상고 · 파일 2장"));
+    when(materials.apply(any(), eq(staged))).thenReturn(Map.of("saved", true, "message", "내신 Wiki에 자료를 올렸습니다."));
+    try (var turn = codi.open(owner, 12, "app")) {
+      assertThat(catalog(turn.bearer())).doesNotContainKey(CodiWikiMaterials.TOOL);
+      turn.bindAttachments(List.of(new byte[] {1}, new byte[] {2}));
+
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.TOOL, Map.of("school", "가상고", "grade", "고2", "year", 2026,
+          "semester", "1학기", "exam", "기말", "material_type", "SCHOOL_PRINT"));
+
+      // then: 목록에 보이고, 부르면 카드만 생기며 업로드는 원장이 누른 뒤
+      assertThat(listed).containsKey(CodiWikiMaterials.TOOL);
+      assertThat(reply.toString()).contains("AWAITING_OWNER_BUTTON");
+      verify(materials, never()).apply(any(), any());
+      var card = turn.decisions().getFirst();
+      assertThat(card.displaySummary()).contains("가상고", "파일 2장");
+      assertThat(codi.approve(owner, 12, "app", card).toString()).contains("내신 Wiki에 자료를 올렸습니다");
+      verify(materials).apply(any(), eq(staged));
+    }
+  }
+
+  @Test
+  void givenAttachedPhotosWithoutWikiConsent_whenListingAndCalling_thenMaterialToolIsNotOffered() throws Exception {
+    // given
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT)).principal();
+    try (var turn = codi.open(owner, 12, "app")) {
+      turn.bindAttachments(List.of(new byte[] {1}));
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.TOOL, Map.of("school", "가상고"));
+      // then
+      assertThat(listed).doesNotContainKey(CodiWikiMaterials.TOOL);
+      assertThat(reply.path("isError").asBoolean()).isTrue();
+      verifyNoInteractions(materials);
+    }
+  }
 }

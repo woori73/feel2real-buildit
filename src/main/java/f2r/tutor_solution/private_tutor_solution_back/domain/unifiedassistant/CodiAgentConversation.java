@@ -424,6 +424,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       try {
         turn = mcp.open(p, academy, room.grant());
         if (turn != null) turn.bindOwnerRequest(question);
+        if (turn != null && photos != null)
+          turn.bindAttachments(photos.items().stream().map(CodiGradingPhotos.Photo::bytes).toList());
       } catch (ResponseStatusException e) {
         if (e.getStatusCode().value() != 401) throw e;
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "F2R 연결을 다시 확인해 주세요.");

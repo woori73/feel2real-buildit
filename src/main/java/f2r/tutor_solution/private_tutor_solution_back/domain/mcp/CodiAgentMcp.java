@@ -30,6 +30,7 @@ public class CodiAgentMcp {
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiHometaxJobs hometax;
   @org.springframework.beans.factory.annotation.Autowired private CodiScheduledAbsences absences;
   @org.springframework.beans.factory.annotation.Autowired private CodiWikiScope wiki;
+  @org.springframework.beans.factory.annotation.Autowired private CodiWikiMaterials wikiMaterials;
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads wikiPrivacy;
   private static final Set<String> WIKI_READS = Set.of("get_final_context", "get_jikbo_context",
@@ -103,6 +104,11 @@ public class CodiAgentMcp {
     public synchronized boolean billingAccountMissing() { return billingAccountMissing; }
 
     public synchronized void bindOwnerRequest(String text) { ownerRequest = text; }
+
+    private List<byte[]> attachments = List.of();
+    /** 이 턴에 원장이 첨부한 사진·PDF 쪽(모델에 보낸 것과 같은 그림). 내신 Wiki 자료 올리기 카드가 쓴다. */
+    public synchronized void bindAttachments(List<byte[]> pages) { attachments = List.copyOf(pages); }
+    synchronized List<byte[]> attachments() { return attachments; }
 
     public boolean hasCoordinatorAccess() { return coordinator; }
     private final Instant until = clock.instant().plus(TURN_LIMIT);
@@ -236,6 +242,8 @@ public class CodiAgentMcp {
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
     var available = turn == null ? new ArrayList<>(gateway.tools(identity))
         : forCodiChat(gateway.tools(identity), wikiConsent(identity));
+    if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity))
+      available.add(CodiWikiMaterials.definition());
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",
@@ -291,6 +299,15 @@ public class CodiAgentMcp {
         if (turn.hasDeviceControl()) return new ToolReply(Map.of("consented", true), false);
         turn.deviceConsentRequested = true;
         return new ToolReply(Map.of("consentCard", true), false);
+      }
+    }
+    if (CodiWikiMaterials.TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
+          throw McpOAuth.error(403, "tool_not_granted");
+        var draft = wikiMaterials.stage(i.principal(), args, turn.attachments());
+        propose(turn, name, draft.arguments(), draft.summary());
+        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON", "summary", draft.summary()), false);
       }
     }
     if (CodiMemories.TOOL.equals(name)) {
@@ -458,6 +475,10 @@ public class CodiAgentMcp {
       var saved = wiki.rpc(i, "apply", decision.tool(), decision.arguments());
       if (saved.path("isError").asBoolean()) throw McpOAuth.error(409, "wiki_save_failed");
       return Map.of("saved", true, "message", "내신 Wiki에 저장했습니다.");
+    }
+    if (CodiWikiMaterials.TOOL.equals(decision.tool())) {
+      if (!wikiConsent(i) || wikiMaterials == null) throw McpOAuth.error(403, "wiki_consent_required");
+      return wikiMaterials.apply(i.principal(), decision.arguments());
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

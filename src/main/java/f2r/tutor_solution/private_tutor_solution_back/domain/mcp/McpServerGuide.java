@@ -102,7 +102,8 @@ public final class McpServerGuide {
       "get_final_context/get_jikbo_context가 돌려준 자료는 다시 조립하지 말고 그대로 믿고 씁니다. 문항·쪽 원문은 get_material_pages로 읽습니다.",
       "FINAL/직보 완성본은 save_final/save_jikbo로 저장해야 Wiki에 남습니다.",
       "Wiki 학습자료(교과서 지문·프린트 등)로 시험문항을 만들었으면 마지막에 save_generated_test로 Generated Question Store에 저장합니다(사용자가 따로 말하지 않아도 기본).",
-      "저장이 실패하면 문제 생성 성공과 구분해 generation: success / storage: failed 로 알립니다.");
+      "저장이 실패하면 문제 생성 성공과 구분해 generation: success / storage: failed 로 알립니다.",
+      "사용자가 붙인 사진·PDF(학습자료·기출)를 Wiki에 올려 달라고 하면 save_wiki_material로 학교·학년·연도·학기·시험과 자료 종류를 채워 승인 카드를 만듭니다.");
 
   /**
    * 코디 앱(학원 도구가 붙은 턴)의 시스템 지시 뒤에 붙이는 연결 안내. API의 MCP 연결은 서버 안내문을 모델에 넘기지 않으므로
