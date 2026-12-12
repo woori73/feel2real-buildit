@@ -353,6 +353,31 @@ test('given the server does not know a turn when deciding then resend only turns
   assert.equal(missingTurnAction({ requestId: 'turn-1', accepted: true }), 'ask');
 });
 
+test('given 스트림이 끊긴 뒤 다시 붙은 결과 when 화면이 할 일을 고르면 then 서버가 실패라고 할 때만 실패 안내다', () => {
+  // given
+  const { followOutcome } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then: 서버가 끝낸 답은 그린다
+  assert.equal(followOutcome({ answer: { conversationId: 'room', message: '비서방에 올렸어요.' } }), 'answer');
+  // when / then: 서버가 받은 적 없는 턴은 같은 requestId로 한 번 다시 보낸다
+  assert.equal(followOutcome({ missing: true }, { accepted: false }), 'resend');
+  // when / then: 다시 보낸 뒤에도 모르거나, 받은 뒤 잃었으면(배포 재시작) 실패가 아니라 「다시 이어서」
+  assert.equal(followOutcome({ missing: true }, { accepted: false, resent: true }), 'lost');
+  assert.equal(followOutcome({ missing: true }, { accepted: true }), 'lost');
+  // when / then: 서버가 실패라고 했을 때만 실패
+  assert.equal(followOutcome({ error: '답변을 완료하지 못했습니다.' }, { accepted: true }), 'error');
+  // when / then: 화면이 떠나 멈췄으면 아무것도 보이지 않는다(돌아오면 다시 붙음)
+  assert.equal(followOutcome(null), 'stop');
+});
+
+test('given 서버가 받은 턴을 잃음 when 안내를 만들면 then 실패 문구가 아니라 다시 이어서로 고르게 한다', () => {
+  // given
+  const { LOST_TURN } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(LOST_TURN.label, '다시 이어서');
+  assert.doesNotMatch(LOST_TURN.message, /완료하지 못했습니다|실패/);
+  assert.match(LOST_TURN.message, /이어서/);
+});
+
 test('given a saved unanswered turn when resending then the same request id, text and photo sources go out again', () => {
   // given
   const { resendSubmission } = require('../../main/resources/static/js/codi_work_agent.js');
