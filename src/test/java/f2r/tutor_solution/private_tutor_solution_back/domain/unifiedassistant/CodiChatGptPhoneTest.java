@@ -186,7 +186,8 @@ class CodiChatGptPhoneTest {
     // given: 「코디 도우미」가 접속해 있는 턴
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "내일 오후 3시에 상담 일정 만들어 줘", null, null, false, List.of(),
         true, null, List.of());
-    String situation = CodiAgentConversation.turnContext("", "", body, true);
+    String situation = CodiAgentConversation.turnContext("", "", body,
+        f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true));
     var provider = provider();
     // when
     CodiMessages.withSituation(situation, () -> turns(provider).answer("auto", ACADEMY, List.of(), "내일 오후 3시에 상담 일정 만들어 줘",

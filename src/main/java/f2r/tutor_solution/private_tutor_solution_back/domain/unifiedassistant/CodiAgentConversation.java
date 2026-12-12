@@ -181,6 +181,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           case CodiDemoTools.EXAM -> "DEMO_EXAM";
           case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
           case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+          case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
           default -> d.noticeDraft() ? "NOTICE" : "MCP";
         }, d.displaySummary(), List.of(), "review_required", false))
         .toList();
@@ -560,7 +561,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   /** helper: 이번 턴의 「코디 도우미」 상태(CodiAgentMcp.phoneHelper). null이면 그 줄이 없다. */
-  static String deviceNote(Request body, Boolean helper) {
+  static String deviceNote(Request body,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
     return CodiPhoneAction.readinessNote(Boolean.TRUE.equals(body.phoneReady()), helper) + body.assistantsNote();
   }
 
@@ -576,7 +578,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return turnContext(alerts, memory, body, null);
   }
 
-  static String turnContext(String alerts, String memory, Request body, Boolean helper) {
+  static String turnContext(String alerts, String memory, Request body,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
     return (alerts == null ? "" : alerts) + (memory == null ? "" : memory) + deviceNote(body, helper);
   }
 

@@ -463,18 +463,81 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
-    when(runner.ready(1L)).thenReturn(true, false);
+    when(runner.snapshot(1L)).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true), f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false));
 
     try (var turn = bridge.open(owner, 12, "grant")) {
-      // when / then: 도우미 접속 중 → true, 끊김 → false
-      assertThat(bridge.phoneHelper(turn)).isTrue();
-      assertThat(bridge.phoneHelper(turn)).isFalse();
+      // when / then: 도우미 접속 중 → ready, 끊김 → not ready
+      assertThat(bridge.phoneHelper(turn).ready()).isTrue();
+      assertThat(bridge.phoneHelper(turn).ready()).isFalse();
       // when / then: 관리자 스위치가 꺼지면 phone_task가 없는 턴(null)
       when(runner.offered(1L)).thenReturn(false);
       assertThat(bridge.phoneHelper(turn)).isNull();
     }
     // when / then: 연결 없는 턴
     assertThat(bridge.phoneHelper(null)).isNull();
+  }
+
+  @Test
+  void givenAnotherPhoneTaskRunning_whenPhoneTaskIsBusy_thenCancelCardAndOwnerButtonStopsIt() throws Exception {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    when(runner.run(1L, "내 파일에서 견적서 찾아 줘")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.BUSY,
+            "휴대폰에서 다른 작업(「퍼플렉시티 설치」, 08:44부터)이 진행 중이에요."));
+    when(runner.cancel(1L)).thenReturn(true);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "내 파일에서 견적서 찾아 줘")));
+
+      // then: 모델은 진행 중 작업 요약과 멈추는 길을, 사용자는 멈추기 카드를 받는다
+      assertThat(reply.path("status").asText()).isEqualTo("BUSY");
+      assertThat(reply.path("summary").asText()).contains("퍼플렉시티 설치");
+      assertThat(reply.path("note").asText()).contains("stopRunning=true");
+      assertThat(turn.decisions()).singleElement().satisfies(card -> {
+        assertThat(card.tool()).isEqualTo(CodiAgentMcp.PHONE_CANCEL);
+        assertThat(card.summary()).contains("멈추기", "퍼플렉시티 설치");
+      });
+      verify(runner, never()).cancel(anyLong());
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PHONE_CANCEL, json.createObjectNode()));
+      // when: 사용자가 카드 버튼을 누른다
+      var done = bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
+      // then
+      assertThat(done.toString()).contains("CANCELLED");
+      verify(runner, times(1)).cancel(1L);
+    }
+  }
+
+  @Test
+  void givenStopRunning_whenModelCallsPhoneTask_thenRunningTaskStopsBeforeNewGoal() throws Exception {
+    // given
+    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(runner.offered(1L)).thenReturn(true);
+    when(runner.cancel(1L)).thenReturn(true);
+    when(runner.run(1L, "견적서 찾아 줘")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+        .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "찾았어요."));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "견적서 찾아 줘").put("stopRunning", true)));
+      // then
+      var order = inOrder(runner);
+      order.verify(runner).cancel(1L);
+      order.verify(runner).run(1L, "견적서 찾아 줘");
+      assertThat(reply.path("stoppedRunning").asBoolean()).isTrue();
+      assertThat(turn.decisions()).isEmpty();
+    }
   }
 
   @Test

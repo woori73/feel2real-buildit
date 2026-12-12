@@ -49,20 +49,23 @@ public class CodiAgentMcp {
   public static final String PHONE_TASK = "phone_task";
   /** phone_task가 마지막 버튼 앞에서 멈췄을 때 승인 카드가 실행하는 동작 하나. 모델은 부를 수 없다(카드 전용). */
   static final String PHONE_APPROVE = "phone_task_approve";
+  /** 진행 중인 휴대폰 작업을 멈추는 카드(BUSY일 때 뜬다). 모델은 부를 수 없다(카드 전용, 모델은 phone_task의 stopRunning을 쓴다). */
+  public static final String PHONE_CANCEL = "phone_task_cancel";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
 
   /**
-   * 이번 턴의 휴대폰 손 상태: null = phone_task를 쓰지 않는 턴, true = 「코디 도우미」가 지금 접속해 있어 phone_task로 바로 조작,
-   * false = phone_task는 있지만 도우미가 연결 전이거나 끊김(부르면 연결 카드가 뜬다). 사용자 id는 서버가 연 턴에서만 가져온다.
+   * 이번 턴의 휴대폰 손 상태: null = phone_task를 쓰지 않는 턴, ready=true = 「코디 도우미」가 지금 접속해 있어 phone_task로 바로 조작,
+   * ready=false = phone_task는 있지만 도우미가 연결 전이거나 끊김(부르면 연결 카드가 뜬다). 진행 중 작업·접근성 거절도 함께 담는다.
+   * 사용자 id는 서버가 연 턴에서만 가져온다.
    */
-  public Boolean phoneHelper(Turn turn) {
+  public f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot phoneHelper(Turn turn) {
     if (turn == null || phoneTasks == null) return null;
     try {
       if (!phoneTasks.offered(turn.owner)) return null;
-      return phoneTasks.ready(turn.owner);
+      return phoneTasks.snapshot(turn.owner);
     } catch (RuntimeException failure) {
-      return false;
+      return f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
     }
   }
 
@@ -76,9 +79,13 @@ public class CodiAgentMcp {
             + " 사용자가 「내 폰 연결해 줘」처럼 연결 자체를 원해도 그 말을 goal에 넣어 부릅니다."
             + " 휴대폰이 연결 전이거나 접속이 끊겼으면(NOT_CONNECTED·OFFLINE) 대화 화면에 「코디 도우미 설치하고 연결」 버튼 카드가 자동으로 뜨고,"
             + " 연결되면 그 목표를 이어서 합니다. 그때 답은 카드의 버튼을 누르면 된다는 한 줄로 하고, 앱을 직접 켜라는 안내는 쓰지 않습니다."
+            + " 같은 휴대폰에서 다른 작업이 진행 중이면 BUSY와 그 작업 요약이 오고, 사용자 화면에는 「진행 중인 작업 멈추기」 카드가 뜹니다."
             + " 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
         "inputSchema", Map.of("type", "object",
-            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과")),
+            "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
+                "stopRunning", Map.of("type", "boolean", "description",
+                    "true면 이 휴대폰에서 진행 중인 다른 작업을 먼저 멈추고 goal을 시작합니다."
+                        + " 사용자가 멈추라고 했거나, [기기 상태]·BUSY 결과의 진행 중 작업이 사용자가 지금 원하는 일과 다를 때 씁니다.")),
             "required", List.of("goal"), "additionalProperties", false));
   }
 
@@ -362,7 +369,7 @@ public class CodiAgentMcp {
       }
     }
     if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
-    if (PHONE_APPROVE.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
+    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
@@ -472,11 +479,20 @@ public class CodiAgentMcp {
     if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
+    boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(turn.owner);
     var result = phoneTasks.run(turn.owner, goal);
     var metadata = new LinkedHashMap<String, Object>();
     metadata.put("status", result.status().name());
     metadata.put("summary", result.summary());
     metadata.put("steps", result.steps());
+    if (stopped) metadata.put("stoppedRunning", true);
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.BUSY) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        propose(turn, PHONE_CANCEL, json.createObjectNode(), "진행 중인 휴대폰 작업 멈추기\n" + result.summary());
+      }
+      metadata.put("note", "사용자 화면에 「진행 중인 작업 멈추기」 카드를 띄웠습니다. 지금 요청이 우선이면 stopRunning=true로 다시 부를 수 있습니다.");
+    }
     if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
@@ -703,6 +719,12 @@ public class CodiAgentMcp {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
       var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
       return Map.of("status", done.status().name(), "message", done.summary());
+    }
+    if (PHONE_CANCEL.equals(decision.tool())) {
+      if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
+      boolean stopped = phoneTasks.cancel(i.principal().userId());
+      return Map.of("status", stopped ? "CANCELLED" : "IDLE",
+          "message", stopped ? "진행 중이던 휴대폰 작업을 멈췄어요. 다시 시켜 주세요." : "진행 중인 휴대폰 작업이 없어요. 다시 시켜 주세요.");
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

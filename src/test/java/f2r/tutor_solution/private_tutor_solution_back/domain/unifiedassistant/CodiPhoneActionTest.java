@@ -247,15 +247,29 @@ class CodiPhoneActionTest {
   }
 
   @Test void givenHelperConnected_whenBuildingDeviceLine_thenModelIsToldPhoneTaskCanDoItDirectlyAndCardIsFallback() {
-    // given / when
-    String connected = CodiPhoneAction.readinessNote(true, true);
-    String disconnected = CodiPhoneAction.readinessNote(true, false);
+    // given
+    var connected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true);
+    var disconnected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
+    // when
+    String on = CodiPhoneAction.readinessNote(true, connected);
+    String off = CodiPhoneAction.readinessNote(true, disconnected);
     String noHelper = CodiPhoneAction.readinessNote(true, null);
     // then
-    assertThat(connected).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "승인 카드")
-        .endsWith(CodiPhoneAction.readinessNote(true));
-    assertThat(disconnected).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
+    assertThat(on).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "파일", "승인 카드", "할 수 있는 일")
+        .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중인");
+    assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
     assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
+  }
+
+  @Test void givenHelperConnectedOnStoreApp_whenBuildingDeviceLine_thenCardDirectRunOffIsNotReadAsPhonePermissionOff() {
+    // given: 스토어 앱(phoneReady=false) + 도우미 접속 + 진행 중 작업 + 접근성 거절
+    var helper = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot(true, true, "퍼플렉시티 설치", java.time.Instant.parse("2026-12-11T23:44:00Z"));
+    // when
+    String line = CodiPhoneAction.readinessNote(false, helper);
+    // then
+    assertThat(line).contains("「코디 도우미」 연결됨", "진행 중인 휴대폰 작업: 「퍼플렉시티 설치」(08:44부터)", "stopRunning=true",
+            "접근성 꺼짐으로 거절", "[휴대폰에서 직접 실행](시연 앱 기능)만 꺼져", "「코디 도우미」 조작과는 별개")
+        .doesNotContain("휴대폰 직접 조작 꺼짐");
   }
 
   @Test void givenPhoneActionDescription_thenCardIsFallbackWhenHelperIsNotConnected() {

@@ -52,14 +52,46 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final int maxSteps;
   private final Duration taskLimit;
   private final long settleMs;
-  private final Set<Long> busy = ConcurrentHashMap.newKeySet();
+  private final Duration reconnectWait;
+  /**
+   * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
+   * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
+   * 끝난 작업은 finally에서 자기 것만 지운다.
+   */
+  private static final class Task {
+    final String goal;
+    final Instant since;
+    volatile Instant progress;
+    volatile boolean cancelled;
+
+    Task(String goal, Instant now) {
+      this.goal = goal;
+      this.since = now;
+      this.progress = now;
+    }
+  }
+
+  /** 이만큼 걸음이 없으면 멈춘 작업으로 본다(두뇌 한 번·휴대폰 명령 몇 번보다 넉넉히). */
+  static final Duration STALE = Duration.ofSeconds(90);
+  private final Map<Long, Task> running = new ConcurrentHashMap<>();
+  /** 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절한 사용자. 다음 명령이 성공하면 지운다. */
+  private final Set<Long> accessibilityOff = ConcurrentHashMap.newKeySet();
   private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
+  PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
+      PhoneScreenshots screenshots, InstantSource clock, int maxSteps, long taskSeconds, long settleMs) {
+    this(brain, links, access, store, screenshots, clock, maxSteps, taskSeconds, settleMs, 0);
+  }
+
+  /** reconnectSeconds: 열쇠가 있고 켜져 있는데 지금 접속이 없으면 다시 붙기를 이만큼 기다린 뒤에 연결 카드를 띄운다(배포 직후 끊김). */
+  @org.springframework.beans.factory.annotation.Autowired
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
       PhoneScreenshots screenshots, InstantSource clock,
       @Value("${codi.phone-portal.max-steps:25}") int maxSteps,
       @Value("${codi.phone-portal.task-seconds:100}") long taskSeconds,
-      @Value("${codi.phone-portal.settle-ms:700}") long settleMs) {
+      @Value("${codi.phone-portal.settle-ms:700}") long settleMs,
+      @Value("${codi.phone-portal.reconnect-wait-seconds:25}") long reconnectSeconds) {
+    this.reconnectWait = Duration.ofSeconds(Math.max(0, reconnectSeconds));
     this.brain = brain;
     this.links = links;
     this.access = access;
@@ -77,11 +109,59 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   @Override
+  public Snapshot snapshot(long userId) {
+    var task = running.get(userId);
+    boolean live = task != null && !stale(task, clock.instant());
+    return new Snapshot(ready(userId), accessibilityOff.contains(userId), live ? clip(task.goal, 60) : null,
+        live ? task.since : null);
+  }
+
+  @Override
+  public boolean cancel(long userId) {
+    var task = running.remove(userId);
+    if (task == null) return false;
+    task.cancelled = true;
+    return true;
+  }
+
+  private boolean stale(Task task, Instant now) {
+    return task.progress.plus(STALE).isBefore(now) || task.since.plus(taskLimit).plus(STALE).isBefore(now);
+  }
+
+  /** 작업 자리를 잡는다. 이미 있으면 그 작업이 멈춘 경우에만 넘겨받는다. 못 잡으면 null. */
+  private Task acquire(long userId, String goal) {
+    var now = clock.instant();
+    var mine = new Task(goal, now);
+    var holder = running.compute(userId, (key, old) -> {
+      if (old == null) return mine;
+      if (stale(old, now)) {
+        old.cancelled = true;
+        log.info("phone task taken over user={} stale_since={}", userId, old.progress);
+        return mine;
+      }
+      return old;
+    });
+    return holder == mine ? mine : null;
+  }
+
+  private Result busy(long userId) {
+    var other = running.get(userId);
+    String what = other == null ? "" : "(「" + clip(other.goal, 40) + "」, "
+        + java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul")).format(other.since) + "부터)";
+    return Result.of(Status.BUSY, "휴대폰에서 다른 작업" + what + "이 진행 중이에요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
+  }
+
+  @Override
   public boolean ready(long userId) {
     if (!access.globalEnabled()) return false;
     var status = access.status(userId);
-    return status.issued() && status.enabled() && status.online();
+    if (!status.issued() || !status.enabled()) return false;
+    // 배포·재시작 직후 잠깐 끊긴 도우미는 스스로 다시 붙는다(run이 reconnectWait만큼 기다림). 방금까지 붙어 있었으면 연결된 것으로 본다.
+    return status.online() || status.lastSeen() != null && status.lastSeen().isAfter(clock.instant().minus(RECENT));
   }
+
+  /** 이 안에 접속이 있었던 도우미는 다시 붙는 중으로 본다(접속 시각은 5분에 한 번 쓰므로 그보다 조금 길게). */
+  static final Duration RECENT = Duration.ofMinutes(6);
 
   /** 시작할 수 있는 상태인가. 안 되면 그 이유의 결과, 되면 null. 연결이 필요하면 대화 화면에 연결 카드가 뜬다(offer의 needed). */
   private Result blocked(long userId, String goal) {
@@ -94,7 +174,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           + " 버튼 하나만 누르면 설치부터 연결까지 이어서 하고, 연결되면 하던 일을 바로 이어 가요.");
     }
     if (!status.enabled()) return Result.of(Status.OFF, "「내 폰 연결」 스위치가 꺼져 있어요.");
-    if (!links.online(userId)) {
+    if (!links.online(userId) && !links.awaitOnline(userId, reconnectWait)) {
       access.markNeeded(userId, later);
       return Result.of(Status.OFFLINE, "휴대폰의 「코디 도우미」가 지금 연결돼 있지 않아요. 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면"
           + " 다시 이어 주고, 연결되면 하던 일을 바로 이어 가요.");
@@ -117,7 +197,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
     if (connectOnly(goal)) return Result.of(Status.DONE, "휴대폰이 이미 연결돼 있어요. 휴대폰에서 할 일을 말씀해 주세요.");
-    if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요. 끝나면 다시 할게요.");
+    var task = acquire(userId, goal);
+    if (task == null) return busy(userId);
     String runId = UUID.randomUUID().toString();
     var shots = new ArrayDeque<Shot>();
     int step = 0;
@@ -127,11 +208,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       List<JsonNode> apps = null;
       boolean wantImage = false;
       for (step = 1; step <= maxSteps; step++) {
+        if (task.cancelled) {
+          log(userId, runId, step, "loop", "cancelled");
+          return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
+        }
+        task.progress = clock.instant();
         if (clock.instant().isAfter(deadline)) {
           log(userId, runId, step, "loop", "timeout");
           return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요. 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
         }
         var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+        accessibilityOff.remove(userId);
         String jpeg = null;
         if (wantImage) {
           wantImage = false;
@@ -139,6 +226,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           if (shot != null) jpeg = Base64.getEncoder().encodeToString(shot.jpeg());
         }
         var move = brain.next(goal, observation(screen, recent), jpeg);
+        if (task.cancelled) {
+          log(userId, runId, step, "loop", "cancelled");
+          return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
+        }
+        task.progress = clock.instant();
         var args = move.args() == null ? Map.<String, Object>of() : move.args();
         String tool = move.tool() == null ? "" : move.tool();
         switch (tool) {
@@ -221,14 +313,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       return result(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.", null, shots, step);
     } catch (PhonePortalConnections.Refused refused) {
       log(userId, runId, step, "loop", "refused");
+      noteRefusal(userId, refused);
       return result(Status.FAILED, refusal(refused.getMessage()), null, shots, step);
     } catch (RuntimeException failed) {
       log.warn("phone task failed type={}", failed.getClass().getSimpleName());
       log(userId, runId, step, "loop", "failed");
       return result(Status.FAILED, "휴대폰 작업을 끝내지 못했어요. 다시 말씀해 주세요.", null, shots, step);
     } finally {
-      busy.remove(userId);
+      running.remove(userId, task);
     }
+  }
+
+  private void noteRefusal(long userId, PhonePortalConnections.Refused refused) {
+    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) accessibilityOff.add(userId);
   }
 
   @Override
@@ -238,7 +335,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       return Result.of(Status.FAILED, "승인할 휴대폰 동작을 찾지 못했어요. 다시 시켜 주세요.");
     var stop = blocked(userId, "");
     if (stop != null) return stop;
-    if (!busy.add(userId)) return Result.of(Status.BUSY, "휴대폰에서 다른 일을 하는 중이에요.");
+    var task = acquire(userId, "승인한 동작");
+    if (task == null) return busy(userId);
     try {
       // 승인은 한 번만: 먼저 꺼낸 쪽만 실행한다.
       if (!pending.remove(pendingId, waiting)) return Result.of(Status.FAILED, "이미 처리한 승인이에요.");
@@ -265,9 +363,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (PhonePortalConnections.Offline offline) {
       return Result.of(Status.OFFLINE, "휴대폰 연결이 끊어졌어요.");
     } catch (PhonePortalConnections.Refused refused) {
+      noteRefusal(userId, refused);
       return Result.of(Status.FAILED, refusal(refused.getMessage()));
     } finally {
-      busy.remove(userId);
+      running.remove(userId, task);
     }
   }
 

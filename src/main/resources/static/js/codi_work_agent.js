@@ -741,7 +741,8 @@
         const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
         const labels = {
           PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
-          NOTICE: '승인하고 저장', GRADING: '승인하고 저장'
+          NOTICE: '승인하고 저장', GRADING: '승인하고 저장',
+          PHONE_CANCEL: '진행 중인 작업 멈추기'
         };
         button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
         button(card, '초안 취소', { type: 'DISCARD' }, box);

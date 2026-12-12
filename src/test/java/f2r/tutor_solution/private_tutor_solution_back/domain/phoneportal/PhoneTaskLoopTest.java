@@ -61,6 +61,117 @@ class PhoneTaskLoopTest {
     assertThat(loop.ready(8)).isFalse();
   }
 
+  /** 첫 작업이 두뇌를 기다리는 동안 hook을 한 번 실행한다(같은 사용자에 두 번째 작업이 들어오는 순간을 한 줄기로 재현). */
+  PhoneTaskLoop loopWithHook(java.util.function.Function<PhoneTaskLoop, Object> hook, List<Object> seen) {
+    var holder = new PhoneTaskLoop[1];
+    var fired = new java.util.concurrent.atomic.AtomicBoolean();
+    PhoneBrain waiting = (goal, observation, jpeg) -> {
+      if (fired.compareAndSet(false, true)) seen.add(hook.apply(holder[0]));
+      return new PhoneBrain.Move("phone_done", Map.of("result", "끝"));
+    };
+    holder[0] = new PhoneTaskLoop(waiting, connections, access, store, screenshots, clock, 5, 100, 0);
+    return holder[0];
+  }
+
+  @Test
+  void givenTaskRunning_whenAnotherGoalArrives_thenBusyNamesRunningTaskAndSnapshotShowsIt() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.run(7, "내 파일에서 견적서 찾아 줘"), self.snapshot(7)), seen);
+    // when
+    var first = loop.run(7, "퍼플렉시티 설치");
+    // then
+    @SuppressWarnings("unchecked") var inner = (List<Object>) seen.getFirst();
+    var busy = (PhoneTaskRunner.Result) inner.get(0);
+    var snapshot = (PhoneTaskRunner.Snapshot) inner.get(1);
+    assertThat(busy.status()).isEqualTo(Status.BUSY);
+    assertThat(busy.summary()).contains("「퍼플렉시티 설치」", "09:00부터");
+    assertThat(snapshot.ready()).isTrue();
+    assertThat(snapshot.runningGoal()).isEqualTo("퍼플렉시티 설치");
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(loop.snapshot(7).runningGoal()).isNull(); // 끝난 작업은 자리를 놓는다
+  }
+
+  @Test
+  void givenTaskStuckWithoutProgress_whenNewGoalArrivesAfterStale_thenNewTaskTakesOverAndOldOneStops() {
+    // given: 첫 작업이 두뇌에서 멈춘 채(걸음 없음) STALE을 넘긴다
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> {
+      now = now.plus(PhoneTaskLoop.STALE).plusSeconds(1);
+      return self.run(7, "견적서 찾아 줘");
+    }, seen);
+    // when
+    var stuck = loop.run(7, "퍼플렉시티 설치");
+    // then: 새 작업은 자리를 넘겨받아 끝났고, 멈췄던 작업은 다음 걸음에서 CANCELLED로 끝난다
+    assertThat(((PhoneTaskRunner.Result) seen.getFirst()).status()).isEqualTo(Status.DONE);
+    assertThat(stuck.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenTaskRunning_whenOwnerCancels_thenTaskStopsAndLockIsReleasedForTheNextGoal() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.cancel(7), self.run(7, "견적서 찾아 줘").status()), seen);
+    // when
+    var cancelled = loop.run(7, "퍼플렉시티 설치");
+    // then
+    assertThat(seen.getFirst()).isEqualTo(List.of(true, Status.DONE));
+    assertThat(cancelled.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.cancel(7)).isFalse(); // 남은 작업 없음
+  }
+
+  @Test
+  void givenHelperDroppedByServerRestart_whenTaskArrivesAndHelperReconnectsWithinWait_thenTaskRunsWithoutReconnectCard()
+      throws Exception {
+    // given: 열쇠는 있고 배포로 연결만 끊긴 상태. 도우미는 0.3초 뒤 스스로 다시 붙는다.
+    access.issue(7, true);
+    moves.add(move("phone_done", "result", "끝"));
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 5);
+    var reconnect = new Thread(() -> {
+      try { Thread.sleep(300); } catch (InterruptedException ignored) { return; }
+      var phone = new FakePortal().attach(connections, 7).answer("state", params -> state("홈", button("설정", 300)))
+          .answer("screenshot", params -> PNG);
+      connections.open(7, phone);
+    });
+    // when
+    reconnect.start();
+    var result = loop.run(7, "카톡 열어 줘");
+    reconnect.join();
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(access.takeNeeded(7)).isFalse();
+  }
+
+  @Test
+  void givenHelperDroppedAndNotBack_whenWaitEnds_thenOfflineCardAsBefore() {
+    // given
+    access.issue(7, true);
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 1);
+    // when
+    long started = System.nanoTime();
+    var result = loop.run(7, "카톡 열어 줘");
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+    assertThat(access.takeNeeded(7)).isTrue();
+  }
+
+  @Test
+  void givenHelperSeenMinutesAgo_whenAskingReady_thenTreatedAsReconnectingUntilRecentWindowPasses() {
+    // given: 서버 재시작 직전까지 붙어 있던 도우미(마지막 접속 기록만 있음)
+    access.issue(7, true);
+    store.touch(7, now.minusSeconds(200));
+    var loop = loop(5, 60);
+    // when / then
+    assertThat(loop.ready(7)).isTrue();
+    now = now.plus(PhoneTaskLoop.RECENT);
+    assertThat(loop.ready(7)).isFalse();
+  }
+
   @Test
   void givenNoPhoneConnected_whenRunning_thenAsksToConnectOnce() {
     // given / when

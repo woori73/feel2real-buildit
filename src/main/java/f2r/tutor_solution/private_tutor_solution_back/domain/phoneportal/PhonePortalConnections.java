@@ -122,6 +122,25 @@ public class PhonePortalConnections {
     return links.containsKey(userId);
   }
 
+  /**
+   * 연결이 잠깐 끊긴 휴대폰(서버 재시작·배포 직후 등)이 다시 붙기를 wait까지 기다린다. 그 안에 붙으면 true.
+   * 「코디 도우미」는 끊기면 스스로 다시 붙으므로, 바로 연결 카드를 띄우지 않고 이만큼 먼저 기다린다.
+   */
+  public boolean awaitOnline(long userId, Duration wait) {
+    if (online(userId)) return true;
+    long until = System.nanoTime() + Math.max(0, wait.toNanos());
+    while (System.nanoTime() < until) {
+      try {
+        Thread.sleep(Math.min(250, Math.max(1, (until - System.nanoTime()) / 1_000_000)));
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        return online(userId);
+      }
+      if (online(userId)) return true;
+    }
+    return online(userId);
+  }
+
   public int size() {
     return links.size();
   }
