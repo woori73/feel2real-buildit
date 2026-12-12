@@ -141,16 +141,40 @@ public class StudentExamAdminService {
   }
 
   public StudentPanel assign(Long businessId, Long studentId, String examCode, Long by) {
-    EasyStudent s = student(studentId);
-    if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
-    TpExam exam = exams.findByExamCodeAndStatus(examCode, "PUBLISHED")
+    put(businessId, studentId, assignable(examCode), by, LocalDateTime.now());
+    return panel(businessId, studentId);
+  }
+
+  /**
+   * 여러 학생에게 같은 회차를 배정한다(반·학생 묶음 배정의 TestPrep 세트, 코디 f2r_exam_assign 확정). 이미 배정된 학생은 그대로 두고,
+   * 뺐던 배정은 다시 연다. 대상 확인(사업체에 연결된 재원생)은 호출한 쪽(ExamAssignments)이 이미 했다. 새로 들어간 수를 돌려준다.
+   */
+  public int assignAll(Long businessId, List<Long> studentIds, String examCode, Long by) {
+    TpExam exam = assignable(examCode);
+    LocalDateTime now = LocalDateTime.now();
+    int added = 0;
+    for (Long id : studentIds) if (put(businessId, id, exam, by, now)) added++;
+    return added;
+  }
+
+  private TpExam assignable(String examCode) {
+    return exams.findByExamCodeAndStatus(examCode, "PUBLISHED")
         .filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()))
         .orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 시험이 아닙니다."));
-    LocalDateTime now = LocalDateTime.now();
-    assignments.findByBusinessIdAndStudentIdAndExamCode(businessId, studentId, exam.getExamCode())
-        .ifPresentOrElse(a -> { if (!a.isActive()) a.restore(by, now); },
-            () -> assignments.save(new StudentExamAssignment(businessId, studentId, exam.getExamCode(), by, now)));
-    return panel(businessId, studentId);
+  }
+
+  /** 한 학생 배정(없으면 만들고, 뺐던 것은 다시 연다). 새로 열렸으면 true. */
+  private boolean put(Long businessId, Long studentId, TpExam exam, Long by, LocalDateTime now) {
+    EasyStudent s = student(studentId);
+    if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
+    var existing = assignments.findByBusinessIdAndStudentIdAndExamCode(businessId, studentId, exam.getExamCode());
+    if (existing.isPresent()) {
+      if (existing.get().isActive()) return false;
+      existing.get().restore(by, now);
+      return true;
+    }
+    assignments.save(new StudentExamAssignment(businessId, studentId, exam.getExamCode(), by, now));
+    return true;
   }
 
   /** 배정을 뺀다. 이미 본 응시 기록은 그대로 남는다. */

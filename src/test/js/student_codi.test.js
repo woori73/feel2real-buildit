@@ -148,3 +148,33 @@ test('given 질문 when 전화번호·메일이 있으면 then AI 앱으로 보�
   assert.equal(SC.hasContact('메일 test@example.com'), true);
   assert.equal(SC.hasContact('광합성 설명해 줘 2026년'), false);
 });
+
+test('given 배정 시험(안 봄·푸는 중·기간 외·TOEIC 세트) when 내 시험 목록을 만들면 then 기존 학생 앱 시험 화면으로 여는 버튼이 나온다', () => {
+  // given
+  const me = { exams: [
+    { examCode: 'TP-TOEIC-07', title: 'TOEIC Set 07', questionCount: 30, attempts: 0, kind: 'TOEIC', available: true },
+    { examCode: 'TP-IBT-07', title: 'iBT Set 07', questionCount: 20, attempts: 0, kind: 'PRACTICE', inProgressAttemptId: 55, available: true },
+    { examCode: 'TP-NAESIN-A', title: '모의고사 1회', questionCount: 25, attempts: 0, kind: 'NAESIN', assignmentId: 9, available: false },
+    { examCode: 'TP-NAESIN-B', title: '모의고사 2회', questionCount: 25, attempts: 1, kind: 'NAESIN', assignmentId: 10, available: false }
+  ], results: [] };
+  // when
+  const rows = SC.examRows(me);
+  // then
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0].action, { kind: 'start', label: '시험 보기', examCode: 'TP-TOEIC-07', assignmentId: null, examKind: 'TOEIC' });
+  assert.equal(rows[0].meta, 'TOEIC · 30문항');
+  assert.equal(rows[1].action.url, '/naesintest/app/tp-run?attempt=55');
+  assert.equal(rows[2].action.kind, 'none');
+});
+
+test('given 제출한 시험 when 기록 줄을 만들면 then 해설 화면 주소와 코디에게 물을 말이 나온다', () => {
+  // given
+  const me = { exams: [], results: [{ attemptId: 41, examTitle: 'SAT Set 02', kind: 'SAT', score: 600, maxScore: 800,
+    correctCount: 20, totalCount: 27 }] };
+  // when
+  const rows = SC.resultRows(me);
+  // then
+  assert.equal(rows[0].reviewUrl, '/naesintest/app/tp-review?attempt=41');
+  assert.equal(rows[0].meta, '600/800점 · 20/27 정답');
+  assert.equal(rows[0].ask, 'SAT Set 02 틀린 문제 같이 보자');
+});

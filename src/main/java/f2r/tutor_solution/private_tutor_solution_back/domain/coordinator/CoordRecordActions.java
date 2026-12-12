@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.GradingForm;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.LessonForm;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -53,6 +54,10 @@ public class CoordRecordActions implements CoordActions {
   private final EasyStudentRepository students;
   private final Clock clock;
 
+  /** 학습 기록(최근 응시·틀린 문항 태그·미완료 배정). 없으면(단위 테스트) 학생부만 준다. */
+  @Autowired(required = false)
+  private StudentLearningRecord learning;
+
   @Autowired
   public CoordRecordActions(EasyLessonRecordService records, EasyStudentRepository students,
       CoordStudentIdentity identities, CoordGradingEvents gradingEvents) {
@@ -90,7 +95,31 @@ public class CoordRecordActions implements CoordActions {
     b.remove("school");
     b.put("bookPath", bookPath(bid, studentId));
     b.put("note", "사진은 학생부에서 확인할 수 있습니다.");
+    if (learning != null) {
+      var record = learning.build(bid, studentId, false);
+      b.put("learningRecord", record);
+      String review = latestReviewPath(bid, record);
+      if (review != null) b.put("reviewPath", review);
+    }
     return b;
+  }
+
+  /**
+   * 가장 최근 제출 응시의 결과 검토 화면(상대 주소). 학생 앱 회차 배정은 새 응시 기록 화면(attempt·q = 첫 틀린 문항),
+   * 반·학생 묶음 배정은 배정 현황 화면. 이 학원(bid) 기록에서만 만든다.
+   */
+  static String latestReviewPath(Long bid, Map<String, Object> record) {
+    if (!(record.get("attempts") instanceof List<?> attempts) || attempts.isEmpty()) return null;
+    var latest = (Map<?, ?>) attempts.getFirst();
+    if (latest.get("assignmentId") != null) {
+      return "/dashboard/exam-assignments?businessId=" + bid + "&assignmentId=" + latest.get("assignmentId");
+    }
+    String path = "/dashboard/exam-results?businessId=" + bid + "&attempt=" + latest.get("attemptId");
+    if (latest.get("wrongItems") instanceof List<?> wrong && !wrong.isEmpty()) {
+      Object no = ((Map<?, ?>) wrong.getFirst()).get("no");
+      if (no != null) path += "&q=" + java.net.URLEncoder.encode(String.valueOf(no), java.nio.charset.StandardCharsets.UTF_8);
+    }
+    return path;
   }
 
   /** 채점 전(PENDING) 목록(AI용, 가린 이름). studentId를 주면 그 학생 것만. */

@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAt
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.ResultForm;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import java.nio.charset.StandardCharsets;
@@ -145,7 +146,6 @@ public class CoordinatorService {
   public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
       ExamAssignments.Request request, Boolean inviteStudents, String baseUrl) {
     requireOnboardingOperator(p);
-    if (request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
     Long bid = allowedBusiness(p, request.businessId());
     String req = requireRequestId(requestId);
     jobs.lockDraftOwner(p.userId());
@@ -160,8 +160,13 @@ public class CoordinatorService {
     }
     var draft = examAssignments.prepare(p, new ExamAssignments.Request(bid, request.examCode(), request.classId(),
         request.groupName(), request.studentIds(), request.opensAt(), request.closesAt()));
-    String title = draft.examTitle() + " v" + draft.versionNo() + " · " + draft.studentIds().size()
-        + "명 · " + draft.request().opensAt().format(MINUTE) + " ~ " + draft.request().closesAt().format(MINUTE) + " (KST)";
+    // TestPrep 세트(TOEIC·iBT·어휘·SAT)는 버전·기간 없이 학생 앱 목록에 들어간다. 디지털 모의고사(내신)는 기간이 필요하다.
+    if (!draft.testPrepSet() && request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
+    String title = draft.testPrepSet()
+        ? draft.examTitle() + " (" + StudentExamAdminService.KIND_LABELS.get(draft.kind()) + " 세트) · "
+            + draft.studentIds().size() + "명 · 기간 없이 학생 앱 목록에 바로 보임"
+        : draft.examTitle() + " v" + draft.versionNo() + " · " + draft.studentIds().size()
+            + "명 · " + draft.request().opensAt().format(MINUTE) + " ~ " + draft.request().closesAt().format(MINUTE) + " (KST)";
     String target = request.classId() == null ? "학생 묶음" : draft.cohortName();
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("assignmentDraft", draft);
@@ -200,6 +205,13 @@ public class CoordinatorService {
     return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
         + "명 · 앱 사용 중 " + counts.skippedActive() + "명"
         + (mode == StudentInvites.Mode.REISSUE ? " · 다시 만들면 이전 미사용 링크가 만료됩니다." : "");
+  }
+
+  /** f2r_exam_assign에 쓸 수 있는 게시 시험(내신·TOEIC·iBT·어휘·SAT). 학원 자료가 아니라 공용 시험 목록이다. */
+  @Transactional(readOnly = true)
+  public List<StudentExamAdminService.ExamOption> assignableExams(AuthenticatedPrincipal p) {
+    requireOnboardingOperator(p);
+    return examAssignments.assignableExams();
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -562,6 +574,8 @@ public class CoordinatorService {
     Map<String, Object> out = new LinkedHashMap<>(m);
     Object path = out.remove("bookPath");
     if (path != null) out.put("bookUrl", (baseUrl == null ? "" : baseUrl) + path);
+    Object review = out.remove("reviewPath");
+    if (review != null) out.put("latestReviewUrl", (baseUrl == null ? "" : baseUrl) + review);
     return out;
   }
 
@@ -971,7 +985,9 @@ public class CoordinatorService {
         out.put("message", "채점 기록을 정리했습니다. 바꾸기 전 값은 백업해 두었습니다."
             + (n == 0 ? "" : " 약점 정리를 다시 할 학생 " + n + "명: 학생마다 f2r_student_book을 보고 f2r_weakness_save로 새로 정리하세요."));
       } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
-        out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다."
+        out.put("message", (JSON.readTree(j.getResultJson()).hasNonNull("examCode")
+            ? "세트를 배정했습니다. 학생 앱·학생 코디의 배정 목록에 바로 보이고, 제출하면 응시 기록에 들어옵니다."
+            : "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다.")
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
       } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
         out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
@@ -1097,6 +1113,20 @@ public class CoordinatorService {
       result.put("linkPath", "/dashboard/hit-reports/" + reportId);
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "적중 리포트 확정");
+      return;
+    }
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())
+        && JSON.convertValue(plan.get("assignmentDraft"), ExamAssignments.Draft.class).testPrepSet()) {
+      var draft = JSON.convertValue(plan.get("assignmentDraft"), ExamAssignments.Draft.class);
+      var set = examAssignments.confirmSet(p, draft);
+      Map<String, Object> result = new LinkedHashMap<>(Map.of("label", "TestPrep 세트 배정 완료", "kind", set.kind(),
+          "examCode", set.examCode(), "targets", set.targets(), "added", set.added(),
+          "linkPath", "/dashboard/exam-results?businessId=" + j.getBusinessId()));
+      if (plan.hasNonNull("inviteCounts")) {
+        addInviteReceipt(result, studentInvites.forStudents(p, j.getBusinessId(), set.studentIds(), set.examTitle()));
+      }
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "TestPrep 세트 배정 완료");
       return;
     }
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
@@ -1263,9 +1293,13 @@ public class CoordinatorService {
           brief.put("counts", r.get("counts"));
           brief.put("weaknessStudentIds", r.get("weaknessStudentIds"));
         }
-        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && r.hasNonNull("assignmentId")) {
           brief.put("assignmentId", r.path("assignmentId").asLong());
           brief.put("versionHash", r.path("versionHash").asText());
+        }
+        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && r.hasNonNull("examCode")) {
+          brief.put("examCode", r.path("examCode").asText());
+          brief.put("added", r.path("added").asInt());
         }
         if (r.hasNonNull("inviteCardPath")) {
           brief.put("inviteCardUrl", (baseUrl == null ? "" : baseUrl) + r.path("inviteCardPath").asText());
