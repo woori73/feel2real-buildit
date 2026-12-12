@@ -33,6 +33,24 @@
       if (epoch !== generation || !item.id || current?.id === item.id) return;
       reset();
       current = item;
+      if (item.document) {
+        // 공유받은 거래내역·PDF 파일: 확인 창 없이 입력창 첨부에 붙인다. 원장이 「장부에 넣어줘」처럼 한마디와 함께 보낸다.
+        const types = {pdf:'application/pdf', csv:'text/csv', xls:'application/vnd.ms-excel',
+          xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+        const ext = types[item.extension] ? item.extension : null;
+        const status = document.getElementById('codiWorkStatus');
+        let added = false;
+        if (ext) {
+          const bytes = Uint8Array.from(atob(item.document), c => c.charCodeAt(0));
+          added = window.codiAttachFile?.(new File([bytes], '공유 파일.' + ext, {type:types[ext]})) === true;
+        }
+        await plugin.dismiss({id:item.id});
+        if (epoch === generation && current === item) current = null;
+        status.textContent = added ? '공유받은 파일을 붙였어요. 할 일을 적어 보내 주세요.'
+          : '공유받은 파일을 붙이지 못했어요. 엑셀·CSV·PDF 10MB까지 받을 수 있어요.';
+        void show();
+        return;
+      }
       if (item.recording) {
         await window.codiMeeting.receive(item,async () => {
           if(current===item && generation===epoch) await cancel();

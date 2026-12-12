@@ -293,7 +293,7 @@ public class EasySiteCollectionService {
     }
   }
 
-  static String requireAccountRef(String value) {
+  public static String requireAccountRef(String value) {
     String ref = value == null ? "" : value.trim();
     if (ref.isEmpty() || ref.length() > 40) {
       throw new IllegalArgumentException("accountRef(예: 국민-운영통장)를 40자 이내로 적어 주세요.");
